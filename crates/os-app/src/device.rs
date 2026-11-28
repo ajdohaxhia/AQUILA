@@ -600,7 +600,15 @@ impl OutputDevice {
         }
         if self.open.is_none() {
             let cfg = AudioCfg::current();
-            let o = open(&cfg, &self.xruns, self.wait)?;
+            let o = match open(&cfg, &self.xruns, self.wait) {
+                Ok(o) => o,
+                // Tests on a machine without an audio output (a CI runner) play on the simulated device instead, as
+                // with OS_SIM_DEVICE: else a playback a test starts stops a moment later, the device's error racing
+                // what the test looks at. A device chosen to wait for (`wait`) still fails as it would.
+                #[cfg(test)]
+                Err(_) if !self.wait => sim::open(sim::Config { block: 256, rate: 48_000 }, &self.xruns)?,
+                Err(e) => return Err(e),
+            };
             if let Ok(mut l) = LAST.lock() {
                 *l = Some((cfg, o.info.clone()));
             }

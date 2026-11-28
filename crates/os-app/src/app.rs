@@ -25089,16 +25089,23 @@ mod tests {
         // Exercise play/stop with a silent synthetic pattern; never record or play user audio.
         crate::patterns::pat_mut(&mut app.state, 1).notes.clear();
         app.act(Action::RackSpeaker);
-        assert_eq!(app.transport.state(), TransportState::Playing);
-        // Without an audio output (a CI runner), the playback thread stops a moment later what it could not open, and
-        // the Stop below would start it again: the button is what is tested here, so it keeps playing.
+        // Without an audio output (a CI runner without OS_SIM_DEVICE), the playback thread stops what it could not
+        // open, at once or a moment later, and the Stop below would start it again: the button is what is tested here,
+        // so it keeps playing.
         let start = std::time::Instant::now();
-        while app.transport.take_error().is_none() && start.elapsed() < std::time::Duration::from_millis(300) {
+        let mut error = app.transport.take_error();
+        while error.is_none() && start.elapsed() < std::time::Duration::from_millis(300) {
             std::thread::sleep(std::time::Duration::from_millis(5));
+            error = app.transport.take_error();
         }
-        if app.transport.state() != TransportState::Playing {
+        if error.is_some() {
+            // The thread says so first, then stops.
+            while app.transport.state() != TransportState::Stopped && start.elapsed() < std::time::Duration::from_secs(2) {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
             app.transport.pretend_playing();
         }
+        assert_eq!(app.transport.state(), TransportState::Playing, "{error:?}");
         app.playback_damage();
         frame(&mut app, &mut canvas, None);
         if let Some(path) = std::env::var_os("ML_RACK_PREVIEW_PNG") {

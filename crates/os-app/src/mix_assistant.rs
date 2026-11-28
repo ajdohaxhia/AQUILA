@@ -2898,11 +2898,15 @@ mod tests {
     }
 
     fn engine(project: &Project, samples: &[(String, Arc<Sample>)]) -> Engine {
+        engine_at(project, samples, 48_000)
+    }
+
+    fn engine_at(project: &Project, samples: &[(String, Arc<Sample>)], rate: u32) -> Engine {
         let mut library = os_engine::SampleLibrary::new(None);
         for (path, sample) in samples {
             library.insert_buffer(path.clone(), sample.clone());
         }
-        Engine::new(project, &mut library, 48_000, os_engine::PlayMode::Song)
+        Engine::new(project, &mut library, rate, os_engine::PlayMode::Song)
     }
 
     fn capture_project(
@@ -3221,6 +3225,7 @@ mod tests {
         );
         command(&mut app, Hit::Preview);
         process(&mut app);
+        let rate = app.mix_assistant.source.as_ref().unwrap().rate;
         {
             let f = form(&mut app).unwrap();
             let a = f.analysis.as_ref().unwrap();
@@ -3232,12 +3237,26 @@ mod tests {
                 .find(|p| p.track == 4 && p.recipe.fx == Fx::Compressor)
                 .expect("Pop must keep measured compression on a bare, moderately varying vocal");
             assert!((comp.recipe.target_reduction.unwrap() - 2.45).abs() < 0.01);
-            // Measure the actual stock DSP, before loudness matching or fader moves.
-            let before = capture_project(&project, &[], None, vec![4]);
+            // Measure the actual stock DSP, before loudness matching or fader moves. At the rate the assistant
+            // started the effects at (the output device's, 44.1 kHz without one, as on a CI runner): an effect asked
+            // for another rate passes the audio through until it is started again on the main thread.
+            let before = render(
+                engine_at(&project, &[], rate),
+                rate,
+                RenderRequest {
+                    span: None,
+                    tracks: vec![4],
+                    excerpt_at: None,
+                    effects: Vec::new(),
+                },
+                || false,
+                |_| {},
+            )
+            .unwrap();
             let processed = processing::with_processing(&project, &a.additions);
             let after = render(
-                engine(&processed, &[]),
-                48000,
+                engine_at(&processed, &[], rate),
+                rate,
                 RenderRequest {
                     span: None,
                     tracks: vec![4],
@@ -3252,8 +3271,10 @@ mod tests {
             let (b, p) = (&before.levels[&4], &after.levels[&4]);
             assert!(
                 response.reduction > 0.5 && response.reduction < 5.,
-                "{response:?}; recipe {:?} mix {} slot {}; peak {} -> {}, typical {} -> {}, crest {} -> {}, windows {} / {}",
+                "{response:?}; plugin crash contained in this process: {}; recipe {:?} ({}) mix {} slot {}; peak {} -> {}, typical {} -> {}, crest {} -> {}, windows {} / {}",
+                os_host::guard::tripped(),
                 comp.recipe.values,
+                comp.recipe.reason,
                 comp.recipe.mix,
                 comp.slot,
                 b.true_peak,

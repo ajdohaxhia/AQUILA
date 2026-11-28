@@ -1320,7 +1320,8 @@ mod tests {
         crate::mixer_recording::flag(Opt::WaitFilter, true);
         app.state.rec.waiting = true;
         app.record_plugin_param(key, 0, 0.4);
-        assert!(!app.state.rec.waiting && app.transport.playing(),
+        // Without an audio output the playback thread stops what it could not open, at once: it says why first.
+        assert!(!app.state.rec.waiting && (app.transport.playing() || app.transport.take_error().is_some()),
             "remote plugin automation must release Start on input");
         app.transport.stop();
         app.record_tick();
