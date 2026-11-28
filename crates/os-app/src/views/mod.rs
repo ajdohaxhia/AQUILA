@@ -115,9 +115,10 @@ pub fn band_k(s: &State) -> f32 {
 }
 
 /// Height of the top band in the window's px (shown or not): its rows' (`toolbar::Layout::band_h`, `WORK_Y` for two)
-/// at its scale.
+/// at its scale, up to a whole px. A squeezed toolbar (`band_k` below 1) would otherwise leave the workspace's top on a
+/// fraction, and the windows kept on whole px in it (`win_clamp::set_pos`) a fraction off what is worked out from it.
 pub fn band_h(s: &State) -> f32 {
-    toolbar::display_layout(s).band_h() * band_k(s)
+    (toolbar::display_layout(s).band_h() * band_k(s) - 1e-3).ceil()
 }
 
 /// `r` in px `k` times as big.
@@ -168,7 +169,12 @@ pub fn band_rects(s: &State, r: Rect) -> Vec<Rect> {
 /// The toolbar editor's palette in the window's px, while it is open (spec: ui/toolbar-menu.md §8).
 pub fn palette_rect(s: &State) -> Option<Rect> {
     let k = band_k(s);
-    (s.bar.editing && !s.toolbar.hidden).then(|| scale_rect(toolbar::palette(s, s.screen.0 / k).rect, k))
+    (s.bar.editing && !s.toolbar.hidden).then(|| {
+        // From the band's whole px bottom (`band_h`), as the workspace under it.
+        let r = scale_rect(toolbar::palette(s, s.screen.0 / k).rect, k);
+        let top = band_h(s).max(r.y).min(r.bottom());
+        Rect::new(r.x, top, r.w, r.bottom() - top)
+    })
 }
 /// Width of the docked browser incl. the splitter (§4): the default, and the least its splitter drags it to.
 pub const BROWSER_W: f32 = 209.0;
@@ -248,8 +254,10 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
         let opacity = s.motion.borrow_mut().window_opacity(win, None, inactive, a);
         let behind = (opacity < 1.0 && ui.c.visible(a)).then(|| ui.c.begin_layer(a, false));
         // Floating editors may extend beyond the workspace. Their paint and
-        // pointer regions must not cover the docked Browser on either side.
-        ui.clip_live_controls(a, |ui| match win {
+        // pointer regions must not cover the docked Browser on either side. The pointer's reaches past the window by
+        // its resize zones (`resize_zones`, 3 px outside its edges).
+        let pointer = paint_area(s, win).outset(3.0).intersect(&work);
+        ui.clip_live_controls(pointer, |ui| match win {
             Win::Playlist => ui.part(Seg::Win(win), a, |ui| playlist::paint(ui, s, r, f)),
             Win::Mixer => ui.part(Seg::Win(win), a, |ui| {
                 // Timed while the cables swing: a mixer too slow to redraw them hangs them still. Not in tests: they

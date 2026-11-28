@@ -168,9 +168,11 @@ impl Panel {
             Panel::Time => (0, 743.0, 876.0),
             Panel::Monitor => (0, 876.0, 1048.0),
             Panel::Cpu => (0, 1048.0, 1204.0),
-            Panel::Ai => (0, 0., 119.),
-            Panel::Update => (0, 0., 80.),
-            Panel::Feedback => (0, 0., 100.),
+            // Not in the classic layout: homes of their own past every other panel's, so what is given in another
+            // panel's home px (`app::HINT_RECT`, `views::band_rects`) never lands on them.
+            Panel::Ai => (0, 1584., 1703.),
+            Panel::Update => (0, 1703., 1783.),
+            Panel::Feedback => (0, 1783., 1883.),
             Panel::Utilities => (0, 1204.0, 1440.0),
             Panel::Menu => (1, 0.0, 298.0),
             Panel::Volume => (1, 298.0, 339.0),
@@ -216,7 +218,7 @@ impl Panel {
             Panel::Time => 873.0,
             Panel::Monitor => 1045.0,
             Panel::Cpu => 1048.0 + self.width(),
-            Panel::Ai | Panel::Update | Panel::Feedback => self.width(),
+            Panel::Ai | Panel::Update | Panel::Feedback => self.home().1 + self.width(),
             Panel::Utilities => 1239.0,
             Panel::Menu => 296.0,
             Panel::Volume => 337.0,

@@ -2108,7 +2108,8 @@ impl App {
             want_close: false,
             want_exit: false,
             restart_update: false,
-            update_status: String::new(),
+            // The status as it is now (it is app-wide): only a change of it repaints (`tick`), not the first tick.
+            update_status: crate::updates::display().1,
             stem_job: None,
             vocal_job:None,
             vocal_audition:Default::default(),
@@ -4224,7 +4225,9 @@ impl App {
     }
 
     /// The playlist parts a scroll by `d` (logical px) moves, with their move: the grid both ways, the ruler and
-    /// marker lane sideways, the track headers up and down (as laid out by the last paint).
+    /// marker lane sideways, the track headers up and down (as laid out by the last paint). Only where the playlist
+    /// shows: a window partly left of the workspace has that part under the docked browser (`views::paint`), whose
+    /// pixels must not move with the playlist's.
     fn scroll_moves(&self, d: (f64, f64)) -> Vec<(Rect, f64, f64)> {
         let Some(grid) = self.pl_grid else { return Vec::new() };
         let p = views::playlist::scroll_parts(&self.state, grid);
@@ -4237,7 +4240,8 @@ impl App {
         if d.1 != 0.0 {
             v.push((p.heads, 0.0, d.1));
         }
-        v
+        let shown = views::paint_area(&self.state, Win::Playlist).intersect(&self.state.work_rect());
+        v.into_iter().map(|(r, x, y)| (r.intersect(&shown), x, y)).collect()
     }
 
     /// What is drawn over the playlist: the drawn windows above it and the toolbar.
@@ -18238,8 +18242,9 @@ mod tests {
             app.state.z = vec![Win::Playlist];
             frame(&mut app, &mut a, None);
             let _ = app.take_damage();
-            let grid = app.pl_grid.unwrap();
-            assert!(grid.bottom() > app.state.screen.1);
+            // The window goes on past the screen's bottom (the grid's hit stops at it, as all a window's hits stop
+            // where it shows).
+            assert!(app.state.win_rect(Win::Playlist).bottom() > app.state.screen.1);
             for (dx, dy) in [(0.0, 40.0), (0.0, 40.0), (40.0, 0.0), (-40.0, -40.0)] {
                 let before = app.state.playlist_scroll;
                 app.state.playlist_scroll.0 += dx;
@@ -22012,6 +22017,9 @@ mod tests {
     #[test]
     fn tempo_tapper_flash_repaints_the_pad() {
         use std::time::{Duration, Instant};
+        // The update status is app-wide: one set before this app started (another test pressed Update) is no change
+        // to repaint everything for on its first tick.
+        crate::updates::request();
         for design in Design::ALL {
             let Ok(mut a) = Canvas::new(1920, 1080, 1.0) else { return };
             let mut b = Canvas::new(1920, 1080, 1.0).unwrap();
@@ -23025,10 +23033,13 @@ mod tests {
         app.state.z=vec![Win::Mixer];
         app.state.startup_layout_pending=false;
         let original=app.state.session.project.clone();
+        // Right of the docked browser: what lies under it takes no clicks (`views::paint`).
+        frame(&mut app,&mut c,None);
+        let x0=app.state.work_rect().x;
         for left in [false,true] {
             crate::prefs::set_text("mixer_inspector_left",if left {"true"} else {"false"});
             for height in [435.,660.,997.] {
-                app.state.wins[Win::Mixer.slot().unwrap()]=WinState{rect:Rect::new(0.,83.,1500.,height),maxed:false,mini:false};
+                app.state.wins[Win::Mixer.slot().unwrap()]=WinState{rect:Rect::new(x0,83.,1500.,height),maxed:false,mini:false};
                 for i in 0..8 {
                     mx::set_layout(&mut app.state,mx::TRADITIONAL+i);
                     app.state.mixer_scroll=0.;
@@ -24938,6 +24949,8 @@ mod tests {
         app.state.vintage_2005 = false;
         *app.state.session.project = template_project(&["Percs", "Track 2", "Track 3", "Track 4", "TRITON Extreme #2", "808 Sub", "Vox"]);
         app.state.z = vec![Win::ChannelRack];
+        // At the window's left: no docked browser over it (what lies under the browser takes no clicks).
+        app.state.show_browser = false;
         app.state.rack_pos = (24.0, 130.0);
         app.state.rack_size = (
             views::rack::base_w(&app.state) + 31.0 * views::rack::STEP_W,
@@ -25100,15 +25113,17 @@ mod tests {
         let r0 = app.state.win_rect(Win::Mixer);
         assert_eq!(r0, Rect::new(231.0, 565.0, 1552.0, 435.0));
 
-        // Move by the title bar.
+        // Move by the title bar: right, so its top-left corner stays clear of the docked browser (what lies under it
+        // takes no clicks), and up a little, so the top-left resize below stays more than the snapping distance
+        // (`win_clamp::snap_resize`) from the Playlist's bottom.
         let bar = hit_rect(&app, &Action::WinDrag(Win::Mixer));
         let (bx, by) = (bar.cx(), bar.cy());
         step(&mut app, &mut a, &|ap| { ap.mouse_move(bx, by); });
         step(&mut app, &mut a, &|ap| ap.mouse_down());
-        step(&mut app, &mut a, &|ap| { ap.mouse_move(bx - 100.0, by - 50.0); });
+        step(&mut app, &mut a, &|ap| { ap.mouse_move(bx + 100.0, by - 20.0); });
         step(&mut app, &mut a, &|ap| ap.mouse_up());
         let r1 = app.state.win_rect(Win::Mixer);
-        assert_eq!((r1.x, r1.y, r1.w, r1.h), (r0.x - 100.0, r0.y - 50.0, r0.w, r0.h));
+        assert_eq!((r1.x, r1.y, r1.w, r1.h), (r0.x + 100.0, r0.y - 20.0, r0.w, r0.h));
 
         // Double-click the title bar: maximize, then double-click again: back to r1.
         for want_max in [true, false] {
@@ -32757,20 +32772,26 @@ mod tests {
             app.state.clock.mode = crate::clock::Mode::Msc;
             frame(&mut app, &mut canvas, None);
             let r = hit_rect(&app, &Action::Clock);
+            // The clock is laid out in the top band's px: a squeezed toolbar (`views::band_k` below 1, as at 1.5 on a
+            // 1280 px wide window) draws it smaller.
+            let k = views::band_k(&app.state);
             let small = os_ui::Font::light(22, 8);
-            let small_right = r.right() - 10.0;
-            let small_left = small_right - canvas.text_width(small, "00");
+            let small_right = r.right() - 10.0 * k;
+            let small_left = small_right - canvas.text_width(small, "00") * k;
+            let big_w = canvas.text_width(os_ui::Font::light(32, 13), "00") * k;
             let bottom = |left: f32, right: f32| {
                 let x0 = (left * scale).round() as u32;
                 let x1 = (right * scale).round() as u32;
-                let y0 = ((r.y + 12.0) * scale).round() as u32;
+                let y0 = ((r.y + 12.0 * k) * scale).round() as u32;
                 let y1 = (r.bottom() * scale).round() as u32;
                 (y0..y1).rev().find(|&y| (x0..x1).any(|x| {
                     let p = canvas.pixmap.pixel(x, y).unwrap();
                     p.blue() > p.red().saturating_add(45)
                 })).expect("visible clock digits")
             };
-            let big_y = bottom(r.x + 2.0, small_left - 8.0);
+            // The big step digits ("00" before the small ones), not the colons beside them: their dots hang lower.
+            let step_right = small_left - 8.0 * k;
+            let big_y = bottom(step_right - big_w, step_right);
             let small_y = bottom(small_left, small_right);
             // Hinting can give different font sizes a one-logical-pixel ink overshoot.
             assert!(big_y.abs_diff(small_y) as f32 <= scale, "digit bottoms at {scale}: {big_y} and {small_y}");

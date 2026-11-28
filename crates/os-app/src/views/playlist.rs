@@ -302,8 +302,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     clip_controls(ui, s, strip);
 
     // Arrangement geometry.
-    let head_x = r.x + pick_w + crate::attached_mixer::width(s) + 7.0 - extra;
-    let head_w = header_width(s) + extra;
+    let (head_x, head_w) = heads_span(s, r);
     let grid = grid_rect(s, r, client);
     debug_assert_eq!(grid, cover);
     let (grid_x, grid_y, grid_w) = (grid.x, grid.y, grid.w);
@@ -609,7 +608,7 @@ pub struct ScrollParts {
 pub fn scroll_parts(s: &State, grid: Rect) -> ScrollParts {
     let overview = overview_rect(s, grid);
     let (r, _) = super::frame_rects(s, Win::Playlist, s.win_rect(Win::Playlist));
-    let width = header_width(s) + header_left_extension(s, r);
+    let (head_x, head_w) = heads_span(s, r);
     ScrollParts {
         grid,
         ruler: ruler_rect(s, grid),
@@ -618,7 +617,7 @@ pub fn scroll_parts(s: &State, grid: Rect) -> ScrollParts {
             let h = crate::scoring::height(s);
             Rect::new(grid.x, grid.y - h, grid.w, h)
         }),
-        heads: Rect::new(grid.x-width-5.,grid.y,width,grid.h),
+        heads: Rect::new(head_x, grid.y, head_w, grid.h),
         vbar: Rect::new(grid.right(), overview.y, 4.0 + bar_sizes().1, grid.bottom() - overview.y),
         overview,
     }
@@ -631,6 +630,13 @@ fn header_left_extension(s: &State, r: Rect) -> f32 {
     if crate::clip_picker::width(s, r) > 0. { return 4.; }
     let outer = s.win_rect(Win::Playlist);
     if r.x > outer.x { 8. } else { 2. }
+}
+
+/// Left edge and width of the track headers in the playlist's inner rect `r`. One sum for painting and scrolling
+/// (`scroll_parts`): worked out two ways, a window at a fractional x gave them edges a rounding apart.
+fn heads_span(s: &State, r: Rect) -> (f32, f32) {
+    let extra = header_left_extension(s, r);
+    (r.x + crate::clip_picker::width(s, r) + crate::attached_mixer::width(s) + 7.0 - extra, header_width(s) + extra)
 }
 
 fn header_width(s:&State)->f32{if crate::attached_mixer::active(s)||crate::playlist_tracks::enabled(){144.}else{98.}}
