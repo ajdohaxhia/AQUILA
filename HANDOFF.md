@@ -1,6 +1,18 @@
 # AQUILA — Handoff
 
-Status as of 2026-11-12. This document covers what this project is, what was done, where everything lives, how to build and test it, and what is left.
+Status as of 2026-11-29. This document covers what this project is, what was done, where everything lives, how to build and test it, and what is left. Sections 1–19 are the history in English; from section 20 on the notes are in Italian. **Start from section 0**, then section 25 for the latest work.
+
+---
+
+## 0. Da dove partire (stato al 2026-11-29)
+
+- **Repo:** questa cartella (SSD esterno), branch `michael-lane`, pulito. HEAD `a246cd1c`, pushato su `ade` (github.com/ajdohaxhia/AQUILA) sia come `michael-lane` sia come `main`. Lemon `upstream/main` (`0aa419ce`) è tutto integrato: al 2026-11-29 non ci sono commit Lemon da unire.
+- **CI verde davvero su Windows, Linux e macOS** (run `46190292521` su `a246cd1c`): 0 test rossi; 88 binari di test su Linux e macOS, 89 su Windows; os-app 1716 test su Linux, 1748 su Windows, 1725 su macOS. Attenzione: lo step Test è ancora `continue-on-error: true`, quindi una run "success" da sola non dice che i test passano. Leggere i log dello step (comando in §25.7).
+- **Release:** `aquila-v2026.11.29.1` avviata da `a246cd1c` (run `46198894186`, §25.9). La precedente è `aquila-v2026.11.17.3`, con tutti e quattro i pacchetti.
+- **Direzione (owner, 2026-11-27):** AQUILA segue Lemon Studio (`upstream`) e tiene le sue funzioni. ML Studio non è più un riferimento (il repo Dorfhaus non esiste più), ma tutto ciò che è già arrivato da ML resta. Nei conflitti si tengono entrambi, oppure il comportamento ML adattando il test Lemon; i test Lemon di un'interfaccia sostituita vanno `#[ignore = "motivo"]`.
+- **Prossimi passi, in ordine:** (1) verificare la release `aquila-v2026.11.29.1`; (2) togliere `continue-on-error` dallo step Test ora che è verde (decisione dell'owner, §25.8); (3) sincronizzare Lemon quando arrivano nuovi commit (§25.6); (4) le funzioni chieste dall'owner per rendere AQUILA unica: un vocal rack che mixa la voce da solo, il mix assistant, un server MCP completo (§25.8).
+- **Build e test in locale:** `/Users/ade/aqbuild/t.sh <pacchetto> <log> [filtri]` (§25.7). Il setup `/Volumes/aquilabuild` di §4 è storico.
+- **Regole:** nessun contatto con michaellanemusic.de; crediti, licenze e il link PayPal di `donate.rs` restano; niente chiavi di firma. Commit, push e release solo con l'ok dell'owner. Per il lavoro sui test l'owner ha chiesto di continuare fino alla CI verde, con commit, push e rilancio della CI; il 2026-11-29 ha chiesto anche di pubblicare le nuove release.
 
 ---
 
@@ -13,7 +25,9 @@ AQUILA is a Rust digital audio workstation made by merging two lines of developm
 | **ML Studio** (Michael Lane / Dorfhaus) | https://github.com/Dorfhaus/ML-Studio | The base. Its interface, mixer, browser, transport, menus and file format win wherever the two differ. |
 | **Lemon Studio** (ItsAlphaNeon and contributors) | https://github.com/ItsAlphaNeon/Lemon-Studio | ML Studio's ancestor. Its newer commits (through November 2026) were merged in, including multi-core mixing and new plugins. |
 
-The merged result was renamed **AQUILA** and published to **https://github.com/ajdohaxhia/ADE-Studio**.
+The merged result was renamed **AQUILA** and published to **https://github.com/ajdohaxhia/AQUILA** (first named ADE-Studio).
+
+**Superseded on 2026-11-27:** the rule above that ML Studio's interface wins no longer holds. AQUILA now follows Lemon Studio and keeps its own features; everything already brought in from ML Studio stays (section 0).
 
 ---
 
@@ -25,15 +39,15 @@ The merged result was renamed **AQUILA** and published to **https://github.com/a
 
 | Remote | URL | Use |
 | --- | --- | --- |
-| `origin` | https://github.com/Dorfhaus/ML-Studio.git | ML Studio (the fork with 48 own commits) |
-| `upstream` | https://github.com/ItsAlphaNeon/Lemon-Studio.git | Lemon Studio |
-| `ade` | https://github.com/ajdohaxhia/ADE-Studio.git | **AQUILA — where work is pushed** |
+| `origin` | https://github.com/Dorfhaus/ML-Studio.git | ML Studio — **gone since 2026-11-24** ("Repository not found"); its history up to 2026.11.17.3 is in this repo |
+| `upstream` | https://github.com/ItsAlphaNeon/Lemon-Studio.git | Lemon Studio — **the source for future syncs** |
+| `ade` | https://github.com/ajdohaxhia/AQUILA.git | **AQUILA — where work is pushed** (issues too: always `-R ajdohaxhia/AQUILA`) |
 
 **Branches:**
 - The local branch is `michael-lane`.
 - Pushes go to both `ade/michael-lane` and `ade/main`. `main` was force-replaced once with the merge, at the owner's request; every push since has been a normal fast-forward.
 
-**Key commits (newest first):**
+**Key commits (newest first):** the table below is the original merge of 2026-11-12. The latest commits are in section 25.3 and the state in section 0.
 
 | Commit | What |
 | --- | --- |
@@ -80,6 +94,8 @@ git push ade HEAD:michael-lane HEAD:main
 ---
 
 ## 4. Building and testing (this machine)
+
+**Historical.** The setup below (`/Volumes/aquilabuild`) was replaced by the build copy in `/Users/ade/aqbuild` and its script `t.sh`: see section 25.7.
 
 ### Why there is a special setup
 1. **Paths with spaces break the build.** The original checkout lived under `~/Library/Application Support/...`; the active checkout is now `/Users/ade/Downloads/AQUILA/ML-Studio`. The bundled LAME (autotools/make) and ML Plasma native builds fail on paths with spaces.
@@ -912,6 +928,7 @@ cargo test -p os-app --lib --locked --offline <filtro>
 
 ### 24.3 Non regressioni e rosso residuo
 
+- **Superato da §25.3 (2026-11-28):** era un vero bug del server MCP, corretto in `e2181106` (socket accettati resi bloccanti **e** chiusura senza reset: servivano entrambe le cose). Testo originale:
 - `ai_control::tests::ai_control_auth_approval_commands_and_revocation`: **non** e' una regressione del merge. Fallisce sulla prima richiesta HTTP locale di questo host macOS, nel client `ureq`: `Error encountered in the status line: Invalid argument (os error 22)`. Renderlo bloccante gli stream accettati (ereditano `O_NONBLOCK` dal listener su BSD/macOS) non cambia nulla: tentativo revertito. Era gia' classificato ambiente/stale in §14 ("`ai_control` (local network)").
 - I sei `project_plugins::tests` rimasti rossi erano quattro regressioni vere del merge e due attese stale: tutti corretti, dettaglio in §24.5.
 
@@ -1003,66 +1020,107 @@ Verifiche locali (macOS, stessi env di §24.2):
 
 
 
-## 25. Test rossi nascosti dalla CI verde (2026-11-27, in corso)
+## 25. Dai test rossi nascosti alla CI verde davvero (2026-11-27 – 2026-11-29, chiuso)
 
-La CI su `7e4f7ae1` era verde solo perché lo step `Test` è `continue-on-error`: Linux 75, Windows 72 test os-app rossi; macOS si fermava a `ml-mix-core` (il resto non girava). Locale macOS (`/Users/ade/aqbuild/t.sh <pacchetto> <log> [filtri]`, stessi env di §24.2): os-app **74 → ~17**, os-theme verde, ml-mix-core verde.
+**Il problema.** La CI risultava verde solo perché lo step `Test` di `.github/workflows/ci.yml` è `continue-on-error: true`. Su `7e4f7ae1` i test os-app rossi erano 75 su Linux e 72 su Windows, e su macOS lo step si fermava a `ml-mix-core`, quindi le altre crate non giravano nemmeno. Dal 2026-11-28 lo step usa `--no-fail-fast` e mostra ogni crate. Su `a246cd1c` **tutte le crate sono verdi su tutti e tre i sistemi**.
 
-**Direzione (owner, 2026-11-27):** AQUILA segue Lemon Studio, ML Studio non è più riferimento, ma **tutto ciò che è già arrivato da ML resta**. Nei conflitti si tengono entrambi, oppure il comportamento ML adattando il test Lemon; i test Lemon di UI sostituita vanno `#[ignore = "..."]` come in §5.3.
+### 25.1 Andamento della CI
 
-**Commit locali, NON pushati:** `bfe1fa0d`, `2118330a`, `d6c8d30b` + modifiche non committate (trad meter in os-theme, Add sample folder, test splash/recording_pickup/plugin_downloads/browser, SoundFont nei gruppi factory, messaggio di helper_install). Copia della prima diff: scratchpad `wip-ci-fixes.patch`.
+| Commit | Run | macOS | Linux | Windows | Note |
+| --- | --- | --- | --- | --- | --- |
+| `7e4f7ae1` | — | si fermava a `ml-mix-core` | 75 | 72 | solo os-app contato |
+| da `810c7742` a `401961be` | `46063618396`, `46144345722` | — | circa 17 | 15–17 | valori approssimativi |
+| `6043b9a4` | `46144852973` | 12 | 14 | 13 | rosso solo os-app |
+| `49cff42a` | `46162601507` | annullato | 4 | 2 | macOS annullato dalla run successiva (regola di concorrenza) |
+| `e2181106` | `46167218364` | 0 | 2 | 3 | |
+| `a246cd1c` | `46190292521` | **0** | **0** | **0** | os-app: 1725 macOS, 1716 Linux, 1748 Windows |
 
-**Causa ricorrente:** campi doppi tra `State` (app, verità di AQUILA) e `Session` (Lemon): `song_mode`/`playlist.pos`/`piano.marker`, `tempo`, `clip_colors`, `link_moves`, `params` vs `session.params`, `params.members` vs `session.plugin_members`, id non assegnati prima di `control::edit`. Copie duplicate di moduli (`ml_patch::core` → ora riesporta `os_session::ml_patch`). Se un test fallisce in modo strano, cercare prima un doppione.
+Una run si chiude sempre con "success" finché resta `continue-on-error`: i numeri qui sopra vengono dai log dello step Test (§25.7).
 
-**Ancora rossi (os-app, macOS):** `ghost_note_double_right_click_and_pattern_open`, `playlist_floating_frame_*`, `playlist_scroll_at_clipped_window_edges`, `playlist_scroll_moves_pixels`, `scroll_repaint_matches_full`, `selection_fixes_pattern_clips_follow_note_edits_and_history`, `studio_rack_keeps_pitch_knobs_and_inline_graph_targets`, `tempo_tapper_flash_repaints_the_pad`, `traditional_mixer_layouts_controls_and_persistence`, `transport_clock_digits_share_a_bottom_line` (rosso anche su ML pulito), `window_move_resize_min_max`, `help::guide_menu_browse_search_read_picture_and_visibility`, `mixer::undoing_a_track_delete_puts_back_its_slots_colours_and_icons` (Lemon; le mappe di `State.mixer` non tornano con l'undo di progetto), `win_clamp` ×2, `ai_control` (ambiente macOS, §24.3), `melli_archive` (instabile in parallelo). Da verificare dopo l'ultima modifica: splash, recording_pickup, factory_folders, catalog_browser_search.
-**Fuori da os-app:** os-session 4 (`every_lemon_effect_is_built_in`, `wave_factory_organization` "ML Amp" senza categoria, `audit_updated_zip_equal_lengths`, `the_stopped_playback_keeps_the_stream`), `watermark::every_source_file_has_the_header` (forse solo perché la copia di build non ha `.git`).
+### 25.2 Decisioni dell'owner in questa fase
 
-**Prossimi passi:** ricompilare e rieseguire os-app, committare, poi `cargo test --workspace --no-fail-fast` locale, push su `ade/michael-lane`, dispatch della CI (`gh workflow run ci.yml --ref michael-lane -R ajdohaxhia/AQUILA`) e controllare i log dello step Test per Linux/Windows (`gh run view <id> --log | grep "test result"`). Solo dopo valutare di togliere `continue-on-error`.
+- **2026-11-27, direzione:** AQUILA segue Lemon Studio e non più ML Studio, il cui repo non esiste più. "Mantieni ciò che abbiamo di ML-STUDIO finora": niente di ML si toglie per risolvere un conflitto; si tengono entrambi (per esempio con etichette distinte) oppure il comportamento ML, adattando il test Lemon.
+- **2026-11-28, watermark:** i sorgenti venuti da ML portano il titolare "Michael Lane" (§25.3, `6043b9a4`).
+- **2026-11-27, funzioni dopo i test verdi:** puntare su funzioni che le altre DAW non hanno e che rendono il lavoro molto veloce: un vocal rack che mixa la voce da solo, il mix assistant, un server MCP completo (§25.8).
+- **2026-11-29:** pubblicare anche le nuove release (§25.9).
 
-### 25.1 Aggiornamento (stessa sera)
+### 25.3 Correzioni al prodotto (bug veri), per commit
 
-- os-app macOS: **17 rossi** (elenco sopra meno splash, recording_pickup, factory_folders, catalog_browser_search).
-- os-session: **1 rosso**, `transport::the_stopped_playback_keeps_the_stream_while_its_tails_ring` (test Lemon): allo Stop la coda di release ha un frame muto al passaggio playback → motore live (frame ~930 di 19200). È un vero buco audio nel transport fuso, non un'attesa stale; il messaggio del test ora dice dove.
-- Corretti: ML Patch nell'elenco dei built-in, categorie factory per gli effetti ML senza feature (`plugin_db::category`), `.lmn` tra i `PROJECT_EXTS` della sessione (uno zip con un progetto AQUILA non si apriva).
-- CI dispatchata su `810c7742` (run `46063618396`), prima di questi ultimi fix: leggere lo step Test di Linux/Windows.
+- `bfe1fa0d`, `2118330a`, `d6c8d30b`, `810c7742`: prima ondata dopo il merge Lemon. Quasi tutto nasceva da campi doppi tra `State` (l'app, la verità di AQUILA) e `Session` (Lemon), §25.5. Toccati: `song_pos_ui.rs`, `typein.rs` (`set_tempo` registra `Snap::Tempo`), `score_log_ui.rs`, `app.rs` (colori delle clip sincronizzati con la sessione, il tap del tempo si unisce a `Run::Tap`, presa delle note con Paint/Select, `PickerOpen` apre il menu dei plugin), `tempo_menu.rs` (voce "Type in BPM..."), `mixer.rs` (nome dello slot dal progetto prima di tutto), `remote.rs` e `container.rs` (rispecchiano `link_moves` e `plugin_members` nella sessione), `control_ui.rs` (gli id vengono assegnati prima di `control::edit`), `ml_patch/core.rs` (riesporta `os_session::ml_patch` invece di una copia), `prefs.rs` (l'etichetta ML "Multithreaded mixer processing" era doppia: rinominata; su Linux `AUDIO_PRIORITY` saltato insieme alla sua etichetta), gruppi factory con "Lemon SoundFont Player", `os-theme` (`trad_meters` condiviso tra `design.rs` e `fl.rs`).
+- `b1b3cd49` (os-session): ML Patch tra i built-in, categorie factory per gli effetti ML, `.lmn` tra i `PROJECT_EXTS` della sessione (prima uno zip con un progetto AQUILA non si apriva).
+- `acd13987`: l'estrazione di Melli riceve il controllo di annullamento invece di leggere un flag globale.
+- `f576f726` + `f9f53499`: merge di Lemon `upstream/main` `0aa419ce`. Conflitti risolti così: `live.rs` (versione Lemon con `any` più il `clear()` di AQUILA), `zipped.rs`, `transport.rs` (transport della GUI di AQUILA più `Sent` e revisioni di Lemon), `capture.rs` (`FrameRing` di AQUILA più il mutex `consumer` di Lemon, metodi di `Ring` pubblici per os-app), `os-clap` (buffer preallocati di Lemon più MPE/slide di AQUILA, `fixed_str`), `engine.rs` (lato AQUILA; `multicore.rs` resta cancellato), `Cargo.lock` nostro, `os-app/Cargo.toml` invariato (AQUILA usa ancora vst ed encoder).
+- `f264f20b`: ghost note (doppio clic destro e apertura del pattern); undo dell'eliminazione di una traccia del mixer (le mappe di `State.mixer` viaggiano con `follow::RackView`, salvato per step in `State.rack_views`); refit delle clip dopo l'undo di una modifica del piano roll, solo per gli step `Snap::Pattern` (il fuzz dei comandi richiede che `set_notes`/`set_project` non adattino le clip).
+- `401961be`: **frame muto allo Stop.** Il motore ML sfumava anche gli strumenti ospitati; ora sono resi dopo la dissolvenza della pausa, come nel motore Lemon (`crates/os-engine/src/engine.rs`).
+- `6043b9a4`, watermark: i 465 sorgenti venuti da ML hanno l'intestazione Lemon (`Copyright (C) 2026 Michael Lane`; per i 3 file presenti anche upstream la precedono le righe dei titolari Lemon), con SPDX e riga del progetto. Le cartelle di terze parti (JUCE e le `vendor/`) sono in `VENDORED` di `tools/watermark`; i 5 file con licenza propria (Airwindows MIT, AudioVisualizer AGPL, Gridline GPL-3.0-only) sono in `OWN_LICENCE` e la mantengono. Il test `every_source_file_has_the_header` è di nuovo attivo.
+- `49cff42a`, interfaccia:
+  - `views/mod.rs`, `paint`: i hit di una finestra si tagliano a `paint_area.outset(3) ∩ work`. Il taglio introdotto da ML (niente clic sotto il browser agganciato) eliminava anche le zone di ridimensionamento, che sporgono 3 px: trascinare il bordo destro non faceva nulla.
+  - `views/mod.rs`, `band_h`: arrotondata per eccesso al px intero. A 1920 px la toolbar AQUILA chiede 2213 px, `band_k` scende a 0.8676 e l'area di lavoro partiva da y 36.44; le finestre unite restavano a 0.44 px l'una dall'altra. Anche `palette_rect` parte da `band_h`.
+  - `toolbar.rs`, `Panel::home`: `Ai`, `Update` e `Feedback` (aggiunti da ML) avevano la home in riga 0 a x 0–119, sopra `Caption`/`Hint`, così `damage_band(HINT_RECT)` ridisegnava pezzi dei loro pulsanti. Ora hanno home proprie dopo `CustomActions` (1584–1883).
+  - `views/playlist.rs`, `heads_span`: un solo calcolo del bordo delle intestazioni per il disegno e per `scroll_parts` (prima 53.300003 contro 53.3 con la finestra a x frazionaria).
+  - `app.rs`, `scroll_moves`: lo scroll sposta i pixel solo dove la playlist si vede; una playlist in parte sotto il browser agganciato spostava i pixel del browser.
+  - `app.rs`, `App::new`: `update_status` parte dallo stato globale degli aggiornamenti. Prima il primo `tick` di ogni nuova App ridisegnava tutta la finestra se un altro test aveva premuto Update.
+- `e2181106`, **server MCP** (`ai_control.rs`), due bug veri:
+  - su macOS e Windows i socket accettati da un listener non bloccante ereditano il non bloccante, e il primo `read` di `handle` dava `WouldBlock` se la richiesta non era ancora arrivata: il client trovava la connessione chiusa. Ora `set_nonblocking(false)` dopo `accept`;
+  - un rifiuto (401, 403…) risponde prima di leggere il corpo, e chiudere un socket con input non letto lo resetta (Linux: "Connection reset by peer", risposta persa). Ora `linger()` dopo ogni risposta: `shutdown(Write)`, poi legge il resto fino alla chiusura del client, per 0,5 s al massimo. La risposta 503 di occupato svuota senza aspettare.
+- `a246cd1c`, solo build di test: `OutputDevice::open` (`crates/os-app/src/device.rs`) ripiega sul dispositivo simulato quando il dispositivo di sistema non si apre (§25.4).
 
-### 25.2 Merge Lemon upstream/main 0aa419ce (2026-11-28) — compila, nessuna regressione nei test, pushato
+### 25.4 Correzioni ai test (test vecchi o dipendenti dall'ambiente)
 
-Conflitti risolti: `live.rs` (versione Lemon con `any` + `clear()` AQUILA), `zipped.rs`, `transport.rs` (GUI transport AQUILA + `Sent`/revisioni Lemon), `capture.rs` (`FrameRing` AQUILA + mutex `consumer` Lemon), `os-clap` (buffer preallocati Lemon + MPE/slide AQUILA, `fixed_str`), `engine.rs` (lato AQUILA; `multicore.rs` resta cancellato), `Cargo.lock` (nostro), `os-app/Cargo.toml` invariato (AQUILA usa ancora vst e encoder). Prossimo passo: `cargo check --workspace` con gli env di §24.2 (serve `ML_PLASMA_BUNDLE_MACOS_AARCH64`), aggiornare `Cargo.lock`, test, poi push e CI.
+- **Debito dei test ML:** quasi tutti i test di layout rossi in `6043b9a4` lo erano già su ML pulito v2026.11.17.3 (`/Users/ade/aqbuild/mlfails.txt`). Corretti così:
+  - `traditional_mixer_*` e `studio_rack_*` mettevano finestre sotto il browser agganciato, dove per scelta di ML i clic non arrivano: ora il mixer sta a `work_rect().x` e il test del rack nasconde il browser;
+  - `window_move_resize_min_max` sposta il mixer di +100/−20 invece di −100/−50, lontano dal browser e dall'aggancio magnetico;
+  - `playlist_scroll_at_clipped_window_edges` controlla la finestra, non il hit della griglia, che si ferma dove la finestra si vede;
+  - `transport_clock_digits_*` scala le zone campionate con `band_k` e misura le cifre grandi "00" dei passi senza i due punti, che scendono più in basso.
+- **Runner senza uscita audio** (Linux e Windows di GitHub). Senza dispositivo il thread del transport segnala l'errore e rimette `STOPPED` in modo asincrono, a volte prima che il test guardi. Erano rossi a caso `studio_rack_*`, `params::smart_plugin_recording_*`, `remote::remote_fader_*` ("Start on input"), `record_lead::lead_fix_modes_*` e il tempo tapper. Correzione unica: nei build di test `OutputDevice::open` ripiega sul dispositivo simulato (`device/sim.rs`, lo stesso di `OS_SIM_DEVICE`), solo se il dispositivo di sistema non si apre e non è uno scelto con `wait`. Sulle macchine con audio e nelle release non cambia nulla. Quei test sono anche robusti senza il ripiego (aspettano l'errore del dispositivo, `pretend_playing`, `playing() || take_error()`).
+- **`mix_assistant_genre_*`** (Linux e Windows): l'analisi del Mix Assistant avvia i plugin alla frequenza del dispositivo (`Transport::device_rate().unwrap_or(44_100)`), cioè 44,1 kHz sui runner senza audio, mentre il test faceva il render a 48 kHz fissi. Ora il test usa la frequenza dell'analisi (`engine_at`). Nell'app la frequenza è sempre coerente.
+- **`tempo_tapper_flash_repaints_the_pad`:** prima della misura l'app si assesta (errore del dispositivo, un `tick`, un frame), e il test riproduce il caso del pulsante Update (`updates::request()` all'inizio). In `cfg(test)` `App::invalidate` è `#[track_caller]` e ricorda chi l'ha chiamata (`App::last_invalidate`): se il test torna rosso, il messaggio dice da dove arriva il ridisegno completo.
+- **Altro:** `plugin_downloads::discovery_*` cerca un plugin scaricabile su quella piattaforma (`here()`) invece di Valhalla, che su Linux non ha download; attese robuste in `ml-mix-core` (riferimento caricato); catalogo e impostazioni indipendenti dalla piattaforma; limite di sovrapposizione degli instrument worker su Windows; il panic di `ai_control` dice quale richiesta è fallita; `mix_assistant_genre_*` stampa ricetta, livelli e crash dei plugin se torna rosso.
+- **Test Lemon di interfacce sostituite da quelle di ML:** `#[ignore = "motivo"]`, come in §5.3.
 
-### 25.3 Aggiornamento 2026-11-28
+### 25.5 Cause ricorrenti da conoscere
 
-- CI con `--no-fail-fast`: lo step Test ora mostra ogni crate. Le run risultano `success` perché lo step è `continue-on-error`; il rosso che si vede su GitHub è quello step.
-- Corretti: frame muto allo Stop (il motore ML sfumava anche gli strumenti ospitati: ora sono resi dopo la dissolvenza della pausa, come nel motore Lemon), ghost note, undo dell'eliminazione traccia (le mappe di `State` del mixer viaggiano con `follow::RackView`), refit delle clip dopo l'undo di una modifica del piano roll (solo `Snap::Pattern`: il fuzz dei comandi richiede che `set_notes`/`set_project` non adattino clip), test con attese fisse resi robusti sui runner (ml-mix-core), catalogo e impostazioni su Linux, limite di sovrapposizione degli instrument worker su Windows.
-- Watermark (decisione dell'owner, 2026-11-28: titolare "Michael Lane"): i 465 sorgenti venuti da ML Studio hanno ora l'intestazione Lemon (`Copyright (C) 2026 Michael Lane`, preceduta dalle righe Lemon per i 3 file presenti anche upstream, SPDX, riga del progetto). Le cartelle di terze parti (JUCE e le `vendor/`) sono in `VENDORED`; i 5 file con licenza propria (Airwindows MIT, AudioVisualizer AGPL, Gridline GPL-3.0-only) sono in `OWN_LICENCE` e la mantengono. Test di nuovo attivo e verde.
-- Ancora rossi (os-app): layout/scroll della playlist (3) e `scroll_repaint_matches_full`, rack studio e mixer tradizionale (hit tagliati sotto il browser agganciato), `window_move_resize_min_max`, `win_clamp` ×2, `transport_clock_digits_share_a_bottom_line` (rosso anche su ML pulito), `tempo_tapper_flash_repaints_the_pad` (solo in parallelo), `ai_control` (rete macOS); `mix_assistant` su Linux/Windows; `controller_mmc` su Windows.
+1. **Campi doppi tra `State` e `Session`.** `State` ha `Deref<Target = Session>`, e molti valori esistono in entrambi: `song_mode`, `playlist.pos`/`piano.marker` contro `song_pos`/`pat_pos`, `tempo`, `clip_colors`, `link_moves`, `params` contro `session.params`, `params.members` contro `session.plugin_members`. Quando un test fallisce in modo strano, cercare prima un doppione.
+2. **Copie duplicate di moduli** (per esempio `ml_patch::core`): tenerne una sola e riesportarla.
+3. **Hit tagliati sotto il browser agganciato** (scelta di ML): una finestra con x minore di `work_rect().x` non prende clic in quella parte.
+4. **La toolbar AQUILA non sta in 1920 px:** `band_k` è minore di 1, e quello che è disegnato in px della fascia (clock, toolbar) va scalato per `band_k`.
+5. **Stato globale condiviso dai test in parallelo** (prefs, `settings_file`, stato degli aggiornamenti, genere del Mix Assistant): un test che dipende dall'ordine è instabile.
+6. **`os-clap` lascia passare l'audio se la frequenza del blocco non è quella di attivazione** (`Plugin::effect` salva `wanted_rate` e ritorna; la riattivazione avviene in `idle()`). Un render offline a un'altra frequenza non elabora gli effetti. Vale anche per il prodotto, non solo per i test.
+7. **Socket accettati su macOS e Windows:** ereditano il non bloccante dal listener.
+8. **SSD scollegato durante una build:** SIGBUS o simboli non trovati al link. Cancellare `/Users/ade/aqbuild/target/debug/incremental/os_app-*` e `/Users/ade/aqbuild/target/debug/deps/os_app-*`.
+9. **macOS:** il mutex pthread alloca al primo lock (i test "nessuna allocazione nel callback audio").
 
-### 25.4 Aggiornamento 2026-11-28 (pomeriggio)
+### 25.6 Sincronizzare con Lemon
 
-- CI run `46144852973` su `6043b9a4`: tutte le crate verdi tranne **os-app** (macOS 12 rossi, Linux 14, Windows 13).
-- **Scoperta:** quasi tutti i test di layout rossi erano rossi già su ML pulito v2026.11.17.3 (build in `/Users/ade/aqbuild/ml173`, elenco in `/Users/ade/aqbuild/mlfails.txt`): debito dei test ML, non regressioni del merge.
-- **Corretti (os-app locale macOS: 1724 ok, resta solo `ai_control`):**
-  1. `views/mod.rs`, `paint`: i hit di una finestra si tagliano a `paint_area.outset(3) ∩ work` invece che al rettangolo della finestra. Il taglio di ML (niente clic sotto il browser agganciato) eliminava anche le zone di ridimensionamento, che sporgono 3 px.
-  2. `views/mod.rs`, `band_h`: arrotondata per eccesso al px intero. A 1920 px la toolbar AQUILA chiede 2213 px, `band_k` = 0.8676 e l'area di lavoro partiva da y 36.44, lasciando 0.44 px tra finestre unite. Anche `palette_rect` parte da `band_h`. (Arrotondare `band_k` invece rompe 5 test di ridisegno della toolbar.)
-  3. `toolbar.rs`, `Panel::home`: `Ai`, `Update` e `Feedback` avevano la home in riga 0 a x 0–119, sopra `Caption`/`Hint`, e `damage_band(HINT_RECT)` ridisegnava pezzi dei loro pulsanti. Ora hanno home proprie dopo `CustomActions` (1584–1883).
-  4. `views/playlist.rs`, `heads_span`: un solo calcolo del bordo delle intestazioni per il disegno e per `scroll_parts` (prima 53.300003 contro 53.3 con la finestra a x frazionaria).
-  5. `app.rs`, `scroll_moves`: i pixel spostati dallo scroll si limitano a dove la playlist si vede (`paint_area ∩ work`). Una playlist in parte sotto il browser agganciato spostava i pixel del browser.
-  6. `app.rs`, `App::new`: `update_status` parte dallo stato degli aggiornamenti attuale (è globale). Prima il primo `tick` di ogni nuova App ridisegnava tutto se un altro test aveva premuto Update: era l'instabilità di `tempo_tapper_flash_repaints_the_pad`, che ora lo riproduce sempre (`updates::request()` all'inizio).
-  7. Solo test: `traditional_mixer_*` e `studio_rack_*` (finestre fuori dal browser), `window_move_resize_min_max` (spostamento +100/−20, lontano dal browser e dall'aggancio magnetico), `playlist_scroll_at_clipped_window_edges` (la precondizione guarda la finestra: il hit della griglia si ferma dove la finestra si vede), `transport_clock_digits_*` (le zone campionate scalano con `band_k` e la cifra grande è "00" dei passi, senza i due punti, che scendono più in basso).
-- **Ancora da fare:** `mix_assistant_genre_processes_bare_vocal_*` (Linux e Windows, non macOS: il render con "ML Limiter" dà livelli identici al bit, `Change { median: 0.0, reduction: -0.0, … }`; probabile soglia sopra i picchi per differenze di `libm`, non riprodotto), `plugin_downloads::discovery_filters_favorites_and_visibility` (Linux), `record_lead::lead_fix_modes_*` (Windows: `rec.count.is_some()`), `ai_control` (rete locale macOS e Linux, §24.3).
+Al 2026-11-29 `upstream/main` è `0aa419ce`, già integrato. Per il prossimo giro:
 
-### 25.5 Aggiornamento 2026-11-28 (sera)
+1. `git fetch upstream`, poi `git merge upstream/main`. I conflitti si risolvono con le regole di §25.2.
+2. `cargo check --workspace --all-targets --locked` con gli env di §25.7.
+3. Il codice solo Windows non compila sul Mac: dopo il merge cercare con grep i letterali di struct (`ChannelInfo {`, `NoteLevels {`, `SlotPlugin {`, `Spec {`) e ogni `match cmd` dei plugin, per i campi e le varianti nuove (§20).
+4. Test locali, commit, push su `ade` (`michael-lane` e `main`), poi leggere la CI.
 
-- CI di `49cff42a` (run 46162601507): **Windows 2 rossi** (erano 13), **Linux 4** (erano 14); macOS ancora in corso quando è stato scritto. Rossi: `tempo_tapper_flash_repaints_the_pad` (Linux, Windows), `mix_assistant_genre_*` (Linux, Windows), `plugin_downloads::discovery_*` e `studio_rack_*` (Linux).
-- **Commit successivo** (suite os-app locale: 1725 verdi, 0 rossi):
-  1. `ai_control.rs`, server MCP, due bug veri. (a) Su macOS e Windows i socket accettati da un listener non bloccante ereditano il non bloccante: il primo `read` di `handle` dava `WouldBlock` se la richiesta non era ancora arrivata, e il client trovava la connessione chiusa (`Invalid argument (os error 22)` su macOS). Ora `set_nonblocking(false)` dopo `accept`. (b) Un rifiuto (401/403/…) risponde prima di leggere il corpo, e chiudere con input non letto fa un reset (Linux: `Connection reset by peer`). Ora `linger()` dopo ogni risposta (`shutdown(Write)` e lettura del resto fino alla chiusura del client, per 0,5 s al massimo); il 503 di occupato svuota senza aspettare.
-  2. Runner senza uscita audio: il thread del transport segnala l'errore e rimette `STOPPED` in modo asincrono. `studio_rack_*` aspetta l'eventuale errore e tiene il transport in `Playing` (`pretend_playing`), perché il test riguarda il pulsante; `record_lead::lead_fix_modes_*` accetta l'assenza del conteggio solo se il dispositivo ha segnalato un errore.
-  3. `tempo_tapper_flash_repaints_the_pad`: prima della misura lascia assestare l'app (errore del dispositivo, un `tick`, un frame). In `cfg(test)` `App::invalidate` è `#[track_caller]` e ricorda chi l'ha chiamata (`last_invalidate`): se il test fallisce ancora, il messaggio dice da dove arriva il ridisegno completo.
-  4. `plugin_downloads::discovery_*`: cerca un plugin con download per questa piattaforma (`here()`) invece di "valhalla", che su Linux non ne ha.
-  5. `mix_assistant_genre_*`: solo dati diagnostici nel messaggio (ricetta, mix, slot, picchi e livelli prima/dopo). Su Linux/Windows il render col limiter dà livelli identici al bit (100 frame, differenza zero): l'effetto non tocca il segnale; la causa non è stata trovata (non è la decodifica, né la variante del limiter, né MXCSR).
-- **Prossimi passi:** leggere la CI del commit; con i messaggi diagnostici correggere `mix_assistant_genre_*`; se il tapper fallisce ancora, il messaggio dice chi invalida. Poi valutare di togliere `continue-on-error`.
+### 25.7 Strumenti e comandi
 
-### 25.6 Aggiornamento 2026-11-29
+- **Test in locale:** `/Users/ade/aqbuild/t.sh <pacchetto> <log> [filtri]`. Copia il repo in `/Users/ade/aqbuild/split-check` (le build con spazi nel percorso falliscono), compila in `/Users/ade/aqbuild/target` con `DEVELOPER_DIR=/Library/Developer/CommandLineTools PYTHON=python3 ML_PLASMA_BUNDLE_MACOS_AARCH64=/Users/ade/aqbuild/target/debug/build/ml-plasma-f7022116b0af3b77/out/plasma.zip`, scrive il log in `/Users/ade/aqbuild/<log>` e stampa i fallimenti. Le variabili d'ambiente del chiamante passano ai test (per esempio `OS_SIM_DEVICE=256@48000`).
+- **Test instabili:** `/Users/ade/aqbuild/loop.sh <nome_test> <n>` copia il repo una volta e ripete la suite os-app finché quel test fallisce (al massimo n volte), log in `/Users/ade/aqbuild/loop.log`. Per capire chi ridisegna tutto: in `App::invalidate` stampare `std::backtrace::Backtrace::force_capture()` quando il nome del thread è quello del test, solo nella copia di build.
+- **Ridisegni parziali:** quando un confronto parziale/completo fallisce, `assert_same` salva `os_partial_<pid>.png` e `os_full_<pid>.png` in `$TMPDIR`; `OS_SHOT_DIR` salva gli screenshot dei test che lo prevedono.
+- **Uscita audio simulata:** `OS_SIM_DEVICE=<frames>[@<rate>]` per tutta l'esecuzione; nei test il ripiego automatico di §25.4.
+- **ML pulito di riferimento:** build in `/Users/ade/aqbuild/ml173`, fallimenti in `/Users/ade/aqbuild/mlfails.txt`.
+- **CI:** parte con i push su `main`, con le pull request e a mano: `gh workflow run ci.yml --ref michael-lane -R ajdohaxhia/AQUILA`. La concorrenza (`ci-${{ github.ref }}`) annulla una run in corso sullo stesso ref quando ne parte un'altra. Per leggere i rossi dello step Test:
+  ```bash
+  gh api --allow-escape-sequences repos/ajdohaxhia/AQUILA/actions/jobs/<job_id>/logs | sed -E 's/\x1b\[[0-9;]*m//g' | grep -E "FAILED|test result"
+  ```
+  Gli id dei job: `gh run view <run_id> -R ajdohaxhia/AQUILA --json jobs --jq '.jobs[] | "\(.databaseId) \(.name)"'`.
 
-- CI di `e2181106` (run 46167218364): **macOS verde** (88 binari di test, 0 rossi). Linux 2 rossi (`studio_rack_*`, `mix_assistant_genre_*`), Windows 3 (`mix_assistant_genre_*`, `params::smart_plugin_recording_*`, `remote::remote_fader_*`).
-- **`mix_assistant_genre_*` (causa trovata):** l'analisi del Mix Assistant attiva i plugin alla frequenza del dispositivo (`Transport::device_rate().unwrap_or(44_100)`): 48 kHz sul Mac e sul runner macOS, 44,1 kHz sui runner Linux/Windows senza audio. Il test faceva il render a 48 kHz fissi, e `os-clap` con una frequenza diversa da quella di attivazione lascia passare l'audio (`effect`: salva `wanted_rate` e ritorna; la riattivazione avviene in `idle()`, che un render offline non chiama). Il test ora fa il render alla frequenza dell'analisi (`engine_at`). Verificato simulando l'assenza di dispositivo.
-- **Runner senza uscita audio (causa comune di `studio_rack`, `params`/`remote` "Start on input", `record_lead`, tapper):** il thread del transport non apre il dispositivo, segnala l'errore e rimette `STOPPED` in modo asincrono, a volte prima che il test guardi. Correzione unica: nei build di test `OutputDevice::open` ripiega sul dispositivo simulato (`device/sim.rs`, lo stesso di `OS_SIM_DEVICE`) quando il dispositivo di sistema non si apre e non è uno scelto con `wait`. Sulle macchine con audio e nelle release non cambia nulla.
+### 25.8 Cosa resta
+
+1. **Togliere `continue-on-error: true`** dallo step Test di `.github/workflows/ci.yml` (riga 98), adesso che tutti e tre i sistemi sono verdi: così un test rosso fa diventare rossa la run. Va aggiornato anche il commento sopra lo step, che parla ancora dei "17 known failures". Decisione dell'owner.
+2. **Tenere d'occhio** `tempo_tapper_flash_repaints_the_pad` e `record_lead::lead_fix_modes_*`, che sono stati instabili: se tornano rossi, i loro messaggi dicono perché (§25.4).
+3. **Funzioni chieste dall'owner:** un vocal rack che mixa la voce da solo (catena di effetti impostata in automatico), il mix assistant, un server MCP completo per il controllo da AI. Costruire su quello che esiste: `mix_assistant`, `ai_control` (MCP, `lemon_*` tools), Master Assistant, `vocal/` (motore WORLD in `tools/vocal-engine`), ML Patch.
+4. **Pulizia facoltativa:** il workflow `release.yml` ereditato da ML risulta sempre "skipped" e si può disattivare (§20).
+
+### 25.9 Release
+
+- **`aquila-v2026.11.29.1`**: avviata il 2026-11-29 da `a246cd1c` (CI verde su tutti e tre i sistemi) con `gh workflow run aquila-release.yml -R ajdohaxhia/AQUILA --ref michael-lane -f version=2026.11.29.1 -f publish=true`, run `46198894186`. Il workflow compila Windows, Linux e macOS (Apple silicon e Intel) e pubblica i quattro pacchetti più `SHA256SUMS.txt`, con note generate (tabella delle piattaforme, file non firmati). Da `packaging/github-release.json` prende solo la versione di default, quindi passare sempre `-f version=...`: quel file contiene ancora le note di ML.
+- Verificare che la release elenchi 4 file più `SHA256SUMS.txt`. Se una piattaforma manca (un runner macOS mai assegnato, §20), rilanciare solo i job falliti: `gh run rerun <run_id> --failed -R ajdohaxhia/AQUILA`; Publish ricarica i file con `--clobber`.
+- Versioni: `AAAA.MM.GG.N` con la data del giorno e N che parte da 1; tag `aquila-v<versione>`.
