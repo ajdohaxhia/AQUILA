@@ -31,7 +31,7 @@ AQUILA brings together two lines of development:
 - **ML Studio** by Michael Lane, which added analog-style channel strips, the Master Assistant, comping, time stretching, MPE, ARA, stem separation, vocal tuning, live collaboration, a redesigned browser and many workflow tools.
 - **Lemon Studio** by ItsAlphaNeon and contributors, the project both are built on. AQUILA includes Lemon Studio's development through November 2026, including multi-core mixing and its newest built-in plugins.
 
-The current release, **AQUILA 2026.11.17.3**, includes ML Studio up to v2026.11.17.3 and Lemon Studio's `main` branch as of 17 November 2026.
+The current release, **AQUILA 2026.11.29.1**, includes ML Studio up to v2026.11.17.3 and Lemon Studio's `main` branch as of 27 November 2026. Its full test suite passes on Windows, macOS and Linux.
 
 > **Status:** pre-release. AQUILA is usable for real work, but keep backups and work on copies of important projects, especially when moving them between AQUILA, Lemon Studio and FL Studio.
 
@@ -86,15 +86,20 @@ ML Studio is a fork of Lemon Studio that went its own way. AQUILA starts from ML
 
 - **It contacts no one.** AQUILA never talks to ML Studio's server: there is no automatic update check, Report a bug opens an AQUILA issue on GitHub, and optional downloads hosted by ML Studio are not used. Credits to ML Studio's and Lemon Studio's authors stay in the app and in this repository.
 - **Builds for four platforms on every release**, made by GitHub Actions from this repository: Windows, Linux, and macOS for both Apple silicon and Intel.
-- **Kept in sync with both parents.** Each ML Studio release and Lemon Studio's `main` are merged in, and the full test suite is compared with a clean ML Studio tree: a test that fails in AQUILA but passes in ML Studio is fixed before the merge is committed.
+- **Kept in sync with Lemon Studio.** Lemon Studio's `main` is merged in as it moves, and everything AQUILA took from ML Studio stays. Every merge is checked by the full test suite on Windows, macOS and Linux.
+- **A local AI control server (MCP).** An assistant you connect and approve can drive the transport, the mixer and the project through AQUILA's undoable commands, on your own machine only.
 
 ## Screenshots
 
-![AQUILA: Channel Rack, Playlist and browser](docs/assets/aquila/screenshot-playlist.png)
+Shown in AQUILA's own **Studio** skin with the **Cobalt** theme. Settings ▸ Theme also has the Console skin and 23 themes.
+
+![The Playlist: a song arranged in sections, with pattern and audio clips and the browser](docs/assets/aquila/screenshot-playlist.png)
 
 | Mixer | Piano Roll |
 | --- | --- |
-| ![The AQUILA mixer](docs/assets/aquila/screenshot-mixer.png) | ![The AQUILA Piano Roll](docs/assets/aquila/screenshot-piano.png) |
+| ![The mixer: buses with analog-style channel strips and stock effects in the inserts](docs/assets/aquila/screenshot-mixer.png) | ![The Piano Roll: a chord progression with its velocities](docs/assets/aquila/screenshot-piano.png) |
+
+![The Channel Rack over the Playlist](docs/assets/aquila/screenshot-rack.png)
 
 ## Features
 
@@ -226,6 +231,12 @@ The logo lives at `crates/os-app/assets/logo/aquila.png`. To regenerate the app 
 
 ```bash
 cargo test --workspace --lib --bins --tests
+```
+
+The screenshots above are painted by a test from a demo song. To make them again, in another theme or at another scale:
+
+```bash
+AQUILA_SHOTS=shots AQUILA_THEMES="Cobalt" AQUILA_SHOT_SCALE=1.5 cargo test -p os-app --lib readme_shots -- --ignored
 ```
 
 ## Keyboard shortcuts

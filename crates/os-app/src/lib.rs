@@ -51,6 +51,8 @@ pub use os_session::dropout_log;
 #[cfg(test)]
 mod checks;
 #[cfg(test)]
+mod readme_shots;
+#[cfg(test)]
 mod equiv;
 #[cfg(test)]
 mod open_bench;

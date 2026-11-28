@@ -1,0 +1,374 @@
+// Copyright (C) 2026 ItsAlphaNeon
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
+//! README screenshots: AQUILA's main windows painted from a demo song (the starter template's mixer with a short
+//! A minor arrangement on it) in the Studio skin and a chosen theme, as PNG files.
+//!
+//! `AQUILA_SHOTS=<folder> [AQUILA_THEMES="Cobalt,Graphite"] [AQUILA_SHOT_SCALE=1.5]
+//! cargo test -p os-app --lib readme_shots -- --ignored`
+
+use crate::app::{sampler_channel, skin_theme, App, Win};
+use os_model::{Clip, ClipSource, Id, Note, Pattern, Project, Rgb, SlotPlugin, TimeMarker};
+use os_theme::design::Design;
+use os_ui::Canvas;
+use std::path::{Path, PathBuf};
+
+const W: f32 = 1920.0;
+const H: f32 = 1080.0;
+
+fn starter() -> Project {
+    os_flp::project::load(&os_flp::FlpFile::parse(include_bytes!("../assets/templates/Lemon Starter.flp")).unwrap()).unwrap()
+}
+
+/// Channel, name, mixer insert, pattern colour.
+const CHANNELS: [(&str, u16); 9] = [
+    ("Kick", 8),
+    ("Snare", 9),
+    ("Hats", 10),
+    ("Clap", 12),
+    ("Sub Bass", 21),
+    ("Keys", 26),
+    ("Pad", 24),
+    ("Arp", 25),
+    ("Lead", 22),
+];
+
+const RED: Rgb = Rgb::new(0xd9, 0x55, 0x55);
+const PURPLE: Rgb = Rgb::new(0x9a, 0x6c, 0xe0);
+const GREEN: Rgb = Rgb::new(0x4f, 0xc0, 0x8d);
+const TEAL: Rgb = Rgb::new(0x3f, 0xb4, 0xc8);
+const BLUE: Rgb = Rgb::new(0x4a, 0x8c, 0xf0);
+const ORANGE: Rgb = Rgb::new(0xf0, 0x9a, 0x3e);
+const PINK: Rgb = Rgb::new(0xe0, 0x6c, 0xb0);
+const YELLOW: Rgb = Rgb::new(0xe6, 0xc8, 0x4a);
+
+/// The four chords (Am, F, C, G) as keys, one per bar (C5 = 60).
+const CHORDS: [[u16; 4]; 4] = [[57, 60, 64, 69], [53, 57, 60, 65], [48, 55, 60, 64], [55, 59, 62, 67]];
+
+fn note(channel: u16, at: u32, length: u32, key: u16, velocity: u8) -> Note {
+    Note { length, key, velocity, ..Note::step(channel, at) }
+}
+
+/// The demo song: patterns 1-6 (Drums, Bass, Chords, Pad, Arp, Lead), its arrangement, track names and colours.
+fn song(p: &mut Project) {
+    p.tempo = Some(124.0);
+    p.channels = CHANNELS.iter().enumerate().map(|(i, (n, m))| sampler_channel(i as u16, n, *m)).collect();
+    let q = u32::from(p.ppq);
+    let (bar, s16) = (4 * q, q / 4);
+    let pat = |number: u16, name: &str, color: Rgb, notes: Vec<Note>| Pattern {
+        number,
+        name: Some(name.into()),
+        color: Some(color),
+        notes,
+        ..Pattern::default()
+    };
+    // Drums: four on the floor, snare and clap on 2 and 4, hats on the off-beats and in sixteenths.
+    let mut drums = Vec::new();
+    for b in 0..4u32 {
+        for beat in 0..4u32 {
+            let at = b * bar + beat * q;
+            drums.push(note(0, at, s16, 60, 118));
+            if beat % 2 == 1 {
+                drums.push(note(1, at, s16, 60, 104));
+                drums.push(note(3, at, s16, 60, 92));
+            }
+            for k in 0..4u32 {
+                let v = [70, 46, 96, 52][k as usize] + if b % 2 == 1 { 6 } else { 0 };
+                drums.push(note(2, at + k * s16, s16, 60, v));
+            }
+        }
+        if b == 3 {
+            drums.push(note(1, b * bar + 3 * q + 2 * s16, s16, 60, 80));
+            drums.push(note(1, b * bar + 3 * q + 3 * s16, s16, 60, 96));
+        }
+    }
+    // Bass: roots in octaves, syncopated eighths.
+    let mut bass = Vec::new();
+    for (b, chord) in CHORDS.iter().enumerate() {
+        let root = chord[0] - 24 + if chord[0] > 52 { 0 } else { 12 };
+        for (k, (off, len, oct, vel)) in [(0, 3, 0, 120), (3, 1, 12, 90), (4, 2, 0, 112), (6, 1, 0, 96), (7, 1, 12, 84)].iter().enumerate() {
+            let _ = k;
+            bass.push(note(4, b as u32 * bar + off * 2 * s16, len * 2 * s16 - s16 / 2, root + oct, *vel));
+        }
+    }
+    // Keys: the chords in a pushed rhythm.
+    let mut keys = Vec::new();
+    for (b, chord) in CHORDS.iter().enumerate() {
+        for (off, len, vel) in [(0u32, 6u32, 104u8), (6, 2, 78), (10, 6, 96)] {
+            for (i, k) in chord.iter().enumerate() {
+                keys.push(note(5, b as u32 * bar + off * s16, len * s16 - s16 / 2, *k, vel - i as u8 * 6));
+            }
+        }
+    }
+    // Pad: whole bars, an octave down.
+    let mut pad = Vec::new();
+    for (b, chord) in CHORDS.iter().enumerate() {
+        for k in &chord[..3] {
+            pad.push(note(6, b as u32 * bar, bar, k - 12, 84));
+        }
+    }
+    // Arp: up-down sixteenths over each chord.
+    let mut arp = Vec::new();
+    for (b, chord) in CHORDS.iter().enumerate() {
+        let order = [0usize, 1, 2, 3, 2, 1, 0, 1, 2, 3, 2, 1, 0, 1, 2, 3];
+        for (i, &o) in order.iter().enumerate() {
+            let key = chord[o] + if i >= 8 { 12 } else { 0 };
+            arp.push(note(7, b as u32 * bar + i as u32 * s16, s16 - s16 / 4, key, [100, 72, 84, 64][i % 4]));
+        }
+    }
+    // Lead: a hook over the four bars.
+    let mut lead = Vec::new();
+    let hook: [(u32, u32, u16, u8); 16] = [
+        (0, 2, 76, 110), (2, 2, 74, 96), (4, 4, 72, 104), (8, 2, 69, 92), (10, 6, 72, 100),
+        (16, 2, 77, 112), (18, 2, 76, 90), (20, 4, 72, 102), (24, 8, 69, 96),
+        (32, 2, 76, 108), (34, 2, 79, 116), (36, 4, 76, 100), (40, 6, 74, 98),
+        (48, 2, 74, 104), (50, 4, 71, 96), (54, 10, 67, 90),
+    ];
+    for (at, len, key, vel) in hook {
+        lead.push(note(8, at * s16, len * s16 - s16 / 4, key, vel));
+    }
+    p.patterns = vec![
+        pat(1, "Drums", RED, drums),
+        pat(2, "Bass", PURPLE, bass),
+        pat(3, "Chords", GREEN, keys),
+        pat(4, "Pad", TEAL, pad),
+        pat(5, "Arp", ORANGE, arp),
+        pat(6, "Lead", BLUE, lead),
+    ];
+    p.current_pattern = Some(6);
+    // Arrangement: intro (pad, chords, arp), verse (+ drums, bass), drop (+ lead, vocal), outro.
+    let arr = &mut p.arrangements[0];
+    let names: [(&str, Rgb); 9] = [
+        ("Drums", RED), ("Bass", PURPLE), ("Chords", GREEN), ("Pad", TEAL), ("Arp", ORANGE), ("Lead", BLUE),
+        ("Vocal", PINK), ("Risers", YELLOW), ("FX", YELLOW),
+    ];
+    for (i, (n, c)) in names.iter().enumerate() {
+        if let Some(t) = arr.tracks.get_mut(i) {
+            t.name = Some((*n).into());
+            t.color = Some(*c);
+        }
+    }
+    let mut clips = Vec::new();
+    let mut put = |pattern: u16, track: u16, from: u32, to: u32| {
+        let mut b = from;
+        while b < to {
+            let mut c = Clip::new(b * bar, 4 * bar, track, ClipSource::Pattern(pattern));
+            c.color = Some(names_color(track));
+            clips.push(c);
+            b += 4;
+        }
+    };
+    put(4, 3, 0, 32);
+    put(3, 2, 0, 28);
+    put(5, 4, 4, 16);
+    put(5, 4, 20, 32);
+    put(1, 0, 8, 16);
+    put(1, 0, 20, 32);
+    put(2, 1, 8, 32);
+    put(6, 5, 16, 32);
+    arr.clips = clips;
+    arr.markers = vec![
+        TimeMarker::new(0, "Intro"),
+        TimeMarker::new(8 * bar, "Verse"),
+        TimeMarker::new(16 * bar, "Build"),
+        TimeMarker::new(20 * bar, "Drop"),
+        TimeMarker::new(28 * bar, "Outro"),
+    ];
+}
+
+fn names_color(track: u16) -> Rgb {
+    [RED, PURPLE, GREEN, TEAL, ORANGE, BLUE, PINK, YELLOW][usize::from(track).min(7)]
+}
+
+/// A sung-looking phrase: a vowel-like tone with vibrato under syllable envelopes, two bars on, half a bar off.
+fn vocal_wav(path: &Path, bpm: f64) {
+    let rate = 48_000.0;
+    let bar = 4.0 * 60.0 / bpm;
+    let secs = 8.0 * bar;
+    let n = (secs * rate) as usize;
+    let mut out = Vec::with_capacity(n * 2);
+    let melody = [69.0, 72.0, 76.0, 74.0, 72.0, 69.0, 67.0, 69.0];
+    for i in 0..n {
+        let t = i as f64 / rate;
+        let in_bar = (t / bar).fract();
+        let phrase = (t / (2.0 * bar)) as usize;
+        let on = (t / (2.0 * bar)).fract() < 0.78;
+        let syll = (t / (bar / 4.0)).fract();
+        let env = if on { (syll * 12.0).min(1.0) * (1.0 - syll).powf(0.6) } else { 0.0 };
+        let key = melody[(phrase * 2 + (in_bar * 2.0) as usize) % melody.len()];
+        let f = 440.0 * 2f64.powf((key - 69.0) / 12.0) * (1.0 + 0.006 * (t * 5.5 * std::f64::consts::TAU).sin());
+        let ph = t * f * std::f64::consts::TAU;
+        let tone = ph.sin() + 0.5 * (2.0 * ph).sin() + 0.28 * (3.0 * ph).sin() + 0.12 * (5.0 * ph).sin();
+        let breath = ((i as f64 * 12.9898).sin() * 43758.5453).fract() - 0.5;
+        let v = (0.42 * tone + 0.05 * breath) * env * (0.75 + 0.25 * (t * 0.7).sin());
+        out.push(v as f32);
+        out.push((v * 0.96) as f32);
+    }
+    os_engine::wav::write_f32_stereo(&mut std::fs::File::create(path).unwrap(), 48_000, &out).unwrap();
+}
+
+/// A built-in effect `name` as a mixer slot holds it.
+fn slot(app: &App, name: &str) -> Option<SlotPlugin> {
+    let a = app.plugins.effects.iter().find(|a| a.desc.name == name)?;
+    let r = crate::project_plugins::plugin_ref(&a.desc, Vec::new());
+    Some(SlotPlugin { id: Id::NONE, name: os_flp::wrapper::WRAPPER.into(), state: os_flp::wrapper::encode(None, &r) })
+}
+
+fn apply_theme(app: &mut App, theme: &str) {
+    let text = os_theme::presets::PRESETS.iter().find(|(n, _)| *n == theme).map(|(_, t)| t.to_string());
+    app.theme = skin_theme(Design::Lemon, theme, text.as_deref());
+    app.state.fl_text = text;
+    os_theme::set_current(&app.theme.colors);
+}
+
+fn demo_app(theme: &str, wav: &Path) -> App {
+    let mut app = App::new(None);
+    app.plugins = crate::plugins::Plugins::default();
+    app.plugins.available = crate::plugins::builtin();
+    app.plugins.effects = crate::plugins::builtin_effects();
+    app.set_design(Design::Lemon, false);
+    app.state.vintage_2005 = false;
+    let mut p = starter();
+    song(&mut p);
+    *app.state.session.project = p;
+    app.state.tempo = 124.0;
+    apply_theme(&mut app, theme);
+    app.state.startup_layout_pending = false;
+    // The vocal and an automation clip.
+    let bar = 4 * u32::from(app.state.project.ppq);
+    for at in [16, 24] {
+        crate::playlist::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 6, at * bar);
+    }
+    for c in crate::playlist::arr_mut(&mut app.state).clips.iter_mut() {
+        if !matches!(c.source, ClipSource::Pattern(n) if n <= 6) {
+            if c.track == 6 {
+                c.color = Some(PINK);
+            } else {
+                c.track = 7;
+                c.position = 16 * bar;
+                c.length = 16 * bar;
+                c.color = Some(YELLOW);
+            }
+        }
+    }
+    app.state.playlist.row_h = 80.0;
+    app.state.playlist_bar_w = 61.0;
+    app.state.playlist_scroll = (0.0, 0.0);
+    // Effects on the buses and the lead vocal.
+    for (track, names) in [
+        (1u16, &["ML EQ", "ML Tape", "ML Limiter"][..]),
+        (3, &["ML Transient Processor", "ML EQ", "ML Soft Clipper"][..]),
+        (4, &["ML EQ", "ML Press"][..]),
+        (5, &["ML EQ", "ML Stereo Enhancer", "ML Chorus"][..]),
+        (6, &["ML EQ", "ML Press", "ML De-Esser"][..]),
+        (32, &["ML Vocal Tune", "ML EQ", "ML Press", "ML De-Esser", "ML Reverb"][..]),
+    ] {
+        for (i, n) in names.iter().enumerate() {
+            let s = slot(&app, n);
+            if let Some(m) = app.state.session.project.mixer.iter_mut().find(|m| m.index == track) {
+                m.slots_enabled = true;
+                if s.is_some() {
+                    m.slots[i] = s;
+                    m.slot_on[i] = true;
+                }
+            }
+        }
+    }
+    app.state.message = None;
+    app
+}
+
+/// Mixer meters as if the song were playing: inserts at musical levels, the master near -6 dB.
+fn meters(app: &mut App) {
+    let n = app.state.session.project.mixer.len();
+    app.state.mixer.meters.resize(n.max(app.state.mixer.meters.len()), crate::meters::Meter::default());
+    for (i, m) in app.state.mixer.meters.iter_mut().enumerate() {
+        let level: f32 = match i {
+            0 => 0.72,
+            1 => 0.68,
+            2 => 0.0,
+            3 => 0.64,
+            4 => 0.58,
+            5 => 0.5,
+            6 => 0.46,
+            7 => 0.3,
+            8..=12 => 0.55 - 0.04 * (i - 8) as f32,
+            21..=26 => 0.44,
+            32 => 0.5,
+            _ => 0.0,
+        };
+        let wobble = 0.04 * ((i as f32) * 1.7).sin();
+        let l = (level + wobble).max(0.0);
+        let r = (level - wobble).max(0.0);
+        m.vu = [l, r];
+        m.vu_idle = 0.0;
+        let db = |v: f32| if v <= 0.0 { -100.0 } else { 20.0 * (v * 0.9).log10() };
+        m.db = [db(l), db(r)];
+        m.hold = [db(l) + 2.5, db(r) + 2.0];
+        m.held = [0.3, 0.3];
+    }
+}
+
+fn paint(app: &mut App, out: &Path, name: &str, scale: f32, playing: bool) {
+    let mut c = Canvas::new((W * scale).round() as u32, (H * scale).round() as u32, scale).unwrap();
+    for _ in 0..4 {
+        app.tick();
+        app.paint(&mut c, None);
+    }
+    app.state.message = None;
+    if playing {
+        meters(app);
+    }
+    app.invalidate();
+    app.paint(&mut c, None);
+    c.pixmap.save_png(out.join(format!("{name}.png"))).unwrap();
+}
+
+fn only(app: &mut App, win: Win, browser: bool) {
+    app.state.show_browser = browser;
+    app.state.z = vec![win];
+    if let Some(i) = win.slot() {
+        app.state.wins[i].maxed = true;
+        app.state.wins[i].mini = false;
+    }
+}
+
+#[test]
+#[ignore = "writes README screenshots to AQUILA_SHOTS"]
+fn readme_shots() {
+    let out = PathBuf::from(std::env::var_os("AQUILA_SHOTS").expect("AQUILA_SHOTS"));
+    std::fs::create_dir_all(&out).unwrap();
+    let scale: f32 = std::env::var("AQUILA_SHOT_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1.5);
+    let wav = out.join("demo-vocal.wav");
+    vocal_wav(&wav, 124.0);
+    let themes = std::env::var("AQUILA_THEMES").unwrap_or_else(|_| "Cobalt".into());
+    for theme in themes.split(',').map(str::trim) {
+        let tag = theme.replace(' ', "_");
+        // Playlist with the browser.
+        let mut app = demo_app(theme, &wav);
+        only(&mut app, Win::Playlist, true);
+        paint(&mut app, &out, &format!("{tag}-playlist"), scale, false);
+        // Mixer, the lead vocal's insert selected.
+        let mut app = demo_app(theme, &wav);
+        only(&mut app, Win::Mixer, false);
+        app.state.selected_mixer = 1;
+        paint(&mut app, &out, &format!("{tag}-mixer"), scale, true);
+        // Piano roll: the lead hook, chords as ghost notes.
+        let mut app = demo_app(theme, &wav);
+        only(&mut app, Win::PianoRoll, false);
+        app.state.selected_channel = 5;
+        crate::patterns::select(&mut app.state, 3);
+        let mut c = Canvas::new(64, 64, 1.0).unwrap();
+        app.paint(&mut c, None);
+        app.state.piano.scroll_y = (app.state.piano.scroll_y - 150.0).max(0.0);
+        paint(&mut app, &out, &format!("{tag}-piano"), scale, false);
+        // Channel rack over the playlist.
+        let mut app = demo_app(theme, &wav);
+        only(&mut app, Win::Playlist, false);
+        app.state.z = vec![Win::Playlist, Win::ChannelRack];
+        crate::patterns::select(&mut app.state, 1);
+        paint(&mut app, &out, &format!("{tag}-rack"), scale, false);
+    }
+    let _ = std::fs::remove_file(&wav);
+}
