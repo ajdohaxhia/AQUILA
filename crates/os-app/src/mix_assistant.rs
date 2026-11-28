@@ -3249,9 +3249,21 @@ mod tests {
             )
             .unwrap();
             let response = quality::change(&before.levels[&4], &after.levels[&4]);
+            let (b, p) = (&before.levels[&4], &after.levels[&4]);
             assert!(
                 response.reduction > 0.5 && response.reduction < 5.,
-                "{response:?}"
+                "{response:?}; recipe {:?} mix {} slot {}; peak {} -> {}, typical {} -> {}, crest {} -> {}, windows {} / {}",
+                comp.recipe.values,
+                comp.recipe.mix,
+                comp.slot,
+                b.true_peak,
+                p.true_peak,
+                b.typical,
+                p.typical,
+                b.crest,
+                p.crest,
+                b.windows.len(),
+                p.windows.len()
             );
             assert!(after.levels[&4].true_peak <= before.levels[&4].true_peak + 0.1);
         }

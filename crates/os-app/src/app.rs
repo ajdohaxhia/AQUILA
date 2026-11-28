@@ -1755,6 +1755,9 @@ pub struct App {
     pub want_exit: bool,
     pub restart_update: bool,
     update_status: String,
+    /// Tests: where the last whole-frame repaint was asked for (`invalidate`), to say why a test got one.
+    #[cfg(test)]
+    pub(crate) last_invalidate: Option<&'static std::panic::Location<'static>>,
     pub(crate) ai_runtime: Option<crate::ai_control::Runtime>,
     pub(crate) voice_session: Option<crate::voice_assistant::Session>,
     pub(crate) headphone_job: Option<crate::headphones::Job>,
@@ -2110,6 +2113,8 @@ impl App {
             restart_update: false,
             // The status as it is now (it is app-wide): only a change of it repaints (`tick`), not the first tick.
             update_status: crate::updates::display().1,
+            #[cfg(test)]
+            last_invalidate: None,
             stem_job: None,
             vocal_job:None,
             vocal_audition:Default::default(),
@@ -4084,7 +4089,12 @@ impl App {
 
     /// Paint the whole frame.
     /// Mark everything dirty (state changed in a way that can affect any view).
+    #[track_caller]
     pub fn invalidate(&mut self) {
+        #[cfg(test)]
+        {
+            self.last_invalidate = Some(std::panic::Location::caller());
+        }
         if !matches!(self.drag,Some(Drag::Pl(_))){crate::attached_mixer::clear(&self.state);}
         self.damage = Damage::Full;
     }
@@ -22032,12 +22042,23 @@ mod tests {
             app.act(Action::Tapper(crate::tapper::TapAct::Pad));
             frame(&mut app, &mut a, None);
             let _ = app.take_damage();
+            // What the start leaves (without an audio output, a CI runner, the transport's report of it) is painted
+            // before the flash is measured.
+            let start = Instant::now();
+            while app.transport.take_error().is_none() && start.elapsed() < Duration::from_millis(300) {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            app.tick();
+            frame(&mut app, &mut a, None);
+            let _ = app.take_damage();
             let pad = views::tapper::pad_rect(&app.state);
             for (ms, what) in [(100, "fading"), (300, "gone")] {
                 app.state.tapper.flash_at = Some(Instant::now() - Duration::from_millis(ms));
                 app.tick();
                 let d = app.take_damage();
-                let Some(Some(rects)) = &d else { panic!("{what}: repaints regions, not the frame") };
+                let Some(Some(rects)) = &d else {
+                    panic!("{what}: repaints regions, not the frame (asked at {:?}, message {:?})", app.last_invalidate, app.state.message)
+                };
                 assert!(rects.iter().any(|r| r.intersect(&pad) == pad), "{what}: the pad is repainted ({rects:?})");
                 frame_damage(&mut app, &mut a, d);
                 frame(&mut app, &mut b, None);
@@ -25069,6 +25090,15 @@ mod tests {
         crate::patterns::pat_mut(&mut app.state, 1).notes.clear();
         app.act(Action::RackSpeaker);
         assert_eq!(app.transport.state(), TransportState::Playing);
+        // Without an audio output (a CI runner), the playback thread stops a moment later what it could not open, and
+        // the Stop below would start it again: the button is what is tested here, so it keeps playing.
+        let start = std::time::Instant::now();
+        while app.transport.take_error().is_none() && start.elapsed() < std::time::Duration::from_millis(300) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        if app.transport.state() != TransportState::Playing {
+            app.transport.pretend_playing();
+        }
         app.playback_damage();
         frame(&mut app, &mut canvas, None);
         if let Some(path) = std::env::var_os("ML_RACK_PREVIEW_PNG") {

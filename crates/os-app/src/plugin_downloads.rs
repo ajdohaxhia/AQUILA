@@ -503,7 +503,8 @@ mod tests {
         discovery_row(&mut app,"5:discover/reset");
         crate::prefs::set_text(DISCOVERY_VISIBILITY,"1");
         app.state.show_browser=true;app.browser_act(&Action::BrowserTab(TAB));
-        app.state.browser_search="valhalla".into();
+        // A plugin with a download for this platform (Valhalla has none on Linux).
+        app.state.browser_search=catalog()[here()].name.to_lowercase();
         for (width,height) in [(1280,900),(800,600)] {
             app.state.screen=(width as f32,height as f32);
             let mut c=os_ui::Canvas::new(width,height,1.).unwrap();app.paint(&mut c,None);

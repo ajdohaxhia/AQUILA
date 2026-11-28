@@ -157,8 +157,12 @@ fn serve(listener: TcpListener, key: String) -> Result<Runtime, String> {
                     if !addr.ip().is_loopback() {
                         continue;
                     }
+                    // A connection accepted from a non-blocking listener is non-blocking too on macOS and Windows:
+                    // its first read would fail before the request arrives, and the client would find it closed.
+                    let _ = stream.set_nonblocking(false);
                     if count.fetch_add(1, Ordering::AcqRel) >= 4 {
                         count.fetch_sub(1, Ordering::Release);
+                        let _ = stream.set_write_timeout(Some(Duration::from_millis(200)));
                         let _ = write_http(
                             &mut stream,
                             Response {
@@ -167,12 +171,18 @@ fn serve(listener: TcpListener, key: String) -> Result<Runtime, String> {
                                 session: None,
                             },
                         );
+                        // Without waiting here: read what of the request has arrived, so the close is no reset.
+                        let _ = stream.shutdown(std::net::Shutdown::Write);
+                        let _ = stream.set_nonblocking(true);
+                        let mut sink = [0u8; 4096];
+                        while matches!(stream.read(&mut sink), Ok(n) if n > 0) {}
                         continue;
                     }
                     let (tx, key, off, count) =
                         (tx.clone(), key.clone(), off.clone(), count.clone());
                     std::thread::spawn(move || {
                         let _ = handle(&mut stream, &key, &tx, &off);
+                        linger(&mut stream);
                         count.fetch_sub(1, Ordering::Release);
                     });
                 }
@@ -200,6 +210,25 @@ fn serve(listener: TcpListener, key: String) -> Result<Runtime, String> {
         connection: None,
     })
 }
+/// Ends a connection after its response. A refusal answers before reading the request's body, and closing a socket
+/// with input left unread resets the connection (Linux, macOS): the client can lose the response it was reading. So
+/// the response is said to be all, and what the client still sends is read and dropped until it closes, for half a
+/// second at most.
+fn linger(s: &mut TcpStream) {
+    let _ = s.shutdown(std::net::Shutdown::Write);
+    let _ = s.set_read_timeout(Some(Duration::from_millis(100)));
+    let start = Instant::now();
+    let mut sink = [0u8; 4096];
+    while start.elapsed() < Duration::from_millis(500) {
+        match s.read(&mut sink) {
+            Ok(0) => break,
+            Ok(_) => {}
+            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+            Err(_) => break,
+        }
+    }
+}
+
 fn write_http(s: &mut TcpStream, r: Response) -> std::io::Result<()> {
     let body = if r.status == 202 {
         String::new()
@@ -781,7 +810,7 @@ mod tests {
             let response = match r.send_string(&rpc.to_string()) {
                 Ok(r) => r,
                 Err(ureq::Error::Status(_, r)) => r,
-                Err(e) => panic!("{e}"),
+                Err(e) => panic!("{e} (sending {rpc}, origin {origin})"),
             };
             let status = response.status();
             let sid = response.header("Mcp-Session-Id").unwrap_or("").to_string();
