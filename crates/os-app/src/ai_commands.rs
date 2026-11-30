@@ -10,6 +10,7 @@ use crate::{
     knobs::KnobId,
     playlist as pl,
 };
+use serde::Deserialize;
 use serde_json::{json, Value};
 type Result<T> = std::result::Result<T, String>;
 fn text<'a>(v: &'a Value, k: &str) -> Result<&'a str> {
@@ -42,6 +43,86 @@ fn track(app: &App, a: &Value, k: &str) -> Result<u16> {
     }
     Ok(t)
 }
+
+const MIX_LENS_TOOL: &str = "lemon_mix_lens";
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
+enum MixLensCommand {
+    Analyze {
+        source_track: u16,
+        target_track: u16,
+        start_tick: u64,
+        end_tick: u64,
+    },
+    Status {
+        #[serde(deserialize_with = "mix_lens_request_id")]
+        request_id: u64,
+    },
+    Present {
+        #[serde(deserialize_with = "mix_lens_request_id")]
+        request_id: u64,
+    },
+}
+
+fn mix_lens_request_id<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<u64, D::Error> {
+    let id = String::deserialize(deserializer)?;
+    if id.is_empty() || id.len() > 20 || !id.bytes().all(|byte| byte.is_ascii_digit()) {
+        return Err(serde::de::Error::custom("Invalid request_id"));
+    }
+    id.parse()
+        .map_err(|_| serde::de::Error::custom("Invalid request_id"))
+}
+
+impl MixLensCommand {
+    fn parse(args: &Value) -> Result<Self> {
+        let command: Self = serde_json::from_value(args.clone())
+            .map_err(|err| format!("Invalid Mix Lens arguments: {err}"))?;
+        if let Self::Analyze {
+            source_track,
+            target_track,
+            start_tick,
+            end_tick,
+        } = &command {
+            if *source_track == 0 || *target_track == 0 || source_track == target_track {
+                return Err("Choose two different mixer inserts other than the Master.".into());
+            }
+            if start_tick >= end_tick {
+                return Err("end_tick must be after start_tick.".into());
+            }
+        }
+        Ok(command)
+    }
+}
+
+fn mix_lens_command(app: &mut App, args: &Value) -> Result<Value> {
+    use crate::ai_control as ai;
+    match MixLensCommand::parse(args)? {
+        MixLensCommand::Analyze {
+            source_track,
+            target_track,
+            start_tick,
+            end_tick,
+        } => {
+            let job = ai::start_mix_lens(app, source_track, target_track, (start_tick, end_tick))?;
+            Ok(json!({"request_id":job.to_string(),"status":"running"}))
+        }
+        MixLensCommand::Status { request_id } => {
+            ai::check_mix_lens_ticket(app, request_id)?;
+            let mut status = crate::mix_lens::status_mcp(app, request_id)?;
+            status["request_id"] = json!(request_id.to_string());
+            Ok(status)
+        }
+        MixLensCommand::Present { request_id } => {
+            ai::check_mix_lens_ticket(app, request_id)?;
+            crate::mix_lens::present_mcp(app, request_id)?;
+            Ok(json!({"request_id":request_id.to_string(),"status":"presented"}))
+        }
+    }
+}
+
 fn blocked(a: &Action) -> bool {
     matches!(
         a,
@@ -76,6 +157,7 @@ fn blocked(a: &Action) -> bool {
                     | crate::dialog::DHit::AiForget
                     | crate::dialog::DHit::AiSetup
                     | crate::dialog::DHit::Voice(_)
+                    | crate::dialog::DHit::MixLens(_)
             )
     )
 }
@@ -90,6 +172,7 @@ pub fn tools() -> Vec<Value> {
  ("lemon_action","Invoke a discovered command by ID. Use lemon_value for knobs/faders. Menus and dialogs retain normal DAW behavior. Cannot approve or change AI permissions.",json!({"id":s}),vec!["id"]),
  ("lemon_value","Set a discovered knob/fader to a normalized value 0..1. Mixer fader unity is 0.8. Undoable.",json!({"id":s,"value":n}),vec!["id","value"]),
  ("lemon_transport","Play, stop, choose song/pattern mode, set tempo (10..522 BPM), select pattern, or show a window. op: play, stop, song, pattern, tempo, show. show window: mixer, playlist, rack, piano.",json!({"op":s,"value":n,"window":s}),vec!["op"]),
+ (MIX_LENS_TOOL, "Measure overlapping frequency bands on two mixer inserts in the selected arrangement. analyze requires source_track, target_track, start_tick and end_tick (exclusive, project ticks) and returns request_id. status reads the result by request_id. present shows the ready proposal in AQUILA for human review and application. Audio is processed locally. Results contain band measurements.", json!({"op":{"enum":["analyze","status","present"]},"source_track":{"type":"integer","minimum":1,"maximum":65535},"target_track":{"type":"integer","minimum":1,"maximum":65535},"start_tick":i,"end_tick":{"type":"integer","minimum":1},"request_id":{"type":"string","pattern":"^[0-9]{1,20}$"}}), vec!["op"]),
  ("lemon_mixer","Mixer op: select, volume (normalized 0..1, unity .8), pan (0..1, center .5), mute, effects, strip_bypass, rename (opens form), route, sidechain, quick_sidechain, add_track, delete_slot. track is source; destination is route target; slot is 1-based. Boolean enabled for mute/effects/strip_bypass.",json!({"op":s,"track":i,"destination":i,"slot":i,"value":n,"enabled":b}),vec!["op"]),
  ("lemon_channel","Channel op: select, route, volume, pan, mute, rename, clone, delete, load_sample. row is zero-based. load_sample needs absolute path; omit row to add a new sampler.",json!({"op":s,"row":i,"track":i,"value":n,"enabled":b,"path":s}),vec!["op"]),
  ("lemon_notes","Read/add/update/delete notes in selected pattern. Note index is from read; MIDI key 0..127, velocity 0..127, row is channel row. Times are project ticks; length >=1. add/update need row,position,length,key,velocity; delete needs index. Read returns bounded pages using offset.",json!({"op":s,"index":i,"row":i,"position":i,"length":i,"key":i,"velocity":i,"offset":i}),vec!["op"]),
@@ -119,13 +202,15 @@ pub fn call(app: &mut App, name: &str, a: &Value) -> Result<Value> {
     let read = matches!(name, "lemon_state" | "lemon_controls")
         || matches!(name, "lemon_parameter" | "lemon_clips" | "lemon_notes") && a["op"] == "read"
         || name == "lemon_plugins" && a["op"] == "list";
-    if !read && result.is_ok() {
+    if !read && result.is_ok() && (name != MIX_LENS_TOOL || a["op"] == "present") {
         if let Some(r) = app.ai_runtime.as_mut() {
             r.controls.clear();
             r.await_paint = true;
         }
-        history::settle(&mut app.state);
-        app.sync_live();
+        if name != MIX_LENS_TOOL {
+            history::settle(&mut app.state);
+            app.sync_live();
+        }
         app.invalidate();
     }
     result
@@ -133,7 +218,7 @@ pub fn call(app: &mut App, name: &str, a: &Value) -> Result<Value> {
 /// Local voice uses the same semantic validators without enabling the network MCP server.
 pub fn voice_tools() -> Vec<Value> {
     let mut tools: Vec<_> = tools().into_iter().filter(|t| !matches!(t["name"].as_str(),
-        Some("lemon_controls" | "lemon_action" | "lemon_value"))).collect();
+        Some("lemon_controls" | "lemon_action" | "lemon_value" | MIX_LENS_TOOL))).collect();
     tools.push(json!({"name":"lemon_instrument","description":"Load a named installed instrument into a NEW channel (mode load), or open the unique existing instance (mode open; creates it if absent). Resolves built-in and third-party names from the installed catalog. Returns the actual row. The following route command can use row=last.","inputSchema":{"type":"object","properties":{"name":{"type":"string"},"mode":{"enum":["load","open"]}},"required":["name","mode"],"additionalProperties":false}}));
     tools.push(json!({"name":"lemon_effect","description":"Load or open a named installed built-in or third-party effect on a mixer track. Open reuses a unique existing instance, otherwise uses an empty insert. Never replaces an occupied insert.","inputSchema":{"type":"object","properties":{"name":{"type":"string"},"track":{"type":"integer","minimum":0},"mode":{"enum":["load","open"]}},"required":["name","track","mode"],"additionalProperties":false}}));
     tools.push(json!({"name":"lemon_eq","description":"Open the existing dedicated parametric EQ on the specified mixer track, creating its built-in instance only if absent. Does not overwrite any insert slots.","inputSchema":{"type":"object","properties":{"track":{"type":"integer","minimum":0}},"required":["track"],"additionalProperties":false}}));
@@ -255,17 +340,28 @@ fn execute(app: &mut App, name: &str, a: &Value, local: bool) -> Result<Value> {
     }
     let read = matches!(name, "lemon_state" | "lemon_controls")
         || matches!(name, "lemon_parameter" | "lemon_clips" | "lemon_notes") && a["op"] == "read"
-        || name == "lemon_plugins" && a["op"] == "list";
+        || name == "lemon_plugins" && a["op"] == "list"
+        || name == MIX_LENS_TOOL && a["op"] == "status";
     if !read && app.state.dialogs.iter().any(|m| matches!(m.body, Body::Ai | Body::VoiceAssistant)) {
         return Err("The human AI-control panel is open. Only the user may approve access or close that panel.".into());
     }
-    if !read && app.modal_open() && !matches!(name, "lemon_action" | "lemon_value" | "lemon_text") {
+    let mix_lens_review = matches!(
+        app.state.dialogs.last().map(|dialog| &dialog.body),
+        Some(Body::MixLens(_))
+    );
+    if mix_lens_review && matches!(name, "lemon_action" | "lemon_value" | "lemon_text") {
+        return Err("Mix Lens review is controlled by the user inside AQUILA.".into());
+    }
+    let allowed_in_dialog = matches!(name, "lemon_action" | "lemon_value" | "lemon_text")
+        || mix_lens_review && name == MIX_LENS_TOOL && a["op"] == "present";
+    if !read && app.modal_open() && !allowed_in_dialog {
         return Err("Resolve the open dialog before editing the project.".into());
     }
     if !read && app.project_loading().is_some() {
         return Err("Wait for project loading to finish".into());
     }
     match name {
+        MIX_LENS_TOOL if !local => return mix_lens_command(app, a),
         "lemon_state" => return Ok(state(app)),
         "lemon_controls" => {
             if app.ai_runtime.as_ref().unwrap().await_paint {
@@ -837,4 +933,55 @@ fn execute(app: &mut App, name: &str, a: &Value, local: bool) -> Result<Value> {
     }
     app.state.piano.dirty = true;
     Ok(json!({"ok":true,"dialog_open":app.modal_open(),"message":app.state.message}))
+}
+
+#[cfg(test)]
+mod mix_lens_mcp_tests {
+    use super::*;
+
+    #[test]
+    fn validates_each_operation_before_starting_work() {
+        let valid = json!({
+            "op": "analyze", "source_track": 1, "target_track": 2,
+            "start_tick": 96, "end_tick": 192
+        });
+        assert!(matches!(
+            MixLensCommand::parse(&valid),
+            Ok(MixLensCommand::Analyze { source_track: 1, target_track: 2, .. })
+        ));
+        for (key, value) in [
+            ("source_track", json!(0)),
+            ("source_track", json!(-1)),
+            ("source_track", json!(2)),
+            ("source_track", json!(1.5)),
+            ("target_track", json!(65536)),
+            ("end_tick", json!(96)),
+            ("start_tick", json!(256)),
+            ("path", json!("unexpected")),
+        ] {
+            let mut args = valid.clone();
+            args[key] = value;
+            assert!(MixLensCommand::parse(&args).is_err(), "{args}");
+        }
+        for args in [
+            json!({"op":"apply","request_id":"2"}),
+            json!({"op":"present","request_id":2}),
+            json!({"op":"status","request_id":"invalid"}),
+            json!({"op":"status","request_id":"+2"}),
+            json!({"op":"status"}),
+        ] {
+            assert!(MixLensCommand::parse(&args).is_err(), "{args}");
+        }
+        assert!(matches!(
+            MixLensCommand::parse(&json!({"op":"present","request_id":"2"})),
+            Ok(MixLensCommand::Present { .. })
+        ));
+    }
+
+    #[test]
+    fn tool_is_discoverable_over_mcp_only() {
+        let list = tools();
+        assert_eq!(list.iter().filter(|item| item["name"] == "lemon_mix_lens").count(), 1);
+        assert!(voice_tools().iter().all(|item| item["name"] != "lemon_mix_lens"));
+    }
 }

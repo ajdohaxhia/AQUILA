@@ -61,6 +61,11 @@ const PLUGIN_PAGES: [(&str, &str); 29] = [
     ("Lemon Container", "tools/lemon-container"),
 ];
 
+/// Topics shipped in AQUILA's bundled guide for its own effects.
+pub(crate) fn plugin_topic(name: &str) -> Option<&'static str> {
+    (name == ml_spectral_duck::NAME).then_some("Duck a frequency band with Spectral Duck")
+}
+
 /// A plugin menu's Help for Lemon Studio's own plugin `name`: its page in the wiki, or the wiki's overview of them if
 /// it has none.
 pub fn plugin_page(name: &str) -> String {
@@ -179,7 +184,12 @@ mod tests {
         // ML Studio's own plugins (all named "ML ...") have no page in Lemon Studio's wiki.
         const NO_PAGE: [&str; 5] = ["ML Wave", "ML Plasma", "ML Chop", "ML Tape", "ML Hall"];
         for a in crate::plugins::builtin().iter().chain(&crate::plugins::builtin_effects()).filter(|a| !NO_PAGE.contains(&a.desc.name.as_str()) && !a.desc.name.starts_with("ML ")) {
-            assert_ne!(super::plugin_page(&a.desc.name), super::PLUGINS_URL, "{}", a.desc.name);
+            if let Some(topic) = super::plugin_topic(&a.desc.name) {
+                let heading = format!("### {topic}");
+                assert!(include_str!("../../../docs/user-guide.md").lines().any(|line| line == heading));
+            } else {
+                assert_ne!(super::plugin_page(&a.desc.name), super::PLUGINS_URL, "{}", a.desc.name);
+            }
         }
         assert_eq!(super::plugin_page(crate::container::CONTAINER), "https://getlemonstudio.app/wiki/plugins/tools/lemon-container/");
         assert_eq!(super::plugin_page("Not a plugin"), super::PLUGINS_URL);

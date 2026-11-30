@@ -69,6 +69,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
             Body::VoiceAssistant => voice_box(ui, s, m),
             Body::RoutePicker(f) => route_picker_box(ui,s,m,f),
             Body::MixAssistant(form) => crate::mix_assistant::paint(ui, s, m, form),
+            Body::MixLens(form) => crate::mix_lens::paint(ui, s, m, form),
             Body::MixerInsert(f) => mixer_insert_box(ui, s, m, f),
             Body::Headphones(f) => headphones_box(ui,s,m,f),
             Body::Msg(msg) => msg_box(ui, s, m, msg),

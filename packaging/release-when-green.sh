@@ -11,7 +11,7 @@
 #   version  e.g. 2026.11.17.3 (default: the tag in packaging/github-release.json, as the workflow reads it)
 #
 # Environment: REPO (default ajdohaxhia/AQUILA), REF (branch the release builds, default michael-lane),
-# POLL (seconds between checks, default 60), WAIT_START (seconds to wait for the run to appear, default 600).
+# POLL (seconds between checks, default 60), WAIT_START (seconds to wait for a run, default 600), CI_RUN_ID (optional exact run).
 set -euo pipefail
 
 # Keep the Mac awake while waiting (a sleeping Mac cannot see the CI finish).
@@ -31,10 +31,10 @@ say() { printf '[%s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
 command -v gh >/dev/null || { echo "gh (GitHub CLI) is required" >&2; exit 2; }
 
 # The CI run for this commit (the newest, if it ran more than once).
-run_id=""
+run_id="${CI_RUN_ID:-}"
 waited=0
 until [ -n "$run_id" ]; do
-  run_id="$(gh run list -R "$REPO" --workflow ci.yml --commit "$SHA" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)"
+  run_id="$(gh run list -R "$REPO" --workflow ci.yml --branch "$REF" --commit "$SHA" -L 1 --json databaseId -q '.[0].databaseId' 2>/dev/null || true)"
   if [ -z "$run_id" ]; then
     if [ "$waited" -ge "$WAIT_START" ]; then
       echo "No CI run found for ${SHA:0:8} after ${WAIT_START}s. Was the commit pushed?" >&2
@@ -43,6 +43,11 @@ until [ -n "$run_id" ]; do
     sleep 15; waited=$((waited + 15))
   fi
 done
+read -r verified_sha verified_ref verified_workflow <<<"$(gh run view "$run_id" -R "$REPO" --json headSha,headBranch,workflowName -q '"\(.headSha) \(.headBranch) \(.workflowName)"')"
+if [[ "$verified_sha" != "$SHA" || "$verified_ref" != "$REF" || "$verified_workflow" != CI ]]; then
+  say "The CI run does not match $SHA on $REF."
+  exit 1
+fi
 say "CI run $run_id for ${SHA:0:8}: https://github.com/$REPO/actions/runs/$run_id"
 
 # Wait for it to finish.
@@ -66,7 +71,7 @@ if [ "$conclusion" != "success" ]; then
 fi
 
 say "CI is green. Starting the AQUILA release from $REF${VERSION:+ (version $VERSION)}."
-args=(workflow run aquila-release.yml -R "$REPO" --ref "$REF")
+args=(workflow run aquila-release.yml -R "$REPO" --ref "$REF" -f "expected_sha=$SHA")
 [ -n "$VERSION" ] && args+=(-f "version=$VERSION")
 gh "${args[@]}"
 sleep 10

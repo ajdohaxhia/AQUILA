@@ -162,6 +162,7 @@ impl Section {
 pub enum MCmd {
     AttachPlaylist,
     MixAssistant,
+    MixLens,
     AttachedInspectorShow(&'static str),
     AttachedInspectorStyle(bool),
     AttachedInspectorMove(crate::attached_mixer::Section, i8),
@@ -2827,6 +2828,7 @@ pub(crate) fn default_options_menu(s: &State, x: f32, y: f32) -> Popup {
     if crate::workspace_visibility::shown(crate::mix_assistant::VISIBILITY) {
         items.insert(8, PItem::new("Mix Assistant…", Cmd::Mixer(MCmd::MixAssistant)));
     }
+    items.push(PItem::new("Mix Lens…", Cmd::Mixer(MCmd::MixLens)));
     items.extend(track_items(s, s.selected_mixer));
     Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() }
 }
@@ -2996,6 +2998,7 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
     if app.audio_rec.is_some()&&matches!(c,MCmd::MoveLeft(_)|MCmd::MoveRight(_)|MCmd::Delete(_)|MCmd::InsertOne(_)|MCmd::Trim{..}){return Some("Stop the take before moving or removing mixer tracks".into());}
     match c {
         MCmd::MixAssistant => { crate::mix_assistant::open(app); return None; }
+        MCmd::MixLens => { crate::mix_lens::open(app); return None; }
         MCmd::InsertMultiple(after) => return ask_insert_tracks(app, after),
         MCmd::Reset(n) => return ask_reset_tracks(app, targets(s, n)),
         MCmd::QuickSidechain(dst)=>return crate::quick_sidechain::run(app,dst),
@@ -3040,6 +3043,13 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
         });
     }
     if let MCmd::SlotHelp(slot) = c {
+        let topic = track(&app.state, app.state.selected_mixer)
+            .and_then(|track| track.slots.get(usize::from(slot))?.as_ref())
+            .and_then(|effect| crate::help_links::plugin_topic(&crate::project_plugins::slot_title(effect)));
+        if let Some(topic) = topic {
+            crate::help::open_topic(app, topic);
+            return None;
+        }
         let name = slot_name(&app.state, app.state.selected_mixer, slot).unwrap_or_default();
         return Some(match slot_help(app, slot) {
             Some(url) => {
@@ -3140,7 +3150,7 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             changed(s);
             None
         }
-        MCmd::AttachPlaylist | MCmd::MixAssistant | MCmd::Rack(_) | MCmd::Detach | MCmd::QuickSidechain(_) | MCmd::SaveEffectChain(_) => None,
+        MCmd::AttachPlaylist | MCmd::MixAssistant | MCmd::MixLens | MCmd::Rack(_) | MCmd::Detach | MCmd::QuickSidechain(_) | MCmd::SaveEffectChain(_) => None,
         MCmd::ChannelLayout(n,p) => {
             if n==0 {return None;}
             let old=track(s,n)?.channel_layout;

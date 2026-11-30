@@ -38,11 +38,21 @@ External MCP does not require a bundled chatbot, model or subscription. Lemon do
 
 ## Coverage
 
-Sixteen tools expose transport/tempo, project inspection, channel routing and levels, mixer levels/pan/mute/strip/FX/routing/Quick Sidechain, plugin insertion and exposed parameters, note editing, playlist clips, automation points, undo/redo, view scrolling, and discoverable app menu/dialog commands. Notes and clip positions use project ticks. Mixer faders use the host's normalized range (0.8 = unity); pan uses 0.5 = center. Slots are 1-based user slots, with the dedicated mini-EQ excluded from that numbering. Use returned hosted keys for plugin parameters.
+Seventeen tools expose transport/tempo, project inspection, channel routing and levels, mixer levels/pan/mute/strip/FX/routing/Quick Sidechain, plugin insertion and exposed parameters, note editing, playlist clips, automation points, undo/redo, view scrolling, and discoverable app menu/dialog commands. Notes and clip positions use project ticks. Mixer faders use the host's normalized range (0.8 = unity); pan uses 0.5 = center. Slots are 1-based user slots, with the dedicated mini-EQ excluded from that numbering. Use returned hosted keys for plugin parameters.
 
-`lemon_controls` returns command IDs and labels from the current interface without screenshots or mouse automation. Refresh after each edit and after the next paint. Pointer-drag/audio-keyboard surfaces are excluded: use semantic tools for notes, clips, routing and values. Existing menus provide access to additional commands; this is not a promise that every native plugin UI or every DAW feature has a dedicated semantic tool. Native plugin internals are only accessible when exposed to the host. There is no automatic audio listening or mixing-quality analysis.
+`lemon_controls` returns command IDs and labels from the current interface without screenshots or mouse automation. Refresh after each edit and after the next paint. Pointer-drag/audio-keyboard surfaces are excluded: use semantic tools for notes, clips, routing and values. Existing menus provide access to additional commands; this is not a promise that every native plugin UI or every DAW feature has a dedicated semantic tool. Native plugin internals are only accessible when exposed to the host. Mix Lens exposes local band-overlap measurements for a pair of mixer tracks.
 
 Edits use the existing command and undo paths where those commands support undo. Native dialogs and loading states block incompatible edits. AI permission controls are never exposed. Frozen/comped clip moves are refused; use their existing track commands. Read current state before editing, preserve user work, and use Make Unique before changing the source of a shared clip.
+
+## Mix Lens from an MCP client
+
+Use `lemon_state` to find the mixer track numbers and project ticks per quarter note (`ppq`). Call `lemon_mix_lens` with `op: "analyze"`, `source_track`, `target_track`, `start_tick` and `end_tick` (exclusive). Use two different inserts. The request starts an offline render of the current arrangement and returns a `request_id` immediately.
+
+Call the same tool with `op: "status"` and `request_id` to check progress and read the measured bands and any proposal. The response contains band measurements and suggested effect settings. When a proposal is ready, use `op: "present"` with that ID to open it in AQUILA. The user can audition and apply it from Mix Lens.
+
+Each session keeps one request. It expires after five minutes and also becomes unavailable when AI access is revoked or another client session takes over. Analyze again after changes that invalidate the project snapshot.
+
+Mix Lens accepts a selection of up to 30 seconds within the song’s first 15 minutes. This bounds the render that warms up the project from its start and keeps the measured and auditioned intervals identical.
 
 ## Transport and boundaries
 

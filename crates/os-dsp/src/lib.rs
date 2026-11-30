@@ -44,3 +44,5 @@ pub mod snaptune;
 
 pub mod sinc_kernel;
 pub mod transients;
+
+pub mod mix_lens;

@@ -280,6 +280,7 @@ pub enum Body {
     Headphones(crate::headphones::Form),
     RoutePicker(crate::route_picker::Form),
     MixAssistant(Box<crate::mix_assistant::Form>),
+    MixLens(Box<crate::mix_lens::Form>),
     MixerInsert(crate::mixer::InsertTracks),
     Msg(Msg),
     File(Box<FileDlg>),
@@ -349,6 +350,7 @@ pub enum DHit {
     HeadphoneCredits,
     RoutePick(u16),
     MixAssistant(crate::mix_assistant::Hit),
+    MixLens(crate::mix_lens::Hit),
     RouteSearch,
     MixerCount,
     RoutePage(bool),
@@ -534,6 +536,7 @@ impl App {
         let then = match m.body {
             Body::VoiceAssistant => { crate::voice_assistant::close(self); return; }
             Body::MixAssistant(_) => { crate::mix_assistant::closed(self); return; }
+            Body::MixLens(form) => { crate::mix_lens::closed(self, &form); return; }
             Body::VocalAlign(_) => { crate::vocal_align::closed(self); return; }
             Body::Collaboration(_) | Body::NoteProperties(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..)=>{self.drag=None;return;},
             Body::Msg(m) => {
@@ -595,14 +598,14 @@ impl App {
             Body::File(_) => Reply::File(None),
             Body::Collaboration(_) | Body::NoteProperties(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::Shortcuts(_) => Reply::Button(Answer::Cancel),
             Body::TimeSig(_) | Body::Markers(_) => Reply::Button(Answer::Cancel),
-            Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => Reply::Button(Answer::Cancel),
+            Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => Reply::Button(Answer::Cancel),
         })
     }
 
     fn top_file(&mut self) -> Option<&mut FileDlg> {
         match &mut self.state.dialogs.last_mut()?.body {
             Body::File(f) => Some(f),
-            Body::Collaboration(_) | Body::NoteProperties(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::Msg(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
+            Body::Collaboration(_) | Body::NoteProperties(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::Msg(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
         }
     }
 
@@ -661,6 +664,7 @@ impl App {
             DHit::AiSetup=>crate::ai_control::setup(self),
             DHit::Voice(button) => crate::voice_assistant::button(self, button),
             DHit::MixAssistant(hit) => crate::mix_assistant::command(self, hit),
+            DHit::MixLens(hit) => crate::mix_lens::command(self, hit),
             DHit::RoutePick(t)=>{
                 let target=if let Body::RoutePicker(f)=&m.body {Some((f.row, f.rack.clone()))} else {None};
                 if let Some((row, rack))=target {
@@ -708,7 +712,7 @@ impl App {
             DHit::Button(i) => {
                 let a = match &m.body {
                     Body::Msg(msg) => msg.buttons.get(i).copied().filter(|a| !(*a==Answer::Ok && matches!(msg.then,Then::StemChoose(_,0)))),
-                    Body::Collaboration(_) | Body::NoteProperties(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
+                    Body::Collaboration(_) | Body::NoteProperties(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
                 };
                 if let Some(a) = a {
                     self.answer(Reply::Button(a));
@@ -836,7 +840,7 @@ impl App {
             Body::StripSilence(_)=>{crate::strip_silence::key(self,key,ctrl,alt);}
             Body::VocalAlign(_) => { if matches!(key, Key::Named(NamedKey::Escape)) { self.answer(Reply::Button(Answer::Cancel)); } }
             Body::Patch(_)=>crate::ml_patch::key(self,key,ctrl,alt),
-            Body::ClipFx(..) | Body::Ai | Body::VoiceAssistant => {
+            Body::ClipFx(..) | Body::Ai | Body::VoiceAssistant | Body::MixLens(_) => {
                 if matches!(key, Key::Named(NamedKey::Escape)) { self.answer(Reply::Button(Answer::Cancel)); }
             }
             Body::MixerInsert(form) => match key {
@@ -996,7 +1000,7 @@ impl App {
     pub fn top_message(&self) -> Option<(String, String)> {
         match &self.state.dialogs.last()?.body {
             Body::Msg(m) => Some((m.title.clone(), m.plain())),
-            Body::Collaboration(_) | Body::NoteProperties(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
+            Body::Collaboration(_) | Body::NoteProperties(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
         }
     }
 }

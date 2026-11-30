@@ -22,6 +22,7 @@ use std::{
 };
 const VERSION: &str = "2025-06-18";
 const LIMIT: usize = 262144;
+const MIX_LENS_TTL: Duration = Duration::from_secs(300);
 fn random() -> Result<String, String> {
     let mut b = [0u8; 32];
     getrandom::fill(&mut b).map_err(|e| e.to_string())?;
@@ -120,6 +121,11 @@ impl Response {
         }
     }
 }
+struct MixLensTicket {
+    job: u64,
+    expires: Instant,
+}
+
 pub struct Runtime {
     rx: Receiver<Request>,
     stop: Arc<AtomicBool>,
@@ -135,6 +141,7 @@ pub struct Runtime {
     rate_start: Instant,
     rate_count: u32,
     connection: Option<PathBuf>,
+    mix_lens: Option<MixLensTicket>,
 }
 impl Drop for Runtime {
     fn drop(&mut self) {
@@ -208,6 +215,7 @@ fn serve(listener: TcpListener, key: String) -> Result<Runtime, String> {
         rate_start: Instant::now(),
         rate_count: 0,
         connection: None,
+        mix_lens: None,
     })
 }
 /// Ends a connection after its response. A refusal answers before reading the request's body, and closing a socket
@@ -438,6 +446,7 @@ pub fn enable(app: &mut App) {
     app.invalidate();
 }
 pub fn disable(app: &mut App) {
+    revoke_mix_lens_ticket(app);
     app.state.ai.remember = false;
     app.ai_runtime = None;
     app.state.ai.enabled = false;
@@ -488,14 +497,14 @@ pub fn setup(app: &mut App) {
     };
     app.invalidate();
 }
-fn initialize(req: Request, r: &mut Runtime) {
+fn initialize(req: Request, r: &mut Runtime) -> Option<MixLensTicket> {
     let sid = match random() {
         Ok(s) => s,
         Err(e) => {
             let _ = req
                 .reply
                 .send(Response::error(req.rpc["id"].clone(), -32603, &e));
-            return;
+            return None;
         }
     };
     r.session = sid.clone();
@@ -514,6 +523,7 @@ fn initialize(req: Request, r: &mut Runtime) {
     );
     reply.session = Some(sid);
     let _ = req.reply.send(reply);
+    r.mix_lens.take()
 }
 pub fn approve(app: &mut App, allow: bool) {
     let Some(r) = app.ai_runtime.as_mut() else {
@@ -531,7 +541,7 @@ pub fn approve(app: &mut App, allow: bool) {
         app.invalidate();
         return;
     }
-    initialize(req, r);
+    let mix_lens = initialize(req, r);
     app.state.ai.client = r.client.clone();
     app.state.ai.status = "Assistant connected. You can turn AI control off at any time.".into();
     if app.state.ai.remember {
@@ -548,12 +558,70 @@ pub fn approve(app: &mut App, allow: bool) {
             }
         }
     }
+    if let Some(ticket) = mix_lens {
+        crate::mix_lens::revoke_mcp(app, ticket.job);
+    }
     if matches!(app.state.dialogs.last().map(|m| &m.body), Some(Body::Ai)) {
         app.state.dialogs.pop();
         app.modal_changed();
     }
     app.invalidate();
 }
+fn revoke_mix_lens_ticket(app: &mut App) {
+    if let Some(ticket) = app.ai_runtime.as_mut().and_then(|r| r.mix_lens.take()) {
+        crate::mix_lens::revoke_mcp(app, ticket.job);
+    }
+}
+
+fn expire_mix_lens_ticket(app: &mut App) {
+    if app.ai_runtime.as_ref()
+        .and_then(|r| r.mix_lens.as_ref())
+        .is_some_and(|ticket| ticket.expires <= Instant::now())
+    {
+        revoke_mix_lens_ticket(app);
+    }
+}
+
+fn mix_lens_session(app: &App) -> Result<(), String> {
+    if app.ai_runtime.as_ref().is_some_and(|r| !r.session.is_empty()) {
+        Ok(())
+    } else {
+        Err("Mix Lens requires an approved assistant session.".into())
+    }
+}
+
+pub(crate) fn start_mix_lens(
+    app: &mut App,
+    source: u16,
+    target: u16,
+    span: (u64, u64),
+) -> Result<u64, String> {
+    mix_lens_session(app)?;
+    expire_mix_lens_ticket(app);
+    let job = crate::mix_lens::start_mcp(app, source, target, span)?;
+    let previous = app.ai_runtime.as_mut().unwrap().mix_lens.replace(MixLensTicket {
+        job,
+        expires: Instant::now() + MIX_LENS_TTL,
+    });
+    if let Some(ticket) = previous {
+        crate::mix_lens::revoke_mcp(app, ticket.job);
+    }
+    Ok(job)
+}
+
+pub(crate) fn check_mix_lens_ticket(app: &mut App, job: u64) -> Result<(), String> {
+    mix_lens_session(app)?;
+    expire_mix_lens_ticket(app);
+    if app.ai_runtime.as_ref()
+        .and_then(|r| r.mix_lens.as_ref())
+        .is_some_and(|ticket| ticket.job == job)
+    {
+        Ok(())
+    } else {
+        Err("Mix Lens request is unknown or expired. Start a new analysis.".into())
+    }
+}
+
 pub fn tick(app: &mut App) {
     let repaint_orb = app.state.ai.orb_active();
     if app.state.ai.orb_frame(Instant::now()).is_none() {
@@ -582,12 +650,14 @@ pub fn tick(app: &mut App) {
         let r = app.ai_runtime.as_mut().unwrap();
         r.session.clear();
         r.controls.clear();
+        revoke_mix_lens_ticket(app);
         app.state.ai.client.clear();
         app.state.ai.status =
             "Assistant session expired after 15 minutes without requests. Reconnect to continue."
                 .into();
         app.invalidate();
     }
+    expire_mix_lens_ticket(app);
     for _ in 0..4 {
         let req = match app.ai_runtime.as_ref().unwrap().rx.try_recv() {
             Ok(r) => r,
@@ -622,8 +692,11 @@ pub fn tick(app: &mut App) {
                 continue;
             }
             if name == r.trusted {
-                initialize(req, r);
+                let mix_lens = initialize(req, r);
                 app.state.ai.client = r.client.clone();
+                if let Some(ticket) = mix_lens {
+                    crate::mix_lens::revoke_mcp(app, ticket.job);
+                }
                 app.state.ai.status = "Remembered assistant reconnected.".into();
                 app.invalidate();
             } else {
@@ -896,7 +969,7 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .len(),
-            16
+            17
         );
         assert_eq!(a.state.ai.activity.as_ref().unwrap().last_command, first_command);
         open(&mut a);
@@ -920,6 +993,186 @@ mod tests {
         .is_err());
         assert_eq!(a.state.tempo, 123.);
     }
+    #[test]
+    fn ai_control_mix_lens_ticket_requires_current_session_and_expires() {
+        let mut a = app();
+        runtime(&mut a);
+        let args = json!({"op":"status","request_id":"2"});
+        assert!(call(&mut a, "lemon_mix_lens", &args).is_err());
+        let r = a.ai_runtime.as_mut().unwrap();
+        r.session = "approved".into();
+        r.mix_lens = Some(MixLensTicket {
+            job: 2,
+            expires: Instant::now() - Duration::from_secs(1),
+        });
+        assert!(call(&mut a, "lemon_mix_lens", &args).is_err());
+        assert!(a.ai_runtime.as_ref().unwrap().mix_lens.is_none());
+        a.ai_runtime.as_mut().unwrap().mix_lens = Some(MixLensTicket {
+            job: 2,
+            expires: Instant::now() + MIX_LENS_TTL,
+        });
+        a.ai_runtime.as_mut().unwrap().last = Instant::now() - Duration::from_secs(901);
+        tick(&mut a);
+        let r = a.ai_runtime.as_mut().unwrap();
+        assert!(r.session.is_empty());
+        assert!(r.mix_lens.is_none());
+
+        r.session = "first-session".into();
+        r.mix_lens = Some(MixLensTicket {
+            job: 2,
+            expires: Instant::now() + MIX_LENS_TTL,
+        });
+        let (reply, received) = mpsc::sync_channel(1);
+        let old_ticket = initialize(Request {
+            rpc: init(),
+            session: String::new(),
+            reply,
+            deadline: Instant::now() + Duration::from_secs(1),
+        }, r);
+        assert_eq!(old_ticket.unwrap().job, 2);
+        assert_eq!(received.try_recv().unwrap().session.as_deref(), Some(r.session.as_str()));
+        assert_ne!(r.session, "first-session");
+        assert!(check_mix_lens_ticket(&mut a, 2).is_err());
+    }
+
+    fn mix_lens_fixture() -> (App, tempfile::TempDir) {
+        use os_engine::Sample;
+        use os_model::{Arrangement, ChannelKind, ChannelSound, Clip, ClipSource};
+        let mut a = app();
+        let directory = tempfile::tempdir().unwrap();
+        let mut project = crate::app::test_project();
+        project.tempo = Some(120.0);
+        let samples: Vec<f32> = (0..48_000)
+            .map(|frame| (frame as f32 * std::f32::consts::TAU * 80.0 / 48_000.0).sin() * 0.25)
+            .collect();
+        let sample = Sample { rate: 48_000, right: samples.clone(), left: samples };
+        let path = directory.path().join("kick-bass.wav");
+        std::fs::write(&path, crate::export::pcm16_stereo(&sample).unwrap()).unwrap();
+        for channel in &mut project.channels[..2] {
+            channel.kind = ChannelKind::AudioClip;
+            channel.sound.sampler_flags = Some(ChannelSound::AUDIO_CLIP_FLAGS);
+            channel.sample_path = Some(path.to_string_lossy().into_owned());
+            channel.volume = 1.0;
+        }
+        project.arrangements = vec![Arrangement {
+            clips: vec![
+                Clip::new(0, 192, 0, ClipSource::Channel(0)),
+                Clip::new(0, 192, 1, ClipSource::Channel(1)),
+            ],
+            ..Default::default()
+        }];
+        a.state.tempo = 120.0;
+        a.state.session.project = crate::locked::Locked::new(project);
+        a.plugins.effects = crate::plugins::builtin_effects();
+        (a, directory)
+    }
+
+    #[test]
+    fn mixer_mix_lens_applies_one_step_and_reopens() {
+        use crate::{dialog::DHit, history, mix_lens::Hit, mixer::{self, MCmd}};
+        let (mut a, _samples) = mix_lens_fixture();
+        a.state.playlist.range = Some((0, 192));
+        a.state.selected_mixer = 1;
+        let original = a.state.project.clone();
+        mixer::run(&mut a, MCmd::MixLens);
+        for hit in [Hit::Pick(true), Hit::Track(2), Hit::Analyze] {
+            a.act(crate::app::Action::Dlg(DHit::MixLens(hit)));
+        }
+        let start = Instant::now();
+        while a.mix_lens.busy() {
+            crate::mix_lens::tick(&mut a);
+            assert!(start.elapsed() < Duration::from_secs(15));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(a.state.project, original);
+        a.act(crate::app::Action::Dlg(DHit::MixLens(Hit::Apply)));
+        assert!(!a.modal_open(), "{:?}", a.state.message);
+        assert!(a.state.project.mixer[1].send_levels.contains(&(2, 0.0)));
+        assert_eq!(crate::project_plugins::slot_ports(&a.state.project, 2, 0), (0, 1));
+        let saved = os_flp::project::create(&a.state.project).unwrap();
+        let saved = os_flp::FlpFile::parse(&saved.to_bytes().unwrap()).unwrap();
+        let restored = os_flp::project::load(&saved).unwrap();
+        assert_eq!(crate::project_plugins::slot_ports(&restored, 2, 0), (0, 1));
+        assert!(crate::project_plugins::slot_title(restored.mixer[2].slots[0].as_ref().unwrap()).contains("Spectral Duck"));
+        assert!(history::undo(&mut a.state).is_some());
+        assert_eq!(a.state.project, original);
+        assert!(history::redo(&mut a.state).is_some());
+        assert_eq!(crate::project_plugins::slot_ports(&a.state.project, 2, 0), (0, 1));
+    }
+
+    #[test]
+    fn mixer_mix_lens_cancel_keeps_the_project_and_releases_the_renderer() {
+        use crate::{dialog::DHit, mix_lens::Hit, mixer::{self, MCmd}};
+        let (mut a, _samples) = mix_lens_fixture();
+        a.state.playlist.range = Some((0, 192));
+        a.state.selected_mixer = 1;
+        let original = a.state.project.clone();
+        mixer::run(&mut a, MCmd::MixLens);
+        for hit in [Hit::Pick(true), Hit::Track(2), Hit::Analyze] {
+            a.act(crate::app::Action::Dlg(DHit::MixLens(hit)));
+        }
+        assert!(a.mix_lens.busy());
+        a.act(crate::app::Action::Dlg(DHit::Close));
+        let start = Instant::now();
+        while a.mix_lens.busy() {
+            crate::mix_lens::tick(&mut a);
+            assert!(start.elapsed() < Duration::from_secs(15));
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(!a.modal_open());
+        assert_eq!(a.state.project, original);
+    }
+
+    #[test]
+    fn ai_control_mix_lens_starts_polls_presents_and_rejects_stale_proposal() {
+        let (mut a, _samples) = mix_lens_fixture();
+        let (url, key) = runtime(&mut a);
+        a.ai_runtime.as_mut().unwrap().trusted = "Test assistant".into();
+        let h = request(url.clone(), key.clone(), String::new(), init(), false);
+        let (_, _, session) = wait(&mut a, h);
+        assert!(!session.is_empty());
+
+        let rpc = json!({
+            "jsonrpc":"2.0","id":2,"method":"tools/call",
+            "params":{"name":"lemon_mix_lens","arguments":{
+                "op":"analyze","source_track":1,"target_track":2,"start_tick":0,"end_tick":192
+            }}
+        });
+        let h = request(url.clone(), key.clone(), "invalid".into(), rpc.clone(), false);
+        assert_eq!(wait(&mut a, h).0, 404);
+        let h = request(url, key, session, rpc, false);
+        let (_, response, _) = wait(&mut a, h);
+        assert_eq!(response["result"]["isError"], false, "{response}");
+        let started: Value = serde_json::from_str(
+            response["result"]["content"][0]["text"].as_str().unwrap(),
+        ).unwrap();
+        assert_eq!(started["status"], "running");
+        let status = json!({"op":"status","request_id":started["request_id"]});
+        let present = json!({"op":"present","request_id":started["request_id"]});
+        let start = Instant::now();
+        let ready = loop {
+            crate::mix_lens::tick(&mut a);
+            let result = call(&mut a, "lemon_mix_lens", &status).unwrap();
+            if result["status"] != "running" {
+                break result;
+            }
+            assert!(start.elapsed() < Duration::from_secs(15));
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert_eq!(ready["status"], "ready", "{ready}");
+        assert!(ready.get("audio").is_none());
+        assert!(ready.get("path").is_none());
+        assert_eq!(call(&mut a, "lemon_mix_lens", &present).unwrap()["status"], "presented");
+        assert!(matches!(a.state.dialogs.last().map(|d| &d.body), Some(Body::MixLens(_))));
+        assert!(call(&mut a, "lemon_text", &json!({"key":"enter"})).is_err());
+        a.state.session.project.mixer[1].routes.clear();
+        let stale = call(&mut a, "lemon_mix_lens", &status);
+        assert!(stale.is_err() || stale.unwrap()["status"] == "stale");
+        assert!(call(&mut a, "lemon_mix_lens", &present).is_err());
+        disable(&mut a);
+        assert!(call(&mut a, "lemon_mix_lens", &status).is_err());
+    }
+
     #[test]
     fn ai_control_edit_undo_validation_and_roundtrip() {
         let mut a = app();

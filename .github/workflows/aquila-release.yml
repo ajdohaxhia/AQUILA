@@ -13,6 +13,10 @@ on:
         description: Version, e.g. 2026.11.13.3 (empty = the one in packaging/github-release.json)
         type: string
         default: ''
+      expected_sha:
+        description: Exact commit approved by CI, supplied by the release gate
+        type: string
+        default: ''
       publish:
         description: Publish a GitHub release (off = keep the files as the run's artifacts only)
         type: boolean
@@ -40,11 +44,20 @@ jobs:
       - id: plan
         env:
           INPUT: ${{ inputs.version }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
         run: |
           set -euo pipefail
+          if [[ -n "$EXPECTED_SHA" && "$GITHUB_SHA" != "$EXPECTED_SHA" ]]; then
+            echo "::error::The release ref moved since CI passed. Run CI on the new commit."
+            exit 1
+          fi
           v="$INPUT"
           case "$GITHUB_REF" in refs/tags/aquila-v*) v="${GITHUB_REF#refs/tags/aquila-v}" ;; esac
           [ -n "$v" ] || v=$(python3 -c "import json;print(json.load(open('packaging/github-release.json'))['tag'].lstrip('v'))")
+          if [[ ! "$v" =~ ^[0-9]+(\.[0-9]+){2,3}$ ]]; then
+            echo "::error::Invalid AQUILA release version."
+            exit 1
+          fi
           echo "version=$v" >>"$GITHUB_OUTPUT"
           echo "tag=aquila-v$v" >>"$GITHUB_OUTPUT"
           echo "AQUILA $v"
@@ -157,6 +170,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       VERSION: ${{ needs.plan.outputs.version }}
       TAG: ${{ needs.plan.outputs.tag }}
+      EXPECTED_SHA: ${{ inputs.expected_sha }}
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -182,8 +196,25 @@ jobs:
           } >notes.md
           cat notes.md
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            if [[ -n "$EXPECTED_SHA" ]]; then
+              echo "::error::A release already exists for $TAG."
+              exit 1
+            fi
             gh release upload "$TAG" dist/* --clobber -R "$GITHUB_REPOSITORY"
             gh release edit "$TAG" --notes-file notes.md -R "$GITHUB_REPOSITORY"
+          elif [[ -n "$EXPECTED_SHA" ]]; then
+            # Create a lightweight tag at the CI-verified commit. In a retry,
+            # reuse it only if it already points to the same commit.
+            tagged=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" \
+              --jq ".[] | select(.ref == \"refs/tags/$TAG\") | .object.sha")
+            if [[ -z "$tagged" ]]; then
+              gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+                -f "ref=refs/tags/$TAG" -f "sha=$EXPECTED_SHA" --silent
+            elif [[ "$tagged" != "$EXPECTED_SHA" ]]; then
+              echo "::error::The existing release tag points to a different commit."
+              exit 1
+            fi
+            gh release create "$TAG" dist/* --verify-tag --title "AQUILA $VERSION" --notes-file notes.md -R "$GITHUB_REPOSITORY"
           else
             gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "AQUILA $VERSION" --notes-file notes.md -R "$GITHUB_REPOSITORY"
           fi

@@ -147,6 +147,7 @@ mod midi_play;
 mod container;
 mod mixer;
 mod mix_assistant;
+mod mix_lens;
 mod attached_mixer;
 mod playlist_tracks;
 mod playlist_links;

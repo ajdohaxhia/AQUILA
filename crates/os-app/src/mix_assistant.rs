@@ -454,10 +454,10 @@ struct Excerpt {
 }
 
 impl Excerpt {
-    fn new(rate: u32, wanted: Option<usize>) -> Self {
+    fn new(rate: u32, wanted: Option<usize>, seconds: usize) -> Self {
         Self {
             wanted,
-            length: rate as usize * 2 * EXCERPT_SECONDS,
+            length: rate as usize * 2 * seconds,
             start: 0,
             current: Vec::new(),
             score: -1.0,
@@ -518,16 +518,28 @@ fn db(amplitude: f64) -> f64 {
 fn gain(db: f64) -> f64 {
     10_f64.powf(db / 20.0)
 }
-fn window(audio: &[f32], first: usize, last: usize) -> &[f32] {
+pub(crate) fn window(audio: &[f32], first: usize, last: usize) -> &[f32] {
     &audio[first.min(audio.len())..last.min(audio.len())]
 }
 
 pub(crate) fn render(
-    mut engine: Engine,
+    engine: Engine,
     rate: u32,
     request: RenderRequest,
     cancelled: impl Fn() -> bool,
     progress: impl Fn(u32),
+) -> Result<Render, String> {
+    render_observed(engine, rate, request, EXCERPT_SECONDS, cancelled, progress, |_, _, _| Ok(()))
+}
+
+pub(crate) fn render_observed(
+    mut engine: Engine,
+    rate: u32,
+    request: RenderRequest,
+    excerpt_seconds: usize,
+    cancelled: impl Fn() -> bool,
+    progress: impl Fn(u32),
+    mut observe: impl FnMut(&[Vec<f32>], usize, usize) -> Result<(), String>,
 ) -> Result<Render, String> {
     for (track, slot, effect) in &request.effects {
         if let Ok(mut fx) = effect.lock() {
@@ -568,7 +580,7 @@ pub(crate) fn render(
         .collect::<Result<_, String>>()?;
     let mut master = EbuR128::new(2, rate, Mode::TRUE_PEAK).map_err(|e| e.to_string())?;
     let mut output = Meter::new(rate, Mode::M)?;
-    let mut excerpt = Excerpt::new(rate, request.excerpt_at);
+    let mut excerpt = Excerpt::new(rate, request.excerpt_at, excerpt_seconds);
     let mut block = Vec::new();
     let mut cursor = 0usize;
     loop {
@@ -583,6 +595,7 @@ pub(crate) fn render(
         let last = end.saturating_sub(cursor).min(frames) * 2;
         if first < last {
             let audio = &block[first..last];
+            observe(&stems, first, last)?;
             if audio.iter().any(|sample| !sample.is_finite()) {
                 return Err(
                     "The Master returned invalid audio. Check its effects and try again.".into(),
@@ -692,8 +705,8 @@ struct Analysis {
     review_at: usize,
 }
 
-struct Compare {
-    samples: [Arc<Sample>; 2],
+pub(crate) struct Compare {
+    pub(crate) samples: [Arc<Sample>; 2],
     peak: f64,
 }
 
@@ -1341,7 +1354,7 @@ fn queue_bus_or_final(app: &mut App, mut pass: BusPass) {
     }
 }
 
-fn compare(before: &Render, after: &Render) -> Option<Compare> {
+pub(crate) fn compare(before: &Render, after: &Render) -> Option<Compare> {
     let len = before.excerpt.len().min(after.excerpt.len());
     if len == 0 {
         return None;

@@ -1840,6 +1840,7 @@ pub struct App {
     /// waits.
     pub(crate) export: Option<(String, f32)>,
     pub(crate) mix_assistant: crate::mix_assistant::Session,
+    pub(crate) mix_lens: crate::mix_lens::Session,
     /// The running export opens the file manager on its first file when done (Open the folder when done).
     export_reveal: bool,
     /// The running export is PATTERNS > Quick render as audio clip / Render and replace's (spec: ui/pattern-render.md):
@@ -1900,6 +1901,7 @@ impl App {
                 editors
             },
             mix_assistant: Default::default(),
+            mix_lens: Default::default(),
             state: State {
                 session: os_session::session::Session::project_with_settings(project, crate::settings_file::store()),
                 rack_views: Default::default(),
@@ -2375,7 +2377,7 @@ impl App {
     pub(crate) fn start_project_export(&mut self, p: os_model::Project, job: crate::export::Job, song: bool) {
         if crate::audio_edits::pending(&p){self.state.playlist.vocal.pending_output=Some(crate::audio_edits::Output::Export(p,job,song));self.state.message=Some("Preparing current audio edits before export...".into());self.invalidate();return;}
         if let Err(e)=crate::clip_effects::validate(&p){self.state.message=Some(e);self.invalidate();return;}
-        if self.export.is_some() || self.mix_assistant.busy() { return; }
+        if self.export.is_some() || self.mix_assistant.busy() || self.mix_lens.busy() { return; }
         let rate = Transport::device_rate().unwrap_or(44100);
         let first = job.options.ticked().next().unwrap_or(0);
         let name = job.file(first).file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
@@ -3123,6 +3125,7 @@ impl App {
     /// Another project replaces this one (open, New, a MIDI file opened as a project): playback and the hosted plugins
     /// stop, and what the interface remembers of the old project goes, so none of it points into the new one.
     pub(crate) fn leave_project(&mut self) {
+        crate::mix_lens::leave_project(self);
         self.smart_cancel();
         self.transport.silence();
         self.reset_hosted();
@@ -3367,7 +3370,7 @@ impl App {
     /// A project is loading or an export is rendering: the window shows the progress and takes no input (spec:
     /// ui/project-loading.md §2).
     pub fn loading(&self) -> bool {
-        self.loading.is_some() || self.export.is_some() || self.missing.search.is_some() || self.zipping.is_some() || self.mix_assistant.busy()
+        self.loading.is_some() || self.export.is_some() || self.missing.search.is_some() || self.zipping.is_some() || self.mix_assistant.busy() || self.mix_lens.busy()
     }
 
     /// The opened project's loading, for the startup splash: its progress (0..=1) and step, while it loads.
@@ -3486,6 +3489,7 @@ impl App {
         self.loading_tick();
         self.export_tick();
         crate::mix_assistant::tick(self);
+        crate::mix_lens::tick(self);
         crate::visualizer_video::tick(self);
         crate::missing::tick(self);
         crate::zipped::tick(self);
@@ -5236,6 +5240,7 @@ impl App {
             || self.state.cpu.fps_view
             || self.visualizer_video.is_some()
             || self.mix_assistant.auditioning()
+            || self.mix_lens.auditioning()
             || self.state.playlist.visuals.waiting_for_art()
     }
 
@@ -20901,7 +20906,7 @@ mod tests {
             crate::dialog::Body::TimeSig(_) => panic!("the time signature dialog is on top"),
             crate::dialog::Body::Markers(_) => panic!("Marker settings is on top"),
             crate::dialog::Body::Project(_) => panic!("a project form is on top"),
-            crate::dialog::Body::Collaboration(_) | crate::dialog::Body::NoteProperties(_) | crate::dialog::Body::Normalize(_) | crate::dialog::Body::StripSilence(_) | crate::dialog::Body::Patch(_) | crate::dialog::Body::ClipFx(..) | crate::dialog::Body::VocalAlign(_) | crate::dialog::Body::Ai | crate::dialog::Body::VoiceAssistant | crate::dialog::Body::Headphones(_) | crate::dialog::Body::RoutePicker(_) | crate::dialog::Body::MixAssistant(_) | crate::dialog::Body::MixerInsert(_) => panic!("selection form is on top"),
+            crate::dialog::Body::Collaboration(_) | crate::dialog::Body::NoteProperties(_) | crate::dialog::Body::Normalize(_) | crate::dialog::Body::StripSilence(_) | crate::dialog::Body::Patch(_) | crate::dialog::Body::ClipFx(..) | crate::dialog::Body::VocalAlign(_) | crate::dialog::Body::Ai | crate::dialog::Body::VoiceAssistant | crate::dialog::Body::Headphones(_) | crate::dialog::Body::RoutePicker(_) | crate::dialog::Body::MixAssistant(_) | crate::dialog::Body::MixLens(_) | crate::dialog::Body::MixerInsert(_) => panic!("selection form is on top"),
         }
     }
 

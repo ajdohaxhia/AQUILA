@@ -1,6 +1,7 @@
 {
   "Dynamics": [
     "ML De-Esser",
+    "Spectral Duck",
     "ML Limiter",
     "ML Soft Clipper",
     "ML Transient Processor",

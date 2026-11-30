@@ -48,6 +48,14 @@ Ready-made builds for every platform are on the [releases page](https://github.c
 
 Each release lists `SHA256SUMS.txt` to check the downloads. The builds are not code-signed: on macOS open AQUILA the first time with right-click ▸ Open; on Windows choose "More info ▸ Run anyway" if SmartScreen warns.
 
+Per le build di AQUILA, comunque, puoi utilizzare una firma locale ad hoc:
+
+```sh
+codesign --force --deep --sign - "/Applications/AQUILA.app"
+```
+
+Questo ti permette di testare le build senza acquistare un certificato Developer ID, anche se non sostituisce la firma e la notarizzazione necessarie per una distribuzione senza avvisi.
+
 AQUILA does not update itself. **Help ▸ Updates** opens the releases page, where new versions are published.
 
 ## Why AQUILA
@@ -174,7 +182,7 @@ Every AQUILA install includes these, with no extra downloads.
 | Category | Plugins |
 | --- | --- |
 | EQ and filters | ML EQ (7-band parametric with dynamic EQ and analyzer), ML Pulp Filter, Lemon Filter |
-| Dynamics | ML Limiter, ML Press, ML Transient Processor, ML Soft Clipper, ML De-Esser |
+| Dynamics | ML Limiter, ML Press, ML Transient Processor, ML Soft Clipper, ML De-Esser, Spectral Duck |
 | Space | ML Reverb, ML Hall, ML Delay, ML Multiband Delay, ML Convolver (impulse-response reverb) |
 | Modulation | ML Chorus, Lemon Flanger, Lemon Phaser |
 | Colour and stereo | ML Tape, ML Fast Distortion, ML Amp, ML Waveshaper, ML Stereo Enhancer, ML Stereo Shaper, ML Balance |
@@ -220,7 +228,7 @@ The first build compiles the ML Plasma engine natively. Before it starts, it che
 
 - **macOS app bundle:** `cargo run -p bundle-app` builds `AQUILA.app` with the AQUILA icon; add `-- --install` to copy it to `~/Applications`.
 - **Windows installer:** `packaging/windows/LemonStudio.nsi` (NSIS).
-- **GitHub release after a green CI:** `packaging/release-when-green.sh [commit] [version]` waits for that commit's CI run and, only if it succeeds, starts the *AQUILA release* workflow (`.github/workflows/aquila-release.yml`). It needs the GitHub CLI (`gh`).
+- **GitHub release after a green CI.** Run **CI** on `michael-lane` with a `release_version` to queue a release on GitHub. The release gate runs `packaging/release-when-green.sh` only after that CI succeeds and checks that the release workflow builds the tested commit. Leave the version blank to run CI without queuing a release.
 - **Master Assistant engine** (release builds): compile `plugins/lemon-master-assistant` with CMake and JUCE 8.0.9, package it with `python packaging/bundle-master-engine.py`, then set `LEMON_MASTER_BUNDLE` to the ZIP and `LEMON_RELEASE=1` before building `lemonstudio`.
 
 ### Icons

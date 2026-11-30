@@ -615,6 +615,11 @@ Keywords: de esser sibilance harsh vocals Airwindows amount removed signal
 Add **ML De-Esser** to a Mixer effect slot. Start with **Amount** at 50% and adjust while playing the brightest vocal passage. **Mix** blends the processed signal with the dry signal; **Output** adjusts the final level. The **Reduction (RMS)** reading shows the measured energy reduction before Mix and Output.
 Choose **Removed** to hear what the processor removes, then return to **Normal** to hear the result in the mix. Removed is a monitoring mode and is saved with the project, so return to Normal before export. This dedicated insert reuses ML Studio's existing de-essing engine and adds no latency; it does not change the de-esser already available in mixer strips.
 
+### Duck a frequency band with Spectral Duck
+Keywords: dynamic EQ sidechain kick bass masking threshold attack release
+Add **Spectral Duck** to the destination Mixer track, then choose the trigger track in the effect slot's **Sidechain input** menu. For example, put it on the bass and route the kick as the trigger.
+Set **Frequency** and **Width** to the shared band. Stronger trigger energy in that band deepens the cut up to **Maximum Cut**. Set **Threshold** for how much trigger level is needed, **Attack** for how quickly the cut develops and **Release** for how long it fades. Open the effect to edit its parameters in the project browser. It adds no latency.
+
 ### Check levels and loudness with ML Meter
 Keywords: LUFS RMS true peak dBTP peak hold loudness correlation meter
 Add **ML Meter** at the point in the effect chain you want to measure. It passes audio through unchanged. Each channel shows sample peak hold, a moving 400 ms RMS reading, and true peak hold. Peak readings at or above 0 dBFS/dBTP turn red. RMS uses the mathematical convention: a full-scale sine reads approximately -3 dBFS RMS.
@@ -728,6 +733,12 @@ Guide: phones
 Click the Master strip's headphone icon, search for the exact model, and choose the matching profile. Match the impedance, pads or ANC setting if the catalog lists variants. Most models download once, then work offline. A failed download leaves the previous correction active. The bundled **ADAM Audio H200** profile by oratory1990 via OPRA works offline on first use. See **Credits** in the selector for sources and licenses.
 Use the **PHONES** switch to compare or bypass correction. Its initial state is off. This is a listening preference saved per profile and applied at AQUILA's device output. It includes live instruments and Browser previews, works independently of Master bypass, and is excluded from audio exports, freeze, bounce and Mixer recording. Use PHONES to bypass while listening through speakers.
 Related: Read signal levels, latency and plugin load | Export mixer stems and choose what gets processed
+
+### Compare two inserts with Mix Lens
+Keywords: sidechain kick bass masking overlap frequency analysis matched loudness MCP
+Select a time range in the Playlist, then open **Mixer Options > Mix Lens**. Choose the sidechain trigger and destination, such as kick and bass, and click **Analyze**. Mix Lens measures post-fader energy that occurs at the same time in both inserts, across bands from 35 to 250 Hz.
+
+Use **Trigger band** and **Target band** to hear the selected band on either insert. **Master A** and **Master B** play the original and proposed mixes at matched loudness. **Apply Spectral Duck** adds the effect and any new sidechain routing in one Undo step. The Playlist selection must be within the song's first 15 minutes and can be up to 30 seconds long. An approved MCP client can also analyze a passage and open the proposal for review in AQUILA.
 
 ### Balance tracks with Mix Assistant
 Keywords: automatic mix level balancing faders gain focus selected tracks offline auto mix loudness comparison stock plugins bass drum bus vocal bus instrument bus mix bus genre pop rock rap jazz country acoustic

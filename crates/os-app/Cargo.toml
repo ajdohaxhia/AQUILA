@@ -49,6 +49,7 @@ lemon-delay = { path = "../../plugins/lemon-delay", features = ["linked"] }
 lemon-soft-clipper = { path = "../../plugins/lemon-soft-clipper", features = ["linked"] }
 lemon-fast-distortion = { path = "../../plugins/lemon-fast-distortion", features = ["linked"] }
 ml-de-esser = { path = "../../plugins/ml-de-esser", features = ["linked"] }
+ml-spectral-duck = { path = "../../plugins/ml-spectral-duck", features = ["linked"] }
 ml-meter = { path = "../../plugins/ml-meter", features = ["linked"] }
 ml-tuner = { path = "../../plugins/ml-tuner", features = ["linked"] }
 ml-frequency-shift = { path = "../../plugins/ml-frequency-shift", features = ["linked"] }

@@ -2854,6 +2854,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ml-spectral-duck"
+version = "0.0.1"
+dependencies = [
+ "nih_plug",
+ "os-clap",
+ "os-engine",
+ "os-host",
+ "os-plugkit",
+ "serde_json",
+]
+
+[[package]]
 name = "ml-split"
 version = "0.0.1"
 dependencies = [
@@ -3601,6 +3613,7 @@ dependencies = [
  "ml-pitch-shift",
  "ml-plasma",
  "ml-reference",
+ "ml-spectral-duck",
  "ml-split",
  "ml-time-shaper",
  "ml-tuner",
@@ -3865,6 +3878,7 @@ dependencies = [
  "ml-pitch-shift",
  "ml-plasma",
  "ml-reference",
+ "ml-spectral-duck",
  "ml-split",
  "ml-time-shaper",
  "ml-tuner",

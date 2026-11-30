@@ -527,6 +527,7 @@ enum Cmd {
 enum OfflineJob {
     File(Box<crate::export::Job>),
     Mix(crate::mix_assistant::RenderRequest, Sender<Result<crate::mix_assistant::Render, String>>),
+    MixLens(crate::mix_lens::audio::Request, Sender<Result<crate::mix_lens::audio::Rendered, String>>),
 }
 
 /// Where an export is (`Transport::export_status`).
@@ -728,6 +729,15 @@ impl Transport {
     ) -> mpsc::Receiver<Result<crate::mix_assistant::Render, String>> {
         let (send, receive) = mpsc::channel();
         self.queue_offline(project, PlayMode::Song, rate, OfflineJob::Mix(request, send), Some(cancel));
+        receive
+    }
+
+    pub(crate) fn render_mix_lens(
+        &self, project: &Project, rate: u32, request: crate::mix_lens::audio::Request,
+        cancel: Arc<AtomicBool>,
+    ) -> mpsc::Receiver<Result<crate::mix_lens::audio::Rendered, String>> {
+        let (send, receive) = mpsc::channel();
+        self.queue_offline(project, PlayMode::Song, rate, OfflineJob::MixLens(request, send), Some(cancel));
         receive
     }
 
@@ -2295,6 +2305,25 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option
                         } else {
                             let engine = engine(&project, &mut library, rate, mode, &inst, true);
                             crate::mix_assistant::render(engine, rate, request, cancelled, progress)
+                        };
+                        reset_instruments(&inst);
+                        shared.exporting.store(false, Ordering::Release);
+                        let _ = result.send(rendered);
+                    }
+                    OfflineJob::MixLens(request, result) => {
+                        let cancelled = || shared.shutdown.load(Ordering::Acquire)
+                            || cancel.as_ref().is_some_and(|flag| flag.load(Ordering::Acquire));
+                        let rendered = if cancelled() {
+                            Err("Mix Lens cancelled.".into())
+                        } else {
+                            // The offline render owns the stopped engine until it returns.
+                            let engine = engine(&project, &mut library, rate, mode, &inst, true);
+                            std::thread::scope(|scope| {
+                                scope.spawn(|| crate::mix_lens::audio::render(
+                                    engine, rate, request, cancelled,
+                                    |value| shared.export_permille.store(value, Ordering::Relaxed),
+                                )).join().unwrap_or_else(|_| Err("The Mix Lens renderer stopped.".into()))
+                            })
                         };
                         reset_instruments(&inst);
                         shared.exporting.store(false, Ordering::Release);
