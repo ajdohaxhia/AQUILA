@@ -31,7 +31,7 @@ AQUILA brings together two lines of development:
 - **ML Studio** by Michael Lane, which added analog-style channel strips, the Master Assistant, comping, time stretching, MPE, ARA, stem separation, vocal tuning, live collaboration, a redesigned browser and many workflow tools.
 - **Lemon Studio** by ItsAlphaNeon and contributors, the project both are built on. AQUILA includes Lemon Studio's development through November 2026, including multi-core mixing and its newest built-in plugins.
 
-The current release, **AQUILA 2026.11.29.1**, includes ML Studio up to v2026.11.17.3 and Lemon Studio's `main` branch as of 27 November 2026. Its full test suite passes on Windows, macOS and Linux.
+The current release, **AQUILA 2026.11.30.1**, adds **Mix Lens** and the **Spectral Duck** effect. It includes ML Studio up to v2026.11.17.3 and Lemon Studio's `main` branch as of 27 November 2026, and is published only after its full test suite passes on Windows, macOS and Linux.
 
 > **Status:** pre-release. AQUILA is usable for real work, but keep backups and work on copies of important projects, especially when moving them between AQUILA, Lemon Studio and FL Studio.
 
@@ -48,13 +48,13 @@ Ready-made builds for every platform are on the [releases page](https://github.c
 
 Each release lists `SHA256SUMS.txt` to check the downloads. The builds are not code-signed: on macOS open AQUILA the first time with right-click ▸ Open; on Windows choose "More info ▸ Run anyway" if SmartScreen warns.
 
-Per le build di AQUILA, comunque, puoi utilizzare una firma locale ad hoc:
+On macOS you can also sign a build locally with an ad hoc signature:
 
 ```sh
 codesign --force --deep --sign - "/Applications/AQUILA.app"
 ```
 
-Questo ti permette di testare le build senza acquistare un certificato Developer ID, anche se non sostituisce la firma e la notarizzazione necessarie per una distribuzione senza avvisi.
+This lets you test builds without a Developer ID certificate. It does not replace the signing and notarization needed to distribute without warnings.
 
 AQUILA does not update itself. **Help ▸ Updates** opens the releases page, where new versions are published.
 
@@ -96,6 +96,8 @@ ML Studio is a fork of Lemon Studio that went its own way. AQUILA starts from ML
 - **Builds for four platforms on every release**, made by GitHub Actions from this repository: Windows, Linux, and macOS for both Apple silicon and Intel.
 - **Kept in sync with Lemon Studio.** Lemon Studio's `main` is merged in as it moves, and everything AQUILA took from ML Studio stays. Every merge is checked by the full test suite on Windows, macOS and Linux.
 - **A local AI control server (MCP).** An assistant you connect and approve can drive the transport, the mixer and the project through AQUILA's undoable commands, on your own machine only.
+- **Mix Lens and Spectral Duck.** Mix Lens finds where two tracks, such as kick and bass, fight in the same low band at the same time, lets you hear that band and compare the mix before and after at matched loudness, and applies a sidechained **Spectral Duck** in one Undo step. An approved MCP client can run the same analysis.
+- **Releases only after green CI.** A release is built from a commit only after its full test suite passes on Windows, macOS and Linux.
 
 ## Screenshots
 
@@ -140,6 +142,8 @@ Shown in AQUILA's own **Studio** skin with the **Cobalt** theme. Settings ▸ Th
 - **Multi-core mixing**: mixer tracks and instruments render on several cores, sample-for-sample the same as on one.
 - **Plugin delay compensation**, plugin sandboxing (a crashing plugin is stopped, not the studio), and per-plugin CPU monitoring.
 - **Master Assistant** for guided mastering on the master track.
+- **Mix Lens** (Mixer Options ▸ Mix Lens): pick a trigger and a destination, analyze a Playlist selection of up to 30 seconds, solo the shared band between 35 and 250 Hz on either track, A/B the master at matched loudness, and apply the proposed fix.
+- **Spectral Duck**: a dynamic band cut driven by a sidechain, for kick and bass or any two sources that mask each other. It adds no latency.
 - **Third-party plugins**: VST3, VST2 and CLAP instruments and effects, including 32-bit VST2 on Windows via a separate helper, scanned into a searchable plugin picker with previews, favourites and effect chains.
 
 ### Work your way
