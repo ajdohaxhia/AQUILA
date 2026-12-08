@@ -693,7 +693,7 @@ List them with `git diff --name-only --diff-filter=U` and `grep -c '^<<<<<<< '`.
 4. Windows-only code can't compile on Mac: scan every plugin's host-link `match cmd` (cfg `plugin_windows`) for missing `os_hostlink::Cmd` variants, and Windows-only tests for new struct fields.
 5. `grep -rn michaellanemusic crates/os-app/src` → only test refusals and the PayPal link allowed.
 6. Commit "Merge ML Studio v2026.11.16.4 into AQUILA" (end with `Co-Authored-By:` line), **only after the user confirms**.
-7. Push to `ade` (michael-lane and main), check CI (`gh run list -R ajdohaxhia/AQUILA`). Step "Test" has continue-on-error; exit-101 annotations on a green run are expected.
+7. Push to `ade` (michael-lane and main), check CI (`gh run list -R ajdohaxhia/AQUILA`). Step "Test" gates the run now (no continue-on-error): a red test turns CI red, so a green run means the tests passed.
 8. When green: `gh workflow run aquila-release.yml -R ajdohaxhia/AQUILA --ref michael-lane` → tag aquila-v2026.11.16.4. Update README version line.
 
 ### Do not
@@ -936,7 +936,7 @@ cargo test -p os-app --lib --locked --offline <filtro>
 
 - Run `45890018739` e `45893023913`: cancellate (la prima per E0583, la seconda superata dai fix).
 - Run `45894457693`: lanciata su `0449b8ec`; `45893023913` era quella seguita dal watcher `/Users/ade/aqbuild/auto-release.sh`, ora cancellata, quindi nessuna release e' partita.
-- Lo step `Test` della CI e' `continue-on-error: true`: Build/Bundle sono i passi che fanno fallire la run; i fallimenti noti non rendono rossa la CI.
+- Lo step `Test` della CI era `continue-on-error: true`: Build/Bundle erano i soli passi che facevano fallire la run, quindi i fallimenti noti non rendevano rossa la CI. Dall'8 dicembre 2026 lo step non e' piu' non bloccante (§25.8.1): un test rosso fa rossa la run.
 - Release `aquila-release.yml` **non ancora lanciata**: va dispatchata con `-f version=2026.11.26.1 -f publish=true` solo dopo una CI verde sul commit che si vuole pubblicare (`gh workflow run aquila-release.yml --ref michael-lane -R ajdohaxhia/AQUILA ...`).
 
 ### 24.5 I sei `project_plugins::tests` rimasti rossi (2026-11-26)

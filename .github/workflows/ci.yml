@@ -97,11 +97,12 @@ jobs:
       - name: Fetch
         run: cargo fetch --locked
 
-      # Non-blocking: the 17 known failures recorded in HANDOFF.md section 14 (9 need ML Studio's signed vocal
-      # engine, the rest also fail in a clean ML Studio build or depend on the platform) must not turn CI red.
-      # Build and Bundle are the gating steps; this reports test results without failing the run.
+      # Gating: a red test turns the run red, so a green run means the tests passed. It was non-blocking while the
+      # 17 known failures of HANDOFF.md section 14 existed (9 needed ML Studio's signed vocal engine, the rest also
+      # failed in a clean ML Studio build or depended on the platform); all three systems went green on a246cd1c
+      # (HANDOFF.md section 25.1), so nothing is expected to fail here now.
+      # --no-fail-fast: every crate reports its own result instead of stopping at the first one.
       - name: Test
-        continue-on-error: true
         run: cargo test --workspace --lib --bins --tests --locked --no-fail-fast
 
       # What only the release workflow builds: a nightly's and a tagged release's settings still compile.
