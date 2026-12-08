@@ -232,7 +232,7 @@ mod tests {
     fn wav() -> std::path::PathBuf {
         static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n=N.fetch_add(1,std::sync::atomic::Ordering::Relaxed);
-        let path=os_paths::user_dir().unwrap().join(format!("header-drop-test-{}-{n}.wav",std::process::id()));
+        let path=std::env::temp_dir().join(format!("header-drop-test-{}-{n}.wav",std::process::id()));
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(),48000,&[0.1;9600]).unwrap();
         path
