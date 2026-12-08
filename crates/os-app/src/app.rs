@@ -25714,23 +25714,10 @@ mod tests {
         // Exercise play/stop with a silent synthetic pattern; never record or play user audio.
         crate::patterns::pat_mut(&mut app.state, 1).notes.clear();
         app.act(Action::RackSpeaker);
-        // Without an audio output (a CI runner without OS_SIM_DEVICE), the playback thread stops what it could not
-        // open, at once or a moment later, and the Stop below would start it again: the button is what is tested here,
-        // so it keeps playing.
-        let start = std::time::Instant::now();
-        let mut error = app.transport.take_error();
-        while error.is_none() && start.elapsed() < std::time::Duration::from_millis(300) {
-            std::thread::sleep(std::time::Duration::from_millis(5));
-            error = app.transport.take_error();
-        }
-        if error.is_some() {
-            // The thread says so first, then stops.
-            while app.transport.state() != TransportState::Stopped && start.elapsed() < std::time::Duration::from_secs(2) {
-                std::thread::sleep(std::time::Duration::from_millis(5));
-            }
-            app.transport.pretend_playing();
-        }
-        assert_eq!(app.transport.state(), TransportState::Playing, "{error:?}");
+        // A test build with no audio output plays on the simulated device (`device.rs`), so the button starts a
+        // playback the thread keeps: it cannot stop it a moment later and leave the position half way, which the Stop
+        // below then read as 51.0303 instead of 0.
+        assert_eq!(app.transport.state(), TransportState::Playing, "{:?}", app.state.message);
         app.playback_damage();
         frame(&mut app, &mut canvas, None);
         if let Some(path) = std::env::var_os("ML_RACK_PREVIEW_PNG") {
