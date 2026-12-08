@@ -40,7 +40,7 @@ pub fn job(s: &State, dir: &Path, stem: &str) -> ex::Job {
         ..Options::default()
     };
     let tempo = s.session.project.tick_tempo(s.tempo());
-    let ticks = crate::piano::pattern_length(&s.session, s.pattern());
+    let ticks = crate::edit::notes::pattern_length(&s.session, s.pattern());
     ex::Job {
         options,
         folder: dir.to_path_buf(),
@@ -51,6 +51,7 @@ pub fn job(s: &State, dir: &Path, stem: &str) -> ex::Job {
         tempo: (tempo, f64::from(ticks) / f64::from(s.session.project.ppq.max(1))),
         track_names: Vec::new(),
         tracks: Vec::new(),
+        stems: Vec::new(),
     }
 }
 
@@ -59,7 +60,7 @@ pub fn job(s: &State, dir: &Path, stem: &str) -> ex::Job {
 /// (made unique) and in its colour.
 fn channel_cmd(s: &State, path: &str, pattern: u16) -> Command {
     let index = s.session.project.channels.iter().map(|c| c.index + 1).max().unwrap_or(0);
-    let name = crate::playlist::unique_channel_name(&s.session, &crate::patterns::name_of(&s.session, pattern));
+    let name = crate::edit::playlist::unique_channel_name(&s.session, &crate::patterns::name_of(&s.session, pattern));
     let color = s.session.project.pattern(pattern).and_then(|p| p.color).or_else(|| Some(s.session.clip_colors.new_channel(index)));
     Command::AddChannel {
         name: Some(name),
@@ -71,6 +72,7 @@ fn channel_cmd(s: &State, path: &str, pattern: u16) -> Command {
         target: None,
         points: Vec::new(),
         children: Vec::new(),
+        state: None,
     }
 }
 
@@ -81,7 +83,7 @@ fn channel_cmd(s: &State, path: &str, pattern: u16) -> Command {
 fn replaced(s: &State, pattern: u16, ch: u16) -> Option<(Vec<ClipIn>, Vec<usize>)> {
     let src = ClipSource::Channel(ch);
     let p = &s.session.project;
-    let held = crate::playlist::clips(&s.session);
+    let held = crate::edit::playlist::clips(&s.session);
     if !held.iter().any(|c| c.source == ClipSource::Pattern(pattern)) {
         return None;
     }
@@ -93,7 +95,7 @@ fn replaced(s: &State, pattern: u16, ch: u16) -> Option<(Vec<ClipIn>, Vec<usize>
             continue;
         }
         let mut audio = Clip::new(c.position, c.length, c.track, src);
-        audio.window = c.window.map(|(a, b)| (crate::playlist::to_src(&s.session, src, a), crate::playlist::to_src(&s.session, src, b)));
+        audio.window = c.window.map(|(a, b)| (crate::edit::playlist::to_src(&s.session, src, a), crate::edit::playlist::to_src(&s.session, src, b)));
         audio.muted = c.muted;
         let mut muted = *c;
         muted.muted = true;
@@ -296,7 +298,7 @@ mod tests {
         let mut app = app();
         let s = &mut app.state;
         let ppq = u32::from(s.session.project.ppq);
-        let a = crate::playlist::arr_mut(&mut s.session);
+        let a = crate::edit::playlist::arr_mut(&mut s.session);
         a.clips.push(Clip::new(0, 4 * ppq, 2, ClipSource::Pattern(1)));
         a.clips.push(Clip::new(0, 4 * ppq, 3, ClipSource::Pattern(2)));
         let mut cut = Clip::new(8 * ppq, 2 * ppq, 5, ClipSource::Pattern(1));
@@ -306,7 +308,7 @@ mod tests {
         let (ch, n) = render_into(s, "x.wav", 1, true).unwrap();
         assert_eq!(s.session.project.channels.last().unwrap().name.as_deref(), Some("Pattern 1"));
         assert_eq!(n, 2);
-        let c = crate::playlist::clips(&s.session).to_vec();
+        let c = crate::edit::playlist::clips(&s.session).to_vec();
         assert_eq!(c.len(), 5);
         assert!(c[0].source == ClipSource::Pattern(1) && c[0].muted);
         assert_eq!((c[1].source, c[1].position, c[1].length, c[1].track, c[1].muted, c[1].window), (ClipSource::Channel(ch), 0, 4 * ppq, 2, false, None));
@@ -315,12 +317,12 @@ mod tests {
         assert_eq!((c[4].position, c[4].length, c[4].track), (8 * ppq, 2 * ppq, 5));
         assert!(c[4].muted, "a muted pattern clip gives a muted audio clip");
         let (w0, w1) = c[4].window.expect("cut as the pattern clip");
-        let ms = |t: u32| crate::playlist::to_src(&s.session, ClipSource::Channel(ch), f64::from(t));
+        let ms = |t: u32| crate::edit::playlist::to_src(&s.session, ClipSource::Channel(ch), f64::from(t));
         assert!((w0 - ms(ppq)).abs() < 1e-9 && (w1 - ms(3 * ppq)).abs() < 1e-9);
         assert_eq!(s.playlist.sel, [1, 4]);
         assert!(replaced(s, 7, ch).is_none(), "no clips: nothing changes");
         crate::history_ui::undo(s);
-        assert_eq!(crate::playlist::clips(&s.session).len(), 3, "one undo step");
+        assert_eq!(crate::edit::playlist::clips(&s.session).len(), 3, "one undo step");
     }
 
     /// Runs the render the command started, as the app's tick follows an export.
@@ -354,7 +356,7 @@ mod tests {
         assert_eq!(app.state.session.project.channels.len(), channels + 1, "{:?}", app.state.message);
         let ch = app.state.session.project.channels.last().unwrap();
         assert_eq!(ch.sample_path.as_deref().map(PathBuf::from), Some(d.join("Rendered").join("Pattern 1.wav")));
-        assert!(crate::playlist::clips(&app.state.session).is_empty());
+        assert!(crate::edit::playlist::clips(&app.state.session).is_empty());
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -394,7 +396,7 @@ mod tests {
         let path = PathBuf::from(ch.sample_path.clone().unwrap());
         assert_eq!(path, d.join("Rendered").join("Verse.wav"));
         assert!(std::fs::metadata(&path).unwrap().len() > 44);
-        assert!(crate::playlist::clips(&app.state.session).is_empty(), "nothing placed");
+        assert!(crate::edit::playlist::clips(&app.state.session).is_empty(), "nothing placed");
         assert!(app.state.session.history.entries(&crate::settings_file::store()).iter().any(|e| e.1 == QUICK));
         crate::history_ui::undo(&mut app.state);
         assert_eq!(app.state.session.project.channels.len(), channels, "one undo step");
@@ -412,18 +414,18 @@ mod tests {
         let d = temp("replace");
         with_data_folder(&mut app, &d);
         let ppq = u32::from(app.state.session.project.ppq);
-        crate::playlist::arr_mut(&mut app.state.session).clips.push(Clip::new(ppq * 4, ppq * 4, 1, ClipSource::Pattern(1)));
+        crate::edit::playlist::arr_mut(&mut app.state.session).clips.push(Clip::new(ppq * 4, ppq * 4, 1, ClipSource::Pattern(1)));
         let channels = app.state.session.project.channels.len();
         app.pattern_cmd(crate::patterns::Cmd::RenderReplace);
         finish(&mut app);
         assert_eq!(app.state.session.project.channels.len(), channels + 1, "{:?}", app.state.message);
         let ch = app.state.session.project.channels.last().unwrap().index;
-        let c = crate::playlist::clips(&app.state.session).to_vec();
+        let c = crate::edit::playlist::clips(&app.state.session).to_vec();
         assert_eq!(c.len(), 2);
         assert!(c[0].muted && c[1].source == ClipSource::Channel(ch) && (c[1].position, c[1].track) == (ppq * 4, 1));
         assert!(app.state.session.history.entries(&crate::settings_file::store()).iter().any(|e| e.1 == REPLACE));
         crate::history_ui::undo(&mut app.state);
-        let c = crate::playlist::clips(&app.state.session);
+        let c = crate::edit::playlist::clips(&app.state.session);
         assert!(c.len() == 1 && !c[0].muted && app.state.session.project.channels.len() == channels, "one undo step");
         let _ = std::fs::remove_dir_all(&d);
     }

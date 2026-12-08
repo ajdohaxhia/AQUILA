@@ -179,6 +179,20 @@ pub fn tabs(s:&State)->Vec<(usize,Icon,&'static str)> {
     }
     tabs
 }
+/// Sort files by Type, by Date (neither: by Name), and Group off (`crate::browser_pick`).
+pub const OPT_SORT_TYPE: &str = "sort_type";
+pub const OPT_SORT_DATE: &str = "sort_date";
+pub const OPT_NOGROUP: &str = "nogroup";
+/// Show icons and text on tabs ▸ Icons / Text; neither is Auto.
+pub const OPT_TABS_ICONS: &str = "tabicons";
+pub const OPT_TABS_TEXT: &str = "tabtext";
+
+/// Show icons and text on tabs ▸: 0 Auto (names when the tabs are wide enough for them, else icons), 1 Icons, 2 Text.
+pub fn tabs_mode(s: &State) -> u8 {
+    if opt(s, OPT_TABS_ICONS) { 1 } else if opt(s, OPT_TABS_TEXT) { 2 } else { 0 }
+}
+
+pub const ALL_OPTS: &[&str] = &[OPT_TABS_ICONS, OPT_TABS_TEXT, OPT_PARENTS, OPT_EXPAND, OPT_FOLDERS, OPT_TOP, OPT_TYPE, OPT_TAGS, OPT_INDEX, OPT_REINDEX, OPT_AUTOHIDE, OPT_HIDEDRAG, OPT_CONTRAST, OPT_PREVIEW, OPT_SORT_TYPE, OPT_SORT_DATE, OPT_NOGROUP];
 
 pub fn opt(s: &State, k: &str) -> bool {
     s.browser_opts.contains(k)
@@ -406,6 +420,8 @@ pub struct Entry {
     pub dir: bool,
     pub size: u64,
     pub modified: Option<std::time::SystemTime>,
+    /// When the file was made: Sort files by ▸ Date (`crate::browser_pick`).
+    pub created: Option<std::time::SystemTime>,
 }
 
 /// The listing of `dir`: subfolders, then files, each sorted by name, hidden/system entries left out
@@ -433,11 +449,11 @@ pub fn list_dir(s: &State, dir: &Path) -> Rc<Vec<Entry>> {
                     if name.starts_with('.') || low == "desktop.ini" || low == "thumbs.db" {
                         return None;
                     }
-                    Some(Entry { name, path: e.path(), dir: md.is_dir(), size: md.len(), modified: md.modified().ok() })
+                    Some(Entry { name, path: e.path(), dir: md.is_dir(), size: md.len(), modified: md.modified().ok(), created: md.created().ok() })
                 })
                 .collect()
         };
-    v.sort_by_cached_key(|e| (!e.dir, e.name.to_lowercase()));
+    crate::browser_pick::sort(s, &mut v);
     let v = Rc::new(v);
     s.browser_dirs.borrow_mut().insert(dir.to_path_buf(), v.clone());
     v
@@ -904,7 +920,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             ui.c.fill_rect(Rect::new(rect.right()-4.0, rect.y, 1.0, rect.h), Color::rgb(0x4b565c));
         }
         let hov = ui.hit(rect, Action::BrowserRow(i), hint);
-        if sel == Some(row.key.as_str()) || s.browser_samples.contains(&row.key) || hov {
+        if sel == Some(row.key.as_str()) || s.browser_samples.contains(&row.key) || hov || crate::browser_pick::selected(s, &row.key) {
             ui.c.fill_rect(rect, t.browser_row_hi);
         }
         let base = match row.cat {

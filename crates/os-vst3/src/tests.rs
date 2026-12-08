@@ -90,8 +90,8 @@ fn lists_instrument_and_effect_classes() {
     assert_eq!(m.plugins().len(), 1);
     assert_eq!(d.name, "Lemon Sampler");
     assert!(d.is_instrument(), "{:?}", d.features);
-    // Its FUID string spells "OpenStudioSamplr" in hex (the module lays the GUID out so that it reads in order).
-    assert_eq!(d.uid(), "vst3:4F70656E53747564696F53616D706C72");
+    // Its FUID string spells "LemonStudioSmplr" in hex (the module lays the GUID out so that it reads in order).
+    assert_eq!(d.uid(), "vst3:4C656D6F6E53747564696F536D706C72");
     assert!(!d.vendor.is_empty() && !d.version.is_empty());
     assert_eq!(d.path, bundle("Lemon Sampler").unwrap());
     let Some(eq) = module("Lemon Parametric EQ") else { return };
@@ -767,6 +767,27 @@ mod separate {
         assert!(!p.load_state(&other.to_bytes()));
         assert!(p.load_state(&0.5f64.to_le_bytes()));
         assert_eq!(probe.controller().value(GAIN), 0.5);
+    }
+
+    /// A state reaches a plug-in already set up and active (issue #458): `setState` after `setupProcessing` and
+    /// `setActive`; a latency the state changed without a restart request is taken on the next idle.
+    #[test]
+    fn a_state_reaches_an_active_plugin_and_its_new_latency_is_taken() {
+        let probe = Arc::new(Probe::default());
+        let (_m, mut p) = instance(&probe);
+        assert!(p.activate(48000));
+        let saved = p.save_state().unwrap();
+        assert!(p.load_state(&saved));
+        let log = probe.log.lock().unwrap().clone();
+        let at = |s: &str| log.iter().rposition(|l| l.starts_with(s)).unwrap_or_else(|| panic!("{s} missing in {log:?}"));
+        assert!(at("comp.setup_processing") < at("comp.set_active 1") && at("comp.set_active 1") < at("comp.set_state"), "{log:?}");
+        p.idle();
+        assert_eq!(probe.logged("comp.set_active"), ["comp.set_active 1"], "same latency: nothing to restart");
+        probe.latency.store(32, Ordering::Release);
+        assert!(p.load_state(&saved));
+        p.idle();
+        assert_eq!(p.latency(), 32);
+        assert_eq!(probe.logged("comp.set_active"), ["comp.set_active 1", "comp.set_active 0", "comp.set_active 1"]);
     }
 
     #[test]

@@ -156,7 +156,9 @@ impl App {
         }
         let first = p.notes.len();
         p.notes.extend(orig.iter().map(|&(_, o)| o));
-        let copies: Vec<(usize, Note)> = orig.iter().enumerate().map(|(k, &(_, o))| (first + k, o)).collect();
+        // Copies of grouped notes make groups of their own (spec: ui/piano-note-groups.md §2).
+        crate::note_groups::regroup_copies(&mut p.notes, first);
+        let copies: Vec<(usize, Note)> = (first..).zip(p.notes[first..].iter().copied()).collect();
         if selected {
             s.piano.select(s.pattern, ch, (first..first + copies.len()).collect());
         }
@@ -310,6 +312,8 @@ mod tests {
         let (x, y) = grid_point(&app, 2, mid_key(&app));
         press(&mut app, x, y);
         app.mouse_up();
+        // The next press is its own gesture, not the second press of a double-click.
+        crate::note_props::forget(&mut app.state);
         let orig = notes(&app)[0];
         app.paint(&mut c, None);
         let unit = crate::piano_snap::unit(&app.state).expect("a snap");

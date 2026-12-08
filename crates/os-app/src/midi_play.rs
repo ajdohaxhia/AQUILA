@@ -278,12 +278,14 @@ impl App {
     }
 
     /// Messages received, oldest first (spec §3, §4, §8). With Enable MIDI remote control off, all are ignored.
-    pub(crate) fn midi_events(&mut self, evs: Vec<Ev>) {
+    pub(crate) fn midi_events(&mut self, mut evs: Vec<Ev>) {
         if evs.is_empty() { return; }
         if !Switch::Remote.on() {
             for ev in &evs { self.trace_midi(ev, "Remote MIDI disabled"); }
             return;
         }
+        // Snap incoming MIDI ▸ Snap all devices (spec: ui/piano-scale-snap.md §4).
+        crate::scale_snap::devices(&self.state, &mut evs);
         let ext = cfg::ext_sync();
         let mut notes = false;
         let row=self.state.selected_channel;

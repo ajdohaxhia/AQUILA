@@ -4386,7 +4386,7 @@ mod tests {
         let ch=app.state.project.channels[0].index;
         crate::playlist::arr_mut(&mut app.state).clips=vec![os_model::Clip::new(0,384,0,os_model::ClipSource::Channel(ch))];
         let clip=crate::playlist::clip_menu(&app.state,0,0.,0.);
-        assert!(clip.items.len()<=20);
+        assert!(clip.items.len()<=20, "{}", clip.items.len());
         for cmd in [Cmd::ClipEffects(0),Cmd::ClipRoute(0),Cmd::SeparateStems(0),Cmd::AraMenu(0),Cmd::Warp(0),Cmd::ClipDelete(0)] {
             assert!(contains(&clip.items,&cmd));
         }

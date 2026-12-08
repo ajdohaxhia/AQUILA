@@ -156,7 +156,7 @@ mod tests {
 
     /// The pattern's notes as (position, length, key, velocity).
     fn notes(app: &App) -> Vec<(u32, u32, u16, u8)> {
-        piano::notes(&app.state.session).iter().map(|n| (n.position, n.length, n.key, n.velocity)).collect()
+        crate::edit::notes::notes(&app.state.session).iter().map(|n| (n.position, n.length, n.key, n.velocity)).collect()
     }
 
     fn selected(app: &App) -> Vec<usize> {
@@ -181,7 +181,7 @@ mod tests {
         assert_eq!(app.state.piano.typed, [(ch, 48)], "the typing keyboard plays it");
         typed(&mut app, KeyCode::KeyZ, false);
         assert_eq!(notes(&app), [(0, st, 48, 100)]);
-        assert_eq!(piano::notes(&app.state.session)[0].channel, ch);
+        assert_eq!(crate::edit::notes::notes(&app.state.session)[0].channel, ch);
         assert_eq!((app.state.session.pat_pos, selected(&app)), (st, vec![0]));
         assert_eq!(app.hint, "Song position: 1:02:00");
         tap(&mut app, KeyCode::KeyX);

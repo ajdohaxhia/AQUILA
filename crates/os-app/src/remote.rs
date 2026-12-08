@@ -156,7 +156,7 @@ fn target_text(t: Target) -> String {
             KnobId::Swing => "swing".into(),
             KnobId::Strip(m,k) => format!("strip:{m}:{k}"),
             KnobId::Eq(m, b, f) => format!("eq:{m}:{b}:{f}"),
-            KnobId::Strum(_) | KnobId::Arp(_) | KnobId::PianoDlg(_) | KnobId::AutoLfo(..) | KnobId::MidiOut(..) | KnobId::Member(..) => "none".into(),
+            KnobId::Strum(_) | KnobId::Arp(_) | KnobId::PianoDlg(_) | KnobId::AutoLfo(..) | KnobId::MidiOut(..) | KnobId::Member(..) | KnobId::NoteProp(_) => "none".into(),
         },
         Target::SampleTempo(_) => "none".into(),
         Target::Fader(m) => format!("fader:{m}"),
@@ -369,6 +369,9 @@ pub struct LinkBox {
     pub smooth: bool,
     pub time: u16,
     pub conflicts: bool,
+    /// An automation clip chosen as the control's internal controller (spec: ui/automation-targets.md §4), by its
+    /// channel index.
+    pub internal: Option<u16>,
     /// Link all parameters... (spec §6): the instance's parameters, or a mixer track's controls (the mixer's Link all
     /// parameters..., Lemon Studio's design), to link in order to the controller set and the ones after it (`target`
     /// is the first); empty for a single link.
@@ -390,6 +393,7 @@ impl LinkBox {
             smooth: false,
             time: SMOOTH_DEFAULT,
             conflicts: true,
+            internal: None,
             all: Vec::new(),
         };
         // An existing link opens with its settings.
@@ -425,6 +429,7 @@ impl LinkBox {
             smooth: false,
             time: SMOOTH_DEFAULT,
             conflicts: true,
+            internal: None,
             all: Vec::new(),
         }
     }
@@ -483,6 +488,8 @@ pub enum RAct {
     Omni,
     Mode,
     Formula,
+    /// The Internal controller box: the next automation clip, then none again (spec: ui/automation-targets.md §4).
+    Internal,
     Smooth,
     Time,
     Conflicts,
@@ -740,6 +747,8 @@ impl App {
         match c {
             RCmd::Link(t) => {
                 let (w, h) = crate::views::remote_box::SIZE;
+                // A single link shows the Internal controller group, which makes the box taller.
+                let h = h + if crate::auto_targets::clips(&self.state).is_empty() { 0.0 } else { crate::views::remote_box::INTERNAL_H };
                 let (sw, sh) = self.state.screen;
                 let at = ((self.mouse.0 - 20.0).clamp(0.0, (sw - w).max(0.0)), (self.mouse.1 - 20.0).clamp(0.0, (sh - h).max(0.0)));
                 self.state.link_box = Some(LinkBox::new(t, at));
@@ -782,6 +791,11 @@ impl App {
     /// Accept: makes the link and closes the box (spec §3).
     pub(crate) fn link_accept(&mut self) {
         let Some(b) = self.state.link_box.take() else { return };
+        // An automation clip chosen as internal controller (spec: ui/automation-targets.md §4).
+        if let Some(ch) = b.internal.filter(|_| b.all.is_empty()) {
+            self.state.message = Some(crate::auto_targets::accept_internal(self, b.target, ch, b.conflicts));
+            return self.invalidate();
+        }
         if !b.all.is_empty() {
             let made = b.links();
             for l in &made {
@@ -813,6 +827,14 @@ impl App {
 
     /// A click on the box.
     pub(crate) fn link_box_act(&mut self, a: RAct) {
+        if a == RAct::Internal {
+            let cur = self.state.link_box.as_ref().and_then(|b| b.internal);
+            let next = crate::auto_targets::next_internal(&self.state, cur);
+            if let Some(b) = self.state.link_box.as_mut() {
+                b.internal = next;
+            }
+            return self.invalidate();
+        }
         let Some(b) = self.state.link_box.as_mut() else { return };
         match a {
             RAct::Body | RAct::Port | RAct::Channel | RAct::Ctrl | RAct::Time => {}
@@ -821,6 +843,7 @@ impl App {
             RAct::Omni => b.omni = !b.omni,
             RAct::Smooth => b.smooth = !b.smooth,
             RAct::Conflicts => b.conflicts = !b.conflicts,
+            RAct::Internal => {}
             RAct::Reset => b.reset(),
             RAct::Accept => return self.link_accept(),
             RAct::Mode => {

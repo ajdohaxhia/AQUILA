@@ -949,6 +949,13 @@ impl ApplicationHandler for Shell {
                 && matches!(&event, WindowEvent::KeyboardInput { event, .. } if event.logical_key == Key::Named(NamedKey::Escape))
             {
                 crate::visualizer_video::cancel(&mut self.app);
+            } else {
+                // A running export's Abort button and Escape still work (spec: audio/export.md §1d).
+                let escape = matches!(&event, WindowEvent::KeyboardInput { event, .. } if event.logical_key == Key::Named(NamedKey::Escape));
+                let click = matches!(&event, WindowEvent::MouseInput { button: MouseButton::Left, .. });
+                if (escape || click) && self.app.loading_press(escape) {
+                    window.request_redraw();
+                }
             }
             return;
         }

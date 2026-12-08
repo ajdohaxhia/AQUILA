@@ -1226,6 +1226,11 @@ impl Plugin {
                     c.set_state(s.shared());
                 }
             }
+            // A state reaches an active plug-in (it is activated first: issue #458). Its latency was read at
+            // activation; one the state changed without a `restartComponent` is taken on the next idle all the same.
+            if self.rate != 0 && self.processor.get_latency_samples() != self.latency {
+                self.shared.restart.fetch_or(LATENCY_CHANGED, Ordering::AcqRel);
+            }
         }
         if let Some(at)=timing {eprintln!("[os-vst3] state controller {} us",at.elapsed().as_micros());}
         self.refresh_param_ids();

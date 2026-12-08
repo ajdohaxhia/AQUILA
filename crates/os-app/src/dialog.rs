@@ -162,6 +162,16 @@ pub enum Then {
     ScoreEdit,
     ScoreExport(bool),
     ScoreImport,
+    /// The file mixer track n's next recording goes to (the disk-record button's right click, `App::rec_file_chosen`).
+    RecordTo(u16),
+    /// FILE ▸ Export all playlist track groups...: the rendering folder (`crate::group_export`).
+    GroupExport,
+    /// "Confirm save as" over the Export form: Yes renders over the files there (`App::export_replace`).
+    ExportReplace,
+    /// "Confirm save as" for Export all playlist track groups into this folder: Yes renders over the files there.
+    GroupReplace(PathBuf),
+    /// The SoundFont a MIDI file's import plays with Lemon SoundFont Player (`App::midi_font_chosen`).
+    MidiFont,
     /// File ▸ FL Studio factory content folder: the folder picked (`App::set_factory_folder`).
     FactoryFolder,
     /// FILE ▸ Save as template...: the template's name, from the save dialog (`crate::project_files`).
@@ -181,6 +191,9 @@ pub enum Then {
     PerfMarkers(u8, u8),
     /// The update offered (`crate::update`): Install (Yes), Skip this version (No) or Later (Cancel).
     Update(crate::update::Found),
+    /// Merge automation clips' links question for these clips (`crate::playlist_merge::links_chosen`): Keep the first
+    /// clip's links (Yes), Merge all links (No), Delete all links (Ok) or Cancel.
+    MergeAutomation(Vec<usize>),
 }
 
 /// What waits for the save-changes question.
@@ -252,7 +265,11 @@ impl Msg {
 
     /// The button Esc and the caption's × press: Cancel, else No, else the last one.
     pub fn escape(&self) -> Answer {
-        [Answer::Cancel, Answer::No].into_iter().find(|a| self.buttons.contains(a)).or(self.buttons.last().copied()).unwrap_or(Answer::Cancel)
+        [Answer::Cancel, Answer::No]
+            .into_iter()
+            .find(|a| self.buttons.contains(a))
+            .or(self.buttons.last().copied())
+            .unwrap_or(Answer::Cancel)
     }
 
     /// The text without its marks.
@@ -269,7 +286,6 @@ pub fn spans(parts: &[&str]) -> Vec<(String, bool)> {
 
 pub enum Body {
     Collaboration(crate::collaboration::Form),
-    NoteProperties(crate::piano_note_properties::Form),
     ClipFx(u16,usize),
     Patch(crate::ml_patch::Form),
     Normalize(crate::clip_normalize::Form),
@@ -331,7 +347,6 @@ fn text_field(body: &mut Body, target: TextTarget) -> Option<&mut Field> {
 pub enum DHit {
     TextCaret(TextTarget, usize),
     Collaboration(crate::collaboration::Command),
-    NoteProperties(crate::piano_note_properties::Command),
     ClipFx(crate::clip_effects::Command),
     Patch(crate::ml_patch::Command),
     Normalize(crate::clip_normalize::Command),
@@ -538,10 +553,12 @@ impl App {
             Body::MixAssistant(_) => { crate::mix_assistant::closed(self); return; }
             Body::MixLens(form) => { crate::mix_lens::closed(self, &form); return; }
             Body::VocalAlign(_) => { crate::vocal_align::closed(self); return; }
-            Body::Collaboration(_) | Body::NoteProperties(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..)=>{self.drag=None;return;},
+            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..)=>{self.drag=None;return;},
             Body::Msg(m) => {
                 // The External input question remembers either answer (`prefs::EXTERNAL_INPUT`, Settings ▸ Recording).
-                if let (Then::ExtInput(_), Some((_, true)), Reply::Button(a @ (Answer::Yes | Answer::No))) = (&m.then, m.remember, &reply) {
+                if let (Then::ExtInput(_), Some((_, true)), Reply::Button(a @ (Answer::Yes | Answer::No))) =
+                    (&m.then, m.remember, &reply)
+                {
                     crate::prefs::set_choice(&crate::prefs::EXTERNAL_INPUT, if *a == Answer::Yes { 1 } else { 2 });
                 }
                 // Ok with Remember my choice ticked turns the message off; Cancel never does.
@@ -596,7 +613,7 @@ impl App {
         Some(match &self.state.dialogs.last()?.body {
             Body::Msg(m) => Reply::Button(m.escape()),
             Body::File(_) => Reply::File(None),
-            Body::Collaboration(_) | Body::NoteProperties(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::Shortcuts(_) => Reply::Button(Answer::Cancel),
+            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::Shortcuts(_) => Reply::Button(Answer::Cancel),
             Body::TimeSig(_) | Body::Markers(_) => Reply::Button(Answer::Cancel),
             Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => Reply::Button(Answer::Cancel),
         })
@@ -605,7 +622,7 @@ impl App {
     fn top_file(&mut self) -> Option<&mut FileDlg> {
         match &mut self.state.dialogs.last_mut()?.body {
             Body::File(f) => Some(f),
-            Body::Collaboration(_) | Body::NoteProperties(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::Msg(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
+            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::Msg(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
         }
     }
 
@@ -615,7 +632,13 @@ impl App {
             Outcome::Done(p) => self.answer(Reply::File(Some(p))),
             Outcome::Replace(p) => {
                 let name = p.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-                let mut m = Msg::new(Kind::Warning, "Confirm save as", spans(&["", &name, " already exists.\nDo you want to replace it?"]), &[Answer::Yes, Answer::No], Then::Replace(p));
+                let mut m = Msg::new(
+                    Kind::Warning,
+                    "Confirm save as",
+                    spans(&["", &name, " already exists.\nDo you want to replace it?"]),
+                    &[Answer::Yes, Answer::No],
+                    Then::Replace(p),
+                );
                 // Replacing loses the file: Enter alone does not.
                 m.focus = 1;
                 self.show_msg(m);
@@ -712,7 +735,7 @@ impl App {
             DHit::Button(i) => {
                 let a = match &m.body {
                     Body::Msg(msg) => msg.buttons.get(i).copied().filter(|a| !(*a==Answer::Ok && matches!(msg.then,Then::StemChoose(_,0)))),
-                    Body::Collaboration(_) | Body::NoteProperties(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
+                    Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
                 };
                 if let Some(a) = a {
                     self.answer(Reply::Button(a));
@@ -723,7 +746,6 @@ impl App {
             DHit::Apply => self.answer(Reply::Button(Answer::Ok)),
             DHit::ClipFx(c)=>crate::clip_effects::command(self,c),
             DHit::Patch(c)=>crate::ml_patch::command(self,c),
-            DHit::NoteProperties(c)=>crate::piano_note_properties::command(self,c),
             DHit::Normalize(c)=>crate::clip_normalize::command(self,c),
             DHit::StripSilence(c)=>crate::strip_silence::command(self,c),
             DHit::VocalAlign(c) => crate::vocal_align::command(self, c),
@@ -835,7 +857,6 @@ impl App {
         let Some(m) = self.state.dialogs.last_mut() else { return };
         match &mut m.body {
             Body::Collaboration(_)=>crate::collaboration::key(self,key,ctrl,alt),
-            Body::NoteProperties(_)=>{crate::piano_note_properties::key(self,key,ctrl,alt);}
             Body::Normalize(_)=>{crate::clip_normalize::key(self,key,ctrl,alt);}
             Body::StripSilence(_)=>{crate::strip_silence::key(self,key,ctrl,alt);}
             Body::VocalAlign(_) => { if matches!(key, Key::Named(NamedKey::Escape)) { self.answer(Reply::Button(Answer::Cancel)); } }
@@ -1000,7 +1021,7 @@ impl App {
     pub fn top_message(&self) -> Option<(String, String)> {
         match &self.state.dialogs.last()?.body {
             Body::Msg(m) => Some((m.title.clone(), m.plain())),
-            Body::Collaboration(_) | Body::NoteProperties(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
+            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
         }
     }
 }

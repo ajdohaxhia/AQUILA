@@ -304,6 +304,8 @@ mod tests {
             sample_loop: Some((10, 99)),
             cues: vec![25, 80, 160],
             beats: Some(4),
+            rate: 100,
+            regions: Vec::new(),
         };
         let view = WaveFacts::new(facts, &sample, (40, 140), true);
         assert_eq!(view.format, "0.1 kHz · 16-bit · 120 BPM");

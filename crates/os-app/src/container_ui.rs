@@ -54,7 +54,7 @@ pub fn knob_menu(s: &State, id: KnobId, x: f32, y: f32) -> Option<Popup> {
     let KnobId::Member(t, k, m, wet) = id else { return None };
     let mut items = vec![PItem::new("Reset", Cmd::Reset(crate::knobs::Control::Knob(id)))];
     items.extend(crate::params_ui::level_items(s, level_automation(&s.session, t, k, m, wet), crate::typein::Target::Member(t, k, m, wet)));
-    Some(Popup { x, y, items, sub: None, scroll: [0; 2] })
+    Some(Popup { x, y, items, sub: None, scroll: [0; 2] , cascade: Vec::new()})
 }
 
 /// Whether slot `slot` of the current track can be wrapped: a hosted effect, or (for Wrap all) a container.
@@ -314,7 +314,7 @@ impl App {
         }
         let s = &mut self.state;
         crate::mixer::track_ids(s);
-        let c = crate::control::command::Command::AddChannel { name: None, plugin: Some(CONTAINER.into()), sample: None, track: None, kind: None, color: None, target: None, points: Vec::new(), children: Vec::new() };
+        let c = crate::control::command::Command::AddChannel { name: None, plugin: Some(CONTAINER.into()), sample: None, track: None, kind: None, color: None, target: None, points: Vec::new(), children: Vec::new(), state: None };
         let id = match crate::control_ui::command(s, crate::history::ADD_CHANNEL, None, vec![c]) {
             Ok(r) => r.first().and_then(|v| v["channel"].as_u64())? as u32,
             Err(e) => return Some(e),
@@ -351,7 +351,7 @@ impl App {
             CAct::Add => return self.open_plugin_palette(crate::plugin_menu::Target::Container(k), (x, y), Some(t)),
         };
         on_track(t, &mut items);
-        self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] });
+        self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] , cascade: Vec::new()});
     }
 
     /// A right click in the container's window: a member's name opens its menu, a level knob its parameter menu.

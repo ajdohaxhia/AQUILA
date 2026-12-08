@@ -110,7 +110,7 @@ impl Descriptor {
         self.kind == Kind::Effect
     }
 
-    /// The plugin's identity for project files and plugin lists: `format:id` (e.g. `clap:org.openstudio.open-sampler`,
+    /// The plugin's identity for project files and plugin lists: `format:id` (e.g. `clap:org.lemonstudio.lemon-sampler`,
     /// `vst3:` + 32 hex digits). The path is not part of it (plugins move between folders and machines).
     pub fn uid(&self) -> String {
         let architecture = if self.is_vst2_x86() { ":x86" } else { "" };
@@ -332,6 +332,14 @@ pub trait Plugin: Instrument + HostedEffect + Send {
     /// `name`; the instance then ends the voice there itself (`Instrument::voice_ends`; UI thread). For Lemon Sampler
     /// only (spec: audio/audio-clips.md "What a clip plays"). False when the plugin or format cannot.
     fn use_end_param(&mut self, name: &str) -> bool {
+        let _ = name;
+        false
+    }
+
+    /// Sends a reversed audio clip voice's switch (`NoteLevels::reverse`) as per-note modulation of the parameter named
+    /// `name` (to 1); the instance then plays that voice backwards (UI thread). For Lemon Sampler only (spec:
+    /// ui/audio-clip-pitch-reverse.md). False when the plugin or format cannot.
+    fn use_reverse_param(&mut self, name: &str) -> bool {
         let _ = name;
         false
     }

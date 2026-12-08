@@ -76,6 +76,37 @@ pub(crate) fn folder(s: &State) -> std::path::PathBuf {
 }
 
 impl App {
+    /// The disk-record button's right click: a Save dialog "Record <track> to", in the Recorded folder, holding the
+    /// name the track's recording would get (spec: audio/disk-recording.md §3).
+    pub fn choose_rec_file(&mut self, track: u16) {
+        use crate::filedlg::{FileDlg, Mode};
+        let title = format!("Record {} to", crate::mixer::name(&self.state, track));
+        let dir = folder(&self.state);
+        let name = armed_file(&self.state, track);
+        let dlg = FileDlg::new(Mode::Save, &title, "record", crate::dialog::Then::RecordTo(track))
+            .filter("Microsoft wave file", &["wav"])
+            .start(Some(dir.as_path()))
+            .name(&name);
+        self.file_dialog(dlg);
+    }
+
+    /// The file chosen: the track's next recording goes there (".wav" added when missing), and the track is armed.
+    pub fn rec_file_chosen(&mut self, track: u16, file: std::path::PathBuf) {
+        let file = if file.extension().is_some_and(|e| e.eq_ignore_ascii_case("wav")) {
+            file
+        } else {
+            file.with_extension("wav")
+        };
+        self.state.session.rec_files.insert(track, file);
+        let armed = self.state.session.project.mixer.iter().any(|m| m.index == track && m.armed);
+        if !armed {
+            if let Some(msg) = self.arm_tracks(&[track], true) {
+                self.state.message = Some(msg);
+            }
+        }
+        self.invalidate();
+    }
+
     /// Whether the armed tracks record now: Record armed with Audio in the filter, playing, not paused or counting in.
     fn track_rec_live(&self) -> bool {
         let r = &self.state.rec;

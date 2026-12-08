@@ -170,7 +170,7 @@ fn parameter_items(s: &State, param: Option<(usize, usize)>, create: Option<(u32
 /// The menu of a parameter row (browser right-click, spec §6).
 pub fn param_menu(s: &State, key: usize, index: usize, x: f32, y: f32) -> Option<Popup> {
     let create = automation(s, key, index)?;
-    Some(Popup { x, y, items: parameter_items(s, Some((key, index)), Some(create), Some(link_target(&s.session, key, index))), sub: None, scroll: [0; 2] })
+    Some(Popup { x, y, items: parameter_items(s, Some((key, index)), Some(create), Some(link_target(&s.session, key, index))), sub: None, scroll: [0; 2] , cascade: Vec::new()})
 }
 
 /// The browser node key of instance `key` (spec §6): Generators ▸ channel, Effects ▸ "<track> - <slot>".
@@ -191,6 +191,7 @@ impl App {
         let Tick { moved, recorded, automate } = params_in(&mut self.state.session);
         if let Some((key, index)) = moved {
             note(&mut self.state.tweaks, Tweak::Plugin { key, index });
+            crate::auto_targets::tweaked(self);
             self.tweak_hint();
         }
         for (key, index, range, v) in recorded {
@@ -217,11 +218,12 @@ impl App {
     pub fn note_host_tweak(&mut self, a: &Action) {
         if self.automation_target(a).is_some() {
             note(&mut self.state.tweaks, Tweak::Host(a.clone()));
+            crate::auto_targets::tweaked(self);
         }
     }
 
     /// Target, clip name and current value of a tweak.
-    fn tweak_automation(&self, t: &Tweak) -> Option<(u32, String, f64)> {
+    pub(crate) fn tweak_automation(&self, t: &Tweak) -> Option<(u32, String, f64)> {
         match t {
             Tweak::Plugin { key, index } => automation(&self.state, *key, *index),
             Tweak::Host(a) => self.automation_target(a),
@@ -262,7 +264,7 @@ impl App {
         let link = param.map(|(key, index)| link_target(&self.state.session, key, index));
         items.extend(parameter_items(&self.state, param, create, link));
         items.extend([PItem::sep(), PItem::not_yet("Override temporary mapping...")]);
-        self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] });
+        self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] , cascade: Vec::new()});
         self.invalidate();
         None
     }
@@ -347,7 +349,7 @@ impl App {
         let (tgt, name, v) = automation(&self.state, key, index)?;
         let s = &mut self.state;
         crate::playlist::create_automation(s, tgt, &name, v);
-        let arr = crate::playlist::arr_mut(&mut s.session);
+        let arr = crate::edit::playlist::arr_mut(&mut s.session);
         if let Some(c) = arr.clips.last_mut() {
             c.position = tick;
             c.track = track;
@@ -501,7 +503,7 @@ mod tests {
         assert_eq!(msg.as_deref(), Some("Created automation clip \"Lemon Parametric EQ - Bus 2 - Main level\""));
         let ch = a.state.session.project.channels.last().unwrap().index;
         assert_eq!(a.state.session.project.automations.last().map(|x| (x.channel, x.target())), Some((ch, Some(tgt))));
-        let clip = crate::playlist::arr_mut(&mut a.state.session).clips.last().cloned().unwrap();
+        let clip = crate::edit::playlist::arr_mut(&mut a.state.session).clips.last().cloned().unwrap();
         assert_eq!((clip.position, clip.track, clip.source), (384, 3, os_model::ClipSource::Channel(ch)));
         assert_eq!(value_text(&a.state, Target::SlotParam(2, 1, 0), 1.0).as_deref(), Some("18.0dB"));
 
@@ -628,8 +630,8 @@ mod tests {
         let edit = entry(&m, "Edit automation clip...");
         assert_eq!((edit.enabled, &edit.cmd), (true, &Cmd::Param(PCmd::EditClip(ch))));
         // Picked: the clip is the current source, selected and in view, the playlist in front.
-        let clip = crate::playlist::clips(&a.state.session).iter().position(|c| c.source == os_model::ClipSource::Channel(ch)).unwrap();
-        let first = crate::playlist::clips(&a.state.session)[clip];
+        let clip = crate::edit::playlist::clips(&a.state.session).iter().position(|c| c.source == os_model::ClipSource::Channel(ch)).unwrap();
+        let first = crate::edit::playlist::clips(&a.state.session)[clip];
         a.state.playlist.sel.clear();
         a.state.playlist_scroll = (5000.0, 900.0);
         a.state.raise(crate::app::Win::Mixer);
@@ -641,7 +643,7 @@ mod tests {
         assert!(s.playlist_scroll.0 < 5000.0);
         assert_eq!(s.z.last(), Some(&crate::app::Win::Playlist));
         // Its clips gone from the arrangement: a message, the source still picked.
-        crate::playlist::arr_mut(&mut a.state.session).clips.retain(|c| c.source != os_model::ClipSource::Channel(ch));
+        crate::edit::playlist::arr_mut(&mut a.state.session).clips.retain(|c| c.source != os_model::ClipSource::Channel(ch));
         let msg = crate::playlist::run(&mut a, Cmd::Param(PCmd::EditClip(ch)));
         assert!(msg.is_some_and(|m| m.starts_with("No clip of")));
         // Another parameter: no clip, not linked; a controller linked to it ticks Link to controller... too.

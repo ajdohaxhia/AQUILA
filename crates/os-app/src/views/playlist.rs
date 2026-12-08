@@ -1160,7 +1160,15 @@ fn clip_paint(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, brightness:
         }
     }
     if r.w > 16.0 {
-        ui.c.text_clip(Font::new(12), inner.x + 14.0, inner.y - 1.0, inner.w - 16.0, ic, &pl::clip_name(s, c));
+        // Level with the icon (its middle is iy + 5).
+        let nf = Font::new(12);
+        let ty = iy + 5.0 - ui.c.cap_mid(nf);
+        let mut name = pl::clip_name(s, c).into_owned();
+        // An audio clip's own pitch after its name (spec: ui/audio-clip-pitch-reverse.md "What the owner sees").
+        if let Some(p) = crate::clip_props::pitch_label(c).filter(|_| kind == PickKind::Audio) {
+            name = format!("{name} {p}");
+        }
+        ui.c.text_clip(nf, inner.x + 14.0, ty, inner.w - 16.0, ic, &name);
     }
     // Content.
     let content = if muted { dim(text).with_alpha(90) } else { dim(cc(t, NOTE)) };
@@ -1288,13 +1296,22 @@ fn waveform(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, ch: u16, body: Body, co
     let Some(path) = s.project.channel(ch).and_then(|chan| chan.sample_path.clone()) else { return };
     let Some(w) = s.playlist.request_wave(&path) else { return };
     let Some(area) = ui.c.paint_bounds() else { return };
-    let (w0, _) = pl::window(s, c);
-    let ms_per_tick = pl::to_src(s, c.source, 1.0);
+    // A reversed clip is drawn from its window's end backwards, and a pitch that changes the speed runs through the
+    // sample that much faster, stopping at the window's end: the drawing shows what plays (spec:
+    // ui/audio-clip-pitch-reverse.md "What the owner sees").
+    let (w0, w1) = pl::window(s, c);
+    let rev = c.reversed();
+    let ppt = f64::from(g.ppt);
+    let ms_per_tick = pl::to_src(s, c.source, 1.0) * crate::edit::playlist::clip_pitch_speed(&s.session, c);
+    // The sample's millisecond `d` px into the body, or `None` past the window.
+    let at = move |d: f64| -> Option<f64> {
+        let ms = d / ppt * ms_per_tick;
+        (ms <= w1 - w0 + 1e-9).then_some(if rev { w1 - ms } else { w0 + ms })
+    };
     let frames_per_ms = f64::from(w.rate) / 1000.0;
     let br = body.r;
     let mid = f64::from(br.y) + f64::from(br.h) / 2.0;
     let amp = f64::from(br.h / 2.0 - 2.0);
-    let ppt = f64::from(g.ppt);
     // Columns one device pixel wide, counted from the body's left edge (so a repaint of a strip draws the columns a
     // whole repaint draws), over the painted part and a few columns beyond it (the shape's ends change the pixels
     // next to them).
@@ -1393,10 +1410,11 @@ fn waveform(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, ch: u16, body: Body, co
     ui.c.push_clip(br);
     match (colours, tones) {
         (Some((waves, dim)), Some(tones)) => {
-            let frames = |d: f64| (w0 + d / ppt * ms_per_tick) * frames_per_ms;
+            let frames = |d: f64| at(d).unwrap_or(if rev { w0 } else { w1 }) * frames_per_ms;
             ui.c.fill_polygon_columns(&outline, &mut |x| {
                 let d = ((f64::from(x) - body.x) / px).floor() * px;
-                let t = tones.span(frames(d), frames(d + px));
+                let (fa, fb) = (frames(d), frames(d + px));
+                let t = tones.span(fa.min(fb), fa.max(fb));
                 waves.colour(t.centroid(), t.band_powers()).map_or(col, dim)
             });
         }
@@ -1910,7 +1928,14 @@ pub fn paint_overlays(ui: &mut Ui, s: &State) {
         let t = ui.t;
         let width = if matches!(e.target, pl::EditTarget::VisualText(..)) { 240. } else { 150. };
         let r = Rect::new(e.at.0, e.at.1, width, 20.0);
-        ui.hit(r, Action::Swallow, "Type, Enter accepts, Esc cancels");
+        let hint = match e.target {
+            pl::EditTarget::MixerInsert(_) => "How many mixer tracks to insert: type a number, Enter inserts, Esc cancels",
+            pl::EditTarget::MixerGroup(_) => "Group name: type, Enter creates the group, Esc cancels",
+            pl::EditTarget::MixerSubmix(_) => "Submix name: type, Enter names the routed tracks and this one, Esc keeps their names",
+            pl::EditTarget::Chords => "Chords, one a bar (C G Am F, or I V vi IV; \"Am:\" first sets the key): Enter writes them into the piano roll, Esc cancels",
+            _ => "Type, Enter accepts, Esc cancels",
+        };
+        ui.hit(r, Action::Swallow, hint);
         ui.c.fill_rect(r, ui.t.s(0x0e1214));
         ui.c.stroke_rrect(r, 0.0, 1.0, t.glyph);
         inline_text(ui,e,r,Font::new(14),t.text);

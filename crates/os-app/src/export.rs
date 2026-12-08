@@ -234,9 +234,12 @@ pub struct Marker {
     pub name: String,
 }
 
+/// The transport's message prefix for an export stopped by Abort or Escape (`os_session::export::ABORTED`).
+pub const ABORTED: &str = os_session::export::ABORTED;
+
 /// One export, as the audio thread needs it: the choices, where the files go, and what the project says about
 /// markers, the loop, the tempo and the mixer tracks' names.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Job {
     /// Track renders isolate hosted generators without changing their rack identities.
     pub instrument_rows: Option<Vec<usize>>,
@@ -258,9 +261,39 @@ pub struct Job {
     /// The mixer track menu's File ▸ Render to wave file...: these tracks' outputs are the files, without the mix
     /// (empty: an export of the mix).
     pub tracks: Vec<u16>,
+    /// Each of `tracks`' file names without the extension, in order (Render armed tracks: the names their recordings
+    /// would get); empty: as `tracks` names them.
+    pub stems: Vec<String>,
 }
 
 impl Job {
+    /// The files `write` makes, the split tracks' stems aside: the formats ticked, or each mixer track's (`tracks`).
+    pub fn targets(&self) -> Vec<PathBuf> {
+        let stems: Vec<String> = match self.tracks.len() {
+            0 => vec![self.name.clone()],
+            _ => (0..self.tracks.len()).map(|k| self.stem(k)).collect(),
+        };
+        stems
+            .iter()
+            .flat_map(|stem| self.options.ticked().map(move |f| self.folder.join(format!("{stem}.{}", EXTENSIONS[f]))))
+            .collect()
+    }
+
+    /// The file name of the `k`th of `tracks` without the extension: its own (`stems`), else the form's name for one
+    /// track and "<name> - <NN> <track name>" for several.
+    fn stem(&self, k: usize) -> String {
+        if let Some(s) = self.stems.get(k) {
+            return s.clone();
+        }
+        match self.tracks.len() {
+            1 => self.name.clone(),
+            _ => {
+                let t = self.tracks[k];
+                format!("{} - {t:02} {}", self.name, self.track_name(usize::from(t)))
+            }
+        }
+    }
+
     /// A 32-bit float WAV of the mix at `path` and nothing else (tests).
     #[cfg(test)]
     pub fn wav(path: &Path) -> Job {
@@ -277,6 +310,7 @@ impl Job {
             tempo: (120.0, 0.0),
             track_names: Vec::new(),
             tracks: Vec::new(),
+            stems: Vec::new(),
         }
     }
 
@@ -356,12 +390,16 @@ fn write_tracks(job: &Job, rate: u32, mut tracks: Vec<Vec<f32>>, song: u64) -> R
     let o = &job.options;
     let out_rate = if o.rate == 0 { rate } else { o.rate };
     let mut written = Vec::new();
-    for &t in &job.tracks {
+    for (k, &t) in job.tracks.iter().enumerate() {
         let audio = tracks.get_mut(usize::from(t)).map(std::mem::take).unwrap_or_default();
         let audio = shape(o, audio, song, rate, out_rate);
-        let stem = match job.tracks.len() {
-            1 => job.name.clone(),
-            _ => format!("{} - {t:02} {}", job.name, job.track_name(usize::from(t))),
+        // Render armed tracks gives each file the name its recording would get (`Job::stems`).
+        let stem = match job.stems.get(k) {
+            Some(s) => s.clone(),
+            None => match job.tracks.len() {
+                1 => job.name.clone(),
+                _ => format!("{} - {t:02} {}", job.name, job.track_name(usize::from(t))),
+            },
         };
         for f in o.ticked() {
             let path = job.folder.join(format!("{stem}.{}", EXTENSIONS[f]));

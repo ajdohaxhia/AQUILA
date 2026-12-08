@@ -25,6 +25,14 @@ const SLOT: &str = "Effect slot";
 use crate::knobs::KnobId;
 use crate::playlist::{Cmd, EditTarget, Mark, PItem, Popup};
 
+/// Gives every track and channel an id when one is missing, for the commands that name them.
+pub fn track_ids(s: &mut State) {
+    let p = &s.session.project;
+    if p.mixer.iter().any(|m| m.id.is_none()) || p.channels.iter().any(|c| c.id.is_none()) {
+        crate::control_ui::settle_ids(s);
+    }
+}
+
 /// Mixer controls (the view registers them as `Action::Mix`). Controls that are not available yet (title-bar view
 /// buttons, input pin, latency clocks, track equalizer) are greyed out with `Ui::off` instead.
 pub const HARDWARE_OUTPUT_VISIBILITY: &str = "visible_mixer-hardware-output";
@@ -269,8 +277,16 @@ pub enum MCmd {
     ArmTrack(u16, bool),
     /// Disk recording ▸ Auto-create audio clips (a program setting).
     AutoClips,
+    /// Disk recording ▸ one of its other checks (`crate::disk_rec_menu::CHECKS`, by index).
+    RecCheck(u8),
+    /// Disk recording ▸ Format: 16Bit int, 24Bit int, 32Bit float (`prefs::REC_DEPTH`).
+    RecDepth(u8),
+    /// Disk recording ▸ Render armed tracks to wave file(s)... (Alt+R).
+    RenderArmed,
     /// A track's input (true) or output latency setting: Reset (`None`), or Set in ms / samples / beats (the value box).
     Latency(u16, bool, Option<crate::typein::LatUnit>),
+    /// Adjust position of recorded audio (input) or Delay audio output (`t`, input, on).
+    LatencyCheck(u16, bool, bool),
     CreateGroup(u16),
     AutoColorGroup(u16),
     SelectGroup(u16),
@@ -440,12 +456,26 @@ pub struct MixerUi {
 pub struct FaderGroup {
     levels: Vec<(u16, f64)>,
     pub moved: Option<(u16, f64)>,
+    /// The value a Shift+drag gave every selected fader: it leaves the kept levels as they were (spec: ui/mixer.md §4).
+    pub shifted: Option<f64>,
 }
 
 impl FaderGroup {
+    /// A drag on the selected faders took the pressed one, `track`, to `v`; `same`: a Shift+drag, all of them to `v`.
+    pub fn moved_to(&mut self, track: u16, v: f64, same: bool) {
+        if same {
+            self.shifted = Some(v);
+        } else {
+            (self.moved, self.shifted) = (Some((track, v)), None);
+        }
+    }
+
     /// Whether these are the levels of the tracks `sel` (sorted), with every fader where the last drag left it.
     fn holds(&self, s: &State, sel: &[u16]) -> bool {
         let level_of = |t: u16| self.levels.iter().find(|l| l.0 == t).map_or(0.0, |l| l.1);
+        if let Some(v) = self.shifted {
+            return self.levels.iter().map(|l| l.0).eq(sel.iter().copied()) && sel.iter().all(|&t| volume(s, t) == v);
+        }
         self.levels.iter().map(|l| l.0).eq(sel.iter().copied())
             && self.levels.iter().all(|&(t, level)| {
                 let left = match self.moved {
@@ -458,6 +488,7 @@ impl FaderGroup {
     }
 }
 
+/// How many meter readings a waveform keeps: more than the tallest meter has pixels.
 /// How many meter readings a waveform keeps: more than the tallest meter has pixels.
 pub const WAVE_LEN: usize = 600;
 
@@ -529,7 +560,7 @@ pub fn group_levels(s: &mut State) -> Vec<(u16, f64)> {
     sel.sort_unstable();
     if !s.mixer.faders.holds(s, &sel) {
         let levels = sel.iter().map(|&t| (t, volume(s, t))).collect();
-        s.mixer.faders = FaderGroup { levels, moved: None };
+        s.mixer.faders = FaderGroup { levels, moved: None, shifted: None };
     }
     s.mixer.faders.levels.clone()
 }
@@ -1507,12 +1538,18 @@ fn latency_menu(s: &State, t: u16, input: bool, x: f32, y: f32) -> Popup {
         set("Set in beats...", LatUnit::Beats),
     ];
     if input {
-        items.extend([PItem::sep(), PItem::not_yet("Adjust position of recorded audio").mark(Mark::Check(true))]);
+        let on = track(s, t).is_some_and(|m| m.adjust_recorded);
+        items.extend([
+            PItem::sep(),
+            PItem::new("Adjust position of recorded audio", Cmd::Mixer(MCmd::LatencyCheck(t, true, !on))).mark(Mark::Check(on)),
+        ]);
     } else {
+        let on = track(s, t).is_some_and(|m| m.delay_output);
+        let delay = PItem::new("Delay audio output", Cmd::Mixer(MCmd::LatencyCheck(t, false, !on))).mark(Mark::Check(on));
         items.extend([
             PItem::sub("Set from", vec![PItem::not_yet("(nothing to set it from)")]),
             PItem::sep(),
-            PItem::not_yet("Delay audio output").mark(Mark::Check(true)),
+            if t == 0 { delay.off() } else { delay },
             PItem::head("Bypass track latency compensation"),
             PItem::not_yet("Never").mark(Mark::Radio(true)),
             PItem::not_yet("Always").mark(Mark::Radio(false)),
@@ -1539,6 +1576,26 @@ pub(crate) fn set_latency(s: &mut State, t: u16, input: bool, ms: f32) {
         changed(s);
     });
     s.message = Some(format!("{} - {} latency: {}", name(s, t), if input { "Input" } else { "Track" }, latency_text(ms)));
+}
+
+/// Turns track `t`'s Adjust position of recorded audio (`input`) or Delay audio output on or off: one undo step, "Track
+/// latency", saved with the project (event 236 flags 0x8000 / 0x4000); playback takes it at once.
+pub fn set_latency_check(s: &mut State, t: u16, input: bool, on: bool) {
+    if track(s, t).is_none_or(|m| (if input { m.adjust_recorded } else { m.delay_output }) == on) {
+        return;
+    }
+    edit(s, LATENCY, Region::Track(t), |s| {
+        if let Some(m) = track_mut(s, t) {
+            if input {
+                m.adjust_recorded = on;
+            } else {
+                m.delay_output = on;
+            }
+        }
+        changed(s);
+    });
+    let what = if input { "Adjust position of recorded audio" } else { "Delay audio output" };
+    s.message = Some(format!("{} - {what}: {}", name(s, t), if on { "on" } else { "off" }));
 }
 
 /// The undo step of a latency setting.
@@ -1635,6 +1692,7 @@ pub fn right(app: &mut App, h: MHit) -> bool {
             s.playlist.popup = Some(track_menu(s, n, at.0, at.1));
         }
         MHit::Add => s.playlist.popup = Some(track_menu(s, s.selected_mixer, at.0, at.1)),
+        MHit::Arm(n) => app.choose_rec_file(n),
         MHit::Led(n) => solo(s, n),
         MHit::Route(dst) => {
             let items = vec![
@@ -3209,10 +3267,18 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
         }
         MCmd::RemoveTeslas => return app.ask_remove_teslas(),
         MCmd::Input(t, v) => {
-            // An input chosen where there was none asks whether to record it alone (§1.4).
-            let ask = track(s, t).is_some_and(|m| m.audio_in < 0 && v >= 0 && m.rec_source != os_model::REC_EXTERNAL);
-            if set_io(s, t, |m| m.audio_in = v) && ask {
-                app.ask_external(t);
+            // An input chosen where there was none arms the track and asks whether to record it alone (§1.4).
+            let fresh = track(s, t).is_some_and(|m| m.audio_in < 0 && v >= 0);
+            let ask = fresh && track(s, t).is_some_and(|m| m.rec_source != os_model::REC_EXTERNAL);
+            if set_io(s, t, |m| m.audio_in = v) {
+                if fresh {
+                    if let Some(m) = app.arm_tracks(&[t], true) {
+                        app.state.message = Some(m);
+                    }
+                }
+                if ask {
+                    app.ask_external(t);
+                }
             }
             return None;
         }
@@ -3285,6 +3351,10 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             }
             None
         }
+        MCmd::LatencyCheck(t, input, on) => {
+            set_latency_check(s, t, input, on);
+            None
+        }
         MCmd::CreateGroup(n) => {
             crate::playlist::start_edit(s, EditTarget::MixerGroup(n), at);
             None
@@ -3353,6 +3423,9 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             let on = crate::prefs::toggle(&crate::prefs::AUTO_AUDIO_CLIPS);
             Some(format!("Auto-create audio clips {}", if on { "on" } else { "off" }))
         }
+        MCmd::RecCheck(i) => crate::disk_rec_menu::toggle(i),
+        MCmd::RecDepth(i) => crate::disk_rec_menu::set_depth(i),
+        MCmd::RenderArmed => return crate::disk_rec_menu::render_armed(app),
         MCmd::AltSolo(n) => {
             solo_with(s, n, true);
             None
@@ -3695,6 +3768,9 @@ pub fn key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> 
         Key::Character(c) if alt && letter(c, "s") => run(app, MCmd::AltSolo(n)),
         Key::Character(c) if alt && letter(c, "l") => run(app, MCmd::SelectChannels(n)),
         Key::Character(c) if alt && letter(c, "w") => run(app, MCmd::ViewWaveforms),
+        // Disk recording: Alt+R renders the armed tracks, Shift+Alt+R the selected ones (spec: audio/disk-recording.md §2).
+        Key::Character(c) if alt && letter(c, "r") && app.shift => run(app, MCmd::RenderWave(n)),
+        Key::Character(c) if alt && letter(c, "r") => run(app, MCmd::RenderArmed),
         Key::Named(NamedKey::F2) => run(app, MCmd::Rename(n)),
         Key::Named(NamedKey::Delete) => run(app, MCmd::Delete(n)),
         Key::Named(NamedKey::ArrowLeft) if alt => run(app, MCmd::MoveLeft(n)),
@@ -4302,7 +4378,8 @@ mod tests {
         assert_eq!(out[0].0, "Track latency: (none)");
         assert_eq!(out[1], ("Reset".to_string(), false), "nothing to reset");
         assert!(out[2..5].iter().all(|(_, on)| *on));
-        assert!(out.iter().any(|(l, on)| l == "Delay audio output" && !on));
+        assert!(out.iter().any(|(l, on)| l == "Delay audio output" && *on));
+        assert!(out.iter().any(|(l, on)| l == "Never" && !on), "the bypass stays greyed");
         let input = labels(&latency_menu(&a.state, 2, true, 0.0, 0.0));
         assert_eq!(input[0].0, "Input latency: (none)");
         assert_eq!(input.last().unwrap().0, "Adjust position of recorded audio");
@@ -4332,6 +4409,35 @@ mod tests {
         assert_eq!(track(&a.state, 2).unwrap().latency_out, 12.5);
     }
 
+    /// The latency menus' checks, Adjust position of recorded audio and Delay audio output: on by default, each click one
+    /// "Track latency" step that undoes; Delay audio output is greyed on the master.
+    #[test]
+    fn latency_checks_toggle_and_undo() {
+        let mut a = app();
+        a.state.session.control.settle(a.state.session.project.get_mut());
+        let entry = |a: &App, t: u16, input: bool, label: &str| {
+            let m = latency_menu(&a.state, t, input, 0.0, 0.0);
+            let i = m.items.iter().find(|i| i.label == label).unwrap();
+            (i.enabled, i.mark == Mark::Check(true), i.cmd.clone())
+        };
+        let (enabled, on, cmd) = entry(&a, 2, false, "Delay audio output");
+        assert!(enabled && on);
+        assert_eq!(cmd, Cmd::Mixer(MCmd::LatencyCheck(2, false, false)));
+        assert!(!entry(&a, 0, false, "Delay audio output").0, "greyed on the master");
+        run(&mut a, MCmd::LatencyCheck(2, false, false));
+        assert!(!track(&a.state, 2).unwrap().delay_output);
+        assert!(!entry(&a, 2, false, "Delay audio output").1, "unchecked");
+        let (enabled, on, _) = entry(&a, 2, true, "Adjust position of recorded audio");
+        assert!(enabled && on);
+        run(&mut a, MCmd::LatencyCheck(2, true, false));
+        assert!(!track(&a.state, 2).unwrap().adjust_recorded);
+        assert!(track(&a.state, 3).unwrap().delay_output, "other tracks keep theirs");
+        crate::history_ui::undo(&mut a.state);
+        assert!(track(&a.state, 2).unwrap().adjust_recorded);
+        crate::history_ui::undo(&mut a.state);
+        assert!(track(&a.state, 2).unwrap().delay_output);
+    }
+
     /// spec: audio/track-io.md §1.3, §1.4, §2.3: the record menu; choosing an input asks once; the edits undo, arming
     /// is no edit.
     #[test]
@@ -4358,8 +4464,9 @@ mod tests {
         assert!(a.state.dialogs.is_empty());
         assert_eq!(track(&a.state, 3).unwrap().rec_source, os_model::REC_POST_EQ);
         crate::prefs::set_choice(&crate::prefs::EXTERNAL_INPUT, 0);
-        // The edits undo; arming is kept through them.
-        hit(&mut a, MHit::Arm(3));
+        // Choosing an input armed the track (spec: audio/disk-recording.md §4). The edits undo; arming is kept through
+        // them.
+        assert!(track(&a.state, 3).unwrap().armed);
         run(&mut a, MCmd::Monitor(3, os_model::MONITOR_ON));
         run(&mut a, MCmd::Output(3, 1));
         crate::history::undo(&mut a.state);

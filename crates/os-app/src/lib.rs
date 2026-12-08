@@ -182,10 +182,28 @@ mod motion;
 mod params;
 mod piano;
 mod piano_note_mode;
-mod piano_note_properties;
 mod piano_snap;
 pub use os_session::piano_split;
 mod piano_tools;
+// Lemon Studio, December 2026.
+#[cfg(test)]
+mod sound_ledger;
+mod browser_pick;
+mod disk_rec_menu;
+mod group_export;
+mod export_abort;
+mod export_safety;
+mod note_groups;
+mod scale_snap;
+mod note_props;
+mod chord_stamp;
+mod clip_chop;
+mod clip_handles;
+mod clip_props;
+mod auto_targets;
+mod playlist_merge;
+#[cfg(all(test, any(windows, target_os = "macos")))]
+mod plugin_drop_tests;
 mod rack;
 mod rack_controls;
 mod rack_drag;

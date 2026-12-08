@@ -207,6 +207,20 @@ impl App {
             BCmd::AddFolder => {let row=s.browser_folders.len();self.search_folder_pick(row);}
             BCmd::ConfigureFolders => self.open_settings(crate::views::settings::FILE),
             BCmd::Find(dir) => return find(s, dir),
+            BCmd::Tabs(k) => {
+                s.browser_opts.remove(view::OPT_TABS_ICONS);
+                s.browser_opts.remove(view::OPT_TABS_TEXT);
+                match k {
+                    1 => drop(s.browser_opts.insert(view::OPT_TABS_ICONS)),
+                    2 => drop(s.browser_opts.insert(view::OPT_TABS_TEXT)),
+                    _ => {}
+                }
+                save_opts(&s.browser_opts);
+            }
+            BCmd::Sort(k) => {
+                crate::browser_pick::set_sort(s, k);
+                save_opts(&s.browser_opts);
+            }
             BCmd::Toggle(k) => {
                 if k==view::OPT_TREE_PLUGINS {s.browser_open.insert("0:Plugin database".into());}
                 if !s.browser_opts.remove(k) {
@@ -217,6 +231,8 @@ impl App {
                 if !view::opt(s,view::OPT_AUTOHIDE) {s.browser_auto_hidden=false;}
                 if [(view::OPT_PROJECT,1),(view::OPT_PLUGINS,2),(view::OPT_PRESETS,4),(view::OPT_PARAMETERS,view::PARAMETERS_TAB)].iter().any(|(key,id)|*key==k && *id==s.browser_tab && !view::opt(s,k)) {s.browser_tab=0;}
                 s.browser_scroll = s.browser_scroll.min(view::max_scroll(s));
+                // Auto-hide: the browser stays until the mouse next leaves it (`autohide_move`).
+                s.browser_tucked = false;
             }
             BCmd::CatalogFilter(_) => unreachable!(),
             BCmd::History(dir) => {
@@ -315,6 +331,10 @@ impl App {
     /// Browser keys (spec §4, §5); returns whether the key was used.
     pub(crate) fn browser_key(&mut self, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> bool {
         use winit::keyboard::{Key, NamedKey};
+        // The playlist's value box and the rack's fill box have the keys while open (their Enter is theirs).
+        if self.state.playlist.edit.is_some() || self.state.rack.fill.is_some() {
+            return false;
+        }
         if self.state.browser_tag_edit.is_some() {
             match key {
                 Key::Named(NamedKey::Escape)=>{self.state.browser_tag_edit=None;self.state.browser_search_focus=false;}
@@ -380,6 +400,10 @@ impl App {
             if let Some(m) = self.browser_cmd(c) {
                 self.state.message = Some(m);
             }
+            return true;
+        }
+        // Enter opens the selected project or MIDI file (spec §12).
+        if !focus && over && !ctrl && !alt && matches!(key, Key::Named(NamedKey::Enter)) && self.browser_enter() {
             return true;
         }
         let s = &mut self.state;
@@ -448,7 +472,7 @@ impl App {
 
     /// A hovered row's scrolling label (spec §9): repainted whenever its offset moves; the scroll ends with the hover.
     pub(crate) fn marquee_tick(&mut self, now: std::time::Instant) {
-        let hovered = self.state.show_browser && matches!(self.hover, Some(Action::BrowserRow(_)));
+        let hovered = self.state.browser_shown() && matches!(self.hover, Some(Action::BrowserRow(_)));
         let m = self.state.browser_marquee.get_mut();
         let Some(mq) = m.as_ref() else { return };
         if !hovered {
@@ -514,6 +538,7 @@ impl App {
 
     /// Release: drop the dragged item on whatever is under the mouse (spec §3).
     pub(crate) fn browser_drop(&mut self, item: Item, started: bool) {
+        crate::browser_pick::release(&mut self.state, started);
         self.state.browser_drag = None;
         self.state.sample_drop.clear();
         self.invalidate();
@@ -619,6 +644,8 @@ impl App {
                 else if win==Some(Win::ChannelRack){for path in paths{self.sample_to_channel(path,None);}}
             }
             Item::Sample(path) => {
+                // The other selected samples go along: each on the next track down, or as the next channel (spec §12).
+                let more = crate::browser_pick::other_samples(s, &path);
                 if let Some((track, tick)) = spot {
                     let name = path.rsplit(['/', '\\']).next().unwrap_or(&path).to_string();
                     s.message = Some(match pl::import_audio_clip(s, &path, track, tick) {
@@ -630,6 +657,9 @@ impl App {
                     });
                 } else if win == Some(Win::ChannelRack) {
                     self.sample_to_rack(path, y);
+                    for p in more {
+                        self.sample_to_rack(p, y);
+                    }
                 }
             }
             // As if picked in the F8 menu (spec: ui/plugin-menu.md §5): a new channel at the bottom of the rack.
@@ -807,6 +837,11 @@ impl App {
             _ => None,
         };
         match c {
+            RowCmd::OpenFile => {
+                let path = crate::browser_pick::openable(&row)?;
+                self.browser_open_file(path);
+                return None;
+            }
             RowCmd::Toggle => {
                 if !s.browser_open.remove(&row.key) {
                     s.browser_open.insert(row.key);
@@ -1093,6 +1128,10 @@ impl Jump {
 /// Options-menu commands (spec §4).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum BCmd {
+    /// Sort files by ▸ Name (0), Type (1), Date (2); 3 turns Group over (`crate::browser_pick`, spec §12).
+    Sort(u8),
+    /// Show icons and text on tabs ▸ Auto (0), Icons (1), Text (2) (spec §4).
+    Tabs(u8),
     /// A way into the browser (`browser_jump`).
     Jump(Jump),
     /// Upstream's plugin star (favourites): not kept by this browser.
@@ -1142,6 +1181,8 @@ pub enum RowCmd {
     Rename,
     Remove,
     Favorite,
+    /// A project or MIDI file opened, as a double click or Enter opens it (spec §12).
+    OpenFile,
 }
 
 /// The row menu's way to the system's file manager: a folder, a file.
@@ -1254,6 +1295,25 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
     items
 }
 
+/// How far right of the browser the mouse goes before Auto-hide puts it away.
+const AUTOHIDE_MARGIN: f32 = 24.0;
+
+/// Browser options > Auto-hide (spec §4), on a mouse move to (`x`, `y`): the browser goes away once the mouse is well
+/// right of it, and comes back when the mouse reaches the window's left edge under the toolbar. It stays while its
+/// search box has the keys or one of its menus is open. Returns whether it came or went.
+pub fn autohide_move(s: &mut crate::app::State, x: f32, y: f32) -> bool {
+    let was = s.browser_tucked;
+    if !s.show_browser || !view::opt(s, view::OPT_AUTOHIDE) {
+        s.browser_tucked = false;
+    } else if was {
+        s.browser_tucked = !(x <= 1.0 && y >= crate::views::work_y(s));
+    } else {
+        let busy = s.browser_search_focus || s.playlist.popup.is_some() || s.menu_open.is_some();
+        s.browser_tucked = !busy && x > crate::views::browser_w(s) + AUTOHIDE_MARGIN;
+    }
+    s.browser_tucked != was
+}
+
 /// The browser options menu, from the FL screenshot (spec §4).
 pub fn options_menu(s: &crate::app::State) -> Vec<PItem> {
     crate::menu_layout::Menu::Browser.apply(default_options_menu(s))
@@ -1295,6 +1355,7 @@ fn reread(s: &mut crate::app::State) {
 pub(crate) fn select(s: &mut crate::app::State, key: &str) {
     s.browser_samples.clear();s.browser_sample_anchor=Some(key.to_string());
     s.browser_sel = Some(key.to_string());
+    s.browser_pick.more.clear();
     if s.browser_hist.get(s.browser_hist_pos).map(String::as_str) != Some(key) {
         let keep = if s.browser_hist.is_empty() { 0 } else { s.browser_hist_pos + 1 };
         s.browser_hist.truncate(keep);
@@ -1712,4 +1773,11 @@ pub(crate) fn empty_menu() -> Vec<PItem> {
         PItem::new("Open sample folder in file manager",Cmd::Browser(BCmd::OpenFiles)),
         PItem::sep(),PItem::new("Configure folders...",Cmd::Browser(BCmd::ConfigureFolders)),
         PItem::new("Refresh",Cmd::Browser(BCmd::Reread))]
+}
+
+/// Keeps the browser options that are on, each as AQUILA's `browser_option_<key>` setting.
+fn save_opts(opts: &std::collections::HashSet<&'static str>) {
+    for k in view::ALL_OPTS {
+        crate::prefs::set_text(&format!("browser_option_{k}"), if opts.contains(k) { "1" } else { "0" });
+    }
 }

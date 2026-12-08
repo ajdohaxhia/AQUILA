@@ -1124,3 +1124,138 @@ Al 2026-11-29 `upstream/main` è `0aa419ce`, già integrato. Per il prossimo gir
 - **`aquila-v2026.11.29.1`**: avviata il 2026-11-29 da `a246cd1c` (CI verde su tutti e tre i sistemi) con `gh workflow run aquila-release.yml -R ajdohaxhia/AQUILA --ref michael-lane -f version=2026.11.29.1 -f publish=true`, run `46198894186`. Il workflow compila Windows, Linux e macOS (Apple silicon e Intel) e pubblica i quattro pacchetti più `SHA256SUMS.txt`, con note generate (tabella delle piattaforme, file non firmati). Da `packaging/github-release.json` prende solo la versione di default, quindi passare sempre `-f version=...`: quel file contiene ancora le note di ML.
 - Verificare che la release elenchi 4 file più `SHA256SUMS.txt`. Se una piattaforma manca (un runner macOS mai assegnato, §20), rilanciare solo i job falliti: `gh run rerun <run_id> --failed -R ajdohaxhia/AQUILA`; Publish ricarica i file con `--clobber`.
 - Versioni: `AAAA.MM.GG.N` con la data del giorno e N che parte da 1; tag `aquila-v<versione>`.
+
+## 26. Merge Lemon upstream/main 7ceec2c3 (100 commit) — IN CORSO, fermato il 2026-12-06
+
+### Stato
+- Branch `michael-lane`, HEAD 07536106 (release 2026.11.30.1). Merge **aperto e non committato**: `git merge --no-ff --no-commit upstream/main` (MERGE_HEAD 7ceec2c3). **Non fare `checkout`/`reset`/`merge --abort`**: tutti i 64 file in conflitto sono risolti a mano nella working tree (nessun marcatore rimasto).
+- **Compila tutto il workspace** (lib, bin, tutti i test): `chk.sh` finisce senza errori. Lo stato dei test e i fallimenti residui sono in §26.1.
+- Controllo rapido: `/Users/ade/aqbuild/chk.sh` (copia in `/Users/ade/aqbuild/split-check`, `cargo check` di tutto, log in `/Users/ade/aqbuild/chk.log`, stampa gli errori). Errori per file:
+  `grep -E "^crates/os-app/src/[^:]+\.rs:[0-9]+:[0-9]+: error" /Users/ade/aqbuild/chk.log | sort -u | awk -F: '{print $1}' | sort | uniq -c | sort -rn`
+
+### Scelte fatte nei conflitti
+- **Presi da Lemon:** ID plugin `org.lemonstudio.*` (con alias legacy di Lemon); attivazione del plugin prima dello stato (#458) in `os-session/src/plugins.rs::start`, con l'errore di AQUILA se il plugin rifiuta lo stato; registrazione su disco a passate (`capture.rs`: `segment_wav`, `Recorder` con `written/part/keep/bits/file`) con i pezzi di AQUILA rimessi (`source` + `Drop`, bit iniziali da `record_format`); `track_rec.rs` finisce con `put()` di Lemon; pitch/pan/reverse delle clip audio nel motore (`engine.rs`, `Sched.cents/reverse`, `NoteLevels.reverse`); Abort/Esc durante l'export (portato in `os-app/src/shell.rs`, perché AQUILA non usa più `crates/lemonstudio/src/main.rs`); campi modello `ClipProps`, `ScaleHighlight`, `mute_lock` (con serde e `#[serde(default)]`); nuovi moduli dichiarati in `os-app/src/lib.rs` (sound_ledger, browser_pick, disk_rec_menu, group_export, export_abort, export_safety, note_groups, scale_snap, note_props, chord_stamp, clip_chop, clip_handles, clip_props, playlist_merge, plugin_drop_tests, auto_targets).
+- **Tenuto AQUILA (ML):** vista e logica del mixer (`views/mixer.rs`, `mixer.rs`: niente layout Wide 2/3, mute lock, submix di Lemon), browser (solo pezzi compatibili di `browser_pick`; auto-hide di Lemon **disattivato** in `app.rs` perché AQUILA ha quello di ML), viste del piano roll (armonia di ML; aggiunta solo `chord_name`), vista EQ moderna (niente rotazione di fase), `playlist.rs` (conflitti), `midi_file.rs` (niente import con SoundFont), `plugin_menu.rs`, `render.rs`, README.
+- `app.rs`: regola automatica (AQUILA vuoto → Lemon; dichiarazioni → entrambe; altrimenti AQUILA).
+
+### Adattamenti già fatti per far compilare il codice di Lemon
+- Chiamate alle funzioni playlist/piano con `&…session` riscritte verso `crate::edit::playlist::…` / `crate::edit::notes::…` (AQUILA ha le versioni `&State` in `crate::playlist`/`crate::piano` con gli stessi nomi).
+- Nei moduli nuovi `crate::keys::` → `winit::keyboard::` (AQUILA usa winit).
+- `Clip` in AQUILA non è `Copy`: script `/private/tmp/claude-501/s/400250092571/scratchpad/fixclone.py` mette `.clone()`/`.cloned()` dove il compilatore lo segnala (rilanciarlo dopo ogni `chk.sh`).
+- `Popup { … cascade: Vec::new() }`, `TOP_KEY` pubblico, `KnobId::NoteProp`, costanti Disk recording copiate in `os-app/src/prefs.rs`, `BCmd::Sort/Tabs`, `RowCmd::OpenFile`, `save_opts`, `State::browser_shown`, variabili della waveform in `views/playlist.rs`, `root` = 0 nella tastiera del piano.
+- In `playlist.rs` di AQUILA aggiunti: `pub use edit::playlist::{clip_rate, play_window, ARRANGER_EDIT}`, `clip_ids`, `arr_edit` (= `snapshot_as` + edit, perché AQUILA usa snapshot e non comandi), `track_cmd`. Questa modifica è stata applicata ma **non ancora verificata con chk.sh**.
+
+### Cosa resta (in ordine)
+1. `chk.sh`, poi i moduli nuovi: `playlist_merge` (campi `Option` dereferenziati, `clip_ids`), `clip_props` (`PickKind` e `export::Job`/`transport::Export` di os-session contro quelli di os-app), `clip_chop`, `clip_handles`, `export_form`/`export_safety` (`Job.stems`, `Job::targets` mancano nel `Job` di AQUILA), `export_abort` (usa `loading_ui`, non compilato in AQUILA: usare il pannello di AQUILA o dichiarare il modulo), `browser_preview` (`WavFacts.rate/regions`), `midi_file` (`Part.bank/program`), `views/remote_box` (`RAct::Internal`, `LinkBox.internal` di auto_targets), match non esaustivi su `KnobId::NoteProp` (history.rs, remote.rs, typein.rs), `browser.rs` (`mixer::slot_drag`).
+2. Poi `auto_targets.rs` (26), `playlist.rs` (16), `mixer.rs` (27), `app.rs` (25): codice di Lemon unito in automatico che chiama funzioni/varianti presenti solo nella versione di Lemon. Per ognuno: portare la funzione mancante adattata ad AQUILA, oppure togliere il richiamo se la funzione appartiene a una parte lasciata a ML (mixer di Lemon).
+3. Errori solo nei test (`--tests`), poi suite completa e confronto con i fallimenti di prima del merge (`/Users/ade/aqbuild/t.sh`, sezione 25).
+4. Controllo del codice solo-Windows (`match cmd` dei plugin, letterali di struct), commit "Merge Lemon Studio upstream into AQUILA", push e CI **solo dopo conferma dell'utente**.
+
+### Avvertenza
+L'utente ha scelto di adattare tutte le funzioni nuove di Lemon. Se il lavoro si allunga troppo, l'alternativa discussa è togliere da `lib.rs` i moduli legati al mixer/playlist di Lemon (e i loro richiami) e tenere solo correzioni e parti compatibili.
+
+### 26.1 Stato al 2026-12-06, dopo la seduta di continuazione
+
+**Compilazione: verde.** `/Users/ade/aqbuild/chk.sh` compila `--workspace --lib --bins --tests` senza errori (solo warning). Merge ancora **aperto e non committato**; nessun commit/push fatto.
+
+**Test:**
+- `os-session --lib`: 219 passati, 0 falliti, 17 ignorati.
+- `os-app --lib`: **1807 passati, 28 falliti**, 114 ignorati (prima del merge: 0 falliti). Log: `/Users/ade/aqbuild/t5.log`. Dopo l'aggancio di comandi e voci di menu (vedi §26.2) i fallimenti sono scesi da 51 a 28.
+
+**Ultime correzioni fatte per arrivare al verde di compilazione:**
+- `track_rec.rs`: portati `choose_rec_file` (dialogo "Record <traccia> to", cartella Recorded, nome da `armed_file`) e `rec_file_chosen` (`.wav` aggiunto, `session.rec_files`, arma la traccia) da `track_rec_ui.rs`, che resta non dichiarato.
+- `midi_file.rs`: `Part.bank/program` calcolati con `value_at(...)` alla prima nota (bank 128 sul canale 10), non più 0.
+- `auto_targets.rs`/`clip_chop.rs`: `Clip` clonato invece di copiato (`[i].clone()`), `clips(&s.session)`.
+- `playlist.rs`: `EditTarget::Handle(usize, Handle)` (il tipo è definito in `playlist`, non in `clip_handles`), ramo `Handle` in `start_edit`, `clips(s)` in `add_audio_clips`.
+- `clip_props.rs`: test di export riscritto su `os_session::export::Job`/`os_session::transport::Export` con `stems: Vec::new()`.
+- `clip_handles.rs`: `within` torna a prendere `&Session` e usa `crate::edit::playlist::fade_ms_per_tick`.
+- `typein.rs`: `KnobId::NoteProp(_)` dentro il ramo `Target::Knob` (era un pattern di primo livello).
+- `visualizer_video.rs`: `stems: Vec::new()` nell'`AudioJob` del test.
+- `app.rs`: ramo `Action::PianoStampMenu` che apre `crate::piano_tools::stamp_menu`.
+- **Lasciati fuori** (file presenti ma non dichiarati in `lib.rs`): `mixer/slot_drag.rs` (era scritto sull'API `&mut Session` di Lemon: ~30 errori) e `mixer/selection.rs`; tolti i loro richiami, cioè la variante `Drag::SlotCopy`, il drop di un campione su una strip del mixer e `arm_move`. Restano morti anche `init_ui.rs`, `params_ui.rs`, `loading_ui.rs`, `track_rec_ui.rs`, `mixer/view_opts.rs`. Il menu clip di AQUILA è rimasto quello compatto (il test `rack::…keep_working_commands` impone ≤20 voci), quindi le voci di `clip_props`/`clip_chop`/`auto_targets` **non** sono state inserite.
+
+**Fallimenti residui (51), per causa:**
+1. **Voci di menu di Lemon non agganciate** (il menu audio di AQUILA è compatto): `clip_chop::tests::{chop_into_menu, chop_into_regions, chop_into_leaves_selected_pattern_clips}`, `clip_props::tests::menu_entries`, `clip_handles::tests::edit_menu_automatic_crossfades`, `playlist_merge::tests::menus`. Servono un sottomenu (per non superare le 20 voci) e i rami corrispondenti in `playlist::run`.
+2. **Comandi Lemon non instradati in `playlist::run`**: `clip_props` (pitch/reverse/reset/make unique as sample), `clip_chop`, `playlist_merge`, `auto_targets::automate_item`. I test chiamano i comandi direttamente.
+3. **Auto targets**: `command 0: no channel 0` — prima di `Command::SetTargets` manca `settle_ids` (i test pigliano id 0); riguarda `link_to_controller_*`, `target_links_*`, `locate_*`, `link_box_with_internal_controller_*`.
+4. **Note properties / note groups nel piano roll**: `app::tests::{a_double_click_on_a_note_opens_its_properties, a_double_click_on_a_grouped_note_opens_that_note, note_properties_close_with_their_project_or_pattern, a_grouped_note_drags_its_group, paint_drags_one_grouped_note, copies_of_grouped_notes_make_groups_of_their_own, a_stamp_draws_its_chord, s_and_o_set_the_type_of_new_notes, piano_target_channel, audio_clip_fade_handles}`.
+5. **Altri punti di aggancio**: `piano::scale_highlighting_shades_rows`, `piano_tools::{auto_locate_follows_the_pattern, scale_highlighting_menu}`, `mixer::{choosing_an_input_asks_to_record_it_alone, latency_settings_are_typed_in_and_undo}`, `prefs::recording_page_shares_the_record_settings`, `collaboration::collaboration_dialog_visibility_and_cancel`, `plugin_drop_tests` (2), `group_export` (2), `export_safety::a_file_there_is_asked_about`, `disk_rec_menu::render_armed_…`, `clip_props::tests::{settings_round_trip_through_a_lemon_file, make_unique_as_sample_bakes_the_settings_in, keys_pitch_the_selected_audio_clips, …}`.
+
+**Prossimi passi:** (a) `settle_ids` in `auto_targets` prima dei comandi — dovrebbe chiudere il gruppo 3; (b) rami dei nuovi `Cmd` in `playlist::run` e un sottomenu per le voci Lemon (gruppi 1–2); (c) agganciare note props/gruppi nel piano roll (gruppo 4); (d) i singoli casi del gruppo 5; (e) poi controllo del codice solo-Windows, commit "Merge Lemon Studio upstream into AQUILA" e push/CI **solo dopo conferma dell'utente**.
+
+### 26.2 Aggancio dei comandi e dei menu Lemon (2026-12-06)
+
+- **ID degli automation target:** `crate::control_ui::settle_ids(s)` prima di ogni `Command::SetTargets`, in `auto_targets::set_targets` e in `auto_targets::accept_internal`. Chiude i fallimenti `command 0: no channel 0`.
+- **Rami nuovi in `playlist::run`:** `ClipPitch`, `ClipReverse`, `ClipResetPitch`, `PitchSelected`, `PitchSelectedCents`, `ReverseSelected`, `Handle(i, c)`, `AutoCrossfades`, `Chop`, `MergeClips`, `MergeTrack`, `CloneTracks`, `CloneTrack`, `CollapseAll`; chiamano `clip_props`, `clip_chop`, `clip_handles`, `playlist_merge`, `control_ui::command`.
+- **Menu:** le voci Lemon stanno in `default_options_menu` ▸ Edit (Merge pattern clips / similar / automation, Pitch selected audio clips, Reverse, Automatic crossfades); il menu di traccia ha Merge pattern clips; il menu audio di clip ha Reverse, Reset pitch (solo con pitch), il sottomenu Chop into e Automate, mentre Pitch down/up stanno in Audio processing per non superare le 20 voci (test `rack::compact_rack_and_clip_menus_keep_working_commands`). Tolta una voce "Send to mixer track..." duplicata.
+- **Remote box:** `RCmd::Link` alza il limite di posizione di `INTERNAL_H` quando il gruppo Internal e' visibile.
+- **Restano 28 fallimenti**, elencati in `/Users/ade/aqbuild/t5.log`; per `auto_targets` resta solo `target_links_add_takes_a_pressed_control` (mappa `Action::Fader` sulla traccia di mixer di Lemon, `target::mixer`, invece del canale). Gli altri gruppi sono note props/gruppi del piano roll, export `Part`/`stems` (group_export, export_safety, disk_rec_menu), `clip_props` (round trip e export sampler), mixer input/latency, prefs, collaboration, plugin_drop, piano scale e piano_tools.
+
+### 26.3 Piano roll (note properties e gruppi) e export a Part/stems (2026-12-06)
+
+`os-app --lib`: **1813 passati, 18 falliti**, 114 ignorati (erano 28). Log: `/Users/ade/aqbuild/t12.log`. Compilazione verde (`chk.sh`).
+
+**Piano roll — collegato il codice Lemon:**
+- Doppio clic su una nota: `note_props::double_click` + `App::open_note_props` (finestra Note properties), con reset quando il puntatore si sposta (`note_props::moved` in `drag_notes`) e chiusura al cambio di pattern (`note_props::follow` in `tick`).
+- Gruppi: `note_groups::press` evidenzia il gruppo (contorno ciano, non selezione), il clic sulla griglia lo toglie, Draw/Select muovono il gruppo e Paint no, il tasto destro cancella il gruppo (`with_groups` in `erase_notes_between`). Aggiunto `note_props::forget` per i test che ripetono presse ravvicinate sulla stessa nota.
+- Chord Stamp: ramo in `piano_click` che usa `chord_stamp::stamp`, seleziona e raggruppa le note, un solo passo di undo, "Only one" torna a `Pick::None`.
+- `piano::toggle_new_type` ora specchia lo stato in `draw_slide/draw_porta`, cosi' le note nuove prendono S/O.
+- **Rimosso `piano_note_properties`** (il vecchio dialogo Note properties di AQUILA, sostituito dalla finestra di Lemon; Lemon l'aveva gia' tolto): file, `mod` e i riferimenti in `dialog.rs`/`views/dialog.rs`. Il suo test sparisce con il modulo. **Da sapere:** il dialogo transazionale di AQUILA non c'e' piu'.
+
+**Export a Part/stems:**
+- `Job::stems` ora da' il nome ai file anche in `export::write_tracks` (Render armed tracks scrive i nomi delle registrazioni, non "<nome> - NN traccia>").
+- `start_project_export`/`export_tick` tengono allineato anche `session.export` (AQUILA lo teneva solo in `App::export`), cosi' export_safety, group export e disk-rec seguono il render.
+- `ExportForm::span` vale anche per `armed` (Render armed tracks usa la selezione senza aprire i controlli avanzati).
+- Corretto l'argomento `ring` del test di `group_export` (era `false`, il merge l'aveva perso).
+
+**Restano 18**, elencati in `/Users/ade/aqbuild/t12.log`: `clip_props` (round trip Lemon, make unique as sample, reverse copie, export sampler), `piano`/`piano_tools` (scale highlight, auto locate), mixer (input armato, latency typein), prefs recording, collaboration, plugin_drop (2), `app::tests` (fade handle audio, brush shift, stretch con gruppi, piano target channel), `auto_targets::target_links_add_takes_a_pressed_control`.
+
+### 26.4 Clip properties, scale highlighting, Auto locate (2026-12-06)
+
+`os-app --lib`: **1820 passati, 11 falliti**, 114 ignorati (erano 18). Log: `/Users/ade/aqbuild/t23.log`.
+
+**Clip properties (`clip_props`)**
+- `make_unique_sample` azzera `ClipProps` del nuovo clip: il campione renderizzato contiene gia' pitch/pan/reverse (l'engine li applica, `engine.rs` 6482/6487), riapplicarli li raddoppierebbe.
+- Il `.lemon` scrive l'evento `CLIP_PROPS` e il nome della feature solo quando un clip ha impostazioni; `lemon_state::apply` lo rilegge (`os_session::clip_reverse::read`). Il salvataggio FLP segnala "not stored yet: audio clip pitch, pan and reverse".
+- `App::sync_samplers` chiama `os_session::clip_reverse::sync` quando ospita una nuova istanza, cosi' un progetto riaperto riattiva la copia reversa.
+- I due test Lemon aspettano `App::loading()` invece di `state.session.loading` (in AQUILA il caricamento vive nell'App): stessa attesa, nessuna asserzione tolta.
+- **Resta rosso `reversed_and_pitched_clips_export_through_lemon_sampler`**: `transport.export` resta `Running(0.0)` per 60 s. Un export avviato dall'App funziona (`start_export` chiama `plugins.set_offline` **e** `lemon_sampler::stream::export_started()`); il test chiama solo `set_offline(true)` e il render offline sembra aspettare quel contatore. Da decidere se far partire lo stream dentro `Plugins::set_offline` o adattare il test; non fatto per non cambiare gli altri percorsi di export.
+
+**Scale highlighting / Auto locate**
+- Il piano roll dipinge le righe con `piano::highlight_spans` (una scala per intervallo di tick, marker di tonalita' compresi), non piu' solo i tasti neri; lo shading di `Key and scale...` resta quando attivo.
+- Il menu Tools del piano roll prende anche il gruppo View, quindi ha "Note grid highlights" (Alt+B) e il sottomenu "Scale highlighting" con `scale_items`.
+- `State::set_pattern` ora aggiorna anche il campo `pattern` dell'interfaccia: i test che cambiano pattern senza un tick vedevano il pattern vecchio (`piano::notes`/`pattern_mut` usano il campo).
+- La scelta di una fondamentale lascia il menu Scale highlighting dov'era (stesse coordinate, anche quando `playlist::run` toglie prima il popup).
+- "Auto locate" e' disabilitato fuori dalla modalita' song (nel pattern editor non c'e' una song da seguire).
+
+**Restano 11:** `app::{audio_clip_fade_handles, brush_shift_copies_selection_and_fast_erase_crosses_notes, piano_stretch_toggle_keeps_drawing_and_group_movement}`, `auto_targets::target_links_add_takes_a_pressed_control`, `clip_props::reversed_and_pitched_clips_export_through_lemon_sampler`, `collaboration`, `mixer` (2), `plugin_drop_tests` (2), `prefs::recording_page_shares_the_record_settings`.
+
+### 26.5 Gli ultimi 11 test os-app (2026-12-06)
+
+`os-app --lib`: **1831 passati, 0 falliti**, 114 ignorati. Log: `/Users/ade/aqbuild/t27.log`. Nessun test saltato, nessuna asserzione indebolita.
+
+**Export Lemon Sampler (`clip_props::reversed_and_pitched_clips_export_through_lemon_sampler`)**
+- Non era un blocco del sampler: il test esportava su `state.session.transport`, che in AQUILA e' la coda comandi dell'interfaccia (`Transport::for_gui`), non il thread audio. `Cmd::Export` non e' fra i comandi che `take_gui_requests` inoltra: veniva scartato, `exporting` restava true e lo stato `Running(0.0)` per sempre.
+- Il test ora usa `a.transport` (il thread audio dell'App) con `set_instruments(plugins.instruments())`, come gli altri test di export dell'app, e un `crate::export::Job::wav`. L'export dei clip con reverse e pitch passa.
+
+**Gesti del piano roll (`app::tests`)**
+- `brush_shift_copies_selection_and_fast_erase_crosses_notes` e `piano_stretch_toggle_keeps_drawing_and_group_movement`: con Paint la selezione ora si muove tutta, ma i compagni di un gruppo di note no: `groups = tool.moves_groups() && tool != Tool::Paint` per i gruppi, `tool.moves_groups()` per la selezione. Cosi' il test Lemon (due note selezionate, Paint) e `paint_drags_one_grouped_note` (il compagno resta) convivono.
+- `audio_clip_fade_handles`: c'era un ramo Alt anticipato che chiamava `clip_handles::reset` sul solo clip cliccato e usciva; il ramo successivo, che azzera tutti i clip audio selezionati in un solo passo di undo, non veniva mai raggiunto. Tolto il ramo anticipato (resta il menu del tasto destro); Alt+click passa dal percorso con `targets`.
+
+**Altri**
+- `auto_targets::target_links_add_takes_a_pressed_control`: `note_host_tweak` registrava il tweak ma non chiamava `auto_targets::tweaked`, quindi premere un fader non lo aggiungeva al clip. Aggiunta la chiamata in `params.rs`.
+- `collaboration::collaboration_dialog_visibility_and_cancel`: l'indice 21 del menu FILE non e' piu' Collaborate... dopo il merge; il test lo cerca ora per etichetta (`collaboration::LABEL`).
+- `mixer::choosing_an_input_asks_to_record_it_alone`: il gestore `MCmd::Input` aveva perso l'armamento della traccia quando l'input passa da nessuno a uno (comportamento Lemon, spec audio/disk-recording.md §4). Reintegrato: `fresh` arma, poi l'eventuale domanda External input.
+- `mixer::latency_settings_are_typed_in_and_undo`: il test era quello vecchio AQUILA, che dava Delay audio output sempre disabilitato (segnaposto). Lemon lo implementa: abilitato sulle tracce, disabilitato sul master; il test ora verifica questo e che il bypass "Never" resti grigio, come il test Lemon.
+- `plugin_drop_tests` (2): mancava l'aggancio `#[cfg(test)]` a `PLUGIN_UNDER_CURSOR` in `plugin_window_under_cursor`; inoltre `sample_to_plugin_window` leggeva il puntatore reale invece di usare `plugin_window_under_cursor`. Entrambi corretti; i drop di sistema e browser arrivano al plugin giusto.
+- `prefs::recording_page_shares_the_record_settings`: Auto-unarm, Latency compensation, Auto name playlist tracks e Group loop recorded takes esistevano come costanti ma non erano in `prefs::CHECKS`, quindi la pagina le disegnava come segnaposto grigi. Aggiunte a CHECKS: ora sono check funzionanti e condivisi con il menu Disk recording.
+
+### 26.6 Suite completa del workspace, pulizia e commit (2026-12-08)
+
+- **Suite completa:** `cargo test --workspace --locked --offline --no-fail-fast` → **3876 passati, 0 falliti, 170 ignorati**, 103 suite (lib, integrazione, doctest). Log: `/Users/ade/aqbuild/ws-merge-full2.log` (EXIT=0). La prima passata (`ws-merge-full.log`) aveva 2 falliti, tutti in `os-flp --lib`:
+  - `project::tests::mixer_mute_lock_round_trips` (byte 5 `[0, 0, 4]` invece di `[0, 0x08, 0x0C]`) e `project::tests::mixer_latency_checks_round_trip` (`[0, 0, 0]` invece di `[0x40, 0x80, 0]`).
+  - **Causa:** in `track_block_events` (`crates/os-flp/src/project.rs`) una riga della vecchia risoluzione, `flags[5] = if m.separator { 4 } else { 0 };`, stava **dopo** `flags[5] = with_flags5(flags[5], m)` e cancellava mute lock e i due flag di latenza in ogni FLP salvato. Tolta la riga: `with_flags5` compone gia' separatore, mute lock e latenza; il ramo di `apply` per il solo separatore (riga 3560) e' corretto e resta.
+  - **Dopo:** `os-flp --lib` 130 passati, 0 falliti, 1 ignorato (`/Users/ade/aqbuild/t-flp-fix.log`); `os-app --lib` 1831 passati, 0 falliti, 114 ignorati sulla working tree finale (`/Users/ade/aqbuild/t-app-final.log`).
+- **Pulizia del diff:** nessun marcatore di conflitto, nessun file non tracciato, nessun `.orig`/`.rej`/log, nessuna riga con CRLF o spazi finali (`git diff --check` pulito), nessuna `#[allow(dead_code)]` nuova. I due `#[ignore]` aggiunti da Lemon sono controlli opt-in (`OS_PLAYLIST_CHECK_DIR`, `OS_SF2`), non test saltati. In `views/dialog.rs` resta solo la rimozione del ramo `Body::NoteProperties` (il modulo non c'e' piu', §26).
+- **Lasciati non dichiarati in `lib.rs`** (come in §26.1): `mixer/selection.rs`, `mixer/slot_drag.rs`, `mixer/view_opts.rs`, scritti sull'API del mixer di Lemon; il mixer di AQUILA resta quello di ML.
+- **Commit:** merge committato su `michael-lane` con i genitori `07536106` (AQUILA) e `7ceec2c3` (upstream/main), messaggio "Merge Lemon Studio upstream 7ceec2c3 into AQUILA".

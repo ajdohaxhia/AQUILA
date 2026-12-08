@@ -113,6 +113,22 @@ fn harmony_boxes(ui:&mut Ui,s:&State,x:f32,y:f32,w:f32,h:f32) {
     }
 }
 
+/// The chord name of the selected notes, while ▸ View > Show chord name for selection is on and they make a chord of
+/// the chords file (spec: ui/piano-chord-stamp.md §4).
+pub fn chord_name(s: &State) -> Option<String> {
+    if !s.piano.chord_name {
+        return None;
+    }
+    let ch = piano::channel(s);
+    let sel = s.piano.selection(s.pattern(), ch);
+    if sel.len() < 2 {
+        return None;
+    }
+    let notes = crate::edit::notes::notes(&s.session);
+    let picked: Vec<Note> = sel.iter().filter_map(|&i| notes.get(i).copied()).collect();
+    crate::chord_stamp::name_of(&picked)
+}
+
 pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let t = ui.t;
     let channel = s.project.channels.get(s.selected_channel);
@@ -212,6 +228,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     }
     stack_edges(ui, &g, &l.grid, notes, ch);
     let label_font = Font::new(11);
+    // The group a click highlighted: a cyan outline, as FL (spec: ui/piano-note-groups.md §3).
+    let group_hl = crate::note_groups::highlighted(s);
     for (i, n) in notes.iter().enumerate().filter(|(_, n)| Some(n.channel) == ch) {
         let Some(nr) = g.note_rect(n) else { continue };
         let vis = nr.intersect(&l.grid);
@@ -291,6 +309,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
             let w = ui.c.text_width(label_font, &label);
             let shown = if w <= room - 5.0 { label } else { format!("{}..", &label[..1]) };
             ui.c.text_clip(label_font, nr.x + if lemon { 4.0 } else { 3.0 }, nr.y + 2.0, room - 4.0, text, &shown);
+        }
+        if group_hl.contains(&i) {
+            let rad = if lemon { 3.5f32.min(nr.w / 2.0).min(nr.h / 2.0) } else { 2.0 };
+            ui.c.stroke_rrect(nr.inset(0.5), rad, 1.5, ui.t.h(0x4fd6ff));
         }
     }
     // Notes still held while recording, growing to the playhead (spec: ui/recording.md §2 "Shown while held").
@@ -667,6 +689,8 @@ fn keyboard_hint() -> &'static str {
 }
 
 fn keyboard(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32]) {
+    // AQUILA: the octave labels stay on C (its scale is ML Studio's harmony, not Lemon Studio's scale highlighting).
+    let root: u8 = 0;
     if !crate::piano_tools::classic_keyboard() { keyboard_shaped(ui,l,g,lit); return; }
     let k=l.keys;
     ui.hit(k,Action::PianoKeys,keyboard_hint());ui.c.push_clip(k);
@@ -698,6 +722,8 @@ fn keyboard(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32]) {
 }
 
 fn keyboard_shaped(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32]) {
+    // AQUILA: the octave labels stay on C (its scale is ML Studio's harmony, not Lemon Studio's scale highlighting).
+    let root: u8 = 0;
     if g.keys.len() < (TOP_KEY+1) as usize {
         ui.c.push_clip(l.keys);
         for &key in &g.keys {
@@ -764,6 +790,13 @@ fn keyboard_shaped(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32]) {
             5 => ui.c.fill_rect(Rect::new(k.x, y + row - 1.0, k.w - 1.0, 1.0), sep),
             _ => {}
         }
+        // A scale's root (not C) on a white key: the label on a band of the C key's colour over its right end.
+        if root != 0 && row >= 10.0 && key.rem_euclid(12) == i32::from(root) && !is_black(key) {
+            if !lit.contains(&key) {
+                ui.c.fill_rect(Rect::new(k.x + 45.0, y, k.w - 46.0, row - 1.0), t.key_c);
+            }
+            ui.c.text_right(Font::new(12), k.right() - 4.0, y + 1.0 + (row - ROW) / 2.0, t.key_label, &key_name(key));
+        }
     }
     for key in lo..=hi {
         if !g.keys.contains(&key) { continue; }
@@ -786,6 +819,13 @@ fn keyboard_shaped(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32]) {
                 let w = stretch * if i == 0 { 10.0 } else if i == 5 { 3.0 } else { 8.0 };
                 ui.c.fill_rect(Rect::new(x, y, w, row), c);
             }
+        }
+    }
+    // A scale's root on a black key: light text on the key itself.
+    if root != 0 && is_black(i32::from(root)) && row >= 10.0 {
+        for key in (lo..=hi).filter(|k| k.rem_euclid(12) == i32::from(root)) {
+            let y = g.y_of(key);
+            ui.c.text_right(Font::new(12), k.x + 47.0, y + 1.0 + (row - ROW) / 2.0, t.key_white, &key_name(key));
         }
     }
     ui.c.pop_clip();
@@ -850,7 +890,9 @@ fn grid(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, range: Option<(f32, f32)>)
     }
 }
 
-/// The note-grid rows and columns, clipped to `clip` (`selecting` = the red time-selection tint).
+/// The note-grid rows and columns, clipped to `clip` (`selecting` = the red time-selection tint). Rows of the pitch
+/// classes light in `piano::highlight_spans` from each tick on take the light row colour, the others the dark one
+/// (spec: ui/piano-scale-highlighting.md §2, §3); the harmony shading (`Key and scale...`) colours every row instead.
 fn grid_rows(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, clip: Rect, selecting: bool) {
     let t = ui.t;
     let gr = l.grid;
@@ -862,19 +904,46 @@ fn grid_rows(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, clip: Rect, selecting
     let scale = ui.c.scale;
     let pixel = 1.0 / scale;
     let (lo, hi) = g.visible_keys();
-    let mut bands = Vec::with_capacity((hi - lo + 1).max(0) as usize);
-    for key in lo..=hi {
-        if !g.keys.contains(&key) { continue; }
-        let y = g.y_of(key);
-        let fill = if s.piano.harmony.shade {if s.piano.harmony.allows(key){white}else{black.shade(-0.18)}}else if is_black(key) && crate::piano_tools::view_on("piano_grid_highlights",true) { black } else { white };
-        let bottom = ((y + g.row) * scale).round() / scale;
-        let line_y = bottom - pixel;
-        ui.c.fill_rect(Rect::new(gr.x, y, gr.w, g.row), fill);
-        ui.c.fill_rect(Rect::new(gr.x, line_y, gr.w, pixel), sub(t, white, 0x0a));
-        bands.push((y, (line_y - y).max(0.0), fill));
-    }
     let bar = if selecting { ui.t.s(0x0e080c) } else { bar_line(t) };
-    columns(ui, s, g, gr, &bands, bar);
+    if s.piano.harmony.shade {
+        let mut bands = Vec::with_capacity((hi - lo + 1).max(0) as usize);
+        for key in lo..=hi {
+            if !g.keys.contains(&key) { continue; }
+            let y = g.y_of(key);
+            let fill = if s.piano.harmony.allows(key) { white } else { black.shade(-0.18) };
+            let bottom = ((y + g.row) * scale).round() / scale;
+            let line_y = bottom - pixel;
+            ui.c.fill_rect(Rect::new(gr.x, y, gr.w, g.row), fill);
+            ui.c.fill_rect(Rect::new(gr.x, line_y, gr.w, pixel), sub(t, white, 0x0a));
+            bands.push((y, (line_y - y).max(0.0), fill));
+        }
+        columns(ui, s, g, gr, &bands, bar);
+    } else {
+        let spans = crate::piano::highlight_spans(s);
+        for (i, &(from, light)) in spans.iter().enumerate() {
+            let x0 = if i == 0 { gr.x } else { g.x_of(from as f32).round().max(gr.x) };
+            let x1 = spans.get(i + 1).map_or(gr.right(), |&(to, _)| g.x_of(to as f32).round().min(gr.right()));
+            let part = Rect::span(x0, x1.max(x0), gr.y, gr.bottom()).intersect(&clip);
+            if part.w <= 0.0 { continue; }
+            ui.c.push_clip(part);
+            let mut bands = Vec::with_capacity((hi - lo + 1).max(0) as usize);
+            for key in lo..=hi {
+                if !g.keys.contains(&key) { continue; }
+                let y = g.y_of(key);
+                let pc = key.rem_euclid(12);
+                let fill = if light & 1 << pc != 0 { white } else { black };
+                let bottom = ((y + g.row) * scale).round() / scale;
+                let line_y = bottom - pixel;
+                ui.c.fill_rect(Rect::new(gr.x, y, gr.w, g.row), fill);
+                // The line under B (the octave) is darker, more so with Note grid highlights off (§3).
+                let d = if pc == 11 && !s.piano.highlights { 0x12 } else { 0x0a };
+                ui.c.fill_rect(Rect::new(gr.x, line_y, gr.w, pixel), sub(t, white, d));
+                bands.push((y, (line_y - y).max(0.0), fill));
+            }
+            columns(ui, s, g, gr, &bands, bar);
+            ui.c.pop_clip();
+        }
+    }
     ui.c.pop_clip();
 }
 

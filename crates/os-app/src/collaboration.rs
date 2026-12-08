@@ -1318,8 +1318,10 @@ mod tests {
         assert!(!a.collaboration.active());
         assert!(a.state.dialogs.is_empty());
         crate::settings_file::set_flag(VISIBLE, false);
-        let menu = crate::views::menus::item_at(0, 21).unwrap();
-        assert_eq!(menu.label, LABEL);
+        let menu = (0..100)
+            .filter_map(|i| crate::views::menus::item_at(0, i))
+            .find(|item| item.label == LABEL)
+            .expect("FILE has the collaboration entry");
         assert!(!crate::views::menus::in_menu(&a.state, 0, &menu));
         a.state.collaborating = true;
         assert!(crate::views::menus::in_menu(&a.state, 0, &menu));

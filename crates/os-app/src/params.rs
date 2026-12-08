@@ -129,7 +129,7 @@ impl ParamUi {
         });
     }
 
-    fn note(&mut self, t: Tweak) {
+    pub(crate) fn note(&mut self, t: Tweak) {
         if self.last.first() == Some(&t) {
             return;
         }
@@ -715,11 +715,12 @@ impl App {
         self.smart_begin_host(a);
         if self.automation_target(a).is_some() {
             self.state.params.note(Tweak::Host(a.clone()));
+            crate::auto_targets::tweaked(self);
         }
     }
 
     /// Target, clip name and current value of a tweak.
-    fn tweak_automation(&self, t: &Tweak) -> Option<(u32, String, f64)> {
+    pub(crate) fn tweak_automation(&self, t: &Tweak) -> Option<(u32, String, f64)> {
         match t {
             Tweak::Plugin { key, index } => automation(&self.state, *key, *index),
             Tweak::Host(a) => self.automation_target(a),

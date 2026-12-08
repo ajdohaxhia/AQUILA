@@ -317,6 +317,9 @@ mod tests {
         let file = os_flp::project::create(&p).expect("create");
         std::fs::write(&flp, file.to_bytes().expect("bytes")).unwrap();
         render(&Opts { hosted: Hosted::Builtin, seconds: Some(1.5), ..Opts::new(flp, out.clone()) }).expect("render");
+        // Its Lemon Sampler is destroyed before the render returns, not left for the process's exit (where a plugin
+        // that joins its own thread aborted a finished command-line render).
+        assert_eq!(crate::plugins::retired_count(), 0, "a render destroys the instances it hosted");
 
         let wav = std::fs::read(&out).unwrap();
         let at = wav.windows(4).position(|w| w == b"data").expect("data chunk") + 8;

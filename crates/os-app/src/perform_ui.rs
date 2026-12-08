@@ -161,7 +161,7 @@ fn trigger_slot(s: &mut State, track: u16, col: usize, now: Option<u32>, instant
     // Latch: the playing slot's press stops it.
     if set.press == 3 && s.session.perform.live.get(&track).is_some_and(|l| l.column == col && now.is_none_or(|t| t < l.until())) {
         stop(s, track, now, instant);
-        return Some(format!("{}: stopped", crate::playlist::track_name(&s.session, track)));
+        return Some(format!("{}: stopped", crate::edit::playlist::track_name(&s.session, track)));
     }
     let first = next_in_slot(s, &cols, track, col)?;
     let p = ppq(s);
@@ -193,7 +193,7 @@ fn trigger_slot(s: &mut State, track: u16, col: usize, now: Option<u32>, instant
     }
     s.session.dirty = true;
     let (bar, step, _) = crate::views::toolbar::bst_ticks(f64::from(at) * 96.0 / f64::from(p));
-    Some(format!("{}: {} at {bar}:{step:02}", crate::playlist::track_name(&s.session, track), PerfSettings::PRESSES[usize::from(set.press)]))
+    Some(format!("{}: {} at {bar}:{step:02}", crate::edit::playlist::track_name(&s.session, track), PerfSettings::PRESSES[usize::from(set.press)]))
 }
 
 /// The Trigger sync unit (§3, §4): the track's `sync` setting for a clip of `len` ticks, or with note 127 held the
@@ -242,12 +242,12 @@ pub fn scene_of(s: &State, i: usize) -> Option<(Vec<(u16, usize)>, String)> {
         v.dedup_by_key(|c| c.track);
         return Some((v.iter().map(|c| (c.track, column_of(&cols, c.position))).collect(), format!("(clip group {g})")));
     }
-    let lead = crate::playlist::group_track(&s.session, track).or(crate::playlist::is_group_track(&s.session, track).then_some(track));
+    let lead = crate::edit::playlist::group_track(&s.session, track).or(crate::edit::playlist::is_group_track(&s.session, track).then_some(track));
     let Some(l) = lead else {
         return Some((column_tracks(s, col, |_| true).into_iter().map(|t| (t, col)).collect(), (col + 1).to_string()));
     };
-    let tracks = column_tracks(s, col, |t| t == l || crate::playlist::group_track(&s.session, t) == Some(l));
-    Some((tracks.into_iter().map(|t| (t, col)).collect(), format!("{} ({})", col + 1, crate::playlist::track_name(&s.session, l))))
+    let tracks = column_tracks(s, col, |t| t == l || crate::edit::playlist::group_track(&s.session, t) == Some(l));
+    Some((tracks.into_iter().map(|t| (t, col)).collect(), format!("{} ({})", col + 1, crate::edit::playlist::track_name(&s.session, l))))
 }
 
 /// Ctrl+click on zone clip `i` (§3a): the scene `scene_of` names.
@@ -531,7 +531,7 @@ impl App {
         let Some(r) = self.hits.iter().rev().find(|h| h.action == act).map(|h| h.rect) else { return };
         let (cur, values) = if spacing { (f.spacing, MarkerForm::SPACINGS) } else { (f.count, MarkerForm::COUNTS) };
         let items = values.map(|v| PItem::new(v.to_string(), Cmd::PerfMarkerPick(spacing, v)).mark(Mark::Radio(v == cur))).collect();
-        self.state.playlist.popup = Some(Popup { x: r.x, y: r.bottom() + 1.0, items, sub: None, scroll: [0; 2] });
+        self.state.playlist.popup = Some(Popup { x: r.x, y: r.bottom() + 1.0, items, sub: None, scroll: [0; 2] , cascade: Vec::new()});
         self.invalidate();
     }
 

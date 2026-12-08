@@ -758,6 +758,7 @@ fn begin_audio(app: &mut App) {
     }
     let job = AudioJob {
         tracks: Vec::new(),
+        stems: Vec::new(),
         instrument_rows: None,
         capture_tracks: None,
         options: Options {

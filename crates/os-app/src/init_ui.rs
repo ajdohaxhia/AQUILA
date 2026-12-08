@@ -197,7 +197,7 @@ mod tests {
         let (t, name, v) = a.automation_target(&Action::Knob(KnobId::ChanVol(0))).unwrap();
         pl::run(&mut a, Cmd::CreateAutomation(t, name, v));
         assert_eq!(a.state.session.project.init_controls, vec![rec(vol, 10000)]);
-        assert_eq!((a.state.session.history.len(), pl::clips(&a.state.session).len()), (1, 1));
+        assert_eq!((a.state.session.history.len(), crate::edit::playlist::clips(&a.state.session).len()), (1, 1));
         // The clip's channel: the only selected one, in the "Automation" group with the filter on it, as the original's
         // rack shows after every Create automation clip.
         let row = a.state.session.project.channels.len() - 1;
@@ -206,12 +206,12 @@ mod tests {
         assert!(crate::edit::rack::groups(&a.state.session.project)[g].members.contains(&row) && a.state.rack.sel.iter().eq([&row]));
         let channels = a.state.session.project.channels.len();
         assert_eq!(crate::history_ui::undo(&mut a.state).as_deref(), Some(history::CREATE_AUTOMATION));
-        assert!(a.state.session.project.init_controls.is_empty() && pl::clips(&a.state.session).is_empty());
+        assert!(a.state.session.project.init_controls.is_empty() && crate::edit::playlist::clips(&a.state.session).is_empty());
         assert_eq!(a.state.session.project.channels.len(), channels - 1, "the clip's channel goes with the undo");
         assert!(crate::edit::rack::groups(&a.state.session.project).iter().all(|g| g.name != "Automation") && crate::edit::rack::filter(&a.state.session.project) == crate::edit::rack::Filter::All);
         assert_eq!(crate::history_ui::redo(&mut a.state).as_deref(), Some(history::CREATE_AUTOMATION));
         assert_eq!((a.state.session.project.channels.len(), crate::edit::rack::filter(&a.state.session.project)), (channels, crate::edit::rack::Filter::Group(g)));
-        assert_eq!((a.state.session.project.init_controls.clone(), pl::clips(&a.state.session).len()), (vec![rec(vol, 10000)], 1));
+        assert_eq!((a.state.session.project.init_controls.clone(), crate::edit::playlist::clips(&a.state.session).len()), (vec![rec(vol, 10000)], 1));
         // A second clip on the moved knob: its new value replaces the old one; undo brings that back.
         a.state.session.project.get_mut().channels[0].volume = 0.5;
         pl::run(&mut a, Cmd::CreateAutomation(vol, "Kick - Channel volume".into(), 0.5));
@@ -224,16 +224,16 @@ mod tests {
         prefs::set_check(&prefs::INIT_CONTROLS, false);
         let (t, name, v) = a.automation_target(&Action::Tempo).unwrap();
         pl::run(&mut a, Cmd::CreateAutomation(t, name, v));
-        assert_eq!((a.state.session.project.init_controls.clone(), pl::clips(&a.state.session).len()), (vec![rec(vol, 6400)], 3));
+        assert_eq!((a.state.session.project.init_controls.clone(), crate::edit::playlist::clips(&a.state.session).len()), (vec![rec(vol, 6400)], 3));
         assert_eq!(crate::history_ui::undo(&mut a.state).as_deref(), Some(history::CREATE_AUTOMATION));
-        assert_eq!((a.state.session.project.init_controls.clone(), pl::clips(&a.state.session).len()), (vec![rec(vol, 6400)], 2));
+        assert_eq!((a.state.session.project.init_controls.clone(), crate::edit::playlist::clips(&a.state.session).len()), (vec![rec(vol, 6400)], 2));
         prefs::set_check(&prefs::INIT_CONTROLS, true);
     }
 
     /// A song (pattern 1, empty, on track 1) with channel 1's volume and the tempo listed.
     fn song_app() -> App {
         let mut a = app();
-        pl::arr_mut(&mut a.state.session).clips.push(Clip::new(0, 4 * 384, 0, ClipSource::Pattern(1)));
+        crate::edit::playlist::arr_mut(&mut a.state.session).clips.push(Clip::new(0, 4 * 384, 0, ClipSource::Pattern(1)));
         a.state.session.project.get_mut().init_controls = vec![rec(target::channel(0, target::CHANNEL_VOLUME), 6400), rec(target::TEMPO, 140_000)];
         a
     }
@@ -332,10 +332,10 @@ mod tests {
         let mut c = App::new(None);
         c.state.set_song_mode(true);
         c.open(path.clone());
-        assert!(!c.state.song_mode() && !pl::clips(&c.state.session).is_empty());
+        assert!(!c.state.song_mode() && !crate::edit::playlist::clips(&c.state.session).is_empty());
         assert_eq!(controls(&c), MOVED);
         // Without event 9 (a file from before Lemon Studio wrote it): song mode, even with no clips.
-        pl::arr_mut(&mut a.state.session).clips.clear();
+        crate::edit::playlist::arr_mut(&mut a.state.session).clips.clear();
         a.save_to(path.clone());
         let mut f = os_flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
         for c in &mut f.chunks {

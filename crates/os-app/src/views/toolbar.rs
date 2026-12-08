@@ -69,11 +69,14 @@ pub struct Opts {
     pub hint_bar: bool,
     /// Toolbar and menu bar hidden, the browser and workspace up to the window's top (§5).
     pub hidden: bool,
+    /// Show detected MIDI chords near the status bar (§1): the chord of the keys held on a MIDI device, the typing
+    /// keyboard or the touch keyboard, named in the status panel and the hint bar.
+    pub chords: bool,
 }
 
 impl Default for Opts {
     fn default() -> Self {
-        Opts { separators: true, flat: false, hint_bar: true, hidden: false }
+        Opts { separators: true, flat: false, hint_bar: true, hidden: false, chords: false }
     }
 }
 
@@ -88,6 +91,7 @@ impl Opts {
             flat: flag("toolbar_flat_buttons", d.flat),
             hint_bar: flag("toolbar_inline_hint", d.hint_bar),
             hidden: false,
+            chords: flag("toolbar_midi_chords", d.chords),
         }
     }
 
@@ -97,6 +101,7 @@ impl Opts {
         set_flag("toolbar_separators", self.separators);
         set_flag("toolbar_flat_buttons", self.flat);
         set_flag("toolbar_inline_hint", self.hint_bar);
+        set_flag("toolbar_midi_chords", self.chords);
     }
 }
 
@@ -113,12 +118,19 @@ pub enum Switch {
     Tesla,
     CpuMemory,
     Hide,
+    /// Show detected MIDI chords near the status bar.
+    Chords,
 }
 
 /// The toolbar's rows, the bottom edge excepted, in a band `width` px wide: one band, repainted whole while the
 /// separators are off (their contents are moved by a pixel after painting, `paint`).
 pub fn band(s: &State, width: f32) -> Rect {
     Rect::new(0.0, 0.0, width, display_layout(s).height())
+}
+
+/// The chord to name beside the hint: the keys held now, while Show detected MIDI chords near the status bar is on.
+fn chord_shown(s: &State) -> Option<&str> {
+    s.toolbar.chords.then_some(s.chord_held.as_deref()).flatten()
 }
 
 fn btn(x: f32, y: f32) -> Rect {

@@ -47,6 +47,9 @@ pub enum KnobId {
     /// A knob or fader of the piano roll's Flam or Scale levels dialog (dialog state; spec: ui/piano-flam.md §1,
     /// ui/piano-level-scaling.md §1).
     PianoDlg(crate::piano_dlg::Knob),
+    /// A level of the piano roll's Note properties window: `.0` is its place in `note_props::LEVELS` (pan, velocity,
+    /// release, mod X, mod Y, fine pitch); its value is the edited notes' (spec: ui/piano-note-properties.md).
+    NoteProp(u8),
     /// A control of the LFO of the automation clip on channel row `.0` (model `Automation::lfo`; spec:
     /// audio/automation.md "The LFO"). Its switch and mode are two-position controls that a click flips.
     AutoLfo(usize, LfoKnob),
@@ -203,6 +206,7 @@ impl KnobId {
             KnobId::Member(.., wet) => f32::from(u8::from(wet)),
             KnobId::Arp(k) => crate::arpeggiate::Settings::default().get(k),
             KnobId::PianoDlg(k) => k.default_pos(),
+            KnobId::NoteProp(k) => crate::note_props::default_pos(k),
             KnobId::AutoLfo(_, k) => k.pos(&os_model::clip_lfo::ClipLfo::default()),
             KnobId::MidiOut(_, k) => k.pos(&crate::lemon_midi_out::Settings::default()),
             KnobId::Eq(_, b, f) => eq_pos(f, os_model::EQ_DEFAULT[usize::from(b.min(2))][usize::from(f.min(2))]),
@@ -310,6 +314,7 @@ impl State {
             KnobId::AutoLfo(row, k) => k.pos(self.clip_lfo(row).unwrap_or(&os_model::clip_lfo::ClipLfo::default())),
             KnobId::MidiOut(row, k) => k.pos(&crate::lemon_midi_out::row_settings(&self.project, row).unwrap_or_default()),
             KnobId::Member(t, k, id, wet) => crate::container::shown_level(self, t, k, id, wet),
+            KnobId::NoteProp(k) => crate::note_props::knob(self, k),
         }
     }
 
@@ -456,6 +461,7 @@ impl State {
                     self.piano.dirty = true;
                 }
             }
+            KnobId::NoteProp(k) => crate::note_props::set_knob(self, k, v),
             // No undo step here: a drag's is taken at the press (`history::knob`).
             KnobId::Member(t, k, id, wet) => crate::container::put_level(self, t, k, id, wet, v),
         }
@@ -474,6 +480,7 @@ impl State {
             KnobId::Strum(k) => self.strum.set.text(k, u32::from(self.project.ppq.max(4))),
             KnobId::Arp(k) => self.arp.set.text(k),
             KnobId::PianoDlg(k) => self.piano_dlg.text(k, u32::from(self.project.ppq.max(4))),
+            KnobId::NoteProp(k) => crate::note_props::knob_text(self, k),
             KnobId::AutoLfo(row, k) => k.text(self.clip_lfo(row).unwrap_or(&os_model::clip_lfo::ClipLfo::default())),
             KnobId::MidiOut(row, k) => k.text(&crate::lemon_midi_out::row_settings(&self.project, row).unwrap_or_default()),
             _ => self.knob_text_at(id, self.knob(id)).unwrap_or_default(),
@@ -531,7 +538,12 @@ impl State {
                     _ => format!("{band} width: {n:.2}"),
                 }
             }
-            KnobId::Strum(_) | KnobId::Arp(_) | KnobId::PianoDlg(_) | KnobId::AutoLfo(..) | KnobId::MidiOut(..) => return None,
+            KnobId::Strum(_)
+            | KnobId::Arp(_)
+            | KnobId::PianoDlg(_)
+            | KnobId::NoteProp(_)
+            | KnobId::AutoLfo(..)
+            | KnobId::MidiOut(..) => return None,
         })
     }
 

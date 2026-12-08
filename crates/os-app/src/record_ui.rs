@@ -67,7 +67,7 @@ impl App {
             PItem::new("Don't ask again", Cmd::Rec(RecCmd::AskOff)),
         ];
         let (x, y) = self.hits.iter().find(|h| h.action == crate::app::Action::Record).map_or((486.0, 35.0), |h| (h.rect.x, h.rect.bottom() + 2.0));
-        self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] });
+        self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] , cascade: Vec::new()});
     }
 
     /// A record popup's command (`Cmd::Rec`); returns the message to show.
@@ -131,7 +131,7 @@ impl App {
                     PItem::new("Replace", Cmd::Rec(RecCmd::DumpAs(minutes, true))),
                     PItem::new("Cancel", Cmd::Nothing),
                 ];
-                self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] });
+                self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] , cascade: Vec::new()});
                 return None;
             }
             None => false,
@@ -233,7 +233,7 @@ impl App {
             }
             _ => return,
         };
-        self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] });
+        self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] , cascade: Vec::new()});
     }
 
     /// An option switch (the buttons, OPTIONS menu, Ctrl+I / Ctrl+P / Ctrl+B); turning Start on input off ends a wait.
@@ -270,7 +270,7 @@ impl App {
             it("Note start time", Opt::QuantizeStart),
             it("Note end time", Opt::QuantizeEnd),
         ];
-        self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] });
+        self.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2] , cascade: Vec::new()});
     }
 
     /// Whether something played now is recorded: armed, `what` on in the filter, playing and not paused.
@@ -553,15 +553,15 @@ mod tests {
     #[test]
     fn takes_the_clip_just_before_in_song_mode() {
         let clips =
-            |app: &App| -> Vec<(u16, u32, u32)> { crate::playlist::clips(&app.state.session).iter().map(|c| (c.track, c.position, c.length)).collect() };
+            |app: &App| -> Vec<(u16, u32, u32)> { crate::edit::playlist::clips(&app.state.session).iter().map(|c| (c.track, c.position, c.length)).collect() };
         let take = |other: bool, at: f64| {
             let mut app = app();
-            crate::playlist::arr_mut(&mut app.state.session).clips.clear();
+            crate::edit::playlist::arr_mut(&mut app.state.session).clips.clear();
             crate::playlist::place(&mut app.state, 0, 0);
             let bar = app.state.session.project.bar_ticks();
             if other {
                 let c = os_model::Clip::new(bar + bar / 2, bar, 0, ClipSource::Pattern(2));
-                crate::playlist::arr_mut(&mut app.state.session).clips.push(c);
+                crate::edit::playlist::arr_mut(&mut app.state.session).clips.push(c);
             }
             app.toggle_record();
             key(&mut app, KeyCode::KeyW, true, at, true);
@@ -583,7 +583,7 @@ mod tests {
     #[test]
     fn a_held_note_grows_the_clip_and_shows() {
         let mut app = app();
-        crate::playlist::arr_mut(&mut app.state.session).clips.clear();
+        crate::edit::playlist::arr_mut(&mut app.state.session).clips.clear();
         crate::playlist::place(&mut app.state, 0, 0);
         let bar = app.state.session.project.bar_ticks();
         app.toggle_record();
@@ -594,14 +594,14 @@ mod tests {
         assert_eq!(held(500.0), [(48, 452)]);
         app.state.session.transport.pretend_at(f64::from(2 * bar + 100), true);
         app.record_tick();
-        assert_eq!(crate::playlist::clips(&app.state.session)[0].length, 3 * bar);
+        assert_eq!(crate::edit::playlist::clips(&app.state.session)[0].length, 3 * bar);
         key(&mut app, KeyCode::KeyW, false, f64::from(2 * bar + 200), true);
         assert!(!app.state.session.rec.holding() && held_notes(&app.state, 1000.0).is_empty());
         stop(&mut app);
         let n = notes(&app);
         assert_eq!(n.len(), 1);
         assert!(n[0].0 + n[0].1 <= 3 * bar, "{n:?}");
-        assert_eq!(crate::playlist::clips(&app.state.session).len(), 1);
+        assert_eq!(crate::edit::playlist::clips(&app.state.session).len(), 1);
     }
 
     /// R arms like a click when the typing keyboard is off; with it on, R is a note.
@@ -654,8 +654,8 @@ mod tests {
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let mut app = app();
         let ch = app.state.session.project.channels[1].index;
-        crate::piano::set_control(&mut app.state.session, ch, ControlPoint::VOLUME, 70, 1000);
-        crate::piano::set_control(&mut app.state.session, ch, ControlPoint::VOLUME, 200, 2000);
+        crate::edit::notes::set_control(&mut app.state.session, ch, ControlPoint::VOLUME, 70, 1000);
+        crate::edit::notes::set_control(&mut app.state.session, ch, ControlPoint::VOLUME, 200, 2000);
         app.paint(&mut c, None);
         let k = hit_rect(&app, &Action::Knob(KnobId::ChanVol(1)));
         app.toggle_record();
@@ -922,19 +922,19 @@ mod tests {
     #[test]
     fn places_a_clip_in_song_mode() {
         let mut app = app();
-        crate::playlist::arr_mut(&mut app.state.session).clips.clear();
+        crate::edit::playlist::arr_mut(&mut app.state.session).clips.clear();
         app.toggle_record();
         let bar = f64::from(app.state.session.project.bar_ticks());
         key(&mut app, KeyCode::KeyZ, true, bar + 48.0, true);
         key(&mut app, KeyCode::KeyZ, false, bar + 96.0, true);
         stop(&mut app);
-        let clips = crate::playlist::clips(&app.state.session);
+        let clips = crate::edit::playlist::clips(&app.state.session);
         assert_eq!(clips.len(), 1);
         assert_eq!((clips[0].position, clips[0].track, clips[0].source), (bar as u32, 0, ClipSource::Pattern(1)));
         assert_eq!(notes(&app), [(48, 48, 0)]);
         // Undo takes the clip away with the notes.
         crate::history_ui::undo(&mut app.state);
-        assert!(crate::playlist::clips(&app.state.session).is_empty() && notes(&app).is_empty());
+        assert!(crate::edit::playlist::clips(&app.state.session).is_empty() && notes(&app).is_empty());
     }
 
     /// SONG mode: one clip per take; when playback runs past its end the clip is made longer to the bar's end instead
@@ -944,19 +944,19 @@ mod tests {
     #[test]
     fn a_growing_take_clip_leaves_a_taken_track() {
         let mut app = app();
-        crate::playlist::arr_mut(&mut app.state.session).clips.clear();
+        crate::edit::playlist::arr_mut(&mut app.state.session).clips.clear();
         let bar = app.state.session.project.bar_ticks();
         let b = f64::from(bar);
         // Another pattern's clip on track 1 from bar 2.
         let other = app.state.pattern() + 1;
-        crate::playlist::arr_mut(&mut app.state.session).clips.push(os_model::Clip::new(bar, bar, 0, ClipSource::Pattern(other)));
+        crate::edit::playlist::arr_mut(&mut app.state.session).clips.push(os_model::Clip::new(bar, bar, 0, ClipSource::Pattern(other)));
         app.toggle_record();
         key(&mut app, KeyCode::KeyZ, true, 48.0, true);
         key(&mut app, KeyCode::KeyZ, false, 96.0, true);
         key(&mut app, KeyCode::KeyX, true, b + 48.0, true);
         key(&mut app, KeyCode::KeyX, false, b + 72.0, true);
         stop(&mut app);
-        let clips = crate::playlist::clips(&app.state.session);
+        let clips = crate::edit::playlist::clips(&app.state.session);
         let take = clips.iter().find(|c| c.source == ClipSource::Pattern(app.state.pattern())).expect("the take's clip");
         assert_eq!((take.position, take.length), (0, 2 * bar));
         assert!(!clips.iter().any(|o| o.track == take.track && o.position < take.end() && o.end() > take.position && o.source != take.source), "{clips:?}");
@@ -966,7 +966,7 @@ mod tests {
     #[test]
     fn extends_the_take_clip_in_song_mode() {
         let mut app = app();
-        crate::playlist::arr_mut(&mut app.state.session).clips.clear();
+        crate::edit::playlist::arr_mut(&mut app.state.session).clips.clear();
         app.toggle_record();
         let bar = app.state.session.project.bar_ticks();
         let b = f64::from(bar);
@@ -975,7 +975,7 @@ mod tests {
         key(&mut app, KeyCode::KeyX, true, b + 48.0, true);
         key(&mut app, KeyCode::KeyX, false, b + 72.0, true);
         stop(&mut app);
-        let clips = crate::playlist::clips(&app.state.session);
+        let clips = crate::edit::playlist::clips(&app.state.session);
         assert_eq!(clips.len(), 1, "{clips:?}");
         assert_eq!((clips[0].position, clips[0].length), (0, 2 * bar));
         assert_eq!(notes(&app), [(48, 48, 0), (bar + 48, 24, 0)]);
@@ -1001,8 +1001,8 @@ mod tests {
     #[test]
     fn stop_recording_marker_punches_out() {
         let mut app = app();
-        crate::playlist::arr_mut(&mut app.state.session).clips.clear();
-        crate::playlist::arr_mut(&mut app.state.session).markers = vec![
+        crate::edit::playlist::arr_mut(&mut app.state.session).clips.clear();
+        crate::edit::playlist::arr_mut(&mut app.state.session).markers = vec![
             TimeMarker { kind: TimeMarker::PUNCH_IN, ..TimeMarker::new(768, "In") },
             TimeMarker { kind: TimeMarker::PUNCH_OUT, ..TimeMarker::new(1536, "Out") },
             TimeMarker { kind: TimeMarker::PUNCH_IN, ..TimeMarker::new(2304, "In") },

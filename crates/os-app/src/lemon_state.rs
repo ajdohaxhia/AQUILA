@@ -48,11 +48,15 @@ const CLIP_CHANNEL: u8 = 1;
 /// The features a project can use that a Lemon Studio without them cannot play: one is named here when it is added,
 /// and [`used`] names it for a project that uses it. A build that opens a file naming one it does not know says so
 /// (`unknown_features`). None yet.
-pub const FEATURES: &[&str] = &[];
+pub const FEATURES: &[&str] = &[os_session::clip_reverse::FEATURE];
 
 /// The features of [`FEATURES`] that `s` uses.
-fn used(_s: &State) -> Vec<&'static str> {
-    Vec::new()
+fn used(s: &State) -> Vec<&'static str> {
+    let mut v = Vec::new();
+    if os_session::clip_reverse::used(&s.session.project) {
+        v.push(os_session::clip_reverse::FEATURE);
+    }
+    v
 }
 
 /// The features `file` names that this version does not know: the parts of the project it does not play.
@@ -94,6 +98,9 @@ pub fn events(s: &State, plugins: &Plugins) -> Vec<Event> {
     #[cfg(any(windows, target_os = "macos"))]
     v.push(Event::new(lemon::KEY_FOCUS, Value::var([LAYOUT, u8::from(editor_keys())])));
     v.push(track_locks(s));
+    if os_session::clip_reverse::used(&s.session.project) {
+        v.push(os_session::clip_reverse::event(&s.session.project));
+    }
     v.push(note_locks(s));
     v.push(features(s));
     v
@@ -123,6 +130,9 @@ pub fn apply(s: &mut State, file: &FlpFile) {
         s.project.pdc_off = flags & PDC_AUTO == 0;
         s.mixer.waveforms = flags & WAVEFORMS != 0;
         s.mixer.extra = flags & EXTRA_PROPS != 0;
+    }
+    if let Some(d) = read(lemon::CLIP_PROPS) {
+        os_session::clip_reverse::read(s.project.get_mut(), &d[1..]);
     }
     if let Some(d) = read(lemon::SCALING) {
         let mut r = Reader(&d[1..]);
