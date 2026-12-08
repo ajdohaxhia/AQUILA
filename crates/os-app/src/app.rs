@@ -22385,13 +22385,10 @@ mod tests {
             app.act(Action::Tapper(crate::tapper::TapAct::Pad));
             frame(&mut app, &mut a, None);
             let _ = app.take_damage();
-            // What the start leaves (without an audio output, a CI runner, the transport's report of it) is painted
-            // before the flash is measured.
-            let start = Instant::now();
-            while app.transport.take_error().is_none() && start.elapsed() < Duration::from_millis(300) {
-                std::thread::sleep(Duration::from_millis(5));
-            }
+            // A test tap records its click and opens no device (`tapper.rs`), so no report of one can arrive after
+            // this point and change what is painted between the two frames: one tick settles the pad.
             app.tick();
+            assert_eq!(app.transport.take_error(), None, "the taps need no audio device");
             frame(&mut app, &mut a, None);
             let _ = app.take_damage();
             let pad = views::tapper::pad_rect(&app.state);

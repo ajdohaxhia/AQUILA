@@ -55,13 +55,10 @@ mod tests{
         a.act(Action::Stop);a.record_tick();assert!(a.state.rec.preroll.is_none());assert_eq!(a.state.project.automations.len(),1);
         a.state.rec.armed=false;assert_eq!(begin(&mut a.state,1536.),1536.);assert!(a.state.rec.preroll.is_none());
         set_mode(false,true);a.state.rec.armed=true;a.play_counted_if_armed();
-        if a.state.rec.count.is_none(){
-            // Without an audio output (a CI runner) the playback thread stops what it cannot open, at times before the
-            // count-in starts: then there is none, and the device says why.
-            let start=std::time::Instant::now();let mut error=a.transport.take_error();
-            while error.is_none()&&start.elapsed()<std::time::Duration::from_millis(500){std::thread::sleep(std::time::Duration::from_millis(5));error=a.transport.take_error();}
-            assert!(error.is_some(),"no count-in: playing {}, message {:?}, precount {}, pre-roll mode {}, bars {}",a.transport.playing(),a.state.message,Opt::Precount.on(),mode(),crate::record::precount_bars());
-        }assert!(a.state.rec.preroll.is_none());a.act(Action::Stop);
+        // A test build without an audio output (a CI runner) plays on the simulated device (`device.rs`), so the
+        // playback thread no longer stops what it cannot open a moment later: the count-in always starts here.
+        assert!(a.state.rec.count.is_some(),"no count-in: playing {}, message {:?}, precount {}, pre-roll mode {}, bars {}",a.transport.playing(),a.state.message,Opt::Precount.on(),mode(),crate::record::precount_bars());
+        assert!(a.state.rec.preroll.is_none());a.act(Action::Stop);
         assert!(menu().iter().any(|p|p.cmd==Cmd::Rec(RecCmd::PrerollBars(8))));
         set_mode(true,false);assert!(mode());assert!(!Opt::Precount.on());
     }
