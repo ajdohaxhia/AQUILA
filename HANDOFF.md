@@ -1259,3 +1259,31 @@ L'utente ha scelto di adattare tutte le funzioni nuove di Lemon. Se il lavoro si
 - **Pulizia del diff:** nessun marcatore di conflitto, nessun file non tracciato, nessun `.orig`/`.rej`/log, nessuna riga con CRLF o spazi finali (`git diff --check` pulito), nessuna `#[allow(dead_code)]` nuova. I due `#[ignore]` aggiunti da Lemon sono controlli opt-in (`OS_PLAYLIST_CHECK_DIR`, `OS_SF2`), non test saltati. In `views/dialog.rs` resta solo la rimozione del ramo `Body::NoteProperties` (il modulo non c'e' piu', §26).
 - **Lasciati non dichiarati in `lib.rs`** (come in §26.1): `mixer/selection.rs`, `mixer/slot_drag.rs`, `mixer/view_opts.rs`, scritti sull'API del mixer di Lemon; il mixer di AQUILA resta quello di ML.
 - **Commit:** merge committato su `michael-lane` con i genitori `07536106` (AQUILA) e `7ceec2c3` (upstream/main), messaggio "Merge Lemon Studio upstream 7ceec2c3 into AQUILA".
+
+## 27. Merge Lemon upstream/main af041242 (7 commit) — 2026-12-08
+
+Dopo il merge del §26 (`7ceec2c3`) sono arrivati 7 commit su `upstream/main`, fino a `af041242` (merge PR #495): #475 sound ledger, #480 Tesla, #483 dialogo cartelle, #490 meter del mixer, #493 appunti di testo, #481 finestra impostazioni trascinabile, #484 rotella a quarti di tacca.
+
+### Conflitti e scelte
+
+8 file in conflitto (`Cargo.lock`, `crates/os-app/Cargo.toml`, `app.rs`, `dialog.rs`, `filedlg.rs`, `lib.rs`, `views/mixer.rs`, `views/settings.rs`), risolti a mano; 0 marcatori residui. La base per `app.rs` e' stata la blob del merge-tree, cosi' le parti di upstream applicate pulite (helper `notch`/`notches`, #484) non sono andate perse.
+
+- **`text_clipboard.rs` non preso** (#493). Il modulo di Lemon serviva al `Field` inline di `dialog.rs`; in AQUILA il campo e' `dialog_text::Field`, che Ctrl+C / Ctrl+X / Ctrl+V, selezione e undo li fa gia' con `arboard` (e anche su Wayland). Tenerlo avrebbe aggiunto ~200 righe di clipboard di sistema senza chiamanti. Quindi niente `text_clipboard.rs`, niente `pub mod text_clipboard;` in `lib.rs`, niente `x11rb` nuovo in `Cargo.toml` (c'e' gia' con `randr`/`resource_manager`/`shape`) e niente test di Lemon sul Location box (testa il `Field` di Lemon, che qui non esiste).
+- **`Cargo.lock` e `crates/os-app/Cargo.toml`**: nessuna modifica. L'unica dipendenza aggiunta da upstream (`x11rb` su Linux) era gia' presente; `Win32_System_DataExchange` e `Win32_System_Memory` (clipboard di testo su Windows) erano gia' nelle feature.
+- **#483 `filedlg.rs`**: tenuti entrambi i lati. `show()` chiama `self.cancel_rename()` (AQUILA) e poi svuota il nome in `Mode::Folder` quando si apre una cartella, cosi' "Select folder" non risponde `Documents/Documents`. Il test nuovo di Lemon (`opening_a_folder_empties_the_folder_box`) e' passato pulito.
+- **#490 `views/mixer.rs`**: il mixer di AQUILA non disegna le barre di picco di Lemon in quel punto (i meter stanno dentro `if show_meters`). Il frame "anche le altre tracce selezionate" c'era gia' (`also`, bordo della strip). Adattato l'intento: i VU (`console_skin::vu` e `analog_vu`) ricevono `selected || also`, cosi' il meter di ogni traccia selezionata e' incorniciato, non solo quello della corrente.
+- **#484 `app.rs`**: preso. Helper `notch`/`notches` e i cinque punti che ora contano tacche intere (pattern, pagina MIDI, knob, fader, slot del mixer). Il test `quarter_notches_step_once_a_notch` e' stato adattato al campo `State::pattern` di AQUILA (Lemon ha il metodo `pattern()`).
+- **#481 `views/settings.rs`**: AQUILA ce l'aveva gia': `SAct::DragTitle` + `Drag::SettingsWindow` + `SettingsUi::position` (persistita) e il test `discord_report_settings_title_drags_and_stays_onscreen`, che vuole la finestra **interamente** sullo schermo. Tenuto il meccanismo AQUILA e scartati `SAct::Caption`, `Drag::Settings` e il campo `SettingsUi::at`; il test nuovo di Lemon (`the_settings_window_moves_by_its_title_bar`) e' stato adattato a `DragTitle` e al clamp AQUILA (`(r.x, r.y) == (0, 0)` dopo un trascinamento fuori schermo, invece di `right() == 120`).
+- **#480 `plugins/tesla/src/editor.rs`**, **#475 `sound_ledger.rs`**, **#484 `song_pos_ui.rs`**: applicati puliti, nessun adattamento.
+
+### Verifiche
+
+- `cargo check -p os-app --all-targets --locked --offline`: 0 errori.
+- `os-app --lib`: **1834 passati, 0 falliti, 114 ignorati** (`/Users/ade/aqbuild/t-app-merge2.log`). I 3 test in piu' rispetto a §26.6 sono quelli di Lemon (#484, #481, #483); il quarto e' in Tesla (#480).
+- Suite completa del workspace (`cargo test --workspace --locked --offline --no-fail-fast`): **3880 passati, 0 falliti, 170 ignorati**, 103 suite, EXIT=0 (`/Users/ade/aqbuild/ws-merge-af041242.log`).
+- **Pulizia del diff:** nessun marcatore di conflitto, nessun file non tracciato, `git diff --check` pulito, nessuna `#[allow(dead_code)]` nuova, nessun riferimento a `text_clipboard`.
+- **Diff del merge** (contro il primo genitore): 7 file, +281/-37.
+
+### Commit
+
+Merge committato su `michael-lane` con i genitori `7e88ea07` (AQUILA) e `af041242` (upstream/main), messaggio "Merge Lemon Studio upstream af041242 into AQUILA".

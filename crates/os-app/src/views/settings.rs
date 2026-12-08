@@ -560,7 +560,8 @@ const TABS_B: f32 = 64.0;
 const GX: f32 = 30.0;
 const GW: f32 = 608.0;
 
-/// The window rect: 668 x 900 at (626, 70) on a 1920x1080 screen, centred and shrunk to fit smaller screens.
+/// The window rect: 668 x 900 at (626, 70) on a 1920x1080 screen, centred and shrunk to fit smaller screens. Dragged by
+/// its title bar (`SettingsUi::position`), it stays on the screen (issue #481).
 pub fn rect(s: &State) -> Rect {
     let (sw, sh) = s.screen;
     let h = 900.0_f32.min(sh - 20.0).max(200.0);

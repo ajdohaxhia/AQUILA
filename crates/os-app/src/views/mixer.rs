@@ -847,7 +847,7 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
         let custom_meter = ui.mixer_skin.uses(crate::mixer_skin::Part::Meter);
         if (standard && !custom_meter) || s.mixer.peak_view.contains(&n) {
             peak_window(ui, meter, s.mixer.meters.get(usize::from(n)), clipped);
-        } else if console {console_skin::vu(ui,meter,levels,clipped,selected);} else { analog_vu(ui, meter, levels, clipped, selected); }
+        } else if console {console_skin::vu(ui,meter,levels,clipped,selected||also);} else { analog_vu(ui, meter, levels, clipped, selected||also); }
         let db = levels.map(meters::vu_db);
         ui.hit(meter, Action::Mix(MHit::Meter(n)), format!("Click to switch VU / peak meter | VU L {:+.1} / R {:+.1}", db[0], db[1]));
     }

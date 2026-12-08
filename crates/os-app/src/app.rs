@@ -1781,6 +1781,8 @@ pub struct App {
     menu_notch: f32,
     /// Alt+wheel movement over the playlist short of a whole notch (`App::wheel_act`).
     row_notch: f32,
+    /// Wheel movement over a control that steps once a notch, short of a whole notch, and the control (`App::notches`).
+    step_notch: (Option<Action>, f32),
     /// A Shift+press grabbed piano-roll notes: the drag's first move picks up copies of them (`App::pick_up_notes`).
     shift_clone: bool,
     /// Audio ▸ Auto close: whether the output is closed while another program is in front (`crate::auto_close`).
@@ -2148,6 +2150,7 @@ impl App {
             updates: Default::default(),
             menu_notch: 0.0,
             row_notch: 0.0,
+            step_notch: (None, 0.0),
             shift_clone: false,
             auto_close: Default::default(),
             want_minimize: false,
@@ -10199,6 +10202,28 @@ impl App {
         true
     }
 
+    /// Whole notches from a wheel report of `d` notches (up positive) over `area`, for the controls that step by the
+    /// notch (value boxes, the pattern picker, knobs, faders, moving tracks, channels and effects): a wheel reporting
+    /// fractions of a notch (a high-resolution wheel or a touchpad; Linux often sends quarter notches) adds them up, so
+    /// four quarters are one step and not four (issue #484, as #411 for Alt+wheel). A turn the other way, or another
+    /// control, starts counting afresh.
+    fn notches(&mut self, area: Option<&Action>, d: f32) -> i32 {
+        let (at, sum) = &mut self.step_notch;
+        if at.as_ref() != area || *sum * d < 0.0 {
+            *at = area.cloned();
+            *sum = 0.0;
+        }
+        *sum += d;
+        let n = sum.trunc();
+        *sum -= n;
+        n as i32
+    }
+
+    /// `notches` for the controls that step once a report however far the wheel turned (one a notch, -1, 0 or 1).
+    fn notch(&mut self, area: Option<&Action>, d: f32) -> i32 {
+        self.notches(area, d).signum()
+    }
+
     /// The wheel over an open menu, as in FL (spec: ui/menus.md "The wheel in menus"): each notch lights the next row
     /// down (or up) that can be picked, skipping separators, headings and greyed-out rows, on into the next column and
     /// round from the last row to the first; the cursor moves to the row's middle. Returns whether a menu was open (it
@@ -10318,8 +10343,9 @@ impl App {
         }
         // General ▸ Input's scrolling speeds: a notch moves a slider by its step, up for more.
         if let Some(Action::Settings(views::settings::SAct::Slider(label, ..))) = area {
-            if dy + dx != 0.0 {
-                self.pref_slider_wheel(label, if dy + dx > 0.0 { 1 } else { -1 });
+            let n = self.notch(area.as_ref(), dy + dx);
+            if n != 0 {
+                self.pref_slider_wheel(label, n);
             }
             return None;
         }
@@ -10327,33 +10353,40 @@ impl App {
         // Force refreshes, Thick lines, High visibility (2026-10-16)").
         // Theme ▸ Adjustments: a knob steps its value, up for more (`crate::theme_adjust`).
         if let Some(Action::Settings(views::settings::SAct::ThemeKnob(i))) = area {
-            if dy + dx != 0.0 {
-                self.theme_knob_wheel(usize::from(i), if dy + dx > 0.0 { 1 } else { -1 });
+            let n = self.notch(area.as_ref(), dy + dx);
+            if n != 0 {
+                self.theme_knob_wheel(usize::from(i), n);
             }
             return None;
         }
         if let Some(Action::Settings(views::settings::SAct::Ppi)) = area {
-            if dy + dx != 0.0 {
-                self.ppi_wheel(if dy + dx > 0.0 { 1 } else { -1 });
+            let n = self.notch(area.as_ref(), dy + dx);
+            if n != 0 {
+                self.ppi_wheel(n);
             }
             return None;
         }
         // Project ▸ a time division's value box: one per notch, up for more (spec: ui/settings-choices.md "Set as time
         // division").
         if let Some(Action::Remote(r)) = area {
-            if dy + dx != 0.0 && r.is_value() {
-                self.link_box_step(r, if dy + dx > 0.0 { 1 } else { -1 });
+            if r.is_value() {
+                let n = self.notch(area.as_ref(), dy + dx);
+                if n != 0 {
+                    self.link_box_step(r, n);
+                }
             }
             return None;
         }
         if let Some(Action::Settings(views::settings::SAct::Midi(m))) = area {
-            if dy + dx != 0.0 && self.midi_page_wheel(m, if dy + dx > 0.0 { 1 } else { -1 }) {
+            let n = self.notch(area.as_ref(), dy + dx);
+            if n != 0 && self.midi_page_wheel(m, n) {
                 return None;
             }
         }
         if let Some(Action::Settings(views::settings::SAct::Number(label))) = area {
-            if dy + dx != 0.0 {
-                if let Some(m) = self.settings_number(label, if dy + dx > 0.0 { 1 } else { -1 }) {
+            let n = self.notch(area.as_ref(), dy + dx);
+            if n != 0 {
+                if let Some(m) = self.settings_number(label, n) {
                     self.state.message = Some(m);
                 }
             }
@@ -10374,12 +10407,16 @@ impl App {
             return Some(Win::Perf);
         }
         if matches!(area, Some(Action::SongPos)) {
-            self.song_pos_wheel(dy);
+            let n = self.notches(area.as_ref(), dy);
+            self.song_pos_wheel(n);
             return None;
         }
         if matches!(area, Some(Action::PianoTarget)) && dy != 0.0 {
             // spec: ui/piano-target-channel.md §3
-            crate::piano_tools::cycle_channel(self, if dy < 0.0 { 1 } else { -1 }, true);
+            let n = self.notch(area.as_ref(), dy);
+            if n != 0 {
+                crate::piano_tools::cycle_channel(self, -n, true);
+            }
             return Some(Win::PianoRoll);
         }
         if matches!(area, Some(Action::PianoSnapMenu)) && dy != 0.0 {
@@ -10388,9 +10425,10 @@ impl App {
         }
         if matches!(area, Some(Action::GlobalSnap)) && dy != 0.0 {
             // One setting per notch, down toward Bar (spec: ui/global-snap.md §1).
-            let notches = (-dy).round() as i32;
-            let notches = if notches == 0 { -(dy.signum() as i32) } else { notches };
-            self.state.message = Some(crate::snap::wheel(&mut self.state, notches));
+            let n = self.notches(area.as_ref(), dy);
+            if n != 0 {
+                self.state.message = Some(crate::snap::wheel(&mut self.state, -n));
+            }
             return None;
         }
         if matches!(area, Some(Action::PlPick(_) | Action::PlPickPreview(_) | Action::PlPickList)) {
@@ -10398,9 +10436,12 @@ impl App {
             return Some(Win::Playlist);
         }
         if matches!(area, Some(Action::PatternNext)) {
-            let d = if dy + dx > 0.0 { 1 } else { -1 };
-            let n = (i32::from(self.state.pattern.max(1)) + d).clamp(1, i32::from(crate::patterns::MAX)) as u16;
-            crate::patterns::select(&mut self.state, n);
+            // Whole notches only (issue #484): a high-resolution wheel's quarter notches add up.
+            let d = self.notch(area.as_ref(), dy + dx);
+            if d != 0 {
+                let n = (i32::from(self.state.pattern.max(1)) + d).clamp(1, i32::from(crate::patterns::MAX)) as u16;
+                crate::patterns::select(&mut self.state, n);
+            }
             return None;
         }
         if let Some(Action::Scrollbar(t)) = area {
@@ -10453,12 +10494,16 @@ impl App {
             return Some(Win::PianoRoll);
         }
         if let Some(Action::Knob(id)) = area {
+            let n = self.notch(area.as_ref(), dy);
+            if n == 0 {
+                return None;
+            }
             let mut v = self.state.knob(id);
             if id == crate::knobs::KnobId::MasterPitch {
                 v = (v * 24.0).round() / 24.0; // wheel steps from the nearest semitone
             }
             let notch=if ctrl {if let crate::knobs::KnobId::ChanPitch(r)=id {1200. / (200. * self.state.session.project.channels[r].misc.pitch_range.max(1) as f32)}else{id.notch()}}else{id.notch()};
-            let v = v + dy.signum() * notch * if dy == 0.0 { 0.0 } else { 1.0 };
+            let v = v + n as f32 * notch;
             if v.clamp(0.0, 1.0) != self.state.knob(id) {
                 crate::rack_controls::snapshot(&mut self.state, id, true);
             }
@@ -10478,8 +10523,10 @@ impl App {
                 _ => None,
             };
             if let Some(t) = track {
-                let notches = (dy + dx).round() as i32;
-                crate::mixer::wheel_move(self, t, if notches == 0 { (dy + dx).signum() as i32 } else { notches });
+                let notches = self.notches(Some(&Action::Mix(MHit::Strip(t))), dy + dx);
+                if notches != 0 {
+                    crate::mixer::wheel_move(self, t, notches);
+                }
                 return Some(Win::Mixer);
             }
         }
@@ -10499,12 +10546,16 @@ impl App {
         if let Some(Action::Fader(t)) = area
             && dy != 0.0
         {
+            let n = self.notch(area.as_ref(), dy);
+            if n == 0 {
+                return None;
+            }
             self.smart_begin_host(&Action::Fader(t));
             let s = &mut self.state;
             crate::mixer::track(s,t)?;
             let v0=s.displayed_volume(t);
             let group=crate::mixer::fader_group(s,t);
-            let delta=(v0+f64::from(dy.signum())*views::mixer::FADER_NOTCH).clamp(0.,1.)-v0;
+            let delta=(v0+f64::from(n)*views::mixer::FADER_NOTCH).clamp(0.,1.)-v0;
             if delta!=0.0 {
                 if let [(track, _)] = group.as_slice() {
                     crate::history::fader(s, *track, true);
@@ -10526,13 +10577,21 @@ impl App {
         if let Some(Action::Mix(crate::mixer::MHit::SlotName(k) | crate::mixer::MHit::SlotArrow(k))) = area
             && dy + dx != 0.0
         {
-            let notches = (dy + dx).round() as i32;
+            let notches = self.notches(area.as_ref(), dy + dx);
             if crate::mixer::slot_count(&self.state,self.state.selected_mixer)>10 && !self.alt {crate::mixer::scroll_slots(&mut self.state,dy+dx);return Some(Win::Mixer);}
-            crate::mixer::slot_wheel(self, k, if notches == 0 { (dy + dx).signum() as i32 } else { notches });
+            if notches != 0 {
+                crate::mixer::slot_wheel(self, k, notches);
+            }
             return None;
         }
         // Channel rack value boxes (spec: ui/channel-rack.md §7, §12, §15): one per notch.
-        let d = if dy + dx > 0.0 { 1 } else { -1 };
+        let moves = shift && matches!(area, Some(Action::ChannelSelect(_)));
+        let steps = moves || matches!(area, Some(Action::RackMixer(_) | Action::RackLen | Action::RackLoopBox(_)));
+        let n = if steps { self.notches(area.as_ref(), dy + dx) } else { 0 };
+        if steps && n == 0 {
+            return None;
+        }
+        let d = n.signum();
         match area {
             Some(Action::RackMixer(i)) => {
                 let s = &mut self.state;
@@ -10557,9 +10616,8 @@ impl App {
                 return None;
             }
             // Shift+wheel over a channel's name button moves the channel (spec: ui/channel-rack.md §13).
-            Some(Action::ChannelSelect(i)) if shift && dy + dx != 0.0 => {
-                let notches = (dy + dx).round() as i32;
-                crate::rack::wheel_move(self, i, if notches == 0 { d } else { notches });
+            Some(Action::ChannelSelect(i)) if moves => {
+                crate::rack::wheel_move(self, i, n);
                 return None;
             }
             _ => {}
@@ -33532,6 +33590,75 @@ mod tests {
         assert!(a != empty && a != b, "a long name shows its start");
     }
 
+    /// A wheel reporting quarter notches (high-resolution wheels, touchpads; Linux often sends them) steps the
+    /// controls that move one step a notch once for each whole notch (issue #484): the pattern picker, a channel's
+    /// mixer track box and a knob. A turn the other way starts counting again, and so does another control.
+    #[test]
+    fn quarter_notches_step_once_a_notch() {
+        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(test_project());
+        app.state.set_pattern(1);
+        app.state.z = vec![Win::ChannelRack];
+        frame(&mut app, &mut c, None);
+        let turns = [0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, -0.25, -0.25, -0.25, -0.25];
+        let seen = |app: &mut App, a: Action, read: &dyn Fn(&App) -> f32| {
+            let r = hit_rect(app, &a);
+            app.mouse_move(r.cx(), r.cy());
+            let v0 = read(app);
+            turns.iter().map(|&d| {
+                app.wheel(0.0, d, false, false);
+                read(app) - v0
+            }).collect::<Vec<f32>>()
+        };
+        let steps = |one: f32| [0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 2.0, 1.0].map(|n| n * one).to_vec();
+        assert_eq!(seen(&mut app, Action::PatternNext, &|a| f32::from(a.state.pattern)), steps(1.0), "pattern picker");
+        let track = |a: &App| f32::from(a.state.session.project.channels[0].mixer_track);
+        assert_eq!(seen(&mut app, Action::RackMixer(0), &track), steps(1.0), "mixer track box");
+        let id = crate::knobs::KnobId::MasterVol;
+        if app.hits.iter().any(|h| h.action == Action::Knob(id)) {
+            app.state.set_knob(id, 0.5);
+            let got = seen(&mut app, Action::Knob(id), &|a| a.state.knob(id));
+            let want = steps(id.notch());
+            assert!(got.iter().zip(&want).all(|(g, w)| (g - w).abs() < 1e-4), "main volume knob: {got:?}");
+        }
+    }
+
+    /// The settings window moves by its title bar (issue #481), so what is behind it can be seen while a theme is
+    /// tried: the close button and the tabs still take their clicks, and dragged far off, it stays on the screen.
+    #[test]
+    fn the_settings_window_moves_by_its_title_bar() {
+        use views::settings::SAct;
+        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut app = App::new(None);
+        app.state.settings.open = true;
+        frame(&mut app, &mut c, None);
+        let r0 = views::settings::rect(&app.state);
+        let drag = |app: &mut App, c: &mut Canvas, from: (f32, f32), to: (f32, f32)| {
+            app.mouse_move(from.0, from.1);
+            app.mouse_down();
+            app.mouse_move(to.0, to.1);
+            app.mouse_up();
+            frame(app, c, None);
+        };
+        let grip = (r0.x + 200.0, r0.y + 12.0);
+        assert_eq!(app.top_hit(grip.0, grip.1).map(|h| &h.action), Some(&Action::Settings(SAct::DragTitle)));
+        drag(&mut app, &mut c, grip, (grip.0 - 500.0, grip.1 + 100.0));
+        let r = views::settings::rect(&app.state);
+        assert_eq!((r.x, r.y), (r0.x - 500.0, r0.y + 100.0), "the window followed the title bar");
+        for a in [Action::Settings(SAct::Close), Action::Settings(SAct::Tab(views::settings::THEME))] {
+            let h = hit_rect(&app, &a);
+            assert!(r.contains(h.cx(), h.cy()), "{a:?} moved with the window");
+            assert_eq!(app.top_hit(h.cx(), h.cy()).map(|h| &h.action), Some(&a));
+        }
+        // Dragged far off to the top-left: the window stays on the screen, so nothing it holds is out of reach.
+        drag(&mut app, &mut c, (r.x + 200.0, r.y + 12.0), (-5000.0, -5000.0));
+        let r = views::settings::rect(&app.state);
+        assert_eq!((r.x, r.y), (0.0, 0.0));
+    }
+
+    /// The floating hint bar wraps a hint too long for a line instead of cutting it (macOS test of #61: "...right-click:
+    /// channel mer").
     #[test]
     fn hint_bar_stays_in_top_toolbar() {
         let mut app=App::new(None);let mut c=Canvas::new(1920,1080,1.).unwrap();
