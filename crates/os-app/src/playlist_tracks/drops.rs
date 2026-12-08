@@ -214,6 +214,9 @@ pub fn instrument(app:&mut App,index:usize,row:u16,tick:u32,sample:Option<String
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Where a dropped sample goes is a program setting (`KEY`), one for the whole process: the tests below set it,
+    /// so they take turns instead of reading each other's choice half way through.
+    static MODE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     fn app() -> App {
         let mut a=App::new(None);
         a.state.session.project=crate::locked::Locked::new(crate::app::default_project());
@@ -224,16 +227,21 @@ mod tests {
         a.state.show_browser=false;
         a
     }
+    /// A file of its own for every call: the tests below run side by side, and one name let a test truncate the
+    /// sample another was about to read.
     fn wav() -> std::path::PathBuf {
-        let path=os_paths::user_dir().unwrap().join("header-drop-test.wav");
+        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n=N.fetch_add(1,std::sync::atomic::Ordering::Relaxed);
+        let path=os_paths::user_dir().unwrap().join(format!("header-drop-test-{}-{n}.wav",std::process::id()));
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(),48000,&[0.1;9600]).unwrap();
         path
     }
     #[test]
     fn header_sources_batch_select_audio_role_and_reopen() {
+        let _mode=MODE.lock().unwrap_or_else(|e|e.into_inner());
         let _lock=crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e|e.into_inner());
-        let first=wav();let second=first.with_file_name("header-second.wav");std::fs::copy(&first,&second).unwrap();
+        let first=wav();let second=first.with_file_name(format!("{}-second.wav",first.file_stem().unwrap().to_string_lossy()));std::fs::copy(&first,&second).unwrap();
         let paths:Vec<String>=[first,second].iter().map(|p|p.to_string_lossy().into_owned()).collect();
         for attached_view in [false,true]{
             let mut a=app();if attached_view{attached::toggle(&mut a);}
@@ -293,6 +301,7 @@ mod tests {
     #[test]
     fn default_header_sample_is_playable_and_records_midi_on_its_lane() {
         use crate::{record::Extra,step_edit::Src};
+        let _mode=MODE.lock().unwrap_or_else(|e|e.into_inner());
         crate::prefs::set_text(KEY,"");
         assert_eq!(preference(),2);
         let path=wav();
@@ -341,6 +350,7 @@ mod tests {
     }
     #[test]
     fn workflow_header_drop_modes_undo_reopen_and_routing() {
+        let _mode=MODE.lock().unwrap_or_else(|e|e.into_inner());
         let path=wav().to_string_lossy().into_owned();
         for mode in 0..3 {
             for attached_view in [false,true] {
@@ -386,6 +396,7 @@ mod tests {
     }
     #[test]
     fn workflow_header_drop_cancel_locks_and_destinations() {
+        let _mode=MODE.lock().unwrap_or_else(|e|e.into_inner());
         let path=wav();let name=path.to_string_lossy().into_owned();
         let mut a=app();
         crate::prefs::set_text(KEY,"3");
@@ -418,6 +429,7 @@ mod tests {
     }
     #[test]
     fn workflow_generator_header_drop_and_visibility() {
+        let _mode=MODE.lock().unwrap_or_else(|e|e.into_inner());
         let mut a=app();let before=a.state.project.clone();
         let index=a.plugins.available.iter().position(|p|p.desc.name!=crate::plugins::LEMON_SAMPLER).unwrap();
         instrument(&mut a,index,1,0,None);
