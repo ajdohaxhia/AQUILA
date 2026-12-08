@@ -7,10 +7,10 @@ Status as of 2026-11-29. This document covers what this project is, what was don
 ## 0. Da dove partire (stato al 2026-11-29)
 
 - **Repo:** questa cartella (SSD esterno), branch `michael-lane`, pulito. HEAD `a246cd1c`, pushato su `ade` (github.com/ajdohaxhia/AQUILA) sia come `michael-lane` sia come `main`. Lemon `upstream/main` (`0aa419ce`) è tutto integrato: al 2026-11-29 non ci sono commit Lemon da unire.
-- **CI verde davvero su Windows, Linux e macOS** (run `46190292521` su `a246cd1c`): 0 test rossi; 88 binari di test su Linux e macOS, 89 su Windows; os-app 1716 test su Linux, 1748 su Windows, 1725 su macOS. Attenzione: lo step Test è ancora `continue-on-error: true`, quindi una run "success" da sola non dice che i test passano. Leggere i log dello step (comando in §25.7).
+- **CI verde davvero su Windows, Linux e macOS** (run `46190292521` su `a246cd1c`): 0 test rossi; 88 binari di test su Linux e macOS, 89 su Windows; os-app 1716 test su Linux, 1748 su Windows, 1725 su macOS. Attenzione: a quella run lo step Test era ancora `continue-on-error: true`, quindi la sua "success" da sola non dice che i test passano; dall'8 dicembre 2026 lo step blocca la run (§25.8.1). Leggere i log dello step (comando in §25.7).
 - **Release:** `aquila-v2026.11.29.1` avviata da `a246cd1c` (run `46198894186`, §25.9). La precedente è `aquila-v2026.11.17.3`, con tutti e quattro i pacchetti.
 - **Direzione (owner, 2026-11-27):** AQUILA segue Lemon Studio (`upstream`) e tiene le sue funzioni. ML Studio non è più un riferimento (il repo Dorfhaus non esiste più), ma tutto ciò che è già arrivato da ML resta. Nei conflitti si tengono entrambi, oppure il comportamento ML adattando il test Lemon; i test Lemon di un'interfaccia sostituita vanno `#[ignore = "motivo"]`.
-- **Prossimi passi, in ordine:** (1) verificare la release `aquila-v2026.11.29.1`; (2) togliere `continue-on-error` dallo step Test ora che è verde (decisione dell'owner, §25.8); (3) sincronizzare Lemon quando arrivano nuovi commit (§25.6); (4) le funzioni chieste dall'owner per rendere AQUILA unica: un vocal rack che mixa la voce da solo, il mix assistant, un server MCP completo (§25.8).
+- **Prossimi passi, in ordine:** (1) verificare la release `aquila-v2026.11.29.1`; (2) togliere `continue-on-error` dallo step Test: fatto l'8 dicembre 2026, ora lo step blocca (§25.8.1); (3) sincronizzare Lemon quando arrivano nuovi commit (§25.6); (4) le funzioni chieste dall'owner per rendere AQUILA unica: un vocal rack che mixa la voce da solo, il mix assistant, un server MCP completo (§25.8).
 - **Build e test in locale:** `/Users/ade/aqbuild/t.sh <pacchetto> <log> [filtri]` (§25.7). Il setup `/Volumes/aquilabuild` di §4 è storico.
 - **Regole:** nessun contatto con michaellanemusic.de; crediti, licenze e il link PayPal di `donate.rs` restano; niente chiavi di firma. Commit, push e release solo con l'ok dell'owner. Per il lavoro sui test l'owner ha chiesto di continuare fino alla CI verde, con commit, push e rilancio della CI; il 2026-11-29 ha chiesto anche di pubblicare le nuove release.
 
@@ -1022,7 +1022,7 @@ Verifiche locali (macOS, stessi env di §24.2):
 
 ## 25. Dai test rossi nascosti alla CI verde davvero (2026-11-27 – 2026-11-29, chiuso)
 
-**Il problema.** La CI risultava verde solo perché lo step `Test` di `.github/workflows/ci.yml` è `continue-on-error: true`. Su `7e4f7ae1` i test os-app rossi erano 75 su Linux e 72 su Windows, e su macOS lo step si fermava a `ml-mix-core`, quindi le altre crate non giravano nemmeno. Dal 2026-11-28 lo step usa `--no-fail-fast` e mostra ogni crate. Su `a246cd1c` **tutte le crate sono verdi su tutti e tre i sistemi**.
+**Il problema.** La CI risultava verde solo perché lo step `Test` di `.github/workflows/ci.yml` era `continue-on-error: true`. Su `7e4f7ae1` i test os-app rossi erano 75 su Linux e 72 su Windows, e su macOS lo step si fermava a `ml-mix-core`, quindi le altre crate non giravano nemmeno. Dal 2026-11-28 lo step usa `--no-fail-fast` e mostra ogni crate. Su `a246cd1c` **tutte le crate sono verdi su tutti e tre i sistemi**.
 
 ### 25.1 Andamento della CI
 
@@ -1035,7 +1035,7 @@ Verifiche locali (macOS, stessi env di §24.2):
 | `e2181106` | `46167218364` | 0 | 2 | 3 | |
 | `a246cd1c` | `46190292521` | **0** | **0** | **0** | os-app: 1725 macOS, 1716 Linux, 1748 Windows |
 
-Una run si chiude sempre con "success" finché resta `continue-on-error`: i numeri qui sopra vengono dai log dello step Test (§25.7).
+Una run si chiudeva sempre con "success" finché restava `continue-on-error`: i numeri qui sopra vengono dai log dello step Test (§25.7).
 
 ### 25.2 Decisioni dell'owner in questa fase
 
@@ -1114,10 +1114,11 @@ Al 2026-11-29 `upstream/main` è `0aa419ce`, già integrato. Per il prossimo gir
 
 ### 25.8 Cosa resta
 
-1. **Togliere `continue-on-error: true`** dallo step Test di `.github/workflows/ci.yml` (riga 98), adesso che tutti e tre i sistemi sono verdi: così un test rosso fa diventare rossa la run. Va aggiornato anche il commento sopra lo step, che parla ancora dei "17 known failures". Decisione dell'owner.
-2. **Tenere d'occhio** `tempo_tapper_flash_repaints_the_pad` e `record_lead::lead_fix_modes_*`, che sono stati instabili: se tornano rossi, i loro messaggi dicono perché (§25.4).
-3. **Funzioni chieste dall'owner:** un vocal rack che mixa la voce da solo (catena di effetti impostata in automatico), il mix assistant, un server MCP completo per il controllo da AI. Costruire su quello che esiste: `mix_assistant`, `ai_control` (MCP, `lemon_*` tools), Master Assistant, `vocal/` (motore WORLD in `tools/vocal-engine`), ML Patch.
-4. **Pulizia facoltativa:** il workflow `release.yml` ereditato da ML risulta sempre "skipped" e si può disattivare (§20).
+1. **Togliere `continue-on-error: true` dallo step Test** — fatto l'8 dicembre 2026 (commit `1b51344d`): lo step di `.github/workflows/ci.yml` non è più non bloccante, quindi un test rosso fa diventare rossa la run, e il commento sopra lo step non parla più dei "17 known failures".
+2. **Test instabili resi deterministici** — fatto l'8 dicembre 2026, ora che lo step Test blocca: `tempo_tapper_flash_repaints_the_pad` e `record_lead::lead_fix_modes_*` (commit `f2cbcd3c`), `remote_fader_and_container_levels_record_in_smart_mode` e `smart_plugin_recording_does_not_also_write_pattern_controls` (commit `c45a0718`). Aspettavano tutti, entro un timeout, che il dispositivo audio riportasse un errore oppure accettavano `playing() || take_error().is_some()`: nei build di test il dispositivo che non si apre suona su quello simulato (`device.rs`), quindi l'errore non arrivava mai e il timeout veniva speso per intero, con la corsa fra il riporto e la misura. Ora pretendono lo stato che il dispositivo simulato garantisce, senza attese. Anche `app::tests::studio_rack_keeps_pitch_knobs_and_inline_graph_targets` (commit `14a51fd3`) aspettava lo stesso errore e poi chiamava `pretend_playing()`, che lascia la posizione a metà: lo Stop che segue leggeva `tick()` 51.03 invece di 0, circa una volta su otto run della suite completa. Ora anche lui pretende che il pulsante avvii la riproduzione, senza attese. Verifica: 60 su 60 ripetizioni della prima coppia, 60 su 60 della seconda, 30 su 30 del rack, e dopo la correzione del rack 6 run della suite completa con 1834 test verdi e 0 falliti ciascuna.
+3. **Drop sul header: file e preferenza condivisi** — fatto l'8 dicembre 2026 (commit `63943182`): `default_header_sample_is_playable_and_records_midi_on_its_lane` falliva circa una volta su quattro run della suite completa, su `header_instrument` (`None` invece di `Some(0)`), cioè il drop non creava la corsia. Due cause, tutte e due di isolamento in `playlist_tracks/drops.rs`: `wav()` scriveva sempre lo stesso `header-drop-test.wav` nella cartella utente, e quattro test del modulo lo troncavano a vicenda mentre un altro lo leggeva; e `playlist_header_audio_drop` (`KEY`) è una impostazione di programma, che più test del modulo scrivevano mentre un altro la leggeva. Ora ogni `wav()` ha il suo file, nella cartella temporanea (prima ne restava uno per run nella cartella utente), e i cinque test del modulo si passano un mutex `MODE`. Verifica: 8 run della suite completa, 0 fallimenti di quel test (prima 1 su 4), più 25 run del solo modulo. Windows e Linux non provati.
+4. **Funzioni chieste dall'owner:** un vocal rack che mixa la voce da solo (catena di effetti impostata in automatico), il mix assistant, un server MCP completo per il controllo da AI. Costruire su quello che esiste: `mix_assistant`, `ai_control` (MCP, `lemon_*` tools), Master Assistant, `vocal/` (motore WORLD in `tools/vocal-engine`), ML Patch.
+5. **Pulizia facoltativa:** il workflow `release.yml` ereditato da ML risulta sempre "skipped" e si può disattivare (§20).
 
 ### 25.9 Release
 
