@@ -233,7 +233,6 @@ mod tests {
         static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n=N.fetch_add(1,std::sync::atomic::Ordering::Relaxed);
         let path=std::env::temp_dir().join(format!("header-drop-test-{}-{n}.wav",std::process::id()));
-        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(),48000,&[0.1;9600]).unwrap();
         path
     }
@@ -241,7 +240,7 @@ mod tests {
     fn header_sources_batch_select_audio_role_and_reopen() {
         let _mode=MODE.lock().unwrap_or_else(|e|e.into_inner());
         let _lock=crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e|e.into_inner());
-        let first=wav();let second=first.with_file_name(format!("{}-second.wav",first.file_stem().unwrap().to_string_lossy()));std::fs::copy(&first,&second).unwrap();
+        let first=wav();let second=first.with_extension("second.wav");std::fs::copy(&first,&second).unwrap();
         let paths:Vec<String>=[first,second].iter().map(|p|p.to_string_lossy().into_owned()).collect();
         for attached_view in [false,true]{
             let mut a=app();if attached_view{attached::toggle(&mut a);}

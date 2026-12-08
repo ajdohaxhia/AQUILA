@@ -1321,8 +1321,7 @@ mod tests {
         crate::mixer_recording::flag(Opt::WaitFilter, true);
         app.state.rec.waiting = true;
         app.record_plugin_param(key, 0, 0.4);
-        // A test build with no audio output plays on the simulated device (`device.rs`), so the playback the input
-        // starts is the one the thread keeps: it cannot stop it a moment later.
+        // A test build with no audio output plays on the simulated device (`device.rs`), so playback really starts.
         assert!(!app.state.rec.waiting && app.transport.playing(),
             "remote plugin automation must release Start on input");
         app.transport.stop();

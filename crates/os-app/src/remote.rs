@@ -981,8 +981,7 @@ mod tests {
             app.smart_record_value(os_model::target::TEMPO, "Tempo".into(), f64::NAN);
             assert!(app.state.rec.waiting, "invalid input must not start playback");
             app.remote_set(target, 0.5);
-            // A test build with no audio output plays on the simulated device (`device.rs`), so the playback the
-            // input starts is the one the thread keeps: it cannot stop it a moment later.
+            // A test build with no audio output plays on the simulated device (`device.rs`), so playback really starts.
             assert!(!app.state.rec.waiting && app.transport.playing(),
                 "remote automation must release Start on input");
         }

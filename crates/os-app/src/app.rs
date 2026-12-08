@@ -22383,10 +22383,8 @@ mod tests {
             app.act(Action::Tapper(crate::tapper::TapAct::Pad));
             app.state.tapper.test_time = Some(1.5);
             app.act(Action::Tapper(crate::tapper::TapAct::Pad));
-            frame(&mut app, &mut a, None);
-            let _ = app.take_damage();
-            // A test tap records its click and opens no device (`tapper.rs`), so no report of one can arrive after
-            // this point and change what is painted between the two frames: one tick settles the pad.
+            // A test tap records its click and opens no device (`tapper.rs`), so no report of one can arrive and
+            // change what is painted between the two frames: the tick settles the pad.
             app.tick();
             assert_eq!(app.transport.take_error(), None, "the taps need no audio device");
             frame(&mut app, &mut a, None);
@@ -25715,8 +25713,7 @@ mod tests {
         crate::patterns::pat_mut(&mut app.state, 1).notes.clear();
         app.act(Action::RackSpeaker);
         // A test build with no audio output plays on the simulated device (`device.rs`), so the button starts a
-        // playback the thread keeps: it cannot stop it a moment later and leave the position half way, which the Stop
-        // below then read as 51.0303 instead of 0.
+        // playback the thread keeps: it cannot stop it a moment later and leave the position at 51.0303.
         assert_eq!(app.transport.state(), TransportState::Playing, "{:?}", app.state.message);
         app.playback_damage();
         frame(&mut app, &mut canvas, None);
