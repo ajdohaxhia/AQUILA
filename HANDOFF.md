@@ -694,7 +694,7 @@ List them with `git diff --name-only --diff-filter=U` and `grep -c '^<<<<<<< '`.
 5. `grep -rn michaellanemusic crates/os-app/src` → only test refusals and the PayPal link allowed.
 6. Commit "Merge ML Studio v2026.11.16.4 into AQUILA" (end with `Co-Authored-By:` line), **only after the user confirms**.
 7. Push to `ade` (michael-lane and main), check CI (`gh run list -R ajdohaxhia/AQUILA`). Step "Test" gates the run now (no continue-on-error): a red test turns CI red, so a green run means the tests passed.
-8. When green: `gh workflow run aquila-release.yml -R ajdohaxhia/AQUILA --ref michael-lane` → tag aquila-v2026.11.16.4. Update README version line.
+8. When green: `gh workflow run aquila-release.yml -R ajdohaxhia/AQUILA --ref michael-lane -f version=2026.11.16.4` → tag aquila-v2026.11.16.4. Update README version line. (The version is required since 11 December 2026, §25.9.)
 
 ### Do not
 - `rm -rf` on /Volumes/aquilabuild (leave removals to the user; use new dirs).
@@ -738,7 +738,7 @@ List them with `git diff --name-only --diff-filter=U` and `grep -c '^<<<<<<< '`.
 - Published with Windows zip, Linux tar.gz and SHA256SUMS. **macOS Apple silicon and Intel are missing**: in both release runs (44355216614, 44367306285) the macOS jobs were cancelled while waiting for a GitHub runner (no logs, capacity problem, not code).
 - To finish: re-run only the failed jobs, which also re-runs Publish (it uploads with `--clobber` and rewrites the notes):
   `gh run rerun 44367306285 --failed -R ajdohaxhia/AQUILA`
-  or a fresh `gh workflow run aquila-release.yml -R ajdohaxhia/AQUILA --ref michael-lane`. Check afterwards that the release lists 4 files plus SHA256SUMS.
+  or a fresh `gh workflow run aquila-release.yml -R ajdohaxhia/AQUILA --ref michael-lane -f version=2026.11.17.3` (the version is required since 11 December 2026, §25.9). Check afterwards that the release lists 4 files plus SHA256SUMS.
 - The Linux build now needs glibc 2.39 (Ubuntu 24.04+), because GCC 11 on 22.04 rejects ML's NAM engine C++. README says so.
 
 ### Parents
@@ -746,7 +746,7 @@ List them with `git diff --name-only --diff-filter=U` and `grep -c '^<<<<<<< '`.
 - **Lemon Studio: `upstream/main` has 94 new commits** not merged yet. Merge as in section 19; Lemon's multi-output and solo-by-id remain incompatible with AQUILA's ML-based design and are left out (revert those parts, keep the rest).
 
 ### Tools
-- `packaging/release-when-green.sh [commit] [version]`: waits for that commit's CI run, starts aquila-release.yml only if green. Keeps the Mac awake (`caffeinate`) and survives network errors. Log it with `nohup ... > /Users/ade/aqbuild/release-when-green.log 2>&1 &`.
+- `packaging/release-when-green.sh [commit] <version>`: waits for that commit's CI run, starts aquila-release.yml only if green. The version is required (e.g. `2026.12.8.1`); without it the script exits with 2. Keeps the Mac awake (`caffeinate`) and survives network errors. Log it with `nohup ... > /Users/ade/aqbuild/release-when-green.log 2>&1 &`.
 - Local build/tests: copy to `/Users/ade/aqbuild/tree` (section 18 command). `/Users/ade/aqbuild/mlfails.txt` = failures on clean ML 17.3; `fails3.txt` = AQUILA's after the Lemon merge (56, none caused by merges). `/Users/ade/aqbuild/ml173` and `pre` are scratch trees and can be deleted.
 - Windows-only code can't be compiled on the Mac: after a merge, grep struct literals (`ChannelInfo {`, `NoteLevels {`, `SlotPlugin {`, `Spec {`) and every plugin `match cmd` for new fields/variants before pushing.
 - The ML-inherited workflow `release.yml` ("Release", scheduled) always shows "skipped" in AQUILA; it is harmless and can be disabled.
@@ -937,7 +937,7 @@ cargo test -p os-app --lib --locked --offline <filtro>
 - Run `45890018739` e `45893023913`: cancellate (la prima per E0583, la seconda superata dai fix).
 - Run `45894457693`: lanciata su `0449b8ec`; `45893023913` era quella seguita dal watcher `/Users/ade/aqbuild/auto-release.sh`, ora cancellata, quindi nessuna release e' partita.
 - Lo step `Test` della CI era `continue-on-error: true`: Build/Bundle erano i soli passi che facevano fallire la run, quindi i fallimenti noti non rendevano rossa la CI. Dall'8 dicembre 2026 lo step non e' piu' non bloccante (§25.8.1): un test rosso fa rossa la run.
-- Release `aquila-release.yml` **non ancora lanciata**: va dispatchata con `-f version=2026.11.26.1 -f publish=true` solo dopo una CI verde sul commit che si vuole pubblicare (`gh workflow run aquila-release.yml --ref michael-lane -R ajdohaxhia/AQUILA ...`).
+- Release `aquila-release.yml` **non ancora lanciata**: va dispatchata con `-f version=2026.11.26.1 -f publish=true` solo dopo una CI verde sul commit che si vuole pubblicare (`gh workflow run aquila-release.yml --ref michael-lane -R ajdohaxhia/AQUILA -f version=2026.11.26.1 -f publish=true`; dal 11 dicembre 2026 la versione e' obbligatoria, §25.9).
 
 ### 24.5 I sei `project_plugins::tests` rimasti rossi (2026-11-26)
 
