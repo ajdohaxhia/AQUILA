@@ -6,9 +6,9 @@
 # Waits for the CI run of a commit on GitHub and, only if it ends green, starts the AQUILA release workflow
 # (.github/workflows/aquila-release.yml). Needs the GitHub CLI (`gh`), logged in with access to the repository.
 #
-# Usage: packaging/release-when-green.sh [commit] [version]
+# Usage: packaging/release-when-green.sh [commit] <version>
 #   commit   the commit whose CI run decides (default: the local HEAD, which must be pushed)
-#   version  e.g. 2026.11.17.3 (default: the tag in packaging/github-release.json, as the workflow reads it)
+#   version  e.g. 2026.12.8.1 (required: the release workflow takes no default any more)
 #
 # Environment: REPO (default ajdohaxhia/AQUILA), REF (branch the release builds, default michael-lane),
 # POLL (seconds between checks, default 60), WAIT_START (seconds to wait for a run, default 600), CI_RUN_ID (optional exact run).
@@ -29,6 +29,7 @@ VERSION="${2:-}"
 say() { printf '[%s] %s\n' "$(date '+%H:%M:%S')" "$*"; }
 
 command -v gh >/dev/null || { echo "gh (GitHub CLI) is required" >&2; exit 2; }
+[ -n "$VERSION" ] || { echo "A release version is required: $0 [commit] <version>" >&2; exit 2; }
 
 # The CI run for this commit (the newest, if it ran more than once).
 run_id="${CI_RUN_ID:-}"
@@ -70,9 +71,7 @@ if [ "$conclusion" != "success" ]; then
   exit 1
 fi
 
-say "CI is green. Starting the AQUILA release from $REF${VERSION:+ (version $VERSION)}."
-args=(workflow run aquila-release.yml -R "$REPO" --ref "$REF" -f "expected_sha=$SHA")
-[ -n "$VERSION" ] && args+=(-f "version=$VERSION")
-gh "${args[@]}"
+say "CI is green. Starting the AQUILA release from $REF (version $VERSION)."
+gh workflow run aquila-release.yml -R "$REPO" --ref "$REF" -f "expected_sha=$SHA" -f "version=$VERSION"
 sleep 10
 gh run list -R "$REPO" --workflow aquila-release.yml -L 1

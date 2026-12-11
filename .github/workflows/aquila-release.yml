@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Version, e.g. 2026.11.13.3 (empty = the one in packaging/github-release.json)
+        description: Version, e.g. 2026.12.8.1 (required unless a tag aquila-v<version> started the run)
         type: string
         default: ''
       expected_sha:
@@ -53,7 +53,11 @@ jobs:
           fi
           v="$INPUT"
           case "$GITHUB_REF" in refs/tags/aquila-v*) v="${GITHUB_REF#refs/tags/aquila-v}" ;; esac
-          [ -n "$v" ] || v=$(python3 -c "import json;print(json.load(open('packaging/github-release.json'))['tag'].lstrip('v'))")
+          # No fallback to packaging/github-release.json: its tag names an older build, not this one.
+          if [[ -z "$v" ]]; then
+            echo "::error::No release version. Pass version, e.g. 2026.12.8.1, or push a tag aquila-v<version>."
+            exit 1
+          fi
           if [[ ! "$v" =~ ^[0-9]+(\.[0-9]+){2,3}$ ]]; then
             echo "::error::Invalid AQUILA release version."
             exit 1
