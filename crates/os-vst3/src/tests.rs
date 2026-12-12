@@ -906,6 +906,26 @@ mod separate {
         assert!(p.queue.iter().all(|n| n.time == 0));
     }
 
+    /// Issue #494: Stop ends every note the plug-in holds, each by its own note id: two notes of one key held get a
+    /// note off each (one off by id would leave the other voice sounding), and a second reset adds none.
+    #[test]
+    fn stop_ends_each_held_note_by_its_id() {
+        let probe = Arc::new(Probe::default());
+        let (_m, mut p) = instance(&probe);
+        assert!(p.activate(48000));
+        // As when blocks delivered two notes on 60 (the mock takes no notes).
+        let on = |key| Note { time: 0, kind: NoteKind::On, key, velocity: 1.0, ch: 0 };
+        let ids: Vec<i32> = (0..2).map(|_| unsafe { p.note_ids.event(on(60)).unwrap().event.note_on.note_id }).collect();
+        p.ledger.start(60, -1);
+        p.ledger.start(60, -1);
+        Instrument::reset(&mut p);
+        Instrument::reset(&mut p);
+        assert_eq!(p.queue.iter().filter(|n| n.kind == NoteKind::Off && n.key == 60).count(), 2);
+        let queue = std::mem::take(&mut p.queue);
+        let sent: Vec<i32> = queue.into_iter().map(|n| unsafe { p.note_ids.event(n).unwrap().event.note_off.note_id }).collect();
+        assert_eq!(sent, ids);
+    }
+
     /// Context menus (spec §9): the plug-in's side of `IComponentHandler3` and `IContextMenu`, as the test plug-in's
     /// editor would call them.
     mod menus {
@@ -1568,7 +1588,7 @@ fn installed_instrument_releases_notes_without_editor() {
 
 #[test]
 fn released_notes_keep_their_matching_ids() {
-    let mut ids=NoteIds{ids:[-1;128],next:0,active:Vec::with_capacity(128),chs:[0;128]};
+    let mut ids=NoteIds::new();
     let note=|kind,key|Note{time:17,kind,key,ch:0,velocity:0.8};
     let a=ids.event(note(NoteKind::On,60)).unwrap();
     let b=ids.event(note(NoteKind::On,60)).unwrap();
@@ -1578,11 +1598,11 @@ fn released_notes_keep_their_matching_ids() {
     let tune=ids.event(note(NoteKind::Tune,60)).unwrap();
     assert_eq!(unsafe{tune.event.note_expression_value.note_id},b);
     let mut ended=Vec::new();
-    while let Some(e)=ids.event(note(NoteKind::Off,60)){assert_eq!(e.sample_offset,17);ended.push(unsafe{e.event.note_off.note_id});}
+    for _ in 0..2 {let e=ids.event(note(NoteKind::Off,60)).unwrap();assert_eq!(e.sample_offset,17);ended.push(unsafe{e.event.note_off.note_id});}
     ended.sort();assert_eq!(ended,vec![a,b]);
-    assert!(ids.event(note(NoteKind::Tune,60)).is_none());
+    assert!(ids.event(note(NoteKind::Tune,60)).is_none(),"AQUILA sends no tuning once the key is released");
     let other=ids.event(note(NoteKind::Off,64)).unwrap();assert_eq!(unsafe{other.event.note_off.note_id},c);
-    assert!(ids.active.is_empty());
+    assert_eq!(ids.held(60),0);
     let d=ids.event(note(NoteKind::On,60)).unwrap();let off=ids.event(note(NoteKind::Off,60)).unwrap();
     assert_eq!(unsafe{d.event.note_on.note_id},unsafe{off.event.note_off.note_id});
 }
@@ -1666,7 +1686,7 @@ fn mpe_installed_instrument_pitch_and_release() {
 /// the same one.
 #[test]
 fn notes_go_on_their_midi_channel() {
-    let mut ids = NoteIds { ids: [-1; 128], next: 0, active: Vec::new(), chs: [0; 128] };
+    let mut ids = NoteIds::new();
     let on = ids.event(Note { time: 0, kind: NoteKind::On, key: 60, velocity: 1.0, ch: 3 }).expect("on");
     let off = ids.event(Note { time: 0, kind: NoteKind::Off, key: 60, velocity: 0.0, ch: 0 }).expect("off");
     let plain = ids.event(Note { time: 0, kind: NoteKind::On, key: 62, velocity: 1.0, ch: 0 }).expect("on");
@@ -1696,4 +1716,45 @@ fn notes_among_output_events() {
     let got: Vec<_> = notes_of(&list.get().take()).map(|n| (n.offset, n.key, n.channel, n.on, n.velocity)).collect();
     assert_eq!(got, [(2, 60, 3, true, 0.5), (6, 64, 3, false, 0.0), (9, 60, 3, false, 0.0)]);
     assert!(list.get().take().is_empty());
+}
+
+/// Issue #494: a note off carries the note id of its note on, so the plug-in ends that voice (Kontakt matches releases
+/// by id). Two notes of one key end oldest first; a note off with nothing held of its key ends the pitch (id -1); a
+/// tuning reaches the key's latest note, also after its note off.
+#[test]
+fn note_offs_carry_their_note_ons_id() {
+    let mut ids = NoteIds::new();
+    let mut ev = |kind, key, ch| ids.event(Note { time: 0, kind, key, velocity: if kind == NoteKind::Tune { 2.0 } else { 1.0 }, ch }).expect("event");
+    let on_id = |e: Event| unsafe { e.event.note_on.note_id };
+    let off = |e: Event| unsafe { (e.event.note_off.note_id, e.event.note_off.channel) };
+    let a = on_id(ev(NoteKind::On, 60, 2));
+    let b = on_id(ev(NoteKind::On, 60, 5));
+    let c = on_id(ev(NoteKind::On, 64, 0));
+    assert!(a != b && b != c && a >= 0);
+    assert_eq!(off(ev(NoteKind::Off, 64, 0)), (c, 0));
+    assert_eq!(off(ev(NoteKind::Off, 60, 0)), (a, 2), "the oldest of the key, on its own channel");
+    let t = ev(NoteKind::Tune, 60, 0);
+    assert_eq!(unsafe { t.event.note_expression_value.note_id }, b);
+    assert_eq!(off(ev(NoteKind::Off, 60, 0)), (b, 5));
+    assert_eq!(off(ev(NoteKind::Off, 60, 0)), (-1, 5), "nothing held: the pitch");
+    // AQUILA keeps no tuning for a released note: the key has none held, so no tuning event.
+    let t = Note { time: 0, kind: NoteKind::Tune, key: 60, velocity: 2.0, ch: 0 };
+    assert!(ids.event(t).is_none(), "no tuning once the key is released");
+}
+
+/// Past the notes kept per key the oldest is forgotten: its note off ends the pitch, the others keep their ids.
+#[test]
+fn note_ids_past_the_per_key_store() {
+    let mut ids = NoteIds::new();
+    let mut ons = Vec::new();
+    for _ in 0..HELD_PER_KEY + 1 {
+        let e = ids.event(Note { time: 0, kind: NoteKind::On, key: 50, velocity: 1.0, ch: 0 }).unwrap();
+        ons.push(unsafe { e.event.note_on.note_id });
+    }
+    assert_eq!(ids.held(50), HELD_PER_KEY);
+    let mut offs: Vec<i32> = (0..HELD_PER_KEY + 1)
+        .map(|_| unsafe { ids.event(Note { time: 0, kind: NoteKind::Off, key: 50, velocity: 0.0, ch: 0 }).unwrap().event.note_off.note_id })
+        .collect();
+    assert_eq!(offs.pop(), Some(-1));
+    assert_eq!(offs, ons[1..]);
 }

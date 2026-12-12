@@ -1292,3 +1292,26 @@ Dopo il merge del §26 (`7ceec2c3`) sono arrivati 7 commit su `upstream/main`, f
 ### Commit
 
 Merge committato su `michael-lane` con i genitori `7e88ea07` (AQUILA) e `af041242` (upstream/main), messaggio "Merge Lemon Studio upstream af041242 into AQUILA".
+
+## 28. Merge Lemon upstream/main 6fae274b (4 commit) — 2026-12-12
+
+Dopo §27 sono arrivati 4 commit su `upstream/main`, fino a `6fae274b` (merge PR #510): #494 (un note off VST3 porta l'id del suo note on), #507 (un engine sovraccarico lascia passare Stop e la chiusura dell'app; un pattern in loop chiude i suoi step a ogni passata).
+
+### Conflitti e scelte
+
+4 file in conflitto (`engine/notes.rs`, `transport.rs`, `os-vst3/src/lib.rs`, `os-vst3/src/tests.rs`), risolti a mano; 0 marcatori residui.
+
+- **`engine/notes.rs`**: la `Voice` di AQUILA tiene `restart` e `level_glides`; aggiunto il campo `step: !e.long` di Lemon. Il resto (coda `step_keys`, nota chiusa quando il pool è pieno) è entrato pulito.
+- **`transport.rs`**: resta la chiamata AQUILA `e.next_device_tick(extra_width)` per l'uscita multicanale; preso il limite `frames * w < want` di Lemon, con il suo commento su #507.
+- **`os-vst3/src/lib.rs`**: presa la `NoteIds::new()` di Lemon con `held`/`count` (memoria fissa per chiave, nessuna allocazione sul thread audio) e tolto il vettore `active` di AQUILA. Un note off ora esce con l'id del suo note on e, senza note tenute per quella chiave, con id -1; prima AQUILA restituiva `None` e chiudeva la nota tenuta più recente. Preso anche il `reset()` di Lemon: un off per ogni nota tenuta, ognuno col suo id. AQUILA conserva però il suo comportamento sul Tune: dopo un off l'id della chiave passa alla nota tenuta più recente e, quando non ne restano, torna -1, quindi un Tune dopo la release non esce.
+- **`os-vst3/src/tests.rs`**: `released_notes_keep_their_matching_ids` tiene l'attesa AQUILA (dopo la release un `Tune` non esce), il ciclo degli off è limitato a 2 e il controllo finale è `held(60) == 0` invece di `active.is_empty()`. In `note_offs_carry_their_note_ons_id` di Lemon cambia solo l'ultima attesa: il Tune dopo la release non esce, mentre quello verso la nota ancora tenuta resta. Gli altri test nuovi (`note_ids_past_the_per_key_store`, `stop_ends_each_held_note_by_its_id`) passano senza modifiche.
+
+### Verifiche
+
+- `cargo check -p os-engine -p os-session -p os-vst3 --all-targets --locked --offline`: 0 errori.
+- Test mirati: `engine::notes::tests` 19 passati; `an_overloaded_fill_returns` ok; i 4 test `note_` di `os-vst3` ok; `released_notes_keep_their_matching_ids` ok. Dopo il ripristino del Tune gli stessi 5 test di `os-vst3` sono ripassati.
+- Suite completa del workspace (`cargo test --workspace --locked --offline --no-fail-fast`): **3886 passati, 0 falliti, 170 ignorati**, 103 suite, EXIT=0 (`/Users/ade/aqbuild/full-merge2.log`).
+
+### Commit
+
+Merge su `michael-lane` con i genitori `9bff40c8` (AQUILA) e `6fae274b` (upstream/main), messaggio "Merge Lemon Studio main into AQUILA".
