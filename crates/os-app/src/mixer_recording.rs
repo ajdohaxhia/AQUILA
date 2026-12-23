@@ -460,7 +460,7 @@ mod tests {
         let _lock=crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e|e.into_inner());
 <<<<<<< HEAD
         let mut app=App::new(None);app.state.session.project=crate::locked::Locked::new(crate::app::test_project());app.state.session.project.tempo=Some(120.);app.state.tempo=120.;
-        app.state.playlist.range=Some((0,192));flag(Opt::Loop,true);
+        app.state.session.project.playlist_loop =Some((0,192));flag(Opt::Loop,true);
         app.set_mixer_input(1,Some(Input{device:"Test ASIO".into(),asio:true,first:0,stereo:false}));
         app.prepare_mixer_take().unwrap();app.transport.pretend_at(0.,true);app.transport.pretend_seconds(0.);app.one_click_tick();
         for _ in 0..80 {crate::capture::push_inputs(true,600,|_,_|0.25);}
@@ -474,7 +474,7 @@ mod tests {
         assert!(app.audio_rec.is_none(),"{:?}",app.state.message);
 ||||||| 1e1823b5
         let mut app=App::new(None);app.state.project=crate::app::test_project();app.state.project.tempo=Some(120.);app.state.tempo=120.;
-        app.state.playlist.range=Some((0,192));flag(Opt::Loop,true);
+        app.state.session.project.playlist_loop =Some((0,192));flag(Opt::Loop,true);
         app.set_mixer_input(1,Some(Input{device:"Test ASIO".into(),asio:true,first:0,stereo:false}));
         app.prepare_mixer_take().unwrap();app.transport.pretend_at(0.,true);app.transport.pretend_seconds(0.);app.one_click_tick();
         for _ in 0..80 {crate::capture::push_inputs(true,600,|_,_|0.25);}

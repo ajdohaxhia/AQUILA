@@ -219,7 +219,7 @@ fn routing(
             if ui.add_sized([92.0, 21.0], egui::DragValue::new(&mut note).range(0..=127)
                 .custom_formatter(|note, _| piano_roll_note(note as u8))
                 .custom_parser(|text| text.split_whitespace().next()?.parse().ok()))
-                .on_hover_text("MIDI note number and its key in the ML Studio Piano Roll. Click or drag to change the note.")
+                .on_hover_text("MIDI note number and its key in the Piano Roll. Click or drag to change the note.")
                 .changed()
             {
                 actions.push(GuiAction::PadEdit(index, Edit::Note(note)));

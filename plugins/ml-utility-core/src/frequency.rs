@@ -1,13 +1,7 @@
-<<<<<<< HEAD
 // Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-// Rust adaptation of Signalsmith Hilbert IIR, Geraint Luff / Signalsmith Audio, 0BSD.
-||||||| 1e1823b5
-// Rust adaptation of Signalsmith Hilbert IIR, Geraint Luff / Signalsmith Audio, 0BSD.
-=======
->>>>>>> ml-new
 use crate::*;
 use os_dsp::frequency_shift::Hilbert;
 pub type FrequencyShift = Fx<Shifter>;
@@ -41,11 +35,7 @@ fn targets(p: &FxParams) -> [f64; 4] {
 struct Panel;
 impl Extension for Panel {
     fn paint(&self, c: &mut Canvas, model: &dyn lemon_small_fx::view::Model) {
-        if !os_plugkit::visibility::stock_dsp_controls() {
-            return;
-        }
-        if !os_plugkit::visibility::stock_signal_visuals() {
-            text(c, 16., 178., "Opposite shifts left and right in reverse directions.");
+        if !os_plugkit::visibility::stock_dsp_controls() || !os_plugkit::visibility::stock_signal_visuals() {
             return;
         }
         use os_ui::{Color, Font, Rect, kit::lemon};

@@ -821,7 +821,7 @@ pub static RISER: Spec = Spec {
     about: "ML Riser. Based on NULL Riser by Christos Koulaxizis (MIT).",
     settings: &[Setting { id: "intensity", name: "Intensity", range: (0, 100), start: 0, magnet: None }],
     studio_settings: 1,
-    version: None, any_version: false, fields: &[], tail: &[],
+    version: None, any_version: false, fields: &[], tail: &[], blank: None, locate: None,
     size: (560, 270),
     cards: &[Card { x0: 16., x1: 206., y0: 28., y1: 200., heading: "INTENSITY" }],
     controls: &[Control::Knob { id: "intensity", cx: 111., cy: 106., r: 46., caption: "", bipolar: false }],

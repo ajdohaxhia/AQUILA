@@ -345,9 +345,9 @@ impl Logic {
         if btn == Btn::Left && let Some((text, x, y)) = self.shared.extension.as_ref().and_then(|e| e.text_input(x, y)) {
             return vec![Act::ExtensionText(text, x, y)];
         }
-        if btn==Btn::Left && let Some(r)=view::mode_tab(self.spec).filter(|r|r.contains(x,y)) {
-            self.view.advanced=x>=r.cx();
-            return vec![Act::Repaint]
+        if btn == Btn::Left && let Some(tab) = view::mode_tab(self.spec).filter(|r| r.contains(x, y)) {
+            self.view.simple = x < tab.cx();
+            return vec![Act::Repaint];
         }
         if self.shared.extension.as_ref().is_some_and(|e| e.pointer_down(x, y, btn, m, dbl, self.context.as_ref())) {
             return vec![Act::Repaint];
@@ -536,10 +536,10 @@ impl Logic {
     pub fn paint(&mut self, c: &mut os_ui::Canvas, palette: &os_theme::Palette) {
         let hint = if self.hosted { String::new() } else { self.hint.clone() };
         let mode = view::mode_tab(self.spec);
-        if let Some(r)=mode.filter(|_|!self.view.advanced) {
-            self.hits=view::normal(self.spec,c,palette,&self.vals,&self.view);
-            view::draw_mode(c,r,false);
-            return
+        if let Some(tab) = mode.filter(|_| self.view.simple) {
+            self.hits = view::simple(self.spec, c, palette, &self.vals, &self.view);
+            view::draw_mode(c, tab, true);
+            return;
         }
         if let Some(hits) = self.shared.extension.as_ref().and_then(|e| e.render(c, &self.vals, &self.view, &hint)) {
             self.hits = hits;
@@ -558,7 +558,9 @@ impl Logic {
             extension.paint(c, &self.vals);
             extension.parameter_hits(&mut self.hits);
         }
-        if let Some(r)=mode {view::draw_mode(c,r,true);}
+        if let Some(tab) = mode {
+            view::draw_mode(c, tab, false);
+        }
     }
 }
 
@@ -1169,12 +1171,6 @@ mod tests {
 
     fn logic(spec: &'static Spec) -> Logic {
         let mut l = Logic::new(spec, Arc::new(FxParams::new(spec)), Arc::new(Shared::default()), None);
-        assert!(!l.view.advanced);
-        if let Some(tab) = view::mode_tab(spec) {
-            paint(&mut l);
-            l.down(tab.cx()+10., tab.cy(), Btn::Left, Mods::default(), false);
-            assert!(l.view.advanced);
-        }
         paint(&mut l);
         l
     }
@@ -1215,6 +1211,33 @@ mod tests {
             assert!(restored == original && controls == targets, "{}", spec.name);
         }
         os_theme::set_current(&before);
+    }
+
+    /// An effect with a Simple page opens with every control; the page's own controls stay apart and inside, and turn
+    /// the same settings.
+    #[test]
+    fn the_simple_page_is_a_choice_and_turns_the_same_settings() {
+        let mut l = logic(chorus::SPEC);
+        let full: Vec<Target> = l.hits.iter().map(|h| h.t.clone()).collect();
+        let tab = view::mode_tab(chorus::SPEC).unwrap();
+        assert!(!l.view.simple && SPECS.iter().filter(|s| view::mode_tab(s).is_some()).count() == 1);
+        l.down(tab.x + 4.0, tab.cy(), Btn::Left, Mods::default(), false);
+        paint(&mut l);
+        assert!(l.view.simple && l.hits.len() < full.len());
+        let mut boxes: Vec<os_ui::Rect> = l.hits.iter().map(|h| h.r).collect();
+        boxes.push(tab);
+        for (i, a) in boxes.iter().enumerate() {
+            assert!(a.x >= 0.0 && a.y >= 0.0 && a.right() <= 502.0 && a.bottom() <= 292.0, "{a:?}");
+            let apart = |b: &os_ui::Rect| a.right() <= b.x || b.right() <= a.x || a.bottom() <= b.y || b.bottom() <= a.y;
+            assert!(boxes[i + 1..].iter().all(apart), "{a:?} overlaps");
+        }
+        let before = l.params.v(os_engine::effects::chorus::DEPTH);
+        let (x, y) = centre(&l, &Target::Knob("depth".into()));
+        l.wheel(x, y, 1.0, Mods::default());
+        assert!(l.params.v(os_engine::effects::chorus::DEPTH) > before);
+        l.down(tab.right() - 4.0, tab.cy(), Btn::Left, Mods::default(), false);
+        paint(&mut l);
+        assert_eq!(l.hits.iter().map(|h| h.t.clone()).collect::<Vec<_>>(), full);
     }
 
     #[test]

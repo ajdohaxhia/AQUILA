@@ -2500,7 +2500,14 @@ pub(crate) fn picker_source_len(s: &State, source: ClipSource) -> u32 {
 fn new_placement(s: &State, track: u16, tick: u32) -> Clip {
     let src = source_for(s, track);
     match s.playlist.brush.as_ref().filter(|b| b.source == src) {
-        Some(brush) => Clip { length: picker_source_len(s, src), muted: false, ..copy_placement(brush, track, tick) },
+        Some(brush) => {
+            let mut c = Clip { length: picker_source_len(s, src), muted: false, ..copy_placement(brush, track, tick) };
+            // A shortened pattern stops at its visible end, also when the pattern grows.
+            if matches!(src, ClipSource::Pattern(_)) && !s.playlist.brush_whole && c.window.is_none() {
+                c.window = Some((0.0, f64::from(c.length)));
+            }
+            c
+        }
         None => Clip { position: tick, track, ..fresh_clip(s, src, source_len(s, src)) },
     }
 }

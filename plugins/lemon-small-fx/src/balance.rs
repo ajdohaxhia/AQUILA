@@ -25,7 +25,7 @@ pub const SETTINGS: [Setting; dsp::PARAMS] = [
 /// `y1` are its last pixels.
 const CARDS: [Card; 3] = [
     Card { x0: 8.0, x1: 99.0, y0: 28.0, y1: 123.0, heading: "BALANCE" },
-    Card { x0: 106.0, x1: 181.0, y0: 28.0, y1: 123.0, heading: "GAIN" },
+    Card { x0: 106.0, x1: 181.0, y0: 28.0, y1: 123.0, heading: "OUTPUT" },
     Card { x0: 188.0, x1: 279.0, y0: 28.0, y1: 123.0, heading: "VOLUME" },
 ];
 

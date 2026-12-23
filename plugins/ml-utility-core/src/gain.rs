@@ -25,6 +25,8 @@ pub static SPEC: Spec = Spec {
     any_version: false,
     fields: &[],
     tail: &[],
+    blank: None,
+    locate: None,
     size: (240, 180),
     cards: &[Card {
         x0: 10.,

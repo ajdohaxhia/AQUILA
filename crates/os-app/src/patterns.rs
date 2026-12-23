@@ -389,7 +389,8 @@ pub fn select(s: &mut State, n: u16) {
     s.piano.dirty |= s.pattern != n;
     s.pattern = n;
     s.playlist.source = Some(ClipSource::Pattern(n));
-    s.playlist.placement_template = None;
+    s.playlist.brush = None;
+    s.playlist.brush_whole = false;
 }
 
 pub(crate) fn step(s: &mut State, delta: i32) {

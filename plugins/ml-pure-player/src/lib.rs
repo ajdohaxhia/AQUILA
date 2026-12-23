@@ -473,7 +473,7 @@ impl Plugin for PurePlayer {
 impl ClapPlugin for PurePlayer {
     const CLAP_ID: &'static str = "com.mlstudio.pureplayer";
     const CLAP_DESCRIPTION: Option<&'static str> =
-        Some("ML Studio SoundFont instrument powered by FluidSynth");
+        Some("SoundFont instrument powered by FluidSynth");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] = &[

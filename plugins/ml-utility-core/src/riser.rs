@@ -86,9 +86,6 @@ impl Extension for Panel {
                     c.fill_rect_gradient(Rect::new(rail.x, rail.y, rail.w * value, rail.h), ink, ink.shade(-0.4), 2.0);
                 }
             }
-        } else {
-            text(c, 228., 66., "Resonant high-pass sweep");
-            text(c, 228., 94., "Automate Intensity up, then drop to 0%.");
         }
         text(
             c,

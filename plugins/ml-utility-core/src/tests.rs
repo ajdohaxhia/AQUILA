@@ -116,7 +116,7 @@ fn riser_editor_drag_typed_reset_and_render() {
     let mut shared = Shared::default();
     shared.extension = Some(riser::BuildUp::default().panel(params.clone()));
     let mut logic = Logic::new(&specs::RISER, params.clone(), Arc::new(shared), None);
-    let output = std::path::PathBuf::from(std::env::var("ML_TOOLS_RENDER_DIR").unwrap());
+    let output = render_dir();
     for scale in [1., 1.5, 2.] {
         let mut canvas = Canvas::new((560. * scale) as u32, (270. * scale) as u32, scale).unwrap();
         logic.paint(&mut canvas, &os_theme::Palette::default());
@@ -481,6 +481,44 @@ fn parameter_text_and_stock_editor_renders() {
                 )
                 .unwrap();
         }
+    }
+}
+
+/// The Simple page's controls lie apart and inside, and its sliders turn the times in use: beats while the delay follows
+/// the tempo, else milliseconds.
+#[test]
+fn multiband_simple_page_turns_the_times_in_use() {
+    use lemon_small_fx::editor::{Btn, Logic, Mods};
+    use lemon_small_fx::view::{Target, mode_tab};
+    let params = Arc::new(FxParams::new(&specs::MULTIDELAY));
+    let mut logic = Logic::new(&specs::MULTIDELAY, params.clone(), Arc::new(Shared::default()), None);
+    let paint = |logic: &mut Logic, name: &str| {
+        let mut canvas = Canvas::new(760, 694, 1.).unwrap();
+        logic.paint(&mut canvas, &os_theme::Palette::default());
+        canvas.pixmap.save_png(render_dir().join(format!("ML Multiband Delay {name}.png"))).unwrap();
+    };
+    let tab = mode_tab(&specs::MULTIDELAY).unwrap();
+    paint(&mut logic, "full");
+    assert!(!logic.view.simple && logic.hits.iter().any(|h| h.t.id() == "low"));
+    logic.down(tab.x + 4., tab.cy(), Btn::Left, Mods::default(), false);
+    for (sync, id) in [(1, "mid_beat"), (0, "mid_time")] {
+        set(&params, 4, sync);
+        paint(&mut logic, if sync == 1 { "simple" } else { "simple free" });
+        assert!(logic.hits.iter().all(|h| h.t.id() != "low"));
+        for (i, a) in logic.hits.iter().enumerate() {
+            assert!(a.r.x >= 0. && a.r.right() <= 760. && a.r.bottom() <= 694., "{:?}", a.t);
+            let apart = |b: &lemon_small_fx::view::Hit| {
+                a.r.right() <= b.r.x || b.r.right() <= a.r.x || a.r.bottom() <= b.r.y || b.r.bottom() <= a.r.y
+            };
+            assert!(logic.hits[i + 1..].iter().all(apart), "{:?} overlaps", a.t);
+        }
+        let slider = logic.hits.iter().find(|h| matches!(&h.t, Target::Horizontal(k, _) if k == id)).unwrap().clone();
+        let k = specs::MULTIDELAY.index(id).unwrap();
+        let before = params.v(k);
+        logic.down(slider.r.cx(), slider.r.cy(), Btn::Left, Mods::default(), false);
+        logic.delta(200., 0., Mods::default());
+        logic.up(Btn::Left);
+        assert!(params.v(k) > before, "{id}");
     }
 }
 

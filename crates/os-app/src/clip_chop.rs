@@ -431,7 +431,7 @@ mod tests {
     #[test]
     fn slice_and_insert_space_key_and_menu() {
         let mut app = app();
-        app.state.playlist.range = Some((384, 576));
+        app.state.session.project.playlist_loop = Some((384, 576));
         let key = winit::keyboard::Key::Named(winit::keyboard::NamedKey::Insert);
         assert!(crate::playlist::key(&mut app, &key, true, true));
         assert_eq!(spans(&app), [(96, 384), (576, 1152)]);

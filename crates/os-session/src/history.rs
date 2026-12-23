@@ -61,11 +61,11 @@ pub const MIXER_TRACK_IO: &str = "Mixer track audio input / output";
 /// What a step changes, as it is on the other side of the step.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Snap {
-    /// Pattern `number`'s notes, control points and length (the piano roll, the step sequencer).
-    Pattern { number: u16, notes: Vec<Note>, controls: Vec<ControlPoint>, length: Option<u32>, loops: (Vec<(u16, u32)>, Option<u32>) },
+    /// Pattern `number`'s notes, control points, length, loops and MIDI warp pins (the piano roll, the step sequencer).
+    Pattern { number: u16, notes: Vec<Note>, controls: Vec<ControlPoint>, length: Option<u32>, loops: (Vec<(u16, u32)>, Option<u32>), midi_warp: Vec<u32> },
     /// The playlist (`playlist::capture`).
     Playlist(Box<crate::edit::playlist::Snapshot>),
-    ProjectMerge(Box<crate::project_merge::Snapshot>),
+
     /// Several of these in one step, put back last first ("Create automation clip": the playlist and the initial
     /// value).
     Several(Vec<Snap>),
@@ -463,11 +463,15 @@ pub fn settle(s: &mut crate::session::Session) {
 /// An edit of a pattern the interface made on it, step `i` holding the pattern as it was (`Snap::Pattern`), turned
 /// into the commands a client would apply for it: the pattern goes back as it was and `set_notes` and `set_pattern`
 /// bring it to what the edit made (with `set_controls` and `set_loops` for its events and loops), the step holding
-/// their undo. Left as it is when a note or a loop names a channel the rack has not.
+/// their undo. Left as it is when a note or a loop names a channel the rack has not, and when the edit changed the
+/// pattern's MIDI warp pins, which no command holds.
 fn pattern_to_commands(s: &mut crate::session::Session, i: usize) {
     use crate::control::command::{Command, NoteIn};
-    let Snap::Pattern { number, notes, controls, length, loops } = &s.history.steps[i].snap else { return };
+    let Snap::Pattern { number, notes, controls, length, loops, midi_warp } = &s.history.steps[i].snap else { return };
     let Some(p) = s.project.pattern(*number) else { return };
+    if p.midi_warp != *midi_warp {
+        return;
+    }
     let ids: std::collections::HashMap<u16, u32> = s.project.channels.iter().map(|c| (c.index, c.id.0)).collect();
     if p.id.is_none() || p.notes.iter().any(|n| ids.get(&n.channel).is_none_or(|&id| id == 0)) {
         return;
@@ -676,6 +680,7 @@ impl Snap {
             length: p.and_then(|p| p.length),
             // Its loops and loop mode (FL's loop edits are steps of this kind, `rack::loop_step`).
             loops: p.map_or((Vec::new(), None), |p| (p.loops.clone(), p.loop_mode)),
+            midi_warp: p.map(|p| p.midi_warp.clone()).unwrap_or_default(),
         }
     }
 
@@ -705,7 +710,8 @@ impl Snap {
     /// `rescale` for this.
     pub fn rescale(&mut self, from: u16, to: u16) {
         match self {
-            Snap::Pattern { notes, controls, length, .. } => {
+            Snap::Pattern { notes, controls, length, midi_warp, .. } => {
+                os_model::rescale_midi_warp(midi_warp, from, to);
                 notes.iter_mut().for_each(|n| n.rescale(from, to));
                 controls.iter_mut().for_each(|c| c.rescale(from, to));
                 *length = length.map(|l| os_model::rescale_length(l, from, to));
@@ -725,9 +731,9 @@ impl Snap {
     /// step sequencer and a piano roll edit in one pattern, undone and redone while another was shown, kept that one).
     pub fn put(self, s: &mut crate::session::Session) {
         match self {
-            Snap::Pattern { number, notes, controls, length, loops } => {
+            Snap::Pattern { number, notes, controls, length, loops, midi_warp } => {
                 let p = crate::edit::patterns::pat_mut(s, number);
-                (p.notes, p.controls, p.length) = (notes, controls, length);
+                (p.notes, p.controls, p.length, p.midi_warp) = (notes, controls, length, midi_warp);
                 (p.loops, p.loop_mode) = loops;
                 s.touched.notes = true;
             }
@@ -754,6 +760,30 @@ impl Snap {
 mod tests {
     use super::*;
 
+    /// A piano roll edit that moves the pattern's MIDI warp pins stays a pattern step (no command holds the pins), and
+    /// undo and redo bring pins and notes back together; the pins follow a new timebase.
+    #[test]
+    fn a_pattern_step_keeps_the_midi_warp() {
+        let mut s = crate::session::Session::for_tests();
+        let number = s.pattern;
+        {
+            let p = crate::edit::patterns::pat_mut(&mut s, number);
+            p.midi_warp = vec![0, 96, 192];
+        }
+        let snap = Snap::pattern(&s, number);
+        record(&mut s, STEP_EDIT, snap);
+        crate::edit::patterns::pat_mut(&mut s, number).midi_warp = vec![0, 120, 192];
+        settle(&mut s);
+        assert!(matches!(s.history.steps[0].snap, Snap::Pattern { .. }));
+        let warp = |s: &crate::session::Session| s.project.pattern(number).unwrap().midi_warp.clone();
+        undo_in(&mut s);
+        assert_eq!(warp(&s), [0, 96, 192]);
+        redo_in(&mut s);
+        assert_eq!(warp(&s), [0, 120, 192]);
+        rescale(&mut s, 96, 192);
+        let Snap::Pattern { midi_warp, .. } = &s.history.steps[0].snap else { panic!() };
+        assert_eq!(*midi_warp, [0, 192, 384]);
+    }
 
     fn entry(label: &str, shortcut: &'static str, enabled: bool) -> (String, &'static str, bool) {
         (label.into(), shortcut, enabled)

@@ -280,7 +280,6 @@ impl Logic {
         self.refresh_controls() || matches!(view::shown(&self.view), Shown::Part(_, 2..=4))
     }
 
-    /// An edit: the edited state becomes the plugin's at once and the audio thread plays it.
     /// Whether the host is to be told of edits made since the last call (host link `Edited`): once a drag is let go,
     /// so a drag is one edit.
     pub fn take_edit(&mut self) -> bool {
@@ -291,13 +290,13 @@ impl Logic {
         true
     }
 
+    /// An edit: the edited state becomes the plugin's at once and the audio thread plays it.
     fn commit(&mut self) {
         if self.params.edited(self.version, self.st.clone()) {
             self.made += 1;
+            self.controls.edited(&self.params.controls, self.drag.is_some(), |index| crate::automation::value(&self.st, index));
         } else {
             self.reload();
-        } else {
-            self.controls.edited(&self.params.controls, self.drag.is_some(), |index| crate::automation::value(&self.st, index));
         }
     }
 

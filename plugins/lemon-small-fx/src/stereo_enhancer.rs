@@ -37,7 +37,7 @@ const CARDS: [Card; 5] = [
     Card { x0: 90.0, x1: 255.0, y0: 28.0, y1: 115.0, heading: "PHASE OFFSET" },
     Card { x0: 262.0, x1: 333.0, y0: 28.0, y1: 115.0, heading: "INVERT" },
     Card { x0: 340.0, x1: 491.0, y0: 28.0, y1: 115.0, heading: "OUTPUT" },
-    Card { x0: 174.0, x1: 494.0, y0: 151.0, y1: 201.0, heading: "" },
+    Card { x0: 173.0, x1: 491.0, y0: 153.0, y1: 199.0, heading: "" },
 ];
 
 const CONTROLS: [Control; 7] = [
@@ -65,7 +65,7 @@ pub const SPEC: &Spec = &Spec {
     size: (500, 207),
     cards: &CARDS,
     controls: &CONTROLS,
-    display: Some(Display { r: Rect::new(176.0, 153.0, 316.0, 46.0), draw: routing }),
+    display: Some(Display { r: Rect::new(173.0, 153.0, 319.0, 47.0), draw: routing }),
     mark: Mark { x: 492.0, y: 135.0, anchor: 1.0, stacked: false },
     hint: Some(Rect::new(8.0, 124.0, 484.0, 22.0)),
     labels: &[],
@@ -75,29 +75,28 @@ pub const SPEC: &Spec = &Spec {
     rings: true,
 };
 
+/// How much of each input side (left) reaches each output side (right): the stronger, the brighter; an inverted path in
+/// orange.
 fn routing(c: &mut Canvas, r: Rect, values: &[i32]) {
     use os_theme::design::lemon::MAIN;
     use os_ui::kit::lemon::plug;
     if !os_plugkit::visibility::stock_signal_visuals() { return; }
     let [ll, rr, rl, lr] = dsp::gains(&settings(values).v);
-    let left = r.x + 60.0;
-    let right = r.right() - 146.0;
-    let ys = [r.y + 12.0, r.bottom() - 11.0];
+    let (left, right) = (r.x + 28.0, r.right() - 28.0);
+    let ys = [r.y + 13.0, r.bottom() - 13.0];
     let polarity = Color::rgb(0xf09f83);
     for (from, to, gain) in [(0, 0, ll), (1, 1, rr), (1, 0, rl), (0, 1, lr)] {
         let color = if gain < 0.0 { polarity } else { MAIN };
         let strength = gain.abs().min(1.0);
         c.line(left, ys[from], right, ys[to], 0.65 + strength * 1.3, color.with_alpha((28.0 + strength * 212.0) as u8));
     }
-    for (i, label) in ["L", "R"].iter().enumerate() {
-        c.text(Font::new(10).bold(), left - 14.0, ys[i] - 6.0, plug::DIM, label);
-        c.text(Font::new(10).bold(), right + 6.0, ys[i] - 6.0, plug::DIM, label);
+    let font = Font::new(10).bold();
+    let lh = c.line_height(font);
+    for (y, side) in ys.into_iter().zip(["L", "R"]) {
+        for x in [left - 20.0, right + 4.0] {
+            c.text_center(font, Rect::new(x, (y - lh / 2.0).round(), 16.0, lh), plug::DIM, side);
+        }
     }
-    c.text(Font::new(10).bold(), r.x + 8.0, r.cy() - 5.0, plug::DIM, "ROUTE");
-    c.text_clip(Font::new(11), right + 26.0, ys[0] - 6.0, 116.0, plug::DIM,
-        &format!("Delay {}", text(dsp::PHASE, values[dsp::PHASE])));
-    c.text_clip(Font::new(11), right + 26.0, ys[1] - 6.0, 116.0, plug::DIM,
-        &format!("Invert {}", text(dsp::INVERT, values[dsp::INVERT])));
 }
 
 /// The phase offset's delay in ms, `(1001^(|k| / 512) - 1) / 2`, 0 to 500 (the sound rounds it to samples).

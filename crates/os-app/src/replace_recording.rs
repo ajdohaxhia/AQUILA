@@ -351,7 +351,8 @@ pub(crate) fn place(
         s.playlist.source = Some(src);
     }
     s.playlist.picker = pl::PickKind::Audio;
-    s.playlist.placement_template = None;
+    s.playlist.brush = None;
+    s.playlist.brush_whole = false;
     crate::rack::autosize(s);
     crate::attached_mixer::clear(s);
     s.piano.dirty = true;

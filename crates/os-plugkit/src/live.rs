@@ -13,15 +13,8 @@
 //! instances never see or wait on each other's edits. Entries are keyed by the parameter's address, which stays put
 //! while the params object lives (behind the plugin's `Arc`).
 
-<<<<<<< HEAD
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Mutex;
-||||||| 1e1823b5
-use std::sync::Mutex;
-=======
 use std::sync::{Mutex, OnceLock};
 use std::sync::atomic::{AtomicU64, Ordering};
->>>>>>> ml-new
 
 use nih_plug::prelude::*;
 
@@ -36,34 +29,12 @@ struct LiveEdit {
 }
 
 #[derive(Default)]
-<<<<<<< HEAD
-pub struct LiveEdits {
-    list: Mutex<Vec<LiveEdit>>,
-    /// Fast path for the audio thread: true only while `list` is non-empty (updated under `list`'s lock).
-    any: AtomicBool,
-}
-||||||| 1e1823b5
-pub struct LiveEdits(Mutex<Vec<LiveEdit>>);
-=======
 pub struct LiveEdits {
     writers: Mutex<()>,
     buckets: [Link; 32],
 }
->>>>>>> ml-new
 
 impl LiveEdits {
-<<<<<<< HEAD
-    /// A full patch recall supersedes edits awaiting host confirmation (AQUILA's ML plugins).
-    pub fn clear(&self) {
-        if let Ok(mut l) = self.list.lock() {
-            l.clear();
-            self.any.store(false, Ordering::Release);
-        }
-    }
-||||||| 1e1823b5
-    /// A full patch recall supersedes edits awaiting host confirmation.
-    pub fn clear(&self) { self.0.lock().unwrap().clear(); }
-=======
     fn bucket(&self, addr: usize) -> &Link {
         &self.buckets[((addr >> 3) ^ (addr >> 10)) & 31]
     }
@@ -79,7 +50,6 @@ impl LiveEdits {
             }
         }
     }
->>>>>>> ml-new
     /// Records an editor edit: `p` sounds at `norm` (normalised) until its host value moves from what it is now.
     pub fn set(&self, p: ParamPtr, norm: f32) {
         // SAFETY: callers hold pointers from a live params object.
@@ -88,17 +58,6 @@ impl LiveEdits {
     }
 
     fn set_at(&self, addr: usize, norm: f32, host: f32) {
-<<<<<<< HEAD
-        if let Ok(mut l) = self.list.lock() {
-            l.retain(|e| e.addr != addr);
-            if (norm - host).abs() > 1e-7 {
-                l.push(LiveEdit { addr, norm, base: host });
-||||||| 1e1823b5
-        if let Ok(mut l) = self.0.lock() {
-            l.retain(|e| e.addr != addr);
-            if (norm - host).abs() > 1e-7 {
-                l.push(LiveEdit { addr, norm, base: host });
-=======
         let _write = self.writers.lock().unwrap();
         let values = if (norm - host).abs() <= 1e-7 { INACTIVE } else {
             (u64::from(host.to_bits()) << 32) | u64::from(norm.to_bits())
@@ -112,46 +71,13 @@ impl LiveEdits {
             if slot.addr == addr {
                 slot.values.store(values, Ordering::Release);
                 return;
->>>>>>> ml-new
             }
-            self.any.store(!l.is_empty(), Ordering::Release);
             link = &slot.next;
         }
     }
 
     /// Audio reads never wait for the editor and never drop a pending edit on contention.
-    #[inline]
     fn norm_at(&self, addr: usize, host: f32) -> Option<f32> {
-<<<<<<< HEAD
-        if !self.any.load(Ordering::Acquire) {
-            return None;
-        }
-        self.norm_at_slow(addr, host)
-    }
-
-    #[cold]
-    fn norm_at_slow(&self, addr: usize, host: f32) -> Option<f32> {
-        let mut l = self.list.try_lock().ok()?;
-        let i = l.iter().position(|e| e.addr == addr)?;
-        let e = l[i];
-        if (host - e.base).abs() <= 1e-7 && (host - e.norm).abs() > 1e-7 {
-            Some(e.norm)
-        } else {
-            // Confirmed, or the host changed it since: the host's value from now on.
-            l.swap_remove(i);
-            self.any.store(!l.is_empty(), Ordering::Release);
-            None
-||||||| 1e1823b5
-        let mut l = self.0.try_lock().ok()?;
-        let i = l.iter().position(|e| e.addr == addr)?;
-        let e = l[i];
-        if (host - e.base).abs() <= 1e-7 && (host - e.norm).abs() > 1e-7 {
-            Some(e.norm)
-        } else {
-            // Confirmed, or the host changed it since: the host's value from now on.
-            l.swap_remove(i);
-            None
-=======
         let mut link = self.bucket(addr);
         while let Some(slot) = link.get() {
             if slot.addr == addr {
@@ -167,13 +93,11 @@ impl LiveEdits {
                 return None;
             }
             link = &slot.next;
->>>>>>> ml-new
         }
         None
     }
 
     /// The normalised value the sound uses for `p` (its pending editor edit, else the host's value).
-    #[inline]
     pub fn norm(&self, p: ParamPtr) -> f32 {
         // SAFETY: callers hold pointers from a live params object.
         let host = unsafe { p.unmodulated_normalized_value() };
@@ -181,12 +105,8 @@ impl LiveEdits {
     }
 
     /// The plain value the sound uses for `p` (its pending editor edit, else the host's value).
-    #[inline]
     pub fn value<P: Param>(&self, p: &P) -> P::Plain {
-        if !self.any.load(Ordering::Acquire) {
-            return p.modulated_plain_value();
-        }
-        match self.norm_at_slow(p as *const P as usize, p.unmodulated_normalized_value()) {
+        match self.norm_at(p as *const P as usize, p.unmodulated_normalized_value()) {
             Some(n) => p.preview_plain(n),
             None => p.modulated_plain_value(),
         }
@@ -239,39 +159,34 @@ mod tests {
         assert_eq!(b.value(&p), 0);
         // Another instance holding its list (its editor, or its audio thread) never hides this instance's edit.
         b.set(p.as_ptr(), 1.0);
-<<<<<<< HEAD
-        let _held = a.list.lock().unwrap();
-||||||| 1e1823b5
-        let _held = a.0.lock().unwrap();
-=======
         let _held = a.writers.lock().unwrap();
         assert_eq!(a.value(&p), 2);
->>>>>>> ml-new
         assert_eq!(b.value(&p), 4);
     }
 
+    /// The audio thread never waits for the editor: with an edit being recorded it reads what is there, without an
+    /// edit the host's value.
     #[test]
-    fn empty_fast_path_tracks_pending_edits() {
+    fn reads_never_wait_for_the_editor() {
         let live = LiveEdits::default();
         let p = param();
         let a = param_addr(p.as_ptr());
-        assert!(!live.any.load(Ordering::Acquire));
-        // Even if the mutex is held while empty, `norm_at` / `value` skip locking via the atomic fast path.
         {
-            let _held = live.list.lock().unwrap();
+            let _held = live.writers.lock().unwrap();
             assert_eq!(live.norm_at(a, 0.0), None);
             assert_eq!(live.value(&p), 0);
         }
         live.set(p.as_ptr(), 0.5);
-        assert!(live.any.load(Ordering::Acquire));
-        assert_eq!(live.value(&p), 2);
-        // Confirming the last edit clears the atomic flag back to false.
-        assert_eq!(live.norm_at(a, 0.5), None);
-        assert!(!live.any.load(Ordering::Acquire));
-        // Editing back to host also leaves the flag false.
+        {
+            let _held = live.writers.lock().unwrap();
+            assert_eq!(live.value(&p), 2);
+            // The host confirms: the edit is done, also while the editor records another.
+            assert_eq!(live.norm_at(a, 0.5), None);
+            assert_eq!(live.norm_at(a, 0.0), None);
+        }
         live.set(p.as_ptr(), 0.75);
-        assert!(live.any.load(Ordering::Acquire));
-        live.set_at(a, 0.0, 0.0);
-        assert!(!live.any.load(Ordering::Acquire));
+        assert_eq!(live.value(&p), 3);
+        live.clear();
+        assert_eq!(live.value(&p), 0);
     }
 }

@@ -104,6 +104,7 @@ struct Shared {
     held: AtomicBool,
     /// A floating window's `Window::set_floating` is on its way to the main thread.
     asked: AtomicBool,
+    /// The editor takes trackpad pinches (`Window::next_with_magnification`).
     magnification: AtomicBool,
 }
 
@@ -115,7 +116,14 @@ struct State {
 
 impl Shared {
     fn new() -> Arc<Shared> {
-        Arc::new(Shared { state: Mutex::default(), cv: Condvar::new(), quit: AtomicBool::new(false), held: AtomicBool::new(false), asked: AtomicBool::new(false) })
+        Arc::new(Shared {
+            state: Mutex::default(),
+            cv: Condvar::new(),
+            quit: AtomicBool::new(false),
+            held: AtomicBool::new(false),
+            asked: AtomicBool::new(false),
+            magnification: AtomicBool::new(false),
+        })
     }
 
     fn push(&self, r: Raw) {
@@ -213,13 +221,7 @@ pub fn spawn(parent: Parent, size: (u32, u32), slot: &Slot, run: impl FnOnce(Win
     // SAFETY: the host passes a valid NSView (or null).
     let parent_view = unsafe { (parent as *const NSView).as_ref() }?;
     let scale = backing_scale(parent);
-<<<<<<< HEAD
     let shared = Shared::new();
-||||||| 1e1823b5
-    let shared = Arc::new(Shared { state: Mutex::default(), cv: Condvar::new(), quit: AtomicBool::new(false), held: AtomicBool::new(false) });
-=======
-    let shared = Arc::new(Shared { state: Mutex::default(), cv: Condvar::new(), quit: AtomicBool::new(false), held: AtomicBool::new(false), magnification: AtomicBool::new(false) });
->>>>>>> ml-new
     let s = f64::from(scale);
     let view = new_view(mtm, view_class(), NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(f64::from(size.0) / s, f64::from(size.1) / s)));
     // Stays at the parent's top left (where child windows sit on Windows and X11) when the parent changes size.
@@ -367,7 +369,6 @@ fn hold_cursor(shared: &Shared, on: bool) {
 /// The view class of editors, popups and boxes.
 fn view_class() -> &'static AnyClass {
     static CLASS: OnceLock<&'static AnyClass> = OnceLock::new();
-<<<<<<< HEAD
     CLASS.get_or_init(|| build_class("LemonPluginView", true))
 }
 
@@ -391,86 +392,6 @@ fn build_class(prefix: &str, opaque: bool) -> &'static AnyClass {
     unsafe {
         for s in [sel!(isFlipped), sel!(wantsUpdateLayer), sel!(acceptsFirstResponder)] {
             b.add_method(s, yes as extern "C-unwind" fn(_, _) -> _);
-||||||| 1e1823b5
-    CLASS.get_or_init(|| {
-        let base = format!("LemonPluginView{:x}", view_class as fn() -> &'static AnyClass as usize);
-        let mut b = (0..)
-            .find_map(|n| {
-                let name = CString::new(if n == 0 { base.clone() } else { format!("{base}_{n}") }).ok()?;
-                ClassBuilder::new(&name, NSView::class())
-            })
-            .expect("a free class name");
-        // SAFETY: each function has the selector's signature.
-        unsafe {
-            for s in [sel!(isFlipped), sel!(isOpaque), sel!(wantsUpdateLayer), sel!(acceptsFirstResponder)] {
-                b.add_method(s, yes as extern "C-unwind" fn(_, _) -> _);
-            }
-            b.add_method(sel!(acceptsFirstMouse:), first_mouse as extern "C-unwind" fn(_, _, _) -> _);
-            for s in [
-                sel!(mouseDown:),
-                sel!(mouseUp:),
-                sel!(rightMouseDown:),
-                sel!(rightMouseUp:),
-                sel!(otherMouseDown:),
-                sel!(otherMouseUp:),
-                sel!(mouseMoved:),
-                sel!(mouseDragged:),
-                sel!(rightMouseDragged:),
-                sel!(otherMouseDragged:),
-                sel!(scrollWheel:),
-                sel!(mouseEntered:),
-                sel!(mouseExited:),
-                sel!(keyDown:),
-                sel!(keyUp:),
-            ] {
-                b.add_method(s, on_event as extern "C-unwind" fn(_, _, _));
-            }
-            b.add_method(sel!(draggingEntered:), drag_enter as extern "C-unwind" fn(_, _, _) -> _);
-            b.add_method(sel!(performDragOperation:), drag_drop as extern "C-unwind" fn(_, _, _) -> _);
-            b.add_method(sel!(updateLayer), update_layer as extern "C-unwind" fn(_, _));
-            b.add_method(sel!(viewDidChangeBackingProperties), expose as extern "C-unwind" fn(_, _));
-            b.add_method(sel!(viewDidMoveToWindow), expose as extern "C-unwind" fn(_, _));
-=======
-    CLASS.get_or_init(|| {
-        let base = format!("LemonPluginView{:x}", view_class as fn() -> &'static AnyClass as usize);
-        let mut b = (0..)
-            .find_map(|n| {
-                let name = CString::new(if n == 0 { base.clone() } else { format!("{base}_{n}") }).ok()?;
-                ClassBuilder::new(&name, NSView::class())
-            })
-            .expect("a free class name");
-        // SAFETY: each function has the selector's signature.
-        unsafe {
-            for s in [sel!(isFlipped), sel!(isOpaque), sel!(wantsUpdateLayer), sel!(acceptsFirstResponder)] {
-                b.add_method(s, yes as extern "C-unwind" fn(_, _) -> _);
-            }
-            b.add_method(sel!(acceptsFirstMouse:), first_mouse as extern "C-unwind" fn(_, _, _) -> _);
-            for s in [
-                sel!(mouseDown:),
-                sel!(mouseUp:),
-                sel!(rightMouseDown:),
-                sel!(rightMouseUp:),
-                sel!(otherMouseDown:),
-                sel!(otherMouseUp:),
-                sel!(mouseMoved:),
-                sel!(mouseDragged:),
-                sel!(rightMouseDragged:),
-                sel!(otherMouseDragged:),
-                sel!(scrollWheel:),
-                sel!(mouseEntered:),
-                sel!(mouseExited:),
-                sel!(keyDown:),
-                sel!(keyUp:),
-            ] {
-                b.add_method(s, on_event as extern "C-unwind" fn(_, _, _));
-            }
-            b.add_method(sel!(magnifyWithEvent:), magnify as extern "C-unwind" fn(_, _, _));
-            b.add_method(sel!(draggingEntered:), drag_enter as extern "C-unwind" fn(_, _, _) -> _);
-            b.add_method(sel!(performDragOperation:), drag_drop as extern "C-unwind" fn(_, _, _) -> _);
-            b.add_method(sel!(updateLayer), update_layer as extern "C-unwind" fn(_, _));
-            b.add_method(sel!(viewDidChangeBackingProperties), expose as extern "C-unwind" fn(_, _));
-            b.add_method(sel!(viewDidMoveToWindow), expose as extern "C-unwind" fn(_, _));
->>>>>>> ml-new
         }
         b.add_method(sel!(isOpaque), if opaque { yes } else { no } as extern "C-unwind" fn(_, _) -> _);
         b.add_method(sel!(acceptsFirstMouse:), first_mouse as extern "C-unwind" fn(_, _, _) -> _);
@@ -493,6 +414,7 @@ fn build_class(prefix: &str, opaque: bool) -> &'static AnyClass {
         ] {
             b.add_method(s, on_event as extern "C-unwind" fn(_, _, _));
         }
+        b.add_method(sel!(magnifyWithEvent:), magnify as extern "C-unwind" fn(_, _, _));
         b.add_method(sel!(draggingEntered:), drag_enter as extern "C-unwind" fn(_, _, _) -> _);
         b.add_method(sel!(performDragOperation:), drag_drop as extern "C-unwind" fn(_, _, _) -> _);
         b.add_method(sel!(updateLayer), update_layer as extern "C-unwind" fn(_, _));
@@ -980,13 +902,10 @@ mod input_tests {
 
     #[test]
     fn pinch_preserves_view_coordinates_and_incremental_scale() {
-        let shared = Arc::new(Shared {
-            state: Mutex::default(), cv: Condvar::new(), quit: AtomicBool::new(false),
-            held: AtomicBool::new(false), magnification: AtomicBool::new(false),
-        });
+        let shared = Shared::new();
         let mut window = Window {
             shared: shared.clone(), id: 1, scale: 2., mods: (false, false, false),
-            locked: false, key_releases: false, pointer: (0, 0), next_tick: Instant::now(), raw: VecDeque::new(),
+            locked: false, key_releases: false, pointer: (0, 0), tick: TICK, next_tick: Instant::now(), raw: VecDeque::new(),
         };
         let at = At { x: 120., y: 80., sx: 140, sy: 100 };
         for surface in [2, 1] {
@@ -999,13 +918,7 @@ mod input_tests {
 
     #[test]
     fn queued_press_precedes_overdue_repaint() {
-        let shared = Arc::new(Shared {
-            state: Mutex::default(),
-            cv: Condvar::new(),
-            quit: AtomicBool::new(false),
-            held: AtomicBool::new(false),
-            magnification: AtomicBool::new(false),
-        });
+        let shared = Shared::new();
         let mut window = Window {
             shared: shared.clone(),
             id: 1,
@@ -1014,6 +927,7 @@ mod input_tests {
             locked: false,
             key_releases: false,
             pointer: (0, 0),
+            tick: TICK,
             next_tick: Instant::now() - TICK,
             raw: VecDeque::new(),
         };
@@ -1703,8 +1617,7 @@ mod tests {
 
     #[test]
     fn batched_knob_drag_uses_lock_and_modifiers_from_each_event() {
-        let shared = Arc::new(Shared { state: Mutex::default(), cv: Condvar::new(),
-            quit: AtomicBool::new(false), held: AtomicBool::new(false), magnification: AtomicBool::new(false) });
+        let shared = Shared::new();
         let at = At { x: 10., y: 10., sx: 10, sy: 10 };
         let raw = [
             (Ev::Down { at, btn: Button::Left, dbl: false }, false),
@@ -1712,7 +1625,7 @@ mod tests {
             (Ev::Up { at, btn: Button::Left }, false),
         ].into_iter().map(|(ev, shift)| Raw { surface: 1, ev, mods: (false, shift, false) }).collect();
         let mut window = Window { shared, id: 1, scale: 2., key_releases: false, mods: (false, false, false),
-            locked: false, pointer: (0, 0), next_tick: Instant::now(), raw };
+            locked: false, pointer: (0, 0), tick: TICK, next_tick: Instant::now(), raw };
         assert!(matches!(window.next(), Some(Input::Down { .. })));
         window.locked = true;
         assert!(matches!(window.next(), Some(Input::Delta { dy: 12., .. })));

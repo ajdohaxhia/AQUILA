@@ -26,10 +26,6 @@ pub fn folder() -> PathBuf {
             }
         }
     }
-    #[cfg(windows)]
-    if Path::new("E:/ML Studio").is_dir() {
-        return PathBuf::from("E:/ML Studio/Libraries/ML Pure Player");
-    }
     os_paths::user_file("Libraries/ML Pure Player").unwrap_or_else(std::env::temp_dir)
 }
 pub fn remember_folder(path: &Path) -> Result<(), String> {

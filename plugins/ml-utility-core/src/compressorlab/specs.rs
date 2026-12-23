@@ -147,6 +147,8 @@ const COMMON: Spec = Spec {
     any_version: false,
     fields: &[],
     tail: &[],
+    blank: None,
+    locate: None,
     size: (663, 289),
     cards: CARDS,
     controls: &[],

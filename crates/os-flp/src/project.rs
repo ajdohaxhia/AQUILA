@@ -2739,8 +2739,10 @@ fn write_sampler(
 /// ([`upgrade`]), which is the layout it is saved in.
 pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> {
     upgrade(file)?;
-    // An unchanged import must keep its stream, including the absence of native extension chunks.
-    if project == &load(file)? {
+    // An unchanged import must keep its stream, including the absence of native extension chunks. Early drafts with
+    // native picture ids in FL's event 95 are still repaired (`fl_mixer_icon`).
+    let draft_icons = events_of(file)?.iter().any(|e| e.id == id::MX_ICON && os_model::channel_icons::is_native(int(e) as u16));
+    if !draft_icons && project == &load(file)? {
         return Ok(());
     }
     restructure(project, file)?;

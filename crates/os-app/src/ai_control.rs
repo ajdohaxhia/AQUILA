@@ -1176,7 +1176,7 @@ mod tests {
     fn mixer_mix_lens_applies_one_step_and_reopens() {
         use crate::{dialog::DHit, history, mix_lens::Hit, mixer::{self, MCmd}};
         let (mut a, _samples) = mix_lens_fixture();
-        a.state.playlist.range = Some((0, 192));
+        a.state.session.project.playlist_loop = Some((0, 192));
         a.state.selected_mixer = 1;
         let original = a.state.project.clone();
         mixer::run(&mut a, MCmd::MixLens);
@@ -1209,7 +1209,7 @@ mod tests {
     fn mixer_mix_lens_cancel_keeps_the_project_and_releases_the_renderer() {
         use crate::{dialog::DHit, mix_lens::Hit, mixer::{self, MCmd}};
         let (mut a, _samples) = mix_lens_fixture();
-        a.state.playlist.range = Some((0, 192));
+        a.state.session.project.playlist_loop = Some((0, 192));
         a.state.selected_mixer = 1;
         let original = a.state.project.clone();
         mixer::run(&mut a, MCmd::MixLens);

@@ -249,22 +249,8 @@ pub fn press(app: &mut App, source: ClipSource) {
         s.playlist.picker_ui.selected = vec![source];
         s.playlist.picker_ui.anchor = Some(source);
     }
-<<<<<<< HEAD
-    crate::playlist::pick_source(s, source);
-||||||| 1e1823b5
-    s.playlist.source = Some(source);
-    s.playlist.audio_template = None;
-    if let ClipSource::Pattern(number) = source {
-        s.pattern = number;
-    }
-=======
     crate::playlist::close_compound_brush(s);
-    s.playlist.source = Some(source);
-    s.playlist.placement_template = None;
-    if let ClipSource::Pattern(number) = source {
-        s.pattern = number;
-    }
->>>>>>> ml-new
+    crate::playlist::pick_source(s, source);
     app.invalidate();
 }
 
@@ -372,7 +358,8 @@ pub(crate) fn delete_selection(app: &mut App, sources: &[ClipSource]) {
     s.playlist.picker_ui.anchor = None;
     s.playlist.picker_ui.stop_previews();
     s.playlist.source = None;
-    s.playlist.placement_template = None;
+    s.playlist.brush = None;
+    s.playlist.brush_whole = false;
     s.message = Some(format!("Deleted {count} clip sources"));
     app.invalidate();
 }

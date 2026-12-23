@@ -303,10 +303,9 @@ impl Logic {
     fn commit(&mut self) {
         if self.params.edited(self.version, self.st.clone()) {
             self.edits += 1;
+            self.controls.edited(&self.params.controls, self.drag.is_some(), |index| ctl::control_value(&self.st, index));
         } else {
             self.reload();
-        } else {
-            self.controls.edited(&self.params.controls, self.drag.is_some(), |index| ctl::control_value(&self.st, index));
         }
     }
 

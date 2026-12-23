@@ -704,10 +704,8 @@ pub struct Plugin {
     queue: Vec<Ev>,
     /// Key releases sent before any new notes on the next block.
     stopped_notes: [Option<Kind>; 128],
-    pending_notes: Vec<Ev>,
-    pending_midi: Vec<(u32, [u8; 3])>,
+    /// Room for the MPE events of later blocks while a block takes its own.
     pending_mpe: Vec<(u32, os_engine::mpe::Event)>,
-    sequence: Vec<Seq>,
     notes: Vec<clap_event_note>,
     mods: Vec<clap_event_param_mod>,
     exprs: Vec<clap_event_note_expression>,
@@ -836,6 +834,8 @@ pub const CONTROL_FINE_CC: u8 = 63;
 const MAX_OUT: usize = 4096;
 /// Room for voice ends on top of a full parameter queue (one call's worth; they never stay in the queue).
 const MAX_ENDS: usize = 4096;
+/// Most notes and MIDI messages routed on from one block.
+const MAX_ROUTED: usize = 1024;
 
 /// `clap_input_events` over the `Vec<*const clap_event_header>` behind `ctx`.
 unsafe extern "C" fn events_size(l: *const clap_input_events) -> u32 {
@@ -874,7 +874,32 @@ unsafe extern "C" fn push_out(l: *const clap_output_events, e: *const clap_event
             }
             return true;
         }
-<<<<<<< HEAD
+        // What the engine routes on: the notes and MIDI of the first output port.
+        if let Some((midi, base, frames)) = &mut output.midi
+            && (*e).time < *frames && midi.len() < MAX_ROUTED
+        {
+            let bytes = match (*e).type_ {
+                CLAP_EVENT_MIDI if (*e).size as usize >= std::mem::size_of::<clap_event_midi>() => {
+                    let event = &*(e as *const clap_event_midi);
+                    (event.port_index == 0).then_some(event.data)
+                }
+                CLAP_EVENT_NOTE_ON | CLAP_EVENT_NOTE_OFF if (*e).size as usize >= std::mem::size_of::<clap_event_note>() => {
+                    let event = &*(e as *const clap_event_note);
+                    let on = (*e).type_ == CLAP_EVENT_NOTE_ON;
+                    (event.port_index == 0 && (0..16).contains(&event.channel)
+                        && (0..128).contains(&event.key) && event.velocity.is_finite())
+                        .then(|| [
+                            (if on { 0x90 } else { 0x80 }) | event.channel as u8,
+                            event.key as u8,
+                            (event.velocity * 127.0).round().clamp(if on { 1.0 } else { 0.0 }, 127.0) as u8,
+                        ])
+                }
+                _ => None,
+            };
+            if let Some(bytes) = bytes {
+                midi.push(os_engine::instrument::MidiEvent { offset: *base + (*e).time, bytes });
+            }
+        }
         // Notes the plugin puts out (Burn MIDI to; taken right after the call, as voice ends).
         if (*e).type_ == CLAP_EVENT_NOTE_ON || (*e).type_ == CLAP_EVENT_NOTE_OFF {
             if v.len() < MAX_OUT + MAX_ENDS {
@@ -900,34 +925,6 @@ unsafe extern "C" fn push_out(l: *const clap_output_events, e: *const clap_event
             }
             return true;
         }
-||||||| 1e1823b5
-=======
-        if let Some((midi, base, frames)) = &mut output.midi
-            && (*e).time < *frames && midi.len() < 1024
-        {
-            let bytes = match (*e).type_ {
-                CLAP_EVENT_MIDI if (*e).size as usize >= std::mem::size_of::<clap_event_midi>() => {
-                    let event = &*(e as *const clap_event_midi);
-                    (event.port_index == 0).then_some(event.data)
-                }
-                CLAP_EVENT_NOTE_ON | CLAP_EVENT_NOTE_OFF if (*e).size as usize >= std::mem::size_of::<clap_event_note>() => {
-                    let event = &*(e as *const clap_event_note);
-                    let on = (*e).type_ == CLAP_EVENT_NOTE_ON;
-                    (event.port_index == 0 && (0..16).contains(&event.channel)
-                        && (0..128).contains(&event.key) && event.velocity.is_finite())
-                        .then(|| [
-                            (if on { 0x90 } else { 0x80 }) | event.channel as u8,
-                            event.key as u8,
-                            (event.velocity * 127.0).round().clamp(if on { 1.0 } else { 0.0 }, 127.0) as u8,
-                        ])
-                }
-                _ => None,
-            };
-            if let Some(bytes) = bytes {
-                midi.push(os_engine::instrument::MidiEvent { offset: *base + (*e).time, bytes });
-            }
-        }
->>>>>>> ml-new
         if v.len() >= MAX_OUT {
             return true;
         }
@@ -1057,22 +1054,16 @@ impl Plugin {
             let render = ext(CLAP_EXT_RENDER) as *const clap_plugin_render;
             let voice_info = ext(CLAP_EXT_VOICE_INFO) as *const clap_plugin_voice_info;
             let audio_ports = ext(CLAP_EXT_AUDIO_PORTS) as *const clap_plugin_audio_ports;
-<<<<<<< HEAD
             let note_ports = ext(CLAP_EXT_NOTE_PORTS) as *const clap_plugin_note_ports;
-            let bend = (!takes_clap_notes(note_ports, plugin)).then(os_engine::TuningBend::default);
             let note_outputs = note_ports.as_ref().and_then(|n| n.count).is_some_and(|count| count(plugin, false) > 0);
-||||||| 1e1823b5
-            let bend = (!takes_clap_notes(ext(CLAP_EXT_NOTE_PORTS) as *const clap_plugin_note_ports, plugin)).then(os_engine::TuningBend::default);
-=======
-            let dialects = note_dialects(ext(CLAP_EXT_NOTE_PORTS) as *const clap_plugin_note_ports, plugin);
+            let dialects = note_dialects(note_ports, plugin);
             let bend = (dialects & CLAP_NOTE_DIALECT_CLAP == 0).then(os_engine::TuningBend::default);
             // These stock devices implement note expressions and do not need a patch's wheel range.
-            let named_tuning = matches!(id, "org.openstudio.open-3x-osc" | "org.openstudio.citrus"
-                | "de.michaellane.ml-plasma" | "de.michaellane.ml-chop" | "de.michaellane.ml-drums");
+            let named_tuning = matches!(id, "org.lemonstudio.lemon-trio" | "org.lemonstudio.citrus" | "org.lemonstudio.smith"
+                | "org.lemonstudio.lemon-soundfont" | "de.michaellane.ml-plasma" | "de.michaellane.ml-chop" | "de.michaellane.ml-drums");
             let draw_by_wheel = !named_tuning && !matches!(id,
-                "org.openstudio.open-sampler" | "de.michaellane.ml-wave"
+                "org.lemonstudio.lemon-sampler" | "de.michaellane.ml-wave"
             ) && dialects & (CLAP_NOTE_DIALECT_MIDI | CLAP_NOTE_DIALECT_MIDI_MPE) != 0;
->>>>>>> ml-new
             let ranges = params::read_ranges(params, plugin);
             #[cfg(all(unix, not(target_os = "macos")))]
             std::mem::forget(run_guard);
@@ -1093,10 +1084,7 @@ impl Plugin {
                 wanted_rate: AtomicU32::new(0),
                 queue: Vec::with_capacity(256),
                 stopped_notes: [None; 128],
-                pending_notes: Vec::with_capacity(256),
-                pending_midi: Vec::with_capacity(16),
                 pending_mpe: Vec::with_capacity(16),
-                sequence: Vec::with_capacity(320),
                 notes: Vec::with_capacity(256),
                 mods: Vec::with_capacity(64),
                 exprs: Vec::with_capacity(64),
@@ -1171,7 +1159,7 @@ impl Plugin {
                 param_out: Vec::with_capacity(64),
                 raw_midi_input: dialects & (CLAP_NOTE_DIALECT_MIDI | CLAP_NOTE_DIALECT_MIDI_MPE) != 0,
                 midi_output_routed: false,
-                midi_emitted: Vec::new(),
+                midi_emitted: if note_outputs { Vec::with_capacity(MAX_ROUTED) } else { Vec::new() },
                 midi_chunk_base: 0,
                 program_bank: Default::default(),
                 controls: [None; 16],
@@ -1700,15 +1688,7 @@ impl Plugin {
         self.mods.clear();
         self.exprs.clear();
         self.midis.clear();
-<<<<<<< HEAD
-||||||| 1e1823b5
-        let mut rest = Vec::new();
-=======
-        let mut rest = std::mem::take(&mut self.pending_notes);
-        rest.clear();
->>>>>>> ml-new
         // Event order; a note's modulation follows its note on at the same time.
-<<<<<<< HEAD
         self.seq.clear();
         // The channel's levels first: they apply from the block's first frame, to the notes that start there too.
         // `levels_msg` holds the message's bytes while the call is made.
@@ -1729,11 +1709,7 @@ impl Plugin {
             });
             self.seq.push(Seq::Levels);
         }
-||||||| 1e1823b5
-        let mut seq: Vec<Seq> = Vec::new();
-=======
-        let mut seq = std::mem::take(&mut self.sequence);
-        seq.clear();
+        // The notes a stop ended (`Instrument::reset`), on the MIDI channel they started on.
         if n != 0 {
             for (key, release) in self.stopped_notes.iter_mut().enumerate() {
                 let Some(kind) = release.take() else { continue };
@@ -1745,25 +1721,15 @@ impl Plugin {
                         type_: if kind == Kind::Choke { CLAP_EVENT_NOTE_CHOKE } else { CLAP_EVENT_NOTE_OFF },
                         flags: 0,
                     },
-                    port_index: 0, note_id: -1, channel: 0, key: key as i16, velocity: 0.0,
+                    port_index: 0, note_id: -1, channel: i16::from(self.key_ch[key]), key: key as i16, velocity: 0.0,
                 });
-                seq.push(Seq::Note(self.notes.len() - 1));
+                self.seq.push(Seq::Note(self.notes.len() - 1));
             }
         }
->>>>>>> ml-new
         // Controller messages go before the block's notes (their frames are where the controller moved).
-<<<<<<< HEAD
         let mut midi_w = 0;
         for r in 0..self.midi_queue.len() {
             let (time, data) = self.midi_queue[r];
-||||||| 1e1823b5
-        let mut later = Vec::new();
-        for &(time, data) in &self.midi_queue {
-=======
-        let mut later = std::mem::take(&mut self.pending_midi);
-        later.clear();
-        for &(time, data) in &self.midi_queue {
->>>>>>> ml-new
             if time < n {
                 let [status, a, b] = data;
                 if !self.raw_midi_input && matches!(status & 0xf0, 0x80 | 0x90) {
@@ -1777,7 +1743,7 @@ impl Plugin {
                         port_index: 0, note_id: -1, channel: i16::from(status & 15),
                         key: i16::from(a), velocity: f64::from(b) / 127.0,
                     });
-                    seq.push(Seq::Note(self.notes.len() - 1));
+                    self.seq.push(Seq::Note(self.notes.len() - 1));
                     continue;
                 }
                 self.midis.push(clap_event_midi {
@@ -1797,17 +1763,9 @@ impl Plugin {
                 midi_w += 1;
             }
         }
-<<<<<<< HEAD
         self.midi_queue.truncate(midi_w);
-        let mut pending=vec![];
-||||||| 1e1823b5
-        self.midi_queue = later;
-        let mut pending=vec![];
-=======
-        self.pending_midi = std::mem::replace(&mut self.midi_queue, later);
         let mut pending = std::mem::take(&mut self.pending_mpe);
         pending.clear();
->>>>>>> ml-new
         for (time,e) in self.mpe_queue.drain(..){if time>=n{pending.push((time-n,e));continue;}
             use os_engine::mpe::Event as E;
             let header=|size,type_|clap_event_header{size,time,space_id:CLAP_CORE_EVENT_SPACE_ID,type_,flags:0};
@@ -1871,7 +1829,7 @@ impl Plugin {
                 let Some((param, &(_, id, key))) = self.note_levels.and_then(|p| p.draw_pitch.or(p.echo_pitch))
                     .zip(self.named.iter().find(|v| Some(v.0) == e.voice)) else { continue; };
                 self.mods.push(param_mod(e.time, param, id, key, f64::from(e.velocity) / 96.0));
-                seq.push(Seq::Mod(self.mods.len() - 1));
+                self.seq.push(Seq::Mod(self.mods.len() - 1));
             } else if e.time < n && e.kind == Kind::Gain {
                 // A named voice's gain (`use_voice_gains`): CLAP volume expression with its note id; a voice that has
                 // ended is not sent one.
@@ -2010,13 +1968,7 @@ impl Plugin {
                 q_w += 1;
             }
         }
-<<<<<<< HEAD
         self.queue.truncate(q_w);
-||||||| 1e1823b5
-        self.queue = rest;
-=======
-        self.pending_notes = std::mem::replace(&mut self.queue, rest);
->>>>>>> ml-new
         // `queue` is sorted by time, so `seq` already is. Host parameter changes go first, at time 0, then automation
         // in time order; parameter values go before the notes at the same frame.
         self.fill_param_events();
@@ -2052,7 +2004,6 @@ impl Plugin {
             self.order.push(h);
         }
         self.order.extend(self.pvals[pi..].iter().map(|e| &e.header as *const clap_event_header));
-        self.sequence = seq;
         self.processed = true;
         let ins = clap_input_events { ctx: &self.order as *const Vec<*const clap_event_header> as *mut c_void, size: Some(events_size), get: Some(events_get) };
         let before = self.param_out.len();
@@ -2392,7 +2343,7 @@ impl os_host::Plugin for Plugin {
     }
 
     fn take_notes_out(&mut self) -> Vec<os_host::NoteOut> {
-        std::mem::take(&mut self.notes_out)
+        self.notes_out.drain(..).collect()
     }
 
     fn puts_out_notes(&self) -> bool {

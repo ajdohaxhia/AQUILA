@@ -771,20 +771,12 @@ fn info_row(ui: &mut Ui, l: &Look, lay: &Layout) {
         ui.c.stroke_circle(gx + 11.0, gy + 4.0, 4.0, 1.4, if aero { caption } else { plug::DIM });
     }
     let tempo = if s.tempo > 0.0 { format!("{:.1}", s.tempo) } else { "-".into() };
-<<<<<<< HEAD
-    field(ui, 119.0, "TEMPO", &tempo, brand::TEXT);
+    field(ui, 119.0, "TEMPO", &tempo, text);
     // FREE stays in its column, before TITLE's separator (narrowed, then cut, when long).
     let room = 193.0 - 2.0 - 162.0;
-    ui.c.text(CAPTION, 162.0, cap_y, plug::FAINT, "FREE");
+    ui.c.text(CAPTION, 162.0, cap_y, caption, "FREE");
     let f = ui.c.fit_font(VALUE, &l.free, room);
-    ui.c.text_clip(f, 162.0, val_y, room, brand::TEXT, &l.free);
-||||||| 1e1823b5
-    field(ui, 119.0, "TEMPO", &tempo, brand::TEXT);
-    field(ui, 162.0, "FREE", &l.free, brand::TEXT);
-=======
-    field(ui, 119.0, "TEMPO", &tempo, text);
-    field(ui, 162.0, "FREE", &l.free, text);
->>>>>>> ml-new
+    ui.c.text_clip(f, 162.0, val_y, room, text, &l.free);
     // Length, at the right: "LENGTH", then the time format's name over the value.
     let fmt = l.doc.view.time;
     let unit = time_unit(fmt);
@@ -837,15 +829,12 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
     let n = l.shown.frames();
     let doc = l.doc;
     if n == 0 && !l.armed {
-<<<<<<< HEAD
+        if aero {
+            aero::empty(ui.c, wr);
+            return;
+        }
         // Near the bottom, where Edison has it: 16 px over the wave area's bottom (y 421 at the default size).
         ui.c.text_center(SMALL, Rect::new(wr.x, wr.bottom() - 26.0, wr.w, 20.0), plug::FAINT, "Click to load a sample");
-||||||| 1e1823b5
-        ui.c.text_center(SMALL, Rect::new(wr.x, wr.bottom() - 40.0, wr.w, 20.0), plug::FAINT, "Click to load a sample");
-=======
-        if aero { aero::empty(ui.c, wr); return; }
-        ui.c.text_center(SMALL, Rect::new(wr.x, wr.bottom() - 40.0, wr.w, 20.0), plug::FAINT, "Click to load a sample");
->>>>>>> ml-new
         return;
     }
     let (start, per_px) = span(doc, n, lane.w);
@@ -879,8 +868,7 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
     while g <= end {
         let x = fx(g).round();
         if x >= lane.x {
-<<<<<<< HEAD
-            ui.c.fill_rect(Rect::new(x, lane.y, 1.0, lane.h), plug::GRID);
+            ui.c.fill_rect(Rect::new(x, lane.y, 1.0, lane.h), grid);
             if g >= db - 0.5 {
                 let t = time_text(fmt, (g - db).max(0.0), l.shown.rate, doc.sample.tempo, per_px);
                 // Over the spectrogram's bright low band the times sit on a dark backing.
@@ -888,17 +876,9 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
                     let (tw, lh) = (ui.c.text_width(SMALL, &t), ui.c.line_height(SMALL));
                     ui.c.fill_rrect(Rect::new(x + 1.0, lane.bottom() - 14.0, tw + 4.0, lh + 2.0), 2.0, Color::rgb(0x1a1a1a).with_alpha(190));
                 }
-                ui.c.text(SMALL, x + 3.0, lane.bottom() - 13.0, if l.spectrum.is_some() { plug::DIM } else { plug::OFF }, &t);
+                let ink = if aero { os_ui::aero::ICE } else if l.spectrum.is_some() { plug::DIM } else { plug::OFF };
+                ui.c.text(SMALL, x + 3.0, lane.bottom() - 13.0, ink, &t);
             }
-||||||| 1e1823b5
-            ui.c.fill_rect(Rect::new(x, lane.y, 1.0, lane.h), plug::GRID);
-            let t = time_text(fmt, g, l.shown.rate, doc.sample.tempo, per_px);
-            ui.c.text(SMALL, x + 3.0, lane.bottom() - 13.0, plug::OFF, &t);
-=======
-            ui.c.fill_rect(Rect::new(x, lane.y, 1.0, lane.h), grid);
-            let t = time_text(fmt, g, l.shown.rate, doc.sample.tempo, per_px);
-            ui.c.text(SMALL, x + 3.0, lane.bottom() - 13.0, if aero { os_ui::aero::ICE } else { plug::OFF }, &t);
->>>>>>> ml-new
         }
         g += step;
     }

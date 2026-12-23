@@ -55,17 +55,9 @@ fn accel(label: &str) -> char {
 /// The work that waits for a dialog's answer (`App::dialog_done`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Then {
-<<<<<<< HEAD
-||||||| 1e1823b5
-    SupporterPrompt,
-    SupporterFile,
-=======
     HeadphoneImport,
     LoopStarterLibraryFolder,
     LoopStarterPersonalFolder,
-    SupporterPrompt,
-    SupporterFile,
->>>>>>> ml-new
     RecoverProject(PathBuf, String),
     UpdateConnectionHelp,
     InputBindings(bool),
@@ -725,32 +717,16 @@ impl App {
         Some(match &self.state.dialogs.last()?.body {
             Body::Msg(m) => Reply::Button(m.escape()),
             Body::File(_) => Reply::File(None),
-<<<<<<< HEAD
-            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::Shortcuts(_) => Reply::Button(Answer::Cancel),
+            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::TransientSlice(_) | Body::MixPrep(_) | Body::Patch(_) | Body::Arcade(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::Shortcuts(_) => Reply::Button(Answer::Cancel),
             Body::TimeSig(_) | Body::Markers(_) => Reply::Button(Answer::Cancel),
-            Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => Reply::Button(Answer::Cancel),
-||||||| 1e1823b5
-            Body::Collaboration(_) | Body::NoteProperties(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::Shortcuts(_) => Reply::Button(Answer::Cancel),
-            Body::TimeSig(_) => Reply::Button(Answer::Cancel),
-            Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => Reply::Button(Answer::Cancel),
-=======
-            Body::Collaboration(_) | Body::NoteProperties(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::TransientSlice(_) | Body::MixPrep(_) | Body::Patch(_) | Body::Arcade(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::Shortcuts(_) => Reply::Button(Answer::Cancel),
-            Body::TimeSig(_) => Reply::Button(Answer::Cancel),
-            Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::Arranger(_) | Body::MixAssistant(_) | Body::AnalogConsole(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => Reply::Button(Answer::Cancel),
->>>>>>> ml-new
+            Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::Arranger(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::AnalogConsole(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => Reply::Button(Answer::Cancel),
         })
     }
 
     fn top_file(&mut self) -> Option<&mut FileDlg> {
         match &mut self.state.dialogs.last_mut()?.body {
             Body::File(f) => Some(f),
-<<<<<<< HEAD
-            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::Msg(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
-||||||| 1e1823b5
-            Body::Collaboration(_) | Body::NoteProperties(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::Msg(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
-=======
-            Body::Collaboration(_) | Body::NoteProperties(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::TransientSlice(_) | Body::MixPrep(_) | Body::Patch(_) | Body::Arcade(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::Msg(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::Arranger(_) | Body::MixAssistant(_) | Body::AnalogConsole(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
->>>>>>> ml-new
+            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::TransientSlice(_) | Body::MixPrep(_) | Body::Patch(_) | Body::Arcade(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::Msg(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::Arranger(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::AnalogConsole(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
         }
     }
 
@@ -963,16 +939,8 @@ impl App {
             }
             DHit::Button(i) => {
                 let a = match &m.body {
-<<<<<<< HEAD
-                    Body::Msg(msg) => msg.buttons.get(i).copied().filter(|a| !(*a==Answer::Ok && matches!(msg.then,Then::StemChoose(_,0)))),
-                    Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
-||||||| 1e1823b5
-                    Body::Msg(msg) => msg.buttons.get(i).copied().filter(|a| !(*a==Answer::Ok && matches!(msg.then,Then::StemChoose(_,0)))),
-                    Body::Collaboration(_) | Body::NoteProperties(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
-=======
                     Body::Msg(msg) => msg.buttons.get(i).copied().filter(|a| !(*a==Answer::Ok && matches!(msg.then, Then::StemChoose(_, options) if options.selected == 0))),
-                    Body::Collaboration(_) | Body::NoteProperties(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::TransientSlice(_) | Body::MixPrep(_) | Body::Patch(_) | Body::Arcade(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::Arranger(_) | Body::MixAssistant(_) | Body::AnalogConsole(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
->>>>>>> ml-new
+                    Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::TransientSlice(_) | Body::MixPrep(_) | Body::Patch(_) | Body::Arcade(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::Arranger(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::AnalogConsole(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
                 };
                 if let Some(a) = a {
                     self.answer(Reply::Button(a));
@@ -983,13 +951,7 @@ impl App {
             DHit::Apply => self.answer(Reply::Button(Answer::Ok)),
             DHit::ClipFx(c)=>crate::clip_effects::command(self,c),
             DHit::Patch(c)=>crate::ml_patch::command(self,c),
-<<<<<<< HEAD
-||||||| 1e1823b5
-            DHit::NoteProperties(c)=>crate::piano_note_properties::command(self,c),
-=======
             DHit::Arcade(c)=>crate::arcade::command(self,c),
-            DHit::NoteProperties(c)=>crate::piano_note_properties::command(self,c),
->>>>>>> ml-new
             DHit::Normalize(c)=>crate::clip_normalize::command(self,c),
             DHit::MixPrep(c) => crate::mix_prep::command(self, c),
             DHit::StripSilence(c)=>crate::strip_silence::command(self,c),
@@ -1437,13 +1399,7 @@ impl App {
     pub fn top_message(&self) -> Option<(String, String)> {
         match &self.state.dialogs.last()?.body {
             Body::Msg(m) => Some((m.title.clone(), m.plain())),
-<<<<<<< HEAD
-            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
-||||||| 1e1823b5
-            Body::Collaboration(_) | Body::NoteProperties(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
-=======
-            Body::Collaboration(_) | Body::NoteProperties(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::TransientSlice(_) | Body::MixPrep(_) | Body::Patch(_) | Body::Arcade(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::Arranger(_) | Body::MixAssistant(_) | Body::AnalogConsole(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
->>>>>>> ml-new
+            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::TransientSlice(_) | Body::MixPrep(_) | Body::Patch(_) | Body::Arcade(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::Arranger(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::AnalogConsole(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
         }
     }
 }

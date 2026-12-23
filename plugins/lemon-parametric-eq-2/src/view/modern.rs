@@ -404,7 +404,7 @@ pub fn paint(c: &mut Canvas, look: &Look, v: &ViewState) -> Vec<Hit> {
     );
     c.fill_rect(Rect::new(0., 0., w, 42. * s), Color::rgb(0x292e35));
     c.fill_rrect(Rect::new(15.*s, 8.*s, 27.*s, 27.*s), 5.*s, Color::rgb(0x2796f5));
-    os_ui::kit::lemon::lemon_mark(c, 28.5 * s, 21.5 * s, 6.5 * s, Color::rgb(0x0c2034));
+    txt(c, Rect::new(15.*s,8.*s,27.*s,27.*s), 12.,s,Color::rgb(0x0c2034),"ML");
     c.text(font(23.,s).bold(), 51.*s, 6.*s, Color::rgb(0xe7f0f8), "EQ");
     if w > 850.*s {
         c.text(font(11.,s), 93.*s, 15.*s, Color::rgb(0x93a6ba), "DYNAMIC EQUALIZER");
@@ -855,10 +855,6 @@ fn focus_graph(c: &mut Canvas, hits: &mut Vec<Hit>, l: &Layout, v: &ViewState, c
         let readout = Rect::new(plot.right() - 132. * s, bottom - 2. * s, 122. * s, 17. * s);
         c.fill_rrect(readout, 3. * s, Color::rgb(0x161b22));
         c.text_center(font(10., s), readout, response, &format!("Peak cut  {:.1} dB", reduction));
-    }
-    if !has_focus {
-        let guide = Rect::new(plot.cx() - 142. * s, plot.y + 40. * s, 284. * s, 20. * s);
-        c.text_center(font(12., s), guide, Color::rgb(0xa6bac4), "Click the graph to focus a frequency");
     }
 }
 

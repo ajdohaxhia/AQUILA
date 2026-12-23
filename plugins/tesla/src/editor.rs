@@ -1092,14 +1092,8 @@ impl Logic {
         self.view.pressed = None;
         match d {
             Some(Drag::Scrub) => self.shared.send(Play::Scrub(None)),
-<<<<<<< HEAD
             Some(Drag::Select { .. } | Drag::Flag { moved: false, .. }) => self.cursor_clicked(),
-            Some(Drag::Knob { .. } | Drag::Fader(_) | Drag::CurvePoint(_)) => self.amp_changed(),
-||||||| 1e1823b5
-            Some(Drag::Knob { .. } | Drag::Fader(_)) => self.amp_changed(),
-=======
-            Some(Drag::Knob { .. } | Drag::Fader { .. }) => self.amp_changed(),
->>>>>>> ml-new
+            Some(Drag::Knob { .. } | Drag::Fader { .. } | Drag::CurvePoint(_)) => self.amp_changed(),
             _ => {}
         }
         vec![Act::Repaint]

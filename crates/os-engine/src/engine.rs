@@ -8224,7 +8224,8 @@ mod tests {
             engine.process(&mut output);
         }
         assert_eq!(engine.position(), held_position);
-        assert_eq!(instrument.lock().unwrap().seen.len(), calls);
+        // AQUILA goes on running the instrument while paused (live notes, its editor): every block says it is stopped.
+        assert!(instrument.lock().unwrap().seen[calls..].iter().all(|s| !s.0.playing));
 
         engine.resume();
         engine.process(&mut output);

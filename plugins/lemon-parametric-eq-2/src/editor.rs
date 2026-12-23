@@ -35,9 +35,6 @@ impl InputFrames {
     }
 }
 
-/// "Lock spare state" (Options menu) is not saved; it lasts while the plugin instance lives.
-static LOCK_SPARE: AtomicBool = AtomicBool::new(false);
-
 pub struct EqEditor {
     pub params: Arc<EqParams>,
     pub shared: Arc<Shared>,
@@ -508,6 +505,7 @@ impl Logic {
             Some(Target::UiScale)=>"Interface scale; window dimensions remain independent".into(),
             Some(Target::DisplayRange)=>"EQ display range".into(),
             Some(Target::BandMenu(_))=>"Band shape, slope and stereo placement".into(),
+            Some(Target::FilterType(_)) => "Band shape".into(),
             Some(Target::HarshPanel)=>"De-harsh editor: click to switch between resonance and EQ views".into(),
             Some(Target::HarshMode(false)) => "Soft: smooth graduated resonance control".into(),
             Some(Target::HarshMode(true)) => "Hard: stronger, more focused resonance control".into(),
@@ -584,7 +582,7 @@ impl Logic {
         let fields = params::fields_of(&cur);
         let image=self.params.extra_copy();let current_routes=eq::routed::routes(&image,false);let spare_routes=eq::routed::routes(&image,true);
         let current_dynamic=self.dynamic_values();let spare_dynamic=eq::dynamic::Config::load(&self.params.extra_copy(),true);
-        if flip || !LOCK_SPARE.load(Ordering::Relaxed){self.raw().edit_extra(|b|current_dynamic.save(b,true));}
+        if flip || !self.shared.lock_spare.load(Ordering::Relaxed){self.raw().edit_extra(|b|current_dynamic.save(b,true));}
         if flip {for i in 0..eq::dynamic::CONTROL_COUNT{self.vals.edit_plain(&params::dynamic_id(i),spare_dynamic.value(i));}}
         if !flip {
             if self.shared.lock_spare.load(Ordering::Relaxed) {
@@ -948,14 +946,14 @@ impl Logic {
             Target::Fader(k) => step(self, &if k == MAIN_FADER { MAIN_ID.to_string() } else { level_id(k) }, 0.5 / 36.0),
             Target::Freq(k) => step(self, &freq_id(k), 1.0 / 128.0),
             // One step per notch (spec §7); fractions of a notch add up until they make one.
-            Target::TypeTab(k) | Target::BandMenu(k) | Target::OrderMark(k) => {
+            Target::TypeTab(k) | Target::BandMenu(k) | Target::FilterType(k) | Target::OrderMark(k) => {
                 let acc = self.notch.take().filter(|(n, _)| *n == t).map_or(0.0, |(_, a)| a) + notches;
                 let d = acc.trunc();
                 self.notch = Some((t, acc - d));
                 if d == 0.0 {
                     return vec![];
                 }
-                let id = if matches!(t, Target::TypeTab(_) | Target::BandMenu(_)) { type_id(k) } else { order_id(k) };
+                let id = if matches!(t, Target::OrderMark(_)) { order_id(k) } else { type_id(k) };
                 let n = self.vals.plain_to_norm(&id, self.vals.plain(&id) + d);
                 self.vals.edit(&id, n);
             }

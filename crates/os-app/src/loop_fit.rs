@@ -266,13 +266,7 @@ fn fit_selected_bars(app: &mut App, indices: &[usize]) -> Result<String, String>
         s.session.plugins.set_sampler_stretch(row, &sound);
         pl::arr_mut(s).clips[index].length = length;
     }
-<<<<<<< HEAD
     s.playlist.brush = None;
-||||||| 1e1823b5
-    s.playlist.audio_template = None;
-=======
-    s.playlist.placement_template = None;
->>>>>>> ml-new
     s.piano.dirty = true;
     app.invalidate();
     Ok(format!("Fitted {} clips to one bar each.", fits.len()))

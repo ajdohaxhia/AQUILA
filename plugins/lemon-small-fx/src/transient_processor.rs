@@ -12,7 +12,7 @@
 use nih_plug::prelude::*;
 
 use os_engine::effects::transient_processor::{self as dsp, Settings, TransientProcessor};
-use os_ui::{Canvas, Color, Font, Rect};
+use os_ui::{Canvas, Font, Rect};
 
 use crate::params::{db_text, leading_number, nearest, parse_db};
 use crate::{Card, Control, Display, Kind, Mark, Setting, SmallFx, Sound, Spec};
@@ -55,7 +55,7 @@ const CARDS: [Card; 7] = [
     Card { x0: 334.0, x1: 453.0, y0: 34.0, y1: 161.0, heading: "" },
     Card { x0: 460.0, x1: 551.0, y0: 34.0, y1: 161.0, heading: "" },
     Card { x0: 8.0, x1: 236.0, y0: 200.0, y1: 237.0, heading: "" },
-    Card { x0: 243.0, x1: 554.0, y0: 198.0, y1: 240.0, heading: "" },
+    Card { x0: 243.0, x1: 551.0, y0: 200.0, y1: 237.0, heading: "" },
 ];
 
 const CONTROLS: [Control; 10] = [
@@ -86,7 +86,7 @@ pub const SPEC: &Spec = &Spec {
     size: (560, 244),
     cards: &CARDS,
     controls: &CONTROLS,
-    display: Some(Display { r: Rect::new(245.0, 200.0, 307.0, 38.0), draw: bands }),
+    display: Some(Display { r: Rect::new(243.0, 200.0, 309.0, 38.0), draw: bands }),
     mark: Mark { x: 280.0, y: 17.0, anchor: 0.5, stacked: false },
     hint: Some(Rect::new(8.0, 170.0, 544.0, 22.0)),
     labels: &[],
@@ -96,6 +96,7 @@ pub const SPEC: &Spec = &Spec {
     rings: false,
 };
 
+/// The part of the spectrum (20 Hz to 20 kHz) that is processed, from the split frequency up or all of it.
 fn bands(c: &mut Canvas, r: Rect, values: &[i32]) {
     use os_theme::design::lemon::MAIN;
     use os_ui::kit::lemon::plug;
@@ -106,15 +107,17 @@ fn bands(c: &mut Canvas, r: Rect, values: &[i32]) {
     let full = values[BAND_MODE] != 0;
     let split = (hz.max(20.0) / 20.0).ln() as f32 / 1000.0f32.ln();
     let cut = x + w * split.clamp(0.0, 1.0);
-    let y = r.bottom() - 11.0;
-    c.fill_rrect(Rect::new(x, y, w, 4.0), 2.0, Color::rgb(0x414953));
+    let y = if full { r.cy() - 2.0 } else { r.bottom() - 12.0 };
+    c.fill_rrect(Rect::new(x, y, w, 4.0), 2.0, plug::TRACK);
     let start = if full { x } else { cut };
     if values[dsp::ON] != 0 && start < x + w {
-        c.fill_rrect(Rect::span(start, x + w, y, y + 4.0), 2.0, MAIN);
+        c.fill_rrect(Rect::new(start, y, x + w - start, 4.0), 2.0, MAIN);
     }
-    if !full { c.line(cut, y - 3.0, cut, y + 6.0, 1.0, plug::DIM); }
-    let label = if full { "Full-band processing".into() } else { format!("Processing above {hz:.0} Hz") };
-    c.text(Font::new(11), x, r.y + 5.0, plug::DIM, &label);
+    if !full {
+        c.line(cut, y - 3.0, cut, y + 7.0, 1.0, plug::DIM);
+        let left = (cut - 40.0).clamp(r.x + 4.0, r.right() - 84.0);
+        c.text_center(Font::new(11), Rect::new(left, r.y + 5.0, 80.0, 14.0), plug::DIM, &format!("{hz:.0} Hz"));
+    }
 }
 
 /// Setting `k` at stored value `v` through the sound's mapping.

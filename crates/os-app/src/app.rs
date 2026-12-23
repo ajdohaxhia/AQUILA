@@ -19387,7 +19387,8 @@ mod tests {
         let clip = pl::clips(&a.state)[original].clone();
         assert!(clip.window.is_none(), "ordinary full-length placements remain uncut");
         pl::resize_right(&mut a.state, original, &clip, 384);
-        a.state.playlist.lock_len = Some((clip.source, 384));
+        let shortened = pl::clips(&a.state)[original].clone();
+        pl::set_brush(&mut a.state, shortened);
         pl::snapshot(&mut a.state);
         let painted = pl::place(&mut a.state, 0, 384);
         assert_eq!(os_engine::engine::arrangement_pattern_tick(&a.state.project, 1, 768.), None,
@@ -26382,7 +26383,8 @@ mod tests {
             let zoom = app.state.playlist_bar_w;
             for step in 0..8 {
                 // A long clip needs working room beyond its end, too.
-                app.state.playlist.lock_len = (step == 3).then(|| (os_model::ClipSource::Pattern(1), pl::bar(&app.state) * 5));
+                app.state.playlist.brush = (step == 3).then(|| os_model::Clip::new(0, pl::bar(&app.state) * 5, 0, os_model::ClipSource::Pattern(1)));
+                app.state.playlist.brush_whole = false;
                 let before = app.scroll_get(target);
                 let count = pl::clips(&app.state).len();
                 app.mouse_move(grid.right() - 8.0, grid.y + 12.0);
@@ -41497,7 +41499,7 @@ app.state.cables.borrow_mut().animate(false);
         app.state.playlist.source = Some(source);
         app.state.playlist.tool = pl::PlTool::Paint;
         app.state.playlist.snap = crate::snap::EditorSnap::Grid(pl::Snap::Bar);
-        app.state.playlist.lock_len = Some((source, bar));
+        pl::set_brush(&mut app.state, Clip::new(0, bar, 0, source));
         app.state.playlist_bar_w = 11.0;
         let mut original: Vec<_> = (3..27).flat_map(|row| {
             (0..500).map(move |step| Clip::new((step + 512) * bar, bar, row, source))
@@ -41565,7 +41567,7 @@ app.state.cables.borrow_mut().animate(false);
         app.state.playlist.source = Some(source);
         app.state.playlist.tool = pl::PlTool::Paint;
         app.state.playlist.snap = crate::snap::EditorSnap::Grid(pl::Snap::Bar);
-        app.state.playlist.lock_len = Some((source, bar));
+        pl::set_brush(&mut app.state, Clip::new(0, bar, 0, source));
         app.state.playlist_bar_w = 11.0;
         let clips: Vec<_> = (3..27).flat_map(|row| {
             (0..500).map(move |cell| Clip::new((cell + 512) * bar, bar, row, source))
@@ -43136,7 +43138,7 @@ app.state.cables.borrow_mut().animate(false);
             app.state.playlist.tool = pl::PlTool::Paint;
             app.state.playlist.source = Some(source);
             app.state.playlist.snap = crate::snap::EditorSnap::Grid(pl::Snap::Bar);
-            app.state.playlist.lock_len = Some((source, bar));
+            pl::set_brush(&mut app.state, Clip::new(0, bar, 0, source));
             app.state.playlist_bar_w = 4.0;
             frame(&mut app, &mut canvas, None);
             let target = Scroll::PlaylistX;
