@@ -315,7 +315,6 @@ pub enum MCmd {
     /// Trim unused tracks (§4): delete the inserts no channel uses (`non_empty`: also those holding effects).
     Trim { non_empty: bool },
     MoveLeft(u16),
-    Dock(u16, Option<os_model::MixerDock>),
     MoveRight(u16),
     Delete(u16),
     InsertOne(u16),
@@ -367,8 +366,6 @@ pub enum MCmd {
     /// The slot menu's Change color... (`None`: Default) and Random color, on the current track's slot.
     SlotColor(u8, Option<Rgb>),
     SlotRandomColor(u8),
-    SlotColor(u8, Option<Rgb>),
-    SlotIcon(u8, Option<SlotIcon>),
     SlotView(u8),
     #[cfg(all(windows,target_pointer_width="64"))]
     IsolateVst3(u16,u8,bool),
@@ -400,9 +397,9 @@ pub enum MCmd {
     CreateGroup(u16),
     AutoColorGroup(u16),
     SelectGroup(u16),
-    /// Dock to ▸ Left / Middle / Right (`os_model::DOCK_*`) and Allow threaded processing on or off, for the target
-    /// tracks.
-    Dock(u16, u8),
+    /// Dock to ▸ Left / Right / Undocked, for the target tracks.
+    Dock(u16, Option<os_model::MixerDock>),
+    /// Allow threaded processing on or off, for the target tracks.
     Threaded(u16),
     /// Switch auto-bypass for all plugins (Options, TOOLS and the instrument rack's options menu): every plugin's Auto-
     /// bypass when silent on when one is off, all off when all are on (`switch_auto_bypass`).
@@ -538,43 +535,52 @@ pub(crate) fn set_regular_layout(s: &mut State, layout: u8) {
     s.mixer_scroll*=crate::views::mixer::strip_width(s)/old;
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SlotIcon { Plug, Wave, Envelope, Repeat, Note, Star }
-
-impl SlotIcon {
-    const CHOICES: [(Self, &'static str); 6] = [
-        (Self::Plug, "Plug-in"), (Self::Wave, "Wave"), (Self::Envelope, "Envelope"),
-        (Self::Repeat, "Repeat"), (Self::Note, "Note"), (Self::Star, "Star"),
-    ];
-
-    pub(crate) fn glyph(self) -> crate::icons::Icon {
-        use crate::icons::Icon;
-        match self {
-            Self::Plug => Icon::Plug, Self::Wave => Icon::Wave, Self::Envelope => Icon::Envelope,
-            Self::Repeat => Icon::Repeat, Self::Note => Icon::Note, Self::Star => Icon::Star,
-        }
-    }
-}
-
+/// An effect slot's own name, colour and icon as a file outside the project keeps them (an effect chain, a mixer
+/// preset, an ML Studio project's layout). In a project they are the track's ([`MixerTrack::slot_names`]).
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct SlotAppearance {
     pub label: Option<String>,
     pub color: Option<Rgb>,
-    pub icon: Option<SlotIcon>,
+    /// By name, as the project keeps it; ML Studio writes the same names in lower case.
+    pub icon: Option<String>,
 }
 
-impl From<String> for SlotAppearance {
-    fn from(label: String) -> Self { Self { label: Some(label), ..Self::default() } }
-}
+impl SlotAppearance {
+    fn of(m: &MixerTrack, k: u8) -> Self {
+        let k = usize::from(k);
+        let own = |v: &[Option<String>; 64]| v.get(k).cloned().flatten();
+        SlotAppearance { label: own(&m.slot_names), color: m.slot_colors.get(k).copied().flatten(), icon: own(&m.slot_icons) }
+    }
 
-impl From<&str> for SlotAppearance {
-    fn from(label: &str) -> Self { label.to_owned().into() }
+    /// Whether the slot shows nothing of its own.
+    pub(crate) fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    fn put(self, m: &mut MixerTrack, k: u8) {
+        let k = usize::from(k);
+        if k >= m.slots.len() {
+            return;
+        }
+        let known = |n: &str| os_session::icon::ICONS.iter().find(|(name, _)| name.eq_ignore_ascii_case(n)).map(|&(name, _)| name.to_owned());
+        m.slot_names[k] = self.label;
+        m.slot_colors[k] = self.color;
+        m.slot_icons[k] = self.icon.as_deref().and_then(known);
+    }
 }
 
 #[derive(Debug,Clone,PartialEq,serde::Serialize,serde::Deserialize)]
-pub struct ChannelCopy {pub track:MixerTrack,pub names:HashMap<u8,SlotAppearance>,#[serde(default)]pub modulation:Vec<os_model::modulation::Plugin>}
+pub struct ChannelCopy {pub track:MixerTrack,#[serde(default)]pub names:HashMap<u8,SlotAppearance>,#[serde(default)]pub modulation:Vec<os_model::modulation::Plugin>}
+
+impl ChannelCopy {
+    /// The slots' looks of a copy ML Studio stored beside the track go into the track.
+    pub(crate) fn settle(&mut self) {
+        for (slot, look) in std::mem::take(&mut self.names) {
+            look.put(&mut self.track, slot);
+        }
+    }
+}
 
 pub const TRACK_COPY_VISIBILITY: &str = "visible_mixer-track-copy-menu";
 
@@ -661,11 +667,6 @@ pub struct MixerUi {
     pub rack_auto_width:std::collections::BTreeMap<u16,f32>,
     pub rack_errors:std::collections::BTreeMap<u16,String>,
     pub(crate) strip_edit: Option<crate::strip_layout::Edit>,
-    /// Project-specific labels, colors and icons for occupied slots.
-    pub slot_appearance: HashMap<(u16, u8), SlotAppearance>,
-    /// Slot colours from the slot menu's Change color... / Random color (session only, as the names; Lemon Studio's
-    /// design: drawn as a bar at the slot's left edge).
-    pub slot_colors: HashMap<(u16, u8), Rgb>,
     pub pending: Vec<FxReq>,
     /// Meter state per track (`meters::Meter`), fed by `feed_meters`.
     pub meters: Vec<crate::meters::Meter>,
@@ -736,7 +737,7 @@ pub const WAVE_LEN: usize = 600;
 
 impl Default for MixerUi {
     fn default() -> Self {
-        MixerUi { level_edits: Default::default(), insertion_hover:None,insertion_ready:false,collapsed_sections:Default::default(),section_motion:Default::default(),separator_arrow:SeparatorArrow::load(),slot_scroll: HashMap::new(), slots_shown: HashMap::new(), mini_eq: Default::default(), clipboard:None, recording: Default::default(), all_fx_bypassed: false, peak_view: Default::default(), sel: Vec::new(), layout: WIDE, traditional_layout: 3, meter_fader_balance: load_meter_fader_balance(), full_size: crate::prefs::text("mixer_full_size").and_then(|s|s.parse::<u8>().ok()).filter(|i|usize::from(*i)<FULL_SIZES.len()).unwrap_or(0), vintage_layout: if crate::settings_file::flag("vintage_full_mixer", false) { WIDE } else { TRADITIONAL }, rack_comfortable:crate::prefs::text("mixer_channel_strip_comfortable").as_deref()==Some("1"),rack_width:crate::prefs::text("mixer_channel_strip_width").and_then(|v|v.parse::<u16>().ok()).map_or(128.,|v|f32::from(v.clamp(96,320))),rack_min_height:Default::default(),mapped_page:Default::default(),rack_pages:Default::default(),rack_auto_width:Default::default(),rack_errors:Default::default(), strip_edit:None, slot_appearance: HashMap::new(), slot_colors: HashMap::new(), pending: Vec::new(), meters: Vec::new(),
+        MixerUi { level_edits: Default::default(), insertion_hover:None,insertion_ready:false,collapsed_sections:Default::default(),section_motion:Default::default(),separator_arrow:SeparatorArrow::load(),slot_scroll: HashMap::new(), slots_shown: HashMap::new(), mini_eq: Default::default(), clipboard:None, recording: Default::default(), all_fx_bypassed: false, peak_view: Default::default(), sel: Vec::new(), layout: WIDE, traditional_layout: 3, meter_fader_balance: load_meter_fader_balance(), full_size: crate::prefs::text("mixer_full_size").and_then(|s|s.parse::<u8>().ok()).filter(|i|usize::from(*i)<FULL_SIZES.len()).unwrap_or(0), vintage_layout: if crate::settings_file::flag("vintage_full_mixer", false) { WIDE } else { TRADITIONAL }, rack_comfortable:crate::prefs::text("mixer_channel_strip_comfortable").as_deref()==Some("1"),rack_width:crate::prefs::text("mixer_channel_strip_width").and_then(|v|v.parse::<u16>().ok()).map_or(128.,|v|f32::from(v.clamp(96,320))),rack_min_height:Default::default(),mapped_page:Default::default(),rack_pages:Default::default(),rack_auto_width:Default::default(),rack_errors:Default::default(), strip_edit:None, pending: Vec::new(), meters: Vec::new(),
             alt_modules: crate::mixer_alt::load(), meter_cfg: Default::default(), meter_at: None, solo: None, wheel_grab: None, waveforms: false, waves: Vec::new(), extra: true,
             faders: FaderGroup::default(), move_grab: None, slot_clipboard: None }
     }
@@ -748,8 +749,15 @@ pub fn max_insert(p: &os_model::Project) -> u16 {
 }
 
 /// The names of the mixer's effect slots, by track and slot.
+#[cfg(test)]
 pub(crate) fn slot_names_of(p: &os_model::Project) -> std::collections::BTreeMap<(u16, u8), String> {
     p.mixer.iter().flat_map(|m| m.slot_names.iter().enumerate().filter_map(move |(k, n)| Some(((m.index, k as u8), n.clone()?)))).collect()
+}
+
+/// The colours of the mixer's effect slots, by track and slot.
+#[cfg(test)]
+pub(crate) fn slot_colors_of(p: &os_model::Project) -> std::collections::BTreeMap<(u16, u8), Rgb> {
+    p.mixer.iter().flat_map(|m| m.slot_colors.iter().enumerate().filter_map(move |(k, c)| Some(((m.index, k as u8), (*c)?)))).collect()
 }
 
 pub fn max_insert_of(mixer: &[MixerTrack]) -> u16 {
@@ -836,31 +844,31 @@ pub fn receives(s: &State, n: u16) -> bool {
 /// The slot's shown name (renamed, else the plugin's name).
 pub fn slot_name(s: &State, t: u16, slot: u8) -> Option<String> {
     let p = track(s, t)?.slots.get(usize::from(slot))?.as_ref()?;
-<<<<<<< HEAD
-    // The project's label first: presets and renames by hand write it (`edit::mixer::set_slot_label`), so undo carries
-    // it; then a session-only name (plugin chains, the visualizer), then the plugin's own title.
-    Some(
-        crate::edit::mixer::slot_label(&s.session, t, slot)
-            .or_else(|| s.mixer.slot_names.get(&(t, slot)).cloned())
-            .unwrap_or_else(|| crate::project_plugins::slot_title(p)),
-    )
+    // The project's label: presets and renames by hand write it, so undo and the saved file carry it.
+    Some(crate::edit::mixer::slot_label(&s.session, t, slot).unwrap_or_else(|| crate::project_plugins::slot_title(p)))
 }
 
 /// The slot's colour, when it holds a plugin and was given one.
 pub fn slot_color(s: &State, t: u16, slot: u8) -> Option<Rgb> {
-    track(s, t)?.slots.get(usize::from(slot))?.as_ref()?;
-    crate::edit::mixer::slot_color(&s.session, t, slot).or_else(|| s.mixer.slot_colors.get(&(t, slot)).copied())
+    crate::edit::mixer::slot_color(&s.session, t, slot)
 }
 
-/// The slots' session-only names and colours follow their slots: `f` says where (track, slot) goes, None drops it.
-fn remap_slot_ui(s: &mut State, f: impl Fn(u16, u8) -> Option<(u16, u8)>) {
-    let ui = &mut s.mixer;
-    ui.slot_names = std::mem::take(&mut ui.slot_names).into_iter().filter_map(|((t, k), v)| Some((f(t, k)?, v))).collect();
-    ui.slot_colors = std::mem::take(&mut ui.slot_colors).into_iter().filter_map(|((t, k), v)| Some((f(t, k)?, v))).collect();
-    remap_icons(s, |o| match o {
-        IconOwner::Slot(t, k) => f(t, k).map(|(t, k)| IconOwner::Slot(t, k)),
-        o => Some(o),
-    });
+/// The slot's icon, when it holds a plugin and was given one.
+pub fn slot_icon(s: &State, t: u16, slot: u8) -> Option<crate::icons::Icon> {
+    track(s, t)?.slots.get(usize::from(slot))?.as_ref()?;
+    crate::playlist::icon_of(&s.project, IconOwner::Slot(t, slot))
+}
+
+/// What slot `k` of track `t` shows of its own, for a copy of the slot (an effect chain).
+pub(crate) fn slot_appearance(s: &State, t: u16, k: u8) -> SlotAppearance {
+    track(s, t).map_or_else(SlotAppearance::default, |m| SlotAppearance::of(m, k))
+}
+
+/// Gives slot `k` of track `t` the looks of a stored copy.
+pub(crate) fn set_slot_appearance(s: &mut State, t: u16, k: u8, look: SlotAppearance) {
+    if let Some(m) = track_mut(s, t) {
+        look.put(m, k);
+    }
 }
 
 /// Automation and controllers follow mixer places that moved (`track` and `slot` as `target::moved` takes them; spec:
@@ -926,45 +934,9 @@ fn moved_link(l: crate::typein::Target, track: &dyn Fn(u16) -> Option<u16>, slot
     })
 }
 
-/// Moves the tracks' icons as the tracks move (`m`: old index to new, `None` deleted).
-fn remap_track_ui(s: &mut State, m: impl Fn(u16) -> Option<u16>) {
-    remap_icons(s, |o| match o {
-        IconOwner::Track(t) => m(t).map(IconOwner::Track),
-        o => Some(o),
-    });
-}
-
-fn remap_icons(s: &mut State, f: impl Fn(IconOwner) -> Option<IconOwner>) {
-    let icons = &mut s.playlist.icons;
-    *icons = std::mem::take(icons).into_iter().filter_map(|(o, i)| Some((f(o)?, i))).collect();
-}
-
-/// Forgets slot `k` of track `t`'s name and colour (a new or removed plugin).
+/// Forgets slot `k` of track `t`'s name, colour and icon (a new or removed plugin).
 fn forget_slot_ui(s: &mut State, t: u16, k: u8) {
-    remap_slot_ui(s, |a, b| ((a, b) != (t, k)).then_some((a, b)));
-||||||| 1e1823b5
-    Some(s.mixer.slot_names.get(&(t, slot)).cloned().unwrap_or_else(|| crate::project_plugins::slot_title(p)))
-=======
-    Some(s.mixer.slot_appearance.get(&(t, slot)).and_then(|style| style.label.clone())
-        .unwrap_or_else(|| crate::project_plugins::slot_title(p)))
-}
-
-pub(crate) fn edit_slot_appearance(s: &mut State, key: (u16, u8), action: &'static str, edit: impl FnOnce(&mut SlotAppearance)) {
-    if locked(s, key.0) || slot_name(s, key.0, key.1).is_none() { return; }
-    let before = s.mixer.slot_appearance.get(&key).cloned();
-    let mut after = before.clone().unwrap_or_default();
-    edit(&mut after);
-    let after = (after != SlotAppearance::default()).then_some(after);
-    if before != after {
-        crate::history::record(s, action, crate::history::Snap::SlotAppearance(key, before));
-        restore_slot_appearance(s, key, after);
-    }
-}
-
-pub(crate) fn restore_slot_appearance(s: &mut State, key: (u16, u8), style: Option<SlotAppearance>) {
-    if let Some(style) = style { s.mixer.slot_appearance.insert(key, style); }
-    else { s.mixer.slot_appearance.remove(&key); }
->>>>>>> ml-new
+    crate::edit::mixer::forget_slot_ui(&mut s.session, t, k);
 }
 
 pub(crate) const EFFECT_DRAG_VISIBILITY: &str = "visible_mixer-effect-drag";
@@ -1008,61 +980,20 @@ pub(crate) fn rotate_effect_slots(s: &mut State, track: u16, slots: &[u8]) {
         channel.slot_on.swap(a, b);
         channel.slot_mix.swap(a, b);
         channel.slot_cpu.swap(a, b);
+        channel.slot_names.swap(a, b);
+        channel.slot_colors.swap(a, b);
+        channel.slot_icons.swap(a, b);
     }
     if let Some(strip) = &mut channel.rack_strip {
         strip.slot = map_slot(strip.slot);
     }
-<<<<<<< HEAD
     let map = |t, k| Some((t, if t == track { map_slot(k) } else { k }));
-    remap_slot_ui(s, map);
     follow_places(s, &Some, &map);
-||||||| 1e1823b5
-    let names: Vec<_> = slots.iter().filter_map(|&slot| {
-        s.mixer.slot_names.remove(&(track, slot)).map(|name| ((track, map_slot(slot)), name))
-    }).collect();
-    s.mixer.slot_names.extend(names);
-    let retarget = |id| {
-        use os_model::target::{self, Target};
-        match target::decode(id) {
-            Target::SlotParam(t, k, p) if t == track => target::slot_param(t, map_slot(k), p),
-            Target::SlotMix(t, k) if t == track => target::slot(t, map_slot(k), target::SLOT_MIX),
-            Target::SlotOn(t, k) if t == track => target::slot(t, map_slot(k), target::SLOT_ON),
-            _ => id,
+    for link in &mut s.project.peak_links {
+        if let Some(target) = os_model::target::moved(link.target, &Some, &map) {
+            link.target = target;
         }
-    };
-    for automation in &mut s.project.automations {
-        for target in &mut automation.targets { *target = retarget(*target); }
     }
-    for control in &mut s.project.init_controls { control.target = retarget(control.target); }
-    for link in &mut s.project.peak_links { link.target = retarget(link.target); }
-    for pattern in &mut s.project.patterns {
-        for control in &mut pattern.controls { control.kind = retarget(control.kind); }
-    }
-=======
-    let names: Vec<_> = slots.iter().filter_map(|&slot| {
-        s.mixer.slot_appearance.remove(&(track, slot)).map(|name| ((track, map_slot(slot)), name))
-    }).collect();
-    s.mixer.slot_appearance.extend(names);
-    let retarget = |id| {
-        use os_model::target::{self, Target};
-        match target::decode(id) {
-            Target::SlotParam(t, k, p) if t == track => target::slot_param(t, map_slot(k), p),
-            Target::SlotMix(t, k) if t == track => target::slot(t, map_slot(k), target::SLOT_MIX),
-            Target::SlotOn(t, k) if t == track => target::slot(t, map_slot(k), target::SLOT_ON),
-            _ => id,
-        }
-    };
-    for automation in &mut s.project.automations {
-        for target in &mut automation.targets { *target = retarget(*target); }
-    }
-    for control in &mut s.project.init_controls { control.target = retarget(control.target); }
-    os_model::midi_patch::remap(&mut s.project.midi_links,|o|Some(match o {os_model::modulation::Owner::Effect(t,k) if t==track=>os_model::modulation::Owner::Effect(t,map_slot(k)),_=>o}));
-    for p in &mut s.project.plugin_modulation {if let os_model::modulation::Owner::Effect(t,k)=p.owner {if t==track {p.owner=os_model::modulation::Owner::Effect(t,map_slot(k));}}}
-    for link in &mut s.project.peak_links { link.target = retarget(link.target); }
-    for pattern in &mut s.project.patterns {
-        for control in &mut pattern.controls { control.kind = retarget(control.kind); }
-    }
->>>>>>> ml-new
     let remap = slots.iter().map(|&slot| ((track, slot), (track, map_slot(slot)))).collect();
     s.mixer.pending.push(FxReq::Remap(remap));
     changed(s);
@@ -1108,13 +1039,7 @@ pub(crate) fn clear_slot(s: &mut State, t: u16, k: u8) {
         m.slot_mix[usize::from(k)] = 1.0;
         m.slot_cpu[usize::from(k)] = os_model::PluginCpu::default();
     }
-<<<<<<< HEAD
     forget_slot_ui(s, t, k);
-||||||| 1e1823b5
-    s.mixer.slot_names.remove(&(t, k));
-=======
-    s.mixer.slot_appearance.remove(&(t, k));
->>>>>>> ml-new
     s.mixer.pending.push(FxReq::Delete { track: t, slot: k });
 }
 
@@ -1683,15 +1608,7 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             })
         }
         MHit::Add => {
-<<<<<<< HEAD
-            let n = edit(s, INSERT, Region::Project, |s| add_undoable_track(s, None));
-            Some(format!("Added {}", name(s, n)))
-||||||| 1e1823b5
-            let n = add_undoable_track(s, None);
-            Some(format!("Added {}", name(s, n)))
-=======
-            Some(add_undoable_track(s, None).map(|n| format!("Added {}", name(s,n))).unwrap_or_else(|e| e))
->>>>>>> ml-new
+            Some(edit(s, INSERT, Region::Project, |s| add_undoable_track(s, None)).map_or_else(|e| e, |n| format!("Added {}", name(s, n))))
         }
         MHit::InsertBefore(n) => {
             if !crate::views::mixer::can_insert_before(s, n) { return None; }
@@ -1701,15 +1618,8 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
         }
         MHit::AddAfter => {
             if group_shift_locked(s, s.selected_mixer + 1) { return Some(LOCK_MESSAGE.into()); }
-<<<<<<< HEAD
-            let n = edit(s, INSERT, Region::Project, |s| add_undoable_track(s, Some(s.selected_mixer + 1)));
-            Some(format!("Added {}", name(s, n)))
-||||||| 1e1823b5
-            let n = add_undoable_track(s, Some(s.selected_mixer + 1));
-            Some(format!("Added {}", name(s, n)))
-=======
-            Some(add_undoable_track(s, Some(s.selected_mixer + 1)).map(|n| format!("Added {}", name(s,n))).unwrap_or_else(|e| e))
->>>>>>> ml-new
+            let at = s.selected_mixer + 1;
+            Some(edit(s, INSERT, Region::Project, |s| add_undoable_track(s, Some(at))).map_or_else(|e| e, |n| format!("Added {}", name(s, n))))
         }
         MHit::Options => {
             s.playlist.popup = Some(options_menu(s, at.0, at.1 + 10.0));
@@ -2651,8 +2561,6 @@ fn remove_tracks(s: &mut State, gone: &[u16]) -> Option<String> {
     follow_places(s, &m, &|t, k| Some((m(t)?, k)));
     s.selected_mixer = m(s.selected_mixer).unwrap_or(1).min(inserts(s));
     s.mixer.sel = s.mixer.sel.iter().filter_map(|&t| m(t)).collect();
-    remap_slot_ui(s, |t, k| Some((m(t)?, k)));
-    remap_track_ui(s, &m);
     changed(s);
     Some(format!("Removed {} unused mixer track(s)", gone.len()))
 }
@@ -2813,7 +2721,6 @@ pub(crate) fn undo_insert(s: &mut State, n: u16, count: u16) {
             s.mixer.pending.push(FxReq::Delete { track, slot });
         }
     }
-    s.mixer.slot_appearance.retain(|(t, _), _| !(n..end).contains(t));
     let shift = |t| if (end..len).contains(&t) { t - count } else { t };
     renumber(s, &shift, end, len, n..end);
     s.project.mixer.truncate(usize::from(len - count));
@@ -2873,8 +2780,10 @@ pub fn insert_many(s: &mut State, n: u16, text: &str) -> Option<String> {
 
 /// Renumbers the touched range, excluding removed tracks from sidechain destinations.
 fn renumber(s: &mut State, m: &dyn Fn(u16) -> u16, from: u16, to: u16, removed: std::ops::Range<u16>) {
-    os_model::midi_patch::remap(&mut s.project.midi_links,|o|match o{os_model::modulation::Owner::Effect(t,k)=>(!removed.contains(&t)).then(||os_model::modulation::Owner::Effect(m(t),k)),_=>Some(o)});
-    s.project.plugin_modulation.retain_mut(|p|match p.owner {os_model::modulation::Owner::Effect(t,k)=>if removed.contains(&t){false}else{p.owner=os_model::modulation::Owner::Effect(m(t),k);true},_=>true});
+    // The effects' MIDI links and modulation follow in `follow_places` below; a removed track's go here.
+    let gone=|o:&os_model::modulation::Owner|matches!(o,os_model::modulation::Owner::Effect(t,_) if removed.contains(t));
+    os_model::midi_patch::remap(&mut s.project.midi_links,|o|(!gone(&o)).then_some(o));
+    s.project.plugin_modulation.retain(|p|!gone(&p.owner));
     s.mixer.recording.inputs=std::mem::take(&mut s.mixer.recording.inputs).into_iter().filter(|(t,_)|!removed.contains(t)).map(|(t,i)|(m(t),i)).collect();
     s.mixer.recording.armed=s.mixer.recording.armed.iter().copied().filter(|t|!removed.contains(t)).map(m).collect();
     if let Some(c)=&mut s.mixer.clipboard {
@@ -2952,14 +2861,6 @@ fn renumber(s: &mut State, m: &dyn Fn(u16) -> u16, from: u16, to: u16, removed: 
     follow_places(s, &|t| Some(m(t)), &|t, k| Some((m(t), k)));
     s.selected_mixer = m(s.selected_mixer);
     s.mixer.sel = s.mixer.sel.iter().map(|&t| m(t)).collect();
-<<<<<<< HEAD
-    remap_slot_ui(s, |t, k| Some((m(t), k)));
-    remap_track_ui(s, |t| Some(m(t)));
-||||||| 1e1823b5
-    s.mixer.slot_names = std::mem::take(&mut s.mixer.slot_names).into_iter().map(|((t, k), v)| ((m(t), k), v)).collect();
-=======
-    s.mixer.slot_appearance = std::mem::take(&mut s.mixer.slot_appearance).into_iter().map(|((t, k), v)| ((m(t), k), v)).collect();
->>>>>>> ml-new
     let mut map = Vec::new();
     for t in &old {
         for k in 0..64u8 {
@@ -3085,8 +2986,6 @@ pub(crate) fn delete_track(s: &mut State, n: u16) -> Option<String> {
     for k in 0..64 {
         s.mixer.pending.push(FxReq::Delete { track: n, slot: k });
     }
-    remap_slot_ui(s, |t, k| (t != n).then_some((t, k)));
-    remap_track_ui(s, |t| (t != n).then_some(t));
     // The hidden last track stays last; the default track comes before it (spec: flp/events/mixer.md "The last track").
     let hidden = len - 1;
     let m = move |t: u16| if t > n && t < hidden { t - 1 } else { t };
@@ -3128,8 +3027,6 @@ pub(crate) fn delete_track(s: &mut State, n: u16) -> Option<String> {
         }
     }
     s.mixer.pending.push(FxReq::Remap(map));
-    remap_slot_ui(s, |t, k| Some((m(t), k)));
-    remap_track_ui(s, |t| Some(m(t)));
     s.mixer.sel.clear();
     s.selected_mixer = n.min(inserts(s)).max(1);
     changed(s);
@@ -3270,12 +3167,11 @@ pub(crate) fn default_track_menu(s: &State, n: u16, x: f32, y: f32) -> Popup {
         let editable = tracks.iter().all(|&t| !locked(s, t));
         let entries = [("Left", Some(MixerDock::Left)), ("Right", Some(MixerDock::Right)), ("Undocked", None)];
         items.push(PItem::sub("Dock to", entries.into_iter().map(|(label, side)| {
-            let active = tracks.iter().all(|&t| track(s, t).is_some_and(|m| m.dock == side));
+            let active = tracks.iter().all(|&t| track(s, t).is_some_and(|m| m.docked() == side));
             let item = PItem::new(label, Cmd::Mixer(MCmd::Dock(n, side))).mark(Mark::Radio(active));
             if editable { item } else { item.off() }
         }).collect()));
     }
-    if let Some(item)=crate::channel_icons::menu(s,crate::channel_icons::Target::Mixer(n)){items.push(item);}
     if crate::workspace_visibility::shown(TRACK_COPY_VISIBILITY) {
         let mut copy = vec![PItem::head("Click to copy or drag to a track")];
         copy.extend(TrackCopyMode::ALL.map(|mode| {
@@ -3300,153 +3196,95 @@ pub(crate) fn default_track_menu(s: &State, n: u16, x: f32, y: f32) -> Popup {
     Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() }
 }
 
+/// A track's own commands, by group: its strip's menu and the mixer options' Selected track.
 fn track_items(s: &State, n: u16) -> Vec<PItem> {
+    use crate::workspace_visibility::shown;
     let mx = |c: MCmd| Cmd::Mixer(c);
-    let mut colors = color_items(|c| mx(MCmd::Color(n, c)));
-    colors.push(PItem::new("Custom color...", mx(MCmd::CustomColor(n))));
-    let t = track(s, n);
-    let dock = t.map_or(os_model::DOCK_MIDDLE, |m| m.dock);
-    let _dock_items: Vec<PItem> = [(os_model::DOCK_LEFT, "Left"), (os_model::DOCK_MIDDLE, "Middle"), (os_model::DOCK_RIGHT, "Right")]
-        .into_iter()
-        .map(|(d, label)| PItem::new(label, mx(MCmd::Dock(n, d))).mark(Mark::Radio(dock == d)))
-        .collect();
+    let tracks = targets(s, n);
+    let when = |on: bool, it: PItem| if on { it } else { it.off() };
     // Greyed outside a group, as the original's Auto color group.
     let grouped = group(s, n).is_some();
-    let in_group = |it: PItem| if grouped { it } else { it.off() };
+
     let mut items = vec![
-        PItem::new("Rename...", mx(MCmd::Rename(n))).key("F2"),
-        PItem::new(if targets(s,n).len()>1{"Solo selected tracks"}else{"Solo"},mx(MCmd::Solo(n))),
+        PItem::new("Rename, color and icon...", mx(MCmd::Rename(n))).key("F2"),
+        PItem::new(if tracks.len() > 1 { "Solo selected tracks" } else { "Solo" }, mx(MCmd::Solo(n))),
+        PItem::new("Alt solo selected track(s)", mx(MCmd::AltSolo(n))).key("Alt+S"),
     ];
     let presets = crate::mixer_presets::items(crate::mixer_presets::Scope::Track(n));
     if !presets.is_empty() { items.push(PItem::menu_group("Track presets", presets)); }
+
+    let mut colors = color_items(|c| mx(MCmd::Color(n, c)));
+    colors.push(PItem::new("Custom color...", mx(MCmd::CustomColor(n))));
     items.push(PItem::menu_group("Appearance", vec![
         PItem::sub("Change color...", colors),
-        PItem::new("Rename, color and icon...", mx(MCmd::Rename(n))).key("F2"),
         PItem::new("Random color", mx(MCmd::RandomColor(n))),
-<<<<<<< HEAD
-        if is_selected(s, n) && selected(s).len() > 1 { PItem::new("Gradient color...", mx(MCmd::GradientColor)) } else { PItem::not_yet("Gradient color...") },
-        PItem::sub("Change icon...", crate::playlist::icon_items(s, crate::playlist::TRACK_ICON_KEY + usize::from(n))),
-        {
-            let tg = targets(s, n);
-            let it = PItem::new("Assign to new Audio track(s)", mx(MCmd::AssignAudio(n)));
-            if crate::track_links::can_assign_audio(s, &tg) { it } else { it.off() }
-        },
-        {
-            let tg = targets(s, n);
-            let it = PItem::new("Unassign from Audio track(s)", mx(MCmd::UnassignAudio(n)));
-            if crate::track_links::can_unassign_audio(s, &tg) { it } else { it.off() }
-        },
-        PItem::sep(),
-        PItem::new(if targets(s,n).len()>1{"Solo selected tracks"}else{"Solo"},mx(MCmd::Solo(n))),
-||||||| 1e1823b5
-        PItem::not_yet("Change icon..."),
-        PItem::sep(),
-        PItem::new(if targets(s,n).len()>1{"Solo selected tracks"}else{"Solo"},mx(MCmd::Solo(n))),
-=======
-        PItem::new("Separator", mx(MCmd::Separator(n))).mark(Mark::Check(has_separator(s, n))),
+        when(is_selected(s, n) && selected(s).len() > 1, PItem::new("Gradient color...", mx(MCmd::GradientColor))),
+        when(grouped, PItem::new("Auto color group", mx(MCmd::AutoColorGroup(n)))),
+        crate::channel_icons::menu(s, crate::channel_icons::Target::Mixer(n)),
+        insert_only(n, PItem::new("Separator", mx(MCmd::Separator(n))).mark(Mark::Check(has_separator(s, n)))),
     ]));
+
     let mut strip = vec![
-        PItem::sub("Channel Strip mixer", crate::rack_mixer::menu(s,n)),
+        PItem::sub("Channel Strip mixer", crate::rack_mixer::menu(s, n)),
         PItem::sub("Channel layout", channel_layout_items(s, n, ["Standard (FL-style)", "Custom strip", "Vox (Custom + DS)"])),
     ];
-    if crate::workspace_visibility::shown(crate::analog_console::VISIBILITY) {
+    if shown(crate::analog_console::VISIBILITY) {
         strip.extend(crate::analog_console::channel_menu(s, n));
         strip.extend(crate::analog_console::capture_submenus(s, n));
     }
     items.push(PItem::menu_group("Channel strip and console", strip));
 
     let mut effects = vec![PItem::new("Save effect chain…", mx(MCmd::SaveEffectChain(n)))];
-    if crate::workspace_visibility::shown(crate::ara::capture::VISIBILITY) {
+    if shown(crate::ara::capture::VISIBILITY) {
         effects.push(PItem::new("Analyze Mixer output in ARA…", mx(MCmd::MixerAra(n))));
     }
+    effects.push(PItem::new("Open audio editor", mx(MCmd::AudioEditor(n))).key("Ctrl+E"));
+    effects.push(PItem::new("Open audio editor and record", mx(MCmd::AudioEditorRecord(n))).key("Shift+E"));
     items.push(PItem::menu_group("Effects", effects));
 
-    let mut manage = Vec::new();
-    if crate::workspace_visibility::shown(INSERT_MULTIPLE_VISIBILITY) {
-        manage.push(PItem::new("Insert Multiple Tracks", mx(MCmd::InsertMultiple(n))));
-    }
-    manage.extend([
->>>>>>> ml-new
-        PItem::new("Reset selected track(s) to default", mx(MCmd::Reset(n))),
-        PItem::new("Reset selected track(s) routing", mx(MCmd::ResetRouting(n))),
-        {
-            let label = if crate::attached_mixer::mirror_structure(s) { "Delete selected inserts and linked tracks" } else { "Delete selected insert(s)" };
-            let item=PItem::new(label,mx(MCmd::Delete(n))).key("Delete");
-            if targets(s,n).iter().any(|&t|t>0 && t<=inserts(s)){item}else{item.off()}
-        },
-<<<<<<< HEAD
-        PItem::sep(),
-        PItem::new("Alt solo selected track(s)", mx(MCmd::AltSolo(n))).key("Alt+S"),
+    items.push(PItem::menu_group("Routing", vec![
         PItem::new("Unroute tracks routed to the selected track(s)", mx(MCmd::UnrouteTo(n))),
-        PItem::sub(
-            "Channel routing",
-            vec![
-                PItem::new("Route selected channels to this track", mx(MCmd::RouteChannels { dst: n, spread: false })).key("Ctrl+L"),
-                PItem::new("Route selected channels starting from this track", mx(MCmd::RouteChannels { dst: n, spread: true })).key("Shift+Ctrl+L"),
-            ],
-        ),
+        PItem::sub("Channel routing", vec![
+            PItem::new("Route selected channels to this track", mx(MCmd::RouteChannels { dst: n, spread: false })).key("Ctrl+L"),
+            PItem::new("Route selected channels starting from this track", mx(MCmd::RouteChannels { dst: n, spread: true })).key("Shift+Ctrl+L"),
+        ]),
         track_routing(s, n),
-        PItem::sub(
-            "Select",
-            vec![
-                PItem::new("Channels routed to this track", mx(MCmd::SelectChannels(n))).key("Alt+L"),
-                PItem::new("Channels and playlist tracks routed to this track", mx(MCmd::SelectChannelsTracks(n))),
-                PItem::sep(),
-                PItem::new("Tracks this one is routed to", mx(MCmd::SelectDest(n))),
-                PItem::new("Tracks routed to this one", mx(MCmd::SelectSources(n))).key("Ctrl+Alt+L"),
-                PItem::sep(),
-                in_group(PItem::new("Group", mx(MCmd::SelectGroup(n)))),
-                PItem::new("All", mx(MCmd::SelectAll)).key("Ctrl+A"),
-            ],
-        ),
+        PItem::new("Reset selected track(s) routing", mx(MCmd::ResetRouting(n))),
+    ]));
+    items.push(PItem::sub("Select", vec![
+        PItem::new("Channels routed to this track", mx(MCmd::SelectChannels(n))).key("Alt+L"),
+        PItem::new("Channels and playlist tracks routed to this track", mx(MCmd::SelectChannelsTracks(n))),
         PItem::sep(),
-        insert_only(n, PItem::new("Separator", mx(MCmd::Separator(n))).mark(Mark::Check(has_separator(s, n)))),
+        PItem::new("Tracks this one is routed to", mx(MCmd::SelectDest(n))),
+        PItem::new("Tracks routed to this one", mx(MCmd::SelectSources(n))).key("Ctrl+Alt+L"),
+        PItem::sep(),
+        when(grouped, PItem::new("Group", mx(MCmd::SelectGroup(n)))),
+        PItem::new("All", mx(MCmd::SelectAll)).key("Ctrl+A"),
+    ]));
+
+    let mut manage = vec![PItem::new("Insert one", mx(MCmd::InsertOne(n)))];
+    if shown(INSERT_MULTIPLE_VISIBILITY) {
+        manage.push(PItem::new("Insert multiple...", mx(MCmd::InsertMultiple(n))));
+    }
+    let delete = if crate::attached_mixer::mirror_structure(s) { "Delete selected inserts and linked tracks" } else { "Delete selected insert(s)" };
+    manage.extend([
+        PItem::sub("Insert from state", state_items(|p| mx(MCmd::InsertState(n, p)))),
         insert_only(n, PItem::new("Create group...", mx(MCmd::CreateGroup(n)))),
-        in_group(PItem::new("Auto color group", mx(MCmd::AutoColorGroup(n)))),
-        PItem::sub("Channel Strip mixer",crate::rack_mixer::menu(s,n)),
-        PItem::sub("Channel layout",["Standard (FL-style)","Custom strip","Vox (Custom + DS)"].iter().enumerate().map(|(i,label)| {
-            let item=PItem::new(*label,mx(MCmd::ChannelLayout(n,i as u8))).mark(Mark::Radio(track(s,n).is_some_and(|m|m.channel_layout==i as u8)));
-            if n==0 {item.off()}else{item}
-        }).collect()),
-        PItem::sub("Dock to", vec![PItem::not_yet("Left"), PItem::not_yet("Middle"), PItem::not_yet("Right")]),
-        PItem::sep(),
+        when(crate::track_links::can_assign_audio(s, &tracks), PItem::new("Assign to new Audio track(s)", mx(MCmd::AssignAudio(n)))),
+        when(crate::track_links::can_unassign_audio(s, &tracks), PItem::new("Unassign from Audio track(s)", mx(MCmd::UnassignAudio(n)))),
         PItem::new("Move left", mx(MCmd::MoveLeft(n))).key("Alt+Left"),
         PItem::new("Move right", mx(MCmd::MoveRight(n))).key("Alt+Right"),
-        PItem::new("Delete", mx(MCmd::Delete(n))).key("Del"),
-        PItem::new("Insert one", mx(MCmd::InsertOne(n))),
-        // Hidden with ML Studio's Insert Multiple Tracks entry (its visibility switch).
-        if crate::workspace_visibility::shown(INSERT_MULTIPLE_VISIBILITY) { PItem::new("Insert multiple...", mx(MCmd::InsertMultiple(n))) } else { PItem::not_yet("Insert multiple...") },
-        PItem::sub("Insert from state", state_items(|p| mx(MCmd::InsertState(n, p)))),
-        PItem::sep(),
-        PItem::sub(
-            "File",
-            vec![
-                PItem::sub("Open mixer track state", state_items(|p| mx(MCmd::OpenState(n, p)))),
-                PItem::new("Save mixer track state", mx(MCmd::SaveState(n))),
-                PItem::sep(),
-                PItem::new("Render to wave file...", mx(MCmd::RenderWave(n))),
-            ],
-        ),
-        PItem::new("Open audio editor", mx(MCmd::AudioEditor(n))).key("Ctrl+E"),
-        PItem::new("Open audio editor and record", mx(MCmd::AudioEditorRecord(n))).key("Shift+E"),
-        PItem::not_yet("Compensate for master latency").mark(Mark::Check(false)),
-        PItem::new("Allow threaded processing", mx(MCmd::Threaded(n))).mark(Mark::Check(track(s, n).is_none_or(|m| m.threaded))),
-||||||| 1e1823b5
-        PItem::sep(),
-        PItem::new("Separator", mx(MCmd::Separator(n))).mark(Mark::Check(has_separator(s, n))),
-        PItem::sub("Channel Strip mixer",crate::rack_mixer::menu(s,n)),
-        PItem::sub("Channel layout",["Standard (FL-style)","Custom strip","Vox (Custom + DS)"].iter().enumerate().map(|(i,label)| {
-            let item=PItem::new(*label,mx(MCmd::ChannelLayout(n,i as u8))).mark(Mark::Radio(track(s,n).is_some_and(|m|m.channel_layout==i as u8)));
-            if n==0 {item.off()}else{item}
-        }).collect()),
-        PItem::sub("Dock to", vec![PItem::not_yet("Left"), PItem::not_yet("Middle"), PItem::not_yet("Right")]),
-        PItem::sep(),
-        PItem::sub("File", vec![PItem::not_yet("Render to wave file...")]),
-        PItem::not_yet("Allow threaded processing").mark(Mark::Check(true)),
-=======
->>>>>>> ml-new
+        PItem::new("Reset selected track(s) to default", mx(MCmd::Reset(n))),
+        when(tracks.iter().any(|&t| t > 0 && t <= inserts(s)), PItem::new(delete, mx(MCmd::Delete(n))).key("Delete")),
     ]);
     items.push(PItem::menu_group("Manage tracks", manage));
+    items.push(PItem::sub("File", vec![
+        PItem::sub("Open mixer track state", state_items(|p| mx(MCmd::OpenState(n, p)))),
+        PItem::new("Save mixer track state", mx(MCmd::SaveState(n))),
+        PItem::sep(),
+        PItem::new("Render to wave file...", mx(MCmd::RenderWave(n))),
+    ]));
+    items.push(PItem::new("Allow threaded processing", mx(MCmd::Threaded(n))).mark(Mark::Check(track(s, n).is_none_or(|m| m.threaded))));
     items
 }
 
@@ -3537,88 +3375,59 @@ fn attached_inspector_items(s: &State) -> Vec<PItem> {
 }
 
 pub(crate) fn default_options_menu(s: &State, x: f32, y: f32) -> Popup {
+    use crate::workspace_visibility::shown;
+    let mx = |c: MCmd| Cmd::Mixer(c);
     let mut items = vec![PItem::head("Mixer Options")];
     let presets = crate::mixer_presets::items(crate::mixer_presets::Scope::Mixer);
     if !presets.is_empty() { items.push(PItem::menu_group("Mixer presets", presets)); }
-    let mut layout = vec![
-        PItem::new("Inspector on left", Cmd::Mixer(MCmd::InspectorLeft)).mark(Mark::Check(inspector_left(s))),
-        PItem::sub("Attached inspector layout", attached_inspector_items(s)),
-<<<<<<< HEAD
-        PItem::sub("Disk recording", vec![PItem::new("Auto-create audio clips", Cmd::Mixer(MCmd::AutoClips)).mark(Mark::Check(crate::prefs::check(&crate::prefs::AUTO_AUDIO_CLIPS)))]),
-        PItem::sub("Plugin delay compensation", vec![PItem::new("Automatic", Cmd::Mixer(MCmd::PdcAuto)).mark(Mark::Check(!s.project.pdc_off))]),
-        // The current track's own controls (Lemon Studio's design, ui/mixer.md §6.1; spec: ui/remote-control.md §6).
-        PItem::new("Link all parameters...", Cmd::Remote(crate::remote::RCmd::LinkTrack(s.selected_mixer))),
-        PItem::sub(
-            "View",
-            vec![
-                PItem::new("Waveforms", Cmd::Mixer(MCmd::ViewWaveforms)).key("Alt+W").mark(Mark::Check(s.mixer.waveforms)),
-                PItem::new("Extra properties", Cmd::Mixer(MCmd::ViewExtra)).mark(Mark::Check(s.mixer.extra)),
-            ],
-        ),
-||||||| 1e1823b5
-        PItem::head("Disk recording automatically creates audio clips"),
-        PItem::sub("Plugin delay compensation", vec![PItem::not_yet("Automatic")]),
-        PItem::not_yet("Link all parameters..."),
-        PItem::sub("View", vec![PItem::not_yet("Waveforms"), PItem::not_yet("Extra properties")]),
-=======
->>>>>>> ml-new
-        PItem::new(if crate::attached_mixer::active(s){"Detach from Playlist"}else{"Attach to Playlist"},Cmd::Mixer(MCmd::AttachPlaylist)),
-        PItem::new("Detached",Cmd::Mixer(MCmd::Detach)).mark(Mark::Check(s.native_detached.contains(&Win::Mixer))),
-<<<<<<< HEAD
-        PItem::sep(),
-        PItem::sub("Trim unused tracks", trim_items(s)),
-        PItem::new(AUTO_BYPASS_ALL_LABEL, Cmd::Mixer(MCmd::AutoBypassAll)),
-        PItem::new("Remove all (audio editor) instances", Cmd::Mixer(MCmd::RemoveTeslas)),
-        // The cable physics debug panel, hidden from users; uncomment to tune the cables again.
-        // PItem::new("Cable physics (debug)...", Cmd::Mixer(MCmd::CablePhysics)).mark(Mark::Check(s.cables.borrow().debug)),
-        PItem::head(format!("Mixer track ({})", name(s, s.selected_mixer))),
-||||||| 1e1823b5
-        PItem::sep(),
-        PItem::sub("Trim unused tracks", trim_items(s)),
-        PItem::not_yet("Switch smart disable for all plugins"),
-        PItem::new("Remove all (audio editor) instances", Cmd::Mixer(MCmd::RemoveTeslas)),
-        // The cable physics debug panel, hidden from users; uncomment to tune the cables again.
-        // PItem::new("Cable physics (debug)...", Cmd::Mixer(MCmd::CablePhysics)).mark(Mark::Check(s.cables.borrow().debug)),
-        PItem::head(format!("Mixer track ({})", name(s, s.selected_mixer))),
-=======
->>>>>>> ml-new
-    ];
-    if crate::workspace_visibility::shown(EFFECTS_PANEL_VISIBILITY) {
-        layout.insert(0,PItem::new("Show effects panel",Cmd::Mixer(MCmd::EffectsPanel))
-            .mark(Mark::Check(effects_panel_shown())));
+
+    let mut layout = Vec::new();
+    if shown(EFFECTS_PANEL_VISIBILITY) {
+        layout.push(PItem::new("Show effects panel", mx(MCmd::EffectsPanel)).mark(Mark::Check(effects_panel_shown())));
     }
-<<<<<<< HEAD
-    items.push(PItem::new("Mix Lens…", Cmd::Mixer(MCmd::MixLens)));
-    items.extend(track_items(s, s.selected_mixer));
-||||||| 1e1823b5
-    items.extend(track_items(s, s.selected_mixer));
-=======
+    layout.extend([
+        PItem::new("Inspector on left", mx(MCmd::InspectorLeft)).mark(Mark::Check(inspector_left(s))),
+        PItem::sub("Attached inspector layout", attached_inspector_items(s)),
+        PItem::new(if crate::attached_mixer::active(s) { "Detach from Playlist" } else { "Attach to Playlist" }, mx(MCmd::AttachPlaylist)),
+        PItem::new("Detached", mx(MCmd::Detach)).mark(Mark::Check(s.native_detached.contains(&Win::Mixer))),
+        PItem::sub("View", vec![
+            PItem::new("Waveforms", mx(MCmd::ViewWaveforms)).key("Alt+W").mark(Mark::Check(s.mixer.waveforms)),
+            PItem::new("Extra properties", mx(MCmd::ViewExtra)).mark(Mark::Check(s.mixer.extra)),
+        ]),
+    ]);
     if traditional(s) && !s.vintage_2005 {
-        layout.push(PItem::new("Channel inspector", Cmd::Mixer(MCmd::ConsoleInspector))
-            .mark(Mark::Check(crate::workspace_visibility::shown(CONSOLE_INSPECTOR))));
+        layout.push(PItem::new("Channel inspector", mx(MCmd::ConsoleInspector)).mark(Mark::Check(shown(CONSOLE_INSPECTOR))));
     }
     layout.extend(crate::mixer_alt::menu(s));
     items.push(PItem::menu_group("Layout and windows", layout));
-    if crate::workspace_visibility::shown(crate::mix_assistant::VISIBILITY) {
-        items.push(PItem::new("Mix Assistant…", Cmd::Mixer(MCmd::MixAssistant)));
+
+    items.push(PItem::sub("Disk recording", vec![PItem::new("Auto-create audio clips", mx(MCmd::AutoClips)).mark(Mark::Check(crate::prefs::check(&crate::prefs::AUTO_AUDIO_CLIPS)))]));
+    items.push(PItem::sub("Plugin delay compensation", vec![PItem::new("Automatic", mx(MCmd::PdcAuto)).mark(Mark::Check(!s.project.pdc_off))]));
+    // The current track's own controls (Lemon Studio's design, ui/mixer.md §6.1; spec: ui/remote-control.md §6).
+    items.push(PItem::new("Link all parameters...", Cmd::Remote(crate::remote::RCmd::LinkTrack(s.selected_mixer))));
+    if shown(crate::mix_assistant::VISIBILITY) {
+        items.push(PItem::new("Mix Assistant…", mx(MCmd::MixAssistant)));
     }
-    if crate::workspace_visibility::shown(crate::analog_console::VISIBILITY) {
+    items.push(PItem::new("Mix Lens…", mx(MCmd::MixLens)));
+    if shown(crate::analog_console::VISIBILITY) {
         items.push(PItem::sub("Analog Console", crate::analog_console::menu(s)));
     }
-    if crate::workspace_visibility::shown(crate::hard_clip::VISIBILITY) {
-        items.push(PItem::sub("Clip everything",crate::hard_clip::menu()));
+    if shown(crate::hard_clip::VISIBILITY) {
+        items.push(PItem::sub("Clip everything", crate::hard_clip::menu()));
     }
-    if crate::workspace_visibility::shown(crate::phase_alignment::VISIBILITY) {
+    if shown(crate::phase_alignment::VISIBILITY) {
         items.push(crate::phase_alignment::entry());
     }
+    // The cable physics debug panel, hidden from users; uncomment to tune the cables again.
+    // items.push(PItem::new("Cable physics (debug)...", mx(MCmd::CablePhysics)).mark(Mark::Check(s.cables.borrow().debug)));
     items.push(PItem::menu_group("Maintenance", vec![
         PItem::sub("Trim unused tracks", trim_items(s)),
-        PItem::new("Remove all (audio editor) instances", Cmd::Mixer(MCmd::RemoveTeslas)),
+        PItem::new(AUTO_BYPASS_ALL_LABEL, mx(MCmd::AutoBypassAll)),
+        PItem::new("Remove all (audio editor) instances", mx(MCmd::RemoveTeslas)),
     ]));
     let mut track = vec![PItem::head(name(s, s.selected_mixer))];
     track.extend(track_items(s, s.selected_mixer));
     items.push(PItem::menu_group("Selected track", track));
->>>>>>> ml-new
     Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() }
 }
 
@@ -3692,185 +3501,47 @@ fn isolation_items(track: u16, slot: u8, isolated: bool) -> Vec<PItem> {
     items
 }
 
-fn legacy_preset_menu(key: usize, mut presets: Vec<PItem>) -> PItem {
-    use crate::presets::PCmd;
-    if !presets.is_empty() { presets.push(PItem::sep()); }
-    presets.push(PItem::new("Browse presets", Cmd::Preset(PCmd::Browse(key))));
-    presets.push(PItem::new("Save preset as...", Cmd::Preset(PCmd::SaveAs(key))));
-    PItem::sub("Presets", presets)
-}
-
 /// The layout editor can configure conditional actions before a matching insert is loaded.
 pub(crate) fn slot_menu_catalog(s: &State) -> Vec<PItem> {
     let slot = 0;
-    let mut items = default_slot_menu(s, slot, 0., 0.).items;
+    #[cfg_attr(not(all(windows, target_pointer_width = "64")), expect(unused_mut))]
+    let mut items = default_slot_menu(s, None, slot, 0., 0.).items;
     #[cfg(all(windows, target_pointer_width = "64"))]
     if crate::workspace_visibility::shown(crate::isolated_vst::VISIBILITY) {
         items.extend(isolation_items(s.selected_mixer, slot, true));
     }
-    items.push(legacy_preset_menu(crate::plugins::fx_key(s.selected_mixer, slot), Vec::new()));
     items
 }
 
+/// The menu of slot `slot` of track `track` at `(x, y)`: the plugin's when it holds one, else the effects to add.
+fn slot_plugin_menu(app: &App, track: u16, slot: u8, (x, y): (f32, f32)) -> Popup {
+    if slot_name(&app.state, track, slot).is_none() {
+        return effect_menu(&app.state, slot, x, y);
+    }
+    slot_menu(app, slot, x, y)
+}
+
 /// Filled slot ▸ (§7.2).
-<<<<<<< HEAD
 pub fn slot_menu(app: &App, slot: u8, x: f32, y: f32) -> Popup {
     crate::menu_layout::Menu::MixerSlot.popup(default_slot_menu(&app.state, Some(app), slot, x, y))
-||||||| 1e1823b5
-fn slot_plugin_menu(app: &App, track: u16, slot: u8, (x, y): (f32, f32)) -> Popup {
-    if slot_name(&app.state, track, slot).is_none() {
-        return effect_menu(&app.state, slot, x, y);
-    }
-    let mut menu = slot_menu(&app.state, slot, x, y);
-    let key = crate::plugins::fx_key(track, slot);
-    if app.plugins.descriptor(key).is_some_and(|desc| desc.is_vst2_x86()) {
-        crate::presets::fill_window_menu(app, key, &mut menu);
-    }
-    menu
-=======
-fn slot_plugin_menu(app: &App, track: u16, slot: u8, (x, y): (f32, f32)) -> Popup {
-    if slot_name(&app.state, track, slot).is_none() {
-        return effect_menu(&app.state, slot, x, y);
-    }
-    let mut menu = default_slot_menu(&app.state, slot, x, y);
-    let key = crate::plugins::fx_key(track, slot);
-    #[cfg(all(windows,target_pointer_width="64"))]
-    if crate::workspace_visibility::shown(crate::isolated_vst::VISIBILITY) && app.plugins.descriptor(key).is_some_and(|d| d.format==os_host::Format::Vst3 && d.kind==os_host::Kind::Effect && !crate::project_plugins::is_builtin(&d)) {
-        let on=app.plugins.hosted.get(&key).is_some_and(|h|h.isolated);
-        menu.items.extend(isolation_items(track, slot, on));
-    }
-    if app.plugins.descriptor(key).is_some_and(|desc| desc.is_vst2_x86()
-        || crate::workspace_visibility::shown(crate::mixer_drag::EFFECT_MENU)) {
-        menu.items.push(legacy_preset_menu(key, crate::presets::items(app, key, true)));
-    }
-    crate::menu_layout::Menu::MixerSlot.popup(menu)
->>>>>>> ml-new
 }
 
-<<<<<<< HEAD
 /// The filled slot menu; without the app (the menu layout editor) the entries that need its plugins stay off.
 pub(crate) fn default_slot_menu(s: &State, app: Option<&App>, slot: u8, x: f32, y: f32) -> Popup {
-||||||| 1e1823b5
-pub fn slot_menu(s: &State, slot: u8, x: f32, y: f32) -> Popup {
-    crate::menu_layout::Menu::MixerSlot.popup(default_slot_menu(s, slot, x, y))
-}
-
-pub(crate) fn default_slot_menu(s: &State, slot: u8, x: f32, y: f32) -> Popup {
-=======
-#[cfg(test)]
-pub fn slot_menu(s: &State, slot: u8, x: f32, y: f32) -> Popup {
-    crate::menu_layout::Menu::MixerSlot.popup(default_slot_menu(s, slot, x, y))
-}
-
-pub(crate) fn default_slot_menu(s: &State, slot: u8, x: f32, y: f32) -> Popup {
     let n = s.selected_mixer;
->>>>>>> ml-new
     let mx = |c: MCmd| Cmd::Mixer(c);
-<<<<<<< HEAD
     let replace = crate::plugin_menu::items(s, crate::plugin_menu::Target::Fx(Some(slot)), true);
     // CPU: the plugin's switches, as in its window menu (spec: ui/plugin-window.md "CPU", audio/auto-bypass.md).
-    let key = crate::plugins::fx_key(s.selected_mixer, slot);
+    let key = crate::plugins::fx_key(n, slot);
     let cpu = crate::playlist::plugin_cpu(s, key).unwrap_or_default();
-    let items = vec![
-        PItem::sub("Replace", replace),
-        PItem::new("Delete...", mx(MCmd::SlotDelete(slot))),
-        PItem::sep(),
-        // Lemon Studio's Patcher, slice 1 (`crate::container`).
-        PItem { enabled: app.is_some_and(|a| crate::container::can_wrap(a, slot, false)), ..PItem::new(crate::container::WRAP, mx(MCmd::Wrap(slot, false))) },
-        PItem { enabled: app.is_some_and(|a| crate::container::can_wrap(a, slot, true)), ..PItem::new(crate::container::WRAP_ALL, mx(MCmd::Wrap(slot, true))) },
-        PItem::head("Presets"),
-        PItem::sub("Presets", vec![PItem::not_yet("(none)")]),
-        PItem::not_yet("Browse presets"),
-        PItem::not_yet("Save preset as..."),
-        PItem::new("Add to favourites", Cmd::Browser(crate::browser::BCmd::Star(crate::plugins::fx_key(s.selected_mixer, slot)))),
-        PItem::not_yet("Display preset name in preset selector").mark(Mark::Check(true)),
-        PItem::head("A/B compare"),
-        PItem::not_yet("Copy to B"),
-        PItem::not_yet("Swap A / B"),
-        PItem::head("Parameters"),
-        // As the plugin window menu's: the link box over the plugin's parameters.
-        PItem::new("Link all parameters...", Cmd::Remote(crate::remote::RCmd::LinkAll(crate::plugins::fx_key(s.selected_mixer, slot)))),
-        PItem::new("Show all parameters", Cmd::Param(crate::params::PCmd::Browse(crate::plugins::fx_key(s.selected_mixer, slot)))),
-        PItem::sub("Sidechain input", sidechain_items(s, s.selected_mixer, slot)),
-        PItem::head("CPU"),
-        PItem::new("Allow threaded processing", Cmd::PluginCpu(key, false)).mark(Mark::Check(cpu.threaded)),
-        PItem::new("Auto-bypass when silent", Cmd::PluginCpu(key, true)).mark(Mark::Check(cpu.smart_disable)),
-        PItem::sep(),
-        PItem::new("Move up", mx(MCmd::SlotMove(slot, -1))),
-        PItem::new("Move down", mx(MCmd::SlotMove(slot, 1))),
-        PItem::sep(),
-        PItem::new("View editor", mx(MCmd::SlotView(slot))).mark(Mark::Check(false)),
-        PItem::new("Rename, color and icon...", mx(MCmd::SlotRename(slot))).key("F2"),
-        // Lemon Studio's design (session only, as the slot's name): the track menu's colours, for the slot.
-        PItem::sub("Change color...", color_items(|c| mx(MCmd::SlotColor(slot, c)))),
-        PItem::new("Random color", mx(MCmd::SlotRandomColor(slot))),
-        // Lemon Studio's design (session only): drawn before the slot's name and on its plugin window.
-        PItem::sub("Change icon...", crate::playlist::icon_items(s, crate::plugins::fx_key(s.selected_mixer, slot))),
-        PItem::sep(),
-        app.map_or_else(|| PItem::not_yet("Scaling"), |a| scaling_menu(a, slot)),
-        PItem::new("Help", mx(MCmd::SlotHelp(slot))),
-||||||| 1e1823b5
-    let replace = crate::plugin_menu::items(s, crate::plugin_menu::Target::Fx(Some(slot)), true);
-    let mut items = vec![
-        PItem::sub("Replace", replace),
-        PItem::new("Delete...", mx(MCmd::SlotDelete(slot))),
-        PItem::sep(),
-        PItem::not_yet("Patcherize"),
-        PItem::not_yet("Patcherize all"),
-        PItem::head("Presets"),
-        PItem::sub("Presets", vec![PItem::not_yet("(none)")]),
-        PItem::not_yet("Browse presets"),
-        PItem::not_yet("Save preset as..."),
-        PItem::not_yet("Add to plugin database (flag as favorite)"),
-        PItem::not_yet("Display preset name in preset selector").mark(Mark::Check(true)),
-        PItem::head("Spare state"),
-        PItem::not_yet("Store in spare state"),
-        PItem::not_yet("Flip with spare state"),
-        PItem::head("Parameters"),
-        PItem::not_yet("Link all parameters..."),
-        PItem::new("Browse parameters", Cmd::Param(crate::params::PCmd::Browse(crate::plugins::fx_key(s.selected_mixer, slot)))),
-        PItem::sub("Sidechain input", sidechain_items(s, s.selected_mixer, slot)),
-        PItem::head("CPU"),
-        PItem::not_yet("Allow threaded processing").mark(Mark::Check(true)),
-        PItem::not_yet("Smart disable"),
-        PItem::sep(),
-        PItem::new("Move up", mx(MCmd::SlotMove(slot, -1))),
-        PItem::new("Move down", mx(MCmd::SlotMove(slot, 1))),
-        PItem::sep(),
-        PItem::new("View editor", mx(MCmd::SlotView(slot))).mark(Mark::Check(false)),
-        PItem::new("Rename, color and icon...", mx(MCmd::SlotRename(slot))).key("F2"),
-        PItem::not_yet("Change color..."),
-        PItem::not_yet("Random color"),
-        PItem::not_yet("Change icon..."),
-        PItem::sep(),
-        PItem::sub("Scaling", vec![PItem::not_yet("100%")]),
-        PItem::not_yet("Help"),
-=======
-    let mut items = vec![
-        PItem::new("View editor", mx(MCmd::SlotView(slot))),
-        PItem::sub("Replace", crate::plugin_menu::items(s, crate::plugin_menu::Target::Fx(Some(slot)), true)),
->>>>>>> ml-new
-    ];
-    let mut items = items;
-    if crate::visualizer_video::available() && track_slot_is_visualizer(s, n, slot) {
-        items.insert(0, PItem::new("Export visualizer video...", mx(MCmd::VisualizerVideoOptions(slot))));
-    }
-<<<<<<< HEAD
-    // A container's members, listed (slice 1 gives them no windows of their own).
-    if let Some(list) = crate::container::list_items(s, slot) {
-        items.insert(3, PItem::sub("Container", list));
-    }
-    let mut menu = Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() };
-    if let Some(app) = app {
-        crate::presets::fill_window_menu(app, crate::plugins::fx_key(s.selected_mixer, slot), &mut menu);
-    }
-    menu
-||||||| 1e1823b5
-    Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() }
-=======
-    let effect = track(s, n).and_then(|t| t.slots.get(usize::from(slot))).and_then(Option::as_ref);
+    let filled = slot_name(s, n, slot).is_some();
     let editable = !locked(s, n);
-    if effect.is_some() && crate::workspace_visibility::shown("visible_mixer-effect-clipboard") {
+    let mut items = Vec::new();
+    if crate::visualizer_video::available() && track_slot_is_visualizer(s, n, slot) {
+        items.push(PItem::new("Export visualizer video...", mx(MCmd::VisualizerVideoOptions(slot))));
+    }
+    items.push(PItem::sub("Replace", replace));
+    if filled && crate::workspace_visibility::shown("visible_mixer-effect-clipboard") {
         if editable {
             items.push(PItem::new("Cut effect", mx(MCmd::SlotCopy(slot, true))));
         }
@@ -3879,53 +3550,68 @@ pub(crate) fn default_slot_menu(s: &State, slot: u8, x: f32, y: f32) -> Popup {
     if clipboard_can_paste(s, n, slot) {
         items.push(PItem::new("Paste effect", mx(MCmd::SlotPaste(slot))));
     }
-    if editable {
-        items.push(slot_appearance_menu(s, slot));
-        let position = visible_user_slot_index(s, n, slot) as i32;
-        let capacity = user_slot_capacity(s, n) as i32;
-        let movement = [(-1, "Move up"), (1, "Move down")].into_iter()
-            .filter(|&(delta, _)| (0..capacity).contains(&(position + i32::from(delta))))
-            .map(|(delta, label)| PItem::new(label, mx(MCmd::SlotMove(slot, delta))))
-            .collect::<Vec<_>>();
-        if !movement.is_empty() {
-            items.push(PItem::sub("Move effect", movement));
-        }
-        items.extend(crate::midi_routing::items(s,crate::plugins::fx_key(n,slot)));
-        items.extend(crate::plugin_midi::menu_items(&s.project, crate::plugins::fx_key(n, slot)));
-        let sidechain = sidechain_items(s, n, slot);
-        if sidechain.len() > 1 || slot_sidechain(s, n, slot) != 0 {
-            items.push(PItem::sub("Sidechain input", sidechain));
-        }
+    items.push(PItem::new("Delete...", mx(MCmd::SlotDelete(slot))));
+    // A container's members, listed (slice 1 gives them no windows of their own).
+    if let Some(list) = crate::container::list_items(s, slot) {
+        items.push(PItem::sub("Container", list));
     }
-    items.push(PItem::new("Browse parameters", Cmd::Param(crate::params::PCmd::Browse(crate::plugins::fx_key(n, slot)))));
-    if editable {
-        items.push(PItem::new("Delete...", mx(MCmd::SlotDelete(slot))));
-    }
-    Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() }
->>>>>>> ml-new
-}
-
-fn slot_appearance_menu(s: &State, slot: u8) -> PItem {
-    let track = s.selected_mixer;
-    let style = s.mixer.slot_appearance.get(&(track, slot));
-    let color = style.and_then(|style| style.color);
-    let icon = style.and_then(|style| style.icon);
-    let cmd = |label, command| PItem::new(label, Cmd::Mixer(command));
-    let mut colors = vec![cmd("Default", MCmd::SlotColor(slot, None)).mark(Mark::Radio(color.is_none()))];
-    colors.extend(COLORS.iter().map(|&(label, hex)| {
-        let choice = Rgb::new((hex >> 16) as u8, (hex >> 8) as u8, hex as u8);
-        cmd(label, MCmd::SlotColor(slot, Some(choice))).mark(Mark::Radio(color == Some(choice)))
-    }));
-    let mut icons = vec![cmd("None", MCmd::SlotIcon(slot, None)).mark(Mark::Radio(icon.is_none()))];
-    icons.extend(SlotIcon::CHOICES.into_iter().map(|(choice, label)| {
-        cmd(label, MCmd::SlotIcon(slot, Some(choice))).mark(Mark::Radio(icon == Some(choice)))
-    }));
-    let menu = PItem::sub("Rename, color and icon...", vec![
-        cmd("Rename effect...", MCmd::SlotRename(slot)),
-        PItem::sub("Change color...", colors),
-        PItem::sub("Change icon...", icons),
+    items.extend([
+        PItem::sep(),
+        // Lemon Studio's Patcher, slice 1 (`crate::container`).
+        PItem { enabled: app.is_some_and(|a| crate::container::can_wrap(a, slot, false)), ..PItem::new(crate::container::WRAP, mx(MCmd::Wrap(slot, false))) },
+        PItem { enabled: app.is_some_and(|a| crate::container::can_wrap(a, slot, true)), ..PItem::new(crate::container::WRAP_ALL, mx(MCmd::Wrap(slot, true))) },
+        PItem::head("Presets"),
+        PItem::sub("Presets", vec![PItem::not_yet("(none)")]),
+        PItem::not_yet("Browse presets"),
+        PItem::not_yet("Save preset as..."),
+        PItem::new("Add to favourites", Cmd::Browser(crate::browser::BCmd::Star(key))),
+        PItem::not_yet("Display preset name in preset selector").mark(Mark::Check(true)),
+        PItem::head("A/B compare"),
+        PItem::not_yet("Copy to B"),
+        PItem::not_yet("Swap A / B"),
+        PItem::head("Parameters"),
+        // As the plugin window menu's: the link box over the plugin's parameters.
+        PItem::new("Link all parameters...", Cmd::Remote(crate::remote::RCmd::LinkAll(key))),
+        PItem::new("Show all parameters", Cmd::Param(crate::params::PCmd::Browse(key))),
+        PItem::sub("Sidechain input", sidechain_items(s, n, slot)),
     ]);
-    if slot_name(s, track, slot).is_some() && !locked(s, track) { menu } else { menu.off() }
+    if editable {
+        items.extend(crate::midi_routing::items(s, key));
+        items.extend(crate::plugin_midi::menu_items(&s.project, key));
+    }
+    items.extend([
+        PItem::head("CPU"),
+        PItem::new("Allow threaded processing", Cmd::PluginCpu(key, false)).mark(Mark::Check(cpu.threaded)),
+        PItem::new("Auto-bypass when silent", Cmd::PluginCpu(key, true)).mark(Mark::Check(cpu.smart_disable)),
+    ]);
+    #[cfg(all(windows, target_pointer_width = "64"))]
+    if let Some(app) = app && crate::workspace_visibility::shown(crate::isolated_vst::VISIBILITY)
+        && app.plugins.descriptor(key).is_some_and(|d| d.format == os_host::Format::Vst3 && d.kind == os_host::Kind::Effect && !crate::project_plugins::is_builtin(&d))
+    {
+        let on = app.plugins.hosted.get(&key).is_some_and(|h| h.isolated);
+        items.extend(isolation_items(n, slot, on));
+    }
+    items.extend([
+        PItem::sep(),
+        PItem::new("Move up", mx(MCmd::SlotMove(slot, -1))),
+        PItem::new("Move down", mx(MCmd::SlotMove(slot, 1))),
+        PItem::sep(),
+        PItem::new("View editor", mx(MCmd::SlotView(slot))).mark(Mark::Check(false)),
+        PItem::new("Rename, color and icon...", mx(MCmd::SlotRename(slot))).key("F2"),
+        // Lemon Studio's design: the track menu's colours, for the slot.
+        PItem::sub("Change color...", color_items(|c| mx(MCmd::SlotColor(slot, c)))),
+        PItem::new("Random color", mx(MCmd::SlotRandomColor(slot))),
+        // Lemon Studio's design: drawn before the slot's name and on its plugin window.
+        PItem::sub("Change icon...", crate::playlist::icon_items(s, key)),
+        PItem::sep(),
+        app.map_or_else(|| PItem::not_yet("Scaling"), |a| scaling_menu(a, slot)),
+        PItem::new("Help", mx(MCmd::SlotHelp(slot))),
+    ]);
+    let mut menu = Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() };
+    if let Some(app) = app {
+        crate::presets::fill_window_menu(app, key, &mut menu);
+    }
+    menu
 }
 
 /// The tracks routed into track `n`, in track order: its inputs, numbered from 1 (spec: audio/sidechain.md "Settings").
@@ -3972,7 +3658,7 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
         MCmd::ChannelLayout(t, _) => targets(s, t).into_iter().filter(|&t| t != 0).any(|t| locked(s, t)),
         MCmd::Rename(t) | MCmd::RenameSeparator(t) | MCmd::MoveLeft(t) | MCmd::MoveRight(t)
         | MCmd::SlotSidechain(t, ..) | MCmd::SlotSidechainAuto(t, _) | MCmd::RecordInput(t, _) | MCmd::EditInputDelay(t) | MCmd::HardwareOutput(t, _) => locked(s, t),
-        MCmd::Separator(t) => locked(s, t) || group_structure_locked(s, t),
+        MCmd::Separator(t) => targets(s, t).into_iter().any(|t| locked(s, t) || group_structure_locked(s, t)),
         MCmd::InsertOne(t) => group_shift_locked(s, t.max(1)),
         MCmd::Reset(t) => reset_blocked(s, &targets(s, t)),
         MCmd::ResetRouting(t) | MCmd::UnrouteTo(t) =>
@@ -3982,7 +3668,7 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
         | MCmd::CompProfile(t, _) | MCmd::TameMode(t, _) | MCmd::ArmDisk(t) | MCmd::AudioEditor(t)
         | MCmd::AudioEditorRecord(t) => locked(s, t),
         MCmd::OpenVisualizer(_) | MCmd::AddEffect(..) | MCmd::SlotDelete(_) | MCmd::SlotMove(..) | MCmd::SlotRename(_)
-        | MCmd::SlotColor(..) | MCmd::SlotIcon(..)
+        | MCmd::SlotColor(..) | MCmd::SlotRandomColor(_)
         | MCmd::SlotView(_) => locked(s, s.selected_mixer),
         _ => false,
     };
@@ -4017,7 +3703,7 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
             };
             if cut {
                 app.store_builtin_states();
-                if let Err(error) = crate::project_plugins::store_hosted(&mut app.state.project, &app.plugins) {
+                if let Err(error) = crate::project_plugins::store_hosted(&mut app.state.session.project, &app.state.session.plugins) {
                     return Some(error);
                 }
                 let s = &mut app.state;
@@ -4081,6 +3767,9 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
     }
     // AQUILA: Delete keeps its own track deletion (undo restores colours and icons; automation follows); Trim uses ML Studio's.
     if let MCmd::Trim{non_empty}=c {return delete_inserts(app,trim_list(&app.state,non_empty));}
+    if let MCmd::Delete(n) = c && crate::attached_mixer::mirror_structure(&app.state) {
+        return delete_inserts(app, targets(&app.state, n));
+    }
     if let MCmd::SlotScale(slot, pct) = c {
         let key = crate::plugins::fx_key(app.state.selected_mixer, slot);
         app.editors.set_editor_scale(&mut app.state.session.plugins, key, pct.map(|p| f32::from(p) / 100.0));
@@ -4089,7 +3778,9 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
     // A track's state takes its effects' settings from their instances.
     if let MCmd::SaveState(n) = c {
         let mut proj = app.state.project.clone();
-        crate::project_plugins::store_hosted(&mut proj, &app.plugins);
+        if let Err(error) = crate::project_plugins::store_hosted(&mut proj, &app.plugins) {
+            return Some(error);
+        }
         let m = proj.mixer.iter().find(|m| m.index == n)?;
         return Some(match crate::mixer_state::save(&crate::mixer_state::TrackState::of(m), &name(&app.state, n)) {
             Ok(p) => format!("Saved the mixer track state \"{}\"", p.file_stem().unwrap_or_default().to_string_lossy()),
@@ -4154,8 +3845,8 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
         if matches!(c, MCmd::Member(..) | MCmd::MemberAdd(..) | MCmd::MemberAddInst(..) | MCmd::MemberReplace(..) | MCmd::MemberReplaceInst(..)) {
             crate::container::store_members(&mut app.state.session.project, &app.state.session.plugins);
         }
-        // Deleting tracks moves the interface's own slot names, colours and track icons: the step keeps them as they
-        // were, so its undo puts them back (`follow::RackView`).
+        // Deleting tracks moves the rack's selection and the clip source: the step keeps them as they were, so its undo
+        // puts them back (`follow::RackView`).
         let moves_tracks = matches!(c, MCmd::Trim { .. } | MCmd::Delete(_));
         let (before, newest) = (crate::follow::RackView::now(&app.state), app.state.session.history.newest_id());
         let r = crate::control::edit_app(app, name, Region::Project, |app| run_now(app, c));
@@ -4208,13 +3899,7 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             changed(s);
             None
         }
-<<<<<<< HEAD
-        MCmd::AttachPlaylist | MCmd::MixAssistant | MCmd::MixLens | MCmd::Rack(_) | MCmd::Detach | MCmd::QuickSidechain(_) | MCmd::SaveEffectChain(_) => None,
-||||||| 1e1823b5
-        MCmd::AttachPlaylist | MCmd::MixAssistant | MCmd::Rack(_) | MCmd::Detach | MCmd::QuickSidechain(_) | MCmd::SaveEffectChain(_) => None,
-=======
-        MCmd::HardClip(_) | MCmd::PhaseAlignment(_) | MCmd::AttachPlaylist | MCmd::MixAssistant | MCmd::AnalogConsole(_) | MCmd::Rack(_) | MCmd::Detach | MCmd::QuickSidechain(_) | MCmd::SaveEffectChain(_) | MCmd::StatePreset(_) | MCmd::MixerAra(_) | MCmd::CaptureAra(..) | MCmd::CopyTrack(..) | MCmd::PasteTrack(_) => None,
->>>>>>> ml-new
+        MCmd::HardClip(_) | MCmd::PhaseAlignment(_) | MCmd::AttachPlaylist | MCmd::MixAssistant | MCmd::MixLens | MCmd::AnalogConsole(_) | MCmd::Rack(_) | MCmd::Detach | MCmd::QuickSidechain(_) | MCmd::SaveEffectChain(_) | MCmd::StatePreset(_) | MCmd::MixerAra(_) | MCmd::CaptureAra(..) | MCmd::CopyTrack(..) | MCmd::PasteTrack(_) => None,
         MCmd::ChannelLayout(n,p) => {
             if n==0 {return None;}
             let layout = p.min(2);
@@ -4380,12 +4065,24 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             None
         }
         MCmd::Separator(n) => {
-            let on = !track(s, n).is_some_and(|m| m.separator);
+            let on = !has_separator(s, n);
+            // Separators set before the project kept them are in the settings, by track name.
+            let mut names = separator_names();
+            let known = names.len();
             for t in targets(s, n).into_iter().filter(|&t| t > 0) {
-                if let Some(m) = track_mut(s, t) {
-                    m.separator = on;
-                }
+                let key = name(s, t);
+                names.retain(|v| *v != key);
+                let Some(m) = track_mut(s, t) else { continue };
+                m.separator = on;
+                m.separator_name = None;
+                let id = m.runtime_id;
+                s.mixer.collapsed_sections.remove(&id);
+                s.mixer.section_motion.remove(&id);
             }
+            if names.len() != known {
+                crate::prefs::set_text("mixer_separators", &serde_json::to_string(&names).unwrap_or_default());
+            }
+            changed(s);
             None
         }
         MCmd::LatencyCheck(t, input, on) => {
@@ -4414,10 +4111,13 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             s.mixer.sel = g.collect();
             None
         }
-        MCmd::Dock(n, d) => {
-            for t in targets(s, n).into_iter().filter(|&t| t > 0) {
+        MCmd::Dock(n, side) => {
+            if n == 0 || n > inserts(s) { return None; }
+            let tracks = dock_targets(s, n);
+            if tracks.iter().any(|&t| locked(s, t)) { return Some(LOCK_MESSAGE.into()); }
+            for t in tracks {
                 if let Some(m) = track_mut(s, t) {
-                    m.dock = d.min(os_model::DOCK_RIGHT);
+                    m.set_docked(side);
                 }
             }
             None
@@ -4505,25 +4205,22 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
         }
         MCmd::Trim { .. } => unreachable!(),
         MCmd::MoveLeft(n) => move_track(s, n, -1),
-        MCmd::Dock(n, dock) => {
-            if n == 0 || n > inserts(s) { return None; }
-            let tracks = dock_targets(s, n);
-            if tracks.iter().any(|&t| locked(s, t)) { return Some(LOCK_MESSAGE.into()); }
-            let changes: Vec<_> = tracks.iter().filter_map(|&t| {
-                let before = track(s, t)?.dock;
-                (before != dock).then_some(crate::history::Snap::MixerDock(t, before))
-            }).collect();
-            if !changes.is_empty() {
-                let label = if tracks.len() == 1 { "Dock mixer track" } else { "Dock mixer tracks" };
-                crate::history::record(s, label, crate::history::Snap::Several(changes));
-                for t in tracks {
-                    if let Some(m) = track_mut(s, t) { m.dock = dock; }
-                }
-            }
-            None
-        }
         MCmd::MoveRight(n) => move_track(s, n, 1),
-        MCmd::Delete(n) => delete_track(s, n),
+        MCmd::Delete(n) => {
+            let mut gone = targets(s, n);
+            gone.retain(|&t| t > 0 && t <= inserts(s));
+            gone.sort_unstable();
+            if gone.len() < 2 {
+                return delete_track(s, gone.first().copied().unwrap_or(n));
+            }
+            if gone.iter().any(|&t| protected_routes(s, t) || group_shift_locked(s, t)) {
+                return Some(LOCK_MESSAGE.into());
+            }
+            for &t in gone.iter().rev() {
+                delete_track(s, t);
+            }
+            Some(format!("Deleted {} mixer tracks", gone.len()))
+        }
         MCmd::InsertOne(n) => {
             if crate::attached_mixer::mirror_structure(s) { return add_undoable_track(s, Some(n.max(1))).err(); }
             let n = add_track(s, Some(n.max(1)));
@@ -4554,28 +4251,6 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             set_layout(s, mode);
             None
         },
-        MCmd::Separator(n) => {
-            let mut names: Vec<String> = crate::prefs::text("mixer_separators").and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default();
-            let key = name(s, n);
-            let enabled = !has_separator(s, n);
-            if let Some(track) = track(s, n) {
-                let id = track.runtime_id;
-                if track.separator || enabled {
-                    let before = crate::history::Snap::MixerSeparator(n, track.separator, track.separator_name.clone());
-                    crate::history::record(s, "Mixer separator", before);
-                }
-                s.mixer.collapsed_sections.remove(&id);
-                s.mixer.section_motion.remove(&id);
-            }
-            names.retain(|v| v != &key);
-            if let Some(track) = track_mut(s, n) {
-                track.separator = enabled;
-                track.separator_name = None;
-                changed(s);
-            }
-            crate::prefs::set_text("mixer_separators", &serde_json::to_string(&names).unwrap_or_default());
-            None
-        }
         MCmd::ConsoleInspector => {
             crate::workspace_visibility::toggle(CONSOLE_INSPECTOR);
             None
@@ -4630,7 +4305,6 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
                 return Some("This effect is available only in saved projects".into());
             }
             let nm = entry.desc.name.clone();
-            if let Some(copy)=channel_copy(s,t){crate::history::record(s,"Replace effect",crate::history::Snap::MixerChannel(Box::new(copy)));}
             crate::rack_mixer::detach(s,t,slot);
             crate::peak_link::remove_slot(s,t,slot);
             s.project.plugin_modulation.retain(|p|p.owner!=os_model::modulation::Owner::Effect(t,slot));
@@ -4641,13 +4315,7 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
                 m.slot_mix[usize::from(slot)] = 1.0;
                 m.slot_cpu[usize::from(slot)] = os_model::PluginCpu::default();
             }
-<<<<<<< HEAD
             forget_slot_ui(s, t, slot);
-||||||| 1e1823b5
-            s.mixer.slot_names.remove(&(t, slot));
-=======
-            s.mixer.slot_appearance.remove(&(t, slot));
->>>>>>> ml-new
             if user_slot_index(slot)>=9 {s.mixer.slot_scroll.insert(t,user_slot_index(slot).saturating_sub(8));}
             s.mixer.pending.push(FxReq::Create { track: t, slot, index, state: None });
             changed(s);
@@ -4665,7 +4333,6 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             None
         }
         MCmd::SlotDelete(slot) => {
-            if let Some(copy)=channel_copy(s,s.selected_mixer){crate::history::record(s,"Delete effect",crate::history::Snap::Several(vec![crate::history::Snap::MidiLinks(s.project.midi_links.clone()),crate::history::Snap::MixerChannel(Box::new(copy))]));}
             clear_slot(s, s.selected_mixer, slot);
             changed(s);
             None
@@ -4729,18 +4396,17 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
         }
         MCmd::SlotColor(slot, c) => {
             let t = s.selected_mixer;
-            crate::edit::mixer::set_slot_color(&mut s.session, t, slot, c);
-            match c {
-                Some(c) => s.mixer.slot_colors.insert((t, slot), c),
-                None => s.mixer.slot_colors.remove(&(t, slot)),
-            };
+            if slot_name(s, t, slot).is_some() {
+                crate::edit::mixer::set_slot_color(&mut s.session, t, slot, c);
+            }
             None
         }
         MCmd::SlotRandomColor(slot) => {
             let t = s.selected_mixer;
             let c = crate::patterns::random_color((u64::from(t) << 8 | u64::from(slot)).wrapping_mul(0x9e37_79b9) ^ u64::from(rand_seed()));
-            crate::edit::mixer::set_slot_color(&mut s.session, t, slot, Some(c));
-            s.mixer.slot_colors.insert((t, slot), c);
+            if slot_name(s, t, slot).is_some() {
+                crate::edit::mixer::set_slot_color(&mut s.session, t, slot, Some(c));
+            }
             None
         }
         MCmd::SlotRename(slot) => {
@@ -4748,14 +4414,6 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             if slot_name(s, t, slot).is_some() {
                 crate::playlist::start_edit(s, EditTarget::SlotName(t, slot), at);
             }
-            None
-        }
-        MCmd::SlotColor(slot, color) => {
-            edit_slot_appearance(s, (s.selected_mixer, slot), "Change effect color", |style| style.color = color);
-            None
-        }
-        MCmd::SlotIcon(slot, icon) => {
-            edit_slot_appearance(s, (s.selected_mixer, slot), "Change effect icon", |style| style.icon = icon);
             None
         }
         MCmd::SlotView(slot) => {
@@ -4808,10 +4466,11 @@ fn rand_seed() -> u32 {
 
 /// Keys while the mixer is in front (§2): F2 rename, Del delete, Alt+Left / Right move, S solo, Alt+S alt solo,
 pub(crate) fn channel_copy(s:&State,n:u16)->Option<ChannelCopy> {
-    Some(ChannelCopy {modulation:s.project.plugin_modulation.iter().filter(|p|matches!(p.owner,os_model::modulation::Owner::Effect(t,_)if t==n)).cloned().collect(),track:track(s,n)?.clone(),names:s.mixer.slot_appearance.iter().filter_map(|(&(t,k),v)|(t==n).then(||(k,v.clone()))).collect()})
+    Some(ChannelCopy {modulation:s.project.plugin_modulation.iter().filter(|p|matches!(p.owner,os_model::modulation::Owner::Effect(t,_)if t==n)).cloned().collect(),track:track(s,n)?.clone(),names:HashMap::new()})
 }
 
-pub(crate) fn put_channel(s: &mut State, c: ChannelCopy) {
+pub(crate) fn put_channel(s: &mut State, mut c: ChannelCopy) {
+    c.settle();
     let n = c.track.index;
     let Some(dst) = track_mut(s, n) else { return };
     let reload = dst.slots.iter().zip(&c.track.slots).enumerate()
@@ -4820,8 +4479,6 @@ pub(crate) fn put_channel(s: &mut State, c: ChannelCopy) {
     *dst = c.track;
     s.project.plugin_modulation.retain(|p|!matches!(p.owner,os_model::modulation::Owner::Effect(t,_)if t==n));
     s.project.plugin_modulation.extend(c.modulation.into_iter().map(|mut p|{if let os_model::modulation::Owner::Effect(_,k)=p.owner{p.owner=os_model::modulation::Owner::Effect(n,k);}p}));
-    s.mixer.slot_appearance.retain(|(t, _), _| *t != n);
-    s.mixer.slot_appearance.extend(c.names.into_iter().map(|(slot, style)| ((n, slot), style)));
     s.mixer.pending.extend(reload.into_iter().map(|slot| FxReq::Delete { track: n, slot }));
     changed(s);
 }
@@ -4923,7 +4580,7 @@ fn apply_track_copy(app: &mut App, destinations: &[u16], copied: &TrackClipboard
 
     app.mixer_tick();
     app.store_builtin_states();
-    crate::project_plugins::store_mixer_slots(&mut app.state.project, &app.plugins, &affected)?;
+    crate::project_plugins::store_mixer_slots(&mut app.state.session.project, &app.state.session.plugins, &affected)?;
     let source_ports = copied.incoming.iter().map(|(source, _)| *source).collect::<Vec<_>>();
     let mut changes = Vec::new();
     let mut undo = Vec::new();
@@ -4936,7 +4593,7 @@ fn apply_track_copy(app: &mut App, destinations: &[u16], copied: &TrackClipboard
         next.track.send_levels.clone_from(&plan[i].send_levels);
         let from_ports = if is_destination && copied.mode.plugins() { &source_ports } else { &before_inputs[i] };
         remap_ports(&mut next.track, from_ports, &after_inputs[i]);
-        if old.track != next.track || old.names != next.names || old.modulation != next.modulation {
+        if old.track != next.track || old.modulation != next.modulation {
             undo.push(crate::history::Snap::MixerChannel(Box::new(old)));
             changes.push(next);
         }
@@ -4978,35 +4635,17 @@ impl TrackClipboard {
         track.tune_learn = old.tune_learn;
         let effects = if self.mode.plugins() { &self.channel } else { destination };
         track.slots.clone_from(&effects.track.slots);
+        track.slot_names.clone_from(&effects.track.slot_names);
+        track.slot_colors = effects.track.slot_colors;
+        track.slot_icons.clone_from(&effects.track.slot_icons);
+        track.slot_cpu = effects.track.slot_cpu;
         track.slot_mix = effects.track.slot_mix;
         track.slot_on = effects.track.slot_on;
         track.slots_enabled = effects.track.slots_enabled;
         track.parametric_pre = effects.track.parametric_pre;
         track.rack_strip.clone_from(&effects.track.rack_strip);
-        ChannelCopy { track, names: effects.names.clone(),modulation:effects.modulation.clone() }
+        ChannelCopy { track, names: HashMap::new(), modulation: effects.modulation.clone() }
     }
-<<<<<<< HEAD
-    app.mixer_tick();app.store_builtin_states();
-    if let Err(e)=crate::project_plugins::store_hosted(&mut app.state.session.project,&app.state.session.plugins){return Some(e);}
-    let old=channel_copy(&app.state,n)?;
-    c.track.index=n;c.track.origin=old.track.origin;
-    c.track.runtime_id=MixerTrack::new(n).runtime_id;
-    crate::history::record(&mut app.state,"Paste mixer channel",crate::history::Snap::MixerChannel(Box::new(old)));
-    put_channel(&mut app.state,c);
-    app.mixer_tick();app.sync_effects();app.sync_wrapped();app.sync_native();
-    Some(format!("Pasted channel settings, effects and routing into {}",name(&app.state,n)))
-||||||| 1e1823b5
-    app.mixer_tick();app.store_builtin_states();
-    if let Err(e)=crate::project_plugins::store_hosted(&mut app.state.project,&app.plugins){return Some(e);}
-    let old=channel_copy(&app.state,n)?;
-    c.track.index=n;c.track.origin=old.track.origin;
-    c.track.runtime_id=MixerTrack::new(n).runtime_id;
-    crate::history::record(&mut app.state,"Paste mixer channel",crate::history::Snap::MixerChannel(Box::new(old)));
-    put_channel(&mut app.state,c);
-    app.mixer_tick();app.sync_effects();app.sync_wrapped();app.sync_native();
-    Some(format!("Pasted channel settings, effects and routing into {}",name(&app.state,n)))
-=======
->>>>>>> ml-new
 }
 
 /// Ctrl+L / Shift+Ctrl+L route the selected channels, Alt+L / Ctrl+Alt+L / Ctrl+A select (spec:
@@ -5327,14 +4966,8 @@ impl App {
         m.slots_enabled = true;
         m.slot_on[k] = true;
         m.slot_mix[k] = 1.0;
-<<<<<<< HEAD
         m.slot_cpu[k] = os_model::PluginCpu::default();
         forget_slot_ui(s, t, k as u8);
-||||||| 1e1823b5
-        s.mixer.slot_names.remove(&(t, k as u8));
-=======
-        s.mixer.slot_appearance.remove(&(t, k as u8));
->>>>>>> ml-new
         s.mixer.pending.push(FxReq::Create { track: t, slot: k as u8, index, state });
         changed(s);
         self.invalidate();
@@ -5485,9 +5118,8 @@ pub(crate) fn toggle_slot(s: &mut State, t: u16, k: u8) -> Option<String> {
 pub fn fx_info(p: &os_model::Project, ui: &MixerUi, key: usize) -> Option<crate::plugin_window::ChannelInfo> {
     let (t, k) = crate::plugins::fx_of(key)?;
     let m = p.mixer.iter().find(|m| m.index == t)?;
-    // As `slot_name`: the project's label, a session-only name, then the plugin's title.
+    // As `slot_name`: the project's label, then the plugin's title.
     let name = m.slot_names.get(usize::from(k)).cloned().flatten()
-        .or_else(|| ui.slot_appearance.get(&(t, k)).and_then(|style| style.label.clone())
         .or_else(|| m.slots.get(usize::from(k))?.as_ref().map(crate::project_plugins::slot_title))?;
     let show_sidechain = crate::workspace_visibility::shown(SIDECHAIN_SOURCE_VISIBILITY);
     let inputs = if show_sidechain { mixer_inputs(p, t) } else { Vec::new() };

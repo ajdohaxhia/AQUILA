@@ -98,6 +98,12 @@ impl Plugins {
     /// something else, or the instance is busy and `wait` is false.
     pub fn osc3_sample(&self, row: usize, wait: bool) -> Option<String> {
         let h = self.hosted.get(&row)?;
+        // The built-in one shares its parameters: no need to wait for the instance.
+        #[cfg(feature = "stock-trio")]
+        if let Some(params) = &h.trio_params {
+            let path = if wait { params.sample_path.read().ok()? } else { params.sample_path.try_read().ok()? };
+            return Some(path.clone());
+        }
         let p = if wait { h.plugin.lock().ok()? } else { h.plugin.try_lock().ok()? };
         if p.desc().name != LEMON_TRIO || !crate::project_plugins::is_builtin(p.desc()) {
             return None;

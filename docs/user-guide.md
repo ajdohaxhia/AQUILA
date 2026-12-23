@@ -7,7 +7,7 @@ Overview: Precise selections, folder navigation and reliable editing.
 Keywords: drag drop save mixer track state preset effect selected inserts copy undo
 Right-click a Mixer insert, open **Track presets**, and drag **Save mixer track state** onto a destination insert. You can also drag a fader-level choice or its **Include plugins and settings / Without plugins** entry; the copied state follows that choice. Dropping onto a selected insert applies it to the selected destination inserts, leaving the source unchanged. One Undo restores the whole operation. Locked inserts and invalid routing prevent the group operation from making partial changes.
 
-For one effect, open its slot-arrow menu, choose **Presets**, and drag **Save preset as...** onto a Mixer track or an effect slot. A track drop uses the first free user slot on each selected destination track. Dropping onto a particular slot replaces that slot, including an occupied one. Plugin settings, wet level, bypass and slot appearance are copied. The source effect stays in place. You can also drag an effect directly from its slot onto another Mixer strip to copy it after the last effect there. ML Studio reveals an extra slot when needed. Drag between slots on the same insert to reorder the chain. Clicking a Save command normally still opens its file dialog; Escape or dropping outside the Mixer cancels a drag. **Settings > Visibility > Mixer presets** contains **Drag from Save menus** and **Effect preset menu**. Turning dragging off keeps ordinary saving available. Existing Copy-menu drag and Paste also follow the selected destinations.
+For one effect, open its slot-arrow menu, choose **Presets**, and drag **Save preset as...** onto a Mixer track or an effect slot. A track drop uses the first free user slot on each selected destination track. Dropping onto a particular slot replaces that slot, including an occupied one. Plugin settings, wet level, bypass and slot appearance are copied. The source effect stays in place. You can also drag an effect directly from its slot onto another Mixer strip to copy it after the last effect there. AQUILA reveals an extra slot when needed. Drag between slots on the same insert to reorder the chain. Clicking a Save command normally still opens its file dialog; Escape or dropping outside the Mixer cancels a drag. **Settings > Visibility > Mixer presets** contains **Drag from Save menus** and **Effect preset menu**. Turning dragging off keeps ordinary saving available. Existing Copy-menu drag and Paste also follow the selected destinations.
 
 ### Rename and color tracks and patterns
 Keywords: rename F2 random recent color pattern playlist mixer name cancel undo
@@ -47,7 +47,7 @@ Ctrl-click the channel name to select that channel without opening or closing it
 
 ### Import REX loops and their slices
 Keywords: rex rx2 rcy recycle loop import sample chop slices tempo
-Import .rx2, .rex or .rcy through the Browser, the Playlist audio drop, the Channel Rack or the Sampler/Chop file chooser. Decoding is included in ML Studio; it needs no separate REX runtime download. Playlist and Sampler receive the reconstructed audio loop. ML Chop also uses the file's original slice positions and tempo instead of redetecting its slices. Use the existing fit-to-project-tempo option when you want imported loops to follow the project tempo; importing alone does not change that preference.
+Import .rx2, .rex or .rcy through the Browser, the Playlist audio drop, the Channel Rack or the Sampler/Chop file chooser. Decoding is included in AQUILA; it needs no separate REX runtime download. Playlist and Sampler receive the reconstructed audio loop. ML Chop also uses the file's original slice positions and tempo instead of redetecting its slices. Use the existing fit-to-project-tempo option when you want imported loops to follow the project tempo; importing alone does not change that preference.
 Save normally to retain the source path, or use the project sample-collection/ZIP workflow to carry the source with the project. Import can be undone. REX export is not included. Files larger than 64 MiB or decoded loops longer than 16,777,216 frames are refused.
 
 ### Tap the project tempo
@@ -85,7 +85,7 @@ In the Playlist pattern picker, Random color applies to the selected patterns wh
 ### Undo inside instrument editors
 Keywords: undo redo Ctrl Z Citrus Wave Plasma plugin edits
 
-Use **Ctrl+Z** (Command+Z on Mac) for ML Studio's project undo, including while
+Use **Ctrl+Z** (Command+Z on Mac) for AQUILA's project undo, including while
 an instrument window has focus. **Ctrl+Shift+Z** (Command+Shift+Z) redoes a change
 in either General > Undo history mode. The Alternate undo setting still controls
 whether repeated Ctrl+Z steps backward or alternates undo and redo.
@@ -117,12 +117,12 @@ Guide: rack-steps
 
 ### Import an Ableton Live or Pro Tools arrangement
 Keywords: import an ableton live or pro tools arrangement
-Use File > Open or drop a Live Set (.als) or Pro Tools session (.ptx, .ptf or .pts) onto ML Studio. Keep the session’s audio folder with it. Review the import report, locate missing samples and use the instrument replacement action to assign available plugins. Save As writes a new ML Studio project. Live imports Arrangement audio, MIDI notes and static tempo. Pro Tools places supported audio and MIDI regions and starts at 120 BPM. Check tempo, routing, fades, warping, automation and plugin settings against the source session.
+Use File > Open or drop a Live Set (.als) or Pro Tools session (.ptx, .ptf or .pts) onto AQUILA. Keep the session’s audio folder with it. Review the import report, locate missing samples and use the instrument replacement action to assign available plugins. Save As writes a new AQUILA project. Live imports Arrangement audio, MIDI notes and static tempo. Pro Tools places supported audio and MIDI regions and starts at 120 BPM. Check tempo, routing, fades, warping, automation and plugin settings against the source session.
 
 ### Import an LMMS project
 Keywords: import LMMS project MMP MMPZ SoundFont TripleOscillator AudioFileProcessor migration automation
-Use **File > Open** or drop an LMMS .mmp or .mmpz project onto ML Studio. Keep the referenced audio files and SoundFonts available. The importer brings over supported tracks, notes and audio clips. Beat/Bassline patterns keep their repeat positions in the song. SoundFont Player uses ML Pure Player, AudioFileProcessor uses ML Sampler, and supported TripleOscillator settings use ML Trio.
-Track volume, pan and pitch and the song's tempo and master pitch can import as editable automation. Review the Project Import Report for missing files, unsupported settings and approximations. Use **Save As** to save an ML Studio project alongside the original. **Settings > Visibility > Workspace > LMMS in Open project** controls whether the Open dialog lists LMMS files.
+Use **File > Open** or drop an LMMS .mmp or .mmpz project onto AQUILA. Keep the referenced audio files and SoundFonts available. The importer brings over supported tracks, notes and audio clips. Beat/Bassline patterns keep their repeat positions in the song. SoundFont Player uses ML Pure Player, AudioFileProcessor uses ML Sampler, and supported TripleOscillator settings use ML Trio.
+Track volume, pan and pitch and the song's tempo and master pitch can import as editable automation. Review the Project Import Report for missing files, unsupported settings and approximations. Use **Save As** to save an AQUILA project alongside the original. **Settings > Visibility > Workspace > LMMS in Open project** controls whether the Open dialog lists LMMS files.
 
 ### Understand the main windows
 Keywords: workspace browser mixer channel rack piano roll playlist arrangement
@@ -144,44 +144,23 @@ Open Help > User Guide. Choose a chapter from the home page or Contents sidebar,
 Press Ctrl+K or Ctrl+F to focus search, then enter a feature, shortcut or task. Enter opens the first match. Try a task such as **trim clips on grid lines**, **reduce harsh resonances**, or **build song sections from a beat**. You can also search by symptom, such as **master meter moves but no sound** or **export ends early**. Articles identify tools that are only in Development. Click an illustration to enlarge it and Escape to return. Where available, Show me where points to the matching control in the workspace. Return to Guide restores the article.
 
 Use Detach at the top of the guide to open a resizable native window. Drag its title bar to another monitor and keep editing the project in the main window. Use Dock to return to the app. Close hides the guide, and Help > User Guide reopens it in its last mode. Workspace Visibility > Help can hide the Detach button.
-Related: Find the next troubleshooting check | Ask Melli for a workflow or a missing control | Keyboard and mouse shortcuts
+Related: Find the next troubleshooting check | Keyboard and mouse shortcuts
 
-<<<<<<< HEAD
 ### Install and open AQUILA
-Keywords: download install Windows macOS Apple silicon Intel Linux update .lmn first launch
-Get the installer or archive for your operating system and processor from the AQUILA project page, https://github.com/ajdohaxhia/AQUILA/releases. Windows uses the installer. On macOS, choose Apple silicon or Intel, then place the application in a writable Applications folder. On Linux x86-64, extract the full archive into a writable folder and launch AQUILA from it.
+Keywords: download install Windows macOS Apple silicon Intel Linux update .lmn .mls first launch zip SmartScreen Open Anyway checksum
+Get the archive for your operating system and processor from the AQUILA releases page, https://github.com/ajdohaxhia/AQUILA/releases, and extract all of it before you open the app. On Windows, open **AQUILA.exe** in the extracted folder. On macOS, choose Apple silicon or Intel, then move AQUILA to a writable Applications folder. On Linux x86-64, see **Install AQUILA on a Linux desktop**.
+The builds are not code-signed. If Windows SmartScreen warns, choose **More info > Run anyway**. On macOS, open AQUILA once, then choose **Open Anyway** in System Settings > Privacy & Security. Compare the download with **SHA256SUMS.txt** on the releases page if you want to check it.
 1. Start AQUILA and open Options > Audio settings. Pick your interface or built-in output.
 2. Use File > New from template to choose a starting workspace. **Lemon Starter** is the supplied starting template.
-||||||| 1e1823b5
-### Install and open ML Studio
-Keywords: download install Windows macOS Apple silicon Intel Linux update .lmn first launch
-Get the installer or archive for your operating system and processor from the official ML Studio downloads page, https://michaellanemusic.de/ml-studio/. Windows uses the installer. On macOS, choose Apple silicon or Intel, then place the application in a writable Applications folder. On Linux x86-64, extract the full archive into a writable folder and launch ML Studio from it.
-1. Start ML Studio and open Options > Audio settings. Pick your interface or built-in output.
-2. Use File > New from template to choose a starting workspace. **ML Mix Template** is the supplied starting template.
-=======
-### Install and open ML Studio
-Keywords: download install Windows macOS Apple silicon Intel Linux update .mls first launch
-Get the installer or archive for your operating system and processor from the official ML Studio downloads page, https://michaellanemusic.de/ml-studio/. Windows uses the installer. On macOS, choose Apple silicon or Intel, then place the application in a writable Applications folder. On Linux x86-64, extract the full archive into a writable folder and launch **ml-studio** from it. See **Install ML Studio on a Linux desktop** to add it to your app menu and set up plug-in editors.
-1. Start ML Studio and open Options > Audio settings. Pick your interface or built-in output.
-2. Use File > New from template to choose a starting workspace. **ML Mix Template** is the supplied starting template.
->>>>>>> ml-new
-3. Use Help > About to identify your build. Help > Change Log lists the installed release history. When a signed update is available, the update control downloads it and offers a restart.
-Related: Make your first song | Set up an audio device | Report a problem and check for updates
+3. Use Help > About to identify your build. Help > Change Log lists the installed release history.
+Related: Make your first song | Set up an audio device | Get a newer version of AQUILA | Report a problem and check for updates
 
-### Upgrade from build 2026112502 or earlier
+### Install AQUILA on a Linux desktop
+Keywords: linux debian ubuntu arch x86-64 glibc X11 XWayland Arch AV Linux OpenGL ML Plasma ML Drums app menu
+Extract the full Linux archive into a folder you can write to and run `./aquila` from that folder. Open projects from **File > Open**. To start AQUILA from your app menu, add an entry for the extracted **aquila** file with your desktop's menu editor.
 
-Keywords: check for updates update button restart signed update Windows macOS Linux previous build transition installer unknown publisher
-
-In public build **2026112502**, save your song, click **Update** to check for the release, and wait for **Restart**. If ML Studio asks about unsaved changes, save them before continuing. On reopening, **Help > About** shows build **2026112902**. The same steps apply on Windows, Linux x86-64 and both Mac architectures. ML Studio downloads the app update and verifies its signature. Installed sound libraries, projects, settings and supporter activation stay in place.
-
-On a Mac, run the installed copy from a writable Applications folder. On Linux, start your installed copy from a writable directory. If your installation predates the in-app updater or its folder is read-only, download the installer or archive for your operating system from the official site. Windows may display **Unknown publisher** for this release's installer. Subsequent updates use the branded ML Studio channel.
-
-### Install ML Studio on a Linux desktop
-Keywords: linux debian arch x86-64 install-desktop.sh lmn association xdg mime X11 XWayland Arch AV Linux OpenGL ML Plasma ML Drums
-Extract the full Linux archive into a folder you can write to. Open **ml-studio** or run `./ml-studio` from that folder. To add ML Studio to your app menu and associate **.mls** and **.lmn** projects for your account, run `./install-desktop.sh` from the extracted folder. The script uses shared-mime-info and xdg-utils and keeps any existing default. Open projects from **File > Open** if you prefer to skip desktop integration.
-
-The app needs glibc 2.36 or newer, ALSA, OpenGL and the desktop runtime listed in the package's README. Plug-in editors need X11 or XWayland. If ML Drums reports an OpenGL error, check that the display can open OpenGL windows. ML Plasma also needs **libOpenGL.so.0**, supplied by **libopengl0** on Debian and **libglvnd** on Arch. Use plug-in builds for Linux and your processor when opening a project that uses external plug-ins.
-Related: Install and open ML Studio | Find installed plugins | Recover a missing plugin or preset
+The app needs glibc 2.39 or newer, ALSA and OpenGL. Plug-in editors need X11 or XWayland. If ML Drums reports an OpenGL error, check that the display can open OpenGL windows. ML Plasma also needs **libOpenGL.so.0**, supplied by **libopengl0** on Debian and **libglvnd** on Arch. Use plug-in builds for Linux and your processor when opening a project that uses external plug-ins.
+Related: Install and open AQUILA | Find installed plugins | Recover a missing plugin or preset
 
 ### Find a control that is missing or greyed out
 Keywords: missing hidden disabled grayed greyed unavailable menu option setting button does not show find control
@@ -195,7 +174,7 @@ The hint area describes the control under the pointer. PAT and SONG choose what 
 The main level and master mixer fader control different stages of the output path. Check both if the signal is low. The main pitch or varispeed and the tempo controls affect playback. For a local clip timing change, use that clip's settings or Audio Timing.
 
 To set Varispeed from a reference tuning, right-click the toolbar knob, choose **Type in value** and enter a value such as `432 Hz`. The knob shows the current tuning, semitones and playback speed. Values from 220 to 880 Hz are saved to the nearest 0.001 Hz. Varispeed moves pitch and playback speed together. Drag the knob or enter its usual 0–1 value to return to cent-based control. Hide the knob through **Settings > Visibility > Toolbar panels > Varispeed**.
-The output monitor can show a triggered stereo waveform, peaks, processing load, memory and underruns. Options > CPU meter switches among Compact, Classic FL-style, and ML Studio live monitor. Use the counters while reproducing an audible problem.
+The output monitor can show a triggered stereo waveform, peaks, processing load, memory and underruns. Options > CPU meter switches among Compact, Classic FL-style, and Lemon live monitor. Use the counters while reproducing an audible problem.
 Guide: transport
 Related: Set tempo and play the right thing | Fix delay, crackles or no sound
 
@@ -416,7 +395,7 @@ Hold Alt to bypass snap or press Esc during a drag to cancel. A completed drag i
 Keywords: glide slide portamento normal note type
 Guide: piano-notes
 Open **More properties** and turn on **Slide / glide** to make the selected note a glide. Select an existing normal or glide note to pick up that placement type.
-Place a glide against a sounding note on a compatible instrument and adjust its length to control the transition. Give the slide the same note color as the notes it should move; notes of another color keep their pitch and levels. The slide starts no new sound. Its velocity and pan become the target levels over its length. ML Sampler, Citrus, ML Wave and ML Plasma accept the supported per-note slide controls. For a compatible third-party instrument, enable MPE / Note expression in the Piano Roll and enable MPE in the plugin itself. Slide notes then send per-note pitch bends. Match the instrument bend range to ML Studio; a mismatch produces the wrong interval. This does not make every VST MPE-compatible. Built-in arpeggiators or sequencers may generate their own notes, so check their behavior separately.
+Place a glide against a sounding note on a compatible instrument and adjust its length to control the transition. Give the slide the same note color as the notes it should move; notes of another color keep their pitch and levels. The slide starts no new sound. Its velocity and pan become the target levels over its length. ML Sampler, Citrus, ML Wave and ML Plasma accept the supported per-note slide controls. For a compatible third-party instrument, enable MPE / Note expression in the Piano Roll and enable MPE in the plugin itself. Slide notes then send per-note pitch bends. Match the instrument bend range to AQUILA; a mismatch produces the wrong interval. This does not make every VST MPE-compatible. Built-in arpeggiators or sequencers may generate their own notes, so check their behavior separately.
 
 ### Zoom, navigate and place patterns
 Keywords: piano roll alt wheel vertical zoom place pattern playlist toolbar
@@ -447,7 +426,7 @@ Pitch Draw curves follow their notes and are saved in the project. ML Wave, Samp
 
 Third-party instruments can play curves through their note expression or MIDI pitch-wheel support. With a shared wheel, the most recent sounding drawn note bends the entire channel, including other held notes. The wheel returns to center when the drawn notes end. The default wheel range is two semitones. For instruments configured for a wider range, match **Piano Roll menu > MPE / Note expression > Pitch Draw wheel range** to their pitch-wheel range. The **Bend** control in the Pitch Draw toolbar sets how far you can draw the curve.
 
-If the instrument supports MPE and you need independently bent notes, enable **MPE / Note expression** in ML Studio and the instrument and match their MPE bend ranges. Closing Pitch Draw or hiding its button under Settings > Visibility > Piano Roll leaves the curves available for playback.
+If the instrument supports MPE and you need independently bent notes, enable **MPE / Note expression** in AQUILA and the instrument and match their MPE bend ranges. Closing Pitch Draw or hiding its button under Settings > Visibility > Piano Roll leaves the curves available for playback.
 Related: Edit per-note expression with MPE
 
 ### Edit per-note expression with MPE
@@ -526,16 +505,8 @@ In the Playlist, hold Ctrl+Alt on Windows or Command+Option on macOS and drag a 
 
 ### Manage and render patterns
 Keywords: patterns find empty rename color time signature transpose clone split channel render replace
-<<<<<<< HEAD
-Use Patterns > Find next empty to start a pattern and Rename and color to identify it. Clone when you want a variation. Select in playlist locates occurrences, and Open in project browser finds the pattern in the Browser. Move up and Move down reorder patterns. Insert one, Delete, Set time signature and Transpose act on the chosen pattern.
-Use **Split by channel** in the Pattern menu, the Picker’s pattern context menu or the Channel Rack menu. AQUILA creates one pattern per instrument with notes. If the original pattern is on the Playlist, choose **Instrument tracks** to give each part a track linked to its instrument, or **Group below first** to group the new lanes under the first part. Every placement keeps its original timing and trim. If the pattern is unused in the Playlist, the new parts appear in the Picker. For audio, choose Quick render as audio clip, Render as audio clip for options, or Render and replace to substitute the result in the arrangement. Keep the editable pattern if you expect to change its notes later.
-||||||| 1e1823b5
-Use Patterns > Find next empty to start a pattern and Rename and color to identify it. Clone when you want a variation. Select in playlist locates occurrences, and Open in project browser finds the pattern in the Browser. Move up and Move down reorder patterns. Insert one, Delete, Set time signature and Transpose act on the chosen pattern.
-Use **Split by channel** in the Pattern menu, the Picker’s pattern context menu or the Channel Rack menu. ML Studio creates one pattern per instrument with notes. If the original pattern is on the Playlist, choose **Instrument tracks** to give each part a track linked to its instrument, or **Group below first** to group the new lanes under the first part. Every placement keeps its original timing and trim. If the pattern is unused in the Playlist, the new parts appear in the Picker. For audio, choose Quick render as audio clip, Render as audio clip for options, or Render and replace to substitute the result in the arrangement. Keep the editable pattern if you expect to change its notes later.
-=======
 Use Patterns > Find next empty to start a pattern and Rename and color to identify it. Clone when you want a variation. Select in playlist locates occurrences, and Open in project browser finds the pattern in the Browser. Move up and Move down reorder the patterns shown in the toolbar and the Clip Picker. Drag within the Clip Picker or press **Ctrl+Shift+Up/Down** to reorder the current pattern. Clips already placed on the Playlist keep their lanes and timing. Use **Shift+Up/Down** to move clips between lanes. Insert one, Delete, Set time signature and Transpose act on the chosen pattern.
-Use **Split by channel** in the Pattern menu, the Picker’s pattern context menu or the Channel Rack menu. ML Studio creates one pattern per instrument with notes. If the original pattern is on the Playlist, choose **Instrument tracks** to give each part a track linked to its instrument, or **Group below first** to group the new lanes under the first part and link them to their Channel Rack instruments. The original lane also links when it contains only the split pattern and has compatible routing. Turn off **Link instruments when grouping split patterns** under **Settings > Visibility** to group without adding links. Every placement keeps its original timing and trim. If the pattern is unused in the Playlist, the new parts appear in the Picker. For audio, choose Quick render as audio clip, Render as audio clip for options, or Render and replace to substitute the result in the arrangement. Keep the editable pattern if you expect to change its notes later.
->>>>>>> ml-new
+Use **Split by channel** in the Pattern menu, the Picker’s pattern context menu or the Channel Rack menu. AQUILA creates one pattern per instrument with notes. If the original pattern is on the Playlist, choose **Instrument tracks** to give each part a track linked to its instrument, or **Group below first** to group the new lanes under the first part and link them to their Channel Rack instruments. The original lane also links when it contains only the split pattern and has compatible routing. Turn off **Link instruments when grouping split patterns** under **Settings > Visibility** to group without adding links. Every placement keeps its original timing and trim. If the pattern is unused in the Playlist, the new parts appear in the Picker. For audio, choose Quick render as audio clip, Render as audio clip for options, or Render and replace to substitute the result in the arrangement. Keep the editable pattern if you expect to change its notes later.
 Related: Program steps and patterns | Build an arrangement | Freeze or bounce a track
 
 ### Create a pattern and detach the Channel Rack
@@ -556,13 +527,7 @@ Keywords: piano roll draft chord workspace stamp insert progression pitch points
 
 ### Edit notes in the Score Editor
 Keywords: score editor, staff, sheet music, notation, treble, bass, Verovio, detachment, display quantization
-<<<<<<< HEAD
-Open **View > Score Editor** to see the active Piano Roll channel and pattern on treble and bass staves. Use the window's detach button to move it to another monitor. To add its toolbar icon, turn on **Settings > Visibility > Toolbar window shortcuts > Score Editor shortcut**. The shortcut is off by default and can be hidden again while the editor is open. Choose a different pattern or instrument in AQUILA to display its notes. Use the arrows to move through the pattern four measures at a time.
-||||||| 1e1823b5
-Open **View > Score Editor** to see the active Piano Roll channel and pattern on treble and bass staves. Use the window's detach button to move it to another monitor. To add its toolbar icon, turn on **Settings > Visibility > Toolbar window shortcuts > Score Editor shortcut**. The shortcut is off by default and can be hidden again while the editor is open. Choose a different pattern or instrument in ML Studio to display its notes. Use the arrows to move through the pattern four measures at a time.
-=======
-Open **View > Score Editor** to see the active Piano Roll channel and pattern on treble and bass staves. Use the window's detach button to move it to another monitor. To add its toolbar icon, turn on **Settings > Visibility > Toolbar window shortcuts > Score Editor shortcut**. The shortcut is off by default and can be hidden again while the editor is open. Choose a different pattern or instrument in ML Studio to display its notes. Use the arrows to move through the pattern four measures at a time. The playhead follows playback through the displayed measures. Click a blank area of a measure to set the playback start. Use **Settings > Visibility > Pattern tools > Pattern Score playhead and measure seeking** to hide the line and the measure shortcut.
->>>>>>> ml-new
+Open **View > Score Editor** to see the active Piano Roll channel and pattern on treble and bass staves. Use the window's detach button to move it to another monitor. To add its toolbar icon, turn on **Settings > Visibility > Toolbar window shortcuts > Score Editor shortcut**. The shortcut is off by default and can be hidden again while the editor is open. Choose a different pattern or instrument in AQUILA to display its notes. Use the arrows to move through the pattern four measures at a time. The playhead follows playback through the displayed measures. Click a blank area of a measure to set the playback start. Use **Settings > Visibility > Pattern tools > Pattern Score playhead and measure seeking** to hide the line and the measure shortcut.
 
 Click a note to select it and Shift-click or Ctrl-click to add or remove notes from the selection. Drag vertically or use Up and Down to transpose. Shift with Up or Down moves an octave. Left and Right move notes by the current grid. Use **Add**, **Delete**, **1/2 time**, **2x time**, and **Vel − / Vel +** to edit the shared pattern. Changes appear in the Piano Roll and take one Undo step per edit. Every Playlist placement using that pattern plays the edit.
 
@@ -764,7 +729,7 @@ Open a Playlist audio clip's menu and choose **Audio processing > Stem separatio
 
 Choose **Drum separation** for a drum loop or an isolated drum track. Pick **Kick**, **Snare**, **Hi-hat**, **Toms**, **Ride** or **Crash** in any combination. For a song, also check **Full mix (isolate drums)** to extract the drum track first with the 4-stem model. Only the selected drum parts appear in the Playlist. Cymbals and overlapping hits may bleed into other parts.
 
-The optional DrumSep model by aufr33 and jarredou is a separate 438 MB download. Its commercial use terms are unconfirmed. ML Studio asks before downloading the model or the shared engine. Hide this option under **Settings > Visibility > Playlist > Drum separation** without changing existing tracks.
+The optional DrumSep model by aufr33 and jarredou is a separate 438 MB download. Its commercial use terms are unconfirmed. AQUILA asks before downloading the model or the shared engine. Hide this option under **Settings > Visibility > Playlist > Drum separation** without changing existing tracks.
 
 Under **When done**, choose whether to mute the source clip, mute its whole Playlist track, or leave it as it is. **Group Playlist tracks** puts the stems in the source track's group. **Assign to new Mixer tracks** routes each stem to its own unused insert. **Limit CPU usage** reduces the worker's thread count. **Safe mode** uses one thread and disables the accelerated CPU backend. It also shortens the 4-stem and 6-stem processing segments.
 
@@ -773,9 +738,9 @@ The finished stems are separate audio files and Playlist tracks. Keep the projec
 
 ### Extract MIDI from a Playlist audio clip
 Keywords: dettato convert transcription notes full mix drums instrument audio piano roll download install model
-Open an audio clip's menu and choose **Audio processing > Extract MIDI**. On first use, choose **Download & install**. Setup shows download progress, installs Dettato privately for ML Studio, then analyzes the original selection. It needs internet and up to 3 GB of free space. Once installed, it runs offline. Cancel stops setup or analysis and leaves the project unchanged.
+Open an audio clip's menu and choose **Audio processing > Extract MIDI**. On first use, choose **Download & install**. Setup shows download progress, installs Dettato privately for AQUILA, then analyzes the original selection. It needs internet and up to 3 GB of free space. Once installed, it runs offline. Cancel stops setup or analysis and leaves the project unchanged.
 The extractor uses the selected clip's trimmed playback before Mixer effects. It adds editable instrument and drum patterns at the clip's position on free Playlist rows. The source audio stays in place. Double-click a new pattern to edit its notes in Piano Roll. The parts are assigned to ML Pure Player so you can audition them. One Undo removes the extraction. Bounce a live ARA edit to audio first. Dettato's drum model runs on recordings at 40 kHz or higher.
-To hide the command, use Settings > Visibility > Playlist > Extract MIDI clip command. If setup fails, run Extract MIDI again. Details are in setup.log in the MIDI extraction folder in your ML Studio profile.
+To hide the command, use Settings > Visibility > Playlist > Extract MIDI clip command. If setup fails, run Extract MIDI again. Details are in setup.log in the MIDI extraction folder in your AQUILA profile.
 Dettato by KobiMusic is distributed under Apache 2.0. The [Dettato repository](https://github.com/kobimusic/dettato) links to its models and training-data notices.
 
 ### Align multiple performances
@@ -789,7 +754,7 @@ Keywords: pitch correction vocal tuning melody notes formant tune
 Guide: vocal
 Click the microphone icon on the track with the vocal clip to expand the tuning editor. Let it detect notes, then use the editing tools to select notes and adjust pitch or timing where supported.
 In ML Manual Tuner, **Project key** uses the saved project scale for the grid and the **Correct** command. Click **Project key** to switch to **Local key** and set a separate key for this editing session. Changing the key leaves existing vocal corrections in place.
-Drag the grip along the bottom of the editor to change its height. Double-click the grip to fill the available Playlist space, then double-click it again to return to your previous height. ML Studio remembers your custom height. You can hide the grip under Settings > Visibility > Playlist > Vocal editor resize grip.
+Drag the grip along the bottom of the editor to change its height. Double-click the grip to fill the available Playlist space, then double-click it again to return to your previous height. AQUILA remembers your custom height. You can hide the grip under Settings > Visibility > Playlist > Vocal editor resize grip.
 Pitch edits and timing share the original recording and remain independently editable. Use Undo/Redo pitch edits or Undo/Redo timing for the active clip, or Ctrl+Z/Ctrl+Y for project history. Copies and slices inherit edits and then become independent. Undo timing on a slice keeps its timeline boundaries fixed. Up to 64 steps per layer are saved with the project. Closing an editor keeps completed edits; Escape cancels the current drag. Workspace Visibility can hide editor and clip-history controls without changing playback.
 
 Fresh playback, export, and consolidation wait for current audio edits. A failed update retains previous audio and offers Retry. Existing rendered projects remain playable; older baked edits can only be recovered when their original sources and metadata are available.
@@ -913,11 +878,11 @@ Keywords: ML Video Player video plugin mixer metering reference movie picture sc
 
 Open a Mixer effect slot and choose **Metering and Reference > ML Video Player**. Choose **Open video** to add a local movie to the Playlist Video lane at the current song position. The player follows the active arrangement, including clip moves, trims, loops and tempo changes. Drag the position slider to scrub, or use the arrows to step one source frame. Drag the lower-right corner to resize the editor. Gaps show an empty monitor. **Sound** switches the active clip's source soundtrack on or off. You can also right-click the Video clip and choose **Play video soundtrack**. Sound starts off. During playback and export, enabled sound follows the clip's trims and passes through the first Mixer insert with an active ML Video Player. Without an active insert it goes to Master. Save the project to keep the clip and player slot. Keep the source movie available or relink it from the Playlist.
 
-For offline setup, transfer an FFmpeg build for the computer's operating system and CPU. Put `ffmpeg.exe` (Windows) or `ffmpeg` (macOS and Linux) on the system PATH, or next to the ML Studio executable if that installation permits it. Restart ML Studio and choose **Open video** again.
+For offline setup, transfer an FFmpeg build for the computer's operating system and CPU. Put `ffmpeg.exe` (Windows) or `ffmpeg` (macOS and Linux) on the system PATH, or next to the AQUILA executable if that installation permits it. Restart AQUILA and choose **Open video** again.
 
 Type part of a filename in **Open video** to narrow the file list. Press Enter to open a single matching file or choose from the remaining matches. You can also enter a full path. The filtering control is in **Settings > Visibility > Input customization**.
 
-The controls follow the active ML Studio palette. In ML Studio 3036, the panel and monitor border follow the theme’s colors, background and glow settings. The movie keeps its original colors.
+The controls follow the active AQUILA palette. In ML Studio 3036, the panel and monitor border follow the theme’s colors, background and glow settings. The movie keeps its original colors.
 
 Drag **Level** beside **Sound**, or click the value to type it, to set the active clip's soundtrack level from −60 to +12 dB. The level is applied when you release the drag or commit the value. With **Sound** enabled, cue the clip, play the loudest passage and lower **Level** while listening against the score. Undo and Redo step through committed level changes. It saves with the clip and applies to both playback and audio export. **Sound** still mutes the clip independently. Use **Settings > Visibility > Toolbar extras > Video clip level control** to hide the editor control.
 
@@ -934,9 +899,9 @@ Click **Tracks > Import video** above the Playlist track headers to add a video 
 
 Edges and cuts follow the source frame grid. Clips keep their time in seconds during tempo changes. Escape cancels a move or trim in progress. Use Undo to reverse a completed edit. Click inside a clip to cue the picture, or toggle **Video preview** from the Video lane header. Preview follows the edited source range and may skip frames during playback.
 
-Right-click a Video clip and choose **Extract soundtrack to Playlist** to put its trimmed soundtrack on an available audio lane at the video’s current start. ML Studio saves a separate WAV in the project’s **Rendered** folder and leaves the original video and its **Sound** setting as they were. If Sound is enabled, turn it off when you want to hear just the new audio clip. Right-click the Video clip again to cancel an extraction in progress. Undo removes the audio placement and Redo restores it. Use **Settings > Visibility > Playlist > Extract reference video soundtrack** to hide the command.
+Right-click a Video clip and choose **Extract soundtrack to Playlist** to put its trimmed soundtrack on an available audio lane at the video’s current start. AQUILA saves a separate WAV in the project’s **Rendered** folder and leaves the original video and its **Sound** setting as they were. If Sound is enabled, turn it off when you want to hear just the new audio clip. Right-click the Video clip again to cancel an extraction in progress. Undo removes the audio placement and Redo restores it. Use **Settings > Visibility > Playlist > Extract reference video soundtrack** to hide the command.
 
-The project keeps references to the original video files and saves the edits. The source files stay intact. Keep the originals with the project or relink them after moving to another computer. The first time you enable Video track or import video, ML Studio offers to download FFmpeg if it cannot find a usable copy. On Windows it shares the copy installed by Visualizer export. FFmpeg on PATH or alongside the app also works. The prompt shows the download size for your platform, and you can cancel or retry from **Set up video playback** in the Video track header menu. When setup finishes, the selected video imports automatically and future previews can run offline. Audio export renders the score through the Mixer. Supported codecs depend on your FFmpeg build.
+The project keeps references to the original video files and saves the edits. The source files stay intact. Keep the originals with the project or relink them after moving to another computer. The first time you enable Video track or import video, AQUILA offers to download FFmpeg if it cannot find a usable copy. On Windows it shares the copy installed by Visualizer export. FFmpeg on PATH or alongside the app also works. The prompt shows the download size for your platform, and you can cancel or retry from **Set up video playback** in the Video track header menu. When setup finishes, the selected video imports automatically and future previews can run offline. Audio export renders the score through the Mixer. Supported codecs depend on your FFmpeg build.
 
 ### Edit several MIDI clips on one timeline
 Keywords: edit selected MIDI clips together ghost notes outlined parts midi import Playlist pattern placement
@@ -991,9 +956,9 @@ Related: Build an arrangement | Set up an alternate arrangement | Arrange with g
 Keywords: arrange accompaniment generated players start song recording guide drums bass keys synth guitar ML Arranger
 ![arranger | ML Arranger with the player, song sections and editable notes](assets/guide/arranger.jpg)
 
-Open **Arranger** beside **Comp** in the Playlist. Drag its title bar to move it and its lower-right grip to resize it. Click outside the window to work in the rest of ML Studio. Choose **Drums**, **Bass**, **Keys**, **Synth** or **Guitar**. Each tab has its own sections, instrument, guide and draft. You can switch tabs while you work and return to an unapplied draft.
+Open **Arranger** beside **Comp** in the Playlist. Drag its title bar to move it and its lower-right grip to resize it. Click outside the window to work in the rest of AQUILA. Choose **Drums**, **Bass**, **Keys**, **Synth** or **Guitar**. Each tab has its own sections, instrument, guide and draft. You can switch tabs while you work and return to an unapplied draft.
 
-**Add a part from the Playlist.** Set the song tempo, then right-click an audio or pattern clip and choose **ML Arranger > Add drummer**, **Add bass player**, **Add keys player**, **Add synth player** or **Add guitar player**. ML Studio analyzes the selected clip and places linked MIDI on a separate row for its full length. **Add drummer** matches one groove to the rhythm of the entire clip and creates a single editable drum part, even across section markers. Pitched players follow detected chords automatically. Use **Undo** to remove a part. Open **Arranger** to edit the latest part, or right-click its MIDI clip and choose **Edit in ML Arranger**. To preview before adding, turn off **Settings > Visibility > Playlist > Add Arranger parts directly from clips**.
+**Add a part from the Playlist.** Set the song tempo, then right-click an audio or pattern clip and choose **ML Arranger > Add drummer**, **Add bass player**, **Add keys player**, **Add synth player** or **Add guitar player**. AQUILA analyzes the selected clip and places linked MIDI on a separate row for its full length. **Add drummer** matches one groove to the rhythm of the entire clip and creates a single editable drum part, even across section markers. Pitched players follow detected chords automatically. Use **Undo** to remove a part. Open **Arranger** to edit the latest part, or right-click its MIDI clip and choose **Edit in ML Arranger**. To preview before adding, turn off **Settings > Visibility > Playlist > Add Arranger parts directly from clips**.
 
 **Start with an empty song.** Open **Key & scale > Choose key & scale** and pick a root and a scale. Choose **Guitar** or **Keys**, open **Style clips** and drop a style on a bar. The chord lane shows the suggested progression. New players use the same key, scale and bar positions, so a bass part entering on bar three follows the third chord. Click the key name and select **Auto · Follow Playlist** to use recorded material instead. You can also add your own chords in **Chord chart**.
 
@@ -1005,7 +970,7 @@ Open **Arranger** beside **Comp** in the Playlist. Drag its title bar to move it
 
 **Lead-in** sets what happens just before this section. An explicit choice takes priority over the previous part’s **Ending**. Without a touching previous part, a count-in or build uses the start of the selected part and leaves the song in place. Set **Transition length**, then choose **Hear lead-in** or **Hear ending** to audition across the change. **Opening hit** sets the downbeat. **Crashes** controls cymbal accents separately from fills. Choose **Off** to suppress crashes or **As played** to use the original MIDI accents. Try **MIDI fill** to pick a specific fill, or leave it matched to the groove. Adjust intensity, timing, timekeeping and individual kit pieces, then choose **Apply changes**. Hide these controls under **Settings > Visibility > Playlist > Arranger drum parts** without changing the saved music.
 
-**Add a band.** Right-click a recording or MIDI clip and choose **ML Arranger > Add rhythm section** for drums and bass, or **Add full band** for all five players. Set the project tempo first. ML Studio follows the clip timing and gives each player a linked MIDI part. One project Undo removes the group. Finish any pending drafts first. If a player already covers this passage, edit that part or choose a custom lineup without it.
+**Add a band.** Right-click a recording or MIDI clip and choose **ML Arranger > Add rhythm section** for drums and bass, or **Add full band** for all five players. Set the project tempo first. AQUILA follows the clip timing and gives each player a linked MIDI part. One project Undo removes the group. Finish any pending drafts first. If a player already covers this passage, edit that part or choose a custom lineup without it.
 
 Add named Playlist markers at your section boundaries for precise timing. Without markers, the Arranger estimates changes from accents, repeated chords and playing intensity. Check the first downbeat, the suggested boundaries and any uncertain chords. A pitched guide is required for pitched parts. Use up to 512 bars and 64 sections per player.
 
@@ -1057,7 +1022,7 @@ Related: ML Arranger | Arrange harmony across players | Choose where ML Arranger
 
 Keywords: arranger presets missing strings shared studio sounds restore pack second computer reopen
 
-Open the project and audition one player at a time. For a missing Studio sound, open **Studio sounds**, choose the required pack and install it. Arranger and ML Pure Player share the installation. For example, installing the Versilian strings pack makes its violin, viola and cello choices available in both places. Arranger voices generated string parts within each articulation’s sampled range. When writing your own notes in Piano Roll, use the instrument’s recorded register. Use **Preview bundled sounds** if you want to hear the part while deciding which packs to install.
+Open the project and audition one player at a time. The bundled instruments are on every computer with AQUILA. A project from ML Studio can ask for one of its optional Studio packs, which AQUILA does not download: choose **Preview bundled sounds** or pick a bundled instrument for that player, or install the pack from its archive as described in **Install and choose Arranger instruments**. Arranger and ML Pure Player share the installation. Arranger voices generated string parts within each articulation’s sampled range. When writing your own notes in Piano Roll, use the instrument’s recorded register.
 
 A player assigned to a Channel Rack instrument uses that instrument's own patch and routing. Check that the instrument and its external samples are available on the second machine. A custom drum-piece WAV imported into Arranger travels with the project. Use **Song Overview** to return to the other players after checking the part.
 
@@ -1079,7 +1044,7 @@ Drag a style to an empty bar, or click the bar and choose **Add at bar**. Drop i
 
 ML Pure Player’s **Studio instruments** button opens the Arranger instrument catalog. The Arranger instrument menu also lists GeneralUser GS presets. Install that bank from ML Pure Player. For a custom bank, choose **Load SoundFont presets** from the Arranger instrument menu and select the preset you want. Both players list SoundFonts in the library folder selected in ML Pure Player. Opening a custom SoundFont elsewhere also adds it to both browsers by reference. ML Drums includes the bundled kit samples alongside its own sample folder. Choose **Studio drum libraries** in its folder browser to scan an installed drum pack.
 
-Install the optional Versilian strings pack from **ML Arranger > Studio sounds**. Its Solo Violin, Violin Section, Viola Section and Cello Section have separate Sustain, Tremolo, Pizzicato and Spiccato presets. Select one in the Keys instrument list or ML Pure Player’s **Studio instruments**. The recordings are from VSCO 2 Community Edition under CC0-1.0. Hide the catalog entries from **Settings > Visibility > Playlist > Versilian strings library**.
+The optional Versilian strings pack appears once it is installed from its archive. Its Solo Violin, Violin Section, Viola Section and Cello Section have separate Sustain, Tremolo, Pizzicato and Spiccato presets. Select one in the Keys instrument list or ML Pure Player’s **Studio instruments**. The recordings are from VSCO 2 Community Edition under CC0-1.0. Hide the catalog entries from **Settings > Visibility > Playlist > Versilian strings library**.
 
 The four kits marked **legacy** have kick, snare, hi-hats, crash and ride. For floor, mid and high toms, choose the matching sampled kit under **Instrument** or use **Switch to … kit with toms** in the kit view.
 
@@ -1138,7 +1103,7 @@ In an independent player project, select **Style clips** and use the genre, subg
 
 In a project using the original band arranger, open the drummer's **Groove** or **Fill library** menu and choose **Browse rhythm library**. Browse a genre or use **Search all rhythms**. Enter a phrase name, genre, source BPM, meter or **Live** / **Programmed**. Combine terms such as **funk 4/4 live**. Select a result, then choose its scope. Grooves can target the current numbered section, every section for that player or matching parts across the band. The source BPM is a reference. Playback follows the project tempo.
 
-The library includes 80 programmed grooves and fills across 20 styles and 1,150 performances from the Groove MIDI Dataset. Each of the eight Arranger genres also offers fourteen drum presets and six melodic presets. Two coordinated four-bar phrases per genre cover drums, bass and keys. Drum presets can be filtered by feel, meter and song part. **Studio sounds > Show original MIDI archive** opens the original MIDI files and credits.
+The library includes 80 programmed grooves and fills across 20 styles and 1,150 performances from the Groove MIDI Dataset. Each of the eight Arranger genres also offers fourteen drum presets and six melodic presets. Two coordinated four-bar phrases per genre cover drums, bass and keys. Drum presets can be filtered by feel, meter and song part. Credits for the recordings are in the bundled third-party notices.
 
 Choose an ending in **Fill library** and set **Fills** to section ends, every four or eight bars, or Off. **Ghost notes** sets the level of quieter snare strokes while preserving backbeats. **Keep take** protects a part from later changes.
 
@@ -1176,9 +1141,9 @@ Turn off **Settings > Visibility > Playlist > Arranger multi-bar note editor** t
 Related: ML Arranger | Edit several MIDI clips on one timeline | Export a finished song, stems or MIDI
 
 ### Install and choose Arranger instruments
-Keywords: ML Arranger Studio sounds packs offline download core ML Pure Player rack instrument third party kit replace articulation
+Keywords: ML Arranger Studio sounds packs offline archive ML Pure Player rack instrument third party kit replace articulation
 
-On first open, choose **Install Core Library** for sampled kits, basses, guitars and keys. **Choose Packs** shows individual downloads and sizes. **Install All** selects the remaining packs, then **Install selected** starts the download. **Not Now** remembers the choice and opens the bundled offline library. Select **Studio sounds** above the player tabs to install, cancel or retry. **Back to** returns to the named player and section. Restore a missing pack there if a project references it. **Preview bundled sounds** temporarily auditions the local instruments while carrying over your saved pack choice.
+ML Arranger plays the instruments that come with AQUILA, so there is nothing to download. ML Studio’s optional Studio packs of sampled kits, basses, guitars, keys and strings are not offered by AQUILA. If you have a pack’s archive, copy it into a folder named **Instrument Packs** beside the application or in ML Pure Player’s library folder. **Studio sounds** above the player tabs then lists it with its size. Select it and choose **Install selected**. AQUILA checks the archive before installing it. **Preview bundled sounds** temporarily auditions the local instruments while carrying over your saved pack choice.
 
 Use a player's **Instrument** menu to choose a bundled sound, an installed Studio sound or a supported instrument already in the Channel Rack. Rack assignments use that channel's plugin, patch and Mixer routing. Guitar offers steel-string acoustic and clean electric sounds and strumming, palm mute, fingerpicking and power chords. Synth offers polyphonic, pulse, offbeat and octave arpeggio parts.
 
@@ -1228,7 +1193,7 @@ Related: Dock Mixer tracks to the left or right
 ### Reduce sibilance with ML De-Esser
 Keywords: de esser sibilance harsh vocals Airwindows amount removed signal
 Add **ML De-Esser** to a Mixer effect slot. Start with **Amount** at 50% and adjust while playing the brightest vocal passage. **Mix** blends the processed signal with the dry signal; **Output** adjusts the final level. The **Reduction (RMS)** reading shows the measured energy reduction before Mix and Output.
-Choose **Removed** to hear what the processor removes, then return to **Normal** to hear the result in the mix. Removed is a monitoring mode and is saved with the project, so return to Normal before export. This dedicated insert reuses ML Studio's existing de-essing engine and adds no latency; it does not change the de-esser already available in mixer strips.
+Choose **Removed** to hear what the processor removes, then return to **Normal** to hear the result in the mix. Removed is a monitoring mode and is saved with the project, so return to Normal before export. This dedicated insert reuses AQUILA's existing de-essing engine and adds no latency; it does not change the de-esser already available in mixer strips.
 
 ### Duck a frequency band with Spectral Duck
 Keywords: dynamic EQ sidechain kick bass masking threshold attack release
@@ -1244,7 +1209,7 @@ Click **Reset meters** before measuring another passage. Playback resets also cl
 ### Change pitch with ML Pitch Shift
 Keywords: transpose semitone cents real time pitch shift formant preserve dry wet
 Add **ML Pitch Shift** to a Mixer effect slot. **Semitones** shifts up or down by as much as two octaves; **Fine Tune** adds up to 100 cents in either direction. The song's duration and tempo stay unchanged. **Follow pitch** moves the spectral character with the pitch; **Preserve** applies formant compensation, often useful on vocals. Listen to both modes for your material, especially at large shifts.
-**Mix** blends shifted and original audio; both paths have matching latency. **Output** sets the final gain. **Host Latency** shows the delay reported to ML Studio for compensation. The high-quality streaming engine has lookahead, so this effect is intended for mixing rather than low-latency live monitoring. Neutral pitch passes the original signal through the compensated delay. Parameter values save with the project and use the usual plugin automation controls.
+**Mix** blends shifted and original audio; both paths have matching latency. **Output** sets the final gain. **Host Latency** shows the delay reported to AQUILA for compensation. The high-quality streaming engine has lookahead, so this effect is intended for mixing rather than low-latency live monitoring. Neutral pitch passes the original signal through the compensated delay. Parameter values save with the project and use the usual plugin automation controls.
 All three tools use the standard stock editor. **Settings > Visibility > Stock plugins > Advanced DSP controls** can hide their controls and readouts while leaving processing unchanged.
 
 ### Align related recordings with ML Phase
@@ -1256,7 +1221,7 @@ Add **ML Phase** to the Mixer effect slot on the recording you want to move. It 
 3. Review the suggested timing, polarity and confidence. Click **Apply suggestion** to change the controls, then listen to the combined recordings. Capturing alone never changes the controls. Missing or unrelated signals produce a message instead of a suggestion.
 4. Adjust **Timing** and **Polarity** manually if needed. Positive timing delays this recording; negative timing advances it relative to the compensated mix. The same correction is applied to both channels to preserve their stereo relationship. Settings save with the project and can be automated through the usual plugin controls.
 
-ML Phase uses a fixed lookahead of approximately 50 ms, plus its interpolation filter, and reports that latency to ML Studio's plugin-delay compensation. It is intended for mixing recorded audio rather than latency-sensitive live monitoring. Closing the editor, restarting playback or resetting the effect cancels a pending capture. Capture again after changing the source, reference, routing or upstream processing. **Settings > Visibility > Stock plugins > Advanced DSP controls** can hide its controls without changing the processing.
+ML Phase uses a fixed lookahead of approximately 50 ms, plus its interpolation filter, and reports that latency to AQUILA's plugin-delay compensation. It is intended for mixing recorded audio rather than latency-sensitive live monitoring. Closing the editor, restarting playback or resetting the effect cancels a pending capture. Capture again after changing the source, reference, routing or upstream processing. **Settings > Visibility > Stock plugins > Advanced DSP controls** can hide its controls without changing the processing.
 Related: Create sends, buses and sidechains | Insert effects, wet/dry mix and plugin bypass
 
 ### Align several recordings in the Mixer
@@ -1303,7 +1268,7 @@ Related: Color the mix with Analog Console | Choose a Mixer console capture and 
 ### Color the mix with Analog Console
 Keywords: desk console drive summing mix width tape variation
 
-Open the Mixer’s **Console** dropdown and choose **ML E Desk 400E**, **ML G Desk 400G**, **ML Eighty B**, or **ML 50 Desk**. The selected name appears on the toolbar. Inserts that follow the desk use its channel capture. **Summing** sends the combined signal through the desk’s bus capture before the Master effects. **Summing color** lets the Master use another bus capture, including **ML Tape 821**. **Classic Desk** selects ML Studio’s algorithmic console. **Off** bypasses the shared desk, while explicit channel and bus choices follow their own controls. The amber lights follow the added coloration. Hide the lights in **Settings > Visibility > Mixer > Console activity lights**.
+Open the Mixer’s **Console** dropdown and choose **ML E Desk 400E**, **ML G Desk 400G**, **ML Eighty B**, or **ML 50 Desk**. The selected name appears on the toolbar. Inserts that follow the desk use its channel capture. **Summing** sends the combined signal through the desk’s bus capture before the Master effects. **Summing color** lets the Master use another bus capture, including **ML Tape 821**. **Classic Desk** selects AQUILA’s algorithmic console. **Off** bypasses the shared desk, while explicit channel and bus choices follow their own controls. The amber lights follow the added coloration. Hide the lights in **Settings > Visibility > Mixer > Console activity lights**.
 
 Open **Advanced Settings** to set the default channel drive and mix, channel variation, summing drive and mix, and stereo width. **Randomize channels** changes the saved pattern of small channel differences. To change one insert, select it before opening Advanced Settings or right-click its name and use **Console drive**. **Follow console** restores the shared drive. **Apply** saves the settings in the project. **Cancel** discards the dialog edits. Hide the controls in **Settings > Visibility > Mixer > Analog Console**.
 
@@ -1363,7 +1328,7 @@ Open **Mixer Options > Mixer presets > Save mixer state** to capture the whole M
 
 Choose the current fader levels or unity (0 dB). A whole-Mixer preset can also set the faders to minimum or leave the destination levels in place. Each choice lets you include the loaded plugins and their settings or save the Mixer controls without the plugins. Loading a preset saved without plugins keeps the destination effects in place.
 
-The Save and Load dialogs start in **Mixer Presets > Mixer States** or **Mixer Presets > Track States** in your ML Studio profile. Use **Saved mixer states** or **Saved mixer track states** to load straight from those folders. A whole-Mixer preset recalls the saved track numbers, layout and routing, and adds any inserts it needs. Extra destination inserts stay in place. Plugins recall their settings when the matching plugins are installed. Undo reverses a preset load in one step.
+The Save and Load dialogs start in **Mixer Presets > Mixer States** or **Mixer Presets > Track States** in your AQUILA profile. Use **Saved mixer states** or **Saved mixer track states** to load straight from those folders. A whole-Mixer preset recalls the saved track numbers, layout and routing, and adds any inserts it needs. Extra destination inserts stay in place. Plugins recall their settings when the matching plugins are installed. Undo reverses a preset load in one step.
 
 ### Save and reuse effect chains
 Keywords: effect chains plugin picker save load favorites import export
@@ -1376,11 +1341,11 @@ Use the available rename, duplicate, favorite, import and export controls to org
 Keywords: ARA Melodyne mixer insert capture wet audio snapshot
 1. Install a compatible ARA VST3 editor and scan it in **Settings > Plugins**. Open the Playlist arrangement you want to analyze.
 2. Right-click the target Mixer insert and choose **Effects > Analyze Mixer output in ARA**, then choose the editor. The capture follows the active Playlist clips that feed the insert and keeps their original timeline positions and any gaps between them. It includes the insert's effects and incoming sends. The capture starts muted by default.
-3. To hear the ARA edits right away, choose the editor under **Replace source playback**. Once the editor opens, ML Studio mutes the contributing original Playlist clips and plays the new capture through the downstream Mixer path. Undo restores the original clips. On Master, this option captures before Master processing, which stays live on playback. Use the ordinary capture for mixed-route or protected sources. Hide the replacement command in **Settings > Visibility > Mixer > Replace source playback in Mixer ARA**.
+3. To hear the ARA edits right away, choose the editor under **Replace source playback**. Once the editor opens, AQUILA mutes the contributing original Playlist clips and plays the new capture through the downstream Mixer path. Undo restores the original clips. On Master, this option captures before Master processing, which stays live on playback. Use the ordinary capture for mixed-route or protected sources. Hide the replacement command in **Settings > Visibility > Mixer > Replace source playback in Mixer ARA**.
 4. Switch the transport to **SONG**, cue the Playlist inside the capture and play. The ARA editor follows the host transport through that region, including with a muted capture. Seek in the Playlist to check another phrase.
 5. Save the project and keep its captured audio with it. Changes to the original effects or arrangement require a fresh capture. For edits to a single source, open the editor directly from that audio clip instead.
 
-If the cursor stays still, check **SONG** mode and whether the playhead is inside the captured region. When reporting persistent behavior, include your ML Studio build, the ARA editor version and whether direct clip ARA follows the same playback.
+If the cursor stays still, check **SONG** mode and whether the playhead is inside the captured region. When reporting persistent behavior, include your AQUILA build, the ARA editor version and whether direct clip ARA follows the same playback.
 Related: Use an ARA audio editor | Find installed plugins | Report a problem and check for updates
 
 ### Mix with ML EQ
@@ -1413,17 +1378,8 @@ Use drive and saturation for harmonics, Transient Processor to shape attack and 
 ### Correct headphone monitoring
 Keywords: headphones phones autoeq monitor correction profile ADAM Audio H200 OPRA Superlux HD668B
 Guide: phones
-<<<<<<< HEAD
-Click the Master strip's headphone icon, search for the exact model, and choose the matching profile. Match the impedance, pads or ANC setting if the catalog lists variants. Most models download once, then work offline. A failed download leaves the previous correction active. The bundled **ADAM Audio H200** profile by oratory1990 via OPRA works offline on first use. See **Credits** in the selector for sources and licenses.
-Use the **PHONES** switch to compare or bypass correction. Its initial state is off. This is a listening preference saved per profile and applied at AQUILA's device output. It includes live instruments and Browser previews, works independently of Master bypass, and is excluded from audio exports, freeze, bounce and Mixer recording. Use PHONES to bypass while listening through speakers.
-Related: Read signal levels, latency and plugin load | Export mixer stems and choose what gets processed
-||||||| 1e1823b5
-Click the Master strip's headphone icon, search for the exact model, and choose the matching profile. Match the impedance, pads or ANC setting if the catalog lists variants. Most models download once, then work offline. A failed download leaves the previous correction active. The bundled **ADAM Audio H200** profile by oratory1990 via OPRA works offline on first use. See **Credits** in the selector for sources and licenses.
-Use the **PHONES** switch to compare or bypass correction. Its initial state is off. This is a listening preference saved per profile and applied at ML Studio's device output. It includes live instruments and Browser previews, works independently of Master bypass, and is excluded from audio exports, freeze, bounce and Mixer recording. Use PHONES to bypass while listening through speakers.
-Related: Read signal levels, latency and plugin load | Export mixer stems and choose what gets processed
-=======
 Click the Master strip's headphone icon, search for the exact model, and choose the matching profile. Match the impedance, pads or ANC setting if the catalog lists variants. Most models download once, then work offline. A failed download leaves the previous correction active. The bundled **ADAM Audio H200** and standard-pad **Superlux HD 668B** profiles work offline on first use. Search **HD668B** to see the standard and velour-pad entries. See **Credits** in the selector for sources and licenses.
-Use the **PHONES** switch to compare or bypass correction. Its initial state is off. This is a listening preference saved per profile and applied at ML Studio's device output. It includes live instruments and Browser previews, works independently of Master bypass, and is excluded from audio exports, freeze, bounce and Mixer recording. Use PHONES to bypass while listening through speakers. **Auto gain** is on by default and reduces the level difference between correction and bypass. Turn it off in the headphone selector to use the original profile headroom.
+Use the **PHONES** switch to compare or bypass correction. Its initial state is off. This is a listening preference saved per profile and applied at AQUILA's device output. It includes live instruments and Browser previews, works independently of Master bypass, and is excluded from audio exports, freeze, bounce and Mixer recording. Use PHONES to bypass while listening through speakers. **Auto gain** is on by default and reduces the level difference between correction and bypass. Turn it off in the headphone selector to use the original profile headroom.
 Related: Read signal levels, latency and plugin load | Export mixer stems and choose what gets processed | Import a personal headphone calibration
 
 ### Clip peaks with ML Limiter
@@ -1480,7 +1436,6 @@ Your manual choice applies to that source in every mode. You can send multiple s
 
 **Settings > Visibility > Playlist > Mix Prep** controls both entry points. Hiding **Mix Prep routing options** restores the simple **Route unrouted** switch.
 Related: Balance tracks with Mix Assistant | Create sends, buses and sidechains
->>>>>>> ml-new
 
 ### Compare two inserts with Mix Lens
 Keywords: sidechain kick bass masking overlap frequency analysis matched loudness MCP
@@ -1533,7 +1488,7 @@ Keywords: master assistant loudness reference headphone correction
 Guide: master-assistant
 Start with a balanced mix and leave room at the Master output. Open Master Assistant from the Master strip and let it analyze representative playback before comparing its settings.
 Set a target that fits the delivery format and check that the result is not clipping. Use Detailed controls to inspect or adjust EQ, multiband compression, stereo width and limiting. Compare at similar loudness before exporting.
-The editor uses the ML Studio blue accent.
+The editor uses the AQUILA blue accent.
 
 ### Choose a channel strip and use its processors
 Keywords: traditional wide full mixer console SSL style channel strip dynamics filter compressor gate EQ tape saturation
@@ -1581,13 +1536,7 @@ Related: Fix delay, crackles or no sound | Freeze or bounce a track
 
 ### Open ML Audio Visualizer
 Keywords: visualizer visuals audio reactive spectrum shaders download fullscreen second monitor mtyas
-<<<<<<< HEAD
-Open an empty effect slot on the Master or another Mixer track and choose **ML Visualizer**. The first time, AQUILA shows the size of the optional AudioVisualizer download from mtyas. Choose **Download and install** to use it in this slot. You can cancel or let it finish in the background. Afterwards it opens offline without a scan or another download.
-||||||| 1e1823b5
-Open an empty effect slot on the Master or another Mixer track and choose **ML Visualizer**. The first time, ML Studio shows the size of the optional AudioVisualizer download from mtyas. Choose **Download and install** to use it in this slot. You can cancel or let it finish in the background. Afterwards it opens offline without a scan or another download.
-=======
-Open an empty effect slot on the Master or another Mixer track and choose **Stereo and Utility > ML Audio Visualizer** in Categories view. The first time, ML Studio shows the size of the optional AudioVisualizer download from mtyas. Choose **Download and install** to use it in this slot. You can cancel or let it finish in the background. Afterwards it opens offline without a scan or another download.
->>>>>>> ml-new
+Open an empty effect slot on the Master or another Mixer track and choose **Stereo and Utility > ML Audio Visualizer** in Categories view. The first time, AQUILA shows the size of the optional AudioVisualizer download from mtyas. Choose **Download and install** to use it in this slot. You can cancel or let it finish in the background. Afterwards it opens offline without a scan or another download.
 
 Play the track and choose a preset in the editor. Use **Open Output** to show the visual, drag that window to another monitor, and use F11 for fullscreen. The visual reacts to audio reaching the insert. Put it after your other effects if you want it to follow the processed signal. The scene is saved with the project. If the visualizer is missing on another computer, click its saved slot to install it.
 
@@ -1678,7 +1627,7 @@ Hover over the narrow handle on the left edge of the Browser list to reveal its 
 
 Click the circular **Refresh Browser** arrow in the Browser header to rescan folders after adding or removing files. You can also use Ctrl+R (Cmd+R on Mac) with the Browser focused. Refresh keeps your selection and open folders. To hide the button, use **Settings > Visibility > Browser > Browser refresh button**.
 
-Open Plugins or Effects, expand a source folder, then click a plugin to see its presets. Installed catalog plugins appear under ML Studio Community Plugins. Drag a plugin or preset to its usual destination. Click a star to add or remove a favorite. Recent keeps up to 72 distinct browser items per profile.
+Open Plugins or Effects, expand a source folder, then click a plugin to see its presets. Installed catalog plugins appear under AQUILA Community Plugins. Drag a plugin or preset to its usual destination. Click a star to add or remove a favorite. Recent keeps up to 72 distinct browser items per profile.
 
 Click **+** beside **Collections**, type a name in the field at the top and press Enter. Open your collection and use the **+** at the bottom to create folders. Open a folder and use the same button to create a folder inside it. Right-click a sample, preset, file, instrument or effect and choose **Add to collection**, then choose its destination. Inside a collection, right-click an item to move it to another folder or remove it. Right-click a folder or collection to rename or remove it. Collections store links and leave the original files in place. You can hide the folder management controls under **Settings > Visibility > Browser**. To switch back to the original tab strip, enable **Settings > General > Workspace > Use legacy browser**. Turn it off to return to the hover sidebar. This preference applies immediately and is saved for your profile. Both layouts share your sample folders and favorites.
 
@@ -1699,19 +1648,13 @@ Direct downloads are checked against the catalog checksum before opening. Cancel
 ### Browse samples, favorites and the Starter Pack
 Keywords: browser samples favorites search tags folders preview volume loop normalize start pack download cc0
 Open the Samples tab and use Add my sample folder or drag a folder into the Browser. Search and filter your library, star items for Favorites, and audition a highlighted file with Right Arrow. Preview volume and its assigned Mixer route affect listening while browsing. Drag the sound to the Channel Rack to play it as an instrument or to the Playlist to arrange audio.
-<<<<<<< HEAD
-Use Download AQUILA Starter Pack for the optional collection of 263 CC0 WAVs, including drums, loops, keys, vocal hits and textures. The download starts from that button, can be cancelled, and appears as a Browser library after verification. The samples and download cache together take about 570 MiB.
-||||||| 1e1823b5
-Use Download ML Studio Starter Pack for the optional collection of 263 CC0 WAVs, including drums, loops, keys, vocal hits and textures. The download starts from that button, can be cancelled, and appears as a Browser library after verification. The samples and download cache together take about 570 MiB.
-=======
 Click **Supported** in the Browser header to show recognized audio, video, MIDI, project, and plugin preset formats. Click it again to return to your previous file view. The filter keeps folders available and applies to search results. An extension identifies a format. The importer still checks the contents and plugin compatibility when you load it.
 
 Open **Browser options > Custom filters** to choose which categories appear. **Show extensions** includes specific types even when their category is hidden. **Hide extensions** excludes specific types and takes precedence over Show. Enter a comma-separated list such as `wav, flac` and press Enter. Press Esc to cancel. Use the Archives category to find ZIP files, including project ZIPs. These choices save to your profile.
 
 Right-click a built-in Browser tab and choose **Clone this tab**. The copy starts with the same folder view, search, and file filters. Change those settings in the copy to keep a separate view. Copies save to your profile. Right-click a copy and choose **Close this tab** to remove the view.
 
-Use Download ML Studio Starter Pack for the optional collection of 263 CC0 WAVs, including drums, loops, keys, vocal hits and textures. The download starts from that button, can be cancelled, and appears as a Browser library after verification. The samples and download cache together take about 570 MiB.
->>>>>>> ml-new
+Use Download AQUILA Starter Pack for the optional collection of 263 CC0 WAVs, including drums, loops, keys, vocal hits and textures. The download starts from that button, can be cancelled, and appears as a Browser library after verification. The samples and download cache together take about 570 MiB.
 Dropping audio files into the Samples Browser adds references to their current locations. Keep the original files available. Add or remove library roots under Settings > File. Use the Browser's menu to detach it for a second monitor or dock it back into the main window. Drag a sample from either Browser into the Channel Rack. Dropping on a sampler row loads that sampler. Dropping on empty space creates a sampler.
 Guide: browser
 Related: Browse samples and release history | Discover free plugins
@@ -1728,27 +1671,12 @@ Use Current project to locate patterns, generators, effects, samples, initialize
 From a hosted plugin's wrapper menu, choose Browse parameters to see host-exposed parameters in the Browser. Use their context actions for automation or controller linking. Opening a plug-in without an editor reveals its Browser controls. Drag a value up or down to adjust it, Alt-click to restore its default, click to type a value, or right-click for parameter actions. **Settings > Visibility > Browser > Drag and reset generic plug-in values** controls the drag and reset gestures. If a control is missing, check whether the plugin publishes it to the host.
 Related: Load and save presets | Create an automation clip | Edit curves and manage targets
 
-### Use Community Samples and the voting board
-Keywords: community samples audition upload account votes feature request voting closed genre sound type license
-Open Community Samples in the Browser, choose a sound type or genre, and audition a result before dragging it into the Playlist. Community browsing and downloads require a connection. Use your community account to vote or upload.
-For an upload, supply the sound type, genre and creator credit, and review the royalty-free license before accepting it. Keep the permission to share the source sound. On the suggestions board, Voting closed means the item is visible and its voting buttons are disabled.
-Use the bug reports section of the ML Studio Discord community. If you are reporting a reproducible issue, include the exact build and the steps that show it.
-Related: Report a problem and check for updates | Browse samples, favorites and the Starter Pack
-
 ### Host VST3, VST2, CLAP and built-in plugins
 Keywords: plugin format VST3 VST2 CLAP scan paths architecture instrument effect wrapper editor D detach keyboard focus
 Install a plugin that matches the operating system and processor, then scan its installation folder from Settings > Plugins. Add instruments to the Channel Rack and effects to Mixer slots. The plugin's native format and identity matter when reopening projects.
 Open the wrapper menu for its preset, parameter, compatibility and processing options. The D control switches between an attached editor and a separate window. Keyboard focus and typing-piano priority determine whether unmodified keys play notes, go to the plugin, or run DAW shortcuts.
-<<<<<<< HEAD
 On macOS, keep **macOS Audio Units** enabled under **Settings > Plugins > Search folders** and click **Find new plugins** to list registered AUv2 instruments and effects. Choose an instrument in the Channel Rack or an effect in a Mixer slot. With **Combine** enabled, **Preferred format > AU** lists the Audio Unit first when the same plugin is available in several formats. AQUILA saves the component identity and presets with the project. On another Mac, install the same Audio Unit and scan before opening the project.
-On 64-bit Windows, select **Download 32-bit VST2 bridge** under Settings > Plugins > Legacy VST2 to install the optional Carla component. AQUILA rescans after the download. Add the 32-bit DLL's folder to Search folders if it is outside your existing scan locations. Bridged instruments and effects appear in the same pickers as other plugins, marked **32-bit VST2**. Their own editors open in separate windows. Use Presets in the Channel Rack row menu or Mixer slot menu to browse their programs. When both builds of a VST2 are available and Combine is enabled, the 64-bit build is listed first. Projects made with the bridge remember which 32-bit build they used.
-||||||| 1e1823b5
-On macOS, keep **macOS Audio Units** enabled under **Settings > Plugins > Search folders** and click **Find new plugins** to list registered AUv2 instruments and effects. Choose an instrument in the Channel Rack or an effect in a Mixer slot. With **Combine** enabled, **Preferred format > AU** lists the Audio Unit first when the same plugin is available in several formats. ML Studio saves the component identity and presets with the project. On another Mac, install the same Audio Unit and scan before opening the project.
-On 64-bit Windows, select **Download 32-bit VST2 bridge** under Settings > Plugins > Legacy VST2 to install the optional Carla component. ML Studio rescans after the download. Add the 32-bit DLL's folder to Search folders if it is outside your existing scan locations. Bridged instruments and effects appear in the same pickers as other plugins, marked **32-bit VST2**. Their own editors open in separate windows. Use Presets in the Channel Rack row menu or Mixer slot menu to browse their programs. When both builds of a VST2 are available and Combine is enabled, the 64-bit build is listed first. Projects made with the bridge remember which 32-bit build they used.
-=======
-On macOS, keep **macOS Audio Units** enabled under **Settings > Plugins > Search folders** and click **Find new plugins** to list registered AUv2 instruments and effects. Choose an instrument in the Channel Rack or an effect in a Mixer slot. With **Combine** enabled, **Preferred format > AU** lists the Audio Unit first when the same plugin is available in several formats. ML Studio saves the component identity and presets with the project. On another Mac, install the same Audio Unit and scan before opening the project.
-On 64-bit Windows, select **Download 32-bit VST2 bridge** under Settings > Plugins > Legacy VST2 to install the optional Carla component. ML Studio rescans after the download. Add the 32-bit DLL's folder to Search folders if it is outside your existing scan locations. Bridged instruments and effects appear in the same pickers as other plugins, marked **32-bit VST2**. ML Studio opens a settings window and the plugin editor separately. Click the gear in the settings window to show MIDI In, MIDI Out and mixer routing. Use **Open plugin editor** to bring back the plugin editor from that window. Use Presets in the Channel Rack row menu or Mixer slot menu to browse their programs. When both builds of a VST2 are available and Combine is enabled, the 64-bit build is listed first. Projects made with the bridge remember which 32-bit build they used.
->>>>>>> ml-new
+On 64-bit Windows, select **Download 32-bit VST2 bridge** under Settings > Plugins > Legacy VST2 to install the optional Carla component. AQUILA rescans after the download. Add the 32-bit DLL's folder to Search folders if it is outside your existing scan locations. Bridged instruments and effects appear in the same pickers as other plugins, marked **32-bit VST2**. AQUILA opens a settings window and the plugin editor separately. Click the gear in the settings window to show MIDI In, MIDI Out and mixer routing. Use **Open plugin editor** to bring back the plugin editor from that window. Use Presets in the Channel Rack row menu or Mixer slot menu to browse their programs. When both builds of a VST2 are available and Combine is enabled, the 64-bit build is listed first. Projects made with the bridge remember which 32-bit build they used.
 A missing plugin can leave a saved slot or channel that cannot process. Check the format and scan error first. Preserve the project before substituting another plugin. Use a render to share the sound with someone who lacks the original plugin.
 On Windows, when you add a VST3 instrument from the picker, the Channel Rack shows a loading message while the plugin starts. You can keep editing the project while it loads.
 Related: Find installed plugins | Recover a missing plugin or preset | Use an ARA audio editor | Send Piano Roll notes and controllers with ML MIDI Out | Modulate instrument and effect parameters
@@ -1830,7 +1758,7 @@ Set a matching **Cut** and **Cut by** group to choke one pad with another, such 
 
 Open **Tools > Step sequencer** to program patterns with per-step controls, swing and probability. The sequencer follows project tempo and position during playback. Use **Kit > Import MIDI groove** to turn MIDI notes mapped to the pads into sequencer patterns on the sixteenth-note grid. Use the Piano Roll's MIDI import for original note timing. **Tools > Sample map** lets you browse a scanned collection while retaining the current kit.
 
-To use an optional sample pack, extract the ZIP, keep its Samples folder beside the kit file, and choose that file in **Kit > Open kit file**. **Export SFZ kit** writes a portable SFZ mapping and companion WAV files. Saving an ML Studio project embeds pad audio, layers and patterns. In **Settings > Visibility**, use **ML Drums pad editor** to hide or restore the editor panel and **ML Drums in plugin menus** to control the instrument picker entry.
+To use an optional sample pack, extract the ZIP, keep its Samples folder beside the kit file, and choose that file in **Kit > Open kit file**. **Export SFZ kit** writes a portable SFZ mapping and companion WAV files. Saving an AQUILA project embeds pad audio, layers and patterns. In **Settings > Visibility**, use **ML Drums pad editor** to hide or restore the editor panel and **ML Drums in plugin menus** to control the instrument picker entry.
 Related: Why an ML Drums pad sounds different from the Browser | Stop clicks at ML Drums sample edges | Send ML Drums pads to separate Mixer inserts
 
 ### Shift formants in ML Sampler
@@ -1895,7 +1823,7 @@ For separate one-shot processing, route ML 12 Bit to a Mixer insert. In the Chan
 
 Set the pad faders to **Mix**, **Tune**, or **Filter**. Use **Drive**, **S. Rate** and **Crunch** for vintage conversion. **Classic Pitch** uses Pitcher’s stepped tuning and quantized playback. Each pad can use **SP LP** or the **S950** sixth-order Butterworth low-pass. Select a pad and click its filter type beside **Reverse**. With **Filter** assigned, that pad’s fader sets its own cutoff. The S950 range is 00–99, with 99 bypassing that pad’s filter. Cutoff and Resonance on the main panel shape SP LP pads. **Filter On** controls both filter types. Keep imported sample files available when reopening projects.
 
-Click **Engine** to switch between **SP-1200** and **S950**. Both engines use the same samples and pad edits, including **Attack**, **Decay**, **Trim** and **Mix**. The first switch keeps the current default Attack for pads without an override. The upper Attack knob in S950 sets this shared default. If an older project saved two banks, open the kit menu and choose **Swap with saved legacy bank** to recover the other bank. In **S950** mode, open **Kit / Bank** and choose **Akai Studio Drums**, **Akai 9000 Drums**, or a bank from the **SL5000** and **PSL9000** factory libraries. The first time you open the bank menu, ML Studio unpacks the bundled sounds. **Load kit folder** also lets you assign your own one-shots. The original EXS24 mappings are included with the WAV files. Settings > Visibility > Channel Rack can hide the instrument from plugin menus.
+Click **Engine** to switch between **SP-1200** and **S950**. Both engines use the same samples and pad edits, including **Attack**, **Decay**, **Trim** and **Mix**. The first switch keeps the current default Attack for pads without an override. The upper Attack knob in S950 sets this shared default. If an older project saved two banks, open the kit menu and choose **Swap with saved legacy bank** to recover the other bank. In **S950** mode, open **Kit / Bank** and choose **Akai Studio Drums**, **Akai 9000 Drums**, or a bank from the **SL5000** and **PSL9000** factory libraries. The first time you open the bank menu, AQUILA unpacks the bundled sounds. **Load kit folder** also lets you assign your own one-shots. The original EXS24 mappings are included with the WAV files. Settings > Visibility > Channel Rack can hide the instrument from plugin menus.
 
 ### ML 12 Bit FX
 Keywords: 12 bit fx distortion stereo bit crusher sample rate s950 sp1200 drive crunch
@@ -1943,7 +1871,7 @@ Change a pitch in the **Note** row. **Gate** turns a step into a rest or restore
 
 Open **Preset library > Factory > Acid** for 30 bass sounds, each with its own pattern. New Acid sounds use an octave-down layer under the resonant filter, and **Drive** moves from subtle saturation to heavy grit. Older saved Acid sounds retain their original tone. Use **Save** to keep a sound and pattern together in a user preset. Reroll and step edits can be undone, and the pattern is saved with the project. Choose **Synth** to return to the wavetable instrument. Hide the Acid tab from **Settings > Visibility > ML Wave > Acid mode tab**. Saved Acid patterns can still play when the tab is hidden.
 
-Local banks converted from an installed Acid V library appear in **Preset library > My presets > Acid**. Use the arrows beside the sequencer title to edit longer patterns one page at a time. Reroll starts a fresh 16-step pattern using the current sound.
+Use the arrows beside the sequencer title to edit longer patterns one page at a time. Reroll starts a fresh 16-step pattern using the current sound.
 
 Related: Build a patch in ML Wave | Load and save presets
 
@@ -1970,7 +1898,7 @@ Hide its toolbar button and Tools menu entry in Settings > Visibility > Toolbar 
 ### ML Saturator
 Keywords: ML Saturator distortion saturation drive bands output mix modulation
 Open an empty Mixer effect slot and choose **Distortion > ML Saturator** in Categories view. Select a band in the display, choose a **Style** and turn **Drive** up gradually. Use **Mix** to blend the processed signal with the original. Adjust **Output** so the level stays comparable when you bypass the slot.
-For movement within the effect, use **Modulation** in the Saturator editor. To modulate an exposed parameter with ML Studio, click the host gear and open **MOD** beside **Sidechain In**.
+For movement within the effect, use **Modulation** in the Saturator editor. To modulate an exposed parameter with AQUILA, click the host gear and open **MOD** beside **Sidechain In**.
 Related: Modulate instrument and effect parameters | Insert effects, wet/dry mix and plugin bypass
 
 ### ML Tape
@@ -1978,7 +1906,7 @@ Keywords: ML Tape Airwindows ToTape6 tape saturation soften head bump flutter
 
 Add ML Tape in a Mixer effect slot. Input drives the tape model (-12 to +12 dB); Soften rounds the high frequencies; Head bump adds low-frequency resonance; Flutter introduces pitch movement. Output trims the processed level and Mix blends dry and processed audio. Start with Gentle Warmth or Soft Mix Bus. Match output loudness when judging the effect. Drum Color is more driven; Worn Cassette adds obvious softness and movement. The reel artwork illustrates the effect, not an audio meter.
 
-Knobs support typing values, reset, automation and the usual plugin preset saving. Existing effects and old projects keep their original sound. ML Tape uses Chris Johnson's MIT-licensed Airwindows ToTape6 audio processor with ML Studio controls; credit and licence are included. This is a creative tape model, not a claim to reproduce one specific physical machine. At very high sample rates, flutter depth is bounded to fit the processor's delay line. Below 22.05 kHz, internal coefficients use a 22.05 kHz floor for stability.
+Knobs support typing values, reset, automation and the usual plugin preset saving. Existing effects and old projects keep their original sound. ML Tape uses Chris Johnson's MIT-licensed Airwindows ToTape6 audio processor with AQUILA controls; credit and licence are included. This is a creative tape model, not a claim to reproduce one specific physical machine. At very high sample rates, flutter depth is bounded to fit the processor's delay line. Below 22.05 kHz, internal coefficients use a 22.05 kHz floor for stability.
 
 In **Lo-fi Character**, raise **Magnitude** to introduce pitch movement, vinyl noise, digital grain and tape wear. **Vinyl Noise**, **Digital**, and **Wear** set the contribution of each. Magnitude defaults to zero on earlier presets. **Mix** blends the result and **Settings > Visibility > Stock plugins > Advanced DSP controls** hides the additional controls while keeping the sound.
 
@@ -1991,7 +1919,7 @@ Add **ML Hall** in a Mixer effect slot for a stereo hall with early reflections 
 
 Decay sets the tail length (0.20–12 seconds). Pre-delay separates the dry attack from the whole wet signal (0–250 ms). Early Balance blends early reflections at 100% with the diffuse late tail at 0%; start around 25%. Diffusion softens the tail's texture. Low Cut and High Cut filter the wet signal, leaving the dry signal intact. HF Decay sets how quickly high frequencies fade relative to the main decay: lower values give a darker tail. Modulation adds movement, Width sets stereo spread (0% is mono), and Mix blends dry and wet. Changes are smoothed; moving Pre-delay can briefly bend the wet pitch, so stop or use gentle changes if unwanted.
 
-Drag a knob, use its wheel, or right-click for the standard value, reset and automation options. Save your settings in a plugin preset or project. The display is a settings illustration, not a live audio meter. Hall geometry and modulation speed are fixed; this is a focused ML Studio interface to the Dragonfly/Freeverb3 hall engine, not every control from the original plugin.
+Drag a knob, use its wheel, or right-click for the standard value, reset and automation options. Save your settings in a plugin preset or project. The display is a settings illustration, not a live audio meter. Hall geometry and modulation speed are fixed; this is a focused AQUILA interface to the Dragonfly/Freeverb3 hall engine, not every control from the original plugin.
 
 To hide it from new plugin menus, turn off **ML Hall in plugin menus** in Settings > General > Workspace > Workspace Visibility > Choose what to show > Toolbar extras. Saved instances still load and play. This option is saved with your profile.
 
@@ -2244,7 +2172,6 @@ Save a new sample or drag an edited range into the project. For a linked cleanup
 ![ML Tesla | Waveform editor and processing toolbar](../crates/os-app/assets/plugin-picker/tesla_empty.png)
 Related: Clean up audio in Tesla | ML Tesla time stretch and pitch shift
 
-<<<<<<< HEAD
 ### Lemon Filter
 Keywords: filter low pass high pass band cutoff resonance sweep
 Lemon Filter is a single filter for a Mixer slot. Choose the filter type, then set the cutoff and resonance while the track plays.
@@ -2280,12 +2207,7 @@ Keywords: visualizer spectrum scope meter display audio
 Lemon Drop is an audio visualizer for a Mixer slot. It shows the sound passing through it and does not change it.
 Put it on the Master or on a bus to watch the mix while you work, and close its window when you need the processor time for other plugins.
 
-### ML Convolver
-||||||| 1e1823b5
-### ML Convolver
-=======
 ### ML Space
->>>>>>> ml-new
 Keywords: convolution reverb impulse response WAV load import wet dry
 
 Choose **ML Space** in a Mixer effect slot. Use **Collection** to select Studio, Chamber, Plate, Hall, Cathedral or Ambience. Choose Tight, Warm, Open or Bright to load one of the 24 modeled stereo impulses. Click **Small room** for the original room, or **Load WAV** to choose your own impulse response. Drag/drop onto the editor also works. Supported files: mono/stereo RIFF WAV, PCM 8/16/24/32-bit or float32, 8–192 kHz, up to 10 seconds and 16 MiB. Four-channel true-stereo IRs are not supported.
@@ -2351,9 +2273,9 @@ Keywords: SoundFont SF2 FluidSynth GeneralUser GS instruments piano bass strings
 
 Add **ML Pure Player** from **Add instrument > Sampling**, the Channel Rack instrument menu or the Plugin picker. It is a stereo SoundFont instrument powered by the bundled FluidSynth engine. No separate plugin scan or engine installer is needed. Write notes in the Piano Roll or play a MIDI keyboard as with other ML instruments.
 
-On first opening, if the optional library is missing, a setup popup offers **Download library**, **Load my own SF2...** or **Not now**. The suggested library is **GeneralUser GS 2.0.3** by S. Christian Collins: a complete General MIDI instrument collection with pianos, organs, guitars, basses, strings, voices, brass, woodwinds, synths, percussion and drum kits. The approximately 32.3 MB download comes directly from the author's official GitHub repository. ML Studio does not host a second copy. Download progress shows bytes and percentage; **Cancel download** stops the transfer. A failed or cancelled transfer does not become an installed library. Retry with **Download / repair library**. Downloaded files are checked for the expected size and SHA-256 before installation.
+On first opening, if the optional library is missing, a setup popup offers **Download library**, **Load my own SF2...** or **Not now**. The suggested library is **GeneralUser GS 2.0.3** by S. Christian Collins: a complete General MIDI instrument collection with pianos, organs, guitars, basses, strings, voices, brass, woodwinds, synths, percussion and drum kits. The approximately 32.3 MB download comes directly from the author's official GitHub repository. AQUILA does not host a second copy. Download progress shows bytes and percentage; **Cancel download** stops the transfer. A failed or cancelled transfer does not become an installed library. Retry with **Download / repair library**. Downloaded files are checked for the expected size and SHA-256 before installation.
 
-Once installed, the library works offline, is shared between instances and survives app updates. Opening another player reuses it. **Library folder...** changes the managed library location for the current profile; it does not move or delete your existing library. Download again into the chosen folder or put the managed file there. On this Windows workstation, the default is E:/ML Studio/Libraries/ML Pure Player; other systems normally use a Libraries folder in their ML Studio profile. Your own **.sf2** files can be opened with **Load .sf2...** or dropped onto the plugin editor. These are referenced in place rather than copied into every project. Keep them available when reopening or moving a project. This version loads uncompressed SF2 files up to 512 MB; SF3 and DLS are not enabled.
+Once installed, the library works offline, is shared between instances and survives app updates. Opening another player reuses it. **Library folder...** changes the managed library location for the current profile; it does not move or delete your existing library. Download again into the chosen folder or put the managed file there. The default is the **Libraries** folder in your AQUILA profile. Your own **.sf2** files can be opened with **Load .sf2...** or dropped onto the plugin editor. These are referenced in place rather than copied into every project. Keep them available when reopening or moving a project. This version loads uncompressed SF2 files up to 512 MB; SF3 and DLS are not enabled.
 
 Select **Family** to browse categories, including Bass, Strings, Ensemble / voices and Drum kits. Click an instrument name to select it; scroll the list or use **Previous / Next** for more sounds. Names and bank/program numbers are read from the loaded file. The displayed Program is 1-based; its automation value is 0–127. **Audition** plays a short C4 note, or a kick note for the standard drum bank. Play other notes from the Piano Roll or your keyboard. The GeneralUser drum bank is 128; its keys trigger different percussion sounds. The host's **Presets** menu also provides eight General MIDI starting points (Grand Piano, Clean Guitar, Fingered Bass, Strings, Brass, Flute, Warm Pad and Standard Drums). These use standard bank/program mappings; a custom SoundFont can map those numbers differently. One player instance selects one instrument or drum kit; add more instances for separate instruments.
 
@@ -2364,7 +2286,7 @@ Select **Family** to browse categories, including Bass, Strings, Ensemble / voic
 ### ML Riser
 Keywords: riser build up buildup tension sweep noise transition drop intensity NULL Riser
 
-Choose **ML Riser** in a Mixer effect slot under **Modulation**. It is bundled with ML Studio and needs no separate download or plugin scan. Its large **Intensity** knob runs from 0% to 100%. Raising it combines a resonant high-pass sweep from 20 Hz to 2.5 kHz, rising filtered noise, wider stereo and a diffuse echo wash. It does not change the project tempo or automatically follow a bar count.
+Choose **ML Riser** in a Mixer effect slot under **Modulation**. It is bundled with AQUILA and needs no separate download or plugin scan. Its large **Intensity** knob runs from 0% to 100%. Raising it combines a resonant high-pass sweep from 20 Hz to 2.5 kHz, rising filtered noise, wider stereo and a diffuse echo wash. It does not change the project tempo or automatically follow a bar count.
 
 For a build-up, start at 0%, right-click **Intensity** and create an automation clip using the normal plugin parameter menu. Draw a rising ramp over the bars before the drop, then return it to 0% at the drop. Intensity glides over about 30 ms to reduce abrupt changes; 0% settles to the original dry signal. The effect can generate noise even with silent input when Intensity is above zero. Use the Mixer slot bypass to hear the unprocessed signal immediately. Watch your channel and Master levels, particularly near 100%.
 
@@ -2499,11 +2421,11 @@ Open **Volume** for a sixteen-step gate. **Chop** alternates between sound and s
 
 Each graph has 36 pattern slots. Use the arrow buttons to see more slots. Set **Seq. Cycles** to advance through up to eight consecutive slots, starting from the selected slot in each graph. Switch **Paint** to **Point** to drag one point at a time. Copy, paste and rotate work within the selected graph. Press Escape to cancel an active gesture. Pattern edits support Undo and save with the project.
 
-Choose **Sync** for beat-based cycles or **Free** for a rate in Hz. **Run** follows the clock. **Audio** restarts when the input crosses a threshold set by **Sens.**. Choose **One shot** for one pass through the selected sequence, or **Loop** to keep it running. **MIDI** requires a host that routes notes to mixer effects. Such hosts can restart on any note and select volume slots with notes 24–59 or time slots with notes 60–95. Use **Run** or **Audio** on an ML Studio mixer insert.
+Choose **Sync** for beat-based cycles or **Free** for a rate in Hz. **Run** follows the clock. **Audio** restarts when the input crosses a threshold set by **Sens.**. Choose **One shot** for one pass through the selected sequence, or **Loop** to keep it running. **MIDI** requires a host that routes notes to mixer effects. Such hosts can restart on any note and select volume slots with notes 24–59 or time slots with notes 60–95. Use **Run** or **Audio** on an AQUILA mixer insert.
 
 The waveform and playhead can be hidden in **Settings > Visibility > Stock plugins**. Projects with an older TIME-12 insert still open it with its saved engine and settings.
 
-In **Advanced**, click **Use Performance** to switch from Steps to the 16 pads. Each pad holds separate editable time and volume curves. Click a pad to launch it. **Immediate** switches on selection and **Next bar** waits for the next bar boundary during playback. Set a pad to **Loop**, **One shot** for one cycle before returning to pad 1, or **Hold** to play only while the pad is pressed. Notes C1 through D♯2 launch the pads in hosts that route MIDI notes to mixer effects. The **Performance pad** parameter can also be automated in ML Studio.
+In **Advanced**, click **Use Performance** to switch from Steps to the 16 pads. Each pad holds separate editable time and volume curves. Click a pad to launch it. **Immediate** switches on selection and **Next bar** waits for the next bar boundary during playback. Set a pad to **Loop**, **One shot** for one cycle before returning to pad 1, or **Hold** to play only while the pad is pressed. Notes C1 through D♯2 launch the pads in hosts that route MIDI notes to mixer effects. The **Performance pad** parameter can also be automated in AQUILA.
 
 Click the graph to add a point or drag a node to move it. **Snap** cycles through straight and triplet subdivisions. **Slide** moves later points when a point moves horizontally. Select an incoming segment type using the button above the graph and drag the hollow handle to change its tension. **Flip**, **Normalize**, **Delete**, **Copy value**, and **Paste value** edit the selected envelope. Use **Rename** and press Enter to finish. Changing a pad’s curve or preset creates an Undo entry.
 
@@ -2513,14 +2435,14 @@ In the **Library**, select a pattern and click **Load to selected pad**, or drag
 Keywords: legacy ML Tuner TIME-12 ML Pulp Filter native ML Filter Time Shaper old projects presets reopen hidden picker compatibility
 Open the existing project and use the loaded effect's Mixer slot to see its settings. **ML Tuner** and **TIME-12** are hidden from new effect selection. Existing slots keep their saved processing. Save a copy of the project before replacing either one to compare the sound or reconnect automation. **ML Time Shaper** is available for new rhythmic time and volume effects under **Modulation**.
 
-**ML Pulp Filter** is now **ML Filter**. ML Studio recognizes the previous name and recalls its saved state when the project opens. Check the existing slot before adding a second filter.
+**ML Pulp Filter** is now **ML Filter**. AQUILA recognizes the previous name and recalls its saved state when the project opens. Check the existing slot before adding a second filter.
 Related: Find installed plugins | ML Time Shaper | ML Filter
 
 ### Trigger ML Time Shaper pads during a performance
 Keywords: time shaper performance pads next bar immediate hold one shot automate pad flex beat
 1. Add **ML Time Shaper** to the source insert, choose **Classic editor**, open **Advanced** and click **Use Performance**. Pick a pad, then load a pattern from **Library** or draw a Time or Volume curve. Keep a familiar pattern on pad 1 so you know what follows a one-shot fill.
 2. With the song playing, click a pad. **Immediate** switches when you press it. **Next bar** queues the switch so the change lands at the next bar. Set a pad to **One shot** for a fill, **Loop** to keep repeating it, or **Hold** to use it while the pad is pressed.
-3. To repeat the performance in a song, automate **Performance pad** on the ML Studio insert. Note triggers require a host that routes MIDI notes to effects. Use manual pads or automation in ML Studio.
+3. To repeat the performance in a song, automate **Performance pad** on the AQUILA insert. Note triggers require a host that routes MIDI notes to effects. Use manual pads or automation in AQUILA.
 4. Save the project to keep the bank. Choose **Bank files** in the Library to reuse it in a different project.
 Related: ML Time Shaper | Record automation and manage initial values
 
@@ -2550,7 +2472,7 @@ These three effects are built in and appear in the normal Mixer effect picker. T
 Keywords: patch patcher plugin network cables parallel routing container macros sidechain
 Related: Create an automation clip
 
-Load **ML Patch** in a Mixer effect slot. A new, empty patch passes stereo audio through at unity gain. Open **Factory patches** in the top bar, select a factory sound and click **Load patch**. Velvet Orbit splits chorus and reverb into parallel branches. Ember Echo runs distortion, delay and reverb in series. Parallel Crush blends a distortion and soft-clipper chain with the dry signal. Glass Corridor sends delay into chorus. Prism Circuit sends tape into two branches, chorus and reverb on one and distortion and delay on the other, with all eight macros assigned. Each patch uses bundled ML Studio effects and includes assigned macros. In an existing patch, **Replace current patch** applies the selection and **Undo** restores the previous graph.
+Load **ML Patch** in a Mixer effect slot. A new, empty patch passes stereo audio through at unity gain. Open **Factory patches** in the top bar, select a factory sound and click **Load patch**. Velvet Orbit splits chorus and reverb into parallel branches. Ember Echo runs distortion, delay and reverb in series. Parallel Crush blends a distortion and soft-clipper chain with the dry signal. Glass Corridor sends delay into chorus. Prism Circuit sends tape into two branches, chorus and reverb on one and distortion and delay on the other, with all eight macros assigned. Each patch uses bundled AQUILA effects and includes assigned macros. In an existing patch, **Replace current patch** applies the selection and **Undo** restores the previous graph.
 
 Drag an effect from the permanent left rack. Dropping it on a cable inserts it in that route and preserves the cable mix. The first effect on an empty patch is connected automatically. On a populated map, dropping on empty canvas creates a free module to wire yourself. Click a rack entry to insert after the selected module. **All effects…** also searches installed effects. The rack can be hidden under **Settings > Visibility > Stock plugins > ML Patch effect rack**. Select **Input** to insert at the start. Double-click a module to open its editor. Drag a parameter in the inspector or adjust the output trim. Drag a module to move it, drag the canvas to pan, and click **Arrange** to lay out the signal stages from left to right. The zoom buttons change magnification. **Play** or Space outside the search field controls playback. The top bar has independent dry, wet and output levels. The dry path follows the graph’s latency.
 
@@ -2558,7 +2480,7 @@ Connect an output on the right to an input on the left by dragging or by clickin
 
 Open **Macros** in the lower panel. Drag a macro up or right to increase it. To assign it, click an inspector parameter and then one of the eight numbered mapping buttons. Each macro controls one child parameter. Open **Browse parameters** in the Mixer slot menu to automate Macro 1–8. **Settings > Visibility > Stock plugins > ML Patch factory patch browser** hides the factory browser. Saved graphs and assigned macros continue to run.
 
-**Save** stores the entire network, node positions, macros and child-plugin states as an ML Studio preset. **Load** reopens it; projects retain the same data automatically. Third-party plugins and externally referenced samples/models must still be installed on the receiving computer. Missing plugins keep their saved settings and silence their affected branch; a message identifies them. Reopen the project after installing or rescanning a missing plugin.
+**Save** stores the entire network, node positions, macros and child-plugin states as an AQUILA preset. **Load** reopens it; projects retain the same data automatically. Third-party plugins and externally referenced samples/models must still be installed on the receiving computer. Missing plugins keep their saved settings and silence their affected branch; a message identifies them. Reopen the project after installing or rescanning a missing plugin.
 
 ML Patch aligns parallel audio and sidechain paths and reports the overall delay to the Mixer. Bypassing a node keeps its delay, so parallel paths remain aligned. A plugin changing its delay triggers recalculation without restarting playback; the graph briefly silences while compensation is rebuilt. A patch supports up to 32 effects and 96 cables, with bounded delay memory. Hide its entry under **Settings > Visibility > Stock plugins > ML Patch in plugin menus**; existing patches keep processing and remain accessible from their slots.
 
@@ -2605,20 +2527,12 @@ Open Settings > Controls and look for a matching event in the editor and its par
 ### Build action sequences and toolbar buttons
 Keywords: macro script lsa saved actions custom toolbar import export
 Guide: controls
-<<<<<<< HEAD
-In Settings > Controls, use Append to build a sequence of compatible editing actions. Save a name to reuse it and choose Pin as toolbar button to make it accessible from the toolbar.
-Use Export to back up controls. Import accepts a controls JSON file or a portable .lsa action script. Portable scripts run supported AQUILA actions and do not execute system commands.
-||||||| 1e1823b5
-In Settings > Controls, use Append to build a sequence of compatible editing actions. Save a name to reuse it and choose Pin as toolbar button to make it accessible from the toolbar.
-Use Export to back up controls. Import accepts a controls JSON file or a portable .lsa action script. Portable scripts run supported ML Studio actions and do not execute system commands.
-=======
 1. Open **Settings > Controls > Assign** and choose **Where it works**. Capture the key in **Record shortcut**, or pick a mouse gesture and modifiers. For a mouse macro, start with the narrowest applicable scope so the same gesture can still do its usual job elsewhere.
 2. Open **Sequence** for that input. Use **Add action** to choose each step. For example, start with a selected Mixer insert, add **Add insert after selected**, choose an effect with **Add plug-in**, then add a fader step. Use **Wait** to pause before the next step or **Repeat last** to run the prior action several times.
 3. Name the sequence and save it. Return to the Mixer, select the starting insert and test the input. Press **Escape** if a waiting sequence should stop. Use the app's Undo history to check or undo the changes.
 4. To run it from the interface, choose **Pin to toolbar** and show **Custom actions** in the toolbar layout. To revise it later, find its name under **Saved**.
-Use Profile > Export controls to back up controls. Profile > Import controls or action script accepts a controls JSON file or a portable .lsa script. Portable scripts run supported ML Studio actions and do not execute system commands.
+Use Profile > Export controls to back up controls. Profile > Import controls or action script accepts a controls JSON file or a portable .lsa script. Portable scripts run supported AQUILA actions and do not execute system commands.
 Related: Customize mouse and keyboard behavior | Save, import and repair custom action sequences
->>>>>>> ml-new
 
 ### Connect an external assistant with MCP
 Keywords: AI assistant external MCP tools working orb approval
@@ -2657,9 +2571,9 @@ Related: Edit curves and manage targets | Attach the Mixer to the Playlist
 
 ### Connect keyboards, instruments and MIDI effects
 Keywords: MIDI routing map matrix split layer transpose velocity channels live controller lock follow selection
-Open **Options > MIDI > MIDI routing**. The Channel Rack and Mixer slot menus also offer **MIDI from** or **MIDI to**. In a compatible plug-in window, use **MIDI From** to select a source or **MIDI To** to select a destination. These menus stay visible when the toolbar is folded. Instruments that only receive MIDI show **MIDI From**. Expand the toolbar to edit the numbered ports. Choose a name for a direct connection. ML Studio routes these sends without occupying a numbered port. Existing numbered ports and VST3 note sends still work.
+Open **Options > MIDI > MIDI routing**. The Channel Rack and Mixer slot menus also offer **MIDI from** or **MIDI to**. In a compatible plug-in window, use **MIDI From** to select a source or **MIDI To** to select a destination. These menus stay visible when the toolbar is folded. Instruments that only receive MIDI show **MIDI From**. Expand the toolbar to edit the numbered ports. Choose a name for a direct connection. AQUILA routes these sends without occupying a numbered port. Existing numbered ports and VST3 note sends still work.
 
-Drag the **MIDI routing** title bar to move the window inside ML Studio. Drag any edge or corner to resize it. Press Escape during a drag to cancel. ML Studio remembers the window position and size in your profile.
+Drag the **MIDI routing** title bar to move the window inside AQUILA. Drag any edge or corner to resize it. Press Escape during a drag to cancel. AQUILA remembers the window position and size in your profile.
 
 In **Graph**, drag the socket on the right of a source to a destination. Drag a node to move it, drag empty space to pan, and use the mouse wheel to zoom. Type a name in the search box and press Enter to center a node. **Arrange** puts connected instruments in signal order and resets the view. Closing the editor remembers layouts for up to eight recent projects in your profile. Moving nodes does not edit the project.
 
@@ -2748,24 +2662,15 @@ Menu layouts are saved to your profile. Restore the menu's defaults if a command
 Choose **Effects menu (Simple)** in **Settings > Menus** to organize the flat effect list. Type a name, choose **Add heading**, then drag effects into the heading. The effects stay directly selectable under it when the effect menu is set to **Simple**. **Settings > Visibility > Menu customization > Custom category headings** controls whether the headings are shown.
 
 ### Move toolbar controls
-<<<<<<< HEAD
 Keywords: toolbar layout CPU memory audio load AI assistant update report bug drag arrange
-Open View > Toolbars > Edit, then drag panels between positions or rows. Audio load/CPU/memory, AI assistant, Update and Report a bug use the same saved layout as the transport and window shortcuts. Drag a panel into the palette to remove it, or drag it back from the palette. Workspace Visibility can also hide these controls. Donate remains fixed until supporter activation.
-Report a bug opens the AQUILA Discord community. Include your app build, operating system, steps to reproduce the issue, and expected and actual results in the bug report section.
-||||||| 1e1823b5
-Keywords: toolbar layout CPU memory audio load AI assistant update report bug drag arrange
-Open View > Toolbars > Edit, then drag panels between positions or rows. Audio load/CPU/memory, AI assistant, Update and Report a bug use the same saved layout as the transport and window shortcuts. Drag a panel into the palette to remove it, or drag it back from the palette. Workspace Visibility can also hide these controls. Donate remains fixed until supporter activation.
-Report a bug opens the ML Studio Discord community. Include your app build, operating system, steps to reproduce the issue, and expected and actual results in the bug report section.
-=======
-Keywords: toolbar layout CPU memory audio load AI assistant update drag arrange
-Open View > Toolbars > Edit, then drag panels between positions or rows. Audio load/CPU/memory, AI assistant and Update use the same saved layout as the transport and window shortcuts. Drag a panel into the palette to remove it, or drag it back from the palette. Workspace Visibility can also hide these controls. Donate remains fixed until supporter activation.
+Open View > Toolbars > Edit, then drag panels between positions or rows. Audio load/CPU/memory, AI assistant, Update and Report a bug use the same saved layout as the transport and window shortcuts. Drag a panel into the palette to remove it, or drag it back from the palette. Workspace Visibility can also hide these controls. **Donate** has a fixed place.
+Report a bug opens a new issue on AQUILA's GitHub page in your browser with your build, operating system and audio settings filled in. Add the steps to reproduce the issue and the expected and actual results.
 
 Drag **Pickers and tools** from the palette to add the Project Picker, Plugin Picker, Tempo Tapper and Touch Controller shortcuts. Drag the panel again to move it. **Settings > Visibility > Toolbar window shortcuts** lets you hide individual buttons. A panel hidden through Visibility keeps its place. Dragging a panel off the toolbar unchecks its Visibility controls. Turn one back on to restore the panel, or drag the tile onto the toolbar to choose another position.
 
 In **View > Toolbars > Edit**, drag **Separator (small)** or **Separator (large)** into either row. The line looks the same in both sizes. Large leaves more space on each side. Drag a separator back to the palette to remove it. Use **Settings > Visibility > Toolbar panels > Toolbar separators** to hide the lines without clearing their positions.
 
-Choose **View > Toolbars > Auto-hide toolbar** to reveal the toolbar by moving the pointer to the top edge of the ML Studio window. The workspace fits below the toolbar and expands into the freed space when you move away. Choose the option again to keep the toolbar visible. **Hide** or **Ctrl+F11** keeps it hidden even at the top edge. Press **Ctrl+F11** again to return to your saved toolbar mode. **Settings > Visibility > Toolbar panels > Auto-hide toolbar** controls whether the option is available.
->>>>>>> ml-new
+Choose **View > Toolbars > Auto-hide toolbar** to reveal the toolbar by moving the pointer to the top edge of the AQUILA window. The workspace fits below the toolbar and expands into the freed space when you move away. Choose the option again to keep the toolbar visible. **Hide** or **Ctrl+F11** keeps it hidden even at the top edge. Press **Ctrl+F11** again to return to your saved toolbar mode. **Settings > Visibility > Toolbar panels > Auto-hide toolbar** controls whether the option is available.
 
 ### Show a window or restore your workspace
 Keywords: window missing channel rack mixer browser playlist layout
@@ -2783,13 +2688,8 @@ Guide: theme
 Open **Settings > Appearance**. Overview shows theme previews and common colors. Choose **Mixer**, **Playlist**, **Piano Roll**, **Channel Rack**, **Toolbar**, or **Interface** to edit that part of the workspace. Expand its detailed sections for additional controls. **Theme files** contains the library, base skins, import, and export.
 Use **Search appearance settings** with words like `mixer divider`, `playlist grid`, or `record light`. Search results include controls from other areas. The header shows the selected appearance. Some colors and styles apply to standard themes, and the page offers **Use standard theme** when a featured appearance supplies those colors instead.
 Right-click a Mixer separator and choose **Customize separator appearance**. Choose **Customize toolbar appearance** to open the full Toolbar tab. **Customize grid appearance** is under **Playlist options > View** and on **Alt+right-click** in empty Playlist space. The regular right-click editing gestures still apply to clips. **Settings > Visibility > Theme customization > Appearance context shortcuts** shows or hides these shortcuts.
-Preview changes live. **Apply theme** keeps your edits and **Cancel edits** restores your starting appearance. Use **Undo**, **Redo**, or **Reset** next to a changed control. **Save as new theme** makes a named copy. Use **Theme files > Export theme** to share a portable file.
+Preview changes live. **Apply theme** keeps your edits and **Cancel edits** restores your starting appearance. Use **Undo**, **Redo**, or **Reset** next to a changed control. **Save as new theme** makes a named copy. Use **Theme files > Export theme** to share a portable file, and import it on the other computer in the same place.
 
-In **Settings > Appearance**, choose **Share theme** beside **Save as new theme**. Enter a public theme name and author, check the miniature preview and click **Share**. Colors and styles are shared. Wallpaper, custom images, imported fonts and profile settings stay on your computer.
-
-Open **Browser > Themes** between Current project and Download. Search for a name or author and choose **Apply theme** to save a local copy and switch to it. A different theme with the same name gets a numbered copy. Use **Undo** in Appearance to return to your previous look. Saved copies work offline. If you see **Update required**, update ML Studio before applying the theme.
-
-Use **Refresh** to check for new entries. To unshare your own theme, use **Remove** and **Confirm** in the profile that shared it. Copies others saved remain available. Hide both sharing controls in **Settings > Visibility**.
 In an appearance color wheel, type or paste a six-digit color code into **Hex**. Press Enter or click the picker’s **Apply** button to use the color in your theme edits.
 **Playlist clip brightness** is in the Playlist area when the control is visible. The slider follows the displayed appearance.
 
@@ -2804,7 +2704,7 @@ Related: Color a Playlist track header | Build an arrangement
 
 ### Audio device and latency
 Keywords: settings audio normal advanced driver output device mode sample rate hz buffer length latency show asio panel reset underruns auto close
-Open Settings > Audio. Normal shows Output device and Latency. Use a shorter buffer when playing live and a larger buffer if playback clicks or drops out. Advanced exposes the device's sample rate (Hz) and buffer length. Under ASIO, Show ASIO panel opens the driver's own controls in both Normal and Advanced. Changing the buffer there replaces the ML Studio latency preset. Normal shows the buffer the driver is using. Shared or Exclusive mode is shown for supported Windows and Linux devices.
+Open Settings > Audio. Normal shows Output device and Latency. Use a shorter buffer when playing live and a larger buffer if playback clicks or drops out. Advanced exposes the device's sample rate (Hz) and buffer length. Under ASIO, Show ASIO panel opens the driver's own controls in both Normal and Advanced. Changing the buffer there replaces the AQUILA latency preset. Normal shows the buffer the driver is using. Shared or Exclusive mode is shown for supported Windows and Linux devices.
 Use the status and underrun counters to check that the selected settings took effect. Reset underruns clears the counter so you can check a new configuration. Available options depend on your driver and platform. Greyed controls show when a choice is unavailable.
 
 ### Why does audio stop when switching apps?
@@ -2822,11 +2722,11 @@ Recording offers 32-bit float, 24-bit PCM, or 16-bit PCM. Recording offset moves
 
 ### Mix in the ASIO callback
 Keywords: ASIO input monitoring driver callback latency Windows buffers
-On Windows, select your interface’s ASIO driver in Settings > Audio, then enable **Mix in ASIO callback**. In the Advanced view, the switch is under **Input / output**. It starts off. When enabled, ML Studio runs the Mixer in the driver’s audio callback so a monitored ASIO input can reach the output buffer in the same pass.
+On Windows, select your interface’s ASIO driver in Settings > Audio, then enable **Mix in ASIO callback**. In the Advanced view, the switch is under **Input / output**. It starts off. When enabled, AQUILA runs the Mixer in the driver’s audio callback so a monitored ASIO input can reach the output buffer in the same pass.
 
 Mixer routing and plug-in delay compensation remain active. Your interface buffers and any processing delays still contribute to what you hear. The callback runs the Mixer and generators on one thread. If a heavy session crackles, increase the ASIO buffer or turn this switch off to use buffered mixing.
 
-ML Studio can list up to 64 inputs from a compatible ASIO driver. The available inputs depend on the interface’s driver.
+AQUILA can list up to 64 inputs from a compatible ASIO driver. The available inputs depend on the interface’s driver.
 Use **Settings > Visibility > Input customization > Mix in ASIO callback** to show or hide the switch. Hiding it keeps your saved audio setting.
 
 ### Save CPU with Smart disable
@@ -2858,49 +2758,23 @@ Under General > Language, **Interface language** offers English, French, Spanish
 
 ### General input and Undo
 Keywords: settings general input mouse optimize for double click reset hover menus piano zoom keys undo warnings max levels
-<<<<<<< HEAD
-Under Settings > General > Input, **Manage shortcuts** opens Controls. **Piano Roll zoom keys** picks Page Up/Down alone or with Ctrl, Alt or Shift. **Vertical scrolling speed** and **Horizontal scrolling speed** adjust scrolling independently in each direction. **Double-click resets faders and knobs** is off by default and applies to supported AQUILA controls when enabled. Use Workspace Visibility to show this switch or **Open menus on hover** if either is hidden.
-||||||| 1e1823b5
-Under Settings > General > Input, **Manage shortcuts** opens Controls. **Piano Roll zoom keys** picks Page Up/Down alone or with Ctrl, Alt or Shift. **Vertical scrolling speed** and **Horizontal scrolling speed** adjust scrolling independently in each direction. **Double-click resets faders and knobs** is off by default and applies to supported ML Studio controls when enabled. Use Workspace Visibility to show this switch or **Open menus on hover** if either is hidden.
-=======
-Under Settings > General > Input, **Manage shortcuts** opens Controls. **Piano Roll zoom keys** picks Page Up/Down alone or with Ctrl, Alt or Shift. **Vertical scrolling speed** and **Horizontal scrolling speed** adjust scrolling independently in each direction. **Theme > Control sensitivity** sets the drag and mouse-wheel speeds separately for supported knobs, faders, and sliders. The settings are saved per profile and 100% gives the original response. Use **Workspace Visibility > Theme customization > Control sensitivity settings** to hide the sliders. Third-party plug-in editors handle their own input. **Double-click resets faders and knobs** is off by default and applies to supported ML Studio controls when enabled. Use Workspace Visibility to show this switch or **Open menus on hover** if either is hidden.
->>>>>>> ml-new
+Under Settings > General > Input, **Manage shortcuts** opens Controls. **Piano Roll zoom keys** picks Page Up/Down alone or with Ctrl, Alt or Shift. **Vertical scrolling speed** and **Horizontal scrolling speed** adjust scrolling independently in each direction. **Theme > Control sensitivity** sets the drag and mouse-wheel speeds separately for supported knobs, faders, and sliders. The settings are saved per profile and 100% gives the original response. Use **Workspace Visibility > Theme customization > Control sensitivity settings** to hide the sliders. Third-party plug-in editors handle their own input. **Double-click resets faders and knobs** is off by default and applies to supported AQUILA controls when enabled. Use Workspace Visibility to show this switch or **Open menus on hover** if either is hidden.
 With **Use both mouse buttons in step sequencer** on, a left click sets a step and a right click clears it. With it off, either click toggles the step. In both modes, dragging over steps sets them with the left button or clears them with the right button. **Click-and-hold & special gesture functions** enables cloning by holding a note or clip and cycling the note type when holding a newly drawn Piano Roll note. **Optimize for** and **Invert pencil buttons** currently retain their values without changing pen or touch handling.
 Under **Undo history**, **Maximum undo levels** keeps 1–999 project edits, with a default of 100. **Undo knob tweaks** includes supported knob changes. **Alternate undo mode** makes repeated Ctrl+Z step back and Ctrl+Alt+Z redo. Turn it off to use Ctrl+Z to toggle the last edit and Ctrl+Alt+Z to step further back. Check Edit for the active bindings.
 **Show undo history in the browser when undoing changes** opens Current project > History when you undo. **Show recent changes at the top** reverses the list. **Put undone recordings in the recycle bin** is stored but currently has no effect.
 Under **Hints and warnings**, use **Manage messages** to bring back suppressed confirmations. **Project data size warning** sets the threshold for a message after saving, from 50 MB through 1.5 GB, or Don't warn me. The default is 100 MB. System file association depends on your platform. General opens with its sections folded. Click a section heading to expand it. Workspace contains the shortcuts to Visibility and menu customization. Input contains mouse behavior, shortcuts and hover menus. Editing and automation contains Piano Roll and automation defaults. Channel Rack and Mixer contains naming, selection and routing preferences. Samples and bouncing contains sample loading, tempo fitting and bounce routing. Plugin windows contains editor options, and Startup and templates contains startup behavior and the default project template.
 
-### Control automatic program updates
-Keywords: greyed disabled check download updates automatic restart manual latest
-<<<<<<< HEAD
-Open Settings > General > **Updates**. **Automatically check for updates** fetches the signed update feed on startup and periodically while AQUILA is open. Turn it off to use manual checks only. With checking enabled and **Automatically download program updates** off, the updater reports available versions without downloading the program files. Both preferences start on and save per profile.
-||||||| 1e1823b5
-Open Settings > General > **Updates**. **Automatically check for updates** fetches the signed update feed on startup and periodically while ML Studio is open. Turn it off to use manual checks only. With checking enabled and **Automatically download program updates** off, the updater reports available versions without downloading the program files. Both preferences start on and save per profile.
-=======
-Open Settings > General > **Updates**. **Automatically check for updates** fetches the signed update feed on startup and periodically while ML Studio is open. Turn it off to use manual checks only. With checking enabled and **Automatically download program updates** off, the updater reports available versions without downloading the program files. Automatic checks start on. Downloads start when you click unless you enable automatic downloads. ML Studio keeps your saved choices per profile.
->>>>>>> ml-new
+### Get a newer version of AQUILA
+Keywords: check download updates automatic update new version releases manual latest replace upgrade
+AQUILA does not check for, download or install new versions by itself, and it contacts no update server. Click **Update** in the toolbar to open the releases page in your browser, then compare the newest version with your own under **Help > About**.
 
-<<<<<<< HEAD
-Click the toolbar **Update** button to check and download manually. Once a download is ready, click **Restart** to install it, or close AQUILA normally. A download that has already started continues if you change the preferences. If the Updates section is hidden, show it in Settings > Visibility > Workspace > **Update preferences**.
-||||||| 1e1823b5
-Click the toolbar **Update** button to check and download manually. Once a download is ready, click **Restart** to install it, or close ML Studio normally. A download that has already started continues if you change the preferences. If the Updates section is hidden, show it in Settings > Visibility > Workspace > **Update preferences**.
-=======
-Click **Check for updates** in the toolbar, **Help > About**, or **Settings > General > Updates**. When **New update available** appears, click **Click to update**. The download bar and percentage cover all files in the release. Once the files are verified, choose **Click to restart** to install, or close ML Studio normally. If an update fails, choose **Details / retry** to see the reason and retry. A download that has already started continues if you change the preferences. If the Updates section is hidden, show it in Settings > Visibility > Workspace > **Update preferences**.
->>>>>>> ml-new
-Related: Open menus by hovering | Customize mouse and keyboard behavior | Undo and redo
+To move to a newer version, save your work and close AQUILA. Extract the new archive and replace the old application with it. Projects, settings, presets and sound libraries are in other folders and stay in place. Keep the old application until your projects open in the new one. Hide the button under **Settings > Visibility > Toolbar extras > Update button**.
+Related: Install and open AQUILA | Report a problem and check for updates
 
 ### General startup and editor defaults
 Keywords: settings general miscellaneous advanced startup default template plugin windows focus meters sample read loading
-<<<<<<< HEAD
 Under Settings > General > Startup and templates, **Startup project** chooses Empty project, Default template or Last used project when launching AQUILA directly. **Default template** selects the template for new projects. **Show startup splash screen** controls the startup logo. **Silent startup** mutes the Windows startup chime.
-**Auto name channels** names an existing channel after a sample or channel preset loaded into it. **Auto name effect slots** names a slot after a loaded effect preset. **Auto-route Channel Rack samples and instruments** defaults to on. It assigns new Rack instruments and samples to unused Mixer inserts, or adds an insert if needed. Replacing a sample in a sampler that already has an insert keeps its routing. **Auto zip empty channels** folds channels without notes on a pattern change. **Select first channel with notes when the pattern changes** changes which channel is selected at the same time.
-||||||| 1e1823b5
-Under Settings > General > Startup and templates, **Startup project** chooses Empty project, Default template or Last used project when launching ML Studio directly. **Default template** selects the template for new projects. **Show startup splash screen** controls the startup logo. **Silent startup** mutes the Windows startup chime.
-**Auto name channels** names an existing channel after a sample or channel preset loaded into it. **Auto name effect slots** names a slot after a loaded effect preset. **Auto-route Channel Rack samples and instruments** defaults to on. It assigns new Rack instruments and samples to unused Mixer inserts, or adds an insert if needed. Replacing a sample in a sampler that already has an insert keeps its routing. **Auto zip empty channels** folds channels without notes on a pattern change. **Select first channel with notes when the pattern changes** changes which channel is selected at the same time.
-=======
-Under Settings > General > Startup and templates, **Startup project** chooses Empty project, Default template or Last used project when launching ML Studio directly. **Default template** selects the template for new projects. **Show startup splash screen** controls the startup logo. **Silent startup** mutes the Windows startup chime.
 **Auto name channels** names an existing channel after a sample or channel preset loaded into it. **Auto name effect slots** names a slot after a loaded effect preset. **Auto-route new instruments and samples** defaults to on. It assigns new Rack channels to unused Mixer inserts, adding an insert when needed. Playlist timeline drops follow the Playlist and Mixer linking settings. Dropping another clip on a linked audio lane reuses its output. Replacing a sample in a sampler that already has an insert keeps its routing. **Auto zip empty channels** folds channels without notes on a pattern change. **Select first channel with notes when the pattern changes** changes which channel is selected at the same time.
->>>>>>> ml-new
 **Auto select linked modules** selects the assigned Mixer track when you focus a linked plugin. **Auto-scroll mixer while routing** helps reach destinations beyond the current view. **Restore previous state after solo** restores the mute states from before you soloed a channel, track or insert. With the setting off, leaving solo turns channels back on. **Alternate meter scale** changes how Mixer levels are displayed near 0 dB.
 **Auto zoom in piano roll** fits the active pattern and channel notes when opening the editor. **Small scrollbars in editors** uses thin scrollbars without arrow buttons. **Monophonic painting in piano roll** removes notes at other pitches under the note you paint. **Create automation clips at the playback position** starts new clips at the playhead when there is no selected time range. Turn it off to start them at bar 1. A time selection takes precedence.
 Related: Choose where plugin editor windows open | Use sample metadata and loading preferences | Native projects, folders and templates
@@ -2908,13 +2782,6 @@ Related: Choose where plugin editor windows open | Use sample metadata and loadi
 ### Choose where plugin editor windows open
 Keywords: plugin window first launch default detached second monitor editors limit plugin toolbar off screen keyboard
 Go to Settings > General > Plugin windows. **Detach all new plugins** changes the default for plugins added from now on. Existing editors keep their saved mode. On Windows, **Open detached plugins with the main window** puts a newly detached window on the main window's monitor. An editor with a saved position reopens there. A plugin window's D button changes the current editor's mode.
-<<<<<<< HEAD
-**Limit the number of open plugin editors** closes the earliest opened editor when opening another would exceed 25. Closing an editor keeps audio processing active. **Don't limit windows to screen** lets you drag a detached plugin title bar past the screen edges on Windows. Docked windows stay constrained to the workspace. **Hide plugin window toolbar by default** and **Disable typing keyboard priority by default** currently store preferences without changing editor behavior. The same applies to **Cursors scaling** and **Legacy scaling** in General > Display.
-Related: Put AQUILA windows on several monitors | Plugin manager and plugin editors
-||||||| 1e1823b5
-**Limit the number of open plugin editors** closes the earliest opened editor when opening another would exceed 25. Closing an editor keeps audio processing active. **Don't limit windows to screen** lets you drag a detached plugin title bar past the screen edges on Windows. Docked windows stay constrained to the workspace. **Hide plugin window toolbar by default** and **Disable typing keyboard priority by default** currently store preferences without changing editor behavior. The same applies to **Cursors scaling** and **Legacy scaling** in General > Display.
-Related: Put ML Studio windows on several monitors | Plugin manager and plugin editors
-=======
 
 Docked and detached plugin windows use the theme's panel radius. Use **Settings > Visibility > Plugin windows > Rounded plugin window corners** to switch the frames back to square corners.
 
@@ -2922,8 +2789,7 @@ Open a stock editor to see its stereo signal strip under the controls. **IN** me
 Turn off **Hide plugin window toolbar by default** to open plug-ins with the gear panel expanded. The plug-in editor stays visible, with its routing, track and pitch controls available as supported. The gear button still opens or closes the panel on the current window. The preference applies the next time you open an editor.
 
 **Limit the number of open plugin editors** closes the earliest opened editor when opening another would exceed 25. Closing an editor keeps audio processing active. **Don't limit windows to screen** lets you drag a detached plugin title bar past the screen edges on Windows. Docked windows stay constrained to the workspace. **Disable typing keyboard priority by default** currently stores the preference without changing editor behavior. **Legacy scaling** in General > Display is stored for future use. Use **Cursor size** on that page to resize the app pointer and editing tools independently of the interface. System follows the default sizing or the theme’s saved cursor size. Choose **Legacy** in Theme > Icons & Fonts for the original-size tool artwork.
-Related: Put ML Studio windows on several monitors | Plugin manager and plugin editors
->>>>>>> ml-new
+Related: Put AQUILA windows on several monitors | Plugin manager and plugin editors
 
 ### Use sample metadata and loading preferences
 Keywords: WAV acid smpl unity pitch C5 beats root key tempo time stretch resample RAM disk threaded loading project sample preview
@@ -3001,7 +2867,7 @@ Use **Reset section** to clear one group, **Cancel** to discard the preview or *
 
 Use the area tabs for individual color and shape settings. **Mixer > Mixer Skin Designer** edits Mixer-specific artwork. With Clean Modern selected, **Mixer > Mixer strip** edits the same surface color as **Mixer Skin Designer > Panel > Surface**. The meter face can be edited separately. Editing a skin component color enables that custom component. Apply keeps the changes, and Cancel restores the previous appearance. **Interface > Icons & Fonts** lets you choose icon and cursor packs independently, override individual glyphs, and change the interface font. Save a preset or export the theme to reuse the appearance.
 
-The **Legacy** cursor pack uses the original FL Studio 2005 masks and click points for supported roles, including Draw, Paint, Slice, Slip, and horizontal and vertical resize. System pointers and ML Studio artwork cover the remaining roles. Use **Settings > General > Display > Cursor size** to scale the pointer independently of the rest of the interface.
+The **Legacy** cursor pack uses the original FL Studio 2005 masks and click points for supported roles, including Draw, Paint, Slice, Slip, and horizontal and vertical resize. System pointers and AQUILA artwork cover the remaining roles. Use **Settings > General > Display > Cursor size** to scale the pointer independently of the rest of the interface.
 
 In **Settings > Appearance > Interface > Track & clip colors**, set how strongly assigned colors fill the Traditional Mixer strips, Full Mixer and Channel Strip, Playlist headers, Playlist clip bodies, and Channel Rack names. Leave a field on **Inherit** for the theme's original shading. Enter **0** for the theme's base color, **100** for the exact assigned color, or a percentage in between for a flat blend. Mixer selection still shows its outline. The controls save and export with the theme. You can hide them under **Settings > Visibility > Theme customization > Track & clip colors**.
 
@@ -3032,22 +2898,16 @@ Keywords: settings visibility choose what to show menus customize controls bindi
 Visibility lists the current show/hide controls by workspace area. Search for an exact label to find its switch. Open it directly from Settings > Visibility or through General > Workspace. The settings apply per profile, and Restore default visibility restores the shipped choices.
 Menus lets you organize menu entries and restore their structure. Controls manages keyboard shortcuts, mouse bindings, action sequences, and toolbar buttons. Back up your controls with Export and import a supported controls file or portable action script when moving profiles.
 
-<<<<<<< HEAD
-### Put AQUILA windows on several monitors
-||||||| 1e1823b5
-### Put ML Studio windows on several monitors
-=======
 ### Reset all settings
 Keywords: factory reset defaults restore settings theme shortcuts audio MIDI menus toolbar workspace
 
-Open **Settings > General > Workspace > Reset all settings** and confirm. Save any open project when prompted. ML Studio closes and applies the reset when you reopen it. Close any other ML Studio windows that use the same profile first.
+Open **Settings > General > Workspace > Reset all settings** and confirm. Save any open project when prompted. AQUILA closes and applies the reset when you reopen it. Close any other AQUILA windows that use the same profile first.
 
-The reset restores the default appearance, audio and MIDI preferences, keyboard and mouse controls, menus, toolbars, visibility and workspace. Projects, recordings, samples, named presets and layouts, and supporter activation stay in place. ML Studio shows the name of the **Settings reset backup** folder in your user data folder. To restore those settings, close ML Studio and copy the backed-up preference files to their original locations, replacing the new ones.
+The reset restores the default appearance, audio and MIDI preferences, keyboard and mouse controls, menus, toolbars, visibility and workspace. Projects, recordings, samples, and named presets and layouts stay in place. AQUILA shows the name of the **Settings reset backup** folder in your user data folder. To restore those settings, close AQUILA and copy the backed-up preference files to their original locations, replacing the new ones.
 
 **Settings > Visibility > Workspace > Reset all settings** controls whether the reset command is shown. It is shown by default.
 
-### Put ML Studio windows on several monitors
->>>>>>> ml-new
+### Put AQUILA windows on several monitors
 Keywords: dock detach D second monitor external screen detached guide browser mixer playlist piano roll plugin windows layout
 Use a window's Detach command or D control where offered, then move its native title bar to the second monitor. Use Dock or D again to return it to the workspace. For the Browser, use its menu. For Help > User Guide, click Detach or Dock at the top of the guide.
 The guide's separate window keeps its own article, query and scroll. The main workspace can keep editing and playing while the guide is open. Use the native close button to hide it and Help > User Guide to reopen it. Window recovery uses the available monitors to bring a saved frame back into view if a display is removed.
@@ -3082,9 +2942,9 @@ Open and Save As share favorites in your profile. **Settings > Visibility > Proj
 
 ### Import a project from FL Studio
 Keywords: flp compatibility import report missing sample plugin migrate
-Use **File > Open** to select an FLP or a zipped FL Studio project. ML Studio also reads older channel, Playlist and Mixer layouts found in FL Studio 10.9 through 24.2-era projects. For an unrecognized layout, open the original in FL Studio and save a copy with a newer version.
+Use **File > Open** to select an FLP or a zipped FL Studio project. AQUILA also reads older channel, Playlist and Mixer layouts found in FL Studio 10.9 through 24.2-era projects. For an unrecognized layout, open the original in FL Studio and save a copy with a newer version.
 Review the **Project Import Report** and use **File > Import > Resolve imported files** to locate the original samples. FLP files can refer to audio stored separately. A zipped project can carry its samples with it.
-Install and scan the matching third-party plugins. For unavailable FL instruments or effects, render the affected parts to audio in FL Studio and import the audio alongside the project. Compare playback, automation and Mixer routing with the original, then save a separate .mls working copy. Keep the original FLP for FL Studio.
+Install and scan the matching third-party plugins. For unavailable FL instruments or effects, render the affected parts to audio in FL Studio and import the audio alongside the project. Compare playback, automation and Mixer routing with the original, then save a separate .lmn working copy. Keep the original FLP for FL Studio.
 
 ### Export a finished song, stems or MIDI
 Keywords: export render wav mp3 stems multitrack midi
@@ -3092,7 +2952,7 @@ Related: Send a project with its audio files | Freeze or bounce a track
 Guide: export
 Choose Song mode and confirm the arrangement. Use File > Export audio to open the export form.
 Export audio opens in Easy mode with 24-bit WAV and 320 kbps MP3 options. Pick either or both. Easy uses stereo and the standard render settings. The Advanced tab has additional formats, source range, quality, effects, and split mixer tracks. Advanced export choices save separately.
-By default, ML Studio asks before replacing existing export files. Enable **Auto-number duplicate exports** in the File section to keep the existing files and give the new export a name such as **My Song (2)**. One number is shared by the mix formats and their stems folder. The setting also applies to Playlist track exports, and ML Studio remembers it for your profile.
+By default, AQUILA asks before replacing existing export files. Enable **Auto-number duplicate exports** in the File section to keep the existing files and give the new export a name such as **My Song (2)**. One number is shared by the mix formats and their stems folder. The setting also applies to Playlist track exports, and AQUILA remembers it for your profile.
 Use WAV for a full-quality mix, MP3 when a smaller listening copy is useful, and MIDI for notes and timing. Use split Mixer tracks when you need separate audio stems.
 Listen to the exported file and verify its start, end, levels and effects before sending it.
 
@@ -3108,10 +2968,10 @@ Choose File > Collaborate. Save the project, stop playback, and host on a reacha
 Reopen Collaborate for session status, playback following, conflict resolution, recovery files, and End or Leave. Each computer renders its own audio. Use a LAN or shared private VPN for direct connections.
 
 ### Native projects, folders and templates
-Keywords: lmn flp extension file format project data folder copy used samples save new version template delete unused
-New saves, backups and ZIP projects use .mls. File > Open also accepts existing .lmn files, compatible .flp files and zipped projects. When you import an FL Studio project, Save opens the dialog for a separate .mls copy and preserves the FLP.
+Keywords: lmn mls lemon flp extension file format project data folder copy used samples save new version template delete unused
+New saves, backups and ZIP projects use .lmn. File > Open also accepts ML Studio .mls and Lemon Studio .lemon projects, compatible .flp files and zipped projects. When you import an FL Studio project, Save opens the dialog for a separate .lmn copy and preserves the FLP.
 Use Save new version for a numbered sibling or Save to new project folder to gather the session in a different folder. Under Settings > Project, choose the project data location and whether to copy used samples. Recording and render folders are part of a portable audio project.
-Use **File > Save as template…** to save a named copy of your current project. Choose **Yes** when asked to use it at startup. ML Studio uses that template at launch and when you choose **File > New**. Each new project starts untitled, with the mixer levels saved in your template. Choose **No** to save the template for later use under **File > New from template > User**. To switch defaults later, go to **Settings > General > Startup and templates**, select your **Default template**, and set **Startup project** to **Default template**. To hide the prompt, turn off **Offer to use saved templates at startup** in **Settings > Visibility > Project templates**. Revert to last backup when that is the desired recovery point. Delete unused files and save project is a project cleanup action. Read its confirmation and keep wanted source and archived versions before running it.
+Use **File > Save as template…** to save a named copy of your current project. Choose **Yes** when asked to use it at startup. AQUILA uses that template at launch and when you choose **File > New**. Each new project starts untitled, with the mixer levels saved in your template. Choose **No** to save the template for later use under **File > New from template > User**. To switch defaults later, go to **Settings > General > Startup and templates**, select your **Default template**, and set **Startup project** to **Default template**. To hide the prompt, turn off **Offer to use saved templates at startup** in **Settings > Visibility > Project templates**. Revert to last backup when that is the desired recovery point. Delete unused files and save project is a project cleanup action. Read its confirmation and keep wanted source and archived versions before running it.
 Related: Save, reopen and recover a project | Import a project from FL Studio | Send a project with its audio files
 
 ### Bring a chorus from another project into this song
@@ -3127,7 +2987,7 @@ Related: Merge another project
 ### Merge another project
 Keywords: import project merge mixer inserts arrangements tracks clips automation dependencies
 
-Open the project you want to keep working on. Choose **File > Import > Merge project**, then **Browse** for an ML Studio or compatible FL Studio project. Check the Mixer inserts, Channel Rack channels, patterns, arrangements and automation curves you want. **Import Preview** includes dependencies such as the channels used by a selected pattern. To remove an item marked required, deselect the pattern, arrangement or routing that needs it.
+Open the project you want to keep working on. Choose **File > Import > Merge project**, then **Browse** for an AQUILA or compatible FL Studio project. Check the Mixer inserts, Channel Rack channels, patterns, arrangements and automation curves you want. **Import Preview** includes dependencies such as the channels used by a selected pattern. To remove an item marked required, deselect the pattern, arrangement or routing that needs it.
 
 **Merge into current Playlist** adds the imported tracks below existing content at their original timeline positions. Turn it off to create separate Playlist arrangements. **Mixer Routing** carries sends and sidechains between imported inserts. Select **Import FX and plugin settings** to bring Mixer effect chains and their saved states. Imported inserts use free slots where possible. If you select the source Master, it comes in as another insert. **Replace tempo and time signature** adopts the source project's timing settings.
 
@@ -3171,7 +3031,7 @@ Hosts and guests need compatible builds. Host after saving and stopping playback
 Play independently or turn on Follow host playback for transport and position following. Audio is rendered on each computer. Remote structural or plugin-state edits may wait for local gestures, dialogs or playback to finish.
 If the same item changes on both machines, open Collaborate and choose Keep my version or Use shared version. A local Before conflict copy is saved before resolving. Use Open recovery folder to find checkpoints and recovered work after a disconnect. End / leave keeps local projects. If hosting across networks, use a reachable LAN or private VPN address, or configure the host's firewall and port forwarding.
 
-If an edit exceeds the shared arrangement size limit, Collaborate displays the host's reason. Use shared version to return to the last synced project. ML Studio saves your version separately when you resolve the conflict. Disconnected participants release their session seats when the host detects the closed connection.
+If an edit exceeds the shared arrangement size limit, Collaborate displays the host's reason. Use shared version to return to the last synced project. AQUILA saves your version separately when you resolve the conflict. Disconnected participants release their session seats when the host detects the closed connection.
 Related: Collaborate on a project | Send a project with its audio files
 
 ## Menus
@@ -3183,22 +3043,14 @@ Open the main menus at the top of the workspace. The small menu button inside an
 - A right arrow opens a submenu. Move onto the row and into its submenu to reach the command. A check mark shows an on/off choice. A radio mark shows the selected member of a mutually exclusive group.
 - A greyed command needs a different selection or project state, or is unavailable in this build. For example, a project must be saved before it can revert to its own backup. Audio, pattern and automation clips offer different commands.
 - The key printed beside a command is its shortcut in the relevant context. Settings > Controls can change the effective binding. When Typing keyboard to piano is active, many bare letter keys play notes.
-<<<<<<< HEAD
 - A menu's wheel moves among available rows. A menu that spans several columns can scroll sideways to reveal more items. Click outside or press Escape to close without choosing a command. With General > Input > Open menus on hover enabled, click a main menu to start. Hover over other main-menu titles or submenu arrows to open them, and click a command to run it. The same submenu behavior applies to context menus, Settings menus and detached AQUILA views once their menu is open. Press Escape or click outside to end menu navigation.
-Related: Open menus by hovering | Main menu command index | Customize menus | Keyboard and mouse shortcuts
-||||||| 1e1823b5
-- A menu's wheel moves among available rows. A menu that spans several columns can scroll sideways to reveal more items. Click outside or press Escape to close without choosing a command. With General > Input > Open menus on hover enabled, click a main menu to start. Hover over other main-menu titles or submenu arrows to open them, and click a command to run it. The same submenu behavior applies to context menus, Settings menus and detached ML Studio views once their menu is open. Press Escape or click outside to end menu navigation.
-Related: Open menus by hovering | Main menu command index | Customize menus | Keyboard and mouse shortcuts
-=======
-- A menu's wheel moves among available rows. A menu that spans several columns can scroll sideways to reveal more items. Click outside or press Escape to close without choosing a command. With General > Input > Open menus on hover enabled, click a main menu to start. Hover over other main-menu titles or submenu arrows to open them, and click a command to run it. The same submenu behavior applies to context menus, Settings menus and detached ML Studio views once their menu is open. Press Escape or click outside to end menu navigation.
 - Press a letter to jump to a matching popup item. Press it again to cycle through matches, then press Enter to choose one.
 Related: Open menus by hovering | Main menu command index | Customize menus | Keyboard and mouse shortcuts | Find menu items by letter
->>>>>>> ml-new
 
 ### File menu
 Keywords: File new recent template save as version import MIDI export stems ZIP project cleanup backup collaborate
 New starts from the default template. New from template lists available factory and user templates. Open accepts a project or supported ZIP, and recent projects appear in the File menu once you have opened them. More shows older entries.
-- Save updates the current project. Save As creates a separate project name or location. Save new version creates a new numbered .mls. Save to new project folder changes the project folder, while Save as template makes a reusable starting point.
+- Save updates the current project. Save As creates a separate project name or location. Save new version creates a new numbered .lmn. Save to new project folder changes the project folder, while Save as template makes a reusable starting point.
 - Import contains MIDI file, Merge project, Project import report and Resolve imported files. Open is also the entry point for compatible FLP projects. Use the report and resolver to review what needs attention.
 - Export audio opens the Easy/Advanced render form. Export MP3 goes directly to an MP3 export setup, Export MIDI writes musical data, and Export zipped project gathers the project and referenced media. Split mixer tracks is in Advanced audio export.
 - Revert to last backup reopens the saved recovery revision. Delete unused files and save project cleans project data after confirmation. Use Collaborate to host or join a shared session. Exit uses the normal save/discard flow.
@@ -3242,7 +3094,7 @@ Related: Show a window or restore your workspace | Put AQUILA windows on several
 Keywords: Options audio MIDI general file theme plugins project info settings metronome precount snap follow playhead CPU meter
 Use the top entries to open MIDI, Audio, General, File, Theme, Plugin Manager and project settings. Project info is the credits and working-time page. The MIDI switches control remote input, MIDI output and master sync.
 The switches below them set Typing keyboard to piano, Metronome, Recording precount, Start on input, Blend recorded notes, Step Edit, Loop record, Follow playhead, Enable groups, and Multilink to controllers. Right-click supported toolbar switches such as Recording precount and Typing keyboard to piano for additional choices.
-CPU meter chooses a Compact, Classic FL-style or ML Studio live monitor display. The AI settings entry, where visible, opens the external MCP setup. Controls, Workspace Visibility and menu customization are available from Settings.
+CPU meter chooses a Compact, Classic FL-style or Lemon live monitor display. The AI settings entry, where visible, opens the external MCP setup. Controls, Workspace Visibility and menu customization are available from Settings.
 <!-- menu-reference Options -->
 Related: Choose a recording mode and lead-in | MIDI devices, controller type and sync | Connect an external assistant with MCP
 
@@ -3255,9 +3107,9 @@ Switch all or selected audio clip channels to changes their sample playback mode
 Related: Recover a played phrase with the score log | Record, edit and save audio in ML Tesla | Native projects, folders and templates | Stop sound and release MIDI notes
 
 ### Help menu
-Keywords: Help User Guide Change Log About build Community Discord support diagnostics menu
+Keywords: Help User Guide Change Log About build tutorials support diagnostics menu
 User Guide opens this wiki. Use Contents, search, related articles and the Detach button to keep a reference beside your project. Change Log opens the bundled release history and has its own search.
-About opens Settings > About, where you can find the build and license information. Community Discord opens the community link.
+Tutorials, Keyboard shortcuts and Troubleshooting open pages of Lemon Studio’s online wiki in your browser. Diagnostics saves a report on your build and setup and opens it. About opens Settings > About, where you can find the build and license information.
 <!-- menu-reference Help -->
 Related: Browse or search the User Guide | Report a problem and check for updates
 
@@ -3298,7 +3150,7 @@ New plugin instruments and layers appear under **Instruments** in the Channel Ra
 Under **View**, turn off **Show step grid** for a compact Channel Rack. The layout keeps the channel controls and Add button visible. Turn it back on to restore the wider view, step editor, note previews and horizontal scroll position. Pattern playback and Piano Roll editing are still available in the compact layout. **Settings > Visibility > Channel Rack > Step grid** controls the same profile preference.
 Right-click a channel name to open Piano Roll, change or insert an instrument, open the graph editor, load a sample, change sample tempo or stretch, set Cut itself, edit pattern steps, consolidate, rename, clone or delete. Fill each 2, 4 or 8 steps gives an even pattern. Advanced fill and step rotation modify the current pattern.
 Right-click the Mixer number for destination and selected routing options. Right-click a knob for its value and automation options. Use the LED context for channel mute and solo. Rack View controls the Mixer number display, zipped rows, name alignment, button width and automatic height.
-Right-click a channel for **Change icon** or **Apply channel name to linked tracks**. The rename command uses the current Rack name on the instrument’s linked Playlist tracks and Mixer insert. If the insert is shared, ML Studio identifies the channels and leaves their names unchanged. The command can be hidden in **Settings > Visibility > Channel Rack**. When you delete an instrument, an unused insert automatically allocated to it is removed in the same Undo step. Inserts with effects, other routing, or automation are kept. On an **ML MIDI Out** channel, choose **Edit MIDI** to open notes or a controller lane.
+Right-click a channel for **Change icon** or **Apply channel name to linked tracks**. The rename command uses the current Rack name on the instrument’s linked Playlist tracks and Mixer insert. If the insert is shared, AQUILA identifies the channels and leaves their names unchanged. The command can be hidden in **Settings > Visibility > Channel Rack**. When you delete an instrument, an unused insert automatically allocated to it is removed in the same Undo step. Inserts with effects, other routing, or automation are kept. On an **ML MIDI Out** channel, choose **Edit MIDI** to open notes or a controller lane.
 Related: Select and edit several channels | Route selected channels to the Mixer | Program steps and patterns | Choose Channel Rack and Mixer instrument icons | Send Piano Roll notes and controllers with ML MIDI Out
 
 ### Build a drum pattern without replacing the current beat
@@ -3330,12 +3182,7 @@ In the name-and-color dialog, press F2 again for the last color you used. Furthe
 Related: Rename and color tracks and patterns
 
 ### Selecting notes and clips with the mouse
-<<<<<<< HEAD
-Keywords: select selection mouse ctrl command shift click marquee rectangle notes clips timing points zoom wheel pan
-||||||| 1e1823b5
-=======
-Keywords: select selection ctrl shift marquee piano roll playlist vocal timing toggle notes clips
->>>>>>> ml-new
+Keywords: select selection mouse ctrl command shift click marquee rectangle piano roll playlist vocal timing points toggle notes clips zoom wheel pan
 Hold Ctrl (Command on macOS) to select with an editing tool. Ctrl+Shift-click a selected note, clip or timing point to remove it while keeping the rest. Drag a rectangle to toggle everything it touches against the selection you started with. Moving the rectangle back restores items that leave it. In vocal tuning and audio timing, Ctrl/Cmd+wheel zooms time at the pointer, Shift+wheel scrolls through time, and middle-drag pans the Playlist. Alt+wheel zooms pitch or waveform amplitude.
 
 ### Mixer and effect slot menus
@@ -3376,35 +3223,12 @@ Use Edit > Undo or Undo history to step back through project edits. Redo restore
 Playlist pitch and timing editors offer separate Undo/Redo controls for the active clip. Use the project Undo and Redo shortcuts shown in Edit or your assigned Controls bindings for project history. Each completed gesture, reset, or clip-history action is one project undo step.
 
 ### Report a problem and check for updates
-Keywords: report bug build update restart troubleshooting support
-<<<<<<< HEAD
-Use Report a Bug and include your build, operating system, exact steps, expected result and actual result. A small project or screenshot helps when it can be shared safely.
-Use the update control to check for a signed release. Save your work before restarting to apply it. If the updater cannot start, AQUILA stays open and shows the error. If installation fails after closing, check the message when AQUILA reopens. You can also install a public update from the official downloads page. **Help > About** opens the page with the build number.
-||||||| 1e1823b5
-Use Report a Bug and include your build, operating system, exact steps, expected result and actual result. A small project or screenshot helps when it can be shared safely.
-Use the update control to check for a signed release. Save your work before restarting to apply it. If the updater cannot start, ML Studio stays open and shows the error. If installation fails after closing, check the message when ML Studio reopens. You can also install a public update from the official downloads page. **Help > About** opens the page with the build number.
-=======
-In the ML Studio Discord bug reports section, include your build, operating system, exact steps, expected result and actual result. A small project or screenshot helps when it can be shared safely. Choose **Help > About > Copy build and system details** and paste the result into your report.
-Use the update control to check for a signed release. Save your work before restarting to apply it. If the updater cannot start, ML Studio stays open and shows the error. If installation fails after closing, check the message when ML Studio reopens. You can also install a public update from the official downloads page. **Help > About** opens the page with the build number.
->>>>>>> ml-new
+Keywords: report bug build update troubleshooting support GitHub issue diagnostics
+Click **Report a bug** in the toolbar. It opens a new issue on AQUILA's GitHub page in your browser, with your build, operating system and audio settings filled in. Add the exact steps, the expected result and the actual result, and review the text: nothing is sent until you submit the issue. A small project or screenshot helps when it can be shared safely. **Help > About > Copy build and system details** copies the same facts for a message elsewhere.
+**Help > About** shows the installed build. AQUILA does not look for updates by itself. Click **Update** in the toolbar to open the releases page.
 
-On Windows, clicking Update to restart can display a Windows permission prompt if the helper or installation folder requires administrator access. Approve it to continue, or cancel to keep working and retry later. A standard Windows account may need an administrator's credentials. The updater verifies the downloaded files and folder access before closing your project. Automatic installation during an ordinary exit defers permission requests until you explicitly choose Update. If Windows policy blocks the helper, the error remains visible for troubleshooting.
-
-### Check for an update after a manual install
-Keywords: updater update button manual install Windows error 740 permission admin signed restart download update
-On the Windows public copy, open **Help > About** and check the installed build number. If you manually installed the newest release, the next update will become available when a newer compatible build is offered. Use the update control in About to download and apply it.
-<<<<<<< HEAD
-Windows may ask for permission when the helper starts or the destination requires administrator access. Approve the prompt to continue. If Windows reports error 740 on an older build, install the current signed public package, reopen AQUILA and verify the build in About. If Windows still blocks the updater, include the build and full error in your report.
-Related: Report a problem and check for updates | Install and open AQUILA
-||||||| 1e1823b5
-Windows may ask for permission when the helper starts or the destination requires administrator access. Approve the prompt to continue. If Windows reports error 740 on an older build, install the current signed public package, reopen ML Studio and verify the build in About. If Windows still blocks the updater, include the build and full error in your report.
-Related: Report a problem and check for updates | Install and open ML Studio
-=======
-If Windows denies ML Studio's connection to the update server (error 10013), the update control shows **Details / retry**. Open it for **Retry** or **Official download**, which opens the ML Studio download page in your browser. To retry from the app, check that your firewall allows the installed ML Studio executable to make outbound connections.
-
-Windows may ask for permission when the helper starts or the destination requires administrator access. Approve the prompt to continue. If Windows reports error 740 on an older build, install the current signed public package, reopen ML Studio and verify the build in About. If Windows still blocks the updater, include the build and full error in your report.
-Related: Report a problem and check for updates | Install and open ML Studio
->>>>>>> ml-new
+For a crash or an audio dropout, choose **Help > Diagnostics** to save a report with your build, setup and recent messages. It opens so that you can read it before you attach it.
+Related: Get a newer version of AQUILA | Diagnose missing sound, files and plugins
 
 ### Main menu command index
 Keywords: menu reference complete commands file edit add patterns view options tools help shortcuts
@@ -3440,14 +3264,8 @@ Related: Find the next troubleshooting check | Trace silent playback through the
 
 ### Project compatibility and feature availability
 Keywords: FAQ FL Studio FLP lmn compatibility VST ARA native formats performance mode midi scripts versions platforms
-<<<<<<< HEAD
 Open supported FL Studio projects through File > Open. Compare routing, automation, sample references and third-party formats against the original. Import reports help locate missing items or behaviors that require attention. Keep the original file and save your AQUILA work as a separate .lmn.
-||||||| 1e1823b5
-Open supported FL Studio projects through File > Open. Compare routing, automation, sample references and third-party formats against the original. Import reports help locate missing items or behaviors that require attention. Keep the original file and save your ML Studio work as a separate .lmn.
-=======
-Open supported FL Studio projects through File > Open. Compare routing, automation, sample references and third-party formats against the original. Import reports help locate missing items or behaviors that require attention. Keep the original file and save your ML Studio work as a separate .mls.
->>>>>>> ml-new
-Greyed menu entries are unavailable in the current build or context. Playlist Performance Mode and MIDI scripts are not implemented. Choose the supported MIDI Learn or controller profiles for hardware control. Availability of native drivers, ARA editors and optional tools depends on platform and installed components.
+Greyed menu entries are unavailable in the current build or context. **Tools > Set up for live performance** prepares the Playlist to launch clips live. MIDI scripts are not implemented. Choose the supported MIDI Learn or controller profiles for hardware control. Availability of native drivers, ARA editors and optional tools depends on platform and installed components.
 Use Help > About to compare builds and Help > Change Log to check what shipped in each release. Download and install the correct architecture for your OS.
 Related: Import a project from FL Studio | Set up a keyboard or mixer controller | Install and open AQUILA
 
@@ -3460,33 +3278,6 @@ Open/Save, New project and Rename project text fields accept spaces and Unicode 
 In a file browser, Ctrl+L focuses and selects the folder path; paste or type a path and press Enter to navigate. Alt+Up goes to the parent folder, Alt+Left goes back, F5 refreshes, and Ctrl+Shift+N creates a folder. Tab switches between name and path; Shift+Tab also moves backwards through the Save form’s expanded Information fields. Cancel or Esc closes without saving, and existing files still require overwrite confirmation. In the project Save form, the folder button chooses the location; Browse opens the regular file browser.
 
 Right-click empty space in the Browser to load a sample into a new channel, add a sample folder, open the latest added sample folder in your system file manager (the user folder if no folder has been added), configure folders, or refresh. Loading a sample uses the usual new-sampler workflow and its project undo. Choosing a sample folder keeps it in the Browser for future use. Settings > Visibility > Browser > Empty-space file actions hides this shortcut menu without removing folders or project content.
-
-### Chat with the optional AQUILA Helper (Melli)
-Keywords: helper Melli companion AI chat offline memory model GPU assistant animation download install remove
-Choose Help > AQUILA Helper (Melli). On first use, Download and install fetches the 492 MB Qwen3.5-0.8B UD-Q3_K_XL model directly from Hugging Face, plus about 175-245 MB of runtime files depending on your platform; allow 2 GB free disk space. Python and the local runtime are included. Supported targets are Windows x64, Linux x64 with glibc 2.36+ and a desktop environment, and macOS 14+ on Apple Silicon or Intel. The download is verified against hashes embedded in the DAW. A progress panel shows the current file, actual downloaded MB and percentage, with Cancel download and Run in background buttons. Open the same Help entry to see progress again. Verification and installation are shown as separate stages; an interrupted download can be retried. Nothing is downloaded just by opening AQUILA.
-
-<<<<<<< HEAD
-Click the character to load the model and open her speech bubble. Type in Talk to Melli and press Enter or the arrow. Melli is a witty, warm companion for everyday conversation as well as music, theory and AQUILA questions. Exact application instructions come from this build's bundled guide; ... > Guide source shows the consulted passages. She cannot browse the web, hear your project or operate your computer. Replies can still be wrong or select an irrelevant passage.
-||||||| 1e1823b5
-Click the character to load the model and open her speech bubble. Type in Talk to Melli and press Enter or the arrow. Melli is a witty, warm companion for everyday conversation as well as music, theory and ML Studio questions. Exact application instructions come from this build's bundled guide; ... > Guide source shows the consulted passages. She cannot browse the web, hear your project or operate your computer. Replies can still be wrong or select an irrelevant passage.
-=======
-Click the character to load the model and open her speech bubble. Type in Talk to Melli and press Enter or the arrow. Melli can talk about everyday topics and music as well as help with ML Studio. She uses this build's guide to answer questions in her own words and can connect steps from different parts of the app. **… > Guide source** shows the passages supporting the reply. She cannot browse the web, see or hear your project, or operate your computer. Check the linked passages if an answer seems off.
->>>>>>> ml-new
-
-Minus collapses the bubble while keeping the model loaded. X closes Melli and unloads the model, including during a response. Closing AQUILA also stops her. Settings > Visibility > Workspace > AQUILA Helper companion hides the entry and stops the companion without changing project data. The overlay follows the main window and hides when minimized or another app is active; Wayland desktops may control positioning. GPU acceleration uses Vulkan on Windows/Linux or Metal on Mac, with a CPU fallback. Close Melli when you need her resources for demanding audio work.
-
-Recent context is bounded to six exchanges / 12000 characters and is never saved as a transcript. ... > New chat or closing Melli clears it. Useful self-disclosed facts can persist separately as up to 24 short notes in one file no larger than 16 KiB. Older notes are displaced when full. ... > Memory lets you view, edit, disable learning/use, or Forget everything. Turning memory off preserves existing notes but stops using them. Memory is imperfect; do not share passwords or other secrets. Small error logs rotate, model files do not grow as you chat, and changing DAW versions reuses the model.
-
-To reclaim space, choose ... > Remove downloaded Helper files and confirm in AQUILA. This removes package-owned runtime/model files and keeps saved notes; forget those first if desired. Reopen the Help entry to download Melli again. Ordinary installations use the AQUILA user folder's Melli subfolder. No account is required; after installation, chats work offline. Linux desktops must provide the Qt/X11 or Wayland system libraries. If Melli fails to open on Debian/Ubuntu, ensure libxcb-cursor0, libxkbcommon-x11-0, libegl1 and libopengl0 are installed through your system package manager. The portable files include Qt itself, not the operating system display server or graphics drivers.
-
-### Ask Melli for a workflow or a missing control
-Keywords: Melli helper guide source conversation workflow questions troubleshooting missing controls shortcuts followup exact menus version answers
-Tell Melli what you want to do in your own words. Ask “How do I route these drums to a bus and export stems with the bus effects?” for a connected workflow, or “Walk me through recording one step at a time” if you want to try each action as you go. You can ask what a control does, compare two approaches, or ask for more detail in a follow-up. Everyday conversation and music ideas work too.
-
-When something goes wrong, give the symptom and one observation. For example, “The Playlist plays and the insert meter moves, but Master is flat.” After a check, tell Melli what changed, such as “Master moves now, but my headphones are still silent.” If a menu looks different, say which editor or layout you are using. The exact error text, platform and build can help when behavior depends on your setup.
-
-Choose **… > Guide source** to read the passages Melli used. She answers from the guide bundled in this build and the conversation you share. She cannot inspect your project, controls, devices or audio. **Help > About** shows the build. Choose **… > New chat** to clear recent conversation context.
-Related: Chat with the optional ML Studio Helper (Melli) | Browse or search the User Guide | Find the next troubleshooting check
 
 ### Select multiple Mixer channels
 Keywords: select multiple mixer channels tracks inserts multiselect ctrl click cmd selection several group faders
@@ -3552,7 +3343,7 @@ Related: Understand Channel Strip view processing and removal | Page and resize 
 
 ### Understand Channel Strip view processing and removal
 Keywords: channel strip mixer rack original plugin native EQ strip bypass remove free slot fill all independent
-Channel Strip view shows the original supported plugin interface above ML Studio's fader, pan, mute/solo and meters. Choose an installed/scanned supported strip from a blank upper panel. The original vendor controls and preset menus remain available. General effect menus can still load other effects.
+Channel Strip view shows the original supported plugin interface above AQUILA's fader, pan, mute/solo and meters. Choose an installed/scanned supported strip from a blank upper panel. The original vendor controls and preset menus remain available. General effect menus can still load other effects.
 The assigned rack processes before that channel's remaining effects and replaces its native strip and dedicated EQ processing while assigned. The native settings are retained. The rack runs independently of the ordinary effects-enable switch; its own slot bypass still works. A free user-effect slot is required, and other effects are not overwritten.
 Remove the strip assignment to restore native strip/EQ processing. The former rack stays as a bypassed effect. Changing racks also keeps the former rack bypassed. Save the project for assignments and plugin states; assignment/removal and batch changes support Undo.
 Fill all insert channels with creates independent plugin instances. Copy this rack and settings to all inserts copies settings as well. These commands apply to insert channels; Master monitoring remains separate. If filling appears to do nothing, confirm an eligible scanned plugin and free slots, check the displayed loading error, and verify the selected view/context. Do not assume a silent failure is successful loading.
@@ -3593,7 +3384,7 @@ Related: Correct headphone monitoring | Export a finished song, stems or MIDI
 Keywords: headphones individual personal calibration import OLLO USC XPS AutoEq TXT profile
 Open the headphone selector and click **Import profile...** inside that window. Choose an individual OLLO/USC **.xps** calibration or an AutoEq parametric-EQ **.txt** profile. XPS here means the manufacturer's XML calibration data, not a Microsoft XPS document. Peak, low-shelf and high-shelf filters are supported; unsupported or invalid files leave the current correction active.
 
-The imported calibration appears in the same searchable list with **(personal)** after its filename. Select it again from that list whenever needed. Importing the same calibration again selects the existing copy. Different calibrations are retained separately, and personal entries work offline after restarting ML Studio. These profiles belong to your local ML Studio profile and are not bundled into projects or shared with other users.
+The imported calibration appears in the same searchable list with **(personal)** after its filename. Select it again from that list whenever needed. Importing the same calibration again selects the existing copy. Different calibrations are retained separately, and personal entries work offline after restarting AQUILA. These profiles belong to your local AQUILA profile and are not bundled into projects or shared with other users.
 
 Correction uses the existing headphone-monitoring path, bypass and Auto gain controls. It adds no effect to the Master chain and is excluded from exports, stems, bounces and Mixer recordings. **Settings > Visibility > Mixer > Import personal headphone profiles** hides the import button while preserving the saved calibrations and current correction.
 Related: Correct headphone monitoring | Know what headphone correction changes
@@ -3678,7 +3469,7 @@ Related: Search, favorite and manage the plugin picker | Add, replace and route 
 ### Generate, replace and troubleshoot plugin preview pictures
 Keywords: plugin picker preview thumbnail picture generate Windows cancel report missing blank GPU license
 The picker uses built-in/catalog pictures when available. Hover for a larger preview. Choose picture assigns a PNG/JPEG to the selected plugin identity in the current profile, resized to at most 480 by 300. It does not upload the picture or open the plugin just for ordinary browsing.
-On Windows, **Generate previews** fills in missing pictures. It looks for a VST3 snapshot supplied by the maker, then tries an offscreen editor. If the editor returns a blank picture, ML Studio briefly opens it in its own window and tries again automatically. To keep all editors offscreen, turn off **Show editor windows to retry blank previews** under Settings → General → Workspace Visibility → Plugin Picker.
+On Windows, **Generate previews** fills in missing pictures. It looks for a VST3 snapshot supplied by the maker, then tries an offscreen editor. If the editor returns a blank picture, AQUILA briefly opens it in its own window and tries again automatically. To keep all editors offscreen, turn off **Show editor windows to retry blank previews** under Settings → General → Workspace Visibility → Plugin Picker.
 Scan newly installed plug-ins through Manage plugins first. Generate previews runs while playback is stopped. Cancel or start playback to stop the batch and keep completed pictures. Each editor attempt has a 25-second timeout. The Preview report identifies skipped entries. Choose picture lets you assign artwork yourself. Existing pictures stay in place and can be used across platforms.
 Related: Search, favorite and manage the plugin picker | Find installed plugins
 
@@ -3691,11 +3482,11 @@ Conflicting edits pause shared editing for the affected participant. Reopen Coll
 Related: Collaborate on a project | Resolve collaboration conflicts and recover sessions
 
 ### Keep project formats, versions and recovery files straight
-Keywords: lmn flp save as save new version templates backups zip compatibility renamed extension
-New projects, Save As, Save New Version, new project-folder saves, templates and autosave backups use .mls. Open accepts .mls, existing .lmn, compatible .flp files and zipped projects. Save updates an open .lmn file in place. Use Save As to create a separate .mls copy or Save New Version to create a numbered .mls copy. Imported FL Studio files retain their original filename and contents.
+Keywords: lmn mls lemon flp save as save new version templates backups zip compatibility renamed extension
+New projects, Save As, Save New Version, new project-folder saves, templates and autosave backups use .lmn. Open accepts .lmn, ML Studio .mls, Lemon Studio .lemon, compatible .flp files and zipped projects. Save updates an open .mls or .lemon file in place. Use Save As to create a separate .lmn copy or Save New Version to create a numbered .lmn copy. Imported FL Studio files retain their original filename and contents.
 
 **File > Recent projects** also shows up to three unnamed sketches that reached Autosave. Choose a draft to continue editing as an unsaved copy, then use Save As to name it. **Settings > Visibility > Project file dialogs > Recent unnamed drafts** hides the menu entries while preserving the backups.
-Recovery opens .mls backups and earlier .lmn and .flp backups. A .mls extension does not convert unsupported third-party plugins into built-ins or guarantee perfect import of every FL Studio feature. Keep the source project when importing and review missing plugins, routing, automation and playback.
+Recovery opens .lmn, .mls, .lemon and earlier .flp backups. A .lmn extension does not convert unsupported third-party plugins into built-ins or guarantee perfect import of every FL Studio feature. Keep the source project when importing and review missing plugins, routing, automation and playback.
 Save to a new project folder or export a zipped project when transferring audio with the song. Plugins and external libraries may still need separate installation. Before deleting unused audio or overwriting a version, keep a recoverable project copy and verify the project's sample locations.
 Related: Native projects, folders and templates | Import a project from FL Studio | Send a project with its audio files
 
@@ -3908,8 +3699,8 @@ Related: Restore a shortcut that stopped working | Customize mouse and keyboard 
 Keywords: minimize restore reopen resize workspace monitor mixer playlist left small narrow squashed layout windows
 If an editor is hidden, open it from **View** or its toolbar shortcut. Focus the editor and press **Enter** to maximize it. Press Enter again to return to its windowed size, then drag an edge to resize it. For a detached editor on another display, check your monitor arrangement or use its **Dock** command when it is visible.
 
-If a saved workspace keeps opening at the wrong size, use **View > Window layout > Arrange windows** to choose a layout. Once the editors are where you want them, use **Save custom layout as** to keep a reusable copy. If the problem recurs every time you minimize and restore ML Studio, include the app's build, display scale and whether the editors were detached or snapped when reporting it.
-Related: Show a window or restore your workspace | Put ML Studio windows on several monitors
+If a saved workspace keeps opening at the wrong size, use **View > Window layout > Arrange windows** to choose a layout. Once the editors are where you want them, use **Save custom layout as** to keep a reusable copy. If the problem recurs every time you minimize and restore AQUILA, include the app's build, display scale and whether the editors were detached or snapped when reporting it.
+Related: Show a window or restore your workspace | Put AQUILA windows on several monitors
 
 ### Troubleshoot Mix Assistant when Mix It is unavailable
 Keywords: Mix Assistant Mix It greyed grayed disabled missing unavailable rescan confirm suggested roles included protected mute locked excluded reference profiles
@@ -3961,9 +3752,9 @@ Keywords: recovery autosave backup crash export rendering encoding safe mode plu
 
 Settings > File > Backup controls autosave. On startup, AQUILA offers a recorded autosave when it is newer than its original project. Recovering opens an unsaved copy. Save As chooses its destination. Declining acknowledges that particular backup revision. While playback or recording is active, autosave can capture project edits with the last available plug-in state. AQUILA refreshes the snapshot with live plug-in state when playback and recording are idle. An unfinished audio take still needs to finish before it can appear in a recovery copy.
 
-If you explicitly exit without saving, ML Studio skips the startup recovery prompt for that project's discarded edits. The autosave remains available under File > Backup.
+If you explicitly exit without saving, AQUILA skips the startup recovery prompt for that project's discarded edits. The autosave remains available under File > Backup.
 
-If ML Studio exits or is closed before a project finishes loading, the next launch from the app shortcut starts with an empty project. You can reach Settings and open a project or backup manually. Your startup template and autosaves are kept.
+If AQUILA exits or is closed before a project finishes loading, the next launch from the app shortcut starts with an empty project. You can reach Settings and open a project or backup manually. Your startup template and autosaves are kept.
 
 For a project that fails while loading an external plug-in, enable Settings > Plugins > Open projects with external plug-ins disabled, then reopen the project. External instances stay unavailable while this option is enabled. Saved plug-in data remains in the project. Turn the option off and reopen to load those instances again. This setting applies to newly created instances, so reopening is required for an already loaded project.
 
@@ -3992,16 +3783,12 @@ Hold Ctrl or Shift while dragging a mixer fader or built-in mixer knob for ten-t
 The choice is saved per profile and returns when switching back to Full Mixer. It applies to docked and detached Mixer windows. Changing the size preserves track settings, routing and project data. Settings > Visibility > Mixer > Full Mixer size selector hides the dropdown while keeping the chosen size. Traditional FL-style Mixer and Channel Strip keep their own size controls.
 
 
-### Supporting AQUILA
-Keywords: donate donation supporter lifetime activation Ko-fi PayPal export reminder license restore
+### Supporting ML Studio’s author
+Keywords: donate donation PayPal support free Michael Lane credits
 
-AQUILA will always be free. The fixed yellow **Donate** button opens an optional supporter dialog. A one-time contribution of **€10 or more** through the AQUILA supporter item on Ko-fi permanently removes that button and the reminder shown after successful song and Visualizer exports. Contributions above €10 are appreciated. **Continue free** closes the reminder without affecting your exported file or any audio feature.
+AQUILA is free. The optional **Donate** button in the toolbar opens the PayPal page of Michael Lane, the author of ML Studio, in your browser. Much of AQUILA comes from that project. A donation unlocks nothing and AQUILA never reminds you about it.
 
-After paying, follow the Ko-fi delivery link. Enter your purchase email and **Ko-fi transaction ID** (not the PayPal transaction ID) to download your `.mlsupport` activation file. Choose **Donate → Activate supporter** or **Settings → General → Support AQUILA → Activate supporter...**, then select that file. Payment notifications can take a few minutes. If delivery fails, contact dorfhaus2@gmail.com with your receipt. Use a separate checkout for the supporter item, without other shop products or a discount below €10.
-
-Activation is saved outside projects and theme settings and survives normal updates. Keep the activation file to restore it after a reinstall or on another computer. It works offline after import. Do not share or resell your personal activation file. Older app versions without supporter activation cannot import it.
-
-The Donate button is optional and can be hidden in Workspace Visibility or the toolbar layout.
+Hide the button under **Settings > Visibility > Toolbar extras > Donate button**.
 
 <!-- source-reference-start -->
 ### Visibility: Offer to use saved templates at startup (Project templates)
@@ -4357,14 +4144,11 @@ Keywords: visibility: advanced dsp controls (stock plugins) reference controls o
 To show or hide **Advanced DSP controls**, open **Settings > Visibility > Stock plugins > Advanced DSP controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
-<<<<<<< HEAD
 ### Visibility: ML Patch in plugin menus (Stock plugins)
 Keywords: visibility: ml patch in plugin menus (stock plugins) reference controls options settings
 To show or hide **ML Patch in plugin menus**, open **Settings > Visibility > Stock plugins > ML Patch in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
-||||||| 1e1823b5
-=======
 ### Visibility: Sampler waveform zoom controls (Editor feedback)
 Keywords: visibility: sampler waveform zoom controls (editor feedback) reference controls options settings
 To show or hide **Sampler waveform zoom controls**, open **Settings > Visibility > Editor feedback > Sampler waveform zoom controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
@@ -4379,8 +4163,6 @@ Turning on visibility exposes the control where that feature is supported; it do
 Keywords: visibility: live recording notes in piano roll (editor feedback) reference controls options settings
 To show or hide **Live recording notes in Piano Roll**, open **Settings > Visibility > Editor feedback > Live recording notes in Piano Roll**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
-
->>>>>>> ml-new
 ### Visibility: MCP activity orb (Editor feedback)
 Keywords: visibility: mcp activity orb (editor feedback) reference controls options settings
 To show or hide **MCP activity orb**, open **Settings > Visibility > Editor feedback > MCP activity orb**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
@@ -4437,7 +4219,7 @@ Selected Piano Roll notes and Playlist clips change fill color. Pitch labels ins
 ### Follow the Linux desktop appearance
 Keywords: linux gnome kde plasma desktop light dark color accent theme
 
-On Linux, open **Settings > Appearance > Overview** and enable **Follow Linux desktop appearance**. ML Studio follows the light or dark appearance and accent color reported by the desktop portal. A setting that the portal does not provide keeps its manual appearance. Turn the option off to return to your saved colors. The workspace layout and saved themes stay available.
+On Linux, open **Settings > Appearance > Overview** and enable **Follow Linux desktop appearance**. AQUILA follows the light or dark appearance and accent color reported by the desktop portal. A setting that the portal does not provide keeps its manual appearance. Turn the option off to return to your saved colors. The workspace layout and saved themes stay available.
 
 ### Visibility: ML Smooth (Theme customization)
 Keywords: ML Smooth Logic Pro appearance tracks playlist attached mixer piano roll step sequencer theme cursors
@@ -5875,11 +5657,6 @@ Keywords: visibility: update preferences (workspace) reference controls options 
 To show or hide **Update preferences**, open **Settings > Visibility > Workspace > Update preferences**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
-### Visibility: Usage statistics setting (Workspace)
-Keywords: visibility: usage statistics setting (workspace) reference controls options settings
-To show or hide **Usage statistics setting**, open **Settings > Visibility > Workspace > Usage statistics setting**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
-Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
-
 ### Visibility: Ableton Live and Pro Tools in Open project (Workspace)
 Keywords: visibility: ableton live and pro tools in open project (workspace) reference controls options settings
 To show or hide **Ableton Live and Pro Tools in Open project**, open **Settings > Visibility > Workspace > Ableton Live and Pro Tools in Open project**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
@@ -6308,7 +6085,7 @@ This is a per-profile preference. Existing saved choices override the default. A
 Keywords: setting: hide plugin window toolbar by default reference controls options settings
 Location: Settings > General > Plugin windows.
 
-On by default. Turn it off to expand the gear panel automatically when opening a plug-in. The gear button still controls the current window. ML Studio saves this preference per profile.
+On by default. Turn it off to expand the gear panel automatically when opening a plug-in. The gear button still controls the current window. AQUILA saves this preference per profile.
 
 ### Setting: Auto name channels
 Keywords: setting: auto name channels reference controls options settings
@@ -8306,14 +8083,9 @@ These are the control hints shown by this editor. Read modifier instructions as 
 Keywords: toolbar view - control hints 1 reference controls options settings
 These are the control hints shown by this editor. Read modifier instructions as applying to that specific control.
 
-- Support AQUILA: €10 or more removes donation reminders and this button
+- Donate through Michael Lane's PayPal.me page
 - Open Tesla audio editor
-<<<<<<< HEAD
-- Report a bug in the AQUILA Discord community
-||||||| 1e1823b5
-- Report a bug in the ML Studio Discord community
-=======
->>>>>>> ml-new
+- Report a bug on GitHub
 - Toolbar options · some controls are hidden at this width
 - Logo - drag onto the palette to take it off
 - About AQUILA

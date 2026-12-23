@@ -764,7 +764,8 @@ mod tests {
     /// undo and redo bring pins and notes back together; the pins follow a new timebase.
     #[test]
     fn a_pattern_step_keeps_the_midi_warp() {
-        let mut s = crate::session::Session::for_tests();
+        let settings = crate::settings_file::SettingsStore::memory();
+        let mut s = crate::session::Session::new(crate::projects::test_project(), crate::transport::Transport::new(None), settings);
         let number = s.pattern;
         {
             let p = crate::edit::patterns::pat_mut(&mut s, number);

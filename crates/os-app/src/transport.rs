@@ -4525,27 +4525,6 @@ pub(crate) mod tests {
         live.stop_audition();
     }
 
-<<<<<<< HEAD
-||||||| 1e1823b5
-    #[test]
-    fn live_instrument_activity_without_song_playback() {
-        struct Tone;
-        impl os_engine::Instrument for Tone {
-            fn note_on(&mut self,_:u32,_:u8,_:f32){} fn note_off(&mut self,_:u32,_:u8){}
-            fn process(&mut self,_:u32,l:&mut[f32],r:&mut[f32]) {l.fill(0.1);r.fill(0.1);}
-        }
-        let p=crate::app::test_project();
-        let mut e=Engine::new(&p,&mut SampleLibrary::default(),48000,PlayMode::Pattern(1));
-        e.clear_schedule();e.set_instrument(0,Arc::new(Mutex::new(Tone)));e.set_awake(true);
-        let (mut renderer,ctl,shared)=renderer(e);ctl.report.store(false,Ordering::Relaxed);
-        renderer.inline.as_mut().unwrap().live=true;
-        let mut out=[0.;512];renderer.play(&mut out);
-        assert!(shared.live_sounding.lock().unwrap().contains(&(0,u16::MAX)));
-        assert!(shared.sounding.lock().unwrap().is_empty());
-        assert_eq!(shared.state.load(Ordering::Relaxed),STOPPED);
-        assert!(out.iter().any(|v|v.abs()>0.001));
-    }
-=======
     #[test]
     fn cold_live_chord_is_in_first_callback_and_stops_at_release() {
         let _monitor = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
@@ -4843,47 +4822,7 @@ pub(crate) mod tests {
         assert_eq!(shared.state.load(Ordering::Relaxed),STOPPED);
         assert!(out.iter().any(|v|v.abs()>0.001));
     }
->>>>>>> ml-new
 
-<<<<<<< HEAD
-||||||| 1e1823b5
-    #[test]
-    fn armed_input_is_audible_and_metered_without_moving_stopped_transport() {
-        let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
-        let m = crate::input_monitor::monitor();
-        m.start(1, &crate::capture::Input { device: "Synthetic".into(), asio: true, first: 0, stereo: true });
-        let mut p = Project::default();
-        p.ppq = 96;
-        p.mixer = (0..4).map(os_model::MixerTrack::new).collect();
-        p.mixer[1].routes = vec![2]; p.mixer[2].routes = vec![3]; p.mixer[3].routes = vec![0];
-        let mut e = Engine::new(&p, &mut SampleLibrary::default(), 48000, PlayMode::Song);
-        e.clear_schedule(); e.set_awake(true);
-        let (mut r, ctl, shared) = renderer(e);
-        ctl.report.store(false, Ordering::Relaxed); r.tap = true;
-        r.inline.as_ref().unwrap().engine.lock().unwrap().set_mixer_input(Box::new(DeviceInput { shared: shared.clone(), ctl: ctl.clone(), kind: Kind::Live, owner: 1 }));
-        m.push(true, 48000, 2400, |c, _| if c == 0 { 0.3 } else { 0.15 });
-        let mut output = vec![0.; 512]; r.play(&mut output);
-        assert!(output.chunks_exact(2).all(|v| (v[0] - 0.3).abs() < 1e-6 && (v[1] - 0.15).abs() < 1e-6));
-        let peaks = shared.tracks.lock().unwrap().take(None);
-        for t in 0..4 { assert!((peaks[t][0] - 0.3).abs() < 1e-6, "track {t}: {peaks:?}"); }
-        assert!((f32::from_bits(shared.peak_l.load(Ordering::Relaxed)) - 0.3).abs() < 1e-6);
-        assert_eq!(shared.position.load(Ordering::Relaxed), 0);
-        assert_eq!(shared.state.load(Ordering::Relaxed), STOPPED);
-        // The live engine yields the input to playback, and a retiring engine never steals it.
-        m.push(true, 48000, 64, |_, _| 0.3);
-        let mut input = DeviceInput { shared: shared.clone(), ctl: ctl.clone(), kind: Kind::Live, owner: 1 };
-        let mut buses = vec![vec![0.; 32]; 4];
-        shared.state.store(PLAYING, Ordering::Relaxed);
-        os_engine::engine::MixerInput::render(&mut input, 48000, &mut buses);
-        assert!(buses[1].iter().all(|v| *v == 0.));
-        shared.state.store(STOPPED, Ordering::Relaxed); ctl.paused.store(true, Ordering::Relaxed);
-        os_engine::engine::MixerInput::render(&mut input, 48000, &mut buses);
-        assert!(buses[1].iter().all(|v| *v == 0.));
-        ctl.paused.store(false, Ordering::Relaxed);
-        os_engine::engine::MixerInput::render(&mut input, 48000, &mut buses);
-        assert!(buses[1][0] > 0.29); m.stop();
-    }
-=======
     #[test]
     fn armed_input_is_audible_and_metered_without_moving_stopped_transport() {
         let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
@@ -4920,7 +4859,6 @@ pub(crate) mod tests {
         os_engine::engine::MixerInput::render(&mut input, 48000, &mut buses);
         assert!(buses[1][0] > 0.29); m.stop();
     }
->>>>>>> ml-new
 
 
     #[test]
@@ -5911,52 +5849,6 @@ pub(crate) mod tests {
         assert_eq!(shared.underruns.load(Ordering::Relaxed), 0);
     }
 
-<<<<<<< HEAD
-||||||| 1e1823b5
-    /// Device-sized input bursts must survive whole-tick render-ahead without
-    /// periodic silence, duplicated samples or dropped samples after startup.
-    #[test]
-    fn monitoring_small_callbacks_remains_continuous() {
-        let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
-        let m = crate::input_monitor::monitor();
-        for rate in [44100, 48000, 96000] {
-            for (ppq, tempo) in [(96, 140.), (24, 90.)] {
-                for block in [64, 128, 192, 256, 384, 512, 1024, 2048] {
-                    m.start(1, &crate::capture::Input { device: "Synthetic".into(), asio: true, first: 0, stereo: true });
-                    let mut p = Project::default();
-                    p.ppq = ppq; p.tempo = Some(tempo);
-                    p.mixer = (0..2).map(os_model::MixerTrack::new).collect();
-                    let mut e = Engine::new(&p, &mut SampleLibrary::default(), rate, PlayMode::Song);
-                    e.clear_schedule(); e.set_awake(true);
-                    let (mut r, ctl, shared) = renderer(e);
-                    ctl.report.store(false, Ordering::Relaxed);
-                    r.inline.as_mut().unwrap().rate = rate;
-                    r.inline.as_ref().unwrap().engine.lock().unwrap().set_mixer_input(Box::new(DeviceInput { shared, ctl, kind: Kind::Live, owner: 1 }));
-                    let mut output = vec![0.; block * 2];
-                    let mut last: Option<f32> = None;
-                    let mut error = 0f32;
-                    for n in 0..600 {
-                        m.push(true, rate, block, |ch, f| {
-                            let v = 0.1 + (n * block + f) as f32 * 0.0000001;
-                            if ch == 0 { v } else { -v }
-                        });
-                        r.play(&mut output);
-                        if n > 100 {
-                            for f in output.chunks_exact(2) {
-                                if let Some(old) = last { error = error.max((f[0] - old - 0.0000001f32).abs()); }
-                                error = error.max((f[0] + f[1]).abs());
-                                if f[0] < 0.099 { error = 1.; }
-                                last = Some(f[0]);
-                            }
-                        }
-                    }
-                    m.stop();
-                    assert!(error < 0.00000003, "{rate} Hz, {ppq} PPQ, {block} frames: continuity error {error}");
-                }
-            }
-        }
-    }
-=======
     /// Device-sized input bursts must survive whole-tick render-ahead without
     /// periodic silence, duplicated samples or dropped samples after startup.
     #[test]
@@ -6398,37 +6290,7 @@ pub(crate) mod tests {
             }
         }
     }
->>>>>>> ml-new
 
-<<<<<<< HEAD
-||||||| 1e1823b5
-    #[test]
-    fn monitoring_tiny_callbacks_survives_worker_batches() {
-        let _lock=crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e|e.into_inner());
-        let m=crate::input_monitor::monitor();
-        for rate in [44100,48000,96000] { for (ppq,tempo) in [(96,140.),(24,90.)] {for block in [16,32] { for batch in [0,1,2,4] {
-            m.start(1,&crate::capture::Input{device:"Synthetic".into(),asio:true,first:0,stereo:true});
-            let mut p=Project::default();p.ppq=ppq;p.tempo=Some(tempo);p.mixer=(0..2).map(os_model::MixerTrack::new).collect();
-            let mut e=Engine::new(&p,&mut SampleLibrary::default(),rate,PlayMode::Song);e.clear_schedule();e.set_awake(true);
-            let (mut r,ctl,shared)=renderer(e);ctl.report.store(false,Ordering::Relaxed);r.inline.as_mut().unwrap().rate=rate;
-            r.inline.as_ref().unwrap().engine.lock().unwrap().set_mixer_input(Box::new(DeviceInput{shared:shared.clone(),ctl,kind:Kind::Live,owner:1}));
-            let mut feeder=if batch>0 {r.inline.take()} else {None};
-            if let Some(f)=&mut feeder {f.fill(PREFILL_FRAMES);}
-            let mut out=vec![0.;block*2];let mut last=None::<f32>;let mut error=0f32;let mut silent=0;let mut frames=0;
-            let count=4*rate as usize/block;
-            for n in 0..count {
-                m.push(true,rate,block,|ch,f| {let x=0.2+((n*block+f) as f32)*0.0000001;if ch==0{x}else{-x}});
-                r.play(&mut out);
-                if let Some(f)=&mut feeder {if (n+1)%batch==0 {f.fill(0);}}
-                if n>rate as usize/block {for f in out.chunks_exact(2){if let Some(v)=last{error=error.max((f[0]-v-0.0000001).abs());}if f[0].abs()<0.01{silent+=1;}last=Some(f[0]);frames+=1;}}
-            }
-            m.stop();
-            assert_eq!(silent, 0, "{rate}Hz {ppq}PPQ {block}frames batch{batch}: {silent}/{frames} gaps");
-            assert!(error < 0.00000003, "{rate}Hz {ppq}PPQ {block}frames batch{batch}: error {error}");
-            assert_eq!(shared.underruns.load(Ordering::Relaxed), 0);
-        }}}}
-    }
-=======
     #[test]
     fn monitoring_tiny_callbacks_survives_worker_batches() {
         let _lock=crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e|e.into_inner());
@@ -6455,7 +6317,6 @@ pub(crate) mod tests {
             assert_eq!(shared.underruns.load(Ordering::Relaxed), 0);
         }}}}
     }
->>>>>>> ml-new
 
     #[test]
     fn dropout_diagnostics_separate_causes_and_callback_spacing() {
