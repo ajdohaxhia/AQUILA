@@ -34,6 +34,10 @@ pub fn dial_angle(value: f32, bipolar: bool) -> f32 {
 /// `r` = ball radius, `ring` = radius of the value ring (sample-page knobs 13 / 16, envelope knobs 11.5 / 13.5,
 /// tension knobs 8 / 10: no dot). Hover lifts the ball 1 px and thickens the ring; disabled draws no ring and a dim dot.
 pub fn dial(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, r: f32, ring: f32, value: f32, bipolar: bool, accent: Color, st: State) {
+    if c.aero_editor() { return crate::aero::dial(c, cx, cy, ring, value, st.hover, false); }
+    if c.ml_clear {
+        return super::clear_control(c, cx, cy, ring, value, bipolar, st);
+    }
     if lemon::on(t) {
         // A 270° knob as big as the value ring.
         let w = (ring * 0.15).clamp(1.8, 2.6);
@@ -79,6 +83,10 @@ pub fn big_dial_angle(value: f32) -> f32 {
 /// Big filter knob (MOD X / MOD Y): seven ticks 45° apart (none at the bottom) around a large knob turning over 300°
 /// with the value arc in `dot`. Hover brightens it.
 pub fn big_dial(c: &mut Canvas, cx: f32, cy: f32, value: f32, dot: Color, st: State) {
+    if c.aero_editor() { return crate::aero::dial(c, cx, cy, 28., value, st.hover, false); }
+    if c.ml_clear {
+        return super::clear_control(c, cx, cy, 25.0, value, false, st);
+    }
     let hot = st.hover || st.pressed;
     for k in [0, 1, 2, 3, 5, 6, 7] {
         let a = (k as f32 * 45.0).to_radians();
@@ -101,6 +109,7 @@ pub fn big_dial(c: &mut Canvas, cx: f32, cy: f32, value: f32, dot: Color, st: St
 /// Round radio / toggle, 15 px: dark with a grey ring when off, glowing red-orange when on; a disabled option that is
 /// on shows a dim brown dot (it still toggles).
 pub fn radio(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, on: bool, st: State) {
+    if c.aero_editor() { return lemon::toggle(c, cx, cy, on, st); }
     if lemon::on(t) {
         lemon::toggle(c, cx, cy, on, st);
         return;
@@ -125,6 +134,7 @@ pub fn radio(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, on: bool, st: State)
 
 /// Outlined panel body.
 pub fn panel(c: &mut Canvas, t: &Palette, r: Rect) {
+    if c.aero_editor() { return lemon::plug_panel(c, r); }
     if lemon::on(t) {
         lemon::plug_panel(c, r);
         return;
@@ -208,6 +218,14 @@ pub fn label(c: &mut Canvas, t: &Palette, x: f32, cy: f32, s: &str, disabled: bo
 
 /// Dark list box with the chosen entry and a ▸ arrow (declicking mode, stretch mode, filter type).
 pub fn list_box(c: &mut Canvas, t: &Palette, r: Rect, text: &str, st: State) {
+    if c.aero_editor() {
+        lemon::field(c, r, st);
+        let ink = if st.disabled { Color::rgb(0x4a7490) } else { os_theme::fl_aero::INK };
+        let lh = c.line_height(LABEL);
+        c.text_clip(LABEL, r.x + 7., (r.cy() - lh / 2.).round(), r.w - 24., ink, text);
+        super::chevron(c, r.right() - 10., r.cy(), 3.5, Dir::Down, ink);
+        return;
+    }
     if lemon::on(t) {
         lemon::field(c, r, st);
         let lh = c.line_height(LABEL);

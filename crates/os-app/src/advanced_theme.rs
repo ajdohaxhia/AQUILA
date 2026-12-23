@@ -18,6 +18,7 @@ pub const METER_OPEN: &str = "Customize peak meters...";
 pub const METER_VISIBILITY: &str = "visible_theme-traditional-meters";
 pub const METER_SECTION: &str = "Traditional Mixer peak meters";
 pub const MIXER_COLORS: &str = "Mixer labels and buttons";
+pub const SEPARATOR_COLOR_VISIBILITY: &str = "visible_theme-mixer-separator-color";
 pub const PLAYLIST_COLORS: &str = "Playlist bar";
 pub const SETTINGS_COLORS: &str = "Settings colors";
 pub const QUICK_COLORS_VISIBILITY: &str = "visible_theme-quick-colors";
@@ -29,17 +30,57 @@ pub const MIXER_RECORD_LIGHT: &str = "Traditional Mixer record button";
 pub const PLAYLIST_RECORD_OPEN: &str = "Customize Playlist record light...";
 pub const MIXER_RECORD_OPEN: &str = "Customize Traditional Mixer record button...";
 pub const RECORD_LIGHT_VISIBILITY: &str = "visible_theme-record-lights";
+pub const CUSTOM_VISIBILITY: &str = "visible_standard-theme-styles";
+pub const WINDOWS: &str = "Window styles";
+pub const MIX: &str = "Featured colors";
+pub const TYPE: &str = "Fonts & text size";
+pub const DETAILS: &str = "Standard details";
+pub const TOOLS: &str = "Theme tools";
+pub const TOOLS_VISIBLE: &str = "visible_standard-theme-tools";
+pub const CUSTOM_SECTIONS: [&str; 4] = [WINDOWS, TYPE, MIX, DETAILS];
+#[path = "theme_tools.rs"]
+pub mod tools;
 pub const AREA_VISIBILITY: &str = "visible_theme-area-adjustments";
 pub const INSERT_VISIBILITY: &str = "visible_theme-insert-knobs";
 pub const KEYBOARD_SECTION: &str = "Playlist keyboard & activity";
 pub const INSERT_SECTION: &str = "Traditional FL-style mixer view";
+pub const ASSIGNED_COLOR_SECTION: &str = "Track & clip colors";
+pub const ASSIGNED_COLOR_VISIBILITY: &str = "visible_theme-assigned-colors";
 pub const APPLY: &str = "Apply theme";
 pub const CANCEL: &str = "Cancel edits";
 pub const EXPORT: &str = "Export theme...";
 pub const WALLPAPER: &str = "Choose wallpaper...";
 pub const CLEAR_WALLPAPER: &str = "Clear wallpaper";
-const EXPORT_SKIN: &str = "LemonStudioExportSkin";
-pub const VERSION_KEY: &str = "LemonStudioThemeVersion";
+pub const CONTEXT_VISIBILITY: &str = "visible_appearance-context-shortcuts";
+pub const SAVE_NEW: &str = "Save as new theme...";
+pub const SAVE_BASE: &str = "Save base theme as...";
+const PROFILE_KEYS: &[&str] = &[
+    tools::FAVORITES, tools::SLOTS[0], tools::SLOTS[1], tools::SLOTS[2], tools::SLOTS[3],
+    crate::prefs::SMOOTH_GRID.key, crate::prefs::SMOOTH_STRIP.key,
+    crate::views::smooth_bar::INSPECTOR_KEY, crate::views::smooth_bar::LABELS_KEY, crate::views::smooth_bar::EDITORS_KEY, crate::views::smooth_bar::CUSTOM_KEY,
+    crate::views::smooth_bar::CLEAR_CUSTOM_KEY,
+    crate::clean_preview::COLOR_KEYS[0], crate::clean_preview::COLOR_KEYS[1],
+    crate::vintage::INKS_KEY, crate::vintage::TINT_KEY, crate::vintage::AERO_ACCENT_KEY,
+    crate::vintage::STEP_COLORS[0].1, crate::vintage::STEP_COLORS[1].1,
+    crate::rack_step_colors::KEYS[0], crate::rack_step_colors::KEYS[1],
+    crate::prefs::NEON_GLOW.key, crate::prefs::NEON_SPREAD.key,
+    crate::prefs::BACKGROUND_LIGHT.key, crate::prefs::HEADER_LIGHT.key,
+    crate::prefs::SYNTHWAVE.key, crate::prefs::SYNTHWAVE_SENSITIVITY.key,
+    crate::theme_adjust::NEON_PLAYLIST_BRIGHTNESS_KEY, crate::theme_adjust::VINTAGE_PLAYLIST_BRIGHTNESS_KEY,
+    crate::prefs::MIXER_SEPARATOR_WIDTH.key, crate::prefs::SEPARATOR_EXTRA.key,
+    crate::prefs::PLAYLIST_SCROLLBAR_STYLE.key,
+    crate::playlist_grid::STYLE.key, crate::playlist_grid::BAR_WIDTH.key,
+    crate::playlist_grid::BEAT_WIDTH.key, crate::playlist_grid::TRACK_WIDTH.key,
+    crate::playlist_grid::Kind::Bar.color_key(), crate::playlist_grid::Kind::Beat.color_key(),
+    crate::playlist_grid::Kind::Track.color_key(),
+    crate::prefs::MIXER_STYLE.key,
+    crate::mixer::meter_appearance::FADER_PEAK, crate::mixer::CONSOLE_ACTIVITY_VISIBILITY,
+    crate::mixer::meter_appearance::FULL_STYLE.key, crate::mixer::meter_appearance::TRADITIONAL_STYLE.key,
+    crate::mixer::meter_appearance::Surface::Full.color_key(),
+    crate::mixer::meter_appearance::Surface::Traditional.color_key(),
+];
+const EXPORT_SKIN: &str = "MLStudioExportSkin";
+pub const VERSION_KEY: &str = "MLStudioThemeVersion";
 
 pub fn is_editor_theme(text: &str) -> bool {
     fl::get_key(text, VERSION_KEY) == Some("1")
@@ -49,13 +90,103 @@ pub fn export_skin(text: &str) -> Option<os_theme::Design> {
     fl::get_key(text, EXPORT_SKIN).and_then(os_theme::Design::parse)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Area {
+    #[default]
+    Overview,
+    Mixer,
+    Playlist,
+    Piano,
+    Rack,
+    Toolbar,
+    Interface,
+    Files,
+}
+
+impl Area {
+    pub const ALL: [Self; 8] = [
+        Self::Overview, Self::Mixer, Self::Playlist, Self::Piano, Self::Rack,
+        Self::Toolbar, Self::Interface, Self::Files,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Overview => "Overview",
+            Self::Mixer => "Mixer",
+            Self::Playlist => "Playlist",
+            Self::Piano => "Piano Roll",
+            Self::Rack => "Channel Rack",
+            Self::Toolbar => "Toolbar",
+            Self::Interface => "Interface",
+            Self::Files => "Theme files",
+        }
+    }
+
+    pub fn includes(self, title: &str) -> bool {
+        match title {
+            "Mixer" | MIXER_COLORS | INSERT_SECTION | METER_SECTION | MIXER_RECORD_LIGHT
+            | "Attached mixer inspector" => self == Self::Mixer,
+            "Playlist" | PLAYLIST_COLORS | PLAYLIST_RECORD_LIGHT | KEYBOARD_SECTION => self == Self::Playlist,
+            "Piano Roll" | "Piano Roll note groups" => self == Self::Piano,
+            "Channel Rack" => self == Self::Rack,
+            "Toolbar & shared controls" => self == Self::Toolbar,
+            _ => self == Self::Interface,
+        }
+    }
+
+    pub fn common(self) -> &'static [&'static str] {
+        match self {
+            Self::Overview => &["accent", "workspace", "text"],
+            Self::Mixer => &["mixer_separator", "mixer_channel_name", "mixer_channel_number", "mixer_strip", "fader_handle"],
+            Self::Playlist => &["grid", "grid_alt", "grid_gap", "track_header", "playlist_bar_face"],
+            Self::Piano => &["pr_row", "pr_row_black", "note_group_01"],
+            Self::Rack => &["rack_inset", "rack_row_box", "rack_control_border"],
+            Self::Toolbar => &["toolbar", "toolbar_line", "button", "menu_text"],
+            Self::Interface => &["text", "text_dim", "window_title", "settings_group_title"],
+            Self::Files => &[],
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    Separator,
+    PlaylistGrid,
+    Toolbar,
+}
+
+impl Target {
+    pub fn item(self, s: &crate::app::State) -> Option<crate::playlist::PItem> {
+        (crate::workspace_visibility::shown(CONTEXT_VISIBILITY)
+            && match self {
+                Self::Separator => !s.graphite && !s.vintage_2005 && crate::workspace_visibility::shown(SEPARATOR_COLOR_VISIBILITY),
+                _ => !s.graphite && !s.vintage_2005 && (!s.neon_3036 || crate::workspace_visibility::shown(crate::vintage::BACKGROUND_VISIBILITY)),
+            }).then(|| crate::playlist::PItem::new(match self {
+                Self::Separator => "Customize separator appearance...",
+                Self::PlaylistGrid => "Customize grid appearance...",
+                Self::Toolbar => "Customize toolbar appearance...",
+            }, crate::playlist::Cmd::Theme(crate::playlist::ThemeCmd::Appearance(self))))
+    }
+
+    fn location(self, neon: bool) -> (Area, &'static str) {
+        match (self, neon) {
+            (Self::Separator, _) => (Area::Mixer, "mixer_separator"),
+            (Self::PlaylistGrid, true) => (Area::Playlist, "playlist grid"),
+            (Self::Toolbar, _) => (Area::Toolbar, ""),
+            (Self::PlaylistGrid, false) => (Area::Playlist, "grid"),
+        }
+    }
+}
+
 #[derive(Debug)]
 pub struct Session {
     original: Theme,
+    pub(crate) tools: tools::Tools,
     snapshot: Snap,
     history: History,
     pub query: Field,
     pub groups: Vec<(&'static str, Vec<Row>)>,
+    pub target: Option<&'static str>,
     pub mixer_designer: Option<Designer>,
     pub identity: bool,
     field: Field,
@@ -63,6 +194,9 @@ pub struct Session {
 }
 
 impl Session {
+    pub(crate) fn before_palette(&self) -> (&Palette, Option<&str>) {
+        (&self.original.colors, self.snapshot.text.as_deref())
+    }
     pub(crate) fn original_for(&self, snap: &Snap) -> Option<Theme> {
         (snap.text == self.snapshot.text
             && snap.base == self.snapshot.base
@@ -82,6 +216,7 @@ pub enum FieldFor {
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Hit {
+    Tool(tools::Tool),
     Field(FieldFor),
     Color(&'static str),
     Choice(usize, &'static str),
@@ -134,6 +269,7 @@ pub enum IdentityRow {
     Appearance,
     FollowIcons,
     Fonts,
+    MoreFonts,
     Preview,
     Files,
 }
@@ -154,14 +290,16 @@ pub enum MixerRow {
 
 #[derive(Debug, Clone, Copy)]
 pub enum Row {
-    Search,
+    Tools,
     Preview,
+    AreaPreview(Area),
     InsertPreview,
     MeterPreview,
     KeyboardPreview,
     RecordPreview(crate::record_light::Surface),
     Color(&'static str),
     Style(usize),
+    CustomPreview(&'static str),
     Reset(&'static str),
     Mixer(MixerRow),
     Identity(IdentityRow),
@@ -170,7 +308,8 @@ pub enum Row {
 impl Row {
     pub fn height(self) -> f32 {
         match self {
-            Self::Preview => 76.0,
+            Self::Tools => 103.,
+            Self::Preview | Self::AreaPreview(_) | Self::CustomPreview(_) => 76.0,
             Self::InsertPreview => 64.0,
             Self::MeterPreview => 122.0,
             Self::KeyboardPreview => 100.0,
@@ -180,7 +319,6 @@ impl Row {
             Self::Identity(IdentityRow::Preview) => 170.0,
             Self::Identity(IdentityRow::Appearance) => 100.0,
             Self::Identity(_) => 36.0,
-            Self::Search => 35.0,
             _ => 29.0,
         }
     }
@@ -198,6 +336,11 @@ struct StyleField {
 }
 
 const STYLES: &[StyleField] = &[
+    StyleField { key: "assigned-color-traditional", label: "Traditional Mixer strip (0–100%)", values: Values::Number(100.0) },
+    StyleField { key: "assigned-color-full-mixer", label: "Full Mixer & Channel Strip (0–100%)", values: Values::Number(100.0) },
+    StyleField { key: "assigned-color-playlist-tracks", label: "Playlist track header (0–100%)", values: Values::Number(100.0) },
+    StyleField { key: "assigned-color-playlist-clips", label: "Playlist clip body (0–100%)", values: Values::Number(100.0) },
+    StyleField { key: "assigned-color-rack-channels", label: "Channel Rack name (0–100%)", values: Values::Number(100.0) },
     StyleField {
         key: "buttons",
         label: "Button finish",
@@ -381,17 +524,101 @@ const STYLES: &[StyleField] = &[
     StyleField { key: "trad-record-light", label: "Record button style", values: Values::Choices(&appearance::RecordLightStyle::MIXER_CHOICES) },
     StyleField { key: "trad-record-size", label: "Light size (6–13 px)", values: Values::Number(13.0) },
     StyleField { key: "trad-record-glow", label: "Armed glow (0–100%)", values: Values::Number(100.0) },
+    StyleField { key: "window-bar", label: "Title bar", values: Values::Choices(os_theme::custom::Look::CHOICES) },
+    StyleField { key: "window-frame", label: "Floating frame", values: Values::Choices(os_theme::custom::Look::CHOICES) },
+    StyleField { key: "window-controls", label: "Window buttons", values: Values::Choices(os_theme::custom::Look::CHOICES) },
+    StyleField { key: "window-shapes", label: "Control shapes and finish", values: Values::Choices(os_theme::custom::Look::CHOICES) },
+    StyleField { key: "window-size", label: "Window title size (px)", values: Values::Choices(&["Inherit", "11", "12", "13", "14", "15", "16", "17", "18"]) },
+    StyleField { key: "labels-weight", label: "Workspace lettering", values: Values::Choices(os_theme::custom::WEIGHT) },
+    StyleField { key: "labels-size", label: "Workspace text size (px)", values: Values::Choices(os_theme::custom::SIZE) },
+    StyleField { key: "labels-browser", label: "Browser text size (px)", values: Values::Choices(os_theme::custom::SIZE) },
+    StyleField { key: "labels-toolbar", label: "Toolbar text size (px)", values: Values::Choices(os_theme::custom::SIZE) },
+    StyleField { key: "labels-playlist", label: "Playlist text size (px)", values: Values::Choices(os_theme::custom::SIZE) },
+    StyleField { key: "labels-piano", label: "Piano Roll text size (px)", values: Values::Choices(os_theme::custom::SIZE) },
+    StyleField { key: "labels-mixer", label: "Mixer text size (px)", values: Values::Choices(os_theme::custom::SIZE) },
+    StyleField { key: "labels-rack", label: "Channel Rack text size (px)", values: Values::Choices(os_theme::custom::SIZE) },
+    StyleField { key: "mix-base", label: "All areas", values: Values::Choices(os_theme::custom::Look::CHOICES) },
+    StyleField { key: "mix-frames", label: "Window frames", values: Values::Choices(os_theme::custom::Look::CHOICES) },
+    StyleField { key: "blend-frames", label: "Frame blend (%)", values: Values::Number(100.0) },
+    StyleField { key: "mix-workspace", label: "Workspace background", values: Values::Choices(os_theme::custom::Look::CHOICES) },
+    StyleField { key: "blend-workspace", label: "Background blend (%)", values: Values::Number(100.0) },
+    StyleField { key: "mix-toolbar", label: "Toolbar and shared text", values: Values::Choices(os_theme::custom::Look::CHOICES) },
+    StyleField { key: "blend-toolbar", label: "Toolbar blend (%)", values: Values::Number(100.0) },
+    StyleField { key: "mix-browser", label: "Browser", values: Values::Choices(os_theme::custom::Look::CHOICES) },
+    StyleField { key: "blend-browser", label: "Browser blend (%)", values: Values::Number(100.0) },
+    StyleField { key: "mix-playlist", label: "Playlist and overview", values: Values::Choices(os_theme::custom::Look::CHOICES) },
+    StyleField { key: "blend-playlist", label: "Playlist blend (%)", values: Values::Number(100.0) },
+    StyleField { key: "mix-piano", label: "Piano Roll", values: Values::Choices(os_theme::custom::Look::CHOICES) },
+    StyleField { key: "blend-piano", label: "Piano Roll blend (%)", values: Values::Number(100.0) },
+    StyleField { key: "mix-mixer", label: "Mixer and inspector", values: Values::Choices(os_theme::custom::Look::CHOICES) },
+    StyleField { key: "blend-mixer", label: "Mixer blend (%)", values: Values::Number(100.0) },
+    StyleField { key: "mix-rack", label: "Channel Rack", values: Values::Choices(os_theme::custom::Look::CHOICES) },
+    StyleField { key: "blend-rack", label: "Channel Rack blend (%)", values: Values::Number(100.0) },
+    StyleField { key: "mix-controls", label: "Control finishes and dials", values: Values::Choices(os_theme::custom::Look::CHOICES) },
+    StyleField { key: "blend-controls", label: "Control blend (%)", values: Values::Number(100.0) },
+    StyleField { key: "mix-menus", label: "Menus and Settings", values: Values::Choices(os_theme::custom::Look::CHOICES) },
+    StyleField { key: "blend-menus", label: "Menu blend (%)", values: Values::Number(100.0) },
+    StyleField { key: "focus-intensity", label: "Active window intensity (%)", values: Values::Number(100.0) },
+    StyleField { key: "shadow-strength", label: "Window shadows (%)", values: Values::Number(100.0) },
+    StyleField { key: "hover-strength", label: "Hover intensity (%)", values: Values::Number(200.0) },
+    StyleField { key: "disabled-brightness", label: "Disabled brightness (%)", values: Values::Number(100.0) },
+    StyleField { key: "playlist-head-width", label: "Playlist line (1–4 px)", values: Values::Number(4.0) },
+    StyleField { key: "playlist-head-opacity", label: "Playlist line opacity (%)", values: Values::Number(100.0) },
+    StyleField { key: "piano-head-width", label: "Piano line (1–4 px)", values: Values::Number(4.0) },
+    StyleField { key: "piano-head-opacity", label: "Piano line opacity (%)", values: Values::Number(100.0) },
+    StyleField { key: "ghost-face", label: "Ghost notes", values: Values::Choices(&["Inherit", "Outline", "Filled"]) },
+    StyleField { key: "ghost-width", label: "Ghost edge (0.5–3 px)", values: Values::Number(3.0) },
+    StyleField { key: "ghost-opacity", label: "Ghost opacity (%)", values: Values::Number(100.0) },
+    StyleField { key: "velocity-opacity", label: "Ghost velocity opacity (%)", values: Values::Number(100.0) },
+    StyleField { key: "row-opacity", label: "Alternate row strength (%)", values: Values::Number(100.0) },
+    StyleField { key: "selection-opacity", label: "Selection fill opacity (%)", values: Values::Number(100.0) },
+    StyleField { key: "picture-mode", label: "Wallpaper layout", values: Values::Choices(&["Inherit", "Fill", "Fit"]) },
+    StyleField { key: "picture-opacity", label: "Wallpaper opacity (%)", values: Values::Number(100.0) },
+    StyleField { key: "picture-brightness", label: "Wallpaper brightness (%)", values: Values::Number(200.0) },
+    StyleField { key: "picture-tint", label: "Wallpaper tint amount (%)", values: Values::Number(100.0) },
 ];
 
 use os_theme::regions::{SECTIONS, section};
+
+pub(crate) fn appearance_profile() -> Vec<(&'static str, Option<String>)> {
+    crate::settings_file::read(|st| PROFILE_KEYS.iter().map(|&key| {
+        (key, st.get(key).filter(|v| !v.is_empty()).map(str::to_owned))
+    }).collect())
+}
 
 fn matches(query: &str, label: &str, hint: &str, group: &str) -> bool {
     query.is_empty() || {
         let text = format!("{label} {hint} {group}")
             .to_ascii_lowercase()
-            .replace('_', " ");
-        query.split_whitespace().all(|part| text.contains(part))
+            .replace(['_', '-', '&'], " ");
+        query.replace(['_', '-', '&'], " ").split_whitespace().all(|part| text.contains(part))
     }
+}
+
+pub fn search_matches(query: &str, label: &str, aliases: &str, group: &str) -> bool {
+    matches(&query.trim().to_ascii_lowercase(), label, aliases, group)
+}
+
+fn aliases(key: &str) -> &'static str {
+    match key {
+        "mixer_separator" => "mixer divider section border line",
+        "mixer_channel_number" => "mixer track numbers digits",
+        "mixer_channel_name" => "mixer track names labels",
+        "fader_handle" => "mixer slider fader cap volume handle",
+        "grid" => "playlist grid background darken brightness",
+        "grid_alt" => "playlist alternate grid background",
+        "grid_gap" | "grid_bar" => "playlist grid lines timeline",
+        "toolbar" => "toolbar background control strip",
+        "text" => "interface font lettering labels",
+        _ => "",
+    }
+}
+
+pub fn color_shown(key: &str) -> bool {
+    !matches!(key, "mixer_channel_number_selected" | "mixer_channel_header_selected" | "step_on")
+        && (key != "mixer_separator" || crate::workspace_visibility::shown(SEPARATOR_COLOR_VISIBILITY))
+        && (appearance::note_group_edge(key).is_none()
+            || crate::workspace_visibility::shown(crate::piano_note_mode::GRADIENT_VISIBILITY))
 }
 
 fn color_section(key: &str) -> &'static str {
@@ -399,6 +626,11 @@ fn color_section(key: &str) -> &'static str {
 }
 
 fn color_label(key: &str) -> String {
+    if key.starts_with("detail_") {return Palette::description(key).trim_end_matches('.').to_owned();}
+    if let Some((group, side)) = appearance::note_group_edge(key) {
+        let edge = if side == 0 { "top" } else { "bottom" };
+        return format!("Group {:02} note {edge}", group + 1);
+    }
     if let Some(role) = key.strip_prefix("playlist_record_").or_else(|| key.strip_prefix("trad_record_")) {
         return match role {
             "idle" => "Idle color",
@@ -413,9 +645,8 @@ fn color_label(key: &str) -> String {
         "playlist_key_frame"=>Some("Keyboard frame"), "playlist_key_separator"=>Some("Key separators"),
         "mixer_channel_name" => Some("Channel names"),
         "mixer_channel_number" => Some("Channel numbers"),
-        "mixer_channel_number_selected" => Some("Selected channel number"),
         "mixer_channel_header" => Some("Channel header background"),
-        "mixer_channel_header_selected" => Some("Selected channel header"),
+        "mixer_separator" => Some("Separator color"),
         "mixer_action_face" => Some("Mixer action button background"),
         "mixer_action_text" => Some("Mixer action button text"),
         "settings_group_title" => Some("Section heading text"),
@@ -423,6 +654,11 @@ fn color_label(key: &str) -> String {
         "playlist_bar_face" => Some("Playlist toolbar background"),
         "playlist_bar_text" => Some("Playlist toolbar text and icons"),
         "playlist_overview_thumb" => Some("Overview scrollbar handle"),
+        "inspector_panel" => Some("Inspector toolbar buttons"),
+        "grid" => Some("Grid background"),
+        "grid_alt" => Some("Alternate grid background"),
+        "grid_gap" => Some("Beat lines and track gaps"),
+        "toolbar" => Some("Toolbar background"),
         "insert_knob_face"=>Some("Face color"), "insert_knob_face_edge"=>Some("Face edge color"),
         "insert_knob_pointer"=>Some("Pointer color"), "insert_knob_track"=>Some("Unfilled inner track color"),
         "insert_knob_ring"=>Some("Value ring color"), "insert_knob_rim"=>Some("Outer circle color"),
@@ -435,6 +671,11 @@ fn color_label(key: &str) -> String {
 }
 
 fn style_section(key: &str) -> &'static str {
+    if key.starts_with("mix-") || key.starts_with("blend-") { return MIX; }
+    if matches!(key, "focus-intensity" | "shadow-strength" | "hover-strength" | "disabled-brightness" | "playlist-head-width" | "playlist-head-opacity" | "piano-head-width" | "piano-head-opacity" | "ghost-face" | "ghost-width" | "ghost-opacity" | "velocity-opacity" | "row-opacity" | "selection-opacity" | "picture-mode" | "picture-opacity" | "picture-brightness" | "picture-tint") {return DETAILS;}
+    if key.starts_with("window-") { return WINDOWS; }
+    if key.starts_with("labels-") { return TYPE; }
+    if key.starts_with("assigned-color-") { return ASSIGNED_COLOR_SECTION; }
     if key.starts_with("playlist-record-") { return PLAYLIST_RECORD_LIGHT; }
     if key.starts_with("trad-record-") { return MIXER_RECORD_LIGHT; }
     if key.starts_with("playlist-halo-") { return KEYBOARD_SECTION; }
@@ -456,19 +697,44 @@ fn style_section(key: &str) -> &'static str {
 pub fn groups(query: &str) -> Vec<(&'static str, Vec<Row>)> {
     let query = query.trim().to_ascii_lowercase();
     let mut result = Vec::new();
-    for title in ["Shape & finish", KEYBOARD_SECTION, PLAYLIST_RECORD_LIGHT, MIXER_RECORD_LIGHT].into_iter().chain(SECTIONS.iter().map(|(_, title, _)| *title)) {
+    for title in [WINDOWS, TYPE, MIX, DETAILS, "Shape & finish", ASSIGNED_COLOR_SECTION, KEYBOARD_SECTION, PLAYLIST_RECORD_LIGHT, MIXER_RECORD_LIGHT].into_iter().chain(SECTIONS.iter().map(|(_, title, _)| *title)) {
+        let custom = CUSTOM_SECTIONS.contains(&title);
+        if custom && !crate::workspace_visibility::shown(CUSTOM_VISIBILITY) { continue; }
+        if title == ASSIGNED_COLOR_SECTION && !crate::workspace_visibility::shown(ASSIGNED_COLOR_VISIBILITY) { continue; }
         if title == INSERT_SECTION && !crate::workspace_visibility::shown(INSERT_VISIBILITY) { continue; }
         if title == METER_SECTION && !crate::workspace_visibility::shown(METER_VISIBILITY) { continue; }
         if matches!(title, PLAYLIST_RECORD_LIGHT | MIXER_RECORD_LIGHT)
             && !crate::workspace_visibility::shown(RECORD_LIGHT_VISIBILITY) { continue; }
         let mut rows = STYLES.iter().enumerate()
-            .filter(|(_, def)| (!def.key.starts_with("tone-") || crate::workspace_visibility::shown(AREA_VISIBILITY)) && style_section(def.key) == title && matches(&query, def.label, def.key, title))
+            .filter(|(_, def)| (!def.key.starts_with("tone-") || crate::workspace_visibility::shown(AREA_VISIBILITY)) && style_section(def.key) == title && (matches(&query, def.label, def.key, title)
+                || (custom && title != TYPE && matches(&query, def.label, "ML Clean Smooth Clear 3036 neon 2005 vintage", title))))
             .map(|(i, _)| Row::Style(i)).collect::<Vec<_>>();
         rows.extend(Palette::NAMES.iter().copied()
             .filter(|key| color_section(key) == title
-                && (matches(&query, key, Palette::description(key), title) || matches(&query, &color_label(key), "", "")))
+                && color_shown(key)
+                && (matches(&query, key, Palette::description(key), title) || matches(&query, &color_label(key), aliases(key), title)))
             .map(Row::Color));
+        if title == TYPE && matches(&query, "Interface font", "typeface family Inter Barlow Cuprum JetBrains Mono imported typography", TYPE) {
+            rows.splice(0..0, [Row::Identity(IdentityRow::Fonts), Row::Identity(IdentityRow::MoreFonts), Row::Identity(IdentityRow::Files)]);
+        }
         if !rows.is_empty() {
+            if title == DETAILS {
+                // Place related swatches next to their strength settings.
+                rows.sort_by_key(|r| match r {
+                    Row::Color(k) => match *k {
+                        "detail_primary" | "detail_secondary" => 0,
+                        "detail_focus_title" | "detail_focus_edge" => 1,
+                        "detail_playlist_head" => 3, "detail_piano_head" => 5,
+                        "detail_ghost" | "detail_ghost_velocity" => 7,
+                        "detail_row" => 9, "detail_marquee" | "detail_edge" => 11, _ => 13,
+                    },
+                    Row::Style(i) => match STYLES[*i].key.split('-').next() {
+                        Some("playlist") => 4, Some("piano") => 6, Some("ghost"|"velocity") => 8,
+                        Some("row") => 10, Some("selection") => 12, Some("picture") => 14, _ => 2,
+                    }, _=>15
+                });
+                rows.insert(0, Row::Preview);
+            } else if custom { rows.insert(0, Row::CustomPreview(title)); }
             if title == INSERT_SECTION { rows.insert(0, Row::InsertPreview); }
             if title == METER_SECTION { rows.insert(0, Row::MeterPreview); }
             if title == KEYBOARD_SECTION { rows.insert(0, Row::KeyboardPreview); }
@@ -485,12 +751,23 @@ fn color_key(token: &str) -> String {
     format!("{}{token}", appearance::COLOR_PREFIX)
 }
 
-fn style_key(index: usize) -> String {
+// Shared themes can carry editor choices but never arbitrary strings from the file.
+pub(crate) fn portable_style(key: &str, value: &str) -> bool {
+    if let Some(name) = key.strip_prefix("lock-") {
+        return Palette::NAMES.contains(&name) && value.len()==7 && Color::parse(value).is_some();
+    }
+    STYLES.iter().find(|f| f.key == key).is_some_and(|f| match f.values {
+        Values::Choices(choices) => choices.contains(&value),
+        Values::Number(max) => value.parse::<f32>().is_ok_and(|n| (0.0..=max).contains(&n)),
+    })
+}
+
+pub(crate) fn style_key(index: usize) -> String {
     format!("{}{}", appearance::STYLE_PREFIX, STYLES[index].key)
 }
 
 pub(crate) fn set_identity_color(text: &str, key: &str, color: Color) -> String {
-    let text = if key.starts_with("LemonStudioStyle.icon-") && key != "LemonStudioStyle.icon-color" {
+    let text = if key.starts_with("MLStudioStyle.icon-") && key != "MLStudioStyle.icon-color" {
         explicit_icon_mix(text)
     } else {
         text.to_owned()
@@ -499,6 +776,8 @@ pub(crate) fn set_identity_color(text: &str, key: &str, color: Color) -> String 
 }
 
 pub fn set_color(text: &str, token: &str, color: Color) -> String {
+    let lock = tools::lock_key(token);
+    if fl::get_key(text,&lock).is_some() { return fl::set_key(text,&lock,&hex(color)); }
     if token.starts_with("skin_")
         && let Some(part) = Part::ALL.into_iter().find(|part| part.colors().iter().any(|&(_, key)| key == token))
     {
@@ -507,9 +786,10 @@ pub fn set_color(text: &str, token: &str, color: Color) -> String {
     let text = fl::set_key(text, &color_key(token), &hex(color));
     // Preserve an explicitly chosen finish. Older themes without a finish keep
     // their existing palette-renderer migration behavior.
-    if (token.starts_with("mixer_") || token.starts_with("slot") || token == "fader_handle")
-        && fl::get_key(&text, "LemonStudioStyle.mixer").is_none() {
-        fl::set_key(&text, "LemonStudioStyle.mixer", "Theme colors")
+    if !matches!(token, "slot_text" | "slot_text_used" | "mixer_separator")
+        && (token.starts_with("mixer_") || token.starts_with("slot") || token == "fader_handle")
+        && fl::get_key(&text, "MLStudioStyle.mixer").is_none() {
+        fl::set_key(&text, "MLStudioStyle.mixer", "Theme colors")
     } else {
         text
     }
@@ -522,7 +802,7 @@ fn hex(c: Color) -> String {
 fn value_label(t: &Palette, field: FieldFor, text: &str) -> String {
     match field {
         FieldFor::IdentityValue(key) => fl::get_key(text, key).unwrap_or("").into(),
-        FieldFor::Search => "Find a color or style...".into(),
+        FieldFor::Search => "Search appearance settings...".into(),
         #[cfg(test)]
         FieldFor::Hex(token) => t.get(token).map(hex).unwrap_or_default(),
         FieldFor::Number(i) => fl::get_key(text, &style_key(i)).unwrap_or("Inherit").into(),
@@ -561,7 +841,7 @@ fn field(ui: &mut Ui, r: Rect, session: &Session, kind: FieldFor, text: &str) {
     let hover = ui.hit(
         r,
         Action::Settings(SAct::ThemeEditor(Hit::Field(kind))),
-        "Click to edit",
+        if kind == FieldFor::Search { "Search all appearance settings" } else { "Click to edit" },
     );
     ui.c.fill_rrect(r, 3.0, ui.t.sunken);
     let typing = (session.focus == Some(kind)).then_some(if kind == FieldFor::Search {
@@ -572,10 +852,18 @@ fn field(ui: &mut Ui, r: Rect, session: &Session, kind: FieldFor, text: &str) {
     settings::cell_text(ui, r, &label, typing, hover);
 }
 
+pub fn paint_search(ui: &mut Ui, s: &State, r: Rect) {
+    if let Some(session) = &s.settings.advanced_theme {
+        field(ui, r, session, FieldFor::Search, "");
+    } else {
+        let hot = ui.hit(r, Action::Settings(SAct::AppearanceSearch), "Search all appearance settings");
+        ui.c.fill_rrect(r, 3.0, ui.t.sunken);
+        settings::cell_text(ui, r, "Search appearance settings...", None, hot);
+    }
+}
+
 pub fn paint(ui: &mut Ui, s: &State, row: Row, r: Rect) {
-    let Some(session) = &s.settings.advanced_theme else {
-        return;
-    };
+    let session = s.settings.advanced_theme.as_ref();
     let t = ui.theme_preview.unwrap_or(ui.t);
     let text = s.fl_text.as_deref().unwrap_or("");
     let control = Rect::new(r.x + 228.0, r.y + 2.0, 90.0, 24.0);
@@ -583,14 +871,10 @@ pub fn paint(ui: &mut Ui, s: &State, row: Row, r: Rect) {
         ui.c.text_clip(Font::new(13), r.x, r.y + 6.0, 220.0, ui.t.text, title)
     };
     match row {
-        Row::Search => field(
-            ui,
-            Rect::new(r.x, r.y + 3.0, 315.0, 28.0),
-            session,
-            FieldFor::Search,
-            text,
-        ),
+        Row::Tools => tools::paint(ui, s, r, t),
+        Row::CustomPreview(section) => crate::views::standard::preview(ui.c, t, section, r),
         Row::Preview => preview(ui, r),
+        Row::AreaPreview(area) => area_preview(ui, area, r),
         Row::RecordPreview(surface) => {
             use crate::record_light::{self, Lamp, Surface};
             let face = match surface { Surface::Playlist => t.track_header, Surface::TraditionalMixer => t.mixer_strip };
@@ -645,16 +929,26 @@ pub fn paint(ui: &mut Ui, s: &State, row: Row, r: Rect) {
             ui.mixer_finish = crate::views::mixer::Finish::current(ui.t.appearance);
             ui.mixer_skin = ui.mixer_skins.get(crate::mixer_skin::Scope::from_finish(ui.mixer_finish));
             for (i, value) in [0.0, 0.5, 1.0].into_iter().enumerate() {
-                crate::views::mixer::insert_knob(ui, crate::knobs::KnobId::SlotMix(0, 0), r.x + 25.0 + i as f32 * 56.0, r.y + 40.0, 1.0, value);
+                crate::views::mixer::insert_knob(ui, crate::knobs::KnobId::SlotMix(0, 0), r.x + 25.0 + i as f32 * 56.0, r.y + 40.0, 1.0, value, true);
             }
             ui.t = chrome;
             ui.mixer_finish = chrome_finish;
             ui.mixer_skin = chrome_skin;
         },
-        Row::Mixer(row) => paint_mixer(ui, session, row, r),
+        Row::Mixer(row) => {
+            if let Some(session) = session { paint_mixer(ui, session, row, r); }
+        }
         Row::Identity(row) => paint_identity(ui, s, row, r),
         Row::Color(token) => {
-            let color = t.get(token).expect("palette color");
+            let clean_surface = token == "mixer_strip" && ui.mixer_finish == crate::views::mixer::Finish::CleanModern
+                && s.featured_palette().is_none();
+            let color = if clean_surface {
+                ui.mixer_skin.palette(t).skin_panel_face
+            } else if token == "mixer_separator" {
+                ui.mixer_separator_color.unwrap_or(t.mixer_separator)
+            } else {
+                crate::piano_note_mode::gradient_color(t, token).or_else(|| t.get(token)).expect("palette color")
+            };
             label(ui, &color_label(token));
             let hint = Palette::description(token);
             let pick = Rect::new(control.x, control.y, 122.0, control.h);
@@ -662,7 +956,12 @@ pub fn paint(ui: &mut Ui, s: &State, row: Row, r: Rect) {
             let chip = Rect::new(pick.x + 6.0, pick.y + 5.0, 14.0, pick.h - 10.0);
             ui.c.fill_rrect(chip.outset(1.0), 3.0, ui.t.window_border);
             ui.c.fill_rrect(chip, 2.0, color);
-            if fl::get_key(text, &color_key(token)).is_some() {
+            let customized = if clean_surface {
+                mixer_skin::color(text, Scope::CleanModern, mixer_skin::PANEL_SURFACE).is_some()
+            } else {
+                fl::get_key(text, &color_key(token)).is_some() || fl::get_key(text, &tools::lock_key(token)).is_some()
+            };
+            if customized {
                 button(
                     ui,
                     Rect::new(pick.right() + 6.0, pick.y, 58.0, pick.h),
@@ -672,21 +971,22 @@ pub fn paint(ui: &mut Ui, s: &State, row: Row, r: Rect) {
                     false,
                 );
             }
-            ui.c.text_clip(
-                Font::new(11),
-                r.x + 422.0,
-                r.y + 7.0,
-                (r.w - 422.0).max(0.0),
-                ui.t.text_dim,
-                hint,
-            );
+            let hint_font = Font::new(11);
+            if tools::visible(s) {
+                tools::swatch(ui,s,r,token,color,text,clean_surface);
+            } else if ui.c.text_width(hint_font, hint) <= r.w - 422.0 {
+                ui.c.text(hint_font, r.x + 422.0, r.y + 7.0, ui.t.text_dim, hint);
+            }
         }
         Row::Style(i) => {
             let def = &STYLES[i];
-            label(ui, def.label);
+            if CUSTOM_SECTIONS.contains(&style_section(def.key)) {
+                ui.c.text_clip(Font::new(13), r.x, r.y + 6., 164., ui.t.text, def.label);
+            } else { label(ui, def.label); }
             match def.values {
                 Values::Choices(choices) => {
-                    let mut x = control.x;
+                    let custom = CUSTOM_SECTIONS.contains(&style_section(def.key));
+                    let mut x = if custom { r.x + 168.0 } else { control.x };
                     let fallback = match def.key {
                         "playlist-record-light" => t.appearance.playlist_record_light.style.label(),
                         "trad-record-light" => crate::record_light::Surface::TraditionalMixer.appearance(t).style.label(),
@@ -695,8 +995,13 @@ pub fn paint(ui: &mut Ui, s: &State, row: Row, r: Rect) {
                     let current = fl::get_key(text, &style_key(i))
                         .unwrap_or(fallback)
                         .to_string();
+                    // Inherit is the reset action for the compact style rows.
+                    let modified = !custom && fl::get_key(text, &style_key(i)).is_some();
+                    let room = r.right() - x - if modified { 66.0 } else { 0.0 };
+                    let ideal: f32 = choices.iter().map(|choice| ui.c.text_width(Font::new(12), choice) + 19.0).sum();
+                    let scale = (room / ideal.max(1.0)).min(1.0);
                     for &choice in choices {
-                        let w = ui.c.text_width(Font::new(12), choice).ceil() + 16.0;
+                        let w = ((ui.c.text_width(Font::new(12), choice) + 19.0) * scale - 3.0).max(10.0);
                         let b = Rect::new(x, control.y, w, control.h);
                         button(
                             ui,
@@ -708,9 +1013,22 @@ pub fn paint(ui: &mut Ui, s: &State, row: Row, r: Rect) {
                         );
                         x += w + 3.0;
                     }
+                    if modified {
+                        button(ui, Rect::new(x + 3.0, control.y, 58.0, control.h),
+                            Hit::ResetStyle(i), "Reset", "Use the inherited style", false);
+                    }
                 }
                 Values::Number(_) => {
-                    field(ui, control, session, FieldFor::Number(i), text);
+                    if let Some(session) = session {
+                        field(ui, control, session, FieldFor::Number(i), text);
+                    } else {
+                        let hot = ui.hit(control, Action::Settings(SAct::ThemeEditor(Hit::Field(FieldFor::Number(i)))), "Click to edit");
+                        ui.c.fill_rrect(control, 3.0, ui.t.sunken);
+                        settings::cell_text(ui, control, &value_label(t, FieldFor::Number(i), text), None, hot);
+                    }
+                    if def.key.starts_with("blend-") || style_section(def.key)==DETAILS {
+                        tools::slider(ui,r,i,text);
+                    }
                     if fl::get_key(text, &style_key(i)).is_some() {
                         button(
                             ui,
@@ -725,9 +1043,10 @@ pub fn paint(ui: &mut Ui, s: &State, row: Row, r: Rect) {
             }
         }
         Row::Reset(group) => {
-            if Palette::NAMES
-                .iter()
-                .any(|key| color_section(key) == group && fl::get_key(text, &color_key(key)).is_some())
+            if tools::visible(s) { tools::area(ui, s, r, group); }
+            if Palette::NAMES.iter().any(|key| color_section(key) == group &&
+                (fl::get_key(text, &color_key(key)).is_some() || fl::get_key(text, &tools::lock_key(key)).is_some()))
+                || (group == TYPE && fl::get_key(text, crate::theme_identity::FONT).is_some())
                 || STYLES.iter().enumerate().any(|(i, def)| style_section(def.key) == group && fl::get_key(text, &style_key(i)).is_some())
             {
                 button(
@@ -810,20 +1129,105 @@ fn preview(ui: &mut Ui, r: Rect) {
     );
 }
 
+fn area_preview(ui: &mut Ui, area: Area, r: Rect) {
+    let t = ui.theme_preview.unwrap_or(ui.t);
+    let panel = Rect::new(r.x, r.y + 5.0, r.w - 2.0, 58.0);
+    let (face, header) = match area {
+        Area::Mixer => {
+            let strip = if ui.mixer_finish == crate::views::mixer::Finish::CleanModern
+                && ui.mixer_skin.uses(Part::Panel) {
+                ui.mixer_skin.palette(t).skin_panel_face
+            } else {
+                t.mixer_strip
+            };
+            (t.mixer_bg, strip)
+        },
+        Area::Playlist => (t.grid, t.track_header),
+        Area::Piano => (t.pr_row, t.pr_row_black),
+        Area::Rack => (t.rack_inset, t.rack_row_box),
+        Area::Toolbar => (t.toolbar, t.button),
+        _ => (t.workspace, t.window_title),
+    };
+    ui.c.fill_rrect(panel, 4.0, face);
+    match area {
+        Area::Mixer => {
+            let separator = ui.mixer_separator_color.unwrap_or(t.mixer_separator);
+            for i in 0..7 {
+                let x = panel.x + 8.0 + i as f32 * 46.0;
+                let track = Rect::new(x, panel.y + 5.0, 36.0, 48.0);
+                ui.c.fill_rrect(track, 3.0, header);
+                ui.c.fill_rect(Rect::new(track.right() + 2.0, track.y, 5.0, track.h), separator);
+                ui.c.text_center(Font::new(12), Rect::new(x, track.y, track.w, 16.0),
+                    os_theme::chrome::Chrome::MixerNumber.or(t, t.text), &(i + 1).to_string());
+                ui.c.fill_rect(Rect::new(track.cx()-1.0, track.y + 20.0, 2.0, 21.0), t.mixer_strip_dark);
+                ui.c.fill_rrect(Rect::new(track.cx()-6.0, track.y + 28.0, 12.0, 5.0), 2.0, t.fader_handle);
+            }
+        }
+        Area::Rack => {
+            for i in 0..2 {
+                let y = panel.y + 6.0 + i as f32 * 24.0;
+                let name = Rect::new(panel.x + 8.0, y, 126.0, 20.0);
+                let route = Rect::new(name.right() - 24.0, y + 2.0, 22.0, 16.0);
+                ui.c.fill_rrect(name, 3.0, t.name_button);
+                ui.c.text(Font::new(11), name.x + 7.0, y + 3.0, t.text, if i == 0 { "Channel 1" } else { "Channel 2" });
+                os_ui::kit::bordered(ui.c, route, 3.0, t.rack_control_border, header);
+                ui.c.text_center(Font::new(11), route, os_ui::kit::button_ink_on(header, t.text), &(i + 1).to_string());
+            }
+        }
+        Area::Playlist | Area::Piano => {
+            let fine = (area == Area::Playlist).then(|| crate::playlist_grid::Fine::load(t)).flatten();
+            let scale = ui.c.scale;
+            for i in 0..4 {
+                let y = panel.y + i as f32 * 14.0;
+                let h = Rect::new(panel.x, y + 1.0, 110.0, 13.0);
+                ui.c.fill_rrect(h, 2.0, header);
+                let label = if area == Area::Playlist { format!("Track {}", i + 1) } else { format!("C{}", 5 - i) };
+                ui.c.text(Font::new(11), h.x + 8.0, h.y, os_ui::kit::button_ink_on(header, t.text), &label);
+                if i % 2 == 1 {
+                    ui.c.fill_rect(Rect::new(h.right(), y, panel.right() - h.right(), 13.0),
+                        if area == Area::Playlist { t.grid_alt } else { t.pr_row_black });
+                }
+                if let Some(style) = fine {
+                    let width = style.track.width(scale);
+                    ui.c.fill_rect(Rect::new(h.right(), y + 14.0 - width, panel.right() - h.right(), width), style.track.color);
+                } else {
+                    ui.c.line(h.right(), y + 14.0, panel.right(), y + 14.0, 1.0, t.grid_gap);
+                }
+            }
+            for (i, x) in (132..(panel.w as usize)).step_by(40).enumerate() {
+                let x = panel.x + x as f32;
+                if let Some(style) = fine {
+                    let line = if i % 4 == 0 { style.bar } else { style.beat };
+                    ui.c.fill_rect(Rect::new(x, panel.y, line.width(scale), panel.h - 2.0), line.color);
+                } else {
+                    ui.c.line(x, panel.y, x, panel.bottom(), 1.0, t.grid_bar);
+                }
+            }
+        }
+        _ => {
+            for (i, label) in ["Play", "Record", "Settings"].into_iter().enumerate() {
+                let chip = Rect::new(panel.x + 10.0 + i as f32 * 82.0, panel.y + 14.0, 74.0, 30.0);
+                ui.c.fill_rrect(chip, 4.0, header);
+                ui.c.text_center(Font::new(12), chip, os_ui::kit::button_ink_on(header, t.text), label);
+            }
+        }
+    }
+}
+
 // Activate mixing deliberately, without reviving hidden overrides from an older
 // Default-based theme when the user edits just one icon.
 fn explicit_icon_mix(text: &str) -> String {
     let mut next = text.to_owned();
-    if fl::get_key(text, "LemonStudioStyle.icon-mixing") != Some("1")
-        && fl::get_key(text, "LemonStudioStyle.icon-family").and_then(|v| v.parse::<u8>().ok()).unwrap_or(0) == 0
+    if fl::get_key(text, "MLStudioStyle.icon-mixing") != Some("1")
+        && fl::get_key(text, "MLStudioStyle.icon-family").and_then(|v| v.parse::<u8>().ok()).unwrap_or(0) == 0
     {
         for role in 0..crate::icons::CHOICES.len() {
             for field in ["family", "color"] {
-                next = fl::remove_key(&next, &format!("LemonStudioStyle.icon-{role}-{field}"));
+                next = fl::remove_key(&next, &format!("MLStudioStyle.icon-{role}-{field}"));
             }
         }
     }
-    fl::set_key(&next, "LemonStudioStyle.icon-mixing", "1")
+    fl::set_key(&next, "MLStudioStyle.icon-mixing", "1")
 }
 
 fn paint_identity(ui: &mut Ui, s: &State, row: IdentityRow, r: Rect) {
@@ -877,6 +1281,7 @@ fn paint_identity(ui: &mut Ui, s: &State, row: IdentityRow, r: Rect) {
             let name = choice.checked_sub(1).map(crate::playlist_tools::cursor_pack_name).unwrap_or("Follow pack");
             let pack = crate::playlist_tools::resolved_cursor_pack(current, cursor);
             crate::playlist_tools::paint_cursor_sample(ui.c, cursor, pack,
+                crate::playlist_tools::clean_cursor::inherited(theme.style.graphite, &current, cursor),
                 Rect::new(r.x + 2.0, r.y + 4.0, 25.0, 25.0), current.cursor_color.unwrap_or(theme.glyph));
             ui.c.text_clip(Font::new(12), r.x + 32.0, r.y + 10.0, 145.0, ui.t.text, label);
             for (x, title, next) in [(185.0, "<", (choice + count - 1) % count), (350.0, ">", (choice + 1) % count)] {
@@ -892,22 +1297,22 @@ fn paint_identity(ui: &mut Ui, s: &State, row: IdentityRow, r: Rect) {
         IdentityRow::Appearance => {
             let Some(session) = s.settings.advanced_theme.as_ref() else { return };
             for (i, (label, key)) in [
-                ("Icon color", "LemonStudioStyle.icon-color"),
-                ("Cursor color", "LemonStudioStyle.cursor-color"),
-                ("Cursor size %", "LemonStudioStyle.cursor-size"),
+                ("Icon color", "MLStudioStyle.icon-color"),
+                ("Cursor color", "MLStudioStyle.cursor-color"),
+                ("Cursor size %", "MLStudioStyle.cursor-size"),
             ].into_iter().enumerate() {
                 let y = r.y + i as f32 * 32.0;
                 ui.c.text(Font::new(13), r.x, y + 7.0, ui.t.text, label);
-                if key == "LemonStudioStyle.icon-color" {
+                if key == "MLStudioStyle.icon-color" {
                     let at = Rect::new(r.x + 130.0, y, 150.0, 28.0);
                     button(ui, at, Hit::Identity(IdentityHit::IconColor(key)), "Choose color…", "Choose an icon color visually", false);
                     let color = current.icon_color.unwrap_or(theme.glyph);
                     ui.c.fill_rrect(Rect::new(at.x + 6.0, at.y + 7.0, 14.0, 14.0), 3.0, color);
                     button(ui, Rect::new(at.right() + 8.0, y, 105.0, 28.0),
                         Hit::Identity(IdentityHit::ResetIconColor(key)), "Pack color", "Restore the inherited icon color", false);
-                } else if key == "LemonStudioStyle.cursor-color" {
+                } else if key == "MLStudioStyle.cursor-color" {
                     let family = current.cursor_family.unwrap_or(current.icon_pack);
-                    let color = current.cursor_color.unwrap_or(Color::rgb(os_ui::icon_packs::get(family).tint));
+                    let color = current.cursor_color.unwrap_or_else(|| crate::playlist_tools::cursor_pack_color(family));
                     let b = Rect::new(r.x + 130.0, y, 150.0, 28.0);
                     button(ui, b, Hit::Identity(IdentityHit::CursorColor), "Choose color…", "Choose a cursor color visually", false);
                     ui.c.fill_rrect(Rect::new(b.x + 6.0, b.y + 7.0, 14.0, 14.0), 3.0, color);
@@ -934,11 +1339,12 @@ fn paint_identity(ui: &mut Ui, s: &State, row: IdentityRow, r: Rect) {
                 );
             }
         }
-        IdentityRow::Fonts => {
-            for (slot, title) in id::FONTS.into_iter().enumerate() {
+        IdentityRow::Fonts | IdentityRow::MoreFonts => {
+            let first = if matches!(row, IdentityRow::Fonts) { 0 } else { 5 };
+            for (slot, title) in id::FONTS.into_iter().enumerate().skip(first).take(5) {
                 if slot != 4 || name.is_some() {
                     add(
-                        slot,
+                        slot - first,
                         title,
                         IdentityHit::Font(slot as u8),
                         current.ui_font as usize == slot,
@@ -1011,6 +1417,7 @@ fn paint_identity(ui: &mut Ui, s: &State, row: IdentityRow, r: Rect) {
             for (i, cursor) in [crate::app::Cursor::Default, crate::app::Cursor::Playlist(crate::playlist::PlTool::Draw, crate::playlist_tools::GRAB)].into_iter().enumerate() {
                 let pack = crate::playlist_tools::resolved_cursor_pack(current, cursor);
                 crate::playlist_tools::paint_cursor_sample(ui.c, cursor, pack,
+                    crate::playlist_tools::clean_cursor::inherited(theme.style.graphite, &current, cursor),
                     Rect::new(cursor_area + 10.0 + i as f32 * 58.0, box_.y + 8.0, 28.0, 28.0),
                     current.cursor_color.unwrap_or(theme.glyph));
             }
@@ -1201,6 +1608,52 @@ fn paint_mixer(ui: &mut Ui, session: &Session, row: MixerRow, r: Rect) {
 }
 
 impl App {
+    pub(crate) fn reload_appearance_profile(&mut self) {
+        self.state.smooth_clean_strip = crate::prefs::index(&crate::prefs::SMOOTH_STRIP) == 0;
+        self.refresh_clean_colors();
+        self.state.neon_colors = crate::vintage::NeonColors::load();
+        self.state.aero_colors = crate::vintage::aero_palette();
+        self.state.synthwave.enabled = crate::prefs::check(&crate::prefs::SYNTHWAVE);
+        self.state.synthwave.sensitivity = crate::prefs::slider(&crate::prefs::SYNTHWAVE_SENSITIVITY) as u8;
+        os_theme::set_current(self.state.featured_palette().unwrap_or(&self.theme.colors));
+    }
+
+    pub(crate) fn select_appearance_area(&mut self, area: Area) {
+        self.picker_close();
+        let st = &mut self.state.settings;
+        st.appearance_area = area;
+        st.scroll = 0.0;
+        if let Some(edit) = &mut st.advanced_theme {
+            edit.query.set("");
+            edit.groups = groups("");
+            edit.target = None;
+            edit.identity = false;
+            edit.mixer_designer = None;
+        }
+        self.invalidate();
+    }
+
+    pub(crate) fn search_appearance(&mut self) {
+        self.start_theme_editor();
+        self.theme_editor_act(Hit::Field(FieldFor::Search));
+    }
+
+    pub(crate) fn open_appearance_target(&mut self, target: Target) {
+        self.open_settings(settings::THEME);
+        let (area, control) = target.location(self.state.neon_3036);
+        self.state.settings.appearance_area = area;
+        self.start_theme_editor();
+        let edit = self.state.settings.advanced_theme.as_mut().unwrap();
+        edit.mixer_designer = None;
+        edit.identity = false;
+        // A deep link pins one color instead of matching every description containing its name.
+        edit.target = Palette::NAMES.contains(&control).then_some(control);
+        edit.query.set(if edit.target.is_some() { "" } else { control });
+        edit.groups = groups(&edit.query.text);
+        self.state.settings.scroll = 0.0;
+        self.invalidate();
+    }
+
     pub(crate) fn open_insert_theme_editor(&mut self) {
         self.open_theme_section(INSERT_SECTION);
     }
@@ -1210,6 +1663,7 @@ impl App {
         let edit = self.state.settings.advanced_theme.as_mut().unwrap();
         edit.mixer_designer = None;
         edit.identity = false;
+        edit.target = None;
         edit.query.set(section);
         edit.groups = groups(section);
         self.state.settings.scroll = 0.0;
@@ -1222,16 +1676,20 @@ impl App {
         }
         self.state.settings.advanced_theme = Some(Session {
             original: self.theme.clone(),
+            tools: Default::default(),
             snapshot: self.snap_theme(),
             history: std::mem::take(&mut self.state.settings.history),
             query: Field::default(),
             groups: groups(""),
+            target: None,
             mixer_designer: None,
             identity: false,
             field: Field::default(),
             focus: None,
         });
-        self.state.settings.scroll = 0.0;
+        // Starting a live edit must keep the clicked control under the pointer.
+        // Navigation and explicit section shortcuts reset their own scroll position.
+        crate::settings_file::begin_appearance_preview(PROFILE_KEYS);
         self.invalidate();
     }
 
@@ -1242,19 +1700,28 @@ impl App {
         self.picker_close();
         self.state.settings.scroll = 0.0;
         self.state.settings.history = session.history;
-        if apply && self.state.fl_text != session.snapshot.text {
+        let portable_changed = self.state.fl_text != session.snapshot.text || self.design() != session.snapshot.design;
+        let profile_changed = appearance_profile() != session.snapshot.profile;
+        crate::settings_file::finish_appearance_preview(apply);
+        if apply && (portable_changed || profile_changed) {
+            if self.design() != session.snapshot.design { crate::app::save_design(self.design()); }
             self.theme_mark_snapshot(Step::Other, session.snapshot);
-            if let Some(text) = &mut self.state.fl_text {
-                *text = fl::set_key(text, VERSION_KEY, "1");
+            if portable_changed {
+                if let Some(text) = &mut self.state.fl_text {
+                    *text = fl::set_key(text, VERSION_KEY, "1");
+                    self.theme_store();
+                } else if let Some(dir) = crate::app::theme_dir() {
+                    let _ = std::fs::remove_file(dir.join("current.flstheme"));
+                }
             }
-            self.theme_store();
             self.state.message = Some("Theme changes applied".into());
         } else {
             self.theme = session.original;
             self.state.fl_text = session.snapshot.text;
             self.state.theme_base = session.snapshot.base;
-            os_theme::set_current(&self.theme.colors);
         }
+        if profile_changed { self.reload_appearance_profile(); }
+        else { os_theme::set_current(self.state.featured_palette().unwrap_or(&self.theme.colors)); }
         self.sync_preset();
         self.invalidate();
     }
@@ -1282,6 +1749,12 @@ impl App {
         {
             // A native theme.txt has no legacy text. Preserve the colors the user sees as the editable base.
             for &name in Palette::NAMES {
+                if name.starts_with("detail_") && !self.theme.colors.appearance.details.enabled(name) { continue; }
+                if appearance::note_group_edge(name).is_some_and(|(group, side)| {
+                    self.theme.colors.appearance.note_group_edges[side] & (1 << group) == 0
+                }) {
+                    continue;
+                }
                 text.push_str(&format!(
                     "{}={}\n",
                     color_key(name),
@@ -1299,7 +1772,15 @@ impl App {
         }
     }
 
+    pub(crate) fn edits_clean_modern_surface(&self, token: &str) -> bool {
+        use crate::views::mixer::Finish;
+        token == "mixer_strip" && self.state.featured_palette().is_none()
+            && Finish::current(self.theme.colors.appearance) == Finish::CleanModern
+    }
+
     pub(crate) fn theme_editor_act(&mut self, hit: Hit) {
+        self.start_theme_editor();
+        if let Hit::Tool(action) = hit { self.theme_tool(action); return; }
         if let Hit::Mixer(hit) = hit {
             self.mixer_designer_act(hit);
             return;
@@ -1333,14 +1814,24 @@ impl App {
                 return;
             }
             Hit::Color(token) => {
-                self.open_editor_swatch(token);
+                if let Some(color) = crate::piano_note_mode::gradient_color(&self.theme.colors, token) {
+                    self.open_editor_swatch_color(token, color);
+                } else {
+                    self.open_editor_swatch(token);
+                }
                 return;
             }
             Hit::Choice(i, "Inherit") | Hit::ResetStyle(i) => fl::remove_key(&text, &style_key(i)),
             Hit::Choice(i, value) => fl::set_key(&text, &style_key(i), value),
-            Hit::ResetColor(token) => fl::remove_key(&text, &color_key(token)),
-            Hit::Mixer(_) | Hit::Identity(_) => unreachable!("Designer hits dispatched above"),
+            Hit::ResetColor(token) if self.edits_clean_modern_surface(token) => {
+                mixer_skin::reset_clean_modern_surface(&text)
+            }
+            Hit::ResetColor(token) => fl::remove_key(&fl::remove_key(&text, &tools::lock_key(token)), &color_key(token)),
+            Hit::Tool(_) | Hit::Mixer(_) | Hit::Identity(_) => unreachable!("Designer hits dispatched above"),
             Hit::ResetGroup(group) => {
+                let text = Palette::NAMES.iter().filter(|key| color_section(key) == group)
+                    .fold(text, |text, token| fl::remove_key(&text, &tools::lock_key(token)));
+                let text = if group == TYPE { fl::remove_key(&text, crate::theme_identity::FONT) } else { text };
                 let text = Palette::NAMES.iter().filter(|key| color_section(key) == group)
                     .fold(text, |text, token| fl::remove_key(&text, &color_key(token)));
                 STYLES.iter().enumerate().filter(|(_, def)| style_section(def.key) == group)
@@ -1401,7 +1892,12 @@ impl App {
                         let Values::Number(max) = STYLES[i].values else {
                             return true;
                         };
-                        let min = if STYLES[i].key.ends_with("-record-size") { 6.0 } else { 0.0 };
+                        let min = match STYLES[i].key {
+                            "ghost-width" => 0.5,
+                            "piano-head-width" | "playlist-head-width" => 1.,
+                            key if key.ends_with("-record-size") => 6.,
+                            _ => 0.
+                        };
                         let Some(n) = input
                             .parse::<f32>()
                             .ok()
@@ -1421,15 +1917,12 @@ impl App {
                 } else {
                     &mut edit.field
                 };
-                if field.len() < 128
-                    || !matches!(key, Key::Character(_) | Key::Named(NamedKey::Space))
-                    || field.all
-                    || ctrl
-                {
-                    field.key(key, ctrl, alt);
-                }
+                field.key_limited(key, ctrl, alt, self.shift, 128);
                 if kind == FieldFor::Search {
                     edit.groups = groups(&edit.query.text);
+                    edit.target = None;
+                    edit.mixer_designer = None;
+                    edit.identity = false;
                     st.scroll = 0.0;
                 }
             }
@@ -1502,8 +1995,7 @@ impl App {
             }
             MixerHit::Enabled(on) => Some(mixer_skin::enable(&text, scope, on)),
             MixerHit::Color(key) => {
-                let color =
-                    mixer_skin::color(&text, scope, key).or_else(|| self.theme.colors.get(key));
+                let color = self.mixer_skin_color(scope, key);
                 if let Some(color) = color {
                     self.open_editor_swatch_color(key, color);
                 }
@@ -1567,11 +2059,11 @@ impl App {
             IdentityHit::CursorColor => {
                 let appearance = self.theme.colors.appearance;
                 let family = appearance.cursor_family.unwrap_or(appearance.icon_pack);
-                let color = appearance.cursor_color.unwrap_or(Color::rgb(os_ui::icon_packs::get(family).tint));
-                self.open_editor_swatch_color("LemonStudioStyle.cursor-color", color);
+                let color = appearance.cursor_color.unwrap_or_else(|| crate::playlist_tools::cursor_pack_color(family));
+                self.open_editor_swatch_color("MLStudioStyle.cursor-color", color);
                 return;
             }
-            IdentityHit::ResetCursorColor => fl::remove_key(&text, "LemonStudioStyle.cursor-color"),
+            IdentityHit::ResetCursorColor => fl::remove_key(&text, "MLStudioStyle.cursor-color"),
             IdentityHit::IconColor(key) => {
                 let color = fl::get_key(&text, key).and_then(|value| Color::parse(&value))
                     .or(self.theme.colors.appearance.icon_color).unwrap_or(self.theme.colors.glyph);
@@ -1579,36 +2071,36 @@ impl App {
                 return;
             }
             IdentityHit::ResetIconColor(key) => fl::remove_key(&text, key),
-            IdentityHit::FollowIcons => fl::remove_key(&text, "LemonStudioStyle.cursor-family"),
+            IdentityHit::FollowIcons => fl::remove_key(&text, "MLStudioStyle.cursor-family"),
             IdentityHit::IconFamily(role, family) => {
-                let key = format!("LemonStudioStyle.icon-{role}-family");
+                let key = format!("MLStudioStyle.icon-{role}-family");
                 let text = explicit_icon_mix(&text);
                 if family == 0 { fl::remove_key(&text, &key) } else { fl::set_key(&text, &key, &family.to_string()) }
             }
             IdentityHit::CursorFamily(role, family) => {
-                let key = format!("LemonStudioStyle.cursor-{role}-family");
+                let key = format!("MLStudioStyle.cursor-{role}-family");
                 if family == 0 { fl::remove_key(&text, &key) } else { fl::set_key(&text, &key, &family.to_string()) }
             }
             IdentityHit::ResetArtwork => {
                 let mut next = text.clone();
                 for key in ["icon-family", "icon-mixing", "icon-color", "cursor-family", "cursor-color", "cursor-size"] {
-                    next = fl::remove_key(&next, &format!("LemonStudioStyle.{key}"));
+                    next = fl::remove_key(&next, &format!("MLStudioStyle.{key}"));
                 }
                 for role in 0..crate::icons::CHOICES.len() {
                     for field in ["family", "color"] {
-                        next = fl::remove_key(&next, &format!("LemonStudioStyle.icon-{role}-{field}"));
+                        next = fl::remove_key(&next, &format!("MLStudioStyle.icon-{role}-{field}"));
                     }
                 }
                 for role in 0..crate::playlist_tools::CURSOR_CHOICES.len() {
-                    next = fl::remove_key(&next, &format!("LemonStudioStyle.cursor-{role}-family"));
+                    next = fl::remove_key(&next, &format!("MLStudioStyle.cursor-{role}-family"));
                 }
                 next
             }
-            IdentityHit::CursorPack(pack) => fl::set_key(&text, "LemonStudioStyle.cursor-family", &pack.to_string()),
+            IdentityHit::CursorPack(pack) => fl::set_key(&text, "MLStudioStyle.cursor-family", &pack.to_string()),
             IdentityHit::Pack(0) => fl::remove_key(&text, id::ICON),
             IdentityHit::Pack(pack) => fl::set_key(&text, id::ICON, &pack.to_string()),
             IdentityHit::Font(4) if fl::get_key(&text, id::DATA).is_none() => return,
-            IdentityHit::Font(font) => fl::set_key(&text, id::FONT, &font.min(4).to_string()),
+            IdentityHit::Font(font) => fl::set_key(&text, id::FONT, &font.min((id::FONTS.len() - 1) as u8).to_string()),
             IdentityHit::Import => {
                 self.file_dialog(
                     FileDlg::new(Mode::Open, "Import UI font", "UI font", Then::ThemeFont)
@@ -1689,7 +2181,9 @@ impl App {
         } else {
             fl::remove_key(&text, "BackPicFilename")
         };
+        let next = fl::set_key(&next, VERSION_KEY, "1");
         self.apply_editor_text(next);
+        self.theme_store();
     }
 
     pub(crate) fn export_theme(&mut self, path: &Path) {
@@ -1711,6 +2205,8 @@ impl App {
 
 /// A portable wallpaper sits next to the exported theme. Existing images are never overwritten.
 fn write_export(path: &Path, text: &str, wallpaper: Option<&str>) -> std::io::Result<bool> {
+    let branded = fl::rebrand_keys(text);
+    let text = branded.as_str();
     use std::{fs, io};
     let Some(name) = wallpaper else {
         fs::write(path, text)?;

@@ -43,6 +43,9 @@ impl Default for Midi {
     }
 }
 impl Midi {
+    pub fn pedal_down(&self, channel: usize) -> bool {
+        matches!(self.cc[channel][64], 64..=127)
+    }
     pub fn release(&mut self) {
         self.notes = [[0;128];16]; self.released = [0;16];
         self.poly = [[255;128];16];
@@ -136,10 +139,18 @@ mod tests {
     }
 }
 
-#[derive(Default)]
 pub(super) struct State {
     pub midi: Midi,
-    pub outputs: [Smooth; 16],
+    pub outputs: [Smooth; 1 + crate::instrument::MAX_INSTRUMENT_AUX_OUTPUTS],
+}
+
+impl Default for State {
+    fn default() -> Self {
+        Self {
+            midi: Midi::default(),
+            outputs: [Smooth::default(); 1 + crate::instrument::MAX_INSTRUMENT_AUX_OUTPUTS],
+        }
+    }
 }
 
 impl Engine {

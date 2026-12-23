@@ -4,18 +4,18 @@
 
 //! `cargo run -p bundle-app [-- --install]` (macOS): builds Lemon Studio in release mode and writes
 //! `<target>/bundled/ML Studio.app`: the program, its icon and an `Info.plist` that lets the Finder open `.flp`
-//! projects with it. `tools/logo/macos-icon.sh` generates `assets/lemonstudio.icns` from the ML Studio emblem.
+//! projects with it. `tools/logo/macos-icon.sh` generates `assets/ml-studio.icns` from the ML Studio emblem.
 //! `Assets.car` stays in the signed bundle layout so existing updaters accept it. The bundle is signed ad hoc, as Apple
 //! silicon requires of any program it runs. `--install` copies it to `~/Applications`.
 //!
-//! The macOS counterpart of Linux's desktop entry (`crates/os-app/assets/lemonstudio.desktop`).
+//! The macOS counterpart of Linux's desktop entry (`crates/os-app/assets/ml-studio.desktop`).
 
 use std::path::PathBuf;
 use std::process::Command;
 
 const NAME: &str = "ML Studio";
-const EXE: &str = "lemonstudio";
-const IDENTIFIER: &str = "io.github.itsalphaneon.lemonstudio";
+const EXE: &str = "ml-studio";
+const IDENTIFIER: &str = "de.michaellane.mlstudio";
 
 fn main() {
     if !cfg!(target_os = "macos") {
@@ -27,16 +27,18 @@ fn main() {
     let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| root.join("target"));
     let target = if target.is_relative() { root.join(target) } else { target };
     let app_target = std::env::var("LEMON_APP_TARGET").ok();
-    let target_args: Vec<&str> = app_target.as_deref().map(|t|vec!["--target",t]).unwrap_or_default();
-    let ok = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
-        .args(["build", "--locked", "--release", "--bin", EXE, "-p", "os-app"])
-        .args(&target_args)
-        .current_dir(&root)
-        .env("CARGO_TARGET_DIR", &target)
-        .status()
-        .expect("cargo")
-        .success();
-    assert!(ok, "build of os-app failed");
+    if !std::env::args().any(|arg| arg == "--prebuilt") {
+        let target_args: Vec<&str> = app_target.as_deref().map(|t|vec!["--target",t]).unwrap_or_default();
+        let ok = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
+            .args(["build", "--locked", "--release", "--bin", EXE, "-p", "os-app"])
+            .args(&target_args)
+            .current_dir(&root)
+            .env("CARGO_TARGET_DIR", &target)
+            .status()
+            .expect("cargo")
+            .success();
+        assert!(ok, "build of os-app failed");
+    }
 
     let app = target.join("bundled").join(format!("{NAME}.app"));
     if app.exists() {
@@ -73,7 +75,7 @@ fn run(cmd: &mut Command, what: &str) {
 }
 
 fn info_plist() -> String {
-    let version = env!("CARGO_PKG_VERSION");
+    let version = include_str!("../../../packaging/product-version.txt").trim();
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -116,6 +118,7 @@ fn info_plist() -> String {
 			<string>Alternate</string>
 			<key>CFBundleTypeExtensions</key>
 			<array>
+				<string>mls</string>
 				<string>lmn</string>
 				<string>flp</string>
 			</array>

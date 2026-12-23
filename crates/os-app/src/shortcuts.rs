@@ -135,12 +135,29 @@ pub const COMMANDS:&[(&str,&str,&str)]=&[
     ("playlist","Playlist","F5"),("rack","Channel rack","F6"),("piano","Piano roll","F7"),("mixer","Mixer","F9"),
     ("metronome","Metronome","Ctrl+M"),("typing","Typing piano keyboard","Ctrl+T"),
     ("maximize_focused","Maximize / restore focused editor","Enter"),
+    ("global_snap","Toggle global snap",""), ("follow_playhead","Toggle follow playhead",""),
+    ("quantize_selection","Quick quantize selection to global grid",""), ("open_melodyne","Open selected audio clip in Melodyne",""),
+    ("toggle_song_pattern", "Switch Song / Pattern mode", "Shift+L"),
+    ("snap_line", "Snap: Line (focused editor)", ""),
+    ("snap_cell", "Snap: Cell (focused editor)", ""),
+    ("snap_none", "Snap: none (focused editor)", ""),
+    ("snap_sixth_step", "Snap: 1/6 step (focused editor)", ""),
+    ("snap_quarter_step", "Snap: 1/4 step (focused editor)", ""),
+    ("snap_third_step", "Snap: 1/3 step (focused editor)", ""),
+    ("snap_half_step", "Snap: 1/2 step (focused editor)", ""),
+    ("snap_step", "Snap: Step (focused editor)", ""),
+    ("snap_sixth_beat", "Snap: 1/6 beat (focused editor)", ""),
+    ("snap_quarter_beat", "Snap: 1/4 beat (focused editor)", ""),
+    ("snap_third_beat", "Snap: 1/3 beat (focused editor)", ""),
+    ("snap_half_beat", "Snap: 1/2 beat (focused editor)", ""),
+    ("snap_beat", "Snap: Beat (focused editor)", ""),
+    ("snap_bar", "Snap: Bar (focused editor)", ""),
 ];
 pub const COMMAND_PAGE:usize=8;
 pub fn chord(key:&winit::keyboard::Key,ctrl:bool,alt:bool,shift:bool)->Option<String>{
     use winit::keyboard::{Key,NamedKey as N};
     let name=match key {
-        Key::Character(c) if c.chars().count()==1 && (ctrl||alt)=>c.to_uppercase(),
+        Key::Character(c) if c.chars().count()==1 && (ctrl||alt||c.chars().all(|c| c.is_ascii_alphabetic()))=>c.to_uppercase(),
         Key::Named(N::Space)=>"Space".into(),
         Key::Named(N::Enter)=>"Enter".into(),
         Key::Named(n @ (N::F2|N::F3|N::F4|N::F5|N::F6|N::F7|N::F9|N::F10|N::F11|N::F12))=>format!("{n:?}"),
@@ -159,17 +176,33 @@ impl Form {
             if !value.is_empty() && self.bindings.iter().enumerate().any(|(j,v)|j!=i&&v==&value) {
                 self.notice="Already assigned. Clear that command first.".into();
             }else {self.bindings[i]=value;self.capture=None;self.notice="Apply to keep your shortcuts.".into();}
-        }else{self.notice="Use Ctrl/Alt + a letter, Space, Enter, or a function key (F8 reserved).".into();}
+        }else{self.notice="Use a letter, Space, Enter or a function key, with optional modifiers (F8 reserved).".into();}
         true
     }
 }
+// Explicitly assigned single letters take precedence over typing-piano notes.
+pub(crate) fn assigned_letter(app: &App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> bool {
+    if ctrl || alt || app.shift || !crate::input_bindings::available(app) { return false; }
+    let winit::keyboard::Key::Character(letter) = key else { return false };
+    if letter.len() != 1 || !letter.as_bytes()[0].is_ascii_alphabetic() { return false; }
+    COMMANDS.iter().any(|(id, _, default)| command_binding(id, default).eq_ignore_ascii_case(letter))
+}
 pub fn command_key(app:&mut App,key:&winit::keyboard::Key,ctrl:bool,alt:bool)->bool {
     let Some(key)=chord(key,ctrl,alt,app.shift) else{return false};
-    let bindings:Vec<_>=COMMANDS.iter().map(|(id,_,d)|prefs::text(&format!("command_key_{id}")).unwrap_or_else(||d.to_string())).collect();
-    let Some(i)=bindings.iter().position(|v|!v.is_empty()&&v==&key) else {
+    let bindings:Vec<_>=COMMANDS.iter().map(|(id,_,d)| command_binding(id,d)).collect();
+    let Some(i)=bindings.iter().position(|v|!v.is_empty()&&v!="-"&&v==&key) else {
         // A reassigned default must not fall through to its former hardcoded action.
         return COMMANDS.iter().enumerate().any(|(i,(_,_,d))|*d==key&&bindings[i]!=*d);
     };
+    run_command(app, i);
+    true
+}
+
+pub(crate) fn command_binding(id: &str, default: &str) -> String {
+    prefs::text(&format!("command_key_{id}")).unwrap_or_else(|| default.to_owned())
+}
+
+pub(crate) fn run_command(app: &mut App, i: usize) {
     use crate::views::menus;
     match i {
         0=>app.act(if app.transport.playing(){Action::Stop}else{Action::Play}),
@@ -180,13 +213,43 @@ pub fn command_key(app:&mut App,key:&winit::keyboard::Key,ctrl:bool,alt:bool)->b
         5=>app.undo_key(false),
         6=>{let m=crate::history::ctrl_shift_z(&mut app.state);app.say(m);},
         7=>app.act(Action::ToggleWin(Win::Playlist)),8=>app.act(Action::ToggleWin(Win::ChannelRack)),
-        9=>app.act(Action::ToggleWin(Win::PianoRoll)),10=>app.act(Action::ToggleWin(Win::Mixer)),
+        9=>app.act(Action::ToggleWin(Win::PianoRoll)),10=>if app.state.shown(Win::Mixer) { app.state.hide(Win::Mixer); } else { app.act(Action::ToggleWin(Win::Mixer)); },
         11=>app.act(Action::Metronome),12=>app.act(Action::Typing),
         13=>if !app.state.no_focus && let Some(&win)=app.state.z.last() && win.slot().is_some() {app.act(Action::MaxWin(win));},
-        _=>{}
+        14=>app.act(Action::GlobalSnapToggle),
+        15=>app.act(Action::AutoScroll),
+        16=>{
+            let s = &mut app.state;
+            let grid = s.global_snap.now;
+            let unit = grid.ticks(u32::from(s.project.ppq.max(1)), s.playlist_bar_w);
+            let message = if grid == crate::playlist::Snap::None {
+                "Choose a global snap grid before quantizing.".into()
+            } else { match s.z.last() {
+                Some(Win::Playlist) if !s.playlist.sel.is_empty() => crate::playlist::quantize_to(s,grid,unit),
+                Some(Win::PianoRoll) if !s.piano.selection(s.pattern, crate::piano::channel(s)).is_empty() => {
+                    let detail=crate::detailed_grid::Grid::new(grid,s.global_snap.swing,0,s.project.ppq.into(),unit);
+                    let changed = crate::piano_tools::apply_as(s, |_, notes| notes.into_iter()
+                        .map(|mut n| if let Some(d)=detail{n.position=d.snap(n.position.into(),false);n}else{crate::piano_tools::quantize(n, unit, 1., true)}).collect(), Some("Quantize selected notes"));
+                    if changed { "Quantized selected notes".into() } else { "Selected notes are on the grid".into() }
+                },
+                _ => "Select clips in the Playlist or notes in the Piano Roll.".into(),
+            }};
+            app.say(message);
+        }
+        17=>if let Some(message) = crate::ara::selected_melodyne(app) { app.say(message); },
+        18 => app.act(Action::PatSong(!app.state.song_mode)),
+        _=>{
+            let Some(snap) = i.checked_sub(19).and_then(|offset| crate::playlist::Snap::MENU.get(offset)).copied() else { return };
+            let snap = crate::snap::EditorSnap::Grid(snap);
+            let command = match app.state.z.last() {
+                Some(Win::PianoRoll) => crate::playlist::Cmd::Piano(crate::piano_tools::NCmd::Snap(snap)),
+                Some(Win::Playlist) => crate::playlist::Cmd::Snap(snap),
+                _ => { app.say("Focus the Playlist or Piano Roll to choose its snap grid".into()); return; }
+            };
+            if let Some(message) = crate::playlist::run(app, command) { app.say(message); }
+        }
     }
     app.invalidate();
-    true
 }
 
 /// What an F8 key runs.
@@ -259,6 +322,9 @@ impl App {
     pub(crate) fn shortcuts_closed(&mut self, form: &Form, apply: bool) {
         if apply {
             form.apply();
+            if self.state.settings.tab == crate::views::settings::CONTROLS {
+                self.state.settings.input_editor.open();
+            }
             self.state.message = Some("Shortcuts applied".into());
         }
         self.state.settings.open = true;
@@ -289,6 +355,35 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn direct_snap_shortcuts_follow_editor_focus_and_keep_custom_bindings() {
+        use crate::playlist::Snap;
+        use crate::snap::EditorSnap;
+        use winit::keyboard::Key;
+        let mut app = App::new(None);
+        app.state.project = crate::app::test_project();
+        app.state.startup_layout_pending = false;
+        let i = COMMANDS.iter().position(|(id, _, _)| *id == "snap_third_step").expect("direct snap choice in Controls");
+        prefs::set_text("command_key_snap_third_step", "Ctrl+Alt+3");
+        prefs::set_text("command_key_play", "Ctrl+Alt+P");
+        let original = app.state.project.clone();
+        let global = app.state.global_snap.now;
+        app.state.z = vec![Win::PianoRoll];
+        app.key(&Key::Character("3".into()), true, true);
+        assert_eq!(app.state.piano.snap, EditorSnap::Grid(Snap::ThirdStep));
+        assert_eq!(crate::piano_snap::unit(&app.state), Some(8));
+        app.state.z = vec![Win::Playlist];
+        app.key(&Key::Character("3".into()), true, true);
+        assert_eq!(app.state.playlist.snap, EditorSnap::Grid(Snap::ThirdStep));
+        assert_eq!(app.state.global_snap.now, global);
+        assert_eq!(app.state.project, original);
+        assert_eq!(Form::applied().bindings[i], "Ctrl+Alt+3");
+        assert_eq!(command_binding("play", "Space"), "Ctrl+Alt+P");
+        prefs::set_text("command_key_snap_line", "-");
+        assert!(!command_key(&mut app, &Key::Character("-".into()), false, false),
+            "a cleared shortcut must not capture the minus key");
+    }
     use crate::app::Action;
     use crate::dialog::DHit;
     use crate::views::settings::{self, SAct};
@@ -426,9 +521,13 @@ mod tests {
         app.paint(&mut c, None);
         let button = hit_rect(&app, &Action::Settings(SAct::Button(settings::MANAGE_SHORTCUTS)));
         click(&mut app, &mut c, button);
+        assert_eq!(app.state.settings.tab, settings::CONTROLS);
+        let legacy = || Action::Settings(SAct::InputBindings(crate::input_bindings::Edit::LegacyShortcuts));
+        app.act(legacy());
         assert!(!app.state.settings.open, "the settings window closes");
         assert_eq!(form(&app), &Form::applied());
         // Toggle browser to F8 (a swap), then Apply: kept, the window closes, settings come back.
+        app.paint(&mut c, None);
         pick(&mut app, &mut c, 0, 0);
         assert_eq!((form(&app).text(0), form(&app).text(1)), ("F8", "Alt+F8"));
         assert_eq!(prefs::choice(&TOGGLE_BROWSER), "Alt+F8", "nothing applied yet");
@@ -437,9 +536,8 @@ mod tests {
         assert!(app.state.dialogs.is_empty() && app.state.settings.open);
         assert_eq!((prefs::choice(&TOGGLE_BROWSER), prefs::choice(&TOGGLE_PLUGIN_PICKER)), ("F8", "Alt+F8"));
         // Again: Reset all puts the defaults in the form only; the × drops it, the applied keys stay.
+        app.act(legacy());
         app.paint(&mut c, None);
-        let button = hit_rect(&app, &Action::Settings(SAct::Button(settings::MANAGE_SHORTCUTS)));
-        click(&mut app, &mut c, button);
         assert_eq!(form(&app).text(0), "F8", "the window shows the applied keys");
         let reset = hit_rect(&app, &Action::Dlg(DHit::ResetAll));
         click(&mut app, &mut c, reset);

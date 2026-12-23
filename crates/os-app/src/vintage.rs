@@ -3,7 +3,127 @@
 use os_ui::{Canvas, Color, Font, Rect};
 
 pub const LABEL: &str = "FL Studio 2005";
+pub const GRAPHITE_LABEL: &str = "ML Clean";
+pub const AERO_LABEL: &str = "ML Aero";
+pub const AERO_VISIBILITY: &str = "visible_fl_aero";
+const AERO_KEY: &str = "appearance_fl_aero";
+pub const AERO_ACCENT: &str = "ML Aero accent color";
+pub const AERO_ACCENT_KEY: &str = "appearance_ml_aero_accent";
+pub const AERO_ACCENT_VISIBLE: &str = "visible_ml_aero_accent";
+
+pub(crate) fn aero_palette() -> std::sync::Arc<os_theme::Palette> {
+    let accent = crate::settings_file::get(AERO_ACCENT_KEY)
+        .and_then(|hex| Color::parse(&hex))
+        .unwrap_or(os_theme::fl_aero::SWITCH);
+    std::sync::Arc::new(os_theme::fl_aero::with_accent(accent))
+}
+pub const CLEAR_LABEL: &str = "ML Clear";
+pub const CLEAR_VISIBILITY: &str = "visible_ml_clear";
+const CLEAR_KEY: &str = "appearance_ml_clear";
+pub const SMOOTH_LABEL: &str = "ML Smooth";
+pub const SMOOTH_VISIBILITY: &str = "visible_ml_smooth";
+const SMOOTH_KEY: &str = "appearance_ml_smooth";
+pub const GRAPHITE_KEY: &str = "appearance_ml_studio_graphite";
+pub const GRAPHITE_VISIBILITY: &str = "visible_ml_studio_graphite";
+pub const NEON_LABEL: &str = "ML Studio 3036";
+pub const NEON_VISIBILITY: &str = "visible_ml_studio_3036";
+pub const INK_LABELS: [&str;3]=["Accent", "Structure", "Highlights"];
+pub const INKS_VISIBILITY: &str="visible_3036_main_colors";
+pub const EDITORS_VISIBILITY: &str = "visible_3036_stock_editors";
+pub const BACKGROUND_VISIBILITY: &str = "visible_3036_backgrounds";
+pub const BACKGROUND_TINT: &str = "Background tint";
+pub const RESET_BACKGROUNDS: &str = "Reset backgrounds";
+pub const TINT_KEY: &str = "appearance_3036_background_tint";
+pub const BACKGROUND_PRESETS: [(&str, Color); 4] = [
+    ("Soft plum", Color::rgb(0x59385e)), ("Graphite", Color::rgb(0x48484b)),
+    ("Petrol", Color::rgb(0x2a5e58)), ("Espresso", Color::rgb(0x654935)),
+];
+pub(crate) const STEP_COLORS: [(&str, &str); 2] = [
+    ("Even steps", "appearance_3036_step_even"),
+    ("Odd steps", "appearance_3036_step_odd"),
+];
+
+pub(crate) fn step_key(label: &str) -> Option<&'static str> {
+    STEP_COLORS.iter().find_map(|&(name, key)| (name == label).then_some(key))
+}
+
+pub(crate) const INKS_KEY:&str="appearance_3036_main_colors";
+#[derive(Clone)]
+pub struct NeonColors {
+    pub inks: [Color;3],
+    pub palette: std::sync::Arc<os_theme::Palette>,
+}
+impl NeonColors {
+    pub fn load() -> Self {
+        let mut inks=os_theme::design::NEON_INKS;
+        if let Some(saved)=crate::settings_file::get(INKS_KEY) {
+            for (ink,hex) in inks.iter_mut().zip(saved.split_whitespace()) {
+                if let Some(c)=Color::parse(hex) {*ink=c;}
+            }
+        }
+        Self::new(inks)
+    }
+    fn new(inks:[Color;3])->Self {
+        let mut palette = os_theme::design::neon_with_inks(inks);
+        for (color, (_, key)) in [&mut palette.step_a, &mut palette.step_b].into_iter().zip(STEP_COLORS) {
+            if let Some(value) = crate::settings_file::get(key).and_then(|hex| Color::parse(&hex)) {
+                *color = value;
+            }
+        }
+        let background = os_theme::design::NeonBackground {
+            tint: crate::settings_file::get(TINT_KEY).and_then(|hex| Color::parse(&hex)),
+            brightness: crate::prefs::slider(&crate::prefs::BACKGROUND_LIGHT) as u8,
+            headers: crate::prefs::slider(&crate::prefs::HEADER_LIGHT) as u8,
+        };
+        palette.style.background = background;
+        if crate::workspace_visibility::shown(EDITORS_VISIBILITY) {
+            let light = crate::prefs::NeonLight::for_theme(true);
+            palette.style.stock_editor = Some(os_theme::design::StockEditorLook {
+                inks, glow: light.strength, spread: light.spread, background,
+            });
+        }
+        for face in [&mut palette.playlist_bar_face, &mut palette.window_title_float,
+                     &mut palette.ruler, &mut palette.toolbar, &mut palette.track_header] {
+            *face = background.header(*face);
+        }
+        Self { inks, palette: std::sync::Arc::new(palette) }
+    }
+    pub fn refresh_background(&mut self) {
+        *self = Self::new(self.inks);
+    }
+    pub fn store(&mut self, inks:[Color;3]) {
+        if self.inks==inks {return;}
+        let values=inks.map(|c|format!("#{:02x}{:02x}{:02x}",c.r,c.g,c.b));
+        crate::settings_file::write(INKS_KEY,&values.join(" "));
+        *self=Self::new(inks);
+    }
+}
+pub const NEON_KEY: &str = "appearance_ml_studio_3036";
 const KEY: &str = "appearance_fl_studio_2005";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Featured { Standard, Vintage, Neon, Graphite, MlSmooth, MlClear, FlAero }
+
+impl Featured {
+    pub fn load() -> Self {
+        crate::settings_file::read(|s| {
+            if s.get(KEY) == Some("1") { Self::Vintage }
+            else if s.get(NEON_KEY) == Some("1") { Self::Neon }
+            else if s.get(AERO_KEY) == Some("1") { Self::FlAero }
+            else if s.get(CLEAR_KEY) == Some("1") { Self::MlClear }
+            else if s.get(SMOOTH_KEY) == Some("1") { Self::MlSmooth }
+            else if s.get(GRAPHITE_KEY) == Some("1") { Self::Graphite }
+            else { Self::Standard }
+        })
+    }
+
+    pub fn store(self) {
+        let options = [(KEY, Self::Vintage), (NEON_KEY, Self::Neon), (GRAPHITE_KEY, Self::Graphite), (SMOOTH_KEY, Self::MlSmooth), (CLEAR_KEY, Self::MlClear), (AERO_KEY, Self::FlAero)];
+        crate::settings_file::write_all(&options.map(|(key, value)| {
+            (key.into(), if self == value { "1".into() } else { "0".into() })
+        }));
+    }
+}
 
 pub fn enabled() -> bool {
     crate::settings_file::flag(KEY, false)
@@ -13,7 +133,7 @@ pub fn set_enabled(on: bool) {
     crate::settings_file::set_flag(KEY, on);
 }
 
-/// Title marquee advances in whole logical pixels and pauses at the start.
+/// A scrolling text line advances in whole logical pixels and pauses at the start.
 #[derive(Default)]
 pub struct TitleScroll {
     label: String,
@@ -35,11 +155,19 @@ impl TitleScroll {
     }
 
     pub fn changed(&self, now: std::time::Instant) -> bool {
-        self.offset(now) != self.painted
+        self.active() && self.offset(now) != self.painted
+    }
+
+    pub(crate) fn active(&self) -> bool {
+        self.start.is_some()
+    }
+
+    pub(crate) fn stop(&mut self) {
+        self.start = None;
     }
 
     pub fn paint(&mut self, label: &str, cycle_width: f32, now: std::time::Instant) -> f32 {
-        if self.label != label || self.cycle_width != cycle_width {
+        if !self.active() || self.label != label || self.cycle_width != cycle_width {
             self.label.clear();
             self.label.push_str(label);
             self.cycle_width = cycle_width;
@@ -48,6 +176,25 @@ impl TitleScroll {
         self.painted = self.offset(now);
         self.painted
     }
+}
+
+#[cfg(test)]
+#[test]
+fn text_scroll_pauses_loops_and_restarts_at_new_text() {
+    use std::time::{Duration, Instant};
+
+    let mut line = TitleScroll::default();
+    let now = Instant::now();
+    let label = "A longer line";
+    assert_eq!(line.paint(label, 240., now), 0.);
+    assert_eq!(line.paint(label, 240., now + Duration::from_millis(750)), 0.);
+    assert!(line.paint(label, 240., now + Duration::from_secs(2)) > 0.);
+    assert_eq!(line.paint(label, 240., now + Duration::from_secs(11)), 0.);
+    assert!(line.paint(label, 240., now + Duration::from_secs(13)) > 0.);
+    assert_eq!(line.paint("A replacement", 240., now + Duration::from_secs(13)), 0.);
+    line.stop();
+    assert!(!line.changed(now + Duration::from_secs(15)));
+    assert_eq!(line.paint("A replacement", 240., now + Duration::from_secs(15)), 0.);
 }
 
 pub fn clock(canvas: &mut Canvas, area: Rect, bar: u32, step: u32, tick: u32) {

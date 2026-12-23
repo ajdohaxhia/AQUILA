@@ -36,6 +36,10 @@ impl Read {
         self.last=out;out
     }
 }
+#[cfg(test)]
+pub(crate) static LAST_TRIM: AtomicU64 = AtomicU64::new(0);
+#[cfg(test)]
+pub(crate) static LAST_SHORTAGE: AtomicU64 = AtomicU64::new(0);
 pub struct Monitor {
     audible: AtomicBool,
     on: AtomicBool,
@@ -70,6 +74,10 @@ impl Monitor {
     pub fn on(&self) -> bool {
         self.on.load(Ordering::Acquire)
     }
+    pub(crate) fn full_duplex_asio(&self) -> bool {
+        self.on() && self.asio.load(Ordering::Relaxed)
+    }
+
     pub(crate) fn start(&self, track: u16, input: &Input) {
         self.on.store(false, Ordering::Release);
         // The UI can wait; neither audio callback nor engine waits for this lock.
@@ -101,7 +109,12 @@ impl Monitor {
     }
     #[cfg(test)]
     pub fn render(&self, output_rate: u32, tracks: &mut [Vec<f32>]) { self.render_owned(output_rate,tracks,0); }
-    fn render_owned(&self, output_rate: u32, tracks: &mut [Vec<f32>], owner:u64) {
+    #[cfg(test)]
+    fn render_owned(&self, rate: u32, tracks: &mut [Vec<f32>], owner: u64) {
+        self.render_primed(rate, tracks, owner, 0);
+    }
+
+    fn render_primed(&self, output_rate: u32, tracks: &mut [Vec<f32>], owner: u64, remaining: usize) {
         if !self.on() {
             return;
         }
@@ -134,27 +147,54 @@ impl Monitor {
         // for this headroom to fill. Keep a separate hysteresis band so slight
         // clock/tick variation cannot trigger repeated sample shaving.
         let headroom = callback.max(needed + (rate as usize * 6).div_ceil(1000));
-        let max = needed + if handover { 0 } else { headroom }
+        // The new feeder primes several device blocks before attachment. Keep enough
+        // recent input for all of them. Full-duplex callbacks publish input in
+        // whole packets even when the engine consumes those packets in slices.
+        let pending = (remaining as u64 * u64::from(rate)).div_ceil(u64::from(output_rate.max(1))) as usize;
+        // Keep up to 2 ms of extra input after the complete prime. A large
+        // interface buffer must not add another full period of monitoring delay.
+        let packet = callback.min((rate as usize).div_ceil(500));
+        let prime_reserve = if remaining > 0 { pending.saturating_sub(needed) + packet } else { 0 };
+        let max = needed + if handover { prime_reserve } else { headroom.max(prime_reserve) }
             + usize::from(rate != output_rate) * 2;
-        let trim_at = max + if handover { 0 } else { headroom };
+        // A full-duplex driver can publish its next complete packet while the
+        // feeder is partway through the previous one. Crossing that boundary
+        // must not throw away the unplayed tail or introduce a discontinuity.
+        let burst = if r.heard && self.asio.load(Ordering::Relaxed) { callback } else { 0 };
+        let trim_at = max + if handover { 0 } else { headroom + burst };
         if self.ring.waiting_frames() > trim_at {
-            if r.heard && !handover { self.dropouts.fetch_add(1, Ordering::Relaxed); }
-            while self.ring.waiting_frames() > max {
-                self.ring.pop_frame();
+            if r.heard && !handover {
+                self.dropouts.fetch_add(1, Ordering::Relaxed);
+                #[cfg(test)]
+                LAST_TRIM.store(((self.ring.waiting_frames() as u64) << 32) | max as u64, Ordering::Relaxed);
             }
+            self.ring.keep_latest_frames(max);
             r.soften(output_rate);
             r.a = None;
             r.b = None;
             r.phase = 0.0;
         }
+        // A separate input stream can deliver its next short packet after an
+        // output refill is due. Prime one packet on start or recovery, within a
+        // 4 ms budget. Long packets would make us wait for another full packet.
+        // ASIO delivers input and output together and needs no extra reserve.
+        let reserve = if !handover && !self.asio.load(Ordering::Relaxed)
+            && callback <= (rate as usize * 4).div_ceil(1000) && (!r.heard || r.starved)
+        {
+            callback
+        } else { 0 };
         // The feeder renders whole engine ticks, often larger than a device callback.
         // Keep partial input queued until a complete tick is available. Consuming it
         // now and padding the rest repeats a hole on every small callback.
         let available = self.ring.waiting_frames() + usize::from(r.a.is_some()) + usize::from(r.b.is_some());
         let required = needed + usize::from(rate != output_rate);
-        if available < required {
+        if available < required + reserve.max(prime_reserve) {
             // Count the start of an interruption, not every silent render tick.
-            if r.heard && !r.starved && !handover { self.dropouts.fetch_add(1, Ordering::Relaxed); }
+            if r.heard && !r.starved && !handover {
+                self.dropouts.fetch_add(1, Ordering::Relaxed);
+                #[cfg(test)]
+                LAST_SHORTAGE.store(((available as u64) << 32) | (required + reserve.max(prime_reserve)) as u64, Ordering::Relaxed);
+            }
             for f in out.chunks_exact_mut(2) {
                 let v = r.sample(None, output_rate);
                 f[0] += v[0];
@@ -198,29 +238,65 @@ impl Monitor {
     }
 }
 static EXTRA_MONITORS: [OnceLock<Monitor>; 63] = [const { OnceLock::new() }; 63];
+// Slots are initialized in order when additional inputs are armed. The common
+// one-input case should not scan 63 unused slots for every mixer strip and block.
+fn extra_monitors() -> impl Iterator<Item = &'static Monitor> {
+    EXTRA_MONITORS.iter().map_while(OnceLock::get)
+}
+pub(crate) fn any_active() -> bool {
+    monitor().on() || extra_monitors().any(Monitor::on)
+}
 fn stop_all() {
     monitor().stop();
-    for m in EXTRA_MONITORS.iter().filter_map(OnceLock::get) { m.stop(); }
+    for m in extra_monitors() { m.stop(); }
 }
 pub fn push_all(asio: bool, rate: u32, frames: usize, at: impl Fn(usize,usize)->f32) {
     monitor().push(asio,rate,frames,&at);
-    for m in EXTRA_MONITORS.iter().filter_map(OnceLock::get) { m.push(asio,rate,frames,&at); }
+    for m in extra_monitors() { m.push(asio,rate,frames,&at); }
 }
 pub fn audible(track:usize)->bool {
-    std::iter::once(monitor()).chain(EXTRA_MONITORS.iter().filter_map(OnceLock::get))
+    std::iter::once(monitor()).chain(extra_monitors())
         .find(|m|m.on() && m.track.load(Ordering::Relaxed) as usize==track).is_none_or(|m|m.audible.load(Ordering::Relaxed))
 }
-pub fn render_all(rate: u32, tracks: &mut [Vec<f32>], owner:u64) {
-    monitor().render_owned(rate,tracks,owner);
-    for m in EXTRA_MONITORS.iter().filter_map(OnceLock::get) { m.render_owned(rate,tracks,owner); }
+pub fn render_all(rate: u32, tracks: &mut [Vec<f32>], owner: u64, prime_remaining: &mut usize) {
+    for m in std::iter::once(monitor()).chain(extra_monitors()) {
+        m.render_primed(rate, tracks, owner, *prime_remaining);
+    }
+    let track = monitor().track.load(Ordering::Relaxed) as usize;
+    *prime_remaining = prime_remaining.saturating_sub(tracks.get(track).map_or(0, |bus| bus.len() / 2));
+}
+
+/// Keep the packet just published by the driver. This runs once per callback,
+/// before the Mixer reads it in potentially several sequencer-tick slices.
+pub(crate) fn begin_asio_callback(owner: u64, frames: usize, rate: u32) {
+    for m in std::iter::once(monitor()).chain(extra_monitors()) {
+        if !m.full_duplex_asio() || m.rate.load(Ordering::Relaxed) != rate {
+            continue;
+        }
+        let Ok(mut read) = m.read.try_lock() else { continue };
+        if !m.full_duplex_asio() {
+            continue;
+        }
+        if read.rate != rate || read.output_rate != rate {
+            *read = Read { rate, output_rate: rate, ..Read::default() };
+        }
+        let late = m.ring.waiting_frames() > frames;
+        if late || read.owner.is_some_and(|old| old != owner) {
+            if late {
+                m.ring.keep_latest_frames(frames);
+            }
+            read.soften(rate);
+        }
+        read.owner = Some(owner);
+    }
 }
 /// Monitoring interruptions are separate from device/output underruns.
 pub fn visible_dropouts() -> u64 {
-    std::iter::once(monitor()).chain(EXTRA_MONITORS.iter().filter_map(OnceLock::get))
+    std::iter::once(monitor()).chain(extra_monitors())
         .map(|m| m.dropouts.load(Ordering::Relaxed).saturating_sub(m.baseline.load(Ordering::Relaxed))).sum()
 }
 pub fn reset_dropouts() {
-    for m in std::iter::once(monitor()).chain(EXTRA_MONITORS.iter().filter_map(OnceLock::get)) {
+    for m in std::iter::once(monitor()).chain(extra_monitors()) {
         m.baseline.store(m.dropouts.load(Ordering::Relaxed), Ordering::Relaxed);
     }
 }
@@ -267,11 +343,21 @@ impl crate::app::App {
         if crate::transport::is_headless() {
             return Ok(());
         }
-        for m in std::iter::once(monitor()).chain(EXTRA_MONITORS.iter().filter_map(OnceLock::get)) {
+        self.configure_input_monitor()
+    }
+
+    pub(crate) fn configure_input_monitor(&mut self) -> Result<(), String> {
+        let hardware_inputs = crate::hardware_synth::monitor_inputs(&self.state);
+        let monitored = |t| hardware_inputs.contains_key(&t)
+            || crate::recording_pickup::settings(&self.state, t).monitor.audible(self.state.mixer.recording.armed.contains(&t));
+        for m in std::iter::once(monitor()).chain(extra_monitors()) {
             let t=m.track.load(Ordering::Relaxed) as u16;
-            m.audible.store(crate::recording_pickup::settings(&self.state,t).monitor.audible(self.state.mixer.recording.armed.contains(&t)),Ordering::Relaxed);
+            m.audible.store(monitored(t), Ordering::Relaxed);
         }
         let mut all: Vec<_> = self.state.mixer.recording.inputs.iter().filter(|(t,_)| self.state.mixer.recording.armed.contains(t) || crate::recording_pickup::settings(&self.state,**t).monitor==os_model::InputMonitoring::On).map(|(&t,i)|(t,i.clone())).collect();
+        for (&track, input) in &hardware_inputs {
+            if all.iter().all(|(monitored, _)| *monitored != track) { all.push((track, input.clone())); }
+        }
         all.sort_by_key(|(t,_)|*t);
         let wanted=all.first().cloned();
         let config = crate::audio_cfg::AudioCfg::current();
@@ -326,7 +412,7 @@ impl crate::app::App {
             self.input_monitor.rate = stream.as_ref().map(|s| s.rate);
             self.input_monitor.stream = stream;
             monitor().start(track, &input);
-            monitor().audible.store(crate::recording_pickup::settings(&self.state,track).monitor.audible(self.state.mixer.recording.armed.contains(&track)),Ordering::Relaxed);
+            monitor().audible.store(monitored(track), Ordering::Relaxed);
             let available = self.input_monitor.channels().or_else(|| self.transport.opened().map(|d| d.inputs));
             for (k,(t,i)) in all.iter().skip(1).enumerate() {
                 if k >= EXTRA_MONITORS.len() || i.device != input.device || i.asio != input.asio || available.is_some_and(|n| i.first+u16::from(i.stereo)>=n) {
@@ -334,7 +420,7 @@ impl crate::app::App {
                     return self.input_monitor.fail("An armed input is unavailable on the selected interface".into());
                 }
                 let m=EXTRA_MONITORS[k].get_or_init(Monitor::new);m.start(*t,i);
-                m.audible.store(crate::recording_pickup::settings(&self.state,*t).monitor.audible(self.state.mixer.recording.armed.contains(t)),Ordering::Relaxed);
+                m.audible.store(monitored(*t), Ordering::Relaxed);
             }
             self.sync_live();
         }
@@ -389,19 +475,50 @@ mod tests {
     }
 
     #[test]
+    fn independent_input_survives_late_128_frame_packets() {
+        const BLOCK: usize = 128;
+        const RATE: u32 = 48_000;
+        let monitor = Monitor::new();
+        monitor.start(1, &Input { asio: false, ..input(false) });
+        let mut tracks = vec![vec![0.; BLOCK * 2]; 2];
+        let signal = |frame| 0.125 + frame as f32 * 0.000001;
+        for callback in 0..100 {
+            // Deliver every fifth packet just after its output deadline. No
+            // capture samples are missing, and their sequence must be preserved.
+            let late = callback % 5 == 3;
+            let packet = || monitor.push(false, RATE, BLOCK, |_, f| signal(callback * BLOCK + f));
+            if !late { packet(); }
+            tracks[1].fill(0.);
+            monitor.render(RATE, &mut tracks);
+            if late { packet(); }
+            if callback >= 3 {
+                for (offset, frame) in tracks[1].chunks_exact(2).enumerate() {
+                    assert_eq!(frame, &[signal((callback - 1) * BLOCK + offset); 2], "callback {callback}");
+                }
+            }
+        }
+        assert_eq!(monitor.dropouts.load(Ordering::Relaxed), 0);
+        assert_eq!(monitor.ring.waiting_frames(), BLOCK);
+    }
+
+    #[test]
     fn simultaneous_monitor_routes_are_independent() {
         let _lock=crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e|e.into_inner());
         stop_all();
+        assert!(!any_active());
         let input=Input{device:"Synthetic".into(),asio:true,first:0,stereo:false};
         monitor().start(1,&input);
         EXTRA_MONITORS[0].get_or_init(Monitor::new).start(2,&Input{first:1,..input});
         push_all(true,48000,64,|ch,_|if ch==0{0.2}else{-0.4});
         let mut tracks=vec![vec![0.;128];3];
-        render_all(48000,&mut tracks,0);
+        render_all(48000,&mut tracks,0,&mut 0);
         assert!(tracks[0].iter().all(|&v|v==0.));
         assert!(tracks[1].iter().all(|&v|(v-0.2).abs()<1e-6));
         assert!(tracks[2].iter().all(|&v|(v+0.4).abs()<1e-6));
+        monitor().stop();
+        assert!(any_active(), "a second input is still active");
         stop_all();
+        assert!(!any_active());
     }
 
     #[test]
@@ -465,6 +582,40 @@ mod tests {
             }
         }
     }
+    #[test]
+    fn full_duplex_burst_preserves_unplayed_packet_tail() {
+        let m = Monitor::new();
+        m.start(1, &input(false));
+        m.push(true, 48000, 1024, |_, _| 0.1);
+        m.render_owned(48000, &mut [vec![], vec![0.; 922 * 2]], 1);
+        for _ in 0..2 { m.push(true, 48000, 1024, |_, _| 0.3); }
+        let mut buses = [vec![], vec![0.; 58 * 2]];
+        m.render_owned(48000, &mut buses, 1);
+        assert!(buses[1].iter().all(|v| (*v - 0.1).abs() < 1e-6));
+        assert_eq!(m.dropouts.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn handover_keeps_the_next_feeders_entire_prime() {
+        for packet in [64, 256, 512, 2048] {
+            let m = Monitor::new();
+            m.start(1, &input(false));
+            let mut buses = vec![vec![0.;128];2];
+            m.push(true,48000,packet,|_,_|0.2);
+            m.render_owned(48000,&mut buses,1);
+            for _ in 0..8 { m.push(true,48000,packet,|_,_|0.1); }
+            for _ in 0..4 { m.push(true,48000,packet,|_,_|0.2); }
+            for slices in (1..=packet*3/64).rev() {
+                let remaining = slices * 64;
+                buses[1].fill(0.);
+                m.render_primed(48000,&mut buses,2,remaining);
+                assert!(buses[1].iter().all(|&v|(v-0.2).abs()<1e-5));
+            }
+            assert_eq!(m.ring.waiting_frames(),packet.min(96));
+            assert_eq!(m.dropouts.load(Ordering::Relaxed),0);
+        }
+    }
+
     #[test]
     fn recording_transition_cannot_leave_a_persistent_monitor_backlog() {
         for rate in [44100,48000,96000] {

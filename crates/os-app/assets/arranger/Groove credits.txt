@@ -1,0 +1,9 @@
+Groove MIDI Dataset v1.0.0, Google LLC. CC BY 4.0.
+https://magenta.tensorflow.org/datasets/groove
+https://creativecommons.org/licenses/by/4.0/
+Selections are excerpted, remapped to the stock kit and fitted to the song tempo.
+folk = drummer1/session3/10_rock-folk_90_beat_4-4.mid
+pop = drummer7/session2/102_pop_132_beat_4-4.mid
+rock = drummer1/session2/181_rock_115_beat_4-4.mid
+funk = drummer5/session1/15_funk_100_beat_4-4.mid
+hiphop = drummer8/session1/3_hiphop_90_beat_4-4.mid

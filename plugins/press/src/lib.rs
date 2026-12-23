@@ -19,6 +19,8 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use nih_plug::prelude::*;
+use os_plugkit::state_controls::{self, Bank};
+use os_engine::effects::maximus::state::PARAMS;
 use os_engine::effects::maximus::state::{State, BANDS};
 use os_engine::effects::maximus::Maximus;
 
@@ -62,9 +64,18 @@ pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
 /// The Maximus state inside a plugin state blob; `Some(empty)` for an instance on its starting state.
 pub fn fl_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
     let json = if blob.len() > 8 && blob[0] != b'{' { &blob[8..] } else { blob };
-    let v: serde_json::Value = serde_json::from_str(std::str::from_utf8(json).ok()?).ok()?;
-    let field = v.get("fields")?.get(STATE_FIELD)?.as_str()?;
-    serde_json::from_str::<StateBytes>(field).ok().map(|s| s.0)
+    let loaded: PluginState = serde_json::from_slice(json).ok()?;
+    let bytes = serde_json::from_str::<StateBytes>(loaded.fields.get(STATE_FIELD)?).ok()?.0;
+    let mut st = state_of(&bytes);
+    let mut changed = false;
+    for index in 0..ctl::COUNT {
+        let (min, max) = ctl::control_range(index);
+        if let Some(v) = state_controls::exported(&loaded, index, ctl::control_value(&st, index).clamp(min, max)) {
+            ctl::set_control(&mut st, index, v.clamp(min, max));
+            changed = true;
+        }
+    }
+    Some(if changed { st.to_bytes() } else { bytes })
 }
 
 /// The state a stored blob stands for: the factory default for none, or for one that does not read.
@@ -72,10 +83,9 @@ pub fn state_of(bytes: &[u8]) -> State {
     (!bytes.is_empty()).then(|| State::from_bytes(bytes)).flatten().unwrap_or_else(State::new_default)
 }
 
-#[derive(Params)]
 pub struct PressParams {
+    pub controls: Bank,
     /// The state in use (event 213's bytes), as loaded or as the editor last wrote it; empty for the starting state.
-    #[persist = "maximus-state"]
     pub state: Arc<RwLock<StateBytes>>,
     /// Bumped whenever `state` is replaced from outside (not when the editor edits it).
     pub state_version: AtomicU64,
@@ -87,7 +97,14 @@ pub struct PressParams {
 
 impl Default for PressParams {
     fn default() -> Self {
+        let default = State::new_default();
         PressParams {
+            controls: Bank::new((0..ctl::COUNT).map(|index| {
+                let (min, max) = ctl::control_range(index);
+                let value = ctl::control_value(&default, index).clamp(min, max);
+                IntParam::new(ctl::control_name(index), value, IntRange::Linear { min, max })
+                    .with_value_to_string(Arc::new(move |v| ctl::control_text(index, v)))
+            })),
             state: Arc::new(RwLock::new(StateBytes::default())),
             state_version: AtomicU64::new(1),
             edit: Mutex::new(None),
@@ -96,14 +113,52 @@ impl Default for PressParams {
     }
 }
 
+// SAFETY: the bank's parameter objects live as long as the params and are never replaced.
+unsafe impl Params for PressParams {
+    fn param_map(&self) -> Vec<(String, ParamPtr, String)> {
+        self.controls.map()
+    }
+
+    fn serialize_fields(&self) -> std::collections::BTreeMap<String, String> {
+        self.state.read().ok().and_then(|bytes| serde_json::to_string(&*bytes).ok())
+            .map(|json| (STATE_FIELD.to_string(), json)).into_iter().collect()
+    }
+
+    fn deserialize_fields(&self, fields: &std::collections::BTreeMap<String, String>) {
+        let bytes = fields.get(STATE_FIELD).and_then(|json| serde_json::from_str::<StateBytes>(json).ok())
+            .unwrap_or_default();
+        self.controls.clear_edits();
+        self.store_state(bytes.0);
+    }
+}
+
+fn migrate_controls(state: &mut PluginState) {
+    let bytes = state.fields.get(STATE_FIELD).and_then(|json| serde_json::from_str::<StateBytes>(json).ok())
+        .unwrap_or_default();
+    let st = state_of(&bytes.0);
+    state_controls::migrate(state, ctl::COUNT, |index| {
+        let (min, max) = ctl::control_range(index);
+        ctl::control_value(&st, index).clamp(min, max)
+    });
+}
+
 impl PressParams {
     /// Replaces the state (a preset or a project's slot); the audio thread picks it up at its next block.
-    pub fn set_state(&self, bytes: Vec<u8>) {
+    fn store_state(&self, bytes: Vec<u8>) {
         let s = self.state.write();
         if let Ok(mut s) = s {
             *s = StateBytes(bytes);
         }
         self.state_version.fetch_add(1, Ordering::AcqRel);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_state(&self, bytes: Vec<u8>) {
+        // Model a raw preset recall in headless editor tests. The real host applies these values
+        // through Plugin::filter_state before calling deserialize_fields.
+        let state = state_of(&bytes);
+        self.controls.preview_state(|index| ctl::control_value(&state, index));
+        self.store_state(bytes);
     }
 
     /// An edit from the editor: `st` becomes the state the host saves and the audio thread plays it from its next
@@ -130,13 +185,14 @@ pub struct Press {
     params: Arc<PressParams>,
     dsp: Maximus,
     seen: u64,
+    control_revision: u64,
     /// The delay last reported to the host.
     latency: Option<usize>,
 }
 
 impl Default for Press {
     fn default() -> Self {
-        Press { params: Arc::new(PressParams::default()), dsp: Maximus::with_state(State::new_default(), 44100), seen: 0, latency: None }
+        Press { params: Arc::new(PressParams::default()), dsp: Maximus::with_state(State::new_default(), 44100), seen: 0, control_revision: 0, latency: None }
     }
 }
 
@@ -152,6 +208,7 @@ impl Press {
             drop(b);
             self.dsp.apply(st);
             self.seen = v;
+            self.control_revision = 0;
         }
     }
 
@@ -160,8 +217,30 @@ impl Press {
             if let Some((v, st)) = e.take() {
                 if v == self.seen {
                     self.dsp.edit(st);
+                    self.control_revision = 0;
                 }
             }
+        }
+    }
+
+    fn sync_controls(&mut self) {
+        let revision = self.params.controls.revision();
+        if self.control_revision == revision { return; }
+        self.control_revision = revision;
+        for index in 0..PARAMS {
+            if let Some(v) = self.params.controls.override_of(index, self.dsp.state().params[index]) {
+                self.dsp.set_param(index, v);
+            }
+        }
+        let mut changed = None;
+        for index in PARAMS..ctl::COUNT {
+            if let Some(v) = self.params.controls.override_of(index, ctl::control_value(self.dsp.state(), index)) {
+                let st = changed.get_or_insert_with(|| self.dsp.state().clone());
+                ctl::set_control(st, index, v);
+            }
+        }
+        if let Some(st) = changed {
+            self.dsp.edit(st);
         }
     }
 
@@ -193,6 +272,10 @@ impl Plugin for Press {
         self.params.clone()
     }
 
+    fn filter_state(state: &mut PluginState) {
+        migrate_controls(state);
+    }
+
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
         Some(Box::new(editor::PressEditor::new(self.params.clone())))
     }
@@ -216,6 +299,7 @@ impl Plugin for Press {
     fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
         self.pick_up_state();
         self.pick_up_edits();
+        self.sync_controls();
         self.report_latency(|d| ctx.set_latency_samples(d));
         let out = buffer.as_slice();
         if out.len() < 2 {

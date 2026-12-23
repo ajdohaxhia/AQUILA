@@ -1,15 +1,12 @@
 #!/bin/bash
 set -euo pipefail
-SHARE="${1:-/Volumes/Home-Shared/Storage/External-HD-Large-Files/Lemon Studio}"
 DEST="$HOME/Documents/Lemon Studio Source"
-REPO="$SHARE/Lemon Studio.git"
-[[ -d "$REPO" ]] || { echo 'Mount smb://192.168.178.132/Home-Shared in Finder first.'; exit 1; }
 if [[ ! -e "$DEST" ]]; then
-  git clone --origin home "$REPO" "$DEST"
+  [[ -n "${1:-}" && -f "$1" ]] || { echo 'Provide a local source bundle from the PC.'; exit 1; }
+  git bundle list-heads "$1" >/dev/null
+  git clone -- "$1" "$DEST"
 elif [[ -d "$DEST/.git" ]]; then
-  [[ "$(git -C "$DEST" remote get-url home)" == "$REPO" ]] || { echo 'Existing checkout uses a different remote; preserve and reconcile it.'; exit 1; }
-  [[ -z "$(git -C "$DEST" status --porcelain)" ]] || { echo 'Existing local changes must be committed/reconciled first.'; exit 1; }
-  git -C "$DEST" pull --ff-only home main
+  [[ -z "$(git -C "$DEST" status --porcelain)" ]] || { echo 'Reconcile existing changes first.'; exit 1; }
 else
   echo 'Destination already exists; preserved without changes.'; exit 1
 fi

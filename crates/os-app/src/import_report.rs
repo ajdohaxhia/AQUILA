@@ -64,7 +64,9 @@ impl Report {
         }
     }
     pub fn protects(&self, path: &Path) -> bool {
-        self.source.as_deref() == Some(path)
+        self.source.as_deref().is_some_and(|source| {
+            source == path || same_file::is_same_file(source, path).unwrap_or(false)
+        })
     }
     pub fn store(&self, file: &mut os_flp::FlpFile) {
         file.chunks.retain(|c| c.tag != TAG);
@@ -201,6 +203,13 @@ pub fn options(app: &mut App) {
         PItem::new("Export full report...", Cmd::ExportImportReport),
         PItem::new("Find missing samples...", Cmd::FindMissingSamples),
     ];
+    if app.import_report.source.as_ref().and_then(|p|p.extension()).is_some_and(|ext|
+        crate::foreign::EXTENSIONS.iter().any(|x|ext.eq_ignore_ascii_case(x))) {
+        for (row,ch) in app.state.project.channels.iter().enumerate().filter(|(_,c)| c.kind == os_model::ChannelKind::Plugin) {
+            items.push(PItem::new(format!("Choose instrument for {}...",ch.name.as_deref().unwrap_or("MIDI track")),
+                Cmd::Plugin(crate::plugin_menu::PlugCmd::Picker(crate::plugin_menu::Target::Replace(row)))));
+        }
+    }
     if !app.import_report.substitutes.is_empty() {
         items.push(PItem::new(
             "Use available plugin substitutes (default presets)",

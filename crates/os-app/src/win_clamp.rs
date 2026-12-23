@@ -126,22 +126,30 @@ pub fn rect_of(s: &State, w: Win) -> Option<Rect> {
     })
 }
 
+const POSITIONED_WINDOWS: [Win; 8] = [
+    Win::ChannelRack, Win::Plugin, Win::Perf, Win::Tapper, Win::Touch, Win::Strum, Win::Arp, Win::PianoDlg,
+];
+
+fn position_mut(s: &mut State, w: Win) -> Option<&mut (f32, f32)> {
+    Some(match w {
+        Win::ChannelRack => &mut s.rack_pos,
+        Win::Plugin => &mut s.plugin_pos,
+        Win::Perf => &mut s.perf.pos,
+        Win::Tapper => &mut s.tapper.pos,
+        Win::Touch => &mut s.touch.pos,
+        Win::Strum => &mut s.strum.pos,
+        Win::Arp => &mut s.arp.pos,
+        Win::PianoDlg => &mut s.piano_dlg.pos[s.piano_dlg.tool.index()],
+        _ => return None,
+    })
+}
+
 fn set_pos(s: &mut State, w: Win, pos: (f32, f32)) {
-    match w {
-        Win::ChannelRack => s.rack_pos = pos,
-        Win::Plugin => s.plugin_pos = pos,
-        Win::Perf => s.perf.pos = pos,
-        Win::Tapper => s.tapper.pos = pos,
-        Win::Touch => s.touch.pos = pos,
-        Win::Strum => s.strum.pos = pos,
-        Win::Arp => s.arp.pos = pos,
-        Win::PianoDlg => s.piano_dlg.pos[s.piano_dlg.tool.index()] = pos,
-        w => {
-            if let Some(i) = w.slot() {
-                s.wins[i].rect.x = pos.0;
-                s.wins[i].rect.y = pos.1;
-            }
-        }
+    if let Some(current) = position_mut(s, w) {
+        *current = pos;
+    } else if let Some(i) = w.slot() {
+        s.wins[i].rect.x = pos.0;
+        s.wins[i].rect.y = pos.1;
     }
 }
 
@@ -197,17 +205,20 @@ fn near(a: f32, b: f32) -> bool { (a-b).abs() <= JOIN_EPS }
 fn overlap(a: f32, b: f32, c: f32, d: f32) -> bool { b.min(d)-a.max(c) > JOIN_EPS }
 fn minimum(s: &State, w: Win) -> (f32,f32) {
     if w==Win::Mixer&&crate::mixer::view(s)==crate::rack_mixer::VIEW {let (width,height)=w.min_size();(width,height.max(crate::rack_mixer::minimum_height(s).min(s.work_rect().h)))}
-    else if w == Win::ChannelRack { (views::rack::min_w(s), views::rack::min_h(s)) } else { w.min_size() }
+    else if w == Win::ChannelRack { (views::rack::min_w(s), views::rack::min_h(s)) } else { views::mixer::floating_minimum(s,w) }
 }
 pub fn layout(s: &State) -> Layout {
     s.z.iter().filter_map(|&w| {
         if let Some(i)=w.slot() {
             (!s.wins[i].maxed && !s.wins[i].mini).then_some((w,s.wins[i].rect))
-        } else if w==Win::ChannelRack {Some((w,views::rack::rect(s)))} else {None}
+        } else if w == Win::ChannelRack {
+            let rect = Rect { y: s.rack_pos.1, h: s.rack_size.1.max(views::rack::min_h(s)), ..views::rack::rect(s) };
+            Some((w, rect))
+        } else {None}
     }).collect()
 }
 pub fn resize_layout(s:&State) -> Layout {
-    layout(s).into_iter().map(|(w,r)|(w,if w.slot().is_some(){s.win_rect(w)}else{r})).collect()
+    layout(s).into_iter().map(|(w,r)|(w,if w.slot().is_some(){s.win_rect(w)}else if w==Win::ChannelRack{views::rack::rect(s)}else{r})).collect()
 }
 fn put(s:&mut State,w:Win,r:Rect) {
     if let Some(i)=w.slot() {s.wins[i].rect=r;}
@@ -304,14 +315,15 @@ pub fn resize_joined(s:&mut State,start:&Layout,win:Win,edges:u8,wanted:Rect) ->
     for (w,r) in result {put(s,w,r);}
     true
 }
-/// Reflow joined layouts when the browser changes the workspace width. The shared coordinates
-/// transform together; minimum sizes can stop contraction on an unusually small screen.
+/// Reflow layouts when the workspace width changes. A group snapped to one edge
+/// moves with that edge. A group spanning both edges resizes as a unit.
 pub fn reflow_workspace(s:&mut State) -> bool {
     let new=s.work_rect();let old=s.dock_work.replace(new);
     let Some(old)=old else {return false};
     if old.w<=0.0 || new.w<=0.0 || (old.x==new.x && old.w==new.w) {return false;}
     let mut start=layout(s);
-    if !crate::rack::show_steps() { start.retain(|(win, _)| *win != Win::ChannelRack); }
+    let rack_steps = crate::rack::show_steps();
+    start.retain(|(win, _)| !s.native_detached.contains(win) && (*win != Win::ChannelRack || rack_steps));
     let mut visited=vec![false;start.len()];let mut changed=false;
     for seed in 0..start.len() {
         if visited[seed] {continue;}
@@ -320,7 +332,20 @@ pub fn reflow_workspace(s:&mut State) -> bool {
             for j in 0..start.len() {if !visited[j]&&touching(start[group[n]].1,start[j].1) {visited[j]=true;group.push(j);}}
             n+=1;
         }
-        if group.len()<2 || !group.iter().any(|&i|near(start[i].1.x,old.x)) {continue;}
+        let left = group.iter().any(|&i| near(start[i].1.x, old.x));
+        let right = group.iter().any(|&i| near(start[i].1.right(), old.right()));
+        if !left && !right { continue; }
+        if !(left && right) {
+            let dx = if left { new.x - old.x } else { new.right() - old.right() };
+            if dx != 0.0 {
+                for i in group {
+                    let (win, rect) = start[i];
+                    put(s, win, Rect { x: rect.x + dx, ..rect });
+                }
+                changed = true;
+            }
+            continue;
+        }
         let min_ratio=group.iter().map(|&i|minimum(s,start[i].0).0/start[i].1.w).fold(0.0f32,f32::max);
         let ratio=(new.w/old.w).max(min_ratio);
         for i in group {let (w,r)=start[i];put(s,w,Rect::new(new.x+(r.x-old.x)*ratio,r.y,r.w*ratio,r.h));}
@@ -329,20 +354,56 @@ pub fn reflow_workspace(s:&mut State) -> bool {
     changed
 }
 
+/// When the toolbar mode changes, attach top-aligned windows to the new workspace edge.
+/// Keep their lower edges in place so a stacked layout retains its shared divider.
+pub(crate) fn resize_workspace_top(s: &mut State, previous: f32) {
+    let top = views::workspace_layout_y(s);
+    if top == previous || s.native_view.is_some() {
+        return;
+    }
+    let attached = |y: f32| near(y, previous) || y < top;
+    for w in [Win::Playlist, Win::Mixer, Win::PianoRoll, Win::Visualizer, Win::Score] {
+        if s.native_detached.contains(&w) {
+            continue;
+        }
+        let min_h = minimum(s, w).1;
+        let rect = &mut s.wins[w.slot().unwrap()].rect;
+        if attached(rect.y) {
+            rect.h = (rect.bottom() - top).max(min_h);
+            rect.y = top;
+        }
+    }
+    if !s.native_detached.contains(&Win::ChannelRack) && attached(s.rack_pos.1) {
+        s.rack_size.1 = (s.rack_size.1 + s.rack_pos.1 - top).max(views::rack::min_h(s));
+    }
+    for w in POSITIONED_WINDOWS {
+        if s.native_detached.contains(&w) {
+            continue;
+        }
+        if let Some(pos) = position_mut(s, w) && attached(pos.1) {
+            pos.1 = top;
+        }
+    }
+}
+
 /// The windows placed by position (Channel rack, channel settings, Plugin performance monitor, Tempo tapper) keep their
 /// part in the workspace as it is now (the main window or the workspace shrank); the floating Playlist, Mixer and Piano
 /// roll are kept where they are shown (`State::float_rect`). Returns whether a window moved.
 pub fn keep_all(s: &mut State) -> bool {
-    let work = s.work_rect();
+    let mut work = s.work_rect();
+    let top = views::workspace_layout_y(s);
+    work.h = work.bottom() - top;
+    work.y = top;
     if work.w <= 0.0 || work.h <= 0.0 {
         return false;
     }
     let mut moved = false;
-    for w in [Win::ChannelRack, Win::Plugin, Win::Perf, Win::Tapper, Win::Touch, Win::Strum, Win::Arp, Win::PianoDlg] {
+    for w in POSITIONED_WINDOWS {
         let Some(r) = rect_of(s, w) else { continue };
-        let pos = keep(r.x, r.y, r.w, work);
-        if pos != (r.x, r.y) {
-            set_pos(s, w, pos);
+        let Some(pos) = position_mut(s, w) else { continue };
+        let clamped = keep(pos.0, pos.1, r.w, work);
+        if clamped != *pos {
+            *pos = clamped;
             moved = true;
         }
     }
@@ -360,7 +421,7 @@ impl App {
         let work = s.work_rect();
         for w in [Win::Playlist, Win::Mixer, Win::PianoRoll] {
             if let Some(i) = w.slot() {
-                s.wins[i].rect = inside(s.float_rect(w), work, w.min_size());
+                s.wins[i].rect = inside(s.float_rect(w), work, views::mixer::floating_minimum(s,w));
             }
         }
         // The rack's side that doesn't fit, in whole steps or rows (`snap_size` rounds to the nearest: half one less).
@@ -391,6 +452,39 @@ mod tests {
     use os_ui::Canvas;
 
     #[test]
+    fn floating_resize_cursor_and_drag_share_the_wider_edge() {
+        use crate::app::Cursor;
+        for scale in [1.0, 1.25, 2.0] {
+            let mut app = App::new(None);
+            let mut canvas = Canvas::new(2400, 1500, scale).unwrap();
+            app.state.startup_layout_pending = false;
+            app.state.show_browser = false;
+            app.state.z = vec![Win::PianoRoll];
+            let win = Win::PianoRoll;
+            app.state.wins[win.slot().unwrap()].maxed = false;
+            app.paint(&mut canvas, None);
+            let frame = Rect::new(160., 160., 640., 400.);
+            for dx in [-4., 3.] {
+                put(&mut app.state, win, frame);
+                app.paint(&mut canvas, None);
+                let (x, y) = (frame.right() + dx, frame.cy());
+                app.mouse_move(x, y);
+                assert_eq!(app.cursor(), Cursor::EwResize, "offset {dx}, scale {scale}");
+                app.mouse_down();
+                app.mouse_move(x + 32., y);
+                app.mouse_up();
+                assert_eq!(app.state.win_rect(win).right(), frame.right() + 32.);
+            }
+            put(&mut app.state, win, frame);
+            app.paint(&mut canvas, None);
+            app.mouse_move(frame.right() + 3., frame.bottom() + 3.);
+            assert_eq!(app.cursor(), Cursor::NwseResize);
+            app.mouse_move(frame.right() + 6., frame.cy());
+            assert_ne!(app.cursor(), Cursor::EwResize);
+        }
+    }
+
+    #[test]
     fn resize_edges_snap_to_browser_screen_and_windows() {
         use crate::app::{EDGE_L,EDGE_R,EDGE_B};
         let mut app=App::new(None);let mut c=Canvas::new(1920,1200,1.0).unwrap();
@@ -416,6 +510,48 @@ mod tests {
         app.state.show_browser=false;
         let r=Rect::new(6.0,work.y,800.0,300.0);
         assert_eq!(snap_resize(&app.state,Win::Playlist,EDGE_L,r).x,0.0);
+    }
+
+    #[test]
+    fn browser_split_keeps_individually_snapped_windows_attached() {
+        use crate::app::Action;
+        for dock_right in [false, true] {
+            let mut app = App::new(None);
+            let mut canvas = Canvas::new(1920, 1200, 1.25).unwrap();
+            app.state.startup_layout_pending = false;
+            app.state.show_browser = true;
+            app.state.browser_w = 260.0;
+            if dock_right { app.state.browser_opts.insert(views::browser::OPT_RIGHT.into()); }
+            app.state.z = vec![Win::Playlist, Win::Mixer, Win::PianoRoll];
+            for win in &mut app.state.wins { win.maxed = false; win.mini = false; }
+            app.paint(&mut canvas, None);
+            let work = app.state.work_rect();
+            let x = if dock_right { work.right() - 560.0 } else { work.x };
+            put(&mut app.state, Win::Playlist, Rect::new(x, work.y + 30.0, 560.0, 235.0));
+            put(&mut app.state, Win::Mixer, Rect::new(x, work.y + 305.0, 560.0, 435.0));
+            let independent = Rect::new(work.x + 130.0, work.y + 10.0, 580.0, 320.0);
+            put(&mut app.state, Win::PianoRoll, independent);
+            app.paint(&mut canvas, None);
+            let splitter = app.hits.iter().find(|h| h.action == Action::BrowserSplitter).unwrap().rect;
+            let y = splitter.bottom() - 18.0;
+            app.mouse_move(splitter.cx(), y);
+            app.mouse_down();
+            for distance in [75.0, -30.0] {
+                let direction = if dock_right { -1.0 } else { 1.0 };
+                app.mouse_move(splitter.cx() + distance * direction, y);
+                app.paint(&mut canvas, None);
+                let updated = app.state.work_rect();
+                assert!((updated.w - (work.w - distance)).abs() < 1.0);
+                for w in [Win::Playlist, Win::Mixer] {
+                    let rect = app.state.win_rect(w);
+                    assert_eq!(rect.w, 560.0);
+                    if dock_right { assert_eq!(rect.right(), updated.right()); }
+                    else { assert_eq!(rect.x, updated.x); }
+                }
+                assert_eq!(app.state.win_rect(Win::PianoRoll), independent);
+            }
+            app.mouse_up();
+        }
     }
 
     #[test]

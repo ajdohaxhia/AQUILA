@@ -285,6 +285,7 @@ impl Logic {
             }
             (Target::LoadSample, Btn::Left) => acts.push(Act::OpenDialog),
             (Target::Flag(b), Btn::Left) => self.toggle_flag(*b),
+            (Target::OscEnv(n), Btn::Left) => self.view.osc_env=if self.view.osc_env==Some(*n){None}else{Some(*n)},
             (Target::Tab(i), Btn::Left) => self.view.tab = *i,
             (Target::SubTab(i), Btn::Left) => self.view.sub = *i,
             (Target::EnvPoint(i), Btn::Left) => {
@@ -307,7 +308,7 @@ impl Logic {
     pub fn delta(&mut self, _dx: f32, dy: f32, m: Mods) -> Vec<Act> {
         let Some(Drag::Knob { id, v }) = self.drag.clone() else { return vec![] };
         let f = if m.ctrl { FINE } else { 1.0 };
-        let v = (v - dy * f / KNOB_PX).clamp(0.0, 1.0);
+        let v = (v - os_plugkit::control_input::drag(dy) * f / KNOB_PX).clamp(0.0, 1.0);
         self.vals.set(&id, v);
         self.drag = Some(Drag::Knob { id, v });
         self.hint = self.hint_for(self.view.pressed.as_ref());
@@ -375,7 +376,11 @@ impl Logic {
                 let (lo, hi) = self.range(id);
                 let steps = (hi - lo) as f32;
                 let step = if steps > WHEEL_STEPS { (steps / WHEEL_STEPS).round() } else { 1.0 };
-                let plain = (self.vals.plain(id) + notches.signum() * step).clamp(lo as f32, hi as f32);
+                let delta = if matches!(t, Target::Knob(_)) {
+                    self.vals.wheel_steps(id, notches.signum())
+                } else { notches.signum() };
+                if delta == 0.0 { return vec![]; }
+                let plain = (self.vals.plain(id) + delta * step).clamp(lo as f32, hi as f32);
                 self.vals.edit_plain(id, plain);
             }
             _ => return vec![],
@@ -715,6 +720,7 @@ mod win32 {
 
         /// Timer / parameter change: expire confirmed overlay values, repaint when anything shown changed.
         fn poll(&mut self) {
+            if self.canvas.sync_stock_editor_theme() { self.invalidate(); }
             let dirty = self.logic.vals.expire();
             self.logic.sync_sample();
             let sig = self.logic.vals.signature();
@@ -810,11 +816,12 @@ mod win32 {
                     }
                     1
                 }
-                Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize => 0,
+                Cmd::SidechainMenu | Cmd::SidechainStep | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize => 0,
             }
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
             let (hdc, ps) = pw::begin_paint(self.hwnd);
             let hint = if self.logic.hosted { String::new() } else { self.logic.hint.clone() };
             self.logic.hits = view::paint(&mut self.canvas, &self.palette, &self.logic.vals, &self.logic.view, &hint, self.logic.hosted);
@@ -1030,6 +1037,7 @@ mod gui {
 
         /// Timer / parameter change: expire confirmed overlay values, repaint when anything shown changed.
         fn poll(&mut self) {
+            if self.canvas.sync_stock_editor_theme() { self.dirty = true; }
             let dirty = self.logic.vals.expire();
             self.logic.sync_sample();
             let sig = self.logic.vals.signature();
@@ -1105,6 +1113,7 @@ mod gui {
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
             self.dirty = false;
             let hint = if self.logic.hosted { String::new() } else { self.logic.hint.clone() };
             self.logic.hits = view::paint(&mut self.canvas, &self.palette, &self.logic.vals, &self.logic.view, &hint, self.logic.hosted);

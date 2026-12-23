@@ -3,8 +3,10 @@
 use crate::app::State;
 use crate::playlist::{Cmd, Mark, PItem, PickKind};
 
+pub(crate) const VALUE_LABELS: &str = "visible_playlist-automation-values";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Control { Show(PickKind), Select(PickKind), Fades, ZeroCrossing, Step, Slide, NoteColor(u8) }
+pub enum Control { Show(PickKind), Select(PickKind), Fades, ZeroCrossing, Step, Slide, Values, NoteColor(u8) }
 
 pub struct Controls {
     pub shown: Option<PickKind>,
@@ -36,6 +38,7 @@ pub fn run(s: &mut State, cmd: Control) {
         }
         Control::Fades => { c.fades = !c.fades; sf::set_flag("playlist_fade_controls", c.fades); }
         Control::ZeroCrossing => { c.zero_crossing = !c.zero_crossing; sf::set_flag("playlist_zero_crossing", c.zero_crossing); }
+        Control::Values => crate::workspace_visibility::toggle(VALUE_LABELS),
         Control::Step => { c.step = !c.step; sf::set_flag("playlist_auto_step", c.step); }
         Control::Slide => { c.slide = !c.slide; sf::set_flag("playlist_auto_slide", c.slide); }
         Control::NoteColor(n) => { c.note_color = n.min(2); sf::write("playlist_note_color", &c.note_color.to_string()); }
@@ -47,8 +50,17 @@ pub fn items(s: &State, k: PickKind) -> Vec<PItem> {
     use Control::*;
     match k {
         PickKind::Audio => vec![check("Show fade editing controls", Fades, c.fades), check("Check for zero crossing when trimming", ZeroCrossing, c.zero_crossing), PItem::new("Stretch audio when resizing", Cmd::StretchMode).mark(Mark::Check(s.playlist.stretch))],
-        PickKind::Automation => vec![check("Step editing", Step, c.step), check("Slide editing", Slide, c.slide)],
-        PickKind::Pattern => ["Note group", "Parent channel", "Parent pattern"].into_iter().enumerate().map(|(i, label)| PItem::new(label, Cmd::Control(NoteColor(i as u8))).mark(Mark::Radio(c.note_color == i as u8))).collect(),
+        PickKind::Automation => vec![check("Step editing", Step, c.step), check("Slide editing", Slide, c.slide),
+            check("Always display point values", Values, crate::workspace_visibility::shown(VALUE_LABELS))],
+        PickKind::Pattern => {
+            let mut items: Vec<_> = ["Note group", "Parent channel", "Parent pattern"].into_iter()
+                .enumerate().map(|(i, label)| PItem::new(label, Cmd::Control(NoteColor(i as u8))).mark(Mark::Radio(c.note_color == i as u8)))
+                .collect();
+            if crate::workspace_visibility::shown(crate::playlist::PATTERN_FADES) {
+                items.push(check("Show fade editing controls", Fades, c.fades));
+            }
+            items
+        }
     }
 }
 
@@ -105,4 +117,27 @@ pub fn zero_crossing(s: &State, source: os_model::ClipSource, ms: f64) -> f64 {
             score(a).total_cmp(&score(b))
         });
     best.map_or(ms, |i| i as f64 * 1000. / f64::from(sample.rate))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn automation_values_start_hidden_and_both_controls_share_the_profile_choice() {
+        let mut app = crate::app::App::new(None);
+        let checked = |s: &State| items(s, PickKind::Automation).into_iter()
+            .find(|item| matches!(item.cmd, Cmd::Control(Control::Values))).unwrap().mark;
+        assert!(matches!(checked(&app.state), Mark::Check(false)));
+        let before = app.state.project.automations.clone();
+        run(&mut app.state, Control::Values);
+        assert!(crate::workspace_visibility::shown(VALUE_LABELS));
+        assert_eq!(crate::settings_file::get(VALUE_LABELS).as_deref(), Some("1"));
+        assert!(matches!(checked(&crate::app::App::new(None).state), Mark::Check(true)));
+        crate::workspace_visibility::toggle(VALUE_LABELS);
+        assert!(matches!(checked(&app.state), Mark::Check(false)));
+        run(&mut app.state, Control::Values);
+        crate::workspace_visibility::reset();
+        assert!(!crate::workspace_visibility::shown(VALUE_LABELS));
+        assert_eq!(app.state.project.automations, before);
+    }
 }

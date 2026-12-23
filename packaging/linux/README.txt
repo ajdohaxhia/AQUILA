@@ -1,14 +1,24 @@
 ML Studio - Michael Lane edition / Linux x86-64
 
-Extract the entire .tar.gz folder, then double-click lemonstudio or run ./lemonstudio in that folder.
+Extract the entire .tar.gz folder, then double-click ml-studio or run ./ml-studio in that folder.
 The executable has its Linux permission bits stored in the archive.
-For an application menu entry, place lemonstudio.desktop in $XDG_DATA_HOME/applications and
-lemonstudio.png in $XDG_DATA_HOME/icons/hicolor/256x256/apps. XDG_DATA_HOME defaults to ~/.local/share.
-If lemonstudio is outside your PATH, set Exec in the desktop entry to its full path followed by %f.
-Requires glibc 2.36 or newer, the ALSA shared library (libasound.so.2), and a desktop session with X11 or Wayland libraries and a file-picker portal.
-Use your distribution's package manager if a required library is missing. ARM Linux is not included.
+Run ./install-desktop.sh from the extracted folder to add the application to your
+menu and associate .mls and .lmn projects with ML Studio for your account. This requires
+shared-mime-info and xdg-utils. File > Open works inside ML Studio without this step.
 
-This package was cross-compiled on Windows. It has NOT been run or audio-tested on Linux, at the owner's request.
+Requires glibc 2.36 or newer, ALSA, OpenGL and the desktop's X11 or Wayland
+libraries. The X11 startup path loads Xcursor, XInput, Xinerama, XRandR and
+XKB Common X11. Plug-in editors require X11 or XWayland. ML Plasma also needs
+libOpenGL.so.0. ML Saturator uses D-Bus and Xext. On minimal installations,
+install the following runtime packages:
+
+Debian / AV Linux: libasound2 (libasound2t64 on newer releases), libgl1,
+libopengl0, libx11-6, libx11-xcb1, libxcursor1, libxi6, libxinerama1,
+libxrandr2, libxkbcommon-x11-0, libdbus-1-3 and libxext6.
+Arch: alsa-lib, libglvnd, mesa (or your GPU driver), libx11, libxcursor,
+libxi, libxinerama, libxrandr, libxkbcommon-x11, dbus and libxext.
+On a Wayland desktop, also install XWayland to use plug-in editors.
+
 Windows plugins do not become Linux plugins; use compatible Linux plugin binaries.
 Choose your audio device in Settings. No personal device configuration or recordings are included.
 

@@ -12,6 +12,7 @@ fn native()->&'static Images{
         (crate::master_assistant::NAME,include_bytes!("../assets/plugin-picker/master-assistant.png") as &[u8]),
         (ml_plasma::NAME,include_bytes!("../assets/plugin-picker/ml-plasma.png") as &[u8]),
         ("ML Wave",include_bytes!("../assets/plugin-picker/lemon-wave.png") as &[u8]),
+        (crate::ml_patch::core::NAME, include_bytes!("../assets/plugin-picker/ml-patch.png") as &[u8]),
         ("ML Chop", include_bytes!("../assets/plugin-picker/chop.png") as &[u8]),
         ("ML Sampler", include_bytes!("../assets/plugin-picker/sampler.png") as &[u8]),
         ("ML Trio", include_bytes!("../assets/plugin-picker/trio.png") as &[u8]),
@@ -28,7 +29,7 @@ fn native()->&'static Images{
         ("ML Stereo Shaper", include_bytes!("../assets/plugin-picker/stereo_shaper_default.png") as &[u8]),
         ("ML Transient Processor", include_bytes!("../assets/plugin-picker/transient_processor_default.png") as &[u8]),
         ("ML Press", include_bytes!("../assets/plugin-picker/press_default.png") as &[u8]),
-        ("ML Pulp Filter", include_bytes!("../assets/plugin-picker/pulp_default.png") as &[u8]),
+        ("ML Filter", include_bytes!("../assets/plugin-picker/pulp_default.png") as &[u8]),
         ("ML Tesla", include_bytes!("../assets/plugin-picker/tesla_empty.png") as &[u8]),
     ].into_iter().filter_map(|(name,bytes)|Canvas::decode_png(bytes).map(|p|(key(name),Arc::new(p)))).collect())
 }
@@ -46,7 +47,7 @@ pub(crate) fn read(path:&Path)->Option<Image>{
 }
 pub fn load(entries:impl Iterator<Item=Entry>)->Images{
     entries.filter_map(|e|{
-        let custom=if cfg!(test){None}else{custom_path(&e.uid).and_then(|p|read(&p)).map(Arc::new)};
+        let custom=custom_picture(&e.uid);
         let picture=custom.or_else(||native().get(&key(&e.name)).cloned()).or_else(||crate::plugin_downloads::picker_picture(&e.name));
         picture.map(|p|(e.uid,p))
     }).collect()
@@ -69,6 +70,17 @@ pub fn chosen(app:&mut App,uid:String,path:Option<PathBuf>){
     let target=app.state.plugin_picker.target;crate::plugin_picker::open(app,target);
 }
 
+// Serialize the final rename across Development and Stock when they share a picture folder.
+// A manual choice takes precedence even if an automatic capture was already running.
+pub(crate) fn publish_picture(temp: tempfile::TempPath, dest: &Path, replace_existing: bool) -> Result<(), String> {
+    let folder = dest.parent().ok_or("Cannot find picture folder")?;
+    let lock = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false)
+        .open(folder.join(".picture-write.lock")).map_err(|e| e.to_string())?;
+    lock.lock().map_err(|e| e.to_string())?;
+    if !replace_existing && read(dest).is_some() { return Ok(()); }
+    temp.persist(dest).map_err(|e| format!("Cannot save plug-in picture: {}", e.error))
+}
+
 pub(crate) fn save_picture(path:&Path,dest:&Path)->Result<(),String>{
             let (w,h,p)=read(&path).ok_or("Choose a PNG or JPEG picture smaller than 8 MB")?;
             let ratio=(480./w as f32).min(300./h as f32).min(1.);
@@ -76,23 +88,45 @@ pub(crate) fn save_picture(path:&Path,dest:&Path)->Result<(),String>{
             let mut c=Canvas::new(w2,h2,1.)?;
             c.begin_frame(None);c.image(Rect::new(0.,0.,w2 as f32,h2 as f32),w,h,&p);
             std::fs::create_dir_all(dest.parent().unwrap()).map_err(|e|e.to_string())?;
-            let pending=dest.with_extension("pending.png");c.pixmap.save_png(&pending).map_err(|e|e.to_string())?;
-            std::fs::rename(pending,dest).map_err(|e|e.to_string())?;Ok(())
+            let pending=tempfile::NamedTempFile::new_in(dest.parent().unwrap()).map_err(|e|e.to_string())?.into_temp_path();
+            c.pixmap.save_png(&*pending).map_err(|e|e.to_string())?;
+            publish_picture(pending, dest, true)
 
 }
 
 #[cfg(test)]mod tests{
  use super::*;
+ #[test]
+ fn publishing_generated_artwork_repairs_corrupt_files_and_keeps_manual_choices() {
+    let dir = tempfile::tempdir().unwrap();
+    let dest = dir.path().join("picture.png");
+    let source = include_bytes!("../assets/plugin-picker/sampler.png");
+    let custom = include_bytes!("../assets/plugin-picker/chop.png");
+    let generate = || {
+        let temp = tempfile::NamedTempFile::new_in(dir.path()).unwrap().into_temp_path();
+        std::fs::write(&temp, source).unwrap();
+        publish_picture(temp, &dest, false).unwrap();
+    };
+    std::fs::write(&dest, b"incomplete png").unwrap();
+    generate();
+    assert_eq!(std::fs::read(&dest).unwrap(), source);
+    std::fs::write(&dest, custom).unwrap();
+    generate();
+    assert_eq!(std::fs::read(&dest).unwrap(), custom);
+ }
  #[test]fn plugin_picture_is_bounded_persistent_and_replaceable(){
-  let root=std::env::temp_dir().join(format!("lemon-plugin-picture-{}",std::process::id()));std::fs::create_dir_all(&root).unwrap();
+  let dir=tempfile::tempdir().unwrap();let root=dir.path();
   let source=root.join("source.png");std::fs::write(&source,include_bytes!("../assets/plugin-picker/citrus_default.png")).unwrap();
   let dest=root.join("saved.png");save_picture(&source,&dest).unwrap();let picture=read(&dest).unwrap();assert!(picture.0<=480&&picture.1<=300);
   let first=std::fs::read(&dest).unwrap();std::fs::write(&source,b"not a picture").unwrap();assert!(save_picture(&source,&dest).is_err());assert_eq!(first,std::fs::read(&dest).unwrap());
   std::fs::write(&source,include_bytes!("../assets/plugin-picker/balance_default.png")).unwrap();save_picture(&source,&dest).unwrap();assert_ne!(first,std::fs::read(&dest).unwrap());
   assert_ne!(custom_path("vst3:a"),custom_path("vst3:b"));
-  std::fs::remove_file(source).unwrap();std::fs::remove_file(dest).unwrap();std::fs::remove_dir(root).unwrap();
  }
 }
 
-pub(crate) fn custom_picture(uid:&str)->Option<Arc<Image>>{if cfg!(test){return None;}custom_path(uid).and_then(|p|read(&p)).map(Arc::new)}
+pub(crate) fn custom_picture(uid: &str) -> Option<Arc<Image>> {
+    #[cfg(test)]
+    if std::env::var_os("ML_PREVIEW_TEST_APP").is_none() { return None; }
+    custom_path(uid).and_then(|p| read(&p)).map(Arc::new)
+}
 pub(crate) fn has_picture(e:&Entry)->bool{custom_picture(&e.uid).is_some() || native().contains_key(&key(&e.name)) || crate::plugin_downloads::picker_picture(&e.name).is_some()}

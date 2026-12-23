@@ -9,11 +9,29 @@ use os_ui::Rect;
 use std::{
     borrow::Cow,
     collections::HashMap,
-    time::{Duration, Instant},
+    time::Instant,
 };
 const SNAP_TAU: f64 = 0.024;
 const SNAP_ARRIVED: f32 = 0.25;
-const FIRST_STEP: f64 = 0.016;
+const MAX_OFFSET: f32 = 6.0;
+const MAX_ANIMATED_CLIPS: usize = 8;
+const KEY: &str = "playlist_clip_snap_animation";
+pub(crate) const LABEL: &str = "Clip snap animation";
+pub(crate) const VISIBILITY: &str = "visible_playlist-clip-snap-animation";
+
+pub(crate) fn enabled() -> bool {
+    crate::settings_file::flag(KEY, false)
+}
+
+pub(crate) fn menu_item() -> playlist::PItem {
+    playlist::PItem::new(LABEL, playlist::Cmd::ClipSnapAnimation)
+        .mark(playlist::Mark::Check(enabled()))
+}
+
+pub(crate) fn toggle(s: &State) {
+    crate::settings_file::set_flag(KEY, !enabled());
+    s.playlist_motion.borrow_mut().clear();
+}
 #[derive(Default)]
 pub struct Motion {
     context: Option<(Option<u16>, usize)>,
@@ -41,13 +59,14 @@ impl Motion {
     pub fn active(&self) -> bool {
         !self.glides.is_empty()
     }
+
     fn context(&mut self, arr: Option<u16>, count: usize) {
         if self.context != Some((arr, count)) {
             self.clear();
             self.context = Some((arr, count));
         }
     }
-    pub fn jump(
+    fn jump(
         &mut self,
         arr: Option<u16>,
         count: usize,
@@ -55,24 +74,8 @@ impl Motion {
         (left, right, down): (f32, f32, f32),
         now: Instant,
     ) {
-        if crate::smooth::smoothing() <= 0. {
-            self.clear();
-            return;
-        }
         self.context(arr, count);
-        let at = now
-            .checked_sub(Duration::from_secs_f64(FIRST_STEP))
-            .unwrap_or(now);
-        let previous = self.glides.get(&key).map_or((0., 0., 0.), |g| g.shown);
-        let mut glide = Glide {
-            left: previous.0 + left,
-            right: previous.1 + right,
-            down: previous.2 + down,
-            at,
-            shown: (0., 0., 0.),
-        };
-        glide.shown = glide.sample(now);
-        self.glides.insert(key, glide);
+        self.glides.insert(key, Glide { left, right, down, at: now, shown: (left, right, down) });
     }
     pub fn offset(
         &self,
@@ -87,11 +90,10 @@ impl Motion {
     }
 
     fn advance(&mut self, now: Instant) {
-        let enabled = crate::smooth::smoothing() > 0.;
         self.glides.retain(|_, glide| {
             let (left, right, down) = glide.sample(now);
             glide.shown = (left, right, down);
-            enabled && left.abs().max(right.abs()).max(down.abs()) >= SNAP_ARRIVED
+            left.abs().max(right.abs()).max(down.abs()) >= SNAP_ARRIVED
         });
     }
 }
@@ -158,29 +160,31 @@ fn advance(app: &mut App, now: Instant) {
     }
 }
 
-/// Upstream's magnet-follow rule: free movement stays under the pointer; visible snap/row jumps glide.
-pub fn jumped(s: &State, g: &crate::playlist::PGeom, from: Vec<(usize, Rect)>, alt: bool) {
-    const NO_STEP: f32 = 3.;
-    let stepped =
-        !alt && crate::playlist::grid_snap(s).ticks(g.ppq, g.bar_w) as f32 * g.ppt >= NO_STEP;
-    let count = crate::playlist::clips(s).len();
+/// Start a small visual settle after release. Held edits always use the exact clip geometry.
+pub fn settle(s: &State, grid: Rect, original: &[(usize, Clip)]) {
+    if !enabled() {
+        return;
+    }
+    let g = PGeom::new(s, grid);
+    let clips = playlist::clips(s);
     let now = Instant::now();
-    for (i, r0) in from {
-        let Some(c) = crate::playlist::clips(s).get(i) else {
+    let mut motion = s.playlist_motion.borrow_mut();
+    motion.clear();
+    for (index, original) in original.iter().take(MAX_ANIMATED_CLIPS) {
+        let Some(clip) = clips.get(*index) else { continue };
+        let before = g.clip_rect(original);
+        let target = g.clip_rect(clip);
+        if target.intersect(&grid).is_empty() {
             continue;
-        };
-        let r1 = g.clip_rect(c);
-        let (left, right, down) = (r0.x - r1.x, r0.right() - r1.right(), r0.y - r1.y);
-        let (left, right) = if stepped { (left, right) } else { (0., 0.) };
-        if left != 0. || right != 0. || down != 0. {
-            s.playlist_motion.borrow_mut().jump(
-                s.project.current_arrangement,
-                count,
-                i,
-                (left, right, down),
-                now,
-            );
         }
+        let edge_limit = MAX_OFFSET.min(target.w / 3.0);
+        let left = (before.x - target.x).clamp(-edge_limit, edge_limit);
+        let right = (before.right() - target.right()).clamp(-edge_limit, edge_limit);
+        let down = (before.y - target.y).clamp(-MAX_OFFSET, MAX_OFFSET);
+        if left.abs().max(right.abs()).max(down.abs()) < SNAP_ARRIVED {
+            continue;
+        }
+        motion.jump(s.project.current_arrangement, clips.len(), *index, (left, right, down), now);
     }
 }
 
@@ -188,13 +192,13 @@ pub fn jumped(s: &State, g: &crate::playlist::PGeom, from: Vec<(usize, Rect)>, a
 mod tests {
     use super::*;
     #[test]
-    fn upstream_clip_glide_settles_and_respects_smoothing_and_identity() {
-        crate::prefs::set_slider(&crate::prefs::SMOOTHING, 128);
+    fn clip_glide_settles_and_respects_identity() {
+        use std::time::Duration;
         let mut motion = Motion::default();
         let now = Instant::now();
         motion.jump(Some(0), 3, 1, (-120., -120., 48.), now);
         let first = motion.offset(Some(0), 3, 1).unwrap();
-        assert!(first.0 < 0. && first.0 > -120. && first.2 > 0.);
+        assert_eq!(first, (-120., -120., 48.));
         motion.advance(now + Duration::from_millis(24));
         let later = motion.offset(Some(0), 3, 1).unwrap();
         assert!(later.0.abs() < first.0.abs());
@@ -211,9 +215,7 @@ mod tests {
             motion.offset(Some(1), 4, 1).is_none(),
             "added/deleted clip resets identity"
         );
-        crate::prefs::set_slider(&crate::prefs::SMOOTHING, 0);
-        motion.jump(Some(1), 4, 1, (100., 100., 0.), now);
-        assert!(!motion.active());
+
     }
     #[test]
     fn upstream_event_marker_dragging_preserves_groups_and_scroll_anchor() {
@@ -239,6 +241,7 @@ mod tests {
             track0: 1,
             orig: orig.clone(),
             fresh: false,
+            copy_on_move: false,
         };
         // Keep the custom scroll anchor while using upstream's nearest edge catch.
         app.state.playlist_scroll.0 = 40.;

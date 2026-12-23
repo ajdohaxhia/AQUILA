@@ -158,7 +158,7 @@ impl App {
         p.notes.extend(orig.iter().map(|&(_, o)| o));
         let copies: Vec<(usize, Note)> = orig.iter().enumerate().map(|(k, &(_, o))| (first + k, o)).collect();
         if selected {
-            s.piano.select(s.pattern, ch, (first..first + copies.len()).collect());
+            s.piano.select_notes(s.pattern, ch, (first..first + copies.len()).collect());
         }
         let unit = crate::piano_snap::unit(s).unwrap_or(u32::from(s.project.ppq.max(4)) / 4);
         let x0 = if step { x0 - unit as f32 * g.ppt } else { x0 };
@@ -171,17 +171,18 @@ impl App {
     /// The moved clips are copied (`playlist::clone_clips`); the copies are dragged from here on, starting one snap
     /// step later (a step without a snap).
     fn pick_up_clips(&mut self) {
-        let Some(Drag::Pl(PlDrag::Move { x0, y0, scroll_x, track0, orig, fresh: false })) = self.drag.clone() else { return };
+        let Some(Drag::Pl(PlDrag::Move { x0, y0, scroll_x, track0, orig, fresh: false, .. })) = self.drag.clone() else { return };
         let Some(grid) = self.pl_grid() else { return };
-        crate::history::rename(&mut self.state, "Playlist clone clip");
         let copies = pl::clone_clips(&mut self.state, &orig);
+        if copies.is_empty() { self.drag = None; return; }
+        crate::history::rename(&mut self.state, "Playlist clone clip");
         let g = pl::PGeom::new(&self.state, grid);
         let unit = match pl::grid_snap(&self.state) {
             pl::Snap::None => g.ppq / 4,
             sn => sn.ticks(g.ppq, g.bar_w),
         };
         // `fresh`: the copies are a change even where they end up.
-        let d = PlDrag::Move { x0: x0 - unit as f32 * g.ppt, y0, scroll_x, track0, orig: copies, fresh: true };
+        let d = PlDrag::Move { x0: x0 - unit as f32 * g.ppt, y0, scroll_x, track0, orig: copies, fresh: true, copy_on_move: false };
         self.drag = Some(Drag::Pl(d.clone()));
         pl::drag_move(self, d, grid);
         self.invalidate();

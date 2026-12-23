@@ -205,6 +205,7 @@ pub(crate) fn curve(points: &[f64], x: f64) -> f64 {
     points[i] + (points[i + 1] - points[i]) * (t - i as f64)
 }
 impl Unit for Shaper {
+    const CLAP_CATEGORY: nih_plug::prelude::ClapFeature = nih_plug::prelude::ClapFeature::Distortion;
     const SPEC: &'static Spec = &specs::SHAPER;
     const ID: &'static str = "com.mlstudio.waveshaper";
     const CLASS: [u8; 16] = *b"MLWaveshaper0001";

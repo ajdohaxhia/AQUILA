@@ -286,9 +286,12 @@ impl App {
             Key::Named(NamedKey::Escape) => s.settings.info_edit = None,
             Key::Named(NamedKey::Enter) if e.field.multiline() => e.text.insert("\n"),
             Key::Named(NamedKey::Enter) => accept_info(s),
-            Key::Named(k @ (NamedKey::Home | NamedKey::End | NamedKey::ArrowUp | NamedKey::ArrowDown)) if e.field.multiline() => line_key(&mut e.text, *k),
+            Key::Named(k @ (NamedKey::Home | NamedKey::End | NamedKey::ArrowUp | NamedKey::ArrowDown)) if e.field.multiline() && !ctrl => line_key(&mut e.text, *k, self.shift),
+            _ if e.field.multiline() => {
+                e.text.key_multiline(key, ctrl, alt, self.shift);
+            }
             _ => {
-                e.text.key(key, ctrl, alt);
+                e.text.key_mod(key, ctrl, alt, self.shift);
             }
         }
         self.invalidate();
@@ -477,7 +480,7 @@ pub(crate) fn accept_info(s: &mut State) {
 
 /// Home / End / Up / Down in Comments go by its lines (between line breaks): Up and Down keep the caret's column, in
 /// characters, and go to the start / end of the text from the first / last line.
-fn line_key(f: &mut Field, key: NamedKey) {
+fn line_key(f: &mut Field, key: NamedKey, extend: bool) {
     let chars: Vec<char> = f.text.chars().collect();
     let c = f.caret.min(chars.len());
     let start = |i: usize| chars[..i].iter().rposition(|&ch| ch == '\n').map_or(0, |p| p + 1);
@@ -498,7 +501,7 @@ fn line_key(f: &mut Field, key: NamedKey) {
         }
         _ => c,
     };
-    f.place(caret, false);
+    f.place(caret, extend);
 }
 
 #[cfg(test)]
@@ -788,7 +791,7 @@ mod tests {
         p.channels[1].plugin = Some(String::new());
         p.channels[2].plugin = None;
         (p.channels[0].mixer_track, p.channels[1].mixer_track, p.channels[2].mixer_track) = (1, 1, 0);
-        let slot = |name: &str| Some(SlotPlugin { name: name.into(), state: Vec::new() });
+        let slot = |name: &str| Some(SlotPlugin { midi: Default::default(), name: name.into(), state: Vec::new() });
         let mut m = MixerTrack::new(0);
         m.slots[0] = slot("Fruity Limiter");
         m.slots[3] = slot("");
@@ -827,7 +830,7 @@ mod tests {
         assert_eq!(mixer_tracks(&p), 1, "a channel on the master counts the master; routes to the master do not");
         // A named track holding an effect, which nothing routes to: not counted.
         p.mixer[2].name = Some("Bus".into());
-        p.mixer[2].slots[0] = Some(SlotPlugin { name: "Fruity Limiter".into(), state: Vec::new() });
+        p.mixer[2].slots[0] = Some(SlotPlugin { midi: Default::default(), name: "Fruity Limiter".into(), state: Vec::new() });
         assert_eq!(mixer_tracks(&p), 1);
         // A send: insert 1 routes to insert 3 too, so 3 counts, but not 1 for its own routes.
         p.mixer[1].routes = vec![0, 3];

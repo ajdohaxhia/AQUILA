@@ -8,8 +8,8 @@ use nih_plug::prelude::PluginState;
 use os_ui::{Canvas, Color, Font, Rect};
 use std::path::PathBuf;
 
-pub const SAVE: Rect = Rect::new(1201., 14., 53., 34.);
-const PANEL: Rect = Rect::new(738., 66., 654., 426.);
+pub const SAVE: Rect = Rect::new(1268., 14., 53., 34.);
+const PANEL: Rect = Rect::new(738., 66., 654., 448.);
 const FACTORY_TAB: Rect = Rect::new(755., 80., 112., 32.);
 const USER_TAB: Rect = Rect::new(873., 80., 125., 32.);
 const CLOSE: Rect = Rect::new(1351., 80., 25., 32.);
@@ -30,13 +30,16 @@ const NEXT: Rect = Rect::new(1305., 452., 68., 25.);
 #[derive(Clone)]
 enum Item {
     Factory(usize),
+    Acid(usize),
     User(String),
+    Reference(String),
 }
 impl Item {
     fn name(&self) -> &str {
         match self {
             Self::Factory(i) => FACTORY[*i].1,
-            Self::User(name) => name,
+            Self::Acid(i) => crate::acid::FACTORY[*i].name,
+            Self::User(name) | Self::Reference(name) => name,
         }
     }
 }
@@ -96,6 +99,23 @@ impl Library {
                 Ok(names) => self.items = names.into_iter().map(Item::User).collect(),
                 Err(e) => self.status = e,
             }
+            if category == "Acid" {
+                if let Some(root) = presets::reference_root() {
+                    match presets::users(&root, category) {
+                        Ok(names) => {
+                            let own: std::collections::HashSet<_> = self.items.iter()
+                                .map(|item| item.name().to_lowercase()).collect();
+                            self.items.extend(names.into_iter()
+                                .filter(|name| !own.contains(&name.to_lowercase()))
+                                .map(Item::Reference));
+                            self.items.sort_by_key(|item| item.name().to_lowercase());
+                        }
+                        Err(e) => self.status = e,
+                    }
+                }
+            }
+        } else if category == "Acid" {
+            self.items = (0..crate::acid::FACTORY.len()).map(Item::Acid).collect();
         } else {
             self.items = FACTORY
                 .iter()
@@ -114,6 +134,12 @@ impl Library {
                 .position(|c| *c == o.category)
                 .unwrap_or(1);
             self.user = o.bank == "User";
+        }
+        if p.acid.read().unwrap().enabled {
+            self.category = CATEGORIES.len() - 1;
+            if origin.as_ref().is_none_or(|o| o.category != "Acid") {
+                self.user = false;
+            }
         }
         if saving {
             self.user = true;
@@ -134,7 +160,11 @@ impl Library {
     fn load(&mut self, entry: &Item) -> Option<PluginState> {
         let state = match entry {
             Item::Factory(i) => Ok(presets::factory(*i)),
+            Item::Acid(i) => Ok(presets::acid_factory(*i)),
             Item::User(name) => presets::read_user(&self.root, CATEGORIES[self.category], name),
+            Item::Reference(name) => presets::reference_root()
+                .ok_or_else(|| "The local reference bank could not be found.".to_string())
+                .and_then(|root| presets::read_user(&root, "Acid", name)),
         };
         match state {
             Ok(s) => {

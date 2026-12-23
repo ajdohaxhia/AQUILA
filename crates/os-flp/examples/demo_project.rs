@@ -144,6 +144,7 @@ fn project(samples: &Path) -> Project {
                 name: Some(name.into()),
                 plugin: None,
                 plugin_state: None,
+                midi_out_cc_map: None,
                 color: Some(color),
                 enabled: true,
                 volume: 10000.0 / 12800.0,

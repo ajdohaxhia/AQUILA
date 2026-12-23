@@ -1,4 +1,5 @@
 #include "ml_weight_guard.h" // ML bounded model loading
+#include "ml_capture_simd.h"
 #include <algorithm> // std::max_element
 #include <cmath> // pow, tanh, expf
 #include <cstring>
@@ -447,6 +448,14 @@ void nam::Conv1x1::process_(const Eigen::Ref<const Eigen::MatrixXf>& input, cons
     // Each channel is scaled by its corresponding weight
     _output.leftCols(num_frames).noalias() = this->_depthwise_weight.asDiagonal() * input.leftCols(num_frames);
   }
+#ifdef ML_NAM_AVX2_CONV
+  else if (nam::ml_capture_simd::available && _weight.rows() >= 8 && _weight.rows() <= 16
+           && _weight.cols() >= 8 && _weight.cols() <= 16)
+  {
+    ml_nam_project_avx2(input.data(), static_cast<int>(_weight.cols()), static_cast<int>(input.outerStride()),
+                       _weight.data(), _output.data(), static_cast<int>(_weight.rows()), num_frames);
+  }
+#endif
   else
   {
 #ifdef NAM_USE_INLINE_GEMM

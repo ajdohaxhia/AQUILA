@@ -8,6 +8,7 @@ pub mod dsp;
 pub mod editor;
 pub mod export;
 pub mod params;
+pub mod sampler12;
 pub mod view;
 use nih_plug::prelude::*;
 use params::*;
@@ -33,6 +34,7 @@ pub struct Shared {
     pub capture_cursor: AtomicU64,
     pub snap: AtomicBool,
     pub audio: Mutex<Option<Arc<audio::Audio>>>,
+    retired_audio: Mutex<Vec<Arc<audio::Audio>>>,
     pub status: Mutex<String>,
     pub notes: crossbeam_queue::ArrayQueue<(u8, f32, bool)>,
     pub sounding: AtomicU32,
@@ -61,6 +63,7 @@ impl Default for Shared {
             capture_cursor: AtomicU64::new(0),
             snap: AtomicBool::new(true),
             audio: Mutex::new(None),
+            retired_audio: Mutex::new(Vec::new()),
             status: Mutex::new("Load audio to start chopping".into()),
             notes: crossbeam_queue::ArrayQueue::new(256),
             sounding: AtomicU32::new(0),
@@ -80,6 +83,13 @@ impl Default for Shared {
     }
 }
 impl Shared {
+    fn replace_audio(&self, next: Option<Arc<audio::Audio>>) {
+        let previous = std::mem::replace(&mut *self.audio.lock().unwrap(), next);
+        if let Some(previous) = previous {
+            self.retired_audio.lock().unwrap().push(previous);
+        }
+    }
+
     fn persist_captures(&self, p: &ChopParams) {
         while let Some((n, time, original, generation)) = self.captures.pop() {
             let current = p.document();
@@ -167,6 +177,9 @@ impl Default for LemonChop {
                 let (Some(sh), Some(p)) = (weak.upgrade(), wp.upgrade()) else {
                     break;
                 };
+                // Last references to decoded audio belong to the loader,
+                // even while a playing voice switches to the new sample.
+                sh.retired_audio.lock().unwrap().retain(|audio| Arc::strong_count(audio) > 1);
                 sh.persist_captures(&p);
                 let d = p.document();
                 let requested = (
@@ -191,7 +204,7 @@ impl Default for LemonChop {
                 }
                 loaded = requested.clone();
                 if d.path.is_empty() {
-                    *sh.audio.lock().unwrap() = None;
+                    sh.replace_audio(None);
                     sh.waveform.lock().unwrap().clear();
                     sh.message("Load audio to start chopping");
                     continue;
@@ -211,7 +224,7 @@ impl Default for LemonChop {
                         if now.path == requested.0 && now.stems == requested.1 && !cancelled() {
                             *sh.waveform.lock().unwrap() = a.peaks.clone();
                             wave_gains = [f32::NAN; 4];
-                            *sh.audio.lock().unwrap() = Some(Arc::new(a));
+                            sh.replace_audio(Some(Arc::new(a)));
                             sh.analysis_version.fetch_add(1, Ordering::Release);
                             sh.message("Ready — click pads to play; drag cue edges to trim");
                         }
@@ -221,7 +234,7 @@ impl Default for LemonChop {
                             && p.document().stems == requested.1
                             && sh.reload.load(Ordering::Acquire) == requested.2
                         {
-                            *sh.audio.lock().unwrap() = None;
+                            sh.replace_audio(None);
                             sh.waveform.lock().unwrap().clear();
                             sh.message(e);
                         }
@@ -443,7 +456,7 @@ impl Plugin for LemonChop {
             match audio::Audio::load(&d.path, &d.stems) {
                 Ok(a) => {
                     let a = Arc::new(a);
-                    *self.shared.audio.lock().unwrap() = Some(a.clone());
+                    self.shared.replace_audio(Some(a.clone()));
                     self.audio = Some(a);
                 }
                 Err(e) => self.shared.message(e),
@@ -525,6 +538,13 @@ impl Plugin for LemonChop {
                         ..
                     } => self.note(note, channel, velocity, true),
                     NoteEvent::NoteOff { note, channel, .. } => self.note(note, channel, 0., false),
+                    NoteEvent::PolyTuning { note, channel, tuning, .. } => {
+                        for voice in &mut self.voices {
+                            if voice.active && !voice.preview && voice.note == note && voice.channel == channel {
+                                voice.tune(tuning, gains);
+                            }
+                        }
+                    }
                     NoteEvent::MidiCC {
                         channel, cc, value, ..
                     } if self.doc.slab => {
@@ -600,7 +620,7 @@ impl Plugin for LemonChop {
     }
 }
 impl ClapPlugin for LemonChop {
-    const CLAP_ID: &'static str = "org.lemonstudio.lemon-chop";
+    const CLAP_ID: &'static str = "de.michaellane.ml-chop";
     const CLAP_DESCRIPTION: Option<&'static str> =
         Some("32-pad sample chopping and stem instrument");
     const CLAP_MANUAL_URL: Option<&'static str> = None;

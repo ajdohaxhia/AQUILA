@@ -1,0 +1,59 @@
+[
+  {
+    "repo": "sfzinstruments/karoryfer.black-and-blue-basses",
+    "pin": "6e7d674cdb41be7a54dbccb15472401ad01099b9",
+    "url": "https://codeload.github.com/sfzinstruments/karoryfer.black-and-blue-basses/zip/6e7d674cdb41be7a54dbccb15472401ad01099b9",
+    "sha256": "6607b1d697a8a19f2f07826ebc6f0435f80a769d76c03f044a64a6b8f34dd562",
+    "bytes": 1009055691
+  },
+  {
+    "repo": "sfzinstruments/GregSullivan.E-Pianos",
+    "pin": "8c3e581acda3594b553948ff0222d4f84a698376",
+    "sha256": "c36a5c9092688b9419d7d3ab330d9b317856c3752c3696bdc7e0b65dd4d79bdf",
+    "bytes": 19263422
+  },
+  {
+    "repo": "sfzinstruments/karoryfer.big-rusty-drums",
+    "pin": "f07ce00df34a46b6b08375be56fe116cf15782bc",
+    "sha256": "e1f9944f43570ffe0c4d1d57750805c605e3df63dc943b622f5d6dc7b35e2781",
+    "bytes": 619428922
+  },
+  {
+    "repo": "sfzinstruments/karoryfer.meatbass",
+    "pin": "ac9e859564bda286ab5ec672d00ff1aa2fef2895",
+    "sha256": "d65218770d786535812ddabff7626e300c0159d2e48b0167ffbaaed41216ed32",
+    "bytes": 255476765
+  },
+  {
+    "repo": "sfzinstruments/karoryfer.swagbass",
+    "pin": "9d10fcae71af1975988ddecd5af1c95d372c7355",
+    "sha256": "e09ca246b3328ad6e6e4ffde9824f5ed5c34e40f7d09537f01e43a1f94e26a3f",
+    "bytes": 144613909
+  },
+  {
+    "repo": "freepats/upright-piano-KW",
+    "pin": "570f6c60ed2eff67accad3b85d5b452e57a3ad28",
+    "sha256": "4ed71b20eb63758c3c7c458bcf61b977ea918cad4cb0a99bc61f56ce10f9240a",
+    "bytes": 32426929
+  },
+  {
+    "repo": "sfzinstruments/virtuosity_drums",
+    "pin": "9f04cf9a734527edfbb0a4eee1f674e45bbf71bc",
+    "sha256": "40f14a0ebabfabfe0852f3938dd9660c3f3104dcc2c4da945e20f862ac3de5dc",
+    "bytes": 1226781472
+  },
+  {
+    "repo": "sfzinstruments/WilkinsonAudio.NakedDrums",
+    "pin": "407732a548606ac715ad8f3fbac63d9f4df77c0d",
+    "url": "https://codeload.github.com/sfzinstruments/WilkinsonAudio.NakedDrums/zip/407732a548606ac715ad8f3fbac63d9f4df77c0d",
+    "sha256": "a58f73d1c143f77809e45395965895b513890fa2cc7f902172e407862fcc7f11",
+    "bytes": 1283095413
+  },
+  {
+    "repo": "sfzinstruments/SalamanderGrandPiano",
+    "pin": "3382bf9496bba2486f5ab0de55a264d1dfc38404",
+    "url": "https://codeload.github.com/sfzinstruments/SalamanderGrandPiano/zip/3382bf9496bba2486f5ab0de55a264d1dfc38404",
+    "sha256": "4f64bc2dadf2eb893e7fb824c2982c03962025e1c82ab9e593e2f7269c50a476",
+    "bytes": 748522601
+  }
+]

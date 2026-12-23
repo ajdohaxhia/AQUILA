@@ -394,7 +394,7 @@ impl Logic {
         self.release_keys();
         self.shared.stop.store(true, Ordering::Relaxed);
         self.shared.cancel.store(true, Ordering::Release);
-        *self.shared.audio.lock().unwrap() = None;
+        self.shared.replace_audio(None);
         self.shared.waveform.lock().unwrap().clear();
         self.grid = false;
         self.grid_backup = None;
@@ -409,7 +409,10 @@ impl Logic {
         });
         self.shared.reload.fetch_add(1, Ordering::Release);
         for i in GLOBAL..self.params.p.len() {
-            self.set(i, self.params.defs[i].default);
+            let setting = &self.params.defs[i];
+            if self.vals.plain(&setting.id) != setting.default {
+                self.set(i, setting.default);
+            }
         }
         self.cursor = 0.;
         self.offset = 0.;
@@ -493,7 +496,15 @@ impl Logic {
             return vec![];
         };
         if btn == Btn::Right {
-            return vec![Act::Menu(t, x, y)];
+            let target = if !self.grid && matches!(t, Target::Wave | Target::Start | Target::End) {
+                let time = self.at(x, false);
+                let doc = self.params.document();
+                doc.cues.iter().enumerate()
+                    .filter(|(_, cue)| cue.enabled && cue.start <= time && time < cue.end)
+                    .max_by(|(_, a), (_, b)| a.start.total_cmp(&b.start))
+                    .map_or(t, |(i, _)| Target::Pad(i))
+            } else { t };
+            return vec![Act::Menu(target, x, y)];
         }
         if self.grid && matches!(t, Target::Wave | Target::Marker(_) | Target::Beat(_)) {
             self.remember();
@@ -617,7 +628,7 @@ impl Logic {
     pub fn delta(&mut self, _dx: f32, dy: f32, m: Mods) -> Vec<Act> {
         if let Some((Target::Param(k), _, _)) = self.drag.clone() {
             let d = &self.params.defs[k];
-            let step = -(dy as f64 / 200.) * (d.max - d.min) as f64 * if m.ctrl { 0.1 } else { 1. };
+            let step = -(f64::from(os_plugkit::control_input::drag(dy)) / 200.) * (d.max - d.min) as f64 * if m.ctrl { 0.1 } else { 1. };
             self.drag_value = (self.drag_value + step).clamp(d.min as f64, d.max as f64);
             self.edit_param(k, self.drag_value as f32);
         }
@@ -766,7 +777,7 @@ impl Logic {
                 self.remember();
                 let d = &self.params.defs[k];
                 let step = d.step.max((d.max - d.min) / 100.) * if m.ctrl { 0.1 } else { 1. };
-                self.edit_param(k, self.params.v(k) + n * step);
+                self.edit_param(k, self.params.v(k) + os_plugkit::control_input::wheel(n) * step);
             }
             Some(Target::Wave | Target::Start | Target::End) => {
                 let anchor = self.at(x, false);
@@ -1601,6 +1612,7 @@ mod win32 {
 
         /// Timer / parameter change: expire confirmed overlay values and repaint.
         fn poll(&mut self) {
+            if self.canvas.sync_stock_editor_theme() { self.invalidate(); }
             self.logic.poll();
             self.invalidate();
             if self.logic.hint != self.last_hint {
@@ -1678,12 +1690,13 @@ mod win32 {
                 | Cmd::Automate
                 | Cmd::Audio
                 | Cmd::Resizable
-                | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample
+                | Cmd::SidechainMenu | Cmd::SidechainStep | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample
                 | Cmd::SetSize => 0,
             }
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
             let (hdc, ps) = pw::begin_paint(self.hwnd);
             self.logic.paint(&mut self.canvas, &self.palette);
             self.buf.resize((self.size.0 * self.size.1) as usize, 0);
@@ -1871,6 +1884,7 @@ mod gui {
 
         /// Timer / parameter change: expire confirmed overlay values and repaint.
         fn poll(&mut self) {
+            if self.canvas.sync_stock_editor_theme() { self.dirty = true; }
             self.logic.poll();
             self.dirty = true;
             if self.logic.hint != self.last_hint {
@@ -1914,6 +1928,7 @@ mod gui {
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
             self.dirty = false;
             self.logic.paint(&mut self.canvas, &self.palette);
             self.buf.resize((self.size.0 * self.size.1) as usize, 0);
@@ -2128,6 +2143,16 @@ mod chop_tests {
             let r = l.hits.iter().find(|(_, v)| *v == t).unwrap().0;
             (r.cx(), r.cy())
         };
+        let (_, wave_y) = center(&l, Target::Wave);
+        let x = 16. + 1008. * 0.25;
+        let actions = l.down(x, wave_y, Btn::Right, Mods::default(), false);
+        let [Act::Menu(target @ Target::Pad(0), _, _)] = actions.as_slice() else {
+            panic!("expected slice menu over the waveform");
+        };
+        l.pick(target, Cmd::Delete, x, wave_y);
+        assert!(!p.document().cues[0].enabled);
+        l.button("Undo", Mods::default());
+        assert!(p.document().cues[0].enabled);
         let (x, y) = center(&l, Target::Pad(0));
         l.down(x, y, Btn::Left, Mods::default(), false);
         let (x, y) = center(&l, Target::Pad(5));

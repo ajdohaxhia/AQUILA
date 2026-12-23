@@ -11,17 +11,27 @@ use os_ui::{Font, Rect};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
-mod chords;
+pub(crate) mod chords;
 pub(crate) mod video;
 
 pub const TEMPO: &str = "visible_playlist-tempo-track";
 pub const CHORDS: &str = "visible_playlist-chord-track";
+pub const CHORD_PATTERN: &str = "visible_playlist-chord-to-piano";
 pub const VIDEO: &str = "visible_playlist-video-track";
 pub const TRACKS_MENU: &str = "visible_playlist-timeline-tracks-menu";
 pub const MARKERS: &str = "visible_playlist-marker-timebase";
 
 const LANES: [Lane; 4] = [Lane::Tempo, Lane::Chords, Lane::Video, Lane::Visuals];
 static EMPTY: Timeline = Timeline {
+    regions: Vec::new(),
+    arranger_clips: Vec::new(),
+    compounds: Vec::new(),
+    arranger_chords: Vec::new(),
+    arranger_drafts: None,
+    arranger_playback: None,
+    arranger_playback_channels: Vec::new(),
+    arranger: None,
+    sequence_channels: Vec::new(),
     tempo: Vec::new(),
     chords: Vec::new(),
     videos: Vec::new(),
@@ -109,6 +119,7 @@ pub enum Command {
     RulerTime(bool),
     EditChord(u32),
     DeleteChord(u32),
+    ChordPattern,
     MarkerBase(usize, bool),
     EditMarkerSeconds(usize),
     ImportVideo,
@@ -118,6 +129,10 @@ pub enum Command {
     MoveVideo(usize),
     RemoveVideo(usize),
     PreviewVideo,
+    VideoSound(usize),
+    ExtractSoundtrack(usize),
+    CancelSoundtrack,
+    SetupVideo,
 }
 
 #[derive(Clone, Debug)]
@@ -671,6 +686,9 @@ pub fn press(app: &mut App, lane: Lane, header: bool, right: bool) {
                 if let Some(t) = hit {
                     items.push(command("Delete chord", Command::DeleteChord(t)));
                 }
+                if crate::workspace_visibility::shown(CHORD_PATTERN) && !data(s).chords.is_empty() {
+                    items.push(command("Send chords to Piano Roll", Command::ChordPattern));
+                }
                 items
             }
             Lane::Video => {
@@ -690,6 +708,9 @@ pub fn press(app: &mut App, lane: Lane, header: bool, right: bool) {
                     command("Ruler in elapsed time", Command::RulerTime(!time_ruler(s)))
                         .mark(Mark::Check(time_ruler(s))),
                 ];
+                if header && video::tool().is_err() {
+                    items.push(command("Set up video playback...", Command::SetupVideo));
+                }
                 if !data(s).videos.is_empty() {
                     items.push(
                         command("Video preview", Command::PreviewVideo)
@@ -697,6 +718,16 @@ pub fn press(app: &mut App, lane: Lane, header: bool, right: bool) {
                     );
                 }
                 if let Some((i, seconds, _)) = video_hit {
+                    if crate::workspace_visibility::shown(video::SOUND_VISIBILITY) {
+                        items.push(command("Play video soundtrack", Command::VideoSound(i)).mark(Mark::Check(data(s).videos[i].audio)));
+                    }
+                    if crate::workspace_visibility::shown(video::soundtrack::VISIBILITY) {
+                        if s.playlist.scoring.video.soundtrack.running() {
+                            items.push(command("Cancel soundtrack extraction", Command::CancelSoundtrack));
+                        } else {
+                            items.push(command("Extract soundtrack to Playlist", Command::ExtractSoundtrack(i)));
+                        }
+                    }
                     items.extend([
                         command("Split here", Command::SplitVideo(i, seconds)),
                         command("Set video start time...", Command::MoveVideo(i)),
@@ -803,7 +834,8 @@ pub fn drag(app: &mut App, gesture: Gesture) {
     match gesture {
         Gesture::Visual { start, x: origin, edge } => {
             let free = app.alt || matches!(edge, crate::visual_scenes::Edge::FadeIn | crate::visual_scenes::Edge::FadeOut);
-            let delta = pl::snap_delta(s, &g, g.tick_at(x) - g.tick_at(origin), free);
+            let anchor = g.tick_at(origin);
+            let delta = pl::snap_delta(s, &g, anchor.max(0.0) as u32, g.tick_at(x) - anchor, free);
             s.playlist.scoring.visual_preview_tick = crate::visual_scenes::drag(&mut timeline.visuals, start, delta, edge);
         }
         Gesture::Tempo(point, (old_x, old_y)) => {
@@ -957,6 +989,9 @@ pub fn run(app: &mut App, cmd: Command) -> Option<String> {
             if lane == Lane::Tempo && !visible {
                 s.playlist.scoring.warp = false;
             }
+            if lane == Lane::Video && visible && video::tool().is_err() {
+                video::setup::offer(app, None);
+            }
         }
         Command::RulerTime(enabled) => {
             crate::settings_file::set_flag("playlist_ruler_seconds", enabled)
@@ -1004,6 +1039,7 @@ pub fn run(app: &mut App, cmd: Command) -> Option<String> {
             pl::start_edit(s, EditTarget::TimelineMarkerSeconds(i), at)
         }
         Command::Extract(i) => return chords::start(app, i),
+        Command::ChordPattern => return chords::to_pattern(s),
         Command::ImportVideo | Command::ImportVideoAt(_) | Command::RelinkVideo(_) => {
             use crate::filedlg::{FileDlg, Mode};
             let (title, then) = match cmd {
@@ -1030,7 +1066,9 @@ pub fn run(app: &mut App, cmd: Command) -> Option<String> {
                 }
             };
             app.file_dialog(
-                FileDlg::new(Mode::Open, title, "video", then).filter("Video", video::EXTENSIONS),
+                FileDlg::new(Mode::Open, title, "video", then)
+                    .filter("Video", video::EXTENSIONS)
+                    .filter_names(crate::workspace_visibility::shown(video::FILE_NAME_FILTER)),
             );
         }
         Command::MoveVideo(i) => pl::start_edit(s, EditTarget::TimelineVideoStart(i), at),
@@ -1040,7 +1078,18 @@ pub fn run(app: &mut App, cmd: Command) -> Option<String> {
                 map.videos.remove(i);
             }
         }),
-        Command::PreviewVideo => s.playlist.scoring.video.open = !s.playlist.scoring.video.open,
+        Command::PreviewVideo => {
+            s.playlist.scoring.video.open = !s.playlist.scoring.video.open;
+            if s.playlist.scoring.video.open && video::tool().is_err() {
+                video::setup::offer(app, None);
+            }
+        }
+        Command::VideoSound(i) => update(s, "Toggle video soundtrack", |timeline| {
+            if let Some(video) = timeline.videos.get_mut(i) { video.audio = !video.audio; }
+        }),
+        Command::ExtractSoundtrack(i) => return video::soundtrack::start(app, i),
+        Command::CancelSoundtrack => return video::soundtrack::cancel(app),
+        Command::SetupVideo => video::setup::offer(app, None),
     }
     app.invalidate();
     None
@@ -1198,6 +1247,8 @@ mod tests {
                 fps: 24.0,
                 source_in: 0.0,
                 source_duration: Some(10.0),
+                audio: false,
+                audio_db: 0,
             });
         });
         let before = s.project.tempo_map(s.tempo);

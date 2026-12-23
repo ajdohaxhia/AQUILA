@@ -236,6 +236,7 @@ fn live_ir_replacement_does_not_allocate_or_destroy_on_audio_thread() {
 fn vocoder_carrier_modulator_routing_and_automation() {
     for rate in [8000., 44100., 48000., 96000., 192000.] {
         let mut v = vocoder::Vocoder::default();
+        set(&v.params, 9, 0);
         v.prepare(rate);
         let input = signal(8192);
         let mut l = input.clone();
@@ -299,7 +300,7 @@ fn actual_host_state_and_sidechain() {
     use os_engine::HostedEffect as _;
     use os_host::Plugin as _;
     for (entry, name) in [
-        (&a::LINKED_CLAP_ENTRY, "ML Convolver"),
+        (&a::LINKED_CLAP_ENTRY, "ML Space"),
         (&b::LINKED_CLAP_ENTRY, "ML Vocoder"),
     ] {
         let lib = unsafe {
@@ -364,16 +365,13 @@ fn editor_controls_and_actual_renders() {
             }
         }
         let c = convolver::Convolver::default();
-        let v = vocoder::Vocoder::default();
-        let panel: Box<dyn Extension> = if spec.name == "ML Convolver" {
+        let mut v = vocoder::Vocoder::default();
+        let panel: Box<dyn Extension> = if spec.name == "ML Space" {
             Box::new(convolver::Panel {
                 shared: c.params.shared.clone(),
             })
         } else {
-            Box::new(vocoder::Panel {
-                readings: v.readings.clone(),
-                params: v.params.clone(),
-            })
+            Box::new(vocoder::Panel::new(v.params.clone(), v.readings.clone()))
         };
         if let Ok(dir) = std::env::var("ML_TOOLS_RENDER_DIR") {
             for scale in [1., 1.5, 2.] {
@@ -384,16 +382,47 @@ fn editor_controls_and_actual_renders() {
                 )
                 .unwrap();
                 let model = Model(spec);
-                let hits = lemon_small_fx::view::paint(
-                    spec,
-                    &mut canvas,
-                    &os_theme::Palette::default(),
-                    &model,
-                    &Default::default(),
-                    "",
-                );
-                assert!(hits.len() >= spec.settings.len());
-                panel.paint(&mut canvas, &model);
+                if spec.name == "ML Vocoder" {
+                    v.prepare(48000.);
+                    if scale == 1. {
+                        panel.click(995. * 1008. / 1536., 35. * 1008. / 1536., None);
+                    }
+                    // Synthetic vowel with a low fundamental and three formant peaks.
+                    let mut l: Vec<f32> = (0..8192)
+                        .map(|i| {
+                            let phase = i as f32 * std::f32::consts::TAU * 120. / 48000.;
+                            (1..=92)
+                                .map(|k| {
+                                    let hz = k as f32 * 120.;
+                                    let gain = 0.024 / (k as f32).sqrt()
+                                        + [320., 1240., 2850.]
+                                            .iter()
+                                            .map(|&center| {
+                                                0.044 * (-((hz - center) / 190.).powi(2)).exp()
+                                            })
+                                            .sum::<f32>();
+                                    gain * (phase * k as f32 + k as f32 * k as f32).sin()
+                                })
+                                .sum()
+                        })
+                        .collect();
+                    let mut r = l.clone();
+                    v.audio(&mut l, &mut r, None);
+                }
+                if let Some(hits) = panel.render(&mut canvas, &model, &Default::default(), "") {
+                    assert!(hits.len() >= 7);
+                } else {
+                    let hits = lemon_small_fx::view::paint(
+                        spec,
+                        &mut canvas,
+                        &os_theme::Palette::default(),
+                        &model,
+                        &Default::default(),
+                        "",
+                    );
+                    assert!(hits.len() >= spec.settings.len());
+                    panel.paint(&mut canvas, &model);
+                }
                 canvas
                     .pixmap
                     .save_png(std::path::Path::new(&dir).join(format!("{} {scale}.png", spec.name)))
@@ -401,4 +430,130 @@ fn editor_controls_and_actual_renders() {
             }
         }
     }
+}
+
+#[test]
+fn factory_spaces_have_distinct_finite_stereo_responses() {
+    let mut names=std::collections::HashSet::new();
+    for family in 0..6 {
+        for variant in 0..4 {
+            let ir=impulse::Impulse::factory(family,variant);
+            assert!(names.insert(ir.name));
+            assert!(!ir.left.is_empty() && ir.left.len()==ir.right.len());
+            assert_ne!(ir.left,ir.right);
+            assert!(ir.left.iter().chain(&ir.right).all(|x|x.is_finite()));
+        }
+    }
+}
+
+#[test]
+fn vocoder_engines_freeze_reset_and_alignment() {
+    for rate in [8000., 44100., 48000., 96000., 192000.] {
+        let mut v = vocoder::Vocoder::default();
+        v.prepare(rate);
+        for engine in [1, 2] {
+            for res in [0, 1] {
+                for (i, n) in [
+                    (9, engine),
+                    (11, res),
+                    (17, 0),
+                    (7, 1000),
+                    (23, 10),
+                    (19, 3),
+                    (15, 0),
+                ] {
+                    set(&v.params, i, n);
+                }
+                no_alloc(|| v.reset());
+                let mut l = signal(8192);
+                let mut r = l.clone();
+                no_alloc(|| v.audio(&mut l, &mut r, None));
+                assert!(energy(&l) > 1e-6 && energy(&r) > 1e-6);
+                set(&v.params, 17, 1);
+                l.fill(0.);
+                r.fill(0.);
+                no_alloc(|| v.audio(&mut l, &mut r, None));
+                assert!(
+                    energy(&l[4096..]) > 1e-6,
+                    "frozen vowel lost {rate} {engine}"
+                );
+                set(&v.params, 17, 0);
+                set(&v.params, 7, 0);
+                no_alloc(|| v.reset());
+                l.fill(0.);
+                r.fill(0.);
+                l[0] = 0.5;
+                no_alloc(|| v.audio(&mut l, &mut r, None));
+                assert_eq!(l[if engine == 2 { 512 } else { 0 }], 0.5);
+                assert_eq!(energy(&l), 0.25);
+            }
+        }
+    }
+}
+
+#[test]
+fn vocoder_clap_piano_roll_chords_sustain_and_recall() {
+    use os_engine::{HostedEffect as _, instrument::MidiEvent};
+    use os_host::Plugin as _;
+    let lib = unsafe {
+        os_clap::Library::from_entry(
+            &b::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void,
+            std::path::Path::new("ML Vocoder.clap"),
+        )
+    }
+    .unwrap();
+    let mut fx = os_clap::Plugin::new(&lib, &lib.plugins[0].id).unwrap();
+    assert!(fx.activate(48000));
+    let source = fx.param_info(10).unwrap().id;
+    let chord = fx.param_info(23).unwrap().id;
+    fx.set_param(source, 0.5);
+    fx.set_param(chord, 10. / 17.);
+    let run = |fx: &mut os_clap::Plugin| {
+        let mut l = signal(1024);
+        let mut r = l.clone();
+        fx.process_fx(48000, &mut l, &mut r);
+        fx.idle();
+        l
+    };
+    assert_eq!(energy(&run(&mut fx)), 0.);
+    fx.route_midi_fx(MidiEvent {
+        offset: 320,
+        bytes: [0x90, 60, 115],
+    });
+    let audio = run(&mut fx);
+    assert_eq!(energy(&audio[..320]), 0.);
+    assert!(energy(&audio[320..]) > 1e-6);
+    fx.route_midi_fx(MidiEvent {
+        offset: 0,
+        bytes: [0xb0, 64, 127],
+    });
+    fx.route_midi_fx(MidiEvent {
+        offset: 7,
+        bytes: [0x80, 60, 0],
+    });
+    for _ in 0..15 {
+        run(&mut fx);
+    }
+    assert!(energy(&run(&mut fx)) > 1e-6);
+    fx.route_midi_fx(MidiEvent {
+        offset: 0,
+        bytes: [0xb0, 64, 0],
+    });
+    for _ in 0..24 {
+        run(&mut fx);
+    }
+    assert!(energy(&run(&mut fx)) < 1e-8);
+    let saved = fx.save_state().unwrap();
+    let mut restored = os_clap::Plugin::new(&lib, &lib.plugins[0].id).unwrap();
+    assert!(restored.load_state(&saved));
+    assert!(restored.activate(48000));
+    for id in [chord, source] {
+        assert_eq!(restored.param_value(id), fx.param_value(id));
+    }
+    assert_eq!(energy(&run(&mut restored)), 0.);
+    restored.route_midi_fx(MidiEvent {
+        offset: 0,
+        bytes: [0x90, 60, 127],
+    });
+    assert!(energy(&run(&mut restored)) > 1e-6);
 }

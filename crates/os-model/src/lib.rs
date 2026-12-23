@@ -9,6 +9,7 @@
 //! levels as normalized `f64`s. File encodings live in `os-flp`, not here.
 
 pub mod crossfade;
+pub mod channel_icons;
 pub mod chords;
 pub mod timeline;
 pub mod mpe;
@@ -16,6 +17,8 @@ pub mod curve;
 pub mod vocal;
 pub mod audio_edit;
 pub mod notation;
+pub mod modulation;
+pub mod midi_patch;
 
 /// An RGB color.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize)]
@@ -37,7 +40,15 @@ pub struct AudioWarp {pub source:String,pub rendered:String,pub points:Vec<(f64,
 
 #[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Project {
+    #[serde(default, skip_serializing_if="Vec::is_empty")]
+    pub midi_links: Vec<midi_patch::Link>,
+    #[serde(default, skip_serializing_if="Vec::is_empty")]
+    pub plugin_modulation: Vec<modulation::Plugin>,
     pub mpe:mpe::Data,
+    #[serde(default)]
+    pub analog_console: AnalogConsole,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub console_desk: Option<ConsoleDesk>,
     /// Audio sources privately owned by individual clip effects chains.
     pub clip_fx_channels: Vec<u16>,
     /// Preferred order of the source rows in the Playlist clip picker.
@@ -96,6 +107,9 @@ pub struct Project {
     pub auto_crossfades: Option<bool>,
     /// Playlist scroll, time zoom and track height (event 242). `None` = not in the file.
     pub playlist_view: Option<PlaylistView>,
+    /// The Playlist ruler's selected playback range in project ticks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub playlist_loop: Option<(u32, u32)>,
     /// Main volume 0..=16000, 12800 = unity (mixer record id 0 at place 0x4000; spec: audio/mixer.md "Main volume").
     /// `None` = not in the file (12800).
     pub main_volume: Option<u16>,
@@ -103,6 +117,9 @@ pub struct Project {
     pub main_pitch: Option<i16>,
     /// Tape-style master playback rate, in cents.
     pub varispeed_cents: i16,
+    /// Optional exact A4 reference for tape-style varispeed, in millihertz.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub varispeed_tuning_millihz: Option<u32>,
     /// When the project was started and the time spent working on it (event 237; spec: flp/events/project-info.md).
     /// `None` = not in the file.
     pub work_time: Option<WorkTime>,
@@ -222,6 +239,26 @@ impl WorkTime {
 }
 
 impl Project {
+    pub const VARISPEED_TUNING_RANGE: std::ops::RangeInclusive<u32> = 220_000..=880_000;
+
+    pub fn varispeed_ratio(&self) -> f64 {
+        self.varispeed_tuning_millihz.filter(|value| Self::VARISPEED_TUNING_RANGE.contains(value))
+            .map_or_else(|| 2f64.powf(f64::from(self.varispeed_cents.clamp(-1200, 1200)) / 1200.0),
+                |value| f64::from(value) / 440_000.0)
+    }
+
+    pub fn set_varispeed_tuning(&mut self, value: u32) {
+        if Self::VARISPEED_TUNING_RANGE.contains(&value) {
+            self.varispeed_tuning_millihz = Some(value);
+            self.varispeed_cents = (1200.0 * self.varispeed_ratio().log2()).round() as i16;
+        }
+    }
+
+    pub fn set_varispeed_cents(&mut self, cents: i16) {
+        self.varispeed_cents = cents.clamp(-1200, 1200);
+        self.varispeed_tuning_millihz = None;
+    }
+
     /// Default main volume (unity).
     pub const MAIN_VOLUME_DEFAULT: u16 = 12800;
 
@@ -286,6 +323,7 @@ impl Project {
             p.notes.iter_mut().for_each(|n| n.rescale(from, to));
             p.controls.iter_mut().for_each(|c| c.rescale(from, to));
             p.markers.iter_mut().for_each(|m| m.rescale(from, to));
+            rescale_midi_warp(&mut p.midi_warp, from, to);
             p.length = p.length.map(|l| rescale_length(l, from, to));
         }
         for a in &mut self.arrangements {
@@ -295,6 +333,9 @@ impl Project {
             a.timeline.rescale(from, to);
             a.staff_notation.iter_mut().for_each(|c| c.rescale(from, to));
         }
+        self.playlist_loop = self.playlist_loop
+            .map(|(start, end)| (rescale_tick(start, from, to), rescale_tick(end, from, to)))
+            .filter(|(start, end)| start < end);
         if let Some(v) = &mut self.playlist_view {
             let k = f64::from(to) / f64::from(from);
             v.set_left(v.left() * k);
@@ -309,6 +350,12 @@ impl Project {
 pub fn rescale_tick(t: u32, from: u16, to: u16) -> u32 {
     let (from, to) = (u64::from(from.max(1)), u64::from(to.max(1)));
     ((u64::from(t) * to + from / 2) / from).min(u64::from(u32::MAX)) as u32
+}
+
+/// Rescale sorted MIDI warp pins and merge any that land on the same tick.
+pub fn rescale_midi_warp(markers: &mut Vec<u32>, from: u16, to: u16) {
+    markers.iter_mut().for_each(|tick| *tick = rescale_tick(*tick, from, to));
+    markers.dedup();
 }
 
 /// A length in ticks at timebase `from` as one at `to` ([`rescale_tick`]); a length that was not 0 stays at least 1.
@@ -469,8 +516,24 @@ impl Project {
         if let Some(l) = p.and_then(|p| p.length).filter(|&l| l > 0) {
             return l;
         }
-        let last = p.and_then(|p| p.notes.iter().map(|n| n.position.saturating_add(n.length.max(1))).max()).unwrap_or(0);
+        let last = p.and_then(|p| p.notes.iter().map(|n| n.position.saturating_add(n.length.max(1)))
+            .chain(p.controls.iter().filter(|c| matches!(c.param(), ControlPoint::MIDI_PERFORMANCE | ControlPoint::SUSTAIN))
+                .map(|c| c.position.saturating_add(1))).max()).unwrap_or(0);
         self.pattern_bar_end(number, last)
+    }
+
+    /// Follow the proposed edge before accepting it, including projects loaded from disk.
+    pub fn can_send_plugin_notes(&self, source: u16, destination: u16) -> bool {
+        if self.channel(source).is_none_or(|c| c.kind != ChannelKind::Plugin) { return false; }
+        let mut next = Some(destination);
+        for _ in 0..self.channels.len() {
+            let Some(id) = next else { return true };
+            if id == source { return false; }
+            let Some(channel) = self.channel(id) else { return false };
+            if !channel.kind.hosted_note_effects() { return false; }
+            next = channel.misc.note_destination;
+        }
+        next.is_none()
     }
 
     /// Channel by its index (rack position).
@@ -492,12 +555,17 @@ impl Project {
             }
         }
         let m = |c: u16| map.get(usize::from(c)).copied().flatten();
+        midi_patch::remap(&mut self.midi_links,|o| match o {modulation::Owner::Channel(c)=>m(c).map(modulation::Owner::Channel),_=>Some(o)});
         self.mpe.channels=order.iter().enumerate().filter_map(|(new,&old)|self.mpe.channels.iter().find(|c|usize::from(c.0)==old).map(|(_,c)|(new as u16,*c))).collect();
         self.audio_edits.retain_mut(|d|m(d.channel).map(|ch|d.channel=ch).is_some());
         self.vocal_edits.retain_mut(|d|m(d.channel).map(|ch|d.channel=ch).is_some());
         self.clip_fx_channels=self.clip_fx_channels.iter().filter_map(|&c|m(c)).collect();
         self.instrument_lanes.retain_mut(|v|m(v.0).map(|ch|v.0=ch).is_some());
+        for track in &mut self.mixer {
+            track.auto_instrument = track.auto_instrument.and_then(m);
+        }
         for a in &mut self.arrangements {
+            a.timeline.sequence_channels.retain_mut(|v| m(*v).map(|ch| *v = ch).is_some());
             a.staff_notation.retain_mut(|v| m(v.channel).map(|ch| v.channel = ch).is_some());
         }
         let old = std::mem::take(&mut self.channels);
@@ -507,15 +575,16 @@ impl Project {
             .enumerate()
             .map(|(new, mut c)| {
                 c.index = new as u16;
+                c.misc.note_destination = c.misc.note_destination.and_then(m);
                 c.layer_children = c.layer_children.iter().filter_map(|&k| m(k)).collect();
                 c
             })
             .collect();
         for p in &mut self.patterns {
             p.notes.retain_mut(|x| m(x.channel).map(|c| x.channel = c).is_some());
-            // Only channel parameters (0 volume, 1 pan, 4 pitch) hold a channel; other targets stay as read.
+            // Remap known channel parameters and preserve opaque automation targets.
             p.controls.retain_mut(|x| {
-                !matches!(x.param(), 0 | 1 | 4) || m(x.channel()).map(|c| *x = ControlPoint::new(x.position, c, x.param(), x.value)).is_some()
+                !matches!(x.param(), ControlPoint::VOLUME | ControlPoint::PAN | ControlPoint::PITCH | ControlPoint::SUSTAIN | ControlPoint::MIDI_PERFORMANCE) || m(x.channel()).map(|c| *x = ControlPoint::new(x.position, c, x.param(), x.value)).is_some()
             });
             p.loops.retain_mut(|l| m(l.0).map(|c| l.0 = c).is_some());
         }
@@ -548,6 +617,12 @@ impl Project {
             ClipSource::Pattern(_) => true,
         });
         for arr in &mut self.arrangements {
+            for compound in &mut arr.timeline.compounds {
+                compound.clips.retain_mut(|(_, clip)| match clip.source {
+                    ClipSource::Channel(ch) => m(ch).map(|new| clip.source = ClipSource::Channel(new)).is_some(),
+                    ClipSource::Pattern(_) => true,
+                });
+            }
             for clips in std::iter::once(&mut arr.clips).chain(arr.tracks.iter_mut().filter_map(|t| t.frozen.as_mut())) {
             clips.retain_mut(|c| match c.source {
                 ClipSource::Channel(ch) => m(ch)
@@ -612,10 +687,18 @@ impl ChannelKind {
     pub fn is_sampler(self) -> bool {
         matches!(self, ChannelKind::Sampler | ChannelKind::AudioClip)
     }
+
+    /// Channel types with an instrument that can receive scheduled note effects.
+    pub fn hosted_note_effects(self) -> bool {
+        self.is_sampler() || self == Self::Plugin
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Channel {
+    /// A named set of controls for the native ML MIDI Out instrument.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub midi_out_cc_map: Option<MidiCcMap>,
     /// Position in the Channel rack, 0-based.
     pub index: u16,
     pub kind: ChannelKind,
@@ -649,6 +732,22 @@ pub struct Channel {
     pub sound: ChannelSound,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct MidiCcMap {
+    pub name: String,
+    pub labels: std::collections::BTreeMap<u8, String>,
+}
+
+impl MidiCcMap {
+    pub fn clean(&mut self) {
+        self.name = self.name.trim().chars().take(48).collect();
+        self.labels.retain(|number, label| {
+            *label = label.trim().chars().take(48).collect();
+            *number < 128 && !label.is_empty()
+        });
+    }
+}
+
 impl Channel {
     /// Takes the channel's sample out, as the Sampler window's file box X does in FL: no sample path (event 196), no
     /// loop points (event 251), and Resample off among the sampler flags; the other flags stay (spec:
@@ -664,6 +763,9 @@ impl Channel {
 /// audio/channel-filter.md, audio/sampler.md, audio/declick.md, audio/audio-clips.md).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ChannelSound {
+    /// Output convention of an imported Fruity Wrapper VST3 generator. Derived from its wrapper records.
+    #[serde(skip)]
+    pub fl_vst3_generator: bool,
     /// Filter cutoff (mod X) and resonance (mod Y), 0..=256; filter type 0..=7 (event 219, ints 3..5).
     pub cutoff: i32,
     pub resonance: i32,
@@ -676,6 +778,9 @@ pub struct ChannelSound {
     /// Stretch settings as stored (event 215, ints 24..27): time, pitch, multiplier, mode. The time is a single in
     /// 1/192 beat (FL 24.2 on), kept as its bits.
     pub stretch: [u32; 4],
+    /// ML Studio Stretch Pro formant offset, in cents.
+    #[serde(default)]
+    pub stretch_formant: i16,
     /// The sample's start and length, loop options and precomputed effects (saving writes them for sampler
     /// channels).
     pub fx: SampleFx,
@@ -914,12 +1019,14 @@ impl Default for ChannelSound {
     /// A new channel: filter open, no flags read, declick mode 0, not stretched.
     fn default() -> Self {
         ChannelSound {
+            fl_vst3_generator: false,
             cutoff: 256,
             resonance: 0,
             filter_type: 0,
             sampler_flags: None,
             declick: 0,
             stretch: [0; 4],
+            stretch_formant: 0,
             fx: SampleFx::default(),
             loop_points: None,
             start_offset_bits: 0,
@@ -932,6 +1039,16 @@ impl Default for ChannelSound {
 /// = centre.
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ChannelMisc {
+    /// Playback-only note and controller timing compensation, in milliseconds.
+    #[serde(default)]
+    pub playback_delay_ms: i16,
+    #[serde(default)]
+    pub split_outputs: bool,
+    /// Project channel ID receiving notes from this generator.
+    #[serde(default)]
+    pub note_destination: Option<u16>,
+    #[serde(default)]
+    pub midi: PluginMidiPorts,
     /// Levels adjustment: panning, volume, Mod X, Mod Y (bipolar).
     pub levels: [f32; 4],
     /// Maximum polyphony; 0 = unlimited.
@@ -996,6 +1113,7 @@ impl Default for ChannelMisc {
     /// A new channel's settings.
     fn default() -> Self {
         ChannelMisc {
+            playback_delay_ms: 0,
             levels: [0.0; 4],
             max_poly: 0,
             slide: 500.0 / 1024.0,
@@ -1012,6 +1130,9 @@ impl Default for ChannelMisc {
             echo: Echo::default(),
             root: 60,
             main_pitch: true,
+            split_outputs: false,
+            note_destination: None,
+            midi: PluginMidiPorts::default(),
             pitch_follow_offset: 0,
             add_key: false,
             fine: 0,
@@ -1101,6 +1222,11 @@ impl Default for Echo {
 /// Channel rack settings of one channel (spec: flp/events/channels.md).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct ChannelRack {
+    #[serde(default, skip_serializing_if="Option::is_none")]
+    pub icon: Option<u16>,
+    /// A display-only instrument color used in Group Piano Roll.
+    #[serde(default, skip_serializing_if="Option::is_none")]
+    pub piano_part_color: Option<Rgb>,
     /// Index of the file block this channel was loaded from (`None` = created in Lemon Studio). A clone keeps its
     /// source's origin, so the writer copies the source block (spec: channels.md "Deleting, cloning and moving").
     #[serde(skip)]
@@ -1203,6 +1329,9 @@ pub struct Pattern {
     /// position; the "Length" marker is not among them (it follows `length`). Metadata marker groups (spec:
     /// flp/events/patterns.md, metadata block).
     pub markers: Vec<TimeMarker>,
+    /// Piano Roll MIDI warp pins in strictly increasing tick order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub midi_warp: Vec<u32>,
 }
 
 impl Pattern {
@@ -1225,6 +1354,64 @@ impl ControlPoint {
     pub const VOLUME: u16 = 0;
     pub const PAN: u16 = 1;
     pub const PITCH: u16 = 4;
+    /// Instrument-bound MIDI channel voice data, stored in the low three bytes of the value.
+    pub const MIDI_PERFORMANCE: u16 = 0x4d50;
+    pub const SUSTAIN: u16 = 0x4d40;
+    pub const MODULATION: u16 = 0x4c01;
+    pub const EXPRESSION: u16 = 0x4c0b;
+    pub const BREATH: u16 = 0x4c02;
+    /// Marks a user-drawn ramp to the next point. Imported CCs keep MIDI's step semantics.
+    pub const RAMP: i32 = 0x100;
+    pub fn curve_cc(param: u16) -> bool {
+        matches!(param, Self::MODULATION | Self::EXPRESSION | Self::BREATH)
+    }
+    /// Generate only distinct seven-bit values, independent of the duration of a segment.
+    pub fn expanded(points: &[Self]) -> std::borrow::Cow<'_, [Self]> {
+        if !points.iter().any(|p| Self::curve_cc(p.param()) && p.value & Self::RAMP != 0) {
+            return std::borrow::Cow::Borrowed(points);
+        }
+        let mut out = points.to_vec();
+        let mut previous = std::collections::BTreeMap::<u32, Self>::new();
+        for &end in points {
+            if !Self::curve_cc(end.param()) { continue; }
+            let Some(start) = previous.insert(end.kind, end) else { continue };
+            if start.value & Self::RAMP == 0 || start.position >= end.position { continue; }
+            let a = start.value & 127;
+            let diff = (end.value & 127) - a;
+            let span = end.position - start.position;
+            let steps = diff.unsigned_abs().min(span);
+            for i in 1..steps {
+                let t = f64::from(i) / f64::from(steps);
+                out.push(Self { position: start.position + (f64::from(span)*t).round() as u32,
+                    value: a + (f64::from(diff)*t).round() as i32, ..start });
+            }
+        }
+        out.sort_by_key(|p| p.position);
+        std::borrow::Cow::Owned(out)
+    }
+    /// Playlist clip starts the instrument's own sequencer. Restricted to explicitly opted-in channels.
+    pub const SEQUENCE_GATE: u16 = 0x4d53;
+
+    pub fn performance(position: u32, channel: u16, bytes: [u8; 3]) -> Self {
+        let [status, first, second] = bytes;
+        if status == 0xb0 && first == 64 {
+            Self::new(position, channel, Self::SUSTAIN, i32::from(second))
+        } else {
+            Self::new(position, channel, Self::MIDI_PERFORMANCE, i32::from_le_bytes([status, first, second, 0]))
+        }
+    }
+
+    pub fn performance_bytes(param: u16, value: i32) -> Option<[u8; 3]> {
+        match param {
+            p if Self::curve_cc(p) => Some([0xb0, p as u8, (value & 127) as u8]),
+            Self::SUSTAIN => Some([0xb0, 64, value.clamp(0, 127) as u8]),
+            Self::MIDI_PERFORMANCE => match value.to_le_bytes() {
+                [status @ 0xa0..=0xef, a @ 0..=127, b @ 0..=127, 0] => Some([status, a, b]),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
 
     pub fn new(position: u32, channel: u16, param: u16, value: i32) -> Self {
         ControlPoint { position, kind: u32::from(channel) << 16 | u32::from(param), value }
@@ -1372,11 +1559,20 @@ impl Note {
 /// A real hosted processor replacing the native mixer strip. Its audio/state remain in the normal slot system.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct RackStrip {
+    #[serde(default, skip_serializing_if="Option::is_none")]
+    pub mapping: Option<StripMapping>,
     pub slot: u8,
     pub native_bypassed: bool,
     pub eq_on: bool,
 }
 
+
+/// Bind the fixed console positions to plug-in parameter IDs, never discovery order.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct StripMapping {
+    pub uid: String,
+    pub ids: [Option<u32>; 24],
+}
 
 /// A live, post-fader send to an additional stereo pair on one output device.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -1385,6 +1581,8 @@ pub struct HardwareOutput {
     /// Zero-based index of the first channel of the pair.
     pub first: u16,
 }
+
+pub const MAX_INPUT_DELAY_US: i32 = 2_000_000;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum RecordingPoint { #[default] External, Input, Effects, Eq, Level, Track }
@@ -1402,11 +1600,127 @@ impl InputMonitoring {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MixerRecording { pub point: RecordingPoint, pub monitor: InputMonitoring }
 
+/// Project-wide console settings. Percent values are clamped at the DSP boundary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct AnalogConsole {
+    pub enabled: bool,
+    pub channel_drive: u8,
+    pub channel_mix: u8,
+    pub variation: u8,
+    pub variation_seed: u32,
+    pub summing: bool,
+    pub summing_drive: u8,
+    pub summing_mix: u8,
+    pub stereo_width: u8,
+}
+
+impl AnalogConsole {
+    pub fn drive_for(self, track: &MixerTrack) -> u8 {
+        if track.index == 0 { self.summing_drive } else { track.console_drive.unwrap_or(self.channel_drive) }
+    }
+
+    pub fn mix_for(self, track: &MixerTrack) -> u8 {
+        if track.index == 0 { self.summing_mix } else { self.channel_mix }
+    }
+
+    pub fn active_on(self, track: &MixerTrack) -> bool {
+        self.enabled && !track.clip_fx && if track.index == 0 {
+            self.summing && (self.summing_drive > 0 || self.stereo_width != 100)
+        } else {
+            self.drive_for(track) > 0
+        }
+    }
+}
+
+impl Default for AnalogConsole {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            channel_drive: 25,
+            channel_mix: 100,
+            variation: 15,
+            variation_seed: 0,
+            summing: true,
+            summing_drive: 20,
+            summing_mix: 100,
+            stereo_width: 100,
+        }
+    }
+}
+
+/// A user-selected capture is embedded so reopening a project does not depend on the source path.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ConsoleCapture {
+    pub name: String,
+    pub model: std::sync::Arc<str>,
+    #[serde(default)]
+    pub input_tenth_db: i16,
+}
+
+/// A mixer-wide pair of captures, stored once even when many tracks follow it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ConsoleDesk {
+    pub name: String,
+    pub channel: ConsoleCapture,
+    pub summing: ConsoleCapture,
+}
+
+impl Project {
+    pub fn console_capture_for<'a>(&'a self, track: &'a MixerTrack) -> Option<&'a ConsoleCapture> {
+        if track.clip_fx || (track.index == 0 && !self.analog_console.summing) { return None; }
+        track.console_capture.as_ref().or_else(|| {
+            let desk = self.console_desk.as_ref().filter(|_| self.analog_console.enabled)?;
+            Some(if track.index == 0 { &desk.summing } else { &desk.channel })
+        })
+    }
+}
+
+impl ConsoleCapture {
+    /// Stable model keys used by the bundled Mic Pre selector.
+    pub fn is_mic_pre(&self) -> bool {
+        matches!(self.name.as_str(), "Console Black - Mic Pre" | "Console Gray - Mic Pre" | "ML 78 Desk Mic Pre")
+    }
+
+    pub const MAX_TENTH_DB: i16 = 240;
+    pub const MAX_BYTES: usize = 2 * 1024 * 1024;
+
+    pub fn input_db(&self) -> f32 {
+        f32::from(self.input_tenth_db.clamp(-Self::MAX_TENTH_DB, Self::MAX_TENTH_DB)) * 0.1
+    }
+}
+
+/// A fixed position in the Traditional Mixer, independent of track routing and order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum MixerDock {
+    Left,
+    Right,
+}
+
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct MixerTrack {
+    /// This insert was created for this Channel Rack instrument.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_instrument: Option<u16>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dock: Option<MixerDock>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub console_capture: Option<ConsoleCapture>,
+    /// Fold the channel input to mono before its insert chain.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub mono_input: bool,
+    /// Clean input gain when no modeled mic preamp is selected. Zero is unity.
+    #[serde(default)]
+    pub standard_preamp_tenth_db: i16,
+    /// Dedicated analog console drive. None follows the project default.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub console_drive: Option<u8>,
     /// Recording location and input cue mode, saved with the channel.
     #[serde(default)]
     pub recording: MixerRecording,
+    /// Measured recording delay in microseconds, keyed by hardware input.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub input_delays: std::collections::BTreeMap<String, i32>,
     /// In-memory identity, preserved across edits/reordering; never serialized.
     #[serde(skip)]
     pub runtime_id: u64,
@@ -1442,6 +1756,9 @@ pub struct MixerTrack {
     pub slots_enabled: bool,
     /// Draw a group separator before this track (FL event 236, flag 0x400).
     pub separator: bool,
+    /// Optional project label for this separator, independent of the insert name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub separator_name: Option<String>,
     /// Per slot: enabled (the slot LED) and mix level 0..=1 (spec: ui/mixer.md §7).
     #[serde(with = "collab_array")]
     pub slot_on: [bool; 64],
@@ -1466,6 +1783,8 @@ pub struct MixerTrack {
     pub channel_layout: u8,
     /// Bypass native knobs without changing their values or plugin-slot switches.
     pub strip_bypassed: bool,
+    #[serde(default)]
+    pub tame_hard: bool,
     /// An additional live output on a particular device.
     #[serde(default)]
     pub hardware_output: Option<HardwareOutput>,
@@ -1488,8 +1807,15 @@ impl PartialEq for MixerTrack {
     fn eq(&self, o: &Self) -> bool {
         // Runtime identity and file origin are not musical settings.
         let MixerTrack {
+            auto_instrument,
+            dock,
             runtime_id: _,
+            console_drive,
+            console_capture,
+            mono_input,
+            standard_preamp_tenth_db,
             recording,
+            input_delays,
             clip_fx,
             rack_strip,
             edit_locked,
@@ -1508,6 +1834,7 @@ impl PartialEq for MixerTrack {
             swap,
             slots_enabled,
             separator,
+            separator_name,
             slot_on,
             slot_mix,
             eq,
@@ -1519,14 +1846,16 @@ impl PartialEq for MixerTrack {
             tune_learn: _,
             channel_layout,
             strip_bypassed,
+            tame_hard,
             hardware_output,
             latency_out,
             latency_in,
             icon,
             origin: _,
         } = self;
-        *recording==o.recording && *clip_fx==o.clip_fx && *index == o.index
+        *mono_input == o.mono_input && *standard_preamp_tenth_db == o.standard_preamp_tenth_db && *console_drive == o.console_drive && *console_capture == o.console_capture && *recording==o.recording && *input_delays==o.input_delays && *clip_fx==o.clip_fx && *index == o.index
             && *name == o.name
+            && *dock == o.dock
             && *color == o.color
             && *enabled == o.enabled
             && *slots == o.slots
@@ -1538,6 +1867,7 @@ impl PartialEq for MixerTrack {
             && *polarity == o.polarity
             && *swap == o.swap
             && *separator == o.separator
+            && *separator_name == o.separator_name
             && *slots_enabled == o.slots_enabled
             && *slot_on == o.slot_on
             && *slot_mix == o.slot_mix
@@ -1547,7 +1877,9 @@ impl PartialEq for MixerTrack {
             && *tune_enabled == o.tune_enabled
             && *channel_layout == o.channel_layout
             && *strip_bypassed == o.strip_bypassed
+            && *tame_hard == o.tame_hard
             && *rack_strip == o.rack_strip
+            && *auto_instrument == o.auto_instrument
             && *edit_locked == o.edit_locked
             && *group_locked == o.group_locked
             && *parametric_pre == o.parametric_pre
@@ -1563,6 +1895,12 @@ impl PartialEq for MixerTrack {
 pub const EQ_DEFAULT: [[i32; 3]; 3] = [[0, 5777, 17500], [0, 33145, 17500], [0, 55825, 17500]];
 
 impl MixerTrack {
+    pub fn standard_preamp_gain(&self) -> f32 {
+        if self.index == 0 || self.clip_fx || self.standard_preamp_tenth_db == 0
+            || self.console_capture.as_ref().is_some_and(ConsoleCapture::is_mic_pre) { return 1.0; }
+        10.0_f32.powf(f32::from(self.standard_preamp_tenth_db.clamp(-240, 240)) / 200.0)
+    }
+
     /// Factory effect returns; the main FX bus is deliberately excluded.
     pub fn is_fx_return(&self) -> bool {
         matches!(self.name.as_deref().unwrap_or("").trim().to_ascii_uppercase().as_str(),
@@ -1577,8 +1915,15 @@ impl MixerTrack {
     pub fn new(index: u16) -> Self {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         MixerTrack {
+            auto_instrument: None,
+            dock: None,
+            console_drive: None,
+            console_capture: None,
+            mono_input: false,
+            standard_preamp_tenth_db: 0,
             runtime_id: NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             recording: MixerRecording::default(),
+            input_delays: Default::default(),
             clip_fx: false,
             rack_strip: None,
             edit_locked: false,
@@ -1597,6 +1942,7 @@ impl MixerTrack {
             swap: false,
             slots_enabled: true,
             separator: false,
+            separator_name: None,
             slot_on: [true; 64],
             slot_mix: [1.0; 64],
             eq: EQ_DEFAULT,
@@ -1608,6 +1954,7 @@ impl MixerTrack {
             tune_learn: 0,
             channel_layout: 1,
             strip_bypassed: false,
+            tame_hard: false,
             hardware_output: None,
             latency_out: 0.0,
             latency_in: 0.0,
@@ -1617,9 +1964,22 @@ impl MixerTrack {
     }
 }
 
+/// Virtual MIDI routing ports for a plug-in instance. A matching output and input connect it to another plug-in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub struct PluginMidiPorts {
+    pub input: Option<u8>,
+    pub output: Option<u8>,
+}
+
+impl PluginMidiPorts {
+    pub fn is_off(&self) -> bool { self.input.is_none() && self.output.is_none() }
+}
+
 /// A plugin in a mixer slot: its name and its opaque saved state.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SlotPlugin {
+    #[serde(default, skip_serializing_if = "PluginMidiPorts::is_off")]
+    pub midi: PluginMidiPorts,
     pub name: String,
     pub state: Vec<u8>,
 }
@@ -1662,6 +2022,9 @@ pub struct Arrangement {
     /// Sorted by position.
     pub clips: Vec<Clip>,
     pub tracks: Vec<PlaylistTrack>,
+    /// None retains the full legacy Playlist. Stored independently from FL's fixed track records.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visible_tracks: Option<u16>,
     /// Time markers in file order (spec: flp/events/playlist.md "Time markers").
     pub markers: Vec<TimeMarker>,
     #[serde(default)]
@@ -1674,6 +2037,16 @@ pub struct Arrangement {
     /// Mixer inserts whose empty placeholder lanes were explicitly removed from this arrangement.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attached_hidden: Vec<u16>,
+}
+
+impl Arrangement {
+    /// Expand a transient playback/editing copy, never the saved Playlist.
+    pub fn include_arranger_clips(&mut self) {
+        if !self.timeline.arranger_clips.is_empty() {
+            self.clips.append(&mut self.timeline.arranger_clips);
+            self.clips.sort_by_key(|c| c.position);
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -1707,12 +2080,45 @@ pub struct Clip {
     pub source: ClipSource,
     pub muted: bool,
     pub window: Option<(f64, f64)>,
+    /// Nondestructive gain changes measured in milliseconds on the audio clip's source clock.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub gain_regions: Vec<ClipGainRegion>,
+    /// Local transposition in cents, added to the shared audio source's pitch.
+    #[serde(default, skip_serializing_if = "zero_pitch_offset")]
+    pub pitch_offset_cents: i16,
+    /// Per-placement editing protection stored with the arrangement.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub position_locked: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compound: Option<timeline::CompoundMember>,
     /// The stored record (fields not modeled are written back from here; a new clip gets FL's defaults).
     #[serde(with = "collab_raw_clip")]
     pub raw: [u8; CLIP_RECORD_LEN],
 }
 
+fn zero_pitch_offset(value: &i16) -> bool { *value == 0 }
+
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ClipGainRegion {
+    pub start: f64,
+    pub end: f64,
+    pub db: f32,
+}
+
+impl ClipGainRegion {
+    pub fn valid(&self) -> bool {
+        self.start.is_finite() && self.end.is_finite() && self.start < self.end
+            && self.db.is_finite() && (-60.0..=24.0).contains(&self.db) && self.db != 0.0
+    }
+}
+
 impl Clip {
+    pub const MAX_PITCH_OFFSET_CENTS: i16 = 2400;
+
+    pub fn pitch_offset(&self) -> i16 {
+        self.pitch_offset_cents.clamp(-Self::MAX_PITCH_OFFSET_CENTS, Self::MAX_PITCH_OFFSET_CENTS)
+    }
+
     pub fn pattern_rate(&self)->f64 {if self.pattern_speed.is_finite(){self.pattern_speed.clamp(1./64.,64.)}else{1.}}
     /// A new clip record as FL 26 writes one (spec: flp/events/playlist.md).
     pub const TEMPLATE: [u8; CLIP_RECORD_LEN] = {
@@ -1740,7 +2146,7 @@ impl Clip {
     };
 
     pub fn new(position: u32, length: u32, track: u16, source: ClipSource) -> Clip {
-        Clip { name: None, color: None, independent_automation: false, pattern_speed:1.0, position, length, track, source, muted: false, window: None, raw: Clip::TEMPLATE }
+        Clip { name: None, color: None, independent_automation: false, pattern_speed:1.0, position, length, track, source, muted: false, window: None, gain_regions: Vec::new(), pitch_offset_cents: 0, position_locked: false, compound: None, raw: Clip::TEMPLATE }
     }
 
     pub fn end(&self) -> u32 {

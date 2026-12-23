@@ -138,7 +138,8 @@ fn layout(c: &mut Canvas, p: &Palette, r: Rect) {
         bar(c, rk.x + 17.0, y + 2.5, 12.0, p.name_text);
         for st in 0..16 {
             let on = row & (1 << (15 - st)) != 0;
-            let face = if on { p.step_on } else if (st / 4) % 2 == 1 { p.step_b } else { p.step_a };
+            let odd = (st / 4) % 2 == 1;
+            let face = if on { p.enabled_step(odd) } else if odd { p.step_b } else { p.step_a };
             c.fill_rrect(Rect::new(rk.x + 38.0 + st as f32 * 4.0, y, 3.2, 6.0), rad_small * 0.6, face);
         }
     }

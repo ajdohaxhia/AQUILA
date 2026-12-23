@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Real plugin editors above Lemon's mixer faders. No proxy controls.
+//! Channel Strip view hosts either the original editor or a mapped controller.
+pub(crate) mod mapped;
 use crate::{app::{App,State,Action,Win},mixer,playlist::{Cmd,PItem,Popup}};
 use os_model::RackStrip;
 use os_ui::Rect;
@@ -56,7 +57,7 @@ fn eligible_slot(s:&State,n:u16,k:u8)->bool{
 }
 #[derive(Clone,Debug,PartialEq)]
 pub enum Command {
-    Menu(u16), Choose(u16,usize,bool), Existing(u16,u8), CopyAll(u16), Remove(u16), Retry(u16), Open(u16),
+    Mapped(u16,mapped::Op), Menu(u16), Choose(u16,usize,bool), Existing(u16,u8), CopyAll(u16), Remove(u16), Retry(u16), Open(u16),
     LinkHelp, Comfortable(bool), Width(u16), Page(u16,i8), EditPages(u16), AddPage, RemoveDivider,
     Divider(usize, f32), PreviewPages, ResetPages, SavePages, CancelPages,
 }
@@ -66,6 +67,9 @@ pub fn menu(s:&State,n:u16)->Vec<PItem>{
     let link_visible=crate::workspace_visibility::shown(LINK_VISIBILITY);
     let choices=|all|{let mut groups=std::collections::BTreeMap::<String,Vec<PItem>>::new();for e in &s.plugdb.lists.fx {let link=is_ssl_link(&e.name,&e.vendor,e.format);if strip_family(&e.name,&e.vendor).is_none()&&!(link_visible&&link){continue;}groups.entry(if link{"Solid State Logic".into()}else if e.vendor.is_empty(){"Other".into()}else{e.vendor.clone()}).or_default().push(item(e.label.clone(),Command::Choose(n,e.index,all)));}groups.into_iter().map(|(v,e)|PItem::sub(v,e)).collect()};
     let mut v=vec![PItem::head("Channel strips"),PItem::sub("Choose channel strip",choices(false)),PItem::sub("Fill all insert channels with",choices(true))];
+    if mixer::view(s)==VIEW && crate::workspace_visibility::shown(mapped::VISIBILITY) {
+        mapped::add_menu(s,n,&mut v);
+    }
     if link_visible&&crate::workspace_visibility::shown(crate::help::VISIBILITY){v.push(item("SSL 360 Link: setup and mapping...",Command::LinkHelp));}
     let mut effects = std::collections::BTreeMap::<&str, Vec<PItem>>::new();
     for effect in &s.plugdb.lists.fx {
@@ -79,10 +83,13 @@ pub fn menu(s:&State,n:u16)->Vec<PItem>{
     if let Some(m)=mixer::track(s,n){
         v.push(PItem::sub("Use an existing effect",m.slots.iter().enumerate().filter_map(|(k,p)|{p.as_ref()?;(k!=10&&eligible_slot(s,n,k as u8)&&!(n==0&&crate::master_assistant::slot(s)==Some(k as u8))).then(||item(format!("{}: {}",k+1,mixer::slot_name(s,n,k as u8).unwrap_or_default()),Command::Existing(n,k as u8)))}).collect()));
         if m.rack_strip.is_some(){
-            if cfg!(any(windows, target_os = "macos")) && crate::workspace_visibility::shown(crate::strip_layout::VISIBILITY) {
+            if mapped::get(s,n).is_none() || cfg!(any(windows,target_os="macos")) {
+                v.push(item("Dock original interface here",Command::Retry(n)));
+            }
+            if mapped::get(s,n).is_none() && cfg!(any(windows, target_os = "macos")) && crate::workspace_visibility::shown(crate::strip_layout::VISIBILITY) {
                 v.push(item("Edit plug-in pages…", Command::EditPages(n)));
             }
-            v.extend([item("Copy this rack and settings to all inserts",Command::CopyAll(n)),item("Open strip in plugin window",Command::Open(n)),item("Dock original interface here",Command::Retry(n)),item("Remove strip (keep bypassed effect)",Command::Remove(n))]);
+            v.extend([item("Copy this rack and settings to all inserts",Command::CopyAll(n)),item("Open strip in plugin window",Command::Open(n)),item("Remove strip (keep bypassed effect)",Command::Remove(n))]);
         }
     }
     if crate::workspace_visibility::shown("visible_mixer-strip-control-size") { v.push(PItem::sub("Control size", vec![item("Compact",Command::Comfortable(false)),item("Comfortable",Command::Comfortable(true))])); }
@@ -90,7 +97,7 @@ pub fn menu(s:&State,n:u16)->Vec<PItem>{
 }
 pub fn slot(s:&State,n:u16)->Option<u8>{Some(mixer::track(s,n)?.rack_strip.as_ref()?.slot)}
 pub fn detach(s:&mut State,n:u16,k:u8){if slot(s,n)!=Some(k){return;}if s.mixer.strip_edit.as_ref().is_some_and(|edit|edit.track==n){crate::strip_layout::cancel(s);}s.mixer.rack_pages.remove(&n);s.mixer.rack_min_height.remove(&n);if let Some(m)=mixer::track_mut(s,n){if let Some(h)=m.rack_strip.take(){m.strip_bypassed=h.native_bypassed;m.slot_on[10]=h.eq_on;m.slot_on[k as usize]=false;}}s.piano.dirty=true;}
-fn bind(s:&mut State,n:u16,k:u8){s.mixer.rack_auto_width.remove(&n);s.mixer.rack_min_height.remove(&n);s.mixer.rack_pages.remove(&n);if let Some(old)=slot(s,n){detach(s,n,old);}if let Some(m)=mixer::track_mut(s,n){m.rack_strip=Some(RackStrip{slot:k,native_bypassed:m.strip_bypassed,eq_on:m.slot_on[10]});m.strip_bypassed=true;m.slot_on[10]=false;m.slot_on[k as usize]=true;m.slot_mix[k as usize]=1.;}s.piano.dirty=true;}
+fn bind(s:&mut State,n:u16,k:u8){s.mixer.rack_auto_width.remove(&n);s.mixer.rack_min_height.remove(&n);s.mixer.rack_pages.remove(&n);if let Some(old)=slot(s,n){detach(s,n,old);}if let Some(m)=mixer::track_mut(s,n){m.rack_strip=Some(RackStrip{mapping:None,slot:k,native_bypassed:m.strip_bypassed,eq_on:m.slot_on[10]});m.strip_bypassed=true;m.slot_on[10]=false;m.slot_on[k as usize]=true;m.slot_mix[k as usize]=1.;}s.piano.dirty=true;}
 fn save(app:&mut App,tracks:&[u16])->Result<Vec<mixer::ChannelCopy>,String>{app.store_builtin_states();crate::project_plugins::store_hosted(&mut app.state.project,&app.plugins)?;Ok(tracks.iter().filter_map(|n|mixer::channel_copy(&app.state,*n)).collect())}
 fn record(app:&mut App,old:Vec<mixer::ChannelCopy>){crate::history::record(&mut app.state,"Channel strip mixer",crate::history::Snap::RackStrips(old));}
 #[cfg(any(windows,target_os="macos"))]
@@ -102,7 +109,7 @@ fn validate(app:&mut App,t:u16,k:u8)->Result<(),String>{
     let area=[0,0,((app.state.mixer.rack_width-6.)*scale).round() as i32,(height*scale).round() as i32];
     app.plugins.validate_vertical_rack(crate::plugins::fx_key(t,k),owner,scale,area)
 }
-fn choose(app:&mut App,n:u16,index:usize,all:bool,state:Option<Vec<u8>>)->Result<String,String>{
+fn choose(app:&mut App,n:u16,index:usize,all:bool,state:Option<Vec<u8>>,mapping:Option<os_model::StripMapping>)->Result<String,String>{
     if !app.plugins.effect_ready(index){return Err("Plugin is still being checked. Try again shortly.".into());}
     let desc=app.plugins.effects.get(index).ok_or("That plugin is no longer in the list. Reopen the picker.")?.desc.clone();
     if n==0||!desc.is_effect(){return Err("Choose an insert effect for a Mixer insert.".into());}
@@ -112,10 +119,14 @@ fn choose(app:&mut App,n:u16,index:usize,all:bool,state:Option<Vec<u8>>)->Result
     if dest.is_empty(){return Err("No other insert channels to fill.".into());}
     let old=save(app,&tracks)?;let mut made=Vec::new();
     for &(t,k) in &dest {if let Err(e)=app.plugins.create_rack_effect(t,k,index,state.as_deref()){for (t,k) in made{app.plugins.drop_key(crate::plugins::fx_key(t,k));}return Err(format!("Could not load {}: {e}. Existing channels preserved.",desc.name));}made.push((t,k));
-        #[cfg(any(windows,target_os="macos"))] if let Err(e)=validate(app,t,k){for (t,k) in made{app.plugins.drop_key(crate::plugins::fx_key(t,k));}return Err(e);}
+        #[cfg(any(windows,target_os="macos"))] if mapping.is_none() && let Err(e)=validate(app,t,k){for (t,k) in made{app.plugins.drop_key(crate::plugins::fx_key(t,k));}return Err(e);}
+    }
+    if mapping.is_some() && let Err(e)=mapped::check(app,dest[0].0,dest[0].1) {
+        for (t,k) in made {app.plugins.drop_key(crate::plugins::fx_key(t,k));}
+        return Err(e);
     }
     record(app,old);
-    for &(t,k) in &dest {let r=crate::project_plugins::plugin_ref(&desc,app.plugins.state(crate::plugins::fx_key(t,k)).unwrap_or_default());let p=if desc.format==os_host::Format::Native {os_model::SlotPlugin{name:desc.id.clone(),state:r.state}}else{os_model::SlotPlugin{name:os_flp::wrapper::WRAPPER.into(),state:os_flp::wrapper::encode(None,&r)}};mixer::track_mut(&mut app.state,t).ok_or("The destination mixer channel no longer exists.")?.slots[k as usize]=Some(p);bind(&mut app.state,t,k);}
+    for &(t,k) in &dest {let r=crate::project_plugins::plugin_ref(&desc,app.plugins.state(crate::plugins::fx_key(t,k)).unwrap_or_default());let p=if desc.format==os_host::Format::Native {os_model::SlotPlugin{midi: Default::default(),name:desc.id.clone(),state:r.state}}else{os_model::SlotPlugin{midi: Default::default(),name:os_flp::wrapper::WRAPPER.into(),state:os_flp::wrapper::encode(None,&r)}};mixer::track_mut(&mut app.state,t).ok_or("The destination mixer channel no longer exists.")?.slots[k as usize]=Some(p);bind(&mut app.state,t,k);mixer::track_mut(&mut app.state,t).unwrap().rack_strip.as_mut().unwrap().mapping=mapping.clone();}
     app.transport.set_effects(app.plugins.effects());app.params_tick();mixer::set_layout(&mut app.state,VIEW);
     Ok(format!("{} loaded on {} independent channel(s).",desc.name,dest.len()))
 }
@@ -145,7 +156,7 @@ fn copy_all(app: &mut App, n: u16) -> Result<String,String> {
         plugin.idle();
     }
     let state=app.plugins.state(key).ok_or("The source strip could not save its settings. No channels changed.")?;
-    choose(app,n,i,true,Some(state))
+    choose(app,n,i,true,Some(state),mapped::get(&app.state,n).cloned())
 }
 pub fn run(app:&mut App,c:Command)->Option<String>{
     let target = match c {
@@ -153,6 +164,7 @@ pub fn run(app:&mut App,c:Command)->Option<String>{
         _ => None,
     };
     if let Some(t) = target.filter(|t| mixer::locked(&app.state, *t)) { return report(app,t,Err(mixer::LOCK_MESSAGE.into())); }
+    if let Command::Mapped(n,op)=c { return mapped::run(app,n,op); }
     if c==Command::LinkHelp{crate::help::open_topic(app,LINK_GUIDE);return None;}
     if let Command::Open(n)=c{if let Some(k)=slot(&app.state,n){app.open_fx(n,k);}app.invalidate();return None;}
     if let Command::Menu(n)=c {app.state.playlist.popup=Some(Popup{x:app.mouse.0,y:app.mouse.1,items:menu(&app.state,n),sub:None,scroll:[0;2],cascade:vec![]});app.invalidate();return None;}
@@ -165,10 +177,15 @@ pub fn run(app:&mut App,c:Command)->Option<String>{
     let out=match c {
         Command::Page(..)=>None,
         Command::Comfortable(on)=>{app.state.mixer.rack_comfortable=on;crate::prefs::set_text("mixer_channel_strip_comfortable",if on {"1"}else{"0"});None},
-        Command::Choose(n,i,all)=>{let result=choose(app,n,i,all,None);report(app,n,result)},
+        Command::Choose(n,i,all)=>{let result=choose(app,n,i,all,None,None);report(app,n,result)},
         Command::CopyAll(n)=>{let result=copy_all(app,n);report(app,n,result)},
         Command::Existing(n,k)=>{if n==0||!eligible_slot(&app.state,n,k){return None;}app.sync_effects();app.sync_wrapped();if !app.plugins.hosted.contains_key(&crate::plugins::fx_key(n,k)){return Some("Wait for that effect to load first.".into());}let old=match save(app,&[n]){Ok(v)=>v,Err(e)=>return Some(e)};#[cfg(any(windows,target_os="macos"))] if let Err(e)=validate(app,n,k){return Some(e);}record(app,old);#[cfg(plugin_windows)] app.plugins.close_window(crate::plugins::fx_key(n,k));bind(&mut app.state,n,k);mixer::set_layout(&mut app.state,VIEW);None},
         Command::Remove(n)=>{let k=slot(&app.state,n)?;let old=match save(app,&[n]){Ok(v)=>v,Err(e)=>return Some(e)};record(app,old);detach(&mut app.state,n,k);None},
+        Command::Retry(n) if mapped::get(&app.state,n).is_some()=>{
+            let k=slot(&app.state,n)?;
+            #[cfg(any(windows,target_os="macos"))] if let Err(e)=validate(app,n,k){return Some(e);}
+            mapped::change(&mut app.state,n,None);None
+        },
         Command::Retry(n)=>{#[cfg(any(windows,target_os="macos"))]if let Some(k)=slot(&app.state,n){app.plugins.close_window(crate::plugins::fx_key(n,k));}None},
         Command::Width(w)=>{let width=f32::from(w.clamp(96,320));app.state.mixer_scroll*=width/app.state.mixer.rack_width;app.state.mixer.rack_width=width;crate::prefs::set_text("mixer_channel_strip_width", &w.to_string());None},
         Command::Menu(_)|Command::Open(_)|Command::LinkHelp=>None,
@@ -232,7 +249,7 @@ fn edit_pages(app: &mut App, command: Command) -> Option<String> {
 pub struct Pane {pub track:u16,pub rect:Rect,pub clip:Rect}
 pub fn geometry(s:&State,r:Rect)->Vec<Pane>{crate::views::mixer::vertical_panes(s,r)}
 pub fn paint_pager(ui:&mut crate::app::Ui,s:&State,n:u16,r:Rect){
-    if slot(s,n).is_none(){return;}
+    if slot(s,n).is_none() || mapped::get(s,n).is_some(){return;}
     let edit = crate::strip_layout::active(s);
     if let Some(edit) = edit.filter(|edit| edit.track == n) {
         if crate::strip_layout::ruler(ui, edit, r) { return; }
@@ -263,10 +280,11 @@ pub fn paint_slot(ui:&mut crate::app::Ui,s:&State,n:u16,r:Rect){
     use os_ui::Font;
     ui.c.fill_rrect(r,2.,ui.t.s(0x171b1d));
     ui.c.stroke_rrect(r.outset(1.),2.,1.,ui.t.s(0x596264));
+    if let Some(map)=mapped::get(s,n){return mapped::paint(ui,s,n,r,map);}
     if slot(s,n).is_none(){
         let b=Rect::new(r.x+3.,r.cy()-24.,r.w-6.,48.);
         ui.c.text_center(Font::new(20),Rect::new(b.x,b.y,b.w,24.),ui.t.text_dim,if s.mixer.rack_errors.contains_key(&n){"!"}else{"+"});
-        ui.c.text_center(Font::new(9),Rect::new(b.x,b.y+24.,b.w,18.),ui.t.text_dim,if s.mixer.rack_errors.contains_key(&n){"Load failed"}else{"Vertical strip"});
+        ui.c.text_center(Font::new(9),Rect::new(b.x,b.y+24.,b.w,18.),ui.t.text_dim,if s.mixer.rack_errors.contains_key(&n){"Load failed"}else{"Channel strip"});
         ui.hit(r,Action::RackStrip(Command::Menu(n)),s.mixer.rack_errors.get(&n).cloned().unwrap_or_else(||"Choose a compatible vertical channel strip".into()));
     }else{
         let error=s.mixer.rack_errors.get(&n);
@@ -299,6 +317,155 @@ mod tests {
         assert!(present(&menu(&app.state,1),false));
     }
     fn setup()->(App,usize){let mut app=App::new(None);app.state.project=crate::app::test_project();app.state.project.mixer.truncate(4);app.state.project.arrangements.push(os_flp::project::default_arrangement());app.reset_hosted();app.plugins.effects=crate::plugins::builtin_effects();let index=app.plugins.effects.iter().position(|a|a.desc.name==crate::plugins::LEMON_EQ).unwrap();app.plugins.effects[index].desc.name="Magma Channel Strip Mono".into();app.plugins.effects[index].desc.vendor="Waves".into();(app,index)}
+    #[test]
+    fn mapped_strip_menu_drag_default_save_and_reopen(){
+        use mapped::Op;
+        let (mut app,index)=setup();
+        let d=app.plugins.effects[index].desc.clone();
+        app.state.plugdb.lists.fx.push(crate::plugin_db::Entry{builtin:false,index,name:d.name.clone(),label:d.name.clone(),uid:d.uid(),vendor:d.vendor.clone(),format:d.format,category:"Effect",favorite:false});
+        app.state.startup_layout_pending=false;
+        app.state.show_browser=false;
+        app.state.z=vec![Win::Mixer];
+        app.state.wins[Win::Mixer.slot().unwrap()].maxed=true;
+        let mut c=os_ui::Canvas::new(1600,1120,1.).unwrap();
+        let cmd=|op|Command::Mapped(1,op);
+        mixer::set_layout(&mut app.state,mixer::WIDE);
+        assert!(!menu(&app.state,1).iter().any(|e|e.label=="Load mapped channel strip"));
+        mixer::set_layout(&mut app.state,VIEW);
+        app.paint(&mut c,None);
+        let hit=|a:&App,command:Command|a.hits.iter().rev().find(|h|h.action==Action::RackStrip(command.clone())).unwrap().rect;
+        let r=hit(&app,Command::Menu(1));
+        app.mouse_move(r.cx(),r.cy());app.mouse_down_right();
+        let items=&app.state.playlist.popup.as_ref().unwrap().items;
+        let choice=items.iter().find(|e|e.label=="Load mapped channel strip").unwrap().children[0].children[0].cmd.clone();
+        assert_eq!(choice,Cmd::Mixer(mixer::MCmd::Rack(cmd(Op::Load(index)))));
+        app.state.playlist.popup=None;
+        crate::playlist::run(&mut app,choice);
+        let k=slot(&app.state,1).unwrap();
+        let key=crate::plugins::fx_key(1,k);
+        let list=&app.state.params.lists[&key];
+        let (idx,e)=list.params.iter().enumerate().find(|(_,e)|e.name=="Main level").unwrap();
+        let id=e.id;
+        app.paint(&mut c,None);
+        let r=hit(&app,cmd(Op::Control(0)));
+        app.mouse_move(r.cx(),r.cy());app.mouse_down_right();
+        let options=&app.state.playlist.popup.as_ref().unwrap().items;
+        fn contains(v:&[PItem],cmd:&Cmd)->bool{v.iter().any(|e|&e.cmd==cmd||contains(&e.children,cmd))}
+        let link=Cmd::Mixer(mixer::MCmd::Rack(cmd(Op::Assign(0,Some(id)))));
+        assert!(contains(options,&link));
+        app.state.playlist.popup=None;crate::playlist::run(&mut app,link);
+        assert_eq!(mapped::get(&app.state,1).unwrap().ids[0],Some(id));
+        crate::history::undo(&mut app.state);assert_eq!(mapped::get(&app.state,1).unwrap().ids[0],None);
+        crate::history::redo(&mut app.state);assert_eq!(mapped::get(&app.state,1).unwrap().ids[0],Some(id));
+        app.paint(&mut c,None);
+        let before=crate::params::param_value(&app.state,key,idx).unwrap();
+        app.mouse_move(r.cx(),r.cy());app.mouse_down();
+        app.mouse_move(r.cx(),r.cy()+if before>0.5{36.}else{-36.});app.mouse_up();
+        let value=crate::params::param_value(&app.state,key,idx).unwrap();
+        assert!((before-value).abs()>0.01,"drag did not edit the effect");
+        run(&mut app,cmd(Op::Save));
+        run(&mut app,Command::Mapped(2,Op::Load(index)));
+        assert_eq!(mapped::get(&app.state,1),mapped::get(&app.state,2));
+        let second=crate::plugins::fx_key(2,slot(&app.state,2).unwrap());
+        assert_ne!(crate::params::param_value(&app.state,second,idx),Some(value));
+        run(&mut app,cmd(Op::Clear));
+        assert_eq!(mapped::get(&app.state,2).unwrap().ids[0],Some(id));
+        run(&mut app,cmd(Op::Recall));
+        assert_eq!(mapped::get(&app.state,1).unwrap().ids[0],Some(id));
+        crate::project_plugins::store_hosted(&mut app.state.project,&app.plugins).unwrap();
+        let file=os_flp::project::create(&app.state.project).unwrap();
+        let back=os_flp::project::load(&os_flp::FlpFile::parse(&file.to_bytes().unwrap()).unwrap()).unwrap();
+        assert_eq!(back.mixer[1].rack_strip,app.state.project.mixer[1].rack_strip);
+        let (mut reopened,_)=setup();reopened.state.project=back;reopened.sync_wrapped();reopened.params_tick();
+        assert!((crate::params::param_value(&reopened.state,key,idx).unwrap()-value).abs()<0.0001);
+        crate::settings_file::set_flag(mapped::VISIBILITY,false);
+        app.paint(&mut c,None);
+        assert!(!app.hits.iter().any(|h|h.action==Action::RackStrip(cmd(Op::Control(0)))));
+        assert_eq!(mapped::get(&app.state,1).unwrap().ids[0],Some(id));
+        crate::settings_file::set_flag(mapped::VISIBILITY,true);
+        if let Some(dir)=std::env::var_os("ML_STRIP_PREVIEW"){
+            app.paint(&mut c,None);c.save_presented_png(std::path::Path::new(&dir).join("Mapped.png")).unwrap();
+        }
+    }
+
+    #[test]
+    fn mapped_strip_existing_effect_and_short_pages(){
+        use mapped::Op;
+        let (mut app,i)=setup();
+        run(&mut app,Command::Choose(1,i,false));
+        let k=slot(&app.state,1).unwrap();
+        let key=crate::plugins::fx_key(1,k);
+        let plugin=app.plugins.hosted[&key].plugin.clone();
+        let original=app.state.project.mixer[1].clone();
+        run(&mut app,Command::Mapped(1,Op::Existing(k)));
+        assert!(mapped::get(&app.state,1).is_some());
+        assert_eq!(original.slots,app.state.project.mixer[1].slots);
+        app.state.startup_layout_pending=false;
+        app.state.show_browser=false;
+        app.state.z=vec![Win::Mixer];
+        app.state.wins[Win::Mixer.slot().unwrap()].maxed=true;
+        let mut c=os_ui::Canvas::new(1360,680,1.).unwrap();
+        let mut seen=std::collections::BTreeSet::new();
+        for page in 0..8 {
+            app.paint(&mut c,None);
+            let mut next=None;
+            for h in &app.hits {
+                if let Action::RackStrip(Command::Mapped(1,op))=&h.action {
+                    match op {
+                        Op::Control(i)=>{seen.insert(*i);},
+                        Op::Page(j) if *j>page=>next=Some(*j),
+                        _=>{}
+                    }
+                }
+            }
+            if let Some(j)=next{run(&mut app,Command::Mapped(1,Op::Page(j)));}else{break;}
+        }
+        assert_eq!(seen.len(),24);
+        #[cfg(any(windows,target_os="macos"))] {
+            run(&mut app,Command::Retry(1));
+            assert_eq!(original.rack_strip,app.state.project.mixer[1].rack_strip);
+            crate::history::undo(&mut app.state);
+            assert!(mapped::get(&app.state,1).is_some());
+        }
+        assert!(std::sync::Arc::ptr_eq(&plugin,&app.plugins.hosted[&key].plugin));
+    }
+    #[test]
+    fn mapped_strip_external_processor(){
+        let Some(path)=std::env::var_os("ML_MAPPED_TEST_EFFECT")else{return};
+        let path=std::path::Path::new(&path);
+        let format=if path.extension().unwrap()=="clap"{os_host::Format::Clap}else{os_host::Format::Vst3};
+        let lib=crate::plugins::load_file(path,format).unwrap();
+        let desc=lib.plugins().iter().find(|d|d.is_effect()).unwrap().clone();
+        let (mut app,_)=setup();
+        let i=app.plugins.effects.len();
+        app.plugins.effects.push(crate::plugins::Available{desc:desc.clone(),lib});
+        mixer::set_layout(&mut app.state,VIEW);
+        let run_op=|a:&mut App,op|run(a,Command::Mapped(1,op));
+        let result=run_op(&mut app,mapped::Op::Load(i));
+        let k=slot(&app.state,1).unwrap_or_else(||panic!("{result:?}"));
+        let key=crate::plugins::fx_key(1,k);
+        #[cfg(any(windows,target_os="macos"))] assert!(app.plugins.hosted[&key].rack_editor.is_none());
+        let list=&app.state.params.lists[&key];
+        assert_eq!(list.uid,desc.uid());
+        let (idx,e)=list.params.iter().enumerate()
+            .filter(|(_,e)|!e.hidden&&!e.read_only&&(e.steps==0||e.steps>=8)&&!e.name.starts_with("MIDI CC "))
+            .min_by_key(|(_,e)|!e.name.to_ascii_lowercase().contains("gain")).unwrap();
+        let id=e.id;
+        println!("{} · {} parameters · {} ({} steps)",desc.name,list.params.len(),e.name,e.steps);
+        mapped::right_click(&mut app,&Command::Mapped(1,mapped::Op::Control(0)));
+        let popup=app.state.playlist.popup.take().unwrap();
+        let links=popup.items.iter().find(|item|item.label=="Link to parameter").unwrap();
+        let cmd=Cmd::Mixer(mixer::MCmd::Rack(Command::Mapped(1,mapped::Op::Assign(0,Some(id)))));
+        assert!(links.children.iter().any(|entry|entry.cmd==cmd||entry.children.iter().any(|e|e.cmd==cmd)));
+        crate::playlist::run(&mut app,cmd);
+        let before=crate::params::param_value(&app.state,key,idx).unwrap();
+        run_op(&mut app,mapped::Op::Control(0));
+        app.mouse_move(0.,if before>0.5{48.}else{-48.});app.mouse_up();
+        let after=crate::params::param_value(&app.state,key,idx).unwrap();
+        println!("before {before}, after {after}");
+        assert!((before-after).abs()>0.001);
+        app.transport.shutdown();drop(app);crate::plugins::sweep_retired();
+    }
     #[test]fn rack_mixer_picker_groups_all_effects_and_recommends_known_strips(){
         let (mut app,index)=setup();let d=&app.plugins.effects[index].desc;
         for (name,vendor) in [("Magma Channel Strip Mono","Waves"),("RChannel Stereo","Waves"),("SSLChannel Stereo","Waves"),("SSLGChannel Mono","Waves"),("SSL EV2 Channel Stereo","Waves"),("GOLD5","Acqua"),("Pro-Q 4","FabFilter"),("NLS Channel Stereo","Waves"),("AudioTrack Mono","Waves"),("Virtual Mix Rack","Slate Digital"),("Scheps Omni Channel 2 Stereo","Waves")] {
@@ -516,12 +683,12 @@ mod tests {
         run(&mut app,Command::Remove(1));assert!(slot(&app.state,1).is_none());assert_eq!(app.state.project.mixer[1].strip_bypassed,native.strip_bypassed);assert_eq!(app.state.project.mixer[1].slot_on[10],native.slot_on[10]);crate::history::undo(&mut app.state);assert_eq!(slot(&app.state,1),Some(0));
     }
     #[test]fn rack_mixer_batch_capacity_extra_slots_and_legacy_retirement(){
-        let (mut app,index)=setup();for k in 0..64{app.state.project.mixer[2].slots[k]=Some(os_model::SlotPlugin{name:"Keep".into(),state:vec![7]});}let old=app.state.project.clone();assert!(run(&mut app,Command::Choose(1,index,true)).unwrap().contains("No channels changed"));assert_eq!(app.state.project,old);
-        for k in 0..10{app.state.project.mixer[1].slots[k]=Some(os_model::SlotPlugin{name:"Keep".into(),state:vec![7]});}run(&mut app,Command::Choose(1,index,false));assert_eq!(slot(&app.state,1),Some(11));let mut file=os_flp::project::create(&app.state.project).unwrap();assert_eq!(os_flp::project::load(&file).unwrap().mixer[1].rack_strip.as_ref().unwrap().slot,11);
+        let (mut app,index)=setup();for k in 0..64{app.state.project.mixer[2].slots[k]=Some(os_model::SlotPlugin{midi: Default::default(),name:"Keep".into(),state:vec![7]});}let old=app.state.project.clone();assert!(run(&mut app,Command::Choose(1,index,true)).unwrap().contains("No channels changed"));assert_eq!(app.state.project,old);
+        for k in 0..10{app.state.project.mixer[1].slots[k]=Some(os_model::SlotPlugin{midi: Default::default(),name:"Keep".into(),state:vec![7]});}run(&mut app,Command::Choose(1,index,false));assert_eq!(slot(&app.state,1),Some(11));let mut file=os_flp::project::create(&app.state.project).unwrap();assert_eq!(os_flp::project::load(&file).unwrap().mixer[1].rack_strip.as_ref().unwrap().slot,11);
         file.chunks.retain(|c|c.tag!=os_flp::Tag(*b"LRCK"));let mut data=vec![1];data.extend(br#"[[1,{"slot":11,"native_bypassed":false,"eq_on":true}]]"#);file.chunks.push(os_flp::Chunk{tag:os_flp::Tag(*b"LHST"),body:os_flp::ChunkBody::Raw(data)});let back=os_flp::project::load(&file).unwrap();assert!(back.mixer[1].rack_strip.is_none());assert!(!back.mixer[1].strip_bypassed);assert!(back.mixer[1].slot_on[10]);assert!(!back.mixer[1].slot_on[11]);
     }
 }
 
 pub fn minimum_height(s:&State)->f32{
-    s.mixer.rack_min_height.iter().filter(|(n,_)|slot(s,**n).is_some()).map(|(_,h)|crate::views::mixer::mixer_height_for_editor(*h)).fold(0.,f32::max)
+    s.mixer.rack_min_height.iter().filter(|(n,_)|slot(s,**n).is_some() && mapped::get(s,**n).is_none()).map(|(_,h)|crate::views::mixer::mixer_height_for_editor(*h)).fold(0.,f32::max)
 }

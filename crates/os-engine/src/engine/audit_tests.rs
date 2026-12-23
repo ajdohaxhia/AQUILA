@@ -35,6 +35,7 @@ fn project() -> Project {
             name: None,
             plugin: None,
             plugin_state: None,
+            midi_out_cc_map: None,
             color: None,
             enabled: true,
             volume: 0.78125,
@@ -264,6 +265,7 @@ fn own_state() {
     let mut p = project();
     p.channels.clear();
     p.mixer[1].slots[0] = Some(SlotPlugin {
+        midi: Default::default(),
         name: "Fruity Balance".into(),
         state: crate::effects::balance::Settings { v: [0, 256] }.to_state(),
     });

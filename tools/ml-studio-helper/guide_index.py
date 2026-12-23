@@ -13,18 +13,27 @@ ALIASES = {'size': 'length', 'crackling': 'crackles', 'plugins': 'plugin', 'trac
            'recording': 'record', 'recorded': 'record', 'records': 'record',
            'attatch': 'attach', 'attached': 'attach', 'attaching': 'attach',
            'assign': 'route', 'assignment': 'route',
-           'vocals': 'microphone', 'mic': 'microphone', 'icon': 'button', 'icons': 'button',
-           'buttons': 'button', 'hidden': 'missing', 'disappeared': 'missing'}
+           'vocals': 'vocal', 'mic': 'microphone', 'icon': 'button', 'icons': 'button',
+           'buttons': 'button', 'hidden': 'missing', 'disappeared': 'missing',
+           'colour': 'color', 'colours': 'color', 'colors': 'color',
+           'headers': 'header', 'swatches': 'swatch', 'pads': 'pad', 'layers': 'layer',
+           'knobs': 'knob', 'fades': 'fade', 'clicking': 'click', 'clicks': 'click',
+           'separators': 'separator', 'thicker': 'thickness', 'thinner': 'thickness',
+           'minimizing': 'minimize', 'minimized': 'minimize', 'restoring': 'restore'}
 
 def words(value):
-    return [ALIASES.get(word, word) for word in re.findall(r'[a-z0-9]+', value.casefold()) if word not in STOP]
+    return [ALIASES.get(word, word) for word in re.findall(r'[a-z0-9]+', value.casefold().replace('plug-in', 'plugin')) if word not in STOP]
 
 def index_guide(path):
     entries = []
+    related = {}
     for match in re.finditer(r'(?ms)^### ([^\n]+)\n(.*?)(?=^#{2,3} |\Z)', path.read_text(encoding='utf-8-sig')):
         title, body = match.groups()
-        keywords = ' '.join(line.removeprefix('Keywords:') for line in body.splitlines() if line.startswith('Keywords:'))
-        body = '\n'.join(line for line in body.splitlines() if not line.startswith(('Guide:', 'Related:', 'Keywords:', '![', '<!--'))).strip()
+        lines = body.splitlines()
+        keywords = ' '.join(line.removeprefix('Keywords:') for line in lines if line.startswith('Keywords:'))
+        related[title] = tuple(link for line in lines if line.startswith('Related: ')
+                               for link in line[9:].split(' | '))
+        body = '\n'.join(line for line in lines if not line.startswith(('Guide:', 'Related:', 'Keywords:', '![', '<!--'))).strip()
         # Index the entire article. Keep paragraphs together where possible, with
         # bounded overlapping chunks for unusually long paragraphs/registries.
         chunks, current = [], ''
@@ -42,4 +51,4 @@ def index_guide(path):
         if current: chunks.append(current)
         for chunk in chunks:
             entries.append((title, chunk, Counter(words(title) * 4 + words(keywords) * 2 + words(chunk))))
-    return entries, Counter(word for _, _, terms in entries for word in terms)
+    return entries, Counter(word for _, _, terms in entries for word in terms), related

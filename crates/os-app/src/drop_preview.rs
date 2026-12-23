@@ -98,6 +98,24 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
+    fn browser_audio_drop_undo_and_redo_restore_the_clip_and_channel_together() {
+        let (mut app, _canvas, root, files) = setup("browser-undo");
+        let grid = app.pl_grid().unwrap();
+        let g = pl::PGeom::new(&app.state, grid);
+        app.mouse_move(g.x_of(pl::bar(&app.state) as f32) + 2., g.y_of(2) + 10.);
+        let before = app.state.project.clone();
+        app.browser_drop(crate::views::browser::Item::Sample(files[0].to_string_lossy().into_owned()), true);
+        assert_eq!(app.state.project.channels.len(), before.channels.len() + 1);
+        assert_eq!(pl::clips(&app.state).len(), before.arrangements[0].clips.len() + 1);
+        let after = app.state.project.clone();
+        assert_eq!(crate::history::undo(&mut app.state), Some("Playlist edit"));
+        assert_eq!(app.state.project, before);
+        assert_eq!(crate::history::redo(&mut app.state), Some("Playlist edit"));
+        assert_eq!(app.state.project, after);
+        cleanup(root);
+    }
+
+    #[test]
     fn ghost_native_batch_matches_drop_and_cancels_without_edits() {
         let (mut app, mut canvas, root, files) = setup("native");
         let tick = pl::bar(&app.state);
@@ -359,27 +377,7 @@ pub fn poll(app: &mut App) {
                                     window = Some((a as f64 * k, b as f64 * k));
                                 }
                             }
-                            let per = 64;
-                            let peaks = sample
-                                .left
-                                .chunks(per)
-                                .zip(sample.right.chunks(per))
-                                .map(|(l, r)| {
-                                    l.iter()
-                                        .zip(r)
-                                        .map(|(a, b)| (a + b) * 0.5)
-                                        .fold((f32::MAX, f32::MIN), |(lo, hi), v| {
-                                            (lo.min(v), hi.max(v))
-                                        })
-                                })
-                                .collect();
-                            pl::Wave {
-                                fine: std::cell::RefCell::new(None),
-                                rate: sample.rate,
-                                frames: sample.frames(),
-                                per,
-                                peaks,
-                            }
+                            pl::Wave::from_sample(&sample)
                         });
                     if stop.load(Ordering::Relaxed) || tx.send((path, wave, window)).is_err() {
                         break;

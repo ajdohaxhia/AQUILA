@@ -6,7 +6,8 @@
 //!
 //! Coordinates are FL window pixels from the spec tables; the editor is the window minus its 24 px title bar, so
 //! every y is drawn at `y - OY`. It is drawn in the Lemon design only (`kit::lemon::plug`; the plugins have no Classic
-//! look): outlined panels, square toggles, a grey waveform in a dark well.
+//! look): outlined panels, toggles and a waveform well. The original editor follows a light host palette;
+//! dedicated stock-editor themes keep their authored presentation.
 // spec: plugins/lemon-sampler.md (Look, Layout, Hints, Waveform, Keyboard); ui/lemon-design.md §11.1
 
 use std::f32::consts::{PI, TAU};
@@ -61,6 +62,10 @@ const MOD_CAP: Font = Font::new(10).bold();
 
 /// An accent colour of the view: the sample page's orange and the root key's blues are drawn in lemon.
 fn accent(t: &Palette, hex: u32) -> Color {
+    if light(t) {
+        let c = t.a(hex);
+        return if c.hsl().2 > 0.4 { c.shade(-0.45) } else { c };
+    }
     match hex {
         ORANGE | 0x77a9e6 => brand::MAIN,
         0x235fc3 => brand::DEEP,
@@ -72,6 +77,83 @@ fn accent(t: &Palette, hex: u32) -> Color {
 
 pub fn y(v: f32) -> f32 {
     v - OY
+}
+
+fn light(t: &Palette) -> bool {
+    matches!(t.stock_editor_theme(), os_theme::StockEditorTheme::Original) && t.menu_pop.hsl().2 > 0.5
+}
+fn ink(t: &Palette, authored: Color) -> Color { if light(t) { t.text } else { authored } }
+fn dim_ink(t: &Palette, authored: Color) -> Color { if light(t) { t.text.mix(t.window_body, 0.24) } else { authored } }
+
+fn panel_tab(ui: &mut Ui, r: Rect, width: f32, title: &str) {
+    if ui.c.aero_editor() {
+        let f = Font::new(12).bold();
+        let h = ui.c.line_height(f);
+        ui.c.text(f, r.x + 10., (r.y + 11.5 - h / 2.).round(), os_theme::fl_aero::INK, title);
+    } else if light(ui.t) {
+        if !title.is_empty() {
+            let lh=ui.c.line_height(LABEL);
+            ui.c.text(LABEL, r.x+10., (r.y+11.5-lh/2.).round(), ui.t.text, title);
+        }
+    } else { inst::panel_tab(ui.c,ui.t,r,width,title); }
+}
+fn caption(ui: &mut Ui, cx:f32, cy:f32, text:&str, disabled:bool) {
+    if ui.c.aero_editor() {
+        // The original tracked captions collide in the tight sample and FX rows.
+        // Leave room between adjacent labels without moving the knobs.
+        let (center, width) = match text {
+            "SMP START" => (313., 46.),
+            "LENGTH" => (356., 34.),
+            "CROSSFADE" => (492., 50.),
+            "TRIM" => (534., 26.),
+            "START OFFSET" => (46., 64.),
+            "REVERB" => (344., 40.),
+            "STEREO DELAY" => (405., 74.),
+            "TENSION" => (cx, 44.),
+            "RM FREQ" => (444., 41.),
+            "RM MIX" => (401., 37.),
+            _ => (cx, 32.),
+        };
+        let font = ui.c.fit_font(Font::new(9), text, width);
+        let col = if disabled { Color::rgb(0x446888) } else { os_theme::fl_aero::INK };
+        ui.c.text_center(font, Rect::new(center - width * 0.5, cy - 1., width, 11.), col, text);
+    } else if light(ui.t) {
+        let color=if disabled {ui.t.text_faint}else{ui.t.text};
+        let width=inst::caption_width(ui.c,text,inst::CAPTION_TRACK);
+        inst::caption_at(ui.c,(cx-width/2.).round(),cy.round(),color,text,inst::CAPTION_TRACK);
+    } else {inst::caption(ui.c,ui.t,cx,cy,text,disabled);}
+}
+fn graph_bg(ui: &mut Ui,r:Rect) {
+    if light(ui.t) {
+        ui.c.fill_rrect(r,3.,ui.t.sunken);
+        ui.c.stroke_rrect(r,3.,1.,ui.t.toolbar_line);
+        for i in 1..4 {let y=r.y+r.h*i as f32/4.;ui.c.line(r.x,y,r.right(),y,1.,ui.t.toolbar_line.with_alpha(75));}
+    } else {inst::graph_bg(ui.c,r);}
+}
+fn light_dial(ui:&mut Ui,cx:f32,cy:f32,r:f32,ring:f32,value:f32,bipolar:bool,color:Color,state:State) {
+    let surface=if state.hover||state.pressed {ui.t.button_hi}else{ui.t.button};
+    ui.c.fill_circle(cx,cy,r,surface);
+    ui.c.stroke_circle(cx,cy,r,1.,ui.t.toolbar_line);
+    ui.c.arc(cx,cy,ring,0.,TAU,1.8,ui.t.toolbar_line.with_alpha(150));
+    let value=value.clamp(0.,1.);
+    let (start,sweep)=if bipolar {(-PI/2.,(value-0.5)*TAU)}else{(PI/2.,value*TAU)};
+    if !state.disabled&&sweep.abs()>0.02 {ui.c.arc(cx,cy,ring,start,sweep,2.,color);}
+    let angle=inst::dial_angle(value,bipolar);
+    ui.c.line(cx+(r*0.35)*angle.cos(),cy+(r*0.35)*angle.sin(),cx+(r*0.78)*angle.cos(),cy+(r*0.78)*angle.sin(),1.7,
+        if state.disabled {ui.t.text_faint}else{ui.t.text});
+}
+fn field(ui:&mut Ui,r:Rect,state:State) {
+    if light(ui.t) {
+        ui.c.fill_rrect(r,3.,if state.hover||state.pressed {ui.t.button_hi}else{ui.t.sunken});
+        ui.c.stroke_rrect(r,3.,1.,ui.t.toolbar_line);
+    } else {lemon::field(ui.c,r,state);}
+}
+fn choice(ui:&mut Ui,r:Rect,on:bool,color:Color,state:State)->Color {
+    if light(ui.t) {
+        ui.c.fill_rrect(r,3.,if on{color.mix(ui.t.button,0.82)}else if state.hover{ui.t.button_hi}else{ui.t.button});
+        ui.c.stroke_rrect(r,3.,1.,if on{color}else{ui.t.toolbar_line});
+        ui.t.text
+    } else {lemon::choice_button(ui.c,r,on,color,state)}
 }
 
 /// Inclusive FL-window pixel ranges to an editor rect.
@@ -124,6 +206,8 @@ pub enum Target {
     /// Waveform overview strip (track rect).
     Overview(Rect),
     WaveArrow(i8),
+    /// -1 zoom out, 1 zoom in, 0 whole sample, 2 sample-level detail.
+    WaveZoom(i8),
     /// Bit depth / channel readout under the waveform.
     WaveInfo,
     /// Loop marker on the waveform: 0 start, 1 end.
@@ -188,6 +272,7 @@ pub struct ViewState {
     /// Waveform view: first visible frame and visible frames as fractions of the sample (0, 1 = all).
     pub wave_start: f64,
     pub wave_len: f64,
+    pub wave_controls: bool,
     pub multichannel: bool,
     pub spectrum: bool,
     /// Keys lit orange (held in the editor or sounding).
@@ -210,6 +295,7 @@ impl Default for ViewState {
             hand: false,
             wave_start: 0.0,
             wave_len: 1.0,
+            wave_controls: crate::show_wave_controls(),
             multichannel: false,
             spectrum: false,
             lit: Vec::new(),
@@ -227,19 +313,84 @@ pub struct Frames<'a> {
     pub right: &'a [f32],
     pub first: usize,
     pub step: usize,
+    /// Peak ranges aligned to the original file, for accurate overview drawing.
+    pub peaks: Option<&'a Peaks>,
+}
+
+/// Bounded peak blocks, following the Playlist's min/max waveform representation.
+pub struct Peaks {
+    pub(crate) step: usize,
+    pub(crate) bins: Vec<[(f32, f32); 3]>,
+    pub(crate) stereo: bool,
+}
+
+impl Peaks {
+    pub(crate) fn new(step: usize) -> Self { Self { step: step.max(1), bins: Vec::new(), stereo: false } }
+
+    pub(crate) fn push(&mut self, frame: usize, left: f32, right: f32) {
+        self.stereo |= left != right;
+        if frame % self.step == 0 { self.bins.push([(f32::INFINITY, f32::NEG_INFINITY); 3]); }
+        let Some(bin) = self.bins.last_mut() else { return };
+        for (range, value) in bin.iter_mut().zip([left, right, 0.5 * left + 0.5 * right]) {
+            let value = if value.is_finite() { value } else { 0. };
+            range.0 = range.0.min(value);
+            range.1 = range.1.max(value);
+        }
+    }
+
+    pub(crate) fn of(sample: &Sample) -> Self {
+        let mut peaks = Self::new(64);
+        peaks.bins.reserve(sample.frames().div_ceil(peaks.step));
+        for (i, (&left, &right)) in sample.left.iter().zip(&sample.right).enumerate() {
+            peaks.push(i, left, right);
+        }
+        peaks
+    }
 }
 
 impl<'a> Frames<'a> {
     pub fn all(s: &'a Sample) -> Frames<'a> {
-        Frames { left: &s.left, right: &s.right, first: 0, step: 1 }
+        Frames { left: &s.left, right: &s.right, first: 0, step: 1, peaks: None }
     }
 
-    pub const NONE: Frames<'static> = Frames { left: &[], right: &[], first: 0, step: 1 };
+    pub const NONE: Frames<'static> = Frames { left: &[], right: &[], first: 0, step: 1, peaks: None };
 
     /// Frame `j` (or the one before it that is kept), both sides.
     fn at(&self, j: usize) -> Option<(f32, f32)> {
         let i = j.checked_sub(self.first)? / self.step.max(1);
         Some((*self.left.get(i)?, *self.right.get(i)?))
+    }
+
+    fn bounds(&self, first: usize, end: usize, side: Side) -> Option<(f32, f32)> {
+        let step = self.step.max(1);
+        let first = first.max(self.first);
+        let end = end.min(self.first + self.left.len().min(self.right.len()) * step);
+        if first >= end { return None; }
+        let mut range = (f32::INFINITY, f32::NEG_INFINITY);
+        let mut add = |low: f32, high: f32| { range.0 = range.0.min(low); range.1 = range.1.max(high); };
+        let mut raw = |a: usize, b: usize| {
+            let a = a.saturating_sub(self.first) / step;
+            let b = b.saturating_sub(self.first).div_ceil(step).min(self.left.len().min(self.right.len()));
+            for (&left, &right) in self.left[a..b].iter().zip(&self.right[a..b]) {
+                let value = match side { Side::Left => left, Side::Right => right, Side::Mid => 0.5 * left + 0.5 * right };
+                let value = if value.is_finite() { value } else { 0. };
+                add(value, value);
+            }
+        };
+        if let Some(peaks) = self.peaks {
+            // Raw edge frames keep a narrow zoom from borrowing peaks outside its range.
+            let (a, b) = if step == 1 { (first.div_ceil(peaks.step), end / peaks.step) }
+                else { (first / peaks.step, end.div_ceil(peaks.step)) };
+            if a >= b { raw(first, end); }
+            else {
+                if step == 1 { raw(first, a * peaks.step); raw(b * peaks.step, end); }
+                let channel = match side { Side::Left => 0, Side::Right => 1, Side::Mid => 2 };
+                for bin in &peaks.bins[a.min(peaks.bins.len())..b.min(peaks.bins.len())] {
+                    add(bin[channel].0, bin[channel].1);
+                }
+            }
+        } else { raw(first, end); }
+        range.0.is_finite().then_some(range)
     }
 }
 
@@ -317,17 +468,18 @@ impl Ui<'_> {
 /// `plugins/host-link.md`): the plugin leaves that row out. Otherwise it draws its own tabs and `hint` (parameter name and
 /// value under the mouse) in the strip's free space.
 pub fn paint(c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewState, sv: &SampleView, hint: &str, hosted: bool) -> Vec<Hit> {
+    c.set_theme_font(if c.aero_editor() { os_ui::GRAPHITE_FONT } else { 0 }, None);
     let mut ui = Ui { c, t, m, st, hits: Vec::new() };
     ui.c.begin_frame(None);
-    ui.c.clear(plug::BG);
+    ui.c.clear(if light(t) {t.window_body}else{plug::BG});
     if !hosted {
         tab_strip(&mut ui);
         if !hint.is_empty() {
             let lh = ui.c.line_height(LABEL);
             let (left, right) = hint.split_once('\t').unwrap_or((hint, ""));
-            ui.c.text_clip(LABEL, 100.0, (y(48.0) - lh / 2.0).round(), 300.0, plug::DIM, left);
+            ui.c.text_clip(LABEL, 100.0, (y(48.0) - lh / 2.0).round(), 300.0, dim_ink(t,plug::DIM), left);
             if !right.is_empty() {
-                ui.c.text_right(LABEL, 556.0, (y(48.0) - lh / 2.0).round(), plug::DIM, right);
+                ui.c.text_right(LABEL, 556.0, (y(48.0) - lh / 2.0).round(), dim_ink(t,plug::DIM), right);
             }
         }
     }
@@ -343,9 +495,12 @@ pub fn paint(c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewState, sv: &Sa
 
 fn panel(ui: &mut Ui, x0: f32, x1: f32, y0: f32, y1: f32, head_w: f32, title: &str) -> Rect {
     let r = rr(x0, x1, y0, y1);
-    inst::panel(ui.c, ui.t, r);
+    if light(ui.t) {
+        ui.c.fill_rrect(r,5.,ui.t.toolbar);
+        ui.c.stroke_rrect(r,5.,1.,ui.t.toolbar_line);
+    } else {inst::panel(ui.c, ui.t, r);}
     if head_w > 0.0 {
-        inst::panel_tab(ui.c, ui.t, r, head_w, title);
+        panel_tab(ui,r,head_w,title);
     }
     r
 }
@@ -371,11 +526,12 @@ fn knob(ui: &mut Ui, id: &str, cx: f32, cy: f32, look: KnobLook, accent: u32, bi
     let st = ui.state(hr, &target);
     // The loop END knob shows what it cuts off the end: no ring at the sample's end (FL capture t1_default).
     let v = if id == "loop_end" { 1.0 - ui.m.norm(id) } else { ui.m.norm(id) };
-    inst::dial(ui.c, ui.t, cx, cy, look.r, look.ring, v, bipolar, self::accent(ui.t, accent), st);
+    if light(ui.t) {let color=self::accent(ui.t,accent);light_dial(ui,cx,cy,look.r,look.ring,v,bipolar,color,st);}
+    else {inst::dial(ui.c, ui.t, cx, cy, look.r, look.ring, v, bipolar, self::accent(ui.t, accent), st);}
     if !caption.is_empty() {
         // The envelope AMT caption sits lower than the others (measured).
         let dy = if id.starts_with("env") && id.ends_with("_amt") && !id.ends_with("lfo_amt") { 21.5 } else { 17.5 };
-        inst::caption(ui.c, ui.t, cx, cy + dy, caption, st.disabled);
+        self::caption(ui,cx,cy+dy,caption,st.disabled);
     }
     ui.hit(hr, target);
 }
@@ -384,13 +540,32 @@ fn knob(ui: &mut Ui, id: &str, cx: f32, cy: f32, look: KnobLook, accent: u32, bi
 fn radio(ui: &mut Ui, id: &str, cx: f32, cy: f32, label: &str) {
     let on = ui.on(id);
     let cy = y(cy);
-    let lw = if label.is_empty() { 0.0 } else { ui.c.text_width(LABEL, label) + 4.0 };
+    let font = if ui.c.aero_editor() {
+        let room = match id {
+            "loop_use" | "loop_pingpong" => 81.,
+            "load_regions" | "load_slices" => 111.,
+            _ => 114.,
+        };
+        ui.c.fit_font(Font::new(11), label, room)
+    } else { LABEL };
+    let lw = if label.is_empty() { 0.0 } else { ui.c.text_width(font, label) + 4.0 };
     let r = Rect::new(cx - 8.0, cy - 8.0, 16.0 + lw, 16.0);
     let target = Target::Toggle(id.into());
     let st = ui.state(r, &target);
-    inst::radio(ui.c, ui.t, cx, cy, on, st);
+    if light(ui.t) {
+        ui.c.fill_circle(cx,cy,6.5,ui.t.sunken);
+        ui.c.stroke_circle(cx,cy,6.5,1.3,if st.hover {ui.t.text}else{ui.t.toolbar_line});
+        if on {ui.c.fill_circle(cx,cy,3.8,if st.disabled{ui.t.text_faint}else{self::accent(ui.t,ORANGE)});}
+    } else {inst::radio(ui.c, ui.t, cx, cy, on, st);}
     if !label.is_empty() {
-        inst::label(ui.c, ui.t, cx + 10.0, cy, label, st.disabled);
+        if ui.c.aero_editor() {
+            let lh = ui.c.line_height(font);
+            let col = if st.disabled { Color::rgb(0x446888) } else { os_theme::fl_aero::INK };
+            ui.c.text(font, cx + 10., (cy - lh * 0.5).round(), col, label);
+        } else if light(ui.t) {
+            let lh=ui.c.line_height(LABEL);
+            ui.c.text(LABEL,cx+10.,(cy-lh/2.).round(),if st.disabled{ui.t.text_faint}else{ui.t.text},label);
+        } else {inst::label(ui.c, ui.t, cx + 10.0, cy, label, st.disabled);}
     }
     ui.hit(r, target);
 }
@@ -400,12 +575,29 @@ fn list(ui: &mut Ui, id: &str, x0: f32, x1: f32, y0: f32, y1: f32) {
     let target = Target::List(id.into());
     let st = ui.state(r, &target);
     let s = ui.m.text(id);
-    inst::list_box(ui.c, ui.t, r, &s, st);
+    if ui.c.aero_editor() {
+        os_ui::aero::button(ui.c, r, st);
+        let font = ui.c.fit_font(Font::new(11), &s, r.w - 23.);
+        let lh = ui.c.line_height(font);
+        ui.c.text_clip(font, r.x + 6., (r.cy() - lh / 2.).round(), r.w - 23., os_theme::fl_aero::INK, &s);
+        kit::chevron(ui.c, r.right() - 9., r.cy(), 3., kit::Dir::Down, os_theme::fl_aero::INK);
+    } else if light(ui.t) {
+        ui.c.fill_rrect(r,3.,if st.hover{ui.t.button_hi}else{ui.t.sunken});
+        ui.c.stroke_rrect(r,3.,1.,ui.t.toolbar_line);
+        let lh=ui.c.line_height(LABEL);
+        ui.c.text_clip(LABEL,r.x+6.,(r.cy()-lh/2.).round(),r.w-23.,ui.t.text,&s);
+        kit::chevron(ui.c,r.right()-9.,r.cy(),3.,kit::Dir::Down,ui.t.text);
+    } else {inst::list_box(ui.c, ui.t, r, &s, st);}
     ui.hit(r, target);
 }
 
 fn label(ui: &mut Ui, x: f32, cy: f32, s: &str) -> f32 {
-    inst::label(ui.c, ui.t, x, y(cy), s, false)
+    if ui.c.aero_editor() {
+        let font = Font::new(11);
+        let lh = ui.c.line_height(font);
+        ui.c.text(font, x, (y(cy) - lh / 2.).round(), os_theme::fl_aero::INK, s)
+    } else if light(ui.t) {let lh=ui.c.line_height(LABEL);ui.c.text(LABEL,x,(y(cy)-lh/2.).round(),ui.t.text,s)}
+    else {inst::label(ui.c, ui.t, x, y(cy), s, false)}
 }
 
 /// A Tabler icon centred on (`cx`, `cy`), `size` px square.
@@ -426,7 +618,15 @@ pub fn page_icon(c: &mut Canvas, page: u8, cx: f32, cy: f32, col: Color) {
 
 fn tab_strip(ui: &mut Ui) {
     let hover = (0..2u8).find(|&i| ui.state(rr(5.0 + 43.0 * f32::from(i), 49.0 + 43.0 * f32::from(i), 26.0, 71.0), &Target::Tab(i)).hover);
-    lemon::page_strip(ui.c, rr(4.0, 563.0, 25.0, 71.0), 2, ui.st.tab, hover, &|i| 5.0 + 43.0 * f32::from(i), &mut |c, i, x, yy, col| page_icon(c, i, x, yy, if i == ui.st.tab { brand::MAIN } else { col }));
+    if light(ui.t) {
+        ui.c.fill_rect(rr(4.,563.,25.,71.),ui.t.toolbar);
+        for i in 0..2u8 {
+            let r=rr(5.+43.*f32::from(i),49.+43.*f32::from(i),26.,71.);
+            let st=State::hover(hover==Some(i));
+            let color=accent(ui.t,ORANGE);let on=ui.st.tab==i;let ink=choice(ui,r.inset(2.),on,color,st);
+            page_icon(ui.c,i,r.cx(),r.cy(),if ui.st.tab==i{color}else{ink});
+        }
+    } else {lemon::page_strip(ui.c, rr(4.0, 563.0, 25.0, 71.0), 2, ui.st.tab, hover, &|i| 5.0 + 43.0 * f32::from(i), &mut |c, i, x, yy, col| page_icon(c, i, x, yy, if i == ui.st.tab { brand::MAIN } else { col }));}
     for i in 0..2u8 {
         let x0 = 5.0 + 43.0 * f32::from(i);
         ui.hit(rr(x0, x0 + 44.0, 26.0, 71.0), Target::Tab(i));
@@ -449,12 +649,12 @@ fn sample_tab(ui: &mut Ui, sv: &SampleView) {
     let lh = ui.c.line_height(LABEL);
     let ty = (y(96.0) - lh / 2.0).round();
     let w = ui.c.text_width(LABEL, stem).min(150.0);
-    let (name_col, ext_col) = (brand::TEXT, Color::rgb(0x8c8c8c));
+    let (name_col, ext_col) = (ink(t,brand::TEXT), dim_ink(t,Color::rgb(0x8c8c8c)));
     ui.c.text_clip(LABEL, 46.0, ty, 150.0, name_col, stem);
     ui.c.text_clip(LABEL, 46.0 + w, ty, 150.0 - w, ext_col, ext);
     ui.hit(rr(44.0, 200.0, 85.0, 107.0), Target::FileName);
     // One rounded group with thin separators.
-    lemon::field(ui.c, rr(204.0, 274.0, 84.0, 108.0), State::NORMAL);
+    field(ui,rr(204.0,274.0,84.0,108.0),State::NORMAL);
     for (x0, x1, target, ic, size) in [
         (205.0, 234.0, Target::FileOpen, &tb::FOLDER_OPEN, 17.0),
         (236.0, 255.0, Target::FileBrowse, &tb::FOLDER_SEARCH, 16.0),
@@ -463,12 +663,13 @@ fn sample_tab(ui: &mut Ui, sv: &SampleView) {
         let r = rr(x0, x1, 85.0, 107.0);
         let st = ui.state(r, &target);
         if st.hover || st.pressed {
-            ui.c.fill_rrect(r.inset(1.0), 4.0, if st.pressed { Color::rgb(0x1f1f1f) } else { Color::rgb(0x353535) });
+            ui.c.fill_rrect(r.inset(1.0), 4.0, if light(t){t.button_hi}else if st.pressed { Color::rgb(0x1f1f1f) } else { Color::rgb(0x353535) });
         }
         if x0 > 205.0 {
-            ui.c.fill_rect(rr(x0 - 1.0, x0 - 1.0, 88.0, 104.0), plug::FIELD_LINE);
+            ui.c.fill_rect(rr(x0 - 1.0, x0 - 1.0, 88.0, 104.0), if light(t){t.toolbar_line}else{plug::FIELD_LINE});
         }
-        icon(ui.c, ic, r.cx(), r.cy(), size, if st.hover { brand::MAIN } else { brand::TEXT });
+        let size = if ui.c.aero_editor() { (size + 2.0_f32).min(r.w) } else { size };
+        icon(ui.c, ic, r.cx(), r.cy(), size, if st.hover { accent(t,ORANGE) } else { ink(t,brand::TEXT) });
         ui.hit(r, target);
     }
 
@@ -484,7 +685,7 @@ fn sample_tab(ui: &mut Ui, sv: &SampleView) {
     knob(ui, "start_offset", 45.0, 286.0, BIG, ORANGE, false, "START OFFSET");
     knob(ui, "loop_start", 98.0, 286.0, BIG, ORANGE, false, "START");
     knob(ui, "loop_end", 140.0, 286.0, BIG, ORANGE, false, "END");
-    icon(ui.c, &tb::ROTATE_CLOCKWISE_2, 119.0, y(286.0) + 21.0, 11.0, brand::MAIN);
+    icon(ui.c, &tb::ROTATE_CLOCKWISE_2, 119.0, y(286.0) + 21.0, 11.0, accent(t,ORANGE));
     radio(ui, "loop_use", 184.0, 274.0, "Use loop points");
     radio(ui, "loop_pingpong", 184.0, 294.0, "Ping pong loop");
 
@@ -494,14 +695,30 @@ fn sample_tab(ui: &mut Ui, sv: &SampleView) {
     knob(ui, "ts_time", 392.0, 121.0, BIG, ORANGE, false, "TIME");
     label(ui, 415.0, 112.0, "Mode");
     list(ui, "ts_mode", 456.0, 548.0, 102.0, 122.0);
-    if ui.m.plain("ts_mode") as i32 == params::STRETCH_AUTO {
+    let mode = ui.m.plain("ts_mode") as i32;
+    if crate::show_formant() {
+        if mode == params::STRETCH_PRO {
+            knob(ui, "ts_formant", 465.0, 138.0, TINY, ORANGE, true, "");
+            label(ui, 484.0, 138.0, "F.SHIFT");
+        } else {
+            let target = Target::Set("ts_mode".into(), params::STRETCH_PRO as f32);
+            let r = rr(455.0, 548.0, 127.0, 148.0);
+            let state = ui.state(r, &target);
+            let ink = choice(ui,r,false,accent(t,ORANGE),state);
+            let label = "Formant: Stretch Pro";
+            let font = if ui.c.aero_editor() { ui.c.fit_font(Font::new(10), label, r.w - 6.) } else { Font::new(10) };
+            ui.c.text_center(font, r, ink, label);
+            ui.hit(r, target);
+        }
+    }
+    if mode == params::STRETCH_AUTO && !crate::show_formant() {
         // Auto picks a method; FL shows the one in use under the box.
         let f = Font::new(11);
-        ui.c.text(f, 460.0, y(125.0), plug::FAINT, "e3 generic");
+        ui.c.text(f, 460.0, y(125.0), dim_ink(t,plug::FAINT), "e3 generic");
     }
 
     let fx = panel(ui, 287.0, 556.0, 162.0, 319.0, 0.0, "");
-    inst::panel_tab(ui.c, t, fx, 172.0, "");
+    panel_tab(ui,fx,172.,"");
     for (i, x, ic) in [(0u8, 298.0, &tb::TOOL), (1, 322.0, &tb::FLASK_2)] {
         let r = Rect::new(x - 11.0, y(163.0), 22.0, 19.0);
         let target = Target::FxPage(i);
@@ -514,13 +731,13 @@ fn sample_tab(ui: &mut Ui, sv: &SampleView) {
         } else if st.hover {
             ui.c.fill_rrect(face, 6.0, Color::rgb(0x3d3d3d));
         }
-        icon(ui.c, ic, x, y(172.0), 16.0, if on { brand::COLORED_DARK } else if st.hover { brand::TEXT } else { plug::DIM });
+        icon(ui.c, ic, x, y(172.0), 16.0, if on {if light(t){accent(t,ORANGE)}else{brand::COLORED_DARK}} else if st.hover { ink(t,brand::TEXT) } else { dim_ink(t,plug::DIM) });
         ui.hit(r, target);
     }
     // A panel title like the others.
-    let f = LABEL.bold();
+    let f = if ui.c.aero_editor() { Font::new(12).bold() } else { LABEL.bold() };
     let lh = ui.c.line_height(f);
-    ui.c.text(f, 337.0, (y(172.0) - lh / 2.0).round(), brand::TEXT, "Precomputed effects");
+    ui.c.text(f, 337.0, (y(172.0) - lh / 2.0).round(), ink(t,brand::TEXT), "Precomputed effects");
     if ui.st.fx_page == 0 {
         radio(ui, "fx_dc", 302.0, 199.0, "Remove DC offset");
         radio(ui, "fx_normalize", 302.0, 221.0, "Normalize");
@@ -540,11 +757,11 @@ fn sample_tab(ui: &mut Ui, sv: &SampleView) {
         }
     } else {
         // BOOST + CLIP share a darker group box.
-        lemon::outlined(ui.c, rr(291.0, 334.0, 187.0, 255.0), 8.0, plug::PANEL_LINE, Color::rgb(0x2d2d2d));
+        lemon::outlined(ui.c, rr(291.0, 334.0, 187.0, 255.0), 8.0, if light(t){t.toolbar_line}else{plug::PANEL_LINE}, if light(t){t.sunken}else{Color::rgb(0x2d2d2d)});
         knob(ui, "fx_boost", 312.5, 206.5, BIG, ORANGE, false, "BOOST");
         radio(ui, "fx_clip", 302.0, 246.0, "");
         let lh = ui.c.line_height(CAP);
-        inst::caption_at(ui.c, 311.0, (y(246.0) - lh / 2.0).round(), plug::DIM, "CLIP", inst::CAPTION_TRACK);
+        inst::caption_at(ui.c, 311.0, (y(246.0) - lh / 2.0).round(), dim_ink(t,plug::DIM), "CLIP", inst::CAPTION_TRACK);
         ui.hits.last_mut().unwrap().r.w += 30.0;
         knob(ui, "fx_eq", 355.0, 206.5, BIG, ORANGE, true, "EQ");
         knob(ui, "fx_rm_mix", 403.0, 206.5, BIG, ORANGE, false, "RM MIX");
@@ -554,10 +771,11 @@ fn sample_tab(ui: &mut Ui, sv: &SampleView) {
         let ab = rr(303.0, 315.0, 271.0, 296.0);
         let target = Target::ReverbAb;
         let st = ui.state(Rect::new(ab.x, ab.y, 26.0, ab.h), &target);
-        inst::ab_switch(ui.c, ab, ui.m.plain("fx_reverb_type") > 0.5, st);
+        if light(t) {let on=ui.m.plain("fx_reverb_type")>0.5;let ink=choice(ui,ab,on,accent(t,ORANGE),st);ui.c.text_center(Font::new(10),ab,ink,if on{"B"}else{"A"});}
+        else {inst::ab_switch(ui.c, ab, ui.m.plain("fx_reverb_type") > 0.5, st);}
         ui.hit(Rect::new(ab.x - 2.0, ab.y - 2.0, 28.0, ab.h + 4.0), target);
         knob(ui, "fx_reverb", 355.0, 283.5, BIG, ORANGE, false, "");
-        inst::caption(ui.c, t, 342.0, y(283.5) + 17.5, "REVERB", false);
+        caption(ui,342.,y(283.5)+17.5,"REVERB",false);
         knob(ui, "fx_sdelay", 403.0, 283.5, BIG, ORANGE, true, "STEREO DELAY");
         knob(ui, "fx_pogo", 533.5, 283.5, BIG, ORANGE, true, "POGO");
     }
@@ -587,16 +805,25 @@ pub fn thumb_span(st: &ViewState, ov: Rect) -> (f32, f32) {
 /// Visible range in frames.
 pub fn wave_range(st: &ViewState, frames: usize) -> (f64, f64) {
     let n = frames.max(1) as f64;
-    (st.wave_start * n, st.wave_len.max(1e-6) * n)
+    (st.wave_start * n, st.wave_len.max(1e-12) * n)
 }
 
 /// The waveform panel: a dark well with the wave in light grey, lemon loop markers over a faint lemon tint, the
 /// wordmark in its top-right corner and an outlined overview bar.
 fn waveform(ui: &mut Ui, sv: &SampleView) {
     let area = wave_area();
-    lemon::plug_well(ui.c, area.outset(1.0), 8.0);
+    let aero = ui.c.aero_editor();
+    let light=light(ui.t);
+    let grid = if aero { Color::rgb(0x7ceeff).with_alpha(43) }
+        else if light { ui.t.toolbar_line.with_alpha(85) } else { plug::GRID };
+    if aero {
+        os_ui::aero::well(ui.c, area.outset(1.));
+    } else if light {
+        ui.c.fill_rrect(area.outset(1.),5.,ui.t.sunken);
+        ui.c.stroke_rrect(area.outset(1.),5.,1.,ui.t.toolbar_line);
+    } else {lemon::plug_well(ui.c, area.outset(1.0), 8.0);}
     ui.c.push_clip(area.inset(1.0));
-    let (v0f, vlf) = (ui.st.wave_start as f32, ui.st.wave_len.max(1e-6) as f32);
+    let (v0f, vlf) = (ui.st.wave_start as f32, ui.st.wave_len.max(1e-12) as f32);
     let step = 129.0 / vlf;
     let first = ((v0f / vlf * area.w) / step).floor() as i32 + 1;
     for k in first.. {
@@ -605,12 +832,12 @@ fn waveform(ui: &mut Ui, sv: &SampleView) {
             break;
         }
         if gx > area.x {
-            ui.c.fill_rect(Rect::new(gx, area.y, 1.0, area.h), plug::GRID);
+            ui.c.fill_rect(Rect::new(gx, area.y, 1.0, area.h), grid);
         }
     }
     let cy = area.y + (area.h / 2.0).floor();
     for gy in [cy - 27.0, cy + 27.0] {
-        ui.c.fill_rect(Rect::new(area.x, gy, area.w, 1.0), plug::GRID);
+        ui.c.fill_rect(Rect::new(area.x, gy, area.w, 1.0), grid);
     }
     ui.c.pop_clip();
     // Wordmark: the lemon mark and "ML" in lemon, "SAMPLER" in a light grey.
@@ -621,30 +848,34 @@ fn waveform(ui: &mut Ui, sv: &SampleView) {
     let lh_s = ui.c.line_height(small);
     let wy = y(328.0) + 15.0;
     let bx = 547.0 - wb;
-    lemon::spaced(ui.c, big, bx, (wy - lh_b / 2.0).round(), Color::rgb(0xffffff).with_alpha(82), "SAMPLER", 2.0);
+    lemon::spaced(ui.c, big, bx, (wy - lh_b / 2.0).round(), if aero { os_ui::aero::ICE.with_alpha(175) } else if light{ui.t.text.with_alpha(80)}else{Color::rgb(0xffffff).with_alpha(82)}, "SAMPLER", 2.0);
     let sx = bx - 8.0 - ws;
-    lemon::spaced(ui.c, small, sx, (wy - lh_s / 2.0).round() + 1.0, brand::MAIN, "ML", 2.5);
-    lemon::lemon_mark(ui.c, sx - 8.0, wy, 4.0, brand::MAIN);
+    let main = if aero { Color::rgb(0x4becff) } else { accent(ui.t,ORANGE) };
+    lemon::spaced(ui.c, small, sx, (wy - lh_s / 2.0).round() + 1.0, main, "ML", 2.5);
+    lemon::lemon_mark(ui.c, sx - 8.0, wy, 4.0, main);
     // Overview bar: an outlined strip with arrows at both ends and the visible range as a lighter thumb.
     let ov = overview_track();
-    lemon::outlined(ui.c, rr(12.0, 555.0, 437.0, 453.0), 6.0, Color::rgb(0x1a1a1a), Color::rgb(0x232323));
+    let track = rr(12.0, 555.0, 437.0, 453.0);
+    if aero { os_ui::aero::well(ui.c, track); } else {
+        lemon::outlined(ui.c, track, 6.0, if light{ui.t.toolbar_line}else{Color::rgb(0x1a1a1a)}, if light{ui.t.sunken}else{Color::rgb(0x232323)});
+    }
     for (x, dir) in [(19.5, -1i8), (548.5, 1)] {
         let r = Rect::new(x - 7.0, y(437.0), 15.0, 17.0);
         let target = Target::WaveArrow(dir);
         let st = ui.state(r, &target);
-        let col = if st.hover { brand::MAIN } else { Color::rgb(0x8a8a8a) };
+        let col = if st.hover { main } else if aero { os_ui::aero::ICE } else { dim_ink(ui.t,Color::rgb(0x8a8a8a)) };
         kit::chevron(ui.c, x, y(445.5), 3.5, if dir < 0 { kit::Dir::Left } else { kit::Dir::Right }, col);
         ui.hit(r, target);
     }
     {
         let (a, b) = thumb_span(ui.st, ov);
         let st = ui.state(ov, &Target::Overview(ov));
-        ui.c.fill_rrect(Rect::new(a, ov.y + 2.0, b - a, ov.h - 4.0), 5.0, if st.hover || st.pressed { Color::rgb(0x474747) } else { Color::rgb(0x3d3d3d) });
+        ui.c.fill_rrect(Rect::new(a, ov.y + 2.0, b - a, ov.h - 4.0), 5.0, if aero { os_ui::aero::ICE.with_alpha(if st.hover || st.pressed { 108 } else { 58 }) } else if light{ui.t.text.with_alpha(if st.hover||st.pressed{65}else{45})}else if st.hover || st.pressed { Color::rgb(0x474747) } else { Color::rgb(0x3d3d3d) });
     }
     ui.hit(ov, Target::Overview(ov));
     ui.hit(area, Target::Wave(area));
     let Some(s) = sv.sample else {
-        ui.c.fill_rect(Rect::new(area.x + 1.0, area.cy().round(), area.w - 2.0, 1.0), Color::rgb(0x3a3a3a));
+        ui.c.fill_rect(Rect::new(area.x + 1.0, area.cy().round(), area.w - 2.0, 1.0), if aero { main.with_alpha(115) } else if light{ui.t.toolbar_line}else{Color::rgb(0x3a3a3a)});
         return;
     };
     let n = s.frames;
@@ -655,9 +886,9 @@ fn waveform(ui: &mut Ui, sv: &SampleView) {
         // The loop region behind the wave.
         let (a, b) = (fx(f64::from(ui.m.norm("loop_start")) * n as f64), fx(f64::from(ui.m.norm("loop_end")) * n as f64));
         let r = Rect::new(a.max(area.x), area.y, (b.min(area.right()) - a.max(area.x)).max(0.0), area.h);
-        ui.c.fill_rect(r, brand::MAIN.with_alpha(12));
+        ui.c.fill_rect(r, main.with_alpha(12));
     }
-    let wave = Color::rgb(0xc9c9c9);
+    let wave = if aero { Color::rgb(0x38faff) } else { ink(ui.t,Color::rgb(0xc9c9c9)) };
     if ui.st.spectrum {
         if let Some((w, h, px)) = sv.spectrum {
             ui.c.image(area, w, h, px);
@@ -665,9 +896,9 @@ fn waveform(ui: &mut Ui, sv: &SampleView) {
     } else if ui.st.multichannel {
         let top = Rect::new(area.x, area.y, area.w, area.h / 2.0);
         let bot = Rect::new(area.x, area.y + area.h / 2.0, area.w, area.h / 2.0);
-        ui.c.fill_rect(Rect::new(area.x, bot.y.round(), area.w, 1.0), plug::WELL_LINE);
+        ui.c.fill_rect(Rect::new(area.x, bot.y.round(), area.w, 1.0), if light{ui.t.toolbar_line}else{plug::WELL_LINE});
         wave_line(ui.c, &s.near, Side::Left, n, top, (v0, vl), top.h * 0.5, wave, 1.4, sv.tones);
-        wave_line(ui.c, &s.near, Side::Right, n, bot, (v0, vl), bot.h * 0.5, wave, 1.4, sv.tones);
+        wave_line(ui.c, &s.near, Side::Right, n, bot, (v0, vl), bot.h * 0.5, if aero { Color::rgb(0xb9ff37) } else { wave }, 1.4, sv.tones);
     } else {
         wave_line(ui.c, &s.near, Side::Mid, n, area, (v0, vl), area.h * 0.5, wave, 1.8, sv.tones);
     }
@@ -675,9 +906,11 @@ fn waveform(ui: &mut Ui, sv: &SampleView) {
     if off > 0.0 {
         let x = fx(off).round();
         if x >= area.x && x <= area.right() {
-            ui.c.fill_rect(Rect::new(x, area.y, 1.0, area.h), brand::HIGHLIGHT.with_alpha(170));
+            ui.c.fill_rect(Rect::new(x, area.y, 1.0, area.h), if light{main.with_alpha(170)}else{brand::HIGHLIGHT.with_alpha(170)});
         }
     }
+    // Keep loop handles above view-only buttons in both paint and hit order.
+    wave_controls(ui);
     if looped {
         for (i, id) in [(0u8, "loop_start"), (1, "loop_end")] {
             let x = fx(f64::from(ui.m.norm(id)) * n as f64).round();
@@ -687,7 +920,7 @@ fn waveform(ui: &mut Ui, sv: &SampleView) {
             let target = Target::LoopHandle(i);
             let hr = Rect::new(x - 3.0, area.y, 7.0, area.h);
             let st = ui.state(hr, &target);
-            let col = if st.hover || st.pressed { brand::HIGHLIGHT } else { brand::MAIN };
+            let col = if light{main}else if st.hover || st.pressed { brand::HIGHLIGHT } else { brand::MAIN };
             ui.c.push_clip(area);
             ui.c.fill_rect(Rect::new(x, area.y, 1.0, area.h), col);
             let tri = if i == 0 { [(x + 1.0, area.y), (x + 8.0, area.y), (x + 1.0, area.y + 7.0)] } else { [(x, area.y), (x - 7.0, area.y), (x, area.y + 7.0)] };
@@ -697,18 +930,34 @@ fn waveform(ui: &mut Ui, sv: &SampleView) {
         }
     }
     let inner = Rect::new(ov.x + 1.0, ov.y, ov.w - 2.0, ov.h);
-    wave_line(ui.c, &s.whole, Side::Mid, n, inner, (0.0, n as f64), ov.h * 0.42, Color::rgb(0x9a9a9a), 1.3, sv.tones);
+    wave_line(ui.c, &s.whole, Side::Mid, n, inner, (0.0, n as f64), ov.h * 0.42, if aero { wave } else { dim_ink(ui.t,Color::rgb(0x9a9a9a)) }, 1.3, sv.tones);
     // Bit depth and channel readout on a dark chip.
     let bits = format!("{}", sv.bits & 0xff);
     let zw = ui.c.text_width(LABEL, &bits);
     let info = Rect::new(526.0 - zw, y(418.0), zw + 30.0, 16.0);
     let st = ui.state(info, &Target::WaveInfo);
-    ui.c.fill_rrect(info, 4.0, Color::rgb(0x000000).with_alpha(115));
-    let col = if st.hover { brand::MAIN } else { Color::rgb(0xd0d0d0) };
+    ui.c.fill_rrect(info, 4.0, if aero { os_theme::fl_aero::INK } else if light{ui.t.button}else{Color::rgb(0x000000).with_alpha(115)});
+    let col = if st.hover { main } else if aero { os_ui::aero::ICE } else { ink(ui.t,Color::rgb(0xd0d0d0)) };
     let lh = ui.c.line_height(LABEL);
     ui.c.text(LABEL, 537.0 - zw, (y(426.5) - lh / 2.0).round(), col, &bits);
     ui.c.stroke_rrect(rr(541.0, 551.0, 423.0, 430.0).inset(0.5), 2.0, 1.2, col);
     ui.hit(info, Target::WaveInfo);
+}
+
+fn wave_controls(ui:&mut Ui) {
+    if !ui.st.wave_controls{return;}
+    let area=wave_area();let color=accent(ui.t,ORANGE);
+    for (i,(cmd,label,width))in [(-1,"−",22.),(1,"+",22.),(0,"Fit",31.),(2,"1:1",31.)].into_iter().enumerate(){
+        let x=area.x+6.+match i {0=>0.,1=>25.,2=>50.,_=>84.};
+        let r=Rect::new(x,area.y+5.,width,19.);
+        let target=Target::WaveZoom(cmd);let st=ui.state(r,&target);
+        let ink = if ui.c.aero_editor() {
+            os_ui::aero::button(ui.c, r, st);
+            os_theme::fl_aero::INK
+        } else { choice(ui,r,false,color,st) };
+        ui.c.text_center(Font::new(10),r,ink,label);
+        ui.hit(r,target);
+    }
 }
 
 /// Which side a line draws.
@@ -720,8 +969,8 @@ enum Side {
     Mid,
 }
 
-/// One channel (or the mid of two) of a sample of `n` frames as a line through the visible range `v0 .. v0 + vl`: one
-/// point per half pixel when zoomed out, the samples themselves when zoomed in. With `tones` (colourful waveforms) each
+/// One channel (or the mid of two) over the visible range: peak ranges per device pixel when zoomed out,
+/// the actual sample line when zoomed in. With `tones` (colourful waveforms) each
 /// device-pixel column of the line takes the colour of the frames it shows; silence keeps `col` (spec:
 /// ui/settings-choices.md "Display: Colorful waveforms (2026-10-16)").
 #[allow(clippy::too_many_arguments)]
@@ -737,20 +986,28 @@ fn wave_line(c: &mut Canvas, fr: &Frames, side: Side, n: usize, area: Rect, (v0,
             Side::Mid => 0.5 * (a + b),
         })
     };
-    let cols = (area.w.max(1.0) * 2.0) as usize;
+    let cols = (area.w.max(1.0) * c.scale).ceil().max(1.) as usize;
     let per = vl / cols as f64;
-    let mut pts = Vec::with_capacity(cols + 2);
-    if per >= 1.0 {
-        for i in 0..=cols {
-            let j = (v0 + i as f64 * per) as usize;
-            if j >= n {
-                break;
-            }
-            if let Some(y) = at(j) {
-                pts.push((area.x + i as f32 * 0.5, cy - y * amp));
+    if per > 1.0 {
+        let px = area.w / cols as f32;
+        c.push_clip(area);
+        for i in 0..cols {
+            let a = (v0 + i as f64 * per).floor().max(0.) as usize;
+            let b = ((v0 + (i + 1) as f64 * per).ceil().max(0.) as usize).min(n);
+            if let Some((low, high)) = fr.bounds(a, b, side) {
+                let ink = tones.and_then(|(tones, colours)| {
+                    let tone = tones.span(a as f64, b as f64);
+                    colours.colour(tone.centroid(), tone.band_powers())
+                }).unwrap_or(col);
+                c.fill_rect(Rect::new(area.x + i as f32 * px, cy - high * amp,
+                    px, ((high - low) * amp).max(1. / c.scale)), ink);
             }
         }
-    } else {
+        c.pop_clip();
+        return;
+    }
+    let mut pts = Vec::with_capacity(cols + 2);
+    {
         let j0 = v0.floor().max(0.0) as usize;
         let j1 = ((v0 + vl).ceil() as usize + 1).min(n);
         for j in j0..j1 {
@@ -773,6 +1030,64 @@ fn wave_line(c: &mut Canvas, fr: &Frames, side: Side, n: usize, area: Rect, (v0,
         None => c.polyline(&pts, width, col),
     }
     c.pop_clip();
+}
+
+#[test]
+fn waveform_overview_keeps_between_sample_transients() {
+    let mut sample = Sample { rate: 48000, left: vec![0.; 4800], right: vec![0.; 4800] };
+    sample.left[1201] = 0.9;
+    sample.left[1202] = -0.8;
+    sample.right.clone_from(&sample.left);
+    let area = Rect::new(10., 10., 200., 100.);
+    for scale in [1., 1.25, 2.] {
+        let mut c = Canvas::new((240. * scale) as u32, (130. * scale) as u32, scale).unwrap();
+        wave_line(&mut c, &Frames::all(&sample), Side::Mid, sample.frames(), area,
+            (0., sample.frames() as f64), 40., Color::rgb(0xffffff), 1.4, None);
+        let x = area.x + 1201. / sample.frames() as f32 * area.w;
+        for y in [area.cy() - 0.85 * 40., area.cy() + 0.75 * 40.] {
+            let hit = ((x * scale) as u32..=((x + 2.) * scale) as u32).any(|px|
+                (((y - 2.) * scale) as u32..=((y + 2.) * scale) as u32).any(|py|
+                    c.pixmap.pixel(px, py).is_some_and(|p| p.alpha() > 0)));
+            assert!(hit, "a drum transient between the old decimated samples vanished at scale {scale}");
+        }
+    }
+}
+
+#[test]
+fn cached_peak_ranges_match_exact_frames_across_zoom_and_stereo() {
+    let mut sample = Sample { rate: 48000,
+        left: (0..10003).map(|i| (i as f32 * 0.13).sin() * 0.7).collect(),
+        right: (0..10003).map(|i| (i as f32 * 0.21).cos() * -0.5).collect() };
+    sample.left[63] = 0.99;
+    sample.right[64] = -0.95;
+    let peaks = Peaks::of(&sample);
+    let raw = Frames::all(&sample);
+    let cached = Frames { peaks: Some(&peaks), ..raw };
+    for side in [Side::Left, Side::Right, Side::Mid] {
+        for (first, end) in [(0, 1), (3, 63), (63, 65), (65, 149), (1000, 6000), (9990, 10003)] {
+            assert_eq!(cached.bounds(first, end, side), raw.bounds(first, end, side));
+        }
+    }
+    let near = Frames { left: &sample.left[200..300], right: &sample.right[200..300], first: 200, step: 1, peaks: None };
+    assert_eq!(near.bounds(195, 250, Side::Left), raw.bounds(200, 250, Side::Left));
+    assert_eq!(near.bounds(400, 450, Side::Left), None);
+}
+
+#[test]
+#[ignore = "diagnostic timings; synthetic audio, no editor or audio device"]
+fn cached_long_waveform_repaint_timing() {
+    let sample = Sample { rate: 48000, left: vec![0.4; 4_800_000], right: vec![-0.2; 4_800_000] };
+    let start = std::time::Instant::now();
+    let peaks = Peaks::of(&sample);
+    let build = start.elapsed();
+    let frames = Frames { peaks: Some(&peaks), ..Frames::all(&sample) };
+    let mut canvas = Canvas::new(568, 160, 1.).unwrap();
+    let start = std::time::Instant::now();
+    for _ in 0..100 {
+        wave_line(&mut canvas, &frames, Side::Mid, sample.frames(), Rect::new(0., 0., 568., 160.),
+            (0., sample.frames() as f64), 70., Color::rgb(0xffffff), 1.4, None);
+    }
+    eprintln!("100-second stereo sample: peak build {:?}; 100 cached overview paints {:?}; bins {}", build, start.elapsed(), peaks.bins.len());
 }
 
 /// Frames in each column of [`spectrogram`].
@@ -890,7 +1205,15 @@ fn envelope_tab(ui: &mut Ui) {
         let cell = rr(x0 - 5.0, x1 + 4.0, 78.0, 106.0);
         let target = Target::SubTab(i as u8);
         let st = ui.state(cell, &target);
-        lemon::text_tab(ui.c, cell, x, n, LABEL, t.a(TARGET_COLORS[i].1), sub == i, st);
+        if ui.c.aero_editor() {
+            let face = cell.inset(2.);
+            let font = ui.c.fit_font(Font::new(11), n, face.w - 3.);
+            if sub == i || st.hover || st.pressed {
+                os_ui::aero::button(ui.c, face, st.with_on(sub == i));
+            }
+            ui.c.text_center(font, face, os_theme::fl_aero::INK, n);
+        } else if light(t) {let col=choice(ui,cell,sub==i,accent(t,TARGET_COLORS[i].1),st);let lh=ui.c.line_height(LABEL);ui.c.text(LABEL,x,(cell.cy()-lh/2.).round(),col,n);}
+        else {lemon::text_tab(ui.c, cell, x, n, LABEL, t.a(TARGET_COLORS[i].1), sub == i, st);}
         ui.hit(cell, target);
     }
     let p = ENV_PREFIX[sub];
@@ -900,21 +1223,21 @@ fn envelope_tab(ui: &mut Ui) {
     // Envelope (the Panning target has none: FL shows only its LFO).
     if sub != 0 {
         let pr = panel(ui, 11.0, 297.0, 113.0, 310.0, 0.0, "");
-        inst::panel_tab(ui.c, t, pr, 84.0, "");
+        panel_tab(ui,pr,84.,"");
         radio(ui, &id("on"), 21.0, 123.0, "");
         let lw = label(ui, 32.0, 123.0, "Envelope");
         ui.hits.last_mut().map(|h| h.r.w += lw + 4.0);
         let mr = Rect::new(277.0, y(117.0), 14.0, 16.0);
         let st = ui.state(mr, &Target::EnvMenu);
-        let col = if st.disabled { plug::OFF } else if st.hover { brand::MAIN } else { plug::DIM };
+        let col = if st.disabled { dim_ink(t,plug::OFF) } else if st.hover { accent(t,ORANGE) } else { dim_ink(t,plug::DIM) };
         let mut g = os_ui::Glyph::new();
         let (ax, ay) = (284.0, y(126.0));
         g.polygon(&[(ax - 2.5, ay - 4.5), (ax + 3.0, ay), (ax - 2.5, ay + 4.5)]);
         ui.c.glyph(col, &g);
         ui.hit(mr, Target::EnvMenu);
         let g = env_rect();
-        inst::graph_bg(ui.c, g);
-        env_graph(ui, g, p, t.a(line));
+        graph_bg(ui,g);
+        env_graph(ui, g, p, accent(t,line));
         for (k, x, cap) in [("delay", 33.0, "DELAY"), ("att", 67.0, "ATT"), ("hold", 101.0, "HOLD"), ("dec", 135.0, "DEC"), ("sus", 169.0, "SUS"), ("rel", 203.0, "REL")] {
             knob(ui, &id(k), x, 243.0, MID, arc, false, cap);
         }
@@ -925,7 +1248,8 @@ fn envelope_tab(ui: &mut Ui) {
             knob(ui, &id(k), x, 283.0, TINY, arc, true, "");
         }
         for x in [101.0, 169.0] {
-            inst::caption_spaced(ui.c, t, x, y(283.0) - 4.0, "TENSION", false, 2.3);
+            if ui.c.aero_editor() || light(t) {caption(ui,x,y(283.)-4.,"TENSION",false);}
+            else {inst::caption_spaced(ui.c, t, x, y(283.0) - 4.0, "TENSION", false, 2.3);}
         }
         label(ui, 240.0, 292.0, "Tempo");
         radio(ui, &id("tempo"), 284.0, 292.0, "");
@@ -933,20 +1257,20 @@ fn envelope_tab(ui: &mut Ui) {
 
     // LFO.
     let lr = panel(ui, 304.0, 450.0, 113.0, 310.0, 0.0, "");
-    inst::panel_tab(ui.c, t, lr, 105.0, "");
+    panel_tab(ui,lr,105.,"");
     let shape = ui.m.plain(&id("lfo_shape")) as usize;
     for (i, x) in [316.0, 341.0, 362.0].into_iter().enumerate() {
         let r = Rect::new(x - 10.0, y(114.0), 21.0, 19.0);
         let target = Target::Set(id("lfo_shape"), i as f32);
         let st = ui.state(r, &target);
-        let col = lemon::choice_button(ui.c, r, i == shape, t.a(arc), st);
+        let col = choice(ui,r,i==shape,accent(t,arc),st);
         lfo_icon(ui.c, i, x, y(123.0), col);
         ui.hit(r, target);
     }
     label(ui, 377.0, 123.0, "LFO");
     let lg = rr(311.0, 442.0, 140.0, 222.0);
-    inst::graph_bg(ui.c, lg);
-    lfo_graph(ui, lg, p, t.a(line));
+    graph_bg(ui,lg);
+    lfo_graph(ui, lg, p, accent(t,line));
     for (k, x, cap) in [("lfo_delay", 326.0, "DELAY"), ("lfo_att", 359.0, "ATT"), ("lfo_amt", 393.0, "AMT"), ("lfo_speed", 427.0, "SPEED")] {
         knob(ui, &id(k), x, 241.0, MID, arc, k == "lfo_amt", cap);
     }
@@ -957,8 +1281,8 @@ fn envelope_tab(ui: &mut Ui) {
 
     // Filter.
     let fr = panel(ui, 457.0, 556.0, 113.0, 310.0, 0.0, "");
-    inst::panel_tab(ui.c, t, fr, 55.0, "Filter");
-    let cap = plug::DIM;
+    panel_tab(ui,fr,55.,"Filter");
+    let cap = dim_ink(t,plug::DIM);
     ui.c.text(MOD_CAP, 504.0, y(131.0) - 6.0, cap, "MOD X");
     big_knob(ui, "f_cut", 492.5, 168.5, 0x5ea733);
     big_knob(ui, "f_res", 520.0, 233.5, 0xc8a032);
@@ -986,7 +1310,8 @@ fn big_knob(ui: &mut Ui, id: &str, cx: f32, cy: f32, dot: u32) {
     let r = Rect::new(cx - 26.0, cy - 26.0, 52.0, 52.0);
     let target = Target::Knob(id.into());
     let st = ui.state(r, &target);
-    inst::big_dial(ui.c, cx, cy, ui.m.norm(id), ui.t.a(dot), st);
+    if light(ui.t) {let value=ui.m.norm(id);let color=accent(ui.t,dot);light_dial(ui,cx,cy,19.,22.5,value,false,color,st);}
+    else {inst::big_dial(ui.c, cx, cy, ui.m.norm(id), ui.t.a(dot), st);}
     ui.hit(r, target);
 }
 
@@ -1218,10 +1543,11 @@ fn root_panel(ui: &mut Ui) {
     let title = if zone { format!("Root note: {} / zone: {} to {}", note_name(root), note_name(lo), note_name(hi)) } else { format!("Root note: {}", note_name(root)) };
     let pr = panel(ui, 11.0, 556.0, 317.0, 453.0, 0.0, "");
     let tw = ui.c.text_width(LABEL, &title);
-    inst::panel_tab(ui.c, t, pr, (tw + 16.0).max(98.0), &title);
+    panel_tab(ui,pr,(tw+16.).max(98.),&title);
     let reset = rr(14.0, 60.0, 340.0, 360.0);
     let st = ui.state(reset, &Target::RootReset);
-    inst::text_button(ui.c, reset, "Reset", st);
+    if light(t) {let ink=choice(ui,reset,false,accent(t,ORANGE),st);ui.c.text_center(LABEL,reset,ink,"Reset");}
+    else {inst::text_button(ui.c, reset, "Reset", st);}
     ui.hit(reset, Target::RootReset);
     radio(ui, "main_pitch", 80.0, 350.0, "Enable main pitch");
     radio(ui, "add_key", 200.0, 350.0, "Add to key");
@@ -1230,12 +1556,15 @@ fn root_panel(ui: &mut Ui) {
     let target = Target::Slider("fine".into(), track);
     let sr = Rect::new(333.0, y(350.0) - 9.0, 102.0, 18.0);
     let st = ui.state(sr, &target);
-    inst::hslider(ui.c, t, 333.0, 435.0, y(350.0), ui.m.norm("fine"), st);
+    if light(t) {
+        let yy=y(350.);let x=339.+90.*ui.m.norm("fine");
+        ui.c.line(339.,yy,429.,yy,2.,t.toolbar_line);ui.c.fill_circle(x,yy,4.,accent(t,ORANGE));
+    } else {inst::hslider(ui.c, t, 333.0, 435.0, y(350.0), ui.m.norm("fine"), st);}
     ui.hit(sr, target);
     // Multi-touch button: lit while on.
     let hr = Rect::new(522.0, y(337.0), 34.0, 26.0);
     let st = ui.state(hr, &Target::Hand);
-    let ink = lemon::plug_button(ui.c, hr.inset(1.0), 6.0, st.with_on(ui.st.hand));
+    let ink = if light(t) {let on=ui.st.hand;choice(ui,hr.inset(1.),on,accent(t,ORANGE),st)}else{lemon::plug_button(ui.c, hr.inset(1.0), 6.0, st.with_on(ui.st.hand))};
     icon(ui.c, &tb::HAND_FINGER, 541.0, y(350.0), 18.0, ink);
     ui.hit(hr, Target::Hand);
     if ui.st.hand {
@@ -1257,13 +1586,15 @@ fn dim(c: Color) -> Color {
 }
 
 fn keyboard(ui: &mut Ui, root: i32, lo: i32, hi: i32, zone: bool) {
-    let t = ui.t;
+    let baseline=os_plugkit::palette();
+    let t = if light(ui.t){&baseline}else{ui.t};
     let (lt, kt, bb, kb, st_, sb_) = key_rows();
     let area = Rect::new(KEYS_X, lt, KEYS_W, kb - lt);
     let ox = KEYS_X - ui.st.key_scroll;
     let lit = |k: i32| ui.st.lit.contains(&k);
     let out = |k: i32| zone && (k < lo || k > hi);
-    let ruler = t.tx(0xbabec5);
+    let aero = ui.c.aero_editor();
+    let ruler = if aero { os_ui::aero::ICE } else { t.tx(0xbabec5) };
     ui.c.push_clip(area);
     ui.c.fill_rect(Rect::new(KEYS_X, lt - 1.0, KEYS_W, 1.0), t.s(0x1c1e21));
     ui.c.fill_rect(Rect::new(KEYS_X, lt, KEYS_W, kt - lt), ruler);
@@ -1280,7 +1611,9 @@ fn keyboard(ui: &mut Ui, root: i32, lo: i32, hi: i32, zone: bool) {
         }
         let x = (ox + l).round();
         let r = Rect::new(x, kt, (ox + l + w).round() - x, kb - kt);
-        let (mut a, mut b) = if k.rem_euclid(12) == 0 { (ruler, ruler) } else { white_face(t, 0xbabec5) };
+        let (mut a, mut b) = if aero {
+            (Color::rgb(0xc5eaff), Color::rgb(0xf4fcff))
+        } else if k.rem_euclid(12) == 0 { (ruler, ruler) } else { white_face(t, 0xbabec5) };
         if k == root {
             a = accent(t, 0x77a9e6);
             b = a;
@@ -1293,6 +1626,9 @@ fn keyboard(ui: &mut Ui, root: i32, lo: i32, hi: i32, zone: bool) {
             b = dim(b);
         }
         ui.c.fill_rect_gradient(r, a, b, 0.0);
+        if aero {
+            ui.c.fill_rect(Rect::new(r.x, kt, 1., r.h), Color::rgb(0x4781ac));
+        }
         if k == root {
             // The root's column runs through the ruler.
             ui.c.fill_rect(Rect::new(r.x, lt, r.w, kt - lt), if out(k) { dim(accent(t, 0x77a9e6)) } else { accent(t, 0x77a9e6) });
@@ -1311,17 +1647,19 @@ fn keyboard(ui: &mut Ui, root: i32, lo: i32, hi: i32, zone: bool) {
         let x = (ox + l).round();
         let r = Rect::new(x, kt, w, bb - kt);
         let d = |c: Color| if out(k) { dim(c) } else { c };
-        let border = if k == root { accent(t, 0x235fc3) } else { t.s(0x2f3031) };
+        let border = if k == root { accent(t, 0x235fc3) } else if aero { os_theme::fl_aero::INK } else { t.s(0x2f3031) };
         ui.c.fill_rect(r, d(border));
         let (top, bot) = if k == root {
             (accent(t, 0x5785d2), accent(t, 0x77a9e6))
         } else if lit(k) {
             (t.h(0xc9832f), t.h(0xeca449))
+        } else if aero {
+            (Color::rgb(0x2a6084), Color::rgb(0x092e58))
         } else {
             (t.s(0x3a3b3c), t.s(0x555657))
         };
         ui.c.fill_rect_gradient(Rect::new(x + 1.0, kt + 1.0, w - 3.0, 24.0), d(top), d(bot), 0.0);
-        ui.c.fill_rect(Rect::new(x + 1.0, kt + 1.0, 1.0, bb - kt - 4.0), d(t.s(0x404142)));
+        ui.c.fill_rect(Rect::new(x + 1.0, kt + 1.0, 1.0, bb - kt - 4.0), d(if aero { Color::rgb(0x3f79a6) } else { t.s(0x404142) }));
         ui.c.fill_rect(Rect::new(x + 1.0, kt + 36.0, w - 3.0, 1.0), d(t.s(0x575859)));
         ui.c.fill_rect(Rect::new(x, bb, w + 1.0, 1.0), d(t.tx(0xa2a5ab)));
         ui.hit(r, Target::Key(k));
@@ -1337,7 +1675,7 @@ fn keyboard(ui: &mut Ui, root: i32, lo: i32, hi: i32, zone: bool) {
             ui.c.fill_rect(Rect::new(xa, lt, xb - xa, kt - lt), dim(ruler));
         }
     }
-    let f = Font::new(12);
+    let f = Font::new(if aero { 10 } else { 12 });
     let lh = ui.c.line_height(f);
     let ty = (lt + (kt - lt) / 2.0 - lh / 2.0).round();
     for o in 0..=(KEY_MAX / 12) {
@@ -1350,7 +1688,9 @@ fn keyboard(ui: &mut Ui, root: i32, lo: i32, hi: i32, zone: bool) {
             continue;
         }
         let col = if k == root { accent(t, 0x225cc3) } else if out(k) { t.s(0x6a6e74) } else { t.s(0x6a6e74) };
-        ui.c.text(f, x.round() + 2.0, ty, col, &note_name(k));
+        if !aero || x + 2.0 >= KEYS_X {
+            ui.c.text(f, x.round() + 2.0, ty, col, &note_name(k));
+        }
     }
     if zone {
         let xa = ox + edge_x(lo);
@@ -1391,13 +1731,15 @@ fn edge_x(k: i32) -> f32 {
 
 /// Multi-touch keyboard: big keys, note names at the bottom, no ruler or scroll bar (wheel scrolls).
 fn hand_keyboard(ui: &mut Ui, root: i32) {
-    let t = ui.t;
+    let baseline=os_plugkit::palette();
+    let t = if light(ui.t){&baseline}else{ui.t};
     let (kt, bb, kb) = (y(365.0), y(400.0), y(454.0));
     let area = Rect::new(KEYS_X, kt, KEYS_W, kb - kt);
     let ox = KEYS_X - scroll_px(ui.st);
     let lit = |k: i32| ui.st.lit.contains(&k);
     ui.c.push_clip(area);
-    ui.c.fill_rect(area, t.s(0x9da1a8));
+    let aero = ui.c.aero_editor();
+    ui.c.fill_rect(area, if aero { Color::rgb(0x4781ac) } else { t.s(0x9da1a8) });
     let f = Font::new(15);
     let lh = ui.c.line_height(f);
     for k in 0..KEY_COUNT {
@@ -1414,6 +1756,8 @@ fn hand_keyboard(ui: &mut Ui, root: i32) {
             (accent(t, 0x77a9e6), accent(t, 0x77a9e6))
         } else if lit(k) {
             (t.h(0xeca449), t.h(0xfeb65b))
+        } else if aero {
+            (Color::rgb(0xc5eaff), Color::rgb(0xf4fcff))
         } else if k.rem_euclid(12) == 0 {
             (t.tx(0xb0b4bb), t.tx(0xb8bcc3))
         } else {
@@ -1438,6 +1782,8 @@ fn hand_keyboard(ui: &mut Ui, root: i32) {
             (accent(t, 0x235fc3), accent(t, 0x5785d2))
         } else if lit(k) {
             (t.h(0xa86a20), t.h(0xeca449))
+        } else if aero {
+            (os_theme::fl_aero::INK, Color::rgb(0x15426a))
         } else {
             (t.s(0x1a1b1c), t.s(0x2f3031))
         };
@@ -1460,6 +1806,7 @@ pub fn hint_label(id: &str) -> Option<&'static str> {
         "loop_start" => "Loop start position",
         "loop_end" => "Loop end position",
         "ts_pitch" => "Pitch shift",
+        "ts_formant" => "Formant shift",
         "ts_mul" => "Time stretch (multiplicator)",
         "ts_time" => "Time stretch (time)",
         "fx_start" => "Sample start offset",
@@ -1550,6 +1897,11 @@ pub fn hint(t: &Target, m: &dyn Model, st: &ViewState, sv: &SampleView, x: f32, 
         return format!("{name}: not available yet");
     }
     match t {
+        Target::WaveZoom(-1)=>"Zoom out (view only)".into(),
+        Target::WaveZoom(1)=>"Zoom in (view only). Wheel over the waveform also zooms around the pointer.".into(),
+        Target::WaveZoom(0)=>"Fit the whole sample. Double-click the waveform also resets its view.".into(),
+        Target::WaveZoom(_)=>"Sample detail: one source frame per logical pixel at the centre of the current view.".into(),
+        Target::Set(id, _) if id == "ts_mode" => "Switch to Stretch Pro for Formant Shift".into(),
         Target::Knob(id) | Target::Toggle(id) | Target::List(id) | Target::Slider(id, _) => param_hint(m, id),
         Target::Set(id, v) if id.ends_with("lfo_shape") => match *v as i32 {
             0 => "Shape: sine".into(),

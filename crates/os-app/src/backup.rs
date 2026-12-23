@@ -4,13 +4,14 @@
 
 //! Project backups (settings window, File ▸ Backup). While a project is open the interval of the Autosave choice runs;
 //! when it ends and the project changed since the last backup or save, the project is written to
-//! `<user folder>/Projects/Backup` as `<name> (autosaved on M-D-YYYY at HhMM).lmn`, and the oldest autosaves of that
+//! `<user folder>/Projects/Backup` as `<name> (autosaved on M-D-YYYY at HhMM).mls`, and the oldest autosaves of that
 //! name beyond Maximum are deleted. Saving over a file first copies the old file there as
-//! `<name> (overwritten on M-D-YYYY at HhMM).lmn`. With Location's "project data folder" (the default), a project with a
+//! `<name> (overwritten on M-D-YYYY at HhMM).mls`. With Location's "project data folder" (the default), a project with a
 //! data folder backs up to `<data folder>/Backup` instead (`crate::data_folder::backup_folder`). Not yet: Never's
 //! reminder and the backups "before risky operations".
 // spec: ui/settings-choices.md "Backup files", ui/data-folder.md §3
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -20,6 +21,8 @@ use os_model::Project; // This code is a part of L e m o n S t u d i o.
 use crate::app::App;
 use crate::prefs;
 
+pub(crate) type Snapshot = (Project, f64, u64, HashMap<(u16, u8), crate::mixer::SlotAppearance>);
+
 /// The Autosave timer and what the last backup wrote.
 #[derive(Debug, Default)]
 pub struct Backup {
@@ -27,24 +30,26 @@ pub struct Backup {
     every: Option<Duration>,
     due: Option<Instant>,
     /// The project and tempo of the last backup.
-    last: Option<(Project, f64, u64)>,
+    last: Option<Snapshot>,
     pub(crate) preparing: bool,
     pub(crate) model_only: bool,
     partial: Option<(PathBuf, std::sync::Arc<()>)>,
     pending: Option<Pending>,
+    registered_recovery: Option<(PathBuf, std::sync::Arc<()>)>,
+    discarded_on_exit: bool,
 }
 
 #[derive(Debug)]
 struct Pending {
     rx: std::sync::mpsc::Receiver<Result<(), String>>,
-    snapshot: (Project, f64, u64),
+    snapshot: Snapshot,
     epoch: std::sync::Arc<()>,
     worker: Option<std::thread::JoinHandle<()>>,
     model_only: bool,
     recovery: Option<(PathBuf, Option<PathBuf>)>,
 }
 impl Backup {
-    pub(crate) fn enqueue(&mut self, snapshot: (Project, f64, u64), epoch: std::sync::Arc<()>,
+    pub(crate) fn enqueue(&mut self, snapshot: Snapshot, epoch: std::sync::Arc<()>,
         write: impl FnOnce() -> Result<(), String> + Send + 'static) {
         let (tx, rx) = std::sync::mpsc::channel();
         let worker = std::thread::spawn(move || { let _ = tx.send(write()); });
@@ -88,9 +93,9 @@ pub fn stamp(t: NaiveDateTime) -> String {
     format!("{}-{}-{} at {}h{:02}", t.month(), t.day(), t.year(), t.hour(), t.minute())
 }
 
-/// A backup's file name: `<name> (<what> on <stamp>).lmn`; `what` is "autosaved" or "overwritten".
+/// A backup's file name: `<name> (<what> on <stamp>).mls`; `what` is "autosaved" or "overwritten".
 pub fn file_name(name: &str, what: &str, t: NaiveDateTime) -> String {
-    format!("{name} ({what} on {}).lmn", stamp(t))
+    format!("{name} ({what} on {}).{}", stamp(t), crate::project_files::NATIVE_EXTENSION)
 }
 
 /// The name backups give the project: its file's, or `untitled` for a project never saved.
@@ -106,8 +111,12 @@ fn autosaved_at(file: &str, name: &str) -> Option<(u32, u32, u32, u32, u32)> {
 /// When backup `file` of `name` was written, if it is one of kind `what` ("autosaved" or "overwritten"): (year,
 /// month, day, hour, minute).
 pub(crate) fn saved_at(file: &str, name: &str, what: &str) -> Option<(u32, u32, u32, u32, u32)> {
-    let file = file.strip_suffix(".flp").map(|s|format!("{s}.lmn")).unwrap_or_else(||file.to_string());
-    let rest = file.strip_prefix(name)?.strip_prefix(" (")?.strip_prefix(what)?.strip_prefix(" on ")?.strip_suffix(").lmn")?;
+    let path = Path::new(file);
+    if !crate::project_files::is_project_path(path) {
+        return None;
+    }
+    let rest = path.file_stem()?.to_str()?.strip_prefix(name)?.strip_prefix(" (")?
+        .strip_prefix(what)?.strip_prefix(" on ")?.strip_suffix(')')?;
     let (date, time) = rest.split_once(" at ")?;
     let mut d = date.split('-').map(str::parse::<u32>);
     let (Some(Ok(m)), Some(Ok(day)), Some(Ok(y)), None) = (d.next(), d.next(), d.next(), d.next()) else { return None };
@@ -137,7 +146,7 @@ pub fn prune(dir: &Path, name: &str, max: usize) {
 }
 
 /// Before the project is saved over `target`: an existing file there is copied to the backup folder `dir` as
-/// `<name> (overwritten on ...).lmn` (a copy of that name made earlier in the same minute is kept).
+/// `<name> (overwritten on ...).mls` (a copy of that name made earlier in the same minute is kept).
 pub fn keep_overwritten(target: &Path, dir: Option<PathBuf>) -> std::io::Result<()> {
     let Some(dir) = dir.filter(|_| target.is_file()) else { return Ok(()) };
     let to = dir.join(file_name(&project_name(Some(target)), "overwritten", chrono::Local::now().naive_local()));
@@ -168,6 +177,34 @@ pub(crate) fn recovery_candidate() -> Option<(PathBuf, String)> {
 }
 
 impl App {
+    pub(crate) fn backup_snapshot(&self) -> Snapshot {
+        (self.state.project.clone(), self.state.tempo, self.plugins.edit_revision, self.state.mixer.slot_appearance.clone())
+    }
+
+    fn register_recovery(&mut self, target: &Path, source: Option<PathBuf>) {
+        if source.is_none() {
+            let previous = self.backup.registered_recovery.as_ref()
+                .filter(|(_, epoch)| std::sync::Arc::ptr_eq(epoch, &self.state.playlist.vocal.epoch))
+                .map(|(path, _)| path.as_path());
+            crate::recent::record_draft(target, previous, self.state.tempo);
+        }
+        record_recovery(target.to_owned(), source);
+        self.backup.registered_recovery =
+            Some((target.to_owned(), self.state.playlist.vocal.epoch.clone()));
+    }
+
+    /// Keep the autosave on disk, but honour a decision to exit without restoring these edits.
+    pub(crate) fn dismiss_recovery_on_exit(&mut self) {
+        self.backup.discarded_on_exit = true;
+        if let Some((registered, epoch)) = &self.backup.registered_recovery
+            && std::sync::Arc::ptr_eq(epoch, &self.state.playlist.vocal.epoch)
+            && let Some((path, revision)) = recovery_candidate()
+            && &path == registered
+        {
+            prefs::set_text("project_recovery_acknowledged", &revision);
+        }
+    }
+
     pub(crate) fn offer_recovery(&mut self) -> bool {
         let Some((path, revision)) = recovery_candidate() else { return false; };
         use crate::dialog::{Answer, Kind, Msg, Then, spans};
@@ -177,25 +214,36 @@ impl App {
     }
 
     pub(crate) fn recover_project(&mut self, path: PathBuf, revision: String, accept: bool) {
-        if accept {
-            let last = crate::templates::last_kept();
-            let recent = crate::recent::list();
-            self.open(path.clone());
-            crate::templates::restore_last(last);
-            crate::recent::restore(&recent);
-            if self.state.path.as_deref() != Some(path.as_path()) { return; }
-            self.state.path = None;
-            self.saved.1 = f64::NAN;
-            self.state.message = Some("Recovered autosave. Use Save As to choose a project filename.".into());
-        }
+        if accept && !self.load_draft_copy(path) { return; }
         prefs::set_text("project_recovery_acknowledged", &revision);
         if !accept { self.startup_project(); }
         self.invalidate();
     }
 
+    pub(crate) fn load_draft_copy(&mut self, path: PathBuf) -> bool {
+        let revision = recovery_candidate().filter(|(backup, _)| *backup == path).map(|(_, revision)| revision);
+        let last = crate::templates::last_kept();
+        let recent = crate::recent::list();
+        self.open(path.clone());
+        crate::templates::restore_last(last);
+        crate::recent::restore(&recent);
+        if self.state.path.as_deref() != Some(path.as_path()) { return false; }
+        self.state.path = None;
+        self.saved.1 = f64::NAN;
+        self.backup.registered_recovery = Some((path, self.state.playlist.vocal.epoch.clone()));
+        if let Some(revision) = revision {
+            prefs::set_text("project_recovery_acknowledged", &revision);
+        }
+        self.state.message = Some("Recovered autosave. Use Save As to choose a project filename.".into());
+        true
+    }
+
     /// The Autosave timer (`App::tick`): when its interval ends and the project changed since the last backup or save,
     /// a backup is written. A new Autosave choice starts the timer again.
     pub(crate) fn backup_tick(&mut self, now: Instant) {
+        if self.backup.discarded_on_exit {
+            return;
+        }
         if let Some(job) = &self.backup.pending {
             let result = match job.rx.try_recv() {
                 Ok(result) => Some(result),
@@ -209,7 +257,7 @@ impl App {
                     Ok(()) => {
                         self.backup.last = Some(job.snapshot);
                         self.backup.partial = if let Some((target, source)) = job.recovery {
-                            record_recovery(target.clone(), source);
+                            self.register_recovery(&target, source);
                             job.model_only.then_some((target, job.epoch))
                         } else {
                             None
@@ -238,7 +286,8 @@ impl App {
         if now < due && !finishing_partial {
             return;
         }
-        let model_changed = self.state.project != self.saved.0 || self.state.tempo != self.saved.1;
+        let model_changed = self.state.project != self.saved.0 || self.state.tempo != self.saved.1
+            || self.state.mixer.slot_appearance != self.saved.3;
         if (self.changed_since_backup() && (!busy || model_changed)) || finishing_partial {
             self.backup.preparing = true;
             self.backup.model_only = busy;
@@ -260,7 +309,10 @@ impl App {
 
     /// Whether the project changed since it was last backed up, and since it was last saved (or opened, or created).
     pub(crate) fn changed_since_backup(&self) -> bool {
-        self.unsaved() && self.backup.last.as_ref().is_none_or(|(p, t, r)| *p != self.state.project || *t != self.state.tempo || *r != self.plugins.edit_revision)
+        self.unsaved() && self.backup.last.as_ref().is_none_or(|(p, t, r, names)| {
+            *p != self.state.project || *t != self.state.tempo || *r != self.plugins.edit_revision
+                || *names != self.state.mixer.slot_appearance
+        })
     }
 
     /// Writes a backup of the project as it is now, named for local time `t`, then deletes its oldest autosaves beyond
@@ -284,14 +336,13 @@ impl App {
         if let Err(e) = std::fs::create_dir_all(&dir) {
             return Some(Err(format!("{}: {e}", dir.display())));
         }
-        let snap = (self.state.project.clone(), self.state.tempo, self.plugins.edit_revision);
+        let synchronous_snapshot = (!self.backup.preparing).then(|| self.backup_snapshot());
         let done = self.save_copy(target.clone())?;
         if let Some(job) = self.backup.pending.as_mut() {
-            job.snapshot = snap;
             job.recovery = Some((target.clone(), self.state.path.clone()));
         } else if done.is_ok() {
-            record_recovery(target.clone(), self.state.path.clone());
-            self.backup.last = Some(snap);
+            self.register_recovery(&target, self.state.path.clone());
+            self.backup.last = synchronous_snapshot;
             prune(&dir, &name, usize::from(prefs::number(&prefs::BACKUP_MAXIMUM)));
         }
         Some(done.map(|()| target))
@@ -340,11 +391,42 @@ mod tests {
     }
 
     #[test]
+    fn discord_discard_on_exit_keeps_backup_without_recovery_prompt() {
+        use crate::dialog::{Answer, Next, Reply, Then};
+        let dir = scratch("discard-on-exit");
+        let mut app = App::new(None);
+        app.state.tempo = 111.0;
+        let backup = app.write_backup(at(11, 15, 16, 0)).unwrap().unwrap();
+        let expected = recovery_candidate().unwrap();
+        app.dialog_done(Then::Discard(Next::Close), Reply::Button(Answer::Cancel));
+        assert_eq!(recovery_candidate(), Some(expected.clone()));
+
+        // A different unsaved project must retain the first project's candidate.
+        let mut other = App::new(None);
+        other.state.tempo = 115.0;
+        other.dialog_done(Then::Discard(Next::Close), Reply::Button(Answer::No));
+        assert_eq!(recovery_candidate(), Some(expected));
+
+        app.backup.preparing = true;
+        let last = app.write_backup(at(11, 15, 16, 1)).unwrap().unwrap();
+        app.backup.preparing = false;
+        app.backup.pending.as_mut().unwrap().worker.take().unwrap().join().unwrap();
+        app.dialog_done(Then::Discard(Next::Quit), Reply::Button(Answer::No));
+        assert_eq!(app.quit_answer.take(), Some(true));
+        app.backup_tick(Instant::now());
+        assert!(recovery_candidate().is_none());
+        assert!(backup.is_file());
+        drop(app);
+        assert!(last.is_file());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn background_failure_and_project_switch_do_not_acknowledge_edits() {
         let mut app = App::new(None);
         let before = app.state.project.clone();
         let epoch = app.state.playlist.vocal.epoch.clone();
-        app.backup.enqueue((before.clone(), app.state.tempo, 0), epoch.clone(), || Err("injected write failure".into()));
+        app.backup.enqueue((before.clone(), app.state.tempo, 0, Default::default()), epoch.clone(), || Err("injected write failure".into()));
         let until = Instant::now() + Duration::from_secs(10);
         while app.backup.pending.is_some() {
             app.backup_tick(Instant::now());
@@ -353,7 +435,7 @@ mod tests {
         }
         assert!(app.backup.last.is_none());
         assert!(app.state.message.as_deref().unwrap().contains("injected write failure"));
-        app.backup.enqueue((before, app.state.tempo, 0), epoch, || Ok(()));
+        app.backup.enqueue((before, app.state.tempo, 0, Default::default()), epoch, || Ok(()));
         app.state.playlist.vocal.epoch = std::sync::Arc::new(());
         while app.backup.pending.is_some() {
             app.backup_tick(Instant::now());
@@ -424,12 +506,39 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "large synthetic autosave measurement"]
+    fn measure_autosave_capture() {
+        let _dir = scratch("capture-time");
+        let mut app = App::new(None);
+        app.state.project = crate::app::test_project();
+        let pattern = app.state.project.patterns[0].clone();
+        for index in 1..=32 {
+            let mut p = pattern.clone();
+            p.number = index + 1;
+            p.notes.extend((0..4096).map(|i| os_model::Note::step(0, i * 24)));
+            app.state.project.patterns.push(p);
+        }
+        app.backup.preparing = true;
+        let start = Instant::now();
+        app.write_backup(at(11, 22, 12, 0)).unwrap().unwrap();
+        println!("Autosave capture us {}", start.elapsed().as_micros());
+        assert!(app.backup.pending.is_some());
+        drop(app);
+        std::fs::remove_dir_all(_dir).unwrap();
+    }
+    #[test]
     fn names_follow_fl() {
-        assert_eq!(file_name("gs7", "autosaved", at(10, 15, 0, 13)), "gs7 (autosaved on 10-15-2026 at 0h13).lmn");
-        assert_eq!(file_name("untitled", "overwritten", at(3, 4, 18, 5)), "untitled (overwritten on 3-4-2026 at 18h05).lmn");
+        assert_eq!(file_name("gs7", "autosaved", at(10, 15, 0, 13)), "gs7 (autosaved on 10-15-2026 at 0h13).mls");
+        assert_eq!(file_name("untitled", "overwritten", at(3, 4, 18, 5)), "untitled (overwritten on 3-4-2026 at 18h05).mls");
         assert_eq!(project_name(None), "untitled");
         assert_eq!(project_name(Some(Path::new("/music/My song.lmn"))), "My song");
-        assert_eq!(autosaved_at("gs7 (autosaved on 10-15-2026 at 0h13).lmn", "gs7"), Some((2026, 10, 15, 0, 13)));
+        for name in [
+            "gs7 (autosaved on 10-15-2026 at 0h13).mls",
+            "gs7 (autosaved on 10-15-2026 at 0h13).lmn",
+            "gs7 (autosaved on 10-15-2026 at 0h13).FLP",
+        ] {
+            assert_eq!(autosaved_at(name, "gs7"), Some((2026, 10, 15, 0, 13)));
+        }
         assert_eq!(autosaved_at("gs7 (autosaved on 10-15-2026 at 0h13).flp", "gs7"), Some((2026, 10, 15, 0, 13)));
         for other in ["gs7 (overwritten on 10-15-2026 at 0h13).lmn", "gs70 (autosaved on 10-15-2026 at 0h13).lmn", "gs7.lmn"] {
             assert_eq!(autosaved_at(other, "gs7"), None, "{other}");
@@ -444,8 +553,8 @@ mod tests {
         let dir = scratch("prune");
         std::fs::create_dir_all(&dir).unwrap();
         let files = [
-            file_name("a", "autosaved", at(9, 30, 23, 59)),
-            file_name("a", "autosaved", at(10, 1, 0, 0)),
+            "a (autosaved on 9-30-2026 at 23h59).lmn".into(),
+            "a (autosaved on 10-1-2026 at 0h00).flp".into(),
             file_name("a", "autosaved", at(10, 1, 9, 5)),
             file_name("a", "autosaved", at(10, 1, 10, 0)),
             file_name("a", "overwritten", at(1, 1, 0, 0)),

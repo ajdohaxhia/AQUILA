@@ -37,10 +37,16 @@ pub struct Smart {
 impl Smart { pub(crate) fn completed_is_empty(&self)->bool {self.completed.is_empty()} }
 /// An assigned instrument's playlist row and the pattern the user currently selected.
 pub(crate) fn instrument_lane(s:&crate::app::State)->Option<(u16,u16)> {
-    let ch=s.project.channels.get(s.selected_channel)?.index;
-    let arr=s.project.arrangement()?.number;
-    s.project.instrument_lanes.iter().find(|v|v.0==ch&&v.1==arr).map(|v|(v.2,s.pattern.max(1)))
-        .or_else(||crate::attached_mixer::lane(s,s.project.channels[s.selected_channel].mixer_track).map(|row|(row,s.pattern.max(1))))
+    let channel = s.project.channels.get(s.selected_channel)?;
+    instrument_lane_for(s, channel.index).map(|row| (row, s.pattern.max(1)))
+}
+
+pub(crate) fn instrument_lane_for(s: &crate::app::State, id: u16) -> Option<u16> {
+    let channel = s.project.channel(id)?;
+    let arr = s.project.arrangement()?.number;
+    let mut lanes = s.project.instrument_lanes.iter().filter(|v| v.0 == id && v.1 == arr);
+    lanes.clone().find(|v| v.2 == s.playlist.track).or_else(|| lanes.next()).map(|v| v.2)
+        .or_else(|| crate::attached_mixer::lane(s, channel.mixer_track))
 }
 
 impl App {
@@ -300,7 +306,7 @@ mod tests {
     fn touch_and_latch_preserve_old_curves_and_roundtrip_undo() {
         for latching in [false,true] {
             let mut app=recording(latching);let target=os_model::target::mixer(1,os_model::target::MIXER_VOLUME);
-            app.state.playlist.range=Some((0,384));
+            app.state.project.playlist_loop=Some((0,384));
             let old=crate::playlist::create_automation(&mut app.state,target,"Old",0.2);
             let original=app.state.project.automation(old).unwrap().clone();
             app.state.history.reset();app.smart_begin_parameter(target,0.2,true);write(&mut app,target,0.8);
@@ -381,15 +387,17 @@ mod tests {
     #[test]
     fn record_mode_menu_defaults_to_touch_and_visibility_preserves_choice() {
         let mut app=App::new(None);assert!(!latch());app.record_menu(10.,10.);
-        assert!(app.state.playlist.popup.as_ref().unwrap().items.iter().any(|i|i.label=="Automation mode"));
+        let shows_mode = |app: &App| app.state.playlist.popup.as_ref().unwrap().items.iter()
+            .flat_map(|group| &group.children).any(|i| i.label == "Automation mode");
+        assert!(shows_mode(&app));
         app.rec_cmd(crate::record::RecCmd::AutomationMode(true));assert!(latch());
         crate::settings_file::set_flag(MODE_VISIBILITY,false);app.record_menu(10.,10.);
-        assert!(!app.state.playlist.popup.as_ref().unwrap().items.iter().any(|i|i.label=="Automation mode"));assert!(latch());
+        assert!(!shows_mode(&app));assert!(latch());
     }
     #[test]
     fn later_existing_clips_cannot_override_the_new_latched_take() {
         let mut app=recording(true);let target=os_model::target::TEMPO;
-        for start in [0,192] {app.state.playlist.range=Some((start,start+384));crate::playlist::create_automation(&mut app.state,target,"Old",0.1);}
+        for start in [0,192] {app.state.project.playlist_loop=Some((start,start+384));crate::playlist::create_automation(&mut app.state,target,"Old",0.1);}
         write(&mut app,target,0.9);app.transport.pretend_at(288.,true);app.smart_record_tick();app.smart_finish();
         let clips=crate::playlist::clips(&app.state);assert_eq!(clips.len(),4);
         assert_eq!((clips[2].position,clips[2].length),(96,96));assert_eq!((clips[3].position,clips[3].length),(192,96));

@@ -6,6 +6,7 @@ pub mod audition;
 pub(crate) mod view;
 mod editing;
 pub mod navigation;
+pub(crate) mod resize;
 use editing::begin;
 pub use editing::drag;
 pub use view::{paint,head,keys,packed_art,TOOLS};
@@ -19,7 +20,7 @@ static NEXT_CACHE_FILE:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]pub enum Field{Pitch,Modulation,Drift,Transition,Formant,Amplitude,Strength}
 #[derive(Debug,Clone,Copy,PartialEq,Eq)]pub enum Command{
  Toggle(u16),Analyze,Download(u16),Cancel,Tool(Tool),Note(usize,usize),Grid(usize),Correct,Join,Reset,ResetNote,Bypass,
- Strength(i8),Variation(i8),Formant(i8),Key,Scale,Zoom(i8),Pan(i8),Undo,Redo,UndoTiming,RedoTiming,ResetTiming,
+ Strength(i8),Variation(i8),Formant(i8),Key,Scale,FollowProjectKey,Zoom(i8),Pan(i8),Undo,Redo,UndoTiming,RedoTiming,ResetTiming,
  Param(Field),Boundary(usize,usize),Surface,Nav(navigation::Kind),Fit,XZoom(i8),Mute,Snap,SelectAll,SelectNone,Retry,
 }
 #[derive(Debug,Clone)]pub struct View{
@@ -27,15 +28,16 @@ static NEXT_CACHE_FILE:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64
  pub epoch:Arc<()>,
  pub waiting:Option<crate::warp::Play>,
  pub pending_output:Option<crate::audio_edits::Output>,
+ pub(crate) size: resize::Size,
  pub row:Option<u16>,pub tool:Tool,pub selected:Vec<(u16,usize)>,pub low:f32,pub span:f32,
- pub key:u8,pub scale:u8,pub message:String,pub busy:bool,pub ready:Option<bool>,pub last_edit:Instant,
+ pub key:u8,pub scale:u8,pub follow_project_key:bool,pub message:String,pub busy:bool,pub ready:Option<bool>,pub last_edit:Instant,
  pub palette:Option<(f32,f32)>,pub snap:bool,pub marquee:Option<os_ui::Rect>,pub click:Option<(u16,usize,Tool,Instant)>,
  contours:std::cell::RefCell<std::collections::HashMap<u16,(String,bool,Arc<Vec<f32>>)>>,
  observed:std::collections::HashMap<u16,String>,
  source_poll: Instant,
  failed:HashSet<String>,
 }
-impl Default for View{fn default()->Self{Self{active:None,epoch:Arc::new(()),waiting:None,pending_output:None,row:None,tool:Tool::Main,selected:vec![],low:48.,span:18.,key:0,scale:0,message:"Choose a vocal clip to edit".into(),busy:false,ready:None,last_edit:Instant::now(),palette:None,snap:true,marquee:None,click:None,contours:Default::default(),observed:Default::default(),source_poll:Instant::now(),failed:HashSet::new()}}}
+impl Default for View{fn default()->Self{Self{active:None,epoch:Arc::new(()),waiting:None,pending_output:None,size:resize::Size::load(),row:None,tool:Tool::Main,selected:vec![],low:48.,span:18.,key:0,scale:0,follow_project_key:true,message:"Choose a vocal clip to edit".into(),busy:false,ready:None,last_edit:Instant::now(),palette:None,snap:true,marquee:None,click:None,contours:Default::default(),observed:Default::default(),source_poll:Instant::now(),failed:HashSet::new()}}}
 pub struct Job{epoch:Arc<()>,rx:mpsc::Receiver<Result<Done,String>>,cancel:Arc<AtomicBool>,expected:Option<Edit>,source:u16,path:String,row:u16,key:String}
 impl Drop for Job{fn drop(&mut self){self.cancel.store(true,Ordering::Relaxed);}}
 enum Done{Installed,Analyzed(Edit,Arc<os_engine::Sample>),Rendered(PathBuf,Arc<os_engine::Sample>)}
@@ -95,8 +97,9 @@ pub fn toggle(app:&mut App,row:u16){
   app.invalidate();
   return;
  }
- if app.state.playlist.vocal.row==Some(row){app.state.playlist.vocal.row=None;app.invalidate();return;}
+ if app.state.playlist.vocal.row==Some(row){resize::restore(&mut app.state);app.state.playlist.vocal.row=None;app.invalidate();return;}
  if let Err(e)=source(app,row){message(app,e);return;}
+ resize::restore(&mut app.state);
  app.state.playlist.warp=None;app.state.playlist.warp_loading=None;
  app.state.playlist.vocal.row=Some(row);app.state.playlist.vocal.active=None;app.state.playlist.vocal.selected.clear();
  if app.state.playlist.vocal.ready.is_none(){app.state.playlist.vocal.ready=Some(engine::ready());}
@@ -239,8 +242,24 @@ fn command_inner(app:&mut App,c:Command){
    use crate::dialog::{Msg,Kind,Answer,Then,spans};app.show_msg(Msg::new(Kind::Question,"Reanalyse vocal?",spans(&["Analyse the original vocal recording again? Existing corrections for these sources will be reset. Undo restores them."]),&[Answer::Yes,Answer::No],Then::VocalReanalyse(row)));
   }else{app.state.playlist.vocal.failed.clear();ensure(app,row);}}return;},
   Command::Tool(t)=>{app.state.playlist.vocal.tool=t;app.invalidate();return;},
-  Command::Key=>{app.state.playlist.vocal.key=(app.state.playlist.vocal.key+1)%12;app.invalidate();return;},
-  Command::Scale=>{app.state.playlist.vocal.scale=(app.state.playlist.vocal.scale+1)%3;app.invalidate();return;},
+  Command::Key | Command::Scale => {
+      if app.state.playlist.vocal.follow_project_key {
+          return crate::harmony::run(app, crate::harmony::HCmd::Menu(u8::from(c == Command::Scale)));
+      }
+      let vocal = &mut app.state.playlist.vocal;
+      match c {
+          Command::Key => vocal.key = (vocal.key + 1) % 12,
+          _ => vocal.scale = (vocal.scale + 1) % 3,
+      }
+      app.invalidate();
+      return;
+  },
+  Command::FollowProjectKey => {
+      let vocal = &mut app.state.playlist.vocal;
+      vocal.follow_project_key = !vocal.follow_project_key;
+      app.invalidate();
+      return;
+  },
   Command::Zoom(n)=>{app.state.playlist.vocal.span=(app.state.playlist.vocal.span-n as f32*6.).clamp(12.,48.);app.invalidate();return;},
   Command::Pan(n)=>{app.state.playlist.vocal.low=(app.state.playlist.vocal.low+n as f32*6.).clamp(0.,120.-app.state.playlist.vocal.span);app.invalidate();return;},
   Command::Undo|Command::Redo|Command::UndoTiming|Command::RedoTiming=>{if let Some(ch)=crate::audio_edits::active(&app.state){crate::audio_edits::history(app,ch,matches!(c,Command::UndoTiming|Command::RedoTiming),matches!(c,Command::Redo|Command::RedoTiming));}return;},
@@ -261,7 +280,7 @@ fn command_inner(app:&mut App,c:Command){
  let ids:Vec<_>=app.state.project.vocal_edits.iter().enumerate().filter(|(_,d)|(Some(d.channel)==active||app.state.playlist.vocal.selected.iter().any(|p|p.0==d.channel))&&owns(&app.state,d)&&pl::clips(&app.state).iter().any(|clip|Some(clip.track)==app.state.playlist.vocal.row&&clip.source==ClipSource::Channel(d.channel))).map(|(i,_)|i).collect();
  if ids.is_empty(){return;}
  snapshot(&mut app.state,"Edit vocal tuning");
- let selected=app.state.playlist.vocal.selected.clone();let(root,scale)=(app.state.playlist.vocal.key,app.state.playlist.vocal.scale);
+ let selected=app.state.playlist.vocal.selected.clone();let key = tuning_key(&app.state);
  for i in ids{let d=&mut app.state.project.vocal_edits[i];let chosen:Vec<usize>=selected.iter().filter(|(ch,_)|*ch==d.channel).map(|(_,n)|*n).collect();
   match c{
    Command::Bypass=>d.enabled=!d.enabled,
@@ -271,7 +290,7 @@ fn command_inner(app:&mut App,c:Command){
    Command::ResetTiming=>{let duration=d.frames as f64/d.rate as f64;d.timing=vec![(0.,0.),(duration,duration)];if let Some(h)=app.state.project.audio_edits.iter().find(|h|h.channel==d.channel){let (a,b)=h.source_range;let(x,y)=h.output_range;if a>0.{d.timing.push((a,x));}if b<duration{d.timing.push((b,y));}d.timing.sort_by(|a,b|a.0.total_cmp(&b.0));}},
    Command::Join=>{if chosen.len()>=2{let a=*chosen.iter().min().unwrap();let b=*chosen.iter().max().unwrap();if b<d.notes.len(){let end=d.notes[b].end;d.notes[a].end=end;d.notes.drain(a+1..=b);}}},
    _=>{for(n,note)in d.notes.iter_mut().enumerate(){if !chosen.is_empty()&&!chosen.contains(&n){continue;}match c{
-    Command::Correct=>{let target=nearest(note.base,root,scale);note.shift=target-note.base;},
+    Command::Correct=>{let target=key.nearest(note.base);note.shift=target-note.base;},
     Command::Variation(v)=>note.variation=(note.variation+v as f32*0.1).clamp(-1.,2.),
     Command::Mute=>note.muted=!note.muted,
     Command::ResetNote=>{note.reset();d.curve.retain(|(i,_)|*i<note.start||*i>=note.end);},_=>{}
@@ -281,9 +300,43 @@ fn command_inner(app:&mut App,c:Command){
  if matches!(c,Command::Join|Command::Reset){app.state.playlist.vocal.selected.clear();}
  app.state.playlist.vocal.last_edit=Instant::now();app.state.piano.dirty=true;app.invalidate();
 }
-fn nearest(p:f32,root:u8,scale:u8)->f32{
- let allowed:&[i32]=match scale{1=>&[0,2,4,5,7,9,11],2=>&[0,2,3,5,7,8,10],_=>&[0,1,2,3,4,5,6,7,8,9,10,11]};
- (0..=127).filter(|n|allowed.contains(&((*n-i32::from(root)).rem_euclid(12)))).min_by(|a,b|(*a as f32-p).abs().total_cmp(&(*b as f32-p).abs())).unwrap_or(60)as f32
+struct TuningKey {
+    root: u8,
+    intervals: u16,
+    name: &'static str,
+}
+
+impl TuningKey {
+    fn allows(&self, note: i32) -> bool {
+        self.intervals & (1 << (note - i32::from(self.root)).rem_euclid(12)) != 0
+    }
+
+    fn nearest(&self, pitch: f32) -> f32 {
+        (0..=127).filter(|&note| self.allows(note))
+            .min_by(|&a, &b| (a as f32 - pitch).abs().total_cmp(&(b as f32 - pitch).abs()))
+            .unwrap_or(60) as f32
+    }
+}
+
+fn project_key_controls() -> bool {
+    crate::workspace_visibility::shown(crate::harmony::PROJECT_KEY_VISIBLE)
+}
+
+fn tuning_key(s: &State) -> TuningKey {
+    let vocal = &s.playlist.vocal;
+    if vocal.follow_project_key {
+        if s.project.harmony.is_some() {
+            let harmony = &s.piano.harmony;
+            return TuningKey { root: harmony.root, intervals: harmony.interval_mask(), name: harmony.scale_name() };
+        }
+        return TuningKey { root: 0, intervals: 0x0fff, name: "Chromatic" };
+    }
+    let (intervals, name) = match vocal.scale {
+        1 => (0b1010_1011_0101, "Major"),
+        2 => (0b0101_1010_1101, "Minor"),
+        _ => (0x0fff, "Chromatic"),
+    };
+    TuningKey { root: vocal.key, intervals, name }
 }
 fn frame_at(app:&App,clip:usize,x:f32)->Option<u32>{let grid=app.pl_grid()?;let g=pl::PGeom::new(&app.state,grid);let c=pl::clips(&app.state).get(clip)?;let d=doc(&app.state,clip)?;let r=g.clip_rect(c);let(a,b)=pl::window(&app.state,c);let dest=(a+(b-a)*f64::from((x-r.x)/r.w).clamp(0.,1.))/1000.;Some((d.original(dest)/STEP).round().clamp(0.,(d.f0.len()-1)as f64)as u32)}
 
@@ -302,6 +355,48 @@ pub fn key_input(app:&mut App,key:&winit::keyboard::Key,ctrl:bool,alt:bool)->boo
 
 #[cfg(test)]mod tests{
  use super::*;use crate::app::{Action,Win};use os_ui::{Canvas,Rect};
+
+#[test]
+fn manual_tuner_uses_saved_project_scale_without_changing_existing_vocal_edits() {
+    use crate::harmony::{self, HCmd};
+
+    let (mut app, _, _) = fixture();
+    let off_scale = 60;
+    app.state.project.vocal_edits[0].notes[0].base = off_scale as f32;
+    let before = app.state.project.vocal_edits.clone();
+    assert!(tuning_key(&app.state).allows(61));
+    harmony::run(&mut app, HCmd::Root(1));
+    harmony::run(&mut app, HCmd::Scale(73));
+    let harmony = &app.state.piano.harmony;
+    let key = tuning_key(&app.state);
+    assert_eq!(key.root, 1);
+    assert_eq!(key.intervals, harmony.interval_mask());
+    for note in 48..84 {
+        assert_eq!(key.allows(note), harmony.allows(note));
+    }
+    assert!(!key.allows(off_scale));
+    let corrected = key.nearest(off_scale as f32);
+    assert_ne!(corrected, off_scale as f32);
+    assert!(harmony.allows(corrected as i32));
+
+    command(&mut app, Command::FollowProjectKey);
+    assert_eq!(tuning_key(&app.state).nearest(off_scale as f32), off_scale as f32);
+    command(&mut app, Command::FollowProjectKey);
+    assert_eq!(tuning_key(&app.state).nearest(off_scale as f32), corrected);
+    assert_eq!(app.state.project.vocal_edits, before);
+    let channel = app.state.project.vocal_edits[0].channel;
+    app.state.playlist.vocal.selected = vec![(channel, 0)];
+    command_inner(&mut app, Command::Correct);
+    assert_eq!(app.state.project.vocal_edits[0].notes[0].shift, corrected - off_scale as f32);
+    assert_eq!(&app.state.project.vocal_edits[0].notes[1..], &before[0].notes[1..]);
+
+    let file = os_flp::project::create(&app.state.project).unwrap();
+    let mut reopened = App::new(None);
+    reopened.state.project = os_flp::project::load(&file).unwrap();
+    harmony::restore(&mut reopened.state);
+    assert_eq!(tuning_key(&reopened.state).nearest(off_scale as f32), corrected);
+}
+
  fn fixture()->(App,PathBuf,usize){
   let dir=std::env::temp_dir().join(format!("lemon-vocal-ui-{}",std::process::id()));std::fs::create_dir_all(&dir).unwrap();let source=dir.join("Vocal.wav");let rate=24000u32;
   let audio:Vec<f32>=(0..rate*2).flat_map(|i|{let t=i as f32/rate as f32;let hz=if t<0.25{220.}else if (0.4..0.8).contains(&t){261.626}else if (1.05..1.5).contains(&t){329.628}else{0.};let x=if hz>0.{(t*hz*std::f32::consts::TAU).sin()*0.2}else{0.};[x,x]}).collect();
@@ -317,6 +412,95 @@ pub fn key_input(app:&mut App,key:&winit::keyboard::Key,ctrl:bool,alt:bool)->boo
  }
  fn paint(app:&mut App,c:&mut Canvas){app.paint(c,None);}
  fn hit(app:&App,action:Action)->Rect{app.hits.iter().rev().find(|h|h.action==action).unwrap_or_else(||panic!("missing hit {action:?}")).rect}
+ #[test]
+ fn vocal_editor_resize_keeps_notes_editable_and_remembers_height() {
+     let (mut app, _, ci) = fixture();
+     let mut canvas = Canvas::new(1600, 1125, 1.25).unwrap();
+     let action = Action::VocalResize(2);
+     let rows = pl::Rows::new(&app.state);
+     let base = rows.base_height(2);
+     let original = rows.height(2);
+     let baseline = app.state.project.vocal_edits.clone();
+     paint(&mut app, &mut canvas);
+     let grip = hit(&app, action.clone());
+     let original_note = hit(&app, Action::Vocal(Command::Note(ci, 1)));
+     app.mouse_move(grip.cx(), grip.cy());
+     app.mouse_down();
+     assert!(matches!(app.drag, Some(Drag::VocalResize(_))));
+     app.mouse_move(grip.cx(), grip.cy() + 90.0);
+     app.mouse_up();
+     let custom = original + 90.0;
+     let rows = pl::Rows::new(&app.state);
+     assert_eq!(rows.height(2), custom);
+     assert_eq!(rows.base_height(2), base);
+     assert_eq!(rows.height(1), rows.base_height(1));
+     assert_eq!(app.state.project.vocal_edits, baseline);
+     assert_eq!(View::default().size.extra(&app.state, base), custom - base);
+
+     paint(&mut app, &mut canvas);
+     let grip = hit(&app, action.clone());
+     app.mouse_move(grip.cx(), grip.cy());
+     app.mouse_down();
+     app.mouse_move(grip.cx(), grip.cy() - 55.0);
+     app.key(&winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape), false, false);
+     app.mouse_up();
+     assert_eq!(pl::Rows::new(&app.state).height(2), custom);
+
+     let double_click_grip = |app: &mut App, canvas: &mut Canvas| {
+         paint(app, canvas);
+         let grip = hit(app, action.clone());
+         app.mouse_move(grip.cx(), grip.cy());
+         for _ in 0..2 {
+             app.mouse_down();
+             app.mouse_up();
+         }
+     };
+     let original_scroll = app.state.playlist_scroll.1;
+     double_click_grip(&mut app, &mut canvas);
+     let grid = app.pl_grid().unwrap();
+     let g = pl::PGeom::new(&app.state, grid);
+     assert!((g.y_of(2) - grid.y).abs() < 1.0);
+     assert!((g.rows.height(2) - grid.h).abs() < 1.0);
+     double_click_grip(&mut app, &mut canvas);
+     assert_eq!(app.state.playlist_scroll.1, original_scroll);
+     assert_eq!(pl::Rows::new(&app.state).height(2), custom);
+
+     paint(&mut app, &mut canvas);
+     let note = hit(&app, Action::Vocal(Command::Note(ci, 1)));
+     assert_eq!(original_note.cx(), note.cx());
+     assert_ne!(original_note.cy(), note.cy());
+     let g = pl::PGeom::new(&app.state, grid);
+     let semitone_px = view::pitch_rect(&g, 2).h / app.state.playlist.vocal.span;
+     app.mouse_move(note.cx(), note.cy());
+     app.mouse_down();
+     app.mouse_move(note.cx(), note.cy() - 2.0 * semitone_px);
+     app.mouse_up();
+     assert_eq!(app.state.project.vocal_edits[0].notes[1].shift, 2.0);
+
+     crate::settings_file::set_flag(resize::VISIBILITY, false);
+     paint(&mut app, &mut canvas);
+     assert!(!app.hits.iter().any(|hit| hit.action == action));
+     assert_eq!(pl::Rows::new(&app.state).height(2), custom);
+     command(&mut app, Command::Toggle(2));
+     command(&mut app, Command::Toggle(2));
+     assert_eq!(pl::Rows::new(&app.state).height(2), custom);
+
+     crate::settings_file::set_flag(resize::VISIBILITY, true);
+     paint(&mut app, &mut canvas);
+     let grip = hit(&app, action);
+     app.mouse_move(grip.cx(), grip.cy());
+     app.mouse_down();
+     app.mouse_move(grip.cx(), grip.cy() - custom);
+     app.mouse_up();
+     paint(&mut app, &mut canvas);
+     let g = pl::PGeom::new(&app.state, app.pl_grid().unwrap());
+     assert_eq!(g.rows.height(2) - base, view::minimum_height(grid.w));
+     assert!(view::pitch_rect(&g, 2).h >= 72.0);
+     let pitch = view::pitch_rect(&g, 2);
+     app.state.playlist.vocal.palette = Some((pitch.cx(), pitch.cy()));
+     paint(&mut app, &mut canvas);
+     hit(&app, Action::Vocal(Command::Reset));
+ }
  #[test]fn vocal_inline_input_split_save_undo_and_curve_tools(){
   let(mut app,dir,ci)=fixture();let original_audio=std::fs::read(dir.join("Vocal.wav")).unwrap();let mut canvas=Canvas::new(1280,900,1.).unwrap();paint(&mut app,&mut canvas);
   let g=pl::PGeom::new(&app.state,app.pl_grid().unwrap());let old=app.state.playlist.row_h;

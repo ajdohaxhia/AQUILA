@@ -162,7 +162,7 @@ fn verify(lib: Arc<dyn Library>) {
         json["params"][id] = serde_json::json!({"i32":value});
     }
     let mut imported = serde_json::to_vec(&json).unwrap();
-    if desc.id == "org.lemonstudio.lemon-wave" {
+    if desc.id == "de.michaellane.ml-wave" {
         let mut clap = (imported.len() as u64).to_le_bytes().to_vec();
         clap.extend(imported);
         imported = clap;

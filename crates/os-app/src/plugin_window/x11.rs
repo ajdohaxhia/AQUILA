@@ -203,7 +203,7 @@ impl FrameWindow {
         let owner = owner as xproto::Window;
         set_owner(&conn, owner);
         let docked = owner != 0 && !detached;
-        let mut state = State::new(info, editor, !docked);
+        let mut state = State::for_window(info, editor, !docked);
         state.can_attach = owner != 0;
         let (parent, at) = if docked { (owner, from_root(&conn, owner, pos)) } else { (conn.root, (0, 0)) };
         let (w, h) = state.size();
@@ -236,7 +236,7 @@ impl FrameWindow {
             c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_NAME, AtomEnum::STRING, title.as_bytes())?;
             c.change_property8(PropMode::REPLACE, win, a._NET_WM_NAME, a.UTF8_STRING, title.as_bytes())?;
             // The desktop entry's id: the frame is grouped with Lemon Studio and gets its icon.
-            c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_CLASS, AtomEnum::STRING, b"lemonstudio\0lemonstudio\0")?;
+            c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_CLASS, AtomEnum::STRING, b"ml-studio\0ml-studio\0")?;
             c.change_property32(PropMode::REPLACE, win, a.WM_PROTOCOLS, AtomEnum::ATOM, &[a.WM_DELETE_WINDOW, a._NET_WM_PING])?;
             // The process and its host: the window manager can end an unresponsive Lemon Studio from a frame.
             c.change_property32(PropMode::REPLACE, win, a._NET_WM_PID, AtomEnum::CARDINAL, &[std::process::id()])?;
@@ -296,6 +296,7 @@ impl FrameWindow {
             dirty: Cell::new(true),
             last_press: Cell::new(None),
         });
+        f.apply_clip();
         conn.frames.borrow_mut().insert(win, Rc::downgrade(&f));
         Ok(FrameWindow { f })
     }
@@ -384,6 +385,12 @@ impl FrameWindow {
         self.f.win as isize
     }
 
+    /// Checks that a synchronous editor attached a child to its host frame.
+    pub fn has_editor_child(&self) -> bool {
+        self.f.conn.c.query_tree(self.f.area).ok()
+            .and_then(|tree| tree.reply().ok()).is_some_and(|tree| !tree.children.is_empty())
+    }
+
     /// The child window the plugin's editor goes into (an X11 window id, as plugin APIs pass it).
     pub fn area(&self) -> *mut c_void {
         self.f.area as usize as *mut c_void
@@ -391,6 +398,7 @@ impl FrameWindow {
 
     /// Shows the window and brings it to the front (a docked one in front of the other docked windows).
     pub fn raise(&self) {
+        self.f.apply_clip();
         let (c, a, win) = (&self.f.conn.c, &self.f.conn.atoms, self.f.win);
         let _ = c.map_window(win);
         let _ = c.configure_window(win, &ConfigureWindowAux::new().stack_mode(StackMode::ABOVE));
@@ -406,10 +414,51 @@ impl FrameWindow {
         self.f.paint();
     }
 
+    pub fn set_stock_style(&self, meter: Option<std::sync::Arc<os_host::Meter>>, effect: bool) {
+        let mut state = self.f.state.borrow_mut();
+        let before = state.size();
+        state.stock = Some(stock::Strip::new(meter, effect));
+        state.update_stock();
+        if state.size() != before {
+            drop(state);
+            self.f.layout();
+        } else {
+            drop(state);
+            self.f.dirty.set(true);
+        }
+    }
+
+    pub fn refresh_stock_signal(&self) {
+        let mut state = self.f.state.borrow_mut();
+        let before = state.stock_height();
+        let changed = state.update_stock();
+        let resized = state.stock_height() != before;
+        drop(state);
+        if resized {
+            self.f.layout();
+        } else if changed {
+            self.f.dirty.set(true);
+        }
+    }
+
+    pub fn set_generic_parameters(&self,on:bool){self.f.state.borrow_mut().generic_parameters=on;self.f.layout();}
+    pub fn set_modulation(&self,view:Option<crate::plugin_modulation::View>){
+        let mut st=self.f.state.borrow_mut();let before=(st.size(),st.area_x(),st.area_y());
+        if st.set_modulation(view){let changed=before!=(st.size(),st.area_x(),st.area_y());drop(st);if changed{self.f.layout();}else{self.f.dirty.set(true);}}
+    }
     pub fn set_info(&self, info: ChannelInfo) {
         let mut st = self.f.state.borrow_mut();
+        let radius = st.corner_radius;
+        let size = st.size();
         if st.set_info(info) {
-            self.f.dirty.set(true);
+            let resized = size != st.size();
+            let corners_changed = st.corner_radius != radius;
+            drop(st);
+            if resized { self.f.layout(); }
+            else {
+                if corners_changed { self.f.apply_clip(); }
+                self.f.dirty.set(true);
+            }
         }
     }
 
@@ -417,9 +466,13 @@ impl FrameWindow {
     pub fn set_pages(&self, pages: Vec<PageIcon>, active: usize) {
         let mut st = self.f.state.borrow_mut();
         if !pages.is_empty() && (st.pages != pages || st.page != active) {
+            let size = st.size();
             st.page = active.min(pages.len() - 1);
             st.pages = pages;
-            self.f.dirty.set(true);
+            let resized = size != st.size();
+            drop(st);
+            if resized { self.f.layout(); }
+            else { self.f.dirty.set(true); }
         }
     }
 
@@ -427,6 +480,10 @@ impl FrameWindow {
     pub fn enable_wave_zoom(&self) {
         self.f.state.borrow_mut().wave_zoom=true;
         self.set_resizable(None);
+    }
+
+    pub fn enable_proportional_resize(&self) {
+        self.f.state.borrow_mut().proportional_resize = true;
     }
 
     pub fn set_resizable(&self, min: Option<(f32, f32)>) {
@@ -475,8 +532,7 @@ impl FrameWindow {
     /// A point of the editor (logical px from its top-left) on the screen (screen px): where a menu the plugin asked
     /// for opens (spec: plugins/vst3-hosting.md §9).
     pub fn editor_to_screen(&self, x: f32, y: f32) -> (i32, i32) {
-        let ay = self.f.state.borrow().area_y();
-        self.f.to_screen(BORDER + x, ay + y)
+        let st=self.f.state.borrow();self.f.to_screen(st.area_x()+x,st.area_y()+y)
     }
 
     /// Follows a new editor size (plugins may resize).
@@ -497,7 +553,7 @@ impl FrameWindow {
         cancelled
     }
 
-    /// Shows or hides the gear strip (mixer effects open without it).
+    /// Shows or hides the gear strip on this frame.
     pub fn set_strip(&self, on: bool) {
         if self.f.state.borrow().strip != on {
             self.f.state.borrow_mut().strip = on;
@@ -572,16 +628,17 @@ impl Frame {
     fn layout(&self) {
         let st = self.state.borrow();
         let (fw, fh) = st.size();
-        let (ay, ed, show) = (st.area_y(), st.editor, !st.misc);
+        let (ax,ay, ed, show) = (st.area_x(),st.area_y(), st.editor, !st.misc&&!st.generic_parameters);
         drop(st);
         let (k, c) = (self.scale, &self.conn.c);
         let (w, h) = (px(fw, k), px(fh, k));
         let _ = fixed_size(c, self.win, w, h);
         let _ = c.configure_window(self.win, &ConfigureWindowAux::new().width(u32::from(w)).height(u32::from(h)));
-        let area = ConfigureWindowAux::new().x(i32::from(px(BORDER, k))).y(i32::from(px(ay, k))).width(u32::from(px(ed.0, k))).height(u32::from(px(ed.1, k)));
+        let area = ConfigureWindowAux::new().x(i32::from(px(ax, k))).y(i32::from(px(ay, k))).width(u32::from(px(ed.0, k))).height(u32::from(px(ed.1, k)));
         let _ = c.configure_window(self.area, &area);
         let _ = if show { c.map_window(self.area) } else { c.unmap_window(self.area) };
         self.canvas.borrow_mut().resize(u32::from(w), u32::from(h), k);
+        self.apply_clip();
         self.dirty.set(true);
         self.paint();
     }
@@ -600,9 +657,7 @@ impl Frame {
         put_pixels(&self.conn, self.win, self.gc, &xrgb, w, h);
     }
 
-    /// Sets a docked window's shape for its current place from `State::clip`: the workspace minus the rects covering
-    /// it. The X server exposes what comes into view (the plugin's editor included) and the main window under what
-    /// goes out of it.
+    /// Shapes the outer frame and intersects it with the visible workspace when docked.
     fn apply_clip(&self) {
         let (w, h) = {
             let c = self.canvas.borrow();
@@ -610,34 +665,44 @@ impl Frame {
         };
         let (x, y) = self.pos.get();
         let me = [x, y, x + w, y + h];
-        let rects = {
+        let (radius, visible_parts) = {
             let mut st = self.state.borrow_mut();
-            let Some((work, covers)) = st.clip.as_ref() else { return };
-            // Only what overlaps the window matters.
-            let hit = |c: &[i32; 4]| c[0] < me[2] && c[2] > me[0] && c[1] < me[3] && c[3] > me[1];
-            let covers: Vec<[i32; 4]> = covers.iter().copied().filter(hit).collect();
-            let work = *work;
-            let key: Vec<i32> = me.into_iter().chain(work).chain(covers.iter().flatten().copied()).collect();
+            let radius = ((st.corner_radius * self.scale).round() as i32).clamp(0, w.min(h) / 2);
+            let clip = st.clip.as_ref().and_then(|(work, covers)| {
+                let hit = |c: &[i32; 4]| c[0] < me[2] && c[2] > me[0] && c[1] < me[3] && c[3] > me[1];
+                let covers: Vec<_> = covers.iter().copied().filter(hit).collect();
+                let inside = work[0] <= me[0] && work[1] <= me[1] && work[2] >= me[2] && work[3] >= me[3];
+                (!inside || !covers.is_empty()).then_some((*work, covers))
+            });
+            let mut key = vec![w, h, radius];
+            if let Some((work, covers)) = &clip {
+                key.extend(me);
+                key.extend(work);
+                key.extend(covers.iter().flatten().copied());
+            }
             if st.clip_key.as_ref() == Some(&key) {
                 return;
             }
             st.clip_key = Some(key);
-            let inside = work[0] <= me[0] && work[1] <= me[1] && work[2] >= me[2] && work[3] >= me[3];
-            (!inside || !covers.is_empty()).then(|| visible(me, work, &covers))
+            let parts = clip.map(|(work, covers)| visible(me, work, &covers).into_iter()
+                .map(|r| [r[0] - x, r[1] - y, r[2] - x, r[3] - y]).collect::<Vec<_>>());
+            (radius, parts)
         };
         let c = &self.conn.c;
-        let _ = match rects {
-            None => shape_reset(c, self.win),
-            Some(rs) => {
-                let rs: Vec<xproto::Rectangle> = rs
-                    .iter()
-                    .map(|r| xproto::Rectangle { x: (r[0] - x) as i16, y: (r[1] - y) as i16, width: (r[2] - r[0]) as u16, height: (r[3] - r[1]) as u16 })
-                    .collect();
-                c.shape_rectangles(shape::SO::SET, shape::SK::BOUNDING, xproto::ClipOrdering::UNSORTED, self.win, 0, 0, &rs).map(|_| ())
-            }
+        let result = if radius == 0 && visible_parts.is_none() {
+            shape_reset(c, self.win)
+        } else {
+            let visible_parts = visible_parts.unwrap_or_else(|| vec![[0, 0, w, h]]);
+            let bands = super::rounded_bands(w, h, radius);
+            let rects: Vec<_> = visible_parts.iter().flat_map(|part| bands.iter().filter_map(move |band| {
+                let (l, t, r, b) = (part[0].max(band[0]), part[1].max(band[1]), part[2].min(band[2]), part[3].min(band[3]));
+                (r > l && b > t).then(|| xproto::Rectangle { x: l as i16, y: t as i16, width: (r - l) as u16, height: (b - t) as u16 })
+            })).collect();
+            c.shape_rectangles(shape::SO::SET, shape::SK::BOUNDING, xproto::ClipOrdering::UNSORTED, self.win, 0, 0, &rects).map(|_| ())
         };
+        if result.is_err() { self.state.borrow_mut().clip_key = None; }
         let _ = c.flush();
-        expose();
+        if !self.state.borrow().detached { expose(); }
     }
 
     /// The frame's top-left on the screen (physical px).
@@ -789,7 +854,8 @@ impl Frame {
                             e.time.wrapping_sub(t) < DOUBLE_CLICK_MS && (px - e.event_x).abs() < 4 && (py - e.event_y).abs() < 4
                         });
                         self.last_press.set(if double { None } else { Some((e.time, e.event_x, e.event_y)) });
-                        self.state.borrow_mut().left_down(x, y, double, &screen)
+                        let alt = u16::from(e.state) & u16::from(KeyButMask::MOD1) != 0;
+                        self.state.borrow_mut().left_down_with_alt(x, y, double, alt, &screen)
                     }
                     2 => self.state.borrow_mut().middle_down(x, y, &screen),
                     3 => self.state.borrow_mut().right_down(x, y, &screen),

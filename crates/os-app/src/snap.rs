@@ -58,7 +58,7 @@ impl EditorSnap {
 }
 
 fn parse_snap(t: &str) -> Option<Snap> {
-    Snap::MENU.iter().copied().find(|sn| sn.label() == t)
+    Snap::MENU.iter().copied().find(|sn| sn.label() == t).or_else(|| t.strip_prefix("custom:").and_then(crate::detailed_grid::parse))
 }
 
 /// The global snap (§1): the setting, and the last one other than (none), which the toggle goes back to.
@@ -66,11 +66,13 @@ fn parse_snap(t: &str) -> Option<Snap> {
 pub struct Global {
     pub now: Snap,
     last: Snap,
+    pub swing: i8,
+    pub absolute: bool,
 }
 
 impl Default for Global {
     fn default() -> Self {
-        Global { now: Snap::Line, last: Snap::Line }
+        Global { now: Snap::Line, last: Snap::Line, swing: 0, absolute: false }
     }
 }
 
@@ -101,6 +103,7 @@ pub fn menu(s: &State, x: f32, y: f32) -> Popup {
     let radio = |sn: Snap| PItem::new(sn.label(), Cmd::GlobalSnap(sn)).mark(Mark::Radio(s.global_snap.now == sn));
     let mut items = vec![radio(Snap::Line), radio(Snap::Cell), PItem::sep()];
     items.extend(Snap::MENU.iter().filter(|sn| !matches!(sn, Snap::Line | Snap::Cell)).map(|&sn| radio(sn)));
+    crate::detailed_grid::Control::Main.append(s,&mut items);
     Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() }
 }
 
@@ -151,6 +154,8 @@ pub fn parse(text: &str) -> Saved {
         let Some((k, v)) = line.split_once('=') else { continue };
         let v = v.trim();
         match k.trim() {
+            "swing" => out.global.swing=v.parse().ok().filter(|x|(-95..=95).contains(x)).unwrap_or(0),
+            "absolute" => out.global.absolute=v=="true",
             "global" => {
                 if let Some(sn) = parse_snap(v) {
                     out.global.now = sn;
@@ -170,7 +175,16 @@ pub fn parse(text: &str) -> Saved {
 }
 
 pub fn text(s: &Saved) -> String {
-    format!("global={}\nlast={}\npiano={}\nplaylist={}\n", s.global.now.label(), s.global.last.label(), s.piano.label(), s.playlist.label())
+    fn encode(p: EditorSnap)->String {
+        match p {
+            EditorSnap::Grid(sn@Snap::Custom(..))=>format!("custom:{}",crate::detailed_grid::label(sn)),
+            _=>p.label().into()
+        }
+    }
+    let mut t=format!("global={}\nlast={}\npiano={}\nplaylist={}\n",encode(EditorSnap::Grid(s.global.now)),encode(EditorSnap::Grid(s.global.last)),encode(s.piano),encode(s.playlist));
+    if s.global.swing!=0 {t.push_str(&format!("swing={}\n",s.global.swing));}
+    if s.global.absolute {t.push_str("absolute=true\n");}
+    t
 }
 
 /// The saved settings (tests: the defaults).
@@ -246,7 +260,7 @@ mod tests {
         let s = &mut app.state;
         let labels = |p: &Popup| p.items.iter().map(|i| if i.sep { "-".to_string() } else { i.label.to_string() }).collect::<Vec<_>>().join(",");
         let m = menu(s, 765.0, 72.0);
-        assert_eq!(labels(&m), "Line,Cell,-,(none),1/6 step,1/4 step,1/3 step,1/2 step,Step,1/6 beat,1/4 beat,1/3 beat,1/2 beat,Beat,Bar");
+        assert_eq!(labels(&m), "Line,Cell,-,(none),1/6 step,1/4 step,1/3 step,1/2 step,Step,1/6 beat,1/4 beat,1/3 beat,1/2 beat,Beat,Bar,-,Custom division...,Grid swing: 0%...,Snap relative to grid,Swing presets");
         assert_eq!(m.items[0].mark, Mark::Radio(true));
         assert_eq!(set(s, Snap::Bar), "Main snap: Bar");
         let m = menu(s, 0.0, 0.0);

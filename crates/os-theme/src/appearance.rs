@@ -3,8 +3,8 @@
 
 use crate::{Color, Palette, Style};
 
-pub const COLOR_PREFIX: &str = "LemonStudioColor.";
-pub const STYLE_PREFIX: &str = "LemonStudioStyle.";
+pub const COLOR_PREFIX: &str = "MLStudioColor.";
+pub const STYLE_PREFIX: &str = "MLStudioStyle.";
 
 pub const NOTE_GROUPS: [&str; 16] = [
     "note_group_01",
@@ -24,6 +24,32 @@ pub const NOTE_GROUPS: [&str; 16] = [
     "note_group_15",
     "note_group_16",
 ];
+
+/// Per-note-color-group gradient overrides, stored as ordinary portable theme colors.
+pub const NOTE_GROUP_EDGES: [[&str; 2]; 16] = [
+    ["note_group_01_top", "note_group_01_bottom"],
+    ["note_group_02_top", "note_group_02_bottom"],
+    ["note_group_03_top", "note_group_03_bottom"],
+    ["note_group_04_top", "note_group_04_bottom"],
+    ["note_group_05_top", "note_group_05_bottom"],
+    ["note_group_06_top", "note_group_06_bottom"],
+    ["note_group_07_top", "note_group_07_bottom"],
+    ["note_group_08_top", "note_group_08_bottom"],
+    ["note_group_09_top", "note_group_09_bottom"],
+    ["note_group_10_top", "note_group_10_bottom"],
+    ["note_group_11_top", "note_group_11_bottom"],
+    ["note_group_12_top", "note_group_12_bottom"],
+    ["note_group_13_top", "note_group_13_bottom"],
+    ["note_group_14_top", "note_group_14_bottom"],
+    ["note_group_15_top", "note_group_15_bottom"],
+    ["note_group_16_top", "note_group_16_bottom"],
+];
+
+pub fn note_group_edge(name: &str) -> Option<(usize, usize)> {
+    if !name.starts_with("note_group_") { return None; }
+    NOTE_GROUP_EDGES.iter().enumerate()
+        .find_map(|(group, keys)| keys.iter().position(|key| *key == name).map(|side| (group, side)))
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Finish {
@@ -132,9 +158,30 @@ pub struct RecordLight {
     pub glow: Option<f32>,
 }
 
+/// A theme can keep the surface's original treatment or choose a flat mix with its assigned color.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct AssignedColor(Option<f32>);
+
+impl AssignedColor {
+    pub fn fill(self, base: Color, assigned: Option<Color>) -> Option<Color> {
+        Some(base.mix(assigned?, self.0?))
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct AssignedColors {
+    pub traditional_mixer: AssignedColor,
+    pub full_mixer: AssignedColor,
+    pub playlist_tracks: AssignedColor,
+    pub playlist_clips: AssignedColor,
+    pub rack_channels: AssignedColor,
+}
+
 /// Resolved rendering options. Each stays absent until a theme opts in.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct Appearance {
+    pub details: crate::details::Details,
+    pub assigned_colors: AssignedColors,
     /// Insert-slot controls are independent of shared dials and the Full Mixer finish.
     pub playlist_halo_visible: Option<bool>,
     pub playlist_halo_strength: Option<f32>,
@@ -189,6 +236,7 @@ pub struct Appearance {
     /// Stable cursor roles: 0 inherits, otherwise family + 1 (including Default).
     pub cursor_variants: [[u8; 16]; 3],
     pub ui_font: u8,
+    pub custom: crate::custom::Custom,
     pub bevel: Option<f32>,
     pub border: Option<f32>,
     pub button_radius: Option<f32>,
@@ -199,6 +247,8 @@ pub struct Appearance {
     pub themed_buttons: bool,
     pub chrome_overrides: u64,
     pub note_groups: u16,
+    /// Explicit top and bottom values, so older themes keep their derived gradient.
+    pub note_group_edges: [u16; 2],
 }
 
 pub const CUSTOM_ICON_PACKS: u8 = 27;
@@ -218,6 +268,7 @@ impl Appearance {
         let visible = |key| match option(key).as_str() {
             "Show" => Some(true), "Hide" => Some(false), _ => None,
         };
+        let assigned_color = |key| AssignedColor(num(key, 100.0).map(|value| value / 100.0));
         let insert_decorations_custom = [
             "insert-track", "insert-ring", "insert-rim", "insert-ring-width", "insert-rim-width",
             "insert-ring-radius", "insert-rim-radius",
@@ -235,6 +286,14 @@ impl Appearance {
             glow: num(glow, 100.0).map(|n| n / 100.0),
         };
         Self {
+            details: crate::details::Details::parse(&get),
+            assigned_colors: AssignedColors {
+                traditional_mixer: assigned_color("assigned-color-traditional"),
+                full_mixer: assigned_color("assigned-color-full-mixer"),
+                playlist_tracks: assigned_color("assigned-color-playlist-tracks"),
+                playlist_clips: assigned_color("assigned-color-playlist-clips"),
+                rack_channels: assigned_color("assigned-color-rack-channels"),
+            },
             playlist_halo_visible: visible("playlist-halo-visible"),
             playlist_halo_strength: num("playlist-halo-strength", 200.0).map(|n| n / 100.0),
             playlist_record_light: record_light("playlist-record-light", "playlist-record-size", "playlist-record-glow", RecordLightStyle::ConsoleLed),
@@ -333,7 +392,8 @@ impl Appearance {
                 option(&format!("cursor-{}-family", row * 16 + col)).parse::<u8>()
                     .ok().filter(|id| *id <= VINTAGE_CURSOR_PACK + 1).unwrap_or(0)
             })),
-            ui_font: num("ui-font", 4.0).unwrap_or(0.0) as u8,
+            ui_font: option("ui-font").parse::<u8>().ok().filter(|n| *n <= 7).unwrap_or_default(),
+            custom: crate::custom::Custom::parse(&get),
             title_text: match option("title-text").as_str() {
                 "Bold" => Some(Lettering::Bold),
                 "Italic" => Some(Lettering::Italic),
@@ -350,6 +410,7 @@ impl Appearance {
             themed_buttons: false,
             chrome_overrides: 0,
             note_groups: 0,
+            note_group_edges: [0; 2],
         }
     }
 
@@ -363,6 +424,21 @@ impl Appearance {
     }
 
     pub(crate) fn apply(mut self, palette: &mut Palette, colors: &[(&'static str, Color)]) {
+        let accents = self.details.accents(colors);
+        let colors = accents.as_deref().unwrap_or(colors);
+        let borrowed = self.custom.borrowed(palette, colors);
+        let colors = borrowed.as_deref().unwrap_or(colors);
+        if let Some(source) = self.custom.shapes.palette() {
+            self.button_radius.get_or_insert(source.style.radius);
+            self.small_radius.get_or_insert(source.style.radius_small);
+            self.panel_radius.get_or_insert(source.style.radius_panel);
+            self.buttons.get_or_insert(source.appearance.buttons.unwrap_or(match self.custom.shapes {
+                crate::custom::Look::Vintage | crate::custom::Look::Smooth => Finish::Beveled,
+                _ => Finish::Flat,
+            }));
+            self.panels.get_or_insert(source.appearance.panels.unwrap_or(Finish::Flat));
+            self.knob.get_or_insert(source.appearance.knob.unwrap_or(if self.custom.shapes == crate::custom::Look::Neon { Knob::Ring } else { Knob::Dial }));
+        }
         let overridden = |key: &str| colors.iter().find(|(name, _)| *name == key).map(|(_, c)| *c);
         let white = overridden("key_white");
         let black = overridden("key_black");
@@ -399,6 +475,9 @@ impl Appearance {
             }
             if let Some(group) = NOTE_GROUPS.iter().position(|&key| key == name) {
                 self.note_groups |= 1 << group;
+            }
+            if let Some((group, side)) = note_group_edge(name) {
+                self.note_group_edges[side] |= 1 << group;
             }
             if matches!(name, "indicator_on" | "indicator_off") {
                 self.indicator.get_or_insert(Indicator::Round);

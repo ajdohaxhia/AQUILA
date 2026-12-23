@@ -1,0 +1,24 @@
+[package]
+name = "ml-channel-mix"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+linked = []
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+lemon-small-fx = { path = "../lemon-small-fx" }
+os-engine.workspace = true
+os-dsp.workspace = true
+os-plugkit = { path = "../../crates/os-plugkit" }
+os-ui = { path = "../../crates/os-ui" }
+
+[dev-dependencies]
+os-clap = { path = "../../crates/os-clap" }
+os-host.workspace = true
+os-vst3.workspace = true

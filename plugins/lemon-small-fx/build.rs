@@ -1,5 +1,11 @@
 fn main() {
     println!("cargo:rerun-if-changed=vendor");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        cc::Build::new().cpp(true).file("vendor/file_drag_win.cpp").compile("ml_file_drag");
+        for lib in ["shell32", "ole32", "uuid"] {
+            println!("cargo:rustc-link-lib={lib}");
+        }
+    }
     cc::Build::new()
         .cpp(true)
         .std("c++17")

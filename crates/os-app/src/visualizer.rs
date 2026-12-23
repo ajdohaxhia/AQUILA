@@ -21,9 +21,11 @@ use crate::{
     plugin_downloads::{Download, copy_verified},
 };
 
-pub const LABEL: &str = "ML Visualizer";
+pub const LABEL: &str = "ML Audio Visualizer";
 pub const VISIBILITY: &str = "visible_ml-visualizer";
-const ID: &str = "org.audiovisualizer.plugin";
+const INSTALL_FOLDER: &str = "ML Visualizer";
+const UPSTREAM_NAME: &str = "AudioVisualizer";
+pub(crate) const ID: &str = "org.audiovisualizer.plugin";
 const VERSION: &str = "0.77";
 const MODULE: &str = "AudioVisualizer.clap";
 const SOURCE: &str = "https://github.com/mtyas/AudioVisualizer/releases/tag/v0.77";
@@ -66,13 +68,13 @@ pub fn visible() -> bool {
 fn root() -> Result<PathBuf, String> {
     #[cfg(windows)]
     if let Ok(exe) = std::env::current_exe() {
-        if exe.file_name().is_some_and(|name| name == "lemonstudio-development.exe") {
+        if os_paths::development_exe(Some(&exe)) {
             if let Some(product) = exe.parent().and_then(Path::parent) {
-                return Ok(product.join(LABEL));
+                return Ok(product.join(INSTALL_FOLDER));
             }
         }
     }
-    Ok(os_paths::user_dir().ok_or("Cannot find the ML Studio user folder")?.join(LABEL))
+    Ok(os_paths::user_dir().ok_or("Cannot find the ML Studio user folder")?.join(INSTALL_FOLDER))
 }
 
 fn plain(path: &Path) -> Result<fs::Metadata, String> {
@@ -127,7 +129,7 @@ pub fn available() -> Option<crate::plugins::Available> {
     let desc = Descriptor {
         format: Format::Clap,
         id: ID.into(),
-        name: "AudioVisualizer".into(),
+        name: LABEL.into(),
         vendor: "mtyas".into(),
         version: "0.77.0".into(),
         features: ["audio-effect", "analyzer", "utility"].map(str::to_owned).to_vec(),
@@ -157,7 +159,7 @@ impl os_host::Library for InstalledLibrary {
         } else {
             let folder = self.desc.path.parent().ok_or("Invalid Visualizer path")?;
             if !package().is_some_and(|package| verified(folder, package)) {
-                return Err("ML Visualizer files are missing or damaged".into());
+                return Err("ML Audio Visualizer files are missing or damaged".into());
             }
             let inner = crate::plugins::load_file(&self.desc.path, Format::Clap)?;
             self.inner.get_or_init(|| inner).clone()
@@ -283,11 +285,19 @@ pub struct Target {
     encoder_download: u64,
 }
 
+pub fn matches_legacy_name(desc: &Descriptor, saved: &str) -> bool {
+    desc.format == Format::Clap && desc.id == ID && desc.name == LABEL
+        && matches!(saved, UPSTREAM_NAME | "ML Visualizer")
+}
+
 pub fn saved_slot(slot: &os_model::SlotPlugin) -> bool {
-    crate::project_plugins::wrapped_slot(slot).is_some_and(|r| {
-        r.format == "clap" && r.name == "AudioVisualizer"
-            && (r.vendor == "mtyas" || r.path.rsplit(['/', '\\']).next() == Some(MODULE))
-    })
+    crate::project_plugins::slot_identity(slot).as_ref().is_some_and(matches_saved)
+}
+
+pub(crate) fn matches_saved(r: &os_model::PluginRef) -> bool {
+    r.format == "clap" && (r.id == ID || (r.id.is_empty()
+            && matches!(r.name.as_str(), LABEL | UPSTREAM_NAME | "ML Visualizer")
+            && (r.vendor == "mtyas" || r.path.rsplit(['/', '\\']).next() == Some(MODULE))))
 }
 
 pub fn open(app: &mut App, track: u16, slot: u8) {
@@ -315,9 +325,9 @@ pub fn open(app: &mut App, track: u16, slot: u8) {
     let installed = package.files.values().map(|m| m.size).sum::<u64>() as f64 / 1_000_000.;
     let note = if cfg!(target_os = "macos") { "\n\nThe upstream Mac package is unsigned. If macOS blocks it, ML Studio will report the loading error." } else { "" };
     let mut prompt = if plugin_ready {
-        "AudioVisualizer is already installed. Set up MP4 export?".to_owned()
+        "ML Audio Visualizer is already installed. Set up MP4 export?".to_owned()
     } else {
-        format!("Download AudioVisualizer by mtyas from GitHub ({size:.1} MB download, {installed:.1} MB installed)?{note}")
+        format!("Download ML Audio Visualizer from GitHub ({size:.1} MB download, {installed:.1} MB installed)? This uses AudioVisualizer by mtyas.{note}")
     };
     if encoder_download > 0 {
         prompt.push_str(&format!(" Includes the FFmpeg MP4 encoder ({:.1} MB download from GitHub).",
@@ -352,10 +362,10 @@ fn progress(job: &Job) -> Msg {
     } else if job.checking {
         "Verifying and installing the visualizer...".into()
     } else {
-        format!("Downloading AudioVisualizer from GitHub\n{:.1} / {:.1} MB",
+        format!("Downloading ML Audio Visualizer from GitHub\n{:.1} / {:.1} MB",
             job.bytes as f64 / 1_000_000., total as f64 / 1_000_000.)
     };
-    let mut msg = Msg::new(DialogKind::Info, "Installing ML Visualizer", spans(&[&text]),
+    let mut msg = Msg::new(DialogKind::Info, "Installing ML Audio Visualizer", spans(&[&text]),
         &[Answer::Yes, Answer::Cancel], Then::VisualizerProgress).labelled(&["Cancel download", "Run in background"]);
     msg.progress = Some((bytes, total));
     msg.focus = 1;
@@ -391,7 +401,7 @@ fn install_with_export(
     report(Update::ExportTools(0, encoder_download));
     crate::visualizer_video::setup_hosted_export(encoder_download > 0, cancel, |done, total| {
         report(Update::ExportTools(done, total));
-    }).map_err(|error| format!("AudioVisualizer is installed. MP4 export setup could not finish: {error}"))
+    }).map_err(|error| format!("ML Audio Visualizer is installed. MP4 export setup could not finish: {error}"))
 }
 
 pub fn cancel(app: &mut App) {
@@ -418,7 +428,7 @@ pub fn tick(app: &mut App) {
             Ok(Update::Done(result)) => { done = Some(result); break }
             Err(mpsc::TryRecvError::Empty) => break,
             Err(mpsc::TryRecvError::Disconnected) => {
-                done = Some(Err("Visualizer setup stopped. Open ML Visualizer to retry.".into()));
+                done = Some(Err("Visualizer setup stopped. Open ML Audio Visualizer to retry.".into()));
                 break;
             }
         }
@@ -430,9 +440,9 @@ pub fn tick(app: &mut App) {
         match result {
             Ok(()) if !job.cancel.load(Ordering::Relaxed) => {
                 if let Some(target) = job.target { finish(app, target); }
-                else { app.state.message = Some("ML Visualizer is installed".into()); }
+                else { app.state.message = Some("ML Audio Visualizer is installed".into()); }
             }
-            Ok(()) => app.state.message = Some("ML Visualizer is installed".into()),
+            Ok(()) => app.state.message = Some("ML Audio Visualizer is installed".into()),
             Err(error) if job.cancel.load(Ordering::Relaxed) => app.state.message = Some(error),
             Err(error) => app.show_msg(Msg::new(DialogKind::Error, LABEL, spans(&[&error]), &[Answer::Ok], Then::Nothing)),
         }
@@ -450,8 +460,8 @@ pub fn tick(app: &mut App) {
         app.state.message = Some(match job.export_tools {
             Some((done, total)) if total > 0 => format!("MP4 encoder download: {}%", done * 100 / total),
             Some(_) => "Preparing MP4 export tools…".into(),
-            None if job.checking => "Installing ML Visualizer…".into(),
-            None => format!("ML Visualizer download: {}%", job.bytes * 100 / package().unwrap().size),
+            None if job.checking => "Installing ML Audio Visualizer…".into(),
+            None => format!("ML Audio Visualizer download: {}%", job.bytes * 100 / package().unwrap().size),
         });
         app.invalidate();
     }
@@ -461,12 +471,12 @@ fn finish(app: &mut App, target: Target) {
     if !mx::track(&app.state, target.track).is_some_and(|m| m.runtime_id == target.runtime_id
         && m.slots.get(target.slot as usize) == Some(&target.saved)) || mx::locked(&app.state, target.track)
     {
-        app.state.message = Some("ML Visualizer installed. Open an available Mixer slot to add it.".into());
+        app.state.message = Some("ML Audio Visualizer installed. Open an available Mixer slot to add it.".into());
         app.invalidate();
         return;
     }
     let Some(entry) = available() else {
-        app.state.message = Some(format!("ML Visualizer files are missing. Try the download again. {SOURCE}"));
+        app.state.message = Some(format!("ML Audio Visualizer files are missing. Try the download again. {SOURCE}"));
         app.invalidate();
         return;
     };
@@ -496,19 +506,20 @@ fn finish(app: &mut App, target: Target) {
                 }
                 let state = &mut app.state;
                 if let Some(copy) = mx::channel_copy(state, target.track) {
-                    crate::history::record(state, "Add ML Visualizer", crate::history::Snap::MixerChannel(Box::new(copy)));
+                    crate::history::record(state, "Add ML Audio Visualizer", crate::history::Snap::MixerChannel(Box::new(copy)));
                 }
                 let slot = target.slot as usize;
                 let track = mx::track_mut(state, target.track).unwrap();
                 let reference = crate::project_plugins::plugin_ref(&app.plugins.effects[index].desc, Vec::new());
                 track.slots[slot] = Some(os_model::SlotPlugin {
+                    midi: Default::default(),
                     name: os_flp::wrapper::WRAPPER.into(),
                     state: os_flp::wrapper::encode(None, &reference),
                 });
                 track.slot_on[slot] = true;
                 track.slot_mix[slot] = 1.;
                 track.slots_enabled = true;
-                state.mixer.slot_names.insert((target.track, target.slot), LABEL.into());
+                state.mixer.slot_appearance.insert((target.track, target.slot), LABEL.into());
                 app.wrap_failed.retain(|&failed| failed != key);
                 app.plugins.hosted.insert(key, hosted);
                 app.plugins.added(key);
@@ -542,6 +553,40 @@ mod tests {
         crate::settings_file::set_flag(VISIBILITY, false);
         assert!(!mx::effect_menu(&app.state, 0, 0., 0.).items.iter().any(|i| i.label == LABEL));
         crate::settings_file::set_flag(VISIBILITY, true);
+    }
+
+    #[test]
+    fn visualizer_branding_preserves_the_installed_plugin_and_wrapped_projects() {
+        if std::env::var_os("ML_VISUALIZER_TEST_INSTALLED").is_none() { return; }
+        crate::transport::headless();
+        let entry = available().expect("the pinned Visualizer is installed in the test profile");
+        assert_eq!(entry.desc.name, "ML Audio Visualizer");
+        assert_eq!(entry.desc.path, root().unwrap().join(VERSION).join(MODULE));
+        let plugin = entry.lib.clone().create(ID).unwrap();
+        let state = plugin.lock().unwrap().save_state().filter(|state| !state.is_empty()).unwrap();
+        let mut app = App::new(None);
+        app.state.project = crate::app::test_project();
+        app.plugins.effects.retain(|effect| effect.desc.id != ID);
+        app.plugins.effects.push(entry);
+        for (name, id) in [(UPSTREAM_NAME, ID), (UPSTREAM_NAME, ""), (LABEL, ID)] {
+            let desc = &app.plugins.effects.last().unwrap().desc;
+            let mut reference = crate::project_plugins::plugin_ref(desc, state.clone());
+            reference.name = name.into();
+            reference.id = id.into();
+            let slot = os_model::SlotPlugin {
+                midi: Default::default(),
+                name: os_flp::wrapper::WRAPPER.into(),
+                state: os_flp::wrapper::encode(None, &reference),
+            };
+            assert!(saved_slot(&slot));
+            assert_eq!(crate::project_plugins::slot_title(&slot), LABEL);
+            app.state.project.mixer[0].slots[0] = Some(slot);
+            app.sync_wrapped();
+            let key = crate::plugins::fx_key(0, 0);
+            assert_eq!(app.plugins.descriptor(key).unwrap().name, LABEL);
+            assert_eq!(app.plugins.state(key).unwrap(), state);
+            app.plugins.hosted.remove(&key);
+        }
     }
 
     #[test]
@@ -583,6 +628,7 @@ mod tests {
         let saved = plugin.save_state().filter(|state| !state.is_empty()).unwrap();
         let reference = crate::project_plugins::plugin_ref(&desc, saved.clone());
         let slot = os_model::SlotPlugin {
+            midi: Default::default(),
             name: os_flp::wrapper::WRAPPER.into(),
             state: os_flp::wrapper::encode(None, &reference),
         };

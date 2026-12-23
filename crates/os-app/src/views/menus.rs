@@ -140,6 +140,7 @@ pub const PATTERN_PICK: usize = 1000;
 /// `MenuSub(0, RECENT_MORE)` opens their More ▸.
 pub const RECENT_PICK: usize = 1000;
 pub const RECENT_MORE: usize = RECENT_PICK + crate::recent::KEEP;
+pub const RECENT_DRAFT: usize = RECENT_MORE + 1;
 pub const VIEW: usize = 4;
 pub const EDIT_MENU: usize = 1;
 
@@ -202,6 +203,8 @@ const ADD_OTHER: &[Item] = &[
     it("Automation for last tweaked parameter", ""),
     SEP,
     it("Pattern", "").on(),
+    // Append to preserve the command indices in customized Add menus.
+    it(crate::midi_out_instrument::NAME, "").on(),
 ];
 
 /// The pattern list column is built from the project; this is its placeholder (never drawn).
@@ -293,18 +296,26 @@ const OPTIONS: &[Item] = &[
     it(AUTOSCROLL_LABEL, "").on().tick(),
     it(GROUPS_LABEL, "Shift+Alt+G").on().tick(),
     it(MULTILINK_LABEL, "Ctrl+J").on().tick(),
+    head("Audio recording mode"),
+    it(crate::record::AudioMode::COMP_LABEL, "").on().radio(false),
+    it(crate::record::AudioMode::STACK_LABEL, "").on().radio(false),
+    it(crate::record::AudioMode::REPLACE_LABEL, "").on().radio(false),
     head("CPU meter"),
     it("Compact", "").on().radio(false),
     it("Classic FL-style (CPU and MB)", "").on().radio(false),
-    it("Lemon live monitor", "").on().radio(true),
+    it("ML Studio live monitor", "").on().radio(true),
     it("AI assistant settings", "").on(),
+    it("Project key and scale", "").on().sub(),
+    it("MIDI routing", "").on(),
 ];
 
-pub const OPT_AI_ASSISTANT: usize = OPTIONS.len()-1;
+pub const OPT_MIDI_ROUTING: usize = OPTIONS.len()-1;
+const OPT_PROJECT_KEY: usize = OPTIONS.len()-2;
+pub const OPT_AI_ASSISTANT: usize = OPTIONS.len()-3;
 
-pub const OPT_CPU_COMPACT: usize = OPTIONS.len()-4;
-pub const OPT_CPU_CLASSIC: usize = OPTIONS.len()-3;
-pub const OPT_CPU_COMBINED:usize=OPTIONS.len()-2;
+pub const OPT_CPU_COMPACT: usize = OPTIONS.len()-6;
+pub const OPT_CPU_CLASSIC: usize = OPTIONS.len()-5;
+pub const OPT_CPU_COMBINED:usize=OPTIONS.len()-4;
 
 const TOOLS_A: &[Item] = &[
     it("Browser find...", "Ctrl+F"),
@@ -377,10 +388,15 @@ pub fn item_at(menu: usize, i: usize) -> Option<&'static Item> {
 
 /// Menu bar font: Cuprum 18 px condensed (spec §3).
 pub const BAR_FONT: Font = Font::condensed(18, 6);
+pub(super) const CLEAN_BAR_FONT: Font = Font::new(13);
 pub const VINTAGE_TITLES:[&str;8]=["File","Edit","Add","Patterns","View","Options","Tools","Help"];
 
 /// Lay out the modern menu from the displayed labels and the active font's natural widths.
-pub(super) fn modern_bar(c: &mut os_ui::Canvas) -> (Font, [(&'static str, f32, f32); 8]) {
+pub(super) fn modern_bar(c: &mut os_ui::Canvas, clean_preview: bool) -> (Font, [(&'static str, f32, f32); 8]) {
+    bar_with_space(c,clean_preview,0.)
+}
+
+pub(super) fn bar_with_space(c:&mut os_ui::Canvas, clean_preview:bool, extra:f32)-> (Font, [(&'static str, f32, f32); 8]) {
     let language = Language::current();
     let compact = c.size().0 < 1300.0;
     let titles: [&str; 8] = std::array::from_fn(|i| {
@@ -392,15 +408,29 @@ pub(super) fn modern_bar(c: &mut os_ui::Canvas) -> (Font, [(&'static str, f32, f
             VINTAGE_TITLES[i]
         }
     });
-    const ROOM: f32 = 278.0;
-    const MIN_GAP: f32 = 7.0;
-    let (font, widths, total) = (9..=16).rev().map(|size| {
-        let font = Font::new(size);
-        let widths = titles.map(|title| c.text_width(font, title).ceil());
+    // Keep fractional advances until painting. Rounding each word up separately
+    // can push the whole row down a font size at fractional toolbar scales.
+    let adaptive = c.fl_aero || (!c.graphite && !clean_preview && !c.neon_3036);
+    let room = if adaptive { 282.0 } else { 278.0 } + extra;
+    let min_gap = if adaptive { 4.5 } else if clean_preview { 6.0 } else { 7.0 };
+    let max_size = if c.fl_aero && extra > 0. { 18 } else if clean_preview { 14 }
+        else if c.graphite { CLEAN_BAR_FONT.size } else { 16 };
+    let (font, mut widths, total) = (9..=max_size).rev().map(|size| {
+        let font = if c.fl_aero && extra >= 48. { Font::new(size).bold() } else { Font::new(size) };
+        let widths = titles.map(|title| {
+            let width = c.text_width(font, title);
+            if adaptive { width } else { width.ceil() }
+        });
         (font, widths, widths.iter().sum::<f32>())
-    }).find(|(font, _, total)| *total + MIN_GAP * 7.0 <= ROOM || font.size == 9).unwrap();
-    let gap = ((ROOM - total) / 7.0).clamp(MIN_GAP, 12.0);
-    let mut x = 10.0;
+    }).find(|(font, _, total)| *total + min_gap * 7.0 <= room || font.size == 9).unwrap();
+    let gap = ((room - total) / 7.0).clamp(min_gap, if extra>0. {22.}else{12.});
+    // Bound even the longest translations with a custom UI font. The normal
+    // text fitting path handles any last-resort shortening inside each button.
+    if adaptive && total + gap * 7.0 > room {
+        let fit = (room - gap * 7.0) / total;
+        widths = widths.map(|width| width * fit);
+    }
+    let mut x = if adaptive { 9.0 } else { 10.0 };
     let items = std::array::from_fn(|i| {
         let start = x;
         let end = start + widths[i];
@@ -530,6 +560,17 @@ pub fn label_now(s: &State, menu: usize, item: &Item) -> std::borrow::Cow<'stati
 /// Whether an entry is in its menu now: EDIT's Redo only with Alternate undo mode on and a history to act on (spec:
 /// ui/menus.md "EDIT": only Undo while the history is empty).
 pub fn in_menu(s: &State, menu: usize, item: &Item) -> bool {
+    if item.label=="MIDI routing"{return crate::midi_routing::shown();}
+    if menu == ADD_MENU && item.label == crate::midi_out_instrument::NAME {
+        return crate::midi_out_instrument::visible()
+            && s.plugdb.lists.gens.iter().any(|entry| entry.builtin && entry.name == item.label);
+    }
+    if menu == OPTIONS_MENU && item.label == "Project key and scale" {
+        return crate::workspace_visibility::shown(crate::harmony::PROJECT_KEY_VISIBLE);
+    }
+    if menu == OPTIONS_MENU && (item.label == "Audio recording mode" || crate::record::AudioMode::from_label(item.label).is_some()) {
+        return crate::workspace_visibility::shown(crate::record::AUDIO_MODE_VISIBILITY);
+    }
     if menu == VIEW && item.label == "Score Editor" { return crate::notation::available() && crate::workspace_visibility::shown(crate::notation::VISIBILITY); }
     if menu == PATTERNS && item.label == "Split by channel" { return crate::workspace_visibility::shown(crate::patterns::SPLIT_VISIBILITY); }
     if menu == HELP_MENU && item.label == crate::studio_helper::LABEL { return crate::studio_helper::available(); }
@@ -547,6 +588,9 @@ pub fn in_menu(s: &State, menu: usize, item: &Item) -> bool {
 /// Whether an entry can be chosen now: it works (`works`), EDIT's have a step to act on, and the project file rows
 /// that need a saved project have one (`needs_file`).
 pub fn active(s: &State, menu: usize, item: &Item) -> bool {
+    if menu == OPTIONS_MENU && crate::record::AudioMode::from_label(item.label).is_some() {
+        return !s.rec.audio;
+    }
     works(menu, item) && (menu != EDIT_MENU || item.label == "Undo history" || crate::history::edit_enabled(s, item.label == "Redo")) && (s.path.is_some() || !needs_file(menu, item.label))
 }
 
@@ -601,9 +645,22 @@ pub const CLIPS_SEL_LABEL: &str = "Switch selected audio clip channels to";
 /// elsewhere (the channel rack's options menu, the plugin menus). `None` while it is not built: the entry stays greyed
 /// out. The dropdown opens it to the right of the row (`App::open_menu_sub`).
 pub fn submenu(menu: usize, label: &str) -> Option<fn(&State) -> Vec<crate::playlist::PItem>> {
+    if menu == OPTIONS_MENU && label == "Project key and scale" {
+        return Some(crate::harmony::project_key_menu);
+    }
     match (menu, label) {
-        // spec: ui/midi-files.md §1: FL's Import holds only MIDI file...
-        (0, "Import") => Some(|_| vec![crate::playlist::PItem::new("MIDI file...", crate::playlist::Cmd::MidiImport(false)),crate::playlist::PItem::new("Project import report...",crate::playlist::Cmd::ImportReport),crate::playlist::PItem::new("Resolve imported files...",crate::playlist::Cmd::ImportOptions)]),
+        (0, "Import") => Some(|_| {
+            use crate::playlist::{Cmd, PItem};
+            let mut items = vec![PItem::new("MIDI file...", Cmd::MidiImport(false))];
+            if crate::workspace_visibility::shown(crate::project_merge::VISIBILITY) {
+                items.push(PItem::new("Merge project...", Cmd::MergeProject));
+            }
+            items.extend([
+                PItem::new("Project import report...", Cmd::ImportReport),
+                PItem::new("Resolve imported files...", Cmd::ImportOptions),
+            ]);
+            items
+        }),
         // spec: ui/project-templates.md
         (0, "New from template") => Some(crate::project_files::template_items),
         // spec: ui/plugin-menu.md §1: the effects, a pick into the selected mixer track's first empty slot as from F8.
@@ -637,6 +694,7 @@ pub fn sub_at(menu: usize, i: usize) -> Option<fn(&State) -> Vec<crate::playlist
 enum Recent {
     Head,
     Project(usize, std::path::PathBuf),
+    Draft(usize, crate::recent::Draft),
     More,
 }
 
@@ -644,7 +702,10 @@ enum Recent {
 /// there are older ones.
 fn recent_rows() -> Vec<Recent> {
     let list = crate::recent::list();
-    if list.is_empty() {
+    let drafts = if crate::workspace_visibility::shown(crate::recent::DRAFT_VISIBILITY) {
+        crate::recent::drafts()
+    } else { Vec::new() };
+    if list.is_empty() && drafts.is_empty() {
         return Vec::new();
     }
     let mut rows = vec![Recent::Head];
@@ -652,6 +713,7 @@ fn recent_rows() -> Vec<Recent> {
     if list.len() > crate::recent::SHOWN {
         rows.push(Recent::More);
     }
+    rows.extend(drafts.into_iter().enumerate().map(|(n, d)| Recent::Draft(n, d)));
     rows
 }
 
@@ -670,11 +732,14 @@ pub fn menu_view(menu: usize, label: &str) -> Option<crate::plugin_db::MenuView>
 /// An entry's tick or radio state now: window entries follow their window (the browser its panel), the typing keyboard
 /// switch its toggle, ADD's display modes the plugin menus' mode; other ticks are drawn unticked.
 fn mark_of(s: &State, menu: usize, item: &Item) -> Mark {
+    if menu == OPTIONS_MENU && let Some(mode) = crate::record::AudioMode::from_label(item.label) {
+        return Mark::Radio(mode == crate::record::AudioMode::current());
+    }
     if let (Mark::Radio(_), Some(v)) = (item.mark, menu_view(menu, item.label)) {
         return Mark::Radio(s.plugdb.prefs.menu_view == v);
     }
-    if menu==OPTIONS_MENU && matches!(item.label,"Compact"|"Classic FL-style (CPU and MB)"|"Lemon live monitor") {
-        return Mark::Radio(if crate::settings_file::flag("toolbar_cpu_combined",true){item.label=="Lemon live monitor"}else{item.label==if crate::settings_file::flag("toolbar_cpu_classic",false){"Classic FL-style (CPU and MB)"}else{"Compact"}});
+    if menu==OPTIONS_MENU && matches!(item.label,"Compact"|"Classic FL-style (CPU and MB)"|"ML Studio live monitor") {
+        return Mark::Radio(if crate::settings_file::flag("toolbar_cpu_combined",true){item.label=="ML Studio live monitor"}else{item.label==if crate::settings_file::flag("toolbar_cpu_classic",false){"Classic FL-style (CPU and MB)"}else{"Compact"}});
     }
     match (item.mark, menu == VIEW) {
         // The browser is a panel of its own, shown by its own switch.
@@ -742,6 +807,10 @@ pub fn bar_model(s: &State) -> Vec<BarMenu> {
                                 let pick = Some((mi, RECENT_PICK + n));
                                 BarRow { kind: Kind::Item, label: crate::recent::label(&p), shortcut: crate::recent::KEYS[n], enabled: true, mark: Mark::None, pick }
                             }
+                            Recent::Draft(n, draft) => BarRow {
+                                kind: Kind::Item, label: draft.label(), shortcut: "", enabled: true,
+                                mark: Mark::None, pick: Some((mi, RECENT_DRAFT + n)),
+                            },
                             // Native submenus are not built yet.
                             Recent::More => BarRow { kind: Kind::Item, label: crate::recent::MORE.into(), shortcut: "", enabled: false, mark: Mark::None, pick: None },
                         }));
@@ -793,7 +862,7 @@ pub(crate) fn default_organized_items(s:&State,menu:usize,catalog:bool)->Vec<cra
   0=>vec![("",vec![0,1,2]),("Save",vec![4,5,6,7,8]),("Import / export",vec![11,12,13,14,15]),("Project maintenance",vec![9,17])],
   PATTERNS=>vec![("Find empty pattern",vec![0,1,2]),("Edit pattern",vec![4,5,6,7,8,9,10,12,13,14]),("Arrange",vec![16,17,19]),("Render",vec![20,21,22])],
   VIEW=>vec![("",(1..=11).chain(std::iter::once(all.len()-1)).collect()),("Window layout",(14..=20).collect()),("Browser shortcuts",(22..all.len()-1).collect())],
-  OPTIONS_MENU=>vec![("Settings",vec![1,2,3,OPT_AI_ASSISTANT,4,5,6]),("CPU meter",vec![OPT_CPU_COMPACT,OPT_CPU_CLASSIC,OPT_CPU_COMBINED]),("Project",vec![8,9]),("MIDI",vec![13,14,15]),("Recording / transport",(17..OPT_CPU_COMPACT-1).collect())],
+  OPTIONS_MENU=>vec![("Settings",vec![1,2,3,OPT_AI_ASSISTANT,4,5,6]),("CPU meter",vec![OPT_CPU_COMPACT,OPT_CPU_CLASSIC,OPT_CPU_COMBINED]),("Project",vec![8,9,OPT_PROJECT_KEY]),("MIDI",vec![OPT_MIDI_ROUTING,13,14,15]),("Recording / transport",(17..OPT_CPU_COMPACT-1).collect())],
   TOOLS_MENU=>vec![("Recording",vec![1,8,9]),("Parameters",vec![15,16]),("Audio clips",vec![26,27,35]),("Project cleanup",vec![23,24,30,31,32]),("",vec![18,19]),("Plugin windows",vec![33,34])],
   _=>vec![("",(0..all.len()).collect())],
  };
@@ -803,10 +872,23 @@ pub(crate) fn default_organized_items(s:&State,menu:usize,catalog:bool)->Vec<cra
  for i in 0..all.len(){if !included.contains(&i)&&!(menu==0&&i==FILE_EXIT){if let Some(p)=entry(i){out.push(p);}}}
  if menu==PATTERNS {out.insert(0,PItem::sub("Select pattern",crate::patterns::listed(s).into_iter().map(|n|PItem::new(crate::patterns::name_of(s,n),Cmd::MainMenu(menu,PATTERN_PICK+n as usize)).mark(PM::Radio(n==s.pattern))).collect()));}
  if menu == VIEW && (catalog || crate::visual_scenes::available()) {
-     out.insert(0, PItem::new("ML Visualizer", Cmd::Visual(crate::visual_scenes::Command::Open))
+     out.insert(0, PItem::new("ML Audio Visualizer", Cmd::Visual(crate::visual_scenes::Command::Open))
          .mark(crate::playlist::Mark::Check(s.shown(Win::Visualizer))));
  }
- if menu==0 {let recent=recent_rows().into_iter().filter_map(|r|match r{Recent::Head=>None,Recent::More=>Some(PItem::sub(Language::current().text("Older projects"),crate::recent::more_items(s))),_=>{let(label,key,_)=recent_text(&r);Some(PItem::new(label,Cmd::MainMenu(0,match r{Recent::Project(n,_)=>RECENT_PICK+n,_=>RECENT_MORE})).key(key))}}).collect::<Vec<_>>();if catalog||!recent.is_empty(){out.push(PItem::sub(Language::current().text("Recent projects"),recent));}out.push(PItem::sep());if let Some(p)=entry(FILE_EXIT){out.push(p);}}
+ if menu==0 {
+     let recent = recent_rows().into_iter().filter_map(|r| match r {
+         Recent::Head => None,
+         Recent::More => Some(PItem::sub(Language::current().text("Older projects"), crate::recent::more_items(s))),
+         Recent::Project(n, p) => Some(PItem::new(crate::recent::label(&p), Cmd::MainMenu(0, RECENT_PICK + n))
+             .key(crate::recent::KEYS[n])),
+         Recent::Draft(n, draft) => Some(PItem::new(draft.label(), Cmd::MainMenu(0, RECENT_DRAFT + n))),
+     }).collect::<Vec<_>>();
+     if catalog || !recent.is_empty() {
+         out.push(PItem::sub(Language::current().text("Recent projects"), recent));
+     }
+     out.push(PItem::sep());
+     if let Some(p) = entry(FILE_EXIT) { out.push(p); }
+ }
  out
 }
 
@@ -824,10 +906,10 @@ fn row_h(m: &os_ui::kit::menu::Metrics, it: &Item) -> f32 {
 pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
     if s.menu_sub.is_none()&&s.playlist.popup.is_some(){return;}
     let Some(m) = MENUS.get(menu) else { return };
-    let x0 = if super::lemon(ui) && !s.vintage_2005 {
+    let x0 = if (super::lemon(ui) || s.graphite) && !s.vintage_2005 {
         // The dropdown is painted at popup scale, but its anchor uses toolbar font metrics.
         let old = ui.c.rescale(ui.c.scale / k * super::band_k(s));
-        let start = modern_bar(ui.c).1[menu].1;
+        let start = bar_with_space(ui.c, crate::clean_preview::design(s).is_some(), super::toolbar::menu_extra(s)).1[menu].1;
         ui.c.unscale(old);
         start
     } else {
@@ -891,7 +973,9 @@ pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
     let (ax, ay) = match (menu == PATTERNS, s.pat_ui.menu_at) {
         (true, Some(at)) => at,
         _ => {
-            let at = if super::vintage_toolbar::active(s,s.screen.0/super::band_k(s)) {
+            let at = if super::smooth_bar::active(s) {
+                super::scale_rect(Rect::new(x0 + super::smooth_bar::MENU_X - 4., super::smooth_bar::TITLE, 0., 0.),super::band_k(s))
+            } else if super::vintage_toolbar::active(s,s.screen.0/super::band_k(s)) {
                 super::scale_rect(Rect::new(x0-4.,49.,0.,0.),super::band_k(s))
             } else {super::band_rect(s, Rect::new(x0 - 4.0, 78.0, 0.0, 0.0))};
             (at.x, at.y)
@@ -900,7 +984,7 @@ pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
     let r = Rect::new((ax / k).min(s.screen.0 / k - width).max(0.0), ay / k, width, body_h + border * 2.0);
     let away = !r.contains(ui.mouse.0, ui.mouse.1);
     // Lemon (spec: ui/lemon-design.md §9): a rounded panel, rounded row highlights.
-    let lemon = super::lemon(ui);
+    let lemon = super::lemon(ui) || t.style.ml_smooth || t.style.ml_clear;
     if t.style.vintage_2005 {
         os_ui::kit::menu::vintage_frame(ui.c, t, r, &mt);
     } else if lemon {
@@ -912,8 +996,6 @@ pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
     ui.hit(r, Action::Swallow, "");
 
     let font = os_ui::kit::menu::app_font(t, 12);
-    // Text sits where it does at 100 %, moved by half of what the row lost.
-    let dy = (row - os_ui::kit::menu::ROW) / 2.0;
     // The ▸ entry whose submenu is open stays lit, as in the app's popups.
     let open = s.menu_sub.filter(|_| s.playlist.popup.is_some());
     let mut cx = r.x + border;
@@ -938,13 +1020,14 @@ pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
                 }
                 let col = if *n == s.pattern { t.glyph } else { t.menu_pop_text };
                 let dx = if lit { 22.0 } else { 20.0 };
-                ui.c.text_clip(font, rr.x + dx, rr.y + 2.0 + dy, rr.w - dx - 4.0, col, name);
+                let text_y = os_ui::kit::menu::app_row_text_y(ui.c, t, rr, font, 2.0);
+                ui.c.text_clip(font, rr.x + dx, text_y, rr.w - dx - 4.0, col, name);
                 y += row;
             }
         }
         for (i, item) in items.iter().enumerate() {
             if recent_before(menu, items, i) {
-                y = paint_recent(ui, &recent, Rect::new(col.x, y, col.w, 0.0), open);
+                y = paint_recent(ui, &recent, Rect::new(col.x, y, col.w, 0.0), open.filter(|_| away));
             }
             if !in_menu(s, menu, item) {
                 flat += 1;
@@ -962,7 +1045,7 @@ pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
                     if ok {
                         let hov = ui.hit(rr, item_action(menu, flat, item), item.label);
                         ui.menu_row(crate::app::MENU_DROPDOWN);
-                        if hov || open == Some(flat) {
+                        if hov || (away && open == Some(flat)) {
                             light(ui, rr);
                         }
                     } else if !works(menu, item) {
@@ -1011,7 +1094,7 @@ fn light(ui: &mut Ui, rr: Rect) {
     let t = ui.t;
     if t.style.vintage_2005 {
         os_ui::kit::menu::vintage_highlight(ui.c, t, rr);
-    } else if super::lemon(ui) {
+    } else if super::lemon(ui) || t.style.ml_smooth || t.style.ml_clear {
         os_ui::kit::row_highlight(ui.c, t, rr);
     } else {
         ui.c.fill_rect(rr, t.menu_pop_hi);
@@ -1045,6 +1128,7 @@ fn recent_text(r: &Recent) -> (String, &'static str, bool) {
     match r {
         Recent::Head => (crate::recent::HEADING.into(), "", false),
         Recent::Project(n, p) => (crate::recent::label(p), crate::recent::KEYS[*n], false),
+        Recent::Draft(_, draft) => (draft.label(), "", false),
         Recent::More => (crate::recent::MORE.into(), "", true),
     }
 }
@@ -1063,6 +1147,7 @@ fn paint_recent(ui: &mut Ui, rows: &[Recent], at: Rect, open: Option<usize>) -> 
                 continue;
             }
             Recent::Project(n, p) => (Action::MenuItem(0, RECENT_PICK + n), p.to_string_lossy().into_owned()),
+            Recent::Draft(n, draft) => (Action::MenuItem(0, RECENT_DRAFT + n), draft.path.to_string_lossy().into_owned()),
             Recent::More => (Action::MenuSub(0, RECENT_MORE), "Older recent projects".to_string()),
         };
         let rr = Rect::new(at.x, y, at.w, mt.row);
@@ -1219,11 +1304,15 @@ pub fn pattern_popup(x: f32, y: f32) -> crate::playlist::Popup {
 
 /// The Toolbars menu: the hint panel's and the bare toolbar's right-click menu (spec: ui/toolbar-menu.md §8).
 pub fn hint_popup(s: &State, x: f32, y: f32) -> crate::playlist::Popup {
-    crate::playlist::Popup { x, y, items: toolbar_items(s), sub: None, scroll: [0; 2], cascade: Vec::new() }
+    let mut items = toolbar_items(s);
+    if let Some(item) = crate::advanced_theme::Target::Toolbar.item(s) {
+        items.insert(1, item);
+    }
+    crate::playlist::Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() }
 }
 
 /// The Toolbars menu's entries, also VIEW > Toolbars ▸ (spec: ui/toolbar-menu.md §1, §8): Edit (the toolbar editor),
-/// Separators, Flat buttons, Hint bar and Hide; the presets, the factory ones then the user's, the current layout's
+/// Separators, Flat buttons, Hint bar, Hide and Auto-hide; the presets, the factory ones then the user's, the current layout's
 /// checked. The MIDI chords stay greyed out.
 pub fn toolbar_items(s: &State) -> Vec<crate::playlist::PItem> {
     use crate::playlist::{Cmd, Mark, PItem};
@@ -1232,7 +1321,7 @@ pub fn toolbar_items(s: &State) -> Vec<crate::playlist::PItem> {
     let switch = |label: &'static str, sw: Switch, on: bool| PItem::new(label, Cmd::Toolbar(sw)).mark(Mark::Check(on));
     let mut items = vec![
         PItem::head("Toolbars"),
-        PItem::new("Mixer",Cmd::MainMenu(VIEW,VIEW_ITEMS.iter().position(|item|item.label=="Mixer").expect("Mixer menu entry"))).key("F9").mark(Mark::Check(s.shown(Win::Mixer))),
+        PItem::new("Show Mixer window",Cmd::MainMenu(VIEW,VIEW_ITEMS.iter().position(|item|item.label=="Mixer").expect("Mixer menu entry"))).key("F9").mark(Mark::Check(s.shown(Win::Mixer))),
         switch("Edit", Switch::Edit, s.bar.editing),
         switch("Separators", Switch::Separators, o.separators),
         switch("Flat buttons", Switch::Flat, o.flat),
@@ -1247,12 +1336,22 @@ pub fn toolbar_items(s: &State) -> Vec<crate::playlist::PItem> {
         // A command: always the dim mark (§1).
         switch("Hide", Switch::Hide, false).key("Ctrl+F11"),
     ];
+    if crate::workspace_visibility::shown(super::toolbar::AUTO_HIDE_VISIBILITY) {
+        items.push(switch(super::toolbar::AUTO_HIDE_LABEL, Switch::AutoHide, o.auto_hide));
+    }
     if o.hint_bar && crate::workspace_visibility::shown("visible_hint") {
         let label = if s.bar.floating_hint.is_some() { "Dock hint bar" } else { "Float hint bar" };
         items.push(PItem::new(label, Cmd::Toolbar(Switch::FloatHint)));
+        if s.bar.floating_hint.is_none() && !s.bar.editing {
+            items.push(PItem::new("Move hint bar in toolbar", Cmd::Toolbar(Switch::Edit)));
+        }
         items.push(PItem::sub("Hint text size", [9,11,13,16,20,24].into_iter().map(|size|
             PItem::new(format!("{size} px"), Cmd::Toolbar(Switch::HintText(size)))
                 .mark(Mark::Radio(s.bar.hint_font_size() == size))).collect()));
+    }
+    if s.ml_smooth {
+        let label = super::smooth_bar::CUSTOM;
+        items.insert(3, switch(label, Switch::SmoothLayout, super::smooth_bar::enabled(label)));
     }
     items.push(PItem::sub("Layout presets",preset_items(s)));
     items

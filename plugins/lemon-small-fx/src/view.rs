@@ -57,6 +57,8 @@ pub enum Target {
     Knob(String),
     /// As a knob, the drag over the fader's travel (px).
     Fader(String, f32),
+    /// Horizontal relative drag or wheel on an editor-drawn parameter.
+    Horizontal(String, f32),
     /// One position of a selector (click picks it).
     Choice(String, i32),
     /// The wordmark (the About menu).
@@ -67,7 +69,7 @@ impl Target {
     /// The setting's id ("" for the wordmark).
     pub fn id(&self) -> &str {
         match self {
-            Target::Knob(id) | Target::Fader(id, _) | Target::Choice(id, _) => id,
+            Target::Knob(id) | Target::Fader(id, _) | Target::Horizontal(id, _) | Target::Choice(id, _) => id,
             Target::Logo => "",
         }
     }
@@ -82,6 +84,7 @@ pub struct Hit {
 /// The pointer and the pressed control.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ViewState {
+    pub advanced: bool,
     pub mouse: Option<(f32, f32)>,
     pub pressed: Option<Target>,
 }
@@ -105,6 +108,107 @@ impl Ui<'_> {
     }
 }
 
+pub fn mode_tab(spec: &Spec) -> Option<Rect> {
+    match spec.name {
+        "ML Chorus" => Some(Rect::new(321.,251.,165.,26.)),
+        "ML Multiband Delay" => Some(Rect::new(14.,646.,165.,26.)),
+        _ => None,
+    }
+}
+pub fn draw_mode(c:&mut Canvas, rect:Rect, advanced:bool) {
+    for (i,label) in ["Normal","Advanced"].iter().enumerate() {
+        let r=Rect::new(rect.x+i as f32*rect.w*0.5,rect.y,rect.w*0.5,rect.h);
+        lemon::editor_mode_tab(c, r, label, (i == 1) == advanced);
+    }
+}
+pub fn normal(spec:&Spec,c:&mut Canvas,t:&Palette,m:&dyn Model,st:&ViewState)->Vec<Hit>{
+    c.begin_frame(None);
+    c.clear(plug::BG);
+    let mut ui=Ui{c,t,m,st,hits:Vec::new()};
+    let chorus=spec.name=="ML Chorus";
+    let groups:&[(&str,&[(&str,&str)])]=if chorus {
+        &[("CHORUS",&[("depth","Depth"),("speed1","Rate"),("stereo","Stereo"),("delay","Delay")])]
+    }else{
+        &[("BALANCE",&[("low_level","Low"),("mid_level","Mid"),("high_level","High"),("mix","Mix")]),
+          ("FEEDBACK",&[("low_feedback","Low"),("mid_feedback","Mid"),("high_feedback","High")])]
+    };
+    for (row,(name,knobs)) in groups.iter().enumerate(){
+        let y=if chorus { 12. } else { 32.+row as f32*225. };
+        let width=spec.size.0 as f32-24.;
+        lemon::plug_panel(ui.c,Rect::new(12.,y,width,if chorus{174.}else{200.}));
+        ui.c.text(Font::new(14).bold(),26.,y+12.,brand::MAIN,name);
+        for (i,(id,label)) in knobs.iter().enumerate() {
+            let x=12.+width*(i as f32+0.5)/knobs.len() as f32;
+            knob(&mut ui,id,x,y+92.,27.,label,false,m.norm(id));
+            ui.c.text_center(VALUE,Rect::new(x-52.,y+144.,104.,20.),plug::DIM,&m.text(id));
+        }
+    }
+    if os_plugkit::visibility::stock_signal_visuals() {
+        if chorus {
+            chorus_sweep(ui.c, m);
+        } else {
+            delay_taps(ui.c, m);
+        }
+    }
+    if chorus {
+        if os_plugkit::visibility::stock_dsp_controls() {
+            choices(&mut ui, "mode", 220.0, 250.0, 0, crate::chorus::MODES);
+        }
+        logo_at(&mut ui, spec, Mark { x: 14.0, y: 264.0, anchor: 0.0, stacked: false });
+    } else {
+        logo(&mut ui, spec);
+    }
+    ui.hits
+}
+
+fn chorus_sweep(c: &mut Canvas, m: &dyn Model) {
+    use os_engine::effects::chorus::{self, STEREO, WAVE};
+    let panel = Rect::new(12.0, 193.0, 478.0, 50.0);
+    lemon::plug_well(c, panel, 7.0);
+    c.text(LABEL, panel.x + 12.0, panel.y + 7.0, plug::DIM, "LFO 1 delay sweep");
+    let plot = Rect::new(panel.x + 13.0, panel.y + 23.0, panel.w - 26.0, 21.0);
+    let depth = m.norm("depth") * plot.h * 0.46;
+    let phase = chorus::stereo(chorus::position(STEREO, m.plain("stereo") as i32)) as usize;
+    let wave = chorus::shape(chorus::position(WAVE[0], m.plain("wave1") as i32));
+    let table = &chorus::tables()[wave];
+    let vintage = m.plain("mode") > 0.5;
+    let phase = if vintage { (m.norm("stereo") * 2048.0) as usize } else { phase };
+    for (shift, ink) in [(0, brand::MAIN), (phase, Color::rgb(0xd9a7ef))] {
+        let line: [_; 65] = std::array::from_fn(|i| {
+            let t = i as f32 / 64.0;
+            let index = (i * table.len() / 64).wrapping_add(shift) % table.len();
+            let value = if vintage {
+                1.0 - (index as f32 * 4.0 / table.len() as f32 - 2.0).abs()
+            } else {
+                table[index] as f32 / 16383.0 - 1.0
+            };
+            (plot.x + plot.w * t, plot.cy() - depth * value)
+        });
+        c.polyline(&line, 1.25, ink);
+    }
+    c.text(LABEL, panel.right() - 38.0, panel.y + 7.0, brand::MAIN, "L");
+    c.text(LABEL, panel.right() - 21.0, panel.y + 7.0, Color::rgb(0xd9a7ef), "R");
+}
+
+fn delay_taps(c: &mut Canvas, m: &dyn Model) {
+    let panel = Rect::new(12.0, 473.0, 736.0, 148.0);
+    lemon::plug_well(c, panel, 7.0);
+    c.text(HEADING, panel.x + 15.0, panel.y + 11.0, plug::DIM, "Delay times");
+    for (i, (name, id, ink)) in [
+        ("Low", "low_time", brand::MAIN),
+        ("Mid", "mid_time", Color::rgb(0xab9df2)),
+        ("High", "high_time", Color::rgb(0x74d9bb)),
+    ].into_iter().enumerate() {
+        let y = panel.y + 43.0 + i as f32 * 30.0;
+        c.text(LABEL, panel.x + 15.0, y - 5.0, ink, name);
+        c.text_center(VALUE, Rect::new(panel.right() - 108.0, y - 7.0, 94.0, 16.0), plug::DIM, &m.text(id));
+        let rail = Rect::new(panel.x + 70.0, y, panel.w - 197.0, 5.0);
+        c.fill_rrect(rail, 2.0, plug::TRACK);
+        let x = rail.x + rail.w * m.norm(id);
+        c.fill_rrect(Rect::new(rail.x, rail.y, x - rail.x, rail.h), 2.0, ink.with_alpha(100));
+        c.fill_circle(x, rail.cy(), 4.0, ink);
+    }
+}
 /// The settings shown (the first `n` of `MAX`).
 pub fn values(spec: &Spec, m: &dyn Model) -> [i32; MAX] {
     std::array::from_fn(|k| spec.settings.get(k).map_or(0, |s| m.plain(s.id).round() as i32))
@@ -128,7 +232,16 @@ pub fn paint(spec: &Spec, c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewS
             continue;
         }
         match *control {
-            Control::Knob { id, cx, cy, r, caption, bipolar } => knob(&mut ui, id, cx, cy, r, caption, bipolar),
+            Control::Knob { id, cx, cy, r, caption, bipolar } => {
+                knob(&mut ui, id, cx, cy, r, caption, bipolar, m.norm(id));
+            }
+            Control::CenteredKnob { id, cx, cy, r, caption } => {
+                let position = spec.index(id).map_or_else(|| m.norm(id), |k| {
+                    let setting = &spec.settings[k];
+                    centered_knob_position(setting.range, setting.start, m.plain(id))
+                });
+                knob(&mut ui, id, cx, cy, r, caption, true, position);
+            }
             Control::Choice { id, x, top, names } => {
                 let min = spec.index(id).map_or(0, |k| spec.settings[k].range.0);
                 choices(&mut ui, id, x, top, min, names);
@@ -186,11 +299,27 @@ fn heading(ui: &mut Ui, x0: f32, x1: f32, y: f32, s: &str) {
 }
 
 /// A pith dial of radius `r` (hit area 3 px around it), caption (or the value text) under it.
-fn knob(ui: &mut Ui, id: &str, cx: f32, cy: f32, r: f32, cap: &str, bipolar: bool) {
+/// Map each half of a bipolar dial independently. Only the displayed angle
+/// changes; the host and DSP continue to use the original linear parameter.
+fn centered_knob_position(range: (i32, i32), center: i32, value: f32) -> f32 {
+    let (min, max) = (range.0 as f32, range.1 as f32);
+    let center = center as f32;
+    if !(min < center && center < max) {
+        return if min < max { ((value - min) / (max - min)).clamp(0.0, 1.0) } else { 0.5 };
+    }
+    let value = value.clamp(min, max);
+    if value <= center {
+        0.5 * (value - min) / (center - min)
+    } else {
+        0.5 + 0.5 * (value - center) / (max - center)
+    }
+}
+
+fn knob(ui: &mut Ui, id: &str, cx: f32, cy: f32, r: f32, cap: &str, bipolar: bool, position: f32) {
     let target = Target::Knob(id.into());
     let hr = Rect::new(cx - r - 3.0, cy - r - 3.0, 2.0 * r + 6.0, 2.0 * r + 6.0);
     let st = ui.state(hr, &target);
-    lemon::dial(ui.c, cx, cy, r, if r > SMALL { 3.2 } else { 2.8 }, ui.m.norm(id), bipolar, brand::MAIN, st);
+    lemon::dial(ui.c, cx, cy, r, if r > SMALL { 3.2 } else { 2.8 }, position, bipolar, brand::MAIN, st);
     if cap.is_empty() {
         let lh = ui.c.line_height(LABEL);
         let text = ui.m.text(id);
@@ -296,7 +425,11 @@ fn tile(ui: &mut Ui, id: &str, r: Rect, caption: &str) {
 /// The wordmark (as Lemon Delay's): the lemon mark and "ML" in lemon beside the effect's name in large grey
 /// capitals, or LEMON over the name (`stacked`), placed by the spec's [`Mark`]; returns where it is.
 fn logo(ui: &mut Ui, spec: &Spec) -> Rect {
-    let Mark { x, y, anchor, stacked } = spec.mark;
+    logo_at(ui, spec, Mark { ..spec.mark })
+}
+
+fn logo_at(ui: &mut Ui, spec: &Spec, mark: Mark) -> Rect {
+    let Mark { x, y, anchor, stacked } = mark;
     let ws = lemon::spaced_width(ui.c, MARK_SMALL, "ML", 2.5);
     let (lh_b, lh_s) = (ui.c.line_height(MARK_BIG), ui.c.line_height(MARK_SMALL));
     if stacked {
@@ -355,7 +488,12 @@ pub fn transfer(c: &mut Canvas, r: Rect, x_max: f32, y_max: f32, f: impl Fn(f32)
             (cx + x / x_max * hw, cy - y / y_max * hh)
         })
         .collect();
-    c.polyline(&pts, 1.5, brand::MAIN);
+    let mut area = Vec::with_capacity(pts.len() + 2);
+    area.push((cx - hw, cy));
+    area.extend_from_slice(&pts);
+    area.push((cx + hw, cy));
+    c.fill_polygon(&area, brand::MAIN.with_alpha(36));
+    c.polyline(&pts, 2.0, brand::MAIN);
 }
 
 /// Two output meters side by side (L and R) for `left` and `right` as levels: a slim bar from the bottom of its slot
@@ -376,7 +514,8 @@ pub fn level_bars(c: &mut Canvas, r: Rect, left: f32, right: f32, top: f32) {
         let h = ((y1 - y0) * (v.abs() / top).clamp(0.0, 1.0)).round();
         if h > 0.0 {
             let col = if v < 0.0 { plug::FAINT } else { brand::MAIN };
-            c.fill_rrect(Rect::span(x, x + BAR, y1 - h, y1), 3.0, col);
+            c.fill_rect_gradient(Rect::span(x, x + BAR, y1 - h, y1),
+                col.mix(brand::TEXT, 0.24), col.shade(-0.38), 3.0);
         }
         c.text_center(LABEL, Rect::new(x - 8.0, y1 + 4.0, BAR + 16.0, lh), plug::DIM, name);
     }

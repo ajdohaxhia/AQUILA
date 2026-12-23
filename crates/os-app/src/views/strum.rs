@@ -18,7 +18,7 @@ use crate::strum::{Act, Knob};
 pub const SIZE: (f32, f32) = (312.0, 219.0);
 
 pub fn rect(s: &State) -> Rect {
-    Rect::new(s.strum.pos.0, s.strum.pos.1, SIZE.0, SIZE.1)
+    Rect::new(s.strum.pos.0, super::workspace_window_y(s, s.strum.pos.1), SIZE.0, SIZE.1)
 }
 
 pub fn bounds(s: &State) -> Rect {

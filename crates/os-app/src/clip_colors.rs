@@ -71,6 +71,20 @@ fn clock() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos() as u64)
 }
 
+/// Match the extrema of the six possible default hue sectors. Inherited
+/// channel colours have no separate "automatic" flag in existing projects.
+pub(crate) fn default_audio_color(color: Rgb) -> bool {
+    static RANGE: std::sync::LazyLock<([u8; 3], [u8; 3])> = std::sync::LazyLock::new(|| {
+        let c = stored(hsl(0., OFF.0, OFF.1));
+        let d = stored(hsl(180., OFF.0, OFF.1));
+        ([d.r,c.g,c.b],[c.r,d.g,d.b])
+    });
+    let rgb = [color.r,color.g,color.b];
+    let (lo, hi) = *RANGE;
+    (0..3).all(|i| (lo[i]..=hi[i]).contains(&rgb[i]))
+        && (0..3).any(|i| rgb[i]==lo[i]) && (0..3).any(|i| rgb[i]==hi[i])
+}
+
 /// The seed's bits mixed (as `patterns::random_color` does).
 fn hash(seed: u64) -> u64 {
     let mut x = seed ^ 0x9e37_79b9_7f4a_7c15;

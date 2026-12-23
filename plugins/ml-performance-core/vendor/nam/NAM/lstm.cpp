@@ -59,12 +59,14 @@ void nam::lstm::LSTMCell::process_(const Eigen::Ref<const Eigen::VectorXf>& x)
   }
   else
   {
-    for (auto i = 0; i < hidden_size; i++)
-      this->_c[i] = activations::sigmoid(this->_ifgo[i + f_offset]) * this->_c[i]
-                    + activations::sigmoid(this->_ifgo[i + i_offset]) * tanhf(this->_ifgo[i + g_offset]);
-
-    for (int i = 0; i < hidden_size; i++)
-      this->_xh[i + h_offset] = activations::sigmoid(this->_ifgo[i + o_offset]) * tanhf(this->_c[i]);
+    // Each gate uses a contiguous slice of the existing scratch vector.
+    const auto input_gate = this->_ifgo.segment(i_offset, hidden_size).array();
+    const auto forget_gate = this->_ifgo.segment(f_offset, hidden_size).array();
+    const auto candidate = this->_ifgo.segment(g_offset, hidden_size).array();
+    const auto output_gate = this->_ifgo.segment(o_offset, hidden_size).array();
+    auto cell = this->_c.array();
+    cell = cell / (1.0f + (-forget_gate).exp()) + candidate.tanh() / (1.0f + (-input_gate).exp());
+    this->_xh.segment(h_offset, hidden_size).array() = cell.tanh() / (1.0f + (-output_gate).exp());
   }
 }
 

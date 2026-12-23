@@ -23,6 +23,7 @@ pub enum Form {
     Export(Box<crate::export_form::ExportForm>),
     /// Import MIDI data (`crate::midi_file`).
     Midi(Box<crate::midi_file::MidiForm>),
+    Merge(Box<crate::project_merge::Form>),
 }
 
 /// The parts of a form that take clicks (`dialog::DHit::Form`); Cancel and the caption's × are the dialog's own.
@@ -47,6 +48,7 @@ pub enum FHit {
     Seg(u8, u8),
     Tile(u8),
     ExportAdvanced(bool),
+    Merge(crate::project_merge::Hit),
 }
 
 /// Rename project (spec: ui/data-folder.md §6): the project's name; Rename data folder, with the folder's name; Use
@@ -118,6 +120,13 @@ impl App {
 
     /// A click on a part of the top form; `Some` closes it with that answer.
     pub(crate) fn form_click(&mut self, h: FHit) -> Option<Reply> {
+        if let Some(Form::Merge(form)) = top(self) {
+            return match h {
+                FHit::Main if form.ready() => Some(Reply::Button(Answer::Ok)),
+                FHit::Merge(hit) => { crate::project_merge::click(self, hit); None }
+                _ => None,
+            };
+        }
         if matches!(top(self), Some(Form::Save(_))) {
             return self.save_form_click(h);
         }
@@ -144,7 +153,7 @@ impl App {
                     f.focus = 0;
                 }
             }
-            FHit::Check(_) | FHit::Skip | FHit::Auto | FHit::Folder | FHit::Combo(_) | FHit::Item(_) | FHit::Fold | FHit::Shut | FHit::Seg(..) | FHit::Tile(_) | FHit::ExportAdvanced(_) => {}
+            FHit::Check(_) | FHit::Skip | FHit::Auto | FHit::Folder | FHit::Combo(_) | FHit::Item(_) | FHit::Fold | FHit::Shut | FHit::Seg(..) | FHit::Tile(_) | FHit::ExportAdvanced(_) | FHit::Merge(_) => {}
             FHit::Main => return self.form_accept(),
         }
         self.invalidate();
@@ -166,6 +175,9 @@ impl App {
     /// A key while a form is on top; `Some` closes it with that answer.
     pub(crate) fn form_key(&mut self, key: &Key, ctrl: bool, alt: bool) -> Option<Reply> {
         let shift = self.shift;
+        if matches!(top(self), Some(Form::Merge(_))) {
+            return crate::project_merge::key(self, key);
+        }
         if matches!(top(self), Some(Form::Save(_))) {
             return self.save_form_key(key, ctrl, alt);
         }
@@ -203,6 +215,7 @@ impl App {
             Form::Save(f) => self.save_form_closed(*f, reply),
             Form::Export(f) => self.export_form_closed(*f, reply),
             Form::Midi(f) => self.midi_form_closed(*f, reply),
+            Form::Merge(f) => crate::project_merge::accept(self, *f, reply),
             Form::Rename(f) => {
                 if reply != Reply::Button(Answer::Ok) {
                     return;

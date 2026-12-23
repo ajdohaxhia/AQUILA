@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=ML Studio
+GenericName=Digital Audio Workstation
+Comment=Pattern-based music production
+Exec=ml-studio %f
+Icon=ml-studio
+Terminal=false
+Categories=AudioVideo;Audio;Midi;Music;
+StartupWMClass=ml-studio
+Keywords=DAW;music;audio;sequencer;
+MimeType=application/x-mlstudio-project;

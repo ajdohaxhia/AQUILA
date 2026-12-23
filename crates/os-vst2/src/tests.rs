@@ -20,6 +20,25 @@ fn gain() -> (Arc<Module>, Plugin) {
     (m, p)
 }
 
+#[test]
+fn midi_ports_forward_vst2_output_with_channel_and_chunk_offset() {
+    use os_engine::instrument::MidiEvent;
+    let (_module, mut plugin) = synth();
+    assert!(plugin.activate(48_000));
+    let event = MidiEvent { offset: 131, bytes: [0xb2, 1, 96] };
+    plugin.set_midi_output(true);
+    plugin.route_midi(event);
+    plugin.automate(128, 0, 0.5);
+    plugin.process(48_000, &mut [0.; 256], &mut [0.; 256]);
+    let mut output = Vec::new();
+    plugin.take_midi_output(&mut |event| output.push(event));
+    assert_eq!(output, [event]);
+    plugin.set_midi_output(false);
+    plugin.route_midi(event);
+    plugin.process(48_000, &mut [0.; 256], &mut [0.; 256]);
+    plugin.take_midi_output(&mut |_| panic!("unexpected MIDI output while port is off"));
+}
+
 fn synth() -> (Arc<Module>, Plugin) {
     let m = module(mock::synth_main, "Mock Synth.dll");
     let p = Plugin::new(&m, &id_text(SYNTH_ID)).expect("create");
@@ -575,3 +594,26 @@ fn mpe_member_channels_and_reset_are_preserved() {
         assert!(blocks.load(Ordering::Acquire) > 0);
         assert_eq!(shared.lock().unwrap().stopped(), None);
     }
+
+#[test]
+fn multiple_instrument_outputs_sum_and_split_across_render_chunks() {
+    let (_module, mut plugin) = synth();
+    unsafe {(*plugin.inst.effect).num_outputs=5;}
+    plugin.setup_buffers();
+    assert!(plugin.activate(48000));
+    plugin.note_on(3,60,1.);
+    let n=MAX_FRAMES as usize+17;
+    let (mut l,mut r)=(vec![0.;n],vec![0.;n]);
+    plugin.process(48000,&mut l,&mut r);
+    let summed=l[4];
+    assert!(summed>0. && l==r && l[2]==0. && l[n-1]==summed);
+    plugin.set_split_outputs(true);
+    plugin.process(48000,&mut l,&mut r);
+    assert_eq!(plugin.extra_outputs(),2);
+    assert!((l[n-1]*3.-summed).abs()<1e-5);
+    for port in 0..2 {
+        assert!(plugin.extra_output(port,&mut l,&mut r));
+        assert_eq!(l,r);
+        assert!((r[n-1]*3.-summed).abs()<1e-5);
+    }
+}

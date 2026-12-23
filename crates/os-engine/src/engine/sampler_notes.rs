@@ -1,4 +1,4 @@
-//! Note generation for the sampler Misc page, on the same tick clock as the Piano Roll.
+//! Note generation for the instrument Misc page, on the same tick clock as the Piano Roll.
 use super::Trigger;
 use crate::{laws, NoteLevels};
 use os_model::{Arpeggio, ChannelMisc, Echo, Tracking};
@@ -93,6 +93,10 @@ pub(super) struct Arp {
 }
 
 impl Arp {
+    pub fn notes_mut(&mut self) -> impl Iterator<Item = &mut Trigger> {
+        self.held.iter_mut().map(|held| &mut held.note)
+    }
+
     pub fn active(&self) -> bool { !self.held.is_empty() }
 
     pub fn add(&mut self, note: Trigger, now: u64, duration: Option<u64>, live: bool) {

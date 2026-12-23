@@ -25,8 +25,11 @@ use os_hostlink::PageIcon;
 use os_ui::tabler as tb;
 use os_ui::{Canvas, Color, Font, Rect};
 
+mod stock;
 #[cfg(windows)]
 mod win32;
+#[cfg(windows)]
+pub(crate) use win32::{active_editor_input, promote_editor_timer};
 #[cfg(windows)]
 pub use win32::{clicked_strip,chop_placement,prepare_embedded,embedded_exposed,default_position, first_position, focus_main, lift_hide, lift_show, stack, take_exposed, take_keys, take_link, take_state_links, FrameWindow};
 
@@ -64,6 +67,8 @@ pub fn moved_to(p: (i32, i32), from: [i32; 4], to: [i32; 4], keep: (i32, i32)) -
 /// A message a Lemon plugin's editor sent to its frame (host link, plugin -> host).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LinkMsg {
+    SidechainMenu(i32, i32),
+    SidechainStep(i32),
     StateEdit(usize),
     SampleFit(isize),
     BrowseSample,
@@ -102,6 +107,11 @@ pub fn take_link() -> Vec<(isize, LinkMsg)> {
                     LinkMsg::Note(k, v, on)
                 }
                 os_hostlink::Cmd::Automate => LinkMsg::Automate(arg.max(0) as usize),
+                os_hostlink::Cmd::SidechainMenu => {
+                    let (x, y) = os_hostlink::unpack_screen_point(arg);
+                    LinkMsg::SidechainMenu(x, y)
+                }
+                os_hostlink::Cmd::SidechainStep => LinkMsg::SidechainStep(arg.signum() as i32),
                 os_hostlink::Cmd::Audio => LinkMsg::Audio(arg != 0),
                 os_hostlink::Cmd::StateEdit => LinkMsg::StateEdit(arg as usize),
                 os_hostlink::Cmd::SampleFit => LinkMsg::SampleFit(arg),
@@ -125,58 +135,83 @@ const PRESETS_W: f32 = 80.0;
 const MIN_FRAME_W: f32 = 180.0;
 const DETACH_SPACE: f32 = 23.0;
 pub(crate) const DETACH_VISIBILITY: &str = "visible_plugin-window-detach";
+pub(crate) const ROUNDED_VISIBILITY: &str = "visible_rounded-plugin-windows";
+pub(crate) const STOCK_SIGNAL_VISIBILITY: &str = lemon_small_fx::STOCK_SIGNAL_VISUALS;
 pub(crate) const SAMPLER_TRACK_MENU_VISIBILITY: &str = "visible_sampler-track-menu";
 pub(crate) const SAMPLER_TRACK_DRAG: &str = "sampler_track_drag";
 
+fn themed_frame(p: &os_theme::Palette) -> bool {
+    p.style.fl_aero || p.style.ml_smooth || p.style.ml_clear || p.style.neon_3036
+}
+
 fn c_frame() -> Color {
-    os_theme::current().s(0x25292b)
+    let p = os_theme::current();
+    if p.style.neon_3036 { p.window_title_float } else if themed_frame(&p) { p.window_title } else { p.s(0x25292b) }
 }
 fn c_outline() -> Color {
-    os_theme::current().s(0x191d1f)
+    let p = os_theme::current();
+    if themed_frame(&p) { p.window_border } else { p.s(0x191d1f) }
 }
 fn c_top_light() -> Color {
-    os_theme::current().s(0x2b2f31)
+    let p = os_theme::current();
+    if themed_frame(&p) { p.window_title_hi } else { p.s(0x2b2f31) }
 }
 fn c_editor_line() -> Color {
-    os_theme::current().s(0x13191d)
+    let p = os_theme::current();
+    if themed_frame(&p) { p.window_border } else { p.s(0x13191d) }
 }
 fn c_presets() -> Color {
-    os_theme::current().s(0x1d2123)
+    let p = os_theme::current();
+    if themed_frame(&p) { p.sunken } else { p.s(0x1d2123) }
 }
 fn c_arrow() -> Color {
-    os_theme::current().tx(0xc2c8cc)
+    let p = os_theme::current();
+    if themed_frame(&p) { p.glyph_dim } else { p.tx(0xc2c8cc) }
 }
 fn c_gear_on() -> Color {
-    os_theme::current().a(0x8eff7e)
+    let p = os_theme::current();
+    if themed_frame(&p) { p.knob_ring } else { p.a(0x8eff7e) }
 }
 fn c_strip() -> Color {
-    os_theme::current().s(0x1b1d1e)
+    let p = os_theme::current();
+    if themed_frame(&p) { p.window_body } else { p.s(0x1b1d1e) }
 }
 fn c_strip_line() -> Color {
-    os_theme::current().s(0x151718)
+    let p = os_theme::current();
+    if themed_frame(&p) { p.splitter_dark } else { p.s(0x151718) }
 }
 fn c_body() -> Color {
-    os_theme::current().s(0x202324)
+    let p = os_theme::current();
+    if themed_frame(&p) { p.workspace } else { p.s(0x202324) }
 }
 fn c_text() -> Color {
-    os_theme::current().tx(0xd4dade)
+    let p = os_theme::current();
+    if themed_frame(&p) { p.text } else { p.tx(0xd4dade) }
 }
 fn c_grey() -> Color {
-    os_theme::current().tx(0x8c9296)
+    let p = os_theme::current();
+    if themed_frame(&p) { p.text_dim } else { p.tx(0x8c9296) }
 }
 fn c_icon() -> Color {
-    os_theme::current().tx(0xd4dade)
+    let p = os_theme::current();
+    if themed_frame(&p) { p.glyph } else { p.tx(0xd4dade) }
 }
 fn c_green() -> Color {
-    os_theme::current().a(0x47f49a)
+    let p = os_theme::current();
+    if themed_frame(&p) { p.indicator_on } else { p.a(0x47f49a) }
 }
 fn c_caption() -> Color {
-    os_theme::current().tx(0x9fb4c8)
+    let p = os_theme::current();
+    if themed_frame(&p) { p.text_dim } else { p.tx(0x9fb4c8) }
 }
 
 /// Channel values the strip shows (pushed by the app).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ChannelInfo {
+    pub named_midi: Option<[String; 2]>,
+    /// Selected sidechain source and source count. Zero represents Off.
+    pub quick_sidechain: Option<(u16, u16)>,
+    pub midi: Option<os_model::PluginMidiPorts>,
     pub name: String,
     /// "Insert 3" / "Master".
     pub target: String,
@@ -200,6 +235,8 @@ pub struct ChannelInfo {
 /// What the user did in the frame, for the app to apply to the channel.
 #[derive(Clone, Debug, PartialEq)]
 pub enum FrameEvent {
+    OpenExternalEditor,
+    Modulation(crate::plugin_modulation::Command),
     Close,
     Detach(bool),
     /// The user picked page `n` of the plugin (a tab left of the Misc tab).
@@ -236,6 +273,9 @@ pub enum FrameEvent {
     /// A Misc tab list (chord list, number box values) or knob menu: the app opens it at this screen point.
     MiscMenu(crate::misc_page::M, i32, i32),
     SidechainMenu(i32,i32),
+    NamedMidi(bool, i32, i32),
+    MidiPort(bool, i32, i32),
+    RoutingValue(RoutingControl, i32),
     /// A strip knob was right-clicked: the app opens its menu (Reset first) at this screen point.
     KnobMenu(Knob, i32, i32),
     /// A Misc tab keyboard key: key, velocity, pressed.
@@ -289,6 +329,21 @@ const BOX_DRAG: f32 = 10.0;
 /// The RANGE box's limit, semitones.
 const RANGE_MAX: i32 = 48;
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RoutingControl {
+    Midi(bool),
+    Sidechain,
+}
+
+struct RoutingDrag {
+    control: RoutingControl,
+    origin: (f32, f32),
+    menu: (i32, i32),
+    from: i32,
+    to: i32,
+    moved: bool,
+}
+
 struct TrackStep {
     origin: (f32, f32),
     from: u16,
@@ -297,7 +352,17 @@ struct TrackStep {
 }
 
 struct State {
+    generic_parameters:bool,
+    external_editor: bool,
+    modulation: Option<crate::plugin_modulation::View>,
+    modulation_requested: bool,
+    modulation_drag: Option<ModulationDrag>,
     info: ChannelInfo,
+    stock: Option<stock::Strip>,
+    light: crate::prefs::NeonLight,
+    rim_level: u8,
+    frame_palette: std::sync::Arc<os_theme::Palette>,
+    corner_radius: f32,
     strip: bool,
     /// The plugin's page tabs, left to right (a plain plugin: the plug).
     pages: Vec<PageIcon>,
@@ -320,6 +385,7 @@ struct State {
     /// The editor's smallest size when the frame's edges may resize it (a resizable Lemon plugin, as Tesla).
     wave_zoom: bool,
     resize_min: Option<(f32, f32)>,
+    pub(crate) proportional_resize: bool,
     /// An edge drag in progress.
     sizing: Option<Sizing>,
     /// Maximized (the button, or a double-click on the title bar): where the frame was (screen px) and the editor's
@@ -332,6 +398,7 @@ struct State {
     track_drag: Option<(i32,i32,f32,f32,f32,f32,bool)>,
     sampler_track: bool,
     track_step: Option<TrackStep>,
+    routing_drag: Option<RoutingDrag>,
     drag: Option<(Knob, f32, f32)>,
     /// Title-bar move in progress: cursor and window position (screen px) at the press. Done by hand: the system's
     /// move loop (HTCAPTION) blocks the UI thread, which would freeze all drawing while a window moves.
@@ -355,12 +422,46 @@ struct State {
     clip_key: Option<Vec<i32>>,
 }
 
+fn dial_command(part:crate::plugin_modulation::Part,index:usize,delta:i8)->crate::plugin_modulation::Command{
+    use crate::plugin_modulation::{Command,Part};
+    match part {
+        Part::Rate(_)=>Command::Rate(index,delta),
+        Part::Depth(_)=>Command::Depth(index,delta),
+        Part::Control(_)=>Command::Control(index,delta),
+        _=>unreachable!(),
+    }
+}
+
+enum ModulationDrag {
+    Dial {part:crate::plugin_modulation::Part, start:f32, original:os_model::modulation::Source, delta:i8},
+    Amount { route: usize, start: f32, original: f64 },
+    Source { index: usize, target: Option<u16> },
+    Button(crate::plugin_modulation::Part),
+    Points { source: usize, points: [f64; 16], last: usize },
+}
+
+
 impl State {
-    /// A new frame's state: strip shown, the plug tab, no hint or preset.
+    fn for_window(info: ChannelInfo, editor: (f32, f32), detached: bool) -> Self {
+        Self { strip: !crate::prefs::check(&crate::prefs::HIDE_PLUGIN_TOOLBAR), ..Self::new(info, editor, detached) }
+    }
+
+    /// The editor frame with its settings strip collapsed, independent of the profile.
     fn new(info: ChannelInfo, editor: (f32, f32), detached: bool) -> State {
+        let frame_palette = os_theme::current();
         State {
+            generic_parameters:false,
+            external_editor: false,
+            modulation: None,
+            modulation_requested: false,
+            modulation_drag: None,
             info,
-            strip: true,
+            stock: None,
+            light: crate::prefs::NeonLight::for_theme(os_theme::current().style.neon_3036),
+            rim_level: crate::synthwave::wrapper_level(),
+            corner_radius: corner_radius(&frame_palette),
+            frame_palette,
+            strip: false,
             pages: vec![PageIcon::Plugin],
             page: 0,
             misc: false,
@@ -372,6 +473,7 @@ impl State {
             editor,
             wave_zoom: false,
             resize_min: None,
+            proportional_resize: false,
             sizing: None,
             maxed: None,
             maxed_at_press: None,
@@ -379,6 +481,7 @@ impl State {
             track_drag: None,
             sampler_track: false,
             track_step: None,
+            routing_drag: None,
             drag: None,
             moving: None,
             armed: None,
@@ -401,9 +504,67 @@ impl State {
         self.clip_key = None;
     }
 
+    fn set_modulation(&mut self,mut view:Option<crate::plugin_modulation::View>)->bool {
+        if let (Some(old),Some(new))=(&self.modulation,&mut view) {
+            if old.data==new.data {new.picker=old.picker;}
+        }
+        if self.modulation_drag.is_some()||self.modulation==view{return false;}
+        self.modulation=view;true
+    }
+    fn modulation_toggle(&self) -> Option<Rect> {
+        if self.strip { self.routing_strip().modulation() } else { None }
+    }
+    fn modulation_shown(&self) -> bool {
+        self.strip && self.modulation_requested && self.modulation.as_ref().is_some_and(|view| view.data.shown)
+    }
+    fn modulation_size(&self)->Option<(f32,f32)> {
+        let view = self.modulation.as_ref().filter(|_| self.modulation_shown())?;
+        Some(crate::plugin_modulation::panel_size(view, self.shown()))
+    }
+    fn base_area_y(&self) -> f32 {
+        TITLE_H + if self.strip { STRIP_H } else { 0. }
+            + if self.info.named_midi.is_some() { 28. } else { 0. } + 1.
+    }
+    fn named_rect(&self, out: bool) -> Rect {
+        let half = (self.size().0 - 2. * BORDER - 6.) * 0.5;
+        let width = if self.info.named_midi.as_ref().is_some_and(|s| s[1].is_empty()) { 2. * half } else { half };
+        Rect::new(BORDER + 3. + if out { half } else { 0. }, self.base_area_y() - 26., width - 3., 22.)
+    }
+    fn area_x(&self) -> f32 {
+        BORDER + self.modulation.as_ref().filter(|view| view.data.dock == os_model::modulation::Dock::Left)
+            .and_then(|_| self.modulation_size()).map_or(0., |(width, _)| width + 6.)
+    }
+    fn modulation_rect(&self)->Option<Rect>{
+        let view=self.modulation.as_ref().filter(|v|v.data.shown)?;let (w,h)=self.modulation_size()?;
+        let (ew,eh)=self.shown();
+        let (x,y)=match view.data.dock{
+            os_model::modulation::Dock::Top=>(BORDER,self.base_area_y()),
+            os_model::modulation::Dock::Bottom=>(BORDER,self.base_area_y()+eh+self.stock_height()+6.),
+            os_model::modulation::Dock::Left=>(BORDER,self.base_area_y()),
+            os_model::modulation::Dock::Right=>(BORDER+ew+6.,self.base_area_y()),
+        };Some(Rect::new(x,y,w,h))
+    }
+    fn modulation_part(&self,x:f32,y:f32)->Option<crate::plugin_modulation::Part>{
+        crate::plugin_modulation::part_at(self.modulation.as_ref()?,self.modulation_rect()?,x,y)
+    }
+    fn modulation_event(&mut self,command:crate::plugin_modulation::Command){self.events.push(FrameEvent::Modulation(command));os_clap::wake();}
+
     fn set_info(&mut self, info: ChannelInfo) -> bool {
         let show_detach = crate::workspace_visibility::shown(DETACH_VISIBILITY);
-        let visibility_changed = self.show_detach != show_detach;
+        let palette=os_theme::current();
+        let radius = corner_radius(&palette);
+        let corners_changed = self.corner_radius != radius;
+        if corners_changed {
+            self.corner_radius = radius;
+            self.clip_key = None;
+        }
+        let light=crate::prefs::NeonLight::for_theme(palette.style.neon_3036);
+        let level = crate::synthwave::wrapper_level();
+        let pulse_changed = std::mem::replace(&mut self.rim_level, level) != level;
+        let appearance_changed = corners_changed || pulse_changed || self.show_detach != show_detach || self.light != light
+            || !std::sync::Arc::ptr_eq(&palette,&self.frame_palette);
+        self.frame_palette=palette;
+        self.light = light;
         self.show_detach = show_detach;
         if !show_detach {
             self.hover_detach = false;
@@ -412,7 +573,7 @@ impl State {
             self.info = info;
             return true;
         }
-        visibility_changed
+        appearance_changed
     }
 
     fn knob_value(&self, k: Knob) -> f32 {
@@ -465,6 +626,9 @@ impl State {
     /// The title bar's hint for a strip value box.
     fn box_text(&self, k: Knob) -> String {
         match k {
+            Knob::Pan => format!("Channel panning: {}", crate::knobs::pan_text(self.info.pan as f32)),
+            Knob::Vol => format!("Channel volume: {:.0}%", self.info.volume * 100.0),
+            Knob::Pitch => format!("Channel pitch: {:+} cents", self.info.pitch_cents),
             Knob::Range => format!("Pitch range: \u{b1}{} semitones", self.info.range),
             _ => {
                 let drag = if self.sampler_track_steps() { "drag up/down to step" } else { "drag to route" };
@@ -478,12 +642,89 @@ impl State {
     }
     fn size(&self) -> (f32, f32) {
         let (w, h) = self.shown();
-        ((w + 2.0 * BORDER).max(MIN_FRAME_W), self.area_y() + h + BORDER)
+        let minimum = if self.strip { self.routing_strip().minimum_width() } else { MIN_FRAME_W };
+        let minimum = if self.info.named_midi.is_some() { minimum.max(260.) } else { minimum };
+        let (mut width,mut height)=(w,h+self.stock_height());
+        if let (Some(view),Some((mw,mh)))=(&self.modulation,self.modulation_size()){
+            if view.data.dock.side(){width+=mw+6.;height=height.max(mh);}else{width=width.max(mw);height+=mh+6.;}
+        }
+        ((width+2.*BORDER).max(minimum),self.base_area_y()+height+BORDER)
+    }
+    fn stock_height(&self) -> f32 {
+        if self.stock.as_ref().is_some_and(|s| s.visible) { stock::HEIGHT } else { 0.0 }
+    }
+    fn stock_rect(&self) -> Option<Rect> {
+        let (w,h)=self.shown();
+        (self.stock_height()>0.).then(||Rect::new(self.area_x(),self.area_y()+h+4.,w,stock::HEIGHT-4.))
+    }
+    fn update_stock(&mut self) -> bool {
+        self.stock.as_mut().is_some_and(|stock| {
+            stock.refresh(crate::workspace_visibility::shown(STOCK_SIGNAL_VISIBILITY), self.info.enabled && !self.misc, std::time::Instant::now())
+        })
     }
     /// The size of what the editor area shows: the Misc page's own while that tab is open (the frame fits it, as a
     /// tab change in FL does), the plugin's editor otherwise.
     fn shown(&self) -> (f32, f32) {
-        if self.misc && self.info.misc.is_some() { (crate::misc_page::PAGE_W, crate::misc_page::PAGE_H) } else { self.editor }
+        if !self.misc { return self.editor; }
+        let (w, h) = if self.info.misc.is_some() {
+            (crate::misc_page::PAGE_W, crate::misc_page::PAGE_H)
+        } else { (self.editor.0, self.editor.1.max(72.0)) };
+        (w, h)
+    }
+
+    fn routing_strip(&self) -> RoutingStrip {
+        let mut strip = RoutingStrip {
+            pages: self.pages.len(),
+            midi: self.info.midi.is_some(),
+            sidechain: self.info.quick_sidechain.is_some(),
+            modulation: self.modulation.is_some(),
+            compact: false,
+        };
+        // Decide from the plugin's own width so opening a side panel never moves the routing controls.
+        let editor_width = self.shown().0 + 2. * BORDER;
+        strip.compact = strip.minimum_width() > editor_width
+            && (strip.modulation || self.pages.contains(&PageIcon::Sample));
+        strip
+    }
+
+    fn routing_rect(&self, control: RoutingControl) -> Rect {
+        self.routing_strip().control(control)
+    }
+
+    fn routing_divider(&self) -> Option<Rect> {
+        (self.info.midi.is_some() && self.info.quick_sidechain.is_some()).then(|| {
+            let r = self.routing_rect(RoutingControl::Sidechain);
+            let inset = if self.routing_strip().compact { 5. } else { 8. };
+            Rect::new(r.x - inset, TITLE_H + 7.0, 1.0, 30.0)
+        })
+    }
+
+    fn routing_value(&self, control: RoutingControl) -> i32 {
+        if let Some(drag) = &self.routing_drag && drag.control == control {
+            return drag.to;
+        }
+        match control {
+            RoutingControl::Midi(output) => self.info.midi
+                .and_then(|ports| if output { ports.output } else { ports.input })
+                .map_or(-1, i32::from),
+            RoutingControl::Sidechain => self.info.quick_sidechain.map_or(0, |(port, _)| i32::from(port)),
+        }
+    }
+
+    fn step_routing(&self, control: RoutingControl, from: i32, delta: i32) -> i32 {
+        let to = from.saturating_add(delta);
+        match control {
+            RoutingControl::Midi(_) => to.clamp(-1, 255),
+            RoutingControl::Sidechain => to.clamp(0, self.info.quick_sidechain.map_or(0, |(_, max)| i32::from(max))),
+        }
+    }
+
+    fn open_routing_menu(&mut self, control: RoutingControl, (x, y): (i32, i32)) {
+        self.events.push(match control {
+            RoutingControl::Midi(output) => FrameEvent::MidiPort(output, x, y),
+            RoutingControl::Sidechain => FrameEvent::SidechainMenu(x, y),
+        });
+        os_clap::wake();
     }
     // Wave scales through the host even though the native editor reports a fixed size.
     fn effective_resize_min(&self,native:Option<(f32,f32)>)->Option<(f32,f32)> {
@@ -495,13 +736,42 @@ impl State {
     }
     /// Top of the editor (below the strip, or the title bar, and the editor's 1 px outline).
     fn area_y(&self) -> f32 {
-        TITLE_H + if self.strip { STRIP_H } else { 0.0 } + 1.0
+        self.base_area_y() + self.modulation.as_ref().filter(|view| view.data.dock == os_model::modulation::Dock::Top)
+            .and_then(|_| self.modulation_size()).map_or(0., |(_, height)| height + 6.)
     }
+}
+
+fn corner_radius(palette: &os_theme::Palette) -> f32 {
+    if crate::workspace_visibility::shown(ROUNDED_VISIBILITY) {
+        os_ui::kit::lemon::r_panel(palette).max(0.0)
+    } else {
+        0.0
+    }
+}
+
+/// Horizontal bands of the native X11 shape, sampled at the pixel centres.
+#[cfg(any(test, target_os = "linux"))]
+fn rounded_bands(width: i32, height: i32, radius: i32) -> Vec<[i32; 4]> {
+    let radius = radius.clamp(0, width.min(height) / 2);
+    let r = radius as f64;
+    let mut bands = Vec::with_capacity((2 * radius + 1) as usize);
+    for y in 0..radius {
+        let dy = r - y as f64 - 0.5;
+        let inset = (r - (r * r - dy * dy).sqrt() - 0.5).ceil().max(0.0) as i32;
+        bands.push([inset, y, width - inset, y + 1]);
+        bands.push([inset, height - y - 1, width - inset, height - y]);
+    }
+    if height > radius * 2 {
+        bands.push([0, radius, width, height - radius]);
+    }
+    bands
 }
 
 /// Hit regions of the frame (window coordinates, logical px).
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Part {
+    OpenExternalEditor,
+    ModulationToggle,
     Close,
     Detach,
     Minimize,
@@ -517,6 +787,8 @@ enum Part {
     PresetNext,
     /// Page tab `i`; `i == pages.len()` is the Misc tab.
     Tab(usize),
+    NamedMidi(bool),
+    Routing(RoutingControl),
     On,
     Knob(u8),
     /// The RANGE and TRACK value boxes.
@@ -582,11 +854,16 @@ fn parts(st: &State) -> Vec<(Rect, Part)> {
     let (w, h) = st.size();
     let p = presets_rect(st);
     let mut v = Vec::new();
+    if let Some(labels) = &st.info.named_midi {
+        for out in [false,true] {
+            if !labels[out as usize].is_empty() { v.push((st.named_rect(out),Part::NamedMidi(out))); }
+        }
+    }
     if let Some(r) = export_rect(st) { v.push((r, Part::ExportMp4)); }
     if max_w(st) > 0.0 {
         v.push((Rect::new(w - 42.0, 7.0, 17.0, 17.0), Part::Maximize));
     }
-    if let Some(r)=wave_size_handle(st){v.push((r,Part::Edge{right:true,bottom:true}));}
+    if let Some(r)=proportional_size_handle(st){v.push((r,Part::Edge{right:true,bottom:true}));}
     if st.resizable() {
         // The corner first (it overlaps both edges); below the title bar, so the close button stays a button.
         v.push((Rect::new(w - CORNER, h - CORNER, CORNER, CORNER), Part::Edge { right: true, bottom: true }));
@@ -608,8 +885,19 @@ fn parts(st: &State) -> Vec<(Rect, Part)> {
     if st.strip {
         let dx = w - STRIP_RIGHT;
         for i in 0..=st.pages.len() {
-            v.push((tab_rect(i), Part::Tab(i)));
+            v.push((st.routing_strip().tab(i), Part::Tab(i)));
         }
+        if st.info.midi.is_some() {
+            for output in [false, true] {
+                let control = RoutingControl::Midi(output);
+                v.push((st.routing_rect(control), Part::Routing(control)));
+            }
+        }
+        if st.info.quick_sidechain.is_some() {
+            let control = RoutingControl::Sidechain;
+            v.push((st.routing_rect(control), Part::Routing(control)));
+        }
+        if let Some(rect)=st.modulation_toggle(){v.push((rect,Part::ModulationToggle));}
         v.extend(strip_off(st, w).into_iter().map(|(r, name)| (r, Part::Off(name))));
         if st.on_visible() { v.push((Rect::new(340.0 + dx, 38.0, 18.0, 18.0), Part::On)); }
         if st.channel() {
@@ -621,13 +909,14 @@ fn parts(st: &State) -> Vec<(Rect, Part)> {
         }
     }
     if st.info.target == "ML Patch" {v.retain(|(_,part)|!matches!(part,Part::Menu|Part::Presets|Part::PresetPrev|Part::PresetNext));}
+    if let Some(button) = external_editor_button(st) { v.push((button, Part::OpenExternalEditor)); }
     v.push((Rect::new(0.0, 0.0, w, TITLE_H), Part::Caption));
     v
 }
 
-// Keep the zoom control reachable when a docked Wave editor extends beyond the workspace.
-fn wave_size_handle(st:&State)->Option<Rect>{
-    (st.resizable() && st.wave_zoom && presets_rect(st).x >= 131.0)
+// Keep a resize handle reachable when the edges extend beyond the workspace.
+fn proportional_size_handle(st:&State)->Option<Rect>{
+    (st.resizable() && (st.wave_zoom || st.proportional_resize) && presets_rect(st).x >= 131.0)
         .then(|| Rect::new(48.0, 5.0, 75.0, 20.0))
 }
 
@@ -649,9 +938,50 @@ fn edge_rects(st: &State) -> Vec<(Rect, bool, bool)> {
 
 const KNOBS: [Knob; 3] = [Knob::Pan, Knob::Vol, Knob::Pitch];
 
-/// Cell of strip tab `i` (45 px wide from x 7, inside the strip's outline; the Misc tab is the one after the pages).
-fn tab_rect(i: usize) -> Rect {
-    Rect::new(7.0 + 45.0 * i as f32, TITLE_H + 1.0, 45.0, STRIP_H - 1.0)
+#[derive(Clone, Copy)]
+struct RoutingStrip {
+    pages: usize,
+    midi: bool,
+    sidechain: bool,
+    modulation: bool,
+    compact: bool,
+}
+
+impl RoutingStrip {
+    fn tab(self, index: usize) -> Rect {
+        let width = if self.compact { 36. } else { 45. };
+        Rect::new(BORDER + width * index as f32, TITLE_H + 1., width, STRIP_H - 1.)
+    }
+
+    fn control(self, control: RoutingControl) -> Rect {
+        let left = self.tab(self.pages).right() + if self.compact { 6. } else { 7. };
+        let midi_width = if self.compact { 40. } else { 48. };
+        let sidechain_width = if self.compact { 60. } else { 70. };
+        let sidechain_offset = if self.compact { 94. } else { 115. };
+        let (x, width) = match control {
+            RoutingControl::Midi(false) => (left, midi_width),
+            RoutingControl::Midi(true) => (left + midi_width + 4., midi_width),
+            RoutingControl::Sidechain => (left + if self.midi { sidechain_offset } else { 0. }, sidechain_width),
+        };
+        Rect::new(x, TITLE_H + 6., width, 22.)
+    }
+
+    fn routing_edge(self) -> f32 {
+        if self.sidechain { self.control(RoutingControl::Sidechain).right() }
+        else if self.midi { self.control(RoutingControl::Midi(true)).right() }
+        else { self.tab(self.pages).right() }
+    }
+
+    fn modulation(self) -> Option<Rect> {
+        let width = if self.compact { 34. } else { 42. };
+        self.modulation.then(|| Rect::new(self.routing_edge() + 6., TITLE_H + 6., width, 22.))
+    }
+
+    fn minimum_width(self) -> f32 {
+        if !(self.modulation || self.sidechain || self.midi) { return MIN_FRAME_W; }
+        let right = self.modulation().map_or_else(|| self.routing_edge(), |button| button.right());
+        MIN_FRAME_W.max(right + 7. + STRIP_RIGHT - 331.)
+    }
 }
 
 /// The strip's right-hand controls (ON ... TRACK) are placed for a window this wide and move with its right edge.
@@ -707,35 +1037,229 @@ fn title_font() -> Font {
     Font::new(13)
 }
 
-fn sidechain_button(st:&State)->Rect {Rect::new(BORDER+8.,st.area_y()+28.,(st.size().0-2.*BORDER-16.).clamp(1.,200.),28.)}
+fn sidechain_button(st:&State)->Rect {Rect::new(st.area_x()+8.,st.area_y()+28.,(st.shown().0-16.).clamp(1.,200.),28.)}
+
+fn external_editor_button(st: &State) -> Option<Rect> {
+    if !st.external_editor || st.misc { return None; }
+    let width = st.shown().0.min(168.);
+    Some(Rect::new(st.area_x() + (st.shown().0 - width) / 2., st.area_y() + 10., width, 26.))
+}
+
+/// Exercises the actual wrapper drawing and input handlers in a packaged release.
+pub(crate) fn verify_routing_strip() {
+    let mut app = crate::app::App::new(None);
+    let channel = crate::app::channel_info(&app.state.project, 0).expect("factory instrument");
+    assert!(channel.midi.is_some() && channel.quick_sidechain == Some((0, 0)));
+    verify_sampler_modulation_layout(channel.clone());
+    verify_external_editor_routing(channel.clone());
+    let mut project = app.state.project.clone();
+    project.mixer[0].slots[0] = Some(os_model::SlotPlugin {
+        name: "Routing check".into(), state: Vec::new(), midi: Default::default(),
+    });
+    let effect = crate::mixer::fx_info(&project, &app.state.mixer, crate::plugins::fx_key(0, 0))
+        .expect("mixer effect wrapper");
+    let screen = |x: f32, y: f32| (x as i32, y as i32);
+    for info in [channel, effect] {
+        let mut frame = State::for_window(info, (260.0, 120.0), false);
+        assert_eq!(frame.strip, !crate::prefs::check(&crate::prefs::HIDE_PLUGIN_TOOLBAR));
+        if !frame.strip {
+            assert!(matches!(frame.left_down(GEAR_RECT.cx(), GEAR_RECT.cy(), false, &screen), Reply::Relayout));
+        }
+        for expanded in [false,true] {
+            frame.strip = expanded;
+            let labels = frame.info.named_midi.as_ref().unwrap().clone();
+            for out in [false,true] {
+                if labels[out as usize].is_empty() { continue; }
+                let rect = frame.named_rect(out);
+                assert!(rect.bottom() < frame.area_y());
+                assert_eq!(part_at(&frame,rect.cx(),rect.cy()),Some(Part::NamedMidi(out)));
+                frame.left_down(rect.cx(),rect.cy(),false,&screen);
+                assert_eq!(frame.events.pop(),Some(FrameEvent::NamedMidi(out,rect.x as i32,rect.bottom() as i32)));
+            }
+        }
+        let divider = frame.routing_divider().expect("MIDI and sidechain divider");
+        let (w, h) = frame.size();
+        let mut canvas = Canvas::new(w.ceil() as u32, h.ceil() as u32, 1.0).expect("wrapper canvas");
+        paint(&mut canvas, &frame);
+        assert_ne!(canvas.pixmap.pixel(divider.x as u32, divider.cy() as u32),
+                   canvas.pixmap.pixel((divider.x - 2.0) as u32, divider.cy() as u32));
+        let input = frame.routing_rect(RoutingControl::Midi(false));
+        frame.left_down(input.cx(), input.cy(), false, &screen);
+        frame.motion(input.cx(), input.cy() - 30.0, false);
+        frame.left_up(input.cx(), input.cy() - 30.0);
+        assert!(matches!(frame.events.pop(), Some(FrameEvent::RoutingValue(RoutingControl::Midi(false), 0..=255))));
+        frame.left_down(GEAR_RECT.cx(), GEAR_RECT.cy(), false, &screen);
+        assert!(!parts(&frame).iter().any(|(_, part)| matches!(part, Part::Routing(_))));
+        frame.left_down(GEAR_RECT.cx(), GEAR_RECT.cy(), false, &screen);
+        assert_eq!(parts(&frame).iter().filter(|(_, part)| matches!(part, Part::Routing(_))).count(), 3);
+        use os_model::modulation::{Plugin,Owner,Source,Dock};
+        let data=Plugin{owner:Owner::Channel(0),sources:vec![Source::default()],..Plugin::default()};
+        frame.generic_parameters=true;
+        frame.set_modulation(Some(crate::plugin_modulation::View{picker:None,data,parameters:vec![crate::plugin_modulation::Parameter{index:0,name:"Gain".into(),value:0.5}],count:1}));
+        let toggle=frame.modulation_toggle().unwrap();assert!(toggle.x>frame.routing_rect(RoutingControl::Sidechain).right());
+        frame.left_down(toggle.cx(),toggle.cy(),false,&screen);assert_eq!(frame.events.pop(),Some(FrameEvent::Modulation(crate::plugin_modulation::Command::Show(true))));
+        for dock in Dock::ALL {
+            let view=frame.modulation.as_mut().unwrap();view.data.shown=true;view.data.dock=dock;
+            let (w,h)=frame.size();let mut canvas=Canvas::new(w.ceil()as u32,h.ceil()as u32,1.).unwrap();paint(&mut canvas,&frame);
+            let panel=frame.modulation_rect().unwrap();assert!(panel.right()<=w-BORDER+0.01&&panel.bottom()<=h-BORDER+0.01);
+            let regions=crate::plugin_modulation::parts(frame.modulation.as_ref().unwrap(),panel);
+            let source=regions.iter().find(|(_,p)|*p==crate::plugin_modulation::Part::Source(0)).unwrap().0;
+            let parameter=regions.iter().find(|(_,p)|*p==crate::plugin_modulation::Part::Parameter(0)).unwrap().0;
+            frame.left_down(source.cx(),source.cy(),false,&screen);frame.motion(parameter.cx(),parameter.cy(),false);frame.left_up(parameter.cx(),parameter.cy());
+            assert_eq!(frame.events.pop(),Some(FrameEvent::Modulation(crate::plugin_modulation::Command::Link(0,0))));
+        }
+    }
+    crate::plugin_modulation::verify_workflow();
+    app.transport.shutdown();drop(app);crate::plugins::sweep_retired();
+}
+
+fn verify_external_editor_routing(info: ChannelInfo) {
+    let mut frame = State::new(info, (560., 72.), false);
+    frame.generic_parameters = true;
+    frame.external_editor = true;
+    let screen = |x: f32, y: f32| (x as i32, y as i32);
+    assert!(!frame.strip);
+    assert_eq!(part_at(&frame, GEAR_RECT.cx(), GEAR_RECT.cy()), Some(Part::Gear));
+    frame.left_down(GEAR_RECT.cx(), GEAR_RECT.cy(), false, &screen);
+    for control in [RoutingControl::Midi(false), RoutingControl::Midi(true)] {
+        let rect = frame.routing_rect(control);
+        assert_eq!(part_at(&frame, rect.cx(), rect.cy()), Some(Part::Routing(control)));
+    }
+    assert!(matches!(part_at(&frame, track_rect(frame.size().0 - STRIP_RIGHT).cx(), 46.), Some(Part::Track)));
+    let (width, height) = frame.size();
+    let mut canvas = Canvas::new(width.ceil() as u32, height.ceil() as u32, 1.).unwrap();
+    paint(&mut canvas, &frame);
+    let button = external_editor_button(&frame).unwrap();
+    frame.left_down(button.cx(), button.cy(), false, &screen);
+    frame.left_up(0., 0.);
+    assert!(frame.events.is_empty());
+    frame.left_down(button.cx(), button.cy(), false, &screen);
+    frame.left_up(button.cx(), button.cy());
+    assert_eq!(frame.events.pop(), Some(FrameEvent::OpenExternalEditor));
+}
+
+fn verify_sampler_modulation_layout(info: ChannelInfo) {
+    use crate::plugin_modulation::{Command, View};
+    use os_model::modulation::{Dock, Owner, Plugin, Source};
+
+    let mut frame = State::new(info, (560., 390.), false);
+    frame.pages = vec![PageIcon::Sample, PageIcon::Envelope];
+    let mut footer = stock::Strip::new(None, true);
+    footer.visible = true;
+    frame.stock = Some(footer);
+    let view = View {
+        picker: None,
+        data: Plugin { owner: Owner::Channel(0), shown: true, dock: Dock::Right,
+            sources: vec![Source::default()], ..Plugin::default() },
+        parameters: Vec::new(), count: 0,
+    };
+    let screen = |x: f32, y: f32| (x as i32, y as i32);
+    assert!(!frame.strip);
+    let editor_width = frame.editor.0 + 2. * BORDER;
+    frame.set_modulation(Some(view.clone()));
+    assert_eq!(frame.size().0, editor_width);
+    assert!(frame.modulation_rect().is_none());
+    assert!(frame.modulation_toggle().is_none());
+
+    frame.left_down(GEAR_RECT.cx(), GEAR_RECT.cy(), false, &screen);
+    let compact = frame.size();
+    assert_eq!(compact.0, editor_width);
+    assert_eq!(frame.stock_rect().unwrap().right(), editor_width - BORDER);
+    assert!(frame.modulation_rect().is_none());
+    let toggle = frame.modulation_toggle().unwrap();
+    let sidechain = frame.routing_rect(RoutingControl::Sidechain);
+    assert!(toggle.x > sidechain.right());
+    assert!(toggle.right() < compact.0 - STRIP_RIGHT + 331.);
+    for (rect, part) in parts(&frame) {
+        if matches!(part, Part::Routing(_) | Part::ModulationToggle | Part::On | Part::Knob(_) | Part::Range | Part::Track) {
+            assert_eq!(part_at(&frame, rect.cx(), rect.cy()), Some(part));
+        }
+    }
+    assert!(matches!(frame.left_down(toggle.cx(), toggle.cy(), false, &screen), Reply::Relayout));
+    assert_eq!(frame.events.pop(), Some(FrameEvent::Modulation(Command::Show(true))));
+    assert!(frame.size().0 > compact.0);
+    assert_eq!(frame.modulation_toggle(), Some(toggle));
+    frame.left_down(toggle.cx(), toggle.cy(), false, &screen);
+    assert_eq!(frame.events.pop(), Some(FrameEvent::Modulation(Command::Show(false))));
+    let mut hidden = view.clone();
+    hidden.data.shown = false;
+    frame.set_modulation(Some(hidden));
+    assert_eq!(frame.size(), compact);
+    assert_eq!(frame.modulation.as_ref().unwrap().data.sources, view.data.sources);
+
+    frame.set_modulation(Some(view));
+    frame.left_down(GEAR_RECT.cx(), GEAR_RECT.cy(), false, &screen);
+    frame.left_down(GEAR_RECT.cx(), GEAR_RECT.cy(), false, &screen);
+    assert_eq!(frame.size(), compact);
+    assert!(frame.modulation_rect().is_none());
+}
 
 fn paint(c: &mut Canvas, st: &State) {
+    c.fl_aero = st.frame_palette.style.fl_aero;
+    c.aero_accent = st.frame_palette.accent;
+    c.ml_smooth = st.frame_palette.style.ml_smooth;
+    c.ml_clear = st.frame_palette.style.ml_clear;
+    c.neon_3036 = st.frame_palette.style.neon_3036;
+    c.neon_glow_percent = st.light.strength;
+    c.neon_spread = st.light.spread;
+    c.neon_background = st.frame_palette.style.background;
+    let p=&st.frame_palette;
+    c.neon_structure=(c.neon_3036 && [p.accent,p.note_bottom,p.playlist_waveform]!=os_theme::design::NEON_INKS)
+        .then_some(p.note_bottom);
     let (w, h) = st.size();
-    c.set_icon_pack(os_theme::current().appearance.icon_pack, false);
-    c.set_icon_color(os_theme::current().appearance.icon_color);
-    c.set_icon_overrides(os_theme::current().appearance);
+    let bounds = Rect::new(0.0, 0.0, w, h);
+    c.set_icon_pack(p.appearance.icon_pack, false);
+    c.set_icon_color(p.appearance.icon_color);
+    c.set_icon_overrides(p.appearance);
     c.set_chrome_art(crate::icons::chrome);
     c.begin_frame(None);
     c.clear(c_frame());
-    // 1 px outline around the window, a lighter line under its top edge.
-    for r in [Rect::new(0.0, 0.0, w, 1.0), Rect::new(0.0, h - 1.0, w, 1.0), Rect::new(0.0, 0.0, 1.0, h), Rect::new(w - 1.0, 0.0, 1.0, h)] {
-        c.fill_rect(r, c_outline());
+    if st.corner_radius == 0.0 {
+        for r in [Rect::new(0.0, 0.0, w, 1.0), Rect::new(0.0, h - 1.0, w, 1.0), Rect::new(0.0, 0.0, 1.0, h), Rect::new(w - 1.0, 0.0, 1.0, h)] {
+            c.fill_rect(r, c_outline());
+        }
     }
-    c.fill_rect(Rect::new(1.0, 1.0, w - 2.0, 1.0), c_top_light());
+    let inset = st.corner_radius.max(1.0);
+    c.fill_rect(Rect::new(inset, 1.0, w - 2.0 * inset, 1.0), c_top_light());
     title_bar(c, st, w);
     if st.strip {
         strip(c, st, w);
     }
+    if let Some(labels) = &st.info.named_midi {
+        for (i,label) in labels.iter().enumerate() {
+            if label.is_empty() { continue; }
+            let r = st.named_rect(i == 1);
+            c.fill_rrect(r, 4., p.button_hi);
+            let f = Font::light(12, 0).natural();
+            c.text_clip(f, r.x + 7., r.y + 5., r.w - 24., c_text(), label);
+            c.line(r.right()-14.,r.cy()-2.,r.right()-10.,r.cy()+2.,1.5,c_text());
+            c.line(r.right()-10.,r.cy()+2.,r.right()-6.,r.cy()-2.,1.5,c_text());
+        }
+    }
     // The editor's 1 px outline; the plugin's own window covers the inside.
     let ay = st.area_y();
-    c.fill_rect(Rect::new(BORDER - 1.0, ay - 1.0, w - 2.0 * BORDER + 2.0, h - ay - BORDER + 2.0), c_editor_line());
-    let a = Rect::new(BORDER, ay, w - 2.0 * BORDER, h - ay - BORDER);
+    let (ew,eh)=st.shown();let ax=st.area_x();
+    c.fill_rect(Rect::new(ax-1.,ay-1.,ew+2.,eh+2.),c_editor_line());
+    let a=Rect::new(ax,ay,ew,eh);
     c.fill_rect(a, c_body());
+    if let Some(button) = external_editor_button(st) {
+        c.fill_rrect(button, 4., st.frame_palette.button_hi);
+        c.stroke_rrect(button, 4., 1., st.frame_palette.window_border);
+        c.text_center(Font::new(12), button, st.frame_palette.text, "Open plugin editor");
+        let hint = if st.strip { "The plugin editor opens in a separate window." }
+            else { "Use the gear for MIDI and mixer routing." };
+        c.text_center(Font::new(11), Rect::new(a.x, a.y + 43., a.w, 18.), st.frame_palette.text_dim, hint);
+    } else if st.generic_parameters && !st.misc {
+        let hint = if st.strip { "Edit parameters in the Browser. Open MOD to add modulation." }
+            else { "Edit parameters in the Browser. Open the gear for plugin settings." };
+        c.text_center(Font::new(12), a, st.frame_palette.text_dim, hint);
+    }
     if st.misc {
+        let y = a.y;
         match &st.info.misc {
-            Some(v) => crate::misc_page::paint(c, &os_theme::current(), a.x, a.y, v, &st.misc_ui),
+            Some(v) => crate::misc_page::paint(c, &os_theme::current(), a.x, y, v, &st.misc_ui),
             None => {
-                c.text_clip(Font::new(15),a.x+10.,a.y+5.,a.w-20.,c_text(),"Effect routing");
+                c.text_clip(Font::new(15),a.x+10.,y+5.,a.w-20.,c_text(),"Effect routing");
                 let button=sidechain_button(st);
                 c.fill_rrect(button,5.,c_frame());
                 if let Some(source) = &st.info.sidechain {
@@ -747,31 +1271,71 @@ fn paint(c: &mut Canvas, st: &State) {
             }
         }
     }
+    if let Some(rect) = st.stock_rect() { stock::paint(c, st, rect); }
+    if let (Some(view), Some(rect)) = (&st.modulation, st.modulation_rect()) {
+        let preview = match &st.modulation_drag {
+            Some(ModulationDrag::Source { index, target }) => crate::plugin_modulation::Preview::Source(*index, *target),
+            Some(ModulationDrag::Points { points, .. }) => crate::plugin_modulation::Preview::Points(points),
+            _ => crate::plugin_modulation::Preview::None,
+        };
+        crate::plugin_modulation::paint(c, &st.frame_palette, view, rect, preview);
+    }
+    if c.neon_3036 { crate::synthwave::rim_pixels(c,bounds,p.accent,st.rim_level); }
+    if st.corner_radius > 0.0 {
+        c.stroke_rrect(bounds, st.corner_radius, 1.0, c_outline());
+    }
 }
 
 /// Title bar, left to right: menu arrow, gear (boxed while the strip is shown), channel name, "(mixer target)", the
 /// plugin's hint; right side: Presets box with previous / next arrows, minimize, close.
 fn title_bar(c: &mut Canvas, st: &State, w: f32) {
+    let brand_ink = st.stock.as_ref().map(|_| stock::accent(&st.info.name, &st.frame_palette));
+    if st.frame_palette.style.fl_aero && st.stock.is_some() {
+        os_ui::aero::glass(c, Rect::new(1., 1., w - 2., TITLE_H - 2.), os_ui::aero::SKY, 7.);
+    } else if themed_frame(&st.frame_palette) {
+        let p = &st.frame_palette;
+        c.fill_rect_gradient(Rect::new(1., 1., w - 2., TITLE_H - 2.), p.window_title_hi, c_frame(), 0.);
+        c.fill_rect(Rect::new(1., TITLE_H - 1., w - 2., 1.), p.window_border);
+    } else if let Some(ink) = brand_ink {
+        c.fill_rect_gradient(Rect::new(2.,2.,w-4.,TITLE_H-3.),
+            c_frame().mix(ink,0.20),c_frame(),2.);
+    } else if st.info.name.starts_with("ML ") || st.info.name == "TIME-12" {
+        c.fill_rect_gradient(Rect::new(2.,2.,w-4.,TITLE_H-3.), c_frame().mix(c_gear_on(),0.12),c_frame(),2.);
+    }
     if st.info.target != "ML Patch" {icon_at(c, crate::icons::Icon::ArrowRight, 14.4, 15.5, 15.4, c_arrow());}
     let g = GEAR_RECT;
-    let lemon = os_ui::kit::lemon::on(&os_theme::current());
-    if st.strip && lemon {
+    let themed = themed_frame(&st.frame_palette);
+    let lemon = !themed && os_ui::kit::lemon::on(&st.frame_palette);
+    if st.strip && themed {
+        let p = &st.frame_palette;
+        c.fill_rrect(g.inset(1.), 4., if p.style.neon_3036 { p.accent } else { p.accent_dim });
+    } else if st.strip && lemon {
         // Lemon (spec: ui/lemon-design.md §11): the gear is a lit rounded square while the strip shows.
         os_ui::kit::lemon::lit(c, g, 6.0, false);
     } else if st.strip {
         c.stroke_rrect(Rect::new(g.x + 1.0, g.y + 1.0, g.w - 2.0, g.h - 2.0), 3.5, 2.0, c_gear_on());
     }
-    let gear = if st.strip && lemon { os_ui::kit::lemon::ink_on_lemon() } else if st.strip { c_gear_on() } else { c_icon() };
+    let gear = if st.strip && themed { st.frame_palette.active_button_text } else if st.strip && lemon { os_ui::kit::lemon::ink_on_lemon() } else if st.strip { c_gear_on() } else { c_icon() };
     icon_at(c, crate::icons::Icon::Gear, g.cx(), g.cy(), 18.4, gear);
     let p = presets_rect(st);
     let f = title_font();
     let ty = (19.0 - c.ascent(f)).round();
-    let nx = if let Some(r)=wave_size_handle(st){
+    let mut nx = if let Some(r)=proportional_size_handle(st){
         c.fill_rrect(r,4.,c_body());
-        c.text_center(Font::new(12),r,c_text(),"Drag to size");
+        if let Some(s) = st.sizing {
+            let rx=s.asked.0 as f32/s.editor.0.max(1.);
+            let ry=s.asked.1 as f32/s.editor.1.max(1.);
+            let ratio=if (rx-1.).abs()>(ry-1.).abs(){rx}else{ry};
+            c.stroke_rrect(r,4.,1.,c_gear_on());
+            c.text_center(Font::new(12).bold(),r,c_text(),&format!("{:.0}%",ratio*100.));
+        } else {c.text_center(Font::new(12),r,c_text(),"Drag to size");}
         r.right()+6.
     }else{48.};
     let text_end = export_rect(st).map_or(p.x, |r| r.x) - 8.;
+    if let Some(ink) = brand_ink.filter(|_| text_end - nx >= 36.0) {
+        os_ui::kit::lemon::lemon_mark(c, nx + 5.5, 14.0, 5.0, ink);
+        nx += 15.0;
+    }
     let room = (text_end - nx).max(0.0);
     let nw = c.text_width(f, &st.info.name).min(room);
     c.text_clip(f, nx, ty, room, c_text(), &st.info.name);
@@ -822,7 +1386,11 @@ fn title_bar(c: &mut Canvas, st: &State, w: f32) {
     }
     // Presets box: the loaded preset's name, or "Presets" (spec: plugins/presets.md).
     if st.info.target != "ML Patch" {
-    c.fill_rrect(p, if lemon { 6.0 } else { 3.0 }, c_presets());
+    if c.fl_aero {
+        os_ui::aero::glass(c, p, os_ui::aero::ICE, 5.);
+    } else {
+        c.fill_rrect(p, if lemon { 6.0 } else { 3.0 }, c_presets());
+    }
     c.text_clip(f, p.x + 9.0, ty, p.w - 9.0 - 31.0, c_text(), st.preset.as_deref().unwrap_or("Presets"));
     icon_at(c, crate::icons::Icon::ArrowLeft, p.right() - 22.2, 15.5, 18.9, c_icon());
     icon_at(c, crate::icons::Icon::ArrowRight, p.right() - 7.8, 15.5, 18.9, c_icon());
@@ -860,14 +1428,16 @@ fn strip(c: &mut Canvas, st: &State, w: f32) {
     // Page tabs, then the Misc wrench (always the last tab).
     let n = st.pages.len();
     for i in 0..=n {
-        let cell = tab_rect(i);
+        let cell = st.routing_strip().tab(i);
         let active = if i == n { st.misc } else { !st.misc && st.page == i };
         if active && os_ui::kit::lemon::on(&os_theme::current()) {
             c.fill_rrect(cell.inset(2.0), 6.0, c_body());
         } else if active {
             c.fill_rect(cell, c_body());
         }
-        let col = if active && st.pages.contains(&PageIcon::Sample) {
+        let col = if active && (st.frame_palette.style.ml_smooth || st.frame_palette.style.neon_3036) {
+            st.frame_palette.knob_ring
+        } else if active && st.pages.contains(&PageIcon::Sample) {
             os_theme::design::lemon::MAIN
         } else if active {
             os_theme::current().a(0x49f1b1)
@@ -876,6 +1446,13 @@ fn strip(c: &mut Canvas, st: &State, w: f32) {
         };
         let t = if i == n { crate::icons::Icon::Wrench } else { page_icon(st.pages[i]) };
         icon_at(c, t, cell.cx(), cell.cy(), 26.0, col);
+    }
+    paint_routing(c, st);
+    if let Some(rect)=st.modulation_toggle(){
+        let on = st.modulation_shown();
+        c.fill_rrect(rect,3.,if on{st.frame_palette.button_hi}else{st.frame_palette.sunken});
+        if on{c.stroke_rrect(rect,3.,1.,st.frame_palette.accent);}
+        c.text_center(Font::new(9).bold(),rect,st.frame_palette.text,"MOD");
     }
     // ON LED.
     let (lx, ly) = (349.0 + dx, 43.0 + dy);
@@ -903,6 +1480,27 @@ fn strip(c: &mut Canvas, st: &State, w: f32) {
     }
 }
 
+fn paint_routing(c: &mut Canvas, st: &State) {
+    if let Some(divider) = st.routing_divider() {
+        c.fill_rect(divider, c_caption().with_alpha(140));
+    }
+    for (control, label, shown, off) in [
+        (RoutingControl::Midi(false), "MIDI IN", st.info.midi.is_some(), -1),
+        (RoutingControl::Midi(true), "MIDI OUT", st.info.midi.is_some(), -1),
+        (RoutingControl::Sidechain, "SIDECHAIN IN", st.info.quick_sidechain.is_some(), 0),
+    ] {
+        if !shown { continue; }
+        let rect = st.routing_rect(control);
+        let current = st.routing_value(control);
+        let value = if current == off { "Off".into() } else { current.to_string() };
+        value_box(c, rect, &value);
+        caption(c, rect.cx(), label);
+        if control == RoutingControl::Sidechain && st.channel() {
+            c.fill_rect(rect, c_strip().with_alpha(crate::app::OFF_VEIL));
+        }
+    }
+}
+
 fn caption(c: &mut Canvas, cx: f32, s: &str) {
     let f = Font::condensed(9, 4).bold();
     let w = c.text_width(f, s);
@@ -912,7 +1510,7 @@ fn caption(c: &mut Canvas, cx: f32, s: &str) {
 fn knob(c: &mut Canvas, cx: f32, cy: f32, v: f32, bipolar: bool, dot: Color) {
     let r = 11.0;
     let p = os_theme::current();
-    if os_ui::kit::lemon::on(&p) {
+    if p.style.ml_smooth || p.style.neon_3036 || os_ui::kit::lemon::on(&p) {
         let look = os_ui::kit::KnobLook::Mixer { halo: r + 4.0, arc: true };
         return os_ui::kit::knob(c, &p, cx, cy, r, v, bipolar, look, os_ui::kit::State::NORMAL);
     }
@@ -933,6 +1531,11 @@ fn knob(c: &mut Canvas, cx: f32, cy: f32, v: f32, bipolar: bool, dot: Color) {
 
 fn value_box(c: &mut Canvas, r: Rect, s: &str) {
     let p = os_theme::current();
+    if p.style.ml_smooth || p.style.neon_3036 {
+        os_ui::kit::lemon::outlined(c, r, 4., p.window_border, p.sunken);
+        c.text_center(Font::light(18, 0), r, p.knob_ring, s);
+        return;
+    }
     let lemon = os_ui::kit::lemon::on(&p);
     if lemon {
         use os_theme::design::lemon as brand;
@@ -1031,19 +1634,63 @@ impl State {
     /// size.
     fn fill(&self, size: (f32, f32)) -> Option<(u32, u32)> {
         let (min_w, min_h) = self.resize_min?;
-        let w = (size.0 - 2.0 * BORDER).max(min_w);
-        let h = (size.1 - self.area_y() - BORDER).max(min_h);
+        let panel=self.modulation_size();let side=self.modulation.as_ref().is_some_and(|v|v.data.shown&&v.data.dock.side());
+        let w=(size.0-2.*BORDER-if side{panel.map_or(0.,|p|p.0+6.)}else{0.}).max(min_w);
+        let h=(size.1-self.base_area_y()-BORDER-self.stock_height()-if !side{panel.map_or(0.,|p|p.1+6.)}else{0.}).max(min_h);
+        if self.proportional_resize {
+            let ratio = (w / min_w).min(h / min_h).min(2.);
+            return Some(((min_w * ratio).round() as u32, (min_h * ratio).round() as u32));
+        }
         Some((w.floor() as u32, h.floor() as u32))
+    }
+
+    fn left_down_with_alt(&mut self, x: f32, y: f32, double: bool, alt: bool, screen: ToScreen) -> Reply {
+        if alt && matches!(part_at(self, x, y), Some(Part::Knob(_) | Part::Range)) {
+            return self.middle_down(x, y, screen);
+        }
+        self.left_down(x, y, double, screen)
     }
 
     /// Left button down at (x, y); `double` for the second press of a double click.
     fn left_down(&mut self, x: f32, y: f32, double: bool, screen: ToScreen) -> Reply {
+        if part_at(self, x, y) == Some(Part::ModulationToggle) {
+            let open = !self.modulation_shown();
+            self.modulation_requested = true;
+            self.modulation_event(crate::plugin_modulation::Command::Show(open));
+            // A saved-open panel can be displayed immediately on the first click.
+            return if open && self.modulation_shown() { Reply::Relayout } else { Reply::Repaint };
+        }
+        if let Some(part)=self.modulation_part(x,y){
+            let view=self.modulation.as_mut().unwrap();
+            use crate::plugin_modulation::Part as M;
+            self.modulation_drag=Some(match part {
+                M::Rate(0)|M::Depth(0)|M::Control(0)=>ModulationDrag::Dial{part,start:y,original:view.data.sources[view.data.selected].clone(),delta:0},
+                M::AmountDrag(parameter) => {
+                    let Some(route) = view.data.routes.iter().position(|route| {
+                        route.source == view.data.selected && route.parameter == parameter
+                    }) else { return Reply::None };
+                    ModulationDrag::Amount { route, start: x, original: view.data.routes[route].amount }
+                }
+                crate::plugin_modulation::Part::Source(index) => ModulationDrag::Source { index, target: None },
+                crate::plugin_modulation::Part::Graph=>{
+                    let source=view.data.selected;
+                    let Some(data)=view.data.sources.get(source).filter(|s|matches!(s.kind,os_model::modulation::Kind::Shape|os_model::modulation::Kind::Sequencer))else{return Reply::None};
+                    ModulationDrag::Points{source,points:data.points,last:usize::MAX}
+                },
+                _=>ModulationDrag::Button(part),
+            });
+            self.motion(x,y,false);return Reply::Capture;
+        }
         if self.misc && self.info.misc.is_none() && sidechain_button(self).contains(x,y){
             let b=sidechain_button(self);let (sx,sy)=screen(b.x,b.bottom());
             self.events.push(FrameEvent::SidechainMenu(sx,sy));os_clap::wake();return Reply::None;
         }
         let part = part_at(self, x, y);
         match part {
+            Some(Part::OpenExternalEditor) => {
+                self.armed = part;
+                return Reply::Capture;
+            }
             Some(Part::Menu) => {
                 // The app draws the menu (its own popup, like every other Lemon Studio menu), below the arrow.
                 let m = MENU_RECT;
@@ -1087,10 +1734,25 @@ impl State {
                 self.armed = part;
                 Reply::Capture
             }
+            Some(Part::NamedMidi(out)) => {
+                let r = self.named_rect(out);
+                let (x,y) = screen(r.x, r.bottom());
+                self.events.push(FrameEvent::NamedMidi(out,x,y));
+                os_clap::wake();
+                Reply::None
+            }
+            Some(Part::Routing(control)) => {
+                let rect = self.routing_rect(control);
+                let menu = screen(rect.x, TITLE_H + STRIP_H);
+                let from = self.routing_value(control);
+                self.routing_drag = Some(RoutingDrag { control, origin: (x, y), menu, from, to: from, moved: false });
+                Reply::Hold
+            }
             Some(Part::Gear) => {
                 self.strip = !self.strip;
                 if !self.strip {
                     self.misc = false;
+                    self.modulation_requested = false;
                 }
                 Reply::Relayout
             }
@@ -1112,6 +1774,7 @@ impl State {
             Some(Part::Knob(i)) => {
                 let k = KNOBS[usize::from(i)];
                 self.drag = Some((k, y, self.knob_value(k)));
+                self.box_hint = Some(k);
                 Reply::Hold
             }
             Some(Part::Track) if self.sampler_track_steps() => {
@@ -1167,6 +1830,15 @@ impl State {
 
     /// Right button down: the Misc page's lists, knob menus and root note; a strip knob's menu.
     fn right_down(&mut self, x: f32, y: f32, screen: ToScreen) -> Reply {
+        if let Some(crate::plugin_modulation::Part::Parameter(parameter))=self.modulation_part(x,y){
+            let source=self.modulation.as_ref().unwrap().data.selected;
+            self.modulation_event(crate::plugin_modulation::Command::Unlink(source,parameter));return Reply::Repaint;
+        }
+        if let Some(Part::Routing(control)) = part_at(self, x, y) {
+            let rect = self.routing_rect(control);
+            self.open_routing_menu(control, screen(rect.x, TITLE_H + STRIP_H));
+            return Reply::None;
+        }
         if let Some(r) = self.misc_button(x, y, Btn::Right, screen) {
             return r;
         }
@@ -1209,19 +1881,72 @@ impl State {
 
     /// The mouse moved to (x, y) (a window move by the title bar is the native window's). `fine`: Ctrl is held.
     fn motion(&mut self, x: f32, y: f32, fine: bool) -> Reply {
+        if let Some(ModulationDrag::Amount { route, start, original }) = self.modulation_drag {
+            let steps = ((x - start) / if fine { 4. } else { 1. }).round();
+            let amount = (original + f64::from(steps) * 0.01).clamp(-1., 1.);
+            self.modulation.as_mut().unwrap().data.routes[route].amount = amount;
+            return Reply::Repaint;
+        }
+        if let Some(ModulationDrag::Dial{part,start,original,delta})=&mut self.modulation_drag {
+            let view=self.modulation.as_mut().unwrap();
+            let i=view.data.selected;
+            *delta=((*start-y)/if fine{14.}else{5.}).round().clamp(-64.,64.) as i8;
+            view.data.sources[i]=original.clone();
+            crate::plugin_modulation::adjust(&mut view.data.sources[i],dial_command(*part,i,*delta));
+            return Reply::Repaint;
+        }
+        if matches!(self.modulation_drag,Some(ModulationDrag::Points{..})) {
+            let Some(ModulationDrag::Points{source,mut points,last})=self.modulation_drag.take()else{unreachable!()};
+            if let Some(rect)=self.modulation_rect(){
+                let graph=crate::plugin_modulation::parts(self.modulation.as_ref().unwrap(),rect).into_iter().find(|(_,p)|*p==crate::plugin_modulation::Part::Graph).unwrap().0;
+                let (i,value)=crate::plugin_modulation::graph_value(graph,x,y);
+                if last<16 {let from=points[last];for k in last.min(i)..=last.max(i){let f=if i==last{1.}else{(k as f64-last as f64)/(i as f64-last as f64)};points[k]=from+(value-from)*f;}}else{points[i]=value;}
+                self.modulation_drag=Some(ModulationDrag::Points{source,points,last:i});
+            }
+            return Reply::Repaint;
+        }
+        if matches!(self.modulation_drag, Some(ModulationDrag::Source { .. })) {
+            let hovered = self.modulation_part(x, y);
+            if let Some(ModulationDrag::Source { target, .. }) = &mut self.modulation_drag {
+                *target = match hovered {
+                    Some(crate::plugin_modulation::Part::Parameter(parameter) | crate::plugin_modulation::Part::Amount(parameter, _) | crate::plugin_modulation::Part::AmountDrag(parameter)) => Some(parameter),
+                    _ => None,
+                };
+            }
+            return Reply::Repaint;
+        }
+        if self.modulation_drag.is_some() { return Reply::Repaint; }
         if let Some(mut s) = self.sizing {
             // The frame's top-left stays put, so window coordinates stay comparable while it grows.
             let (min_w, min_h) = self.resize_min.unwrap_or(s.editor);
             let w = if s.right { (s.editor.0 + x - s.x).max(min_w) } else { s.editor.0 };
             let h = if s.bottom { (s.editor.1 + y - s.y).max(min_h) } else { s.editor.1 };
+            let (w, h) = if self.proportional_resize {
+                let dx = if s.right { (x - s.x) / s.editor.0 } else { 0. };
+                let dy = if s.bottom { (y - s.y) / s.editor.1 } else { 0. };
+                let delta = if dx.abs() >= dy.abs() { dx } else { dy };
+                let ratio = (s.editor.0 * (1. + delta) / min_w).clamp(1., 2.);
+                (min_w * ratio, min_h * ratio)
+            } else { (w, h) };
             let want = (w.round() as u32, h.round() as u32);
             if want != s.asked {
                 s.asked = want;
                 self.sizing = Some(s);
                 self.events.push(FrameEvent::Resize(want.0, want.1));
                 os_clap::wake();
+                if self.wave_zoom {return Reply::Repaint}
             }
             return Reply::None;
+        }
+        if let Some(mut drag) = self.routing_drag.take() {
+            let dy = drag.origin.1 - y;
+            drag.moved |= (x - drag.origin.0).hypot(dy) > 4.0;
+            let steps = (os_paths::control_input::drag(dy) / BOX_DRAG).round() as i32;
+            let to = self.step_routing(drag.control, drag.from, steps);
+            let repaint = drag.moved && drag.to != to;
+            if repaint { drag.to = to; }
+            self.routing_drag = Some(drag);
+            return if repaint { Reply::Repaint } else { Reply::None };
         }
         if let Some(step) = self.track_step.as_mut() {
             let dy = step.origin.1 - y;
@@ -1242,12 +1967,13 @@ impl State {
         let mut hover = false;
         if self.misc {
             if self.misc_ui.bar_drag.is_some() {
-                let moved = crate::misc_page::bar_drag_to(&mut self.misc_ui, x - BORDER);
+                let ax=self.area_x();
+                let moved = crate::misc_page::bar_drag_to(&mut self.misc_ui, x - ax);
                 return if moved { Reply::Repaint } else { Reply::None };
             }
             if self.misc_ui.drag.is_some() {
                 let ay = self.area_y();
-                if let Some((m, v)) = crate::misc_page::drag_value(&self.misc_ui, x - BORDER, y - ay, fine) {
+                if let Some((m, v)) = crate::misc_page::drag_value(&self.misc_ui, x - self.area_x(), y - ay, fine) {
                     if self.info.misc.is_some_and(|vals| vals.get(m) != v) {
                         misc_set(self, m, v);
                         os_clap::wake();
@@ -1280,7 +2006,8 @@ impl State {
         }
         if let Some((k, y0, v0)) = self.drag {
             // Value boxes: one step per BOX_DRAG px, up = higher.
-            let v = if k.stepped() { v0 + ((y0 - y) / BOX_DRAG).round() } else { v0 + (y0 - y) / 1024.0 };
+            let delta = os_paths::control_input::drag(y0 - y);
+            let v = if k.stepped() { v0 + (delta / BOX_DRAG).round() } else { v0 + delta / 1024.0 };
             self.set_knob(k, v);
             return Reply::Repaint;
         }
@@ -1291,6 +2018,7 @@ impl State {
             _ => None,
         };
         let boxed = match part {
+            Some(Part::Knob(i)) => Some(KNOBS[usize::from(i)]),
             Some(Part::Range) => Some(Knob::Range),
             Some(Part::Track) => Some(Knob::Track),
             _ => None,
@@ -1308,6 +2036,55 @@ impl State {
     /// The left button was released at (x, y): an armed title-bar button acts if the mouse is still over it, then
     /// everything a release ends ends (`release`).
     fn left_up(&mut self, x: f32, y: f32) -> Reply {
+        if let Some(drag)=self.modulation_drag.take(){
+            let part=self.modulation_part(x,y);
+            use crate::plugin_modulation::{Part as M,Picker};
+            if let ModulationDrag::Button(pressed)=&drag {
+                if part==Some(*pressed) && matches!(pressed,M::Add|M::Change|M::Cancel) {
+                    self.modulation.as_mut().unwrap().picker=match pressed {
+                        M::Add=>Some(Picker::Add),M::Change=>Some(Picker::Change),_=>None,
+                    };
+                    return Reply::Repaint;
+                }
+            }
+            let command=match drag {
+                ModulationDrag::Dial{part,original,delta,..}=>{
+                    let view=self.modulation.as_mut().unwrap();
+                    let i=view.data.selected;
+                    view.data.sources[i]=original;
+                    (delta!=0).then(||dial_command(part,i,delta))
+                }
+                ModulationDrag::Amount { route, original, .. } => {
+                    let route = &mut self.modulation.as_mut().unwrap().data.routes[route];
+                    let amount = std::mem::replace(&mut route.amount, original);
+                    (amount != original).then_some(crate::plugin_modulation::Command::SetAmount(route.source, route.parameter, amount))
+                }
+                ModulationDrag::Source { index, .. } => match part {
+                    Some(M::Parameter(parameter) | M::Amount(parameter, _) | M::AmountDrag(parameter)) => {
+                        Some(crate::plugin_modulation::Command::Link(index, parameter))
+                    }
+                    Some(crate::plugin_modulation::Part::Source(released)) if released == index => {
+                        Some(crate::plugin_modulation::Command::Select(index))
+                    }
+                    _ => None,
+                },
+                ModulationDrag::Points{source,points,..}=>Some(crate::plugin_modulation::Command::Points(source,points)),
+                ModulationDrag::Button(pressed) if part==Some(pressed)=>crate::plugin_modulation::command(self.modulation.as_ref().unwrap(),pressed),
+                _=>None,
+            };
+            if let Some(command)=command{self.modulation.as_mut().unwrap().picker=None;self.modulation_event(command);}return Reply::Repaint;
+        }
+        if self.routing_drag.is_some() {
+            self.motion(x, y, false);
+            let drag = self.routing_drag.take().unwrap();
+            if drag.to != drag.from {
+                self.events.push(FrameEvent::RoutingValue(drag.control, drag.to));
+                os_clap::wake();
+            } else if !drag.moved && part_at(self, x, y) == Some(Part::Routing(drag.control)) {
+                self.open_routing_menu(drag.control, drag.menu);
+            }
+            return Reply::Repaint;
+        }
         if self.track_step.is_some() {
             self.motion(x, y, false);
             let step = self.track_step.take().unwrap();
@@ -1337,6 +2114,11 @@ impl State {
         let over = armed.is_some() && part_at(self, x, y) == armed;
         self.release();
         match armed {
+            Some(Part::OpenExternalEditor) if over => {
+                self.events.push(FrameEvent::OpenExternalEditor);
+                os_clap::wake();
+                Reply::Repaint
+            }
             Some(Part::Close) if over => {
                 self.events.push(FrameEvent::Close);
                 Reply::Repaint
@@ -1356,7 +2138,18 @@ impl State {
     /// The button was released (or the mouse lost otherwise): drags end, a held Misc key is let go, an armed title-bar
     /// button is let go without acting.
     fn release(&mut self) {
+        match self.modulation_drag.take() {
+            Some(ModulationDrag::Dial { original, .. }) => {
+                let view = self.modulation.as_mut().unwrap();
+                view.data.sources[view.data.selected] = original;
+            }
+            Some(ModulationDrag::Amount { route, original, .. }) => {
+                self.modulation.as_mut().unwrap().data.routes[route].amount = original;
+            }
+            _ => {}
+        }
         self.track_step = None;
+        self.routing_drag = None;
         if self.track_drag.take().is_some_and(|d|d.6){self.events.push(FrameEvent::TrackHoverEnd);}
         self.armed = None;
         self.drag = None;
@@ -1372,6 +2165,11 @@ impl State {
 
     /// The wheel turned `notches` (up positive) over (x, y).
     fn wheel(&mut self, x: f32, y: f32, notches: f32) -> Reply {
+        if notches!=0. && let Some(part)=self.modulation_part(x,y){
+            let i=self.modulation.as_ref().unwrap().data.selected;let d=if notches>0.{1}else{-1};
+            let command=match part {crate::plugin_modulation::Part::Control(_)=>Some(crate::plugin_modulation::Command::Control(i,d)),crate::plugin_modulation::Part::Rate(_)=>Some(crate::plugin_modulation::Command::Rate(i,d)),crate::plugin_modulation::Part::Depth(_)=>Some(crate::plugin_modulation::Command::Depth(i,d)),crate::plugin_modulation::Part::Parameter(p)|crate::plugin_modulation::Part::Amount(p,_)|crate::plugin_modulation::Part::AmountDrag(p)=>Some(crate::plugin_modulation::Command::Amount(i,p,d)),_=>None};
+            if let Some(command)=command{self.modulation.as_mut().unwrap().picker=None;self.modulation_event(command);}return Reply::Repaint;
+        }
         let part = part_at(self, x, y);
         if part.is_none() {
             if let Some(r) = self.misc_wheel(x, y, notches) {
@@ -1386,7 +2184,8 @@ impl State {
         }
         if let Some(Part::Knob(i)) = part {
             let k = KNOBS[usize::from(i)];
-            let v = self.knob_value(k) + notches / 64.0;
+            let v = self.knob_value(k) + os_paths::control_input::wheel(notches) / 64.0;
+            self.box_hint = Some(k);
             self.set_knob(k, v);
             return Reply::Repaint;
         }
@@ -1430,7 +2229,7 @@ impl State {
                 self.events.push(FrameEvent::MiscMenu(m, sx, sy));
             }
             (Btn::Left, Hit::Value(m)) if mp::draggable(m) => {
-                self.misc_ui.drag = Some((m, mp::drag_start(m, x - BORDER, y - self.area_y()), vals.get(m)));
+                self.misc_ui.drag = Some((m, mp::drag_start(m, x - self.area_x(), y - self.area_y()), vals.get(m)));
                 reply = Reply::Capture;
             }
             (Btn::Left, Hit::Value(m)) => {
@@ -1450,7 +2249,7 @@ impl State {
                 misc_set(self, M::Fine, 0.0);
             }
             (Btn::Left, Hit::ScrollBar) => {
-                mp::bar_press(&mut self.misc_ui, x - BORDER);
+                let ax=self.area_x();mp::bar_press(&mut self.misc_ui,x-ax);
                 reply = Reply::Capture;
             }
             (Btn::Left, Hit::Key(k)) => {
@@ -1491,7 +2290,7 @@ fn misc_hit(st: &State, x: f32, y: f32) -> Option<crate::misc_page::Hit> {
     if !st.misc || st.info.misc.is_none() {
         return None;
     }
-    let (ax, ay) = (BORDER, st.area_y());
+    let (ax, ay) = (st.area_x(), st.area_y());
     crate::misc_page::hit(&st.misc_ui, x - ax, y - ay)
 }
 
@@ -1526,6 +2325,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn native_corner_bands_reveal_only_the_four_corners() {
+        let (w, h) = (250, 170);
+        let bands = rounded_bands(w, h, 8);
+        let inside = |x, y| bands.iter().any(|b| b[0] <= x && x < b[2] && b[1] <= y && y < b[3]);
+        for (x, y) in [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)] {
+            assert!(!inside(x, y));
+        }
+        for (x, y) in [(0, 8), (w - 1, h / 2), (w / 2, h - 1), (w / 2, 0)] {
+            assert!(inside(x, y));
+        }
+        assert_eq!(rounded_bands(w, h, 0), [[0, 0, w, h]]);
+    }
+
+    #[test]
+    fn plugin_corner_setting_uses_the_frame_theme_and_keeps_editor_geometry() {
+        let mut st = state(true, "Insert 6");
+        let original = st.size();
+        let area_y = st.area_y();
+        assert_eq!(st.corner_radius, os_ui::kit::lemon::r_panel(&st.frame_palette));
+        crate::workspace_visibility::toggle(ROUNDED_VISIBILITY);
+        assert!(st.set_info(st.info.clone()));
+        assert_eq!(st.corner_radius, 0.0);
+        assert_eq!(st.size(), original);
+        assert_eq!(st.area_y(), area_y);
+    }
+
+    #[test]
     fn visualizer_title_exports_from_its_plugin_frame() {
         let mut st = state(false, "Insert 3");
         assert!(export_rect(&st).is_none());
@@ -1538,8 +2364,426 @@ mod tests {
     }
 
     fn state(strip: bool, target: &str) -> State {
-        let info = ChannelInfo { name: "Keys".into(), target: target.into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 0, max_track: 125, sidechain: None, misc: Some(Default::default()) };
+        let info = ChannelInfo { named_midi: None, quick_sidechain: None, midi: None, name: "Keys".into(), target: target.into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 0, max_track: 125, sidechain: None, misc: Some(Default::default()) };
         State { strip, ..State::new(info, (480.0, 270.0), false) }
+    }
+
+    #[test]
+    fn plugin_settings_strip_follows_the_profile_when_an_editor_opens() {
+        use crate::{app::{Action, App}, prefs, views::settings::{self, SAct}};
+
+        let pref = &prefs::HIDE_PLUGIN_TOOLBAR;
+        let mut app = App::new(None);
+        let mut canvas = Canvas::new(1920, 1080, 1.).unwrap();
+        app.open_settings(settings::GENERAL);
+        app.state.settings.folded.insert("Plugin windows");
+        let toggle = |app: &mut App, canvas: &mut Canvas| {
+            app.paint(canvas, None);
+            let rect = app.hits.iter().rev().find(|h| h.action == Action::Settings(SAct::Check(pref.label)))
+                .expect("Plugin windows shows the preference").rect;
+            app.mouse_move(rect.cx(), rect.cy());
+            app.mouse_down();
+            app.mouse_up();
+        };
+
+        let instrument = crate::app::channel_info(&app.state.project, 0).unwrap();
+        app.state.project.mixer[0].slots[0] = Some(os_model::SlotPlugin {
+            name: "Routing check".into(), state: Vec::new(), midi: Default::default(),
+        });
+        let effect = crate::mixer::fx_info(&app.state.project, &app.state.mixer, crate::plugins::fx_key(0, 0)).unwrap();
+        let screen = |x: f32, y: f32| (x as i32, y as i32);
+        assert!(prefs::check(pref));
+
+        let closed_by_default = State::for_window(instrument.clone(), (480., 270.), false);
+        assert!(!closed_by_default.strip);
+        toggle(&mut app, &mut canvas);
+        assert!(!prefs::check(pref));
+        assert_eq!(prefs::text(pref.key).as_deref(), Some("0"));
+        assert!(!closed_by_default.strip, "an already open editor keeps its strip state");
+
+        for info in [instrument, effect] {
+            for detached in [false, true] {
+                let mut frame = State::for_window(info.clone(), (480., 270.), detached);
+                assert!(frame.strip && !frame.misc);
+                assert_eq!(frame.area_y(), closed_by_default.area_y() + STRIP_H);
+                let input = frame.routing_rect(RoutingControl::Midi(false));
+                assert_eq!(part_at(&frame, input.cx(), input.cy()), Some(Part::Routing(RoutingControl::Midi(false))));
+                assert!(matches!(frame.left_down(GEAR_RECT.cx(), GEAR_RECT.cy(), false, &screen), Reply::Relayout));
+                assert!(!frame.strip);
+                assert!(State::for_window(info.clone(), (480., 270.), detached).strip);
+            }
+        }
+
+        toggle(&mut app, &mut canvas);
+        assert!(prefs::check(pref));
+        assert!(!State::for_window(closed_by_default.info, (480., 270.), true).strip);
+    }
+
+    fn modulation_view(dock:os_model::modulation::Dock)->crate::plugin_modulation::View{
+        use os_model::modulation::{Plugin,Owner,Source};
+        crate::plugin_modulation::View{picker:None,data:Plugin{owner:Owner::Channel(0),shown:true,dock,sources:vec![Source::default()],..Plugin::default()},parameters:(0..8).map(|i|crate::plugin_modulation::Parameter{index:i,name:format!("Parameter {i}"),value:0.5}).collect(),count:8}
+    }
+    #[test]
+    fn modulation_toggle_beside_sidechain_and_all_docks_keep_controls_reachable(){
+        use os_model::modulation::Dock;
+        let mut st=state(true,"Insert 6");st.info.midi=Some(Default::default());st.info.quick_sidechain=Some((1,2));
+        st.modulation_requested = true;
+        for width in [140.,480.,880.] {for dock in Dock::ALL {
+            st.editor.0=width;st.set_modulation(Some(modulation_view(dock)));
+            let toggle=st.modulation_toggle().unwrap();let sc=st.routing_rect(RoutingControl::Sidechain);
+            assert!(toggle.x>sc.right());assert_eq!(part_at(&st,toggle.cx(),toggle.cy()),Some(Part::ModulationToggle));
+            let (w,h)=st.size();let panel=st.modulation_rect().unwrap();
+            assert!(panel.x>=BORDER&&panel.right()<=w-BORDER+0.01&&panel.bottom()<=h-BORDER+0.01);
+            let editor=Rect::new(st.area_x(),st.area_y(),st.shown().0,st.shown().1);
+            assert!(panel.right()<=editor.x||editor.right()<=panel.x||panel.bottom()<=editor.y||editor.bottom()<=panel.y);
+            let controls = crate::plugin_modulation::parts(st.modulation.as_ref().unwrap(), panel);
+            for (i, (rect, part)) in controls.iter().enumerate() {
+                assert!(rect.x >= panel.x && rect.right() <= panel.right() && rect.y >= panel.y && rect.bottom() <= panel.bottom());
+                for (other, other_part) in &controls[..i] {
+                    assert!(rect.right() <= other.x || other.right() <= rect.x || rect.bottom() <= other.y || other.bottom() <= rect.y,
+                        "{part:?} overlaps {other_part:?} at {dock:?}");
+                }
+            }
+            assert!(toggle.right()<w-STRIP_RIGHT+331.);
+        }}
+        let data=st.modulation.as_ref().unwrap().data.clone();let toggle=st.modulation_toggle().unwrap();
+        st.left_down(toggle.cx(),toggle.cy(),false,&|x,y|(x as i32,y as i32));
+        assert_eq!(st.events.pop(),Some(FrameEvent::Modulation(crate::plugin_modulation::Command::Show(false))));
+        let mut hidden=st.modulation.clone().unwrap();hidden.data.shown=false;st.set_modulation(Some(hidden));
+        assert!(st.modulation_rect().is_none());assert_eq!(st.modulation.as_ref().unwrap().data.sources,data.sources);
+    }
+
+    #[test]
+    fn sampler_opens_with_gear_off_and_only_mod_adds_panel_space() {
+        let mut info = state(false, "Insert 6").info;
+        info.name = crate::plugins::LEMON_SAMPLER.into();
+        info.midi = Some(Default::default());
+        info.quick_sidechain = Some((0, 0));
+        verify_sampler_modulation_layout(info);
+    }
+
+    #[test]
+    fn bridged_editor_frame_has_gear_midi_ports_mixer_track_and_reopen_button() {
+        let mut info = state(false, "Insert 6").info;
+        info.name = "Cthulhu".into();
+        info.midi = Some(Default::default());
+        info.quick_sidechain = Some((0, 0));
+        verify_external_editor_routing(info);
+    }
+
+    #[test]
+    fn modulation_rack_picker_dials_and_all_docks(){
+        use crate::plugin_modulation::{Part as M,Command,Picker,parts};
+        use os_model::modulation::{Kind,Dock,Source,MAX_SOURCES};
+        let mut st=state(true,"Keys");
+        st.modulation_requested=true;
+        let screen=|x:f32,y:f32|(x as i32,y as i32);
+        let rect=|st:&State,part:M|parts(st.modulation.as_ref().unwrap(),st.modulation_rect().unwrap()).into_iter().find(|(_,p)|*p==part).unwrap().0;
+        let click=|st:&mut State,p:M|{
+            let r=rect(st,p);
+            st.left_down(r.cx(),r.cy(),false,&screen);
+            st.left_up(r.cx(),r.cy());
+        };
+        for dock in Dock::ALL {
+            let mut view=modulation_view(dock);
+            view.count=28;
+            view.data.sources.clear();
+            st.set_modulation(Some(view));
+            let panel=st.modulation_rect().unwrap();
+            let tiles=parts(st.modulation.as_ref().unwrap(),panel);
+            assert_eq!(tiles.iter().filter(|(_,p)|matches!(p,M::Kind(_))).count(),12);
+            for (_,p) in tiles {
+                if let M::Kind(k)=p{
+                    click(&mut st,p);
+                    assert_eq!(st.events.pop(),Some(FrameEvent::Modulation(Command::Add(k))));
+                }
+            }
+            for kind in Kind::ALL{
+                let v=st.modulation.as_mut().unwrap();
+                v.data.sources=vec![Source{kind,..Default::default()};MAX_SOURCES];
+                for mode in [None,Some(Picker::Change)]{
+                    st.modulation.as_mut().unwrap().picker=mode;
+                    let regions=parts(st.modulation.as_ref().unwrap(),panel);
+                    for (i,(r,p)) in regions.iter().enumerate(){
+                        assert!(r.x>=panel.x&&r.right()<=panel.right()&&r.y>=panel.y&&r.bottom()<=panel.bottom(),"{p:?}");
+                        assert_eq!(st.modulation_part(r.cx(),r.cy()),Some(*p));
+                        for (a,q) in &regions[..i]{
+                            assert!(a.right()<=r.x||r.right()<=a.x||a.bottom()<=r.y||r.bottom()<=a.y,"{p:?} and {q:?}");
+                        }
+                    }
+                }
+            }
+        }
+        let mut v=modulation_view(Dock::Bottom);
+        v.data.sources=[Kind::Random,Kind::Shape,Kind::Morph,Kind::Hold].map(|kind|Source{kind,..Default::default()}).to_vec();
+        st.set_modulation(Some(v));
+        st.editor.0=820.;
+        click(&mut st,M::Add);
+        if let Some(path)=std::env::var_os("ML_MODULATION_PREVIEW"){
+            let (w,h)=st.modulation_size().unwrap();
+            let mut c=Canvas::new((w*2.)as u32,(h*2.)as u32,2.).unwrap();
+            crate::plugin_modulation::paint(&mut c,&st.frame_palette,st.modulation.as_ref().unwrap(),Rect::new(0.,0.,w,h),crate::plugin_modulation::Preview::None);
+            c.save_presented_png(path).unwrap();
+        }
+        click(&mut st,M::Cancel);
+        assert!(st.events.is_empty());
+        click(&mut st,M::Add);
+        click(&mut st,M::Kind(Kind::Hold));
+        assert_eq!(st.events.pop(),Some(FrameEvent::Modulation(Command::Add(Kind::Hold))));
+        let r=rect(&st,M::Control(0));
+        for cancel in [true,false]{
+            st.left_down(r.cx(),r.cy(),false,&screen);
+            st.motion(r.cx(),r.cy()-20.,false);
+            if cancel{st.release();assert!(st.events.is_empty());}else{
+                st.left_up(r.cx(),r.cy()-20.);
+                assert_eq!(st.events.pop(),Some(FrameEvent::Modulation(Command::Control(0,4))));
+            }
+            assert_eq!(st.modulation.as_ref().unwrap().data.sources[0].control,0.5);
+        }
+    }
+
+    #[test]
+    fn modulation_depth_drag_previews_clamps_and_commits_once() {
+        use crate::plugin_modulation::{self as modulation, Command, Part};
+        use os_model::modulation::{Dock, Route};
+        crate::settings_file::set_flag(modulation::DRAG_DEPTH_VISIBILITY, true);
+        for dock in Dock::ALL {
+            let mut view = modulation_view(dock);
+            view.data.routes.push(Route { source: 0, parameter: 0, base: 0.5, amount: 0.25 });
+            let mut st = state(true, "Insert 6");
+            st.set_modulation(Some(view));
+            st.modulation_requested = true;
+            let range = modulation::parts(st.modulation.as_ref().unwrap(), st.modulation_rect().unwrap());
+            let rect = range.iter().find(|(_, part)| *part == Part::AmountDrag(0)).unwrap().0;
+            let screen = |x: f32, y: f32| (x as i32, y as i32);
+            let preview = |state: &State| state.modulation.as_ref().unwrap().data.routes[0].amount;
+
+            st.left_down(rect.cx(), rect.cy(), false, &screen);
+            st.motion(rect.cx() + 200., rect.cy(), false);
+            assert_eq!(preview(&st), 1.0);
+            st.release();
+            assert_eq!(preview(&st), 0.25);
+            assert!(st.events.is_empty());
+
+            st.left_down(rect.cx(), rect.cy(), false, &screen);
+            st.motion(rect.cx() - 50., rect.cy(), false);
+            assert_eq!(preview(&st), -0.25);
+            st.left_up(rect.cx() - 50., rect.cy());
+            assert_eq!(st.events, [FrameEvent::Modulation(Command::SetAmount(0, 0, -0.25))]);
+            assert_eq!(preview(&st), 0.25);
+
+            crate::settings_file::set_flag(modulation::DRAG_DEPTH_VISIBILITY, false);
+            assert_eq!(st.modulation_part(rect.cx(), rect.cy()), None);
+            assert_eq!(preview(&st), 0.25);
+            crate::settings_file::set_flag(modulation::DRAG_DEPTH_VISIBILITY, true);
+        }
+    }
+
+    #[test]
+    fn modulation_source_drag_and_shape_edit_emit_real_commands_once(){
+        use crate::plugin_modulation::{Part as M,Command};
+        let mut st=state(true,"Insert 6");st.set_modulation(Some(modulation_view(os_model::modulation::Dock::Bottom)));
+        st.modulation_requested = true;
+        let rect=|st:&State,part:M|crate::plugin_modulation::parts(st.modulation.as_ref().unwrap(),st.modulation_rect().unwrap()).into_iter().find(|(_,p)|*p==part).unwrap().0;
+        let source=rect(&st,M::Source(0));let parameter=rect(&st,M::Parameter(3));let screen=|x:f32,y:f32|(x as i32,y as i32);
+        st.left_down(source.cx(),source.cy(),false,&screen);st.motion(parameter.cx(),parameter.cy(),false);
+        assert!(matches!(st.modulation_drag, Some(ModulationDrag::Source { index: 0, target: Some(3) })));
+        st.left_up(parameter.cx(),parameter.cy());
+        assert_eq!(st.events,vec![FrameEvent::Modulation(Command::Link(0,3))]);st.events.clear();
+        st.left_down(source.cx(), source.cy(), false, &screen);
+        st.left_up(0., 0.);
+        assert!(st.events.is_empty());
+        st.left_down(parameter.cx(), parameter.cy(), false, &screen);
+        st.left_up(parameter.cx(), parameter.cy());
+        assert_eq!(st.events.pop(), Some(FrameEvent::Modulation(Command::Link(0, 3))));
+        st.modulation.as_mut().unwrap().data.routes.push(os_model::modulation::Route {
+            source: 0, parameter: 3, base: 0.5, amount: 0.25,
+        });
+        let linked = rect(&st, M::Parameter(3));
+        st.left_down(linked.cx(), linked.cy(), false, &screen);
+        st.left_up(linked.cx(), linked.cy());
+        assert_eq!(st.events.pop(), Some(FrameEvent::Modulation(Command::Unlink(0, 3))));
+        let draw = rect(&st, M::DrawLfo);
+        st.left_down(draw.cx(), draw.cy(), false, &screen);
+        st.left_up(draw.cx(), draw.cy());
+        assert_eq!(st.events.pop(), Some(FrameEvent::Modulation(Command::DrawLfo(0))));
+        let change=rect(&st,M::Change);
+        st.left_down(change.cx(),change.cy(),false,&screen);st.left_up(change.cx(),change.cy());
+        let shape = rect(&st, M::Kind(os_model::modulation::Kind::Shape));
+        st.left_down(shape.cx(), shape.cy(), false, &screen);
+        st.left_up(shape.cx(), shape.cy());
+        assert_eq!(st.events.pop(), Some(FrameEvent::Modulation(Command::Kind(0, os_model::modulation::Kind::Shape))));
+        st.modulation.as_mut().unwrap().data.sources[0].kind=os_model::modulation::Kind::Shape;
+        let graph=rect(&st,M::Graph);st.left_down(graph.x+1.,graph.cy(),false,&screen);st.motion(graph.right()-1.,graph.y+1.,false);
+        assert!(st.events.is_empty());st.left_up(graph.right()-1.,graph.y+1.);
+        assert!(matches!(st.events.as_slice(),[FrameEvent::Modulation(Command::Points(0,points))]if points[15]>0.8));
+        st.events.clear();
+        let before = st.modulation.as_ref().unwrap().data.sources[0].points;
+        st.left_down(graph.cx(), graph.cy(), false, &screen);
+        st.release();
+        assert!(st.events.is_empty());
+        assert_eq!(st.modulation.as_ref().unwrap().data.sources[0].points, before);
+    }
+
+    #[test]
+    fn smooth_host_frames_switch_without_moving_the_plugin_child() {
+        let before = os_theme::current();
+        for stock_plugin in [false, true] {
+            os_theme::set_current(&os_theme::Palette::default());
+            let mut st = state(true, "Insert 2");
+            if stock_plugin {
+                st.stock = Some(stock::Strip::new(None, true));
+                st.info.name = "ML Limiter".into();
+            }
+            let original_size = st.size();
+            let original_area = st.area_y();
+            let original_presets = presets_rect(&st);
+            let p = os_theme::ml_smooth::palette();
+            os_theme::set_current(p);
+            assert!(st.set_info(st.info.clone()));
+            let (w,h) = st.size();
+            let mut c = Canvas::new(w.ceil() as u32,h.ceil() as u32,1.).unwrap();
+            paint(&mut c,&st);
+            assert!(c.ml_smooth);
+            let mut swatches = [0u32; 18];
+            use crate::stock_editor_bridge::ml_stock_editor_palette_v1 as palette;
+            assert_eq!(unsafe { palette(swatches.as_mut_ptr(), 16) }, 0);
+            assert_eq!(unsafe { palette(swatches.as_mut_ptr(), 18) }, 17);
+            assert_eq!(swatches[0], 0x302e2c);
+            assert_eq!(swatches[9], 0x3977cf);
+            assert_eq!(swatches[17], 0);
+            assert_eq!(c_presets(),p.sunken);
+            assert_eq!(c_text(),p.text);
+            assert_eq!(stock::accent(&st.info.name,p),p.accent);
+            assert_eq!((st.size(),st.area_y(),presets_rect(&st)),(original_size,original_area,original_presets));
+            let neon = os_theme::design::neon_3036();
+            os_theme::set_current(neon);
+            assert!(st.set_info(st.info.clone()));
+            paint(&mut c,&st);
+            assert!(c.neon_3036 && !c.ml_smooth);
+            assert_eq!(unsafe { palette(swatches.as_mut_ptr(), 18) }, 0);
+            let configured = crate::vintage::NeonColors::load();
+            os_theme::set_current(&configured.palette);
+            assert_eq!(unsafe { palette(swatches.as_mut_ptr(), 18) }, 17);
+            assert_eq!(swatches[0], 0x100815);
+            assert_eq!(c_frame(), neon.window_title);
+            assert_eq!(c_strip(), neon.window_body);
+            assert_eq!(c_presets(), neon.sunken);
+            assert_eq!(c_text(), neon.text);
+            assert_eq!((st.size(),st.area_y(),presets_rect(&st)),(original_size,original_area,original_presets));
+            os_theme::set_current(&os_theme::Palette::default());
+            assert!(st.set_info(st.info.clone()));
+            paint(&mut c,&st);
+            assert!(!c.ml_smooth && !c.neon_3036);
+        }
+        os_theme::set_current(&before);
+    }
+
+    #[test]
+    fn stock_footer_fits_without_changing_child_geometry() {
+        let mut st = state(false, "Insert 6");
+        st.info.name = "ML Limiter".into();
+        st.info.misc = None;
+        let area_y = st.area_y();
+        st.resize_min = Some((160.0, 120.0));
+        let plain = st.size();
+        st.stock = Some(stock::Strip::new(Some(Default::default()), true));
+        st.stock.as_mut().unwrap().visible = true;
+        assert_eq!(st.area_y(), area_y);
+        assert_eq!(st.size().1 - plain.1, stock::HEIGHT);
+        assert_eq!(st.fill(st.size()), Some((480, 270)));
+        assert!(st.stock_rect().unwrap().y >= area_y + st.editor.1);
+        for width in [166., 288., 480., 1024.] {
+            st.editor.0 = width;
+            let (w, h) = st.size();
+            for scale in [1.0, 1.25, 2.0] {
+                let mut c = Canvas::new((w * scale).round() as u32, (h * scale).round() as u32, scale).unwrap();
+                paint(&mut c, &st);
+                let rect = st.stock_rect().unwrap();
+                assert!(rect.right() < w && rect.bottom() < h);
+                if width == 480. && let Some(dir) = std::env::var_os("ML_STOCK_VISUAL_PREVIEW") {
+                    c.pixmap.save_png(std::path::Path::new(&dir).join(format!("Host signal strip {scale}.png"))).unwrap();
+                }
+            }
+        }
+        st.editor.0 = 480.;
+        st.stock.as_mut().unwrap().visible = false;
+        assert_eq!(st.size(), plain);
+    }
+
+    #[test]
+    fn quick_sidechain_selector_and_midi_fit_the_wrapper() {
+        let mut st = state(true, "Insert 6");
+        st.info.misc = None;
+        st.info.midi = Some(os_model::PluginMidiPorts { input: Some(0), output: Some(255) });
+        st.info.quick_sidechain = Some((1, 2));
+        st.info.sidechain = Some("1. Kick".into());
+        let screen = |x: f32, y: f32| (x as i32, y as i32);
+        for width in [140.0, 360.0, 880.0] {
+            st.editor.0 = width;
+            let (w, h) = st.size();
+            let midi_out = st.routing_rect(RoutingControl::Midi(true));
+            let sidechain = st.routing_rect(RoutingControl::Sidechain);
+            let divider = st.routing_divider().unwrap();
+            assert!(midi_out.right() < divider.x);
+            assert!(divider.right() < sidechain.x);
+            assert!(sidechain.right() < w - STRIP_RIGHT + 331.0);
+            let mut canvas = Canvas::new(w.ceil() as u32, h.ceil() as u32, 1.0).unwrap();
+            paint(&mut canvas, &st);
+            let pixel = |x: f32| canvas.pixmap.pixel(x as u32, divider.cy() as u32);
+            assert_ne!(pixel(divider.x), pixel(divider.x - 2.0));
+
+            st.left_down(sidechain.cx(), sidechain.cy(), false, &screen);
+            st.left_up(sidechain.cx(), sidechain.cy());
+            assert_eq!(st.events.pop(), Some(FrameEvent::SidechainMenu(sidechain.x as i32, (TITLE_H + STRIP_H) as i32)));
+            st.right_down(midi_out.cx(), midi_out.cy(), &screen);
+            assert!(matches!(st.events.pop(), Some(FrameEvent::MidiPort(true, ..))));
+        }
+        let wrench = st.routing_strip().tab(st.pages.len());
+        st.left_down(wrench.cx(), wrench.cy(), false, &screen);
+        assert!(st.misc);
+        assert_eq!(parts(&st).iter().filter(|(_, part)| matches!(part, Part::Routing(_))).count(), 3);
+        st.left_down(GEAR_RECT.cx(), GEAR_RECT.cy(), false, &screen);
+        assert!(!st.strip && !st.misc);
+        assert!(!parts(&st).iter().any(|(_, part)| matches!(part, Part::Routing(_))));
+        st.left_down(GEAR_RECT.cx(), GEAR_RECT.cy(), false, &screen);
+        assert!(st.strip && !st.misc);
+        assert_eq!(parts(&st).iter().filter(|(_, part)| matches!(part, Part::Routing(_))).count(), 3);
+    }
+
+    #[test]
+    fn routing_numbers_follow_the_drag_and_commit_once() {
+        let mut st = state(true, "Insert 1");
+        st.info.midi = Some(os_model::PluginMidiPorts { input: None, output: Some(254) });
+        st.info.quick_sidechain = Some((0, 0));
+        assert!(st.routing_divider().is_some(), "instrument windows still show the sidechain control");
+        let screen = |x: f32, y: f32| (x as i32, y as i32);
+        for (control, delta, expected) in [
+            (RoutingControl::Midi(false), 30.0, 2),
+            (RoutingControl::Midi(true), 500.0, 255),
+            (RoutingControl::Midi(true), -5000.0, -1),
+            (RoutingControl::Sidechain, 500.0, 2),
+            (RoutingControl::Sidechain, -30.0, 0),
+        ] {
+            if control == RoutingControl::Sidechain {
+                st.info.misc = None;
+                st.info.quick_sidechain = Some((if delta < 0.0 { 2 } else { 0 }, 2));
+            }
+            let r = st.routing_rect(control);
+            assert_eq!(st.left_down(r.cx(), r.cy(), false, &screen), Reply::Hold);
+            assert_eq!(st.motion(r.cx(), r.cy() - delta, false), Reply::Repaint);
+            assert_eq!(st.routing_value(control), expected);
+            assert!(st.events.is_empty());
+            st.left_up(r.cx(), r.cy() - delta);
+            assert_eq!(st.events.as_slice(), &[FrameEvent::RoutingValue(control, expected)]);
+            st.events.clear();
+        }
+        let midi = st.routing_rect(RoutingControl::Midi(false));
+        st.left_down(midi.cx(), midi.cy(), false, &screen);
+        st.motion(midi.cx(), midi.cy() - 30.0, false);
+        st.release();
+        assert_eq!(st.routing_value(RoutingControl::Midi(false)), -1);
+        assert!(st.events.is_empty());
     }
 
     #[test]
@@ -1582,12 +2826,34 @@ mod tests {
         let mut st=state(true,"Master");
         st.wave_zoom=true;
         st.resize_min=st.effective_resize_min(None);
-        let handle=wave_size_handle(&st).unwrap();
+        let handle=proportional_size_handle(&st).unwrap();
         let x=handle.cx();let y=handle.cy();let dx=st.editor.0*0.25;
         assert_eq!(st.left_down(x,y,false,&|x,y|(x as i32,y as i32)),Reply::Capture);
         assert_eq!(st.effective_resize_min(None),st.resize_min,"an idle refresh must preserve the drag");
         st.motion(x+dx,y,false);st.left_up(x+dx,y);
         assert!(matches!(st.events.last(),Some(FrameEvent::ResizeFinished(r)) if (*r-1.25).abs()<0.01));
+    }
+
+    #[test]
+    fn dynamics_window_edges_scale_both_axes_and_fit_the_workspace() {
+        for minimum in [(640., 460.), (626., 300.)] {
+            let mut st = state(true, "Master");
+            st.resize_min = Some(minimum);
+            st.editor = minimum;
+            st.proportional_resize = true;
+            let (w, h) = st.size();
+            let screen = |x: f32, y: f32| (x as i32, y as i32);
+            assert_eq!(st.left_down(100., h - 2., false, &screen), Reply::Capture);
+            st.motion(200., h - 2. + minimum.1 * 0.5, false);
+            let scaled = ((minimum.0 * 1.5).round() as u32, (minimum.1 * 1.5).round() as u32);
+            assert_eq!(st.events.pop(), Some(FrameEvent::Resize(scaled.0, scaled.1)));
+            st.left_up(200., h - 2. + minimum.1 * 0.5);
+            assert_eq!(st.left_down(w - 2., 200., false, &screen), Reply::Capture);
+            st.motion(w - 2. + minimum.0 * 0.5, 200., false);
+            assert_eq!(st.events.pop(), Some(FrameEvent::Resize(scaled.0, scaled.1)));
+            let max_bounds = (2. * BORDER + minimum.0 * 1.5, st.area_y() + BORDER + st.stock_height() + minimum.1 * 2.);
+            assert_eq!(st.fill(max_bounds), Some(scaled));
+        }
     }
 
     #[test]
@@ -1947,7 +3213,10 @@ mod tests {
             let mut st = state(true, "Insert 1");
             st.editor = editor;
             st.resize_min = Some((200.0, 100.0));
-            let at = |st: &State, i: usize| (tab_rect(i).cx(), tab_rect(i).cy());
+            let at = |st: &State, i: usize| {
+                let tab = st.routing_strip().tab(i);
+                (tab.cx(), tab.cy())
+            };
             let (x, y) = at(&st, st.pages.len());
             assert_eq!(st.left_down(x, y, false, &screen), Reply::Relayout);
             assert_eq!(st.size(), (PAGE_W + 2.0 * BORDER, st.area_y() + PAGE_H + BORDER));
@@ -2006,6 +3275,26 @@ mod tests {
             st.right_down(x, y, &screen);
             assert_eq!(st.events, [FrameEvent::MiscMenu(m, x as i32, y as i32)], "{m:?}");
         }
+    }
+
+    #[test]
+    fn alt_click_resets_wrapper_knobs_without_starting_a_drag() {
+        let screen = |x: f32, y: f32| (x as i32, y as i32);
+        let mut st = state(true, "Insert 1");
+        let dx = st.size().0 - STRIP_RIGHT;
+        for (knob, x, expected) in [(Knob::Pan, 383., FrameEvent::Pan(0.)),
+            (Knob::Vol, 417., FrameEvent::Volume(0.78125)),
+            (Knob::Pitch, 455., FrameEvent::PitchCents(0))] {
+            st.set_knob(knob, 0.1);
+            st.events.clear();
+            st.left_down_with_alt(x + dx, 47., false, true, &screen);
+            assert_eq!(st.events, [expected]);
+            assert!(st.drag.is_none());
+        }
+        st.events.clear();
+        st.left_down_with_alt(383. + dx, 47., false, false, &screen);
+        assert!(st.events.is_empty());
+        assert!(st.drag.is_some());
     }
 
     /// A Misc keyboard key sounds while the button is held: sliding to the next key lets go of it and sounds that one,

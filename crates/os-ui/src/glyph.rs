@@ -186,11 +186,14 @@ pub fn path_data(d: &str, ox: f32, oy: f32, k: f32) -> Option<tiny_skia::Path> {
 }
 
 /// Rasterize `g` into per-device-pixel RGB coverage over the device rect (x0, y0, w, h).
-pub(crate) fn coverage(g: &Glyph, scale: f32, x0: i32, y0: i32, w: i32, h: i32) -> Option<Vec<[u8; 3]>> {
+pub(crate) fn coverage(g: &Glyph, scale: f32, x0: i32, y0: i32, w: i32, h: i32, smooth: bool) -> Option<Vec<[u8; 3]>> {
     let sw = (w * 3) as u32;
-    let mut acc = Mask::new(sw, h as u32)?;
-    let mut tmp = Mask::new(sw, h as u32)?;
-    let t = Transform::from_row(3.0 * scale, 0.0, 0.0, scale, -3.0 * x0 as f32, -(y0 as f32));
+    // Aero icons use one isotropic coverage value for all three channels.
+    // Supersample small glyphs in both axes, then cache the resolved mask.
+    let sy = if smooth && w <= 256 && h <= 256 { 3 } else { 1 };
+    let mut acc = Mask::new(sw, (h * sy) as u32)?;
+    let mut tmp = Mask::new(sw, (h * sy) as u32)?;
+    let t = Transform::from_row(3.0 * scale, 0.0, 0.0, sy as f32 * scale, -3.0 * x0 as f32, -(y0 * sy) as f32);
     for (p, erase) in &g.shapes {
         tmp.clear();
         tmp.fill_path(p, FillRule::Winding, true, t);
@@ -199,6 +202,18 @@ pub(crate) fn coverage(g: &Glyph, scale: f32, x0: i32, y0: i32, w: i32, h: i32) 
             let (dv, sv) = (u32::from(*d), u32::from(*s));
             *d = if *erase { (dv * (255 - sv) / 255) as u8 } else { (dv + sv - dv * sv / 255) as u8 };
         }
+    }
+    if smooth {
+        let mut out = vec![[0u8; 3]; (w * h) as usize];
+        let count = (3 * sy) as u32;
+        for (row, block) in out.chunks_exact_mut(w as usize).zip(acc.data().chunks_exact(sw as usize * sy as usize)) {
+            for (x, pixel) in row.iter_mut().enumerate() {
+                let sum: u32 = block.chunks_exact(sw as usize)
+                    .flat_map(|line| &line[x * 3..x * 3 + 3]).map(|&v| u32::from(v)).sum();
+                *pixel = [((sum + count / 2) / count) as u8; 3];
+            }
+        }
+        return Some(out);
     }
     // Five-tap subpixel filter (1 2 3 2 1) / 9 around each colour channel's subpixel.
     let m = acc.data();

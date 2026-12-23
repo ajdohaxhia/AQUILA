@@ -33,6 +33,24 @@ pub fn routing_items(s: &State, row: usize) -> Vec<crate::playlist::PItem> {
     if !crate::workspace_visibility::shown(ROUTING_VISIBILITY) { return Vec::new(); }
     let selected = rows(s, row).len() > 1;
     let mut items = vec![PItem::new(if selected { "Route selected channels to mixer..." } else { "Route channel to mixer..." }, Cmd::Rack(RCmd::RouteSelected(row, false)))];
+    if s.project.channels.get(row).is_some_and(|c|c.kind.hosted_note_effects()||c.kind==os_model::ChannelKind::Layer){
+        items.extend(crate::midi_routing::items(s,row));
+    }
+    items.extend(crate::plugin_midi::menu_items(&s.project, row));
+    if let Some(channel) = s.project.channels.get(row).filter(|c| c.kind == os_model::ChannelKind::Plugin) {
+        let choose = |name: String, destination| PItem::new(name, Cmd::Rack(RCmd::NoteDestination(row, destination)))
+            .mark(crate::playlist::Mark::Radio(channel.misc.note_destination == destination));
+        let mut choices = vec![choose("None".into(), None)];
+        for destination in &s.project.channels {
+            if s.project.can_send_plugin_notes(channel.index, destination.index) {
+                let name = destination.name.as_deref().or(destination.plugin.as_deref()).unwrap_or("Instrument");
+                choices.push(choose(format!("{} · {name}", u32::from(destination.index) + 1), Some(destination.index)));
+            }
+        }
+        items.push(PItem::sub("Send VST3 output notes to", choices));
+        items.push(PItem::new("Split plugin outputs to consecutive inserts", Cmd::Rack(RCmd::SplitOutputs(row)))
+            .mark(crate::playlist::Mark::Check(channel.misc.split_outputs)));
+    }
     if selected { items.push(PItem::new("Route selected channels to consecutive mixer tracks...", Cmd::Rack(RCmd::RouteSelected(row, true)))); }
     items
 }
@@ -82,6 +100,26 @@ pub fn toggle_enabled(s:&mut State,row:usize){
 mod tests {
     use super::*;
     use crate::app::{Action,Win};
+    #[test]
+    fn note_destination_survives_history_reorder_and_deletion() {
+        let mut app=App::new(None);
+        app.state.project=crate::app::test_project();
+        let mut ch=app.state.project.channels[0].clone();
+        ch.kind=os_model::ChannelKind::Plugin;
+        app.state.project.channels=(0..3).map(|id| {let mut c=ch.clone();c.index=id;c}).collect();
+        let command=|src,dst|crate::playlist::Cmd::Rack(crate::rack::RCmd::NoteDestination(src,Some(dst)));
+        crate::playlist::run(&mut app,command(0,2));
+        assert_eq!(app.state.project.channels[0].misc.note_destination,Some(2));
+        crate::playlist::run(&mut app,command(2,0));
+        assert_eq!(app.state.project.channels[2].misc.note_destination,None);
+        history::undo(&mut app.state);
+        assert!(app.state.project.channels[0].misc.note_destination.is_none());
+        history::redo(&mut app.state);
+        app.state.project.reorder_channels(&[2,0,1]);
+        assert_eq!(app.state.project.channels[1].misc.note_destination,Some(0));
+        app.state.project.reorder_channels(&[1,2]);
+        assert!(app.state.project.channels[0].misc.note_destination.is_none());
+    }
     #[test]
     fn compact_rack_hides_sequence_hits_and_restores_the_expanded_view() {
         use crate::{playlist::Mark, rack::{self, RCmd}, views::rack as view};

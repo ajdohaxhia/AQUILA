@@ -49,6 +49,8 @@ pub fn clean_name(name: &str) -> Option<String> {
 pub enum NameTarget {
     /// Save preset...: the applied theme under a new name.
     Save,
+    SaveNew,
+    Share,
     /// Rename the user theme at Themes tile `.0`.
     Rename(usize),
     /// Delete the user theme at Themes tile `.0` (no text box: a question).
@@ -60,6 +62,10 @@ pub enum NameTarget {
 pub struct NameEdit {
     pub target: NameTarget,
     pub text: Field,
+    pub author: Field,
+    pub author_focus: bool,
+    pub error: Option<&'static str>,
+    pub icon: [u32; 5],
     pub at: (f32, f32),
 }
 
@@ -71,10 +77,13 @@ pub const NAME_H: f32 = 104.0;
 /// buttons.
 pub fn name_rects(e: &NameEdit, win: os_ui::Rect) -> (os_ui::Rect, os_ui::Rect, os_ui::Rect, os_ui::Rect) {
     use os_ui::Rect;
-    let x = e.at.0.clamp(win.x + 8.0, (win.right() - NAME_W - 8.0).max(win.x + 8.0));
-    let y = e.at.1.clamp(win.y + 8.0, (win.bottom() - NAME_H - 8.0).max(win.y + 8.0));
-    let panel = Rect::new(x, y, NAME_W, NAME_H);
-    let field = Rect::new(x + 10.0, y + 32.0, NAME_W - 20.0, 24.0);
+    let (width, height) = if e.target == NameTarget::Share { (352., 202.) } else { (NAME_W, NAME_H) };
+    let x = e.at.0.clamp(win.x + 8.0, (win.right() - width - 8.0).max(win.x + 8.0));
+    let y = e.at.1.clamp(win.y + 8.0, (win.bottom() - height - 8.0).max(win.y + 8.0));
+    let panel = Rect::new(x, y, width, height);
+    let field = if e.target == NameTarget::Share {
+        Rect::new(x + 98., y + 49., width - 110., 25.)
+    } else { Rect::new(x + 10.0, y + 32.0, NAME_W - 20.0, 24.0) };
     let cancel = Rect::new(panel.right() - 10.0 - 70.0, panel.bottom() - 10.0 - 26.0, 70.0, 26.0);
     let ok = Rect::new(cancel.x - 8.0 - 80.0, cancel.y, 80.0, 26.0);
     (panel, field, ok, cancel)
@@ -84,7 +93,8 @@ impl NameTarget {
     pub fn title(self, s: &State) -> String {
         let name = |i: usize| s.settings.themes.get(i).map_or("", |(n, _)| n.as_str()).to_string();
         match self {
-            NameTarget::Save => "Save the theme as".into(),
+            NameTarget::Share => "Share theme".into(),
+            NameTarget::Save | NameTarget::SaveNew => "Save the theme as".into(),
             NameTarget::Rename(i) => format!("Rename \"{}\" to", name(i)),
             NameTarget::Delete(i) => format!("Delete \"{}\"?", name(i)),
         }
@@ -92,7 +102,8 @@ impl NameTarget {
 
     pub fn ok(self) -> &'static str {
         match self {
-            NameTarget::Save => "Save",
+            NameTarget::Share => "Share",
+            NameTarget::Save | NameTarget::SaveNew => "Save",
             NameTarget::Rename(_) => "Rename",
             NameTarget::Delete(_) => "Delete",
         }
@@ -110,7 +121,13 @@ pub struct Snap {
     pub text: Option<String>,
     pub base: Option<String>,
     pub design: os_theme::Design,
+    pub(crate) profile: Vec<(&'static str, Option<String>)>,
     native: Option<os_theme::Theme>,
+    featured: crate::vintage::Featured,
+}
+
+impl Snap {
+    pub(crate) fn clear_native(&mut self) { self.native = None; }
 }
 
 /// What a change was, so a run of wheel notches on one knob is one undo step.
@@ -148,7 +165,7 @@ fn luminance(c: Color) -> f32 {
 }
 
 /// The contrast ratio of two colours (1..21).
-fn contrast(a: Color, b: Color) -> f32 {
+pub(crate) fn contrast(a: Color, b: Color) -> f32 {
     let (la, lb) = (luminance(a), luminance(b));
     (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }
@@ -162,6 +179,16 @@ pub fn readability(p: &Palette) -> f32 {
 pub const READABLE: f32 = 2.5;
 /// The ratio the fix aims for.
 const FIX_TARGET: f32 = 4.5;
+
+/// Keep the preferred label ink whenever it is readable on the painted track.
+pub(crate) fn track_label_ink(preferred: Color, face: Color) -> Color {
+    if contrast(preferred, face) >= FIX_TARGET {
+        return preferred;
+    }
+    let black = Color::rgb(0x000000);
+    let white = Color::rgb(0xffffff);
+    if contrast(black, face) >= contrast(white, face) { black } else { white }
+}
 
 /// The theme text `text` with its text colour (TextColor) changed so the text reads on skin `d` with it: the colour's
 /// hue kept and its lightness moved away from the surfaces, else white or black; `None` when nothing reaches
@@ -198,7 +225,9 @@ impl App {
             text: self.state.fl_text.clone(),
             base: self.state.theme_base.clone(),
             design,
+            profile: crate::advanced_theme::appearance_profile(),
             native: native.then(|| self.theme.clone()),
+            featured: crate::vintage::Featured::load(),
         }
     }
 
@@ -262,7 +291,15 @@ impl App {
         if previous_design != s.design && self.state.settings.advanced_theme.is_none() {
             crate::app::save_design(s.design);
         }
-        os_theme::set_current(&self.theme.colors);
+        if self.state.settings.advanced_theme.is_none() && s.featured != crate::vintage::Featured::load() {
+            self.set_featured(s.featured, false);
+        }
+        if s.profile != crate::advanced_theme::appearance_profile() {
+            crate::settings_file::restore_appearance(&s.profile);
+            self.reload_appearance_profile();
+        } else {
+            os_theme::set_current(self.state.featured_palette().unwrap_or(&self.theme.colors));
+        }
         if self.state.settings.advanced_theme.is_none() && let Some(d) = crate::app::theme_dir() {
             match &s.text {
                 Some(t) => {
@@ -329,12 +366,33 @@ impl App {
 
     /// Save preset...: the name panel above the button, with a free name.
     pub(crate) fn theme_save_open(&mut self) {
+        self.open_theme_name(NameTarget::Save, crate::views::settings::SAVE_PRESET);
+    }
+
+    pub(crate) fn theme_save_new_open(&mut self, label: &'static str) {
+        self.open_theme_name(NameTarget::SaveNew, label);
+    }
+
+    pub(crate) fn theme_share_open(&mut self) {
+        if !crate::shared_themes::visible() || self.state.shared_themes.sharing() { return; }
+        let name = self.state.settings.themes.get(self.state.settings.preset)
+            .map(|(n,_)| n.clone()).unwrap_or_default();
+        let at = self.button_at(crate::shared_themes::SHARE)
+            .map_or(self.mouse, |r| (r.right() - 352., r.y - 208.));
+        self.name_open(NameTarget::Share, &name, at);
+        let icon = crate::shared_themes::preview(self);
+        let edit = self.state.settings.name_edit.as_mut().unwrap();
+        edit.icon = icon;
+        edit.author.set(&self.state.shared_themes.author);
+    }
+
+    fn open_theme_name(&mut self, target: NameTarget, label: &'static str) {
         let st = &self.state.settings;
         let base = st.themes.get(st.preset).map_or("My theme".to_string(), |(n, _)| format!("{n} custom"));
         let taken: Vec<String> = st.themes.iter().map(|(n, _)| n.to_lowercase()).collect();
         let name = std::iter::once(base.clone()).chain((2..).map(|k| format!("{base} {k}"))).find(|n| !taken.contains(&n.to_lowercase())).unwrap_or(base);
-        let at = self.button_at("Save preset...").map_or((self.mouse.0, self.mouse.1 - NAME_H), |r| (r.x, r.y - NAME_H - 6.0));
-        self.name_open(NameTarget::Save, &name, at);
+        let at = self.button_at(label).map_or((self.mouse.0, self.mouse.1 - NAME_H), |r| (r.x, r.y - NAME_H - 6.0));
+        self.name_open(target, &name, at);
     }
 
     /// The right-click menu of Themes tile `i`: Duplicate for any theme; Rename..., Delete... and Show in folder for the
@@ -361,6 +419,10 @@ impl App {
             app.hits.iter().rev().find(|h| h.action == crate::app::Action::Settings(SAct::Preset(i))).map_or(app.mouse, |h| (h.rect.x, h.rect.bottom() + 4.0))
         };
         match c {
+            ThemeCmd::Appearance(target) => {
+                self.open_appearance_target(target);
+                None
+            }
             ThemeCmd::Duplicate(i) => {
                 let (name, text) = self.state.settings.themes.get(i).cloned()?;
                 let taken: Vec<String> = self.state.settings.themes.iter().map(|(n, _)| n.to_lowercase()).collect();
@@ -389,8 +451,7 @@ impl App {
             ThemeCmd::Show(i) => {
                 let name = self.state.settings.themes.get(i)?.0.clone();
                 let path = user_dir()?.join(format!("{name}.flstheme"));
-                show_in_folder(&path);
-                None
+                show_in_folder(&path).err()
             }
         }
     }
@@ -400,7 +461,7 @@ impl App {
         let mut text = Field::default();
         text.set(name);
         text.select_all();
-        self.state.settings.name_edit = Some(NameEdit { target, text, at });
+        self.state.settings.name_edit = Some(NameEdit { target, text, at, author: Field::default(), author_focus: false, error: None, icon: [0;5] });
         self.invalidate();
     }
 
@@ -410,6 +471,7 @@ impl App {
         let themes = self.state.settings.themes.clone();
         let user_from = self.state.settings.user_from;
         let msg = match e.target {
+            NameTarget::Share => return crate::shared_themes::submit(self, &e),
             NameTarget::Delete(i) => {
                 let Some((name, _)) = themes.get(i).filter(|_| i >= user_from) else { return self.name_close() };
                 let r = user_dir().map(|d| std::fs::remove_file(d.join(format!("{name}.flstheme"))));
@@ -421,7 +483,7 @@ impl App {
                     None => "No user folder".into(),
                 }
             }
-            NameTarget::Save | NameTarget::Rename(_) => {
+            NameTarget::Save | NameTarget::SaveNew | NameTarget::Rename(_) => {
                 let Some(name) = clean_name(&e.text.text) else {
                     self.state.message = Some("Type a name for the theme".into());
                     return self.invalidate();
@@ -432,6 +494,25 @@ impl App {
                     return self.invalidate();
                 }
                 match e.target {
+                    NameTarget::SaveNew => {
+                        if themes.iter().any(|(n, _)| n.eq_ignore_ascii_case(&name)) {
+                            self.state.message = Some(format!("You have a theme called \"{name}\" already"));
+                            return self.invalidate();
+                        }
+                        let text = crate::theme_adjust::applied_text(&self.state, self.design());
+                        let text = fl::set_key(&text, crate::advanced_theme::VERSION_KEY, "1");
+                        if let Err(error) = self.create_user_theme(&name, &text) {
+                            self.state.message = Some(format!("Could not save the theme: {error}"));
+                            return self.invalidate();
+                        }
+                        self.finish_theme_editor(true);
+                        self.state.fl_text = Some(text.clone());
+                        self.state.theme_base = Some(text);
+                        self.theme_store();
+                        self.state.settings.name_edit = None;
+                        self.reload_themes();
+                        format!("Theme saved: {name}")
+                    }
                     NameTarget::Rename(i) => {
                         let Some((old, _)) = themes.get(i).filter(|_| i >= user_from) else { return self.name_close() };
                         let clash = !old.eq_ignore_ascii_case(&name) && themes[user_from..].iter().any(|(n, _)| n.eq_ignore_ascii_case(&name));
@@ -483,11 +564,22 @@ impl App {
             st.name_edit = None;
             return false;
         }
+        if e.target == NameTarget::Share && self.state.shared_themes.sharing() { return true; }
         match key {
             Key::Named(NamedKey::Escape) => self.name_close(),
+            Key::Named(NamedKey::Tab) if e.target == NameTarget::Share => {
+                e.author_focus = !e.author_focus;
+                self.invalidate();
+            }
+            Key::Named(NamedKey::Enter) if e.target == NameTarget::Share && !e.author_focus && e.author.text.is_empty() => {
+                e.author_focus = true;
+                self.invalidate();
+            }
             Key::Named(NamedKey::Enter) => self.name_ok(),
             _ if e.target.typed() => {
-                e.text.key(key, ctrl, alt);
+                e.error = None;
+                let field = if e.author_focus { &mut e.author } else { &mut e.text };
+                field.key_mod(key, ctrl, alt, self.shift);
                 self.invalidate();
             }
             _ => {}
@@ -504,6 +596,20 @@ impl App {
         let d = user_dir().ok_or_else(|| std::io::Error::other("no user folder"))?;
         std::fs::create_dir_all(&d)?;
         std::fs::write(d.join(format!("{name}.flstheme")), text)
+    }
+
+    fn create_user_theme(&self, name: &str, text: &str) -> std::io::Result<()> {
+        use std::io::Write;
+        let dir = user_dir().ok_or_else(|| std::io::Error::other("no user folder"))?;
+        std::fs::create_dir_all(&dir)?;
+        let path = dir.join(format!("{name}.flstheme"));
+        let mut file = std::fs::File::create_new(&path)?;
+        if let Err(error) = file.write_all(text.as_bytes()) {
+            drop(file);
+            let _ = std::fs::remove_file(path);
+            return Err(error);
+        }
+        Ok(())
     }
 
     /// The Themes list again (the user's themes may have changed), with the chosen tile and previews.
@@ -532,18 +638,36 @@ impl App {
 }
 
 /// Opens the system file browser at `path`, selected.
-pub(crate) fn show_in_folder(path: &std::path::Path) {
+pub(crate) fn show_in_folder(path: &std::path::Path) -> Result<(), String> {
     #[cfg(windows)]
-    let _ = std::process::Command::new("explorer").arg(format!("/select,{}", path.display())).spawn();
+    return crate::browser_files::reveal(path);
     #[cfg(target_os = "macos")]
-    let _ = std::process::Command::new("open").arg("-R").arg(path).spawn();
+    return std::process::Command::new("open").arg("-R").arg(path).spawn()
+        .map(|_| ()).map_err(|e| e.to_string());
     #[cfg(all(unix, not(target_os = "macos")))]
-    let _ = path.parent().map(|d| std::process::Command::new("xdg-open").arg(d).spawn());
+    {
+        let parent = path.parent().ok_or("This item has no parent folder")?;
+        std::process::Command::new("xdg-open").arg(parent).spawn()
+            .map(|_| ()).map_err(|e| e.to_string())
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn assigned_track_labels_keep_contrast_and_readable_theme_ink() {
+        let preferred = Color::rgb(0xdce8f0);
+        for face in [0xffee00, 0x00ff00, 0x808080, 0x30343a, 0x0000ff] {
+            let face = Color::rgb(face);
+            let ink = track_label_ink(preferred, face);
+            assert!(contrast(ink, face) >= FIX_TARGET);
+            if contrast(preferred, face) >= FIX_TARGET {
+                assert_eq!(ink, preferred);
+            }
+        }
+    }
 
     #[test]
     fn names_are_cleaned_for_files() {

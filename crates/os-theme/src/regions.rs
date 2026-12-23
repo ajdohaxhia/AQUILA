@@ -22,10 +22,11 @@ pub const SECTIONS: &[(&str, &str, &str)] = &[
     ("settings-colors", "Settings colors", ""),
 ];
 pub fn section(name: &str) -> &'static str {
+    if name.starts_with("detail_") { return "Standard details"; }
     if name.starts_with("playlist_record_") { return "Playlist record light"; }
     if name.starts_with("trad_record_") { return "Traditional Mixer record button"; }
     if name.starts_with("playlist_key_") || name.starts_with("playlist_activity_") || name.starts_with("playlist_waveform") { return "Playlist"; }
-    if name.starts_with("mixer_channel_") || name.starts_with("mixer_action_") {
+    if name == "mixer_separator" || name.starts_with("mixer_channel_") || name.starts_with("mixer_action_") {
         return "Mixer labels and buttons";
     }
     if name.starts_with("playlist_bar_") || name.starts_with("playlist_overview_") {
@@ -123,10 +124,10 @@ pub fn apply(palette: &mut Palette, tones: &[Tone; SECTIONS.len()]) {
     let rim = palette.button_border;
     for &key in Palette::NAMES {
         let area = section(key);
-        let i = SECTIONS
-            .iter()
-            .position(|(_, title, _)| *title == area)
-            .expect("known color area");
+        // The record lights have dedicated color settings outside the area grading controls.
+        let Some(i) = SECTIONS.iter().position(|(_, title, _)| *title == area) else {
+            continue;
+        };
         let color = palette.get_mut(key).expect("known color");
         *color = tones[i].color(*color);
     }
@@ -165,7 +166,7 @@ mod tests {
             for (i, (id, title, _)) in SECTIONS.iter().enumerate() {
                 let changed = fl::set_key(
                     &text,
-                    &format!("LemonStudioStyle.tone-{id}-saturation"),
+                    &format!("MLStudioStyle.tone-{id}-saturation"),
                     "0",
                 );
                 let theme = FlTheme::parse(&changed);
@@ -206,14 +207,14 @@ mod tests {
     }
     #[test]
     fn grading_changes_custom_colors_without_mutating_saved_values() {
-        let text = "LemonStudioColor.picker=#D05030\nLemonStudioStyle.tone-playlist-saturation=0\n";
+        let text = "MLStudioColor.picker=#D05030\nMLStudioStyle.tone-playlist-saturation=0\n";
         let theme = FlTheme::parse(text);
         let p = design::palette(Design::Lemon, Some(&theme));
         assert_eq!(p.picker.r, p.picker.g);
         assert_eq!(theme.color_overrides[0].1, Color::rgb(0xd05030));
         let restored = FlTheme::parse(&fl::remove_key(
             text,
-            "LemonStudioStyle.tone-playlist-saturation",
+            "MLStudioStyle.tone-playlist-saturation",
         ));
         assert_eq!(
             design::palette(Design::Lemon, Some(&restored)).picker,

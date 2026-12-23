@@ -24,7 +24,7 @@ pub const SETTINGS: [Setting; dsp::PARAMS] = [
 /// under the knobs.
 const CARDS: [Card; 3] = [
     Card { x0: 8.0, x1: 100.0, y0: 28.0, y1: 124.0, heading: "BALANCE" },
-    Card { x0: 106.0, x1: 182.0, y0: 28.0, y1: 124.0, heading: "OUTPUT" },
+    Card { x0: 106.0, x1: 182.0, y0: 28.0, y1: 124.0, heading: "GAIN" },
     Card { x0: 188.0, x1: 280.0, y0: 28.0, y1: 124.0, heading: "VOLUME" },
 ];
 

@@ -10,7 +10,8 @@
 // spec: ui/project-loading.md
 
 use std::collections::BTreeSet;
-use std::path::PathBuf;
+use std::fs::{File, OpenOptions};
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
 
@@ -19,6 +20,40 @@ use os_ui::{kit, Canvas, Font, Rect};
 
 /// Time spent starting instances per UI tick, so the window keeps painting the progress.
 pub const HOST_BUDGET: std::time::Duration = std::time::Duration::from_millis(12);
+
+/// A desktop project open holds this file locked until its project and plugins are ready.
+/// If the process exits abruptly, the next launch can take the lock and see the unfinished attempt.
+pub(crate) struct OpenAttempt(File);
+
+impl OpenAttempt {
+    pub(crate) const FILE_NAME: &str = "project-open.lock";
+
+    pub(crate) fn begin(path: &Path) -> Option<Self> {
+        let file = Self::lock(path, true)?;
+        file.set_len(1).ok()?;
+        Some(Self(file))
+    }
+
+    pub(crate) fn take_interrupted(path: &Path) -> bool {
+        let Some(file) = Self::lock(path, false) else { return false };
+        file.metadata().is_ok_and(|metadata| metadata.len() == 1) && file.set_len(0).is_ok()
+    }
+
+    fn lock(path: &Path, create: bool) -> Option<File> {
+        if path.symlink_metadata().is_ok() && !crate::updates::retention::plain(path) {
+            return None;
+        }
+        let file = OpenOptions::new().read(true).write(true).create(create).truncate(false).open(path).ok()?;
+        file.try_lock().ok()?;
+        Some(file)
+    }
+}
+
+impl Drop for OpenAttempt {
+    fn drop(&mut self) {
+        let _ = self.0.set_len(0);
+    }
+}
 
 pub struct Loading {
     /// Distinct sample files of the project's sampler channels, and how many are decoded.

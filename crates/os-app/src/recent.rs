@@ -25,6 +25,42 @@ pub const KEYS: [&str; SHOWN] = ["Alt+1", "Alt+2", "Alt+3", "Alt+4", "Alt+5", "A
 pub const HEADING: &str = "Recent projects";
 /// The ▸ row with the older ones.
 pub const MORE: &str = "More";
+pub const DRAFT_VISIBILITY: &str = "visible_recent-drafts";
+const DRAFTS: &str = "recent_unnamed_drafts";
+pub const DRAFT_COUNT: usize = 3;
+
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Draft {
+    pub path: PathBuf,
+    tempo: f64,
+}
+
+impl Draft {
+    pub fn label(&self) -> String {
+        let stamp = self.path.file_stem().and_then(|name| name.to_str())
+            .and_then(|name| name.split_once("autosaved on "))
+            .map_or("Untitled", |(_, stamp)| stamp.trim_end_matches(')'));
+        format!("Draft · {stamp} · {:.0} BPM", self.tempo)
+    }
+}
+
+pub fn drafts() -> Vec<Draft> {
+    let mut drafts: Vec<Draft> = crate::prefs::text(DRAFTS)
+        .and_then(|value| serde_json::from_str(&value).ok()).unwrap_or_default();
+    drafts.retain(|draft| draft.path.is_file());
+    drafts.truncate(DRAFT_COUNT);
+    drafts
+}
+
+pub fn record_draft(path: &Path, previous: Option<&Path>, tempo: f64) {
+    let mut list = drafts();
+    list.retain(|draft| draft.path != path && previous != Some(draft.path.as_path()));
+    list.insert(0, Draft { path: path.to_owned(), tempo });
+    list.truncate(DRAFT_COUNT);
+    if let Ok(text) = serde_json::to_string(&list) {
+        crate::prefs::set_text(DRAFTS, &text);
+    }
+}
 
 /// The settings key of entry `n`.
 fn key(n: usize) -> String {
@@ -85,6 +121,13 @@ pub fn alt_digit(c: &str) -> Option<usize> {
 }
 
 impl App {
+    pub(crate) fn open_recent_draft(&mut self, n: usize) {
+        if !crate::workspace_visibility::shown(DRAFT_VISIBILITY) { return; }
+        if let Some(draft) = drafts().into_iter().nth(n) {
+            self.ask_discard("opening an unnamed draft", crate::dialog::Next::Draft(draft.path));
+        }
+    }
+
     /// Recent project `n` (FILE's row, its Alt key, More ▸): opened once unsaved changes are dealt with, as Open does. A
     /// file that has gone is said and taken off the list.
     pub(crate) fn open_recent(&mut self, n: usize) {
@@ -102,6 +145,22 @@ impl App {
 mod tests {
     use super::*;
     use crate::views::menus::RECENT_PICK;
+
+    #[test]
+    fn unnamed_drafts_offer_three_sessions_and_supersede_an_older_snapshot() {
+        let root = dir("drafts");
+        let paths: Vec<_> = (0..5).map(|n| root.join(format!("untitled (autosaved on 11-29-2026 at 11h0{n}).lmn"))).collect();
+        for path in &paths { std::fs::write(path, b"backup").unwrap(); }
+        record_draft(&paths[0], None, 90.);
+        record_draft(&paths[1], Some(&paths[0]), 91.);
+        assert_eq!(drafts().len(), 1);
+        for (i, path) in paths.iter().enumerate().skip(2) { record_draft(path, None, 90. + i as f64); }
+        let visible = drafts();
+        assert_eq!(visible.len(), 3);
+        assert_eq!(visible[0].path, paths[4]);
+        assert!(visible[0].label().contains("94 BPM"));
+        assert!(paths[0].is_file());
+    }
 
     fn dir(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("lemon-recent-{name}-{}", std::process::id()));

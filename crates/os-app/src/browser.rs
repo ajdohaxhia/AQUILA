@@ -11,7 +11,25 @@ use os_model::{ChannelKind, ClipSource};
 use crate::app::{Action, App, Drag, Win};
 use crate::playlist::{Cmd, Mark, PItem, Popup};
 use crate::playlist::{self as pl, PickKind};
-use crate::views::browser::{self as view, Item};
+use crate::views::browser::{self as view, file_filter, tab_clones, Item};
+
+pub const HOVER_SAMPLE_VIEW: &str = "enabled_browser-hover-sample-view";
+
+impl crate::app::State {
+    pub(crate) fn browser_field(&self) -> &crate::dialog::Field {
+        if let Some((_, field)) = &self.browser_library.edit { return field; }
+        if let Some((_, field)) = &self.browser_tag_edit { return field; }
+        if let Some((_, field)) = &self.browser_extension_edit { return field; }
+        &self.browser_search
+    }
+
+    pub(crate) fn browser_field_mut(&mut self) -> &mut crate::dialog::Field {
+        if let Some((_, field)) = &mut self.browser_library.edit { return field; }
+        if let Some((_, field)) = &mut self.browser_tag_edit { return field; }
+        if let Some((_, field)) = &mut self.browser_extension_edit { return field; }
+        &mut self.browser_search
+    }
+}
 
 /// Mouse travel before a press on an item becomes a drag (spec §3).
 const DRAG_START: f32 = 4.0;
@@ -33,6 +51,18 @@ impl App {
 
     /// Browser actions; returns whether `a` was one.
     pub(crate) fn browser_act(&mut self, a: &Action) -> bool {
+        if let Action::SharedTheme(control) = *a {
+            crate::shared_themes::act(self, control);
+            return true;
+        }
+        if *a == Action::BrowserTab(crate::shared_themes::TAB)
+            || (*a == Action::BrowserReread && self.state.browser_tab == crate::shared_themes::TAB) {
+            crate::shared_themes::act(self, crate::shared_themes::Control::Refresh);
+        }
+        if let Action::BrowserLibrary(control) = *a {
+            view::library::act(self, control);
+            return true;
+        }
         if self.state.browser_tab==crate::plugin_downloads::TAB {
             if let Action::BrowserRow(i)=*a {
                 if let Some(row)=crate::plugin_downloads::rows(&self.state).get(i) {
@@ -42,6 +72,15 @@ impl App {
         }
 
         if let Action::BrowserPreview(cmd)=*a {crate::browser_preview::act(self,cmd);return true;}
+        if let Action::BrowserPreviewVolume(rail) = *a {
+            if self.alt {
+                crate::browser_preview::reset_volume(self);
+            } else {
+                self.drag = Some(Drag::BrowserPreviewVolume { rail, x: self.mouse.0 });
+                crate::browser_preview::drag_volume(self, rail, self.mouse.0);
+            }
+            return true;
+        }
         if *a == Action::BrowserScroll {
             if let Some((_, thumb)) = view::scrollbar(&self.state) {
                 let y = self.mouse.1;
@@ -55,6 +94,10 @@ impl App {
             self.browser_split_press();
             return true;
         }
+        if *a == Action::BrowserSupportedFiles {
+            self.browser_cmd(BCmd::SupportedFiles);
+            return true;
+        }
         if let Action::StarterPack(cmd)=*a {crate::starter_pack::act(self,cmd);return true;}
         if let Action::PluginDownload(i,cmd)=*a {crate::plugin_downloads::act(self,i,cmd);return true;}
         if matches!(a,Action::BrowserTab(_)|Action::BrowserCollapse) {crate::browser_preview::dismiss(self);}
@@ -62,7 +105,17 @@ impl App {
         let s = &mut self.state;
         match *a {
             Action::BrowserTab(i) => {
-                s.browser_tab = if i <= 5 || i == view::PARAMETERS_TAB { i } else { 0 };
+                if tab_clones::select(s, i) {
+                    s.browser_auto_hidden = false;
+                    self.invalidate();
+                    return true;
+                }
+                if tab_clones::leave(s) && s.browser_tab == i {
+                    self.invalidate();
+                    return true;
+                }
+                s.browser_tab = if i <= 5 || (i == crate::shared_themes::TAB && crate::shared_themes::visible()) || i == view::PARAMETERS_TAB || view::library::valid_tab(s,i) { i } else { 0 };
+                view::library::tab_changed(s);
                 s.browser_auto_hidden=false;
                 if let Some(label)=match i {1=>Some("Current project"),2=>Some("Plugin database"),4=>Some("Plugin presets"),_=>None} {s.browser_open.insert(format!("{i}:{label}"));}
                 s.browser_search.clear();
@@ -84,12 +137,20 @@ impl App {
             Action::BrowserSearch => s.browser_search_focus = true,
             Action::BrowserRow(i) => {
                 let Some(mut row) = view::rows(s).into_iter().nth(i) else { return true };
-                if matches!(s.browser_tab,0|3) && view::opt(s,view::OPT_SINGLE_FOLDER) && row.path.as_ref().is_some_and(|p|p.is_dir()) {
-                    s.browser_single_folder=row.path.clone();s.browser_search.clear();s.browser_scroll=0.;s.browser_sel=None;
-                    *s.browser_index.borrow_mut()=Default::default();self.invalidate();return true;
+                if let Some(control) = view::library::folder_row_action(s, &row) {
+                    view::library::act(self, control);
+                    return true;
+                }
+                if let Some(slot) = view::single_folder_slot(s) {
+                    if row.key == "single:roots" || row.path.as_ref().is_some_and(|p| p.is_dir()) {
+                        s.browser_single_folders[slot] = row.path;
+                        s.browser_search.clear();s.browser_scroll=0.;s.browser_sel=None;
+                        *s.browser_index.borrow_mut()=Default::default();self.invalidate();return true;
+                    }
                 }
                 if row.open.is_some()&&row.key.starts_with("search:@") {
                     if let Some(path)=&row.path {
+                        if s.browser_tab==view::library::ALL {s.browser_tab=0;}
                         let roots=if s.browser_tab==3{favorites()}else{view::library_roots(s)};
                         if let Some(root)=roots.iter().filter(|root|path.starts_with(root)).max_by_key(|root|root.components().count()) {
                             let mut key=if s.browser_tab==3{format!("3:@{}",root.display())}else{view::disk_key(root)};
@@ -99,13 +160,13 @@ impl App {
                         }
                     }
                 }
+                view::library::remember(s, &row);
                 let selection=sample_selection(s,&row,self.ctrl,self.shift);
                 select(s, &row.key);
                 s.browser_samples=selection.0;s.browser_sample_anchor=selection.1;
                 if row.open.is_some() && !s.browser_open.remove(&row.key) {
                     s.browser_open.insert(row.key.clone());
                     if let Some(path)=&row.path {s.browser_dirs.borrow_mut().remove(path);}
-                    *s.browser_index.borrow_mut()=Default::default();
                 }
                 match row.item {
                     Item::Pattern(n) => {
@@ -143,11 +204,14 @@ impl App {
     }
 
     pub(crate) fn browser_scroll_drag(&mut self, y: f32, offset: f32) {
-        if let Some((track, thumb)) = view::scrollbar(&self.state) {
+        if let Some((track, thumb, max)) = view::scroll_geometry(&self.state) {
             let travel = track.h - thumb.h;
             if travel > 0. {
-                self.state.browser_scroll = ((y - offset - track.y) / travel).clamp(0., 1.) * view::max_scroll(&self.state);
-                self.invalidate();
+                let scroll = ((y - offset - track.y) / travel).clamp(0., 1.) * max;
+                if self.state.browser_scroll != scroll {
+                    self.state.browser_scroll = scroll;
+                    self.damage_browser_scroll();
+                }
             }
         }
     }
@@ -178,6 +242,11 @@ impl App {
 
     /// A browser options-menu command (spec §4); returns a message.
     pub(crate) fn browser_cmd(&mut self, c: BCmd) -> Option<String> {
+        if matches!(c, BCmd::Reread) && self.state.browser_tab == crate::shared_themes::TAB {
+            crate::shared_themes::act(self, crate::shared_themes::Control::Refresh);
+            return None;
+        }
+        if let BCmd::Library(control)=c { view::library::act(self,control);return None; }
         if let BCmd::CatalogFilter(i)=c {crate::plugin_downloads::act(self,i,7);return None;}
         self.invalidate();
         let s = &mut self.state;
@@ -196,7 +265,7 @@ impl App {
             BCmd::LoadSample => {
                 let start=s.browser_folders.last().cloned();
                 let dlg=crate::filedlg::FileDlg::new(crate::filedlg::Mode::Open,"Load sample in new channel","audio",crate::dialog::Then::BrowserSample)
-                    .filter("Audio", &["wav","mp3","flac","ogg","aif","aiff","wv","rx2","rex","rcy"]).start(start.as_deref());
+                    .filter("Audio", file_filter::AUDIO_EXTENSIONS).start(start.as_deref());
                 self.file_dialog(dlg);
             },
             BCmd::OpenFiles => {
@@ -210,13 +279,45 @@ impl App {
                 if !s.browser_opts.remove(k) {
                     s.browser_opts.insert(k);
                 }
-                crate::prefs::set_text(&format!("browser_option_{k}"),if view::opt(s,k) {"1"}else{"0"});
+                if k != view::OPT_SINGLE_FOLDER || s.browser_tab_clones.active_id().is_none() {
+                    crate::prefs::set_text(&format!("browser_option_{k}"), if view::opt(s,k) {"1"} else {"0"});
+                }
                 if k==view::OPT_RIGHT {s.browser_auto_hidden=false;s.browser_hovered=false;s.browser_split_click=None;}
                 if !view::opt(s,view::OPT_AUTOHIDE) {s.browser_auto_hidden=false;}
-                if [(view::OPT_PROJECT,1),(view::OPT_PLUGINS,2),(view::OPT_PRESETS,4),(view::OPT_PARAMETERS,view::PARAMETERS_TAB)].iter().any(|(key,id)|*key==k && *id==s.browser_tab && !view::opt(s,k)) {s.browser_tab=0;}
+                if [(view::OPT_PROJECT,1),(view::OPT_PLUGINS,2),(view::OPT_PRESETS,4),(view::OPT_PARAMETERS,view::PARAMETERS_TAB)].iter().any(|(key,id)|*key==k && *id==s.browser_tab && !view::opt(s,k)) {tab_clones::select_base(s, 0);}
                 s.browser_scroll = s.browser_scroll.min(view::max_scroll(s));
             }
-            BCmd::CatalogFilter(_) => unreachable!(),
+            BCmd::SupportedFiles => {
+                s.browser_file_filter.supported_only = !s.browser_file_filter.supported_only;
+                self.browser_file_filters_changed();
+            }
+            BCmd::UseCustomFileFilters => {
+                let filter = &mut s.browser_file_filter;
+                filter.custom = filter.supported_only || !filter.custom;
+                filter.supported_only = false;
+                self.browser_file_filters_changed();
+            }
+            BCmd::FilterFileType(kind) => {
+                s.browser_file_filter.toggle(kind);
+                self.browser_file_filters_changed();
+            }
+            BCmd::EditFileExtensions(target) => {
+                let text = s.browser_file_filter.extensions(target).join(", ");
+                s.browser_extension_edit = Some((target, text.as_str().into()));
+                s.browser_search_focus = true;
+            }
+            BCmd::ResetCustomFileFilters => {
+                s.browser_file_filter.reset_custom();
+                self.browser_file_filters_changed();
+            }
+            BCmd::CloneTab(id) => {
+                if tab_clones::clone_tab(s, id) { crate::browser_preview::dismiss(self); }
+            }
+            BCmd::CloseTabCopy(id) => {
+                let active = s.browser_tab_clones.active_id() == Some(id);
+                if tab_clones::close(s, id) && active { crate::browser_preview::dismiss(self); }
+            }
+            BCmd::CatalogFilter(_) | BCmd::Library(_) => unreachable!(),
             BCmd::History(dir) => {
                 let pos = s.browser_hist_pos as isize + dir;
                 let Some(key) = usize::try_from(pos).ok().and_then(|p| s.browser_hist.get(p)).cloned() else {
@@ -240,12 +341,48 @@ impl App {
         None
     }
 
+    pub(crate) fn browser_tab_menu(&mut self, id: usize, x: f32, y: f32) -> bool {
+        let s = &mut self.state;
+        if !crate::workspace_visibility::shown(tab_clones::VISIBILITY) { return false; }
+        let copy = s.browser_tab_clones.name(id).is_some();
+        if !copy && tab_clones::builtin_name(id).is_none() { return false; }
+        let clone = PItem::new("Clone this tab", Cmd::Browser(BCmd::CloneTab(id)));
+        let mut items = vec![if s.browser_tab_clones.can_add() { clone } else { clone.off() }];
+        if copy {
+            items.push(PItem::new("Close this tab", Cmd::Browser(BCmd::CloseTabCopy(id))));
+        }
+        s.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() });
+        self.invalidate();
+        true
+    }
+
+    fn browser_file_filters_changed(&mut self) {
+        let s = &mut self.state;
+        if s.browser_tab_clones.active_id().is_none() { s.browser_file_filter.save(); }
+        if s.browser_preview.path.as_ref().is_some_and(|p| !s.browser_file_filter.allows_path(std::path::Path::new(p))) {
+            crate::browser_preview::dismiss(self);
+        }
+        let s = &mut self.state;
+        if s.browser_sel.is_some() || !s.browser_samples.is_empty() || s.browser_sample_anchor.is_some() {
+            let rows = view::rows(s);
+            let keys: std::collections::HashSet<_> = rows.iter().map(|row| row.key.as_str()).collect();
+            let visible = |key: &str| keys.contains(key);
+            s.browser_sel = s.browser_sel.take().filter(|key| visible(key));
+            s.browser_samples.retain(|key| visible(key));
+            s.browser_sample_anchor = s.browser_sample_anchor.take().filter(|key| visible(key));
+        }
+        s.browser_scroll = 0.;
+        tab_clones::flush(s);
+        self.invalidate();
+    }
+
     /// A way into the browser from the menu bar or its keys (spec: ui/browser-commands.md): the browser is shown first
     /// when hidden.
     pub(crate) fn browser_jump(&mut self, j: Jump) {
         self.state.show_browser = true;
         self.state.browser_auto_hidden = false;
         let s = &mut self.state;
+        if !matches!(j, Jump::Find) { tab_clones::leave(s); }
         match j {
             // §1: the Current project tab with that section alone open, and selected. The search is cleared so that it
             // shows (as Browse parameters does).
@@ -302,34 +439,70 @@ impl App {
 
     /// Whether typed letters belong to the browser search (the typing keyboard leaves them alone).
     pub(crate) fn browser_takes_typing(&self) -> bool {
-        self.state.browser_search_focus || (view::opt(&self.state, view::OPT_TYPE) && self.over_browser())
+        self.browser_has_focus() || (view::opt(&self.state, view::OPT_TYPE) && self.over_browser())
+    }
+
+    pub(crate) fn browser_has_focus(&self) -> bool {
+        let s = &self.state;
+        s.show_browser && s.browser_search_focus && (s.native_view == Some(Win::Browser) ||
+            (s.native_view.is_none() && !s.native_detached.contains(&Win::Browser)))
     }
 
     /// Browser keys (spec §4, §5); returns whether the key was used.
     pub(crate) fn browser_key(&mut self, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> bool {
         use winit::keyboard::{Key, NamedKey};
-        if self.state.browser_tag_edit.is_some() {
+        let focus = self.browser_has_focus();
+        if focus && view::library::edit_key(self,key,ctrl,alt) {return true;}
+        if focus && self.state.browser_extension_edit.is_some() {
+            match key {
+                Key::Named(NamedKey::Enter) => {
+                    let (target, field) = self.state.browser_extension_edit.take().unwrap();
+                    match self.state.browser_file_filter.set_extensions(target, field.as_str()) {
+                        Ok(()) => {
+                            self.state.browser_search_focus = false;
+                            self.browser_file_filters_changed();
+                        }
+                        Err(message) => {
+                            self.state.message = Some(message.into());
+                            self.state.browser_extension_edit = Some((target, field));
+                        }
+                    }
+                }
+                Key::Named(NamedKey::Escape) => {
+                    self.state.browser_extension_edit = None;
+                    self.state.browser_search_focus = false;
+                }
+                _ => { self.state.browser_field_mut().key_limited(key, ctrl, alt, self.shift, 512); }
+            }
+            self.invalidate();
+            return true;
+        }
+        if focus && self.state.browser_tag_edit.is_some() {
             match key {
                 Key::Named(NamedKey::Escape)=>{self.state.browser_tag_edit=None;self.state.browser_search_focus=false;}
                 Key::Named(NamedKey::Enter)=>{
                     let (path,text)=self.state.browser_tag_edit.take().unwrap();
                     let mut tags:Vec<String>=Vec::new();
-                    for name in text.split(',').map(str::trim).filter(|t|!t.is_empty()){
+                    for name in text.as_str().split(',').map(str::trim).filter(|t|!t.is_empty()){
                         if !tags.iter().any(|t|t.eq_ignore_ascii_case(name)){tags.push(name.into());}
                     }
                     if tags.is_empty(){self.state.browser_tags.remove(&path);}else{self.state.browser_tags.insert(path,tags);}
                     save_tags(&self.state);self.state.browser_search_focus=false;
                 }
-                Key::Named(NamedKey::Backspace)=>{self.state.browser_tag_edit.as_mut().unwrap().1.pop();}
-                Key::Character(c) if !ctrl && !alt=>{let v=&mut self.state.browser_tag_edit.as_mut().unwrap().1;if v.len()<1024{v.push_str(c);}}
-                Key::Named(NamedKey::Space)=>{self.state.browser_tag_edit.as_mut().unwrap().1.push(' ');}
-                _=>{}
+                _=>{self.state.browser_field_mut().key_limited(key, ctrl, alt, self.shift, 1024);}
             }
             self.invalidate();return true;
         }
         let shift = self.shift;
-        let focus = self.state.browser_search_focus;
         let over = self.over_browser() || focus;
+        if over && !focus && ctrl && !alt && !shift && matches!(key, Key::Named(NamedKey::Enter))
+            && crate::workspace_visibility::shown("visible_browser-place-sequential")
+            && let Some(message) = self.browser_row_cmd(RowCmd::PlaceSequential(false))
+        {
+            self.state.message = Some(message);
+            self.invalidate();
+            return true;
+        }
         if over && !focus && !ctrl && !alt && !shift && matches!(key, Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowRight)) {
             let rows = view::rows(&self.state);
             if let Some(i) = rows.iter().position(|r| Some(&r.key) == self.state.browser_sel.as_ref()) {
@@ -347,14 +520,14 @@ impl App {
                 }
             }
         }
-        if over && !ctrl && !alt && !shift && matches!(key, Key::Named(NamedKey::ArrowRight)) {
+        if over && !focus && !ctrl && !alt && !shift && matches!(key, Key::Named(NamedKey::ArrowRight)) {
             let rows = view::rows(&self.state);
             if let Some(Item::Sample(path)) = rows.iter().find(|r| Some(&r.key) == self.state.browser_sel.as_ref()).map(|r| &r.item) {
                 crate::browser_preview::retrigger(self, path);
                 return true;
             }
         }
-        if over && !ctrl && !alt && !shift && matches!(self.state.browser_tab, 0 | 3) {
+        if over && !ctrl && !alt && !shift && (matches!(self.state.browser_tab, 0 | 3) || view::library::library_tab(self.state.browser_tab)) {
             if let Key::Named(k @ (NamedKey::ArrowUp | NamedKey::ArrowDown)) = key {
                 self.browser_sample_step(*k == NamedKey::ArrowDown);
                 return true;
@@ -387,16 +560,26 @@ impl App {
                         s.message = Some(m);
                     }
                 }
-                Key::Named(NamedKey::Backspace) => {
-                    s.browser_search.pop();
+                Key::Named(NamedKey::Tab) => {
+                    s.browser_search_focus = false;
+                    self.damage_browser_scroll();
+                    return true;
                 }
-                Key::Named(NamedKey::Space) => s.browser_search.push(' '),
-                Key::Character(c) if !ctrl && !alt => s.browser_search.push_str(c),
-                _ if ctrl || alt => return true,
-                _ => return false,
+                _ => {
+                    let before = s.browser_search.text.clone();
+                    s.browser_search.key_limited(key, ctrl, alt, shift, 1024);
+                    if s.browser_search.text == before {
+                        self.damage_browser_scroll();
+                        return true;
+                    }
+                }
             }
             s.browser_scroll = 0.0;
-            self.invalidate();
+            if matches!(key, Key::Named(NamedKey::Enter)) {
+                self.invalidate();
+            } else {
+                self.damage_browser_scroll();
+            }
             return true;
         }
         // "Type to filter": letters typed over the browser start a search.
@@ -404,9 +587,10 @@ impl App {
             if !ctrl && !alt && view::opt(s, view::OPT_TYPE) && self.over_browser() {
                 let s = &mut self.state;
                 s.browser_search_focus = true;
-                s.browser_search.push_str(c);
+                s.browser_search.place(s.browser_search.len(), false);
+                s.browser_search.key_limited(key, ctrl, alt, shift, 1024);
                 s.browser_scroll = 0.0;
-                self.invalidate();
+                self.damage_browser_scroll();
                 return true;
             }
         }
@@ -454,12 +638,26 @@ impl App {
         }
     }
 
+    /// Include the splitter and scrollbar on either side of the workspace.
+    pub(crate) fn damage_browser_scroll(&mut self) {
+        let s = &self.state;
+        if s.show_browser && (s.native_view.is_none() || s.native_view == Some(Win::Browser)) {
+            self.damage_rect(crate::views::browser_rect(s));
+        }
+    }
+
     /// Wheel over the browser list.
     pub(crate) fn browser_wheel(&mut self, dy: f32) {
         let s = &mut self.state;
-        s.catalog_hover=None; s.catalog_tooltip=None;
-        s.browser_scroll = (s.browser_scroll - dy * 3.0 * view::row_h(s)).clamp(0.0, view::max_scroll(s));
-        self.invalidate();
+        s.catalog_hover = None;
+        let max = view::max_scroll(s);
+        self.smooth.browser_limit = Some(max);
+        s.browser_scroll = (s.browser_scroll - dy * 3.0 * view::row_h(s)).clamp(0.0, max);
+        if s.catalog_tooltip.take().is_some() {
+            self.invalidate();
+        } else {
+            self.damage_browser_scroll();
+        }
     }
 
     /// Mouse moved while an item is pressed: start the drag, move the label.
@@ -468,10 +666,18 @@ impl App {
         if !started && (x - m0.0).hypot(y - m0.1) < DRAG_START {
             return;
         }
-        if !self.state.shown(Win::Playlist) && matches!(item,Item::Sample(_) | Item::Samples(_) | Item::File(_))
-            && self.top_hit(x,y).is_some_and(|h|h.action==Action::ToggleWin(Win::Playlist)) {
-            self.state.raise(Win::Playlist);
-            self.invalidate();
+        if let Some(Action::ToggleWin(win @ (Win::Playlist | Win::ChannelRack))) = self.top_hit(x, y).map(|h| &h.action) {
+            let win = *win;
+            let sample = matches!(item, Item::Sample(_) | Item::Samples(_));
+            let switch = sample && crate::workspace_visibility::shown(HOVER_SAMPLE_VIEW);
+            let open_playlist = win == Win::Playlist && !self.state.shown(win) && (sample || matches!(item, Item::File(_)));
+            let restore = win.slot().filter(|&slot| switch && self.state.wins[slot].mini);
+            // A floating window can cover the intended drop area even when the target is maximized.
+            if (switch || open_playlist) && (restore.is_some() || self.state.z.last() != Some(&win)) {
+                if let Some(slot) = restore { self.state.wins[slot].mini = false; }
+                self.state.raise(win);
+                self.invalidate();
+            }
         }
         let paths=match &item{Item::Sample(p)=>vec![p.clone()],Item::Samples(p)=>p.clone(),_=>Vec::new()};
         if !paths.is_empty(){self.state.sample_drop.start(paths,false,self.state.native_view);crate::drop_preview::poll(self);}
@@ -487,6 +693,28 @@ impl App {
 
     pub(crate) fn dragging_browser_samples(&self) -> bool {
         matches!(self.drag, Some(Drag::Browser { item: Item::Sample(_) | Item::Samples(_), .. }))
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn dragging_browser_effect(&self) -> bool {
+        matches!(self.drag, Some(Drag::Browser {
+            item: Item::Effect(_) | Item::Effects(_) | Item::EffectChains(_), ..
+        }))
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn drop_browser_effect_at(&mut self, at: (f32, f32)) -> bool {
+        if !self.dragging_browser_effect()
+            || self.top_hit(at.0, at.1).and_then(|hit| hit.win) != Some(Win::Mixer)
+        {
+            return false;
+        }
+        if let Some(Drag::Browser { started, .. }) = &mut self.drag {
+            *started = true;
+        }
+        self.mouse = at;
+        self.mouse_up();
+        true
     }
 
     /// Mouse capture can deliver a release to the detached Browser. The caller
@@ -553,6 +781,12 @@ impl App {
                 }
             }
         }
+        let samples = match &item {
+            Item::Sample(path) => std::slice::from_ref(path),
+            Item::Samples(paths) => paths.as_slice(),
+            _ => &[],
+        };
+        if view::library::drop_samples(self, samples) { return; }
         if let Some(row)=crate::playlist_tracks::drops::header_at(self) {
             match &item {
                 Item::Sample(path) => { crate::playlist_tracks::drops::sample(self,path.clone(),row);return; }
@@ -571,9 +805,10 @@ impl App {
         let alt = self.alt;
         let s = &mut self.state;
         // Snapped playlist position under the mouse.
-        let spot = grid.map(|grid| {
+        let spot = grid.and_then(|grid| {
             let g = pl::PGeom::new(s, grid);
-            (g.track_at(y), pl::snap_place(s, &g, g.tick_at(x), alt))
+            if crate::attached_mixer::mirror_structure(s) && y >= g.y_of(pl::TRACKS) { return None; }
+            Some((g.track_at(y), pl::snap_place(s, &g, g.tick_at(x), alt)))
         });
         match item {
             Item::Pattern(n) => {
@@ -582,7 +817,7 @@ impl App {
                     s.playlist.source = Some(ClipSource::Pattern(n));
                     s.playlist.picker = PickKind::Pattern;
                     let i = pl::place(s, track, tick);
-                    s.playlist.placement_edge = s.playlist.placement_edge.or(placement_edge);
+                    s.playlist.remember_edge_placement(placement_edge, i);
                     s.playlist.sel = vec![i];
                 } else if matches!(win, Some(Win::PianoRoll | Win::ChannelRack)) {
                     s.pattern = n;
@@ -597,7 +832,7 @@ impl App {
                         s.playlist.source = Some(ClipSource::Channel(index));
                         s.playlist.picker = if kind == ChannelKind::AudioClip { PickKind::Audio } else { PickKind::Automation };
                         let i = pl::place(s, track, tick);
-                        s.playlist.placement_edge = s.playlist.placement_edge.or(placement_edge);
+                        s.playlist.remember_edge_placement(placement_edge, i);
                         s.playlist.sel = vec![i];
                     } else {
                         s.message = Some("Only audio and automation channels go on the playlist; drop a pattern instead".into());
@@ -614,9 +849,9 @@ impl App {
             Item::Sample(path) => {
                 if let Some((track, tick)) = spot {
                     let name = path.rsplit(['/', '\\']).next().unwrap_or(&path).to_string();
-                    s.message = Some(match pl::import_audio_clip(s, &path, track, tick) {
-                        Ok(_) => {
-                            s.playlist.placement_edge = s.playlist.placement_edge.or(placement_edge);
+                    s.message = Some(match pl::drop_audio_clip(s, &path, track, tick) {
+                        Ok(i) => {
+                            s.playlist.remember_edge_placement(placement_edge, i);
                             format!("Added audio clip {name}")
                         }
                         Err(reason) => format!("{reason}: {name}"),
@@ -625,10 +860,20 @@ impl App {
                     self.sample_to_rack(path, y);
                 }
             }
-            // As if picked in the F8 menu (spec: ui/plugin-menu.md §5): a new channel at the bottom of the rack.
             Item::Generator(i) => {
                 if spot.is_some() || win == Some(Win::ChannelRack) {
-                    if let Some(m) = crate::plugin_menu::add_generator(self, i, None) {
+                    let replace = (win == Some(Win::ChannelRack)
+                        && crate::views::rack::panel(&self.state).contains(x, y)
+                        && crate::workspace_visibility::shown("enabled_rack-replace-on-browser-drop"))
+                        .then(|| crate::views::rack::row_at(&self.state, y))
+                        .flatten()
+                        .filter(|&row| matches!(self.state.project.channels[row].kind, ChannelKind::Plugin | ChannelKind::Sampler));
+                    let message = if let Some(row) = replace {
+                        crate::plugin_menu::replace_generator(self, i, row)
+                    } else {
+                        crate::plugin_menu::add_generator(self, i, None)
+                    };
+                    if let Some(m) = message {
                         self.state.message = Some(m);
                     }
                 }
@@ -667,6 +912,11 @@ impl App {
                     }) {crate::mixer::select(&mut self.state,track,false);}
                     let slot = match self.top_hit(x, y).map(|h| &h.action) {
                         Some(Action::Mix(crate::mixer::MHit::SlotName(k) | crate::mixer::MHit::SlotArrow(k))) => Some(*k),
+                        Some(Action::Mix(crate::mixer::MHit::TrackSlot(t, k))) => {
+                            let (track, slot) = (*t, *k);
+                            crate::mixer::select(&mut self.state, track, false);
+                            Some(slot)
+                        }
                         _ => None,
                     };
                     if let Some(m) = crate::plugin_menu::add_effect(self, i, slot) {
@@ -695,10 +945,10 @@ impl App {
         let s = &mut self.state;
         s.show_browser = true;
         s.browser_auto_hidden = false;
-        s.browser_tab = 0;
+        tab_clones::select_base(s, 0);
         s.browser_search.clear();
         if view::opt(s, view::OPT_SINGLE_FOLDER) {
-            s.browser_single_folder = Some(folder.into());
+            s.browser_single_folders[0] = Some(folder.into());
         }
         let roots = view::library_roots(s);
         let root = roots
@@ -738,7 +988,8 @@ impl App {
             s.browser_folders.push(path.clone());
             save_folders(s);
         }
-        s.browser_tab = 0;
+        tab_clones::select_base(s, 0);
+        s.browser_single_folders[0] = None;
         s.browser_search.clear();
         let key = view::disk_key(&path);
         s.browser_open.insert(key.clone());
@@ -749,8 +1000,13 @@ impl App {
     }
 
     pub(crate) fn browser_empty_menu(&mut self,x:f32,y:f32) {
-        if !crate::workspace_visibility::shown(EMPTY_ACTIONS) { return; }
-        self.state.playlist.popup=Some(Popup {x,y,items:empty_menu(),sub:None,scroll:[0;2],cascade:Vec::new()});
+        let mut items: Vec<_> = view::library::new_folder_item(&self.state).into_iter().collect();
+        if crate::workspace_visibility::shown(EMPTY_ACTIONS) {
+            if !items.is_empty() { items.push(PItem::sep()); }
+            items.extend(empty_menu());
+        }
+        if items.is_empty() { return; }
+        self.state.playlist.popup=Some(Popup {x,y,items,sub:None,scroll:[0;2],cascade:Vec::new()});
         self.invalidate();
     }
 
@@ -758,7 +1014,11 @@ impl App {
     pub(crate) fn browser_row_menu(&mut self, i: usize, x: f32, y: f32) -> bool {
         let s = &mut self.state;
         let Some(row) = view::rows(s).into_iter().nth(i) else { return false };
-        select(s, &row.key);
+        if s.browser_samples.contains(&row.key) {
+            focus_row(s, &row.key);
+        } else {
+            select(s, &row.key);
+        }
         s.playlist.popup = Some(Popup { x, y, items: row_menu(s, &row), sub: None, scroll: [0; 2], cascade: Vec::new() });
         self.invalidate();
         true
@@ -830,6 +1090,20 @@ impl App {
                 }
             }
             RowCmd::Preview => self.preview_sample(&sample?),
+            RowCmd::PlaceSequential(separate) => {
+                let path = sample?;
+                let paths = if s.browser_samples.contains(&row.key) {
+                    view::rows(s).into_iter().filter(|r| s.browser_samples.contains(&r.key))
+                        .filter_map(|r| if let Item::Sample(path) = r.item { Some(path) } else { None })
+                        .collect()
+                } else {
+                    vec![path]
+                };
+                return Some(match pl::place_audio_sequence(s, &paths, separate) {
+                    Ok(count) => format!("Placed {count} audio files in sequence"),
+                    Err(error) => error.into(),
+                });
+            }
             RowCmd::Send => {
                 let p=sample?;
                 let target=sample_target(s);
@@ -883,7 +1157,7 @@ impl App {
                 let key=crate::plugins::resolve_sample(&sample?);
                 let mut text=s.browser_tags.get(&key).map_or_else(String::new,|v|v.join(", "));
                 if add && !text.is_empty(){text.push_str(", ");}
-                s.browser_tag_edit=Some((key,text));s.browser_search_focus=true;
+                s.browser_tag_edit=Some((key,text.as_str().into()));s.browser_search_focus=true;
                 return Some("Sample tags: separate with commas; Enter saves, Esc cancels".into());
             }
             RowCmd::ToggleTag(i) => {
@@ -893,7 +1167,10 @@ impl App {
                 save_tags(s);
             }
             RowCmd::OpenFolder => open_folder(&row.path?),
-            RowCmd::ShowInFolder => crate::theme_library::show_in_folder(&sample.as_ref().map(|p|std::path::PathBuf::from(crate::plugins::resolve_sample(p))).or(row.path)?),
+            RowCmd::ShowInFolder => {
+                let path = sample.as_ref().map(|p| std::path::PathBuf::from(crate::plugins::resolve_sample(p))).or(row.path)?;
+                return crate::theme_library::show_in_folder(&path).err().map(|e| format!("Could not reveal this item: {e}"));
+            }
             // File ▸ Browser extra search folders, the root's Browser name selected for typing.
             RowCmd::Rename => {
                 let i = s.browser_folders.iter().position(|f| Some(f) == row.path.as_ref())?;
@@ -917,6 +1194,7 @@ pub(crate) fn load_tags()->std::collections::BTreeMap<String,Vec<String>> {
     crate::prefs::text("browser_sample_tags").and_then(|v|serde_json::from_str(&v).ok()).unwrap_or_default()
 }
 fn save_tags(s:&crate::app::State) {
+    s.browser_index.borrow_mut().clear_hits();
     if let Ok(text)=serde_json::to_string(&s.browser_tags){crate::prefs::set_text("browser_sample_tags",&text);}
 }
 fn tag_list(s:&crate::app::State)->Vec<String>{
@@ -1078,10 +1356,18 @@ pub enum BCmd {
     LoadSample,
     OpenFiles,
     CatalogFilter(usize),
+    Library(view::library::Control),
     /// Find previous (-1) / next (1).
     AddFolder,
     StarterPack,
     ConfigureFolders,
+    SupportedFiles,
+    UseCustomFileFilters,
+    FilterFileType(file_filter::Kind),
+    EditFileExtensions(file_filter::Extensions),
+    ResetCustomFileFilters,
+    CloneTab(usize),
+    CloseTabCopy(usize),
     Detach,
     Find(isize),
     Toggle(&'static str),
@@ -1109,6 +1395,7 @@ pub enum RowCmd {
     ChannelWindow,
     /// A sample played (§7), loaded into the selected channel, or into a new Lemon Sampler channel.
     Preview,
+    PlaceSequential(bool),
     Send,
     NewChannel,
     AudioEditor, WarpEditor, PitchEditor, PitchWith(usize), Instrument(usize),
@@ -1141,7 +1428,7 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
             items.push(PItem::sep());
         }
     };
-    let mut items = Vec::new();
+    let mut items = view::library::row_menu(s,row);
     if let Some(open) = row.open {
         // While searching every node shows open.
         let it = r(if open { "Close" } else { "Open" }, RowCmd::Toggle);
@@ -1184,6 +1471,12 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
                 r("Preview",RowCmd::Preview),PItem::sep(),r("Edit in audio editor (Tesla)",RowCmd::AudioEditor),
                 r("Edit in pitch corrector (ARA)...",RowCmd::PitchEditor),r("Edit audio timing in Playlist...",RowCmd::WarpEditor),
                 r("Open in new sampler channel",RowCmd::NewChannel)]);
+            if crate::workspace_visibility::shown("visible_browser-place-sequential") {
+                items.push(PItem::sub("Place in Playlist sequence", vec![
+                    r("On one track", RowCmd::PlaceSequential(false)).key("Ctrl+Enter"),
+                    r("Across separate tracks", RowCmd::PlaceSequential(true)),
+                ]));
+            }
             for e in &s.plugdb.lists.gens {
                 let name=e.name.to_lowercase();
                 let chop=crate::plugins::canonical_name(&e.name)=="ML Chop";
@@ -1227,7 +1520,7 @@ pub fn row_menu(s: &crate::app::State, row: &view::Row) -> Vec<PItem> {
     sep(&mut items);
     items.extend([
         PItem::new("Collapse structure", Cmd::Browser(BCmd::Collapse)).key("Ctrl+Up"),
-        PItem::new("Reread structure", Cmd::Browser(BCmd::Reread)).key("Ctrl+R"),
+        PItem::new("Refresh Browser", Cmd::Browser(BCmd::Reread)).key("Ctrl+R"),
     ]);
     items
 }
@@ -1242,29 +1535,72 @@ pub(crate) fn default_options_menu(s: &crate::app::State) -> Vec<PItem> {
     let t = |label: &'static str, k: &'static str| b(label, BCmd::Toggle(k)).mark(Mark::Check(view::opt(s, k)));
     let searching=!s.browser_search.is_empty();
     let find=|label,key,dir| {let item=b(label,BCmd::Find(dir)).key(key);if searching {item}else{item.off()}};
-    vec![
+    let mut optional_tabs=vec![t("Plugin database",view::OPT_PLUGINS),t("Plugin presets",view::OPT_PRESETS),t("Parameters",view::OPT_PARAMETERS)];
+    let mut appearance=vec![t("Dock on right",view::OPT_RIGHT),t("Auto-hide browser",view::OPT_AUTOHIDE)];
+    if !view::library::enabled() {
+        optional_tabs.insert(0,t("Current project",view::OPT_PROJECT));
+        appearance.push(t("Search box on top",view::OPT_TOP));
+    }
+    appearance.push(t("High contrast text",view::OPT_CONTRAST));
+    let mut items = vec![
         #[cfg(windows)]
         b("Add sample folder...",BCmd::AddFolder),
         PItem::sub("Content",vec![
             t("Single Folder View",view::OPT_SINGLE_FOLDER),
             t("Show generators and effects in Samples",view::OPT_TREE_PLUGINS),
-            PItem::sub("Browser tabs",vec![t("Current project",view::OPT_PROJECT),t("Plugin database",view::OPT_PLUGINS),t("Plugin presets",view::OPT_PRESETS),t("Parameters",view::OPT_PARAMETERS)]),
+            PItem::sub("Browser tabs",optional_tabs),
             b("Configure sample folders...",BCmd::ConfigureFolders),
             b("Refresh plugin list",BCmd::Rescan),
             b(if crate::starter_pack::busy(){"Cancel Starter Pack download"}else{"Download Starter Pack"},BCmd::StarterPack),
         ]),
         PItem::sub("Audio preview",vec![t("Show preview panel",view::OPT_PANEL),t("Play full sample / track",view::OPT_PREVIEW)]),
         b(if s.native_detached.contains(&crate::app::Win::Browser) {"Dock Browser"} else {"Detach Browser"}, BCmd::Detach),
-        PItem::sub("Appearance",vec![t("Dock on right",view::OPT_RIGHT),t("Auto-hide browser",view::OPT_AUTOHIDE),t("Search box on top",view::OPT_TOP),t("High contrast text",view::OPT_CONTRAST)]),
+        PItem::sub("Appearance",appearance),
         PItem::sub("Search",vec![find("Find previous","F2",-1),find("Find next","F3",1),PItem::sep(),t("Type to filter",view::OPT_TYPE),t("Show parent folders",view::OPT_PARENTS),t("Include folders",view::OPT_FOLDERS)]),
         PItem::sub("Navigation",vec![b("Back",BCmd::History(-1)),b("Forward",BCmd::History(1)),PItem::sep(),b("Collapse folders",BCmd::Collapse).key("Ctrl+Up"),b("Refresh folders",BCmd::Reread).key("Ctrl+R")]),
         PItem::sub("Send to selected channel",vec![b("Previous sample",BCmd::Send(-1)).key("Shift+Up"),b("Next sample",BCmd::Send(1)).key("Shift+Down")]),
-    ]
+    ];
+    if crate::workspace_visibility::shown(tab_clones::VISIBILITY) {
+        let id = s.browser_tab_clones.active_id().unwrap_or(s.browser_tab);
+        if tab_clones::builtin_name(id).is_some() || s.browser_tab_clones.name(id).is_some() {
+            let item = b("Clone this tab", BCmd::CloneTab(id));
+            items.insert(0, if s.browser_tab_clones.can_add() { item } else { item.off() });
+        }
+        if s.browser_tab_clones.name(id).is_some() {
+            items.insert(1, b("Close this tab", BCmd::CloseTabCopy(id)));
+        }
+    }
+    if crate::workspace_visibility::shown(file_filter::VISIBILITY) {
+        let filter = &s.browser_file_filter;
+        let mut custom = vec![
+            b("Use custom filters", BCmd::UseCustomFileFilters).mark(Mark::Check(filter.custom && !filter.supported_only)),
+            PItem::sep(),
+        ];
+        custom.extend(file_filter::Kind::CHOICES.into_iter().map(|(kind, name)| {
+            b(name, BCmd::FilterFileType(kind)).mark(Mark::Check(filter.shown(kind)))
+        }));
+        custom.push(PItem::sep());
+        custom.extend([file_filter::Extensions::Show, file_filter::Extensions::Hide].map(|target| {
+            let extensions = filter.extensions(target);
+            let label = if extensions.is_empty() { format!("{}…", target.label()) }
+                else { format!("{} ({})…", target.label(), extensions.len()) };
+            PItem::new(label, Cmd::Browser(BCmd::EditFileExtensions(target)))
+        }));
+        custom.push(b("Reset custom filters", BCmd::ResetCustomFileFilters));
+        items.insert(0, PItem::sub("Custom filters", custom));
+        items.insert(0, b("Supported files only", BCmd::SupportedFiles).mark(Mark::Check(filter.supported_only)));
+    }
+    items
+}
+
+pub(crate) fn refresh_preset_folders(s:&mut crate::app::State) {
+    s.browser_dirs.borrow_mut().clear();
+    s.browser_library.presets.borrow_mut().clear();
 }
 
 /// Reread structure (spec §4): folders are read from disk again; open nodes and the selection stay.
 fn reread(s: &mut crate::app::State) {
-    s.browser_dirs.borrow_mut().clear();
+    refresh_preset_folders(s);
     *s.browser_index.borrow_mut() = Default::default();
     s.browser_scroll = s.browser_scroll.min(view::max_scroll(s));
 }
@@ -1272,6 +1608,10 @@ fn reread(s: &mut crate::app::State) {
 /// Select a row and record it in the navigation history (spec §4).
 pub(crate) fn select(s: &mut crate::app::State, key: &str) {
     s.browser_samples.clear();s.browser_sample_anchor=Some(key.to_string());
+    focus_row(s, key);
+}
+
+fn focus_row(s: &mut crate::app::State, key: &str) {
     s.browser_sel = Some(key.to_string());
     if s.browser_hist.get(s.browser_hist_pos).map(String::as_str) != Some(key) {
         let keep = if s.browser_hist.is_empty() { 0 } else { s.browser_hist_pos + 1 };
@@ -1287,7 +1627,7 @@ pub(crate) fn select(s: &mut crate::app::State, key: &str) {
 pub(crate) fn show_history(s: &mut crate::app::State) {
     s.show_browser = true;
     s.browser_auto_hidden = false;
-    s.browser_tab = 1;
+    tab_clones::select_base(s, 1);
     s.browser_search.clear();
     let root = format!("{}:Current project", s.browser_tab);
     let folder = format!("{root}/History");
@@ -1319,13 +1659,13 @@ fn step(s: &crate::app::State, rows: &[view::Row], dir: isize, ok: impl Fn(&view
 
 /// Find previous / next match of the search text.
 fn find(s: &mut crate::app::State, dir: isize) -> Option<String> {
-    let q = s.browser_search.to_lowercase();
+    let q = s.browser_search.as_str().to_lowercase();
     if q.is_empty() {
         return None;
     }
     let rows = view::rows(s);
     let Some(i) = step(s, &rows, dir, |r| view::matches(s, r, &q)) else {
-        return Some(format!("\"{}\" not found", s.browser_search));
+        return Some(format!("\"{}\" not found", s.browser_search.as_str()));
     };
     let key = rows[i].key.clone();
     select(s, &key);
@@ -1372,6 +1712,32 @@ fn send_sample_to(s:&mut crate::app::State,row:usize,path:&str,label:&str)->Opti
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn workflow_pass_generator_drop_replaces_existing_rack_row() {
+        let mut app = App::new(None);
+        app.state.z = vec![Win::ChannelRack];
+        app.plugins = crate::plugins::Plugins::builtins();
+        crate::app::add_channel(&mut app.state.project);
+        let before = app.state.project.channels.len();
+        let row = app.state.project.channels[0].index;
+        app.state.project.channels[0].mixer_track = 3;
+        let index = app.plugins.available.iter().position(|p| p.desc.name == crate::osc3::LEMON_TRIO).unwrap();
+        let mut canvas = os_ui::Canvas::new(1600, 1000, 1.0).unwrap();
+        app.paint(&mut canvas, None);
+        let panel = crate::views::rack::panel(&app.state);
+        let y = (0..panel.h as i32).map(|offset| panel.y + offset as f32 + 0.5)
+            .find(|&y| crate::views::rack::row_at(&app.state, y) == Some(0)).unwrap();
+        app.mouse = (panel.x + 2.0, y);
+        app.browser_drop(Item::Generator(index), true);
+        assert_eq!(app.state.project.channels.len(), before);
+        let channel = &app.state.project.channels[0];
+        assert_eq!(channel.index, row);
+        assert_eq!(channel.mixer_track, 3);
+        assert_eq!(channel.name.as_deref(), Some(crate::osc3::LEMON_TRIO));
+        crate::history::undo(&mut app.state).unwrap();
+        assert_eq!(app.state.project.channels[0].kind, ChannelKind::Sampler);
+    }
+
     use super::*;
 
     /// `browser.txt` (spec: ui/browser.md §9): the dragged width, never below the default; anything else is the default.
@@ -1424,6 +1790,127 @@ pub(crate) fn favorites() -> Vec<std::path::PathBuf> {
 #[cfg(test)]
 mod favorite_tests {
     use super::*;
+
+    #[test]
+    fn browser_m4a_aac_and_alac_preview_place_and_reopen() {
+        use winit::keyboard::{Key, NamedKey};
+
+        crate::transport::headless();
+        let dir = tempfile::tempdir().unwrap();
+        let samples: [(&str, &[u8]); 2] = [
+            ("Tone-AAC.M4A", include_bytes!("../tests/fixtures/tone-aac.m4a")),
+            ("Tone-ALAC.m4a", include_bytes!("../tests/fixtures/tone-alac.m4a")),
+        ];
+        for (name, bytes) in samples {
+            std::fs::write(dir.path().join(name), bytes).unwrap();
+        }
+
+        let mut app = App::new(None);
+        app.state.screen = (1000., 650.);
+        app.state.show_browser = true;
+        app.state.browser_tab = 0;
+        app.add_browser_folder(dir.path().to_owned());
+        app.browser_act(&Action::BrowserSupportedFiles);
+        assert!(app.state.browser_file_filter.supported_only);
+        app.mouse = (30., view::list_top(&app.state) + 10.);
+        app.state.playlist.track = 3;
+        let before = pl::clips(&app.state).len();
+        for (index, (name, _)) in samples.iter().enumerate() {
+            let file = dir.path().join(name);
+            let row = view::rows(&app.state).iter().position(|row| {
+                matches!(&row.item, Item::Sample(path) if std::path::Path::new(path) == file)
+            }).expect("M4A should be a sample with the supported-files filter on");
+            app.browser_act(&Action::BrowserRow(row));
+            app.mouse_up();
+            let started = std::time::Instant::now();
+            while app.state.browser_preview.duration <= 0.0 && started.elapsed().as_secs() < 5 {
+                crate::browser_preview::tick(&mut app);
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            assert!(app.state.browser_preview.duration > 0.1, "preview failed for {name}");
+            app.state.playlist.pos = 192 * (index as u32 + 1);
+            assert!(app.browser_key(&Key::Named(NamedKey::Enter), true, false));
+        }
+        assert_eq!(pl::clips(&app.state).len(), before + 2);
+        assert!(crate::history::undo(&mut app.state).is_some());
+        assert_eq!(pl::clips(&app.state).len(), before + 1);
+        assert!(crate::history::redo(&mut app.state).is_some());
+
+        let project = dir.path().join("M4A samples.mls");
+        app.save_to(project.clone());
+        let mut reopened = App::new(None);
+        reopened.open(project);
+        for (clip, (name, _)) in pl::clips(&reopened.state).iter().skip(before).zip(samples) {
+            let os_model::ClipSource::Channel(channel) = clip.source else { panic!("expected audio clip") };
+            let path = reopened.state.project.channel(channel).unwrap().sample_path.as_deref().unwrap();
+            assert_eq!(std::path::Path::new(path), dir.path().join(name));
+        }
+        assert_eq!(pl::clips(&reopened.state).len(), before + 2);
+    }
+
+    #[test]
+    fn browser_ctrl_enter_places_selected_sample_at_playhead() {
+        use winit::keyboard::{Key, NamedKey};
+        let dir = std::env::temp_dir().join(format!("ml-browser-place-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("place.wav");
+        os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&file).unwrap(), 48_000, &[0.1; 2048]).unwrap();
+        let mut app = App::new(None);
+        app.state.screen = (1000., 650.);
+        app.state.browser_tab = 0;
+        app.add_browser_folder(dir.clone());
+        let row = view::rows(&app.state).into_iter().find(|r| matches!(&r.item, Item::Sample(path) if std::path::Path::new(path) == file)).unwrap();
+        app.state.show_browser = true;
+        app.mouse = (30., view::list_top(&app.state) + 10.);
+        app.state.browser_sel = Some(row.key);
+        app.state.playlist.pos = 192;
+        app.state.playlist.track = 3;
+        let key = Key::Named(NamedKey::Enter);
+        let before = pl::clips(&app.state).len();
+        assert!(app.browser_key(&key, true, false));
+        let clip = pl::clips(&app.state).last().unwrap();
+        assert_eq!((clip.position, clip.track), (192, 3));
+        assert_eq!(pl::clips(&app.state).len(), before + 1);
+        crate::history::undo(&mut app.state);
+        assert_eq!(pl::clips(&app.state).len(), before);
+        crate::history::redo(&mut app.state);
+        assert_eq!(pl::clips(&app.state).len(), before + 1);
+        crate::settings_file::set_flag("visible_browser-place-sequential", false);
+        assert!(!app.browser_key(&key, true, false));
+        assert!(file.is_file());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn browser_wheel_and_glide_damage_only_the_dock() {
+        let dir = tempfile::tempdir().unwrap();
+        for i in 0..80 {
+            std::fs::write(dir.path().join(format!("Sample{i:03}.wav")), []).unwrap();
+        }
+        let mut app = App::new(None);
+        crate::prefs::set_slider(&crate::prefs::SMOOTHING, 128);
+        app.state.show_browser = true;
+        app.state.browser_tab = 0;
+        app.state.browser_library.open = false;
+        app.state.browser_folders = vec![dir.path().to_owned()];
+        app.state.browser_open.insert(view::disk_key(dir.path()));
+        let mut canvas = os_ui::Canvas::new(1280, 800, 1.).unwrap();
+        app.paint(&mut canvas, None);
+        let list = app.hits.iter().find(|h| h.action == Action::BrowserList).unwrap().rect;
+        app.mouse_move(list.cx(), list.cy());
+        let _ = app.take_damage();
+        let dock = crate::views::browser_rect(&app.state);
+        app.wheel(0., -1., false, false);
+        assert_eq!(app.take_damage(), Some(Some(vec![dock])));
+        app.ease_step(16.);
+        assert!(app.state.browser_scroll > 0.);
+        assert_eq!(app.take_damage(), Some(Some(vec![dock])));
+        let (track, thumb) = view::scrollbar(&app.state).unwrap();
+        app.browser_scroll_drag(track.bottom(), thumb.h * 0.5);
+        assert_eq!(app.take_damage(), Some(Some(vec![dock])));
+        assert_eq!(app.state.browser_scroll, view::max_scroll(&app.state));
+    }
+
     #[test]
     fn sample_browser_scrollbar_and_arrow_preview() {
         use winit::keyboard::{Key, NamedKey};
@@ -1473,6 +1960,36 @@ mod favorite_tests {
         app.state.browser_folders.clear();
         std::thread::sleep(std::time::Duration::from_millis(100));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "opens File Explorer on two explicitly supplied test files"]
+    fn explorer_reveal_from_both_browser_menu_commands() {
+        fn command(items: &[PItem], label: &str) -> Option<BCmd> {
+            for item in items {
+                if item.label == label && let Cmd::Browser(command) = &item.cmd {
+                    return Some(*command);
+                }
+                if let Some(command) = command(&item.children, label) {
+                    return Some(command);
+                }
+            }
+            None
+        }
+
+        let mut app = App::new(None);
+        for (variable, label) in [
+            ("ML_EXPLORER_LOCATE_SAMPLE", "Locate file"),
+            ("ML_EXPLORER_SHOW_FILE", "Show in Explorer"),
+        ] {
+            let path = std::path::PathBuf::from(std::env::var_os(variable).expect("temporary Explorer file"));
+            app.add_browser_folder(path.parent().unwrap().to_path_buf());
+            let row = view::rows(&app.state).into_iter().find(|r| r.path.as_ref() == Some(&path)).unwrap();
+            let command = command(&row_menu(&app.state, &row), label).expect(label);
+            app.state.browser_sel = Some(row.key);
+            assert_eq!(app.browser_cmd(command), None, "{label}");
+        }
     }
 
     #[test]
@@ -1531,16 +2048,197 @@ mod favorite_tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
+    #[test]
+    fn browser_file_filters_work_in_folders_search_and_favorites() {
+        use winit::keyboard::{Key, NamedKey};
+
+        let mut app = App::new(None);
+        let root = std::env::temp_dir().join(format!("browser-file-filters-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("Nested")).unwrap();
+        let names = ["Filter.WAV", "Filter.flac", "Filter.mid", "Filter.vstpreset", "Filter.fxp",
+            "Filter.fxb", "Filter.ospreset", "Filter.mls", "Filter.mp4", "Filter.txt", "Filter.zip",
+            "Filter.h2p", "Filter.SerumPreset", "Filter"];
+        for name in names { std::fs::write(root.join(name), []).unwrap(); }
+        std::fs::write(root.join("Nested/Filter.aiff"), []).unwrap();
+        crate::prefs::set_text("browser_samples_root", &root.to_string_lossy());
+        app.state.browser_tab = 0;
+        app.state.browser_open.insert(view::disk_key(&root));
+        app.state.show_browser = true;
+        app.state.screen = (1024., 640.);
+
+        fn files(s: &crate::app::State) -> std::collections::BTreeSet<String> {
+            let start = std::time::Instant::now();
+            let rows = loop {
+                let rows = view::rows(s);
+                view::search_changed(s);
+                if !view::search_busy(s) || s.browser_search.is_empty() { break rows; }
+                assert!(start.elapsed().as_secs() < 10);
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            };
+            rows.into_iter().filter(|row| row.open.is_none())
+                .filter_map(|row| Some(row.path?.file_name()?.to_str()?.to_owned())).collect()
+        }
+        let named = |names: &[&str]| names.iter().map(|&name| name.to_owned()).collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(files(&app.state), named(&names));
+        let txt = view::rows(&app.state).into_iter().find(|row| row.label.ends_with(".txt")).unwrap();
+        app.state.browser_sel = Some(txt.key);
+
+        let mut canvas = os_ui::Canvas::new(1280, 800, 1.25).unwrap();
+        app.paint(&mut canvas, None);
+        let button = app.hits.iter().find(|hit| hit.action == Action::BrowserSupportedFiles).unwrap().rect;
+        app.mouse_move(button.cx(), button.cy());
+        app.mouse_down();
+        app.mouse_up();
+        assert!(app.state.browser_file_filter.supported_only);
+        assert!(app.state.browser_sel.is_none());
+        let supported = named(&names[..9]);
+        assert_eq!(files(&app.state), supported);
+        assert!(view::rows(&app.state).iter().any(|row| row.label == "Nested" && row.open == Some(false)));
+
+        app.state.browser_search = "filter".into();
+        let mut recursive = supported.clone();
+        recursive.insert("Filter.aiff".into());
+        assert_eq!(files(&app.state), recursive);
+        assert!(app.state.browser_file_filter == App::new(None).state.browser_file_filter);
+
+        app.browser_cmd(BCmd::FilterFileType(file_filter::Kind::Audio));
+        assert!(!app.state.browser_file_filter.supported_only);
+        assert!(!files(&app.state).contains("Filter.flac"));
+        assert!(files(&app.state).contains("Filter.txt"));
+        app.browser_cmd(BCmd::EditFileExtensions(file_filter::Extensions::Show));
+        app.state.browser_extension_edit.as_mut().unwrap().1 = "*.WAV, aiff".into();
+        assert!(app.browser_key(&Key::Named(NamedKey::Enter), false, false));
+        app.browser_cmd(BCmd::EditFileExtensions(file_filter::Extensions::Hide));
+        app.state.browser_extension_edit.as_mut().unwrap().1 = ".AIFF, txt; h2p".into();
+        assert!(app.browser_key(&Key::Named(NamedKey::Enter), false, false));
+        let custom = files(&app.state);
+        assert!(custom.contains("Filter.WAV") && custom.contains("Filter.fxb"));
+        for hidden in ["Filter.aiff", "Filter.flac", "Filter.txt", "Filter.h2p"] {
+            assert!(!custom.contains(hidden), "{hidden}");
+        }
+        assert!(app.state.browser_file_filter == App::new(None).state.browser_file_filter);
+
+        crate::prefs::set_text("browser_favorites", &serde_json::to_string(&vec![root.clone()]).unwrap());
+        app.browser_act(&Action::BrowserTab(3));
+        app.state.browser_open.insert(format!("3:@{}", root.display()));
+        let mut visible_favorites = custom.clone();
+        visible_favorites.remove("Filter.aiff");
+        assert_eq!(files(&app.state), visible_favorites);
+        app.browser_act(&Action::BrowserSupportedFiles);
+        assert_eq!(files(&app.state), supported);
+        app.browser_act(&Action::BrowserSupportedFiles);
+        assert_eq!(files(&app.state), visible_favorites);
+        app.browser_cmd(BCmd::EditFileExtensions(file_filter::Extensions::Hide));
+        app.state.browser_extension_edit.as_mut().unwrap().1 = "*.txt/path".into();
+        app.browser_key(&Key::Named(NamedKey::Enter), false, false);
+        assert!(app.state.browser_extension_edit.is_some());
+        app.browser_key(&Key::Named(NamedKey::Escape), false, false);
+        assert_eq!(files(&app.state), visible_favorites);
+        app.browser_cmd(BCmd::ResetCustomFileFilters);
+        assert_eq!(files(&app.state), named(&names));
+
+        crate::prefs::set_text("browser_samples_root", "");
+        crate::prefs::set_text("browser_favorites", "[]");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn browser_tab_clones_keep_independent_views_and_reopen_from_profile() {
+        let root = std::env::temp_dir().join(format!("browser-tab-clones-{}", std::process::id()));
+        let folder = root.join("Beats");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("Beat.wav"), []).unwrap();
+        let other = root.join("Bass");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join("Bass.txt"), []).unwrap();
+        crate::prefs::set_text("browser_samples_root", &root.to_string_lossy());
+
+        let mut app = App::new(None);
+        app.browser_act(&Action::BrowserTab(0));
+        app.browser_cmd(BCmd::Toggle(view::OPT_SINGLE_FOLDER));
+        app.state.browser_single_folders[0] = Some(folder.clone());
+        app.state.browser_search = "beat".into();
+        app.browser_cmd(BCmd::SupportedFiles);
+        let original = app.state.browser_file_filter.clone();
+        let rows = view::rows(&app.state);
+        let beat = rows.iter().find(|row| row.label == "Beat").unwrap();
+        select(&mut app.state, &beat.key);
+
+        assert!(app.browser_tab_menu(0, 40., 110.));
+        let menu = app.state.playlist.popup.take().unwrap();
+        assert_eq!(menu.items[0].label.as_ref(), "Clone this tab");
+        let Cmd::Browser(command) = menu.items[0].cmd else { panic!("missing Browser command") };
+        app.browser_cmd(command);
+        let first = app.state.browser_tab_clones.active_id().unwrap();
+        assert_eq!(app.state.browser_tab_clones.name(first), Some("Samples copy"));
+        assert_eq!(app.state.browser_search.as_str(), "beat");
+        assert_eq!(app.state.browser_single_folders[0].as_ref(), Some(&folder));
+        assert_eq!(app.state.browser_file_filter, original);
+        assert!(view::rows(&app.state).iter().any(|row| row.label == "Beat"));
+
+        app.state.browser_single_folders[0] = Some(other.clone());
+        app.state.browser_search = "bass".into();
+        app.browser_cmd(BCmd::SupportedFiles);
+        assert!(view::rows(&app.state).iter().any(|row| row.label == "Bass.txt"));
+        app.browser_act(&Action::BrowserTab(0));
+        assert_eq!(app.state.browser_search.as_str(), "beat");
+        assert_eq!(app.state.browser_single_folders[0].as_ref(), Some(&folder));
+        assert_eq!(app.state.browser_file_filter, original);
+        assert_eq!(app.state.browser_sel.as_ref(), Some(&beat.key));
+
+        app.browser_act(&Action::BrowserTab(first));
+        assert_eq!(app.state.browser_search.as_str(), "bass");
+        assert_eq!(app.state.browser_single_folders[0].as_ref(), Some(&other));
+        assert!(!app.state.browser_file_filter.supported_only);
+        app.browser_cmd(BCmd::CloneTab(first));
+        let second = app.state.browser_tab_clones.active_id().unwrap();
+        assert_ne!(second, first);
+        assert_eq!(app.state.browser_tab_clones.name(second), Some("Samples copy 2"));
+        app.browser_cmd(BCmd::CloseTabCopy(second));
+        assert!(app.state.browser_tab_clones.active_id().is_none());
+        assert_eq!(app.state.browser_tab_clones.name(first), Some("Samples copy"));
+
+        let mut reopened = App::new(None);
+        assert!(reopened.state.browser_file_filter.supported_only);
+        reopened.browser_act(&Action::BrowserTab(first));
+        assert_eq!(reopened.state.browser_search.as_str(), "bass");
+        assert_eq!(reopened.state.browser_single_folders[0].as_ref(), Some(&other));
+        assert!(!reopened.state.browser_file_filter.supported_only);
+        reopened.browser_jump(Jump::PluginDb);
+        assert!(reopened.state.browser_tab_clones.active_id().is_none());
+        assert_eq!(reopened.state.browser_tab, view::PLUGIN_TAB);
+        reopened.browser_cmd(BCmd::CloseTabCopy(first));
+        assert_eq!(App::new(None).state.browser_tab_clones.visible().count(), 0);
+
+        crate::prefs::set_text("browser_samples_root", "");
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test] fn batch2_single_folder_view_navigates_and_preserves_tree(){
         let root=std::env::temp_dir().join(format!("lemon-single-folder-{}",std::process::id()));
         std::fs::create_dir_all(root.join("A/Sub")).unwrap();std::fs::create_dir_all(root.join("B")).unwrap();
         std::fs::write(root.join("A/one.wav"),[]).unwrap();std::fs::write(root.join("B/two.wav"),[]).unwrap();
         let mut app=App::new(None);app.state.browser_folders=vec![root.clone()];
-        app.browser_cmd(BCmd::Toggle(view::OPT_SINGLE_FOLDER));app.state.browser_single_folder=Some(root.join("A"));
+        app.browser_cmd(BCmd::Toggle(view::OPT_SINGLE_FOLDER));app.state.browser_single_folders[0]=Some(root.join("A"));
         let rows=view::rows(&app.state);assert!(rows.iter().any(|r|r.label=="one"));assert!(!rows.iter().any(|r|r.label=="two"));
         let sub=rows.iter().position(|r|r.label=="Sub").unwrap();app.browser_act(&Action::BrowserRow(sub));
-        assert_eq!(app.state.browser_single_folder,Some(root.join("A/Sub")));
-        app.browser_act(&Action::BrowserRow(0));assert_eq!(app.state.browser_single_folder,Some(root.join("A")));
+        assert_eq!(app.state.browser_single_folders[0],Some(root.join("A/Sub")));
+        app.browser_act(&Action::BrowserRow(0));assert_eq!(app.state.browser_single_folders[0],Some(root.join("A")));
+        crate::prefs::set_text("browser_favorites", &serde_json::to_string(&[root.join("B")]).unwrap());
+        app.browser_act(&Action::BrowserTab(3));
+        assert_eq!(view::rows(&app.state)[0].label, "B");
+        app.browser_act(&Action::BrowserRow(0));
+        assert_eq!(view::rows(&app.state)[0].label, "Back to folders");
+        assert!(view::rows(&app.state).iter().any(|r| r.label == "two"));
+        app.browser_act(&Action::BrowserTab(0));
+        assert!(view::rows(&app.state).iter().any(|r| r.label == "one"));
+        app.browser_act(&Action::BrowserRow(0));
+        assert_eq!(view::rows(&app.state)[0].key, "single:roots");
+        app.browser_act(&Action::BrowserRow(0));
+        assert!(app.state.browser_single_folders[0].is_none());
+        app.state.browser_single_folders[0] = root.parent().map(std::path::PathBuf::from);
+        assert!(view::rows(&app.state).iter().all(|r| !r.key.starts_with("single:")));
+        crate::prefs::set_text("browser_favorites", "[]");
         app.browser_cmd(BCmd::Toggle(view::OPT_SINGLE_FOLDER));assert!(!view::opt(&App::new(None).state,view::OPT_SINGLE_FOLDER));
         // Test-owned scratch fixture only.
         std::fs::remove_dir_all(root).unwrap();
@@ -1550,7 +2248,10 @@ mod favorite_tests {
         let mut app=App::new(None);
         app.state.show_browser=true;
         let tab_ids = |state: &crate::app::State| view::tabs(state).into_iter().map(|tab| tab.0).collect::<Vec<_>>();
-        let fixed = [0, 3, 5];
+        // The optional Themes tab precedes Downloads. Current project moves
+        // immediately before Themes when both are shown.
+        let themes = crate::shared_themes::visible();
+        let fixed = if themes { vec![0, 3, crate::shared_themes::TAB, 5] } else { vec![0, 3, 5] };
         assert_eq!(tab_ids(&app.state), [fixed.as_slice(), &[4]].concat());
         for retired in [6, 8] {
             app.browser_act(&Action::BrowserTab(retired));
@@ -1561,7 +2262,11 @@ mod favorite_tests {
         app.browser_act(&Action::BrowserMenu);
         assert!(app.state.playlist.popup.is_some());
         for key in [view::OPT_PROJECT,view::OPT_PLUGINS,view::OPT_PRESETS] {app.browser_cmd(BCmd::Toggle(key));}
-        let expanded = [fixed.as_slice(), &[1, 2, 4]].concat();
+        let expanded = if themes {
+            vec![0, 3, 1, crate::shared_themes::TAB, 5, 2, 4]
+        } else {
+            vec![0, 3, 5, 1, 2, 4]
+        };
         assert_eq!(tab_ids(&app.state), expanded);
         let restarted=App::new(None);
         assert_eq!(tab_ids(&restarted.state), expanded);
@@ -1586,7 +2291,8 @@ mod favorite_tests {
     }
 
     #[test]
-    fn samples_browser_has_only_library_and_favorites_tabs() {
+    fn legacy_samples_browser_keeps_its_configured_tabs() {
+        crate::prefs::set_check(&crate::prefs::LEGACY_BROWSER,true);
         let mut app=App::new(None);
         let fixture = tempfile::tempdir().unwrap();
         for name in ["FX", "GO TO KIT", "FILLZ"] {

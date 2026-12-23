@@ -8,6 +8,19 @@ impl Tool for DeEsser {
     const CLASS: [u8; 16] = *b"MLStudioDeEss001";
     fn paint(c: &mut Canvas, d: &Readings) {
         readout(c, 370., 54., "REDUCTION (RMS)", d.get(0), "dB");
+        if os_plugkit::visibility::stock_signal_visuals() {
+            let rail = Rect::new(461.0, 76.0, 108.0, 8.0);
+            os_ui::kit::lemon::plug_well(c, rail, 3.0);
+            let reduction = d.get(0).clamp(0.0, 12.0) / 12.0;
+            if reduction > 0.0 {
+                c.fill_rect_gradient(Rect::new(rail.x, rail.y, rail.w * reduction, rail.h),
+                    Color::rgb(0xffcb8b), Color::rgb(0xca704f), 3.0);
+            }
+            for (i, label) in ["0", "6", "12"].into_iter().enumerate() {
+                let x = rail.x + rail.w * i as f32 * 0.5;
+                c.text_center(Font::new(9), Rect::new(x - 9.0, 88.0, 18.0, 13.0), Color::rgb(0xb5c3cb), label);
+            }
+        }
         c.text(
             Font::new(11),
             16.,

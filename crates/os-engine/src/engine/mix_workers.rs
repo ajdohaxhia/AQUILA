@@ -1,7 +1,7 @@
 //! Persistent workers shared by instrument rendering and the mixer dependency graph.
 //! Every job owns its mutable DSP state. Reply queues belong to one engine instance.
 use super::{MixTrack, TransportInfo, record_stage, record_level, finish_mix_audio, run_slot, send_mix_audio, strip_process};
-use std::sync::{Arc, Mutex, OnceLock, mpsc};
+use std::sync::{OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
 /// The host supplies the same platform priority setter it uses for the feeder.
@@ -92,6 +92,8 @@ pub(super) struct Job {
     pub smart_disable: bool,
     pub priority: Priority,
     pub slots_enabled: bool,
+    pub capture_insert_output: bool,
+    pub insert_output: Vec<f32>,
     pub moved: bool,
     pub missed: u64,
     pub elapsed: Duration,
@@ -130,6 +132,8 @@ impl Default for Job {
             smart_disable: false,
             priority: Priority::default(),
             slots_enabled: true,
+            capture_insert_output: false,
+            insert_output: Vec::new(),
             moved: false,
             missed: 0,
             elapsed: Duration::ZERO,
@@ -150,11 +154,14 @@ impl Job {
         self.moved = false;
         self.missed = 0;
         self.addition_count = 0;
+        self.mix.format_input(&mut self.buf);
         self.backup.clear();
         self.backup.extend_from_slice(&self.buf);
         let mut record_delay=self.mix.pad.len() as u32;
         record_stage(&mut self.mix,os_model::RecordingPoint::Input,&self.buf,0);
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            self.mix.process_console(&mut self.buf, self.rate, !self.export);
+            record_delay += self.mix.console_latency();
             if self.track != 0 {
                 strip_process(&mut self.mix, &mut self.buf);
                 if self.mix.custom_strip && !self.mix.strip_bypassed {record_delay+=self.mix.tune.as_ref().map_or(0,|t|t.latency() as u32);}
@@ -192,6 +199,7 @@ impl Job {
                     &mut self.moved,
                     (self.track, &self.mix.routes, &mut add),
                     (key, main),
+                    None,
                 );
                 if fx.on {record_delay+=fx.delay;}
             }
@@ -207,7 +215,11 @@ impl Job {
         if self.mix.parametric_pre || !self.mix.effects.iter().any(|f|f.slot==10) {record_stage(&mut self.mix,os_model::RecordingPoint::Effects,&self.buf,record_delay);}
         record_stage(&mut self.mix,os_model::RecordingPoint::Eq,&self.buf,record_delay);
         record_level(&mut self.mix,&self.buf,self.rate,record_delay);
-        finish_mix_audio(&mut self.mix, &mut self.buf, frames, self.rate);
+        if self.capture_insert_output {
+            self.insert_output.clear();
+            self.insert_output.extend_from_slice(&self.buf);
+        }
+        let silent = finish_mix_audio(&mut self.mix, &mut self.buf, frames, self.rate);
         record_stage(&mut self.mix,os_model::RecordingPoint::Track,&self.buf,record_delay);
         let mut add = |dest, signal: &[f32]| {
             append(&mut self.additions, &mut self.addition_count, dest, signal)
@@ -215,6 +227,7 @@ impl Job {
         send_mix_audio(
             &mut self.mix,
             &self.buf,
+            silent,
             frames,
             self.rate,
             &mut self.padded,
@@ -252,14 +265,15 @@ impl Work {
     }
 }
 struct Pool {
-    tx: mpsc::Sender<Work>,
+    tx: crossbeam_channel::Sender<Work>,
     workers: usize,
 }
 fn pool() -> &'static Pool {
     static POOL: OnceLock<Pool> = OnceLock::new();
     POOL.get_or_init(|| {
-        let (tx, rx) = mpsc::channel::<Work>();
-        let rx = Arc::new(Mutex::new(rx));
+        // A shared receiver lock wakes only one worker at a time. Independent
+        // receivers let a burst of ready mixer chains wake workers directly.
+        let (tx, rx) = crossbeam_channel::unbounded::<Work>();
         let wanted = std::thread::available_parallelism()
             .map_or(1, usize::from)
             .saturating_sub(1)
@@ -270,9 +284,7 @@ fn pool() -> &'static Pool {
             if std::thread::Builder::new()
                 .name(format!("Lemon mixer {}", i + 1))
                 .spawn(move || {
-                    loop {
-                        let work = rx.lock().unwrap_or_else(|e| e.into_inner()).recv();
-                        let Ok(work) = work else { break };
+                    while let Ok(work) = rx.recv() {
                         work.run();
                     }
                 })

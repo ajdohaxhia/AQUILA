@@ -197,6 +197,7 @@ pub struct MidiIn {
     tx: Sender<Ev>,
     rx: Receiver<Ev>,
     wake: fn(),
+    wake_input: fn(),
     /// Every input device the system lists, in its order.
     pub inputs: Vec<InPort>,
     /// Every output device's name.
@@ -235,12 +236,12 @@ fn output_names() -> Vec<String> {
 }
 
 impl MidiIn {
-    /// Lists the devices, opens the enabled inputs and starts the watcher. `wake` is called from the driver's thread
-    /// after each message the UI should handle, and from the watcher when devices come or go. Devices come through
-    /// `midir`: WinMM on Windows, ALSA on Linux, CoreMIDI on macOS.
-    pub fn open(wake: fn()) -> MidiIn {
+    /// Opens the enabled devices. Incoming messages wake the input dispatcher, while clock and device changes
+    /// use the regular app wake. Both callbacks can originate outside the UI thread.
+    pub fn open(wake: fn(), wake_input: fn()) -> MidiIn {
         let mut m = MidiIn::none();
         m.wake = wake;
+        m.wake_input = wake_input;
         m.refresh();
         let changed = m.changed.clone();
         let (ins, outs) = (m.inputs.iter().map(|i| i.name.clone()).collect::<Vec<_>>(), m.outputs.clone());
@@ -263,7 +264,7 @@ impl MidiIn {
     pub fn none() -> MidiIn {
         fn nothing() {}
         let (tx, rx) = channel();
-        MidiIn { tx, rx, wake: nothing, inputs: Vec::new(), outputs: Vec::new(), conns: Vec::new(), clock: Arc::default(), changed: Arc::default() }
+        MidiIn { tx, rx, wake: nothing, wake_input: nothing, inputs: Vec::new(), outputs: Vec::new(), conns: Vec::new(), clock: Arc::default(), changed: Arc::default() }
     }
 
     /// Messages received since the last call, oldest first.
@@ -274,6 +275,15 @@ impl MidiIn {
     /// The watcher saw devices come or go since the last call.
     pub fn take_changed(&self) -> bool {
         self.changed.swap(false, Ordering::AcqRel)
+    }
+
+    pub(crate) fn devices_changed(&self) -> bool {
+        self.changed.load(Ordering::Acquire)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn queue_for_test(&self, ev: Ev) {
+        self.tx.send(ev).unwrap();
     }
 
     /// Lists the devices again and opens / closes inputs as their Enable says (`crate::midi_cfg`). Returns the
@@ -309,6 +319,7 @@ impl MidiIn {
         input.ignore(midir::Ignore::ActiveSense);
         let port = input.ports().into_iter().nth(i)?;
         let (tx, wake, clock): (Sender<Ev>, fn(), Arc<ExtClock>) = (self.tx.clone(), self.wake, self.clock.clone());
+        let wake_input = self.wake_input;
         let dev: Arc<str> = Arc::from(name);
         // Runs on the driver's thread: only queues the message and wakes the UI.
         let take = move |_stamp: u64, bytes: &[u8], _: &mut ()| {
@@ -319,7 +330,7 @@ impl MidiIn {
             }
             if let Some(msg) = parse(bytes) {
                 if tx.send(Ev { dev: dev.clone(), msg }).is_ok() {
-                    wake();
+                    wake_input();
                 }
             }
         };
@@ -402,7 +413,7 @@ mod tests {
         fn wake() {
             WAKES.fetch_add(1, Ordering::Relaxed);
         }
-        let midi = MidiIn::open(wake);
+        let midi = MidiIn::open(wake, wake);
         let names = midi.open_names();
         let out = midir::MidiOutput::new("ML Studio test").expect("MIDI output");
         let port = out.ports().into_iter().find(|p| out.port_name(p).is_ok_and(|n| names.contains(&n)));

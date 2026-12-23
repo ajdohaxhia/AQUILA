@@ -18,8 +18,9 @@ use nih_plug::prelude::*;
 use os_engine::effects::reverb::{self as dsp, PARAMS};
 use os_plugkit::vals::Vals;
 use os_plugkit::MenuDef;
-use os_ui::kit::menu::{MenuItem, MenuStyle};
+use os_ui::kit::menu::{Mark, MenuItem, MenuStyle};
 
+use crate::hall_params;
 use crate::params::{self, ReverbParams, DEFS};
 use crate::room;
 use crate::view::{self, Target, ViewState};
@@ -122,11 +123,13 @@ pub enum Cmd {
     PasteValue(String),
     TypeIn(String),
     Automate(String),
+    Select(String, usize),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum MenuReq {
     Param(String),
+    Choice(String),
     About,
 }
 
@@ -170,7 +173,8 @@ struct Drag {
 
 /// Every parameter id in the host's order: the knobs, then the switches.
 pub fn ids() -> impl Iterator<Item = &'static str> {
-    DEFS.iter().map(|d| d.id).chain([params::TEMPO_ID, params::MID_SIDE_ID])
+    DEFS.iter().map(|d| d.id).chain([params::TEMPO_ID, params::MID_SIDE_ID, "duck", "duck_amount"])
+        .chain([hall_params::MODE, hall_params::COLOR]).chain(hall_params::CONTROLS.iter().map(|d| d.id))
 }
 
 pub struct Logic {
@@ -186,14 +190,19 @@ pub struct Logic {
     pub hosted: bool,
     /// The room visual's clock: it starts a turn, corner first, when the editor opens.
     opened: Instant,
+    last_frame: Instant,
+    field: room::ReturnField,
     /// A fixed turn angle instead of the clock (tests, screenshots).
     pub still: Option<f32>,
 }
 
 impl Logic {
     pub fn new(params: Arc<ReverbParams>, shared: Arc<Shared>, ctx: Option<Arc<dyn GuiContext>>) -> Self {
+        for meter in &shared.levels {
+            meter.store(0, Ordering::Relaxed);
+        }
         let vals = Vals::new(&*params, params.live.clone(), ctx);
-        let mut l = Logic { vals, params, shared, view: ViewState::default(), hits: Vec::new(), drag: None, hint: String::new(), copied: None, hosted: false, opened: Instant::now(), still: None };
+        let mut l = Logic { vals, params, shared, view: ViewState::default(), hits: Vec::new(), drag: None, hint: String::new(), copied: None, hosted: false, opened: Instant::now(), last_frame: Instant::now(), field: Default::default(), still: None };
         l.sync_tempo_text();
         l
     }
@@ -208,9 +217,23 @@ impl Logic {
 
     fn name(id: &str) -> String {
         match id {
+            "duck" => "Ducking".into(),
+            "duck_amount" => "Duck amount".into(),
+            "lcut" => "LowCut".into(),
+            "hcut" => "HighCut".into(),
+            "size" => "Size".into(),
+            "dec" => "Decay".into(),
+            "bass" => "BassMult".into(),
+            "cross" => "BassFreq".into(),
+            "speed" => "Rate".into(),
+            "mod" => "Depth".into(),
+            hall_params::MODE => "Mode".into(),
+            hall_params::COLOR => "Color".into(),
             params::TEMPO_ID => params::TEMPO_NAME.into(),
             params::MID_SIDE_ID => params::MID_SIDE_NAME.into(),
-            _ => params::index(id).map_or_else(|| id.to_string(), |k| DEFS[k].name.to_string()),
+            _ => params::index(id).map(|k| DEFS[k].name)
+                .or_else(|| hall_params::CONTROLS.iter().find(|control| control.id == id).map(|control| control.name))
+                .unwrap_or(id).to_string(),
         }
     }
 
@@ -223,7 +246,7 @@ impl Logic {
         self.sync_tempo_text();
         match t {
             Some(Target::Room) => {
-                let k = self.knobs();
+                let k = self.room_knobs();
                 let l = room::look(&k);
                 format!("Room size {}, {} sides\tdiffusion {}", k[dsp::ROOM], l.sides, k[dsp::DIFFUSION])
             }
@@ -233,7 +256,7 @@ impl Logic {
     }
 
     fn range(id: &str) -> (i32, i32) {
-        params::index(id).map_or((0, 1), |k| dsp::RANGES[k])
+        match id { "duck_amount" => (0,100), "duck" => (0,2), _ => params::index(id).map_or((0, 1), |k| dsp::RANGES[k]) }
     }
 
     fn reset(&mut self, id: &str) {
@@ -245,6 +268,17 @@ impl Logic {
     /// The knob values shown.
     pub fn knobs(&self) -> [i32; PARAMS] {
         std::array::from_fn(|k| self.vals.plain(DEFS[k].id).round() as i32)
+    }
+
+    fn room_knobs(&self) -> [i32; PARAMS] {
+        let mut knobs = self.knobs();
+        if self.vals.plain(hall_params::MODE) >= 0.5 {
+            knobs[dsp::ROOM] = self.vals.plain("hall_size").round() as i32;
+            knobs[dsp::DIFFUSION] = self.vals.plain("hall_late").round() as i32;
+            knobs[dsp::DECAY] = (self.vals.plain("hall_decay") * 10.0).clamp(1.0, 200.0) as i32;
+            knobs[dsp::WET] = (self.vals.plain("hall_mix") * 1.28) as i32;
+        }
+        knobs
     }
 
     fn begin_drag(&mut self, id: &str, px: f32, t: Target) -> Vec<Act> {
@@ -269,6 +303,11 @@ impl Logic {
                 self.sync_tempo_text();
             }
             (Target::Knob(id) | Target::Fader(id) | Target::Switch(id), Btn::Right) => acts.push(Act::Menu(MenuReq::Param(id.clone()), x, y)),
+            (Target::Choice(id), Btn::Left | Btn::Right) => acts.push(Act::Menu(MenuReq::Choice(id.clone()), x, y)),
+            (Target::Mode(_), Btn::Left) if m.alt => self.reset("duck"),
+            (Target::Mode(_), Btn::Middle) => self.reset("duck"),
+            (Target::Mode(mode), Btn::Left) => self.vals.edit_plain("duck",f32::from(*mode)),
+            (Target::Mode(_), Btn::Right) => acts.push(Act::Menu(MenuReq::Param("duck".into()),x,y)),
             (Target::Logo, Btn::Left | Btn::Right) => acts.push(Act::Menu(MenuReq::About, x, y)),
             _ => {}
         }
@@ -280,7 +319,7 @@ impl Logic {
     pub fn delta(&mut self, _dx: f32, dy: f32, m: Mods) -> Vec<Act> {
         let Some(Drag { id, v, px }) = self.drag.clone() else { return vec![] };
         let f = if m.ctrl { FINE } else { 1.0 };
-        let v = (v - dy * f / px).clamp(0.0, 1.0);
+        let v = (v - os_plugkit::control_input::drag(dy) * f / px).clamp(0.0, 1.0);
         self.vals.set(&id, v);
         self.drag = Some(Drag { id, v, px });
         let t = self.view.pressed.clone();
@@ -315,11 +354,18 @@ impl Logic {
         let Some((t, _)) = self.hit(x, y) else { return vec![] };
         let d = notches.signum();
         match &t {
+            Target::Knob(id) if hall_params::CONTROLS.iter().any(|control| control.id == id) => {
+                let delta = self.vals.wheel_steps(id, d);
+                if delta == 0.0 { return vec![]; }
+                self.vals.edit(id, (self.vals.norm(id) + delta / WHEEL_STEPS).clamp(0.0, 1.0));
+            }
             Target::Knob(id) | Target::Fader(id) => {
                 let (lo, hi) = Self::range(id);
                 let steps = (hi - lo) as f32;
                 let step = if steps > WHEEL_STEPS { (steps / WHEEL_STEPS).round() } else { 1.0 };
-                let plain = (self.vals.plain(id) + d * step).clamp(lo as f32, hi as f32);
+                let delta = self.vals.wheel_steps(id, d);
+                if delta == 0.0 { return vec![]; }
+                let plain = (self.vals.plain(id) + delta * step).clamp(lo as f32, hi as f32);
                 self.vals.edit_plain(id, plain);
             }
             Target::Switch(id) => {
@@ -334,6 +380,16 @@ impl Logic {
 
     pub fn menu(&self, req: &MenuReq) -> MenuDef<Cmd> {
         match req {
+            MenuReq::Choice(id) => {
+                let mut m = MenuDef::new(MenuStyle::Context);
+                m.head(&Self::name(id), Cmd::None);
+                for (i, label) in hall_params::choices(id).unwrap_or_default().iter().enumerate() {
+                    m.add(MenuItem::item(label).mark(Mark::Radio(self.vals.plain(id) as usize == i)), Cmd::Select(id.clone(), i));
+                }
+                m.sep(Cmd::None);
+                m.add(MenuItem::item("Create automation clip").enabled(self.hosted), Cmd::Automate(id.clone()));
+                m
+            }
             MenuReq::Param(id) => {
                 let mut m = MenuDef::new(MenuStyle::Context);
                 m.head(&Self::name(id), Cmd::None);
@@ -341,7 +397,7 @@ impl Logic {
                 m.sep(Cmd::None);
                 m.add(MenuItem::item("Copy value"), Cmd::CopyValue(id.clone()));
                 m.add(MenuItem::item("Paste value").enabled(self.copied.is_some()), Cmd::PasteValue(id.clone()));
-                if params::index(id).is_some() {
+                if params::index(id).is_some() || id=="duck_amount" || hall_params::CONTROLS.iter().any(|control| control.id == id) {
                     m.add(MenuItem::item("Type in value..."), Cmd::TypeIn(id.clone()));
                 }
                 // Automation belongs to the host: offered when Lemon Studio hosts the editor (host link).
@@ -353,7 +409,7 @@ impl Logic {
                 let mut m = MenuDef::new(MenuStyle::Context);
                 m.head("ML Reverb", Cmd::None);
                 m.add(MenuItem::item(&format!("Version {}", env!("CARGO_PKG_VERSION"))).enabled(false), Cmd::None);
-                m.add(MenuItem::item("ML Studio's recreation of Fruity Reeverb 2").enabled(false), Cmd::None);
+                m.add(MenuItem::item("Concert Hall and legacy Plate").enabled(false), Cmd::None);
                 m
             }
         }
@@ -363,6 +419,7 @@ impl Logic {
         match cmd {
             Cmd::None => {}
             Cmd::Reset(id) => self.reset(&id),
+            Cmd::Select(id, value) => self.vals.edit_plain(&id, value as f32),
             Cmd::CopyValue(id) => self.copied = Some(self.vals.norm(&id)),
             Cmd::PasteValue(id) => {
                 if let Some(v) = self.copied {
@@ -396,7 +453,11 @@ impl Logic {
     /// Paints the editor; `hint` is drawn when the host does not show it.
     pub fn paint(&mut self, c: &mut os_ui::Canvas, palette: &os_theme::Palette) {
         self.sync_tempo_text();
-        let look = view::Look { room: room::look(&self.knobs()), angle: self.angle() };
+        let now = Instant::now();
+        let peaks = self.shared.levels.each_ref().map(|m| f32::from_bits(m.swap(0, Ordering::Relaxed)));
+        self.field.advance(peaks,now.duration_since(self.last_frame).as_secs_f32());
+        self.last_frame = now;
+        let look = view::Look { room: room::look(&self.room_knobs()), angle: self.angle(), field: &self.field };
         let hint = if self.hosted { String::new() } else { self.hint.clone() };
         self.hits = view::paint(c, palette, &self.vals, &self.view, &look, &hint);
     }
@@ -643,6 +704,7 @@ mod win32 {
 
         /// Timer / parameter change: expire confirmed overlay values and repaint (the room visual turns).
         fn poll(&mut self) {
+            if self.canvas.sync_stock_editor_theme() { self.invalidate(); }
             self.logic.vals.expire();
             self.invalidate();
             if self.logic.hint != self.last_hint {
@@ -707,11 +769,12 @@ mod win32 {
                     }
                     1
                 }
-                Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize => 0,
+                Cmd::SidechainMenu | Cmd::SidechainStep | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize => 0,
             }
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
             let (hdc, ps) = pw::begin_paint(self.hwnd);
             self.logic.paint(&mut self.canvas, &self.palette);
             self.buf.resize((self.size.0 * self.size.1) as usize, 0);
@@ -852,6 +915,7 @@ mod gui {
 
         /// Timer / parameter change: expire confirmed overlay values and repaint (the room visual turns).
         fn poll(&mut self) {
+            if self.canvas.sync_stock_editor_theme() { self.dirty = true; }
             self.logic.vals.expire();
             self.dirty = true;
             if self.logic.hint != self.last_hint {
@@ -895,6 +959,7 @@ mod gui {
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
             self.dirty = false;
             self.logic.paint(&mut self.canvas, &self.palette);
             self.buf.resize((self.size.0 * self.size.1) as usize, 0);
@@ -911,6 +976,7 @@ mod tests {
 
     fn logic() -> Logic {
         let mut l = Logic::new(Arc::new(ReverbParams::default()), Arc::new(Shared::default()), None);
+        l.vals.edit_plain(hall_params::MODE, 0.0);
         l.still = Some(0.4);
         paint(&mut l);
         l
@@ -935,7 +1001,34 @@ mod tests {
         for id in [params::TEMPO_ID, params::MID_SIDE_ID] {
             centre(&l, &Target::Switch(id.into()));
         }
-        assert_eq!(ids().count(), PARAMS + 2);
+        assert_eq!(ids().count(), PARAMS + 6 + hall_params::CONTROLS.len());
+    }
+
+    #[test]
+    fn new_editor_opens_in_hall_and_exposes_color_controls_and_ducking() {
+        let mut editor = Logic::new(Arc::new(ReverbParams::default()), Arc::new(Shared::default()), None);
+        paint(&mut editor);
+        assert_eq!(editor.value_text(hall_params::MODE), "Concert Hall");
+        for control in &hall_params::CONTROLS {
+            centre(&editor, &Target::Knob(control.id.into()));
+        }
+        let (x, y) = centre(&editor, &Target::Choice(hall_params::COLOR.into()));
+        assert!(matches!(editor.down(x, y, Btn::Left, Mods::default(), false).last(), Some(Act::Menu(MenuReq::Choice(id), _, _)) if id == hall_params::COLOR));
+        let req = MenuReq::Choice(hall_params::COLOR.into());
+        let select = editor.menu(&req).find("Now").expect("Now in Color menu");
+        editor.pick(&req, select, x, y);
+        assert_eq!(editor.value_text(hall_params::COLOR), "Now");
+        editor.typed("hall_predelay", "37.5 ms");
+        assert!((editor.vals.plain("hall_predelay") - 37.5).abs() < 0.001);
+        let (x, y) = centre(&editor, &Target::Mode(2));
+        editor.down(x, y, Btn::Left, Mods::default(), false);
+        assert_eq!(editor.vals.plain("duck"), 2.0);
+        let req = MenuReq::Choice(hall_params::MODE.into());
+        let plate = editor.menu(&req).find("Plate (Legacy)").expect("legacy mode in menu");
+        editor.pick(&req, plate, x, y);
+        paint(&mut editor);
+        centre(&editor, &Target::Knob("size".into()));
+        assert_eq!(editor.vals.plain("duck"), 2.0);
     }
 
     #[test]
@@ -951,7 +1044,7 @@ mod tests {
         }
         l.up(Btn::Left);
         assert_eq!(l.params.v(ROOM), 70);
-        assert_eq!(l.hint, "Room size: 70");
+        assert_eq!(l.hint, "Size: 70");
         l.wheel(x, y, 1.0, Mods::default());
         assert_eq!(l.vals.plain("size"), 71.0);
         l.down(x, y, Btn::Left, Mods { alt: true, ..Mods::default() }, false);
@@ -999,11 +1092,11 @@ mod tests {
     fn hints_read_the_original_texts() {
         let mut l = logic();
         for (t, want) in [
-            (Target::Knob("lcut".into()), "Low cut: 75Hz"),
-            (Target::Knob("hcut".into()), "High cut: 4.0kHz"),
-            (Target::Knob("dec".into()), "Decay time: 1.5sec"),
+            (Target::Knob("lcut".into()), "LowCut: 75Hz"),
+            (Target::Knob("hcut".into()), "HighCut: 4.0kHz"),
+            (Target::Knob("dec".into()), "Decay: 1.5sec"),
             (Target::Knob("sep".into()), "Stereo separation: Original"),
-            (Target::Knob("speed".into()), "Mod Speed: 33%"),
+            (Target::Knob("speed".into()), "Rate: 33%"),
             (Target::Fader("er".into()), "Early reflection level: 100%"),
             (Target::Room, "Room size 50, 28 sides\tdiffusion 100"),
         ] {
@@ -1027,6 +1120,62 @@ mod tests {
         assert_eq!(l.pick(&MenuReq::Param("tempo".into()), Cmd::Automate("tempo".into()), 0.0, 0.0), vec![Act::Automate(PARAMS)]);
         let (x, y) = centre(&l, &Target::Logo);
         assert!(matches!(l.down(x, y, Btn::Left, Mods::default(), false).last(), Some(Act::Menu(MenuReq::About, _, _))));
+    }
+
+    #[test]
+    fn ducking_panel_and_room_follow_the_wet_return() {
+        let mut ui=logic();
+        ui.hosted=true;
+        for mode in [0,1,2] {
+            let (x,y)=centre(&ui,&Target::Mode(mode));
+            assert!(y>view::BEZEL.bottom());
+            ui.down(x,y,Btn::Left,Mods::default(),false);
+            assert_eq!(ui.vals.plain("duck"),f32::from(mode));
+        }
+        let (x,y)=centre(&ui,&Target::Knob("duck_amount".into()));
+        assert!(y>view::BEZEL.bottom());
+        ui.typed("duck_amount","71%");
+        ui.wheel(x,y,1.,Mods::default());
+        assert_eq!(ui.vals.plain("duck_amount"),72.);
+        assert_eq!(ids().nth(dsp::PARAMS+3),Some("duck_amount"));
+        let mut reverb=dsp::Reverb::new(32000,ui.params.settings(&crate::params::default_state()),120.);
+        reverb.duck_mode=2;
+        reverb.duck_amount=0.72;
+        let preview=std::env::var_os("ML_REVERB_PREVIEW").map(std::path::PathBuf::from);
+        let mut wet_peak=0.0_f32;
+        let mut heard_tail=false;
+        for frame in 0..75 {
+            let mut left=[0.;1280];
+            let mut right=[0.;1280];
+            let hit=if (4..12).contains(&frame) {Some(4)} else if (27..35).contains(&frame) {Some(27)} else {None};
+            if let Some(start)=hit {
+                for i in 0..left.len() {
+                    let t=((frame-start)*1280+i) as f32 /32000.;
+                    let envelope=(t*120.).min(1.)*(-t*4.5).exp()*0.7;
+                    left[i]=envelope*((t*1382.).sin()+0.4*(t*2074.).sin());
+                    right[i]=envelope*((t*1382.).sin()+0.4*(t*2764.).sin());
+                }
+            }
+            let levels=reverb.process_metered(&mut left,&mut right);
+            wet_peak=wet_peak.max(levels[0]);
+            heard_tail |= frame>35 && levels[0]>0.001;
+            ui.shared.levels.each_ref().into_iter().zip(levels).for_each(|(m,v)|m.store(v.to_bits(),Ordering::Relaxed));
+            ui.still=Some(room::angle_at(frame as f64*0.04));
+            ui.last_frame=Instant::now()-std::time::Duration::from_millis(40);
+            let mut c=os_ui::Canvas::new(view::W,view::H,1.).unwrap();
+            ui.paint(&mut c,&os_plugkit::palette());
+            if let Some(dir)=&preview {
+                let mut pixels=vec![0;(view::W*view::H) as usize];
+                c.copy_to_xrgb(&mut pixels);
+                let mut pm=tiny_skia::Pixmap::new(view::W,view::H).unwrap();
+                for (rgba,pixel) in pm.data_mut().chunks_exact_mut(4).zip(pixels) {
+                    rgba.copy_from_slice(&[(pixel>>16) as u8,(pixel>>8) as u8,pixel as u8,255]);
+                }
+                pm.save_png(dir.join(format!("room-{frame:02}.png"))).unwrap();
+            }
+        }
+        assert!(wet_peak>0.02 && heard_tail);
+        assert!(ui.field.level[2]<0.02);
     }
 
     /// `REVERB_PNG=<dir> cargo test -p lemon-reverb -- --ignored`: the editor at a few settings, as PNGs.

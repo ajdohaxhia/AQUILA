@@ -37,6 +37,7 @@ pub const FLAGS_BYTE: usize = 168;
 /// How a parameter's value reads (spec §4.1).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Text {
+    Decibels, Percent, Factor,
     /// A level knob with base B: `<dB>dB  <amplitude>`.
     Level(f64),
     Ms,
@@ -76,14 +77,59 @@ pub const DEFS: [Def; PARAMS] = [
     Def { id: "g_rel", name: "Noise release time", text: Text::MsDoubled },
 ];
 
+pub const CLIP_DEFS: [Def; 6] = [
+    Def {
+        id: "clip_input",
+        name: "Clip input gain",
+        text: Text::Decibels,
+    },
+    Def {
+        id: "clip_level",
+        name: "Clip level",
+        text: Text::Decibels,
+    },
+    Def {
+        id: "clip_soft",
+        name: "Soft clip saturation",
+        text: Text::Percent,
+    },
+    Def {
+        id: "clip_output",
+        name: "Clip output gain",
+        text: Text::Decibels,
+    },
+    Def {
+        id: "clip_ceiling",
+        name: "Output ceiling",
+        text: Text::Decibels,
+    },
+    Def {
+        id: "clip_os",
+        name: "Clip oversampling",
+        text: Text::Factor,
+    },
+];
+use os_engine::effects::clipper;
+pub fn defs() -> impl Iterator<Item = &'static Def> {
+    DEFS.iter().chain(&CLIP_DEFS)
+}
+pub fn range(k: usize) -> (i32, i32) {
+    if k < PARAMS {
+        RANGES[k]
+    } else {
+        clipper::RANGES[k - PARAMS]
+    }
+}
+
 /// Parameter index of an id.
 pub fn index(id: &str) -> Option<usize> {
-    DEFS.iter().position(|d| d.id == id)
+    defs().position(|d| d.id == id)
 }
 
 /// The number a value text shows (dB for levels, −∞ as `NEG_INFINITY`; ms; the ratio's X; %).
 fn number(t: Text, v: i32) -> f64 {
     match t {
+        Text::Decibels => f64::from(v)/10., Text::Percent => f64::from(v), Text::Factor => f64::from(1<<v),
         Text::Level(b) => 20.0 * f64::from(dsp::level(v, b)).log10(),
         Text::Ms => f64::from(dsp::time_ms(v)),
         Text::MsDoubled => 2.0 * f64::from(dsp::time_ms(v)),
@@ -99,6 +145,7 @@ fn number(t: Text, v: i32) -> f64 {
 /// A parameter's value text (spec §4).
 pub fn value_text(t: Text, v: i32) -> String {
     match t {
+        Text::Decibels => format!("{:+.1} dB",number(t,v)), Text::Percent => format!("{v}%"), Text::Factor => format!("{}×",1<<v),
         Text::Level(b) => {
             let a = dsp::level(v, b);
             if a <= 0.0 { "-INFdB  0.00".into() } else { format!("{:.1}dB  {:.2}", 20.0 * f64::from(a).log10(), a) }
@@ -146,12 +193,12 @@ pub struct LimiterParams {
 
 impl Default for LimiterParams {
     fn default() -> Self {
-        let p = DEFS
-            .iter()
+        let p = defs()
             .enumerate()
             .map(|(k, d)| {
-                let (text, (min, max)) = (d.text, RANGES[k]);
-                IntParam::new(d.name, DEFAULTS[k], IntRange::Linear { min, max })
+                let (text, (min, max)) = (d.text, range(k));
+                let initial = DEFAULTS.get(k).copied().unwrap_or_else(|| clipper::DEFAULT[k-PARAMS]);
+                IntParam::new(d.name, initial, IntRange::Linear { min, max })
                     .with_value_to_string(Arc::new(move |v| value_text(text, v)))
                     .with_string_to_value(Arc::new(move |s| parse_text(text, s, min, max)))
             })
@@ -165,7 +212,7 @@ pub const STATE_FIELD: &str = "state";
 
 unsafe impl Params for LimiterParams {
     fn param_map(&self) -> Vec<(String, ParamPtr, String)> {
-        self.p.iter().zip(&DEFS).map(|(p, d)| (d.id.to_string(), p.as_ptr(), String::new())).collect()
+        self.p.iter().zip(defs()).map(|(p, d)| (d.id.to_string(), p.as_ptr(), String::new())).collect()
     }
 
     fn serialize_fields(&self) -> BTreeMap<String, String> {
@@ -185,6 +232,8 @@ impl LimiterParams {
     pub fn v(&self, k: usize) -> i32 {
         self.live.value(&self.p[k])
     }
+
+    pub fn clip_values(&self) -> [i32;6] {std::array::from_fn(|i| self.v(PARAMS+i))}
 
     pub fn values(&self) -> [i32; PARAMS] {
         std::array::from_fn(|k| self.v(k))
@@ -295,6 +344,10 @@ pub fn to_fl(vals: &[i32], raw: &[u8]) -> Vec<u8> {
             set_field(&mut b, k + 1, v);
         }
     }
+    if let Some(extra) = vals.get(PARAMS..).and_then(|v| v.try_into().ok()) {
+        let active = clipper::settings(&b).is_some_and(|s|s.0);
+        clipper::store(&mut b,active,extra);
+    }
     b
 }
 
@@ -309,7 +362,9 @@ pub fn values_of(fl: &[u8]) -> Vec<i32> {
 /// The plugin's own saved state (nih-plug JSON with the u64 length prefix of its CLAP state) for a slot's saved state.
 pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
     let b = normalized(fl.to_vec());
-    let params: Vec<String> = values_of(&b).iter().zip(&DEFS).map(|(v, d)| format!("\"{}\":{{\"i32\":{v}}}", d.id)).collect();
+    let mut values=values_of(&b);
+    values.extend(clipper::settings(&b).map_or(clipper::DEFAULT,|s|s.1));
+    let params: Vec<String> = values.iter().zip(defs()).map(|(v, d)| format!("\"{}\":{{\"i32\":{v}}}", d.id)).collect();
     let state = format!(
         "{{\"version\":\"{}\",\"params\":{{{}}},\"fields\":{{\"{STATE_FIELD}\":\"\\\"{}\\\"\"}}}}",
         env!("CARGO_PKG_VERSION"),
@@ -328,7 +383,8 @@ pub fn fl_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
     let raw = normalized(from_hex(v.get("fields")?.get(STATE_FIELD)?.as_str()?.trim_matches('"'))?);
     let params = v.get("params")?;
     let mut vals = values_of(&raw);
-    for (k, d) in DEFS.iter().enumerate() {
+    vals.extend(clipper::settings(&raw).map_or(clipper::DEFAULT,|s|s.1));
+    for (k, d) in defs().enumerate() {
         if let Some(x) = params.get(d.id).and_then(|p| p.get("i32")).and_then(|x| x.as_i64()) {
             vals[k] = x as i32;
         }
@@ -383,7 +439,7 @@ mod tests {
         assert_eq!((byte(&b, SIDECHAIN_BYTE), byte(&b, FLAGS_BYTE)), (0, 0));
         // Host-facing parameters: FL's order, ranges and defaults.
         let p = LimiterParams::default();
-        assert_eq!(p.p.len(), PARAMS);
+        assert_eq!(p.p.len(), PARAMS + CLIP_DEFS.len());
         assert_eq!(p.p[17].name(), "Noise release time");
         assert_eq!(p.values(), DEFAULTS);
     }

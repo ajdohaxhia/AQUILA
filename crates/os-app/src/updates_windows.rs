@@ -3,6 +3,92 @@ use std::{ffi::OsStr, os::windows::{ffi::OsStrExt, io::{FromRawHandle, AsRawHand
 use windows_sys::Win32::UI::{Shell::{ShellExecuteExW, SHELLEXECUTEINFOW, SEE_MASK_NOCLOSEPROCESS, SEE_MASK_NOASYNC, SEE_MASK_FLAG_NO_UI}, WindowsAndMessaging::SW_HIDE};
 use windows_sys::Win32::{Foundation::{WAIT_OBJECT_0, WAIT_TIMEOUT}, System::Threading::{WaitForSingleObject, GetExitCodeProcess, TerminateProcess, GetProcessId, OpenProcess, PROCESS_SYNCHRONIZE}};
 
+/// Older signed updaters put the new binary under its original filename.
+/// Switch only in the registered installation and never overwrite another binary.
+pub(super) fn migrate_legacy_launch(args: &[String]) -> std::io::Result<bool> {
+    use std::{fs, path::Path};
+    let current = std::env::current_exe()?;
+    let Some(name) = current.file_name().and_then(|name| name.to_str()) else { return Ok(false); };
+    if !name.eq_ignore_ascii_case(super::LEGACY_WINDOWS_EXE) && !name.eq_ignore_ascii_case(super::EXE) {
+        return Ok(false);
+    }
+    let Some(install) = crate::file_assoc::registered_installation() else { return Ok(false); };
+    let same_install = |path: &Path| -> std::io::Result<bool> {
+        Ok(fs::canonicalize(path)?.as_os_str().to_string_lossy()
+            .eq_ignore_ascii_case(&fs::canonicalize(&install)?.as_os_str().to_string_lossy()))
+    };
+    if !current.parent().is_some_and(|path| same_install(path).unwrap_or(false)) {
+        return Ok(false);
+    }
+    let legacy = install.join(super::LEGACY_WINDOWS_EXE);
+    let branded = install.join(super::EXE);
+    if name.eq_ignore_ascii_case(super::EXE) {
+        crate::file_assoc::migrate_native_association(&branded);
+        // The helper came from the previous release. Run this build's repair
+        // on its first normal launch as well.
+        if crate::file_assoc::shortcut_repair_needed(&super::VERSION.to_string()) {
+            let target = branded.clone();
+            std::thread::spawn(move || {
+                if let Err(error) = repair_start_menu(&target) { eprintln!("ML Studio shortcuts: {error}"); }
+            });
+        }
+        if legacy.symlink_metadata().is_ok_and(|meta| meta.file_type().is_file()) {
+            std::thread::spawn(move || {
+                if !identical_executables(&legacy, &branded).unwrap_or(false) { return; }
+                // The old image can still be releasing its executable after handing off.
+                for _ in 0..20 {
+                    if fs::remove_file(&legacy).is_ok() { break; }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+            });
+        }
+        return Ok(false);
+    }
+    if !legacy.symlink_metadata()?.file_type().is_file() { return Ok(false); }
+    create_branded_executable(&legacy, &branded)?;
+    crate::file_assoc::retarget_installation(&legacy, &branded);
+    if let Err(error) = repair_start_menu(&branded) { eprintln!("ML Studio shortcuts: {error}"); }
+    std::process::Command::new(&branded).args(args).spawn()?;
+    Ok(true)
+}
+
+fn identical_executables(left: &std::path::Path, right: &std::path::Path) -> std::io::Result<bool> {
+    use std::{fs, io::{BufReader, Read}};
+    let a = left.symlink_metadata()?;
+    let b = right.symlink_metadata()?;
+    if !a.file_type().is_file() || !b.file_type().is_file() || a.len() != b.len() { return Ok(false); }
+    let mut left = BufReader::new(fs::File::open(left)?);
+    let mut right = BufReader::new(fs::File::open(right)?);
+    let (mut a, mut b) = ([0; 8192], [0; 8192]);
+    let mut remaining = left.get_ref().metadata()?.len();
+    while remaining > 0 {
+        let size = remaining.min(a.len() as u64) as usize;
+        left.read_exact(&mut a[..size])?;
+        right.read_exact(&mut b[..size])?;
+        if a[..size] != b[..size] { return Ok(false); }
+        remaining -= size as u64;
+    }
+    Ok(true)
+}
+
+fn create_branded_executable(legacy: &std::path::Path, branded: &std::path::Path) -> std::io::Result<()> {
+    use std::{fs, io};
+    if branded.symlink_metadata().is_ok() {
+        if identical_executables(legacy, branded)? { return Ok(()); }
+        return Err(io::Error::new(io::ErrorKind::AlreadyExists, "another ML Studio executable is installed"));
+    }
+    let temporary = branded.with_file_name(format!(".ml-studio-name-{}.tmp", std::process::id()));
+    let mut output = fs::OpenOptions::new().create_new(true).write(true).open(&temporary)?;
+    let result = (|| {
+        io::copy(&mut fs::File::open(legacy)?, &mut output)?;
+        output.sync_all()?;
+        drop(output);
+        fs::hard_link(&temporary, branded)
+    })();
+    let _ = fs::remove_file(temporary);
+    result
+}
+
 pub(super) struct ShellChild(OwnedHandle);
 impl ShellChild {
     pub(super) fn id(&self) -> u32 { unsafe { GetProcessId(self.0.as_raw_handle()) } }
@@ -104,6 +190,20 @@ fn shell_launch(cmd: &Command, operation: &str) -> super::Result<ShellChild> {
 mod tests {
     use super::*;
     #[test]
+    fn legacy_copy_adopts_the_new_process_name_without_overwriting_other_binaries() {
+        let root = tempfile::tempdir().unwrap();
+        let legacy = root.path().join(super::super::LEGACY_WINDOWS_EXE);
+        let branded = root.path().join(super::super::EXE);
+        std::fs::write(&legacy, b"1.0 signed update fixture").unwrap();
+        create_branded_executable(&legacy, &branded).unwrap();
+        assert!(identical_executables(&legacy, &branded).unwrap());
+        assert!(!same_file::is_same_file(&legacy, &branded).unwrap());
+        create_branded_executable(&legacy, &branded).unwrap();
+        std::fs::write(&branded, b"another installation").unwrap();
+        assert!(create_branded_executable(&legacy, &branded).is_err());
+        assert_eq!(std::fs::read(&branded).unwrap(), b"another installation");
+    }
+    #[test]
     fn updater_shell_returns_waitable_process() {
         let mut command = Command::new(std::env::current_exe().unwrap());
         command.args(["--exact", "updates::windows_launch::tests::updater_shell_arguments_round_trip"]);
@@ -139,25 +239,13 @@ mod tests {
 /// Only repair an existing installer-managed copy. Portable and Development
 /// executables never acquire public shortcuts through an update.
 pub(super) fn repair_start_menu(target: &std::path::Path) -> std::io::Result<()> {
-    let script = r#"
-$ErrorActionPreference='Stop'
-$install=(Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\LemonStudio-MichaelLane' -ErrorAction SilentlyContinue).InstallLocation
-if (!$install) { exit 0 }
-$expected=[IO.Path]::GetFullPath([IO.Path]::Combine($install,'lemonstudio.exe'))
-if (![string]::Equals($expected,[IO.Path]::GetFullPath($env:ML_SHORTCUT_TARGET),[StringComparison]::OrdinalIgnoreCase)) { exit 0 }
-$folder=[IO.Path]::Combine([Environment]::GetFolderPath('Programs'),'ML Studio')
-$path=[IO.Path]::Combine($folder,'ML Studio.lnk')
-if (!(Test-Path -LiteralPath $path)) {
-    [IO.Directory]::CreateDirectory($folder) | Out-Null
-    $link=(New-Object -ComObject WScript.Shell).CreateShortcut($path)
-    $link.TargetPath=$env:ML_SHORTCUT_TARGET
-    $link.WorkingDirectory=$install
-    $link.Save()
-}
-"#;
+    let script = include_str!("windows-shortcuts.ps1");
+    let command = format!("{script}\nRepair-RegisteredMLStudioShortcuts");
     let status=Command::new("powershell.exe")
-        .args(["-NoProfile","-NonInteractive","-Command",script])
+        .args(["-NoProfile","-NonInteractive","-Command",&command])
         .env("ML_SHORTCUT_TARGET",target)
+        .env("ML_SHORTCUT_BUILD",super::VERSION.to_string())
+        .env("ML_SHORTCUT_VERSION", super::display_version())
         .creation_flags(0x08000000).status()?;
     if status.success(){Ok(())}else{Err(std::io::Error::other("Could not repair the Start menu shortcut"))}
 }

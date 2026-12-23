@@ -26,7 +26,7 @@ use super::{ClipPx, Face, Font, CUPRUM};
 static REGULAR: &[u8] = include_bytes!("../fonts/Barlow/BarlowSemiCondensed-Regular.ttf");
 static SEMIBOLD: &[u8] = include_bytes!("../fonts/Barlow/BarlowSemiCondensed-SemiBold.ttf");
 static NARROW: &[u8] = include_bytes!("../fonts/Barlow/BarlowCondensed-Medium.ttf");
-static SYMBOLS: [&[u8]; 2] = [include_bytes!("../fonts/NotoSymbols/NotoSansSymbols.ttf"), include_bytes!("../fonts/NotoSymbols/NotoSansSymbols2-Regular.ttf")];
+static SYMBOLS: [&[u8]; 3] = [include_bytes!("../fonts/NotoSymbols/NotoSansSymbols.ttf"), include_bytes!("../fonts/NotoSymbols/NotoSansSymbols2-Regular.ttf"), include_bytes!("../fonts/NotoCJK/NotoSansCJKjp-Regular.otf")];
 
 fn glyph_font(font: FontRef<'static>, c: char) -> FontRef<'static> {
     if font.charmap().map(c) != 0 || c.is_ascii() { return font; }

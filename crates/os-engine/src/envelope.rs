@@ -66,6 +66,15 @@ pub struct Params {
 }
 
 impl Params {
+    pub fn sustain(&self) -> f64 {
+        self.sustain
+    }
+
+    pub fn with_sustain(mut self, level: f64) -> Self {
+        self.sustain = level.clamp(0.0, 1.0);
+        self
+    }
+
     /// Seconds of the release stage.
     pub fn release_seconds(&self) -> f64 {
         self.release

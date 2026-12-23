@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Guide-relative vocal timing. Analyze and render off-thread, then apply the batch in one undo step.
 mod onsets;
+mod pitch_reference;
 use crate::{
     app::{Action, App, State, Ui},
     dialog::{Body, DHit, Modal},
@@ -17,12 +18,14 @@ use std::{
 const HOP: f64 = 0.025;
 const MAX_SECONDS: f64 = 90.;
 const MAX_TAKES: usize = 12;
+pub const PITCH_VISIBILITY: &str = "visible_playlist-tune-to-reference";
 
 #[derive(Clone)]
 struct Input {
     index: usize,
     clip: Clip,
     channel: Channel,
+    edit: Option<os_model::vocal::Edit>,
 }
 
 struct Batch {
@@ -31,6 +34,7 @@ struct Batch {
     ppq: u16,
     arrangement: Option<u16>,
     directory: PathBuf,
+    pitch: bool,
 }
 
 pub struct Job {
@@ -58,6 +62,12 @@ pub struct Form {
     audition: Option<Command>,
 }
 
+impl Form {
+    pub(crate) fn title(&self) -> &'static str {
+        if self.batch.pitch { "Tune to Reference" } else { "Vocal Align" }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Command { Amount(u8), Previous, Next, Analyze, Guide, Original, Aligned, Review(usize), Stop, Apply, Close }
 
@@ -81,6 +91,7 @@ struct Rendered {
     original: Vec<f32>,
     aligned: Vec<f32>,
     review: Vec<f64>,
+    pitch_edit: Option<os_model::vocal::Edit>,
 }
 
 impl Drop for Rendered {
@@ -101,7 +112,7 @@ fn audio_clip(s: &State, index: usize) -> Option<(Clip, &Channel)> {
 
 fn input(s: &State, index: usize) -> Option<Input> {
     let (clip, channel) = audio_clip(s, index)?;
-    Some(Input { index, clip, channel: channel.clone() })
+    Some(Input { index, clip, channel: channel.clone(), edit: crate::vocal::doc(s, index).cloned() })
 }
 
 pub fn available(s: &State, guide: usize) -> bool {
@@ -123,6 +134,10 @@ fn overlaps(s: &State, take: &Input, guide: Clip) -> bool {
 
 impl Batch {
     fn new(s: &State, guide: usize) -> Result<Self, String> {
+        Self::for_mode(s, guide, false)
+    }
+
+    fn for_mode(s: &State, guide: usize, pitch: bool) -> Result<Self, String> {
         if !available(s, guide) {
             return Err("Select two or more Playlist audio clips, then open the guide clip's title menu".into());
         }
@@ -135,10 +150,10 @@ impl Batch {
         guide.position.checked_add(guide.length).ok_or("Guide position is out of range")?;
         let mut rows = std::collections::BTreeSet::from([guide.track]);
         for take in &inputs[1..] {
-            if !rows.insert(take.clip.track) {
+            if !pitch && !rows.insert(take.clip.track) {
                 return Err("Put the guide and each take on separate Playlist tracks".into());
             }
-            if overlaps(s, take, guide.clone()) {
+            if !pitch && overlaps(s, take, guide.clone()) {
                 return Err(format!("{} would overlap another clip on its track", name(take)));
             }
         }
@@ -165,7 +180,8 @@ impl Batch {
         }
         Ok(Self {
             inputs, tempo, ppq, arrangement: s.project.current_arrangement,
-            directory: crate::pattern_render::folder(s).join("Vocal Align"),
+            directory: crate::pattern_render::folder(s).join(if pitch { "Vocal tuning" } else { "Vocal Align" }),
+            pitch,
         })
     }
 
@@ -173,13 +189,26 @@ impl Batch {
         self.tempo == s.project.tick_tempo(s.tempo) && self.ppq == s.project.ppq.max(1)
             && self.arrangement == s.project.current_arrangement
             && self.inputs.iter().all(|v| pl::clips(s).get(v.index) == Some(&v.clip)
-                && s.project.channel(v.channel.index) == Some(&v.channel))
-            && self.inputs[1..].iter().all(|v| !overlaps(s, v, self.inputs[0].clip.clone()))
+                && s.project.channel(v.channel.index) == Some(&v.channel)
+                && (!self.pitch || crate::vocal::doc(s, v.index) == v.edit.as_ref()))
+            && (self.pitch || self.inputs[1..].iter().all(|v| !overlaps(s, v, self.inputs[0].clip.clone())))
     }
 }
 
 pub fn open(app: &mut App, guide: usize) -> Result<(), String> {
-    let batch = Arc::new(Batch::new(&app.state, guide)?);
+    open_batch(app, Batch::new(&app.state, guide)?)
+}
+
+pub fn open_pitch(app: &mut App, guide: usize) -> Result<(), String> {
+    if !crate::workspace_visibility::shown(PITCH_VISIBILITY) { return Ok(()); }
+    if !crate::vocal::engine::ready() {
+        return Err("Open Vocal Tuning on a Playlist track to install its pitch engine first.".into());
+    }
+    open_batch(app, Batch::for_mode(&app.state, guide, true)?)
+}
+
+fn open_batch(app: &mut App, batch: Batch) -> Result<(), String> {
+    let batch = Arc::new(batch);
     app.state.dialogs.push(Modal::new(Body::VocalAlign(Form {
         batch, amount: 75, analyzed: None, take: 0, preview: None,
         status: String::new(), audition: None, guide_wave: Vec::new(), take_waves: Vec::new(),
@@ -225,6 +254,7 @@ pub fn command(app: &mut App, action: Command) {
             app.state.dialogs.pop();
             app.modal_changed();
             app.state.message = Some(match apply(&mut app.state, &batch, preview.takes) {
+                Ok(n) if batch.pitch => format!("Tuned {n} takes. Open Vocal Tuning to edit the notes"),
                 Ok(n) => format!("Aligned {n} takes. Ctrl+Z restores the original timing"),
                 Err(error) => error,
             });
@@ -241,7 +271,9 @@ pub fn command(app: &mut App, action: Command) {
                 Ok(job) => {
                     app.vocal_align = Some(job);
                     form.busy = true;
-                    form.status = "Analyzing phrasing and preparing A/B audio…".into();
+                    form.status = if form.batch.pitch { "Matching guide notes and rendering preview…" } else {
+                        "Analyzing phrasing and preparing A/B audio…"
+                    }.into();
                 }
                 Err(error) => {
                     form.failed = true;
@@ -268,6 +300,7 @@ pub fn command(app: &mut App, action: Command) {
             let take = &preview.takes[form.take];
             let last = take.warp.points.last().unwrap();
             let aligned_end = last.1 * 60. / form.batch.tempo;
+            let tuned_start = if form.batch.pitch { take.warp.points[0].0 } else { 0. };
             let (path, start, end) = match action {
                 Command::Guide => (preview.guide_path.as_str(), preview.guide_range.0, preview.guide_range.1),
                 Command::Original => (take.warp.source.as_str(), take.warp.points[0].0, last.0),
@@ -275,7 +308,7 @@ pub fn command(app: &mut App, action: Command) {
                     let Some(&time) = take.review.get(i) else { return };
                     (take.warp.rendered.as_str(), (time - 0.35).max(0.), (time + 0.75).min(aligned_end))
                 }
-                _ => (take.warp.rendered.as_str(), 0., aligned_end),
+                _ => (take.warp.rendered.as_str(), tuned_start, aligned_end),
             };
             let project = audition_project(path, start, end);
             crate::browser_preview::dismiss(app);
@@ -317,7 +350,8 @@ pub fn poll(app: &mut App) {
             Update::Guide(wave) => form.guide_wave = wave,
             Update::Take(i, wave) => {
                 form.take_waves[i] = wave;
-                form.status = format!("Aligning take {} of {}…", i + 1, form.take_waves.len());
+                let verb = if form.batch.pitch { "Tuning" } else { "Aligning" };
+                form.status = format!("{verb} take {} of {}…", i + 1, form.take_waves.len());
             }
             Update::Complete(result) => {
                 form.busy = false;
@@ -325,7 +359,9 @@ pub fn poll(app: &mut App) {
                     Ok(preview) => {
                         form.preview = Some(preview);
                         form.analyzed = Some(form.amount);
-                        form.status = "Preview ready · Compare Original and Aligned before applying".into();
+                        form.status = if form.batch.pitch {
+                            "Compare Original and Tuned. Uncertain notes keep their pitch."
+                        } else { "Preview ready · Compare Original and Aligned before applying" }.into();
                     }
                     Err(error) => {
                         form.status = error;
@@ -342,6 +378,7 @@ pub fn poll(app: &mut App) {
 
 fn apply(s: &mut State, batch: &Batch, renders: Vec<Rendered>) -> Result<usize, String> {
     if !batch.current(s) { return Err("The clips changed during alignment. Try again".into()); }
+    if batch.pitch { return pitch_reference::apply(s, batch, renders); }
     let first = s.project.channels.len();
     if first + renders.len() > u16::MAX as usize {
         return Err("There are no free audio channel IDs".into());
@@ -379,7 +416,11 @@ pub(crate) fn transient_times(sample: Arc<os_engine::Sample>, start: usize, end:
 }
 
 pub(crate) fn transient_candidates(sample: Arc<os_engine::Sample>, start: usize, end: usize) -> Vec<(f64, f32)> {
-    onsets::detect_with_threshold(&Audio { sample, path: String::new(), start, end }, 0.009)
+    transient_candidates_in_order(sample, start, end, false)
+}
+
+pub(crate) fn transient_candidates_in_order(sample: Arc<os_engine::Sample>, start: usize, end: usize, reversed: bool) -> Vec<(f64, f32)> {
+    onsets::detect_with_threshold(&Audio { sample, path: String::new(), start, end }, 0.009, reversed)
         .into_iter().map(|onset| (onset.time, onset.strength)).collect()
 }
 
@@ -417,6 +458,7 @@ fn render(batch: &Batch, stop: &AtomicBool, amount: u8) -> Result<Preview, Strin
 }
 
 fn render_with_progress(batch: &Batch, stop: &AtomicBool, amount: u8, mut progress: impl FnMut(Update)) -> Result<Preview, String> {
+    if batch.pitch { return pitch_reference::render(batch, stop, amount, progress); }
     let guide = read(&batch.inputs[0], batch)?;
     let guide_beats = f64::from(batch.inputs[0].clip.length) / f64::from(batch.ppq);
     let seconds = guide_beats * 60. / batch.tempo;
@@ -469,6 +511,7 @@ fn render_with_progress(batch: &Batch, stop: &AtomicBool, amount: u8, mut progre
             original,
             aligned: peaks(&left, &right),
             review,
+            pitch_edit: None,
             warp: AudioWarp {
             source: audio.path, rendered: path.to_string_lossy().into_owned(),
             points: points.iter().map(|&(x, y)| ((x + audio.start) as f64 / f64::from(rate),
@@ -666,9 +709,10 @@ pub fn paint(ui: &mut Ui, r: os_ui::Rect, form: &Form) {
     let face = Rect::new(r.x + 4., r.y + 28., r.w - 8., r.h - 33.);
     ui.c.fill_rect_gradient(face, Color::rgb(0x1e3038), Color::rgb(0x141a22), 10.);
     let heading = Font::light(22, 0).natural().bold();
-    ui.c.text_clip(heading, x + 5., r.y + 43., width - 12., ink, "Vocal timing");
+    ui.c.text_clip(heading, x + 5., r.y + 43., width - 12., ink, if form.batch.pitch { "Guide vocal pitch" } else { "Vocal timing" });
+    let hint = if form.batch.pitch { "Preserve timing and vibrato" } else { "Preserve pitch and consonant attacks" };
     ui.c.text_clip(Font::light(12, 0).natural(), x + 5., r.y + 74., width - 12., dim,
-        &format!("Guide: {}   ·   Preserve pitch and consonant attacks", name(&form.batch.inputs[0])));
+        &format!("Guide: {}   ·   {hint}", name(&form.batch.inputs[0])));
     let top = r.y + 106.;
     let header = Rect::new(x, top, width, 34.);
     ui.c.fill_rrect(header, 8., Color::rgb(0x202a33));
@@ -689,7 +733,7 @@ pub fn paint(ui: &mut Ui, r: os_ui::Rect, form: &Form) {
     for (i, (label, line, wave, action)) in [
         ("Guide", mint, guide, Command::Guide),
         ("Original", purple, original, Command::Original),
-        ("Aligned", gold, aligned, Command::Aligned),
+        (if form.batch.pitch { "Tuned" } else { "Aligned" }, gold, aligned, Command::Aligned),
     ].into_iter().enumerate() {
         let y = top + 43. + i as f32 * 56.;
         let lane = Rect::new(x, y, width, 50.);
@@ -725,7 +769,8 @@ pub fn paint(ui: &mut Ui, r: os_ui::Rect, form: &Form) {
             "Listen", action, form.audition == Some(action), form.preview.is_some());
     }
     let options_y = top + 222.;
-    ui.c.text_clip(Font::light(11, 0).natural().bold(), x + 2., options_y + 9., 80., dim, "TIGHTNESS");
+    ui.c.text_clip(Font::light(11, 0).natural().bold(), x + 2., options_y + 9., 80., dim,
+        if form.batch.pitch { "STRENGTH" } else { "TIGHTNESS" });
     let busy = form.busy;
     for (i, (label, value)) in [("Natural", 45), ("Balanced", 75), ("Tight", 100)].into_iter().enumerate() {
         button(ui, Rect::new(x + 82. + i as f32 * 83., options_y, 78., 30.),

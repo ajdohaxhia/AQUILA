@@ -10,7 +10,7 @@
 // 3. structural sanity (channel count matches the header, notes sorted, …).
 
 use os_flp::FlpFile;
-use os_flp::project::{ProjectError, apply, load};
+use os_flp::project::{apply, load, load_for_open};
 use os_model::Rgb;
 
 fn corpus() -> Option<Vec<String>> {
@@ -34,12 +34,8 @@ fn unedited_model_round_trips_and_is_sane() {
     for path in &paths {
         let bytes = std::fs::read(path).unwrap();
         let mut file = FlpFile::parse(&bytes).unwrap();
-        let project = match load(&file) {
-            Ok(p) => p,
-            Err(ProjectError::LegacyLayout(_)) => {
-                legacy += 1;
-                continue;
-            }
+        let (project, imported) = match load_for_open(&file) {
+            Ok(result) => result,
             Err(e) => {
                 failures.push(format!("{path}: load: {e}"));
                 continue;
@@ -60,6 +56,10 @@ fn unedited_model_round_trips_and_is_sane() {
                 failures.push(format!("{path}: pattern {} notes unsorted", p.number));
             }
         }
+        if imported {
+            legacy += 1;
+            continue;
+        }
         if let Err(e) = apply(&project, &mut file) {
             failures.push(format!("{path}: apply: {e}"));
             continue;
@@ -69,7 +69,65 @@ fn unedited_model_round_trips_and_is_sane() {
         }
     }
     assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
-    eprintln!("{} files: load/apply round-trip OK; {legacy} legacy-layout files skipped", paths.len() - legacy);
+    eprintln!("{} files: load/apply round-trip OK; {legacy} legacy layouts imported", paths.len() - legacy);
+}
+
+#[test]
+fn legacy_projects_migrate_without_losing_arrangements_or_mixer_tracks() {
+    let Some(paths) = corpus() else { return };
+    let mut checked = 0;
+    for path in &paths {
+        let bytes = std::fs::read(path).unwrap();
+        let original = FlpFile::parse(&bytes).unwrap();
+        let (project, legacy) = load_for_open(&original).unwrap_or_else(|e| panic!("{path}: {e}"));
+        if !legacy {
+            continue;
+        }
+        let count = |id| original.events().filter(|e| e.id == id).count();
+        let clips: usize = original.events().filter(|e| e.id == 233)
+            .filter_map(|e| e.data())
+            .filter(|data| !data.is_empty())
+            .map(|data| {
+                let width = [32, 60, 80].into_iter()
+                    .find(|&width| data.len() % width == 0 && data.chunks_exact(width).all(|c| c[4..6] == [0, 0x50]))
+                    .unwrap_or_else(|| panic!("{path}: unfamiliar Playlist record"));
+                data.len() / width
+            }).sum();
+        assert_eq!(project.arrangements.iter().map(|a| a.clips.len()).sum::<usize>(), clips, "{path}");
+        assert_eq!(project.arrangements.iter().map(|a| a.tracks.len()).sum::<usize>(), count(238), "{path}");
+        assert_eq!(project.mixer.len(), count(236), "{path}");
+        let routes: Vec<_> = original.events().take_while(|e| !matches!(e.id, 99 | 233 | 238))
+            .filter(|e| matches!(e.id, 104 | 22))
+            .filter_map(|e| e.int_value()).collect();
+        assert_eq!(routes.len(), project.channels.len(), "{path}: channel route records");
+        for (&route, channel) in routes.iter().zip(&project.channels) {
+            assert_eq!(channel.mixer_track, route as u16, "{path}: channel {} route", channel.index);
+        }
+
+        let copy = os_flp::project::create(&project).unwrap_or_else(|e| panic!("{path}: creating native project: {e}"));
+        let reloaded = load(&FlpFile::parse(&copy.to_bytes().unwrap()).unwrap()).unwrap();
+        assert_eq!(project.channels.len(), reloaded.channels.len(), "{path}");
+        for (old, new) in project.channels.iter().zip(&reloaded.channels) {
+            assert_eq!(old.mixer_track, new.mixer_track, "{path}: channel {} route", old.index);
+            assert_eq!(old.name, new.name, "{path}: channel {} name", old.index);
+        }
+        assert_eq!(project.mixer.len(), reloaded.mixer.len(), "{path}");
+        for (old, new) in project.mixer.iter().zip(&reloaded.mixer) {
+            assert_eq!(old.routes, new.routes, "{path}: mixer {}", old.index);
+            assert_eq!(old.slots, new.slots, "{path}: mixer {}", old.index);
+        }
+        assert_eq!(project.arrangements.len(), reloaded.arrangements.len(), "{path}");
+        for (old, new) in project.arrangements.iter().zip(&reloaded.arrangements) {
+            let placement = |a: &os_model::Arrangement| {
+                let mut clips: Vec<_> = a.clips.iter().map(|c| (c.position, c.length, c.track, c.source)).collect();
+                clips.sort_by_key(|c| c.0);
+                clips
+            };
+            assert_eq!(placement(old), placement(new), "{path}: arrangement {}", old.number);
+        }
+        checked += 1;
+    }
+    eprintln!("{checked} legacy projects saved and reopened as native projects");
 }
 
 #[test]
@@ -79,7 +137,7 @@ fn edits_survive_a_write_read_cycle() {
     for path in &paths {
         let bytes = std::fs::read(path).unwrap();
         let mut file = FlpFile::parse(&bytes).unwrap();
-        let Ok(mut project) = load(&file) else { continue };
+        let Ok((mut project, false)) = load_for_open(&file) else { continue };
         if !matches!(project.saved_by.split('.').next(),Some("24"|"25"|"26")) || project.channels.is_empty() {
             continue;
         }
@@ -152,7 +210,7 @@ fn playlist_edits_survive() {
     for path in &paths {
         let bytes = std::fs::read(path).unwrap();
         let mut file = FlpFile::parse(&bytes).unwrap();
-        let Ok(mut project) = load(&file) else { continue };
+        let Ok((mut project, false)) = load_for_open(&file) else { continue };
         // FL 24.2 and 25 files too: their clip records are 80 bytes (spec: flp/layouts.md).
         if !matches!(project.saved_by.split('.').next(), Some("24" | "25" | "26")) || project.arrangements.first().is_none_or(|a| a.clips.len() < 3) {
             continue;
@@ -209,7 +267,7 @@ fn control_points_survive_edits() {
     for path in &paths {
         let bytes = std::fs::read(path).unwrap();
         let mut file = FlpFile::parse(&bytes).unwrap();
-        let Ok(original) = load(&file) else { continue };
+        let Ok((original, false)) = load_for_open(&file) else { continue };
         let Some(pi) = original.patterns.iter().position(|p| !p.notes.is_empty() && p.controls.is_empty()) else {
             continue;
         };
@@ -277,7 +335,7 @@ fn new_pattern_blocks_are_added() {
     for path in &paths {
         let bytes = std::fs::read(path).unwrap();
         let mut file = FlpFile::parse(&bytes).unwrap();
-        let Ok(original) = load(&file) else { continue };
+        let Ok((original, false)) = load_for_open(&file) else { continue };
         if original.channels.is_empty() {
             continue;
         }
@@ -373,7 +431,7 @@ fn rack_settings_survive() {
     let mut checked = 0;
     for path in &paths {
         let mut file = FlpFile::parse(&std::fs::read(path).unwrap()).unwrap();
-        let Ok(mut project) = load(&file) else { continue };
+        let Ok((mut project, false)) = load_for_open(&file) else { continue };
         if project.channels.len() < 2 {
             continue;
         }
@@ -422,7 +480,7 @@ fn project_info_edits_survive() {
     let mut checked = 0;
     for path in &paths {
         let mut file = FlpFile::parse(&std::fs::read(path).unwrap()).unwrap();
-        let Ok(mut project) = load(&file) else { continue };
+        let Ok((mut project, false)) = load_for_open(&file) else { continue };
         let ordered = fl_order(&file);
         project.info = os_model::ProjectInfo {
             title: Some("Edited title".into()),
@@ -449,7 +507,7 @@ fn mixer_switches_and_main_values_survive() {
     let mut checked = 0;
     for path in &paths {
         let mut file = FlpFile::parse(&std::fs::read(path).unwrap()).unwrap();
-        let Ok(mut project) = load(&file) else { continue };
+        let Ok((mut project, false)) = load_for_open(&file) else { continue };
         if project.mixer.len() < 3 {
             continue;
         }
@@ -478,7 +536,7 @@ fn restructured_channels_survive() {
     for path in &paths {
         let bytes = std::fs::read(path).unwrap();
         let mut file = FlpFile::parse(&bytes).unwrap();
-        let Ok(project) = load(&file) else { continue };
+        let Ok((project, false)) = load_for_open(&file) else { continue };
         let n = project.channels.len();
         if n < 3 {
             continue;
@@ -518,7 +576,7 @@ fn slot_plugin_states_survive() {
     let mut checked = 0;
     for path in &paths {
         let mut file = FlpFile::parse(&std::fs::read(path).unwrap()).unwrap();
-        let Ok(mut project) = load(&file) else { continue };
+        let Ok((mut project, false)) = load_for_open(&file) else { continue };
         let mut any = false;
         for s in project.mixer.iter_mut().flat_map(|m| m.slots.iter_mut().flatten()) {
             // A plugin without a state event (some analysers) keeps having none.
@@ -549,7 +607,7 @@ fn plugin_channel_states_survive() {
     let mut checked = 0;
     for path in &paths {
         let mut file = FlpFile::parse(&std::fs::read(path).unwrap()).unwrap();
-        let Ok(mut project) = load(&file) else { continue };
+        let Ok((mut project, false)) = load_for_open(&file) else { continue };
         let mut any = false;
         for c in project.channels.iter_mut().filter(|c| c.kind == ChannelKind::Plugin) {
             assert!(c.plugin_state.is_some(), "{path}: plugin channel {} without a state", c.index);
@@ -609,7 +667,7 @@ fn slot_edits_survive() {
     for path in &paths {
         let bytes = std::fs::read(path).unwrap();
         let mut file = FlpFile::parse(&bytes).unwrap();
-        let Ok(project) = load(&file) else { continue };
+        let Ok((project, false)) = load_for_open(&file) else { continue };
         // A track with a plugin and an empty slot, and a second track with an empty slot.
         let Some(t) = project.mixer.iter().position(|m| m.slots.iter().take(10).any(Option::is_some) && m.slots.iter().take(10).any(Option::is_none)) else {
             continue;
@@ -636,7 +694,7 @@ fn slot_edits_survive() {
         let mut edited = project.clone();
         let p = edited.mixer[t].slots[from].take().unwrap();
         edited.mixer[u].slots[9] = Some(p);
-        edited.mixer[t].slots[to] = Some(SlotPlugin { name: "Fruity Parametric EQ 2".into(), state: vec![1, 2, 3, 4] });
+        edited.mixer[t].slots[to] = Some(SlotPlugin { midi: Default::default(), name: "Fruity Parametric EQ 2".into(), state: vec![1, 2, 3, 4] });
         if let Some(k) = (0..10).find(|&k| k != to && edited.mixer[u].slots[k].is_some() && k != 9) {
             edited.mixer[u].slots[k] = None;
         }
@@ -658,7 +716,7 @@ fn added_mixer_tracks_survive() {
     let mut checked = 0;
     for path in &paths {
         let mut file = FlpFile::parse(&std::fs::read(path).unwrap()).unwrap();
-        let Ok(project) = load(&file) else { continue };
+        let Ok((project, false)) = load_for_open(&file) else { continue };
         let n = project.mixer.len();
         if n < 2 || n > 200 {
             continue;
@@ -711,7 +769,7 @@ fn renumbered_mixer_tracks_survive() {
     let mut checked = 0;
     for path in &paths {
         let bytes = std::fs::read(path).unwrap();
-        let Ok(project) = load(&FlpFile::parse(&bytes).unwrap()) else { continue };
+        let Ok((project, false)) = load_for_open(&FlpFile::parse(&bytes).unwrap()) else { continue };
         let n = project.mixer.len();
         if n < 4 || n > 200 {
             continue;
@@ -801,7 +859,7 @@ fn every_automation_link_is_read() {
     for path in &paths {
         let bytes = std::fs::read(path).unwrap();
         let mut file = FlpFile::parse(&bytes).unwrap();
-        let Ok(mut project) = load(&file) else { continue };
+        let Ok((mut project, legacy)) = load_for_open(&file) else { continue };
         let links = |f: &FlpFile| -> Vec<(u16, u32)> {
             f.events()
                 .filter(|e| e.id == 227)
@@ -815,7 +873,7 @@ fn every_automation_link_is_read() {
             let want: Vec<u32> = all.iter().filter(|l| l.0 == a.channel).map(|l| l.1).collect();
             assert_eq!(a.targets, want, "{path}: clip channel {}", a.channel);
         }
-        if !project.automations.iter().any(|a| a.targets.len() > 1) {
+        if legacy || !project.automations.iter().any(|a| a.targets.len() > 1) {
             continue;
         }
         several += 1;

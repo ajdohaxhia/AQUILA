@@ -153,6 +153,8 @@ struct Host {
     archiving: ARAArchivingControllerInterface,
     updates: ARAModelUpdateControllerInterface,
     playback: ARAPlaybackControllerInterface,
+    content: ARAContentAccessControllerInterface,
+    song_key: Mutex<Option<(u8, u16)>>,
     playback_requests: Mutex<Vec<os_host::PlaybackRequest>>,
     cycle: Mutex<(Option<(f64,f64)>,bool)>,
 }
@@ -186,6 +188,32 @@ unsafe extern "C" fn playback_cycle_enable(h: ARAPlaybackControllerHostRef, enab
 }
 fn playback_interface()->ARAPlaybackControllerInterface {
     ARAPlaybackControllerInterface{structSize:size_of::<ARAPlaybackControllerInterface>(),requestStartPlayback:Some(playback_start),requestStopPlayback:Some(playback_stop),requestSetPlaybackPosition:Some(playback_seek),requestSetCycleRange:Some(playback_cycle),requestEnableCycle:Some(playback_cycle_enable)}
+}
+
+unsafe extern "C" fn context_has_key(h: ARAContentAccessControllerHostRef, _: ARAMusicalContextHostRef, ty: ARAContentType) -> ARABool {
+    (ty == kARAContentTypeKeySignatures as i32 && !h.is_null() && (&*h.cast::<Host>()).song_key.lock().is_ok_and(|v| v.is_some())) as ARABool
+}
+unsafe extern "C" fn context_grade(_: ARAContentAccessControllerHostRef, _: ARAMusicalContextHostRef, _: ARAContentType) -> ARAContentGrade { kARAContentGradeApproved as i32 }
+unsafe extern "C" fn key_reader(h: ARAContentAccessControllerHostRef, ctx: ARAMusicalContextHostRef, ty: ARAContentType, _: *const ARAContentTimeRange) -> ARAContentReaderHostRef {
+    if context_has_key(h,ctx,ty) == 0 { return ptr::null_mut(); }
+    let Some((root, mask)) = (&*h.cast::<Host>()).song_key.lock().ok().and_then(|v| *v) else { return ptr::null_mut() };
+    let fifths = [0,-5,2,-3,4,-1,6,1,-4,3,-2,5];
+    let event = ARAContentKeySignature { root: fifths[usize::from(root % 12)], position: 0., name: ptr::null(),
+        intervals: std::array::from_fn(|i| if mask & (1<<i) != 0 { 255 } else { 0 }) };
+    Box::into_raw(Box::new(event)).cast()
+}
+unsafe extern "C" fn no_source_content(_: ARAContentAccessControllerHostRef, _: ARAAudioSourceHostRef, _: ARAContentType) -> ARABool { 0 }
+unsafe extern "C" fn no_source_grade(_: ARAContentAccessControllerHostRef, _: ARAAudioSourceHostRef, _: ARAContentType) -> ARAContentGrade { 0 }
+unsafe extern "C" fn no_source_reader(_: ARAContentAccessControllerHostRef, _: ARAAudioSourceHostRef, _: ARAContentType, _: *const ARAContentTimeRange) -> ARAContentReaderHostRef { ptr::null_mut() }
+unsafe extern "C" fn key_count(_: ARAContentAccessControllerHostRef, r: ARAContentReaderHostRef) -> i32 { (!r.is_null()) as i32 }
+unsafe extern "C" fn key_event(_: ARAContentAccessControllerHostRef, r: ARAContentReaderHostRef, i: i32) -> *const c_void { if i==0 { r.cast() } else { ptr::null() } }
+unsafe extern "C" fn free_key(_: ARAContentAccessControllerHostRef, r: ARAContentReaderHostRef) { if !r.is_null() { drop(Box::from_raw(r.cast::<ARAContentKeySignature>())); } }
+fn content_interface() -> ARAContentAccessControllerInterface {
+    ARAContentAccessControllerInterface { structSize: size_of::<ARAContentAccessControllerInterface>(),
+        isMusicalContextContentAvailable: Some(context_has_key), getMusicalContextContentGrade: Some(context_grade),
+        createMusicalContextContentReader: Some(key_reader), isAudioSourceContentAvailable: Some(no_source_content),
+        getAudioSourceContentGrade: Some(no_source_grade), createAudioSourceContentReader: Some(no_source_reader),
+        getContentReaderEventCount: Some(key_count), getContentReaderDataForEvent: Some(key_event), destroyContentReader: Some(free_key) }
 }
 
 struct Reader {
@@ -223,18 +251,23 @@ unsafe extern "C" fn read(
         if dst.is_null() {
             return 0;
         }
-        for i in 0..count as usize {
-            let v = pos
-                .checked_add(i as i64)
-                .and_then(|p| usize::try_from(p).ok())
-                .and_then(|p| samples.get(p))
-                .copied()
-                .unwrap_or(0.);
-            if r.double {
-                *dst.cast::<f64>().add(i) = v as f64;
-            } else {
-                *dst.cast::<f32>().add(i) = v;
+        let count = count as usize;
+        let leading = if pos < 0 { (pos.unsigned_abs().min(count as u64)) as usize } else { 0 };
+        let start = usize::try_from(pos.max(0)).unwrap_or(usize::MAX).min(samples.len());
+        let available = (count - leading).min(samples.len() - start);
+        let input = &samples[start..start + available];
+        if r.double {
+            let output = std::slice::from_raw_parts_mut(dst.cast::<f64>(), count);
+            output[..leading].fill(0.0);
+            for (sample, &value) in output[leading..][..available].iter_mut().zip(input) {
+                *sample = f64::from(value);
             }
+            output[leading + available..].fill(0.0);
+        } else {
+            let output = std::slice::from_raw_parts_mut(dst.cast::<f32>(), count);
+            output[..leading].fill(0.0);
+            output[leading..][..available].copy_from_slice(input);
+            output[leading + available..].fill(0.0);
         }
     }
     1
@@ -397,6 +430,8 @@ impl Document {
                 )
                 .map_err(|_| "Invalid archive ID")?,
                 playback: playback_interface(),
+                content: content_interface(),
+                song_key: Mutex::new(None),
                 playback_requests: Mutex::new(Vec::new()),
                 cycle: Mutex::new((None,false)),
                 failed: AtomicBool::new(false),
@@ -434,6 +469,8 @@ impl Document {
                 archivingControllerInterface: &host.archiving,
                 modelUpdateControllerHostRef: h.cast(),
                 modelUpdateControllerInterface: &host.updates,
+                contentAccessControllerHostRef: h.cast(),
+                contentAccessControllerInterface: &host.content,
                 playbackControllerHostRef: h.cast(),
                 playbackControllerInterface: &host.playback,
                 ..Default::default()
@@ -634,6 +671,22 @@ impl Document {
         self.extension = Some(ext);
         Ok(())
     }
+    pub fn set_song_key(&mut self, root: u8, mask: u16) {
+        let key = Some((root, mask));
+        {
+            let Ok(mut current) = self.host.song_key.lock() else { return };
+            if *current == key { return; }
+            *current = key;
+        }
+        if let (Some(begin),Some(update),Some(end)) = (self.api.beginEditing,self.api.updateMusicalContextContent,self.api.endEditing) {
+            unsafe {
+                begin(self.doc);
+                // Only harmonic content changed. Keep timing, tuning, signal and notes intact.
+                update(self.doc,self.context,ptr::null(),15);
+                end(self.doc);
+            }
+        }
+    }
     pub fn take_playback_requests(&self)->Vec<os_host::PlaybackRequest> {
         self.host.playback_requests.lock().map(|mut q|std::mem::take(&mut *q)).unwrap_or_default()
     }
@@ -672,6 +725,9 @@ impl Document {
                 .clone())
         }
     }
+    pub(super) fn recreate(&self, module: &Arc<Module>, id: &str) -> Result<Self,String> {
+        Self::with_archive(module, id, self.host.sample.clone(), Some(&self.archive()?), Some(&self.archive_id()))
+    }
     pub fn archive_id(&self) -> String {
         text(self.factory.api.documentArchiveID)
     }
@@ -687,6 +743,27 @@ impl Document {
     pub fn frames(&self) -> usize {
         self.host.sample.frames()
     }
+
+    pub(crate) fn fill_main_input(&self, rate: u32, frame: u64, left: &mut [f32], right: &mut [f32]) {
+        let sample = &self.host.sample;
+        if sample.rate == rate {
+            let start = usize::try_from(frame).unwrap_or(usize::MAX).min(sample.frames());
+            let count = left.len().min(sample.frames() - start);
+            left[..count].copy_from_slice(&sample.left[start..start + count]);
+            right[..count].copy_from_slice(&sample.right[start..start + count]);
+            left[count..].fill(0.);
+            right[count..].fill(0.);
+            return;
+        }
+
+        let ratio = f64::from(sample.rate) / f64::from(rate);
+        for (i, (out_l, out_r)) in left.iter_mut().zip(right).enumerate() {
+            let position = (frame as f64 + i as f64) * ratio;
+            (*out_l, *out_r) = os_dsp::resample::read(
+                &sample.left, &sample.right, position, ratio, os_dsp::resample::Quality::Table,
+            );
+        }
+    }
     pub fn sample_rate(&self) -> u32 {
         self.host.sample.rate
     }
@@ -694,11 +771,15 @@ impl Document {
         self.host.changed.swap(false, Ordering::AcqRel)
     }
     pub fn licensed(&self) -> Option<bool> {
-        unsafe {
-            self.api
-                .isLicensedForCapabilities
-                .map(|f| f(self.doc, 0, 0, ptr::null(), 0) != 0)
+        let factory = &self.factory.api;
+        let types = factory.analyzeableContentTypes;
+        let count = if types.is_null() { 0 } else { factory.analyzeableContentTypesCount };
+        let flags = factory.supportedPlaybackTransformationFlags;
+        if count == 0 && flags == 0 {
+            return None;
         }
+        let query = self.api.isLicensedForCapabilities?;
+        Some(unsafe { query(self.doc, 0, count, types, flags) } != 0)
     }
     pub(crate) fn unbind(&mut self) {
         unsafe {
@@ -900,6 +981,47 @@ fn sample_fingerprint(sample: &os_engine::Sample) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires LEMON_ARA_TEST_PLUGIN"]
+    fn muted_reference_sends_playing_position_and_discards_audio() {
+        use os_engine::Instrument;
+
+        let path = std::path::PathBuf::from(std::env::var_os("LEMON_ARA_TEST_PLUGIN").unwrap());
+        let module = Module::load(&path).unwrap();
+        let id = &module.plugins().iter().find(|desc| desc.features.iter().any(|f| f == "ARA")).unwrap().id;
+        let rate = 44_100;
+        let samples: Vec<_> = (0..rate)
+            .map(|frame| (frame as f32 * 440.0 * std::f32::consts::TAU / rate as f32).sin() * 0.2)
+            .collect();
+        let sample = Arc::new(os_engine::Sample { rate, right: samples.clone(), left: samples });
+        let document = Document::new(&module, id, sample, None).unwrap();
+        let mut plugin = crate::Plugin::construct(&module, id, Some(document)).unwrap();
+        assert!(plugin.activate(rate));
+        // Mark the test editor open to exercise processor transport without a native window.
+        plugin.editor_state.lock().unwrap().editor = true;
+        let song = os_engine::TransportInfo {
+            playing: true, tempo: 128.0, frame: 23456, beats: 1.0, bar_start: 0.0,
+            bar: 0, numerator: 4, denominator: 4, looping: None,
+        };
+        let mut left = vec![1.; 128];
+        let mut right = left.clone();
+        for frame in [11025, 11153, 2000] {
+            plugin.transport(&song);
+            plugin.muted_audio_clip_frame(Some(frame));
+            plugin.process(rate, &mut left, &mut right);
+            assert_ne!(plugin.context.state & crate::PLAYING, 0);
+            assert_eq!(plugin.context.project_time_samples, frame as i64);
+            assert!(plugin.ara_process_error.is_none());
+            assert!(left.iter().chain(&right).all(|&sample| sample == 0.0));
+        }
+        plugin.transport(&song);
+        plugin.process(rate, &mut left, &mut right);
+        assert_eq!(plugin.context.state & crate::PLAYING, 0);
+        assert!(left.iter().chain(&right).all(|&sample| sample == 0.0));
+        plugin.editor_state.lock().unwrap().editor = false;
+    }
+
     fn host() -> Box<Host> {
         let sample = Arc::new(os_engine::Sample {
             rate: 48000,
@@ -911,6 +1033,8 @@ mod tests {
             fingerprint: 0,
             archive: Mutex::new(Vec::new()),
             archive_id: CString::new("test").unwrap(),
+            content: content_interface(),
+            song_key: Mutex::new(None),
             failed: AtomicBool::new(false),
             changed: AtomicBool::new(false),
             audio: Default::default(),

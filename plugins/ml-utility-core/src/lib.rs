@@ -1,4 +1,14 @@
+#[cfg(feature = "compressorlab")]
+pub mod compressorlab;
 pub mod frequency;
+pub mod gain;
+pub mod ott;
+
+#[cfg(feature = "compressorlab")]
+#[path = "../vendor/compressorlab/dsp/mod.rs"]
+#[allow(dead_code, unused_imports)]
+mod dsp;
+pub mod riser;
 pub mod multidelay;
 mod specs;
 pub mod tuner;
@@ -20,6 +30,8 @@ pub trait Unit: Default + Send + 'static {
     const ID: &'static str;
     const CLASS: [u8; 16];
     const LATENCY: u32 = 0;
+    const CLAP_CATEGORY: ClapFeature = ClapFeature::Utility;
+    fn latency(&self) -> u32 { Self::LATENCY }
     fn prepare(&mut self, rate: f32, p: &FxParams);
     fn reset(&mut self, p: &FxParams);
     fn audio(&mut self, l: &mut [f32], r: &mut [f32], p: &FxParams);
@@ -73,7 +85,7 @@ impl<T: Unit> Plugin for Fx<T> {
             return false;
         }
         self.dsp.prepare(c.sample_rate, &self.params);
-        ctx.set_latency_samples(T::LATENCY);
+        ctx.set_latency_samples(self.dsp.latency());
         true
     }
     fn reset(&mut self) {
@@ -99,7 +111,9 @@ impl<T: Unit> ClapPlugin for Fx<T> {
     const CLAP_DESCRIPTION: Option<&'static str> = Some(T::SPEC.about);
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] = &[
+        ClapFeature::AudioEffect, T::CLAP_CATEGORY, ClapFeature::Stereo,
+    ];
 }
 impl<T: Unit> Vst3Plugin for Fx<T> {
     const VST3_CLASS_ID: [u8; 16] = T::CLASS;

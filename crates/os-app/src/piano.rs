@@ -82,6 +82,7 @@ pub fn active_clip(s:&State)->Option<os_model::Clip>{
 #[derive(Debug, Clone)]
 pub struct PianoState {
     pub harmony: crate::harmony::Harmony,
+    pub(crate) typed_chords: Option<crate::harmony::typed::Entry>,
     /// Time scroll in ticks (left edge of the grid).
     pub scroll_x: f32,
     /// Key scroll in pixels from the top of the highest key's row.
@@ -110,8 +111,12 @@ pub struct PianoState {
     pub tool: Tool,
     /// Stretch selected note timing at note ends while retaining the drawing tool.
     pub stretch: bool,
+    pub midi_warp: bool,
+    pub(crate) warp_preview: Option<(u16, crate::piano_warp::Shape)>,
     /// Event panel target.
     pub lane: Lane,
+    pinned_cc: Vec<Lane>,
+    active_event_lane: Option<Lane>,
     /// Cents at the middle of the channel pitch lane's window (its scroll position, §7b).
     pub pitch_center: i32,
     pub overlay: Option<Overlay>,
@@ -120,6 +125,8 @@ pub struct PianoState {
     /// Channel event-panel focus; note-grid clicks restore note shortcuts.
     pub event_focus: bool,
     pub event_clipboard: Vec<ControlPoint>,
+    pub event_clipboard_notes: Vec<Note>,
+    pub event_clipboard_range: Option<(u32, u32)>,
     /// Zoom tool: the view before "zoom out" (px per beat, scroll x, scroll y), for right-click.
     pub zoom_back: Option<(f32, f32, f32)>,
     /// Play-start marker in the ruler (ticks; pattern playback starts here, §10).
@@ -127,7 +134,9 @@ pub struct PianoState {
     /// The user put the play-start marker somewhere (a click or drag in the ruler, the song position slider in pattern
     /// mode) since the project opened: Ctrl+V pastes there (spec: ui/piano-keys.md §4 rule 7).
     pub marker_placed: bool,
-    /// Time selection made by right-dragging the ruler (ticks, start..end); the only selection
+    /// Last plain press on this editor's ruler, for double-click selection.
+    pub last_ruler: Option<crate::timeline_range::RulerClick>,
+    /// Time selection made by dragging the ruler (ticks, start..end); the only selection
     /// that shades the grid (§10).
     pub range: Option<(u32, u32)>,
     /// Key row pitch in pixels (vertical zoom, §3a; the measured default is [`ROW`]).
@@ -136,6 +145,7 @@ pub struct PianoState {
     pub clip_session:Option<ClipSession>,
     pub layers:std::collections::BTreeSet<(u16,u16)>,
     pub ghosts: bool,
+    pub(crate) ghost_press: Option<GhostPress>,
     /// Random state of the Randomize and humanize tools (§11).
     pub rng: u64,
     /// The grid / event panel split (a program setting, spec: ui/event-panel-splitter.md).
@@ -154,6 +164,7 @@ impl Default for PianoState {
     fn default() -> Self {
         PianoState {
             harmony: crate::harmony::Harmony::default(),
+            typed_chords: None,
             scroll_x: 0.0,
             scroll_y: ((TOP_KEY - 72) as f32) * ROW,
             px_per_beat: 96.0,
@@ -168,20 +179,30 @@ impl Default for PianoState {
             typed: Vec::new(),
             tool: Tool::Draw,
             stretch: false,
+            midi_warp: false,
+            warp_preview: None,
             lane: Lane::Velocity,
+            pinned_cc: crate::settings_file::get(CC_PINS).unwrap_or_default()
+                .split(',').filter_map(|s| s.parse::<u8>().ok()).filter(|&n| n <= 127)
+                .take(MAX_CC_PINS).map(crate::midi_out_instrument::controller_lane).collect(),
+            active_event_lane: None,
             pitch_center: 0,
             overlay: None,
             clipboard: Vec::new(),
             event_focus: false,
             event_clipboard: Vec::new(),
+            event_clipboard_notes: Vec::new(),
+            event_clipboard_range: None,
             zoom_back: None,
             marker: 0,
             marker_placed: false,
+            last_ruler: None,
             range: None,
             row_h: ROW,
             clip_session:None,
             layers:Default::default(),
             ghosts: true,
+            ghost_press: None,
             rng: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64) | 1,
             split: crate::piano_split::load(),
             split_click: None,
@@ -212,20 +233,33 @@ impl PianoState {
 
     /// Selected note indices (into the pattern's notes) for this pattern and channel.
     pub fn selection(&self, pattern: u16, channel: Option<u16>) -> Vec<usize> {
+        self.selection_ref(pattern, channel).to_vec()
+    }
+
+    pub(crate) fn selection_ref(&self, pattern: u16, channel: Option<u16>) -> &[usize] {
         match channel {
-            Some(c) if self.sel_key == (pattern, c) => self.sel.clone(),
-            _ => Vec::new(),
+            Some(c) if self.sel_key == (pattern, c) => &self.sel,
+            _ => &[],
         }
     }
 
     pub fn select(&mut self, pattern: u16, channel: u16, sel: Vec<usize>) {
-        self.sel_key = (pattern, channel);
-        self.sel = sel;
+        self.select_notes(pattern, channel, sel);
         self.range = None;
     }
 
-    pub fn clear_selection(&mut self) {
+    /// Editing notes changes their selection independently of the ruler's playback range.
+    pub fn select_notes(&mut self, pattern: u16, channel: u16, sel: Vec<usize>) {
+        self.sel_key = (pattern, channel);
+        self.sel = sel;
+    }
+
+    pub fn clear_notes_selection(&mut self) {
         self.sel.clear();
+    }
+
+    pub fn clear_selection(&mut self) {
+        self.clear_notes_selection();
         self.range = None;
     }
 
@@ -317,9 +351,17 @@ impl Geom {
         self.scroll_x + (x - self.grid.x) / self.ppt
     }
 
+    fn key_index(&self, key: i32) -> Option<usize> {
+        if self.keys.len() == (TOP_KEY + 1) as usize {
+            (0..=TOP_KEY).contains(&key).then(|| (TOP_KEY - key) as usize)
+        } else {
+            self.keys.binary_search_by(|probe| key.cmp(probe)).ok()
+        }
+    }
+
     /// Top of `key`'s row (`row - 1` px of fill, then the separator).
     pub fn y_of(&self, key: i32) -> f32 {
-        self.grid.y + self.keys.iter().position(|k| *k == key).map_or(-10000.0, |i| i as f32) * self.row - self.scroll_y
+        self.grid.y + self.key_index(key).map_or(-10000.0, |i| i as f32) * self.row - self.scroll_y
     }
 
     pub fn key_at(&self, y: f32) -> i32 {
@@ -336,15 +378,13 @@ impl Geom {
     /// A note covers its row plus the separators above and below (§5).
     pub fn note_rect(&self, n: &Note) -> Option<Rect> {
         let key = i32::from(n.key);
-        if !self.keys.contains(&key) {
-            return None;
-        }
+        let row = self.key_index(key)?;
         let len = if n.length == 0 { self.step } else { n.length };
         let (mut start,mut end)=(n.position as f32,n.position as f32+len as f32);
         if let Some((a,b))=self.source_window{start=start.max(a);end=end.min(b);if end<=start{return None;}}
         let x=self.x_of(start);
         let w=((end-start)*self.ppt).max(3.0);
-        Some(Rect::new(x, self.y_of(key) - 1.0, w, self.row + 1.0))
+        Some(Rect::new(x, self.grid.y + row as f32 * self.row - self.scroll_y - 1.0, w, self.row + 1.0))
     }
 }
 
@@ -397,8 +437,22 @@ pub(crate) fn playhead_x(s: &State, g: &Geom, tick: f64, song: bool) -> Option<f
         let ppt = f64::from(s.piano.px_per_beat) / f64::from(s.project.ppq.max(4));
         return Some(g.grid.x + ((tick - f64::from(s.piano.scroll_x)) * ppt) as f32);
     }
-    let tick = if song { pattern_tick_in_song(s, tick)? } else { tick };
+    let tick = if song && crate::synthwave::active(s) {
+        playing_pattern_clips(s, tick).max_by_key(|(c, _, _)| c.position)?.1
+    } else if song { pattern_tick_in_song(s, tick)? } else { tick };
     Some(g.grid.x + ((tick - f64::from(g.scroll_x)) * f64::from(g.ppt)) as f32)
+}
+
+/// Audible instances of the edited pattern, their source playheads and trim starts.
+pub(crate) fn playing_pattern_clips(s: &State, tick: f64) -> impl Iterator<Item=(&os_model::Clip, f64, f64)> {
+    crate::playlist::clips(s).iter().filter(move |c| {
+        !c.muted && c.source == os_model::ClipSource::Pattern(s.pattern)
+            && tick >= f64::from(c.position) && tick < f64::from(c.end())
+            && crate::playlist::track_on(s,c.track)
+    }).map(move |c| {
+        let start = crate::playlist::window(s,c).0;
+        (c, start + (tick-f64::from(c.position))*c.pattern_rate(), start)
+    })
 }
 
 /// The pattern tick at song tick `t`, when a clip of the current pattern plays there (the latest-starting one).
@@ -449,6 +503,75 @@ pub enum Lane {
     ChanPan,
     ChanVolume,
     ChanPitch,
+    Modulation,
+    Breath,
+    Expression,
+    Sustain,
+    PitchBend,
+    MidiCc(u8),
+}
+
+pub(crate) const STACKED_CC_VISIBILITY: &str = "visible_piano-stacked-cc-lanes";
+const CC_PINS: &str = "piano_pinned_cc";
+const MAX_CC_PINS: usize = 2;
+
+impl PianoState {
+    pub(crate) fn select_lane(&mut self, lane: Lane) {
+        self.lane = lane;
+        self.active_event_lane = None;
+    }
+
+    pub(crate) fn focus_lane(&mut self, lane: Lane) {
+        self.active_event_lane = (lane != self.lane.visible()).then_some(lane);
+        self.event_focus = true;
+    }
+
+    pub(crate) fn event_lane(&self) -> Lane {
+        self.active_event_lane.filter(|lane| {
+            stacked_cc_visible() && self.pinned_cc.contains(lane)
+        }).unwrap_or_else(|| self.lane.visible())
+    }
+
+    pub(crate) fn cc_pinned(&self, lane: Lane) -> bool {
+        self.pinned_cc.contains(&lane)
+    }
+
+    pub(crate) fn toggle_cc_pin(&mut self, lane: Lane) {
+        if !stacked_cc_visible() || !lane.midi_cc() { return; }
+        if let Some(i) = self.pinned_cc.iter().position(|&pinned| pinned == lane) {
+            self.pinned_cc.remove(i);
+        } else {
+            if self.pinned_cc.len() == MAX_CC_PINS {
+                self.pinned_cc.remove(0);
+            }
+            self.pinned_cc.push(lane);
+        }
+        let value = self.pinned_cc.iter().filter_map(|&lane| crate::midi_out_instrument::controller_number(lane))
+            .map(|number| number.to_string()).collect::<Vec<_>>().join(",");
+        crate::settings_file::write(CC_PINS, &value);
+    }
+
+    pub(crate) fn event_areas(&self, area: Rect) -> impl Iterator<Item = (Lane, Rect)> {
+        let selected = self.lane.visible();
+        let stacked = stacked_cc_visible();
+        let pinned = self.pinned_cc.iter().copied()
+            .filter(move |&lane| lane != selected && stacked);
+        let count = 1 + pinned.clone().count();
+        let height = area.h / count as f32;
+        std::iter::once(selected).chain(pinned).enumerate().map(move |(i, lane)| {
+            (lane, Rect::new(area.x, area.y + height * i as f32, area.w, height))
+        })
+    }
+
+    pub(crate) fn event_area_at(&self, area: Rect, y: f32) -> (Lane, Rect) {
+        self.event_areas(area).find(|(_, rect)| y < rect.bottom())
+            .or_else(|| self.event_areas(area).last()).expect("main event lane")
+    }
+}
+
+pub(crate) fn stacked_cc_visible() -> bool {
+    crate::workspace_visibility::shown(STACKED_CC_VISIBILITY)
+        && crate::workspace_visibility::shown("visible_piano-midi-cc")
 }
 
 /// Cents spanned by the full height of the channel pitch lane (1.64 cents per pixel over 294 px; §7b).
@@ -464,10 +587,21 @@ pub fn clamp_pitch_center(c: i32) -> i32 {
 }
 /// Stored value of the top of the channel volume / pan lanes (§7b).
 const CTRL_MAX: i32 = 12800;
+/// Editor lane identifier only. Pitch bends are stored as MIDI performance bytes.
+const MIDI_PITCH_BEND_LANE: u16 = 0x4de0;
+const BEND_CENTER: i32 = 8192;
 
 impl Lane {
+    pub fn visible(self) -> Self {
+        let visible = match self {
+            Self::PitchBend => crate::workspace_visibility::shown("visible_piano-midi-pitch-bend"),
+            lane if lane.midi_cc() => crate::workspace_visibility::shown("visible_piano-midi-cc"),
+            _ => true,
+        };
+        if visible { self } else { Self::Velocity }
+    }
     /// Menu order: note properties (the first `NOTE_LANES`), then channel controls.
-    pub const ALL: [Lane; 11] = [
+    pub const ALL: [Lane; 16] = [
         Lane::Pan,
         Lane::Velocity,
         Lane::Release,
@@ -478,6 +612,7 @@ impl Lane {
         Lane::ChanPan,
         Lane::ChanVolume,
         Lane::ChanPitch,
+        Lane::Modulation, Lane::Breath, Lane::Expression, Lane::Sustain, Lane::PitchBend,
     ];
     pub const NOTE_LANES: usize = 8;
     /// Dimmed name over the panel.
@@ -494,6 +629,12 @@ impl Lane {
             Lane::ChanPan => "Channel panning",
             Lane::ChanVolume => "Channel volume",
             Lane::ChanPitch => "Channel pitch",
+            Lane::Modulation => "CC1 Dynamics / mod",
+            Lane::Breath => "CC2 Breath",
+            Lane::Expression => "CC11 Expression",
+            Lane::Sustain => "CC64 Sustain",
+            Lane::PitchBend => "MIDI pitch bend",
+            Lane::MidiCc(_) => "MIDI controller",
         }
     }
     /// Entry in the Control menu.
@@ -510,11 +651,17 @@ impl Lane {
             Lane::ChanPan => "Channel panning",
             Lane::ChanVolume => "Channel volume",
             Lane::ChanPitch => "Channel pitch",
+            Lane::Modulation => "CC1 Dynamics / mod",
+            Lane::Breath => "CC2 Breath",
+            Lane::Expression => "CC11 Expression",
+            Lane::Sustain => "CC64 Sustain",
+            Lane::PitchBend => "MIDI pitch bend",
+            Lane::MidiCc(_) => "MIDI controller",
         }
     }
     /// Edits control points of the channel instead of note properties.
     pub fn is_channel(self) -> bool {
-        matches!(self, Lane::ChanPan | Lane::ChanVolume | Lane::ChanPitch)
+        self.param().is_some()
     }
     /// Parameter id of a channel lane in event 223 (spec: flp/events/patterns.md).
     pub fn param(self) -> Option<u16> {
@@ -522,6 +669,12 @@ impl Lane {
             Lane::ChanVolume => Some(ControlPoint::VOLUME),
             Lane::ChanPan => Some(ControlPoint::PAN),
             Lane::ChanPitch => Some(ControlPoint::PITCH),
+            Lane::Modulation => Some(ControlPoint::MODULATION),
+            Lane::Breath => Some(ControlPoint::BREATH),
+            Lane::Expression => Some(ControlPoint::EXPRESSION),
+            Lane::Sustain => Some(ControlPoint::SUSTAIN),
+            Lane::PitchBend => Some(MIDI_PITCH_BEND_LANE),
+            Lane::MidiCc(number) => Some(0x4c00 | u16::from(number)),
             _ => None,
         }
     }
@@ -580,13 +733,33 @@ impl Lane {
     pub fn value_at(self, panel: Rect, y: f32) -> u8 {
         ((panel.bottom() - y) / panel.h * self.scale()).round().clamp(0.0, self.max()) as u8
     }
+    pub fn control_default(self) -> i32 {
+        match self {
+            Lane::ChanVolume => 10000,
+            Lane::ChanPan => CTRL_MAX / 2,
+            Lane::PitchBend => BEND_CENTER,
+            Lane::Expression | Lane::MidiCc(11) => 127,
+            Lane::MidiCc(7) => 100,
+            Lane::MidiCc(10) => 64,
+            _ => 0,
+        }
+    }
+
     /// Channel lanes: the stored value at height `y` (volume, pan 0..=12800; pitch in cents).
+    pub fn midi_cc(self) -> bool {
+        matches!(self, Lane::Modulation | Lane::Expression | Lane::Breath | Lane::Sustain | Lane::MidiCc(_))
+    }
     pub fn control_at(self, panel: Rect, y: f32, center: i32) -> i32 {
         match self {
             Lane::ChanPitch => {
                 let v = center as f32 + (panel.y + panel.h / 2.0 - y) / panel.h * PITCH_SPAN;
                 v.round().clamp(-(PITCH_RANGE as f32), PITCH_RANGE as f32) as i32
             }
+            Lane::PitchBend => {
+                let value = BEND_CENTER as f32 + (panel.cy() - y) / panel.h * (2 * BEND_CENTER) as f32;
+                (value.round() as i32).clamp(0, 2 * BEND_CENTER - 1)
+            }
+            lane if lane.midi_cc() => ((panel.bottom() - y) / panel.h * 127.).round().clamp(0., 127.) as i32,
             _ => ((panel.bottom() - y) / panel.h * CTRL_MAX as f32).round().clamp(0.0, CTRL_MAX as f32) as i32,
         }
     }
@@ -594,13 +767,22 @@ impl Lane {
     pub fn control_y(self, panel: Rect, v: i32, center: i32) -> f32 {
         match self {
             Lane::ChanPitch => panel.y + panel.h / 2.0 - (v - center) as f32 / PITCH_SPAN * panel.h,
+            Lane::PitchBend => panel.cy() - (v - BEND_CENTER) as f32 / (2 * BEND_CENTER) as f32 * panel.h,
+            lane if lane.midi_cc() => panel.bottom() - (v & 127) as f32 / 127. * panel.h,
             _ => panel.bottom() - v as f32 / CTRL_MAX as f32 * panel.h,
         }
     }
     /// Where the bars of a channel lane start: the bottom for volume, the middle line for pan, the zero
     /// line (possibly scrolled out of view) for pitch.
+    pub fn event_curve(self) -> bool {
+        self == Lane::PitchBend || self.midi_cc()
+    }
+    pub fn event_label(self, value: i32) -> String {
+        if self == Lane::PitchBend { (value - BEND_CENTER).to_string() } else { (value & 127).to_string() }
+    }
     pub fn control_base(self, panel: Rect, center: i32) -> f32 {
         match self {
+            lane if lane.midi_cc() => panel.bottom(),
             Lane::ChanVolume => panel.bottom(),
             Lane::ChanPitch => self.control_y(panel, 0, center),
             _ => panel.y + panel.h / 2.0,
@@ -645,14 +827,83 @@ pub fn controls(s: &State) -> &[ControlPoint] {
 
 /// Set (or replace) the control point of `channel`/`param` at `tick`, keeping the list ordered by
 /// position (spec: flp/events/patterns.md, "Control points").
+pub(crate) fn controller_lanes(s: &State) -> Vec<u8> {
+    let Some(channel) = channel(s) else { return Vec::new() };
+    let mut found = [false; 128];
+    for point in controls(s).iter().filter(|point| point.channel() == channel) {
+        if let Some([0xb0..=0xbf, number, _]) = ControlPoint::performance_bytes(point.param(), point.value) {
+            found[usize::from(number)] = true;
+        }
+    }
+    if let Some(map) = s.project.channels.get(s.selected_channel).filter(|channel| crate::midi_out_instrument::is(channel))
+        .and_then(|channel| channel.midi_out_cc_map.as_ref()).filter(|_| crate::midi_out_instrument::cc_map_visible()) {
+        for &number in map.labels.keys().filter(|&&number| number < 128) {
+            found[usize::from(number)] = true;
+        }
+    }
+    // Leave the selected lane available after deleting its last point.
+    if let Lane::MidiCc(number @ 0..=127) = s.piano.lane { found[usize::from(number)] = true; }
+    found.into_iter().enumerate().filter_map(|(number, shown)|
+        (shown && !matches!(number, 1 | 2 | 11 | 64)).then_some(number as u8)).collect()
+}
+
+fn controller_number(param: u16) -> Option<u8> {
+    match param {
+        ControlPoint::SUSTAIN => Some(64),
+        0x4c00..=0x4c7f => Some(param as u8),
+        _ => None,
+    }
+}
+
+/// A lane includes existing raw controller events and the dedicated legacy lane format.
+pub(crate) fn control_matches(point: &ControlPoint, param: u16) -> bool {
+    if param == MIDI_PITCH_BEND_LANE {
+        return matches!(ControlPoint::performance_bytes(point.param(), point.value), Some([0xe0..=0xef, _, _]));
+    }
+    point.param() == param || (point.param() == ControlPoint::MIDI_PERFORMANCE
+        && controller_number(param).is_some_and(|number| {
+            matches!(ControlPoint::performance_bytes(point.param(), point.value),
+                Some([0xb0..=0xbf, cc, _]) if cc == number)
+        }))
+}
+
+pub(crate) fn control_value(point: &ControlPoint) -> i32 {
+    if point.param() == ControlPoint::MIDI_PERFORMANCE {
+        let [status, first, second, _] = point.value.to_le_bytes();
+        if status & 0xf0 == 0xe0 { i32::from(second) * 128 + i32::from(first) } else { i32::from(second) }
+    } else {
+        point.value
+    }
+}
+
 pub fn set_control(s: &mut State, channel: u16, param: u16, tick: u32, value: i32) {
-    let point = ControlPoint::new(tick, channel, param, value);
+    set_control_from(s, channel, param, tick, value, None);
+}
+
+pub(crate) fn set_control_from(s: &mut State, channel: u16, param: u16, tick: u32, value: i32, source: Option<ControlPoint>) {
+    let source_status = source.filter(|c| param == MIDI_PITCH_BEND_LANE && control_matches(c, param))
+        .map(|c| c.value.to_le_bytes()[0]);
+    let make_point = |status: u8| {
+        if param == MIDI_PITCH_BEND_LANE {
+            let value = value.clamp(0, 2 * BEND_CENTER - 1);
+            return ControlPoint::performance(tick, channel, [0xe0 | (status & 0x0f), (value & 127) as u8, (value >> 7) as u8]);
+        }
+        match controller_number(param) {
+            Some(number) if !ControlPoint::curve_cc(param) && param != ControlPoint::SUSTAIN =>
+                ControlPoint::performance(tick, channel, [status, number, value.clamp(0, 127) as u8]),
+            _ => ControlPoint::new(tick, channel, param, value),
+        }
+    };
     let p = pattern_mut(s);
-    match p.controls.iter_mut().find(|c| c.position == tick && c.kind == point.kind) {
-        Some(c) => c.value = value,
+    match p.controls.iter_mut().find(|c| c.position == tick && c.channel() == channel && control_matches(c, param)
+        && source_status.is_none_or(|status| c.value.to_le_bytes()[0] == status)) {
+        Some(c) => {
+            let status = if c.param() == ControlPoint::MIDI_PERFORMANCE { c.value.to_le_bytes()[0] } else { 0xb0 };
+            *c = make_point(status);
+        }
         None => {
             let at = p.controls.partition_point(|c| c.position <= tick);
-            p.controls.insert(at, point);
+            p.controls.insert(at, make_point(source_status.unwrap_or(0xb0)));
         }
     }
     s.piano.dirty = true;
@@ -660,14 +911,16 @@ pub fn set_control(s: &mut State, channel: u16, param: u16, tick: u32, value: i3
 
 /// Delete the lane's points whose position lies in `from..=to`; returns how many went.
 pub fn erase_controls(s: &mut State, channel: u16, param: u16, from: u32, to: u32) -> usize {
-    let kind = ControlPoint::new(0, channel, param, 0).kind;
     let p = pattern_mut(s);
     let before = p.controls.len();
-    p.controls.retain(|c| !(c.kind == kind && (from..=to).contains(&c.position)));
+    p.controls.retain(|c| !(c.channel() == channel && control_matches(c, param) && (from..=to).contains(&c.position)));
     let gone = before - p.controls.len();
     s.piano.dirty = true;
     gone
 }
+
+pub(crate) const LEFT_EDGE_RESIZE: &str = "enabled_piano-left-edge-resize";
+pub(crate) const SLICE_REMOVE_SHORTER: &str = "visible_piano-slice-remove-shorter";
 
 /// Remember the current pattern's notes and control points for undo: a step of the project's undo history
 /// (`crate::history`).
@@ -722,6 +975,9 @@ pub fn rescale(s: &mut State, from: u16, to: u16) {
     p.range = p.range.map(|(a, b)| (rescale_tick(a, from, to), rescale_tick(b, from, to)));
     p.clipboard.iter_mut().for_each(|n| n.rescale(from, to));
     p.event_clipboard.iter_mut().for_each(|c| c.rescale(from, to));
+    p.event_clipboard_notes.iter_mut().for_each(|n| n.rescale(from, to));
+    p.event_clipboard_range = p.event_clipboard_range
+        .map(|(start, end)| (rescale_tick(start, from, to), rescale_tick(end, from, to)));
     if let Some((_, x, _)) = &mut p.zoom_back {
         *x *= k;
     }
@@ -766,7 +1022,7 @@ pub fn paint_mono(s: &mut State, i: usize) -> usize {
     for &j in gone.iter().rev() {
         p.notes.remove(j);
     }
-    s.piano.clear_selection();
+    s.piano.clear_notes_selection();
     s.piano.dirty = true;
     i - gone.iter().filter(|&&j| j < i).count()
 }
@@ -794,7 +1050,7 @@ pub fn delete(s: &mut State, mut idx: Vec<usize>) {
             p.notes.remove(i);
         }
     }
-    s.piano.clear_selection();
+    s.piano.clear_notes_selection();
     crate::playlist::refit_pattern_clips(s,s.pattern,old);
 }
 
@@ -816,6 +1072,66 @@ pub fn finish_edit(s: &mut State) {
             new_index[old] = new;
         }
         s.piano.sel = s.piano.sel.iter().filter(|&&i| i < new_index.len()).map(|&i| new_index[i]).collect();
+    }
+}
+
+pub(crate) const PART_COLORS: [(&str, u32); 16] = [
+    ("Red", 0xe75d64), ("Blue", 0x4d7fe7), ("Yellow", 0xecc151), ("Green", 0x60b96b),
+    ("Purple", 0xa579d7), ("Orange", 0xee934f), ("Teal", 0x47bca4), ("Pink", 0xe97fbc),
+    ("Cyan", 0x4bbdc9), ("Olive", 0xa3b755), ("Lilac", 0xb299ea), ("Coral", 0xff8176),
+    ("Mint", 0x71d2a6), ("Rose", 0xb85a84), ("Amber", 0xcb962f), ("Slate blue", 0x7d91ca),
+];
+
+pub(crate) fn part_color_for_channel(id: u16, custom: Option<os_model::Rgb>) -> os_ui::Color {
+    custom.map_or(os_ui::Color::rgb(PART_COLORS[usize::from(id) % PART_COLORS.len()].1),
+        |color| os_ui::Color { r: color.r, g: color.g, b: color.b, a: 255 })
+}
+
+/// Automatic part colors follow the grid's brightness. Project colors keep their chosen RGB value.
+pub(crate) fn part_color_for_palette(palette: &os_theme::Palette, id: u16, custom: Option<os_model::Rgb>) -> os_ui::Color {
+    let color = part_color_for_channel(id, custom);
+    if custom.is_some() {
+        return color;
+    }
+    let near_light_rows = palette.pr_row.hsl().2 > 0.62 && palette.pr_row_black.hsl().2 > 0.50;
+    if near_light_rows {
+        let grid = if palette.pr_row_black.hsl().2 < palette.pr_row.hsl().2 { palette.pr_row_black } else { palette.pr_row };
+        os_theme::fl::readable(color, grid, 0.23)
+    } else {
+        os_theme::fl::readable(color, palette.pr_row, 0.45)
+    }
+}
+
+pub(crate) const GHOST_JUMP: &str = "enabled_piano-ghost-jump";
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct GhostPress {
+    pattern: u16,
+    note: usize,
+    pub(crate) position: (f32, f32),
+    at: std::time::Instant,
+}
+
+/// The ordinary ghost under a plain right-click, using the same topmost order as the drawing pass.
+pub(crate) fn ghost_jump(s: &mut State, grid: &Geom, previous: Option<GhostPress>, x: f32, y: f32) -> Option<usize> {
+    if !s.piano.ghosts || active_clip(s).is_some() || !grid.grid.contains(x, y)
+        || !crate::workspace_visibility::shown("visible_piano-ghost") || !crate::workspace_visibility::shown(GHOST_JUMP) {
+        return None;
+    }
+    let channel = channel(s);
+    let (index, note) = notes(s).iter().enumerate().rev().find(|(_, note)| {
+        Some(note.channel) != channel && grid.note_rect(note).is_some_and(|rect| rect.contains(x, y))
+    })?;
+    let row = s.project.channels.iter().position(|ch| ch.index == note.channel)?;
+    let double = previous.is_some_and(|press| {
+        press.pattern == s.pattern && press.note == index && press.at.elapsed().as_millis() < 400
+            && (x - press.position.0).hypot(y - press.position.1) <= 4.0
+    });
+    if double {
+        Some(row)
+    } else {
+        s.piano.ghost_press = Some(GhostPress { pattern: s.pattern, note: index, position: (x, y), at: std::time::Instant::now() });
+        None
     }
 }
 
@@ -902,9 +1218,36 @@ pub fn slice(s: &mut State, tick: u32) -> usize {
         let (a,b)=expressions.get(&i).copied().unwrap_or((n.expression,n.expression));p.notes[i].expression=a;
         p.notes.push(Note { expression:b,position: tick, length: n.position + n.length - tick, ..n });
     }
-    s.piano.clear_selection();
+    s.piano.clear_notes_selection();
     finish_edit(s);
     cut.len()
+}
+
+/// Keep the longer side of a slice on the clicked note, at its original time.
+pub(crate) fn slice_remove_shorter(s: &mut State, index: usize, tick: u32) -> bool {
+    let Some(&note) = notes(s).get(index) else { return false };
+    let end = note.position.saturating_add(note.length);
+    if Some(note.channel) != channel(s) || tick <= note.position || tick >= end {
+        return false;
+    }
+    let (position, length) = if tick - note.position >= end - tick {
+        (note.position, tick - note.position)
+    } else {
+        (tick, end - tick)
+    };
+
+    snapshot_as(s, "Slice and remove shorter side");
+    let expression = if let Some(original) = s.project.mpe.get(note.expression) {
+        let start = (position - note.position) as f32 / note.length as f32;
+        let finish = (position + length - note.position) as f32 / note.length as f32;
+        let trimmed = original.window(start, finish);
+        s.project.mpe.add(trimmed)
+    } else {
+        note.expression
+    };
+    pattern_mut(s).notes[index] = Note { position, length, expression, ..note };
+    finish_edit(s);
+    true
 }
 
 /// The end of the current pattern: its length rounded up to whole bars of its own grid, at least one bar. Ctrl+A's
@@ -957,13 +1300,19 @@ pub fn paste(s: &mut State, clip: &[Note], at: u32) {
     let Some(ch) = channel(s) else { return };
     let Some(first) = clip.iter().map(|n| n.position).min() else { return };
     snapshot(s);
+    paste_notes(s, clip, ch, first, at);
+}
+
+/// Insert notes as part of an edit already recorded in history.
+pub(crate) fn paste_notes(s: &mut State, clip: &[Note], ch: u16, origin: u32, at: u32) {
     let p = pattern_mut(s);
     let start = p.notes.len();
     for n in clip {
-        p.notes.push(Note { position: n.position - first + at, channel: ch, ..*n });
+        let position = at.saturating_add(n.position.saturating_sub(origin));
+        p.notes.push(Note { position, channel: ch, ..*n });
     }
     let end = p.notes.len();
-    s.piano.select(s.pattern, ch, (start..end).collect());
+    s.piano.select_notes(s.pattern, ch, (start..end).collect());
     finish_edit(s);
 }
 
@@ -1444,12 +1793,16 @@ mod tests {
         assert!(!a.typing_key(KeyCode::KeyZ, true, false, false), "letters are shortcuts again");
     }
 
-    /// Mixer and channel knobs, the fader and mute mark the project for the playing engine.
+    /// Mixer pan uses its live queue. Channel and master changes still flag the playing project.
     #[test]
     fn playback_edits_are_flagged() {
         use crate::knobs::KnobId;
         let mut a = app();
-        for id in [KnobId::MixPan(1), KnobId::ChanVol(0), KnobId::ChanPan(0), KnobId::MasterVol, KnobId::MasterPitch] {
+        a.state.piano.dirty = false;
+        a.state.set_knob(KnobId::MixPan(1), 0.2);
+        assert!(a.state.mixer.level_edits.contains(&1));
+        assert!(!a.state.piano.dirty);
+        for id in [KnobId::ChanVol(0), KnobId::ChanPan(0), KnobId::MasterVol, KnobId::MasterPitch] {
             a.state.piano.dirty = false;
             a.state.set_knob(id, 0.2);
             assert!(a.state.piano.dirty, "{id:?}");
@@ -1524,5 +1877,6 @@ mod tests {
 }
 
 pub fn visible_key_list(s: &State) -> Vec<i32> {
-    (0..=TOP_KEY).rev().filter(|k| !s.piano.harmony.scale_only || !s.piano.harmony.shade || s.piano.harmony.allows(*k)).collect()
+    let scale_only = s.piano.harmony.scale_only && s.piano.harmony.shade && !crate::harmony::typed::active(s);
+    (0..=TOP_KEY).rev().filter(|k| !scale_only || s.piano.harmony.allows(*k)).collect()
 }

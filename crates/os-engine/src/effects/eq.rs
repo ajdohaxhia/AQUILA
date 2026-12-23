@@ -46,7 +46,8 @@ pub const HIGH_SHELF: i32 = 7;
 /// Types of a new instance's bands.
 pub const DEFAULT_KINDS: [i32; BANDS] = [LOW_SHELF, PEAKING, PEAKING, PEAKING, PEAKING, PEAKING, HIGH_SHELF];
 /// Level range in dB (both band levels and the main level).
-pub const MAX_DB: f64 = 18.0;
+pub const MAX_DB: f64 = 30.0;
+const MAX_STORED_LEVEL: i32 = (MAX_DB * 100.0) as i32;
 
 /// Frequency of a frequency position `n` (0..1 = 20 Hz .. 20 kHz).
 pub fn freq_hz(n: f64) -> f64 {
@@ -176,7 +177,7 @@ impl Settings {
             let s = b.stored();
             [p[k], p[BANDS + k], p[2 * BANDS + k], p[3 * BANDS + k], p[4 * BANDS + k]] = [s.level, s.freq, s.width, s.kind, s.order];
         }
-        p[MAIN] = stored_of(self.main_db, 100.0).clamp(-1800, 1800);
+        p[MAIN] = stored_of(self.main_db, 100.0).clamp(-MAX_STORED_LEVEL, MAX_STORED_LEVEL);
         p
     }
 
@@ -285,7 +286,8 @@ mod tests {
         // Editor values round to the stored ones, halves to even.
         let b = Band { db: 0.125, ..Band::default_for(0) };
         assert_eq!(b.stored().level, 12);
-        assert_eq!(Band { db: 30.0, ..b }.stored().level, 1800);
+        assert_eq!(Band { db: 30.0, ..b }.stored().level, 3000);
+        assert_eq!(Band { db: 36.0, ..b }.stored().level, 3000);
     }
 
     #[test]

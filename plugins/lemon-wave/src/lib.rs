@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Lemon Wave: original two-oscillator wavetable instrument, stage one.
 #![allow(semicolon_in_expressions_from_non_local_macros)]
+mod acid;
 mod morph;
 mod morph_panel;
 pub mod design;
@@ -41,8 +42,11 @@ pub struct LemonWave {
     params: Arc<assets::WaveParams>,
     shared: Arc<Shared>,
     engine: dsp::Engine,
+    acid: acid::voice::Voice,
+    acid_tail: usize,
     player: performance::Player,
     audition:morph::PreviewVoice,
+    preset_revision: u64,
 }
 impl Default for LemonWave {
     fn default() -> Self {
@@ -55,8 +59,11 @@ impl Default for LemonWave {
             params,
             shared,
             engine: dsp::Engine::new(44100.),
+            acid: acid::voice::Voice::new(44100.),
+            acid_tail: 0,
             player: Default::default(),
             audition:Default::default(),
+            preset_revision: 0,
         }
     }
 }
@@ -92,7 +99,7 @@ impl Plugin for LemonWave {
             let hex = raw.trim_matches('"');
             if hex.starts_with("01000000") && hex.bytes().all(|b| b.is_ascii_hexdigit()) {
                 let old_count = hex.len().saturating_sub(8) / 8;
-                if [44, 50, 62, 72, 109, 128, 321, 360, 370].contains(&old_count)
+                if [44, 50, 62, 72, 109, 128, 321, 360, 370, 375].contains(&old_count)
                     && hex.len() == 8 + old_count * 8
                 {
                     let suffix: String = controls::SETTINGS[old_count..]
@@ -122,6 +129,7 @@ impl Plugin for LemonWave {
             return false;
         }
         self.engine = dsp::Engine::new(c.sample_rate);
+        self.acid = acid::voice::Voice::new(c.sample_rate);
         self.engine
             .set(std::array::from_fn(|i| self.params.base.v(i) as f32));
         self.engine.custom = self.params.tables.read().unwrap().clone();
@@ -136,6 +144,9 @@ impl Plugin for LemonWave {
         true
     }
     fn reset(&mut self) {
+        self.acid.reset();
+        self.acid_tail = 0;
+        self.params.acid_step.store(u8::MAX, Ordering::Relaxed);
         self.engine.reset();
         self.player.reset();
         self.audition.reset(&self.params.audition);
@@ -148,7 +159,28 @@ impl Plugin for LemonWave {
         _: &mut AuxiliaryBuffers,
         ctx: &mut impl ProcessContext<Self>,
     ) -> ProcessStatus {
-        let patch=std::array::from_fn(|i| self.params.base.v(i) as f32);
+        let revision = self.params.preset_revision.load(Ordering::Acquire);
+        if revision != self.preset_revision {
+            self.preset_revision = revision;
+            self.reset();
+        }
+        let patch = std::array::from_fn(|i| self.params.base.v(i) as f32);
+        let host_tempo = ctx.transport().tempo.unwrap_or(120.) as f32;
+        let tempo = if host_tempo.is_finite() { host_tempo.clamp(20., 400.) } else { 120. };
+        let preview = self.params.acid_preview.load(Ordering::Relaxed);
+        let pattern = self.params.acid.try_read().ok().map(|state| *state);
+        let was_acid = self.acid.enabled();
+        self.acid.configure(pattern, &patch, tempo, preview);
+        if was_acid != self.acid.enabled() {
+            self.engine.reset();
+            self.acid_tail = 0;
+            self.player.reset();
+            self.params.telemetry.publish(self.engine.live);
+            self.params.acid_step.store(u8::MAX, Ordering::Relaxed);
+        }
+        if self.acid.enabled() {
+            return self.process_acid(buffer, ctx, &patch, tempo);
+        }
         self.engine.set(patch);
         self.player.configure(&mut self.engine,&patch);
         self.player.mouse(&mut self.engine,&self.params.keyboard);
@@ -160,12 +192,7 @@ impl Plugin for LemonWave {
         if let Ok(curves) = self.params.curves.try_read() {
             self.engine.curves = *curves;
         }
-        let tempo = ctx.transport().tempo.unwrap_or(120.) as f32;
-        self.engine.tempo = if tempo.is_finite() {
-            tempo.clamp(20., 400.)
-        } else {
-            120.
-        };
+        self.engine.tempo = tempo;
         let len = buffer.samples();
         let out = buffer.as_slice();
         for ch in out.iter_mut() {
@@ -209,6 +236,8 @@ impl Plugin for LemonWave {
                     tuning,
                     ..
                 } => self.player.tune(&mut self.engine,note,channel,voice_id,tuning),
+                NoteEvent::PolyModulation { voice_id, poly_modulation_id: assets::PITCH_DRAW, normalized_offset, .. } =>
+                    self.player.draw_pitch(&mut self.engine, voice_id, normalized_offset * 96.),
                 NoteEvent::PolyVolume { note, channel, voice_id, gain, .. } => self.engine.expression(note, channel, voice_id, Some(gain), None),
                 NoteEvent::PolyPan { note, channel, voice_id, pan, .. } => self.engine.expression(note, channel, voice_id, None, Some(pan)),
                 NoteEvent::MidiPitchBend { channel, value, .. } => self.engine.bend(channel, value),
@@ -245,8 +274,69 @@ impl Plugin for LemonWave {
         }
     }
 }
+impl LemonWave {
+    fn process_acid(
+        &mut self,
+        buffer: &mut Buffer,
+        ctx: &mut impl ProcessContext<Self>,
+        patch: &dsp::Patch,
+        tempo: f32,
+    ) -> ProcessStatus {
+        let len = buffer.samples();
+        let out = buffer.as_slice();
+        for channel in out.iter_mut() {
+            channel.fill(0.0);
+        }
+        if out.len() < 2 {
+            return ProcessStatus::Normal;
+        }
+        let keyboard = self.params.keyboard.note();
+        let (left, right) = out.split_at_mut(1);
+        let mut offset = 0;
+        while let Some(event) = ctx.next_event() {
+            let at = (event.timing() as usize).clamp(offset, len);
+            if at > offset {
+                self.acid.render(keyboard, &mut left[0][offset..at], &mut right[0][offset..at]);
+                offset = at;
+            }
+            self.acid.event(event, |trigger| {
+                ctx.send_event(NoteEvent::VoiceTerminated {
+                    timing: at.min(len.saturating_sub(1)) as u32,
+                    voice_id: trigger.id,
+                    note: trigger.note,
+                    channel: trigger.channel,
+                });
+            });
+        }
+        if offset < len {
+            self.acid.render(keyboard, &mut left[0][offset..len], &mut right[0][offset..len]);
+        }
+        let had_tail = self.acid_tail > 0;
+        let has_effects = self.acid.has_extra_voicing() && patch[controls::RACK_MODE] > 0.5;
+        if has_effects && (self.acid.active() || left[0].iter().any(|sample| sample.abs() > 0.00001)) {
+            self.acid_tail = self.shared.rate.load(Ordering::Relaxed) as usize * 4;
+        } else {
+            self.acid_tail = self.acid_tail.saturating_sub(len);
+        }
+        if has_effects && self.acid_tail > 0 {
+            self.engine.acid_effects(patch, tempo, &mut left[0], &mut right[0]);
+        } else if had_tail {
+            self.acid_tail = 0;
+            self.engine.reset_acid_effects();
+        }
+        self.params.acid_step.store(self.acid.step(), Ordering::Relaxed);
+        for (light, bits) in self.params.keyboard.lights.iter().zip(self.acid.lit_keys()) {
+            light.store(bits, Ordering::Relaxed);
+        }
+        if self.acid.active() || self.acid_tail > 0 || self.params.keyboard.open.load(Ordering::Relaxed) {
+            ProcessStatus::KeepAlive
+        } else {
+            ProcessStatus::Normal
+        }
+    }
+}
 impl ClapPlugin for LemonWave {
-    const CLAP_ID: &'static str = "org.lemonstudio.lemon-wave";
+    const CLAP_ID: &'static str = "de.michaellane.ml-wave";
     const CLAP_DESCRIPTION: Option<&'static str> = Some("Polyphonic wavetable synthesizer");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
@@ -306,6 +396,114 @@ mod tests {
             assert!(matches!(state.params.get(setting.id),Some(nih_plug::wrapper::state::ParamValue::I32(v)) if *v==setting.start));
         }
     }
+    #[test]
+    fn acid_stock_clap_triggers_on_midi_and_recalls_the_pattern() {
+        use os_engine::Instrument as _;
+        let lib = unsafe {
+            os_clap::Library::from_entry(
+                &LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void,
+                std::path::Path::new("ML Wave.clap"),
+            )
+        }.unwrap();
+        let id = &lib.plugins[0].id;
+        let state = presets::acid_factory(0);
+        let json = serde_json::to_vec(&state).unwrap();
+        let mut blob = (json.len() as u64).to_le_bytes().to_vec();
+        blob.extend(json);
+
+        let mut plugin = os_clap::Plugin::new(&lib, id).unwrap();
+        assert!(plugin.load_state(&blob));
+        assert!(plugin.activate(48_000));
+        let mut left = [0.0; 4096];
+        let mut right = left;
+        plugin.process(48_000, &mut left, &mut right);
+        assert!(left.iter().all(|v| *v == 0.0));
+        plugin.note_on(0, 60, 0.8);
+        plugin.process(48_000, &mut left, &mut right);
+        assert!(left.iter().any(|v| v.abs() > 0.05));
+        assert_eq!(left, right);
+        let first = left;
+        plugin.note_off(0, 60);
+        for _ in 0..3 {
+            left.fill(0.0);
+            right.fill(0.0);
+            plugin.process(48_000, &mut left, &mut right);
+        }
+        assert!(left.iter().all(|v| v.abs() < 1e-5));
+
+        let saved = plugin.save_state().unwrap();
+        let mut recalled = os_clap::Plugin::new(&lib, id).unwrap();
+        assert!(recalled.load_state(&saved));
+        assert!(recalled.activate(48_000));
+        assert_eq!(recalled.save_state().unwrap(), saved);
+        left.fill(0.0);
+        right.fill(0.0);
+        recalled.note_on(0, 60, 0.8);
+        recalled.process(48_000, &mut left, &mut right);
+        assert_eq!(left, first);
+    }
+
+    #[test]
+    fn acid_stock_clap_transposes_for_each_newest_held_note() {
+        use os_engine::Instrument as _;
+        let library = unsafe {
+            os_clap::Library::from_entry(
+                &LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void,
+                std::path::Path::new("ML Wave.clap"),
+            )
+        }.unwrap();
+        let mut state = presets::acid_factory(0);
+        let pattern = acid::Pattern::decode(&state.fields[acid::FIELD]).unwrap();
+        let base = pattern.pitch(0);
+        let mut pattern = pattern;
+        pattern.rate = 0;
+        pattern.steps.fill(acid::Step { offset: 0, gate: true, slide: true, accent: false });
+        state.fields.insert(acid::FIELD.into(), pattern.encode());
+        let json = serde_json::to_vec(&state).unwrap();
+        let mut blob = (json.len() as u64).to_le_bytes().to_vec();
+        blob.extend(json);
+        let create = || {
+            let mut plugin = os_clap::Plugin::new(&library, &library.plugins[0].id).unwrap();
+            assert!(plugin.load_state(&blob));
+            assert!(plugin.activate(48_000));
+            plugin
+        };
+        let render = |plugin: &mut os_clap::Plugin| {
+            let (mut left, mut right) = ([0.0; 4096], [0.0; 4096]);
+            plugin.process(48_000, &mut left, &mut right);
+            left
+        };
+        let strength = |audio: &[f32], note: u8| {
+            let hz = 440.0 * ((f32::from(note) - 69.0) / 12.0).exp2();
+            let radians = std::f32::consts::TAU * hz / 48_000.0;
+            let (sin, cos) = audio[768..].iter().enumerate().fold((0.0, 0.0), |(sin, cos), (i, &x)| {
+                let (s, c) = (radians * i as f32).sin_cos();
+                (sin + s * x, cos + c * x)
+            });
+            sin.hypot(cos)
+        };
+        let assert_pitch = |audio: &[f32], offset, other| {
+            let expected = strength(audio, base + offset);
+            let unexpected = strength(audio, base + other);
+            assert!(expected > 2.0 && expected > 2.0 * unexpected,
+                "Expected pitch +{offset} ({expected}), measured +{other} ({unexpected})");
+        };
+        let mut fresh = create();
+        fresh.note_on(0, 67, 0.8);
+        assert_pitch(&render(&mut fresh), 7, 0);
+
+        let mut held = create();
+        held.note_on(0, 60, 0.8);
+        assert_pitch(&render(&mut held), 0, 7);
+        held.note_on(0, 67, 0.8);
+        assert_pitch(&render(&mut held), 7, 0);
+        held.note_off(0, 60);
+        held.note_on(0, 63, 0.8);
+        assert_pitch(&render(&mut held), 3, 7);
+        held.note_off(0, 63);
+        assert_pitch(&render(&mut held), 7, 3);
+    }
+
     #[test]
     fn parameter_identity_state_and_editor_layout() {
         let params = FxParams::new(controls::SPEC);

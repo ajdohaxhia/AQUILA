@@ -12,11 +12,12 @@
 //! written when a drag ends, on each wheel notch and on each picker change.
 // spec: ui/theme-presets.md §C
 
-use crate::app::{App, Drag, State};
+use crate::app::{Action, App, Drag, State, Ui};
+use crate::dialog::{Field, text};
 use os_theme::Design;
 use os_theme::fl;
 use os_theme::{Color, FlTheme};
-use os_ui::Rect;
+use os_ui::{Font, Rect};
 
 /// The applied theme's text: with no theme, skin `d`'s own colours as a theme.
 pub fn applied_text(s: &State, d: Design) -> String {
@@ -173,6 +174,88 @@ pub fn from_hsv([h, s, v]: [f32; 3]) -> Color {
     Color { r: f(5.0), g: f(3.0), b: f(1.0), a: 255 }
 }
 
+pub(crate) const HEX_LABEL: &str = "Hex color entry";
+pub(crate) const HEX_VISIBILITY: &str = "visible_color-hex-entry";
+
+pub(crate) fn parse_hex(text: &str) -> Option<u32> {
+    let text = text.trim();
+    let text = text.strip_prefix('#').unwrap_or(text);
+    if text.len() != 6 || !text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return None;
+    }
+    u32::from_str_radix(text, 16).ok()
+}
+
+fn hex_text([h, s, v]: [f32; 3]) -> String {
+    let color = from_hsv([h, s, v]);
+    format!("#{:02X}{:02X}{:02X}", color.r, color.g, color.b)
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(crate) struct HexInput {
+    pub(crate) draft: Option<Field>,
+    invalid: bool,
+}
+
+impl HexInput {
+    pub(crate) fn focus(&mut self, current: [f32; 3]) -> &mut Field {
+        self.draft.get_or_insert_with(|| Field::selected(&hex_text(current)))
+    }
+
+    pub(crate) fn preview(&self, current: [f32; 3]) -> [f32; 3] {
+        self.draft.as_ref().and_then(|field| parse_hex(field.as_str()))
+            .map_or(current, |color| hsv(Color::rgb(color)))
+    }
+
+    pub(crate) fn apply(&mut self, current: &mut [f32; 3]) -> bool {
+        if let Some(field) = &self.draft {
+            let Some(color) = parse_hex(field.as_str()) else {
+                self.invalid = true;
+                return false;
+            };
+            *current = hsv(Color::rgb(color));
+        }
+        self.cancel();
+        true
+    }
+
+    pub(crate) fn use_preview(&mut self, current: &mut [f32; 3]) {
+        *current = self.preview(*current);
+        self.cancel();
+    }
+
+    pub(crate) fn cancel(&mut self) {
+        *self = Self::default();
+    }
+
+    pub(crate) fn key(&mut self, key: &winit::keyboard::Key, ctrl: bool, alt: bool, shift: bool) {
+        if let Some(field) = &mut self.draft && field.key_limited(key, ctrl, alt, shift, 256) {
+            self.invalid = false;
+        }
+    }
+}
+
+pub(crate) fn paint_hex_input(ui: &mut Ui, row: Rect, input: &HexInput, current: [f32; 3], target: text::Target) {
+    let font = Font::new(12);
+    let box_rect = Rect::new(row.x + 23.0, row.y, row.w - 23.0, row.h);
+    ui.c.text_center(font, Rect::new(row.x, row.y, 20.0, row.h), ui.t.text_dim, "Hex");
+    let focused = input.draft.is_some();
+    let border = if input.invalid { Color::rgb(0xe46962) } else if focused { ui.t.accent } else { ui.t.menu_pop_border };
+    ui.c.fill_rrect(box_rect, 3.0, ui.t.sunken);
+    ui.c.stroke_rrect(box_rect, 3.0, 1.0, border);
+    let current_text;
+    let field = if let Some(field) = &input.draft {
+        field
+    } else {
+        current_text = Field::from(hex_text(current).as_str());
+        &current_text
+    };
+    let inner = Rect::new(box_rect.x + 4.0, box_rect.y, box_rect.w - 8.0, box_rect.h);
+    let origin = text::paint(ui, inner, field, focused, font, ui.t.text, ui.t.menu_pop_hi, "");
+    let hint = if input.invalid { "Use six hex digits, for example #212324" } else { "Hex color. Type or paste six digits and press Enter." };
+    text::carets(ui, box_rect, field, font, origin, |index| Action::TextCaret(target, index), hint);
+}
+
 /// A shared visual picker for both theme colors and project swatches.
 pub(crate) fn paint_color_wheel(canvas: &mut os_ui::Canvas, wheel_rect: Rect, value_rect: Rect, hsv: [f32; 3]) {
     const WHEEL_SIZE: usize = 120;
@@ -221,8 +304,11 @@ pub struct Picker {
     pub swatch: usize,
     pub part: usize,
     pub custom: Option<(&'static str, Color)>,
+    /// Whether reverting should remove an optional profile colour override.
+    pub original_inherited: bool,
     /// The colour being picked, kept as HSV so hue and saturation survive black and greys.
     pub hsv: [f32; 3],
+    pub(crate) hex: HexInput,
     /// The applied theme when the picker opened (`State::fl_text`), for Revert and the old colour.
     pub before: Option<String>,
     /// The circle's centre and radius: the panel opens under it.
@@ -240,6 +326,7 @@ pub struct PickerRects {
     pub new: Rect,
     pub old: Rect,
     pub revert: Rect,
+    pub hex: Option<Rect>,
 }
 
 pub const PICKER_W: f32 = 268.0;
@@ -247,7 +334,8 @@ pub const PICKER_W: f32 = 268.0;
 /// Where the picker's parts are: under its circle (over it when there is no room below), inside `win`.
 pub fn picker_rects(p: &Picker, n_parts: usize, win: Rect) -> PickerRects {
     let chips_h = if n_parts > 1 { 26.0 } else { 0.0 };
-    let h = 34.0 + chips_h + 110.0 + 10.0;
+    let hex = crate::workspace_visibility::shown(HEX_VISIBILITY);
+    let h = 34.0 + chips_h + 110.0 + 10.0 + if hex { 28.0 } else { 0.0 };
     let (cx, cy, r) = p.at;
     let x = (cx - PICKER_W / 2.0).clamp(win.x + 6.0, (win.right() - PICKER_W - 6.0).max(win.x + 6.0)).round();
     let below = cy + r + 6.0;
@@ -264,13 +352,15 @@ pub fn picker_rects(p: &Picker, n_parts: usize, win: Rect) -> PickerRects {
         new: Rect::new(x + 192.0, by, 66.0, 30.0),
         old: Rect::new(x + 192.0, by + 30.0, 66.0, 22.0),
         revert: Rect::new(x + 192.0, by + 88.0, 66.0, 22.0),
+        hex: hex.then(|| Rect::new(x + 22.0, by + 116.0, 108.0, 22.0)),
     }
 }
 
 pub(crate) const PLAYLIST_BRIGHTNESS: &str = "Playlist clip brightness";
 pub(crate) const PLAYLIST_BRIGHTNESS_VISIBILITY: &str = "visible_playlist-brightness";
-const PLAYLIST_BRIGHTNESS_KEY: &str = "LemonStudioStyle.playlist_clip_brightness";
-const VINTAGE_PLAYLIST_BRIGHTNESS_KEY: &str = "vintage_playlist_clip_brightness";
+const PLAYLIST_BRIGHTNESS_KEY: &str = "MLStudioStyle.playlist_clip_brightness";
+pub(crate) const NEON_PLAYLIST_BRIGHTNESS_KEY: &str = "neon_3036_playlist_clip_brightness";
+pub(crate) const VINTAGE_PLAYLIST_BRIGHTNESS_KEY: &str = "vintage_playlist_clip_brightness";
 
 impl State {
     pub(crate) fn playlist_brightness(&self) -> f32 {
@@ -278,7 +368,9 @@ impl State {
             return preview;
         }
         let parse = |value: &str| value.parse::<u8>().ok().filter(|&percent| percent <= 100);
-        let percent = if self.vintage_2005 {
+        let percent = if self.neon_3036 {
+            crate::settings_file::read(|settings| settings.get(NEON_PLAYLIST_BRIGHTNESS_KEY).and_then(parse))
+        } else if self.vintage_2005 {
             crate::settings_file::read(|settings| settings.get(VINTAGE_PLAYLIST_BRIGHTNESS_KEY).and_then(parse))
         } else {
             self.fl_text.as_deref().and_then(|text| fl::get_key(text, PLAYLIST_BRIGHTNESS_KEY)).and_then(parse)
@@ -302,8 +394,15 @@ impl App {
     }
 
     pub(crate) fn store_playlist_brightness(&mut self, value: f32) {
+        if self.state.settings.open && self.state.settings.tab == crate::views::settings::THEME {
+            self.start_theme_editor();
+        }
         let value = format!("{:.0}", value.clamp(0.0, 1.0) * 100.0);
-        if self.state.vintage_2005 {
+        if self.state.neon_3036 {
+            self.theme_mark(crate::theme_library::Step::Other);
+            crate::settings_file::write(NEON_PLAYLIST_BRIGHTNESS_KEY, &value);
+        } else if self.state.vintage_2005 {
+            self.theme_mark(crate::theme_library::Step::Other);
             crate::settings_file::write(VINTAGE_PLAYLIST_BRIGHTNESS_KEY, &value);
         } else {
             let text = fl::set_key(&self.theme_text(), PLAYLIST_BRIGHTNESS_KEY, &value);
@@ -334,7 +433,7 @@ impl App {
         let palette = os_theme::design::palette(self.design(), Some(&th));
         let adjust = if self.state.settings.advanced_theme.is_some() { Default::default() } else { self.theme.adjust };
         self.theme = os_theme::Theme::new(&self.theme.name.clone(), palette, adjust);
-        os_theme::set_current(&self.theme.colors);
+        os_theme::set_current(self.state.featured_palette().unwrap_or(&self.theme.colors));
         self.state.fl_text = Some(text);
         if self.state.settings.open && self.state.settings.advanced_theme.is_none() {
             self.state.settings.skin_previews = os_theme::design::Design::ALL.iter().map(|d| os_theme::design::palette(*d, Some(&th))).collect();
@@ -376,6 +475,9 @@ impl App {
 
     /// Wheel notches over knob `i`: one step each, up for more.
     pub(crate) fn theme_knob_wheel(&mut self, i: usize, notches: i32) {
+        if self.state.settings.open && self.state.settings.tab == crate::views::settings::THEME {
+            self.start_theme_editor();
+        }
         self.theme_mark(crate::theme_library::Step::Wheel(i));
         let v = knob_value(&FlTheme::parse(&self.theme_text()), i);
         self.knob_set(i, v + notches as f32 * KNOBS[i].notch);
@@ -384,6 +486,9 @@ impl App {
 
     /// A middle click: knob `i` goes back to the value of the theme as it was chosen.
     pub(crate) fn theme_knob_reset(&mut self, i: usize) {
+        if self.state.settings.open && self.state.settings.tab == crate::views::settings::THEME {
+            self.start_theme_editor();
+        }
         self.theme_mark(crate::theme_library::Step::Other);
         let base = self.state.theme_base.clone().unwrap_or_else(|| os_theme::design::default_text(self.design()));
         self.knob_set(i, knob_value(&FlTheme::parse(&base), i));
@@ -392,6 +497,18 @@ impl App {
 
     /// Colour circle `i` (its colour `part`) was clicked: the picker opens under it, or moves to that colour.
     pub(crate) fn picker_open(&mut self, i: usize, part: usize, at: (f32, f32, f32)) {
+        if i == STEPS && self.state.neon_3036 {
+            let palette = &self.state.neon_colors.palette;
+            let (label, _) = crate::vintage::STEP_COLORS[part.min(1)];
+            let color = if part == 0 { palette.step_a } else { palette.step_b };
+            self.open_editor_swatch_color(label, color);
+            if let Some(picker) = &mut self.state.settings.picker {
+                picker.swatch = STEPS;
+                picker.part = part.min(1);
+                picker.at = at;
+            }
+            return;
+        }
         let parts = parts(&self.theme_text(), i);
         let part = part.min(parts.len() - 1);
         let before = match &self.state.settings.picker {
@@ -399,20 +516,40 @@ impl App {
             _ => self.state.fl_text.clone(),
         };
         let hint = format!("{}: pick a colour", SWATCHES[i]);
-        self.state.settings.picker = Some(Picker { swatch: i, part, custom: None, hsv: hsv(parts[part].colour), before, at });
+        self.state.settings.picker = Some(Picker { swatch: i, part, custom: None, original_inherited: false, hsv: hsv(parts[part].colour), hex: HexInput::default(), before, at });
         self.state.message = Some(hint);
         self.invalidate();
     }
 
     pub(crate) fn open_editor_swatch(&mut self, token: &'static str) {
-        let Some(color) = self.theme.colors.get(token) else { return };
+        let color = if self.edits_clean_modern_surface(token) {
+            self.mixer_skin_color(crate::mixer_skin::Scope::CleanModern, crate::mixer_skin::PANEL_SURFACE)
+        } else {
+            self.theme.colors.get(token)
+        };
+        let Some(color) = color else { return };
         self.open_editor_swatch_color(token, color);
     }
 
     pub(crate) fn open_editor_swatch_color(&mut self, token: &'static str, color: Color) {
         let at = (self.mouse.0, self.mouse.1, 12.0);
         self.state.settings.picker = Some(Picker {
-            swatch: 0, part: 0, custom: Some((token, color)), hsv: hsv(color),
+            swatch: 0, part: 0, custom: Some((token, color)), hsv: hsv(color), hex: HexInput::default(),
+            original_inherited: if let Some(i) = crate::clean_preview::COLOR_LABELS.iter().position(|&s| s == token) {
+                crate::settings_file::get(crate::clean_preview::COLOR_KEYS[i]).and_then(|v| Color::parse(&v)).is_none()
+            } else if token == crate::vintage::AERO_ACCENT {
+                crate::settings_file::get(crate::vintage::AERO_ACCENT_KEY).and_then(|hex| Color::parse(&hex)).is_none()
+            } else if let Some(kind) = crate::playlist_grid::Kind::from_color_key(token) {
+                !kind.has_color()
+            } else if let Some(surface) = crate::mixer::meter_appearance::Surface::from_color_key(token) {
+                surface.custom_color().is_none()
+            } else if let Some(group) = crate::rack_step_colors::KEYS.iter().position(|&key| key == token) {
+                crate::rack_step_colors::overrides()[group].is_none()
+            } else if let Some(key) = crate::vintage::step_key(token) {
+                crate::settings_file::get(key).is_none()
+            } else {
+                token == crate::vintage::BACKGROUND_TINT && self.state.neon_colors.palette.style.background.tint.is_none()
+            },
             before: self.state.fl_text.clone(), at,
         });
         self.invalidate();
@@ -425,9 +562,61 @@ impl App {
             if let Some(c) = parts(&text, p.swatch).get(part) {
                 p.part = part;
                 p.hsv = hsv(c.colour);
+                p.hex.cancel();
             }
         }
         self.invalidate();
+    }
+
+    pub(crate) fn set_aero_accent(&mut self, color: Option<Color>) {
+        let value = color.map(|c| format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b)).unwrap_or_default();
+        crate::settings_file::write(crate::vintage::AERO_ACCENT_KEY, &value);
+        self.state.aero_colors = crate::vintage::aero_palette();
+        if self.state.fl_aero {
+            os_theme::set_current(&self.state.aero_colors);
+        }
+        self.invalidate();
+    }
+
+    pub(crate) fn set_neon_colors(&mut self, inks:[Color;3]) {
+        self.state.neon_colors.store(inks);
+        os_theme::set_current(&self.state.neon_colors.palette);
+        self.invalidate();
+    }
+
+    pub(crate) fn refresh_neon_background(&mut self) {
+        self.state.neon_colors.refresh_background();
+        os_theme::set_current(&self.state.neon_colors.palette);
+        self.invalidate();
+    }
+
+    pub(crate) fn set_background_tint(&mut self, color: Option<Color>) {
+        let value = color.map(|c| format!("#{:02x}{:02x}{:02x}", c.r,c.g,c.b)).unwrap_or_default();
+        crate::settings_file::write(crate::vintage::TINT_KEY, &value);
+        self.refresh_neon_background();
+    }
+
+    fn set_neon_step(&mut self, key: &str, color: Option<Color>) {
+        let value = color.map(|c| format!("#{:02x}{:02x}{:02x}", c.r, c.g, c.b)).unwrap_or_default();
+        crate::settings_file::write(key, &value);
+        self.refresh_neon_background();
+    }
+
+    fn apply_neon_color(&mut self, token:&str, color:Color) -> bool {
+        if !self.state.neon_3036 {return false;}
+        if token == crate::vintage::BACKGROUND_TINT {
+            self.set_background_tint(Some(color));
+            return true;
+        }
+        if let Some(key) = crate::vintage::step_key(token) {
+            self.set_neon_step(key, Some(color));
+            return true;
+        }
+        let Some(i)=crate::vintage::INK_LABELS.iter().position(|&name|name==token) else {return false;};
+        let mut inks=self.state.neon_colors.inks;
+        inks[i]=color;
+        self.set_neon_colors(inks);
+        true
     }
 
     /// Sets the picked colour from the picker's HSV and applies it.
@@ -436,11 +625,38 @@ impl App {
         let text = self.theme_text();
         let c = from_hsv(p.hsv);
         if let Some((token, _)) = p.custom {
+            if token == crate::vintage::AERO_ACCENT {
+                self.set_aero_accent(Some(c));
+                return;
+            }
+            if let Some(kind) = crate::playlist_grid::Kind::from_color_key(token) {
+                kind.set_color(Some(c));
+                self.invalidate();
+                return;
+            }
+            if let Some(surface) = crate::mixer::meter_appearance::Surface::from_color_key(token) {
+                surface.set_color(Some(c));
+                self.invalidate();
+                return;
+            }
+            if let Some(group) = crate::rack_step_colors::KEYS.iter().position(|&key| key == token) {
+                crate::rack_step_colors::set(group, Some(c));
+                self.invalidate();
+                return;
+            }
+            if self.state.graphite && let Some(i) = crate::clean_preview::COLOR_LABELS.iter().position(|&s| s == token) {
+                self.set_clean_color(i, Some(c));
+                return;
+            }
+            if self.apply_neon_color(token,c) {return;}
             let text = self.editor_source_text();
-            let next = if token.starts_with("LemonStudioStyle.") {
+            let next = if token.starts_with("MLStudioStyle.") {
                 crate::advanced_theme::set_identity_color(&text, token, c)
             } else if let Some(design) = self.state.settings.advanced_theme.as_ref().and_then(|s| s.mixer_designer.as_ref()) {
                 crate::mixer_skin::set_color(&text, design.scope, design.part, token, c)
+            } else if self.edits_clean_modern_surface(token) {
+                use crate::mixer_skin::{self, PANEL_SURFACE, Part, Scope};
+                mixer_skin::set_color(&text, Scope::CleanModern, Part::Panel, PANEL_SURFACE, c)
             } else {
                 crate::advanced_theme::set_color(&text, token, c)
             };
@@ -455,6 +671,7 @@ impl App {
     /// Angle selects hue, distance from the center selects saturation.
     pub(crate) fn picker_wheel(&mut self, r: Rect, x: f32, y: f32) {
         if let Some(p) = &mut self.state.settings.picker {
+            p.hex.use_preview(&mut p.hsv);
             pick_color_component(&mut p.hsv, r, x, y, false);
         }
         self.picker_apply();
@@ -463,6 +680,7 @@ impl App {
     /// Brightness runs from full color at the top to black at the bottom.
     pub(crate) fn picker_value(&mut self, r: Rect, y: f32) {
         if let Some(p) = &mut self.state.settings.picker {
+            p.hex.use_preview(&mut p.hsv);
             pick_color_component(&mut p.hsv, r, r.cx(), y, true);
         }
         self.picker_apply();
@@ -470,7 +688,68 @@ impl App {
 
     /// Revert (or a click on the old colour): the theme goes back to how it was when the picker opened.
     pub(crate) fn picker_revert(&mut self) {
+        if let Some(picker) = &mut self.state.settings.picker {
+            picker.hex.cancel();
+        }
         let Some(p) = self.state.settings.picker.clone() else { return };
+        if let Some((crate::vintage::AERO_ACCENT, color)) = p.custom {
+            self.theme_mark(crate::theme_library::Step::Other);
+            self.set_aero_accent(Some(color));
+            if let Some(picker) = &mut self.state.settings.picker {
+                picker.hsv = hsv(color);
+            }
+            return;
+        }
+        if let Some((token, color)) = p.custom
+            && let Some(kind) = crate::playlist_grid::Kind::from_color_key(token) {
+            self.theme_mark(crate::theme_library::Step::Other);
+            kind.set_color((!p.original_inherited).then_some(color));
+            if let Some(picker) = &mut self.state.settings.picker {
+                picker.hsv = hsv(color);
+            }
+            self.invalidate();
+            return;
+        }
+        if let Some((token, color)) = p.custom
+            && let Some(surface) = crate::mixer::meter_appearance::Surface::from_color_key(token)
+        {
+            self.theme_mark(crate::theme_library::Step::Other);
+            surface.set_color((!p.original_inherited).then_some(color));
+            if let Some(picker) = &mut self.state.settings.picker {
+                picker.hsv = hsv(color);
+            }
+            self.invalidate();
+            return;
+        }
+        if let Some((token, color)) = p.custom
+            && let Some(group) = crate::rack_step_colors::KEYS.iter().position(|&key| key == token) {
+            self.theme_mark(crate::theme_library::Step::Other);
+            crate::rack_step_colors::set(group, (!p.original_inherited).then_some(color));
+            if let Some(picker) = &mut self.state.settings.picker { picker.hsv = hsv(color); }
+            self.invalidate();
+            return;
+        }
+        if self.state.graphite && let Some((token,color)) = p.custom
+            && let Some(i) = crate::clean_preview::COLOR_LABELS.iter().position(|&s| s == token) {
+            self.theme_mark(crate::theme_library::Step::Other);
+            self.set_clean_color(i, (!p.original_inherited).then_some(color));
+            if let Some(picker) = &mut self.state.settings.picker { picker.hsv = hsv(color); }
+            return;
+        }
+        if self.state.neon_3036 { self.theme_mark(crate::theme_library::Step::Other); }
+        if p.original_inherited && self.state.neon_3036 && let Some((token,color))=p.custom {
+            if let Some(key) = crate::vintage::step_key(token) {
+                self.set_neon_step(key, None);
+            } else {
+                self.set_background_tint(None);
+            }
+            if let Some(picker)=self.state.settings.picker.as_mut(){picker.hsv=hsv(color);}
+            return;
+        }
+        if let Some((token,color))=p.custom && self.apply_neon_color(token,color) {
+            if let Some(picker)=self.state.settings.picker.as_mut(){picker.hsv=hsv(color);}
+            return;
+        }
         self.theme_mark(crate::theme_library::Step::Other);
         if let Some((_, color)) = p.custom {
             let mut snap = self.snap_theme();
@@ -483,7 +762,7 @@ impl App {
             Some(text) => self.theme_edit(text),
             None => {
                 self.theme = crate::app::design_theme(self.design(), false);
-                os_theme::set_current(&self.theme.colors);
+                os_theme::set_current(self.state.featured_palette().unwrap_or(&self.theme.colors));
                 self.state.fl_text = None;
                 self.sync_preset();
             }
@@ -511,6 +790,17 @@ impl App {
         if self.state.settings.picker.take().is_some() {
             self.invalidate();
         }
+    }
+
+    pub(crate) fn picker_apply_hex(&mut self) {
+        let Some(picker) = &mut self.state.settings.picker else { return };
+        let previous = from_hsv(picker.hsv);
+        if picker.hex.apply(&mut picker.hsv) && from_hsv(picker.hsv) != previous {
+            self.theme_mark(crate::theme_library::Step::Other);
+            self.picker_apply();
+            self.theme_store();
+        }
+        self.invalidate();
     }
 }
 

@@ -13,11 +13,13 @@ use std::{
     sync::atomic::{AtomicU64, Ordering},
 };
 
-pub const CATEGORIES: [&str; 10] = [
-    "Init", "Bass", "Arps", "Keys", "Pads", "Leads", "Plucks", "Textures", "FX", "Drums",
+pub const CATEGORIES: [&str; 11] = [
+    "Init", "Bass", "Arps", "Keys", "Pads", "Leads", "Plucks", "Textures", "FX", "Drums", "Acid",
 ];
 pub const FIELD: &str = "lemon-wave-program-v1";
 const HEADER: &[u8] =
+    b"OSPRESET 1\nplugin=ML Wave\tid=clap:de.michaellane.ml-wave\tformat=clap\n";
+const LEGACY_HEADER: &[u8] =
     b"OSPRESET 1\nplugin=Lemon Wave\tid=clap:org.lemonstudio.lemon-wave\tformat=clap\n";
 const LIMIT: usize = MAX_STATE + 8 * 1024 * 1024;
 #[derive(Clone, Serialize, Deserialize, PartialEq, Eq, Debug)]
@@ -28,6 +30,9 @@ pub struct Origin {
 }
 pub fn root() -> PathBuf {
     crate::table_tools::root().with_file_name("User Presets")
+}
+pub fn reference_root() -> Option<PathBuf> {
+    Some(std::env::current_exe().ok()?.parent()?.join("ML Wave Reference Presets"))
 }
 fn check_name(s: &str) -> Result<(), String> {
     let reserved = s.split('.').next().unwrap_or("").to_ascii_uppercase();
@@ -84,7 +89,7 @@ pub fn users(root: &Path, category: &str) -> Result<Vec<String>, String> {
 }
 fn decode(bytes: &[u8]) -> Result<PluginState, String> {
     let body = bytes
-        .strip_prefix(HEADER)
+        .strip_prefix(HEADER).or_else(|| bytes.strip_prefix(LEGACY_HEADER))
         .ok_or("Choose an ML Wave preset.")?;
     let size = u64::from_le_bytes(
         body.get(..8)
@@ -112,6 +117,18 @@ pub fn factory(index: usize) -> PluginState {
         .insert(FIELD.into(), serde_json::to_string(&origin).unwrap());
     state
 }
+pub fn acid_factory(index: usize) -> PluginState {
+    let preset = &crate::acid::FACTORY[index];
+    let params = WaveParams::default();
+    *params.acid.write().unwrap() = preset.pattern(true);
+    let mut values = os_plugkit::vals::Vals::new(&*params.base, params.base.live.clone(), None);
+    for (offset, value) in preset.controls.into_iter().enumerate() {
+        values.edit_plain(SETTINGS[ACID_CUTOFF + offset].id, value as f32);
+    }
+    let origin = Origin { bank: "Factory".into(), category: "Acid".into(), name: preset.name.into() };
+    capture(&params, &origin)
+}
+
 pub fn capture(params: &WaveParams, origin: &Origin) -> PluginState {
     let mut state = factory(0);
     let values: Vec<_> = (0..COUNT).map(|k| params.base.v(k)).collect();
@@ -160,6 +177,9 @@ fn checked(state: &PluginState) -> Result<(), String> {
         for sample in a.samples.iter().flatten().chain(a.noise.iter()) {
             sample.validate()?;
         }
+    }
+    if let Some(s) = state.fields.get(crate::acid::FIELD) {
+        crate::acid::Pattern::decode(s)?;
     }
     if let Some(s) = state.fields.get(crate::modulation::FIELD) {
         crate::modulation::Curves::decode(s)?;
@@ -234,6 +254,60 @@ pub fn save(
 mod tests {
     use super::*;
     use crate::{dsp::Engine, performance::Player};
+
+    #[test]
+    #[ignore = "requires a converted local Acid V bank"]
+    fn converted_acid_bank_loads_and_renders_through_stock_clap() {
+        use os_engine::Instrument as _;
+        let root = PathBuf::from(std::env::var_os("ML_WAVE_ACID_IMPORT_TEST").unwrap());
+        let names = users(&root, "Acid").unwrap();
+        assert_eq!(names.len(), 156);
+        let library = unsafe {
+            os_clap::Library::from_entry(
+                &crate::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void,
+                Path::new("ML Wave.clap"),
+            )
+        }.unwrap();
+        let mut layouts = std::collections::BTreeSet::new();
+        let mut flavors = std::collections::BTreeSet::new();
+        for name in names {
+            let state = read_user(&root, "Acid", &name).unwrap();
+            let pattern = crate::acid::Pattern::decode(&state.fields[crate::acid::FIELD]).unwrap();
+            let voicing = pattern.voicing.unwrap();
+            layouts.insert(voicing.length);
+            flavors.insert(voicing.dist_type);
+            let data = serde_json::to_vec(&state).unwrap();
+            let mut blob = (data.len() as u64).to_le_bytes().to_vec();
+            blob.extend(data);
+            let mut plugin = os_clap::Plugin::new(&library, &library.plugins[0].id).unwrap();
+            assert!(plugin.load_state(&blob), "{name}");
+            assert!(plugin.activate(48_000), "{name}");
+            plugin.note_on(0, 60, 0.8);
+            let (mut left, mut right) = ([0.0; 512], [0.0; 512]);
+            let mut peak = 0.0_f32;
+            // Allow the entire sequence to reach its first programmed note.
+            let blocks = (1.0 + voicing.length as f64 * crate::acid::RATES[pattern.rate as usize].1
+                * 0.5) * 48_000.0 / 512.0;
+            for _ in 0..blocks.ceil() as usize {
+                left.fill(0.0);
+                right.fill(0.0);
+                plugin.process(48_000, &mut left, &mut right);
+                assert!(left.iter().all(|v| v.is_finite() && v.abs() <= 0.98), "{name}");
+                if left.iter().any(|v| v.abs() > 0.008) {
+                    peak = left.iter().fold(0.0, |value: f32, sample| value.max(sample.abs()));
+                    break;
+                }
+            }
+            assert!(peak > 0.008, "{name} is silent");
+            let saved = plugin.save_state().unwrap();
+            let mut recalled = os_clap::Plugin::new(&library, &library.plugins[0].id).unwrap();
+            assert!(recalled.load_state(&saved), "{name}");
+            assert_eq!(recalled.save_state().unwrap(), saved, "{name}");
+        }
+        assert!(layouts.contains(&64));
+        assert_eq!(flavors.len(), 14);
+    }
+
     #[test]
     fn factory_bank_is_distinct_audible_and_valid() {
         use std::collections::HashSet;

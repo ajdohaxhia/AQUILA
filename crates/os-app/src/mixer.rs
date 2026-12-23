@@ -16,11 +16,50 @@ use crate::knobs::KnobId;
 use crate::playlist::{Cmd, EditTarget, Mark, PItem, Popup};
 
 /// Mixer controls registered by the view.
+pub const SOLO_BUTTON_VISIBILITY: &str = "visible_mixer-solo-selection";
 pub const HARDWARE_OUTPUT_VISIBILITY: &str = "visible_mixer-hardware-output";
+pub const METER_FADER_BALANCE_VISIBILITY: &str = "visible_mixer-meter-fader-balance";
+const METER_FADER_BALANCE_KEY: &str = "mixer_meter_fader_balance";
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MeterFaderBalance {
+    pub offset: f32,
+    min: f32,
+    max: f32,
+    height: f32,
+}
+
+impl MeterFaderBalance {
+    pub(crate) fn new(value: f32, height: f32, min: f32, max: f32) -> Self {
+        let height = height.max(1.0);
+        Self { offset: (value * height).clamp(min, max), min, max, height }
+    }
+
+    pub(crate) fn resized(self, movement: f32) -> f32 {
+        (self.offset + movement).clamp(self.min, self.max) / self.height
+    }
+
+    pub(crate) fn can_resize(self) -> bool {
+        self.max - self.min >= 1.0
+    }
+}
+
+fn load_meter_fader_balance() -> f32 {
+    crate::prefs::text(METER_FADER_BALANCE_KEY).and_then(|v| v.parse::<f32>().ok())
+        .filter(|value| value.is_finite()).unwrap_or_default().clamp(-1.0, 1.0)
+}
+
+pub(crate) fn save_meter_fader_balance(s: &State) {
+    crate::prefs::set_text(METER_FADER_BALANCE_KEY, &s.mixer.meter_fader_balance.to_string());
+}
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MHit {
+    AeroDetails,
     AttachPlaylist,
     MixAssistant,
+    AnalogConsole,
+    ConsoleChannel(u16),
+    MicPre(u16),
     AttachedInspector,
     AttachedLayout,
     AttachedSendLabel(u16),
@@ -35,12 +74,20 @@ pub enum MHit {
     AttachedSlotScroll(usize),
     AttachedAddSlot(usize),
     Input(u16),
+    InputFormat(u16),
+    InsertList(u16),
+    TrackEq(u16),
+    TrackSends(u16),
+    TrackReceives(u16),
+    GainField(u16),
+    ClearPeaks,
     RecordingPickup(u16),
     HardwareOutput(u16),
     Disk(u16),
     /// Anywhere on a strip that is not a control.
     Strip(u16),
     Led(u16),
+    SoloSelection,
     Lock(u16),
     Polarity(u16),
     Swap(u16),
@@ -54,6 +101,7 @@ pub enum MHit {
     Jump(u16, Section),
     Meter(u16),
     CompProfile(u16),
+    TameMode(u16),
     TuneLearn(u16),
     TunePower(u16),
     DriveType(u16),
@@ -64,6 +112,8 @@ pub enum MHit {
     /// "+" after the last strip; title-bar "+" (after the selected track).
     Add,
     AddAfter,
+    SectionCollapse(u16),
+    SectionMenu(u16),
     InsertBoundary(u16),
     InsertBefore(u16),
     Options,
@@ -132,11 +182,50 @@ impl Section {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeparatorArrow {
+    Chevron,
+    Triangle,
+    DoubleChevron,
+}
+
+pub(crate) const SEPARATOR_ARROW_VISIBILITY: &str = "visible_mixer-separator-arrow-style";
+const SEPARATOR_ARROW_SETTING: &str = "mixer_separator_arrow";
+
+impl SeparatorArrow {
+    const ALL: [Self; 3] = [Self::Chevron, Self::Triangle, Self::DoubleChevron];
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Chevron => "Chevron",
+            Self::Triangle => "Triangle",
+            Self::DoubleChevron => "Double chevron",
+        }
+    }
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::Chevron => "chevron",
+            Self::Triangle => "triangle",
+            Self::DoubleChevron => "double-chevron",
+        }
+    }
+
+    fn load() -> Self {
+        let saved = crate::prefs::text(SEPARATOR_ARROW_SETTING);
+        Self::ALL.into_iter().find(|style| saved.as_deref() == Some(style.key())).unwrap_or(Self::Chevron)
+    }
+}
+
 /// Menu commands (`Cmd::Mixer`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum MCmd {
+    AltModules(crate::mixer_alt::Command),
+    HardClip(crate::hard_clip::Command),
+    PhaseAlignment(crate::phase_alignment::Command),
     AttachPlaylist,
     MixAssistant,
+    AnalogConsole(crate::analog_console::Command),
     AttachedInspectorShow(&'static str),
     AttachedInspectorStyle(bool),
     AttachedInspectorMove(crate::attached_mixer::Section, i8),
@@ -144,18 +233,23 @@ pub enum MCmd {
     AttachedSelect(u16),
     Rack(crate::rack_mixer::Command),
     CompProfile(u16,u8),
+    TameMode(u16, bool),
     TuneSetting(u16,u8,u16),
     ChannelLayout(u16,u8),
     Detach,
     DriveType(u16,u8),
     RecordInput(u16,Option<crate::capture::Input>),
+    EditInputDelay(u16),
     RecordingPoint(u16,os_model::RecordingPoint),
     InputMonitoring(u16,os_model::InputMonitoring),
     HardwareOutput(u16, Option<os_model::HardwareOutput>),
     PlaylistInput(u16,Option<crate::capture::Input>),
     PlaylistInstrument(u16,u16),
+    PlaylistInstrumentAction(u16, u16, crate::playlist_tracks::InstrumentAction),
     ArmDisk(u16),
     Rename(u16),
+    RenameSeparator(u16),
+    SeparatorArrow(SeparatorArrow),
     ToggleLock(u16),
     ToggleGroupLock(u16),
     Color(u16, Option<Rgb>),
@@ -177,6 +271,7 @@ pub enum MCmd {
     /// Trim unused tracks (§4): delete the inserts no channel uses (`non_empty`: also those holding effects).
     Trim { non_empty: bool },
     MoveLeft(u16),
+    Dock(u16, Option<os_model::MixerDock>),
     MoveRight(u16),
     Delete(u16),
     InsertOne(u16),
@@ -185,10 +280,17 @@ pub enum MCmd {
     Route { dst: u16, only: bool, side: bool },
     QuickSidechain(u16),
     SaveEffectChain(u16),
+    CopyTrack(u16, TrackCopyMode),
+    PasteTrack(u16),
+    StatePreset(crate::mixer_presets::Command),
+    MixerAra(u16),
+    CaptureAra(u16, String, bool),
     /// Compact or full mixer view.
     Layout(u8),
     FullSize(u8),
     InspectorLeft,
+    EffectsPanel,
+    ConsoleInspector,
     Separator(u16),
     /// Options ▸ Cable physics: open / close the cables' debug panel (Lemon Studio's own).
     CablePhysics,
@@ -207,12 +309,19 @@ pub enum MCmd {
     VisualizerVideoOptions(u8),
     VisualVideo { slot: u8, vertical: bool, selection: bool },
     SlotDelete(u8),
+    SlotCopy(u8, bool),
+    SlotPaste(u8),
     SlotMove(u8, i8),
     SlotRename(u8),
+    SlotColor(u8, Option<Rgb>),
+    SlotIcon(u8, Option<SlotIcon>),
     SlotView(u8),
+    #[cfg(all(windows,target_pointer_width="64"))]
+    IsolateVst3(u16,u8,bool),
     /// Sidechain input ▸ (Lemon Studio's own): the input of the current track a hosted plugin's sidechain bus hears,
     /// counted from 1, 0 for none (spec: audio/sidechain.md "Hosted plugins' input buses").
     SlotSidechain(u16, u8, usize),
+    SlotSidechainAuto(u16, u8),
 }
 
 /// What the plugin host does next tick for a mixer slot (`App::mixer_tick`).
@@ -231,6 +340,8 @@ pub enum FxReq {
 pub const WIDE: u8 = 3;
 pub const COMPACT: u8 = 0;
 pub const TRADITIONAL: u8 = 10;
+pub const AERO_MIXER: &str = "visible_aero-mixer";
+pub const AERO_DETAILS: &str = "fl_aero_mixer_details";
 pub const FULL_SIZE_VISIBILITY: &str = "visible_mixer-full-size";
 pub const FULL_SIZES: [(&str, f32, f32); 7] = [
     ("Standard", 84., 1.),
@@ -244,13 +355,45 @@ pub const FULL_SIZES: [(&str, f32, f32); 7] = [
 pub fn full_size(s: &State) -> (&'static str, f32, f32) {
     FULL_SIZES[usize::from(s.mixer.full_size).min(FULL_SIZES.len() - 1)]
 }
-pub const TRADITIONAL_LAYOUTS: [&str; 8] = ["Compact", "Compact 2", "Compact alt", "Wide", "Wide 2", "Wide 3", "Wide alt", "Extra large"];
+pub const ALT_1_LAYOUT: u8 = 7;
+pub const ALT_2_LAYOUT: u8 = 10;
+pub const ALT_1_VISIBILITY: &str = "visible_mixer-alt-1-layout";
+pub const ALT_2_VISIBILITY: &str = "visible_mixer-alt-2-layout";
+pub const ULTRA_COMPACT_LAYOUT: u8 = 9;
+pub const ULTRA_COMPACT_VISIBILITY: &str = "visible_mixer-ultra-compact-layout";
+// IDs are persisted in existing workspace profiles and Mixer presets. Menu order is independent.
+pub const TRADITIONAL_LAYOUTS: [(u8, &str); 10] = [
+    (ULTRA_COMPACT_LAYOUT, "Ultra Compact"),
+    (0, "Compact"), (1, "Compact 2"), (2, "Compact alt"),
+    (3, "Wide"), (4, "Wide 2"), (5, "Wide 3"), (6, "Wide alt"),
+    (ALT_1_LAYOUT, "Alt 1"), (ALT_2_LAYOUT, "Alt 2"),
+];
+
+pub fn traditional_label(index: u8) -> &'static str {
+    TRADITIONAL_LAYOUTS.iter().find(|&&(id, _)| id == index).map_or("Wide", |&(_, label)| label)
+}
+
+pub fn restored_traditional(index: u8) -> u8 {
+    match index {
+        8 => ULTRA_COMPACT_LAYOUT, // Former Extra Compact.
+        0..=ALT_2_LAYOUT => index,
+        _ => 3,
+    }
+}
+
+pub fn traditional_mode(layout: u8) -> bool {
+    (TRADITIONAL..=TRADITIONAL + ALT_2_LAYOUT).contains(&layout)
+}
 pub fn view(s: &State) -> u8 {
     if s.vintage_2005 { s.mixer.vintage_layout } else { s.mixer.layout }
 }
 
 pub fn traditional(s: &State) -> bool {
-    (TRADITIONAL..TRADITIONAL + 8).contains(&view(s))
+    traditional_mode(view(s))
+}
+
+pub fn ultra_compact(s: &State) -> bool {
+    view(s) == TRADITIONAL + ULTRA_COMPACT_LAYOUT
 }
 pub fn set_layout(s: &mut State, layout: u8) {
     if s.vintage_2005 {
@@ -265,24 +408,118 @@ pub fn set_layout(s: &mut State, layout: u8) {
 
 pub(crate) fn set_regular_layout(s: &mut State, layout: u8) {
     let old = crate::views::mixer::strip_width(s);
-    s.mixer.layout=if layout==crate::rack_mixer::VIEW{layout}else if layout==COMPACT {TRADITIONAL} else if (TRADITIONAL..TRADITIONAL+8).contains(&layout) {layout} else {WIDE};
-    if (TRADITIONAL..TRADITIONAL + 8).contains(&s.mixer.layout) {
-        s.mixer.traditional_layout = s.mixer.layout - TRADITIONAL;
-    }
+    s.mixer.layout = if layout == crate::rack_mixer::VIEW {
+        layout
+    } else if layout == COMPACT || traditional_mode(layout) {
+        s.mixer.traditional_layout = restored_traditional(layout.saturating_sub(TRADITIONAL));
+        TRADITIONAL + s.mixer.traditional_layout
+    } else { WIDE };
     s.mixer_scroll*=crate::views::mixer::strip_width(s)/old;
 }
 
-/// Mixer state that is not project data.
-#[derive(Debug,Clone,PartialEq)]
-pub struct ChannelCopy {pub track:MixerTrack,pub names:HashMap<u8,String>}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SlotIcon { Plug, Wave, Envelope, Repeat, Note, Star }
+
+impl SlotIcon {
+    const CHOICES: [(Self, &'static str); 6] = [
+        (Self::Plug, "Plug-in"), (Self::Wave, "Wave"), (Self::Envelope, "Envelope"),
+        (Self::Repeat, "Repeat"), (Self::Note, "Note"), (Self::Star, "Star"),
+    ];
+
+    pub(crate) fn glyph(self) -> crate::icons::Icon {
+        use crate::icons::Icon;
+        match self {
+            Self::Plug => Icon::Plug, Self::Wave => Icon::Wave, Self::Envelope => Icon::Envelope,
+            Self::Repeat => Icon::Repeat, Self::Note => Icon::Note, Self::Star => Icon::Star,
+        }
+    }
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct SlotAppearance {
+    pub label: Option<String>,
+    pub color: Option<Rgb>,
+    pub icon: Option<SlotIcon>,
+}
+
+impl From<String> for SlotAppearance {
+    fn from(label: String) -> Self { Self { label: Some(label), ..Self::default() } }
+}
+
+impl From<&str> for SlotAppearance {
+    fn from(label: &str) -> Self { label.to_owned().into() }
+}
+
+#[derive(Debug,Clone,PartialEq,serde::Serialize,serde::Deserialize)]
+pub struct ChannelCopy {pub track:MixerTrack,pub names:HashMap<u8,SlotAppearance>,#[serde(default)]pub modulation:Vec<os_model::modulation::Plugin>}
+
+pub const TRACK_COPY_VISIBILITY: &str = "visible_mixer-track-copy-menu";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrackCopyMode {
+    Settings,
+    Plugins,
+    Routing,
+    SettingsPlugins,
+    SettingsRouting,
+    PluginsRouting,
+    All,
+}
+
+impl TrackCopyMode {
+    const ALL: [Self; 7] = [
+        Self::Settings, Self::Plugins, Self::Routing, Self::SettingsPlugins,
+        Self::SettingsRouting, Self::PluginsRouting, Self::All,
+    ];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Settings => "Track settings only",
+            Self::Plugins => "Plugin chain only",
+            Self::Routing => "Routing only",
+            Self::SettingsPlugins => "Track settings + plugins",
+            Self::SettingsRouting => "Track settings + routing",
+            Self::PluginsRouting => "Plugins + routing",
+            Self::All => "Track settings + plugins + routing",
+        }
+    }
+
+    fn settings(self) -> bool {
+        matches!(self, Self::Settings | Self::SettingsPlugins | Self::SettingsRouting | Self::All)
+    }
+
+    fn plugins(self) -> bool {
+        matches!(self, Self::Plugins | Self::SettingsPlugins | Self::PluginsRouting | Self::All)
+    }
+
+    fn routing(self) -> bool {
+        matches!(self, Self::Routing | Self::SettingsRouting | Self::PluginsRouting | Self::All)
+    }
+}
+
+#[derive(Clone, Debug)]
+struct TrackClipboard {
+    channel: ChannelCopy,
+    incoming: Vec<(u16, Option<f64>)>,
+    mode: TrackCopyMode,
+}
 
 pub struct MixerUi {
+    /// Tracks whose volume, pan, stereo width or send gain changed since the last playback tick.
+    pub(crate) level_edits: std::collections::BTreeSet<u16>,
     pub insertion_hover: Option<(u16,(f32,f32),std::time::Instant)>,
     pub insertion_ready: bool,
+    /// Collapsed separators in the current project view, keyed by stable track identity.
+    pub(crate) collapsed_sections: std::collections::BTreeSet<u64>,
+    pub(crate) section_motion: crate::smooth::Folds<u64>,
+    pub(crate) separator_arrow: SeparatorArrow,
     pub mini_eq: crate::mini_eq::View,
     pub slot_scroll: HashMap<u16,usize>,
     pub slots_shown: HashMap<u16,usize>,
-    pub clipboard: Option<ChannelCopy>,
+    clipboard: Option<TrackClipboard>,
+    pub slot_clipboard: Option<crate::plugin_picker::chains::Chain>,
     pub recording: crate::mixer_recording::Setup,
     /// Session-wide audition bypass; individual track/slot choices remain untouched.
     pub all_fx_bypassed: bool,
@@ -291,17 +528,20 @@ pub struct MixerUi {
     pub sel: Vec<u16>,
     pub layout: u8,
     pub traditional_layout: u8,
+    pub(crate) alt_modules: [crate::mixer_alt::Layout; 2],
+    pub(crate) meter_fader_balance: f32,
     pub full_size: u8,
     pub vintage_layout: u8,
     pub rack_width:f32,
     pub rack_comfortable:bool,
     pub rack_min_height:std::collections::BTreeMap<u16,f32>,
+    pub mapped_page:std::collections::BTreeMap<u16,usize>,
     pub rack_pages:std::collections::BTreeMap<u16,(usize,usize)>,
     pub rack_auto_width:std::collections::BTreeMap<u16,f32>,
     pub rack_errors:std::collections::BTreeMap<u16,String>,
     pub(crate) strip_edit: Option<crate::strip_layout::Edit>,
-    /// Slot names typed in the rename box (session only).
-    pub slot_names: HashMap<(u16, u8), String>,
+    /// Project-specific labels, colors and icons for occupied slots.
+    pub slot_appearance: HashMap<(u16, u8), SlotAppearance>,
     pub pending: Vec<FxReq>,
     /// Meter state per track (`meters::Meter`), fed by `feed_meters`.
     pub meters: Vec<crate::meters::Meter>,
@@ -318,8 +558,8 @@ pub struct MixerUi {
 
 impl Default for MixerUi {
     fn default() -> Self {
-        MixerUi { insertion_hover:None,insertion_ready:false,slot_scroll: HashMap::new(), slots_shown: HashMap::new(), mini_eq: Default::default(), clipboard:None, recording: Default::default(), all_fx_bypassed: false, peak_view: Default::default(), sel: Vec::new(), layout: WIDE, traditional_layout: 3, full_size: crate::prefs::text("mixer_full_size").and_then(|s|s.parse::<u8>().ok()).filter(|i|usize::from(*i)<FULL_SIZES.len()).unwrap_or(0), vintage_layout: if crate::settings_file::flag("vintage_full_mixer", false) { WIDE } else { TRADITIONAL }, rack_comfortable:crate::prefs::text("mixer_channel_strip_comfortable").as_deref()==Some("1"),rack_width:crate::prefs::text("mixer_channel_strip_width").and_then(|v|v.parse::<u16>().ok()).map_or(128.,|v|f32::from(v.clamp(96,320))),rack_min_height:Default::default(),rack_pages:Default::default(),rack_auto_width:Default::default(),rack_errors:Default::default(), strip_edit:None, slot_names: HashMap::new(), pending: Vec::new(), meters: Vec::new(),
-            meter_cfg: Default::default(), meter_at: None, solo: None, wheel_grab: None }
+        MixerUi { level_edits: Default::default(), insertion_hover:None,insertion_ready:false,collapsed_sections:Default::default(),section_motion:Default::default(),separator_arrow:SeparatorArrow::load(),slot_scroll: HashMap::new(), slots_shown: HashMap::new(), mini_eq: Default::default(), clipboard:None, recording: Default::default(), all_fx_bypassed: false, peak_view: Default::default(), sel: Vec::new(), layout: WIDE, traditional_layout: 3, meter_fader_balance: load_meter_fader_balance(), full_size: crate::prefs::text("mixer_full_size").and_then(|s|s.parse::<u8>().ok()).filter(|i|usize::from(*i)<FULL_SIZES.len()).unwrap_or(0), vintage_layout: if crate::settings_file::flag("vintage_full_mixer", false) { WIDE } else { TRADITIONAL }, rack_comfortable:crate::prefs::text("mixer_channel_strip_comfortable").as_deref()==Some("1"),rack_width:crate::prefs::text("mixer_channel_strip_width").and_then(|v|v.parse::<u16>().ok()).map_or(128.,|v|f32::from(v.clamp(96,320))),rack_min_height:Default::default(),mapped_page:Default::default(),rack_pages:Default::default(),rack_auto_width:Default::default(),rack_errors:Default::default(), strip_edit:None, slot_appearance: HashMap::new(), pending: Vec::new(), meters: Vec::new(),
+            alt_modules: crate::mixer_alt::load(), meter_cfg: Default::default(), meter_at: None, solo: None, wheel_grab: None, slot_clipboard: None }
     }
 }
 
@@ -375,7 +615,25 @@ pub fn receives(s: &State, n: u16) -> bool {
 /// The slot's shown name (renamed, else the plugin's name).
 pub fn slot_name(s: &State, t: u16, slot: u8) -> Option<String> {
     let p = track(s, t)?.slots.get(usize::from(slot))?.as_ref()?;
-    Some(s.mixer.slot_names.get(&(t, slot)).cloned().unwrap_or_else(|| crate::project_plugins::slot_title(p)))
+    Some(s.mixer.slot_appearance.get(&(t, slot)).and_then(|style| style.label.clone())
+        .unwrap_or_else(|| crate::project_plugins::slot_title(p)))
+}
+
+pub(crate) fn edit_slot_appearance(s: &mut State, key: (u16, u8), action: &'static str, edit: impl FnOnce(&mut SlotAppearance)) {
+    if locked(s, key.0) || slot_name(s, key.0, key.1).is_none() { return; }
+    let before = s.mixer.slot_appearance.get(&key).cloned();
+    let mut after = before.clone().unwrap_or_default();
+    edit(&mut after);
+    let after = (after != SlotAppearance::default()).then_some(after);
+    if before != after {
+        crate::history::record(s, action, crate::history::Snap::SlotAppearance(key, before));
+        restore_slot_appearance(s, key, after);
+    }
+}
+
+pub(crate) fn restore_slot_appearance(s: &mut State, key: (u16, u8), style: Option<SlotAppearance>) {
+    if let Some(style) = style { s.mixer.slot_appearance.insert(key, style); }
+    else { s.mixer.slot_appearance.remove(&key); }
 }
 
 pub(crate) const EFFECT_DRAG_VISIBILITY: &str = "visible_mixer-effect-drag";
@@ -423,9 +681,9 @@ pub(crate) fn rotate_effect_slots(s: &mut State, track: u16, slots: &[u8]) {
         strip.slot = map_slot(strip.slot);
     }
     let names: Vec<_> = slots.iter().filter_map(|&slot| {
-        s.mixer.slot_names.remove(&(track, slot)).map(|name| ((track, map_slot(slot)), name))
+        s.mixer.slot_appearance.remove(&(track, slot)).map(|name| ((track, map_slot(slot)), name))
     }).collect();
-    s.mixer.slot_names.extend(names);
+    s.mixer.slot_appearance.extend(names);
     let retarget = |id| {
         use os_model::target::{self, Target};
         match target::decode(id) {
@@ -439,6 +697,8 @@ pub(crate) fn rotate_effect_slots(s: &mut State, track: u16, slots: &[u8]) {
         for target in &mut automation.targets { *target = retarget(*target); }
     }
     for control in &mut s.project.init_controls { control.target = retarget(control.target); }
+    os_model::midi_patch::remap(&mut s.project.midi_links,|o|Some(match o {os_model::modulation::Owner::Effect(t,k) if t==track=>os_model::modulation::Owner::Effect(t,map_slot(k)),_=>o}));
+    for p in &mut s.project.plugin_modulation {if let os_model::modulation::Owner::Effect(t,k)=p.owner {if t==track {p.owner=os_model::modulation::Owner::Effect(t,map_slot(k));}}}
     for link in &mut s.project.peak_links { link.target = retarget(link.target); }
     for pattern in &mut s.project.patterns {
         for control in &mut pattern.controls { control.kind = retarget(control.kind); }
@@ -476,15 +736,18 @@ fn remove_question(n: usize) -> String {
 }
 
 /// Empties slot `k` of track `t` and drops its instance (the slot menu's Delete).
-fn clear_slot(s: &mut State, t: u16, k: u8) {
+pub(crate) fn clear_slot(s: &mut State, t: u16, k: u8) {
     crate::rack_mixer::detach(s,t,k);
     crate::peak_link::remove_slot(s,t,k);
+    let endpoint=os_model::modulation::Owner::Effect(t,k);
+    s.project.midi_links.retain(|l|l.to!=endpoint&&l.from!=os_model::midi_patch::Source::Plugin(endpoint));
+    s.project.plugin_modulation.retain(|p|p.owner!=os_model::modulation::Owner::Effect(t,k));
     if let Some(m) = track_mut(s, t) {
         m.slots[usize::from(k)] = None;
         m.slot_on[usize::from(k)] = true;
         m.slot_mix[usize::from(k)] = 1.0;
     }
-    s.mixer.slot_names.remove(&(t, k));
+    s.mixer.slot_appearance.remove(&(t, k));
     s.mixer.pending.push(FxReq::Delete { track: t, slot: k });
 }
 
@@ -595,6 +858,8 @@ pub fn select(s: &mut State, n: u16, ctrl: bool) {
     s.selected_mixer = n;
 }
 
+pub(crate) const FINE_DRAG: &str = "enabled_mixer-fine-drag";
+
 pub(crate) fn fader_group(s:&State,t:u16)->Vec<(u16,f64)> {
     let group=if selected(s).contains(&t){selected(s)}else{vec![t]};
     group.into_iter().filter(|&n| !locked(s, n))
@@ -607,7 +872,10 @@ pub(crate) fn move_faders(s:&mut State,group:&[(u16,f64)],leader:u16,start:f64,d
         let level=if track==leader || start==0. && value==0. {end}
             else if start==0. || end==start {value}
             else {(0.8*(10.*gain(value)*(gain(end)/gain(start))).ln_1p()/11f64.ln()).clamp(0.,1.)};
-        if let Some(m)=track_mut(s,track){m.volume=Some(level);}
+        if let Some(m) = track_mut(s, track) {
+            m.volume = Some(level);
+            s.mixer.level_edits.insert(track);
+        }
     }
     end
 }
@@ -639,7 +907,7 @@ fn group_structure_locked(s: &State, t: u16) -> bool {
         || t > 1 && track(s, t).is_some_and(|m| m.separator) && group_locked(s, t - 1)
 }
 
-fn group_shift_locked(s: &State, at: u16) -> bool {
+pub(crate) fn group_shift_locked(s: &State, at: u16) -> bool {
     (at..=inserts(s)).any(|t| group_structure_locked(s, t))
 }
 
@@ -676,7 +944,7 @@ pub fn locked_effect(s: &State, key: usize) -> bool {
 pub fn locked_knob(s: &State, id: crate::knobs::KnobId) -> bool {
     use crate::knobs::KnobId::*;
     match id {
-        MixPan(t) | MixSep(t) | SlotMix(t, _) | Eq(t, ..) | Strip(t, _) => locked(s, t),
+        MixPan(t) | MixSep(t) | SlotMix(t, _) | Eq(t, ..) | Strip(t, _) | ConsolePreamp(t) | StandardPreamp(t) => locked(s, t),
         Send(src, dst) => locked(s, src) || locked(s, dst),
         _ => false,
     }
@@ -685,8 +953,8 @@ pub fn locked_knob(s: &State, id: crate::knobs::KnobId) -> bool {
 fn locked_hit(s: &State, hit: MHit) -> bool {
     match hit {
         MHit::Led(t) | MHit::Polarity(t) | MHit::Swap(t) | MHit::Effects(t) | MHit::StripBypass(t)
-        | MHit::Disk(t) | MHit::Input(t) | MHit::HardwareOutput(t) | MHit::CompProfile(t) | MHit::TuneLearn(t)
-        | MHit::TunePower(t) | MHit::DriveType(t) | MHit::TrackSlot(t, _) => locked(s, t),
+        | MHit::Disk(t) | MHit::Input(t) | MHit::InputFormat(t) | MHit::GainField(t) | MHit::InsertList(t) | MHit::TrackSends(t) | MHit::TrackEq(t) | MHit::HardwareOutput(t) | MHit::CompProfile(t) | MHit::TameMode(t) | MHit::TuneLearn(t)
+        | MHit::TunePower(t) | MHit::DriveType(t) | MHit::ConsoleChannel(t) | MHit::MicPre(t) | MHit::TrackSlot(t, _) => locked(s, t),
         MHit::Route(dst) | MHit::Unroute(dst) => locked(s, dst) || locked(s, s.selected_mixer),
         MHit::SlotName(_) | MHit::SlotArrow(_) | MHit::SlotLed(_) | MHit::AddSlot | MHit::AttachedAddSlot(_) | MHit::DeleteExtraSlot
         | MHit::EqGraph | MHit::OpenEq | MHit::EqPosition | MHit::EqBypass => locked(s, s.selected_mixer),
@@ -739,6 +1007,9 @@ pub(crate) fn close_locked_editors(app: &mut App) {
 
 /// Left click (or press) on a mixer control.
 pub fn hit(app: &mut App, h: MHit) -> Option<String> {
+    if matches!(h, MHit::Add | MHit::InsertBefore(_) | MHit::AddAfter) && app.audio_rec.is_some() && crate::attached_mixer::mirror_structure(&app.state) {
+        return Some("Stop recording before inserting linked tracks".into());
+    }
     if h==MHit::AttachedInspector{crate::workspace_visibility::toggle(crate::attached_mixer::VISIBILITY);app.invalidate();return None;}
     if let MHit::AttachedPiano(row)=h{return crate::attached_mixer::piano(app,row,false);}
     if let MHit::PlaylistInstrument(row)=h{return crate::playlist_tracks::open_instrument(app,row);}
@@ -748,10 +1019,24 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
     if h == MHit::MixAssistant { crate::mix_assistant::open(app); return None; }
     if h==MHit::AttachPlaylist {crate::attached_mixer::toggle(app);return None;}
     if let MHit::Lock(t) = h { return toggle_lock(app, t); }
+    if let MHit::SectionCollapse(n) = h {
+        let max = app.bar(crate::app::Scroll::MixerX).map(|bar| bar.max);
+        crate::views::mixer::toggle_section(&mut app.state, n, max);
+        app.invalidate();
+        return None;
+    }
     if locked_hit(&app.state, h) { return Some(LOCK_MESSAGE.into()); }
+    if let MHit::TrackEq(n) = h {
+        select(&mut app.state, n, false);
+        crate::mini_eq::open(app);
+        return None;
+    }
     if let MHit::Led(n)=h && app.alt {
         solo_with(&mut app.state,n,true);
         return None;
+    }
+    if matches!(h, MHit::InputFormat(_)) && app.audio_rec.is_some() {
+        return Some("Stop recording before changing the channel input format".into());
     }
     if h==MHit::MasterAssistant {crate::master_assistant::open(app,false);return None;}
     if h==MHit::MasterAssistantToggle {crate::master_assistant::open(app,true);return None;}
@@ -759,7 +1044,9 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
     if h==MHit::HeadphonesToggle {crate::headphones::toggle(app);return None;}
     if let MHit::Jump(_, section) = h {
         if let Some(n) = section.target(&app.state) {
-            app.scroll_set(crate::app::Scroll::MixerX, crate::views::mixer::channel_offset(&app.state,n));
+            if !crate::views::mixer::mixer_track_docked(&app.state, n) {
+                app.scroll_set(crate::app::Scroll::MixerX, crate::views::mixer::channel_offset(&app.state,n));
+            }
             app.invalidate();
         }
         return None;
@@ -769,14 +1056,40 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
     let at = app.mouse;
     let s = &mut app.state;
     match h {
-        MHit::AttachedLayout=>{let n=s.selected_mixer;let items=["Standard","Custom strip","Vox strip"].into_iter().enumerate().map(|(i,label)|PItem::new(label,Cmd::Mixer(MCmd::ChannelLayout(n,i as u8))).mark(Mark::Radio(track(s,n).is_some_and(|m|m.channel_layout==i as u8)))).collect();s.playlist.popup=Some(Popup{x:at.0,y:at.1+12.,items,sub:None,scroll:[0;2],cascade:vec![]});None},
+        MHit::AeroDetails => {
+            if s.fl_aero {
+                crate::settings_file::set_flag(AERO_DETAILS, !crate::settings_file::flag(AERO_DETAILS, false));
+                s.cables.borrow_mut().clear();
+            }
+            None
+        }
+        MHit::AnalogConsole => {
+            if crate::workspace_visibility::shown(crate::analog_console::VISIBILITY) {
+                let items = crate::analog_console::menu(s);
+                s.playlist.popup = Some(Popup { x: at.0, y: at.1 + 8.0, items, sub: None, scroll: [0; 2], cascade: Vec::new() });
+            }
+            None
+        }
+        MHit::AttachedLayout=>{let n=s.selected_mixer;let items=channel_layout_items(s,n,["Standard","Custom strip","Vox strip"]);s.playlist.popup=Some(Popup{x:at.0,y:at.1+12.,items,sub:None,scroll:[0;2],cascade:vec![]});None},
         MHit::PlaylistInstrument(_) | MHit::PlaylistInstruments(_) | MHit::AttachedSendLabel(_) | MHit::AttachedInspector | MHit::AttachedPiano(_) | MHit::AttachPlaylist | MHit::MixAssistant | MHit::AttachedRecord(_) | MHit::AttachedSlot(..) | MHit::AttachedSlotScroll(_)=>None,
         MHit::AttachedSelect(n)=>{select(s,n,false);None},
         MHit::AttachedChannels=>{
             let items=(0..=inserts(s)).filter(|n|track(s,*n).is_some_and(|m|!m.clip_fx)).map(|n|PItem::new(format!("{n}  {}",name(s,n)),Cmd::Mixer(MCmd::AttachedSelect(n))).mark(Mark::Radio(n==s.selected_mixer))).collect();
             s.playlist.popup=Some(Popup{x:at.0,y:at.1,items,sub:None,scroll:[0;2],cascade:vec![]});None
         },
-        MHit::AttachedRouting=>{
+        MHit::TrackEq(_) => None,
+        MHit::TrackReceives(n) => {
+            let mut items = vec![PItem::head(format!("Receives on {}", name(s,n)))];
+            items.extend(inputs(s,n).into_iter().map(|source| {
+                let label = if send(s,source,n) == Some(0.0) { format!("{} · Sidechain",name(s,source)) } else { name(s,source) };
+                PItem::new(label, Cmd::Mixer(MCmd::AttachedSelect(source)))
+            }));
+            if items.len() == 1 { items.push(PItem::new("No receives",Cmd::Nothing).off()); }
+            s.playlist.popup = Some(Popup{x:at.0,y:at.1,items,sub:None,scroll:[0;2],cascade:vec![]});
+            None
+        },
+        MHit::AttachedRouting | MHit::TrackSends(_) => {
+            if let MHit::TrackSends(n) = h { select(s, n, false); }
             let n=s.selected_mixer;
             let items=(0..=inserts(s)).filter(|d|*d!=n && track(s,*d).is_some_and(|m|!m.clip_fx)).map(|dst|PItem::sub(name(s,dst),vec![
                 PItem::new("Send to this channel",Cmd::Mixer(MCmd::Route{dst,only:false,side:false})).mark(Mark::Check(send(s,n,dst).is_some())),
@@ -807,9 +1120,13 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             if m.is_vocal(){m.tune_learn=if m.tune_learn!=0{0}else{REQUEST.fetch_add(1,std::sync::atomic::Ordering::Relaxed).max(1)};changed(s);}
             None
         },
-        MHit::Jump(..)=>None,
+        MHit::Jump(..) | MHit::SectionCollapse(_) | MHit::SectionMenu(_) => None,
         MHit::Strip(n) | MHit::InsertBoundary(n) => {
             if !ctrl&&is_selected(s,n){s.mixer.sel=selected(s);s.selected_mixer=n;}else{select(s,n,ctrl);}
+            None
+        }
+        MHit::SoloSelection => {
+            solo(s, s.selected_mixer);
             None
         }
         MHit::Led(n) => {
@@ -834,10 +1151,33 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             None
         }
         MHit::Route(dst) => route(s, dst, ctrl, shift),
+        MHit::ConsoleChannel(n) => {
+            let mut items = crate::analog_console::capture_submenus(s, n);
+            if items.len() == 1 { items = items.remove(0).children; }
+            if !items.is_empty() {
+                s.playlist.popup = Some(Popup { x: at.0, y: at.1, items, sub: None, scroll: [0; 2], cascade: Vec::new() });
+            }
+            None
+        }
+        MHit::MicPre(n) => {
+            if crate::analog_console::preamp_visible() {
+                let items = crate::analog_console::capture_menu(s, n, crate::analog_console::CaptureKind::MicPre);
+                s.playlist.popup = Some(Popup { x: at.0, y: at.1, items, sub: None, scroll: [0; 2], cascade: Vec::new() });
+            }
+            None
+        }
         MHit::DriveType(n) => {
             let now=track(s,n)?.strip[6];
             let items=os_dsp::channel_strip::DRIVE_TYPES.iter().enumerate().map(|(i,p)|PItem::new(*p,Cmd::Mixer(MCmd::DriveType(n,i as u8))).mark(Mark::Radio(now==i as u16))).collect();
             s.playlist.popup=Some(Popup{x:at.0,y:at.1,items,sub:None,scroll:[0;2], cascade: Vec::new()});
+            None
+        }
+        MHit::TameMode(n) => {
+            let current = track(s, n)?.tame_hard;
+            let items = [("Soft", false), ("Hard", true)].into_iter().map(|(label, hard)| {
+                PItem::new(label, Cmd::Mixer(MCmd::TameMode(n, hard))).mark(Mark::Radio(hard == current))
+            }).collect();
+            s.playlist.popup = Some(Popup { x: at.0, y: at.1, items, sub: None, scroll: [0; 2], cascade: Vec::new() });
             None
         }
         MHit::CompProfile(n) => {
@@ -888,19 +1228,17 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             Some(format!("{} no longer sends to {}", name(s, cur), name(s, dst)))
         }
         MHit::Add => {
-            let n = add_undoable_track(s, None);
-            Some(format!("Added {}", name(s, n)))
+            Some(add_undoable_track(s, None).map(|n| format!("Added {}", name(s,n))).unwrap_or_else(|e| e))
         }
         MHit::InsertBefore(n) => {
+            if !crate::views::mixer::can_insert_before(s, n) { return None; }
             if group_shift_locked(s, n) { return Some(LOCK_MESSAGE.into()); }
             if s.rec.audio {return Some("Stop the take before inserting mixer tracks".into());}
-            let n=add_undoable_track(s,Some(n));
-            Some(format!("Added {}",name(s,n)))
+            Some(add_undoable_track(s,Some(n)).map(|n| format!("Added {}",name(s,n))).unwrap_or_else(|e| e))
         }
         MHit::AddAfter => {
             if group_shift_locked(s, s.selected_mixer + 1) { return Some(LOCK_MESSAGE.into()); }
-            let n = add_undoable_track(s, Some(s.selected_mixer + 1));
-            Some(format!("Added {}", name(s, n)))
+            Some(add_undoable_track(s, Some(s.selected_mixer + 1)).map(|n| format!("Added {}", name(s,n))).unwrap_or_else(|e| e))
         }
         MHit::Options => {
             s.playlist.popup = Some(options_menu(s, at.0, at.1 + 10.0));
@@ -930,6 +1268,30 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
                 *scroll = (*scroll).min(count - 10);
                 s.mixer.wheel_grab = None;
             }
+            None
+        }
+        MHit::InputFormat(t) => {
+            let previous = track(s, t)?.mono_input;
+            crate::history::record(s, "Mixer input format", crate::history::Snap::MixerInputFormat(t, previous));
+            track_mut(s, t)?.mono_input = !previous;
+            changed(s);
+            None
+        }
+        MHit::InsertList(t) => {
+            select(s, t, false);
+            let items = user_slots(s, t).filter_map(|k| {
+                let name = slot_name(s, t, k)?;
+                Some(PItem::new(name, Cmd::Mixer(MCmd::SlotView(k))))
+            }).collect();
+            s.playlist.popup = Some(Popup { x: at.0, y: at.1, items, sub: None, scroll: [0; 2], cascade: Vec::new() });
+            None
+        }
+        MHit::GainField(t) => {
+            crate::typein::open(s, crate::typein::Target::Fader(t), at);
+            None
+        }
+        MHit::ClearPeaks => {
+            for meter in &mut s.mixer.meters { meter.maximum = crate::meters::SILENT; }
             None
         }
         MHit::TrackSlot(t,i) => {
@@ -984,7 +1346,33 @@ pub fn eq_graph_hint(s: &State, g: os_ui::Rect, x: f32) -> String {
 
 
 /// Right click on a mixer control. Returns false when it is not handled here (knob menus).
+pub(crate) const HEADER_APPEARANCE_VISIBILITY: &str = "visible_mixer-button-appearance";
+pub(crate) mod meter_appearance;
+
+pub(crate) const CONSOLE_ACTIVITY_VISIBILITY: &str = "visible_mixer-summing-activity";
+
+pub(crate) fn header_appearance(hit: MHit) -> Option<&'static crate::prefs::Combo> {
+    use crate::prefs::{MIXER_PLAYLIST_BUTTON, MIXER_ASSISTANT_BUTTON, MIXER_CONSOLE_BUTTON};
+    match hit {
+        MHit::AttachPlaylist => Some(&MIXER_PLAYLIST_BUTTON),
+        MHit::MixAssistant => Some(&MIXER_ASSISTANT_BUTTON),
+        MHit::AnalogConsole => Some(&MIXER_CONSOLE_BUTTON),
+        _ => None,
+    }
+}
+
 pub fn right(app: &mut App, h: MHit) -> bool {
+    if matches!(h, MHit::ConsoleChannel(_) | MHit::MicPre(_)) {
+        app.state.message = hit(app, h);
+        app.invalidate();
+        return true;
+    }
+    if let Some(style) = header_appearance(h)
+        && crate::workspace_visibility::shown(HEADER_APPEARANCE_VISIBILITY)
+    {
+        app.pref_menu(style.label, app.mouse.0, app.mouse.1);
+        return true;
+    }
     if let MHit::AttachedRecord(row)=h{app.state.message=crate::playlist_tracks::input_menu(app,row);return true;}
     if let MHit::PlaylistInstrument(row)|MHit::PlaylistInstruments(row)=h{app.state.message=crate::playlist_tracks::instrument_menu(app,row);return true;}
     if h == MHit::AttachedInspector {
@@ -1006,6 +1394,24 @@ pub fn right(app: &mut App, h: MHit) -> bool {
     let at = app.mouse;
     let s = &mut app.state;
     match h {
+        MHit::SectionCollapse(n) | MHit::SectionMenu(n) | MHit::InsertBoundary(n) | MHit::InsertBefore(n)
+            if has_separator(s, n) =>
+        {
+            let mut items = vec![PItem::new("Rename separator...", Cmd::Mixer(MCmd::RenameSeparator(n)))];
+            items.extend(crate::advanced_theme::Target::Separator.item(s));
+            if !s.vintage_2005 && crate::workspace_visibility::shown(SEPARATOR_ARROW_VISIBILITY) {
+                let choices = SeparatorArrow::ALL.into_iter().map(|style| {
+                    PItem::new(style.label(), Cmd::Mixer(MCmd::SeparatorArrow(style)))
+                        .mark(Mark::Radio(s.mixer.separator_arrow == style))
+                }).collect();
+                items.push(PItem::sub("Separator arrow style", choices));
+            }
+            s.playlist.popup = Some(Popup {
+                x: at.0, y: at.1,
+                items,
+                sub: None, scroll: [0; 2], cascade: Vec::new(),
+            });
+        }
         MHit::TuneLearn(n)=>s.playlist.popup=Some(tune_menu(s,n,at.0,at.1,false)),
         MHit::Input(t)|MHit::Disk(t)=>s.playlist.popup=Some(crate::mixer_recording::input_menu(s,t,at.0,at.1+10.)),
         MHit::HardwareOutput(t) => s.playlist.popup = Some(hardware_output_menu(s, t, at, crate::device::current_output())),
@@ -1102,7 +1508,7 @@ pub fn slot_wheel(app: &mut App, slot: u8, notches: i32) {
     app.state.mixer.wheel_grab = Some((t, slot, at));
 }
 
-fn start_rename(s: &mut State, n: u16, at: (f32, f32)) {
+pub(crate) fn start_rename(s: &mut State, n: u16, at: (f32, f32)) {
     if locked(s, n) {
         s.message = Some(LOCK_MESSAGE.into());
     } else {
@@ -1116,15 +1522,45 @@ pub(crate) fn rename_track(s: &mut State, n: u16, text: &str) {
     let default = if n == 0 { "Master".to_owned() } else { format!("Insert {n}") };
     let text = text.trim();
     let name = (!text.is_empty() && text != default).then(|| text.to_owned());
+    if n > 0 {
+        let row = if crate::attached_mixer::active(s) {
+            crate::attached_mixer::lane(s, n).filter(|&r| crate::playlist_links::name_output(s, r) == Some(n))
+        } else {
+            let count = crate::playlist::track_count(s);
+            [s.playlist.track, n - 1].into_iter().chain(0..count)
+                .find(|&r| r < count && crate::playlist_links::name_output(s, r) == Some(n))
+        };
+        if let Some(row) = row { return crate::playlist_links::rename_pair(s, row, n, name); }
+    }
     if track.name == name { return; }
     let old_name = track.name.clone();
     crate::history::record(s, "Rename mixer track", crate::history::Snap::TrackName(n, old_name));
     if let Some(track) = track_mut(s, n) { track.name = name; }
 }
 
+pub(crate) fn section_label(s: &State, n: u16) -> &str {
+    track(s, n).and_then(|track| track.separator_name.as_deref()).unwrap_or_default()
+}
+
+pub(crate) fn rename_separator(s: &mut State, n: u16, text: &str) {
+    if locked(s, n) || !has_separator(s, n) { return; }
+    let Some(track) = track(s, n) else { return };
+    let text = text.trim();
+    let name = (!text.is_empty()).then(|| text.to_owned());
+    if track.separator_name == name { return; }
+    let before = crate::history::Snap::MixerSeparator(n, track.separator, track.separator_name.clone());
+    crate::history::record(s, "Rename mixer separator", before);
+    if let Some(track) = track_mut(s, n) {
+        track.separator = true;
+        track.separator_name = name;
+    }
+    changed(s);
+}
+
 pub(crate) fn set_track_color(s: &mut State, n: u16, color: Option<Rgb>) {
     let tracks = targets(s, n);
     if tracks.iter().any(|&t| locked(s, t)) { return; }
+    if let Some(color) = color { crate::rename::remember_color(color); }
     let changes: Vec<_> = tracks.into_iter().filter_map(|t| {
         let old = track(s, t)?.color;
         (old != color).then_some((t, old))
@@ -1185,7 +1621,7 @@ pub fn audible(s: &State, n: u16) -> bool {
 }
 
 /// The tracks on besides the master are exactly `keep`.
-fn audible_set(s: &State, keep: &[u16]) -> bool {
+pub(crate) fn audible_set(s: &State, keep: &[u16]) -> bool {
     s.project.mixer.iter().all(|m| m.index == 0 || keep.contains(&m.index) == audible(s, m.index))
 }
 
@@ -1269,6 +1705,7 @@ pub fn route_channels(s: &mut State, dst: u16, spread: bool) -> Option<String> {
 /// move to the lowest insert no channel uses (a new track when none is free); the track is named after the channel
 /// and becomes the current one.
 pub fn route_free(s: &mut State, rows: &[usize]) -> Option<String> {
+    let before = crate::mixer_presets::Snapshot::now(s);
     let mut last = None;
     for &r in rows {
         let Some(cur) = s.project.channels.get(r).map(|c| c.mixer_track) else { continue };
@@ -1287,6 +1724,7 @@ pub fn route_free(s: &mut State, rows: &[usize]) -> Option<String> {
         last = Some((r, t));
     }
     let (r, t) = last?;
+    crate::history::record(s, "Assign free mixer tracks", crate::history::Snap::MixerState(Box::new(before)));
     s.mixer.sel.clear();
     s.selected_mixer = t;
     changed(s);
@@ -1319,10 +1757,23 @@ fn select_linked(s: &mut State, n: u16, down: bool) -> Option<String> {
 pub fn trim_list(s: &State, non_empty: bool) -> Vec<u16> {
     let n = inserts(s);
     let last_protected = (1..=n).rev().find(|&t| group_structure_locked(s, t)).unwrap_or(0);
+    // An insert can have no audio of its own while its paired lane holds patterns routed elsewhere.
+    let mut used_lanes = std::collections::BTreeSet::new();
+    if crate::attached_mixer::mirror_structure(s) {
+        let p = crate::attached_mixer::projection(s);
+        let occupied = crate::playlist::clips(s).iter().map(|clip| clip.track)
+            .chain(p.order[..p.lane_count].iter().copied().filter(|&row| {
+                crate::playlist::track_info(s,row).is_some_and(|t| t.name.is_some() || t.color.is_some()
+                    || t.locked || t.frozen.is_some() || t.grouped || t.folder
+                    || t.comp.is_some() || t.mode != os_model::PlaylistTrackMode::Legacy)
+            }));
+        used_lanes.extend(occupied.filter_map(|row| p.owners.get(usize::from(row)).copied().flatten()));
+    }
     let mut gone: Vec<u16> = (last_protected + 1..=n)
+        .filter(|t| !used_lanes.contains(t))
         .filter(|&t| !s.project.channels.iter().any(|c| c.mixer_track == t))
         .filter(|&t| track(s, t).is_none_or(|m| {
-            m.hardware_output.is_none() && (non_empty || m.slots.iter().all(Option::is_none))
+            m.hardware_output.is_none() && m.input_delays.is_empty() && (non_empty || m.slots.iter().all(Option::is_none))
         }))
         .collect();
     loop {
@@ -1375,13 +1826,18 @@ pub fn route(s: &mut State, dst: u16, only: bool, side: bool) -> Option<String> 
 }
 
 /// Appends a track (`at` = None) or inserts one before `at`, shifting the later ones; selects it. Returns its number.
-fn add_undoable_track(s:&mut State,at:Option<u16>)->u16 {
+fn add_undoable_track(s:&mut State,at:Option<u16>)->Result<u16, String> {
+    if crate::attached_mixer::mirror_structure(s) {
+        if s.rec.recording() || !s.mixer.recording.live.is_empty() { return Err("Stop recording before inserting linked tracks".into()); }
+        let n = at.unwrap_or_else(|| inserts(s) + 1);
+        return crate::attached_mixer::insert_pairs(s, n, 1, None);
+    }
     let previous=s.selected_mixer;
     let selection=s.mixer.sel.clone();
     let n=add_track(s,at);
     crate::history::record(s,"Insert mixer track",crate::history::Snap::MixerInsert{n,count:1,remove:true,previous,selection});
     s.mixer.insertion_hover=None;s.mixer.insertion_ready=false;
-    n
+    Ok(n)
 }
 
 pub(crate) const INSERT_MULTIPLE_VISIBILITY: &str = "visible_mixer-insert-multiple";
@@ -1416,6 +1872,30 @@ fn insert_capacity(app: &App, after: u16) -> Result<u16, String> {
     Ok(max)
 }
 
+pub(crate) fn insert_after_for_action(app: &mut App) -> Result<(), String> {
+    let after = app.state.selected_mixer;
+    insert_capacity(app, after)?;
+    add_undoable_track(&mut app.state, Some(after + 1))?;
+    Ok(())
+}
+
+pub(crate) fn sidechain_for_action(s: &mut State, from: u16, to: u16) -> Result<(), String> {
+    if from == 0 || from == to || track(s, from).is_none() || track(s, to).is_none() {
+        return Err("Select a source insert before starting, then add a destination insert.".into());
+    }
+    if locked(s, from) || locked(s, to) { return Err(LOCK_MESSAGE.into()); }
+    if makes_loop(s, from, to) { return Err("The sidechain would create a routing loop.".into()); }
+    let before = crate::history::Snap::mixer_routes(s, from).ok_or("Source insert is unavailable")?;
+    let selection = std::mem::take(&mut s.mixer.sel);
+    s.selected_mixer = from;
+    let error = route(s, to, false, true);
+    s.selected_mixer = to;
+    s.mixer.sel = selection;
+    if let Some(error) = error { return Err(error); }
+    crate::history::record(s, "Add Mixer sidechain", before);
+    Ok(())
+}
+
 fn ask_insert_tracks(app: &mut App, after: u16) -> Option<String> {
     let max = match insert_capacity(app, after) {
         Ok(max) => max,
@@ -1440,6 +1920,13 @@ pub(crate) fn confirm_insert_tracks(app: &mut App, after: u16, count: u16) {
     let s = &mut app.state;
     let previous = s.selected_mixer;
     let selection = s.mixer.sel.clone();
+    if crate::attached_mixer::mirror_structure(s) {
+        match crate::attached_mixer::insert_pairs(s, after + 1, count, None) {
+            Ok(_) => app.say(format!("Inserted {count} linked tracks")), Err(message) => app.say(message),
+        }
+        app.invalidate();
+        return;
+    }
     let n = insert_tracks(s, Some(after + 1), count);
     crate::history::record(s, "Insert mixer tracks", crate::history::Snap::MixerInsert {
         n, count, remove: true, previous, selection,
@@ -1459,7 +1946,7 @@ pub(crate) fn undo_insert(s: &mut State, n: u16, count: u16) {
             s.mixer.pending.push(FxReq::Delete { track, slot });
         }
     }
-    s.mixer.slot_names.retain(|(t, _), _| !(n..end).contains(t));
+    s.mixer.slot_appearance.retain(|(t, _), _| !(n..end).contains(t));
     let shift = |t| if (end..len).contains(&t) { t - count } else { t };
     renumber(s, &shift, end, len, n..end);
     s.project.mixer.truncate(usize::from(len - count));
@@ -1501,12 +1988,19 @@ pub(crate) fn insert_tracks(s: &mut State, at: Option<u16>, count: u16) -> u16 {
 
 /// Renumbers the touched range, excluding removed tracks from sidechain destinations.
 fn renumber(s: &mut State, m: &dyn Fn(u16) -> u16, from: u16, to: u16, removed: std::ops::Range<u16>) {
+    os_model::midi_patch::remap(&mut s.project.midi_links,|o|match o{os_model::modulation::Owner::Effect(t,k)=>(!removed.contains(&t)).then(||os_model::modulation::Owner::Effect(m(t),k)),_=>Some(o)});
+    s.project.plugin_modulation.retain_mut(|p|match p.owner {os_model::modulation::Owner::Effect(t,k)=>if removed.contains(&t){false}else{p.owner=os_model::modulation::Owner::Effect(m(t),k);true},_=>true});
     s.mixer.recording.inputs=std::mem::take(&mut s.mixer.recording.inputs).into_iter().filter(|(t,_)|!removed.contains(t)).map(|(t,i)|(m(t),i)).collect();
     s.mixer.recording.armed=s.mixer.recording.armed.iter().copied().filter(|t|!removed.contains(t)).map(m).collect();
     if let Some(c)=&mut s.mixer.clipboard {
-        c.track.index=m(c.track.index);
-        for r in &mut c.track.routes {*r=m(*r);}
-        for (r,_) in &mut c.track.send_levels {*r=m(*r);}
+        c.channel.track.index=m(c.channel.track.index);
+        c.channel.track.routes.retain(|t| !removed.contains(t));
+        c.channel.track.send_levels.retain(|(t, _)| !removed.contains(t));
+        c.incoming.retain(|(t, _)| !removed.contains(t));
+        for r in &mut c.channel.track.routes {*r=m(*r);}
+        for (r,_) in &mut c.channel.track.send_levels {*r=m(*r);}
+        for (r,_) in &mut c.incoming {*r=m(*r);}
+        c.incoming.sort_unstable_by_key(|&(t, _)| t);
     }
     let retarget=|id:u32| {
         use os_model::target::{self as t,Target::*};
@@ -1573,7 +2067,7 @@ fn renumber(s: &mut State, m: &dyn Fn(u16) -> u16, from: u16, to: u16, removed: 
     }
     s.selected_mixer = m(s.selected_mixer);
     s.mixer.sel = s.mixer.sel.iter().map(|&t| m(t)).collect();
-    s.mixer.slot_names = std::mem::take(&mut s.mixer.slot_names).into_iter().map(|((t, k), v)| ((m(t), k), v)).collect();
+    s.mixer.slot_appearance = std::mem::take(&mut s.mixer.slot_appearance).into_iter().map(|((t, k), v)| ((m(t), k), v)).collect();
     let mut map = Vec::new();
     for t in &old {
         for k in 0..64u8 {
@@ -1704,7 +2198,7 @@ pub(crate) fn reset_tracks(app: &mut App, tracks: &[u16]) -> Option<String> {
         return Some(error);
     }
     let s = &mut app.state;
-    let mut snaps = vec![Snap::PeakLinks(s.project.peak_links.clone())];
+    let mut snaps = vec![Snap::MidiLinks(s.project.midi_links.clone()),Snap::PeakLinks(s.project.peak_links.clone())];
     for &t in tracks {
         let mut old = channel_copy(s, t)?;
         old.track = saved.mixer.iter().find(|m| m.index == t)?.clone();
@@ -1763,8 +2257,46 @@ fn group_lock_item(s: &State, n: u16) -> Option<PItem> {
     ))
 }
 
+pub const MIXER_DOCK_VISIBILITY: &str = "visible_mixer-docking";
+
+pub(crate) fn supports_docking(s: &State) -> bool {
+    !s.vintage_2005 && (traditional(s) || view(s) == WIDE)
+}
+
+fn dock_targets(s: &State, n: u16) -> Vec<u16> {
+    let last = inserts(s);
+    targets(s, n).into_iter().filter(|&t| t > 0 && t <= last && track(s, t).is_some()).collect()
+}
+
 pub(crate) fn default_track_menu(s: &State, n: u16, x: f32, y: f32) -> Popup {
     let mut items = vec![PItem::head(format!("Mixer track ({})", name(s, n)))];
+    if n > 0 && n <= inserts(s) && supports_docking(s)
+        && crate::workspace_visibility::shown(MIXER_DOCK_VISIBILITY)
+        && track(s, n).is_some()
+    {
+        use os_model::MixerDock;
+        let tracks = dock_targets(s, n);
+        let editable = tracks.iter().all(|&t| !locked(s, t));
+        let entries = [("Left", Some(MixerDock::Left)), ("Right", Some(MixerDock::Right)), ("Undocked", None)];
+        items.push(PItem::sub("Dock to", entries.into_iter().map(|(label, side)| {
+            let active = tracks.iter().all(|&t| track(s, t).is_some_and(|m| m.dock == side));
+            let item = PItem::new(label, Cmd::Mixer(MCmd::Dock(n, side))).mark(Mark::Radio(active));
+            if editable { item } else { item.off() }
+        }).collect()));
+    }
+    if let Some(item)=crate::channel_icons::menu(s,crate::channel_icons::Target::Mixer(n)){items.push(item);}
+    if crate::workspace_visibility::shown(TRACK_COPY_VISIBILITY) {
+        let mut copy = vec![PItem::head("Click to copy or drag to a track")];
+        copy.extend(TrackCopyMode::ALL.map(|mode| {
+            let item = PItem::new(mode.label(), Cmd::Mixer(MCmd::CopyTrack(n, mode)));
+            if n == 0 && mode.routing() { item.off() } else { item }
+        }));
+        items.push(PItem::sub("Copy", copy));
+        if let Some(copied) = &s.mixer.clipboard {
+            let item = PItem::new("Paste", Cmd::Mixer(MCmd::PasteTrack(n))).key("Ctrl+V");
+            items.push(if validate_paste_targets(s, &targets(s, n), copied.mode).is_err() { item.off() } else { item });
+        }
+    }
     let lock_visible = crate::workspace_visibility::shown("visible_mixer-channel-lock");
     if individually_locked(s, n) || lock_visible {
         items.push(channel_lock_item(s, n));
@@ -1782,36 +2314,47 @@ fn track_items(s: &State, n: u16) -> Vec<PItem> {
     let mut colors: Vec<PItem> = vec![PItem::new("Default", mx(MCmd::Color(n, None)))];
     colors.extend(COLORS.iter().map(|&(l, c)| PItem::new(l, mx(MCmd::Color(n, Some(Rgb::new((c >> 16) as u8, (c >> 8) as u8, c as u8)))))));
     colors.push(PItem::new("Custom color...", mx(MCmd::CustomColor(n))));
-    let mut items = Vec::new();
-    if crate::workspace_visibility::shown(INSERT_MULTIPLE_VISIBILITY) {
-        items.push(PItem::new("Insert Multiple Tracks", mx(MCmd::InsertMultiple(n))));
-    }
-    items.extend([
+    let mut items = vec![
         PItem::new("Rename...", mx(MCmd::Rename(n))).key("F2"),
-        PItem::new("Save effect chain…", mx(MCmd::SaveEffectChain(n))),
+        PItem::new(if targets(s,n).len()>1{"Solo selected tracks"}else{"Solo"},mx(MCmd::Solo(n))),
+    ];
+    let presets = crate::mixer_presets::items(crate::mixer_presets::Scope::Track(n));
+    if !presets.is_empty() { items.push(PItem::menu_group("Track presets", presets)); }
+    items.push(PItem::menu_group("Appearance", vec![
         PItem::sub("Change color...", colors),
         PItem::new("Random color", mx(MCmd::RandomColor(n))),
-        PItem::not_yet("Change icon..."),
-        PItem::sep(),
-        PItem::new(if targets(s,n).len()>1{"Solo selected tracks"}else{"Solo"},mx(MCmd::Solo(n))),
+        PItem::new("Separator", mx(MCmd::Separator(n))).mark(Mark::Check(has_separator(s, n))),
+    ]));
+    let mut strip = vec![
+        PItem::sub("Channel Strip mixer", crate::rack_mixer::menu(s,n)),
+        PItem::sub("Channel layout", channel_layout_items(s, n, ["Standard (FL-style)", "Custom strip", "Vox (Custom + DS)"])),
+    ];
+    if crate::workspace_visibility::shown(crate::analog_console::VISIBILITY) {
+        strip.extend(crate::analog_console::channel_menu(s, n));
+        strip.extend(crate::analog_console::capture_submenus(s, n));
+    }
+    items.push(PItem::menu_group("Channel strip and console", strip));
+
+    let mut effects = vec![PItem::new("Save effect chain…", mx(MCmd::SaveEffectChain(n)))];
+    if crate::workspace_visibility::shown(crate::ara::capture::VISIBILITY) {
+        effects.push(PItem::new("Analyze Mixer output in ARA…", mx(MCmd::MixerAra(n))));
+    }
+    items.push(PItem::menu_group("Effects", effects));
+
+    let mut manage = Vec::new();
+    if crate::workspace_visibility::shown(INSERT_MULTIPLE_VISIBILITY) {
+        manage.push(PItem::new("Insert Multiple Tracks", mx(MCmd::InsertMultiple(n))));
+    }
+    manage.extend([
         PItem::new("Reset selected track(s) to default", mx(MCmd::Reset(n))),
         PItem::new("Reset selected track(s) routing", mx(MCmd::ResetRouting(n))),
         {
-            let item=PItem::new("Delete selected insert(s)",mx(MCmd::Delete(n))).key("Delete");
+            let label = if crate::attached_mixer::mirror_structure(s) { "Delete selected inserts and linked tracks" } else { "Delete selected insert(s)" };
+            let item=PItem::new(label,mx(MCmd::Delete(n))).key("Delete");
             if targets(s,n).iter().any(|&t|t>0 && t<=inserts(s)){item}else{item.off()}
         },
-        PItem::sep(),
-        PItem::new("Separator", mx(MCmd::Separator(n))).mark(Mark::Check(has_separator(s, n))),
-        PItem::sub("Channel Strip mixer",crate::rack_mixer::menu(s,n)),
-        PItem::sub("Channel layout",["Standard (FL-style)","Custom strip","Vox (Custom + DS)"].iter().enumerate().map(|(i,label)| {
-            let item=PItem::new(*label,mx(MCmd::ChannelLayout(n,i as u8))).mark(Mark::Radio(track(s,n).is_some_and(|m|m.channel_layout==i as u8)));
-            if n==0 {item.off()}else{item}
-        }).collect()),
-        PItem::sub("Dock to", vec![PItem::not_yet("Left"), PItem::not_yet("Middle"), PItem::not_yet("Right")]),
-        PItem::sep(),
-        PItem::sub("File", vec![PItem::not_yet("Render to wave file...")]),
-        PItem::not_yet("Allow threaded processing").mark(Mark::Check(true)),
     ]);
+    items.push(PItem::menu_group("Manage tracks", manage));
     items
 }
 
@@ -1827,7 +2370,7 @@ fn trim_items(s: &State) -> Vec<PItem> {
         .collect()
 }
 
-/// Mixer options (title-bar ▸), §6.2: its own items, then the track menu's.
+/// Mixer options (title-bar ▸), §6.2.
 pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
     crate::menu_layout::Menu::Mixer.popup(default_options_menu(s, x, y))
 }
@@ -1859,28 +2402,44 @@ fn attached_inspector_items(s: &State) -> Vec<PItem> {
 }
 
 pub(crate) fn default_options_menu(s: &State, x: f32, y: f32) -> Popup {
-    let mut items = vec![
-        PItem::head("Options"),
-        PItem::new("Inspector on left", Cmd::Mixer(MCmd::InspectorLeft)).mark(Mark::Check(inspector_left())),
+    let mut items = vec![PItem::head("Mixer Options")];
+    let presets = crate::mixer_presets::items(crate::mixer_presets::Scope::Mixer);
+    if !presets.is_empty() { items.push(PItem::menu_group("Mixer presets", presets)); }
+    let mut layout = vec![
+        PItem::new("Inspector on left", Cmd::Mixer(MCmd::InspectorLeft)).mark(Mark::Check(inspector_left(s))),
         PItem::sub("Attached inspector layout", attached_inspector_items(s)),
-        PItem::head("Disk recording automatically creates audio clips"),
-        PItem::sub("Plugin delay compensation", vec![PItem::not_yet("Automatic")]),
-        PItem::not_yet("Link all parameters..."),
-        PItem::sub("View", vec![PItem::not_yet("Waveforms"), PItem::not_yet("Extra properties")]),
         PItem::new(if crate::attached_mixer::active(s){"Detach from Playlist"}else{"Attach to Playlist"},Cmd::Mixer(MCmd::AttachPlaylist)),
         PItem::new("Detached",Cmd::Mixer(MCmd::Detach)).mark(Mark::Check(s.native_detached.contains(&Win::Mixer))),
-        PItem::sep(),
-        PItem::sub("Trim unused tracks", trim_items(s)),
-        PItem::not_yet("Switch smart disable for all plugins"),
-        PItem::new("Remove all (audio editor) instances", Cmd::Mixer(MCmd::RemoveTeslas)),
-        // The cable physics debug panel, hidden from users; uncomment to tune the cables again.
-        // PItem::new("Cable physics (debug)...", Cmd::Mixer(MCmd::CablePhysics)).mark(Mark::Check(s.cables.borrow().debug)),
-        PItem::head(format!("Mixer track ({})", name(s, s.selected_mixer))),
     ];
-    if crate::workspace_visibility::shown(crate::mix_assistant::VISIBILITY) {
-        items.insert(8, PItem::new("Mix Assistant…", Cmd::Mixer(MCmd::MixAssistant)));
+    if crate::workspace_visibility::shown(EFFECTS_PANEL_VISIBILITY) {
+        layout.insert(0,PItem::new("Show effects panel",Cmd::Mixer(MCmd::EffectsPanel))
+            .mark(Mark::Check(effects_panel_shown())));
     }
-    items.extend(track_items(s, s.selected_mixer));
+    if traditional(s) && !s.vintage_2005 {
+        layout.push(PItem::new("Channel inspector", Cmd::Mixer(MCmd::ConsoleInspector))
+            .mark(Mark::Check(crate::workspace_visibility::shown(CONSOLE_INSPECTOR))));
+    }
+    layout.extend(crate::mixer_alt::menu(s));
+    items.push(PItem::menu_group("Layout and windows", layout));
+    if crate::workspace_visibility::shown(crate::mix_assistant::VISIBILITY) {
+        items.push(PItem::new("Mix Assistant…", Cmd::Mixer(MCmd::MixAssistant)));
+    }
+    if crate::workspace_visibility::shown(crate::analog_console::VISIBILITY) {
+        items.push(PItem::sub("Analog Console", crate::analog_console::menu(s)));
+    }
+    if crate::workspace_visibility::shown(crate::hard_clip::VISIBILITY) {
+        items.push(PItem::sub("Clip everything",crate::hard_clip::menu()));
+    }
+    if crate::workspace_visibility::shown(crate::phase_alignment::VISIBILITY) {
+        items.push(crate::phase_alignment::entry());
+    }
+    items.push(PItem::menu_group("Maintenance", vec![
+        PItem::sub("Trim unused tracks", trim_items(s)),
+        PItem::new("Remove all (audio editor) instances", Cmd::Mixer(MCmd::RemoveTeslas)),
+    ]));
+    let mut track = vec![PItem::head(name(s, s.selected_mixer))];
+    track.extend(track_items(s, s.selected_mixer));
+    items.push(PItem::menu_group("Selected track", track));
     Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() }
 }
 
@@ -1898,10 +2457,21 @@ pub fn layout_menu(s: &State, x: f32, y: f32) -> Popup {
             PItem::new("Full Original mixer — vintage", Cmd::Mixer(MCmd::Layout(WIDE))).mark(Mark::Radio(view(s) == WIDE)),
         ], sub: None, scroll: [0; 2], cascade: Vec::new() };
     }
-    let mut items = vec![PItem::new("Channel Strip mixer",Cmd::Mixer(MCmd::Layout(crate::rack_mixer::VIEW)))];
+    let mut items = Vec::new();
     if traditional(s) {
-        for (i,label) in TRADITIONAL_LAYOUTS.iter().enumerate() {
-            items.push(PItem::new(*label,Cmd::Mixer(MCmd::Layout(TRADITIONAL+i as u8))).mark(Mark::Radio(s.mixer.layout==TRADITIONAL+i as u8)));
+        for (index, label) in TRADITIONAL_LAYOUTS {
+            let visibility = match index {
+                ULTRA_COMPACT_LAYOUT => Some(ULTRA_COMPACT_VISIBILITY),
+                ALT_1_LAYOUT => Some(ALT_1_VISIBILITY),
+                ALT_2_LAYOUT => Some(ALT_2_VISIBILITY),
+                _ => None,
+            };
+            if visibility.is_some_and(|key| !crate::workspace_visibility::shown(key)) {
+                continue;
+            }
+            let mode = TRADITIONAL + index;
+            items.push(PItem::new(label, Cmd::Mixer(MCmd::Layout(mode)))
+                .mark(Mark::Radio(s.mixer.layout == mode)));
         }
     } else {
         for (mode,label) in [(WIDE,"Full"),(TRADITIONAL+s.mixer.traditional_layout,"Traditional FL-style")] {
@@ -1914,6 +2484,9 @@ pub fn layout_menu(s: &State, x: f32, y: f32) -> Popup {
 /// Empty slot: the effect list (§7.1), the plugin menu for this slot (spec: ui/plugin-menu.md).
 pub fn effect_menu(s: &State, slot: u8, x: f32, y: f32) -> Popup {
     let mut items = vec![PItem::not_yet("Plugin database").key(crate::shortcuts::menu_key("Plugin database", "Shift+F8")), PItem::sep()];
+    if clipboard_can_paste(s, s.selected_mixer, slot) {
+        items.insert(0, PItem::new("Paste effect", Cmd::Mixer(MCmd::SlotPaste(slot))));
+    }
     if crate::visualizer::visible() {
         items.push(PItem::new(crate::visualizer::LABEL, Cmd::Mixer(MCmd::OpenVisualizer(slot))));
     }
@@ -1921,65 +2494,130 @@ pub fn effect_menu(s: &State, slot: u8, x: f32, y: f32) -> Popup {
     Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() }
 }
 
+pub(crate) fn clipboard_can_paste(s: &State, track_id: u16, slot: u8) -> bool {
+    crate::workspace_visibility::shown("visible_mixer-effect-clipboard")
+        && s.mixer.slot_clipboard.is_some() && !locked(s, track_id)
+        && track(s, track_id).and_then(|channel| channel.slots.get(usize::from(slot))).is_some_and(Option::is_none)
+}
+
+#[cfg(all(windows, target_pointer_width = "64"))]
+fn isolation_items(track: u16, slot: u8, isolated: bool) -> Vec<PItem> {
+    let mut items = vec![PItem::new("Run in a separate process", Cmd::Mixer(MCmd::IsolateVst3(track, slot, !isolated))).mark(Mark::Check(isolated))];
+    if isolated { items.push(PItem::new("Restart isolated insert", Cmd::Mixer(MCmd::IsolateVst3(track, slot, true)))); }
+    items
+}
+
+fn legacy_preset_menu(key: usize, mut presets: Vec<PItem>) -> PItem {
+    use crate::presets::PCmd;
+    if !presets.is_empty() { presets.push(PItem::sep()); }
+    presets.push(PItem::new("Browse presets", Cmd::Preset(PCmd::Browse(key))));
+    presets.push(PItem::new("Save preset as...", Cmd::Preset(PCmd::SaveAs(key))));
+    PItem::sub("Presets", presets)
+}
+
+/// The layout editor can configure conditional actions before a matching insert is loaded.
+pub(crate) fn slot_menu_catalog(s: &State) -> Vec<PItem> {
+    let slot = 0;
+    let mut items = default_slot_menu(s, slot, 0., 0.).items;
+    #[cfg(all(windows, target_pointer_width = "64"))]
+    if crate::workspace_visibility::shown(crate::isolated_vst::VISIBILITY) {
+        items.extend(isolation_items(s.selected_mixer, slot, true));
+    }
+    items.push(legacy_preset_menu(crate::plugins::fx_key(s.selected_mixer, slot), Vec::new()));
+    items
+}
+
 /// Filled slot ▸ (§7.2).
 fn slot_plugin_menu(app: &App, track: u16, slot: u8, (x, y): (f32, f32)) -> Popup {
     if slot_name(&app.state, track, slot).is_none() {
         return effect_menu(&app.state, slot, x, y);
     }
-    let mut menu = slot_menu(&app.state, slot, x, y);
+    let mut menu = default_slot_menu(&app.state, slot, x, y);
     let key = crate::plugins::fx_key(track, slot);
-    if app.plugins.descriptor(key).is_some_and(|desc| desc.is_vst2_x86()) {
-        crate::presets::fill_window_menu(app, key, &mut menu);
+    #[cfg(all(windows,target_pointer_width="64"))]
+    if crate::workspace_visibility::shown(crate::isolated_vst::VISIBILITY) && app.plugins.descriptor(key).is_some_and(|d| d.format==os_host::Format::Vst3 && d.kind==os_host::Kind::Effect && !crate::project_plugins::is_builtin(&d)) {
+        let on=app.plugins.hosted.get(&key).is_some_and(|h|h.isolated);
+        menu.items.extend(isolation_items(track, slot, on));
     }
-    menu
+    if app.plugins.descriptor(key).is_some_and(|desc| desc.is_vst2_x86()
+        || crate::workspace_visibility::shown(crate::mixer_drag::EFFECT_MENU)) {
+        menu.items.push(legacy_preset_menu(key, crate::presets::items(app, key, true)));
+    }
+    crate::menu_layout::Menu::MixerSlot.popup(menu)
 }
 
+#[cfg(test)]
 pub fn slot_menu(s: &State, slot: u8, x: f32, y: f32) -> Popup {
     crate::menu_layout::Menu::MixerSlot.popup(default_slot_menu(s, slot, x, y))
 }
 
 pub(crate) fn default_slot_menu(s: &State, slot: u8, x: f32, y: f32) -> Popup {
+    let n = s.selected_mixer;
     let mx = |c: MCmd| Cmd::Mixer(c);
-    let replace = crate::plugin_menu::items(s, crate::plugin_menu::Target::Fx(Some(slot)), true);
     let mut items = vec![
-        PItem::sub("Replace", replace),
-        PItem::new("Delete...", mx(MCmd::SlotDelete(slot))),
-        PItem::sep(),
-        PItem::not_yet("Patcherize"),
-        PItem::not_yet("Patcherize all"),
-        PItem::head("Presets"),
-        PItem::sub("Presets", vec![PItem::not_yet("(none)")]),
-        PItem::not_yet("Browse presets"),
-        PItem::not_yet("Save preset as..."),
-        PItem::not_yet("Add to plugin database (flag as favorite)"),
-        PItem::not_yet("Display preset name in preset selector").mark(Mark::Check(true)),
-        PItem::head("Spare state"),
-        PItem::not_yet("Store in spare state"),
-        PItem::not_yet("Flip with spare state"),
-        PItem::head("Parameters"),
-        PItem::not_yet("Link all parameters..."),
-        PItem::new("Browse parameters", Cmd::Param(crate::params::PCmd::Browse(crate::plugins::fx_key(s.selected_mixer, slot)))),
-        PItem::sub("Sidechain input", sidechain_items(s, s.selected_mixer, slot)),
-        PItem::head("CPU"),
-        PItem::not_yet("Allow threaded processing").mark(Mark::Check(true)),
-        PItem::not_yet("Smart disable"),
-        PItem::sep(),
-        PItem::new("Move up", mx(MCmd::SlotMove(slot, -1))),
-        PItem::new("Move down", mx(MCmd::SlotMove(slot, 1))),
-        PItem::sep(),
-        PItem::new("View editor", mx(MCmd::SlotView(slot))).mark(Mark::Check(false)),
-        PItem::new("Rename, color and icon...", mx(MCmd::SlotRename(slot))).key("F2"),
-        PItem::not_yet("Change color..."),
-        PItem::not_yet("Random color"),
-        PItem::not_yet("Change icon..."),
-        PItem::sep(),
-        PItem::sub("Scaling", vec![PItem::not_yet("100%")]),
-        PItem::not_yet("Help"),
+        PItem::new("View editor", mx(MCmd::SlotView(slot))),
+        PItem::sub("Replace", crate::plugin_menu::items(s, crate::plugin_menu::Target::Fx(Some(slot)), true)),
     ];
-    if crate::visualizer_video::available() && track_slot_is_visualizer(s, s.selected_mixer, slot) {
+    if crate::visualizer_video::available() && track_slot_is_visualizer(s, n, slot) {
         items.insert(0, PItem::new("Export visualizer video...", mx(MCmd::VisualizerVideoOptions(slot))));
     }
+    let effect = track(s, n).and_then(|t| t.slots.get(usize::from(slot))).and_then(Option::as_ref);
+    let editable = !locked(s, n);
+    if effect.is_some() && crate::workspace_visibility::shown("visible_mixer-effect-clipboard") {
+        if editable {
+            items.push(PItem::new("Cut effect", mx(MCmd::SlotCopy(slot, true))));
+        }
+        items.push(PItem::new("Copy effect", mx(MCmd::SlotCopy(slot, false))));
+    }
+    if clipboard_can_paste(s, n, slot) {
+        items.push(PItem::new("Paste effect", mx(MCmd::SlotPaste(slot))));
+    }
+    if editable {
+        items.push(slot_appearance_menu(s, slot));
+        let position = visible_user_slot_index(s, n, slot) as i32;
+        let capacity = user_slot_capacity(s, n) as i32;
+        let movement = [(-1, "Move up"), (1, "Move down")].into_iter()
+            .filter(|&(delta, _)| (0..capacity).contains(&(position + i32::from(delta))))
+            .map(|(delta, label)| PItem::new(label, mx(MCmd::SlotMove(slot, delta))))
+            .collect::<Vec<_>>();
+        if !movement.is_empty() {
+            items.push(PItem::sub("Move effect", movement));
+        }
+        items.extend(crate::midi_routing::items(s,crate::plugins::fx_key(n,slot)));
+        items.extend(crate::plugin_midi::menu_items(&s.project, crate::plugins::fx_key(n, slot)));
+        let sidechain = sidechain_items(s, n, slot);
+        if sidechain.len() > 1 || slot_sidechain(s, n, slot) != 0 {
+            items.push(PItem::sub("Sidechain input", sidechain));
+        }
+    }
+    items.push(PItem::new("Browse parameters", Cmd::Param(crate::params::PCmd::Browse(crate::plugins::fx_key(n, slot)))));
+    if editable {
+        items.push(PItem::new("Delete...", mx(MCmd::SlotDelete(slot))));
+    }
     Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() }
+}
+
+fn slot_appearance_menu(s: &State, slot: u8) -> PItem {
+    let track = s.selected_mixer;
+    let style = s.mixer.slot_appearance.get(&(track, slot));
+    let color = style.and_then(|style| style.color);
+    let icon = style.and_then(|style| style.icon);
+    let cmd = |label, command| PItem::new(label, Cmd::Mixer(command));
+    let mut colors = vec![cmd("Default", MCmd::SlotColor(slot, None)).mark(Mark::Radio(color.is_none()))];
+    colors.extend(COLORS.iter().map(|&(label, hex)| {
+        let choice = Rgb::new((hex >> 16) as u8, (hex >> 8) as u8, hex as u8);
+        cmd(label, MCmd::SlotColor(slot, Some(choice))).mark(Mark::Radio(color == Some(choice)))
+    }));
+    let mut icons = vec![cmd("None", MCmd::SlotIcon(slot, None)).mark(Mark::Radio(icon.is_none()))];
+    icons.extend(SlotIcon::CHOICES.into_iter().map(|(choice, label)| {
+        cmd(label, MCmd::SlotIcon(slot, Some(choice))).mark(Mark::Radio(icon == Some(choice)))
+    }));
+    let menu = PItem::sub("Rename, color and icon...", vec![
+        cmd("Rename effect...", MCmd::SlotRename(slot)),
+        PItem::sub("Change color...", colors),
+        PItem::sub("Change icon...", icons),
+    ]);
+    if slot_name(s, track, slot).is_some() && !locked(s, track) { menu } else { menu.off() }
 }
 
 /// The tracks routed into track `n`, in track order: its inputs, numbered from 1 (spec: audio/sidechain.md "Settings").
@@ -1987,13 +2625,13 @@ pub fn inputs(s: &State, n: u16) -> Vec<u16> {
     mixer_inputs(&s.project, n)
 }
 
-fn mixer_inputs(p: &os_model::Project, n: u16) -> Vec<u16> {
+pub(crate) fn mixer_inputs(p: &os_model::Project, n: u16) -> Vec<u16> {
     let mut ins: Vec<u16> = p.mixer.iter().filter(|m| m.index != 0 && m.index != n && m.routes.contains(&n)).map(|m| m.index).collect();
     ins.sort_unstable();
     ins
 }
 
-fn slot_sidechain(s: &State, t: u16, slot: u8) -> usize {
+pub(crate) fn slot_sidechain(s: &State, t: u16, slot: u8) -> usize {
     crate::project_plugins::slot_ports(&s.project, usize::from(t), usize::from(slot)).1
 }
 
@@ -2002,9 +2640,16 @@ pub(crate) const SIDECHAIN_SOURCE_VISIBILITY: &str = "visible_effect-sidechain-s
 /// Sidechain input ▸: "None" and the current track's inputs by name, the slot's choice marked.
 pub fn sidechain_items(s: &State, t:u16, slot: u8) -> Vec<PItem> {
     let now = slot_sidechain(s, t, slot);
-    let mut items = vec![PItem::new("None", Cmd::Mixer(MCmd::SlotSidechain(t, slot, 0))).mark(Mark::Radio(now == 0))];
+    let effect = track(s, t).and_then(|m| m.slots.get(usize::from(slot))?.as_ref());
+    let automatic = effect.is_some_and(crate::project_plugins::spacer_sidechain_automatic);
+    let mut items = Vec::new();
+    if effect.is_some_and(crate::project_plugins::is_spacer_slot) {
+        items.push(PItem::new("Automatic (single sidechain send)", Cmd::Mixer(MCmd::SlotSidechainAuto(t, slot)))
+            .mark(Mark::Radio(automatic)));
+    }
+    items.push(PItem::new("None", Cmd::Mixer(MCmd::SlotSidechain(t, slot, 0))).mark(Mark::Radio(!automatic && now == 0)));
     for (i, n) in inputs(s, t).into_iter().enumerate() {
-        items.push(PItem::new(format!("{}. {}", i + 1, name(s, n)), Cmd::Mixer(MCmd::SlotSidechain(t, slot, i + 1))).mark(Mark::Radio(now == i + 1)));
+        items.push(PItem::new(format!("{}. {}", i + 1, name(s, n)), Cmd::Mixer(MCmd::SlotSidechain(t, slot, i + 1))).mark(Mark::Radio(!automatic && now == i + 1)));
     }
     items
 }
@@ -2016,8 +2661,9 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
     let s = &app.state;
     let blocked = match c {
         MCmd::Color(t, _) | MCmd::CustomColor(t) | MCmd::RandomColor(t) => targets(s, t).into_iter().any(|t| locked(s, t)),
-        MCmd::Rename(t) | MCmd::MoveLeft(t) | MCmd::MoveRight(t) | MCmd::ChannelLayout(t, _)
-        | MCmd::SlotSidechain(t, ..) | MCmd::RecordInput(t, _) | MCmd::HardwareOutput(t, _) => locked(s, t),
+        MCmd::ChannelLayout(t, _) => targets(s, t).into_iter().filter(|&t| t != 0).any(|t| locked(s, t)),
+        MCmd::Rename(t) | MCmd::RenameSeparator(t) | MCmd::MoveLeft(t) | MCmd::MoveRight(t)
+        | MCmd::SlotSidechain(t, ..) | MCmd::SlotSidechainAuto(t, _) | MCmd::RecordInput(t, _) | MCmd::EditInputDelay(t) | MCmd::HardwareOutput(t, _) => locked(s, t),
         MCmd::Separator(t) => locked(s, t) || group_structure_locked(s, t),
         MCmd::InsertOne(t) => group_shift_locked(s, t.max(1)),
         MCmd::Reset(t) => reset_blocked(s, &targets(s, t)),
@@ -2025,9 +2671,10 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
             targets(s, t).into_iter().any(|t| protected_routes(s, t))
                 || matches!(c, MCmd::ResetRouting(_)) && locked(s, 0),
         MCmd::Solo(t) | MCmd::AltSolo(t) | MCmd::TuneSetting(t, ..) | MCmd::DriveType(t, _)
-        | MCmd::CompProfile(t, _) | MCmd::ArmDisk(t) | MCmd::AudioEditor(t)
+        | MCmd::CompProfile(t, _) | MCmd::TameMode(t, _) | MCmd::ArmDisk(t) | MCmd::AudioEditor(t)
         | MCmd::AudioEditorRecord(t) => locked(s, t),
         MCmd::OpenVisualizer(_) | MCmd::AddEffect(..) | MCmd::SlotDelete(_) | MCmd::SlotMove(..) | MCmd::SlotRename(_)
+        | MCmd::SlotColor(..) | MCmd::SlotIcon(..)
         | MCmd::SlotView(_) => locked(s, s.selected_mixer),
         _ => false,
     };
@@ -2037,11 +2684,57 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
     if let MCmd::Rack(c)=c{return crate::rack_mixer::run(app,c);}
     if app.audio_rec.is_some()&&matches!(c,MCmd::MoveLeft(_)|MCmd::MoveRight(_)|MCmd::Delete(_)|MCmd::InsertOne(_)|MCmd::Trim{..}){return Some("Stop the take before moving or removing mixer tracks".into());}
     match c {
+        #[cfg(all(windows,target_pointer_width="64"))]
+        MCmd::IsolateVst3(track,slot,on) => return crate::isolated_vst::switch(app, track, slot, on).err(),
+        MCmd::HardClip(c) => return crate::hard_clip::run(app,c).err(),
+        MCmd::PhaseAlignment(c) => return crate::phase_alignment::run(app,c).err(),
         MCmd::MixAssistant => { crate::mix_assistant::open(app); return None; }
+        MCmd::AnalogConsole(command) => { crate::analog_console::command(app, command); return None; }
         MCmd::InsertMultiple(after) => return ask_insert_tracks(app, after),
         MCmd::Reset(n) => return ask_reset_tracks(app, targets(s, n)),
         MCmd::QuickSidechain(dst)=>return crate::quick_sidechain::run(app,dst),
+        MCmd::MixerAra(track) => { crate::ara::capture::menu(app, track); return None; }
+        MCmd::CaptureAra(track, ref editor, replace) => return crate::ara::capture::start(app, track, editor, replace).err(),
         MCmd::SaveEffectChain(track) => return crate::plugin_picker::chains::capture(app, track),
+        MCmd::CopyTrack(track, mode) => return copy_channel(app, track, mode),
+        MCmd::PasteTrack(track) => return paste_channel(app, track),
+        MCmd::StatePreset(command) => return crate::mixer_presets::run(app, command),
+        MCmd::SlotCopy(slot, cut) => {
+            let track = s.selected_mixer;
+            if cut && locked(s, track) { return Some(LOCK_MESSAGE.into()); }
+            let chain = match crate::plugin_picker::chains::capture_slot(app, track, slot) {
+                Ok(chain) => chain,
+                Err(error) => return Some(error),
+            };
+            if cut {
+                app.store_builtin_states();
+                if let Err(error) = crate::project_plugins::store_hosted(&mut app.state.project, &app.plugins) {
+                    return Some(error);
+                }
+                let s = &mut app.state;
+                let snapshot = channel_copy(s, track)?;
+                let targets = crate::history::Snap::ClipFxTargets(
+                    s.project.automations.clone(), s.project.init_controls.clone(), s.project.peak_links.clone(),
+                );
+                crate::history::record(s, "Cut effect", crate::history::Snap::Several(vec![
+                    crate::history::Snap::MidiLinks(s.project.midi_links.clone()),crate::history::Snap::MixerChannel(Box::new(snapshot)), targets,
+                ]));
+                clear_slot(s, track, slot);
+                changed(s);
+            }
+            app.state.mixer.slot_clipboard = Some(chain);
+            return Some(if cut { "Cut effect".into() } else { "Copied effect".into() });
+        }
+        MCmd::SlotPaste(slot) => {
+            let track_id = s.selected_mixer;
+            if locked(s, track_id) { return Some(LOCK_MESSAGE.into()); }
+            if track(s, track_id).and_then(|channel| channel.slots.get(usize::from(slot))).is_none_or(Option::is_some) {
+                return Some("Choose an empty mixer effect slot".into());
+            }
+            let chain = s.mixer.slot_clipboard.clone()?;
+            crate::plugin_picker::chains::load_into(app, &[chain], track_id, Some(slot));
+            return app.state.message.clone();
+        }
         MCmd::AttachPlaylist=>{crate::attached_mixer::toggle(app);return None;},
         MCmd::Detach=>{app.act(Action::DetachWin(Win::Mixer));return None;},
         MCmd::VisualizerVideoOptions(slot) => {
@@ -2059,8 +2752,21 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
         MCmd::RecordingPoint(t,p)=>return crate::recording_pickup::change(app,t,Some(p),None),
         MCmd::InputMonitoring(t,m)=>return crate::recording_pickup::change(app,t,None,Some(m)),
         MCmd::RecordInput(t,i)=>return app.set_mixer_input(t,i),
+        MCmd::EditInputDelay(t) => {
+            if app.audio_rec.is_some() {
+                return Some("Stop recording before changing input delay compensation".into());
+            }
+            if !s.mixer.recording.inputs.contains_key(&t) {
+                return Some("Choose an audio input first".into());
+            }
+            let at = app.mouse;
+            crate::playlist::start_edit(&mut app.state, EditTarget::MixerInputDelay(t), at);
+            app.invalidate();
+            return None;
+        }
         MCmd::PlaylistInput(row,i)=>return crate::playlist_tracks::set_input(app,row,i),
         MCmd::PlaylistInstrument(row,id)=>return crate::playlist_tracks::choose_instrument(app,row,id),
+        MCmd::PlaylistInstrumentAction(row, id, action) => return crate::playlist_tracks::edit_instrument(app, row, id, action),
         MCmd::ArmDisk(t)=>return app.arm_mixer_disk(t),
         _=>{}
     }
@@ -2073,6 +2779,10 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
         crate::history::record(s,"Mixer track color",crate::history::Snap::Several(snaps));
     }
     let msg = match c {
+        MCmd::AltModules(command) => {
+            crate::mixer_alt::run(s, command);
+            None
+        }
         MCmd::HardwareOutput(track, output) => {
             if let Some(output) = &output
                 && !crate::device::current_output().is_some_and(|(device, extra)| {
@@ -2085,7 +2795,7 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
             None
         }
         MCmd::AttachedSelect(n)=>{select(s,n,false);None},
-        MCmd::RecordingPoint(..)|MCmd::InputMonitoring(..)|MCmd::RecordInput(..)|MCmd::PlaylistInput(..)|MCmd::PlaylistInstrument(..)|MCmd::ArmDisk(_)|MCmd::ToggleLock(_)|MCmd::ToggleGroupLock(_)=>None,
+        MCmd::RecordingPoint(..)|MCmd::InputMonitoring(..)|MCmd::RecordInput(..)|MCmd::EditInputDelay(_)|MCmd::PlaylistInput(..)|MCmd::PlaylistInstrument(..)|MCmd::PlaylistInstrumentAction(..)|MCmd::ArmDisk(_)|MCmd::ToggleLock(_)|MCmd::ToggleGroupLock(_)=>None,
         MCmd::TuneSetting(n,k,v)=>{
             if !(1..=3).contains(&k) {return None;}
             let old=track(s,n)?.tune;
@@ -2100,12 +2810,32 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
             changed(s);
             None
         }
-        MCmd::AttachPlaylist | MCmd::MixAssistant | MCmd::Rack(_) | MCmd::Detach | MCmd::QuickSidechain(_) | MCmd::SaveEffectChain(_) => None,
+        MCmd::HardClip(_) | MCmd::PhaseAlignment(_) | MCmd::AttachPlaylist | MCmd::MixAssistant | MCmd::AnalogConsole(_) | MCmd::Rack(_) | MCmd::Detach | MCmd::QuickSidechain(_) | MCmd::SaveEffectChain(_) | MCmd::StatePreset(_) | MCmd::MixerAra(_) | MCmd::CaptureAra(..) | MCmd::CopyTrack(..) | MCmd::PasteTrack(_) => None,
         MCmd::ChannelLayout(n,p) => {
             if n==0 {return None;}
-            let old=track(s,n)?.channel_layout;
-            crate::history::record(s,"Channel layout",crate::history::Snap::ChannelLayout(n,old));
-            track_mut(s,n)?.channel_layout=p.min(2);changed(s);None
+            let layout = p.min(2);
+            let edits: Vec<_> = targets(s, n).into_iter().filter(|&t| t != 0)
+                .filter_map(|t| track(s, t))
+                .filter(|track| track.channel_layout != layout)
+                .map(|track| (track.index, track.channel_layout))
+                .collect();
+            if edits.is_empty() { return None; }
+            let snapshots = edits.iter().map(|&(t, old)| crate::history::Snap::ChannelLayout(t, old)).collect();
+            crate::history::record(s, "Channel layout", crate::history::Snap::Several(snapshots));
+            for (t, _) in edits {
+                track_mut(s, t).unwrap().channel_layout = layout;
+            }
+            changed(s);
+            None
+        }
+        MCmd::TameMode(n, hard) => {
+            let old = track(s, n)?.tame_hard;
+            if old != hard {
+                crate::history::record(s, "Tame mode", crate::history::Snap::TameMode(n, old));
+                track_mut(s, n)?.tame_hard = hard;
+                changed(s);
+            }
+            None
         }
         MCmd::CompProfile(n,p) => {
             let old=track(s,n)?.strip[5];
@@ -2118,13 +2848,24 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
             start_rename(s, n, at);
             None
         }
+        MCmd::SeparatorArrow(style) => {
+            s.mixer.separator_arrow = style;
+            crate::prefs::set_text(SEPARATOR_ARROW_SETTING, style.key());
+            None
+        }
+        MCmd::RenameSeparator(n) => {
+            if has_separator(s, n) {
+                crate::playlist::start_edit(s, EditTarget::MixerSeparatorName(n), at);
+            }
+            None
+        }
         MCmd::Color(n, col) => {
             set_track_color(s, n, col);
             None
         }
         MCmd::CustomColor(n) => {
             crate::patterns::open_name_box(s, crate::patterns::BoxTarget::MixerTrack(n), crate::patterns::box_at_mouse(at));
-            if let Some(popup) = &mut s.pat_ui.name_box { popup.palette = true; }
+            if let Some(popup) = &mut s.pat_ui.name_box { popup.palette = true; popup.live_color = true; }
             None
         }
         MCmd::RandomColor(n) => {
@@ -2201,9 +2942,27 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
         }
         MCmd::Trim { .. } => unreachable!(),
         MCmd::MoveLeft(n) => move_track(s, n, -1),
+        MCmd::Dock(n, dock) => {
+            if n == 0 || n > inserts(s) { return None; }
+            let tracks = dock_targets(s, n);
+            if tracks.iter().any(|&t| locked(s, t)) { return Some(LOCK_MESSAGE.into()); }
+            let changes: Vec<_> = tracks.iter().filter_map(|&t| {
+                let before = track(s, t)?.dock;
+                (before != dock).then_some(crate::history::Snap::MixerDock(t, before))
+            }).collect();
+            if !changes.is_empty() {
+                let label = if tracks.len() == 1 { "Dock mixer track" } else { "Dock mixer tracks" };
+                crate::history::record(s, label, crate::history::Snap::Several(changes));
+                for t in tracks {
+                    if let Some(m) = track_mut(s, t) { m.dock = dock; }
+                }
+            }
+            None
+        }
         MCmd::MoveRight(n) => move_track(s, n, 1),
         MCmd::Delete(_) => unreachable!(),
         MCmd::InsertOne(n) => {
+            if crate::attached_mixer::mirror_structure(s) { return add_undoable_track(s, Some(n.max(1))).err(); }
             let n = add_track(s, Some(n.max(1)));
             Some(format!("Inserted {}", name(s, n)))
         }
@@ -2224,17 +2983,36 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
             let mut names: Vec<String> = crate::prefs::text("mixer_separators").and_then(|v| serde_json::from_str(&v).ok()).unwrap_or_default();
             let key = name(s, n);
             let enabled = !has_separator(s, n);
+            if let Some(track) = track(s, n) {
+                let id = track.runtime_id;
+                if track.separator || enabled {
+                    let before = crate::history::Snap::MixerSeparator(n, track.separator, track.separator_name.clone());
+                    crate::history::record(s, "Mixer separator", before);
+                }
+                s.mixer.collapsed_sections.remove(&id);
+                s.mixer.section_motion.remove(&id);
+            }
             names.retain(|v| v != &key);
-            if let Some(track) = s.project.mixer.get_mut(usize::from(n)) {
+            if let Some(track) = track_mut(s, n) {
                 track.separator = enabled;
-                s.piano.dirty = true;
+                track.separator_name = None;
+                changed(s);
             }
             crate::prefs::set_text("mixer_separators", &serde_json::to_string(&names).unwrap_or_default());
             None
         }
+        MCmd::ConsoleInspector => {
+            crate::workspace_visibility::toggle(CONSOLE_INSPECTOR);
+            None
+        }
         MCmd::InspectorLeft => {
-            crate::prefs::set_text("mixer_inspector_left", if inspector_left() { "false" } else { "true" });
+            crate::prefs::set_text("mixer_inspector_left", if inspector_left(s) { "false" } else { "true" });
             Some("Mixer inspector position saved".into())
+        }
+        MCmd::EffectsPanel => {
+            crate::prefs::set_text("mixer_effects_panel_shown",if effects_panel_shown(){"false"}else{"true"});
+            s.cables.borrow_mut().clear();
+            Some(if effects_panel_shown(){"Mixer effects panel shown"}else{"Mixer effects panel hidden"}.into())
         }
         MCmd::AttachedInspectorShow(key) => {
             crate::workspace_visibility::toggle(key);
@@ -2269,26 +3047,36 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
         MCmd::OpenVisualizer(_) | MCmd::VisualizerVideoOptions(_) | MCmd::VisualVideo { .. } => None,
         MCmd::AddEffect(slot, index) => {
             let t = s.selected_mixer;
-            let Some(nm) = app.plugins.effects.get(index).map(|a| a.desc.name.clone()) else { return None };
+            let entry = app.plugins.effects.get(index)?;
+            if crate::plugins::legacy_only_effect(&entry.desc) {
+                return Some("This effect is available only in saved projects".into());
+            }
+            let nm = entry.desc.name.clone();
+            if let Some(copy)=channel_copy(s,t){crate::history::record(s,"Replace effect",crate::history::Snap::MixerChannel(Box::new(copy)));}
             crate::rack_mixer::detach(s,t,slot);
             crate::peak_link::remove_slot(s,t,slot);
+            s.project.plugin_modulation.retain(|p|p.owner!=os_model::modulation::Owner::Effect(t,slot));
             if let Some(m) = track_mut(s, t) {
                 m.slots[usize::from(slot)] = Some(crate::plugins::new_slot(&nm));
                 m.slots_enabled = true;
                 m.slot_on[usize::from(slot)] = true;
                 m.slot_mix[usize::from(slot)] = 1.0;
             }
-            s.mixer.slot_names.remove(&(t, slot));
+            s.mixer.slot_appearance.remove(&(t, slot));
             if user_slot_index(slot)>=9 {s.mixer.slot_scroll.insert(t,user_slot_index(slot).saturating_sub(8));}
             s.mixer.pending.push(FxReq::Create { track: t, slot, index, state: None });
             changed(s);
             None
         }
         MCmd::SlotDelete(slot) => {
+            if let Some(copy)=channel_copy(s,s.selected_mixer){crate::history::record(s,"Delete effect",crate::history::Snap::Several(vec![crate::history::Snap::MidiLinks(s.project.midi_links.clone()),crate::history::Snap::MixerChannel(Box::new(copy))]));}
             clear_slot(s, s.selected_mixer, slot);
             changed(s);
             None
         }
+        #[cfg(all(windows,target_pointer_width="64"))]
+        MCmd::IsolateVst3(..) => unreachable!("process switch handled above"),
+        MCmd::SlotCopy(..) | MCmd::SlotPaste(_) => unreachable!("clipboard commands handled above"),
         MCmd::SlotMove(slot, d) => {
             let t = s.selected_mixer;
             let o = visible_user_slot_index(s,t,slot) as i32 + i32::from(d);
@@ -2301,7 +3089,17 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
         }
         MCmd::SlotRename(slot) => {
             let t = s.selected_mixer;
-            crate::playlist::start_edit(s, EditTarget::SlotName(t, slot), at);
+            if slot_name(s, t, slot).is_some() {
+                crate::playlist::start_edit(s, EditTarget::SlotName(t, slot), at);
+            }
+            None
+        }
+        MCmd::SlotColor(slot, color) => {
+            edit_slot_appearance(s, (s.selected_mixer, slot), "Change effect color", |style| style.color = color);
+            None
+        }
+        MCmd::SlotIcon(slot, icon) => {
+            edit_slot_appearance(s, (s.selected_mixer, slot), "Change effect icon", |style| style.icon = icon);
             None
         }
         MCmd::SlotView(slot) => {
@@ -2309,15 +3107,17 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
             s.mixer.pending.push(FxReq::Toggle { track: t, slot });
             None
         }
-        MCmd::SlotSidechain(t, slot, port) => {
+        MCmd::SlotSidechain(t, slot, _) | MCmd::SlotSidechainAuto(t, slot) => {
+            let port = if let MCmd::SlotSidechain(_, _, port) = c { Some(port) } else { None };
+            let effective = port.unwrap_or_else(|| crate::project_plugins::automatic_spacer_input(&s.project, t));
             let sources = inputs(s, t);
-            if [slot_sidechain(s, t, slot), port].into_iter()
+            if [slot_sidechain(s, t, slot), effective].into_iter()
                 .filter_map(|p| sources.get(p.checked_sub(1)?))
                 .any(|&src| group_locked(s, src))
             {
                 return Some(LOCK_MESSAGE.into());
             }
-            if crate::project_plugins::set_slot_sidechain(&mut s.project, &app.plugins, t, slot, port) {
+            if crate::project_plugins::set_sidechain_selection(&mut s.project, &app.plugins, t, slot, port) {
                 changed(s);
                 None
             } else {
@@ -2330,8 +3130,20 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
 }
 
 /// Tracks a "selected track(s)" command acts on: the selection when `n` is in it, else `n` alone.
-fn targets(s: &State, n: u16) -> Vec<u16> {
+pub(crate) fn targets(s: &State, n: u16) -> Vec<u16> {
     if is_selected(s, n) { selected(s) } else { vec![n] }
+}
+
+fn channel_layout_items(s: &State, n: u16, labels: [&'static str; 3]) -> Vec<PItem> {
+    let tracks: Vec<_> = targets(s, n).into_iter().filter(|&t| t != 0)
+        .filter_map(|t| track(s, t)).collect();
+    let editable = n != 0 && !tracks.is_empty() && tracks.iter().all(|t| !locked(s, t.index));
+    labels.into_iter().enumerate().map(|(i, label)| {
+        let layout = i as u8;
+        let selected = !tracks.is_empty() && tracks.iter().all(|t| t.channel_layout == layout);
+        let item = PItem::new(label, Cmd::Mixer(MCmd::ChannelLayout(n, layout))).mark(Mark::Radio(selected));
+        if editable { item } else { item.off() }
+    }).collect()
 }
 
 fn rand_seed() -> u32 {
@@ -2340,50 +3152,183 @@ fn rand_seed() -> u32 {
 
 /// Keys while the mixer is in front (§2): F2 rename, Del delete, Alt+Left / Right move, S solo, Alt+S alt solo,
 pub(crate) fn channel_copy(s:&State,n:u16)->Option<ChannelCopy> {
-    Some(ChannelCopy {track:track(s,n)?.clone(),names:s.mixer.slot_names.iter().filter_map(|(&(t,k),v)|(t==n).then(||(k,v.clone()))).collect()})
+    Some(ChannelCopy {modulation:s.project.plugin_modulation.iter().filter(|p|matches!(p.owner,os_model::modulation::Owner::Effect(t,_)if t==n)).cloned().collect(),track:track(s,n)?.clone(),names:s.mixer.slot_appearance.iter().filter_map(|(&(t,k),v)|(t==n).then(||(k,v.clone()))).collect()})
 }
 
-pub(crate) fn put_channel(s:&mut State,c:ChannelCopy) {
-    let n=c.track.index;
-    if let Some(dst)=track_mut(s,n) {*dst=c.track;} else {return;}
-    s.mixer.slot_names.retain(|(t,_),_|*t!=n);
-    for (k,v) in c.names {s.mixer.slot_names.insert((n,k),v);}
-    for slot in 0..64 {s.mixer.pending.push(FxReq::Delete{track:n,slot});}
+pub(crate) fn put_channel(s: &mut State, c: ChannelCopy) {
+    let n = c.track.index;
+    let Some(dst) = track_mut(s, n) else { return };
+    let reload = dst.slots.iter().zip(&c.track.slots).enumerate()
+        .filter_map(|(slot, (old, new))| (old != new).then_some(slot as u8))
+        .collect::<Vec<_>>();
+    *dst = c.track;
+    s.project.plugin_modulation.retain(|p|!matches!(p.owner,os_model::modulation::Owner::Effect(t,_)if t==n));
+    s.project.plugin_modulation.extend(c.modulation.into_iter().map(|mut p|{if let os_model::modulation::Owner::Effect(_,k)=p.owner{p.owner=os_model::modulation::Owner::Effect(n,k);}p}));
+    s.mixer.slot_appearance.retain(|(t, _), _| *t != n);
+    s.mixer.slot_appearance.extend(c.names.into_iter().map(|(slot, style)| ((n, slot), style)));
+    s.mixer.pending.extend(reload.into_iter().map(|slot| FxReq::Delete { track: n, slot }));
     changed(s);
 }
 
-fn copy_channel(app:&mut App,n:u16)->Option<String> {
+fn capture_track(app: &mut App, n: u16, mode: TrackCopyMode) -> Result<TrackClipboard, String> {
     app.mixer_tick();
     app.params_tick();
-    app.store_builtin_states();
-    let mut project=app.state.project.clone();
-    if let Err(e)=crate::project_plugins::store_hosted(&mut project,&app.plugins){return Some(e);}
-    let mut copied=channel_copy(&app.state,n)?;
-    copied.track=project.mixer.iter().find(|t|t.index==n)?.clone();
-    app.state.mixer.clipboard=Some(copied);
-    Some(format!("Copied {} including effects and routing",name(&app.state,n)))
+    let mut channel = channel_copy(&app.state, n).ok_or("Select a Mixer track")?;
+    if mode.plugins() {
+        app.store_builtin_states();
+        let mut project = app.state.project.clone();
+        crate::project_plugins::store_mixer_slots(&mut project, &app.plugins, &[n])?;
+        channel.track = project.mixer.into_iter().find(|t| t.index == n).ok_or("Select a Mixer track")?;
+    }
+    let incoming = app.state.project.mixer.iter()
+        .filter(|t| t.index != 0 && t.routes.contains(&n))
+        .map(|t| (t.index, crate::mixer_presets::send_level(t, n))).collect();
+    Ok(TrackClipboard { channel, incoming, mode })
 }
 
-fn paste_channel(app:&mut App,n:u16)->Option<String> {
-    if protected_routes(&app.state, n) || group_structure_locked(&app.state, n) { return Some(LOCK_MESSAGE.into()); }
-    if app.state.rec.audio {return Some("Stop the take before pasting a mixer channel".into());}
-    let Some(mut c)=app.state.mixer.clipboard.clone() else {return Some("Copy a mixer channel first (Ctrl+C)".into());};
-    if n==0 {return Some("Paste onto an insert channel, not the master".into());}
-    if c.track.routes.iter().any(|&dst| locked(&app.state, dst)) { return Some(LOCK_MESSAGE.into()); }
-    c.track.edit_locked = false;
-    c.track.group_locked = false;
-    if c.track.routes.iter().any(|&dst|dst==n || makes_loop(&app.state,n,dst)) {
-        return Some("Cannot paste this routing here: it would create a feedback loop".into());
+fn copy_channel(app: &mut App, n: u16, mode: TrackCopyMode) -> Option<String> {
+    match capture_track(app, n, mode) {
+        Ok(copied) => {
+            app.state.mixer.clipboard = Some(copied);
+            Some(format!("Copied from {}. Right-click a destination and choose Paste.", name(&app.state, n)))
+        }
+        Err(error) => Some(error),
     }
-    app.mixer_tick();app.store_builtin_states();
-    if let Err(e)=crate::project_plugins::store_hosted(&mut app.state.project,&app.plugins){return Some(e);}
-    let old=channel_copy(&app.state,n)?;
-    c.track.index=n;c.track.origin=old.track.origin;
-    c.track.runtime_id=MixerTrack::new(n).runtime_id;
-    crate::history::record(&mut app.state,"Paste mixer channel",crate::history::Snap::MixerChannel(Box::new(old)));
-    put_channel(&mut app.state,c);
-    app.mixer_tick();app.sync_effects();app.sync_wrapped();app.sync_native();
-    Some(format!("Pasted channel settings, effects and routing into {}",name(&app.state,n)))
+}
+
+fn paste_channel(app: &mut App, n: u16) -> Option<String> {
+    let Some(copied) = app.state.mixer.clipboard.clone() else {
+        return Some("Copy a Mixer track or plugin chain first".into());
+    };
+    let destinations = targets(&app.state, n);
+    Some(apply_track_copy(app, &destinations, &copied).unwrap_or_else(|error| error))
+}
+
+pub(crate) fn drag_track_copy(app: &mut App, from: u16, to: u16, mode: TrackCopyMode) -> Option<String> {
+    let destinations = targets(&app.state, to).into_iter().filter(|&n| n != from).collect::<Vec<_>>();
+    if destinations.is_empty() { return None; }
+    Some(capture_track(app, from, mode)
+        .and_then(|copied| apply_track_copy(app, &destinations, &copied))
+        .unwrap_or_else(|error| error))
+}
+
+fn validate_paste_targets(s: &State, destinations: &[u16], mode: TrackCopyMode) -> Result<(), String> {
+    if destinations.iter().any(|&n| track(s, n).is_none() || n == 0 && mode.routing()) {
+        return Err("Choose an insert track for copying Mixer routing".into());
+    }
+    if destinations.iter().any(|&n| locked(s, n)) {
+        return Err(LOCK_MESSAGE.into());
+    }
+    Ok(())
+}
+
+fn apply_track_copy(app: &mut App, destinations: &[u16], copied: &TrackClipboard) -> Result<String, String> {
+    use crate::mixer_presets::{input_order, remap_ports, routes_are_valid, set_send};
+    let s = &app.state;
+    validate_paste_targets(s, destinations, copied.mode)?;
+    if app.audio_rec.is_some() || s.rec.audio {
+        return Err("Stop the take before pasting a Mixer track".into());
+    }
+    let mut plan = s.project.mixer.clone();
+    if copied.mode.routing() {
+        let src = &copied.channel.track;
+        if src.routes.iter().any(|&to| to > inserts(s))
+            || copied.incoming.iter().any(|&(from, _)| from > inserts(s)) {
+            return Err("A copied send refers to a Mixer insert that no longer exists".into());
+        }
+        for &n in destinations {
+            if src.routes.contains(&n) || copied.incoming.iter().any(|&(from, _)| from == n) {
+                return Err("Cannot paste this routing here: it would create a feedback loop".into());
+            }
+            let dst = plan.get_mut(usize::from(n)).filter(|t| t.index == n).ok_or("Choose a Mixer track")?;
+            dst.routes.clone_from(&src.routes);
+            dst.send_levels.clone_from(&src.send_levels);
+            for track in plan.iter_mut().filter(|t| t.index != 0) {
+                let input = copied.incoming.iter().find(|(from, _)| *from == track.index);
+                set_send(track, n, input.map(|&(_, level)| level));
+            }
+        }
+        if !routes_are_valid(&plan) {
+            return Err("Cannot paste this routing here: it would create a feedback loop or invalid send".into());
+        }
+    }
+
+    let before_inputs = input_order(&s.project.mixer);
+    let after_inputs = input_order(&plan);
+    let mut affected = Vec::new();
+    for (i, (old, new)) in s.project.mixer.iter().zip(&plan).enumerate() {
+        let changed = old.routes != new.routes || old.send_levels != new.send_levels
+            || before_inputs[i] != after_inputs[i];
+        if changed && locked(s, old.index) {
+            return Err(LOCK_MESSAGE.into());
+        }
+        if changed || destinations.contains(&old.index) { affected.push(old.index); }
+    }
+
+    app.mixer_tick();
+    app.store_builtin_states();
+    crate::project_plugins::store_mixer_slots(&mut app.state.project, &app.plugins, &affected)?;
+    let source_ports = copied.incoming.iter().map(|(source, _)| *source).collect::<Vec<_>>();
+    let mut changes = Vec::new();
+    let mut undo = Vec::new();
+    for index in affected {
+        let old = channel_copy(&app.state, index).ok_or("Choose a Mixer track")?;
+        let i = usize::from(index);
+        let is_destination = destinations.contains(&index);
+        let mut next = if is_destination { copied.merge(&old) } else { old.clone() };
+        next.track.routes.clone_from(&plan[i].routes);
+        next.track.send_levels.clone_from(&plan[i].send_levels);
+        let from_ports = if is_destination && copied.mode.plugins() { &source_ports } else { &before_inputs[i] };
+        remap_ports(&mut next.track, from_ports, &after_inputs[i]);
+        if old.track != next.track || old.names != next.names || old.modulation != next.modulation {
+            undo.push(crate::history::Snap::MixerChannel(Box::new(old)));
+            changes.push(next);
+        }
+    }
+    if !crate::plugin_modulation::tracks_fit(&app.state.project,&changes){return Err(crate::plugin_modulation::CAPACITY_MESSAGE.into());}
+    if changes.is_empty() { return Ok("The Mixer track already has these settings".into()); }
+    crate::history::record(&mut app.state, "Paste Mixer track", crate::history::Snap::Several(undo));
+    for change in changes { put_channel(&mut app.state, change); }
+    app.mixer_tick();
+    app.sync_effects();
+    app.sync_wrapped();
+    app.sync_native();
+    let destination = match destinations {
+        [n] => name(&app.state, *n),
+        tracks => format!("{} Mixer tracks", tracks.len()),
+    };
+    Ok(format!("Pasted {} into {destination}", copied.mode.label().to_lowercase()))
+}
+
+impl TrackClipboard {
+    fn merge(&self, destination: &ChannelCopy) -> ChannelCopy {
+        let old = &destination.track;
+        let src = &self.channel.track;
+        let mut track = if self.mode.settings() { src.clone() } else { old.clone() };
+        track.index = old.index;
+        track.origin = old.origin;
+        track.runtime_id = old.runtime_id;
+        track.dock = old.dock;
+        track.clip_fx = old.clip_fx;
+        track.edit_locked = old.edit_locked;
+        track.group_locked = old.group_locked;
+        track.separator = old.separator;
+        track.separator_name.clone_from(&old.separator_name);
+        track.recording.clone_from(&old.recording);
+        track.input_delays.clone_from(&old.input_delays);
+        track.hardware_output.clone_from(&old.hardware_output);
+        track.latency_in = old.latency_in;
+        track.latency_out = old.latency_out;
+        track.tune_learn = old.tune_learn;
+        let effects = if self.mode.plugins() { &self.channel } else { destination };
+        track.slots.clone_from(&effects.track.slots);
+        track.slot_mix = effects.track.slot_mix;
+        track.slot_on = effects.track.slot_on;
+        track.slots_enabled = effects.track.slots_enabled;
+        track.parametric_pre = effects.track.parametric_pre;
+        track.rack_strip.clone_from(&effects.track.rack_strip);
+        ChannelCopy { track, names: effects.names.clone(),modulation:effects.modulation.clone() }
+    }
 }
 
 /// Ctrl+L / Shift+Ctrl+L route the selected channels, Alt+L / Ctrl+Alt+L / Ctrl+A select (spec:
@@ -2394,7 +3339,7 @@ pub fn key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> 
     let letter = |c: &str, l: &str| c.eq_ignore_ascii_case(l);
     if ctrl {
         let msg = match key {
-            Key::Character(c) if letter(c,"c") && !alt && !app.shift => copy_channel(app,n),
+            Key::Character(c) if letter(c,"c") && !alt && !app.shift => copy_channel(app, n, TrackCopyMode::All),
             Key::Character(c) if letter(c,"v") && !alt && !app.shift => paste_channel(app,n),
             Key::Character(c) if letter(c, "l") && alt => run(app, MCmd::SelectSources(n)),
             Key::Character(c) if letter(c, "l") => {
@@ -2419,13 +3364,13 @@ pub fn key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> 
         Key::Named(NamedKey::ArrowRight) if alt => run(app, MCmd::MoveRight(n)),
         Key::Named(NamedKey::ArrowLeft) => {
             if n > 0 {
-                select(&mut app.state, n - 1, false);
+                app.reveal_mixer_track(n - 1);
             }
             None
         }
         Key::Named(NamedKey::ArrowRight) => {
             if n < inserts(&app.state) {
-                select(&mut app.state, n + 1, false);
+                app.reveal_mixer_track(n + 1);
             }
             None
         }
@@ -2439,23 +3384,55 @@ pub fn key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> 
     true
 }
 
-/// New peaks from the audio thread: meters rise, fall and hold by elapsed time (`meters::step`). True while any meter
-/// is still moving.
-pub fn feed_meters(s: &mut State, peaks: &[[f32; 2]], vu: Option<&[[f32; 2]]>) -> Vec<u16> {
-    let now = std::time::Instant::now();
+/// Advance Mixer meter and console-activity displays from the same audible frame.
+pub fn feed_meters(
+    s: &mut State,
+    feedback: &[os_engine::engine::MixerFeedback],
+    vu: Option<&[[f32; 2]]>,
+    now: std::time::Instant,
+) -> (Vec<u16>, Vec<u16>, Vec<u16>) {
     // Long gaps (the app was idle) count as one frame, so a meter does not vanish in a single step.
-    let dt = s.mixer.meter_at.map_or(1.0 / 60.0, |t| now.duration_since(t).as_secs_f32().min(0.1));
+    let elapsed = s.mixer.meter_at.map_or(1.0 / 60.0, |t| now.duration_since(t).as_secs_f32());
+    let dt = elapsed.min(0.1);
     s.mixer.meter_at = Some(now);
     let m = &mut s.mixer.meters;
-    if m.len() < peaks.len() {
-        m.resize(peaks.len(), Default::default());
+    if m.len() < feedback.len() {
+        m.resize(feedback.len(), Default::default());
     }
+    let console = s.project.analog_console;
+    let show_console = crate::workspace_visibility::shown(CONSOLE_ACTIVITY_VISIBILITY)
+        && crate::workspace_visibility::shown("visible_mixer-meters");
+    let fade = if show_console { (-elapsed / 0.11).exp() } else { 0.0 };
     let mut moving = false;
     let mut changed = Vec::new();
+    let mut console_changed = Vec::new();
+    let mut tame_changed = Vec::new();
+    let show_tame = crate::workspace_visibility::shown("visible_mixer-meters");
+    let tame_decay = (-dt / 0.15).exp();
     for (i, v) in m.iter_mut().enumerate() {
-        let before = (v.db, v.hold, v.vu);
-        let p = peaks.get(i).copied().unwrap_or([0.0; 2]);
-        moving |= crate::meters::step(v, p, dt, &s.mixer.meter_cfg);
+        let before = (v.db, v.hold, v.vu, v.maximum);
+        let frame = feedback.get(i).copied().unwrap_or_default();
+        moving |= crate::meters::step(v, frame.peaks, dt, &s.mixer.meter_cfg);
+        let console_active = show_console && s.project.mixer.get(i).is_some_and(|track| {
+            (track.console_capture.is_some() && (i != 0 || console.summing))
+                || (console.active_on(track) && console.mix_for(track) > 0)
+        });
+        let (difference, decay) = if console_active { (frame.console_activity, fade) } else { (0.0, 0.0) };
+        if v.feed_console(difference, decay) {
+            console_changed.push(i as u16);
+        }
+        moving |= v.console_brightness != 0;
+        let reduction = if show_tame {
+            frame.tame_reduction.max(v.tame_reduction * tame_decay)
+        } else {
+            0.0
+        };
+        let reduction = if reduction < 0.05 { 0.0 } else { reduction };
+        if (v.tame_reduction * 10.).round() != (reduction * 10.).round() {
+            tame_changed.push(i as u16);
+        }
+        v.tame_reduction = reduction;
+        moving |= reduction > 0.0;
         if let Some(level) = vu.and_then(|levels| levels.get(i)) {
             v.vu = *level;
             v.vu_idle = 0.0;
@@ -2469,14 +3446,14 @@ pub fn feed_meters(s: &mut State, peaks: &[[f32; 2]], vu: Option<&[[f32; 2]]>) -
             }
         }
         moving |= v.active();
-        if before != (v.db, v.hold, v.vu) {
+        if before != (v.db, v.hold, v.vu, v.maximum) {
             changed.push(i as u16);
         }
     }
     if !moving {
         s.mixer.meter_at = None;
     }
-    changed
+    (changed, console_changed, tame_changed)
 }
 
 impl App {
@@ -2531,6 +3508,10 @@ impl App {
                 FxReq::Show { track, slot } => self.open_fx(track, slot),
                 FxReq::Delete { track, slot } => {
                     let key = crate::plugins::fx_key(track, slot);
+                    self.fx_failed.retain(|&failed| failed != key);
+                    self.wrap_failed.retain(|&failed| failed != key);
+                    self.native_failed.retain(|&failed| failed != key);
+                    self.missing.wrapped.remove(&key);
                     if self.plugins.hosted.contains_key(&key) {
                         self.plugins.drop_key(key);
                         relink = true;
@@ -2638,7 +3619,7 @@ impl App {
         m.slots_enabled = true;
         m.slot_on[k] = true;
         m.slot_mix[k] = 1.0;
-        s.mixer.slot_names.remove(&(t, k as u8));
+        s.mixer.slot_appearance.remove(&(t, k as u8));
         s.mixer.pending.push(FxReq::Create { track: t, slot: k as u8, index, state });
         changed(s);
         self.invalidate();
@@ -2730,14 +3711,22 @@ impl App {
 
     pub(crate) fn reveal_mixer_track(&mut self, t: u16) {
         select(&mut self.state, t, false);
+        self.keep_mixer_track_visible(t);
+    }
+
+    pub(crate) fn keep_mixer_track_visible(&mut self, t: u16) {
+        let expanded = crate::views::mixer::reveal_section(&mut self.state, t);
         // The master strip is fixed; an insert scrolls into the mixer's last painted view.
-        if let Some(bar) = self.bar(crate::app::Scroll::MixerX).filter(|_| t > 0) {
+        if let Some(bar) = self.bar(crate::app::Scroll::MixerX).filter(|_| t > 0
+            && !crate::views::mixer::mixer_track_docked(&self.state, t)) {
             let (left, w) = crate::views::mixer::channel_span(&self.state, t);
             let scroll = self.state.mixer_scroll;
-            if left < scroll {
-                self.scroll_set(crate::app::Scroll::MixerX, left);
-            } else if left + w > scroll + bar.view {
-                self.scroll_set(crate::app::Scroll::MixerX, left + w - bar.view);
+            let position = if left < scroll { left } else { scroll.max(left + w - bar.view) };
+            if expanded {
+                // The old scrollbar still describes the folded bank.
+                self.state.mixer_scroll = position.max(0.0);
+            } else if position != scroll {
+                self.scroll_set(crate::app::Scroll::MixerX, position);
             }
         }
         self.invalidate();
@@ -2760,11 +3749,16 @@ pub(crate) fn toggle_slot(s: &mut State, t: u16, k: u8) -> Option<String> {
 pub fn fx_info(p: &os_model::Project, ui: &MixerUi, key: usize) -> Option<crate::plugin_window::ChannelInfo> {
     let (t, k) = crate::plugins::fx_of(key)?;
     let m = p.mixer.iter().find(|m| m.index == t)?;
-    let name = ui.slot_names.get(&(t, k)).cloned().or_else(|| m.slots.get(usize::from(k))?.as_ref().map(crate::project_plugins::slot_title))?;
-    let sidechain = if crate::workspace_visibility::shown(SIDECHAIN_SOURCE_VISIBILITY) {
-        crate::project_plugins::slot_ports(p, usize::from(t), usize::from(k)).1.checked_sub(1)
+    let name = ui.slot_appearance.get(&(t, k)).and_then(|style| style.label.clone())
+        .or_else(|| m.slots.get(usize::from(k))?.as_ref().map(crate::project_plugins::slot_title))?;
+    let show_sidechain = crate::workspace_visibility::shown(SIDECHAIN_SOURCE_VISIBILITY);
+    let inputs = if show_sidechain { mixer_inputs(p, t) } else { Vec::new() };
+    let port = crate::project_plugins::slot_ports(p, usize::from(t), usize::from(k)).1;
+    let port = if port <= inputs.len() { port } else { 0 };
+    let sidechain = if show_sidechain {
+        port.checked_sub(1)
             .and_then(|input| {
-                let source = *mixer_inputs(p, t).get(input)?;
+                let source = *inputs.get(input)?;
                 let label = p.mixer.iter().find(|track| track.index == source)
                     .and_then(|track| track.name.as_deref()).filter(|name| !name.is_empty())
                     .map_or_else(|| format!("Insert {source}"), str::to_owned);
@@ -2774,6 +3768,10 @@ pub fn fx_info(p: &os_model::Project, ui: &MixerUi, key: usize) -> Option<crate:
         None
     };
     Some(crate::plugin_window::ChannelInfo {
+        named_midi: crate::midi_routing::strip_labels(p, crate::plugins::fx_key(t, k)),
+        quick_sidechain: show_sidechain.then_some((port as u16, inputs.len() as u16)),
+        midi: crate::workspace_visibility::shown(crate::plugin_midi::VISIBILITY)
+            .then(|| m.slots[usize::from(k)].as_ref().map(|plugin| plugin.midi)).flatten(),
         misc: None,
         sidechain,
         name,
@@ -2791,6 +3789,109 @@ pub fn fx_info(p: &os_model::Project, ui: &MixerUi, key: usize) -> Option<crate:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn analog_console_dropdown_and_advanced_apply_cancel_undo() {
+        use crate::analog_console::{Command, Control, Hit};
+        let mut a = app();
+        a.state.selected_mixer = 1;
+        hit(&mut a, MHit::AnalogConsole);
+        assert!(a.state.playlist.popup.is_some());
+        run(&mut a, MCmd::AnalogConsole(Command::Settings(1)));
+        assert!(matches!(a.state.dialogs.last().map(|d| &d.body), Some(crate::dialog::Body::AnalogConsole(_))));
+        crate::analog_console::hit(&mut a, Hit::Enabled(true));
+        crate::analog_console::hit(&mut a, Hit::Value(Control::ChannelDrive, 55));
+        crate::analog_console::hit(&mut a, Hit::Close);
+        assert!(!a.state.project.analog_console.enabled);
+        assert_eq!(track(&a.state, 1).unwrap().console_drive, None);
+        run(&mut a, MCmd::AnalogConsole(Command::Settings(1)));
+        crate::analog_console::hit(&mut a, Hit::Enabled(true));
+        crate::analog_console::hit(&mut a, Hit::Value(Control::ChannelDrive, 55));
+        crate::analog_console::hit(&mut a, Hit::Apply);
+        assert!(a.state.project.analog_console.enabled);
+        assert_eq!(track(&a.state, 1).unwrap().console_drive, Some(55));
+        assert_eq!(crate::history::undo(&mut a.state), Some("Analog Console"));
+        assert!(!a.state.project.analog_console.enabled);
+        assert_eq!(track(&a.state, 1).unwrap().console_drive, None);
+        assert_eq!(crate::history::redo(&mut a.state), Some("Analog Console"));
+        assert_eq!(track(&a.state, 1).unwrap().console_drive, Some(55));
+    }
+
+    #[test]
+    fn analog_console_advanced_cards_and_summing_apply_together() {
+        use crate::analog_console::{Command, Hit};
+        use crate::app::{Action, Win};
+        use crate::dialog::DHit;
+        let mut a = app();
+        a.state.z = vec![Win::Mixer];
+        a.state.selected_mixer = 1;
+        track_mut(&mut a.state, 1).unwrap().name = Some("Kick".into());
+        let before = a.state.project.clone();
+        let mut canvas = os_ui::Canvas::new(1440, 900, 1.0).unwrap();
+        a.paint(&mut canvas, None);
+        let header = a.hits.iter().find(|h| h.action == Action::Mix(MHit::AnalogConsole)).unwrap().rect;
+        a.mouse_move(header.cx(), header.cy());
+        hit(&mut a, MHit::AnalogConsole);
+        a.paint(&mut canvas, None);
+        let pickup = a.state.playlist.popup.as_ref().unwrap();
+        let advanced = pickup.items.iter().position(|p| p.cmd == crate::playlist::Cmd::Mixer(MCmd::AnalogConsole(Command::Settings(1)))).unwrap();
+        let dir = std::env::var_os("ML_CONSOLE_MODAL_SHOTS").map(std::path::PathBuf::from);
+        if let Some(dir) = dir.as_ref() {
+            let card = pickup.items.iter().position(|p| p.cmd == crate::playlist::Cmd::Mixer(MCmd::AnalogConsole(Command::Desk(Some(0))))).unwrap();
+            assert!(a.hits.iter().any(|h| h.action == Action::PlPopup(card) && h.rect.h >= 38.0));
+            canvas.pixmap.save_png(dir.join("analog-console-quick-menu.png")).unwrap();
+        }
+        a.act(Action::PlPopup(advanced));
+        a.paint(&mut canvas, None);
+        let has = |app: &App, hit| app.hits.iter().any(|h| h.action == Action::Dlg(DHit::AnalogConsole(hit)));
+        assert!(has(&a, Hit::Apply) && has(&a, Hit::Close) && has(&a, Hit::BusMenu));
+        assert!(a.hits.iter().filter(|h| matches!(h.action, Action::Dlg(DHit::AnalogConsoleDial(_)))).count() >= 7);
+        let Some(dir) = dir else { return; };
+        assert!(has(&a, Hit::Desk(Some(0))), "prepared desk cards must be available");
+        crate::analog_console::hit(&mut a, Hit::Desk(Some(0)));
+        a.paint(&mut canvas, None);
+        canvas.pixmap.save_png(dir.join("analog-console-advanced.png")).unwrap();
+        crate::analog_console::hit(&mut a, Hit::BusMenu);
+        a.paint(&mut canvas, None);
+        let bus = a.hits.iter().rev().find_map(|h| match h.action {
+            Action::Dlg(DHit::AnalogConsole(Hit::Bus(Some(index)))) => Some(index),
+            _ => None,
+        }).unwrap();
+        crate::analog_console::hit(&mut a, Hit::Bus(Some(bus)));
+        assert_eq!(a.state.project, before);
+        crate::analog_console::hit(&mut a, Hit::Apply);
+        assert_eq!(a.state.project.console_desk.as_ref().unwrap().name, "ML E Desk 400E");
+        assert_eq!(track(&a.state, 0).unwrap().console_capture.as_ref().unwrap().name, "ML Tape 821");
+        assert_eq!(crate::history::undo(&mut a.state), Some("Analog Console"));
+        assert_eq!(a.state.project, before);
+        run(&mut a, MCmd::AnalogConsole(Command::Settings(1)));
+        let mut small = os_ui::Canvas::new(800, 600, 1.0).unwrap();
+        a.paint(&mut small, None);
+        let close = a.hits.iter().find(|h| h.action == Action::Dlg(DHit::AnalogConsole(Hit::Close))).unwrap().rect;
+        assert!(close.x >= 0.0 && close.right() <= 800.0 && close.y >= 0.0 && close.bottom() <= 600.0);
+    }
+
+    #[test]
+    fn discord_channel_layout_updates_selected_inserts_in_one_undo() {
+        let mut a = app();
+        let layout = |a: &App, track_id| track(&a.state, track_id).unwrap().channel_layout;
+        a.state.selected_mixer = 1;
+        a.state.mixer.sel = vec![2];
+        track_mut(&mut a.state, 1).unwrap().channel_layout = 0;
+        track_mut(&mut a.state, 2).unwrap().channel_layout = 1;
+        let other = layout(&a, 3);
+        let steps = a.state.history.done();
+        assert!(run(&mut a, MCmd::ChannelLayout(2, 2)).is_none());
+        assert_eq!((layout(&a, 1), layout(&a, 2), layout(&a, 3)), (2, 2, other));
+        assert_eq!(a.state.history.done(), steps + 1);
+        crate::history::undo(&mut a.state).unwrap();
+        assert_eq!((layout(&a, 1), layout(&a, 2)), (0, 1));
+        crate::history::redo(&mut a.state).unwrap();
+        assert_eq!((layout(&a, 1), layout(&a, 2)), (2, 2));
+        track_mut(&mut a.state, 2).unwrap().edit_locked = true;
+        assert_eq!(run(&mut a, MCmd::ChannelLayout(1, 0)), Some(LOCK_MESSAGE.into()));
+        assert_eq!((layout(&a, 1), layout(&a, 2)), (2, 2));
+    }
 
     #[test]
     fn workflow_effect_bypass_preserves_selection_locks_and_undo() {
@@ -2818,10 +3919,11 @@ mod tests {
         let menu = track_menu(&a.state, 3, 0.0, 0.0);
         let rename = menu.items.iter().find(|item| item.cmd == Cmd::Mixer(MCmd::Rename(3))).unwrap();
         crate::playlist::run(&mut a, rename.cmd.clone());
-        a.state.playlist.edit.as_mut().unwrap().text = "Lead vocal".into();
-        crate::playlist::commit_edit(&mut a.state);
+        a.state.pat_ui.name_box.as_mut().unwrap().text = "Lead vocal".into();
+        crate::patterns::accept(&mut a.state);
         assert_eq!(name(&a.state, 3), "Lead vocal");
-        let color = menu.items.iter().flat_map(|item| &item.children)
+        let color = menu.items.iter().find(|item| item.label == "Appearance").unwrap().children
+            .iter().flat_map(|item| &item.children)
             .find(|item| item.cmd == Cmd::Mixer(MCmd::CustomColor(3))).unwrap();
         crate::playlist::run(&mut a, color.cmd.clone());
         crate::patterns::hit(&mut a.state, crate::patterns::Hit::EditSwatch(0));
@@ -2840,6 +3942,90 @@ mod tests {
     }
 
     #[test]
+    fn mixer_copy_modes_preserve_every_unselected_part() {
+        for mode in TrackCopyMode::ALL {
+            let mut app = App::new(None);
+            app.state.project = crate::app::test_project();
+            let source = track_mut(&mut app.state, 1).unwrap();
+            source.name = Some("Source".into());
+            source.color = Some(Rgb::new(1, 2, 3));
+            source.volume = Some(0.55);
+            source.routes = vec![6];
+            source.send_levels = vec![(6, 0.6)];
+            source.slots[2] = Some(os_model::SlotPlugin { midi: Default::default(), name: "Test Effect".into(), state: vec![1, 2] });
+            source.slot_on[2] = false;
+            source.slot_mix[2] = 0.71;
+            track_mut(&mut app.state, 4).unwrap().routes = vec![1];
+            track_mut(&mut app.state, 4).unwrap().send_levels = vec![(1, 0.0)];
+            track_mut(&mut app.state, 5).unwrap().routes = vec![2];
+            app.state.mixer.slot_appearance.insert((1, 2), "Source effect".into());
+            let before = app.state.project.clone();
+            let dst = &before.mixer[2];
+            assert!(drag_track_copy(&mut app, 1, 2, mode).unwrap().starts_with("Pasted"));
+            let after = &app.state.project;
+            let settings = if mode.settings() { &before.mixer[1] } else { dst };
+            let effects = if mode.plugins() { &before.mixer[1] } else { dst };
+            assert_eq!(after.mixer[2].name, settings.name);
+            assert_eq!(after.mixer[2].color, settings.color);
+            assert_eq!(after.mixer[2].volume, settings.volume);
+            assert_eq!(after.mixer[2].slots, effects.slots);
+            assert_eq!(after.mixer[2].slot_on, effects.slot_on);
+            assert_eq!(after.mixer[2].slot_mix, effects.slot_mix);
+            assert_eq!(after.mixer[2].runtime_id, dst.runtime_id);
+            assert_eq!(after.mixer[2].routes, if mode.routing() { vec![6] } else { dst.routes.clone() });
+            assert_eq!(after.mixer[4].send_levels, if mode.routing() { vec![(1, 0.0), (2, 0.0)] } else { vec![(1, 0.0)] });
+            assert_eq!(after.mixer[5].routes.contains(&2), !mode.routing());
+            assert_eq!(app.state.mixer.slot_appearance.contains_key(&(2, 2)), mode.plugins());
+            assert_eq!(after.channels, before.channels);
+            crate::history::undo(&mut app.state);
+            assert_eq!(app.state.project, before);
+        }
+    }
+
+    #[test]
+    fn mixer_paste_applies_each_copy_mode_to_selected_tracks_in_one_undo() {
+        use winit::keyboard::Key;
+        for mode in TrackCopyMode::ALL {
+            let mut app = app();
+            let source = &mut app.state.project.mixer[1];
+            source.volume = Some(0.55);
+            source.routes = vec![6];
+            source.send_levels = vec![(6, 0.6)];
+            source.slots[2] = Some(os_model::SlotPlugin { midi: Default::default(), name: "Test Effect".into(), state: vec![1, 2] });
+            app.state.project.mixer[4].routes = vec![1];
+            app.state.selected_mixer = 1;
+            if mode == TrackCopyMode::All {
+                assert!(key(&mut app, &Key::Character("c".into()), true, false));
+            } else {
+                run(&mut app, MCmd::CopyTrack(1, mode));
+            }
+            app.state.selected_mixer = 2;
+            app.state.mixer.sel = vec![2, 3];
+            let before = app.state.project.clone();
+            if mode == TrackCopyMode::All {
+                assert!(key(&mut app, &Key::Character("v".into()), true, false));
+            } else {
+                assert!(run(&mut app, MCmd::PasteTrack(3)).unwrap().contains("2 Mixer tracks"));
+            }
+            let mixer = &app.state.project.mixer;
+            for n in [2, 3] {
+                assert_eq!(mixer[n].volume, if mode.settings() { Some(0.55) } else { before.mixer[n].volume });
+                assert_eq!(mixer[n].slots[2], if mode.plugins() { mixer[1].slots[2].clone() } else { before.mixer[n].slots[2].clone() });
+                assert_eq!(mixer[n].routes, if mode.routing() { vec![6] } else { before.mixer[n].routes.clone() });
+                assert_eq!(mixer[4].routes.contains(&(n as u16)), mode.routing());
+            }
+            assert_eq!(mixer[5], before.mixer[5]);
+            crate::history::undo(&mut app.state);
+            assert_eq!(app.state.project, before);
+            if mode.routing() {
+                app.state.mixer.sel.push(6);
+                assert!(run(&mut app, MCmd::PasteTrack(2)).unwrap().contains("feedback"));
+                assert_eq!(app.state.project, before);
+            }
+        }
+    }
+
+    #[test]
     fn mixer_insert_copy_paste_routes_and_effects() {
         use os_model::target;
         use winit::keyboard::Key;
@@ -2849,7 +4035,7 @@ mod tests {
         src.name=Some("Hi-hat".into());src.color=Some(Rgb::new(40,160,190));
         src.routes=vec![5,6];src.send_levels=vec![(5,0.65),(6,0.)];
         src.volume=Some(0.63);src.pan=Some(-0.25);src.strip=[15000,22000,12000,23000,34000,4,2];
-        src.slots[1]=Some(os_model::SlotPlugin{name:crate::plugins::EQ_FILE_NAME.into(),state:lemon_parametric_eq_2::params::default_state()});
+        src.slots[1]=Some(os_model::SlotPlugin{midi: Default::default(),name:crate::plugins::EQ_FILE_NAME.into(),state:lemon_parametric_eq_2::params::default_state()});
         src.slot_mix[1]=0.72;
         a.sync_effects();
         let oldkey=crate::plugins::fx_key(2,1);
@@ -2874,9 +4060,9 @@ mod tests {
         assert_eq!(a.state.project.automations[0].target(),Some(target::mixer(6,target::MIXER_VOLUME)));
         assert!(key(&mut a,&Key::Character("v".into()),true,false));
         let dst=track(&a.state,3).unwrap();
-        assert_eq!(dst.name,clipboard.track.name);assert_eq!(dst.strip,clipboard.track.strip);
+        assert_eq!(dst.name,clipboard.channel.track.name);assert_eq!(dst.strip,clipboard.channel.track.strip);
         assert_eq!(dst.routes,vec![6,7]);assert_eq!(dst.send_levels,vec![(6,0.65),(7,0.)]);
-        assert_eq!(dst.slots,clipboard.track.slots);assert_eq!(dst.slot_mix,clipboard.track.slot_mix);
+        assert_eq!(dst.slots,clipboard.channel.track.slots);assert_eq!(dst.slot_mix,clipboard.channel.track.slot_mix);
         assert_eq!(a.state.project.automations.len(),1);
         let destplugin=&a.plugins.hosted[&crate::plugins::fx_key(3,1)].plugin;
         assert!(!std::sync::Arc::ptr_eq(&plugin,destplugin));
@@ -2936,9 +4122,9 @@ mod tests {
         assert_eq!(selected(&a.state), vec![7]);
         assert!(a.state.playlist.edit.is_none());
         assert!(key(&mut a, &winit::keyboard::Key::Named(winit::keyboard::NamedKey::F2), false, false));
-        assert_eq!(a.state.playlist.edit.as_ref().map(|e| e.target), Some(EditTarget::MixerName(7)));
-        a.state.playlist.edit.as_mut().unwrap().text = "Drums".into();
-        crate::playlist::commit_edit(&mut a.state);
+        assert_eq!(a.state.pat_ui.name_box.as_ref().map(|e| e.target), Some(crate::patterns::BoxTarget::MixerTrack(7)));
+        a.state.pat_ui.name_box.as_mut().unwrap().text = "Drums".into();
+        crate::patterns::accept(&mut a.state);
         assert_eq!(name(&a.state, 7), "Drums");
     }
 
@@ -2956,14 +4142,17 @@ mod tests {
         let plugin = os_model::PluginRef { format: "clap".into(), name: "Comp".into(), ..Default::default() };
         let state = os_flp::wrapper::set_input_port(&os_flp::wrapper::encode(None, &plugin), 1, 4).unwrap();
         track_mut(&mut app.state, 0).unwrap().slots[0] = Some(os_model::SlotPlugin {
+            midi: Default::default(),
             name: os_flp::wrapper::WRAPPER.into(), state,
         });
         let before = app.state.project.clone();
         let menu = default_track_menu(&app.state, 3, 0., 0.);
-        let item = menu.items.iter().find(|item| item.label == "Insert Multiple Tracks").unwrap();
+        let item = menu.items.iter().flat_map(|item| &item.children)
+            .find(|item| item.label == "Insert Multiple Tracks").unwrap();
         assert!(menu.items.iter().any(|item| item.cmd == Cmd::Mixer(MCmd::Rename(3))));
         crate::settings_file::set_flag(INSERT_MULTIPLE_VISIBILITY, false);
-        assert!(!default_track_menu(&app.state, 3, 0., 0.).items.iter().any(|item| item.cmd == Cmd::Mixer(MCmd::InsertMultiple(3))));
+        assert!(!default_track_menu(&app.state, 3, 0., 0.).items.iter().flat_map(|item| &item.children)
+            .any(|item| item.cmd == Cmd::Mixer(MCmd::InsertMultiple(3))));
         crate::settings_file::set_flag(INSERT_MULTIPLE_VISIBILITY, true);
 
         crate::playlist::run(&mut app, item.cmd.clone());
@@ -3007,8 +4196,8 @@ mod tests {
             let track = track_mut(&mut app.state, n).unwrap();
             track.name = Some(format!("Track {n}"));
             track.pan = Some(0.25);
-            track.slots[22] = Some(os_model::SlotPlugin { name: "Imported Effect".into(), state: vec![1, n as u8] });
-            app.state.mixer.slot_names.insert((n, 22), format!("Effect {n}"));
+            track.slots[22] = Some(os_model::SlotPlugin { midi: Default::default(), name: "Imported Effect".into(), state: vec![1, n as u8] });
+            app.state.mixer.slot_appearance.insert((n, 22), format!("Effect {n}").into());
         }
         let before = app.state.project.clone();
         run(&mut app, MCmd::Reset(2));
@@ -3025,13 +4214,13 @@ mod tests {
             let track = track(&app.state, n).unwrap();
             assert!(track.name.is_none() && track.slots.iter().all(Option::is_none));
             assert_eq!(track.pan, Some(0.0));
-            assert!(!app.state.mixer.slot_names.contains_key(&(n, 22)));
+            assert!(!app.state.mixer.slot_appearance.contains_key(&(n, 22)));
         }
         assert_eq!(selected(&app.state), vec![2, 1]);
         assert_eq!(track(&app.state, 3).unwrap(), &before.mixer[3]);
         assert_eq!(crate::history::undo(&mut app.state), Some("Reset Mixer tracks to default"));
         assert_eq!(app.state.project, before);
-        assert_eq!(app.state.mixer.slot_names[&(2, 22)], "Effect 2");
+        assert_eq!(app.state.mixer.slot_appearance[&(2, 22)].label.as_deref(), Some("Effect 2"));
         crate::history::redo(&mut app.state).unwrap();
         assert!(track(&app.state, 2).unwrap().slots[22].is_none());
 
@@ -3083,6 +4272,33 @@ mod tests {
         crate::prefs::set_check(&crate::prefs::AUTO_SELECT_LINKED, false);
         a.select_window_track(3);
         assert_eq!(a.state.selected_mixer, 0);
+    }
+
+    #[test]
+    fn arrow_selection_reveals_offscreen_mixer_inserts() {
+        use winit::keyboard::{Key, NamedKey};
+        let mut app = app();
+        let slot = crate::app::Win::Mixer.slot().unwrap();
+        app.state.wins[slot].maxed = false;
+        app.state.wins[slot].rect = os_ui::Rect::new(100., 100., 560., 400.);
+        app.state.z = vec![crate::app::Win::Mixer];
+        select(&mut app.state, 0, false);
+        let mut canvas = os_ui::Canvas::new(1440, 900, 1.).unwrap();
+        app.paint(&mut canvas, None);
+        for _ in 0..15 {
+            assert!(key(&mut app, &Key::Named(NamedKey::ArrowRight), false, false));
+        }
+        let selected = app.state.selected_mixer;
+        let (left, width) = crate::views::mixer::channel_span(&app.state, selected);
+        let view = app.bar(crate::app::Scroll::MixerX).unwrap().view;
+        assert_eq!(selected, 15);
+        assert!(app.state.mixer_scroll > 0.);
+        assert!(left + width <= app.state.mixer_scroll + view + 0.5);
+        for _ in 0..14 {
+            assert!(key(&mut app, &Key::Named(NamedKey::ArrowLeft), false, false));
+        }
+        assert_eq!(app.state.selected_mixer, 1);
+        assert!(app.state.mixer_scroll < 0.5);
     }
 
     #[test]
@@ -3181,7 +4397,7 @@ mod tests {
         track_mut(&mut a.state,2).unwrap().routes=vec![5];track_mut(&mut a.state,3).unwrap().routes=vec![5];
         let reference=os_model::PluginRef{format:"clap".into(),name:"Comp".into(),path:"Comp.clap".into(),..Default::default()};
         let state=wrapper::set_input_port(&wrapper::encode(None,&reference),1,1).unwrap();
-        track_mut(&mut a.state,5).unwrap().slots[0]=Some(os_model::SlotPlugin{name:wrapper::WRAPPER.into(),state});
+        track_mut(&mut a.state,5).unwrap().slots[0]=Some(os_model::SlotPlugin{midi: Default::default(),name:wrapper::WRAPPER.into(),state});
         a.state.project.init_controls.push(os_model::InitControl{target:os_model::target::mixer(2,os_model::target::MIXER_VOLUME),value:123,head:Default::default()});
         reorder(&mut a.state,2,4,true);
         assert_eq!(inputs(&a.state,5),[2,4]);
@@ -3201,7 +4417,7 @@ mod tests {
         track_mut(&mut a.state, 2).unwrap().name = Some("Kick".into());
         assert_eq!(inputs(&a.state, 1), [2, 3]);
         let plugin = os_model::PluginRef { format: "clap".into(), name: "Comp".into(), path: "C:/Comp.clap".into(), ..Default::default() };
-        track_mut(&mut a.state, 1).unwrap().slots[0] = Some(os_model::SlotPlugin { name: wrapper::WRAPPER.into(), state: wrapper::encode(None, &plugin) });
+        track_mut(&mut a.state, 1).unwrap().slots[0] = Some(os_model::SlotPlugin { midi: Default::default(), name: wrapper::WRAPPER.into(), state: wrapper::encode(None, &plugin) });
         let labels = |a: &App| sidechain_items(&a.state, 1, 0).iter().map(|i| (i.label.to_string(), i.mark == Mark::Radio(true))).collect::<Vec<_>>();
         assert_eq!(labels(&a), [("None".into(), true), ("1. Kick".into(), false), ("2. Insert 3".into(), false)]);
         select(&mut a.state, 2, false);
@@ -3216,6 +4432,8 @@ mod tests {
             let key = crate::plugins::fx_key(1, 0);
             let source = |a: &App| fx_info(&a.state.project, &a.state.mixer, key).unwrap().sidechain;
             assert_eq!(source(&a).as_deref(), Some("2. Insert 3"));
+            assert_eq!(fx_info(&a.state.project, &a.state.mixer, key).unwrap().quick_sidechain, Some((2, 2)));
+            assert_eq!(crate::app::channel_info(&a.state.project, 0).unwrap().quick_sidechain, Some((0, 0)));
             track_mut(&mut a.state, 3).unwrap().name = Some("Kick Key".into());
             assert_eq!(source(&a).as_deref(), Some("2. Kick Key"));
             crate::workspace_visibility::toggle(SIDECHAIN_SOURCE_VISIBILITY);
@@ -3223,7 +4441,7 @@ mod tests {
             assert_eq!(crate::project_plugins::slot_ports(&a.state.project, 1, 0), (0, 2));
             crate::workspace_visibility::toggle(SIDECHAIN_SOURCE_VISIBILITY);
         }
-        track_mut(&mut a.state, 1).unwrap().slots[1] = Some(os_model::SlotPlugin { name: "Fruity Limiter".into(), state: vec![] });
+        track_mut(&mut a.state, 1).unwrap().slots[1] = Some(os_model::SlotPlugin { midi: Default::default(), name: "Fruity Limiter".into(), state: vec![] });
         assert!(run(&mut a, MCmd::SlotSidechain(1, 1, 1)).is_some());
     }
 
@@ -3257,6 +4475,34 @@ mod tests {
         crate::rack::run(&mut a, crate::rack::RCmd::AssignFree(16));
         assert_eq!(a.state.project.mixer.len(), len + 1);
         assert_eq!(a.state.project.channels[16].mixer_track, 17);
+    }
+
+    #[test]
+    fn ctrl_l_free_routing_undo_restores_channels_and_insert_names() {
+        use winit::keyboard::Key;
+        let mut a = app();
+        a.state.project.channels[0].mixer_track = 0;
+        a.state.project.channels[1].mixer_track = 0;
+        a.state.rack.sel = [0, 1].into_iter().collect();
+        let channels = a.state.project.channels.clone();
+        let mixer = a.state.project.mixer.clone();
+        let before = a.state.history.len();
+        crate::rack::key(&mut a, &Key::Character("l".into()), true, false);
+        assert_ne!(a.state.project.channels, channels);
+        let routed = a.state.project.channels.clone();
+        let named = a.state.project.mixer.clone();
+        assert_eq!(a.state.history.len(), before + 1);
+        assert_eq!(crate::history::undo(&mut a.state), Some("Assign free mixer tracks"));
+        assert_eq!(a.state.project.channels, channels);
+        assert_eq!(a.state.project.mixer, mixer);
+        assert!(crate::history::redo(&mut a.state).is_some());
+        assert_eq!(a.state.project.channels, routed);
+        assert_eq!(a.state.project.mixer, named);
+        // The menu path and the shortcut share the same operation.
+        let before = a.state.project.channels.clone();
+        crate::rack::run(&mut a, crate::rack::RCmd::AssignFree(2));
+        assert!(crate::history::undo(&mut a.state).is_some());
+        assert_eq!(a.state.project.channels, before);
     }
 
     // spec: ui/mixer-track-commands.md §2
@@ -3336,7 +4582,7 @@ mod tests {
         a.state.project.channels[4].mixer_track = 9;
         track_mut(&mut a.state, 9).unwrap().name = Some("Nine".into());
         // 12 holds an effect, 11 feeds nothing but 9 sends to 13.
-        track_mut(&mut a.state, 12).unwrap().slots[0] = Some(os_model::SlotPlugin { name: "FX".into(), state: Vec::new() });
+        track_mut(&mut a.state, 12).unwrap().slots[0] = Some(os_model::SlotPlugin { midi: Default::default(), name: "FX".into(), state: Vec::new() });
         track_mut(&mut a.state, 9).unwrap().routes = vec![13];
         assert_eq!(trim_list(&a.state, false), vec![4, 6, 7, 8, 10, 11, 14, 15, 16]);
         assert_eq!(trim_list(&a.state, true), vec![4, 6, 7, 8, 10, 11, 12, 14, 15, 16]);
@@ -3381,6 +4627,9 @@ mod tests {
         a.state.z = vec![Win::Mixer];
         a.state.show_browser = false;
         track_mut(&mut a.state, 1).unwrap().channel_layout = 1;
+        track_mut(&mut a.state, 1).unwrap().console_capture = Some(os_model::ConsoleCapture {
+            name: "Console Black - Mic Pre".into(), model: "{}".into(), input_tenth_db: -239,
+        });
         let project = a.state.project.clone();
         for (finish,vintage) in [(os_theme::appearance::Mixer::Original,false), (os_theme::appearance::Mixer::CleanModern,false), (os_theme::appearance::Mixer::Analog,false), (os_theme::appearance::Mixer::Theme,false), (os_theme::appearance::Mixer::Original,true)] {
         a.state.vintage_2005=vintage;
@@ -3400,8 +4649,15 @@ mod tests {
                 a.paint(&mut canvas,None);
                 let strip = a.hits.iter().find(|h|h.action==Action::Mix(MHit::Strip(1))).unwrap().rect;
                 assert!((strip.w-width).abs()<0.01);
-                let knobs:Vec<_> = a.hits.iter().filter(|h|h.rect.x>=strip.x && h.rect.x<strip.right()).filter(|h|matches!(h.action,Action::Knob(crate::knobs::KnobId::Strip(1,_) | crate::knobs::KnobId::Eq(1,_,_) | crate::knobs::KnobId::MixPan(1) | crate::knobs::KnobId::MixSep(1)))).collect();
-                assert!(knobs.len()>=11,"native strip controls remain available");
+                let knobs:Vec<_> = a.hits.iter().filter(|h|h.rect.x>=strip.x && h.rect.x<strip.right()).filter(|h|matches!(h.action,Action::Knob(crate::knobs::KnobId::Strip(1,_) | crate::knobs::KnobId::Eq(1,_,_) | crate::knobs::KnobId::MixPan(1) | crate::knobs::KnobId::MixSep(1) | crate::knobs::KnobId::ConsolePreamp(1)))).collect();
+                assert!(knobs.len()>=12,"native strip controls and Mic Pre remain available");
+                let mic_menu = a.hits.iter().find(|h|h.action==Action::Mix(MHit::MicPre(1))).unwrap();
+                let mic_trim = knobs.iter().find(|h|h.action==Action::Knob(crate::knobs::KnobId::ConsolePreamp(1))).unwrap();
+                let drive = knobs.iter().find(|h|h.action==Action::Knob(crate::knobs::KnobId::Strip(1, 2))).unwrap();
+                assert!(mic_trim.rect.y >= mic_menu.rect.bottom() - 0.1);
+                assert!((mic_trim.rect.w - drive.rect.w).abs() < 0.1);
+                assert!((mic_trim.rect.h - drive.rect.h).abs() < 0.1);
+                assert!((mic_trim.rect.cy() - drive.rect.cy()).abs() < 0.1);
                 for (i, knob) in knobs.iter().enumerate() {
                     assert!(knob.rect.x>=strip.x && knob.rect.right()<=strip.right(),"{label}: {:?}",knob.rect);
                     for other in &knobs[i+1..] {
@@ -3489,7 +4745,7 @@ mod tests {
         use os_model::SlotPlugin;
         let mut a = app();
         (a.state.file, a.state.path) = (None, None);
-        let fx = |name: &str, s: u8| Some(SlotPlugin { name: name.into(), state: vec![s; 4] });
+        let fx = |name: &str, s: u8| Some(SlotPlugin { midi: Default::default(), name: name.into(), state: vec![s; 4] });
         track_mut(&mut a.state, 2).unwrap().slots[0] = fx("Test FX", 2);
         track_mut(&mut a.state, 3).unwrap().slots[0] = fx("Test FX", 3);
         track_mut(&mut a.state, 4).unwrap().slots[1] = fx("Other FX", 4);
@@ -3581,11 +4837,12 @@ mod tests {
         let mut a = app();
         a.plugins.effects = crate::plugins::builtin_effects();
         let label = "Remove all (audio editor) instances";
-        assert!(options_menu(&a.state, 0.0, 0.0).items.iter().any(|i| i.label == label && i.enabled));
+        assert!(options_menu(&a.state, 0.0, 0.0).items.iter().flat_map(|item| &item.children)
+            .any(|i| i.label == label && i.enabled));
         assert_eq!(run(&mut a, MCmd::RemoveTeslas).as_deref(), Some("No audio editors in the mixer"));
         a.audio_editor(0, false);
         a.audio_editor(3, false);
-        track_mut(&mut a.state, 4).unwrap().slots[2] = Some(os_model::SlotPlugin { name: crate::plugins::EDISON_FILE_NAME.into(), state: Vec::new() });
+        track_mut(&mut a.state, 4).unwrap().slots[2] = Some(os_model::SlotPlugin { midi: Default::default(), name: crate::plugins::EDISON_FILE_NAME.into(), state: Vec::new() });
         a.state.mixer.pending.clear();
         assert_eq!(run(&mut a, MCmd::RemoveTeslas), None);
         let Some(Popup { items, .. }) = a.state.playlist.popup.clone() else { panic!("no question") };
@@ -3602,8 +4859,16 @@ mod tests {
     }
 }
 
-pub(crate) fn inspector_left() -> bool {
-    crate::prefs::text("mixer_inspector_left").is_none_or(|v| v == "true")
+pub(crate) const CONSOLE_INSPECTOR: &str = "visible_mixer-traditional-channel-inspector";
+pub(crate) const EFFECTS_PANEL_VISIBILITY: &str = "visible_mixer-effects-panel-toggle";
+
+pub(crate) fn effects_panel_shown()->bool {
+    crate::prefs::text("mixer_effects_panel_shown").is_none_or(|v|v!="false")
+}
+pub(crate) fn effects_panel_width()->f32 {if effects_panel_shown(){221.}else{0.}}
+
+pub(crate) fn inspector_left(s: &State) -> bool {
+    crate::prefs::text("mixer_inspector_left").map_or(!s.fl_aero, |v| v == "true")
 }
 
 pub(crate) fn separator_names() -> Vec<String> {
@@ -3637,9 +4902,13 @@ pub fn user_slot_index(k:u8)->usize {if k<10 {k as usize}else{(k-1) as usize}}
 /// The assistant owns its processing instance; it is not a user insert.
 /// Preserve existing physical keys so old automation and saved projects do not move.
 pub fn user_slot_capacity(s:&State,t:u16)->usize {63-usize::from(t==0 && crate::master_assistant::slot(s).is_some())}
+pub fn user_slots(s: &State, track: u16) -> impl Iterator<Item = u8> + use<> {
+    let assistant = if track == 0 { crate::master_assistant::slot(s) } else { None };
+    (0..64u8).filter(move |k| *k != 10 && Some(*k) != assistant)
+}
+
 pub fn visible_user_slot(s:&State,t:u16,i:usize)->u8 {
-    let hidden=if t==0 {crate::master_assistant::slot(s)}else{None};
-    (0..64u8).filter(|k|*k!=10 && Some(*k)!=hidden).nth(i).unwrap_or(0)
+    user_slots(s,t).nth(i).unwrap_or(0)
 }
 fn visible_user_slot_index(s:&State,t:u16,k:u8)->usize {
     (0..user_slot_capacity(s,t)).find(|i|visible_user_slot(s,t,*i)==k).unwrap_or(0)

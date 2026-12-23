@@ -20,6 +20,9 @@ pub const ROW_H: f32 = 41.0;
 pub const MAX_ROWS: usize = 2;
 /// The fixed space's width.
 pub const SPACE_W: f32 = 20.0;
+/// Equal clearance between a movable panel's controls and each side of its slot.
+const PANEL_PAD: f32 = 2.0;
+pub const SEPARATORS_VISIBILITY: &str = "visible_toolbar-separators";
 /// What the logo keeps free at the band's right end when flexible spaces share the rest.
 pub const LOGO_ROOM: f32 = 92.0;
 /// While editing, each row starts with a grip this wide.
@@ -30,6 +33,32 @@ pub const FLEX_EDIT_W: f32 = 16.0;
 pub const EXT: &str = "lstoolbar";
 /// The settings key of the layout.
 const KEY: &str = "toolbar_layout";
+pub const PROJECT_HINT_X: f32 = 1584.0;
+pub const PROJECT_HINT_W: f32 = 252.0;
+pub const PROJECT_HINT_VISIBILITY: &str = "visible_project-hint";
+const TRANSPORT_TAPPER_WIDTH: f32 = 26.0;
+pub(crate) const TAPPER_VISIBILITY: &str = "visible_win-tapper";
+pub const HINT_SCROLL_VISIBILITY: &str = "visible_hint-scrolling";
+pub(crate) const WINDOW_SHORTCUTS: std::ops::Range<usize> = 0..5;
+pub(crate) const TOOL_SHORTCUTS: std::ops::Range<usize> = 5..9;
+
+pub const MIDI_ACTIVITY_LABEL: &str = "MIDI Activity";
+pub const MIDI_ACTIVITY_VISIBILITY: &str = "visible_midi-activity";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HintLine {
+    Compact,
+    ProjectName,
+    ProjectHint,
+}
+
+impl HintLine {
+    pub(crate) const COUNT: usize = 3;
+
+    pub(crate) fn index(self) -> usize {
+        self as usize
+    }
+}
 
 /// What the toolbar can hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -37,6 +66,7 @@ pub enum Panel {
     CustomActions,
     Caption,
     Hint,
+    ProjectHint,
     Transport,
     Recording,
     Time,
@@ -44,11 +74,11 @@ pub enum Panel {
     Cpu,
     Ai,
     Update,
-    Feedback,
     Utilities,
     Menu,
     Volume,
     Pitch,
+    MidiActivity,
     SongPos,
     Modes,
     Snap,
@@ -59,13 +89,16 @@ pub enum Panel {
     Space,
     /// A space that grows: the flexible spaces of a row share what the window leaves over.
     Flex,
+    SeparatorSmall,
+    SeparatorLarge,
 }
 
 /// Every panel, in the palette's order.
-pub const PANELS: [Panel; 23] = [
+pub const PANELS: [Panel; 26] = [
     Panel::CustomActions,
     Panel::Menu,
     Panel::Hint,
+    Panel::ProjectHint,
     Panel::Caption,
     Panel::Transport,
     Panel::Recording,
@@ -74,10 +107,10 @@ pub const PANELS: [Panel; 23] = [
     Panel::Cpu,
     Panel::Ai,
     Panel::Update,
-    Panel::Feedback,
     Panel::Utilities,
     Panel::Volume,
     Panel::Pitch,
+    Panel::MidiActivity,
     Panel::SongPos,
     Panel::Modes,
     Panel::Snap,
@@ -86,6 +119,8 @@ pub const PANELS: [Panel; 23] = [
     Panel::Tools,
     Panel::Space,
     Panel::Flex,
+    Panel::SeparatorSmall,
+    Panel::SeparatorLarge,
 ];
 
 impl Panel {
@@ -95,6 +130,7 @@ impl Panel {
             Panel::CustomActions => "custom-actions",
             Panel::Caption => "caption",
             Panel::Hint => "hint",
+            Panel::ProjectHint => "project-hint",
             Panel::Transport => "transport",
             Panel::Recording => "recording",
             Panel::Time => "time",
@@ -102,11 +138,11 @@ impl Panel {
             Panel::Cpu => "cpu",
             Panel::Ai => "ai",
             Panel::Update => "update",
-            Panel::Feedback => "feedback",
             Panel::Utilities => "utilities",
             Panel::Menu => "menu",
             Panel::Volume => "volume",
             Panel::Pitch => "pitch",
+            Panel::MidiActivity => "midi-activity",
             Panel::SongPos => "song-position",
             Panel::Modes => "modes",
             Panel::Snap => "snap",
@@ -115,6 +151,8 @@ impl Panel {
             Panel::Tools => "tools",
             Panel::Space => "space",
             Panel::Flex => "flex",
+            Panel::SeparatorSmall => "separator-small",
+            Panel::SeparatorLarge => "separator-large",
         }
     }
 
@@ -128,6 +166,7 @@ impl Panel {
             Panel::CustomActions => "Custom actions",
             Panel::Caption => "Caption buttons",
             Panel::Hint => "Hint panel",
+            Panel::ProjectHint => "Project hint bar",
             Panel::Transport => "Transport",
             Panel::Recording => "Recording options",
             Panel::Time => "Time display",
@@ -135,11 +174,11 @@ impl Panel {
             Panel::Cpu => "Audio load, CPU and memory",
             Panel::Ai => "AI assistant",
             Panel::Update => "Update",
-            Panel::Feedback => "Report a bug",
             Panel::Utilities => "Utility buttons",
             Panel::Menu => "Menu bar",
             Panel::Volume => "Main volume",
             Panel::Pitch => "Varispeed",
+            Panel::MidiActivity => MIDI_ACTIVITY_LABEL,
             Panel::SongPos => "Song position",
             Panel::Modes => "Mode buttons",
             Panel::Snap => "Global snap",
@@ -148,29 +187,31 @@ impl Panel {
             Panel::Tools => "Pickers and tools",
             Panel::Space => "Space",
             Panel::Flex => "Flexible space",
+            Panel::SeparatorSmall => "Separator (small)",
+            Panel::SeparatorLarge => "Separator (large)",
         }
     }
 
-    /// The spaces can be on the toolbar any number of times, the rest once.
+    /// Spaces and separators can be inserted more than once.
     pub fn repeats(self) -> bool {
-        matches!(self, Panel::Space | Panel::Flex)
+        matches!(self, Panel::Space | Panel::Flex) || self.separator()
     }
 
-    /// Where the classic layout has it: its row and its left and right edges (band px). Each separator line sits at the
-    /// left edge of the panel it comes with (`separator`). The spaces have no home: row 1 from x 0.
+    /// Where the classic layout paints it: row and horizontal bounds in band px.
+    /// Spaces and separators have no fixed location.
     pub fn home(self) -> (usize, f32, f32) {
         match self {
             Panel::CustomActions => (0, 1440., 1584.),
             Panel::Caption => (0, 0.0, 68.0),
             Panel::Hint => (0, 68.0, 379.0),
+            Panel::ProjectHint => (0, PROJECT_HINT_X, PROJECT_HINT_X + PROJECT_HINT_W),
             Panel::Transport => (0, 379.0, 575.0),
             Panel::Recording => (0, 575.0, 743.0),
             Panel::Time => (0, 743.0, 876.0),
             Panel::Monitor => (0, 876.0, 1048.0),
             Panel::Cpu => (0, 1048.0, 1204.0),
             Panel::Ai => (0, 0., 119.),
-            Panel::Update => (0, 0., 80.),
-            Panel::Feedback => (0, 0., 100.),
+            Panel::Update => (0, 0., 120.),
             Panel::Utilities => (0, 1204.0, 1440.0),
             Panel::Menu => (1, 0.0, 298.0),
             Panel::Volume => (1, 298.0, 339.0),
@@ -181,8 +222,11 @@ impl Panel {
             Panel::Pattern => (1, 834.0, 967.0),
             Panel::Windows => (1, 967.0, 1136.0),
             Panel::Tools => (1, 1136.0, 1270.0),
+            Panel::MidiActivity => (1, 1270.0, 1309.0),
             Panel::Space => (0, 0.0, SPACE_W),
             Panel::Flex => (0, 0.0, 0.0),
+            Panel::SeparatorSmall => (0, 0.0, 8.0),
+            Panel::SeparatorLarge => (0, 0.0, 18.0),
         }
     }
 
@@ -190,16 +234,13 @@ impl Panel {
     pub fn width(self) -> f32 {
         match self {
             Panel::Hint => return 130., Panel::Recording => return 168.,
+            Panel::Transport if transport_tapper() => return 196.0 + TRANSPORT_TAPPER_WIDTH,
             Panel::Cpu => return if crate::settings_file::flag("toolbar_cpu_combined",true) {245.}
                 else if crate::settings_file::flag("toolbar_cpu_classic",false) {crate::app::CPU_RECT.w+6.} else {54.},
             _ => {}
         }
-        if matches!(self, Panel::Monitor | Panel::Tools) { return 0.0; }
         if self == Panel::Utilities {
             return 72.0;
-        }
-        if crate::settings_file::flag("declutter_toolbar", false) {
-            match self { Panel::Tools => return 35.0, _ => {} }
         }
         let (_, x0, x1) = self.home();
         x1 - x0 + if self == Panel::Windows && crate::notation::shortcut_shown() { 33.0 } else { 0.0 }
@@ -211,30 +252,78 @@ impl Panel {
             Panel::CustomActions => 1472.,
             Panel::Caption => 63.0,
             Panel::Hint => 221.0,
+            Panel::ProjectHint => PROJECT_HINT_X + 100.0,
             Panel::Transport => 572.0,
             Panel::Recording => 610.0,
             Panel::Time => 873.0,
             Panel::Monitor => 1045.0,
             Panel::Cpu => 1048.0 + self.width(),
-            Panel::Ai | Panel::Update | Panel::Feedback => self.width(),
+            Panel::Ai | Panel::Update => self.width(),
             Panel::Utilities => 1239.0,
             Panel::Menu => 296.0,
             Panel::Volume => 337.0,
             Panel::Pitch => 376.0,
+            Panel::MidiActivity => 1307.0,
             Panel::SongPos => 575.0,
             Panel::Modes => 610.0,
             Panel::Snap => 830.0,
             Panel::Pattern => 962.0,
             Panel::Windows => 1003.0,
             Panel::Tools => 1168.0,
-            Panel::Space | Panel::Flex => 0.0,
+            Panel::Space | Panel::Flex | Panel::SeparatorSmall | Panel::SeparatorLarge => 0.0,
         }
     }
 
-    /// Whether a group separator line comes before it (at its left edge), as the classic layout has them (spec:
-    /// ui/toolbar-menu.md §2).
     pub fn separator(self) -> bool {
-        matches!(self, Panel::Transport | Panel::Recording | Panel::Monitor | Panel::Cpu | Panel::Utilities | Panel::Volume | Panel::SongPos | Panel::Modes | Panel::Windows)
+        matches!(self, Panel::SeparatorSmall | Panel::SeparatorLarge)
+    }
+
+    /// The horizontal bounds of the control group within its original panel.
+    /// Keep the native vintage panel bounds, which include the skin artwork.
+    fn control_insets(self, vintage: bool, editing: bool, has_modes: bool) -> (f32, f32) {
+        if vintage { return (0.0, 0.0); }
+        match self {
+            Panel::CustomActions => {
+                let count = crate::input_bindings::pinned_count();
+                let right = if count == 0 { 0.0 } else { 144.0 - (36.0 * count as f32 - 4.0) };
+                (0.0, right)
+            }
+            Panel::Caption => (4.0, 5.0),
+            Panel::Menu => (4.0, 2.0),
+            Panel::Hint | Panel::ProjectHint | Panel::Transport => (4.0, 3.0),
+            Panel::Time => (2.0, 3.0),
+            Panel::Recording => (5.0, 1.0),
+            Panel::Modes | Panel::Pattern => (4.0, 1.0),
+            Panel::Cpu | Panel::Ai | Panel::Update => (3.0, 3.0),
+            Panel::Utilities => (5.0, if has_modes { 37.0 } else { 4.0 }),
+            Panel::Volume => (5.0, 2.0),
+            Panel::Pitch | Panel::MidiActivity => (1.0, 2.0),
+            Panel::SongPos => (3.0, 1.0),
+            Panel::Snap => (3.0, 4.0),
+            Panel::Windows => {
+                let (_, x0, _) = self.home();
+                let count = window_buttons(0..5, editing).count();
+                (6.0, x0 + self.width() - (973.0 + 33.0 * count.saturating_sub(1) as f32 + 30.0))
+            }
+            _ => (0.0, 0.0),
+        }
+    }
+
+    /// Slot width and content offset, shared by wrapping, painting and hit testing.
+    pub fn slot(self, vintage: bool, editing: bool, has_modes: bool, has_tools: bool) -> (f32, f32) {
+        if self == Panel::Tools {
+            let count = window_buttons(TOOL_SHORTCUTS, editing).count();
+            return (if count == 0 { 0.0 } else { 33.0 * count as f32 + 1.0 }, 0.0);
+        }
+        let mut w = self.width();
+        if self == Panel::Transport && has_tools && transport_tapper() {
+            w -= TRANSPORT_TAPPER_WIDTH;
+        }
+        if self.repeats() || w == 0.0 {
+            return (w, 0.0);
+        }
+        let (left, right) = self.control_insets(vintage, editing, has_modes);
+        (w - left - right + 2.0 * PANEL_PAD, PANEL_PAD - left)
     }
 
     /// The home panel whose slot holds band point (x, y) of the classic layout, for what is laid out in home px (the
@@ -245,6 +334,84 @@ impl Panel {
             let (r, x0, x1) = p.home();
             r == row && x >= x0 && x < x1
         })
+    }
+}
+
+/// The original transport shortcut stays available until the user removes
+/// the dedicated Tools panel. Removing it must not resurrect its Tap button.
+pub(crate) fn transport_tapper_available() -> bool {
+    crate::settings_file::get(&Panel::Tools.removed_slot_key()).is_none()
+}
+
+pub(crate) fn transport_tapper() -> bool {
+    transport_tapper_available() && crate::workspace_visibility::shown(TAPPER_VISIBILITY)
+}
+
+/// Keep the width of the window panel in sync with the buttons it paints.
+pub fn window_buttons(which: std::ops::Range<usize>, all: bool) -> impl Iterator<Item = usize> {
+    use crate::workspace_visibility::{shown, WINDOW_BUTTONS};
+    let declutter = crate::settings_file::flag("declutter_toolbar", false);
+    let score = (which.start == 0 && crate::notation::shortcut_shown()).then_some(9);
+    which.filter(move |&i| {
+        (!declutter || ![5, 6, 8].contains(&i)) && (all || shown(WINDOW_BUTTONS[i]))
+    }).chain(score)
+}
+
+/// A freshly added Tools panel should expose its shortcuts. Keep partial
+/// visibility selections so moving or re-adding the panel preserves them.
+fn reveal_shortcuts(which: std::ops::Range<usize>) {
+    use crate::workspace_visibility::WINDOW_BUTTONS;
+    if window_buttons(which.clone(), false).next().is_none() {
+        let changes: Vec<_> = window_buttons(which, true)
+            .map(|index| (WINDOW_BUTTONS[index].into(), "1".into()))
+            .collect();
+        crate::settings_file::write_all(&changes);
+    }
+}
+
+impl Panel {
+    fn removed_slot_key(self) -> String {
+        let panel = if self.separator() { Panel::SeparatorSmall } else { self };
+        format!("toolbar_removed_slot_{}", panel.key())
+    }
+
+    pub(crate) fn remember_removed_slot(self, row: usize, index: usize) {
+        crate::settings_file::write(&self.removed_slot_key(), &format!("{} {row} {index}", self.key()));
+    }
+
+    fn visibility_key(self) -> Option<String> {
+        match self {
+            Self::Caption | Self::Menu | Self::Transport | Self::Windows | Self::Tools
+            | Self::Space | Self::Flex => None,
+            panel if panel.separator() => Some(SEPARATORS_VISIBILITY.into()),
+            panel => Some(format!("visible_{}", panel.key())),
+        }
+    }
+
+    fn hidden_by_visibility(self) -> bool {
+        match self {
+            Self::Tools => window_buttons(TOOL_SHORTCUTS, false).next().is_none(),
+            Self::Windows => window_buttons(WINDOW_SHORTCUTS, false).next().is_none(),
+            _ => self.visibility_key().is_some_and(|key| !crate::workspace_visibility::shown(&key)),
+        }
+    }
+
+    fn reveal(self) {
+        use crate::settings_file;
+        match self {
+            Self::Tools => reveal_shortcuts(TOOL_SHORTCUTS),
+            Self::Windows => reveal_shortcuts(WINDOW_SHORTCUTS),
+            _ => {
+                if let Some(key) = self.visibility_key() {
+                    if !crate::workspace_visibility::shown(&key) {
+                        settings_file::set_flag(&key, true);
+                    }
+                }
+            }
+        }
+        if self == Self::Cpu && !settings_file::flag("toolbar_cpu_visible", true) {
+            settings_file::set_flag("toolbar_cpu_visible", true);
+        }
     }
 }
 
@@ -287,7 +454,7 @@ impl Default for Layout {
 impl Layout {
     pub fn single_row() -> Layout {
         use Panel::*;
-        Layout{rows:vec![vec![Caption,Menu,Transport,Recording,Time,Volume,Pitch,Snap,Pattern,Windows,Utilities,Cpu,Ai,Update,Feedback,Hint]],logo:false}
+        Layout{rows:vec![vec![Caption,Menu,Transport,Recording,Time,Volume,Pitch,Snap,Pattern,Utilities,Windows,Cpu,Ai,Update,Hint]],logo:false}
     }
     /// The layout of spec ui/main-window.md §1-3.
     pub fn classic() -> Layout {
@@ -315,9 +482,32 @@ impl Layout {
         self.rows.iter().flatten().any(|&q| q == p)
     }
 
+    /// Reinsert a panel switched on in Visibility. Preserve the last slot
+    /// after a deliberate removal, limiting it to the current rows and items.
+    pub(crate) fn restore_tile(&mut self, tile: Tile) {
+        if tile.is_placed(self) {
+            return;
+        }
+        let Tile::Panel(panel) = tile else {
+            self.logo = true;
+            return;
+        };
+        let saved = crate::settings_file::get(&panel.removed_slot_key()).and_then(|value| {
+            let mut fields = value.split_whitespace();
+            let saved = Panel::from_key(fields.next()?)?;
+            let row = fields.next()?.parse::<usize>().ok()?;
+            let index = fields.next()?.parse::<usize>().ok()?;
+            (saved == panel || saved.separator() && panel.separator()).then_some((saved, row, index))
+        });
+        let (panel, row, index) = saved.unwrap_or_else(|| (panel, panel.home().0, usize::MAX));
+        let row = row.min(self.rows.len() - 1);
+        let index = index.min(self.rows[row].len());
+        self.rows[row].insert(index, panel);
+    }
+
     /// The text kept in files: a `row=` line per row, top first, with its panels' keys, and the logo switch.
     pub fn text(&self) -> String {
-        let mut s = String::from("version=2\n");
+        let mut s = String::from("version=3\n");
         for row in &self.rows {
             let keys: Vec<&str> = row.iter().map(|p| p.key()).collect();
             s.push_str(&format!("row={}\n", keys.join(" ")));
@@ -351,12 +541,21 @@ impl Layout {
             });
         }
         let mut layout = Layout { rows, logo };
-        if !text.split(['\n',';']).any(|s| s.trim() == "version=2") { layout.add_actions(); }
+        let current = text.split(['\n', ';']).any(|line| line.trim() == "version=3");
+        if !current {
+            // Previous layouts could contain an inert Output monitor entry.
+            for row in &mut layout.rows {
+                row.retain(|panel| *panel != Panel::Monitor);
+            }
+            if !text.split(['\n', ';']).any(|line| line.trim() == "version=2") {
+                layout.add_actions();
+            }
+        }
         Some(layout)
     }
 
     fn add_actions(&mut self) {
-        for panel in [Panel::Cpu, Panel::Ai, Panel::Update, Panel::Feedback] {
+        for panel in [Panel::Cpu, Panel::Ai, Panel::Update] {
             if !self.has(panel) { self.rows[0].push(panel); }
         }
     }
@@ -402,13 +601,14 @@ pub struct Placed {
     pub idx: usize,
     pub x: f32,
     pub w: f32,
+    offset: f32,
 }
 
 impl Placed {
     /// How far it is from its home.
     pub fn at(&self) -> At {
         let (row, x0, _) = self.panel.home();
-        At { dx: self.x - x0, dy: ROW_H * (self.row as f32 - row as f32) }
+        At { dx: self.x + self.offset - x0, dy: ROW_H * (self.row as f32 - row as f32) }
     }
 
     /// Its slot: its width, its row's height.
@@ -424,25 +624,27 @@ fn edit_sizes(editing: bool) -> (f32, f32) {
 }
 
 /// Row `row`'s width with its flexible spaces as narrow as they get.
-fn row_width(row: &[Panel], editing: bool) -> f32 {
+fn row_width(row: &[Panel], editing: bool, vintage: bool, has_modes: bool, has_tools: bool) -> f32 {
     let (lead, flex) = edit_sizes(editing);
-    lead + row.iter().map(|&p| if p == Panel::Flex { flex } else { p.width() }).sum::<f32>()
+    lead + row.iter().map(|&p| if p == Panel::Flex { flex } else { p.slot(vintage, editing, has_modes, has_tools).0 }).sum::<f32>()
 }
 
 /// The panels of `l` laid out in a band `width` px wide, each row after its grip while editing. The flexible spaces of
 /// a row share what the band leaves over (whole px), the logo's room excepted.
-pub fn place(l: &Layout, width: f32, editing: bool) -> Vec<Placed> {
+pub fn place(l: &Layout, width: f32, editing: bool, vintage: bool) -> Vec<Placed> {
+    let has_modes = l.has(Panel::Modes);
+    let has_tools = l.has(Panel::Tools);
     let (lead, min_flex) = edit_sizes(editing);
     let avail = width - if l.logo { LOGO_ROOM } else { 0.0 };
     let mut out = Vec::new();
     for (r, row) in l.rows.iter().enumerate() {
         let flexes = row.iter().filter(|&&p| p == Panel::Flex).count();
-        let share = if flexes == 0 { 0.0 } else { ((avail - row_width(row, editing)).max(0.0) / flexes as f32).floor() };
+        let share = if flexes == 0 { 0.0 } else { ((avail - row_width(row, editing, vintage, has_modes, has_tools)).max(0.0) / flexes as f32).floor() };
         let mut x = lead;
         for (idx, &panel) in row.iter().enumerate() {
-            if matches!(panel, Panel::Monitor | Panel::Tools) { continue; }
-            let w = if panel == Panel::Flex { min_flex + share } else { panel.width() };
-            out.push(Placed { panel, row: r, idx, x, w });
+            let (mut w, offset) = panel.slot(vintage, editing, has_modes, has_tools);
+            if panel == Panel::Flex { w = min_flex + share; }
+            out.push(Placed { panel, row: r, idx, x, w, offset });
             x += w;
         }
     }
@@ -450,8 +652,10 @@ pub fn place(l: &Layout, width: f32, editing: bool) -> Vec<Placed> {
 }
 
 /// The band width from which every panel shows: the longest row, its flexible spaces as narrow as they get.
-pub fn natural_width(l: &Layout, editing: bool) -> f32 {
-    l.rows.iter().map(|row| row_width(row, editing)).fold(edit_sizes(editing).0, f32::max)
+pub fn natural_width(l: &Layout, editing: bool, vintage: bool) -> f32 {
+    let has_modes = l.has(Panel::Modes);
+    let has_tools = l.has(Panel::Tools);
+    l.rows.iter().map(|row| row_width(row, editing, vintage, has_modes, has_tools)).fold(edit_sizes(editing).0, f32::max)
 }
 
 /// A factory preset (spec: ui/toolbar-menu.md §8).
@@ -475,32 +679,32 @@ use Panel::*;
 pub const PRESETS: [Preset; 8] = [
     Preset {
         name: "Classic",
-        rows: &[&[Caption, Hint, Transport, Recording, Time, Monitor, Cpu, Utilities], &[Menu, Volume, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools]],
+        rows: &[&[Caption, Hint, Transport, Recording, Time, Cpu, Utilities], &[Menu, Volume, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools]],
         logo: true,
     },
     Preset {
         name: "Hint first",
-        rows: &[&[Hint, Volume, Transport, Recording, Time, Monitor, Cpu, Utilities, Flex, Caption], &[Menu, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools]],
+        rows: &[&[Hint, Volume, Transport, Recording, Time, Cpu, Utilities, Flex, Caption], &[Menu, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools]],
         logo: false,
     },
     Preset {
         name: "Menu first",
-        rows: &[&[Menu, Volume, Transport, Recording, Time, Monitor, Cpu, Utilities, Flex, Caption], &[Hint, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools]],
+        rows: &[&[Menu, Volume, Transport, Recording, Time, Cpu, Utilities, Flex, Caption], &[Hint, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools]],
         logo: false,
     },
     Preset {
         name: "Menu first, caption left",
-        rows: &[&[Caption, Menu, Volume, Transport, Recording, Time, Monitor, Cpu, Utilities], &[Hint, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools]],
+        rows: &[&[Caption, Menu, Volume, Transport, Recording, Time, Cpu, Utilities], &[Hint, Pitch, SongPos, Modes, Snap, Pattern, Windows, Tools]],
         logo: true,
     },
     Preset {
         name: "Streamlined",
-        rows: &[&[Menu, Transport, Time, Recording, Monitor, Cpu, Flex, Caption], &[Hint, Windows, Tools, Snap, Pattern]],
+        rows: &[&[Menu, Transport, Time, Recording, Cpu, Flex, Caption], &[Hint, Windows, Tools, Snap, Pattern]],
         logo: false,
     },
     Preset { name: "Compact", rows: &[&[Menu, Transport, Time, Pattern, Flex, Caption], &[Hint, SongPos, Windows, Snap]], logo: false },
-    Preset { name: "One row", rows: &[&[Menu, Hint, Transport, Time, Monitor, Pattern, Snap, Windows, Cpu, Flex, Caption]], logo: false },
-    Preset { name: "One row, centered", rows: &[&[Menu, Flex, Transport, Time, Monitor, Pattern, Windows, Flex, Hint, Caption]], logo: false },
+    Preset { name: "One row", rows: &[&[Menu, Hint, Transport, Time, Pattern, Snap, Windows, Cpu, Flex, Caption]], logo: false },
+    Preset { name: "One row, centered", rows: &[&[Menu, Flex, Transport, Time, Pattern, Windows, Flex, Hint, Caption]], logo: false },
 ];
 
 /// Where the user's presets are: the user folder's `Toolbar presets` (in tests the thread's folder, `app::theme_dir`).
@@ -629,6 +833,43 @@ pub enum Tile {
     Logo,
 }
 
+impl Tile {
+    pub(crate) fn from_visibility_key(key: &str) -> Option<Self> {
+        use crate::workspace_visibility::WINDOW_BUTTONS;
+        let panel = match key {
+            "visible_logo" => return Some(Self::Logo),
+            SEPARATORS_VISIBILITY => Panel::SeparatorSmall,
+            crate::notation::SHORTCUT_VISIBILITY => Panel::Windows,
+            key if WINDOW_BUTTONS[..WINDOW_SHORTCUTS.end].contains(&key) => Panel::Windows,
+            key if WINDOW_BUTTONS[TOOL_SHORTCUTS].contains(&key) => Panel::Tools,
+            key => Panel::from_key(key.strip_prefix("visible_")?)?,
+        };
+        Some(Self::Panel(panel))
+    }
+
+    pub(crate) fn is_placed(self, layout: &Layout) -> bool {
+        match self {
+            Self::Logo => layout.logo,
+            Self::Panel(panel) if panel.separator() => layout.rows.iter().flatten().any(|panel| panel.separator()),
+            Self::Panel(panel) => layout.has(panel),
+        }
+    }
+
+    pub(crate) fn hidden_by_visibility(self) -> bool {
+        match self {
+            Self::Panel(panel) => panel.hidden_by_visibility(),
+            Self::Logo => !crate::workspace_visibility::shown("visible_logo"),
+        }
+    }
+
+    pub(crate) fn reveal(self) {
+        match self {
+            Self::Panel(panel) => panel.reveal(),
+            Self::Logo => crate::settings_file::set_flag("visible_logo", true),
+        }
+    }
+}
+
 /// What an editor drag carries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Moving {
@@ -649,6 +890,20 @@ pub struct BarDrag {
     pub grab: (f32, f32),
 }
 
+impl BarDrag {
+    pub(crate) fn source_item(&self, layout: &Layout) -> Option<(usize, usize)> {
+        match self.moving {
+            Moving::Item(row, index) => Some((row, index)),
+            Moving::Tile(Tile::Panel(panel)) if !panel.repeats() && panel.hidden_by_visibility() => {
+                layout.rows.iter().enumerate().find_map(|(row, panels)| {
+                    panels.iter().position(|&item| item == panel).map(|index| (row, index))
+                })
+            }
+            _ => None,
+        }
+    }
+}
+
 /// Where a drag would land.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
@@ -661,18 +916,23 @@ pub enum Target {
 }
 
 /// Where a drag released at band point (x, y) lands, the palette from `palette_top` down to `palette_bottom`.
-pub fn drop_at(b: &Bar, width: f32, d: &BarDrag, (x, y): (f32, f32), palette: (f32, f32)) -> Target {
+pub fn drop_at(b: &Bar, width: f32, d: &BarDrag, (x, y): (f32, f32), palette: (f32, f32), vintage: bool) -> Target {
     let l = &b.layout;
     if (0.0..l.band_h()).contains(&y) {
         let row = ((y / ROW_H) as usize).min(l.rows.len().saturating_sub(1));
         if let Moving::Row(_) = d.moving {
             return Target::Insert { row, idx: 0 };
         }
-        let skip = match d.moving {
-            Moving::Item(r, i) => Some((r, i)),
-            _ => None,
+        let skip = d.source_item(l);
+        // Use the stored slot index because some saved entries have no visible editor tile.
+        let next = if x >= width - crate::views::toolbar::MORE_W {
+            None // The edge also reaches the end of an overflowing row.
+        } else {
+            place(l, width, b.editing, vintage).into_iter().find(|p| p.row == row
+                && Some((row, p.idx)) != skip && x <= p.x + p.w / 2.0)
         };
-        let idx = place(l, width, b.editing).iter().filter(|p| p.row == row && Some((p.row, p.idx)) != skip && p.x + p.w / 2.0 < x).count();
+        let slot = next.map_or(l.rows[row].len(), |p| p.idx);
+        let idx = slot - usize::from(skip.is_some_and(|(r, i)| r == row && i < slot));
         return Target::Insert { row, idx };
     }
     if (palette.0..palette.1).contains(&y) {
@@ -693,9 +953,14 @@ pub fn apply(l: &mut Layout, d: &BarDrag, to: Target) -> bool {
         (Moving::Item(r, i), Target::Remove) if i < l.rows.get(r).map_or(0, Vec::len) => {
             l.rows[r].remove(i);
         }
-        (Moving::Tile(Tile::Panel(p)), Target::Insert { row, idx }) if p.repeats() || !l.has(p) => {
-            let idx = idx.min(l.rows[row].len());
-            l.rows[row].insert(idx, p);
+        (Moving::Tile(Tile::Panel(panel)), Target::Insert { row, idx }) => {
+            if let Some((old_row, old_index)) = d.source_item(l) {
+                l.rows[old_row].remove(old_index);
+            } else if !panel.repeats() && l.has(panel) {
+                return false;
+            }
+            let index = idx.min(l.rows[row].len());
+            l.rows[row].insert(index, panel);
         }
         (Moving::Tile(Tile::Logo), Target::Insert { .. }) => l.logo = true,
         (Moving::Logo, Target::Remove) => l.logo = false,
@@ -712,9 +977,9 @@ mod tests {
     #[test]
     fn classic_preset_tiles_visible_panels() {
         let layout = Layout::classic();
-        assert!(natural_width(&layout, false) >= 1136.0);
+        assert!(natural_width(&layout, false, false) >= 1136.0);
         assert_eq!((layout.band_h(), layout.logo), (83.0, true));
-        let panels = place(&layout, 1920.0, false);
+        let panels = place(&layout, 1920.0, false, false);
         for row in 0..layout.rows.len() {
             let placed: Vec<_> = panels.iter().filter(|panel| panel.row == row).collect();
             assert_eq!(placed[0].x, 0.0);
@@ -724,6 +989,22 @@ mod tests {
         }
         assert!(panels.iter().any(|p| p.panel == Panel::Transport && p.row == 0));
         assert!(panels.iter().any(|p| p.panel == Panel::Menu && p.row == 1));
+    }
+
+    #[test]
+    fn movable_panel_and_separator_padding() {
+        let layout = Layout::parse(
+            "version=2\nrow=menu separator-small time separator-large recording separator-small space",
+        ).unwrap();
+        let placed = place(&layout, 1920.0, true, false);
+        assert_eq!(Layout::parse(&layout.text()), Some(layout.clone()));
+        assert_eq!((placed[1].w, placed[3].w, placed[5].w), (8.0, 18.0, 8.0));
+
+        for (index, first, last) in [(0, 4.0, 296.0), (2, 745.0, 873.0), (4, 580.0, 742.0)] {
+            let p = placed[index];
+            assert_eq!(p.at().x(first) - p.x, PANEL_PAD);
+            assert_eq!(p.x + p.w - p.at().x(last), PANEL_PAD);
+        }
     }
 
     #[test]
@@ -755,16 +1036,16 @@ mod tests {
     #[test]
     fn flexible_spaces_share_the_rest() {
         let l = PRESETS[7].layout();
-        let p = place(&l, 1920.0, false);
+        let p = place(&l, 1920.0, false, false);
         let flex: Vec<&Placed> = p.iter().filter(|p| p.panel == Panel::Flex).collect();
-        let natural = natural_width(&l, false);
+        let natural = natural_width(&l, false, false);
         assert_eq!(flex.len(), 2);
         assert_eq!(flex[0].w, ((1920.0 - natural) / 2.0).floor());
         assert_eq!(flex[0].w, flex[1].w);
         let last = p.last().expect("caption");
         assert!(last.x + last.w <= 1920.0 && last.x + last.w > 1918.0, "{last:?}");
         // Too narrow: nothing to share.
-        assert!(place(&l, 900.0, false).iter().filter(|p| p.panel == Panel::Flex).all(|p| p.w == 0.0));
+        assert!(place(&l, 900.0, false, false).iter().filter(|p| p.panel == Panel::Flex).all(|p| p.w == 0.0));
     }
 
     /// Dragging moves a panel within and between rows, takes it off onto the palette and puts a tile back.
@@ -772,23 +1053,24 @@ mod tests {
     fn drops_move_remove_and_add() {
         let mut b = Bar { layout: Layout::classic(), editing: true, ..Bar::default() };
         let palette = (b.layout.band_h(), 400.0);
+        let original_len = b.layout.rows[0].len();
         // The hint panel (row 1, second) dropped right of the transport: after it.
         let d = BarDrag { moving: Moving::Item(0, 1), grab: (5.0, 5.0) };
-        let right_of_transport = place(&b.layout, 1920.0, true).iter()
+        let right_of_transport = place(&b.layout, 1920.0, true, false).iter()
             .find(|panel| panel.panel == Panel::Transport).map(|panel| panel.x + panel.w).unwrap();
-        let to = drop_at(&b, 1920.0, &d, (right_of_transport, 20.0), palette);
+        let to = drop_at(&b, 1920.0, &d, (right_of_transport, 20.0), palette, false);
         assert_eq!(to, Target::Insert { row: 0, idx: 2 });
         assert!(apply(&mut b.layout, &d, to));
         assert_eq!(&b.layout.rows[0][..3], &[Panel::Caption, Panel::Transport, Panel::Hint]);
         // To row 2's start.
         let d = BarDrag { moving: Moving::Item(0, 2), grab: (5.0, 5.0) };
-        let to = drop_at(&b, 1920.0, &d, (12.0, 60.0), palette);
+        let to = drop_at(&b, 1920.0, &d, (12.0, 60.0), palette, false);
         assert_eq!(to, Target::Insert { row: 1, idx: 0 });
         apply(&mut b.layout, &d, to);
-        assert_eq!((b.layout.rows[1][0], b.layout.rows[0].len()), (Panel::Hint, 10));
+        assert_eq!((b.layout.rows[1][0], b.layout.rows[0].len()), (Panel::Hint, original_len - 1));
         // Onto the palette: off the toolbar.
         let d = BarDrag { moving: Moving::Item(1, 0), grab: (5.0, 5.0) };
-        assert_eq!(drop_at(&b, 1920.0, &d, (300.0, 200.0), palette), Target::Remove);
+        assert_eq!(drop_at(&b, 1920.0, &d, (300.0, 200.0), palette, false), Target::Remove);
         apply(&mut b.layout, &d, Target::Remove);
         assert!(!b.layout.has(Panel::Hint));
         // Its tile back at row 1's end; a tile of a panel already there changes nothing.
@@ -802,14 +1084,16 @@ mod tests {
         let top = b.layout.rows[0].clone();
         assert!(apply(&mut b.layout, &BarDrag { moving: Moving::Row(0), grab: (0.0, 0.0) }, Target::Insert { row: 1, idx: 0 }));
         assert_eq!(b.layout.rows[1], top);
-        assert_eq!(drop_at(&b, 1920.0, &d, (300.0, 500.0), palette), Target::Nothing);
+        assert_eq!(drop_at(&b, 1920.0, &d, (300.0, 500.0), palette, false), Target::Nothing);
     }
 
     #[test]
     fn rows_come_and_go() {
         let mut l = Layout::classic();
+        let panels = l.rows.concat();
         l.set_rows(1);
-        assert_eq!((l.rows.len(), l.rows[0].len(), l.band_h(), l.row_span(0)), (1, 20, 42.0, (0.0, 40.0)));
+        assert_eq!(l.rows, vec![panels], "merging rows preserves every panel in order");
+        assert_eq!((l.band_h(), l.row_span(0)), (42.0, (0.0, 40.0)));
         l.set_rows(2);
         assert_eq!((l.rows[1].len(), l.band_h(), l.row_span(1)), (0, 83.0, (42.0, 81.0)));
     }

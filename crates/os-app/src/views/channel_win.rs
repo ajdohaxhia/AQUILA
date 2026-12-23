@@ -17,7 +17,7 @@ use crate::icons::{self, Icon};
 pub const SIZE: (f32, f32) = (430.0, 200.0);
 
 pub fn rect(s: &State) -> Rect {
-    Rect::new(s.plugin_pos.0, s.plugin_pos.1, SIZE.0, SIZE.1)
+    Rect::new(s.plugin_pos.0, super::workspace_window_y(s, s.plugin_pos.1), SIZE.0, SIZE.1)
 }
 
 pub fn bounds(s: &State) -> Rect {

@@ -7,7 +7,20 @@ unsafe extern "C" {
  fn lemon_tune_clear_learning(p:*mut c_void);
  fn lemon_tune_stats(p:*mut c_void,out:*mut f64);
  fn lemon_tune_latency(p:*mut c_void)->i32;
- fn lemon_tune_process(p:*mut c_void,buf:*mut f32,frames:i32,strength:f32,key:i32,scale:i32,voice:i32,learn:bool);
+ fn lemon_tune_process(p:*mut c_void,buf:*mut f32,frames:i32,strength:f32,key:i32,scale:i32,voice:i32,learn:bool,pitch:*mut PitchFrame);
+}
+
+/// Pitch estimates from one analysis hop. An unvoiced frame marks a gap in the trace.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default)]
+pub struct PitchFrame {
+ pub input: f32,
+ pub output: f32,
+ pub target: i32,
+ flags: u32,
+}
+impl PitchFrame {
+ pub fn voiced(self) -> bool { self.flags & 2 != 0 }
 }
 #[derive(Debug)]
 pub struct SnapTune { ptr:NonNull<c_void>, pub amount:f32, pub key:u8, pub scale:u8, pub voice:u8, pub learn:u32, pub enabled:bool, active:bool }
@@ -31,9 +44,17 @@ impl SnapTune {
  }
  pub fn latency(&self)->u32 {if self.enabled && self.amount>0. {unsafe{lemon_tune_latency(self.ptr.as_ptr()).max(0) as u32}}else{0}}
  pub fn process(&mut self,buf:&mut [f32]) {
+  self.process_inner(buf,std::ptr::null_mut());
+ }
+ pub fn process_with_pitch(&mut self,buf:&mut [f32])->Option<PitchFrame> {
+  let mut pitch=PitchFrame::default();
+  self.process_inner(buf,&mut pitch);
+  (pitch.flags!=0).then_some(pitch)
+ }
+ fn process_inner(&mut self,buf:&mut [f32],pitch:*mut PitchFrame) {
   if (!self.enabled || self.amount<=0.) && self.learn==0 {self.active=false;return;}
   if !self.active {unsafe{lemon_tune_reset(self.ptr.as_ptr())};self.active=true;}
-  for part in buf.chunks_mut(8192) {unsafe{lemon_tune_process(self.ptr.as_ptr(),part.as_mut_ptr(),(part.len()/2) as i32,if self.enabled{self.amount.clamp(0.,1.)}else{0.},self.key.into(),self.scale.into(),self.voice.into(),self.learn!=0)};}
+  for part in buf.chunks_mut(8192) {unsafe{lemon_tune_process(self.ptr.as_ptr(),part.as_mut_ptr(),(part.len()/2) as i32,if self.enabled{self.amount.clamp(0.,1.)}else{0.},self.key.into(),self.scale.into(),self.voice.into(),self.learn!=0,pitch)};}
  }
 }
 impl Drop for SnapTune {fn drop(&mut self){unsafe{lemon_tune_delete(self.ptr.as_ptr())}}}
@@ -42,7 +63,7 @@ pub const SCALES:[&str;13]=["Chromatic","Major","Minor","Harmonic minor","Melodi
 
 /// Duration-weighted pitch-class profile matching. Only major/minor are inferred;
 /// other scales remain explicit menu choices. Relative keys can be ambiguous on a melody alone.
-fn estimate_key(h:[f64;12])->Option<(u8,u8)> {
+pub fn estimate_key(h:[f64;12])->Option<(u8,u8)> {
  let total:f64=h.iter().sum();
  if total<=0. || h.iter().filter(|&&x|x>total*0.035).count()<4 {return None;}
  let profiles=[[6.35,2.23,3.48,2.33,4.38,4.09,2.52,5.19,2.39,3.66,2.29,2.88],
@@ -66,6 +87,30 @@ mod tests {
   let mono:Vec<_>=buf.chunks_exact(2).map(|f|f[0]).collect();
   let crossings:Vec<_>=mono.windows(2).enumerate().filter_map(|(i,w)|if w[0]<=0. && w[1]>0.{Some(i as f64 + f64::from(-w[0]/(w[1]-w[0])))}else{None}).collect();
   (crossings.len()-1) as f64 *rate as f64/(crossings.last().unwrap()-crossings[0])
+ }
+ #[test]
+ fn snaptune_small_blocks_keep_latency_and_key_learning() {
+  let mut input=Vec::new();
+  for (note,duration) in [(60,2.),(64,1.5),(67,1.5),(62,0.7),(65,0.7),(69,0.7),(71,0.7),(60,2.)] {
+   input.extend(tone(48000,440.*2f32.powf((note as f32-69.)/12.),duration));
+  }
+  for frames in [16,64,256] {
+   let mut tune=SnapTune::new(48000,[65535,0,0,0],1);
+   assert_eq!(tune.latency(),130);
+   let mut out=input.clone();
+   let mut heard=false;
+   for block in out.chunks_mut(2*frames) {
+    if let Some(frame)=tune.process_with_pitch(block) {
+     heard |= frame.voiced() && frame.input.is_finite() && frame.output.is_finite() && frame.target>=0;
+    }
+   }
+   assert!(heard);
+   assert_eq!(tune.suggestion(),Some((0,1)),"key learning at {frames} frames");
+   let mut plain=SnapTune::new(48000,[65535,0,0,0],0);
+   let mut reference=input.clone();
+   for block in reference.chunks_mut(2*frames) {plain.process(block);}
+   assert_eq!(reference,out,"telemetry and learning changed audio at {frames} frames");
+  }
  }
  #[test] fn snaptune_audio_and_learning_contract(){
   for rate in [44100,48000,96000] {

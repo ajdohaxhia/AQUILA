@@ -142,7 +142,14 @@ pub fn loaded(app: &mut App) {
 /// The box: what is missing, that the project keeps it, and Find samples... when samples are missing.
 fn missing_box(samples: &[String], plugins: &[String]) -> Msg {
     let count = |v: &[String]| v.iter().collect::<HashSet<_>>().len();
-    let mut parts: Vec<String> = vec!["Some files this project uses were not found. The project keeps them: saving it does not remove them.\n".into()];
+    let (title, intro) = if plugins.is_empty() {
+        ("Missing project files", "ML Studio could not locate these samples. Their file references are preserved.")
+    } else if samples.is_empty() {
+        ("Plug-ins could not load", "ML Studio kept the saved plug-in settings in this project.")
+    } else {
+        ("Project loading issues", "ML Studio kept the missing sample references and the saved settings for plug-ins that could not load.")
+    };
+    let mut parts: Vec<String> = vec![format!("{intro}\n")];
     if !samples.is_empty() {
         parts.push(format!("\nSamples ({}): ", count(samples)));
         parts.push(listed(samples.to_vec()));
@@ -157,9 +164,9 @@ fn missing_box(samples: &[String], plugins: &[String]) -> Msg {
     let parts: Vec<&str> = parts.iter().map(String::as_str).collect();
     let text = spans(&parts);
     if samples.is_empty() {
-        return Msg::new(Kind::Warning, "Missing project files", text, &[Answer::Ok], Then::MissingFiles);
+        return Msg::new(Kind::Warning, title, text, &[Answer::Ok], Then::MissingFiles);
     }
-    Msg::new(Kind::Warning, "Missing project files", text, &[Answer::Yes, Answer::Ok], Then::MissingFiles).labelled(&["Find samples...", "OK"])
+    Msg::new(Kind::Warning, title, text, &[Answer::Yes, Answer::Ok], Then::MissingFiles).labelled(&["Find samples...", "OK"])
 }
 
 /// Find samples...: a folder picker, starting in the project's folder.
@@ -329,6 +336,8 @@ pub(crate) mod tests {
         assert_eq!(m.label(0), "Find samples...");
         let m = missing_box(&[], &p);
         assert_eq!(m.buttons, vec![Answer::Ok]);
+        assert_eq!(m.title, "Plug-ins could not load");
+        assert!(m.plain().contains("saved plug-in settings"));
         let many: Vec<String> = (0..12).map(|i| format!("s{i:02}.wav")).collect();
         assert!(missing_box(&many, &[]).plain().contains("s07.wav and 4 more"));
     }
@@ -352,6 +361,18 @@ pub(crate) mod tests {
         loaded(&mut app);
         let crate::dialog::Body::Msg(msg) = &app.state.dialogs.last().unwrap().body else { panic!("report expected") };
         assert!(msg.plain().contains("Unsupported automation link"));
+    }
+
+    #[test]
+    fn opening_a_project_by_filename_searches_its_working_directory() {
+        use std::io::Write;
+        let mut file = tempfile::Builder::new().suffix(".lmn").tempfile_in(".").unwrap();
+        let bytes = os_flp::project::create(&crate::app::test_project()).unwrap().to_bytes().unwrap();
+        file.write_all(&bytes).unwrap();
+        file.flush().unwrap();
+        let mut app = App::new(None);
+        app.open(PathBuf::from(file.path().file_name().unwrap()));
+        assert_eq!(search_folders(&app.state, &[]).first(), Some(&std::env::current_dir().unwrap()));
     }
 
     /// Opening a project from another computer whose samples lie beside it: the samples are found by name in the

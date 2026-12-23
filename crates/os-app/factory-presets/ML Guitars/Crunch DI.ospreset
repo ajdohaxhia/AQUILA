@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=ML Guitars	id=clap:studio.michael-lane.ml-guitars	format=clap	body=params
+Guitar mode = 1
+Re-amplify = 1
+Compression = 85
+Delay division = 2
+Delay = 70
+Reverb = 78

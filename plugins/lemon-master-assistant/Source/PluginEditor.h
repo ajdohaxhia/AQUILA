@@ -1,4 +1,5 @@
 #include <JuceHeader.h>
+#include "GUI/StockEditorEffect.h"
 #include "PluginProcessor.h"
 #include "GUI/MainComponent.h"
 #include "GUI/LemonLookAndFeel.h"
@@ -16,6 +17,8 @@ private:
     OxygenAudioProcessor& audioProcessor;
     LemonLookAndFeel lemonLook;
     std::unique_ptr<MainComponent> mainComponent;
+
+    mlstock::StockEditorEffect stockAppearance{*this};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (OxygenAudioProcessorEditor)
 };

@@ -316,7 +316,7 @@ impl App {
                 self.show_msg(m.labelled(&CHANGED_LABELS));
             }
             (DThen::Picked, _) => {}
-            // Save to the folder: the project goes to `<folder>/<name>.flp`, its samples to `<folder>/Samples` while Copy
+            // Save to the folder: the project goes to `<folder>/<name>.mls`, its samples to `<folder>/Samples` while Copy
             // is ticked; the old folder and file stay. Don't save to the folder: the folder only (Lemon Studio rule).
             (DThen::Changed(dir), _) => {
                 self.set_data_folder(&dir);
@@ -326,7 +326,7 @@ impl App {
                         self.copy_used_samples();
                     }
                     let name = crate::backup::project_name(self.state.path.as_deref());
-                    self.save_to(dir.join(format!("{name}.lmn")));
+                    self.save_to(dir.join(format!("{name}.{ext}", ext = crate::project_files::NATIVE_EXTENSION)));
                     reread(&self.state);
                 }
             }
@@ -342,7 +342,7 @@ impl App {
     }
 
     /// Rename (spec: ui/data-folder.md §6), confirmed: with `folder_name`, the data folder is renamed to it, the project
-    /// file inside it to `<name>.flp`, and the samples inside it are found in the renamed folder; without, only the
+    /// file inside it with its existing extension, and the samples inside it are found in the renamed folder; without, only the
     /// project file is renamed, in its folder (Lemon Studio rule). Then the project is saved (the file it replaces goes
     /// to the backups, as on any save). A name that is taken is refused with a message, and nothing changes.
     pub(crate) fn rename_project(&mut self, name: &str, folder_name: Option<&str>) {
@@ -360,7 +360,7 @@ impl App {
             Some((old, new)) => file.strip_prefix(old).map_or_else(|_| file.clone(), |rel| new.join(rel)),
             None => file.clone(),
         };
-        let target = file_after.with_file_name(format!("{}.{}",name.trim(),file_after.extension().unwrap_or_else(||std::ffi::OsStr::new("lmn")).to_string_lossy()));
+        let target = file_after.with_file_name(format!("{}.{}",name.trim(),file_after.extension().unwrap_or_else(||std::ffi::OsStr::new(crate::project_files::NATIVE_EXTENSION)).to_string_lossy()));
         // Both names are checked before anything is renamed (the file's new name where the file is now).
         if let Some((_, new)) = folder_move.as_ref().filter(|(_, new)| new.exists()) {
             return self.rename_refused(new);
@@ -724,9 +724,9 @@ mod tests {
         crate::dialog::fake::answer(Some(other.clone()));
         app.data_folder_pick();
         app.dialog_click(crate::dialog::DHit::Button(0));
-        assert_eq!(app.state.path, Some(other.join("song.lmn")));
+        assert_eq!(app.state.path, Some(other.join("song.mls")));
         assert!(!app.unsaved());
-        let opened = App::new(Some(other.join("song.lmn")));
+        let opened = App::new(Some(other.join("song.mls")));
         assert_eq!(opened.state.project.data_folder, Some(DataFolder { choice: DataFolder::SPECIFIED, folder: folder_text(&other) }));
         let copy = other.join(SAMPLES_DIR).join("kick.wav");
         assert_eq!(opened.state.project.channels[0].sample_path.as_deref(), Some(copy.to_string_lossy().as_ref()));

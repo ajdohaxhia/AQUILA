@@ -20,6 +20,8 @@ const HEADER: f32 = 69.;
 const SIDE: f32 = 221.;
 const READING_WIDTH: f32 = 792.;
 
+fn tr(text: &str) -> &str { crate::prefs::language::Language::current().text(text) }
+
 fn rect((w, h): (f32, f32), detached: bool) -> Rect {
     if detached {
         return Rect::new(0., 0., w, h);
@@ -59,7 +61,7 @@ macro_rules! shot {
 }
 
 fn image(name: &str) -> Option<&'static Picture> {
-    static SHOTS: [PictureEntry; 14] = [
+    static SHOTS: [PictureEntry; 15] = [
         shot!("workspace", "../../../../docs/assets/guide/workspace.jpg"),
         shot!("audio", "../../../../docs/assets/guide/audio.jpg"),
         shot!("midi", "../../../../docs/assets/guide/midi.jpg"),
@@ -69,6 +71,7 @@ fn image(name: &str) -> Option<&'static Picture> {
         shot!("mixer", "../../../../docs/assets/guide/mixer.jpg"),
         shot!("piano", "../../../../docs/assets/guide/piano.jpg"),
         shot!("playlist", "../../../../docs/assets/guide/playlist.jpg"),
+        shot!("arranger", "../../../../docs/assets/guide/arranger.jpg"),
         shot!("rack", "../../../../docs/assets/guide/rack.jpg"),
         shot!("picker", "../../../../docs/assets/guide/picker.jpg"),
         shot!("warp", "../../../../docs/assets/guide/warp.jpg"),
@@ -166,13 +169,13 @@ fn header(ui: &mut Ui, view: &View, r: Rect, detached: bool) {
     let left = r.x + 16.;
     let close = Rect::new(r.right() - 68., r.y + 11., 52., 26.);
     let detach = Rect::new(close.x - 79., close.y, 71., close.h);
-    button(ui, close, "Close", Hit::Close);
+    button(ui, close, tr("Close"), Hit::Close);
     let show_detach = detached || crate::workspace_visibility::shown(super::DETACH_VISIBILITY);
     if show_detach {
         button(
             ui,
             detach,
-            if detached { "Dock" } else { "Detach" },
+            if detached { tr("Dock") } else { tr("Detach") },
             Hit::Detach,
         );
     }
@@ -182,14 +185,14 @@ fn header(ui: &mut Ui, view: &View, r: Rect, detached: bool) {
         if roomy { 185. } else { (r.w - 162.).max(75.) },
         29.,
     );
-    ui.hit(home, hit(Hit::Home), "User Guide home");
+    ui.hit(home, hit(Hit::Home), tr("User Guide home"));
     ui.c.text_clip(
         Font::new(if roomy { 22 } else { 19 }).bold(),
         left,
         home.y - 1.,
         home.w,
         TEXT,
-        "User Guide",
+        tr("User Guide"),
     );
     let sx = if roomy {
         r.x + sidebar(r).max(180.) + 17.
@@ -213,7 +216,7 @@ fn header(ui: &mut Ui, view: &View, r: Rect, detached: bool) {
         if roomy { 37. } else { 23. },
     );
     let clear = Rect::new(search.right() - 33., search.y, 33., search.h);
-    ui.hit(search, hit(Hit::Search), "Search the User Guide (Ctrl+K)");
+    ui.hit(search, hit(Hit::Search), tr("Search the User Guide (Ctrl+K)"));
     ui.c.fill_rrect(search, 5., if view.search.focused { LINK } else { RULE });
     ui.c.fill_rrect(search.inset(1.), 4., SIDEBAR);
     let font = Font::new(14);
@@ -235,7 +238,7 @@ fn header(ui: &mut Ui, view: &View, r: Rect, detached: bool) {
             y,
             text.w,
             MUTED,
-            "Search articles, tools and shortcuts",
+            tr("Search articles, tools and shortcuts"),
         );
     } else {
         let caret = ui.c.text_width(font, field.before_caret());
@@ -263,7 +266,7 @@ fn navigation(ui: &mut Ui, view: &View, rail: Rect) {
     nav_row(
         ui,
         row,
-        "Home",
+        tr("Home"),
         Hit::Home,
         view.page == Page::Home && !view.searching(),
     );
@@ -274,7 +277,7 @@ fn navigation(ui: &mut Ui, view: &View, rail: Rect) {
         row.y,
         row.w - 16.,
         MUTED,
-        "CONTENTS",
+        tr("CONTENTS"),
     );
     row.y += 19.;
     let current = match view.page {
@@ -401,8 +404,8 @@ impl Reader<'_, '_> {
     }
 
     fn home(&mut self) {
-        self.title("Learn ML Studio");
-        self.copy("Make a first beat, record a performance or look up a tool while you work. The whole guide is available offline.");
+        self.title(tr("Learn ML Studio"));
+        self.copy(tr("Make a first beat, record a performance or look up a tool while you work. The whole guide is available offline."));
         let columns = if self.body.w >= 555. { 2 } else { 1 };
         let width = (self.body.w - 10. * (columns - 1) as f32) / columns as f32;
         for (index, chapter) in chapters().iter().enumerate() {
@@ -424,15 +427,19 @@ impl Reader<'_, '_> {
         self.title(chapter.title);
         self.copy(chapter.intro);
         for index in chapter.topics.clone() {
-            self.row(index, topics()[index].keywords);
+            let topic = &topics()[index];
+            let description = if crate::prefs::language::Language::current().french() {
+                topic.blocks.iter().find_map(|block| match block { Block::Paragraph(s) => Some(*s), _ => None })
+            } else { None };
+            self.row(index, description.unwrap_or(topic.keywords));
         }
     }
 
     fn search_results(&mut self, view: &View) {
         let matches = results(&view.search.text.text);
-        self.title("Search results");
+        self.title(tr("Search results"));
         if matches.is_empty() {
-            self.copy("No matching articles. Try a shorter phrase, a control name or a shortcut.");
+            self.copy(tr("No matching articles. Try a shorter phrase, a control name or a shortcut."));
             return;
         }
         let suffix = if matches.len() == 1 {
@@ -441,8 +448,8 @@ impl Reader<'_, '_> {
             "articles"
         };
         self.label(&format!(
-            "{} {suffix} · Enter opens the first result",
-            matches.len()
+            "{} {suffix} · {}",
+            matches.len(), tr("Enter opens the first result")
         ));
         for index in matches {
             self.row(index, chapters()[topics()[index].chapter].title);
@@ -452,6 +459,7 @@ impl Reader<'_, '_> {
     fn toolbar(&mut self, buttons: &[(&str, Hit)]) {
         let mut x = self.body.x;
         for &(label, action) in buttons {
+            let label = tr(label);
             let width =
                 (self.ui.c.text_width(Font::new(13), label) + 18.).min(self.body.right() - x);
             if width < 25. {
@@ -506,12 +514,12 @@ impl Reader<'_, '_> {
                     self.y += 5.;
                 }
                 Block::MenuReference(filter) => {
-                    self.text("Command reference", Font::new(18).bold(), TEXT, 0., 27.);
+                    self.text(tr("Command reference"), Font::new(18).bold(), TEXT, 0., 27.);
                     for (_, menu, items) in
                         menu_groups().filter(|(index, ..)| filter.is_none_or(|menu| menu == *index))
                     {
                         if filter.is_none() {
-                            self.text(menu, Font::new(16).bold(), TEXT, 0., 24.);
+                            self.text(tr(menu), Font::new(16).bold(), TEXT, 0., 24.);
                         }
                         for item in items {
                             let shortcut = if item.shortcut.is_empty() {
@@ -520,7 +528,7 @@ impl Reader<'_, '_> {
                                 format!("  ·  {}", item.shortcut)
                             };
                             self.text(
-                                &format!("{}{}", item.label, shortcut),
+                                &format!("{}{}", tr(item.label), shortcut),
                                 Font::new(14),
                                 COPY,
                                 8.,
@@ -540,11 +548,11 @@ impl Reader<'_, '_> {
         let links: Vec<_> = topic
             .related
             .iter()
-            .filter_map(|title| topics().iter().position(|other| other.title == *title))
+            .filter_map(|title| super::content::topic_index(title))
             .collect();
         if !links.is_empty() {
             self.y += 12.;
-            self.text("Related articles", Font::new(18).bold(), TEXT, 0., 27.);
+            self.text(tr("Related articles"), Font::new(18).bold(), TEXT, 0., 27.);
             for related in links {
                 self.row(related, chapters()[topics()[related].chapter].title);
             }
@@ -572,7 +580,7 @@ impl Reader<'_, '_> {
         let height = (*h as f32 * scale).round();
         let r = Rect::new(self.body.x, self.y + 2., width, height);
         if r.bottom() > self.body.y && r.y < self.body.bottom() {
-            let hover = self.ui.hit(r, hit(Hit::Picture), "Enlarge picture");
+            let hover = self.ui.hit(r, hit(Hit::Picture), tr("Enlarge picture"));
             self.ui
                 .c
                 .fill_rect(r.outset(1.), if hover { LINK } else { RULE });
@@ -588,7 +596,7 @@ fn lightbox(ui: &mut Ui, r: Rect, name: &str) {
     let Some((w, h, pixels)) = picture_for(name) else {
         return;
     };
-    ui.hit(r, hit(Hit::Picture), "Close picture");
+    ui.hit(r, hit(Hit::Picture), tr("Close picture"));
     ui.c.fill_rect(r, BG);
     let scale = ((r.w - 36.) / *w as f32).min((r.h - 86.) / *h as f32);
     let width = (*w as f32 * scale).round();
@@ -612,7 +620,7 @@ fn lightbox(ui: &mut Ui, r: Rect, name: &str) {
     button(
         ui,
         Rect::new(r.right() - 114., r.y + 9., 98., 26.),
-        "Close picture",
+        tr("Close picture"),
         Hit::Picture,
     );
 }

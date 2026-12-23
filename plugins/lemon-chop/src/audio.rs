@@ -93,6 +93,7 @@ impl Audio {
         }
         let mut best = (0f64, 120f32);
         let env = &envelope[..envelope.len().min(24000)];
+        let mut scores = std::collections::HashMap::new();
         for tenth in 700..1801 {
             check()?;
             let bpm = tenth as f32 / 10.;
@@ -100,12 +101,12 @@ impl Audio {
             if lag >= env.len() {
                 continue;
             }
-            let score = env[lag..]
+            let score = *scores.entry(lag).or_insert_with(|| env[lag..]
                 .iter()
                 .zip(env)
                 .map(|(a, b)| (*a as f64) * (*b as f64))
                 .sum::<f64>()
-                / (env.len() - lag) as f64;
+                / (env.len() - lag) as f64);
             let score = score * (1. - 0.03 * (bpm / 120.).log2().abs() as f64);
             if score > best.0 {
                 best = (score, bpm);

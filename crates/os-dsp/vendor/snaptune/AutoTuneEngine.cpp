@@ -20,12 +20,18 @@ namespace
     constexpr int steadyHopsNeeded = 8;  // ~21 ms of steps under half a semitone make a steady stretch
     constexpr int recentPeriodHops = 24; // ~64 ms of track the Live splices judge the delay by
     constexpr int rawChoiceWinHops = 3;  // Live: the unsmoothed note choice wins after ~8 ms
+    constexpr double settleMs = 20.0;    // the output settles this fast where the vibrato split jumps
+    constexpr int leapGraceHops = 6;     // Live: ~16 ms in which a further note change belongs to the same leap
+    constexpr float widestGlidedJump = 9.5f; // semitones the pitch can jump in one hop and still count as the singer moving
+    constexpr int studioLookaheadHops = 6; // Studio: a note shorter than this + 1 hops (~19 ms) is a blip, not a note
+    constexpr float noteHysteresis = 0.12f;     // semitones past the midpoint before the target moves to the next note
+    constexpr float liveHardHysteresis = 0.25f; // the same in Live at hard tune, which can't look ahead
 
     // Studio grain offsets (see emitGrain).
     constexpr double quietLevel = 1.0e-4; // power 40 dB under the voice: moving the grid there can't be heard
     constexpr double voiceRelease = 0.3;  // seconds for the held voice level to fall by 1/e
     constexpr double maxRealign = 0.08;   // most a quiet grain moves the grid, as a fraction of the period
-    constexpr double unwindRate = 0.02;   // offset unwound per unvoiced grain, as a fraction of their spacing
+    constexpr double offsetHoldSeconds = 0.02; // an unvoiced stretch this long isn't a dropout inside a note
 
     struct VoiceRange
     {
@@ -49,21 +55,77 @@ namespace
         return p;
     }
 
-    // 4-point, 3rd-order Hermite interpolation.
+    // 12-point Kaiser-windowed sinc (beta 5), flat within 0.05 dB up to 16 kHz at 44.1 kHz at every
+    // fractional position (a 4-point Hermite is 3 dB down there, and more at some positions). A whole
+    // sample position reads that sample exactly. The table is linearly interpolated between phases.
+    constexpr int sincTaps = 12;
+    constexpr int sincPhases = 256;
+    constexpr int sincReachAhead = sincTaps / 2; // samples past the read position that must have arrived
+
+    std::array<float, (size_t) ((sincPhases + 1) * sincTaps)> makeSincTable()
+    {
+        std::array<float, (size_t) ((sincPhases + 1) * sincTaps)> table {};
+        constexpr double beta = 5.0, pi = lemon_support::MathConstants<double>::pi;
+
+        auto bessel = [] (double x)
+        {
+            double sum = 1.0, term = 1.0;
+
+            for (int k = 1; k < 32; ++k)
+            {
+                term *= (x / (2.0 * k)) * (x / (2.0 * k));
+                sum += term;
+            }
+
+            return sum;
+        };
+
+        for (int phase = 0; phase <= sincPhases; ++phase)
+        {
+            const double frac = (double) phase / sincPhases;
+            std::array<double, (size_t) sincTaps> weights {};
+            double total = 0.0;
+
+            for (int i = 0; i < sincTaps; ++i)
+            {
+                const double t = (double) (i - (sincTaps / 2 - 1)) - frac;
+                const double edge = t / (sincTaps / 2);
+                const double window = bessel (beta * std::sqrt (std::max (0.0, 1.0 - edge * edge))) / bessel (beta);
+                weights[(size_t) i] = (std::abs (t) < 1.0e-12 ? 1.0 : std::sin (pi * t) / (pi * t)) * window;
+                total += weights[(size_t) i];
+            }
+
+            for (int i = 0; i < sincTaps; ++i)
+                table[(size_t) (phase * sincTaps + i)] = (float) (weights[(size_t) i] / total);
+        }
+
+        return table;
+    }
+
+    const auto sincTable = makeSincTable();
+
     inline float readInterpolated (const float* ring, int mask, double position) noexcept
     {
         const auto index = (int64_t) std::floor (position);
         const auto frac = (float) (position - (double) index);
-        const float xm1 = ring[(index - 1) & mask];
-        const float x0 = ring[index & mask];
-        const float x1 = ring[(index + 1) & mask];
-        const float x2 = ring[(index + 2) & mask];
-        const float c = (x1 - xm1) * 0.5f;
-        const float v = x0 - x1;
-        const float w = c + v;
-        const float a = w + v + (x2 - x0) * 0.5f;
-        const float b = w + a;
-        return ((a * frac - b) * frac + c) * frac + x0;
+
+        if (frac == 0.0f)
+            return ring[index & mask];
+
+        // The cast above can round up to exactly 1, which is still within the table's last row.
+        const float scaled = frac * (float) sincPhases;
+        const auto phase = std::min ((int) scaled, sincPhases - 1);
+        const float t = scaled - (float) phase;
+        const float* a = sincTable.data() + phase * sincTaps;
+        const float* b = a + sincTaps;
+        const auto first = index - (sincTaps / 2 - 1);
+        float sums[4] = {};
+
+        for (int i = 0; i < sincTaps; i += 4)
+            for (int j = 0; j < 4; ++j)
+                sums[j] += (a[i + j] + t * (b[i + j] - a[i + j])) * ring[(first + i + j) & mask];
+
+        return (sums[0] + sums[1]) + (sums[2] + sums[3]);
     }
 
     // Independent partial sums let the compiler keep the multiply-adds in vector registers.
@@ -107,7 +169,9 @@ void AutoTuneEngine::prepare (double newSampleRate, int newMaxChannels)
     maxPeriod = (int) std::ceil (sampleRate / lowestDetectableHz);
     hopSize = std::max (32, (int) std::lround (sampleRate / 375.0));
     unvoicedPeriod = (int) std::lround (sampleRate / 200.0);
-    studioLatency = 3 * maxPeriod;
+    // Studio's correction runs studioLookaheadHops behind the detector; the latency grows by as much,
+    // so the grains still read corrections that have been computed.
+    studioLatency = 3 * maxPeriod + studioLookaheadHops * hopSize;
     scheduleAhead = (int) std::ceil (1.4 * maxPeriod);
 
     // Live mode reads between a few samples and about one period behind the input; report the
@@ -119,6 +183,7 @@ void AutoTuneEngine::prepare (double newSampleRate, int newMaxChannels)
 
     activeMode = settings.mode;
     latency = activeMode == LatencyMode::live ? liveLatency : studioLatency;
+    lookaheadHops = activeMode == LatencyMode::live ? 0 : studioLookaheadHops;
 
     detector.prepare (maxPeriod, maxPeriod + 2);
     frame.assign ((size_t) detector.getFrameSize(), 0.0f);
@@ -144,6 +209,7 @@ void AutoTuneEngine::prepare (double newSampleRate, int newMaxChannels)
 
     mixSmoothed.reset (sampleRate, 0.03);
     mixSmoothed.setCurrentAndTargetValue (settings.mix);
+    vibratoTracker.prepare (hopSize / sampleRate);
 
     reset();
 }
@@ -166,12 +232,24 @@ void AutoTuneEngine::reset()
     steadyHops = 0;
     guardedHops = 0;
     bridgedHops = 0;
+    detectedVoiced = false;
+    detectedUnvoicedHops = maxHeldHops + 1;
+    correctedCount = 0;
     anchorPeriod = 0.0f;
     typicalAperiodicity = 0.0f;
 
     wasVoiced = false;
     currentTarget = -1;
-    correction = 0.0f;
+    correction = noteCorrection = lastWanted = 0.0f;
+    leapHops = 0;
+    glide = settle = {};
+    glideMs = 0.0;
+    keptVibrato = addedVibrato = vibratoEnvelope = 0.0f;
+    vibratoPhase = 0.0;
+    vibratoTracker.reset();
+    hopCount = 0;
+    onsetCandidate = 0.0f;
+    drivenCorrection = 0.0f;
     noteAge = 0.0f;
     choiceNote = 0.0f;
     lastInputNote = 0.0f;
@@ -194,6 +272,7 @@ void AutoTuneEngine::reset()
     lastStep = unvoicedPeriod;
     lastSourceMark = -1;
     lastGrainVoiced = false;
+    lastVoicedCentre = -1.0e12;
     voiceLevel = 0.0;
 
     // The next sample written lands at index writePos; read `latency` samples behind it.
@@ -210,6 +289,11 @@ void AutoTuneEngine::switchMode (LatencyMode mode)
 {
     activeMode = mode;
     latency = mode == LatencyMode::live ? liveLatency : studioLatency;
+    lookaheadHops = mode == LatencyMode::live ? 0 : studioLookaheadHops;
+
+    // Live corrects each hop as it is detected: catch up with the hops Studio was still looking past.
+    while (correctedCount < trackCount - lookaheadHops)
+        updateCorrection (correctedCount++);
 
     // Restart whichever renderer is taking over from the current position.
     for (auto& ring : outputRing)
@@ -225,6 +309,7 @@ void AutoTuneEngine::switchMode (LatencyMode mode)
     lastStep = unvoicedPeriod;
     lastSourceMark = -1;
     lastGrainVoiced = false;
+    lastVoicedCentre = -1.0e12;
     voiceLevel = 0.0;
 
     liveTap = now;
@@ -387,10 +472,22 @@ void AutoTuneEngine::liveSample (float* wet)
 
     if (fadeLength > 0)
     {
+        // A raised-cosine crossfade keeps the level of two copies that match (whole cycles of a steady
+        // voice) but dips by up to 3 dB where they don't (noise, or cycles that changed: a vowel moving,
+        // a note starting). Scale it to keep the power of copies with the correlation the splice search
+        // measured, so a splice in a changing voice doesn't leave a short gap.
         const double t = ((double) fadePosition + 0.5) / fadeLength;
-        const double fadeIn = fadeEqualPower ? std::sin (0.5 * lemon_support::MathConstants<double>::pi * t)
-                                             : 0.5 - 0.5 * std::cos (lemon_support::MathConstants<double>::pi * t);
-        const double fadeOut = fadeEqualPower ? std::cos (0.5 * lemon_support::MathConstants<double>::pi * t) : 1.0 - fadeIn;
+        double fadeIn = 0.5 - 0.5 * std::cos (lemon_support::MathConstants<double>::pi * t);
+        double fadeOut = 1.0 - fadeIn;
+        const double power = fadeIn * fadeIn + fadeOut * fadeOut + 2.0 * fadeCorrelation * fadeIn * fadeOut;
+        fadeIn /= std::sqrt (power);
+        fadeOut /= std::sqrt (power);
+
+#if SNAPTUNE_DIAGNOSTICS
+        for (const double tap : { liveTap, spliceTap })
+            if (std::floor (tap) + sincReachAhead > (double) (writePos - 1) && tap != std::floor (tap))
+                ++diagnostics.liveReadsAhead;
+#endif
 
         for (int c = 0; c < activeChannels; ++c)
             wet[c] = (float) (fadeOut * readInput (c, liveTap) + fadeIn * readInput (c, spliceTap));
@@ -406,16 +503,23 @@ void AutoTuneEngine::liveSample (float* wet)
         {
             // The splice was timed with the ratio at its start; if the ratio rises during the fade
             // (the hop's glide onto a larger correction), the fading copy mustn't read past the input.
-            liveTap = std::min (liveTap + ratio, (double) (writePos - 2));
+            liveTap = std::min (liveTap + ratio, (double) (writePos - sincReachAhead));
         }
 
         return;
     }
 
+#if SNAPTUNE_DIAGNOSTICS
+    if (std::floor (liveTap) + sincReachAhead > (double) (writePos - 1) && liveTap != std::floor (liveTap))
+        ++diagnostics.liveReadsAhead;
+#endif
+
     for (int c = 0; c < activeChannels; ++c)
         wet[c] = readInput (c, liveTap);
 
-    liveTap += ratio;
+    // Splices keep the read point behind the input; this only guards the hop in which a large
+    // upward correction is released (no splice while unpitched) from reading samples not yet written.
+    liveTap = std::min (liveTap + ratio, (double) (writePos - sincReachAhead));
 }
 
 void AutoTuneEngine::maybeSplice (double ratio)
@@ -457,17 +561,23 @@ void AutoTuneEngine::maybeSplice (double ratio)
             return longest;
         };
 
+        double correlation = 1.0;
+
         if (ratio > 1.0 && delay < liveMinDelay + (ratio - 1.0) * fade + 2.0)
         {
             const double longest = longestRecentPeriod();
-            startSplice (-findSpliceLength (liveTap, -1, 0.8 * period, 1.25 * longest, longest), fade, false);
+            const double length = findSpliceLength (liveTap, -1, 0.8 * period, 1.25 * longest, longest, correlation);
+            startSplice (-length, fade, correlation);
         }
         else if (ratio < 1.0 && delay > liveMinDelay + 1.25 * period + 2.0)
         {
             const double longest = longestRecentPeriod();
 
             if (delay > liveMinDelay + 1.25 * longest + 2.0)
-                startSplice (findSpliceLength (liveTap, 1, 0.8 * period, std::min (1.25 * longest, delay - liveMinDelay - 2.0), longest), fade, false);
+            {
+                const double length = findSpliceLength (liveTap, 1, 0.8 * period, std::min (1.25 * longest, delay - liveMinDelay - 2.0), longest, correlation);
+                startSplice (length, fade, correlation);
+            }
         }
 
         return;
@@ -481,7 +591,7 @@ void AutoTuneEngine::maybeSplice (double ratio)
     const double offset = delay - liveLatency;
 
     if (std::abs (offset) > 0.5 && (! inRange || driftBackInaudible (delay)))
-        startSplice (offset, std::max (16.0, std::min (delay, (double) liveLatency)), true);
+        startSplice (offset, std::max (16.0, std::min (delay, (double) liveLatency)), 0.0);
 }
 
 bool AutoTuneEngine::driftBackInaudible (double delay) const
@@ -516,37 +626,13 @@ bool AutoTuneEngine::driftBackInaudible (double delay) const
         before += (double) b * b;
     }
 
-    return recent <= 2.0 * before && periodicity (stampPeriod) < 0.6;
+    return recent <= 2.0 * before && periodicityAt ((double) (writePos - 1), stampPeriod) < 0.6;
 }
 
-double AutoTuneEngine::periodicity (double period) const
+double AutoTuneEngine::findSpliceLength (double tap, int direction, double minLength, double maxLength, double period, double& correlation) const
 {
-    // Best normalised correlation of the newest audio with itself one period (+-10 %) earlier.
-    const auto newest = writePos - 1;
-    const int window = lemon_support::jlimit (64, 256, (int) std::lround (std::max (period, 0.005 * sampleRate)));
-    double best = -1.0;
+    correlation = 1.0;
 
-    for (auto lag = (int) std::floor (0.9 * period); lag <= (int) std::ceil (1.1 * period); lag += 2)
-    {
-        double cross = 0.0, energyA = 0.0, energyB = 0.0;
-
-        for (int i = 0; i < window; ++i)
-        {
-            const float a = detectionRing[(size_t) ((newest - i) & ringMask)];
-            const float b = detectionRing[(size_t) ((newest - lag - i) & ringMask)];
-            cross += (double) a * b;
-            energyA += (double) a * a;
-            energyB += (double) b * b;
-        }
-
-        best = std::max (best, cross / std::sqrt (energyA * energyB + 1.0e-20));
-    }
-
-    return best;
-}
-
-double AutoTuneEngine::findSpliceLength (double tap, int direction, double minLength, double maxLength, double period) const
-{
     // Compare the cycle just behind the read point with the one `length` samples further back
     // (direction -1) or ahead (+1), and keep the length where they line up best.
     const int window = lemon_support::jlimit (32, 512, (int) std::lround (period));
@@ -609,6 +695,14 @@ double AutoTuneEngine::findSpliceLength (double tap, int direction, double minLe
         if (length != coarse)
             consider (length);
 
+#if SNAPTUNE_DIAGNOSTICS
+    diagnostics.spliceScoreSum += bestScore;
+    diagnostics.weakSplices += bestScore < 0.8 ? 1 : 0;
+    diagnostics.lastSpliceScore = bestScore;
+#endif
+
+    correlation = bestScore;
+
     // Sub-sample refinement.
     if (best > lo && best < hi)
     {
@@ -622,12 +716,22 @@ double AutoTuneEngine::findSpliceLength (double tap, int direction, double minLe
     return best;
 }
 
-void AutoTuneEngine::startSplice (double offset, double fadeSamples, bool uncorrelated)
+void AutoTuneEngine::startSplice (double offset, double fadeSamples, double correlation)
 {
+#if SNAPTUNE_DIAGNOSTICS
+    if (correlation <= 0.0)
+        ++diagnostics.driftBacks;
+    else
+        ++diagnostics.splices;
+
+    if (diagnostics.spliceLog.size() < 100000)
+        diagnostics.spliceLog.push_back ({ writePos - 1, offset, fadeSamples, correlation <= 0.0 ? -2.0 : correlation });
+#endif
+
     spliceTap = liveTap + offset;
     fadeLength = std::max (1, (int) std::lround (fadeSamples));
     fadePosition = 0;
-    fadeEqualPower = uncorrelated;
+    fadeCorrelation = lemon_support::jlimit (0.0, 1.0, correlation);
 }
 
 //==============================================================================
@@ -659,20 +763,20 @@ void AutoTuneEngine::analyseHop()
 
     if (live)
     {
-        const double reference = wasVoiced ? (double) stampPeriod
-                                           : std::max (0.5 * maxPeriodForVoice, unvoicedHops <= maxHeldHops ? (double) stampPeriod : 0.0);
+        const double reference = detectedVoiced ? (double) stampPeriod
+                                                : std::max (0.5 * maxPeriodForVoice, detectedUnvoicedHops <= maxHeldHops ? (double) stampPeriod : 0.0);
         window = (int) lemon_support::jlimit (0.35 * maxPeriod, (double) maxPeriod, (1.5 + breathiness()) * reference);
     }
 
     const float tracked = bridgedHops > 0 ? anchorPeriod : stampPeriod;
-    const auto result = detector.analyse (frame.data(), minPeriod, maxPeriodForVoice, pickThreshold, window, wasVoiced ? tracked : 0.0f);
+    const auto result = detector.analyse (frame.data(), minPeriod, maxPeriodForVoice, pickThreshold, window, detectedVoiced ? tracked : 0.0f);
 
     // Hysteresis on both the level gate and the periodicity threshold keeps the voicing
     // decision from chattering at the ends of notes.
     // The level gate only has to ignore near-silence (-76 dBFS); the periodicity test is what
     // rejects noise. A higher gate cuts quiet mic signals into fragments.
-    const float gate = wasVoiced ? 0.0001f : 0.00016f;
-    const float aperiodicityLimit = wasVoiced ? voicedThreshold + 0.1f : voicedThreshold;
+    const float gate = detectedVoiced ? 0.0001f : 0.00016f;
+    const float aperiodicityLimit = detectedVoiced ? voicedThreshold + 0.1f : voicedThreshold;
     bool voiced = result.period > 0.0f && result.rms > gate && result.aperiodicity < aperiodicityLimit;
     float period = result.period;
     float periodAperiodicity = result.aperiodicity;
@@ -683,7 +787,7 @@ void AutoTuneEngine::analyseHop()
     // to another dip. Without this, real (and especially low, roomy) voices drop out for 15-35 ms at
     // a time. The dip is looked for around the last period that passed on its own, and for ~40 ms at
     // most, so a stretch of noise can't walk the period off somewhere else.
-    if (! voiced && wasVoiced && bridgedHops < maxBridgedHops && result.rms > gate && result.trackedPeriod > 0.0f
+    if (! voiced && detectedVoiced && bridgedHops < maxBridgedHops && result.rms > gate && result.trackedPeriod > 0.0f
         && result.trackedAperiodicity < aperiodicityLimit + 0.2f)
     {
         voiced = true;
@@ -706,7 +810,7 @@ void AutoTuneEngine::analyseHop()
     // errors last a few hops; anything still held after ~32 ms is let through.
     bool jumpHeld = false;
 
-    if (voiced && wasVoiced && result.trackedPeriod > 0.0f)
+    if (voiced && detectedVoiced && result.trackedPeriod > 0.0f)
     {
         const float atTracked = result.trackedAperiodicity, picked = result.aperiodicity;
         const bool steady = steadyHops >= steadyHopsNeeded;
@@ -725,6 +829,33 @@ void AutoTuneEngine::analyseHop()
     }
 
     guardedHops = jumpHeld ? guardedHops + 1 : 0;
+
+    // A voiced stretch's first estimate is often wrong: the window still holds the consonant or the
+    // previous note, and YIN can take a multiple of the period there. Hard tune turns that one hop
+    // into a pitch blip (and Studio's pitch marks into a wrongly spaced grain), so the first hop waits
+    // for the next to agree within 1.5 semitones. A note resuming at the pitch it was held at after a
+    // short dropout needs no proof.
+    if (voiced && ! detectedVoiced)
+    {
+        // (With the correction looking ahead, whether the note is still held is judged from the detector.)
+        const bool held = detectedUnvoicedHops <= maxHeldHops && (lookaheadHops > 0 || currentTarget >= 0);
+        const bool resumes = held && std::abs (std::log2 (period / stampPeriod)) < 0.125f;
+        const bool confirms = onsetCandidate > 0.0f && std::abs (std::log2 (period / onsetCandidate)) < 0.125f;
+
+        if (resumes || confirms)
+        {
+            onsetCandidate = 0.0f;
+        }
+        else
+        {
+            onsetCandidate = period;
+            voiced = false;
+        }
+    }
+    else if (! voiced)
+    {
+        onsetCandidate = 0.0f;
+    }
 
     estimateDelay = 0.5 * window;
 
@@ -769,7 +900,7 @@ void AutoTuneEngine::analyseHop()
         estimateDelay += live ? 0 : hopSize;
     }
 
-    steadyHops = voiced && wasVoiced && std::abs (std::log2 (period / stampPeriod)) < 1.0f / 24.0f ? steadyHops + 1 : 0;
+    steadyHops = voiced && detectedVoiced && std::abs (std::log2 (period / stampPeriod)) < 1.0f / 24.0f ? steadyHops + 1 : 0;
 
     // How breathy the voice is shows only where the pitch holds still: attacks, glides, trills and
     // bridged dropouts read aperiodic on any voice. So learn it at least 10 hops into a note, on a
@@ -785,15 +916,72 @@ void AutoTuneEngine::analyseHop()
     if (voiced && ! bridged)
         anchorPeriod = period;
 
-    updateCorrection (voiced, period);
+    // YIN compares the newest W samples with audio one period older, so its estimate describes the
+    // point (W + period) / 2 back from the newest sample (plus a hop when the median filter is on).
+    if (voiced)
+        stampPeriod = period;
+
+    detectedVoiced = voiced;
+    detectedUnvoicedHops = voiced ? 0 : std::min (detectedUnvoicedHops + 1, maxHeldHops + 1);
+
+    auto& entry = track[(size_t) (trackCount & (trackCapacity - 1))];
+    entry.time = std::max (lastTrackTime + 1.0, (double) writePos - estimateDelay - 0.5 * (double) stampPeriod);
+    lastTrackTime = entry.time;
+    entry.period = voiced ? period : 0.0f;
+    entry.correction = correction; // until its own is computed
+    entry.voiced = voiced;
+    ++trackCount;
+
+    while (correctedCount < trackCount - lookaheadHops)
+        updateCorrection (correctedCount++);
 }
 
-void AutoTuneEngine::updateCorrection (bool voiced, float period)
+void AutoTuneEngine::advanceGlide (Glide& g, double seconds, double timeMs) const noexcept
 {
+    if (timeMs < 0.5)
+    {
+        g = {};
+        return;
+    }
+
+    // Critically damped decay toward zero: a step of the target comes out as 1 - (1 + wt) e^-wt, the
+    // response the Fujisaki model gives pitch accents, 95 % complete after timeMs. It starts and ends
+    // at rest, where a one-pole jumps off at full speed; a new step mid-glide keeps the velocity.
+    const double w = 4.744 / (0.001 * timeMs);
+    const double decay = std::exp (-w * seconds);
+    const double k = (double) g.velocity + w * (double) g.offset;
+    g.offset = (float) (((double) g.offset + k * seconds) * decay);
+    g.velocity = (float) (((double) g.velocity - w * k * seconds) * decay);
+}
+
+float AutoTuneEngine::glidePosition (const Glide& g, double seconds, double timeMs) noexcept
+{
+    if (timeMs < 0.5)
+        return 0.0f;
+
+    const double w = 4.744 / (0.001 * timeMs);
+    return (float) (((double) g.offset + ((double) g.velocity + w * (double) g.offset) * seconds) * std::exp (-w * seconds));
+}
+
+void AutoTuneEngine::updateCorrection (int64_t index)
+{
+    auto& entry = track[(size_t) (index & (trackCapacity - 1))];
+    const bool voiced = entry.voiced;
+    const float period = entry.period;
     const auto hopSeconds = (float) (hopSize / sampleRate);
     const int previousTarget = currentTarget;
     const bool continuingNote = voiced && wasVoiced;
+    const float amount = lemon_support::jlimit (0.0f, 1.0f, settings.amount);
+    const bool keep = settings.keepVibrato;
+    const float depth = keep ? lemon_support::jlimit (0.0f, 2.0f, settings.vibratoDepth) : 1.0f;
+    const float baseRetuneMs = std::max (0.0f, settings.retuneMs);
+    bool discontinuity = false; // the input-driven correction jumped this hop (no slope to extrapolate)
     PitchFrame uiFrame;
+    ++hopCount;
+
+    // A glide and the settling after a vibrato release carry on through dropouts: time passes for them.
+    advanceGlide (glide, hopSeconds, glideMs);
+    advanceGlide (settle, hopSeconds, settleMs);
 
     if (voiced)
     {
@@ -803,6 +991,12 @@ void AutoTuneEngine::updateCorrection (bool voiced, float period)
 
         if (settings.midiTargets && heldMask != 0)
             mask = heldMask;
+
+        // A note resuming after a short dropout at the pitch it had keeps its vibrato history.
+        if (! wasVoiced && ! (currentTarget >= 0 && std::abs (inputNote - lastInputNote) <= 0.15f))
+            vibratoTracker.reset();
+
+        const auto vibrato = vibratoTracker.push (inputNote, hopCount, mask);
 
         // Live's estimate of a breathy voice is noisier than Studio's (short window, no median), and on
         // a note sung near the midpoint between two allowed notes each outlier would flip the target
@@ -814,20 +1008,84 @@ void AutoTuneEngine::updateCorrection (bool voiced, float period)
         else
             choiceNote += (1.0f - 0.5f * breathiness()) * (inputNote - choiceNote);
 
-        int target = chooseTargetNote (inputNote, mask, currentTarget, 0.12f);
+        // Under a vibrato the note is chosen from its centre: the swings would otherwise cross into
+        // the neighbouring notes and hard tune would trill between them on every cycle.
+        // Live at hard tune can't look ahead for notes too short to be notes (see below), and plays
+        // every one as a semitone blip, so it waits until the voice is a quarter of a semitone past
+        // the midpoint: that halves the blips of a voice hovering between two notes, and a real
+        // note change crosses that quarter in a few ms. (Scoops, falls and slides still blip there.)
+        const float hysteresis = activeMode == LatencyMode::live && baseRetuneMs < 0.5f ? liveHardHysteresis : noteHysteresis;
+        int target = chooseTargetNote (vibrato.locked ? vibrato.centre : inputNote, mask, currentTarget, hysteresis);
 
-        if (activeMode == LatencyMode::live)
+        if (activeMode == LatencyMode::live && ! vibrato.locked)
         {
             rawChoiceHops = wasVoiced && target != currentTarget ? rawChoiceHops + 1 : 0;
 
             if (rawChoiceHops < rawChoiceWinHops)
-                target = chooseTargetNote (choiceNote, mask, currentTarget, 0.12f);
+                target = chooseTargetNote (choiceNote, mask, currentTarget, hysteresis);
+        }
+        else
+        {
+            rawChoiceHops = 0;
+        }
+
+        // Hard tune follows every note the pitch passes: a scoop into a note, a fall off its end, a
+        // slide, or a voice hovering halfway between two notes would each play a semitone for a few ms,
+        // which sounds like a glitch rather than a note. Studio's correction runs a few hops behind
+        // the detector, so a note change is taken only if the new note lasts ~19 ms (the hops ahead
+        // are already known). A shorter one plays whichever is nearer of the note before it and the
+        // note after it (at an onset, the note after it), so real note changes still happen on time
+        // and a slide skips its passing notes. Never a note further than maxHoldSemitones from the
+        // voice: past that, the short note is a real leap or the detector slipping (an octave or a
+        // fifth off, which picks a note with about the same correction), and replacing it would
+        // shift the voice by the size of the slip. A vibrato is chosen from its centre.
+        if (lookaheadHops > 0 && target >= 0 && ! vibrato.locked)
+        {
+            constexpr float maxHoldSemitones = 2.0f;
+            const int64_t end = std::min (trackCount, index + 1 + lookaheadHops);
+
+            auto choiceAt = [&] (int64_t j, int held)
+            {
+                const auto& e = entryAt (j);
+
+                if (! e.voiced || e.period <= 1.0f)
+                    return -1;
+
+                const auto note = (float) (69.0 + 12.0 * std::log2 (sampleRate / e.period / settings.referenceHz));
+                return chooseTargetNote (note, mask, held, noteHysteresis);
+            };
+
+            int64_t j = index + 1;
+            int next = -1;
+
+            for (; j < end; ++j)
+                if ((next = choiceAt (j, target)) != target)
+                    break;
+
+            if (j < index + 1 + lookaheadHops)
+            {
+                int replacement = -1;
+                auto distance = [inputNote] (int note) { return std::abs (inputNote - (float) note); };
+
+                if (currentTarget >= 0 && target != currentTarget)
+                    replacement = next >= 0 && next != currentTarget && distance (next) + noteHysteresis < distance (currentTarget) ? next : currentTarget;
+                else if (currentTarget < 0)
+                    replacement = next;
+
+                if (replacement >= 0 && distance (replacement) <= maxHoldSemitones)
+                    target = replacement;
+            }
         }
 
         // After a short dropout the note carries on where it was if it comes back on the same target
         // and pitch (currentTarget is -1 after a longer gap); anything else, such as the same note
-        // sung again with other intonation, starts a new note.
+        // sung again with other intonation, starts a new note. One that comes back on another note is
+        // a note change the detector lost track of for a moment (a fast leap, a short consonant): it
+        // starts from where the singer is, like a new note, but takes the transition time.
         const bool newNote = ! wasVoiced && (target != currentTarget || target < 0 || std::abs (inputNote - lastInputNote) > 0.15f);
+        const bool changedInDropout = newNote && currentTarget >= 0 && target >= 0 && target != currentTarget;
+        const float jump = continuingNote ? inputNote - lastInputNote : 0.0f;
+        leapHops = std::max (0, leapHops - 1);
         lastInputNote = inputNote;
 
         if (newNote || target != currentTarget)
@@ -835,24 +1093,93 @@ void AutoTuneEngine::updateCorrection (bool voiced, float period)
         else
             noteAge += hopSeconds;
 
-        // Notes start uncorrected and glide onto the target at the retune speed.
-        if (newNote)
-            correction = 0.0f;
-
-        currentTarget = target;
-
-        const float wanted = target >= 0 ? ((float) target - inputNote) * lemon_support::jlimit (0.0f, 1.0f, settings.amount) : 0.0f;
-
         // Humanize: once a note has been held for a moment, slow the retune down so the
         // singer's own drift and vibrato on long notes come through.
-        float retuneMs = std::max (0.0f, settings.retuneMs);
+        float retuneMs = baseRetuneMs;
         const float sustain = lemon_support::jlimit (0.0f, 1.0f, (noteAge - 0.12f) / 0.3f);
         retuneMs += lemon_support::jlimit (0.0f, 1.0f, settings.humanize) * 300.0f * sustain;
 
         // One-pole smoothing; the time constant is a third of the retune time so the
         // correction is ~95% complete after `retuneMs`.
         const float alpha = retuneMs < 0.5f ? 1.0f : 1.0f - std::exp (-hopSeconds * 3000.0f / retuneMs);
-        correction += alpha * (wanted - correction);
+
+        // With the vibrato kept, the correction follows the note's centre and the vibrato rides on
+        // top. When the tracker lets go (the voice heading for another note, or the vibrato fading),
+        // the vibrato term drops out at once; the output stays where it was and settles over ~20 ms.
+        if (keep && vibrato.released && ! newNote)
+        {
+            settle.offset += (alpha + depth - 1.0f) * vibrato.releasedVibrato;
+            discontinuity = true;
+        }
+
+        const float centre = keep ? vibrato.centre : inputNote;
+        const float wanted = target >= 0 ? ((float) target - centre) * amount : 0.0f;
+
+        const double transitionMs = std::max ((double) baseRetuneMs, (double) std::max (0.0f, settings.transitionMs));
+
+        if (newNote)
+        {
+            // Notes start uncorrected and glide onto the target at the retune speed, along the S-curve.
+            noteCorrection = wanted;
+            glide = { -wanted, 0.0f };
+            settle = {};
+            glideMs = changedInDropout ? transitionMs : (double) baseRetuneMs;
+            vibratoEnvelope = 0.0f;
+            discontinuity = true;
+        }
+        else if (continuingNote && target != previousTarget && target >= 0 && previousTarget >= 0)
+        {
+            // A note change: the in-note correction takes what the change does to the correction wanted
+            // (keeping its lag), and the step itself goes into the glide, which takes the transition time
+            // (never less than the retune time, so it can't outrun the in-note correction and overshoot).
+            // If the singer has already leapt, little changes in the wanted correction: moving the in-note
+            // part by the whole step would make it fall back at the retune speed while the glide is still
+            // holding, a bounce at the start of every glide. Whatever was still settling joins the glide,
+            // so it starts from where the output actually is.
+            //
+            // Past an octave-sized jump in one hop this is the detector slipping, far more often than the
+            // singer: the wanted correction is about the same in any octave, and a glide would bend the
+            // real voice by the size of the slip. A real leap that wide passes as sung, without a glide.
+            // Live has the same answer for any abrupt leap: it reads just behind the input, so by the time
+            // the estimate shows the leap the new note is already playing, and gliding from the old one
+            // would pull it back. Slides still glide there, as their target changes partway.
+            const float step = (float) (target - previousTarget) * amount;
+            const bool alreadyLeapt = activeMode == LatencyMode::live && (leapHops > 0 || std::abs (jump) >= 0.5f * std::abs (step));
+
+            // The estimate can pass through a note on the way, so the rest of the leap counts too.
+            if (alreadyLeapt && leapHops == 0)
+                leapHops = leapGraceHops;
+
+            if (std::abs (jump) < widestGlidedJump && ! alreadyLeapt)
+            {
+                noteCorrection += wanted - lastWanted;
+                glide.offset += settle.offset - step;
+                glide.velocity += settle.velocity;
+                settle = {};
+                glideMs = transitionMs;
+            }
+
+            discontinuity = true;
+        }
+
+        lastWanted = wanted;
+
+        if (glideMs < 0.5)
+            glide = {};
+
+        currentTarget = target;
+        noteCorrection += alpha * (wanted - noteCorrection);
+        keptVibrato = keep ? (depth - 1.0f) * vibrato.vibrato : 0.0f;
+
+        // Added vibrato: fades in over 150 ms once the note has been held for the delay, out over 50 ms
+        // when it changes. The oscillator runs freely, so the vibrato never jumps.
+        const bool vibratoOn = settings.vibratoAddCents > 0.01f && noteAge * 1000.0f >= settings.vibratoDelayMs;
+        vibratoEnvelope += ((vibratoOn ? 1.0f : 0.0f) - vibratoEnvelope) * std::min (1.0f, hopSeconds / (vibratoOn ? 0.15f : 0.05f));
+        vibratoPhase = std::fmod (vibratoPhase + lemon_support::MathConstants<double>::twoPi * lemon_support::jlimit (1.0f, 12.0f, settings.vibratoRateHz) * hopSeconds,
+                                  lemon_support::MathConstants<double>::twoPi);
+        addedVibrato = 0.01f * std::max (0.0f, settings.vibratoAddCents) * vibratoEnvelope * (float) std::sin (vibratoPhase);
+
+        correction = noteCorrection + glide.offset + settle.offset + keptVibrato + addedVibrato;
 
         uiFrame.inputNote = inputNote;
         uiFrame.outputNote = inputNote + correction;
@@ -868,67 +1195,73 @@ void AutoTuneEngine::updateCorrection (bool voiced, float period)
         // when it comes back, and leave the voiced grains either side of the dropout (or at the end
         // of a note) only part of their correction.
         unvoicedHops = std::min (unvoicedHops + 1, maxHeldHops + 1);
+        vibratoEnvelope *= std::exp (-hopSeconds / 0.05f);
 
         if (unvoicedHops > maxHeldHops)
         {
-            correction = 0.0f;
+            noteCorrection = keptVibrato = addedVibrato = 0.0f;
+            glide = settle = {};
             currentTarget = -1;
             noteAge = 0.0f;
+            vibratoTracker.reset();
         }
+
+        correction = noteCorrection + glide.offset + settle.offset + keptVibrato + addedVibrato;
     }
 
     wasVoiced = voiced;
 
-    // YIN compares the newest W samples with audio one period older, so its estimate describes the
-    // point (W + period) / 2 back from the newest sample (plus a hop when the median filter is on).
-    if (voiced)
-        stampPeriod = period;
-
-    auto& entry = track[(size_t) (trackCount & (trackCapacity - 1))];
-    entry.time = std::max (lastTrackTime + 1.0, (double) writePos - estimateDelay - 0.5 * (double) stampPeriod);
-    lastTrackTime = entry.time;
-    entry.period = voiced ? period : 0.0f;
-    entry.correction = correction;
-    entry.voiced = voiced;
-    ++trackCount;
+    // This entry's correction, and the best guess for the ones after it until theirs are computed.
+    for (auto j = index; j < trackCount; ++j)
+        track[(size_t) (j & (trackCapacity - 1))].correction = correction;
 
     // Live mode reads just a few ms behind the input, but this estimate describes audio ~10 ms
-    // older. Within a note, extrapolate the correction along its current slope to the read point
-    // (as it will be at the end of the next hop), so fast vibrato is corrected on time. Clamped,
-    // and skipped across note changes where the correction jumps.
+    // older. Within a note, extrapolate the input-driven part of the correction (the in-note
+    // correction and the kept vibrato) along its current slope to the read point (as it will be at
+    // the end of the next hop), so fast vibrato is corrected on time. Clamped, and skipped where the
+    // correction jumps (note changes, onsets, vibrato releases). The glides are known ahead exactly.
     // While unpitched, Live reads at the input's speed: an unvoiced moment may be the next note
     // starting, and the held correction is only for the note resuming.
-    double liveTarget = voiced ? correction : 0.0;
+    double liveTarget = 0.0;
     bool stepped = false;
+    const double ahead = liveTap + hopSize - entry.time;
 
-    if (continuingNote && currentTarget == previousTarget && trackCount >= 2)
+    if (voiced)
     {
-        const auto& previous = track[(size_t) ((trackCount - 2) & (trackCapacity - 1))];
-        const double span = entry.time - previous.time;
+        const float driven = noteCorrection + keptVibrato;
+        const double aheadSeconds = std::max (0.0, ahead) / sampleRate;
+        liveTarget = driven + glidePosition (glide, aheadSeconds, glideMs) + glidePosition (settle, aheadSeconds, settleMs) + addedVibrato;
 
-        if (previous.voiced && span > 0.0)
+        if (continuingNote && ! discontinuity && currentTarget == previousTarget && index >= 1)
         {
-            // On a breathy voice the step between two estimates is mostly noise, and extrapolating it
-            // multiplies the output's pitch jitter. Scale the slope by the share of the step that is
-            // signal. The noise shows in how much the step changes from hop to hop (a vibrato barely
-            // bends within a hop): for independent estimates that change has 3x the step's noise
-            // variance, about 2x here as consecutive windows overlap.
-            const float step = entry.correction - previous.correction;
+            const auto& previous = entryAt (index - 1);
+            const double span = entry.time - previous.time;
 
-            if (hasCorrectionStep)
+            if (previous.voiced && span > 0.0)
             {
-                const float bend = step - correctionStep;
-                stepPower += 0.1f * (step * step - stepPower);
-                stepNoise += 0.1f * (0.5f * bend * bend - stepNoise);
+                // On a breathy voice the step between two estimates is mostly noise, and extrapolating it
+                // multiplies the output's pitch jitter. Scale the slope by the share of the step that is
+                // signal. The noise shows in how much the step changes from hop to hop (a vibrato barely
+                // bends within a hop): for independent estimates that change has 3x the step's noise
+                // variance, about 2x here as consecutive windows overlap.
+                const float step = driven - drivenCorrection;
+
+                if (hasCorrectionStep)
+                {
+                    const float bend = step - correctionStep;
+                    stepPower += 0.1f * (step * step - stepPower);
+                    stepNoise += 0.1f * (0.5f * bend * bend - stepNoise);
+                }
+
+                correctionStep = step;
+                stepped = true;
+
+                const double signal = stepPower > 1.0e-12f ? lemon_support::jlimit (0.0, 1.0, 1.0 - (double) (stepNoise / stepPower)) : 1.0;
+                liveTarget += lemon_support::jlimit (-0.3, 0.3, signal * step / span * ahead);
             }
-
-            correctionStep = step;
-            stepped = true;
-
-            const double signal = stepPower > 1.0e-12f ? lemon_support::jlimit (0.0, 1.0, 1.0 - (double) (stepNoise / stepPower)) : 1.0;
-            const double ahead = liveTap + hopSize - entry.time;
-            liveTarget += lemon_support::jlimit (-0.3, 0.3, signal * step / span * ahead);
         }
+
+        drivenCorrection = driven;
     }
 
     hasCorrectionStep = stepped;
@@ -1128,7 +1461,9 @@ void AutoTuneEngine::generateMarks (int64_t newestReadable)
         // formants biases it slightly every cycle; a gentle pull onto the nearest peak of the
         // onset's polarity keeps the marks from drifting through the cycle.
         auto height = [this] (int64_t n) { return markPolarity * peakRing[(size_t) (n & ringMask)]; };
-        double position = last.position + lag;
+        // The lag was measured from the rounded position, so add it to that: on top of the exact one, the
+        // rounding (up to half a sample, different every mark) would decorrelate the grains' highs.
+        double position = (double) std::llround (last.position) + lag;
         const auto start = (int64_t) std::llround (position);
         const auto reach = (int64_t) std::lround (0.25 * spacing);
         auto peak = start;
@@ -1343,6 +1678,14 @@ void AutoTuneEngine::emitGrain (int64_t now)
             // correction at the centre of that same period: on fast glides, sampling it anywhere
             // else leaves the note off by the pitch change in between.
             ratio = lemon_support::jlimit (0.5, 2.0, std::exp2 ((double) trackAt (m.position + 0.5 * right).correction / 12.0));
+
+#if SNAPTUNE_DIAGNOSTICS
+            if (correctedCount > 0 && correctedCount < trackCount && m.position + 0.5 * right > entryAt (correctedCount - 1).time)
+            {
+                ++diagnostics.earlyReads;
+                diagnostics.earlyLead = std::max (diagnostics.earlyLead, m.position + 0.5 * right - entryAt (correctedCount - 1).time);
+            }
+#endif
             step = right / ratio;
             source = m.position;
 
@@ -1374,15 +1717,22 @@ void AutoTuneEngine::emitGrain (int64_t now)
     {
         const double left = lemon_support::jlimit (0.25 * unvoicedPeriod, 2.0 * unvoicedPeriod, centre - lastCentre);
 
-        // Where the input is far below the voice that left the offset behind, a jump can't be
-        // heard: drop the offset there. Otherwise wind it back a little per grain (after the first,
-        // which has to match the last voiced grain), so plain passthrough and the Mix control line
-        // up again while each crossfade only mixes copies ~0.1 ms apart. Below 100% Mix, though, the
-        // dry signal would comb with the offset copy (flanging) until then, so it goes at once.
-        if (std::abs (offset) > 1.0e-9 && (settings.mix < 0.999f || meanSquare (std::min (source, centre) - left, std::max (source, centre)) < voiceLevel * quietLevel))
-            offset = 0.0;
-        else if (! lastGrainVoiced)
-            offset -= lemon_support::jlimit (-unwindRate * unvoicedPeriod, unwindRate * unvoicedPeriod, offset);
+        // Grains that overlap have to read at one offset: copies even a few samples apart cancel each
+        // other in the highs (4.8 samples is a comb with its first dip at 5 kHz), which dulls consonants
+        // and breath. So the offset holds still, and goes in one step once a jump can't be heard: where
+        // the input is far below the voice that left it behind, or in noise, past the length of a dropout
+        // inside a note (the copies of a voice would comb there, noise just crossfades). From then on the
+        // audio passes through untouched. Below 100% Mix the dry signal would comb with the offset copy
+        // (flanging), so it goes at once.
+        if (std::abs (offset) > 1.0e-9 && ! lastGrainVoiced)
+        {
+            const double from = std::min (source, centre) - left, to = std::max (source, centre);
+            const bool quiet = meanSquare (from, to) < voiceLevel * quietLevel;
+            const bool noise = centre - lastVoicedCentre > offsetHoldSeconds * sampleRate && periodicityAt (source, lastVoicedPeriod) < 0.6;
+
+            if (settings.mix < 0.999f || quiet || noise)
+                offset = 0.0;
+        }
 
         source = centre - offset;
 
@@ -1423,6 +1773,39 @@ void AutoTuneEngine::emitGrain (int64_t now)
     lastSource = source;
     lastStep = step;
     lastGrainVoiced = voiced;
+
+    if (voiced)
+    {
+        lastVoicedCentre = centre;
+        lastVoicedPeriod = markAt (lastSourceMark).period;
+    }
+}
+
+double AutoTuneEngine::periodicityAt (double position, double period) const noexcept
+{
+    // Best normalised correlation of the audio around `position` with itself one period (+-10 %) earlier.
+    const auto centre = (int64_t) std::llround (position);
+    const int window = lemon_support::jlimit (64, 256, (int) std::lround (std::max (period, 0.005 * sampleRate)));
+    const auto newest = std::min (centre + window / 2, writePos - 1);
+    double best = -1.0;
+
+    for (auto lag = (int) std::floor (0.9 * period); lag <= (int) std::ceil (1.1 * period); lag += 2)
+    {
+        double cross = 0.0, energyA = 0.0, energyB = 0.0;
+
+        for (int i = 0; i < window; ++i)
+        {
+            const float a = detectionRing[(size_t) ((newest - i) & ringMask)];
+            const float b = detectionRing[(size_t) ((newest - lag - i) & ringMask)];
+            cross += (double) a * b;
+            energyA += (double) a * a;
+            energyB += (double) b * b;
+        }
+
+        best = std::max (best, cross / std::sqrt (energyA * energyB + 1.0e-20));
+    }
+
+    return best;
 }
 
 double AutoTuneEngine::meanSquare (double from, double to) const noexcept
@@ -1455,8 +1838,15 @@ void AutoTuneEngine::writeGrain (int64_t now, double centre, double source, doub
 {
     const int64_t first = std::max (now, (int64_t) std::ceil (centre - halfLeft));
     const auto last = (int64_t) std::floor (centre + halfRight);
-    const double newestReadable = (double) writePos - 3.0;
-    const double oldestReadable = (double) (writePos - ringSize + 2);
+    const double newestReadable = (double) (writePos - 1 - sincReachAhead);
+    const double oldestReadable = (double) (writePos - ringSize + sincTaps);
+
+#if SNAPTUNE_DIAGNOSTICS
+    // A head cut matters only if the part already played had real weight (beyond 2 % of the window),
+    // and wasn't simply from before the stream started.
+    if ((double) now > centre - halfLeft && centre - halfLeft >= 0.0 && window (((double) now - 1.0 - centre) / -halfLeft) > 0.02f)
+        ++diagnostics.grainHeadCuts;
+#endif
 
     for (int64_t u = first; u <= last; ++u)
     {
@@ -1464,7 +1854,13 @@ void AutoTuneEngine::writeGrain (int64_t now, double centre, double source, doub
         const double readPosition = source + offset * formantStretch;
 
         if (readPosition > newestReadable)
+        {
+#if SNAPTUNE_DIAGNOSTICS
+            if ((offset < 0.0 ? window (-offset / halfLeft) : window (offset / halfRight)) > 0.02f)
+                ++diagnostics.grainTailCuts;
+#endif
             break;
+        }
 
         if (readPosition < oldestReadable)
             continue;
@@ -1483,16 +1879,17 @@ void AutoTuneEngine::writeGrain (int64_t now, double centre, double source, doub
 }
 
 //==============================================================================
-void AutoTuneEngine::pushFrame (const PitchFrame& pitchFrame) noexcept
+void AutoTuneEngine::pushFrame (const PitchFrame& frame) noexcept
 {
-    frameBuffer[0] = pitchFrame;
-    frameCount = 1;
+    if (captureFrames && frameCount < (int) frameBuffer.size())
+        frameBuffer[(size_t) frameCount++] = frame;
 }
 
 int AutoTuneEngine::popFrames (PitchFrame* destination, int maxFrames)
 {
-    if (maxFrames <= 0 || frameCount == 0) return 0;
-    destination[0] = frameBuffer[0]; frameCount = 0; return 1;
+    const int count = std::min (frameCount, maxFrames);
+    std::copy_n (frameBuffer.begin(), count, destination);
+    frameCount = 0;
+    return count;
 }
-
 } // namespace snaptune

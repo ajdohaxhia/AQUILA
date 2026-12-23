@@ -22,8 +22,10 @@ pub const H: u32 = 700;
 pub const MIN_W: u32 = 640;
 pub const MIN_H: u32 = 420;
 mod modern;
+pub(crate) use modern::shape_points;
 pub use modern::{Layout, q_of, width_of_q};
-pub use modern::{available as modern_available, visible as modern_visible};
+pub use modern::visible as modern_visible;
+pub(crate) use modern::{creation_band, creation_shape, cut_name};
 pub fn resized(_current: (u32, u32), wanted: (u32, u32)) -> (u32, u32) {
     (wanted.0.clamp(MIN_W, 2400), wanted.1.clamp(MIN_H, 1600))
 }
@@ -75,13 +77,18 @@ pub enum Target {
     UiScale,
     DisplayRange,
     Dynamic(usize),
+    GraphRange(usize),
     DynamicToggle,
     BandMenu(usize),
     HarshPanel,
+    HarshMode(bool),
+    FocusGraph,
+    FocusNode(usize),
     Token(usize),
     /// Band fader 0..6, 7 = main level.
     Fader(usize),
     TypeTab(usize),
+    FilterType(usize),
     OrderMark(usize),
     Switch(usize),
     Freq(usize),
@@ -97,6 +104,15 @@ pub enum Target {
     GainMatch,
     Store,
     Flip,
+}
+
+impl Target {
+    pub(crate) fn control(self) -> Self {
+        match self {
+            Self::GraphRange(band) => Self::Dynamic(band * 4),
+            other => other,
+        }
+    }
 }
 
 pub const MAIN_FADER: usize = BANDS;
@@ -119,6 +135,7 @@ pub struct ViewState {
     pub created: u8,
     pub marquee: Option<Rect>,
     pub spectral: Vec<f32>,
+    pub harsh_curve: Vec<f32>,
     pub trigger: [f32; 7],
     pub threshold: [f32; 7],
     pub selected: usize,
@@ -126,8 +143,11 @@ pub struct ViewState {
     pub details_open: bool,
     pub hide_band_card: bool,
     pub hide_band_overview: bool,
+    pub hide_creation_hints: bool,
+    pub graph_range_drag: Option<f32>,
     pub audition: Option<usize>,
     pub harsh_open: bool,
+    pub hide_deharsh: bool,
     pub reduction: [f32; 8],
     pub mouse: Option<(f32, f32)>,
     /// Band whose token is hovered or dragged (its curve and readout show).

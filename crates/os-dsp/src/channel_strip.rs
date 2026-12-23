@@ -1,4 +1,5 @@
 //! Native stereo-linked channel strip: saturation, low cut, gate, resonance reduction and compression.
+use crate::vocal_compressor::VocalCompressor;
 #[derive(Clone, Debug)]
 pub struct ChannelStrip {
     rate: f32,
@@ -9,6 +10,10 @@ pub struct ChannelStrip {
     envelope: f32,
     gain: f32,
     amount: f32,
+    vocal: VocalCompressor,
+    vocal_active: bool,
+    vocal_fade: f32,
+    vocal_entry_gain: f32,
     pre: f32,
     pre_last: [f32; 2],
     drive_mix: [f32; 4],
@@ -20,6 +25,7 @@ pub struct ChannelStrip {
     gate_hold: u32,
     gate_amount: f32,
     tame: crate::tame::Tame,
+    tame_hard: bool,
     deess: crate::debess::DeBess,
     vocal_deess: bool,
 }
@@ -46,6 +52,10 @@ impl ChannelStrip {
             envelope: 0.0,
             gain: 1.0,
             amount: target[1],
+            vocal: VocalCompressor::new(rate),
+            vocal_active: settings.get(5) == Some(&1),
+            vocal_fade: 0.,
+            vocal_entry_gain: 1.,
             pre: target[2],
             pre_last: [0.; 2],
             tape: Tape::new(rate),
@@ -57,6 +67,7 @@ impl ChannelStrip {
             gate_hold: 0,
             gate_amount: target[3],
             tame: crate::tame::Tame::new(rate),
+            tame_hard: false,
             deess: crate::debess::DeBess::new(rate),
             vocal_deess: false,
         }
@@ -88,7 +99,11 @@ impl ChannelStrip {
             self.tape.clone_from(&old.tape);
             self.tame = old.tame.clone();
             self.deess = old.deess.clone();
+            self.vocal.clone_from(&old.vocal);
         }
+        self.vocal_active = old.vocal_active;
+        self.vocal_fade = old.vocal_fade;
+        self.vocal_entry_gain = old.vocal_entry_gain;
         self.envelope = old.envelope;
         self.gain = old.gain;
         self.amount = old.amount;
@@ -231,17 +246,61 @@ impl ChannelStrip {
             f[1] *= gain;
         }
     }
+    pub fn set_tame_hard(&mut self, hard: bool) {
+        self.tame_hard = hard;
+    }
+
     pub fn tame(&mut self, buf: &mut [f32]) {
+        self.tame.set_hard(self.tame_hard);
         self.tame.process(buf, self.target[4]);
     }
+
+    pub fn tame_reduction(&self) -> f32 {
+        self.tame.reduction()
+    }
     pub fn compress(&mut self, buf: &mut [f32]) {
+        let index = ((self.target[5] * 65535.).round() as usize).min(5);
+        let vocal = index == 1;
         if self.target[1] == 0.0 && self.amount < 0.00001 {
             self.amount = 0.0;
             self.gain = 1.0;
             self.envelope = 0.0;
+            self.vocal.reset();
+            self.vocal_active = vocal;
+            self.vocal_fade = 0.;
             return;
         }
-        let profile = &PROFILES[((self.target[5] * 65535.).round() as usize).min(5)];
+        if vocal {
+            if !self.vocal_active {
+                self.vocal.reset();
+                self.vocal_fade = 1.;
+                self.vocal_entry_gain = self.gain;
+            }
+            self.vocal_active = true;
+            let drive_db = self.target[1] * 36.;
+            self.vocal.configure(drive_db, drive_db);
+            let transition = (-1. / (self.rate * 0.010)).exp();
+            let smooth = 1. - transition;
+            for frame in buf.chunks_exact_mut(2) {
+                self.amount += (self.target[1] - self.amount) * smooth;
+                let peak = frame[0].abs().max(frame[1].abs());
+                let gain = self.vocal.gain(peak);
+                self.vocal_fade *= transition;
+                if self.vocal_fade < 0.00001 { self.vocal_fade = 0.; }
+                self.gain = gain + self.vocal_fade * (self.vocal_entry_gain - gain);
+                if self.vocal_fade > 0. && peak * self.gain > 1. {
+                    self.gain = peak.recip();
+                }
+                frame[0] *= self.gain;
+                frame[1] *= self.gain;
+            }
+            return;
+        }
+        if self.vocal_active {
+            self.vocal_active = false;
+            self.envelope = 0.;
+        }
+        let profile = &PROFILES[index];
         let attack = (-1.0 / (self.rate * profile.attack)).exp();
         let release = (-1.0 / (self.rate * profile.release)).exp();
         let smooth = 1.0 - (-1.0 / (self.rate * 0.020)).exp();

@@ -81,6 +81,7 @@ enum Ev {
     /// The pointer moved; the mouse moved this far (device px; what drives a held drag).
     Move { at: At, dx: f32, dy: f32 },
     Wheel { at: At, notches: f32 },
+    Magnify { at: At, scale: f64 },
     Leave,
     Key { sym: u32 },
     KeyUp { sym: u32 },
@@ -96,6 +97,7 @@ struct Shared {
     quit: AtomicBool,
     /// The cursor is hidden and held (main thread).
     held: AtomicBool,
+    magnification: AtomicBool,
 }
 
 #[derive(Default)]
@@ -193,7 +195,7 @@ pub fn spawn(parent: Parent, size: (u32, u32), slot: &Slot, run: impl FnOnce(Win
     // SAFETY: the host passes a valid NSView (or null).
     let parent_view = unsafe { (parent as *const NSView).as_ref() }?;
     let scale = backing_scale(parent);
-    let shared = Arc::new(Shared { state: Mutex::default(), cv: Condvar::new(), quit: AtomicBool::new(false), held: AtomicBool::new(false) });
+    let shared = Arc::new(Shared { state: Mutex::default(), cv: Condvar::new(), quit: AtomicBool::new(false), held: AtomicBool::new(false), magnification: AtomicBool::new(false) });
     let s = f64::from(scale);
     let view = new_view(mtm, NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(f64::from(size.0) / s, f64::from(size.1) / s)));
     // Stays at the parent's top left (where child windows sit on Windows and X11) when the parent changes size.
@@ -212,7 +214,6 @@ pub fn spawn(parent: Parent, size: (u32, u32), slot: &Slot, run: impl FnOnce(Win
         pointer: (0, 0),
         next_tick: Instant::now() + TICK,
         raw: VecDeque::new(),
-        queue: VecDeque::new(),
     };
     let Ok(thread) = std::thread::Builder::new().name("plugin editor".into()).spawn(move || run(win)) else {
         close_all(&shared);
@@ -368,6 +369,7 @@ fn view_class() -> &'static AnyClass {
             ] {
                 b.add_method(s, on_event as extern "C-unwind" fn(_, _, _));
             }
+            b.add_method(sel!(magnifyWithEvent:), magnify as extern "C-unwind" fn(_, _, _));
             b.add_method(sel!(draggingEntered:), drag_enter as extern "C-unwind" fn(_, _, _) -> _);
             b.add_method(sel!(performDragOperation:), drag_drop as extern "C-unwind" fn(_, _, _) -> _);
             b.add_method(sel!(updateLayer), update_layer as extern "C-unwind" fn(_, _));
@@ -443,6 +445,19 @@ fn at(v: &NSView, e: &NSEvent, scale: f32) -> At {
     let s = v.window().map_or(loc, |w| w.convertPointToScreen(loc));
     let k = f64::from(scale);
     At { x: (p.x * k) as f32, y: (p.y * k) as f32, sx: (s.x * k).round() as i32, sy: ((main_height() - s.y) * k).round() as i32 }
+}
+
+extern "C-unwind" fn magnify(v: &NSView, _: Sel, e: Option<&NSEvent>) {
+    let Some(e) = e else { return };
+    let Some((id, shared, scale)) = target(v).filter(|(_, shared, _)| shared.magnification.load(Ordering::Acquire)) else {
+        // Editors that only request ordinary inputs keep AppKit's responder behavior.
+        let _: () = unsafe { msg_send![super(v, NSView::class()), magnifyWithEvent: e] };
+        return;
+    };
+    let factor = 1.0 + e.magnification();
+    if factor.is_finite() && factor > 0.0 && factor != 1.0 {
+        shared.push(Raw { surface: id, ev: Ev::Magnify { at: at(v, e, scale), scale: factor }, mods: mods_of(e.modifierFlags()) });
+    }
 }
 
 /// The view's mouse and key methods: what happened, for the GUI thread.
@@ -695,6 +710,59 @@ fn remove_monitors(id: u64) {
 // -------------------------------------------------------------------------------------------------------------------
 // The window
 
+#[cfg(test)]
+mod input_tests {
+    use super::*;
+
+    #[test]
+    fn pinch_preserves_view_coordinates_and_incremental_scale() {
+        let shared = Arc::new(Shared {
+            state: Mutex::default(), cv: Condvar::new(), quit: AtomicBool::new(false),
+            held: AtomicBool::new(false), magnification: AtomicBool::new(false),
+        });
+        let mut window = Window {
+            shared: shared.clone(), id: 1, scale: 2., mods: (false, false, false),
+            locked: false, key_releases: false, pointer: (0, 0), next_tick: Instant::now(), raw: VecDeque::new(),
+        };
+        let at = At { x: 120., y: 80., sx: 140, sy: 100 };
+        for surface in [2, 1] {
+            shared.push(Raw { surface, ev: Ev::Magnify { at, scale: 1.25 }, mods: (false, false, false) });
+        }
+        assert!(matches!(window.next_with_magnification(), Some(GestureInput::Magnify { x: 120., y: 80., scale: 1.25 })));
+        assert!(shared.magnification.load(Ordering::Acquire));
+        assert!(matches!(window.next(), Some(Input::Tick)));
+    }
+
+    #[test]
+    fn queued_press_precedes_overdue_repaint() {
+        let shared = Arc::new(Shared {
+            state: Mutex::default(),
+            cv: Condvar::new(),
+            quit: AtomicBool::new(false),
+            held: AtomicBool::new(false),
+            magnification: AtomicBool::new(false),
+        });
+        let mut window = Window {
+            shared: shared.clone(),
+            id: 1,
+            scale: 2.0,
+            mods: (false, false, false),
+            locked: false,
+            key_releases: false,
+            pointer: (0, 0),
+            next_tick: Instant::now() - TICK,
+            raw: VecDeque::new(),
+        };
+        shared.push(Raw {
+            surface: window.id,
+            ev: Ev::Down { at: At { x: 120.0, y: 80.0, sx: 140, sy: 100 }, btn: Button::Left, dbl: false },
+            mods: (false, false, false),
+        });
+        assert!(matches!(window.next(), Some(Input::Down { x: 120.0, y: 80.0, .. })));
+        assert!(matches!(window.next(), Some(Input::Tick)));
+    }
+}
+
 /// An editor's view, as its GUI thread sees it.
 pub struct Window {
     key_releases: bool,
@@ -710,8 +778,12 @@ pub struct Window {
     next_tick: Instant,
     /// Events taken from the main thread, not looked at yet.
     raw: VecDeque<Raw>,
-    /// Inputs made, not handed out yet.
-    queue: VecDeque<Input>,
+}
+
+/// Input for editors that opt into AppKit's native pinch gesture.
+pub enum GestureInput {
+    Standard(Input),
+    Magnify { x: f32, y: f32, scale: f64 },
 }
 
 impl Window {
@@ -720,7 +792,7 @@ impl Window {
     }
     /// No input is waiting: a good moment to paint (once per burst of events).
     pub fn idle(&self) -> bool {
-        self.queue.is_empty()
+        self.raw.is_empty()
     }
 
     /// Ctrl, Shift, Alt held at the last event (Command counts as Ctrl).
@@ -731,27 +803,48 @@ impl Window {
     /// The next input, waiting for it; `None` when the editor closes.
     pub fn next(&mut self) -> Option<Input> {
         loop {
+            if let GestureInput::Standard(input) = self.next_event()? {
+                return Some(input);
+            }
+        }
+    }
+
+    pub fn next_with_magnification(&mut self) -> Option<GestureInput> {
+        self.shared.magnification.store(true, Ordering::Release);
+        self.next_event()
+    }
+
+    fn next_event(&mut self) -> Option<GestureInput> {
+        loop {
             if self.shared.quitting() {
                 return None;
             }
-            if let Some(i) = self.queue.pop_front() {
-                return Some(i);
-            }
-            while let Some(r) = self.raw.pop_front() {
-                if let Some(i) = self.convert(r) {
-                    self.queue.push_back(i);
+            // A press can lock the cursor or open a menu. Interpret the next raw
+            // event only after the editor has acted on the preceding one.
+            while let Some(event) = self.raw.pop_front() {
+                if event.surface == self.id && let Ev::Magnify { at, scale } = event.ev {
+                    return Some(GestureInput::Magnify { x: at.x, y: at.y, scale });
+                }
+                if let Some(input) = self.convert(event) {
+                    return Some(GestureInput::Standard(input));
                 }
             }
-            if !self.queue.is_empty() {
+            // Always drain AppKit's queue before returning a timer tick. A slow
+            // paint may leave the timer overdue on every iteration.
+            let woke = self.wait(self.next_tick);
+            if self.shared.quitting() {
+                return None;
+            }
+            if !self.raw.is_empty() {
                 continue;
             }
             let now = Instant::now();
             if now >= self.next_tick {
                 self.next_tick = now + TICK;
-                return Some(Input::Tick);
+                return Some(GestureInput::Standard(Input::Tick));
             }
-            if self.wait(self.next_tick) {
-                return if self.shared.quitting() { None } else { Some(Input::Tick) };
+            if woke {
+                return Some(GestureInput::Standard(Input::Tick));
             }
         }
     }
@@ -818,7 +911,7 @@ impl Window {
             Ev::KeyUp { sym } if self.key_releases => Some(Input::Key { sym, text: None, pressed: false }),
             Ev::Expose => Some(Input::Expose),
             Ev::Drop(path) => Some(Input::Drop { path }),
-            Ev::Outside | Ev::KeyUp { .. } => None,
+            Ev::Outside | Ev::KeyUp { .. } | Ev::Magnify { .. } => None,
         }
     }
 
@@ -970,7 +1063,7 @@ impl Window {
         on_main(move |_| close(id));
     }
 
-    fn show(&self, id: u64, c: &Canvas) {
+    fn show(&self, id: u64, c: &mut Canvas) {
         let (w, h) = (c.pixmap.width(), c.pixmap.height());
         let mut px = vec![0u32; (w * h) as usize];
         c.copy_to_xrgb(&mut px);
@@ -1014,11 +1107,12 @@ impl Window {
         let Some(pop) = self.overlay([px, py, w, h]) else { return PopRes::Cancel };
         let mut hover: Option<usize> = None;
         let paint = |canvas: &mut Canvas, hover: Option<usize>| {
+            canvas.sync_stock_editor_theme();
             canvas.begin_frame(None);
             kmenu::paint(canvas, pal, &def.items, &layout, def.style, 0.0, 0.0, hover, def.current);
         };
         paint(&mut canvas, hover);
-        self.show(pop, &canvas);
+        self.show(pop, &mut canvas);
         let rect = [px, py, px + w, py + h];
         let inside = |r: &[i32; 4], (sx, sy): (i32, i32)| sx >= r[0] && sx < r[2] && sy >= r[1] && sy < r[3];
         let item_at = |(sx, sy): (i32, i32)| layout.item_at(&def.items, (sx - px) as f32 / scale, (sy - py) as f32 / scale);
@@ -1028,7 +1122,7 @@ impl Window {
         let result = loop {
             let Some(e) = self.event() else { break PopRes::Cancel };
             match e.ev {
-                Ev::Expose if e.surface == pop => self.show(pop, &canvas),
+                Ev::Expose if e.surface == pop => self.show(pop, &mut canvas),
                 Ev::Outside => break PopRes::Cancel,
                 Ev::Move { at, .. } => {
                     let cur = (at.sx, at.sy);
@@ -1043,7 +1137,7 @@ impl Window {
                     if hov != hover {
                         hover = hov;
                         paint(&mut canvas, hover);
-                        self.show(pop, &canvas);
+                        self.show(pop, &mut canvas);
                     }
                     // Submenu: opens while its row is hovered, until the pointer moves on to another row of this menu.
                     if let Some((i, sub)) = hov.and_then(|i| Some((i, def.sub(i)?))) {
@@ -1090,7 +1184,7 @@ impl Window {
                             }
                             hover = Some(i);
                             paint(&mut canvas, hover);
-                            self.show(pop, &canvas);
+                            self.show(pop, &mut canvas);
                         }
                         keysym::RETURN | keysym::KP_ENTER => {
                             if let Some(i) = hover.filter(|&i| def.items[i].clickable() && def.sub(i).is_none()) {
@@ -1129,6 +1223,7 @@ impl Window {
         let paint = |canvas: &mut Canvas, s: &[char], caret: usize, all: bool| {
             let (lw, lh) = (w as f32 / scale, h as f32 / scale);
             let f = Font::new(14);
+            canvas.sync_stock_editor_theme();
             canvas.begin_frame(None);
             canvas.clear(Color::rgb(0xffffff));
             for r in [Rect::new(0.0, 0.0, lw, 1.0), Rect::new(0.0, lh - 1.0, lw, 1.0), Rect::new(0.0, 0.0, 1.0, lh), Rect::new(lw - 1.0, 0.0, 1.0, lh)] {
@@ -1149,12 +1244,12 @@ impl Window {
             }
         };
         paint(&mut canvas, &s, caret, all);
-        self.show(boxw, &canvas);
+        self.show(boxw, &mut canvas);
         let r = [x, y, x + w, y + h];
         let result = loop {
             let Some(e) = self.event() else { break None };
             match e.ev {
-                Ev::Expose if e.surface == boxw => self.show(boxw, &canvas),
+                Ev::Expose if e.surface == boxw => self.show(boxw, &mut canvas),
                 Ev::Outside => break None,
                 Ev::Down { at, .. } => {
                     let (sx, sy) = (at.sx, at.sy);
@@ -1206,7 +1301,7 @@ impl Window {
                         _ => {}
                     }
                     paint(&mut canvas, &s, caret, all);
-                    self.show(boxw, &canvas);
+                    self.show(boxw, &mut canvas);
                 }
                 _ => {}
             }
@@ -1230,4 +1325,30 @@ enum PopRes<C> {
     Cancel,
     /// The mouse went back to the parent menu.
     Back,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn batched_knob_drag_uses_lock_and_modifiers_from_each_event() {
+        let shared = Arc::new(Shared { state: Mutex::default(), cv: Condvar::new(),
+            quit: AtomicBool::new(false), held: AtomicBool::new(false), magnification: AtomicBool::new(false) });
+        let at = At { x: 10., y: 10., sx: 10, sy: 10 };
+        let raw = [
+            (Ev::Down { at, btn: Button::Left, dbl: false }, false),
+            (Ev::Move { at, dx: 0., dy: 12. }, true),
+            (Ev::Up { at, btn: Button::Left }, false),
+        ].into_iter().map(|(ev, shift)| Raw { surface: 1, ev, mods: (false, shift, false) }).collect();
+        let mut window = Window { shared, id: 1, scale: 2., key_releases: false, mods: (false, false, false),
+            locked: false, pointer: (0, 0), next_tick: Instant::now(), raw };
+        assert!(matches!(window.next(), Some(Input::Down { .. })));
+        window.locked = true;
+        assert!(matches!(window.next(), Some(Input::Delta { dy: 12., .. })));
+        assert!(window.mods().1);
+        assert!(matches!(window.next(), Some(Input::Up { .. })));
+        assert!(!window.mods().1);
+        window.locked = false;
+    }
 }

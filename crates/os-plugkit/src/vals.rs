@@ -16,6 +16,7 @@ use crate::live::LiveEdits;
 pub struct Vals {
     pub ptrs: HashMap<String, ParamPtr>,
     overlay: HashMap<String, (f32, Instant)>,
+    wheel_steps: crate::control_input::WheelSteps<String>,
     /// The plugin instance's edits the sound hears (owned by its params object).
     live: Arc<LiveEdits>,
     ctx: Option<Arc<dyn GuiContext>>,
@@ -24,7 +25,11 @@ pub struct Vals {
 impl Vals {
     /// `live` = the edits list of the instance `params` belongs to.
     pub fn new(params: &dyn Params, live: Arc<LiveEdits>, ctx: Option<Arc<dyn GuiContext>>) -> Self {
-        Vals { ptrs: params.param_map().into_iter().map(|(id, p, _)| (id, p)).collect(), overlay: HashMap::new(), live, ctx }
+        Vals { ptrs: params.param_map().into_iter().map(|(id, p, _)| (id, p)).collect(), overlay: HashMap::new(), wheel_steps: Default::default(), live, ctx }
+    }
+
+    pub fn wheel_steps(&mut self, id: &str, notches: f32) -> f32 {
+        self.wheel_steps.take(id.to_owned(), notches)
     }
 
     /// The host's value (normalised).

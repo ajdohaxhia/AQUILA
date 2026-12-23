@@ -1,0 +1,7 @@
+OSPRESET 1
+plugin=ML Vocals	id=clap:studio.michael-lane.ml-vocals	format=clap	body=params
+Treble = 124
+Compression = 124
+Reverb = 72
+Delay = 58
+Pitch modulation = 40

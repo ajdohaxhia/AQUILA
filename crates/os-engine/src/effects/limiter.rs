@@ -18,6 +18,8 @@ const FLAGS_BYTE: usize = 168;
 pub struct Limiter {
     d: Dynamics,
     key: usize,
+    clip: Option<(Box<super::clipper::Clipper>, [i32;6])>,
+    rate:u32,
     /// The block and the sidechain input as two sides.
     l: Vec<f32>,
     r: Vec<f32>,
@@ -33,7 +35,8 @@ impl Limiter {
         let flags = if version >= 7 { state.get(FLAGS_BYTE).copied().unwrap_or(0) } else { 0 };
         let mut d = Dynamics::new(f64::from(sample_rate), p, flags);
         d.set_peak_guard(state.ends_with(super::dynamics::PEAK_GUARD_TAG));
-        Some(Limiter { d, key, l: Vec::new(), r: Vec::new(), kl: Vec::new(), kr: Vec::new() })
+        let clip=super::clipper::settings(state).filter(|s|s.0).map(|(_,v)|(Box::default(),v));
+        Some(Limiter { d, key, clip, rate:sample_rate, l: Vec::new(), r: Vec::new(), kl: Vec::new(), kr: Vec::new() })
     }
 
     fn run(&mut self, buf: &mut [f32], key: Option<&[f32]>) {
@@ -42,7 +45,7 @@ impl Limiter {
             split(k, &mut self.kl, &mut self.kr);
             (&self.kl[..], &self.kr[..])
         });
-        self.d.process(&mut self.l, &mut self.r, key);
+        if let Some((clip,v))=&mut self.clip {clip.process(&mut self.l,&mut self.r,*v,self.rate as f32);} else {self.d.process(&mut self.l, &mut self.r, key);}
         for (f, (l, r)) in buf.chunks_exact_mut(2).zip(self.l.iter().zip(&self.r)) {
             f[0] = *l;
             f[1] = *r;
@@ -61,6 +64,7 @@ fn split(buf: &[f32], l: &mut Vec<f32>, r: &mut Vec<f32>) {
 impl Effect for Limiter {
     fn reset(&mut self) {
         self.d.reset();
+        if let Some((clip,_))=&mut self.clip {clip.reset();}
     }
 
     fn process(&mut self, buf: &mut [f32]) {
@@ -68,11 +72,11 @@ impl Effect for Limiter {
     }
 
     fn latency(&self) -> usize {
-        self.d.latency()
+        self.clip.as_ref().map_or_else(||self.d.latency(),|(_,v)|super::clipper::latency(v[5]))
     }
 
     fn key_input(&self) -> usize {
-        self.key
+        if self.clip.is_some() {0} else {self.key}
     }
 
     fn process_keyed(&mut self, buf: &mut [f32], key: &[f32]) {

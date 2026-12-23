@@ -17,7 +17,6 @@ pub enum Command {
     LinkExisting,
     Sort,
     AddAudio(u16),
-    AddInstrument(u16),
     Retarget(usize),
 }
 
@@ -59,6 +58,46 @@ pub fn linked_output(s: &State, row: u16) -> Option<u16> {
     };
     mixer::track(s, n).filter(|m| !m.clip_fx).map(|_| n)
 }
+fn numbered_output(s: &State, row: u16) -> Option<u16> {
+    let n = row.checked_add(1)?;
+    (n <= mixer::inserts(s) && mixer::track(s, n).is_some_and(|m| !m.clip_fx)).then_some(n)
+}
+
+pub(crate) fn name_output(s: &State, row: u16) -> Option<u16> {
+    if row >= pl::TRACKS || pl::track_info(s,row).is_some_and(|t| t.folder)
+        || mode(s, row) == Mode::Free || root(s, row) != row { return None; }
+    if attached::active(s) {
+        return crate::prefs::check(&crate::prefs::ATTACHED_NAMES).then(|| attached::owner(s, row)).flatten();
+    }
+    if matches!(mode(s, row), Mode::Audio | Mode::Instrument) { return linked_output(s, row); }
+    crate::prefs::check(&crate::prefs::DETACHED_NAMES).then(|| numbered_output(s, row)).flatten()
+}
+
+pub(crate) fn rename_pair(s: &mut State, row: u16, insert: u16, name: Option<String>) {
+    if !editable(s, row) { s.message = Some("Unlock or unfreeze the linked Playlist track before renaming it".into()); return; }
+    if mixer::locked(s, insert) { s.message = Some(mixer::LOCK_MESSAGE.into()); return; }
+    let Some(track) = mixer::track(s, insert) else { return };
+    if track.name == name && pl::track_info(s, row).and_then(|r| r.name.as_ref()) == name.as_ref() { return; }
+    pl::snapshot_with(s, "Rename linked tracks", Snap::TrackName(insert, track.name.clone()));
+    if attached::active(s) { attached::pin_lane(s, row); }
+    pl::reveal_track(s, row);
+    pl::arr_mut(s).tracks[usize::from(row)].name = name.clone();
+    mixer::track_mut(s, insert).unwrap().name = name;
+    attached::clear(s);
+    s.piano.dirty = true;
+}
+
+pub(crate) fn sample_output(s: &State, row: u16) -> Option<u16> {
+    if mode(s, row) == Mode::Free { return None; }
+    if matches!(mode(s, row), Mode::Audio | Mode::Instrument) {
+        return linked_output(s, row);
+    }
+    if attached::active(s) {
+        return crate::prefs::check(&crate::prefs::ATTACHED_DROPS).then(|| attached::owner(s, row)).flatten();
+    }
+    crate::prefs::check(&crate::prefs::DETACHED_DROPS).then(|| numbered_output(s, row)).flatten()
+}
+
 pub fn sources(s: &State, row: u16) -> BTreeSet<u16> {
     let mut channels = BTreeSet::new();
     for c in pl::clips(s).iter().filter(|c| c.track == row) {
@@ -113,35 +152,35 @@ pub fn menu(s: &State, row: u16) -> Vec<pl::PItem> {
                 })
                 .collect(),
         ),
-        PItem::sub(
-            "Instrument track",
-            s.project
-                .channels
-                .iter()
-                .filter(|c| matches!(c.kind, ChannelKind::Plugin | ChannelKind::Sampler))
-                .map(|c| {
-                    item(
-                        c.name.as_deref().unwrap_or("Instrument"),
-                        Command::Instrument(row, c.index),
-                    )
-                    .mark(Mark::Radio(
-                        mode(s, row) == Mode::Instrument
-                            && instrument(s, row)
-                                .is_some_and(|i| s.project.channels[i].index == c.index),
-                    ))
-                })
-                .collect(),
-        ),
-        PItem::sep(),
-        item("Insert audio track above", Command::AddAudio(row)),
-        item(
-            "Insert instrument on this track...",
-            Command::AddInstrument(row),
-        ),
-        PItem::sep(),
-        item("Link tracks using existing routing", Command::LinkExisting),
-        item("Arrange tracks by Mixer order", Command::Sort),
     ];
+    if attached::active(s) {
+        items.extend([
+            PItem::sub(
+                "Instrument track",
+                s.project
+                    .channels
+                    .iter()
+                    .filter(|c| matches!(c.kind, ChannelKind::Plugin | ChannelKind::Sampler))
+                    .map(|c| {
+                        item(
+                            c.name.as_deref().unwrap_or("Instrument"),
+                            Command::Instrument(row, c.index),
+                        )
+                        .mark(Mark::Radio(
+                            mode(s, row) == Mode::Instrument
+                                && instrument(s, row)
+                                    .is_some_and(|i| s.project.channels[i].index == c.index),
+                        ))
+                    })
+                    .collect(),
+            ),
+            PItem::sep(),
+            item("Insert audio track above", Command::AddAudio(row)),
+            PItem::sep(),
+            item("Link tracks using existing routing", Command::LinkExisting),
+            item("Arrange tracks by Mixer order", Command::Sort),
+        ]);
+    }
     let outputs = outputs(s, row);
     if !outputs.is_empty() {
         items.push(PItem::sub(
@@ -268,7 +307,7 @@ pub fn has_controls(s: &State, id: u16) -> bool {
             .any(|p| p.controls.iter().any(|c| c.channel() == id))
 }
 pub fn run(app: &mut App, cmd: Command) -> Option<String> {
-    if !attached::active(&app.state) {
+    if !attached::active(&app.state) && !matches!(cmd, Command::Audio(..) | Command::Free(_)) {
         return Some("Attach the Mixer to edit attached track links".into());
     }
     if app.state.rec.recording() || app.audio_rec.is_some() {
@@ -281,8 +320,7 @@ pub fn run(app: &mut App, cmd: Command) -> Option<String> {
         Command::Audio(r, _)
         | Command::Instrument(r, _)
         | Command::Free(r)
-        | Command::AddAudio(r)
-        | Command::AddInstrument(r) => Some(r),
+        | Command::AddAudio(r) => Some(r),
         _ => None,
     };
     if row.is_some_and(|r| !editable(s, r)) {
@@ -308,8 +346,9 @@ pub fn run(app: &mut App, cmd: Command) -> Option<String> {
                 .instrument_lanes
                 .retain(|v| v.1 != arr || v.2 != row);
             attached::bind(s, row, n);
+            pl::arr_mut(s).tracks[usize::from(row)].mode = Mode::Audio;
             for i in indices {
-                route_placement(s, i);
+                attached::route_audio_placement(s, i, n);
             }
         }
         Command::Instrument(row, id) => {
@@ -334,13 +373,6 @@ pub fn run(app: &mut App, cmd: Command) -> Option<String> {
                 .retain(|v| v.1 != arr || v.2 != row);
         }
         Command::AddAudio(row) => return attached::insert_lane(s, row),
-        Command::AddInstrument(row) => {
-            crate::playlist_tracks::open_instrument_menu(
-                app,
-                crate::plugin_menu::Target::PlaylistInstrument(row),
-            );
-            return None;
-        }
         Command::LinkExisting => {
             pl::snapshot_as(s, "Link tracks using existing routing");
             let mut count = 0;
@@ -427,7 +459,7 @@ pub fn route_placement(s: &mut State, i: usize) {
     if !attached::active(s) || mode(s, row) == Mode::Free {
         return;
     }
-    let Some(n) = linked_output(s, row).or_else(|| attached::owner(s, row)) else {
+    let Some(n) = sample_output(s, row) else {
         return;
     };
     if route_blocked(s, i, n) {
@@ -557,6 +589,26 @@ mod tests {
         crate::history::undo(&mut a.state);
         assert_eq!(a.state.project, before);
     }
+    #[test]
+    fn paste_on_the_same_linked_lane_keeps_the_copied_source() {
+        let mut a = app();
+        attached::toggle(&mut a);
+        attached::bind(&mut a.state, 0, 2);
+        let s = &mut a.state;
+        let original = pl::clips(s)[0].clone();
+        assert_eq!(route(s, 0), 1);
+        assert_eq!(attached::owner(s, 0), Some(2));
+        s.playlist.sel = vec![0];
+        pl::copy(s);
+        s.playlist.track = 0;
+        s.playlist.pos = 768;
+        let channels = s.project.channels.clone();
+        pl::paste(s);
+        let copy = pl::clips(s).last().unwrap();
+        assert_eq!((copy.track, copy.position, copy.source), (original.track, 768, original.source));
+        assert_eq!(s.project.channels, channels);
+    }
+
     #[test]
     fn unattached_editing_paste_layout_and_menus_keep_the_original_behavior() {
         let mut a = app();

@@ -17,6 +17,8 @@ pub struct TableEditor {
     hits: std::sync::Mutex<Vec<lemon_small_fx::view::Hit>>,
     browser: std::sync::Mutex<crate::sound_browser::Browser>,
     modulation: crate::modulation_editor::ModEditor,
+    acid: std::sync::Mutex<crate::instrument_view::acid_panel::Editor>,
+    preset_edits: lemon_small_fx::state_undo::Edits,
     pub params: Arc<WaveParams>,
     cycles: [AtomicUsize; 2],
     library:std::sync::Mutex<crate::preset_ui::Library>,
@@ -29,6 +31,8 @@ impl TableEditor {
             workbench_loaded: Default::default(),
             hits: Default::default(),
             modulation: crate::modulation_editor::ModEditor::new(params.clone()),
+            acid: Default::default(),
+            preset_edits: Default::default(),
             params,
             cycles: [AtomicUsize::new(5), AtomicUsize::new(5)],
             library:Default::default(),
@@ -41,15 +45,35 @@ impl TableEditor {
         crate::presets::factory(index)
     }
     fn load_program(&self,state:PluginState,context:Option<&Arc<dyn GuiContext>>){
+        use nih_plug::wrapper::state::ParamValue;
         self.params.audition.stop();self.params.keyboard.cancel();
-        if let Some(context)=context{context.set_state(state);}
-        else{
-            self.params.deserialize_fields(&state.fields);
-            let mut values=os_plugkit::vals::Vals::new(&*self.params.base,self.params.base.live.clone(),None);
-            for (id,value) in &state.params{
-                if let nih_plug::wrapper::state::ParamValue::I32(v)=value{values.edit_plain(id,*v as f32);}
+        self.acid.lock().unwrap().close_menu();
+        if let Some(context) = context {
+            self.preset_edits.record(&context.get_state(), &state);
+        }
+        // GUI state restore in the wrapper runs deserialize and initialize on
+        // the processing thread. Build embedded tables here and publish them
+        // through the existing asset swap instead.
+        self.params.deserialize_fields(&state.fields);
+        let mut values = os_plugkit::vals::Vals::new(
+            &*self.params, self.params.base.live.clone(), context.cloned());
+        let mut edited = false;
+        for (id, value) in &state.params {
+            let plain = match value {
+                ParamValue::I32(v) => *v as f32,
+                ParamValue::F32(v) => *v,
+                _ => continue,
+            };
+            if values.ptrs.contains_key(id) && values.plain(id) != plain {
+                values.edit_plain(id, plain);
+                edited = true;
             }
         }
+        if !edited && context.is_some() {
+            let id = crate::controls::SETTINGS[0].id;
+            values.edit(id, values.norm(id));
+        }
+        self.params.preset_revision.fetch_add(1, Ordering::Release);
         if !self.workbench.lock().unwrap().dirty{self.workbench_loaded.store(false,Ordering::Relaxed);}
         self.params.fx_scroll.store(0,Ordering::Relaxed);
         self.params.fx_add.store(false,Ordering::Relaxed);
@@ -182,7 +206,12 @@ impl Extension for TableEditor {
     fn animation_interval(&self) -> std::time::Duration {
         std::time::Duration::from_millis(if self.params.telemetry.read().active { 66 } else { 250 })
     }
-    fn take_state_edits(&self) -> Vec<String> { self.modulation.take_state_edits() }
+    fn take_state_edits(&self) -> Vec<String> {
+        let mut edits = self.modulation.take_state_edits();
+        edits.extend(self.acid.lock().unwrap().take_edits());
+        edits.extend(self.preset_edits.take());
+        edits
+    }
     fn modulation_routes(&self, id: &str) -> Vec<(usize, &'static str, &'static str)> {
         if crate::visibility::shown(0) { self.modulation.routes_for(id) } else { Vec::new() }
     }
@@ -199,7 +228,14 @@ impl Extension for TableEditor {
         self.params.keyboard.cancel();
         self.params.page.store(2,Ordering::Relaxed);
     }
-    fn editor_closed(&self) {self.workbench.lock().unwrap().cancel_drag();self.params.audition.stop();self.params.keyboard.cancel();self.params.keyboard.open.store(false,Ordering::Relaxed);}
+    fn editor_closed(&self) {
+        self.workbench.lock().unwrap().cancel_drag();
+        self.params.audition.stop();
+        self.params.keyboard.cancel();
+        self.params.keyboard.open.store(false,Ordering::Relaxed);
+        self.params.acid_preview.store(false, Ordering::Relaxed);
+        self.acid.lock().unwrap().close_menu();
+    }
     fn render(
         &self,
         c: &mut Canvas,
@@ -209,7 +245,15 @@ impl Extension for TableEditor {
     ) -> Option<Vec<lemon_small_fx::view::Hit>> {
         self.params.keyboard.open.store(true,Ordering::Relaxed);
         crate::design::refresh();
-        let title=self.params.origin.lock().unwrap().as_ref().map(|o|format!("{} / {}",o.category,o.name));
+        let mut page = self.params.page.load(Ordering::Relaxed);
+        if page == crate::acid::PAGE && !crate::visibility::shown(3) {
+            self.params.page.store(0, Ordering::Relaxed);
+            self.params.acid_preview.store(false, Ordering::Relaxed);
+            page = 0;
+        }
+        let title = self.params.origin.lock().unwrap().as_ref().map(|o| {
+            if page == crate::acid::PAGE { o.name.clone() } else { format!("{} / {}", o.category, o.name) }
+        });
         let hits = crate::instrument_view::paint(
             c,
             model,
@@ -228,6 +272,9 @@ impl Extension for TableEditor {
         self.modulation.observe(&hits, c);
         let library=self.library.lock().unwrap();
         if library.active(){library.paint(c);return Some(Vec::new());}
+        if page == crate::acid::PAGE && self.acid.lock().unwrap().paint_menu(c, &self.params, state.mouse) {
+            return Some(Vec::new());
+        }
         let browser = self.browser.lock().unwrap();
         if browser.oscillator.is_some() {
             browser.paint(c);
@@ -243,6 +290,10 @@ impl Extension for TableEditor {
     }
     fn character(&self, c: char) -> bool {
         if self.library.lock().unwrap().character(c,&self.params){return true;}
+        if c == '\u{1b}' && self.params.page.load(Ordering::Relaxed) == crate::acid::PAGE {
+            self.acid.lock().unwrap().close_menu();
+            return true;
+        }
         self.params.page.load(Ordering::Relaxed) == 2 && self.workbench.lock().unwrap().character(c)
     }
     fn dragging(&self) -> bool {
@@ -277,8 +328,48 @@ impl Extension for TableEditor {
             if self.browser.lock().unwrap().oscillator.is_none(){
                 let saving=crate::preset_ui::SAVE.contains(x,y);
                 if saving||crate::instrument_view::PRESET_FIELD.contains(x,y){
+                    self.acid.lock().unwrap().close_menu();
                     library.open(&self.params,saving);return true;
                 }
+            }
+        }
+        let page = self.params.page.load(Ordering::Relaxed);
+        let acid_visible = crate::visibility::shown(3);
+        if acid_visible && crate::instrument_view::page_button(crate::acid::PAGE).contains(x, y) {
+            self.browser.lock().unwrap().close();
+            self.acid.lock().unwrap().close_menu();
+            self.acid.lock().unwrap().update(&self.params, |pattern| pattern.enabled = true);
+            self.params.audition.stop();
+            self.params.keyboard.cancel();
+            self.params.page.store(crate::acid::PAGE, Ordering::Relaxed);
+            return true;
+        }
+        if page == crate::acid::PAGE && acid_visible {
+            let tab = (0..3).find(|&i| crate::instrument_view::page_button(i).contains(x, y));
+            if let Some(tab) = tab {
+                self.acid.lock().unwrap().close_menu();
+                self.acid.lock().unwrap().update(&self.params, |pattern| pattern.enabled = false);
+                self.params.acid_preview.store(false, Ordering::Relaxed);
+                self.params.keyboard.cancel();
+                if tab != 2 {
+                    self.params.page.store(tab, Ordering::Relaxed);
+                    return true;
+                }
+            } else {
+                use crate::instrument_view::{PRESET_INIT, PRESET_NEXT, PRESET_PREV, keyboard};
+                if keyboard::press(&self.params.keyboard, x, y) {
+                    return true;
+                }
+                if [PRESET_PREV, PRESET_NEXT, PRESET_INIT].iter().any(|r| r.contains(x, y)) {
+                    let state = if PRESET_INIT.contains(x, y) {
+                        Some(crate::presets::acid_factory(0))
+                    } else {
+                        self.library.lock().unwrap().adjacent(&self.params, PRESET_NEXT.contains(x, y))
+                    };
+                    if let Some(state) = state { self.load_program(state, context); }
+                    return true;
+                }
+                return self.acid.lock().unwrap().click(x, y, &self.params);
             }
         }
         if crate::instrument_view::page_button(2).contains(x, y) {
@@ -542,6 +633,36 @@ impl Extension for TableEditor {
 #[cfg(test)]
 mod user_table_tests {
     use super::*;
+
+    #[test]
+    fn hosted_preset_selection_publishes_changes_and_undo_without_reinitializing() {
+        use nih_plug::wrapper::state::ParamValue;
+
+        struct Host(PluginState);
+        impl GuiContext for Host {
+            fn plugin_api(&self) -> PluginApi { PluginApi::Clap }
+            fn request_resize(&self) -> bool { true }
+            unsafe fn raw_begin_set_parameter(&self, _: ParamPtr) {}
+            unsafe fn raw_set_parameter_normalized(&self, _: ParamPtr, _: f32) {}
+            unsafe fn raw_end_set_parameter(&self, _: ParamPtr) {}
+            fn get_state(&self) -> PluginState { self.0.clone() }
+            fn set_state(&self, _: PluginState) { panic!("a live preset must not reinitialize the hosted synth"); }
+        }
+        let params = Arc::new(WaveParams::default());
+        let editor = TableEditor::new(params.clone());
+        let initial = TableEditor::factory_state(0);
+        let host: Arc<dyn GuiContext> = Arc::new(Host(initial));
+        let id = crate::controls::SETTINGS[crate::controls::CUTOFF].id;
+        let mut next = TableEditor::factory_state(0);
+        next.params.insert(id.into(), ParamValue::I32(350));
+        editor.load_program(next, Some(&host));
+        assert_eq!(params.base.v(crate::controls::CUTOFF), 350);
+        assert_eq!(params.preset_revision.load(Ordering::Acquire), 1);
+        let undo = editor.take_state_edits();
+        assert_eq!(undo.len(), 1);
+        assert!(serde_json::from_str::<serde_json::Value>(&undo[0]).unwrap()["params"][id].is_object());
+    }
+
     #[test]
     fn plasma_library_loads_on_both_oscillators_and_recalls_exact_frames() {
         use nih_plug::prelude::Params;

@@ -15,6 +15,7 @@ use os_ui::kit::lemon::{self, plug};
 use os_ui::kit::State;
 use os_ui::{tabler, Canvas, Color, Font, Rect};
 
+mod aero;
 use crate::doc::Doc;
 use crate::peaks::Peaks;
 use crate::state::{self, Rec};
@@ -415,6 +416,7 @@ impl Ui<'_> {
     fn button(&mut self, r: Rect, t: Target, on: bool, enabled: bool) -> Color {
         let st = self.state(r, t, on).with_disabled(!enabled);
         self.hit(r, t);
+        if self.c.fl_aero { return aero::button(self.c, r, st); }
         lemon::plug_button(self.c, r, 5.0, st)
     }
 
@@ -422,6 +424,10 @@ impl Ui<'_> {
     fn flat(&mut self, r: Rect, t: Target, on: bool, enabled: bool) -> Color {
         let st = self.state(r, t, on).with_disabled(!enabled);
         self.hit(r, t);
+        if self.c.fl_aero {
+            if on || st.hover || st.pressed { return aero::button(self.c, r, st); }
+            return if enabled { aero::INK } else { aero::DIM.with_alpha(125) };
+        }
         lemon::choice_button(self.c, r, on, brand::MAIN, st)
     }
 }
@@ -440,7 +446,9 @@ pub fn frame_x(lane: Rect, start: f64, per_px: f64, f: f64) -> f32 {
 
 pub fn paint(c: &mut Canvas, l: &Look, w: u32, h: u32) -> Vec<Hit> {
     let lay = Layout::new(w, h);
-    c.clear(plug::BG);
+    // Stock editor windows reuse their canvas across theme changes.
+    c.set_theme_font(if c.fl_aero { os_ui::GRAPHITE_FONT } else { 0 }, None);
+    c.clear(if c.fl_aero { os_ui::aero::ICE } else { plug::BG });
     let mut ui = Ui { c, st: l.st, hits: Vec::new() };
     toolbar(&mut ui, l, &lay);
     info_row(&mut ui, l, &lay);
@@ -457,13 +465,19 @@ pub fn paint(c: &mut Canvas, l: &Look, w: u32, h: u32) -> Vec<Hit> {
 
 fn toolbar(ui: &mut Ui, l: &Look, lay: &Layout) {
     let c = &mut *ui.c;
-    c.fill_rect(Rect::new(0.0, 0.0, lay.w, TOOLBAR_H), plug::BG);
+    use os_ui::aero::{self as glass, SKY, ICE, LIME};
+    let aero = c.fl_aero;
+    let text = if aero { aero::INK } else { brand::TEXT };
+    let dim = if aero { aero::DIM } else { plug::DIM };
+    if aero { aero::toolbar(c, lay); } else {
+        c.fill_rect(Rect::new(0.0, 0.0, lay.w, TOOLBAR_H), plug::BG);
+    }
     // Transport, where Edison has it: the slave link, loop / play / scrub / stop as one pill, then record.
     let sr = Rect::new(6.0, 9.0, 24.0, 24.0);
     let col = ui.flat(sr, Target::Transport(Tr::Slave), l.rec.slave, true);
     ui.c.icon_stroke(&tabler::LINK, sr.inset(4.0), col, 2.0);
     let pill = Rect::new(31.0, 6.0, 120.0, 30.0);
-    ui.c.fill_rrect(pill, 15.0, plug::FACE_LINE);
+    ui.c.fill_rrect(pill, 15.0, if aero { aero::DIM } else { plug::FACE_LINE });
     let segs = [(Tr::Loop, 31.0, 32.0, l.looping), (Tr::Play, 63.0, 31.0, l.playing), (Tr::Scrub, 94.0, 26.0, false), (Tr::Stop, 120.0, 31.0, false)];
     for (i, (t, x, w, on)) in segs.into_iter().enumerate() {
         let r = Rect::new(x, pill.y, w, pill.h);
@@ -472,14 +486,17 @@ fn toolbar(ui: &mut Ui, l: &Look, lay: &Layout) {
         // Each segment paints its slice of the pill; the 1 px between them is the outline.
         let gap = if i > 0 { 1.0 } else { 0.0 };
         ui.c.push_clip(Rect::new(x + gap, pill.y, w - gap, pill.h));
-        if on {
+        if aero {
+            let tint = if on { LIME } else if st.pressed { glass::BLUE } else if st.hover { SKY } else { ICE };
+            glass::glass(ui.c, pill.inset(1.), tint, 14.);
+        } else if on {
             lemon::lit(ui.c, pill.inset(1.0), 14.0, st.hover);
         } else {
             let fill = if st.pressed { Color::rgb(0x3a3a3a) } else if st.hover { Color::rgb(0x525252) } else { plug::FACE };
             ui.c.fill_rrect(pill.inset(1.0), 14.0, fill);
         }
         ui.c.pop_clip();
-        let col = if on { brand::COLORED_DARK } else if st.hover { Color::rgb(0xffffff) } else { brand::TEXT };
+        let col = if aero { aero::INK } else if on { brand::COLORED_DARK } else if st.hover { Color::rgb(0xffffff) } else { brand::TEXT };
         let g = Rect::new(r.cx() - 8.0, r.cy() - 8.0, 16.0, 16.0);
         match t {
             Tr::Loop => glyph(ui.c, Glyph::Infinity, g, col),
@@ -500,32 +517,51 @@ fn toolbar(ui: &mut Ui, l: &Look, lay: &Layout) {
     let rr = Rect::new(152.5, 6.5, 30.0, 30.0);
     let st = ui.state(rr, Target::Transport(Tr::Record), l.armed);
     ui.hit(rr, Target::Transport(Tr::Record));
-    let ring = if st.hover { Color::rgb(0x5a5a5a) } else { plug::FACE };
-    ui.c.fill_circle(rr.cx(), rr.cy(), 15.0, plug::FACE_LINE);
-    ui.c.fill_circle(rr.cx(), rr.cy(), 14.0, ring);
-    let disc = if l.capturing { RECORD } else if l.armed { Color::rgb(0xf08a30) } else { Color::rgb(0x8a3a32) };
-    ui.c.fill_circle(rr.cx(), rr.cy(), 7.5, disc);
+    if aero {
+        glass::glass(ui.c, rr, if st.hover { SKY } else { ICE }, 15.);
+        let tint = if l.capturing { RECORD } else if l.armed { Color::rgb(0xff9a22) } else { Color::rgb(0xcd0e25) };
+        glass::orb(ui.c, rr.cx(), rr.cy(), if l.armed { 12. } else { 9. }, tint);
+    } else {
+        let ring = if st.hover { Color::rgb(0x5a5a5a) } else { plug::FACE };
+        ui.c.fill_circle(rr.cx(), rr.cy(), 15.0, plug::FACE_LINE);
+        ui.c.fill_circle(rr.cx(), rr.cy(), 14.0, ring);
+        let disc = if l.capturing { RECORD } else if l.armed { Color::rgb(0xf08a30) } else { Color::rgb(0x8a3a32) };
+        ui.c.fill_circle(rr.cx(), rr.cy(), 7.5, disc);
+    }
     // Append, under the record button.
     let ar = Rect::new(154.0, 40.0, 66.0, 14.0);
     let st = ui.state(ar, Target::Append, l.rec.append);
     ui.hit(ar, Target::Append);
-    lemon::toggle(ui.c, 161.0, 47.0, l.rec.append, st);
-    ui.c.text(CAPTION, 170.0, 41.5, if st.hover { brand::TEXT } else { plug::DIM }, "APPEND");
+    if aero {
+        glass::orb(ui.c, 161., 47., 6., if l.rec.append { LIME } else if st.hover { SKY } else { ICE });
+    } else {
+        lemon::toggle(ui.c, 161.0, 47.0, l.rec.append, st);
+    }
+    ui.c.text(CAPTION, 170.0, 41.5, if st.hover { text } else { dim }, "APPEND");
     // When and For.
     let wr = Rect::new(188.0, 11.0, 66.0, 20.0);
     let st = ui.state(wr, Target::When, false);
     ui.hit(wr, Target::When);
-    lemon::field(ui.c, wr, st);
+    if aero { glass::button(ui.c, wr, st); } else { lemon::field(ui.c, wr, st); }
     let when = state::WHEN_NAMES[l.rec.when.min(3) as usize].to_uppercase();
-    ui.c.text_clip(LABEL, wr.x + 6.0, wr.y + 4.0, wr.w - 16.0, brand::TEXT, &when);
-    caret(ui.c, wr, plug::DIM);
-    ui.c.text(CAPTION, 257.0, 16.0, plug::DIM, "FOR");
+    ui.c.text_clip(LABEL, wr.x + 6.0, wr.y + 4.0, wr.w - 16.0, text, &when);
+    caret(ui.c, wr, dim);
+    if aero {
+        ui.c.text_center(Font::new(8).bold(), Rect::new(wr.right(), wr.y, 20., wr.h), dim, "FOR");
+    } else {
+        ui.c.text(CAPTION, 257.0, 16.0, dim, "FOR");
+    }
     let mr = Rect::new(274.0, 11.0, 48.0, 20.0);
     let st = ui.state(mr, Target::Max, false);
     ui.hit(mr, Target::Max);
-    lemon::field(ui.c, mr, st);
-    ui.c.text_clip(LABEL, mr.x + 6.0, mr.y + 4.0, mr.w - 16.0, brand::TEXT, state::MAX_SHORT[l.rec.max.min(11) as usize]);
-    caret(ui.c, mr, plug::DIM);
+    if aero { glass::button(ui.c, mr, st); } else { lemon::field(ui.c, mr, st); }
+    let limit = state::MAX_SHORT[l.rec.max.min(11) as usize];
+    if aero {
+        ui.c.text_clip(Font::new(9).bold(), mr.x + 3., mr.y + 4., mr.w - 13., text, limit);
+    } else {
+        ui.c.text_clip(LABEL, mr.x + 6.0, mr.y + 4.0, mr.w - 16.0, text, limit);
+    }
+    caret(ui.c, mr, dim);
 
     // The nine menus, as flat icons in three groups.
     for (x, _) in [(74.0, ()), (158.0, ())] {
@@ -534,7 +570,8 @@ fn toolbar(ui: &mut Ui, l: &Look, lay: &Layout) {
     for ((id, _), cx) in MENUS.iter().zip([32.5, 58.0, 91.0, 116.0, 141.0, 175.0, 199.0, 220.0, 244.0]) {
         let r = Rect::new(cx - 10.0, 61.0, 20.0, 23.0);
         let col = ui.flat(r, Target::Menu(*id), false, true);
-        let g = Rect::new(cx - 8.0, r.cy() - 8.0, 16.0, 16.0);
+        let side = if aero { 18. } else { 16. };
+        let g = Rect::new(cx - side * 0.5, r.cy() - side * 0.5, side, side);
         match id {
             MenuId::File => ui.c.icon_stroke(&tabler::DEVICE_FLOPPY, g, col, 1.8),
             MenuId::Format => glyph(ui.c, Glyph::Pages, g, col),
@@ -555,7 +592,8 @@ fn toolbar(ui: &mut Ui, l: &Look, lay: &Layout) {
         if i==14 && !crate::cleanup::visible(){continue;}
         let r = Rect::new((lay.grid_x + (i % 9) as f32 * 39.25).round(), 27.0 + (i / 9) as f32 * 31.0, 38.0, 30.0);
         let col = ui.button(r, Target::Tool(i), false, t.left || t.right);
-        glyph(ui.c, t.glyph, Rect::new(r.cx() - 9.0, r.cy() - 9.0, 18.0, 18.0), col);
+        let side = if aero { 20. } else { 18. };
+        glyph(ui.c, t.glyph, Rect::new(r.cx() - side * 0.5, r.cy() - side * 0.5, side, side), col);
     }
 
     // The wordmark and the input mute at the top right, the input level down the right edge.
@@ -567,14 +605,14 @@ fn toolbar(ui: &mut Ui, l: &Look, lay: &Layout) {
     let wr = Rect::new(nx - 16.0, 3.0, name_w + 18.0, 19.0);
     ui.hit(wr, Target::Wordmark);
     lemon::lemon_mark(ui.c, nx - 9.0, 12.5, 4.5, brand::MAIN);
-    lemon::spaced(ui.c, MARK, nx, 3.0, plug::WORDMARK, "ML TESLA", 3.0);
+    lemon::spaced(ui.c, MARK, nx, 3.0, if aero { text } else { plug::WORDMARK }, "ML TESLA", 3.0);
     let lv = lay.meter;
-    lemon::plug_well(ui.c, lv, 3.0);
+    if aero { glass::well(ui.c, lv); } else { lemon::plug_well(ui.c, lv, 3.0); }
     // −60 dB at the bottom (where On input and Input start) to 0 dB at the top.
     let db = if l.level > 0.0 { 20.0 * l.level.log10() } else { -100.0 };
     let f = ((db + 60.0) / 60.0).clamp(0.0, 1.0);
     if f > 0.0 {
-        let col = if l.level >= 1.0 { RECORD } else { brand::MAIN };
+        let col = if l.level >= 1.0 { RECORD } else if aero { LIME } else { brand::MAIN };
         let h = (lv.h - 2.0) * f;
         ui.c.fill_rrect(Rect::new(lv.x + 1.0, lv.bottom() - 1.0 - h, lv.w - 2.0, h), 2.0, col);
     }
@@ -589,58 +627,66 @@ fn caret(c: &mut Canvas, r: Rect, col: Color) {
 fn info_row(ui: &mut Ui, l: &Look, lay: &Layout) {
     let r = lay.info;
     let right = lay.meter.x - 4.0;
-    lemon::outlined(ui.c, Rect::new(4.0, r.y + 1.0, right - 4.0, r.h - 2.0), 6.0, plug::PANEL_LINE, plug::PANEL);
+    let panel = Rect::new(4.0, r.y + 1.0, right - 4.0, r.h - 2.0);
+    let aero = ui.c.fl_aero;
+    let text = if aero { aero::INK } else { brand::TEXT };
+    let caption = if aero { aero::DIM } else { plug::FAINT };
+    if aero { os_ui::aero::panel(ui.c, panel, os_ui::aero::ICE, 6.); } else {
+        lemon::outlined(ui.c, panel, 6.0, plug::PANEL_LINE, plug::PANEL);
+    }
     let s = &l.doc.sample;
     let rate = l.shown.rate;
     let (cap_y, val_y) = (r.y + 4.0, r.y + 14.0);
     let field = |ui: &mut Ui, x: f32, cap: &str, val: &str, col: Color| {
-        ui.c.text(CAPTION, x, cap_y, plug::FAINT, cap);
+        ui.c.text(CAPTION, x, cap_y, caption, cap);
         ui.c.text(VALUE, x, val_y, col, val);
     };
     // Edison's columns, with its separators.
     for x in [66.0, 114.0, 193.0] {
         ui.c.fill_rect(Rect::new(x, r.y + 5.0, 1.0, r.h - 10.0), plug::TICK);
     }
-    field(ui, 9.0, "SAMPLERATE", &format!("{rate}Hz"), brand::TEXT);
+    field(ui, 9.0, if aero { "RATE" } else { "SAMPLERATE" }, &format!("{rate}Hz"), text);
     // Format: bit depth and a channel glyph; clicking converts.
     let fr = Rect::new(68.0, r.y + 3.0, 44.0, r.h - 6.0);
     let st = ui.state(fr, Target::Format, false);
     ui.hit(fr, Target::Format);
     if st.hover {
-        ui.c.fill_rrect(fr, 4.0, Color::rgb(0x3d3d3d));
+        ui.c.fill_rrect(fr, 4.0, if aero { os_ui::aero::SKY } else { Color::rgb(0x3d3d3d) });
     }
     let bits = format!("{}", s.format.bits());
-    field(ui, 71.0, "FORMAT", &bits, brand::TEXT);
+    field(ui, 71.0, "FORMAT", &bits, text);
     let gx = 71.0 + ui.c.text_width(VALUE, &bits) + 5.0;
     let gy = val_y + 3.0;
-    ui.c.stroke_circle(gx + 4.0, gy + 4.0, 4.0, 1.4, plug::DIM);
+    ui.c.stroke_circle(gx + 4.0, gy + 4.0, 4.0, 1.4, if aero { caption } else { plug::DIM });
     if l.shown.channels == 2 {
-        ui.c.stroke_circle(gx + 11.0, gy + 4.0, 4.0, 1.4, plug::DIM);
+        ui.c.stroke_circle(gx + 11.0, gy + 4.0, 4.0, 1.4, if aero { caption } else { plug::DIM });
     }
     let tempo = if s.tempo > 0.0 { format!("{:.1}", s.tempo) } else { "-".into() };
-    field(ui, 119.0, "TEMPO", &tempo, brand::TEXT);
-    field(ui, 162.0, "FREE", &l.free, brand::TEXT);
+    field(ui, 119.0, "TEMPO", &tempo, text);
+    field(ui, 162.0, "FREE", &l.free, text);
     // Length, at the right: "LENGTH", then the time format's name over the value.
     let fmt = l.doc.view.time;
     let unit = time_unit(fmt);
     let lw = right - 5.0;
-    ui.c.text_right(CAPTION, lw, cap_y, plug::FAINT, unit);
+    ui.c.text_right(CAPTION, lw, cap_y, caption, unit);
     let unit_w = ui.c.text_width(CAPTION, unit);
     let len_x = lw - unit_w - 10.0 - ui.c.text_width(CAPTION, "LENGTH");
-    ui.c.text(CAPTION, len_x, cap_y, plug::FAINT, "LENGTH");
+    ui.c.text(CAPTION, len_x, cap_y, caption, "LENGTH");
     let len = time_text(if fmt == state::TIME_AUTO { state::TIME_MSM } else { fmt }, l.shown.frames() as f64, rate, s.tempo, 1.0);
-    ui.c.text_right(VALUE, lw, val_y, brand::TEXT, &len);
+    ui.c.text_right(VALUE, lw, val_y, text, &len);
     // Title ("RECORDING" in red while armed), and the hint where no host shows it.
     let title_x = 198.0;
-    let (title, col) = if l.armed { ("RECORDING".to_string(), RECORD) } else { (l.doc.title(), brand::TEXT) };
-    ui.c.text(CAPTION, title_x, cap_y, plug::FAINT, "TITLE");
+    let (title, col) = if l.armed { ("RECORDING".to_string(), RECORD) } else { (l.doc.title(), text) };
+    ui.c.text(CAPTION, title_x, cap_y, caption, "TITLE");
     let title_end = if l.hosted { len_x - 10.0 } else { (title_x + 150.0).min(len_x - 10.0) };
     ui.c.text_clip(TITLE, title_x, val_y - 1.0, title_end - title_x, col, &title);
     if !l.hosted {
         let hr = Rect::new(title_end + 6.0, r.y + 5.0, len_x - title_end - 18.0, r.h - 10.0);
         if hr.w > 40.0 {
-            lemon::plug_well(ui.c, hr, 5.0);
-            ui.c.text_clip(HINT, hr.x + 7.0, hr.y + 3.0, hr.w - 14.0, plug::DIM, l.hint);
+            if aero { os_ui::aero::panel(ui.c, hr, os_ui::aero::ICE, 5.); } else {
+                lemon::plug_well(ui.c, hr, 5.0);
+            }
+            ui.c.text_clip(HINT, hr.x + 7.0, hr.y + 3.0, hr.w - 14.0, if aero { caption } else { plug::DIM }, l.hint);
         }
     }
 }
@@ -662,12 +708,14 @@ pub fn grid_step(fmt: u8, rate: u32, tempo: f32, per_px: f64, px: f64) -> f64 {
 
 fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
     let wr = lay.wave;
-    lemon::plug_well(ui.c, wr, 6.0);
+    let aero = ui.c.fl_aero;
+    if aero { aero::screen(ui.c, wr); } else { lemon::plug_well(ui.c, wr, 6.0); }
     ui.hit(wr, Target::Wave);
     let lane = lay.lane();
     let n = l.shown.frames();
     let doc = l.doc;
     if n == 0 && !l.armed {
+        if aero { aero::empty(ui.c, wr); return; }
         ui.c.text_center(SMALL, Rect::new(wr.x, wr.bottom() - 40.0, wr.w, 20.0), plug::FAINT, "Click to load a sample");
         return;
     }
@@ -687,10 +735,11 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
         }
     }
     // Grid: quarter heights, and time lines.
+    let grid = if aero { aero::GRID } else { plug::GRID };
     let mid = lane.cy();
     for k in 1..4 {
         let y = (lane.y + lane.h * k as f32 / 4.0).round();
-        ui.c.fill_rect(Rect::new(lane.x, y, lane.w, 1.0), if k == 2 { plug::TICK.with_alpha(160) } else { plug::GRID });
+        ui.c.fill_rect(Rect::new(lane.x, y, lane.w, 1.0), if k == 2 { if aero { grid.with_alpha(90) } else { plug::TICK.with_alpha(160) } } else { grid });
     }
     let fmt = doc.view.time;
     let step = grid_step(fmt, l.shown.rate, doc.sample.tempo, per_px, 90.0);
@@ -699,9 +748,9 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
     while g <= end {
         let x = fx(g).round();
         if x >= lane.x {
-            ui.c.fill_rect(Rect::new(x, lane.y, 1.0, lane.h), plug::GRID);
+            ui.c.fill_rect(Rect::new(x, lane.y, 1.0, lane.h), grid);
             let t = time_text(fmt, g, l.shown.rate, doc.sample.tempo, per_px);
-            ui.c.text(SMALL, x + 3.0, lane.bottom() - 13.0, plug::OFF, &t);
+            ui.c.text(SMALL, x + 3.0, lane.bottom() - 13.0, if aero { os_ui::aero::ICE } else { plug::OFF }, &t);
         }
         g += step;
     }
@@ -710,10 +759,10 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
         let amp = lane.h / 2.0;
         let y_of = |v: f32| mid - v.clamp(-1.0, 1.0) * amp;
         let chans = l.shown.channels;
-        let colors = [LEFT_WAVE, RIGHT_WAVE];
+        let colors = if aero { aero::WAVES } else { [LEFT_WAVE, RIGHT_WAVE] };
         // The right channel first, the left over it.
         for c in (0..chans).rev() {
-            let col = if chans == 1 { LEFT_WAVE } else { colors[c] };
+            let col = colors[c];
             if per_px >= 1.0 {
                 let mut x = lane.x;
                 while x < lane.right() {
@@ -793,13 +842,13 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
 
 fn scroll(ui: &mut Ui, l: &Look, lay: &Layout) {
     let r = lay.scroll;
-    lemon::plug_well(ui.c, r, 5.0);
+    if ui.c.fl_aero { aero::screen(ui.c, r); } else { lemon::plug_well(ui.c, r, 5.0); }
     // The arrows at both ends step the view; the overview between them drags it.
     for right in [false, true] {
         let ar = if right { Rect::new(r.right() - 14.0, r.y, 14.0, r.h) } else { Rect::new(r.x, r.y, 14.0, r.h) };
         let st = ui.state(ar, Target::ScrollStep(right), false);
         ui.hit(ar, Target::ScrollStep(right));
-        let col = if st.hover { brand::TEXT } else { plug::DIM };
+        let col = if ui.c.fl_aero { if st.hover { os_ui::aero::LIME } else { os_ui::aero::ICE } } else if st.hover { brand::TEXT } else { plug::DIM };
         let (cx, cy) = (ar.cx(), ar.cy());
         let pts = if right { [(cx - 2.0, cy - 4.0), (cx + 2.0, cy), (cx - 2.0, cy + 4.0)] } else { [(cx + 2.0, cy - 4.0), (cx - 2.0, cy), (cx + 2.0, cy + 4.0)] };
         ui.c.polyline(&pts, 1.4, col);
@@ -816,7 +865,7 @@ fn scroll(ui: &mut Ui, l: &Look, lay: &Layout) {
     let mid = inner.cy();
     let amp = inner.h / 2.0 - 1.0;
     for c in (0..l.shown.channels).rev() {
-        let col = if c == 1 { RIGHT_WAVE.with_alpha(120) } else { LEFT_WAVE.with_alpha(130) };
+        let col = if ui.c.fl_aero { aero::WAVES[c].with_alpha(187) } else if c == 1 { RIGHT_WAVE.with_alpha(120) } else { LEFT_WAVE.with_alpha(130) };
         let mut x = inner.x;
         while x < inner.right() {
             let a = ((x - inner.x) as f64 * per) as usize;
@@ -997,7 +1046,7 @@ fn amp_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
 pub fn glyph(c: &mut Canvas, g: Glyph, r: Rect, col: Color) {
     let (x, y, w, h) = (r.x, r.y, r.w, r.h);
     let p = |fx: f32, fy: f32| (x + fx * w, y + fy * h);
-    let lw = (w / 10.0).clamp(1.3, 2.0);
+    let lw = if c.aero_editor() { (w / 11.).clamp(1.2, 1.65) } else { (w / 10.).clamp(1.3, 2.) };
     match g {
         Glyph::Undo => c.icon_stroke(&tabler::ARROW_BACK_UP, r, col, 2.0),
         Glyph::Normalize => {
@@ -1066,6 +1115,10 @@ pub fn glyph(c: &mut Canvas, g: Glyph, r: Rect, col: Color) {
             c.polyline(&top, lw, col);
             c.polyline(&bot, lw, col);
             c.fill_circle(r.cx(), r.cy(), w * 0.16, col);
+        }
+        Glyph::Pages if c.aero_editor() => {
+            c.stroke_rrect(Rect::new(x + w * 0.32, y + 1., w * 0.57, h * 0.71), 2., lw, col);
+            c.rounded_polyline(&[p(0.13,0.28), p(0.13,0.92), p(0.68,0.92)], lw, col);
         }
         Glyph::Pages => {
             c.stroke_rrect(Rect::new(x + w * 0.28, y, w * 0.62, h * 0.8), 2.0, lw, col);

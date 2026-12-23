@@ -22,7 +22,7 @@ pub const SIZE: (f32, f32) = (303.0, 331.0);
 pub(super) const LEVEL_COLOURS: [u32; 6] = [0x3cc8e8, 0x3ed89a, 0x52d84a, 0xd2dc3c, 0xf0a03c, 0xf04a64];
 
 pub fn rect(s: &State) -> Rect {
-    Rect::new(s.arp.pos.0, s.arp.pos.1, SIZE.0, SIZE.1)
+    Rect::new(s.arp.pos.0, super::workspace_window_y(s, s.arp.pos.1), SIZE.0, SIZE.1)
 }
 
 pub fn bounds(s: &State) -> Rect {

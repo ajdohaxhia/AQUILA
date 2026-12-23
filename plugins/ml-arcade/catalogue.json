@@ -1,0 +1,596 @@
+{
+  "catalogue": "https://swtdr34mz-afk.github.io/",
+  "synths": [
+    {
+      "id": "swtd.ba-55-vst",
+      "upstream_name": "BA-55",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/BA-55-VST",
+      "github_license": "GPL-3.0",
+      "default_branch": "main",
+      "ml_name": "ML Bassline",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "98cf7dc47e2200b3740189cd113c4b1bc7b74597",
+      "vst3_classes": [
+        "ABCDEF019182FAEB5377746442613535"
+      ],
+      "parameter_bank": 0
+    },
+    {
+      "id": "swtd.oberbuergermeister",
+      "upstream_name": "OBERBÜRGERMEISTER",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/OBERBUERGERMEISTER",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Metro",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "25e2d317cc075ad22e95fed1cf90c513c80adb3c",
+      "vst3_classes": [
+        "ABCDEF019182FAEB537774644F626D36"
+      ],
+      "parameter_bank": 1
+    },
+    {
+      "id": "swtd.doppelkopf",
+      "upstream_name": "DOPPELKOPF",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/DOPPELKOPF",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Quad",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "4418c485c59ed6a9e529b6b7471ea2ec4d70f937",
+      "vst3_classes": [
+        "ABCDEF019182FAEB5377746444704B66"
+      ],
+      "parameter_bank": 2
+    },
+    {
+      "id": "swtd.brutkasten",
+      "upstream_name": "BRUTKASTEN",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/BRUTKASTEN",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Morph",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "6854dea490f86460b9a51dcb212ab0dcac31d12b",
+      "vst3_classes": [
+        "ABCDEF019182FAEB5377746442726B42"
+      ],
+      "parameter_bank": 3
+    },
+    {
+      "id": "swtd.ponyhof",
+      "upstream_name": "PONYHOF",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/PONYHOF",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Paddock",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "96b8e24bd457c81cc5491f18ebbafa88dc66addd",
+      "vst3_classes": [
+        "ABCDEF019182FAEB53777464506E7944"
+      ],
+      "parameter_bank": 4
+    },
+    {
+      "id": "swtd.stablo9000",
+      "upstream_name": "STABLO9000",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/STABLO9000",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Harmonic",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "2436b134c9c6f9a03177589e848140a6f732b859",
+      "vst3_classes": [
+        "ABCDEF019182FAEB5377746453746239"
+      ],
+      "parameter_bank": 5
+    },
+    {
+      "id": "swtd.gelenkbusfahrer",
+      "upstream_name": "GELENKBUSFAHRER",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/GELENKBUSFAHRER",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Fader",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "f9f646c99d67edbc1515afe8db8b614c089339b0",
+      "vst3_classes": [
+        "ABCDEF019182FAEB5377746447624672"
+      ],
+      "parameter_bank": 6
+    },
+    {
+      "id": "swtd.fr4nky",
+      "upstream_name": "FR4NKY",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/FR4NKY",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Lab",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "80e5ca5dc881e3768718c55f6446024eea37fcff",
+      "vst3_classes": [
+        "ABCDEF019182FAEB537774644672346B"
+      ],
+      "parameter_bank": 7
+    },
+    {
+      "id": "swtd.matratze",
+      "upstream_name": "MATRATZE",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/Matratze",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Tangle",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "218b966297c42b1493a7f225ed98b338d69475af",
+      "vst3_classes": [
+        "ABCDEF019182FAEB537774644D74727A"
+      ],
+      "parameter_bank": 8
+    },
+    {
+      "id": "swtd.problem-6-vst",
+      "upstream_name": "PROBLEM 6",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/PROBLEM-6-VST",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Foundry",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "8223031ec92f7a76939d6947e186e2a9643df632",
+      "vst3_classes": [
+        "ABCDEF019182FAEB5377746450683637"
+      ],
+      "parameter_bank": 9
+    },
+    {
+      "id": "swtd.cruise",
+      "upstream_name": "CRUISE",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/CRUISE",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Voyager",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "7f02fa97b5b167185187ff2d2c8069cd3582da74",
+      "vst3_classes": [
+        "ABCDEF019182FAEB5377746441726961"
+      ],
+      "parameter_bank": 10
+    },
+    {
+      "id": "swtd.solarium-23a",
+      "upstream_name": "SOLARIUM-23A",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/SOLARIUM-23A",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Helios",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "6ade36684e1ee9542260c16075eff8da1d296e5c",
+      "vst3_classes": [
+        "ABCDEF019182FAEB53777464536F3233"
+      ],
+      "parameter_bank": 11
+    },
+    {
+      "id": "swtd.sauna",
+      "upstream_name": "SAUNA",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/SAUNA",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Vapor",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "25d36abb90d180bdeafa259ceb082379f5a6a0d3",
+      "vst3_classes": [
+        "ABCDEF019182FAEB5377746453756E61"
+      ],
+      "parameter_bank": 12
+    },
+    {
+      "id": "swtd.drohne",
+      "upstream_name": "DROHNE",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/DROHNE",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Drift",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "428f77c24de7b2e7bb00e63906c2f54fdc1db5a9",
+      "vst3_classes": [
+        "ABCDEF019182FAEB537774644472686E"
+      ],
+      "parameter_bank": 13
+    },
+    {
+      "id": "swtd.holzweg",
+      "upstream_name": "HOLZWEG",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/HOLZWEG",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Branch",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "2feb13cf405c54d374a021ac02e8dd542360e378",
+      "vst3_classes": [
+        "ABCDEF019182FAEB53777464486C7A57"
+      ],
+      "parameter_bank": 14
+    },
+    {
+      "id": "swtd.u-boot",
+      "upstream_name": "U-BOOT",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/U-BOOT",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Undertow",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "b5c64ae071be471374611eed8d30066b5a35b15d",
+      "vst3_classes": [
+        "ABCDEF019182FAEB5377746455426F74"
+      ],
+      "parameter_bank": 15
+    },
+    {
+      "id": "swtd.suedpol-1a",
+      "upstream_name": "SÜDPOL 1A",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/SUEDPOL-1A",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Polar",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "1183d62a81765e889e8883c2b283631521532cc4",
+      "vst3_classes": [
+        "ABCDEF019182FAEB537774644E716430"
+      ],
+      "parameter_bank": 16
+    },
+    {
+      "id": "swtd.reeves",
+      "upstream_name": "REEVES",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/REEVES",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Velvet",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "0f1e9c2269a8927180a6738e29e5c46180cc67d0",
+      "vst3_classes": [
+        "ABCDEF019182FAEB5377746452767332"
+      ],
+      "parameter_bank": 17
+    },
+    {
+      "id": "swtd.fake5",
+      "upstream_name": "F1VE",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/F1VE",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Five",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "c9e0e34983cb75c2feed9f5d06a5036909461ef1",
+      "vst3_classes": [
+        "ABCDEF019182FAEB5377746446616B35"
+      ],
+      "parameter_bank": 18
+    },
+    {
+      "id": "swtd.peek",
+      "upstream_name": "PIPAPO",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/PIPAPO",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Summit",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "36e3103a7c2ba9c2e1f777491ff0a6659374633f",
+      "vst3_classes": [
+        "ABCDEF019182FAEB537774645065656B"
+      ],
+      "parameter_bank": 19
+    },
+    {
+      "id": "swtd.gala_sh-1t",
+      "upstream_name": "SCH1T",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/GALA_SH-1T",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Monoline",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "6edec0057cf34c930a1004a76bdf7f6668c1f8e7",
+      "vst3_classes": [
+        "ABCDEF019182FAEB5377746447615368"
+      ],
+      "parameter_bank": 20
+    },
+    {
+      "id": "swtd.holymoly",
+      "upstream_name": "HOLYMOLY",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/HOLYMOLY",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Halo",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "7c5430c03f9515c80f198a1adc4f28557c0f320b",
+      "vst3_classes": [
+        "ABCDEF019182FAEB53777464486C794D"
+      ],
+      "parameter_bank": 21
+    },
+    {
+      "id": "swtd.treegone",
+      "upstream_name": "TREEGONE",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/TREEGONE",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Trigon",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "8a64e36e77f4d456991a525d4bc00c7d95c84f8f",
+      "vst3_classes": [
+        "ABCDEF019182FAEB5377746454676E36"
+      ],
+      "parameter_bank": 22
+    },
+    {
+      "id": "swtd.hydrate",
+      "upstream_name": "DURST",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/HYDRATE",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Prism",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "77e9ff597ba45d7836c075ec264edb8c6c648fc8",
+      "vst3_classes": [
+        "ABCDEF019182FAEB5377746448796472"
+      ],
+      "parameter_bank": 23
+    },
+    {
+      "id": "swtd.hartermist",
+      "upstream_name": "HARTERMIST",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/HARTERMIST",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Atmosphere",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "f17942d4272c38fe311f93bcd58af732a6fe44ef",
+      "vst3_classes": [
+        "ABCDEF019182FAEB537774644872746D"
+      ],
+      "parameter_bank": 24
+    },
+    {
+      "id": "swtd.konsequent-37",
+      "upstream_name": "KONSEQUENT 73",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/Konsequent-37",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Vector",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "7a50dbe3ffcb4f1a5ceb563fc22a85f8f8bdea39",
+      "vst3_classes": [
+        "ABCDEF019182FAEB537774644B333778"
+      ],
+      "parameter_bank": 25
+    },
+    {
+      "id": "swtd.ulis-dmna",
+      "upstream_name": "HERRIN",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/ULIS-DMNA",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Mistress",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "d344480d139108c3b94746a20e1706174149d7d4",
+      "vst3_classes": [
+        "ABCDEF019182FAEB53777464556C446D"
+      ],
+      "parameter_bank": 26
+    },
+    {
+      "id": "swtd.fikh-st",
+      "upstream_name": "FIKH-ST",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/FIKH-ST",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Fathom",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "94138d518e38c631642578512e78acdb24d6183e",
+      "vst3_classes": [
+        "ABCDEF019182FAEB53777464466B5374"
+      ],
+      "parameter_bank": 27
+    },
+    {
+      "id": "swtd.jd-nein",
+      "upstream_name": "JEIN",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/JD-NEIN",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Glass",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "2d258416034f52f941a5345a948bed61081621f0",
+      "vst3_classes": [
+        "ABCDEF019182FAEB537774644A644E6E"
+      ],
+      "parameter_bank": 28
+    },
+    {
+      "id": "swtd.dr34mless",
+      "upstream_name": "DR34MLESS",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/DR34MLESS",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Nebula",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "22b99fd389aba6cb39eca599233510757b824732",
+      "vst3_classes": [
+        "ABCDEF019182FAEB5377746444723334"
+      ],
+      "parameter_bank": 29
+    },
+    {
+      "id": "swtd.schultz",
+      "upstream_name": "SCHULTZ",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/SCHULTZ",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Fuse",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "eb0267b8f44c43c66ffb3dfd32cb3e98d3c56b21",
+      "vst3_classes": [
+        "ABCDEF019182FAEB5377746453636831"
+      ],
+      "parameter_bank": 30
+    },
+    {
+      "id": "swtd.problem-10",
+      "upstream_name": "PROBLEM 10",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/PROBLEM-10",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Ensemble",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "2b8b0dcdc1348850cc67e782ccd97a25fc7c7116",
+      "vst3_classes": [
+        "ABCDEF019182FAEB5377746450623130"
+      ],
+      "parameter_bank": 31
+    },
+    {
+      "id": "swtd.problem-12",
+      "upstream_name": "PROBLEM 12",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/PROBLEM-12",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Layer",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "5ba3498444a8153c1c4905e1bd3b75a2bdf45948",
+      "vst3_classes": [
+        "ABCDEF019182FAEB5377746450623132"
+      ],
+      "parameter_bank": 32
+    },
+    {
+      "id": "swtd.unfassbar-m",
+      "upstream_name": "UNFASSBAR M",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/UNFASSBAR-M",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Mosaic",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "547e396010622d2cb929e085b3fc6cc1e6feb64e",
+      "vst3_classes": [
+        "ABCDEF019182FAEB53777464556E664D"
+      ],
+      "parameter_bank": 33
+    },
+    {
+      "id": "swtd.super-gemein",
+      "upstream_name": "SUPER GEMEIN",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/SUPER-GEMEIN",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Circuit",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "f6324a7057c951140a0016399d098c1022824a39",
+      "vst3_classes": [
+        "ABCDEF019182FAEB537774645370476D"
+      ],
+      "parameter_bank": 34
+    },
+    {
+      "id": "swtd.superlova",
+      "upstream_name": "SUPERLOVA",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/SUPERLOVA",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Radiance",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "adccd86934d70cb8f9e316561e39513a59945b93",
+      "vst3_classes": [
+        "ABCDEF019182FAEB53777464536C6F76"
+      ],
+      "parameter_bank": 35
+    },
+    {
+      "id": "swtd.kirre",
+      "upstream_name": "KIRRE",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/KIRRE",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Hyper",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "041bb368f6bfe83f9dc1a8f75e2a13e3cf173d53",
+      "vst3_classes": [
+        "ABCDEF019182FAEB537774644B697272"
+      ],
+      "parameter_bank": 36
+    },
+    {
+      "id": "swtd.yr-1998",
+      "upstream_name": "YR-1998",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/YR-1998",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Skyline",
+      "author": "swtdr34mz (SWTD Audio)",
+      "vst3_classes": [
+        "ABCDEF019182FAEB537774644A703838"
+      ],
+      "inventory_revision": "4db2e5737d363528bb383bf380cf7eccdd7f81bf",
+      "parameter_bank": 37
+    },
+    {
+      "id": "swtd.oase",
+      "upstream_name": "OASE",
+      "category": "synth",
+      "repository": "https://github.com/swtdr34mz-afk/OASE",
+      "github_license": "MPL-2.0",
+      "default_branch": "main",
+      "ml_name": "ML Oasis",
+      "author": "swtdr34mz (SWTD Audio)",
+      "inventory_revision": "665b8f9ea8bf4f64705100137fc2543490e3ccf6",
+      "vst3_classes": [
+        "ABCDEF019182FAEB537774644F617365"
+      ],
+      "parameter_bank": 38
+    }
+  ],
+  "other_categories": {
+    "instrument": 1,
+    "drum": 11,
+    "fx": 3,
+    "tool": 14
+  }
+}

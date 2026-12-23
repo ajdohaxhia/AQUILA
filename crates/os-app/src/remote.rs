@@ -151,6 +151,8 @@ fn target_text(t: Target) -> String {
             KnobId::ChanPan(r) => format!("chanpan:{r}"),
             KnobId::Swing => "swing".into(),
             KnobId::Strip(m,k) => format!("strip:{m}:{k}"),
+            KnobId::StandardPreamp(t) => format!("standardpreamp:{t}"),
+            KnobId::ConsolePreamp(t) => format!("consolepreamp:{t}"),
             KnobId::Eq(m, b, f) => format!("eq:{m}:{b}:{f}"),
             KnobId::Strum(_) | KnobId::Arp(_) | KnobId::PianoDlg(_) => "none".into(),
         },
@@ -177,6 +179,8 @@ fn parse_target(s: &str) -> Option<Target> {
         "chanvol" => Target::Knob(KnobId::ChanVol(n()?)),
         "chanpan" => Target::Knob(KnobId::ChanPan(n()?)),
         "strip" => Target::Knob(KnobId::Strip(n()? as u16,n()? as u8)),
+        "standardpreamp" => Target::Knob(KnobId::StandardPreamp(n()? as u16)),
+        "consolepreamp" => Target::Knob(KnobId::ConsolePreamp(n()? as u16)),
         "eq" => Target::Knob(KnobId::Eq(n()? as u16, n()? as u8, n()? as u8)),
         "fader" => Target::Fader(n()? as u16),
         "param" => Target::Param(n()?, n()?),
@@ -263,11 +267,13 @@ pub fn menu_items(t: Option<Target>) -> Vec<PItem> {
 pub enum RCmd {
     Link(Target),
     Unlink(Target),
+    ChooseSource(Option<u16>),
 }
 
 /// The Remote control settings box (spec §2, §3), while open.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LinkBox {
+    pub can_choose_source: bool,
     pub target: Target,
     /// Its top left.
     pub at: (f32, f32),
@@ -282,6 +288,8 @@ pub struct LinkBox {
     pub smooth: bool,
     pub time: u16,
     pub conflicts: bool,
+    pub source: Option<u16>,
+    source_changed: bool,
 }
 
 impl LinkBox {
@@ -299,6 +307,9 @@ impl LinkBox {
             smooth: false,
             time: SMOOTH_DEFAULT,
             conflicts: true,
+            source: None,
+            source_changed: false,
+            can_choose_source: false,
         };
         // An existing link opens with its settings.
         if let Some(l) = link_of(target) {
@@ -316,7 +327,7 @@ impl LinkBox {
 
     /// Reset: every field back to its default (spec §3).
     pub fn reset(&mut self) {
-        *self = LinkBox { target: self.target, at: self.at, ..LinkBox::new_blank(self.target) };
+        *self = LinkBox { target: self.target, at: self.at, can_choose_source: self.can_choose_source, source: self.source, ..LinkBox::new_blank(self.target) };
     }
 
     fn new_blank(target: Target) -> LinkBox {
@@ -333,6 +344,9 @@ impl LinkBox {
             smooth: false,
             time: SMOOTH_DEFAULT,
             conflicts: true,
+            source: None,
+            source_changed: false,
+            can_choose_source: false,
         }
     }
 
@@ -372,6 +386,7 @@ pub enum RAct {
     Smooth,
     Time,
     Conflicts,
+    Source,
     Reset,
     Accept,
 }
@@ -446,7 +461,9 @@ impl App {
     /// drives take it. Returns whether something took it (otherwise it goes to the instrument).
     pub(crate) fn remote_cc(&mut self, dev: &str, ch: u8, cc: u8, v: u8) -> bool {
         let port = crate::midi_cfg::input(dev).port;
-        if let Some(b) = self.state.link_box.as_mut().filter(|b| b.auto) {
+        let choosing_source = self.state.playlist.popup.is_some();
+        if let Some(b) = self.state.link_box.as_mut().filter(|b| b.auto && !choosing_source) {
+            b.source_changed = false;
             b.port = port;
             b.ch = ch;
             b.cc = Some(cc);
@@ -578,7 +595,10 @@ impl App {
                 self.smart_record_host(&crate::app::Action::Fader(m));
             }
             Target::Param(key, index) => {
-                if crate::params::set_param_value(&self.state, key, index, f64::from(v)){self.record_plugin_parameter(key,index,f64::from(v));}
+                if crate::params::set_param_value(&self.state, key, index, f64::from(v)){
+                    crate::plugin_modulation::base::set(&mut self.state,key,index,f64::from(v));
+                    self.record_plugin_parameter(key,index,f64::from(v));
+                }
             }
         }
         self.invalidate();
@@ -591,8 +611,21 @@ impl App {
                 let (w, h) = crate::views::remote_box::SIZE;
                 let (sw, sh) = self.state.screen;
                 let at = ((self.mouse.0 - 20.0).clamp(0.0, (sw - w).max(0.0)), (self.mouse.1 - 20.0).clamp(0.0, (sh - h).max(0.0)));
-                self.state.link_box = Some(LinkBox::new(t, at));
+                let mut dialog = LinkBox::new(t, at);
+                if let Some(raw) = self.remote_automation_target(t) {
+                    dialog.can_choose_source = true;
+                    dialog.source = crate::params::driving_clip(&self.state, raw);
+                }
+                self.state.link_box = Some(dialog);
                 self.state.message = Some("Just move your MIDI controller".into());
+            }
+            RCmd::ChooseSource(source) => {
+                if let Some(b) = self.state.link_box.as_mut() {
+                    b.source = source;
+                    b.source_changed = true;
+                    b.auto = false;
+                }
+                self.state.playlist.popup = None;
             }
             RCmd::Unlink(t) => {
                 remove(t);
@@ -602,9 +635,34 @@ impl App {
         self.invalidate();
     }
 
+    fn remote_automation_target(&self, target: Target) -> Option<u32> {
+        match target {
+            Target::Knob(id) => self.automation_target(&crate::app::Action::Knob(id)).map(|v| v.0),
+            Target::Fader(id) => self.automation_target(&crate::app::Action::Fader(id)).map(|v| v.0),
+            Target::Param(key, index) => crate::params::target_of(&self.state, key, index),
+            Target::SampleTempo(_) => None,
+        }
+    }
+
     /// Accept: makes the link and closes the box (spec §3).
     pub(crate) fn link_accept(&mut self) {
         let Some(b) = self.state.link_box.take() else { return };
+        self.state.playlist.popup = None;
+        if b.source_changed && let Some(raw) = self.remote_automation_target(b.target) {
+            if b.source.is_none_or(|id| self.state.project.automation(id).is_some()) {
+                crate::playlist::snapshot_as(&mut self.state, "Link automation source");
+                for automation in &mut self.state.project.automations {
+                    automation.targets.retain(|&t| t != raw);
+                    if Some(automation.channel) == b.source {
+                        automation.targets.push(raw);
+                    }
+                }
+                self.state.piano.dirty = true;
+                self.state.message = Some("Automation assignment updated".into());
+            }
+            self.invalidate();
+            return;
+        }
         match b.link() {
             Some(l) => {
                 add(l, b.conflicts);
@@ -622,7 +680,21 @@ impl App {
         match a {
             RAct::Body | RAct::Port | RAct::Channel | RAct::Ctrl | RAct::Time => {}
             RAct::Close => self.state.link_box = None,
-            RAct::Auto => b.auto = !b.auto,
+            RAct::Source => {
+                let item = |id, name: String| PItem::new(name, Cmd::Remote(RCmd::ChooseSource(id)))
+                    .mark(crate::playlist::Mark::Radio(b.source == id));
+                let mut items = vec![item(None, "None".into())];
+                for a in &self.state.project.automations {
+                    let name = self.state.project.channel(a.channel).and_then(|c| c.name.clone())
+                        .unwrap_or_else(|| format!("Automation {}", a.channel + 1));
+                    items.push(item(Some(a.channel), name));
+                }
+                self.state.playlist.popup = Some(crate::playlist::Popup {
+                    x: b.at.0 + 10., y: b.at.1 + 363., items,
+                    sub: None, scroll: [0; 2], cascade: Vec::new(),
+                });
+            }
+            RAct::Auto => { b.auto = !b.auto; if b.auto { b.source_changed = false; } },
             RAct::Omni => b.omni = !b.omni,
             RAct::Smooth => b.smooth = !b.smooth,
             RAct::Conflicts => b.conflicts = !b.conflicts,
@@ -691,6 +763,36 @@ pub fn is_open(s: &State) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn existing_clip_assignment_is_undoable_and_cancel_preserves_targets() {
+        let mut app = crate::app::App::new(None);
+        let target = Target::Knob(crate::knobs::KnobId::SlotMix(1, 0));
+        let raw = app.remote_automation_target(target).unwrap();
+        let other = os_model::target::mixer(1, os_model::target::MIXER_PAN);
+        let channel = crate::playlist::create_automation(&mut app.state, other, "Existing curve", 0.5);
+        app.remote_cmd(RCmd::Link(target));
+        app.link_box_act(RAct::Source);
+        let item = app.state.playlist.popup.as_ref().unwrap().items.iter()
+            .position(|i| i.cmd == Cmd::Remote(RCmd::ChooseSource(Some(channel)))).unwrap();
+        app.act(crate::app::Action::PlPopup(item));
+        app.link_box_act(RAct::Close);
+        assert_eq!(app.state.project.automation(channel).unwrap().targets, [other]);
+        app.remote_cmd(RCmd::Link(target));
+        app.link_box_act(RAct::Source);
+        let item = app.state.playlist.popup.as_ref().unwrap().items.iter()
+            .position(|i| i.cmd == Cmd::Remote(RCmd::ChooseSource(Some(channel)))).unwrap();
+        app.act(crate::app::Action::PlPopup(item));
+        app.link_accept();
+        assert_eq!(app.state.project.automation(channel).unwrap().targets, [other, raw]);
+        let file = os_flp::project::create(&app.state.project).unwrap().to_bytes().unwrap();
+        let reopened = os_flp::project::load(&os_flp::FlpFile::parse(&file).unwrap()).unwrap();
+        assert_eq!(reopened.automation(channel).unwrap().targets, [other, raw]);
+        crate::history::undo(&mut app.state).unwrap();
+        assert_eq!(app.state.project.automation(channel).unwrap().targets, [other]);
+        crate::history::redo(&mut app.state).unwrap();
+        assert_eq!(app.state.project.automation(channel).unwrap().targets, [other, raw]);
+    }
 
     #[test]
     fn controller_relative_encoders_move_from_the_current_parameter() {

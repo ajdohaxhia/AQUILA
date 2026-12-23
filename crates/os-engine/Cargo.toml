@@ -6,11 +6,15 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
 os-model.workspace = true
 os-dsp.workspace = true
+os-capture = { path = "../os-capture" }
+crossbeam-channel = "0.5"
 miniz_oxide = "0.8"
+memmap2 = "0.9"
 thiserror.workspace = true
-symphonia = { version = "0.6", default-features = false, features = ["wav", "adpcm", "pcm", "flac", "ogg", "vorbis", "mp3", "aiff", "id3v1", "id3v2"] }
+symphonia = { version = "0.6", default-features = false, features = ["wav", "adpcm", "pcm", "flac", "ogg", "vorbis", "mp3", "aiff", "isomp4", "aac", "alac", "id3v1", "id3v2"] }
 symphonia-codec-wavpack = "0.1"
 
 [build-dependencies]

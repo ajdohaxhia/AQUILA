@@ -189,8 +189,8 @@ fn add(s: &mut State, tick: u32, source: Option<VisualScene>) {
         return;
     }
     let duration = s
-        .playlist
-        .range
+        .project
+        .playlist_loop
         .filter(|r| r.0.min(r.1) == tick && r.0 != r.1)
         .map(|r| r.0.abs_diff(r.1))
         .unwrap_or_else(|| {
@@ -509,7 +509,7 @@ pub fn lane_press(app: &mut App, g: &PGeom, tick: u32, lane_top: f32, header: bo
         } else {
             vec![
                 item("Add visual scene here", Command::Add(tick)),
-                item("Open ML Visualizer", Command::Open),
+                item("Open ML Audio Visualizer", Command::Open),
             ]
         };
         items.push(PItem::new(
@@ -849,7 +849,7 @@ fn button(ui: &mut Ui, r: Rect, label: &'static str, command: Command, selected:
 
 pub fn paint(ui: &mut Ui, s: &State, frame: Rect) {
     let win = Win::Visualizer;
-    let r = crate::views::window_frame(ui, win, frame, "ML Visualizer", 14., true);
+    let r = crate::views::window_frame(ui, win, frame, "ML Audio Visualizer", 14., true);
     crate::views::resize_zones(ui, s, win, frame);
     if r.h < 30. {
         return;

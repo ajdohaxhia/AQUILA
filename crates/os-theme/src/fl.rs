@@ -108,12 +108,13 @@ pub struct FlTheme {
     pub colors: Option<crate::Design>,
     pub appearance: crate::appearance::Appearance,
     pub area_tones: [crate::regions::Tone; crate::regions::SECTIONS.len()],
+    pub locked: Vec<(&'static str, Color)>,
     pub color_overrides: Vec<(&'static str, Color)>,
 }
 
-/// The key that makes a theme file a skin's own colours: `LemonStudioColors=Lemon` or `=Citrus`. FL ignores it and
+/// The key that makes a theme file a skin's own colours: `MLStudioColors=Lemon` or `=Citrus`. FL ignores it and
 /// reads the rest of the file (an approximation of those colours).
-pub const COLORS_KEY: &str = "LemonStudioColors";
+pub const COLORS_KEY: &str = "MLStudioColors";
 
 /// Decode an RGB-ordered value (§2: Selected, TextColor): blue in the low byte, high byte ignored.
 pub fn rgb_value(v: i64) -> Color {
@@ -132,8 +133,9 @@ impl FlTheme {
         let mut kv = std::collections::HashMap::new();
         for line in text.trim_start_matches('\u{feff}').lines() {
             if let Some((k, v)) = line.split_once('=') {
-                let key = k.trim().to_ascii_lowercase();
-                if !key.starts_with("lemonstudiomixer.") && key != "lemonstudiofontdata" {
+                let key = legacy_theme_suffix(k.trim()).map_or_else(
+                    || k.trim().to_ascii_lowercase(), |suffix| format!("{THEME_PREFIX}{suffix}").to_ascii_lowercase());
+                if !key.starts_with("mlstudiomixer.") && key != "mlstudiofontdata" {
                     kv.insert(key, v.trim().to_string());
                 }
             }
@@ -182,6 +184,11 @@ impl FlTheme {
             appearance: crate::appearance::Appearance::parse(|key| {
                 kv.get(&format!("{}{key}", crate::appearance::STYLE_PREFIX.to_ascii_lowercase())).cloned()
             }),
+            locked: if kv.keys().any(|k| k.starts_with("mlstudiostyle.lock-")) {
+                Palette::NAMES.iter().filter_map(|&name| {
+                    Some((name, Color::parse(kv.get(&format!("mlstudiostyle.lock-{name}"))?)?))
+                }).collect()
+            } else { Vec::new() },
             color_overrides: Palette::NAMES.iter().filter_map(|&name| {
                 let key = format!("{}{name}", crate::appearance::COLOR_PREFIX.to_ascii_lowercase());
                 Some((name, Color::parse(kv.get(&key)?)?))
@@ -197,7 +204,7 @@ impl FlTheme {
     /// Whether this is the stock Dark theme, whatever its clip note colours option: the colours a skin has of its own
     /// (no theme).
     pub fn is_stock(&self) -> bool {
-        self.same_colours(&FlTheme { appearance: self.appearance, area_tones: self.area_tones, color_overrides: self.color_overrides.clone(), ..FlTheme::dark() })
+        self.same_colours(&FlTheme { appearance: self.appearance, area_tones: self.area_tones, locked: self.locked.clone(), color_overrides: self.color_overrides.clone(), ..FlTheme::dark() })
     }
 
     /// Whether the two themes differ at most in their clip note colours option.
@@ -205,6 +212,34 @@ impl FlTheme {
         let plain = |t: &FlTheme| FlTheme { override_clips: false, ..t.clone() };
         plain(self) == plain(other)
     }
+}
+
+const THEME_PREFIX: &str = "MLStudio";
+const LEGACY_THEME_PREFIX: &str = "LemonStudio";
+
+fn legacy_theme_suffix(key: &str) -> Option<&str> {
+    key.get(..LEGACY_THEME_PREFIX.len())
+        .filter(|prefix| prefix.eq_ignore_ascii_case(LEGACY_THEME_PREFIX))
+        .and_then(|_| key.get(LEGACY_THEME_PREFIX.len()..))
+}
+
+fn theme_key_eq(from_file: &str, key: &str) -> bool {
+    from_file.eq_ignore_ascii_case(key) || legacy_theme_suffix(from_file).is_some_and(|suffix| {
+        key.get(..THEME_PREFIX.len()).is_some_and(|prefix| prefix.eq_ignore_ascii_case(THEME_PREFIX))
+            && key.get(THEME_PREFIX.len()..).is_some_and(|current| suffix.eq_ignore_ascii_case(current))
+    })
+}
+
+/// Converts legacy key prefixes in editable theme files without changing values or line endings.
+pub fn rebrand_keys(text: &str) -> String {
+    text.split_inclusive('\n').map(|line| {
+        let start = line.trim_start_matches(|c: char| c == '\u{feff}' || c == ' ' || c == '\t');
+        if start.contains('=') && let Some(suffix) = legacy_theme_suffix(start) {
+            format!("{}{THEME_PREFIX}{suffix}", &line[..line.len()-start.len()])
+        } else {
+            line.to_owned()
+        }
+    }).collect()
 }
 
 /// `text` (a `.flstheme` file) with `key` set to `value`: its line rewritten in place, or added at the end; the rest of
@@ -216,7 +251,7 @@ pub fn set_key(text: &str, key: &str, value: &str) -> String {
     let mut found = false;
     for line in &mut lines {
         let bom = if line.starts_with('\u{feff}') { "\u{feff}" } else { "" };
-        if line.trim_start_matches('\u{feff}').split_once('=').is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case(key)) {
+        if line.trim_start_matches('\u{feff}').split_once('=').is_some_and(|(k, _)| theme_key_eq(k.trim(), key)) {
             *line = format!("{bom}{key}={value}");
             found = true;
         }
@@ -233,7 +268,7 @@ pub fn set_key(text: &str, key: &str, value: &str) -> String {
 pub fn remove_key(text: &str, key: &str) -> String {
     let nl = if text.contains("\r\n") { "\r\n" } else { "\n" };
     text.split(nl)
-        .filter(|l| !l.trim_start_matches('\u{feff}').split_once('=').is_some_and(|(k, _)| k.trim().eq_ignore_ascii_case(key)))
+        .filter(|l| !l.trim_start_matches('\u{feff}').split_once('=').is_some_and(|(k, _)| theme_key_eq(k.trim(), key)))
         .collect::<Vec<_>>()
         .join(nl)
 }
@@ -243,7 +278,7 @@ pub fn get_key<'a>(text: &'a str, key: &str) -> Option<&'a str> {
     text.trim_start_matches('\u{feff}')
         .lines()
         .filter_map(|l| l.split_once('='))
-        .filter(|(k, _)| k.trim().eq_ignore_ascii_case(key))
+        .filter(|(k, _)| theme_key_eq(k.trim(), key))
         .map(|(_, v)| v.trim())
         .next_back()
 }
@@ -617,6 +652,16 @@ WaveClr3=65280
     }
 
     /// Setting a key rewrites only its line, keeping the BOM and the line breaks; a missing key is added at the end.
+
+    #[test]
+    fn legacy_theme_keys_keep_their_values_and_export_as_ml_studio() {
+        let old = "\u{feff}LemonStudioStyle.mixer=Glass\r\nComment=LemonStudioStyle.mixer\r\n";
+        assert_eq!(get_key(old, "MLStudioStyle.mixer"), Some("Glass"));
+        assert_eq!(rebrand_keys(old), "\u{feff}MLStudioStyle.mixer=Glass\r\nComment=LemonStudioStyle.mixer\r\n");
+        assert_eq!(get_key(&set_key(old, "MLStudioStyle.mixer", "Flat"), "MLStudioStyle.mixer"), Some("Flat"));
+        assert_eq!(get_key(&remove_key(old, "MLStudioStyle.mixer"), "MLStudioStyle.mixer"), None);
+    }
+
     #[test]
     fn set_key_rewrites_one_line() {
         let text = "\u{feff}Lightmode=1\r\nHue=4\r\n";

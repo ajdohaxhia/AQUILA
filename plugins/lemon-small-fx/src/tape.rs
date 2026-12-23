@@ -10,24 +10,85 @@ unsafe extern "C" {
     fn lemon_tape_set(p:*mut c_void,v:*const f32);
     fn lemon_tape_process(p:*mut c_void,l:*mut f32,r:*mut f32,n:i32);
 }
-struct Tape {p:std::ptr::NonNull<c_void>,rate:u32,target:[f32;6],current:[f32;6]}
+struct Tape {
+    p: std::ptr::NonNull<c_void>,
+    rate: u32,
+    target: [f32; 10],
+    current: [f32; 10],
+    character: Character,
+}
+
+struct Character {
+    rng: u32,
+    low: [f32; 2],
+    hold: [f32; 2],
+    phase: f32,
+    wear: f32,
+}
+
+impl Default for Character {
+    fn default() -> Self {
+        Self { rng: 0x5e27_d35b, low: [0.; 2], hold: [0.; 2], phase: 1., wear: 0. }
+    }
+}
+
+impl Character {
+    fn process(&mut self, left: &mut [f32], right: &mut [f32], rate: f32, options: &[f32; 10]) {
+        let magnitude = options[6];
+        let wet = options[5];
+        let noise = options[7] * magnitude.powf(1.7);
+        let digital = options[8] * magnitude * magnitude;
+        let wear = options[9] * magnitude;
+        let steps = 2f32.powf(15. - digital * 12.);
+        let step = (1. - digital).powi(3).max((300. / rate).min(1.));
+        let coefficient = 1. - (-std::f32::consts::TAU * (21000. * 0.075f32.powf(wear)).min(rate * 0.45) / rate).exp();
+        let recovery = (-1. / (rate * 0.014)).exp();
+        for (l, r) in left.iter_mut().zip(right) {
+            self.rng ^= self.rng << 13;
+            self.rng ^= self.rng >> 17;
+            self.rng ^= self.rng << 5;
+            let random = self.rng as f32 / u32::MAX as f32;
+            if random < noise * 22. / rate {
+                self.wear = wear * wear * 0.44;
+            }
+            let layer = noise * ((random - 0.5) * 0.010 + if random < 18. / rate { 0.040 } else { 0. });
+            self.wear *= recovery;
+            self.phase += step;
+            let advance = self.phase >= 1.;
+            if advance { self.phase -= self.phase.floor(); }
+            for (i, x) in [l, r].into_iter().enumerate() {
+                let input = *x;
+                self.low[i] += coefficient * (input - self.low[i]);
+                let worn = (input + (self.low[i] - input) * wear) * (1. - self.wear);
+                if advance { self.hold[i] = (worn * steps).round() / steps; }
+                let colored = worn + (self.hold[i] - worn) * digital + if i == 0 { layer } else { -layer * 0.7 };
+                *x = input + (colored - input) * wet;
+            }
+        }
+    }
+}
 // The native instance belongs to exactly one Sound and has no shared/static state.
 unsafe impl Send for Tape {}
 impl Drop for Tape {fn drop(&mut self){unsafe{lemon_tape_destroy(self.p.as_ptr())}}}
-fn values(v:&[i32])->[f32;6]{std::array::from_fn(|i|v.get(i).copied().unwrap_or(SETTINGS[i].start).clamp(0,1000) as f32/1000.)}
+fn values(v:&[i32])->[f32;10]{std::array::from_fn(|i|v.get(i).copied().unwrap_or(SETTINGS[i].start).clamp(0,1000) as f32/1000.)}
 impl Sound for Tape {
     fn set(&mut self,v:&[i32]){self.target=values(v);}
     fn set_sample_rate(&mut self,rate:u32){self.rate=rate.clamp(22050,384000);self.reset();}
-    fn reset(&mut self){self.current=self.target;unsafe{lemon_tape_reset(self.p.as_ptr(),self.rate as f64);lemon_tape_set(self.p.as_ptr(),self.current.as_ptr());}}
+    fn reset(&mut self){self.current=self.target;self.character=Character::default();unsafe{lemon_tape_reset(self.p.as_ptr(),self.rate as f64);lemon_tape_set(self.p.as_ptr(),self.current.as_ptr());}}
     fn process(&mut self,l:&mut[f32],r:&mut[f32]){
         // Small, allocation-free control ramps (~10 ms) limit abrupt automation changes.
         for (l,r) in l.chunks_mut(32).zip(r.chunks_mut(32)){
             let n=l.len().min(r.len());let retain=(-(n as f32)/(self.rate as f32*0.01)).exp();
-            for k in 0..6{self.current[k]=self.target[k]+(self.current[k]-self.target[k])*retain;if (self.current[k]-self.target[k]).abs()<1e-6{self.current[k]=self.target[k];}}
+            for k in 0..self.current.len(){self.current[k]=self.target[k]+(self.current[k]-self.target[k])*retain;if (self.current[k]-self.target[k]).abs()<1e-6{self.current[k]=self.target[k];}}
             if self.current[5]==0. {continue}
             // Never let a corrupt upstream sample poison the recursive filter states.
             for x in l.iter_mut().chain(r.iter_mut()){if !x.is_finite(){*x=0.;}else{*x=(*x).clamp(-64.,64.);}}
-            unsafe{lemon_tape_set(self.p.as_ptr(),self.current.as_ptr());lemon_tape_process(self.p.as_ptr(),l.as_mut_ptr(),r.as_mut_ptr(),n as i32);}
+            let mut tape: [f32; 6] = self.current[..6].try_into().unwrap();
+            tape[3] += (1. - tape[3]) * self.current[6] * 0.72;
+            unsafe{lemon_tape_set(self.p.as_ptr(),tape.as_ptr());lemon_tape_process(self.p.as_ptr(),l.as_mut_ptr(),r.as_mut_ptr(),n as i32);}
+            if self.current[6] > 0. {
+                self.character.process(l, r, self.rate as f32, &self.current);
+            }
             if l.iter().chain(r.iter()).any(|x|!x.is_finite()){l.fill(0.);r.fill(0.);self.reset();}
         }
     }
@@ -35,23 +96,31 @@ impl Sound for Tape {
 fn sound(rate:u32,v:&[i32])->Box<dyn Sound>{
     let rate=rate.clamp(22050,384000);let target=values(v);
     let p=std::ptr::NonNull::new(unsafe{lemon_tape_create(rate as f64)}).expect("Tape allocation");
-    let mut s=Tape{p,rate,target,current:target};s.reset();Box::new(s)
+    let mut s=Tape{p,rate,target,current:target,character:Character::default()};s.reset();Box::new(s)
 }
-const SETTINGS:[Setting;6]=[
+const SETTINGS:[Setting;10]=[
     Setting{id:"input",name:"Input",range:(0,1000),start:500,magnet:Some(500)},
     Setting{id:"soften",name:"Soften",range:(0,1000),start:350,magnet:None},
     Setting{id:"head_bump",name:"Head bump",range:(0,1000),start:250,magnet:None},
     Setting{id:"flutter",name:"Flutter",range:(0,1000),start:100,magnet:None},
     Setting{id:"output",name:"Output",range:(0,1000),start:500,magnet:Some(500)},
     Setting{id:"mix",name:"Mix",range:(0,1000),start:1000,magnet:None},
+    Setting{id:"magnitude",name:"Lo-fi magnitude",range:(0,1000),start:0,magnet:None},
+    Setting{id:"noise",name:"Vinyl noise",range:(0,1000),start:350,magnet:None},
+    Setting{id:"digital",name:"Digital crush",range:(0,1000),start:440,magnet:None},
+    Setting{id:"wear",name:"Tape wear",range:(0,1000),start:550,magnet:None},
 ];
-const CONTROLS:[Control;6]=[
+const CONTROLS:[Control;10]=[
     Control::Knob{id:"input",cx:60.,cy:180.,r:24.,caption:"INPUT",bipolar:true},
     Control::Knob{id:"soften",cx:164.,cy:180.,r:24.,caption:"SOFTEN",bipolar:false},
     Control::Knob{id:"head_bump",cx:268.,cy:180.,r:24.,caption:"HEAD BUMP",bipolar:false},
     Control::Knob{id:"flutter",cx:372.,cy:180.,r:24.,caption:"FLUTTER",bipolar:false},
     Control::Knob{id:"output",cx:476.,cy:180.,r:24.,caption:"OUTPUT",bipolar:true},
     Control::Knob{id:"mix",cx:580.,cy:180.,r:24.,caption:"MIX",bipolar:false},
+    Control::Knob{id:"magnitude",cx:80.,cy:284.,r:24.,caption:"MAGNITUDE",bipolar:false},
+    Control::Knob{id:"noise",cx:240.,cy:284.,r:24.,caption:"VINYL NOISE",bipolar:false},
+    Control::Knob{id:"digital",cx:400.,cy:284.,r:24.,caption:"DIGITAL",bipolar:false},
+    Control::Knob{id:"wear",cx:560.,cy:284.,r:24.,caption:"WEAR",bipolar:false},
 ];
 fn text(k:usize,v:i32)->String{if k==0||k==4{format!("{:+.3} dB",(v as f64/1000.-0.5)*24.)}else{format!("{:.1}%",v as f64/10.)}}
 fn parse(k:usize,s:&str)->Option<i32>{let n=leading_number(s)?;if !n.is_finite(){return None}Some((if k==0||k==4{(n/24.+0.5)*1000.}else{n*10.}).round().clamp(0.,1000.) as i32)}
@@ -67,7 +136,7 @@ fn reels(c:&mut Canvas,r:Rect,v:&[i32]){
     c.text_center(os_ui::Font::new(16),Rect::new(r.cx()-100.,y-23.,200.,22.),gold,"TAPE COLOR");
     c.text_center(os_ui::Font::new(10),Rect::new(r.cx()-105.,y+1.,210.,18.),rim,"AIRWINDOWS TOTAPE6 ENGINE");
 }
-pub const SPEC:&Spec=&Spec{name:"ML Tape",word:"TAPE",about:"Tape color powered by Airwindows ToTape6 — Chris Johnson, MIT licence",settings:&SETTINGS,studio_settings:0,version:Some(1),any_version:false,fields:&[],tail:&[],size:(640,270),cards:&[Card{x0:8.,x1:632.,y0:22.,y1:128.,heading:"TAPE MACHINE"},Card{x0:8.,x1:632.,y0:148.,y1:230.,heading:"CHARACTER & LEVEL"}],controls:&CONTROLS,display:Some(Display{r:Rect::new(16.,30.,608.,90.),draw:reels}),mark:Mark{x:622.,y:251.,anchor:1.,stacked:false},hint:Some(Rect::new(12.,242.,470.,20.)),labels:&[],text,parse,sound,rings:true};
+pub const SPEC:&Spec=&Spec{name:"ML Tape",word:"TAPE",about:"Tape color powered by Airwindows ToTape6 — Chris Johnson, MIT licence",settings:&SETTINGS,studio_settings:4,version:Some(1),any_version:false,fields:&[],tail:&[],size:(640,372),cards:&[Card{x0:8.,x1:632.,y0:22.,y1:128.,heading:"TAPE MACHINE"},Card{x0:8.,x1:632.,y0:148.,y1:230.,heading:"CHARACTER & LEVEL"},Card{x0:8.,x1:632.,y0:252.,y1:335.,heading:"LO-FI CHARACTER"}],controls:&CONTROLS,display:Some(Display{r:Rect::new(16.,30.,608.,90.),draw:reels}),mark:Mark{x:622.,y:354.,anchor:1.,stacked:false},hint:Some(Rect::new(12.,345.,470.,20.)),labels:&[],text,parse,sound,rings:true};
 pub struct TapeKind;
 impl Kind for TapeKind{
     const SPEC:&'static Spec=SPEC;
@@ -81,7 +150,34 @@ pub type LemonTape=SmallFx<TapeKind>;
 
 #[cfg(test)]mod tests{
     use super::*;
-use crate::params::leading_number;
+    #[test]fn lofi_is_optional_and_roundtrips_the_legacy_settings(){
+        let old_values = [485, 350, 250, 72, 573, 1000];
+        let legacy: Vec<_> = std::iter::once(1i32).chain(old_values).flat_map(i32::to_le_bytes).collect();
+        let p = params::FxParams::new(SPEC);
+        let raw = params::normalized(SPEC, legacy.clone());
+        assert_eq!(raw, legacy);
+        assert_eq!(params::setting(SPEC, &raw, 6), 0);
+        let defaults: Vec<_> = old_values.into_iter().chain([0, 350, 440, 550]).collect();
+        let mut lofi = defaults.clone();
+        lofi[6] = 1000;
+        let saved = params::to_fl(SPEC, &lofi, &raw);
+        p.set_raw(saved.clone());
+        assert_eq!(&saved[..legacy.len()], &legacy);
+        assert_eq!(params::setting(SPEC, &saved, 6), 1000);
+        let input: Vec<_> = (0..4096).map(|i| (i as f32 * 0.73).sin() * 0.35).collect();
+        let render = |v: &[i32]| {
+            let mut processor = sound(48000, v);
+            let mut l = input.clone();
+            let mut r = input.clone();
+            processor.process(&mut l, &mut r);
+            (l, r)
+        };
+        assert_eq!(render(&old_values), render(&defaults));
+        assert_ne!(render(&lofi), render(&defaults));
+        assert_eq!(render(&lofi), render(&lofi));
+        lofi[5] = 0;
+        assert_eq!(render(&lofi), (input.clone(), input));
+    }
     #[test]fn tape_rates_extremes_reset_and_dry(){
         for rate in [8000,22050,44100,48000,96000,192000,384000]{
             let input:Vec<f32>=(0..8192).map(|i|(i as f32*0.13).sin()*0.7).collect();
@@ -95,8 +191,9 @@ use crate::params::leading_number;
     }
     #[test]fn tape_panel_has_clear_controls(){
         let mut logic=editor::Logic::new(SPEC,Arc::new(params::FxParams::new(SPEC)),Arc::new(Shared::default()),None);
-        let mut c=Canvas::new(640,270,1.).unwrap();logic.paint(&mut c,&os_plugkit::palette());
-        assert_eq!(logic.hits.iter().filter(|h|matches!(h.t,view::Target::Knob(_))).count(),6);
+        let mut c=Canvas::new(640,372,1.).unwrap();logic.paint(&mut c,&os_plugkit::palette());
+        let count = if os_plugkit::visibility::stock_dsp_controls() { 10 } else { 6 };
+        assert_eq!(logic.hits.iter().filter(|h|matches!(h.t,view::Target::Knob(_))).count(),count);
         if let Some(dir)=std::env::var_os("OS_SHOT_DIR"){c.pixmap.save_png(std::path::PathBuf::from(dir).join("lemon-tape.png")).unwrap();}
     }
     #[test]fn tape_parameters_roundtrip_and_color(){

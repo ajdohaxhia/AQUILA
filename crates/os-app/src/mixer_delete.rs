@@ -3,6 +3,8 @@
 
 #[derive(Debug,Clone,PartialEq)]
 pub(crate) struct DeleteSnapshot {
+    midi_links: Vec<os_model::midi_patch::Link>,
+    modulation: Vec<os_model::modulation::Plugin>,
     tracks: Vec<MixerTrack>,
     routes: Vec<(u16,u16)>,
     automations: Vec<os_model::Automation>,
@@ -10,7 +12,7 @@ pub(crate) struct DeleteSnapshot {
     peaks: Vec<os_model::PeakLink>,
     controls: Vec<(u16,Vec<os_model::ControlPoint>)>,
     arrangements: Vec<os_model::Arrangement>,
-    names: HashMap<(u16,u8),String>,
+    names: HashMap<(u16,u8),SlotAppearance>,
     inputs: HashMap<u16,crate::capture::Input>,
     armed: std::collections::BTreeSet<u16>,
     selected: u16,
@@ -20,10 +22,10 @@ pub(crate) struct DeleteSnapshot {
 impl DeleteSnapshot {
     pub(crate) fn bytes(&self)->usize {self.tracks.iter().flat_map(|t|t.slots.iter().flatten()).map(|p|p.state.len()).sum()}
     pub(crate) fn now(s:&State)->Self {
-        Self { tracks:s.project.mixer.clone(),routes:s.project.channels.iter().map(|c|(c.index,c.mixer_track)).collect(),
+        Self { midi_links:s.project.midi_links.clone(),modulation:s.project.plugin_modulation.clone(),tracks:s.project.mixer.clone(),routes:s.project.channels.iter().map(|c|(c.index,c.mixer_track)).collect(),
             automations:s.project.automations.clone(),init:s.project.init_controls.clone(),peaks:s.project.peak_links.clone(),
             controls:s.project.patterns.iter().map(|p|(p.number,p.controls.clone())).collect(),arrangements:s.project.arrangements.clone(),
-            names:s.mixer.slot_names.clone(),inputs:s.mixer.recording.inputs.clone(),armed:s.mixer.recording.armed.clone(),
+            names:s.mixer.slot_appearance.clone(),inputs:s.mixer.recording.inputs.clone(),armed:s.mixer.recording.armed.clone(),
             selected:s.selected_mixer,selection:s.mixer.sel.clone() }
     }
     pub(crate) fn rescale(&mut self,from:u16,to:u16) {
@@ -40,10 +42,12 @@ impl DeleteSnapshot {
         for t in &s.project.mixer {for slot in 0..64 {s.mixer.pending.push(FxReq::Delete{track:t.index,slot});}}
         crate::peak_link::restore_removed(s,&self.peaks);
         s.project.mixer=self.tracks;s.project.automations=self.automations;s.project.init_controls=self.init;s.project.peak_links=self.peaks;
+        s.project.midi_links=self.midi_links;
+        s.project.plugin_modulation=self.modulation;
         s.project.arrangements=self.arrangements;
         for c in &mut s.project.channels {if let Some((_,t))=self.routes.iter().find(|(id,_)|*id==c.index){c.mixer_track=*t;}}
         for p in &mut s.project.patterns {if let Some((_,v))=self.controls.iter().find(|(id,_)|*id==p.number){p.controls=v.clone();}}
-        s.mixer.slot_names=self.names;s.mixer.recording.inputs=self.inputs;s.mixer.recording.armed=self.armed;
+        s.mixer.slot_appearance=self.names;s.mixer.recording.inputs=self.inputs;s.mixer.recording.armed=self.armed;
         s.selected_mixer=self.selected;s.mixer.sel=self.selection;
         clear_deleted_ui(s);changed(s);
     }
@@ -53,13 +57,27 @@ impl DeleteSnapshot {
 mod delete_insert_tests {
     use super::*;
     #[test]
+    fn deleting_neighbor_keeps_mixer_selection_and_scroll() {
+        let mut app = App::new(None);
+        app.state.project = crate::app::test_project();
+        app.state.selected_mixer = 9;
+        app.state.mixer.sel = vec![9];
+        app.state.mixer_scroll = 440.0;
+        delete_with_lanes(&mut app, vec![10], Vec::new()).unwrap();
+        assert_eq!(app.state.selected_mixer, 9);
+        assert_eq!(app.state.mixer_scroll, 440.0);
+        crate::history::undo(&mut app.state).unwrap();
+        assert_eq!(app.state.mixer_scroll, 440.0);
+    }
+
+    #[test]
     fn delete_inserts_keyboard_and_live_effect_restore() {
         use winit::keyboard::{Key,NamedKey};
         let mut app=App::new(None);
         app.plugins=crate::plugins::Plugins::builtins();
         let mut eq=lemon_parametric_eq_2::params::default_state();
         lemon_parametric_eq_2::params::set_field(&mut eq,1,-600);
-        track_mut(&mut app.state,2).unwrap().slots[0]=Some(os_model::SlotPlugin{name:crate::plugins::EQ_FILE_NAME.into(),state:eq});
+        track_mut(&mut app.state,2).unwrap().slots[0]=Some(os_model::SlotPlugin{midi: Default::default(),name:crate::plugins::EQ_FILE_NAME.into(),state:eq});
         app.sync_effects();
         let effect=crate::plugins::fx_key(2,0);
         let saved=app.plugins.eq_file_state(effect).expect("live EQ loaded");
@@ -113,7 +131,9 @@ mod delete_insert_tests {
         assert_eq!(app.state.project.mixer.len(),2);assert_eq!(app.state.selected_mixer,0);assert_eq!(app.state.mixer_scroll,0.);
         assert!(app.state.project.channels.iter().all(|c|c.mixer_track==0));
         crate::history::undo(&mut app.state);assert_eq!(app.state.project,before);
+        app.state.mixer_scroll = 440.0;
         crate::history::redo(&mut app.state);assert_eq!(inserts(&app.state),0);
+        assert_eq!(app.state.mixer_scroll, 0.0);
         let dir=tempfile::tempdir().unwrap();let path=dir.path().join("Master only.lmn");
         app.save_to(path.clone());assert!(path.is_file(),"{:?}",app.state.message);
         let back=os_flp::project::load(&os_flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
@@ -136,7 +156,7 @@ mod delete_insert_tests {
         let reference=os_model::PluginRef{format:"clap".into(),name:"Comp".into(),path:"Comp.clap".into(),..Default::default()};
         let blob=os_flp::wrapper::set_input_port(&os_flp::wrapper::encode(None,&reference),1,2).unwrap();
         track_mut(&mut app.state,1).unwrap().routes=vec![4];
-        track_mut(&mut app.state,4).unwrap().slots[0]=Some(os_model::SlotPlugin{name:os_flp::wrapper::WRAPPER.into(),state:blob});
+        track_mut(&mut app.state,4).unwrap().slots[0]=Some(os_model::SlotPlugin{midi: Default::default(),name:os_flp::wrapper::WRAPPER.into(),state:blob});
         for n in [2,3] {app.state.project.init_controls.push(os_model::InitControl{head:0,target:t::mixer(n,t::MIXER_PAN),value:123});}
         app.state.selected_mixer=2;app.state.mixer.sel.clear();
         let before=app.state.project.clone();
@@ -151,7 +171,9 @@ mod delete_insert_tests {
 }
 
 fn clear_deleted_ui(s:&mut State) {
-    s.mixer_scroll=0.;s.mixer.solo=None;s.mixer.wheel_grab=None;s.mixer.insertion_hover=None;s.mixer.insertion_ready=false;
+    // Deletion and history replay both pass here. Master has no scrolling bank.
+    if inserts(s) == 0 { s.mixer_scroll = 0.0; }
+    s.mixer.solo=None;s.mixer.wheel_grab=None;s.mixer.insertion_hover=None;s.mixer.insertion_ready=false;
     s.mixer.meters.clear();s.mixer.peak_view.clear();s.mixer.slot_scroll.clear();s.mixer.slots_shown.clear();
     s.mixer.rack_pages.clear();s.mixer.rack_errors.clear();s.mixer.rack_min_height.clear();s.mixer.rack_auto_width.clear();
     crate::attached_mixer::clear(s);
@@ -170,20 +192,70 @@ fn delete_target(id:u32,map:&impl Fn(u16)->Option<u16>)->Option<u32> {
     })
 }
 
-fn delete_inserts(app:&mut App,mut gone:Vec<u16>)->Option<String> {
+fn delete_inserts(app: &mut App, gone: Vec<u16>) -> Option<String> {
+    let rows = if crate::attached_mixer::mirror_structure(&app.state) {
+        let p = crate::attached_mixer::projection(&app.state);
+        p.order[..p.lane_count].iter().copied().filter(|&row|
+            p.owners[usize::from(row)].is_some_and(|n| n > 0 && gone.contains(&n))).collect()
+    } else { Vec::new() };
+    Some(delete_with_lanes(app, gone, rows).unwrap_or_else(|err| err))
+}
+
+pub(crate) fn delete_with_lanes(app: &mut App, gone: Vec<u16>, rows: Vec<u16>) -> Result<String, String> {
+    delete_insert_rows(app, gone, rows, true)
+}
+
+pub(crate) fn deletable_instrument_insert(s: &State, n: u16, owner: u16) -> bool {
+    n <= inserts(s) && !protected_routes(s, n) && !group_shift_locked(s, n)
+        && crate::sample_route::unclaimed(s, n, Some(owner))
+}
+
+pub(crate) fn delete_instrument_inserts(app: &mut App, gone: Vec<u16>) -> Result<String, String> {
+    delete_insert_rows(app, gone, Vec::new(), false)
+}
+
+fn delete_insert_rows(app:&mut App,mut gone:Vec<u16>,mut rows:Vec<u16>,record:bool)->Result<String, String> {
     let s=&app.state;
     gone.retain(|n|*n>0 && *n<=inserts(s));gone.sort_unstable();gone.dedup();
-    if gone.is_empty(){return Some("No Mixer inserts to delete; Master is kept".into());}
-    if app.audio_rec.is_some() || s.rec.recording() || !s.mixer.recording.live.is_empty() {return Some("Stop recording before deleting Mixer inserts".into());}
-    if gone.iter().any(|&n|protected_routes(s,n)||group_shift_locked(s,n)){return Some(LOCK_MESSAGE.into());}
+    if gone.is_empty(){return Err("No Mixer inserts to delete; Master is kept".into());}
+    if app.audio_rec.is_some() || s.rec.recording() || !s.mixer.recording.live.is_empty() {return Err("Stop recording before deleting Mixer inserts".into());}
+    if gone.iter().any(|&n|protected_routes(s,n)||group_shift_locked(s,n)){return Err(LOCK_MESSAGE.into());}
+    rows.sort_unstable();
+    rows.dedup();
+    if rows.iter().any(|&r| crate::playlist::track_info(s,r).is_some_and(|t| t.locked || t.frozen.is_some())) {
+        return Err("Unlock or unfreeze the linked Playlist tracks before deleting them".into());
+    }
+    if crate::playlist::clips(s).iter().any(|clip| rows.contains(&clip.track)
+        && crate::playlist::clip_position_locked(s, clip))
+    {
+        return Err(crate::playlist::CLIP_LOCK_MESSAGE.into());
+    }
     app.mixer_tick();app.params_tick();app.store_builtin_states();
     let mut saved=app.state.project.clone();
-    if let Err(e)=crate::project_plugins::store_hosted(&mut saved,&app.plugins){return Some(e);}
+    crate::project_plugins::store_hosted(&mut saved,&app.plugins)?;
     let s=&mut app.state;
     s.project.mixer=saved.mixer;
-    crate::history::record(s,"Delete Mixer inserts",crate::history::Snap::MixerDelete(Box::new(DeleteSnapshot::now(s))));
+    if record {
+        let snap = crate::history::Snap::MixerDelete(Box::new(DeleteSnapshot::now(s)));
+        if rows.is_empty() {
+            crate::history::record(s, "Delete Mixer inserts", snap);
+        } else {
+            crate::playlist::snapshot_with(s, "Delete linked tracks", snap);
+        }
+    }
+    if !rows.is_empty() {
+        let projection = crate::attached_mixer::projection(s);
+        for &r in &projection.order[..projection.lane_count] {
+            if !rows.contains(&r) { crate::attached_mixer::pin_lane(s,r); }
+        }
+        // Compact templates can display paired inserts beyond their saved Playlist count.
+        if let Some(last) = rows.last() { crate::playlist::reveal_track(s, *last); }
+        for row in rows.into_iter().rev() { crate::playlist::delete_track(s,row); }
+    }
     let old=s.project.mixer.clone();
     let map=|n:u16|(!gone.contains(&n)).then(||n-gone.partition_point(|&v|v<n) as u16);
+    os_model::midi_patch::remap(&mut s.project.midi_links,|o|match o {os_model::modulation::Owner::Effect(t,k)=>map(t).map(|t|os_model::modulation::Owner::Effect(t,k)),_=>Some(o)});
+    s.project.plugin_modulation.retain_mut(|p|match p.owner {os_model::modulation::Owner::Effect(t,k)=>map(t).map(|t|p.owner=os_model::modulation::Owner::Effect(t,k)).is_some(),_=>true});
     let mut retained=s.project.peak_links.clone();
     retained.retain(|l|map(l.source).is_some() && delete_target(l.target,&map).is_some());
     crate::peak_link::restore_removed(s,&retained);
@@ -214,18 +286,32 @@ fn delete_inserts(app:&mut App,mut gone:Vec<u16>)->Option<String> {
     }).collect();
     for c in &mut s.project.channels {c.mixer_track=map(c.mixer_track).unwrap_or(0);}
     for a in &mut s.project.arrangements {
-        for t in &mut a.tracks {t.attached_mixer=t.attached_mixer.and_then(map);}
+        for t in &mut a.tracks {
+            if !record && t.attached_mixer.is_some_and(|n| gone.contains(&n))
+                && t.mode == os_model::PlaylistTrackMode::Instrument
+            {
+                t.mode = os_model::PlaylistTrackMode::Free;
+            }
+            t.attached_mixer = t.attached_mixer.and_then(map);
+            t.comp = t.comp.and_then(map);
+        }
         a.attached_hidden=a.attached_hidden.iter().filter_map(|n|map(*n)).collect();
     }
     s.mixer.recording.inputs=std::mem::take(&mut s.mixer.recording.inputs).into_iter().filter_map(|(n,v)|map(n).map(|n|(n,v))).collect();
     s.mixer.recording.armed=s.mixer.recording.armed.iter().filter_map(|n|map(*n)).collect();
-    s.mixer.slot_names=std::mem::take(&mut s.mixer.slot_names).into_iter().filter_map(|((n,k),v)|map(n).map(|n|((n,k),v))).collect();
+    s.mixer.slot_appearance=std::mem::take(&mut s.mixer.slot_appearance).into_iter().filter_map(|((n,k),v)|map(n).map(|n|((n,k),v))).collect();
     for &n in &gone {for slot in 0..64 {s.mixer.pending.push(FxReq::Delete{track:n,slot});}}
     let remap=old.iter().filter_map(|t|map(t.index).map(|n|(t.index,n))).filter(|(a,b)|a!=b)
         .flat_map(|(a,b)|(0..64).map(move|k|((a,k),(b,k)))).collect();
     s.mixer.pending.push(FxReq::Remap(remap));
-    s.selected_mixer=map(s.selected_mixer).unwrap_or_else(||gone[0].min(inserts(s)));
+    s.selected_mixer = map(s.selected_mixer).unwrap_or_else(|| {
+        let below = gone.partition_point(|&n| n < s.selected_mixer) as u16;
+        (s.selected_mixer - below).min(inserts(s))
+    });
     s.mixer.sel=s.mixer.sel.iter().filter_map(|n|map(*n)).collect();
-    clear_deleted_ui(s);changed(s);app.invalidate();
-    Some(format!("Deleted {} Mixer insert(s)",gone.len()))
+    clear_deleted_ui(s);
+    changed(s);
+    app.keep_mixer_track_visible(app.state.selected_mixer);
+    app.invalidate();
+    Ok(format!("Deleted {} Mixer insert(s)",gone.len()))
 }

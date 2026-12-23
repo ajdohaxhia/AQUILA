@@ -125,7 +125,7 @@ impl Descriptor {
 /// One parameter of a plugin. Values crossing this API are normalized to 0..=1 (VST3's own unit; CLAP's plain value
 /// maps linearly: plain = min + normalized * (max - min)), which is also what automation stores. The list order
 /// (`Plugin::param_info(index)`) is the parameter's index.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq)]
 pub struct ParamInfo {
     /// Stable id (CLAP `clap_id`, VST3 `ParamID`).
     pub id: u32,
@@ -152,7 +152,7 @@ pub struct ParamInfo {
 
 /// A parameter change the plugin reports by itself (its editor moved a control): the source of "last tweaked" and of
 /// automation recording. `Begin` / `End` bracket a gesture (mouse down / up on a knob).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq)]
 pub enum ParamEvent {
     Begin(u32),
     /// Parameter id, new normalized value.
@@ -217,16 +217,29 @@ pub enum EditorAction {
     Open { parent: *mut c_void, scale: f32 },
     Close,
 }
+/// Reusable UI-thread actions for one editor. Docking can measure and attach it
+/// several times; the caller keeps the plugin alive for the whole transaction.
+pub type EditorSession = Box<dyn Fn(EditorAction) -> Result<(u32, u32), String>>;
 /// Prepared under the instance lock, executed immediately on the UI thread after releasing it.
 /// Implementations must isolate editor state from audio processing and retain their interface lifetimes.
 pub type EditorJob = Box<dyn FnOnce() -> Result<(u32, u32), String>>;
 /// UI-only controller work prepared under the audio instance lock. Run immediately
 /// on that same UI thread, after releasing the lock and before removing the plugin.
 pub type UiJob = Box<dyn FnOnce()>;
+/// Report the accepted editor dimensions (device pixels) and resize capability.
+pub struct EditorLayout {
+    pub size: (u32, u32),
+    pub resizable: bool,
+}
+/// Optional resize and layout query, prepared while locked and executed on the UI
+/// thread after releasing the instance lock. The reported size is authoritative.
+pub type EditorLayoutJob = Box<dyn FnOnce() -> Option<EditorLayout>>;
 /// Read controller values on the UI thread without excluding audio processing.
 /// Like `UiJob`, execute immediately after releasing the instance lock. The job
 /// must retain its interfaces and must not access mutable processor state.
 pub type ParamValuesJob = Box<dyn FnOnce() -> Vec<(u32, f64)>>;
+/// Format an editor value on the UI thread after releasing the audio instance.
+pub type ParamTextJob = Box<dyn FnOnce() -> Option<String>>;
 
 /// A plugin instance, whatever its format.
 /// Main-thread calls (everything except the `Instrument` / `HostedEffect` methods) come from the UI thread only.
@@ -240,7 +253,11 @@ pub trait Plugin: Instrument + HostedEffect + Send {
     /// Advance host clocks and consume this block's transport without calling DSP.
     /// Only called after smart_disable_tail permits suspension.
     fn advance_silent(&mut self, _rate: u32, _frames: usize) {}
-    fn editor_job(&mut self, _action: EditorAction) -> Option<EditorJob> { None }
+    fn editor_session(&mut self) -> Option<EditorSession> { None }
+    fn editor_job(&mut self, action: EditorAction) -> Option<EditorJob> {
+        let session = self.editor_session()?;
+        Some(Box::new(move || session(action)))
+    }
     /// MPE delivery path: 0 unavailable, 1 channel MIDI (instrument mode required),
     /// 2 native per-note expressions. This does not promise patch mappings.
     fn mpe_support(&self)->u8{0}
@@ -256,6 +273,9 @@ pub trait Plugin: Instrument + HostedEffect + Send {
     /// Detach pending display updates from the audio state when the format permits.
     /// Other formats continue to deliver their updates through `idle`.
     fn take_ui_job(&mut self) -> Option<UiJob> { None }
+    /// Serialized processor housekeeping for hosts that dispatch UiJob separately.
+    fn idle_audio_state(&mut self) { self.idle(); }
+    fn editor_layout_job(&mut self, _size: Option<(u32, u32)>) -> Option<EditorLayoutJob> { None }
     /// Native editor transactions include persistent assets and grouped parameter changes.
     /// When supported these replace per-parameter undo, but not automation recording.
     fn state_undo_supported(&self) -> bool { false }
@@ -289,6 +309,8 @@ pub trait Plugin: Instrument + HostedEffect + Send {
     /// The plugin's whole state as bytes, in the format's own layout (UI thread). Round-trips through `load_state`
     /// of the same plugin; what a project file stores for the instance.
     fn save_state(&self) -> Option<Vec<u8>>;
+    /// Maximum time to wait for a remote state reply during a project save.
+    fn save_project_state(&self, _wait: std::time::Duration) -> Option<Vec<u8>> { self.save_state() }
     /// Restores a `save_state` blob (UI thread).
     fn load_state(&mut self, data: &[u8]) -> bool;
     /// A format-specific channel file drop. None leaves delivery to the editor.
@@ -328,6 +350,7 @@ pub trait Plugin: Instrument + HostedEffect + Send {
     }
 
     /// Number of parameters.
+    fn param_revision(&self) -> u64 { 0 }
     fn param_count(&self) -> usize {
         0
     }
@@ -346,6 +369,7 @@ pub trait Plugin: Instrument + HostedEffect + Send {
         let _ = (id, value);
         None
     }
+    fn param_text_job(&self, _id: u32, _value: f64) -> Option<ParamTextJob> { None }
     /// Sets parameter `id` to a normalized value (UI thread). The change reaches the sound on the next processed
     /// block (or at once when nothing is processing the instance). False for an unknown id.
     fn set_param(&mut self, id: u32, value: f64) -> bool {
@@ -354,6 +378,7 @@ pub trait Plugin: Instrument + HostedEffect + Send {
     }
     /// Non-parameter document edits (for example ARA); consumed on the UI thread.
     fn take_state_changed(&mut self) -> bool { false }
+    fn set_song_key(&mut self, _root: u8, _intervals: u16) {}
     fn take_playback_requests(&mut self) -> Vec<PlaybackRequest> { Vec::new() }
     /// Parameter changes the plugin made by itself since the last call (its editor), oldest first.
     fn take_param_events(&mut self) -> Vec<ParamEvent> {
@@ -427,7 +452,27 @@ pub unsafe fn load_module(path: &Path) -> Result<libloading::Library, String> {
         const RTLD_NODELETE: std::ffi::c_int = if cfg!(target_os = "macos") { 0x80 } else { 0x1000 };
         unsafe { Library::open(Some(path), RTLD_NOW | RTLD_LOCAL | RTLD_NODELETE) }.map(libloading::Library::from)
     };
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(windows)]
+    let lib = {
+        use std::error::Error;
+        use windows_sys::Win32::Foundation::ERROR_FILENAME_EXCED_RANGE;
+
+        // The Windows loader can reject a path even below MAX_PATH. Retry only
+        // its filename-length error, preserving normal DLL search and initialization.
+        unsafe { libloading::Library::new(path) }.or_else(|error| {
+            let code = error.source().and_then(|e| e.downcast_ref::<std::io::Error>())
+                .and_then(std::io::Error::raw_os_error);
+            if code == Some(ERROR_FILENAME_EXCED_RANGE as i32)
+                && path.parent().is_some_and(|parent| !parent.as_os_str().is_empty())
+            {
+                if let Ok(extended) = path.canonicalize() {
+                    return unsafe { libloading::Library::new(extended) };
+                }
+            }
+            Err(error)
+        })
+    };
+    #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
     let lib = unsafe { libloading::Library::new(path) };
     lib.map_err(|e| format!("{}: {e}", path.display()))
 }
@@ -514,3 +559,5 @@ mod tests {
         assert!(p.lock().unwrap().desc().is_instrument());
     }
 }
+
+pub mod instrument_outputs;

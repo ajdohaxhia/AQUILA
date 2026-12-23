@@ -23,7 +23,8 @@ const fn setting(id: &'static str, name: &'static str, k: usize) -> Setting {
 /// The settings in the original's order (spec §5).
 const QUALITY: usize = dsp::PARAMS;
 const DRY_LEVEL: usize = dsp::PARAMS + 1;
-pub const SETTINGS: [Setting; dsp::PARAMS + 2] = [
+const MODE: usize = dsp::PARAMS + 2;
+pub const SETTINGS: [Setting; dsp::PARAMS + 3] = [
     setting("delay", "Delay", dsp::DELAY),
     setting("depth", "Depth", dsp::DEPTH),
     setting("stereo", "Stereo", dsp::STEREO),
@@ -38,6 +39,7 @@ pub const SETTINGS: [Setting; dsp::PARAMS + 2] = [
     setting("wet", "Wet only", dsp::WET_ONLY),
     Setting { id: "quality", name: "Delay interpolation", range: (0, 1), start: 0, magnet: None },
     Setting { id: "dry_level", name: "Dry level", range: (0, 1), start: 0, magnet: None },
+    Setting { id: "mode", name: "Chorus mode", range: (0, 1), start: 0, magnet: None },
 ];
 
 /// Editor layout (spec §2), as the original's: a grid of tiles, three across and four down.
@@ -49,7 +51,9 @@ const fn tile(id: &'static str, col: usize, row: usize, caption: &'static str) -
 /// The stored value of each wave's lowest setting, and the top for the last (the typed-in names).
 pub const WAVES: &[(&str, i32)] = &[("ARC", 0), ("SHARP ARC", 342), ("SINES", 683), ("SHARP SINES", 1024)];
 
-const CONTROLS: [Control; 14] = [
+pub(crate) const MODES: &[&str] = &["Classic Chorus", "Vintage Chorus"];
+
+const CONTROLS: [Control; 15] = [
     tile("delay", 0, 0, "DELAY"),
     tile("depth", 1, 0, "DEPTH"),
     tile("stereo", 2, 0, "STEREO"),
@@ -63,7 +67,8 @@ const CONTROLS: [Control; 14] = [
     tile("cutoff", 1, 3, "CROSS CUTOFF"),
     tile("wet", 2, 3, "WET ONLY"),
     Control::Choice { id: "quality", x: 16.0, top: 250.0, names: &["Linear", "Cubic HQ"] },
-    Control::Choice { id: "dry_level", x: 151.0, top: 250.0, names: &["Classic dry", "Unity dry"] },
+    Control::Choice { id: "dry_level", x: 121.0, top: 250.0, names: &["Classic dry", "Unity dry"] },
+    Control::Choice { id: "mode", x: 220.0, top: 250.0, names: MODES },
 ];
 
 pub const SPEC: &Spec = &Spec {
@@ -71,13 +76,13 @@ pub const SPEC: &Spec = &Spec {
     word: "CHORUS",
     about: "ML Studio's chorus",
     settings: &SETTINGS,
-    studio_settings: 2,
+    studio_settings: 3,
     version: Some(dsp::VERSION),
     any_version: false,
     fields: &[],
     tail: &[],
     size: (502, 292),
-    cards: &[Card { x0: 8.0, x1: 310.0, y0: 245.0, y1: 287.0, heading: "" }],
+    cards: &[Card { x0: 8.0, x1: 494.0, y0: 245.0, y1: 287.0, heading: "" }],
     controls: &CONTROLS,
     display: None,
     mark: Mark { x: 494.0, y: 229.0, anchor: 1.0, stacked: false },
@@ -129,6 +134,7 @@ const WAVE_NAMES: [&str; 4] = ["Arc", "Sharp arc", "Sines", "Sharp sines"];
 fn text(k: usize, v: i32) -> String {
     let on = || dsp::switch(dsp::position(k, v));
     match k {
+        MODE => if v == 0 { "Classic Chorus" } else { "Vintage Chorus" }.into(),
         QUALITY => if v == 0 { "Linear" } else { "Cubic HQ" }.into(),
         DRY_LEVEL => if v == 0 { "Classic dry" } else { "Unity dry" }.into(),
         dsp::DELAY => format!("{:.2}ms", delay_ms(v)),
@@ -146,6 +152,11 @@ fn parse(k: usize, s: &str) -> Option<i32> {
     let range = SETTINGS[k].range;
     let low = s.trim().to_ascii_lowercase();
     match k {
+        MODE => match low.as_str() {
+            "classic" | "classic chorus" | "0" => Some(0),
+            "vintage" | "vintage chorus" | "1" => Some(1),
+            _ => None,
+        },
         QUALITY => match s.trim().to_ascii_lowercase().as_str() {
             "linear" | "0" => Some(0),
             "cubic hq" | "1" => Some(1),
@@ -197,30 +208,120 @@ fn settings(v: &[i32]) -> Settings {
     Settings { v: std::array::from_fn(|k| v[k]) }
 }
 
-struct ChorusSound(Chorus);
+// A stereo modulated delay with bandwidth limiting and soft drive, inspired by
+// analog bucket-brigade choruses. The classic renderer owns its original state.
+const VINTAGE_LINE: usize = 4096;
+
+#[derive(Clone)]
+struct Vintage {
+    lines: [[f32; VINTAGE_LINE]; 2],
+    write: usize,
+    phase: f32,
+    color: [f32; 2],
+}
+
+impl Default for Vintage {
+    fn default() -> Self {
+        Self { lines: [[0.0; VINTAGE_LINE]; 2], write: 0, phase: 0.0, color: [0.0; 2] }
+    }
+}
+
+impl Vintage {
+    fn process(&mut self, rate: u32, v: &[i32; SETTINGS.len()], left: &mut [f32], right: &mut [f32]) {
+        let rate = rate.max(1) as f32;
+        let base = (delay_ms(v[dsp::DELAY]) as f32 * 0.32 + 2.0) * rate * 0.001;
+        let depth = (depth_ms(v[dsp::DEPTH]) as f32 * rate * 0.001 * 0.52).min(base * 0.8);
+        let offset = dsp::position(dsp::STEREO, v[dsp::STEREO]) * 0.5;
+        let step = speed_hz(dsp::SPEED[0], v[dsp::SPEED[0]]) as f32 / rate;
+        let tone = 1.0 - (-std::f32::consts::TAU * 5400.0 / rate).exp();
+        let dry = if dsp::switch(dsp::position(dsp::WET_ONLY, v[dsp::WET_ONLY])) {
+            0.0
+        } else if v[DRY_LEVEL] == 1 { 1.0 } else { 0.7 };
+        let mask = VINTAGE_LINE - 1;
+        for (l, r) in left.iter_mut().zip(right) {
+            for (ch, sample) in [l, r].into_iter().enumerate() {
+                let cycle = (self.phase + offset * ch as f32).fract();
+                let triangle = 1.0 - (cycle * 4.0 - 2.0).abs();
+                let delay = (base + depth * triangle).clamp(1.0, (VINTAGE_LINE - 2) as f32);
+                let whole = delay as usize;
+                let frac = delay - whole as f32;
+                let line = &mut self.lines[ch];
+                let a = line[self.write.wrapping_sub(whole) & mask];
+                let b = line[self.write.wrapping_sub(whole + 1) & mask];
+                self.color[ch] += tone * (a + (b - a) * frac - self.color[ch]);
+                let input = *sample;
+                line[self.write] = input / (1.0 + 0.18 * input.abs());
+                *sample = input * dry + self.color[ch] * 0.55;
+            }
+            self.write = (self.write + 1) & mask;
+            self.phase = (self.phase + step).fract();
+        }
+    }
+}
+
+struct ChorusSound {
+    classic: Chorus,
+    vintage: Vintage,
+    rate: u32,
+    values: [i32; SETTINGS.len()],
+}
+
+impl Clone for ChorusSound {
+    fn clone(&self) -> Self {
+        Self { classic: self.classic.clone(), vintage: self.vintage.clone(), rate: self.rate, values: self.values }
+    }
+
+    fn clone_from(&mut self, source: &Self) {
+        self.classic.copy_state_from(&source.classic);
+        self.vintage.clone_from(&source.vintage);
+        self.rate = source.rate;
+        self.values = source.values;
+    }
+}
 
 impl Sound for ChorusSound {
     fn set(&mut self, v: &[i32]) {
-        self.0.set(&settings(v));
-        self.0.set_quality(v.get(QUALITY).copied() == Some(1), v.get(DRY_LEVEL).copied() == Some(1));
+        let previous = self.values[MODE];
+        self.values = std::array::from_fn(|k| v.get(k).copied().unwrap_or(SETTINGS[k].start));
+        self.classic.set(&settings(&self.values));
+        self.classic.set_quality(self.values[QUALITY] == 1, self.values[DRY_LEVEL] == 1);
+        if self.values[MODE] != previous {
+            if self.values[MODE] == 1 {
+                self.vintage = Vintage::default();
+            } else {
+                self.classic.start();
+            }
+        }
     }
+
     fn set_sample_rate(&mut self, rate: u32) {
-        self.0.set_sample_rate(rate);
+        self.rate = rate;
+        self.classic.set_sample_rate(rate);
     }
-    /// The lines and the crossover empty; the LFOs start on the generator's next three phases (as FL's plugin when it
-    /// is enabled again).
+
     fn reset(&mut self) {
-        self.0.start();
+        self.classic.start();
+        self.vintage = Vintage::default();
     }
+
     fn process(&mut self, left: &mut [f32], right: &mut [f32]) {
-        self.0.process(left, right);
+        if self.values[MODE] == 1 {
+            self.vintage.process(self.rate, &self.values, left, right);
+        } else {
+            self.classic.process(left, right);
+        }
     }
 }
 
 fn sound(rate: u32, v: &[i32]) -> Box<dyn Sound> {
-    let mut effect = ChorusSound(Chorus::with_settings(rate, &settings(v)));
+    let mut effect = ChorusSound {
+        classic: Chorus::with_settings(rate, &settings(v)),
+        vintage: Vintage::default(),
+        rate,
+        values: std::array::from_fn(|k| SETTINGS[k].start),
+    };
     effect.set(v);
-    Box::new(effect)
+    super::quality::ControlTransition::<_, { SETTINGS.len() }>::boxed(effect, v, rate)
 }
 
 pub struct ChorusKind;
@@ -273,6 +374,36 @@ mod tests {
         assert_eq!(parse(dsp::CROSS_CUTOFF, "12.54kHz"), Some(5000));
         assert_eq!(parse(dsp::CROSS_CUTOFF, "320.2"), Some(2500));
         assert_eq!(parse(dsp::WET_ONLY, "on"), Some(1024));
+    }
+
+    #[test]
+    fn vintage_round_trips_and_produces_a_distinct_silent_safe_stereo_effect() {
+        let mut old = Settings::default().to_state();
+        old.extend(1_i32.to_le_bytes());
+        old.extend(1_i32.to_le_bytes());
+        old.extend(b"MLDSP1\0\0");
+        let mut v = crate::params::values_of(SPEC, &old);
+        assert_eq!(&v[QUALITY..], &[1, 1, 0]);
+        v[MODE] = 1;
+        let saved = crate::params::to_fl(SPEC, &v, &old);
+        assert_eq!(crate::params::values_of(SPEC, &saved), v);
+        assert_eq!(crate::params::studio_base_len(SPEC, &saved), dsp::STATE_LEN);
+        for rate in [44_100, 48_000, 96_000, 192_000] {
+            let input: Vec<f32> = (0..4096).map(|i| (i as f32 * 0.073).sin() * 0.6).collect();
+            let (mut l, mut r) = (input.clone(), input.clone());
+            let mut effect = sound(rate, &v);
+            effect.process(&mut l, &mut r);
+            assert!(l.iter().chain(&r).all(|x| x.is_finite()));
+            assert!(l.iter().zip(&r).any(|(l, r)| (l-r).abs() > 0.01));
+            let (mut classic_l, mut classic_r) = (input.clone(), input);
+            sound(rate, &crate::params::values_of(SPEC, &old)).process(&mut classic_l, &mut classic_r);
+            assert!(l.iter().zip(&classic_l).any(|(a, b)| (a-b).abs() > 0.01));
+            effect.reset();
+            l.fill(0.0);
+            r.fill(0.0);
+            effect.process(&mut l, &mut r);
+            assert!(l.iter().chain(&r).all(|&x| x == 0.0));
+        }
     }
 
     /// The plugin plays the engine's sound: the same samples as a slot started on the same phases.

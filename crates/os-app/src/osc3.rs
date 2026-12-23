@@ -59,6 +59,10 @@ impl Plugins {
     /// something else, or the instance is busy and `wait` is false.
     pub fn osc3_sample(&self, row: usize, wait: bool) -> Option<String> {
         let h = self.hosted.get(&row)?;
+        if let Some(params) = &h.trio_params {
+            let path = if wait { params.sample_path.read().ok()? } else { params.sample_path.try_read().ok()? };
+            return Some(path.clone());
+        }
         let p = if wait { h.plugin.lock().ok()? } else { h.plugin.try_lock().ok()? };
         if p.desc().name != LEMON_TRIO || !crate::project_plugins::is_builtin(p.desc()) {
             return None;
@@ -306,6 +310,9 @@ mod tests {
         assert!((77..=89).contains(&crossings), "{crossings} rising crossings in 4320 samples");
         i.note_off(0, 69);
         drop(i);
+        let processing = inst.lock().unwrap();
+        assert_eq!(a.plugins.osc3_sample(row, false), Some(crate::plugins::resolve_sample(&square)));
+        drop(processing);
         // Nothing to follow while the channel names the plugin's sample.
         a.follow_osc3_samples();
         assert_eq!(a.state.project.channels[row].name.as_deref(), Some(LEMON_TRIO));

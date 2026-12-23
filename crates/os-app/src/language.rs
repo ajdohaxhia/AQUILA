@@ -5,6 +5,8 @@
 
 #[path = "language_extra.rs"]
 mod extra;
+#[path = "language_catalog.rs"]
+mod catalog;
 
 pub const VISIBILITY: &str = "visible_interface-language";
 
@@ -16,6 +18,8 @@ impl Language {
         Self(super::index(&super::INTERFACE_LANGUAGE))
     }
 
+    pub fn french(self) -> bool { self.0 == 1 }
+
     pub fn english(self) -> bool {
         self.0 == 0
     }
@@ -23,6 +27,10 @@ impl Language {
     pub fn text<'a>(self, source: &'a str) -> &'a str {
         if self.english() {
             return source;
+        }
+        let catalog_text = catalog::text(self.0, source);
+        if catalog_text != source || self.0 >= 6 {
+            return catalog_text;
         }
         // French, Spanish, German, Brazilian Portuguese, Italian.
         let translations = match source {
@@ -199,7 +207,7 @@ mod deeper_tests {
         use crate::playlist::{PItem,Cmd};
         let item=PItem::new("Rename and color...",Cmd::Nothing);
         let custom=PItem::new(String::from("Rename and color..."),Cmd::Nothing);
-        for i in 1..6 {
+        for i in 1..super::super::INTERFACE_LANGUAGE.choices.len() {
             let language=Language(i);
             assert_ne!(item.display_label(language),"Rename and color...");
             assert_eq!(custom.display_label(language),"Rename and color...");

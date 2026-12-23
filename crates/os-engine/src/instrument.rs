@@ -8,17 +8,52 @@
 //!
 // spec: plugins/plugin-formats.md (hosting: threading)
 
+pub const MAX_INSTRUMENT_AUX_OUTPUTS: usize = 32;
+
 use std::fmt;
 use std::sync::{Arc, Mutex};
 
 /// Frames over which a voice glides to each gain `Instrument::voice_gain` gives it after its first. The engine gives
 /// an audio clip's voice its gain every this many frames of a tick, each time the gain due this many frames later.
 pub const VOICE_GAIN_FRAMES: u32 = 32;
+/// A note returned on the first event output bus, timed relative to the rendered block.
+#[derive(Clone, Copy, Debug)]
+pub struct GeneratedNote { pub offset: u32, pub key: u8, pub velocity: Option<f32> }
+
+
+/// A channel MIDI message timed relative to the rendered block.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MidiEvent { pub offset: u32, pub bytes: [u8; 3] }
 
 /// A note-driven stereo generator.
 pub trait Instrument: Send {
+    fn set_note_output(&mut self, _routed: bool) {}
+    fn take_generated_notes(&mut self, _visit: &mut dyn FnMut(GeneratedNote)) {}
+
+    fn set_midi_output(&mut self, _routed: bool) {}
+    fn take_midi_output(&mut self, visit: &mut dyn FnMut(MidiEvent)) {
+        self.take_generated_notes(&mut |note| {
+            let (status, velocity) = note.velocity
+                .map_or((0x80, 0), |value| (0x90, (value * 127.0).round().clamp(1.0, 127.0) as u8));
+            visit(MidiEvent { offset: note.offset, bytes: [status, note.key, velocity] });
+        });
+    }
+
+    /// Stock generators play incoming notes with their normal voice handling.
+    /// Hosts override this method to retain the original MIDI channel and release velocity.
+    fn route_midi(&mut self, event: MidiEvent) {
+        let [status, a, b] = event.bytes;
+        match status & 0xf0 {
+            0x90 if b > 0 => self.note_on(event.offset, a, f32::from(b) / 127.0),
+            0x80 | 0x90 => self.note_off(event.offset, a),
+            _ => self.midi(event.offset, event.bytes),
+        }
+    }
+
     /// Opt-in idle processing suppression. Unsupported instruments keep running.
     fn set_smart_disable(&mut self, _enabled: bool) {}
+    /// Source frame for an editor following a muted audio clip. This must not produce mix audio.
+    fn muted_audio_clip_frame(&mut self, _frame: Option<u64>) {}
     /// Whether processing can move between persistent audio workers between blocks.
     /// Native integrations and adapters opt in only when their threading contract permits it.
     fn parallel_processing(&self) -> bool { false }
@@ -67,12 +102,18 @@ pub trait Instrument: Send {
     fn voice_gain(&mut self, offset: u32, voice: u32, gain: f32) {
         let _ = (offset, voice, gain);
     }
+    /// Applies a drawn pitch offset to a named instrument voice, in semitones.
+    /// Absolute note-expression adapters also receive the voice's base tuning.
+    fn voice_pitch(&mut self, _offset: u32, _voice: u32, _base: f32, _semitones: f32) {}
+    fn voice_pitch_supported(&self) -> bool { false }
     /// Cuts voice `voice` of `key` as `choke` does (its audio clip's end), leaving the key's other voices. Default:
     /// `choke`.
     fn voice_choke(&mut self, offset: u32, key: u8, voice: u32) {
         let _ = voice;
         self.choke(offset, key);
     }
+    /// Legacy synths release by key. The host gives the most recent note on a key ownership of its release.
+    fn key_based_note_releases(&self) -> bool { false }
     /// Release a named note through its envelope without releasing other notes on the key.
     fn voice_release(&mut self, offset: u32, key: u8, _voice: u32) {
         self.note_off(offset, key);
@@ -81,6 +122,14 @@ pub trait Instrument: Send {
     /// audio/channel-voices.md). Default: ignored (no glide).
     fn tune(&mut self, offset: u32, key: u8, semitones: f32) {
         let _ = (offset, key, semitones);
+    }
+    /// Sets the starting tuning of a named voice. Key-based adapters use their regular tuning path.
+    fn voice_tune(&mut self, offset: u32, key: u8, _voice: u32, semitones: f32) {
+        self.tune(offset, key, semitones);
+    }
+    /// Applies a drawn pitch to a regular instrument note. MIDI instruments receive the channel wheel.
+    fn draw_pitch(&mut self, offset: u32, _key: u8, base: f32, semitones: f32, range: u8) {
+        self.midi(offset, pitch_wheel(base + semitones, range));
     }
     /// A slide changes only voices in the note's color group. Velocity is the target note byte / 128.
     fn slide(&mut self, offset: u32, key: u8, color: u8, semitones: f32, velocity: f32, pan: f32) {
@@ -103,6 +152,7 @@ pub trait Instrument: Send {
     /// Renders `left.len()` frames at `rate`, overwriting both buffers.
     fn process(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]);
     /// Additional stereo outputs routed to consecutive mixer tracks after the channel's track.
+    fn set_split_outputs(&mut self, _split: bool) {}
     fn extra_outputs(&self) -> usize { 0 }
     /// Copies an extra port from the most recent processing block. False means silence.
     fn extra_output(&mut self, _port:usize, _left:&mut[f32], _right:&mut[f32]) -> bool { false }
@@ -148,6 +198,10 @@ pub trait Instrument: Send {
     /// Default: ignored.
     fn transport(&mut self, info: &TransportInfo) {
         let _ = info;
+    }
+    /// Generated MIDI can follow the sequencer grid, including tempo changes and the channel's mute state.
+    fn follows_grid_transport(&self) -> bool {
+        false
     }
     /// A short MIDI message other than a note, as a controller sent it (status, data 1, data 2; MIDI channel 1):
     /// controller (0xB0), pitch bend (0xE0), channel and key pressure (0xD0, 0xA0), program change (0xC0), `offset`
@@ -263,7 +317,7 @@ impl NoteLevels {
 /// The song position and tempo a hosted plugin sees (tempo-synced delays, arpeggiators, LFOs). The engine gives it
 /// before each `process` while it plays; it describes the call's first frame.
 // spec: plugins/vst3-hosting.md §1 (transport)
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct TransportInfo {
     pub playing: bool,
     /// Beats (quarter notes) per minute.
@@ -294,9 +348,13 @@ impl TransportInfo {
             return *self;
         }
         let beats = self.beats + frames as f64 / self.frames_per_beat(rate);
+        self.at_beat(beats, self.frame + frames)
+    }
+
+    pub(crate) fn at_beat(&self, beats: f64, frame: u64) -> TransportInfo {
         let bar_len = f64::from(self.numerator.max(1)) * 4.0 / f64::from(self.denominator.max(1));
         let bar = (beats / bar_len).floor();
-        TransportInfo { frame: self.frame + frames, beats, bar_start: bar * bar_len, bar: bar as i32, ..*self }
+        TransportInfo { frame, beats, bar_start: bar * bar_len, bar: bar as i32, ..*self }
     }
 }
 
@@ -325,7 +383,20 @@ impl Default for TuningBend {
     }
 }
 
+/// MIDI channel 1 pitch wheel, with exact center and clamped endpoints.
+pub fn pitch_wheel(semitones: f32, range: u8) -> [u8; 3] {
+    let value = (8192.0 + f64::from(semitones) * 8192.0 / f64::from(range.max(1)))
+        .round().clamp(0.0, 16383.0) as u16;
+    [0xE0, (value & 0x7F) as u8, (value >> 7) as u8]
+}
+
 impl TuningBend {
+    pub fn draw(&mut self, key: u8, semitones: f32, range: u8) -> Option<[u8; 3]> {
+        self.key = Some(key);
+        self.tune = semitones;
+        self.send(pitch_wheel(semitones, range))
+    }
+
     /// The range in semitones (1..=48; others are taken as the default).
     pub fn set_range(&mut self, semitones: u32) {
         self.range = if (1..=48).contains(&semitones) { semitones } else { DEFAULT_BEND_RANGE };
@@ -354,12 +425,16 @@ impl TuningBend {
     }
 
     fn bend(&mut self) -> Option<[u8; 3]> {
-        let v = (8192.0 + f64::from(self.tune) / f64::from(self.range) * 8192.0).round().clamp(0.0, 16383.0) as u16;
+        self.send(pitch_wheel(self.tune, self.range as u8))
+    }
+
+    fn send(&mut self, event: [u8; 3]) -> Option<[u8; 3]> {
+        let v = u16::from(event[1]) | u16::from(event[2]) << 7;
         if v == self.sent {
             return None;
         }
         self.sent = v;
-        Some([0xE0, (v & 0x7F) as u8, (v >> 7) as u8])
+        Some(event)
     }
 }
 
@@ -380,6 +455,9 @@ impl fmt::Debug for Slot {
 /// sound through unchanged).
 // spec: ui/mixer.md §7 (effect slots)
 pub trait HostedEffect: Send {
+    fn route_midi_fx(&mut self, _event: MidiEvent) {}
+    fn set_midi_output_fx(&mut self, _routed: bool) {}
+    fn take_midi_output_fx(&mut self, _visit: &mut dyn FnMut(MidiEvent)) {}
     /// Opt-in idle processing suppression. The host still delivers timing and parameters.
     fn set_smart_disable_fx(&mut self, _enabled: bool) {}
     /// Processes `left.len()` frames at `rate` in place.

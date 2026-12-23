@@ -97,6 +97,7 @@ pub fn run(app: &mut App, dst: u16) -> Option<String> {
         }
     }
     m.slots[slot as usize] = Some(os_model::SlotPlugin {
+        midi: Default::default(),
         name: os_flp::wrapper::WRAPPER.into(),
         state: wrapper,
     });
@@ -133,11 +134,13 @@ mod tests {
         let source_routes = a.state.project.mixer[3].routes.clone();
         a.state.project.mixer[1].routes.push(2); // Already input 1; trigger must become input 2.
         let original = os_model::SlotPlugin {
+            midi: Default::default(),
             name: "Keep me".into(),
             state: vec![1, 2, 3],
         };
         a.state.project.mixer[2].slots[9] = Some(original.clone());
         let eq = os_model::SlotPlugin {
+            midi: Default::default(),
             name: "Fruity Parametric EQ 2".into(),
             state: lemon_parametric_eq_2::params::default_state(),
         };

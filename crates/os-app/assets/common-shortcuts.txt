@@ -26,4 +26,5 @@ Backspace: snap on/off. Alt while dragging: bypass snap.
 
 Ctrl+T: typing keyboard piano. Turn it off for plain-letter
 shortcuts; Shift also enables most editor tool letters.
+Shift+L: switch Song / Pattern mode, including while typing piano is on.
 Text boxes keep editing keys. Plugin editors may own their keys.

@@ -28,7 +28,7 @@ pub fn db_unit() -> f32 {
 /// A band's five parameters as the state stores them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Stored {
-    /// Hundredths of a dB, -1800..1800.
+    /// Hundredths of a dB, within the EQ's gain range.
     pub level: i32,
     /// 0..65536: 20 Hz * 1000^(freq / 65536).
     pub freq: i32,
@@ -44,7 +44,7 @@ impl Stored {
     /// Each value kept within its range (as the state holds them).
     pub fn clamped(self) -> Stored {
         Stored {
-            level: self.level.clamp(-1800, 1800),
+            level: self.level.clamp(-super::MAX_STORED_LEVEL, super::MAX_STORED_LEVEL),
             freq: self.freq.clamp(0, 65536),
             width: self.width.clamp(0, 65536),
             kind: self.kind.clamp(0, 7),

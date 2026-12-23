@@ -234,6 +234,10 @@ impl Engine {
                 }
                 let mut job = self.parallel.jobs[t].take().expect("idle mixer job");
                 job.track = t;
+                job.capture_insert_output = self.capture_insert_output
+                    && t != 0
+                    && self.capture.as_ref().is_some_and(|capture| t < capture.len())
+                    && self.capture_tracks.as_ref().is_none_or(|tracks| tracks.contains(&t));
                 job.keys
                     .resize_with(self.parallel.plan.feeds[t].len(), Default::default);
                 for ((id, samples), &src) in job.keys.iter_mut().zip(&self.parallel.plan.feeds[t]) {
@@ -302,7 +306,9 @@ impl Engine {
             k.clear();
             k.extend_from_slice(&job.buf);
         }
-        if !self.capture_master_input || t != 0 {
+        if job.capture_insert_output {
+            self.capture_mix_track(t, frames, &job.insert_output);
+        } else if (t == 0 && !self.capture_master_input) || (t != 0 && !self.capture_insert_output) {
             self.capture_mix_track(t, frames, &job.buf);
         }
         self.missed += job.missed;

@@ -73,6 +73,22 @@ fn curve(layers:&[Layer],recorded:usize,start:f64,end:f64,initial:f64)->Vec<Auto
     compact
 }
 
+/// Selected placements arrive in timeline order, with file order breaking ties.
+pub(crate) fn merge_placements(
+    clips: &[(&Clip, &Automation)],
+    ppq: u16,
+    span: &Clip,
+) -> Vec<AutoPoint> {
+    let beats = |tick| f64::from(tick) / f64::from(ppq.max(1));
+    let layers: Vec<_> = clips.iter().map(|&(clip, automation)| Layer {
+        start: beats(clip.position),
+        end: beats(clip.end()),
+        offset: clip.window.map_or(0., |window| window.0),
+        curve: automation.clone(),
+    }).collect();
+    curve(&layers, 0, beats(span.position), beats(span.end()), 0.5)
+}
+
 pub(super) fn commit(s:&mut State,target:u32,gestures:&[Gesture],initial:f64)->bool {
     let ppq=f64::from(s.project.ppq.max(1));
     let mut old:Vec<(usize,Clip,Automation)>=pl::clips(s).iter().enumerate().filter_map(|(i,c)|{
@@ -230,10 +246,12 @@ mod tests {
     fn one_clip_is_default_and_visibility_does_not_change_the_setting() {
         assert!(!crate::smart_recording::separate_clips());
         let mut app=App::new(None);app.record_menu(10.,10.);
-        assert!(app.state.playlist.popup.as_ref().unwrap().items.iter().any(|i|i.label=="Record as separate clips"));
+        let shows_separate = |app: &App| app.state.playlist.popup.as_ref().unwrap().items.iter()
+            .flat_map(|group| &group.children).any(|i| i.label == "Record as separate clips");
+        assert!(shows_separate(&app));
         app.rec_cmd(crate::record::RecCmd::SeparateAutomationClips(true));
         crate::settings_file::set_flag(crate::smart_recording::CLIPS_VISIBILITY,false);app.record_menu(10.,10.);
-        assert!(!app.state.playlist.popup.as_ref().unwrap().items.iter().any(|i|i.label=="Record as separate clips"));
+        assert!(!shows_separate(&app));
         assert!(crate::smart_recording::separate_clips());
     }
     #[test]

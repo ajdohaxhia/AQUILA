@@ -65,7 +65,7 @@ impl Jobs {
             let data = os_engine::sample::load_shared(std::path::Path::new(&resolved))
                 .ok()
                 .map(|sample| match kind {
-                    Kind::Peaks => Data::Peaks(peaks(&sample)),
+                    Kind::Peaks => Data::Peaks(Wave::from_sample(&sample)),
                     Kind::Tones => Data::Tones(os_dsp::tone::Tones::analyse_stereo(
                         &sample.left,
                         &sample.right,
@@ -75,27 +75,6 @@ impl Jobs {
                 });
             let _ = tx.send((before == stamp(), data));
         });
-    }
-}
-pub(super) fn peaks(sample: &os_engine::Sample) -> Wave {
-    let per = 64;
-    let peaks = sample
-        .left
-        .chunks(per)
-        .zip(sample.right.chunks(per))
-        .map(|(l, r)| {
-            l.iter()
-                .zip(r)
-                .map(|(a, b)| (a + b) * 0.5)
-                .fold((f32::MAX, f32::MIN), |(lo, hi), v| (lo.min(v), hi.max(v)))
-        })
-        .collect();
-    Wave {
-        fine: RefCell::new(None),
-        rate: sample.rate,
-        frames: sample.frames(),
-        per,
-        peaks,
     }
 }
 impl PlaylistState {
@@ -178,7 +157,8 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         let wave = playlist.request_wave(path_text).unwrap();
-        assert_eq!(wave.peaks, peaks(&sample).peaks);
+        assert_eq!(wave.peaks, vec![(0.375, 0.375); sample.frames().div_ceil(wave.per)]);
+        assert_eq!(wave.source_peak, 0.5);
         assert_eq!(wave.frames, sample.frames());
         let _ = std::fs::remove_file(path);
     }

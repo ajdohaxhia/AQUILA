@@ -25,6 +25,8 @@ pub type Result<T> = std::result::Result<T, String>;
 const MAX_FRAME: usize = 64 * 1024 * 1024;
 pub const MAX_PACKAGE: u64 = 512 * 1024 * 1024;
 const MAX_DOCUMENT: usize = 24 * 1024 * 1024;
+const MAX_ACTIVE_PEERS: usize = 8;
+const MAX_PEER_RECORDS: usize = 64;
 const CHUNK: usize = 128 * 1024;
 const PROTOCOL: u32 = 3;
 
@@ -240,6 +242,7 @@ struct Peer {
     rejection: Option<String>,
     name: String,
     seen: std::time::Instant,
+    connections: usize,
 }
 struct Session {
     asset_root: PathBuf,
@@ -252,6 +255,39 @@ struct Session {
     validate: fn(&Document) -> Result<()>,
 }
 impl Session {
+    fn connect_peer(&mut self, peer: &str, name: String) -> Result<()> {
+        let already_connected = self.peers.get(peer).is_some_and(|p| p.connections != 0);
+        if !already_connected
+            && self.peers.values().filter(|p| p.connections != 0).count() >= MAX_ACTIVE_PEERS
+        {
+            return Err("Session participant limit reached".into());
+        }
+        if !self.peers.contains_key(peer) && self.peers.len() >= MAX_PEER_RECORDS {
+            // Keep recent acknowledgements across reconnects without retaining every visitor forever.
+            let oldest = self.peers.iter()
+                .filter(|(id, p)| p.connections == 0 && self.leader.as_ref() != Some(*id))
+                .min_by_key(|(_, p)| p.seen)
+                .map(|(id, _)| id.clone())
+                .ok_or("Session participant limit reached")?;
+            self.peers.remove(&oldest);
+        }
+        if self.leader.is_none() {
+            self.leader = Some(peer.to_owned());
+        }
+        let now = std::time::Instant::now();
+        let p = self.peers.entry(peer.to_owned()).or_insert(Peer {
+            seq: 0,
+            accepted: true,
+            rejection: None,
+            name,
+            seen: now,
+            connections: 0,
+        });
+        p.connections += 1;
+        p.seen = now;
+        Ok(())
+    }
+
     fn poll(&mut self, peer: &str, since: u64, proposal: Option<Proposal>) -> Result<Update> {
         if since > self.revision {
             return Err("Session revision mismatch".into());
@@ -318,10 +354,25 @@ impl Session {
             peers: self
                 .peers
                 .values()
-                .filter(|p| p.seen.elapsed() < Duration::from_secs(12))
+                .filter(|p| p.connections != 0 && p.seen.elapsed() < Duration::from_secs(12))
                 .map(|p| p.name.clone())
                 .collect(),
         })
+    }
+}
+/// Releases this connection's seat on EOF, timeout, or any error during the session.
+struct PeerConnection<'a> {
+    session: &'a Mutex<Session>,
+    peer: &'a str,
+}
+impl Drop for PeerConnection<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut session) = self.session.lock()
+            && let Some(p) = session.peers.get_mut(self.peer)
+        {
+            p.connections -= 1;
+            p.seen = std::time::Instant::now();
+        }
     }
 }
 fn bounded(d: &Document) -> Result<()> {
@@ -527,31 +578,23 @@ fn serve(
     if protocol != PROTOCOL || !matches || peer.len() != 43 || name.is_empty() || name.len() > 64 {
         return Err("Invalid invitation".into());
     }
-    {
+    let welcome = {
         let mut s = session.lock().map_err(err)?;
-        if !s.peers.contains_key(&peer) && s.peers.len() >= 8 {
-            return Err("Session participant limit reached".into());
+        if let Err(e) = s.connect_peer(&peer, name) {
+            drop(s);
+            send(&mut io, &Reply::Error(e))?;
+            return Ok(());
         }
-        if s.leader.is_none() {
-            s.leader = Some(peer.clone());
-        }
-        s.peers.entry(peer.clone()).or_insert(Peer {
-            seq: 0,
-            accepted: true,
-            rejection: None,
-            name,
-            seen: std::time::Instant::now(),
-        });
         // Clone while locked; network writes never hold the session mutex.
-        let welcome = Reply::Welcome {
+        Reply::Welcome {
             document: s.doc.clone(),
             revision: s.revision,
             size,
             hash: hash.into(),
-        };
-        drop(s);
-        send(&mut io, &welcome)?;
-    }
+        }
+    };
+    let _peer_connection = PeerConnection { session: &session, peer: &peer };
+    send(&mut io, &welcome)?;
     let mut file = File::open(path).map_err(err)?;
     while !stop.load(Ordering::Acquire) {
         let req: Request = recv(&mut io)?;
@@ -678,6 +721,7 @@ impl Client {
                     hash,
                 })
             }
+            Reply::Error(e) => Err(e),
             _ => Err("Host did not accept the invitation".into()),
         }
     }
@@ -970,6 +1014,54 @@ mod tests {
         drop(host);
         drop(one);
         drop(two);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn disconnected_participants_free_seats_for_new_joiners() {
+        let root = std::env::temp_dir().join(format!("ml-session-seats-{}", random_id().unwrap()));
+        std::fs::create_dir(&root).unwrap();
+        let package = root.join("host.zip");
+        std::fs::write(&package, b"package contents").unwrap();
+        let host = Host::start(
+            "127.0.0.1:0".parse().unwrap(),
+            "".into(),
+            package,
+            Document::new(),
+            valid,
+        ).unwrap();
+        let invite = host.invitation.with_address(format!("127.0.0.1:{}", host.port));
+        let first = random_id().unwrap();
+        let first_client = Client::connect(&invite, &first, "First guest").unwrap();
+        let reconnect = Client::connect(&invite, &first, "First guest reconnecting").unwrap();
+        let other_clients: Vec<_> = (1..MAX_ACTIVE_PEERS)
+            .map(|_| Client::connect(&invite, &random_id().unwrap(), "Other guest").unwrap())
+            .collect();
+        let next = random_id().unwrap();
+        let full = "Session participant limit reached";
+        assert_eq!(Client::connect(&invite, &next, "Next guest").err().as_deref(), Some(full));
+        drop(first_client);
+        assert_eq!(Client::connect(&invite, &next, "Next guest").err().as_deref(), Some(full),
+            "the replacement connection still uses the first participant's seat");
+        drop(reconnect);
+
+        for _ in 0..MAX_ACTIVE_PEERS + 2 {
+            let next = random_id().unwrap();
+            let deadline = std::time::Instant::now() + Duration::from_secs(2);
+            loop {
+                match Client::connect(&invite, &next, "New guest") {
+                    Ok(guest) => {
+                        drop(guest);
+                        break;
+                    }
+                    Err(e) if e == full && std::time::Instant::now() < deadline => {
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                    Err(e) => panic!("closed connection did not free a seat: {e}"),
+                }
+            }
+        }
+        drop((other_clients, host));
         let _ = std::fs::remove_dir_all(root);
     }
 }

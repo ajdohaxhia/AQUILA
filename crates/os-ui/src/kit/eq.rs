@@ -43,6 +43,14 @@ pub fn slot(c: &mut Canvas, r: Rect, st: State) {
 
 /// Fader handle centred at (cx, cy): a grey cap with a centre line in `line`.
 pub fn handle(c: &mut Canvas, cx: f32, cy: f32, line: Color, st: State) {
+    if c.smooth_editor() {
+        let face = Rect::new(cx - 6.5, cy - 5.0, 13.0, 10.0);
+        let top = if st.hover || st.pressed { 0xf3f3f5 } else { 0xd4d5da };
+        c.fill_rrect(face, 2.5, Color::rgb(0x26272b));
+        c.fill_rect_gradient(face.inset(1.0), Color::rgb(top), Color::rgb(0x8e9098), 1.5);
+        c.fill_rect(Rect::new(cx - 4.5, cy - 0.5, 9.0, 1.0), Color::rgb(0x45464d));
+        return;
+    }
     c.fill_rrect(Rect::new(cx - 6.5, cy - 5.0, 13.0, 10.0), 3.5, Color::rgb(0x151515));
     let (a, b) = if st.hover || st.pressed { (0x7d7d7d, 0x575757) } else { (0x6f6f6f, 0x4c4c4c) };
     c.fill_rect_gradient(Rect::new(cx - 5.5, cy - 4.0, 11.0, 8.0), Color::rgb(a), Color::rgb(b), 2.5);

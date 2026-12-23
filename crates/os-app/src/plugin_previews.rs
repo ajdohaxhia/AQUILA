@@ -12,6 +12,12 @@ use std::{
     },
     time::{Duration, Instant},
 };
+#[cfg(windows)]
+#[path = "plugin_preview_gpu.rs"]
+mod gpu;
+const BLANK_EDITOR: &str = "Editor returned a blank picture";
+pub(crate) const VISIBLE_EDITORS: &str = "visible_plugin-preview-editors";
+const VISIBLE_RETRY: &str = "--visible-retry";
 const ARG: &str = "--capture-plugin-preview";
 const TIMEOUT: Duration = Duration::from_secs(25);
 #[derive(Clone, Default)]
@@ -121,7 +127,7 @@ fn update(f: impl FnOnce(&mut Progress)) {
     j.progress.revision += 1;
 }
 fn run(queue: Vec<Task>, cancel: Arc<AtomicBool>) {
-    let mut report=String::from("ML Studio automatic plugin previews\nOnly this capture's editor window is photographed. No desktop or microphone capture.\n\n");
+    let mut report=String::from("ML Studio automatic plugin previews\nUses vendor snapshots when available. Window capture is limited to the plug-in editor.\n\n");
     for task in queue {
         if cancel.load(Ordering::Acquire) {
             break;
@@ -214,47 +220,50 @@ pub fn report(app: &mut App) {
 }
 fn capture_task(task: &Task, cancel: &AtomicBool) -> Result<(), String> {
     let dest = crate::plugin_artwork::custom_path(&task.uid).ok_or("Cannot find picture folder")?;
-    std::fs::create_dir_all(dest.parent().unwrap()).map_err(|e| e.to_string())?;
-    let temp = dest.with_extension("capture.png");
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    #[cfg(test)]
+    let exe = std::env::var_os("ML_PREVIEW_TEST_APP").map(PathBuf::from).unwrap_or(exe);
+    let visible_retry = crate::workspace_visibility::shown(VISIBLE_EDITORS);
+    if cancel.load(Ordering::Acquire) {
+        return Err("Cancelled".into());
+    }
+    if crate::plugin_artwork::read(&dest).is_some() {
+        return Ok(());
+    }
+    let folder = dest.parent().ok_or("Cannot find picture folder")?;
+    std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+    let work = tempfile::Builder::new().prefix(".preview-").tempdir_in(folder).map_err(|e| e.to_string())?;
+    let temp = tempfile::Builder::new().suffix(".png").tempfile_in(work.path())
+        .map_err(|e| e.to_string())?.into_temp_path();
     let error = temp.with_extension("error.txt");
-    let _ = std::fs::remove_file(&temp);
-    let _ = std::fs::remove_file(&error);
-    let mut cmd = Command::new(std::env::current_exe().map_err(|e| e.to_string())?);
-    cmd.arg(ARG)
-        .arg(task.format.as_str())
-        .arg(&task.path)
-        .arg(&task.id)
-        .arg(&temp);
-    let result = supervise(&mut cmd, cancel, TIMEOUT).and_then(|()| {
-        let image = crate::plugin_artwork::read(&temp)
-            .ok_or("Editor did not produce a readable picture")?;
-        if !usable(&image) {
-            return Err(
-                "Editor returned a blank picture (may require activation or a visible GPU window)"
-                    .into(),
-            );
+    let capture = |visible: bool| -> Result<(), String> {
+        let mut cmd = Command::new(&exe);
+        cmd.arg(ARG).arg(task.format.as_str()).arg(&task.path).arg(&task.id).arg(&*temp);
+        if visible { cmd.arg(VISIBLE_RETRY); }
+        supervise(&mut cmd, cancel, TIMEOUT).map_err(|fallback| {
+            let mut text = String::new();
+            if std::fs::File::open(&error).and_then(|f| f.take(2048).read_to_string(&mut text)).is_ok()
+                && !text.trim().is_empty() && !cancel.load(Ordering::Acquire)
+            {
+                text.chars().filter(|c| !c.is_control()).take(400).collect()
+            } else {
+                fallback
+            }
+        })
+    };
+    match capture(false) {
+        Err(reason) if visible_retry && reason == BLANK_EDITOR && !cancel.load(Ordering::Acquire) => {
+            std::fs::remove_file(&error).map_err(|e| e.to_string())?;
+            capture(true).map_err(|reason| if reason == BLANK_EDITOR {
+                "Editor stayed blank after the visible retry".to_string()
+            } else { reason })?;
         }
-        // Never replace an existing user picture, even if it was assigned while this job ran.
-        if crate::plugin_artwork::read(&dest).is_none() {
-            crate::plugin_artwork::save_picture(&temp, &dest)?;
-        }
-        Ok(())
-    });
-    let result = result.map_err(|fallback| {
-        let mut text = String::new();
-        let _ = std::fs::File::open(&error).and_then(|f| f.take(2048).read_to_string(&mut text));
-        if text.trim().is_empty() {
-            fallback
-        } else {
-            text.chars()
-                .filter(|c| !c.is_control() || *c == ' ')
-                .take(400)
-                .collect()
-        }
-    });
-    let _ = std::fs::remove_file(temp);
-    let _ = std::fs::remove_file(error);
-    result
+        result => result?,
+    }
+    if cancel.load(Ordering::Acquire) { return Err("Cancelled".into()); }
+    let image = crate::plugin_artwork::read(&temp).ok_or("Editor did not produce a readable picture")?;
+    if !usable(&image) { return Err(BLANK_EDITOR.into()); }
+    crate::plugin_artwork::publish_picture(temp, &dest, false)
 }
 fn supervise(cmd: &mut Command, cancel: &AtomicBool, timeout: Duration) -> Result<(), String> {
     cmd.stdin(Stdio::null())
@@ -318,12 +327,41 @@ fn usable(image: &crate::plugin_artwork::Image) -> bool {
         .collect();
     colors.len() >= 16
 }
+#[cfg(any(windows, test))]
+/// VST3 UI snapshots use the processor class ID, including individual classes in a shell.
+fn vst3_snapshot(module: &Path, id: &str) -> Option<crate::plugin_artwork::Image> {
+    if id.len() != 32 || !id.bytes().all(|c| c.is_ascii_hexdigit()) { return None; }
+    let bundle = module.ancestors().find(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("vst3")) && p.is_dir())?;
+    let prefix = format!("{}_snapshot", id.to_ascii_lowercase());
+    let mut candidates = Vec::new();
+    for entry in std::fs::read_dir(bundle.join("Contents/Resources/Snapshots")).ok()?.flatten() {
+        let path = entry.path();
+        if !path.extension().is_some_and(|x| x.eq_ignore_ascii_case("png")) { continue; }
+        let Some(stem) = path.file_stem().and_then(|s| s.to_str()) else { continue };
+        let stem = stem.to_ascii_lowercase();
+        let Some(suffix) = stem.strip_prefix(&prefix) else { continue };
+        let scale = if suffix.is_empty() { 1.0 } else {
+            let Some(scale) = suffix.strip_prefix('_').and_then(|s| s.strip_suffix('x'))
+                .and_then(|s| s.parse::<f32>().ok()).filter(|s| s.is_finite() && *s > 0.0) else { continue };
+            scale
+        };
+        candidates.push(((scale - 1.0).abs(), path));
+    }
+    candidates.sort_by(|(a, ap), (b, bp)| a.total_cmp(b).then_with(|| ap.cmp(bp)));
+    candidates.into_iter().find_map(|(_, path)| crate::plugin_artwork::read(&path).filter(usable))
+}
+
 /// Called before normal application/profile/audio startup in the disposable worker.
 pub fn child_main(args: &[String]) -> ! {
-    let result: Result<(), String> = if args.len() == 4 {
+    let visible = args.len() == 5 && args[4] == VISIBLE_RETRY;
+    let result: Result<(), String> = if args.len() == 4 || visible {
         #[cfg(windows)]
         {
-            capture_window(args)
+            let snapshot = if args[0] == "vst3" { vst3_snapshot(Path::new(&args[1]), &args[2]) } else { None };
+            match snapshot {
+                Some(image) => write_thumbnail(&image, Path::new(&args[3])),
+                None => capture_window(args, visible),
+            }
         }
         #[cfg(not(windows))]
         {
@@ -341,7 +379,36 @@ pub fn child_main(args: &[String]) -> ! {
     std::process::exit(if result.is_ok() { 0 } else { 1 });
 }
 #[cfg(windows)]
-fn capture_window(args: &[String]) -> Result<(), String> {
+fn write_thumbnail(image: &crate::plugin_artwork::Image, output: &Path) -> Result<(), String> {
+    let ratio = (480. / image.0 as f32).min(300. / image.1 as f32).min(1.);
+    let (w, h) = (
+        (image.0 as f32 * ratio).round().max(1.) as u32,
+        (image.1 as f32 * ratio).round().max(1.) as u32,
+    );
+    let mut canvas = os_ui::Canvas::new(w, h, 1.)?;
+    canvas.begin_frame(None);
+    canvas.image(
+        os_ui::Rect::new(0., 0., w as f32, h as f32),
+        image.0,
+        image.1,
+        &image.2,
+    );
+    canvas
+        .pixmap
+        .save_png(output)
+        .map_err(|e| e.to_string())
+}
+
+#[cfg(windows)]
+fn capture_window(args: &[String], visible: bool) -> Result<(), String> {
+    // ML Patch has a host-drawn graph editor instead of a plug-in-owned window.
+    if args[0] == os_host::Format::Native.as_str() && args[2] == crate::ml_patch::core::ID
+        && std::env::current_exe().is_ok_and(|exe| exe == Path::new(&args[1]))
+    {
+        if let Some(picture) = crate::plugin_artwork::stock(crate::ml_patch::core::NAME) {
+            return write_thumbnail(picture, Path::new(&args[3]));
+        }
+    }
     use std::ffi::c_void;
     use windows_sys::Win32::{
         Foundation::*,
@@ -374,13 +441,15 @@ fn capture_window(args: &[String]) -> Result<(), String> {
         if RegisterClassW(&class) == 0 {
             return Err("Cannot create preview window class".into());
         }
+        let title: Vec<u16> = "ML Studio plug-in preview\0".encode_utf16().collect();
+        let origin = if visible { 40 } else { -20000 };
         let host = Window(CreateWindowExW(
-            WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+            if visible { WS_EX_APPWINDOW } else { WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE },
             name.as_ptr(),
-            name.as_ptr(),
+            title.as_ptr(),
             WS_POPUP | WS_CLIPCHILDREN,
-            -20000,
-            -20000,
+            origin,
+            origin,
             640,
             480,
             std::ptr::null_mut(),
@@ -392,7 +461,29 @@ fn capture_window(args: &[String]) -> Result<(), String> {
             return Err("Cannot create preview window".into());
         }
         let format = os_host::Format::parse(&args[0]).ok_or("Unknown plugin format")?;
-        let library = crate::plugins::load_file(Path::new(&args[1]), format)?;
+        use crate::vintage::Featured;
+        let featured = Featured::load();
+        if featured == Featured::Neon {
+            os_theme::set_current(&crate::vintage::NeonColors::load().palette);
+        } else if featured == Featured::FlAero {
+            os_theme::set_current(os_theme::fl_aero::palette());
+        } else if featured == Featured::MlClear {
+            os_theme::set_current(os_theme::ml_clear::palette());
+        } else if featured == Featured::MlSmooth {
+            os_theme::set_current(crate::views::smooth_bar::palette());
+        } else if featured == Featured::Graphite {
+            os_theme::set_current(&crate::clean_preview::profile_palette(crate::clean_preview::graphite_palette()));
+        }
+        if args[2] == ml_plasma::ID { crate::stock_editor_bridge::request_preview(); }
+        let path = Path::new(&args[1]);
+        let library = if std::env::current_exe().is_ok_and(|exe| exe == path) {
+            os_theme::editor_preview::request();
+            crate::plugins::builtin().into_iter().chain(crate::plugins::builtin_effects())
+                .find(|p| p.desc.format == format && p.desc.id == args[2])
+                .ok_or("Stock editor class is unavailable")?.lib
+        } else {
+            crate::plugins::load_file(path, format)?
+        };
         // Select the exact class, including each individual Waves shell entry.
         if !library.plugins().iter().any(|d| d.id == args[2]) {
             return Err("Plugin class is no longer installed; rescan plugins".into());
@@ -404,49 +495,74 @@ fn capture_window(args: &[String]) -> Result<(), String> {
                 return Err("Plugin has no graphical editor".into());
             }
             p.activate(48000);
-            let (w, h) = p.open_editor(host.0 as *mut c_void, 1.)?;
-            if w < 32 || h < 24 || w > 4096 || h > 4096 {
-                return Err("Unsupported editor size".into());
-            }
-            SetWindowPos(
-                host.0,
-                std::ptr::null_mut(),
-                -20000,
-                -20000,
-                w as i32,
-                h as i32,
-                SWP_NOZORDER | SWP_NOACTIVATE,
-            );
         }
+        if visible { ShowWindow(host.0, SW_SHOWNOACTIVATE); }
+        let mut size = crate::plugins::editor_action(&plugin,
+            os_host::EditorAction::Open { parent: host.0 as *mut c_void, scale: 1.0 })?;
+        let valid_size = |(w, h): (u32, u32)| (32..=4096).contains(&w) && (24..=4096).contains(&h);
+        if !valid_size(size) {
+            return Err("Unsupported editor size".into());
+        }
+        let resize = |(w, h): (u32, u32)| {
+            let mut work = RECT::default();
+            let position = visible && SystemParametersInfoW(SPI_GETWORKAREA, 0, (&mut work as *mut RECT).cast(), 0) != 0;
+            let x = work.left + ((work.right - work.left - w as i32) / 2).max(0);
+            let y = work.top + ((work.bottom - work.top - h as i32) / 2).max(0);
+            let flags = SWP_NOZORDER | SWP_NOACTIVATE | if position { 0 } else { SWP_NOMOVE };
+            SetWindowPos(host.0, std::ptr::null_mut(), x, y, w as i32, h as i32, flags);
+        };
+        resize(size);
         ShowWindow(host.0, SW_SHOWNOACTIVATE);
+        let start_capture = || if visible {
+            gpu::EditorCapture::open(windows::Win32::Foundation::HWND(host.0)).map_err(|e| eprintln!("Preview window capture: {e}")).ok()
+        } else { None };
+        let mut compositor = start_capture();
         let mut last = None;
         let start = Instant::now();
+        // Some GPU editors first present a splash or a partially populated frame.
+        let warmup_ms = if visible { 4500 } else { 1500 };
         let mut attempted = 0;
-        while start.elapsed() < Duration::from_secs(6) {
+        while start.elapsed() < Duration::from_secs(if visible { 10 } else { 6 }) {
             let mut msg: MSG = std::mem::zeroed();
-            while PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
+            // Animated editors can post another paint while dispatching the current one.
+            // Yield to idle and capture even when the queue never becomes empty.
+            for _ in 0..16 {
+                if PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) == 0 {
+                    break;
+                }
                 TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
-            {
+            let requested = {
                 let mut p = plugin.lock().map_err(|_| "Plugin editor failed")?;
                 p.idle();
-                if let Some((w, h)) = p.editor_size() {
-                    if w >= 32 && h >= 24 && w <= 4096 && h <= 4096 {
-                        SetWindowPos(
-                            host.0,
-                            std::ptr::null_mut(),
-                            -20000,
-                            -20000,
-                            w as i32,
-                            h as i32,
-                            SWP_NOZORDER | SWP_NOACTIVATE,
-                        );
+                p.editor_size()
+            };
+            if let Some(next) = requested.filter(|&next| next != size && valid_size(next)) {
+                resize(next);
+                size = next;
+                drop(compositor.take());
+                compositor = start_capture();
+            }
+            if start.elapsed() >= Duration::from_millis(warmup_ms + attempted * 1500) {
+                attempted += 1;
+                let rendered = os_theme::editor_preview::take().map(|image| {
+                    let [w, h] = image.size;
+                    let rgb = image.pixels.iter().map(|p| u32::from_be_bytes([0, p.r(), p.g(), p.b()])).collect();
+                    (w, h, rgb)
+                });
+                if let Some(image) = rendered.or_else(crate::stock_editor_bridge::take_preview).filter(usable) {
+                    last = Some(image);
+                    break;
+                }
+                if let Some(capture) = &compositor {
+                    if let Ok(Some(image)) = capture.frame() {
+                        if usable(&image) {
+                            last = Some(image);
+                            break;
+                        }
                     }
                 }
-            }
-            if start.elapsed() >= Duration::from_millis(1500 + attempted * 1500) {
-                attempted += 1;
                 let mut r: RECT = std::mem::zeroed();
                 GetClientRect(host.0, &mut r);
                 let (w, h) = (r.right - r.left, r.bottom - r.top);
@@ -498,26 +614,8 @@ fn capture_window(args: &[String]) -> Result<(), String> {
             }
             std::thread::sleep(Duration::from_millis(16));
         }
-        let image = last.ok_or(
-            "Editor returned a blank picture; activation or a visible GPU window may be required",
-        )?;
-        let ratio = (480. / image.0 as f32).min(300. / image.1 as f32).min(1.);
-        let (w, h) = (
-            (image.0 as f32 * ratio).round().max(1.) as u32,
-            (image.1 as f32 * ratio).round().max(1.) as u32,
-        );
-        let mut canvas = os_ui::Canvas::new(w, h, 1.)?;
-        canvas.begin_frame(None);
-        canvas.image(
-            os_ui::Rect::new(0., 0., w as f32, h as f32),
-            image.0,
-            image.1,
-            &image.2,
-        );
-        canvas
-            .pixmap
-            .save_png(&args[3])
-            .map_err(|e| e.to_string())?;
+        let image = last.ok_or(BLANK_EDITOR)?;
+        write_thumbnail(&image, Path::new(&args[3]))?;
         plugin
             .lock()
             .map_err(|_| "Plugin editor failed")?
@@ -618,6 +716,21 @@ mod tests {
         assert!(start.elapsed() < Duration::from_secs(4));
         trigger.join().unwrap();
     }
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires ML_PREVIEW_TEST_APP pointing to the built Windows application"]
+    fn animated_stock_editor_produces_a_readable_plugin_picture() {
+        let exe = PathBuf::from(std::env::var_os("ML_PREVIEW_TEST_APP").unwrap());
+        let scratch = tempfile::tempdir().unwrap();
+        let image = scratch.path().join("drums.png");
+        let mut cmd = Command::new(&exe);
+        cmd.arg(ARG).arg("clap").arg(&exe).arg(ml_drums::ID).arg(&image);
+        supervise(&mut cmd, &AtomicBool::new(false), TIMEOUT).unwrap();
+        let picture = crate::plugin_artwork::read(&image).unwrap();
+        assert!(usable(&picture));
+        assert!(picture.0 <= 480 && picture.1 <= 300);
+    }
+
     #[test]
     fn preview_images_reject_blank_and_queue_uses_class_identity() {
         assert!(!usable(&(80, 80, vec![0; 6400])));
@@ -642,6 +755,91 @@ mod tests {
         assert!(!queue.iter().any(|task| task.name == crate::citrus::CITRUS), "bundled Citrus image is skipped");
         assert_ne!(queue[0].id, queue[1].id);
         assert_eq!(queue[0].path, queue[1].path);
+    }
+    #[test]
+    fn vst3_snapshot_matches_the_processor_even_in_a_multi_class_bundle() {
+        let scratch = tempfile::tempdir().unwrap();
+        let bundle = scratch.path().join("Shell.vst3");
+        let folder = bundle.join("Contents/Resources/Snapshots");
+        std::fs::create_dir_all(&folder).unwrap();
+        let id = "0123456789ABCDEF0123456789ABCDEF";
+        let other = "FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF";
+        let png = include_bytes!("../assets/plugin-picker/citrus_default.png");
+        std::fs::write(folder.join(format!("{other}_snapshot.png")), png).unwrap();
+        assert!(vst3_snapshot(&bundle, id).is_none());
+        std::fs::write(folder.join(format!("{id}_snapshot.png")), b"bad png").unwrap();
+        std::fs::write(folder.join(format!("{}_snapshot_2.0x.PNG", id.to_lowercase())), png).unwrap();
+        let binary = bundle.join("Contents/x86_64-win/Shell.vst3");
+        assert!(usable(&vst3_snapshot(&binary, id).unwrap()));
+        assert!(vst3_snapshot(&binary, "../foo").is_none());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "Needs the built Windows app, a VST3 class and a clean test profile"]
+    fn generated_external_preview_survives_reopening_the_picker() {
+        use crate::plugin_picker::{self, Hit};
+        use crate::plugin_menu::Target;
+        let name = std::env::var("ML_PREVIEW_TEST_NAME").unwrap();
+        let mut entry = crate::plugin_db::fake(&name, os_host::Kind::Instrument);
+        entry.desc.path = PathBuf::from(std::env::var_os("ML_PREVIEW_TEST_MODULE").unwrap());
+        entry.desc.id = std::env::var("ML_PREVIEW_TEST_ID").unwrap();
+        entry.desc.format = os_host::Format::Vst3;
+        let mut app = App::new(None);
+        app.plugins.available = vec![entry];
+        app.plugins.effects.clear();
+        app.state.plugdb.rebuild(&app.plugins);
+        let uid = app.state.plugdb.lists.gens[0].uid.clone();
+        let saved = crate::plugin_artwork::custom_path(&uid).unwrap();
+        assert!(!saved.exists(), "Use a fresh profile");
+        plugin_picker::open(&mut app, Target::All);
+        let mut canvas = os_ui::Canvas::new(1024, 720, 1.).unwrap();
+        app.paint(&mut canvas, None);
+        let generate = app.hits.iter().find(|h| h.action == crate::app::Action::PluginPicker(Hit::Generate)).unwrap().rect;
+        app.mouse_move(generate.cx(), generate.cy());
+        app.mouse_down();
+        app.mouse_up();
+        let start = Instant::now();
+        while progress().running {
+            assert!(start.elapsed() < TIMEOUT * 2 + Duration::from_secs(8));
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        let status = progress();
+        assert_eq!((status.total, status.created, status.failed), (1, 1, 0), "{}", status.summary);
+        tick(&mut app);
+        let picture = app.state.plugin_picker.images.get(&uid).unwrap().clone();
+        assert!(usable(&picture) && picture.0 <= 480 && picture.1 <= 300);
+        plugin_picker::close(&mut app);
+        plugin_picker::open(&mut app, Target::All);
+        assert_eq!(app.state.plugin_picker.images[&uid].as_ref(), picture.as_ref());
+        assert!(tasks(&app).is_empty());
+    }
+
+    #[test]
+    fn skipped_previews_keep_the_manual_picture_picker_available() {
+        use crate::app::Action;
+        use crate::plugin_picker::Hit;
+
+        let mut app = App::new(None);
+        app.plugins = crate::plugins::Plugins::builtins();
+        app.state.plugdb.rebuild(&app.plugins);
+        crate::plugin_picker::open(&mut app, crate::plugin_menu::Target::All);
+        let mut canvas = os_ui::Canvas::new(800, 600, 1.).unwrap();
+        let previous = std::mem::replace(&mut job().lock().unwrap().progress,
+            Progress { failed: 1, total: 1, done: 1, ..Progress::default() });
+        app.paint(&mut canvas, None);
+        job().lock().unwrap().progress = previous;
+
+        let picture = app.hits.iter().find(|h| matches!(h.action,
+            Action::PluginPicker(Hit::Picture(..)))).unwrap().rect;
+        let report = app.hits.iter().find(|h| h.action ==
+            Action::PluginPicker(Hit::PreviewReport)).unwrap().rect;
+        assert!(picture.right() <= report.x);
+        let before = crate::dialog::fake::shown();
+        app.mouse_move(picture.cx(), picture.cy());
+        app.mouse_down();
+        app.mouse_up();
+        assert_eq!(crate::dialog::fake::shown().0, before.0 + 1);
     }
     #[test]
     fn preview_generator_button_does_not_run_on_picker_open() {

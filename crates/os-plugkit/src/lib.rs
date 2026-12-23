@@ -10,8 +10,12 @@
 //!
 // spec: plugins/lemon-sampler.md §4 (edits apply at once, menus), plugins/lemon-parametric-eq-2.md, plugins/plugin-formats.md
 
+pub use os_paths::control_input;
+
+pub mod harmony;
 pub mod linked;
 pub mod live;
+pub mod state_controls;
 pub mod vals;
 #[cfg(windows)]
 pub mod win;
@@ -32,6 +36,38 @@ use os_theme::design::Design;
 use os_theme::Palette;
 use os_ui::kit::menu::{MenuItem, MenuStyle};
 use os_ui::Rect;
+
+/// Keep the artwork and hit targets of a fixed-layout editor at the same scale.
+pub struct ProportionalEditorSize {
+    minimum: (u32, u32),
+    width: std::sync::atomic::AtomicU32,
+}
+
+impl ProportionalEditorSize {
+    pub fn new(minimum: (u32, u32)) -> Self {
+        Self { minimum, width: minimum.0.into() }
+    }
+
+    pub fn logical(&self) -> (u32, u32) {
+        let w = self.width.load(std::sync::atomic::Ordering::Relaxed);
+        let h = (w * self.minimum.1 + self.minimum.0 / 2) / self.minimum.0;
+        (w, h)
+    }
+
+    pub fn resize(&self, requested_width: u32) {
+        self.width.store(
+            requested_width.clamp(self.minimum.0, self.minimum.0 * 2),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+
+    /// The backing size and canvas scale in device pixels at the host's DPI.
+    pub fn pixels(&self, dpi: f32) -> ((u32, u32), f32) {
+        let (w, h) = self.logical();
+        let pixels = |v| (v as f32 * dpi).round() as u32;
+        ((pixels(w), pixels(h)), dpi * w as f32 / self.minimum.0 as f32)
+    }
+}
 
 /// The palette Lemon Studio's plugin editors draw with: always the Lemon design's, whatever design the app or a saved
 /// setting names (the plugins' Classic look is retired, spec ui/lemon-design.md §11.1). Their menus use it too.

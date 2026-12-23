@@ -150,7 +150,10 @@ pub fn setting(spec: &Spec, b: &[u8], k: usize) -> i32 {
     if k < spec.legacy_settings() {
         return field(b, first(spec) + int_of(spec, k));
     }
-    studio_options(spec, b).map_or(spec.settings[k].start, |opts| field(opts, k - spec.legacy_settings()))
+    let offset = k - spec.legacy_settings();
+    studio_options(spec, b)
+        .filter(|opts| offset < opts.len() / 4)
+        .map_or(spec.settings[k].start, |opts| field(opts, offset))
 }
 
 pub fn set_setting(spec: &Spec, b: &mut [u8], k: usize, v: i32) {
@@ -197,19 +200,29 @@ pub fn to_fl(spec: &Spec, vals: &[i32], raw: &[u8]) -> Vec<u8> {
     }
     if options.iter().zip(&spec.settings[spec.legacy_settings()..]).any(|(&v, s)| v != s.start) {
         b.extend(options.iter().flat_map(|v| v.to_le_bytes()));
-        b.extend_from_slice(STUDIO_OPTIONS_TAG);
+        b.extend_from_slice(if spec.name == "ML Chorus" { CHORUS_OPTIONS_TAG } else { STUDIO_OPTIONS_TAG });
     }
     b
 }
 
 const STUDIO_OPTIONS_TAG: &[u8; 8] = b"MLDSP1\0\0";
 
+const CHORUS_OPTIONS_TAG: &[u8; 8] = b"MLDSP2\0\0";
+
 fn studio_options<'a>(spec: &Spec, raw: &'a [u8]) -> Option<&'a [u8]> {
     if spec.studio_settings == 0 {
         return None;
     }
-    let data = raw.strip_suffix(STUDIO_OPTIONS_TAG)?;
-    let start = data.len().checked_sub(4 * spec.studio_settings)?;
+    let (data, options) = if spec.name == "ML Chorus" {
+        if let Some(data) = raw.strip_suffix(CHORUS_OPTIONS_TAG) {
+            (data, spec.studio_settings)
+        } else {
+            (raw.strip_suffix(STUDIO_OPTIONS_TAG)?, 2)
+        }
+    } else {
+        (raw.strip_suffix(STUDIO_OPTIONS_TAG)?, spec.studio_settings)
+    };
+    let start = data.len().checked_sub(4 * options)?;
     (start >= state_len(spec)).then_some(&data[start..])
 }
 

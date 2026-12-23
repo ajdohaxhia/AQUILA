@@ -599,24 +599,13 @@ fn reverb(s: &mut Sides, lp: Option<(usize, usize)>, amount: u16, kind: u16) {
 /// Trim: quiet frames dropped at both ends, not past the loop; the loop points keep their frame numbers and are then
 /// limited to the sample.
 fn trim(s: &mut Sides, lp: &mut Option<(usize, usize)>, v: u32) {
-    let n = s[0].len();
-    if n == 0 {
+    let Some(bounds) = os_engine::sample::trim_quiet_ends(&s[0], &s[1], *lp, v) else {
         return;
-    }
-    let thr = (f64::from(v) / 32768.0) as f32;
-    let level = |k: usize| s[0][k].abs().max(s[1][k].abs());
-    let front_limit = lp.map_or(n - 1, |(a, _)| a.min(n - 1));
-    let mut a = 0;
-    while a < front_limit && level(a) < thr {
-        a += 1;
-    }
-    let back_limit = lp.map_or(a, |(_, b)| b.min(n - 1).max(a));
-    let mut b = n - 1;
-    while b > back_limit && level(b) < thr {
-        b -= 1;
-    }
+    };
+    let a = bounds.start;
+    let b = bounds.end;
     for side in s.iter_mut() {
-        side.truncate(b + 1);
+        side.truncate(b);
         side.drain(..a);
     }
     *lp = limit(*lp, s[0].len());

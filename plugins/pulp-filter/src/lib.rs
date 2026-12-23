@@ -9,6 +9,7 @@
 // spec: plugins/lemon-pulp-filter.md, plugins/fruity-love-philter.md, plugins/plugin-formats.md
 #![allow(semicolon_in_expressions_from_non_local_macros)]
 
+mod automation;
 pub mod ctl;
 pub mod edit;
 pub mod editor;
@@ -19,6 +20,7 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 
 use nih_plug::prelude::*;
+use os_plugkit::state_controls::{self, Bank};
 use os_engine::effects::love_philter::state::State;
 use os_engine::effects::love_philter::LovePhilter;
 
@@ -62,9 +64,18 @@ pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
 /// The Love Philter state inside a plugin state blob; `Some(empty)` for an instance on its starting state.
 pub fn fl_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
     let json = if blob.len() > 8 && blob[0] != b'{' { &blob[8..] } else { blob };
-    let v: serde_json::Value = serde_json::from_str(std::str::from_utf8(json).ok()?).ok()?;
-    let field = v.get("fields")?.get(STATE_FIELD)?.as_str()?;
-    serde_json::from_str::<StateBytes>(field).ok().map(|s| s.0)
+    let loaded: PluginState = serde_json::from_slice(json).ok()?;
+    let bytes = serde_json::from_str::<StateBytes>(loaded.fields.get(STATE_FIELD)?).ok()?.0;
+    let mut st = state_of(&bytes);
+    let mut changed = false;
+    for index in 0..automation::COUNT {
+        let (min, max) = automation::limits(index);
+        if let Some(v) = state_controls::exported(&loaded, index, automation::value(&st, index).clamp(min, max)) {
+            automation::set(&mut st, index, v.clamp(min, max));
+            changed = true;
+        }
+    }
+    Some(if changed { st.to_bytes() } else { bytes })
 }
 
 /// The state a stored blob stands for: Lemon Studio's starting state for none, or for one that does not read.
@@ -72,10 +83,9 @@ pub fn state_of(bytes: &[u8]) -> State {
     (!bytes.is_empty()).then(|| State::from_bytes(bytes)).flatten().unwrap_or_else(State::new_default)
 }
 
-#[derive(Params)]
 pub struct PulpParams {
+    pub controls: Bank,
     /// The state in use (event 213's bytes), as loaded or as the editor last wrote it; empty for the starting state.
-    #[persist = "love-philter-state"]
     pub state: Arc<RwLock<StateBytes>>,
     /// Bumped whenever `state` is replaced from outside (not when the editor edits it).
     pub state_version: AtomicU64,
@@ -88,6 +98,7 @@ pub struct PulpParams {
 impl Default for PulpParams {
     fn default() -> Self {
         PulpParams {
+            controls: automation::bank(),
             state: Arc::new(RwLock::new(StateBytes::default())),
             state_version: AtomicU64::new(1),
             edit: Mutex::new(None),
@@ -96,14 +107,52 @@ impl Default for PulpParams {
     }
 }
 
+// SAFETY: the bank's parameter objects live as long as the params and are never replaced.
+unsafe impl Params for PulpParams {
+    fn param_map(&self) -> Vec<(String, ParamPtr, String)> {
+        self.controls.map()
+    }
+
+    fn serialize_fields(&self) -> std::collections::BTreeMap<String, String> {
+        self.state.read().ok().and_then(|bytes| serde_json::to_string(&*bytes).ok())
+            .map(|json| (STATE_FIELD.to_string(), json)).into_iter().collect()
+    }
+
+    fn deserialize_fields(&self, fields: &std::collections::BTreeMap<String, String>) {
+        let bytes = fields.get(STATE_FIELD).and_then(|json| serde_json::from_str::<StateBytes>(json).ok())
+            .unwrap_or_default();
+        self.controls.clear_edits();
+        self.store_state(bytes.0);
+    }
+}
+
+fn migrate_controls(state: &mut PluginState) {
+    let bytes = state.fields.get(STATE_FIELD).and_then(|json| serde_json::from_str::<StateBytes>(json).ok())
+        .unwrap_or_default();
+    let st = state_of(&bytes.0);
+    state_controls::migrate(state, automation::COUNT, |index| {
+        let (min, max) = automation::limits(index);
+        automation::value(&st, index).clamp(min, max)
+    });
+}
+
 impl PulpParams {
     /// Replaces the state (a preset or a project's slot); the audio thread picks it up at its next block.
-    pub fn set_state(&self, bytes: Vec<u8>) {
+    fn store_state(&self, bytes: Vec<u8>) {
         let s = self.state.write();
         if let Ok(mut s) = s {
             *s = StateBytes(bytes);
         }
         self.state_version.fetch_add(1, Ordering::AcqRel);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_state(&self, bytes: Vec<u8>) {
+        // Model a raw preset recall in headless editor tests. The real host applies these values
+        // through Plugin::filter_state before calling deserialize_fields.
+        let state = state_of(&bytes);
+        self.controls.preview_state(|index| automation::value(&state, index));
+        self.store_state(bytes);
     }
 
     /// An edit from the editor: `st` becomes the state the host saves and the audio thread plays it from its next
@@ -126,6 +175,7 @@ pub struct PulpFilter {
     dsp: LovePhilter,
     rate: u32,
     seen: u64,
+    control_revision: u64,
     playing: bool,
     /// Where the song should be at the next block, in beats (a jump is a reposition).
     next_beats: Option<f64>,
@@ -138,6 +188,7 @@ impl Default for PulpFilter {
             dsp: LovePhilter::with_state(State::new_default(), 44100),
             rate: 44100,
             seen: 0,
+            control_revision: 0,
             playing: false,
             next_beats: None,
         }
@@ -158,6 +209,7 @@ impl PulpFilter {
             self.dsp.apply(st);
             self.dsp.preroll();
             self.seen = v;
+            self.control_revision = 0;
         }
     }
 
@@ -166,8 +218,31 @@ impl PulpFilter {
             if let Some((v, st)) = e.take() {
                 if v == self.seen {
                     self.dsp.edit(st);
+                    self.control_revision = 0;
                 }
             }
+        }
+    }
+
+    fn sync_controls(&mut self) {
+        let revision = self.params.controls.revision();
+        if self.control_revision == revision { return; }
+        self.control_revision = revision;
+        for index in 0..os_engine::effects::love_philter::state::PARAMS {
+            if let Some(v) = self.params.controls.override_of(index, automation::value(self.dsp.state(), index)) {
+                self.dsp.set_param(index, v);
+            }
+        }
+        let count = self.params.controls.len();
+        let mut changed = None;
+        for index in os_engine::effects::love_philter::state::PARAMS..count {
+            if let Some(v) = self.params.controls.override_of(index, automation::value(self.dsp.state(), index)) {
+                let st = changed.get_or_insert_with(|| self.dsp.state().clone());
+                automation::set(st, index, v);
+            }
+        }
+        if let Some(st) = changed {
+            self.dsp.edit(st);
         }
     }
 
@@ -194,7 +269,7 @@ impl PulpFilter {
 }
 
 impl Plugin for PulpFilter {
-    const NAME: &'static str = "ML Pulp Filter";
+    const NAME: &'static str = "ML Filter";
     const VENDOR: &'static str = "ML Studio";
     const URL: &'static str = "";
     const EMAIL: &'static str = "";
@@ -209,6 +284,10 @@ impl Plugin for PulpFilter {
 
     fn params(&self) -> Arc<dyn Params> {
         self.params.clone()
+    }
+
+    fn filter_state(state: &mut PluginState) {
+        migrate_controls(state);
     }
 
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
@@ -234,6 +313,7 @@ impl Plugin for PulpFilter {
     fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
         self.pick_up_state();
         self.pick_up_edits();
+        self.sync_controls();
         let frames = buffer.samples();
         self.follow_transport(ctx.transport(), frames);
         let out = buffer.as_slice();

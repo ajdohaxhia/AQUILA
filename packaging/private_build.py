@@ -47,7 +47,7 @@ def require_public_artifact(path):
             raise SystemExit("Unsanitized Google demo API key in publication package: " + normalized)
         if private_source(relative):
             raise SystemExit("Private Master Assistant files found in publication package.")
-        if normalized.endswith('.exe') or normalized.rsplit('/',1)[-1]=='lemonstudio':
+        if normalized.lower().endswith('.exe') or normalized.rsplit('/', 1)[-1] in ('ml-studio', 'lemonstudio'):
             if private_binary(data): raise SystemExit("Private Master Assistant binary cannot be published.")
         if normalized.lower().endswith('.zip'):
             if depth>4: raise SystemExit("Publication archive nesting is too deep to verify.")

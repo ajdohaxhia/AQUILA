@@ -6,6 +6,9 @@
 //! The toolbar rows, their panels wherever the layout puts them (`crate::toolbar`), and the editor's palette.
 // spec: ui/main-window.md §1–3, ui/toolbar-menu.md §8
 
+mod aero;
+
+use std::borrow::Cow;
 use std::ops::Range;
 
 use crate::workspace_visibility::{shown, WINDOW_BUTTONS};
@@ -15,17 +18,30 @@ use os_ui::{Color,Font, Rect};
 use super::{menus, sunken, tool_button, FrameInfo};
 use crate::app::{Action, Live, State, Ui, Win};
 use crate::icons::{self, Icon};
-use crate::toolbar::{place, At, BarHit, Moving, Panel, Placed, Target, Tile, PANELS, ROW_H};
+use crate::toolbar::{place, At, BarHit, HintLine, Moving, Panel, Placed, Target, Tile, PANELS, ROW_H};
 
 /// The ▶ arrow's width at the band's right end.
 pub const MORE_W: f32 = 18.0;
 /// The overflow arrow provides access to windows hidden by a narrow toolbar.
 pub const MORE_HINT: &str = "More windows and toolbar options";
 pub(crate) const OPEN_HIGHLIGHTS: &str = "visible_win-open-highlights";
+pub(crate) const AUTO_HIDE_LABEL: &str = "Auto-hide toolbar";
+pub(crate) const AUTO_HIDE_VISIBILITY: &str = "visible_toolbar-auto-hide";
+pub(crate) const AERO_FOLD: &str = "visible_aero-folding-toolbar";
+pub(crate) const AERO_EXPANDED: &str = "fl_aero_toolbar_expanded";
+const DISCLOSURE: f32 = 44.;
+pub(crate) const AUTO_HIDE_EDGE: f32 = 3.0;
 
 pub(crate) fn supporter_button(ui: &mut Ui, r: Rect) {
     let hover = ui.hit(r, Action::Donate, "Support ML Studio: €10 or more removes donation reminders and this button");
-    ui.c.fill_rrect(r, 4.0, if hover { Color::rgb(0xf7f473) } else { Color::rgb(0xe9e554) });
+    if ui.t.style.fl_aero {
+        let yellow = if hover { Color::rgb(0xfff784) } else { Color::rgb(0xffdd3e) };
+        os_ui::aero::glass(ui.c, r, yellow, 10.);
+    } else if ui.t.style.ml_clear {
+        ui.c.fill_cell(r, if hover { ui.t.accent_dim } else { ui.t.accent });
+    } else {
+        ui.c.fill_rrect(r, 4.0, if hover { Color::rgb(0xf7f473) } else { Color::rgb(0xe9e554) });
+    }
     ui.c.text_center(Font::new(12), r, Color::rgb(0x14171a), "Donate");
 }
 
@@ -46,8 +62,22 @@ fn studio_tile(ui: &mut Ui, rect: Rect, face: Color) {
     if rect.w <= 2.0 || rect.h <= 2.0 {
         return;
     }
+    if ui.t.style.fl_aero { return os_ui::aero::glass(ui.c,rect,face,5.); }
+    if ui.t.style.ml_smooth {
+        ui.c.fill_rrect_matched(rect, 4., ui.t.button_border);
+        ui.c.fill_rect_gradient(rect.inset(1. / ui.c.scale), face.shade(0.05), face.shade(-0.04), 3.);
+        return;
+    }
+    if ui.t.style.graphite {
+        os_ui::kit::bordered(ui.c, rect, 0., ui.t.button_border, face);
+        return;
+    }
     ui.c.fill_rrect(rect, STUDIO_RADIUS, face);
-    ui.c.stroke_rrect(rect, STUDIO_RADIUS, 1.0, face.mix(ui.t.glyph, 0.17));
+    if ui.t.style.neon_3036 {
+        os_ui::kit::neon_rim(ui.c, ui.t, rect, STUDIO_RADIUS, ui.t.note_top, os_ui::kit::NEON_IDLE_RIM);
+    } else {
+        ui.c.stroke_rrect(rect, STUDIO_RADIUS, 1.0, face.mix(ui.t.glyph, 0.17));
+    }
 }
 
 /// Where the panels of a band `width` px wide must end to show, when all of them need `full` (`toolbar::natural_width`;
@@ -60,7 +90,7 @@ pub fn room(width: f32, full: f32) -> f32 {
 
 /// `room` for the band of `s`, `width` px wide.
 pub fn fit(s: &State, width: f32) -> f32 {
-    room(width, crate::toolbar::natural_width(&s.bar.layout, s.bar.editing))
+    room(width, crate::toolbar::natural_width(&s.bar.layout, s.bar.editing, s.vintage_2005))
 }
 
 /// The Toolbars menu's switches (spec: ui/toolbar-menu.md §8): app-wide, kept in `settings.txt` across runs but for
@@ -75,17 +105,18 @@ pub struct Opts {
     pub hint_bar: bool,
     /// Toolbar and menu bar hidden, the browser and workspace up to the window's top (§5).
     pub hidden: bool,
+    /// Reveal the toolbar at the window's top edge.
+    pub auto_hide: bool,
 }
 
 impl Default for Opts {
     fn default() -> Self {
-        Opts { separators: true, flat: false, hint_bar: true, hidden: false }
+        Opts { separators: true, flat: false, hint_bar: true, hidden: false, auto_hide: false }
     }
 }
 
 impl Opts {
-    /// The switches kept in `settings.txt` (`toolbar_separators`, `toolbar_flat_buttons`, `toolbar_hint_bar`); the
-    /// default for one that is missing. Hide is not kept: a start shows the toolbar.
+    /// The saved switches, with defaults for profiles made before a switch was added.
     pub fn load() -> Opts {
         use crate::settings_file::flag;
         let d = Opts::default();
@@ -94,6 +125,7 @@ impl Opts {
             flat: flag("toolbar_flat_buttons", d.flat),
             hint_bar: flag("toolbar_inline_hint", d.hint_bar),
             hidden: false,
+            auto_hide: flag("toolbar_auto_hide", d.auto_hide),
         }
     }
 
@@ -103,6 +135,7 @@ impl Opts {
         set_flag("toolbar_separators", self.separators);
         set_flag("toolbar_flat_buttons", self.flat);
         set_flag("toolbar_inline_hint", self.hint_bar);
+        set_flag("toolbar_auto_hide", self.auto_hide);
     }
 }
 
@@ -111,6 +144,7 @@ impl Opts {
 pub enum Switch {
     /// The toolbar editor on / off.
     Edit,
+    SmoothLayout,
     Separators,
     Flat,
     HintBar,
@@ -119,12 +153,21 @@ pub enum Switch {
     Tesla,
     CpuMemory,
     Hide,
+    AutoHide,
+}
+
+pub(crate) fn auto_hide(s: &State) -> bool {
+    s.toolbar.auto_hide && shown(AUTO_HIDE_VISIBILITY)
+}
+
+pub(crate) fn visible(s: &State) -> bool {
+    s.native_view.is_none() && !s.toolbar.hidden && (!auto_hide(s) || s.toolbar_revealed || s.bar.editing)
 }
 
 /// The toolbar's rows, the bottom edge excepted, in a band `width` px wide: one band, repainted whole while the
 /// separators are off (their contents are moved by a pixel after painting, `paint`).
 pub fn band(s: &State, width: f32) -> Rect {
-    Rect::new(0.0, 0.0, width, display_layout(s).height())
+    Rect::new(0.0, 0.0, width, if super::smooth_bar::active(s) { super::smooth_bar::HEIGHT } else { display_layout(s).height() })
 }
 
 fn btn(x: f32, y: f32) -> Rect {
@@ -145,6 +188,41 @@ pub(crate) fn legacy_vintage(s: &State) -> bool {
     s.vintage_2005 && !crate::settings_file::flag("toolbar_vintage_custom_layout",false)
 }
 
+pub(crate) fn visibility_tile(s: &State, key: &str) -> Option<Tile> {
+    if legacy_vintage(s) || super::smooth_bar::active(s) {
+        return None;
+    }
+    let tile = Tile::from_visibility_key(key)?;
+    if tile == Tile::Logo && s.fl_aero && s.bar.layout == crate::toolbar::Layout::single_row() {
+        // The factory Aero layout can show its fixed logo when space permits.
+        return None;
+    }
+    if tile == Tile::Panel(Panel::Hint) && s.bar.floating_hint.is_some() {
+        return None;
+    }
+    if key == crate::toolbar::TAPPER_VISIBILITY
+        && !s.bar.layout.has(Panel::Tools)
+        && s.bar.layout.has(Panel::Transport)
+        && crate::toolbar::transport_tapper_available()
+    {
+        return None;
+    }
+    Some(tile)
+}
+
+pub(crate) fn visibility_checked(s: &State, key: &str) -> bool {
+    let tile = visibility_tile(s, key);
+    shown(key) && tile.is_none_or(|tile| {
+        let enabled = match tile {
+            Tile::Panel(Panel::Hint) => s.toolbar.hint_bar,
+            Tile::Panel(Panel::Cpu) => crate::settings_file::flag("toolbar_cpu_visible", true),
+            Tile::Panel(panel) if panel.separator() => s.toolbar.separators,
+            _ => true,
+        };
+        enabled && tile.is_placed(&s.bar.layout)
+    })
+}
+
 pub(crate) fn visible_layout(s:&State)->crate::toolbar::Layout {
     let mut layout = if legacy_vintage(s) {
         use Panel::*;
@@ -154,27 +232,44 @@ pub(crate) fn visible_layout(s:&State)->crate::toolbar::Layout {
         ], logo: false }
     } else { s.bar.layout.clone() };
     if legacy_vintage(s) && crate::input_bindings::has_pinned() { layout.rows[1].push(Panel::CustomActions); }
+    if s.graphite && !s.bar.editing && inline_hint(s) && !layout.has(Panel::Hint) {
+        if let Some(row) = layout.rows.last_mut() {
+            row.push(Panel::Hint);
+        }
+    }
     if !s.bar.editing {
         layout.logo &= shown("visible_logo");
         for row in &mut layout.rows {
             row.retain(|panel| match panel {
                 Panel::Caption => s.vintage_2005,
-                Panel::Hint => s.vintage_2005 && inline_hint(s),
+                Panel::CustomActions => shown("visible_custom-actions") && crate::input_bindings::has_pinned(),
+                Panel::Hint => inline_hint(s),
+                Panel::ProjectHint => shown(crate::toolbar::PROJECT_HINT_VISIBILITY),
+                Panel::MidiActivity => shown(crate::toolbar::MIDI_ACTIVITY_VISIBILITY),
                 Panel::Cpu => !legacy_vintage(s) && shown("visible_cpu") && crate::settings_file::flag("toolbar_cpu_visible",true),
                 Panel::Ai => !legacy_vintage(s) && (s.ai.enabled || !s.ai.client.is_empty() || shown("visible_ai")),
                 Panel::Update => !legacy_vintage(s) && shown("visible_update"),
-                Panel::Feedback => !legacy_vintage(s) && shown("visible_feedback"),
                 Panel::Menu | Panel::Transport | Panel::Space | Panel::Flex => true,
+                panel if panel.separator() => s.toolbar.separators && shown(crate::toolbar::SEPARATORS_VISIBILITY),
                 Panel::Windows => crate::notation::shortcut_shown() || WINDOW_BUTTONS[..5].iter().any(|key| shown(key)),
-                Panel::Tools => WINDOW_BUTTONS[5..].iter().any(|key| shown(key)),
+                Panel::Tools => crate::toolbar::window_buttons(crate::toolbar::TOOL_SHORTCUTS, false).next().is_some(),
                 panel => shown(&format!("visible_{}", panel.key())),
             });
-            if row.contains(&Panel::Utilities) && row.contains(&Panel::Windows) {
-                row.retain(|p| *p != Panel::Utilities);
-                let at = row.iter().position(|p| *p == Panel::Windows).unwrap();
-                row.insert(at, Panel::Utilities);
-            }
         }
+        if s.graphite { layout.rows.retain(|row| !row.is_empty()); }
+    }
+    if s.fl_aero && !s.bar.editing && s.bar.layout == crate::toolbar::Layout::single_row() {
+        // Keep custom layouts intact. The factory layout can fold its second
+        // row only if there is space for the disclosure on the first.
+        let (mut primary,secondary): (Vec<_>,Vec<_>) = layout.rows.into_iter().flatten().partition(|panel|
+            matches!(panel, Panel::Menu | Panel::Transport | Panel::Time | Panel::Cpu | Panel::Windows));
+        // The clock and live scope read together, before the window shortcuts.
+        if let (Some(cpu),Some(windows)) = (
+            primary.iter().position(|p| *p==Panel::Cpu),
+            primary.iter().position(|p| *p==Panel::Windows),
+        ) && cpu>windows { primary.swap(cpu,windows); }
+        layout.rows=vec![primary];
+        if !secondary.is_empty() { layout.rows.push(secondary); }
     }
     layout
 }
@@ -184,31 +279,51 @@ pub(super) fn display_layout(s: &State) -> &crate::toolbar::Layout {
 }
 
 pub(crate) fn refresh_layout(s: &mut State) {
-    let layout = visible_layout(s);
+    s.aero_toolbar_foldable=false;
+    if super::smooth_bar::active(s) {
+        s.toolbar_required_width = 760.;
+        s.toolbar_display_layout = None;
+        return;
+    }
+    let mut layout = visible_layout(s);
     let actions = s.toolbar_actions.width(s.vintage_2005);
-    s.toolbar_required_width = crate::toolbar::natural_width(&layout, s.bar.editing) + actions + 1.0;
+    s.toolbar_required_width = crate::toolbar::natural_width(&layout, s.bar.editing, s.vintage_2005) + actions + 1.0;
+    let width = s.screen.0 / super::band_k(s);
+    if s.fl_aero && !s.bar.editing && s.bar.layout == crate::toolbar::Layout::single_row()
+        && layout.rows.len()==2 && shown(AERO_FOLD) {
+        let minimum=layout.rows[0].iter().map(|p|p.slot(false,false,false,false).0).sum::<f32>();
+        if width-actions>=minimum+DISCLOSURE {
+            s.aero_toolbar_foldable=true;
+            if !crate::settings_file::flag(AERO_EXPANDED,false) {layout.rows.truncate(1);}
+        }
+    }
+    // The factory ribbon grows on wide displays. Wrap secondary panels at
+    // the same scale used to paint them and map pointer coordinates.
     let width = s.screen.0 / super::band_k(s);
     s.toolbar_display_layout = Some(if s.bar.editing || super::vintage_toolbar::active(s, width) {
         layout
     } else {
-        wrap(layout, width, actions)
+        wrap(layout, width, actions, s.vintage_2005)
     });
 }
 
 /// Wrap whole panels after reaching the scale floor. Only the first row shares
 /// space with the fixed actions and window controls.
-pub(crate) fn wrap(mut layout: crate::toolbar::Layout, width: f32, actions: f32) -> crate::toolbar::Layout {
+pub(crate) fn wrap(mut layout: crate::toolbar::Layout, width: f32, actions: f32, vintage: bool) -> crate::toolbar::Layout {
+    let has_modes = layout.has(Panel::Modes);
+    let has_tools = layout.has(Panel::Tools);
     let mut rows = Vec::new();
     for original in layout.rows {
         let mut row = Vec::new();
         let mut used = 0.0;
         for panel in original {
             let available = if rows.is_empty() { width - actions } else { width };
-            if used + panel.width() > available && (!row.is_empty() || rows.is_empty()) {
+            let (w, _) = panel.slot(vintage, false, has_modes, has_tools);
+            if used + w > available && (!row.is_empty() || rows.is_empty()) {
                 rows.push(std::mem::take(&mut row));
                 used = 0.0;
             }
-            used += panel.width();
+            used += w;
             row.push(panel);
         }
         rows.push(row);
@@ -217,14 +332,50 @@ pub(crate) fn wrap(mut layout: crate::toolbar::Layout, width: f32, actions: f32)
     layout
 }
 
+const SCOPE_SAVING: f32 = 96.;
+
+fn compact_scope(s: &State) -> bool {
+    // At narrow widths the second row cannot fold, but the menu still needs
+    // the same room. Only reclaim space from a monitor on the menu's own row.
+    s.fl_aero && !s.bar.editing && s.toolbar_actions.combined()
+        && s.bar.layout == crate::toolbar::Layout::single_row()
+        && display_layout(s).rows.first().is_some_and(|row| row.contains(&Panel::Menu) && row.contains(&Panel::Cpu))
+}
+
 pub(super) fn placements(s: &State, width: f32) -> Vec<Placed> {
-    let mut panels = place(display_layout(s), (width - s.toolbar_actions.width(s.vintage_2005)).max(0.0), s.bar.editing);
-    if s.toolbar_actions.hint > 0.0 {
-        let right_inset = if s.vintage_2005 { 20.0 } else { 124.0 };
-        panels.push(Placed { panel: Panel::Hint, row: 0, idx: 0,
-            x: width - right_inset - Panel::Hint.width(), w: Panel::Hint.width() });
+    let available=(width-s.toolbar_actions.width(s.vintage_2005)).max(0.);
+    let mut placed=place(display_layout(s),available,s.bar.editing,s.vintage_2005);
+    if compact_scope(s) {
+        let mut shift=0.;
+        for p in placed.iter_mut().filter(|p| p.row==0) {
+            p.x-=shift;
+            if p.panel==Panel::Cpu { p.w-=SCOPE_SAVING; shift=SCOPE_SAVING; }
+        }
     }
-    panels
+    if s.fl_aero && !s.bar.editing && s.bar.layout == crate::toolbar::Layout::single_row()
+        && placed.first().is_some_and(|p|p.row==0 && p.panel==Panel::Menu)
+    {
+        let end=placed.iter().filter(|p|p.row==0).map(|p|p.x+p.w).fold(0.,f32::max);
+        let usable=available-if s.aero_toolbar_foldable {DISCLOSURE} else {0.};
+        // The labels can use spare row space even when the logo does not fit.
+        // Keep the existing thresholds for the logo and appearance selector.
+        let logo = if shown("visible_logo") && end + 158. <= usable { 158. } else { 0. };
+        let spare = usable - end - logo;
+        let chip = if logo > 0. && spare >= 117. { 117. } else { 0. };
+        let extra = (spare - chip).clamp(0., 126.).floor();
+        for p in placed.iter_mut().filter(|p| p.row == 0) {
+            p.x += logo;
+            if p.panel == Panel::Menu { p.w += extra; } else { p.x += extra; }
+        }
+    }
+    placed
+}
+
+pub(super) fn menu_extra(s:&State)->f32 {
+    if !s.fl_aero || s.bar.editing {return 0.;}
+    placements(s,s.screen.0/super::band_k(s)).into_iter()
+        .find(|p|p.panel==Panel::Menu)
+        .map_or(0.,|p|(p.w-Panel::Menu.slot(false,false,false,false).0).max(0.))
 }
 
 /// Measured once so the fit calculation and the painted buttons reserve identical space.
@@ -233,26 +384,18 @@ pub struct ActionSizes {
     ai: f32,
     update: f32,
     tesla: f32,
-    donate: f32,
-    feedback: f32,
+    pub(super) donate: f32,
     cpu: f32,
     scope: f32,
-    hint: f32,
 }
 
 impl ActionSizes {
-    pub fn measure(canvas: &mut os_ui::Canvas, hint: bool, ai_active: bool, vintage: bool) -> Self {
-        let font = Font::new(12);
-        let button = |canvas: &mut os_ui::Canvas, key, font, label| {
-            if shown(key) { canvas.text_width(font, label).ceil() + 18.0 } else { 0.0 }
-        };
+    pub fn measure(ai_active: bool, vintage: bool) -> Self {
         Self {
             ai: if ai_active || shown("visible_ai") { 119.0 } else { 0.0 },
-            update: button(canvas, "visible_update", font, "Update"),
+            update: if shown("visible_update") { Panel::Update.width() } else { 0.0 },
             tesla: if shown("visible_tesla") && crate::settings_file::flag("toolbar_tesla", false) { 30.0 } else { 0.0 },
             donate: if crate::donate::active() { 0.0 } else { 90.0 },
-            feedback: button(canvas, "visible_feedback", Font::new(11), "Report a bug"),
-            hint: if hint && shown("visible_hint") { Panel::Hint.width() + 6.0 } else { 0.0 },
             scope: if vintage && shown("visible_vintage_scope") { 145.0 } else { 0.0 },
             cpu: if vintage {
                 if shown("visible_vintage_cpu") { 107.0 } else { 0.0 }
@@ -267,13 +410,14 @@ impl ActionSizes {
     pub fn combined(self)->bool{self.cpu==245.}
     pub fn width(self, vintage: bool) -> f32 {
         let fixed_actions = vintage && !crate::settings_file::flag("toolbar_vintage_custom_layout",false);
-        self.tesla + self.scope + self.hint + self.donate + 38.0 + if fixed_actions { self.ai + self.cpu + self.update + self.feedback } else if vintage { 0. } else { 104.0 }
+        self.tesla + self.scope + self.donate + 38.0 + if fixed_actions { self.ai + self.cpu + self.update } else if vintage { 0. } else { 104.0 }
     }
 }
 
 /// The band in its own px, `width` of them wide (`views::paint` scales it by Toolbars scaling). In each row the panels
 /// that would end past `room` are left out, from the first one that does not fit.
 pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
+    if super::smooth_bar::active(s) { return super::smooth_bar::paint(ui, s, f, width); }
     let t = ui.t;
     let lemon = super::lemon(ui);
     let studio = lemon && !s.vintage_2005;
@@ -288,7 +432,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
     let actions_w = sizes.width(s.vintage_2005) - if native_vintage { sizes.meters_width() } else { 0.0 };
     let content_width = (width - actions_w).max(100.0);
     s.toolbar_content_width.set(content_width);
-    let fit = if editing { room(content_width, crate::toolbar::natural_width(l, true)) } else { f32::INFINITY };
+    let fit = if editing { room(content_width, crate::toolbar::natural_width(l, true, s.vintage_2005)) } else { f32::INFINITY };
     let (rows, h) = (l.rows.len(), l.height());
     // Separator lines: off from the Toolbars menu (spec: ui/toolbar-menu.md §2).
     let seps = s.toolbar.separators;
@@ -298,7 +442,15 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
         for y in [0.0, 40.0] {
             crate::vintage_skin::draw(ui.c, "RecordRail", 0, Rect::new(0.0, y, width, 40.0));
         }
-    } else if lemon {
+    } else if s.fl_aero {
+        ui.c.push_clip(Rect::new(0.,0.,width,h));
+        crate::wallpaper::aero(ui);
+        ui.c.pop_clip();
+        os_ui::aero::panel(ui.c,Rect::new(0.,0.,width,h),os_ui::aero::SKY.with_alpha(197),11.);
+        // Catch the light at the bottom rim without covering the controls.
+        ui.c.fill_rect_gradient(Rect::new(8.,h-6.,(width-16.).max(0.),5.),
+            os_ui::aero::WHITE.with_alpha(0),os_ui::aero::WHITE.with_alpha(148),2.);
+    } else if lemon || s.graphite {
         // Lemon (spec: ui/lemon-design.md §4): flat bands, short rounded separators.
         ui.c.fill_rect(Rect::new(0.0, 0.0, width, h), t.toolbar);
         for r in (1..rows).filter(|_| seps) {
@@ -324,6 +476,37 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
     ui.hit(Rect::new(0.0, 0.0, width, h), Action::DragWindow, "");
 
     let placed = placements(s, width);
+    if s.fl_aero && s.aero_toolbar_foldable {
+        let end=placed.iter().filter(|p|p.row==0).map(|p|p.x+p.w).fold(0.,f32::max);
+        let b=Rect::new(end+4.,5.,34.,30.);
+        let open=crate::settings_file::flag(AERO_EXPANDED,false);
+        let hover=ui.hit(b,Action::AeroToolbar,if open{"Collapse the second toolbar row"}else{"Show pattern, recording, snap and other toolbar controls"});
+        os_ui::aero::button(ui.c,b,os_ui::kit::State::hover(hover).with_on(open));
+        for offset in [-3.,3.] {
+            let y=b.cy()+offset;
+            let dy=if open {-2.}else{2.};
+            ui.c.polyline(&[(b.cx()-6.,y-dy),(b.cx(),y+dy),(b.cx()+6.,y-dy)],2.,t.text);
+        }
+    }
+    if s.fl_aero && !editing && shown("visible_logo") {
+        let lead = placed.first().is_some_and(|p|p.row==0 && p.x>=158.);
+        if lead {
+            let mark=Rect::new(4.,2.,150.,36.);
+            ui.hit(mark,Action::MenuItem(menus::HELP_MENU,menus::HELP_ABOUT),"About ML Studio");
+            icons::logo(ui.c,23.,20.,17.,t.text);
+            ui.c.text_center(Font::new(19).bold(),Rect::new(43.,0.,110.,40.),t.text,"ML Studio");
+        }
+        let row=0;
+        let end=placed.iter().filter(|p|p.row==row).map(|p|p.x+p.w).fold(0.,f32::max);
+        if lead && content_width-end>=117.+(if s.aero_toolbar_foldable {DISCLOSURE}else{0.}) {
+            let chip=Rect::new(content_width-114.,5.,109.,30.);
+            os_ui::aero::glass(ui.c,chip,os_ui::aero::ICE,14.);
+            aero::globe(ui.c,chip.x+16.,chip.cy());
+            ui.c.text_center(Font::new(14).bold(),Rect::new(chip.x+30.,chip.y,63.,chip.h),t.text,"ML Aero");
+            icons::draw(ui.c, Icon::ArrowDown, Rect::new(chip.right()-18.,chip.cy()-6.,12.,12.),t.text);
+            ui.hit(chip,Action::Settings(super::settings::SAct::Button(super::settings::OPEN_APPEARANCE)),"Open Appearance");
+        }
+    }
     if native_vintage {
         super::vintage_toolbar::paint(ui,s,f);
     } else {
@@ -334,14 +517,12 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
             if !shows {
                 break;
             }
-            // Group separators (2 px gaps measured in row 1 and row 2), each at the left edge of the panel it comes
-            // with, shown with that panel; none at a row's start.
-            if (seps || t.style.vintage_2005) && p.panel.separator() && p.idx > 0 {
-                separator(ui, p.x, p.row, lemon);
-            }
-            if s.vintage_2005 && !matches!(p.panel,Panel::Space|Panel::Flex) {
+            if p.panel.separator() {
+                let compact = crate::clean_preview::design(s).is_some();
+                separator(ui, p.rect(l), lemon, compact);
+            } else if s.vintage_2005 && !p.panel.repeats() {
                 let (top,bottom)=l.row_span(row);
-                crate::vintage::metal(ui.c,Rect::new(p.x+1.,top+2.,p.w-2.,bottom-top-4.),t.toolbar);
+                crate::vintage::metal(ui.c,Rect::new(p.x+2.,top+2.,p.w-4.,bottom-top-4.),t.toolbar);
             }
             let mark = ui.mark();
             let all = panel(ui, &Ctx { s, f, a, fit, preview: false }, p.panel);
@@ -419,34 +600,22 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
             let b = Rect::new(x, 8.0, sizes.tesla - 6.0, 24.0);
             ui.hit(b, Action::Util(crate::app::Util::AudioEditor), "Open Tesla audio editor");
             if studio { studio_tile(ui, b, t.sunken); } else { ui.c.fill_rrect(b, 3.0, t.sunken); }
-            icons::draw(ui.c, Icon::Wave, b.inset(4.0), t.accent);
+            draw_toolbar_icon(ui, Icon::Wave, b.inset(4.0), t.accent);
             x += sizes.tesla;
         }
         if legacy_vintage(s) && sizes.update > 0.0 {
             let r = Rect::new(x, 8.0, sizes.update - 6.0, 24.0);
-            let (label, hint) = crate::updates::display();
-            let hover = ui.hit(r, Action::Updates, if hint.is_empty() { "Automatic updates: check now".to_string() } else { hint });
-            if studio { studio_tile(ui, r, if hover { t.button_hi } else { t.sunken }); }
-            else { ui.c.fill_rrect(r, 3.0, t.sunken); }
-            ui.c.text_clip(action_font, r.x + 6.0, r.y + 5.0, r.w - 12.0, t.text, label);
+            update_button(ui, r);
             x += sizes.update;
         }
         if sizes.donate > 0.0 {
             let r = Rect::new(x, 8.0, sizes.donate - 6.0, 24.0);
             // Fixed supporter control: independent of toolbar presets and theme customization.
             supporter_button(ui,r);
-            x += sizes.donate;
-        }
-        if legacy_vintage(s) && sizes.feedback > 0.0 {
-            let r = Rect::new(x, 8.0, sizes.feedback - 6.0, 24.0);
-            ui.hit(r, Action::ReportBug, "Report a bug in the ML Studio Discord community");
-            if studio { studio_tile(ui, r, t.accent); } else { ui.c.fill_rrect(r, 3.0, t.accent); }
-            ui.c.text_center(Font::new(11), r, t.sunken, "Report a bug");
         }
     }
     if !s.vintage_2005 {
         // Window controls remain at the far right, outside the customizable panels.
-        ui.c.fill_rect(Rect::new(width-window_w-17.,11.,1.,18.),t.toolbar_line);
         for (offset, icon, action, hint) in [
             (0., Icon::Minimize, Action::Minimize, "Minimize"),
             (32., Icon::Restore, Action::Maximize, "Restore / maximize"),
@@ -461,7 +630,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
             } else {
                 super::button_face(ui,r,if hover {super::Look::Hover}else{super::Look::Off});
             }
-            icons::draw(ui.c,icon,r.inset(6.),t.glyph);
+            draw_toolbar_icon(ui,icon,r.inset(6.),t.glyph);
         }
     }
     // Panels left out (spec: ui/ui-scaling.md §1 "Toolbars scaling"): the ▶ arrow at the band's right end, in the logo's
@@ -476,10 +645,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
     if !l.logo {
         return;
     }
-    // The last placement is the pinned hint when present. Its width is
-    // already reserved with the fixed actions, outside the logo's lane.
-    let panel_count = placed.len() - usize::from(sizes.hint > 0.0);
-    let end = placed[..panel_count].iter().map(|p| p.x + p.w).fold(0.0, f32::max);
+    let end = placed.iter().map(|p| p.x + p.w).fold(0.0, f32::max);
     let radius = 26.0 * h / 81.0;
     let left = radius.max(35.0);
     let right = radius.max(43.0);
@@ -498,17 +664,20 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
     icons::logo(ui.c, lx, mid, radius, if lemon { t.toolbar_edge } else { t.toolbar_line });
 }
 
-/// A group separator at band x `x` of row `row`.
-fn separator(ui: &mut Ui, x: f32, row: usize, lemon: bool) {
+/// Center the existing separator artwork in both sizes of separator slot.
+fn separator(ui: &mut Ui, slot: Rect, lemon: bool, compact: bool) {
     let t = ui.t;
-    let top = ROW_H * row as f32;
-    if lemon {
-        ui.c.fill_rrect(Rect::new(x, top + 9.0, 2.0, 23.0), 1.0, t.toolbar_line);
-        return;
+    let cy = slot.cy();
+    if compact {
+        let w = 1.0 / ui.c.scale;
+        ui.c.fill_cell(Rect::new(slot.cx() - w / 2.0, cy - 12.5, w, 25.0), t.toolbar_line);
+    } else if lemon {
+        ui.c.fill_rrect(Rect::new(slot.cx() - 1.0, cy - 11.5, 2.0, 23.0), 1.0, t.toolbar_line);
+    } else {
+        let x = slot.cx() - 1.0;
+        ui.c.fill_rect(Rect::new(x, cy - 18.0, 1.0, 36.0), t.toolbar_line);
+        ui.c.fill_rect(Rect::new(x + 1.0, cy - 18.0, 1.0, 36.0), t.toolbar_edge.with_alpha(110));
     }
-    let (y, h) = if row == 0 { (2.0, 37.0) } else { (top + 3.0, 35.0) };
-    ui.c.fill_rect(Rect::new(x, y, 1.0, h), t.toolbar_line);
-    ui.c.fill_rect(Rect::new(x + 1.0, y, 1.0, h), t.toolbar_edge.with_alpha(110));
 }
 
 /// Paints panel `p`; false when one of its buttons did not fit (its row ends there).
@@ -517,22 +686,24 @@ fn panel(ui: &mut Ui, c: &Ctx, p: Panel) -> bool {
         Panel::CustomActions => return crate::input_bindings::toolbar(ui,c.a.r(Rect::new(1440.,6.,144.,29.)),c.fit),
         Panel::Caption => { if c.preview || c.s.vintage_2005 { caption(ui, c); } },
         Panel::Hint => hint_panel(ui, c),
+        Panel::ProjectHint => project_hint_panel(ui, c),
         Panel::Transport => transport(ui, c),
         Panel::Recording => return recording(ui, c),
         Panel::Time => time(ui, c),
         Panel::Monitor => monitor(ui, c),
-        Panel::Cpu | Panel::Ai | Panel::Update | Panel::Feedback => action_panel(ui,c,p),
+        Panel::Cpu | Panel::Ai | Panel::Update => action_panel(ui,c,p),
         Panel::Utilities => return utilities(ui, c),
         Panel::Menu => menu_bar(ui, c),
         Panel::Volume => volume(ui, c),
         Panel::Pitch => pitch(ui, c),
+        Panel::MidiActivity => midi_activity(ui, c),
         Panel::SongPos => song_pos(ui, c),
         Panel::Modes => return modes(ui, c),
         Panel::Snap => snap(ui, c),
         Panel::Pattern => pattern(ui, c),
         Panel::Windows => return window_buttons(ui, c, 0..5),
-        Panel::Tools => return window_buttons(ui, c, 5..9),
-        Panel::Space | Panel::Flex => {}
+        Panel::Tools => return window_buttons(ui, c, crate::toolbar::TOOL_SHORTCUTS),
+        Panel::Space | Panel::Flex | Panel::SeparatorSmall | Panel::SeparatorLarge => {}
     }
     true
 }
@@ -544,11 +715,12 @@ fn action_panel(ui: &mut Ui, c: &Ctx, p: Panel) {
     let r = c.a.r(Rect::new(x+3.,8.,p.width()-6.,24.));
     if p == Panel::Cpu {
         if crate::settings_file::flag("toolbar_cpu_combined",true) {
-            live_monitor(ui,s,Rect::new(r.x,r.y-5.,r.w,34.));
+            let saving=if !c.preview && compact_scope(s) {SCOPE_SAVING} else {0.};
+            live_monitor(ui,s,Rect::new(r.x,r.y-5.,r.w-saving,34.));
         } else if crate::settings_file::flag("toolbar_cpu_classic",false) {
             classic_cpu(ui,s,At{dx:r.x-crate::app::CPU_RECT.x,dy:c.a.dy});
         } else {
-            ui.c.fill_rrect(r,3.,t.sunken);
+            if t.style.neon_3036 { studio_tile(ui, r, t.sunken); } else { ui.c.fill_rrect(r,3.,t.sunken); }
             ui.hit(r,Action::CpuPanel,s.cpu.hint());
             let load=s.cpu.now.load;
             let ink=if load>=100{t.meter_clip}else if load>=75{t.meter_high}else{t.text_dim};
@@ -558,16 +730,65 @@ fn action_panel(ui: &mut Ui, c: &Ctx, p: Panel) {
     }
     let (action,label,hint) = match p {
         Panel::Ai => (Action::Ai,"AI assistant",if s.ai.enabled {"Manage or disconnect the AI assistant".to_string()} else {"Connect an AI assistant".into()}),
-        Panel::Update => {let (label,hint)=crate::updates::display(); (Action::Updates,label,if hint.is_empty(){"Check for updates".into()}else{hint})},
-        Panel::Feedback => (Action::ReportBug,"Report a bug","Report a bug in the ML Studio Discord community".into()),
+        Panel::Update => return update_button(ui, r),
         _ => return,
     };
     let hover=ui.hit(r,action,hint);
-    let face=if p==Panel::Feedback {t.accent} else if hover {t.button_hi} else {t.sunken};
+    let face=if hover {t.button_hi} else {t.sunken};
     if super::lemon(ui) {studio_tile(ui,r,face);} else {ui.c.fill_rrect(r,3.,face);}
-    let ink=if p==Panel::Feedback {t.sunken}else{t.text};
+    let ink=t.text;
     ui.c.text_clip(Font::new(12),r.x+6.,r.y+5.,r.w-12.,ink,label);
     if p==Panel::Ai && s.ai.enabled {ui.c.fill_circle(r.right()-4.,r.y+4.,2.,t.accent);}
+}
+
+/// Shared by the toolbar layouts and Settings so the action follows the same download.
+pub(super) fn update_button(ui: &mut Ui, r: Rect) {
+    use crate::updates::Phase;
+    let (phase, hint) = crate::updates::display();
+    let hover = ui.hit(r, Action::Updates, if hint.is_empty() { "Check for updates".into() } else { hint });
+    let t = ui.t;
+    let active = matches!(phase, Phase::Available | Phase::Ready(_));
+    let face = if active { t.accent } else if hover { t.button_hi } else { t.sunken };
+    let ink = if active { t.sunken } else { t.text };
+    if super::lemon(ui) { studio_tile(ui, r, face); } else { ui.c.fill_rrect(r, 3.0, face); }
+    if r.w < 46. {
+        let icon = match phase {
+            Phase::Current => Icon::Tick,
+            Phase::Failed => Icon::Info,
+            Phase::Ready(_) => Icon::Restore,
+            _ => Icon::Download,
+        };
+        icons::draw(ui.c, icon, Rect::new(r.cx() - 6., r.cy() - 7., 12., 13.), ink);
+        if let Phase::Downloading(percent) = phase {
+            let line = Rect::new(r.x + 3., r.bottom() - 3., r.w - 6., 2.);
+            ui.c.fill_cell(line, t.toolbar_line);
+            ui.c.fill_cell(Rect::new(line.x, line.y, line.w * f32::from(percent) / 100., line.h), t.accent);
+        }
+        return;
+    }
+    let (title, action) = match phase {
+        Phase::Available => ("New update available", "Click to update"),
+        Phase::Ready(_) => ("Ready to install", "Click to restart"),
+        Phase::Failed => ("Update failed", "Details / retry"),
+        Phase::Checking => ("Checking…", ""),
+        Phase::Current => ("Up to date", ""),
+        Phase::Idle | Phase::Development => ("Check for updates", ""),
+        Phase::Downloading(percent) => {
+            let track = Rect::new(r.x + 5.0, r.bottom() - 6.0, r.w - 10.0, 4.0);
+            ui.c.fill_rect(track, t.toolbar_line);
+            ui.c.fill_rect(Rect::new(track.x, track.y, track.w * f32::from(percent) / 100.0, track.h), t.accent);
+            let label = if percent == 100 { "Verifying update…".into() } else { format!("Downloading {percent}%") };
+            ui.c.text_center(Font::new(11), Rect::new(r.x, r.y, r.w, r.h - 6.0), ink, &label);
+            return;
+        }
+    };
+    if action.is_empty() {
+        ui.c.text_center(Font::new(12), r, ink, title);
+    } else {
+        let half = r.h / 2.0;
+        ui.c.text_center(Font::new(11), Rect::new(r.x, r.y, r.w, half), ink, title);
+        ui.c.text_center(Font::new(11), Rect::new(r.x, r.y + half, r.w, half), ink, action);
+    }
 }
 
 /// Caption buttons.
@@ -587,7 +808,7 @@ fn caption(ui: &mut Ui, c: &Ctx) {
             }
         }
         super::button_face(ui, r, if hov { super::Look::Hover } else { super::Look::Off });
-        icons::draw(ui.c, icon, r.inset(3.5), if hov { ui.t.tx(0xffffff) } else { t.glyph });
+        draw_toolbar_icon(ui, icon, r.inset(3.5), if hov { ui.t.tx(0xffffff) } else { t.glyph });
     }
 }
 
@@ -598,7 +819,7 @@ pub(crate) fn inline_hint(s: &State) -> bool {
 /// Keep the bar entirely below the toolbar and inside the workspace, even after
 /// reopening on a smaller screen or with different display scaling.
 pub(crate) fn clamp_hint(s: &State, mut r: Rect) -> Rect {
-    let top = super::work_y(s) + 4.0;
+    let top = super::band_h(s) + 4.0;
     let avail_w = (s.screen.0 - 8.0).max(1.0);
     let avail_h = (s.screen.1 - top - 4.0).max(1.0);
     r.w = r.w.clamp(130.0_f32.min(avail_w), avail_w);
@@ -609,7 +830,7 @@ pub(crate) fn clamp_hint(s: &State, mut r: Rect) -> Rect {
 }
 
 pub(crate) fn floating_hint_rect(s: &State) -> Option<Rect> {
-    if s.native_view.is_some() || s.toolbar.hidden || !s.toolbar.hint_bar || !shown("visible_hint") {
+    if !visible(s) || !s.toolbar.hint_bar || !shown("visible_hint") {
         return None;
     }
     s.bar.floating_hint.map(|r| clamp_hint(s, r))
@@ -642,31 +863,84 @@ fn hint_panel(ui: &mut Ui, c: &Ctx) {
     hint_content(ui, s, f, hp);
 }
 
-fn hint_content(ui: &mut Ui, s: &State, f: &FrameInfo, hp: Rect) {
+pub(super) const PROJECT_HINT_RECT: Rect =
+    Rect::new(crate::toolbar::PROJECT_HINT_X + 4.0, 3.0, crate::toolbar::PROJECT_HINT_W - 7.0, 34.0);
+
+fn project_hint_panel(ui: &mut Ui, c: &Ctx) {
+    let mut bounds = c.a.r(PROJECT_HINT_RECT);
+    bounds.w = bounds.w.min((c.fit - bounds.x - 2.0).max(0.0));
+    ui.hit(bounds, Action::DragWindow, "Project hint bar");
+    hint_background(ui, c.s, bounds);
+    let name = c.s.project_name();
+    let x = bounds.x + 7.0;
+    let width = bounds.w - 14.0;
+    scrolling_hint_line(ui, c.s, HintLine::ProjectName, Font::new(13).bold(),
+        Rect::new(x, bounds.y + 2.0, width, 16.0), ui.t.text, name.as_deref().unwrap_or("Untitled"));
+    scrolling_hint_line(ui, c.s, HintLine::ProjectHint, Font::new(12),
+        Rect::new(x, bounds.y + 18.0, width, 15.0), ui.t.text_dim, current_hint(c.s, c.f, ui.t.style.vintage_2005));
+}
+
+fn hint_scroll_allowed(s: &State) -> bool {
+    !s.bar.editing && shown(crate::toolbar::HINT_SCROLL_VISIBILITY)
+}
+
+pub(super) fn scrolling_hint_line(
+    ui: &mut Ui, s: &State, line: HintLine, font: Font, area: Rect, ink: Color, text: &str,
+) {
+    if area.is_empty() {
+        return;
+    }
+    let text = if text.contains(['\n', '\r']) {
+        Cow::Owned(text.replace(['\n', '\r'], " "))
+    } else {
+        Cow::Borrowed(text)
+    };
+    let width = ui.c.text_width(font, &text);
+    if !hint_scroll_allowed(s) || width <= area.w {
+        ui.c.text_clip(font, area.x, area.y, area.w, ink, &text);
+        return;
+    }
+
+    let cycle = width.ceil() + 24.0;
+    let offset = s.hint_scroll.borrow_mut()[line.index()]
+        .paint(&text, cycle, std::time::Instant::now());
+    ui.live(Live::HintScroll(line), area);
+    ui.c.push_clip(area);
+    for x in [area.x - offset, area.x - offset + cycle] {
+        if x < area.right() && x + width > area.x {
+            ui.c.text(font, x, area.y, ink, &text);
+        }
+    }
+    ui.c.pop_clip();
+}
+
+fn current_hint<'a>(s: &'a State, f: &'a FrameInfo, vintage: bool) -> &'a str {
+    if !f.hint.is_empty() {
+        &f.hint
+    } else {
+        s.message.as_deref().unwrap_or(if vintage { "ML STUDIO  /  2005" } else { "" })
+    }
+}
+
+fn hint_background(ui: &mut Ui, s: &State, hp: Rect) {
     let t = ui.t;
     if super::lemon(ui) && !s.vintage_2005 {
         studio_tile(ui, hp, t.toolbar.mix(t.sunken, 0.52));
     } else {
         sunken(ui, hp, t.sunken);
     }
+}
+
+fn hint_content(ui: &mut Ui, s: &State, f: &FrameInfo, hp: Rect) {
+    hint_background(ui, s, hp);
+    let t = ui.t;
     let midi = !s.vintage_2005 && shown(crate::midi_play::HINT_ACTIVITY) && hp.w >= 70.0;
     let text_width = hp.w - if midi { 37.0 } else { 10.0 };
     if midi {
         let bounds = Rect::new(hp.right() - 27.0, hp.y + 2.0, 24.0, hp.h - 4.0);
-        let level = s.midi_activity.input();
-        let light = Color::rgb(0x84d2ff);
-        let cx = bounds.cx();
-        let cy = bounds.cy() - 5.0;
-        ui.live(crate::app::Live::MidiHint, bounds);
-        if level > 0.0 {
-            ui.c.fill_circle(cx, cy, 9.0, light.with_alpha((52.0 * level) as u8));
-        }
-        ui.c.fill_circle(cx, cy, 6.0, t.sunken.mix(light, 0.40 * level));
-        ui.c.stroke_circle(cx, cy, 6.0, 1.0, t.text_dim.mix(light, level));
-        ui.c.line(cx, cy, cx + 2.4, cy - 2.9, 1.4, t.text_dim.mix(light, level));
-        ui.c.text_center(Font::new(8), Rect::new(bounds.x, cy + 6.0, bounds.w, 9.0), t.text_dim.mix(light, level), "MIDI");
+        midi_light(ui, bounds, s.midi_activity.input());
     }
-    let hint: &str = if !f.hint.is_empty() { &f.hint } else { s.message.as_deref().unwrap_or(if t.style.vintage_2005 { "ML STUDIO  /  2005" } else { "" }) };
+    let hint = current_hint(s, f, t.style.vintage_2005);
     let requested = s.bar.hint_font_size();
     let mut font=Font::new(u16::from(requested));
     if requested == 11 {
@@ -678,10 +952,18 @@ fn hint_content(ui: &mut Ui, s: &State, f: &FrameInfo, hp: Rect) {
     let line_height=ui.c.line_height(font);
     ui.c.push_clip(hp.inset(2.));
     let chars:Vec<char>=hint.chars().collect();
-    let lines=super::settings::wrap(ui,font,hint,text_width);
     let max_lines = ((hp.h - 4.0) / line_height).floor().max(1.0) as usize;
-    for (row,(start,n)) in lines.into_iter().take(max_lines).enumerate() {
-        ui.c.text_clip(font,hp.x+5.,hp.y+2.+row as f32*line_height,text_width,t.text,&chars[start..start+n].iter().collect::<String>());
+    let lines = super::settings::wrap_limited(ui, font, hint, text_width, max_lines.saturating_add(1));
+    let scroll_tail = lines.len() > max_lines && hint_scroll_allowed(s);
+    for (row, (start, n)) in lines.into_iter().take(max_lines).enumerate() {
+        let area = Rect::new(hp.x + 5.0, hp.y + 2.0 + row as f32 * line_height, text_width, line_height);
+        if scroll_tail && row + 1 == max_lines {
+            let tail: String = chars[start..].iter().collect();
+            scrolling_hint_line(ui, s, HintLine::Compact, font, area, t.text, &tail);
+        } else {
+            let line: String = chars[start..start + n].iter().collect();
+            ui.c.text_clip(font, area.x, area.y, area.w, t.text, &line);
+        }
     }
     ui.c.pop_clip();
 }
@@ -695,7 +977,14 @@ fn transport(ui: &mut Ui, c: &Ctx) {
     let (t, a, s, f) = (ui.t, c.a, c.s, c.f);
     let lemon = super::lemon(ui);
     let capsule = a.span(383.0, 483.0, 4.0, 36.0);
-    if t.style.vintage_2005 {
+    // Keep the entire transport within its standard panel, including during
+    // toolbar editing. Tempo and Tap remain anchored to the same right edge.
+    if s.fl_aero {
+        os_ui::aero::glass(ui.c, a.span(394., 449., 5., 35.), os_ui::aero::ICE, 14.);
+        os_ui::aero::glass(ui.c, a.span(479., 516., 4., 36.), os_ui::aero::ICE, 8.);
+    } else if s.graphite {
+        studio_tile(ui, a.span(383., 418., 5., 35.), t.sunken);
+    } else if t.style.vintage_2005 {
         os_ui::kit::sunken(ui.c, t, capsule, t.sunken_dark);
     } else if lemon {
         studio_tile(ui, capsule, t.toolbar.mix(t.sunken, 0.6));
@@ -708,11 +997,12 @@ fn transport(ui: &mut Ui, c: &Ctx) {
         ui.c.fill_rect(a.r(Rect::new(418.0, 6.0, 1.0, 29.0)), t.toolbar_line);
         ui.c.fill_rect(a.r(Rect::new(449.0, 6.0, 1.0, 29.0)), t.toolbar_line);
     }
-    // PAT / SONG fill the whole top / bottom half of the capsule's left section.
-    let pat = a.span(384.0, 418.0, 5.0, 20.0);
-    let song = a.span(384.0, 418.0, 20.0, 35.0);
-    ui.hit(pat, Action::PatSong(false), "Pattern mode: play the current pattern");
-    ui.hit(song, Action::PatSong(true), "Song mode: play the playlist");
+    // The span endpoints are inclusive. Split Aero mode hits between rows 19 and 20.
+    let (left, right) = if s.fl_aero { (479.,516.) } else { (384.,418.) };
+    let pat = a.span(left, right, 5.0, if s.fl_aero { 19. } else { 20. });
+    let song = a.span(left, right, 20.0, 35.0);
+    let pat_hot = ui.hit(pat, Action::PatSong(false), "Pattern mode: play the current pattern");
+    let song_hot = ui.hit(song, Action::PatSong(true), "Song mode: play the playlist");
     let mode_font = if s.vintage_2005 {
         Font::vintage(9)
     } else {
@@ -720,11 +1010,16 @@ fn transport(ui: &mut Ui, c: &Ctx) {
             .find(|&font| ui.c.text_width(font, "SONG") <= song.w - 4.0 && ui.c.line_height(font) <= song.h)
             .unwrap_or(Font::new(9))
     };
-    for (r, label, active) in [(pat, "PAT", !s.song_mode), (song, "SONG", s.song_mode)] {
+    let mode_font = if s.fl_aero { Font::new(10).bold() } else { mode_font };
+    for (r, label, active, hot) in [(pat, "PAT", !s.song_mode, pat_hot), (song, "SONG", s.song_mode, song_hot)] {
         if t.style.vintage_2005 {
             os_ui::kit::styled_surface(ui.c, t, r.inset(1.0), 0.0, t.window_border,
                 if active { t.on_top } else { t.button }, t.button,
                 os_theme::appearance::Finish::Beveled);
+        } else if s.fl_aero {
+            aero::mode(ui.c,r.inset(0.6),active,hot);
+        } else if active && s.graphite {
+            ui.c.fill_cell(r.inset(2.), t.pill);
         } else if active && lemon {
             ui.c.fill_rrect(r.inset(1.5), 3.0, t.pill);
         } else if active {
@@ -736,9 +1031,14 @@ fn transport(ui: &mut Ui, c: &Ctx) {
     }
     // Lit while playing, with a pause glyph (Play pauses); unlit with the play glyph when paused.
     let play_on = f.playing && !f.paused;
+    let (play, stop) = if s.fl_aero {
+        (a.span(383.,418.,2.,37.), a.span(419.,448.,5.,35.))
+    } else {
+        (a.span(419.,449.,5.,35.), a.span(450.,482.,5.,35.))
+    };
     for (r, icon, on, action, hint) in [
-        (a.span(419.0, 449.0, 5.0, 35.0), Icon::Play, play_on, Action::Play, "Play / pause (Space plays / stops)"),
-        (a.span(450.0, 482.0, 5.0, 35.0), Icon::Stop, false, Action::Stop, "Stop (Space)"),
+        (play, Icon::Play, play_on, Action::Play, "Play / pause (Space plays / stops)"),
+        (stop, Icon::Stop, false, Action::Stop, "Stop (Space)"),
     ] {
         let hov = ui.hit(r, action.clone(), hint);
         let on = on || ui.down(r, &action);
@@ -747,6 +1047,11 @@ fn transport(ui: &mut Ui, c: &Ctx) {
             let face = if on { t.on_top } else if hov { t.button_hi } else { t.button };
             os_ui::kit::styled_surface(ui.c, t, r.inset(1.0), 0.0, t.window_border, face, face,
                 os_theme::appearance::Finish::Beveled);
+        } else if s.fl_aero {
+            aero::transport_face(ui.c,r,icon == Icon::Play,on,hov);
+        } else if s.graphite {
+            let face = Rect::new(r.x + 2., r.y, r.w - 4., r.h);
+            studio_tile(ui, face, if on { t.pill } else if hov { t.button_hi } else { t.button });
         } else if (on || hov) && lemon {
             let seg = Rect::new(r.x + 1.0, r.y + 1.0, r.w - 2.0, r.h - 2.0);
             ui.c.fill_rrect(seg, STUDIO_RADIUS, if on { t.on_top } else { t.button_hi });
@@ -759,8 +1064,8 @@ fn transport(ui: &mut Ui, c: &Ctx) {
             }
             ui.c.pop_clip();
         }
-        let g = Rect::new(r.x + 8.0, r.y + 8.0, r.w - 16.0, r.h - 16.0);
-        let c = if on { t.on_glyph } else { t.glyph };
+        let g = r.inset(if s.fl_aero { 6. } else { 8. });
+        let c = if s.fl_aero { t.text } else if on { t.on_glyph } else { t.glyph };
         if icon == Icon::Play && s.rec.waiting {
             // Waiting for input (spec: ui/recording.md §3): three dots.
             for k in [-1.0, 0.0, 1.0] {
@@ -768,19 +1073,29 @@ fn transport(ui: &mut Ui, c: &Ctx) {
             }
         } else {
             let glyph = if icon == Icon::Play && on { Icon::Pause } else { icon };
-            draw_transport_icon(ui.c, glyph, g, c);
+            if s.graphite { draw_toolbar_icon(ui, glyph, g, c); }
+            else { draw_transport_icon(ui.c, glyph, g, c); }
         }
     }
     // Record (spec: ui/recording.md §2): armed, the whole round face fills with the record colour, a lighter rim and a
     // dark dot in the middle; disarmed, a small dimmed dot. The record colour is white under High visibility
     // (`crate::high_visibility`).
-    let rec = a.span(486.0, 513.0, 7.0, 33.0);
+    let rec = if s.fl_aero { a.span(449.,478.,5.,35.) } else { a.span(486.,513.,7.,33.) };
     let hov = ui.hit(rec, Action::Record, crate::record::hint());
     let armed = s.rec.armed;
     let down = ui.down(rec, &Action::Record);
     let dot = crate::high_visibility::record_dot(t, crate::high_visibility::on());
     let face = Rect::new(rec.cx() - 14.0, rec.cy() - 14.0, 28.0, 28.0);
-    if t.style.vintage_2005 {
+    let live = s.graphite && play_on && !s.rec.waiting && s.rec.count.is_none() && s.rec.preroll.is_none()
+        && (armed || s.rec.audio || !s.mixer.recording.live.is_empty());
+    if s.graphite {
+        if s.fl_aero {
+            aero::record(ui.c, rec, dot, armed, live, hov || down);
+        } else {
+            studio_tile(ui, a.span(486., 513., 5., 35.), if hov || down { t.button_hi } else { t.button });
+            draw_clean_record(ui, face, armed || live, live);
+        }
+    } else if t.style.vintage_2005 {
         crate::vintage::metal(ui.c,face,if hov {t.button_hi}else{t.button});
     } else if lemon {
         studio_tile(ui, face, if hov || down { t.button_hi } else { t.toolbar.mix(t.sunken, 0.6) });
@@ -789,7 +1104,7 @@ fn transport(ui: &mut Ui, c: &Ctx) {
         let bg = if hov || down { t.button_hi } else { t.button.shade(-0.12) };
         ui.c.fill_circle(rec.cx(), rec.cy(), 12.6, bg);
     }
-    if armed {
+    if !s.graphite && armed {
         let fill = if hov || down { dot.shade(0.12) } else { dot };
         ui.c.fill_circle(rec.cx(), rec.cy(), 12.0, fill);
         ui.c.stroke_circle(rec.cx(), rec.cy(), 11.4, 1.6, dot.shade(0.45));
@@ -798,7 +1113,7 @@ fn transport(ui: &mut Ui, c: &Ctx) {
         } else {
             icons::draw(ui.c, Icon::Record, face.inset(5.0), dot.shade(-0.6));
         }
-    } else {
+    } else if !s.graphite {
         let bg = if lemon { t.toolbar } else { t.button.shade(-0.12) };
         if ui.c.icon_pack() == 0 {
             ui.c.fill_circle(rec.cx(), rec.cy(), 5.6, if hov { dot } else { dot.mix(bg, 0.35) });
@@ -807,11 +1122,13 @@ fn transport(ui: &mut Ui, c: &Ctx) {
         }
     }
     // Tempo.
-    let tb = a.span(514.0, 572.0, 5.0, 35.0);
+    let tb = a.span(if s.fl_aero { 517. } else { 514. }, 572.0, 5.0, 35.0);
     ui.hit(tb, Action::Tempo, "Tempo (drag up/down: the whole number, or the decimal place the drag starts on)");
     if t.style.vintage_2005 {
         crate::vintage::recess(ui.c,tb,Color::rgb(0x779394));
-    } else if lemon {
+    } else if s.fl_aero {
+        os_ui::aero::glass(ui.c,tb,os_ui::aero::ICE,9.);
+    } else if lemon || s.graphite {
         studio_tile(ui, tb, t.time_panel);
     } else {
         ui.c.fill_rrect(tb, 5.0, ui.t.s(0x5b5f61));
@@ -820,10 +1137,84 @@ fn transport(ui: &mut Ui, c: &Ctx) {
     // Lemon displays show their digits in the brand colour.
     let digits = if t.style.vintage_2005 {Color::rgb(0x23383d)}else if lemon { t.pill } else { t.glyph };
     tempo_readout(ui, s, tb, f.tempo, digits, c.preview);
+    if !display_layout(s).has(Panel::Tools) && crate::toolbar::transport_tapper() {
+        tap_button(ui, s, a.r(Rect::new(575.0, 5.0, 23.0, 30.0)));
+    }
+}
+
+pub(super) fn tap_button(ui: &mut Ui, s: &State, rect: Rect) {
+    if !shown(crate::toolbar::TAPPER_VISIBILITY) { return; }
+    let action = Action::ToggleWin(Win::Tapper);
+    let hover = ui.hit(rect, action.clone(), "Tap tempo (Ctrl+F5)");
+    let on = window_shortcut_open(s, &action);
+    let t = ui.t;
+    let face = if on { t.pill } else if hover { t.button_hi } else { t.button };
+    if s.fl_aero {
+        os_ui::aero::glass(ui.c,rect,face,7.);
+    } else if super::lemon(ui) && !s.vintage_2005 {
+        studio_tile(ui, rect, face);
+    } else {
+        os_ui::kit::bordered(ui.c, rect, 3.0, t.window_border, face);
+    }
+    ui.c.text_center(Font::new(9).bold(), rect, if on { t.pill_text } else { t.glyph }, "TAP");
+}
+
+/// Single-weight line icons for the ML Clean toolbar. Family and per-icon choices take precedence.
+pub(super) fn draw_toolbar_icon(ui: &mut Ui, icon: Icon, r: Rect, ink: Color) {
+    let (choice, color) = ui.c.icon_override(icon as usize);
+    if (ui.t.style.ml_smooth || ui.t.style.fl_aero) && choice == 0 && ui.c.icon_pack() == 0 && matches!(icon, Icon::Play | Icon::Pause | Icon::Stop) {
+        draw_transport_icon(ui.c, icon, r, color.unwrap_or(ink));
+        return;
+    }
+    if ui.t.style.fl_aero || !ui.t.style.graphite || choice != 0 || ui.c.icon_pack() != 0 {
+        icons::draw(ui.c, icon, r, ink);
+        return;
+    }
+    use os_ui::tabler::TablerIcon;
+    use Icon::*;
+    let path = match icon {
+        Play => "M 6 3 L 21 12 L 6 21 Z",
+        Pause => "M 8 4 L 8 20 M 16 4 L 16 20",
+        Stop => "M 4 4 L 20 4 L 20 20 L 4 20 Z",
+        Playlist => "M 2 5 L 7 5 M 11 3 L 21 3 L 21 7 L 11 7 Z M 2 12 L 5 12 M 8 10 L 16 10 L 16 14 L 8 14 Z M 2 19 L 9 19 M 13 17 L 22 17 L 22 21 L 13 21 Z",
+        PianoRoll => "M 2 4 L 2 20 L 22 20 M 6 15 L 11 15 M 11 10 L 16 10 M 16 5 L 22 5",
+        ChannelRack => "M 2 5 L 5 5 M 10 5 L 13 5 M 17 5 L 22 5 M 2 12 L 5 12 M 10 12 L 16 12 M 20 12 L 22 12 M 2 19 L 7 19 M 11 19 L 13 19 M 17 19 L 22 19",
+        Mixer => "M 4 2 L 4 9 M 4 12 L 4 22 M 1.5 9 L 6.5 9 L 6.5 12 L 1.5 12 Z M 12 2 L 12 15 M 12 18 L 12 22 M 9.5 15 L 14.5 15 L 14.5 18 L 9.5 18 Z M 20 2 L 20 5 M 20 8 L 20 22 M 17.5 5 L 22.5 5 L 22.5 8 L 17.5 8 Z",
+        Browser => "M 2 5 L 9 5 L 12 8 L 22 8 L 22 19 L 2 19 Z",
+        Project => "M 5 2 L 15 2 L 20 7 L 20 22 L 5 22 Z M 14 2 L 14 8 L 20 8 M 8 13 L 16 13 M 8 17 L 13 17",
+        Plug => "M 8 2 L 8 7 M 16 2 L 16 7 M 6 7 L 18 7 L 18 12 Q 18 17 12 17 Q 6 17 6 12 Z M 12 17 L 12 22",
+        ArrowRight => "M 9 5 L 16 12 L 9 19",
+        _ => icons::default_shape(icon).d,
+    };
+    let ink = color.or(ui.c.icon_color()).map_or(ink, |c| c.with_alpha(ink.a));
+    let stroke = (r.w.min(r.h) * 0.075).clamp(1.0, 1.5);
+    ui.c.icon_stroke(&TablerIcon { filled: false, d: path }, r, ink, stroke);
+}
+
+fn draw_clean_record(ui: &mut Ui, face: Rect, armed: bool, live: bool) {
+    let (x, y) = (face.cx(), face.cy());
+    let signal = if ui.t.style.ml_smooth { ui.t.record } else { Color::rgb(0xff8078) };
+    if ui.t.style.ml_smooth && ui.c.icon_pack() == 0 && ui.c.icon_override(Icon::Record as usize).0 == 0 {
+        if armed { ui.c.stroke_circle(x, y, 7.6, 1.0, ui.t.text); }
+        ui.c.fill_circle(x, y, if live { 6.5 } else { 5.3 }, signal);
+        return;
+    }
+    let ink = if armed { signal } else if crate::high_visibility::on() { ui.t.text } else { ui.t.glyph };
+    if ui.c.icon_pack() == 0 && ui.c.icon_override(Icon::Record as usize).0 == 0 {
+        ui.c.stroke_circle(x, y, 6.5, 1.35, ink);
+        if armed {
+            ui.c.fill_circle(x, y, 3.1, signal);
+        }
+    } else {
+        icons::draw(ui.c, Icon::Record, face.inset(4.0), ink);
+    }
+    if live {
+        ui.c.fill_cell(Rect::new(x - 7.0, face.bottom() - 2.0, 14.0, 1.5), signal);
+    }
 }
 
 /// Use grayscale coverage for the small, solid default glyphs so their edges stay the color of the ink.
-fn draw_transport_icon(canvas: &mut os_ui::Canvas, icon: Icon, bounds: Rect, ink: Color) {
+pub(super) fn draw_transport_icon(canvas: &mut os_ui::Canvas, icon: Icon, bounds: Rect, ink: Color) {
     if canvas.icon_pack() != 0 || canvas.icon_override(icon as usize) != (0, None) {
         icons::draw(canvas, icon, bounds, ink);
         return;
@@ -848,10 +1239,11 @@ pub(super) fn tempo_readout(ui: &mut Ui, s: &State, rect: Rect, tempo: f64, ink:
     let tempo = if tempo.is_finite() { tempo } else { 120.0 };
     let label = format!("{tempo:.3}");
     let modern = super::lemon(ui) && !s.vintage_2005;
-    let (size, min) = if s.vintage_2005 { (11, 8) } else if modern { (18, 11) } else { (19, 11) };
+    let (size, min) = if s.ml_clear { (13, 10) } else if s.vintage_2005 { (11, 8) } else if modern { (18, 11) } else { (19, 11) };
     let font_at = |size| {
         if s.vintage_2005 { Font::vintage(size).bold() }
-        else if modern { Font::new(size) }
+        else if s.fl_aero { Font::new(size).bold() }
+        else if modern || s.ml_clear { Font::new(size) }
         else { Font::condensed(size, 6) }
     };
     let mut font = font_at(size);
@@ -905,11 +1297,13 @@ fn recording(ui: &mut Ui, c: &Ctx) -> bool {
 fn time(ui: &mut Ui, c: &Ctx) {
     let (t, a, s, f) = (ui.t, c.a, c.s, c.f);
     let lemon = super::lemon(ui);
-    let tp = a.span(745.0, 873.0, 4.0, 36.0);
-    if t.style.vintage_2005 {
+    let tp = if s.fl_aero { a.span(745.,873.,2.,38.) } else { a.span(745.,873.,4.,36.) };
+    if s.fl_aero {
+        aero::display(ui.c,tp);
+    } else if t.style.vintage_2005 {
         os_ui::kit::styled_surface(ui.c, t, tp, 1.0, t.window_border, t.time_panel, t.time_panel,
             os_theme::appearance::Finish::Recessed);
-    } else if lemon {
+    } else if lemon || s.ml_smooth {
         studio_tile(ui, tp, t.time_panel);
     } else {
         ui.c.fill_rect(tp, ui.t.s(0x212829));
@@ -926,13 +1320,42 @@ fn time(ui: &mut Ui, c: &Ctx) {
     } else { f.tick / ppq * 60.0 / s.project.tick_tempo(s.tempo.max(1.0)) };
     let (bar, step, tick) = s.clock.reading(secs, f.tick * 96.0 / ppq, sig);
     ui.c.push_clip(tp.inset(1.0));
-    let g = if lemon { t.pill } else { t.glyph };
+    let g = if s.fl_aero { os_ui::aero::WHITE } else if lemon { t.pill } else { t.glyph };
     if let Some(target)=s.rec.preroll.filter(|target|f.playing && !f.paused && f.tick<f64::from(*target)) {
         let beats=((f64::from(target)-f.tick)/f64::from(s.project.beat_ticks().max(1))).ceil().max(1.) as u32;
         ui.c.text_center(Font::light(18,8),Rect::new(tp.x,tp.y+2.,tp.w,tp.h-2.),g,&format!("PRE-ROLL {beats}"));
-    } else if let Some(c) = s.rec.count.filter(|c| c.left() > 0) {
+    } else if let Some(c) = s.rec.count.as_ref().filter(|c| c.left() > 0) {
         // A recording count-in (spec: ui/recording.md §3): the beats left.
         ui.c.text_center(Font::light(22, 8), Rect::new(tp.x, tp.y + 2.0, tp.w, tp.h - 2.0), g, &format!("REC IN {}", c.left()));
+    } else if s.ml_smooth {
+        use crate::clock::Mode;
+        let labels = match s.clock.mode {
+            Mode::Bar => ["BAR", if s.clock.beat { "BEAT" } else { "STEP" }, "TICK"],
+            Mode::Msc => ["MIN", "SEC", "CS"],
+            Mode::Smpte(_) => ["MIN", "SEC", "FRAME"],
+        };
+        let face = tp.inset(2.);
+        let width = face.w / 3.;
+        for (i, (value, label)) in [bar, step, tick].into_iter().zip(labels).enumerate() {
+            let cell = Rect::new(face.x + width * i as f32, face.y, width, face.h);
+            let digits = if i == 0 { value.to_string() } else { format!("{value:02}") };
+            let font = ui.c.fit_font(Font::new(16), &digits, width - 3.);
+            ui.c.text_center(font, Rect::new(cell.x, cell.y, width, cell.h - 9.), t.text, &digits);
+            ui.c.text_center(Font::new(8), Rect::new(cell.x, cell.bottom() - 10., width, 10.), t.text_dim, label);
+            if i != 0 { ui.c.fill_cell(Rect::new(cell.x, cell.y + 3., 1. / ui.c.scale, cell.h - 6.), t.toolbar); }
+        }
+    } else if s.fl_aero {
+        aero::clock(ui, tp, s.clock.label(), &format!("{bar:02}:{step:02}:{tick:02}"));
+    } else if s.graphite {
+        let value = format!("{bar}:{step:02}:{tick:02}");
+        let mode = Font::new(8);
+        let mode_width = ui.c.text_width(mode, s.clock.label()) + 6.;
+        let readout = Rect::new(tp.x + 3., tp.y, tp.w - mode_width - 5., tp.h);
+        let mut font = Font::new(21);
+        while font.size > 9 && ui.c.text_width(font, &value) > readout.w { font.size -= 1; }
+        ui.c.text_center(font, readout, t.text, &value);
+        let mode_box = Rect::new(readout.right(), tp.y, mode_width, tp.h);
+        ui.c.text_center(mode, mode_box, t.text_dim, s.clock.label());
     } else if t.style.vintage_2005 {
         crate::vintage::clock(ui.c, tp, bar, step, tick);
     } else {
@@ -958,7 +1381,7 @@ fn time(ui: &mut Ui, c: &Ctx) {
         ui.c.text(small, tick_x, small_y, g, &tick_s);
     }
     ui.c.pop_clip();
-    if !t.style.vintage_2005 {
+    if !t.style.vintage_2005 && !s.graphite {
         let label = s.clock.label();
         ui.c.text_right(Font::condensed(7, 3).bold(), a.x(871.0), a.y(5.0), if lemon { t.text_dim } else { t.glyph.shade(-0.1) }, label);
     }
@@ -975,7 +1398,9 @@ fn monitor(ui: &mut Ui, c: &Ctx) {
     let lemon = super::lemon(ui);
     let (fill, ink) = if lemon { (ui.t.time_panel, ui.t.pill.mix(ui.t.time_panel, 0.15)) } else { (fill, ink) };
     let scope = a.r(Rect::new(880.0, 4.0, 86.0, 33.0));
-    if lemon {
+    if ui.t.style.neon_3036 {
+        studio_tile(ui, scope, fill);
+    } else if lemon {
         os_ui::kit::lemon::well(ui.c, ui.t, scope, fill);
     } else {
         ui.c.fill_rect(scope, edge);
@@ -1010,7 +1435,9 @@ fn monitor(ui: &mut Ui, c: &Ctx) {
 
     // Right panel: two peak bars (meter range .. 0 dB), light grey fading to cream at the tip, plus the held peak.
     let peaks = a.r(Rect::new(968.0, 4.0, 77.0, 23.0));
-    if lemon {
+    if ui.t.style.neon_3036 {
+        studio_tile(ui, peaks, fill);
+    } else if lemon {
         os_ui::kit::lemon::well(ui.c, ui.t, peaks, fill);
     } else {
         ui.c.fill_rect(peaks, edge);
@@ -1057,38 +1484,58 @@ fn monitor(ui: &mut Ui, c: &Ctx) {
 fn live_monitor(ui: &mut Ui, s: &State, r: Rect) {
     let t = ui.t;
     ui.hit(r, Action::CpuPanel, s.cpu.hint());
-    if super::lemon(ui) && !s.vintage_2005 {
+    if s.fl_aero {
+        os_ui::aero::glass(ui.c,r,t.button,6.);
+    } else if super::lemon(ui) && !s.vintage_2005 {
         studio_tile(ui, r, t.sunken);
     } else {
         ui.c.fill_rrect(r, 4., t.sunken);
         ui.c.stroke_rrect(r, 4., 1., t.toolbar_line);
     }
-    let font = Font::new(11);
     let reading = &s.cpu.now;
-    ui.c.text(font, r.x + 5., r.y + 2., t.text_dim, "Audio load");
-    ui.c.text(font, r.x + 5., r.y + 17., t.text_dim, "Memory");
-    ui.c.text_right(
-        font,
-        r.x + 99.,
-        r.y + 2.,
-        t.text,
-        &format!("{}%", reading.load),
-    );
-    let memory = reading
-        .mem_mb
-        .map_or_else(|| "— MB".to_string(), |m| format!("{m} MB"));
-    ui.c.text_right(font, r.x + 99., r.y + 17., t.text, &memory);
-    if reading.dropouts > 0 {
-        ui.c.text(
-            Font::new(9),
-            r.x + 102.,
-            r.y + 4.,
-            t.meter_clip,
-            &format!("!{}", reading.dropouts.min(9999)),
+    let compact = s.fl_aero && r.w < 170.;
+    if compact {
+        // Keep load and memory visible. The full reading is in the CPU hint.
+        let line = |y| Rect::new(r.right()-59., r.y+y, 39., 15.);
+        let load = format!("{}%",reading.load.min(999));
+        let mem = reading.mem_mb.map_or_else(|| "—".into(), |mb|
+            if mb>=1000 { format!("{:.1}G",mb as f64/1024.) } else { format!("{mb}M") });
+        let ink = if reading.dropouts>0 || reading.load>=100 {t.meter_clip} else {t.text};
+        ui.c.text_center(Font::new(11).bold(),line(2.),ink,&load);
+        ui.c.text_center(Font::new(10),line(16.),t.text_dim,&mem);
+    } else {
+        let font = Font::new(11);
+        ui.c.text(font, r.x + 5., r.y + 2., t.text_dim, "Audio load");
+        ui.c.text(font, r.x + 5., r.y + 17., t.text_dim, "Memory");
+        ui.c.text_right(
+            font,
+            r.x + 99.,
+            r.y + 2.,
+            t.text,
+            &format!("{}%", reading.load),
         );
+        let memory = reading
+            .mem_mb
+            .map_or_else(|| "— MB".to_string(), |m| format!("{m} MB"));
+        ui.c.text_right(font, r.x + 99., r.y + 17., t.text, &memory);
+        if reading.dropouts > 0 {
+            ui.c.text(
+                Font::new(9),
+                r.x + 102.,
+                r.y + 4.,
+                t.meter_clip,
+                &format!("!{}", reading.dropouts.min(9999)),
+            );
+        }
     }
-    let plot = Rect::span(r.x + 128., r.right() - 21., r.y + 3., r.bottom() - 3.);
-    let grid = t.toolbar_line.with_alpha(120);
+    let plot = if compact {
+        // Put the trace beside the clock and reserve the right edge for CPU and L/R.
+        Rect::span(r.x + 2., r.right() - 61., r.y + 2., r.bottom() - 2.)
+    } else {
+        Rect::span(r.x + 128., r.right() - 21., r.y + 3., r.bottom() - 3.)
+    };
+    if s.fl_aero { aero::display(ui.c,plot.outset(2.)); }
+    let grid = t.toolbar_line.with_alpha(if s.fl_aero {45} else {120});
     for i in 0..7 {
         let x = plot.x + plot.w * i as f32 / 6.;
         ui.c.line(x, plot.y, x, plot.bottom(), 1., grid);
@@ -1098,8 +1545,12 @@ fn live_monitor(ui: &mut Ui, s: &State, r: Rect) {
     for (i, &(lo, hi)) in s.monitor.wave.iter().enumerate() {
         let x = plot.x + i as f32 * plot.w / (crate::monitor::COLS - 1) as f32;
         let y = plot.cy() - (lo + hi).clamp(-2., 2.) * plot.h * 0.25;
+        if s.fl_aero {
+            ui.c.line(x,plot.cy()-hi.clamp(-1.,1.)*plot.h*0.46,
+                x,plot.cy()-lo.clamp(-1.,1.)*plot.h*0.46,1.2,t.playhead);
+        }
         if let Some((px, py)) = last {
-            ui.c.line(px, py, x, y, 1., os_ui::Color::rgb(0x2096f3));
+            ui.c.line(px, py, x, y, 1., if s.fl_aero {t.playhead} else {os_ui::Color::rgb(0x2096f3)});
         }
         last = Some((x, y));
     }
@@ -1138,7 +1589,7 @@ fn live_monitor(ui: &mut Ui, s: &State, r: Rect) {
 fn classic_cpu(ui:&mut Ui,s:&State,a:At) {
     let t=ui.t;
     let cpu = a.r(crate::app::CPU_RECT);
-    sunken(ui, cpu, t.sunken_dark);
+    if t.style.neon_3036 { studio_tile(ui, cpu, t.sunken_dark); } else { sunken(ui, cpu, t.sunken_dark); }
     ui.hit(cpu, Action::CpuPanel, s.cpu.hint());
     let r = &s.cpu.now;
     let level = |load: u32| match load {
@@ -1186,7 +1637,7 @@ fn utilities(ui: &mut Ui, c: &Ctx) -> bool {
     let button = c.a.r(btn(1209.0, 4.0));
     if button.right() > c.fit { return false; }
     tool_button(ui, button, Icon::SaveRender, false, Action::MenuItem(0, menus::FILE_EXPORT), "Export audio... (Ctrl+R)");
-    if !c.s.bar.layout.rows.iter().flatten().any(|panel| *panel == Panel::Modes) {
+    if !display_layout(c.s).has(Panel::Modes) {
         let keyboard = c.a.r(btn(1242.0, 4.0));
         if keyboard.right() > c.fit { return false; }
         tool_button(ui, keyboard, Icon::TypingKeyboard, c.s.toggles.contains(&"typing"), Action::Typing, TYPING_HINT);
@@ -1197,9 +1648,16 @@ fn utilities(ui: &mut Ui, c: &Ctx) -> bool {
 /// Menu bar.
 fn menu_bar(ui: &mut Ui, c: &Ctx) {
     let (t, a, s) = (ui.t, c.a, c.s);
-    let mb = a.span(4.0, 296.0, 45.0, 77.0);
+    let extra=if c.preview {0.}else{menu_extra(s)};
+    let mb = a.span(4.0, 296.0+extra, 45.0, 77.0);
     let lemon = super::lemon(ui);
-    if t.style.vintage_2005 {
+    if s.graphite {
+        if s.fl_aero {
+            os_ui::aero::glass(ui.c,mb,t.menu_panel.with_alpha(151),15.);
+        } else {
+            studio_tile(ui, a.span(4., 296., 46., 76.), t.menu_panel);
+        }
+    } else if t.style.vintage_2005 {
         crate::vintage::recess(ui.c,mb,t.menu_panel);
     } else if lemon {
         studio_tile(ui, mb, t.toolbar.mix(t.menu_panel, 0.45));
@@ -1207,11 +1665,14 @@ fn menu_bar(ui: &mut Ui, c: &Ctx) {
         ui.c.fill_rect_gradient(mb, t.menu_panel.shade(-0.04), t.menu_panel.shade(0.02), 2.5);
         ui.c.stroke_rrect(mb, 2.5, 1.0, t.toolbar_line.shade(-0.1));
     }
-    if lemon && !s.vintage_2005 {
-        let (font, items) = menus::modern_bar(ui.c);
+    if (lemon || s.graphite) && !s.vintage_2005 {
+        let (font, items) = menus::bar_with_space(ui.c, crate::clean_preview::design(s).is_some(),extra);
         let english = crate::prefs::language::Language::current().english();
+        // Keep a small separation between neighbouring hover and click targets.
+        let gap = items[1].1 - items[0].2;
+        let pad = if gap < 5.99 { (gap - 0.5).max(0.) * 0.5 } else { 3. };
         for (i, (title, x0, x1)) in items.into_iter().enumerate() {
-            let r = a.r(Rect::new(x0 - 3.0, 47.0, x1 - x0 + 6.0, 29.0));
+            let r = a.r(Rect::new(x0 - pad, 47.0, x1 - x0 + 2. * pad, 29.0));
             let hovered = ui.hit(r, Action::Menu(i), title);
             let open = s.menu_open == Some(i) && !c.preview;
             if open || hovered {
@@ -1269,6 +1730,29 @@ fn vintage_slider(ui: &mut Ui, x: f32, y: f32, value: f32, mark_unity: bool) {
     os_ui::kit::styled_surface(ui.c, t, cap, 0.0, t.window_border, t.fader_handle, t.fader_handle,
         os_theme::appearance::Finish::Beveled);
     ui.c.fill_rect(Rect::new(cap.x + 2.0, cap.cy(), cap.w - 4.0, 1.0), t.record);
+}
+
+fn midi_activity(ui: &mut Ui, c: &Ctx) {
+    let (_, left, right) = Panel::MidiActivity.home();
+    let bounds = c.a.r(Rect::new((left + right) * 0.5 - 12.0, ROW_H + 6.0, 24.0, 28.0));
+    ui.hit(bounds, Action::Swallow, "MIDI input activity");
+    midi_light(ui, bounds, c.s.midi_activity.input());
+}
+
+fn midi_light(ui: &mut Ui, bounds: Rect, level: f32) {
+    let t = ui.t;
+    let light = Color::rgb(0x84d2ff);
+    let ink = t.text_dim.mix(light, level);
+    let cx = bounds.cx();
+    let cy = bounds.cy() - 5.0;
+    ui.live(Live::MidiInput, bounds);
+    if level > 0.0 {
+        ui.c.fill_circle(cx, cy, 9.0, light.with_alpha((52.0 * level) as u8));
+    }
+    ui.c.fill_circle(cx, cy, 6.0, t.sunken.mix(light, 0.40 * level));
+    ui.c.stroke_circle(cx, cy, 6.0, 1.0, ink);
+    ui.c.line(cx, cy, cx + 2.4, cy - 2.9, 1.4, ink);
+    ui.c.text_center(Font::new(8), Rect::new(bounds.x, cy + 6.0, bounds.w, 9.0), ink, "MIDI");
 }
 
 /// Main volume (project value; spec: audio/mixer.md "Main volume").
@@ -1354,13 +1838,14 @@ fn song_pos(ui: &mut Ui, c: &Ctx) {
 /// Mode buttons (spec: ui/main-window.md §3). Typing keyboard, auto scrolling (spec: ui/auto-scrolling.md), step edit
 /// (spec: ui/step-edit.md), enable groups (spec: ui/enable-groups.md) and multilink (spec: ui/remote-control.md §4)
 /// work.
-const TYPING_HINT: &str = "Typing keyboard to piano (Ctrl+T) - right-click for key and scale";
+pub(super) const TYPING_HINT: &str = "Typing keyboard to piano (Ctrl+T) - right-click for key and scale";
+pub(super) const FOLLOW_HINT: &str = "Follow playhead (right-click for scrolling mode)";
 
 fn modes(ui: &mut Ui, c: &Ctx) -> bool {
     let (a, s) = (c.a, c.s);
     for (i, (icon, hint)) in [
         (Icon::TypingKeyboard, TYPING_HINT),
-        (Icon::AutoScroll, "Follow playhead (right-click for scrolling mode)"),
+        (Icon::AutoScroll, FOLLOW_HINT),
         (Icon::StepEdit, "Step editing (Ctrl+E)"),
         (Icon::Link, "Enable groups (Shift+Alt+G)"),
         (Icon::MidiControl, "Multilink to controllers (Ctrl+J)"),
@@ -1400,7 +1885,7 @@ fn snap(ui: &mut Ui, c: &Ctx) {
     } else {
         t.tx(if on { 0x8b959c } else { 0x52585c })
     };
-    icons::draw(ui.c, Icon::Magnet, a.span(748.0, 766.0, 52.0, 70.0), magnet);
+    draw_toolbar_icon(ui, Icon::Magnet, a.span(748.0, 766.0, 52.0, 70.0), magnet);
     let snap = a.span(768.0, 830.0, 50.0, 72.0);
     let hov = ui.hit(snap, Action::GlobalSnap, crate::snap::HINT);
     if lemon {
@@ -1409,7 +1894,7 @@ fn snap(ui: &mut Ui, c: &Ctx) {
         ui.c.fill_rrect(snap, 2.0, t.sunken_dark);
     }
     // The longest labels ("1/6 step") are narrowed to fit before the arrow.
-    let label = global.label();
+    let label = &crate::detailed_grid::label(global);
     let room = snap.w - 5.0 - 14.0;
     let font = if s.vintage_2005 {Font::vintage(11)}else if ui.c.text_width(Font::new(16), label) <= room { Font::new(16) } else { Font::condensed(16, 6) };
     ui.c.text(font, snap.x + 5.0, a.y(if s.vintage_2005 {55.0}else{51.0}), t.glyph, label);
@@ -1425,19 +1910,19 @@ fn pattern(ui: &mut Ui, c: &Ctx) {
         let add = a.r(Rect::new(949.0, 46.0, 17.0, 28.0));
         let hot = ui.hit(add, Action::PatternAdd, "New pattern (find first / next empty)");
         crate::vintage::metal(ui.c, add, if hot { t.button_hi } else { t.button });
-        icons::draw(ui.c, Icon::Plus, add.inset(3.0), t.glyph);
+        draw_toolbar_icon(ui, Icon::Plus, add.inset(3.0), t.glyph);
         return;
     }
     let lemon = super::lemon(ui);
     let prev = a.span(838.0, 851.0, 47.0, 76.0);
     ui.hit(prev, Action::PatternPrev, "Pattern options"); // spec: ui/pattern-menu.md §1
-    ui.c.fill_rrect(prev, if lemon { 4.0 } else { 2.0 }, t.button);
-    icons::draw(ui.c, Icon::ArrowRight, prev.inset(2.0), t.glyph);
+    if t.style.neon_3036 || s.graphite { studio_tile(ui, prev, t.button); } else { ui.c.fill_rrect(prev, if lemon { 4.0 } else { 2.0 }, t.button); }
+    draw_toolbar_icon(ui, Icon::ArrowRight, prev.inset(2.0), t.glyph);
     let pb = a.span(855.0, 948.0, 47.0, 76.0);
     let hov = ui.hit(pb, Action::PatternNext, crate::patterns::name_of(s, s.pattern.max(1)));
     if t.style.vintage_2005 {
         crate::vintage::recess(ui.c,pb,Color::rgb(0x344c4f));
-    } else if lemon {
+    } else if lemon || s.graphite {
         studio_tile(ui, pb, if hov { t.sunken.mix(t.button_hi, 0.5) } else { t.sunken });
     } else {
         ui.c.fill_rrect(pb, 2.0, t.tempo_box.shade(if hov { 0.16 } else { 0.08 }));
@@ -1452,9 +1937,10 @@ fn pattern(ui: &mut Ui, c: &Ctx) {
     // Right-aligned before the spin arrow; a name too long for that keeps its start and is cut at the arrow, as FL
     // cuts long labels (long names were not measured here: Lemon Studio's choice).
     let pf = if t.style.vintage_2005 { Font::vintage(12).bold() }
+        else if s.graphite { menus::CLEAN_BAR_FONT }
         else if lemon { Font::new(17) }
         else { Font::condensed(21, 7) };
-    let y = if lemon { (pb.cy() - ui.c.line_height(pf) / 2.0).round() } else { a.y(49.0) };
+    let y = if lemon || s.graphite { (pb.cy() - ui.c.line_height(pf) / 2.0).round() } else { a.y(49.0) };
     let end = pb.right() - 11.0;
     if ui.c.text_width(pf, &name) <= end - (pb.x + 2.0) {
         ui.c.push_clip(pb.inset(2.0));
@@ -1465,7 +1951,7 @@ fn pattern(ui: &mut Ui, c: &Ctx) {
     }
     let add = a.span(951.0, 962.0, 50.0, 72.0);
     ui.hit(add, Action::PatternAdd, "New pattern (find first / next empty)");
-    icons::draw(ui.c, Icon::Plus, add, t.glyph);
+    draw_toolbar_icon(ui, Icon::Plus, add, t.glyph);
 }
 
 /// Window buttons `which` of the row of nine (spec: ui/toolbar-buttons.md §2; right clicks in `App::toolbar_right`):
@@ -1490,12 +1976,7 @@ fn window_buttons(ui: &mut Ui, c: &Ctx, which: Range<usize>) -> bool {
         // FL's store button is hidden: its stand-in, a repository of free and open-source plugins (spec:
         // ui/main-window.md §3), had the plugin picker's icon. It is to come back with a shop icon.
     ];
-    let legacy = crate::settings_file::flag("declutter_toolbar", false);
-    let score = (which.start == 0 && crate::notation::shortcut_shown()).then_some(9);
-    let buttons = which.clone().filter(|&i| {
-        (!legacy || ![5, 6, 8].contains(&i))
-            && (c.preview || c.s.bar.editing || shown(WINDOW_BUTTONS[i]))
-    }).chain(score);
+    let buttons = crate::toolbar::window_buttons(which.clone(), c.preview || c.s.bar.editing);
     for (slot, i) in buttons.enumerate() {
         let (icon, ref action, hint) = wins[i];
         let r = a.r(btn(973.0 + 33.0 * (which.start + slot) as f32, 45.0));
@@ -1511,7 +1992,31 @@ fn window_buttons(ui: &mut Ui, c: &Ctx, which: Range<usize>) -> bool {
                 continue;
             }
         }
-        let ink = if super::lemon(ui) && !c.s.vintage_2005 {
+        let ink = if c.s.fl_aero {
+            let tint = if hov { Color::rgb(0x74edff) } else if on { os_ui::aero::SKY } else { os_ui::aero::ICE };
+            os_ui::aero::glass(ui.c,r.inset(0.5),tint,7.);
+            if on {
+                ui.c.fill_rrect(Rect::new(r.cx()-7.,r.bottom()-4.,14.,2.),1.,os_ui::aero::lime(ui.c));
+            }
+            ui.t.text
+        } else if c.s.graphite {
+            let face = r.inset(1.0);
+            if on || hov || !c.s.toolbar.flat {
+                ui.c.fill_cell(face, if hov { ui.t.button_hi } else if on { ui.t.sunken } else { ui.t.toolbar });
+            }
+            if on {
+                ui.c.fill_cell(Rect::new(face.cx() - 8.0, face.bottom() - 2.0, 16.0, 1.5), ui.t.accent);
+            }
+            if on { ui.t.accent } else { ui.t.glyph }
+        } else if c.s.neon_3036 && on {
+            let t = ui.t;
+            let face = r.inset(1.5);
+            ui.c.fill_rrect(face, 4., t.toolbar.mix(t.accent, if hov {0.18} else {0.10}));
+            ui.c.stroke_rrect(face.inset(0.5),4.,1.,t.toolbar.mix(t.accent,0.53));
+            let y=face.bottom()-2.;
+            ui.c.line(face.cx()-3.,y,face.cx()+3.,y,1.,t.accent);
+            t.accent
+        } else if super::lemon(ui) && !c.s.vintage_2005 {
             if on || hov || !c.s.toolbar.flat {
                 studio_tile(ui, r.inset(1.0), if on { ui.t.pill } else if hov { ui.t.button_hi } else { ui.t.toolbar.mix(ui.t.button, 0.45) });
             }
@@ -1524,7 +2029,9 @@ fn window_buttons(ui: &mut Ui, c: &Ctx, which: Range<usize>) -> bool {
             ui.c.fill_rect_gradient(r.inset(2.),Color::rgb(0x87999e),Color::rgb(0x344d55),11.);
             ui.c.stroke_rrect(r.inset(4.),9.,1.,if on {ui.t.accent}else{Color::rgb(0x293f46)});
             icons::draw(ui.c,icon,Rect::new(r.x+7.,r.y+8.,16.,16.),if on || hov {ui.t.accent}else{Color::rgb(0xc3d7d0)});
-        } else {icons::draw(ui.c, icon, Rect::new(r.x + 5.0, r.y + 6.5, 20.0, 20.0), ink);}
+        } else if !c.s.fl_aero || !aero::shortcut(ui.c, icon, r) {
+            draw_toolbar_icon(ui, icon, Rect::new(r.x + 5.0, r.y + 6.5, 20.0, 20.0), ink);
+        }
     }
     // FL's news panel (x 1304..1470, with its separator) is left out: it suggested an online service Lemon Studio
     // does not have. A tips panel may take its place (spec: ui/main-window.md §3).
@@ -1543,7 +2050,7 @@ fn item_frame(ui: &mut Ui, l: &crate::toolbar::Layout, p: &Placed) {
     let r = p.rect(l);
     let name = p.panel.name();
     ui.hit(r, Action::Bar(BarHit::Item(p.row, p.idx)), format!("{name} - drag to move it, onto the palette to take it off"));
-    if p.panel.repeats() {
+    if p.panel.repeats() && !p.panel.separator() {
         space_picture(ui, r.inset(3.0), p.panel);
     }
     frame(ui, r.inset(1.0));
@@ -1601,6 +2108,7 @@ pub struct PaletteLayout {
 /// A tile's picture width.
 fn tile_w(t: Tile) -> f32 {
     match t {
+        Tile::Panel(p) if p.separator() => 114.0,
         Tile::Panel(p) => p.width().max(64.0),
         Tile::Logo => 92.0,
     }
@@ -1650,6 +2158,12 @@ pub fn paint_palette(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
         ui.c.fill_rrect(r, 3.0, t.toolbar);
         ui.c.push_clip(r);
         match tile {
+            Tile::Panel(pn) if pn.separator() => {
+                let separator_width = pn.width();
+                let slot = Rect::new(r.cx() - separator_width / 2.0, r.y + 1.0, separator_width, r.h - 2.0);
+                ui.c.stroke_rrect(slot, 2.0, 1.0, t.toolbar_edge);
+                separator(ui, slot, super::lemon(ui), crate::clean_preview::design(s).is_some());
+            }
             Tile::Panel(pn) if pn.repeats() => space_picture(ui, r.inset(4.0), pn),
             Tile::Panel(pn) => {
                 let (row, x0, x1) = pn.home();
@@ -1664,12 +2178,17 @@ pub fn paint_palette(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
         }
         ui.c.pop_clip();
         let label = Rect::new(r.x - GAP / 2.0, r.bottom() + 2.0, r.w + GAP, LABEL_H - 2.0);
-        if placed_already(s, tile) {
+        if placed_already(s, tile) && !tile.hidden_by_visibility() {
             ui.veil(r.outset(1.0), bg);
             ui.hit(r, Action::Bar(BarHit::Palette), format!("{name} is on the toolbar"));
             ui.c.text_center(Font::new(12), label, t.text_dim.mix(bg, 0.5), name);
         } else {
-            let hov = ui.hit(r, Action::Bar(BarHit::Tile(tile)), format!("{name} - drag onto the toolbar"));
+            let hint = if placed_already(s, tile) {
+                format!("{name} is hidden. Drag to show and place it.")
+            } else {
+                format!("{name} - drag onto the toolbar")
+            };
+            let hov = ui.hit(r, Action::Bar(BarHit::Tile(tile)), hint);
             frame(ui, r.outset(1.0));
             ui.c.text_center(Font::new(12), label, if hov { t.text } else { t.text_dim }, name);
         }
@@ -1709,7 +2228,7 @@ fn ghost(ui: &mut Ui, s: &State, d: &crate::toolbar::BarDrag, p: &PaletteLayout,
     let l = &s.bar.layout;
     let (name, w, h) = match d.moving {
         Moving::Item(r, i) => match l.rows.get(r).and_then(|row| row.get(i)) {
-            Some(&pn) => (pn.name(), pn.width().max(40.0), ROW_H),
+            Some(&pn) => (pn.name(), pn.slot(s.vintage_2005, true, l.has(Panel::Modes), l.has(Panel::Tools)).0.max(40.0), ROW_H),
             None => return,
         },
         Moving::Tile(tile @ Tile::Panel(pn)) => (pn.name(), tile_w(tile), ROW_H),
@@ -1721,17 +2240,20 @@ fn ghost(ui: &mut Ui, s: &State, d: &crate::toolbar::BarDrag, p: &PaletteLayout,
     ui.c.fill_rrect(r, 4.0, t.pill.with_alpha(50));
     ui.c.stroke_rrect(r, 4.0, 1.5, t.pill);
     ui.c.text_center(Font::new(13), r, t.text, name);
-    let to = crate::toolbar::drop_at(&s.bar, width, d, (mx, my), (p.rect.y, p.rect.bottom()));
+    let content = s.toolbar_content_width.get();
+    let to = crate::toolbar::drop_at(&s.bar, content, d, (mx, my), (p.rect.y, p.rect.bottom()), s.vintage_2005);
     let Target::Insert { row, idx } = to else { return };
     if matches!(d.moving, Moving::Row(_) | Moving::Logo | Moving::Tile(Tile::Logo)) {
         return;
     }
-    let skip = match d.moving {
-        Moving::Item(r, i) => Some((r, i)),
-        _ => None,
-    };
-    let others: Vec<Placed> = place(l, width, true).into_iter().filter(|q| q.row == row && Some((q.row, q.idx)) != skip).collect();
-    let x = others.get(idx).map_or_else(|| others.last().map_or(crate::toolbar::GRIP_W, |q| q.x + q.w), |q| q.x);
+    let skip = d.source_item(l);
+    let mut right = crate::toolbar::GRIP_W;
+    for panel in placements(s, width).into_iter().filter(|q| q.row == row && Some((row, q.idx)) != skip) {
+        let slot = panel.idx - usize::from(skip.is_some_and(|(r, i)| r == row && i < panel.idx));
+        if slot >= idx { right = panel.x; break; }
+        right = panel.x + panel.w;
+    }
+    let x = right.min(content - 1.0);
     let (top, bottom) = l.row_span(row);
     ui.c.fill_rect(Rect::new(x - 1.0, top + 2.0, 2.0, bottom - top - 4.0), t.pill);
 }
@@ -1787,6 +2309,163 @@ mod tests {
         app.paint(c, None);
     }
 
+    #[test]
+    fn main_menu_title_sizes_and_spacing() {
+        use crate::vintage::Featured;
+        use crate::prefs::{INTERFACE_LANGUAGE, set_choice};
+        use crate::views::{band_k, menus};
+        // Exercise click-to-switch. In hover mode moving to the next title
+        // opens it first, so a subsequent click would close it again.
+        crate::prefs::set_check(&crate::prefs::HOVER_MENUS, false);
+        let mut app = App::new(None);
+        // Test profiles start on Classic. Match the regular app's Standard skin.
+        app.set_design(os_theme::Design::Lemon, false);
+        app.state.startup_layout_pending = false;
+        app.state.show_browser = false;
+        app.state.z.clear();
+        for aero in [false, true] {
+            app.set_featured(if aero { Featured::FlAero } else { Featured::Standard }, false);
+            for (width, scale) in [(1080., 1.), (1280., 1.), (1360., 1.25), (1440., 1.), (1600., 1.5), (1920., 2.)] {
+                let mut c = Canvas::new((width * scale) as u32, (480. * scale) as u32, scale).unwrap();
+                app.paint(&mut c, None);
+                let k = band_k(&app.state);
+                let extra = super::menu_extra(&app.state);
+                let old = c.rescale(scale * k);
+                let (font, titles) = menus::bar_with_space(&mut c, aero, extra);
+                eprintln!("Aero={aero} width={width} scale={scale} toolbar={k} extra={extra} font={} height={}",
+                    font.size, c.line_height(font));
+                for (i, (name, left, right)) in titles.into_iter().enumerate() {
+                    let r = hit(&app, &Action::Menu(i));
+                    assert!(c.text_width(font, name) <= right - left + 0.01);
+                    assert!(r.w + 0.01 >= (right - left) * k, "{name} at {scale}x: {r:?}, {left}..{right}");
+                    if i > 0 { assert!(hit(&app, &Action::Menu(i - 1)).right() <= r.x + 0.01); }
+                }
+                let last = hit(&app, &Action::Menu(7));
+                let play = hit(&app, &Action::Play);
+                if play.y < last.bottom() { assert!(last.right() < play.x); }
+                for i in 1..INTERFACE_LANGUAGE.choices.len() {
+                    set_choice(&INTERFACE_LANGUAGE, i);
+                    let (_, localized) = menus::bar_with_space(&mut c, aero, extra);
+                    assert!(localized.windows(2).all(|p| p[0].2 + 4.4 <= p[1].1));
+                    assert!(localized[7].2 <= 291.01 + extra);
+                }
+                set_choice(&INTERFACE_LANGUAGE, 0);
+                c.unscale(old);
+                if width == 1440. {
+                    let old = c.rescale(1.);
+                    let (compact, _) = menus::bar_with_space(&mut c, aero, 0.);
+                    assert!(compact.size >= if aero { 12 } else { 15 });
+                    c.unscale(old);
+                    for i in 0..8 {
+                        let r = hit(&app, &Action::Menu(i));
+                        click(&mut app, &mut c, r.cx(), r.cy());
+                        assert_eq!(app.state.menu_open, Some(i));
+                        let popup = app.state.playlist.popup.as_ref().unwrap();
+                        assert_eq!((popup.x, popup.y), (r.x, r.bottom()));
+                    }
+                    app.state.menu_open = None;
+                    app.state.playlist.popup = None;
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn ml_clean_toolbar_draws_blue_states_and_docks_the_hint() {
+        let mut app = App::new(None);
+        app.state.graphite = true;
+        app.state.toolbar.hint_bar = true;
+        app.state.bar.layout = crate::toolbar::Layout::single_row();
+        app.state.z = vec![Win::Playlist, Win::PianoRoll, Win::ChannelRack];
+        let mut c = Canvas::new(1920, 1080, 1.25).unwrap();
+        app.paint(&mut c, None);
+        let automation = hit(&app, &Action::AutomationCapture);
+        click(&mut app, &mut c, automation.cx(), automation.cy());
+        assert!(app.state.params.capture_armed);
+
+        let blue = os_theme::design::lemon::MAIN;
+        for flat in [false, true] {
+            app.state.toolbar.flat = flat;
+            app.paint(&mut c, None);
+            for action in [
+                Action::ToggleWin(Win::Playlist), Action::ToggleWin(Win::PianoRoll),
+                Action::ToggleWin(Win::ChannelRack), Action::AutomationCapture,
+            ] {
+                let r = hit(&app, &action).inset(2.0);
+                let mut blue_pixels = 0;
+                for y in (r.y * c.scale).ceil() as u32..(r.bottom() * c.scale).floor() as u32 {
+                    for x in (r.x * c.scale).ceil() as u32..(r.right() * c.scale).floor() as u32 {
+                        let p = c.pixmap.pixel(x, y).unwrap();
+                        let (r, g, b) = (p.red(), p.green(), p.blue());
+                        blue_pixels += usize::from(r == blue.r && g == blue.g && b == blue.b);
+                        assert!(!(r > 140 && b.saturating_sub(g) > 20 && r.saturating_sub(g) > 20), "{action:?}: pink pixel");
+                    }
+                }
+                assert!(blue_pixels > 0, "{action:?}: no blue pixels in flat={flat}");
+            }
+        }
+
+        let hint = |app: &App| app.hits.iter().find(|h| h.hint == "Hint bar").map(|h| h.rect);
+        assert!(hint(&app).is_some());
+        app.toolbar_switch(super::Switch::FloatHint);
+        app.paint(&mut c, None);
+        assert!(hint(&app).is_none());
+        let floating = super::floating_hint_rect(&app.state).unwrap();
+        app.mouse_move(floating.cx(), floating.cy());
+        app.mouse_down_right();
+        app.mouse_up();
+        app.paint(&mut c, None);
+        let item = app.state.playlist.popup.as_ref().unwrap().items.iter()
+            .position(|i| i.label == "Dock hint bar").unwrap();
+        let dock = hit(&app, &Action::PlPopup(item));
+        click(&mut app, &mut c, dock.cx(), dock.cy());
+        assert!(app.state.bar.floating_hint.is_none());
+        assert!(hint(&app).is_some_and(|r| r.bottom() <= super::super::band_h(&app.state)));
+        assert!(crate::toolbar::Bar::load().floating_hint.is_none());
+        app.toolbar_switch(super::Switch::HintBar);
+        app.paint(&mut c, None);
+        assert!(hint(&app).is_none());
+    }
+
+    #[test]
+    fn clean_record_face_distinguishes_armed_waiting_and_recording() {
+        let mut app = App::new(None);
+        app.state.graphite = true;
+        app.state.bar.layout = crate::toolbar::Layout::single_row();
+        let mut canvas = Canvas::new(1920, 900, 1.25).unwrap();
+        let mut check = |app: &mut App, armed, live| {
+            app.paint(&mut canvas, None);
+            let r = hit(app, &Action::Record);
+            let red = |dy: f32| {
+                let x = (r.cx() * canvas.scale) as u32;
+                let y = ((r.cy() + dy * r.h / 26.0) * canvas.scale) as u32;
+                let p = canvas.pixmap.pixel(x, y).unwrap();
+                (p.red(), p.green(), p.blue()) == (255, 128, 120)
+            };
+            assert_eq!(red(0.), armed);
+            assert_eq!(red(12.8), live);
+            r
+        };
+        app.state.rec.armed = false;
+        let target = check(&mut app, false, false);
+        app.state.rec.armed = true;
+        assert_eq!(check(&mut app, true, false), target);
+        use crate::app::Shown;
+        app.show_playback(Shown { playing: true, ..Shown::default() });
+        app.state.rec.waiting = true;
+        check(&mut app, true, false);
+        app.state.rec.waiting = false;
+        app.state.rec.preroll = Some(192);
+        check(&mut app, true, false);
+        app.state.rec.preroll = None;
+        assert_eq!(check(&mut app, true, true), target);
+        app.show_playback(Shown { playing: true, paused: true, ..Shown::default() });
+        check(&mut app, true, false);
+        app.show_playback(Shown::default());
+        app.state.rec.armed = true;
+        check(&mut app, true, false);
+    }
+
     fn twice(r: Rect) -> Rect {
         Rect::new(r.x * 2.0, r.y * 2.0, r.w * 2.0, r.h * 2.0)
     }
@@ -1803,7 +2482,7 @@ mod tests {
         app.paint(&mut c, None);
         assert_eq!(choice(&TOOLBARS_SCALING), "Main");
         assert_eq!((crate::views::band_h(&app.state), app.state.work_rect().y), (83.0, 83.0));
-        let (clock, tab) = (hit(&app, &Action::Clock), hit(&app, &Action::BrowserTab(0)));
+        let (clock, tab) = (hit(&app, &Action::Clock), hit(&app, &Action::BrowserMenu));
         assert_eq!(app.state.win_rect(Win::Playlist).y, 83.0, "docked under the band");
 
         app.open_settings(crate::views::settings::GENERAL);
@@ -1830,7 +2509,7 @@ mod tests {
         assert_eq!(hit(&app, &Action::Clock), twice(clock));
         let drag = app.hits.iter().find(|h| h.action == Action::DragWindow).map(|h| h.rect);
         assert_eq!(drag, Some(Rect::new(0.0, 0.0, 4600.0, 162.0)));
-        assert_eq!(hit(&app, &Action::BrowserTab(0)), Rect { y: tab.y + 83.0, ..tab });
+        assert_eq!(hit(&app, &Action::BrowserMenu), Rect { y: tab.y + 83.0, ..tab });
         assert_eq!(app.state.win_rect(Win::Playlist).y, 166.0, "docked under the band");
         // A floating window keeps its distance to the band when the band shrinks back.
         app.state.wins[0].maxed = false;
@@ -1911,13 +2590,14 @@ mod tests {
                 app.paint(&mut canvas, None);
                 let hint = app.hits.iter().find(|h| h.hint == "Hint bar").unwrap().rect;
                 let minimize = hit(&app, &Action::Minimize);
-                assert!(hint.right() <= minimize.x);
+                assert!(hint.intersect(&minimize).is_empty(), "{design:?} at {scale}: {hint:?}, {minimize:?}");
                 if scale <= 1.5 {
                     assert!(has(&app, &about), "{design:?} at {scale}");
                 }
                 if has(&app, &about) {
                     let logo = hit(&app, &about);
-                    assert!(logo.right() <= hint.x && logo.right() <= minimize.x);
+                    assert!(logo.intersect(&hint).is_empty() && logo.intersect(&minimize).is_empty(),
+                        "{design:?} at {scale}: {logo:?}, {hint:?}, {minimize:?}");
                 }
             }
         }
@@ -1945,8 +2625,9 @@ mod tests {
                     "window control covered at width {width}, scale {scale}");
             }
             let hint = app.hits.iter().find(|h| h.hint == "Hint bar").unwrap().rect;
-            let report = hit(&app, &Action::ReportBug);
-            assert!(hint.x >= report.right() && hint.right() <= hit(&app, &Action::Minimize).x);
+            let update = hit(&app, &Action::Updates);
+            assert!(hint.intersect(&update).is_empty() && hint.right() <= hit(&app, &Action::Minimize).x);
+            assert!(!app.hits.iter().any(|h| h.hint.contains("Report a bug")));
             assert!(!has(&app, &Action::MenuItem(super::menus::OPTIONS_MENU, super::menus::OPT_INFO)));
             let mut last_right = 0.0;
             for win in windows {

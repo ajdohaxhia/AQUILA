@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use os_model::{target, ChannelKind, ClipSource, Note, Project, Rgb};
 
-use crate::app::{App, State, Win};
+use crate::app::{Action, App, State, Win};
 use crate::knobs::KnobId;
 use crate::playlist::{Cmd, Mark, PItem, Popup};
 
@@ -614,11 +614,21 @@ pub fn join_group(s: &mut State, r: usize, name: &str) {
     autosize(s);
 }
 
-/// Assign only ungrouped clip channels. Existing custom groups and channel order stay intact.
-pub(crate) fn organize_clips(s: &mut State) {
-    for (kind, name) in [(ChannelKind::AudioClip, "Audio"), (ChannelKind::Automation, "Automation")] {
+/// File ungrouped channels by type. Existing groups and channel order stay intact.
+pub(crate) fn organize_channels(s: &mut State) {
+    fn category(channel: &os_model::Channel) -> Option<&'static str> {
+        match channel.kind {
+            ChannelKind::Plugin | ChannelKind::Layer => Some("Instruments"),
+            ChannelKind::AudioClip => Some("Audio"),
+            ChannelKind::Sampler if channel.sample_path.is_some() => Some("Audio"),
+            ChannelKind::Automation => Some("Automation"),
+            _ => None,
+        }
+    }
+
+    for name in ["Instruments", "Audio", "Automation"] {
         let rows: Vec<_> = s.project.channels.iter().enumerate()
-            .filter(|(r,c)| c.kind == kind && !s.rack.groups.iter().any(|g|g.members.contains(r)))
+            .filter(|(r,c)| category(c) == Some(name) && !s.rack.groups.iter().any(|g|g.members.contains(r)))
             .map(|(r,_)|r).collect();
         if rows.is_empty() { continue; }
         let g = s.rack.groups.iter().position(|g|g.name == name).unwrap_or_else(|| {
@@ -630,7 +640,7 @@ pub(crate) fn organize_clips(s: &mut State) {
 }
 
 pub(crate) fn focus_channel(s: &mut State, row: usize) {
-    organize_clips(s);
+    organize_channels(s);
     if !crate::settings_file::flag("rack_auto_filter",true) || in_filter(s,row) { return; }
     s.rack.filter = s.rack.groups.iter().position(|g|g.members.contains(&row)).map_or(Filter::Unsorted,Filter::Group);
     s.rack_scroll=0.;
@@ -650,12 +660,9 @@ pub(crate) fn focus_source(s: &mut State, source: os_model::ClipSource) {
     }
 }
 
-/// New instruments follow the selected custom group, never an audio/automation group.
-pub(crate) fn added_instrument(s: &mut State, row: usize) {
-    if let Filter::Group(g)=s.rack.filter {
-        if let Some(g)=s.rack.groups.get_mut(g).filter(|g|g.name!="Audio"&&g.name!="Automation") { g.members.insert(row); }
-    }
-    focus_channel(s,row);
+/// Keep newly added channels in view after filing them by type.
+pub(crate) fn added_channel(s: &mut State, row: usize) {
+    focus_channel(s, row);
     autosize(s);
 }
 
@@ -681,6 +688,7 @@ fn seed() -> u64 {
 pub fn random_color(s: &mut State, r: usize, salt: u64) {
     if let Some(c) = s.project.channels.get_mut(r) {
         c.color = Some(crate::patterns::random_color(seed() ^ salt.wrapping_mul(0x9e37_79b9)));
+        crate::rename::remember_color(c.color.unwrap());
     }
 }
 
@@ -861,6 +869,8 @@ pub fn set_graph_open(s: &mut State, open: bool) {
     }
 }
 
+pub(crate) const SELECTION_SLOT_VISIBILITY: &str = "visible_rack-selection-slot";
+
 pub(crate) const STEP_GRID_VISIBILITY: &str = "visible_rack-steps";
 
 pub(crate) fn show_steps() -> bool {
@@ -877,7 +887,7 @@ pub(crate) fn set_window_size(s: &mut State, width: f32, height: f32) {
 
 /// Apply Auto resize after the shown rows changed.
 pub fn autosize(s: &mut State) {
-    organize_clips(s);
+    organize_channels(s);
     if s.rack.auto_resize==AutoResize::Min && s.screen.1>0. {
         let work=s.work_rect();
         let fit=(crate::views::rack::height_overhead(s)+crate::views::rack::rows_h(s).max(crate::views::rack::row_pitch(s))).min((work.h-4.).max(crate::views::rack::min_h(s)));
@@ -886,6 +896,23 @@ pub fn autosize(s: &mut State) {
     if let Some(h) = auto_height(s) {
         s.rack_size.1 = h.max(crate::views::rack::min_h(s));
         s.rack_scroll=crate::views::rack::scroll(s);
+    }
+}
+
+/// Start fitting the new project's rows after restoring its layout and filter.
+pub(crate) fn size_for_project(s: &mut State, saved_rack: bool) {
+    if s.native_view.is_none() {
+        // ZIP extraction can finish after the first paint. Keep an already fitted
+        // rack anchored at its saved position even if the toolbar now sits higher.
+        if saved_rack && s.rack.auto_resize == AutoResize::Min
+            && s.rack_pos.1 >= crate::views::workspace_layout_y(s)
+            && auto_height(s).is_some_and(|h| (h - s.rack_size.1).abs() < 0.01)
+        {
+            organize_channels(s);
+        } else {
+            autosize(s);
+        }
+        s.rack.observed_channels = Some(s.project.channels.len());
     }
 }
 
@@ -927,6 +954,15 @@ pub fn remap_project(p: &mut Project, map: &[Option<usize>]) {
             }
         }
     }
+    let slots:std::collections::BTreeSet<_>=p.mixer.iter().flat_map(|t|t.slots.iter().enumerate().filter_map(move |(k,s)|s.as_ref().map(|_|(t.index,k as u8)))).collect();
+    os_model::midi_patch::remap(&mut p.midi_links, |o|match o {
+        os_model::modulation::Owner::Channel(id)=>idx.get(&id).copied().map(os_model::modulation::Owner::Channel),
+        os_model::modulation::Owner::Effect(t,k)=>slots.contains(&(t,k)).then_some(o),
+    });
+    p.plugin_modulation.retain_mut(|p|match p.owner {
+        os_model::modulation::Owner::Channel(id)=>idx.get(&id).map(|id|p.owner=os_model::modulation::Owner::Channel(*id)).is_some(),
+        os_model::modulation::Owner::Effect(t,k)=>slots.contains(&(t,k)),
+    });
     p.mpe.channels.retain_mut(|v|map.get(usize::from(v.0)).copied().flatten().map(|id|v.0=id as u16).is_some());
     p.audio_edits.retain_mut(|d|idx.get(&d.channel).map(|ch|d.channel=*ch).is_some());
     p.clip_fx_channels=p.clip_fx_channels.iter().filter_map(|c|idx.get(c).copied()).collect();
@@ -938,6 +974,7 @@ pub fn remap_project(p: &mut Project, map: &[Option<usize>]) {
         .into_iter()
         .map(|(n, mut c)| {
             c.index = n as u16;
+            c.misc.note_destination = c.misc.note_destination.and_then(|id| idx.get(&id).copied());
             c.layer_children = c.layer_children.iter().filter_map(|k| idx.get(k).copied()).collect();
             c
         })
@@ -962,12 +999,18 @@ pub fn remap_project(p: &mut Project, map: &[Option<usize>]) {
         });
         true
     });
+    let remap_clip_source = |source: &mut ClipSource| match *source {
+        ClipSource::Channel(ch) => idx.get(&ch).map(|&m| *source = ClipSource::Channel(m)).is_some(),
+        ClipSource::Pattern(_) => true,
+    };
     for arr in &mut p.arrangements {
-        arr.clips.retain_mut(|c| match c.source {
-            ClipSource::Channel(ch) => idx.get(&ch).map(|&m| c.source = ClipSource::Channel(m)).is_some(),
-            ClipSource::Pattern(_) => true,
-        });
+        for clips in std::iter::once(&mut arr.clips)
+            .chain(arr.tracks.iter_mut().filter_map(|track| track.frozen.as_mut()))
+        {
+            clips.retain_mut(|clip| remap_clip_source(&mut clip.source));
+        }
     }
+    p.clip_picker_order.retain_mut(remap_clip_source);
     // Initial values: a place below 0x2000 is a channel's index (spec: flp/layouts.md "Mixer places").
     p.peak_links.retain_mut(|l|{let hi=(l.target>>16)as u16;hi>=0x2000 || idx.get(&hi).map(|&n|l.target=u32::from(n)<<16|(l.target&0xFFFF)).is_some()});
     p.init_controls.retain_mut(|c| {
@@ -1058,6 +1101,9 @@ pub fn clone_rows(app: &mut App, rows: &[usize]) {
     if rows.is_empty() {
         return;
     }
+    let owners=rows.iter().flat_map(|&r|os_model::instrument_stack(&app.state.project,r)).map(|r|os_model::modulation::Owner::Channel(app.state.project.channels[r].index));
+    if !crate::plugin_modulation::copies_fit(&app.state.project,owners){app.state.message=Some(crate::plugin_modulation::CAPACITY_MESSAGE.into());return;}
+    let mut undo=crate::history::Rows::now(&app.state,false,Vec::new(),Vec::new());
     let mut order = Vec::new();
     let mut sources = Vec::new();
     let mut roots=Vec::new();
@@ -1091,7 +1137,14 @@ pub fn clone_rows(app: &mut App, rows: &[usize]) {
             }
         }
     }
+    for &(to,from) in &sources {
+        let id=app.state.project.channels[from].index;
+        crate::plugin_modulation::clone_owner(&mut app.state.project,os_model::modulation::Owner::Channel(id),os_model::modulation::Owner::Channel(to as u16));
+    }
     let states: Vec<_> = sources.iter().map(|&(row,src)| (row,app.plugin_copy(src))).collect();
+    undo.gone=order.iter().enumerate().filter_map(|(i,&r)|(r>=n).then_some(i)).collect();
+    undo.back=states.iter().filter_map(|(old,st)|Some((order.iter().position(|r|r==old)?,st.as_ref()?.0,st.as_ref()?.1.clone()))).collect();
+    crate::history::record(&mut app.state,"Clone channel",crate::history::Snap::Rows(Box::new(undo)));
     reorder(app, &order);
     let new_rows: Vec<usize> = order.iter().enumerate().filter(|(_, o)| roots.contains(o)).map(|(i, _)| i).collect();
     for (old, st) in states {
@@ -1134,6 +1187,7 @@ fn clone_complete(app: &mut App, row: usize) -> Option<String> {
             rows.push(i);
         }
     }
+    if !crate::plugin_modulation::copies_fit(p,rows.iter().map(|&r|os_model::modulation::Owner::Channel(p.channels[r].index))){return Some(crate::plugin_modulation::CAPACITY_MESSAGE.into());}
     let start = p.channels.len();
     if start + rows.len() >= 0x4000 {
         return Some("Channel limit reached".into());
@@ -1346,7 +1400,7 @@ fn clone_complete(app: &mut App, row: usize) -> Option<String> {
         ]),
     );
     s.project.channels.extend(channels);
-    for (&from,&to) in &map {crate::vocal::clone_source(s,from,to);}
+    for (&from,&to) in &map {crate::vocal::clone_source(s,from,to);crate::plugin_modulation::clone_owner(&mut s.project,os_model::modulation::Owner::Channel(from),os_model::modulation::Owner::Channel(to));}
     s.project.patterns.extend(patterns);
     s.project.automations.extend(automations);
     s.project.init_controls.extend(init);
@@ -1415,17 +1469,50 @@ pub fn ask_purge(s: &mut State) -> Option<String> {
 /// (`history::delete_channels`).
 pub fn delete_rows(app: &mut App, rows: &[usize]) {
     let n = app.state.project.channels.len();
-    let gone: Vec<usize> = rows.iter().copied().filter(|&r| r < n).collect();
+    let mut gone: Vec<usize> = rows.iter().copied().filter(|&r| r < n).collect();
+    gone.sort_unstable();
+    gone.dedup();
+    if gone.is_empty() {
+        return;
+    }
+    if gone.len() == n {
+        app.state.message = Some("A project keeps at least one channel".into());
+        app.invalidate();
+        return;
+    }
+    let count = gone.len();
+    let first = gone[0];
+    let order: Vec<_> = (0..n).filter(|r| gone.binary_search(r).is_err()).collect();
     let back = gone.iter().filter_map(|&r| app.plugin_copy(r).map(|(i, blob)| (r, i, blob))).collect();
-    crate::history::delete_channels(&mut app.state, gone, back);
-    let order: Vec<usize> = (0..n).filter(|r| !rows.contains(r)).collect();
-    let first = rows.iter().copied().min().unwrap_or(0);
+    let mut inserts = Vec::new();
+    if app.audio_rec.is_none() && !app.state.rec.recording() && app.state.mixer.recording.live.is_empty() {
+        for &row in &gone {
+            let channel = &app.state.project.channels[row];
+            let track = channel.mixer_track;
+            if crate::mixer::deletable_instrument_insert(&app.state, track, channel.index) {
+                inserts.push(track);
+            }
+        }
+    }
+    if !inserts.is_empty() {
+        app.mixer_tick();
+        app.params_tick();
+        app.store_builtin_states();
+        if crate::project_plugins::store_hosted(&mut app.state.project, &app.plugins).is_err() {
+            inserts.clear();
+        }
+    }
+    let mixer = (!inserts.is_empty()).then(|| Box::new(crate::mixer::DeleteSnapshot::now(&app.state)));
+    crate::history::delete_channels_and_inserts(&mut app.state, gone, back, mixer);
     reorder(app, &order);
+    if !inserts.is_empty() {
+        let _ = crate::mixer::delete_instrument_inserts(app, inserts);
+    }
     let s = &mut app.state;
     let r = first.min(s.project.channels.len().saturating_sub(1));
     s.rack.select_only(r);
     s.selected_channel = r;
-    s.message = Some(if rows.len() == 1 { "Deleted the channel".into() } else { format!("Deleted {} channels", rows.len()) });
+    s.message = Some(if count == 1 { "Deleted the channel".into() } else { format!("Deleted {count} channels") });
 }
 
 /// Move the selected channels one row up (`dir` -1) or down (+1).
@@ -1512,6 +1599,12 @@ pub fn box_accept(s: &mut State, b: RBox, text: &str) {
     let text = text.trim();
     match b {
         RBox::Channel(r) => {
+            if let Some(c) = s.project.channels.get(r) {
+                let name = (!text.is_empty()).then(|| text.to_string());
+                if c.name != name {
+                    crate::history::record(s, "Rename channel", crate::history::Snap::SourceName(os_model::ClipSource::Channel(c.index), c.name.clone()));
+                }
+            }
             if let Some(c) = s.project.channels.get_mut(r) {
                 c.name = (!text.is_empty()).then(|| text.to_string());
             }
@@ -1548,9 +1641,13 @@ pub fn open_box(s: &mut State, b: RBox, at: (f32, f32)) {
 /// Commands of the rack's popup menus.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RCmd {
+    LoopStarter,
+    LoopStarterGenre(usize),
+    LoopStarterAction(crate::loop_starter::Command),
     FitSample(usize,crate::loop_fit::Fit),
     CutSelf(usize),
     PitchFollow(usize),
+    PlaybackDelay(usize),
     Consolidate(usize),
     BounceWet(usize),
     // Channel menu (§18), on a row.
@@ -1558,6 +1655,7 @@ pub enum RCmd {
     Graph(usize),
     GraphTab(Tab),
     Rename(usize),
+    ApplyLinkedName(usize),
     ChangeColor(usize),
     RandomColor(usize),
     LoadSample(usize),
@@ -1584,6 +1682,8 @@ pub enum RCmd {
     MixerReset(usize),
     RouteSelected(usize, bool),
     AssignFree(usize),
+    SplitOutputs(usize),
+    NoteDestination(usize, Option<u16>),
     // Display filter (§21).
     SetFilter(Filter),
     AutoFilter,
@@ -1624,11 +1724,19 @@ pub enum RCmd {
     AlignLeft(bool),
     ShowMixer,
     ShowSteps,
+    Detach,
     Colorful,
 }
 
 fn it(label: impl Into<std::borrow::Cow<'static, str>>, c: RCmd) -> PItem {
     PItem::new(label, Cmd::Rack(c))
+}
+
+pub(crate) fn loop_starter_menu(x: f32, y: f32, genre: Option<usize>) -> Popup {
+    let items = crate::loop_starter::GENRES.iter().enumerate().map(|(i, &label)| {
+        it(label, RCmd::LoopStarterGenre(i)).mark(Mark::Radio(genre == Some(i)))
+    }).collect();
+    Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() }
 }
 
 /// Options menu (title ▸, §17).
@@ -1684,6 +1792,7 @@ pub(crate) fn default_options_menu(s: &State, x: f32, y: f32) -> Popup {
             PItem::sub(crate::views::menus::CLIPS_SEL_LABEL,stretch_items(false)),
         ]),
         PItem::sep(),
+        it(if s.native_detached.contains(&Win::ChannelRack) { "Dock Channel Rack" } else { "Detach Channel Rack" }, RCmd::Detach),
         PItem::sub("View",vec![
             it("Show step grid",RCmd::ShowSteps).mark(Mark::Check(show_steps())),
             off(it("Zip selected",RCmd::ZipSel).key("Alt+Z"),none),
@@ -1703,6 +1812,9 @@ pub(crate) fn default_options_menu(s: &State, x: f32, y: f32) -> Popup {
     ];
     if crate::workspace_visibility::shown(crate::patterns::SPLIT_VISIBILITY) {
         items.insert(1, PItem::new("Split by channel", Cmd::Pattern(crate::patterns::Cmd::SplitByChannel)));
+    }
+    if crate::workspace_visibility::shown(crate::loop_starter::VISIBILITY) {
+        items.insert(1, it("Loop Starter", RCmd::LoopStarter));
     }
     Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() }
 }
@@ -1802,6 +1914,73 @@ pub fn empty_menu(s: &State, x: f32, y: f32) -> Popup {
 }
 
 /// Channel actions first, with pattern editing grouped in the second column.
+pub(crate) const LINKED_NAME_VISIBILITY: &str = "visible_rack-apply-linked-name";
+
+fn apply_linked_name(app: &mut App, row: usize) -> Option<String> {
+    use crate::{dialog::{Kind, spans}, history::{self, Snap}, mixer};
+    if !crate::workspace_visibility::shown(LINKED_NAME_VISIBILITY) { return None; }
+    let s = &app.state;
+    let channel = s.project.channels.get(row)?;
+    let source = channel.index;
+    let insert = channel.mixer_track;
+    let name = channel_name(s, row);
+    if insert != 0 {
+        let mut sharing = s.project.channels.iter().enumerate()
+            .filter(|(_, other)| other.mixer_track == insert && other.index != source);
+        if let Some((other, _)) = sharing.next() {
+            let other = channel_name(s, other);
+            let extra = if sharing.next().is_some() { " and other channels" } else { "" };
+            app.tell(Kind::Info, "Apply channel name to linked tracks", spans(&[
+                &format!("{name} and {other}{extra} share Mixer insert {insert}. Its name has not changed."),
+            ]));
+            return None;
+        }
+    }
+    if s.rack.locked.contains(&row) || mixer::locked(s, insert) {
+        return Some("Unlock the channel and its Mixer insert before renaming.".into());
+    }
+    let lanes: Vec<_> = s.project.instrument_lanes.iter()
+        .filter(|link| link.0 == source)
+        .filter_map(|&(_, arrangement, row, _)| {
+            let track = s.project.arrangements.iter().find(|a| a.number == arrangement)?.tracks.get(usize::from(row))?;
+            Some((arrangement, row, track))
+        }).collect();
+    if lanes.iter().any(|&(arr, row, track)| track.locked || track.frozen.is_some()
+        || s.project.instrument_lanes.iter().any(|link| link.1 == arr && link.2 == row && link.0 != source))
+    {
+        app.tell(Kind::Info, "Apply channel name to linked tracks", spans(&[
+            "A linked Playlist track is shared, locked, or frozen. Its name has not changed.",
+        ]));
+        return None;
+    }
+    let renaming: Vec<_> = lanes.into_iter().filter_map(|(arr, row, t)|
+        (t.name.as_deref() != Some(&name)).then_some((arr, row))).collect();
+    let mixer_name = (insert > 0).then(|| mixer::track(s, insert)).flatten()
+        .filter(|m| m.name.as_deref() != Some(&name)).map(|m| m.name.clone());
+    if renaming.is_empty() && mixer_name.is_none() { return None; }
+    let s = &mut app.state;
+    let mut prior = Vec::new();
+    if !renaming.is_empty() {
+        prior.push(Snap::PatternArrangements(s.project.arrangements.clone()));
+    }
+    let change_mixer = mixer_name.is_some();
+    if let Some(old) = mixer_name { prior.push(Snap::TrackName(insert, old)); }
+    history::record(s, "Apply channel name to linked tracks", Snap::Several(prior));
+    if change_mixer && let Some(track) = mixer::track_mut(s, insert) {
+        track.name = Some(name.clone());
+    }
+    for (arr, row) in renaming {
+        if let Some(target) = s.project.arrangements.iter_mut().find(|a| a.number == arr)
+            .and_then(|a| a.tracks.get_mut(usize::from(row)))
+        {
+            target.name = Some(name.clone());
+        }
+    }
+    crate::attached_mixer::clear(s);
+    app.invalidate();
+    Some(format!("Applied {name} to the linked tracks."))
+}
+
 pub fn channel_menu(s: &State, r: usize, x: f32, y: f32) -> Popup {
     crate::menu_layout::Menu::RackChannel.popup(default_channel_menu(s, r, x, y, false))
 }
@@ -1818,6 +1997,12 @@ pub(crate) fn default_channel_menu(s: &State, r: usize, x: f32, y: f32, catalog:
         it("Follow global pitch", RCmd::PitchFollow(r)).mark(Mark::Check(channel.is_some_and(|c| c.misc.main_pitch))),
         PItem::sep(),
     ];
+    if !catalog && channel.is_some_and(crate::midi_out_instrument::is) && crate::midi_out_instrument::visible() {
+        items.insert(1, PItem::sub("Edit MIDI", crate::midi_out_instrument::shortcuts(s, r)));
+    }
+    if crate::workspace_visibility::shown("visible_rack-playback-delay") {
+        items.push(it("Channel playback delay (ms)...", RCmd::PlaybackDelay(r)));
+    }
     if sampler {
         let misc=channel.map(|c| c.misc).unwrap_or_default();
         items.extend([
@@ -1826,6 +2011,13 @@ pub(crate) fn default_channel_menu(s: &State, r: usize, x: f32, y: f32, catalog:
             it("Cut itself",RCmd::CutSelf(r)).mark(Mark::Check(misc.cut!=0 && misc.cut==misc.cut_by)),
             PItem::sep(),
         ]);
+        if !catalog && crate::loop_starter::can_cycle(s, r) {
+            use crate::loop_starter::Command;
+            items.push(PItem::sub("Loop Starter", vec![
+                it("Previous loop", RCmd::LoopStarterAction(Command::Cycle(r, false))),
+                it("Next loop", RCmd::LoopStarterAction(Command::Cycle(r, true))),
+            ]));
+        }
     }
     items.extend([
         PItem::sub("Insert instrument", crate::plugin_menu::items(s, Target::Gen(Some(r)), true)),
@@ -1838,7 +2030,13 @@ pub(crate) fn default_channel_menu(s: &State, r: usize, x: f32, y: f32, catalog:
         items.extend(stack);
     }
     items.extend(crate::rack_controls::routing_items(s, r));
+    if let Some(item)=crate::channel_icons::menu(s,crate::channel_icons::Target::Channel(r)){items.push(item);}
     let paste = it("Paste", RCmd::Paste(r));
+    let delete = if !catalog && s.rack.sel.contains(&r) && s.rack.sel.len() > 1 {
+        RCmd::DeleteSel
+    } else {
+        RCmd::Delete(r)
+    };
     items.extend([
         PItem::sep(),
         PItem::sub("Pattern editing", vec![
@@ -1867,8 +2065,14 @@ pub(crate) fn default_channel_menu(s: &State, r: usize, x: f32, y: f32, catalog:
         PItem::sep(),
         it("Clone", RCmd::Clone(r)),
         it("Clone (Complete)", RCmd::CloneComplete(r)),
-        it("Delete...", RCmd::Delete(r)).key("D"),
+        it("Delete...", delete).key("D"),
     ]);
+    if crate::workspace_visibility::shown(LINKED_NAME_VISIBILITY)
+        && s.project.channels.get(r).is_some_and(|ch| ch.kind == os_model::ChannelKind::Plugin || ch.kind.is_sampler())
+        && let Some(i) = items.iter().position(|item| item.cmd == Cmd::Rack(RCmd::Rename(r)))
+    {
+        items.insert(i + 1, it("Apply channel name to linked tracks", RCmd::ApplyLinkedName(r)));
+    }
     Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() }
 }
 
@@ -1916,6 +2120,9 @@ fn value_groups(s: &State, knob: Option<KnobId>, auto: Option<(u32, String, f64)
 pub fn knob_menu(s: &State, k: KnobId, auto: Option<(u32, String, f64)>, x: f32, y: f32) -> Popup {
     let mut items = vec![it("Reset", RCmd::Reset(k))];
     items.extend(value_groups(s, Some(k), auto));
+    if k == KnobId::Swing {
+        crate::detailed_grid::Control::channel_swing_presets(s, &mut items);
+    }
     Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() }
 }
 
@@ -2062,6 +2269,7 @@ pub fn sample_chosen(app: &mut App, r: usize, p: std::path::PathBuf) {
         ch.sample_path = Some(path.clone());
     }
     s.sample_loads.push((r, path));
+    added_channel(s, r);
     s.piano.dirty = true;
 }
 
@@ -2070,7 +2278,20 @@ pub fn run(app: &mut App, c: RCmd) -> Option<String> {
     let mouse = app.mouse;
     let sel: Vec<usize> = app.state.rack.sel.iter().copied().collect();
     match c {
+        RCmd::LoopStarter => {
+            crate::loop_starter::open_genres(app);
+            return None;
+        }
+        RCmd::LoopStarterGenre(genre) => {
+            crate::loop_starter::select_genre(app, genre);
+            return None;
+        }
+        RCmd::LoopStarterAction(command) => {
+            crate::loop_starter::command(app, command);
+            return None;
+        }
         RCmd::RouteSelected(row, spread) => { crate::route_picker::open_rack(app, row, spread); return None; }
+        RCmd::ApplyLinkedName(r) => return apply_linked_name(app, r),
         RCmd::BounceWet(r) => { app.bounce_channel(r,true); return None; }
         RCmd::Consolidate(r) => { app.consolidate_channel(r); return None; }
         RCmd::CloneComplete(r) => return clone_complete(app,r),
@@ -2082,7 +2303,7 @@ pub fn run(app: &mut App, c: RCmd) -> Option<String> {
             // Starts in the folder of the channel's sample, when it has one.
             let dir = app.state.project.channels.get(r).and_then(|c| c.sample_path.as_deref()).map(crate::plugins::resolve_sample).map(std::path::PathBuf::from);
             let dlg = crate::filedlg::FileDlg::new(crate::filedlg::Mode::Open, "Load sample", "audio", crate::dialog::Then::RackSample(r))
-                .filter("Audio", &["wav", "mp3", "flac", "ogg", "aif", "aiff", "wv", "rx2", "rex", "rcy"])
+                .filter("Audio", crate::views::browser::file_filter::AUDIO_EXTENSIONS)
                 .start(dir.as_deref().and_then(std::path::Path::parent));
             app.file_dialog(dlg);
         }
@@ -2100,7 +2321,13 @@ pub fn run(app: &mut App, c: RCmd) -> Option<String> {
     }
     let s = &mut app.state;
     let msg = match c {
-        RCmd::RouteSelected(..) | RCmd::FitSample(..) | RCmd::Consolidate(_) | RCmd::BounceWet(_) => None,
+        RCmd::LoopStarter | RCmd::LoopStarterGenre(_) | RCmd::LoopStarterAction(_) | RCmd::RouteSelected(..) | RCmd::FitSample(..) | RCmd::Consolidate(_) | RCmd::BounceWet(_) | RCmd::ApplyLinkedName(_) => None,
+        RCmd::PlaybackDelay(row) => {
+            if s.project.channels.get(row).is_some() {
+                crate::playlist::start_edit(s, crate::playlist::EditTarget::PlaybackDelay(row), mouse);
+            }
+            None
+        }
         RCmd::PitchFollow(r) => {crate::rack_controls::toggle_follow(app,r);None}
         RCmd::GraphTab(tab) => {
             s.rack.graph_tab = tab;
@@ -2121,7 +2348,7 @@ pub fn run(app: &mut App, c: RCmd) -> Option<String> {
             let at = box_at_row(s, r, mouse);
             open_box(s, RBox::Channel(r), at);
             if let Some(b) = s.pat_ui.name_box.as_mut() {
-                b.palette = true;
+                b.palette = true; b.live_color = true;
             }
             None
         }
@@ -2209,6 +2436,25 @@ pub fn run(app: &mut App, c: RCmd) -> Option<String> {
             None
         }
         // spec: ui/mixer-track-commands.md §1
+        RCmd::NoteDestination(row, destination) => {
+            let source = s.project.channels.get(row)?;
+            let previous = source.misc.note_destination;
+            if destination == previous { return None; }
+            if destination.is_some_and(|id| !s.project.can_send_plugin_notes(source.index, id)) {
+                return Some("Choose an instrument outside this note routing chain.".into());
+            }
+            crate::history::record(s, "Route plug-in notes", crate::history::Snap::NoteDestination(row, previous));
+            s.project.channels[row].misc.note_destination = destination;
+            s.piano.dirty = true;
+            None
+        }
+        RCmd::SplitOutputs(row) => {
+            let previous = s.project.channels.get(row)?.misc.split_outputs;
+            crate::history::record(s, "Split instrument outputs", crate::history::Snap::SplitOutputs(row, previous));
+            s.project.channels[row].misc.split_outputs = !previous;
+            s.piano.dirty = true;
+            None
+        }
         RCmd::AssignFree(r) => crate::mixer::route_free(s, &[r]),
         RCmd::AssignFreeSel => crate::mixer::route_free(s, &sel),
         RCmd::SelectMixerTracks => {
@@ -2335,6 +2581,10 @@ pub fn run(app: &mut App, c: RCmd) -> Option<String> {
             relayout(s, |s| s.rack.show_mixer = !s.rack.show_mixer);
             None
         }
+        RCmd::Detach => {
+            app.act(Action::DetachWin(Win::ChannelRack));
+            None
+        }
         RCmd::ShowSteps => {
             crate::workspace_visibility::toggle(STEP_GRID_VISIBILITY);
             autosize(s);
@@ -2382,7 +2632,16 @@ pub fn open_fill(s: &mut State, r: usize) {
 /// The project as the transport plays it: in loop mode, channels with their own loop length repeat their first
 /// steps across the pattern (polyrhythms).
 pub fn play_project(s: &State) -> Project {
-    let mut p = s.project.clone();
+    play_project_with(s,s.project.clone())
+}
+
+/// Apply live rack loops and mixer audition settings to a provisional Playlist take.
+pub(crate) fn play_project_with(s:&State,mut p:Project)->Project {
+    crate::arranger::chord_chart::apply_to_playback(&mut p);
+    for ch in &mut p.channels {
+        os_flp::wrapper::set_generator_level(ch);
+    }
+    if let Some(a)=p.arrangement_mut(){a.include_arranger_clips();}
     for m in &mut p.mixer { m.enabled = crate::mixer::audible(s, m.index); }
     // An ARA source has its own timing/pitch edits. Sampler transforms must not change the
     // engine's source window calculations behind the ARA renderer's back.
@@ -2472,6 +2731,8 @@ pub fn key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> 
     let focus = s.selected_channel;
     let letter = |c: &str, l: &str| c.eq_ignore_ascii_case(l);
     let cmd = match key {
+        Key::Named(NamedKey::F2) if !ctrl && !alt && !shift
+            && s.playlist.rename_focus != crate::playlist::RenameFocus::Pattern => RCmd::Rename(focus),
         Key::Named(NamedKey::ArrowUp) if alt => RCmd::MoveSel(-1),
         Key::Named(NamedKey::ArrowDown) if alt => RCmd::MoveSel(1),
         Key::Named(k @ (NamedKey::ArrowUp | NamedKey::ArrowDown)) if !ctrl => {
@@ -2483,6 +2744,7 @@ pub fn key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> 
                 (None, _) => 0,
             };
             if let Some(&r) = rows.get(next) {
+                s.playlist.rename_focus = crate::playlist::RenameFocus::Clips;
                 s.rack.select_only(r);
                 app.focus_channel(r);
             }
@@ -2498,7 +2760,12 @@ pub fn key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> 
             let j = if *k == NamedKey::PageUp { (i + all.len() - 1) % all.len() } else { (i + 1) % all.len() };
             RCmd::SetFilter(all[j])
         }
-        Key::Named(NamedKey::Delete) if !ctrl => RCmd::DeleteSel,
+        Key::Named(NamedKey::Delete) if !ctrl => {
+            if app.repeat {
+                return true;
+            }
+            RCmd::DeleteSel
+        }
         Key::Named(NamedKey::Escape) => {
             s.hide(Win::ChannelRack);
             app.invalidate();
@@ -2680,7 +2947,6 @@ pub fn from_model(s: &mut State) {
         rack.groups.push(Group { name: name.clone(), members });
     }
     rack.filter = match p.current_group.map(|g| g as usize) {
-        None if p.groups.is_empty() => Filter::Unsorted,
         None => Filter::All,
         Some(g) => match file_to_ui.get(g) {
             Some(Some(u)) => Filter::Group(*u),
@@ -2690,7 +2956,10 @@ pub fn from_model(s: &mut State) {
     };
     read_loops(s);
     s.rack.pattern_seen=Some(s.pattern);
-    organize_clips(s);
+    organize_channels(s);
+    if s.rack.filter == Filter::Unsorted && shown(s).is_empty() {
+        s.rack.filter = Filter::All;
+    }
 }
 
 fn read_loops(s:&mut State) {
@@ -2716,7 +2985,7 @@ fn read_loops(s:&mut State) {
 
 /// Writes the rack state into the project before a save (the inverse of [`from_model`]).
 pub fn to_model(s: &mut State) {
-    organize_clips(s);
+    organize_channels(s);
     let rack = &s.rack;
     let p = &mut s.project;
     // Groups in file order: the user groups, with "Unsorted" where the file had it (else last, like FL's Alt+G).
@@ -2805,6 +3074,35 @@ mod tests {
     }
 
     #[test]
+    fn new_channels_join_their_type_from_the_instrument_picker_and_sample_drop() {
+        let mut app = App::new(None);
+        app.plugins = crate::plugins::Plugins::builtins();
+        let plugin = app.plugins.available.iter()
+            .position(|item| item.desc.name == crate::osc3::LEMON_TRIO).unwrap();
+        app.state.rack.groups = vec![Group { name: "Custom".into(), members: [0].into() }];
+        app.state.rack.filter = Filter::Group(0);
+        crate::plugin_menu::add_generator(&mut app, plugin, None);
+        let instrument = app.state.selected_channel;
+        assert!(app.state.rack.groups.iter().any(|g| g.name == "Instruments" && g.members.contains(&instrument)));
+        assert_eq!(app.state.rack.groups[0].members, [0].into());
+        assert!(in_filter(&app.state, instrument));
+
+        app.sample_to_channel("rack-category-test.wav".into(), None);
+        let sample = app.state.selected_channel;
+        assert_eq!(app.state.project.channels[sample].kind, ChannelKind::Sampler);
+        assert!(app.state.rack.groups.iter().any(|g| g.name == "Audio" && g.members.contains(&sample)));
+        assert!(in_filter(&app.state, sample));
+        let s = &mut app.state;
+        to_model(s);
+        let groups = s.project.groups.clone();
+        let ids = (s.project.channels[instrument].rack.group, s.project.channels[sample].rack.group);
+        from_model(s);
+        to_model(s);
+        assert_eq!(s.project.groups, groups);
+        assert_eq!((s.project.channels[instrument].rack.group, s.project.channels[sample].rack.group), ids);
+    }
+
+    #[test]
     fn automatic_clip_groups_preserve_custom_groups_and_roundtrip() {
         let mut app=App::new(None);let s=&mut app.state;
         s.project=crate::app::test_project();
@@ -2812,7 +3110,7 @@ mod tests {
         s.project.channels[2].kind=ChannelKind::Automation;
         s.rack.groups=vec![Group{name:"My drums".into(),members:[0].into()}];
         s.rack.filter=Filter::Group(0);
-        organize_clips(s);
+        organize_channels(s);
         assert_eq!(s.rack.filter,Filter::Group(0));
         assert!(s.rack.groups[0].members.contains(&0));
         assert!(s.rack.groups.iter().any(|g|g.name=="Audio"&&g.members.contains(&1)));
@@ -2845,7 +3143,9 @@ mod tests {
         let ch=app.state.project.channels[0].index;
         crate::playlist::arr_mut(&mut app.state).clips=vec![os_model::Clip::new(0,384,0,os_model::ClipSource::Channel(ch))];
         let clip=crate::playlist::clip_menu(&app.state,0,0.,0.);
-        assert!(clip.items.len()<=20);
+        // Headers and separators are presentation, not menu commands.
+        let actions = clip.items.iter().filter(|item| !item.head && !item.sep && !item.col);
+        assert!(actions.count() <= 20, "keep the top-level command list compact");
         for cmd in [Cmd::ClipEffects(0),Cmd::ClipRoute(0),Cmd::SeparateStems(0),Cmd::AraMenu(0),Cmd::Warp(0),Cmd::ClipDelete(0)] {
             assert!(contains(&clip.items,&cmd));
         }

@@ -21,6 +21,17 @@ pub struct Chord {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ArrangerChord {
+    pub tick: u32,
+    pub length: u32,
+    pub symbol: String,
+}
+
+impl ArrangerChord {
+    pub fn end(&self) -> u32 { self.tick.saturating_add(self.length) }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Video {
     pub path: String,
     pub start: f64,
@@ -30,9 +41,22 @@ pub struct Video {
     pub source_in: f64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_duration: Option<f64>,
+    #[serde(default)]
+    pub audio: bool,
+    #[serde(default, skip_serializing_if = "is_zero_db")]
+    pub audio_db: i8,
 }
 
+fn is_zero_db(db: &i8) -> bool { *db == 0 }
+
 impl Video {
+    pub const MIN_AUDIO_DB: i8 = -60;
+    pub const MAX_AUDIO_DB: i8 = 12;
+
+    pub fn audio_gain(&self) -> f32 {
+        10.0_f32.powf(f32::from(self.audio_db.clamp(Self::MIN_AUDIO_DB, Self::MAX_AUDIO_DB)) * 0.05)
+    }
+
     pub fn end(&self) -> f64 {
         self.start + self.duration
     }
@@ -113,11 +137,58 @@ impl VisualStyle {
     }
 }
 
+/// A named, half-open range on one Playlist arrangement.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Region {
+    pub start: u32,
+    pub end: u32,
+    pub name: String,
+    pub color: u32,
+}
+
+/// A painted copy belongs to a reusable template and still plays through its ordinary clips.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CompoundMember {
+    pub template: u32,
+    pub instance: u32,
+    pub slot: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CompoundClip {
+    pub id: u32,
+    pub name: String,
+    /// Placements with coordinates relative to the template's origin.
+    pub clips: Vec<(u32, crate::Clip)>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Timeline {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub regions: Vec<Region>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub compounds: Vec<CompoundClip>,
     pub tempo: Vec<TempoPoint>,
     pub chords: Vec<Chord>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arranger: Option<String>,
+    /// Player placements kept inside Arranger. The Playlist edits only ordinary placements.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub arranger_clips: Vec<crate::Clip>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub arranger_chords: Vec<ArrangerChord>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arranger_drafts: Option<String>,
+    /// None keeps the playback behavior of projects saved before this option.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub arranger_playback: Option<bool>,
+    /// Channels created only in the transient Song playback project.
+    #[serde(skip)]
+    pub arranger_playback_channels: Vec<u16>,
+    /// Instrument sequencers driven by the active arrangement's pattern clips.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sequence_channels: Vec<u16>,
     #[serde(
         alias = "video",
         deserialize_with = "deserialize_videos",
@@ -130,6 +201,20 @@ pub struct Timeline {
 
 impl Timeline {
     pub fn rescale(&mut self, from: u16, to: u16) {
+        for compound in &mut self.compounds {
+            for (_, clip) in &mut compound.clips { clip.rescale(from, to); }
+        }
+        for r in &mut self.regions {
+            r.start = crate::rescale_tick(r.start, from, to);
+            r.end = crate::rescale_tick(r.end, from, to).max(r.start.saturating_add(1));
+        }
+        self.normalize_regions();
+        for clip in &mut self.arranger_clips { clip.rescale(from, to); }
+        for chord in &mut self.arranger_chords {
+            let end = crate::rescale_tick(chord.end(), from, to);
+            chord.tick = crate::rescale_tick(chord.tick, from, to);
+            chord.length = end.saturating_sub(chord.tick).max(1);
+        }
         for point in &mut self.tempo {
             point.tick = crate::rescale_tick(point.tick, from, to);
         }
@@ -145,7 +230,21 @@ impl Timeline {
         self.normalize();
     }
 
+    fn normalize_regions(&mut self) {
+        self.regions.sort_by_key(|r| r.start);
+        let mut end = 0;
+        self.regions.retain_mut(|r| {
+            r.start = r.start.max(end);
+            if r.end <= r.start { return false; }
+            end = r.end;
+            true
+        });
+    }
+
     pub fn normalize(&mut self) {
+        self.normalize_regions();
+        self.arranger_chords.retain(|c| c.end() > c.tick && !c.symbol.trim().is_empty());
+        self.arranger_chords.sort_by_key(|c| c.tick);
         self.tempo.retain(|p| (MIN_BPM..=MAX_BPM).contains(&p.bpm));
         for point in &mut self.tempo {
             point.ramp_end = point
@@ -189,6 +288,9 @@ impl Timeline {
                 && (0.001..=86400.0).contains(&v.source_length())
                 && (0.0..=v.source_length() + 1e-9 - v.duration).contains(&v.source_in)
         });
+        for video in &mut self.videos {
+            video.audio_db = video.audio_db.clamp(Video::MIN_AUDIO_DB, Video::MAX_AUDIO_DB);
+        }
         self.videos.sort_by(|a, b| a.start.total_cmp(&b.start));
     }
 }

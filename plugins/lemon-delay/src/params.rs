@@ -206,6 +206,16 @@ fn number(k: usize, v: i32, sync: bool, filter: i32) -> Option<f64> {
     })
 }
 
+pub(crate) fn note_fraction(time: i32) -> String {
+    let ticks = dsp::sync_steps(dsp::norm(dsp::TIME, time));
+    let mut gcd = ticks;
+    let mut remainder = 768;
+    while remainder != 0 {
+        (gcd, remainder) = (remainder, gcd % remainder);
+    }
+    format!("{}/{}", ticks / gcd, 768 / gcd)
+}
+
 /// A setting's value text (spec §3). `sync` and `filter` are the shown tempo sync and filter mode.
 pub fn value_text(k: usize, v: i32, sync: bool, filter: i32) -> String {
     let x = dsp::norm(k, v);
@@ -242,6 +252,12 @@ pub fn parse_text(k: usize, s: &str, sync: bool, filter: i32) -> Option<i32> {
         Text::OnOff => return named(&["off", "on"]),
         Text::RateRed | Text::Bits if s.starts_with("max") => return Some(max),
         Text::Time if sync => {
+            if let Some((num, den)) = s.split_once('/') {
+                let num: f64 = num.trim().parse().ok()?;
+                let den: f64 = den.trim().parse().ok()?;
+                if !num.is_finite() || !den.is_finite() || den <= 0.0 { return None; }
+                return Some((num / den * 768.0).round().clamp(min as f64, max as f64) as i32);
+            }
             if let Some((a, b)) = s.split_once(':') {
                 let (a, b): (i32, i32) = (a.trim().parse().ok()?, b.trim().parse().ok()?);
                 return Some((a * 48 + b).clamp(min, max));

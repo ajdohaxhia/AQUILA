@@ -9,8 +9,11 @@ from cryptography.hazmat.primitives.serialization import load_pem_private_key, E
 
 root = Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(root/"packaging"))
+sys.path.insert(0,str(root/"packaging/workflow"))
 from private_build import require_public_binary
 from maintenance_release import is_maintenance_build
+from product_version import display_version
+import windows_signing
 parser = argparse.ArgumentParser()
 parser.add_argument('--binary', type=Path)
 parser.add_argument('--output', required=True, type=Path)
@@ -28,8 +31,9 @@ if args.notes is None:
     section=next((s for s in history['sections'] if str(version) in s['title']),None)
     if section is None:raise SystemExit('Missing release changelog entry')
     args.notes=(section['title']+' — '+' '.join(section['changes'][:2]))[:3000]
-exe = args.binary or root/'target/release/lemonstudio.exe'
+exe = args.binary or root/'target/release/ml-studio.exe'
 require_public_binary(exe)
+signing = windows_signing.read_settings(version)
 tools = json.loads((root/'packaging/visualizer/video-tools.json').read_text(encoding='utf-8'))
 worker = Path(os.environ.get('LEMON_VISUALIZER_WORKER', ''))
 source = Path(os.environ.get('LEMON_VISUALIZER_SOURCE', ''))
@@ -49,25 +53,31 @@ key = load_pem_private_key(args.key.read_bytes(),None)
 public = key.public_key().public_bytes(Encoding.Raw,PublicFormat.Raw).hex()
 if public != (root/'crates/os-app/src/update-public-key.hex').read_text().strip():
     raise SystemExit('Signing key does not match the compiled public key.')
+# The hosting directory name is private server configuration. Current
+# installers and current update clients use the branded public URL and names.
 site = out/'lemon-studio'
-release = site/'updates'/str(version)
+feed = site/'updates/windows-x64'
+release = feed/str(version)
 release.mkdir(parents=True,exist_ok=True)
-subprocess.run([sys.executable,str(root/'packaging/export-source.py'),str(release/'Lemon Studio Source.zip'),'--public'],check=True)
-# The signed update still uses the filename expected by previously installed builds.
-shutil.copy2(release/'Lemon Studio Source.zip', release/'ML Studio Source.zip')
-for name in ['LICENSE','THIRD-PARTY-NOTICES.txt']:shutil.copy2(root/name,release/name)
-shutil.copy2(exe,release/'lemonstudio.exe')
-files=[]
-for name in ['lemonstudio.exe','Lemon Studio Source.zip','THIRD-PARTY-NOTICES.txt','LICENSE']:
-    p=release/name
-    files.append(dict(name=name,sha256=hashlib.sha256(p.read_bytes()).hexdigest(),size=p.stat().st_size))
-label=f'{str(version)[:4]}.{str(version)[4:6]}.{str(version)[6:8]}.{int(str(version)[8:])}'
-manifest=dict(product='lemon-studio-michael-lane-windows-x64',version=version,label=label,notes=args.notes,files=files)
-payload=json.dumps(manifest,separators=(',',':'),ensure_ascii=True)
-signed=json.dumps(dict(payload=payload,signature=key.sign(payload.encode()).hex()),indent=2)
-(release/'signed.json').write_text(signed,encoding='utf-8')
-(site/'updates/stable.json').write_text(signed,encoding='utf-8')
-(site/'updates/.htaccess').write_text('Options -Indexes\n<IfModule mod_headers.c>\nHeader set X-Robots-Tag "noindex, nofollow"\n<Files "stable.json">\nHeader set Cache-Control "no-store"\n</Files>\n</IfModule>\n',encoding='utf-8')
+subprocess.run([sys.executable,str(root/'packaging/export-source.py'),str(release/'ML Studio Source.zip'),'--public'],check=True)
+for name in ['LICENSE','THIRD-PARTY-NOTICES.txt']: shutil.copy2(root/name,release/name)
+shutil.copy2(exe,release/'ML Studio.exe')
+windows_signing.sign(signing, release/'ML Studio.exe')
+label=display_version()
+
+def sign(directory, file_names, product):
+    files=[]
+    for name in file_names:
+        p=directory/name
+        files.append(dict(name=name,sha256=hashlib.sha256(p.read_bytes()).hexdigest(),size=p.stat().st_size))
+    payload=json.dumps(dict(product=product,version=version,label=label,notes=args.notes,files=files),separators=(',',':'),ensure_ascii=True)
+    signed=json.dumps(dict(payload=payload,signature=key.sign(payload.encode()).hex()),indent=2)
+    (directory/'signed.json').write_text(signed,encoding='utf-8')
+    (directory.parent/'stable.json').write_text(signed,encoding='utf-8')
+
+shared=['THIRD-PARTY-NOTICES.txt','LICENSE']
+sign(release,['ML Studio.exe','ML Studio Source.zip',*shared],'ml-studio-michael-lane-windows-x64')
+from legacy_update import prepare
+prepare(site, 'windows-x64', release, key)
 subprocess.run([str(exe),'--verify-update',str(release/'signed.json')],check=True)
-print(f'Prepared {label}: {release}')
-print('Publish versioned files first; replace stable.json last. Keep the signing key private.')
+print(f'Prepared and verified the signed ML Studio Windows update for {version}.')

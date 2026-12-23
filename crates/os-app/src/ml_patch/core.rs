@@ -33,7 +33,7 @@ pub fn descriptor() -> Descriptor {
         name: NAME.into(),
         vendor: "ML Studio".into(),
         version: "1".into(),
-        features: vec!["audio-effect".into()],
+        features: vec!["audio-effect".into(), "utility".into()],
         kind: Kind::Effect,
         path: std::env::current_exe().unwrap_or_default(),
     }
@@ -77,12 +77,78 @@ pub struct Node {
     pub bypass: bool,
     pub gain: f32,
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Channels {
+    #[default]
+    Stereo,
+    Left,
+    Right,
+    Mid,
+    Side,
+}
+impl Channels {
+    fn stereo(&self) -> bool {
+        *self == Self::Stereo
+    }
+    fn matrix(self) -> [f32; 4] {
+        let l = self.split([1., 0.]);
+        let r = self.split([0., 1.]);
+        [l[0], r[0], l[1], r[1]]
+    }
+    fn split(self, v: [f32; 2]) -> [f32; 2] {
+        let [l, r] = v;
+        match self {
+            Self::Stereo => v,
+            Self::Left => [l, 0.],
+            Self::Right => [0., r],
+            Self::Mid => {
+                let m = (l + r) * 0.5;
+                [m, m]
+            }
+            Self::Side => {
+                let s = (l - r) * 0.5;
+                [s, -s]
+            }
+        }
+    }
+}
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Edge {
+    #[serde(default, skip_serializing_if = "Channels::stereo")]
+    pub channels: Channels,
     pub from: u32,
     pub to: u32,
     #[serde(default)]
     pub key: bool,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub db: i8,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub muted: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub inverted: bool,
+}
+fn is_zero(v: &i8) -> bool {
+    *v == 0
+}
+impl Edge {
+    pub fn new(from: u32, to: u32, key: bool) -> Self {
+        Self {
+            channels: Channels::Stereo,
+            from,
+            to,
+            key,
+            db: 0,
+            muted: false,
+            inverted: false,
+        }
+    }
+    fn amplitude(self) -> f32 {
+        if self.muted {
+            return 0.;
+        }
+        let gain = 10.0_f32.powf(f32::from(self.db) / 20.);
+        if self.inverted { -gain } else { gain }
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Macro {
@@ -95,23 +161,31 @@ pub struct Macro {
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Document {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(default = "unity_mix", skip_serializing_if = "is_unity_mix")]
+    pub mix: [f64; 3],
     pub version: u32,
     pub next_id: u32,
     pub nodes: Vec<Node>,
     pub edges: Vec<Edge>,
     pub macros: Vec<Macro>,
 }
+fn unity_mix() -> [f64; 3] {
+    [0., 1., 0.5]
+}
+fn is_unity_mix(m: &[f64; 3]) -> bool {
+    *m == unity_mix()
+}
 impl Default for Document {
     fn default() -> Self {
         Self {
             version: 1,
+            mix: unity_mix(),
             next_id: 2,
+            title: None,
             nodes: vec![],
-            edges: vec![Edge {
-                from: 0,
-                to: 1,
-                key: false,
-            }],
+            edges: vec![Edge::new(0, 1, false)],
             macros: (0..8)
                 .map(|i| Macro {
                     name: format!("Macro {}", i + 1),
@@ -126,10 +200,59 @@ impl Default for Document {
     }
 }
 impl Document {
+    /// Lay out signal stages left to right with parallel branches in one column.
+    pub(super) fn arrange(&mut self) -> (f32, f32) {
+        use std::collections::BTreeMap;
+        let mut depth = BTreeMap::from([(0, 0usize)]);
+        let mut columns: BTreeMap<usize, Vec<u32>> = BTreeMap::new();
+        for id in self
+            .validate()
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|id| *id > 1)
+        {
+            let stage = 1 + self
+                .edges
+                .iter()
+                .filter(|e| e.to == id)
+                .filter_map(|e| depth.get(&e.from))
+                .copied()
+                .max()
+                .unwrap_or(0);
+            depth.insert(id, stage);
+            columns.entry(stage).or_default().push(id);
+        }
+        let mut right = 814_f32;
+        let mut bottom = 220_f32;
+        let stages = columns.len();
+        let dry_parallel = self.edges.iter().any(|e| e.from == 0 && e.to == 1);
+        for (stage, ids) in columns {
+            let center = if dry_parallel { 230. } else { 145. };
+            let start = (center - 58. * (ids.len() - 1) as f32).max(16.);
+            for (row, id) in ids.into_iter().enumerate() {
+                if let Some(n) = self.nodes.iter_mut().find(|n| n.id == id) {
+                    n.x = match stages {
+                        1 => 329.,
+                        2 => 208. + (stage - 1) as f32 * 302.,
+                        _ => 167. + (stage - 1) as f32 * 187.,
+                    };
+                    n.y = start + row as f32 * 116.;
+                    right = right.max(n.x + 300.);
+                    bottom = bottom.max(n.y + 82.);
+                }
+            }
+        }
+        (right + 14., bottom + 12.)
+    }
     pub fn validate(&self) -> Result<Vec<u32>, String> {
         if self.next_id > 1_000_000
             || self.next_id < 2
             || self.version != 1
+            || self.title.as_ref().is_some_and(|s| s.len() > 128)
+            || self
+                .mix
+                .iter()
+                .any(|v| !v.is_finite() || !(0.0..=1.0).contains(v))
             || self.nodes.len() > MAX_NODES
             || self.edges.len() > MAX_EDGES
             || self.macros.len() != 8
@@ -157,7 +280,10 @@ impl Document {
                 || !ids.contains(&e.from)
                 || !ids.contains(&e.to)
                 || (e.key && e.to == 1)
-                || self.edges[..i].contains(e)
+                || !(-60..=6).contains(&e.db)
+                || self.edges[..i]
+                    .iter()
+                    .any(|o| (o.from, o.to, o.key) == (e.from, e.to, e.key))
             {
                 return Err("Invalid or duplicate cable".into());
             }
@@ -234,6 +360,10 @@ struct Runtime {
 }
 struct Cable {
     edge: Edge,
+    amplitude: f32,
+    target: f32,
+    previous_matrix: [f32; 4],
+    channel_fade: u8,
     source: usize,
     dest: usize,
     delay: Delay,
@@ -242,6 +372,8 @@ pub struct Graph {
     pub doc: Document,
     nodes: Vec<Runtime>,
     cables: Vec<Cable>,
+    dry_delay: Delay,
+    levels: [f32; 3],
     order: Vec<usize>,
     pub rate: u32,
     pub latency: u32,
@@ -260,6 +392,8 @@ impl Graph {
             doc: Document::default(),
             nodes: vec![],
             cables: vec![],
+            dry_delay: Delay::new(0),
+            levels: [0., 1., 0.5],
             order: vec![],
             rate: 48000,
             latency: 0,
@@ -295,9 +429,11 @@ impl Graph {
         let mut d = self.doc.clone();
         for n in &mut d.nodes {
             if let Some(p) = self.plugin(n.id) {
-                n.state = p
-                    .lock()
-                    .map_err(|_| "Plugin unavailable")?
+                let mut child = p.lock().map_err(|_| "Plugin unavailable")?;
+                // State is saved on the UI thread. Deliver pending knob changes
+                // even if playback is stopped and no audio block has run.
+                child.idle();
+                n.state = child
                     .save_state()
                     .ok_or_else(|| format!("{} could not save its settings", n.name))?;
             }
@@ -404,10 +540,14 @@ impl Graph {
                 (0..p.param_count()).find(|&i| p.param_info(i).is_some_and(|p| p.id == m.param))?;
             Some((m.node, index as u32))
         });
+        self.levels = d.mix.map(|x| x as f32);
         self.doc = d;
         self.nodes = next;
         self.order = indices;
         self.cables = cables;
+        if self.latency != latency {
+            self.dry_delay = Delay::new(latency as usize);
+        }
         self.latency = latency;
         self.pending = false;
         self.fade = 128;
@@ -444,6 +584,10 @@ impl Graph {
             }
             cables.push(Cable {
                 edge,
+                previous_matrix: edge.channels.matrix(),
+                channel_fade: 0,
+                amplitude: edge.amplitude(),
+                target: edge.amplitude(),
                 source,
                 dest,
                 delay: Delay::new(delay),
@@ -451,12 +595,28 @@ impl Graph {
         }
         Ok((cables, times[1]))
     }
+    /// Trim changes retain the running effects, cable delay and their tails.
+    pub fn mix_edge(&mut self, index: usize, edge: Edge) {
+        if let Some(cable) = self.cables.get_mut(index) {
+            self.doc.edges[index] = edge;
+            if cable.edge.channels != edge.channels {
+                let progress = 1. - f32::from(cable.channel_fade) / 128.;
+                let last = cable.edge.channels.matrix();
+                for (from, to) in cable.previous_matrix.iter_mut().zip(last) {
+                    *from += (to - *from) * progress;
+                }
+                cable.channel_fade = 128;
+            }
+            cable.edge = edge;
+            cable.target = edge.amplitude();
+        }
+    }
     pub fn idle(&mut self) {
         let mut changed = false;
         for n in &mut self.nodes {
             if let Some(p) = &n.plugin {
                 if let Ok(mut p) = p.try_lock() {
-                    p.idle();
+                    p.idle_audio_state();
                     let delay = p.latency();
                     if delay != n.delay {
                         n.delay = delay;
@@ -469,6 +629,9 @@ impl Graph {
             match Self::plan(&self.doc, &self.nodes, &self.order) {
                 Ok((cables, latency)) => {
                     self.cables = cables;
+                    if self.latency != latency {
+                        self.dry_delay = Delay::new(latency as usize);
+                    }
                     self.latency = latency;
                     for n in &mut self.nodes {
                         n.bypass = Delay::new(n.delay as usize);
@@ -528,6 +691,22 @@ impl Graph {
                         let v = c
                             .delay
                             .tick([self.nodes[c.source].left[i], self.nodes[c.source].right[i]]);
+                        c.amplitude += (c.target - c.amplitude).clamp(-1. / 128., 1. / 128.);
+                        let sample = v;
+                        let mut v = c.edge.channels.split(sample);
+                        if c.channel_fade > 0 {
+                            c.channel_fade -= 1;
+                            let old = c.previous_matrix;
+                            let prior = [
+                                old[0] * sample[0] + old[1] * sample[1],
+                                old[2] * sample[0] + old[3] * sample[1],
+                            ];
+                            let weight = f32::from(c.channel_fade) / 128.;
+                            for (v, from) in v.iter_mut().zip(prior) {
+                                *v += (from - *v) * weight;
+                            }
+                        }
+                        let v = [v[0] * c.amplitude, v[1] * c.amplitude];
                         let n = &mut self.nodes[at];
                         if c.edge.key {
                             n.key_l[i] += v[0];
@@ -594,14 +773,22 @@ impl Graph {
                     } else {
                         1.
                     };
-                    l[i] = finite(self.nodes[1].left[i]) * gain;
-                    r[i] = finite(self.nodes[1].right[i]) * gain;
+                    let dry = self.dry_delay.tick([l[i], r[i]]);
+                    for (level, target) in self.levels.iter_mut().zip(self.doc.mix) {
+                        *level += (target as f32 - *level).clamp(-1. / 128., 1. / 128.);
+                    }
+                    let [direct, wet, out] = self.levels;
+                    l[i] =
+                        finite(dry[0] * direct + self.nodes[1].left[i] * wet) * (2. * out * gain);
+                    r[i] =
+                        finite(dry[1] * direct + self.nodes[1].right[i] * wet) * (2. * out * gain);
                 }
             }
         }
         self.events.clear();
     }
     pub fn reset(&mut self) {
+        self.dry_delay.reset();
         self.events.clear();
         for n in &mut self.nodes {
             n.bypass.reset();
@@ -714,6 +901,14 @@ impl Plugin for PatchPlugin {
             g.idle();
             self.latency = g.latency;
         }
+    }
+    fn take_ui_job(&mut self) -> Option<os_host::UiJob> {
+        let graph = self.graph.try_lock().ok()?;
+        let jobs: Vec<_> = graph.nodes.iter().filter_map(|node| {
+            node.plugin.as_ref()?.try_lock().ok()?.take_ui_job()
+        }).collect();
+        if jobs.is_empty() { return None; }
+        Some(Box::new(move || { for job in jobs { job(); } }))
     }
     fn state_undo_supported(&self) -> bool {
         true
@@ -981,21 +1176,9 @@ mod tests {
             bypass: false,
         });
         doc.edges = vec![
-            Edge {
-                from: 0,
-                to: 1,
-                key: false,
-            },
-            Edge {
-                from: 0,
-                to: 2,
-                key: false,
-            },
-            Edge {
-                from: 2,
-                to: 1,
-                key: false,
-            },
+            Edge::new(0, 1, false),
+            Edge::new(0, 2, false),
+            Edge::new(2, 1, false),
         ];
         g.replace(doc).unwrap();
         (g, delay)
@@ -1054,11 +1237,7 @@ mod tests {
         let (mut g, _) = setup();
         let before = g.bytes().unwrap();
         let mut d = g.snapshot().unwrap();
-        d.edges.push(Edge {
-            from: 2,
-            to: 2,
-            key: false,
-        });
+        d.edges.push(Edge::new(2, 2, false));
         assert!(g.replace(d).is_err());
         assert_eq!(g.bytes().unwrap(), before);
         assert!(Graph::from_bytes(b"{}").is_err());
@@ -1108,5 +1287,56 @@ mod tests {
         let mut g = plugin.graph.lock().unwrap();
         warm(&mut g);
         impulse(&mut g, 32, 1.25);
+    }
+    #[test]
+    fn direct_signal_follows_parallel_latency_and_mix_levels_slew() {
+        let (mut g, _) = setup();
+        assert_eq!(g.latency, 32);
+        g.doc.mix = [1., 0., 0.5];
+        let mut l = [0.; 512];
+        let mut r = l;
+        g.process(48000, &mut l, &mut r);
+        l[0] = 0.5;
+        r[0] = -0.5;
+        g.process(48000, &mut l, &mut r);
+        assert_eq!((l[32], r[32]), (0.5, -0.5));
+        assert!(l[..32].iter().all(|v| *v == 0.));
+        g.doc.mix[2] = 0.;
+        l.fill(0.5);
+        r.fill(-0.5);
+        g.process(48000, &mut l, &mut r);
+        assert!(l[32] > 0. && l[511] == 0.);
+        let saved = Graph::from_bytes(&g.bytes().unwrap()).unwrap();
+        assert_eq!(saved.mix, [1., 0., 0.]);
+        let mut invalid = saved;
+        invalid.mix[1] = 1.01;
+        assert!(invalid.validate().is_err());
+    }
+
+    #[test]
+    fn channel_splits_recombine_and_survive_a_saved_patch() {
+        let input = [0.6, -0.2];
+        for (a, b) in [
+            (Channels::Left, Channels::Right),
+            (Channels::Mid, Channels::Side),
+        ] {
+            let pair = [a, b].map(|mode| {
+                let mut g = Graph::empty();
+                let mut edge = g.doc.edges[0];
+                edge.channels = mode;
+                g.mix_edge(0, edge);
+                let mut l = [input[0]; 512];
+                let mut r = [input[1]; 512];
+                g.process(48000, &mut l, &mut r);
+                assert_eq!(
+                    Graph::from_bytes(&g.bytes().unwrap()).unwrap().edges[0].channels,
+                    mode
+                );
+                [l[511], r[511]]
+            });
+            for ch in 0..2 {
+                assert!((pair[0][ch] + pair[1][ch] - input[ch]).abs() < 0.00001);
+            }
+        }
     }
 }

@@ -13,14 +13,15 @@ pub enum Command {
     Samples { paths: Vec<String>, row: u16, tick: u32, mode: u8 },
 }
 
-fn preference() -> u8 {
-    crate::prefs::text(KEY).and_then(|v|v.parse().ok()).filter(|v|*v<4).unwrap_or(2)
+fn preference(attached: bool) -> u8 {
+    crate::prefs::text(KEY).and_then(|v|v.parse().ok()).filter(|v|*v<4).unwrap_or_else(||
+        if attached && !crate::prefs::check(&crate::prefs::ATTACHED_DROPS) { 0 } else { 2 })
 }
 
-pub fn menu() -> pl::PItem {
+pub fn menu(s: &crate::app::State) -> pl::PItem {
     if !crate::workspace_visibility::shown("visible_playlist-header-drop-options") { return pl::PItem::sep(); }
     pl::PItem::sub("Drop audio on track headers", LABELS.iter().enumerate().map(|(i,label)|
-        pl::PItem::new(*label, pl::Cmd::HeaderDrop(Command::Preference(i as u8))).mark(pl::Mark::Radio(preference()==i as u8))
+        pl::PItem::new(*label, pl::Cmd::HeaderDrop(Command::Preference(i as u8))).mark(pl::Mark::Radio(preference(attached::active(s))==i as u8))
     ).collect())
 }
 
@@ -46,7 +47,7 @@ pub fn sample(app: &mut App, path: String, row: u16) {
 
 pub fn samples(app: &mut App, paths: Vec<String>, row: u16) {
     if paths.is_empty(){return;}
-    let mode=preference();
+    let mode=preference(attached::active(&app.state));
     let tick=app.state.playlist.pos;
     if let Some(message)=blocked(app,row) { app.state.message=Some(message);return; }
     if paths.iter().any(|path|app.state.playlist.wave(path).is_none()) { app.state.message=Some("Could not read one of the files as audio".into());return; }
@@ -105,6 +106,7 @@ pub fn run(app: &mut App, command: Command) -> Option<String> {
             }
             if mode==1 && super::owner(&app.state,row).is_none() && mixer::inserts(&app.state)>=4093 { return Some("The mixer has reached its track limit".into()); }
             let name=sample_name(&path);
+            let track_name=drop_track_name(&app.state,row,&name);
             let s=&mut app.state;
             let before=pl::capture(s);
             let selected=s.selected_mixer;
@@ -115,14 +117,14 @@ pub fn run(app: &mut App, command: Command) -> Option<String> {
             if let Some(n)=output {
                 attached::bind(s,row,n);
                 pl::arr_mut(s).tracks[row as usize].mode=PlaylistTrackMode::Audio;
-                rename_output(s,n,&name);
+                rename_output(s,n,&track_name);
             }
             // A header explicitly targets this lane and the play cursor, rather than searching other lanes.
             let clip=pl::add_audio_clip(s,&path,row,tick).expect("audio was validated before mutation");
             if let (Some(n),ClipSource::Channel(id))=(output,pl::clips(s)[clip].source) {
                 if let Some(ch)=s.project.channels.iter_mut().find(|c|c.index==id) { ch.mixer_track=n; }
             }
-            pl::arr_mut(s).tracks[row as usize].name=Some(name.clone());
+            pl::arr_mut(s).tracks[row as usize].name=Some(track_name);
             s.playlist.track=row;
             if creates_output {s.history.wrap_attached_instrument(before,output.unwrap(),selected);}
             s.history.end_sequence_named(previous,"Drop audio on track header");
@@ -137,8 +139,21 @@ fn sample_name(path: &str) -> String {
     std::path::Path::new(path).file_stem().map(|v|v.to_string_lossy().into_owned()).unwrap_or_else(||"Sample".into())
 }
 
+fn drop_track_name(s: &crate::app::State, row: u16, source: &str) -> String {
+    if attached::active(s) {
+        let linked_name = crate::prefs::check(&crate::prefs::ATTACHED_NAMES)
+            .then(|| attached::owner(s,row).and_then(|n| mixer::track(s,n)?.name.as_ref())).flatten();
+        if let Some(name) = linked_name.or_else(|| pl::track_info(s,row).and_then(|t| t.name.as_ref())) {
+            return name.clone();
+        }
+    }
+    source.to_owned()
+}
+
 fn rename_output(s: &mut crate::app::State,n:u16,name:&str) {
+    if attached::active(s) && !crate::prefs::check(&crate::prefs::ATTACHED_NAMES) { return; }
     let old=mixer::track(s,n).and_then(|m|m.name.clone());
+    if old.as_deref() == Some(name) { return; }
     crate::history::record(s,"Name track",crate::history::Snap::TrackName(n,old));
     if let Some(m)=mixer::track_mut(s,n) {m.name=Some(name.into());}
 }
@@ -149,7 +164,11 @@ pub fn instrument(app:&mut App,index:usize,row:u16,tick:u32,sample:Option<String
     let desc=app.plugins.available.get(index)?.desc.clone();
     if super::owner(&app.state,row).is_none() && mixer::inserts(&app.state)>=4093 {return Some("The mixer has reached its track limit".into());}
     let Some(pattern)=app.state.project.patterns.iter().map(|p|p.number).max().unwrap_or(0).checked_add(1) else {return Some("No pattern number is available".into());};
-    let name=sample.as_ref().map_or(desc.name,|p|sample_name(p));
+    let name = match &sample {
+        Some(path) => sample_name(path),
+        None => pl::unique_channel_name(&app.state, &desc.name),
+    };
+    let track_name=drop_track_name(&app.state,row,&name);
     let before=pl::capture(&app.state);
     let selected=app.state.selected_mixer;
     let creates_output=super::owner(&app.state,row).is_none();
@@ -159,7 +178,7 @@ pub fn instrument(app:&mut App,index:usize,row:u16,tick:u32,sample:Option<String
     let s=&mut app.state;
     let ch=s.selected_channel;
     let n=super::owner(s,row).unwrap_or_else(||mixer::add_track(s,None));
-    rename_output(s,n,&name);
+    rename_output(s,n,&track_name);
     if let Some(path)=sample {
         let path=crate::data_folder::adopt(s,&path);
         let c=&mut s.project.channels[ch];
@@ -169,12 +188,15 @@ pub fn instrument(app:&mut App,index:usize,row:u16,tick:u32,sample:Option<String
     s.project.channels[ch].name=Some(name.clone());
     s.project.channels[ch].mixer_track=n;
     let id=s.project.channels[ch].index;
+    if creates_output && let Some(track) = mixer::track_mut(s, n) {
+        track.auto_instrument = Some(id);
+    }
     let length=s.project.bar_ticks().max(1);
     s.project.patterns.push(os_model::Pattern{number:pattern,name:Some(name.clone()),length:Some(length),..Default::default()});
     s.pattern=pattern;
     attached::bind(s,row,n);
     let arr=pl::arr_mut(s);
-    arr.tracks[row as usize].name=Some(name.clone());
+    arr.tracks[row as usize].name=Some(track_name);
     arr.tracks[row as usize].mode=PlaylistTrackMode::Instrument;
     let number=arr.number;
     s.project.instrument_lanes.push((id,number,row,pattern));
@@ -188,6 +210,7 @@ pub fn instrument(app:&mut App,index:usize,row:u16,tick:u32,sample:Option<String
     s.history.end_sequence_named(previous,"Drop instrument on track header");
     s.piano.dirty=true;
     attached::clear(s);
+    app.auto_arm_instrument(Some(row));
     app.invalidate();
     Some(format!("Added playable instrument track {name}"))
 }
@@ -275,7 +298,7 @@ mod tests {
     fn default_header_sample_is_playable_and_records_midi_on_its_lane() {
         use crate::{record::Extra,step_edit::Src};
         crate::prefs::set_text(KEY,"");
-        assert_eq!(preference(),2);
+        assert_eq!(preference(false),2);
         let path=wav();
         for attached_view in [false,true] {
             let mut a=app();
@@ -304,7 +327,7 @@ mod tests {
                 assert!(left.iter().chain(&right).any(|v|v.abs()>0.001),"sample produces audio from notes");
                 sampler.note_off(0,60);
             }
-            attached::record_lane(&mut a,row);
+            assert!(attached::record_armed(&a.state,row), "the dropped instrument is ready to record");
             assert!(a.state.rec.armed && crate::record::Opt::Notes.on());
             assert!(a.audio_rec.is_none());
             a.transport.pretend_at(0.,true);
@@ -317,7 +340,7 @@ mod tests {
             assert_eq!(back.instrument_lanes,a.state.project.instrument_lanes);
             assert_eq!(back.pattern(pattern).unwrap().notes,a.state.project.pattern(pattern).unwrap().notes);
         }
-        for mode in 0..4 {crate::prefs::set_text(KEY,&mode.to_string());assert_eq!(preference(),mode);}
+        for mode in 0..4 {crate::prefs::set_text(KEY,&mode.to_string());assert_eq!(preference(false),mode);}
         crate::prefs::set_text(KEY,"");
     }
     #[test]
@@ -405,7 +428,7 @@ mod tests {
         assert_eq!(a.state.project.channels.last().unwrap().kind,os_model::ChannelKind::Plugin);
         let after=a.state.project.clone();
         crate::workspace_visibility::toggle("visible_playlist-header-drop-options");
-        assert!(menu().children.is_empty());assert_eq!(a.state.project,after);
+        assert!(menu(&a.state).children.is_empty());assert_eq!(a.state.project,after);
         crate::workspace_visibility::toggle("visible_playlist-header-drop-options");
         crate::history::undo(&mut a.state).unwrap();assert_eq!(a.state.project,before);
         crate::history::redo(&mut a.state).unwrap();assert_eq!(a.state.project,after);

@@ -207,7 +207,7 @@ pub fn points(set: &Settings, lane: Lane, ppq: u32, len: u32) -> Vec<(u32, i32)>
     let mut out: Vec<(u32, i32)> = Vec::new();
     for (t, y) in (0..len).zip(wave(set, ppq, len)) {
         let y = y.clamp(0.0, 1.0);
-        let v = if lane == Lane::ChanPitch { (y - 0.5) * 9600.0 } else { y * 12800.0 }.round_ties_even() as i32;
+        let v = if lane == Lane::ChanPitch { (y - 0.5) * 9600.0 } else if lane.midi_cc() { y * 127. } else { y * 12800.0 }.round_ties_even() as i32;
         if out.last().map(|p| p.1) != Some(v) {
             out.push((t, v));
         }

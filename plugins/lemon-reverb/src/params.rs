@@ -17,6 +17,7 @@ use std::sync::{Arc, RwLock};
 use nih_plug::prelude::*;
 use os_engine::effects::reverb::{Settings, DEFAULTS, LOWPASS_OFF, LOW_CUT_OFF, MID_SIDE_BYTE, PARAMS, RANGES, STATE_LEN, TEMPO_BYTE, VERSION};
 use os_plugkit::live::LiveEdits;
+use crate::hall_params;
 
 /// How a knob's value reads (spec §3).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -164,6 +165,9 @@ pub fn parse_text(t: Text, s: &str, min: i32, max: i32, tempo: bool) -> Option<i
 pub struct ReverbParams {
     /// The knobs in the original's order.
     pub p: Vec<IntParam>,
+    pub duck: IntParam,
+    pub duck_amount: IntParam,
+    pub hall: hall_params::HallParams,
     pub tempo: BoolParam,
     pub mid_side: BoolParam,
     /// The pre-delay text follows the tempo switch.
@@ -193,7 +197,10 @@ impl Default for ReverbParams {
         let shown = tempo_shown.clone();
         let tempo = BoolParam::new(TEMPO_NAME, false).with_callback(Arc::new(move |b| shown.store(b, Ordering::Relaxed)));
         let mid_side = BoolParam::new(MID_SIDE_NAME, false);
-        ReverbParams { p, tempo, mid_side, tempo_shown, raw: RwLock::new(default_state()), raw_version: AtomicU64::new(0), live: Arc::default() }
+        let duck_amount = IntParam::new("Duck amount", 100, IntRange::Linear {min:0, max:100})
+            .with_value_to_string(Arc::new(|v| format!("{v}%")))
+            .with_string_to_value(Arc::new(|s| s.trim().trim_end_matches('%').trim().parse().ok()));
+        ReverbParams { duck_amount, duck: IntParam::new("Ducking",0,IntRange::Linear{min:0,max:2}).with_value_to_string(Arc::new(|v|["Off","Gentle","Hard"][v.clamp(0,2) as usize].into())), hall: Default::default(), p, tempo, mid_side, tempo_shown, raw: RwLock::new(default_state()), raw_version: AtomicU64::new(0), live: Arc::default() }
     }
 }
 
@@ -205,6 +212,9 @@ unsafe impl Params for ReverbParams {
         let mut m: Vec<_> = self.p.iter().zip(&DEFS).map(|(p, d)| (d.id.to_string(), p.as_ptr(), String::new())).collect();
         m.push((TEMPO_ID.to_string(), self.tempo.as_ptr(), String::new()));
         m.push((MID_SIDE_ID.to_string(), self.mid_side.as_ptr(), String::new()));
+        m.push(("duck".into(),self.duck.as_ptr(),String::new()));
+        m.push(("duck_amount".into(), self.duck_amount.as_ptr(), String::new()));
+        self.hall.append_param_map(&mut m);
         m
     }
 
@@ -327,10 +337,20 @@ pub fn values_of(fl: &[u8]) -> Vec<i32> {
 
 /// The plugin's own saved state (nih-plug JSON with the u64 length prefix of its CLAP state) for a slot's saved state.
 pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
+    use os_engine::effects::concert_hall as hall;
     let b = normalized(fl.to_vec());
     let mut params: Vec<String> = values_of(&b).iter().zip(&DEFS).map(|(v, d)| format!("\"{}\":{{\"i32\":{v}}}", d.id)).collect();
     params.push(format!("\"{TEMPO_ID}\":{{\"bool\":{}}}", b[TEMPO_BYTE] != 0));
     params.push(format!("\"{MID_SIDE_ID}\":{{\"bool\":{}}}", b[MID_SIDE_BYTE] != 0));
+    let (duck, amount) = os_engine::effects::reverb::Reverb::duck_settings(fl);
+    params.push(format!(r#""duck":{{"i32":{duck}}}"#));
+    params.push(format!(r#""duck_amount":{{"i32":{amount}}}"#));
+    let (active, settings) = hall::read_state(&b).unwrap_or_default();
+    params.push(format!(r#""{}":{{"i32":{}}}"#, hall_params::MODE, u8::from(active)));
+    params.push(format!(r#""{}":{{"i32":{}}}"#, hall_params::COLOR, settings.color as u8));
+    for (control, value) in hall_params::CONTROLS.iter().zip(settings.values()) {
+        params.push(format!(r#""{}":{{"f32":{value}}}"#, control.id));
+    }
     let state = format!(
         "{{\"version\":\"{}\",\"params\":{{{}}},\"fields\":{{\"{STATE_FIELD}\":\"\\\"{}\\\"\"}}}}",
         env!("CARGO_PKG_VERSION"),
@@ -344,6 +364,7 @@ pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
 
 /// The original's saved state for a plugin state blob (see [`plugin_state_from_fl`]); `None` when it is not one.
 pub fn fl_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
+    use os_engine::effects::concert_hall as hall;
     let json = if blob.len() > 8 && blob[0] != b'{' { &blob[8..] } else { blob };
     let v: serde_json::Value = serde_json::from_str(std::str::from_utf8(json).ok()?).ok()?;
     let raw = normalized(from_hex(v.get("fields")?.get(STATE_FIELD)?.as_str()?.trim_matches('"'))?);
@@ -355,7 +376,22 @@ pub fn fl_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
         }
     }
     let flag = |id: &str, at: usize| params.get(id).and_then(|p| p.get("bool")).and_then(|x| x.as_bool()).unwrap_or(raw[at] != 0);
-    Some(to_fl(&vals, flag(TEMPO_ID, TEMPO_BYTE), flag(MID_SIDE_ID, MID_SIDE_BYTE), &raw))
+    let mut out=to_fl(&vals,flag(TEMPO_ID,TEMPO_BYTE),flag(MID_SIDE_ID,MID_SIDE_BYTE),&raw);
+    let duck=params["duck"]["i32"].as_u64().unwrap_or(0).min(2) as u8;
+    let amount = params["duck_amount"]["i32"].as_i64().unwrap_or(100).clamp(0,100) as u8;
+    let tail = &out[STATE_LEN..];
+    let mut old_len = if tail.starts_with(b"DUCK") { tail.len().min(5) } else { 0 };
+    if old_len == 5 && tail.get(5..8) == Some(b"AMT") && tail.len() >= 9 { old_len = 9; }
+    let mut extension = Vec::new();
+    if duck != 0 || amount != 100 { extension.extend(b"DUCK"); extension.push(duck); }
+    if amount != 100 { extension.extend(b"AMT"); extension.push(amount); }
+    out.splice(STATE_LEN..STATE_LEN+old_len,extension);
+    let active = params[hall_params::MODE]["i32"].as_i64().unwrap_or(0) == 1;
+    let color = hall::Color::from_index(params[hall_params::COLOR]["i32"].as_u64().unwrap_or(0).min(2) as u8);
+    let defaults = hall::Settings::default().values();
+    let values = std::array::from_fn(|i| params[hall_params::CONTROLS[i].id]["f32"].as_f64().map_or(defaults[i], |v| v as f32));
+    hall::write_state(&mut out, active, hall::Settings::from_values(color, values));
+    Some(out)
 }
 
 #[cfg(test)]
@@ -446,7 +482,21 @@ mod tests {
         assert_eq!(p.p.len(), PARAMS);
         assert_eq!(p.p[12].name(), "Wet level");
         assert_eq!(p.settings(&b), Settings::default());
-        assert_eq!(p.param_map().len(), PARAMS + 2);
+        assert_eq!(p.param_map().len(), PARAMS + 6 + hall_params::CONTROLS.len());
+    }
+
+    #[test]
+    fn duck_amount_roundtrips_with_old_modes_and_unknown_tails() {
+        for (mode,amount) in [(0,100),(1,100),(2,100),(1,0),(2,37),(0,64)] {
+            let mut state=default_state();
+            if mode!=0 || amount!=100 {state.extend(b"DUCK");state.push(mode);}
+            if amount!=100 {state.extend(b"AMT");state.push(amount);}
+            state.extend(b"unrelated");
+            let restored=fl_from_plugin_state(&plugin_state_from_fl(&state)).unwrap();
+            assert_eq!(restored,state);
+            let dsp=os_engine::effects::reverb::Reverb::from_state(&restored,48000).unwrap();
+            assert_eq!((dsp.duck_mode,(dsp.duck_amount*100.).round() as u8),(mode,amount));
+        }
     }
 
     #[test]

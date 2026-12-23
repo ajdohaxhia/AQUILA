@@ -52,106 +52,11 @@ pub static VOCAL: Spec = Spec {
     any_version: false,
     fields: &[],
     tail: &[],
-    size: (760, 474),
-    cards: &[
-        Card {
-            x0: 8.0,
-            x1: 248.0,
-            y0: 28.0,
-            y1: 153.0,
-            heading: "AMOUNT",
-        },
-        Card {
-            x0: 256.0,
-            x1: 496.0,
-            y0: 28.0,
-            y1: 153.0,
-            heading: "KEY",
-        },
-        Card {
-            x0: 504.0,
-            x1: 744.0,
-            y0: 28.0,
-            y1: 153.0,
-            heading: "SCALE",
-        },
-        Card {
-            x0: 8.0,
-            x1: 248.0,
-            y0: 185.0,
-            y1: 310.0,
-            heading: "VOICE",
-        },
-        Card {
-            x0: 256.0,
-            x1: 496.0,
-            y0: 185.0,
-            y1: 310.0,
-            heading: "MIX",
-        },
-        Card {
-            x0: 504.0,
-            x1: 744.0,
-            y0: 185.0,
-            y1: 310.0,
-            heading: "OUTPUT",
-        },
-    ],
-    controls: &[
-        Control::Knob {
-            id: "amount",
-            cx: 128.0,
-            cy: 85.0,
-            r: 24.,
-            caption: "",
-            bipolar: false,
-        },
-        Control::Knob {
-            id: "key",
-            cx: 376.0,
-            cy: 85.0,
-            r: 24.,
-            caption: "",
-            bipolar: false,
-        },
-        Control::Knob {
-            id: "scale",
-            cx: 624.0,
-            cy: 85.0,
-            r: 24.,
-            caption: "",
-            bipolar: false,
-        },
-        Control::Choice {
-            id: "voice",
-            x: 26.0,
-            top: 223.0,
-            names: &["Low / mid", "High"],
-        },
-        Control::Knob {
-            id: "mix",
-            cx: 376.0,
-            cy: 242.0,
-            r: 24.,
-            caption: "",
-            bipolar: false,
-        },
-        Control::Knob {
-            id: "output",
-            cx: 624.0,
-            cy: 242.0,
-            r: 24.,
-            caption: "",
-            bipolar: true,
-        },
-    ],
+    size: crate::vocal_view::SIZE,
+    cards: &[],
+    controls: &[],
     display: None,
-    mark: Mark {
-        x: 744.,
-        y: 456.,
-        anchor: 1.,
-        stacked: false,
-    },
+    mark: Mark { x: 18., y: 17., anchor: 0., stacked: false },
     hint: None,
     labels: &[],
     text: vocal_text,
@@ -226,11 +131,7 @@ fn vocal_parse(k: usize, t: &str) -> Option<i32> {
     let s = VOCAL.settings.get(k)?;
     Some(v.clamp(s.range.0, s.range.1))
 }
-pub static TIME: Spec = Spec {
-    name: "ML Time Shaper",
-    word: "TIME SHAPER",
-    about: "ML Studio Time Shaper. See included source notices.",
-    settings: &[
+const LEGACY_TIME: &[Setting] = &[
         Setting {
             id: "cycle",
             name: "Cycle",
@@ -385,109 +286,24 @@ pub static TIME: Spec = Spec {
             start: 0,
             magnet: None,
         },
-    ],
-    studio_settings: 22,
+    ];
+pub static TIME: Spec = Spec {
+    name: "ML Time Shaper",
+    word: "TIME SHAPER",
+    about: "ML Studio Time Shaper. Includes adaptations from B.Oops and Tilr's TIME-12. See the included source notices.",
+    settings: include!(concat!(env!("OUT_DIR"), "/time_settings.rs")),
+    studio_settings: crate::time::RHYTHM_LANE + 1,
     version: None,
     any_version: false,
     fields: &[],
     tail: &[],
-    size: (760, 653),
-    cards: &[
-        Card {
-            x0: 8.0,
-            x1: 248.0,
-            y0: 28.0,
-            y1: 153.0,
-            heading: "CYCLE",
-        },
-        Card {
-            x0: 256.0,
-            x1: 496.0,
-            y0: 28.0,
-            y1: 153.0,
-            heading: "MODE",
-        },
-        Card {
-            x0: 504.0,
-            x1: 744.0,
-            y0: 28.0,
-            y1: 153.0,
-            heading: "REPEATS",
-        },
-        Card {
-            x0: 8.0,
-            x1: 248.0,
-            y0: 185.0,
-            y1: 310.0,
-            heading: "SMOOTH",
-        },
-        Card {
-            x0: 256.0,
-            x1: 496.0,
-            y0: 185.0,
-            y1: 310.0,
-            heading: "MIX",
-        },
-        Card {
-            x0: 504.0,
-            x1: 744.0,
-            y0: 185.0,
-            y1: 310.0,
-            heading: "OUTPUT",
-        },
-    ],
-    controls: &[
-        Control::Knob {
-            id: "cycle",
-            cx: 128.0,
-            cy: 85.0,
-            r: 24.,
-            caption: "",
-            bipolar: false,
-        },
-        Control::Choice {
-            id: "mode",
-            x: 274.0,
-            top: 66.0,
-            names: &["Gate", "Repeat"],
-        },
-        Control::Knob {
-            id: "repeats",
-            cx: 624.0,
-            cy: 85.0,
-            r: 24.,
-            caption: "",
-            bipolar: false,
-        },
-        Control::Knob {
-            id: "smooth",
-            cx: 128.0,
-            cy: 242.0,
-            r: 24.,
-            caption: "",
-            bipolar: false,
-        },
-        Control::Knob {
-            id: "mix",
-            cx: 376.0,
-            cy: 242.0,
-            r: 24.,
-            caption: "",
-            bipolar: false,
-        },
-        Control::Knob {
-            id: "output",
-            cx: 624.0,
-            cy: 242.0,
-            r: 24.,
-            caption: "",
-            bipolar: true,
-        },
-    ],
+    size: crate::time_view::SIZE,
+    cards: &[],
+    controls: &[],
     display: None,
     mark: Mark {
         x: 744.,
-        y: 635.,
+        y: 460.,
         anchor: 1.,
         stacked: false,
     },
@@ -496,69 +312,50 @@ pub static TIME: Spec = Spec {
     text: time_text,
     parse: time_parse,
     sound: |_, _| unreachable!(),
-    rings: true,
+    rings: false,
 };
 fn time_text(k: usize, v: i32) -> String {
+    use crate::time::*;
     match k {
         0 => ["1/16", "1/8", "1/4", "1/2", "4 beats"][v.clamp(0, 4) as usize].into(),
         1 => ["Gate", "Repeat"][v.clamp(0, 1) as usize].into(),
-        2 => v.to_string(),
-        3 => format!("{:.1}%", v as f64 / 10.),
-        4 => format!("{:.1}%", v as f64 / 10.),
-        5 => format!("{:+.1} dB", v as f64 / 10.),
-        6 => format!("{:.1}%", v as f64 / 10.),
-        7 => format!("{:.1}%", v as f64 / 10.),
-        8 => format!("{:.1}%", v as f64 / 10.),
-        9 => format!("{:.1}%", v as f64 / 10.),
-        10 => format!("{:.1}%", v as f64 / 10.),
-        11 => format!("{:.1}%", v as f64 / 10.),
-        12 => format!("{:.1}%", v as f64 / 10.),
-        13 => format!("{:.1}%", v as f64 / 10.),
-        14 => format!("{:.1}%", v as f64 / 10.),
-        15 => format!("{:.1}%", v as f64 / 10.),
-        16 => format!("{:.1}%", v as f64 / 10.),
-        17 => format!("{:.1}%", v as f64 / 10.),
-        18 => format!("{:.1}%", v as f64 / 10.),
-        19 => format!("{:.1}%", v as f64 / 10.),
-        20 => format!("{:.1}%", v as f64 / 10.),
-        21 => format!("{:.1}%", v as f64 / 10.),
-        _ => String::new(),
+        2 | SEQUENCE => v.to_string(),
+        5 => format!("{:+.1} dB", f64::from(v) / 10.),
+        VOLUME_SLOT | TIME_SLOT => (v + 1).to_string(),
+        24 => ["Linear", "Hold", "Smooth"][v.clamp(0, 2) as usize].into(),
+        25 => if v == 0 { "Standard" } else { "2 bars" }.into(),
+        CLOCK => if v == 0 { "Sync" } else { "Free" }.into(),
+        RATE_HZ => format!("{:.2} Hz", f64::from(v) / 100.),
+        TRIGGER => ["Run", "MIDI", "Audio"][v.clamp(0, 2) as usize].into(),
+        ONE_SHOT => if v == 0 { "Loop" } else { "One shot" }.into(),
+        INTERPOLATION => if v == 0 { "Linear" } else { "4-point" }.into(),
+        PERFORMANCE => if v == 0 { "Steps" } else { "Performance" }.into(),
+        PERFORMANCE_PAD | RHYTHM_LANE => (v + 1).to_string(),
+        LAUNCH_SYNC => if v == 0 { "Immediate" } else { "Next bar" }.into(),
+        _ => format!("{:.1}%", f64::from(v) / 10.),
     }
 }
 fn time_parse(k: usize, t: &str) -> Option<i32> {
+    use crate::time::*;
     let t = t.trim();
-    let v = match k {
-        0 => ["1/16", "1/8", "1/4", "1/2", "4 beats"]
-            .iter()
-            .position(|s| s.eq_ignore_ascii_case(t))? as i32,
-        1 => ["Gate", "Repeat"]
-            .iter()
-            .position(|s| s.eq_ignore_ascii_case(t))? as i32,
-        2 => t.parse::<i32>().ok()?,
-        3 => (t.trim_end_matches('%').trim().parse::<f64>().ok()? * 10.).round() as i32,
-        4 => (t.trim_end_matches('%').trim().parse::<f64>().ok()? * 10.).round() as i32,
-        5 => (t.trim_end_matches("dB").trim().parse::<f64>().ok()? * 10.).round() as i32,
-        6 => (t.trim_end_matches('%').trim().parse::<f64>().ok()? * 10.).round() as i32,
-        7 => (t.trim_end_matches('%').trim().parse::<f64>().ok()? * 10.).round() as i32,
-        8 => (t.trim_end_matches('%').trim().parse::<f64>().ok()? * 10.).round() as i32,
-        9 => (t.trim_end_matches('%').trim().parse::<f64>().ok()? * 10.).round() as i32,
-        10 => (t.trim_end_matches('%').trim().parse::<f64>().ok()? * 10.).round() as i32,
-        11 => (t.trim_end_matches('%').trim().parse::<f64>().ok()? * 10.).round() as i32,
-        12 => (t.trim_end_matches('%').trim().parse::<f64>().ok()? * 10.).round() as i32,
-        13 => (t.trim_end_matches('%').trim().parse::<f64>().ok()? * 10.).round() as i32,
-        14 => (t.trim_end_matches('%').trim().parse::<f64>().ok()? * 10.).round() as i32,
-        15 => (t.trim_end_matches('%').trim().parse::<f64>().ok()? * 10.).round() as i32,
-        16 => (t.trim_end_matches('%').trim().parse::<f64>().ok()? * 10.).round() as i32,
-        17 => (t.trim_end_matches('%').trim().parse::<f64>().ok()? * 10.).round() as i32,
-        18 => (t.trim_end_matches('%').trim().parse::<f64>().ok()? * 10.).round() as i32,
-        19 => (t.trim_end_matches('%').trim().parse::<f64>().ok()? * 10.).round() as i32,
-        20 => (t.trim_end_matches('%').trim().parse::<f64>().ok()? * 10.).round() as i32,
-        21 => (t.trim_end_matches('%').trim().parse::<f64>().ok()? * 10.).round() as i32,
-        _ => return None,
+    let setting = TIME.settings.get(k)?;
+    let scaled = |unit: &str, scale: f64| {
+        let v = t.trim_end_matches(unit).trim().parse::<f64>().ok()?;
+        v.is_finite().then_some((v * scale).round() as i32)
     };
-    let s = TIME.settings.get(k)?;
-    Some(v.clamp(s.range.0, s.range.1))
+    let value = match k {
+        0 | 1 | 24 | 25 | CLOCK | TRIGGER | ONE_SHOT | INTERPOLATION | PERFORMANCE | LAUNCH_SYNC => {
+            (setting.range.0..=setting.range.1).find(|v| time_text(k, *v).eq_ignore_ascii_case(t))?
+        }
+        2 | SEQUENCE => t.parse().ok()?,
+        VOLUME_SLOT | TIME_SLOT | PERFORMANCE_PAD | RHYTHM_LANE => t.parse::<i32>().ok()?.saturating_sub(1),
+        5 => scaled("dB", 10.)?,
+        RATE_HZ => scaled("Hz", 100.)?,
+        _ => scaled("%", 10.)?,
+    };
+    Some(value.clamp(setting.range.0, setting.range.1))
 }
+
 pub static AMP: Spec = Spec {
     name: "ML Amp",
     word: "AMP",

@@ -12,6 +12,8 @@ use super::dialog::{button, field, frame, hit, panel, place, BTN_H, BTN_W};
 use crate::app::{Action, State, Ui};
 use crate::dialog::{DHit, Field, Modal};
 use crate::project_forms::{FHit, Form, Rename};
+#[path = "project_merge.rs"]
+mod merge;
 
 /// Paints form `f` of dialog `m`.
 pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &Form) {
@@ -20,6 +22,7 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &Form) {
         Form::Save(f) => super::save_form::paint(ui, s, m, f),
         Form::Export(f) => super::export_form::paint(ui, s, m, f),
         Form::Midi(f) => super::midi_form::paint(ui, s, m, f),
+        Form::Merge(f) => merge::paint(ui, s, m, f),
     }
 }
 

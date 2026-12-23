@@ -1,5 +1,5 @@
 use super::*;
-use crate::engine::{FxSlot, pdc};
+use crate::engine::{FxSlot, Route, finish_mix_audio, pdc, send_mix_audio};
 use crate::{HostedEffect, PlayMode, SampleLibrary};
 use os_model::{MixerTrack, Project};
 use std::sync::{
@@ -64,6 +64,29 @@ fn project(count: u16) -> Project {
         ..Project::default()
     }
 }
+
+#[test]
+fn silent_strip_keeps_delayed_sends_and_meter_release() {
+    let mut track = MixTrack::unity();
+    let mut zeros = [0.; 16];
+    assert!(finish_mix_audio(&mut track, &mut zeros, 8, 48_000));
+    let mut route = Route { dest: 0, gain: 1., glide: os_dsp::glide::Glide::new(1.), pad: Default::default() };
+    route.pad.set_len(8);
+    route.pad.run(&mut [0.5; 16]);
+    track.routes.push(route);
+    let mut delayed = Vec::new();
+    send_mix_audio(&mut track, &zeros, true, 8, 48_000, &mut Vec::new(), &mut |_, block| delayed.extend_from_slice(block));
+    assert_eq!(delayed, [0.5; 16]);
+    track.routes[0].pad.set_len(0);
+    track.routes[0].gain = 0.;
+    send_mix_audio(&mut track, &zeros, true, 8, 48_000, &mut Vec::new(), &mut |_, _| panic!("unneeded silent send"));
+    assert!(track.routes[0].glide.current < 1.);
+    zeros[15] = 0.375;
+    assert!(!finish_mix_audio(&mut track, &mut zeros, 8, 48_000));
+    assert_eq!(track.peak, [0., 0.375]);
+    assert!(!finish_mix_audio(&mut track, &mut [0.; 16], 8, 48_000));
+    assert!(track.vu.level()[1] > 0.);
+}
 fn engine(p: &Project, parallel: bool) -> Engine {
     let mut e = Engine::new(p, &mut SampleLibrary::default(), 48000, PlayMode::Song);
     e.set_processing_threads(false, parallel);
@@ -95,6 +118,128 @@ fn assert_same(a: &Engine, b: &Engine) {
     for (a, b) in a.tracks.iter().zip(&b.tracks) {
         assert_eq!(a.peak, b.peak);
     }
+}
+
+#[test]
+fn console_activity_matches_between_serial_and_worker_mixing() {
+    let mut p = project(8);
+    p.analog_console.enabled = true;
+    p.analog_console.summing = true;
+    p.analog_console.summing_drive = 55;
+    p.mixer[1].console_drive = Some(90);
+    p.mixer[2].console_drive = Some(0);
+    let (mut serial, mut worker) = (engine(&p, false), engine(&p, true));
+    let (mut serial_feedback, mut worker_feedback) = (Vec::new(), Vec::new());
+    for frames in [16, 128, 512] {
+        mix(&mut serial, frames, 0);
+        mix(&mut worker, frames, 0);
+        assert_same(&serial, &worker);
+        serial_feedback.clear();
+        worker_feedback.clear();
+        serial.take_mixer_feedback(&mut serial_feedback);
+        worker.take_mixer_feedback(&mut worker_feedback);
+        assert_eq!(serial_feedback, worker_feedback);
+        assert!(serial_feedback[0].console_activity > 0.0);
+        assert!(serial_feedback[1].console_activity > serial_feedback[3].console_activity);
+        assert_eq!(serial_feedback[2].console_activity, 0.0);
+        if mix_workers::enabled() {
+            assert!(worker.parallel.done.iter().all(|done| *done));
+        }
+    }
+}
+
+#[test]
+fn standard_mic_pre_scales_audio_and_glides_live_in_both_engines() {
+    let mut p = project(8);
+    let mut unity = engine(&p, false);
+    p.mixer[1].standard_preamp_tenth_db = 60;
+    let (mut serial, mut worker) = (engine(&p, false), engine(&p, true));
+    let gain = 10.0_f32.powf(6. / 20.);
+    mix(&mut unity, 128, 0);
+    mix(&mut serial, 128, 0);
+    mix(&mut worker, 128, 0);
+    assert_same(&serial, &worker);
+    assert_eq!(serial.tracks[1].console_latency(), 0);
+    assert!(unity.bus[1].iter().any(|s| s.abs() > 0.001));
+    for (sample, reference) in serial.bus[1].iter().zip(&unity.bus[1]) {
+        assert!((sample - reference * gain).abs() < 1e-5);
+    }
+    p.mixer[1].standard_preamp_tenth_db = -60;
+    for engine in [&mut serial, &mut worker] { engine.set_mixer_controls(1, &p.mixer[1]); }
+    mix(&mut serial, 128, 1);
+    mix(&mut worker, 128, 1);
+    assert_same(&serial, &worker);
+    assert!(serial.tracks[1].preamp_gain.current < gain && serial.tracks[1].preamp_gain.current > 1.);
+    for pass in 2..20 { mix(&mut serial, 128, pass); }
+    assert!((serial.tracks[1].preamp_gain.current - 1. / gain).abs() < 1e-5);
+}
+
+#[test]
+fn capture_preamp_has_compensated_delay_and_worker_parity() {
+    let mut p = project(8);
+    let data: std::sync::Arc<str> = r#"{"version":"0.5.4","architecture":"LSTM","config":{"num_layers":1,"input_size":1,"hidden_size":1},"weights":[0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1],"sample_rate":48000}"#.into();
+    p.mixer[1].console_capture = Some(os_model::ConsoleCapture { name: "Test".into(), model: data, input_tenth_db: 40 });
+    let (mut serial, mut worker) = (engine(&p, false), engine(&p, true));
+    assert_eq!(serial.tracks[1].console_latency(), 256);
+    serial.plan_delays();
+    worker.plan_delays();
+    assert_eq!(serial.tracks[2].routes[0].pad.len(), 256);
+    for pass in 0..28 {
+        mix(&mut serial, 16, pass);
+        mix(&mut worker, 16, pass);
+        assert_same(&serial, &worker);
+    }
+    let mut frames = Vec::new();
+    serial.take_mixer_feedback(&mut frames);
+    assert!(frames[1].console_activity > 0.0);
+    assert_eq!(frames[2].console_activity, 0.0);
+    p.mixer[0].console_capture = p.mixer[1].console_capture.take();
+    p.analog_console.summing = false;
+    serial.set_live_project_controls(&p);
+    assert_eq!(serial.tracks[0].console_latency(), 0);
+    serial.plan_delays();
+    assert_eq!(serial.tracks[1].console_latency(), 0);
+    assert_eq!(serial.tracks[2].routes[0].pad.len(), 0);
+    p.analog_console.summing = true;
+    serial.set_live_project_controls(&p);
+    assert_eq!(serial.tracks[0].console_latency(), 256);
+}
+
+#[test]
+fn shared_desk_resolves_inserts_master_controls_and_preamp_override() {
+    let mut p = project(8);
+    let model: Arc<str> = r#"{"version":"0.5.4","architecture":"LSTM","config":{"num_layers":1,"input_size":1,"hidden_size":1},"weights":[0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1,0.1],"sample_rate":48000}"#.into();
+    let capture = |name: &str| os_model::ConsoleCapture { name: name.into(), model: model.clone(), input_tenth_db: 0 };
+    p.analog_console.enabled = true;
+    p.analog_console.variation = 0;
+    p.console_desk = Some(os_model::ConsoleDesk {
+        name: "Test desk".into(), channel: capture("Line"), summing: capture("Bus"),
+    });
+    p.mixer[1].console_capture = Some(capture("Mic Pre"));
+    let mut serial = engine(&p, false);
+    let mut worker = engine(&p, true);
+    assert!(serial.tracks.iter().all(|t| t.console_latency() == 256));
+    assert!(!serial.tracks[1].console_capture.as_ref().unwrap().controls.shared);
+    for pass in 0..40 {
+        mix(&mut serial, 16, pass);
+        mix(&mut worker, 16, pass);
+        assert_same(&serial, &worker);
+    }
+    p.analog_console.summing_mix = 40;
+    p.analog_console.stereo_width = 125;
+    p.mixer[2].console_drive = Some(50);
+    serial.set_live_project_controls(&p);
+    let controls = serial.tracks[0].console_capture.as_ref().unwrap().controls;
+    assert!((controls.wet - 0.4).abs() < 0.0001);
+    assert_eq!(controls.width, 1.25);
+    assert_eq!(serial.tracks[2].console_capture.as_ref().unwrap().controls.input_db, 6.0);
+    p.analog_console.summing = false;
+    serial.set_live_project_controls(&p);
+    assert_eq!(serial.tracks[0].console_latency(), 0);
+    p.analog_console.enabled = false;
+    serial.set_live_project_controls(&p);
+    assert_eq!(serial.tracks[2].console_latency(), 0);
+    assert_eq!(serial.tracks[1].console_latency(), 256);
 }
 
 #[test]

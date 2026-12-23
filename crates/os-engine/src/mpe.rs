@@ -326,14 +326,15 @@ pub struct PitchSlide {
     pub len: u64,
     pub key: u8,
     pub color: u8,
+    pub curve: os_model::mpe::Curve,
 }
 #[derive(Clone)]
-struct PitchRamp { start: u64, len: u64, from: f32, to: f32 }
+struct PitchRamp { start: u64, len: u64, from: f32, to: f32, curve: os_model::mpe::Curve }
 fn slide_pitch(ramps: &[PitchRamp], tick: u64) -> f32 {
     let end = ramps.partition_point(|r| r.start <= tick);
     let Some(r) = end.checked_sub(1).map(|i| &ramps[i]) else { return 0. };
     let progress = ((tick - r.start).saturating_add(1) as f64 / r.len.saturating_add(1) as f64).min(1.) as f32;
-    r.from + (r.to - r.from) * progress
+    r.from + (r.to - r.from) * r.curve.progress(progress)
 }
 #[derive(Clone)]
 struct Voice {
@@ -392,7 +393,7 @@ impl Playback {
             let delta = f32::from(slide.key) - top;
             let ramps: Vec<_> = matching.iter().map(|&i| (i, before(i))).collect();
             for (i, from) in ramps {
-                self.pitch_slides[i].push(PitchRamp { start:slide.start, len:slide.len, from, to:from + delta });
+                self.pitch_slides[i].push(PitchRamp { start:slide.start, len:slide.len, from, to:from + delta, curve:slide.curve });
             }
         }
         self
@@ -667,7 +668,7 @@ mod playback_tests {
     #[test]
     fn mpe_pitch_slides_keep_chord_intervals_colors_and_unisons() {
         let mut p = Playback::new(Default::default(), vec![held_note(60,2), held_note(64,2), held_note(60,3)])
-            .with_pitch_slides(vec![PitchSlide {start:4,len:3,key:76,color:2}]);
+            .with_pitch_slides(vec![PitchSlide {start:4,len:3,key:76,color:2,curve:Default::default()}]);
         p.tick(0,true);
         for tick in 1..4 {assert!(p.tick(tick,true).is_empty());}
         for tick in 4..8 {
@@ -686,7 +687,7 @@ mod playback_tests {
     fn mpe_pitch_slides_chain_add_expression_and_survive_engine_adoption() {
         let mut n = held_note(60,2); n.expression.set(0,0.,1.,false); n.fine=0.25;
         let make = || Playback::new(Default::default(),vec![n.clone()]).with_pitch_slides(vec![
-            PitchSlide {start:4,len:3,key:72,color:2}, PitchSlide {start:6,len:1,key:64,color:2}]);
+            PitchSlide {start:4,len:3,key:72,color:2,curve:Default::default()}, PitchSlide {start:6,len:1,key:64,color:2,curve:Default::default()}]);
         let mut p=make(); p.tick(0,true); for t in 1..6 {p.tick(t,true);}
         let mut next=make(); next.adopt(&mut p); next.pitch_offset=2.;
         let events=next.tick(6,true);

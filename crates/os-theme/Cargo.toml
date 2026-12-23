@@ -5,4 +5,11 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 
+[features]
+egui = ["dep:egui", "dep:egui_glow"]
+
+[target.'cfg(windows)'.dependencies]
+egui_glow = { version = "0.31.1", default-features = false, optional = true }
+
 [dependencies]
+egui = { version = "0.31.1", default-features = false, optional = true }

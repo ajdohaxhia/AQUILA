@@ -4,7 +4,7 @@ import argparse, hashlib, json, os, posixpath, shutil, stat, tarfile, urllib.req
 ROOT=Path(__file__).resolve().parents[2]
 LOCK=Path(__file__).with_name('sources.json')
 PLATFORMS=['windows','linux','mac-arm64','mac-x86_64']
-VERSION=4
+VERSION=7
 
 def sha(path):
  h=hashlib.sha256()
@@ -114,7 +114,11 @@ def build(platform,out):
   for p in sorted(dest.rglob('*')):
    if p.is_file():
     info=zipfile.ZipInfo(p.relative_to(dest).as_posix());info.compress_type=zipfile.ZIP_DEFLATED
-    mode=0o755 if p.stat().st_mode&0o111 or p.name in ('python3','python3.12','llama-server') else 0o644
+    # Windows' ZipInfo default marks the archive entry as DOS. Unix readers
+    # then ignore the execute bits even though external_attr contains them.
+    info.create_system=3
+    launchers=('python','python3','python3.12','llama-server')
+    mode=0o755 if p.stat().st_mode&0o111 or p.name in launchers else 0o644
     info.external_attr=(stat.S_IFREG|mode)<<16
     z.writestr(info,p.read_bytes())
  receipt={'platform':platform,'version':VERSION,'archive':str(archive),'sha256':sha(archive),'size':archive.stat().st_size,'unpacked_size':sum(p.stat().st_size for p in dest.rglob('*') if p.is_file()),'model':lock['model']}

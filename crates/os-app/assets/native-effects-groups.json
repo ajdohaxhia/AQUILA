@@ -1,41 +1,55 @@
 {
+  "Channel Strips": [
+    "ML Vocals",
+    "ML Guitars",
+    "ML Drum Mix"
+  ],
   "Dynamics": [
+    "ML 11766",
+    "ML LA2AA",
     "ML De-Esser",
     "ML Limiter",
     "ML Soft Clipper",
     "ML Transient Processor",
-    "ML Press"
+    "ML Press",
+    "ML OTT"
   ],
   "EQ and Filters": [
     "ML EQ",
-    "ML Pulp Filter",
+    "ML Spacer",
+    "ML Filter",
     "ML Split"
   ],
   "Reverb and Delay": [
     "ML Reverb",
     "ML Delay",
     "ML Hall",
-    "ML Convolver",
+    "ML Space",
     "ML Multiband Delay"
   ],
   "Modulation": [
+    "ML Riser",
     "ML Chorus",
     "ML Time Shaper",
     "ML Vocoder"
   ],
   "Distortion": [
     "ML Fast Distortion",
+    "ML 12 Bit FX",
     "ML Tape",
+    "ML Saturator",
     "ML Amp",
     "ML Waveshaper"
   ],
   "Stereo and Utility": [
     "ML Patch",
     "ML Phase",
+    "ML Gain",
     "ML Balance",
     "ML Stereo Enhancer",
     "ML Stereo Shaper",
-    "AudioVisualizer"
+    "AudioVisualizer",
+    "ML Audio Visualizer"
   ],
   "Audio Editing": [
     "ML Tesla"
@@ -43,12 +57,12 @@
   "Pitch and Tuning": [
     "ML Pitch Shift",
     "ML Frequency Shift",
-    "ML Vocal Tune",
-    "ML Tuner"
+    "ML Vocal Tune"
   ],
   "Metering and Reference": [
     "ML Meter",
-    "ML Reference"
+    "ML Reference",
+    "ML Video Player"
   ],
   "Mastering": [
     "ML Master Assistant"

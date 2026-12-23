@@ -38,11 +38,20 @@ External MCP does not require a bundled chatbot, model or subscription. Lemon do
 
 ## Coverage
 
-Sixteen tools expose transport/tempo, project inspection, channel routing and levels, mixer levels/pan/mute/strip/FX/routing/Quick Sidechain, plugin insertion and exposed parameters, note editing, playlist clips, automation points, undo/redo, view scrolling, and discoverable app menu/dialog commands. Notes and clip positions use project ticks. Mixer faders use the host's normalized range (0.8 = unity); pan uses 0.5 = center. Slots are 1-based user slots, with the dedicated mini-EQ excluded from that numbering. Use returned hosted keys for plugin parameters.
+The basic tools expose transport/tempo, project inspection, channel routing and levels, mixer levels/pan/mute/strip/FX/routing/Quick Sidechain, plugin insertion and exposed parameters, note editing, playlist clips, automation points, undo/redo, view scrolling, and discoverable app menu/dialog commands. Notes and clip positions use project ticks. Mixer faders use the host's normalized range (0.8 = unity); pan uses 0.5 = center. Slots are 1-based user slots, with the dedicated mini-EQ excluded from that numbering. Use returned hosted keys for plugin parameters.
 
 `lemon_controls` returns command IDs and labels from the current interface without screenshots or mouse automation. Refresh after each edit and after the next paint. Pointer-drag/audio-keyboard surfaces are excluded: use semantic tools for notes, clips, routing and values. Existing menus provide access to additional commands; this is not a promise that every native plugin UI or every DAW feature has a dedicated semantic tool. Native plugin internals are only accessible when exposed to the host. There is no automatic audio listening or mixing-quality analysis.
 
 Edits use the existing command and undo paths where those commands support undo. Native dialogs and loading states block incompatible edits. AI permission controls are never exposed. Frozen/comped clip moves are refused; use their existing track commands. Read current state before editing, preserve user work, and use Make Unique before changing the source of a shared clip.
+
+## Advanced assistant tools
+
+Workspace Visibility includes Advanced AI editing and mix analysis tools. Reconnect clients that cache the tool list after enabling it.
+
+* Find an exact hosted plugin and parameter with `lemon_plugin_target`. Use a hosted key and parameter index for ambiguous names. Read the displayed value, linked automation curves, placement ticks and source windows.
+* Preview fader moves, plugin settings, automation clips or point edits with `lemon_edit_batch`. Apply its single-use token for one Undo step. Specify numeric plugin display text when supported or a normalized value. New clips use project ticks. Replacement ranges and points use beats from the automation source start. Editing a shared curve affects all its placements.
+* Stop transport and call `lemon_measure` for a tick range and mixer inserts. Poll the job for integrated LUFS, true peaks, full-scale samples, and silence. Very short or silent passages can have no integrated reading.
+* Trace a channel row or mixer insert with `lemon_signal_flow`. A completed job can supply signal readings from that render alongside the current routing. Measure again after edits.
 
 ## Transport and boundaries
 

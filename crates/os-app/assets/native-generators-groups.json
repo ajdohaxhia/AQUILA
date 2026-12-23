@@ -3,10 +3,19 @@
     "ML Citrus",
     "ML Trio",
     "ML Wave",
-    "ML Plasma"
+    "ML Plasma",
+    "ML Ambient"
+  ],
+  "Drums and Percussion": [
+    "ML Drums"
+  ],
+  "MIDI": [
+    "ML MIDI Out"
   ],
   "Sampling": [
+    "ML Pure Player",
     "ML Sampler",
-    "ML Chop"
+    "ML Chop",
+    "ML 12 Bit"
   ]
 }

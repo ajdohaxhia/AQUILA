@@ -8,6 +8,10 @@ use os_ui::{Font, kit};
 
 fn surface(ui: &mut Ui, r: Rect, color: Color, radius: f32) {
     let t = ui.t;
+    if t.style.graphite {
+        ui.c.fill_cell(r, color);
+        return;
+    }
     if t.style.vintage_2005 {return crate::vintage::metal(ui.c,r,color);}
     kit::styled_surface(
         ui.c,
@@ -32,7 +36,7 @@ pub(super) fn panel(ui: &mut Ui, r: Rect, base: Color, selected: bool) {
     }
     let color = ui.t.mixer_strip.mix(base, 0.15);
     surface(ui, r, color, ui.t.style.radius_panel);
-    if selected {
+    if selected && !ui.t.style.graphite {
         ui.c.stroke_rrect(r.inset(1.0), ui.t.style.radius_small, 1.0, ui.t.accent);
     }
 }
@@ -43,10 +47,6 @@ pub(super) fn well(ui: &mut Ui, r: Rect) {
 
 pub(super) fn plate(ui: &mut Ui, r: Rect) {
     surface(ui, r, ui.t.mixer_plate, ui.t.style.radius_small);
-}
-
-pub(super) fn separator(ui: &mut Ui, r: Rect) {
-    ui.c.fill_rect(r, ui.t.window_border);
 }
 
 pub(super) fn lamp(ui: &mut Ui, x: f32, y: f32, on: bool, _: Color, r: f32) {
@@ -132,6 +132,12 @@ pub(super) fn rocker(ui: &mut Ui, r: Rect, on: bool, hover: bool) {
 pub(super) fn fader(ui: &mut Ui, x: f32, y: f32, selected: bool, hover: bool) {
     if ui.t.style.vintage_2005 {
         return crate::vintage::fader(ui.c,x,y,hover);
+    }
+    if ui.t.style.graphite && !ui.mixer_skin.uses(Part::Fader) {
+        let cap = Rect::new(x - 7., y - 6., 14., 12.);
+        ui.c.fill_cell(cap, if hover { ui.t.text } else { ui.t.fader_handle });
+        ui.c.fill_cell(Rect::new(cap.x, y - 1., cap.w, 2.), if selected { ui.t.accent } else { ui.t.mixer_strip_dark });
+        return;
     }
     let cap = Rect::new(x - 8.0, y - 13.0, 16.0, 26.0);
     if ui.mixer_skin.uses(Part::Fader) {

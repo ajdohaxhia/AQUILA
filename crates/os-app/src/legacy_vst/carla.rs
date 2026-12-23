@@ -4,6 +4,7 @@
 //! (Filipe Coelho and contributors, upstream tag v2.5.10).
 
 use std::ffi::{CStr, CString, c_char, c_void};
+use std::os::windows::ffi::OsStrExt;
 use std::path::Path;
 use std::ptr::null_mut;
 use std::sync::{
@@ -21,24 +22,43 @@ use os_vst2::state::Saved;
 type Handle = *mut c_void;
 type EngineCallback = unsafe extern "C" fn(Handle, u32, u32, i32, i32, i32, f32, *const c_char);
 
+struct CallbackState {
+    editor:Arc<AtomicBool>,
+    graph:Mutex<Option<Graph>>,
+}
+#[derive(Default)]
+struct Graph { plugin:Option<u32>, ports:Vec<(u32,u32,i32)> }
 unsafe extern "C" fn callback(
     context: Handle,
     action: u32,
-    _: u32,
+    group: u32,
     value: i32,
-    _: i32,
+    flags: i32,
     _: i32,
     _: f32,
     _: *const c_char,
 ) {
     const UI_STATE_CHANGED: u32 = 12;
+    let state=unsafe {&*context.cast::<CallbackState>()};
+    if matches!(action,20|24) {
+        if let Ok(mut slot)=state.graph.lock() {
+            if let Some(g)=slot.as_mut() {
+                if action==20 && flags==0 {g.plugin=Some(group);}
+                if action==24 {g.ports.push((group,value as u32,flags));}
+            }
+        }
+    }
     if action == UI_STATE_CHANGED {
-        unsafe { &*context.cast::<AtomicBool>() }.store(value > 0, Ordering::Release);
+        state.editor.store(value > 0, Ordering::Release);
         os_host::wake();
     }
 }
 type Dispatch = unsafe extern "C" fn(Handle, i32, i32, isize, Handle, f32) -> isize;
-const FRAMES: usize = 4096;
+// Some legacy plug-ins process the block size they were configured with,
+// even when the host supplies fewer frames. Keep the bridge on one quantum.
+const FRAMES: usize = 256;
+// Carla's fixed buffers and chunks, plus short MIDI messages passed directly to the plug-in.
+const BRIDGE_OPTIONS: u32 = 0x001 | 0x008 | 0x010 | 0x020 | 0x040 | 0x080 | 0x100 | 0x200;
 const MAX_EVENTS: usize = 512;
 
 #[repr(C)]
@@ -77,6 +97,7 @@ struct Clock {
     rate: u32,
     offline: bool,
     time: Time,
+    midi_output: Mutex<Option<Vec<Midi>>>,
 }
 unsafe extern "C" fn buffer(_: Handle) -> u32 {
     FRAMES as u32
@@ -90,8 +111,17 @@ unsafe extern "C" fn offline(clock: Handle) -> bool {
 unsafe extern "C" fn time(clock: Handle) -> *const Time {
     unsafe { &(*clock.cast::<Clock>()).time }
 }
-unsafe extern "C" fn midi_out(_: Handle, _: *const Midi) -> bool {
-    false
+unsafe extern "C" fn midi_out(clock: Handle, midi: *const Midi) -> bool {
+    unsafe {
+        let Some(midi) = midi.as_ref() else { return false };
+        let Ok(mut output) = (*clock.cast::<Clock>()).midi_output.lock() else { return false };
+        let Some(output) = output.as_mut() else { return false };
+        if midi.port != 0 || !matches!(midi.size, 2 | 3) || midi.time >= FRAMES as u32 || output.len() >= MAX_EVENTS {
+            return false;
+        }
+        output.push(*midi);
+        true
+    }
 }
 unsafe extern "C" fn host_dispatch(
     _: Handle,
@@ -164,6 +194,9 @@ macro_rules! functions {
 }
 
 functions! {
+    carla_get_native_patchbay64_plugin: unsafe extern "C" fn() -> *const Native,
+    carla_patchbay_refresh: unsafe extern "C" fn(Handle,bool)->bool,
+    carla_patchbay_connect: unsafe extern "C" fn(Handle,bool,u32,u32,u32,u32)->bool,
     carla_get_native_rack_plugin: unsafe extern "C" fn() -> *const Native,
     carla_create_native_plugin_host_handle: unsafe extern "C" fn(*const Native, Handle) -> Handle,
     carla_host_handle_free: unsafe extern "C" fn(Handle),
@@ -199,7 +232,30 @@ fn string(ptr: *const c_char) -> String {
         .into_owned()
 }
 
+fn carla_path(path: &Path) -> Result<CString, String> {
+    let original = path.to_string_lossy();
+    if !original.is_ascii() {
+        // Carla 2.5.10's Windows bridge can fail to start or load a DLL
+        // through paths with accents. Keep the alias inside Carla; the scan
+        // cache and project continue to identify the original path.
+        use windows_sys::Win32::Storage::FileSystem::GetShortPathNameW;
+        let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+        let capacity = unsafe { GetShortPathNameW(wide.as_ptr(), null_mut(), 0) };
+        if capacity != 0 {
+            let mut short = vec![0; capacity as usize];
+            let len = unsafe { GetShortPathNameW(wide.as_ptr(), short.as_mut_ptr(), capacity) };
+            if len != 0 && len < capacity && short[..len as usize].iter().all(|&unit| unit < 128) {
+                let alias: Vec<u8> = short[..len as usize].iter().map(|&unit| unit as u8).collect();
+                return CString::new(alias).map_err(|err| err.to_string());
+            }
+        }
+    }
+    CString::new(original.as_bytes()).map_err(|err| err.to_string())
+}
+
 struct Engine {
+    callbacks:Box<CallbackState>,
+    output_count:usize,
     api: Arc<Api>,
     native: &'static Native,
     instance: Handle,
@@ -228,15 +284,14 @@ impl Engine {
                 API.get_or_init(|| api).clone()
             }
         };
-        let resources =
-            CString::new(runtime.to_string_lossy().as_bytes()).map_err(|err| err.to_string())?;
-        let path =
-            CString::new(desc.path.to_string_lossy().as_bytes()).map_err(|err| err.to_string())?;
+        let resources = carla_path(runtime)?;
+        let path = carla_path(&desc.path)?;
         let id = u32::from_str_radix(&desc.id, 16).map_err(|err| err.to_string())? as i32;
         let mut clock = Box::new(Clock {
             rate: 48000,
             offline: false,
             time: Time::default(),
+            midi_output: Mutex::new(None),
         });
         let host = Box::new(Host {
             clock: (&mut *clock as *mut Clock).cast(),
@@ -252,7 +307,9 @@ impl Engine {
             dispatch: host_dispatch,
         });
         unsafe {
-            let native = (api.carla_get_native_rack_plugin)()
+            let output_count=desc.features.iter().find_map(|s|s.strip_prefix("audio-outputs:")?.parse::<usize>().ok()).unwrap_or(2).clamp(1,64);
+            let patch=desc.kind==os_host::Kind::Instrument && output_count>2;
+            let native = (if patch{api.carla_get_native_patchbay64_plugin}else{api.carla_get_native_rack_plugin})()
                 .as_ref()
                 .ok_or("Carla has no rack descriptor")?;
             let instance = (native.instantiate)(&*host);
@@ -266,6 +323,8 @@ impl Engine {
                 native,
                 instance,
                 engine,
+                callbacks:Box::new(CallbackState{editor:editor.clone(),graph:Mutex::new(None)}),
+                output_count:if patch{output_count}else{2},
                 _host: host,
                 _resources: resources,
                 clock,
@@ -278,7 +337,7 @@ impl Engine {
             (result.api.carla_set_engine_callback)(
                 engine,
                 Some(callback),
-                Arc::as_ptr(&result.editor).cast_mut().cast(),
+                (&*result.callbacks as *const CallbackState).cast_mut().cast(),
             );
             (result.api.carla_set_engine_option)(engine, 20, 0, result._resources.as_ptr());
             (result.api.carla_set_engine_option)(engine, 21, 0, result._resources.as_ptr());
@@ -291,7 +350,7 @@ impl Engine {
                 null_mut(),
                 i64::from(id),
                 null_mut(),
-                8,
+                BRIDGE_OPTIONS,
             ) {
                 return Err(format!(
                     "Carla could not load {}: {}",
@@ -299,10 +358,34 @@ impl Engine {
                     string((result.api.carla_get_last_error)(engine))
                 ));
             }
+            if patch {result.connect_outputs()?;}
             Ok(result)
         }
     }
 
+    fn connect_outputs(&self)->Result<(),String>{
+        *self.callbacks.graph.lock().unwrap()=Some(Graph::default());
+        unsafe {(self.api.carla_patchbay_refresh)(self.engine,false);}
+        let graph=self.callbacks.graph.lock().unwrap().take().ok_or("No bridge routing graph")?;
+        let plugin=graph.plugin.ok_or("Bridge could not locate the instrument in its routing graph")?;
+        let ports=|plugin_node:bool, flags:i32|{
+            let mut v:Vec<_>=graph.ports.iter().filter(|p|(p.0==plugin)==plugin_node && p.2==flags).map(|p|(p.0,p.1)).collect();
+            v.sort_unstable();v.dedup();v
+        };
+        let outputs=ports(true,2);let dest=ports(false,3);
+        let midi=ports(false,8);let inputs=ports(true,9);
+        let connect=|(a,b):(u32,u32),(c,d):(u32,u32)| unsafe {(self.api.carla_patchbay_connect)(self.engine,false,a,b,c,d)};
+        if outputs.len()<self.output_count || dest.len()<self.output_count || midi.is_empty() || inputs.is_empty(){
+            return Err("Bridge did not expose the requested audio and MIDI ports".into());
+        }
+        if !connect(midi[0],inputs[0]) || !(0..self.output_count).all(|i|connect(outputs[i],dest[i])){
+            return Err("Bridge could not connect the instrument outputs".into())
+        }
+        if let (Some(&source), Some(&dest)) = (ports(true, 8).first(), ports(false, 9).first()) {
+            let _ = connect(source, dest);
+        }
+        Ok(())
+    }
     fn activate(&mut self, rate: u32) {
         if self.active && self.clock.rate == rate {
             return;
@@ -321,21 +404,19 @@ impl Engine {
         self.active = true;
     }
 
+    fn set_offline(&mut self, offline: bool) {
+        if self.clock.offline == offline {
+            return;
+        }
+        self.clock.offline = offline;
+        unsafe {
+            (self.native.dispatch)(self.instance, 3, 0, isize::from(offline), null_mut(), 0.0);
+        }
+    }
+
     fn handle_block(&mut self, block: &mut Block) {
         self.activate(block.rate);
-        if self.clock.offline != block.offline {
-            self.clock.offline = block.offline;
-            unsafe {
-                (self.native.dispatch)(
-                    self.instance,
-                    3,
-                    0,
-                    isize::from(block.offline),
-                    null_mut(),
-                    0.0,
-                );
-            }
-        }
+        self.set_offline(block.offline);
         self.clock.time = block
             .song
             .as_ref()
@@ -366,8 +447,14 @@ impl Engine {
                 (self.api.carla_set_parameter_value)(self.engine, 0, id, value);
             }
         }
-        let mut input = [block.input[0].as_mut_ptr(), block.input[1].as_mut_ptr()];
-        let mut output = [block.output[0].as_mut_ptr(), block.output[1].as_mut_ptr()];
+        let mut input = [block.silence.as_mut_ptr();64];
+        input[0]=block.input[0].as_mut_ptr();input[1]=block.input[1].as_mut_ptr();
+        let mut output=[std::ptr::null_mut();64];
+        for (ptr,ch) in output.iter_mut().zip(&mut block.output){*ptr=ch.as_mut_ptr();}
+        if block.capture_midi {
+            block.midi_output.clear();
+            *self.clock.midi_output.lock().unwrap() = Some(std::mem::take(&mut block.midi_output));
+        }
         unsafe {
             (self.native.process)(
                 self.instance,
@@ -377,6 +464,9 @@ impl Engine {
                 block.events.as_ptr(),
                 block.events.len() as u32,
             );
+        }
+        if block.capture_midi {
+            block.midi_output = self.clock.midi_output.lock().unwrap().take().unwrap_or_default();
         }
     }
 
@@ -418,8 +508,11 @@ impl Drop for Engine {
 }
 
 struct Block {
+    capture_midi: bool,
+    midi_output: Vec<Midi>,
     input: [[f32; FRAMES]; 2],
-    output: [[f32; FRAMES]; 2],
+    output:Vec<[f32;FRAMES]>,
+    silence:[f32;FRAMES],
     events: Vec<Midi>,
     params: Vec<(u32, f32)>,
     frames: usize,
@@ -428,27 +521,154 @@ struct Block {
     song: Option<TransportInfo>,
 }
 
+struct BufferedAudio {
+    // Each position is read as output before being reused for current input.
+    channels: [[f32; FRAMES]; 2],
+    filled: usize,
+    rate: u32,
+    song: Option<TransportInfo>,
+    events: Vec<Midi>,
+    params: Vec<(u32, f32)>,
+}
+
+impl Default for BufferedAudio {
+    fn default() -> Self {
+        Self {
+            channels: [[0.; FRAMES]; 2],
+            filled: 0,
+            rate: 0,
+            song: None,
+            events: Vec::with_capacity(MAX_EVENTS),
+            params: Vec::with_capacity(MAX_EVENTS),
+        }
+    }
+}
+
+impl BufferedAudio {
+    fn clear(&mut self) {
+        self.channels = [[0.; FRAMES]; 2];
+        self.finish_block();
+    }
+
+    fn finish_block(&mut self) {
+        self.filled = 0;
+        self.events.clear();
+        self.params.clear();
+        self.song = None;
+    }
+}
+
 enum Work {
     Audio(Box<Block>),
     SaveChunk(mpsc::Sender<Option<Vec<u8>>>),
     Stop,
 }
 
+// The bridged plugin owns a separate native window. Carla serializes its
+// engine calls with its worker; the DAW's outer DSP mutex is independent.
+struct BridgeEditor {
+    engine: Arc<Mutex<Engine>>,
+    visible: Arc<AtomicBool>,
+    supported: bool,
+    requests: Mutex<EditorRequests>,
+}
+
+#[derive(Default)]
+struct EditorRequests {
+    pending: Option<bool>,
+    last_sent: Option<Instant>,
+}
+
+impl EditorRequests {
+    // Let Carla's remote message loop settle between visibility changes.
+    const INTERVAL: Duration = Duration::from_millis(80);
+
+    fn request(&mut self, show: bool) {
+        self.pending = Some(show);
+    }
+
+    fn take_ready(&mut self, now: Instant) -> Option<bool> {
+        if self.last_sent.is_some_and(|sent| now.duration_since(sent) < Self::INTERVAL) {
+            return None;
+        }
+        let show = self.pending.take()?;
+        self.last_sent = Some(now);
+        Some(show)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn bridged_editor_queue_keeps_the_latest_click_during_contention_and_rapid_toggles() {
+    let start = Instant::now();
+    let mut requests = EditorRequests::default();
+    requests.request(true);
+    assert_eq!(requests.take_ready(start), Some(true));
+    // Audio owns the engine while the user clicks. The UI can keep accepting
+    // changes without trying to send show/hide pairs to the remote plugin.
+    for i in 0..100 {
+        requests.request(i % 2 == 1);
+        assert_eq!(requests.take_ready(start + Duration::from_millis(10)), None);
+    }
+    let ready = start + EditorRequests::INTERVAL;
+    assert_eq!(requests.take_ready(ready), Some(true));
+    assert_eq!(requests.take_ready(ready), None);
+    requests.request(false);
+    assert_eq!(requests.take_ready(ready + EditorRequests::INTERVAL), Some(false));
+    requests.request(true);
+    assert_eq!(requests.take_ready(ready + EditorRequests::INTERVAL * 2), Some(true));
+}
+
+impl BridgeEditor {
+    fn perform(&self, action: os_host::EditorAction) -> Result<(u32, u32), String> {
+        let show = match action {
+            os_host::EditorAction::Open { .. } if !self.supported =>
+                return Err("The plug-in has no native editor".into()),
+            os_host::EditorAction::Open { parent, .. } if !parent.is_null() =>
+                return Err("32-bit plug-in editors open in their own window".into()),
+            os_host::EditorAction::Open { .. } => true,
+            os_host::EditorAction::Close => false,
+        };
+        if !self.supported { return Ok((0, 0)); }
+        self.requests.lock().map_err(|_| "Carla editor queue is unavailable")?.request(show);
+        os_host::wake();
+        Ok((0, 0))
+    }
+
+    fn idle(&self) {
+        if let Ok(engine) = self.engine.try_lock() {
+            // Read native close callbacks before applying newer host intent.
+            unsafe { (engine.api.carla_juce_idle)(); }
+            let request = self.requests.lock().ok().and_then(|mut requests| requests.take_ready(Instant::now()));
+            if let Some(show) = request {
+                self.visible.store(show, Ordering::Release);
+                unsafe { (engine.api.carla_show_custom_ui)(engine.engine, 0, show); }
+            }
+        }
+    }
+}
+
 struct Bridge {
+    midi_output_routed: bool,
+    midi_emitted: Vec<os_engine::instrument::MidiEvent>,
+    midi_delayed: Vec<Midi>,
     desc: Descriptor,
     engine: Arc<Mutex<Engine>>,
     work: mpsc::SyncSender<Work>,
     worker: Option<std::thread::JoinHandle<()>>,
     result: mpsc::Receiver<Box<Block>>,
     block: Option<Box<Block>>,
+    audio: BufferedAudio,
+    aux:os_host::instrument_outputs::InstrumentOutputs,
+    aux_block:Vec<[f32;FRAMES]>,
     events: Vec<Midi>,
     parameters: Vec<(u32, f32)>,
     song: Option<TransportInfo>,
     offline: bool,
     failed: bool,
     waiting_since: Option<Instant>,
-    editor: Arc<AtomicBool>,
-    has_editor: bool,
+    editor: Arc<BridgeEditor>,
+    ui_prepared: bool,
     chunks: bool,
     latency: u32,
     param_info: Vec<ParamInfo>,
@@ -483,6 +703,9 @@ pub(super) fn create(runtime: &Path, desc: Descriptor) -> Result<SharedPlugin, S
             }
         })
         .collect();
+    let ports=engine.output_count;
+    let mut aux=os_host::instrument_outputs::InstrumentOutputs::default();
+    aux.configure(ports.saturating_sub(2).div_ceil(2),FRAMES);
     let engine = Arc::new(Mutex::new(engine));
     let worker_engine = engine.clone();
     let (work, jobs) = mpsc::sync_channel::<Work>(1);
@@ -513,8 +736,10 @@ pub(super) fn create(runtime: &Path, desc: Descriptor) -> Result<SharedPlugin, S
         })
         .map_err(|err| format!("Could not start the Carla audio worker: {err}"))?;
     let block = Box::new(Block {
+        capture_midi: false,
+        midi_output: Vec::new(),
         input: [[0.; FRAMES]; 2],
-        output: [[0.; FRAMES]; 2],
+        output: vec![[0.;FRAMES];if ports>2 {64}else{2}],silence:[0.;FRAMES],
         events: Vec::with_capacity(MAX_EVENTS),
         params: Vec::with_capacity(MAX_EVENTS),
         frames: 0,
@@ -523,20 +748,26 @@ pub(super) fn create(runtime: &Path, desc: Descriptor) -> Result<SharedPlugin, S
         song: None,
     });
     Ok(Arc::new(Mutex::new(Bridge {
+        midi_output_routed: false,
+        midi_emitted: Vec::new(),
+        midi_delayed: Vec::new(),
         desc,
+        editor: Arc::new(BridgeEditor { engine: engine.clone(), visible: editor, supported: has_editor, requests: Mutex::default() }),
+        ui_prepared: false,
         engine,
         work,
         worker: Some(worker),
         result,
         block: Some(block),
+        audio: BufferedAudio::default(),
+        aux,aux_block:vec![[0.;FRAMES];ports.saturating_sub(2)],
         events: Vec::with_capacity(MAX_EVENTS),
         parameters: Vec::with_capacity(MAX_EVENTS),
         song: None,
         offline: false,
         failed: false,
         waiting_since: None,
-        editor,
-        has_editor,
+
         chunks,
         latency,
         param_info,
@@ -571,107 +802,157 @@ impl Bridge {
     }
 
     fn render(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], effect: bool) {
-        if !effect {
-            left.fill(0.0);
-            right.fill(0.0);
-        }
+        self.midi_emitted.clear();
+        if !effect {self.aux.begin(left.len());}
         let song = self.song.take();
+        if self.audio.rate != rate {
+            self.audio.clear();
+            self.aux_block.fill([0.;FRAMES]);
+            self.midi_delayed.clear();
+            self.audio.rate = rate;
+        }
+        let mut offset = 0;
+        while offset < left.len().min(right.len()) {
+            let begin = self.audio.filled;
+            if begin == 0 {
+                self.audio.song = song.map(|clock| clock.advanced(offset as u64, rate));
+            }
+            let count = (FRAMES - begin).min(left.len().min(right.len()) - offset);
+            let end = offset + count;
+            if self.midi_output_routed {
+                self.midi_emitted.extend(self.midi_delayed.iter()
+                    .filter(|event| (begin..begin + count).contains(&(event.time as usize)))
+                    .map(|event| os_engine::instrument::MidiEvent {
+                        offset: offset as u32 + event.time - begin as u32,
+                        bytes: [event.data[0], event.data[1], if event.size == 3 { event.data[2] } else { 0 }],
+                    }));
+            }
+            for event in &self.events {
+                if self.audio.events.len() == MAX_EVENTS {
+                    break;
+                }
+                if (offset..end).contains(&(event.time as usize)) {
+                    self.audio.events.push(Midi {
+                        time: begin as u32 + event.time - offset as u32,
+                        ..*event
+                    });
+                }
+            }
+            let remaining = MAX_EVENTS - self.audio.params.len();
+            self.audio.params.extend(self.parameters.drain(..self.parameters.len().min(remaining)));
+            for (input, channel) in [&mut left[offset..end], &mut right[offset..end]]
+                .into_iter()
+                .zip(&mut self.audio.channels)
+            {
+                for (sample, delayed) in input.iter_mut().zip(&mut channel[begin..begin + count]) {
+                    let next = if effect { *sample } else { 0.0 };
+                    *sample = *delayed;
+                    *delayed = next;
+                }
+            }
+            for (port, pair) in self.aux_block.chunks(2).enumerate() {
+                self.aux.route(port,offset,(&pair[0][begin..begin+count],&pair[pair.len()-1][begin..begin+count]),
+                    (&mut left[offset..end],&mut right[offset..end]));
+            }
+            self.audio.filled += count;
+            if self.audio.filled == FRAMES {
+                self.render_quantum();
+                self.audio.finish_block();
+            }
+            offset = end;
+        }
+        self.events.clear();
+        self.parameters.clear();
+    }
+
+    fn render_quantum(&mut self) {
+        self.aux_block.fill([0.;FRAMES]);
+        self.midi_delayed.clear();
+        let mut missed_block = false;
         if let Some(since) = self.waiting_since {
             match self.result.try_recv() {
                 Ok(block) => {
                     self.block = Some(block);
                     self.waiting_since = None;
-                    // Discard the late audio. Release notes whose note-off may have
-                    // arrived while the bridge was still processing the old block.
-                    for channel in 0..16 {
-                        if self.events.len() == MAX_EVENTS {
-                            break;
-                        }
-                        self.events.insert(
-                            0,
-                            Midi {
-                                time: 0,
-                                port: 0,
-                                size: 3,
-                                data: [0xb0 | channel, 120, 0, 0],
-                            },
-                        );
-                    }
+                    missed_block = true;
                 }
-                Err(_) => {
+                Err(mpsc::TryRecvError::Empty) => {
                     self.failed = since.elapsed() >= Duration::from_secs(1);
-                    self.events.clear();
-                    self.parameters.clear();
+                    return;
+                }
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.failed = true;
                     return;
                 }
             }
         }
-        for (index, (left, right)) in left
-            .chunks_mut(FRAMES)
-            .zip(right.chunks_mut(FRAMES))
-            .enumerate()
-        {
-            let Some(mut block) = self.block.take() else {
-                break;
-            };
-            let offset = (index * FRAMES) as u32;
-            block.frames = left.len();
-            block.rate = rate;
-            block.offline = self.offline;
-            block.song = song.map(|timing| timing.advanced(u64::from(offset), rate));
-            block.input[0][..left.len()].copy_from_slice(left);
-            block.input[1][..right.len()].copy_from_slice(right);
-            block.output[0][..left.len()].fill(0.);
-            block.output[1][..right.len()].fill(0.);
-            block.events.clear();
-            for event in &self.events {
-                if let Some(time) = event
-                    .time
-                    .checked_sub(offset)
-                    .filter(|&n| n < left.len() as u32)
-                {
-                    block.events.push(Midi { time, ..*event });
-                }
-            }
-            block.params.clear();
-            if index == 0 {
-                block.params.extend_from_slice(&self.parameters);
-            }
-            if self.work.try_send(Work::Audio(block)).is_err() {
-                self.failed = true;
-                break;
-            }
-            // A bridge hang may take a second inside Carla. Bound our own wait to
-            // one audio block, with Windows scheduling margin for very short blocks.
-            let timeout = if self.offline {
-                Duration::from_secs(3)
-            } else {
-                Duration::from_secs_f64(
-                    (left.len() as f64 / f64::from(rate.max(1))).clamp(0.003, 0.025),
-                )
-            };
-            match self.result.recv_timeout(timeout) {
-                Ok(block) => {
-                    left.copy_from_slice(&block.output[0][..left.len()]);
-                    right.copy_from_slice(&block.output[1][..right.len()]);
-                    self.block = Some(block);
-                }
-                Err(mpsc::RecvTimeoutError::Timeout) if !self.offline => {
-                    self.waiting_since = Some(Instant::now());
-                    break;
-                }
-                Err(_) => {
-                    self.failed = true;
-                    break;
-                }
+        let Some(mut block) = self.block.take() else {
+            return;
+        };
+        block.frames = FRAMES;
+        block.capture_midi = self.midi_output_routed;
+        block.rate = self.audio.rate;
+        block.offline = self.offline;
+        block.song = self.audio.song;
+        block.input.copy_from_slice(&self.audio.channels);
+        block.output.fill([0.;FRAMES]);
+        block.events.clear();
+        if missed_block {
+            for channel in 0..16 {
+                block.events.push(Midi {
+                    time: 0,
+                    port: 0,
+                    size: 3,
+                    data: [0xb0 | channel, 120, 0, 0],
+                });
             }
         }
-        self.events.clear();
-        self.parameters.clear();
+        block.events.extend(self.audio.events.iter().take(MAX_EVENTS - block.events.len()));
+        block.params.clear();
+        block.params.extend_from_slice(&self.audio.params);
+        if self.work.try_send(Work::Audio(block)).is_err() {
+            self.failed = true;
+            return;
+        }
+        let timeout = if self.offline {
+            Duration::from_secs(3)
+        } else {
+            Duration::from_secs_f64((FRAMES as f64 / f64::from(self.audio.rate.max(1))).clamp(0.003, 0.025))
+        };
+        match self.result.recv_timeout(timeout) {
+            Ok(mut block) => {
+                std::mem::swap(&mut self.midi_delayed, &mut block.midi_output);
+                for (dest, output) in self.audio.channels.iter_mut().zip(&block.output) {
+                    for (sample, &value) in dest.iter_mut().zip(output) {
+                        *sample = if value.is_finite() { value } else { 0.0 };
+                    }
+                }
+                for (dest,source) in self.aux_block.iter_mut().zip(block.output.iter().skip(2)) {
+                    for (d,s) in dest.iter_mut().zip(source) {*d=if s.is_finite(){*s}else{0.};}
+                }
+                self.block = Some(block);
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) if !self.offline => {
+                self.waiting_since = Some(Instant::now());
+            }
+            Err(_) => {
+                self.failed = true;
+            }
+        }
     }
 }
 
 impl Instrument for Bridge {
+    fn set_midi_output(&mut self, routed: bool) { self.midi_output_routed = routed; }
+    fn take_midi_output(&mut self, visit: &mut dyn FnMut(os_engine::instrument::MidiEvent)) {
+        self.midi_emitted.drain(..).for_each(visit);
+    }
+    fn route_midi(&mut self, event: os_engine::instrument::MidiEvent) {
+        self.midi(event.offset, event.bytes);
+    }
+    fn set_split_outputs(&mut self,split:bool){self.aux.split=split;}
+    fn extra_outputs(&self)->usize{self.aux.count()}
+    fn extra_output(&mut self,port:usize,l:&mut[f32],r:&mut[f32])->bool{self.aux.read(port,l,r)}
     fn note_on(&mut self, offset: u32, key: u8, velocity: f32) {
         self.midi(
             offset,
@@ -716,9 +997,13 @@ impl Instrument for Bridge {
         true
     }
     fn reported_delay(&self) -> u32 {
-        self.latency
+        self.latency.saturating_add(FRAMES as u32)
     }
     fn reset(&mut self) {
+        self.audio.clear();
+        self.aux_block.fill([0.;FRAMES]);
+        self.midi_emitted.clear();
+        self.midi_delayed.clear();
         self.events.clear();
         self.parameters.clear();
         for channel in 0..16 {
@@ -728,6 +1013,16 @@ impl Instrument for Bridge {
 }
 
 impl HostedEffect for Bridge {
+    fn route_midi_fx(&mut self, event: os_engine::instrument::MidiEvent) {
+        os_engine::Instrument::route_midi(self, event);
+    }
+    fn set_midi_output_fx(&mut self, routed: bool) {
+        os_engine::Instrument::set_midi_output(self, routed);
+    }
+    fn take_midi_output_fx(&mut self, visit: &mut dyn FnMut(os_engine::instrument::MidiEvent)) {
+        os_engine::Instrument::take_midi_output(self, visit);
+    }
+
     fn process_fx(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
         self.render(rate, left, right, true);
     }
@@ -744,7 +1039,7 @@ impl HostedEffect for Bridge {
         self.reset();
     }
     fn reported_delay_fx(&self) -> u32 {
-        self.latency
+        self.latency.saturating_add(FRAMES as u32)
     }
 }
 
@@ -759,54 +1054,43 @@ impl Plugin for Bridge {
         }
         false
     }
+    fn take_ui_job(&mut self) -> Option<os_host::UiJob> {
+        let editor = self.editor.clone();
+        self.ui_prepared = true;
+        Some(Box::new(move || editor.idle()))
+    }
+
     fn idle(&mut self) {
-        if let Ok(engine) = self.engine.try_lock() {
-            unsafe {
-                (engine.api.carla_juce_idle)();
-            }
-        }
+        if !std::mem::take(&mut self.ui_prepared) { self.editor.idle(); }
     }
     fn latency(&self) -> u32 {
-        self.latency
+        self.latency.saturating_add(FRAMES as u32)
     }
     fn stopped(&self) -> Option<u32> {
         self.failed.then_some(0x00000102)
     }
     fn set_offline(&mut self, offline: bool) {
-        self.offline = offline;
-    }
-    fn has_editor(&self) -> bool {
-        self.has_editor
-    }
-    fn editor_open(&self) -> bool {
-        self.editor.load(Ordering::Acquire)
-    }
-    fn open_editor(&mut self, parent: Handle, _: f32) -> Result<(u32, u32), String> {
-        if !self.has_editor {
-            return Err("The plug-in has no native editor".into());
-        }
-        if !parent.is_null() {
-            return Err("32-bit plug-in editors open in their own window".into());
-        }
-        let engine = self.engine.try_lock().map_err(|_| "Carla is unavailable")?;
-        self.editor.store(true, Ordering::Release);
-        unsafe {
-            (engine.api.carla_show_custom_ui)(engine.engine, 0, true);
-        }
-        Ok((0, 0))
-    }
-    fn editor_size(&self) -> Option<(u32, u32)> {
-        None
-    }
-    fn close_editor(&mut self) {
-        if self.editor.swap(false, Ordering::AcqRel) {
-            if let Ok(engine) = self.engine.try_lock() {
-                unsafe {
-                    (engine.api.carla_show_custom_ui)(engine.engine, 0, false);
-                }
+        if self.offline != offline {
+            self.reset();
+            self.offline = offline;
+            if let Ok(mut engine) = self.engine.try_lock() {
+                engine.set_offline(offline);
             }
         }
     }
+    fn has_editor(&self) -> bool { self.editor.supported }
+    fn editor_open(&self) -> bool { self.editor.visible.load(Ordering::Acquire) }
+    fn editor_session(&mut self) -> Option<os_host::EditorSession> {
+        let editor = Arc::downgrade(&self.editor);
+        Some(Box::new(move |action| {
+            editor.upgrade().ok_or("Bridged plugin was removed")?.perform(action)
+        }))
+    }
+    fn open_editor(&mut self, parent: Handle, scale: f32) -> Result<(u32, u32), String> {
+        self.editor.perform(os_host::EditorAction::Open { parent, scale })
+    }
+    fn editor_size(&self) -> Option<(u32, u32)> { None }
+    fn close_editor(&mut self) { let _ = self.editor.perform(os_host::EditorAction::Close); }
     fn programs(&self) -> Vec<(u32, u32, String)> {
         let Ok(engine) = self.engine.try_lock() else {
             return Vec::new();
@@ -871,12 +1155,16 @@ impl Plugin for Bridge {
         true
     }
     fn save_state(&self) -> Option<Vec<u8>> {
+        self.save_project_state(Duration::from_secs(2))
+    }
+    fn save_project_state(&self, wait: Duration) -> Option<Vec<u8>> {
+        if self.waiting_since.is_some() && wait < Duration::from_secs(2) { return None; }
         if self.chunks {
             let (reply, state) = mpsc::channel();
             self.work.try_send(Work::SaveChunk(reply)).ok()?;
             // Carla can wait up to a minute on a stalled plug-in. Let the project
             // save use its existing snapshot if the worker cannot reply promptly.
-            return state.recv_timeout(Duration::from_secs(2)).ok().flatten();
+            return state.recv_timeout(wait).ok().flatten();
         }
         let engine = self.engine.try_lock().ok()?;
         unsafe {
@@ -918,5 +1206,52 @@ impl Plugin for Bridge {
             }
         }
         true
+    }
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "requires the installed Carla runtime and fixed-block 32-bit fixture"]
+fn legacy_vst2_fixed_quantum_preserves_note_and_audio_order() {
+    let runtime = std::path::PathBuf::from(std::env::var_os("ML_CARLA_TEST_RUNTIME").unwrap());
+    let path = std::path::PathBuf::from(std::env::var_os("ML_CARLA_STRICT_FIXTURE").unwrap());
+    let desc = Descriptor {
+        format: os_host::Format::Vst2,
+        id: "4C4D5832".into(),
+        name: "Bridge Test Synth".into(),
+        vendor: "ML Studio test".into(),
+        version: String::new(),
+        features: vec![os_host::VST2_X86.into()],
+        kind: os_host::Kind::Instrument,
+        path,
+    };
+    let instance = create(&runtime, desc).unwrap();
+    let mut plug = instance.lock().unwrap();
+    assert_eq!(plug.reported_delay(), FRAMES as u32);
+    // Drive the render path deterministically without a Windows audio-device clock.
+    plug.set_offline(true);
+    for rate in [44100, 48000, 96000] {
+        assert!(plug.activate(rate));
+        Instrument::reset(&mut *plug);
+        let mut pcm = Vec::new();
+        let mut position = 0;
+        for chunk in [17, 91, 151, 61, 384, 127, 777] {
+            if position == 0 {
+                plug.note_on(11, 60, 1.0);
+            }
+            if position == 259 {
+                plug.note_off(24, 60);
+            }
+            let mut left = vec![0.0; chunk];
+            let mut right = vec![0.0; chunk];
+            Instrument::process(&mut *plug, rate, &mut left, &mut right);
+            assert_eq!(left, right);
+            pcm.extend_from_slice(&left);
+            position += chunk;
+        }
+        assert!(pcm[..FRAMES].iter().all(|&x| x == 0.0));
+        assert!(pcm[FRAMES..].iter().all(|&x| x.abs() < 0.5), "fixed-block plug-in returned corruption at {rate}");
+        assert!(pcm[FRAMES..FRAMES + 256].iter().any(|&x| x > 0.01), "note audio lost at {rate}");
+        assert!(pcm[FRAMES + 512..].iter().all(|&x| x <= 0.0), "note-off lost at {rate}");
     }
 }

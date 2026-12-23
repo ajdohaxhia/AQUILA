@@ -73,10 +73,12 @@ impl Prepared {
 }
 struct Asset {
     ir: Option<Impulse>,
+    overview: Option<[[f32; 2]; 72]>,
     saved: String,
     revision: u64,
 }
 pub(crate) struct Exchange {
+    family: AtomicU32,
     asset: Mutex<Asset>,
     revision: AtomicU64,
     rate: AtomicU32,
@@ -89,8 +91,10 @@ pub(crate) struct Exchange {
 impl Exchange {
     fn new() -> Self {
         Self {
+            family: AtomicU32::new(0),
             asset: Mutex::new(Asset {
                 ir: None,
+                overview: None,
                 saved: "null".into(),
                 revision: 1,
             }),
@@ -105,6 +109,7 @@ impl Exchange {
     }
     pub(crate) fn replace(&self, ir: Option<Impulse>, undo: bool) {
         let saved = ir.as_ref().map_or_else(|| "null".into(), Impulse::save);
+        let overview = ir.as_ref().map(impulse_overview);
         let mut a = self.asset.lock().unwrap();
         if a.saved == saved {
             return;
@@ -125,6 +130,7 @@ impl Exchange {
             }
         }
         a.ir = ir;
+        a.overview = overview;
         a.saved = saved;
         a.revision += 1;
         self.revision.store(a.revision, Ordering::Release);
@@ -206,6 +212,11 @@ impl Extension for Panel {
         if !os_plugkit::visibility::stock_dsp_controls() {
             return;
         }
+        let family = self.shared.family.load(Ordering::Relaxed) as usize;
+        crate::button(c,Rect::new(390.,170.,230.,30.),&format!("Collection   {}   >",Impulse::FAMILIES[family]));
+        for (i,name) in Impulse::VARIANTS.iter().enumerate() {
+            crate::button(c,Rect::new(16.+i as f32*153.,330.,145.,30.),name);
+        }
         crate::button(c, Rect::new(16., 170., 120., 30.), "Load WAV…");
         crate::button(c, Rect::new(146., 170., 120., 30.), "Small room");
         crate::button(c, Rect::new(276., 170., 100., 30.), "Clear IR");
@@ -213,7 +224,9 @@ impl Extension for Panel {
         let name =
             a.ir.as_ref()
                 .map_or("No impulse loaded", |ir| ir.name.as_str());
-        crate::text(c, 16., 224., &name.chars().take(75).collect::<String>());
+        let show_overview = os_plugkit::visibility::stock_signal_visuals();
+        c.text_clip(os_ui::Font::new(13).bold(), 16., 224., if show_overview { 300. } else { 570. },
+            os_ui::Color::rgb(0xe4ecf1), name);
         if let Some(ir) = &a.ir {
             crate::text(
                 c,
@@ -226,7 +239,11 @@ impl Extension for Panel {
                 ),
             );
         }
+        let overview = a.overview;
         drop(a);
+        if show_overview {
+            draw_overview(c, Rect::new(334., 216., 286., 51.), overview.as_ref());
+        }
         crate::text(
             c,
             16.,
@@ -251,6 +268,16 @@ impl Extension for Panel {
         if !os_plugkit::visibility::stock_dsp_controls() {
             return false;
         }
+        if Rect::new(390.,170.,230.,30.).contains(x,y) {
+            self.shared.family.fetch_update(Ordering::Relaxed,Ordering::Relaxed,|f|Some((f+1)%6)).ok();
+            return true
+        }
+        for i in 0..4 {
+            if Rect::new(16.+i as f32*153.,330.,145.,30.).contains(x,y) {
+                self.shared.replace(Some(Impulse::factory(self.shared.family.load(Ordering::Relaxed) as usize,i)),true);
+                return true
+            }
+        }
         if Rect::new(16., 170., 120., 30.).contains(x, y) {
             if let Some(p) = rfd::FileDialog::new()
                 .set_title("Load impulse response (maximum 10 seconds)")
@@ -270,6 +297,42 @@ impl Extension for Panel {
             return true;
         }
         false
+    }
+}
+
+fn impulse_overview(ir: &Impulse) -> [[f32; 2]; 72] {
+    std::array::from_fn(|i| {
+        [&ir.left, &ir.right].map(|samples| {
+            let start = i * samples.len() / 72;
+            let end = (i + 1) * samples.len() / 72;
+            samples[start..end].iter().fold(0.0f32, |peak, sample| peak.max(sample.abs()))
+        })
+    })
+}
+
+fn draw_overview(c: &mut Canvas, r: Rect, data: Option<&[[f32; 2]; 72]>) {
+    use os_ui::{Color, Font, kit::lemon};
+    const LEFT: Color = Color::rgb(0x519bfa);
+    lemon::plug_well(c, r, 6.0);
+    let Some(data) = data else {
+        c.text_center(Font::new(11), r, lemon::plug::DIM, "No impulse response");
+        return;
+    };
+    let top = r.y + 13.0;
+    let bot = r.bottom() - 6.0;
+    let center = (top + bot) / 2.0;
+    let peak = data.iter().flatten().copied().fold(0.0f32, f32::max).max(0.00001);
+    let x = r.x + 23.0;
+    let w = r.w - 33.0;
+    let right_ink = Color::rgb(0xa6c2fb);
+    c.text(Font::new(10), r.x + 8.0, center - 13.0, LEFT, "L");
+    c.text(Font::new(10), r.x + 8.0, center + 3.0, right_ink, "R");
+    c.line(x, center, x + w, center, 0.8, lemon::plug::TICK);
+    for (i, [left, right]) in data.iter().copied().enumerate() {
+        let px = x + w * i as f32 / data.len() as f32;
+        let height = (center - top) / peak;
+        c.line(px, center, px, center - left * height, 1.25, LEFT);
+        c.line(px, center, px, center + right * height, 1.25, right_ink);
     }
 }
 pub struct Convolver {
@@ -486,7 +549,7 @@ impl Convolver {
     }
 }
 impl Plugin for Convolver {
-    const NAME: &'static str = "ML Convolver";
+    const NAME: &'static str = "ML Space";
     const VENDOR: &'static str = "ML Studio";
     const URL: &'static str = "";
     const EMAIL: &'static str = "";

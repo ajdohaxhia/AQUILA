@@ -1,13 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Molded, colored caps for the Original console. The ivory pointer is painted
 //! separately so turning it does not rotate the lighting or the cast shadow.
-use os_ui::Color;
+use os_ui::{Color, material::Material as Sprite};
 use std::sync::OnceLock;
-
-pub(super) struct Sprite {
-    pub(super) size: usize,
-    pub(super) pixels: Vec<u8>,
-}
 
 // Left: existing control color; right: the cap face sampled from the concept.
 const CAPS: [(u32, u32); 11] = [
@@ -70,5 +65,5 @@ fn render(cap: Color) -> Sprite {
             pixels.extend([ch(cap.r), ch(cap.g), ch(cap.b), 255]);
         }
     }
-    Sprite { size: SIZE, pixels }
+    Sprite::new(SIZE, SIZE, pixels)
 }

@@ -2,23 +2,25 @@
 pub const MODULATION_MENU: &str = "visible_wave-mod-menu";
 pub const HARMONIC_CONTROLS: &str = "visible_wave-harmonics";
 pub const PLASMA_WAVETABLES: &str = "visible_wave-plasma-tables";
+pub const ACID_MODE: &str = "visible_wave-acid-mode";
 
 pub fn shown(index: usize) -> bool {
     if cfg!(test) { return true; }
     use std::{cell::RefCell, time::{Duration, Instant}};
     thread_local! {
-        static CACHED: RefCell<Option<(Instant, [bool; 3])>> = const { RefCell::new(None) };
+        static CACHED: RefCell<Option<(Instant, [bool; 4])>> = const { RefCell::new(None) };
     }
     CACHED.with(|cached| {
         let mut cached = cached.borrow_mut();
         if cached.as_ref().is_none_or(|(when, _)| when.elapsed() >= Duration::from_millis(300)) {
-            let mut flags = [true; 3];
+            let mut flags = [true; 4];
             if let Some(text) = os_paths::user_file("settings.txt").and_then(|path| std::fs::read_to_string(path).ok()) {
                 for (name, value) in text.lines().filter_map(|line| line.split_once('=')) {
                     match name.trim() {
                         MODULATION_MENU => flags[0] = value.trim() != "0",
                         HARMONIC_CONTROLS => flags[1] = value.trim() != "0",
                         PLASMA_WAVETABLES => flags[2] = value.trim() != "0",
+                        ACID_MODE => flags[3] = value.trim() != "0",
                         _ => {}
                     }
                 }

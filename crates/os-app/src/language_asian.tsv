@@ -1,0 +1,262 @@
+# English	Korean	Japanese	Simplified Chinese
+File	파일	ファイル	文件
+Edit	편집	編集	编辑
+Add	추가	追加	添加
+Patterns	패턴	パターン	样式
+View	보기	表示	视图
+Options	옵션	オプション	选项
+Tools	도구	ツール	工具
+Help	도움말	ヘルプ	帮助
+Settings	설정	設定	设置
+General	일반	一般	常规
+Language	언어	言語	语言
+Interface language	인터페이스 언어	インターフェース言語	界面语言
+Note names	음 이름	音名	音名
+Black notes	검은 건반	黒鍵	黑键
+Theme	테마	テーマ	主题
+Project	프로젝트	プロジェクト	工程
+Info	정보	情報	信息
+Debug	디버그	デバッグ	调试
+About	정보	バージョン情報	关于
+Visibility	표시 설정	表示設定	显示设置
+Menus	메뉴	メニュー	菜单
+Controls	컨트롤	操作	控制
+Plugins	플러그인	プラグイン	插件
+Audio	오디오	オーディオ	音频
+Audio devices / mixer	오디오 장치 / 믹서	オーディオデバイス / ミキサー	音频设备 / 混音器
+Workspace and program settings	작업 공간 및 프로그램 설정	ワークスペースとアプリの設定	工作区和程序设置
+Channel Rack and Mixer	채널 랙 및 믹서	チャンネルラックとミキサー	通道机架和混音器
+Editing and automation	편집 및 오토메이션	編集とオートメーション	编辑和自动化
+Samples and bouncing	샘플 및 바운스	サンプルとバウンス	采样与渲染
+Plugin windows	플러그인 창	プラグインウィンドウ	插件窗口
+Startup and templates	시작 및 템플릿	起動とテンプレート	启动与模板
+Files & folders	파일 및 폴더	ファイルとフォルダー	文件与文件夹
+Plugin manager	플러그인 관리자	プラグインマネージャー	插件管理器
+Look and feel	모양 및 스타일	外観と操作感	外观与操作
+Current project	현재 프로젝트	現在のプロジェクト	当前工程
+Project credits	프로젝트 참여자	プロジェクトのクレジット	工程鸣谢
+Debugging log	디버깅 로그	デバッグログ	调试日志
+Workspace Visibility	작업 공간 표시 설정	ワークスペースの表示設定	工作区显示设置
+Choose what to show	표시할 항목 선택	表示する項目を選択	选择要显示的项目
+Menu customization	메뉴 사용자 지정	メニューのカスタマイズ	自定义菜单
+Mouse and keyboard bindings	마우스 및 키보드 단축키	マウスとキーボードの割り当て	鼠标和键盘绑定
+Display	화면	表示	显示
+Input	입력	入力	输入
+Output	출력	出力	输出
+Undo history	실행 취소 기록	取り消し履歴	撤销历史
+Hints and warnings	힌트 및 경고	ヒントと警告	提示与警告
+System	시스템	システム	系统
+Updates	업데이트	アップデート	更新
+Miscellaneous	기타	その他	其他
+Advanced	고급	詳細設定	高级
+New	새로 만들기	新規作成	新建
+Open	열기	開く	打开
+Open...	열기...	開く...	打开...
+Save	저장	保存	保存
+Save as...	다른 이름으로 저장...	名前を付けて保存...	另存为...
+Save new version	새 버전으로 저장	新しいバージョンを保存	保存新版本
+Recent projects	최근 프로젝트	最近のプロジェクト	最近的工程
+Older projects	이전 프로젝트	過去のプロジェクト	较早的工程
+Import	가져오기	インポート	导入
+Export	내보내기	エクスポート	导出
+Export audio	오디오 내보내기	オーディオを書き出す	导出音频
+Exit	종료	終了	退出
+Quit	종료	終了	退出
+Close	닫기	閉じる	关闭
+Cancel	취소	キャンセル	取消
+Apply	적용	適用	应用
+OK	확인	OK	确定
+Yes	예	はい	是
+No	아니요	いいえ	否
+Reset	초기화	リセット	重置
+Defaults	기본값	初期値	默认值
+Default	기본값	デフォルト	默认
+None	없음	なし	无
+Automatic	자동	自動	自动
+Enable	활성화	有効にする	启用
+Disable	비활성화	無効にする	禁用
+Enabled	활성화됨	有効	已启用
+Disabled	비활성화됨	無効	已禁用
+Undo	실행 취소	元に戻す	撤销
+Redo	다시 실행	やり直す	重做
+Cut	잘라내기	切り取り	剪切
+Copy	복사	コピー	复制
+Paste	붙여넣기	貼り付け	粘贴
+Duplicate	복제	複製	复制副本
+Delete	삭제	削除	删除
+Remove	제거	削除	移除
+Rename	이름 바꾸기	名前を変更	重命名
+Rename...	이름 바꾸기...	名前を変更...	重命名...
+Rename and color...	이름 및 색상 바꾸기...	名前と色を変更...	重命名和着色...
+Select all	모두 선택	すべて選択	全选
+Deselect	선택 해제	選択を解除	取消选择
+Invert selection	선택 반전	選択範囲を反転	反选
+Search	검색	検索	搜索
+Browse	찾아보기	参照	浏览
+Browser	브라우저	ブラウザー	浏览器
+Library	라이브러리	ライブラリー	资源库
+Playlist	플레이리스트	プレイリスト	播放列表
+Piano roll	피아노 롤	ピアノロール	钢琴卷帘
+Piano Roll	피아노 롤	ピアノロール	钢琴卷帘
+Channel rack	채널 랙	チャンネルラック	通道机架
+Channel Rack	채널 랙	チャンネルラック	通道机架
+Mixer	믹서	ミキサー	混音器
+Sampler	샘플러	サンプラー	采样器
+Master	마스터	マスター	主通道
+Track	트랙	トラック	轨道
+Channel	채널	チャンネル	通道
+Instrument	악기	インストゥルメント	乐器
+Instruments	악기	インストゥルメント	乐器
+Effect	이펙트	エフェクト	效果器
+Effects	이펙트	エフェクト	效果器
+Track instruments	트랙 악기	トラックのインストゥルメント	轨道乐器
+Choose track instrument	트랙 악기 선택	トラックのインストゥルメントを選択	选择轨道乐器
+Files	파일	ファイル	文件
+Folders	폴더	フォルダー	文件夹
+File name	파일 이름	ファイル名	文件名
+Project name	프로젝트 이름	プロジェクト名	工程名称
+Folder	폴더	フォルダー	文件夹
+Location	위치	場所	位置
+Format	형식	形式	格式
+Not found	찾을 수 없음	見つかりません	未找到
+Missing files	누락된 파일	見つからないファイル	缺失文件
+File type	파일 유형	ファイルの種類	文件类型
+File size	파일 크기	ファイルサイズ	文件大小
+Open folder	폴더 열기	フォルダーを開く	打开文件夹
+New folder	새 폴더	新しいフォルダー	新建文件夹
+Save project	프로젝트 저장	プロジェクトを保存	保存工程
+Open project	프로젝트 열기	プロジェクトを開く	打开工程
+Copy used samples to the project folder	사용한 샘플을 프로젝트 폴더로 복사	使用したサンプルをプロジェクトフォルダーにコピー	将使用的采样复制到工程文件夹
+Load sample in new channel...	새 채널에 샘플 불러오기...	新規チャンネルにサンプルを読み込む...	在新通道中加载采样...
+Supported files	지원하는 파일	対応ファイル	支持的文件
+All files	모든 파일	すべてのファイル	所有文件
+Play	재생	再生	播放
+Pause	일시 정지	一時停止	暂停
+Stop	정지	停止	停止
+Record	녹음	録音	录制
+Metronome	메트로놈	メトロノーム	节拍器
+Tempo	템포	テンポ	速度
+Time signature	박자표	拍子記号	拍号
+Song	곡	ソング	歌曲
+Pattern	패턴	パターン	样式
+New Pattern	새 패턴	新規パターン	新建样式
+New pattern	새 패턴	新規パターン	新建样式
+Follow Playhead	재생 헤드 따라가기	再生ヘッドを追従	跟随播放头
+Follow playhead	재생 헤드 따라가기	再生ヘッドを追従	跟随播放头
+Loop	루프	ループ	循环
+Volume	볼륨	音量	音量
+Pan	팬	パン	声像
+Stereo separation	스테레오 분리	ステレオ分離	立体声分离
+Mute	음소거	ミュート	静音
+Unmute	음소거 해제	ミュート解除	取消静音
+Solo	솔로	ソロ	独奏
+Gain	게인	ゲイン	增益
+Clip gain	클립 게인	クリップゲイン	片段增益
+Note velocity	노트 벨로시티	ノートベロシティ	音符力度
+Velocity	벨로시티	ベロシティ	力度
+Pitch	피치	ピッチ	音高
+Pitch bend	피치 벤드	ピッチベンド	弯音
+Pitch Draw	피치 그리기	ピッチ描画	绘制音高
+Points	포인트	ポイント	控制点
+Pressure	압력	プレッシャー	压力
+Timbre	음색	音色	音色
+Chords	코드	コード	和弦
+Chord Workspace	코드 작업 공간	コードワークスペース	和弦工作区
+Time	시간	時間	时间
+Length	길이	長さ	长度
+Start	시작	開始	开始
+End	끝	終了	结束
+Snap	스냅	スナップ	吸附
+Grid	그리드	グリッド	网格
+Markers	마커	マーカー	标记
+Draw	그리기	描画	绘制
+Paint	칠하기	ペイント	刷入
+Slice	슬라이스	スライス	切片
+Select	선택	選択	选择
+Zoom	확대/축소	ズーム	缩放
+Slip	슬립 편집	スリップ編集	滑移
+Quantize	퀀타이즈	クオンタイズ	量化
+Automation	오토메이션	オートメーション	自动化
+Automation mode	오토메이션 모드	オートメーションモード	自动化模式
+Automation recording mode	오토메이션 기록 모드	オートメーション録音モード	自动化录制模式
+Audio clip	오디오 클립	オーディオクリップ	音频片段
+Automation clip	오토메이션 클립	オートメーションクリップ	自动化片段
+Pattern clip	패턴 클립	パターンクリップ	样式片段
+Clip Effects	클립 이펙트	クリップエフェクト	片段效果
+Make unique	독립 클립 만들기	独立したクリップを作成	创建独立片段
+Lock position	위치 잠금	位置をロック	锁定位置
+Unlock position	위치 잠금 해제	位置のロックを解除	解锁位置
+Copy value	값 복사	値をコピー	复制数值
+Paste value	값 붙여넣기	値を貼り付け	粘贴数值
+Reset value	값 초기화	値をリセット	重置数值
+Type in value...	값 입력...	値を入力...	输入数值...
+Normalize	노멀라이즈	ノーマライズ	归一化
+Reverse	역재생	反転再生	反向
+Stretch	늘이기	ストレッチ	拉伸
+Fade in	페이드 인	フェードイン	淡入
+Fade out	페이드 아웃	フェードアウト	淡出
+Loop points	루프 지점	ループポイント	循环点
+Presets	프리셋	プリセット	预设
+Browse presets	프리셋 찾아보기	プリセットを参照	浏览预设
+Save preset as...	프리셋 다른 이름으로 저장...	プリセットに名前を付けて保存...	将预设另存为...
+Import preset...	프리셋 가져오기...	プリセットをインポート...	导入预设...
+Rename preset...	프리셋 이름 바꾸기...	プリセット名を変更...	重命名预设...
+Delete preset...	프리셋 삭제...	プリセットを削除...	删除预设...
+Search plugins	플러그인 검색	プラグインを検索	搜索插件
+Add plugin	플러그인 추가	プラグインを追加	添加插件
+Open plugin	플러그인 열기	プラグインを開く	打开插件
+Plugin picker	플러그인 선택기	プラグイン選択	插件选择器
+Device	장치	デバイス	设备
+Buffer size	버퍼 크기	バッファーサイズ	缓冲区大小
+Sample rate	샘플 레이트	サンプルレート	采样率
+Resampling quality	리샘플링 품질	リサンプリング品質	重采样质量
+Driver	드라이버	ドライバー	驱动程序
+Latency	지연 시간	レイテンシー	延迟
+Stereo	스테레오	ステレオ	立体声
+Mono	모노	モノラル	单声道
+Left	왼쪽	左	左
+Right	오른쪽	右	右
+Sidechain	사이드체인	サイドチェイン	侧链
+MIDI in	MIDI 입력	MIDI 入力	MIDI 输入
+MIDI out	MIDI 출력	MIDI 出力	MIDI 输出
+MIDI input	MIDI 입력	MIDI 入力	MIDI 输入
+MIDI output	MIDI 출력	MIDI 出力	MIDI 输出
+Audio input	오디오 입력	オーディオ入力	音频输入
+Audio output	오디오 출력	オーディオ出力	音频输出
+Input device	입력 장치	入力デバイス	输入设备
+Output device	출력 장치	出力デバイス	输出设备
+External sync	외부 동기화	外部同期	外部同步
+Controller type	컨트롤러 유형	コントローラーの種類	控制器类型
+Main GUI scaling	기본 화면 배율	メイン画面の表示倍率	主界面缩放
+Popups scaling	팝업 배율	ポップアップの表示倍率	弹出菜单缩放
+Show	표시	表示する	显示
+Hide	숨기기	隠す	隐藏
+Show all	모두 표시	すべて表示	显示全部
+Hide all	모두 숨기기	すべて非表示	隐藏全部
+Auto save	자동 저장	自動保存	自动保存
+Autosave	자동 저장	自動保存	自动保存
+Backup location	백업 위치	バックアップ先	备份位置
+Startup project	시작 프로젝트	起動時のプロジェクト	启动工程
+Default template	기본 템플릿	既定のテンプレート	默认模板
+Theme settings	테마 설정	テーマ設定	主题设置
+Color	색상	色	颜色
+Background	배경	背景	背景
+Text	텍스트	テキスト	文字
+Colorful waveforms	컬러 파형	カラー波形	彩色波形
+Open menus on hover	마우스를 올리면 메뉴 열기	ポイントしたときにメニューを開く	悬停时打开菜单
+Double-click resets faders and knobs	더블 클릭으로 페이더와 노브 초기화	ダブルクリックでフェーダーとノブをリセット	双击重置推子和旋钮
+Manage shortcuts	단축키 관리	ショートカットの管理	管理快捷键
+Keyboard shortcuts	키보드 단축키	キーボードショートカット	键盘快捷键
+User Guide	사용자 가이드	ユーザーガイド	用户指南
+Change Log	변경 내역	変更履歴	更新日志
+What's new	새로운 기능	新機能	新增功能
+Check for updates	업데이트 확인	アップデートを確認	检查更新
+Report a bug	버그 신고	バグを報告	报告问题
+Sample rate conversion	샘플 레이트 변환	サンプルレート変換	采样率转换
+Render	렌더링	レンダリング	渲染
+Quality	품질	品質	质量
+Bit depth	비트 깊이	ビット深度	位深
+Export settings	내보내기 설정	書き出し設定	导出设置
+Export selected tracks	선택한 트랙 내보내기	選択したトラックを書き出す	导出选定轨道
+Include effects	이펙트 포함	エフェクトを含める	包含效果
+Split mixer tracks	믹서 트랙 분리	ミキサートラックを分けて書き出す	分别导出混音器轨道

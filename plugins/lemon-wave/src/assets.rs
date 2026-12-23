@@ -13,6 +13,7 @@ use std::{
 };
 pub const FIELD: &str = "lemon-wave-tables-v1";
 pub const MAX_STATE: usize = 64 * 1024 * 1024;
+pub(crate) const PITCH_DRAW: u32 = 0x50495443;
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Sources {
@@ -30,6 +31,11 @@ pub struct Tables {
 }
 pub struct WaveParams {
     pub base: Arc<FxParams>,
+    pub(crate) acid: RwLock<crate::acid::Pattern>,
+    pub(crate) acid_preview: std::sync::atomic::AtomicBool,
+    pub(crate) acid_step: std::sync::atomic::AtomicU8,
+    pub(crate) acid_page: std::sync::atomic::AtomicUsize,
+    pitch_draw: FloatParam,
     pub page: std::sync::atomic::AtomicUsize,
     pub env_tab: std::sync::atomic::AtomicUsize,
     pub filter_tab: std::sync::atomic::AtomicUsize,
@@ -37,6 +43,7 @@ pub struct WaveParams {
     pub audition:crate::morph::PreviewBus,
     pub keyboard: crate::performance::Keyboard,
     pub origin:Mutex<Option<crate::presets::Origin>>,
+    pub(crate) preset_revision: std::sync::atomic::AtomicU64,
     pub details: std::sync::atomic::AtomicUsize,
     pub fx_add: std::sync::atomic::AtomicBool,
     pub lfo_tab: std::sync::atomic::AtomicUsize,
@@ -48,7 +55,14 @@ pub struct WaveParams {
 }
 impl Default for WaveParams {
     fn default() -> Self {
-        Self { origin:Default::default(), audition:Default::default(), keyboard:Default::default(), details:Default::default(), filter_tab:Default::default(), fx_scroll:Default::default(), fx_add:Default::default(), env_tab:Default::default(), lfo_tab:Default::default(), page:Default::default(), curves:RwLock::default(), telemetry:Default::default(), base:Arc::new(FxParams::new(controls::SPEC)), tables:RwLock::new(Arc::default()), retired:Mutex::default(), status:Mutex::new("Choose cycle length, then Import WAV. Imported tables travel with saved projects and presets.".into()) }
+        Self { origin:Default::default(), preset_revision:Default::default(), audition:Default::default(), keyboard:Default::default(), details:Default::default(), filter_tab:Default::default(), fx_scroll:Default::default(), fx_add:Default::default(), env_tab:Default::default(), lfo_tab:Default::default(), page:Default::default(), curves:RwLock::default(), telemetry:Default::default(), base:Arc::new(FxParams::new(controls::SPEC)),
+            acid: RwLock::default(),
+            acid_preview: std::sync::atomic::AtomicBool::new(false),
+            acid_step: std::sync::atomic::AtomicU8::new(u8::MAX),
+            acid_page: Default::default(),
+            pitch_draw: FloatParam::new("Pitch Draw offset", 0.5, FloatRange::Linear { min: 0., max: 1. })
+                .with_poly_modulation_id(PITCH_DRAW).hide(),
+            tables:RwLock::new(Arc::default()), retired:Mutex::default(), status:Mutex::new("Choose cycle length, then Import WAV. Imported tables travel with saved projects and presets.".into()) }
     }
 }
 impl WaveParams {
@@ -90,10 +104,13 @@ impl WaveParams {
 // SAFETY: parameter pointers are owned by base, which lives as long as this Params object.
 unsafe impl Params for WaveParams {
     fn param_map(&self) -> Vec<(String, ParamPtr, String)> {
-        self.base.param_map()
+        let mut parameters = self.base.param_map();
+        parameters.push(("pitch-draw-offset".into(), self.pitch_draw.as_ptr(), String::new()));
+        parameters
     }
     fn serialize_fields(&self) -> BTreeMap<String, String> {
         let mut fields = self.base.serialize_fields();
+        fields.insert(crate::acid::FIELD.into(), self.acid.read().unwrap().encode());
         if let Some(origin)=&*self.origin.lock().unwrap(){fields.insert(crate::presets::FIELD.into(),serde_json::to_string(origin).unwrap());}
         fields.insert(
             crate::modulation::FIELD.into(),
@@ -108,6 +125,17 @@ unsafe impl Params for WaveParams {
     fn deserialize_fields(&self, fields: &BTreeMap<String, String>) {
         self.base.live.clear();
         self.base.deserialize_fields(fields);
+        let acid = fields.get(crate::acid::FIELD)
+            .and_then(|raw| crate::acid::Pattern::decode(raw).ok()).unwrap_or_default();
+        *self.acid.write().unwrap() = acid;
+        use std::sync::atomic::Ordering::Relaxed;
+        self.acid_preview.store(false, Relaxed);
+        self.acid_page.store(0, Relaxed);
+        if acid.enabled {
+            self.page.store(crate::acid::PAGE, Relaxed);
+        } else if self.page.load(Relaxed) == crate::acid::PAGE {
+            self.page.store(0, Relaxed);
+        }
         *self.origin.lock().unwrap()=fields.get(crate::presets::FIELD).filter(|s|s.len()<512).and_then(|s|serde_json::from_str(s).ok());
         let curves = fields
             .get(crate::modulation::FIELD)

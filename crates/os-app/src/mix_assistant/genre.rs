@@ -12,9 +12,11 @@ pub(crate) enum Genre {
     Pop,
     HipHop,
     Rnb,
+    NeoSoul,
     Rock,
     Metal,
     Electronic,
+    Techno,
     Country,
     Acoustic,
     Jazz,
@@ -22,7 +24,7 @@ pub(crate) enum Genre {
 }
 
 impl Genre {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 13] = [
         Self::Balanced,
         Self::Pop,
         Self::HipHop,
@@ -30,10 +32,12 @@ impl Genre {
         Self::Rock,
         Self::Metal,
         Self::Electronic,
+        Self::Techno,
         Self::Country,
         Self::Acoustic,
         Self::Jazz,
         Self::Classical,
+        Self::NeoSoul,
     ];
 
     pub fn label(self) -> &'static str {
@@ -42,9 +46,11 @@ impl Genre {
             Self::Pop => "Pop",
             Self::HipHop => "Hip-hop / Rap",
             Self::Rnb => "R&B / Soul",
+            Self::NeoSoul => "Neo Soul",
             Self::Rock => "Rock / Indie",
             Self::Metal => "Metal",
             Self::Electronic => "Electronic / Dance",
+            Self::Techno => "Techno",
             Self::Country => "Country",
             Self::Acoustic => "Acoustic / Folk",
             Self::Jazz => "Jazz",
@@ -58,9 +64,11 @@ impl Genre {
             Self::Pop => "Steady, forward vocals; firm bass and controlled dynamics",
             Self::HipHop => "Present rap vocals; strong kick and bass; tight optional space",
             Self::Rnb => "Smooth vocal control; warm bass; softer optional ambience",
+            Self::NeoSoul => "Warm bass, gentle vocal leveling and room for expressive drum dynamics",
             Self::Rock => "Keep drum attack; support guitars and an audible lead vocal",
             Self::Metal => "Firm vocal and bass control; keep drum attack in dense mixes",
             Self::Electronic => "Prioritize kick and bass; preserve punch; controlled envelopes",
+            Self::Techno => "Anchor the kick and sub; preserve attacks and keep the low end tight",
             Self::Country => "Keep the lyric clear; moderate control and natural instruments",
             Self::Acoustic => "Gentle control and EQ; preserve performance dynamics",
             Self::Jazz => "Light corrective processing; retain the ensemble's dynamics",
@@ -85,10 +93,11 @@ impl Genre {
     pub fn dynamics_gate(self, role: Role) -> f64 {
         let source = match self {
             Self::Pop | Self::HipHop | Self::Rnb => 1.8,
-            Self::Metal | Self::Electronic => 2.0,
+            Self::Metal | Self::Electronic | Self::Techno => 2.0,
             Self::Rock => 2.5,
             Self::Balanced | Self::Country => 3.0,
             Self::Acoustic => 4.5,
+            Self::NeoSoul => 3.8,
             Self::Jazz => 6.0,
             Self::Classical => 8.0,
         };
@@ -100,20 +109,22 @@ impl Genre {
     pub fn reduction(self, role: Role) -> f64 {
         if role.is_bus() {
             return match self {
-                Self::Pop | Self::Rock | Self::Metal | Self::Electronic => 1.5,
+                Self::Pop | Self::Rock | Self::Metal | Self::Electronic | Self::Techno => 1.5,
                 Self::HipHop | Self::Rnb | Self::Country => 1.2,
                 Self::Balanced => 1.0,
                 Self::Acoustic => 0.8,
+            Self::NeoSoul => 1.0,
                 Self::Jazz | Self::Classical => 0.5,
             };
         }
         let vocal = matches!(role, Role::LeadVocal | Role::BackingVocal);
-        let rhythm = matches!(role, Role::Bass | Role::Kick | Role::Drums);
+        let rhythm = matches!(role.family(), Role::Bass | Role::Kick | Role::Drums);
         match self {
             Self::Pop | Self::HipHop if vocal => 3.5,
             Self::Metal if vocal || rhythm => 3.0,
             Self::Rnb if vocal || role == Role::Bass => 2.8,
             Self::Rock | Self::Electronic if rhythm => 2.8,
+            Self::Techno if rhythm => 3.0,
             Self::Country if vocal => 2.5,
             Self::Acoustic => 1.3,
             Self::Jazz => 0.8,
@@ -122,11 +133,27 @@ impl Genre {
         }
     }
 
+    /// Lead presence in dB and the maximum lift of a quieter, active phrase.
+    /// These are listening starting points, independent of the optical peak target.
+    pub(super) fn lead_levels(self) -> (f64, f64) {
+        match self {
+            Self::Pop | Self::HipHop => (3.5, 6.0),
+            Self::Rock | Self::Metal | Self::Electronic | Self::Techno => (3.0, 5.5),
+            Self::Rnb => (2.8, 5.5),
+            Self::NeoSoul => (2.2, 4.3),
+            Self::Country | Self::Balanced => (2.2, 4.5),
+            Self::Acoustic => (1.3, 3.0),
+            Self::Jazz => (0.7, 2.0),
+            Self::Classical => (0.0, 1.0),
+        }
+    }
+
     pub fn ratio_scale(self) -> f64 {
         match self {
             Self::Pop | Self::HipHop | Self::Metal => 1.5,
-            Self::Rock | Self::Electronic => 1.3,
+            Self::Rock | Self::Electronic | Self::Techno => 1.3,
             Self::Rnb => 1.2,
+            Self::NeoSoul => 0.95,
             Self::Balanced | Self::Country => 1.0,
             Self::Acoustic => 0.7,
             Self::Jazz => 0.5,
@@ -137,8 +164,12 @@ impl Genre {
     pub fn preserve_punch(self) -> bool {
         matches!(
             self,
-            Self::HipHop | Self::Rock | Self::Metal | Self::Electronic
+            Self::HipHop | Self::Rock | Self::Metal | Self::Electronic | Self::Techno
         )
+    }
+
+    pub fn prioritizes_low_end(self) -> bool {
+        matches!(self, Self::HipHop | Self::Electronic | Self::Techno)
     }
 
     pub fn eq_scale(self) -> f64 {
@@ -153,7 +184,7 @@ impl Genre {
     /// Only used when the user enables space or explicitly picks a space effect.
     pub fn space_scale(self) -> f64 {
         match self {
-            Self::HipHop | Self::Metal => 0.65,
+            Self::HipHop | Self::Metal | Self::Techno => 0.65,
             Self::Country | Self::Acoustic => 0.8,
             Self::Jazz | Self::Classical => 0.6,
             Self::Rnb => 1.15,
@@ -162,9 +193,12 @@ impl Genre {
     }
 
     pub fn balance_offset(self, role: Role) -> f64 {
-        match (self, role) {
+        match (self, role.family()) {
             (Self::HipHop | Self::Electronic, Role::Bass | Role::Kick) => 1.5,
+            (Self::Techno, Role::Kick) => 2.5,
+            (Self::Techno, Role::Bass) => 1.75,
             (Self::Rnb, Role::Bass) => 1.0,
+            (Self::NeoSoul, Role::Bass) => 0.9,
             (Self::Pop | Self::Country | Self::Rnb | Self::HipHop, Role::LeadVocal) => 0.75,
             (Self::Rock | Self::Metal, Role::Drums | Role::Music) => 0.75,
             (Self::Acoustic, Role::Music) => 0.75,

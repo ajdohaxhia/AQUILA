@@ -66,8 +66,21 @@ fn shot(canvas: &Canvas, name: &str) {
 }
 
 #[test]
+fn ml_ott_guide_appears_in_search() {
+    let topic = results("ML OTT").into_iter().map(|index| &topics()[index])
+        .find(|topic| topic.title == "ML OTT").expect("stock ML OTT guide article");
+    assert!(!topic.keywords.is_empty());
+}
+
+#[test]
 fn guide_catalog_links_images_and_stock_plugins() {
     use super::content::Block;
+    for target in include_str!("../../../../docs/user-guide.md")
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("Guide: "))
+    {
+        assert!(spotlight::Target::from_key(target).is_some(), "Unregistered guide destination: {target}");
+    }
     assert_eq!(chapters().len(), 14);
     assert!(topics().len() >= 140);
     for (i, chapter) in chapters().iter().enumerate() {
@@ -96,6 +109,8 @@ fn guide_catalog_links_images_and_stock_plugins() {
         }
     }
     let instruments = [
+        crate::midi_out_instrument::NAME,
+        "ML Pure Player",
         "ML Sampler",
         "ML Trio",
         "ML Wave",
@@ -128,7 +143,24 @@ fn guide_catalog_links_images_and_stock_plugins() {
     );
     assert!(!results("ctrl wheel").is_empty());
     assert!(!results("hardware out").is_empty());
+    assert!(results("input delay compensation").iter().any(|&i| topics()[i].title == "Align an outboard hardware return"));
     assert!(results("zzzznoresult").is_empty());
+}
+
+#[test]
+fn guide_search_accepts_a_symptom_with_extra_words() {
+    for query in [
+        "master meter moves but headphones are silent",
+        "master meter moves but headphones are silent scarlett",
+    ] {
+        let matches = results(query);
+        assert_eq!(
+            matches.first().map(|&index| topics()[index].title),
+            Some("Trace silent playback through the Mixer"),
+            "{query}"
+        );
+    }
+    assert!(results("quantum teleportation").is_empty());
 }
 
 #[test]
@@ -137,6 +169,9 @@ fn guide_menu_browse_search_read_picture_and_visibility() {
     let item = menus::item_at(HELP_MENU, HELP_GUIDE).unwrap();
     assert_eq!(item.label, "User Guide");
     assert!(menus::in_menu(&app.state, HELP_MENU, item));
+    let chapter = chapters().iter().position(|chapter| chapter.title == "Start here").unwrap();
+    let illustrated = chapters()[chapter].topics.start;
+    assert!(topics()[illustrated].picture.is_some());
 
     for (w, h) in [(1280, 800), (700, 460), (430, 320)] {
         app.state.guide = View::default();
@@ -145,11 +180,11 @@ fn guide_menu_browse_search_read_picture_and_visibility() {
         assert!(is_open(&app.state));
         app.paint(&mut canvas, None);
         shot(&canvas, &format!("guide-home-{w}.png"));
-        click(&mut app, Hit::Section(0));
-        assert_eq!(app.state.guide.page, Page::Chapter(0));
+        click(&mut app, Hit::Section(chapter));
+        assert_eq!(app.state.guide.page, Page::Chapter(chapter));
         app.paint(&mut canvas, None);
-        click(&mut app, Hit::Topic(0));
-        assert_eq!(app.state.guide.page, Page::Topic(0));
+        click(&mut app, Hit::Topic(illustrated));
+        assert_eq!(app.state.guide.page, Page::Topic(illustrated));
         app.paint(&mut canvas, None);
         if w < 800 {
             app.state.guide.scroll_by(140., body(&app.state).h);
@@ -179,6 +214,31 @@ fn guide_menu_browse_search_read_picture_and_visibility() {
     assert!(!menus::in_menu(&app.state, HELP_MENU, item));
     app.menu_item(HELP_MENU, HELP_GUIDE);
     assert!(!is_open(&app.state));
+}
+
+#[test]
+fn guide_opens_arranger_workflow_and_its_related_articles() {
+    let mut app = App::new(None);
+    let mut canvas = Canvas::new(1280, 800, 1.).unwrap();
+    app.menu_item(HELP_MENU, HELP_GUIDE);
+    app.key(&Key::Character("k".into()), true, false);
+    app.key(&Key::Character("ML Arranger".into()), false, false);
+    app.key(&Key::Named(NamedKey::Enter), false, false);
+
+    let topic = &topics()[app.state.guide.topic().unwrap()];
+    assert_eq!(topic.title, "ML Arranger");
+    assert!(topic.picture.is_some_and(|picture| picture.starts_with("arranger | ")));
+    assert!(topic.related.contains(&"Build Arranger sections from your own beat"));
+    app.paint(&mut canvas, None);
+    shot(&canvas, "guide-arranger-article.png");
+
+    click(&mut app, Hit::Picture);
+    assert!(app.state.guide.picture);
+    app.key(&Key::Named(NamedKey::Escape), false, false);
+    let next = results("build arranger sections from your own beat")[0];
+    assert_eq!(topics()[next].title, "Build Arranger sections from your own beat");
+    act(&mut app, Hit::Topic(next));
+    assert_eq!(app.state.guide.topic(), Some(next));
 }
 
 #[test]
@@ -289,4 +349,27 @@ fn spotlight_reveals_control_and_returns_to_the_correct_window() {
     assert!(app.state.guide.focus_window && detached_open(&app.state));
     assert_eq!(app.state.guide.topic(), Some(scan));
     assert!(!active(&app.state));
+}
+
+#[test]
+fn mixer_state_article_reveals_mixer_options() {
+    let mut app = App::new(None);
+    app.state.project = crate::app::test_project();
+    let mut canvas = Canvas::new(1280, 800, 1.0).unwrap();
+    let article = topics().iter().position(|topic| topic.title == "Save and load Mixer states").unwrap();
+    open(&mut app);
+    act(&mut app, Hit::Topic(article));
+    app.paint(&mut canvas, None);
+    click(&mut app, Hit::ShowWhere);
+    assert!(active(&app.state));
+    assert_eq!(app.state.z.last(), Some(&Win::Mixer));
+    app.paint(&mut canvas, None);
+    let anchor = app.hits.iter().find(|h| h.action == Action::Mix(crate::mixer::MHit::Options)).unwrap().rect;
+    let x = anchor.cx().round() as u32;
+    let y = (anchor.y - 3.0).round() as u32;
+    assert!((y.saturating_sub(1)..=y + 1).any(|y| {
+        canvas.pixmap.pixel(x, y).is_some_and(|p| (p.red(), p.green(), p.blue()) == (32, 150, 243))
+    }));
+    click(&mut app, Hit::ReturnToGuide);
+    assert_eq!(app.state.guide.topic(), Some(article));
 }

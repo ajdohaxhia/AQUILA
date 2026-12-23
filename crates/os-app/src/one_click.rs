@@ -19,11 +19,17 @@ pub const RECORDED: &str = "Recorded items";
 /// A recording under way, or its file being made.
 pub struct AudioRec {
     engine: bool,
+    mode: crate::record::AudioMode,
+    arrangement: Option<u16>,
     loop_span: Option<(u32,u32)>,
     loop_wrapped: bool,
+    preview_pass_frames: f64,
     last_tick: f64,
     others: Vec<ExtraTake>,
     input: Input,
+    /// The hardware correction as configured at the start of this take.
+    input_delay_us: i32,
+    input_delay_skipped: bool,
     failure: Option<String>,
     destination: Option<crate::mixer_recording::Destination>,
     /// A system input device's stream (`None`: the ASIO driver's inputs, in its output callback).
@@ -60,7 +66,30 @@ struct ExtraTake {
     source: &'static capture::Capture,
     recorder: Recorder,
     input: Input,
+    input_delay_us: i32,
     destination: crate::mixer_recording::Destination,
+}
+
+fn mixer_input_delay(s: &State, track: u16, input: &Input) -> i32 {
+    let pickup = crate::recording_pickup::settings(s, track);
+    if pickup.point == os_model::RecordingPoint::External || pickup.monitor.audible(true) {
+        crate::mixer_recording::input_delay(s, track, input)
+    } else {
+        0
+    }
+}
+
+fn finish_take(recorder: &Recorder, source: &capture::Capture, rate: u32, head: i64, delay_us: i32) -> bool {
+    let correction = (f64::from(delay_us) * f64::from(rate) / 1_000_000.0).round() as i64;
+    let corrected = head + correction;
+    // Keep an otherwise valid short take if the requested advance would trim it away.
+    let frames = source.frames().saturating_sub(source.dropped()) as i64;
+    let minimum = i64::from(rate.div_ceil(1000));
+    let skip = correction > 0 && corrected > frames - minimum && head <= frames - minimum;
+    recorder.set_rate(rate);
+    recorder.set_head(if skip { head } else { corrected });
+    recorder.finish();
+    skip
 }
 
 /// The menu (the button's, and TOOLS > One-click audio recording's submenu): the audio editor (which asks for the
@@ -144,12 +173,13 @@ impl App {
         }
     }
     pub(crate) fn set_audio_destination(&mut self,d:crate::mixer_recording::Destination) {
-        if let Some(r)=self.audio_rec.as_mut(){r.start_tick=d.start; r.last_tick=d.start as f64; r.loop_wrapped=false; r.start_secs=os_engine::laws::tick_to_frame(f64::from(d.start),self.state.project.ppq.max(1),self.state.project.tick_tempo(self.state.tempo),48000) as f64/48000.;r.destination=Some(d);}
+        if let Some(r)=self.audio_rec.as_mut(){r.start_tick=d.start; r.last_tick=d.start as f64; r.loop_wrapped=false; r.preview_pass_frames=0.; r.start_secs=os_engine::laws::tick_to_frame(f64::from(d.start),self.state.project.ppq.max(1),self.state.project.tick_tempo(self.state.tempo),48000) as f64/48000.;r.destination=Some(d);}
     }
     pub(crate) fn begin_mixer_group(&mut self, tracks: Vec<(Input,crate::mixer_recording::Destination)>, stream: Option<InputStream>) -> Result<(),String> {
         if tracks.is_empty() || tracks.len() > 64 { return Err("Select between 1 and 64 recording tracks".into()); }
         capture::stop_group();crate::recording_pickup::stop();
-        let engine=tracks.iter().any(|(_,d)|crate::recording_pickup::settings(&self.state,d.mixer).point!=os_model::RecordingPoint::External);
+        let engine = tracks.iter().any(|(_, d)| crate::mixer::track(&self.state, d.mixer).is_some_and(|track|
+            track.mono_input || track.recording.point != os_model::RecordingPoint::External));
         let armed:Vec<_>=tracks.iter().map(|(_,d)|d.mixer).collect();
         if engine {
             let secs=os_engine::laws::tick_to_frame(tracks[0].1.start as f64,self.state.project.ppq.max(1),self.state.project.tick_tempo(self.state.tempo),48000) as f64/48000.;
@@ -163,18 +193,42 @@ impl App {
             let safe: String = destination.name.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' { c } else { '_' }).collect();
             let name = capture::file_name(&format!("{}-{}",destination.mixer,safe),chrono::Local::now().naive_local());
             match Recorder::start_from(dir.join(name),48000,source) {
-                Ok(recorder) => extras.push(ExtraTake { source, recorder, input:input.clone(), destination:destination.clone() }),
+                Ok(recorder) => extras.push(ExtraTake {
+                    source, recorder, input: input.clone(), destination: destination.clone(),
+                    input_delay_us: mixer_input_delay(&self.state, destination.mixer, input),
+                }),
                 Err(e) => { crate::recording_pickup::stop();crate::capture::stop_group(); return Err(e); }
             }
         }
         let (input,dest) = &tracks[0];
         if let Err(e)=self.one_click_begin_mode(input.clone(),stream,false,engine){crate::recording_pickup::stop();crate::capture::stop_group();return Err(e);}
         self.set_audio_destination(dest.clone());
-        self.audio_rec.as_mut().unwrap().others = extras;
-        self.audio_rec.as_mut().unwrap().engine=engine;
+        let recording = self.audio_rec.as_mut().unwrap();
+        self.state.mixer.recording.waves = recording.recorder.iter().chain(extras.iter().map(|take| &take.recorder))
+            .map(|writer| crate::recording_wave::TakeWave { peaks: writer.peaks.clone(), ..Default::default() }).collect();
+        recording.others = extras;
+        recording.input_delay_us = mixer_input_delay(&self.state, dest.mixer, input);
 
-        self.state.mixer.recording.live = tracks.into_iter().map(|(_,d)| d).collect();
+        self.state.mixer.recording.live = tracks.into_iter().map(|(_,mut d)| { d.length = 0; d }).collect();
         Ok(())
+    }
+
+    pub(crate) fn cancel_audio_replacement(&mut self) {
+        if let Some(r) = self.audio_rec.as_mut()
+            && !r.editor && r.mode == crate::record::AudioMode::ReplaceRecording {
+            r.failure = Some("Recording canceled".into());
+        }
+    }
+
+    pub(crate) fn monitor_replacement(&self, project: &mut os_model::Project) {
+        let Some(r) = self.audio_rec.as_ref().filter(|r| !r.editor && !r.ending
+            && r.mode == crate::record::AudioMode::ReplaceRecording) else {return};
+        let punch = r.loop_span.filter(|&(a,b)|a<=r.start_tick && r.start_tick<b).map_or(r.start_tick, |p|p.0);
+        // Keep internal resampling sources audible. Only external input replaces its own playback.
+        let lanes: Vec<_> = r.destination.iter().filter(|_| !r.input.device.is_empty())
+            .chain(r.others.iter().filter(|e| !e.input.device.is_empty()).map(|e| &e.destination))
+            .map(|d|(d.row,punch)).collect();
+        crate::replace_recording::monitor(&self.state,project,&lanes);
     }
 
     /// The microphone: stops a recording, else opens the menu under the button.
@@ -237,7 +291,24 @@ impl App {
 
     /// Starts taking in `input` into a new file (no playback: `one_click_start` plays).
     pub(crate) fn one_click_begin(&mut self, input: Input, stream: Option<InputStream>, editor: bool) -> Result<(), String> {
-        self.one_click_begin_mode(input,stream,editor,false)
+        let row = if !editor && crate::record::AudioMode::current() == crate::record::AudioMode::ReplaceRecording {
+            let pos = self.state.playlist.pos;
+            let start = self.selection_loop().filter(|&(a, b)| pos < a || pos >= b).map_or(pos, |r| r.0);
+            Some(crate::replace_recording::target(&self.state,self.state.selected_mixer,start,&[])?)
+        } else {None};
+        self.one_click_begin_mode(input,stream,editor,false)?;
+        if let Some(row)=row && let Some(d)=self.audio_rec.as_mut().and_then(|r|r.destination.as_mut()) {d.row=row;}
+        if let Some(recording) = &self.audio_rec
+            && let (Some(destination), Some(writer)) = (&recording.destination, &recording.recorder)
+        {
+            let mut lane = destination.clone();
+            lane.length = 0;
+            self.state.mixer.recording.live = vec![lane];
+            self.state.mixer.recording.waves = vec![crate::recording_wave::TakeWave {
+                peaks: writer.peaks.clone(), ..Default::default()
+            }];
+        }
+        Ok(())
     }
     fn one_click_begin_mode(&mut self, input:Input, stream:Option<InputStream>, editor:bool, engine:bool)->Result<(),String> {
         let rate = stream.as_ref().map(|s| s.rate).or(if input.asio { None } else { self.input_monitor.rate });
@@ -258,7 +329,11 @@ impl App {
         let start_secs = os_engine::laws::tick_to_frame(f64::from(start_tick), p.ppq.max(1), tempo, 48000) as f64 / 48000.0;
         self.state.rec.audio = true;
         let loop_span = if crate::record::Opt::Loop.on() { self.selection_loop() } else { None };
-        self.audio_rec = Some(AudioRec { engine, loop_span, loop_wrapped:false, last_tick:start_tick as f64, others: Vec::new(), input, failure:None, destination:None,stream, recorder: Some(recorder), rate, start_tick, start_secs, est: (0.0, 0), timed_est: (0.0, 0), ending: false, editor });
+        let input_delay_us = if editor { 0 } else {
+            crate::mixer_recording::input_delay(&self.state, self.state.selected_mixer, &input)
+        };
+        let mode = crate::record::AudioMode::current();
+        self.audio_rec = Some(AudioRec { engine, mode, arrangement:p.arrangement().map(|a|a.number), loop_span, loop_wrapped:false, preview_pass_frames:0., last_tick:start_tick as f64, others: Vec::new(), input, input_delay_us, input_delay_skipped: false, failure:None, destination:None,stream, recorder: Some(recorder), rate, start_tick, start_secs, est: (0.0, 0), timed_est: (0.0, 0), ending: false, editor });
         if !editor {
             let mixer=self.state.selected_mixer;
             self.set_audio_destination(crate::mixer_recording::Destination {
@@ -284,9 +359,15 @@ impl App {
                 t.stop();
             }
             let rate = if r.engine {crate::recording_pickup::rate()}else{r.rate.or(device.as_ref().map(|d| d.rate)).unwrap_or(48000)};
-            if live && r.loop_span.is_some() {
+            let frames_per_tick = f64::from(rate) * 60.0
+                / (f64::from(self.state.project.ppq.max(1)) * self.state.project.tick_tempo(self.state.tempo.max(1.0)));
+            if let Some((a, b)) = r.loop_span.filter(|_| live) {
                 let tick=t.tick();
-                if tick+0.5<r.last_tick {r.loop_wrapped=true;}
+                if tick + 0.5 < r.last_tick {
+                    let previous_start = if r.loop_wrapped { a } else { r.start_tick };
+                    r.preview_pass_frames += f64::from(b.saturating_sub(previous_start)) * frames_per_tick;
+                    r.loop_wrapped = true;
+                }
                 r.last_tick=tick;
             }
             // Position wraps on a loop, while recorded frame counts keep growing. Estimate
@@ -304,11 +385,8 @@ impl App {
                     }
                 }
             }
-            if t.playing() && !t.paused() && self.state.rec.armed {
-                return;
-            }
             // The input heard with the song's start came in after the output's and the input's latencies (ASIO).
-            let latency = match (&r.rate, device.filter(|d| d.host == crate::device::ASIO)) {
+            let latency = match (&r.rate, device.as_ref().filter(|d| d.host == crate::device::ASIO)) {
                 (None, Some(d)) => i64::from(d.latency.unwrap_or(0)) + i64::from(d.input_latency.unwrap_or(0)),
                 _ => 0,
             };
@@ -320,18 +398,47 @@ impl App {
                 capture().frames() as i64
             };
             let offset = (crate::prefs::recording_offset_ms() * f64::from(rate) / 1000.0).round() as i64;
-            let head = if r.timed_est.1 > 0 || r.est.1 > 0 { head - offset } else { head };
+            if t.playing() && !t.paused() && self.state.rec.armed {
+                if live && !r.editor {
+                    let start = if r.loop_wrapped { r.loop_span.unwrap().0 } else { r.start_tick };
+                    let tick = t.tick().max(0.0);
+                    let length = (tick.ceil() as u32).saturating_sub(start);
+                    let setup = &mut self.state.mixer.recording;
+                    let first_frame = setup.waves.first().is_some_and(|wave| wave.frames_per_tick == 0.0);
+                    let mut changed = false;
+                    for (i, (lane, wave)) in setup.live.iter_mut().zip(&mut setup.waves).enumerate() {
+                        changed |= (lane.start, lane.length) != (start, length);
+                        lane.start = start;
+                        lane.length = length;
+                        let trim = if r.engine { i64::from(crate::recording_pickup::delay(i)) } else { head };
+                        let delay_us = if i == 0 { r.input_delay_us } else { r.others[i - 1].input_delay_us };
+                        wave.first_frame = (trim - offset) as f64 + r.preview_pass_frames
+                            + f64::from(delay_us) * f64::from(rate) / 1_000_000.0;
+                        wave.frames_per_tick = frames_per_tick;
+                    }
+                    if first_frame {
+                        self.invalidate();
+                    } else if changed {
+                        self.damage_live(crate::app::Live::RecordingWave);
+                    }
+                }
+                return;
+            }
+            let estimated = r.timed_est.1 > 0 || r.est.1 > 0;
+            let head = if estimated { head - offset } else { head };
+            let can_compensate = r.failure.is_none() && (r.engine || estimated);
             capture::stop_group();crate::recording_pickup::stop();
             r.stream = None;
             for (k,extra) in r.others.iter().enumerate() {
                 let head=if r.engine {i64::from(crate::recording_pickup::delay(k+1))-offset}else{head};
-                extra.recorder.set_rate(rate); extra.recorder.set_head(head); extra.recorder.finish();
+                let delay = if can_compensate { extra.input_delay_us } else { 0 };
+                r.input_delay_skipped |= finish_take(&extra.recorder, extra.source, rate, head, delay);
             }
             r.rate = Some(rate);
             if let Some(w) = &r.recorder {
-                w.set_rate(rate);
-                w.set_head(if r.engine {i64::from(crate::recording_pickup::delay(0))-offset}else{head});
-                w.finish();
+                let head = if r.engine { i64::from(crate::recording_pickup::delay(0)) - offset } else { head };
+                let delay = if can_compensate { r.input_delay_us } else { 0 };
+                r.input_delay_skipped |= finish_take(w, capture(), rate, head, delay);
             }
             r.ending = true;
             self.state.rec.audio = false;
@@ -343,12 +450,18 @@ impl App {
         }
         let Some(r) = self.audio_rec.take() else { return };
         self.state.mixer.recording.live.clear();
+        self.state.mixer.recording.waves.clear();
         let rate = r.rate.unwrap_or(48000).max(1);
+        if !r.editor && r.mode == crate::record::AudioMode::ReplaceRecording {
+            self.state.message = Some(finish_replacement(&mut self.state, r, rate));
+            self.invalidate();
+            return;
+        }
         let group_failed = r.failure.is_some();
         self.state.message = Some(match r.recorder.map_or(Err("no recorder".into()), Recorder::join) {
             Ok((path,frames)) if r.failure.is_some()=>{if frames==0{let _=std::fs::remove_file(path);}format!("Audio recording: {}",r.failure.unwrap_or_default())}
             Ok((path, frames)) if frames * 1000 >= u64::from(rate) => {
-                let placed = if r.editor { self.take_to_editor(&path) } else { self.place_take(&path, frames, rate, r.start_tick,r.destination.as_ref(),r.loop_span) };
+                let placed = if r.editor { self.take_to_editor(&path) } else { self.place_take(&path, frames, rate, r.start_tick,r.destination.as_ref(),r.loop_span,r.mode) };
                 match capture().dropped() {
                     0 => placed,
                     lost => format!("{placed} ({lost} frames were lost: the disk was too slow)"),
@@ -365,19 +478,22 @@ impl App {
             messages.push(match extra.recorder.join() {
                 Ok((path, _)) if group_failed => format!("{}: capture stopped after input error; file retained at {}",extra.destination.name,path.display()),
                 Ok((path, frames)) if frames * 1000 >= u64::from(rate) => {
-                    let placed = self.place_take(&path, frames, rate, r.start_tick, Some(&extra.destination),r.loop_span);
+                    let placed = self.place_take(&path, frames, rate, r.start_tick, Some(&extra.destination),r.loop_span,r.mode);
                     if extra.source.dropped() == 0 { placed } else { format!("{placed}: {} input frames lost", extra.source.dropped()) }
                 }
                 Ok((path, _)) => { let _ = std::fs::remove_file(path); format!("{}: nothing recorded",extra.destination.name) }
                 Err(e) => format!("{}: {e}",extra.destination.name),
             });
         }
+        if r.input_delay_skipped {
+            messages.push("A short take was saved without its input delay adjustment".into());
+        }
         self.state.message = Some(messages.join("; "));
         self.invalidate();
     }
 
     /// The take's audio clip channel and clip at `start`, on the first track free over it: one undo step.
-    fn place_take(&mut self, path: &std::path::Path, frames: u64, rate: u32, start: u32,destination:Option<&crate::mixer_recording::Destination>,loop_span:Option<(u32,u32)>) -> String {
+    fn place_take(&mut self, path: &std::path::Path, frames: u64, rate: u32, start: u32,destination:Option<&crate::mixer_recording::Destination>,loop_span:Option<(u32,u32)>, mode: crate::record::AudioMode) -> String {
         let s = &mut self.state;
         let p = &s.project;
         let tempo = p.tick_tempo(s.tempo.max(1.0));
@@ -389,6 +505,12 @@ impl App {
             (0..crate::playlist::TRACKS).find(|&r| !crate::playlist::clips(s).iter().any(|c|c.track==r) && crate::playlist::track_info(s,r).is_none_or(|t| !t.locked && !t.grouped && t.comp.is_none())).unwrap_or_else(||crate::playlist::free_track(s,0,start,start+len.max(1)))
         });
         let text = path.to_string_lossy();
+        if mode == crate::record::AudioMode::StackRecordings && let Some(destination) = destination {
+            return match crate::stack_recordings::place(s, &text, track, (start, end), destination, loop_span) {
+                Ok(()) => format!("Recorded {}", path.file_name().unwrap_or_default().to_string_lossy()),
+                Err(message) => message,
+            };
+        }
         match crate::playlist::add_audio_clip_as(s, &text, track, start, RECORDED) {
             Some(i) => {
                 if let Some(d)=destination {
@@ -440,6 +562,44 @@ impl App {
     }
 }
 
+fn finish_replacement(s: &mut State, r: AudioRec, rate: u32) -> String {
+    use crate::replace_recording::{self, Take};
+    let mut takes = Vec::new();
+    let mut error = r.failure;
+    if r.arrangement != s.project.arrangement().map(|a| a.number) {
+        error = Some("The active arrangement changed".into());
+    }
+    let mut collect = |result: Result<(std::path::PathBuf, u64), String>, dest: Option<crate::mixer_recording::Destination>, lost| {
+        match (result, dest) {
+            (Ok((path, frames)), Some(destination)) if frames * 1000 >= u64::from(rate) => {
+                if lost != 0 { error = Some(format!("Recording lost {lost} frames")); }
+                takes.push(Take { destination, path, frames });
+            }
+            (Ok((_, frames)), None) if frames * 1000 >= u64::from(rate) => {
+                error.get_or_insert("Recording destination unavailable".into());
+            }
+            (Ok((path, _)), _) => {
+                let _ = std::fs::remove_file(path);
+                error.get_or_insert("Nothing was recorded".into());
+            }
+            (Err(e), _) => { error.get_or_insert(e); }
+        }
+    };
+    collect(r.recorder.map_or(Err("No recorder".into()), Recorder::join), r.destination, capture().dropped());
+    for extra in r.others {
+        collect(extra.recorder.join(), Some(extra.destination), extra.source.dropped());
+    }
+    let folder = takes.first().and_then(|take| take.path.parent())
+        .map(|dir| format!(". Recording saved in {}", dir.display())).unwrap_or_default();
+    let result = if let Some(reason) = error { Err(reason) }
+        else { replace_recording::place(s, takes, rate, r.start_tick, r.loop_span) };
+    match result {
+        Err(reason) => format!("{reason}. Playlist unchanged{folder}"),
+        Ok(()) if r.input_delay_skipped => "Recorded without input delay adjustment for a short take".into(),
+        Ok(()) => "Recorded on the same track. Undo restores the previous audio.".into(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -447,6 +607,25 @@ mod tests {
 
     /// The tests that record share the one input capture.
     use crate::capture::TEST_RECORDING as RECORDING;
+
+    #[test]
+    fn input_delay_handles_early_returns_and_keeps_short_takes() {
+        let _lock = capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("ml-input-delay-{}", std::process::id()));
+        for (delay, first, skipped) in [(-1000, 48, false), (10_000, 0, true)] {
+            let source = capture();
+            source.start(0, false);
+            let writer = Recorder::start_from(dir.join(format!("{delay}.wav")), 48000, source).unwrap();
+            source.push(200, |_, _| 0.5);
+            source.stop();
+            assert_eq!(finish_take(&writer, source, 48000, 0, delay), skipped);
+            let (path, frames) = writer.join().unwrap();
+            assert_eq!(frames, (first + 200) as u64);
+            let sample = os_engine::sample::load_shared(&path).unwrap();
+            assert_eq!(sample.left.iter().position(|v| *v > 0.25), Some(first));
+            std::fs::remove_file(path).unwrap();
+        }
+    }
 
     fn app() -> App {
         let mut app = App::new(None);
@@ -479,22 +658,95 @@ mod tests {
         let path=std::env::temp_dir().join(format!("lemon-continuation-{}.wav",std::process::id()));
         os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(),48000,&vec![0.25;96000]).unwrap();
         let d=crate::mixer_recording::Destination{attached:false,mixer:1,row:0,start:0,length:1,name:"Vocal".into(),color:None};
-        app.place_take(&path,48000,48000,0,Some(&d),None);
+        let mode = crate::record::AudioMode::CompTakes;
+        app.place_take(&path,48000,48000,0,Some(&d),None,mode);
         let first=crate::playlist::clips(&app.state)[0].clone();let row=first.track;
-        app.place_take(&path,48000,48000,first.end(),Some(&d),None);
+        app.place_take(&path,48000,48000,first.end(),Some(&d),None,mode);
         let clips=crate::playlist::clips(&app.state);
         assert_eq!(clips.len(),2);assert!(clips.iter().all(|c|c.track==row&&!c.muted));
         assert_eq!(crate::comping::for_mixer(&app.state,1),None);
-        app.place_take(&path,48000,48000,first.end()+1000,Some(&d),None);
+        app.place_take(&path,48000,48000,first.end()+1000,Some(&d),None,mode);
         assert!(crate::playlist::clips(&app.state).iter().all(|c|c.track==row&&!c.muted));
         // Recording back over that row creates just the extra take lane.
-        app.place_take(&path,48000,48000,0,Some(&d),None);
+        app.place_take(&path,48000,48000,0,Some(&d),None,mode);
         assert_eq!(crate::comping::for_mixer(&app.state,1),Some(row));
         assert_eq!(crate::playlist::clips(&app.state).iter().filter(|c|c.track!=row).count(),1);
-        app.place_take(&path,48000,48000,first.end()+3000,Some(&d),None);
+        app.place_take(&path,48000,48000,first.end()+3000,Some(&d),None,mode);
         assert_eq!(crate::playlist::clips(&app.state).last().unwrap().track,row);
         assert!(!crate::playlist::clips(&app.state).last().unwrap().muted);
         let _=std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn playlist_shows_the_captured_wave_before_stop_then_places_the_take() {
+        let _one = RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        let mut app = app();
+        app.state.z = vec![crate::app::Win::Playlist];
+        app.state.wins[crate::app::Win::Playlist.slot().unwrap()].maxed = true;
+        app.state.tempo = 120.0;
+        app.state.playlist.pos = 0;
+        app.state.playlist_bar_w = 360.0;
+        let original_rows = crate::playlist::Rows::new(&app.state);
+        let before = crate::playlist::clips(&app.state).len();
+        app.one_click_begin(Input { device: "Test ASIO".into(), asio: true, first: 0, stereo: true }, None, false).unwrap();
+        app.state.rec.armed = true;
+        app.transport.pretend_at(0., true);
+        app.transport.pretend_seconds(0.);
+        app.one_click_tick();
+        capture().push(24_000, |ch, f| if f < 12_000 { 0.0 } else if ch == 0 { 0.8 } else { -0.8 });
+        let ticks = f64::from(app.state.project.ppq);
+        app.transport.pretend_seconds(0.5);
+        app.transport.pretend_at(ticks, true);
+        app.one_click_tick();
+        let recording = &app.state.mixer.recording;
+        assert_eq!(recording.live.len(), 1);
+        assert_eq!(recording.live[0].length, ticks as u32);
+        let row = recording.live[0].row;
+        let until = Instant::now() + std::time::Duration::from_secs(2);
+        while recording.waves[0].columns(ticks * 0.8, 1.0, 1)[0] != Some((-0.8, 0.8)) {
+            assert!(Instant::now() < until, "writer must publish peaks during the take");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let mut canvas = os_ui::Canvas::new(1200, 800, 1.0).unwrap();
+        app.paint(&mut canvas, None);
+        let grid = app.pl_grid().unwrap();
+        let g = crate::playlist::PGeom::new(&app.state, grid);
+        assert!(g.rows.height(row) > original_rows.height(row));
+        assert_eq!(g.rows.height(row + 1), original_rows.height(row + 1));
+        assert_eq!(g.rows.base_height(row), original_rows.base_height(row));
+        crate::workspace_visibility::toggle(crate::recording_wave::ENLARGE);
+        assert_eq!(crate::playlist::Rows::new(&app.state).height(row), original_rows.height(row));
+        crate::workspace_visibility::toggle(crate::recording_wave::ENLARGE);
+        let y = g.y_of(row) + 14. + (g.rows.height(row) - 17.) * 0.28;
+        let sample = |c: &os_ui::Canvas, at| c.pixmap.pixel(g.x_of(at) as u32, y as u32).unwrap();
+        let quiet = sample(&canvas, ticks as f32 * 0.25);
+        let loud = sample(&canvas, ticks as f32 * 0.75);
+        crate::workspace_visibility::toggle("visible_playlist-waves");
+        app.paint(&mut canvas, None);
+        assert_eq!(sample(&canvas, ticks as f32 * 0.25), quiet);
+        assert_ne!(sample(&canvas, ticks as f32 * 0.75), loud);
+        crate::workspace_visibility::toggle("visible_playlist-waves");
+        assert_eq!(crate::playlist::clips(&app.state).len(), before);
+        app.transport.stop();
+        for _ in 0..500 {
+            app.one_click_tick();
+            if app.audio_rec.is_none() { break; }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(app.state.mixer.recording.live.is_empty() && app.state.mixer.recording.waves.is_empty());
+        assert_eq!(crate::playlist::Rows::new(&app.state).height(row), original_rows.height(row));
+        assert_eq!(crate::playlist::clips(&app.state).len(), before + 1);
+        let path = app.state.project.channels.last().unwrap().sample_path.clone().unwrap();
+        let recorded = os_engine::sample::load_shared(std::path::Path::new(&path)).unwrap();
+        assert_eq!(recorded.left.len(), 24_000);
+        assert!((recorded.left[16_000] - 0.8).abs() < 0.001);
+        assert!(crate::history::undo(&mut app.state).is_some());
+        assert_eq!(crate::playlist::clips(&app.state).len(), before);
+        assert!(crate::history::redo(&mut app.state).is_some());
+        let file = os_flp::project::create(&app.state.project).unwrap().to_bytes().unwrap();
+        let opened = os_flp::project::load(&os_flp::FlpFile::parse(&file).unwrap()).unwrap();
+        assert_eq!(opened.channels.last().unwrap().sample_path.as_deref(), Some(path.as_str()));
+        let _ = std::fs::remove_file(path);
     }
 
     #[test]

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! `lemonstudio --plugin-window-check <dir> <plugin file>...` (macOS): opens each plugin's editor in a real plugin
+//! `ml-studio --plugin-window-check <dir> <plugin file>...` (macOS): opens each plugin's editor in a real plugin
 //! window, as the app does, at the display's scale, then at 1x and 2x (a window moved between monitors), and checks at
 //! each that the frame's editor area fits the editor's view (neither clipped nor left with a gap). A picture of the
 //! window at each scale goes to `<dir>`. The format is the file's (`.vst`, `.vst3`, `.clap`).
@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 
 use objc2::{MainThreadMarker, MainThreadOnly};
 use objc2::rc::Retained;
-use objc2_app_kit::{NSBackingStoreType, NSView, NSWindow, NSWindowStyleMask};
+use objc2_app_kit::{NSBackingStoreType, NSEvent, NSEventModifierFlags, NSEventType, NSView, NSWindow, NSWindowStyleMask};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
@@ -69,6 +69,82 @@ fn look(pl: &Plugins, row: usize) -> Option<Look> {
     Some(Look { area: (size.width, size.height), editor, window: frame.window().map(|win| win.windowNumber()) })
 }
 
+/// Probe the actual AppKit hierarchy without ordering the window on screen.
+fn input_check(el: &mut EventLoop<()>, pl: &mut Plugins, row: usize, name: &str) -> Result<(), String> {
+    let w = pl.hosted[&row].window.as_ref().ok_or("missing frame")?;
+    let frame = unsafe { &*(w.hwnd() as *const NSView) };
+    let area = unsafe { &*(w.area() as *const NSView) };
+    frame.setHidden(false);
+    let window = frame.window().ok_or("frame has no window")?;
+    let root = window.contentView().ok_or("window has no content view")?;
+    let hit = |p: NSPoint| {
+        let local = area.convertPoint_toView(p, None);
+        let point = unsafe { root.superview() }.map_or(local, |superview| superview.convertPoint_fromView(local, None));
+        root.hitTest(point).filter(|v| v.isDescendantOf(area) && Retained::as_ptr(v) != area)
+    };
+    let b = area.bounds();
+    let visible = area.visibleRect();
+    let left = b.origin.x.max(visible.origin.x);
+    let bottom = b.origin.y.max(visible.origin.y);
+    let right = (b.origin.x + b.size.width).min(visible.origin.x + visible.size.width);
+    let top = (b.origin.y + b.size.height).min(visible.origin.y + visible.size.height);
+    if right <= left || top <= bottom {
+        return Err("editor viewport has no visible area".into());
+    }
+    let point = NSPoint::new((left + right) * 0.5, (bottom + top) * 0.5);
+    if hit(point).is_none() {
+        return Err(format!("visible editor center is unreachable (bounds {b:?}, viewport {visible:?})"));
+    }
+    if name != "ML Wave" {
+        return Ok(());
+    }
+
+    let power = lemon_wave::instrument_view::osc_power(0);
+    // The plug-in's view is flipped, while its parent editor area is not.
+    let point = NSPoint::new(f64::from(power.cx()), b.size.height - f64::from(power.cy()));
+    let target = hit(point).ok_or("oscillator switch does not hit the editor")?;
+    let location = area.convertPoint_toView(point, None);
+    let window_number = window.windowNumber();
+    let id = pl.param_infos(row).into_iter().find(|p| p.name == "Oscillator A on")
+        .ok_or("oscillator switch parameter is missing")?.id;
+    let before = pl.param_value(row, id);
+    for kind in [NSEventType::LeftMouseDown, NSEventType::LeftMouseUp] {
+        // The unused NSGraphicsContext argument is nil.
+        let event: Option<Retained<NSEvent>> = unsafe {
+            objc2::msg_send![objc2::class!(NSEvent),
+                mouseEventWithType: kind,
+                location: location,
+                modifierFlags: NSEventModifierFlags::empty(),
+                timestamp: 0.0f64,
+                windowNumber: window_number,
+                context: std::ptr::null::<objc2::runtime::AnyObject>(),
+                eventNumber: 1isize,
+                clickCount: 1isize,
+                pressure: 1.0f32,
+            ]
+        };
+        let event = event.ok_or("could not create input event")?;
+        // A hidden window does not dispatch mouse events via NSApplication.
+        // Hit-test first and invoke the same responder AppKit would use.
+        if kind == NSEventType::LeftMouseDown {
+            target.mouseDown(&event);
+        } else {
+            target.mouseUp(&event);
+        }
+    }
+    let deadline = Instant::now() + Duration::from_secs(2);
+    let mut after = pl.param_value(row, id);
+    while after == before && Instant::now() < deadline {
+        pump(el, pl, 30);
+        after = pl.param_value(row, id);
+    }
+    if before.is_none() || after.is_none() || before==after {
+        return Err(format!("click left oscillator A unchanged at {before:?}"));
+    }
+    println!("{name}: oscillator A changed {before:?} -> {after:?}");
+    Ok(())
+}
+
 /// The window's picture (no shadow), with `screencapture`.
 fn shoot(window: isize, path: &Path) -> bool {
     std::process::Command::new("screencapture").arg("-x").arg("-o").arg(format!("-l{window}")).arg(path).status().is_ok_and(|s| s.success())
@@ -102,10 +178,14 @@ pub fn run(args: &[String]) -> i32 {
     // onto the user's screen or capturing any windows.
     let offscreen = args.first().is_some_and(|arg| arg == "--offscreen");
     let args = if offscreen { &args[1..] } else { args };
+    let quit_menu = offscreen && args.first().is_some_and(|arg| arg == "--quit-menu");
+    let args = if quit_menu { &args[1..] } else { args };
     let docked = offscreen && args.first().is_some_and(|arg| arg == "--docked");
     let args = if docked { &args[1..] } else { args };
+    let input = offscreen && args.first().is_some_and(|arg| arg == "--input");
+    let args = if input { &args[1..] } else { args };
     let Some((dir, files)) = args.split_first() else {
-        eprintln!("usage: lemonstudio --plugin-window-check [--offscreen [--docked]] <dir> <plugin file | stock:name | au:name>...");
+        eprintln!("usage: ml-studio --plugin-window-check [--offscreen [--quit-menu | --docked] [--input]] <dir> <plugin file | stock:name | stock:* | au:name>...");
         return 2;
     };
     let dir = PathBuf::from(dir);
@@ -121,6 +201,14 @@ pub fn run(args: &[String]) -> i32 {
             NSBackingStoreType::Buffered, false) }
     });
     let mut failed = false;
+    let all_stock;
+    let files = if files == ["stock:*"] {
+        all_stock = super::builtin().into_iter().chain(super::builtin_effects())
+            .map(|p|format!("stock:{}",p.desc.name)).collect::<Vec<_>>();
+        all_stock.as_slice()
+    } else {
+        files
+    };
     for spec in files {
         let entry = match resolve(spec) {
             Ok(entry) => entry,
@@ -145,11 +233,19 @@ pub fn run(args: &[String]) -> i32 {
             failed = true;
             continue;
         }
+        if quit_menu {
+            let passed = crate::menu_bar::check_quit_item();
+            println!("{name}: Command-Q routed to File > Exit: {passed}");
+            failed |= !passed;
+            drop(pl);
+            super::sweep_retired();
+            continue;
+        }
         if !pl.hosted[&row].plugin.lock().is_ok_and(|p| p.has_editor()) {
             println!("{name}: no editor");
             continue;
         }
-        let info = ChannelInfo { name: name.clone(), target: "Insert 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, sidechain: None, misc: None };
+        let info = ChannelInfo { named_midi: None, quick_sidechain: None, midi: None, name: name.clone(), target: "Insert 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, sidechain: None, misc: None };
         pl.hosted.get_mut(&row).unwrap().detached = !docked;
         let opened = pl.open_window_with_visibility(row, info, !offscreen);
         if let Err(e) = opened {
@@ -169,6 +265,15 @@ pub fn run(args: &[String]) -> i32 {
             }
         }
         pump(&mut el, &mut pl, 900);
+        if input {
+            match input_check(&mut el, &mut pl, row, &name) {
+                Ok(()) => println!("{name}: native editor accepts hits"),
+                Err(error) => {
+                    eprintln!("{name}: {error}");
+                    failed = true;
+                }
+            }
+        }
         let stem = name.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
         let display = pl.hosted[&row].window.as_ref().map_or(2.0, |w| w.scale());
         for (k, tag) in [(display, "display"), (1.0, "1x"), (2.0, "2x")] {

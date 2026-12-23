@@ -13,8 +13,9 @@ import threading
 import time
 from PySide6 import QtCore as C, QtGui as G, QtWidgets as W
 from memory_store import MemoryStore
+from local_chat import MAX_MESSAGE_CHARS, MAX_QUERY_CHARS
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(os.environ.get('ML_HELPER_HOME', Path(__file__).resolve().parent))
 DATA = Path(os.environ.get('ML_HELPER_DATA', HERE / 'data'))
 INK, TEXT, MUTED = '#121e30', '#e8eff8', '#8acaf1'
 
@@ -86,7 +87,7 @@ class Melli(W.QWidget):
         layout.addLayout(header)
         self.transcript = W.QTextBrowser(); self.transcript.setOpenExternalLinks(False)
         layout.addWidget(self.transcript,1)
-        self.entry = W.QLineEdit(); self.entry.setPlaceholderText('Talk to Melli...');self.entry.setMaxLength(700)
+        self.entry = W.QLineEdit(); self.entry.setPlaceholderText('Talk to Melli...');self.entry.setMaxLength(MAX_QUERY_CHARS)
         self.entry.returnPressed.connect(self.send);layout.addWidget(self.entry)
         self.send_button=W.QPushButton(self.entry);self.send_button.setIcon(control_icon('send'));self.send_button.setGeometry(322,6,32,32)
         self.send_button.setToolTip('Send message');self.send_button.clicked.connect(self.send)
@@ -155,7 +156,7 @@ class Melli(W.QWidget):
 
     def ready(self,chat):self.chat=chat;self.controls()
     def receive(self,text,sources):
-        self.messages.append(('Melli',text[:2400]));self.sources=sources;self.busy=False
+        self.messages.append(('Melli',text[:MAX_MESSAGE_CHARS]));self.sources=sources;self.busy=False
         self.phase='talking';self.talking_until=time.monotonic()+min(5,max(1.5,len(text)/70))
         self.render();self.controls()
     def failed(self,message):

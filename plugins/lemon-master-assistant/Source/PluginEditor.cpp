@@ -52,3 +52,5 @@ void OxygenAudioProcessorEditor::resized()
     if (mainComponent)
         mainComponent->setBounds(getLocalBounds());
 }
+
+#include "GUI/StockEditorHost.inc"
