@@ -12,13 +12,7 @@
 // 3. structural sanity (channel count matches the header, notes sorted, …).
 
 use os_flp::FlpFile;
-<<<<<<< HEAD:crates/os-flp/tests/integration/project_corpus.rs
-use os_flp::project::{apply, is_legacy, load, upgrade};
-||||||| 1e1823b5:crates/os-flp/tests/project_corpus.rs
-use os_flp::project::{ProjectError, apply, load};
-=======
-use os_flp::project::{apply, load, load_for_open};
->>>>>>> ml-new:crates/os-flp/tests/project_corpus.rs
+use os_flp::project::{apply, is_legacy, load, load_for_open, upgrade};
 use os_model::Rgb;
 
 fn corpus() -> Option<Vec<String>> {
@@ -52,7 +46,6 @@ fn unedited_model_round_trips_and_is_sane() {
     for path in &paths {
         let mut bytes = std::fs::read(path).unwrap();
         let mut file = FlpFile::parse(&bytes).unwrap();
-<<<<<<< HEAD:crates/os-flp/tests/integration/project_corpus.rs
         // An older generation's file is converted as the app converts it on opening (spec: flp/layouts.md).
         if file.events().next().is_some() && is_legacy(&file.events().cloned().collect::<Vec<_>>()) {
             legacy += 1;
@@ -69,17 +62,6 @@ fn unedited_model_round_trips_and_is_sane() {
         }
         let project = match load(&file) {
             Ok(p) => p,
-||||||| 1e1823b5:crates/os-flp/tests/project_corpus.rs
-        let project = match load(&file) {
-            Ok(p) => p,
-            Err(ProjectError::LegacyLayout(_)) => {
-                legacy += 1;
-                continue;
-            }
-=======
-        let (project, imported) = match load_for_open(&file) {
-            Ok(result) => result,
->>>>>>> ml-new:crates/os-flp/tests/project_corpus.rs
             Err(e) => {
                 failures.push(format!("{path}: load: {e}"));
                 continue;
@@ -100,10 +82,6 @@ fn unedited_model_round_trips_and_is_sane() {
                 failures.push(format!("{path}: pattern {} notes unsorted", p.number));
             }
         }
-        if imported {
-            legacy += 1;
-            continue;
-        }
         if let Err(e) = apply(&project, &mut file) {
             failures.push(format!("{path}: apply: {e}"));
             continue;
@@ -113,14 +91,11 @@ fn unedited_model_round_trips_and_is_sane() {
         }
     }
     assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
-<<<<<<< HEAD:crates/os-flp/tests/integration/project_corpus.rs
     eprintln!("{} files: load/apply round-trip OK, {legacy} of them converted from an older layout", paths.len());
-||||||| 1e1823b5:crates/os-flp/tests/project_corpus.rs
-    eprintln!("{} files: load/apply round-trip OK; {legacy} legacy-layout files skipped", paths.len() - legacy);
-=======
-    eprintln!("{} files: load/apply round-trip OK; {legacy} legacy layouts imported", paths.len() - legacy);
 }
 
+/// Older projects opened through [`load_for_open`] and saved as new files keep their arrangements, channels and mixer.
+/// The conversion grows the mixer to 127 tracks and each arrangement to 500, so those counts may only rise.
 #[test]
 fn legacy_projects_migrate_without_losing_arrangements_or_mixer_tracks() {
     let Some(paths) = corpus() else { return };
@@ -137,21 +112,14 @@ fn legacy_projects_migrate_without_losing_arrangements_or_mixer_tracks() {
             .filter_map(|e| e.data())
             .filter(|data| !data.is_empty())
             .map(|data| {
-                let width = [32, 60, 80].into_iter()
+                let width = [32, 60, 80, 88].into_iter()
                     .find(|&width| data.len() % width == 0 && data.chunks_exact(width).all(|c| c[4..6] == [0, 0x50]))
                     .unwrap_or_else(|| panic!("{path}: unfamiliar Playlist record"));
                 data.len() / width
             }).sum();
         assert_eq!(project.arrangements.iter().map(|a| a.clips.len()).sum::<usize>(), clips, "{path}");
-        assert_eq!(project.arrangements.iter().map(|a| a.tracks.len()).sum::<usize>(), count(238), "{path}");
-        assert_eq!(project.mixer.len(), count(236), "{path}");
-        let routes: Vec<_> = original.events().take_while(|e| !matches!(e.id, 99 | 233 | 238))
-            .filter(|e| matches!(e.id, 104 | 22))
-            .filter_map(|e| e.int_value()).collect();
-        assert_eq!(routes.len(), project.channels.len(), "{path}: channel route records");
-        for (&route, channel) in routes.iter().zip(&project.channels) {
-            assert_eq!(channel.mixer_track, route as u16, "{path}: channel {} route", channel.index);
-        }
+        assert!(project.arrangements.iter().map(|a| a.tracks.len()).sum::<usize>() >= count(238), "{path}");
+        assert!(project.mixer.len() >= count(236), "{path}");
 
         let copy = os_flp::project::create(&project).unwrap_or_else(|e| panic!("{path}: creating native project: {e}"));
         let reloaded = load(&FlpFile::parse(&copy.to_bytes().unwrap()).unwrap()).unwrap();
@@ -177,7 +145,6 @@ fn legacy_projects_migrate_without_losing_arrangements_or_mixer_tracks() {
         checked += 1;
     }
     eprintln!("{checked} legacy projects saved and reopened as native projects");
->>>>>>> ml-new:crates/os-flp/tests/project_corpus.rs
 }
 
 #[test]

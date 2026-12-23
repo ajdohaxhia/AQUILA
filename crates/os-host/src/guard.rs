@@ -351,8 +351,8 @@ mod windows {
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
     /// Window properties of a guarded window: its own window procedure, and the `Module` it belongs to.
-    const PROC: *const u16 = windows_sys::w!("MLStudio.GuardedProc");
-    const MODULE: *const u16 = windows_sys::w!("MLStudio.GuardedModule");
+    const PROC: *const u16 = windows_sys::w!("LemonStudio.GuardedProc");
+    const MODULE: *const u16 = windows_sys::w!("LemonStudio.GuardedModule");
 
     thread_local! {
         static LAST: Cell<Option<Instant>> = const { Cell::new(None) };

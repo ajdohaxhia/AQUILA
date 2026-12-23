@@ -91,14 +91,8 @@ type ClipOrigin = (u16, u64, u64, u64);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct Trigger {
-<<<<<<< HEAD
-    clip_origin: Option<ClipOrigin>,
-||||||| 1e1823b5
-    origin: Option<ClipOrigin>,
-=======
     pattern_clip: Option<usize>,
-    origin: Option<ClipOrigin>,
->>>>>>> ml-new
+    clip_origin: Option<ClipOrigin>,
     /// Tick at which the note starts.
     tick: u64,
     /// Tick the note or clip itself starts at (`tick` moves where it starts late, `Engine::clips_under_way`).
@@ -323,16 +317,10 @@ impl InstTuning {
 /// gain the voice was last given (an instrument that takes voice gains; `None` before the first).
 #[derive(Debug, Clone, Copy)]
 struct InstClip {
-<<<<<<< HEAD
-    clip_origin: Option<ClipOrigin>,
-||||||| 1e1823b5
-    origin: Option<ClipOrigin>,
-=======
     pattern_clip: Option<usize>,
     /// Retire MIDI gain events after the note and instrument release tail.
     gain_until: u64,
-    origin: Option<ClipOrigin>,
->>>>>>> ml-new
+    clip_origin: Option<ClipOrigin>,
     channel: usize,
     voice: u32,
     shape: ClipShape,
@@ -434,21 +422,12 @@ struct ChannelState {
     /// notes play.
     realtime: Option<(f64, f64, i16)>,
     keyed: Vec<(u16, Arc<Sample>)>,
-<<<<<<< HEAD
     /// Reversed audio clips: the buffer each copy reverses (`buffer`'s numbering) and the copy, played by a voice whose
     /// buffer has [`REVERSED`] set (spec: ui/audio-clip-pitch-reverse.md "How it plays").
     reversed: Vec<(u16, Arc<Sample>)>,
-    /// An audio clip channel's own voice level, on what its hosted instrument plays (1 on other channels; spec:
-    /// audio/audio-clips.md "Level").
-    clip_level: f32,
-||||||| 1e1823b5
-    /// An audio clip channel's own voice level, on what its hosted instrument plays (1 on other channels; spec:
-    /// audio/audio-clips.md "Level").
-    clip_level: f32,
-=======
-    /// Fixed host output scale for audio clips and imported FL VST3 generators.
+    /// Fixed host output scale of what the channel's hosted instrument plays: an audio clip channel's own voice level
+    /// (spec: audio/audio-clips.md "Level"), FL's wrapper level on an imported FL VST 3 generator, 1 on others.
     instrument_output_level: f32,
->>>>>>> ml-new
     /// The level adjustments and filter knobs as automation leaves them, and as the channel stores them.
     adjust: Adjust,
     init_adjust: Adjust,
@@ -543,17 +522,9 @@ const PAN_GLIDE_SECONDS: f64 = 0.0047;
 #[derive(Debug, Clone, Copy)]
 struct CtlEvent {
     tick: u64,
-<<<<<<< HEAD
+    next_value_tick: u64,
     to: CtlTo,
     /// In the setting's own unit (spec: audio/automation.md "Pattern control points").
-||||||| 1e1823b5
-    channel: usize,
-    param: u16,
-=======
-    next_value_tick: u64,
-    channel: usize,
-    param: u16,
->>>>>>> ml-new
     value: i32,
 }
 
@@ -2169,15 +2140,9 @@ impl Engine {
                     from_scale,
                     realtime,
                     keyed: Vec::new(),
-<<<<<<< HEAD
                     reversed: Vec::new(),
-                    clip_level: if ch.kind == ChannelKind::AudioClip { os_dsp::level::audio_clip_level() } else { 1.0 },
-||||||| 1e1823b5
-                    clip_level: if ch.kind == ChannelKind::AudioClip { os_dsp::level::audio_clip_level() } else { 1.0 },
-=======
                     instrument_output_level: if ch.kind == ChannelKind::AudioClip { os_dsp::level::audio_clip_level() }
                         else if ch.sound.fl_vst3_generator { 2.0 } else { 1.0 },
->>>>>>> ml-new
                     adjust,
                     init_adjust: adjust,
                     layer: (ch.kind == ChannelKind::Layer).then(|| layers::Layer::of(ch)),
@@ -2309,16 +2274,8 @@ impl Engine {
 
         let mut controls: Vec<CtlEvent> = schedule_controls(project, mode)
             .into_iter()
-<<<<<<< HEAD
-            .map(|(tick, kind, value)| CtlEvent { tick, to: ctl_to(kind), value })
+            .map(|(tick, kind, value)| CtlEvent { tick, next_value_tick: u64::MAX, to: ctl_to(kind), value })
             .filter(|e| !matches!(e.to, CtlTo::Channel(c, _) if c >= channels.len()))
-||||||| 1e1823b5
-            .filter(|&(_, channel, _, _)| channel < channels.len())
-            .map(|(tick, channel, param, value)| CtlEvent { tick, channel, param, value })
-=======
-            .filter(|&(_, channel, _, _)| channel < channels.len())
-            .map(|(tick, channel, param, value)| CtlEvent { tick, channel, param, value, next_value_tick: u64::MAX })
->>>>>>> ml-new
             .collect();
         let (mut sched, mut end_tick) = schedule(project, mode, &mut report);
         if project.channels.iter().any(|ch| ch.misc.playback_delay_ms != 0) {
@@ -2472,29 +2429,15 @@ impl Engine {
                 let clip_pitch = n.audio_clip.and_then(|index| arrangement?.clips.get(index))
                     .map_or(0, |clip| i32::from(clip.pitch_offset()));
                 Some(Trigger {
-<<<<<<< HEAD
-                    clip_origin: n.clip_origin,
-||||||| 1e1823b5
-                    origin: n.origin,
-=======
                     pattern_clip: n.pattern_clip,
-                    origin: n.origin,
+                    clip_origin: n.clip_origin,
                     pitch,
->>>>>>> ml-new
                     tick: n.tick,
                     at: n.tick,
                     channel: n.channel,
                     // The note's fine pitch is the voice's pitch offset, kept apart from its key (spec: audio/voice-levels.md).
-<<<<<<< HEAD
-                    rate: laws::playback_rate(n.key, laws::fine_pitch_cents(n.fine) + n.cents),
+                    rate: laws::playback_rate(n.key, laws::fine_pitch_cents(n.fine) + n.cents + clip_pitch),
                     fine: (laws::fine_pitch_cents(n.fine) + n.cents) as f32 / 100.0,
-||||||| 1e1823b5
-                    rate: laws::playback_rate(n.key, laws::fine_pitch_cents(n.fine)),
-                    fine: laws::fine_pitch_cents(n.fine) as f32 / 100.0,
-=======
-                    rate: laws::playback_rate(n.key, laws::fine_pitch_cents(n.fine) + clip_pitch),
-                    fine: laws::fine_pitch_cents(n.fine) as f32 / 100.0,
->>>>>>> ml-new
                     cut: n.cut,
                     // A playlist audio clip's voice has its own volume in place of a velocity: unity through a channel at
                     // its default volume, centred (spec: audio/audio-clips.md "Level").
@@ -3747,7 +3690,11 @@ impl Engine {
                 break;
             }
             self.next_ctl += 1;
-<<<<<<< HEAD
+            // Recorded pedal, wheel and program messages go to the instrument as they were played.
+            if let Some((c, bytes)) = e.performance() {
+                self.midi(c, bytes, 200.0);
+                continue;
+            }
             // A target the user is writing by hand right now (ML Studio's live automation writing) is left alone.
             let written = match e.to {
                 CtlTo::Channel(c, param) => os_model::target::decode(os_model::target::channel(c as u16, param)),
@@ -3812,21 +3759,6 @@ impl Engine {
                 self.params.point(t, n as f64 / 1_073_741_824.0);
             } else {
                 self.auto_value(t, n, 0);
-||||||| 1e1823b5
-            let target=os_model::target::decode(os_model::target::channel(e.channel as u16,e.param));
-            if self.automation_writing.iter().any(|w|w.0==target){continue;}
-            if let Some(ch) = self.channels.get_mut(e.channel) {
-                ch.apply(e.param, e.value, self.rate);
-=======
-            if let Some(bytes) = ControlPoint::performance_bytes(e.param, e.value) {
-                self.midi(e.channel, bytes, 200.0);
-                continue;
-            }
-            let target=os_model::target::decode(os_model::target::channel(e.channel as u16,e.param));
-            if self.automation_writing.iter().any(|w|w.0==target){continue;}
-            if let Some(ch) = self.channels.get_mut(e.channel) {
-                ch.apply(e.param, e.value, self.rate);
->>>>>>> ml-new
             }
         }
     }
@@ -3852,21 +3784,11 @@ impl Engine {
                 break;
             }
             self.next_ctl += 1;
-<<<<<<< HEAD
-            self.apply_point(e, 0, 0);
-||||||| 1e1823b5
-            if let Some(ch) = self.channels.get_mut(e.channel) {
-                ch.apply(e.param, e.value, 0);
-            }
-=======
-            if let Some(bytes) = ControlPoint::performance_bytes(e.param, e.value) {
-                if chase_midi && e.next_value_tick >= tick { self.midi(e.channel, bytes, 200.0); }
+            if let Some((c, bytes)) = e.performance() {
+                if chase_midi && e.next_value_tick >= tick { self.midi(c, bytes, 200.0); }
                 continue;
             }
-            if let Some(ch) = self.channels.get_mut(e.channel) {
-                ch.apply(e.param, e.value, 0);
-            }
->>>>>>> ml-new
+            self.apply_point(e, 0, 0);
         }
         // The notes from here on take the swing in force.
         self.reswing();
@@ -4823,26 +4745,16 @@ impl Engine {
     /// moves; control points, then automation clips; notes that end are released, then notes that start are
     /// triggered; then the tick's samples are produced.
     fn render_tick(&mut self) {
-<<<<<<< HEAD
-        let t0 = std::time::Instant::now();
-        self.render_tick_now();
-        let length = self.out_len as f32 / self.rate.max(1) as f32;
-    }
-
-    fn render_tick_now(&mut self) {
-        // Plugins that ask are told they are on the audio thread (CLAP's thread-check), here as on the workers.
-        let _audio = crate::parallel::AudioScope::enter();
-        let _audio_float = os_dsp::audio_float::AudioFloat::enter();
-||||||| 1e1823b5
-        let _audio_float = os_dsp::audio_float::AudioFloat::enter();
-=======
         self.render_part(usize::MAX);
     }
 
+    /// `render_tick` with its mix in parts of at most `max_frames` frames: the notes and control points of the tick are
+    /// all worked out with its first part, the others go on mixing what it left (`pending_mix`).
     fn render_part(&mut self, max_frames: usize) {
+        // Plugins that ask are told they are on the audio thread (CLAP's thread-check), here as on the workers.
+        let _audio = crate::parallel::AudioScope::enter();
         // A device block can begin halfway through a sequencer tick. Its plugin
         // deadline and DSP mode apply to that continuation too.
->>>>>>> ml-new
         self.busy_until = self.live_busy_until;
         let _audio_float = os_dsp::audio_float::AudioFloat::enter();
         if let Some(pending) = self.pending_mix.take() {
@@ -4985,29 +4897,9 @@ impl Engine {
             self.tap_clicks.mix(&mut self.bus[click][..len * 2]);
         }
         self.pad_voices(len);
-<<<<<<< HEAD
         // Pause / resume: the sampler channels fade out of (into) the mixer's inputs; the effects behind them run on.
         // The hosted instruments are left out (rendered after the fade): at the hold they are let go of their notes and
         // ring on, so a Stop's tails go on without a gap (Lemon Studio's engine).
-||||||| 1e1823b5
-        self.render_instruments(len, &song);
-        for ch in &mut self.channels {
-            ch.advance(len as u32);
-        }
-        // Pause / resume: the channels fade out of (into) the mixer's inputs; the effects behind them run on.
-=======
-        // Held playback does not process instruments. Send the pause to their
-        // host transport during the fade so synced editors see it in a real block.
-        let instrument_song = TransportInfo {
-            playing: song.playing && self.fade_out == 0,
-            ..song
-        };
-        self.render_instruments(len, &instrument_song);
-        for ch in &mut self.channels {
-            ch.advance(len as u32);
-        }
-        // Pause / resume: the channels fade out of (into) the mixer's inputs; the effects behind them run on.
->>>>>>> ml-new
         if self.fade_out > 0 || self.fade_in > 0 {
             let total = self.fade_len as f32;
             let (left, out) = if self.fade_out > 0 { (self.fade_out as f32, true) } else { (self.fade_in as f32, false) };
@@ -5192,18 +5084,16 @@ impl Engine {
         self.midi_routes.begin_block(len);
         let mut song = self.transport_at(self.frame);
         song.playing = false;
-        // Each held tick waits for its busy plugins anew, as a playing one does: a wait used up on an earlier tick
-        // would leave every later moment the UI holds an effect a missed tick (heard as dropouts while tails ring).
-        self.busy_until = None;
         for b in &mut self.bus {
             b.clear();
             b.resize(len * 2, 0.0);
         }
         // Held, the engine still plays what is played live (typed notes, a controller's, a tap's click), so it stays the
         // stream's engine through Pause and Stop: the song's own voices stay where they are.
-        let (channels, w) = (&self.channels, self.sinc_w);
+        let (channels, w, tick) = (&self.channels, self.sinc_w, self.tick);
         let bus = &mut self.bus;
-        self.voices.retain_mut(|v| v.live.is_none() || render_voice(v, channels, bus, 0, 0, len, w));
+        let clip_gain_regions = &self.clip_gain_regions;
+        self.voices.retain_mut(|v| v.live.is_none() || render_voice(v, channels, bus, 0, 0, len, w, tick, clip_gain_regions));
         if !self.exporting {
             let click = self.click_track();
             self.tap_clicks.mix(&mut self.bus[click][..len * 2]);

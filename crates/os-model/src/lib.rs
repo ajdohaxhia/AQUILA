@@ -716,22 +716,11 @@ impl Project {
             .collect();
         for p in &mut self.patterns {
             p.notes.retain_mut(|x| m(x.channel).map(|c| x.channel = c).is_some());
-<<<<<<< HEAD
             // Only channel parameters (0 volume, 1 pan, 4 pitch, 7 switch, 8 mixer track) hold a channel; other targets
-            // stay as read.
-||||||| 1e1823b5
-            // Only channel parameters (0 volume, 1 pan, 4 pitch) hold a channel; other targets stay as read.
-=======
-            // Remap known channel parameters and preserve opaque automation targets.
->>>>>>> ml-new
+            // stay as read. The performance data of both sides (sustain, MIDI) follows its channel too.
             p.controls.retain_mut(|x| {
-<<<<<<< HEAD
-                !matches!(x.param(), 0 | 1 | 4 | 7 | 8) || m(x.channel()).map(|c| *x = ControlPoint::new(x.position, c, x.param(), x.value)).is_some()
-||||||| 1e1823b5
-                !matches!(x.param(), 0 | 1 | 4) || m(x.channel()).map(|c| *x = ControlPoint::new(x.position, c, x.param(), x.value)).is_some()
-=======
-                !matches!(x.param(), ControlPoint::VOLUME | ControlPoint::PAN | ControlPoint::PITCH | ControlPoint::SUSTAIN | ControlPoint::MIDI_PERFORMANCE) || m(x.channel()).map(|c| *x = ControlPoint::new(x.position, c, x.param(), x.value)).is_some()
->>>>>>> ml-new
+                !matches!(x.param(), ControlPoint::VOLUME | ControlPoint::PAN | ControlPoint::PITCH | 7 | 8 | ControlPoint::SUSTAIN | ControlPoint::MIDI_PERFORMANCE)
+                    || m(x.channel()).map(|c| *x = ControlPoint::new(x.position, c, x.param(), x.value)).is_some()
             });
             p.loops.retain_mut(|l| m(l.0).map(|c| l.0 = c).is_some());
         }

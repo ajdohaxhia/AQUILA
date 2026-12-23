@@ -1693,14 +1693,8 @@ mod win32 {
                 | Cmd::Automate
                 | Cmd::Audio
                 | Cmd::Resizable
-<<<<<<< HEAD
-                | Cmd::Edited | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample
-                | Cmd::Notes
-||||||| 1e1823b5
-                | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample
-=======
-                | Cmd::SidechainMenu | Cmd::SidechainStep | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample
->>>>>>> ml-new
+                | Cmd::Edited | Cmd::SidechainMenu | Cmd::SidechainStep
+                | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Notes
                 | Cmd::SetSize => 0,
             }
         }

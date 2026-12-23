@@ -12,133 +12,50 @@ use sha2::{Digest, Sha256};
 pub(crate) mod retention;
 
 pub(crate) const SETTINGS_VISIBILITY: &str = "visible_update-preferences";
-pub(crate) const OFFICIAL_DOWNLOAD_PAGE: &str = "https://michaellanemusic.de/ml-studio/";
 const SOCKET_PERMISSION_DENIED: i32 = 10013;
-const CONNECTION_DENIED_MESSAGE: &str = "Windows denied ML Studio's connection to the update server (error 10013).";
+const CONNECTION_DENIED_MESSAGE: &str = "Windows denied AQUILA's connection to the update server (error 10013).";
 
 pub const VERSION: u64 = 2026122301;
 /// Where AQUILA's builds are published. AQUILA has no signed update feed of its own yet, so it never contacts
 /// ML Studio's update server: the Update button opens this page instead.
 pub const RELEASES: &str = "https://github.com/ajdohaxhia/AQUILA/releases";
-/// No update feed: `check` is kept for the signed-update machinery and its tests, but nothing calls it.
+pub(crate) const OFFICIAL_DOWNLOAD_PAGE: &str = RELEASES;
+/// No update feed: `run_check` is kept for the signed-update machinery and its tests, but nothing calls it.
 pub const FEED: &str = "";
 const ROOT: &str = "";
+/// The version people see (`crate::version`). `VERSION` above is the ML Studio build this one contains.
 pub fn display_version() -> &'static str {
-    include_str!("../../../packaging/product-version.txt").trim()
+    crate::version::staged()
 }
 #[cfg(windows)]
-<<<<<<< HEAD
 const PRODUCT: &str = "aquila-windows-x64";
-||||||| 1e1823b5
-pub const FEED: &str = "https://michaellanemusic.de/lemon-studio/updates/stable.json";
-#[cfg(windows)]
-const ROOT: &str = "https://michaellanemusic.de/lemon-studio/updates/";
-#[cfg(windows)]
-const PRODUCT: &str = "lemon-studio-michael-lane-windows-x64";
-=======
-pub const FEED: &str = "https://michaellanemusic.de/ml-studio/updates/windows-x64/stable.json";
-#[cfg(windows)]
-const ROOT: &str = "https://michaellanemusic.de/ml-studio/updates/windows-x64/";
-#[cfg(windows)]
-const PRODUCT: &str = "ml-studio-michael-lane-windows-x64";
->>>>>>> ml-new
 #[cfg(target_os="linux")]
-<<<<<<< HEAD
 const PRODUCT: &str = "aquila-linux-x64";
-||||||| 1e1823b5
-pub const FEED: &str = "https://michaellanemusic.de/lemon-studio/updates/linux-x64/stable.json";
-#[cfg(target_os="linux")]
-const ROOT: &str = "https://michaellanemusic.de/lemon-studio/updates/linux-x64/";
-#[cfg(target_os="linux")]
-const PRODUCT: &str = "lemon-studio-michael-lane-linux-x64";
-=======
-pub const FEED: &str = "https://michaellanemusic.de/ml-studio/updates/ml-linux-x64/stable.json";
-#[cfg(target_os="linux")]
-const ROOT: &str = "https://michaellanemusic.de/ml-studio/updates/ml-linux-x64/";
-#[cfg(target_os="linux")]
-const PRODUCT: &str = "ml-studio-michael-lane-linux-x64";
->>>>>>> ml-new
 #[cfg(all(target_os="macos",target_arch="aarch64"))]
-<<<<<<< HEAD
 const PRODUCT: &str = "aquila-mac-arm64";
-||||||| 1e1823b5
-pub const FEED: &str = "https://michaellanemusic.de/lemon-studio/mac/updates/arm64/stable.json";
-#[cfg(all(target_os="macos",target_arch="aarch64"))]
-const ROOT: &str = "https://michaellanemusic.de/lemon-studio/mac/updates/arm64/";
-#[cfg(all(target_os="macos",target_arch="aarch64"))]
-const PRODUCT: &str = "lemon-studio-michael-lane-mac-arm64";
-=======
-pub const FEED: &str = "https://michaellanemusic.de/ml-studio/mac/updates/ml-arm64/stable.json";
-#[cfg(all(target_os="macos",target_arch="aarch64"))]
-const ROOT: &str = "https://michaellanemusic.de/ml-studio/mac/updates/ml-arm64/";
-#[cfg(all(target_os="macos",target_arch="aarch64"))]
-const PRODUCT: &str = "ml-studio-michael-lane-mac-arm64";
->>>>>>> ml-new
 #[cfg(all(target_os="macos",not(target_arch="aarch64")))]
-<<<<<<< HEAD
 const PRODUCT: &str = "aquila-mac-x86_64";
-const EXE: &str = if cfg!(windows) {"lemonstudio.exe"} else {"lemonstudio"};
+const EXE: &str = if cfg!(windows) { "lemonstudio.exe" } else { "lemonstudio" };
 // Existing updaters require this exact signed payload name.
 const SOURCE_PAYLOAD: &str = "Lemon Studio Source.zip";
 const SOURCE_ARCHIVE: &str = "AQUILA Source.zip";
 const MAC_FILES: &[&str] = &["Contents/MacOS/lemonstudio","Contents/Info.plist","Contents/PkgInfo","Contents/Resources/Assets.car","Contents/Resources/lemonstudio.icns","Contents/_CodeSignature/CodeResources"];
-||||||| 1e1823b5
-pub const FEED: &str = "https://michaellanemusic.de/lemon-studio/mac/updates/x86_64/stable.json";
-#[cfg(all(target_os="macos",not(target_arch="aarch64")))]
-const ROOT: &str = "https://michaellanemusic.de/lemon-studio/mac/updates/x86_64/";
-#[cfg(all(target_os="macos",not(target_arch="aarch64")))]
-const PRODUCT: &str = "lemon-studio-michael-lane-mac-x86_64";
-const EXE: &str = if cfg!(windows) {"lemonstudio.exe"} else {"lemonstudio"};
-// Existing updaters require this exact signed payload name.
-const SOURCE_PAYLOAD: &str = "Lemon Studio Source.zip";
-const SOURCE_ARCHIVE: &str = "ML Studio Source.zip";
-const MAC_FILES: &[&str] = &["Contents/MacOS/lemonstudio","Contents/Info.plist","Contents/PkgInfo","Contents/Resources/Assets.car","Contents/Resources/lemonstudio.icns","Contents/_CodeSignature/CodeResources"];
-=======
-pub const FEED: &str = "https://michaellanemusic.de/ml-studio/mac/updates/ml-x86_64/stable.json";
-#[cfg(all(target_os="macos",not(target_arch="aarch64")))]
-const ROOT: &str = "https://michaellanemusic.de/ml-studio/mac/updates/ml-x86_64/";
-#[cfg(all(target_os="macos",not(target_arch="aarch64")))]
-const PRODUCT: &str = "ml-studio-michael-lane-mac-x86_64";
-const EXE: &str = if cfg!(windows) { "ML Studio.exe" } else { "ml-studio" };
-#[cfg(windows)]
-const LEGACY_WINDOWS_EXE: &str = "lemonstudio.exe";
-const SOURCE_ARCHIVE: &str = "ML Studio Source.zip";
-#[cfg(windows)]
-const LEGACY_SOURCE: &str = "Lemon Studio Source.zip";
-const MAC_FILES: &[&str] = &["Contents/MacOS/ml-studio","Contents/Info.plist","Contents/PkgInfo","Contents/Resources/Assets.car","Contents/Resources/ml-studio.icns","Contents/_CodeSignature/CodeResources"];
->>>>>>> ml-new
 fn expected_files() -> Vec<&'static str> {
-    if cfg!(target_os="macos") { MAC_FILES.to_vec() } else { vec![EXE,SOURCE_ARCHIVE,"THIRD-PARTY-NOTICES.txt","LICENSE"] }
+    if cfg!(target_os="macos") { MAC_FILES.to_vec() } else { vec![EXE,SOURCE_PAYLOAD,"THIRD-PARTY-NOTICES.txt","LICENSE"] }
 }
 
 fn installed_name(name: &str) -> &str {
-    #[cfg(windows)]
-    if name == LEGACY_SOURCE { return SOURCE_ARCHIVE; }
-    name
+    if name == SOURCE_PAYLOAD { SOURCE_ARCHIVE } else { name }
 }
 
 fn application_filename(name: &str) -> bool {
-    #[cfg(windows)]
-    if name.eq_ignore_ascii_case(EXE) || name.eq_ignore_ascii_case(LEGACY_WINDOWS_EXE) { return true; }
-    #[cfg(unix)]
-    if name == "lemonstudio" { return true; } // Existing launchers on installations upgraded in place.
-    name == EXE
+    if cfg!(windows) { name.eq_ignore_ascii_case(EXE) } else { name == EXE }
 }
 
 fn update_destination<'a>(name: &'a str, executable: &'a str) -> &'a str {
     if name == EXE { executable } else { installed_name(name) }
 }
 
-#[cfg(windows)]
-pub fn use_branded_executable(args: &[String]) -> bool {
-    match windows_launch::migrate_legacy_launch(args) {
-        Ok(relaunched) => relaunched,
-        Err(error) => {
-            eprintln!("Could not switch to the ML Studio executable: {error}");
-            false
-        }
-    }
-}
 type UpdateError = Box<dyn std::error::Error + Send + Sync>;
 type Result<T> = std::result::Result<T, UpdateError>;
 
@@ -211,6 +128,21 @@ struct Status {
 }
 
 impl Status {
+    /// AQUILA: no network. There is no AQUILA update feed, and ML Studio's server is not AQUILA's: an automatic
+    /// check does nothing, and the Update button says where new versions are published.
+    fn start_check(&mut self, manual: bool) {
+        if self.phase.busy() || matches!(self.phase, Phase::Ready(_)) { return; }
+        self.last = Some(Instant::now());
+        if os_paths::is_development_build() {
+            self.phase = Phase::Development;
+            self.message = "This is an AQUILA development build.".into();
+        } else if manual {
+            self.connection_denied = false;
+            self.phase = Phase::Idle;
+            self.message = format!("AQUILA does not update itself. New versions are published at {RELEASES}");
+        }
+    }
+
     fn failed(&mut self, operation: &str, error: &(dyn std::error::Error + 'static)) -> String {
         self.phase = Phase::Failed;
         self.connection_denied = error.is::<ConnectionDenied>();
@@ -317,7 +249,7 @@ fn read_release(bytes: Vec<u8>, key: &VerifyingKey, installed: u64) -> Result<Op
 #[cfg(not(target_os="macos"))]
 fn check_install_writable(root: &Path) -> Result<()> {
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos();
-    let probe = root.join(format!(".ml-studio-write-check-{}-{stamp}", std::process::id()));
+    let probe = root.join(format!(".lemon-write-check-{}-{stamp}", std::process::id()));
     fs::create_dir(&probe)?;
     fs::remove_dir(probe)?;
     Ok(())
@@ -328,25 +260,13 @@ fn writable_bundle(exe:&Path) -> Result<()> {
     if bundle.extension().and_then(|s|s.to_str())!=Some("app") {return Err("Run the installed AQUILA app from Applications to update".into());}
     let parent=bundle.parent().ok_or("No Applications folder")?;
     let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos();
-    let probe = parent.join(format!(".ml-studio-write-check-{}-{stamp}", std::process::id()));
+    let probe = parent.join(format!(".lemon-write-check-{}-{stamp}", std::process::id()));
     let file = fs::OpenOptions::new().write(true).create_new(true).open(&probe)
         .map_err(|e| format!("Move AQUILA to a writable Applications folder, reopen it there, then retry Update ({e})"))?;
     drop(file);
     fs::remove_file(probe)?;
     Ok(())
 }
-<<<<<<< HEAD
-#[allow(dead_code)]
-enum CheckResult {
-    Current,
-    Available(String),
-    Downloaded(PathBuf),
-||||||| 1e1823b5
-enum CheckResult {
-    Current,
-    Available(String),
-    Downloaded(PathBuf),
-=======
 fn download_release(release: &Release) -> Result<PathBuf> {
     #[cfg(target_os="macos")]
     writable_bundle(&std::env::current_exe()?)?;
@@ -361,66 +281,8 @@ fn download_release(release: &Release) -> Result<PathBuf> {
         crate::wake_ui();
     })?;
     Ok(dir)
->>>>>>> ml-new
 }
 
-<<<<<<< HEAD
-#[allow(dead_code)]
-fn check(download: impl FnOnce() -> bool) -> Result<CheckResult> {
-    let bytes = get(FEED, 65536).map_err(|e| format!("Could not fetch the update feed ({e})"))?;
-    check_release(&bytes, &public_key()?, download)
-}
-
-#[allow(dead_code)]
-fn check_release(bytes: &[u8], key: &VerifyingKey, download: impl FnOnce() -> bool) -> Result<CheckResult> {
-    // Authenticate even a current/older release, before interpreting its version.
-    let manifest = authenticate(bytes, key)?;
-    if manifest.product != PRODUCT { return Err("Wrong update product".into()); }
-    if manifest.version <= VERSION { return Ok(CheckResult::Current); }
-    validate_newer(&manifest, VERSION)?;
-    if !download() { return Ok(CheckResult::Available(manifest.label)); }
-
-    #[cfg(target_os="macos")] writable_bundle(&std::env::current_exe()?)?;
-    let dir=cache()?.join(format!("{}-{}",manifest.version,std::process::id())); fs::create_dir_all(&dir)?;
-    #[cfg(unix)] {use std::os::unix::fs::PermissionsExt;fs::set_permissions(&dir,fs::Permissions::from_mode(0o700))?;}
-    for file in &manifest.files {
-        status().lock().unwrap().message=format!("Downloading {}",manifest.label);
-        let dest=dir.join(&file.name);
-        fs::create_dir_all(dest.parent().ok_or("No payload directory")?)?;
-        if checked_file(&dest,file).is_ok() {continue}
-        let url=format!("{ROOT}{}/{}",manifest.version,file.name.replace(' ',"%20"));
-        let data=get(&url,file.size).map_err(|e| format!("Could not download {} ({e})", file.name))?;
-        let part=dir.join(format!("{}.part",file.name));
-        let mut out=fs::File::create(&part)?; out.write_all(&data)?; out.sync_all()?; drop(out);
-        checked_file(&part,file)?; fs::rename(&part,&dest)?;
-||||||| 1e1823b5
-fn check(download: impl FnOnce() -> bool) -> Result<CheckResult> {
-    let bytes = get(FEED, 65536).map_err(|e| format!("Could not fetch the update feed ({e})"))?;
-    check_release(&bytes, &public_key()?, download)
-}
-
-fn check_release(bytes: &[u8], key: &VerifyingKey, download: impl FnOnce() -> bool) -> Result<CheckResult> {
-    // Authenticate even a current/older release, before interpreting its version.
-    let manifest = authenticate(bytes, key)?;
-    if manifest.product != PRODUCT { return Err("Wrong update product".into()); }
-    if manifest.version <= VERSION { return Ok(CheckResult::Current); }
-    validate_newer(&manifest, VERSION)?;
-    if !download() { return Ok(CheckResult::Available(manifest.label)); }
-
-    #[cfg(target_os="macos")] writable_bundle(&std::env::current_exe()?)?;
-    let dir=cache()?.join(format!("{}-{}",manifest.version,std::process::id())); fs::create_dir_all(&dir)?;
-    #[cfg(unix)] {use std::os::unix::fs::PermissionsExt;fs::set_permissions(&dir,fs::Permissions::from_mode(0o700))?;}
-    for file in &manifest.files {
-        status().lock().unwrap().message=format!("Downloading {}",manifest.label);
-        let dest=dir.join(&file.name);
-        fs::create_dir_all(dest.parent().ok_or("No payload directory")?)?;
-        if checked_file(&dest,file).is_ok() {continue}
-        let url=format!("{ROOT}{}/{}",manifest.version,file.name.replace(' ',"%20"));
-        let data=get(&url,file.size).map_err(|e| format!("Could not download {} ({e})", file.name))?;
-        let part=dir.join(format!("{}.part",file.name));
-        let mut out=fs::File::create(&part)?; out.write_all(&data)?; out.sync_all()?; drop(out);
-        checked_file(&part,file)?; fs::rename(&part,&dest)?;
-=======
 fn stage_release(
     release: &Release, dir: &Path,
     mut open: impl FnMut(&File) -> Result<Box<dyn Read + Send + Sync>>,
@@ -430,7 +292,6 @@ fn stage_release(
     #[cfg(unix)] {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(dir, fs::Permissions::from_mode(0o700))?;
->>>>>>> ml-new
     }
     let total: u64 = release.manifest.files.iter().map(|f| f.size).sum();
     let mut completed = 0;
@@ -490,66 +351,14 @@ pub fn start(previous_failure: Option<&str>) {
     tick();
 }
 
-/// A manual check offers the release. A click on a known offer downloads it.
 pub fn request() {
     start_check(true);
 }
 
-fn start_check(manual: bool) {
-<<<<<<< HEAD
-    let mut s = status().lock().unwrap();
-    if s.busy || s.ready.is_some() { return; }
-    // AQUILA: no network. There is no AQUILA update feed, and ML Studio's server is not AQUILA's: an automatic
-    // check does nothing, and the Update button says where new versions are published.
-    if !manual { return; }
-    s.last = Some(Instant::now());
-    s.message = format!("AQUILA does not update itself. New versions are published at {RELEASES}");
-||||||| 1e1823b5
-    let mut s = status().lock().unwrap();
-    if s.busy || s.ready.is_some() { return; }
-    s.busy = true;
-    s.last = Some(Instant::now());
-    s.message = "Checking for updates…".into();
-    drop(s);
+fn start_check(manual: bool) { status().lock().unwrap().start_check(manual); }
 
-    std::thread::spawn(move || {
-        use crate::prefs::{AUTO_CHECK_UPDATES, AUTO_DOWNLOAD_UPDATES, check as preference};
-        let result = check(|| manual || (preference(&AUTO_CHECK_UPDATES) && preference(&AUTO_DOWNLOAD_UPDATES)));
-        let mut s = status().lock().unwrap();
-        s.busy = false;
-        match result {
-            Ok(CheckResult::Downloaded(dir)) => {
-                s.ready = Some(dir);
-                s.message = "Update ready. Click to restart, or it will install when you close ML Studio.".into();
-            }
-            Ok(CheckResult::Available(label)) => {
-                s.message = format!("{label} is available. Click Update to download it.");
-            }
-            Ok(CheckResult::Current) => s.message = "ML Studio is up to date.".into(),
-            Err(e) => {
-                s.message = format!("Update check failed: {e}. Click Update to retry.");
-                report_error(&s.message);
-            }
-        }
-    });
-=======
-    let mut state = status().lock().unwrap();
-    if state.phase.busy() || matches!(state.phase, Phase::Ready(_)) { return; }
-    state.last = Some(Instant::now());
-    if os_paths::is_development_build() {
-        state.phase = Phase::Development;
-        state.message = "This is an ML Studio Development build.".into();
-        return;
-    }
-    let offer = if manual { state.offer.clone() } else { None };
-    state.connection_denied = false;
-    state.phase = if offer.is_some() { Phase::Downloading(0) } else { Phase::Checking };
-    state.message = if offer.is_some() { "Starting update download…" } else { "Checking for updates…" }.into();
-    drop(state);
-
-    std::thread::spawn(move || run_check(manual, offer));
-}
-
+/// The check and the download for a feed of AQUILA's own (`FEED`), once there is one.
+#[allow(dead_code)]
 fn run_check(manual: bool, offer: Option<Release>) {
     use crate::prefs::{AUTO_CHECK_UPDATES, AUTO_DOWNLOAD_UPDATES, check};
     let result = if let Some(release) = offer {
@@ -578,7 +387,7 @@ fn run_check(manual: bool, offer: Option<Release>) {
                 Ok(dir) => {
                     state.phase = Phase::Ready(dir);
                     state.offer = None;
-                    state.message = format!("Build {} verified. Click to restart and install, or close ML Studio normally.", manifest.version);
+                    state.message = format!("Build {} verified. Click to restart and install, or close AQUILA normally.", manifest.version);
                 }
                 Err(e) => {
                     let details = state.failed("Update download failed", e.as_ref());
@@ -590,7 +399,7 @@ fn run_check(manual: bool, offer: Option<Release>) {
         Ok(None) => {
             state.phase = Phase::Current;
             state.offer = None;
-            state.message = "ML Studio is up to date.".into();
+            state.message = "AQUILA is up to date.".into();
         }
         Err(e) => {
             state.offer = None;
@@ -600,7 +409,6 @@ fn run_check(manual: bool, offer: Option<Release>) {
         }
     }
     crate::wake_ui();
->>>>>>> ml-new
 }
 
 pub fn tick() {
@@ -619,9 +427,9 @@ pub(crate) fn connection_help() -> Option<crate::dialog::Msg> {
     if state.phase != Phase::Failed { return None; }
     use crate::dialog::{spans, Answer, Kind, Msg, Then};
     let (title, detail) = if state.connection_denied {
-        ("Update connection blocked", format!("{CONNECTION_DENIED_MESSAGE} Check that your firewall allows ML Studio to connect, then retry."))
+        ("Update connection blocked", format!("{CONNECTION_DENIED_MESSAGE} Check that your firewall allows AQUILA to connect, then retry."))
     } else {
-        ("ML Studio update", state.message.clone())
+        ("AQUILA update", state.message.clone())
     };
     Some(Msg::new(Kind::Warning, title, spans(&[&detail]),
         &[Answer::Yes, Answer::No, Answer::Cancel], Then::UpdateConnectionHelp,
@@ -692,7 +500,7 @@ pub fn on_exit(restart: bool, project: Option<&Path>) -> Result<()> {
     #[cfg(not(any(windows, target_os="macos")))]
     check_install_writable(root).map_err(|e| format!("AQUILA cannot write to its installation folder ({e}). Use the installer or choose a writable installation folder."))?;
 
-    let helper = stage.join(if cfg!(windows) { "ML Studio Update.exe" } else { "ml-studio-update" });
+    let helper = stage.join(if cfg!(windows) { "lemon-update-helper.exe" } else { "lemon-update-helper" });
     fs::copy(&exe, &helper).map_err(|e| format!("Could not prepare the updater ({e})"))?;
     #[cfg(unix)] {use std::os::unix::fs::PermissionsExt;fs::set_permissions(&helper,fs::Permissions::from_mode(0o700))?;}
     // The helper uses the same runtime DLLs as this build. Only copy beside it, never download/execute arbitrary helpers.
@@ -722,7 +530,7 @@ pub fn on_exit(restart: bool, project: Option<&Path>) -> Result<()> {
     if let Some(pid) = elevated_pid {
         let result = (|| {
             use std::os::windows::process::CommandExt;
-            let watcher = stage.join("ML Studio Restart.exe");
+            let watcher = stage.join("lemon-relaunch.exe");
             fs::copy(&exe, &watcher)?;
             let watcher_handoff = handoff.join("relaunch");
             fs::create_dir(&watcher_handoff)?;
@@ -865,22 +673,21 @@ fn install(stage:&Path,target:&Path,manifest:&Manifest)->Result<()> {
 /// Stage the complete signed bundle next to the current app, then swap atomically on the same volume.
 fn install_bundle(stage:&Path,target:&Path,manifest:&Manifest)->Result<()> {
     let bundle=target.parent().and_then(Path::parent).and_then(Path::parent).ok_or("Not an installed app bundle")?;
-    if bundle.extension().and_then(|x|x.to_str())!=Some("app") ||
-        (target!=bundle.join("Contents/MacOS/ml-studio") && target!=bundle.join("Contents/MacOS/lemonstudio")) {
+    if bundle.extension().and_then(|x|x.to_str())!=Some("app") || target!=bundle.join("Contents/MacOS/lemonstudio") {
         return Err("Run the installed AQUILA app to update it".into());
     }
     if fs::symlink_metadata(bundle)?.file_type().is_symlink() {return Err("App bundle cannot be a symbolic link".into());}
     let parent=bundle.parent().ok_or("No app installation folder")?;
     let stamp=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos();
     let next=parent.join(format!(".lemon-update-{stamp}.app"));
-    let backup=parent.join(format!(".ml-studio-backup-{}-{stamp}.app",manifest.version));
+    let backup=parent.join(format!(".lemon-backup-{}-{stamp}.app",manifest.version));
     fs::create_dir(&next).map_err(|e|format!("Cannot update this location ({e}). Move AQUILA to a writable Applications folder first."))?;
     for file in &manifest.files {
         if !MAC_FILES.contains(&file.name.as_str()) {return Err("Unexpected bundle file".into());}
         checked_file(&stage.join(&file.name),file)?;
         let dest=next.join(&file.name);fs::create_dir_all(dest.parent().ok_or("No bundle folder")?)?;
         fs::copy(stage.join(&file.name),&dest)?;checked_file(&dest,file)?;
-        #[cfg(unix)] {use std::os::unix::fs::PermissionsExt;fs::set_permissions(&dest,fs::Permissions::from_mode(if file.name=="Contents/MacOS/ml-studio" {0o755}else{0o644}))?;}
+        #[cfg(unix)] {use std::os::unix::fs::PermissionsExt;fs::set_permissions(&dest,fs::Permissions::from_mode(if file.name=="Contents/MacOS/lemonstudio" {0o755}else{0o644}))?;}
     }
     #[cfg(target_os="macos")]
     if !std::process::Command::new("/usr/bin/codesign").args(["--verify","--deep","--strict"]).arg(&next).status()?.success() {return Err("Updated app signature is invalid; original app retained".into());}
@@ -958,11 +765,7 @@ pub fn helper(args: &[String]) -> i32 {
         let _=retention::run(&target,manifest.version,Some(&stage));
         let _=fs::write(stage.join("result.txt"),format!("Installed {} (build {})", manifest.label, manifest.version));
         report_result(&format!("AQUILA updated to {} (build {}).", manifest.label, manifest.version));
-        if args[3]=="restart" {
-            #[cfg(target_os="macos")]
-            let target = target.with_file_name("ml-studio"); // The installed bundle always uses the current entry point.
-            restart_app(&target, args.get(4).map(Path::new))?;
-        }
+        if args[3]=="restart" { restart_app(&target, args.get(4).map(Path::new))?; }
         Ok(())
     })();
     if let Err(e) = result {
@@ -1002,10 +805,7 @@ pub fn diagnostic(args: &[String]) -> i32 {
                 Ok(format!("AQUILA build {VERSION}\n{detail}"))
             },
             Some("--cleanup-updates") => Ok(format!("Removed {} obsolete update folders; newest two rollback backups retained", retention::run(&std::env::current_exe()?,VERSION,None)?)),
-            Some("--check-update-feed") => match fetch_release()? {
-                Some(release) => { download_release(&release)?; Ok("Update downloaded and verified".into()) }
-                None => Ok("Signed feed verified; up to date".into()),
-            },
+            Some("--check-update-feed") => Err(format!("AQUILA has no update feed. New versions are published at {RELEASES}").into()),
             Some("--verify-update") => {
                 let path=Path::new(args.get(1).ok_or("Manifest path required")?);
                 let m=verify_newer_than(&fs::read(path)?,&public_key()?,0)?;
@@ -1022,13 +822,15 @@ pub fn diagnostic(args: &[String]) -> i32 {
 mod tests {
     use super::*;
     use ed25519_dalek::{Signer,SigningKey};
-    #[cfg(windows)]
+    /// AQUILA asks no server for updates, ML Studio's least of all: the button only says where versions are published.
     #[test]
-    fn branded_update_names_are_the_only_current_payload_names() {
-        assert_eq!(expected_files(), ["ML Studio.exe", "ML Studio Source.zip", "THIRD-PARTY-NOTICES.txt", "LICENSE"]);
-        assert!(FEED.ends_with("/updates/windows-x64/stable.json"));
-        assert!(allowed(EXE) && !allowed(LEGACY_WINDOWS_EXE));
-        assert!(allowed(SOURCE_ARCHIVE) && !allowed(LEGACY_SOURCE));
+    fn the_update_button_uses_no_network() {
+        assert!(FEED.is_empty() && ROOT.is_empty() && RELEASES.starts_with("https://github.com/ajdohaxhia/AQUILA/"));
+        let mut state = Status::default();
+        state.start_check(false);
+        assert!(state.phase == Phase::Idle && state.message.is_empty());
+        state.start_check(true);
+        assert!(state.phase == Phase::Idle && state.message.contains(RELEASES), "{}", state.message);
     }
 
     #[test]
@@ -1059,73 +861,6 @@ mod tests {
         manifest.version = VERSION;
         assert!(matches!(read_release(sign(&manifest), &public, VERSION).unwrap(),
             None));
-    }
-
-    /// Run in isolation with a disposable user profile and a build older than the live feed.
-    #[test]
-    #[ignore = "downloads the complete signed public update"]
-    fn public_update_offer_download_and_restart_prompt() {
-        use crate::{app::{Action, App}, dialog};
-        let profile = PathBuf::from(std::env::var_os("ML_UPDATE_QA_PROFILE").expect("disposable profile required"));
-        assert_eq!(std::env::var_os("OPENSTUDIO_USER_DIR").as_deref(), Some(profile.as_os_str()));
-        assert!(!crate::prefs::check(&crate::prefs::AUTO_DOWNLOAD_UPDATES));
-        let mut app = App::new(None);
-        let mut canvas = os_ui::Canvas::new(1280, 900, 1.0).unwrap();
-        let click = |app: &mut App, canvas: &mut os_ui::Canvas| {
-            app.paint(canvas, None);
-            let hit = app.hits.iter().find(|h| h.action == Action::Updates).unwrap().rect;
-            app.mouse_move(hit.cx(), hit.cy());
-            app.mouse_down();
-            app.mouse_up();
-        };
-        start(None);
-        let deadline = Instant::now() + Duration::from_secs(60);
-        while display().0 == Phase::Checking && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(20));
-        }
-        let (phase, message) = display();
-        assert_eq!(phase, Phase::Available, "{message}");
-        let release = status().lock().unwrap().offer.clone().unwrap();
-        let dir = cache().unwrap().join(format!("{}-{}", release.manifest.version, std::process::id()));
-        assert!(!dir.exists(), "finding an update must not start a download");
-        click(&mut app, &mut canvas);
-        assert!(matches!(display().0, Phase::Downloading(_)));
-        click(&mut app, &mut canvas);
-        let deadline = Instant::now() + Duration::from_secs(900);
-        let mut percentages = Vec::new();
-        loop {
-            let (phase, message) = display();
-            match phase {
-                Phase::Downloading(pct) => {
-                    if percentages.last() != Some(&pct) { percentages.push(pct); }
-                }
-                Phase::Ready(stage) => { assert_eq!(stage, dir); break; }
-                _ => panic!("{message}"),
-            }
-            assert!(Instant::now() < deadline, "{message}");
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        assert!(percentages.iter().any(|&p| p > 0 && p < 100));
-        assert!(percentages.windows(2).all(|p| p[0] < p[1]));
-        app.tick();
-        assert_eq!(app.state.message.as_deref(), Some(display().1.as_str()), "the last update hint must follow the download to Ready");
-        verify(&fs::read(dir.join("signed.json")).unwrap()).unwrap();
-        for file in &release.manifest.files { checked_file(&dir.join(&file.name), file).unwrap(); }
-        app.state.tempo += 1.0;
-        dialog::fake::live(true);
-        click(&mut app, &mut canvas);
-        assert!(app.modal_open() && !app.want_exit && !app.restart_update);
-        app.dialog_done(dialog::Then::Discard(dialog::Next::Update), dialog::Reply::Button(dialog::Answer::Cancel));
-        assert!(ready() && !app.want_exit && !app.restart_update);
-        dialog::fake::live(false);
-        // Settings in native tests are thread-local. Exercise the background worker on the
-        // settings-owning thread so it sees the explicit opt-in just as the shared production store does.
-        crate::prefs::set_check(&crate::prefs::AUTO_DOWNLOAD_UPDATES, true);
-        *status().lock().unwrap() = Status::default();
-        run_check(false, None);
-        assert!(ready(), "{}", display().1);
-        crate::prefs::set_check(&crate::prefs::AUTO_DOWNLOAD_UPDATES, false);
-        println!("Offered and downloaded build {}, observed {} different percentages; cancelled restart safely; verified saved automatic-download preference", release.manifest.version, percentages.len());
     }
 
     #[test]
@@ -1162,7 +897,7 @@ mod tests {
     fn streamed_download_retries_incomplete_files_and_counts_verified_files() {
         let dir = tempfile::tempdir().unwrap();
         let payload = vec![b'x'; 200_000];
-        let files = ["Contents/MacOS/ml-studio", "ML Studio Source.zip"].map(|name| File {
+        let files = ["Contents/MacOS/lemonstudio", "AQUILA Source.zip"].map(|name| File {
             name: name.into(), size: payload.len() as u64, sha256: hex(&Sha256::digest(&payload)),
         });
         let release = Release { manifest: Manifest { product: PRODUCT.into(), version: VERSION + 1,
@@ -1210,7 +945,7 @@ mod tests {
     #[test]
     fn updater_recognizes_windows_socket_denial_without_mislabeling_other_errors() {
         let mut state = Status::default();
-        for operation in ["Could not fetch the update feed", "Could not download ML Studio.exe"] {
+        for operation in ["Could not fetch the update feed", "Could not download lemonstudio.exe"] {
             let error = request_error(operation, std::io::Error::from_raw_os_error(10013).into());
             let details = state.failed("Update check failed", error.as_ref());
             assert!(state.connection_denied);
@@ -1242,13 +977,7 @@ mod tests {
             // The combined audio monitor is taller/wider than the former compact CPU badge.
             assert!(cpu.rect.x>=0. && cpu.rect.w>0. && cpu.rect.intersect(&ai.rect).is_empty() && cpu.rect.h>0. && cpu.rect.h<=40.);
             let donate=app.hits.iter().find(|h|h.action==Action::Donate).expect("donate button");
-<<<<<<< HEAD
-            assert!(hit.rect.w<100.0 && donate.rect.w>0.0 && donate.rect.intersect(&hit.rect).is_empty() && donate.rect.right()<=width as f32);
-||||||| 1e1823b5
-            assert!(hit.rect.w<100.0 && (donate.rect.w-84.0*crate::views::band_k(&app.state)).abs()<0.01 && donate.rect.intersect(&hit.rect).is_empty() && donate.rect.right()<=width as f32);
-=======
-            assert!((donate.rect.w-84.0*crate::views::band_k(&app.state)).abs()<0.01 && donate.rect.intersect(&hit.rect).is_empty() && donate.rect.right()<=width as f32);
->>>>>>> ml-new
+            assert!(donate.rect.w>0.0 && donate.rect.intersect(&hit.rect).is_empty() && donate.rect.right()<=width as f32);
             let minimize=app.hits.iter().find(|h|h.action==Action::Minimize).unwrap();
             let maximize=app.hits.iter().find(|h|h.action==Action::Maximize).unwrap();
             let close=app.hits.iter().find(|h|h.action==Action::Close).unwrap();
@@ -1390,7 +1119,7 @@ mod tests {
         assert!(verify_with(&signed(&m),&key.verifying_key()).is_ok());
         let mut wrong=m.clone();wrong.product="ml-studio-michael-lane-mac-x86_64-wrong".into();assert!(verify_with(&signed(&wrong),&key.verifying_key()).is_err());
         wrong=m.clone();wrong.files[0].name="../outside".into();assert!(verify_with(&signed(&wrong),&key.verifying_key()).is_err());
-        let target=app.join("Contents/MacOS/ml-studio");let original=fs::read(&target).unwrap();
+        let target=app.join("Contents/MacOS/lemonstudio");let original=fs::read(&target).unwrap();
         fs::write(stage.join("Contents/PkgInfo"),b"tampered").unwrap();
         assert!(install_bundle(&stage,&target,&m).is_err());assert_eq!(fs::read(&target).unwrap(),original);
         fs::copy(input.join("Contents/PkgInfo"),stage.join("Contents/PkgInfo")).unwrap();
@@ -1399,7 +1128,7 @@ mod tests {
         assert!(std::process::Command::new("/usr/bin/codesign").args(["--verify","--deep","--strict"]).arg(&app).status().unwrap().success());
         assert!(std::process::Command::new(&target).arg("--update-version").status().unwrap().success());
         assert_eq!(fs::read(root.join("user-project.flp")).unwrap(),b"keep");
-        assert!(fs::read_dir(&root).unwrap().flatten().any(|e|e.file_name().to_string_lossy().starts_with(".ml-studio-backup-")));
+        assert!(fs::read_dir(&root).unwrap().flatten().any(|e|e.file_name().to_string_lossy().starts_with(".lemon-backup-")));
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -1443,15 +1172,8 @@ mod tests {
         }
         install(&stage,&app.join(EXE),&m).unwrap();
         assert_eq!(fs::read(app.join(EXE)).unwrap(),b"new payload");
-        #[cfg(windows)] {
-            let branded = app.join(EXE);
-            fs::write(&branded, b"old branded executable").unwrap();
-            install(&stage, &branded, &m).unwrap();
-            assert_eq!(fs::read(&branded).unwrap(), b"new payload");
-        }
         assert_eq!(fs::read(app.join(SOURCE_ARCHIVE)).unwrap(),b"new payload");
-        #[cfg(windows)]
-        assert!(!app.join(LEGACY_SOURCE).exists());
+        assert!(!app.join(SOURCE_PAYLOAD).exists());
         assert!(fs::read_dir(&app).unwrap().filter_map(std::result::Result::ok).any(|e|e.file_name().to_string_lossy().starts_with(".update-backup-") && fs::read(e.path().join(EXE)).is_ok_and(|b|b==b"old payload")));
         assert_eq!(fs::read(app.join("song.flp")).unwrap(),b"keep my project");
         assert_eq!(fs::read(surge).unwrap(), b"existing instrument");

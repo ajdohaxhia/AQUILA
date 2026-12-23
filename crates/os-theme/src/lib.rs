@@ -139,8 +139,13 @@ impl Color {
 }
 
 impl Palette {
-    /// Each enabled step stays in the corresponding inactive group's color family.
+    /// The colour of a lit step. Studio and Console light every step in one colour; the added workspaces keep it in the
+    /// colour family of its group of four's unlit steps.
     pub fn enabled_step(&self, odd: bool) -> Color {
+        let s = &self.style;
+        if !(s.graphite || s.neon_3036 || s.ml_smooth || s.ml_clear || s.fl_aero) {
+            return if s.lemon() { self.brand_sel(design::lemon::MAIN) } else { self.step_on };
+        }
         let off = if odd { self.step_b } else { self.step_a };
         let (hue, saturation, lightness) = off.hsl();
         let lit = if lightness > 0.66 {
@@ -320,7 +325,7 @@ tokens! {
     ruler = 0x0c1012, "Time rulers.";
     ruler_text = 0x607a7a, "Ruler numbers.";
     grid = 0x22272b, "Playlist grid rows.";
-    grid_alt = 0x30363a, "Alternate bar groups.";
+    grid_alt = 0x262b2f, "Alternate bar groups.";
     grid_gap = 0x1a1e1f, "Gap between playlist tracks / beat lines.";
     grid_bar = 0x0b0e11, "Bar lines.";
     scrollbar = 0x232729, "Scroll bar track.";

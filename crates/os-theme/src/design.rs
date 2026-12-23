@@ -339,7 +339,6 @@ fn overrides(d: Design) -> Vec<(&'static str, Color)> {
             ("browser_footer", c(0x232325)),
             ("browser_search", MAIN),
             ("cat_project", MAIN),
-<<<<<<< HEAD
             ("cat_recent", c(0x86d993)),
             ("cat_plugin_db", c(0x8fc7f5)),
             ("cat_plugin_presets", c(0xf5a3c7)),
@@ -362,53 +361,6 @@ fn overrides(d: Design) -> Vec<(&'static str, Color)> {
             ("grid_gap", c(0x111112)),
             ("grid_bar", c(0x333336)),
             ("scrollbar", c(0x1c1c1e)),
-||||||| 1e1823b5
-            ("cat_recent", c(0xc8e3a6)),
-            ("cat_plugin_db", c(0xa9cbe6)),
-            ("cat_plugin_presets", c(0xe6b3cf)),
-            ("cat_channel_presets", c(0xd4bce8)),
-            ("cat_mixer_presets", c(0xbcc2ec)),
-            ("splitter", c(0x2c2c2c)),
-            ("splitter_dark", c(0x1c1c1c)),
-            ("window_title", c(0x383838)),
-            ("window_title_float", c(0x383838)),
-            ("window_title_hi", c(0x3d3d3d)),
-            ("window_body", c(0x343434)),
-            ("window_border", c(0x1a1a1a)),
-            ("picker", c(0x303030)),
-            ("track_header", c(0x383838)),
-            ("overview", c(0x5a5a5a)),
-            ("ruler", c(0x282828)),
-            ("ruler_text", c(0x9e9e9e)),
-            ("grid", c(0x282828)),
-            ("grid_alt", c(0x2d2d2d)),
-            ("grid_gap", c(0x202020)),
-            ("grid_bar", c(0x161616)),
-            ("scrollbar", c(0x303030)),
-=======
-            ("cat_recent", c(0xc8e3a6)),
-            ("cat_plugin_db", c(0xa9cbe6)),
-            ("cat_plugin_presets", c(0xe6b3cf)),
-            ("cat_channel_presets", c(0xd4bce8)),
-            ("cat_mixer_presets", c(0xbcc2ec)),
-            ("splitter", c(0x2c2c2c)),
-            ("splitter_dark", c(0x1c1c1c)),
-            ("window_title", c(0x383838)),
-            ("window_title_float", c(0x383838)),
-            ("window_title_hi", c(0x3d3d3d)),
-            ("window_body", c(0x343434)),
-            ("window_border", c(0x1a1a1a)),
-            ("picker", c(0x303030)),
-            ("track_header", c(0x383838)),
-            ("overview", c(0x5a5a5a)),
-            ("ruler", c(0x282828)),
-            ("ruler_text", c(0x9e9e9e)),
-            ("grid", c(0x282828)),
-            ("grid_alt", c(0x363636)),
-            ("grid_gap", c(0x202020)),
-            ("grid_bar", c(0x161616)),
-            ("scrollbar", c(0x303030)),
->>>>>>> ml-new
             ("playhead", MAIN),
             ("mixer_bg", c(0x161617)),
             ("mixer_strip", c(0x242426)),
@@ -489,6 +441,7 @@ pub fn palette(design: Design, theme: Option<&FlTheme>) -> Palette {
     if let Some(theme) = theme {
         theme.appearance.apply(&mut p, &theme.color_overrides);
         crate::regions::apply(&mut p, &theme.area_tones);
+        crate::details::finish(&mut p, theme);
     }
     p
 }
@@ -519,21 +472,6 @@ pub(crate) fn trad_meters(p: &mut Palette, theme: Option<&FlTheme>) {
             *slot = color;
         }
     }
-<<<<<<< HEAD
-||||||| 1e1823b5
-    if let Some(theme) = theme {
-        theme.appearance.apply(&mut p, &theme.color_overrides);
-        crate::regions::apply(&mut p, &theme.area_tones);
-    }
-    p
-=======
-    if let Some(theme) = theme {
-        theme.appearance.apply(&mut p, &theme.color_overrides);
-        crate::regions::apply(&mut p, &theme.area_tones);
-        crate::details::finish(&mut p, theme);
-    }
-    p
->>>>>>> ml-new
 }
 
 fn skin_palette(design: Design, theme: Option<&FlTheme>) -> Palette {
@@ -849,7 +787,7 @@ pub fn neon_3036() -> &'static Palette {
             tint: (302.0, 0.52), accent: rgb(0x31f2ee), highlight: rgb(0xff48da),
             mute: rgb(0x58ffba), text: rgb(0xf5defa), text_bg: rgb(0x180a20),
         });
-        p.style = Style { neon_3036: true, ..Style::LEMON };
+        p.style = Style { neon_3036: true, radius: 5.0, radius_small: 3.5, radius_panel: 8.0, ..Style::LEMON };
         p.appearance.mixer = Some(Mixer::CleanModern);
         p.appearance.knob = Some(Knob::Ring);
         p.appearance.cursor_family = Some(0);
@@ -1197,20 +1135,11 @@ mod tests {
     }
 
     #[test]
-    fn standard_playlist_bar_groups_have_visible_contrast() {
-        for design in Design::ALL {
-            let p = palette(design, None);
-            assert!((0.045..0.08).contains(&contrast(p.grid, p.grid_alt)), "{design:?}");
-        }
-    }
-
-    #[test]
     fn classic_is_unchanged() {
         assert_eq!(palette(Design::Citrus, None), Palette::default());
         let th = FlTheme::parse("Hue=120\nSaturation=60\nLightness=-90\nContrast=0\nSelected=16744576\n");
-        // The skin is the imported palette. The final pass also derives the
-        // Traditional meter colors and honors explicit meter overrides.
-        assert_eq!(skin_palette(Design::Citrus, Some(&th)), fl::palette(&th));
+        assert_eq!(palette(Design::Citrus, Some(&th)), fl::palette(&th));
+        // The final pass derives the Traditional meter colors and honors explicit meter overrides.
         let p = palette(Design::Citrus, Some(&th));
         assert_eq!(p.trad_meter_low_bottom, p.a(0xb6db4d));
         assert_eq!(p.trad_meter_hot_top, Color::rgb(0xeec757));

@@ -509,20 +509,12 @@ pub struct Logic {
     /// Key held in the editor (preview) and its velocity.
     held: Option<(u8, u8)>,
     pub hosted: bool,
-<<<<<<< HEAD
     /// Writes to the state from the editor, and how many of them the host was told of (`take_edit`).
     made: std::cell::Cell<u64>,
     told: u64,
-    /// TIME knob drags: the position before snapping to whole steps.
-    time_drag: f32,
-||||||| 1e1823b5
-    /// TIME knob drags: the position before snapping to whole steps.
-    time_drag: f32,
-=======
     /// Unquantized position for snapped knob drags.
     raw_knob_drag: f32,
     wheel_steps: os_plugkit::control_input::WheelSteps<String>,
->>>>>>> ml-new
 }
 
 impl Logic {
@@ -555,16 +547,10 @@ impl Logic {
             copied: None,
             held: None,
             hosted: false,
-<<<<<<< HEAD
             made: std::cell::Cell::new(0),
             told: 0,
-            time_drag: 0.0,
-||||||| 1e1823b5
-            time_drag: 0.0,
-=======
             raw_knob_drag: 0.0,
             wheel_steps: Default::default(),
->>>>>>> ml-new
         }
     }
 
@@ -2350,13 +2336,7 @@ mod win32 {
                     }
                     1
                 }
-<<<<<<< HEAD
-                Cmd::Edited | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes => 0,
-||||||| 1e1823b5
-                Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize => 0,
-=======
-                Cmd::SidechainMenu | Cmd::SidechainStep | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize => 0,
->>>>>>> ml-new
+                Cmd::Edited | Cmd::SidechainMenu | Cmd::SidechainStep | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes => 0,
             }
         }
 

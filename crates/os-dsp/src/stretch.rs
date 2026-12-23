@@ -17,31 +17,33 @@ use signalsmith_stretch::Stretch;
 /// Stretches the stereo buffer `left` / `right` (`rate` Hz) to `frames` frames with its pitch multiplied by
 /// `transpose`. The result starts where the input starts: the stretcher's latency is taken out.
 pub fn whole(left: &[f32], right: &[f32], rate: u32, frames: usize, transpose: f64) -> (Vec<f32>, Vec<f32>) {
-<<<<<<< HEAD
     whole_formant(left, right, rate, frames, transpose, None)
+}
+
+/// [`whole`] with the formants moved by `formant_cents` (0 = as the plain stretch leaves them): Stretch Pro formants use
+/// the same filter as the streaming sampler.
+pub fn whole_with_formant(left: &[f32], right: &[f32], rate: u32, frames: usize, transpose: f64, formant_cents: i16) -> (Vec<f32>, Vec<f32>) {
+    whole_set(left, right, rate, frames, transpose, |st| set_formant(st, formant_cents))
 }
 
 /// `whole`, with the formants kept where they were (corrected for the transposition) and then moved by `formant`
 /// (a frequency factor, 1 = kept), when it is set.
 pub fn whole_formant(left: &[f32], right: &[f32], rate: u32, frames: usize, transpose: f64, formant: Option<f64>) -> (Vec<f32>, Vec<f32>) {
-||||||| 1e1823b5
-=======
-    whole_with_formant(left, right, rate, frames, transpose, 0)
+    whole_set(left, right, rate, frames, transpose, |st| {
+        if let Some(f) = formant {
+            st.set_formant_factor(f as f32, true);
+        }
+    })
 }
 
-/// Stretch Pro formants use the same filter as the streaming sampler.
-pub fn whole_with_formant(left: &[f32], right: &[f32], rate: u32, frames: usize, transpose: f64, formant_cents: i16) -> (Vec<f32>, Vec<f32>) {
->>>>>>> ml-new
+fn whole_set(left: &[f32], right: &[f32], rate: u32, frames: usize, transpose: f64, formants: impl FnOnce(&mut Stretch)) -> (Vec<f32>, Vec<f32>) {
     let n = left.len().min(right.len());
     if frames == 0 || n == 0 {
         return (vec![0.0; frames], vec![0.0; frames]);
     }
     let mut st = Stretch::preset_default(2, rate.max(1));
     st.set_transpose_factor(transpose as f32, None);
-    if let Some(f) = formant {
-        st.set_formant_factor(f as f32, true);
-    }
-    set_formant(&mut st, formant_cents);
+    formants(&mut st);
     // The stretcher needs an output of at least twice its latency: a shorter one is made from the input padded with
     // silence in proportion (the same ratio), and the padding's part of the output is cut off.
     let out_n = frames.max(2 * st.output_latency() + 1);
@@ -138,14 +140,14 @@ fn warp_segments(left: &[f32], right: &[f32], rate: u32, points: &[(usize, usize
     Ok((l,r))
 }
 
-/// A stretch that runs while a voice plays: stereo frames in, stereo frames out, in any amounts per call, the pitch
-/// free to change between calls. After [`Stream::start`] the first [`Stream::delay`] frames out belong to the time
-/// before the starting point and are dropped by the caller; from then on output frame `k` belongs to the input
-/// `k * speed` frames after the starting point.
 fn set_formant(st: &mut Stretch, cents: i16) {
     st.set_formant_factor_semitones(f32::from(cents) / 100., cents != 0);
 }
 
+/// A stretch that runs while a voice plays: stereo frames in, stereo frames out, in any amounts per call, the pitch
+/// free to change between calls. After [`Stream::start`] the first [`Stream::delay`] frames out belong to the time
+/// before the starting point and are dropped by the caller; from then on output frame `k` belongs to the input
+/// `k * speed` frames after the starting point.
 pub struct Stream {
     st: Stretch,
     rate: u32,

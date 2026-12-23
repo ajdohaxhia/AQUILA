@@ -34,12 +34,14 @@ pub struct Meter {
     busy: AtomicU64,
     /// Its voices after the last processed block (instruments).
     voices: AtomicU32,
-<<<<<<< HEAD
     /// When its last processing call ended, ns after `epoch` (0: never): the UI times its long calls by it
     /// (`since_processed`).
     done: AtomicU64,
     /// The UI thread's long holds of the instance, ns: the longest, fading (`note_hold`).
     held: AtomicU64,
+    /// Only requested by an open stock editor. Positive finite f32 bit patterns sort like their values.
+    signal_visible: AtomicBool,
+    signal: [AtomicU32; 4],
 }
 
 /// A hold from this long on counts as long: it leaves the audio thread (which waits 2 ms for all its plugins together)
@@ -50,12 +52,6 @@ const HOLD_LONG_NS: u64 = 1_000_000;
 fn epoch() -> Instant {
     static E: OnceLock<Instant> = OnceLock::new();
     *E.get_or_init(Instant::now)
-||||||| 1e1823b5
-=======
-    /// Only requested by an open stock editor. Positive finite f32 bit patterns sort like their values.
-    signal_visible: AtomicBool,
-    signal: [AtomicU32; 4],
->>>>>>> ml-new
 }
 
 impl Meter {

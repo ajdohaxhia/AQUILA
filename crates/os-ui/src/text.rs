@@ -14,7 +14,8 @@
 //!
 //! A character the UI face does not have (Chinese, Japanese, Korean, Greek, ...) is drawn in a face of the system that
 //! has it, on the same baseline: GDI tries Windows' own UI faces; the outline engine tries Cuprum, the bundled symbols,
-//! and the system's fonts (`fallback.rs`). A string the UI face covers is drawn exactly as before.
+//! the system's fonts (`fallback.rs`) and the bundled Noto Sans CJK. A string the UI face covers is drawn exactly as
+//! before.
 // spec: ui/main-window.md §10 (typography)
 
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -37,6 +38,9 @@ pub static CUPRUM: &[u8] = include_bytes!("../fonts/Cuprum/Cuprum.ttf");
 pub const GRAPHITE_FONT: u8 = 5;
 const INTER: &[u8] = include_bytes!("../../../plugins/ml-plasma/vendor/gridline/assets/fonts/Inter-Regular.ttf");
 const INTER_SEMIBOLD: &[u8] = include_bytes!("../../../plugins/ml-plasma/vendor/gridline/assets/fonts/Inter-SemiBold.ttf");
+/// Chinese, Japanese and Korean for a face drawn by the portable engine and for systems with no such font: a static, so
+/// the program holds it once (16 MB). SIL OFL 1.1, see fonts/NotoCJK.
+static CJK: &[u8] = include_bytes!("../fonts/NotoCJK/NotoSansCJKjp-Regular.otf");
 
 /// Which typeface a `Font` uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -434,7 +438,8 @@ mod gdi {
         old_bmp: HGDIOBJ,
         bits: *mut u8,
         cap: (i32, i32),
-<<<<<<< HEAD
+        /// One coverage value per pixel instead of ClearType's three (`set_grayscale`).
+        grayscale: bool,
         fonts: HashMap<(Font, u32, bool, Fb), HFONT>,
         /// The faces' names: the requested faces, then `FALLBACK` and `ASTRAL`.
         names: Vec<Vec<u16>>,
@@ -442,14 +447,6 @@ mod gdi {
         faces: HashMap<(Face, char), Fb>,
         /// A face's average character width at a size, for condensing a fallback face as much as the face it stands in for.
         avg: HashMap<(Font, u32, Fb), i32>,
-||||||| 1e1823b5
-        fonts: HashMap<(Font, u32, bool), HFONT>,
-        names: [Vec<u16>; 3],
-=======
-        fonts: HashMap<(Font, u32, bool), HFONT>,
-        grayscale: bool,
-        names: [Vec<u16>; 3],
->>>>>>> ml-new
         metrics: HashMap<(Font, u32), (i32, i32)>,
         /// Text extents by (font, scale, string) hash: views measure the same labels every frame.
         extents: HashMap<u64, (i32, i32), BuildHasherDefault<Id>>,
@@ -797,9 +794,9 @@ mod gdi {
                     d[3] = 0;
                 }
             }
-<<<<<<< HEAD
+            let ink = if self.grayscale { 0xffffff } else { u32::from(c.r) | (u32::from(c.g) << 8) | (u32::from(c.b) << 16) };
             // SAFETY: valid dc.
-            unsafe { SetTextColor(self.dc, u32::from(c.r) | (u32::from(c.g) << 8) | (u32::from(c.b) << 16)) };
+            unsafe { SetTextColor(self.dc, ink) };
             match self.runs(f.face, s) {
                 None => {
                     let font = self.font(f, scale, vertical);
@@ -832,26 +829,6 @@ mod gdi {
                     // SAFETY: valid dc.
                     unsafe { SetTextAlign(self.dc, TA_TOP | TA_LEFT) };
                 }
-||||||| 1e1823b5
-            let font = self.font(f, scale, vertical);
-            let ws: Vec<u16> = s.encode_utf16().collect();
-            // SAFETY: valid dc/font; the string buffer outlives the call.
-            unsafe {
-                SelectObject(self.dc, font);
-                SetTextColor(self.dc, u32::from(c.r) | (u32::from(c.g) << 8) | (u32::from(c.b) << 16));
-                ExtTextOutW(self.dc, x - x0, y - y0, 0, std::ptr::null(), ws.as_ptr(), ws.len() as u32, std::ptr::null());
-                GdiFlush();
-=======
-            let font = self.font(f, scale, vertical);
-            let ws: Vec<u16> = s.encode_utf16().collect();
-            // SAFETY: valid dc/font; the string buffer outlives the call.
-            unsafe {
-                SelectObject(self.dc, font);
-                let ink = if self.grayscale { 0xffffff } else { u32::from(c.r) | (u32::from(c.g) << 8) | (u32::from(c.b) << 16) };
-                SetTextColor(self.dc, ink);
-                ExtTextOutW(self.dc, x - x0, y - y0, 0, std::ptr::null(), ws.as_ptr(), ws.len() as u32, std::ptr::null());
-                GdiFlush();
->>>>>>> ml-new
             }
             // SAFETY: plain flush.
             unsafe { GdiFlush() };
@@ -1007,10 +984,8 @@ mod portable {
             '\u{ff00}'..='\u{ffef}' | '\u{20000}'..='\u{3134f}') {
             return None;
         }
-        static CJK: std::sync::OnceLock<fontdue::Font> = std::sync::OnceLock::new();
-        let font = CJK.get_or_init(|| fontdue::Font::from_bytes(
-            include_bytes!("../fonts/NotoCJK/NotoSansCJKjp-Regular.otf") as &[u8],
-            fontdue::FontSettings::default()).expect("bundled CJK font"));
+        static FONT: std::sync::OnceLock<fontdue::Font> = std::sync::OnceLock::new();
+        let font = FONT.get_or_init(|| fontdue::Font::from_bytes(super::CJK, fontdue::FontSettings::default()).expect("bundled CJK font"));
         (font.lookup_glyph_index(ch) != 0).then_some(font)
     }
 
@@ -1064,10 +1039,12 @@ mod portable {
     }
 
     impl Fd {
+        /// Whether `text` has a symbol only the bundled symbol faces are sure to have. GDI draws other scripts in the
+        /// system's own faces.
         #[cfg(any(windows, test))]
         pub fn needs_fallback(&self, text: &str) -> bool {
             text.chars().any(|c| !c.is_ascii() && self.font.lookup_glyph_index(c) == 0
-                && fallback_font(c).is_some())
+                && symbols().iter().any(|f| f.lookup_glyph_index(c) != 0))
         }
         pub fn new() -> Result<Fd, String> {
             Self::from_bytes(CUPRUM)
@@ -1278,7 +1255,7 @@ mod portable {
                     }
                 }
                 assert_eq!(shapes.len(), 7, "names must not collapse to repeated missing-glyph boxes");
-                assert!(fd.needs_fallback("日本語のドラム.wav"));
+                assert!(!fd.needs_fallback("日本語のドラム.wav"), "GDI draws these in the system's own faces");
             }
         }
 

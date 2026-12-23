@@ -61,7 +61,6 @@ mod id {
     pub const CH_COLOR_FLAG: u8 = 41;
     pub const CH_LEVELS: u8 = 219;
     pub const CH_TARGET: u8 = 104;
-    pub const LEGACY_CH_TARGET: u8 = 22;
     pub const CH_LAYER_CHILD: u8 = 94;
     pub const CH_ENVELOPE: u8 = 218;
     pub const PLUGIN_NAME: u8 = 201;
@@ -69,7 +68,6 @@ mod id {
     pub const PLUGIN_STATE: u8 = 213;
     pub const PLUGIN_ICON: u8 = 155;
     pub const DISPLAY_NAME: u8 = 203;
-    pub const LEGACY_CH_NAME: u8 = 192;
     pub const COLOR: u8 = 128;
     pub const SAMPLE_PATH: u8 = 196;
     /// Channel rack state (spec: flp/events/channels.md): zipped row, lock, filter group.
@@ -200,25 +198,12 @@ mod id {
 }
 
 const NOTE_LEN: usize = 24;
-<<<<<<< HEAD
 /// Clip record lengths: 88 bytes in files of FL 26, 80 bytes in files of FL 24.2 to 25, 60 bytes in files of FL 21
 /// to 24.1 (20.99 betas included), 32 bytes up to FL 20 (spec: flp/layouts.md, "Playlist clip records").
-||||||| 1e1823b5
-/// Clip record lengths: 88 bytes in files of FL 26, 80 bytes in files of FL 24.2 to 25 (spec: flp/layouts.md,
-/// "Playlist clip records").
-=======
-/// Clip record lengths observed in factory projects, from FL 10.9 through FL 26's current layout.
->>>>>>> ml-new
 const CLIP_LEN: usize = 88;
 const CLIP_LEN_25: usize = 80;
-<<<<<<< HEAD
 const CLIP_LEN_21: usize = 60;
 const CLIP_LEN_20: usize = 32;
-||||||| 1e1823b5
-=======
-const CLIP_LEN_21: usize = 60;
-const CLIP_LEN_LEGACY: usize = 32;
->>>>>>> ml-new
 const MIXER_REC_LEN: usize = 12;
 const NOTE_FLAGS_DEFAULT: u16 = 0x4000;
 const PATTERN_COLOR_DEFAULT: u32 = 0x002D_2C29;
@@ -232,18 +217,9 @@ pub enum ProjectError {
     NoHeader,
     #[error("{0}")]
     Structure(String),
-<<<<<<< HEAD
     /// A stream in an older generation's layout (channel blocks without event 51) that [`upgrade`] has not converted,
     /// or could not (spec: flp/layouts.md).
     #[error("project in an older file layout (saved by {0}) that could not be converted")]
-||||||| 1e1823b5
-    /// Files saved before FL 24.2 use a channel layout that isn't specified yet
-    /// (specs REQUESTS.md #4).
-    #[error("legacy project layout (saved by {0}) is not supported yet")]
-=======
-    /// An unrecognized older layout, or a request to edit a legacy source file in place.
-    #[error("unsupported project layout (saved by {0})")]
->>>>>>> ml-new
     LegacyLayout(String),
     #[error("model does not match the file layout: {0}")]
     Mismatch(String),
@@ -418,7 +394,6 @@ struct MixerLoc {
 
 #[derive(Debug, Default)]
 struct Layout {
-    legacy: bool,
     enc: Option<TextEnc>,
     version: Option<usize>,
     tempo: Option<usize>,
@@ -520,10 +495,6 @@ enum Region {
 }
 
 fn scan(events: &[Event]) -> Result<Layout, ProjectError> {
-    scan_layout(events, false)
-}
-
-fn scan_layout(events: &[Event], import: bool) -> Result<Layout, ProjectError> {
     let mut l = Layout::default();
     let mut region = Region::Prelude;
     let mut i = 0;
@@ -532,7 +503,6 @@ fn scan_layout(events: &[Event], import: bool) -> Result<Layout, ProjectError> {
         match (region, e.id) {
             (Region::Prelude | Region::Channels, id::CH_START) => {
                 region = Region::Channels;
-<<<<<<< HEAD
                 // spec: flp/events/channels.md "Version scope": blocks end with 51 only in
                 // files saved by FL 24.2+; a block reaching the next 64 without one is in an older layout,
                 // which [`upgrade`] converts first (spec: flp/layouts.md).
@@ -547,40 +517,8 @@ fn scan_layout(events: &[Event], import: bool) -> Result<Layout, ProjectError> {
                             .unwrap_or_default();
                         ProjectError::LegacyLayout(version)
                     })?;
-||||||| 1e1823b5
-                // spec: flp/events/channels.md "Version scope": blocks end with 51 only in
-                // files saved by FL 24.2+; a block reaching the next 64 without one is legacy.
-                let end = (i + 1..events.len())
-                    .take_while(|&k| events[k].id != id::CH_START && events[k].id != id::ARR_START)
-                    .find(|&k| events[k].id == id::CH_END)
-                    .ok_or_else(|| {
-                        let version = l
-                            .version
-                            .and_then(|v| events[v].data())
-                            .map(|d| decode_text(d, TextEnc::Ansi))
-                            .unwrap_or_default();
-                        ProjectError::LegacyLayout(version)
-                    })?;
-=======
-                let end = (i + 1..events.len()).find(|&k| matches!(events[k].id,
-                    id::CH_END | id::CH_START | id::PAT_START | id::ARR_START | id::ARR_CLIPS | id::PL_TRACK))
-                    .unwrap_or(events.len());
-                let terminated = events.get(end).is_some_and(|e| e.id == id::CH_END);
-                if !terminated && !l.legacy {
-                    let version = version_text(events, l.version);
-                    let mut parts = version.split('.').map(|s| s.parse::<u32>().ok());
-                    let version_pair = parts.next().flatten().zip(parts.next().flatten());
-                    if !import || !version_pair.is_some_and(|v| ((10, 9)..=(24, 2)).contains(&v)) {
-                        return Err(ProjectError::LegacyLayout(version));
-                    }
-                    l.legacy = true;
-                }
-                if !terminated && (end == events.len() || !events[i + 1..end].iter().any(|e| e.id == id::CH_TYPE)) {
-                    return Err(ProjectError::Structure("Incomplete legacy channel block".into()));
-                }
->>>>>>> ml-new
                 l.channels.push(scan_channel(events, i, end));
-                i = end + usize::from(terminated);
+                i = end + 1;
                 continue;
             }
             (Region::Prelude | Region::Channels, id::PAT_START) => {
@@ -622,7 +560,7 @@ fn scan_layout(events: &[Event], import: bool) -> Result<Layout, ProjectError> {
                             id::LOOP_OFF | id::LOOP_TYPE => loc.loop_mode.push(k),
                             id::PAT_LENGTH => loc.length = Some(k),
                             id::MARKER_NAME => in_marker = false,
-                            id::PAT_START | id::CH_START | id::ARR_START | id::ARR_CLIPS | id::PL_TRACK => break,
+                            id::PAT_START | id::CH_START | id::ARR_START => break,
                             _ => {}
                         }
                         k += 1;
@@ -678,12 +616,6 @@ fn scan_layout(events: &[Event], import: bool) -> Result<Layout, ProjectError> {
                 id::INIT_CONTROLS if l.init_controls.is_none() => l.init_controls = Some(i),
                 _ => {}
             },
-            // Before arrangements were numbered, the project stored a single Playlist directly after the rack.
-            (Region::Channels, id::ARR_CLIPS | id::PL_TRACK) if l.legacy => {
-                region = Region::Arrangements;
-                l.arrangements.push(ArrangementLoc { start: i, ..ArrangementLoc::default() });
-                continue;
-            }
             (Region::Arrangements, id::ARR_NAME) => {
                 if let Some(a) = l.arrangements.last_mut().filter(|a| a.name.is_none() && a.clips.is_none()) {
                     a.name = Some(i);
@@ -721,22 +653,7 @@ fn scan_layout(events: &[Event], import: bool) -> Result<Layout, ProjectError> {
                 }
             }
             // A mixer track header starts with 149 (if colored) or 42.
-            (Region::Arrangements | Region::Mixer, id::MX_FLAGS) if l.legacy => {
-                region = Region::Mixer;
-                let mut mixer = MixerLoc { flags: Some(i), ..MixerLoc::default() };
-                for k in (0..i).rev() {
-                    match events[k].id {
-                        id::MX_COLOR => mixer.color = Some(k),
-                        id::MX_COLOR_FLAG => mixer.color_flag = Some(k),
-                        id::MX_ICON => mixer.icon = Some(k),
-                        id::MX_NAME => mixer.name = Some(k),
-                        27 => {} // Older inserts have a byte flag immediately before the mixer record.
-                        _ => break,
-                    }
-                }
-                l.mixer.push(mixer);
-            }
-            (Region::Arrangements | Region::Mixer, id::MX_COLOR | id::MX_COLOR_FLAG) if !l.legacy => {
+            (Region::Arrangements | Region::Mixer, id::MX_COLOR | id::MX_COLOR_FLAG) => {
                 region = Region::Mixer;
                 let start_new = match l.mixer.last() {
                     None => true,
@@ -753,12 +670,12 @@ fn scan_layout(events: &[Event], import: bool) -> Result<Layout, ProjectError> {
                 }
             }
             // The icon belongs to the header, before the track's flags (spec: flp/events/mixer.md "Track blocks").
-            (Region::Mixer, id::MX_ICON) if !l.legacy => {
+            (Region::Mixer, id::MX_ICON) => {
                 if let Some(m) = l.mixer.last_mut().filter(|m| m.flags.is_none()) {
                     m.icon = Some(i);
                 }
             }
-            (Region::Mixer, id::MX_NAME) if !l.legacy => {
+            (Region::Mixer, id::MX_NAME) => {
                 if let Some(m) = l.mixer.last_mut() {
                     m.name = Some(i);
                 }
@@ -850,7 +767,7 @@ fn text_enc(events: &[Event], version: Option<usize>) -> TextEnc {
 /// The record length a clip list fits: a whole number of records, each with `00 50` at byte 4, trying 88, 80, 60
 /// and 32 bytes (spec: flp/layouts.md, "How to tell the generation").
 fn list_clip_len(data: &[u8]) -> Option<usize> {
-    [CLIP_LEN, CLIP_LEN_25, CLIP_LEN_21, CLIP_LEN_20, CLIP_LEN_21, CLIP_LEN_LEGACY]
+    [CLIP_LEN, CLIP_LEN_25, CLIP_LEN_21, CLIP_LEN_20]
         .into_iter()
         .find(|&n| !data.is_empty() && data.len() % n == 0 && data.chunks_exact(n).all(|r| r[4..6] == [0x00, 0x50]))
 }
@@ -873,18 +790,22 @@ pub fn load(file: &FlpFile) -> Result<Project, ProjectError> {
     load_for_open(file).map(|(project, _)| project)
 }
 
-/// Reads the project and reports whether a new native file must be built when the imported copy is saved.
+/// Reads the project and says whether it was read as the conversion of an older generation's file: a new file must
+/// then be built when it is saved (spec: flp/layouts.md), or [`apply`] be given the converted file itself ([`upgrade`]).
 pub fn load_for_open(file: &FlpFile) -> Result<(Project, bool), ProjectError> {
-    let events = events_of(file)?;
-    // A file of an older generation is read as its conversion to the current layout (spec: flp/layouts.md); [`apply`]
-    // needs the converted file itself ([`upgrade`]).
-    if is_legacy(events) {
+    if is_legacy(events_of(file)?) {
         let mut current = file.clone();
         upgrade(&mut current)?;
-        return load(&current);
+        return Ok((load_current(&current)?, true));
     }
+    Ok((load_current(file)?, false))
+}
+
+/// Reads a file in the current layout.
+fn load_current(file: &FlpFile) -> Result<Project, ProjectError> {
+    let events = events_of(file)?;
     let header = file.header().ok_or(ProjectError::NoHeader)?;
-    let mut l = scan_layout(events, true)?;
+    let mut l = scan(events)?;
     let enc = text_enc(events, l.version);
     l.enc = Some(enc);
     let clen = clip_len(events, l.version);
@@ -945,7 +866,7 @@ pub fn load_for_open(file: &FlpFile) -> Result<(Project, bool), ProjectError> {
     };
 
     for (pos, loc) in l.channels.iter().enumerate() {
-        let mut ch = load_channel(events, loc, enc, l.legacy);
+        let mut ch = load_channel(events, loc, enc);
         ch.rack.origin = Some(pos as u16);
         if let Some(d) = loc.auto.and_then(|i| events[i].data()) {
             if let Some(a) = decode_automation(ch.index, d) {
@@ -991,28 +912,11 @@ pub fn load_for_open(file: &FlpFile) -> Result<(Project, bool), ProjectError> {
         });
     }
     for loc in &l.arrangements {
-        let start = &events[loc.start];
-        let explicit = start.id == id::ARR_START;
-        let data = loc.clips.and_then(|i| events[i].data()).unwrap_or_default();
-        let width = list_clip_len(data);
-        if l.legacy && !data.is_empty() && width.is_none() {
-            return Err(ProjectError::Structure("Unrecognized legacy Playlist clip records".into()));
-        }
-        let mut clips = decode_clips(data, width.unwrap_or(clen));
-        if !explicit {
-            // FL 10–12.5 stored a reverse lane index on a 199-row scale.
-            clips.iter_mut().for_each(|clip| clip.track = clip.track.saturating_sub(301));
-        }
-        if width == Some(CLIP_LEN_LEGACY) {
-            for (index, clip) in clips.iter_mut().enumerate() {
-                clip.set_id(index as u32 + 1);
-            }
-        }
         p.arrangements.push(Arrangement {
-            number: if explicit { int(start) as u16 } else { 0 },
-            name: text(loc.name),
-            clips,
-            tracks: loc.tracks.iter().map(|t| load_pl_track(events, t, enc, l.legacy)).collect(),
+            number: int(&events[loc.start]) as u16,
+            name: loc.name.and_then(|i| events[i].data()).map(|d| decode_text(d, enc)),
+            clips: loc.clips.and_then(|i| events[i].data()).map(|d| decode_clips(d, clen)).unwrap_or_default(),
+            tracks: loc.tracks.iter().map(|t| load_pl_track(events, t, enc)).collect(),
             markers: decode_markers(events, &loc.markers, enc),
             ..Default::default()
         });
@@ -1080,11 +984,11 @@ pub fn load_for_open(file: &FlpFile) -> Result<(Project, bool), ProjectError> {
     for c in &mut p.channels {
         c.rack.group = c.rack.group.filter(|&g| (g as usize) < n && g != unsorted);
     }
-    Ok((p, l.legacy))
+    Ok(p)
 }
 
-fn load_channel(events: &[Event], loc: &ChannelLoc, enc: TextEnc, legacy: bool) -> Channel {
-    let block = &events[loc.start..loc.end];
+fn load_channel(events: &[Event], loc: &ChannelLoc, enc: TextEnc) -> Channel {
+    let block = &events[loc.start..=loc.end];
     let find = |id: u8| block.iter().find(|e| e.id == id);
     let kind = match find(id::CH_TYPE).map(int) {
         Some(0) => ChannelKind::Sampler,
@@ -1097,16 +1001,12 @@ fn load_channel(events: &[Event], loc: &ChannelLoc, enc: TextEnc, legacy: bool) 
     };
     let levels = loc.levels.and_then(|i| events[i].data()).unwrap_or(&[]);
     let i32_at = |o: usize| levels.get(o..o + 4).map(|b| i32::from_le_bytes(b.try_into().unwrap()));
-    let custom = loc.color_flag.map_or(legacy, |i| int(&events[i]) != 0);
-    let name = loc.name.map(|i| &events[i]).or_else(|| if legacy { find(id::LEGACY_CH_NAME) } else { None });
-    let mixer_track = loc.target.map(|i| int(&events[i]) as u16)
-        .or_else(|| if legacy { find(id::LEGACY_CH_TARGET).map(int).filter(|&v| v < 128).map(|v| v as u16) } else { None })
-        .unwrap_or(0);
+    let custom = loc.color_flag.is_some_and(|i| int(&events[i]) != 0);
     let mut channel = Channel {
         id: os_model::Id::NONE,
         index: int(&block[0]) as u16,
         kind,
-        name: name.and_then(Event::data).map(|d| decode_text(d, enc)),
+        name: loc.name.and_then(|i| events[i].data()).map(|d| decode_text(d, enc)),
         plugin: find(id::PLUGIN_NAME)
             .and_then(Event::data)
             .map(|d| decode_text(d, enc))
@@ -1118,7 +1018,7 @@ fn load_channel(events: &[Event], loc: &ChannelLoc, enc: TextEnc, legacy: bool) 
         pan: i32_at(0).map_or(0.0, |v| f64::from(v) / 6400.0 - 1.0),
         volume: i32_at(4).map_or(0.78125, |v| f64::from(v) / 12800.0),
         pitch_cents: i32_at(8).unwrap_or(0),
-        mixer_track,
+        mixer_track: loc.target.map_or(0, |i| int(&events[i]) as u16),
         sample_path: find(id::SAMPLE_PATH).and_then(Event::data).map(|d| decode_text(d, enc)),
         layer_children: block
             .iter()
@@ -2013,12 +1913,9 @@ fn link_event(channel: u16, target: u32) -> Event {
     Event::new(id::AUTO_LINK, Value::var(d))
 }
 
-fn load_pl_track(events: &[Event], t: &PlTrackLoc, enc: TextEnc, legacy: bool) -> PlaylistTrack {
+fn load_pl_track(events: &[Event], t: &PlTrackLoc, enc: TextEnc) -> PlaylistTrack {
     let r = events[t.record].data().unwrap_or(&[]);
-    let custom = t.color_flag.map_or(
-        legacy && r.get(4..7).is_some_and(|c| c != [0x48, 0x51, 0x56]),
-        |i| int(&events[i]) != 0,
-    );
+    let custom = t.color_flag.is_some_and(|i| int(&events[i]) != 0);
     PlaylistTrack {
         id: os_model::Id::NONE,
         mode: os_model::PlaylistTrackMode::Legacy,
@@ -2516,7 +2413,6 @@ fn io_of(events: &[Event], m: &MixerLoc, mut t: MixerTrack) -> MixerTrack {
 fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
     let params = l.mixer_params.and_then(|i| events[i].data()).unwrap_or(&[]);
     let old = before_12_8(events, l.version);
-    let legacy_slots = l.legacy && major_version(events, l.version) <= 11;
     let mut out = Vec::new();
     // Track boundaries: header start of track n .. header start of track n+1.
     let starts: Vec<usize> = l
@@ -2533,15 +2429,8 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
         let mut pending_plugin: Option<SlotPlugin> = None;
         let mut slot_cpu = [os_model::PluginCpu::default(); 64];
         let mut pending_cpu = None;
-        let mut legacy_slot: Option<usize> = None;
         let mut routes = Vec::new();
         for e in &events[from..to] {
-            // FL 10 and 11 used the slot number in the plug-in wrapper, without a separate 98 marker.
-            if legacy_slots && matches!(e.id, id::PLUGIN_NAME | id::MX_ROUTES) {
-                if let Some(slot) = legacy_slot.take().and_then(|i| slots.get_mut(i)) {
-                    *slot = pending_plugin.take();
-                }
-            }
             match e.id {
                 id::PLUGIN_NAME => {
                     pending_plugin = e.data().map(|d| SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: decode_text(d, enc), state: Vec::new() });
@@ -2553,11 +2442,6 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
                     if let (Some(p), Some(d)) = (pending_plugin.as_mut(), e.data()) {
                         p.state = d.to_vec();
                     }
-                }
-                id::PLUGIN_REC if legacy_slots => {
-                    legacy_slot = e.data().and_then(|d| d.get(4..8))
-                        .map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize)
-                        .filter(|&i| i < 10);
                 }
                 id::MX_SLOT => {
                     let k = slot_number(e);
@@ -2581,7 +2465,7 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
                 _ => {}
             }
         }
-        let custom = m.color_flag.map_or(l.legacy, |i| int(&events[i]) != 0);
+        let custom = m.color_flag.is_some_and(|i| int(&events[i]) != 0);
         // Slot LED and mix (spec: flp/events/plugins.md §5).
         let mut slot_on = [true; 64];
         let mut slot_mix = [1.0; 64];

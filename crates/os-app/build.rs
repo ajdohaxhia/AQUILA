@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Embeds `assets/ml-studio.ico` (a nightly's: `lemonstudio-nightly.ico`) as icon resource 1 and the version
+//! Embeds `assets/lemonstudio.ico` (a nightly's: `lemonstudio-nightly.ico`) as icon resource 1 and the version
 //! (`LEMON_VERSION`, else the workspace's) as the version resource (Windows). Uses the Windows SDK's `rc.exe` (or `$RC`);
 //! without it the build goes on and the exe just has no icon. Also sets `cfg(plugin_windows)` where plugin windows exist,
 //! `cfg(lemon_updater)` when `LEMON_UPDATER` names the updater to carry (release builds, `crate::update`), and
@@ -62,28 +62,6 @@ fn main() {
     println!("cargo:rerun-if-changed=src/foreign/pt_bridge.cc");
     cc::Build::new().cpp(true).std("c++17").warnings(false).include("vendor/ptformat")
         .file("vendor/ptformat/ptformat.cc").file("src/foreign/pt_bridge.cc").compile("ml_protools_reader");
-    // Native stock editors can request a palette or pass a rendered image.
-    let exports = ["ml_stock_editor_pixels_v1", "ml_stock_editor_palette_v1"];
-    match std::env::var("CARGO_CFG_TARGET_OS").as_deref() {
-        Ok("windows") if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") => {
-            for name in exports { println!("cargo:rustc-link-arg-bin=ml-studio=/EXPORT:{name}"); }
-        }
-        Ok("windows") => {
-            let def = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("stock-editor.def");
-            std::fs::write(&def, format!("EXPORTS\n{}\n", exports.join("\n"))).expect("stock editor export");
-            println!("cargo:rustc-link-arg-bin=ml-studio={}", def.display());
-        }
-        Ok("macos") => {
-            for name in exports { println!("cargo:rustc-link-arg-bin=ml-studio=-Wl,-exported_symbol,_{name}"); }
-        }
-        // The Windows release's Zig linker supports the general export flag.
-        Ok("linux") if std::env::var("HOST").is_ok_and(|host| host.contains("-windows-")) =>
-            println!("cargo:rustc-link-arg-bin=ml-studio=-Wl,--export-dynamic"),
-        Ok("linux") => {
-            for name in exports { println!("cargo:rustc-link-arg-bin=ml-studio=-Wl,--export-dynamic-symbol={name}"); }
-        }
-        _ => {}
-    }
     println!("cargo:rerun-if-changed=vendor/minibpm");
     cc::Build::new().cpp(true).std("c++11")
         .file("vendor/minibpm/MiniBpm.cpp")
@@ -180,66 +158,4 @@ fn main() {
     if matches!(std::env::var("CARGO_CFG_TARGET_OS").as_deref(), Ok("windows" | "linux" | "macos")) {
         println!("cargo::rustc-cfg=plugin_windows");
     }
-<<<<<<< HEAD
-||||||| 1e1823b5
-    println!("cargo:rerun-if-changed=assets/lemonstudio.rc");
-    println!("cargo:rerun-if-changed=assets/lemonstudio.manifest");
-    println!("cargo:rerun-if-changed=assets/lemonstudio.ico");
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows")
-        || std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc")
-    {
-        return;
-    }
-    let Some(rc) = find_rc() else {
-        println!("cargo:warning=rc.exe not found (Windows SDK); building without the app icon");
-        return;
-    };
-    let out = PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("lemonstudio.res");
-    let ok = Command::new(&rc)
-        .args(["/nologo", "/fo"])
-        .arg(&out)
-        .arg("assets/lemonstudio.rc")
-        .status()
-        .is_ok_and(|s| s.success());
-    if ok {
-        println!("cargo:rustc-link-arg-bins={}", out.display());
-    } else {
-        println!("cargo:warning=rc.exe failed; building without the app icon");
-    }
-=======
-    println!("cargo:rerun-if-changed=assets/ml-studio.rc");
-    println!("cargo:rerun-if-changed=assets/ml-studio.manifest");
-    println!("cargo:rerun-if-changed=assets/ml-studio.ico");
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows")
-        || std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc")
-    {
-        return;
-    }
-    let Some(rc) = find_rc() else {
-        println!("cargo:warning=rc.exe not found (Windows SDK); building without the app icon");
-        return;
-    };
-    const VERSION_LABEL: &str = include_str!("../../packaging/product-version.txt");
-    println!("cargo:rerun-if-changed=../../packaging/product-version.txt");
-    let version = VERSION_LABEL.trim();
-    let mut numbers = version.split('.').map(|part| part.parse::<u16>().expect("Windows product version"));
-    let [major, minor, patch] = std::array::from_fn(|_| numbers.next().unwrap_or(0));
-    assert!(numbers.next().is_none(), "Windows product version has more than three components");
-    let directory = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    std::fs::write(directory.join("product-version.h"), format!(
-        "#define ML_FILE_VERSION {major},{minor},{patch},0\n#define ML_PRODUCT_VERSION \"{version}\\0\"\n"
-    )).expect("Windows product version resource");
-    let out = directory.join("ml-studio.res");
-    let ok = Command::new(&rc)
-        .args(["/nologo", "/fo"])
-        .arg(&out)
-        .arg("assets/ml-studio.rc")
-        .status()
-        .is_ok_and(|s| s.success());
-    if ok {
-        println!("cargo:rustc-link-arg-bins={}", out.display());
-    } else {
-        println!("cargo:warning=rc.exe failed; building without the app icon");
-    }
->>>>>>> ml-new
 }

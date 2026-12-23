@@ -28,12 +28,12 @@ use swash::FontRef;
 use tiny_skia::Pixmap;
 
 use super::fallback;
-use super::{ClipPx, Face, Font, CUPRUM};
+use super::{ClipPx, Face, Font, CJK, CUPRUM};
 
 static REGULAR: &[u8] = include_bytes!("../fonts/Barlow/BarlowSemiCondensed-Regular.ttf");
 static SEMIBOLD: &[u8] = include_bytes!("../fonts/Barlow/BarlowSemiCondensed-SemiBold.ttf");
 static NARROW: &[u8] = include_bytes!("../fonts/Barlow/BarlowCondensed-Medium.ttf");
-static SYMBOLS: [&[u8]; 3] = [include_bytes!("../fonts/NotoSymbols/NotoSansSymbols.ttf"), include_bytes!("../fonts/NotoSymbols/NotoSansSymbols2-Regular.ttf"), include_bytes!("../fonts/NotoCJK/NotoSansCJKjp-Regular.otf")];
+static SYMBOLS: [&[u8]; 2] = [include_bytes!("../fonts/NotoSymbols/NotoSansSymbols.ttf"), include_bytes!("../fonts/NotoSymbols/NotoSansSymbols2-Regular.ttf")];
 
 /// The space text is blended in.
 const GAMMA: f32 = 1.8;
@@ -210,8 +210,10 @@ impl Sw {
         }
         let has = |font: &FontRef<'static>| font.charmap().map(c) != 0;
         let mut found = self.fallbacks.iter().position(|(_, fd)| has(&fd.font));
+        let draws = |src: fallback::Source| FontRef::from_index(src.0, src.1 as usize).is_some_and(|f| has(&f));
+        // The bundled Noto Sans CJK where the system has no font with the character.
         if found.is_none()
-            && let Some(src) = fallback::find(c, |src| FontRef::from_index(src.0, src.1 as usize).is_some_and(|f| has(&f)))
+            && let Some(src) = fallback::find(c, draws).or_else(|| Some((CJK, 0)).filter(|src| draws(*src)))
         {
             let id = (src.0.as_ptr() as usize, src.1);
             found = self.fallbacks.iter().position(|(k, _)| *k == id);

@@ -2158,17 +2158,9 @@ pub struct App {
     pub(crate) playlist_render: Option<crate::playlist::Render>,
     /// `device::opens` when the hosted plugins last followed the output device's rate (`follow_device`).
     device_opens: u64,
-<<<<<<< HEAD
-    /// The project, tempo, hosted-plugin edit revision and Lemon Studio's own saved state (`lemon_state::saved_form`)
-    /// as last opened, saved or created: anything else has unsaved changes.
-    pub(crate) saved: (Project, f64, u64, Vec<u8>),
-||||||| 1e1823b5
-    /// The project and tempo as last opened, saved or created: anything else has unsaved changes.
-    pub(crate) saved: (Project, f64, u64),
-=======
-    /// The project and tempo as last opened, saved or created: anything else has unsaved changes.
+    /// The project, tempo, hosted-plugin edit revision, Lemon Studio's own saved state (`lemon_state::saved_form`) and
+    /// the mixer slots' own names as last opened, saved or created: anything else has unsaved changes.
     pub(crate) saved: crate::backup::Snapshot,
->>>>>>> ml-new
     /// The Autosave timer and the last backup (spec: ui/settings-choices.md "Backup files").
     pub(crate) backup: crate::backup::Backup,
 }
@@ -2248,19 +2240,11 @@ impl App {
                 no_focus: false,
                 show_browser: true,
                 browser_auto_hidden: false,
-<<<<<<< HEAD
             browser_hovered: false,
+                browser_library: views::browser::library::Library::load(),
                 chord_held: None,
                 browser_tucked: false,
                 rack_pos: crate::arrange::RACK_POS,
-||||||| 1e1823b5
-            browser_hovered: false,
-                rack_pos: (317.0, 195.0),
-=======
-                browser_hovered: false,
-                browser_library: views::browser::library::Library::load(),
-                rack_pos: (317.0, 195.0),
->>>>>>> ml-new
                 rack_size: views::rack::DEFAULT_SIZE,
                 rack_scroll_x: 0.0,
                 rack: Default::default(),
@@ -2485,17 +2469,11 @@ impl App {
             want_close: false,
             want_exit: false,
             restart_update: false,
-<<<<<<< HEAD
+            reset_settings_on_restart: false,
             // The status as it is now (it is app-wide): only a change of it repaints (`tick`), not the first tick.
             update_status: crate::updates::display().1,
             #[cfg(test)]
             last_invalidate: None,
-||||||| 1e1823b5
-            update_status: String::new(),
-=======
-            reset_settings_on_restart: false,
-            update_status: String::new(),
->>>>>>> ml-new
             stem_job: None,
             midi_extraction: None,
             vocal_job:None,
@@ -2598,21 +2576,7 @@ impl App {
     }
 
     pub fn title(&self) -> String {
-<<<<<<< HEAD
-        let s = &self.state;
-        let name = s.session.project.info.title.clone().filter(|t| !t.is_empty()).or_else(|| {
-            s.session.path.as_ref().and_then(|p| p.file_stem()).map(|n| n.to_string_lossy().into_owned())
-        });
-        match name {
-||||||| 1e1823b5
-        let s = &self.state;
-        let name = s.project.info.title.clone().filter(|t| !t.is_empty()).or_else(|| {
-            s.path.as_ref().and_then(|p| p.file_stem()).map(|n| n.to_string_lossy().into_owned())
-        });
-        match name {
-=======
         match self.state.project_name() {
->>>>>>> ml-new
             Some(n) => format!("[{n}]"),
             None => "[untitled]".into(),
         }
@@ -2636,17 +2600,10 @@ impl App {
         if ext == "zip" {
             return crate::zipped::import(self, path);
         }
-<<<<<<< HEAD
+        let attempt = self.load_attempt_path.as_deref().and_then(crate::loading::OpenAttempt::begin);
         // A project in the layout used before version 24.2 is converted to the current one as it opens, and is saved in
         // that layout (spec: flp/layouts.md "Converting to the newer layout"). One the conversion cannot handle gets a
         // dialog that says so, not just a line in the hint bar.
-||||||| 1e1823b5
-        // A project in the layout used before version 24.2 gets a dialog that says what to do (spec:
-        // flp/events/channels.md "Version scope"), not just a line in the hint bar.
-=======
-        let attempt = self.load_attempt_path.as_deref().and_then(crate::loading::OpenAttempt::begin);
-        // If a layout is unrecognized, give the user a way to make a compatible copy.
->>>>>>> ml-new
         let mut legacy = None;
         let foreign = crate::foreign::EXTENSIONS.contains(&ext.as_str());
         let mut import_notes = Vec::new();
@@ -2654,21 +2611,13 @@ impl App {
             crate::foreign::read(&path, &ext).and_then(|(p, notes)| {
                 import_notes = notes;
                 let file = os_flp::project::create(&p).map_err(|e|e.to_string())?;
-                Ok((file,p,false))
+                Ok((file,p))
             })
         } else { std::fs::read(&path)
             .map_err(|e| e.to_string())
             .and_then(|b| os_flp::FlpFile::parse(&b).map_err(|e| e.to_string()))
-<<<<<<< HEAD
             .and_then(|mut f| match os_flp::project::upgrade(&mut f).and_then(|_| os_flp::project::load(&f)) {
                 Ok(p) => Ok((f, p)),
-||||||| 1e1823b5
-            .and_then(|f| match os_flp::project::load(&f) {
-                Ok(p) => Ok((f, p)),
-=======
-            .and_then(|f| match os_flp::project::load_for_open(&f) {
-                Ok((p, legacy_layout)) => Ok((f, p, legacy_layout)),
->>>>>>> ml-new
                 Err(os_flp::project::ProjectError::LegacyLayout(v)) => {
                     let e = os_flp::project::ProjectError::LegacyLayout(v.clone()).to_string();
                     legacy = Some(v);
@@ -2680,82 +2629,26 @@ impl App {
             let name = path.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
             let saved = if v.trim().is_empty() { "an older version".to_string() } else { format!("version {}", v.trim()) };
             let rest = format!(
-<<<<<<< HEAD
-                ".\n\nIt was saved by {saved}, in an older file layout that Lemon Studio could not convert.\n\nOpen the project in \
+                ".\n\nIt was saved by {saved}, in an older file layout that AQUILA could not convert.\n\nOpen the project in \
                  version 24.2 or later, save it again, then open the new copy here."
-||||||| 1e1823b5
-                " yet.\n\nIt was saved by {saved}. Projects saved before version 24.2 use an older channel layout that Lemon \
-                 Studio does not read yet.\n\nOpen the project in version 24.2 or later, save it again, then open the new copy \
-                 here."
-=======
-                ".\n\nIt was saved by {saved} and uses an unrecognized project layout.\n\nIf it opens in FL Studio, \
-                 use Save As there to make a copy with a newer version, then open the copy here."
->>>>>>> ml-new
             );
             self.tell(crate::dialog::Kind::Info, "Project not supported", crate::dialog::spans(&["AQUILA cannot open ", &name, &rest]));
         }
         match result {
-<<<<<<< HEAD
             Ok((file, project)) => {
-                self.leave_project();
-||||||| 1e1823b5
-            Ok((file, project)) => {
-                self.smart_cancel();
-                self.transport.stop();
-                self.reset_hosted();
-=======
-            Ok((file, project, legacy_layout)) => {
-                self.close_arranger_for_project_change();
-                self.smart_cancel();
-                self.transport.stop();
                 let attempt = self.load_attempt.take().or(attempt);
-                self.reset_hosted();
->>>>>>> ml-new
+                self.leave_project();
                 self.import_report=crate::import_report::Report::opened(&file,&path);
                 if foreign {
                     self.import_report.source = Some(path.clone());
                     self.import_report.pending = true;
                     self.import_report.notes = import_notes;
                 }
-                if legacy_layout && ext == "flp" {
-                    self.import_report.source = Some(path.clone());
-                    self.import_report.pending = true;
-                    self.import_report.notes.push("This project uses an older FL Studio layout. Saving creates a native ML Studio copy. Keep the original for FL Studio.".into());
-                }
                 let s = &mut self.state;
                 s.playlist.scoring = Default::default();
                 s.tempo = project.tempo.unwrap_or(130.0);
                 s.pattern = project.current_pattern.unwrap_or(1).max(1);
-<<<<<<< HEAD
-||||||| 1e1823b5
-                s.selected_channel = 0;
-=======
-                s.selected_channel = 0;
-                s.playlist.rename_focus=crate::playlist::RenameFocus::default();
->>>>>>> ml-new
                 s.selected_mixer = 1.min(crate::mixer::max_insert(&project));
-<<<<<<< HEAD
-||||||| 1e1823b5
-                let mixer_layout=s.mixer.layout;
-                s.mixer = Default::default();
-                s.mixer.layout=mixer_layout;
-                s.playlist_scroll = (0.0, 0.0);
-                s.rack_scroll = 0.0;
-                s.rack_scroll_x = 0.0;
-                s.rack.reset();
-                s.hide(Win::Plugin);
-                s.mixer_scroll = 0.0;
-=======
-                let mixer_layout=s.mixer.layout;
-                s.mixer = Default::default();
-                crate::mixer::set_regular_layout(s,mixer_layout);
-                s.playlist_scroll = (0.0, 0.0);
-                s.rack_scroll = 0.0;
-                s.rack_scroll_x = 0.0;
-                s.rack.reset();
-                s.hide(Win::Plugin);
-                s.mixer_scroll = 0.0;
->>>>>>> ml-new
                 // As saved (event 9); a file without it opens in song mode, as in FL 26 (spec: flp/engine-events.md
                 // "Project").
                 s.song_mode = project.song_mode.unwrap_or(true);
@@ -2765,7 +2658,7 @@ impl App {
                 crate::init::apply(s);
                 crate::project_info::opened(s);
                 crate::rack::from_model(s);
-                s.session.file = (!legacy_layout).then_some(file);
+                s.session.file = Some(file);
                 s.message = Some(match crate::arranger::missing_pack(&s.project){
                     Some(name)=>format!("Opened {} · restore {name} in Playlist → Arranger → Studio sounds",path.display()),
                     None=>format!("Opened {}",path.display()),
@@ -2844,27 +2737,11 @@ impl App {
     /// The Save project as dialog, starting in the project's folder with its name (an FLP's with `.lemon`).
     pub(crate) fn save_file_dialog(&mut self, next: Option<crate::dialog::Next>) {
         use crate::filedlg::{FileDlg, Mode};
-<<<<<<< HEAD
         use crate::project_files::{as_lemon, EXT};
         let path = self.state.session.path.clone();
         let name = path.as_deref().map(as_lemon).and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned())).unwrap_or_else(|| format!("Untitled.{EXT}"));
-||||||| 1e1823b5
-        let path = self.state.path.clone();
-        let name = path.as_ref().map(|p|p.with_extension("lmn")).as_ref().and_then(|p| p.file_name()).map_or_else(|| "Untitled.lmn".to_string(), |n| n.to_string_lossy().into_owned());
-=======
-        use crate::project_files::NATIVE_EXTENSION;
-        let name = self.state.path.as_deref().and_then(std::path::Path::file_stem)
-            .map_or_else(|| format!("Untitled.{NATIVE_EXTENSION}"), |stem| format!("{}.{NATIVE_EXTENSION}", stem.to_string_lossy()));
-        let path = self.state.path.clone();
->>>>>>> ml-new
         let dlg = FileDlg::new(Mode::Save, "Save project as", "project", crate::dialog::Then::SaveProject(next))
-<<<<<<< HEAD
             .filter("AQUILA project", &[EXT])
-||||||| 1e1823b5
-            .filter("ML Studio project", &["lmn"])
-=======
-            .filter("ML Studio project", &[NATIVE_EXTENSION])
->>>>>>> ml-new
             .start(path.as_deref().and_then(|p| p.parent()))
             .name(&name);
         self.file_dialog(dlg);
@@ -3012,7 +2889,7 @@ impl App {
     fn write_project(&mut self, target: PathBuf, edit: &mut dyn FnMut(&mut os_model::Project), backup_snapshot: Option<crate::backup::Snapshot>) -> Option<u64> {
         if self.import_report.protects(&target) {
             self.tell(crate::dialog::Kind::Warning, "Choose a new project file",
-                vec![("This file is the original imported project. Use Save As to save your ML Studio copy under a different name.".into(), false)]);
+                vec![("This file is the original imported project. Use Save As to save your AQUILA copy under a different name.".into(), false)]);
             return None;
         }
         crate::audio_edits::reconcile(&mut self.state);
@@ -3126,12 +3003,6 @@ impl App {
         if let Some(snapshot) = backup_snapshot {
             // All live plug-in state has been captured above on its owning thread.
             let report = self.import_report.clone();
-<<<<<<< HEAD
-            let snapshot = (s.session.project.clone(), s.tempo, s.session.plugins.edit_revision);
-||||||| 1e1823b5
-            let snapshot = (s.project.clone(), s.tempo, self.plugins.edit_revision);
-=======
->>>>>>> ml-new
             let epoch = s.playlist.vocal.epoch.clone();
             let dir = target.parent().unwrap_or(std::path::Path::new(".")).to_path_buf();
             let name = crate::backup::project_name(s.session.path.as_deref());
@@ -3225,16 +3096,10 @@ impl App {
 
     /// The project as it is now counts as saved (opened, saved, new).
     pub(crate) fn mark_saved(&mut self) {
-<<<<<<< HEAD
         // New things get their ids before the copy, so ids alone are no unsaved change.
         self.state.session.control.settle(&mut self.state.session.project);
-        self.saved = (self.state.session.project.clone(), self.state.tempo, self.state.session.plugins.edit_revision, crate::lemon_state::saved_form(&self.state, &self.state.session.plugins));
-        self.state.session.plugin_edited = false;
-||||||| 1e1823b5
-        self.saved = (self.state.project.clone(), self.state.tempo, self.plugins.edit_revision);
-=======
         self.saved = self.backup_snapshot();
->>>>>>> ml-new
+        self.state.session.plugin_edited = false;
     }
 
     /// Whether project data, tempo or reported hosted-plugin edits changed since the last save.
@@ -3244,7 +3109,7 @@ impl App {
             || self.saved.1 != self.state.tempo
             || self.saved.3 != crate::lemon_state::saved_form(&self.state, &self.state.session.plugins)
             || self.state.session.plugin_edited
-            || self.saved.3 != self.state.mixer.slot_appearance
+            || self.saved.4 != self.state.mixer.slot_appearance
     }
 
     /// The system asks the window to close (its close shortcut, a taskbar or dock). The dialog-like windows drawn
@@ -3415,7 +3280,7 @@ impl App {
             }
             Then::ResetSettings => {
                 if reply == Reply::Button(Answer::Yes) {
-                    self.ask_discard("closing ML Studio to reset settings", crate::dialog::Next::ResetSettings);
+                    self.ask_discard("closing AQUILA to reset settings", crate::dialog::Next::ResetSettings);
                 }
             }
             Then::ResetMixerTracks(tracks) => {
@@ -3851,39 +3716,12 @@ impl App {
         self.empty_project();
     }
 
-<<<<<<< HEAD
     /// Another project replaces this one (open, New, a MIDI file opened as a project): playback and the hosted plugins
     /// stop, and what the interface remembers of the old project goes, so none of it points into the new one.
     pub(crate) fn leave_project(&mut self) {
-        crate::mix_lens::leave_project(self);
-||||||| 1e1823b5
-    /// The built-in new project (FILE ▸ New with Empty, New from template ▸ Empty).
-    pub(crate) fn empty_project(&mut self) {
-=======
-    /// The built-in new project (FILE ▸ New with Empty, New from template ▸ Empty).
-    pub(crate) fn empty_project(&mut self) {
         crate::input_bindings::cancel_sequence(self);
-        self.start_builtin_project(default_project());
-    }
-
-    pub(crate) fn start_no_tracks(&mut self) {
-        let mut project = empty_project();
-        project.mixer.truncate(2);
-        project.mixer[1].routes.clear();
-        let mut arrangement = os_flp::project::default_arrangement();
-        arrangement.visible_tracks = Some(0);
-        project.arrangements.push(arrangement);
-        self.start_builtin_project(project);
-        self.state.selected_mixer = 0;
-        self.state.selected_channel = 0;
-        self.state.mixer.sel.clear();
-        self.state.mixer.recording = Default::default();
-        crate::attached_mixer::clear(&self.state);
-    }
-
-    fn start_builtin_project(&mut self, project: Project) {
         self.close_arranger_for_project_change();
->>>>>>> ml-new
+        crate::mix_lens::leave_project(self);
         self.smart_cancel();
         self.transport.silence();
         self.reset_hosted();
@@ -3892,7 +3730,7 @@ impl App {
         s.selected_mixer = 1;
         let mixer_layout = s.mixer.layout;
         s.mixer = Default::default();
-        s.mixer.layout = mixer_layout;
+        crate::mixer::set_regular_layout(s, mixer_layout);
         s.playlist_scroll = (0.0, 0.0);
         s.rack_scroll = 0.0;
         s.rack_scroll_x = 0.0;
@@ -3912,6 +3750,26 @@ impl App {
 
     /// The built-in new project (FILE ▸ New with Empty, New from template ▸ Empty).
     pub(crate) fn empty_project(&mut self) {
+        self.start_builtin_project(default_project());
+    }
+
+    /// The built-in project without playlist tracks and inserts (New from template ▸ No tracks).
+    pub(crate) fn start_no_tracks(&mut self) {
+        let mut project = empty_project();
+        project.mixer.truncate(2);
+        project.mixer[1].routes.clear();
+        let mut arrangement = os_flp::project::default_arrangement();
+        arrangement.visible_tracks = Some(0);
+        project.arrangements.push(arrangement);
+        self.start_builtin_project(project);
+        self.state.selected_mixer = 0;
+        self.state.selected_channel = 0;
+        self.state.mixer.sel.clear();
+        self.state.mixer.recording = Default::default();
+        crate::attached_mixer::clear(&self.state);
+    }
+
+    fn start_builtin_project(&mut self, project: Project) {
         self.leave_project();
         let s = &mut self.state;
         *s.session.project = project;
@@ -3923,17 +3781,7 @@ impl App {
         s.pattern = 1;
         // FL's default template is saved in pattern mode.
         s.song_mode = false;
-<<<<<<< HEAD
         crate::harmony::restore(s);
-||||||| 1e1823b5
-        s.piano.reset();crate::harmony::restore(s);
-        s.playlist.reset();
-=======
-        s.piano.reset();crate::harmony::restore(s);
-        s.playlist.reset();
-        s.mixer.slot_appearance.clear();
-        s.mixer.section_motion.clear();
->>>>>>> ml-new
         crate::playlist_controls::load_references(s);
         s.session.control.event(&crate::control::By::User, "opened", "New project", Vec::new());
         crate::playlist::load_view(s);
@@ -3961,16 +3809,8 @@ impl App {
         self.file_dialog(dlg);
     }
 
-<<<<<<< HEAD
     /// FILE > Save new version (Ctrl+N): saves next to the project as "name_2.lemon", "name_3.lemon", ... (the first
     /// free number; an FLP's versions too), which becomes the project's file. A project without a file asks for a name.
-||||||| 1e1823b5
-    /// FILE > Save new version (Ctrl+N): saves next to the project as "name_2.flp", "name_3.flp", ... (the first free
-    /// number), which becomes the project's file. A project without a file asks for a name.
-=======
-    /// FILE > Save new version (Ctrl+N): saves next to the project as "name_2.mls", "name_3.mls", ... (the first free
-    /// number), which becomes the project's file. A project without a file asks for a name.
->>>>>>> ml-new
     fn save_new_version(&mut self) {
         let Some(path) = self.state.session.path.clone() else { return self.save(true) };
         let stem = path.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
@@ -3979,16 +3819,9 @@ impl App {
             _ => (stem.clone(), 1),
         };
         let dir = path.parent().map(PathBuf::from).unwrap_or_default();
-<<<<<<< HEAD
         let ext = crate::project_files::EXT;
-        let target = (n + 1..).map(|k| dir.join(format!("{base}_{k}.{ext}"))).find(|p| !p.exists()).expect("a free name");
-||||||| 1e1823b5
-        let target = (n + 1..).map(|k| dir.join(format!("{base}_{k}.lmn"))).find(|p| !p.exists()).expect("a free name");
-=======
-        use crate::project_files::{existing_project_path, NATIVE_EXTENSION};
-        let target = (n + 1..).map(|k| dir.join(format!("{base}_{k}.{NATIVE_EXTENSION}")))
-            .find(|path| existing_project_path(path).is_none()).expect("a free name");
->>>>>>> ml-new
+        let target = (n + 1..).map(|k| dir.join(format!("{base}_{k}.{ext}")))
+            .find(|path| crate::project_files::existing_project_path(path).is_none()).expect("a free name");
         self.save_to(target);
     }
 
@@ -4461,27 +4294,11 @@ impl App {
                 }}
             }
         }
-<<<<<<< HEAD
-        if pending.is_some() && self.state.session.pending_plugin.is_none() {
-            if let Some((row,_,path))=self.state.browser_plugin_sample.take() {
-                if self.state.session.hosted_rows.contains(&row) {
-                    let ok=self.editors.browser_sample_to_plugin(&mut self.state.session.plugins,row,&path);
-                    self.state.message=Some(if ok {"Sample sent to plugin".into()} else {"The plugin did not accept this sample".into()});
-                }
-            }
-||||||| 1e1823b5
-        if pending.is_some() && self.state.pending_plugin.is_none() {
-            if let Some((row,_,path))=self.state.browser_plugin_sample.take() {
-                if self.state.hosted_rows.contains(&row) {
-                    let ok=self.plugins.browser_sample_to_plugin(row,&path);
-                    self.state.message=Some(if ok {"Sample sent to plugin".into()} else {"The plugin did not accept this sample".into()});
-                }
-            }
-=======
-        if let Some((row, _, path)) = browser_sample.filter(|(row, _, _)| self.state.hosted_rows.contains(row)) {
-            let ok = self.plugins.browser_sample_to_plugin(row, &path);
+        if let Some((row, _, path)) = browser_sample.filter(|(row, _, _)| self.state.session.hosted_rows.contains(row)) {
+            let ok = self.editors.browser_sample_to_plugin(&mut self.state.session.plugins, row, &path);
             self.state.message = Some(if ok { "Sample sent to plugin".into() } else { "The plugin did not accept this sample".into() });
->>>>>>> ml-new
+        }
+        crate::ara::sync_song_key(self);
         }
         crate::ara::sync_song_key(self);
         crate::ml_patch::tick(self);
@@ -4624,7 +4441,7 @@ impl App {
                         let items = crate::midi_routing::menu(&self.state,row,output);
                         if !items.is_empty() {
                             self.state.playlist.popup = Some(crate::playlist::Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() });
-                            self.popup_lift = self.plugins.window_of(row).and_then(|(_, detached)| detached.then_some(row));
+                            self.popup_lift = self.editors.window_of(row).and_then(|(_, detached)| detached.then_some(row));
                             self.invalidate();
                         }
                         continue;
@@ -4636,7 +4453,7 @@ impl App {
                             items.insert(0,crate::playlist::PItem::sub(if output{"MIDI to"}else{"MIDI from"},crate::midi_routing::menu(&self.state,row,output)));
                         }
                         self.state.playlist.popup = Some(crate::playlist::Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() });
-                        self.popup_lift = self.plugins.window_of(row).and_then(|(_, detached)| detached.then_some(row));
+                        self.popup_lift = self.editors.window_of(row).and_then(|(_, detached)| detached.then_some(row));
                         self.invalidate();
                         continue;
                     }
@@ -4666,27 +4483,9 @@ impl App {
                         continue;
                     }
                     Request::SidechainMenu(row,x,y)=>{
-<<<<<<< HEAD
-                        let Some((track,slot))=crate::plugins::fx_of(row) else{continue};
-                        let (x,y)=self.screen_to_canvas(x,y);
-                        let mut items=crate::mixer::sidechain_items(&self.state,track,slot);
-                        if items.len()==1 {items.push(crate::playlist::PItem::head("Route a source track to this insert first"));}
-                        self.state.playlist.popup=Some(crate::playlist::Popup{x,y,items,sub:None,scroll:[0;2],cascade:Vec::new()});
-                        self.popup_lift=self.editors.window_of(row).and_then(|(_,detached)|detached.then_some(row));
-                        self.invalidate();continue;
-||||||| 1e1823b5
-                        let Some((track,slot))=crate::plugins::fx_of(row) else{continue};
-                        let (x,y)=self.screen_to_canvas(x,y);
-                        let mut items=crate::mixer::sidechain_items(&self.state,track,slot);
-                        if items.len()==1 {items.push(crate::playlist::PItem::head("Route a source track to this insert first"));}
-                        self.state.playlist.popup=Some(crate::playlist::Popup{x,y,items,sub:None,scroll:[0;2],cascade:Vec::new()});
-                        self.popup_lift=self.plugins.window_of(row).and_then(|(_,detached)|detached.then_some(row));
-                        self.invalidate();continue;
-=======
                         let at = self.screen_to_canvas(x, y);
                         self.open_plugin_sidechain_menu(row, at);
                         continue;
->>>>>>> ml-new
                     }
                     Request::ExportMp4(row, x, y) => {
                         #[cfg(windows)]
@@ -6662,30 +6461,6 @@ impl App {
                 }
             }
         }
-<<<<<<< HEAD
-        let meters = crate::mixer::feed_meters(&mut self.state, &peaks, vu.as_deref());
-        if !meters.is_empty() && (self.state.shown(Win::Mixer) || crate::attached_mixer::width(&self.state)>0. || (self.state.studio && self.state.shown(Win::Playlist))) {
-            let rects: Vec<_> = self.live.iter().filter_map(|&(kind, rect)| match kind {
-                Live::Meter(track) if meters.binary_search(&track).is_ok() => Some(rect),
-                _ => None,
-            }).collect();
-            for rect in rects {
-                self.damage_rect(rect);
-            }
-        }
-||||||| 1e1823b5
-        let meters = crate::mixer::feed_meters(&mut self.state, &peaks, vu.as_deref());
-        if !meters.is_empty() && (self.state.shown(Win::Mixer) || crate::attached_mixer::width(&self.state)>0.) {
-            let rects: Vec<_> = self.live.iter().filter_map(|&(kind, rect)| match kind {
-                Live::Meter(track) if meters.binary_search(&track).is_ok() => Some(rect),
-                _ => None,
-            }).collect();
-            for rect in rects {
-                self.damage_rect(rect);
-            }
-        }
-=======
->>>>>>> ml-new
         // Audio clips follow their channel's stretch, pitch and the tempo (ui/playlist.md §9c). The lengths are worked
         // out, not edited: the saved copy gets them too, so a fit alone (an opened FL project) is not an unsaved change.
         if let Some(fits) = crate::playlist::audio_fits(&self.state) {
@@ -6723,27 +6498,13 @@ impl App {
         }
         if self.state.piano.dirty && !defer_brush && crate::clip_effects::prepare_existing(self).is_ok() {
             self.state.piano.dirty = false;
-<<<<<<< HEAD
-            // An edit in the interface (a command's change is its event already; an undo or redo is one too).
-            let s = &mut self.state;
-            if s.session.control.changed_since_seen(&s.session.project, s.tempo) {
-                s.session.control.event(&crate::control::By::User, "edit", "", Vec::new());
-            }
-            // Also while Play is still starting (not `playing` yet); ignored when stopped.
-            {
-                self.update_transport_project();
-            }
-||||||| 1e1823b5
-            // Also while Play is still starting (not `playing` yet); ignored when stopped.
-            {
-                self.update_transport_project();
-            }
-=======
+            self.note_edit();
             self.state.mixer.level_edits.clear();
+            // Also while Play is still starting (not `playing` yet); ignored when stopped.
             self.update_transport_project();
         } else if !self.state.piano.dirty && !self.state.mixer.level_edits.is_empty() {
+            self.note_edit();
             self.send_mixer_levels();
->>>>>>> ml-new
         }
         crate::strip_silence::poll(self);
         crate::playlist::transients::poll(self);
@@ -6775,10 +6536,20 @@ impl App {
             tick: self.shown.tick,
             visual_tick: self.shown.visual_tick.unwrap_or(self.shown.tick),
             song: self.shown.song,
+            rack_play_step: self.rack_play_step,
             tempo: self.shown.tempo.unwrap_or(self.state.tempo),
             peaks: self.transport.peaks(),
             sounding: self.shown.sounding.clone(),
             song_pos_drag: matches!(self.drag, Some(Drag::SongPos { .. })),
+            clip_adjustment: match self.drag {
+                Some(Drag::Pl(crate::playlist::PlDrag::Fade { clip, out, .. })) => {
+                    Some(crate::playlist::ClipAdjustment::Fade { clip, out })
+                }
+                Some(Drag::Pl(crate::playlist::PlDrag::Gain { clip, .. })) => {
+                    Some(crate::playlist::ClipAdjustment::Gain(clip))
+                }
+                _ => None,
+            },
             active_knob: match self.drag {Some(Drag::Knob{id,..})=>Some(id),_=>None},
             rack_drag: match &self.drag {
                 Some(Drag::RackRows(drag)) => drag.overlay(&self.state, self.mouse),
@@ -7194,64 +6965,6 @@ impl App {
             crate::help::paint_detached(&mut ui, &self.state);
             return;
         }
-<<<<<<< HEAD
-||||||| 1e1823b5
-        let info = views::FrameInfo {
-            title,
-            hint: self.hint.clone(),
-            playing: self.shown.playing,
-            paused: self.shown.paused,
-            tick: self.shown.tick,
-            visual_tick: self.shown.visual_tick.unwrap_or(self.shown.tick),
-            song: self.shown.song,
-            tempo: self.shown.tempo.unwrap_or(self.state.tempo),
-            peaks: self.transport.peaks(),
-            sounding: self.shown.sounding.clone(),
-            song_pos_drag: matches!(self.drag, Some(Drag::SongPos { .. })),
-            active_knob: match self.drag {Some(Drag::Knob{id,..})=>Some(id),_=>None},
-            rack_drag: match &self.drag {
-                Some(Drag::RackRows(drag)) => drag.overlay(&self.state, self.mouse),
-                _ => None,
-            },
-            bar_drag: match self.drag {
-                Some(Drag::Bar(d)) => Some(d),
-                _ => None,
-            },
-        };
-=======
-        let info = views::FrameInfo {
-            title,
-            hint: self.hint.clone(),
-            playing: self.shown.playing,
-            paused: self.shown.paused,
-            tick: self.shown.tick,
-            visual_tick: self.shown.visual_tick.unwrap_or(self.shown.tick),
-            song: self.shown.song,
-            rack_play_step: self.rack_play_step,
-            tempo: self.shown.tempo.unwrap_or(self.state.tempo),
-            peaks: self.transport.peaks(),
-            sounding: self.shown.sounding.clone(),
-            song_pos_drag: matches!(self.drag, Some(Drag::SongPos { .. })),
-            clip_adjustment: match self.drag {
-                Some(Drag::Pl(crate::playlist::PlDrag::Fade { clip, out, .. })) => {
-                    Some(crate::playlist::ClipAdjustment::Fade { clip, out })
-                }
-                Some(Drag::Pl(crate::playlist::PlDrag::Gain { clip, .. })) => {
-                    Some(crate::playlist::ClipAdjustment::Gain(clip))
-                }
-                _ => None,
-            },
-            active_knob: ui.active_knob,
-            rack_drag: match &self.drag {
-                Some(Drag::RackRows(drag)) => drag.overlay(&self.state, self.mouse),
-                _ => None,
-            },
-            bar_drag: match self.drag {
-                Some(Drag::Bar(d)) => Some(d),
-                _ => None,
-            },
-        };
->>>>>>> ml-new
         let overlays = views::paint(&mut ui, &self.state, &info);
         if let Some(Drag::MixerEffect { track, slot, win, started: true, .. }) = self.drag
             && self.state.selected_mixer == track
@@ -7486,13 +7199,7 @@ impl App {
         // A drop accepts an Info box or a browser folder cell being edited, as a click does.
         crate::project_info::accept_info(&mut self.state);
         crate::search_folders::commit(&mut self.state);
-<<<<<<< HEAD
-        if ext == "lmn" || crate::project_files::is_project(&path) || ext == "zip" {
-||||||| 1e1823b5
-        if ext == "lmn" || ext == "flp" || ext == "zip" {
-=======
-        if crate::project_files::is_project_path(&path) || crate::project_files::is_exchange_project_path(&path) || ext == "zip" {
->>>>>>> ml-new
+        if crate::project_files::is_project(&path) || crate::project_files::is_exchange_project_path(&path) || ext == "zip" {
             return self.ask_discard("opening another project", crate::dialog::Next::Open(path));
         }
         // Respect the drop destination: a piano-roll drop imports into its current
@@ -8576,16 +8283,6 @@ impl App {
                 return;
             }
             SAct::Button(crate::workspace_visibility::RESET) => {
-<<<<<<< HEAD
-                let rack_was_compact = !crate::rack::show_steps();
-                crate::workspace_visibility::reset();
-                self.state.plugdb.rebuild(&self.state.session.plugins);
-||||||| 1e1823b5
-                let rack_was_compact = !crate::rack::show_steps();
-                crate::workspace_visibility::reset();
-                self.state.plugdb.rebuild(&self.plugins);
-=======
->>>>>>> ml-new
                 st.visibility_search.set("");
                 st.scroll = 0.0;
                 let rack_was_compact = !crate::rack::show_steps();
@@ -8807,10 +8504,10 @@ impl App {
                 os_native::set_prefer_native(on);
                 let n = self.swap_builtin_overrides();
                 self.state.message = Some(match (on, n) {
-                    (true, 0) => "Opened projects play their own native plugins, not the ML Studio recreations".into(),
-                    (true, n) => format!("Opened projects play their own native plugins: {n} channels / slots switched from the ML Studio recreations"),
-                    (false, 0) => "ML Studio recreations play their projects' plugins again".into(),
-                    (false, n) => format!("ML Studio recreations play their projects' plugins again: {n} channels / slots switched back"),
+                    (true, 0) => "Opened projects play their own native plugins, not AQUILA's recreations".into(),
+                    (true, n) => format!("Opened projects play their own native plugins: {n} channels / slots switched from AQUILA's recreations"),
+                    (false, 0) => "AQUILA's recreations play their projects' plugins again".into(),
+                    (false, n) => format!("AQUILA's recreations play their projects' plugins again: {n} channels / slots switched back"),
                 });
             }
             // The plugin manager (spec: ui/plugin-manager.md §2).
@@ -9014,7 +8711,8 @@ impl App {
         let vu = vu_fresh.then_some(self.mixer_vu.as_slice());
         let (meters, console, tame) = crate::mixer::feed_meters(&mut self.state, &self.mixer_feedback, vu, now);
         if (!meters.is_empty() || !console.is_empty() || !tame.is_empty())
-            && (self.state.shown(Win::Mixer) || crate::attached_mixer::width(&self.state) > 0.)
+            && (self.state.shown(Win::Mixer) || crate::attached_mixer::width(&self.state) > 0.
+                || (self.state.studio && self.state.shown(Win::Playlist)))
         {
             let rects: Vec<_> = self.live.iter().filter_map(|&(kind, rect)| match kind {
                 Live::Meter(track) if meters.binary_search(&track).is_ok() => Some(rect),
@@ -9089,6 +8787,14 @@ impl App {
             && !self.state.mixer.level_edits.is_empty() && self.transport.can_update_mixer_levels()
         {
             self.send_mixer_levels();
+        }
+    }
+
+    /// An edit in the interface (a command's change is its event already; an undo or redo is one too).
+    fn note_edit(&mut self) {
+        let s = &mut self.state;
+        if s.session.control.changed_since_seen(&s.session.project, s.tempo) {
+            s.session.control.event(&crate::control::By::User, "edit", "", Vec::new());
         }
     }
 
@@ -9804,23 +9510,11 @@ impl App {
                     })).collect();
                     for r in rects { self.damage_rect(r); }
                     self.damage_band(HINT_RECT);
-<<<<<<< HEAD
                     self.damage_track_levels();
                     if self.state.studio {
                         // A strip writes its fader's level above it.
                         for &(t,_) in &group {self.damage_live(Live::Meter(t));}
                     }
-                    if crate::attached_mixer::active(&self.state){
-                        let rects:Vec<_>=self.hits.iter().filter(|h|matches!(h.action,Action::Fader(n) if group.iter().any(|(t,_)|*t==n))).map(|h|h.rect.outset(20.)).collect();
-                        for r in rects{self.damage_rect(r);}
-                    }
-||||||| 1e1823b5
-                    if crate::attached_mixer::active(&self.state){
-                        let rects:Vec<_>=self.hits.iter().filter(|h|matches!(h.action,Action::Fader(n) if group.iter().any(|(t,_)|*t==n))).map(|h|h.rect.outset(20.)).collect();
-                        for r in rects{self.damage_rect(r);}
-                    }
-=======
->>>>>>> ml-new
                 }
                 Drag::TrackLevel { x0, v0, width, faders, knobs } => {
                     let delta = f64::from((x - x0) / width.max(1.0) * if self.shift { 0.1 } else { 1.0 });
@@ -10709,7 +10403,6 @@ impl App {
             self.drag = Some(Drag::ChannelRoute { row, origin: self.mouse, started: false, popup_item: Some(index) });
             return;
         }
-<<<<<<< HEAD
         // A button that acts on its release brings its window to the front then too: raised at the press, the window
         // showed in front of what the button was about to change for as long as the button was held (the channel
         // name button over an open plugin window hid it only after the rack had come over it).
@@ -10719,17 +10412,12 @@ impl App {
             self.raise_at = None;
             self.raise_under_mouse();
         }
-||||||| 1e1823b5
-        self.raise_under_mouse();
-=======
-        self.raise_under_mouse();
         if action.as_ref().is_some_and(inline_audio_surface)
             && let Some(grid) = self.pl_grid
             && crate::playlist::press_clip_preview(self, grid, false)
         {
             return;
         }
->>>>>>> ml-new
         if !self.alt && !self.ctrl && !self.shift && crate::prefs::check(&crate::prefs::DOUBLE_CLICK_RESET)
             && let Some(control @ (crate::knobs::Control::Knob(_) | crate::knobs::Control::Fader(_))) =
                 action.as_ref().and_then(crate::knobs::Control::of)
@@ -11518,10 +11206,6 @@ impl App {
             self.playlist_act(&Action::PlaylistArea, true);
             return;
         }
-<<<<<<< HEAD
-||||||| 1e1823b5
-        if action == Some(Action::Donate) { crate::donate::prompt(self); return; }
-=======
         if self.state.playlist.popup.is_none()
             && action.as_ref().is_some_and(inline_audio_surface)
             && let Some(grid) = self.pl_grid
@@ -11530,8 +11214,6 @@ impl App {
             return;
         }
         if crate::editor_toolbar::context(self) { return; }
-        if action == Some(Action::Donate) { crate::donate::prompt(self); return; }
->>>>>>> ml-new
         if action == Some(Action::PianoVerticalZoom) {
             self.set_rows(Scroll::PianoY, views::piano::ROW);
             self.damage_piano();
@@ -13543,21 +13225,11 @@ impl App {
             return Some(Win::Playlist);
         }
         if matches!(area, Some(Action::PatternNext)) {
-<<<<<<< HEAD
             // Whole notches only (issue #484): a high-resolution wheel's quarter notches add up.
             let d = self.notch(area.as_ref(), dy + dx);
             if d != 0 {
-                let n = (i32::from(self.state.pattern.max(1)) + d).clamp(1, i32::from(crate::patterns::MAX)) as u16;
-                crate::patterns::select(&mut self.state, n);
+                crate::patterns::step(&mut self.state, d);
             }
-||||||| 1e1823b5
-            let d = if dy + dx > 0.0 { 1 } else { -1 };
-            let n = (i32::from(self.state.pattern.max(1)) + d).clamp(1, i32::from(crate::patterns::MAX)) as u16;
-            crate::patterns::select(&mut self.state, n);
-=======
-            let d = if dy + dx > 0.0 { 1 } else { -1 };
-            crate::patterns::step(&mut self.state, d);
->>>>>>> ml-new
             return None;
         }
         if let Some(Action::Scrollbar(t)) = area {
@@ -13622,27 +13294,19 @@ impl App {
             if id == crate::knobs::KnobId::MasterPitch {
                 v = (v * 24.0).round() / 24.0; // wheel steps from the nearest semitone
             }
-<<<<<<< HEAD
             let notch=if ctrl {if let crate::knobs::KnobId::ChanPitch(r)=id {1200. / (200. * self.state.session.project.channels[r].misc.pitch_range.max(1) as f32)}else{id.notch()}}else{id.notch()};
-            let v = v + n as f32 * notch;
-||||||| 1e1823b5
-            let notch=if ctrl {if let crate::knobs::KnobId::ChanPitch(r)=id {1200. / (200. * self.state.project.channels[r].misc.pitch_range.max(1) as f32)}else{id.notch()}}else{id.notch()};
-            let v = v + dy.signum() * notch * if dy == 0.0 { 0.0 } else { 1.0 };
-=======
-            let notch=if ctrl {if let crate::knobs::KnobId::ChanPitch(r)=id {1200. / (200. * self.state.project.channels[r].misc.pitch_range.max(1) as f32)}else{id.notch()}}else{id.notch()};
+            // Whole notches (above), each as long as the wheel speed setting makes it.
+            let turned = n as f32 * crate::prefs::control_wheel();
             let delta = if id == crate::knobs::KnobId::MasterPitch {
                 // Keep the established semitone targets at slower wheel speeds by
                 // accumulating substeps instead of rounding away small events.
-                self.pitch_wheel_steps += dy * crate::prefs::control_wheel();
+                self.pitch_wheel_steps += turned;
                 let steps = self.pitch_wheel_steps.trunc();
                 self.pitch_wheel_steps -= steps;
                 if steps == 0.0 { return None; }
                 steps
-            } else {
-                dy * crate::prefs::control_wheel()
-            };
+            } else { turned };
             let v = v + delta * notch;
->>>>>>> ml-new
             if v.clamp(0.0, 1.0) != self.state.knob(id) {
                 crate::rack_controls::snapshot(&mut self.state, id, true);
             }
@@ -13692,20 +13356,8 @@ impl App {
             self.smart_begin_host(&Action::Fader(t));
             let (group, _) = self.pointer_faders(t, false);
             let s = &mut self.state;
-<<<<<<< HEAD
-            crate::mixer::track(s,t)?;
-            let v0=s.displayed_volume(t);
-            let group=crate::mixer::fader_group(s,t);
-            let delta=(v0+f64::from(n)*views::mixer::FADER_NOTCH).clamp(0.,1.)-v0;
-||||||| 1e1823b5
-            crate::mixer::track(s,t)?;
-            let v0=s.displayed_volume(t);
-            let group=crate::mixer::fader_group(s,t);
-            let delta=(v0+f64::from(dy.signum())*views::mixer::FADER_NOTCH).clamp(0.,1.)-v0;
-=======
-            let &(_, v0) = group.iter().find(|(n, _)| *n == t)?;
-            let delta=(v0+f64::from(dy)*views::mixer::FADER_NOTCH*f64::from(crate::prefs::control_wheel())).clamp(0.,1.)-v0;
->>>>>>> ml-new
+            let &(_, v0) = group.iter().find(|(track, _)| *track == t)?;
+            let delta=(v0+f64::from(n)*views::mixer::FADER_NOTCH*f64::from(crate::prefs::control_wheel())).clamp(0.,1.)-v0;
             if delta!=0.0 {
                 if let [(track, _)] = group.as_slice() {
                     crate::history::fader(s, *track, true);
@@ -14184,25 +13836,7 @@ impl App {
         {
             return self.act(Action::MenuItem(0, views::menus::RECENT_PICK + n));
         }
-<<<<<<< HEAD
-        if self.plugin_find_key(&crate::winit_keys::key(key), ctrl) {
-            return;
-        }
-        if self.state.perf.finding && self.perf_key(key, ctrl) {
-            return;
-        }
-        if crate::patterns::key_mod(&mut self.state, key, ctrl, self.shift) {
-||||||| 1e1823b5
-        if self.plugin_find_key(key, ctrl) {
-            return;
-        }
-        if self.state.perf.finding && self.perf_key(key, ctrl) {
-            return;
-        }
-        if crate::patterns::key_mod(&mut self.state, key, ctrl, self.shift) {
-=======
         if crate::patterns::key_mod(&mut self.state, key, ctrl, alt, self.shift) {
->>>>>>> ml-new
             self.rack_pending();
             return;
         }
@@ -14604,32 +14238,9 @@ impl App {
     /// skips the normal shortcut handling. Spec: ui/typing-keyboard.md.
     pub fn typing_key(&mut self, code: KeyCode, pressed: bool, ctrl: bool, alt: bool) -> bool {
         if pressed && (crate::help::is_open(&self.state) || (self.state.settings.open && self.state.settings.tab == views::settings::CONTROLS)) { return false; }
-<<<<<<< HEAD
-        if pressed && (self.state.plugin_picker.open || self.state.playlist.popup.is_some()) { return false; }
-        // A playlist text box (track / marker name, point value) takes the letters.
-        if pressed && (self.modal_open() || self.state.playlist.edit.is_some() || self.state.plugdb.finding || self.state.pat_ui.name_box.is_some() || self.state.pat_ui.confirm || self.browser_takes_typing() || self.state.perf.finding || crate::plugin_palette::has_keys(&self.state)) {
-            return false;
-        }
-        // So does a box of the settings window's Info page, and a browser folder cell.
-        let settings = &self.state.settings;
-        let visibility_search = settings.open && settings.tab == views::settings::VISIBILITY && settings.visibility_search_focused;
-        let menu_name = settings.open && settings.tab == views::settings::MENUS && settings.menu_editor.name_focused;
-        if pressed && (self.info_editing() || self.folder_cell_editing() || self.name_editing() || visibility_search || menu_name || self.theme_editor_focused()) {
-||||||| 1e1823b5
-        if pressed && (self.state.plugin_picker.open || self.state.playlist.popup.is_some()) { return false; }
-        // A playlist text box (track / marker name, point value) takes the letters.
-        if pressed && (self.modal_open() || self.state.playlist.edit.is_some() || self.state.plugdb.finding || self.state.pat_ui.name_box.is_some() || self.state.pat_ui.confirm || self.browser_takes_typing() || self.state.perf.finding) {
-            return false;
-        }
-        // So does a box of the settings window's Info page, and a browser folder cell.
-        let settings = &self.state.settings;
-        let visibility_search = settings.open && settings.tab == views::settings::VISIBILITY && settings.visibility_search_focused;
-        let menu_name = settings.open && settings.tab == views::settings::MENUS && settings.menu_editor.name_focused;
-        if pressed && (self.info_editing() || self.folder_cell_editing() || self.name_editing() || visibility_search || menu_name || self.theme_editor_focused()) {
-=======
+        // A text box (a track's or marker's name, a search, a settings box, a dialog) and an open popup take the letters.
         if pressed && (self.text_input_focused() || self.state.playlist.popup.is_some()
-            || self.state.pat_ui.confirm || self.browser_takes_typing()) {
->>>>>>> ml-new
+            || self.state.pat_ui.confirm || self.browser_takes_typing() || crate::plugin_palette::has_keys(&self.state)) {
             return false;
         }
         if !pressed {
@@ -14888,9 +14499,16 @@ impl App {
         }){return;}
         self.state.piano.event_focus = matches!(a, Action::PianoVelocity);
         let tool = self.state.piano.tool;
-<<<<<<< HEAD
-        // A double-click on a note opens its Note properties (spec: ui/piano-note-properties.md §1).
-        let counts = matches!(tool,Tool::Draw|Tool::Paint|Tool::Select) && !self.ctrl && !self.alt && !self.shift;
+        let edge = if let Action::PianoNote(i) = *a {
+            piano::notes(&self.state).get(i).and_then(|note| {
+                let start_visible = g.source_window.is_none_or(|(start, _)| note.position as f32 >= start);
+                note_resize_edge(g.note_rect(note)?, x, start_visible)
+            })
+        } else { None };
+        // A double-click on a note opens its Note properties (spec: ui/piano-note-properties.md §1); a press on the enabled
+        // left handle begins a resize, even after a recent click on the same note.
+        let counts = matches!(tool,Tool::Draw|Tool::Paint|Tool::Select) && !self.ctrl && !self.alt && !self.shift
+            && !(edge == Some(NoteResizeEdge::Start) && tool != Tool::Select);
         if let Action::PianoNote(i) = *a {
             if crate::note_props::double_click(&mut self.state, i, counts) {
                 self.open_note_props(i);
@@ -14911,28 +14529,6 @@ impl App {
             }
         }
         let select_grabs = tool == Tool::Select && !self.ctrl && !self.shift && matches!(a, Action::PianoNote(_));
-||||||| 1e1823b5
-        if matches!(tool,Tool::Draw|Tool::Paint|Tool::Select) && !self.ctrl && !self.alt && !self.shift {
-            if let Action::PianoNote(i)=*a {
-                if crate::piano_note_properties::double_click(self,i){return;}
-            }else{self.state.piano.properties_click=None;}
-        }else{self.state.piano.properties_click=None;}
-=======
-        let edge = if let Action::PianoNote(i) = *a {
-            piano::notes(&self.state).get(i).and_then(|note| {
-                let start_visible = g.source_window.is_none_or(|(start, _)| note.position as f32 >= start);
-                note_resize_edge(g.note_rect(note)?, x, start_visible)
-            })
-        } else { None };
-        // A press on the enabled left handle begins a resize, even after a recent click on the same note.
-        if matches!(tool,Tool::Draw|Tool::Paint|Tool::Select) && !self.ctrl && !self.alt && !self.shift
-            && !(edge == Some(NoteResizeEdge::Start) && tool != Tool::Select)
-        {
-            if let Action::PianoNote(i)=*a {
-                if crate::piano_note_properties::double_click(self,i){return;}
-            }else{self.state.piano.properties_click=None;}
-        }else{self.state.piano.properties_click=None;}
->>>>>>> ml-new
         // Ctrl temporarily selects with any note tool, without editing or auditioning notes.
         if (self.ctrl || tool == Tool::Select) && !select_grabs && matches!(a, Action::PianoGrid | Action::PianoNote(_)) {
             let s = &mut self.state;
@@ -15317,24 +14913,10 @@ impl App {
             }
             Action::PlPickResize => {}
             Action::PlPick(src) => {
-<<<<<<< HEAD
-                pl::pick_source(&mut self.state, src);
-||||||| 1e1823b5
-                self.state.playlist.source = Some(src);
-                self.state.playlist.audio_template = None;
-                if let os_model::ClipSource::Pattern(n) = src {
-                    self.state.pattern = n;
-                }
-=======
                 if matches!(src,os_model::ClipSource::Pattern(_)) {
                     self.state.playlist.rename_focus=crate::playlist::RenameFocus::Pattern;
                 }
-                self.state.playlist.source = Some(src);
-                self.state.playlist.placement_template = None;
-                if let os_model::ClipSource::Pattern(n) = src {
-                    self.state.pattern = n;
-                }
->>>>>>> ml-new
+                pl::pick_source(&mut self.state, src);
                 if right {
                     let (x, y) = self.mouse;
                     let mut popup = match src {
@@ -15448,21 +15030,11 @@ impl App {
             if crate::updates::ready() {
                 if self.transport.playing() || self.audio_rec.is_some() { self.state.message = Some("Stop playback or recording before restarting to update.".into()); self.invalidate(); return; }
                 self.ask_discard("restarting to update", crate::dialog::Next::Update);
-<<<<<<< HEAD
             } else {
                 crate::updates::request();
                 let message = match crate::donate::open_url(crate::updates::RELEASES) { Ok(()) => crate::updates::display().1, Err(error) => error };
                 self.state.message = Some(message); self.invalidate();
             }
-||||||| 1e1823b5
-            } else { crate::updates::request(); self.state.message = Some(crate::updates::display().1); self.invalidate(); }
-=======
-            } else if let Some(help) = crate::updates::connection_help() {
-                self.show_msg(help);
-            } else {
-                self.request_program_update();
-            }
->>>>>>> ml-new
             return;
         }
         if let Action::Visual(command) = a { crate::visual_scenes::run(self, command); return; }
@@ -16830,21 +16402,7 @@ impl App {
                 let at = self.mouse;
                 self.open_plugin_palette(crate::plugin_menu::Target::All, at, None);
             }
-<<<<<<< HEAD
             MenuCmd::Pattern(cmd) => {
-||||||| 1e1823b5
-            (PATTERNS, i) if i >= PATTERN_PICK => crate::patterns::select(&mut self.state, (i - PATTERN_PICK) as u16),
-            (0, i) if i >= RECENT_PICK => self.open_recent(i - RECENT_PICK),
-            (PATTERNS, i) if item_at(PATTERNS, i).and_then(|it| crate::patterns::Cmd::from_label(it.label)).is_some() => {
-                let cmd = item_at(PATTERNS, i).and_then(|it| crate::patterns::Cmd::from_label(it.label)).expect("checked");
-=======
-            (PATTERNS, i) if i >= PATTERN_PICK => crate::patterns::select(&mut self.state, (i - PATTERN_PICK) as u16),
-            (0, i) if (views::menus::RECENT_DRAFT..views::menus::RECENT_DRAFT + crate::recent::DRAFT_COUNT).contains(&i) =>
-                self.open_recent_draft(i - views::menus::RECENT_DRAFT),
-            (0, i) if i >= RECENT_PICK => self.open_recent(i - RECENT_PICK),
-            (PATTERNS, i) if item_at(PATTERNS, i).and_then(|it| crate::patterns::Cmd::from_label(it.label)).is_some() => {
-                let cmd = item_at(PATTERNS, i).and_then(|it| crate::patterns::Cmd::from_label(it.label)).expect("checked");
->>>>>>> ml-new
                 if let Some(m) = self.pattern_cmd(cmd) {
                     self.state.message = Some(m);
                 }
@@ -16864,8 +16422,13 @@ impl App {
                     self.state.message = Some(m);
                 }
             }
-<<<<<<< HEAD
             MenuCmd::Record(o) => self.toggle_record_option(o),
+            MenuCmd::AudioMode(mode) => {
+                if let Some(message) = self.rec_cmd(crate::record::RecCmd::AudioMode(mode)) {
+                    self.state.message = Some(message);
+                }
+            }
+            MenuCmd::RecentDraft(i) => self.open_recent_draft(i),
             MenuCmd::Autoscroll => self.toggle_autoscroll(),
             MenuCmd::Groups => self.toggle_groups(),
             MenuCmd::StepEdit => self.toggle_step_edit(),
@@ -16873,32 +16436,6 @@ impl App {
             MenuCmd::Midi(sw) => self.toggle_midi_switch(sw),
             MenuCmd::Params(entry) => {
                 if let Some(msg) = self.params_menu(entry) {
-||||||| 1e1823b5
-            (m, i) if let Some(o) = item_at(m, i).and_then(|it| views::menus::record_option(it.label)) => self.toggle_record_option(o),
-            (m, i) if item_at(m, i).is_some_and(|it| it.label == views::menus::AUTOSCROLL_LABEL) => self.toggle_autoscroll(),
-            (m, i) if item_at(m, i).is_some_and(|it| it.label == views::menus::GROUPS_LABEL) => self.toggle_groups(),
-            (m, i) if item_at(m, i).is_some_and(|it| it.label == views::menus::STEP_EDIT_LABEL) => self.toggle_step_edit(),
-            (m, i) if item_at(m, i).is_some_and(|it| it.label == views::menus::MULTILINK_LABEL) => self.toggle_multilink(),
-            (m, i) if let Some(sw) = item_at(m, i).and_then(|it| crate::midi_cfg::Switch::from_label(it.label)) => self.toggle_midi_switch(sw),
-            (m, i) if item_at(m, i).is_some_and(|it| crate::params::menu_handles(it.label)) => {
-                let label = item_at(m, i).map_or("", |it| it.label);
-                if let Some(msg) = self.params_menu(label) {
-=======
-            (m, i) if let Some(o) = item_at(m, i).and_then(|it| views::menus::record_option(it.label)) => self.toggle_record_option(o),
-            (OPTIONS_MENU, i) if let Some(mode) = item_at(OPTIONS_MENU, i).and_then(|it| crate::record::AudioMode::from_label(it.label)) => {
-                if let Some(message) = self.rec_cmd(crate::record::RecCmd::AudioMode(mode)) {
-                    self.state.message = Some(message);
-                }
-            }
-            (m, i) if item_at(m, i).is_some_and(|it| it.label == views::menus::AUTOSCROLL_LABEL) => self.toggle_autoscroll(),
-            (m, i) if item_at(m, i).is_some_and(|it| it.label == views::menus::GROUPS_LABEL) => self.toggle_groups(),
-            (m, i) if item_at(m, i).is_some_and(|it| it.label == views::menus::STEP_EDIT_LABEL) => self.toggle_step_edit(),
-            (m, i) if item_at(m, i).is_some_and(|it| it.label == views::menus::MULTILINK_LABEL) => self.toggle_multilink(),
-            (m, i) if let Some(sw) = item_at(m, i).and_then(|it| crate::midi_cfg::Switch::from_label(it.label)) => self.toggle_midi_switch(sw),
-            (m, i) if item_at(m, i).is_some_and(|it| crate::params::menu_handles(it.label)) => {
-                let label = item_at(m, i).map_or("", |it| it.label);
-                if let Some(msg) = self.params_menu(label) {
->>>>>>> ml-new
                     self.state.message = Some(msg);
                 }
             }
@@ -17453,7 +16990,7 @@ impl App {
             vec![pl::PItem::head("Sidechain sources are selected on mixer effects")]
         };
         self.state.playlist.popup = Some(pl::Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() });
-        self.popup_lift = self.plugins.window_of(row).and_then(|(_, detached)| detached.then_some(row));
+        self.popup_lift = self.editors.window_of(row).and_then(|(_, detached)| detached.then_some(row));
         self.invalidate();
     }
 }
@@ -17464,7 +17001,7 @@ pub(crate) fn verify_playlist_community_workflows() {
     use os_model::{Clip, ClipSource, Note};
 
     let mut app = App::new(None);
-    app.state.project = template_project(&["Piano", "Bass"]);
+    *app.state.session.project = template_project(&["Piano", "Bass"]);
     app.state.pattern = 1;
     app.state.project.patterns[0].notes = vec![Note::step(0, 0), Note::step(1, 24)];
     pl::arr_mut(&mut app.state).clips.push(Clip::new(192, 96, 0, ClipSource::Pattern(1)));
@@ -17526,7 +17063,7 @@ fn verify_limiter_sidechain_menu() {
     use crate::{mixer as mx, playlist as pl, plugins};
     use lemon_limiter::params as limiter;
     let mut app = App::new(None);
-    app.state.project = template_project(&["Piano"]);
+    *app.state.session.project = template_project(&["Piano"]);
     pl::arr_mut(&mut app.state);
     for (n, name) in [(2, "Kick trigger"), (3, "Bass trigger")] {
         let track = mx::track_mut(&mut app.state, n).unwrap();
@@ -17570,7 +17107,7 @@ fn verify_recent_community_workflows(mut app: App, canvas: &mut Canvas, folder: 
     }).collect();
     os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&wave).unwrap(), 8000, &samples).unwrap();
 
-    app.state.project = default_project();
+    *app.state.session.project = default_project();
     let clip = pl::add_audio_clip(&mut app.state, wave.to_str().unwrap(), 2, 24).unwrap();
     let initial_count = pl::clips(&app.state).len();
     assert!(pl::run(&mut app, pl::Cmd::TransientSlice(clip)).is_none());
@@ -17592,7 +17129,7 @@ fn verify_recent_community_workflows(mut app: App, canvas: &mut Canvas, folder: 
     assert_eq!(transients::WaveColors::current(), transients::WaveColors::Multiband);
     println!("Playlist transient preview, slice placement and frequency colors verified");
 
-    app.state.project = template_project(&["Piano", "Bass"]);
+    *app.state.session.project = template_project(&["Piano", "Bass"]);
     app.state.z = vec![Win::PianoRoll];
     app.state.wins[Win::PianoRoll.slot().unwrap()].maxed = true;
     app.state.piano.tool = Tool::Slice;
@@ -17849,7 +17386,7 @@ mod tests {
         use winit::keyboard::{Key,NamedKey};
         use crate::playlist::{self as pl,EditTarget};
         let mut app=App::new(None);
-        app.state.project=test_project();
+        *app.state.session.project=test_project();
         app.state.pattern=2;
         app.state.show_browser=false;
         app.state.startup_layout_pending=false;
@@ -17931,7 +17468,7 @@ mod tests {
         use crate::{attached_mixer as attached, playlist as pl};
         use winit::keyboard::{Key, NamedKey};
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.state.z = vec![Win::Playlist];
         pl::arr_mut(&mut app.state);
@@ -17961,7 +17498,7 @@ mod tests {
         crate::history::redo(&mut app.state).unwrap();
         check(&app.state);
         let saved = os_flp::project::create(&app.state.project).unwrap();
-        app.state.project = os_flp::project::load(&saved).unwrap();
+        *app.state.session.project = os_flp::project::load(&saved).unwrap();
         app.invalidate();
         check(&app.state);
     }
@@ -18115,13 +17652,7 @@ mod tests {
                 assert_eq!(crate::views::playlist::scroll_parts(&app.state,grid).heads.x,r.x,"scroll damage follows header geometry");
                 let x0=(r.x*scale).round() as u32;let x1=(r.right()*scale).round() as u32;
                 let y0=(r.y*scale).round() as u32;let y1=(r.bottom()*scale).round() as u32;
-<<<<<<< HEAD
-                if !attached {
-||||||| 1e1823b5
-                if plain && !attached {
-=======
-                if plain {
->>>>>>> ml-new
+                {
                     let mid=(y0+y1)/2;
                     let at=|x:u32| {let p=canvas.pixmap.pixel(x,mid).unwrap();(p.red(),p.green(),p.blue())};
                     let face=app.theme.colors.track_header;
@@ -18323,7 +17854,7 @@ mod tests {
     fn playlist_mute_lamps_follow_click_mute_and_right_click_solo() {
         use crate::playlist as pl;
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.state.z = vec![Win::Playlist];
         app.state.show_browser = false;
@@ -18372,7 +17903,7 @@ mod tests {
     fn playlist_damage_preserves_controls_and_pixels() {
         for neon in [false, true] {
             let mut app = App::new(None);
-            app.state.project = default_project();
+            *app.state.session.project = default_project();
             app.state.neon_3036 = neon;
             app.state.startup_layout_pending = false;
             app.state.playlist.picker_visible = true;
@@ -18517,7 +18048,7 @@ mod tests {
         use os_model::target::Target;
         crate::transport::headless();
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.state.z = vec![Win::Mixer];
         app.state.selected_mixer = 1;
@@ -18559,7 +18090,7 @@ mod tests {
         use winit::keyboard::{Key, NamedKey};
         crate::transport::headless();
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.state.z = vec![Win::PianoRoll];
         app.state.wins[Win::PianoRoll.slot().unwrap()].maxed = true;
@@ -18617,7 +18148,7 @@ mod tests {
 
         let mut app = App::new(None);
         app.transport.shutdown();
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.state.z = vec![Win::PianoRoll];
         app.state.wins[Win::PianoRoll.slot().unwrap()].maxed = true;
@@ -18707,7 +18238,7 @@ mod tests {
     #[test]
     fn double_right_ghost_note_targets_the_owning_channel() {
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.state.z = vec![Win::PianoRoll];
         app.state.wins[Win::PianoRoll.slot().unwrap()].maxed = true;
@@ -18744,7 +18275,7 @@ mod tests {
     fn snapped_note_drags_only_refresh_audio_on_real_edits() {
         crate::transport::headless();
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.state.z = vec![Win::PianoRoll];
         app.state.wins[Win::PianoRoll.slot().unwrap()].maxed = true;
@@ -18924,7 +18455,7 @@ mod tests {
         use os_smf::{Event, Kind, Smf, Track};
 
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.state.show_browser = false;
         app.state.z = vec![Win::Playlist];
@@ -19415,7 +18946,7 @@ mod tests {
         let path = dir.path().join("take.wav");
         os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 48_000, &[0.2; 4_800]).unwrap();
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.project.mixer[10].name = Some("Room mics".into());
         app.state.show_browser = false;
         app.state.startup_layout_pending = false;
@@ -19447,7 +18978,7 @@ mod tests {
     fn no_tracks_template_mirrors_existing_inserts_and_new_pairs_when_attached() {
         use crate::playlist as pl;
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         let mixer = app.state.project.mixer.clone();
         assert!(pl::delete_playlist_rows(&mut app, None).is_none());
         crate::attached_mixer::toggle(&mut app);
@@ -19471,7 +19002,7 @@ mod tests {
         use crate::{attached_mixer, mixer, playlist as pl};
         let mut app = App::new(None);
         app.transport.shutdown();
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         // Five visible inserts, plus the Master and the hidden final slot.
         app.state.project.mixer.truncate(7);
         app.state.project.mixer[6].routes.clear();
@@ -19600,7 +19131,7 @@ mod tests {
     fn piano_cc_drags_the_closest_point_and_keeps_its_time() {
         use os_model::ControlPoint as C;
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::PianoRoll];
         let lane = piano::Lane::Modulation;
         app.state.piano.lane = lane;
@@ -19727,7 +19258,7 @@ mod tests {
             piano::Lane::Cutoff, piano::Lane::Resonance, piano::Lane::FinePitch,
             piano::Lane::Drive, piano::Lane::Repeat] {
             let mut a = App::new(None);
-            a.state.project = test_project();
+            *a.state.session.project = test_project();
             a.state.z = vec![Win::PianoRoll];
             a.state.startup_layout_pending = false;
             a.state.piano.lane = lane;
@@ -19761,7 +19292,7 @@ mod tests {
     #[test]
     fn stacked_midi_cc_lanes_keep_the_drag_and_undo_in_the_clicked_lane() {
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::PianoRoll];
         app.state.startup_layout_pending = false;
         app.state.piano.select_lane(piano::Lane::Modulation);
@@ -19804,7 +19335,7 @@ mod tests {
             (piano::Lane::ChanPitch, 0), (piano::Lane::Modulation, 0),
             (piano::Lane::Expression, 127), (piano::Lane::PitchBend, 8192), (piano::Lane::MidiCc(74), 0)] {
             let mut a = App::new(None);
-            a.state.project = test_project();
+            *a.state.session.project = test_project();
             a.state.z = vec![Win::PianoRoll];
             a.state.startup_layout_pending = false;
             a.state.piano.lane = lane;
@@ -19848,7 +19379,7 @@ mod tests {
         use os_model::ClipSource;
         use crate::playlist as pl;
         let mut a = App::new(None);
-        a.state.project = test_project();
+        *a.state.session.project = test_project();
         a.state.project.patterns[0].length = Some(768);
         a.state.playlist.source = Some(ClipSource::Pattern(1));
         pl::arr_mut(&mut a.state).clips.clear();
@@ -19887,7 +19418,7 @@ mod tests {
         for scale in [1., 1.25, 2.] {
             for (zoom, visible_step) in [(40., 16), (80., 8), (160., 4)] {
                 let mut a = App::new(None);
-                a.state.project = test_project();
+                *a.state.session.project = test_project();
                 a.state.z = vec![Win::PianoRoll];
                 a.state.startup_layout_pending = false;
                 a.state.piano.snap = crate::snap::EditorSnap::Grid(crate::playlist::Snap::SixthStep);
@@ -19910,7 +19441,7 @@ mod tests {
     #[test]
     fn moving_notes_scrolls_at_piano_edges_and_undoes_in_one_step() {
         let mut a = App::new(None);
-        a.state.project = test_project();
+        *a.state.session.project = test_project();
         a.state.z = vec![Win::PianoRoll];
         a.state.startup_layout_pending = false;
         let note = Note { key: 60, length: 96, ..Note::step(0, 96) };
@@ -19952,7 +19483,7 @@ mod tests {
     #[test]
     fn editing_pass_velocity_ramp_and_tilt_follow_the_mouse_and_undo() {
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::PianoRoll];
         app.state.startup_layout_pending = false;
         app.state.piano.lane = piano::Lane::Velocity;
@@ -20021,7 +19552,7 @@ mod tests {
         use crate::knobs::KnobId;
         use crate::mixer::{self as mx, MHit};
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::Mixer];
         app.state.startup_layout_pending = false;
         app.state.selected_mixer = 1;
@@ -20133,7 +19664,7 @@ mod tests {
         use crate::mixer::{self as mx, MHit};
         let mut app = App::new(None);
         app.set_design(Design::Lemon, false);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::Mixer];
         app.state.startup_layout_pending = false;
         app.state.wins[Win::Mixer.slot().unwrap()].maxed = true;
@@ -20170,7 +19701,7 @@ mod tests {
         use crate::mixer::{self as mx, MHit};
         use crate::knobs::KnobId;
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.state.show_browser = false;
         app.state.z = vec![Win::Mixer];
@@ -20285,7 +19816,7 @@ mod tests {
         use crate::mixer as mx;
         use winit::keyboard::{Key, NamedKey};
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::Mixer];
         app.state.startup_layout_pending = false;
         app.state.wins[Win::Mixer.slot().unwrap()].maxed = true;
@@ -20355,7 +19886,7 @@ mod tests {
         use crate::mixer::{self as mx, MHit};
         let mut app = App::new(None);
         app.set_design(Design::Lemon, false);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::Mixer];
         app.state.show_browser = false;
         app.state.startup_layout_pending = false;
@@ -20405,7 +19936,7 @@ mod tests {
         use crate::piano_pitch::{Command, Hit};
         use os_model::{Clip, ClipSource, Pattern, mpe::Curve};
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.state.z = vec![Win::Playlist];
         let base = Note { key: 60, length: 192, ..Note::step(0, 0) };
@@ -20463,7 +19994,7 @@ mod tests {
     fn editing_pass_cuts_and_pastes_live_stock_effect_in_an_empty_slot() {
         use crate::mixer::{self as mx, MCmd};
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.plugins = crate::plugins::Plugins::builtins();
         mx::select(&mut app.state, 1, false);
         let index = app.plugins.effects.iter().position(|p| p.desc.name == crate::plugins::LEMON_EQ).unwrap();
@@ -20529,7 +20060,7 @@ mod tests {
         use crate::plugins::{Plugins, fx_key};
 
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.plugins = Plugins::builtins();
         let index = app.plugins.effect_index("ML Gain").unwrap();
         mx::select(&mut app.state, 1, false);
@@ -20585,7 +20116,7 @@ mod tests {
         use crate::piano_pitch::{Command, Hit};
         use winit::keyboard::{Key, NamedKey};
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::PianoRoll];
         app.state.pattern = 1;
         app.state.selected_channel = 0;
@@ -20664,7 +20195,7 @@ mod tests {
         use crate::piano_pitch::{self as pitch, Command, Hit};
 
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::PianoRoll];
         let mut canvas = Canvas::new(1500, 900, 1.).unwrap();
         frame(&mut app, &mut canvas, None);
@@ -20692,7 +20223,7 @@ mod tests {
         use os_model::mpe::{Curve, Expression};
 
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::PianoRoll];
         app.state.pattern = 1;
         app.state.selected_channel = 0;
@@ -20780,7 +20311,7 @@ mod tests {
     #[test]
     fn piano_pitch_mpe_event_panel_splitter_grows_the_lanes() {
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::PianoRoll];
         app.state.pattern = 1;
         app.state.selected_channel = 0;
@@ -20807,7 +20338,7 @@ mod tests {
     #[test]
     fn piano_ctrl_right_drag_zooms_the_box_and_click_fits() {
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::PianoRoll];
         let channel = piano::channel(&app.state).unwrap();
         let note = piano::add_note(&mut app.state, channel, 0, 60);
@@ -20850,7 +20381,7 @@ mod tests {
     #[test]
     fn piano_note_control_handles_follow_note_group_colors() {
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::PianoRoll];
         let channel = piano::channel(&app.state).unwrap();
         piano::pattern_mut(&mut app.state).notes.clear();
@@ -21032,7 +20563,7 @@ mod tests {
     fn piano_reuses_clicked_note_length_for_draw_and_paint() {
         for tool in [Tool::Draw, Tool::Paint] {
             let mut app = App::new(None);
-            app.state.project = test_project();
+            *app.state.session.project = test_project();
             app.state.startup_layout_pending = false;
             app.state.z = vec![Win::PianoRoll];
             app.state.wins[Win::PianoRoll.slot().unwrap()].maxed = true;
@@ -21079,7 +20610,7 @@ mod tests {
     #[test]
     fn piano_stretch_can_repeat_on_notes_shorter_than_the_snap_grid() {
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.state.z = vec![Win::PianoRoll];
         app.state.wins[Win::PianoRoll.slot().unwrap()].maxed = true;
@@ -21188,7 +20719,7 @@ mod tests {
     #[test]
     fn pencil_right_click_erases_only_the_top_overlapping_note() {
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::PianoRoll];
         app.state.piano.tool = Tool::Draw;
         let channel = piano::channel(&app.state).unwrap();
@@ -21220,7 +20751,7 @@ mod tests {
     fn piano_slice_right_click_keeps_the_longer_side_at_its_original_time() {
         crate::transport::headless();
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::PianoRoll];
         app.state.piano.tool = Tool::Slice;
         app.state.piano.snap = crate::snap::EditorSnap::Grid(crate::playlist::Snap::Beat);
@@ -21391,7 +20922,7 @@ mod tests {
     #[test]
     fn piano_ctrl_marquee_reselects_the_same_notes_on_consecutive_drags() {
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.state.z = vec![Win::PianoRoll];
         let ch = piano::channel(&app.state).unwrap();
@@ -21604,276 +21135,9 @@ mod tests {
         assert_eq!(piano::notes(&app.state),original);
         assert_eq!(app.state.piano.tool,Tool::Draw);
     }
-<<<<<<< HEAD
-||||||| 1e1823b5
-    #[test]
-    fn parametric_eq_slots_are_hosted() {
-        use crate::plugins::{fx_key, EQ_FILE_NAME, LEMON_EQ};
-        let mut a = App::new(None);
-        a.state.project = test_project();
-        a.reset_hosted();
-        a.plugins.effects = crate::plugins::builtin_effects();
-        let mut fl = lemon_parametric_eq_2::params::default_state();
-        lemon_parametric_eq_2::params::set_field(&mut fl, 1, -600);
-        a.state.project.mixer[2].slots[1] = Some(os_model::SlotPlugin { name: EQ_FILE_NAME.into(), state: fl.clone() });
-        a.sync_effects();
-        assert!(a.plugins.hosted.contains_key(&fx_key(2, 1)));
-        assert_eq!(crate::mixer::slot_name(&a.state, 2, 1).as_deref(), Some(LEMON_EQ));
-        assert_eq!(a.plugins.eq_file_state(fx_key(2, 1)), Some(fl));
-        // A second pass changes nothing.
-        let before = a.plugins.hosted.len();
-        a.sync_effects();
-        assert_eq!(a.plugins.hosted.len(), before);
-        assert_eq!(crate::plugins::new_slot(LEMON_EQ).state, lemon_parametric_eq_2::params::default_state());
-    }
-=======
-    #[test]
-    fn parametric_eq_slots_are_hosted() {
-        use crate::plugins::{fx_key, EQ_FILE_NAME, LEMON_EQ};
-        let mut a = App::new(None);
-        a.state.project = test_project();
-        a.reset_hosted();
-        a.plugins.effects = crate::plugins::builtin_effects();
-        let mut fl = lemon_parametric_eq_2::params::default_state();
-        lemon_parametric_eq_2::params::set_field(&mut fl, 1, -600);
-        a.state.project.mixer[2].slots[1] = Some(os_model::SlotPlugin { midi: Default::default(), name: EQ_FILE_NAME.into(), state: fl.clone() });
-        a.sync_effects();
-        assert!(a.plugins.hosted.contains_key(&fx_key(2, 1)));
-        assert_eq!(crate::mixer::slot_name(&a.state, 2, 1).as_deref(), Some(LEMON_EQ));
-        assert_eq!(a.plugins.eq_file_state(fx_key(2, 1)), Some(fl));
-        // A second pass changes nothing.
-        let before = a.plugins.hosted.len();
-        a.sync_effects();
-        assert_eq!(a.plugins.hosted.len(), before);
-        assert_eq!(crate::plugins::new_slot(LEMON_EQ).state, lemon_parametric_eq_2::params::default_state());
-    }
->>>>>>> ml-new
 
-<<<<<<< HEAD
-||||||| 1e1823b5
-    /// A project's Edison slots are opened as Tesla with their sample and recording settings, show Tesla's name and
-    /// keep the file's Edison, whose state Tesla writes back (spec: plugins/tesla/README.md "Opening Edison slots").
-    #[test]
-    fn edison_slots_open_as_tesla() {
-        use crate::plugins::{fx_key, EDISON_FILE_NAME, TESLA};
-        use tesla::sample::{Format, Sample};
-        let mut a = App::new(None);
-        a.state.project = test_project();
-        a.reset_hosted();
-        a.plugins.effects = crate::plugins::builtin_effects();
-        let saved = tesla::state::Saved {
-            sample: Sample::from_channels(44100, vec![vec![0.25; 4410], vec![-0.25; 4410]], Format::Int16),
-            path: "take.wav".into(),
-            rec: tesla::state::Rec { armed: true, ..Default::default() },
-            ..Default::default()
-        };
-        let fl = tesla::state::to_edison(&saved);
-        a.state.project.mixer[0].slots[3] = Some(os_model::SlotPlugin { name: EDISON_FILE_NAME.into(), state: fl });
-        a.sync_effects();
-        let key = fx_key(0, 3);
-        assert!(a.plugins.hosted.contains_key(&key));
-        assert_eq!(crate::mixer::slot_name(&a.state, 0, 3).as_deref(), Some(TESLA));
-        let back = tesla::state::from_edison(&a.plugins.edison_file_state(key).expect("an Edison state")).unwrap();
-        assert_eq!((back.sample.frames(), back.sample.channels(), back.path.as_str(), back.rec.armed), (4410, 2, "take.wav", true));
-        a.store_builtin_states();
-        let slot = a.state.project.mixer[0].slots[3].clone().unwrap();
-        assert_eq!(slot.name, EDISON_FILE_NAME);
-        assert_eq!(tesla::state::from_edison(&slot.state).map(|s| s.sample.frames()), Some(4410));
-        // A second pass changes nothing.
-        let before = a.plugins.hosted.len();
-        a.sync_effects();
-        assert_eq!(a.plugins.hosted.len(), before);
-    }
-=======
-    /// A project's Edison slots are opened as Tesla with their sample and recording settings, show Tesla's name and
-    /// keep the file's Edison, whose state Tesla writes back (spec: plugins/tesla/README.md "Opening Edison slots").
-    #[test]
-    fn edison_slots_open_as_tesla() {
-        use crate::plugins::{fx_key, EDISON_FILE_NAME, TESLA};
-        use tesla::sample::{Format, Sample};
-        let mut a = App::new(None);
-        a.state.project = test_project();
-        a.reset_hosted();
-        a.plugins.effects = crate::plugins::builtin_effects();
-        let saved = tesla::state::Saved {
-            sample: Sample::from_channels(44100, vec![vec![0.25; 4410], vec![-0.25; 4410]], Format::Int16),
-            path: "take.wav".into(),
-            rec: tesla::state::Rec { armed: true, ..Default::default() },
-            ..Default::default()
-        };
-        let fl = tesla::state::to_edison(&saved);
-        a.state.project.mixer[0].slots[3] = Some(os_model::SlotPlugin { midi: Default::default(), name: EDISON_FILE_NAME.into(), state: fl });
-        a.sync_effects();
-        let key = fx_key(0, 3);
-        assert!(a.plugins.hosted.contains_key(&key));
-        assert_eq!(crate::mixer::slot_name(&a.state, 0, 3).as_deref(), Some(TESLA));
-        let back = tesla::state::from_edison(&a.plugins.edison_file_state(key).expect("an Edison state")).unwrap();
-        assert_eq!((back.sample.frames(), back.sample.channels(), back.path.as_str(), back.rec.armed), (4410, 2, "take.wav", true));
-        a.store_builtin_states();
-        let slot = a.state.project.mixer[0].slots[3].clone().unwrap();
-        assert_eq!(slot.name, EDISON_FILE_NAME);
-        assert_eq!(tesla::state::from_edison(&slot.state).map(|s| s.sample.frames()), Some(4410));
-        // A second pass changes nothing.
-        let before = a.plugins.hosted.len();
-        a.sync_effects();
-        assert_eq!(a.plugins.hosted.len(), before);
-    }
->>>>>>> ml-new
 
-<<<<<<< HEAD
-||||||| 1e1823b5
-    /// A project's Love Philter slots are opened as Pulp Filter with their state, show Pulp Filter's name and keep the
-    /// file's Love Philter, whose state Pulp Filter writes back (spec: plugins/lemon-pulp-filter.md §6).
-    #[test]
-    fn love_philter_slots_open_as_pulp_filter() {
-        use crate::plugins::{LOVE_PHILTER_FILE_NAME, PULP_FILTER, fx_key};
-        use os_engine::effects::love_philter::state::{MASTER, State};
-        let mut a = App::new(None);
-        a.state.project = test_project();
-        a.reset_hosted();
-        a.plugins.effects = crate::plugins::builtin_effects();
-        let mut st = State::new_default();
-        st.globals[MASTER] = 77;
-        let fl = st.to_bytes();
-        a.state.project.mixer[1].slots[2] = Some(os_model::SlotPlugin {
-            name: LOVE_PHILTER_FILE_NAME.into(),
-            state: fl.clone(),
-        });
-        a.sync_effects();
-        let key = fx_key(1, 2);
-        assert!(a.plugins.hosted.contains_key(&key));
-        assert_eq!(
-            crate::mixer::slot_name(&a.state, 1, 2).as_deref(),
-            Some(PULP_FILTER)
-        );
-        assert_eq!(a.plugins.love_philter_file_state(key), Some(fl.clone()));
-        a.store_builtin_states();
-        let slot = a.state.project.mixer[1].slots[2].clone().unwrap();
-        assert_eq!(
-            (slot.name.as_str(), slot.state),
-            (LOVE_PHILTER_FILE_NAME, fl)
-        );
-        let before = a.plugins.hosted.len();
-        a.sync_effects();
-        assert_eq!(a.plugins.hosted.len(), before);
-        assert_eq!(
-            crate::plugins::new_slot(PULP_FILTER).name,
-            LOVE_PHILTER_FILE_NAME
-        );
-    }
-=======
-    /// A project's Love Philter slots are opened as Pulp Filter with their state, show Pulp Filter's name and keep the
-    /// file's Love Philter, whose state Pulp Filter writes back (spec: plugins/lemon-pulp-filter.md §6).
-    #[test]
-    fn love_philter_slots_open_as_pulp_filter() {
-        use crate::plugins::{LOVE_PHILTER_FILE_NAME, PULP_FILTER, fx_key};
-        use os_engine::effects::love_philter::state::{MASTER, State};
-        let mut a = App::new(None);
-        a.state.project = test_project();
-        a.reset_hosted();
-        a.plugins.effects = crate::plugins::builtin_effects();
-        let mut st = State::new_default();
-        st.globals[MASTER] = 77;
-        let fl = st.to_bytes();
-        a.state.project.mixer[1].slots[2] = Some(os_model::SlotPlugin {
-            midi: Default::default(),
-            name: LOVE_PHILTER_FILE_NAME.into(),
-            state: fl.clone(),
-        });
-        a.sync_effects();
-        let key = fx_key(1, 2);
-        assert!(a.plugins.hosted.contains_key(&key));
-        assert_eq!(
-            crate::mixer::slot_name(&a.state, 1, 2).as_deref(),
-            Some(PULP_FILTER)
-        );
-        assert_eq!(a.plugins.love_philter_file_state(key), Some(fl.clone()));
-        a.store_builtin_states();
-        let slot = a.state.project.mixer[1].slots[2].clone().unwrap();
-        assert_eq!(
-            (slot.name.as_str(), slot.state),
-            (LOVE_PHILTER_FILE_NAME, fl)
-        );
-        let before = a.plugins.hosted.len();
-        a.sync_effects();
-        assert_eq!(a.plugins.hosted.len(), before);
-        assert_eq!(
-            crate::plugins::new_slot(PULP_FILTER).name,
-            LOVE_PHILTER_FILE_NAME
-        );
-    }
->>>>>>> ml-new
 
-<<<<<<< HEAD
-||||||| 1e1823b5
-    /// A project's Maximus slots are opened as Press with their state, show Press's name and keep the file's Maximus,
-    /// whose state Press writes back (spec: plugins/lemon-press.md §6).
-    #[test]
-    fn maximus_slots_open_as_press() {
-        use crate::plugins::{MAXIMUS_FILE_NAME, PRESS, fx_key};
-        use os_engine::effects::maximus::state::{P_LMH_MIX, State};
-        let mut a = App::new(None);
-        a.state.project = test_project();
-        a.reset_hosted();
-        a.plugins.effects = crate::plugins::builtin_effects();
-        let mut st = State::new_default();
-        st.params[P_LMH_MIX] = 500;
-        let fl = st.to_bytes();
-        a.state.project.mixer[1].slots[3] = Some(os_model::SlotPlugin { name: MAXIMUS_FILE_NAME.into(), state: fl.clone() });
-        a.sync_effects();
-        let key = fx_key(1, 3);
-        assert!(a.plugins.hosted.contains_key(&key));
-        assert_eq!(crate::mixer::slot_name(&a.state, 1, 3).as_deref(), Some(PRESS));
-        assert_eq!(a.plugins.maximus_file_state(key), Some(fl.clone()));
-        a.store_builtin_states();
-        let slot = a.state.project.mixer[1].slots[3].clone().unwrap();
-        assert_eq!((slot.name.as_str(), slot.state), (MAXIMUS_FILE_NAME, fl));
-        assert_eq!(crate::plugins::new_slot(PRESS).name, MAXIMUS_FILE_NAME);
-        // A factory preset (a state preset) gives the slot its Maximus state, saved back under the file's name
-        // (spec: plugins/factory-presets.md "Press (Maximus) and Pulp Filter").
-        let p = crate::presets::factory(PRESS).into_iter().find(|p| p.name == "Mastering/Max loudness").expect("the preset");
-        let Ok((_, crate::presets::Body::State(blob))) = crate::presets::load(&p.path, "clap:org.openstudio.press") else { panic!("a state preset") };
-        assert!(a.plugins.set_state(key, &blob));
-        let max = press::fl_from_plugin_state(&blob).unwrap();
-        assert_eq!(a.plugins.maximus_file_state(key), Some(max.clone()));
-        a.store_builtin_states();
-        assert_eq!(a.state.project.mixer[1].slots[3].clone().unwrap().state, max);
-    }
-=======
-    /// A project's Maximus slots are opened as Press with their state, show Press's name and keep the file's Maximus,
-    /// whose state Press writes back (spec: plugins/lemon-press.md §6).
-    #[test]
-    fn maximus_slots_open_as_press() {
-        use crate::plugins::{MAXIMUS_FILE_NAME, PRESS, fx_key};
-        use os_engine::effects::maximus::state::{P_LMH_MIX, State};
-        let mut a = App::new(None);
-        a.state.project = test_project();
-        a.reset_hosted();
-        a.plugins.effects = crate::plugins::builtin_effects();
-        let mut st = State::new_default();
-        st.params[P_LMH_MIX] = 500;
-        let fl = st.to_bytes();
-        a.state.project.mixer[1].slots[3] = Some(os_model::SlotPlugin { midi: Default::default(), name: MAXIMUS_FILE_NAME.into(), state: fl.clone() });
-        a.sync_effects();
-        let key = fx_key(1, 3);
-        assert!(a.plugins.hosted.contains_key(&key));
-        assert_eq!(crate::mixer::slot_name(&a.state, 1, 3).as_deref(), Some(PRESS));
-        assert_eq!(a.plugins.maximus_file_state(key), Some(fl.clone()));
-        a.store_builtin_states();
-        let slot = a.state.project.mixer[1].slots[3].clone().unwrap();
-        assert_eq!((slot.name.as_str(), slot.state), (MAXIMUS_FILE_NAME, fl));
-        assert_eq!(crate::plugins::new_slot(PRESS).name, MAXIMUS_FILE_NAME);
-        // A factory preset (a state preset) gives the slot its Maximus state, saved back under the file's name
-        // (spec: plugins/factory-presets.md "Press (Maximus) and Pulp Filter").
-        let p = crate::presets::factory(PRESS).into_iter().find(|p| p.name == "Mastering/Max loudness").expect("the preset");
-        let Ok((_, crate::presets::Body::State(blob))) = crate::presets::load(&p.path, "clap:org.openstudio.press") else { panic!("a state preset") };
-        assert!(a.plugins.set_state(key, &blob));
-        let max = press::fl_from_plugin_state(&blob).unwrap();
-        assert_eq!(a.plugins.maximus_file_state(key), Some(max.clone()));
-        a.store_builtin_states();
-        assert_eq!(a.state.project.mixer[1].slots[3].clone().unwrap().state, max);
-    }
->>>>>>> ml-new
 
     /// A project's Fruity Reeverb 2, Balance and Chorus slots (user report 2026-10-26: "This slot's plugin is not
     /// hosted") are opened as Lemon Reverb, Lemon Balance and Lemon Chorus with their state, show the Lemon names, and
@@ -21896,24 +21160,8 @@ mod tests {
         a.state.session.file = None;
         a.state.session.path = None;
         a.reset_hosted();
-<<<<<<< HEAD
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
         a.state.session.project.mixer[2].slots[3] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Wave Candy".into(), state: fl.clone() });
-||||||| 1e1823b5
-        a.plugins.effects = crate::plugins::builtin_effects();
-        for (t, k, file, _, fl) in &cases {
-            a.state.project.mixer[usize::from(*t)].slots[usize::from(*k)] = Some(os_model::SlotPlugin { name: (*file).into(), state: fl.clone() });
-        }
-        let shaper = os_model::SlotPlugin { name: "Fruity Stereo Shaper".into(), state: Vec::new() };
-        a.state.project.mixer[4].slots[0] = Some(shaper.clone());
-=======
-        a.plugins.effects = crate::plugins::builtin_effects();
-        for (t, k, file, _, fl) in &cases {
-            a.state.project.mixer[usize::from(*t)].slots[usize::from(*k)] = Some(os_model::SlotPlugin { midi: Default::default(), name: (*file).into(), state: fl.clone() });
-        }
-        let shaper = os_model::SlotPlugin { midi: Default::default(), name: "Fruity Stereo Shaper".into(), state: Vec::new() };
-        a.state.project.mixer[4].slots[0] = Some(shaper.clone());
->>>>>>> ml-new
         a.sync_effects();
         let key = fx_key(2, 3);
         assert_eq!(a.state.session.plugins.descriptor(key).map(|d| d.name), Some(crate::plugins::LEMON_DROP.to_string()));
@@ -22246,7 +21494,7 @@ mod tests {
         for layout in [crate::mixer::WIDE, crate::mixer::TRADITIONAL + 9, crate::rack_mixer::VIEW] {
             for extension in ["lmn", "mls", "flp"] {
                 let mut a = App::new(None);
-                a.state.project = test_project();
+                *a.state.session.project = test_project();
                 crate::mixer::set_regular_layout(&mut a.state, layout);
                 a.state.project.mixer[1].separator = true;
                 let id = a.state.project.mixer[1].runtime_id;
@@ -22267,7 +21515,7 @@ mod tests {
         }
         // Projects without the optional mixer metadata retain the current layout.
         let mut a = App::new(None);
-        a.state.project = test_project();
+        *a.state.session.project = test_project();
         let path = temp.path().join("legacy.flp");
         a.save_to(path.clone());
         let mut file = os_flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
@@ -22766,7 +22014,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         THEME_DIR.with(|slot| *slot.borrow_mut() = Some(dir.clone()));
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.state.show_browser = false;
         app.state.z = vec![Win::Mixer];
@@ -22839,7 +22087,7 @@ mod tests {
         assert!(!crate::workspace_visibility::default_shown(colors::FADER_PEAK));
         assert!(crate::workspace_visibility::default_shown(mixer::CONSOLE_ACTIVITY_VISIBILITY));
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.project.analog_console.enabled = true;
         app.state.project.analog_console.channel_drive = 50;
         app.state.z = vec![Win::Mixer];
@@ -23085,7 +22333,7 @@ mod tests {
             let mut app = App::new(None);
             app.set_design(Design::Lemon, false);
             app.state.startup_layout_pending = false;
-            app.state.project = test_project();
+            *app.state.session.project = test_project();
             app.state.show_browser = false;
             app.state.z = vec![Win::Playlist];
             app.state.wins[Win::Playlist.slot().unwrap()].maxed = true;
@@ -23294,13 +22542,7 @@ mod tests {
         assert!(!detached.theme_changed());
         let mut canvas = Canvas::new(1600, 1000, 1.0).unwrap();
         frame(&mut app, &mut canvas, None);
-<<<<<<< HEAD
         let launch = theme_page_button(&mut app, &mut canvas, editor::OPEN);
-||||||| 1e1823b5
-        let launch = hit_rect(&app, &Action::Settings(SAct::Button(editor::OPEN)));
-=======
-        let launch = hit_rect(&app, &Action::Settings(SAct::AppearanceSearch));
->>>>>>> ml-new
         click(&mut app, &mut canvas, launch);
 
         let hit = |h| Action::Settings(SAct::ThemeEditor(h));
@@ -25185,7 +24427,7 @@ mod tests {
         use crate::knobs::KnobId;
 
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.state.show_browser = false;
         app.state.z = vec![Win::Mixer];
@@ -25233,7 +24475,7 @@ mod tests {
         use crate::knobs::KnobId::*;
         crate::prefs::set_check(&crate::prefs::DOUBLE_CLICK_RESET, true);
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.show_browser = false;
         app.state.z = vec![Win::Mixer];
         app.state.wins[Win::Mixer.slot().unwrap()].maxed = true;
@@ -25459,7 +24701,7 @@ mod tests {
 
         let mut app = App::new(None);
         let mut canvas = Canvas::new(1920, 1080, 1.0).unwrap();
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::Mixer];
         frame(&mut app, &mut canvas, None);
         let track = 1;
@@ -25714,7 +24956,7 @@ mod tests {
         for (detached, enabled) in [(false, true), (true, false), (true, true)] {
             set_check(&HOVER_MENUS, enabled);
             let mut app = App::new(None);
-            app.state.project = test_project();
+            *app.state.session.project = test_project();
             app.state.z = vec![Win::Mixer];
             app.state.show_browser = false;
             app.state.startup_layout_pending = false;
@@ -26010,7 +25252,7 @@ mod tests {
         use crate::playlist as pl;
 
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::ChannelRack];
         app.state.rack_pos = (300.0, 200.0);
         app.state.pattern = 1;
@@ -26433,18 +25675,9 @@ mod tests {
             app.state.z = vec![Win::Playlist];
             frame(&mut app, &mut a, None);
             let _ = app.take_damage();
-<<<<<<< HEAD
-            // The window goes on past the screen's bottom (the grid's hit stops at it, as all a window's hits stop
-            // where it shows).
-            assert!(app.state.win_rect(Win::Playlist).bottom() > app.state.screen.1);
-||||||| 1e1823b5
-            let grid = app.pl_grid.unwrap();
-            assert!(grid.bottom() > app.state.screen.1);
-=======
             let grid = views::playlist::grid_of(&app.state).unwrap();
             assert!(grid.bottom() > app.state.screen.1, "grid {grid:?}, screen {:?}", app.state.screen);
             assert_eq!(app.pl_grid.unwrap().bottom(), app.state.screen.1);
->>>>>>> ml-new
             for (dx, dy) in [(0.0, 40.0), (0.0, 40.0), (40.0, 0.0), (-40.0, -40.0)] {
                 let before = app.state.playlist_scroll;
                 app.state.playlist_scroll.0 += dx;
@@ -27022,7 +26255,7 @@ mod tests {
     #[test]
     fn playlist_zoom_box_keeps_the_target_centered() {
         let mut a = App::new(None);
-        a.state.project = test_project();
+        *a.state.session.project = test_project();
         a.state.z = vec![Win::Playlist];
         a.state.playlist_scroll = (720., 480.);
         let mut canvas = Canvas::new(1440, 900, 1.0).unwrap();
@@ -27132,7 +26365,7 @@ mod tests {
             crate::settings_file::set_flag(crate::elastic_scroll::ADAPTIVE, adaptive);
             crate::settings_file::set_flag(pl::FOLLOW_PLACEMENT_VISIBILITY, true);
             let mut app = App::new(None);
-            app.state.project = test_project();
+            *app.state.session.project = test_project();
             app.state.z = vec![Win::Playlist];
             app.state.playlist.tool = pl::PlTool::Draw;
             app.state.playlist.source = Some(os_model::ClipSource::Pattern(1));
@@ -27567,7 +26800,7 @@ mod tests {
         crate::dialog::fake::live(true);
         for layout in [mx::WIDE, mx::TRADITIONAL, crate::rack_mixer::VIEW] {
             let mut app = App::new(None);
-            app.state.project = test_project();
+            *app.state.session.project = test_project();
             app.state.z = vec![Win::Mixer];
             app.state.show_browser = false;
             app.state.startup_layout_pending = false;
@@ -27692,7 +26925,7 @@ mod tests {
         ];
         for (design, layout, finish, neon) in cases {
             let mut app = App::new(None);
-            app.state.project = test_project();
+            *app.state.session.project = test_project();
             app.state.z = vec![Win::Mixer];
             app.state.show_browser = false;
             app.state.startup_layout_pending = false;
@@ -27768,7 +27001,7 @@ mod tests {
         crate::prefs::set_choice(&crate::prefs::MIXER_STYLE, 1);
         let mut app = App::new(None);
         app.set_design(Design::Lemon, false);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::Mixer];
         app.state.show_browser = false;
         app.state.startup_layout_pending = false;
@@ -28371,7 +27604,7 @@ app.state.cables.borrow_mut().animate(false);
     fn traditional_inspector_tracks_selection_and_keeps_effect_slots() {
         use crate::mixer::{self as mx, MCmd, MHit};
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::Mixer];
         app.state.show_browser = false;
         app.state.startup_layout_pending = false;
@@ -28444,7 +27677,7 @@ app.state.cables.borrow_mut().animate(false);
         use crate::views::settings::{self, SAct};
         let mut app = App::new(None);
         app.set_design(Design::Lemon, false);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.show_browser = false;
         app.state.startup_layout_pending = false;
         app.state.cables.borrow_mut().animate(false);
@@ -28502,7 +27735,7 @@ app.state.cables.borrow_mut().animate(false);
         use crate::playlist::{Cmd, Mark};
         let mut app = App::new(None);
         app.set_design(Design::Lemon, false);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.show_browser = false;
         app.state.startup_layout_pending = false;
         app.state.z = vec![Win::Mixer];
@@ -28553,7 +27786,7 @@ app.state.cables.borrow_mut().animate(false);
 
         let mut app = App::new(None);
 app.state.cables.borrow_mut().animate(false);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.state.show_browser = false;
         app.state.z = vec![Win::Mixer];
@@ -28819,7 +28052,7 @@ app.state.cables.borrow_mut().animate(false);
         use crate::views::settings::SAct;
         for scale in [1.0, 1.25, 1.5] {
             let mut app = App::new(None);
-            app.state.project = test_project();
+            *app.state.session.project = test_project();
             app.state.selected_mixer = 1;
             app.state.startup_layout_pending = false;
             app.state.show_browser = false;
@@ -28873,7 +28106,7 @@ app.state.cables.borrow_mut().animate(false);
             let mut app = App::new(None);
             app.set_design(Design::Lemon, false);
             app.theme.colors.appearance.mixer = Some(os_theme::appearance::Mixer::Theme);
-            app.state.project = test_project();
+            *app.state.session.project = test_project();
             app.state.project.mixer[1].name = Some("Drums Mix".into());
             app.state.selected_mixer = 1;
             app.state.z = vec![Win::Mixer];
@@ -28977,7 +28210,7 @@ app.state.cables.borrow_mut().animate(false);
         use os_theme::{fl, Color};
         let mut app = App::new(None);
         app.set_design(Design::Lemon, false);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::Mixer];
         app.state.show_browser = false;
         app.state.selected_mixer = 1;
@@ -30151,7 +29384,7 @@ app.state.cables.borrow_mut().animate(false);
     #[test]
     fn neon_3036_synthwave_note_and_key_follow_the_playing_clip() {
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.selected_channel = 0;
         app.state.z = vec![Win::PianoRoll];
         app.state.neon_3036 = true;
@@ -30202,7 +29435,7 @@ app.state.cables.borrow_mut().animate(false);
         use crate::mixer::{self as mx, MHit};
         for scale in [1.0, 1.25] {
             let mut app = App::new(None);
-            app.state.project = test_project();
+            *app.state.session.project = test_project();
             app.state.graphite = true;
             app.state.z = vec![Win::Mixer];
             app.state.show_browser = false;
@@ -30439,7 +29672,7 @@ app.state.cables.borrow_mut().animate(false);
         crate::transport::headless();
         let mut app = App::new(None);
         app.state.startup_layout_pending = false;
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         if !app.state.fl_aero {
             app.settings_act(views::settings::SAct::Check(crate::vintage::AERO_LABEL));
         }
@@ -30527,7 +29760,7 @@ app.state.cables.borrow_mut().animate(false);
         crate::transport::headless();
         let mut app = App::new(None);
         app.state.startup_layout_pending = false;
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.set_featured(crate::vintage::Featured::FlAero, false);
         app.state.show_browser = false;
         app.state.z = vec![Win::Mixer];
@@ -30599,7 +29832,7 @@ app.state.cables.borrow_mut().animate(false);
         crate::transport::headless();
         let mut app = App::new(None);
         app.state.startup_layout_pending = false;
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         if !app.state.fl_aero { app.settings_act(views::settings::SAct::Check(crate::vintage::AERO_LABEL)); }
         app.state.show_browser = false;
         app.state.z = vec![Win::Mixer];
@@ -30641,7 +29874,7 @@ app.state.cables.borrow_mut().animate(false);
         crate::transport::headless();
         let mut app = App::new(None);
         app.state.startup_layout_pending = false;
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.project.mixer = (0..=32).map(os_model::MixerTrack::new).collect();
         app.set_featured(crate::vintage::Featured::FlAero, false);
         app.state.show_browser = false;
@@ -30865,7 +30098,7 @@ app.state.cables.borrow_mut().animate(false);
         crate::transport::headless();
         let mut app = App::new(None);
         app.state.startup_layout_pending = false;
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         if !app.state.fl_aero { app.settings_act(views::settings::SAct::Check(crate::vintage::AERO_LABEL)); }
         app.state.show_browser = false;
         app.state.z = vec![Win::Mixer];
@@ -30953,7 +30186,7 @@ app.state.cables.borrow_mut().animate(false);
         crate::transport::headless();
         let mut app = App::new(None);
         app.state.startup_layout_pending = false;
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.set_featured(crate::vintage::Featured::FlAero, false);
         crate::settings_file::set_flag(mx::AERO_DETAILS, false);
         app.state.show_browser = false;
@@ -31021,7 +30254,7 @@ app.state.cables.borrow_mut().animate(false);
         crate::transport::headless();
         let mut app=App::new(None);
         app.state.startup_layout_pending=false;
-        app.state.project=test_project();
+        *app.state.session.project=test_project();
         if !app.state.fl_aero { app.settings_act(views::settings::SAct::Check(crate::vintage::AERO_LABEL)); }
         app.state.z=vec![Win::Mixer];
         app.state.mixer.layout=mx::WIDE;
@@ -31306,7 +30539,7 @@ app.state.cables.borrow_mut().animate(false);
         use crate::playlist::PlTool;
         let mut app = App::new(None);
         app.state.startup_layout_pending = false;
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         if !app.state.fl_aero {
             app.settings_act(views::settings::SAct::Check(crate::vintage::AERO_LABEL));
         }
@@ -31376,7 +30609,7 @@ app.state.cables.borrow_mut().animate(false);
         use os_model::{Note, Clip, ClipSource};
         let mut app = App::new(None);
         app.state.startup_layout_pending = false;
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         if !app.state.fl_aero { app.settings_act(SAct::Check(crate::vintage::AERO_LABEL)); }
         let dir = tempfile::tempdir().unwrap();
         let wav = dir.path().join("Pulse.wav");
@@ -31595,7 +30828,7 @@ app.state.cables.borrow_mut().animate(false);
     fn ml_clear_editing_and_repaint() {
         use crate::views::settings::SAct;
         let mut a = App::new(None);
-        a.state.project = test_project();
+        *a.state.session.project = test_project();
         a.state.startup_layout_pending = false;
         a.state.show_browser = false;
         a.settings_act(SAct::Check(crate::vintage::CLEAR_LABEL));
@@ -31663,7 +30896,7 @@ app.state.cables.borrow_mut().animate(false);
         use crate::views::{settings::SAct, smooth_bar as bar};
         use crate::prefs::{SMOOTH_GRID, SMOOTH_STRIP};
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.settings_act(SAct::Check(crate::vintage::SMOOTH_LABEL));
         let project = app.state.project.clone();
@@ -31738,7 +30971,7 @@ app.state.cables.borrow_mut().animate(false);
         crate::transport::headless();
         let mut app = App::new(None);
         app.state.startup_layout_pending = false;
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         piano::add_note(&mut app.state, 0, 0, 60);
         app.settings_act(SAct::Check(crate::vintage::SMOOTH_LABEL));
         let mut canvas = Canvas::new(1360, 820, 1.).unwrap();
@@ -31892,7 +31125,7 @@ app.state.cables.borrow_mut().animate(false);
         let mut app = App::new(None);
         app.state.startup_layout_pending = false;
         app.state.show_browser = false;
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.project.mixer = (0..100).map(MixerTrack::new).collect();
         app.settings_act(views::settings::SAct::Check(crate::vintage::CLEAR_LABEL));
         crate::mixer::set_layout(&mut app.state, crate::mixer::TRADITIONAL);
@@ -32068,7 +31301,7 @@ app.state.cables.borrow_mut().animate(false);
     #[test]
     fn ml_smooth_rack_steps_and_piano_notes_share_the_native_editing_model() {
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.settings_act(views::settings::SAct::Check(crate::vintage::SMOOTH_LABEL));
         app.state.z = vec![Win::ChannelRack];
@@ -32440,7 +31673,7 @@ app.state.cables.borrow_mut().animate(false);
         }
         assert!(matches!(views::mixer::Finish::current(palette.appearance), views::mixer::Finish::CleanModern));
         app.settings_act(SAct::Close);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.state.z = vec![Win::Playlist, Win::ChannelRack];
         app.state.wins[Win::Playlist.slot().unwrap()].maxed = true;
@@ -32551,732 +31784,6 @@ app.state.cables.borrow_mut().animate(false);
         assert!(!App::new(None).state.neon_3036);
     }
 
-<<<<<<< HEAD
-||||||| 1e1823b5
-    #[test]
-    fn vintage_switch_restores_theme_and_keeps_workspace_controls() {
-        use crate::views::settings::{self as settings, SAct};
-        let switch = Action::Settings(SAct::Check(crate::vintage::LABEL));
-        let mut app = App::new(None);
-        let custom = "LemonStudioStyle.icon-family=4
-LemonStudioStyle.button-radius=8
-";
-        app.theme = skin_theme(Design::Lemon, "Custom theme", Some(custom));
-        app.state.fl_text = Some(custom.into());
-        app.state.theme_base = Some(custom.into());
-        app.state.browser_tab=crate::views::browser::PROJECT_TAB;
-        app.state.z = vec![Win::Playlist, Win::Mixer, Win::ChannelRack];
-        app.state.rack_pos = (220.0, 75.0);
-        app.state.rack_size = (409.0, 246.0);
-        app.state.wins[0] = WinState { rect: Rect::new(1020.0, 75.0, 875.0, 920.0), maxed: false, mini: false };
-        app.state.wins[1] = WinState { rect: Rect::new(220.0, 410.0, 790.0, 585.0), maxed: false, mini: false };
-        let bar = crate::playlist::bar(&app.state);
-        crate::playlist::arr_mut(&mut app.state).clips = (0..7)
-            .map(|i| os_model::Clip::new(i * bar, bar, (i % 3) as u16, os_model::ClipSource::Pattern(1)))
-            .collect();
-        let mut c = Canvas::new(1920, 1080, 1.0).unwrap();
-        frame(&mut app, &mut c, None);
-        let normal = app.theme.colors.clone();
-        let original_text = app.state.fl_text.clone();
-        let windows = app.state.wins.map(|w| w.rect);
-        let targets = [Action::Play, Action::Clock, Action::PlaylistArea];
-        let positions = targets.each_ref().map(|action| hit_rect(&app, action));
-        let normal_pixels = c.pixmap.data().to_vec();
-
-        app.open_settings(settings::THEME);
-        frame(&mut app, &mut c, None);
-        let rect = hit_rect(&app, &switch);
-        click(&mut app, &mut c, rect);
-        assert!(crate::vintage::enabled());
-        assert!(!app.hits.iter().any(|hit| hit.action == Action::Settings(SAct::Button(crate::advanced_theme::OPEN))));
-        assert_eq!(app.theme.colors, normal);
-        assert_eq!(app.state.fl_text, original_text);
-        if let Ok(dir) = std::env::var("LEMON_VINTAGE_PREVIEW") {
-            c.pixmap.save_png(std::path::Path::new(&dir).join("fl-studio-2005-switch.png")).unwrap();
-        }
-        app.settings_act(SAct::Close);
-        frame(&mut app, &mut c, None);
-        assert_ne!(c.pixmap.data(), normal_pixels);
-        assert_eq!(app.state.wins.map(|w| w.rect), windows);
-        assert_ne!(hit_rect(&app, &Action::Play), positions[0]);
-        for action in &targets { assert!(app.hits.iter().any(|h| &h.action == action)); }
-        if crate::vintage_skin::available() {
-            assert!(views::vintage_toolbar::active(&app.state,app.state.screen.0/views::band_k(&app.state)));
-            for act in [Action::Play,Action::Stop,Action::Record,Action::Tempo,Action::Clock,
-                Action::Metronome,Action::AutomationCapture,Action::Typing,Action::AutoScroll,Action::StepEdit,
-                Action::RecOpt(crate::record::Opt::Loop),
-                Action::GlobalSnap,Action::GlobalSnapToggle,Action::PatternAdd,Action::PatternPrev,
-                Action::PatternNext,Action::PickerOpen,Action::ProjectPicker,
-                Action::RecOpt(crate::record::Opt::Wait),Action::RecOpt(crate::record::Opt::Blend)] {
-                let r=hit_rect(&app,&act);assert!(r.w>0. && r.h>0.,"Missing native toolbar action {act:?}");
-            }
-            use crate::knobs::KnobId;
-            for id in [KnobId::MasterVol, KnobId::MasterPitch] {
-                let lever = hit_rect(&app, &Action::Knob(id));
-                let before = app.state.knob(id);
-                app.mouse_move(lever.cx(), lever.cy());
-                app.mouse_down();
-                app.mouse_move(lever.cx(), lever.cy() + 24.0);
-                app.mouse_up();
-                assert_ne!(app.state.knob(id), before, "Vintage lever must respond to dragging: {id:?}");
-                app.state.set_knob(id, before);
-                frame(&mut app, &mut c, None);
-            }
-            let original = app.state.pattern;
-            let key = hit_rect(&app, &Action::PatternDirect(9));
-            click(&mut app, &mut c, key);
-            assert_eq!(app.state.pattern, 9);
-            crate::patterns::select(&mut app.state, original);
-            frame(&mut app, &mut c, None);
-            let menu=hit_rect(&app,&Action::Menu(3));click(&mut app,&mut c,menu);
-            assert_eq!(app.state.menu_open,Some(3));
-            if let Ok(dir) = std::env::var("LEMON_VINTAGE_PREVIEW") {
-                c.pixmap.save_png(std::path::Path::new(&dir).join("vintage-refined-dropdown.png")).unwrap();
-            }
-            app.key(&winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape),false,false);
-            frame(&mut app,&mut c,None);
-        }
-        assert!(crate::mixer::traditional(&app.state));
-        assert_eq!(app.state.mixer.layout, crate::mixer::WIDE);
-        let step = hit_rect(&app, &Action::Step(0, 0));
-        assert_eq!(views::rack::step_at(&app.state, step.cx()), Some(0));
-        let second = hit_rect(&app, &Action::Step(0, 1));
-        assert!((second.x - step.x - 16.0).abs() < 0.01);
-        assert_eq!(second.x,step.right());
-        let name0 = views::rack::name_rect(&app.state, 0).unwrap();
-        let name1 = views::rack::name_rect(&app.state, 1).unwrap();
-        assert_eq!(name0.h, 28.0);
-        assert_eq!(name1.y, name0.bottom());
-        for action in [Action::RackMixer(0), Action::RackFilter, Action::RackLen,
-            Action::RackGraph, Action::RackLoop, Action::RackRollView, Action::RackSpeaker] {
-            assert!(app.hits.iter().any(|h| h.action == action));
-        }
-        let rack=views::rack::rect(&app.state);
-        assert_eq!(step.x-rack.x,137.0);
-        assert_eq!(step.y-rack.y,34.0);
-        assert_eq!(hit_rect(&app,&Action::RackFilter).y,rack.bottom()-24.0);
-        let pan=hit_rect(&app,&Action::Knob(crate::knobs::KnobId::ChanPan(0)));
-        let before_pan=app.state.project.channels[0].pan;
-        app.mouse_move(pan.cx(),pan.cy()); app.mouse_down();
-        app.mouse_move(pan.cx(),pan.cy()-20.); app.mouse_up();
-        assert_ne!(app.state.project.channels[0].pan,before_pan);
-        app.state.project.channels[0].pan=before_pan;
-        let graph=hit_rect(&app,&Action::RackGraph);
-        click(&mut app,&mut c,graph);
-        assert!(app.state.rack.graph_open);
-        assert!(app.hits.iter().any(|h|h.action==Action::RackGraphArea));
-        click(&mut app,&mut c,graph);
-        assert!(!app.state.rack.graph_open);
-        let channel = app.state.project.channels[0].index;
-        let per_step = crate::rack::per_step(&app.state);
-        let is_on = |app: &App| {
-            app.state.project.pattern(app.state.pattern).is_some_and(|p|
-                crate::rack::step_on(&p.notes, channel, 0, per_step))
-        };
-        let before = is_on(&app);
-        click(&mut app, &mut c, step);
-        assert_eq!(is_on(&app), !before);
-        for row in 0..app.state.project.channels.len() {
-            if let Some(name) = views::rack::name_rect(&app.state, row) {
-                assert_eq!(views::rack::row_at(&app.state, name.cy()), Some(row));
-            }
-        }
-        let enabled = app.state.project.channels[0].enabled;
-        let mute = hit_rect(&app, &Action::ChannelEnable(0));
-        click(&mut app, &mut c, mute);
-        assert_ne!(app.state.project.channels[0].enabled, enabled);
-        click(&mut app, &mut c, mute);
-        assert_eq!(app.state.project.channels[0].enabled, enabled);
-        let fader = hit_rect(&app, &Action::Fader(1));
-        app.mouse_move(fader.cx(), fader.cy());
-        app.mouse_down();
-        app.mouse_move(fader.cx(), fader.cy() + 18.0);
-        app.mouse_up();
-        assert!(app.state.project.mixer.iter().any(|track| track.index == 1 && track.volume.is_some_and(|v| v < 0.8)));
-        frame(&mut app, &mut c, None);
-        // The relocated deck retains live controls, including send removal.
-        use crate::mixer::MHit;
-        for action in [MHit::Input(1),MHit::Polarity(1),MHit::Swap(1),MHit::SlotArrow(0),
-            MHit::SlotName(0),MHit::SlotLed(0),MHit::AddSlot,MHit::Unroute(0)] {
-            assert!(app.hits.iter().any(|h|h.action==Action::Mix(action)),"Missing {action:?}");
-        }
-        let before_polarity=crate::mixer::track(&app.state,1).unwrap().polarity;
-        let polarity=hit_rect(&app,&Action::Mix(MHit::Polarity(1)));
-        click(&mut app,&mut c,polarity);
-        assert_ne!(crate::mixer::track(&app.state,1).unwrap().polarity,before_polarity);
-        click(&mut app,&mut c,polarity);
-        assert_eq!(crate::mixer::track(&app.state,1).unwrap().polarity,before_polarity);
-        let before_slot=crate::mixer::track(&app.state,1).unwrap().slot_on[0];
-        let slot=hit_rect(&app,&Action::Mix(MHit::SlotLed(0)));
-        click(&mut app,&mut c,slot);
-        assert_ne!(crate::mixer::track(&app.state,1).unwrap().slot_on[0],before_slot);
-        click(&mut app,&mut c,slot);
-        assert_eq!(crate::mixer::track(&app.state,1).unwrap().slot_on[0],before_slot);
-        let route=hit_rect(&app,&Action::Mix(MHit::Route(5)));
-        click(&mut app,&mut c,route);
-        assert!(crate::mixer::send(&app.state,1,5).is_some());
-        let unroute=hit_rect(&app,&Action::Mix(MHit::Unroute(5)));
-        click(&mut app,&mut c,unroute);
-        assert!(crate::mixer::send(&app.state,1,5).is_none());
-        click(&mut app,&mut c,route);
-        app.cables_tick(std::time::Instant::now());
-        assert!(app.cables_at.is_none());
-        assert!(!app.state.cables.borrow().moving());
-        let mixer_rect=app.state.wins[1].rect;
-        for (width,height) in [(450.,502.),(790.,585.),(1000.,660.)] {
-            app.state.wins[1].rect=Rect::new(mixer_rect.x,mixer_rect.y,width,height);
-            frame(&mut app,&mut c,None);
-            let fader=hit_rect(&app,&Action::Fader(1));
-            let fx=hit_rect(&app,&Action::Mix(MHit::Effects(1)));
-            let disk=hit_rect(&app,&Action::Mix(MHit::Disk(1)));
-            let slot=hit_rect(&app,&Action::Mix(MHit::SlotArrow(0)));
-            assert!(fader.h>20. && fader.bottom()<=fx.y,"Fader overlaps FX at {width}x{height}");
-            assert!(fx.bottom() < disk.y && fx.x == disk.x && fx.w == disk.w && fx.w >= 20.0);
-            assert!(slot.right()<fader.x,"Insert slots must stay left of the strip bank");
-            // Compact hit bounds extend 10 px beyond each end of the visible rail.
-            let travel = fader.h - 20.0;
-            assert!((views::mixer::fader_per_px(&app.state, 1) * f64::from(travel) - 1.0).abs() < 1e-5);
-        }
-        app.state.wins[1].rect=Rect::new(mixer_rect.x,mixer_rect.y,600.,585.);
-        app.state.mixer_scroll=45.;
-        frame(&mut app,&mut c,None);
-        let inner=views::frame_rects(&app.state,Win::Mixer,app.state.wins[1].rect).0;
-        for hit in &app.hits {
-            if matches!(hit.action,Action::Fader(n) if n>0) && hit.rect.w>0. {
-                assert!(hit.rect.x>=inner.x+234.+views::mixer::strip_width(&app.state) && hit.rect.right()<=inner.right()-3.);
-            }
-        }
-        app.state.mixer_scroll=0.;
-        app.state.wins[1].rect=Rect::new(mixer_rect.x,mixer_rect.y,600.,380.);
-        frame(&mut app,&mut c,None);
-        assert!(app.hits.iter().any(|h|h.action==Action::Fader(1)));
-        assert!(app.hits.iter().any(|h|h.action==Action::Mix(MHit::View(crate::mixer::WIDE))));
-        app.state.wins[1].rect=mixer_rect;
-        frame(&mut app,&mut c,None);
-        if let Ok(dir) = std::env::var("LEMON_VINTAGE_PREVIEW") {
-            let mixer = app.state.project.mixer.clone();
-            for (i, color) in [(1, (156, 107, 86)), (2, (89, 148, 101)), (3, (126, 105, 163))] {
-                let index = app.state.project.mixer.iter().position(|track| track.index == i)
-                    .unwrap_or_else(|| {
-                        app.state.project.mixer.push(os_model::MixerTrack::new(i));
-                        app.state.project.mixer.len() - 1
-                    });
-                let track = &mut app.state.project.mixer[index];
-                track.color = Some(os_model::Rgb::new(color.0, color.1, color.2));
-                track.separator = i == 2;
-                track.volume = Some(if i == 2 { 0.6 } else { 0.8 });
-            }
-            let mut preview = Canvas::new(2400, 1350, 1.25).unwrap();
-            frame(&mut app, &mut preview, None);
-            preview.pixmap.save_png(std::path::Path::new(&dir).join("fl-studio-2005-colored-mixer.png")).unwrap();
-            app.state.project.mixer = mixer;
-            frame(&mut app, &mut c, None);
-            c.pixmap.save_png(std::path::Path::new(&dir).join("fl-studio-2005-preview.png")).unwrap();
-        }
-        if let Ok(dir)=std::env::var("LEMON_VINTAGE_PREVIEW") {
-            let project=app.state.project.clone();
-            let rack=app.state.rack.clone();
-            let size=app.state.rack_size;
-            let z=app.state.z.clone();
-            app.state.z.retain(|w|*w!=Win::ChannelRack);app.state.z.push(Win::ChannelRack);
-            app.state.rack_size=(409.,366.);
-            app.state.rack.filter=crate::rack::Filter::All;
-            app.state.project.channels=(0..9).map(|i| {
-                let mut ch=project.channels[0].clone(); ch.index=i as u16;
-                ch.name=Some(["FPC","Kick","Clap","HiHat","Sytrus","Slayer","Container","3xOsc","DNC_Snare"][i].into());
-                ch.color=match i {0|5|6=>Some(os_model::Rgb::new(137,91,86)),4|7=>Some(os_model::Rgb::new(99,92,133)),_=>None};
-                ch
-            }).collect();
-            let pattern=app.state.project.patterns.iter_mut().find(|p|p.number==app.state.pattern).unwrap();
-            pattern.notes.clear();
-            for (row,steps) in [(1,&[0,8][..]),(3,&[2,3,6,7,10,11,14,15][..]),(4,&[12,14][..]),(6,&[5,8,12][..]),(8,&[4][..])] {
-                for &k in steps {pattern.notes.push(os_model::Note::step(row,k*per_step));}
-            }
-            for k in 0..16 {
-                let mut note=os_model::Note::step(5,k*per_step);
-                note.key=[60,64,63,67,62,60,64,67][k as usize%8]; note.length=per_step/3;
-                pattern.notes.push(note);
-            }
-            frame(&mut app,&mut c,None);
-            c.pixmap.save_png(std::path::Path::new(&dir).join("vintage-rack-reference-content.png")).unwrap();
-            for (scale,width,height,name) in [(1.25,2400,1350,"vintage-rack-125.png"),(2.0,3840,2160,"vintage-rack-200.png")] {
-                let mut zoom=Canvas::new(width,height,scale).unwrap();
-                frame(&mut app,&mut zoom,None);
-                let target=hit_rect(&app,&Action::Step(3,7));
-                assert_eq!(views::rack::step_at(&app.state,target.cx()),Some(7));
-                assert_eq!(views::rack::row_at(&app.state,target.cy()),Some(3));
-                zoom.pixmap.save_png(std::path::Path::new(&dir).join(name)).unwrap();
-            }
-            app.state.project=project;app.state.rack=rack;app.state.rack_size=size;app.state.z=z;
-            frame(&mut app,&mut c,None);
-        }
-        let slot_action = Action::Mix(MHit::SlotName(0));
-        let traditional_slot = hit_rect(&app, &slot_action);
-        for caption in [Action::Minimize, Action::Maximize, Action::Close] {
-            let hits: Vec<_> = app.hits.iter().filter(|hit| hit.action == caption).collect();
-            assert_eq!(hits.len(), 1);
-            assert!(hits[0].rect.right() <= 300.0);
-        }
-        let full = Action::Mix(crate::mixer::MHit::View(crate::mixer::WIDE));
-        let button = hit_rect(&app, &full);
-        click(&mut app, &mut c, button);
-        assert_eq!(crate::mixer::view(&app.state), crate::mixer::WIDE);
-        assert_eq!(app.state.mixer.layout, crate::mixer::WIDE);
-        assert!(app.hits.iter().any(|h| h.action == Action::Fader(1)));
-        assert_eq!(hit_rect(&app, &slot_action), traditional_slot);
-        let input = hit_rect(&app, &Action::Mix(MHit::Input(app.state.selected_mixer)));
-        app.mouse_move(input.cx(), input.cy());
-        app.mouse_down_right();
-        app.mouse_up();
-        frame(&mut app, &mut c, None);
-        assert!(app.state.playlist.popup.is_some());
-        if let Ok(dir) = std::env::var("LEMON_VINTAGE_PREVIEW") {
-            c.pixmap.save_png(std::path::Path::new(&dir).join("vintage-refined-context.png")).unwrap();
-        }
-        app.key(&winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape), false, false);
-        frame(&mut app, &mut c, None);
-        let saved_meters = std::mem::take(&mut app.state.mixer.meters);
-        app.state.mixer.meters = vec![
-            crate::meters::Meter::default(),
-            crate::meters::Meter { vu: [1.0; 2], ..Default::default() },
-            crate::meters::Meter { vu: [0.9, 0.22], ..Default::default() },
-        ];
-        frame(&mut app, &mut c, None);
-        let meter = hit_rect(&app, &Action::Mix(MHit::Meter(1)));
-        let y = (meter.bottom() - 20.0).round() as usize;
-        let x = (meter.cx() - 8.0).round() as usize;
-        let pixels = c.pixmap.pixels();
-        let index = y * c.pixmap.width() as usize + x;
-        assert_eq!(pixels[index], pixels[index + 12], "equal levels must have equal meter colors");
-        assert!(pixels[index].green() > 70, "both meter columns should be lit");
-        if let Ok(dir) = std::env::var("LEMON_VINTAGE_PREVIEW") {
-            c.pixmap.save_png(std::path::Path::new(&dir).join("fl-studio-2005-full-mixer.png")).unwrap();
-        }
-        app.state.mixer.meters = saved_meters;
-        let compact = Action::Mix(crate::mixer::MHit::View(crate::mixer::TRADITIONAL));
-        let button = hit_rect(&app, &compact);
-        click(&mut app, &mut c, button);
-        assert!(crate::mixer::traditional(&app.state));
-        let mut scaled = Canvas::new(2400, 1350, 1.25).unwrap();
-        frame(&mut app, &mut scaled, None);
-        assert!(app.hits.iter().any(|hit| hit.action == Action::Clock));
-        assert!(app.hits.iter().any(|hit| hit.action == Action::MixerArea));
-        // The original two shelves reflow on a narrow 125% display.
-        crate::settings_file::set_flag("visible_volume", false);
-        let mut scaled = Canvas::new(1000, 950, 1.25).unwrap();
-        frame(&mut app, &mut scaled, None);
-        assert!(!views::vintage_toolbar::active(&app.state, app.state.screen.0 / views::band_k(&app.state)));
-        if crate::vintage_skin::has_frame("RecordSwitches", 0) {
-            for action in [Action::StepEdit, Action::Metronome, Action::AutomationCapture, Action::PatternDirect(9),
-                Action::RecOpt(crate::record::Opt::Loop), Action::RecOpt(crate::record::Opt::Wait)] {
-                assert!(app.hits.iter().any(|hit| hit.action == action), "Missing compact toolbar action {action:?}");
-            }
-        }
-        assert!(!app.vintage_title_scrolling(), "the compact toolbar has no scrolling title");
-        let now = std::time::Instant::now();
-        assert!(!app.state.vintage_title.borrow().changed(now + std::time::Duration::from_secs(2)));
-        assert!(app.hits.iter().any(|hit| hit.action == Action::CpuPanel));
-        assert!(app.live.iter().any(|(kind, _)| *kind == Live::VintageScope));
-        app.state.cpu.update(now, Some(0.23), 8, 0);
-        app.state.monitor.combined = true;
-        assert!(app.state.monitor.update(now, 48000, || (0.58, 0.36), |samples| {
-            for (i, sample) in samples.iter_mut().enumerate() {
-                *sample = (i as f32 * 0.045).sin() * 0.4;
-            }
-            samples.len() as u64
-        }));
-        assert!(app.state.monitor.wave.iter().any(|&(lo, hi)| lo != 0.0 || hi != 0.0));
-        if let Ok(dir) = std::env::var("LEMON_VINTAGE_PREVIEW") {
-            frame(&mut app, &mut scaled, None);
-            scaled.pixmap.save_png(std::path::Path::new(&dir).join("vintage-live-toolbar.png")).unwrap();
-        }
-        for key in ["visible_vintage_cpu", "visible_vintage_scope"] {
-            crate::settings_file::set_flag(key, false);
-        }
-        frame(&mut app, &mut scaled, None);
-        assert!(!app.hits.iter().any(|hit| hit.action == Action::CpuPanel));
-        assert!(!app.live.iter().any(|(kind, _)| *kind == Live::VintageScope));
-        for key in ["visible_vintage_cpu", "visible_vintage_scope"] {
-            crate::settings_file::set_flag(key, true);
-        }
-        crate::settings_file::set_flag("visible_volume", true);
-        let mut reopened = App::new(None);
-        reopened.open_settings(settings::THEME);
-        frame(&mut reopened, &mut c, None);
-        assert!(crate::vintage::enabled());
-
-        app.open_settings(settings::THEME);
-        frame(&mut app, &mut c, None);
-        let rect = hit_rect(&app, &switch);
-        click(&mut app, &mut c, rect);
-        assert!(!crate::vintage::enabled());
-        assert_eq!(app.theme.colors, normal);
-        assert_eq!(app.state.fl_text, original_text);
-        assert!(app.hits.iter().any(|hit| hit.action == Action::Settings(SAct::Button(crate::advanced_theme::OPEN))));
-    }
-=======
-    #[test]
-    fn vintage_switch_restores_theme_and_keeps_workspace_controls() {
-        use crate::views::settings::{self as settings, SAct};
-        let switch = Action::Settings(SAct::Check(crate::vintage::LABEL));
-        let mut app = App::new(None);
-        let custom = "MLStudioStyle.icon-family=4
-MLStudioStyle.button-radius=8
-";
-        app.theme = skin_theme(Design::Lemon, "Custom theme", Some(custom));
-        app.state.fl_text = Some(custom.into());
-        app.state.theme_base = Some(custom.into());
-        app.state.browser_tab=crate::views::browser::PROJECT_TAB;
-        app.state.z = vec![Win::Playlist, Win::Mixer, Win::ChannelRack];
-        app.state.rack_pos = (220.0, 75.0);
-        app.state.rack_size = (409.0, 246.0);
-        app.state.wins[0] = WinState { rect: Rect::new(1020.0, 75.0, 875.0, 920.0), maxed: false, mini: false };
-        app.state.wins[1] = WinState { rect: Rect::new(220.0, 410.0, 790.0, 585.0), maxed: false, mini: false };
-        let bar = crate::playlist::bar(&app.state);
-        crate::playlist::arr_mut(&mut app.state).clips = (0..7)
-            .map(|i| os_model::Clip::new(i * bar, bar, (i % 3) as u16, os_model::ClipSource::Pattern(1)))
-            .collect();
-        let mut c = Canvas::new(1920, 1080, 1.0).unwrap();
-        frame(&mut app, &mut c, None);
-        let normal = app.theme.colors.clone();
-        let original_text = app.state.fl_text.clone();
-        let windows = app.state.wins.map(|w| w.rect);
-        let targets = [Action::Play, Action::Clock, Action::PlaylistArea];
-        let positions = targets.each_ref().map(|action| hit_rect(&app, action));
-        let normal_pixels = c.pixmap.data().to_vec();
-
-        app.open_settings(settings::THEME);
-        frame(&mut app, &mut c, None);
-        let rect = hit_rect(&app, &switch);
-        click(&mut app, &mut c, rect);
-        assert!(crate::vintage::enabled());
-        assert!(!app.hits.iter().any(|hit| hit.action == Action::Settings(SAct::Button(crate::advanced_theme::OPEN))));
-        assert_eq!(app.theme.colors, normal);
-        assert_eq!(app.state.fl_text, original_text);
-        if let Ok(dir) = std::env::var("LEMON_VINTAGE_PREVIEW") {
-            c.pixmap.save_png(std::path::Path::new(&dir).join("fl-studio-2005-switch.png")).unwrap();
-        }
-        app.settings_act(SAct::Close);
-        frame(&mut app, &mut c, None);
-        assert_ne!(c.pixmap.data(), normal_pixels);
-        assert_eq!(app.state.wins.map(|w| w.rect), windows);
-        assert_ne!(hit_rect(&app, &Action::Play), positions[0]);
-        for action in &targets { assert!(app.hits.iter().any(|h| &h.action == action)); }
-        if crate::vintage_skin::available() {
-            assert!(views::vintage_toolbar::active(&app.state,app.state.screen.0/views::band_k(&app.state)));
-            for act in [Action::Play,Action::Stop,Action::Record,Action::Tempo,Action::Clock,
-                Action::Metronome,Action::AutomationCapture,Action::Typing,Action::AutoScroll,Action::StepEdit,
-                Action::RecOpt(crate::record::Opt::Loop),
-                Action::GlobalSnap,Action::GlobalSnapToggle,Action::PatternAdd,Action::PatternPrev,
-                Action::PatternNext,Action::PickerOpen,Action::ProjectPicker,
-                Action::RecOpt(crate::record::Opt::Wait),Action::RecOpt(crate::record::Opt::Blend)] {
-                let r=hit_rect(&app,&act);assert!(r.w>0. && r.h>0.,"Missing native toolbar action {act:?}");
-            }
-            use crate::knobs::KnobId;
-            for id in [KnobId::MasterVol, KnobId::MasterPitch] {
-                let lever = hit_rect(&app, &Action::Knob(id));
-                let before = app.state.knob(id);
-                app.mouse_move(lever.cx(), lever.cy());
-                app.mouse_down();
-                app.mouse_move(lever.cx(), lever.cy() + 24.0);
-                app.mouse_up();
-                assert_ne!(app.state.knob(id), before, "Vintage lever must respond to dragging: {id:?}");
-                app.state.set_knob(id, before);
-                frame(&mut app, &mut c, None);
-            }
-            let original = app.state.pattern;
-            let key = hit_rect(&app, &Action::PatternDirect(9));
-            click(&mut app, &mut c, key);
-            assert_eq!(app.state.pattern, 9);
-            crate::patterns::select(&mut app.state, original);
-            frame(&mut app, &mut c, None);
-            let menu=hit_rect(&app,&Action::Menu(3));click(&mut app,&mut c,menu);
-            assert_eq!(app.state.menu_open,Some(3));
-            if let Ok(dir) = std::env::var("LEMON_VINTAGE_PREVIEW") {
-                c.pixmap.save_png(std::path::Path::new(&dir).join("vintage-refined-dropdown.png")).unwrap();
-            }
-            app.key(&winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape),false,false);
-            frame(&mut app,&mut c,None);
-        }
-        assert!(crate::mixer::traditional(&app.state));
-        assert_eq!(app.state.mixer.layout, crate::mixer::WIDE);
-        let step = hit_rect(&app, &Action::Step(0, 0));
-        assert_eq!(views::rack::step_at(&app.state, step.cx()), Some(0));
-        let second = hit_rect(&app, &Action::Step(0, 1));
-        assert!((second.x - step.x - 16.0).abs() < 0.01);
-        assert_eq!(second.x,step.right());
-        let name0 = views::rack::name_rect(&app.state, 0).unwrap();
-        let name1 = views::rack::name_rect(&app.state, 1).unwrap();
-        assert_eq!(name0.h, 28.0);
-        assert_eq!(name1.y, name0.bottom());
-        for action in [Action::RackMixer(0), Action::RackFilter, Action::RackLen,
-            Action::RackGraph, Action::RackLoop, Action::RackRollView, Action::RackSpeaker] {
-            assert!(app.hits.iter().any(|h| h.action == action));
-        }
-        let rack=views::rack::rect(&app.state);
-        assert_eq!(step.x-rack.x,137.0);
-        assert_eq!(step.y-rack.y,34.0);
-        assert_eq!(hit_rect(&app,&Action::RackFilter).y,rack.bottom()-24.0);
-        let pan=hit_rect(&app,&Action::Knob(crate::knobs::KnobId::ChanPan(0)));
-        let before_pan=app.state.project.channels[0].pan;
-        app.mouse_move(pan.cx(),pan.cy()); app.mouse_down();
-        app.mouse_move(pan.cx(),pan.cy()-20.); app.mouse_up();
-        assert_ne!(app.state.project.channels[0].pan,before_pan);
-        app.state.project.channels[0].pan=before_pan;
-        let graph=hit_rect(&app,&Action::RackGraph);
-        click(&mut app,&mut c,graph);
-        assert!(app.state.rack.graph_open);
-        assert!(app.hits.iter().any(|h|h.action==Action::RackGraphArea));
-        click(&mut app,&mut c,graph);
-        assert!(!app.state.rack.graph_open);
-        let channel = app.state.project.channels[0].index;
-        let per_step = crate::rack::per_step(&app.state);
-        let is_on = |app: &App| {
-            app.state.project.pattern(app.state.pattern).is_some_and(|p|
-                crate::rack::step_on(&p.notes, channel, 0, per_step))
-        };
-        let before = is_on(&app);
-        click(&mut app, &mut c, step);
-        assert_eq!(is_on(&app), !before);
-        for row in 0..app.state.project.channels.len() {
-            if let Some(name) = views::rack::name_rect(&app.state, row) {
-                assert_eq!(views::rack::row_at(&app.state, name.cy()), Some(row));
-            }
-        }
-        let enabled = app.state.project.channels[0].enabled;
-        let mute = hit_rect(&app, &Action::ChannelEnable(0));
-        click(&mut app, &mut c, mute);
-        assert_ne!(app.state.project.channels[0].enabled, enabled);
-        click(&mut app, &mut c, mute);
-        assert_eq!(app.state.project.channels[0].enabled, enabled);
-        let fader = hit_rect(&app, &Action::Fader(1));
-        app.mouse_move(fader.cx(), fader.cy());
-        app.mouse_down();
-        app.mouse_move(fader.cx(), fader.cy() + 18.0);
-        app.mouse_up();
-        assert!(app.state.project.mixer.iter().any(|track| track.index == 1 && track.volume.is_some_and(|v| v < 0.8)));
-        frame(&mut app, &mut c, None);
-        // The relocated deck retains live controls, including send removal.
-        use crate::mixer::MHit;
-        for action in [MHit::Input(1),MHit::Polarity(1),MHit::Swap(1),MHit::SlotArrow(0),
-            MHit::SlotName(0),MHit::SlotLed(0),MHit::AddSlot,MHit::Unroute(0)] {
-            assert!(app.hits.iter().any(|h|h.action==Action::Mix(action)),"Missing {action:?}");
-        }
-        let before_polarity=crate::mixer::track(&app.state,1).unwrap().polarity;
-        let polarity=hit_rect(&app,&Action::Mix(MHit::Polarity(1)));
-        click(&mut app,&mut c,polarity);
-        assert_ne!(crate::mixer::track(&app.state,1).unwrap().polarity,before_polarity);
-        click(&mut app,&mut c,polarity);
-        assert_eq!(crate::mixer::track(&app.state,1).unwrap().polarity,before_polarity);
-        let before_slot=crate::mixer::track(&app.state,1).unwrap().slot_on[0];
-        let slot=hit_rect(&app,&Action::Mix(MHit::SlotLed(0)));
-        click(&mut app,&mut c,slot);
-        assert_ne!(crate::mixer::track(&app.state,1).unwrap().slot_on[0],before_slot);
-        click(&mut app,&mut c,slot);
-        assert_eq!(crate::mixer::track(&app.state,1).unwrap().slot_on[0],before_slot);
-        let route=hit_rect(&app,&Action::Mix(MHit::Route(5)));
-        click(&mut app,&mut c,route);
-        assert!(crate::mixer::send(&app.state,1,5).is_some());
-        let unroute=hit_rect(&app,&Action::Mix(MHit::Unroute(5)));
-        click(&mut app,&mut c,unroute);
-        assert!(crate::mixer::send(&app.state,1,5).is_none());
-        click(&mut app,&mut c,route);
-        app.cables_tick(std::time::Instant::now());
-        assert!(app.cables_at.is_none());
-        assert!(!app.state.cables.borrow().moving());
-        let mixer_rect=app.state.wins[1].rect;
-        for (width,height) in [(450.,502.),(790.,585.),(1000.,660.)] {
-            app.state.wins[1].rect=Rect::new(mixer_rect.x,mixer_rect.y,width,height);
-            frame(&mut app,&mut c,None);
-            let fader=hit_rect(&app,&Action::Fader(1));
-            let fx=hit_rect(&app,&Action::Mix(MHit::Effects(1)));
-            let disk=hit_rect(&app,&Action::Mix(MHit::Disk(1)));
-            let slot=hit_rect(&app,&Action::Mix(MHit::SlotArrow(0)));
-            assert!(fader.h>20. && fader.bottom()<=fx.y,"Fader overlaps FX at {width}x{height}");
-            assert!(fx.bottom() < disk.y && fx.x == disk.x && fx.w == disk.w && fx.w >= 20.0);
-            assert!(slot.right()<fader.x,"Insert slots must stay left of the strip bank");
-            // Compact hit bounds extend 10 px beyond each end of the visible rail.
-            let travel = fader.h - 20.0;
-            assert!((views::mixer::fader_per_px(&app.state, 1) * f64::from(travel) - 1.0).abs() < 1e-5);
-        }
-        app.state.wins[1].rect=Rect::new(mixer_rect.x,mixer_rect.y,600.,585.);
-        app.state.mixer_scroll=45.;
-        frame(&mut app,&mut c,None);
-        let inner=views::frame_rects(&app.state,Win::Mixer,app.state.wins[1].rect).0;
-        for hit in &app.hits {
-            if matches!(hit.action,Action::Fader(n) if n>0) && hit.rect.w>0. {
-                assert!(hit.rect.x>=inner.x+234.+views::mixer::strip_width(&app.state) && hit.rect.right()<=inner.right()-3.);
-            }
-        }
-        app.state.mixer_scroll=0.;
-        app.state.wins[1].rect=Rect::new(mixer_rect.x,mixer_rect.y,600.,380.);
-        frame(&mut app,&mut c,None);
-        assert!(app.hits.iter().any(|h|h.action==Action::Fader(1)));
-        assert!(app.hits.iter().any(|h|h.action==Action::Mix(MHit::View(crate::mixer::WIDE))));
-        app.state.wins[1].rect=mixer_rect;
-        frame(&mut app,&mut c,None);
-        if let Ok(dir) = std::env::var("LEMON_VINTAGE_PREVIEW") {
-            let mixer = app.state.project.mixer.clone();
-            for (i, color) in [(1, (156, 107, 86)), (2, (89, 148, 101)), (3, (126, 105, 163))] {
-                let index = app.state.project.mixer.iter().position(|track| track.index == i)
-                    .unwrap_or_else(|| {
-                        app.state.project.mixer.push(os_model::MixerTrack::new(i));
-                        app.state.project.mixer.len() - 1
-                    });
-                let track = &mut app.state.project.mixer[index];
-                track.color = Some(os_model::Rgb::new(color.0, color.1, color.2));
-                track.separator = i == 2;
-                track.volume = Some(if i == 2 { 0.6 } else { 0.8 });
-            }
-            let mut preview = Canvas::new(2400, 1350, 1.25).unwrap();
-            frame(&mut app, &mut preview, None);
-            preview.pixmap.save_png(std::path::Path::new(&dir).join("fl-studio-2005-colored-mixer.png")).unwrap();
-            app.state.project.mixer = mixer;
-            frame(&mut app, &mut c, None);
-            c.pixmap.save_png(std::path::Path::new(&dir).join("fl-studio-2005-preview.png")).unwrap();
-        }
-        if let Ok(dir)=std::env::var("LEMON_VINTAGE_PREVIEW") {
-            let project=app.state.project.clone();
-            let rack=app.state.rack.clone();
-            let size=app.state.rack_size;
-            let z=app.state.z.clone();
-            app.state.z.retain(|w|*w!=Win::ChannelRack);app.state.z.push(Win::ChannelRack);
-            app.state.rack_size=(409.,366.);
-            app.state.rack.filter=crate::rack::Filter::All;
-            app.state.project.channels=(0..9).map(|i| {
-                let mut ch=project.channels[0].clone(); ch.index=i as u16;
-                ch.name=Some(["FPC","Kick","Clap","HiHat","Sytrus","Slayer","Container","3xOsc","DNC_Snare"][i].into());
-                ch.color=match i {0|5|6=>Some(os_model::Rgb::new(137,91,86)),4|7=>Some(os_model::Rgb::new(99,92,133)),_=>None};
-                ch
-            }).collect();
-            let pattern=app.state.project.patterns.iter_mut().find(|p|p.number==app.state.pattern).unwrap();
-            pattern.notes.clear();
-            for (row,steps) in [(1,&[0,8][..]),(3,&[2,3,6,7,10,11,14,15][..]),(4,&[12,14][..]),(6,&[5,8,12][..]),(8,&[4][..])] {
-                for &k in steps {pattern.notes.push(os_model::Note::step(row,k*per_step));}
-            }
-            for k in 0..16 {
-                let mut note=os_model::Note::step(5,k*per_step);
-                note.key=[60,64,63,67,62,60,64,67][k as usize%8]; note.length=per_step/3;
-                pattern.notes.push(note);
-            }
-            frame(&mut app,&mut c,None);
-            c.pixmap.save_png(std::path::Path::new(&dir).join("vintage-rack-reference-content.png")).unwrap();
-            for (scale,width,height,name) in [(1.25,2400,1350,"vintage-rack-125.png"),(2.0,3840,2160,"vintage-rack-200.png")] {
-                let mut zoom=Canvas::new(width,height,scale).unwrap();
-                frame(&mut app,&mut zoom,None);
-                let target=hit_rect(&app,&Action::Step(3,7));
-                assert_eq!(views::rack::step_at(&app.state,target.cx()),Some(7));
-                assert_eq!(views::rack::row_at(&app.state,target.cy()),Some(3));
-                zoom.pixmap.save_png(std::path::Path::new(&dir).join(name)).unwrap();
-            }
-            app.state.project=project;app.state.rack=rack;app.state.rack_size=size;app.state.z=z;
-            frame(&mut app,&mut c,None);
-        }
-        let slot_action = Action::Mix(MHit::SlotName(0));
-        let traditional_slot = hit_rect(&app, &slot_action);
-        for caption in [Action::Minimize, Action::Maximize, Action::Close] {
-            let hits: Vec<_> = app.hits.iter().filter(|hit| hit.action == caption).collect();
-            assert_eq!(hits.len(), 1);
-            assert!(hits[0].rect.right() <= 300.0);
-        }
-        let full = Action::Mix(crate::mixer::MHit::View(crate::mixer::WIDE));
-        let button = hit_rect(&app, &full);
-        click(&mut app, &mut c, button);
-        assert_eq!(crate::mixer::view(&app.state), crate::mixer::WIDE);
-        assert_eq!(app.state.mixer.layout, crate::mixer::WIDE);
-        assert!(app.hits.iter().any(|h| h.action == Action::Fader(1)));
-        assert_eq!(hit_rect(&app, &slot_action), traditional_slot);
-        let input = hit_rect(&app, &Action::Mix(MHit::Input(app.state.selected_mixer)));
-        app.mouse_move(input.cx(), input.cy());
-        app.mouse_down_right();
-        app.mouse_up();
-        frame(&mut app, &mut c, None);
-        assert!(app.state.playlist.popup.is_some());
-        if let Ok(dir) = std::env::var("LEMON_VINTAGE_PREVIEW") {
-            c.pixmap.save_png(std::path::Path::new(&dir).join("vintage-refined-context.png")).unwrap();
-        }
-        app.key(&winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape), false, false);
-        frame(&mut app, &mut c, None);
-        let saved_meters = std::mem::take(&mut app.state.mixer.meters);
-        app.state.mixer.meters = vec![
-            crate::meters::Meter::default(),
-            crate::meters::Meter { vu: [1.0; 2], ..Default::default() },
-            crate::meters::Meter { vu: [0.9, 0.22], ..Default::default() },
-        ];
-        frame(&mut app, &mut c, None);
-        let meter = hit_rect(&app, &Action::Mix(MHit::Meter(1)));
-        let y = (meter.bottom() - 20.0).round() as usize;
-        let x = (meter.cx() - 8.0).round() as usize;
-        let pixels = c.pixmap.pixels();
-        let index = y * c.pixmap.width() as usize + x;
-        assert_eq!(pixels[index], pixels[index + 12], "equal levels must have equal meter colors");
-        assert!(pixels[index].green() > 70, "both meter columns should be lit");
-        if let Ok(dir) = std::env::var("LEMON_VINTAGE_PREVIEW") {
-            c.pixmap.save_png(std::path::Path::new(&dir).join("fl-studio-2005-full-mixer.png")).unwrap();
-        }
-        app.state.mixer.meters = saved_meters;
-        let compact = Action::Mix(crate::mixer::MHit::View(crate::mixer::TRADITIONAL));
-        let button = hit_rect(&app, &compact);
-        click(&mut app, &mut c, button);
-        assert!(crate::mixer::traditional(&app.state));
-        let mut scaled = Canvas::new(2400, 1350, 1.25).unwrap();
-        frame(&mut app, &mut scaled, None);
-        assert!(app.hits.iter().any(|hit| hit.action == Action::Clock));
-        assert!(app.hits.iter().any(|hit| hit.action == Action::MixerArea));
-        // The original two shelves reflow on a narrow 125% display.
-        crate::settings_file::set_flag("visible_volume", false);
-        let mut scaled = Canvas::new(1000, 950, 1.25).unwrap();
-        frame(&mut app, &mut scaled, None);
-        assert!(!views::vintage_toolbar::active(&app.state, app.state.screen.0 / views::band_k(&app.state)));
-        if crate::vintage_skin::has_frame("RecordSwitches", 0) {
-            for action in [Action::StepEdit, Action::Metronome, Action::AutomationCapture, Action::PatternDirect(9),
-                Action::RecOpt(crate::record::Opt::Loop), Action::RecOpt(crate::record::Opt::Wait)] {
-                assert!(app.hits.iter().any(|hit| hit.action == action), "Missing compact toolbar action {action:?}");
-            }
-        }
-        assert!(!app.vintage_title_scrolling(), "the compact toolbar has no scrolling title");
-        let now = std::time::Instant::now();
-        assert!(!app.state.vintage_title.borrow().changed(now + std::time::Duration::from_secs(2)));
-        assert!(app.hits.iter().any(|hit| hit.action == Action::CpuPanel));
-        assert!(app.live.iter().any(|(kind, _)| *kind == Live::VintageScope));
-        app.state.cpu.update(now, Some(0.23), 8, 0);
-        app.state.monitor.combined = true;
-        assert!(app.state.monitor.update(now, 48000, || (0.58, 0.36), |samples| {
-            for (i, sample) in samples.iter_mut().enumerate() {
-                *sample = (i as f32 * 0.045).sin() * 0.4;
-            }
-            samples.len() as u64
-        }));
-        assert!(app.state.monitor.wave.iter().any(|&(lo, hi)| lo != 0.0 || hi != 0.0));
-        if let Ok(dir) = std::env::var("LEMON_VINTAGE_PREVIEW") {
-            frame(&mut app, &mut scaled, None);
-            scaled.pixmap.save_png(std::path::Path::new(&dir).join("vintage-live-toolbar.png")).unwrap();
-        }
-        for key in ["visible_vintage_cpu", "visible_vintage_scope"] {
-            crate::settings_file::set_flag(key, false);
-        }
-        frame(&mut app, &mut scaled, None);
-        assert!(!app.hits.iter().any(|hit| hit.action == Action::CpuPanel));
-        assert!(!app.live.iter().any(|(kind, _)| *kind == Live::VintageScope));
-        for key in ["visible_vintage_cpu", "visible_vintage_scope"] {
-            crate::settings_file::set_flag(key, true);
-        }
-        crate::settings_file::set_flag("visible_volume", true);
-        let mut reopened = App::new(None);
-        reopened.open_settings(settings::THEME);
-        frame(&mut reopened, &mut c, None);
-        assert!(crate::vintage::enabled());
-
-        app.open_settings(settings::THEME);
-        frame(&mut app, &mut c, None);
-        let rect = hit_rect(&app, &switch);
-        click(&mut app, &mut c, rect);
-        assert!(!crate::vintage::enabled());
-        assert_eq!(app.theme.colors, normal);
-        assert_eq!(app.state.fl_text, original_text);
-        assert!(app.hits.iter().any(|hit| hit.action == Action::Settings(SAct::ThemeEditor(crate::advanced_theme::Hit::Color("workspace")))));
-    }
->>>>>>> ml-new
 
     #[test]
     fn settings_tabs_can_be_hidden_and_restored_from_visibility() {
@@ -33454,13 +31961,7 @@ MLStudioStyle.button-radius=8
         assert!(app.state.settings.open && app.state.settings.tab == MIDI);
     }
 
-<<<<<<< HEAD
     /// A project in the layout used before version 24.2 opens, converted to the current layout, and is saved in it.
-||||||| 1e1823b5
-    /// A project in the layout used before version 24.2 is refused with a dialog that says what to do.
-=======
-    /// A modern project with missing channel delimiters is rejected with a recovery message.
->>>>>>> ml-new
     #[test]
     fn older_projects_open_converted() {
         let mut file = os_flp::project::create(&test_project()).expect("create");
@@ -33475,7 +31976,6 @@ MLStudioStyle.button-radius=8
         let mut app = App::new(None);
         app.open(path.clone());
         let _ = std::fs::remove_file(&path);
-<<<<<<< HEAD
         assert!(app.state.dialogs.is_empty() && !app.modal_open());
         assert_eq!(app.state.session.project.channels.len(), test_project().channels.len());
         // The file kept for saving is the converted one: every channel block has its end event again.
@@ -33483,27 +31983,6 @@ MLStudioStyle.button-radius=8
         let events: Vec<os_flp::Event> = open.events().cloned().collect();
         assert_eq!(events.iter().filter(|e| e.id == 51).count(), test_project().channels.len());
         assert!(!os_flp::project::is_legacy(&events));
-||||||| 1e1823b5
-        assert_eq!(app.state.dialogs.len(), 1);
-        let (title, text) = app.top_message().expect("a message box");
-        assert_eq!(title, "Project not supported yet");
-        assert!(text.contains("before version 24.2") && text.contains("lemon-legacy-"), "{text}");
-        assert!(app.state.message.as_deref().is_some_and(|m| m.starts_with("Could not open")));
-        assert_eq!(app.state.project.channels.len(), before, "the open project stays");
-        // Its Ok closes it (Enter presses the focused button).
-        app.key(&winit::keyboard::Key::Named(winit::keyboard::NamedKey::Enter), false, false);
-        assert!(!app.modal_open());
-=======
-        assert_eq!(app.state.dialogs.len(), 1);
-        let (title, text) = app.top_message().expect("a message box");
-        assert_eq!(title, "Project not supported yet");
-        assert!(text.contains("unrecognized project layout") && text.contains("lemon-legacy-"), "{text}");
-        assert!(app.state.message.as_deref().is_some_and(|m| m.starts_with("Could not open")));
-        assert_eq!(app.state.project.channels.len(), before, "the open project stays");
-        // Its Ok closes it (Enter presses the focused button).
-        app.key(&winit::keyboard::Key::Named(winit::keyboard::NamedKey::Enter), false, false);
-        assert!(!app.modal_open());
->>>>>>> ml-new
     }
 
     #[test]
@@ -33578,13 +32057,7 @@ MLStudioStyle.button-radius=8
             crate::dialog::Body::TimeSig(_) => panic!("the time signature dialog is on top"),
             crate::dialog::Body::Markers(_) => panic!("Marker settings is on top"),
             crate::dialog::Body::Project(_) => panic!("a project form is on top"),
-<<<<<<< HEAD
             crate::dialog::Body::Collaboration(_) | crate::dialog::Body::Normalize(_) | crate::dialog::Body::StripSilence(_) | crate::dialog::Body::Patch(_) | crate::dialog::Body::ClipFx(..) | crate::dialog::Body::VocalAlign(_) | crate::dialog::Body::Ai | crate::dialog::Body::VoiceAssistant | crate::dialog::Body::Headphones(_) | crate::dialog::Body::RoutePicker(_) | crate::dialog::Body::MixAssistant(_) | crate::dialog::Body::MixLens(_) | crate::dialog::Body::MixerInsert(_) => panic!("selection form is on top"),
-||||||| 1e1823b5
-            crate::dialog::Body::Collaboration(_) | crate::dialog::Body::NoteProperties(_) | crate::dialog::Body::Normalize(_) | crate::dialog::Body::StripSilence(_) | crate::dialog::Body::Patch(_) | crate::dialog::Body::ClipFx(..) | crate::dialog::Body::VocalAlign(_) | crate::dialog::Body::Ai | crate::dialog::Body::VoiceAssistant | crate::dialog::Body::Headphones(_) | crate::dialog::Body::RoutePicker(_) | crate::dialog::Body::MixAssistant(_) | crate::dialog::Body::MixerInsert(_) => panic!("selection form is on top"),
-=======
-            crate::dialog::Body::Collaboration(_) | crate::dialog::Body::NoteProperties(_) | crate::dialog::Body::Normalize(_) | crate::dialog::Body::StripSilence(_) | crate::dialog::Body::TransientSlice(_) | crate::dialog::Body::MixPrep(_) | crate::dialog::Body::Patch(_) | crate::dialog::Body::Arcade(_) | crate::dialog::Body::ClipFx(..) | crate::dialog::Body::VocalAlign(_) | crate::dialog::Body::Ai | crate::dialog::Body::VoiceAssistant | crate::dialog::Body::Headphones(_) | crate::dialog::Body::RoutePicker(_) | crate::dialog::Body::Arranger(_) | crate::dialog::Body::MixAssistant(_) | crate::dialog::Body::AnalogConsole(_) | crate::dialog::Body::MixerInsert(_) => panic!("selection form is on top"),
->>>>>>> ml-new
         }
     }
 
@@ -34142,13 +32615,7 @@ MLStudioStyle.button-radius=8
         let labels: Vec<String> = app.state.playlist.popup.as_ref().unwrap().items.iter().map(|it| it.label.to_string()).collect();
         let volumes = ["Metronome volume", "-12 dB", "-6 dB", "0 dB", "+3 dB", "+6 dB", "+9 dB", "+12 dB"];
         let sounds = ["Metronome sound", "Hi-hat", "Tick", "Beep", "Cowbell", "Pulse"];
-<<<<<<< HEAD
-        assert_eq!(labels, [&sounds[..], &volumes[..], &["Count-in", "Off", "1 bar", "2 bars"][..]].concat());
-||||||| 1e1823b5
-        assert_eq!(labels, [&sounds[..], &volumes[..], &["Recording precount", "Off", "1 bar", "2 bars"][..]].concat());
-=======
-        assert_eq!(labels, [&sounds[..], &volumes[..], &["Mixer track", "Recording precount", "Off", "1 bar", "2 bars"][..]].concat());
->>>>>>> ml-new
+        assert_eq!(labels, [&sounds[..], &volumes[..], &["Mixer track", "Count-in", "Off", "1 bar", "2 bars"][..]].concat());
         let before = crate::metronome::sound();
         let i = labels.iter().position(|x| x == "Cowbell").unwrap();
         let item = hit_rect(&app, &Action::PlPopup(i));
@@ -35144,7 +33611,7 @@ MLStudioStyle.button-radius=8
     fn community_workflow_sample_drag_raises_both_tabs_without_consuming_the_drop() {
         use crate::views::browser::Item;
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.state.z = vec![Win::Playlist, Win::Mixer];
         app.state.show_browser = true;
@@ -35178,7 +33645,7 @@ MLStudioStyle.button-radius=8
         use os_model::{Clip, ClipSource, Pattern};
         let mut app = App::new(None);
         app.transport.shutdown();
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.state.show_browser = false;
         app.state.z = vec![Win::Playlist];
@@ -35379,7 +33846,7 @@ MLStudioStyle.button-radius=8
         use os_model::{Clip, ClipSource, Pattern};
         use crate::piano_tools::NCmd;
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.state.z = vec![Win::Playlist];
         let other_channel = app.state.project.channels[1].index;
@@ -35416,7 +33883,7 @@ MLStudioStyle.button-radius=8
     fn community_workflow_solo_buttons_toggle_the_existing_groups() {
         use crate::{mixer::MHit, playlist as pl};
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.state.z = vec![Win::Mixer];
         app.state.selected_mixer = 1;
@@ -36106,7 +34573,7 @@ MLStudioStyle.button-radius=8
         use crate::mixer::{self as mx, MCmd, MHit};
         let mut app = App::new(None);
         app.state.startup_layout_pending = false;
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.show_browser = false;
         app.state.z = vec![Win::Mixer];
         app.settings_act(views::settings::SAct::Check(crate::vintage::SMOOTH_LABEL));
@@ -36186,7 +34653,7 @@ MLStudioStyle.button-radius=8
 
         let mut app = App::new(None);
         app.state.startup_layout_pending = false;
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.show_browser = false;
         app.state.z = vec![Win::Mixer];
         app.settings_act(views::settings::SAct::Check(crate::vintage::SMOOTH_LABEL));
@@ -36265,7 +34732,7 @@ MLStudioStyle.button-radius=8
 
         let mut app = App::new(None);
         app.state.startup_layout_pending = false;
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.show_browser = false;
         app.state.z = vec![Win::Mixer];
         app.settings_act(views::settings::SAct::Check(crate::vintage::SMOOTH_LABEL));
@@ -36330,7 +34797,7 @@ MLStudioStyle.button-radius=8
         let fixture = || {
             let mut app = App::new(None);
             app.state.startup_layout_pending = false;
-            app.state.project = test_project();
+            *app.state.session.project = test_project();
             app.state.show_browser = false;
             app.state.z = vec![Win::Mixer];
             app.state.wins[Win::Mixer.slot().unwrap()].maxed = false;
@@ -36427,7 +34894,7 @@ MLStudioStyle.button-radius=8
         use crate::{analog_console::{self, CaptureKind, Command}, knobs::KnobId, mixer::{self as mx, MHit}};
         use os_theme::appearance::Mixer;
         let mut a = App::new(None);
-        a.state.project = test_project();
+        *a.state.session.project = test_project();
         a.state.z = vec![Win::Mixer];
         a.state.show_browser = false;
         a.state.startup_layout_pending = false;
@@ -36493,7 +34960,7 @@ MLStudioStyle.button-radius=8
         let mut app = App::new(None);
         app.state.startup_layout_pending = false;
         app.set_featured(crate::vintage::Featured::FlAero, false);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.show_browser = false;
         app.state.z = vec![Win::Playlist];
         app.state.wins[Win::Playlist.slot().unwrap()].maxed = true;
@@ -36538,7 +35005,7 @@ MLStudioStyle.button-radius=8
         use crate::knobs::KnobId;
         use crate::mixer::{self as mx, MHit};
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::Mixer];
         app.state.show_browser = false;
         app.state.startup_layout_pending = false;
@@ -36689,17 +35156,8 @@ MLStudioStyle.button-radius=8
         for left in [false,true] {
             crate::prefs::set_text("mixer_inspector_left",if left {"true"} else {"false"});
             for height in [435.,660.,997.] {
-<<<<<<< HEAD
                 app.state.wins[Win::Mixer.slot().unwrap()]=WinState{rect:Rect::new(x0,83.,1500.,height),maxed:false,mini:false};
-                for i in 0..8 {
-||||||| 1e1823b5
-                app.state.wins[Win::Mixer.slot().unwrap()]=WinState{rect:Rect::new(0.,83.,1500.,height),maxed:false,mini:false};
-                for i in 0..8 {
-=======
-                let x = app.state.work_rect().x;
-                app.state.wins[Win::Mixer.slot().unwrap()]=WinState{rect:Rect::new(x,83.,1500.,height),maxed:false,mini:false};
                 for i in (0..8).chain([crate::mixer::ALT_2_LAYOUT]) {
->>>>>>> ml-new
                     mx::set_layout(&mut app.state,mx::TRADITIONAL+i);
                     app.state.mixer_scroll=0.;
                     frame(&mut app,&mut c,None);
@@ -37203,7 +35661,7 @@ MLStudioStyle.button-radius=8
         crate::transport::headless();
         let mut app = App::new(None);
         app.transport.shutdown();
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.hosted_rows.clear();
         app.sampler_failed.clear(); app.fx_failed.clear(); app.wrap_failed.clear(); app.native_failed.clear();
         app.plugins = crate::plugins::Plugins::builtins();
@@ -37461,24 +35919,10 @@ MLStudioStyle.button-radius=8
         app.act(Action::MenuItem(0, views::menus::FILE_SAVE));
         assert!(!app.unsaved(), "saved");
         app.act(Action::MenuItem(0, views::menus::FILE_SAVE_VERSION));
-<<<<<<< HEAD
         assert_eq!(app.state.session.path.as_deref(), Some(dir.join(format!("Song_2.{}", crate::project_files::EXT)).as_path()));
-||||||| 1e1823b5
-        assert_eq!(app.state.path.as_deref(), Some(dir.join("Song_2.lmn").as_path()));
-=======
-        assert_eq!(app.state.path.as_deref(), Some(dir.join("Song_2.mls").as_path()));
->>>>>>> ml-new
         app.act(Action::MenuItem(0, views::menus::FILE_SAVE_VERSION));
-<<<<<<< HEAD
         assert_eq!(app.state.session.path.as_deref(), Some(dir.join(format!("Song_3.{}", crate::project_files::EXT)).as_path()));
         assert!(dir.join(format!("Song_2.{}", crate::project_files::EXT)).exists() && dir.join(format!("Song_3.{}", crate::project_files::EXT)).exists());
-||||||| 1e1823b5
-        assert_eq!(app.state.path.as_deref(), Some(dir.join("Song_3.lmn").as_path()));
-        assert!(dir.join("Song_2.lmn").exists() && dir.join("Song_3.lmn").exists());
-=======
-        assert_eq!(app.state.path.as_deref(), Some(dir.join("Song_3.mls").as_path()));
-        assert!(dir.join("Song_2.mls").exists() && dir.join("Song_3.mls").exists());
->>>>>>> ml-new
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -38037,7 +36481,7 @@ MLStudioStyle.button-radius=8
     fn playlist_instrument_dropdown_right_click_clones_and_deletes_live_settings() {
         use crate::{mixer::{MCmd, MHit}, playlist::{self as pl, Cmd}, playlist_tracks as pt};
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::Playlist];
         app.plugins = crate::plugins::Plugins::builtins();
         let lane = 2;
@@ -38122,7 +36566,7 @@ MLStudioStyle.button-radius=8
         use winit::keyboard::{Key, NamedKey};
         let mut canvas = Canvas::new(1200, 800, 1.0).unwrap();
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::Mixer];
         app.state.wins[Win::Mixer.slot().unwrap()].maxed = true;
         frame(&mut app, &mut canvas, None);
@@ -38148,7 +36592,7 @@ MLStudioStyle.button-radius=8
     fn channel_rack_plus_minus_switch_patterns_with_typing_keyboard_on() {
         use winit::keyboard::Key;
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::ChannelRack];
         if !app.typing_on() { app.toggle_typing(); }
         let before = app.state.project.clone();
@@ -38184,7 +36628,7 @@ MLStudioStyle.button-radius=8
     fn loaded_mixer_slot_arrow_shows_a_compact_working_menu() {
         let mut canvas = Canvas::new(1920, 1080, 1.0).unwrap();
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::Mixer];
         app.state.project.mixer[1].slots[0] = Some(crate::plugins::new_slot("ML Limiter"));
         app.state.selected_mixer = 1;
@@ -38212,7 +36656,7 @@ MLStudioStyle.button-radius=8
         use crate::mixer::{self as mx, MHit};
         let mut canvas = Canvas::new(1920, 1080, 1.0).unwrap();
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::Mixer];
         app.state.project.mixer[1].name = Some("Source".into());
         app.state.project.mixer[1].volume = Some(0.65);
@@ -38311,7 +36755,7 @@ MLStudioStyle.button-radius=8
         let mut main = Canvas::new(1600, 900, 1.0).unwrap();
         let mut mixer = Canvas::new(1280, 800, 1.25).unwrap();
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.plugins.effects = vec![crate::plugin_db::fake("Test FX", os_host::Kind::Effect)];
         app.state.plugdb.rebuild(&app.plugins);
         app.state.startup_layout_pending = false;
@@ -38344,7 +36788,7 @@ MLStudioStyle.button-radius=8
         use crate::playlist::{Cmd, EditTarget};
         use winit::keyboard::{Key, NamedKey};
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.state.z = vec![Win::Mixer];
         app.state.selected_mixer = 1;
@@ -39284,7 +37728,7 @@ MLStudioStyle.button-radius=8
 
         crate::transport::headless();
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.toolbar.hint_bar = true;
         app.set_toolbar_layout(Layout {
             rows: vec![vec![Panel::Menu, Panel::Hint, Panel::ProjectHint], vec![Panel::Pitch]],
@@ -39537,7 +37981,7 @@ MLStudioStyle.button-radius=8
     #[test]
     fn playlist_3036_automation_switch_has_visible_thumb_in_both_states() {
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.neon_3036 = true;
         app.state.show_browser = false;
         app.state.z = vec![Win::Playlist];
@@ -39644,7 +38088,7 @@ MLStudioStyle.button-radius=8
 
         let mut app = App::new(None);
         app.theme = design_theme(Design::Lemon, false);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.show_browser = false;
         app.state.rack.show_mixer = true;
         app.state.z = vec![Win::ChannelRack];
@@ -41305,7 +39749,7 @@ MLStudioStyle.button-radius=8
         use crate::{knobs::KnobId, mixer, playlist as pl, typein::Target};
         for view in [mixer::WIDE, mixer::TRADITIONAL] {
             let mut app = App::new(None);
-            app.state.project = test_project();
+            *app.state.session.project = test_project();
             app.state.z = vec![Win::Mixer];
             app.state.show_browser = false;
             app.state.startup_layout_pending = false;
@@ -41616,7 +40060,7 @@ MLStudioStyle.button-radius=8
         use os_ui::Font;
 
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::PianoRoll];
         app.state.show_browser = false;
         app.state.startup_layout_pending = false;
@@ -42000,7 +40444,7 @@ MLStudioStyle.button-radius=8
     fn maximized_mixer_stays_visible_with_toolbar_play_and_space() {
         use winit::keyboard::{Key, NamedKey};
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::Playlist, Win::Mixer];
         app.state.wins[Win::Mixer.slot().unwrap()].maxed = true;
         let mut canvas = Canvas::new(1440, 900, 1.).unwrap();
@@ -42020,7 +40464,7 @@ MLStudioStyle.button-radius=8
         use winit::keyboard::{Key, KeyCode, PhysicalKey};
         let mut canvas = Canvas::new(1920, 1080, 1.0).unwrap();
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::PianoRoll];
         app.state.selected_channel = 0;
         frame(&mut app, &mut canvas, None);
@@ -46001,7 +44445,7 @@ MLStudioStyle.button-radius=8
         crate::transport::headless();
         for (height, scale) in [(365., 1.), (365., 1.25), (660., 1.5)] {
             let mut app = App::new(None);
-            app.state.project = test_project();
+            *app.state.session.project = test_project();
             app.state.startup_layout_pending = false;
             app.set_featured(crate::vintage::Featured::FlAero, false);
             app.state.show_browser = false;
@@ -46062,7 +44506,7 @@ MLStudioStyle.button-radius=8
 
         for layout in [mx::TRADITIONAL, mx::WIDE] {
             let mut app = App::new(None);
-            app.state.project = test_project();
+            *app.state.session.project = test_project();
             app.state.z = vec![Win::Mixer];
             app.state.show_browser = false;
             let window = Win::Mixer.slot().unwrap();
@@ -47333,7 +45777,7 @@ MLStudioStyle.button-radius=8
         use os_model::{Clip, ClipSource, PlaylistTrack, Rgb};
         use os_theme::Color;
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.open_settings(settings::THEME);
         app.start_theme_editor();
@@ -47426,7 +45870,7 @@ MLStudioStyle.button-radius=8
         use crate::mixer::{self as mx, MHit};
         let mut app = App::new(None);
         if aero { app.set_featured(crate::vintage::Featured::FlAero, false); }
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.project.mixer[1].name = Some("Instrument Mix — a longer track name".into());
         app.state.selected_mixer = 1;
         app.state.startup_layout_pending = false;
@@ -47839,13 +46283,7 @@ MLStudioColor.detail_edge=#778899");
         app.open_settings(settings::THEME);
         let mut canvas = Canvas::new(1600, 1000, 1.0).unwrap();
         frame(&mut app, &mut canvas, None);
-<<<<<<< HEAD
         let launch = theme_page_button(&mut app, &mut canvas, e::INSERT_OPEN);
-||||||| 1e1823b5
-        let launch = hit_rect(&app, &Action::Settings(SAct::Button(e::INSERT_OPEN)));
-=======
-        let launch = hit_rect(&app, &Action::Settings(SAct::AppearanceArea(e::Area::Mixer)));
->>>>>>> ml-new
         click(&mut app, &mut canvas, launch);
         app.open_theme_section(e::INSERT_SECTION);
         assert!(app.state.settings.advanced_theme.as_ref().unwrap().groups.iter().any(|(group, _)| *group == e::INSERT_SECTION));
@@ -47925,13 +46363,7 @@ MLStudioColor.detail_edge=#778899");
         app.open_settings(settings::THEME);
         let mut c = Canvas::new(1600, 1000, 1.0).unwrap();
         frame(&mut app, &mut c, None);
-<<<<<<< HEAD
         let shortcut = theme_page_button(&mut app, &mut c, editor::MIXER_RECORD_OPEN);
-||||||| 1e1823b5
-        let shortcut = hit_rect(&app, &Action::Settings(SAct::Button(editor::MIXER_RECORD_OPEN)));
-=======
-        let shortcut = hit_rect(&app, &Action::Settings(SAct::AppearanceArea(editor::Area::Mixer)));
->>>>>>> ml-new
         click(&mut app, &mut c, shortcut);
         app.open_theme_section(editor::MIXER_RECORD_LIGHT);
         frame(&mut app, &mut c, None);
@@ -48063,13 +46495,7 @@ MLStudioColor.detail_edge=#778899");
         assert!(label_ink(&c, Color::rgb(0x004b14)) <= 24);
         app.open_settings(settings::THEME);
         frame(&mut app, &mut c, None);
-<<<<<<< HEAD
         let shortcut = theme_page_button(&mut app, &mut c, editor::PLAYLIST_COLORS_OPEN);
-||||||| 1e1823b5
-        let shortcut = hit_rect(&app, &Action::Settings(SAct::Button(editor::PLAYLIST_COLORS_OPEN)));
-=======
-        let shortcut = hit_rect(&app, &Action::Settings(SAct::AppearanceArea(editor::Area::Playlist)));
->>>>>>> ml-new
         click(&mut app, &mut c, shortcut);
         assert!(hit_rect(&app, &Action::Settings(SAct::ThemeEditor(editor::Hit::Color("playlist_bar_face")))).w > 0.0);
     }
@@ -48091,13 +46517,7 @@ MLStudioColor.detail_edge=#778899");
         app.open_settings(settings::THEME);
         let mut c = Canvas::new(1600, 1000, 1.0).unwrap();
         frame(&mut app, &mut c, None);
-<<<<<<< HEAD
         let button = theme_page_button(&mut app, &mut c, editor::METER_OPEN);
-||||||| 1e1823b5
-        let button = hit_rect(&app, &Action::Settings(SAct::Button(editor::METER_OPEN)));
-=======
-        let button = hit_rect(&app, &Action::Settings(SAct::AppearanceArea(editor::Area::Mixer)));
->>>>>>> ml-new
         click(&mut app, &mut c, button);
         app.open_theme_section(editor::METER_SECTION);
         frame(&mut app, &mut c, None);
@@ -48435,7 +46855,7 @@ MLStudioColor.detail_edge=#778899");
         use winit::keyboard::{Key, NamedKey};
         for (scale, width) in [(1., 1100.), (1.25, 870.), (1.75, 580.)] {
             let mut app = App::new(None);
-            app.state.project = test_project();
+            *app.state.session.project = test_project();
             app.state.show_browser = false;
             app.state.z = vec![Win::PianoRoll];
             let win = &mut app.state.wins[Win::PianoRoll.slot().unwrap()];
@@ -48453,7 +46873,7 @@ MLStudioColor.detail_edge=#778899");
             if scale == 1. {
                 if let Some(dir) = std::env::var_os("OS_SHOT_DIR") {
                     let mut shot = App::new(None);
-                    shot.state.project = test_project();
+                    *shot.state.session.project = test_project();
                     shot.state.show_browser = false;
                     shot.state.z = vec![Win::PianoRoll];
                     let win = &mut shot.state.wins[Win::PianoRoll.slot().unwrap()];
@@ -48985,7 +47405,7 @@ MLStudioColor.detail_edge=#778899");
         app.save_to(saved.clone());
         assert!(app.state.message.as_deref().is_some_and(|m| m.starts_with("Saved")), "{:?}", app.state.message);
         let file = std::fs::read(saved).unwrap();
-        app.state.project = os_flp::project::load(&os_flp::FlpFile::parse(&file).unwrap()).unwrap();
+        *app.state.session.project = os_flp::project::load(&os_flp::FlpFile::parse(&file).unwrap()).unwrap();
         assert!(app.state.project.channel(id).unwrap().sound.fx.normalize);
         let after = pixels(&mut app, &mut canvas);
         set_normalize(&mut app, false);
@@ -49192,7 +47612,7 @@ MLStudioColor.detail_edge=#778899");
     fn channel_rack_detaches_without_moving_the_docked_rack() {
         use crate::views::rack;
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
         app.state.z = vec![Win::ChannelRack];
         app.state.rack_pos = (125.0, 170.0);
@@ -49305,7 +47725,7 @@ MLStudioColor.detail_edge=#778899");
         use std::time::Instant;
         for layout in [crate::mixer::WIDE, crate::mixer::TRADITIONAL + 1, crate::rack_mixer::VIEW] {
             let mut app = App::new(None);
-            app.state.project = os_flp::project::load(&os_flp::FlpFile::parse(
+            *app.state.session.project = os_flp::project::load(&os_flp::FlpFile::parse(
                 include_bytes!("../assets/templates/ML Mix Template.flp")).unwrap()).unwrap();
             app.state.z = vec![Win::Mixer];
             app.state.show_browser = false;
@@ -49363,31 +47783,6 @@ MLStudioColor.detail_edge=#778899");
     #[test]
     fn small_mixer_knob_drag_values() {
         use crate::knobs::KnobId;
-<<<<<<< HEAD
-        for vintage in [false, true] {
-        let mut app=App::new(None);*app.state.session.project=test_project();app.state.z=vec![Win::Mixer];app.state.selected_mixer=0;app.state.show_browser=false;
-        app.state.vintage_2005 = vintage;
-        crate::mixer::set_layout(&mut app.state, crate::mixer::WIDE);
-        let mut c=Canvas::new(1920,if vintage {820} else {650},if vintage {1.25} else {1.0}).unwrap();frame(&mut app,&mut c,None);
-        for (name,id) in [("eq-db",KnobId::Eq(1,1,0)),("eq-hz",KnobId::Eq(1,1,1)),("low-cut",KnobId::Strip(1,0)),("gate",KnobId::Strip(1,3))] {
-            let r=hit_rect(&app,&Action::Knob(id));app.mouse_move(r.cx(),r.cy());app.mouse_down();assert!(app.cursor_locked());
-            let old=app.state.knob(id);app.mouse_move(r.cx(),r.cy()-18.);assert_ne!(app.state.knob(id),old);frame(&mut app,&mut c,None);
-            if let Some(dir)=std::env::var_os("OS_SHOT_DIR"){let suffix=if vintage {"-vintage"}else{""};c.pixmap.save_png(std::path::PathBuf::from(dir).join(format!("knob-readout-{name}{suffix}.png"))).unwrap();}
-            app.mouse_up();assert!(!app.cursor_locked());assert!(app.drag.is_none());frame(&mut app,&mut c,None);
-        }
-||||||| 1e1823b5
-        for vintage in [false, true] {
-        let mut app=App::new(None);app.state.project=test_project();app.state.z=vec![Win::Mixer];app.state.selected_mixer=0;app.state.show_browser=false;
-        app.state.vintage_2005 = vintage;
-        crate::mixer::set_layout(&mut app.state, crate::mixer::WIDE);
-        let mut c=Canvas::new(1920,if vintage {820} else {650},if vintage {1.25} else {1.0}).unwrap();frame(&mut app,&mut c,None);
-        for (name,id) in [("eq-db",KnobId::Eq(1,1,0)),("eq-hz",KnobId::Eq(1,1,1)),("low-cut",KnobId::Strip(1,0)),("gate",KnobId::Strip(1,3))] {
-            let r=hit_rect(&app,&Action::Knob(id));app.mouse_move(r.cx(),r.cy());app.mouse_down();assert!(app.cursor_locked());
-            let old=app.state.knob(id);app.mouse_move(r.cx(),r.cy()-18.);assert_ne!(app.state.knob(id),old);frame(&mut app,&mut c,None);
-            if let Some(dir)=std::env::var_os("OS_SHOT_DIR"){let suffix=if vintage {"-vintage"}else{""};c.pixmap.save_png(std::path::PathBuf::from(dir).join(format!("knob-readout-{name}{suffix}.png"))).unwrap();}
-            app.mouse_up();assert!(!app.cursor_locked());assert!(app.drag.is_none());frame(&mut app,&mut c,None);
-        }
-=======
         use os_theme::appearance::Mixer;
         let controls = [
             ("eq-db", KnobId::Eq(1, 1, 0)), ("eq-hz", KnobId::Eq(1, 1, 1)),
@@ -49400,12 +47795,12 @@ MLStudioColor.detail_edge=#778899");
             (Mixer::Analog, false), (Mixer::Theme, false), (Mixer::Original, true)].into_iter().enumerate()
         {
             let mut app = App::new(None);
-            app.state.project = test_project();
+            *app.state.session.project = test_project();
             app.state.z = vec![Win::Mixer];
             app.state.selected_mixer = 0;
             app.state.show_browser = false;
-            app.state.project.mixer[1].channel_layout = 2;
-            app.state.project.mixer[1].console_capture = Some(os_model::ConsoleCapture {
+            app.state.session.project.mixer[1].channel_layout = 2;
+            app.state.session.project.mixer[1].console_capture = Some(os_model::ConsoleCapture {
                 name: "Console Black - Mic Pre".into(), model: "{}".into(), input_tenth_db: 0,
             });
             app.state.vintage_2005 = vintage;
@@ -49456,7 +47851,6 @@ MLStudioColor.detail_edge=#778899");
                     app.mouse_up();
                 }
             }
->>>>>>> ml-new
         }
     }
     #[test]
@@ -49636,7 +48030,7 @@ MLStudioColor.detail_edge=#778899");
         let file = os_flp::project::create(&app.state.project).unwrap();
         let project = os_flp::project::load(&file).unwrap();
         assert_eq!(project.arrangement().unwrap().clips[1].window, pl::clips(&app.state)[1].window);
-        app.state.project = project;
+        *app.state.session.project = project;
         assert_recorded_clip_plays(&app, &pl::clips(&app.state)[1], &[67]);
     }
 
@@ -49738,7 +48132,7 @@ MLStudioColor.detail_edge=#778899");
     fn attached_playlist_creates_a_folder_in_view_without_changing_mixer() {
         use crate::{attached_mixer as attached, playlist as pl};
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::Playlist];
         app.state.startup_layout_pending = false;
         app.state.show_browser = false;
@@ -49786,7 +48180,7 @@ MLStudioColor.detail_edge=#778899");
         assert_eq!(app.state.project.arrangement(), before.arrangement());
         assert_eq!(crate::history::redo(&mut app.state), Some("Create playlist folder"));
         let saved = os_flp::project::create(&app.state.project).unwrap();
-        app.state.project = os_flp::project::load(&saved).unwrap();
+        *app.state.session.project = os_flp::project::load(&saved).unwrap();
         app.invalidate();
         assert_eq!(attached::owner(&app.state, folder + 1), Some(1));
         assert_eq!(pl::Rows::new(&app.state).rank(folder), rank);
@@ -49799,7 +48193,7 @@ MLStudioColor.detail_edge=#778899");
     fn attached_playlist_main_record_paints_the_midi_clip_while_the_note_is_held() {
         use crate::{attached_mixer as attached, midi_in::Msg, playlist as pl, record::Opt};
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.project.patterns[0].notes.clear();
         app.state.project.channels[0].kind = os_model::ChannelKind::Plugin;
         app.state.project.channels[0].name = Some("Test synth".into());
@@ -49856,7 +48250,7 @@ MLStudioColor.detail_edge=#778899");
     fn playlist_partial_repaint_covers_the_fractional_grid_top() {
         use crate::playlist as pl;
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::Playlist];
         app.state.show_browser = false;
         app.state.startup_layout_pending = false;
@@ -49883,7 +48277,7 @@ MLStudioColor.detail_edge=#778899");
     fn playlist_right_alt_click_mutes_without_changing_the_tool() {
         use crate::playlist as pl;
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.show_browser = false;
         app.state.z = vec![Win::Playlist];
         app.state.startup_layout_pending = false;
@@ -49987,14 +48381,8 @@ MLStudioColor.detail_edge=#778899");
         use os_model::{Clip,ClipSource};
         use winit::keyboard::{Key, NamedKey};
         let mut app=App::new(None);
-<<<<<<< HEAD
+        app.state.cables.borrow_mut().animate(false);
         *app.state.session.project=test_project();app.state.show_browser=false;app.state.z=vec![Win::Playlist];
-||||||| 1e1823b5
-        app.state.project=test_project();app.state.show_browser=false;app.state.z=vec![Win::Playlist];
-=======
-app.state.cables.borrow_mut().animate(false);
-        app.state.project=test_project();app.state.show_browser=false;app.state.z=vec![Win::Playlist];
->>>>>>> ml-new
         app.state.startup_layout_pending=false;
         let a=pl::arr_mut(&mut app.state);
         for r in 0..7{a.tracks[r].name=Some(format!("Lane {r}"));}
@@ -50319,7 +48707,7 @@ app.state.cables.borrow_mut().animate(false);
         use crate::dialog::{Body,DHit};
         use winit::keyboard::{Key,NamedKey};
         crate::transport::headless();
-        let mut app=App::new(None);app.state.project=test_project();
+        let mut app=App::new(None);*app.state.session.project=test_project();
         let project=app.state.project.clone();
         let key=crate::headphones::IMPORT_VISIBILITY;
         crate::settings_file::set_flag(key,true);
@@ -50366,7 +48754,7 @@ app.state.cables.borrow_mut().animate(false);
     fn tame_mode_menu_selects_track_profile_and_undoes() {
         use crate::mixer::MHit;
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::Mixer];
         app.state.show_browser = false;
         let key = "visible_mixer-tame-mode";
@@ -50399,7 +48787,7 @@ app.state.cables.borrow_mut().animate(false);
     #[test]
     fn full_mixer_peak_window_centers_the_rendered_stereo_columns() {
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.project.mixer[1].channel_layout = 1;
         app.state.z = vec![Win::Mixer];
         app.state.startup_layout_pending = false;
@@ -51562,7 +49950,7 @@ app.state.cables.borrow_mut().animate(false);
 
         let mut canvas = Canvas::new(1920, 1000, 1.0).unwrap();
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.set_toolbar_layout(Layout::parse("version=2; row=menu transport monitor; row=time").unwrap());
         assert!(!app.state.bar.layout.has(Panel::Monitor), "discard the old nonfunctional slot");
         for index in TOOL_SHORTCUTS {
@@ -51701,7 +50089,7 @@ app.state.cables.borrow_mut().animate(false);
 
         let mut app = App::new(None);
         let mut canvas = Canvas::new(1920, 900, 1.0).unwrap();
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.set_toolbar_layout(Layout { rows: vec![vec![Panel::Hint, Panel::ProjectHint]], logo: false });
         crate::settings_file::set_flag(HINT_SCROLL_VISIBILITY, true);
         app.state.project.info.title = Some("Evening Mix".into());
@@ -51791,7 +50179,7 @@ app.state.cables.borrow_mut().animate(false);
 
         let mut app = App::new(None);
         let mut canvas = Canvas::new(1920, 900, 1.0).unwrap();
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.project.info.title = None;
         app.state.path = None;
         assert_eq!(app.state.project_name(), None);
@@ -52435,7 +50823,7 @@ app.state.cables.borrow_mut().animate(false);
         use winit::keyboard::{Key, NamedKey};
 
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.project.bar = Some((4, 4));
         app.state.z = vec![Win::PianoRoll];
         app.state.wins[Win::PianoRoll.slot().unwrap()].maxed = true;
@@ -52488,7 +50876,7 @@ app.state.cables.borrow_mut().animate(false);
 
         let mut canvas = Canvas::new(1920, 1080, 1.0).unwrap();
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.project.bar = Some((4, 4));
         app.state.z = vec![Win::PianoRoll];
         app.state.wins[Win::PianoRoll.slot().unwrap()].maxed = true;
@@ -52535,7 +50923,7 @@ app.state.cables.borrow_mut().animate(false);
 
         let mut canvas = Canvas::new(1920, 1080, 1.0).unwrap();
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.project.bar = Some((4, 4));
         crate::timesig::set_start(&mut app.state, 1, 5, 8);
         let original_length = app.state.project.pattern_length(1);
@@ -53908,7 +52296,7 @@ app.state.cables.borrow_mut().animate(false);
         use os_model::{Clip, ClipSource::{Channel, Pattern}};
 
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         for (number, name) in [(1, "First pattern"), (2, "Keep pattern"), (3, "Last pattern")] {
             crate::patterns::pat_mut(&mut app.state, number).name = Some(name.into());
         }
@@ -54418,7 +52806,7 @@ mod common_shortcut_tests {
     fn shift_l_switches_song_pattern_while_typing_keyboard_remains_enabled() {
         use winit::keyboard::KeyCode;
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.session.project = test_project();
         app.state.z = vec![Win::Playlist];
         if !app.typing_on() { app.toggle_typing(); }
         app.state.song_mode = true;
@@ -54784,7 +53172,7 @@ mod picker_preview_checks {
         let file = os_flp::project::create(&before).unwrap();
         let back = os_flp::project::load(&os_flp::FlpFile::parse(&file.to_bytes().unwrap()).unwrap()).unwrap();
         let mut reopened = App::new(None);
-        reopened.state.project = back;
+        *reopened.state.session.project = back;
         reopened.state.playlist.picker = PickKind::Audio;
         let rows = picker::rows(&reopened.state);
         assert_eq!(rows.groups[&root], sources[1..]);
