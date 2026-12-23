@@ -4491,16 +4491,7 @@ pub(crate) fn push_audio_source(s: &mut State, path: &str, index: u16, name: Str
         name: None,
         plugin: None,
         plugin_state: None,
-<<<<<<< HEAD
         color: None,
-||||||| 1e1823b5
-        // Spec: ui/settings-choices.md "Light mode and clip note colours (2026-10-16)" (`clip_colors`).
-        color: Some(s.clip_colors.new_channel(index)),
-=======
-        midi_out_cc_map: None,
-        // Spec: ui/settings-choices.md "Light mode and clip note colours (2026-10-16)" (`clip_colors`).
-        color: Some(s.clip_colors.new_channel(index)),
->>>>>>> ml-new
         enabled: true,
         volume: 0.78125,
         pan: 0.0,

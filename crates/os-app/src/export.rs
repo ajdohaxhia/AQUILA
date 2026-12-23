@@ -576,6 +576,7 @@ pub fn write_cancellable(job: &Job, rate:u32, mix:Vec<f32>, tracks:Vec<Vec<f32>>
             let name = job.track_names.get(t).cloned().unwrap_or_else(|| if t == 0 { "Master".into() } else { format!("Insert {t}") });
             let name: String = name.chars().map(|c| if r#"<>:"/\|?*"#.contains(c) { '_' } else { c }).collect();
 =======
+
 >>>>>>> ml-new
             // As FL, only WAV and FLAC (spec §3 "Split mixer tracks").
             for f in job.stem_formats() {

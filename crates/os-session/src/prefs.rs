@@ -600,6 +600,8 @@ pub const CHECKS: &[&Check] = &[
     &LIMIT_EDITORS,
     &SHOW_SPLASH,
     &SILENT_STARTUP,
+    &SYNTHWAVE,
+    &crate::usage::ENABLED,
     &AUTO_CHECK_UPDATES,
     &AUTO_DOWNLOAD_UPDATES,
     &BOTH_MOUSE_BUTTONS,

@@ -1110,6 +1110,7 @@ pub fn add_audio_clip_on(s: &mut crate::session::Session, path: &str, track: u16
     s.project.get_mut().channels.push(Channel {
         index,
         name: Some(name),
+        midi_out_cc_map: None,
         // Spec: ui/settings-choices.md "Light mode and clip note colours (2026-10-16)" (`clip_colors`).
         color: Some(s.clip_colors.new_channel(index)),
         mixer_track,

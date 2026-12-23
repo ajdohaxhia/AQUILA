@@ -261,7 +261,6 @@ pub struct Replaced {
     Timebase(Box<Timebase>),
     /// Settings > Info's text (`project_info`).
     Info(Box<os_model::ProjectInfo>),
-    ProjectMerge(Box<crate::project_merge::Snapshot>),
     /// Several of these in one step, put back last first ("Create automation clip": the playlist and the initial
     /// value).
     Several(Vec<Snap>),

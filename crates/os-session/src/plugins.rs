@@ -147,10 +147,20 @@ pub fn lock_between_blocks<'a, T: ?Sized>(m: &'a std::sync::Mutex<T>, meter: Opt
 }
 
 impl Hosted {
+    #[cfg(all(plugin_windows, windows, target_arch = "x86_64"))]
+    fn bridged_editor_open(&self) -> bool {
+        self.descriptor.as_ref().is_some_and(Descriptor::is_vst2_x86)
+            && self.plugin.try_lock().is_ok_and(|plugin| plugin.editor_open())
+    }
+
     /// A newly hosted instance, without a window.
     pub fn new(plugin: SharedPlugin) -> Hosted {
         let (meter, attention, name) = plugin.lock().map(|p| (p.meter(), p.attention(), canonical_name(&p.desc().name).to_owned())).unwrap_or_default();
         Hosted {
+            descriptor,
+            isolated: false,
+            mixer_eq: None,
+            trio_params: None,
             ara_saved: None,
             ara_dirty: false,
             ara_source: None,
@@ -260,6 +270,8 @@ pub struct Plugins {
     pub effects: Vec<Available>,
     /// By rack row, or by `fx_key` for mixer slots.
     pub hosted: BTreeMap<usize, Hosted>,
+    #[cfg(windows)]
+    instrument_starts: BTreeMap<usize, vst3_start::Pending>,
     /// What happened to the instances that their editor windows follow (`crate::editor_host`), oldest first.
     pub editor_events: Vec<EditorEvent>,
     /// The keys whose editor window is open, as the interface last said (`EditorHost::open_keys`): an instance with an
@@ -407,6 +419,7 @@ macro_rules! stock {
 /// Sampler likewise (spec: plugins/lemon-3x-osc.md §6, plugins/citrus.md, plugins/smith.md, plugins/lemon-slicer.md §6,
 /// plugins/lemon-drum-sampler.md §4).
 pub fn builtin() -> Vec<Available> {
+    static SAMPLER12: OnceLock<Option<Arc<os_clap::Library>>> = OnceLock::new();
     static LIB: OnceLock<Option<Arc<os_clap::Library>>> = OnceLock::new();
     static OSC3: OnceLock<Option<Arc<os_clap::Library>>> = OnceLock::new();
     static CITRUS: OnceLock<Option<Arc<os_clap::Library>>> = OnceLock::new();
@@ -414,6 +427,8 @@ pub fn builtin() -> Vec<Available> {
     static SLICER: OnceLock<Option<Arc<os_clap::Library>>> = OnceLock::new();
     static DRUMS: OnceLock<Option<Arc<os_clap::Library>>> = OnceLock::new();
     static SOUNDFONT: OnceLock<Option<Arc<os_clap::Library>>> = OnceLock::new();
+    static DRUMS: OnceLock<Option<Arc<os_clap::Library>>> = OnceLock::new();
+    static AMBIENT: OnceLock<Option<Arc<os_clap::Library>>> = OnceLock::new();
     static WAVE: OnceLock<Option<Arc<os_clap::Library>>> = OnceLock::new();
     static CHOP: OnceLock<Option<Arc<os_clap::Library>>> = OnceLock::new();
     let mut v = linked(&LIB, &lemon_sampler::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void, LEMON_SAMPLER);
@@ -432,10 +447,26 @@ pub fn builtin() -> Vec<Available> {
     v
 }
 
+fn pure_player() -> Vec<Available> {
+    static PURE: OnceLock<Option<Arc<os_clap::Library>>> = OnceLock::new();
+    linked(&PURE, &ml_pure_player::LINKED_CLAP_ENTRY as *const _ as *const std::ffi::c_void, "ML Pure Player")
+}
+
 /// Lemon Parametric EQ, Pulp Filter and Press, compiled in the same way (`FILE_MAPPED`): offered for every mixer slot,
 /// and they play the slots a project saved with the original EQ, Love Philter and Maximus (spec:
 /// plugins/lemon-parametric-eq-2.md §8, plugins/lemon-pulp-filter.md §6, plugins/lemon-press.md §6). Then Lemon Studio's other effects (`LINKED_EFFECTS`), compiled in too, so
 /// they need no plugin file either.
+mod time12;
+/// These effects can still restore saved projects with their original processor and state.
+pub(crate) fn legacy_only_effect(d: &Descriptor) -> bool {
+    d.id == "com.mlstudio.tuner"
+        || d.id.eq_ignore_ascii_case(time12::LEGACY_ID)
+        || d.id.eq_ignore_ascii_case("4D4C53747564696F54756E6572303031")
+        || d.id.eq_ignore_ascii_case("74534C4D64756F6954756E6572303031")
+}
+
+#[cfg(ml_dev_saturator)]
+pub mod saturator;
 pub fn builtin_effects() -> Vec<Available> {
     const N: usize = FILE_MAPPED.len() + LINKED_EFFECTS.len();
     static LIBS: [OnceLock<Option<Arc<os_clap::Library>>>; N] = [const { OnceLock::new() }; N];
@@ -505,6 +536,18 @@ fn linked(cell: &OnceLock<Option<Arc<os_clap::Library>>>, entry: *const std::ffi
 
 /// Loads plugin file `path` of `format` under the crash guard (spec: plugins/plugin-formats.md, "Crash containment").
 pub fn load_file(path: &Path, format: os_host::Format) -> Result<Arc<dyn Library>, String> {
+    #[cfg(windows)]
+    if format == os_host::Format::Vst3 {
+        // Some plug-ins retain D3D resources until Windows detaches their DLL.
+        // Initialize the graphics runtime before loading the first such module.
+        unsafe extern "C" { fn ml_prepare_plugin_graphics(); }
+        unsafe { ml_prepare_plugin_graphics(); }
+    }
+    open_library(path, format)
+}
+
+/// The disposable scanner enumerates factories and exits without creating instances.
+pub(super) fn open_library(path: &Path, format: os_host::Format) -> Result<Arc<dyn Library>, String> {
     let load = || -> Result<Arc<dyn Library>, String> {
         match format {
             os_host::Format::Clap => os_clap::Library::load(path).map(|l| l as Arc<dyn Library>),
@@ -550,6 +593,7 @@ struct LazyLibrary {
     format: os_host::Format,
     plugins: Vec<Descriptor>,
     real: OnceLock<Arc<dyn Library>>,
+    load: std::sync::Mutex<()>,
     settings: crate::settings_file::SettingsStore,
 }
 
@@ -580,6 +624,18 @@ impl Library for LazyLibrary {
     }
 }
 
+/// A descriptor from an installed product manifest. The native module is opened on first use.
+pub(crate) fn lazy_available(desc: Descriptor) -> Available {
+    let lib = Arc::new(LazyLibrary {
+        path: desc.path.clone(),
+        format: desc.format,
+        plugins: vec![desc.clone()],
+        real: OnceLock::new(),
+        load: Default::default(),
+    });
+    Available { lib, desc }
+}
+
 /// A format's name as the UI shows it.
 pub fn format_name(f: os_host::Format) -> &'static str {
     match f {
@@ -593,6 +649,12 @@ pub fn format_name(f: os_host::Format) -> &'static str {
 
 impl Plugins {
     /// The built-in plugins only (what the app knows before the scan cache is read).
+    /// Internal Arranger rows only require the linked player. Discovering every
+    /// VST effect here can load unrelated libraries on every transport start.
+    pub(crate) fn arranger_player(rate: u32) -> Plugins {
+        Plugins { available: pure_player(), rate, scale: 1.0, ..Plugins::default() }
+    }
+
     pub fn builtins() -> Plugins {
         Plugins {
             available: builtin(),
@@ -710,6 +772,126 @@ impl Plugins {
     }
 
     /// Creates an instance of available plugin `index` for rack row `row` and activates it at the device rate.
+    /// Newly selected Windows VST3 instruments have a dedicated UI thread.
+    /// Built-ins, other formats and explicit state restoration use their original path.
+    pub(crate) fn start_instrument(&mut self, row: usize, index: usize) -> Option<Result<String, String>> {
+        #[cfg(windows)]
+        {
+            let item = self.available.get(index)?;
+            if item.desc.format == os_host::Format::Vst3 && item.desc.is_instrument()
+                && !crate::project_plugins::is_builtin(&item.desc)
+            {
+                if self.rate == 0 { self.rate = crate::transport::Transport::device_rate().unwrap_or(48_000); }
+                return Some(vst3_start::Pending::start(index, item.clone(), self.rate).map(|pending| {
+                    let name = pending.name.clone();
+                    self.instrument_starts.insert(row, pending);
+                    name
+                }));
+            }
+        }
+        let _ = (row, index);
+        None
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn request_starting_editor(&mut self, row: usize) -> Option<String> {
+        let job = self.instrument_starts.get_mut(&row)?;
+        job.requested = Some(true);
+        Some(job.name.clone())
+    }
+
+    #[cfg(all(windows, plugin_windows))]
+    pub(crate) fn cancel_opening_editors(&mut self) {
+        for job in self.instrument_starts.values_mut() {
+            job.requested = Some(false);
+        }
+        let rows: Vec<_> = self.hosted.iter().filter_map(|(&row, h)|
+            h.opening.is_some().then_some(row)).collect();
+        for row in rows { self.close_window(row); }
+    }
+
+    #[cfg(all(windows, plugin_windows))]
+    pub(crate) fn poll_vst3_editors(&mut self) -> Vec<(usize, Result<bool, String>)> {
+        vst3_start::frames::sweep();
+        let mut ready = Vec::new();
+        for (&row, h) in &mut self.hosted {
+            let Some(result) = h.opening.as_ref().and_then(|job| job.poll()) else { continue };
+            let job = h.opening.take().unwrap();
+            let w = job.frame;
+            match result {
+                Ok(size) => {
+                    let scale = w.scale();
+                    h.link = fit_editor(&w, size, scale);
+                    w.set_preset(self.presets.get(&row).map(|p| crate::presets::shown_name(p))
+                        .or_else(|| h.preset_program.as_ref().map(|(_, _, name)| name.clone())));
+                    if job.show { w.raise(); }
+                    h.window = Some(w);
+                    ready.push((row, Ok(job.show)));
+                }
+                Err(error) => {
+                    vst3_start::frames::close(h.vst3_owner.as_ref().unwrap(), w);
+                    ready.push((row, Err(format!("{}: {error}", h.name))));
+                }
+            }
+        }
+        ready
+    }
+
+    pub(crate) fn instrument_starting_on(&self, row: usize) -> bool {
+        #[cfg(windows)]
+        { self.instrument_starts.contains_key(&row) }
+        #[cfg(not(windows))]
+        { let _ = row; false }
+    }
+
+    pub(crate) fn instrument_starting(&self, row: usize, index: usize) -> bool {
+        #[cfg(windows)]
+        { self.instrument_starts.get(&row).is_some_and(|job| job.index == index) }
+        #[cfg(not(windows))]
+        { let _ = (row, index); false }
+    }
+
+    pub(crate) fn poll_instrument_starts(&mut self, channels: &[os_model::Channel]) -> Vec<(usize, usize, Result<String, String>, Option<bool>)> {
+        #[cfg(windows)]
+        {
+            let mut ready = Vec::new();
+            self.instrument_starts.retain(|&row, job| {
+                // Undo, deletion or replacement can remove the model row while its factory runs.
+                let current = channels.get(row).filter(|channel| {
+                    channel.kind == os_model::ChannelKind::Plugin
+                        && channel.plugin.as_deref() == Some(os_flp::wrapper::WRAPPER)
+                }).and_then(|channel| channel.plugin_state.as_deref())
+                    .and_then(os_flp::wrapper::read_reference);
+                if !current.is_some_and(|(reference, state)| {
+                    state.is_empty() && reference.format == "vst3"
+                        && self.available.get(job.index).is_some_and(|item| item.desc.id.eq_ignore_ascii_case(reference.class_id()))
+                }) {
+                    return false;
+                }
+                let Some(result) = job.poll() else { return true };
+                let result = result.map(|plugin| {
+                    let mut hosted = Hosted::new(plugin);
+                    #[cfg(plugin_windows)]
+                    { hosted.vst3_owner = Some(job.owner.clone()); }
+                    self.hosted.insert(row, hosted);
+                    job.name.clone()
+                });
+                ready.push((row, job.index, result, job.requested));
+                false
+            });
+            ready
+        }
+        #[cfg(not(windows))]
+        { let _ = channels; Vec::new() }
+    }
+
+    fn create_generator(&self, a: &Available) -> Result<(SharedPlugin, Option<Arc<lemon_3x_osc::params::Osc3Params>>), String> {
+        if crate::arcade::is_builtin(&a.desc) {
+            return Ok((crate::arcade::instance(self, a.desc.clone()).share(), None));
+        }
+        create_instrument(a)
+    }
+
     pub fn create(&mut self, row: usize, index: usize) -> Result<String, String> {
         self.create_with(row, index, None)
     }
@@ -731,7 +913,7 @@ impl Plugins {
     pub fn instantiate(&mut self, index: usize, state: Option<&[u8]>) -> Result<(SharedPlugin, String), String> {
         let a = self.available.get(index).ok_or("no such plugin")?.clone();
         self.native_check(&a.desc)?;
-        let plugin = a.lib.clone().create(&a.desc.id)?;
+        let (plugin, trio_params) = self.create_generator(&a)?;
         let mut p = plugin.lock().map_err(|_| "plugin busy")?;
         self.start(&mut *p, &a.desc.name, state)?;
         // Trimmed audio clips start their note further into the sample (spec: plugins/lemon-sampler.md §7).
@@ -863,7 +1045,13 @@ impl Plugins {
     pub fn instantiate_effect(&mut self, index: usize, state: Option<&[u8]>) -> Result<(SharedPlugin, String), String> {
         let a = self.effects.get(index).ok_or("no such effect")?.clone();
         self.native_check(&a.desc)?;
-        let plugin = a.lib.clone().create(&a.desc.id)?;
+        let (plugin, mixer_eq) = if isolated {
+            #[cfg(all(windows,target_pointer_width="64"))]
+            { if a.desc.format != os_host::Format::Vst3 || a.desc.kind != os_host::Kind::Effect {return Err("Isolation requires a VST3 effect".into());}
+              (crate::isolated_vst::create(&a.desc)?, None) }
+            #[cfg(not(all(windows,target_pointer_width="64")))]
+            { return Err("This insert requests Windows x64 VST3 isolation".into()); }
+        } else {create_with_mixer_params(&a)?};
         let mut p = plugin.lock().map_err(|_| "plugin busy")?;
         self.start(&mut *p, &a.desc.name, state)?;
         drop(p);
@@ -905,6 +1093,8 @@ impl Plugins {
 
     /// Removes the instance under `key` (closing its window first).
     pub fn drop_key(&mut self, key: usize) {
+        #[cfg(windows)]
+        self.instrument_starts.remove(&key);
         self.editor_events.push(EditorEvent::Drop(key));
         self.hosted.remove(&key);
         self.presets.remove(&key);
@@ -1029,11 +1219,13 @@ impl Plugins {
 
     /// Index of the available instrument with identity `uid` (`Descriptor::uid`, e.g. `vst3:<class id>`).
     pub fn index_of_uid(&self, uid: &str) -> Option<usize> {
+        let uid = stock_uid(uid);
         self.available.iter().position(|a| same_uid(&a.desc.uid(), uid))
     }
 
     /// Index of the effect plugin with identity `uid`.
     pub fn effect_index_of_uid(&self, uid: &str) -> Option<usize> {
+        let uid = stock_uid(uid);
         self.effects.iter().position(|a| same_uid(&a.desc.uid(), uid))
     }
 
@@ -1053,6 +1245,38 @@ impl Plugins {
         self.hosted.get(&key)?.lock_for_state()?.save_state()
     }
 
+
+    /// Share a single contention budget across the project. Each available instance still gets a turn.
+    pub fn state_for_save(&self, key: usize, deadline: Instant, remote_deadline: Instant) -> Option<Vec<u8>> {
+        #[cfg(test)] if self.state_fail.contains(&key) { return None; }
+        let hosted = self.hosted.get(&key)?;
+        loop {
+            match hosted.plugin.try_lock() {
+                Ok(mut plugin) => {
+                    plugin.idle();
+                    return plugin.save_project_state(remote_deadline.saturating_duration_since(Instant::now()));
+                }
+                Err(std::sync::TryLockError::WouldBlock) if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+                _ => return None,
+            }
+        }
+    }
+
+    #[cfg(all(windows, plugin_windows))]
+    pub(crate) fn queue_vst3_state_for_save(
+        &self,
+        key: usize,
+        lock_deadline: Instant,
+        reply_deadline: Instant,
+    ) -> Option<PendingVst3State> {
+        let hosted = self.hosted.get(&key)?;
+        let owner = hosted.vst3_owner.as_ref()?;
+        #[cfg(test)]
+        if self.state_fail.contains(&key) { return Some(PendingVst3State(None)); }
+        Some(PendingVst3State(owner.request_project_state(&hosted.plugin, lock_deadline, reply_deadline)))
+    }
 
     /// Marks the instance under `key`, just created, as a copy standing in for a plugin in another format
     /// (`Hosted::stand_in`).
@@ -1220,7 +1444,12 @@ impl Plugins {
         let Some(h) = self.hosted.get(&row) else { return false };
         let Ok(mut plugin) = h.plugin.lock() else { return false };
         let desc = plugin.desc();
-        if desc.name != "ML Chop" || !crate::project_plugins::is_builtin(&desc) { return false; }
+        if !crate::project_plugins::is_builtin(desc)
+            || !matches!(desc.name.as_str(), "ML Chop" | lemon_chop::sampler12::NAME)
+        {
+            return false;
+        }
+        let is_sampler12 = desc.name == lemon_chop::sampler12::NAME;
         let Some(state) = plugin.save_state() else { return false };
         let Some(state) = with_chop_sample(&self.settings, &state, path) else { return false };
         plugin.load_state(&state)
@@ -1281,6 +1510,11 @@ impl Plugins {
     }
 
     /// Moves every hosted instance to sample rate `rate` (the audio settings changed); new ones start at it.
+    pub(crate) fn instrument_rate(&self) -> u32 {
+        if self.rate != 0 { self.rate }
+        else { crate::transport::Transport::device_rate().unwrap_or(48_000) }
+    }
+
     pub fn set_rate(&mut self, rate: u32) {
         if rate == self.rate {
             return;
@@ -1329,6 +1563,11 @@ impl Plugins {
         self.presets.extend(presets);
         // The editors go with their instances (`EditorEvent::Remap`); one whose instance goes closes first.
         let mut map = Vec::new();
+        #[cfg(windows)]
+        {
+            self.instrument_starts = std::mem::take(&mut self.instrument_starts).into_iter()
+                .filter_map(|(row, pending)| m(row).map(|row| (row, pending))).collect();
+        }
         for (row, h) in std::mem::take(&mut self.hosted) {
             if row >= FX_KEY {
                 self.hosted.insert(row, h);
@@ -1359,7 +1598,26 @@ impl Drop for Hosted {
     /// go (`Editor::close`).
     fn drop(&mut self) {
         let plugin = self.plugin.clone();
-        let _ = RETIRED.try_with(|r| r.borrow_mut().push(plugin));
+        let _ = RETIRED.try_with(|r| r.borrow_mut().0.push(plugin));
+    }
+}
+
+struct RetiredPlugins(Vec<SharedPlugin>);
+
+#[cfg(windows)]
+impl Drop for RetiredPlugins {
+    fn drop(&mut self) {
+        #[link(name = "ntdll")]
+        unsafe extern "system" {
+            fn RtlDllShutdownInProgress() -> u8;
+        }
+
+        // Windows has already stopped the other threads during process detach.
+        // Run plug-in destructors during the normal UI sweep, while their workers can still exit.
+        // SAFETY: this Windows API only reads the loader's process-shutdown state.
+        if unsafe { RtlDllShutdownInProgress() } != 0 {
+            std::mem::forget(std::mem::take(&mut self.0));
+        }
     }
 }
 
@@ -1368,7 +1626,7 @@ thread_local! {
     /// swaps in a new engine). A plugin is destroyed on the UI thread, never on the engine's: plugins free their UI-side
     /// objects in their destructors, and doing it on another thread while the UI thread delivers the plugin's
     /// messages corrupted memory (spec: plugins/plugin-formats.md, "Destroying instances").
-    static RETIRED: std::cell::RefCell<Vec<SharedPlugin>> = const { std::cell::RefCell::new(Vec::new()) };
+    static RETIRED: std::cell::RefCell<RetiredPlugins> = const { std::cell::RefCell::new(RetiredPlugins(Vec::new())) };
 }
 
 /// Destroys the retired instances nothing else holds any more (UI thread: every tick, and at exit).
@@ -1376,8 +1634,8 @@ pub fn sweep_retired() {
     let gone: Vec<SharedPlugin> = RETIRED
         .try_with(|r| {
             let mut r = r.borrow_mut();
-            let (gone, kept) = std::mem::take(&mut *r).into_iter().partition(|p| Arc::strong_count(p) == 1);
-            *r = kept;
+            let (gone, kept) = std::mem::take(&mut r.0).into_iter().partition(|p| Arc::strong_count(p) == 1);
+            r.0 = kept;
             gone
         })
         .unwrap_or_default();
@@ -1388,7 +1646,7 @@ pub fn sweep_retired() {
 /// Retired instances still held elsewhere (tests).
 #[cfg(any(test, feature = "test-util"))]
 pub fn retired_count() -> usize {
-    RETIRED.with(|r| r.borrow().len())
+    RETIRED.with(|r| r.borrow().0.len())
 }
 
 /// Name of Lemon Studio's sampler plugin: it plays and edits every sampler channel (spec: plugins/lemon-sampler.md §7).
@@ -1425,7 +1683,7 @@ pub const LINKED_EFFECTS: [&str; 36] = [
     "ML De-Esser",
     "ML Meter",
     "ML Pitch Shift",
-    "ML Convolver",
+    "ML Space",
     "ML Vocoder",
     "ML Reference",
     "ML Split",
@@ -1436,6 +1694,17 @@ pub const LINKED_EFFECTS: [&str; 36] = [
     "ML Time Shaper",
     "ML Vocal Tune",
     "ML Amp",
+    "ML Riser",
+    ml_video_player::NAME,
+    ml_utility_core::compressorlab::ml11766::NAME,
+    ml_utility_core::compressorlab::ml_la2aa::NAME,
+    ml_utility_core::gain::NAME,
+    ml_channel_mix::VOCALS,
+    ml_channel_mix::GUITARS,
+    ml_channel_mix::DRUM_MIX,
+    ml_spacer::NAME,
+    lemon_chop::sampler12::fx::NAME,
+    ml_utility_core::ott::NAME,
     ml_spectral_duck::NAME,
 ];
 /// Lemon Studio's effects compiled in that a project stores under the FL plugin they recreate, with that plugin's
@@ -1460,12 +1729,18 @@ pub const WAVE_CANDY_FILE_NAME: &str = "Wave Candy";
 /// Name of Tesla, Lemon Studio's audio editor and recorder (spec: plugins/tesla/README.md).
 pub const TESLA: &str = "ML Tesla";
 /// Name of Pulp Filter, Lemon Studio's pattern-controlled multi-filter (spec: plugins/lemon-pulp-filter.md).
-pub const PULP_FILTER: &str = "ML Pulp Filter";
+pub const PULP_FILTER: &str = "ML Filter";
 /// The plugin name a project file stores for Love Philter (file-format identifier, kept for interop): slots with it
 /// are played and edited by Pulp Filter (spec: plugins/lemon-pulp-filter.md §6).
 pub const LOVE_PHILTER_FILE_NAME: &str = "Fruity Love Philter";
 /// Name of Press, Lemon Studio's multiband maximiser (spec: plugins/lemon-press.md).
 pub const PRESS: &str = "ML Press";
+pub(crate) const DYNAMICS_RESIZE_VISIBLE: &str = "visible_dynamics-editor-resize";
+
+#[cfg(plugin_windows)]
+fn dynamics_editor(name: &str) -> bool {
+    matches!(name, PRESS | "ML Limiter")
+}
 /// The plugin name a project file stores for Maximus (file-format identifier, kept for interop): slots with it are
 /// played and edited by Press (spec: plugins/lemon-press.md §6).
 pub const MAXIMUS_FILE_NAME: &str = "Maximus";
@@ -1478,7 +1753,8 @@ pub const EQ_FILE_NAME: &str = "Fruity Parametric EQ 2";
 /// The built-in plugins' earlier names, newest first, with their names now: "Lemon Parametric EQ 2" and "Lemon 3x Osc"
 /// (2026-10-13 to 2026-10-14), and the "Open" names before the line was renamed "Lemon". Plugin files and preset
 /// folders made earlier still carry them (spec: plugins/plugin-formats.md, identity).
-pub const OLD_NAMES: [(&str, &str); 27] = [
+pub const OLD_NAMES: [(&str, &str); 29] = [
+    ("ML Convolver", "ML Space"),
     ("Lemon Master Assistant", "ML Master Assistant"),
     ("Lemon Sampler", "ML Sampler"),
     ("Lemon Trio", "ML Trio"),
@@ -1499,7 +1775,8 @@ pub const OLD_NAMES: [(&str, &str); 27] = [
     ("Lemon Parametric EQ", "ML EQ"),
     ("Citrus", "ML Citrus"),
     ("Tesla", "ML Tesla"),
-    ("Pulp Filter", "ML Pulp Filter"),
+    ("Pulp Filter", PULP_FILTER),
+    ("ML Pulp Filter", PULP_FILTER),
     ("Press", "ML Press"),
 
     ("Lemon Parametric EQ 2", LEMON_EQ),
@@ -1612,6 +1889,23 @@ pub fn press_state_from_fl(fl: &[u8]) -> Option<Vec<u8>> {
 
 /// The Lemon effect of `FL_RECREATIONS` that plays slots stored as `file` (any case: files may spell the id
 /// differently).
+/// Stock CLAP IDs used by projects and presets made before the branding change.
+pub(crate) fn stock_clap_id(id: &str) -> &str {
+    match id {
+        "org.lemonstudio.lemon-chop" => "de.michaellane.ml-chop",
+        "org.lemonstudio.lemon-wave" => "de.michaellane.ml-wave",
+        _ => id,
+    }
+}
+
+pub(crate) fn stock_uid(uid: &str) -> std::borrow::Cow<'_, str> {
+    if let Some(id) = uid.strip_prefix("clap:") {
+        let current = stock_clap_id(id);
+        if current != id { return format!("clap:{current}").into(); }
+    }
+    uid.into()
+}
+
 pub fn canonical_name(name: &str) -> &str {
     OLD_NAMES.iter().find(|(old, _)| *old == name).map_or(name, |(_, now)| *now)
 }
@@ -1750,6 +2044,7 @@ pub fn sampler_state(st: &crate::settings_file::SettingsStore, ch: &os_model::Ch
             params.push(format!("\"{pre}_{id}\":{{\"bool\":{}}}", e.flags & bit != 0));
         }
     }
+    params.push(format!("\"ts_formant\":{{\"f32\":{}}}", f32::from(ch.sound.stretch_formant) / 100.));
     // Stretch settings (spec: audio/time-stretch.md "Fields"; Lemon Sampler stretches for the channel).
     if ch.sound.stretch != [0; 4] {
         for (id, v) in stretch_params(&ch.sound) {
@@ -1834,6 +2129,9 @@ pub fn store_sampler(st: &crate::settings_file::SettingsStore, ch: &mut os_model
         }
     }
     let s = &mut ch.sound;
+    if let Some(formant) = f("ts_formant").filter(|v| v.is_finite()) {
+        s.stretch_formant = (formant.clamp(-12., 12.) * 100.).round() as i16;
+    }
     let filter_knob = |c: i32| c.clamp(0, 256) as f32 / 256.0;
     let filter_units = |k: f32| (k * 256.0).round() as i32;
     s.cutoff = keep(s.cutoff, f("f_cut"), &filter_knob, &filter_units);
@@ -2002,6 +2300,19 @@ pub fn tag_params(ch: &os_model::Channel) -> Vec<(&'static str, serde_json::Valu
     let flags = ch.sound.sampler_flags.unwrap_or(os_model::ChannelSound::DEFAULT_FLAGS);
     set.push(("keep_disk", serde_json::json!({ "bool": flags & os_model::ChannelSound::KEEP_ON_DISK != 0 })));
     set
+}
+
+/// Check the linked samplers before starting a fresh pass. Their file processing
+/// depends on the song tempo even while the transport is stopped.
+pub(crate) fn sampler_loads_pending(state: &crate::app::State) -> bool {
+    state.sample_loads.iter().any(|(row, _)| state.hosted_rows.contains(row))
+}
+
+pub(crate) fn prepare_sampler_playback(project: &os_model::Project) -> bool {
+    let paths: Vec<_> = project.channels.iter().filter_map(|channel| {
+        channel.sample_path.as_deref().map(resolve_sample)
+    }).collect();
+    lemon_sampler::playback::prepare(project.tick_tempo(project.tempo.unwrap_or(130.0)), &paths)
 }
 
 /// Writes an edit of one of Lemon Sampler's root note page parameters (`name`, at normalized value `norm`) into the

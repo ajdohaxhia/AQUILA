@@ -722,16 +722,6 @@ pub const SYNTHWAVE: Check = Check { label: "Synthwave", key: "appearance_3036_s
 
 >>>>>>> ml-new
 pub const CHECKS: &[&Check] = &[
-<<<<<<< HEAD
-||||||| 1e1823b5
-    &AUTO_CHECK_UPDATES,
-    &AUTO_DOWNLOAD_UPDATES,
-=======
-    &SYNTHWAVE,
-    &crate::usage::ENABLED,
-    &AUTO_CHECK_UPDATES,
-    &AUTO_DOWNLOAD_UPDATES,
->>>>>>> ml-new
     &DOUBLE_CLICK_RESET,
     &HOVER_MENUS,
     &LEGACY_BROWSER,

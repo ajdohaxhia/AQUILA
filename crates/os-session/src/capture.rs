@@ -82,6 +82,14 @@ impl Ring {
         (self.head.load(Ordering::Acquire) - self.tail.load(Ordering::Relaxed)) / 2
     }
 
+    /// Discard a stale prefix in constant time. Consumer only. Never move the
+    /// read cursor backwards or discard writes published after this snapshot.
+    pub fn keep_latest_frames(&self, frames: usize) {
+        let head = self.head.load(Ordering::Acquire);
+        let tail = self.tail.load(Ordering::Relaxed);
+        self.tail.store(tail.max(head.saturating_sub(frames.saturating_mul(2))), Ordering::Release);
+    }
+
     /// Empties it. Consumer only.
     pub fn clear(&self) {
         self.tail.store(self.head.load(Ordering::Acquire), Ordering::Release);
@@ -448,6 +456,7 @@ pub fn file_name(project: &str, now: chrono::NaiveDateTime) -> String {
 
 /// The writer: drains the capture into `<file>.part` until finished, then makes the WAV.
 pub struct Recorder {
+    pub(crate) peaks: crate::recording_wave::SharedPeaks,
     source: &'static Capture,
     stop: Arc<AtomicBool>,
     /// The first frame of the take (frames before it are left out), set before `finish`.
@@ -537,6 +546,9 @@ impl Recorder {
                     drain(&mut buf);
                     for x in &buf {
                         w.write_all(&x.to_le_bytes()).map_err(|e| e.to_string())?;
+                    }
+                    if !buf.is_empty() {
+                        writer_peaks.lock().unwrap_or_else(|e| e.into_inner()).append(&buf);
                     }
                     samples += buf.len() as u64;
                     if !buf.is_empty() {

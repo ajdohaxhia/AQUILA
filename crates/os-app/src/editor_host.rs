@@ -27,6 +27,10 @@ pub struct Editor {
     pub rack_error: Option<String>,
     #[cfg(plugin_windows)]
     pub window: Option<FrameWindow>,
+    #[cfg(all(windows, plugin_windows))]
+    vst3_owner: Option<vst3_start::Owner>,
+    #[cfg(all(windows, plugin_windows))]
+    pub(crate) opening: Option<vst3_start::frames::Opening>,
     /// Set while the open editor belongs to a Lemon plugin that joined the strip (host link).
     #[cfg(plugin_windows)]
     pub link: Option<os_hostlink::Link>,
@@ -114,6 +118,7 @@ impl Drop for Editor {
 /// What a plugin window asks of the app.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Request {
+    Modulation(usize,crate::plugin_modulation::Command),
     RunEnd,
     StateEdit(usize, String),
     SampleFit(usize,isize),
@@ -160,6 +165,7 @@ pub enum Request {
     Menu(usize, i32, i32),
     ExportMp4(usize, i32, i32),
     SidechainMenu(usize,i32,i32),
+    SidechainStep(usize, i32),
     /// The title-bar Presets box was clicked: open the preset list at this screen point (spec: plugins/presets.md).
     Presets(usize, i32, i32),
     /// The Presets box arrows: next (+1) / previous (-1) preset.
@@ -172,6 +178,10 @@ pub enum Request {
     CutSelf(usize),
     /// A Misc tab list asks for its menu at this screen point.
     MiscMenu(usize, crate::misc_page::M, i32, i32),
+    NamedMidi(usize, bool, i32, i32),
+    MidiPort(usize, bool, i32, i32),
+    SetMidiPort(usize, bool, Option<u8>),
+    SetSidechainPort(usize, usize),
     /// A strip knob of channel row `.0` asks for its menu at this screen point.
     KnobMenu(usize, crate::knobs::Control, i32, i32),
     /// A greyed-out control of the window was clicked: the app says it is not available yet.
@@ -193,6 +203,12 @@ pub fn earliest_over(open: impl Iterator<Item = (usize, u64)>, max: usize) -> Op
 
 /// Sizes window `w` to its freshly opened editor (`size` in device px at `scale`). A Lemon plugin answers the host
 /// link's hello: its page tabs go into the strip row and its editor shrinks to what is below them.
+#[cfg(plugin_windows)]
+fn open_editor_body(plugin:&SharedPlugin,parent:*mut std::ffi::c_void,scale:f32)->Result<Option<(u32,u32)>,String>{
+    if !plugin.lock().map_err(|_|"plugin stopped")?.has_editor(){return Ok(None);}
+    editor_action(plugin,os_host::EditorAction::Open{parent,scale}).map(Some)
+}
+
 #[cfg(plugin_windows)]
 pub fn fit_editor(w: &FrameWindow, (ew, eh): (u32, u32), scale: f32) -> Option<os_hostlink::Link> {
     let link = os_hostlink::Link::connect(w.area() as isize);
@@ -264,6 +280,10 @@ pub type ChannelInfoT = ChannelInfo;
 
 #[cfg(not(plugin_windows))]
 pub type ChannelInfoT = ();
+
+#[cfg(all(windows, test))]
+#[path = "plugins/playlist_timer_test.rs"]
+mod playlist_timer_test;
 
 pub(crate) fn editor_action(plugin: &SharedPlugin, action: os_host::EditorAction) -> Result<(u32, u32), String> {
     let job = {
@@ -546,7 +566,6 @@ impl EditorHost {
         // Mixer effects have no channel strip (spec: ui/mixer.md §7).
         let sampler = row < FX_KEY && h.name == LEMON_SAMPLER;
         w.set_sampler_track(sampler);
-        w.set_strip(sampler);
         if h.name == "ML Wave" {
             w.set_editor_zoom(wave_zoom());
             w.enable_wave_zoom();
@@ -566,6 +585,9 @@ impl EditorHost {
             crate::rack_mixer::observe_editor(descriptor, size, k);
         }
         e.link = fit_editor(&w, size, k);
+        if dynamics_editor(&descriptor.name) && crate::project_plugins::is_builtin(&descriptor) {
+            w.enable_proportional_resize();
+        }
         // On top: the app stacks it above its other windows (`State::raise`), and a new child window starts below
         // the open ones.
         w.raise();
@@ -624,7 +646,7 @@ impl EditorHost {
         *link = match p.open_editor(w.area(), scale) {
             Ok(size) => fit_editor(w, size, scale),
             Err(e) => {
-                eprintln!("lemonstudio: plugin editor at the new scale: {e}");
+                eprintln!("ML Studio: plugin editor at the new scale: {e}");
                 None
             }
         };
@@ -648,6 +670,18 @@ impl EditorHost {
                 }
             }
             e.close();
+        }
+    }
+
+    /// Before scheduling another host frame, let Windows enqueue due editor timers.
+    #[cfg(windows)]
+    pub(crate) fn promote_editor_timers(&self) {
+        for hosted in self.hosted.values() {
+            let root = hosted.window.as_ref().map(|w| w.hwnd())
+                .or_else(|| hosted.rack_editor.as_ref().map(|e| e.area() as isize));
+            if let Some(hwnd) = root {
+                crate::plugin_window::promote_editor_timer(hwnd);
+            }
         }
     }
 
@@ -785,6 +819,8 @@ impl EditorHost {
                 (Some(row), crate::plugin_window::LinkMsg::BrowseSample) => out.push(Request::BrowseSample(row)),
                 (Some(row), crate::plugin_window::LinkMsg::Note(k, v, on)) => out.push(Request::Note(row, k, v, on)),
                 (Some(row), crate::plugin_window::LinkMsg::Automate(i)) => out.push(Request::Automate(row, i)),
+                (Some(row), crate::plugin_window::LinkMsg::SidechainMenu(x, y)) => out.push(Request::SidechainMenu(row, x, y)),
+                (Some(row), crate::plugin_window::LinkMsg::SidechainStep(delta)) => out.push(Request::SidechainStep(row, delta)),
                 (_, crate::plugin_window::LinkMsg::Audio(_)) => out.extend(os_hostlink::take_audio().into_iter().map(|(p, ch)| Request::Audio(p, ch))),
                 (Some(row), crate::plugin_window::LinkMsg::Notes(token)) => out.push(Request::Notes(row, os_hostlink::take_notes(token))),
                 (None, crate::plugin_window::LinkMsg::Notes(token)) => drop(os_hostlink::take_notes(token)),
@@ -834,6 +870,7 @@ impl EditorHost {
                 if let Some(i) = info(row) {
                     w.set_info(i);
                 }
+                w.refresh_stock_signal();
                 if let Some(l) = link.as_mut() {
                     w.set_page(l.page());
                     w.set_hint(l.hint());
@@ -885,6 +922,12 @@ impl EditorHost {
                         FrameEvent::Raise => Request::Raise(row),
                         FrameEvent::Detach(on) => Request::Detach(row, on),
                         FrameEvent::SidechainMenu(x,y)=>Request::SidechainMenu(row,x,y),
+                        FrameEvent::NamedMidi(output,x,y)=>Request::NamedMidi(row,output,x,y),
+                        FrameEvent::MidiPort(output,x,y)=>Request::MidiPort(row,output,x,y),
+                        FrameEvent::RoutingValue(crate::plugin_window::RoutingControl::Midi(output), value) =>
+                            Request::SetMidiPort(row, output, u8::try_from(value).ok()),
+                        FrameEvent::RoutingValue(crate::plugin_window::RoutingControl::Sidechain, value) =>
+                            Request::SetSidechainPort(row, value as usize),
                         FrameEvent::Menu(x, y) => Request::Menu(row, x, y),
                         FrameEvent::ExportMp4(x, y) => Request::ExportMp4(row, x, y),
                         FrameEvent::Presets(x, y) => Request::Presets(row, x, y),

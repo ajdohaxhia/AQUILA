@@ -231,9 +231,7 @@ fn main() {
     )).expect("Windows product version resource");
     let out = directory.join("ml-studio.res");
     let ok = Command::new(&rc)
-        .args(["/nologo", "/i"])
-        .arg(&directory)
-        .arg("/fo")
+        .args(["/nologo", "/fo"])
         .arg(&out)
         .arg("assets/ml-studio.rc")
         .status()

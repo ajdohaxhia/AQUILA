@@ -58,6 +58,7 @@ fn is_project(p: &Path) -> bool {
 }
 
 =======
+
 >>>>>>> ml-new
 /// Starts `job` on a thread of its own, behind the panel.
 fn run(app: &mut App, title: &'static str, file: &Path, job: impl FnOnce(&AtomicU64, &AtomicU64) -> Result<Done, String> + Send + 'static) {

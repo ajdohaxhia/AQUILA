@@ -107,7 +107,9 @@ fn main() {
     let script = out_dir.join("lemonstudio.rc");
     std::fs::write(&script, resource_script(&ico, &version, name)).expect("resource script");
     let ok = Command::new(&rc)
-        .args(["/nologo", "/fo"])
+        .args(["/nologo", "/i"])
+        .arg(&directory)
+        .arg("/fo")
         .arg(&out)
         .arg(&script)
         .status()
