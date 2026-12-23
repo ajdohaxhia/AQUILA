@@ -21,7 +21,8 @@ use os_model::Project; // This code is a part of L e m o n S t u d i o.
 use crate::app::App;
 use crate::prefs;
 
-pub(crate) type Snapshot = (Project, f64, u64, HashMap<(u16, u8), crate::mixer::SlotAppearance>);
+/// The project, tempo, hosted-plugin edit revision and Lemon Studio's own saved state (`lemon_state::saved_form`).
+pub(crate) type Snapshot = (Project, f64, u64, Vec<u8>);
 
 /// The Autosave timer and what the last backup wrote.
 #[derive(Debug, Default)]
@@ -179,7 +180,8 @@ pub(crate) fn recovery_candidate() -> Option<(PathBuf, String)> {
 
 impl App {
     pub(crate) fn backup_snapshot(&self) -> Snapshot {
-        (self.state.project.clone(), self.state.tempo, self.plugins.edit_revision, self.state.mixer.slot_appearance.clone())
+        let s = &self.state;
+        (Project::clone(&s.session.project), s.tempo, s.session.plugins.edit_revision, crate::lemon_state::saved_form(s, &s.session.plugins))
     }
 
     fn register_recovery(&mut self, target: &Path, source: Option<PathBuf>) {
@@ -288,7 +290,7 @@ impl App {
             return;
         }
         let model_changed = self.state.project != self.saved.0 || self.state.tempo != self.saved.1
-            || self.state.mixer.slot_appearance != self.saved.3;
+            || crate::lemon_state::saved_form(&self.state, &self.state.session.plugins) != self.saved.3;
         if (self.changed_since_backup() && (!busy || model_changed)) || finishing_partial {
             self.backup.preparing = true;
             self.backup.model_only = busy;
@@ -310,9 +312,9 @@ impl App {
 
     /// Whether the project changed since it was last backed up, and since it was last saved (or opened, or created).
     pub(crate) fn changed_since_backup(&self) -> bool {
-        self.unsaved() && self.backup.last.as_ref().is_none_or(|(p, t, r, names)| {
+        self.unsaved() && self.backup.last.as_ref().is_none_or(|(p, t, r, own)| {
             *p != self.state.project || *t != self.state.tempo || *r != self.plugins.edit_revision
-                || *names != self.state.mixer.slot_appearance
+                || *own != crate::lemon_state::saved_form(&self.state, &self.state.session.plugins)
         })
     }
 

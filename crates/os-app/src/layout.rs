@@ -399,9 +399,7 @@ pub fn project_snapshot(s:&State,plugins:&crate::plugins::Plugins,host:&crate::e
     let frames:Vec<_>=DETACHABLE.iter().take(5).map(|(w,_)|s.native_frames.iter().find(|(k,_)|k==w).map(|(_,f)|serde_json::json!([f.pos.0,f.pos.1,f.size.0,f.size.1,f.max]))).collect();
     let rack_frame = s.native_frames.iter().find(|(win, _)| *win == Win::ChannelRack)
         .map(|(_, f)| serde_json::json!([f.pos.0, f.pos.1, f.size.0, f.size.1, f.max]));
-    let mut effect_appearance: Vec<_> = s.mixer.slot_appearance.iter().map(|(&(track, slot), style)| (track, slot, style)).collect();
-    effect_appearance.sort_unstable_by_key(|&(track, slot, _)| (track, slot));
-    serde_json::json!({"version":1,"mixer":crate::mixer_presets::Layout::now(s),"attached_mixer":s.playlist.attached,"windows":wins,"rack":[s.rack_pos.0,s.rack_pos.1,s.rack_size.0,s.rack_size.1,s.shown(Win::ChannelRack)],"editors":editors,"detached":detached,"frames":frames,"effect_appearance":effect_appearance,
+    serde_json::json!({"version":1,"mixer":crate::mixer_presets::Layout::now(s),"attached_mixer":s.playlist.attached,"windows":wins,"rack":[s.rack_pos.0,s.rack_pos.1,s.rack_size.0,s.rack_size.1,s.shown(Win::ChannelRack)],"editors":editors,"detached":detached,"frames":frames,
         "rack_detached":s.native_detached.contains(&Win::ChannelRack), "rack_native_frame":rack_frame})
 
 }
@@ -419,16 +417,16 @@ fn project_layout(s:&State)->Option<serde_json::Value>{
 /// Returns whether the project supplied a valid Channel Rack rectangle.
 pub fn restore_project_layout(s:&mut State) -> bool {
     s.playlist.attached=None;
-    s.mixer.slot_appearance.clear();
     let Some(v)=project_layout(s)else{return false};
     if let Ok(layout) = serde_json::from_value::<crate::mixer_presets::Layout>(v["mixer"].clone()) {
         layout.put(s);
     }
     s.playlist.attached=serde_json::from_value(v["attached_mixer"].clone()).ok();
+    // ML Studio keeps its effect slots' names, colours and icons here; AQUILA's are the project's own.
     if let Ok(styles) = serde_json::from_value::<Vec<(u16, u8, crate::mixer::SlotAppearance)>>(v["effect_appearance"].clone()) {
         for (track, slot, style) in styles {
-            if style != crate::mixer::SlotAppearance::default() && crate::mixer::slot_name(s, track, slot).is_some() {
-                s.mixer.slot_appearance.insert((track, slot), style);
+            if crate::mixer::slot_name(s, track, slot).is_some() && crate::mixer::slot_appearance(s, track, slot).is_empty() {
+                crate::mixer::set_slot_appearance(s, track, slot, style);
             }
         }
     }

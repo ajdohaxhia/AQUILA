@@ -20,7 +20,7 @@ pub const ROW_H: f32 = 41.0;
 pub const MAX_ROWS: usize = 2;
 /// The fixed space's width.
 pub const SPACE_W: f32 = 20.0;
-/// Equal clearance between a movable panel's controls and each side of its slot.
+/// The clearance `Spacing::Vintage` and `Spacing::Tight` leave on each side of a slot.
 const PANEL_PAD: f32 = 2.0;
 pub const SEPARATORS_VISIBILITY: &str = "visible_toolbar-separators";
 /// What the logo keeps free at the band's right end when flexible spaces share the rest.
@@ -36,7 +36,7 @@ const KEY: &str = "toolbar_layout";
 pub const PROJECT_HINT_X: f32 = 1584.0;
 pub const PROJECT_HINT_W: f32 = 252.0;
 pub const PROJECT_HINT_VISIBILITY: &str = "visible_project-hint";
-const TRANSPORT_TAPPER_WIDTH: f32 = 26.0;
+pub(crate) const TRANSPORT_TAPPER_WIDTH: f32 = 26.0;
 pub(crate) const TAPPER_VISIBILITY: &str = "visible_win-tapper";
 pub const HINT_SCROLL_VISIBILITY: &str = "visible_hint-scrolling";
 pub(crate) const WINDOW_SHORTCUTS: std::ops::Range<usize> = 0..5;
@@ -60,6 +60,18 @@ impl HintLine {
     }
 }
 
+/// How the panels stand in their slots, by the look that draws them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Spacing {
+    /// Studio and Console: a slot is as wide as the place its panel was measured in.
+    #[default]
+    Whole,
+    /// The 2005 skin: `PANEL_PAD` more on each side of the panel's artwork.
+    Vintage,
+    /// The ML designs: `PANEL_PAD` between the panel's own controls and each side of the slot.
+    Tight,
+}
+
 /// What the toolbar can hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Panel {
@@ -74,6 +86,7 @@ pub enum Panel {
     Cpu,
     Ai,
     Update,
+    Feedback,
     Utilities,
     Menu,
     Volume,
@@ -94,7 +107,7 @@ pub enum Panel {
 }
 
 /// Every panel, in the palette's order.
-pub const PANELS: [Panel; 26] = [
+pub const PANELS: [Panel; 27] = [
     Panel::CustomActions,
     Panel::Menu,
     Panel::Hint,
@@ -107,6 +120,7 @@ pub const PANELS: [Panel; 26] = [
     Panel::Cpu,
     Panel::Ai,
     Panel::Update,
+    Panel::Feedback,
     Panel::Utilities,
     Panel::Volume,
     Panel::Pitch,
@@ -138,6 +152,7 @@ impl Panel {
             Panel::Cpu => "cpu",
             Panel::Ai => "ai",
             Panel::Update => "update",
+            Panel::Feedback => "feedback",
             Panel::Utilities => "utilities",
             Panel::Menu => "menu",
             Panel::Volume => "volume",
@@ -174,6 +189,7 @@ impl Panel {
             Panel::Cpu => "Audio load, CPU and memory",
             Panel::Ai => "AI assistant",
             Panel::Update => "Update",
+            Panel::Feedback => "Report a bug",
             Panel::Utilities => "Utility buttons",
             Panel::Menu => "Menu bar",
             Panel::Volume => "Main volume",
@@ -210,20 +226,11 @@ impl Panel {
             Panel::Time => (0, 743.0, 876.0),
             Panel::Monitor => (0, 876.0, 1048.0),
             Panel::Cpu => (0, 1048.0, 1204.0),
-<<<<<<< HEAD
             // Not in the classic layout: homes of their own past every other panel's, so what is given in another
             // panel's home px (`app::HINT_RECT`, `views::band_rects`) never lands on them.
-            Panel::Ai => (0, 1584., 1617.),
-            Panel::Update => (0, 1617., 1650.),
-            Panel::Feedback => (0, 1650., 1683.),
-||||||| 1e1823b5
-            Panel::Ai => (0, 0., 119.),
-            Panel::Update => (0, 0., 80.),
-            Panel::Feedback => (0, 0., 100.),
-=======
-            Panel::Ai => (0, 0., 119.),
-            Panel::Update => (0, 0., 120.),
->>>>>>> ml-new
+            Panel::Ai => (0, 1836., 1869.),
+            Panel::Update => (0, 1869., 1902.),
+            Panel::Feedback => (0, 1902., 1935.),
             Panel::Utilities => (0, 1204.0, 1440.0),
             Panel::Menu => (1, 0.0, 298.0),
             Panel::Volume => (1, 298.0, 339.0),
@@ -270,7 +277,7 @@ impl Panel {
             Panel::Time => 873.0,
             Panel::Monitor => 1045.0,
             Panel::Cpu => 1048.0 + self.width(),
-            Panel::Ai | Panel::Update => self.home().1 + self.width(),
+            Panel::Ai | Panel::Update | Panel::Feedback => self.home().1 + self.width(),
             Panel::Utilities => 1239.0,
             Panel::Menu => 296.0,
             Panel::Volume => 337.0,
@@ -290,23 +297,39 @@ impl Panel {
         matches!(self, Panel::SeparatorSmall | Panel::SeparatorLarge)
     }
 
-    /// The horizontal bounds of the control group within its original panel.
-    /// Keep the native vintage panel bounds, which include the skin artwork.
-    fn control_insets(self, vintage: bool, editing: bool, has_modes: bool) -> (f32, f32) {
-        if vintage { return (0.0, 0.0); }
+    /// Whether a group line comes before it (at its left edge), as the classic layout has them (spec:
+    /// ui/toolbar-menu.md §2).
+    pub fn group_line(self) -> bool {
+        matches!(self, Panel::Transport | Panel::Recording | Panel::Monitor | Panel::Cpu | Panel::Utilities | Panel::Volume | Panel::SongPos | Panel::Modes | Panel::Windows)
+    }
+
+    /// The room its right end leaves empty while some of its buttons are not shown.
+    fn spare(self, editing: bool, has_modes: bool) -> f32 {
         match self {
-            Panel::CustomActions => {
-                let count = crate::input_bindings::pinned_count();
-                let right = if count == 0 { 0.0 } else { 144.0 - (36.0 * count as f32 - 4.0) };
-                (0.0, right)
+            Panel::CustomActions => match crate::input_bindings::pinned_count() {
+                0 => 0.0,
+                count => 144.0 - (36.0 * count as f32 - 4.0),
+            },
+            Panel::Utilities if has_modes => 33.0,
+            Panel::Windows => {
+                let buttons = |all| window_buttons(WINDOW_SHORTCUTS, all).count() as f32;
+                33.0 * (buttons(true) - buttons(editing)).min(buttons(true) - 1.0)
             }
+            _ => 0.0,
+        }
+    }
+
+    /// The horizontal bounds of the control group within its original panel (`Spacing::Tight`).
+    fn control_insets(self, editing: bool, has_modes: bool) -> (f32, f32) {
+        match self {
+            Panel::CustomActions => (0.0, self.spare(editing, has_modes)),
             Panel::Caption => (4.0, 5.0),
             Panel::Menu => (4.0, 2.0),
             Panel::Hint | Panel::ProjectHint | Panel::Transport => (4.0, 3.0),
             Panel::Time => (2.0, 3.0),
             Panel::Recording => (5.0, 1.0),
             Panel::Modes | Panel::Pattern => (4.0, 1.0),
-            Panel::Cpu | Panel::Ai | Panel::Update => (3.0, 3.0),
+            Panel::Cpu | Panel::Ai | Panel::Update | Panel::Feedback => (3.0, 3.0),
             Panel::Utilities => (5.0, if has_modes { 37.0 } else { 4.0 }),
             Panel::Volume => (5.0, 2.0),
             Panel::Pitch | Panel::MidiActivity => (1.0, 2.0),
@@ -322,20 +345,28 @@ impl Panel {
     }
 
     /// Slot width and content offset, shared by wrapping, painting and hit testing.
-    pub fn slot(self, vintage: bool, editing: bool, has_modes: bool, has_tools: bool) -> (f32, f32) {
+    pub fn slot(self, spacing: Spacing, editing: bool, has_modes: bool, has_tools: bool) -> (f32, f32) {
         if self == Panel::Tools {
             let count = window_buttons(TOOL_SHORTCUTS, editing).count();
             return (if count == 0 { 0.0 } else { 33.0 * count as f32 + 1.0 }, 0.0);
         }
         let mut w = self.width();
-        if self == Panel::Transport && has_tools && transport_tapper() {
+        let tap = self == Panel::Transport && transport_tapper();
+        if tap && has_tools {
             w -= TRANSPORT_TAPPER_WIDTH;
         }
         if self.repeats() || w == 0.0 {
             return (w, 0.0);
         }
-        let (left, right) = self.control_insets(vintage, editing, has_modes);
-        (w - left - right + 2.0 * PANEL_PAD, PANEL_PAD - left)
+        match spacing {
+            // The Tap key stands before the tempo, which keeps its place at the time display: the keys left of it move.
+            Spacing::Whole => (w - self.spare(editing, has_modes), if tap && !has_tools { TRANSPORT_TAPPER_WIDTH } else { 0.0 }),
+            Spacing::Vintage => (w + 2.0 * PANEL_PAD, PANEL_PAD),
+            Spacing::Tight => {
+                let (left, right) = self.control_insets(editing, has_modes);
+                (w - left - right + 2.0 * PANEL_PAD, PANEL_PAD - left)
+            }
+        }
     }
 
     /// The home panel whose slot holds band point (x, y) of the classic layout, for what is laid out in home px (the
@@ -466,13 +497,13 @@ impl Default for Layout {
 impl Layout {
     pub fn single_row() -> Layout {
         use Panel::*;
-        Layout{rows:vec![vec![Caption,Menu,Windows,Utilities,Flex,Transport,Time,Recording,Flex,Volume,Pitch,Snap,Pattern,Cpu,Ai,Update,Feedback,Hint]],logo:false}
+        Layout{rows:vec![vec![Caption,Menu,Utilities,Windows,Flex,Transport,Time,Recording,Flex,Volume,Pitch,Snap,Pattern,Cpu,Ai,Update,Feedback,Hint]],logo:false}
     }
 
-    /// The default before the transport and its display moved to the middle (2026-12-23).
-    fn uncentred() -> Layout {
+    /// The default before the transport and its display moved to the middle (2026-12-23), still the ML Aero one.
+    pub(crate) fn uncentred() -> Layout {
         use Panel::*;
-        Layout{rows:vec![vec![Caption,Menu,Transport,Recording,Time,Volume,Pitch,Snap,Pattern,Utilities,Windows,Cpu,Ai,Update,Hint]],logo:false}
+        Layout{rows:vec![vec![Caption,Menu,Transport,Recording,Time,Volume,Pitch,Snap,Pattern,Utilities,Windows,Cpu,Ai,Update,Feedback,Hint]],logo:false}
     }
 
     /// Whether the time display follows the transport's tempo directly: the two are then one display.
@@ -569,6 +600,12 @@ impl Layout {
             // Previous layouts could contain an inert Output monitor entry.
             for row in &mut layout.rows {
                 row.retain(|panel| *panel != Panel::Monitor);
+                // They drew the utility buttons before the window buttons wherever the row held them.
+                if row.contains(&Panel::Utilities) && row.contains(&Panel::Windows) {
+                    row.retain(|panel| *panel != Panel::Utilities);
+                    let at = row.iter().position(|panel| *panel == Panel::Windows).unwrap_or(0);
+                    row.insert(at, Panel::Utilities);
+                }
             }
             if !text.split(['\n', ';']).any(|line| line.trim() == "version=2") {
                 layout.add_actions();
@@ -578,7 +615,7 @@ impl Layout {
     }
 
     fn add_actions(&mut self) {
-        for panel in [Panel::Cpu, Panel::Ai, Panel::Update] {
+        for panel in [Panel::Cpu, Panel::Ai, Panel::Update, Panel::Feedback] {
             if !self.has(panel) { self.rows[0].push(panel); }
         }
     }
@@ -634,7 +671,8 @@ pub struct Placed {
     pub idx: usize,
     pub x: f32,
     pub w: f32,
-    offset: f32,
+    /// How far into its slot its home's left edge is.
+    pub(crate) offset: f32,
 }
 
 impl Placed {
@@ -657,14 +695,14 @@ fn edit_sizes(editing: bool) -> (f32, f32) {
 }
 
 /// Row `row`'s width with its flexible spaces as narrow as they get.
-fn row_width(row: &[Panel], editing: bool, vintage: bool, has_modes: bool, has_tools: bool) -> f32 {
+fn row_width(row: &[Panel], editing: bool, spacing: Spacing, has_modes: bool, has_tools: bool) -> f32 {
     let (lead, flex) = edit_sizes(editing);
-    lead + row.iter().map(|&p| if p == Panel::Flex { flex } else { p.slot(vintage, editing, has_modes, has_tools).0 }).sum::<f32>()
+    lead + row.iter().map(|&p| if p == Panel::Flex { flex } else { p.slot(spacing, editing, has_modes, has_tools).0 }).sum::<f32>()
 }
 
 /// The panels of `l` laid out in a band `width` px wide, each row after its grip while editing. The flexible spaces of
 /// a row share what the band leaves over (whole px), the logo's room excepted.
-pub fn place(l: &Layout, width: f32, editing: bool, vintage: bool) -> Vec<Placed> {
+pub fn place(l: &Layout, width: f32, editing: bool, spacing: Spacing) -> Vec<Placed> {
     let has_modes = l.has(Panel::Modes);
     let has_tools = l.has(Panel::Tools);
     let (lead, min_flex) = edit_sizes(editing);
@@ -672,10 +710,10 @@ pub fn place(l: &Layout, width: f32, editing: bool, vintage: bool) -> Vec<Placed
     let mut out = Vec::new();
     for (r, row) in l.rows.iter().enumerate() {
         let flexes = row.iter().filter(|&&p| p == Panel::Flex).count();
-        let share = if flexes == 0 { 0.0 } else { ((avail - row_width(row, editing, vintage, has_modes, has_tools)).max(0.0) / flexes as f32).floor() };
+        let share = if flexes == 0 { 0.0 } else { ((avail - row_width(row, editing, spacing, has_modes, has_tools)).max(0.0) / flexes as f32).floor() };
         let mut x = lead;
         for (idx, &panel) in row.iter().enumerate() {
-            let (mut w, offset) = panel.slot(vintage, editing, has_modes, has_tools);
+            let (mut w, offset) = panel.slot(spacing, editing, has_modes, has_tools);
             if panel == Panel::Flex { w = min_flex + share; }
             out.push(Placed { panel, row: r, idx, x, w, offset });
             x += w;
@@ -685,10 +723,10 @@ pub fn place(l: &Layout, width: f32, editing: bool, vintage: bool) -> Vec<Placed
 }
 
 /// The band width from which every panel shows: the longest row, its flexible spaces as narrow as they get.
-pub fn natural_width(l: &Layout, editing: bool, vintage: bool) -> f32 {
+pub fn natural_width(l: &Layout, editing: bool, spacing: Spacing) -> f32 {
     let has_modes = l.has(Panel::Modes);
     let has_tools = l.has(Panel::Tools);
-    l.rows.iter().map(|row| row_width(row, editing, vintage, has_modes, has_tools)).fold(edit_sizes(editing).0, f32::max)
+    l.rows.iter().map(|row| row_width(row, editing, spacing, has_modes, has_tools)).fold(edit_sizes(editing).0, f32::max)
 }
 
 /// A factory preset (spec: ui/toolbar-menu.md §8).
@@ -802,6 +840,8 @@ pub struct Bar {
     pub user: Vec<UserPreset>,
     pub floating_hint: Option<Rect>,
     pub hint_text_size: u8,
+    /// Set with the look (`views::toolbar::refresh_layout`).
+    pub spacing: Spacing,
 }
 
 impl Bar {
@@ -814,7 +854,7 @@ impl Bar {
         });
         let hint_text_size = crate::settings_file::get("toolbar_hint_text_size")
             .and_then(|v| v.parse::<u8>().ok()).filter(|v| (9..=24).contains(v)).unwrap_or(11);
-        Bar { layout: Layout::load(), editing: false, user: user_presets(), floating_hint, hint_text_size }
+        Bar { layout: Layout::load(), editing: false, user: user_presets(), floating_hint, hint_text_size, spacing: Spacing::default() }
     }
     pub fn hint_font_size(&self) -> u8 { if (9..=24).contains(&self.hint_text_size) {self.hint_text_size} else {11} }
 
@@ -961,7 +1001,7 @@ pub fn drop_at(b: &Bar, width: f32, d: &BarDrag, (x, y): (f32, f32), palette: (f
         let next = if x >= width - crate::views::toolbar::MORE_W {
             None // The edge also reaches the end of an overflowing row.
         } else {
-            place(l, width, b.editing, vintage).into_iter().find(|p| p.row == row
+            place(l, width, b.editing, if vintage { Spacing::Vintage } else { b.spacing }).into_iter().find(|p| p.row == row
                 && Some((row, p.idx)) != skip && x <= p.x + p.w / 2.0)
         };
         let slot = next.map_or(l.rows[row].len(), |p| p.idx);
@@ -1010,9 +1050,9 @@ mod tests {
     #[test]
     fn classic_preset_tiles_visible_panels() {
         let layout = Layout::classic();
-        assert!(natural_width(&layout, false, false) >= 1136.0);
+        assert!(natural_width(&layout, false, Spacing::Whole) >= 1136.0);
         assert_eq!((layout.band_h(), layout.logo), (83.0, true));
-        let panels = place(&layout, 1920.0, false, false);
+        let panels = place(&layout, 1920.0, false, Spacing::Whole);
         for row in 0..layout.rows.len() {
             let placed: Vec<_> = panels.iter().filter(|panel| panel.row == row).collect();
             assert_eq!(placed[0].x, 0.0);
@@ -1029,15 +1069,49 @@ mod tests {
         let layout = Layout::parse(
             "version=2\nrow=menu separator-small time separator-large recording separator-small space",
         ).unwrap();
-        let placed = place(&layout, 1920.0, true, false);
         assert_eq!(Layout::parse(&layout.text()), Some(layout.clone()));
-        assert_eq!((placed[1].w, placed[3].w, placed[5].w), (8.0, 18.0, 8.0));
-
-        for (index, first, last) in [(0, 4.0, 296.0), (2, 745.0, 873.0), (4, 580.0, 742.0)] {
-            let p = placed[index];
-            assert_eq!(p.at().x(first) - p.x, PANEL_PAD);
-            assert_eq!(p.x + p.w - p.at().x(last), PANEL_PAD);
+        for spacing in [Spacing::Whole, Spacing::Vintage, Spacing::Tight] {
+            let placed = place(&layout, 1920.0, true, spacing);
+            assert_eq!((placed[1].w, placed[3].w, placed[5].w), (8.0, 18.0, 8.0));
+            for (index, first, last) in [(0, 4.0, 296.0), (2, 745.0, 873.0), (4, 580.0, 742.0)] {
+                let p = placed[index];
+                let (_, left, right) = p.panel.home();
+                let (first, last, pad) = match spacing {
+                    Spacing::Whole => (left, right, 0.0),
+                    Spacing::Vintage => (left, right, PANEL_PAD),
+                    Spacing::Tight => (first, last, PANEL_PAD),
+                };
+                assert_eq!(p.at().x(first) - p.x, pad, "{spacing:?}");
+                assert_eq!(p.x + p.w - p.at().x(last), pad, "{spacing:?}");
+            }
         }
+    }
+
+    /// The Tap key widens the transport to the left of the tempo, which stays next to the time display.
+    #[test]
+    fn tap_key_stands_before_the_tempo() {
+        let layout = Layout { rows: vec![vec![Panel::Transport, Panel::Time]], logo: false };
+        let at = |layout: &Layout| {
+            let p = place(layout, 1920.0, false, Spacing::Whole);
+            (p[0].at().x(575.0), p[1].at().x(743.0), p[0].w)
+        };
+        let (tempo, time, w) = at(&layout);
+        assert_eq!((tempo, time, w), (196.0 + TRANSPORT_TAPPER_WIDTH, 196.0 + TRANSPORT_TAPPER_WIDTH, 196.0 + TRANSPORT_TAPPER_WIDTH));
+        // The Tools panel has its own.
+        let tools = Layout { rows: vec![vec![Panel::Transport, Panel::Time, Panel::Tools]], logo: false };
+        assert_eq!(at(&tools), (196.0, 196.0, 196.0));
+    }
+
+    /// Layouts saved while the utility buttons always came before the window buttons keep that picture; since then
+    /// their order is the user's.
+    #[test]
+    fn saved_layouts_keep_their_picture() {
+        let old = "version=2; row=caption menu windows utilities flex transport time recording flex volume pitch snap pattern cpu ai update feedback hint; logo=0";
+        assert_eq!(Layout::parse(old), Some(Layout::single_row()));
+        let old = "version=2; row=caption menu transport recording time volume pitch snap pattern windows utilities cpu ai update feedback hint; logo=0";
+        assert_eq!(Layout::parse(old), Some(Layout::uncentred()));
+        let own = Layout::parse("version=3; row=windows utilities; logo=0").unwrap();
+        assert_eq!(own.rows[0], [Panel::Windows, Panel::Utilities]);
     }
 
     #[test]
@@ -1069,16 +1143,16 @@ mod tests {
     #[test]
     fn flexible_spaces_share_the_rest() {
         let l = PRESETS[7].layout();
-        let p = place(&l, 1920.0, false, false);
+        let p = place(&l, 1920.0, false, Spacing::Whole);
         let flex: Vec<&Placed> = p.iter().filter(|p| p.panel == Panel::Flex).collect();
-        let natural = natural_width(&l, false, false);
+        let natural = natural_width(&l, false, Spacing::Whole);
         assert_eq!(flex.len(), 2);
         assert_eq!(flex[0].w, ((1920.0 - natural) / 2.0).floor());
         assert_eq!(flex[0].w, flex[1].w);
         let last = p.last().expect("caption");
         assert!(last.x + last.w <= 1920.0 && last.x + last.w > 1918.0, "{last:?}");
         // Too narrow: nothing to share.
-        assert!(place(&l, 900.0, false, false).iter().filter(|p| p.panel == Panel::Flex).all(|p| p.w == 0.0));
+        assert!(place(&l, 900.0, false, Spacing::Whole).iter().filter(|p| p.panel == Panel::Flex).all(|p| p.w == 0.0));
     }
 
     /// Dragging moves a panel within and between rows, takes it off onto the palette and puts a tile back.
@@ -1089,7 +1163,7 @@ mod tests {
         let original_len = b.layout.rows[0].len();
         // The hint panel (row 1, second) dropped right of the transport: after it.
         let d = BarDrag { moving: Moving::Item(0, 1), grab: (5.0, 5.0) };
-        let right_of_transport = place(&b.layout, 1920.0, true, false).iter()
+        let right_of_transport = place(&b.layout, 1920.0, true, Spacing::Whole).iter()
             .find(|panel| panel.panel == Panel::Transport).map(|panel| panel.x + panel.w).unwrap();
         let to = drop_at(&b, 1920.0, &d, (right_of_transport, 20.0), palette, false);
         assert_eq!(to, Target::Insert { row: 0, idx: 2 });

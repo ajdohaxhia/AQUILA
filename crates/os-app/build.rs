@@ -68,15 +68,6 @@ fn main() {
         .file("vendor/minibpm/lemon_bridge.cpp")
         .warnings(false).compile("lemon_minibpm");
 
-    println!("cargo:rerun-if-env-changed=ML_ARCADE_BANK");
-    let bank_output = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("ml-arcade-bank.zip");
-    if let Some(bank) = std::env::var_os("ML_ARCADE_BANK").map(PathBuf::from) {
-        println!("cargo:rerun-if-changed={}", bank.display());
-        std::fs::copy(bank, bank_output).expect("Cannot embed the ML Arcade instrument bank");
-    } else {
-        std::fs::write(bank_output, []).expect("Cannot initialize the optional ML Arcade bank");
-    }
-
     println!("cargo:rerun-if-env-changed=LEMON_MASTER_BUNDLE");
     println!("cargo:rerun-if-env-changed=LEMON_RELEASE");
     println!("cargo:rustc-check-cfg=cfg(ml_dev_saturator)");
@@ -95,9 +86,6 @@ fn main() {
         if let Some(path) = std::env::var_os(input).map(PathBuf::from) {
             println!("cargo:rerun-if-changed={}", path.display());
             std::fs::copy(path, out).expect("Cannot embed the validated ML Saturator package");
-            println!("cargo:rustc-cfg=ml_dev_saturator");
-        } else if target == "x86_64-pc-windows-msvc" {
-            std::fs::write(out, []).unwrap();
             println!("cargo:rustc-cfg=ml_dev_saturator");
         }
     }

@@ -1427,10 +1427,11 @@ mod tests {
         let without = pixels(&mut l);
         let row = |px: &[u32], y: u32| px[(y * view::W) as usize + 300];
         assert!((2..4).all(|y| row(&with, y) != row(&without, y)));
-        // LIMIT and COMP split the drawn group (x 118..196, y 274..292) at their cells.
+        // LIMIT, COMP and CLIP split the drawn group (x 118..239, y 274..292) at their cells.
         let r = |l: &Logic, i: u8| l.hits.iter().find(|h| h.t == Target::Page(i)).unwrap().r;
         assert_eq!(r(&l, 0), os_ui::Rect::span(118.0, 156.0, 274.0, 292.0));
-        assert_eq!(r(&l, 1), os_ui::Rect::span(157.0, 196.0, 274.0, 292.0));
+        assert_eq!(r(&l, 1), os_ui::Rect::span(157.0, 195.0, 274.0, 292.0));
+        assert_eq!(r(&l, 2), os_ui::Rect::span(196.0, 239.0, 274.0, 292.0));
     }
 
     /// The display's scale reads the measured hints (spec §3, FL window y − 28), and its bottom row is not −∞.

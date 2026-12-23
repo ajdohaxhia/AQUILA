@@ -3160,10 +3160,8 @@ fn apply(app: &mut App) {
             crate::plugins::fx_key(a.track, a.slot),
             crate::plugins::Hosted::new(a.plugin.clone()),
         );
-        app.state
-            .mixer
-            .slot_appearance
-            .insert((a.track, a.slot), format!("Mix · {}", a.recipe.fx.name()).into());
+        crate::edit::mixer::forget_slot_ui(&mut app.state.session, a.track, a.slot);
+        crate::edit::mixer::set_slot_label(&mut app.state.session, a.track, a.slot, Some(format!("Mix · {}", a.recipe.fx.name())));
     }
     app.transport.set_effects(app.plugins.effects());
     app.state.piano.dirty = true;

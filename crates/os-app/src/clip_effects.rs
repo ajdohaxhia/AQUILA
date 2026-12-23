@@ -111,7 +111,6 @@ pub(crate) fn free_buses(s: &State) -> Vec<u16> {
                 && !s.mixer.recording.armed.contains(&m.index)
                 && !s.mixer.recording.inputs.contains_key(&m.index)
                 && !mixer::receives(s, m.index)
-                && !s.mixer.slot_appearance.keys().any(|(t, _)| *t == m.index)
                 && !s
                     .project
                     .automations

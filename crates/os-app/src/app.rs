@@ -2539,7 +2539,7 @@ impl App {
             hard_clip_job: None,
             phase_alignment: Default::default(),
             device_opens: 0,
-            saved: (Project::default(), 0.0, 0, Vec::new(), Default::default()),
+            saved: (Project::default(), 0.0, 0, Vec::new()),
             backup: Default::default(),
         };
         // The snap settings are program settings, kept in the user folder (spec: ui/global-snap.md §6).
@@ -3109,7 +3109,6 @@ impl App {
             || self.saved.1 != self.state.tempo
             || self.saved.3 != crate::lemon_state::saved_form(&self.state, &self.state.session.plugins)
             || self.state.session.plugin_edited
-            || self.saved.4 != self.state.mixer.slot_appearance
     }
 
     /// The system asks the window to close (its close shortcut, a taskbar or dock). The dialog-like windows drawn
@@ -20003,7 +20002,7 @@ mod tests {
         let track = mx::track_mut(&mut app.state, 1).unwrap();
         track.slot_on[0] = false;
         track.slot_mix[0] = 0.4;
-        app.state.mixer.slot_appearance.insert((1, 0), "Copy check".into());
+        crate::edit::mixer::set_slot_label(&mut app.state.session, 1, 0, Some("Copy check".into()));
         assert_eq!(mx::run(&mut app, MCmd::SlotCopy(0, true)).as_deref(), Some("Cut effect"));
         let menu = mx::effect_menu(&app.state, 1, 0., 0.);
         assert!(menu.items.iter().any(|i| i.cmd == crate::playlist::Cmd::Mixer(MCmd::SlotPaste(1))));
@@ -20011,7 +20010,7 @@ mod tests {
         let track = mx::track(&app.state, 1).unwrap();
         assert!(track.slots[0].is_none() && track.slots[1].is_some());
         assert_eq!((track.slot_on[1], track.slot_mix[1]), (false, 0.4));
-        assert_eq!(app.state.mixer.slot_appearance.get(&(1, 1)).and_then(|style| style.label.as_deref()), Some("Copy check"));
+        assert_eq!(crate::edit::mixer::slot_label(&app.state.session, 1, 1).as_deref(), Some("Copy check"));
         crate::history::undo(&mut app.state).unwrap();
         assert!(mx::track(&app.state, 1).unwrap().slots[1].is_none());
         crate::history::undo(&mut app.state).unwrap();
@@ -36786,7 +36785,7 @@ app.state.cables.borrow_mut().animate(false);
 
     #[test]
     fn mixer_effect_appearance_menu_survives_undo_and_reopen() {
-        use crate::mixer::{self as mx, MCmd, SlotIcon};
+        use crate::mixer::{self as mx, MCmd};
         use crate::playlist::{Cmd, EditTarget};
         use winit::keyboard::{Key, NamedKey};
         let mut app = App::new(None);
@@ -36800,7 +36799,7 @@ app.state.cables.borrow_mut().animate(false);
         let mut canvas = Canvas::new(1250, 850, 1.25).unwrap();
         frame(&mut app, &mut canvas, None);
         let (w, h) = canvas.size();
-        app.state.playlist.popup = Some(mx::slot_menu(&app.state, 0, w - 1.0, h - 1.0));
+        app.state.playlist.popup = Some(mx::slot_menu(&app, 0, w - 1.0, h - 1.0));
         frame(&mut app, &mut canvas, None);
         click_popup_item(&mut app, &mut canvas, |item| item.cmd == Cmd::Mixer(MCmd::SlotRename(0)));
         let edit = app.state.playlist.edit.as_mut().expect("slot menu starts rename");
@@ -36820,19 +36819,21 @@ app.state.cables.borrow_mut().animate(false);
         assert_eq!(crate::history::redo(&mut app.state), Some("Rename effect"));
 
         let menu = |app: &mut App, canvas: &mut Canvas| {
-            app.state.playlist.popup = Some(mx::slot_menu(&app.state, 0, w - 1.0, h - 1.0));
+            app.state.playlist.popup = Some(mx::slot_menu(app, 0, w - 1.0, h - 1.0));
             frame(app, canvas, None);
         };
         menu(&mut app, &mut canvas);
         click_popup_item(&mut app, &mut canvas, |item| matches!(item.cmd, Cmd::Mixer(MCmd::SlotColor(0, Some(_)))));
-        let color = app.state.mixer.slot_appearance[&(1, 0)].color.unwrap();
+        let color = mx::slot_color(&app.state, 1, 0).unwrap();
         menu(&mut app, &mut canvas);
-        click_popup_item(&mut app, &mut canvas, |item| item.cmd == Cmd::Mixer(MCmd::SlotIcon(0, Some(SlotIcon::Wave))));
-        assert_eq!(app.state.mixer.slot_appearance[&(1, 0)].icon, Some(SlotIcon::Wave));
-        assert_eq!(crate::history::undo(&mut app.state), Some("Change effect icon"));
-        assert_eq!(app.state.mixer.slot_appearance[&(1, 0)].icon, None);
-        assert_eq!(app.state.mixer.slot_appearance[&(1, 0)].color, Some(color));
-        assert_eq!(crate::history::redo(&mut app.state), Some("Change effect icon"));
+        let wave = crate::playlist::ICONS.iter().position(|&(_, icon)| icon == crate::icons::Icon::Wave);
+        let key = crate::plugins::fx_key(1, 0);
+        click_popup_item(&mut app, &mut canvas, |item| item.cmd == Cmd::SetIcon(key, wave));
+        assert_eq!(mx::slot_icon(&app.state, 1, 0), Some(crate::icons::Icon::Wave));
+        assert_eq!(crate::history::undo(&mut app.state), Some(crate::channel_icons::CHANGE));
+        assert_eq!(mx::slot_icon(&app.state, 1, 0), None);
+        assert_eq!(mx::slot_color(&app.state, 1, 0), Some(color));
+        assert_eq!(crate::history::redo(&mut app.state), Some(crate::channel_icons::CHANGE));
 
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("Mixer labels.lmn");
@@ -36840,11 +36841,12 @@ app.state.cables.borrow_mut().animate(false);
         let mut reopened = App::new(None);
         reopened.open(path);
         assert_eq!(mx::slot_name(&reopened.state, 1, 0).as_deref(), Some("Vocal shape"));
-        assert_eq!(reopened.state.mixer.slot_appearance, app.state.mixer.slot_appearance);
+        assert_eq!(mx::slot_appearance(&reopened.state, 1, 0), mx::slot_appearance(&app.state, 1, 0));
+        assert_eq!((mx::slot_color(&reopened.state, 1, 0), mx::slot_icon(&reopened.state, 1, 0)), (Some(color), Some(crate::icons::Icon::Wave)));
         assert_eq!(reopened.state.project.mixer[1].slots[0], app.state.project.mixer[1].slots[0]);
         assert!(!reopened.unsaved());
         reopened.empty_project();
-        assert!(reopened.state.mixer.slot_appearance.is_empty());
+        assert!(mx::slot_appearance(&reopened.state, 1, 0).is_empty());
     }
 
     /// The wheel over a mixer effect slot moves the effect a slot a notch, up for wheel up, trading places with its

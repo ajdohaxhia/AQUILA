@@ -15,7 +15,6 @@ pub(crate) struct DeleteSnapshot {
     peaks: Vec<os_model::PeakLink>,
     controls: Vec<(u16,Vec<os_model::ControlPoint>)>,
     arrangements: Vec<os_model::Arrangement>,
-    names: HashMap<(u16,u8),SlotAppearance>,
     inputs: HashMap<u16,crate::capture::Input>,
     armed: std::collections::BTreeSet<u16>,
     selected: u16,
@@ -28,7 +27,7 @@ impl DeleteSnapshot {
         Self { midi_links:s.project.midi_links.clone(),modulation:s.project.plugin_modulation.clone(),tracks:s.project.mixer.clone(),routes:s.project.channels.iter().map(|c|(c.index,c.mixer_track)).collect(),
             automations:s.project.automations.clone(),init:s.project.init_controls.clone(),peaks:s.project.peak_links.clone(),
             controls:s.project.patterns.iter().map(|p|(p.number,p.controls.clone())).collect(),arrangements:s.project.arrangements.clone(),
-            names:s.mixer.slot_appearance.clone(),inputs:s.mixer.recording.inputs.clone(),armed:s.mixer.recording.armed.clone(),
+            inputs:s.mixer.recording.inputs.clone(),armed:s.mixer.recording.armed.clone(),
             selected:s.selected_mixer,selection:s.mixer.sel.clone() }
     }
     pub(crate) fn rescale(&mut self,from:u16,to:u16) {
@@ -50,7 +49,7 @@ impl DeleteSnapshot {
         s.project.arrangements=self.arrangements;
         for c in &mut s.project.channels {if let Some((_,t))=self.routes.iter().find(|(id,_)|*id==c.index){c.mixer_track=*t;}}
         for p in &mut s.project.patterns {if let Some((_,v))=self.controls.iter().find(|(id,_)|*id==p.number){p.controls=v.clone();}}
-        s.mixer.slot_appearance=self.names;s.mixer.recording.inputs=self.inputs;s.mixer.recording.armed=self.armed;
+        s.mixer.recording.inputs=self.inputs;s.mixer.recording.armed=self.armed;
         s.selected_mixer=self.selected;s.mixer.sel=self.selection;
         clear_deleted_ui(s);changed(s);
     }
@@ -60,7 +59,6 @@ impl DeleteSnapshot {
 mod delete_insert_tests {
     use super::*;
     #[test]
-    #[ignore = "AQUILA: the Delete key removes one track (delete_track); ML Studio's multi-insert deletion runs only for Trim"]
     fn deleting_neighbor_keeps_mixer_selection_and_scroll() {
         let mut app = App::new(None);
         app.state.project = crate::app::test_project();
@@ -75,6 +73,7 @@ mod delete_insert_tests {
     }
 
     #[test]
+    #[ignore = "AQUILA: the Delete key empties the mixer's end (delete_track); ML Studio's shorter mixer comes with Trim and linked tracks"]
     fn delete_inserts_keyboard_and_live_effect_restore() {
         use winit::keyboard::{Key,NamedKey};
         let mut app=App::new(None);

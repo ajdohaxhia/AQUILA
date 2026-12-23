@@ -1895,12 +1895,6 @@ Apply renders in the background and shows Processing. Cancel or Escape keeps the
 
 Hide its toolbar button and Tools menu entry in Settings > Visibility > Toolbar extras > Tesla time stretch and pitch shift. Existing audio and applied edits are preserved.
 
-### ML Saturator
-Keywords: ML Saturator distortion saturation drive bands output mix modulation
-Open an empty Mixer effect slot and choose **Distortion > ML Saturator** in Categories view. Select a band in the display, choose a **Style** and turn **Drive** up gradually. Use **Mix** to blend the processed signal with the original. Adjust **Output** so the level stays comparable when you bypass the slot.
-For movement within the effect, use **Modulation** in the Saturator editor. To modulate an exposed parameter with AQUILA, click the host gear and open **MOD** beside **Sidechain In**.
-Related: Modulate instrument and effect parameters | Insert effects, wet/dry mix and plugin bypass
-
 ### ML Tape
 Keywords: ML Tape Airwindows ToTape6 tape saturation soften head bump flutter
 
@@ -4144,11 +4138,6 @@ Keywords: visibility: advanced dsp controls (stock plugins) reference controls o
 To show or hide **Advanced DSP controls**, open **Settings > Visibility > Stock plugins > Advanced DSP controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
-### Visibility: ML Patch in plugin menus (Stock plugins)
-Keywords: visibility: ml patch in plugin menus (stock plugins) reference controls options settings
-To show or hide **ML Patch in plugin menus**, open **Settings > Visibility > Stock plugins > ML Patch in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
-Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
-
 ### Visibility: Sampler waveform zoom controls (Editor feedback)
 Keywords: visibility: sampler waveform zoom controls (editor feedback) reference controls options settings
 To show or hide **Sampler waveform zoom controls**, open **Settings > Visibility > Editor feedback > Sampler waveform zoom controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
@@ -4434,11 +4423,6 @@ Turning on visibility exposes the control where that feature is supported; it do
 ### Visibility: ML Drums pad editor (Toolbar extras)
 Keywords: visibility: ml drums pad editor (toolbar extras) reference controls options settings
 To show or hide **ML Drums pad editor**, open **Settings > Visibility > Toolbar extras > ML Drums pad editor**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
-Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
-
-### Visibility: ML Saturator in plugin menus (Toolbar extras)
-Keywords: visibility: ml saturator in plugin menus (toolbar extras) reference controls options settings
-To show or hide **ML Saturator in plugin menus**, open **Settings > Visibility > Toolbar extras > ML Saturator in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: ML Plasma in plugin menus (Toolbar extras)

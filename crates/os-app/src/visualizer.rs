@@ -524,7 +524,8 @@ fn finish(app: &mut App, target: Target) {
                 track.slot_on[slot] = true;
                 track.slot_mix[slot] = 1.;
                 track.slots_enabled = true;
-                state.mixer.slot_appearance.insert((target.track, target.slot), LABEL.into());
+                crate::edit::mixer::forget_slot_ui(&mut state.session, target.track, target.slot);
+                crate::edit::mixer::set_slot_label(&mut state.session, target.track, target.slot, Some(LABEL.into()));
                 app.wrap_failed.retain(|&failed| failed != key);
                 app.plugins.hosted.insert(key, hosted);
                 app.state.session.plugins.added(&app.state.session.settings, key);

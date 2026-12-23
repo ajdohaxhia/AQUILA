@@ -304,7 +304,6 @@ pub(crate) struct Snapshot {
     modulation: Vec<os_model::modulation::Plugin>,
     tracks: Vec<MixerTrack>,
     channels: Vec<(u16, u16)>,
-    names: HashMap<(u16, u8), mixer::SlotAppearance>,
     inputs: HashMap<u16, crate::capture::Input>,
     armed: BTreeSet<u16>,
     layout: Layout,
@@ -320,7 +319,6 @@ impl Snapshot {
             modulation:s.project.plugin_modulation.clone(),
             tracks: s.project.mixer.clone(),
             channels: s.project.channels.iter().map(|c| (c.index, c.mixer_track)).collect(),
-            names: s.mixer.slot_appearance.clone(),
             inputs: s.mixer.recording.inputs.clone(), armed: s.mixer.recording.armed.clone(),
             layout: Layout::now(s), console: s.project.analog_console, desk: s.project.console_desk.clone(),
             bypass: s.mixer.all_fx_bypassed,
@@ -343,7 +341,6 @@ impl Snapshot {
         for channel in &mut s.project.channels {
             if let Some(&track) = channels.get(&channel.index) { channel.mixer_track = track; }
         }
-        s.mixer.slot_appearance = self.names;
         s.mixer.recording.inputs = self.inputs;
         s.mixer.recording.armed = self.armed;
         self.layout.put(s);
@@ -691,8 +688,8 @@ mod tests {
         track2.slot_mix[0] = 0.71;
         set_send(track2, 4, Some(Some(0.0)));
         let separator_id = track2.runtime_id;
-        app.state.mixer.slot_appearance.insert((2, 0), mixer::SlotAppearance {
-            label: Some("Lead EQ".into()), color: Some(os_model::Rgb::new(30, 120, 200)), icon: Some(mixer::SlotIcon::Wave),
+        mixer::set_slot_appearance(&mut app.state, 2, 0, mixer::SlotAppearance {
+            label: Some("Lead EQ".into()), color: Some(os_model::Rgb::new(30, 120, 200)), icon: Some("Wave".into()),
         });
         app.state.mixer.collapsed_sections.insert(separator_id);
         app.state.mixer.full_size = 5;
@@ -729,7 +726,7 @@ mod tests {
         assert!(app.state.project.analog_console.enabled);
         assert_eq!(crate::project_plugins::slot_ports(&app.state.project, 4, 0).1, 1);
         assert_eq!(app.plugins.eq_file_state(crate::plugins::fx_key(2, 0)), Some(eq));
-        assert_eq!(app.state.mixer.slot_appearance[&(2, 0)].label.as_deref(), Some("Lead EQ"));
+        assert_eq!(mixer::slot_name(&app.state, 2, 0).as_deref(), Some("Lead EQ"));
 
         crate::history::undo(&mut app.state).unwrap();
         assert_eq!(track(&app, 2).volume, Some(0.1));
@@ -746,7 +743,7 @@ mod tests {
         assert_eq!(track(&reopened, 2).strip, source_track.strip);
         assert_eq!(track(&reopened, 2).tune, source_track.tune);
         assert_eq!(send_level(track(&reopened, 2), 4), Some(0.0));
-        assert_eq!(reopened.state.mixer.slot_appearance[&(2, 0)].label.as_deref(), Some("Lead EQ"));
+        assert_eq!(mixer::slot_name(&reopened.state, 2, 0).as_deref(), Some("Lead EQ"));
     }
 
     #[test]

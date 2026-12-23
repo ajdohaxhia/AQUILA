@@ -2,9 +2,9 @@
 
 Michael paused the local voice/model project. LOCAL_AI_ON_HOLD in voice_runtime.rs is true for all builds; do not enable it for a release without an explicit request to resume this project. Toolbar AI assistant and its settings open existing external MCP controls. Local downloads, listening and companion orb are disabled. The retained prototype documentation below is historical until the project resumes. No local model files are included in releases.
 
-External MCP remains available: enable AI control, export setup, configure a compatible assistant, connect and approve it in ML Studio. Commands are entered through that assistant's own interface. The local listening/analyzing orb is not wired to external MCP speech or responses.
+External MCP remains available: enable AI control, export setup, configure a compatible assistant, connect and approve it in AQUILA. Commands are entered through that assistant's own interface. The local listening/analyzing orb is not wired to external MCP speech or responses.
 
-Approved MCP tool calls show a blue **Working** orb in the bottom-right corner of the main workspace. It fades 1.5 seconds after the last call. The orb reflects command activity in ML Studio and uses no microphone or model. Hide it under **Settings > Visibility > Editor feedback > MCP activity orb**.
+Approved MCP tool calls show a blue **Working** orb in the bottom-right corner of the main workspace. It fades 1.5 seconds after the last call. The orb reflects command activity in AQUILA and uses no microphone or model. Hide it under **Settings > Visibility > Editor feedback > MCP activity orb**.
 
 # AI control (local MCP)
 
@@ -22,35 +22,28 @@ Examples: “Open the channel rack, load ML Wave and then route it to track 8 in
 
 Plans validate mixer destinations before beginning, apply one host operation per UI tick, wait for actual instrument/effect loading, and bind later routing to the created channel's stable identity. They stop on failure or incompatible dialogs. Existing per-edit Undo applies; a plan is not one atomic undo transaction, and cancellation does not roll back completed steps. No external MCP listener is enabled for local commands. Success dismisses the orb; errors remain visible. Model predictions can still be wrong. Arbitrary native-plugin controls, dynamic MCP control IDs, audio-quality judgments and unrestricted autonomous workflows are not supported. Some actions open normal DAW forms for manual completion.
 
-Whisper Base and Qwen3.5-0.8B Q4_0 run locally at below-normal process priority. Speech recognition and token generation use two CPU threads; prompt ingestion uses one quarter of available logical CPUs, bounded to 2–6 threads (six on Michael's desktop). Speech recognition uses English and an ML Studio vocabulary prompt. Qwen uses an 8192-token context and constrained plan JSON. Generic routing/window words no longer retrieve unrelated plugin parameters. The JSON grammar separates executable plans from clarification questions. Its authenticated loopback service warms when listening starts and remains cached until 120 seconds idle (or stays resident while Keep active is enabled); Whisper is still launched for each utterance. No cloud inference is used. Capture is in memory; temporary WAV/transcript files are removed after use. After prompt-thread and retrieval tuning, the three text planning examples took about 2.9 seconds each (previous run roughly 6–12 seconds). Synthetic speech passed the ML Wave/load/route workflow in 2.35 seconds with a warm model and a reusable cached prompt. These inference timings exclude the speech-ending pause, and cold or larger-project requests can take longer. These are test timings, not guaranteed latency. Physical microphone sensitivity and real-project performance require hands-on evaluation.
+Whisper Base and Qwen3.5-0.8B Q4_0 run locally at below-normal process priority. Speech recognition and token generation use two CPU threads; prompt ingestion uses one quarter of available logical CPUs, bounded to 2–6 threads (six on Michael's desktop). Speech recognition uses English and an AQUILA vocabulary prompt. Qwen uses an 8192-token context and constrained plan JSON. Generic routing/window words no longer retrieve unrelated plugin parameters. The JSON grammar separates executable plans from clarification questions. Its authenticated loopback service warms when listening starts and remains cached until 120 seconds idle (or stays resident while Keep active is enabled); Whisper is still launched for each utterance. No cloud inference is used. Capture is in memory; temporary WAV/transcript files are removed after use. After prompt-thread and retrieval tuning, the three text planning examples took about 2.9 seconds each (previous run roughly 6–12 seconds). Synthetic speech passed the ML Wave/load/route workflow in 2.35 seconds with a warm model and a reusable cached prompt. These inference timings exclude the speech-ending pause, and cold or larger-project requests can take longer. These are test timings, not guaranteed latency. Physical microphone sensitivity and real-project performance require hands-on evaluation.
 
 ## Connect
 
-1. Enable AI in ML Studio.
-2. Click **Save setup on Desktop**. It writes `ML Studio AI Setup/Personal MCP.json` or `Development MCP.json` plus instructions. These describe an MCP stdio server: the current Lemon executable with `--ai-mcp` and this profile's connection-file path.
+1. Enable AI in AQUILA.
+2. Click **Save setup on Desktop**. It writes `AQUILA AI Setup/Personal MCP.json` or `Development MCP.json` plus instructions. These describe an MCP stdio server: the current AQUILA executable with `--ai-mcp` and this profile's connection-file path.
 3. Import/configure that server in a compatible assistant. This does not install or configure a particular AI product.
-4. Connect, then approve the named client inside ML Studio within 60 seconds. The assistant cannot click its own approval or close the AI permission panel.
+4. Connect, then approve the named client inside AQUILA within 60 seconds. The assistant cannot click its own approval or close the AI permission panel.
 5. Turning AI off revokes sessions immediately. Restart the assistant connection after enabling again. Sessions expire after 15 minutes without a request; clients may ping to keep them alive.
 
 Remember stores the client name and private connection key in this profile. It suppresses the approval only after the user manually enables AI. The name is self-declared, not a vendor certificate; trust is possession of the local key plus the approved name. Do not grant access to untrusted programs. Forget revokes the key and requires fresh approval. Personal and development profiles remain separate. The generated setup JSON does not contain the key.
 
-External MCP does not require a bundled chatbot, model or subscription. Lemon does not transmit project data to a cloud; the selected assistant may send it to its provider. Assistant edits can modify the project and use its existing file/export dialogs. Human approval grants that scope for the session; it is not a confirmation for every edit.
+External MCP does not require a bundled chatbot, model or subscription. AQUILA does not transmit project data to a cloud; the selected assistant may send it to its provider. Assistant edits can modify the project and use its existing file/export dialogs. Human approval grants that scope for the session; it is not a confirmation for every edit.
 
 ## Coverage
 
-<<<<<<< HEAD
-Seventeen tools expose transport/tempo, project inspection, channel routing and levels, mixer levels/pan/mute/strip/FX/routing/Quick Sidechain, plugin insertion and exposed parameters, note editing, playlist clips, automation points, undo/redo, view scrolling, and discoverable app menu/dialog commands. Notes and clip positions use project ticks. Mixer faders use the host's normalized range (0.8 = unity); pan uses 0.5 = center. Slots are 1-based user slots, with the dedicated mini-EQ excluded from that numbering. Use returned hosted keys for plugin parameters.
-||||||| 1e1823b5
-Sixteen tools expose transport/tempo, project inspection, channel routing and levels, mixer levels/pan/mute/strip/FX/routing/Quick Sidechain, plugin insertion and exposed parameters, note editing, playlist clips, automation points, undo/redo, view scrolling, and discoverable app menu/dialog commands. Notes and clip positions use project ticks. Mixer faders use the host's normalized range (0.8 = unity); pan uses 0.5 = center. Slots are 1-based user slots, with the dedicated mini-EQ excluded from that numbering. Use returned hosted keys for plugin parameters.
-=======
-The basic tools expose transport/tempo, project inspection, channel routing and levels, mixer levels/pan/mute/strip/FX/routing/Quick Sidechain, plugin insertion and exposed parameters, note editing, playlist clips, automation points, undo/redo, view scrolling, and discoverable app menu/dialog commands. Notes and clip positions use project ticks. Mixer faders use the host's normalized range (0.8 = unity); pan uses 0.5 = center. Slots are 1-based user slots, with the dedicated mini-EQ excluded from that numbering. Use returned hosted keys for plugin parameters.
->>>>>>> ml-new
+The basic tools expose transport/tempo, project inspection, channel routing and levels, mixer levels/pan/mute/strip/FX/routing/Quick Sidechain, plugin insertion and exposed parameters, note editing, playlist clips, automation points, undo/redo, view scrolling, and discoverable app menu/dialog commands. Notes and clip positions use project ticks. Mixer faders use the host's normalized range (0.8 = unity); pan uses 0.5 = center. Slots are 1-based user slots, with the dedicated mini-EQ excluded from that numbering. Use returned hosted keys for plugin parameters. `lemon_mix_lens` compares two mixer tracks, and the tools under **Advanced assistant tools** add plug-in lookup, batch edits, measurements and signal flow.
 
 `lemon_controls` returns command IDs and labels from the current interface without screenshots or mouse automation. Refresh after each edit and after the next paint. Pointer-drag/audio-keyboard surfaces are excluded: use semantic tools for notes, clips, routing and values. Existing menus provide access to additional commands; this is not a promise that every native plugin UI or every DAW feature has a dedicated semantic tool. Native plugin internals are only accessible when exposed to the host. Mix Lens exposes local band-overlap measurements for a pair of mixer tracks.
 
 Edits use the existing command and undo paths where those commands support undo. Native dialogs and loading states block incompatible edits. AI permission controls are never exposed. Frozen/comped clip moves are refused; use their existing track commands. Read current state before editing, preserve user work, and use Make Unique before changing the source of a shared clip.
 
-<<<<<<< HEAD
 ## Mix Lens from an MCP client
 
 Use `lemon_state` to find the mixer track numbers and project ticks per quarter note (`ppq`). Call `lemon_mix_lens` with `op: "analyze"`, `source_track`, `target_track`, `start_tick` and `end_tick` (exclusive). Use two different inserts. The request starts an offline render of the current arrangement and returns a `request_id` immediately.
@@ -61,8 +54,6 @@ Each session keeps one request. It expires after five minutes and also becomes u
 
 Mix Lens accepts a selection of up to 30 seconds within the song’s first 15 minutes. This bounds the render that warms up the project from its start and keeps the measured and auditioned intervals identical.
 
-||||||| 1e1823b5
-=======
 ## Advanced assistant tools
 
 Workspace Visibility includes Advanced AI editing and mix analysis tools. Reconnect clients that cache the tool list after enabling it.
@@ -72,7 +63,6 @@ Workspace Visibility includes Advanced AI editing and mix analysis tools. Reconn
 * Stop transport and call `lemon_measure` for a tick range and mixer inserts. Poll the job for integrated LUFS, true peaks, full-scale samples, and silence. Very short or silent passages can have no integrated reading.
 * Trace a channel row or mixer insert with `lemon_signal_flow`. A completed job can supply signal readings from that render alongside the current routing. Measure again after edits.
 
->>>>>>> ml-new
 ## Transport and boundaries
 
 The optional server binds IPv4 loopback on a random port and serves authenticated POST `/mcp`. A random 256-bit bearer key is required before requests reach the application. It rejects browser Origin headers, unexpected Host, duplicate headers, transfer encoding, oversized requests and wrong sessions. It has a bounded queue, at most four request workers, 20 tool requests per second, request deadlines and socket timeouts. UI-thread dispatch avoids concurrent mutation of the project. Turning off drops the queue; timed-out requests do not execute later.

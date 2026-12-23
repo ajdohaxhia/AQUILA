@@ -24,7 +24,6 @@ pub(crate) fn append_effect(app: &mut App, from: u16, slot: u8, destination: u16
     crate::plugin_picker::chains::copy_slot_to(app, from, slot, &[(destination, Some(next))])
 }
 
-pub(crate) const EFFECT_MENU: &str = "visible_mixer-effect-presets";
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Source {
@@ -168,10 +167,7 @@ mod tests {
         ));
         app.state.project.mixer[1].slot_on[0] = false;
         app.state.project.mixer[1].slot_mix[0] = 0.42;
-        app.state
-            .mixer
-            .slot_appearance
-            .insert((1, 0), "Preset source".into());
+        crate::edit::mixer::set_slot_label(&mut app.state.session, 1, 0, Some("Preset source".into()));
         app.store_builtin_states();
         app
     }
@@ -445,10 +441,7 @@ mod tests {
                     .unwrap();
                 mixer::run(&mut app, MCmd::AddEffect(1, index));
                 app.mixer_tick();
-                app.state
-                    .mixer
-                    .slot_appearance
-                    .insert((1, 1), "Old effect".into());
+                crate::edit::mixer::set_slot_label(&mut app.state.session, 1, 1, Some("Old effect".into()));
                 app.store_builtin_states();
             }
             app.state.mixer.sel = if group { vec![1, 2, 3] } else { vec![1] };
@@ -479,13 +472,7 @@ mod tests {
                 source_state
             );
             assert_eq!(
-                app.state
-                    .mixer
-                    .slot_appearance
-                    .get(&(n, k as u8))
-                    .unwrap()
-                    .label
-                    .as_deref(),
+                crate::edit::mixer::slot_label(&app.state.session, n, k as u8).as_deref(),
                 Some("Preset source")
             );
             assert_eq!(
@@ -546,17 +533,5 @@ mod tests {
                 .is_err()
         );
         assert_eq!(app.state.project, before);
-        crate::workspace_visibility::toggle(super::EFFECT_MENU);
-        assert!(mixer::right(&mut app, MHit::SlotArrow(0)));
-        assert!(
-            !app.state
-                .playlist
-                .popup
-                .as_ref()
-                .unwrap()
-                .items
-                .iter()
-                .any(|i| i.label == "Presets")
-        );
     }
 }

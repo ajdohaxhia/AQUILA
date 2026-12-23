@@ -324,8 +324,7 @@ fn insert_many(app: &mut App, chains: &[Chain], destinations: &[(u16, Option<u8>
         target.slots_enabled = true;
         app.state.project.plugin_modulation.retain(|p|p.owner!=os_model::modulation::Owner::Effect(track,slot));
         if let Some(mut p)=stage.modulation.clone(){p.owner=os_model::modulation::Owner::Effect(track,slot);p.sanitize();app.state.project.plugin_modulation.push(p);}
-        let style = (stage.appearance != mixer::SlotAppearance::default()).then(|| stage.appearance.clone());
-        mixer::restore_slot_appearance(&mut app.state, (track, slot), style);
+        mixer::set_slot_appearance(&mut app.state, track, slot, stage.appearance.clone());
     }
     app.transport.set_effects(app.plugins.effects());
     app.sync_live();
@@ -472,7 +471,7 @@ fn capture_stage(app: &App, track: u16, slot: u8) -> Result<Stage, String> {
         return Err(format!("{} must finish loading before its settings can be saved", effect.name));
     };
     Ok(Stage { modulation:app.state.project.plugin_modulation.iter().find(|p|p.owner==os_model::modulation::Owner::Effect(track,slot)).cloned(),uid: Some(desc.uid()), name: desc.name, preset: None, state: Some(STANDARD.encode(bytes)),
-        appearance: app.state.mixer.slot_appearance.get(&(track, slot)).cloned().unwrap_or_default(), on: channel.slot_on[k], mix: channel.slot_mix[k] })
+        appearance: mixer::slot_appearance(&app.state, track, slot), on: channel.slot_on[k], mix: channel.slot_mix[k] })
 }
 
 pub(crate) fn capture_slot(app: &mut App, track: u16, slot: u8) -> Result<Chain, String> {
@@ -900,9 +899,9 @@ mod tests {
         app.state.project.mixer[2].slot_on[0] = false;
         app.state.project.mixer[2].slot_mix[0] = 0.37;
         let appearance = mixer::SlotAppearance {
-            label: Some("Lead EQ".into()), color: Some(os_model::Rgb::new(40, 120, 180)), icon: Some(mixer::SlotIcon::Wave),
+            label: Some("Lead EQ".into()), color: Some(os_model::Rgb::new(40, 120, 180)), icon: Some("Wave".into()),
         };
-        app.state.mixer.slot_appearance.insert((2, 0), appearance.clone());
+        mixer::set_slot_appearance(&mut app.state, 2, 0, appearance.clone());
         assert_eq!(mixer::run(&mut app, mixer::MCmd::SaveEffectChain(2)), None);
         assert!(editing(&app.state.plugin_picker));
         assert!(app.state.plugin_picker.chains.draft_name.all);
@@ -925,7 +924,7 @@ mod tests {
         assert_eq!(app.plugins.state(plugins::fx_key(3, 0)), Some(original));
         assert!(!app.state.project.mixer[3].slot_on[0]);
         assert_eq!(app.state.project.mixer[3].slot_mix[0], 0.37);
-        assert_eq!(app.state.mixer.slot_appearance.get(&(3, 0)), Some(&appearance));
+        assert_eq!(mixer::slot_appearance(&app.state, 3, 0), appearance);
 
         let mut canvas = os_ui::Canvas::new(1200, 800, 1.).unwrap();
         app.state.plugin_picker.chains.rect = Some(Rect::new(70., 70., 810., 620.));

@@ -22,7 +22,6 @@ pub(crate) const GROUPS: &[(&str, &[(&str, &str)])] = &[
     ("Color pickers", &[(crate::theme_adjust::HEX_LABEL, crate::theme_adjust::HEX_VISIBILITY)]),
     ("Mixer presets", &[
         ("Drag from Save menus", crate::mixer_drag::VISIBILITY),
-        ("Effect preset menu", crate::mixer_drag::EFFECT_MENU),
         ("Installed FL Studio factory presets", crate::presets::INSTALLED_FACTORY_VISIBILITY),
     ]),
     ("Track naming", &[

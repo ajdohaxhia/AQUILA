@@ -5558,7 +5558,7 @@ mod tests {
             track_mut(&mut app.state, 4).unwrap().routes = vec![1];
             track_mut(&mut app.state, 4).unwrap().send_levels = vec![(1, 0.0)];
             track_mut(&mut app.state, 5).unwrap().routes = vec![2];
-            app.state.mixer.slot_appearance.insert((1, 2), "Source effect".into());
+            crate::edit::mixer::set_slot_label(&mut app.state.session, 1, 2, Some("Source effect".into()));
             let before = app.state.project.clone();
             let dst = &before.mixer[2];
             assert!(drag_track_copy(&mut app, 1, 2, mode).unwrap().starts_with("Pasted"));
@@ -5575,7 +5575,7 @@ mod tests {
             assert_eq!(after.mixer[2].routes, if mode.routing() { vec![6] } else { dst.routes.clone() });
             assert_eq!(after.mixer[4].send_levels, if mode.routing() { vec![(1, 0.0), (2, 0.0)] } else { vec![(1, 0.0)] });
             assert_eq!(after.mixer[5].routes.contains(&2), !mode.routing());
-            assert_eq!(app.state.mixer.slot_appearance.contains_key(&(2, 2)), mode.plugins());
+            assert_eq!(slot_appearance(&app.state, 2, 2).is_empty(), !mode.plugins());
             assert_eq!(after.channels, before.channels);
             crate::history::undo(&mut app.state);
             assert_eq!(app.state.project, before);
@@ -5797,7 +5797,7 @@ mod tests {
             track.name = Some(format!("Track {n}"));
             track.pan = Some(0.25);
             track.slots[22] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: "Imported Effect".into(), state: vec![1, n as u8] });
-            app.state.mixer.slot_appearance.insert((n, 22), format!("Effect {n}").into());
+            crate::edit::mixer::set_slot_label(&mut app.state.session, n, 22, Some(format!("Effect {n}")));
         }
         let before = app.state.project.clone();
         run(&mut app, MCmd::Reset(2));
@@ -5814,13 +5814,13 @@ mod tests {
             let track = track(&app.state, n).unwrap();
             assert!(track.name.is_none() && track.slots.iter().all(Option::is_none));
             assert_eq!(track.pan, Some(0.0));
-            assert!(!app.state.mixer.slot_appearance.contains_key(&(n, 22)));
+            assert!(slot_appearance(&app.state, n, 22).is_empty());
         }
         assert_eq!(selected(&app.state), vec![2, 1]);
         assert_eq!(track(&app.state, 3).unwrap(), &before.mixer[3]);
         assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Reset Mixer tracks to default"));
         assert_eq!(app.state.project, before);
-        assert_eq!(app.state.mixer.slot_appearance[&(2, 22)].label.as_deref(), Some("Effect 2"));
+        assert_eq!(slot_name(&app.state, 2, 22).as_deref(), Some("Effect 2"));
         crate::history::redo(&mut app.state).unwrap();
         assert!(track(&app.state, 2).unwrap().slots[22].is_none());
 
@@ -5955,15 +5955,15 @@ mod tests {
         use crate::playlist::IconOwner;
         let mut a = app();
         let red = Rgb { r: 200, g: 0, b: 0 };
-        a.state.mixer.slot_colors.insert((3, 0), red);
-        a.state.playlist.icons.insert(IconOwner::Track(3), crate::icons::Icon::Play);
+        track_mut(&mut a.state, 3).unwrap().slots[0] = Some(crate::plugins::new_slot("Test FX"));
+        crate::edit::mixer::set_slot_color(&mut a.state.session, 3, 0, Some(red));
+        crate::playlist::put_icon(&mut a.state, IconOwner::Track(3), Some(crate::icons::Icon::Star));
         run(&mut a, MCmd::Delete(2));
-        assert_eq!(a.state.mixer.slot_colors.get(&(2, 0)), Some(&red), "the colour follows its track left");
+        assert_eq!(slot_color(&a.state, 2, 0), Some(red), "the colour follows its track left");
         crate::history::undo(&mut a.state);
-        assert_eq!(a.state.mixer.slot_colors.get(&(3, 0)), Some(&red));
-        assert_eq!(a.state.mixer.slot_colors.get(&(2, 0)), None);
-        assert_eq!(a.state.playlist.icons.get(&IconOwner::Track(3)), Some(&crate::icons::Icon::Play));
-        assert_eq!(a.state.playlist.icons.get(&IconOwner::Track(2)), None);
+        assert_eq!((slot_color(&a.state, 3, 0), slot_color(&a.state, 2, 0)), (Some(red), None));
+        let icon = |t: u16| crate::playlist::icon_of(&a.state.session.project, IconOwner::Track(t));
+        assert_eq!((icon(3), icon(2)), (Some(crate::icons::Icon::Star), None));
     }
 
     #[test]
@@ -6785,7 +6785,7 @@ mod tests {
         assert!(slot_color(&a.state, 3, 1).is_some());
         run(&mut a, MCmd::SlotDelete(1));
         assert_eq!(slot_color(&a.state, 3, 1), None, "goes with the plugin");
-        assert!(a.state.mixer.slot_colors.is_empty());
+        assert!(slot_colors_of(&a.state.session.project).is_empty());
     }
 
     /// Change icon... on the track menu and the slot menu (Lemon Studio's design, session only): the icon moves with its
@@ -6799,11 +6799,11 @@ mod tests {
         select(&mut a.state, 2, false);
         run(&mut a, MCmd::AddEffect(0, 0));
         let pick = |m: &Popup, label: &str| {
-            let e = m.items.iter().find(|i| i.label == "Change icon...").unwrap();
+            let e = find_item(&m.items, "Change icon...").unwrap();
             assert!(e.enabled);
             e.children.iter().find(|i| i.label == label).unwrap().cmd.clone()
         };
-        let icon = |a: &App, key: usize| crate::playlist::window_icon(&a.state.project, &a.state.playlist.icons, key);
+        let icon = |a: &App, key: usize| crate::playlist::window_icon(&a.state.session.project, key);
         let star = pick(&track_menu(&a.state, 2, 0.0, 0.0), "Star");
         crate::playlist::run(&mut a, star);
         let keys = pick(&slot_menu(&a, 0, 0.0, 0.0), "Keys");
@@ -6817,7 +6817,7 @@ mod tests {
         assert_eq!((icon(&a, TRACK_ICON_KEY + 2), icon(&a, TRACK_ICON_KEY + 3)), (None, Some(Icon::Star)), "and with its track");
         assert_eq!(icon(&a, crate::plugins::fx_key(3, 1)), Some(Icon::PianoRoll));
         run(&mut a, MCmd::Delete(3));
-        assert!(a.state.playlist.icons.is_empty(), "a deleted track takes its icons");
+        assert!(crate::playlist::icons(&a.state.session.project).is_empty(), "a deleted track takes its icons");
     }
 
     /// The slot menu's CPU entries are the plugin's switches, as in its window menu, one undo step each (spec:
