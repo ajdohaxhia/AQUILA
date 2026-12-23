@@ -11,21 +11,6 @@ import pipeline as p
 import builders as b
 
 class PipelineTests(unittest.TestCase):
-    def test_mac_verifier_uses_the_packaged_update_channel(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            folder = Path(tmp)
-            site = folder / 'lemon-studio'
-            (site / 'platforms').mkdir(parents=True)
-            plan = folder / 'publish-plan.json'
-            for arch in ('arm64', 'x86_64'):
-                url = f'mac/12/ML-Studio-{arch}.dmg'
-                manifest = site / 'platforms' / f'mac-{arch}.json'
-                manifest.write_text(json.dumps({'url': url}))
-                bundle = Path('saturator-macos.zip')
-                with patch.object(b, 'package_mac', return_value=plan), patch.object(b, 'plan_files', return_value=[]), patch.object(b.r, 'version', return_value=12), patch.object(b, 'saturator_bundle', return_value=bundle), patch.object(b, 'verify_mac_package') as verify:
-                    self.assertEqual(b.mac({}, arch, folder, 'build.log'), plan)
-                    verify.assert_called_once_with(site/url, site/f'mac/updates/ml-{arch}/12', arch, folder, 'build.log', bundle)
-
     def test_superseded_release_cannot_resume_publication(self):
         with tempfile.TemporaryDirectory() as d:
             path=Path(d)/'state.json'
@@ -67,7 +52,7 @@ class PipelineTests(unittest.TestCase):
     def test_public_build_overrides_personal_environment_and_isolates_caches(self):
         cfg={'cache':'public-cache','juce_source':'juce','engines':{x:{'bundle':x+'.zip'} for x in p.PLATFORMS},
              'score_bundles':{x:{'bundle':'score-'+x+'.zip'} for x in p.PLATFORMS}}
-        with patch.dict(os.environ,{'LEMON_WAVE_LIBRARY':'personal.lwpack','CARGO_TARGET_DIR':'personal-cache','LEMON_SCORE_BUNDLE':'personal.zip'}),patch.object(b.r,'read_config',return_value={'llvm':'llvm'}), patch.object(b, 'visualizer_inputs', return_value=(Path('renderer.exe'), Path('renderer-source.zip'))), patch.object(b, 'saturator_bundle', side_effect=lambda _, platform: Path(platform + '-saturator')):
+        with patch.dict(os.environ,{'LEMON_WAVE_LIBRARY':'personal.lwpack','CARGO_TARGET_DIR':'personal-cache','LEMON_SCORE_BUNDLE':'personal.zip'}),patch.object(b.r,'read_config',return_value={'llvm':'llvm'}), patch.object(b, 'visualizer_inputs', return_value=(Path('renderer.exe'), Path('renderer-source.zip'))):
             environments=[b.environment(cfg,x) for x in p.PLATFORMS]
         self.assertTrue(all(e['LEMON_WAVE_LIBRARY']=='' and e['LEMON_RELEASE']=='1' for e in environments))
         self.assertEqual(len({e['CARGO_TARGET_DIR'] for e in environments}),4)
@@ -75,85 +60,18 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(environments[0]['LEMON_VISUALIZER_WORKER'], 'renderer.exe')
         self.assertEqual(environments[0]['LEMON_VISUALIZER_SOURCE'], 'renderer-source.zip')
         self.assertTrue(all('LEMON_VISUALIZER_WORKER' not in e and 'LEMON_VISUALIZER_SOURCE' not in e for e in environments[1:]))
-        for platform, env in zip(p.PLATFORMS, environments):
-            self.assertEqual(env[b.SATURATOR_INPUTS[platform]], platform + '-saturator')
 
-    def test_linux_only_plan_preserves_other_platforms(self):
-        for name in ('platforms/linux.json', 'updates/ml-linux-x64/stable.json',
-                     'updates/ml-linux-x64/12/ML Studio Source.zip', 'linux/12/ML-Studio.tar.gz'):
-            self.assertTrue(p.r.permitted(name, 'linux', 12), name)
-        for name in ('platforms/windows.json', 'updates/windows-x64/stable.json',
-                     'updates/windows-x64/12/ML Studio Source.zip', 'platforms/mac-x86_64.json', 'index.html'):
-            self.assertFalse(p.r.permitted(name, 'linux', 12), name)
-
-    def test_direct_downloads_follow_mixed_platform_versions(self):
-        template = (p.r.ROOT/'packaging/download-page.html').read_bytes()
-        manifests = {}
-        for platform in p.PLATFORMS:
-            mac = platform.startswith('mac-')
-            build = 45 if mac else 44
-            folder = 'mac' if mac else 'linux' if platform == 'linux' else 'downloads'
-            source_folder = 'mac' if mac else 'updates/ml-linux-x64' if platform == 'linux' else 'updates'
-            manifests[platform] = dict(version=build, url=f'{folder}/{build}/{platform}.bin',
-                                       source=f'{source_folder}/{build}/{platform} Source.zip')
-        mixed = p.download_page.render(template, manifests, p.r.DOWNLOAD_PAGE)
-        footer = mixed.split(b'<footer>', 1)[1].split(b'</footer>', 1)[0]
-        for name, manifest in manifests.items():
-            row = mixed.split(f'data-platform="{name}">'.encode(), 1)[1].split(b'</div>', 1)[0]
-            self.assertIn(f'<span class="download-build">Build {manifest["version"]}</span>'.encode(), row)
-            for field in ('url', 'source'):
-                expected = ('href="' + p.r.DOWNLOAD_PAGE + p.urllib.parse.quote(manifest[field]) + '"').encode()
-                self.assertEqual(mixed.count(expected), 1)
-                if field == 'url':
-                    self.assertIn(expected, row)
-                else:
-                    self.assertIn(f'data-source-platform="{name}" '.encode() + expected, footer)
-                    self.assertNotIn(expected, row)
-        self.assertEqual(mixed, p.download_page.render(mixed, manifests, p.r.DOWNLOAD_PAGE))
-        incomplete = mixed.replace(b'data-platform="linux"', b'data-platform="missing"')
-        with self.assertRaisesRegex(ValueError, 'Expected one matching download link'):
-            p.download_page.render(incomplete, manifests, p.r.DOWNLOAD_PAGE)
-
-    def test_download_page_accepts_the_shared_branded_source_from_both_builders(self):
-        template = (p.r.ROOT / 'packaging/download-page.html').read_bytes()
-        source = 'updates/windows-x64/91/ML Studio Source.zip'
-        manifests = {
-            platform: dict(version=91, url=f'{folder}/91/app.bin',
-                           source='mac/91/source.zip' if folder == 'mac' else source)
-            for platform, folder in zip(p.PLATFORMS, ('downloads', 'linux', 'mac', 'mac'))
-        }
-        page = p.download_page.render(template, manifests, p.r.DOWNLOAD_PAGE)
-        self.assertEqual(page.count(p.urllib.parse.quote(source).encode()), 2)
-        manifests['linux']['source'] = source.replace('windows-x64', 'unrecognized')
-        with self.assertRaisesRegex(ValueError, 'Invalid linux source'):
-            p.download_page.render(template, manifests, p.r.DOWNLOAD_PAGE)
-
-    def test_website_plan_excludes_retired_mix_reference_download(self):
-        self.assertTrue(p.r.permitted('index.html','website'))
-        for scope in (*p.PLATFORMS,'windows-linux','helper','website'):
-            self.assertFalse(p.r.permitted('mix-references/1/ML Studio Mix References.mlmixref',scope))
+    def test_mix_reference_download_is_website_only(self):
+        self.assertTrue(p.r.permitted(p.r.MIX_REFERENCE_PATH,'website'))
+        for scope in (*p.PLATFORMS,'windows-linux','helper'):
+            self.assertFalse(p.r.permitted(p.r.MIX_REFERENCE_PATH,scope))
+        self.assertFalse(p.r.permitted('another-pack.mlmixref','website'))
     def test_changed_engine_rejected_before_native_build(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);(root/'modules/juce_core').mkdir(parents=True);(root/'modules/juce_core/juce_core.h').touch()
             cfg={'juce_source':str(root),'engines':{'windows':{'source':'old','bundle':'missing.zip'}}}
             with patch.object(p,'config',return_value=cfg),patch.object(p,'engine_id',return_value='new'):
                 with self.assertRaisesRegex(RuntimeError,'source changed'):p.probe()
-    def test_packaging_retry_verifies_existing_dmg(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            out = root/'attempt-1'
-            manifest = out/'lemon-studio/platforms/mac-arm64.json'
-            c.atomic_json(manifest,{'url':'app.dmg'})
-            plan = out/'publish-plan.json'
-            c.atomic_json(plan,{'files':[]})
-            journal = c.Journal(root/'state.json',{'commit':'a'})
-            with patch.object(b,'package_mac',return_value=plan) as make, patch.object(b,'saturator_bundle',return_value=Path('saturator.zip')), patch.object(b,'verify_mac_package',side_effect=[RuntimeError('busy mount'),None]):
-                with self.assertRaisesRegex(RuntimeError,'busy mount'):
-                    b.mac({},'arm64',out,root/'log',journal=journal)
-                result = b.mac({},'arm64',root/'attempt-2',root/'log',journal=journal)
-                self.assertEqual(result,plan)
-                make.assert_called_once()
-
     def test_stage_rejects_path_escape(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);folder=root/'release';folder.mkdir();secret=root/'private';secret.write_bytes(b'no')
@@ -176,6 +94,7 @@ class PipelineTests(unittest.TestCase):
         import threading
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);out=root/'Desktop';share=root/'share';share.mkdir();out.mkdir();source=root/'source';(source/'packaging').mkdir(parents=True);(source/'packaging/download-page.html').write_text('page')
+            reference=root/'reference.mlmixref';reference.write_bytes(b'fixture')
             calls=[];barrier=threading.Barrier(2 if mac_only else 4,timeout=10);failed=[False]
             def makeplan(folder,scope):
                 folder=Path(folder);folder.mkdir(parents=True,exist_ok=True);file=folder/'test.bin';file.write_bytes(scope.encode())
@@ -186,8 +105,6 @@ class PipelineTests(unittest.TestCase):
                 if args[0]=='worker':
                     self.assertEqual(args[2:],['--mac-only'] if mac_only else [])
                     calls.append(args[1]);barrier.wait();makeplan(share/('mac-'+args[1]),'mac-'+args[1])
-                elif args[0]=='publish-files-worker':
-                    c.atomic_json(share/args[1]/'FILES-VERIFIED.json',{'scope':args[1]})
                 elif args[0]=='publish-worker':
                     calls.append('publish-'+args[1])
                     if args[1]=='mac-arm64' and not failed[0]:failed[0]=True;raise RuntimeError('simulated lost connection')
@@ -199,14 +116,15 @@ class PipelineTests(unittest.TestCase):
                 scopes={json.loads(Path(plan).read_text())['scope'] for plan in plans}
                 self.assertEqual(scopes, set(p.MAC_PLATFORMS) if mac_only else set(p.MAC_PLATFORMS)|{'windows-linux','helper'})
                 self.assertEqual(before, protected if mac_only else None)
-                f=folder/'VERIFIED.json';c.atomic_json(f,{'verified':True});return str(f),[f]
+                f=folder/'github-release.json';c.atomic_json(f,{'tag':'fixture'});return str(f),[f]
+            def ghverify(plan,folder,commit=None):f=folder/'GITHUB-VERIFIED.json';c.atomic_json(f,{'url':'fixture'});return 'fixture',[f]
             def backup(*args,**kw):
                 f=share/'snapshot.zip';f.write_bytes(b'snapshot');c.atomic_json(share/'LATEST.json',{'source':f.name,'sha256':c.digest(f)})
             with ExitStack() as stack:
-                changes=[(p.platform,'system',lambda:'Windows'),(p,'config',lambda:{'source_sync':'fixture','juce_source':'fixture'}),(p,'probe',lambda:None),(p,'remote',remote),(p,'prepare',lambda n:None),(p,'release_notes',lambda:{}),(p,'identity',lambda:{'version':7,'commit':'abc'}),(p,'output_root',lambda:out),(p,'shared_run',lambda:share),(p,'stage',stage),(p,'verify_live',verify),(p.r,'ROOT',source),(p.r,'PRIVATE',root/'private'),(p.r,'git',lambda *a:'' if a[0]=='status' else 'abc'),(p.r,'run',lambda *a:None),(p.r,'shared_folder',lambda:share),(b,'windows',win),(b,'linux_compile',lin),(b,'linux_package',lambda cfg,binary,wp,folder,log:makeplan(folder,'linux-package')),(b,'merged_plan',lambda plans,folder:makeplan(folder/'combined','windows-linux')),(b,'command',backup),(p.r,'write_plan',lambda site,folder,scope:makeplan(folder,scope))]
+                changes=[(p.platform,'system',lambda:'Windows'),(p,'config',lambda:{'source_sync':'fixture','juce_source':'fixture'}),(p,'probe',lambda:None),(p,'remote',remote),(p,'prepare',lambda n:None),(p,'release_notes',lambda:{}),(p,'identity',lambda:{'version':7,'commit':'abc'}),(p,'output_root',lambda:out),(p,'shared_run',lambda:share),(p,'stage',stage),(p,'verify_live',verify),(p,'github_stage',lambda *a:({'commit':'abc','tag':'fixture'},[out/'github-release.json'])),(p,'github_verify',ghverify),(p.r,'ROOT',source),(p.r,'PRIVATE',root/'private'),(p.r,'git',lambda *a:'' if a[0]=='status' else 'abc'),(p.r,'run',lambda *a:None),(p.r,'shared_folder',lambda:share),(b,'windows',win),(b,'linux_compile',lin),(b,'linux_package',lambda cfg,binary,wp,folder,log:makeplan(folder,'linux-package')),(b,'merged_plan',lambda plans,folder:makeplan(folder/'combined','windows-linux')),(b,'command',backup),(p.r,'write_plan',lambda site,folder,scope:makeplan(folder,scope))]
                 for obj,name,value in changes:stack.enter_context(patch.object(obj,name,value))
                 stack.enter_context(patch.object(p.r, 'version', return_value=7))
-                stack.enter_context(patch.object(p, 'render_website', return_value=b'page'))
+                stack.enter_context(patch.object(p, 'mix_reference_pack', return_value=reference))
                 stack.enter_context(patch.object(p.discord_changelog, 'bot_api', return_value=object()))
                 post = stack.enter_context(patch.object(p.discord_changelog, 'publish', return_value={'verified': True}))
                 stack.enter_context(patch.object(p,'helper_stage',lambda folder:stage(makeplan(folder/'helper','helper'),'helper')))
@@ -217,8 +135,6 @@ class PipelineTests(unittest.TestCase):
             for name in ['arm64','x86_64']:self.assertEqual(calls.count(name),1,name)
             for name in ['windows','linux']:self.assertEqual(calls.count(name),0 if mac_only else 1,name)
             post.assert_called_once()
-            self.assertTrue(json.loads((out/'VERIFIED.json').read_text())['verified'])
-            self.assertNotIn('github', (out/'state.json').read_text().lower())
             self.assertTrue(json.loads((out/'DISCORD-VERIFIED.json').read_text())['verified'])
             self.assertEqual(calls.count('publish-mac-arm64'),2)
             self.assertEqual(calls.count('publish-mac-x86_64'),1)

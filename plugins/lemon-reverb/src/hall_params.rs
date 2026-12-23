@@ -35,6 +35,20 @@ impl Control {
         }
     }
 
+    /// The name as a hint or caption shows it: "BassMult" reads "Bass mult".
+    pub fn label(&self) -> String {
+        let mut label = String::with_capacity(self.name.len() + 1);
+        for (i, ch) in self.name.chars().enumerate() {
+            if i > 0 && ch.is_ascii_uppercase() {
+                label.push(' ');
+                label.push(ch.to_ascii_lowercase());
+            } else {
+                label.push(ch);
+            }
+        }
+        label
+    }
+
     fn parameter(&self, value: f32, (min, max): (f32, f32)) -> FloatParam {
         let unit = self.unit;
         let precision = self.precision;

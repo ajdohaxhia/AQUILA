@@ -46,7 +46,7 @@ def request(cred,path,data=None,token=''):
   with urlopen(req,timeout=25) as r:return r.read() if path.startswith('/wav/') else json.load(r)
  except HTTPError as e:raise ValueError(f'{e.code}: '+e.read(250).decode(errors='replace'))
 def main():
- host=psutil.Process(int(sys.argv[1]));expected=Path(__file__).resolve().parents[1]/'ML Studio Development.exe'
+ host=psutil.Process(int(sys.argv[1]));expected=Path(__file__).resolve().parents[1]/'lemonstudio-development.exe'
  if Path(host.exe()).resolve()!=expected or host.pid!=os.getppid():raise RuntimeError('Open Sample Exchange in ML Studio Development.')
  cred=credentials();cache=Path(sys.argv[2])/'Sample Exchange';cache.mkdir(parents=True,exist_ok=True)
  root=TkinterDnD.Tk();root.title('ML Studio  /  Sample Exchange');root.geometry('850x570');root.configure(bg='#10191e')

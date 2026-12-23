@@ -8,75 +8,53 @@
     "ML 11766",
     "ML LA2AA",
     "ML De-Esser",
-    "Spectral Duck",
     "ML Limiter",
     "ML Soft Clipper",
     "ML Transient Processor",
-<<<<<<< HEAD
     "ML Press",
+    "ML OTT",
+    "Spectral Duck",
     "Lemon Limiter",
     "Lemon Soft Clipper",
     "Lemon Transient Processor",
     "Press"
-||||||| 1e1823b5
-    "ML Press"
-=======
-    "ML Press",
-    "ML OTT"
->>>>>>> ml-new
   ],
   "EQ and Filters": [
     "ML EQ",
-<<<<<<< HEAD
-    "ML Pulp Filter",
-    "Lemon Filter",
-    "Lemon Parametric EQ",
-    "Pulp Filter",
-||||||| 1e1823b5
-    "ML Pulp Filter",
-=======
     "ML Spacer",
     "ML Filter",
->>>>>>> ml-new
-    "ML Split"
+    "ML Split",
+    "Lemon Filter",
+    "Lemon Parametric EQ",
+    "Pulp Filter"
   ],
   "Reverb and Delay": [
     "ML Reverb",
-    "ML Hall",
-<<<<<<< HEAD
     "ML Delay",
-    "Lemon Reverb",
-    "Lemon Delay",
-    "ML Convolver",
-||||||| 1e1823b5
-    "ML Convolver",
-=======
+    "ML Hall",
     "ML Space",
->>>>>>> ml-new
-    "ML Multiband Delay"
+    "ML Multiband Delay",
+    "Lemon Reverb",
+    "Lemon Delay"
   ],
   "Modulation": [
     "ML Riser",
     "ML Chorus",
+    "ML Time Shaper",
+    "ML Vocoder",
     "Lemon Flanger",
     "Lemon Phaser",
     "Lemon Vocoder",
-    "Lemon Chorus",
-    "ML Time Shaper",
-    "ML Vocoder"
+    "Lemon Chorus"
   ],
   "Distortion": [
     "ML Fast Distortion",
     "ML 12 Bit FX",
     "ML Tape",
-<<<<<<< HEAD
-    "Lemon Fast Distortion",
-||||||| 1e1823b5
-=======
     "ML Saturator",
->>>>>>> ml-new
     "ML Amp",
-    "ML Waveshaper"
+    "ML Waveshaper",
+    "Lemon Fast Distortion"
   ],
   "Stereo and Utility": [
     "ML Patch",
@@ -85,20 +63,14 @@
     "ML Balance",
     "ML Stereo Enhancer",
     "ML Stereo Shaper",
-<<<<<<< HEAD
     "Lemon Peak Controller",
     "Lemon Formula Controller",
     "Lemon Drop",
     "Lemon Balance",
     "Lemon Stereo Enhancer",
     "Lemon Stereo Shaper",
-    "AudioVisualizer"
-||||||| 1e1823b5
-    "AudioVisualizer"
-=======
     "AudioVisualizer",
     "ML Audio Visualizer"
->>>>>>> ml-new
   ],
   "Audio Editing": [
     "ML Tesla",

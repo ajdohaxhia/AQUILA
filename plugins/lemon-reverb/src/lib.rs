@@ -206,16 +206,8 @@ impl Plugin for LemonReverb {
 }
 
 impl ClapPlugin for LemonReverb {
-<<<<<<< HEAD
     const CLAP_ID: &'static str = "org.lemonstudio.lemon-reverb";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("AQUILA's plate reverb");
-||||||| 1e1823b5
-    const CLAP_ID: &'static str = "org.openstudio.lemon-reverb";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("ML Studio's plate reverb");
-=======
-    const CLAP_ID: &'static str = "org.openstudio.lemon-reverb";
     const CLAP_DESCRIPTION: Option<&'static str> = Some("Stereo Concert Hall and legacy Plate reverb with ducking");
->>>>>>> ml-new
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
     const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Reverb, ClapFeature::Stereo];

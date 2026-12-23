@@ -615,14 +615,14 @@ pub struct Plugin {
     separate: bool,
     handler: Com<Handler>,
     events: Com<EventList>,
-    /// The processor's output events while capturing notes (`os_host::Plugin::capture_notes`), and the notes taken
-    /// from them.
-    events_out: Com<EventList>,
+    /// The processor's output events of the last call: one list for the capture (`os_host::Plugin::capture_notes`,
+    /// which keeps its notes in `notes_out`) and for the notes and MIDI the engine routes on.
+    event_output: Com<EventList>,
     capture: bool,
     notes_out: Vec<os_host::NoteOut>,
     /// It has an event output bus (`os_host::Plugin::puts_out_notes`).
     note_outputs: bool,
-    event_output: Com<EventList>,
+    /// That bus is active.
     emits_notes: bool,
     note_output_routed: bool,
     midi_output_routed: bool,
@@ -712,7 +712,14 @@ impl Plugin {
     /// [`Plugin::new`] for an instance called under `guard` ([`Module::create`]): its editor's run loop callbacks run
     /// under the same guard (Linux).
     fn with_guard(module: &Arc<Module>, id: &str, guard: Arc<os_host::guard::Module>, ara: Option<ara::Document>) -> Result<Plugin, String> {
-        Self::construct_shared(module, id, ara, Arc::new(Shared::default()))
+        #[cfg(target_os = "linux")]
+        let shared = Arc::new(Shared { guard, ..Shared::default() });
+        #[cfg(not(target_os = "linux"))]
+        let shared = {
+            drop(guard);
+            Arc::new(Shared::default())
+        };
+        Self::construct_shared(module, id, ara, shared)
     }
 
     fn construct_shared(module: &Arc<Module>,id: &str,ara: Option<ara::Document>,shared: Arc<Shared>) -> Result<Plugin,String> {
@@ -741,18 +748,6 @@ impl Plugin {
                     }
                 }
             };
-<<<<<<< HEAD
-            #[cfg(target_os = "linux")]
-            let shared = Arc::new(Shared { guard, ..Shared::default() });
-            #[cfg(not(target_os = "linux"))]
-            let shared = {
-                drop(guard);
-                Arc::new(Shared::default())
-            };
-||||||| 1e1823b5
-            let shared = Arc::new(Shared::default());
-=======
->>>>>>> ml-new
             let mut p = Plugin {
                 editor_state: Arc::new(std::sync::Mutex::new(EditorState {
                     view: None, controller: controller.clone(), frame: Frame::create(shared.clone()),
@@ -773,11 +768,10 @@ impl Plugin {
                 separate,
                 handler: Handler::create(shared.clone()),
                 events: EventList::create(),
-                events_out: EventList::create(),
+                event_output: EventList::create(),
                 capture: false,
                 notes_out: Vec::new(),
                 note_outputs: false,
-                event_output: EventList::create(),
                 emits_notes: false,
                 note_output_routed: false,
                 midi_output_routed: false,
@@ -1183,6 +1177,8 @@ impl Plugin {
         }
         next.process_mode = self.process_mode;
         next.aux.split = self.aux.split;
+        next.capture = self.capture;
+        next.notes_out = std::mem::take(&mut self.notes_out);
         next.note_output_routed = self.note_output_routed;
         next.midi_output_routed = self.midi_output_routed;
         next.bend_range = self.bend_range;
@@ -1502,6 +1498,11 @@ impl Plugin {
         }
     }
 
+    /// The engine takes the notes or MIDI it puts out.
+    fn routes_events(&self) -> bool {
+        self.emits_notes && (self.note_output_routed || self.midi_output_routed)
+    }
+
     /// Processes up to `max_frames` frames: queued notes inside them, waiting parameter changes, the given audio, and
     /// `key` in the first auxiliary input bus.
     fn process_chunk(&mut self, left: &mut [f32], right: &mut [f32], input: Option<(&mut [f32], &mut [f32])>, key: Option<(&[f32], &[f32])>) -> tresult {
@@ -1602,19 +1603,13 @@ impl Plugin {
             input_param_changes: self.params_in.static_ptr(),
             output_param_changes: self.params_out.static_ptr(),
             input_events: if self.takes_notes { self.events.static_ptr() } else { null_static() },
-<<<<<<< HEAD
-            output_events: if self.capture { self.events_out.static_ptr() } else { null_static() },
-||||||| 1e1823b5
-            output_events: null_static(),
-=======
-            output_events: if self.emits_notes && (self.note_output_routed || self.midi_output_routed) { self.event_output.static_ptr() } else { null_static() },
->>>>>>> ml-new
+            output_events: if self.capture || self.routes_events() { self.event_output.static_ptr() } else { null_static() },
             context: &mut self.context,
         };
         let result = unsafe { self.processor.process(&mut data) };
         if self.capture {
             let room = MAX_NOTES_OUT.saturating_sub(self.notes_out.len());
-            self.notes_out.extend(notes_of(&self.events_out.get().take()).take(room));
+            self.event_output.get().read(|events| self.notes_out.extend(notes_of(events).take(room)));
         }
         if self.outs.first() == Some(&1) {
             right.copy_from_slice(left);
@@ -1762,7 +1757,7 @@ impl os_host::Plugin for Plugin {
         self.steady = self.steady.saturating_add(frames as i64);
     }
     fn smart_disable_tail(&self) -> Option<u64> {
-        if (self.emits_notes && (self.note_output_routed || self.midi_output_routed)) || self.ara.is_some() || self.rate == 0 || !self.queue.is_empty()
+        if self.capture || self.routes_events() || self.ara.is_some() || self.rate == 0 || !self.queue.is_empty()
             || !self.mpe_queue.is_empty() || !self.auto.is_empty()
             || self.shared.restart.load(Ordering::Acquire) != 0
             || self.wanted_rate.load(Ordering::Acquire) != 0
@@ -1808,11 +1803,13 @@ impl os_host::Plugin for Plugin {
     fn capture_notes(&mut self, on: bool) {
         self.capture = on;
         self.notes_out.clear();
-        self.events_out.get().take();
+        if on {
+            self.notes_out.reserve(MAX_NOTES_OUT);
+        }
     }
 
     fn take_notes_out(&mut self) -> Vec<os_host::NoteOut> {
-        std::mem::take(&mut self.notes_out)
+        self.notes_out.drain(..).collect()
     }
 
     fn puts_out_notes(&self) -> bool {

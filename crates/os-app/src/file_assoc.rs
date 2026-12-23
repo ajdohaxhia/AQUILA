@@ -3,23 +3,20 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! General ▸ System ▸ "Associate project files with application" on Windows: the per-user registration that makes
-//! `.mls` files open with this copy of ML Studio. Spec: ui/settings-choices.md "System: Associate project files with
+//! `.lmn` files open with this copy of Lemon Studio. Spec: ui/settings-choices.md "System: Associate project files with
 //! application (2026-10-16)".
 //!
 //! The decisions are pure: `look` gathers what the registry holds through a reader it is given, `ticked` and `blocked`
 //! say what the check shows, `tick` and `untick` say what to write. Only `reg` touches the real registry, and it only
-//! writes during the installed app migration or from the settings page's click (`App::assoc_click`). Under `cfg(test)` `reg`
+//! writes from the settings page's click (`App::assoc_click`); nothing is written at startup. Under `cfg(test)` `reg`
 //! is a made-up registry of the test thread's own, so tests never read or write the real one.
 
 use crate::app::App;
 
-/// ML Studio's file type for `.mls` files (spec).
-pub const PROG_ID: &str = "MLStudio.MlsProject";
-const LMN_PROG_ID: &str = "MLStudio.LmnProject";
-const LEGACY_LMN_PROG_ID: &str = "LemonStudio.LmnProject";
-const MIGRATED: &str = "MLStudio.MlsAssociationInitialized";
+/// Lemon Studio's own file type for `.lmn` files (spec).
+pub const PROG_ID: &str = "LemonStudio.LmnProject";
 /// The extension it registers.
-pub const EXT: &str = ".mls";
+pub const EXT: &str = ".lmn";
 /// Lemon Studio's own project files (spec: flp/lemon-format.md): no other program has them, so they are simply ours
 /// while the box is ticked.
 pub const LEMON_EXT: &str = ".lemon";
@@ -28,10 +25,10 @@ const DESCRIPTION: &str = "AQUILA project";
 const FRIENDLY_NAME: &str = "AQUILA";
 /// The per-user classes, where every write goes (`Root::Classes`).
 const CLASSES: &str = r"Software\Classes";
-/// Windows' "Open with ▸ Always" choice for `.mls` (`Root::User`), value `ProgId`.
-const USER_CHOICE: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.mls\UserChoice";
+/// Windows' "Open with ▸ Always" choice for `.lmn` (`Root::User`), value `ProgId`.
+const USER_CHOICE: &str = r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.lmn\UserChoice";
 /// The hint bar's text when a `UserChoice` keeps another program after a tick (spec).
-pub const BLOCKED_HINT: &str = "Windows opens .mls files with another program: choose AQUILA under Open with ▸ Choose another app";
+pub const BLOCKED_HINT: &str = "Windows opens .lmn files with another program: choose AQUILA under Open with ▸ Choose another app";
 
 /// Where a read looks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -55,14 +52,14 @@ pub enum Op {
     DeleteTree { key: String },
 }
 
-/// What the registry holds for `.mls` (`look`).
+/// What the registry holds for `.lmn` (`look`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Seen {
-    /// The per-user `.mls` default value: the name of its file type.
+    /// The per-user `.lmn` default value: the name of its file type.
     pub ext_type: Option<String>,
     /// That type's per-user open command.
     pub open_command: Option<String>,
-    /// `MLStudio.MlsProject`'s `Previous`: the `.mls` default the tick replaced.
+    /// `LemonStudio.LmnProject`'s `Previous`: the `.lmn` default the tick replaced.
     pub previous: Option<String>,
     /// The "Open with ▸ Always" choice: its ProgId and that type's open command.
     pub user_choice: Option<(String, Option<String>)>,
@@ -104,29 +101,23 @@ pub fn runs(command: &str, program: &str) -> bool {
     command.strip_prefix(&program).is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
 }
 
-/// Whether a `UserChoice` names a program other than `program`: then Windows keeps opening `.mls` files with it.
+/// Whether a `UserChoice` names a program other than `program`: then Windows keeps opening `.lmn` files with it.
 pub fn blocked(program: &str, seen: &Seen) -> bool {
     seen.user_choice.as_ref().is_some_and(|(id, command)| !id.eq_ignore_ascii_case(PROG_ID) && !command.as_deref().is_some_and(|c| runs(c, program)))
 }
 
-/// What the check shows (spec: "The check shows the truth"): the per-user `.mls` type's open command runs `program`
+/// What the check shows (spec: "The check shows the truth"): the per-user `.lmn` type's open command runs `program`
 /// and no `UserChoice` names another program.
 pub fn ticked(program: &str, seen: &Seen) -> bool {
     seen.open_command.as_deref().is_some_and(|c| runs(c, program)) && !blocked(program, seen)
 }
 
-<<<<<<< HEAD
 /// Whether the per-user `.lmn` default names AQUILA's type.
-||||||| 1e1823b5
-/// Whether the per-user `.lmn` default names Lemon Studio's type.
-=======
-/// Whether the per-user `.mls` default names ML Studio's type.
->>>>>>> ml-new
 fn ours(seen: &Seen) -> bool {
     seen.ext_type.as_deref().is_some_and(|t| t.eq_ignore_ascii_case(PROG_ID))
 }
 
-/// The writes of a tick for `program` (spec): the type first, then `.mls` pointed at it. `Previous` keeps the `.mls`
+/// The writes of a tick for `program` (spec): the type first, then `.lmn` pointed at it. `Previous` keeps the `.lmn`
 /// default it replaces (removed when there was none); a tick over AQUILA's own registration (another copy's, or
 /// one a `UserChoice` overrides) keeps the `Previous` it has.
 pub fn tick(program: &str, seen: &Seen) -> Vec<Op> {
@@ -152,8 +143,8 @@ pub fn tick(program: &str, seen: &Seen) -> Vec<Op> {
     ops
 }
 
-/// The writes of an untick (spec): when `.mls` still names ML Studio's type its default goes back to `Previous`
-/// (or is removed when there was none); `.mls`'s `OpenWithProgids` entry and the type itself are removed. Another
+/// The writes of an untick (spec): when `.lmn` still names Lemon Studio's type its default goes back to `Previous`
+/// (or is removed when there was none); `.lmn`'s `OpenWithProgids` entry and the type itself are removed. Another
 /// program's type is never touched.
 pub fn untick(seen: &Seen) -> Vec<Op> {
     let mut ops = Vec::new();
@@ -176,67 +167,6 @@ fn program() -> Option<String> {
     return Some(tests::PROGRAM.into());
     #[cfg(not(test))]
     std::env::current_exe().ok().map(|p| plain(&p.to_string_lossy()).to_string())
-}
-
-#[cfg(windows)]
-const INSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\MLStudio-MichaelLane";
-#[cfg(windows)]
-const LEGACY_INSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\LemonStudio-MichaelLane";
-
-#[cfg(windows)]
-pub(crate) fn shortcut_repair_needed(build: &str) -> bool {
-    reg::get(Root::User, INSTALL_KEY, "ShortcutRepairBuild").or_else(|| reg::get(Root::User, LEGACY_INSTALL_KEY, "ShortcutRepairBuild")).as_deref() != Some(build)
-}
-
-#[cfg(windows)]
-pub(crate) fn registered_installation() -> Option<std::path::PathBuf> {
-    reg::get(Root::User, INSTALL_KEY, "InstallLocation").or_else(|| reg::get(Root::User, LEGACY_INSTALL_KEY, "InstallLocation"))
-        .filter(|value| !value.is_empty()).map(std::path::PathBuf::from)
-}
-
-/// Signed updates replace the executable directly. Carry forward an existing
-/// association for this installation once, preserving any explicit MLS choice.
-#[cfg(windows)]
-pub(crate) fn migrate_native_association(program: &std::path::Path) {
-    if reg::get(Root::Classes, EXT, MIGRATED).is_some() {
-        return;
-    }
-    let program = program.to_string_lossy();
-    let seen = look(reg::get);
-    let mut ops = Vec::new();
-    if seen.ext_type.is_none() && seen.user_choice.is_none()
-        && reg::get(Root::Merged, EXT, "").is_none_or(|value| value.is_empty())
-    {
-        if let Some(id) = reg::get(Root::Classes, ".lmn", "") {
-            let ours = [LMN_PROG_ID, LEGACY_LMN_PROG_ID].iter().any(|known| id.eq_ignore_ascii_case(known));
-            let command = reg::get(Root::Classes, &format!(r"{id}\shell\open\command"), "");
-            if ours && command.is_some_and(|command| runs(&command, &program)) {
-                ops = tick(&program, &seen);
-            }
-        }
-    }
-    if ops.is_empty() || reg::apply(&ops) {
-        reg::apply(&[Op::Set { key: EXT.into(), name: MIGRATED, data: "1".into() }]);
-    }
-}
-
-pub(crate) fn retarget_installation(old: &std::path::Path, new: &std::path::Path) {
-    let old_text = old.to_string_lossy();
-    let new_text = new.to_string_lossy();
-    let mut ops = Vec::new();
-    for id in [PROG_ID, LMN_PROG_ID, LEGACY_LMN_PROG_ID] {
-        let open = format!(r"{id}\shell\open\command");
-        let icon = format!(r"{id}\DefaultIcon");
-        for (key, before, after) in [
-            (open, format!(r#""{}" "%1""#, plain(&old_text)), format!(r#""{}" "%1""#, plain(&new_text))),
-            (icon, format!(r#""{}",0"#, plain(&old_text)), format!(r#""{}",0"#, plain(&new_text))),
-        ] {
-            if reg::get(Root::Classes, &key, "").is_some_and(|command| command.eq_ignore_ascii_case(&before)) {
-                ops.push(Op::Set { key, name: "", data: after });
-            }
-        }
-    }
-    if !ops.is_empty() { reg::apply(&ops); }
 }
 
 /// The settings page's side.
@@ -425,7 +355,7 @@ mod tests {
     /// The made-up program path `program` gives in tests.
     pub const PROGRAM: &str = r"C:\Programs\Lemon Studio\lemonstudio.exe";
     const OTHER: &str = r"C:\Program Files\Other DAW\other.exe";
-    const FL_TYPE: &str = "Other.mls.1";
+    const FL_TYPE: &str = "Other.lmn.1";
 
     fn seen() -> Seen {
         look(reg::get)
@@ -433,8 +363,8 @@ mod tests {
 
     /// The other program's per-user registration, as found on the measured machine (spec).
     fn other_registration() {
-        reg::put("HKCU", r"Software\Classes\.mls", "", FL_TYPE);
-        reg::put("HKCU", r"Software\Classes\.mls\OpenWithProgids", FL_TYPE, "");
+        reg::put("HKCU", r"Software\Classes\.lmn", "", FL_TYPE);
+        reg::put("HKCU", r"Software\Classes\.lmn\OpenWithProgids", FL_TYPE, "");
         reg::put("HKCU", &format!(r"Software\Classes\{FL_TYPE}\shell\open\command"), "", &format!("\"{OTHER}\" \"%1\""));
     }
 
@@ -451,7 +381,7 @@ mod tests {
         assert!(!runs("", PROGRAM));
     }
 
-    /// A clean registry: the tick writes the spec's keys, the type before `.mls`; then the check is ticked. The untick
+    /// A clean registry: the tick writes the spec's keys, the type before `.lmn`; then the check is ticked. The untick
     /// removes everything again.
     #[test]
     fn tick_and_untick_on_a_clean_registry() {
@@ -464,11 +394,11 @@ mod tests {
             [
                 Op::DeleteValue { key: PROG_ID.into(), name: "Previous" },
                 set(PROG_ID, "", DESCRIPTION),
-                set(r"MLStudio.MlsProject\DefaultIcon", "", &format!("\"{PROGRAM}\",0")),
-                set(r"MLStudio.MlsProject\shell\open", "FriendlyAppName", FRIENDLY_NAME),
-                set(r"MLStudio.MlsProject\shell\open\command", "", &format!("\"{PROGRAM}\" \"%1\"")),
-                set(".mls", "", PROG_ID),
-                set(r".mls\OpenWithProgids", PROG_ID, ""),
+                set(r"LemonStudio.LmnProject\DefaultIcon", "", &format!("\"{PROGRAM}\",0")),
+                set(r"LemonStudio.LmnProject\shell\open", "FriendlyAppName", FRIENDLY_NAME),
+                set(r"LemonStudio.LmnProject\shell\open\command", "", &format!("\"{PROGRAM}\" \"%1\"")),
+                set(".lmn", "", PROG_ID),
+                set(r".lmn\OpenWithProgids", PROG_ID, ""),
                 set(".lemon", "", PROG_ID),
                 set(r".lemon\OpenWithProgids", PROG_ID, ""),
             ]
@@ -480,15 +410,15 @@ mod tests {
         assert_eq!(
             untick(&s),
             [
-                Op::DeleteValue { key: ".mls".into(), name: "" },
-                Op::DeleteValue { key: r".mls\OpenWithProgids".into(), name: PROG_ID },
+                Op::DeleteValue { key: ".lmn".into(), name: "" },
+                Op::DeleteValue { key: r".lmn\OpenWithProgids".into(), name: PROG_ID },
                 Op::DeleteValue { key: ".lemon".into(), name: "" },
                 Op::DeleteValue { key: r".lemon\OpenWithProgids".into(), name: PROG_ID },
                 Op::DeleteTree { key: PROG_ID.into() },
             ]
         );
         reg::apply(&untick(&s));
-        // What is left: the empty `.mls`, `.lemon` and `OpenWithProgids` keys hold no values (two applies).
+        // What is left: the empty `.lmn`, `.lemon` and `OpenWithProgids` keys hold no values (two applies).
         assert_eq!(reg::dump(), (vec![], 2));
         assert!(!ticked(PROGRAM, &seen()));
     }
@@ -511,55 +441,34 @@ mod tests {
         assert!(!ticked(PROGRAM, &seen()), "now the other copy's");
         assert_eq!(seen().previous.as_deref(), Some(FL_TYPE));
         reg::apply(&tick(PROGRAM, &seen()));
-        // Unticked: `.mls` names the other program's type again; its values are as they were.
+        // Unticked: `.lmn` names the other program's type again; its values are as they were.
         let s = seen();
-        assert_eq!(untick(&s)[0], Op::Set { key: ".mls".into(), name: "", data: FL_TYPE.into() });
+        assert_eq!(untick(&s)[0], Op::Set { key: ".lmn".into(), name: "", data: FL_TYPE.into() });
         reg::apply(&untick(&s));
         assert_eq!(reg::dump().0, before);
         assert!(ticked(OTHER, &seen()));
-        // An untick while `.mls` names another type leaves `.mls` alone.
-        assert!(!untick(&seen()).iter().any(|op| matches!(op, Op::Set { key, .. } | Op::DeleteValue { key, name: "" } if key == ".mls")));
+        // An untick while `.lmn` names another type leaves `.lmn` alone.
+        assert!(!untick(&seen()).iter().any(|op| matches!(op, Op::Set { key, .. } | Op::DeleteValue { key, name: "" } if key == ".lmn")));
     }
 
     /// "Open with ▸ Always" (`UserChoice`): naming another program it keeps the check unticked over a full registration
-    /// (`blocked`); naming ML Studio's type, or a type whose command runs this program, it doesn't.
+    /// (`blocked`); naming Lemon Studio's type, or a type whose command runs this program, it doesn't.
     #[test]
     fn a_user_choice_can_keep_another_program() {
         reg::apply(&tick(PROGRAM, &seen()));
         assert!(ticked(PROGRAM, &seen()) && !blocked(PROGRAM, &seen()));
-        let choice = r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.mls\UserChoice";
+        let choice = r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.lmn\UserChoice";
         reg::put("HKCU", choice, "ProgId", FL_TYPE);
         reg::put("HKLM", &format!(r"Software\Classes\{FL_TYPE}\shell\open\command"), "", &format!("\"{OTHER}\" \"%1\""));
         assert_eq!(seen().user_choice, Some((FL_TYPE.into(), Some(format!("\"{OTHER}\" \"%1\"")))));
         assert!(blocked(PROGRAM, &seen()) && !ticked(PROGRAM, &seen()));
-        reg::put("HKCU", choice, "ProgId", "mlstudio.mlsproject");
+        reg::put("HKCU", choice, "ProgId", "lemonstudio.lmnproject");
         assert!(ticked(PROGRAM, &seen()), "AQUILA's own type, any case");
         reg::put("HKCU", choice, "ProgId", r"Applications\lemonstudio.exe");
         reg::put("HKCU", r"Software\Classes\Applications\lemonstudio.exe\shell\open\command", "", &format!("\"{PROGRAM}\" \"%1\""));
         assert!(ticked(PROGRAM, &seen()), "a type that runs this program");
         reg::put("HKCU", choice, "ProgId", "Unknown.Type");
         assert!(blocked(PROGRAM, &seen()), "a type without a command is another program's");
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn installed_update_carries_forward_legacy_association_once() {
-        let path = std::path::Path::new(PROGRAM);
-        reg::put("HKCU", r"Software\Classes\.lmn", "", LMN_PROG_ID);
-        reg::put("HKCU", r"Software\Classes\MLStudio.LmnProject\shell\open\command", "", &format!("\"{PROGRAM}\" \"%1\""));
-        reg::put("HKLM", r"Software\Classes\.mls", "", FL_TYPE);
-        migrate_native_association(path);
-        assert!(seen().ext_type.is_none(), "preserve the machine-wide default");
-
-        reg::remove("HKLM", r"Software\Classes\.mls", "");
-        reg::remove("HKCU", r"Software\Classes\.mls", MIGRATED);
-        migrate_native_association(path);
-        assert!(ticked(PROGRAM, &seen()));
-        assert_eq!(reg::get(Root::Classes, ".lmn", "").as_deref(), Some(LMN_PROG_ID));
-
-        reg::apply(&untick(&seen()));
-        migrate_native_association(path);
-        assert!(!ticked(PROGRAM, &seen()), "respect a later opt-out");
     }
 
     fn hit_rect(app: &App, a: &Action) -> Rect {
@@ -607,7 +516,7 @@ mod tests {
         click(&mut app, &mut c, general);
         assert!(!app.state.settings.assoc);
         // Another program's "Always": the tick is written, the check stays unticked and the hint bar says why.
-        reg::put("HKCU", r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.mls\UserChoice", "ProgId", FL_TYPE);
+        reg::put("HKCU", r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.lmn\UserChoice", "ProgId", FL_TYPE);
         app.paint(&mut c, None);
         let r = hit_rect(&app, &key);
         click(&mut app, &mut c, r);
@@ -615,7 +524,7 @@ mod tests {
         assert_eq!(seen().ext_type.as_deref(), Some(PROG_ID));
         assert_eq!(app.state.message.as_deref(), Some(BLOCKED_HINT));
         // Once the choice is gone the check is ticked.
-        reg::remove("HKCU", r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.mls\UserChoice", "ProgId");
+        reg::remove("HKCU", r"Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.lmn\UserChoice", "ProgId");
         app.open_settings(settings::GENERAL);
         assert!(app.state.settings.assoc);
     }

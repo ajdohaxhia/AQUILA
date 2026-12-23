@@ -90,9 +90,9 @@ pub enum Cmd {
     /// its release). The host makes it an undo step and counts the project as changed, and answers 1; 0 = not handled.
     Edited = 18,
     /// Plugin -> host: open the current insert's sidechain sources at a screen point.
-    SidechainMenu = 17,
+    SidechainMenu = 19,
     /// Plugin -> host: step the current insert's sidechain selection up or down.
-    SidechainStep = 18,
+    SidechainStep = 20,
 }
 
 impl Cmd {
@@ -116,8 +116,8 @@ impl Cmd {
             16 => Cmd::SampleFit,
             17 => Cmd::StateEdit,
             18 => Cmd::Edited,
-            17 => Cmd::SidechainMenu,
-            18 => Cmd::SidechainStep,
+            19 => Cmd::SidechainMenu,
+            20 => Cmd::SidechainStep,
             _ => return None,
         })
     }
@@ -633,6 +633,8 @@ mod tests {
         assert_eq!(Cmd::from_usize(16), Some(Cmd::SampleFit));
         assert_eq!(Cmd::from_usize(17), Some(Cmd::StateEdit));
         assert_eq!(Cmd::from_usize(18), Some(Cmd::Edited));
+        assert_eq!(Cmd::from_usize(19), Some(Cmd::SidechainMenu));
+        assert_eq!(Cmd::from_usize(20), Some(Cmd::SidechainStep));
         assert_eq!(PageIcon::from_id(99), PageIcon::Plugin);
         assert_eq!(unpack_note(pack_note(67, 100, true)), (67, 100, true));
         assert_eq!(unpack_note(pack_note(0, 0, false)), (0, 0, false));

@@ -891,7 +891,7 @@ fn rebound_pitch(index: usize, old: &[Trigger], new: &[Trigger]) -> Option<Sched
     let previous = old.get(index)?;
     let same_note = |t: &Trigger| t.tick == previous.tick && t.channel == previous.channel
         && t.key == previous.key && t.levels.color == previous.levels.color
-        && t.origin == previous.origin && t.end == previous.end && t.pitch.is_some();
+        && t.clip_origin == previous.clip_origin && t.end == previous.end && t.pitch.is_some();
     let first = old.partition_point(|t| t.tick < previous.tick);
     let ordinal = old[first..index].iter().filter(|t| same_note(t)).count();
     let first = new.partition_point(|t| t.tick < previous.tick);
@@ -2319,7 +2319,8 @@ impl Engine {
             };
             for note in sched.iter_mut().filter(|n| n.clip_origin.is_none()) {
                 let end = shifted(note.tick.saturating_add(note.len), note.channel);
-                let from = std::mem::replace(&mut note.tick, shifted(note.tick, note.channel));
+                let from = note.tick;
+                note.tick = shifted(from, note.channel);
                 if let Some(s) = &mut note.swing { s.offset = note.tick as i64 - from as i64; }
                 if note.len > 0 { note.len = end.saturating_sub(note.tick).max(1); }
                 note.cut = note.cut.map(|t| shifted(t, note.channel));
@@ -5946,7 +5947,7 @@ impl Engine {
                         let bit = 1u128 << event.key;
                         let note = if let Some(vel) = event.velocity {
                             self.note_routes.held[c] |= bit;
-                            notes::Note::On { key: event.key, vel, start: 0., fine: 0., levels: Default::default(), voice: None }
+                            notes::Note::On { key: event.key, vel, start: 0., end: 0., fine: 0., levels: Default::default(), voice: None }
                         } else {
                             self.note_routes.held[c] &= !bit;
                             notes::Note::Off(event.key)
@@ -7658,7 +7659,7 @@ pub fn schedule_controls(project: &Project, mode: PlayMode) -> Vec<(u64, u32, i3
 pub fn selected_clip_controls(
     project: &Project,
     selected: &std::collections::HashSet<usize>,
-) -> Vec<(u64, usize, u16, i32)> {
+) -> Vec<(u64, u32, i32)> {
     schedule_controls_for(project, PlayMode::Song, |index| selected.contains(&index))
 }
 
@@ -7666,7 +7667,7 @@ fn schedule_controls_for(
     project: &Project,
     mode: PlayMode,
     include: impl Fn(usize) -> bool,
-) -> Vec<(u64, usize, u16, i32)> {
+) -> Vec<(u64, u32, i32)> {
     let expanded: BTreeMap<_, _> = project.patterns.iter()
         .map(|p| (p.number, ControlPoint::expanded(&p.controls))).collect();
     let points = |n: u16| expanded.get(&n).map(|v| v.as_ref()).unwrap_or(&[]);
@@ -7691,12 +7692,12 @@ fn schedule_controls_for(
                     for channel in controls.iter().filter(|c|c.param()==ControlPoint::SUSTAIN).map(|c|c.channel()).collect::<std::collections::BTreeSet<_>>() {
                         let previous=|until:u64|controls.iter().filter(|c|c.channel()==channel&&c.param()==ControlPoint::SUSTAIN&&u64::from(c.position)<until).max_by_key(|c|c.position);
                         if previous(play.from).is_some_and(|c|c.value>=64){
-                            out.push((play.scaled_tick(play.origin+play.from as i64).max(0) as u64,usize::from(channel),ControlPoint::SUSTAIN,127));
+                            out.push((play.scaled_tick(play.origin+play.from as i64).max(0) as u64,os_model::target::channel(channel,ControlPoint::SUSTAIN),127));
                         }
                         let end=play.from+play.len;
                         if previous(end).is_some_and(|c|c.value>=64){
                             let tick=(play.scaled_tick(play.origin+end as i64).max(0) as u64).min(play.starts_until);
-                            out.push((tick,usize::from(channel),ControlPoint::SUSTAIN,0));
+                            out.push((tick,os_model::target::channel(channel,ControlPoint::SUSTAIN),0));
                         }
                     }
                 }
@@ -8796,7 +8797,7 @@ mod tests {
             fn key_based_note_releases(&self) -> bool { self.keyed }
             fn note_on(&mut self, _: u32, _: u8, _: f32) {}
             fn note_off(&mut self, _: u32, _: u8) {}
-            fn voice_start(&mut self, _: u32, key: u8, _: f32, _: f32, levels: NoteLevels, voice: u32) {
+            fn voice_start(&mut self, _: u32, key: u8, _: f32, _: f32, _: f32, levels: NoteLevels, voice: u32) {
                 self.starts.push((key, levels, voice));
             }
             fn voice_release(&mut self, _: u32, _: u8, voice: u32) {
@@ -13257,28 +13258,6 @@ mod tests {
     }
 
     #[test]
-    fn native_strip_precedes_slots_and_ignores_fx_bypass() {
-        struct Observe(Arc<Mutex<Vec<f32>>>);
-        impl crate::instrument::HostedEffect for Observe {fn process_fx(&mut self,_:u32,l:&mut[f32],r:&mut[f32]) {let mut v=self.0.lock().unwrap();*v=l.iter().zip(r.iter()).flat_map(|(&a,&b)|[a,b]).collect();}}
-        let mut p=song(vec![],vec![]);p.mixer=(0..2).map(os_model::MixerTrack::new).collect();
-        p.mixer[1].strip=[40000,25000,15000,10000,20000,1,2];
-        let input:Vec<f32>=(0..1024).flat_map(|i|{let v=0.4*(i as f32*0.1).sin();[v,v]}).collect();
-        let mut expected=input.clone();let mut c=os_dsp::channel_strip::ChannelStrip::new(p.mixer[1].strip,48000).with_deess(p.mixer[1].deess_amount());
-        c.low_cut(&mut expected);c.gate(&mut expected);c.pre(&mut expected);c.tame(&mut expected);c.compress(&mut expected);c.deess(&mut expected);
-        let mut outputs=Vec::new();
-        for mode in 0..4 {
-            p.mixer[1].strip_bypassed=mode==3;
-            let mut lib=SampleLibrary::new(None);let mut e=Engine::new(&p,&mut lib,48000,PlayMode::Song);e.set_multicore(false);
-            let seen=Arc::new(Mutex::new(Vec::new()));e.set_effect(1,0,Arc::new(Mutex::new(Observe(seen.clone()))));
-            if mode==1 {e.tracks[1].slots_enabled=false;}if mode==2 {e.insert_fx=false;e.master_fx=false;}
-            e.bus[0]=vec![0.;input.len()];e.bus[1]=input.clone();let song=e.transport_at(0);e.mix(1024,&song);
-            if mode==3 {assert_eq!(*seen.lock().unwrap(),input,"knobs bypass leaves plugin processing enabled");}else if mode==0 {assert_eq!(*seen.lock().unwrap(),expected,"slot receives complete strip output");}else{assert!(seen.lock().unwrap().is_empty());}
-            outputs.push(e.bus[0].clone());
-        }
-        assert_eq!(outputs[0],outputs[1]);assert_eq!(outputs[0],outputs[2]);assert!(outputs[0].iter().any(|v|v.abs()>0.01));
-    }
-
-    #[test]
     fn multicore_matches_serial_routing_bypass_and_sidechain() {
         use std::sync::atomic::{AtomicUsize,Ordering};
         struct Probe { active: Arc<AtomicUsize>, peak: Arc<AtomicUsize> }
@@ -13390,6 +13369,7 @@ mod tests {
         p.channels[2].misc.midi.output = Some(0);
         p.mixer = (0..2).map(os_model::MixerTrack::new).collect();
         p.mixer[1].slots[0] = Some(os_model::SlotPlugin {
+            id: os_model::Id::NONE,
             name: "MIDI fixture".into(), state: vec![],
             midi: os_model::PluginMidiPorts { input: Some(0), output: Some(255) },
         });
@@ -13682,6 +13662,7 @@ mod tests {
     fn a_silent_slot_is_bypassed_until_sound_returns() {
         let balance = os_model::SlotPlugin {
             id: os_model::Id::NONE,
+            midi: Default::default(),
             name: "Fruity Balance".into(),
             state: crate::effects::balance::Settings { v: [0, 128] }.to_state(),
         };
@@ -14572,7 +14553,7 @@ mod tests {
             p.mixer[0].strip=[65535,65535,65535,65535,65535,5,3];
             p.mixer[0].eq[0][0]=1800;p.mixer[0].eq[1][0]=-1800;
             let mut lib=SampleLibrary::new(None);
-            let mut e=Engine::new(&p,&mut lib,48000,PlayMode::Song);
+            let mut e=Engine::new(&p,&mut lib,48000,PlayMode::Song);e.set_multicore(parallel);
             let seen=Arc::new(Mutex::new(Vec::new()));
             e.set_effect(0,0,Arc::new(Mutex::new(Observe(seen.clone()))));
             let input:Vec<f32>=(0..128).flat_map(|i|{let x=0.2*(i as f32*0.2).sin();[x,-x]}).collect();
@@ -14594,7 +14575,7 @@ mod tests {
         let mut outputs=Vec::new();
         for mode in 0..4 {
             p.mixer[1].strip_bypassed=mode==3;
-            let mut lib=SampleLibrary::new(None);let mut e=Engine::new(&p,&mut lib,48000,PlayMode::Song);
+            let mut lib=SampleLibrary::new(None);let mut e=Engine::new(&p,&mut lib,48000,PlayMode::Song);e.set_multicore(false);
             let seen=Arc::new(Mutex::new(Vec::new()));e.set_effect(1,0,Arc::new(Mutex::new(Observe(seen.clone()))));
             if mode==1 {e.tracks[1].slots_enabled=false;}if mode==2 {e.insert_fx=false;e.master_fx=false;}
             e.bus[0]=vec![0.;input.len()];e.bus[1]=input.clone();let song=e.transport_at(0);e.mix(1024,&song);

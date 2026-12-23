@@ -249,7 +249,11 @@ pub fn requires_detach_workaround() -> bool {
 
 /// Preserve the requested exit status, bypassing unsafe Windows DLL detach callbacks when necessary.
 pub fn exit(code: i32) -> ! {
-    if tripped() || requires_detach_workaround() {
+    #[cfg(windows)]
+    let bypass = tripped() || requires_detach_workaround();
+    #[cfg(not(windows))]
+    let bypass = tripped();
+    if bypass {
         use std::io::Write as _;
         let _ = std::io::stdout().flush();
         let _ = std::io::stderr().flush();

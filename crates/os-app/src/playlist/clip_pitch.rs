@@ -26,17 +26,11 @@ pub(crate) fn label(clip: &Clip) -> String {
 pub(super) fn item(s: &State, index: usize) -> Option<PItem> {
     if !crate::workspace_visibility::shown(VISIBILITY) { return None; }
     let clip = editable(s, index)?;
-    Some(PItem::sub("Linked clip pitch", vec![
-        PItem::new(format!("Set pitch offset ({})…", label(clip)), Cmd::ClipPitch(index, false)),
-        PItem::new("Reset pitch offset", Cmd::ClipPitch(index, true)).dim(clip.pitch_offset() == 0),
-    ]))
+    Some(PItem::new(format!("Set pitch ({})…", label(clip)), Cmd::ClipPitchEdit(index)))
 }
 
-pub(super) fn open(s: &mut State, index: usize, reset: bool, at: (f32, f32)) {
-    if !crate::workspace_visibility::shown(VISIBILITY) || editable(s, index).is_none() { return; }
-    if reset {
-        set(s, index, 0);
-    } else {
+pub(super) fn open(s: &mut State, index: usize, at: (f32, f32)) {
+    if crate::workspace_visibility::shown(VISIBILITY) && editable(s, index).is_some() {
         super::start_edit(s, EditTarget::ClipPitch(index), at);
     }
 }

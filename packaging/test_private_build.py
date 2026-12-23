@@ -13,7 +13,7 @@ class PublicationBoundary(unittest.TestCase):
             with self.assertRaises(SystemExit):require_public_binary(p)
     def test_nested_update_cannot_hide_private_binary(self):
         nested=io.BytesIO()
-        with zipfile.ZipFile(nested,'w') as z:z.writestr('ML Studio.app/Contents/MacOS/ml-studio',MARKER)
+        with zipfile.ZipFile(nested,'w') as z:z.writestr('lemonstudio.exe',MARKER)
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/'update.zip'
             with zipfile.ZipFile(p,'w') as z:z.writestr('payload.zip',nested.getvalue())
@@ -22,7 +22,6 @@ class PublicationBoundary(unittest.TestCase):
         self.assertFalse(private_source('plugins/lemon-master-assistant/Source/PluginProcessor.cpp'))
         self.assertFalse(private_source('crates/os-app/src/master_assistant.rs'))
         self.assertFalse(private_source('crates/os-app/src/master_assistant_disabled.rs'))
-        self.assertFalse(private_source('crates/os-app/src/plugins/saturator.rs'))
     def test_reference_pack_excluded_by_extension_or_payload(self):
         pack = MIX_REFERENCE_HEADER + b'{"profiles":{}}'
         self.assertTrue(private_source('data/Mix References.MLMIXREF'))
@@ -46,8 +45,8 @@ class PublicationBoundary(unittest.TestCase):
         spec=importlib.util.spec_from_file_location('release',Path(__file__).parent/'workflow/release.py')
         release=importlib.util.module_from_spec(spec);spec.loader.exec_module(release)
         with tempfile.TemporaryDirectory() as d:
-            root=Path(d);binary=root/'ML Studio.exe';binary.write_bytes(b'MZ'+MARKER)
-            plan=root/'publish-plan.json';plan.write_text(json.dumps({'scope':'windows-linux','version':2026110105,'files':[{'path':'updates/windows-x64/2026110105/ML Studio.exe','local':binary.name,'sha256':release.digest(binary)}]}))
+            root=Path(d);binary=root/'lemonstudio.exe';binary.write_bytes(b'MZ'+MARKER)
+            plan=root/'publish-plan.json';plan.write_text(json.dumps({'scope':'windows-linux','files':[{'path':'updates/2026110105/lemonstudio.exe','local':'lemonstudio.exe','sha256':release.digest(binary)}]}))
             with patch.object(release,'read_config',side_effect=AssertionError('credentials/network must not be reached')):
                 with self.assertRaises(SystemExit):release.publish(plan)
     def test_configure_does_not_reference_a_publication_plan(self):

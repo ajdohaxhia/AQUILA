@@ -717,9 +717,11 @@ impl Project {
         for p in &mut self.patterns {
             p.notes.retain_mut(|x| m(x.channel).map(|c| x.channel = c).is_some());
             // Only channel parameters (0 volume, 1 pan, 4 pitch, 7 switch, 8 mixer track) hold a channel; other targets
-            // stay as read. The performance data of both sides (sustain, MIDI) follows its channel too.
+            // stay as read. A performance (sustain, drawn controllers, MIDI, sequence starts) follows its channel too.
             p.controls.retain_mut(|x| {
-                !matches!(x.param(), ControlPoint::VOLUME | ControlPoint::PAN | ControlPoint::PITCH | 7 | 8 | ControlPoint::SUSTAIN | ControlPoint::MIDI_PERFORMANCE)
+                !(matches!(x.param(), ControlPoint::VOLUME | ControlPoint::PAN | ControlPoint::PITCH | 7 | 8
+                    | ControlPoint::SUSTAIN | ControlPoint::MIDI_PERFORMANCE | ControlPoint::SEQUENCE_GATE)
+                    || ControlPoint::curve_cc(x.param()))
                     || m(x.channel()).map(|c| *x = ControlPoint::new(x.position, c, x.param(), x.value)).is_some()
             });
             p.loops.retain_mut(|l| m(l.0).map(|c| l.0 = c).is_some());

@@ -672,9 +672,9 @@ impl EventList {
         self.events.borrow_mut().push(e);
     }
 
-    /// The events added since the last call (a processor's output events), oldest first.
-    pub fn take(&self) -> Vec<Event> {
-        std::mem::take(&mut *self.events.borrow_mut())
+    /// Shows the events in the list (a processor's output events), oldest first.
+    pub fn read(&self, visit: impl FnOnce(&[Event])) {
+        visit(&self.events.borrow());
     }
 }
 

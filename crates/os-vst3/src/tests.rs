@@ -892,6 +892,33 @@ mod separate {
         ]);
     }
 
+    /// The note capture (Burn MIDI to) and the notes and MIDI the engine routes come from one event list.
+    #[test]
+    fn captured_notes_and_routed_notes_arrive_together() {
+        let probe = Arc::new(Probe::default());
+        probe.output_notes.store(true, Ordering::Relaxed);
+        let (_module, mut p) = instance(&probe);
+        assert!(p.activate(48000));
+        let (mut l, mut r) = ones(64);
+        os_host::Plugin::capture_notes(&mut p, true);
+        os_engine::Instrument::process(&mut p, 48000, &mut l, &mut r);
+        let captured = |p: &mut Plugin| -> Vec<_> { os_host::Plugin::take_notes_out(p).iter().map(|n| (n.offset, n.key, n.channel, n.on)).collect() };
+        let want = [(3, 64, 3, true), (63, 64, 3, false)];
+        assert_eq!(captured(&mut p), want, "captured alone");
+        os_engine::Instrument::set_note_output(&mut p, true);
+        os_engine::Instrument::set_midi_output(&mut p, true);
+        os_engine::Instrument::process(&mut p, 48000, &mut l, &mut r);
+        assert_eq!(captured(&mut p), want, "captured while routed");
+        let (mut notes, mut midi) = (Vec::new(), Vec::new());
+        os_engine::Instrument::take_generated_notes(&mut p, &mut |e| notes.push((e.offset, e.key, e.velocity)));
+        os_engine::Instrument::take_midi_output(&mut p, &mut |e| midi.push((e.offset, e.bytes)));
+        assert_eq!(notes, [(3, 64, Some(0.5)), (63, 64, None)]);
+        assert_eq!(midi, [(3, [0x93, 64, 64]), (63, [0x83, 64, 0])]);
+        os_host::Plugin::capture_notes(&mut p, false);
+        os_engine::Instrument::process(&mut p, 48000, &mut l, &mut r);
+        assert!(captured(&mut p).is_empty(), "off drops them");
+    }
+
     #[test]
     fn restart_requests_are_handled_on_idle() {
         let probe = Arc::new(Probe::default());
@@ -1850,9 +1877,11 @@ fn notes_among_output_events() {
     for e in [on(2, 60, 0.5), other, on(6, 64, 0.0), off] {
         list.get().push(e);
     }
-    let got: Vec<_> = notes_of(&list.get().take()).map(|n| (n.offset, n.key, n.channel, n.on, n.velocity)).collect();
+    let mut got = Vec::new();
+    list.get().read(|events| got.extend(notes_of(events).map(|n| (n.offset, n.key, n.channel, n.on, n.velocity))));
     assert_eq!(got, [(2, 60, 3, true, 0.5), (6, 64, 3, false, 0.0), (9, 60, 3, false, 0.0)]);
-    assert!(list.get().take().is_empty());
+    list.get().clear();
+    list.get().read(|events| assert!(events.is_empty()));
 }
 
 /// Issue #494: a note off carries the note id of its note on, so the plug-in ends that voice (Kontakt matches releases

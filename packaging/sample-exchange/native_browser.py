@@ -153,7 +153,7 @@ def run(job, root):
 if __name__ == "__main__":
     try:
         host = psutil.Process(int(sys.argv[1]))
-        if host.pid != os.getppid() or Path(host.exe()).resolve() != Path(__file__).resolve().parents[1] / "ML Studio Development.exe":
+        if host.pid != os.getppid() or Path(host.exe()).resolve() != Path(__file__).resolve().parents[1] / "lemonstudio-development.exe":
             raise ValueError("Open Community Samples in ML Studio Development.")
         result = run(json.loads(sys.stdin.buffer.read()), Path(sys.argv[2]) / "Sample Exchange")
     except Exception as error:

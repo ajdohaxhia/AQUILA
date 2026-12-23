@@ -6,8 +6,6 @@ import hashlib, importlib.util, json, tempfile, unittest, zipfile
 from pathlib import Path
 from unittest.mock import patch
 import ftplib
-import subprocess
-import windows_signing
 
 spec=importlib.util.spec_from_file_location('release',Path(__file__).with_name('release.py'))
 r=importlib.util.module_from_spec(spec);spec.loader.exec_module(r)
@@ -38,29 +36,16 @@ class WorkflowTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);plan_path=self.fixture(root);plan=json.loads(plan_path.read_text())
             (root/'do-not-copy-private.txt').write_text('fixture not for relay')
-            import direct_transfer as transfer
-            import io
-            pc=root/'pc'
-            worker=root/'worker'/plan['scope']
-            def upload(cfg,scope):
-                self.assertEqual(scope,plan['scope'])
-                data=io.BytesIO()
-                transfer.send(pc/scope,data)
-                data.seek(0)
-                transfer.receive(worker,data)
-            def remote(*args):
-                self.assertEqual(args,('worker','publish'))
-                self.assertFalse((worker/'do-not-copy-private.txt').exists())
-                staged=json.loads((worker/'publish-plan.json').read_text())
-                self.assertEqual([e['path'] for e in staged['files']],[e['path'] for e in plan['files']])
-                for e in staged['files']:self.assertEqual(r.digest(worker/e['local']),e['sha256'])
-                (worker/'PUBLISHED.json').write_text(json.dumps(staged))
-            def proof(cfg,scope,name):
-                (pc/scope/name).write_bytes((worker/name).read_bytes())
-            with patch.object(transfer,'root',return_value=pc),patch.object(transfer.r,'version',return_value=plan['version']),patch.object(transfer.r,'git',return_value=plan['commit']),patch.object(transfer,'align'),patch.object(transfer,'upload',side_effect=upload),patch.object(transfer,'request',return_value=['worker','publish']),patch.object(r,'run',side_effect=remote),patch.object(transfer,'receipt',side_effect=proof):
-                r.relay_publish({},plan_path,plan)
-            self.assertEqual(json.loads((root/'PUBLISHED.json').read_text())['commit'],plan['commit'])
-
+            share=root/'shared';share.mkdir()
+            cfg={'mac_share':'/mounted share/Lemon Studio'}
+            def remote(cfg,action,path):
+                self.assertEqual(action,'publish')
+                relay=share/'relay'/Path(str(path)).parent.name
+                self.assertFalse((relay/'do-not-copy-private.txt').exists())
+                for e in plan['files']:self.assertEqual(r.digest(relay/e['local']),e['sha256'])
+                (relay/'PUBLISHED.json').write_text('{"verified":true}')
+            with patch.object(r,'shared_folder',return_value=share),patch.object(r,'remote_call',side_effect=remote):r.relay_publish(cfg,plan_path,plan)
+            self.assertTrue(json.loads((root/'PUBLISHED.json').read_text())['verified'])
     def test_credential_file_host_mismatch_never_connects(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/'hosting.env';p.write_text('FTP_HOST=unrelated.invalid\nFTP_USER=fixture\nFTP_PASS=fixture\n');p.chmod(0o600)
@@ -90,58 +75,12 @@ class WorkflowTests(unittest.TestCase):
         for p in ('updates/stable.json','platforms/windows.json','platforms/mac-x86_64.json','mac/../index.html','/mac/123/a','mac\\123\\a'):
             self.assertFalse(r.permitted(p,'mac-arm64'))
     def test_unix_feeds_have_isolated_scopes(self):
-        for scope,prefix in [('windows-linux','updates/ml-linux-x64'),('mac-arm64','mac/updates/ml-arm64'),('mac-x86_64','mac/updates/ml-x86_64')]:
+        for scope,prefix in [('windows-linux','updates/linux-x64'),('mac-arm64','mac/updates/arm64'),('mac-x86_64','mac/updates/x86_64')]:
             self.assertTrue(r.permitted(prefix+'/stable.json',scope))
-        self.assertTrue(r.permitted('mac/updates/ml-arm64/123/Contents/MacOS/ml-studio','mac-arm64'))
-        self.assertFalse(r.permitted('mac/updates/ml-x86_64/stable.json','mac-arm64'))
+        self.assertTrue(r.permitted('mac/updates/arm64/123/Contents/MacOS/lemonstudio','mac-arm64'))
+        self.assertFalse(r.permitted('mac/updates/x86_64/stable.json','mac-arm64'))
         self.assertFalse(r.permitted('updates/linux-x64/stable.json','mac-arm64'))
-        self.assertFalse(r.permitted('mac/updates/ml-arm64/123/Contents/../escape','mac-arm64'))
-
-    def test_windows_publication_only_accepts_branded_update_files(self):
-        for path in ('updates/windows-x64/stable.json', 'updates/windows-x64/123/ML Studio.exe',
-                     'updates/windows-x64/123/ML Studio Source.zip', 'updates/windows-x64/123/signed.json'):
-            self.assertTrue(r.permitted(path, 'windows-linux'), path)
-        for path in ('updates/stable.json', 'updates/123/lemonstudio.exe',
-                     'updates/windows-x64/123/lemonstudio.exe', 'updates/windows-x64/123/Lemon Studio Source.zip'):
-            self.assertFalse(r.permitted(path, 'windows-linux'), path)
-
-    def test_transition_files_are_scoped_to_one_release_and_platform(self):
-        import legacy_update as transition
-        for platform, root in transition.ROOTS.items():
-            scope = platform if platform.startswith('mac-') else 'windows-linux'
-            paths = [root+'/stable.json', *(f'{root}/{transition.BUILD}/{name}' for name in transition.names(platform))]
-            for path in paths:
-                self.assertTrue(r.permitted(path, scope, transition.BUILD), path)
-                self.assertFalse(r.permitted(path, scope, transition.BUILD + 1), path)
-                self.assertFalse(r.permitted(path, 'website', transition.BUILD), path)
-            self.assertFalse(r.permitted(f'{root}/{transition.BUILD}/../private', scope, transition.BUILD))
-
-    def test_feed_only_choice_applies_to_one_build(self):
-        cfg = {'windows_signing': {'feed_only_build': 123}}
-        self.assertIsNone(windows_signing.settings(cfg, 123))
-        for version in (None, 122, 124):
-            with self.assertRaises(RuntimeError):
-                windows_signing.settings(cfg, version)
-
-    def test_windows_signing_requires_a_configured_identity(self):
-        with tempfile.TemporaryDirectory() as d:
-            tool = Path(d) / 'signtool.exe'
-            tool.touch()
-            config = {'windows_signing': {'signtool': str(tool), 'timestamp_url': 'https://timestamp.invalid'}}
-            with self.assertRaisesRegex(RuntimeError, 'code-signing certificate or an Artifact Signing profile'):
-                windows_signing.settings(config)
-
-    def test_windows_signing_requires_successful_timestamped_verification(self):
-        signing = ('signtool.exe', 'https://timestamp.invalid', ['/sha1', 'A' * 40])
-        with patch.object(windows_signing.subprocess, 'run') as run:
-            run.side_effect = [None, subprocess.CalledProcessError(2, 'verify')]
-            with self.assertRaises(subprocess.CalledProcessError):
-                windows_signing.sign(signing, 'ML Studio.exe')
-            self.assertEqual(run.call_args_list[0].args[0], [
-                'signtool.exe', 'sign', '/fd', 'SHA256', '/tr', 'https://timestamp.invalid',
-                '/td', 'SHA256', '/sha1', 'A' * 40, 'ML Studio.exe',
-            ])
-            run.assert_called_with(['signtool.exe', 'verify', '/pa', '/all', '/tw', 'ML Studio.exe'], check=True)
+        self.assertFalse(r.permitted('mac/updates/arm64/123/Contents/../escape','mac-arm64'))
 
     def fixture(self,root):
         source=root/'source.zip'
@@ -151,31 +90,6 @@ class WorkflowTests(unittest.TestCase):
         entries=[{'path':rel,'local':p.name,'sha256':r.digest(p)} for rel,p in [('platforms/mac-arm64.json',manifest),('mac/123/app.dmg',dmg),('mac/123/source.zip',source)]]
         plan=root/'publish-plan.json';plan.write_text(json.dumps({'scope':'mac-arm64','version':123,'commit':'fixture','files':entries}))
         return plan
-    def test_preupload_resumes_with_verified_files_and_defers_feed(self):
-        with tempfile.TemporaryDirectory() as d:
-            root = Path(d)
-            plan = self.fixture(root)
-            ftp = FTP()
-            fail_once = [True]
-            def verify(rel, path):
-                self.assertEqual(ftp.files[rel],path.read_bytes())
-                if rel.endswith('source.zip') and fail_once:
-                    fail_once.pop()
-                    raise ConnectionError('interrupted after transfer')
-                return '"verified-by-test"'
-            from urllib.error import HTTPError
-            with patch.object(r,'connect',return_value=ftp), patch.object(r,'read_config',return_value={}), patch.object(r,'shared_folder',return_value=root/'shared'), patch.object(r,'verify_remote',side_effect=verify), patch.object(r.urllib.request,'urlopen',side_effect=HTTPError('url',304,'Unchanged',{},None)) as reused:
-                with self.assertRaises(ConnectionError):
-                    r.publish(plan,immutable_only=True)
-                self.assertFalse((root/'PUBLISHED.json').exists())
-                r.publish(plan,immutable_only=True)
-                self.assertTrue((root/'FILES-VERIFIED.json').exists())
-                self.assertNotIn('platforms/mac-arm64.json',ftp.events)
-                r.publish(plan)
-                self.assertEqual(ftp.events.count('mac/123/app.dmg'),1)
-                self.assertEqual(ftp.events[-1],'platforms/mac-arm64.json')
-                self.assertGreaterEqual(reused.call_count,3)
-
     def test_artifacts_verified_before_manifest(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);plan=self.fixture(root);ftp=FTP();verified=[]

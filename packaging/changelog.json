@@ -73,7 +73,7 @@
       "date": "2026-12-19",
       "title": "ML Studio 1.0 \u2014 LMMS import, Playlist slicing and Piano Roll editing \u00b7 public build 2026121902",
       "changes": [
-        "Open or drop LMMS .mmp and .mmpz projects. Imports include notes, sample clips, Beat/Bassline repeats and supported automation. Supported instruments map to ML Pure Player, ML Sampler and ML Trio. Review the import report before saving a native ML Studio copy.",
+        "Open or drop LMMS .mmp and .mmpz projects. Imports include notes, sample clips, Beat/Bassline repeats and supported automation. Supported instruments map to ML Pure Player, ML Sampler and ML Trio. Review the import report before saving a native AQUILA copy.",
         "Preview Playlist audio transient cuts and adjust sensitivity before applying them. Move selected slices to separate Playlist tracks while preserving their timing and Mixer routing.",
         "Choose low, mid and high frequency waveform colors in Playlist options under View.",
         "Choose custom instrument colors from the Group Piano Roll color wheel. The default instrument colors are easier to distinguish on light themes.",
@@ -98,7 +98,7 @@
         "Configure EQ, Inserts, Sends and Receives independently in the Traditional Alt 1 and Alt 2 Mixer layouts. Each layout remembers its section choices and sizes.",
         "Name and organize headings in the Simple effects menu. The chosen plug-in still goes into the selected Mixer slot.",
         "Review timing and polarity of related recordings against one Mixer track. Audition original and proposed alignment and apply selected corrections with ML Phase.",
-        "Master Assistant uses the ML Studio blue accent.",
+        "Master Assistant uses a blue accent.",
         "Name MIDI Out controller assignments and save them as reusable CC maps. A tempo-synced MIDI Out LFO sends the chosen controller through the existing port, with speed, delay and depth settings.",
         "Zoom ML Sampler's waveform around the pointer with the wheel or with supported trackpad pinch gestures on Windows and macOS.",
         "Enter an exact reference tuning such as 432 Hz on the Varispeed control. The project saves the precise value for playback and export.",
@@ -111,7 +111,7 @@
       "date": "2026-12-16",
       "title": "Lower ASIO input monitoring latency on Windows \u00b7 public build 2026121602",
       "changes": [
-        "Reduced the extra buffering used when monitoring through a native ASIO driver. ML Studio adds headroom if the device starts missing buffers.",
+        "Reduced the extra buffering used when monitoring through a native ASIO driver. AQUILA adds headroom if the device starts missing buffers.",
         "Added an optional Mix in ASIO callback switch in Settings > Audio. It processes monitored input in the driver\u2019s current buffer with Mixer routing, effects and plug-in delay compensation active. The switch is off by default."
       ]
     },
@@ -143,7 +143,7 @@
       "date": "2026-12-15",
       "title": "Drum separation, detailed snap and Playlist regions \u00b7 public build 2026121502",
       "changes": [
-        "Separate kick, snare, hi-hat, toms, ride and crash from loops or full mixes. ML Studio asks before downloading the optional 438 MB drum model and processes the audio locally.",
+        "Separate kick, snare, hi-hat, toms, ride and crash from loops or full mixes. AQUILA asks before downloading the optional 438 MB drum model and processes the audio locally.",
         "Set custom snap divisions, grid swing and relative or absolute snapping in the Playlist and Piano Roll.",
         "Turn a loop into a named Playlist region from the ruler. Move and resize regions, export the active loop, or batch export separate region mixes.",
         "Mix featured colors and typography by area in the Standard theme.",
@@ -167,7 +167,7 @@
       "changes": [
         "Added Replace recording. Record over part of an existing Playlist track, keep the audio outside the punch, and restore the previous take with one Undo.",
         "The Audio Clip Picker groups slices from the same edited recording. Expand a group to select individual tuned or warped slices.",
-        "Share portable themes and browse themes from other ML Studio users.",
+        "Export portable themes to a file and import them on another computer.",
         "Added Traditional Alt 1 and Alt 2 mixer layouts and simplified the toolbar.",
         "Fixed copied or duplicated trimmed MIDI clips so the trimmed notes stay in place."
       ]
@@ -252,15 +252,14 @@
       "changes": [
         "ML Saturator adds multiband saturation, oversampling and modulation under Effects > Distortion on Windows.",
         "Choose Vintage Chorus in ML Chorus for a softly driven, bandwidth-limited stereo chorus. Existing projects retain the Classic Chorus sound.",
-        "New projects use the .mls extension. Existing .lmn projects still open and can be saved in place.",
+        "Projects saved by ML Studio 1.0 and later (.mls) open in AQUILA. New projects keep the .lmn extension.",
         "Filter instruments and effects by category in the Plugin Picker. The Traditional Mixer stereo separation knob scales with the available space.",
         "Type Chords starts at the Piano Roll playhead and supports Space playback after committing a chord. Pattern Score shows playback and lets you choose a starting measure.",
         "Adjust controls for plug-ins without their own editor by dragging Browser values, and Alt-click to restore defaults.",
         "Choose musical beat divisions for the LFO rate in ML Sampler. Mix Assistant follows the French interface setting.",
         "Consolidate Playlist selections with hosted instruments and effects, or send an audio clip\u2019s source to ML Chop.",
         "ML Patch has a draggable effects rack and routing graph. Plug-in editor resizing runs outside the playback lock.",
-        "MIDI editing, recording lanes, Playlist clip color and Windows plug-in loading receive workflow fixes.",
-        "Optional usage reporting is available from Settings > General > Privacy and is off by default."
+        "MIDI editing, recording lanes, Playlist clip color and Windows plug-in loading receive workflow fixes."
       ]
     },
     {
@@ -279,7 +278,7 @@
       "date": "2026-12-05",
       "title": "Community editing, import and mixing improvements \u00b7 public build 2026120501",
       "changes": [
-        "Import Ableton Live Arrangement and Pro Tools sessions, review the import report, relink media and save an ML Studio copy.",
+        "Import Ableton Live Arrangement and Pro Tools sessions, review the import report, relink media and save an AQUILA copy.",
         "Use plus/minus for Playlist pattern navigation. Export multitrack MIDI from the pattern clip menu on all platforms, or drag it to another application from Windows and macOS.",
         "Edit MIDI controller lanes and bend Piano Roll pitch segments with fixed endpoints. Switch pitch tools directly and adjust per-channel playback delay in the Channel Rack.",
         "Save custom chord progressions in categorized collections. Organize commands under custom menu headings, assign more keyboard shortcuts, rename Mixer channels by double-click and list external effects beside stock effects.",
@@ -296,11 +295,10 @@
       "changes": [
         "Mixer volume, pan, and stereo separation changes reach playback more directly. Fader drags do less work during playback. Hold Ctrl or Shift for finer fader adjustment.",
         "ML Video Player supports soundtracks on clips longer than 20 minutes. Open video and Relink video filter filenames as you type.",
-        "The in-app updater shows download progress, offers retry after a failed transfer, and reuses verified files on retry. It shows the build number after a successful update.",
         "Double-click a Playlist pattern clip to open the Piano Roll near the notes you clicked. Ctrl+Enter over a Browser sample places it at the Playlist playhead.",
         "Fixed Mixer and arrangement settings being skipped when reopening a saved project with an empty Channel Rack.",
         "The optional Project hint bar shows the project name. Long hints can scroll in the toolbar.",
-        "Reset all settings restores workspace and application defaults while preserving projects, recordings, named presets, and supporter activation."
+        "Reset all settings restores workspace and application defaults while preserving projects, recordings and named presets."
       ]
     },
     {
@@ -361,7 +359,7 @@
         "ML EQ\u2019s Hard De-harsh mode detects resonances across the spectrum, with an updated response display and up to 30 dB of focus. The channel strip\u2019s resonance controls share the revised processing.",
         "On Windows, plug-in controls stay more responsive during editor gestures. ML EQ window movement and 3036 redraws during Playlist interaction also use less work.",
         "Playback uses less processing for captured Analog Console models and distributes busy Mixer work more efficiently.",
-        "The User Guide adds recording, recovery, export and troubleshooting guidance. Melli gives more direct answers to DAW questions and handles short follow-ups in context."
+        "The User Guide adds recording, recovery, export and troubleshooting guidance."
       ]
     },
     {
@@ -400,7 +398,7 @@
         "Build sections from a beat, find matching rhythms, vary the performance and choose fills, accents or band stops. Edit individual notes and velocities across multiple bars. The Styles browser filters by genre, subgenre and song part and accepts supported MIDI phrases.",
         "Song Overview shows all five players against one ruler. Use the shared Chord Chart for pitched parts, choose which players follow it, and move, copy, brush, slice or resize chords without moving the player clips. The Arrangement lane keeps song sections visible alongside harmony.",
         "Audition a draft or play along with the Playlist. Choose each player's volume, instrument and Mixer destination. Apply linked clips to move between the Playlist and Arranger, or keep the part internal for Song playback and export. Older band projects can be converted to independent players with Undo.",
-        "The bundled Arranger library plays offline. Add individual Studio instrument packs or the Core Library from Studio sounds. ML Pure Player shares the installed sounds. The catalog includes optional Versilian string articulations. Generated string parts use each articulation\u2019s recorded register. ML Drums can browse factory and installed drum sources alongside a personal sample folder.",
+        "The bundled Arranger library plays offline. Studio instrument packs already on the computer can be installed from Studio sounds, and ML Pure Player shares them. Generated string parts use each articulation\u2019s recorded register. ML Drums can browse factory and installed drum sources alongside a personal sample folder.",
         "Loop Starter puts Drums, Kick, Tops and Percussion directly into the Channel Rack as ordinary ML Sampler rows in nine electronic genres. Waveforms show trigger positions. Cycle one sample from its row, reroll all four together, or send the layers to editable Playlist audio clips. A populated pattern is preserved.",
         "Install the curated Loop Starter pack or optionally download the full 8.8 GB Freesound archive to a chosen folder. Progress, cancellation and resume are available from the Rack. Installed loops work offline, appear in the Browser and include per-recording license credits.",
         "The Mixer's Analog Console adds ML E Desk 400E, ML G Desk 400G, ML Eighty B and ML 50 Desk alongside Classic Desk. The four captured desks and their factory capture bank travel with the app. Each desk has a channel model and a separate Master summing model. New projects start with the console off.",
@@ -425,9 +423,7 @@
         "Tune to Reference matches a take's note centers to a guide while keeping its timing and vibrato. Auto Vocal opens Mix Assistant for the selected clip and vocal insert. Send chords to Piano Roll turns the chart or selected range into editable notes. Strip Silence processes eligible clips in mixed selections and explains the skipped clips.",
         "Customize the Playlist and Piano Roll toolbars independently. Controls adds scope-aware shortcut and gesture assignment, conflict review, action sequences and a searchable shortcut list. Sampler stretch pitch supports typed values and selectable increments. New bindings can jump to song, bar, track, clip and marker boundaries.",
         "Recent projects can recover unnamed sketches and startup can recover after an interrupted project open. Collaboration handles reconnecting participants more reliably. ML Video Player adds per-clip soundtrack level, and ML Audio Visualizer uses its updated product name.",
-        "The bundled Help Guide includes project walkthroughs for Arranger, Console, keyboard expression, vocal repair, sample cycling, rhythm editing and upgrades. The guide search and optional Helper use the updated reference material.",
-        "The optional Melli Helper uses the revised guide for DAW questions, keeps short follow-ups in the current workflow and supports shorter conversational replies. Existing installations can reuse the separately installed model.",
-        "Update directly inside public build 2026112502 on Windows, Linux, Intel Mac or Apple silicon Mac. Save your song, click Update, then Restart when the download finishes. ML Studio verifies the signed update and keeps your projects, installed sound libraries, profile and supporter activation. Subsequent releases use the branded update channel. Windows may show Unknown publisher when you use the standalone installer.",
+        "The bundled Help Guide includes project walkthroughs for Arranger, Console, keyboard expression, vocal repair, sample cycling, rhythm editing and upgrades. The guide search uses the updated reference material.",
         "Plugin folders on fresh installs and upgrades place ML Drums in Drums and Percussion, ML Ambient in Synths, and ML Vocals, ML Guitars and ML Drum Mix in Channel Strips. The one-time folder update preserves personal organization.",
         "Plugin Downloads has refreshed packages and verified checksums for Airwindows effects and Airwindows Consolidated, Shortcircuit XT, Full Bucket FB3 and the Blue Cat Freeware Pack on the affected platforms. Zebralette 3 and Triple Cheese now follow the redirect to u-he\u2019s official download host. Plugin Downloads and the picker load pictures on demand by plugin ID, so catalog changes keep each picture with the correct plugin."
       ]
@@ -486,22 +482,14 @@
         "One-shot Browser drops into ML Drums preserve the sample's source level and stereo balance. Layer replacement keeps the settings you already assigned to that layer.",
         "Type a time-signature numerator in Project settings, or use the Piano Roll's Time markers menu to set the current pattern's signature or the project numerator.",
         "Mix Assistant reviews its proposed processing against the song. It uses role-aware compression and EQ and can lift quieter lead vocal phrases. Drum overheads and the drum bus get gentler compression.",
-        "Fixed a Windows resize issue that could leave the Playlist and Mixer too narrow after minimizing and restoring ML Studio.",
-        "Expanded the built-in User Guide with step-by-step help for recent controls and troubleshooting. Melli uses the same updated guide, picks more specific articles for common questions, and keeps track of the editor when you ask about a missing option."
-      ]
-    },
-    {
-      "date": "2026-11-22",
-      "title": "ML Studio 1.0 Windows shortcut hotfix \u00b7 public build 2026112203",
-      "changes": [
-        "On Windows, the first launch after updating restores missing ML Studio desktop and Start menu shortcuts and repairs shortcuts that still use the old executable for their icon. Windows is notified to refresh the affected icons."
+        "Fixed a Windows resize issue that could leave the Playlist and Mixer too narrow after minimizing and restoring AQUILA.",
+        "Expanded the built-in User Guide with step-by-step help for recent controls and troubleshooting."
       ]
     },
     {
       "date": "2026-11-22",
       "title": "ML Studio 1.0 \u00b7 public build 2026112202",
       "changes": [
-        "ML Studio reaches 1.0. On Windows, the installed application runs as ML Studio.exe. The official download page hosts the installers and matching source archives.",
         "Collapse mixer sections at their separators. Right-click a separator to name the section, then use its chevron to fold and reopen the tracks below it. The collapsed strip shows how many tracks it contains.",
         "Mixer selections use an outline and keep the track number readable. Refined separator spacing and Clean Modern strip colors, with consistent upper and lower surfaces and working VU meters.",
         "Settings > Appearance groups theme controls by workspace. Search for a control, preview changes live, reset individual values, undo or redo edits, and save a theme. Open relevant controls from Mixer, Playlist, and toolbar context menus.",
@@ -546,8 +534,7 @@
         "The Playlist Video track can set up FFmpeg on first use and reuse an existing installation, including the Visualizer\u2019s FFmpeg on Windows.",
         "Windows ASIO buffer changes made in a driver\u2019s control panel now survive the driver restart.",
         "Playlist loop selections now survive saving and reopening. New instrument takes can use free lanes below the active take.",
-        "Improved recording count-in feedback, Channel Strip fader response, and pattern numbering and playback indicators in the Channel Rack.",
-        "Updated Mac download links and first-launch instructions. Both Mac packages now check the app and bundled components against the macOS 12 minimum."
+        "Improved recording count-in feedback, Channel Strip fader response, and pattern numbering and playback indicators in the Channel Rack."
       ]
     },
     {

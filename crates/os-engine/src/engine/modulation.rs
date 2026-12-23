@@ -107,7 +107,7 @@ impl Runtime {
     #[test]fn master_follower_tracks_audio_and_releases_into_linked_parameter(){
         let mut p=Project::default();
         let mut t=os_model::MixerTrack::new(1);
-        t.slots[0]=Some(os_model::SlotPlugin{name:"Probe".into(),state:vec![],midi:Default::default()});p.mixer.push(t);
+        t.slots[0]=Some(os_model::SlotPlugin{id:os_model::Id::NONE,name:"Probe".into(),state:vec![],midi:Default::default()});p.mixer.push(t);
         p.plugin_modulation.push(Plugin{owner:Owner::Effect(1,0),sources:vec![Source{kind:Kind::Follower,..Default::default()}],routes:vec![Route{source:0,parameter:3,base:0.4,amount:-0.2}],..Default::default()});
         let mut rt=Runtime::new(&p);let mut pa=ParamAuto::new(true);rt.reserve(&mut pa);
         for (peak,expected) in [(0.,0.4),(1.,0.2),(0.,0.4)] {
@@ -117,7 +117,7 @@ impl Runtime {
         }
     }
     #[test]fn later_automation_does_not_change_the_earlier_modulation_base(){
-        let mut p=Project::default();let mut t=os_model::MixerTrack::new(1);t.slots[0]=Some(os_model::SlotPlugin{name:"Probe".into(),state:vec![],midi:Default::default()});p.mixer.push(t);
+        let mut p=Project::default();let mut t=os_model::MixerTrack::new(1);t.slots[0]=Some(os_model::SlotPlugin{id:os_model::Id::NONE,name:"Probe".into(),state:vec![],midi:Default::default()});p.mixer.push(t);
         let owner=Owner::Effect(1,0);p.plugin_modulation.push(Plugin{owner,sources:vec![Source{kind:Kind::Square,..Source::default()}],routes:vec![Route{source:0,parameter:3,base:0.4,amount:0.1}],..Plugin::default()});
         let mut rt=Runtime::new(&p);let mut pa=ParamAuto::new(true);rt.reserve(&mut pa);
         // Simulates a previous unchanged 0.4 and a first changed event at frame 64.
@@ -134,9 +134,9 @@ impl Runtime {
     impl crate::Instrument for AudioProbe {fn note_on(&mut self,_:u32,_:u8,_:f32){}fn note_off(&mut self,_:u32,_:u8){}fn param(&mut self,o:u32,_:u32,v:f64){self.pending.push((o,v));}fn process(&mut self,_:u32,l:&mut[f32],r:&mut[f32]){self.render(l,r,false);}}
     impl crate::HostedEffect for AudioProbe {fn param_fx(&mut self,o:u32,_:u32,v:f64){self.pending.push((o,v));}fn process_fx(&mut self,_:u32,l:&mut[f32],r:&mut[f32]){self.render(l,r,true);}}
     fn audio_project(effect:bool)->Project{
-        let ch=os_model::Channel{index:0,kind:os_model::ChannelKind::Plugin,name:None,plugin:None,midi_out_cc_map: None, plugin_state:None,color:None,enabled:true,volume:0.78125,pan:0.,pitch_cents:0,mixer_track:1,sample_path:None,layer_children:vec![],envelopes:Default::default(),rack:Default::default(),misc:Default::default(),sound:Default::default()};
+        let ch=os_model::Channel{id:os_model::Id::NONE,lemon_icon:None,index:0,kind:os_model::ChannelKind::Plugin,name:None,plugin:None,midi_out_cc_map: None, plugin_state:None,color:None,enabled:true,volume:0.78125,pan:0.,pitch_cents:0,mixer_track:1,sample_path:None,layer_children:vec![],envelopes:Default::default(),rack:Default::default(),misc:Default::default(),sound:Default::default()};
         let mut p=Project{ppq:96,tempo:Some(120.),channels:vec![ch],patterns:vec![os_model::Pattern{number:1,..Default::default()}],mixer:(0..3).map(os_model::MixerTrack::new).collect(),..Project::default()};
-        p.mixer[1].slots[0]=Some(os_model::SlotPlugin{name:"Probe".into(),state:vec![],midi:Default::default()});
+        p.mixer[1].slots[0]=Some(os_model::SlotPlugin{id:os_model::Id::NONE,name:"Probe".into(),state:vec![],midi:Default::default()});
         p.plugin_modulation.push(Plugin{owner:if effect{Owner::Effect(1,0)}else{Owner::Channel(0)},shown:false,sources:vec![Source{beats:None,hz:10.,..Source::default()}],routes:vec![Route{source:0,parameter:0,base:0.4,amount:0.25}],..Plugin::default()});p
     }
     fn audio_render(p:&Project,effect:bool,block:usize)->(Vec<f32>,usize){
@@ -157,7 +157,7 @@ impl Runtime {
     }
     #[test]fn offset_modulation_uses_automation_as_base_and_yields_to_touch(){
         let mut p=Project::default();
-        let mut track=os_model::MixerTrack::new(1);track.slots[0]=Some(os_model::SlotPlugin{name:"Probe".into(),state:Vec::new(),midi:Default::default()});p.mixer.push(track);
+        let mut track=os_model::MixerTrack::new(1);track.slots[0]=Some(os_model::SlotPlugin{id:os_model::Id::NONE,name:"Probe".into(),state:Vec::new(),midi:Default::default()});p.mixer.push(track);
         let owner=Owner::Effect(1,0);let target=target::decode(owner.target(3));
         p.plugin_modulation.push(Plugin{owner,sources:vec![Source{kind:Kind::Square,beats:None,hz:1.,..Source::default()}],routes:vec![Route{source:0,parameter:3,base:0.4,amount:0.2}],..Plugin::default()});
         let mut rt=Runtime::new(&p);let mut pa=ParamAuto::new(false);rt.reserve(&mut pa);

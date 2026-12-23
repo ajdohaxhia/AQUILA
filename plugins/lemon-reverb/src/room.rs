@@ -84,6 +84,9 @@ const SHADE_GAIN: f32 = 0.342;
 /// Glow per wet step (of the blurred, shaded line coverage) and its blur radius in frame px.
 const GLOW_PER_WET: f32 = 0.0206;
 const GLOW_SIGMA: f32 = 8.3;
+/// The wet return's light: its strength, and its colour while the ducking holds the return down.
+const RETURN_LIGHT: f32 = 0.55;
+const AMBER: [f32; 3] = [255.0, 174.0, 71.0];
 
 fn interp(table: &[(i32, f32)], x: f32) -> f32 {
     let (first, last) = (table[0], table[table.len() - 1]);
@@ -248,7 +251,7 @@ pub struct ReturnField {
 
 impl ReturnField {
     pub fn advance(&mut self, peaks: [f32; 3], elapsed: f32) {
-        let dt = elapsed.max(0.);
+        let dt = elapsed.max(0.0);
         let old = self.level;
         for (i, peak) in peaks.into_iter().enumerate() {
             let value = if i == 2 { peak.clamp(0., 1.) } else {
@@ -279,9 +282,12 @@ impl ReturnField {
 
 /// The panel as `side` x `side` pixels `0x00RRGGBB`: the tint, the lines, the glow (screened over).
 pub fn render(l: &Look, angle: f32, side: usize) -> Vec<u32> {
-    render_field(l,angle,side,None)
+    render_field(l, angle, side, None)
 }
 
+/// `render` with the wet return's light over it (screened too): it runs from the middle of the floor outwards, stronger
+/// on the louder side, and turns amber and draws in while the ducking holds the return down. Silence leaves the panel
+/// as it is.
 pub fn render_field(l: &Look, angle: f32, side: usize, field: Option<&ReturnField>) -> Vec<u32> {
     let side = side.max(1);
     let k = side as f32 / FRAME;
@@ -338,53 +344,30 @@ pub fn render_field(l: &Look, angle: f32, side: usize, field: Option<&ReturnFiel
         top * (1.0 - ty) + bot * ty
     };
     let mut out = vec![0u32; side * side];
-    // The delay history travels across the projection of the room. A left-heavy return
-    // illuminates the left wall and a ducked return contracts toward the floor.
     let height = 0.40 + 0.32 * l.elevation.sin();
-    let inv_side = 2. / side as f32;
+    let inv_side = 2.0 / side as f32;
+    let warmth = field.map_or(0.0, |f| f.level[2].sqrt());
+    let light: [f32; 3] = std::array::from_fn(|c| LINE[c] + (AMBER[c] - LINE[c]) * warmth);
     for y in 0..side {
         for x in 0..side {
             let a = cov[y * side + x];
             let gl = glow.as_ref().map_or(0.0, |b| (l.glow * sample(b, x, y)).min(1.0));
-            if let Some(f) = field {
-                let dx = (x as f32 + 0.5) * inv_side - 1.;
+            let bloom = field.map_or(0.0, |f| {
+                let dx = (x as f32 + 0.5) * inv_side - 1.0;
                 let dy = ((y as f32 + 0.5) * inv_side - 1.08) / height;
-                let reduction = f.level[2];
-                let radius = (dx*dx + dy*dy).sqrt() / (0.99 - 0.22 * reduction);
-                let travel = (radius * 29. - f.fraction).clamp(0.,31.);
-                let pan = (0.5 + dx*0.60).clamp(0.,1.);
-                let energy = f.energy(travel,pan);
-                let front = (energy - f.energy((travel+1.).min(31.),pan)).max(0.);
-                let falloff = (1.-radius).max(0.);
-                let phase=radius*7.5 - f.wave_phase;
-                let ridge=(1.-2.*(phase-phase.round()).abs()).powi(5);
-                let bloom = falloff * (energy * (0.30 + 0.78*ridge) + 1.9*front);
-                let tail = f.level[0] + (f.level[1]-f.level[0])*pan;
-                let wire = (0.24+0.56*tail)*a + gl*(0.13+0.54*tail);
-                let warmth = reduction.sqrt();
-                // Keep the live colours saturated as the return moves from cool to amber.
-                let cool = [42., 214., 255.];
-                let middle = [82., 246., 185.];
-                let warm = [255., 174., 71.];
-                let (from,to,mix) = if warmth<0.45 {(cool,middle,warmth/0.45)}
-                    else {(middle,warm,(warmth-0.45)/0.55)};
-                let crest: [f32;3] = std::array::from_fn(|c| from[c]+(to[c]-from[c])*mix);
-                let shade = (1.-0.42*(dx*dx+dy*dy*0.27)).clamp(0.35,1.);
-                let base = [9.,19.,31.];
-                let mut pixel = 0;
-                for c in 0..3 {
-                    let bg=(base[c]+l.tint[c]*0.09)*shade;
-                    let edge = [95.,151.,183.][c] + [85.,-12.,-65.][c]*warmth;
-                    let v=bg+wire*(edge-bg)+crest[c]*bloom;
-                    pixel=(pixel<<8) | v.round().clamp(0.,255.) as u32;
-                }
-                out[y*side+x]=pixel;
-                continue;
-            }
+                let radius = (dx * dx + dy * dy).sqrt() / (0.99 - 0.22 * f.level[2]);
+                let travel = (radius * 29.0 - f.fraction).clamp(0.0, 31.0);
+                let pan = (0.5 + dx * 0.6).clamp(0.0, 1.0);
+                let energy = f.energy(travel, pan);
+                let front = (energy - f.energy((travel + 1.0).min(31.0), pan)).max(0.0);
+                let phase = radius * 7.5 - f.wave_phase;
+                let ridge = (1.0 - 2.0 * (phase - phase.round()).abs()).powi(5);
+                ((1.0 - radius).max(0.0) * (energy * (0.3 + 0.78 * ridge) + 1.9 * front) * RETURN_LIGHT).min(1.0)
+            });
             let mut px = 0u32;
             for c in 0..3 {
                 let base = l.tint[c] + (LINE[c] - l.tint[c]) * a;
-                let v = 255.0 - (255.0 - base) * (1.0 - gl);
+                let v = 255.0 - (255.0 - base) * (1.0 - gl) * (1.0 - light[c] / 255.0 * bloom);
                 px = (px << 8) | v.round().clamp(0.0, 255.0) as u32;
             }
             out[y * side + x] = px;

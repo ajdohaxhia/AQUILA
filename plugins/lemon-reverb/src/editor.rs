@@ -220,7 +220,10 @@ impl Logic {
             hint: String::new(),
             copied: None,
             hosted: false,
-            opened: Instant::now(), last_frame: Instant::now(), field: Default::default(), still: None,
+            opened: Instant::now(),
+            last_frame: Instant::now(),
+            field: Default::default(),
+            still: None,
             notch: None,
         };
         l.sync_tempo_text();
@@ -239,21 +242,14 @@ impl Logic {
         match id {
             "duck" => "Ducking".into(),
             "duck_amount" => "Duck amount".into(),
-            "lcut" => "LowCut".into(),
-            "hcut" => "HighCut".into(),
-            "size" => "Size".into(),
-            "dec" => "Decay".into(),
-            "bass" => "BassMult".into(),
-            "cross" => "BassFreq".into(),
-            "speed" => "Rate".into(),
-            "mod" => "Depth".into(),
             hall_params::MODE => "Mode".into(),
             hall_params::COLOR => "Color".into(),
             params::TEMPO_ID => params::TEMPO_NAME.into(),
             params::MID_SIDE_ID => params::MID_SIDE_NAME.into(),
-            _ => params::index(id).map(|k| DEFS[k].name)
-                .or_else(|| hall_params::CONTROLS.iter().find(|control| control.id == id).map(|control| control.name))
-                .unwrap_or(id).to_string(),
+            _ => match hall_params::CONTROLS.iter().find(|control| control.id == id) {
+                Some(control) => control.label(),
+                None => params::index(id).map_or(id, |k| DEFS[k].name).to_string(),
+            },
         }
     }
 
@@ -431,13 +427,7 @@ impl Logic {
                 let mut m = MenuDef::new(MenuStyle::Context);
                 m.head("ML Reverb", Cmd::None);
                 m.add(MenuItem::item(&format!("Version {}", env!("CARGO_PKG_VERSION"))).enabled(false), Cmd::None);
-<<<<<<< HEAD
-                m.add(MenuItem::item("AQUILA's recreation of Fruity Reeverb 2").enabled(false), Cmd::None);
-||||||| 1e1823b5
-                m.add(MenuItem::item("ML Studio's recreation of Fruity Reeverb 2").enabled(false), Cmd::None);
-=======
                 m.add(MenuItem::item("Concert Hall and legacy Plate").enabled(false), Cmd::None);
->>>>>>> ml-new
                 m
             }
         }
@@ -1080,7 +1070,7 @@ mod tests {
         }
         l.up(Btn::Left);
         assert_eq!(l.params.v(ROOM), 70);
-        assert_eq!(l.hint, "Size: 70");
+        assert_eq!(l.hint, "Room size: 70");
         l.wheel(x, y, 1.0, Mods::default());
         assert_eq!(l.vals.plain("size"), 71.0);
         l.down(x, y, Btn::Left, Mods { alt: true, ..Mods::default() }, false);
@@ -1128,11 +1118,11 @@ mod tests {
     fn hints_read_the_original_texts() {
         let mut l = logic();
         for (t, want) in [
-            (Target::Knob("lcut".into()), "LowCut: 75Hz"),
-            (Target::Knob("hcut".into()), "HighCut: 4.0kHz"),
-            (Target::Knob("dec".into()), "Decay: 1.5sec"),
+            (Target::Knob("lcut".into()), "Low cut: 75Hz"),
+            (Target::Knob("hcut".into()), "High cut: 4.0kHz"),
+            (Target::Knob("dec".into()), "Decay time: 1.5sec"),
             (Target::Knob("sep".into()), "Stereo separation: Original"),
-            (Target::Knob("speed".into()), "Rate: 33%"),
+            (Target::Knob("speed".into()), "Mod Speed: 33%"),
             (Target::Fader("er".into()), "Early reflection level: 100%"),
             (Target::Room, "Room size 50, 28 sides\tdiffusion 100"),
         ] {
@@ -1302,5 +1292,16 @@ mod tests {
         }
         l.vals.edit(params::MID_SIDE_ID, 1.0);
         save(&mut l, "reverb_small_triangle", 1.0);
+        // The Concert Hall with a loud return that is being held down.
+        let mut l = logic();
+        l.vals.edit_plain(hall_params::MODE, 1.0);
+        l.vals.edit_plain("duck", 1.0);
+        for peaks in [[0.5, 0.3, 0.0], [0.4, 0.3, 0.2], [0.3, 0.3, 0.3]] {
+            for (m, v) in l.shared.levels.iter().zip(peaks) {
+                m.store(f32::to_bits(v), Ordering::Relaxed);
+            }
+            l.last_frame = Instant::now() - std::time::Duration::from_millis(160);
+            save(&mut l, "reverb_hall", 2.0);
+        }
     }
 }

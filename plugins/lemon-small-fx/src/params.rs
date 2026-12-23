@@ -179,22 +179,17 @@ pub fn normalized(spec: &Spec, b: Vec<u8>) -> Vec<u8> {
 /// Setting `k`'s stored value.
 pub fn setting(spec: &Spec, b: &[u8], k: usize) -> i32 {
     if k >= spec.legacy_settings() {
-        return studio_options(spec, b).map_or(spec.settings[k].start, |opts| field(opts, k - spec.legacy_settings()));
+        // An option added after the state was saved is not in its tail: the start value.
+        let offset = k - spec.legacy_settings();
+        return studio_options(spec, b)
+            .filter(|opts| offset < opts.len() / 4)
+            .map_or(spec.settings[k].start, |opts| field(opts, offset));
     }
     let i = int_of(spec, k);
     match byte_of(i) {
         Some(n) => b.get(byte_at(spec, b, n)).map_or(0, |x| i32::from(x & 1)),
         None => base(spec, b).map_or(0, |o| int_at(b, o + 4 * i)),
     }
-<<<<<<< HEAD
-||||||| 1e1823b5
-    studio_options(spec, b).map_or(spec.settings[k].start, |opts| field(opts, k - spec.legacy_settings()))
-=======
-    let offset = k - spec.legacy_settings();
-    studio_options(spec, b)
-        .filter(|opts| offset < opts.len() / 4)
-        .map_or(spec.settings[k].start, |opts| field(opts, offset))
->>>>>>> ml-new
 }
 
 /// Writes setting `k` (a [`BYTE`] setting only where the state has its byte; the other bits of it are kept).
