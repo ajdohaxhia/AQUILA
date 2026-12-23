@@ -2045,7 +2045,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
-<<<<<<< HEAD
 name = "http"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2062,8 +2061,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 
 [[package]]
-||||||| 1e1823b5
-=======
 name = "hybrid-array"
 version = "0.4.15"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2073,7 +2070,6 @@ dependencies = [
 ]
 
 [[package]]
->>>>>>> ml-new
 name = "iana-time-zone"
 version = "0.1.65"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3105,7 +3101,7 @@ dependencies = [
 name = "ml-drums"
 version = "0.5.3"
 dependencies = [
- "base64",
+ "base64 0.22.1",
  "crossbeam-channel",
  "ml-pure-player",
  "nih_plug",
@@ -3240,7 +3236,7 @@ dependencies = [
 name = "ml-pure-player"
 version = "0.0.1"
 dependencies = [
- "base64",
+ "base64 0.22.1",
  "cc",
  "flate2",
  "lemon-small-fx",
@@ -3258,7 +3254,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tempfile",
- "ureq",
+ "ureq 2.12.1",
  "zip",
 ]
 
@@ -3302,7 +3298,17 @@ dependencies = [
 ]
 
 [[package]]
-<<<<<<< HEAD
+name = "ml-spacer"
+version = "0.0.1"
+dependencies = [
+ "lemon-small-fx",
+ "nih_plug",
+ "os-plugkit",
+ "os-ui",
+ "realfft",
+]
+
+[[package]]
 name = "ml-spectral-duck"
 version = "0.0.1"
 dependencies = [
@@ -3315,20 +3321,6 @@ dependencies = [
 ]
 
 [[package]]
-||||||| 1e1823b5
-=======
-name = "ml-spacer"
-version = "0.0.1"
-dependencies = [
- "lemon-small-fx",
- "nih_plug",
- "os-plugkit",
- "os-ui",
- "realfft",
-]
-
-[[package]]
->>>>>>> ml-new
 name = "ml-split"
 version = "0.0.1"
 dependencies = [
@@ -4042,15 +4034,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
-<<<<<<< HEAD
-name = "openssl-probe"
-version = "0.2.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
-
-[[package]]
-||||||| 1e1823b5
-=======
 name = "open"
 version = "5.4.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4061,7 +4044,12 @@ dependencies = [
 ]
 
 [[package]]
->>>>>>> ml-new
+name = "openssl-probe"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
+
+[[package]]
 name = "orbclient"
 version = "0.3.55"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4083,20 +4071,14 @@ dependencies = [
 
 [[package]]
 name = "os-app"
-version = "1.0.0"
+version = "0.0.1"
 dependencies = [
  "arboard",
  "ashpd",
  "asio-sys",
-<<<<<<< HEAD
- "base64 0.22.1",
-||||||| 1e1823b5
- "base64",
-=======
  "async-channel",
  "async-io",
- "base64",
->>>>>>> ml-new
+ "base64 0.22.1",
  "block2 0.6.2",
  "cc",
  "chrono",
@@ -4158,13 +4140,9 @@ dependencies = [
  "ml-plasma",
  "ml-pure-player",
  "ml-reference",
-<<<<<<< HEAD
- "ml-spectral-duck",
-||||||| 1e1823b5
-=======
  "ml-riser",
  "ml-spacer",
->>>>>>> ml-new
+ "ml-spectral-duck",
  "ml-split",
  "ml-time-shaper",
  "ml-tuner",
@@ -4204,14 +4182,8 @@ dependencies = [
  "same-file",
  "serde",
  "serde_json",
-<<<<<<< HEAD
- "sha2",
- "smith",
-||||||| 1e1823b5
- "sha2",
-=======
  "sha2 0.10.9",
->>>>>>> ml-new
+ "smith",
  "softbuffer",
  "tar",
  "tempfile",
@@ -4479,7 +4451,7 @@ dependencies = [
  "pulseaudio",
  "serde",
  "serde_json",
- "sha2",
+ "sha2 0.10.9",
  "smith",
  "tesla",
  "vorbis_rs",
@@ -5662,30 +5634,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a7edef6a96b696d4e0cab5ee9ebb7ca155ed95f30a6b45bbb8b97d2727f02424"
 dependencies = [
  "lazy_static",
-<<<<<<< HEAD
- "symphonia-bundle-flac",
- "symphonia-bundle-mp3",
- "symphonia-codec-aac",
- "symphonia-codec-adpcm",
- "symphonia-codec-alac",
- "symphonia-codec-pcm",
- "symphonia-codec-vorbis",
- "symphonia-core",
- "symphonia-format-isomp4",
- "symphonia-format-ogg",
- "symphonia-format-riff",
- "symphonia-metadata",
-||||||| 1e1823b5
- "symphonia-bundle-flac",
- "symphonia-bundle-mp3",
- "symphonia-codec-adpcm",
- "symphonia-codec-pcm",
- "symphonia-codec-vorbis",
- "symphonia-core",
- "symphonia-format-ogg",
- "symphonia-format-riff",
- "symphonia-metadata",
-=======
  "symphonia-bundle-flac 0.6.1",
  "symphonia-bundle-mp3 0.6.1",
  "symphonia-codec-aac",
@@ -5710,7 +5658,6 @@ dependencies = [
  "symphonia-core 0.5.5",
  "symphonia-metadata 0.5.5",
  "symphonia-utils-xiph",
->>>>>>> ml-new
 ]
 
 [[package]]
@@ -5771,18 +5718,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "symphonia-codec-aac"
-version = "0.6.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f5bf8e39552d34a3c4c98333370e62f48c92456d2e814f273b5c3ad7c4a5f45c"
-dependencies = [
- "lazy_static",
- "log",
- "symphonia-common",
- "symphonia-core",
-]
-
-[[package]]
 name = "symphonia-codec-adpcm"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5811,17 +5746,6 @@ checksum = "4e89d716c01541ad3ebe7c91ce4c8d38a7cf266a3f7b2f090b108fb0cb031d95"
 dependencies = [
  "log",
  "symphonia-core 0.5.5",
-]
-
-[[package]]
-name = "symphonia-codec-alac"
-version = "0.6.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "920a78f96f3cf62932d0c497959c0cc2100ef36b03c7ca1417b260f432a482d8"
-dependencies = [
- "log",
- "symphonia-common",
- "symphonia-core",
 ]
 
 [[package]]
@@ -5905,21 +5829,6 @@ dependencies = [
 ]
 
 [[package]]
-<<<<<<< HEAD
-name = "symphonia-format-isomp4"
-version = "0.6.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0e681a70e1870d34e02abf1dbc51e4267c3f1827801474e8870be8c689fc4dc3"
-dependencies = [
- "log",
- "symphonia-common",
- "symphonia-core",
- "symphonia-metadata",
-]
-
-[[package]]
-||||||| 1e1823b5
-=======
 name = "symphonia-format-isomp4"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5957,7 +5866,6 @@ dependencies = [
 ]
 
 [[package]]
->>>>>>> ml-new
 name = "symphonia-format-ogg"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6427,7 +6335,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "sha2",
+ "sha2 0.10.9",
  "ureq 3.5.2",
  "windows-sys 0.61.2",
 ]

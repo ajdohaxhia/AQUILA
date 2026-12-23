@@ -1,22 +1,10 @@
 [package]
 name = "os-app"
 description = "AQUILA: the application"
-version = "1.0.0"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
 
-<<<<<<< HEAD
-||||||| 1e1823b5
-[[bin]]
-name = "lemonstudio"
-path = "src/main.rs"
-
-=======
-[[bin]]
-name = "ml-studio"
-path = "src/main.rs"
-
->>>>>>> ml-new
 [features]
 rt-audit = ["os-dsp/rt-audit"]
 default = ["master-assistant"]
