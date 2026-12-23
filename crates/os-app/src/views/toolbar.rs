@@ -10,7 +10,7 @@ use std::ops::Range;
 
 use crate::workspace_visibility::{shown, WINDOW_BUTTONS};
 
-use os_ui::{Color,Font, Rect};
+use os_ui::{tabler::TablerIcon, Color, Font, Rect};
 
 use super::{menus, sunken, tool_button, FrameInfo};
 use crate::app::{Action, Live, State, Ui, Win};
@@ -33,15 +33,14 @@ pub(super) fn window_shortcut_open(s: &State, action: &Action) -> bool {
     }
 }
 
-/// The Studio rack's compact corners and flat faces, using the active toolbar palette.
-const STUDIO_RADIUS: f32 = 4.0;
+/// The Studio toolbar's corners.
+const STUDIO_RADIUS: f32 = 6.0;
 
 fn studio_tile(ui: &mut Ui, rect: Rect, face: Color) {
     if rect.w <= 2.0 || rect.h <= 2.0 {
         return;
     }
-    ui.c.fill_rrect(rect, STUDIO_RADIUS, face);
-    ui.c.stroke_rrect(rect, STUDIO_RADIUS, 1.0, face.mix(ui.t.glyph, 0.17));
+    os_ui::kit::lemon::raised_face(ui.c, rect, STUDIO_RADIUS.min(rect.h / 2.0), face);
 }
 
 /// Where the panels of a band `width` px wide must end to show, when all of them need `full` (`toolbar::natural_width`;
@@ -206,13 +205,22 @@ pub(crate) fn refresh_layout(s: &mut State) {
 pub(crate) fn wrap(mut layout: crate::toolbar::Layout, width: f32, actions: f32) -> crate::toolbar::Layout {
     let mut rows = Vec::new();
     for original in layout.rows {
-        let mut row = Vec::new();
+        let mut row: Vec<Panel> = Vec::new();
         let mut used = 0.0;
         for panel in original {
             let available = if rows.is_empty() { width - actions } else { width };
             if used + panel.width() > available && (!row.is_empty() || rows.is_empty()) {
-                rows.push(std::mem::take(&mut row));
-                used = 0.0;
+                // A row breaks where a flexible space already parts it, so its groups stay whole.
+                let tail = match row.iter().rposition(|p| *p == Panel::Flex) {
+                    Some(at) if at > 0 => {
+                        let tail = row.split_off(at + 1);
+                        if row.iter().filter(|p| **p == Panel::Flex).count() == 1 { row.pop(); }
+                        tail
+                    }
+                    _ => Vec::new(),
+                };
+                rows.push(std::mem::replace(&mut row, tail));
+                used = row.iter().map(|p| p.width()).sum();
             }
             used += panel.width();
             row.push(panel);
@@ -256,7 +264,7 @@ impl ActionSizes {
             ai: if ai_active || shown("visible_ai") { 119.0 } else { 0.0 },
             update: button(canvas, "visible_update", font, "Update"),
             tesla: if shown("visible_tesla") && crate::settings_file::flag("toolbar_tesla", false) { 30.0 } else { 0.0 },
-            donate: button(canvas, "visible_donate", font, "Donate"),
+            donate: if vintage { button(canvas, "visible_donate", font, "Donate") } else if shown("visible_donate") { 33.0 } else { 0.0 },
             feedback: button(canvas, "visible_feedback", Font::new(11), "Report a bug"),
             hint: if hint && shown("visible_hint") { Panel::Hint.width() + 6.0 } else { 0.0 },
             scope: if vintage && shown("visible_vintage_scope") { 145.0 } else { 0.0 },
@@ -438,11 +446,15 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
             x += sizes.update;
         }
         if sizes.donate > 0.0 {
-            let r = Rect::new(x, 8.0, sizes.donate - 6.0, 24.0);
-            let hover = ui.hit(r, Action::Donate, "Donate through Michael Lane's PayPal.me page");
-            if studio { studio_tile(ui, r, if hover { t.button_hi } else { t.sunken }); }
-            else { ui.c.fill_rrect(r, 3.0, t.sunken); }
-            ui.c.text_clip(action_font, r.x + 6.0, r.y + 5.0, r.w - 12.0, t.text, "Donate");
+            const DONATE: &str = "Donate through Michael Lane's PayPal.me page";
+            if s.vintage_2005 {
+                let r = Rect::new(x, 8.0, sizes.donate - 6.0, 24.0);
+                ui.hit(r, Action::Donate, DONATE);
+                ui.c.fill_rrect(r, 3.0, t.sunken);
+                ui.c.text_clip(action_font, r.x + 6.0, r.y + 5.0, r.w - 12.0, t.text, "Donate");
+            } else {
+                quiet_button(ui, Rect::new(x, 4.0, 30.0, 33.0), &HEART, None, Action::Donate, DONATE.into());
+            }
             x += sizes.donate;
         }
         if legacy_vintage(s) && sizes.feedback > 0.0 {
@@ -564,18 +576,54 @@ fn action_panel(ui: &mut Ui, c: &Ctx, p: Panel) {
         }
         return;
     }
-    let (action,label,hint) = match p {
-        Panel::Ai => (Action::Ai,"AI assistant",if s.ai.enabled {"Manage or disconnect the AI assistant".to_string()} else {"Connect an AI assistant".into()}),
-        Panel::Update => {let (label,hint)=crate::updates::display(); (Action::Updates,label,if hint.is_empty(){"Check for updates".into()}else{hint})},
-        Panel::Feedback => (Action::ReportBug,"Report a bug","Report a bug on GitHub".into()),
+    let (action,icon,lamp,hint) = match p {
+        Panel::Ai => (Action::Ai,&SPARKLES,s.ai.enabled.then_some(t.accent),if s.ai.enabled {"AI assistant: manage or disconnect"} else {"AI assistant: connect one"}.to_string()),
+        Panel::Update => {
+            let (label,hint)=crate::updates::display();
+            let lamp=match label {"Restart"=>Some(t.accent),"Retry"=>Some(t.meter_high),_=>None};
+            (Action::Updates,&UPDATE,lamp,if hint.is_empty(){"Check for updates".into()}else{hint})
+        },
+        Panel::Feedback => (Action::ReportBug,&BUG,None,"Report a bug on GitHub".into()),
         _ => return,
     };
-    let hover=ui.hit(r,action,hint);
-    let face=if p==Panel::Feedback {t.accent} else if hover {t.button_hi} else {t.sunken};
-    if super::lemon(ui) {studio_tile(ui,r,face);} else {ui.c.fill_rrect(r,3.,face);}
-    let ink=if p==Panel::Feedback {t.sunken}else{t.text};
-    ui.c.text_clip(Font::new(12),r.x+6.,r.y+5.,r.w-12.,ink,label);
-    if p==Panel::Ai && s.ai.enabled {ui.c.fill_circle(r.right()-4.,r.y+4.,2.,t.accent);}
+    quiet_button(ui,Rect::new(r.x-1.5,r.y-4.,30.,33.),icon,lamp,action,hint);
+}
+
+// The occasional commands' icons, on Tabler's 24-unit grid.
+const SPARKLES: TablerIcon = TablerIcon { filled: false, d: "M 10 5 C 10.8 9.6 12.4 11.2 17 12 C 12.4 12.8 10.8 14.4 10 19 C 9.2 14.4 7.6 12.8 3 12 C 7.6 11.2 9.2 9.6 10 5 Z M 18.5 3 L 18.5 7 M 16.5 5 L 20.5 5 M 18.5 17 L 18.5 21 M 16.5 19 L 20.5 19" };
+const UPDATE: TablerIcon = TablerIcon { filled: false, d: "M 20 11 C 19.4 6.9 16 4 12 4 C 8.7 4 5.8 6 4.6 9 M 4 4.5 L 4 9 L 8.5 9 M 4 13 C 4.6 17.1 8 20 12 20 C 15.3 20 18.2 18 19.4 15 M 20 19.5 L 20 15 L 15.5 15" };
+const BUG: TablerIcon = TablerIcon { filled: false, d: "M 9 9 L 9 8 C 9 6.3 10.3 5 12 5 C 13.7 5 15 6.3 15 8 L 15 9 M 8 9 L 16 9 C 16.6 10 17 11.5 17 13 L 17 14 C 17 16.8 14.8 19 12 19 C 9.2 19 7 16.8 7 14 L 7 13 C 7 11.5 7.4 10 8 9 Z M 3 13 L 7 13 M 17 13 L 21 13 M 12 19 L 12 14 M 4 19 L 7.4 17 M 20 19 L 16.6 17 M 4 7 L 7.8 9.4 M 20 7 L 16.2 9.4" };
+const HEART: TablerIcon = TablerIcon { filled: false, d: "M 12 20 L 4.5 12.6 C 2.5 10.6 2.5 7.5 4.5 5.6 C 6.5 3.7 9.8 3.9 11.6 6 L 12 6.5 L 12.4 6 C 14.2 3.9 17.5 3.7 19.5 5.6 C 21.5 7.5 21.5 10.6 19.5 12.6 Z" };
+
+/// A command that is seldom needed: a dim icon that lights under the pointer, with a small lamp when it has news.
+fn quiet_button(ui: &mut Ui, r: Rect, icon: &TablerIcon, lamp: Option<Color>, action: Action, hint: String) {
+    let hover = ui.hit(r, action, hint);
+    let t = ui.t;
+    if hover && super::lemon(ui) {
+        studio_tile(ui, r.inset(1.0), t.button_hi);
+    } else if hover {
+        super::button_face(ui, r, super::Look::Hover);
+    }
+    let place = Rect::new(r.cx() - 9.0, r.cy() - 9.0, 18.0, 18.0);
+    ui.c.icon_stroke(icon, place, if hover { t.glyph } else { t.text_dim }, 1.7);
+    if let Some(lamp) = lamp {
+        ui.c.fill_circle(r.right() - 7.0, r.y + 8.0, 3.0, lamp);
+    }
+}
+
+/// A Studio toolbar button that lights in its own signal colour; the other skins' button otherwise.
+fn signal_button(ui: &mut Ui, r: Rect, icon: Icon, on: bool, signal: Color, action: Action, hint: &'static str) {
+    if !super::lemon(ui) || !on {
+        return tool_button(ui, r, icon, on, action, hint);
+    }
+    let hover = ui.hit(r, action, hint);
+    let face = if hover { signal.shade(0.1) } else { signal };
+    if ui.flat {
+        icons::draw(ui.c, icon, Rect::new(r.x + 5.0, r.y + 6.5, 20.0, 20.0), face.shade(0.15));
+        return;
+    }
+    os_ui::kit::lemon::raised_face(ui.c, r.inset(1.0), ui.t.style.radius, face);
+    icons::draw(ui.c, icon, Rect::new(r.x + 5.0, r.y + 6.5, 20.0, 20.0), os_ui::kit::lemon::ink_on(face));
 }
 
 /// Caption buttons.
@@ -662,7 +710,7 @@ fn hint_content(ui: &mut Ui, s: &State, f: &FrameInfo, hp: Rect) {
     if midi {
         let bounds = Rect::new(hp.right() - 27.0, hp.y + 2.0, 24.0, hp.h - 4.0);
         let level = s.midi_activity.input();
-        let light = Color::rgb(0x84d2ff);
+        let light = t.brand_lit(os_theme::design::lemon::HIGHLIGHT);
         let cx = bounds.cx();
         let cy = bounds.cy() - 5.0;
         ui.live(crate::app::Live::MidiHint, bounds);
@@ -698,6 +746,10 @@ fn hint_content(ui: &mut Ui, s: &State, f: &FrameInfo, hp: Rect) {
 fn transport(ui: &mut Ui, c: &Ctx) {
     if c.s.vintage_2005 && !c.preview && !c.s.bar.editing && super::vintage_toolbar::transport_available() {
         super::vintage_toolbar::transport(ui, c.s, c.f, c.a.x(379.0), c.a.y(0.0));
+        return;
+    }
+    if super::lemon(ui) && !c.s.vintage_2005 {
+        studio_transport(ui, c);
         return;
     }
     let (t, a, s, f) = (ui.t, c.a, c.s, c.f);
@@ -830,6 +882,93 @@ fn transport(ui: &mut Ui, c: &Ctx) {
     tempo_readout(ui, s, tb, f.tempo, digits, c.preview);
 }
 
+/// The Studio skin's transport: one row of keys, green while playing and red while recording, then the tempo at the
+/// start of the display.
+fn studio_transport(ui: &mut Ui, c: &Ctx) {
+    use os_theme::design::lemon as brand;
+    let (t, a, s, f) = (ui.t, c.a, c.s, c.f);
+    let radius = t.style.radius;
+    let keys = a.span(383.0, 513.0, 4.0, 37.0);
+    os_ui::kit::lemon::raised_face(ui.c, keys, radius, t.button.mix(t.toolbar, 0.35));
+    let (pat, song) = (a.span(384.0, 418.0, 5.0, 20.5), a.span(384.0, 418.0, 20.5, 36.0));
+    ui.hit(pat, Action::PatSong(false), "Pattern mode: play the current pattern");
+    ui.hit(song, Action::PatSong(true), "Song mode: play the playlist");
+    let font = (8..=11).rev().map(|size| Font::new(size).bold())
+        .find(|&font| ui.c.text_width(font, "SONG") <= song.w - 6.0)
+        .unwrap_or(Font::new(8));
+    for (r, label, active) in [(pat, "PAT", !s.song_mode), (song, "SONG", s.song_mode)] {
+        if active {
+            ui.c.fill_rrect(r.inset(1.5), radius - 2.0, t.pill);
+        }
+        ui.c.text_center(font, r, if active { t.pill_text } else { t.text_dim }, label);
+    }
+    let playing = f.playing && !f.paused;
+    let dot = crate::high_visibility::record_dot(t, crate::high_visibility::on());
+    let record_hint = crate::record::hint();
+    let live = if crate::high_visibility::on() { dot } else { brand::RECORD };
+    for (x0, x1, icon, lit, signal, action, hint) in [
+        (418.0, 449.0, Icon::Play, playing, brand::PLAY, Action::Play, "Play / pause (Space plays / stops)"),
+        (449.0, 481.0, Icon::Stop, false, t.button_hi, Action::Stop, "Stop (Space)"),
+        (481.0, 513.0, Icon::Record, s.rec.armed, live, Action::Record, record_hint.as_str()),
+    ] {
+        let r = a.span(x0, x1, 4.0, 37.0);
+        let hover = ui.hit(r, action.clone(), hint.to_owned());
+        let down = ui.down(r, &action);
+        ui.c.fill_rect(Rect::new(r.x, r.y + 7.0, 1.0, r.h - 14.0), t.toolbar_line.with_alpha(150));
+        let face = if lit { Some(if hover { signal.shade(0.1) } else { signal }) }
+            else if down { Some(t.button_hi) }
+            else if hover { Some(t.button_hi.with_alpha(130)) }
+            else { None };
+        if let Some(face) = face {
+            ui.c.fill_rrect(Rect::span(r.x + 2.0, r.right() - 1.0, r.y + 1.5, r.bottom() - 1.5), radius - 1.0, face);
+        }
+        let ink = if lit { os_ui::kit::lemon::ink_on(signal) } else { t.glyph };
+        let g = Rect::new(r.cx() - 7.0, r.cy() - 7.5, 15.0, 15.0);
+        if icon == Icon::Record {
+            if ui.c.icon_pack() == 0 {
+                ui.c.fill_circle(r.cx() + 0.5, r.cy(), 5.8, if lit { ink } else { dot });
+            } else {
+                icons::draw(ui.c, icon, g, if lit { ink } else { dot });
+            }
+        } else if icon == Icon::Play && s.rec.waiting {
+            // Waiting for input (spec: ui/recording.md §3): three dots.
+            for k in [-1.0, 0.0, 1.0] {
+                ui.c.fill_circle(g.cx() + k * 5.0, g.cy(), 1.6, ink);
+            }
+        } else {
+            let glyph = if icon == Icon::Play && lit { Icon::Pause } else { icon };
+            draw_transport_icon(ui.c, glyph, g, ink);
+        }
+    }
+    let joined = display_layout(s).one_display() && !s.bar.editing && !c.preview;
+    let tempo = a.span(517.0, if joined { 575.0 } else { 573.0 }, 4.0, 37.0);
+    ui.hit(tempo, Action::Tempo, "Tempo (drag up/down: the whole number, or the decimal place the drag starts on)");
+    display_face(ui, tempo, false, joined);
+    tempo_readout(ui, s, tempo, f.tempo, display_ink(t), c.preview);
+}
+
+/// The display's digits: nearly white on a dark face, the text's ink on a light one.
+fn display_ink(t: &os_theme::Palette) -> Color {
+    if t.time_panel.hsl().2 > 0.5 { t.text } else { t.glyph.mix(Color::rgb(0xffffff), 0.6) }
+}
+
+/// The dark face behind the tempo and the time. A side that another part of the display continues has no corners and
+/// no edge there, only a hairline between the two.
+fn display_face(ui: &mut Ui, r: Rect, from_left: bool, to_right: bool) {
+    let t = ui.t;
+    let radius = t.style.radius;
+    let whole = Rect::span(r.x - if from_left { 20.0 } else { 0.0 }, r.right() + if to_right { 20.0 } else { 0.0 }, r.y, r.bottom());
+    ui.c.push_clip(r);
+    os_ui::kit::lemon::outlined(ui.c, whole, radius, t.time_panel.mix(t.glyph, 0.13), t.time_panel);
+    // A pane of glass: a shadow under its upper edge, light rising from its foot.
+    let glass = whole.inset(1.0);
+    ui.c.fill_rect_gradient(glass, t.time_panel.shade(-0.30), t.time_panel.mix(t.glyph, 0.10), (radius - 1.0).max(0.0));
+    if from_left {
+        ui.c.fill_rect(Rect::new(r.x, r.y + 8.0, 1.0, r.h - 16.0), t.glyph.with_alpha(38));
+    }
+    ui.c.pop_clip();
+}
+
 /// Use grayscale coverage for the small, solid default glyphs so their edges stay the color of the ink.
 fn draw_transport_icon(canvas: &mut os_ui::Canvas, icon: Icon, bounds: Rect, ink: Color) {
     if canvas.icon_pack() != 0 || canvas.icon_override(icon as usize) != (0, None) {
@@ -870,11 +1009,18 @@ pub(super) fn tempo_readout(ui: &mut Ui, s: &State, rect: Rect, tempo: f64, ink:
     let width = ui.c.text_width(font, &label);
     let x = (rect.cx() - width / 2.0).round();
     let y = (rect.cy() - ui.c.line_height(font) / 2.0).round();
+    let decimal = label.find('.').expect("formatted tempo has a decimal point");
     ui.c.push_clip(rect.inset(2.0));
-    ui.c.text(font, x, y, ink, &label);
+    if modern {
+        // The whole number leads; the decimals stand back.
+        ui.c.text(font, x, y, ink, &label[..decimal]);
+        let point = x + ui.c.text_width(font, &label[..decimal]);
+        ui.c.text(font, point, y, ink.with_alpha(110), &label[decimal..]);
+    } else {
+        ui.c.text(font, x, y, ink, &label);
+    }
     ui.c.pop_clip();
     if !preview {
-        let decimal = label.find('.').expect("formatted tempo has a decimal point");
         s.tempo_digits.set([1, 2, 3].map(|i| x + ui.c.text_width(font, &label[..decimal + i])));
     }
 }
@@ -886,12 +1032,16 @@ fn recording(ui: &mut Ui, c: &Ctx) -> bool {
         && super::vintage_toolbar::compact_recording(ui, c.s, a.x(575.0), a.y(0.0)) {
         return true;
     }
-    let button = if c.s.vintage_2005 { super::vintage_toolbar::record_button } else { tool_button };
+    use os_theme::design::lemon as brand;
+    let vintage = c.s.vintage_2005;
+    let button = move |ui: &mut Ui, r: Rect, icon: Icon, on: bool, signal: Color, action: Action, hint: &'static str| {
+        if vintage { super::vintage_toolbar::record_button(ui, r, icon, on, action, hint) } else { signal_button(ui, r, icon, on, signal, action, hint) }
+    };
     let m = a.r(btn(580.0, 4.0));
     if m.right() > c.fit {
         return false;
     }
-    button(ui, m, Icon::Metronome, crate::metronome::on(), Action::Metronome, "Metronome (Ctrl+M) - right-click for the sound and volume");
+    button(ui, m, Icon::Metronome, crate::metronome::on(), brand::CLICK, Action::Metronome, "Metronome (Ctrl+M) - right-click for the sound and volume");
     // Start on input, Recording precount, Blend, Loop record (spec: ui/recording.md §3-4).
     use crate::record::Opt;
     let opts = [(Icon::WaitInput, Opt::Wait), (Icon::Countdown, Opt::Precount), (Icon::LoopRecord, Opt::Loop)];
@@ -900,11 +1050,12 @@ fn recording(ui: &mut Ui, c: &Ctx) -> bool {
         if r.right() > c.fit {
             return false;
         }
-        button(ui, r, icon, opt.on(), Action::RecOpt(opt), crate::record::option_hint(opt));
+        let signal = match opt { Opt::Loop => brand::CYCLE, Opt::Wait => brand::RECORD, _ => brand::CLICK };
+        button(ui, r, icon, opt.on(), signal, Action::RecOpt(opt), crate::record::option_hint(opt));
     }
     let r = a.r(btn(712.0, 4.0));
     if r.right() > c.fit { return false; }
-    button(ui, r, Icon::Slide, c.s.params.capture_armed, Action::AutomationCapture,
+    button(ui, r, Icon::Slide, c.s.params.capture_armed, brand::RECORD, Action::AutomationCapture,
         "Create automation: click, then move a control; click again to cancel");
     true
 }
@@ -913,12 +1064,14 @@ fn recording(ui: &mut Ui, c: &Ctx) -> bool {
 fn time(ui: &mut Ui, c: &Ctx) {
     let (t, a, s, f) = (ui.t, c.a, c.s, c.f);
     let lemon = super::lemon(ui);
-    let tp = a.span(745.0, 873.0, 4.0, 36.0);
+    let studio = lemon && !s.vintage_2005;
+    let joined = studio && display_layout(s).one_display() && !s.bar.editing && !c.preview;
+    let tp = if studio { a.span(if joined { 743.0 } else { 745.0 }, 873.0, 4.0, 37.0) } else { a.span(745.0, 873.0, 4.0, 36.0) };
     if t.style.vintage_2005 {
         os_ui::kit::styled_surface(ui.c, t, tp, 1.0, t.window_border, t.time_panel, t.time_panel,
             os_theme::appearance::Finish::Recessed);
-    } else if lemon {
-        studio_tile(ui, tp, t.time_panel);
+    } else if studio {
+        display_face(ui, tp, joined, false);
     } else {
         ui.c.fill_rect(tp, ui.t.s(0x212829));
         ui.c.fill_rect(tp.inset(1.0), t.time_panel);
@@ -934,7 +1087,7 @@ fn time(ui: &mut Ui, c: &Ctx) {
     } else { f.tick / ppq * 60.0 / s.project.tick_tempo(s.tempo.max(1.0)) };
     let (bar, step, tick) = s.clock.reading(secs, f.tick * 96.0 / ppq, sig);
     ui.c.push_clip(tp.inset(1.0));
-    let g = if lemon { t.pill } else { t.glyph };
+    let g = if studio { t.text } else { t.glyph };
     if let Some(target)=s.rec.preroll.filter(|target|f.playing && !f.paused && f.tick<f64::from(*target)) {
         let beats=((f64::from(target)-f.tick)/f64::from(s.project.beat_ticks().max(1))).ceil().max(1.) as u32;
         ui.c.text_center(Font::light(18,8),Rect::new(tp.x,tp.y+2.,tp.w,tp.h-2.),g,&format!("PRE-ROLL {beats}"));
@@ -943,6 +1096,8 @@ fn time(ui: &mut Ui, c: &Ctx) {
         ui.c.text_center(Font::light(22, 8), Rect::new(tp.x, tp.y + 2.0, tp.w, tp.h - 2.0), g, &format!("REC IN {}", c.left()));
     } else if t.style.vintage_2005 {
         crate::vintage::clock(ui.c, tp, bar, step, tick);
+    } else if studio {
+        display_digits(ui, tp, bar, step, tick);
     } else {
         // Light digits drawn piece by piece (measured: big 36 px condensed to 14, small 24 to 9),
         // right-aligned so long bar numbers grow to the left and never leave the panel.
@@ -966,9 +1121,34 @@ fn time(ui: &mut Ui, c: &Ctx) {
         ui.c.text(small, tick_x, small_y, g, &tick_s);
     }
     ui.c.pop_clip();
-    if !t.style.vintage_2005 {
+    if !t.style.vintage_2005 && !studio {
         let label = s.clock.label();
         ui.c.text_right(Font::condensed(7, 3).bold(), a.x(871.0), a.y(5.0), if lemon { t.text_dim } else { t.glyph.shade(-0.1) }, label);
+    }
+}
+
+/// The Studio display's position: three groups in one size, the zeros that lead the first one barely lit.
+fn display_digits(ui: &mut Ui, r: Rect, bar: u32, step: u32, tick: u32) {
+    let ink = display_ink(ui.t);
+    let font = Font::new(24);
+    let (bars, step, tick) = (format!("{bar:03}"), format!("{step:02}"), format!("{tick:02}"));
+    let lead = bars.len() - bar.to_string().len();
+    // Every digit keeps the widest digit's room, so the display stands still while the song runs.
+    let digit = (0..10).map(|n| ui.c.text_width(font, &n.to_string())).fold(0.0, f32::max);
+    let gap = 9.0;
+    let count = (bars.len() + step.len() + tick.len()) as f32;
+    let k = ((r.w - 12.0) / (count * digit + 2.0 * gap)).min(1.0);
+    let mut x = r.cx() - k * (count * digit + 2.0 * gap) / 2.0;
+    let y = (r.cy() - ui.c.line_height(font) / 2.0).round();
+    for (group, text) in [bars, step, tick].into_iter().enumerate() {
+        for (i, ch) in text.chars().enumerate() {
+            let alpha = if group == 0 && i < lead { 40 } else if group == 2 { 165 } else { 255 };
+            let ch = ch.to_string();
+            let w = ui.c.text_width(font, &ch);
+            ui.c.text(font, x + (digit - w) * k / 2.0, y, ink.with_alpha(alpha), &ch);
+            x += digit * k;
+        }
+        x += gap * k;
     }
 }
 
@@ -1107,7 +1287,7 @@ fn live_monitor(ui: &mut Ui, s: &State, r: Rect) {
         let x = plot.x + i as f32 * plot.w / (crate::monitor::COLS - 1) as f32;
         let y = plot.cy() - (lo + hi).clamp(-2., 2.) * plot.h * 0.25;
         if let Some((px, py)) = last {
-            ui.c.line(px, py, x, y, 1., os_ui::Color::rgb(0x2096f3));
+            ui.c.line(px, py, x, y, 1., t.main());
         }
         last = Some((x, y));
     }
@@ -1420,7 +1600,12 @@ fn snap(ui: &mut Ui, c: &Ctx) {
     let label = global.label();
     let room = snap.w - 5.0 - 14.0;
     let font = if s.vintage_2005 {Font::vintage(11)}else if ui.c.text_width(Font::new(16), label) <= room { Font::new(16) } else { Font::condensed(16, 6) };
-    ui.c.text(font, snap.x + 5.0, a.y(if s.vintage_2005 {55.0}else{51.0}), t.glyph, label);
+    if lemon {
+        let font = ui.c.fit_font(Font::new(15), label, room);
+        ui.c.text_mid(font, snap.x + 7.0, snap.cy(), t.glyph, label);
+    } else {
+        ui.c.text(font, snap.x + 5.0, a.y(if s.vintage_2005 {55.0}else{51.0}), t.glyph, label);
+    }
     // The arrow points down while the mouse is over the combo (§1).
     let dir = if hov { os_ui::kit::Dir::Down } else { os_ui::kit::Dir::Right };
     os_ui::kit::triangle(ui.c, snap.right() - 8.0, a.y(61.0), 3.5, dir, t.glyph_dim);
@@ -1460,11 +1645,14 @@ fn pattern(ui: &mut Ui, c: &Ctx) {
     // Right-aligned before the spin arrow; a name too long for that keeps its start and is cut at the arrow, as FL
     // cuts long labels (long names were not measured here: Lemon Studio's choice).
     let pf = if t.style.vintage_2005 { Font::vintage(12).bold() }
-        else if lemon { Font::new(17) }
+        else if lemon { Font::new(15) }
         else { Font::condensed(21, 7) };
     let y = if lemon { (pb.cy() - ui.c.line_height(pf) / 2.0).round() } else { a.y(49.0) };
     let end = pb.right() - 11.0;
-    if ui.c.text_width(pf, &name) <= end - (pb.x + 2.0) {
+    if lemon {
+        let top = pb.cy() - ui.c.cap_mid(pf);
+        ui.c.text_clip(pf, pb.x + 8.0, top, pb.w - 14.0, t.glyph, &name);
+    } else if ui.c.text_width(pf, &name) <= end - (pb.x + 2.0) {
         ui.c.push_clip(pb.inset(2.0));
         ui.c.text_right(pf, end, y, t.glyph, &name);
         ui.c.pop_clip();
@@ -1523,7 +1711,7 @@ fn window_buttons(ui: &mut Ui, c: &Ctx, which: Range<usize>) -> bool {
             if on || hov || !c.s.toolbar.flat {
                 studio_tile(ui, r.inset(1.0), if on { ui.t.pill } else if hov { ui.t.button_hi } else { ui.t.toolbar.mix(ui.t.button, 0.45) });
             }
-            if on { ui.t.pill_text } else if hov { ui.t.accent } else { ui.t.glyph }
+            if on { ui.t.pill_text } else { ui.t.glyph }
         } else {
             super::tool_face(ui, r, if on { super::Look::On } else if hov { super::Look::Hot } else { super::Look::Off })
         };

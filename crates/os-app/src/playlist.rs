@@ -2994,6 +2994,14 @@ pub fn toggle_solo(s: &mut State, t: u16) {
     s.piano.dirty = true;
 }
 
+/// Whether track `t` is the one soloed, for its header's solo button.
+pub fn soloed(s: &State, t: u16) -> bool {
+    s.playlist.solo.as_ref().is_some_and(|(row, _)| *row == t) && {
+        let keep = solo_keep(s, t);
+        s.project.arrangement().is_some_and(|a| a.tracks.iter().enumerate().all(|(k, r)| r.enabled == keep.contains(&(k as u16))))
+    }
+}
+
 /// Whether the last solo still holds: its track alone on, in a playlist of as many tracks as when it started.
 fn solo_in_effect(s: &mut State) -> bool {
     let Some((t, states)) = s.playlist.solo.clone() else { return false };

@@ -531,13 +531,11 @@ pub fn name_input(v: &mut super::View, text: Option<&str>) {
     }
 }
 
-const ACCENT: Color = Color::rgb(0x2096f3);
-
 fn button(ui: &mut Ui, r: Rect, label: &str, hit: Hit, active: bool) {
     let hover = ui.hit(r, Action::PluginPicker(hit), label.to_owned());
-    let background = if active { ACCENT } else if hover { Color::rgb(0x383a3e) } else { Color::rgb(0x292b2e) };
+    let background = if active { ui.t.main() } else if hover { Color::rgb(0x383a3e) } else { Color::rgb(0x292b2e) };
     ui.c.fill_rrect(r, r.h * 0.42, background);
-    ui.c.text_center(Font::light(12, 0).natural(), r, if active { Color::rgb(0x171817) } else { ui.t.text }, label);
+    ui.c.text_center(Font::light(12, 0).natural(), r, if active { ui.t.on_main() } else { ui.t.text }, label);
 }
 
 pub fn layout(r: Rect) -> (f32, usize, usize) {
@@ -576,7 +574,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         if group == c.group || hover {
             ui.c.fill_rrect(row, 7., if group == c.group { Color::rgb(0x3a3520) } else { Color::rgb(0x28292c) });
         }
-        if group == c.group { ui.c.stroke_rrect(row, 7., 1., ACCENT.with_alpha(140)); }
+        if group == c.group { ui.c.stroke_rrect(row, 7., 1., ui.t.main().with_alpha(140)); }
         ui.c.text_clip(Font::light(13, 0).natural(), row.x + 10., row.y + 6., row.w - 35., ui.t.text, label);
         ui.c.text_center(Font::light(11, 0).natural(), Rect::new(row.right() - 28., row.y, 25., row.h),
             ui.t.text_dim, &count.to_string());
@@ -584,7 +582,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     if let Some((_, draft)) = &c.draft {
         ui.c.text_clip(Font::new(13).bold(), x, y, w, ui.t.text_dim, "CHAIN NAME · TYPE TO EDIT");
         let name = Rect::new(x, y + 23., (w - 125.).max(1.), 32.);
-        ui.c.stroke_rrect(name, 6., 1., ACCENT);
+        ui.c.stroke_rrect(name, 6., 1., ui.t.main());
         ui.c.text_clip(Font::new(15), x + 10., y + 31., name.w - 20., ui.t.text, &draft.name);
         button(ui, Rect::new(x + w - 119., y + 23., 119., 32.), GROUPS[draft.group], Hit::ChainCategory, false);
         for (i, stage) in draft.stages.iter().enumerate().skip(c.first) {
@@ -611,7 +609,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
                     format!("{} · Ctrl/Cmd-click to toggle, Shift-click for a range, drag to Mixer", chain.name)
                 } else { chain.name.clone() });
             ui.c.fill_rect_gradient(card, Color::rgb(0x252629), Color::rgb(0x1b1c1e), 9.);
-            if hover || chosen { ui.c.stroke_rrect(card, 9., if chosen { 2. } else { 1. }, ACCENT); }
+            if hover || chosen { ui.c.stroke_rrect(card, 9., if chosen { 2. } else { 1. }, ui.t.main()); }
             ui.c.text_clip(Font::light(16, 0).natural().bold(), card.x + 12., card.y + 10., width - 58., ui.t.text, &chain.name);
             button(ui, Rect::new(card.right() - 38., card.y + 5., 28., 26.),
                 if chain.favorite { "★" } else { "☆" }, Hit::ChainStar(index), chain.favorite);

@@ -8,6 +8,7 @@
 //!
 // spec: plugins/lemon-drop.md "Display", plugins/wave-candy.md "Display"
 
+use os_ui::kit::lemon::plug;
 use os_ui::{Canvas, Color, Font, Rect};
 
 use crate::analysis::{self, Analyzer, F_HIGH, F_LOW, FLOOR_DB};
@@ -373,7 +374,7 @@ fn spectrum(c: &mut Canvas, st: &State, a: &Analyzer, r: Rect, fade: f32) {
         })
         .collect();
     let bg = color(st, BACKGROUND, 1.0);
-    let back = Color::rgb(0x2b2b2b).mix(Color::rgb(0x000000), bg.a as f32 / 255.0);
+    let back = plug::BG.mix(Color::rgb(0x000000), bg.a as f32 / 255.0);
     // The gradient over the brightness, in LUT steps: every pixel looks its colour up instead of mixing it.
     const LUT: usize = 256;
     let lut: Vec<u32> = (0..LUT)

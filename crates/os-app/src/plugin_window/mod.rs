@@ -1303,9 +1303,7 @@ fn value_box(c: &mut Canvas, r: Rect, s: &str) {
     let p = os_theme::current();
     let lemon = os_ui::kit::lemon::on(&p);
     if lemon {
-        use os_theme::design::lemon as brand;
-        let well = p.brand_lit(brand::COLORED_DARK);
-        os_ui::kit::lemon::outlined(c, r, 4.0, well.shade(-0.25), well);
+        os_ui::kit::lemon::outlined(c, r, 5.0, p.sunken.mix(Color::rgb(0xffffff), 0.1), p.sunken);
     } else {
         c.fill_rrect(r, 4.0, Color::rgb(0x631d25));
         c.fill_rect_gradient(r.inset(1.0), Color::rgb(0x8d434b), Color::rgb(0x833941), 3.0);
@@ -1314,7 +1312,7 @@ fn value_box(c: &mut Canvas, r: Rect, s: &str) {
     let f = if lemon { Font::light(18, 0) } else { Font::light(22, 0) };
     let w = c.text_width(f, s);
     let lh = c.line_height(f);
-    let ink = if lemon { p.brand_lit(os_theme::design::lemon::HIGHLIGHT) } else { Color::rgb(0xe8dfe2) };
+    let ink = if lemon { p.text } else { Color::rgb(0xe8dfe2) };
     let x = if lemon { (r.cx() - w / 2.0).round() } else { r.right() - 11.0 - w };
     c.text(f, x, (r.cy() - lh / 2.0).round(), ink, s);
 }

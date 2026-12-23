@@ -170,9 +170,9 @@ impl Panel {
             Panel::Cpu => (0, 1048.0, 1204.0),
             // Not in the classic layout: homes of their own past every other panel's, so what is given in another
             // panel's home px (`app::HINT_RECT`, `views::band_rects`) never lands on them.
-            Panel::Ai => (0, 1584., 1703.),
-            Panel::Update => (0, 1703., 1783.),
-            Panel::Feedback => (0, 1783., 1883.),
+            Panel::Ai => (0, 1584., 1617.),
+            Panel::Update => (0, 1617., 1650.),
+            Panel::Feedback => (0, 1650., 1683.),
             Panel::Utilities => (0, 1204.0, 1440.0),
             Panel::Menu => (1, 0.0, 298.0),
             Panel::Volume => (1, 298.0, 339.0),
@@ -289,7 +289,18 @@ impl Default for Layout {
 impl Layout {
     pub fn single_row() -> Layout {
         use Panel::*;
+        Layout{rows:vec![vec![Caption,Menu,Windows,Utilities,Flex,Transport,Time,Recording,Flex,Volume,Pitch,Snap,Pattern,Cpu,Ai,Update,Feedback,Hint]],logo:false}
+    }
+
+    /// The default before the transport and its display moved to the middle (2026-12-23).
+    fn uncentred() -> Layout {
+        use Panel::*;
         Layout{rows:vec![vec![Caption,Menu,Transport,Recording,Time,Volume,Pitch,Snap,Pattern,Windows,Utilities,Cpu,Ai,Update,Feedback,Hint]],logo:false}
+    }
+
+    /// Whether the time display follows the transport's tempo directly: the two are then one display.
+    pub fn one_display(&self) -> bool {
+        self.rows.iter().any(|row| row.windows(2).any(|pair| pair == [Panel::Transport, Panel::Time]))
     }
     /// The layout of spec ui/main-window.md §1-3.
     pub fn classic() -> Layout {
@@ -368,7 +379,17 @@ impl Layout {
         if !crate::settings_file::flag("single_row_toolbar_v1",false) {
             let l=Layout::single_row();l.save();crate::settings_file::set_flag("single_row_toolbar_v1",true);return l;
         }
-        crate::settings_file::get(KEY).and_then(|v| Layout::parse(&v)).unwrap_or_else(Layout::single_row)
+        let saved = crate::settings_file::get(KEY).and_then(|v| Layout::parse(&v)).unwrap_or_else(Layout::single_row);
+        // A toolbar that was never rearranged takes the new default, once.
+        if !crate::settings_file::flag("centred_toolbar_v1", false) {
+            crate::settings_file::set_flag("centred_toolbar_v1", true);
+            if saved == Layout::uncentred() {
+                let l = Layout::single_row();
+                l.save();
+                return l;
+            }
+        }
+        saved
     }
 
     /// Keeps the layout for the next start.

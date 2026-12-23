@@ -4,7 +4,9 @@
 
 //! Optional track controls in the ordinary Playlist. Binding happens on an edit,
 //! never while drawing headers or opening a picker.
-use crate::{app::{Action,App,State},attached_mixer as attached,mixer,playlist as pl};
+use std::collections::{BTreeSet,HashMap};
+
+use crate::{app::{Action,App,State},attached_mixer as attached,knobs::{Control,KnobId},mixer,playlist as pl};
 use os_model::{ChannelKind,ClipSource};
 pub mod drops;
 
@@ -88,6 +90,85 @@ pub(crate) fn open_instrument_menu(app: &mut App, target: crate::plugin_menu::Ta
             menu.items.insert(1, keyboard_picker_item());
         }
     }
+}
+
+/// What a Playlist track's own volume and pan move (the Studio skin's headers).
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+pub enum Level{
+    /// A mixer insert.
+    Insert(u16),
+    /// The Channel Rack channel at this position: it plays straight into the master.
+    Channel(usize),
+    /// Everything the track at this row plays, moved together.
+    Row(u16),
+}
+impl Level{
+    /// The faders and channels it moves; the first one leads.
+    pub(crate) fn members(self,s:&State)->Vec<Level>{match self{
+        Level::Row(row)=>sounds(s,&[row]).pop().map_or_else(Vec::new,|sounds|members(s,&sounds)),
+        one=>vec![one],
+    }}
+    fn lead(self,s:&State)->Level{match self{Level::Row(_)=>self.members(s).first().copied().unwrap_or(Level::Insert(0)),one=>one}}
+    pub(crate) fn volume(self,s:&State)->f32{match self.lead(s){
+        Level::Channel(ch)=>s.knob(KnobId::ChanVol(ch)),
+        Level::Insert(n)|Level::Row(n)=>s.displayed_volume(n) as f32,
+    }}
+    pub(crate) fn pan(self,s:&State)->KnobId{match self.lead(s){
+        Level::Channel(ch)=>KnobId::ChanPan(ch),
+        Level::Insert(n)|Level::Row(n)=>KnobId::MixPan(n),
+    }}
+    /// The same control where it lives, in the mixer or the Channel Rack; None for several at once.
+    pub(crate) fn volume_control(self)->Option<Control>{match self{
+        Level::Insert(n)=>Some(Control::Fader(n)),Level::Channel(ch)=>Some(Control::Knob(KnobId::ChanVol(ch))),Level::Row(_)=>None,
+    }}
+    pub(crate) fn pan_control(self)->Option<Control>{match self{
+        Level::Insert(n)=>Some(Control::Knob(KnobId::MixPan(n))),Level::Channel(ch)=>Some(Control::Knob(KnobId::ChanPan(ch))),Level::Row(_)=>None,
+    }}
+    pub(crate) fn locked(self,s:&State)->bool{
+        self.members(s).into_iter().any(|one|matches!(one,Level::Insert(n) if mixer::locked(s,n)))
+    }
+}
+/// The channels heard on each of `rows`, by index.
+fn sounds(s:&State,rows:&[u16])->Vec<BTreeSet<u16>>{
+    let mut patterns:HashMap<u16,BTreeSet<u16>>=HashMap::new();
+    let mut sounds=vec![BTreeSet::new();rows.len()];
+    for clip in pl::clips(s){
+        let Some(at)=rows.iter().position(|&row|row==clip.track)else{continue;};
+        match clip.source{
+            ClipSource::Channel(ch)=>{sounds[at].insert(ch);}
+            ClipSource::Pattern(n)=>{
+                let used=patterns.entry(n).or_insert_with(||{
+                    let mut used=BTreeSet::new();let mut last=None;
+                    for note in s.project.pattern(n).map_or(&[][..],|p|&p.notes[..]){
+                        if last!=Some(note.channel){used.insert(note.channel);last=Some(note.channel);}
+                    }
+                    used
+                });
+                sounds[at].extend(used.iter().copied());
+            }
+        }
+    }
+    sounds
+}
+/// The inserts that these channels play into; a channel without one is its own.
+fn members(s:&State,sounds:&BTreeSet<u16>)->Vec<Level>{
+    let mut members=Vec::new();
+    for (i,channel) in s.project.channels.iter().enumerate().filter(|(_,c)|c.kind!=ChannelKind::Automation&&sounds.contains(&c.index)){
+        let one=if channel.mixer_track==0{Level::Channel(i)}else{Level::Insert(channel.mixer_track)};
+        if !members.contains(&one){members.push(one);}
+    }
+    members
+}
+/// The level of each of `rows`; None for a track that holds nothing that sounds.
+pub(crate) fn levels(s:&State,rows:&[u16])->Vec<Option<Level>>{
+    rows.iter().zip(sounds(s,rows)).map(|(&row,sounds)|{
+        if let Some(n)=owner(s,row){return Some(Level::Insert(n));}
+        match members(s,&sounds)[..]{
+            []=>None,
+            [one]=>Some(one),
+            _=>Some(Level::Row(row)),
+        }
+    }).collect()
 }
 
 pub fn enabled()->bool{crate::workspace_visibility::shown(VISIBILITY)}

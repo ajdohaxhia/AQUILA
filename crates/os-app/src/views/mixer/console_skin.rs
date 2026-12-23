@@ -13,9 +13,10 @@ pub enum Finish {
     Theme,
 }
 impl Finish {
-    pub(crate) fn current(appearance: os_theme::appearance::Appearance) -> Self {
+    /// The finish in use: the theme's own, else the chosen Mixer style, else the skin's.
+    pub(crate) fn current(t: &os_theme::Palette) -> Self {
         use os_theme::appearance::Mixer;
-        if let Some(mixer) = appearance.mixer {
+        if let Some(mixer) = t.appearance.mixer {
             return match mixer {
                 Mixer::Original => Self::Original,
                 Mixer::CleanModern => Self::CleanModern,
@@ -23,12 +24,18 @@ impl Finish {
                 Mixer::Theme => Self::Theme,
             };
         }
-        match crate::prefs::index(&crate::prefs::MIXER_STYLE) {
+        match style_index(t.style.lemon()) {
             1 => Self::CleanModern,
             2 => Self::Analog,
             _ => Self::Original,
         }
     }
+}
+
+/// The Mixer style shown as chosen: the Studio skin starts on Clean Modern until one is picked.
+pub(crate) fn style_index(studio: bool) -> usize {
+    use crate::prefs::{MIXER_STYLE, index, text};
+    if studio && text(MIXER_STYLE.key).is_none() { 1 } else { index(&MIXER_STYLE) }
 }
 
 macro_rules! painter {
@@ -155,7 +162,10 @@ fn knob_impl(ui: &mut Ui, id: KnobId, x: f32, y: f32, r: f32, value: f32,
             original::knob(ui, x, y, r, value, cap, hover, body_only);
             return;
         }
-        Finish::CleanModern => clean::knob(ui, x, y, r, value, cap, hover),
+        Finish::CleanModern => {
+            let bipolar = (id.default_value() - 0.5).abs() < 0.0001;
+            return clean::knob(ui, x, y, r, value, bipolar, hover, body_only);
+        }
         Finish::Analog => analog::knob_body(ui, x, y, r, value, Color::rgb(0x484848), hover, body_only),
     }
     let neutral = if (id.default_value() - 0.5).abs() < 0.0001 {
@@ -167,11 +177,7 @@ fn knob_impl(ui: &mut Ui, id: KnobId, x: f32, y: f32, r: f32, value: f32,
     if !body_only && (value - neutral).abs() > 0.0001 {
         let lo = value.min(neutral);
         let start = (-1.25 + 1.5 * lo) * PI;
-        let radius = if ui.mixer_finish == Finish::Analog {
-            r + 2.1
-        } else {
-            r
-        };
+        let radius = r + 2.1;
         ui.c.arc(
             x,
             y,
@@ -179,7 +185,7 @@ fn knob_impl(ui: &mut Ui, id: KnobId, x: f32, y: f32, r: f32, value: f32,
             start,
             1.5 * PI * (value - neutral).abs(),
             1.5,
-            Color::rgb(0x2096f3),
+            ui.t.main(),
         );
     }
 }

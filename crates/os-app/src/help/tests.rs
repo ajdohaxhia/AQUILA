@@ -270,11 +270,12 @@ fn spotlight_reveals_control_and_returns_to_the_correct_window() {
             .rect;
         let x = anchor.cx().round() as u32;
         let y = (anchor.y - 3.).round() as u32;
+        let ring = app.theme.colors.main();
         assert!((y.saturating_sub(1)..=y + 1).any(|y| {
             canvas
                 .pixmap
                 .pixel(x, y)
-                .is_some_and(|p| (p.red(), p.green(), p.blue()) == (32, 150, 243))
+                .is_some_and(|p| (p.red(), p.green(), p.blue()) == (ring.r, ring.g, ring.b))
         }));
         click(&mut app, Hit::ReturnToGuide);
         assert!(is_open(&app.state) && !active(&app.state));

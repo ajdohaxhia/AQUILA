@@ -655,16 +655,16 @@ pub fn paint(ui: &mut Ui, r: os_ui::Rect, form: &Form) {
     let ink = Color::rgb(0xeaf0f3);
     let dim = Color::rgb(0xa4b0bd);
     let mint = Color::rgb(0x65e2c3);
-    let gold = Color::rgb(0x2096f3);
+    let main = ui.t.main();
     let purple = Color::rgb(0xa9a0f8);
     let x = r.x + 18.;
     let width = r.w - 36.;
     let button = |ui: &mut Ui, rect: Rect, label: &str, action: Command, selected: bool, enabled: bool| {
         let hover = enabled && ui.hit(rect, Action::Dlg(DHit::VocalAlign(action)), label.to_owned());
-        let fill = if selected && enabled { gold } else if hover { Color::rgb(0x35464e) } else { Color::rgb(0x232e35) };
+        let fill = if selected && enabled { main } else if hover { Color::rgb(0x35464e) } else { Color::rgb(0x232e35) };
         ui.c.fill_rrect(rect, 8., fill);
         ui.c.text_center(Font::light(12, 0).natural().bold(), rect,
-            if selected && enabled { Color::rgb(0x181a1a) } else if enabled { ink } else { dim.with_alpha(105) }, label);
+            if selected && enabled { ui.t.on_main() } else if enabled { ink } else { dim.with_alpha(105) }, label);
     };
     let face = Rect::new(r.x + 4., r.y + 28., r.w - 8., r.h - 33.);
     ui.c.fill_rect_gradient(face, Color::rgb(0x1e3038), Color::rgb(0x141a22), 10.);
@@ -692,7 +692,7 @@ pub fn paint(ui: &mut Ui, r: os_ui::Rect, form: &Form) {
     for (i, (label, line, wave, action)) in [
         ("Guide", mint, guide, Command::Guide),
         ("Original", purple, original, Command::Original),
-        ("Aligned", gold, aligned, Command::Aligned),
+        ("Aligned", main, aligned, Command::Aligned),
     ].into_iter().enumerate() {
         let y = top + 43. + i as f32 * 56.;
         let lane = Rect::new(x, y, width, 50.);

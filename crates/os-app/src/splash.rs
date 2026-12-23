@@ -253,7 +253,7 @@ impl Painter {
     fn new(scale: f32) -> Option<Self> {
         let (w, h) = device(scale);
         let mut frame = Canvas::new(w, h, scale).ok()?;
-        frame.set_theme_font(2, None);
+        frame.set_theme_font(os_ui::SYSTEM_FONT, None);
         let logo = Pixmap::decode_png(include_bytes!("../assets/ml-splash.png")).ok()?;
         Some(Self { scale, frame, logo })
     }

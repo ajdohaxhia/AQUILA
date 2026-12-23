@@ -17,7 +17,7 @@ use std::sync::Arc;
 use os_theme::design::lemon as brand;
 use os_theme::Palette;
 use os_ui::kit::lemon::{self, plug};
-use os_ui::kit::{inst, State};
+use os_ui::kit::{eq as keq, inst, State};
 use os_ui::tabler as tb;
 use os_ui::{Canvas, Color, Font, Rect};
 
@@ -332,10 +332,8 @@ fn fader(ui: &mut Ui, id: &str, x: f32, cy: f32) {
     }
     ui.c.fill_rrect(Rect::new(x - 2.5, top - 2.0, 5.0, bot - top + 4.0), 2.5, Color::rgb(0x1a1a1a));
     let hy = (bot - (bot - top) * ui.m.norm(id)).round();
-    ui.c.fill_rrect(Rect::new(x - 12.0, hy - 7.0, 24.0, 14.0), 4.5, Color::rgb(0x151515));
-    let (a, b) = if st.hover || st.pressed { (0x7a7a7a, 0x555555) } else { (0x6c6c6c, 0x4b4b4b) };
-    ui.c.fill_rect_gradient(Rect::new(x - 11.0, hy - 6.0, 22.0, 12.0), Color::rgb(a), Color::rgb(b), 3.5);
-    ui.c.fill_rrect(Rect::new(x - 8.0, hy - 0.75, 16.0, 1.5), 0.75, brand::MAIN);
+    keq::cap(ui.c, Rect::new(x - 11.0, hy - 6.5, 22.0, 13.0), st);
+    ui.c.fill_rect(Rect::new(x - 7.0, hy - 0.6, 14.0, 1.4), brand::MAIN.shade(-0.18));
     ui.hit(hr, target);
 }
 

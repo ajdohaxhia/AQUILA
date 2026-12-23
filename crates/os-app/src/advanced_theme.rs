@@ -645,7 +645,7 @@ pub fn paint(ui: &mut Ui, s: &State, row: Row, r: Rect) {
             ui.t = ui.theme_preview.unwrap_or(ui.t);
             let chrome_finish = ui.mixer_finish;
             let chrome_skin = ui.mixer_skin;
-            ui.mixer_finish = crate::views::mixer::Finish::current(ui.t.appearance);
+            ui.mixer_finish = crate::views::mixer::Finish::current(ui.t);
             ui.mixer_skin = ui.mixer_skins.get(crate::mixer_skin::Scope::from_finish(ui.mixer_finish));
             for (i, value) in [0.0, 0.5, 1.0].into_iter().enumerate() {
                 crate::views::mixer::insert_knob(ui, crate::knobs::KnobId::SlotMix(0, 0), r.x + 25.0 + i as f32 * 56.0, r.y + 40.0, 1.0, value);
@@ -1444,9 +1444,7 @@ impl App {
         if self.state.settings.advanced_theme.is_none() {
             self.start_theme_editor();
         }
-        let scope = Scope::from_finish(crate::views::mixer::Finish::current(
-            self.theme.colors.appearance,
-        ));
+        let scope = Scope::from_finish(crate::views::mixer::Finish::current(&self.theme.colors));
         let st = &mut self.state.settings;
         if let Some(edit) = st.advanced_theme.as_mut() {
             edit.identity = false;

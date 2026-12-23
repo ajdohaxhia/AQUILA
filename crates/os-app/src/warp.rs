@@ -900,7 +900,8 @@ pub fn head(ui: &mut Ui, s: &State, row: u16, r: Rect) {
         "Audio timing: detect transients and warp this track",
     );
     editor_style::track_button_face(ui, r, on, hot);
-    let color = crate::attached_mixer::lane_icon(s,row,hot).unwrap_or(if on { ui.t.glyph } else { ui.t.text_faint });
+    let color = crate::attached_mixer::lane_icon(s,row,hot).filter(|_| !s.studio)
+        .unwrap_or(if on || (hot && s.studio) { ui.t.glyph } else { ui.t.text_faint });
     let r = if ui.t.style.vintage_2005 {
         r.inset(2.)
     } else {
@@ -1181,7 +1182,7 @@ fn inline_editor(ui: &mut Ui, s: &State, g: &pl::PGeom, area: Rect, f: &Form) {
         let color = if f.selection.contains(&src) {
             Color::rgb(0x70dfff)
         } else if f.selected == Some(i) {
-            Color::rgb(0x7ac4ff)
+            ui.t.brand_lit(os_theme::design::lemon::HIGHLIGHT)
         } else {
             Color::rgb(0xdfac50)
         };

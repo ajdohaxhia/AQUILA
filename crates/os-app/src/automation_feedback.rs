@@ -21,6 +21,12 @@ pub(crate) fn knob_target(s:&State,id:KnobId)->Option<Target> {
 pub(crate) fn action_target(s:&State,a:&Action)->Option<Target> {
     match *a {
         Action::Knob(k)=>knob_target(s,k),Action::Fader(t)=>Some(Target::MixerVolume(t)),
+        Action::PlLevel(level)=>match level.volume_control()? {
+            crate::knobs::Control::Fader(t)=>Some(Target::MixerVolume(t)),
+            crate::knobs::Control::Knob(k)=>knob_target(s,k),
+            _=>None,
+        },
+        Action::PlPan(level)=>match level.pan_control()? {crate::knobs::Control::Knob(k)=>knob_target(s,k),_=>None},
         Action::Tempo=>Some(Target::Tempo),
         Action::GenericValue(key,index)=>crate::params::target_of(s,key,index).map(os_model::target::decode),
         Action::Mix(crate::mixer::MHit::SlotLed(k))=>Some(Target::SlotOn(s.selected_mixer,k)),

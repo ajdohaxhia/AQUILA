@@ -211,7 +211,9 @@ fn keyboard_width_menu() -> PItem {
     if !crate::workspace_visibility::shown("visible_piano-keyboard-width") { return PItem::sep(); }
     PItem::sub("Keyboard width",[(71,"Standard"),(100,"Wide"),(140,"Wider"),(180,"Maximum")].into_iter().map(|(w,label)|item(label,NCmd::KeyboardWidth(w)).mark(Mark::Radio(keyboard_width()==w))).collect())
 }
-pub fn classic_keyboard()->bool {crate::prefs::text("piano_keyboard_style").as_deref()!=Some("piano")}
+pub fn classic_keyboard()->bool {classic_keyboard_in(crate::app::saved_design()==os_theme::Design::Lemon)}
+/// Without a choice of the user's own the Studio skin shows real piano keys, the Console skin the classic rows.
+pub fn classic_keyboard_in(studio:bool)->bool {match crate::prefs::text("piano_keyboard_style").as_deref() {Some("piano")=>false,Some(_)=>true,None=>!studio}}
 pub fn view_on(key:&str,default:bool)->bool {crate::prefs::text(key).map_or(default,|v|v=="1")}
 pub fn tools_menu(s:&State,x:f32,y:f32)->Popup {
     crate::menu_layout::Menu::PianoTools.popup(default_tools_menu(s, x, y))

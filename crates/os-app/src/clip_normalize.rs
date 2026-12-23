@@ -474,7 +474,7 @@ pub fn key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) {
 pub fn paint(ui: &mut crate::app::Ui, r: os_ui::Rect, f: &Form) {
     use crate::{app::Action, dialog::DHit};
     use os_ui::{Color, Font, Rect};
-    let yellow = Color::rgb(0x2096f3);
+    let accent = ui.t.main();
     ui.c.text(
         Font::new(13),
         r.x + 20.,
@@ -492,7 +492,7 @@ pub fn paint(ui: &mut crate::app::Ui, r: os_ui::Rect, f: &Form) {
     ui.c.text(Font::new(13), r.x + 20., r.y + 116., ui.t.text, "Target");
     let field = Rect::new(r.x + 150., r.y + 105., r.w - 170., 34.);
     ui.c.fill_rrect(field, 4., ui.t.sunken);
-    ui.c.stroke_rrect(field, 4., 1., yellow);
+    ui.c.stroke_rrect(field, 4., 1., accent);
     if f.target.all {
         ui.c.fill_rrect(field.inset(4.), 2., ui.t.button_hi);
     }
@@ -500,11 +500,11 @@ pub fn paint(ui: &mut crate::app::Ui, r: os_ui::Rect, f: &Form) {
         Font::new(14),
         field.x + 10.,
         field.y + 9.,
-        yellow,
+        accent,
         &f.target.text,
     );
     let caret = field.x + 10. + ui.c.text_width(Font::new(14), f.target.before_caret());
-    ui.c.line(caret, field.y + 7., caret, field.bottom() - 7., 1., yellow);
+    ui.c.line(caret, field.y + 7., caret, field.bottom() - 7., 1., accent);
     ui.hit(
         field,
         Action::Dlg(DHit::Normalize(Command::Target)),
@@ -538,11 +538,11 @@ pub fn paint(ui: &mut crate::app::Ui, r: os_ui::Rect, f: &Form) {
             32.,
         );
         let on = c == Command::Apply;
-        ui.c.fill_rrect(rect, 4., if on { yellow } else { ui.t.button });
+        ui.c.fill_rrect(rect, 4., if on { accent } else { ui.t.button });
         ui.c.text_center(
             Font::new(13),
             rect,
-            if on { Color::rgb(0x171914) } else { ui.t.text },
+            if on { ui.t.on_main() } else { ui.t.text },
             label,
         );
         ui.hit(rect, Action::Dlg(DHit::Normalize(c)), label);

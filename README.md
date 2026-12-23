@@ -46,7 +46,7 @@ Ready-made builds for every platform are on the [releases page](https://github.c
 | macOS, Intel | `AQUILA-<version>-macos-x86_64.zip` |
 | Linux, x86-64 | `AQUILA-<version>-linux-x86_64.tar.gz` |
 
-Each release lists `SHA256SUMS.txt` to check the downloads. The builds are not code-signed: on macOS open AQUILA the first time with right-click ▸ Open; on Windows choose "More info ▸ Run anyway" if SmartScreen warns.
+Each release lists `SHA256SUMS.txt` to check the downloads. The builds are not code-signed: on macOS open AQUILA once, then choose "Open Anyway" in System Settings ▸ Privacy & Security; on Windows choose "More info ▸ Run anyway" if SmartScreen warns.
 
 On macOS you can also sign a build locally with an ad hoc signature:
 
@@ -144,7 +144,7 @@ Shown in AQUILA's own **Studio** skin with the **Cobalt** theme. Settings ▸ Th
 - **Master Assistant** for guided mastering on the master track.
 - **Mix Lens** (Mixer Options ▸ Mix Lens): pick a trigger and a destination, analyze a Playlist selection of up to 30 seconds, solo the shared band between 35 and 250 Hz on either track, A/B the master at matched loudness, and apply the proposed fix.
 - **Spectral Duck**: a dynamic band cut driven by a sidechain, for kick and bass or any two sources that mask each other. It adds no latency.
-- **Third-party plugins**: VST3, VST2 and CLAP instruments and effects, including 32-bit VST2 on Windows via a separate helper, scanned into a searchable plugin picker with previews, favourites and effect chains.
+- **Third-party plugins**: VST3, VST2 and CLAP instruments and effects, Audio Units on macOS and 32-bit VST2 on Windows via a separate helper, scanned into a searchable plugin picker with previews, favourites and effect chains.
 
 ### Work your way
 
@@ -237,7 +237,7 @@ The first build compiles the ML Plasma engine natively. Before it starts, it che
 
 ### Icons
 
-The logo lives at `crates/os-app/assets/logo/aquila.png`. To regenerate the app icons from it, run `tools/logo/macos-icon.sh` on macOS (`.icns`) and `python tools/logo/gen.py` with Pillow installed (`.ico` and `.png`).
+The eagle mark is `crates/os-app/assets/logo/aquila-mark.png`. `python tools/logo/aquila.py` (Pillow and numpy) draws the logo from it, then `python tools/logo/gen.py` makes the `.ico` and `.png` icons and `tools/logo/macos-icon.sh`, on macOS, the `.icns`.
 
 ### Tests
 

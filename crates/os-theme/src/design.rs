@@ -86,7 +86,7 @@ pub struct Style {
 
 impl Style {
     pub const CITRUS: Style = Style { design: Design::Citrus, vintage_2005: false, radius: 3.0, radius_small: 2.5, radius_panel: 4.0 };
-    pub const LEMON: Style = Style { design: Design::Lemon, vintage_2005: false, radius: 5.0, radius_small: 3.5, radius_panel: 8.0 };
+    pub const LEMON: Style = Style { design: Design::Lemon, vintage_2005: false, radius: 6.0, radius_small: 4.0, radius_panel: 10.0 };
 
     pub fn is(&self, d: Design) -> bool {
         self.design == d
@@ -192,40 +192,51 @@ pub fn classic_keys() -> Keys {
     }
 }
 
-/// The Lemon brand palette (owner's base colours, 2026-10-12) and the in-between shades derived from it.
+/// The Studio skin's palette (keyed `lemon`): macOS' dark appearance, one blue for what is on, and the in-between
+/// shades derived from it.
 pub mod lemon {
     use crate::Color;
     /// Main colour (blue): "on" controls, selection, the playhead, lit steps.
-    pub const MAIN: Color = Color::rgb(0x2096f3);
-    /// Highlight: the bright top of lit controls, hover on lit controls, selected notes.
-    pub const HIGHLIGHT: Color = Color::rgb(0x7ac4ff);
+    pub const MAIN: Color = Color::rgb(0x0a84ff);
+    /// Highlight: hover on lit controls, curves, selected notes.
+    pub const HIGHLIGHT: Color = Color::rgb(0x64acff);
     /// Dark: the main surface (toolbar).
-    pub const DARK: Color = Color::rgb(0x414141);
+    pub const DARK: Color = Color::rgb(0x2a2a2c);
     /// Dark highlight: raised faces on hover, hairlines, knob tracks.
-    pub const DARK_HIGHLIGHT: Color = Color::rgb(0x6a6a6a);
-    /// Coloured dark: glyphs and text on lemon, unlit LEDs, hovered menu rows.
-    pub const COLORED_DARK: Color = Color::rgb(0x0a2238);
+    pub const DARK_HIGHLIGHT: Color = Color::rgb(0x636366);
+    /// Coloured dark: unlit LEDs, selected rows and text selections, ink on bright faces.
+    pub const COLORED_DARK: Color = Color::rgb(0x0b2f57);
     /// In-between: a deeper blue for edges of lit controls and meter bodies.
-    pub const DEEP: Color = Color::rgb(0x186ab0);
+    pub const DEEP: Color = Color::rgb(0x0060c7);
     /// Text on the greys.
-    pub const TEXT: Color = Color::rgb(0xececec);
+    pub const TEXT: Color = Color::rgb(0xf2f2f4);
+    /// Text and glyphs on the main colour.
+    pub const ON_MAIN: Color = Color::rgb(0xffffff);
+
+    // What a lit control means, the same under every theme: playing, recording, cycling, clicking, muted, soloed.
+    pub const PLAY: Color = Color::rgb(0x2fb14c);
+    pub const RECORD: Color = Color::rgb(0xe5433a);
+    pub const CYCLE: Color = Color::rgb(0xe3b11c);
+    pub const CLICK: Color = Color::rgb(0x8e5ce0);
+    pub const MUTE: Color = Color::rgb(0x2ea6c9);
+    pub const SOLO: Color = Color::rgb(0xe8c229);
 }
 
-/// Lemon: Classic lightness -> Lemon lightness. Classic's toolbar (0.19) lands on DARK (#3b3b3b, 0.231) and the
-/// 0.33 raised greys on DARK_HIGHLIGHT (#666666, 0.40); the near-black lists and rulers lift to about #151515.
+/// Lemon: Classic lightness -> Studio lightness. Classic's toolbar (0.19) lands on DARK and the 0.33 raised greys on
+/// #48484a; the near-black lists and rulers on about #161617.
 const LEMON_RAMP: &[(f32, f32)] = &[
-    (0.0, 0.089),
-    (0.03, 0.104),
-    (0.06, 0.119),
-    (0.10, 0.144),
-    (0.13, 0.169),
-    (0.155, 0.199),
-    (0.19, 0.250),
-    (0.23, 0.304),
-    (0.27, 0.349),
-    (0.33, 0.419),
-    (0.5, 0.579),
-    (0.8, 0.859),
+    (0.0, 0.055),
+    (0.03, 0.066),
+    (0.06, 0.080),
+    (0.10, 0.100),
+    (0.13, 0.118),
+    (0.155, 0.140),
+    (0.19, 0.169),
+    (0.23, 0.205),
+    (0.27, 0.240),
+    (0.33, 0.290),
+    (0.5, 0.480),
+    (0.8, 0.840),
     (1.0, 1.000),
 ];
 
@@ -234,7 +245,7 @@ fn map_of(d: Design) -> Option<DesignMap> {// This code is a part of L e m o n S
         Design::Citrus => None,
         Design::Lemon => Some(DesignMap {
             ramp: LEMON_RAMP,
-            tint: (48.0, 0.0),
+            tint: (240.0, 0.02),
             accent: lemon::MAIN,
             highlight: lemon::MAIN,
             mute: lemon::MAIN,
@@ -252,129 +263,129 @@ fn overrides(d: Design) -> Vec<(&'static str, Color)> {
         Design::Citrus => vec![],
         Design::Lemon => vec![
             ("toolbar", DARK),
-            ("toolbar_line", c(0x2f2f2f)),
-            ("toolbar_edge", c(0x4f4f4f)),
-            ("sunken", c(0x303030)),
-            ("sunken_dark", c(0x282828)),
-            ("time_panel", c(0x282828)),
-            ("menu_panel", c(0x383838)),
+            ("toolbar_line", c(0x1c1c1e)),
+            ("toolbar_edge", c(0x3a3a3c)),
+            ("sunken", c(0x1e1e20)),
+            ("sunken_dark", c(0x18181a)),
+            ("time_panel", c(0x1c1c1e)),
+            ("menu_panel", c(0x2a2a2c)),
             ("menu_text", TEXT),
-            ("news_panel", c(0x383838)),
-            ("button", c(0x4c4c4c)),
-            ("button_hi", c(0x5a5a5a)),
-            ("glyph", c(0xe6e6e6)),
-            ("glyph_dim", c(0x8c8c8c)),
+            ("news_panel", c(0x2a2a2c)),
+            ("button", c(0x39393c)),
+            ("button_hi", c(0x48484a)),
+            ("glyph", c(0xe5e5ea)),
+            ("glyph_dim", c(0x8e8e93)),
             ("text", TEXT),
-            ("text_dim", c(0xa3a3a3)),
-            ("text_faint", c(0x7f7f7f)),
-            ("on_top", HIGHLIGHT),
+            ("text_dim", c(0xa1a1a6)),
+            ("text_faint", c(0x75757a)),
+            ("on_top", MAIN),
             ("on_bottom", MAIN),
-            ("on_glyph", COLORED_DARK),
+            ("on_glyph", ON_MAIN),
             ("pill", MAIN),
-            ("pill_text", COLORED_DARK),
-            ("record", c(0xff6159)),
-            ("tempo_box", c(0x303030)),
+            ("pill_text", ON_MAIN),
+            ("record", c(0xff453a)),
+            ("tempo_box", c(0x1c1c1e)),
             ("accent", MAIN),
             ("accent_dim", COLORED_DARK),
-            ("workspace", c(0x2c2c2c)),
-            ("watermark", c(0x343434)),
-            ("version_text", c(0x5a5a5a)),
-            ("browser_title", c(0x383838)),
-            ("browser_tabs", c(0x303030)),
+            ("workspace", c(0x161617)),
+            ("watermark", c(0x1f1f21)),
+            ("version_text", c(0x55555a)),
+            ("browser_title", c(0x232325)),
+            ("browser_tabs", c(0x232325)),
             ("browser_tab_outline", MAIN),
-            ("browser_list", c(0x1f1f1f)),
-            ("browser_row_hi", c(0x383838)),
-            ("browser_folder", c(0xd9d9d9)),
-            ("browser_footer", c(0x303030)),
+            ("browser_list", c(0x1c1c1e)),
+            ("browser_row_hi", c(0x323234)),
+            ("browser_folder", c(0xe5e5ea)),
+            ("browser_footer", c(0x232325)),
             ("browser_search", MAIN),
             ("cat_project", MAIN),
-            ("cat_recent", c(0xc8e3a6)),
-            ("cat_plugin_db", c(0xa9cbe6)),
-            ("cat_plugin_presets", c(0xe6b3cf)),
-            ("cat_channel_presets", c(0xd4bce8)),
-            ("cat_mixer_presets", c(0xbcc2ec)),
-            ("splitter", c(0x2c2c2c)),
-            ("splitter_dark", c(0x1c1c1c)),
-            ("window_title", c(0x383838)),
-            ("window_title_float", c(0x383838)),
-            ("window_title_hi", c(0x3d3d3d)),
-            ("window_body", c(0x343434)),
-            ("window_border", c(0x1a1a1a)),
-            ("picker", c(0x303030)),
-            ("track_header", c(0x383838)),
-            ("overview", c(0x5a5a5a)),
-            ("ruler", c(0x282828)),
-            ("ruler_text", c(0x9e9e9e)),
-            ("grid", c(0x282828)),
-            ("grid_alt", c(0x2d2d2d)),
-            ("grid_gap", c(0x202020)),
-            ("grid_bar", c(0x161616)),
-            ("scrollbar", c(0x303030)),
+            ("cat_recent", c(0x86d993)),
+            ("cat_plugin_db", c(0x8fc7f5)),
+            ("cat_plugin_presets", c(0xf5a3c7)),
+            ("cat_channel_presets", c(0xcfa5f2)),
+            ("cat_mixer_presets", c(0xa9a8f7)),
+            ("splitter", c(0x161617)),
+            ("splitter_dark", c(0x111112)),
+            ("window_title", c(0x28282a)),
+            ("window_title_float", c(0x28282a)),
+            ("window_title_hi", c(0x2e2e30)),
+            ("window_body", c(0x232325)),
+            ("window_border", c(0x0f0f10)),
+            ("picker", c(0x1e1e20)),
+            ("track_header", c(0x2e2e30)),
+            ("overview", c(0x48484a)),
+            ("ruler", c(0x1c1c1e)),
+            ("ruler_text", c(0x98989d)),
+            ("grid", c(0x1b1b1d)),
+            ("grid_alt", c(0x1f1f21)),
+            ("grid_gap", c(0x111112)),
+            ("grid_bar", c(0x333336)),
+            ("scrollbar", c(0x1c1c1e)),
             ("playhead", MAIN),
-            ("mixer_bg", c(0x2c2c2c)),
-            ("mixer_strip", c(0x303030)),
-            ("mixer_strip_dark", c(0x242424)),
-            ("mixer_panel", c(0x383838)),
-            ("slot", c(0x303030)),
-            ("slot_text", c(0x707070)),
-            ("slot_text_used", c(0xdedede)),
-            ("fader_handle", c(0x5c5c5c)),
-            ("meter_low", DEEP),
-            ("meter_high", HIGHLIGHT),
-            ("meter_clip", c(0xff6159)),
-            ("rack_row_box", c(0x3a3a3a)),
-            ("name_button", c(0x4c4c4c)),
-            ("name_button_sel", c(0x5e5e5e)),
-            ("name_text", c(0xe2e2e2)),
-            ("rack_inset", c(0x383838)),
-            ("rack_inset_border", c(0x2c2c2c)),
-            ("rack_control_border", c(0x222222)),
-            ("step_a", c(0x4d4d4d)),
-            ("step_b", c(0x304965)),
-            ("step_dim_a", c(0x3a3a3a)),
-            ("step_dim_b", c(0x273746)),
-            ("step_dim_border", c(0x343434)),
+            ("mixer_bg", c(0x161617)),
+            ("mixer_strip", c(0x242426)),
+            ("mixer_strip_dark", c(0x19191b)),
+            ("mixer_panel", c(0x28282a)),
+            ("slot", c(0x1e1e20)),
+            ("slot_text", c(0x6e6e73)),
+            ("slot_text_used", c(0xe5e5ea)),
+            ("fader_handle", c(0x5a5a5e)),
+            ("meter_low", c(0x30d158)),
+            ("meter_high", c(0xffd60a)),
+            ("meter_clip", c(0xff453a)),
+            ("rack_row_box", c(0x2a2a2c)),
+            ("name_button", c(0x39393c)),
+            ("name_button_sel", c(0x4c4c50)),
+            ("name_text", c(0xe9e9ee)),
+            ("rack_inset", c(0x28282a)),
+            ("rack_inset_border", c(0x1c1c1e)),
+            ("rack_control_border", c(0x161617)),
+            ("step_a", c(0x434347)),
+            ("step_b", c(0x333337)),
+            ("step_dim_a", c(0x2b2b2e)),
+            ("step_dim_b", c(0x242427)),
+            ("step_dim_border", c(0x242426)),
             ("step_on", MAIN),
             ("add_hover", MAIN),
-            ("menu_drop", c(0x383838)),
-            ("menu_drop_hi", c(0x4d4d4d)),
+            ("menu_drop", c(0x2a2a2c)),
+            ("menu_drop_hi", c(0x3f3f42)),
             ("menu_drop_text", TEXT),
-            ("menu_drop_disabled", c(0x7f7f7f)),
-            ("menu_pop", c(0x383838)),
-            ("menu_pop_border", c(0x1f1f1f)),
-            ("menu_pop_hi", c(0x17466d)),
+            ("menu_drop_disabled", c(0x75757a)),
+            ("menu_pop", c(0x2a2a2c)),
+            ("menu_pop_border", c(0x48484a)),
+            ("menu_pop_hi", MAIN),
             ("menu_pop_text", TEXT),
-            ("menu_pop_shortcut", c(0xb7c0c9)),
-            ("menu_pop_dim", c(0x7f7f7f)),
-            ("menu_pop_head", c(0x303030)),
-            ("menu_pop_head_text", c(0x8c8c8c)),
-            ("clip", c(0x35618a)),
-            ("pr_row", c(0x303030)),
-            ("pr_row_black", c(0x242424)),
-            ("pr_row_sel", c(0x27333e)),
-            ("pr_row_black_sel", c(0x222e3a)),
-            ("pr_bar", c(0x141414)),
+            ("menu_pop_shortcut", c(0x98989d)),
+            ("menu_pop_dim", c(0x75757a)),
+            ("menu_pop_head", c(0x232325)),
+            ("menu_pop_head_text", c(0x98989d)),
+            ("clip", c(0x3d6fa5)),
+            ("pr_row", c(0x232325)),
+            ("pr_row_black", c(0x1b1b1d)),
+            ("pr_row_sel", c(0x1f2c3b)),
+            ("pr_row_black_sel", c(0x192635)),
+            ("pr_bar", c(0x3c3c40)),
             ("note_top", MAIN),
-            ("note_bottom", c(0x1685dc)),
-            ("note_rim", c(0x1a507c)),
-            ("note_text", COLORED_DARK),
+            ("note_bottom", c(0x0a78ea)),
+            ("note_rim", c(0x0a4d94)),
+            ("note_text", ON_MAIN),
             ("note_sel_top", c(0xffffff)),
             ("note_sel_bottom", HIGHLIGHT),
-            ("note_sel_rim", COLORED_DARK),
+            ("note_sel_rim", c(0x0a4d94)),
             ("note_sel_text", COLORED_DARK),
-            ("key_white", c(0xededed)),
-            ("key_white_left", c(0xd2d2d2)),
-            ("key_black", c(0x414141)),
-            ("key_black_left", c(0x2c2c2c)),
-            ("key_c", c(0xdddddd)),
-            ("key_label", c(0x1a507c)),
+            ("key_white", c(0xf2f2f4)),
+            ("key_white_left", c(0xdcdce0)),
+            ("key_black", c(0x2c2c2e)),
+            ("key_black_left", c(0x1c1c1e)),
+            ("key_c", c(0xe3e3e8)),
+            ("key_label", c(0x55555a)),
             ("key_lit", HIGHLIGHT),
             ("key_lit_left", MAIN),
             ("key_lit_edge", DEEP),
             ("key_black_lit", MAIN),
-            ("key_black_lit_left", c(0xa88f25)),
+            ("key_black_lit_left", DEEP),
             ("velocity", MAIN),
-            ("velocity_dot", COLORED_DARK),
+            ("velocity_dot", ON_MAIN),
         ],
     }
 }
@@ -625,8 +636,11 @@ impl Retint {
         let (fl_, bl) = (ft.hsl().2, fb.hsl().2);
         let t = if (fl_ - bl).abs() > 1e-3 { ((l - bl) / (fl_ - bl)).clamp(-0.2, 1.25) } else { 1.0 };
         let (th, ts, tl) = tt.hsl();
-        let l2 = tb.hsl().2 + (tl - tb.hsl().2) * t;
-        Color::from_hsl_pub(th, if s > 0.25 { s * 0.6 } else { ts }, l2.clamp(0.0, 1.0), c.a)
+        let l2 = (tb.hsl().2 + (tl - tb.hsl().2) * t).clamp(0.0, 1.0);
+        // The text's own amount of colour, not its HSL saturation: that turns a pale blue's darker shades vivid.
+        let room = |l: f32| (1.0 - (2.0 * l - 1.0).abs()).max(0.01);
+        let s2 = (ts * room(tl) / room(l2)).min(ts);
+        Color::from_hsl_pub(th, if s > 0.25 { s * 0.6 } else { s2 }, l2, c.a)
     }
 }
 
@@ -686,7 +700,21 @@ fn retint(p: &mut Palette, th: &FlTheme) {
         *p.get_mut(name).expect("token") = v;
     }
     fl::finish(p, th, skin.note_top, true);
+    // White ink belongs to the skin's own blue: a theme's lit faces take the ink that reads on them.
+    p.on_glyph = ink_on(p.on_bottom);
+    p.pill_text = ink_on(p.pill);
+    p.note_text = ink_on(p.note_top);
+    p.note_sel_text = ink_on(p.note_sel_bottom);
+    p.velocity_dot = ink_on(p.velocity);
     p.xf.retint = Some(r);
+}
+
+/// Text and glyphs on a coloured face: white while it stands out (relative luminance), else dark.
+pub fn ink_on(face: Color) -> Color {
+    let linear = |v: u8| (f32::from(v) / 255.0).powf(2.2);
+    let light = 0.2126 * linear(face.r) + 0.7152 * linear(face.g) + 0.0722 * linear(face.b);
+    // White at 2.6 : 1 or better, as macOS letters its own blue, red and purple buttons.
+    if 1.05 / (light + 0.05) >= 2.6 { lemon::ON_MAIN } else { Color::rgb(0x10151b) }
 }
 
 #[cfg(test)]
@@ -732,11 +760,11 @@ mod tests {
         assert!(p.style.lemon());
         assert_eq!(p.toolbar, lemon::DARK);
         assert_eq!(p.pill, lemon::MAIN);
-        assert_eq!(p.on_glyph, lemon::COLORED_DARK);
-        // Role-mapped literals follow the design: Classic's raised grey lands on the dark highlight,
-        // orange highlights on lemon.
+        assert_eq!(p.on_glyph, lemon::ON_MAIN);
+        // Role-mapped literals follow the design: Classic's raised grey lands on the raised button's
+        // (its blue a touch stronger), orange highlights on Main.
         let g = p.s(0x505355);
-        assert!(g.r.abs_diff(0x66) <= 6 && g.r == g.g && g.g == g.b, "{g}");
+        assert!(g.r.abs_diff(p.button_hi.r) <= 6 && g.r == g.g && g.b.abs_diff(g.g) <= 4, "{g} vs {}", p.button_hi);
         let (h, s, _) = p.h(0xfb9244).hsl();
         assert!((h - lemon::MAIN.hsl().0).abs() < 4.0 && s > 0.8, "{}", p.h(0xfb9244));
         assert_eq!(p.a(0xa8e44a), lemon::MAIN);
@@ -779,6 +807,19 @@ mod tests {
             assert!(!(cl > 0.6 && l <= 0.5) && !(cl < 0.4 && l >= 0.5), "{name}: light like Citrus ({l} vs {cl})");
             for (fg, bg) in [(p.text, p.window_title), (p.glyph, p.toolbar), (p.menu_text, p.menu_panel), (p.name_text, p.name_button)] {
                 assert!(contrast(fg, bg) >= 0.3, "{name}: {fg} on {bg}");
+            }
+        }
+    }
+
+    /// A theme's pale text colour stays as pale in the darker shades used for secondary text (Cobalt's turned vivid blue).
+    #[test]
+    fn secondary_text_is_no_more_vivid_than_the_themes_text() {
+        let chroma = |c: Color| c.r.max(c.g).max(c.b) - c.r.min(c.g).min(c.b);
+        for (name, text) in crate::presets::PRESETS {
+            let p = palette(Design::Lemon, Some(&FlTheme::parse(text)));
+            let most = f32::from(chroma(p.text)).max(12.0) * 1.25;
+            for c in [p.text_dim, p.text_faint] {
+                assert!(f32::from(chroma(c)) <= most, "{name}: {c} against {}", p.text);
             }
         }
     }

@@ -61,8 +61,12 @@ pub(super) fn paint(ui: &mut Ui, s: &State, frame: &FrameInfo) {
         .map_or(&[][..], |p| p.notes.as_slice());
     let bars = if show_steps { rk::pattern_bars(s, length * per_step) } else { Vec::new() };
 
-    ui.c.fill_rrect(window, STUDIO_FRAME_RADIUS, ui.t.s(BODY));
-    ui.c.stroke_rrect(window.inset(0.5), STUDIO_FRAME_RADIUS, 1.0, ui.t.s(0x28282b));
+    if super::super::lemon(ui) {
+        super::super::kit::lemon::window(ui.c, ui.t, window);
+    } else {
+        ui.c.fill_rrect(window, STUDIO_FRAME_RADIUS, ui.t.s(BODY));
+        ui.c.stroke_rrect(window.inset(0.5), STUDIO_FRAME_RADIUS, 1.0, ui.t.s(0x28282b));
+    }
     ui.hit(window, Action::RackArea, "Channel rack");
     header(ui, s, window, frame, show_steps);
     ruler(ui, window, columns, grid.as_ref());
@@ -116,6 +120,34 @@ fn face(ui: &mut Ui, rect: Rect, action: Action, hint: &str, active: bool) -> bo
     hot
 }
 
+/// A one-letter switch inside its hit area: the Studio skin's M / S look, `signal` when lit.
+fn letter(ui: &mut Ui, rect: Rect, name: &str, lit: bool, signal: Color, hot: bool) {
+    let (w, h) = (rect.w.min(22.0), rect.h.min(20.0));
+    super::super::letter_face(ui, Rect::new(rect.cx() - w / 2.0, rect.cy() - h / 2.0, w, h), name, lit, signal, hot);
+}
+
+/// The colour a channel's steps and notes are drawn in: its own, else the theme's.
+fn hue(ui: &Ui, s: &State, channel: &os_model::Channel) -> Color {
+    if super::super::lemon(ui) {
+        row_color(s, channel).map_or(ui.t.main(), |color| color.mix(Color::rgb(0xffffff), 0.12))
+    } else {
+        ui.t.accent
+    }
+}
+
+/// A channel's own colour, else that of the insert it plays into.
+fn row_color(s: &State, channel: &os_model::Channel) -> Option<Color> {
+    channel.color.or_else(|| {
+        let insert = Some(channel.mixer_track).filter(|&n| n != 0)?;
+        crate::mixer::track(s, insert)?.color
+    }).map(rgb)
+}
+
+/// The font of the rack's words: the interface's own in the Studio skin.
+fn words(ui: &Ui) -> Font {
+    if super::super::lemon(ui) { Font::new(13) } else { Font::light(13, 0).natural() }
+}
+
 fn text(ui: &Ui, bright: bool) -> Color {
     ui.t.tx(if bright || crate::high_visibility::on() {
         INK
@@ -134,7 +166,7 @@ fn glyph(ui: &mut Ui, icon: Icon, rect: Rect, size: f32, color: Color) {
 }
 
 fn label(ui: &mut Ui, rect: Rect, label: &str, color: Color, left: bool) {
-    let font = Font::light(13, 0).natural();
+    let font = words(ui);
     if left {
         let y = (rect.cy() - ui.c.line_height(font) / 2.0).round();
         ui.c.text_clip(
@@ -159,20 +191,23 @@ fn header(ui: &mut Ui, s: &State, window: Rect, frame: &FrameInfo, show_steps: b
         window.w - 2.0,
         STUDIO_TITLE_H,
     );
-    ui.c.push_clip(top);
-    ui.c.fill_rrect(
-        Rect::new(top.x, top.y, top.w, top.h + 10.0),
-        9.0,
-        ui.t.s(0x1a1a1c),
-    );
-    ui.c.pop_clip();
+    let studio = super::super::lemon(ui);
+    if !studio {
+        ui.c.push_clip(top);
+        ui.c.fill_rrect(
+            Rect::new(top.x, top.y, top.w, top.h + 10.0),
+            9.0,
+            ui.t.s(0x1a1a1c),
+        );
+        ui.c.pop_clip();
+    }
     ui.c.line(
         top.x,
         top.bottom(),
         top.right(),
         top.bottom(),
         1.0,
-        ui.t.s(0x28282b),
+        if studio { ui.t.window_border } else { ui.t.s(0x28282b) },
     );
     ui.hit(
         top,
@@ -264,24 +299,8 @@ fn header(ui: &mut Ui, s: &State, window: Rect, frame: &FrameInfo, show_steps: b
     );
     let follow = left(183.0 + gap, 28.0);
     let following = crate::rack_controls::all_follow(s);
-    face(
-        ui,
-        follow,
-        Action::RackPitchFollow(usize::MAX),
-        "Global Pitch Follow for all channels: preserve current pitch",
-        following,
-    );
-    label(
-        ui,
-        follow,
-        "G",
-        if following {
-            Color::rgb(0x101820)
-        } else {
-            text(ui, true)
-        },
-        false,
-    );
+    let hint = "Global Pitch Follow for all channels: preserve current pitch";
+    follow_switch(ui, follow, usize::MAX, hint, following);
     let pitch = left(218.0 + gap, if show_steps { 91.0 } else { 64.0 });
     face(
         ui,
@@ -321,7 +340,8 @@ fn header(ui: &mut Ui, s: &State, window: Rect, frame: &FrameInfo, show_steps: b
     if !show_steps {
         let arrow = Rect::new(filter.right() - 19.0, filter.y, 17.0, filter.h);
         let caption = Rect::new(filter.x, filter.y, filter.w - 16.0, filter.h);
-        let group = shorten(ui, Font::light(13, 0).natural(), group, caption.w - 15.0);
+        let font = words(ui);
+        let group = shorten(ui, font, group, caption.w - 15.0);
         label(ui, caption, &group, text(ui, true), true);
         glyph(ui, Icon::ArrowDown, arrow, 9.0, text(ui, hot));
         return;
@@ -496,9 +516,19 @@ fn controls(
         .name
         .clone()
         .unwrap_or_else(|| format!("Channel {}", channel.index + 1));
+    let font = words(ui);
+    let mut label_rect = label_rect;
+    if super::super::lemon(ui) {
+        // The channel's picture, as its track and its insert show it.
+        use super::super::track::{self, Picture};
+        let side = (name.h - 10.0).min(24.0);
+        let picture = Picture::named(&name_text).unwrap_or(if channel.kind == os_model::ChannelKind::AudioClip { Picture::Audio } else { Picture::Notes });
+        track::tile(ui, Rect::new(name.x + 5.0, (name.cy() - side / 2.0).round(), side, side), picture, row_color(s, channel), channel.enabled);
+        label_rect = Rect::span(name.x + side + 2.0, label_rect.right(), label_rect.y, label_rect.bottom());
+    }
     let name_text = shorten(
         ui,
-        Font::light(13, 0).natural(),
+        font,
         &name_text,
         (label_rect.w - 15.0).max(0.0),
     );
@@ -534,25 +564,21 @@ fn controls(
     }
 
     let follow = Rect::new(name.right() + 6.0, y + 3.0, 28.0, name.h - 6.0);
-    face(
-        ui,
-        follow,
-        Action::RackPitchFollow(index),
-        "Global Pitch Follow: toggle without changing the current pitch",
-        channel.misc.main_pitch,
-    );
-    label(
-        ui,
-        follow,
-        "G",
-        if channel.misc.main_pitch {
-            Color::rgb(0x101820)
-        } else {
-            text(ui, false)
-        },
-        false,
-    );
+    let hint = "Global Pitch Follow: toggle without changing the current pitch";
+    follow_switch(ui, follow, index, hint, channel.misc.main_pitch);
     let mute = Rect::new(name.right() + 80.0, y, 29.0, name.h);
+    let solo = Rect::new(name.right() + 115.0, y, 29.0, name.h);
+    if super::super::lemon(ui) {
+        use os_theme::design::lemon::{MUTE, SOLO};
+        let hot = ui.hit(mute, Action::ChannelEnable(index), "Mute selected channels when this row is selected (Shift: lock, Ctrl/Alt: solo)");
+        letter(ui, mute, if s.rack.locked.contains(&index) { "" } else { "M" }, !channel.enabled, MUTE, hot);
+        if s.rack.locked.contains(&index) {
+            padlock(ui, mute.cx(), mute.cy(), channel.enabled);
+        }
+        let hot = ui.hit(solo, Action::RackSolo(index), "Solo selected channels when this row is selected");
+        letter(ui, solo, "S", rk::solo_active(s, index), SOLO, hot);
+        return;
+    }
     let hot = face(
         ui,
         mute,
@@ -578,7 +604,6 @@ fn controls(
             false,
         );
     }
-    let solo = Rect::new(name.right() + 115.0, y, 29.0, name.h);
     let active = rk::solo_active(s, index);
     let hot = face(ui, solo, Action::RackSolo(index), "Solo selected channels when this row is selected", active);
     label(
@@ -586,12 +611,30 @@ fn controls(
         solo,
         "S",
         if active {
-            Color::rgb(0x101820)
+            ui.t.on_main()
         } else {
             text(ui, hot)
         },
         false,
     );
+}
+
+/// Global Pitch Follow: on for most channels, so the Studio skin only tints its letter.
+fn follow_switch(ui: &mut Ui, rect: Rect, index: usize, hint: &str, on: bool) {
+    let quiet = super::super::lemon(ui);
+    let hot = if quiet {
+        ui.hit(rect, Action::RackPitchFollow(index), hint.to_owned())
+    } else {
+        face(ui, rect, Action::RackPitchFollow(index), hint, on)
+    };
+    let ink = if quiet {
+        if on { ui.t.main() } else if hot { ui.t.text } else { ui.t.text_faint }
+    } else if on {
+        ui.t.on_main()
+    } else {
+        text(ui, index == usize::MAX)
+    };
+    label(ui, rect, "G", ink, false);
 }
 
 fn dial(ui: &mut Ui, s: &State, x: f32, y: f32, id: KnobId, bipolar: bool) {
@@ -604,6 +647,10 @@ fn dial(ui: &mut Ui, s: &State, x: f32, y: f32, id: KnobId, bipolar: bool) {
     let start = std::f32::consts::PI * 0.75;
     let sweep = std::f32::consts::PI * 1.5;
     let angle = start + value * sweep;
+    if super::super::lemon(ui) {
+        let state = os_ui::kit::State::hover(hot);
+        return os_ui::kit::lemon::knob(ui.c, ui.t, x, y, 10.5, value, bipolar, os_ui::kit::KnobLook::Row, state);
+    }
     let origin = if bipolar { 0.5 } else { 0.0 };
     let stroke = (value - origin).abs() * sweep;
     ui.c.fill_circle(x, y, 9.5, ui.t.s(if hot { 0x343438 } else { FACE }));
@@ -642,6 +689,7 @@ fn sequence(
 ) {
     let channel = &s.project.channels[index];
     let row = Rect::new(grid.area.x, y, grid.area.w, ROW_H - 2.0);
+    let hue = hue(ui, s, channel);
     ui.c.push_clip(row);
     if channel.kind == os_model::ChannelKind::AudioClip && channel.sample_path.is_some() {
         ui.c.fill_rrect(row, 3.0, ui.t.s(0x232326));
@@ -665,7 +713,7 @@ fn sequence(
                     row.x + pixel as f32,
                     row.cy() - lo * row.h * 0.45,
                     1.0,
-                    ui.t.accent,
+                    hue,
                 );
             }
         }
@@ -707,7 +755,7 @@ fn sequence(
                 (length as f32 * scale - 1.0).max(2.0),
                 2.0,
             );
-            ui.c.fill_rrect(mark, 1.0, ui.t.accent);
+            ui.c.fill_rrect(mark, 1.0, hue);
         }
         ui.hit(
             row,
@@ -736,7 +784,8 @@ fn sequence(
             } else {
                 0x262629
             };
-            let color = if on { Color::rgb(tone) } else { ui.t.s(tone) };
+            let studio = super::super::lemon(ui);
+            let color = if on && studio { hue } else if on { Color::rgb(tone) } else { ui.t.s(tone) };
             let color = if hot {
                 color.mix(ui.t.accent, 0.30)
             } else if !on && step >= length {
@@ -745,7 +794,11 @@ fn sequence(
                 color
             };
             ui.c.fill_rrect(cell, 3.0, color);
-            if on {
+            if on && studio {
+                // Lit from above; the playing step flashes.
+                let shine = if play_step == Some(step) { 150 } else { 46 };
+                ui.c.fill_rrect(Rect::new(cell.x + 1.0, cell.y + 1.0, cell.w - 2.0, cell.h * 0.42), 2.5, Color::rgb(0xffffff).with_alpha(shine));
+            } else if on {
                 let cap = Rect::new(cell.x + 4.0, cell.y + 3.0, cell.w - 8.0, 1.6);
                 ui.c.fill_rrect(
                     cap,

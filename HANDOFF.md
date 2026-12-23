@@ -81,7 +81,7 @@ git push ade HEAD:michael-lane HEAD:main
 | `crates/os-host`, `os-clap`, `os-vst2`, `os-vst3` | Third-party plugin hosting |
 | `plugins/*` | Built-in instruments and effects (sampler, ML Plasma, Tesla, EQ…) |
 | `tools/bundle-app` | macOS `.app` bundler |
-| `tools/logo` | Icon generation from `crates/os-app/assets/logo/aquila.png` |
+| `tools/logo` | Icon generation: `aquila.py` draws `crates/os-app/assets/logo/aquila.png` from `aquila-mark.png` |
 | `docs/assets/aquila/` | README logo and screenshots |
 | `README.md` | Rewritten for AQUILA (features, building, shortcuts, credits) |
 
@@ -1315,3 +1315,68 @@ Dopo §27 sono arrivati 4 commit su `upstream/main`, fino a `6fae274b` (merge PR
 ### Commit
 
 Merge su `michael-lane` con i genitori `9bff40c8` (AQUILA) e `6fae274b` (upstream/main), messaggio "Merge Lemon Studio main into AQUILA".
+
+## 29. Interfaccia ridisegnata al livello di Logic Pro (skin Studio) — 2026-12-23, branch `ui/apple-style`, NON committato
+
+Richiesta dell'owner: interfaccia più bella, intuitiva e premium, "come Logic Pro, a quel livello visivo". Tutto il disegno è originale: nessun asset, simbolo o font di Apple è copiato nel repo (il font di sistema del Mac viene solo letto a run time).
+
+### Cosa vale per quale skin
+
+- **Studio** (`Design::Lemon`, default di fabbrica): è la skin ridisegnata. Le modifiche passano da `views::lemon(ui)` o da `State.studio` (Studio e non vintage).
+- **Console** (`Design::Citrus`): resta com'era (test `classic_is_unchanged`), tranne due cose: la barra in alto usa icone al posto dei pulsanti di testo Update/Report/AI/Donate, quindi sta su una riga e il resto sale di 32 px; il blu d'accento è `0a84ff`.
+- **Passare da Console a Studio** cambia solo la skin: tema, stile del mixer e barra salvata restano quelli dell'utente (comportamento di prima, coperto dai test). Per l'aspetto completo: Settings > Theme > Skins **Studio**, Themes **Studio**, Mixer style **Clean Modern**.
+- I 23 temi ricolorano la skin Studio, chiari compresi.
+
+### Cosa è cambiato
+
+- **Base:** palette e superfici, font di sistema, pulsanti, interruttori, menu, Impostazioni > Theme, browser. **Icona** nuova in tutte le misure (`tools/logo/aquila.py`).
+- **Tracce** (`views/playlist.rs::studio_header`, larghezza 246): tessera colorata con il disegno dello strumento, nome, M/S/R, **volume con livello dal vivo** e **pan**. Una traccia bassa sta su una riga.
+- **`views/track.rs`** (nuovo): disegni originali (`Picture`), scelti dal nome della traccia in inglese o italiano; `tile`, `level`, `pan`. Li usano Playlist, mixer e Channel Rack.
+- **`playlist_tracks::Level`**: che cosa muovono volume e pan di una traccia. `Insert` = un insert; `Channel` = un canale senza insert; `Row` = tutto ciò che suona sulla traccia, mosso insieme. Un trascinamento è un passo di undo; Alt+clic azzera; il clic destro apre il menu del controllo vero.
+- **Regioni:** titolo colorato, corpo sfumato, forma d'onda e note chiare; un pattern di batteria (più canali su un solo tasto) ha una riga per canale.
+- **Righello:** i marker semplici sono sezioni colorate dell'arrangiamento, lunghe fino alla sezione dopo; il nome resta visibile mentre si scorre, perciò la corsia si ridisegna a ogni scorrimento orizzontale invece di spostare i pixel.
+- **Barra in alto:** trasporto al centro e un solo display per tempo e posizione.
+- **Mixer** Clean Modern (`views/mixer.rs`, `views/mixer/clean.rs`): tessera, curva EQ, insert (un nome lungo perde le ultime parole, non mezza lettera), pan, valori in dB di fader e picco, cursore metallico, meter sfumati, targhetta colorata in basso.
+- **Channel Rack:** tessera e colore del canale, o del suo insert.
+- **Piano roll:** tasti di pianoforte veri (se l'utente non ha scelto uno stile) e note nel colore del pattern.
+
+### Verifiche
+
+- `os-app --lib` (build ottimizzata, sorgenti finali): **1836 passati, 0 falliti, 114 ignorati**. `os-theme` 29/0, `os-ui` 45/0.
+- Resto del workspace, 88 gruppi: 2054 passati, 1 fallito, 54 ignorati. Il fallito (`the_newer_pages_wordmarks_end_6_px_from_the_right_edge`) cercava lo sfondo con il vecchio grigio: ora legge `plug::BG`. Con lui è uscito un residuo vero, lo spettro di Lemon Drop disegnato sul vecchio grigio. Dopo le correzioni: `lemon-small-fx` 63/0, `lemon-drop` 29/0.
+- Cursori dei plugin: un solo disegno, `kit::eq::cap`, usato ora anche da Limiter (15 test), Smith (61), 3x Osc (39), Delay (14) e SoundFont (22), oltre a Lemon Drop: 0 falliti.
+- Test nuovi: `studio_track_headers_set_volume_and_pan` (volume e pan di un insert, di un canale e di più insert insieme, undo, ridisegno parziale uguale al completo) e `names_choose_their_picture`.
+- Test adattati: `global_snap` (tolleranza di 0,01 px sull'allineamento) e `theme_expansion_insert_rendering_and_mixer_input_stay_independent` (carica un plugin: nella skin Studio uno slot vuoto non ha la manopola del mix).
+- Immagini fuori schermo guardate a occhio: Studio, Cobalt e Moss Light per Playlist, mixer, rack e piano roll; menu e Impostazioni; Console su una copia del profilo dell'owner.
+- **Non fatto:** prova in una finestra vera con audio (meter dal vivo, sensazione dei trascinamenti); installazione della nuova versione.
+
+## 30. Ricerca: cosa migliorare dopo il redesign — 2026-12-23 (solo ricerca, nessun codice)
+
+Richiesta dell'owner: "la migliore DAW usabile e gratuita"; ha citato separatore di stem e declipper. **Esistono già tutti e due**, ma sono nascosti: ogni voce qui sotto è stata controllata leggendo il codice, non cercando solo parole. Licenze lette su GitHub e Hugging Face il 2026-12-23. AQUILA è GPL-3.0-or-later: può includere codice MIT, BSD, Apache-2.0, LGPL e GPL-3.
+
+**C'è già, e si trova a fatica:** stem (clip ▸ Audio processing), declipper e declicker (dentro Tesla: Tools ▸ Clean up (denoise), Ctrl+U), Audio Unit sul Mac (`os-host/src/audio_unit.rs`), Extract Chords, Detect sample tempo, partitura, video, Performance mode, comping, ARA, amplificatore NAM.
+
+La voce della clip "Clean up audio in Tesla" apre un'altra finestra quasi omonima, "Clean up audio (denoise)", che il declipper non ce l'ha: due finestre da riunire in una sola, "Ripara".
+
+| Da fare | Oggi in AQUILA | Base | Licenza |
+| --- | --- | --- | --- |
+| Ricerca globale dei comandi | Manca; la ricerca c'è solo per plugin e guida | In casa: `menu_layout::Menu::catalog`, `input_bindings::catalog`, `plugin_palette` | — |
+| Stem leggeri | Demucs 4 su Python e PyTorch: diversi GB, solo CPU, 4 stem, non sui Mac Intel | HT-Demucs in ONNX: `StemSplitio/htdemucs-onnx` (166 MB), `htdemucs-6s-onnx` (136 MB, anche chitarra e piano); `pykeio/ort` | MIT; Apache-2.0 |
+| Declipper migliore | `spectral::declip_with`: ridisegna le cime con una cubica | Metodo "social sparsity" (Siedenburg 2014); `Qupci/BetterDeclipper` | MIT |
+| Audio in MIDI polifonico | Solo una nota alla volta: "Convert to score" in Tesla | `AThevon/basic-pitch-rs` 0.2.1 (puro Rust, modello incluso, MSRV 1.91) | Apache-2.0 |
+| Pulizia della voce con rete neurale | Denoise e deverb spettrali | `Rikorose/DeepFilterNet` | MIT o Apache-2.0 |
+| Strumenti campionati SFZ | Manca (c'è SoundFont 2) | `sfztools/sfizz`; suoni CC0: `sgossner/VSCO-2-CE`, `sfzinstruments/virtuosity_drums`, `freepats/*` | BSD-2; CC0 |
+| Scambio con altre DAW | Solo FL Studio e MIDI | `bitwig/dawproject` | MIT |
+
+**Da non includere, pesi solo per uso non commerciale (CC BY-NC 4.0):** `facebookresearch/DeFormer` (12 stem) e `muscriptor/muscriptor` (codice MIT, pesi no).
+
+**Declipper misurato** (rapporto segnale/errore in dB, più alto è meglio; voce di sintesi e musica generata, taglio netto; il metodo di oggi riscritto in Python riga per riga, prototipo fuori dal repo):
+
+| Taglio | Ingresso | Oggi | Prototipo |
+| --- | --- | --- | --- |
+| Voce -3 / -6 / -10 dB | 27,4 / 18,8 / 11,6 | 39,9 / 26,1 / 12,2 | 50,2 / 41,9 / 23,9 |
+| Musica -3 / -6 / -10 dB | 31,2 / 21,0 / 12,7 | 41,2 / 25,4 / 18,1 | 41,2 / 33,6 / 24,3 |
+
+Sui master schiacciati da un limiter i test di BetterDeclipper mostrano un recupero minimo.
+
+**Corretto nel README:** mancavano gli Audio Unit; e per aprire l'app sul Mac diceva clic destro ▸ Open, strada che da macOS 15 Apple ha tolto per le app non autenticate: ora indica Impostazioni ▸ Privacy e sicurezza ▸ Apri comunque, come già fanno `tools/package/release-notes.md` e il `.dmg`. Per togliere del tutto l'avviso serve un account sviluppatore Apple a pagamento: scelta dell'owner.

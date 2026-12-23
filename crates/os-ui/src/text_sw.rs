@@ -15,6 +15,9 @@
 //!
 //! Barlow has Latin only: other characters are drawn in Cuprum (Cyrillic, Greek) or, failing that, in a system font
 //! that has them (`fallback.rs`), sized to the same capital height and on the same baseline.
+//!
+//! On macOS the Studio skin is lettered in the system's own face (`Sw::system`): the installed San Francisco, read from
+//! the system at run time and never bundled, at the width its variable axis gives the widths Studio is laid out for.
 
 use std::collections::HashMap;
 
@@ -52,6 +55,8 @@ struct Glyph {
 
 struct FaceData {
     font: FontRef<'static>,
+    /// Where on its axes a variable face is drawn (empty: its default instance).
+    coords: &'static [swash::NormalizedCoord],
     /// Em factor that makes this face's capitals as tall as Cuprum's.
     size_k: f32,
     /// Average advance (em, after `size_k`) of the fitting sample at the default axis values.
@@ -63,6 +68,10 @@ pub struct Sw {
     regular: FaceData,
     bold: FaceData,
     narrow: FaceData,
+    /// The cut the big light digits are drawn in (`Face::Light`); `None`: the regular stands in.
+    light: Option<FaceData>,
+    /// Average advance (em) text without a requested width is fitted to.
+    natural: f32,
     /// Cuprum's win ascent / descent and average character width (em): the layout's reference.
     ui: (f32, f32),
     ref_avg: f32,
@@ -84,6 +93,17 @@ pub struct Sw {
 /// Where a character's glyph comes from: the face, its em factor, the horizontal factor and the glyph id.
 type Pick = (FontRef<'static>, f32, f32, u16);
 
+/// macOS' own interface face, a variable font.
+#[cfg(target_os = "macos")]
+const SYSTEM: &str = "/System/Library/Fonts/SFNS.ttf";
+/// The system face's em against the size that makes its capitals as tall as Cuprum's: its larger lowercase letters
+/// read as big at a little less, which leaves room for wider letters.
+#[cfg(target_os = "macos")]
+const SYSTEM_K: f32 = 0.93;
+/// Average advance (em) of the family Studio is laid out with (Barlow Semi Condensed) over `SAMPLE`.
+#[cfg(target_os = "macos")]
+const STUDIO_AVG: f32 = 0.3975;
+
 /// Text the widths are fitted on: the mix of letters and digits the UI's labels have.
 const SAMPLE: &str = "Channel rack Mixer Playlist Insert 12 Master Volume 100% Pattern 3 Tempo 140.000";
 
@@ -91,17 +111,28 @@ fn face(data: &'static [u8], cap_ref: f32) -> Result<FaceData, String> {
     face_at((data, 0), cap_ref)
 }
 
-fn face_at((data, index): fallback::Source, cap_ref: f32) -> Result<FaceData, String> {
+fn face_at(source: fallback::Source, cap_ref: f32) -> Result<FaceData, String> {
+    face_with(source, cap_ref, &[])
+}
+
+/// A face at a place on its variable axes (`("wght", 600.0)`).
+fn face_with((data, index): fallback::Source, cap_ref: f32, axes: &[(&str, f32)]) -> Result<FaceData, String> {
     let font = FontRef::from_index(data, index as usize).ok_or("not a font swash can read")?;
-    let m = font.metrics(&[]);
+    let coords: &'static [swash::NormalizedCoord] = if axes.is_empty() {
+        &[]
+    } else {
+        // A few faces a process, for its lifetime.
+        Box::leak(font.variations().normalized_coords(axes.iter().copied()).collect())
+    };
+    let m = font.metrics(coords);
     let upem = f32::from(m.units_per_em).max(1.0);
     let cap = if m.cap_height > 0.0 { m.cap_height / upem } else { 0.7 };
     let size_k = if cap_ref > 0.0 { cap_ref / cap } else { 1.0 };
-    let gm = font.glyph_metrics(&[]);
+    let gm = font.glyph_metrics(coords);
     let cm = font.charmap();
     let total: f32 = SAMPLE.chars().map(|c| gm.advance_width(cm.map(c))).sum();
     let avg = total / upem / SAMPLE.chars().count() as f32 * size_k;
-    Ok(FaceData { font, size_k, avg })
+    Ok(FaceData { font, coords, size_k, avg })
 }
 
 /// Faces an engine holds (regular, semibold, narrow): its fonts in the CPU panel's Misc reading.
@@ -109,7 +140,7 @@ const FACES: usize = 3;
 
 impl Drop for Sw {
     fn drop(&mut self) {
-        super::FONTS.fetch_sub(FACES + self.fallbacks.len(), std::sync::atomic::Ordering::Relaxed);
+        super::FONTS.fetch_sub(FACES + usize::from(self.light.is_some()) + self.fallbacks.len(), std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -138,6 +169,8 @@ impl Sw {
             regular: face(REGULAR, cap_ref)?,
             bold: face(SEMIBOLD, cap_ref)?,
             narrow: face(NARROW, cap_ref)?,
+            light: None,
+            natural: cuprum.avg,
             ui: (asc, desc),
             ref_avg,
             to_lin,
@@ -147,6 +180,27 @@ impl Sw {
         };
         super::FONTS.fetch_add(FACES + fallback_count, std::sync::atomic::Ordering::Relaxed);
         Ok(sw)
+    }
+
+    /// The engine lettered in macOS' own face, or `None` where there is none to read.
+    #[cfg(target_os = "macos")]
+    pub fn system() -> Option<Sw> {
+        static DATA: std::sync::OnceLock<Option<&'static [u8]>> = std::sync::OnceLock::new();
+        let data = (*DATA.get_or_init(|| std::fs::read(SYSTEM).ok().map(|bytes| &*Box::leak(bytes.into_boxed_slice()))))?;
+        let mut sw = Sw::new().ok()?;
+        let cut = |width, weight, size| {
+            let mut fd = face_with((data, 0), sw.cap_ref, &[("wdth", width), ("wght", weight), ("opsz", size)]).ok()?;
+            fd.size_k *= SYSTEM_K;
+            fd.avg *= SYSTEM_K;
+            // A file without the axes would be drawn far too wide for the layouts.
+            (!fd.coords.is_empty()).then_some(fd)
+        };
+        let (regular, bold, narrow, light) =
+            (cut(72.0, 400.0, 17.0)?, cut(68.0, 600.0, 17.0)?, cut(46.0, 500.0, 17.0)?, cut(80.0, 300.0, 28.0)?);
+        (sw.regular, sw.bold, sw.narrow, sw.light) = (regular, bold, narrow, Some(light));
+        sw.natural = STUDIO_AVG;
+        super::FONTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Some(sw)
     }
 
     /// The fallback face that has `c`, loading a system font the first time a character needs one.
@@ -175,21 +229,21 @@ impl Sw {
 
     /// The face, size and glyph `c` is drawn with: the request's own face, else the first fallback face that has it,
     /// condensed as much as the request's face is (against its own fitted width, at most to the natural width).
-    fn pick(&mut self, c: char, f: Font, scale: f32) -> Pick {
+    fn pick(&mut self, c: char, f: Font, scale: f32) -> (Pick, &'static [swash::NormalizedCoord]) {
         let (which, k) = self.setup(f, scale);
         let fd = self.face(which);
-        let (font, size_k, avg) = (fd.font, fd.size_k, fd.avg);
+        let (font, size_k, avg, coords) = (fd.font, fd.size_k, fd.avg, fd.coords);
         let id = font.charmap().map(c);
         if id != 0 || c.is_control() || c.is_whitespace() {
-            return (font, size_k, k, id);
+            return ((font, size_k, k, id), coords);
         }
         match self.cover(c) {
             Some(i) => {
                 let fb = &self.fallbacks[i].1;
                 let k = (k * avg / fb.avg.max(1e-3)).clamp(0.3, 1.0);
-                (fb.font, fb.size_k, k, fb.font.charmap().map(c))
+                ((fb.font, fb.size_k, k, fb.font.charmap().map(c)), fb.coords)
             }
-            None => (font, size_k, k, 0),
+            None => ((font, size_k, k, 0), coords),
         }
     }
 
@@ -205,20 +259,20 @@ impl Sw {
         }
     }
 
-    /// How a font request is set up: which face (0 regular, 1 bold, 2 narrow) and the horizontal factor
+    /// How a font request is set up: which face (0 regular, 1 bold, 2 narrow, 3 light) and the horizontal factor
     /// left for the outline transform.
     fn setup(&self, f: Font, scale: f32) -> (u8, f32) {
-        let mut which = u8::from(f.bold);
+        let mut which = if f.face == Face::Light && !f.bold && self.light.is_some() { 3 } else { u8::from(f.bold) };
         let fd = self.face(which);
         // Horizontal factor wanted against the face's own width.
         let mut k = if f.width != 0 {
             let want = (f32::from(f.width) * scale).round().max(1.0);
             (want / (self.ref_avg * Self::px(f, scale))).clamp(0.3, 2.0) * self.ref_sample / fd.avg
         } else {
-            self.ref_sample / fd.avg
+            self.natural / fd.avg
         };
         // A strong squeeze thins the stems with the letters: the narrow cut is drawn for that width.
-        if !f.bold && k < 0.9 {
+        if which == 0 && k < 0.9 {
             k *= fd.avg / self.narrow.avg;
             which = 2;
         }
@@ -229,6 +283,7 @@ impl Sw {
         match which {
             1 => &self.bold,
             2 => &self.narrow,
+            3 => self.light.as_ref().unwrap_or(&self.regular),
             _ => &self.regular,
         }
     }
@@ -249,8 +304,8 @@ impl Sw {
         if let Some(a) = self.advances.get(&key) {
             return *a;
         }
-        let (font, size_k, k, id) = self.pick(c, f, scale);
-        let gm = font.glyph_metrics(&[]).scale(Self::px(f, scale) * size_k);
+        let ((font, size_k, k, id), coords) = self.pick(c, f, scale);
+        let gm = font.glyph_metrics(coords).scale(Self::px(f, scale) * size_k);
         let a = gm.advance_width(id) * k;
         self.advances.insert(key, a);
         a
@@ -259,10 +314,9 @@ impl Sw {
     fn glyph(&mut self, c: char, f: Font, scale: f32, phase: u8) -> &Glyph {
         let key = (c, f, scale.to_bits(), phase);
         if !self.glyphs.contains_key(&key) {
-            let (font, size_k, k, id) = self.pick(c, f, scale);
+            let ((font, size_k, k, id), coords) = self.pick(c, f, scale);
             let px = Self::px(f, scale) * size_k;
-            // The light face (the song position digits) has no cut of its own here: the regular stands in.
-            let mut scaler = self.ctx.builder(font).size(px).hint(true).build();
+            let mut scaler = self.ctx.builder(font).size(px).hint(true).normalized_coords(coords).build();
             let mut r = Render::new(&[Source::Outline]);
             r.format(Format::Alpha);
             r.offset(Vector::new(f32::from(phase) / PHASES, 0.0));
@@ -338,21 +392,36 @@ impl Sw {
 mod tests {
     use super::*;
 
+    /// Studio on macOS: the system's face takes the widths Studio is laid out for, in every cut.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_system_face_keeps_the_layouts_widths() {
+        let (mut barlow, mut system) = (Sw::new().unwrap(), Sw::system().expect("macOS has its interface face"));
+        for f in [Font::new(12), Font::new(16), Font::new(13).bold(), Font::condensed(14, 5), Font::light(32, 13)] {
+            let (a, b) = (barlow.extent(f, 2.0, SAMPLE).0 as f32, system.extent(f, 2.0, SAMPLE).0 as f32);
+            assert!((b / a - 1.0).abs() < 0.06, "{f:?}: {a} -> {b}");
+            assert_eq!(barlow.metrics(f, 2.0), system.metrics(f, 2.0));
+            // Digits stay tabular.
+            assert_eq!(system.extent(f, 2.0, "1111"), system.extent(f, 2.0, "8888"));
+        }
+        assert_ne!(system.pick('a', Font::new(12), 2.0).1, system.pick('a', Font::new(12).bold(), 2.0).1);
+    }
+
     #[test]
     fn cyrillic_falls_back_to_cuprum_and_cjk_to_a_system_font() {
         let mut sw = Sw::new().unwrap();
         let f = Font::new(16);
         // Barlow has Latin; Cuprum, the first fallback, has Cyrillic.
-        assert_eq!(sw.pick('a', f, 1.0).3, sw.regular.font.charmap().map('a'));
+        assert_eq!(sw.pick('a', f, 1.0).0.3, sw.regular.font.charmap().map('a'));
         assert_eq!(sw.cover('Ч'), Some(0));
-        assert_ne!(sw.pick('Ч', f, 1.0).3, 0);
+        assert_ne!(sw.pick('Ч', f, 1.0).0.3, 0);
         assert!(sw.extent(f, 1.0, "Червона Рута").0 > 40);
         // An ideograph comes from a system font when one is installed (Windows always has one).
         #[cfg(windows)]
         assert!(sw.cover('三').is_some());
         if let Some(i) = sw.cover('三') {
             assert!(i > 0);
-            assert_ne!(sw.pick('三', f, 1.0).3, 0);
+            assert_ne!(sw.pick('三', f, 1.0).0.3, 0);
             let mut pix = Pixmap::new(200, 40).unwrap();
             sw.draw(&mut pix, (0, 0, 200, 40), f, 1.0, 2, 4, Color::rgb(0xffffff), "三角符文", false);
             assert!(pix.pixels().iter().any(|p| p.red() > 100));

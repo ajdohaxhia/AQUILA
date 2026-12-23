@@ -992,7 +992,7 @@ fn midi_glow(ui: &mut Ui, s: &State, channel: &os_model::Channel, tile: Rect) {
     ui.live(Live::MidiRack(channel.index), tile);
     let level = s.midi_activity.row(channel.index);
     if level > 0.0 {
-        let blue = Color::rgb(0x84d2ff);
+        let blue = ui.t.brand_lit(os_theme::design::lemon::HIGHLIGHT);
         ui.c.fill_rrect(tile.inset(1.0), 3.0, blue.with_alpha((53.0 * level) as u8));
         ui.c.stroke_rrect(tile.inset(0.8), 3.0, 1.4, blue.with_alpha((225.0 * level) as u8));
     }

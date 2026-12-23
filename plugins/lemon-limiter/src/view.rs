@@ -373,7 +373,7 @@ fn view_strip(ui: &mut Ui) {
         layer_icon(ui.c, k, cx, y, col);
         ui.hit(r, target);
     }
-    // Scrolling speed: ticks, a dark groove and a rounded grey cap with a lemon line.
+    // Scrolling speed: ticks, a dark groove and a light cap with a lemon line.
     let r = Rect::new(cx - 9.0, SPEED_TOP - 6.0, 18.0, SPEED_BOT - SPEED_TOP + 12.0);
     let st = ui.state(r, &Target::Speed);
     for k in 0..5 {
@@ -383,10 +383,8 @@ fn view_strip(ui: &mut Ui) {
     }
     ui.c.fill_rrect(Rect::new(cx - 2.0, SPEED_TOP - 1.0, 4.0, SPEED_BOT - SPEED_TOP + 2.0), 2.0, Color::rgb(0x1a1a1a));
     let hy = (SPEED_BOT - (SPEED_BOT - SPEED_TOP) * ui.st.speed).round();
-    ui.c.fill_rrect(Rect::new(cx - 8.0, hy - 5.0, 16.0, 10.0), 3.5, Color::rgb(0x151515));
-    let (a, b) = if st.hover || st.pressed { (0x7a7a7a, 0x555555) } else { (0x6c6c6c, 0x4b4b4b) };
-    ui.c.fill_rect_gradient(Rect::new(cx - 7.0, hy - 4.0, 14.0, 8.0), Color::rgb(a), Color::rgb(b), 2.5);
-    ui.c.fill_rrect(Rect::new(cx - 5.0, hy - 0.75, 10.0, 1.5), 0.75, brand::MAIN);
+    keq::cap(ui.c, Rect::new(cx - 7.0, hy - 4.5, 14.0, 9.0), st);
+    ui.c.fill_rect(Rect::new(cx - 4.0, hy - 0.6, 8.0, 1.4), brand::MAIN.shade(-0.18));
     ui.hit(r, Target::Speed);
 }
 

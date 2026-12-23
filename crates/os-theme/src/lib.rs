@@ -512,6 +512,14 @@ impl Palette {
 /// brand text to its text (`brand_ink`); under the skin's own colours each is returned as given (spec:
 /// ui/theme-presets.md "Skins").
 impl Palette {
+    /// The app's accent, in the applied theme's highlight: what is on, chosen or being placed.
+    pub fn main(&self) -> Color {
+        self.brand_lit(design::lemon::MAIN)
+    }
+    /// Text and glyphs on `main`.
+    pub fn on_main(&self) -> Color {
+        design::ink_on(self.main())
+    }
     pub fn brand_lit(&self, c: Color) -> Color {
         self.xf.retint.as_ref().map_or(c, |r| r.highlight(c))
     }

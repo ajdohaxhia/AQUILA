@@ -9,8 +9,8 @@
 // spec: plugins/lemon-drop.md "Editor", ui/lemon-design.md §11.1
 
 use os_theme::design::lemon as brand;
-use os_ui::kit::State as Look;
 use os_ui::kit::lemon::{self, plug};
+use os_ui::kit::{eq as keq, State as Look};
 use os_ui::{Canvas, Color, Font, Rect};
 
 use crate::state::*;
@@ -396,10 +396,10 @@ pub fn layout(st: &State) -> Vec<(Ctl, Rect)> {
     let cc = COLOR_CARD;
     v.push((Ctl::Target, Rect::new(cc.x + 8.0, cc.y + BAND + 6.0, cc.w - 42.0, 18.0)));
     v.push((Ctl::Hue, Rect::new(cc.x + 18.0, cc.y + BAND + 40.0, 44.0, 44.0)));
-    v.push((Ctl::Light, knob(cc.x + 104.0, cc.y + BAND + 48.0)));
-    v.push((Ctl::Sat, knob(cc.x + 170.0, cc.y + BAND + 48.0)));
-    v.push((Ctl::Object, knob(cc.x + 104.0, cc.y + BAND + 102.0)));
-    v.push((Ctl::Opacity, knob(cc.x + 170.0, cc.y + BAND + 102.0)));
+    v.push((Ctl::Light, knob(cc.x + 104.0, cc.y + BAND + 46.0)));
+    v.push((Ctl::Sat, knob(cc.x + 170.0, cc.y + BAND + 46.0)));
+    v.push((Ctl::Object, knob(cc.x + 104.0, cc.y + BAND + 98.0)));
+    v.push((Ctl::Opacity, knob(cc.x + 170.0, cc.y + BAND + 98.0)));
     // Mode: the tabs along the bottom, the settings over them.
     let mc = MODE_CARD;
     for (i, m) in Mode::ALL.into_iter().enumerate() {
@@ -499,10 +499,8 @@ pub fn paint_panel(c: &mut Canvas, st: &State, ui: &Ui) {
                 let hy = track.bottom() - v * track.h;
                 c.fill_rect(Rect::new(track.x, mid.min(hy), track.w, (hy - mid).abs()), brand::MAIN);
                 let cap = Rect::new(r.x, hy - 5.0, r.w, 10.0);
-                let face = if look.hover || look.pressed { Color::rgb(0x5c5c5c) } else { plug::FACE };
-                c.fill_rrect(cap, 3.0, plug::FACE_LINE);
-                c.fill_rrect(cap.inset(1.0), 2.0, face);
-                c.fill_rect(Rect::new(cap.x + 3.0, cap.cy() - 0.5, cap.w - 6.0, 1.0), brand::MAIN);
+                keq::cap(c, cap, look);
+                c.fill_rect(Rect::new(cap.x + 3.0, cap.cy() - 0.6, cap.w - 6.0, 1.4), brand::MAIN.shade(-0.18));
                 c.text_center(LABEL, Rect::new(r.x - 8.0, r.bottom() + 2.0, r.w + 16.0, 12.0), plug::DIM, caption(ctl));
             }
             Kind::Toggle => {
@@ -519,7 +517,8 @@ pub fn paint_panel(c: &mut Canvas, st: &State, ui: &Ui) {
                     Ctl::VecMode => VECTOR_MODES[st.vector_mode.clamp(0, 3) as usize].to_string(),
                     _ => String::new(),
                 };
-                c.text_clip(SMALL, r.x + 6.0, r.y + 2.0, r.w - 18.0, brand::TEXT, &text);
+                let y = r.cy() - c.cap_mid(SMALL);
+                c.text_clip(SMALL, r.x + 6.0, y, r.w - 18.0, brand::TEXT, &text);
                 os_ui::kit::triangle(c, r.right() - 8.0, r.cy(), 3.5, os_ui::kit::Dir::Down, plug::DIM);
                 if ctl != Ctl::Target {
                     c.text_right(LABEL, r.x - 6.0, r.cy() - 7.0, plug::DIM, caption(ctl));
@@ -536,8 +535,9 @@ pub fn paint_panel(c: &mut Canvas, st: &State, ui: &Ui) {
             }
             Kind::Text => {
                 lemon::field(c, r, look);
-                c.text(SMALL, r.x + 6.0, r.y + 2.0, plug::DIM, "Title");
-                c.text_clip(LABEL, r.x + 36.0, r.y + 1.0, r.w - 42.0, brand::TEXT, &st.title_text());
+                c.text_mid(SMALL, r.x + 6.0, r.cy(), plug::DIM, "Title");
+                let y = r.cy() - c.cap_mid(LABEL);
+                c.text_clip(LABEL, r.x + 36.0, y, r.w - 42.0, brand::TEXT, &st.title_text());
             }
             Kind::Button => {
                 let look = Look { on: ui.held, ..look };
@@ -576,6 +576,10 @@ mod tests {
                         continue;
                     }
                     assert!(ra.intersect(rb).is_empty(), "{a:?} {ra:?} overlaps {b:?} {rb:?}");
+                }
+                // The caption under a card's knob keeps off the card's bottom edge.
+                if matches!(kind(*a), Kind::Knob { .. }) && ra.y < MODE_CARD.y {
+                    assert!(ra.bottom() + 13.0 <= CARDS.1 - 3.0, "{a:?} {ra:?}");
                 }
             }
         }

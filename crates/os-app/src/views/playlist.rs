@@ -10,9 +10,11 @@ use os_ui::kit::lemon as lk;
 use os_theme::waves::Waves;
 use os_ui::{Color, Font, Rect};
 
+use super::track::{self, Picture};
 use super::{resize_zones, rgb, window_body, FrameInfo};
 use crate::app::{Action, State, Ui, Win};
 use crate::icons::{self, Icon};
+use crate::playlist_tracks::Level;
 use crate::playlist::{self as pl, Mark, Overlay, PGeom, PickKind, MARKER_H, TITLE_H, TRACKS};
 
 /// Default pixels per bar (the zoom is `State::playlist_bar_w`).
@@ -48,12 +50,12 @@ fn cc(t: &os_theme::Palette, v: u32) -> Color {
     }
     use os_theme::design::lemon as brand;
     match v {
-        CLIP_BORDER => Color::rgb(0x1e1e1e),
+        CLIP_BORDER => Color::rgb(0x161617),
         TITLE_TOP | TITLE_BOTTOM => Color::rgb(0x5c5c5c),
         TITLE_TEXT => Color::rgb(0xf2f2f2),
         SEL_TITLE => t.brand_sel(brand::MAIN),
-        SEL_TEXT => t.brand_sel(brand::COLORED_DARK),
-        SEL_BODY => Color::rgb(0x2e2810),
+        SEL_TEXT => os_theme::design::ink_on(t.brand_sel(brand::MAIN)),
+        SEL_BODY => t.brand_sel(brand::COLORED_DARK),
         MUTED_TITLE => Color::rgb(0x2b2b2b),
         MUTED_TEXT => Color::rgb(0x767676),
         DEFAULT_BODY => Color::rgb(0x1c1c1c),
@@ -73,6 +75,33 @@ fn clip_controls(ui: &mut Ui, s: &State, strip: Rect) {
         let ink=tool_face(ui,b,on,hot);ui.c.stroke_rrect(b.inset(3.),1.,1.,ink);ui.c.line(b.x+7.,b.y+3.,b.x+7.,b.bottom()-3.,1.,ink);
     }
     let add = crate::workspace_visibility::shown("visible_playlist-add-instrument");
+    let menu = crate::workspace_visibility::shown(crate::scoring::TRACKS_MENU) && crate::scoring::tracks_menu_available();
+    if s.studio && !attached && s.playlist.controls.shown.is_none() {
+        // Two keys at the left edge, over the pictures they add to and hide.
+        let mut x = strip.x + 9.;
+        for (shown, action, hint) in [
+            (add, Action::PlAddInstrument, "Add instrument to the Channel Rack"),
+            (menu, Action::PlTimelineTracks, "Show or hide timeline tracks"),
+        ] {
+            if !shown { continue; }
+            let key = Rect::new(x, (strip.cy() - 10.).round(), 28., 20.);
+            let plus = action == Action::PlAddInstrument;
+            let hot = ui.hit(key, action, hint);
+            lk::raised_face(ui.c, key, 5., if hot { ui.t.button_hi } else { ui.t.button });
+            let ink = if hot { ui.t.glyph } else { ui.t.text };
+            let (cx, cy) = (key.cx(), key.cy());
+            if plus {
+                ui.c.line(cx - 5., cy, cx + 5., cy, 1.6, ink);
+                ui.c.line(cx, cy - 5., cx, cy + 5., 1.6, ink);
+            } else {
+                for (k, w) in [(-4., 12.), (0., 12.), (4., 7.)] {
+                    ui.c.line(cx - 6., cy + k, cx - 6. + w, cy + k, 1.4, ink);
+                }
+            }
+            x = key.right() + 5.;
+        }
+        return;
+    }
     if add {
         let y = if s.playlist.controls.shown.is_some() { strip.y + 1. } else { strip.cy() - 9. };
         let button = Rect::new(strip.right() - 25., y, 19., 18.);
@@ -83,9 +112,7 @@ fn clip_controls(ui: &mut Ui, s: &State, strip: Rect) {
     let Some(kind) = s.playlist.controls.shown else {
         let label = Rect::new(strip.x,strip.y,strip.w-if attached{50.}else if add{25.}else{0.},strip.h);
         let name = if attached { "MIXER TRACKS" } else { "TRACKS" };
-        if crate::workspace_visibility::shown(crate::scoring::TRACKS_MENU)
-            && crate::scoring::tracks_menu_available()
-        {
+        if menu {
             let hot = ui.hit(label, Action::PlTimelineTracks, "Show or hide timeline tracks");
             let ink = if hot { ui.t.text } else { ui.t.text_dim };
             let text = Rect::new(label.x, label.y, (label.w - 15.0).max(0.0), label.h);
@@ -350,7 +377,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         if t.style.vintage_2005 {
             crate::vintage::metal(ui.c, window, Color::rgb(0x65767e));
         } else {
-            let thumb = Chrome::PlaylistThumb.or(t, t.text_dim.mix(Color::rgb(0x2096f3), 0.32));
+            let thumb = Chrome::PlaylistThumb.or(t, if s.studio { t.text_faint } else { t.text_dim.mix(t.main(), 0.32) });
             ui.c.fill_rrect(window, 2.0, thumb.with_alpha(if show_map { 140 } else { 255 }));
         }
         if show_map {
@@ -360,7 +387,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         let edge = if t.style.vintage_2005 {
             Color::rgb(0xb0c2ca)
         } else {
-            Chrome::PlaylistThumbEdge.or(t, Chrome::PlaylistThumb.or(t, t.text.mix(Color::rgb(0x2096f3), 0.40))).with_alpha(255)
+            let edge = if s.studio { t.text_dim } else { t.text.mix(t.main(), 0.40) };
+            Chrome::PlaylistThumbEdge.or(t, Chrome::PlaylistThumb.or(t, edge)).with_alpha(255)
         };
         for y in [window.y, window.bottom() - 1.0] {
             ui.c.fill_rect(Rect::new(window.x, y, window.w, 1.0), edge);
@@ -369,16 +397,16 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         // Keep clips and markers out of the thumb's lane, even when the arrangement fills the map.
         let rail_h = if show_map { (over.h * 0.42).floor() } else { over.h - 2.0 };
         let rail = Rect::new(over.x, over.y + 1.0, over.w, rail_h);
-        ui.c.fill_rect(rail, Chrome::PlaylistRail.or(t, Color::rgb(0x22282d)));
+        ui.c.fill_rect(rail, Chrome::PlaylistRail.or(t, if s.studio { t.scrollbar.with_alpha(255) } else { Color::rgb(0x22282d) }));
         let (offset,width)=if crate::elastic_scroll::adaptive(crate::app::Scroll::PlaylistX) {
             let (at,w,_)=crate::elastic_scroll::horizontal(rail.w,sx,grid_w,bars*bar_w);(at,w)
         } else {let (at,w)=os_ui::kit::thumb(rail.w,sx,grid_w,bars*bar_w);crate::elastic_scroll::thumb(&ui.elastic,crate::app::Scroll::PlaylistX,at,w)};
         let thumb = Rect::new(rail.x + offset, rail.y, width, rail.h);
-        let face = if t.style.vintage_2005 { Color::rgb(0xb8c8cf) } else { Chrome::PlaylistThumb.or(t, Color::rgb(0x7ac4ff)) };
+        let face = if t.style.vintage_2005 { Color::rgb(0xb8c8cf) } else { Chrome::PlaylistThumb.or(t, if s.studio { t.text_faint } else { Color::rgb(0x7ac4ff) }) };
         if t.style.vintage_2005 {
             ui.c.fill_rect_gradient(thumb, face.shade(0.16), face.shade(-0.16), 0.0);
         } else {
-            ui.c.fill_rrect(thumb, 1.5, face);
+            ui.c.fill_rrect(thumb, if s.studio { thumb.h / 2.0 } else { 1.5 }, face);
             if let Some(edge) = Chrome::PlaylistThumbEdge.get(t) {
                 ui.c.stroke_rrect(thumb.inset(0.5), 1.0, 1.0, edge);
             }
@@ -444,7 +472,18 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     for &row in &visible {
         let (y, h) = (g.y_of(row), g.rows.height(row));
         // The gap line at the theme's line strength (spec: ui/flstheme.md §3, PLGridContrast).
-        ui.c.fill_rect(Rect::new(grid_x, y + h - gap_of(row), grid_w, gap_of(row)), t.pl_line(t.grid_gap));
+        let gap = Rect::new(grid_x, y + h - gap_of(row), grid_w, gap_of(row));
+        if s.studio {
+            ui.c.fill_rect(Rect::new(gap.x, gap.cy() - 0.5, gap.w, 1.0), t.pl_line(t.grid_gap));
+        } else {
+            ui.c.fill_rect(gap, t.pl_line(t.grid_gap));
+        }
+    }
+    if s.studio {
+        // The selected tracks' lanes stand out as their headers do.
+        for &row in visible.iter().filter(|row| s.playlist.header_selection.contains(row)) {
+            ui.c.fill_rect(Rect::new(grid_x, g.y_of(row), grid_w, g.rows.height(row) - gap_of(row)), t.glyph.with_alpha(12));
+        }
     }
     // Time selection (§7).
     if let Some((a, b)) = s.playlist.range {
@@ -498,9 +537,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
             ui.c.stroke_rrect(m, 0.0, 1.0, Color::rgb(0xff6060));
         }
         Some(Overlay::ZoomBox(m)) => {
-            ui.c.fill_rect(m, Color::rgb(0x2096f3).with_alpha(65));
-            ui.c.stroke_rrect(m, 0.0, 4.0, Color::rgb(0x252015));
-            ui.c.stroke_rrect(m, 0.0, 2.0, Color::rgb(0x2096f3));
+            ui.c.fill_rect(m, ui.t.main().with_alpha(65));
+            ui.c.stroke_rrect(m, 0.0, 1.5, ui.t.main());
         }
         Some(Overlay::TrackInsertion(y)) => {
             if crate::workspace_visibility::shown("visible_playlist-track-destination") {
@@ -542,8 +580,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         p.ruler == ruler && p.heads == heads && p.lane == has_markers.then(|| Rect::new(grid_x, lane_y, grid_w, MARKER_H))
     });
     ui.c.push_clip(heads);
-    for &row in &visible {
-        header(ui, s, f, &g, row, heads);
+    let levels = if s.studio && ui.c.visible(heads) { crate::playlist_tracks::levels(s, &visible) } else { Vec::new() };
+    for (i, &row) in visible.iter().enumerate() {
+        header(ui, s, f, &g, row, heads, levels.get(i).copied().flatten());
     }
     if crate::workspace_visibility::shown("visible_playlist-track-destination") {
         if let Some(Overlay::TrackInsertion(y)) = s.playlist.overlay {
@@ -639,7 +678,9 @@ fn heads_span(s: &State, r: Rect) -> (f32, f32) {
     (r.x + crate::clip_picker::width(s, r) + crate::attached_mixer::width(s) + 7.0 - extra, header_width(s) + extra)
 }
 
-fn header_width(s:&State)->f32{if crate::attached_mixer::active(s)||crate::playlist_tracks::enabled(){144.}else{98.}}
+fn header_width(s:&State)->f32{
+    if s.studio {return 246.;}
+    if crate::attached_mixer::active(s)||crate::playlist_tracks::enabled(){144.}else{98.}}
 pub(crate) fn grid_rect(s: &State, r: Rect, client: Rect) -> Rect {
     // Keep the timeline anchored when reclaiming the old left frame padding.
     let grid_x = r.x + crate::clip_picker::width(s,r) + crate::attached_mixer::width(s) + 2.0 + header_width(s) + 10.0;
@@ -712,7 +753,7 @@ fn overview(ui: &mut Ui, s: &State, inner: Rect, total_ticks: f32, classic: bool
     for m in pl::markers(s) {
         let x = (inner.x + m.position as f32 * k).round();
         let col = Color::rgb(match m.kind {
-            TimeMarker::PLAIN | TimeMarker::LOOP | TimeMarker::SKIP => 0x7ac4ff,
+            TimeMarker::PLAIN | TimeMarker::LOOP | TimeMarker::SKIP => if s.studio { 0x9a9aa0 } else { 0x7ac4ff },
             TimeMarker::MARKER_LOOP => 0xa9ffff,
             TimeMarker::PAUSE => 0xffa9ff,
             TimeMarker::START => 0xff0000,
@@ -739,7 +780,12 @@ fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &FrameInfo) {
     ui.hit(ruler, Action::PlRuler, "Song position (right-drag: time selection)");
     ui.c.push_clip(ruler);
     if let Some((a, b)) = s.playlist.range {
-        ui.c.fill_rect(Rect::span(g.x_of(a as f32), g.x_of(b as f32), ruler.y, ruler.bottom()), t.playhead.with_alpha(60));
+        let cycle = Rect::span(g.x_of(a as f32), g.x_of(b as f32), ruler.y, ruler.bottom());
+        if s.studio {
+            ui.c.fill_rrect(cycle.inset(1.0), 4.0, os_theme::design::lemon::CYCLE);
+        } else {
+            ui.c.fill_rect(cycle, t.playhead.with_alpha(60));
+        }
     }
     // Bars count from the Start marker (§7a): "1" on its bar; before it the ruler is darker and the bars have no
     // numbers.
@@ -776,8 +822,14 @@ fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &FrameInfo) {
                 let ink = Color::rgb(if major { 0xc0c7d3 } else { 0xa8afc0 });
                 ui.c.text(digits, x + 2.0, number_y, ink, &label);
             } else {
-                let size = if major { 15.0 } else { 13.0 };
-                ui.c.text(super::fnt(size), x + 2.0, ruler.bottom() - 17.0 + (16.0 - size), t.ruler_text, &label);
+                let size = if s.studio { 12.0 } else if major { 15.0 } else { 13.0 };
+                let cycled = s.studio && s.playlist.range.is_some_and(|(a, b)| (a..b).contains(&tick));
+                let ink = if cycled { Color::rgb(0x231b00) } else if s.studio && !major { t.ruler_text.mix(face, 0.35) } else { t.ruler_text };
+                let dx = if s.studio { 5.0 } else { 2.0 };
+                ui.c.text(super::fnt(size), x + dx, ruler.bottom() - 17.0 + (16.0 - size), ink, &label);
+                if s.studio {
+                    ui.c.fill_rect(Rect::new(x, if major { ruler.y + 4.0 } else { ruler.cy() }, 1.0, ruler.h), if cycled { ink.with_alpha(120) } else { t.ruler_text.with_alpha(70) });
+                }
         }
         }
     }
@@ -810,6 +862,11 @@ fn markers_paint(ui: &mut Ui, s: &State, g: &PGeom, lane: Rect) {
     ui.c.fill_rect(lane, t.ruler.shade(0.03));
     ui.hit(lane, Action::PlMarkers, "Time marker (click: song position, drag moves, right-click: menu)");
     ui.c.push_clip(lane);
+    if s.studio {
+        arrangement_blocks(ui, s, g, lane);
+        ui.c.pop_clip();
+        return;
+    }
     // A tab per marker (§7a): flat left edge on its position, rounded top-right corner, slanted right edge; its action's
     // icon, then its name.
     for m in pl::markers(s) {
@@ -838,6 +895,49 @@ fn markers_paint(ui: &mut Ui, s: &State, g: &PGeom, lane: Rect) {
         ui.c.text_clip(Font::new(12), tx, lane.y + 1.0, right - tx, t.text, &marker_label(m));
     }
     ui.c.pop_clip();
+}
+
+/// The Studio lane: a plain marker opens a section of the song, a coloured block up to the next one, and any other
+/// marker is a tab of its own width.
+fn arrangement_blocks(ui: &mut Ui, s: &State, g: &PGeom, lane: Rect) {
+    const COLORS: [u32; 7] = [0x5a8dee, 0x3fb68b, 0xe0a13a, 0xd9607a, 0x9a6ce0, 0x3aaec4, 0xd9804a];
+    let t = ui.t;
+    let mut marks: Vec<(f64, &TimeMarker)> = pl::markers(s).iter().map(|m| (g.x64(crate::scoring::marker_x(s, m)), m)).collect();
+    marks.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let section = |m: &TimeMarker| m.kind == 0 && m.linear_us.is_none();
+    let mut names: Vec<&str> = Vec::new();
+    let (top, h) = (lane.y + 1.0, lane.h - 3.0);
+    // Sections first, so the tabs stand on them.
+    for pass in [true, false] {
+        for (i, &(x64, m)) in marks.iter().enumerate().filter(|(_, (_, m))| section(m) == pass) {
+            let x = pl::snap(x64);
+            let end = if pass {
+                marks[i + 1..].iter().find(|(_, m)| section(m)).map_or(f64::from(lane.right()) + 20.0, |&(end, _)| end)
+            } else {
+                x64 + f64::from(pl::marker_w(s, m))
+            };
+            let right = pl::snap(end.min(f64::from(lane.right()) + 20.0));
+            // Sections of one name share a colour, in the order in which the names come.
+            let at = names.iter().position(|n| *n == m.name).unwrap_or(names.len());
+            if pass && at == names.len() { names.push(&m.name); }
+            if x > lane.right() || right < lane.x || right - x < 1.0 {
+                continue;
+            }
+            let color = m.color.map_or(if pass { Color::rgb(COLORS[at % COLORS.len()]) } else { Color::rgb(0x8e8e93) }, Color::rgb);
+            let block = Rect::new(x, top, right - x - 1.0, h);
+            let radius = 4.0f32.min(block.w / 2.0);
+            let face = color.mix(t.ruler, if pass { 0.46 } else { 0.30 });
+            ui.c.fill_rrect(block, radius, face);
+            let ink = lk::ink_on(face);
+            let icon = pl::marker_icon(m.kind).0;
+            marker_glyph(ui, m.kind, x + if icon > 0.0 { 3.0 } else { 0.0 }, block.cy());
+            let font = Font::new(11).bold();
+            let y = (block.cy() - ui.c.line_height(font) / 2.0).round();
+            // The name of a section that began off the left edge stays in view.
+            let tx = (x + 7.0 + icon).max(if pass { lane.x + 7.0 } else { x });
+            ui.c.text_clip(font, tx, y, block.right() - 4.0 - tx, ink, &marker_label(m));
+        }
+    }
 }
 
 /// A time marker's action icon (§7a "Look"), Lemon Studio's own drawing at FL's measured sizes: light grey, the
@@ -914,8 +1014,8 @@ fn grid_lines(ui: &mut Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb: i32, snap:
         bar_step *= 2;
     }
     // Lines at the theme's line strength (spec: ui/flstheme.md §3, PLGridContrast).
-    let beat = t.pl_line(t.grid_gap.mix(t.grid, 0.4));
-    let bar_line = t.pl_line(t.grid_bar);
+    let beat = t.pl_line(t.grid_gap.mix(t.grid, if s.studio { 0.62 } else { 0.4 }));
+    let bar_line = t.pl_line(if s.studio { t.grid_bar.mix(t.grid, 0.4) } else { t.grid_bar });
     let unit_t = if snap == pl::Snap::None { pl::grid_ticks(g.ppq, bar_w) } else { snap.ticks(g.ppq, bar_w) };
     let ref_t = g.ppq * 4;
     // The snap's unit while its lines stand 5 px apart, else beats (and none closer than that).
@@ -932,7 +1032,7 @@ fn grid_lines(ui: &mut Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb: i32, snap:
         let x = tick_x(at, 0.0);
         if (b - sb).div_euclid(4).rem_euclid(2) == 1 {
             let next = if bar_step == 1 { at + len } else { bars.floor(at + len * bar_step as u32).max(at + len) };
-            ui.c.fill_rect(Rect::new(x, grid.y, tick_x(next, 0.0) - x, grid.h), t.grid_alt.with_alpha(160));
+            ui.c.fill_rect(Rect::new(x, grid.y, tick_x(next, 0.0) - x, grid.h), t.grid_alt.with_alpha(if s.studio { 90 } else { 160 }));
         }
         if bar_step == 1 && unit_t < ref_t && fine {
             let mut q = 1;
@@ -942,7 +1042,7 @@ fn grid_lines(ui: &mut Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb: i32, snap:
                 q += 1;
             }
         }
-        ui.c.fill_rect(Rect::new(x, grid.y, if bar_step == 1 { 2.0 } else { 1.0 }, grid.h), bar_line);
+        ui.c.fill_rect(Rect::new(x, grid.y, if bar_step == 1 && !s.studio { 2.0 } else { 1.0 }, grid.h), bar_line);
     }
 }
 
@@ -987,6 +1087,21 @@ fn stack_edges(ui: &mut Ui, s: &State, g: &PGeom, grid: Rect) {
                 }
             }
         }
+    }
+}
+
+/// A Studio region's colours: the title strip, the body, the title's ink and what is drawn in the body.
+struct Region { title: Color, body: Color, text: Color, content: Color }
+
+impl Region {
+    /// A region in `color`. Selected it keeps its hue and turns light; muted it goes grey.
+    fn of(t: &os_theme::Palette, color: Color, selected: bool, muted: bool, brightness: f32) -> Region {
+        let (black, white) = (Color::rgb(0x101012), Color::rgb(0xffffff));
+        let color = if muted { t.grid.mix(t.glyph, 0.26) } else { color };
+        let title = if selected { color.mix(white, 0.62) } else { color.mix(black, 0.10) };
+        let body = if selected { color.mix(black, 0.18) } else { color.mix(black, 0.50 - 0.16 * brightness) };
+        let content = if muted { body.mix(white, 0.28) } else { color.mix(white, 0.74) };
+        Region { title, body, text: lk::ink_on(title), content }
     }
 }
 
@@ -1094,9 +1209,14 @@ fn clip_paint(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, brightness:
             }
         }
     };
+    let region = s.studio.then(|| Region::of(t, color.unwrap_or(Color::rgb(0x8e8e93)), selected, muted, brightness));
+    let (edge, high, top, bottom, text, body) = region.as_ref()
+        .map_or((edge, high, top, bottom, text, body), |r| (r.title, r.title, r.title, r.title, r.text, r.body));
     // Outline (rounded at the top only); a clip a few pixels wide keeps its colours to its edges.
-    let outline = dim(t.s(0x03090d));
-    let body_alpha=|c:Color| c.with_alpha((48.0 + 64.0 * brightness).round() as u8);
+    let outline = if s.studio { dim(t.grid.mix(Color::rgb(0x000000), 0.45)) } else { dim(t.s(0x03090d)) };
+    let body_alpha=|c:Color| if s.studio {
+        c.with_alpha(if kind == PickKind::Automation { AUTO_ALPHA } else { 255 })
+    } else { c.with_alpha((48.0 + 64.0 * brightness).round() as u8) };
     let narrow = r.w < 8.0;
     let lemon = super::lemon(ui);
     // An automation clip's body lets the clips under it show through; its title strip stays solid.
@@ -1120,6 +1240,10 @@ fn clip_paint(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, brightness:
     let ir = (lk::r_btn(t) - 1.0).min(inner.w / 2.0).min(inner.h / 2.0);
     if lemon {
         ui.c.fill_rrect(Rect::new(inner.x, inner.y, inner.w, title_h + 1.0), ir, dim(top));
+        if s.studio && inner.w > 2.0 * ir + 2.0 {
+            // Light falls on its upper edge.
+            ui.c.fill_rect(Rect::new(inner.x + ir, inner.y, inner.w - 2.0 * ir, 1.0), dim(top.mix(Color::rgb(0xffffff), 0.28)));
+        }
     } else {
         ui.c.fill_rect(Rect::new(inner.x, inner.y, inner.w, title_h + 1.0), dim(edge));
     }
@@ -1140,6 +1264,10 @@ fn clip_paint(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, brightness:
     if lemon {
         ui.c.fill_rrect(body_r, ir, body_alpha(dim(body)));
         ui.c.fill_rect(Rect::new(body_r.x, body_r.y, body_r.w, ir.min(body_r.h)), body_alpha(dim(body)));
+        if s.studio && kind != PickKind::Automation && body_r.h > 2.0 * ir + 8.0 {
+            // The body darkens a little toward its foot.
+            ui.c.fill_rect_gradient(Rect::new(body_r.x, body_r.y, body_r.w, body_r.h - ir), dim(body.mix(Color::rgb(0xffffff), 0.05)), dim(body), 0.0);
+        }
     } else {
         ui.c.fill_rect(body_r, body_alpha(dim(body)));
         ui.c.fill_rect(Rect::new(body_r.x, body_r.y, body_r.w, 1.0), dim(body.shade(-0.08)));
@@ -1168,10 +1296,12 @@ fn clip_paint(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, brightness:
         if let Some(p) = crate::clip_props::pitch_label(c).filter(|_| kind == PickKind::Audio) {
             name = format!("{name} {p}");
         }
-        ui.c.text_clip(nf, inner.x + 14.0, ty, inner.w - 16.0, ic, &name);
+        let (nf, x) = if s.studio { (Font::new(11).bold(), inner.x + 17.0) } else { (nf, inner.x + 14.0) };
+        let ty = if s.studio { iy + 5.0 - ui.c.cap_mid(nf) } else { ty };
+        ui.c.text_clip(nf, x, ty, inner.right() - 2.0 - x, ic, &name);
     }
     // Content.
-    let content = if muted { dim(text).with_alpha(90) } else { dim(cc(t, NOTE)) };
+    let content = if let Some(r) = &region { dim(r.content) } else if muted { dim(text).with_alpha(90) } else { dim(cc(t, NOTE)) };
     if !(muted && kind == PickKind::Pattern) {
         match (kind, c.source) {
             (PickKind::Pattern, ClipSource::Pattern(n)) => {
@@ -1195,7 +1325,7 @@ fn clip_paint(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, brightness:
             }
             (PickKind::Audio, ClipSource::Channel(ch)) => {
                 // The channel colour lifted by 80 (§2); without one the measured default.
-                let wave = tint.map_or(cc(t, WAVE), |c| offset(c, 80));
+                let wave = if let Some(r) = &region { r.content } else { tint.map_or(cc(t, WAVE), |c| offset(c, 80)) };
                 let col = if muted { content } else { dim(wave) };
                 // Colorful waveforms colour a clip that plays; a muted one keeps its grey.
                 let waves = (!muted).then(|| crate::waves::current(t));
@@ -1214,7 +1344,7 @@ fn clip_paint(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, brightness:
                 }
             }
             (PickKind::Automation, ClipSource::Channel(ch)) => {
-                let col = if muted { content } else { dim(cc(t, CURVE)) };
+                let col = if muted || s.studio { content } else { dim(cc(t, CURVE)) };
                 curve(ui, s, g, i, c, ch, body_at, dim(body), col);
             }
             _ => {}
@@ -1253,7 +1383,22 @@ fn pattern_notes(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, n: u16, body: Body
     let (w0, wl) = pl::window(s, c);
     let (lo, hi) = p.notes.iter().fold((u16::MAX, 0u16), |(lo, hi), n| (lo.min(n.key), hi.max(n.key)));
     let span = f32::from(hi - lo + 1);
-    let h = ((br.h - 4.0) / span).clamp(1.0, 3.0);
+    let mut h = ((br.h - 4.0) / span).clamp(1.0, 3.0);
+    // A drum pattern, several channels on one key: the Studio region gives each channel a lane, the first at the foot.
+    let mut lanes: Vec<u16> = Vec::new();
+    if s.studio && lo == hi {
+        let mut last = None;
+        for note in &p.notes {
+            if last != Some(note.channel) && !lanes.contains(&note.channel) {
+                lanes.push(note.channel);
+            }
+            last = Some(note.channel);
+        }
+        lanes.sort_unstable();
+        if lanes.len() > 1 {
+            h = ((br.h - 6.0) / lanes.len() as f32 * 0.55).clamp(1.0, 6.0);
+        }
+    }
     let usable = br.h - 4.0 - h;
     let step = (g.ppq / 4).max(1);
     // Only the notes reaching the painted part of the body.
@@ -1273,7 +1418,9 @@ fn pattern_notes(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, n: u16, body: Body
         if x1 < x_min || x0 > x_max {
             continue;
         }
-        let k = if span <= 1.0 { 0.5 } else { f32::from(note.key - lo) / (span - 1.0) };
+        let k = if lanes.len() > 1 {
+            lanes.binary_search(&note.channel).unwrap_or(0) as f32 / (lanes.len() - 1) as f32
+        } else if span <= 1.0 { 0.5 } else { f32::from(note.key - lo) / (span - 1.0) };
         let y = pl::snap(f64::from(br.y) + 2.0 + f64::from(usable * (1.0 - k)));
         let y1 = pl::snap(f64::from(y) + f64::from(h));
         let color = match s.playlist.controls.note_color {
@@ -1284,6 +1431,8 @@ fn pattern_notes(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, n: u16, body: Body
             1 => s.project.channel(note.channel).and_then(|c| c.color).map(rgb).unwrap_or(col),
             _ => p.color.map(rgb).unwrap_or(col),
         };
+        // On a region's own colour the notes stand out as light.
+        let color = if s.studio { color.mix(col, 0.8) } else { color };
         ui.c.fill_rect(Rect::new(x0, y, (x1 - x0 - 1.0).max(1.0), y1 - y), if c.muted { color.mix(ui.t.grid, 0.65) } else { color });
     }
 }
@@ -1655,7 +1804,7 @@ fn mute_led(ui: &mut Ui, led: Rect, on: bool, hovered: bool, vintage: bool) {
 }
 
 /// Track face, grouped corners and direct instrument/recording controls.
-fn header(ui: &mut Ui, s: &State, f: &FrameInfo, g: &PGeom, row: u16, heads: Rect) {
+fn header(ui: &mut Ui, s: &State, f: &FrameInfo, g: &PGeom, row: u16, heads: Rect, level: Option<Level>) {
     let (x, w) = (heads.x, heads.w);
     const INDENT: f32 = 6.0;
     const RADIUS: f32 = 4.0;
@@ -1670,8 +1819,9 @@ fn header(ui: &mut Ui, s: &State, f: &FrameInfo, g: &PGeom, row: u16, heads: Rec
     let on = pl::track_on(s, row);
     // A member takes its group track's colour, so the block reads as one.
     let colored = crate::attached_mixer::owner(s,row).and_then(|n|crate::mixer::track(s,n)).and_then(|m|m.color).or_else(||s.mixer.recording.live.iter().find(|l|l.row==row).and_then(|l|l.color).or_else(||pl::track_info(s, leader.unwrap_or(row)).and_then(|i| i.color))).map(rgb);
-    let neutral_card = colored.is_none() && !crate::attached_mixer::active(s) && !s.vintage_2005;
-    let base = colored.unwrap_or(if neutral_card {t.track_header.shade(-0.16)}else{t.track_header});
+    let neutral_card = s.studio || colored.is_none() && !crate::attached_mixer::active(s) && !s.vintage_2005;
+    let chosen = s.playlist.header_selection.contains(&row) || crate::attached_mixer::owner(s,row)==Some(s.selected_mixer);
+    let base = if s.studio { if chosen { t.button } else { t.track_header } } else {colored.unwrap_or(if neutral_card {t.track_header.shade(-0.16)}else{t.track_header})};
     let base = if s.playlist.header_selection.contains(&row) { base.shade(0.1) } else { base };
     let base = if on { base } else { base.mix(t.grid_gap, 0.4) };
     let (bx, bw) = if member { (x + INDENT, w - INDENT) } else { (x, w) };
@@ -1690,10 +1840,13 @@ fn header(ui: &mut Ui, s: &State, f: &FrameInfo, g: &PGeom, row: u16, heads: Rec
     let scale=ui.c.scale;
     let pixel=|v:f32|(v*scale).round()/scale;
     let face_rect=Rect::new(pixel(hr.x),pixel(hr.y),pixel(hr.right())-pixel(hr.x),pixel(hr.bottom())-pixel(hr.y));
+    // Whole device pixels: squared corners would otherwise round differently as the tracks scroll.
+    let k=if s.studio {pixel(k)} else {k};
+    let rim=face.shade(0.06);
     // Reuse identical corner coverage on both sides, without cap/straight-edge seams.
     if neutral_card {
         // A flat, single-device-pixel rim makes uncolored cards legible without bevels.
-        ui.c.fill_rrect_matched(face_rect,k,face.shade(0.06));
+        ui.c.fill_rrect_matched(face_rect,k,rim);
         ui.c.fill_rrect_matched(face_rect.inset(1./scale),(k-1./scale).max(0.),face);
     } else {ui.c.fill_rrect_matched(face_rect, k, face);}
     // Square the corners that continue into the rows above / below.
@@ -1704,6 +1857,12 @@ fn header(ui: &mut Ui, s: &State, f: &FrameInfo, g: &PGeom, row: u16, heads: Rec
         let left = if lead { face_rect.x + k } else { face_rect.x };
         ui.c.fill_rect(Rect::new(left, face_rect.bottom() - k, face_rect.right() - left, k), face);
     }
+    if s.studio {
+        // The rim runs on through the squared corners.
+        let px=1./scale;
+        if member {ui.c.fill_rect(Rect::new(face_rect.right()-px,face_rect.y,px,k),rim);}
+        if joins_below {ui.c.fill_rect(Rect::new(face_rect.right()-px,face_rect.bottom()-k,px,k),rim);}
+    }
     let hint = if crate::attached_mixer::active(s) {
         "Drag to reorder the track. Click to select its mixer channel. Ctrl/Cmd+Shift-drag selects tracks and clips."
     }else if crate::workspace_visibility::shown(crate::playlist_tools::RANGE_SELECTION_VISIBILITY) {
@@ -1713,9 +1872,21 @@ fn header(ui: &mut Ui, s: &State, f: &FrameInfo, g: &PGeom, row: u16, heads: Rec
     };
     ui.hit_in(heads, hr, Action::PlHeader(row), hint);
     if s.playlist.header_selection.contains(&row) || (s.playlist.drop_folder==Some(row) && crate::workspace_visibility::shown("visible_playlist-track-destination")) || crate::attached_mixer::owner(s,row)==Some(s.selected_mixer){
-        ui.c.fill_rrect(Rect::new(hr.x+1.,hr.y+3.,3.,(hr.h-6.).max(1.)),1.5,t.accent);
+        if !s.studio {ui.c.fill_rrect(Rect::new(hr.x+1.,hr.y+3.,3.,(hr.h-6.).max(1.)),1.5,t.accent);}
+    }
+    // The track's colour stands at the left edge, clear of its controls.
+    const STRIPE: f32 = 5.0;
+    if s.studio {
+        let col = colored.unwrap_or(t.text_faint);
+        let col = if on { col } else { col.mix(face, 0.6) };
+        ui.c.push_clip(Rect::new(face_rect.x, face_rect.y, STRIPE, face_rect.h));
+        ui.c.fill_rrect_matched(Rect::new(face_rect.x, face_rect.y, STRIPE + 2.0 * k, face_rect.h), k, col);
+        if member { ui.c.fill_rect(Rect::new(face_rect.x, face_rect.y, STRIPE, k), col); }
+        if joins_below && !lead { ui.c.fill_rect(Rect::new(face_rect.x, face_rect.bottom() - k, STRIPE, k), col); }
+        ui.c.pop_clip();
     }
     if strip {return;}
+    let hr = if s.studio { Rect::new(hr.x + STRIPE, hr.y, hr.w - STRIPE, hr.h) } else { hr };
     // Reserve a narrow gutter so the loaded-instrument marker never covers the
     // track name, record buttons, folder handle or existing Piano Roll shortcut.
     let instrument=crate::workspace_visibility::shown(crate::playlist_tracks::INSTRUMENT_FEEDBACK)
@@ -1726,11 +1897,11 @@ fn header(ui: &mut Ui, s: &State, f: &FrameInfo, g: &PGeom, row: u16, heads: Rec
         let height=(g.rows.base_height(row)-gap-8.).max(7.);
         let width=(height*0.18).clamp(8.,22.);
         let multiple=crate::playlist_tracks::instruments(s,row).len()>1;
-        let badge=Rect::new(hr.x+6.,hr.y+4.,width,(height-if multiple{10.}else{0.}).max(3.));
+        let badge=Rect::new(hr.x+if s.studio{4.}else{6.},hr.y+4.,width,(height-if multiple{10.}else{0.}).max(3.));
         ui.hit_in(heads, badge.outset(2.),Action::Mix(crate::mixer::MHit::PlaylistInstrument(row)),"Open track instrument; right-click to choose an instrument");
         // Audio activity (including effect tails) lights the channel, not a note.
         // Damage the entire header so both the halo and keys clear together.
-        ui.live(crate::app::Live::Sounding,hr);
+        ui.live(crate::app::Live::Sounding,if s.studio {face_rect} else {hr});
         if lit { activity_halo(ui.c,t,face_rect,k); }
         let color=if lit {t.playlist_waveform_active}else{t.playlist_waveform};
         if s.project.channels[ch].kind==os_model::ChannelKind::Sampler&&s.project.channels[ch].sample_path.as_ref().is_some_and(|p|!p.is_empty()){
@@ -1755,9 +1926,18 @@ fn header(ui: &mut Ui, s: &State, f: &FrameInfo, g: &PGeom, row: u16, heads: Rec
         Rect::new(hr.x+width+8.,hr.y,(hr.w-width-8.).max(1.),hr.h)
     }else{hr};
     let editing = matches!(s.playlist.edit.as_ref().map(|e| e.target), Some(pl::EditTarget::TrackName(r)) if r == row);
-    let text = if colored.is_some() { t.tx(0xdce8f0) } else { t.text };
+    let text = if colored.is_some() && !s.studio { t.tx(0xdce8f0) } else { t.text };
     let text = if on || crate::comping::parent(s, row).is_some() { text } else { text.mix(t.grid_gap, 0.32) };
     let base_height = g.rows.base_height(row);
+    if s.studio {
+        if !crate::playlist_tracks::buttons(s,row) && !crate::attached_mixer::active(s) {
+            ui.hit_in(heads, Rect::new(face_rect.x, face_rect.y, STRIPE, base_height - gap), Action::PlTrackGrip(row), "Drag tracks onto a folder to add them, or onto another track to reorder");
+        }
+        studio_header(ui, s, row, heads, Rect::new(hr.x, hr.y, hr.w, base_height - gap), text, editing, colored, level);
+        crate::vocal::keys(ui, s, g, row, hr);
+        ui.hit_in(heads, Rect::new(hr.x,hr.bottom()-3.,hr.w,4.),Action::PlRowResize(row),"Drag to resize this Playlist track");
+        return;
+    }
     if base_height < 36.0 {
         let face = Rect::new(hr.x, hr.y, hr.w, base_height - gap);
         let led = Rect::new(face.right() - 17.0, face.y, 16.0, face.h);
@@ -1842,6 +2022,135 @@ fn header(ui: &mut Ui, s: &State, f: &FrameInfo, g: &PGeom, row: u16, heads: Rec
     }
     crate::vocal::keys(ui,s,g,row,hr);
     ui.hit_in(heads, Rect::new(hr.x,hr.bottom()-3.,hr.w,4.),Action::PlRowResize(row),"Drag to resize this Playlist track");
+}
+
+/// Whether pitch and timing can be edited on track `row`: it holds audio, or one of the two is open.
+fn holds_audio(s: &State, row: u16) -> bool {
+    crate::vocal::expanded(s, row) || crate::warp::expanded(s, row)
+        || pl::clips(s).iter().any(|c| c.track == row && pl::source_kind(s, c.source) == PickKind::Audio)
+}
+
+/// The picture of track `row`: what its name says, else what it holds.
+fn track_picture(s: &State, row: u16) -> Picture {
+    if pl::is_group_track(s, row) {
+        return Picture::Folder;
+    }
+    if let Some(picture) = Picture::named(&pl::track_name(s, row)) {
+        return picture;
+    }
+    match pl::clips(s).iter().find(|c| c.track == row).map(|c| pl::source_kind(s, c.source)) {
+        Some(PickKind::Audio) => Picture::Audio,
+        Some(PickKind::Automation) => Picture::Riser,
+        _ => Picture::Notes,
+    }
+}
+
+/// The Studio header's contents: the track's picture, its name above mute, solo and record, then its volume and pan,
+/// with the tools at the top right. One line holds the picture, the name and the letters on a low track.
+#[allow(clippy::too_many_arguments)]
+fn studio_header(ui: &mut Ui, s: &State, row: u16, heads: Rect, r: Rect, text: Color, editing: bool, color: Option<Color>, level: Option<Level>) {
+    use os_theme::design::lemon as brand;
+    let t = ui.t;
+    let low = r.h < 40.0;
+    let on = pl::track_on(s, row);
+    let info = pl::track_info(s, row);
+    let lead = pl::is_group_track(s, row);
+    let locked = lead && info.is_some_and(|i| i.locked);
+    let instruments = crate::playlist_tracks::buttons(s, row);
+    let records = crate::attached_mixer::record_button_visible(s, row);
+    // The picture.
+    let side = if low { (r.h - 6.0).clamp(10.0, 24.0) } else { (r.h - 14.0).clamp(24.0, 46.0) };
+    let picture = Rect::new(r.x + 7.0, (r.y + (r.h - side) / 2.0).round(), side, side);
+    track::tile(ui, picture, track_picture(s, row), color, on);
+    let left = picture.right() + if low { 7.0 } else { 10.0 };
+    // Two lines, name and controls, stand together in the middle of a tall track.
+    let block = 41.0;
+    let top = r.y + ((r.h - block) / 2.0).max(0.0).round();
+    // Letters.
+    let (bw, bh) = (21.0, if low { (r.h - 4.0).clamp(9.0, 16.0) } else { 17.0 });
+    let letters = if records { 3.0 } else { 2.0 };
+    let letters_w = letters * bw + (letters - 1.0) * 3.0;
+    let by = if low { r.cy() - bh / 2.0 } else { top + 22.0 };
+    let mut x = if low { r.right() - letters_w - 6.0 } else { left };
+    let mute = Rect::new(x, by, bw, bh);
+    let hover = ui.hit_in(heads, mute, Action::PlLed(row), "Mute track (right-click / Ctrl+click: solo; with Alt: the whole group)");
+    if locked {
+        draw_padlock(ui.c, mute.cx(), mute.cy() + 1., 1., t.text_dim, true);
+    } else {
+        super::letter_face(ui, mute, "M", !on, brand::MUTE, hover);
+    }
+    x += bw + 3.0;
+    let solo = Rect::new(x, by, bw, bh);
+    let hover = ui.hit_in(heads, solo, Action::PlSolo(row), "Solo track (with Alt: the whole group)");
+    super::letter_face(ui, solo, "S", pl::soloed(s, row), brand::SOLO, hover);
+    x += bw + 3.0;
+    if records {
+        crate::attached_mixer::record_button(ui, s, row, Rect::new(x, by, bw, bh));
+        x += bw + 3.0;
+    }
+    // Volume and pan.
+    if let Some(level) = level.filter(|_| !low) {
+        let knob = Rect::new(r.right() - 30.0, by + bh / 2.0 - 12.0, 24.0, 24.0);
+        let slider = Rect::span(x + 6.0, knob.x - 7.0, by + bh / 2.0 - 8.0, by + bh / 2.0 + 8.0);
+        if slider.w >= 30.0 {
+            let value = level.volume(s);
+            let hover = ui.hit_in(heads, slider, Action::PlLevel(level), crate::mixer::level_text("Volume", f64::from(value)));
+            let mut loud = crate::meters::SILENT;
+            for one in level.members(s) {
+                if let Level::Insert(n) = one {
+                    ui.live(crate::app::Live::Meter(n), slider.intersect(&heads));
+                    loud = s.mixer.meters.get(usize::from(n)).map_or(loud, |m| loud.max(m.db[0]).max(m.db[1]));
+                }
+            }
+            track::level(ui, slider, value, loud, hover);
+        }
+        let hover = ui.hit_in(heads, knob, Action::PlPan(level), s.knob_hint(level.pan(s)));
+        track::pan(ui, knob.cx(), knob.cy(), 11.0, s.knob(level.pan(s)), hover);
+    }
+    // Tools, from the right edge: automation, then pitch and timing where there is audio.
+    let size = if low { bh.min(14.0) } else { 16.0 };
+    let tools_y = if low { by + (bh - size) / 2.0 } else { top + 1.0 };
+    let mut edge = if low { mute.x - 4.0 } else { r.right() - 9.0 };
+    let mut tool = |gap: f32| { edge -= size; let place = Rect::new(edge, tools_y, size, size); edge -= gap; place };
+    let active = s.playlist.automation_views.get(&row);
+    let auto = tool(4.0);
+    let hint = active.map(|ch| format!("Automation: {} (click to select another)", pl::source_name(s, ClipSource::Channel(*ch)))).unwrap_or_else(|| "Track automation: choose a parameter".into());
+    let hot = ui.hit_in(heads, auto, Action::PlAutomation(row), hint);
+    clip_kind_icon(ui, PickKind::Automation, auto.inset(1.0), if active.is_some() { t.main() } else if hot { t.glyph } else { t.text_faint });
+    if active.is_some() && !low {
+        // The overlay's switch.
+        let place = tool(4.0);
+        let place = Rect::new(place.right() - 20.0, place.cy() - 6.0, 20.0, 12.0);
+        let hover = ui.hit_in(heads, place.outset(2.0), Action::PlAutomationToggle(row), "Show / hide automation overlay");
+        lk::switch(ui.c, t, place, true, hover);
+        tool(0.0);
+    }
+    if holds_audio(s, row) {
+        let place = tool(4.0);
+        crate::warp::head(ui, s, row, place);
+        let place = tool(4.0);
+        crate::vocal::head(ui, s, row, place);
+    }
+    if instruments {
+        let place = tool(4.0);
+        let hot = ui.hit_in(heads, place, Action::Mix(crate::mixer::MHit::AttachedPiano(row)), "Piano Roll; right-click to insert an instrument on this channel");
+        icons::draw(ui.c, Icon::PianoRoll, place, if hot { t.glyph } else { t.text_dim });
+    }
+    // Name, after a folder's disclosure arrow.
+    let mut name_x = left;
+    let (name_y, name_h) = if low { (r.y, r.h) } else { (top, 18.0) };
+    if lead {
+        let a = Rect::new(left - 2.0, name_y + (name_h - 14.0) / 2.0, 14.0, 14.0);
+        let hover = ui.hit_in(heads, a, Action::PlGroupArrow(row), "Collapse / expand the group");
+        let dir = if info.is_some_and(|i| i.collapsed) { os_ui::kit::Dir::Right } else { os_ui::kit::Dir::Down };
+        os_ui::kit::chevron(ui.c, a.cx(), a.cy(), 4.0, dir, if hover { t.glyph } else { t.text_dim });
+        name_x = a.right() + 4.0;
+    }
+    if !editing {
+        let font = Font::new(if low { 12 } else { 14 }).bold();
+        let y = name_y + (name_h - ui.c.line_height(font)) / 2.0;
+        ui.c.text_clip(font, name_x, y.round(), (edge - name_x).max(0.0), text, &pl::track_name(s, row));
+    }
 }
 
 /// The face behind a title-bar tool icon; returns the icon colour. Lemon: the active tool is a lit rounded square.

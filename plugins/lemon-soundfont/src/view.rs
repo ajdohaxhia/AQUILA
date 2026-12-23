@@ -12,7 +12,7 @@
 use os_theme::design::lemon as brand;
 use os_theme::Palette;
 use os_ui::kit::lemon::{self, plug};
-use os_ui::kit::{inst, State as Kst};
+use os_ui::kit::{eq as keq, inst, State as Kst};
 use os_ui::{Canvas, Color, Font, Rect};
 
 use crate::profile::Mode;
@@ -334,8 +334,9 @@ fn envelope(ui: &mut Ui, look: &Look) {
             ui.c.fill_rect(Rect::new(x - 1.0, y, 2.0, SLIDER_BOTTOM - y), brand::MAIN);
         }
         let handle = Rect::new(x - 10.0, y - 6.0, 20.0, 12.0);
-        let ink = lemon::plug_button(ui.c, handle, 3.0, kst);
-        ui.c.fill_rect(Rect::new(handle.x + 4.0, handle.cy() - 0.5, handle.w - 8.0, 1.0), if v.is_some() { brand::MAIN } else { ink });
+        keq::cap(ui.c, handle, kst);
+        let line = if v.is_some() { brand::MAIN.shade(-0.18) } else { plug::FAINT };
+        ui.c.fill_rect(Rect::new(handle.x + 4.0, handle.cy() - 0.6, handle.w - 8.0, 1.4), line);
         inst::caption(ui.c, ui.t, x, SLIDER_BOTTOM + 14.0, cap, v.is_none());
         ui.hit(hr, t);
     }

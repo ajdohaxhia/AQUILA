@@ -488,13 +488,13 @@ fn apply(app: &mut App) {
     app.invalidate();
 }
 pub fn paint(ui: &mut Ui, r: Rect, f: &Form) {
-    let yellow = Color::rgb(0x2096f3);
+    let accent = ui.t.main();
     let button = |ui: &mut Ui, rect: Rect, label: &str, c: Command, on: bool| {
-        ui.c.fill_rrect(rect, 4., if on { yellow } else { ui.t.button });
+        ui.c.fill_rrect(rect, 4., if on { accent } else { ui.t.button });
         ui.c.text_center(
             Font::new(13),
             rect,
-            if on { Color::rgb(0x171914) } else { ui.t.text },
+            if on { ui.t.on_main() } else { ui.t.text },
             label,
         );
         ui.hit(rect, Action::Dlg(DHit::StripSilence(c)), label.to_string());
@@ -543,7 +543,7 @@ pub fn paint(ui: &mut Ui, r: Rect, f: &Form) {
         ui.c.text_center(
             Font::new(13),
             value,
-            if f.automatic { ui.t.text_dim } else { yellow },
+            if f.automatic { ui.t.text_dim } else { accent },
             &label,
         );
         if !f.automatic {

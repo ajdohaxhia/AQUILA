@@ -238,6 +238,8 @@ impl Control {
         match *a {
             Action::Knob(id) => Some(Control::Knob(id)),
             Action::Fader(t) => Some(Control::Fader(t)),
+            Action::PlLevel(level) => level.volume_control(),
+            Action::PlPan(level) => level.pan_control(),
             Action::Settings(SAct::Slider(label, ..)) => Some(Control::Slider(label)),
             Action::Settings(SAct::ThemeKnob(i)) => Some(Control::Theme(i)),
             _ => None,

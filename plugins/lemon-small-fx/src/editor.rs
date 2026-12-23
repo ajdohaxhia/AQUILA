@@ -1416,7 +1416,9 @@ mod tests {
             let (px, w) = pixels(&mut l, 1.0);
             let logo = l.hits.iter().find(|h| h.t == Target::Logo).unwrap().r;
             // The wordmark's ink: anything but the background in its rows.
-            let ink = |x: usize| (logo.y as usize..logo.bottom() as usize).any(|y| px[y * w + x] != 0x2b2b2b);
+            let bg = os_ui::kit::lemon::plug::BG;
+            let bg = u32::from_be_bytes([0, bg.r, bg.g, bg.b]);
+            let ink = |x: usize| (logo.y as usize..logo.bottom() as usize).any(|y| px[y * w + x] != bg);
             let last = (0..w).rev().find(|&x| ink(x)).unwrap();
             assert_eq!(last, w - 7, "{}", spec.name);
         }

@@ -81,7 +81,7 @@ pub fn head(ui:&mut Ui,s:&State,row:u16,r:Rect){
  let hover=ui.hit(r,Action::Vocal(Command::Toggle(row)),if open{"Close vocal editor; keep tuning active"}else{"Vocal tuning: expand this track to edit notes and pitch"});
  track_button_face(ui, r, open, hover);
  let glyph = if ui.t.style.vintage_2005 { r.inset(2.0) } else { r };
- crate::icons::draw_with_default(ui.c,crate::icons::Icon::Mic,&VOCAL_MIC,glyph,crate::attached_mixer::lane_icon(s,row,hover).unwrap_or(if open||tuned{ui.t.glyph}else{ui.t.text_faint}));
+ crate::icons::draw_with_default(ui.c,crate::icons::Icon::Mic,&VOCAL_MIC,glyph,crate::attached_mixer::lane_icon(s,row,hover).filter(|_|!s.studio).unwrap_or(if open||tuned||(hover&&s.studio){ui.t.glyph}else{ui.t.text_faint}));
  if tuned{ui.c.fill_circle(r.right()-2.,r.bottom()-2.,1.6,ui.t.glyph);}
 }
 

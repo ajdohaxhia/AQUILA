@@ -228,6 +228,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     }
     stack_edges(ui, &g, &l.grid, notes, ch);
     let label_font = Font::new(11);
+    let own = own_colour(ui, s);
     // The group a click highlighted: a cyan outline, as FL (spec: ui/piano-note-groups.md §3).
     let group_hl = crate::note_groups::highlighted(s);
     for (i, n) in notes.iter().enumerate().filter(|(_, n)| Some(n.channel) == ch) {
@@ -245,7 +246,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
             // Muted (§9): grey body, measured from FL.
             (ui.t.s(0x6d7276), ui.t.s(0x63686c), ui.t.s(0x474a4d), ui.t.tx(0xc4c8cc))
         } else {
-            if n.group & 15 == 0 && t.appearance.note_groups & 1 == 0 {(t.note_top,t.note_bottom,t.note_rim,t.note_text)}else{
+            if n.group & 15 == 0 && t.appearance.note_groups & 1 == 0 {
+                own.map_or((t.note_top, t.note_bottom, t.note_rim, t.note_text), |c| (c.mix(Color::rgb(0xffffff), 0.20), c, c.mix(Color::rgb(0), 0.45), lk::ink_on(c)))
+            }else{
                 let c=crate::piano_note_mode::color(t,n.group&15);
                 (c.shade(0.08),c.shade(-0.08),c.shade(-0.30),
                     crate::piano_note_mode::custom_color(t, n.group).map_or(Color::rgb(0x152019), lk::ink_on))
@@ -423,6 +426,14 @@ fn stack_edges(ui: &mut Ui, g: &Geom, grid: &Rect, notes: &[Note], ch: Option<u1
             }
         }
     }
+}
+
+/// The Studio skin draws a pattern's notes in the colour that the pattern has in the Playlist. None without one.
+fn own_colour(ui: &Ui, s: &State) -> Option<Color> {
+    if !super::lemon(ui) || s.vintage_2005 || crate::high_visibility::on() {
+        return None;
+    }
+    s.project.pattern(s.pattern)?.color.map(super::rgb)
 }
 
 /// Scroll arrow button (§1a): raised face with a 1 px dark rim and a chevron pointing `dir`
@@ -604,7 +615,7 @@ fn overview(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, notes: &[Note], ch: Op
     if !crate::workspace_visibility::shown("visible_piano-map") || !crate::piano_tools::view_on("piano_mini_preview", true) {
         return;
     }
-    let dash = t.note_top.mix(t.note_bottom, 0.5).mix(t.text, 0.25);
+    let dash = own_colour(ui, s).unwrap_or(t.note_top.mix(t.note_bottom, 0.5)).mix(t.text, 0.25);
     let channel_notes = notes.iter().filter(|n| Some(n.channel) == ch);
     let (low, high) = channel_notes.clone().fold((u16::MAX, 0), |(lo, hi), n| (lo.min(n.key), hi.max(n.key)));
     let center = (f32::from(low) + f32::from(high)) / 2.0;
@@ -691,7 +702,7 @@ fn keyboard_hint() -> &'static str {
 fn keyboard(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32]) {
     // AQUILA: the octave labels stay on C (its scale is ML Studio's harmony, not Lemon Studio's scale highlighting).
     let root: u8 = 0;
-    if !crate::piano_tools::classic_keyboard() { keyboard_shaped(ui,l,g,lit); return; }
+    if !crate::piano_tools::classic_keyboard_in(super::lemon(ui)) { keyboard_shaped(ui,l,g,lit); return; }
     let k=l.keys;
     ui.hit(k,Action::PianoKeys,keyboard_hint());ui.c.push_clip(k);
     // Equal-width chromatic rows, including sharp labels, as in the classic piano roll.
@@ -767,7 +778,14 @@ fn keyboard_shaped(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32]) {
         }
         ui.c.fill_rect(Rect::new(k.right() - 1.0, top, 1.0, bottom - top), t.key_lit_edge);
     }
-    let sep = t.key_white_left.shade(-0.12);
+    let sep = if lemon { t.key_white.mix(t.key_black, 0.34) } else { t.key_white_left.shade(-0.12) };
+    if lemon {
+        // The gap between two white keys runs on from the black key that parts them.
+        for key in (lo - 1..=hi + 1).filter(|&key| is_black(key) && g.keys.contains(&key)) {
+            let y = (g.y_of(key) + half).round();
+            ui.c.fill_rect(Rect::new(k.x + 38.0 * stretch, y, k.w - 1.0 - 38.0 * stretch, 1.0), sep);
+        }
+    }
     for key in lo..=hi {
         if !g.keys.contains(&key) { continue; }
         let y = g.y_of(key);
@@ -810,7 +828,12 @@ fn keyboard_shaped(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32]) {
             }
             if lemon {
                 // Rounded at the playing end; the left end runs under the clip.
-                ui.c.fill_rrect(Rect::new(k.x - 6.0, y, 45.0 * stretch + 6.0, row), 3.0f32.min(row / 2.0), right);
+                // A shadow on the white keys, the key, and the light along its top.
+                let key_at = Rect::new(k.x - 6.0, y, 45.0 * stretch + 6.0, row);
+                let radius = 3.0f32.min(row / 2.0);
+                ui.c.fill_rrect(Rect::new(key_at.x, key_at.y + 1.0, key_at.w + 1.5, key_at.h), radius, Color::rgb(0).with_alpha(90));
+                ui.c.fill_rrect(key_at, radius, right.shade(-0.25));
+                ui.c.fill_rect_gradient(Rect::new(key_at.x, key_at.y + 1.0, key_at.w - 3.0, (row - 4.0).max(1.0)), right.mix(Color::rgb(0xffffff), 0.16), right, 2.0f32.min(row / 3.0));
                 continue;
             }
             for i in 0..6 {
@@ -1005,6 +1028,7 @@ fn velocity_panel(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, notes: &[Note], 
         pitch_scroll(ui, s, l);
     }
     ui.c.push_clip(p);
+    let stems = own_colour(ui, s).unwrap_or(t.velocity);
     // Lollipops.
     for (idx, n) in notes.iter().enumerate().filter(|(_, n)| !lane.is_channel() && Some(n.channel) == ch) {
         let x = g.x_of(n.position as f32).floor();
@@ -1023,7 +1047,7 @@ fn velocity_panel(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, notes: &[Note], 
         } else if n.muted() {
             (ui.t.s(0x80858a), ui.t.s(0x474a4d))
         } else {
-            (t.velocity, t.velocity_dot)
+            (stems, t.velocity_dot)
         };
         ui.c.fill_rect(Rect::new(x, top.min(base), 2.0, (base - top).abs()), stem);
         ui.c.fill_rect(Rect::new(x + 4.0, top, (end - x - 4.0).max(0.0), 1.0), stem);

@@ -74,6 +74,13 @@ pub fn snapshot(s:&mut State,id:KnobId,wheel:bool){
     let snaps=group.into_iter().map(|(k,_)|Snap::Knob(k,history::knob_value(s,k))).collect();
     history::record(s,"Selected channel controls",Snap::Several(snaps));
 }
+/// One undo step for a Playlist track's volume or pan: the faders and knobs that move together.
+pub fn snapshot_track(s:&mut State,what:&'static str,faders:&[(u16,f64)],knobs:&[(KnobId,f32)]){
+    if !crate::prefs::check(&crate::prefs::UNDO_KNOB_TWEAKS){return;}
+    let mut snaps:Vec<_>=faders.iter().filter_map(|&(n,_)|crate::mixer::track(s,n).map(|m|Snap::Fader(n,m.volume))).collect();
+    snaps.extend(knobs.iter().map(|&(k,_)|Snap::Knob(k,history::knob_value(s,k))));
+    history::record(s,what,Snap::Several(snaps));
+}
 pub fn toggle_enabled(s:&mut State,row:usize){
     let Some(c)=s.project.channels.get(row)else{return};let on=!c.enabled;
     let rows: Vec<_> = crate::rack::selection_for(s, row).into_iter().filter(|&r| r < s.project.channels.len()).collect();

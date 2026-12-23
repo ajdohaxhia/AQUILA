@@ -116,7 +116,15 @@ pub struct TextEngine {
     /// Linux and macOS: the outline engine with the Barlow family (`text_sw.rs`), unless Cuprum was asked for.
     #[cfg(unix)]
     sw: Option<sw::Sw>,
+    /// macOS' own face (`SYSTEM_FONT`), read the first time a frame asks for it.
+    #[cfg(target_os = "macos")]
+    system: Option<sw::Sw>,
+    #[cfg(target_os = "macos")]
+    system_read: bool,
 }
+
+/// `TextEngine::set_theme_font`: the system's own interface face on macOS, Studio's bundled family elsewhere.
+pub const SYSTEM_FONT: u8 = 5;
 
 impl TextEngine {
     pub fn new() -> Result<TextEngine, String> {
@@ -139,6 +147,10 @@ impl TextEngine {
                 Ok("cuprum") => None,
                 _ => Some(sw::Sw::new()?),
             },
+            #[cfg(target_os = "macos")]
+            system: None,
+            #[cfg(target_os = "macos")]
+            system_read: false,
         })
     }
 
@@ -147,6 +159,7 @@ impl TextEngine {
     pub fn valid_theme_font(bytes: &[u8]) -> bool { portable::Fd::from_bytes(bytes).is_ok() }
 
     pub fn set_theme_font(&mut self, id: u8, data: Option<std::sync::Arc<[u8]>>) {
+        let id = if id == SYSTEM_FONT { self.system_font() } else { id };
         let same_data = match (&self.theme_font_data, &data) {
             (None, None) => true,
             (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a,b),
@@ -170,6 +183,27 @@ impl TextEngine {
         } else { None };
     }
 
+    /// `SYSTEM_FONT` where the system's face can be read, else Studio's bundled family.
+    fn system_font(&mut self) -> u8 {
+        const STUDIO: u8 = 2;
+        #[cfg(target_os = "macos")]
+        {
+            // Not where the portable engine was asked for (`OPENSTUDIO_TEXT`).
+            if !std::mem::replace(&mut self.system_read, true) && self.sw.is_some() {
+                self.system = sw::Sw::system();
+            }
+            if self.system.is_some() { return SYSTEM_FONT; }
+        }
+        STUDIO
+    }
+
+    /// The system's face, while it is the one in use.
+    #[cfg(target_os = "macos")]
+    fn system_face(&mut self) -> Option<&mut sw::Sw> {
+        if self.theme_font_id != SYSTEM_FONT || self.mute_theme { return None; }
+        self.system.as_mut()
+    }
+
     fn theme_face(&mut self, f: Font) -> Option<(&mut portable::Fd, Font)> {
         if self.mute_theme || f.face != Face::Ui { return None; }
         if f.bold && let Some(font) = &mut self.theme_bold {
@@ -180,6 +214,8 @@ impl TextEngine {
 
     /// (width, cell height) of `s` in device pixels.
     pub fn extent(&mut self, f: Font, scale: f32, s: &str) -> (i32, i32) {
+        #[cfg(target_os = "macos")]
+        if let Some(e) = self.system_face() { return e.extent(f, scale, s); }
         if let Some((font, f)) = self.theme_face(f) { return font.extent(f, scale, s); }
         #[cfg(windows)]
         if self.portable.needs_fallback(s) { return self.portable.extent(f, scale, s); }
@@ -196,6 +232,8 @@ impl TextEngine {
 
     /// Cell height and ascent (device pixels).
     pub fn metrics(&mut self, f: Font, scale: f32) -> (i32, i32) {
+        #[cfg(target_os = "macos")]
+        if let Some(e) = self.system_face() { return e.metrics(f, scale); }
         if let Some((font, f)) = self.theme_face(f) { return font.metrics(f, scale); }
         #[cfg(windows)]
         if let Some(g) = &mut self.gdi {
@@ -215,6 +253,8 @@ impl TextEngine {
         if s.is_empty() || c.a == 0 {
             return;
         }
+        #[cfg(target_os = "macos")]
+        if let Some(e) = self.system_face() { return e.draw(pix, clip, f, scale, x, y, c, s, vertical); }
         if let Some((font, f)) = self.theme_face(f) {
             return font.draw(pix, clip, f, scale, x, y, c, s, vertical);
         }

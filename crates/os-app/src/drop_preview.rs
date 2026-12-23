@@ -485,7 +485,7 @@ pub fn paint(ui: &mut crate::app::Ui, s: &State, g: &pl::PGeom) {
     if s.sample_drop.surface != s.native_view {
         return;
     }
-    let lemon = Color::rgb(0x2096f3);
+    let main = ui.t.main();
     for (n, p) in s.sample_drop.plan.iter().enumerate() {
         let x = g.x_of(p.tick as f32);
         let right = g.x_of(p.tick.saturating_add(p.length) as f32);
@@ -511,7 +511,7 @@ pub fn paint(ui: &mut crate::app::Ui, s: &State, g: &pl::PGeom) {
         let color =
             Color::rgb((u32::from(color.r) << 16) | (u32::from(color.g) << 8) | u32::from(color.b));
         ui.c.fill_rrect(r.inset(0.5), 3., color.with_alpha(105));
-        ui.c.fill_rect(Rect::new(r.x, r.y, r.w, 17.), lemon.with_alpha(55));
+        ui.c.fill_rect(Rect::new(r.x, r.y, r.w, 17.), main.with_alpha(55));
         if let Some(w) = s.playlist.waves.borrow().get(&p.path).cloned().flatten() {
             let body = Rect::new(r.x, r.y + 18., r.w, (r.h - 20.).max(0.));
             let (a, b) = s
@@ -545,7 +545,7 @@ pub fn paint(ui: &mut crate::app::Ui, s: &State, g: &pl::PGeom) {
                         px,
                         body.cy() - lo.clamp(-1., 1.) * body.h * 0.42,
                         1.,
-                        Color::rgb(0x7ac4ff).with_alpha(175),
+                        ui.t.brand_lit(os_theme::design::lemon::HIGHLIGHT).with_alpha(175),
                     );
                 }
             }
@@ -560,8 +560,8 @@ pub fn paint(ui: &mut crate::app::Ui, s: &State, g: &pl::PGeom) {
             name,
         );
         ui.c.pop_clip();
-        ui.c.stroke_rrect(r.inset(0.7), 3., 1.4, lemon.with_alpha(235));
-        ui.c.fill_rect(Rect::new(r.x, r.y + 2., 2., (r.h - 4.).max(0.)), lemon);
+        ui.c.stroke_rrect(r.inset(0.7), 3., 1.4, main.with_alpha(235));
+        ui.c.fill_rect(Rect::new(r.x, r.y + 2., 2., (r.h - 4.).max(0.)), main);
     }
     if let Some((x, y, text)) = &s.sample_drop.notice {
         let r = Rect::new(
@@ -571,7 +571,7 @@ pub fn paint(ui: &mut crate::app::Ui, s: &State, g: &pl::PGeom) {
             26.,
         );
         ui.c.fill_rrect(r, 5., Color::rgb(0x222923));
-        ui.c.stroke_rrect(r, 5., 1., lemon.with_alpha(160));
-        ui.c.text_clip(Font::new(12), r.x + 8., r.y + 5., r.w - 16., lemon, text);
+        ui.c.stroke_rrect(r, 5., 1., main.with_alpha(160));
+        ui.c.text_clip(Font::new(12), r.x + 8., r.y + 5., r.w - 16., main, text);
     }
 }

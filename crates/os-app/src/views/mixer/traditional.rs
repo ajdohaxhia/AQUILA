@@ -741,7 +741,7 @@ fn plugin_list(ui:&mut Ui,s:&State,n:u16,r:Rect) {
         let plugin = mx::slot_name(s, n, k);
         ui.c.fill_rrect(b, 2.0, if ui.mixer_finish == Finish::Theme { ui.t.slot } else { ui.t.sunken });
         let text = Rect::new(b.x + 3.0, b.y, b.w - 6.0, b.h);
-        paint_slot_label(ui, text, plugin.as_deref(), i + 1, 12, 3.0);
+        paint_slot_label(ui, text, plugin.as_deref(), i + 1, 12, 3.0, None);
         let hint = plugin.unwrap_or_else(|| format!("Slot {}", i + 1));
         ui.hit(b, Action::Mix(MHit::TrackSlot(n, k)), hint);
     }

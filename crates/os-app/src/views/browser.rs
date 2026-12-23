@@ -875,8 +875,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         let rr = Rect::new(cx - tab_w/2., 108.0 + dy, tab_w, if s.vintage_2005 {18.0}else{30.0});
         let hov = ui.hit(rr, Action::BrowserTab(i), tip);
         let active = s.browser_tab == i;
-        if active { ui.c.stroke_rrect(rr, 4.0, 1.5, t.browser_tab_outline); }
-        let c = if hov || active { t.glyph } else { t.glyph.shade(-0.1) };
+        let studio = super::lemon(ui);
+        if active && studio { os_ui::kit::lemon::raised_face(ui.c, rr, 6.0, t.button); }
+        else if active { ui.c.stroke_rrect(rr, 4.0, 1.5, t.browser_tab_outline); }
+        let c = if active && studio { t.main() } else if hov || active { t.glyph } else if studio { t.text_dim } else { t.glyph.shade(-0.1) };
         icons::draw(ui.c, icon, if s.vintage_2005 {Rect::new(cx-6.,111.+dy,12.,12.)}else{Rect::new(cx - 9.0, 114.0 + dy, 18.0, 18.0)}, c);
     }
     // List.
@@ -893,7 +895,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     let info = info_path(&rows, s);
     let ih = info_h(&rows,s);
     let list = Rect::span(bx + 13.0, bx + bw - 1.0, top, r.bottom() - FOOTER_H - ih);
-    ui.c.fill_rect(Rect::new(bx, top, 13.0, list.h), t.browser_tabs.shade(0.02));
+    ui.c.fill_rect(Rect::new(bx, top, 13.0, list.h), if super::lemon(ui) { t.browser_list } else { t.browser_tabs.shade(0.02) });
     ui.c.fill_rect(list, t.browser_list);
     ui.hit(Rect::new(bx, top, bw, list.h), Action::BrowserList, "");
     ui.c.push_clip(Rect::new(bx, top, bw, list.h));
@@ -921,7 +923,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         }
         let hov = ui.hit(rect, Action::BrowserRow(i), hint);
         if sel == Some(row.key.as_str()) || s.browser_samples.contains(&row.key) || hov || crate::browser_pick::selected(s, &row.key) {
-            ui.c.fill_rect(rect, t.browser_row_hi);
+            if super::lemon(ui) { ui.c.fill_rrect(Rect::new(rect.x - 7.0, rect.y, rect.w + 3.0, rect.h), 5.0, t.browser_row_hi); }
+            else { ui.c.fill_rect(rect, t.browser_row_hi); }
         }
         let base = match row.cat {
             FOLDER => t.browser_folder,
@@ -1014,16 +1017,21 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     // Footer: the search field takes the width the splitter adds.
     let fy = r.bottom() - 27.0;
     ui.c.fill_rect(Rect::new(bx, fy, bw, 27.0), t.browser_footer);
-    let field = Rect::new(bx + 13.0, fy + 4.0, bw - 38.0, 20.0);
+    let studio = super::lemon(ui);
+    let field = if studio && !search_on_top { Rect::new(bx + 6.0, fy + 3.0, bw - 13.0, 21.0) } else { Rect::new(bx + 13.0, fy + 4.0, bw - 38.0, 20.0) };
     if !search_on_top {
         search_box(ui, s, field);
     } else {
         ui.c.fill_rrect(field, 3.0, t.sunken);
     }
-    icons::draw(ui.c, Icon::Folder, Rect::new(field.right() - 18.0, fy + 7.0, 14.0, 14.0), t.text_faint);
-    let glass = Rect::new(bx + bw - 23.0, fy + 3.0, 21.0, 21.0);
+    if !studio { icons::draw(ui.c, Icon::Folder, Rect::new(field.right() - 18.0, fy + 7.0, 14.0, 14.0), t.text_faint); }
+    let glass = if studio && !search_on_top { Rect::new(field.x + 2.0, fy + 3.0, 21.0, 21.0) } else { Rect::new(bx + bw - 23.0, fy + 3.0, 21.0, 21.0) };
     let hov = ui.hit(glass, Action::BrowserSearch, "Search the browser (Enter = find next, Esc = clear)");
-    icons::draw(ui.c, Icon::Search, Rect::new(glass.x + 2.0, fy + 5.0, 17.0, 17.0), if hov { t.browser_search.shade(0.2) } else { t.browser_search });
+    if studio {
+        icons::draw(ui.c, Icon::Search, Rect::new(glass.x + 3.5, fy + 7.0, 13.0, 13.0), if hov { t.text } else { t.text_dim });
+    } else {
+        icons::draw(ui.c, Icon::Search, Rect::new(glass.x + 2.0, fy + 5.0, 17.0, 17.0), if hov { t.browser_search.shade(0.2) } else { t.browser_search });
+    }
     if t.style.vintage_2005 {
         let frame = Rect::new(bx + 1., r.y+1., bw-2., r.h-2.);
         ui.c.stroke_rrect(frame,0.,1.,t.window_border);
@@ -1032,8 +1040,12 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     }
     let split_x = if super::browser_right(s) { r.x } else { bx + bw };
     // Splitter: drags the browser's width (§9).
-    ui.c.fill_rect(Rect::new(split_x, r.y, 6.0, r.h), t.splitter);
-    ui.c.fill_rect(Rect::new(split_x + 6.0, r.y, 2.0, r.h), t.splitter_dark);
+    if studio {
+        ui.c.fill_rect(Rect::new(split_x, r.y, SPLITTER, r.h), t.splitter_dark);
+    } else {
+        ui.c.fill_rect(Rect::new(split_x, r.y, 6.0, r.h), t.splitter);
+        ui.c.fill_rect(Rect::new(split_x + 6.0, r.y, 2.0, r.h), t.splitter_dark);
+    }
     if s.native_view == Some(crate::app::Win::Browser) { return; }
     ui.hit(Rect::new(split_x, r.y, SPLITTER, r.h), Action::BrowserSplitter, "Browser: drag to resize, double-click for the default width");
 }
@@ -1080,10 +1092,14 @@ pub fn menu_at(s: &State) -> (f32, f32) {
 fn search_box(ui: &mut Ui, s: &State, r: Rect) {
     let t = ui.t;
     ui.hit(r, Action::BrowserSearch, "Search the browser (Enter = find next, Esc = clear)");
-    ui.c.fill_rrect(r, 3.0, t.sunken);
+    let studio = super::lemon(ui);
+    let radius = if studio { r.h / 2.0 } else { 3.0 };
+    ui.c.fill_rrect(r, radius, t.sunken);
     if s.browser_search_focus {
-        ui.c.stroke_rrect(r, 3.0, 1.0, t.browser_search);
+        ui.c.stroke_rrect(r, radius, 1.0, t.browser_search);
     }
+    // The Studio skin's magnifier sits inside the field.
+    let r = if studio && !opt(s, OPT_TOP) { Rect::new(r.x + 18.0, r.y, r.w - 18.0, r.h) } else { r };
     let f = os_ui::Font::new(14);
     let edit_tags=s.browser_tag_edit.is_some();
     let label_w=if edit_tags { 34. } else { 0. };

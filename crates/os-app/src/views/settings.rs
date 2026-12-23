@@ -1218,14 +1218,6 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
         }
         THEME => {
             let vintage = s.vintage_2005;
-            let featured = g("Featured appearance", vec![
-                Check(crate::vintage::LABEL, vintage),
-                txt(if vintage {
-                    "Vintage appearance is active. Switch it off to return to your theme."
-                } else {
-                    "Switch the workspace to the steel-gray, beveled look of 2005."
-                }),
-            ]);
             let scrollbar = crate::workspace_visibility::shown(crate::prefs::PLAYLIST_SCROLLBAR_STYLE_VISIBILITY).then(|| {
                 let style = &crate::prefs::PLAYLIST_SCROLLBAR_STYLE;
                 g("Playlist", vec![combo(crate::prefs::choice(style), 154.0, style.label)])
@@ -1233,6 +1225,10 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
             let brightness = crate::workspace_visibility::shown(crate::theme_adjust::PLAYLIST_BRIGHTNESS_VISIBILITY)
                 .then_some(PlaylistBrightness);
             if vintage {
+                let featured = g("Featured appearance", vec![
+                    Check(crate::vintage::LABEL, vintage),
+                    txt("Vintage appearance is active. Switch it off to return to your theme."),
+                ]);
                 return std::iter::once(featured)
                     .chain(scrollbar)
                     .chain(brightness.map(|row| g("Options", vec![row])))
@@ -1242,38 +1238,40 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
             // ui/theme-presets.md "Settings".
             let skins = os_theme::Design::ALL.iter().map(|d| d.name().to_string()).collect();
             let themes = st.themes.iter().map(|(n, _)| n.clone()).collect();
-            std::iter::once(featured)
-            .chain(scrollbar)
-            .chain(crate::workspace_visibility::shown(crate::advanced_theme::INSERT_VISIBILITY).then(|| g(crate::advanced_theme::INSERT_SECTION, vec![
-                txt("Use Full Mixer dry/wet knobs or customize the face, pointer, inner ring and outer circle."),
-                Buttons(vec![(crate::advanced_theme::INSERT_OPEN, 186.0)]),
-            ])))
-            .chain(crate::workspace_visibility::shown(crate::advanced_theme::METER_VISIBILITY).then(|| g(crate::advanced_theme::METER_SECTION, vec![
-                Buttons(vec![(crate::advanced_theme::METER_OPEN, 186.0)]),
-            ])))
-            .chain(crate::workspace_visibility::shown(crate::advanced_theme::RECORD_LIGHT_VISIBILITY).then(|| g("Record lights", vec![
-                Buttons(vec![(crate::advanced_theme::PLAYLIST_RECORD_OPEN, 219.0), (crate::advanced_theme::MIXER_RECORD_OPEN, 266.0)]),
-            ])))
-            .chain(crate::workspace_visibility::shown(crate::advanced_theme::QUICK_COLORS_VISIBILITY).then(|| g("Quick color settings", vec![
-                Buttons(vec![(crate::advanced_theme::MIXER_COLORS_OPEN, 176.0),
-                    (crate::advanced_theme::PLAYLIST_COLORS_OPEN, 150.0), (crate::advanced_theme::SETTINGS_COLORS_OPEN, 134.0)]),
-            ])))
-            .chain([
-                g("Customize", vec![Buttons(vec![(crate::advanced_theme::OPEN, 160.0), (crate::mixer_skin::OPEN, 166.0), (crate::theme_identity::OPEN, 120.0), (crate::advanced_theme::EXPORT, 110.0)])]),
-                g("Mixer", vec![combo(s.fl_text.as_deref().and_then(|text| os_theme::fl::get_key(text, crate::mixer_skin::FINISH))
-                    .filter(|v| crate::mixer_skin::Scope::ALL.iter().any(|style| style.label() == *v))
-                    .unwrap_or_else(|| crate::prefs::choice(&crate::prefs::MIXER_STYLE)), 170.0, crate::prefs::MIXER_STYLE.label)]),
+            // What most people come for first; the editors for single parts share one group at the end.
+            let mixer_style = s.fl_text.as_deref().and_then(|text| os_theme::fl::get_key(text, crate::mixer_skin::FINISH))
+                .filter(|v| crate::mixer_skin::Scope::ALL.iter().any(|style| style.label() == *v))
+                .unwrap_or_else(|| crate::prefs::MIXER_STYLE.choices[crate::views::mixer::style_index(s.studio)]);
+            let mut looks = vec![combo(mixer_style, 170.0, crate::prefs::MIXER_STYLE.label)];
+            looks.extend(scrollbar.into_iter().flat_map(|g| g.rows));
+            use crate::advanced_theme as a;
+            let on = crate::workspace_visibility::shown;
+            let mut editors = vec![Buttons(vec![(a::OPEN, 160.0), (crate::mixer_skin::OPEN, 166.0), (crate::theme_identity::OPEN, 120.0), (a::EXPORT, 110.0)])];
+            if on(a::QUICK_COLORS_VISIBILITY) {
+                editors.push(Buttons(vec![(a::MIXER_COLORS_OPEN, 176.0), (a::PLAYLIST_COLORS_OPEN, 150.0), (a::SETTINGS_COLORS_OPEN, 134.0)]));
+            }
+            let traditional: Vec<_> = [(a::INSERT_VISIBILITY, a::INSERT_OPEN), (a::METER_VISIBILITY, a::METER_OPEN)]
+                .into_iter().filter(|(shown, _)| on(shown)).map(|(_, open)| (open, 186.0)).collect();
+            if !traditional.is_empty() { editors.push(Buttons(traditional)); }
+            if on(a::RECORD_LIGHT_VISIBILITY) {
+                editors.push(Buttons(vec![(a::PLAYLIST_RECORD_OPEN, 219.0), (a::MIXER_RECORD_OPEN, 266.0)]));
+            }
+            [
                 g("Skins", vec![Tiles(TileList::Skins, skins, st.skin)]),
+                g("Mixer and Playlist", looks),
                 g("Themes", vec![Tiles(TileList::Themes, themes, st.preset)]),
-            ])
+            ]
+            .into_iter()
             .chain(st.unreadable.map(|_| g("", vec![ThemeWarn])))
             .chain([
                 gf("Adjustments", false, vec![ThemeKnobs]),
-                g("Options", std::iter::once(Check(NOTE_COLORS_CHECK, s.fl_theme().override_clips)).chain(brightness).collect()),
                 g(
                     "",
                     vec![Buttons(vec![("Load theme...", 110.0), ("Reset", 64.0), (SAVE_PRESET, 100.0), (THEME_UNDO, 64.0), (THEME_REDO, 64.0)])],
                 ),
+                g("Customize", editors),
+                g("Options", [Check(NOTE_COLORS_CHECK, s.fl_theme().override_clips)].into_iter().chain(brightness)
+                    .chain([Check(crate::vintage::LABEL, vintage)]).collect()),
             ])
             .collect()
         }
@@ -1788,7 +1786,7 @@ fn paint_group(ui: &mut Ui, s: &State, gr: &Group, r: Rect, open: bool, clip: Re
             let hdr = Rect::new(r.x + 1.0, r.y + 1.0, r.w - 2.0, 24.0);
             ui.c.fill_rect(hdr, Chrome::SettingsGroup.or(t, t.s(0x222427)));
         }
-        let ink = Chrome::SettingsHeading.or(t, Chrome::Text.or(t, if lemon { t.accent } else { t.text }));
+        let ink = Chrome::SettingsHeading.or(t, Chrome::Text.or(t, t.text));
         let note = Chrome::SettingsNote.or(t, t.text_dim);
         ui.c.text(f, r.x + if lemon { 8.0 } else { 4.0 }, r.y + 4.0, ink, title);
         if !gr.note.is_empty() {
@@ -1986,6 +1984,8 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             // A combo declared in `crate::prefs` shows its choice.
             let v = match crate::prefs::find_combo(label) {
                 Some(c) if c.key == crate::prefs::CONTROLLER_TYPE.key => v.as_str(),
+                // The Studio skin has a default of its own (`mixer::style_index`).
+                Some(c) if c.key == crate::prefs::MIXER_STYLE.key && s.studio => language.text(v),
                 Some(c) if c.key != crate::prefs::INTERFACE_LANGUAGE.key => language.text(crate::prefs::choice(c)),
                 Some(c) => crate::prefs::choice(c),
                 None if *label == OUTPUT_DEVICE => v,
@@ -2779,11 +2779,8 @@ fn slider_track(ui: &mut Ui, tr: Rect, cy: f32, v: f32) {
 pub(super) fn value_red(ui: &mut Ui, b: Rect, v: &str) {
     let t = ui.t;
     if super::lemon(ui) {
-        // Lemon: number fields are the coloured dark with lemon digits.
-        use os_theme::design::lemon as brand;
-        let well = t.brand_lit(brand::COLORED_DARK);
-        lk::outlined(ui.c, b, lk::r_small(t), well.shade(-0.25), well);
-        ui.c.text_center(Font::new(15), b, t.brand_lit(brand::HIGHLIGHT), v);
+        lk::outlined(ui.c, b, lk::r_btn(t), t.sunken.mix(Color::rgb(0xffffff), 0.1), t.sunken);
+        ui.c.text_center(Font::new(15), b, t.text, v);
         return;
     }
     kit::bordered(ui.c, b, 3.0, t.h(0x5a2229), t.h(0x863c44));

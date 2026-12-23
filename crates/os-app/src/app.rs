@@ -375,6 +375,11 @@ pub enum Action {
     InspectorCollapse(crate::attached_mixer::Section),
     PlTrackZoom,
     PlLed(u16),
+    /// A track's own solo button (Studio skin): what a right click on `PlLed` does.
+    PlSolo(u16),
+    /// The volume slider and the pan knob in a track's header (Studio skin). The wheel over them scrolls the tracks.
+    PlLevel(crate::playlist_tracks::Level),
+    PlPan(crate::playlist_tracks::Level),
     PlAutomation(u16),
     PlAutomationToggle(u16),
     /// A group track's collapse arrow (spec: ui/playlist.md §6a).
@@ -1096,6 +1101,8 @@ pub enum Drag {
     /// Change a channel's mixer track (spec: ui/channel-rack.md §5).
     ChannelRoute { row: usize, origin: (f32, f32), started: bool, popup_item: Option<usize> },
     RackSwing { x0: f32, value: f32 },
+    /// A track header's volume slider: `width` px across for its whole travel. `faders`, `knobs`: what moves with it.
+    TrackLevel { x0: f32, v0: f64, width: f32, faders: Vec<(u16,f64)>, knobs: Vec<(crate::knobs::KnobId,f32)> },
     Fader { track: u16, y0: f32, v0: f64, group: Vec<(u16,f64)>, per_px:f64 },
     RackMixer { ch: usize, y0: f32, v0: u16 },
     /// A press on a track's equaliser graph `g`: band `band` follows the cursor.
@@ -1212,6 +1219,8 @@ pub struct State {
     pub(crate) collaborating: bool,
     pub session: os_session::session::Session,
     pub(crate) vintage_2005: bool,
+    /// Whether the Studio skin draws, which gives track headers more room (kept in step by `App::paint`).
+    pub(crate) studio: bool,
     pub(crate) playlist_brightness_preview: Option<f32>,
     /// The toolbar's scope / analyzer and peak bars (fed from the audio tap in `App::tick`).
     pub monitor: crate::monitor::Monitor,
@@ -1945,6 +1954,7 @@ impl App {
                 session: os_session::session::Session::project_with_settings(project, crate::settings_file::store()),
                 rack_views: Default::default(),
                 vintage_2005: crate::vintage::enabled(),
+                studio: false,
                 playlist_brightness_preview: None,
                 plugdb: Default::default(),
                 sample_tempo_requests: Vec::new(),
@@ -4307,6 +4317,12 @@ impl App {
         }
         let s = self.scrolled.get_or_insert((0.0, 0.0));
         *s = (s.0 + d.0, s.1 + d.1);
+        if self.state.studio && d.0 != 0.0
+            && let Some(lane) = self.pl_grid.and_then(|grid| views::playlist::scroll_parts(&self.state, grid).lane)
+        {
+            // The name of a section that began off the edge stands still while its block moves.
+            self.damage_rect(lane);
+        }
         // A held clip follows content coordinates even when only the viewport moved.
         use crate::playlist::PlDrag;
         if let (Some(Drag::Pl(drag)), Some(grid)) = (&self.drag, self.pl_grid) {
@@ -4328,7 +4344,7 @@ impl App {
         let mut v = vec![(p.grid, d.0, d.1)];
         if d.0 != 0.0 {
             v.push((p.ruler, d.0, 0.0));
-            v.extend(p.lane.map(|l| (l, d.0, 0.0)));
+            v.extend(p.lane.filter(|_| !self.state.studio).map(|l| (l, d.0, 0.0)));
             v.extend(p.scoring.map(|l| (l, d.0, 0.0)));
         }
         if d.1 != 0.0 {
@@ -5169,6 +5185,14 @@ impl App {
     #[cfg(test)]
     pub(crate) fn live_rect(&self,kind:Live)->Option<Rect>{self.live.iter().find_map(|(k,r)|(*k==kind).then_some(*r))}
 
+    /// Repaints the volume sliders in the track headers.
+    fn damage_track_levels(&mut self) {
+        let rects: Vec<Rect> = self.hits.iter().filter(|h| matches!(h.action, Action::PlLevel(_))).map(|h| h.rect.outset(4.0)).collect();
+        for r in rects {
+            self.damage_rect(r);
+        }
+    }
+
     pub(crate) fn damage_live(&mut self, kind: Live) {
         let rs: Vec<Rect> = self.live.iter().filter(|(k, _)| *k == kind).map(|(_, r)| *r).collect();
         for r in rs {
@@ -5644,7 +5668,7 @@ impl App {
             }
         }
         let meters = crate::mixer::feed_meters(&mut self.state, &peaks, vu.as_deref());
-        if !meters.is_empty() && (self.state.shown(Win::Mixer) || crate::attached_mixer::width(&self.state)>0.) {
+        if !meters.is_empty() && (self.state.shown(Win::Mixer) || crate::attached_mixer::width(&self.state)>0. || (self.state.studio && self.state.shown(Win::Playlist))) {
             let rects: Vec<_> = self.live.iter().filter_map(|&(kind, rect)| match kind {
                 Live::Meter(track) if meters.binary_search(&track).is_ok() => Some(rect),
                 _ => None,
@@ -5987,7 +6011,7 @@ impl App {
         canvas.set_icon_color(appearance.icon_color);
         canvas.set_icon_overrides(appearance);
         canvas.set_chrome_art(crate::icons::chrome);
-        let font = if appearance.ui_font == 0 && self.theme.colors.style.lemon() { 2 } else { appearance.ui_font };
+        let font = if appearance.ui_font == 0 && self.theme.colors.style.lemon() { os_ui::SYSTEM_FONT } else { appearance.ui_font };
         canvas.set_theme_font(font, self.theme_font.bytes.clone());
         self.state.note_closed_menus();
         let dragging = self.drag.is_some();
@@ -6015,6 +6039,7 @@ impl App {
         }
         self.state.screen = canvas.size();
         self.state.ui_scale = canvas.scale;
+        self.state.studio = self.theme.colors.style.lemon() && !self.state.vintage_2005;
         if self.state.native_view.is_none() {
             let inline_hint = views::toolbar::inline_hint(&self.state) && !self.state.bar.editing && !self.state.vintage_2005;
             self.state.toolbar_actions = views::toolbar::ActionSizes::measure(canvas, inline_hint, self.state.ai.enabled, self.state.vintage_2005);
@@ -6048,7 +6073,7 @@ impl App {
         self.keep.full = damage.is_none();
         let info = self.frame_info();
         self.mixer_skin.refresh(if vintage { None } else { self.state.fl_text.as_deref() }, palette);
-        let mixer_finish = if vintage { views::mixer::Finish::Theme } else { views::mixer::Finish::current(appearance) };
+        let mixer_finish = if vintage { views::mixer::Finish::Theme } else { views::mixer::Finish::current(palette) };
         let mut ui = Ui {
             elastic: if crate::workspace_visibility::shown(crate::elastic_scroll::VISIBILITY) { self.elastic.values() } else { [0.;4] },
             mixer_finish,
@@ -8030,10 +8055,33 @@ impl App {
                         None => self.invalidate(),
                     }
                     self.damage_band(HINT_RECT);
+                    self.damage_track_levels();
+                    if self.state.studio {
+                        // A strip writes its fader's level above it.
+                        for &(t,_) in &group {self.damage_live(Live::Meter(t));}
+                    }
                     if crate::attached_mixer::active(&self.state){
                         let rects:Vec<_>=self.hits.iter().filter(|h|matches!(h.action,Action::Fader(n) if group.iter().any(|(t,_)|*t==n))).map(|h|h.rect.outset(20.)).collect();
                         for r in rects{self.damage_rect(r);}
                     }
+                }
+                Drag::TrackLevel { x0, v0, width, faders, knobs } => {
+                    let delta = f64::from((x - x0) / width.max(1.0) * if self.shift { 0.1 } else { 1.0 });
+                    let value = (v0 + delta).clamp(0., 1.);
+                    if let Some(&(first, _)) = faders.first() {
+                        crate::mixer::move_faders(&mut self.state, &faders, first, v0, delta);
+                        for &(t, _) in &faders { self.smart_record_host(&Action::Fader(t)); }
+                        if self.state.shown(Win::Mixer) { self.damage_win(Win::Mixer); }
+                    }
+                    if let Some(&(first, _)) = knobs.first() {
+                        crate::rack_controls::apply(&mut self.state, first, v0 as f32, value as f32, &knobs);
+                        for &(k, _) in &knobs { self.record_knob(k); }
+                        if self.state.shown(Win::ChannelRack) { self.damage_win(Win::ChannelRack); }
+                    }
+                    self.state.piano.dirty = true;
+                    self.hint = Cow::Owned(crate::mixer::level_text("Volume", value));
+                    self.damage_track_levels();
+                    self.damage_band(HINT_RECT);
                 }
                 Drag::RackSwing { x0, value } => {
                     let id = crate::knobs::KnobId::Swing;
@@ -8050,7 +8098,8 @@ impl App {
                         // Rebase each movement so toggling Shift during a drag never jumps.
                         let value=(v0-(y-y0)*id.drag_rate()*if self.shift {0.1}else{1.}).clamp(0.,1.);
                         crate::rack_controls::apply(&mut self.state,id,v0,value,&group);
-                        self.drag=Some(Drag::Knob{id,y0:y,v0:value,group:group.clone()});
+                        let group = group.iter().map(|&(k, _)| (k, self.state.knob(k))).collect();
+                        self.drag=Some(Drag::Knob{id,y0:y,v0:value,group});
                     } else {
                     crate::rack_controls::apply(&mut self.state,id,v0,v0 - (y - y0) * id.drag_rate() * if self.shift && matches!(id,crate::knobs::KnobId::ChanPitch(_) | crate::knobs::KnobId::MasterPitch | crate::knobs::KnobId::Varispeed) {0.1} else {1.0},&group);
                     }
@@ -8058,7 +8107,7 @@ impl App {
                     if group.is_empty(){self.record_knob(id);}else{for &(k,_) in &group {self.record_knob(k);}}
                     self.multilink_knob(crate::typein::Target::Knob(id));
                     self.hint = Cow::Owned(self.state.knob_hint(id));
-                    let rects:Vec<_>=self.hits.iter().filter(|h|h.action==Action::Knob(id)).map(|h|h.rect.outset(6.)).collect();
+                    let rects:Vec<_>=self.hits.iter().filter(|h|h.action==Action::Knob(id)||matches!(h.action,Action::PlPan(level) if level.pan(&self.state)==id)).map(|h|h.rect.outset(6.)).collect();
                     if rects.is_empty(){self.invalidate();}else{for r in rects{self.damage_rect(r);}}
                     if matches!(id,crate::knobs::KnobId::Eq(..)|crate::knobs::KnobId::Strip(..)) {
                         if self.state.shown(Win::Mixer){self.damage_win(Win::Mixer);}
@@ -8388,7 +8437,7 @@ impl App {
             Action::Mix(MHit::Meter(_)) if self.ctrl && self.shift => false,
             Action::Mix(h) => matches!(
                 h,
-                MHit::Lock(_) | MHit::Led(_) | MHit::Polarity(_) | MHit::Swap(_) | MHit::Effects(_) | MHit::AllEffects | MHit::Jump(..) | MHit::Meter(_) | MHit::Route(_) | MHit::Unroute(_) | MHit::Add | MHit::AddAfter | MHit::SlotLed(_) | MHit::EqBypass
+                MHit::Lock(_) | MHit::Led(_) | MHit::Solo(_) | MHit::Polarity(_) | MHit::Swap(_) | MHit::Effects(_) | MHit::AllEffects | MHit::Jump(..) | MHit::Meter(_) | MHit::Route(_) | MHit::Unroute(_) | MHit::Add | MHit::AddAfter | MHit::SlotLed(_) | MHit::EqBypass
             ),
             Action::Dlg(h) => matches!(
                 h,
@@ -8465,6 +8514,7 @@ impl App {
                     | Action::PlAddInstrument
                     | Action::PlTimelineTracks
                     | Action::PlLed(_)
+                    | Action::PlSolo(_)
                     | Action::PlGroupArrow(_)
                     | Action::PlStretch
                     | Action::PlControl(_)
@@ -9283,7 +9333,15 @@ impl App {
             return self.invalidate();
         }
         // Knobs and faders: "Create automation clip" (spec: ui/playlist.md §8) and "Enter value..." (spec:
-        // ui/type-in-value.md §8).
+        // ui/type-in-value.md §8). A track header's volume and pan have the menus of the controls they stand for.
+        let action = match action {
+            Some(Action::PlLevel(_) | Action::PlPan(_)) => match action.as_ref().and_then(crate::knobs::Control::of) {
+                Some(crate::knobs::Control::Fader(t)) => Some(Action::Fader(t)),
+                Some(crate::knobs::Control::Knob(k)) => Some(Action::Knob(k)),
+                _ => return,
+            },
+            other => other,
+        };
         if let Some(a) = action.as_ref() {
             let typein = match *a {
                 Action::Knob(k) => Some(crate::typein::Target::Knob(k)),
@@ -10519,7 +10577,7 @@ impl App {
         if shift && dy + dx != 0.0 {
             use crate::mixer::MHit;
             let track = match area {
-                Some(Action::Fader(t) | Action::Mix(MHit::Strip(t) | MHit::Led(t) | MHit::Polarity(t) | MHit::Swap(t) | MHit::Arm(t) | MHit::Latency(t))) => Some(t),
+                Some(Action::Fader(t) | Action::Mix(MHit::Strip(t) | MHit::Led(t) | MHit::Solo(t) | MHit::Polarity(t) | MHit::Swap(t) | MHit::Arm(t) | MHit::Latency(t))) => Some(t),
                 _ => None,
             };
             if let Some(t) = track {
@@ -10636,7 +10694,7 @@ impl App {
         let zoom_from = self.zoom_from(crate::smooth::TimeZoom::Playlist);
         let pl_area = matches!(
             area,
-            Some(Action::PlaylistArea | Action::PlRuler | Action::PlMarkers | Action::PlHeader(_) | Action::PlLed(_) | Action::PlGroupArrow(_))
+            Some(Action::PlaylistArea | Action::PlRuler | Action::PlMarkers | Action::PlHeader(_) | Action::PlLed(_) | Action::PlSolo(_) | Action::PlLevel(_) | Action::PlPan(_) | Action::PlGroupArrow(_))
         );
         let s = &mut self.state;
         let (dx, dy) = if shift { (dy, dx) } else { (dx, dy) };
@@ -10675,13 +10733,13 @@ impl App {
                 Some(Win::Playlist)
             }
             // Shift+wheel over the track headers moves the selected track (spec: ui/playlist.md §6).
-            Some(Action::PlHeader(_) | Action::PlLed(_) | Action::PlGroupArrow(_)) if shift => {
+            Some(Action::PlHeader(_) | Action::PlLed(_) | Action::PlSolo(_) | Action::PlLevel(_) | Action::PlPan(_) | Action::PlGroupArrow(_)) if shift => {
                 let d = if dx + dy > 0.0 { -1 } else { 1 };
                 crate::playlist::snapshot(s);
                 crate::playlist::shift_tracks(s, d);
                 None
             }
-            Some(Action::PlHeader(_) | Action::PlLed(_) | Action::PlGroupArrow(_)) => {
+            Some(Action::PlHeader(_) | Action::PlLed(_) | Action::PlSolo(_) | Action::PlLevel(_) | Action::PlPan(_) | Action::PlGroupArrow(_)) => {
                 self.scroll_input(Scroll::PlaylistY,self.scroll_get(Scroll::PlaylistY)-sy*row_h,true);
                 Some(Win::Playlist)
             }
@@ -11809,6 +11867,7 @@ impl App {
                 pl::press_header(self, t, right, at);
             }
             Action::PlLed(t) => pl::press_led(self, t, right),
+            Action::PlSolo(t) => pl::press_led(self, t, true),
             Action::PlAutomationToggle(t) => { pl::run(self,pl::Cmd::TrackAutomationToggle(t)); }
             Action::PlAutomation(t) => {
                 pl::automation_menu(&mut self.state, t, self.mouse);
@@ -12433,6 +12492,57 @@ impl App {
             Action::Knob(id @ (crate::knobs::KnobId::MixPan(_) | crate::knobs::KnobId::MixSep(_))) if self.alt => {
                 self.reset_control(crate::knobs::Control::Knob(id));
             }
+            Action::PlLevel(level) => {
+                use crate::knobs::KnobId;
+                use crate::playlist_tracks::Level;
+                if self.alt {
+                    for one in level.members(s) {
+                        if let Some(control) = one.volume_control() { self.reset_control(control); }
+                    }
+                    return;
+                }
+                let width = self.top_hit(self.mouse.0, self.mouse.1).map_or(1.0, |h| h.rect.w);
+                let s = &mut self.state;
+                let (mut faders, mut knobs) = (Vec::new(), Vec::new());
+                match level {
+                    Level::Insert(t) => {
+                        if !crate::mixer::selected(s).contains(&t) { crate::mixer::select(s, t, false); }
+                        faders = crate::mixer::fader_group(s, t);
+                        // The one under the pointer leads.
+                        if let Some(at) = faders.iter().position(|&(n, _)| n == t) { faders.swap(0, at); }
+                        crate::mixer::snapshot_faders(s, &faders);
+                    }
+                    _ => {
+                        for one in level.members(s) {
+                            match one {
+                                Level::Insert(t) => faders.push((t, s.displayed_volume(t))),
+                                Level::Channel(ch) => knobs.push((KnobId::ChanVol(ch), s.knob(KnobId::ChanVol(ch)))),
+                                Level::Row(_) => {}
+                            }
+                        }
+                        crate::rack_controls::snapshot_track(s, "Track volume", &faders, &knobs);
+                    }
+                }
+                let v0 = f64::from(level.volume(s));
+                // Recording starts from the levels before the drag.
+                for &(t, _) in &faders { self.smart_begin_host(&Action::Fader(t)); }
+                for &(k, _) in &knobs { self.smart_begin_host(&Action::Knob(k)); }
+                self.drag = Some(Drag::TrackLevel { x0: self.mouse.0, v0, width, faders, knobs });
+            }
+            Action::PlPan(level) if self.alt => {
+                for one in level.members(s) {
+                    if let Some(control) = one.pan_control() { self.reset_control(control); }
+                }
+            }
+            Action::PlPan(level) => {
+                let id = level.pan(s);
+                let group: Vec<_> = level.members(s).into_iter().map(|one| one.pan(s)).map(|k| (k, s.knob(k))).collect();
+                crate::rack_controls::snapshot_track(s, "Track pan", &[], &group);
+                self.hint = Cow::Owned(s.knob_text(id));
+                let v0 = s.knob(id);
+                for &(k, _) in &group { self.smart_begin_host(&Action::Knob(k)); }
+                self.drag = Some(Drag::Knob { id, y0: self.mouse.1, v0, group });
+            }
             Action::Knob(id) => {
                 crate::rack_controls::snapshot(s, id, false);
                 self.drag = Some(if s.vintage_2005 && id == crate::knobs::KnobId::Swing {
@@ -12612,6 +12722,7 @@ impl App {
             | Action::PlHeader(_) | Action::PlTrackGrip(_) | Action::PlRowResize(_) | Action::PlTrackZoom
             | Action::InspectorResize(..) | Action::InspectorCollapse(_)
             | Action::PlLed(_)
+            | Action::PlSolo(_)
             | Action::PlAutomationToggle(_)
             | Action::PlAutomation(_)
             | Action::PlGroupArrow(_)
@@ -13885,6 +13996,16 @@ mod tests {
             let y0=((hit.y+0.75)*scale).round() as u32;let y1=((fr.bottom()-16.75)*scale).round() as u32;
             let edge=app.theme.colors.accent;
             let is_edge=|x,y| {let p=canvas.pixmap.pixel(x,y).unwrap();(p.red(),p.green(),p.blue())==(edge.r,edge.g,edge.b)};
+            if design==Design::Lemon {
+                // The Studio skin lights the whole strip instead of outlining it.
+                let other=hit_rect(&app,&Action::Mix(crate::mixer::MHit::Strip(3)));
+                let light=|r:Rect,y:u32| {let p=canvas.pixmap.pixel(((r.x+3.)*scale) as u32,y).unwrap();u32::from(p.red())+u32::from(p.green())+u32::from(p.blue())};
+                for y in (y0+(8.*scale) as u32..y1-(8.*scale) as u32).step_by(7) {
+                    assert!(light(hit,y)>light(other,y),"selected strip is lighter: {scale}/{y}");
+                    assert!(!is_edge(x0,y)&&!is_edge(x1-1,y),"no outline: {scale}/{y}");
+                }
+                continue;
+            }
             for y in y0..y1 {
                 assert!(is_edge(x0,y)&&is_edge(x1-1,y),"continuous sides: {design:?}/{scale}/{y}");
                 assert!(!is_edge(x0-1,y)&&!is_edge(x1,y),"no projecting caps: {design:?}/{scale}/{y}");
@@ -13916,23 +14037,26 @@ mod tests {
                 assert_eq!(crate::views::playlist::scroll_parts(&app.state,grid).heads.x,r.x,"scroll damage follows header geometry");
                 let x0=(r.x*scale).round() as u32;let x1=(r.right()*scale).round() as u32;
                 let y0=(r.y*scale).round() as u32;let y1=(r.bottom()*scale).round() as u32;
-                if plain && !attached {
+                if !attached {
                     let mid=(y0+y1)/2;
-                    let body=canvas.pixmap.pixel(x0+2,mid).unwrap();
-                    let face=app.theme.colors.track_header.shade(-0.16);
-                    assert_eq!((body.red(),body.green(),body.blue()),(face.r,face.g,face.b),"neutral header is darker than its theme base");
-                    assert_ne!(body,canvas.pixmap.pixel(x0,mid).unwrap(),"flat one-pixel border");
-                    assert_eq!(canvas.pixmap.pixel(x0,mid),canvas.pixmap.pixel(x1-1,mid),"uniform side borders");
+                    let at=|x:u32| {let p=canvas.pixmap.pixel(x,mid).unwrap();(p.red(),p.green(),p.blue())};
+                    let face=app.theme.colors.track_header;
+                    assert_eq!(at(x1-3),(face.r,face.g,face.b),"every card has the theme's face");
+                    assert_ne!(at(x1-3),at(x1-1),"flat one-pixel border");
+                    let stripe=if plain {let c=app.theme.colors.text_faint;(c.r,c.g,c.b)} else {(color.r,color.g,color.b)};
+                    assert_eq!(at(x0+2),stripe,"the track's colour stands at the left edge");
                 }
                 let (fr,client)=crate::views::frame_rects(&app.state,Win::Playlist,app.state.win_rect(Win::Playlist));
                 let pick=crate::clip_picker::width(&app.state,fr);
                 let aw=crate::attached_mixer::width(&app.state);
-                // Only the outer corner pixels: exclude text, selection stripes and buttons.
-                for y in (y0..y0+(3.*scale) as u32).chain(y1-(2.*scale) as u32..y1){
-                    for inset in 0..(5.*scale) as u32{
-                        let a=canvas.pixmap.pixel(x0+inset,y).unwrap();let b=canvas.pixmap.pixel(x1-1-inset,y).unwrap();
-                        for (a,b) in [(a.red(),b.red()),(a.green(),b.green()),(a.blue(),b.blue())]{
-                            assert!(a.abs_diff(b)<=2,"corner mismatch at scale {scale}, attached {attached}, inset {inset}, y {y}: {a} vs {b}");
+                // Only the outer corner pixels: the top ones match the bottom ones on both sides.
+                for j in 0..(3.*scale) as u32 {
+                    for inset in 0..(5.*scale) as u32 {
+                        for x in [x0+inset,x1-1-inset] {
+                            let a=canvas.pixmap.pixel(x,y0+j).unwrap();let b=canvas.pixmap.pixel(x,y1-1-j).unwrap();
+                            for (a,b) in [(a.red(),b.red()),(a.green(),b.green()),(a.blue(),b.blue())]{
+                                assert!(a.abs_diff(b)<=2,"corner mismatch at scale {scale}, attached {attached}, x {x}, row {j}: {a} vs {b}");
+                            }
                         }
                     }
                 }
@@ -13962,6 +14086,71 @@ mod tests {
             }
         }
         }
+    }
+
+    /// The Studio skin's track headers set the level and the pan of what their track plays: one insert, one channel
+    /// that has none, or several at once. Each drag is one undo step and repaints what a full frame would show.
+    #[test]
+    fn studio_track_headers_set_volume_and_pan() {
+        use crate::{knobs::KnobId, playlist as pl, playlist_tracks::Level};
+        let mut app = App::new(None);
+        *app.state.session.project = test_project();
+        app.state.session.project.mixer = (0..8).map(os_model::MixerTrack::new).collect();
+        let bar = 4 * u32::from(app.state.session.project.ppq);
+        app.state.session.project.channels = [1, 2, 0].into_iter().enumerate()
+            .map(|(i, insert)| sampler_channel(i as u16, "Synth", insert)).collect();
+        let ids: Vec<u16> = app.state.session.project.channels.iter().map(|c| c.index).collect();
+        let pattern = |n: u16, channels: &[u16]| {
+            let notes = channels.iter().map(|&ch| Note { length: 24, ..Note::step(ch, 0) }).collect();
+            Pattern { number: n, notes, ..Pattern::default() }
+        };
+        app.state.session.project.patterns = vec![pattern(1, &[ids[0]]), pattern(2, &[ids[0], ids[1]]), pattern(3, &[ids[2]])];
+        pl::arr_mut(&mut app.state).clips =
+            (0..3).map(|i| os_model::Clip::new(0, bar, i, os_model::ClipSource::Pattern(i + 1))).collect();
+        app.set_design(Design::Lemon, false);
+        app.state.z = vec![Win::Playlist];
+        app.state.show_browser = false;
+        app.state.wins[Win::Playlist.slot().unwrap()].maxed = true;
+        app.state.playlist.row_h = 64.0;
+        assert_eq!(crate::playlist_tracks::levels(&app.state, &[0, 1, 2, 3]),
+            [Some(Level::Insert(1)), Some(Level::Row(1)), Some(Level::Channel(2)), None]);
+        let mut partial = Canvas::new(1600, 1000, 1.0).unwrap();
+        let mut full = Canvas::new(1600, 1000, 1.0).unwrap();
+        frame(&mut app, &mut partial, None);
+        app.take_damage();
+        let mut drag = |app: &mut App, action: Action, dx: f32, dy: f32, what: &str| {
+            let r = hit_rect(app, &action);
+            app.mouse_move(r.cx(), r.cy());
+            app.mouse_down();
+            app.mouse_move(r.cx() + dx, r.cy() + dy);
+            app.mouse_up();
+            let damage = app.take_damage();
+            frame_damage(app, &mut partial, damage);
+            frame(app, &mut full, None);
+            assert_same(&partial, &full, what);
+        };
+        let volume = |app: &App, n: u16| app.state.displayed_volume(n);
+        drag(&mut app, Action::PlLevel(Level::Insert(1)), -20.0, 0.0, "track volume");
+        assert!(volume(&app, 1) < 0.75 && volume(&app, 2) == 0.8);
+        crate::history::undo(&mut app.state);
+        assert_eq!(volume(&app, 1), 0.8, "one step back");
+        drag(&mut app, Action::PlLevel(Level::Row(1)), -20.0, 0.0, "volume of several inserts");
+        assert!(volume(&app, 1) < 0.75 && (volume(&app, 1) - volume(&app, 2)).abs() < 1e-6, "they move together");
+        crate::history::undo(&mut app.state);
+        assert_eq!((volume(&app, 1), volume(&app, 2)), (0.8, 0.8));
+        let channel = |app: &App| app.state.knob(KnobId::ChanVol(2));
+        let before = channel(&app);
+        drag(&mut app, Action::PlLevel(Level::Channel(2)), -20.0, 0.0, "volume of a channel without an insert");
+        assert!(channel(&app) < before - 0.05);
+        let pans = |app: &App| [1, 2].map(|n| app.state.knob(KnobId::MixPan(n)));
+        let before = pans(&app);
+        drag(&mut app, Action::PlPan(Level::Row(1)), 0.0, -30.0, "pan of several inserts");
+        assert!((pans(&app)[0] - before[0]).abs() > 0.02 && pans(&app)[0] == pans(&app)[1], "{before:?} {:?}", pans(&app));
+        // The right-click menu is the fader's own.
+        let r = hit_rect(&app, &Action::PlLevel(Level::Insert(1)));
+        app.mouse_move(r.cx(), r.cy());
+        app.mouse_down_right();
+        assert!(app.state.playlist.popup.is_some());
     }
 
     #[test]
@@ -15810,7 +15999,7 @@ mod tests {
         app.open_settings(THEME);
         let mut c = Canvas::new(1600, 1000, 1.0).unwrap();
         frame(&mut app, &mut c, None);
-        let r = hit_rect(&app, &Action::Settings(SAct::Button(skin::OPEN)));
+        let r = theme_page_button(&mut app, &mut c, skin::OPEN);
         click(&mut app, &mut c, r);
         let do_hit = |app: &mut App, hit| app.settings_act(SAct::ThemeEditor(Hit::Mixer(hit)));
         let initial = app.theme.colors.clone();
@@ -15927,7 +16116,7 @@ mod tests {
 
         app.open_settings(THEME);
         frame(&mut app, &mut canvas, None);
-        let open = hit_rect(&app, &Action::Settings(SAct::Button(skin::OPEN)));
+        let open = theme_page_button(&mut app, &mut canvas, skin::OPEN);
         click(&mut app, &mut canvas, open);
         let act = |app: &mut App, hit| app.settings_act(SAct::ThemeEditor(EHit::Mixer(hit)));
         for part in Part::ALL {
@@ -15998,7 +16187,7 @@ mod tests {
         let original = app.theme.clone();
         let mut canvas = Canvas::new(1600, 1000, 1.0).unwrap();
         frame(&mut app, &mut canvas, None);
-        let launch = hit_rect(&app, &Action::Settings(SAct::Button(editor::OPEN)));
+        let launch = theme_page_button(&mut app, &mut canvas, editor::OPEN);
         click(&mut app, &mut canvas, launch);
 
         let hit = |h| Action::Settings(SAct::ThemeEditor(h));
@@ -19533,6 +19722,20 @@ mod tests {
         frame(app, c, None);
     }
 
+    /// A button of the Theme page, scrolled into view: the skins and themes come before the editors.
+    fn theme_page_button(app: &mut App, c: &mut Canvas, label: &'static str) -> Rect {
+        let action = Action::Settings(crate::views::settings::SAct::Button(label));
+        for _ in 0..40 {
+            if let Some(hit) = app.hits.iter().rev().find(|h| h.action == action) {
+                return hit.rect;
+            }
+            app.state.settings.scroll += 60.0;
+            app.invalidate();
+            frame(app, c, None);
+        }
+        panic!("no {label:?} on the Theme page");
+    }
+
     fn click_popup_item(app: &mut App, c: &mut Canvas, target: impl Fn(&crate::playlist::PItem) -> bool) {
         fn path(items: &[crate::playlist::PItem], target: &impl Fn(&crate::playlist::PItem) -> bool) -> Option<Vec<usize>> {
             items.iter().enumerate().find_map(|(i, item)| {
@@ -19685,7 +19888,14 @@ mod tests {
                 let pixel = canvas.pixmap.pixel(x, y).unwrap();
                 pixel.blue().saturating_sub(pixel.red()) > 90
             };
+            let other = hit_rect(&app, &Action::Mix(MHit::Strip(3)));
             for y in [strip.y + 28.0, strip.cy(), strip.bottom() - 4.0] {
+                if layout == mx::WIDE {
+                    // The full view lights the selected strip up to its edges.
+                    let light = |r: Rect| canvas.pixmap.pixel(((r.x + 3.0) * scale) as u32, (y * scale).round() as u32).unwrap().green();
+                    assert!(light(strip) > light(other), "selected strip stands out at {y}, scale {scale}");
+                    continue;
+                }
                 let x = (strip.x * scale).round() as u32;
                 assert!((x..x + 3).any(|x| blue(x, (y * scale).round() as u32)),
                     "visible left selection edge at {y}, layout {layout}, scale {scale}");
@@ -27518,7 +27728,7 @@ mod tests {
         let combo = hit_rect(&app, &Action::GlobalSnap);
         let magnet = hit_rect(&app, &Action::GlobalSnapToggle);
         assert_eq!(now(&app), Snap::Line);
-        assert!(magnet.right() <= combo.x && magnet.cy() == combo.cy());
+        assert!(magnet.right() <= combo.x + 0.01 && (magnet.cy() - combo.cy()).abs() < 0.01, "{magnet:?} {combo:?}");
         assert_eq!(hint(&app, Action::GlobalSnap), crate::snap::HINT);
         assert_eq!(hint(&app, Action::GlobalSnapToggle), crate::snap::MAGNET_HINT);
 
@@ -31389,7 +31599,7 @@ mod tests {
         app.open_settings(settings::THEME);
         let mut canvas = Canvas::new(1600, 1000, 1.0).unwrap();
         frame(&mut app, &mut canvas, None);
-        let launch = hit_rect(&app, &Action::Settings(SAct::Button(e::INSERT_OPEN)));
+        let launch = theme_page_button(&mut app, &mut canvas, e::INSERT_OPEN);
         click(&mut app, &mut canvas, launch);
         assert!(app.state.settings.advanced_theme.as_ref().unwrap().groups.iter().any(|(group, _)| *group == e::INSERT_SECTION));
         let style = |query: &str| e::groups(query).into_iter().flat_map(|(_, rows)| rows).find_map(|row| match row { Row::Style(i) => Some(i), _ => None }).unwrap();
@@ -31468,7 +31678,7 @@ mod tests {
         app.open_settings(settings::THEME);
         let mut c = Canvas::new(1600, 1000, 1.0).unwrap();
         frame(&mut app, &mut c, None);
-        let shortcut = hit_rect(&app, &Action::Settings(SAct::Button(editor::MIXER_RECORD_OPEN)));
+        let shortcut = theme_page_button(&mut app, &mut c, editor::MIXER_RECORD_OPEN);
         click(&mut app, &mut c, shortcut);
         frame(&mut app, &mut c, None);
         assert_eq!(app.state.settings.advanced_theme.as_ref().unwrap().query.text, editor::MIXER_RECORD_LIGHT);
@@ -31594,7 +31804,7 @@ mod tests {
         assert!(label_ink(&c, Color::rgb(0x004b14)) <= 24);
         app.open_settings(settings::THEME);
         frame(&mut app, &mut c, None);
-        let shortcut = hit_rect(&app, &Action::Settings(SAct::Button(editor::PLAYLIST_COLORS_OPEN)));
+        let shortcut = theme_page_button(&mut app, &mut c, editor::PLAYLIST_COLORS_OPEN);
         click(&mut app, &mut c, shortcut);
         assert_eq!(app.state.settings.advanced_theme.as_ref().unwrap().query.text, editor::PLAYLIST_COLORS);
     }
@@ -31616,7 +31826,7 @@ mod tests {
         app.open_settings(settings::THEME);
         let mut c = Canvas::new(1600, 1000, 1.0).unwrap();
         frame(&mut app, &mut c, None);
-        let button = hit_rect(&app, &Action::Settings(SAct::Button(editor::METER_OPEN)));
+        let button = theme_page_button(&mut app, &mut c, editor::METER_OPEN);
         click(&mut app, &mut c, button);
         frame(&mut app, &mut c, None);
         let chip = hit_rect(&app, &Action::Settings(SAct::ThemeEditor(editor::Hit::Color("trad_meter_clip_top"))));
@@ -31760,6 +31970,9 @@ mod tests {
 
                 // These overrides must not alter Full Mixer or its input targets.
                 app.state.mixer.layout = crate::mixer::WIDE;
+                // The Studio strip draws a knob for a loaded slot only.
+                crate::mixer::track_mut(&mut app.state, 0).unwrap().slots[0] =
+                    Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Fruity Limiter".into(), state: Vec::new() });
                 app.theme_edit(base);
                 frame(&mut app, &mut canvas, None);
                 let full_bounds = hit_rect(&app, &action);
@@ -31768,6 +31981,7 @@ mod tests {
                 frame(&mut app, &mut canvas, None);
                 assert_eq!(hit_rect(&app, &action), full_bounds);
                 assert_eq!(canvas.pixmap.data(), full, "Traditional overrides leaked into Full Mixer");
+                crate::mixer::track_mut(&mut app.state, 0).unwrap().slots[0] = None;
             }
         }
     }
@@ -33432,29 +33646,23 @@ mod tests {
             app.state.clock.mode = crate::clock::Mode::Msc;
             frame(&mut app, &mut canvas, None);
             let r = hit_rect(&app, &Action::Clock);
-            // The clock is laid out in the top band's px: a squeezed toolbar (`views::band_k` below 1, as at 1.5 on a
-            // 1280 px wide window) draws it smaller.
-            let k = views::band_k(&app.state);
-            let small = os_ui::Font::light(22, 8);
-            let small_right = r.right() - 10.0 * k;
-            let small_left = small_right - canvas.text_width(small, "00") * k;
-            let big_w = canvas.text_width(os_ui::Font::light(32, 13), "00") * k;
-            let bottom = |left: f32, right: f32| {
-                let x0 = (left * scale).round() as u32;
-                let x1 = (right * scale).round() as u32;
-                let y0 = ((r.y + 12.0 * k) * scale).round() as u32;
-                let y1 = (r.bottom() * scale).round() as u32;
-                (y0..y1).rev().find(|&y| (x0..x1).any(|x| {
-                    let p = canvas.pixmap.pixel(x, y).unwrap();
-                    p.blue() > p.red().saturating_add(45)
-                })).expect("visible clock digits")
-            };
-            // The big step digits ("00" before the small ones), not the colons beside them: their dots hang lower.
-            let step_right = small_left - 8.0 * k;
-            let big_y = bottom(step_right - big_w, step_right);
-            let small_y = bottom(small_left, small_right);
-            // Hinting can give different font sizes a one-logical-pixel ink overshoot.
-            assert!(big_y.abs_diff(small_y) as f32 <= scale, "digit bottoms at {scale}: {big_y} and {small_y}");
+            // Each digit's lowest bright pixel, left to right: the digits are runs of columns with ink.
+            let ink = |x: u32, y: u32| canvas.pixmap.pixel(x, y).unwrap().green() > 120;
+            let (x0, x1) = ((r.x * scale).ceil() as u32, (r.right() * scale) as u32);
+            let (y0, y1) = ((r.y * scale).ceil() as u32 + 3, (r.bottom() * scale) as u32 - 3);
+            let (mut bottoms, mut run) = (Vec::new(), None);
+            for x in x0..=x1 {
+                let low = (y0..y1).rev().find(|&y| x < x1 && ink(x, y));
+                match (low, run) {
+                    (Some(y), _) => run = Some(run.map_or(y, |b: u32| b.max(y))),
+                    (None, Some(b)) => { bottoms.push(b); run = None; }
+                    _ => {}
+                }
+            }
+            assert!(bottoms.len() >= 4, "visible clock digits at {scale}: {bottoms:?}");
+            let (low, high) = (bottoms.iter().min().unwrap(), bottoms.iter().max().unwrap());
+            // Hinting can give a round digit a one-logical-pixel overshoot.
+            assert!((high - low) as f32 <= scale.ceil(), "digit bottoms at {scale}: {bottoms:?}");
             if let Some(dir) = std::env::var_os("OS_SHOT_DIR") {
                 canvas.pixmap.save_png(PathBuf::from(dir).join(format!("clock-{scale}.png"))).unwrap();
             }

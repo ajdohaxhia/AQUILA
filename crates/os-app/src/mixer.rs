@@ -60,6 +60,8 @@ pub enum MHit {
     /// Anywhere on a strip that is not a control.
     Strip(u16),
     Led(u16),
+    /// A strip's own solo button (Studio skin): what a right click on `Led` does.
+    Solo(u16),
     Lock(u16),
     Polarity(u16),
     Swap(u16),
@@ -1066,7 +1068,7 @@ pub fn locked_knob(s: &State, id: crate::knobs::KnobId) -> bool {
 
 fn locked_hit(s: &State, hit: MHit) -> bool {
     match hit {
-        MHit::Led(t) | MHit::Polarity(t) | MHit::Swap(t) | MHit::Effects(t) | MHit::StripBypass(t)
+        MHit::Led(t) | MHit::Solo(t) | MHit::Polarity(t) | MHit::Swap(t) | MHit::Effects(t) | MHit::StripBypass(t)
         | MHit::Disk(t) | MHit::Input(t) | MHit::HardwareOutput(t) | MHit::CompProfile(t) | MHit::TuneLearn(t)
         | MHit::TunePower(t) | MHit::DriveType(t) | MHit::TrackSlot(t, _) => locked(s, t),
         MHit::Route(dst) | MHit::Unroute(dst) => locked(s, dst) || locked(s, s.selected_mixer),
@@ -1081,6 +1083,7 @@ pub(crate) fn locked_action(s: &State, action: &Action) -> bool {
     match *action {
         Action::Mix(hit) => locked_hit(s, hit),
         Action::Fader(t) => locked(s, t),
+        Action::PlLevel(level) | Action::PlPan(level) => level.locked(s),
         Action::Knob(id) => locked_knob(s, id),
         Action::GenericValue(key, _) => locked_effect(s, key),
         _ => false,
@@ -1133,6 +1136,10 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
     if locked_hit(&app.state, h) { return Some(LOCK_MESSAGE.into()); }
     if let MHit::Led(n)=h && app.alt {
         solo_with(&mut app.state,n,true);
+        return None;
+    }
+    if let MHit::Solo(n) = h {
+        solo_with(&mut app.state, n, app.alt);
         return None;
     }
     if h==MHit::MasterAssistant {crate::master_assistant::open(app,false);return None;}
@@ -1189,7 +1196,7 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             if m.is_vocal(){m.tune_learn=if m.tune_learn!=0{0}else{REQUEST.fetch_add(1,std::sync::atomic::Ordering::Relaxed).max(1)};changed(s);}
             None
         },
-        MHit::Jump(..)=>None,
+        MHit::Jump(..)|MHit::Solo(_)=>None,
         MHit::Strip(n) | MHit::InsertBoundary(n) => {
             if !ctrl&&is_selected(s,n){s.mixer.sel=selected(s);s.selected_mixer=n;}else{select(s,n,ctrl);}
             None
@@ -1693,7 +1700,7 @@ pub fn right(app: &mut App, h: MHit) -> bool {
         }
         MHit::Add => s.playlist.popup = Some(track_menu(s, s.selected_mixer, at.0, at.1)),
         MHit::Arm(n) => app.choose_rec_file(n),
-        MHit::Led(n) => solo(s, n),
+        MHit::Led(n) | MHit::Solo(n) => solo(s, n),
         MHit::Route(dst) => {
             let items = vec![
                 PItem::new("Route to this track", Cmd::Mixer(MCmd::Route { dst, only: false, side: false })),
@@ -1859,16 +1866,29 @@ pub fn solo(s: &mut State, n: u16) {
     solo_with(s, n, false);
 }
 
+/// Whether the solo in effect is `n`'s own, for its strip's solo button.
+pub fn soloed(s: &State, n: u16) -> bool {
+    s.mixer.solo.as_ref().is_some_and(|(keep, _)| {
+        audible_set(s, keep) && [false, true].into_iter().any(|alt| *keep == solo_keep(s, n, alt))
+    })
+}
+
+/// The tracks a solo of `n` leaves on: it, the tracks it sends to and, for `alt`, the tracks sending into it.
+fn solo_keep(s: &State, n: u16, alt: bool) -> Vec<u16> {
+    let group=if is_selected(s,n){selected(s)}else{vec![n]};
+    let mut keep=Vec::new();for t in group{keep.extend(reach(s,t,true));if alt{keep.extend(reach(s,t,false));}}
+    keep.sort_unstable();keep.dedup();
+    keep.push(0);
+    keep
+}
+
 /// Solo `n` with the tracks it sends to (down to the master) and, for `alt`, the tracks sending into it; back to
 /// all on when exactly that set is already the audible one (spec: ui/mixer-track-commands.md §5), or, with "Restore
 /// previous state after solo" on, to the states from before the first solo (a solo moved to another track keeps them;
 /// spec: ui/settings-choices.md "Miscellaneous").
 pub fn solo_with(s: &mut State, n: u16, alt: bool) {
     if locked(s, n) { return; }
-    let group=if is_selected(s,n){selected(s)}else{vec![n]};
-    let mut keep=Vec::new();for t in group{keep.extend(reach(s,t,true));if alt{keep.extend(reach(s,t,false));}}
-    keep.sort_unstable();keep.dedup();
-    keep.push(0);
+    let keep = solo_keep(s, n, alt);
     s.session.control.settle(&mut s.session.project);
     let soloed = audible_set(s, &keep);
     // A solo still in effect (the last solo's set, untouched since) keeps the states saved when it started.

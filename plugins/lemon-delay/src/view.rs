@@ -316,10 +316,9 @@ fn slider(ui: &mut Ui, id: &str, cap: &str, disabled: bool) {
         ui.c.fill_rrect(Rect::span(SLIDER_X0, x, SLIDER_Y - 1.0, SLIDER_Y + 1.0), 1.0, line.with_alpha(170));
     }
     let x = x.round();
-    ui.c.fill_rrect(Rect::new(x - 5.0, SLIDER_Y - 6.5, 10.0, 13.0), 3.5, Color::rgb(0x151515));
-    let (a, b) = if (st.hover || st.pressed) && !disabled { (0x7d7d7d, 0x575757) } else { (0x6f6f6f, 0x4c4c4c) };
-    ui.c.fill_rect_gradient(Rect::new(x - 4.0, SLIDER_Y - 5.5, 8.0, 11.0), Color::rgb(a), Color::rgb(b), 2.5);
-    ui.c.fill_rect(Rect::new(x - 0.5, SLIDER_Y - 3.5, 1.2, 7.0), line);
+    let cap_at = Rect::new(x - 4.5, SLIDER_Y - 6.0, 9.0, 12.0);
+    if disabled { ui.c.fill_rrect(cap_at, 3.5, plug::FACE) } else { keq::cap(ui.c, cap_at, st) }
+    ui.c.fill_rect(Rect::new(x - 0.6, SLIDER_Y - 3.5, 1.4, 7.0), if disabled { line } else { line.shade(-0.18) });
     caption(ui, (SLIDER_X0 + SLIDER_X1) / 2.0, SLIDER_Y + 11.0, cap, disabled, false);
     ui.hit(hr, target);
 }

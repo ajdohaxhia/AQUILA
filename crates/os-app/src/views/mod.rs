@@ -37,6 +37,7 @@ pub mod touch;
 pub mod events;
 pub mod theme_preview;
 pub mod toolbar;
+pub(crate) mod track;
 pub mod vintage_toolbar;
 pub mod typein;
 
@@ -698,6 +699,22 @@ pub fn button_face(ui: &mut Ui, r: Rect, look: Look) {
         let face=if matches!(look,Look::On|Look::Hot) {ui.t.on_bottom} else if matches!(look,Look::Hover) {ui.t.button_hi} else {ui.t.button};
         crate::vintage::metal(ui.c,r,face);
     } else {kit::button(ui.c, ui.t, r, look.state());}
+}
+
+/// A one-letter switch (mute, solo, record): neutral at rest, filled with its own `signal` colour when lit.
+pub fn letter_button(ui: &mut Ui, r: Rect, letter: &str, lit: bool, signal: Color, action: Action, hint: impl Into<String>) {
+    let hover = ui.hit(r, action, hint.into());
+    letter_face(ui, r, letter, lit, signal, hover);
+}
+
+/// `letter_button`'s look, for a hit the caller registers itself.
+pub fn letter_face(ui: &mut Ui, r: Rect, letter: &str, lit: bool, signal: Color, hover: bool) {
+    let t = ui.t;
+    let face = if lit { signal } else { t.button };
+    let face = if hover { face.mix(Color::rgb(0xffffff), 0.1) } else { face };
+    kit::lemon::raised_face(ui.c, r, 4.0_f32.min(r.h / 3.0), face);
+    let ink = if lit { kit::lemon::ink_on(signal) } else if hover { t.glyph } else { t.text_dim };
+    ui.c.text_center(os_ui::Font::new(if r.h < 15.0 { 10 } else { 11 }).bold(), r, ink, letter);
 }
 
 /// A square toolbar button's face for `look` and the colour of its icon. With the Toolbars menu's Flat buttons on
