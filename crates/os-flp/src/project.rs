@@ -1027,7 +1027,7 @@ fn load_channel(events: &[Event], loc: &ChannelLoc, enc: TextEnc) -> Channel {
             .collect(),
         envelopes: decode_envelopes(block),
         rack: ChannelRack {
-            icon: None,
+            native_icon: None,
             piano_part_color: None,
             origin: None,
             locked: loc.locked.is_some_and(|i| int(&events[i]) != 0),
@@ -2511,7 +2511,6 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
         let (latency_out, latency_in) = m.flags.and_then(|i| events[i].data()).map_or((0.0, 0.0), |d| track_latency(d, old));
         out.push(MixerTrack {
             auto_instrument: None,
-            dock: None,
             console_drive: None,
             console_capture: None,
             mono_input: false,
@@ -4702,6 +4701,7 @@ mod tests {
         p.mixer = (0..3).map(MixerTrack::new).collect();
         p.channels[0].misc.midi = PluginMidiPorts { input: Some(0), output: Some(255) };
         p.mixer[1].slots[2] = Some(SlotPlugin {
+            id: os_model::Id::NONE,
             midi: PluginMidiPorts { input: Some(255), output: None },
             name: "Fruity Limiter".into(), state: vec![],
         });
@@ -5504,7 +5504,7 @@ mod tests {
         let base = vec![3; PARAMETRIC_BASE_LEN];
         let mut extended = base.clone();
         extended.extend([b'L', b'S', b'D', b'1', 17]);
-        let slot = SlotPlugin { midi: Default::default(), name: "Fruity Parametric EQ 2".into(), state: extended.clone() };
+        let slot = SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: "Fruity Parametric EQ 2".into(), state: extended.clone() };
         p.mixer[1].slots[10] = Some(slot);
         p.mixer[1].parametric_pre = true;
         p.mixer[1].slot_on[10] = false;
@@ -5807,7 +5807,7 @@ mod tests {
         p.arrangements.push(default_arrangement());
         p.mixer = (0..18).map(MixerTrack::new).collect();
         p.mixer[17].routes.clear();
-        let limiter = || Some(SlotPlugin { id: os_model::Id::NONE, name: "Fruity Limiter".into(), state: vec![1, 2] });
+        let limiter = || Some(SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: "Fruity Limiter".into(), state: vec![1, 2] });
         p.mixer[2].slots[3] = limiter();
         p.mixer[2].slots[4] = limiter();
         p.mixer[2].slot_cpu[4] = PluginCpu { threaded: false, smart_disable: true };
@@ -6733,7 +6733,7 @@ mod tests {
     fn native_instrument_icons_use_metadata_without_emitting_foreign_fl_icon_ids() {
         use os_model::channel_icons::FIRST;
         let (mut project, mut file)=marked_mixer();
-        project.channels[0].rack.icon=Some(FIRST);
+        project.channels[0].rack.native_icon=Some(FIRST);
         project.mixer[2].icon=Some(FIRST+1);
         project.mixer[3].icon=Some(73);
         let raw_icons=|file:&FlpFile|events_of(file).unwrap().iter()
@@ -6747,7 +6747,7 @@ mod tests {
             std::fs::write(&path,file.to_bytes().unwrap()).unwrap();
             file=FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
             let back=load(&file).unwrap();
-            assert_eq!(back.channels[0].rack.icon,Some(FIRST));
+            assert_eq!(back.channels[0].rack.native_icon,Some(FIRST));
             assert_eq!(back.mixer[2].icon,Some(FIRST+1));assert_eq!(back.mixer[3].icon,Some(73));
         }
         project.mixer[2].icon=Some(FIRST+5);apply(&project,&mut file).unwrap();
@@ -6771,7 +6771,7 @@ mod tests {
         // Extended user effects are restored from their native chunk after the ten FL slots.
         // Validate owners only once those instances exist as well.
         for (t,k) in [(1,11),(2,63)] {
-            project.mixer[t].slots[k]=Some(SlotPlugin{midi:Default::default(),name:"Modulation probe".into(),state:vec![1,2,3]});
+            project.mixer[t].slots[k]=Some(SlotPlugin{id:os_model::Id::NONE,midi:Default::default(),name:"Modulation probe".into(),state:vec![1,2,3]});
             project.plugin_modulation.push(Plugin{owner:Owner::Effect(t as u16,k as u8),shown:false,sources:vec![Source::default()],routes:vec![Route{source:0,parameter:3,base:0.6,amount:0.1}],..Plugin::default()});
         }
         for mode in [0,1]{
@@ -7942,7 +7942,7 @@ fn read_plugin_modulation(file:&FlpFile,p:&mut Project){
 fn write_channel_icons(p:&Project,file:&mut FlpFile){
     let tag=Tag(*b"MRCI");file.chunks.retain(|c|c.tag!=tag);
     let mut data=vec![1];
-    for c in &p.channels {if let Some(icon)=c.rack.icon {data.extend(c.index.to_le_bytes());data.extend(icon.to_le_bytes());}}
+    for c in &p.channels {if let Some(icon)=c.rack.native_icon {data.extend(c.index.to_le_bytes());data.extend(icon.to_le_bytes());}}
     if data.len()>1{file.chunks.push(Chunk{tag,body:ChunkBody::Raw(data)});}
 }
 fn read_channel_icons(file:&FlpFile,p:&mut Project){
@@ -7950,7 +7950,7 @@ fn read_channel_icons(file:&FlpFile,p:&mut Project){
         && data.first()==Some(&1) && (data.len()-1)%4==0 {
         for item in data[1..].chunks_exact(4){
             let id=u16::from_le_bytes([item[0],item[1]]);
-            if let Some(c)=p.channels.iter_mut().find(|c|c.index==id){c.rack.icon=Some(u16::from_le_bytes([item[2],item[3]]));}
+            if let Some(c)=p.channels.iter_mut().find(|c|c.index==id){c.rack.native_icon=Some(u16::from_le_bytes([item[2],item[3]]));}
         }
     }
 }
@@ -8039,6 +8039,8 @@ fn read_mixer_icons(file:&FlpFile,p:&mut Project){
         }
     }
 }
+/// ML Studio's docked strips. FL Studio's own place for them, the flags of event 236, says the same (`with_flags`);
+/// this one wins on loading, as ML Studio's projects hold their docking here alone.
 const MIXER_DOCK_TAG: Tag = Tag(*b"MMDK");
 
 fn write_mixer_docks(project: &Project, file: &mut FlpFile) {
@@ -8046,7 +8048,7 @@ fn write_mixer_docks(project: &Project, file: &mut FlpFile) {
     file.chunks.retain(|chunk| chunk.tag != MIXER_DOCK_TAG);
     let mut data = vec![1];
     for track in project.mixer.iter().filter(|track| track.index != 0) {
-        let side = match track.dock {
+        let side = match track.docked() {
             Some(MixerDock::Left) => 1,
             Some(MixerDock::Right) => 2,
             None => continue,
@@ -8073,7 +8075,7 @@ fn read_mixer_docks(file: &FlpFile, project: &mut Project) {
             _ => continue,
         };
         if index != 0 && let Some(track) = project.mixer.iter_mut().find(|track| track.index == index) {
-            track.dock = Some(side);
+            track.set_docked(Some(side));
         }
     }
 }

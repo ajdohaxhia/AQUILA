@@ -235,7 +235,7 @@ pub(crate) fn finish(app: &mut App, capture: Pending, result: Result<(f64, Vec<s
         }
         let undo = s.history.begin_sequence();
         let Some(index) = pl::add_audio_clip_as(s, path, track, capture.plan.start, "Capture Mixer track") else {
-            s.history.end_sequence_named(undo, "Capture Mixer track");
+            crate::history::end_sequence(s, undo, "Capture Mixer track");
             return Err("Could not read the captured audio file.".into());
         };
         let clip = &mut pl::arr_mut(s).clips[index];
@@ -259,7 +259,7 @@ pub(crate) fn finish(app: &mut App, capture: Pending, result: Result<(f64, Vec<s
             s.piano.dirty = true;
             message = Some("ARA capture is audible. Its original Playlist clips are muted. Undo restores the original mix.".into());
         }
-        app.state.history.end_sequence_named(undo, "Capture Mixer track for ARA");
+        crate::history::end_sequence(&mut app.state, undo, "Capture Mixer track for ARA");
         app.sync_live();
         Ok(message)
     };

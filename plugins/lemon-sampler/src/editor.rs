@@ -1338,7 +1338,7 @@ impl Logic {
             Cmd::Automate => return vec![Act::Automate(id)],
             Cmd::Reset => self.reset(&id),
             Cmd::PitchSnap(cents) => {
-                self.params.pitch_snap.store(cents, Ordering::Relaxed);
+                self.raw().pitch_snap.store(cents, Ordering::Relaxed);
                 self.hint = format!("Stretch pitch snap: {cents} cents");
             }
             Cmd::LfoDivision(denominator) => {

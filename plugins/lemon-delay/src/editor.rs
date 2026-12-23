@@ -256,8 +256,9 @@ impl Logic {
     }
 
     pub fn down(&mut self, x: f32, y: f32, btn: Btn, m: Mods, _dbl: bool) -> Vec<Act> {
-        if btn==Btn::Left && view::MODE_TAB.contains(x,y){
-            self.view.advanced=x>=view::MODE_TAB.cx();return vec![Act::Repaint]
+        if btn == Btn::Left && view::MODE_TAB.contains(x, y) {
+            self.view.simple = x < view::MODE_TAB.cx();
+            return vec![Act::Repaint];
         }
         self.view.mouse = Some((x, y));
         let Some((t, _)) = self.hit(x, y) else { return vec![] };
@@ -329,7 +330,7 @@ impl Logic {
     /// Wheel: one step per notch (1/128 of the range for the settings with many steps); fractions of a notch add up.
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, m: Mods) -> Vec<Act> {
         let Some((t, _)) = self.hit(x, y).filter(|(t, _)| *t != Target::Logo) else { return vec![] };
-        let acc = self.notch.take().filter(|(n, _)| *n == t).map_or(0.0, |(_, a)| a) + notches;
+        let acc = self.notch.take().filter(|(n, _)| *n == t).map_or(0.0, |(_, a)| a) + os_plugkit::control_input::wheel(notches);
         let n = acc.trunc();
         self.notch = Some((t.clone(), acc - n));
         if n == 0.0 {
@@ -339,7 +340,6 @@ impl Logic {
         let (lo, hi) = Self::range(&id);
         let steps = (hi - lo) as f32;
         let step = if steps > WHEEL_STEPS { (steps / WHEEL_STEPS).round() } else { 1.0 };
-<<<<<<< HEAD
         let sync = self.vals.plain("sync") > 0.5;
         let mut plain = self.vals.plain(&id);
         for _ in 0..n.abs() as u32 {
@@ -348,21 +348,6 @@ impl Logic {
                 (Some(k), false) => params::snap_step(k, plain.round() as i32, next.round() as i32, n > 0.0, sync) as f32,
                 _ => next,
             };
-||||||| 1e1823b5
-        let cur = self.vals.plain(&id);
-        let mut plain = (cur + notches.signum() * step).clamp(lo as f32, hi as f32);
-        if let (Some(k), false) = (params::index(&id), m.shift) {
-            let sync = self.vals.plain("sync") > 0.5;
-            plain = params::snap_step(k, cur.round() as i32, plain.round() as i32, notches > 0.0, sync) as f32;
-=======
-        let cur = self.vals.plain(&id);
-        let delta = self.vals.wheel_steps(&id, notches.signum());
-        if delta == 0.0 { return vec![]; }
-        let mut plain = (cur + delta * step).clamp(lo as f32, hi as f32);
-        if let (Some(k), false) = (params::index(&id), m.shift) {
-            let sync = self.vals.plain("sync") > 0.5;
-            plain = params::snap_step(k, cur.round() as i32, plain.round() as i32, notches > 0.0, sync) as f32;
->>>>>>> ml-new
         }
         self.vals.edit_plain(&id, plain);
         self.sync_shown();
@@ -959,12 +944,6 @@ mod tests {
 
     fn logic() -> Logic {
         let mut l = Logic::new(Arc::new(DelayParams::default()), Arc::new(Shared::default()), None);
-        assert!(!l.view.advanced);
-        if let Some(tab) = Some(view::MODE_TAB) {
-            paint(&mut l);
-            l.down(tab.cx()+10., tab.cy(), Btn::Left, Mods::default(), false);
-            assert!(l.view.advanced);
-        }
         paint(&mut l);
         l
     }
@@ -980,9 +959,11 @@ mod tests {
     }
 
     #[test]
-    fn normal_mode_picks_exact_note_lengths_and_toggles_ping_pong() {
+    fn simple_mode_picks_exact_note_lengths_and_toggles_ping_pong() {
         let mut logic = logic();
-        logic.view.advanced = false;
+        assert!(!logic.view.simple, "the editor opens with every control");
+        logic.down(view::MODE_TAB.x + 10.0, view::MODE_TAB.cy(), Btn::Left, Mods::default(), false);
+        assert!(logic.view.simple);
         paint(&mut logic);
         let (x, y) = centre(&logic, &Target::Note(96));
         logic.down(x, y, Btn::Left, Mods::default(), false);

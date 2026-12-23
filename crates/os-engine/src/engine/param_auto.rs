@@ -155,26 +155,15 @@ impl ParamAuto {
                 self.last_tick.retain(|tg, _| !mine(tg));
                 continue;
             };
-<<<<<<< HEAD
-            // Each parameter from the list its plugin takes (a container's members may differ: `tick_params_at`).
+            // Each parameter from the list its plugin takes (a container's members may differ: `tick_params_at`), the
+            // values of the part of the tick being mixed.
+            let (start, end) = self.slot_window.unwrap_or((0, usize::MAX));
             for (list, ticks) in [(&self.events, false), (&self.ticks, true)] {
-                for e in list.iter().filter(|e| e.dest == dest) {
+                for e in list.iter().filter(|e| e.dest == dest && (start..end).contains(&(e.offset as usize))) {
                     if h.tick_params_at(e.index) == ticks {
-                        h.param_fx(e.offset, e.index, e.value);
+                        h.param_fx(e.offset - start as u32, e.index, e.value);
                     }
                 }
-||||||| 1e1823b5
-            let list = if h.tick_params_fx() { &self.ticks } else { &self.events };
-            for e in list.iter().filter(|e| e.dest == dest) {
-                h.param_fx(e.offset, e.index, e.value);
-=======
-            let list = if h.tick_params_fx() { &self.ticks } else { &self.events };
-            for e in list.iter().filter(|e| e.dest == dest) {
-                let (start, end) = self.slot_window.unwrap_or((0, usize::MAX));
-                if (start..end).contains(&(e.offset as usize)) {
-                    h.param_fx(e.offset - start as u32, e.index, e.value);
-                }
->>>>>>> ml-new
             }
         }
     }

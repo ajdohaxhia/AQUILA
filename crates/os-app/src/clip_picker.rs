@@ -367,7 +367,7 @@ pub(crate) fn delete_selection(app: &mut App, sources: &[ClipSource]) {
         crate::rack::delete_rows(app, &rows);
     }
     let s = &mut app.state;
-    s.history.end_sequence_named(previous, "Delete selected clips");
+    crate::history::end_sequence(s, previous, "Delete selected clips");
     s.playlist.picker_ui.selected.clear();
     s.playlist.picker_ui.anchor = None;
     s.playlist.picker_ui.stop_previews();

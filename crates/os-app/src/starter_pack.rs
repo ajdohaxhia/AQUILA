@@ -175,13 +175,7 @@ pub fn tick(app: &mut App) {
 fn button(ui:&mut Ui,r:Rect,label:&str,sub:&str,cmd:u8) {
     let hov=ui.hit(r,Action::StarterPack(cmd),format!("{label} {sub}"));
     ui.c.fill_rrect(r,5.,if hov {ui.t.browser_row_hi}else{ui.t.sunken});
-<<<<<<< HEAD
-    if !crate::views::lemon(ui) {ui.c.stroke_rrect(r,5.,1.,ui.t.browser_tab_outline);}
-||||||| 1e1823b5
-    ui.c.stroke_rrect(r,5.,1.,ui.t.browser_tab_outline);
-=======
-    if !ui.t.style.graphite || hov { ui.c.stroke_rrect(r,5.,1.,ui.t.browser_tab_outline); }
->>>>>>> ml-new
+    if (!crate::views::lemon(ui) && !ui.t.style.graphite) || hov {ui.c.stroke_rrect(r,5.,1.,ui.t.browser_tab_outline);}
     ui.c.text_clip(Font::new(13),r.x+8.,r.y+8.,r.w-16.,ui.t.text,label);
     if !sub.is_empty() {ui.c.text_clip(Font::new(12),r.x+8.,r.y+27.,r.w-16.,ui.t.text_dim,sub);}
 }
@@ -237,13 +231,7 @@ pub fn paint_empty(ui:&mut Ui,r:Rect) {
     wrapped(ui,"Drag samples or folders here",Rect::new(x+10.,y+90.,w-20.,40.));
     let s=status().lock().unwrap().clone();
     if s.busy {button(ui,Rect::new(x,y+146.,w,36.),"Cancel download","",2);}
-<<<<<<< HEAD
-    else {button(ui,Rect::new(x,y+146.,w,52.),"Download","AQUILA Starter Pack",1);}
-||||||| 1e1823b5
-    else {button(ui,Rect::new(x,y+146.,w,52.),"Download","ML Studio Starter Pack",1);}
-=======
     else {button(ui,Rect::new(x,y+146.,w,52.),"Download",NAME,1);}
->>>>>>> ml-new
     wrapped(ui,&format!("{} sounds / {:.0} MB / Free CC0",catalog().len(),total() as f64/1048576.),Rect::new(x,y+210.,w,35.));
     wrapped(ui,"Drums, loops, keys, mallets, vocals and effects.",Rect::new(x,y+248.,w,48.));
     if !s.message.is_empty() {

@@ -134,8 +134,9 @@ pub struct TextEngine {
     system_read: bool,
 }
 
-/// `TextEngine::set_theme_font`: the system's own interface face on macOS, Studio's bundled family elsewhere.
-pub const SYSTEM_FONT: u8 = 5;
+/// `TextEngine::set_theme_font`: the system's own interface face on macOS, Studio's bundled family elsewhere. Past the
+/// numbers of the bundled faces (up to 8), never stored.
+pub const SYSTEM_FONT: u8 = 9;
 
 impl TextEngine {
     pub fn new() -> Result<TextEngine, String> {
@@ -282,9 +283,9 @@ impl TextEngine {
 
     /// (width, cell height) of `s` in device pixels.
     pub fn extent(&mut self, f: Font, scale: f32, s: &str) -> (i32, i32) {
+        let f = self.label(f);
         #[cfg(target_os = "macos")]
         if let Some(e) = self.system_face() { return e.extent(f, scale, s); }
-        let f = self.label(f);
         if let Some((font, f)) = self.theme_face(f) { return font.extent(f, scale, s); }
         #[cfg(windows)]
         if self.portable.needs_fallback(s) { return self.portable.extent(f, scale, s); }
@@ -301,9 +302,9 @@ impl TextEngine {
 
     /// Cell height and ascent (device pixels).
     pub fn metrics(&mut self, f: Font, scale: f32) -> (i32, i32) {
+        let f = self.label(f);
         #[cfg(target_os = "macos")]
         if let Some(e) = self.system_face() { return e.metrics(f, scale); }
-        let f = self.label(f);
         if let Some((font, f)) = self.theme_face(f) { return font.metrics(f, scale); }
         #[cfg(windows)]
         if let Some(g) = &mut self.gdi {
@@ -323,9 +324,9 @@ impl TextEngine {
         if s.is_empty() || c.a == 0 {
             return;
         }
+        let f = self.label(f);
         #[cfg(target_os = "macos")]
         if let Some(e) = self.system_face() { return e.draw(pix, clip, f, scale, x, y, c, s, vertical); }
-        let f = self.label(f);
         if let Some((font, f)) = self.theme_face(f) {
             return font.draw(pix, clip, f, scale, x, y, c, s, vertical);
         }

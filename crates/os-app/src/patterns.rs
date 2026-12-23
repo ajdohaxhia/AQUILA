@@ -853,7 +853,7 @@ fn accept_now(s: &mut State) {
         BoxTarget::AudioClip(_) => "Rename audio clip",
         _ => "Rename",
     }};
-    s.history.end_sequence_named(sequence, label);
+    crate::history::end_sequence(s, sequence, label);
 }
 
 /// A suggestion picked: rename and close at once (§4).

@@ -4382,7 +4382,7 @@ pub(crate) fn place_audio_sequence(s: &mut State, paths: &[String], separate: bo
         return Err("The files changed during import. The audio sequence was not placed.");
     }
     s.playlist.sel = clips;
-    s.history.end_sequence_named(previous, "Place audio sequence");
+    crate::history::end_sequence(s, previous, "Place audio sequence");
     Ok(paths.len())
 }
 

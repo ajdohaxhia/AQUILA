@@ -394,21 +394,11 @@ pub fn selected(app: &mut App, i: usize, options: Options) {
     if ready(&r, options.model) {
         start(app, i, false, options);
     } else {
-<<<<<<< HEAD
-        app.show_msg(Msg::new(Kind::Question,"Download stem separation?",spans(&[
-            "Would you like to download the stem separation engine and AI model?\n\nThis one-time setup needs internet and several GB of free space. It installs only for AQUILA.\n\nThen your selected stems will be saved as separate tracks. Your audio stays on your computer."
-        ]),&[Answer::Yes,Answer::No],Then::StemDownload(i, selected)));
-||||||| 1e1823b5
-        app.show_msg(Msg::new(Kind::Question,"Download stem separation?",spans(&[
-            "Would you like to download the stem separation engine and AI model?\n\nThis one-time setup needs internet and several GB of free space. It installs only for ML Studio.\n\nThen your selected stems will be saved as separate tracks. Your audio stays on your computer."
-        ]),&[Answer::Yes,Answer::No],Then::StemDownload(i, selected)));
-=======
         let text = download_prompt(&r, options.model);
         app.show_msg(Msg::new(
             Kind::Question, "Download stem separation?", spans(&[&text]),
             &[Answer::Yes, Answer::No], Then::StemDownload(i, options),
         ));
->>>>>>> ml-new
         app.invalidate();
     }
 }
@@ -1843,13 +1833,7 @@ impl Drop for ProcessGroup {
 /// Called only by the instrument's background worker; never opens hardware or downloads.
 pub(crate) fn separate_for_chop(input: &str, stop: &AtomicBool) -> Result<[String; 4]> {
     let root = root()?;
-<<<<<<< HEAD
-    if !ready(&root) { return Err("Set up Stem separation from an audio clip in AQUILA first, then retry here.".into()); }
-||||||| 1e1823b5
-    if !ready(&root) { return Err("Set up Stem separation from an audio clip in ML Studio first, then retry here.".into()); }
-=======
     if !ready(&root, Model::Four) { return Err("Set up four-stem separation from a Playlist audio clip first, then retry here.".into()); }
->>>>>>> ml-new
     let (tx, _rx) = mpsc::channel();
     let out = work(&root, Path::new(input), false, stop, &tx, Options::default())?;
     io(crate::job_scratch::unmark(&out))?;

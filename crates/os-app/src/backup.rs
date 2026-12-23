@@ -111,21 +111,12 @@ fn autosaved_at(file: &str, name: &str) -> Option<(u32, u32, u32, u32, u32)> {
 /// When backup `file` of `name` was written, if it is one of kind `what` ("autosaved" or "overwritten"): (year,
 /// month, day, hour, minute).
 pub(crate) fn saved_at(file: &str, name: &str, what: &str) -> Option<(u32, u32, u32, u32, u32)> {
-<<<<<<< HEAD
-    // Older backups are FLPs (or upstream Lemon Studio's .lemon files).
-    let rest = file.strip_prefix(name)?.strip_prefix(" (")?.strip_prefix(what)?.strip_prefix(" on ")?;
-    let rest = rest.strip_suffix(").lmn").or_else(|| rest.strip_suffix(").lemon")).or_else(|| rest.strip_suffix(").flp"))?;
-||||||| 1e1823b5
-    let file = file.strip_suffix(".flp").map(|s|format!("{s}.lmn")).unwrap_or_else(||file.to_string());
-    let rest = file.strip_prefix(name)?.strip_prefix(" (")?.strip_prefix(what)?.strip_prefix(" on ")?.strip_suffix(").lmn")?;
-=======
     let path = Path::new(file);
     if !crate::project_files::is_project_path(path) {
         return None;
     }
     let rest = path.file_stem()?.to_str()?.strip_prefix(name)?.strip_prefix(" (")?
         .strip_prefix(what)?.strip_prefix(" on ")?.strip_suffix(')')?;
->>>>>>> ml-new
     let (date, time) = rest.split_once(" at ")?;
     let mut d = date.split('-').map(str::parse::<u32>);
     let (Some(Ok(m)), Some(Ok(day)), Some(Ok(y)), None) = (d.next(), d.next(), d.next(), d.next()) else { return None };

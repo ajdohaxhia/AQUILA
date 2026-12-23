@@ -109,7 +109,7 @@ impl Default for Spacer {
 impl Plugin for Spacer {
     const NAME: &'static str = NAME;
     const VENDOR: &'static str = "ML Studio";
-    const URL: &'static str = "https://michaellanemusic.de/ml-studio/";
+    const URL: &'static str = "";
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
     const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[AudioIOLayout {

@@ -23,8 +23,10 @@ pub const SHARE: &str = "Share theme";
 pub const TAB: usize = 14;
 pub const HEADER: f32 = 34.;
 pub const HEIGHT: f32 = 80.;
-const ENDPOINT: &str = "https://michaellanemusic.de/lemon-studio/themes/api.php";
-const UPGRADE: &str = "Update ML Studio to use this theme.";
+/// The shared library's address. ML Studio's library is on ML Studio's own server, which AQUILA never contacts, so
+/// AQUILA has none: the Themes tab and Share theme are hidden (`visible`).
+const ENDPOINT: Option<&str> = None;
+const UPGRADE: &str = "Update AQUILA to use this theme.";
 const SAVE_ERROR: &str = "Could not save this theme.";
 const INVALID: &str = "Invalid theme data. Refresh and try again.";
 const OFFLINE: &str = "Library offline. Try again later.";
@@ -32,7 +34,7 @@ const KEY_ERROR: &str = "Cannot access your theme sharing key.";
 type Result<T> = std::result::Result<T, &'static str>;
 
 pub fn visible() -> bool {
-    crate::workspace_visibility::shown(VISIBLE)
+    ENDPOINT.is_some() && crate::workspace_visibility::shown(VISIBLE)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -335,6 +337,7 @@ fn validated_download(raw: &[u8]) -> Result<String> {
 }
 
 fn request(job: Job, dir: &Path) -> Result<Reply> {
+    let endpoint = ENDPOINT.ok_or(OFFLINE)?;
     let payload = match &job {
         Job::Refresh => json!({"action":"list"}),
         Job::Share { name, author, text } => {
@@ -348,9 +351,9 @@ fn request(job: Job, dir: &Path) -> Result<Reply> {
         .timeout(Duration::from_secs(12))
         .build();
     let mut req = agent
-        .post(ENDPOINT)
+        .post(endpoint)
         .set("Content-Type", "application/json")
-        .set("User-Agent", "MLStudio-Themes/1");
+        .set("User-Agent", "AQUILA-Themes/1");
     if !matches!(job, Job::Use(_))
         && let Some(key) = owner(dir, matches!(job, Job::Share { .. }))?
     {

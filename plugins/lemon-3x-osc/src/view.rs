@@ -17,7 +17,7 @@ use std::sync::Arc;
 use os_theme::design::lemon as brand;
 use os_theme::Palette;
 use os_ui::kit::lemon::{self, plug};
-use os_ui::kit::{eq as keq, inst, State};
+use os_ui::kit::{self, eq as keq, inst, State};
 use os_ui::tabler as tb;
 use os_ui::{Canvas, Color, Font, Rect};
 
@@ -121,6 +121,7 @@ pub enum Target {
     Flag(usize),
     /// Choice list: opens the list menu.
     List(String),
+    /// Opens or closes an oscillator's own envelope.
     OscEnv(usize),
     Tab(u8),
     SubTab(u8),
@@ -186,6 +187,7 @@ impl PartialEq for SampleView {
 /// Editor-only state (not saved).
 #[derive(Clone, Debug, PartialEq)]
 pub struct ViewState {
+    /// The oscillator whose own envelope is open.
     pub osc_env: Option<usize>,
     /// 0 oscillators, 1 envelopes, 2 the custom shape's sample.
     pub tab: u8,
@@ -405,6 +407,8 @@ fn osc_page(ui: &mut Ui) {
     ui.c.fill_rect(rr(4.0, 563.0, BAND_TOP, BAND_TOP), Color::rgb(0x1a1a1a));
 
     let ink = plug::DIM;
+    // Each oscillator's own envelope and osc 1's volume (a setting hides them).
+    let own_env = os_plugkit::visibility::stock_dsp_controls();
     for n in 0..3 {
         let o = n + 1;
         let cy = row_y(n);
@@ -446,7 +450,7 @@ fn osc_page(ui: &mut Ui) {
         metal_knob(ui, &id("coarse"), 342.0, cy, 22.0, 25, true);
         metal_knob(ui, &id("fine"), 405.0, cy, 16.0, 5, false);
         metal_knob(ui, &id("pan"), 467.0, cy, 16.0, 5, false);
-        if n > 0 || os_plugkit::visibility::stock_dsp_controls() {
+        if n > 0 || own_env {
             metal_knob(ui, &format!("o{o}_mix"), 527.0, cy, 21.0, 5, false);
         }
         // Captions on one line inside the card, each centred under its control: the fader pair around the stereo
@@ -455,12 +459,16 @@ fn osc_page(ui: &mut Ui) {
         let cap_y = y(cy + CAP_DY);
         let lh = ui.c.line_height(CAP);
         let ty = (cap_y - lh / 2.0).round();
-        if os_plugkit::visibility::stock_dsp_controls() {
-            let rect=Rect::new(32.,ty-2.,102.,18.);
-            lemon::plug_panel(ui.c,rect);
-            ui.c.text_center(CAP,rect,ink,if ui.st.osc_env==Some(n){"ADSR  ^"}else{"ADSR  v"});
-            ui.hit(rect,Target::OscEnv(n));
-            if n==0 {ui.c.text(CAP,510.,ty,ink,"VOLUME");}
+        if own_env {
+            // The oscillator's own envelope: its knobs open under the card.
+            let open = ui.st.osc_env == Some(n);
+            let target = Target::OscEnv(n);
+            let r = Rect::new(48.0, (cap_y - 9.0).round(), 58.0, 18.0);
+            let st = ui.state(r, &target);
+            let col = lemon::choice_button(ui.c, r, open, brand::MAIN, st);
+            ui.c.text(CAP, r.x + 8.0, ty, col, "ADSR");
+            kit::chevron(ui.c, r.right() - 11.0, r.cy(), 3.0, if open { kit::Dir::Up } else { kit::Dir::Down }, col);
+            ui.hit(r, target);
         }
         let gap = 251.0 - 236.0 - 7.0;
         let wl = ui.c.text_width(CAP, "PHASE OFS");
@@ -474,7 +482,7 @@ fn osc_page(ui: &mut Ui) {
         let mid = ((342.0 + wc / 2.0) + (405.0 - wf / 2.0)) / 2.0;
         icon(ui.c, &tb::PIANO, mid.round(), cap_y, 14.0, ink);
         bowtie(ui.c, 467.0, cap_y, ink);
-        if n > 0 {
+        if n > 0 || own_env {
             // Ramp mark: the mix level.
             ui.c.fill_polygon(&[(521.0, cap_y + 4.0), (533.0, cap_y + 4.0), (533.0, cap_y - 4.0)], ink);
         }
@@ -497,14 +505,15 @@ fn osc_page(ui: &mut Ui) {
     bowtie(ui.c, 206.0, by, plug::DIM);
     inst::label(ui.c, t, 214.0, by, "PHASE RAND", false);
     wordmark(ui.c, 552.5, y(BAND_Y - 20.0));
-    if let Some(n)=ui.st.osc_env.filter(|_|os_plugkit::visibility::stock_dsp_controls()) {
-        let top=y(row_y(n)+49.).min(H as f32-71.);
-        let rect=Rect::new(26.,top,283.,69.);
-        lemon::plug_panel(ui.c,rect);ui.hit(rect,Target::OscEnv(n));
-        for (i,(key,label)) in [("a","Attack"),("d","Decay"),("s","Sustain"),("r","Release")].iter().enumerate() {
-            let x=61.+i as f32*68.;
-            metal_knob(ui,&format!("o{}_{key}",n+1),x,top+27.+OY,13.,5,false);
-            ui.c.text_center(CAP,Rect::new(x-30.,top+48.,60.,17.),ink,label);
+    if let Some(n) = ui.st.osc_env.filter(|_| own_env) {
+        let r = Rect::new(26.0, y(row_y(n) + 49.0).min(H as f32 - 71.0), 283.0, 69.0);
+        ui.c.fill_rrect(Rect::new(r.x - 1.0, r.y + 1.0, r.w + 2.0, r.h + 2.0), 11.0, Color::rgb(0).with_alpha(110));
+        lemon::plug_panel(ui.c, r);
+        ui.hit(r, Target::OscEnv(n));
+        for (i, (key, name)) in [("a", "ATTACK"), ("d", "DECAY"), ("s", "SUSTAIN"), ("r", "RELEASE")].into_iter().enumerate() {
+            let x = 61.0 + i as f32 * 68.0;
+            metal_knob(ui, &format!("o{}_{key}", n + 1), x, r.y + 27.0 + OY, 13.0, 5, false);
+            ui.c.text_center(CAP, Rect::new(x - 30.0, r.y + 48.0, 60.0, 17.0), ink, name);
         }
     }
 }

@@ -914,7 +914,7 @@ fn advance(app: &mut App, mut sequence: RunningSequence, now: Instant) {
             break;
         }
         if started && id == workflow::ADD_INSERT && let Some(previous) = history.take() {
-            app.state.history.end_sequence(previous);
+            crate::history::end_sequence(&mut app.state, previous, crate::history::CUSTOM_ACTION);
             history = Some(app.state.history.begin_sequence());
         }
         started = true;
@@ -956,7 +956,7 @@ fn advance(app: &mut App, mut sequence: RunningSequence, now: Instant) {
         }
     }
     if let Some(previous) = history {
-        crate::history::end_sequence(&mut app.state, previous, "Custom action sequence");
+        crate::history::end_sequence(&mut app.state, previous, crate::history::CUSTOM_ACTION);
     }
     app.input_bindings.replay = false;
     app.mouse = mouse;

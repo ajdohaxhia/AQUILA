@@ -57,6 +57,9 @@ pub const REPLACE_CHANNEL: &str = "Replace channel";
 /// A mixer track's audio input, output, record source or monitor mode changed (`track_io`).
 pub const MIXER_TRACK_IO: &str = "Mixer track audio input / output";
 
+/// The steps of one custom action, as one (`end_sequence`).
+pub const CUSTOM_ACTION: &str = "Custom action sequence";
+
 /// What a step changes, as it is on the other side of the step.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Snap {
@@ -194,121 +197,6 @@ pub enum Snap {
     Generator(Box<RackSide>, Option<usize>),
     /// The rack on one side of a channel delete (`Rows`).
     Rows(Box<Rows>),
-<<<<<<< HEAD
-||||||| 1e1823b5
-    /// A generator inserted higher up the rack (`insert_channel`): the rack on one side (`Rows`, the inserted row its
-    /// one row `gone`), and the generator a redo hosts again from its defaults (an index of the available plugins;
-    /// `None`: Lemon Sampler, hosted from the channel's settings).
-    Insert(Box<Rows>, Option<usize>),
-    /// A channel on one side of Replace (`Replaced`).
-    Replace(Box<Replaced>),
-    /// The timebase on one side of its change, with the ticks it holds (`Timebase`).
-    Timebase(Box<Timebase>),
-    /// Settings > Info's text (`project_info`).
-    Info(Box<os_model::ProjectInfo>),
-    /// Several of these in one step, put back last first ("Create automation clip": the playlist and the initial
-    /// value).
-    Several(Vec<Snap>),
-}
-
-/// The rack's side of ADD > Audio clip / Automation clip (spec: ui/add-clip-channels.md §3): the added channel at `row`
-/// (`None` while it doesn't exist; only the last row comes and goes), the rack's filter groups, filter and selection,
-/// and the playlist's clip source.
-#[derive(Debug, Clone, PartialEq)]
-pub struct RackSide {
-    pub row: usize,
-    pub ch: Option<os_model::Channel>,
-    pub groups: Vec<crate::rack::Group>,
-    pub filter: crate::rack::Filter,
-    pub unsorted_at: Option<usize>,
-    pub sel: std::collections::BTreeSet<usize>,
-    pub selected: usize,
-    pub source: Option<os_model::ClipSource>,
-    pub picker: crate::playlist::PickKind,
-}
-
-/// The rack's last rows, from row `from` on, with its filter groups, filter and selection: what FILE ▸ Import ▸ MIDI
-/// file adds to the open project (spec: ui/midi-files.md §10.7). Rows only come and go at the end.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Tail {
-    pub from: usize,
-    pub chans: Vec<os_model::Channel>,
-    pub groups: Vec<crate::rack::Group>,
-    pub filter: crate::rack::Filter,
-    pub unsorted_at: Option<usize>,
-    pub sel: std::collections::BTreeSet<usize>,
-    pub selected: usize,
-}
-
-/// Channel `row` on one side of Replace ▸ (`crate::plugin_menu::replace_generator`). Put back, its instrument is hosted
-/// as `host` says: (`Plugins::available` index, saved state; no state: from its defaults); `None`: none is, or Lemon
-/// Sampler hosts from the channel's settings. `other` is how the other side's is hosted: a swap hands it over, as the
-/// instance's state at the swap is out of the history's reach.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Replaced {
-    pub row: usize,
-    pub ch: os_model::Channel,
-    pub host: Option<(usize, Option<Vec<u8>>)>,
-    pub other: Option<(usize, Option<Vec<u8>>)>,
-=======
-    /// A generator inserted higher up the rack (`insert_channel`): the rack on one side (`Rows`, the inserted row its
-    /// one row `gone`), and the generator a redo hosts again from its defaults (an index of the available plugins;
-    /// `None`: Lemon Sampler, hosted from the channel's settings).
-    Insert(Box<Rows>, Option<usize>),
-    /// A channel on one side of Replace (`Replaced`).
-    Replace(Box<Replaced>),
-    /// The timebase on one side of its change, with the ticks it holds (`Timebase`).
-    Timebase(Box<Timebase>),
-    /// Settings > Info's text (`project_info`).
-    Info(Box<os_model::ProjectInfo>),
-    /// Several of these in one step, put back last first ("Create automation clip": the playlist and the initial
-    /// value).
-    Several(Vec<Snap>),
-}
-
-/// The rack's side of ADD > Audio clip / Automation clip (spec: ui/add-clip-channels.md §3): the added channel at `row`
-/// (`None` while it doesn't exist; only the last row comes and goes), the rack's filter groups, filter and selection,
-/// and the playlist's clip source.
-#[derive(Debug, Clone, PartialEq)]
-pub struct RackSide {
-    pub modulation: Vec<os_model::modulation::Plugin>,
-    pub row: usize,
-    pub ch: Option<os_model::Channel>,
-    pub groups: Vec<crate::rack::Group>,
-    pub filter: crate::rack::Filter,
-    pub unsorted_at: Option<usize>,
-    pub sel: std::collections::BTreeSet<usize>,
-    pub selected: usize,
-    pub source: Option<os_model::ClipSource>,
-    pub picker: crate::playlist::PickKind,
-}
-
-/// The rack's last rows, from row `from` on, with its filter groups, filter and selection: what FILE ▸ Import ▸ MIDI
-/// file adds to the open project (spec: ui/midi-files.md §10.7). Rows only come and go at the end.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Tail {
-    pub modulation: Vec<os_model::modulation::Plugin>,
-    pub from: usize,
-    pub chans: Vec<os_model::Channel>,
-    pub groups: Vec<crate::rack::Group>,
-    pub filter: crate::rack::Filter,
-    pub unsorted_at: Option<usize>,
-    pub sel: std::collections::BTreeSet<usize>,
-    pub selected: usize,
-}
-
-/// Channel `row` on one side of Replace ▸ (`crate::plugin_menu::replace_generator`). Put back, its instrument is hosted
-/// as `host` says: (`Plugins::available` index, saved state; no state: from its defaults); `None`: none is, or Lemon
-/// Sampler hosts from the channel's settings. `other` is how the other side's is hosted: a swap hands it over, as the
-/// instance's state at the swap is out of the history's reach.
-#[derive(Debug, Clone, PartialEq)]
-pub struct Replaced {
-    pub modulation: Vec<os_model::modulation::Plugin>,
-    pub row: usize,
-    pub ch: os_model::Channel,
-    pub host: Option<(usize, Option<Vec<u8>>)>,
-    pub other: Option<(usize, Option<Vec<u8>>)>,
->>>>>>> ml-new
 }
 
 /// The timebase on one side of its change (`timebase`), with the patterns and arrangements at that timebase, so an undo
@@ -334,11 +222,7 @@ impl Timebase {
 /// and the playlist's clip source.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RackSide {
-    mixer: Option<Box<crate::mixer::DeleteSnapshot>>,
-    auto_inserts: Vec<(u16, u16)>,
     pub modulation: Vec<os_model::modulation::Plugin>,
-    pub midi_links: Vec<os_model::midi_patch::Link>,
-    pub instrument_lanes: Vec<(u16, u16, u16, u16)>,
     pub row: usize,
     pub ch: Option<os_model::Channel>,
     pub groups: Vec<crate::rack::Group>,
@@ -920,13 +804,6 @@ impl Snap {
             Snap::Pattern { number, notes, controls, length, loops, midi_warp } => {
                 let old=s.project.pattern_length(number);
                 s.piano.edit_length=None;
-<<<<<<< HEAD
-||||||| 1e1823b5
-                s.pattern = number;
-=======
-                if s.pattern != number { s.piano.range = None; }
-                s.pattern = number;
->>>>>>> ml-new
                 let p = crate::patterns::pat_mut(s, number);
                 (p.notes, p.controls, p.length, p.midi_warp) = (notes, controls, length, midi_warp);
                 (p.loops, p.loop_mode) = loops;
@@ -964,15 +841,6 @@ impl Snap {
                     }
                 }
             },
-<<<<<<< HEAD
-            Snap::TrackIo(t, [i, o, r, m]) => {
-                if let Some(x) = crate::mixer::track_mut(s, t) {
-                    (x.audio_in, x.audio_out, x.rec_source, x.monitor) = (i, o, r as u8, m as u8);
-||||||| 1e1823b5
-            Snap::Fader(t, v) => {
-                if let Some(m) = crate::mixer::track_mut(s, t) {
-                    m.volume = v;
-=======
             Snap::SourceName(source, name) => match source {
                 os_model::ClipSource::Pattern(n) => {
                     if let Some(pattern) = s.project.patterns.iter_mut().find(|p| p.number == n) { pattern.name = name; }
@@ -981,10 +849,9 @@ impl Snap {
                     if let Some(channel) = s.project.channels.iter_mut().find(|c| c.index == n) { channel.name = name; }
                 }
             },
-            Snap::Fader(t, v) => {
-                if let Some(m) = crate::mixer::track_mut(s, t) {
-                    m.volume = v;
->>>>>>> ml-new
+            Snap::TrackIo(t, [i, o, r, m]) => {
+                if let Some(x) = crate::mixer::track_mut(s, t) {
+                    (x.audio_in, x.audio_out, x.rec_source, x.monitor) = (i, o, r as u8, m as u8);
                 }
             }
             Snap::ChannelEnabled(row,on) => {if let Some(c)=s.project.channels.get_mut(row){c.enabled=on;}},
@@ -1126,31 +993,7 @@ impl Snap {
             Snap::Commands(v) => {
                 crate::control::take_back(s, v);
             }
-<<<<<<< HEAD
-||||||| 1e1823b5
-            Snap::Rows(r) => r.put(s),
-            // The inserted row back: its generator is hosted again (Lemon Sampler from the channel's settings).
-            Snap::Insert(r, g) => {
-                let (full, row) = (r.full, r.gone.first().copied());
-                r.put(s);
-                if let (Some(index), Some(row)) = (g.filter(|_| full), row) {
-                    s.pending_plugin = Some((row, index));
-                }
-            }
-            Snap::Replace(r) => put_replaced(s, *r),
-=======
-            Snap::Rows(r) => r.put(s),
-            // The inserted row back: its generator is hosted again (Lemon Sampler from the channel's settings).
-            Snap::Insert(r, g) => {
-                let (full, row) = (r.full, r.gone.first().copied());
-                r.put(s);
-                if let (Some(index), Some(row)) = (g.filter(|_| full), row) {
-                    s.pending_plugin = Some((row, index));
-                }
-            }
-            Snap::Replace(r) => put_replaced(s, *r),
             Snap::ProjectMerge(snapshot) => snapshot.put(s),
->>>>>>> ml-new
             Snap::Timebase(t) => {
                 let Timebase { ppq, patterns, arrangements } = *t;
                 let from = s.project.ppq.max(1);
@@ -1227,59 +1070,6 @@ fn put_rack(s: &mut State, r: RackSide) {
     (s.playlist.source, s.playlist.picker) = (source, picker);
 }
 
-<<<<<<< HEAD
-||||||| 1e1823b5
-/// Puts Replace's side `r` back (`Snap::Replace`): the channel, and on the next tick its instrument (`State::rows_moved`
-/// drops the row's instance and hosts a saved one; `State::pending_plugin` one from its defaults).
-fn put_replaced(s: &mut State, r: Replaced) {
-    let Replaced { row, ch, host, .. } = r;
-    let Some(c) = s.project.channels.get_mut(row) else { return };
-    *c = ch;
-    s.hosted_rows.retain(|&x| x != row);
-    s.sample_loads.retain(|&(x, _)| x != row);
-    if s.pending_plugin.is_some_and(|(x, _)| x == row) {
-        s.pending_plugin = None;
-    }
-    let map = (0..s.project.channels.len()).map(|x| (x != row).then_some(x)).collect();
-    let back = match &host {
-        Some((index, Some(blob))) => vec![(row, *index, blob.clone())],
-        _ => Vec::new(),
-    };
-    s.rows_moved.push((map, back));
-    if let Some((index, None)) = host {
-        s.pending_plugin = Some((row, index));
-    }
-    s.selected_channel = row;
-    s.rack.select_only(row);
-}
-
-=======
-/// Puts Replace's side `r` back (`Snap::Replace`): the channel, and on the next tick its instrument (`State::rows_moved`
-/// drops the row's instance and hosts a saved one; `State::pending_plugin` one from its defaults).
-fn put_replaced(s: &mut State, r: Replaced) {
-    let Replaced { row, ch, host, modulation, .. } = r;
-    let Some(c) = s.project.channels.get_mut(row) else { return };
-    *c = ch;
-    s.project.plugin_modulation=modulation;
-    s.hosted_rows.retain(|&x| x != row);
-    s.sample_loads.retain(|&(x, _)| x != row);
-    if s.pending_plugin.is_some_and(|(x, _)| x == row) {
-        s.pending_plugin = None;
-    }
-    let map = (0..s.project.channels.len()).map(|x| (x != row).then_some(x)).collect();
-    let back = match &host {
-        Some((index, Some(blob))) => vec![(row, *index, blob.clone())],
-        _ => Vec::new(),
-    };
-    s.rows_moved.push((map, back));
-    if let Some((index, None)) = host {
-        s.pending_plugin = Some((row, index));
-    }
-    s.selected_channel = row;
-    s.rack.select_only(row);
-}
-
->>>>>>> ml-new
 /// The model's value of a knob: the channels' volume and pan as stored (exact), the others as the knob reads them.
 pub(crate) fn knob_value(s: &State, id: KnobId) -> Option<f64> {
     Some(match id {
@@ -1358,7 +1148,7 @@ fn to_session(snap: Snap) -> session_history::Snap {
         Snap::Commands(commands) => session_history::Snap::Commands(commands),
         // A pattern edit goes in as the session's own kind, so the control plane's `settle` can turn it into
         // `set_notes` and `set_pattern` commands (`os_session::history::pattern_to_commands`).
-        Snap::Pattern { number, notes, controls, length, loops } => session_history::Snap::Pattern { number, notes, controls, length, loops },
+        Snap::Pattern { number, notes, controls, length, loops, midi_warp } => session_history::Snap::Pattern { number, notes, controls, length, loops, midi_warp },
         snap => {
             let playlist = snap.has_playlist();
             let bytes = crate::plugin_state_undo::bytes(&snap);
@@ -1374,70 +1164,23 @@ fn for_app(snap: &session_history::Snap) -> Option<&Snap> {
     }
 }
 
-<<<<<<< HEAD
 fn from_session(snap: session_history::Snap) -> Snap {
     match snap {
         session_history::Snap::App(snapshot) => snapshot.get::<Snap>().expect("AQUILA step").clone(),
         session_history::Snap::Commands(commands) => Snap::Commands(commands),
         snap => Snap::Session(Box::new(snap)),
-||||||| 1e1823b5
-impl History {
-    /// Collapse successful steps from one synchronous custom action sequence.
-    pub(crate) fn begin_sequence(&mut self) -> Self {
-        let previous = std::mem::take(self);
-        self.sequence = true;
-        previous
-    }
-    pub(crate) fn end_sequence(&mut self, previous: Self) {
-        self.end_sequence_named(previous,"Custom action sequence");
-    }
-    pub(crate) fn end_sequence_named(&mut self, previous: Self,name: &'static str) {
-        let sequence = std::mem::replace(self, previous);
-        let snaps: Vec<_> = sequence.steps.into_iter().take(sequence.done).map(|step|step.snap).collect();
-        if snaps.is_empty() { return; }
-        self.steps.truncate(self.done);
-        self.steps.push(Step { name, snap: Snap::Several(snaps), expected:None });
-        self.done = self.steps.len();
-        self.undid = false;
-        self.wheel = None;
-        self.fresh = true;
-        self.trim();
-=======
-impl History {
-    /// Collapse successful steps from one synchronous custom action sequence.
-    pub(crate) fn begin_sequence(&mut self) -> Self {
-        let previous = std::mem::take(self);
-        self.sequence = true;
-        previous
-    }
-    pub(crate) fn end_sequence(&mut self, previous: Self) {
-        self.end_sequence_named(previous,"Custom action sequence");
-    }
-    pub(crate) fn end_sequence_named(&mut self, previous: Self,name: &'static str) {
-        let sequence = std::mem::replace(self, previous);
-        let mut snaps = sequence.steps.into_iter().take(sequence.done).map(|step|step.snap);
-        let Some(first) = snaps.next() else { return };
-        let snap = if name == "Custom action sequence" && matches!(first, Snap::MixerInsert { .. }) {
-            Snap::WithMixerInsert { insert: Box::new(first), edit: Box::new(Snap::Several(snaps.collect())) }
-        } else {
-            Snap::Several(std::iter::once(first).chain(snaps).collect())
-        };
-        self.steps.truncate(self.done);
-        self.steps.push(Step { name, snap, expected:None });
-        self.done = self.steps.len();
-        self.undid = false;
-        self.wheel = None;
-        self.fresh = true;
-        self.trim();
->>>>>>> ml-new
     }
 }
 
 pub fn end_sequence(s: &mut State, previous: History, name: &'static str) {
-    let snapshots: Vec<_> = s.history.take_sequence(previous).into_iter().map(from_session).collect();
-    if !snapshots.is_empty() {
-        record(s, name, Snap::Several(snapshots));
-    }
+    let mut snaps = s.history.take_sequence(previous).into_iter().map(from_session);
+    let Some(first) = snaps.next() else { return };
+    let snap = if name == CUSTOM_ACTION && matches!(first, Snap::MixerInsert { .. }) {
+        Snap::WithMixerInsert { insert: Box::new(first), edit: Box::new(Snap::Several(snaps.collect())) }
+    } else {
+        Snap::Several(std::iter::once(first).chain(snaps).collect())
+    };
+    record(s, name, snap);
 }
 
 pub fn wrap_attached_instrument(s: &mut State, playlist: crate::playlist::Snapshot, n: u16, selected: u16) {
@@ -1534,37 +1277,12 @@ pub fn add_channel(s: &mut State, plugin: Option<usize>, route: Option<(u16, boo
     record(s, ADD_CHANNEL, crate::sample_route::with_route(edit, route));
 }
 
-<<<<<<< HEAD
 /// Before mixer track `track`'s audio input, output, record source or monitor mode changes: a step, "Mixer track audio
 /// input / output".
 pub fn track_io(s: &mut State, track: u16) {
     let Some(m) = crate::mixer::track(s, track) else { return };
     let snap = Snap::TrackIo(track, track_io_of(m));
     record(s, MIXER_TRACK_IO, snap);
-||||||| 1e1823b5
-/// Before channel rows `gone` are deleted (the channel menu's Delete..., Delete on the rack, Purge unused audio
-/// clips): one step, "Delete channel", holding the rack and `back`, the rows' instruments (row, `Plugins::available`
-/// index, saved state); undone, the channels, their notes and clips and their instruments come back.
-pub fn delete_channels(s: &mut State, mut gone: Vec<usize>, back: Vec<(usize, usize, Vec<u8>)>) {
-    gone.sort_unstable();
-    gone.dedup();
-    let snap = Snap::Rows(Box::new(Rows::now(s, true, gone, back)));
-    record(s, DELETE_CHANNEL, snap);
-=======
-/// Before channel rows `gone` are deleted (the channel menu's Delete..., Delete on the rack, Purge unused audio
-/// clips): one step, "Delete channel", holding the rack and `back`, the rows' instruments (row, `Plugins::available`
-/// index, saved state); undone, the channels, their notes and clips and their instruments come back.
-pub fn delete_channels(s: &mut State, gone: Vec<usize>, back: Vec<(usize, usize, Vec<u8>)>) {
-    delete_channels_and_inserts(s, gone, back, None);
-}
-
-pub(crate) fn delete_channels_and_inserts(s: &mut State, mut gone: Vec<usize>, back: Vec<(usize, usize, Vec<u8>)>, mixer: Option<Box<crate::mixer::DeleteSnapshot>>) {
-    gone.sort_unstable();
-    gone.dedup();
-    let mut rows = Rows::now(s, true, gone, back);
-    rows.mixer = mixer;
-    record(s, DELETE_CHANNEL, Snap::Rows(Box::new(rows)));
->>>>>>> ml-new
 }
 
 
@@ -2921,37 +2639,7 @@ mod tests {
         let new = a.state.project.channels[0].clone();
         assert_ne!(new, old);
         assert_eq!(names(&a.state), [LAST_RESET, REPLACE_CHANNEL]);
-<<<<<<< HEAD
         assert_eq!(name(&a), Some(crate::osc3::LEMON_TRIO.to_string()));
-||||||| 1e1823b5
-        (a.state.pending_plugin, a.state.rows_moved) = (None, Vec::new());
-        ctrl_z(&mut a);
-        assert_eq!(a.state.project.channels[0], old);
-        let map: Vec<Option<usize>> = (0..a.state.project.channels.len()).map(|r| (r > 0).then_some(r)).collect();
-        assert_eq!(a.state.rows_moved.last().unwrap(), &(map, back), "the new instance goes, the old one comes back");
-        assert_eq!(a.state.pending_plugin, None);
-        ctrl_alt_z(&mut a);
-        assert_eq!(a.state.project.channels[0], new);
-        assert_eq!((a.state.pending_plugin, a.state.rows_moved.last().unwrap().1.is_empty()), (Some((0, trio)), true), "from its defaults");
-        // A saved state is handed over each way: undone again, the same one.
-        let ch = a.state.project.channels[1].clone();
-        record(&mut a.state, REPLACE_CHANNEL, Snap::Replace(Box::new(Replaced { row: 1, ch, host: Some((7, Some(vec![1, 2]))), other: None })));
-        a.state.project.channels[1].name = Some("New".into());
-=======
-        (a.state.pending_plugin, a.state.rows_moved) = (None, Vec::new());
-        ctrl_z(&mut a);
-        assert_eq!(a.state.project.channels[0], old);
-        let map: Vec<Option<usize>> = (0..a.state.project.channels.len()).map(|r| (r > 0).then_some(r)).collect();
-        assert_eq!(a.state.rows_moved.last().unwrap(), &(map, back), "the new instance goes, the old one comes back");
-        assert_eq!(a.state.pending_plugin, None);
-        ctrl_alt_z(&mut a);
-        assert_eq!(a.state.project.channels[0], new);
-        assert_eq!((a.state.pending_plugin, a.state.rows_moved.last().unwrap().1.is_empty()), (Some((0, trio)), true), "from its defaults");
-        // A saved state is handed over each way: undone again, the same one.
-        let ch = a.state.project.channels[1].clone();
-        record(&mut a.state, REPLACE_CHANNEL, Snap::Replace(Box::new(Replaced { row: 1, ch, host: Some((7, Some(vec![1, 2]))), other: None, modulation:Vec::new() })));
-        a.state.project.channels[1].name = Some("New".into());
->>>>>>> ml-new
         for _ in 0..2 {
             ctrl_z(&mut a);
             ticks(&mut a);
@@ -2984,6 +2672,7 @@ pub const PROJECT_INFO: &str = "Project info";
 /// file adds to the open project (spec: ui/midi-files.md §10.7). Rows only come and go at the end.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tail {
+    pub modulation: Vec<os_model::modulation::Plugin>,
     pub from: usize,
     pub chans: Vec<os_model::Channel>,
     pub groups: Vec<crate::rack::Group>,
@@ -2999,6 +2688,7 @@ pub struct Tail {
 /// instance's state at the swap is out of the history's reach.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Replaced {
+    pub modulation: Vec<os_model::modulation::Plugin>,
     pub row: usize,
     pub ch: os_model::Channel,
     pub host: Option<(usize, Option<Vec<u8>>)>,
@@ -3023,6 +2713,11 @@ pub struct Settings {
 /// instruments as the delete found them (row, `Plugins::available` index, saved state), hosted again by an undo.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rows {
+    mixer: Option<Box<crate::mixer::DeleteSnapshot>>,
+    auto_inserts: Vec<(u16, u16)>,
+    pub modulation: Vec<os_model::modulation::Plugin>,
+    pub midi_links: Vec<os_model::midi_patch::Link>,
+    pub instrument_lanes: Vec<(u16, u16, u16, u16)>,
     pub ara_links: Vec<(u16, usize, os_model::SlotPlugin)>,
     pub vocal_edits:Vec<os_model::vocal::Edit>,
     pub audio_edits:Vec<os_model::audio_edit::Document>,
@@ -3048,9 +2743,10 @@ pub struct Rows {
 /// Puts Replace's side `r` back (`Snap::Replace`): the channel, and on the next tick its instrument (`State::rows_moved`
 /// drops the row's instance and hosts a saved one; `State::pending_plugin` one from its defaults).
 fn put_replaced(s: &mut State, r: Replaced) {
-    let Replaced { row, ch, host, .. } = r;
+    let Replaced { row, ch, host, modulation, .. } = r;
     let Some(c) = s.project.channels.get_mut(row) else { return };
     *c = ch;
+    s.project.plugin_modulation=modulation;
     s.hosted_rows.retain(|&x| x != row);
     s.sample_loads.retain(|&(x, _)| x != row);
     if s.pending_plugin.is_some_and(|(x, _)| x == row) {
@@ -3072,9 +2768,15 @@ fn put_replaced(s: &mut State, r: Replaced) {
 /// Before channel rows `gone` are deleted (the channel menu's Delete..., Delete on the rack, Purge unused audio
 /// clips): one step, "Delete channel", holding the rack and `back`, the rows' instruments (row, `Plugins::available`
 /// index, saved state); undone, the channels, their notes and clips and their instruments come back.
-pub fn delete_channels(s: &mut State, mut gone: Vec<usize>, back: Vec<(usize, usize, Vec<u8>)>) {
+pub fn delete_channels(s: &mut State, gone: Vec<usize>, back: Vec<(usize, usize, Vec<u8>)>) {
+    delete_channels_and_inserts(s, gone, back, None);
+}
+
+/// [`delete_channels`], with the mixer as it was when the channels' own inserts go with them.
+pub(crate) fn delete_channels_and_inserts(s: &mut State, mut gone: Vec<usize>, back: Vec<(usize, usize, Vec<u8>)>, mixer: Option<Box<crate::mixer::DeleteSnapshot>>) {
     gone.sort_unstable();
     gone.dedup();
-    let snap = Snap::Rows(Box::new(Rows::now(s, true, gone, back)));
-    record(s, DELETE_CHANNEL, snap);
+    let mut rows = Rows::now(s, true, gone, back);
+    rows.mixer = mixer;
+    record(s, DELETE_CHANNEL, Snap::Rows(Box::new(rows)));
 }

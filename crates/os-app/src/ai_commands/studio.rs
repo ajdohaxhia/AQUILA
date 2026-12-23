@@ -506,9 +506,7 @@ fn batch(app: &mut App, a: &Value) -> Result<Value> {
                     }
                 }
             }
-            app.state
-                .history
-                .end_sequence_named(previous, "AI batch edit");
+            crate::history::end_sequence(&mut app.state, previous, "AI batch edit");
             Ok(json!({"applied":before,"created_channels":created}))
         }
         _ => Err("Choose preview or apply".into()),

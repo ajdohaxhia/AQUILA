@@ -217,9 +217,9 @@ pub const DECLICK: &[&str] = &[
 pub const STRETCH: &[&str] =
     &["Resample", "Stretch", "Stretch Pro", "e3 generic", "e3 mono", "Slice stretch", "Slice map", "Auto", "e2 generic", "e2 transient", "e2 mono", "e2 speech"];
 pub const STRETCH_AUTO: i32 = 7;
-/// The stretch method each mode menu entry stores (event 215 int 27; spec: audio/time-stretch.md "Fields").
+/// The method with a formant shift.
 pub const STRETCH_PRO: i32 = 2;
-
+/// The stretch method each mode menu entry stores (event 215 int 27; spec: audio/time-stretch.md "Fields").
 pub const STRETCH_FILE: [i32; 12] = [0, -1, -2, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
 /// Mode menu index of a stored stretch method (values not known: Auto).

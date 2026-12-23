@@ -109,16 +109,8 @@ fn download(file:&File,path:&Path)->Result<()> {
     if partial.exists(){if !ordinary(&partial)?.is_file(){return Err("Invalid download temporary file".into())}fs::remove_file(&partial)?;}
     let result=(||->Result<()>{
         cancelled()?;report_download(file,0);
-        const BASE: &str = "https://michaellanemusic.de/ml-studio/helper/";
-        const COMPAT_BASE: &str = "https://michaellanemusic.de/lemon-studio/helper/";
         let agent=ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(20)).timeout_read(Duration::from_secs(30)).build();
-        let response=match agent.get(&file.url).call() {
-            Err(ureq::Error::Status(404, _)) if file.url.starts_with(BASE) => {
-                let name=file.url.strip_prefix(BASE).expect("matched Melli download prefix");
-                agent.get(&format!("{COMPAT_BASE}{name}")).call()
-            }
-            result => result,
-        }.map_err(|_|format!("Could not download {}. Please retry.",file.name))?;
+        let response=agent.get(&file.url).call().map_err(|_|format!("Could not download {}. Please retry.",file.name))?;
         let mut input=response.into_reader();let mut output=fs::OpenOptions::new().create_new(true).write(true).open(&partial)?;
         let mut hash=Sha256::new();let mut buf=[0u8;65536];let mut count=0;let mut percent=101;
         loop {cancelled()?;let n=input.read(&mut buf)?;if n==0{break}count+=n as u64;if count>file.size{return Err("Melli download exceeded expected size".into())}

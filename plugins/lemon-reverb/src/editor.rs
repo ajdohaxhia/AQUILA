@@ -373,7 +373,7 @@ impl Logic {
     /// switch flips.
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, _m: Mods) -> Vec<Act> {
         let Some((t, _)) = self.hit(x, y) else { return vec![] };
-        let acc = self.notch.take().filter(|(n, _)| *n == t).map_or(0.0, |(_, a)| a) + notches;
+        let acc = self.notch.take().filter(|(n, _)| *n == t).map_or(0.0, |(_, a)| a) + os_plugkit::control_input::wheel(notches);
         let d = acc.trunc();
         self.notch = Some((t.clone(), acc - d));
         if d == 0.0 {
@@ -381,17 +381,13 @@ impl Logic {
         }
         match &t {
             Target::Knob(id) if hall_params::CONTROLS.iter().any(|control| control.id == id) => {
-                let delta = self.vals.wheel_steps(id, d);
-                if delta == 0.0 { return vec![]; }
-                self.vals.edit(id, (self.vals.norm(id) + delta / WHEEL_STEPS).clamp(0.0, 1.0));
+                self.vals.edit(id, (self.vals.norm(id) + d / WHEEL_STEPS).clamp(0.0, 1.0));
             }
             Target::Knob(id) | Target::Fader(id) => {
                 let (lo, hi) = Self::range(id);
                 let steps = (hi - lo) as f32;
                 let step = if steps > WHEEL_STEPS { (steps / WHEEL_STEPS).round() } else { 1.0 };
-                let delta = self.vals.wheel_steps(id, d);
-                if delta == 0.0 { return vec![]; }
-                let plain = (self.vals.plain(id) + delta * step).clamp(lo as f32, hi as f32);
+                let plain = (self.vals.plain(id) + d * step).clamp(lo as f32, hi as f32);
                 self.vals.edit_plain(id, plain);
             }
             Target::Switch(id) => {

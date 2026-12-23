@@ -692,15 +692,10 @@ pub fn stock_selected_face(c: &mut Canvas, r: Rect, radius: f32, accent: Color) 
     Some(Color::rgb(0xf2f2f2))
 }
 
-/// The Normal / Advanced tabs used by the stock effects.
+/// One of an editor's layouts (Simple, Advanced).
 pub fn editor_mode_tab(c: &mut Canvas, r: Rect, label: &str, active: bool) {
-    let ink = if c.aero_editor() || c.ml_clear || c.smooth_editor() || c.stock_editor.is_some() {
-        choice_button(c, r, active, brand::MAIN, State::default())
-    } else {
-        plug_panel(c, r);
-        if active { brand::MAIN } else { plug::DIM }
-    };
-    c.text_center(Font::new(12).bold(), r, ink, label);
+    let ink = choice_button(c, r, active, brand::MAIN, State::default());
+    c.text_center(Font::new(11).bold(), r, ink, label);
 }
 
 /// The page strip of a standalone plugin editor (`r` = the strip row): the chosen page's cell lit lemon. `icon`

@@ -146,8 +146,7 @@ pub(crate) fn auto_name(s: &mut State, row: u16) -> Option<String> {
             }
         }
     }
-    s.history
-        .end_sequence_named(sequence, "Auto name Playlist tracks");
+    crate::history::end_sequence(s, sequence, "Auto name Playlist tracks");
     s.piano.dirty = true;
     None
 }

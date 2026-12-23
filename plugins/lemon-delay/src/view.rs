@@ -128,7 +128,8 @@ pub struct Hit {
 /// The pointer and the pressed control.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ViewState {
-    pub advanced: bool,
+    /// The layout with only the four main knobs, note lengths and ping pong.
+    pub simple: bool,
     pub mouse: Option<(f32, f32)>,
     pub pressed: Option<Target>,
 }
@@ -170,9 +171,8 @@ pub fn paint(c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewState, hint: &
     let mut ui = Ui { c, t, m, st, hits: Vec::new() };
     ui.c.begin_frame(None);
     ui.c.clear(plug::BG);
-    if !st.advanced {
-        lemon::plug_panel(ui.c,Rect::new(8.,10.,768.,168.));
-        ui.c.text(Font::new(14).bold(),24.,24.,brand::MAIN,"STEREO DELAY");
+    if st.simple {
+        lemon::plug_panel(ui.c, Rect::new(8.0, 10.0, 768.0, 168.0));
         switch(&mut ui, "sync", 535.0, 30.0, "TEMPO SYNC", false);
         if os_plugkit::visibility::stock_dsp_controls() {
             let ping = ui.plain("type") == dsp::PING_PONG;
@@ -183,13 +183,11 @@ pub fn paint(c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewState, hint: &
             ui.c.text_center(LABEL, r, color, "PING PONG");
             ui.hit(r, target);
         }
-        for (i,(id,label)) in [("time","TIME"),("fb","FEEDBACK"),("wet","WET"),("dry","DRY")].iter().enumerate() {
-            let x=105.+i as f32*186.;
-            knob(&mut ui,id,x,85.,25.,label,false,false,false);
-            let text = if *id == "time" && m.plain("sync") > 0.5 {
-                crate::params::note_fraction(m.plain(id).round() as i32)
-            } else { m.text(id) };
-            ui.c.text_center(Font::new(12),Rect::new(x-58.,129.,116.,19.),plug::DIM,&text);
+        for (i, (id, name)) in [("time", "TIME"), ("fb", "FEEDBACK"), ("wet", "WET"), ("dry", "DRY")].into_iter().enumerate() {
+            let x = 105.0 + i as f32 * 186.0;
+            knob(&mut ui, id, x, 85.0, 25.0, name, false, false, false);
+            let text = if id == "time" && m.plain("sync") > 0.5 { params::note_fraction(m.plain(id).round() as i32) } else { m.text(id) };
+            ui.c.text_center(Font::new(12), Rect::new(x - 58.0, 129.0, 116.0, 19.0), plug::DIM, &text);
         }
         let synced = ui.plain("sync") != 0;
         for (i, (name, ticks)) in [("1/16", 48), ("1/8", 96), ("1/4", 192), ("1/2", 384), ("1/1", 768)].into_iter().enumerate() {
@@ -204,8 +202,8 @@ pub fn paint(c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewState, hint: &
             feedback_display(ui.c, m);
         }
         logo(&mut ui);
-        draw_mode(ui.c,false);
-        return ui.hits
+        draw_mode(ui.c, true);
+        return ui.hits;
     }
     for (x0, x1, y0, y1, s) in CARDS {
         lemon::plug_panel(ui.c, Rect::span(x0, x1, y0, y1));
@@ -257,29 +255,29 @@ pub fn paint(c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewState, hint: &
     curve(&mut ui, &v);
     // The foot.
     let mark_left = logo(&mut ui);
-    let well = Rect::span(8.0, mark_left - 16.0, FOOT - 11.0, FOOT + 11.0);
+    let well = Rect::span(MODE_TAB.right() + 8.0, mark_left - 16.0, FOOT - 11.0, FOOT + 11.0);
     lemon::plug_well(ui.c, well, 6.0);
     if !hint.is_empty() {
         let lh = ui.c.line_height(HINT);
         ui.c.text_clip(HINT, well.x + 8.0, (well.cy() - lh / 2.0).round(), well.w - 16.0, brand::TEXT, hint);
     }
-    draw_mode(ui.c,true);
+    draw_mode(ui.c, false);
     ui.hits
 }
+
+/// The level of the first ten repeats.
 fn feedback_display(c: &mut Canvas, m: &dyn Model) {
-    let panel = Rect::new(8.0, 185.0, 768.0, 52.0);
+    let panel = Rect::new(8.0, 185.0, 768.0, 50.0);
     lemon::plug_well(c, panel, 7.0);
     let ping = m.plain("type") as i32 == dsp::PING_PONG;
     let off = m.plain("type") as i32 == dsp::OFF;
     let wet = if off { 0.0 } else { m.norm("wet") };
     let feedback = m.plain("fb") / 4800.0;
     let baseline = panel.bottom() - 9.0;
-    c.text(LABEL, 22.0, 195.0, plug::DIM, "REPEAT LEVEL");
-    c.text(Font::new(10), 22.0, 213.0, plug::DIM, &m.text("fb"));
-    c.line(133.0, baseline, 752.0, baseline, 0.8, plug::TICK);
+    c.line(24.0, baseline, 760.0, baseline, 0.8, plug::TICK);
     for i in 0..10 {
         let level = wet * feedback.powi(i);
-        let x = 149.0 + 65.0 * i as f32;
+        let x = 32.0 + 79.0 * i as f32;
         let height = (level.clamp(0.0, 1.0) * 29.0).round();
         let ink = if level > 1.0 { brand::HIGHLIGHT } else if ping && i % 2 == 1 { Color::rgb(0xd2a7f3) } else { brand::MAIN };
         if height > 0.0 {
@@ -289,11 +287,13 @@ fn feedback_display(c: &mut Canvas, m: &dyn Model) {
         }
     }
 }
-pub const MODE_TAB: Rect = Rect::new(12.,245.,163.,24.);
-fn draw_mode(c:&mut Canvas,advanced:bool) {
-    for (i,label) in ["Normal","Advanced"].iter().enumerate() {
-        let r=Rect::new(MODE_TAB.x+i as f32*81.,MODE_TAB.y,81.,24.);
-        lemon::editor_mode_tab(c, r, label, (i == 1) == advanced);
+/// Simple and Advanced, side by side at the foot's left.
+pub const MODE_TAB: Rect = Rect::new(8.0, FOOT - 11.0, 148.0, 22.0);
+
+fn draw_mode(c: &mut Canvas, simple: bool) {
+    let w = MODE_TAB.w / 2.0;
+    for (i, name) in ["Simple", "Advanced"].into_iter().enumerate() {
+        lemon::editor_mode_tab(c, Rect::new(MODE_TAB.x + i as f32 * w, MODE_TAB.y, w, MODE_TAB.h), name, (i == 0) == simple);
     }
 }
 

@@ -1385,8 +1385,9 @@ impl Default for Echo {
 /// Channel rack settings of one channel (spec: flp/events/channels.md).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct ChannelRack {
+    /// The channel's instrument artwork ([`channel_icons`]), which FL Studio's files have no number for.
     #[serde(default, skip_serializing_if="Option::is_none")]
-    pub icon: Option<u16>,
+    pub native_icon: Option<u16>,
     /// A display-only instrument color used in Group Piano Roll.
     #[serde(default, skip_serializing_if="Option::is_none")]
     pub piano_part_color: Option<Rgb>,
@@ -1903,7 +1904,7 @@ impl ConsoleCapture {
     }
 }
 
-/// A fixed position in the Traditional Mixer, independent of track routing and order.
+/// A fixed position in the Traditional Mixer, independent of track routing and order ([`MixerTrack::docked`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum MixerDock {
     Left,
@@ -1915,8 +1916,6 @@ pub struct MixerTrack {
     /// This insert was created for this Channel Rack instrument.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_instrument: Option<u16>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub dock: Option<MixerDock>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub console_capture: Option<ConsoleCapture>,
     /// Fold the channel input to mono before its insert chain.
@@ -2064,7 +2063,6 @@ impl PartialEq for MixerTrack {
         // Runtime identity, `id` (which compares equal anyway) and file origin are not musical settings.
         let MixerTrack {
             auto_instrument,
-            dock,
             runtime_id: _,
             console_drive,
             console_capture,
@@ -2127,7 +2125,6 @@ impl PartialEq for MixerTrack {
         } = self;
         *mono_input == o.mono_input && *standard_preamp_tenth_db == o.standard_preamp_tenth_db && *console_drive == o.console_drive && *console_capture == o.console_capture && *recording==o.recording && *input_delays==o.input_delays && *clip_fx==o.clip_fx && *index == o.index
             && *name == o.name
-            && *dock == o.dock
             && *color == o.color
             && *enabled == o.enabled
             && *slots == o.slots
@@ -2138,7 +2135,6 @@ impl PartialEq for MixerTrack {
             && *stereo_separation == o.stereo_separation
             && *polarity == o.polarity
             && *swap == o.swap
-            && *separator == o.separator
             && *separator_name == o.separator_name
             && *slots_enabled == o.slots_enabled
             && *separator == o.separator
@@ -2226,7 +2222,6 @@ impl MixerTrack {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         MixerTrack {
             auto_instrument: None,
-            dock: None,
             console_drive: None,
             console_capture: None,
             mono_input: false,
@@ -2286,6 +2281,28 @@ impl MixerTrack {
             lemon_icon: None,
             armed: false,
             origin: None,
+        }
+    }
+
+    /// The side of the mixer the strip is fixed to, `None` in the middle. The master always stands on the left and
+    /// is never one of the docked strips.
+    pub fn docked(&self) -> Option<MixerDock> {
+        match self.dock {
+            _ if self.index == 0 => None,
+            DOCK_LEFT => Some(MixerDock::Left),
+            DOCK_RIGHT => Some(MixerDock::Right),
+            _ => None,
+        }
+    }
+
+    /// Docks the strip to a side, or back to the middle; the master stays where it is.
+    pub fn set_docked(&mut self, side: Option<MixerDock>) {
+        if self.index != 0 {
+            self.dock = match side {
+                Some(MixerDock::Left) => DOCK_LEFT,
+                Some(MixerDock::Right) => DOCK_RIGHT,
+                None => DOCK_MIDDLE,
+            };
         }
     }
 

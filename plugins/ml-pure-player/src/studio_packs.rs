@@ -11,6 +11,11 @@ use std::{
     time::Duration,
 };
 pub use os_plugkit::visibility::VERSILIAN_STRINGS;
+
+/// Where the packs are downloaded from. ML Studio's packs are on ML Studio's own server, which AQUILA never contacts,
+/// so AQUILA has none: a pack is installed from its archive on this computer (`local_archive`).
+const SERVER: Option<&str> = None;
+
 #[derive(serde::Deserialize)]
 pub struct Pack {
     pub id: &'static str,
@@ -125,7 +130,21 @@ pub fn status(i: usize) -> String {
     if !e.is_empty() {
         return format!("Retry · {e}");
     }
-    format!("Download · {} MB", p.size / 1_000_000)
+    if !available(i) {
+        return "Not available".into();
+    }
+    format!("{} · {} MB", if local_archive(p).is_some() { "Install" } else { "Download" }, p.size / 1_000_000)
+}
+/// The pack's archive in the folder "Instrument Packs", beside the application or in the player's library folder.
+fn local_archive(p: &Pack) -> Option<PathBuf> {
+    let beside = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|dir| dir.join("Instrument Packs")));
+    beside.into_iter().chain([super::library::folder().join("Instrument Packs")])
+        .map(|dir| dir.join(p.file)).find(|file| file.is_file())
+}
+/// Whether pack `i` is installed or can be: sound lists leave the others out.
+pub fn available(i: usize) -> bool {
+    let p = &PACKS[i];
+    SERVER.is_some() || p.installed() || local_archive(p).is_some()
 }
 #[derive(Default)]
 struct Queue {
@@ -202,18 +221,11 @@ fn install(i: usize, j: &Job) -> Result<(), Box<dyn std::error::Error>> {
     if p.installed() {
         return Ok(());
     }
-    // Development and offline media can carry the exact same verified pack
-    // beside the application. Public downloads use the existing content host.
-    if let Some(directory) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|p| p.to_owned())) {
-        let local = directory.join("Instrument Packs").join(p.file);
-        if local.is_file() {
-            return install_stream(i, j, &mut fs::File::open(local)?);
-        }
+    // The archive's size and checksum are verified, wherever it comes from.
+    if let Some(local) = local_archive(p) {
+        return install_stream(i, j, &mut fs::File::open(local)?);
     }
-    let url = format!(
-        "https://michaellanemusic.de/ml-studio/components/arranger-library/v1/{}.zip",
-        p.sha
-    );
+    let url = format!("{}{}.zip", SERVER.ok_or("Not available in AQUILA")?, p.sha);
     let mut input = ureq::AgentBuilder::new()
         .timeout_connect(Duration::from_secs(12))
         .timeout_read(Duration::from_secs(30))

@@ -175,17 +175,39 @@ struct Swung {
     len: u64,
     keep_end: bool,
     cap: Option<u64>,
+    /// Its pattern clip's speed, from the tick `start` on (`PatternPlay::scaled_tick`), and how far its channel's
+    /// playback delay moves it on the song's line.
+    start: i64,
+    rate: f64,
+    offset: i64,
 }
 
 impl Swung {
+    /// A tick at the pattern's own speed where its clip plays it.
+    fn scaled(&self, tick: u64) -> u64 {
+        if self.rate == 1.0 {
+            return tick;
+        }
+        (self.start + ((tick as i64 - self.start) as f64 / self.rate).round() as i64).max(0) as u64
+    }
+
+    /// The tick it starts on with `delay` ticks of swing, as `push_pattern_note` places it.
+    fn tick(&self, delay: u32) -> u64 {
+        self.scaled(self.base + u64::from(delay)).saturating_add_signed(self.offset)
+    }
+
     /// The note's end when it starts at `tick`, as `push_note` gives it: with "Truncate swing notes" where it ends
     /// without swing, else its length after `tick`; never past the clip's cap, at least one tick long.
     fn end(&self, tick: u64) -> Option<u64> {
         if self.len == 0 {
             return None;
         }
-        let end = if self.keep_end { self.base + self.len } else { tick + self.len };
-        Some(self.cap.map_or(end, |c| end.min(c)).max(tick + 1))
+        let end = if self.keep_end {
+            self.scaled(self.base + self.len).saturating_add_signed(self.offset)
+        } else {
+            tick + (self.len as f64 / self.rate).round().max(1.0) as u64
+        };
+        Some(self.cap.map_or(end, |c| end.min(c.saturating_add_signed(self.offset))).max(tick + 1))
     }
 }
 
@@ -425,9 +447,11 @@ struct ChannelState {
     /// Reversed audio clips: the buffer each copy reverses (`buffer`'s numbering) and the copy, played by a voice whose
     /// buffer has [`REVERSED`] set (spec: ui/audio-clip-pitch-reverse.md "How it plays").
     reversed: Vec<(u16, Arc<Sample>)>,
-    /// Fixed host output scale of what the channel's hosted instrument plays: an audio clip channel's own voice level
-    /// (spec: audio/audio-clips.md "Level"), FL's wrapper level on an imported FL VST 3 generator, 1 on others.
-    instrument_output_level: f32,
+    /// An audio clip channel's own voice level, on what its hosted instrument plays (1 on other channels; spec:
+    /// audio/audio-clips.md "Level").
+    clip_level: f32,
+    /// The channel plays an FL project's own VST 3 generator (`ChannelSound::fl_vst3_generator`): FL's wrapper level.
+    fl_vst3_generator: bool,
     /// The level adjustments and filter knobs as automation leaves them, and as the channel stores them.
     adjust: Adjust,
     init_adjust: Adjust,
@@ -526,6 +550,14 @@ struct CtlEvent {
     to: CtlTo,
     /// In the setting's own unit (spec: audio/automation.md "Pattern control points").
     value: i32,
+}
+
+impl CtlEvent {
+    /// The channel and the message of a recorded pedal, wheel, pressure or program point (`ControlPoint::performance`).
+    fn performance(&self) -> Option<(usize, [u8; 3])> {
+        let CtlTo::Channel(c, param) = self.to else { return None };
+        Some((c, ControlPoint::performance_bytes(param, self.value)?))
+    }
 }
 
 /// What a control point sets.
@@ -2141,8 +2173,8 @@ impl Engine {
                     realtime,
                     keyed: Vec::new(),
                     reversed: Vec::new(),
-                    instrument_output_level: if ch.kind == ChannelKind::AudioClip { os_dsp::level::audio_clip_level() }
-                        else if ch.sound.fl_vst3_generator { 2.0 } else { 1.0 },
+                    clip_level: if ch.kind == ChannelKind::AudioClip { os_dsp::level::audio_clip_level() } else { 1.0 },
+                    fl_vst3_generator: ch.sound.fl_vst3_generator,
                     adjust,
                     init_adjust: adjust,
                     layer: (ch.kind == ChannelKind::Layer).then(|| layers::Layer::of(ch)),
@@ -2285,32 +2317,35 @@ impl Engine {
                 if ms == 0 { return tick; }
                 map.tick((map.seconds(tick as f64) + f64::from(ms) / 1000.).max(0.)).round() as u64
             };
-            for note in sched.iter_mut().filter(|n| n.origin.is_none()) {
+            for note in sched.iter_mut().filter(|n| n.clip_origin.is_none()) {
                 let end = shifted(note.tick.saturating_add(note.len), note.channel);
-                note.tick = shifted(note.tick, note.channel);
+                let from = std::mem::replace(&mut note.tick, shifted(note.tick, note.channel));
+                if let Some(s) = &mut note.swing { s.offset = note.tick as i64 - from as i64; }
                 if note.len > 0 { note.len = end.saturating_sub(note.tick).max(1); }
                 note.cut = note.cut.map(|t| shifted(t, note.channel));
                 end_tick = end_tick.max(note.tick.saturating_add(note.len));
             }
-            for event in &mut controls { event.tick = shifted(event.tick, event.channel); }
+            for event in &mut controls {
+                if let CtlTo::Channel(channel, _) = event.to { event.tick = shifted(event.tick, channel); }
+            }
         }
         controls.sort_by_key(|c| c.tick); // stable: equal ticks keep their order
         // Seeking into a wheel sweep needs one value. Index absolute controls off the render thread.
         // Ordered selectors and data-entry messages must still reach the instrument in sequence.
         let mut next_value = BTreeMap::new();
         for event in controls.iter_mut().rev() {
-            let Some([status, a, _]) = ControlPoint::performance_bytes(event.param, event.value) else { continue };
+            let Some((event_channel, [status, a, _])) = event.performance() else { continue };
             let key = match status & 0xf0 {
                 0xa0 => a,
                 0xb0 if !matches!(a, 0 | 6 | 32 | 38 | 96..=101 | 120..=127) => a,
                 0xd0 | 0xe0 => 0,
                 0xc0 | 0xb0 if status & 0xf0 == 0xc0 || a == 121 => {
-                    next_value.retain(|&(channel, _, _), _| channel != event.channel);
+                    next_value.retain(|&(channel, _, _), _| channel != event_channel);
                     continue;
                 }
                 _ => continue,
             };
-            if let Some(tick) = next_value.insert((event.channel, status, key), event.tick) {
+            if let Some(tick) = next_value.insert((event_channel, status, key), event.tick) {
                 event.next_value_tick = tick;
             }
         }
@@ -2506,7 +2541,9 @@ impl Engine {
         // channel's pitch with its fine tune, root and main pitch, and the stretch's own included), and its notes play
         // that copy as it is.
         for t in triggers.iter_mut() {
-            if let Some(i) = keyed_copy(&mut channels[t.channel], library, t.key, f64::from(t.levels.echo_pitch)) {
+            // An audio clip's own pitch: its key has the whole semitones, `fine` the rest.
+            let clip_cents = if t.cut.is_some() { f64::from(t.fine) } else { 0.0 };
+            if let Some(i) = keyed_copy(&mut channels[t.channel], library, t.key, f64::from(t.levels.echo_pitch) + clip_cents) {
                 t.buf = (i + 1) as u16;
                 t.rate = 1.0;
             }
@@ -3043,7 +3080,7 @@ impl Engine {
         }
         let k = key.min(127) as u8;
         let ticks = (frames as f64 / self.clock.samples_per_tick()).ceil().max(1.0) as u64;
-        if self.start_live_sampler_note(channel, key, velocity, Some(ticks)) {
+        if self.start_live_sampler_note(channel, key, velocity, 0, Some(ticks)) {
             return;
         }
         self.inst_live.push((channel, k, f32::from(velocity) / 128.0, 0));
@@ -3347,7 +3384,7 @@ impl Engine {
     }
     fn note_on_one(&mut self,channel:usize,key:u16,velocity:u8,midi:u8){
         self.tail_done = false;
-        if self.start_live_sampler_note(channel, key, velocity, None) {
+        if self.start_live_sampler_note(channel, key, velocity, midi, None) {
             return;
         }
         let Some(ch) = self.channels.get(channel) else { return };
@@ -3961,7 +3998,7 @@ impl Engine {
             }
             if v.clip_origin.is_none() { continue; }
             if let Some(t) = take(&mut active, v.channel, v.clip_origin) {
-                let pitch_changed = previous.iter().find(|old| old.channel == v.channel && old.origin == v.origin)
+                let pitch_changed = previous.iter().find(|old| old.channel == v.channel && old.clip_origin == v.clip_origin)
                     .is_some_and(|old| old.levels.echo_pitch != t.levels.echo_pitch);
                 if changed_samples.contains(&v.channel) || pitch_changed {
                     v.buf = t.buf;
@@ -3999,7 +4036,7 @@ impl Engine {
                 continue;
             }
             let trigger = take(&mut active, v.channel, v.clip_origin);
-            let pitch_changed = trigger.zip(previous.iter().find(|old| old.channel == v.channel && old.origin == v.origin))
+            let pitch_changed = trigger.zip(previous.iter().find(|old| old.channel == v.channel && old.clip_origin == v.clip_origin))
                 .is_some_and(|(new, old)| old.levels.echo_pitch != new.levels.echo_pitch);
             if let Some(t) = trigger.filter(|_| !pitch_changed) {
                 if let Some(new) = t.shape {
@@ -4531,7 +4568,7 @@ impl Engine {
         for t in &mut self.triggers[from..] {
             let Some(s) = t.swing.as_mut() else { continue };
             let delay = swing_delay(s.position, ppq, swing, s.share);
-            let tick = (s.base + u64::from(delay)).max(now);
+            let tick = s.tick(delay).max(now);
             if (delay, tick) != (s.delay, t.tick) {
                 s.delay = delay;
                 (t.tick, t.end) = (tick, s.end(tick));
@@ -5303,22 +5340,16 @@ impl Engine {
         self.start_plain_trigger(t, step);
     }
 
-    fn start_live_sampler_note(&mut self, channel: usize, key: u16, velocity: u8, duration: Option<u64>) -> bool {
+    fn start_live_sampler_note(&mut self, channel: usize, key: u16, velocity: u8, midi: u8, duration: Option<u64>) -> bool {
         let Some(ch) = self.channels.get(channel) else { return false };
         if ch.instrument.0.is_none() || ch.sampler_notes.is_none() {
             return false;
         }
         let note = Trigger {
-<<<<<<< HEAD
-            clip_origin: None, tick: self.tick, at: self.tick, channel, rate: laws::playback_rate(key, 0), cut: None,
-||||||| 1e1823b5
-            origin: None, tick: self.tick, channel, rate: laws::playback_rate(key, 0), cut: None,
-=======
-            pattern_clip: None,
-            origin: None, pitch: None, tick: self.tick, channel, rate: laws::playback_rate(key, 0), cut: None,
->>>>>>> ml-new
+            pattern_clip: None, clip_origin: None, pitch: None,
+            tick: self.tick, at: self.tick, channel, rate: laws::playback_rate(key, 0), cut: None,
             vel: laws::velocity_gain(velocity), pan: 0.0, key, fine: 0.0, end: duration.map(|n| self.tick + n),
-            step_gate: false, velocity, levels: crate::NoteLevels::default(), from: 0.0, start: 0.0, stop: 0.0, buf: 0,
+            step_gate: false, velocity, levels: crate::NoteLevels { channel: midi & 15, ..Default::default() }, from: 0.0, start: 0.0, stop: 0.0, buf: 0,
             shape: None, slide: false, colour: 0, slide_curve: Default::default(), porta: false, via: None, cuts: None, swing: None, reverse: false,
         };
         self.tail_done = false;
@@ -5365,7 +5396,7 @@ impl Engine {
                         .saturating_add(u64::from(self.rate) * INSTRUMENT_TAIL_SECONDS)
                 });
                 self.inst_shapes.push(InstClip {
-                    origin: None, pattern_clip: note.pattern_clip, channel: note.channel,
+                    clip_origin: None, pattern_clip: note.pattern_clip, channel: note.channel,
                     voice: id, shape, age: 0, sent: None, gain_until,
                 });
             } else {
@@ -5376,7 +5407,9 @@ impl Engine {
         self.inst_events.push(notes::Event {
             slide_levels: None, slide_curve: Default::default(),
             ch: note.channel, off: 0, key, vel: f32::from(note.velocity.min(128)) / 128.0,
-            start: note.start, end: note.stop, fine: note.fine, long: note.end.is_some(), glide: 0, levels: note.levels,
+            start: note.start, end: note.stop, fine: note.fine, long: note.end.is_some(), glide: 0,
+            // The MIDI channel of its colour group, as in `start_plain_trigger`; a live note keeps the one it came on.
+            levels: crate::NoteLevels { channel: if note.colour > 0 { note.colour & 15 } else { note.levels.channel }, ..note.levels },
             cuts: note.cuts, layer: note.via.map(|via| via.layer), porta: note.porta, voice: Some(id), colour: note.colour, echo,
         });
         let due = duration.map_or(u64::MAX, |n| self.sampler_clock.saturating_add(n));
@@ -5451,15 +5484,6 @@ impl Engine {
         }
     }
 
-<<<<<<< HEAD
-    fn start_plain_trigger(&mut self,t:Trigger,step:u64){
-        // A channel that is off starts no notes (`switch_channel`); an audio clip starts, silenced by its level.
-        if !self.channels[t.channel].enabled && t.cut.is_none() {
-            return;
-        }
-||||||| 1e1823b5
-    fn start_plain_trigger(&mut self,t:Trigger,step:u64){
-=======
     fn takes_voice_gain(&self, channel: usize) -> bool {
         self.channels[channel].instrument.0.as_ref()
             .and_then(|inst| inst.try_lock().ok())
@@ -5467,6 +5491,10 @@ impl Engine {
     }
 
     fn start_plain_trigger(&mut self, mut t: Trigger, step: u64) {
+        // A channel that is off starts no notes (`switch_channel`); an audio clip starts, silenced by its level.
+        if !self.channels[t.channel].enabled && t.cut.is_none() {
+            return;
+        }
         let channel = &mut self.channels[t.channel];
         if t.step_gate && channel.rules.one_shot && channel.instrument.0.is_some() {
             let duration = t.end.unwrap_or(t.tick + step).saturating_sub(t.tick).max(1);
@@ -5495,7 +5523,6 @@ impl Engine {
             }
             t.velocity = self.pattern_fades.velocity(t.pattern_clip, t.channel, t.velocity, shape);
         }
->>>>>>> ml-new
         self.sounding.push((t.channel, t.key, t.end.unwrap_or(t.tick + step)));
         if self.channels[t.channel].plugin {
             if self.channels[t.channel].instrument.0.is_some() {
@@ -5863,21 +5890,16 @@ impl Engine {
                     }
                 }
             }
-<<<<<<< HEAD
             // Instruments with per-voice gain already received the clip level on each clip voice.
             let clip_gain = if voiced { 1.0 } else { clip_level };
-            let wrapper_gain = if inst.wrapper_levels() { 2.0 } else { 1.0 };
+            // Twice the volume through FL's plugin wrapper: a third-party plugin, and what an FL project's own VST 3
+            // generator says in its wrapper records. One rule, applied once.
+            let wrapper_gain = if inst.wrapper_levels() || ch.fl_vst3_generator { 2.0 } else { 1.0 };
             let gains = if own_levels {
                 (clip_gain, clip_gain)
             } else {
                 ch.gain_via(f64::from(clip_gain) * wrapper_gain, 0.0, layer)
             };
-||||||| 1e1823b5
-            let cl = ch.clip_level;
-            let gains = if own_levels { (cl, cl) } else { ch.gain_via(f64::from(cl), 0.0, layer) };
-=======
-            let cl = ch.instrument_output_level;
-            let gains = if own_levels { (cl, cl) } else { ch.gain_via(f64::from(cl), 0.0, layer) };
             if let Some(clips) = self.muted_audio_clips.get(&c) {
                 let frame = if song.playing && !self.exporting {
                     clips.iter().rev().find(|clip| clip.start <= self.tick && self.tick < clip.end)
@@ -5890,7 +5912,6 @@ impl Engine {
                 };
                 inst.muted_audio_clip_frame(frame);
             }
->>>>>>> ml-new
             let mut job = self.instrument_workers.spare.pop().unwrap_or_default();
             job.channel = c;
             job.instrument = ch.instrument.0.clone();
@@ -6754,12 +6775,14 @@ fn keyed_copy(ch: &mut ChannelState, library: &mut SampleLibrary, key: u16, pitc
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn render_voice(v: &mut Voice, channels: &[ChannelState], bus: &mut [Vec<f32>], span: usize, offset: usize, end: usize, w: f64, tick: u64, clip_gain_regions: &ClipGainRegions) -> bool {
-    render_voice_into(v, channels, &mut bus[channels[v.channel].insert], span, offset, end, w)
+    render_voice_into(v, channels, &mut bus[channels[v.channel].insert], span, offset, end, w, tick, clip_gain_regions)
 }
 
 /// `render_voice` into `out`, its track's input (or a buffer of its own, added into it later).
-fn render_voice_into(v: &mut Voice, channels: &[ChannelState], out: &mut [f32], span: usize, offset: usize, end: usize, w: f64) -> bool {
+#[allow(clippy::too_many_arguments)]
+fn render_voice_into(v: &mut Voice, channels: &[ChannelState], out: &mut [f32], span: usize, offset: usize, end: usize, w: f64, tick: u64, clip_gain_regions: &ClipGainRegions) -> bool {
     let ch = &channels[v.channel];
     let Some(s) = ch.buffer(v.buf) else { return false };
     let n = s.frames();
@@ -7085,24 +7108,13 @@ fn send_note(inst: &mut dyn Instrument, off: u32, note: notes::Note, fines: &mut
         }
         notes::Note::On { key, vel, start, end, fine, levels, voice } => {
             // An instrument that ignores a tuning plays the note's pitch to the nearest semitone on a moved key.
-<<<<<<< HEAD
             let sent = match (fines.moves, fines.root_move) {
                 (true, _) => (i32::from(key) + (fines.shift + fine).round() as i32).clamp(0, 127) as u8,
                 // A plugin that bends: the root note moves the key, the bend carries the rest.
                 (false, Some(m)) => (i32::from(key) + m).clamp(0, 127) as u8,
                 (false, None) => key,
             };
-||||||| 1e1823b5
-            let sent = if fines.moves { (i32::from(key) + (fines.shift + fine).round() as i32).clamp(0, 127) as u8 } else { key };
-            // The note's own pan and mod X / Y go with it (spec: audio/voice-levels.md "The note's own levels").
-            match voice {
-                Some(v) => inst.voice_start(off, sent, vel, start, levels, v),
-                None => inst.note_start(off, sent, vel, start, levels),
-            }
-            fines.colored.retain(|&(k,c,_,_,_)| k != key || c != levels.color);
-=======
-            let sent = if fines.moves { (i32::from(key) + (fines.shift + fine).round() as i32).clamp(0, 127) as u8 } else { key };
-            // The note's own pan and mod X / Y go with it (spec: audio/voice-levels.md "The note's own levels").
+            // An instrument that ends its notes by key only: a second voice on a key ends the first one's note.
             if inst.key_based_note_releases() {
                 if let Some(i) = fines.keyed_voices.iter().position(|&(k, _)| k == sent) {
                     fines.keyed_voices.swap_remove(i);
@@ -7110,12 +7122,6 @@ fn send_note(inst: &mut dyn Instrument, off: u32, note: notes::Note, fines: &mut
                 }
                 if let Some(id) = voice { fines.keyed_voices.push((sent, id)); }
             }
-            match voice {
-                Some(v) => inst.voice_start(off, sent, vel, start, levels, v),
-                None => inst.note_start(off, sent, vel, start, levels),
-            }
-            fines.colored.retain(|&(k,c,_,_,_)| k != key || c != levels.color);
->>>>>>> ml-new
             let k = key & 127;
             (fines.fine[usize::from(k)], fines.glide[usize::from(k)], fines.sent[usize::from(k)]) = (fine, 0.0, sent);
             fines.keys |= 1 << k;
@@ -7177,7 +7183,7 @@ fn lock_busy<'a, T: ?Sized>(m: &'a Mutex<T>, until: &mut Option<Instant>, wait: 
         // Yielding a realtime thread can immediately schedule it again, starving
         // the lower-priority editor that owns this lock. Actually suspend the
         // worker for a short bounded interval while keeping the existing deadline.
-        std::thread::sleep((*until.as_ref().unwrap() - now).min(Duration::from_micros(50)));
+        std::thread::sleep((*until.as_ref().unwrap() - now).min(BUSY_RETRY));
     }
 }
 
@@ -7462,30 +7468,28 @@ fn swing_share(project: &Project, channel: u16) -> u16 {
 /// keeps what `Engine::set_swing` needs to move it again ([`Swung`]); its repeats keep their number.
 fn push_note(out: &mut Vec<Sched>, start: i64, n: &os_model::Note, project: &Project, swing: bool, cap: Option<u64>) {
     let ppq = project.ppq.max(1);
-<<<<<<< HEAD
+    let step = (u32::from(ppq) / 4).max(1);
     let share = swing_share(project, n.channel);
     let delay = if swing { swing_delay(n.position, ppq, project.swing.unwrap_or(0), share) } else { 0 };
-||||||| 1e1823b5
-    let delay = if swing { swing_delay(n.position, ppq, project.swing.unwrap_or(0), swing_share(project, n.channel)) } else { 0 };
-=======
-    let step = (u32::from(ppq) / 4).max(1);
-    let mut delay = if swing { swing_delay(n.position, ppq, project.swing.unwrap_or(0), swing_share(project, n.channel)) } else { 0 };
-    let mut gate = None;
+    // A step's own shift and gate, the channel's settings (notes with a length keep theirs).
+    let (mut shift, mut gate) = (0, None);
     if n.length == 0 && !n.slide() && let Some(ch) = project.channels.get(usize::from(n.channel)) {
         if swing {
-            delay += (ch.misc.shift.clamp(0.0, 1.0) * step.saturating_sub(1) as f32).round() as u32;
+            shift = (ch.misc.shift.clamp(0.0, 1.0) * step.saturating_sub(1) as f32).round() as u32;
         }
         if ch.misc.gate < 1.0 {
             gate = Some((ch.misc.gate.max(0.0) * 2.0 * project.beat_ticks() as f32).round().max(1.0) as u64);
         }
     }
->>>>>>> ml-new
-    let first = start + i64::from(n.position) + i64::from(delay);
+    let first = start + i64::from(n.position) + i64::from(delay) + i64::from(shift);
     if first < 0 {
         return;
     }
-<<<<<<< HEAD
     let mut first = Sched::note(first as u64, n);
+    if let Some(len) = gate {
+        first.len = len;
+        first.step_gate = true;
+    }
     // Truncate swing notes: a swung note with a length keeps its end (spec: audio/swing.md, Lemon Studio's rule).
     let keep_end = n.length > 0 && project.channels.get(usize::from(n.channel)).is_some_and(|c| c.misc.truncate_swing);
     if delay > 0 && keep_end {
@@ -7499,23 +7503,15 @@ fn push_note(out: &mut Vec<Sched>, start: i64, n: &os_model::Note, project: &Pro
             position: n.position,
             share,
             delay,
-            len: u64::from(n.length).saturating_sub(off),
+            len: gate.unwrap_or(u64::from(n.length).saturating_sub(off)),
             keep_end,
             cap,
+            start: 0,
+            rate: 1.0,
+            offset: 0,
         })
     };
-    let span = if n.length > 0 { first.len } else { u64::from(ppq / 4).max(1) };
-||||||| 1e1823b5
-    let first = Sched::note(first as u64, n);
-    let span = if n.length > 0 { u64::from(n.length) } else { u64::from(ppq / 4).max(1) };
-=======
-    let mut first = Sched::note(first as u64, n);
-    if let Some(len) = gate {
-        first.len = len;
-        first.step_gate = true;
-    }
-    let span = if n.length > 0 { u64::from(n.length) } else { u64::from(step) };
->>>>>>> ml-new
+    let span = if n.length > 0 { first.len } else { u64::from(step) };
     let capped = |s: Sched| match cap {
         Some(c) if s.len > 0 => Sched { len: s.len.min(c.saturating_sub(s.tick)), ..s },
         _ => s,
@@ -7586,6 +7582,9 @@ fn push_pattern_note(out:&mut Vec<Sched>,play:PatternPlay,n:&os_model::Note,proj
         if tick<0||tick as u64>=play.starts_until {continue;}
         note.tick=tick as u64;
         note.pattern_clip = Some(play.clip);
+        if let Some(s) = &mut note.swing {
+            (s.start, s.rate, s.cap) = (play.origin + play.from as i64, play.rate, cap);
+        }
         note.expression_len=(note.expression_len as f64/play.rate).round() as u64;
         if note.len>0 {note.len=(note.len as f64/play.rate).round().max(1.) as u64;}
         if let Some(cap)=cap {if note.len>0 {note.len=note.len.min(cap.saturating_sub(note.tick));}}
@@ -13227,30 +13226,6 @@ mod tests {
         assert_ne!(out,input);assert!(e.tracks[1].strip.settings()[7]>0.9);
     }
 
-<<<<<<< HEAD
-||||||| 1e1823b5
-    #[test]
-    fn native_strip_precedes_slots_and_ignores_fx_bypass() {
-        struct Observe(Arc<Mutex<Vec<f32>>>);
-        impl crate::instrument::HostedEffect for Observe {fn process_fx(&mut self,_:u32,l:&mut[f32],r:&mut[f32]) {let mut v=self.0.lock().unwrap();*v=l.iter().zip(r.iter()).flat_map(|(&a,&b)|[a,b]).collect();}}
-        let mut p=song(vec![],vec![]);p.mixer=(0..2).map(os_model::MixerTrack::new).collect();
-        p.mixer[1].strip=[40000,25000,15000,10000,20000,1,2];
-        let input:Vec<f32>=(0..1024).flat_map(|i|{let v=0.4*(i as f32*0.1).sin();[v,v]}).collect();
-        let mut expected=input.clone();let mut c=os_dsp::channel_strip::ChannelStrip::new(p.mixer[1].strip,48000).with_deess(p.mixer[1].deess_amount());
-        c.low_cut(&mut expected);c.gate(&mut expected);c.pre(&mut expected);c.tame(&mut expected);c.compress(&mut expected);c.deess(&mut expected);
-        let mut outputs=Vec::new();
-        for mode in 0..4 {
-            p.mixer[1].strip_bypassed=mode==3;
-            let mut lib=SampleLibrary::new(None);let mut e=Engine::new(&p,&mut lib,48000,PlayMode::Song);e.set_multicore(false);
-            let seen=Arc::new(Mutex::new(Vec::new()));e.set_effect(1,0,Arc::new(Mutex::new(Observe(seen.clone()))));
-            if mode==1 {e.tracks[1].slots_enabled=false;}if mode==2 {e.insert_fx=false;e.master_fx=false;}
-            e.bus[0]=vec![0.;input.len()];e.bus[1]=input.clone();let song=e.transport_at(0);e.mix(1024,&song);
-            if mode==3 {assert_eq!(*seen.lock().unwrap(),input,"knobs bypass leaves plugin processing enabled");}else if mode==0 {assert_eq!(*seen.lock().unwrap(),expected,"slot receives complete strip output");}else{assert!(seen.lock().unwrap().is_empty());}
-            outputs.push(e.bus[0].clone());
-        }
-        assert_eq!(outputs[0],outputs[1]);assert_eq!(outputs[0],outputs[2]);assert!(outputs[0].iter().any(|v|v.abs()>0.01));
-    }
-=======
     #[test]
     fn full_mixer_vocal_profile_uses_shared_compression_in_the_strip() {
         let rate = 48000;
@@ -13302,7 +13277,6 @@ mod tests {
         }
         assert_eq!(outputs[0],outputs[1]);assert_eq!(outputs[0],outputs[2]);assert!(outputs[0].iter().any(|v|v.abs()>0.01));
     }
->>>>>>> ml-new
 
     #[test]
     fn multicore_matches_serial_routing_bypass_and_sidechain() {

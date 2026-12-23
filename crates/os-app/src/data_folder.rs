@@ -326,13 +326,7 @@ impl App {
                         self.copy_used_samples();
                     }
                     let name = crate::backup::project_name(self.state.path.as_deref());
-<<<<<<< HEAD
                     self.save_to(dir.join(format!("{name}.{}", crate::project_files::EXT)));
-||||||| 1e1823b5
-                    self.save_to(dir.join(format!("{name}.lmn")));
-=======
-                    self.save_to(dir.join(format!("{name}.{ext}", ext = crate::project_files::NATIVE_EXTENSION)));
->>>>>>> ml-new
                     reread(&self.state);
                 }
             }
@@ -366,13 +360,7 @@ impl App {
             Some((old, new)) => file.strip_prefix(old).map_or_else(|_| file.clone(), |rel| new.join(rel)),
             None => file.clone(),
         };
-<<<<<<< HEAD
         let target = file_after.with_file_name(format!("{}.{}", name.trim(), file.extension().map_or_else(|| crate::project_files::EXT.to_string(), |e| e.to_string_lossy().into_owned())));
-||||||| 1e1823b5
-        let target = file_after.with_file_name(format!("{}.{}",name.trim(),file_after.extension().unwrap_or_else(||std::ffi::OsStr::new("lmn")).to_string_lossy()));
-=======
-        let target = file_after.with_file_name(format!("{}.{}",name.trim(),file_after.extension().unwrap_or_else(||std::ffi::OsStr::new(crate::project_files::NATIVE_EXTENSION)).to_string_lossy()));
->>>>>>> ml-new
         // Both names are checked before anything is renamed (the file's new name where the file is now).
         if let Some((_, new)) = folder_move.as_ref().filter(|(_, new)| new.exists()) {
             return self.rename_refused(new);

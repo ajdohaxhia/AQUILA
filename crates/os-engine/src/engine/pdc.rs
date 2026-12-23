@@ -553,22 +553,14 @@ impl Engine {
         }
         self.pdc.reach = (0..n).map(|t| l.leaving[t].max(l.arriving[t]) + l.extra[t]).max().unwrap_or(0).max(0) as u64;
         if self.pdc.fresh {
-<<<<<<< HEAD
             // The head of the stream: the export starts this many samples in; so does live playback. Each track's output
             // for Split mixer tracks skips its own lateness, so it lines up with the song (a Lemon Studio choice).
-            (self.pdc.lag, self.pdc.head) = (l.start, if self.pdc.follows { 0 } else { l.start });
-||||||| 1e1823b5
-            // The head of the stream: the export starts this many samples in; so does live playback. Each track's output
-            // for Split mixer tracks skips its own lateness, so it lines up with the song (a Lemon Studio choice).
-            (self.pdc.lag, self.pdc.head) = (l.start, l.start);
-=======
-            // Buffered playback and export can render past the delay before
-            // delivering the first frame. The device callback has only one
-            // period of input, so it plays the delay lines from their start.
+            // Buffered playback and export can render past the delay before delivering the first frame. The device
+            // callback has only one period of input, so it plays the delay lines from their start; so does an engine
+            // that follows another one's tails (`Engine::carry_on`).
             self.pdc.lag = l.start;
-            self.pdc.head = if self.device_callback_mix { 0 } else { l.start };
+            self.pdc.head = if self.device_callback_mix || self.pdc.follows { 0 } else { l.start };
             if let Some(input) = &mut self.mixer_input { input.prime_latency(l.start); }
->>>>>>> ml-new
             self.pdc.cap_skip = l.leaving.iter().map(|&v| (v.max(0) as u64).min(l.start)).collect();
             if self.capture_master_input {
                 if let (Some(skip), Some(&input)) = (self.pdc.cap_skip.first_mut(), l.arriving.first()) {

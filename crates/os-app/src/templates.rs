@@ -122,20 +122,9 @@ impl Category {
 /// Template `name`'s file in category `cat`: `<name>.lemon`, else an existing `<name>.flp` (spec: flp/lemon-format.md
 /// "Templates").
 pub(crate) fn file_in(root: &Path, cat: &str, name: &str) -> PathBuf {
-<<<<<<< HEAD
-    let dir = root.join(cat).join(name);
-    let lemon = dir.join(format!("{name}.{}", crate::project_files::EXT));
-    let flp = dir.join(format!("{name}.flp"));
-    if !lemon.is_file() && flp.is_file() { flp } else { lemon }
-||||||| 1e1823b5
-    let native=root.join(cat).join(name).join(format!("{name}.lmn"));
-    let legacy=native.with_extension("flp");
-    if native.exists() || !legacy.exists() {native} else {legacy}
-=======
-    use crate::project_files::{existing_project_path, NATIVE_EXTENSION};
-    let native = root.join(cat).join(name).join(format!("{name}.{NATIVE_EXTENSION}"));
+    use crate::project_files::{existing_project_path, EXT};
+    let native = root.join(cat).join(name).join(format!("{name}.{EXT}"));
     existing_project_path(&native).unwrap_or(native)
->>>>>>> ml-new
 }
 
 /// The folders in `dir`, by name, sorted without regard to case.
@@ -147,13 +136,7 @@ fn folders(dir: &Path) -> Vec<String> {
     v
 }
 
-<<<<<<< HEAD
-/// The templates in `root`: its category folders with the template folders that hold their `<name>.lemon` or `.flp`. Categories
-||||||| 1e1823b5
-/// The templates in `root`: its category folders with the template folders that hold their `<name>.flp`. Categories
-=======
 /// The templates in `root`: its category folders with the template folders that hold a matching project file. Categories
->>>>>>> ml-new
 /// without one are left out.
 pub fn scan(root: &Path) -> Vec<Category> {
     let has_factory = factory_contents(&file_in(root, FACTORY_CATEGORY, FACTORY_NAME));

@@ -80,7 +80,7 @@ impl<V: Voice> Default for Effect<V> {
 impl<V: Voice> Plugin for Effect<V> {
     const NAME: &'static str = V::SPEC.name;
     const VENDOR: &'static str = "ML Studio";
-    const URL: &'static str = "https://michaellanemusic.de/ml-studio/";
+    const URL: &'static str = "";
     const EMAIL: &'static str = "";
     const VERSION: &'static str = env!("CARGO_PKG_VERSION");
     const AUDIO_IO_LAYOUTS: &'static [AudioIOLayout] = &[

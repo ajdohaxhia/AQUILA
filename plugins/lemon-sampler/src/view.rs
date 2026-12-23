@@ -582,9 +582,20 @@ fn list(ui: &mut Ui, id: &str, x0: f32, x1: f32, y0: f32, y1: f32) {
     let target = Target::List(id.into());
     let st = ui.state(r, &target);
     let s = ui.m.text(id);
-<<<<<<< HEAD
     let f = list_font(ui.c, &s, r.w);
-    if f == LABEL {
+    if ui.c.aero_editor() {
+        os_ui::aero::button(ui.c, r, st);
+        let font = ui.c.fit_font(Font::new(11), &s, r.w - 23.);
+        let lh = ui.c.line_height(font);
+        ui.c.text_clip(font, r.x + 6., (r.cy() - lh / 2.).round(), r.w - 23., os_theme::fl_aero::INK, &s);
+        kit::chevron(ui.c, r.right() - 9., r.cy(), 3., kit::Dir::Down, os_theme::fl_aero::INK);
+    } else if light(ui.t) {
+        ui.c.fill_rrect(r, 3., if st.hover { ui.t.button_hi } else { ui.t.sunken });
+        ui.c.stroke_rrect(r, 3., 1., ui.t.toolbar_line);
+        let lh = ui.c.line_height(f);
+        ui.c.text_clip(f, r.x + 6., (r.cy() - lh / 2.).round(), r.w - 23., ui.t.text, &s);
+        kit::chevron(ui.c, r.right() - 9., r.cy(), 3., kit::Dir::Down, ui.t.text);
+    } else if f == LABEL {
         inst::list_box(ui.c, ui.t, r, &s, st);
     } else {
         // The declicking modes "… (tail continues)" are wider than the kit gives a list box's text (the box less 24
@@ -594,23 +605,6 @@ fn list(ui: &mut Ui, id: &str, x0: f32, x1: f32, y0: f32, y1: f32) {
         let col = if st.disabled { plug::FAINT } else if st.hover { Color::rgb(0xffffff) } else { brand::TEXT };
         ui.c.text(f, r.x + 7.0, (r.cy() - lh / 2.0).round(), col, &s);
     }
-||||||| 1e1823b5
-    inst::list_box(ui.c, ui.t, r, &s, st);
-=======
-    if ui.c.aero_editor() {
-        os_ui::aero::button(ui.c, r, st);
-        let font = ui.c.fit_font(Font::new(11), &s, r.w - 23.);
-        let lh = ui.c.line_height(font);
-        ui.c.text_clip(font, r.x + 6., (r.cy() - lh / 2.).round(), r.w - 23., os_theme::fl_aero::INK, &s);
-        kit::chevron(ui.c, r.right() - 9., r.cy(), 3., kit::Dir::Down, os_theme::fl_aero::INK);
-    } else if light(ui.t) {
-        ui.c.fill_rrect(r,3.,if st.hover{ui.t.button_hi}else{ui.t.sunken});
-        ui.c.stroke_rrect(r,3.,1.,ui.t.toolbar_line);
-        let lh=ui.c.line_height(LABEL);
-        ui.c.text_clip(LABEL,r.x+6.,(r.cy()-lh/2.).round(),r.w-23.,ui.t.text,&s);
-        kit::chevron(ui.c,r.right()-9.,r.cy(),3.,kit::Dir::Down,ui.t.text);
-    } else {inst::list_box(ui.c, ui.t, r, &s, st);}
->>>>>>> ml-new
     ui.hit(r, target);
 }
 

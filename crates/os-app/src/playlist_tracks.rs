@@ -310,7 +310,7 @@ pub(crate) fn insert_with_pattern(app: &mut App, index: usize, row: u16) -> Opti
         track.mode = os_model::PlaylistTrackMode::Instrument;
         s.playlist.track = row;
     }
-    s.history.end_sequence_named(previous, "Add Playlist instrument");
+    crate::history::end_sequence(s, previous, "Add Playlist instrument");
     message
 }
 
