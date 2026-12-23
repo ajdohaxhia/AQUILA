@@ -316,7 +316,7 @@ impl App {
                 self.show_msg(m.labelled(&CHANGED_LABELS));
             }
             (DThen::Picked, _) => {}
-            // Save to the folder: the project goes to `<folder>/<name>.mls`, its samples to `<folder>/Samples` while Copy
+            // Save to the folder: the project goes to `<folder>/<name>.lmn`, its samples to `<folder>/Samples` while Copy
             // is ticked; the old folder and file stay. Don't save to the folder: the folder only (AQUILA rule).
             (DThen::Changed(dir), _) => {
                 self.set_data_folder(&dir);
@@ -725,9 +725,9 @@ mod tests {
         crate::dialog::fake::answer(Some(other.clone()));
         app.data_folder_pick();
         app.dialog_click(crate::dialog::DHit::Button(0));
-        assert_eq!(app.state.path, Some(other.join("song.mls")));
+        assert_eq!(app.state.path, Some(other.join("song.lmn")));
         assert!(!app.unsaved());
-        let opened = App::new(Some(other.join("song.mls")));
+        let opened = App::new(Some(other.join("song.lmn")));
         assert_eq!(opened.state.project.data_folder, Some(DataFolder { choice: DataFolder::SPECIFIED, folder: folder_text(&other) }));
         let copy = other.join(SAMPLES_DIR).join("kick.wav");
         assert_eq!(opened.state.project.channels[0].sample_path.as_deref(), Some(copy.to_string_lossy().as_ref()));

@@ -149,11 +149,11 @@ impl Plugin for LemonReverb {
         self.params.clone()
     }
 
-    #[cfg(feature = "editor")]
     fn filter_state(state: &mut PluginState) {
         hall_params::migrate(state);
     }
 
+    #[cfg(feature = "editor")]
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
         Some(Box::new(editor::ReverbEditor::new(self.params.clone(), self.shared.clone())))
     }

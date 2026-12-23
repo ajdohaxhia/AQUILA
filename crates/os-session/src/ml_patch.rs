@@ -14,6 +14,8 @@ use std::{
 };
 pub const ID: &str = "ml.patch";
 pub const NAME: &str = "ML Patch";
+/// The setting that offers ML Patch in the plugin menus.
+pub const VISIBILITY: &str = "visible_ml-patch";
 const BLOCK: usize = 1024;
 const MAX_NODES: usize = 32;
 const MAX_EDGES: usize = 96;

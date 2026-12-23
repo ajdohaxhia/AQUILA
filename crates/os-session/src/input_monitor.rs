@@ -39,10 +39,13 @@ impl Read {
         self.last=out;out
     }
 }
-#[cfg(test)]
-pub(crate) static LAST_TRIM: AtomicU64 = AtomicU64::new(0);
-#[cfg(test)]
-pub(crate) static LAST_SHORTAGE: AtomicU64 = AtomicU64::new(0);
+/// What the last interruption was made of, for the timing tests: (frames waiting, frames kept) and (frames there,
+/// frames needed), packed into the high and low half.
+#[cfg(any(test, feature = "test-util"))]
+pub static LAST_TRIM: AtomicU64 = AtomicU64::new(0);
+#[cfg(any(test, feature = "test-util"))]
+pub static LAST_SHORTAGE: AtomicU64 = AtomicU64::new(0);
+
 pub struct Monitor {
     pub audible: AtomicBool,
     on: AtomicBool,
@@ -77,7 +80,8 @@ impl Monitor {
     pub fn on(&self) -> bool {
         self.on.load(Ordering::Acquire)
     }
-    pub(crate) fn full_duplex_asio(&self) -> bool {
+    /// The driver hands over input and output in one callback.
+    pub fn full_duplex_asio(&self) -> bool {
         self.on() && self.asio.load(Ordering::Relaxed)
     }
 
@@ -111,16 +115,16 @@ impl Monitor {
         });
     }
     #[cfg(any(test, feature = "test-util"))]
-    pub fn render(&self, output_rate: u32, tracks: &mut [Vec<f32>]) { self.render_owned(output_rate,tracks,0); }
+    pub fn render(&self, output_rate: u32, tracks: &mut [Vec<f32>]) { self.render_primed(output_rate, tracks, 0, 0); }
     /// `render` as the transport calls it, for the suites of a crate built on this one.
     #[cfg(any(test, feature = "test-util"))]
-    pub fn render_owned_for_tests(&self, output_rate: u32, tracks: &mut [Vec<f32>], owner: u64) { self.render_owned(output_rate,tracks,owner); }
-    #[cfg(test)]
-    fn render_owned(&self, rate: u32, tracks: &mut [Vec<f32>], owner: u64) {
-        self.render_primed(rate, tracks, owner, 0);
+    pub fn render_owned_for_tests(&self, output_rate: u32, tracks: &mut [Vec<f32>], owner: u64) {
+        self.render_primed(output_rate, tracks, owner, 0);
     }
 
-    fn render_primed(&self, output_rate: u32, tracks: &mut [Vec<f32>], owner: u64, remaining: usize) {
+    /// Adds the input to its track's bus for reader `owner`, which still renders `remaining` frames (this block among
+    /// them) before its first one plays: input for all of them stays queued.
+    pub fn render_primed(&self, output_rate: u32, tracks: &mut [Vec<f32>], owner: u64, remaining: usize) {
         if !self.on() {
             return;
         }
@@ -171,7 +175,7 @@ impl Monitor {
         if self.ring.waiting_frames() > trim_at {
             if r.heard && !handover {
                 self.dropouts.fetch_add(1, Ordering::Relaxed);
-                #[cfg(test)]
+                #[cfg(any(test, feature = "test-util"))]
                 LAST_TRIM.store(((self.ring.waiting_frames() as u64) << 32) | max as u64, Ordering::Relaxed);
             }
             self.ring.keep_latest_frames(max);
@@ -198,7 +202,7 @@ impl Monitor {
             // Count the start of an interruption, not every silent render tick.
             if r.heard && !r.starved && !handover {
                 self.dropouts.fetch_add(1, Ordering::Relaxed);
-                #[cfg(test)]
+                #[cfg(any(test, feature = "test-util"))]
                 LAST_SHORTAGE.store(((available as u64) << 32) | (required + reserve.max(prime_reserve)) as u64, Ordering::Relaxed);
             }
             for f in out.chunks_exact_mut(2) {
@@ -246,10 +250,11 @@ impl Monitor {
 pub static EXTRA_MONITORS: [OnceLock<Monitor>; 63] = [const { OnceLock::new() }; 63];
 // Slots are initialized in order when additional inputs are armed. The common
 // one-input case should not scan 63 unused slots for every mixer strip and block.
-fn extra_monitors() -> impl Iterator<Item = &'static Monitor> {
+pub fn extra_monitors() -> impl Iterator<Item = &'static Monitor> {
     EXTRA_MONITORS.iter().map_while(OnceLock::get)
 }
-pub(crate) fn any_active() -> bool {
+/// Whether any input is monitored.
+pub fn any_active() -> bool {
     monitor().on() || extra_monitors().any(Monitor::on)
 }
 pub fn stop_all() {
@@ -264,6 +269,8 @@ pub fn audible(track:usize)->bool {
     std::iter::once(monitor()).chain(extra_monitors())
         .find(|m|m.on() && m.track.load(Ordering::Relaxed) as usize==track).is_none_or(|m|m.audible.load(Ordering::Relaxed))
 }
+/// Adds every monitored input to its track's bus. `prime_remaining` counts down the frames reader `owner` still renders
+/// before its first one plays (0 for one that plays already).
 pub fn render_all(rate: u32, tracks: &mut [Vec<f32>], owner: u64, prime_remaining: &mut usize) {
     for m in std::iter::once(monitor()).chain(extra_monitors()) {
         m.render_primed(rate, tracks, owner, *prime_remaining);
@@ -274,7 +281,7 @@ pub fn render_all(rate: u32, tracks: &mut [Vec<f32>], owner: u64, prime_remainin
 
 /// Keep the packet just published by the driver. This runs once per callback,
 /// before the Mixer reads it in potentially several sequencer-tick slices.
-pub(crate) fn begin_asio_callback(owner: u64, frames: usize, rate: u32) {
+pub fn begin_asio_callback(owner: u64, frames: usize, rate: u32) {
     for m in std::iter::once(monitor()).chain(extra_monitors()) {
         if !m.full_duplex_asio() || m.rate.load(Ordering::Relaxed) != rate {
             continue;

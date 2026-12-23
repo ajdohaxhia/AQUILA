@@ -277,9 +277,10 @@ pub fn open_headless(ses: &mut Session, path: &Path) -> Result<String, String> {
     Ok(format!("Opened {}{}", path.display(), patchers.map_or(String::new(), |m| format!(". {m}"))))
 }
 
-/// The plugins the program offers without an interface: the built-in ones and those the last scan found.
-pub fn last_scan() -> crate::plugins::Plugins {
-    let mut p = crate::plugins::Plugins::builtins();
+/// The plugins the program offers without an interface: the built-in ones and those the last scan found. `settings` are
+/// the session's.
+pub fn last_scan(settings: crate::settings_file::SettingsStore) -> crate::plugins::Plugins {
+    let mut p = crate::plugins::Plugins::builtins_for(settings);
     if let Some(cache) = crate::plugin_db::Cache::load() {
         p.merge(&cache);
     }

@@ -3089,7 +3089,7 @@ impl Project {
     /// The automation targets follow mixer places that moved ([`target::moved`]: `track` and `slot` give a place's new
     /// one, `None` for one that went): the automation clips', recorded pattern events', initial values' and controller
     /// links', and a controller's own place in a slot. A target whose place went goes (its clip stays), and so does a
-    /// controller link whose controller went.
+    /// controller link whose controller went. An effect's MIDI links and modulation go with its slot too.
     pub fn follow_mixer_places(&mut self, track: &dyn Fn(u16) -> Option<u16>, slot: &dyn Fn(u16, u8) -> Option<(u16, u8)>) {
         let moved = |t: &mut u32| target::moved(*t, track, slot).map(|n| *t = n).is_some();
         for a in &mut self.automations {
@@ -3099,6 +3099,12 @@ impl Project {
             p.controls.retain_mut(|c| moved(&mut c.kind));
         }
         self.init_controls.retain_mut(|c| moved(&mut c.target));
+        let owner = |o| match o {
+            modulation::Owner::Effect(t, k) => slot(t, k).map(|(t, k)| modulation::Owner::Effect(t, k)),
+            o => Some(o),
+        };
+        midi_patch::remap(&mut self.midi_links, owner);
+        self.plugin_modulation.retain_mut(|p| owner(p.owner).map(|o| p.owner = o).is_some());
         self.controller_links.retain_mut(|l| {
             let mut t = l.target();
             if !moved(&mut t) {

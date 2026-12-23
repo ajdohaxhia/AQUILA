@@ -350,7 +350,7 @@ pub(crate) fn delete_selection(app: &mut App, sources: &[ClipSource]) {
         crate::patterns::delete_picker_patterns(s, &patterns);
     }
     if !rows.is_empty() {
-        crate::rack::delete_rows(app, &rows);
+        crate::rack::delete_step(app, &rows);
     }
     let s = &mut app.state;
     crate::history::end_sequence(s, previous, "Delete selected clips");

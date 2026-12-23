@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Instrument pictures shared by Channel Rack and Mixer. Selection is project data; visibility is profile data.
-use crate::{app::State, playlist::{Cmd, Mark, PItem}};
+use crate::{app::State, control::Region, icons::Icon, playlist::{self, Cmd, IconOwner, Mark, PItem}};
 use os_ui::{Canvas, Color, Rect};
 pub const VISIBILITY: &str = "visible_channel-instrument-icons";
 use os_model::channel_icons::FIRST;
@@ -25,33 +25,65 @@ const ART: &[(&str,&str)] = &[
 const _:()=assert!(ART.len()==os_model::channel_icons::COUNT);
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum Target { Channel(usize), Mixer(u16) }
+/// The undo step of a changed icon.
+pub const CHANGE: &str = "Change channel icon";
+/// The icon number the project holds, a picture of this list or one read from an FLP.
 pub fn get(s:&State,target:Target)->Option<u16> {
- match target {Target::Channel(row)=>s.project.channels.get(row).and_then(|c|c.rack.icon),Target::Mixer(n)=>crate::mixer::track(s,n).and_then(|m|m.icon)}
+ match target {Target::Channel(row)=>s.project.channels.get(row).and_then(|c|u16::try_from(c.rack.icon).ok()).filter(|&id|id!=0),Target::Mixer(n)=>crate::mixer::track(s,n).and_then(|m|m.icon)}
 }
-pub fn put(s:&mut State,target:Target,icon:Option<u16>) {
- match target {Target::Channel(row)=>{if let Some(c)=s.project.channels.get_mut(row){c.rack.icon=icon;}},Target::Mixer(n)=>{if let Some(m)=crate::mixer::track_mut(s,n){m.icon=icon;}}}
+fn put(s:&mut State,target:Target,icon:Option<u16>) {
+ match target {Target::Channel(row)=>{if let Some(c)=s.project.channels.get_mut(row){c.rack.icon=icon.map_or(0,u32::from);}},Target::Mixer(n)=>{if let Some(m)=crate::mixer::track_mut(s,n){m.icon=icon;}}}
 }
+/// Takes the instrument picture off, an FLP's own number stays.
+pub fn drop_picture(s:&mut State,target:Target) {
+ if get(s,target).is_some_and(|id|index(id).is_some()) {put(s,target,None);}
+}
+fn owner(s:&State,target:Target)->Option<IconOwner> {
+ match target {Target::Channel(row)=>s.project.channels.get(row).map(|c|IconOwner::Channel(c.id.0)),Target::Mixer(n)=>Some(IconOwner::Track(n))}
+}
+/// Shows picture `icon` on `target` in place of the icon it had; `None` takes both off.
 pub fn set(s:&mut State,target:Target,icon:Option<u16>) {
  if icon.is_some_and(|id| index(id).is_none()) {return;}
  let track=match target {Target::Channel(row)=>s.project.channels.get(row).map(|c|c.mixer_track),Target::Mixer(n)=>crate::mixer::track(s,n).map(|m|m.index)};
  let Some(track)=track else{return};
  if crate::mixer::locked(s,track) {s.message=Some(crate::mixer::LOCK_MESSAGE.into());return;}
- let old=get(s,target);if old==icon{return;}
- crate::history::record(s,"Change channel icon",crate::history::Snap::InstrumentIcon(target,old));
- put(s,target,icon);
+ let region=match target {Target::Channel(row)=>Region::Channel(row),Target::Mixer(n)=>Region::Track(n)};
+ crate::control::edit(s,CHANGE,region,|s|{
+  if icon.is_some() {put(s,target,icon);}else{drop_picture(s,target);}
+  if let Some(owner)=owner(s,target) {playlist::put_icon(s,owner,None);}
+ });
 }
 fn index(id:u16)->Option<usize>{os_model::channel_icons::is_native(id).then(||usize::from(id-FIRST))}
-pub fn shown(id:Option<u16>)->Option<u16>{id.filter(|&id|index(id).is_some()&&crate::workspace_visibility::shown(VISIBILITY))}
-pub fn menu(s:&State,target:Target)->Option<PItem>{
+/// What a channel or mixer strip draws before its name.
+#[derive(Clone,Copy,Debug,PartialEq,Eq)]
+pub enum Shown { Picture(u16), Symbol(Icon) }
+pub fn shown(s:&State,target:Target)->Option<Shown> {
  if !crate::workspace_visibility::shown(VISIBILITY){return None;}
- let current=get(s,target);
- let mut items=vec![PItem::new("None",Cmd::InstrumentIcon(target,None)).mark(Mark::Radio(current.is_none()))];
+ get(s,target).filter(|&id|index(id).is_some()).map(Shown::Picture)
+  .or_else(||playlist::icon_of(&s.project,owner(s,target)?).map(Shown::Symbol))
+}
+/// Change icon... ▸: the instrument pictures, then the other symbols (`playlist::ICONS`).
+pub fn menu(s:&State,target:Target)->PItem{
+ let key=match target {Target::Channel(row)=>row,Target::Mixer(n)=>playlist::TRACK_ICON_KEY+usize::from(n)};
+ let mut symbols=playlist::icon_items(s,key);
+ if !crate::workspace_visibility::shown(VISIBILITY){return PItem::sub("Change icon...",symbols);}
+ let current=get(s,target).filter(|&id|index(id).is_some());
+ let none=symbols.remove(0);
+ let bare=current.is_none()&&none.mark==Mark::Check(true);
+ let mut items=vec![PItem::new("None",Cmd::InstrumentIcon(target,None)).mark(Mark::Radio(bare))];
  for (i,(label,_))in ART.iter().enumerate(){
   let id=FIRST+i as u16;
   let mut item=PItem::new(*label,Cmd::InstrumentIcon(target,Some(id))).mark(Mark::Radio(current==Some(id)));
   item.instrument_icon=Some(id);items.push(item);
  }
- Some(PItem::sub("Change icon",items))
+ // A symbol a picture stands for shows only while it is the one chosen.
+ symbols.retain(|i|i.mark==Mark::Check(true)||!ART.iter().any(|(label,_)|i.label==*label));
+ items.push(PItem::sep());
+ items.extend(symbols);
+ PItem::sub("Change icon...",items)
+}
+fn paint(c:&mut Canvas,icon:Shown,r:Rect,ink:Color){
+ match icon {Shown::Picture(id)=>draw(c,id,r,ink),Shown::Symbol(i)=>crate::icons::draw(c,i,r,ink)}
 }
 pub fn draw(c:&mut Canvas,id:u16,r:Rect,ink:Color){
  let Some(i)=index(id)else{return};
@@ -63,18 +95,18 @@ pub fn draw(c:&mut Canvas,id:u16,r:Rect,ink:Color){
  c.icon_stroke(&os_ui::tabler::TablerIcon{filled:false,d:paths[i].as_str()},r,ink,1.7);
 }
 pub fn label(c:&mut Canvas,s:&State,n:u16,r:Rect,ink:Color)->Rect {
- picture_label(c,crate::mixer::track(s,n).and_then(|m|m.icon),r,ink)
+ picture_label(c,shown(s,Target::Mixer(n)),r,ink)
 }
-pub fn picture_label(c:&mut Canvas,icon:Option<u16>,r:Rect,ink:Color)->Rect {
- let Some(id)=shown(icon)else{return r};
+pub fn picture_label(c:&mut Canvas,icon:Option<Shown>,r:Rect,ink:Color)->Rect {
+ let Some(icon)=icon else{return r};
  let size=r.h.min(18.).min(r.w/2.);if size<8.{return r;}
- draw(c,id,Rect::new(r.x,r.cy()-size/2.,size,size),ink);
+ paint(c,icon,Rect::new(r.x,r.cy()-size/2.,size,size),ink);
  Rect::new(r.x+size+3.,r.y,(r.w-size-3.).max(0.),r.h)
 }
 pub fn vertical_label(c:&mut Canvas,s:&State,n:u16,r:Rect,ink:Color)->Rect {
- let Some(id)=shown(crate::mixer::track(s,n).and_then(|m|m.icon))else{return r};
+ let Some(icon)=shown(s,Target::Mixer(n))else{return r};
  let size=18f32.min((r.w-2.).max(0.)).min((r.h-4.).max(0.));if size<8.{return r;}
- draw(c,id,Rect::new(r.cx()-size/2.,r.y,size,size),ink);
+ paint(c,icon,Rect::new(r.cx()-size/2.,r.y,size,size),ink);
  Rect::new(r.x,r.y+size+3.,r.w,(r.h-size-3.).max(0.))
 }
 
@@ -88,14 +120,15 @@ mod tests {
   let mut a=App::new(None);a.state.project=crate::app::test_project();a
  }
  fn submenu(items:&[PItem])->Option<&PItem>{
-  items.iter().find(|i|i.label=="Change icon").or_else(||items.iter().find_map(|i|submenu(&i.children)))
+  items.iter().find(|i|i.label=="Change icon...").or_else(||items.iter().find_map(|i|submenu(&i.children)))
  }
  #[test]
  fn channel_and_mixer_icon_menus_apply_clear_undo_and_preserve_project_data(){
   let mut a=app();let before=a.state.project.clone();
   let menu=crate::rack::channel_menu(&a.state,0,20.,20.);
   let pick=submenu(&menu.items).expect("Rack entry point");
-  assert_eq!(pick.children.len(),ART.len()+1);
+  let shared=playlist::ICONS.iter().filter(|(n,_)|ART.iter().any(|(a,_)|a==n)).count();
+  assert_eq!(pick.children.len(),1+ART.len()+1+playlist::ICONS.len()-shared,"None, the pictures, a line, the symbols no picture stands for");
   assert_eq!(pick.children[1].instrument_icon,Some(FIRST));
   crate::playlist::run(&mut a,pick.children[1].cmd.clone());
   assert_eq!(get(&a.state,Target::Channel(0)),Some(FIRST));
@@ -109,7 +142,7 @@ mod tests {
   let pick=submenu(&menu.items).expect("Mixer entry point");
   crate::playlist::run(&mut a,pick.children[2].cmd.clone());
   assert_eq!(get(&a.state,Target::Mixer(1)),Some(FIRST+1));
-  let mut expected=before.clone();expected.channels[0].rack.icon=Some(FIRST);expected.mixer[1].icon=Some(FIRST+1);
+  let mut expected=before.clone();expected.channels[0].rack.icon=u32::from(FIRST);expected.mixer[1].icon=Some(FIRST+1);
   assert_eq!(a.state.project,expected,"icons cannot change notes, routing, state or sound settings");
   set(&mut a.state,Target::Mixer(1),None);
   assert_eq!(get(&a.state,Target::Mixer(1)),None);
@@ -140,8 +173,26 @@ mod tests {
   crate::rack::move_selected(&mut a,-1);
   assert_eq!(get(&a.state,Target::Channel(cloned-1)),Some(FIRST));
   let project=a.state.project.clone();crate::workspace_visibility::toggle(VISIBILITY);
-  assert!(shown(Some(FIRST)).is_none());assert!(menu(&a.state,Target::Mixer(1)).is_none());assert_eq!(a.state.project,project);
-  crate::workspace_visibility::toggle(VISIBILITY);assert_eq!(shown(Some(FIRST)),Some(FIRST));assert_eq!(a.state.project,project);
+  assert!(shown(&a.state,Target::Mixer(1)).is_none());assert_eq!(menu(&a.state,Target::Mixer(1)).children.len(),1+playlist::ICONS.len());assert_eq!(a.state.project,project);
+  crate::workspace_visibility::toggle(VISIBILITY);assert_eq!(shown(&a.state,Target::Mixer(1)),Some(Shown::Picture(FIRST+1)));assert_eq!(a.state.project,project);
+ }
+ /// A channel shows one icon: a picture takes the symbol's place and the other way round, each one undo step.
+ #[test]
+ fn a_picture_and_a_symbol_take_each_others_place(){
+  let mut a=app();{let s=&mut a.state.session;s.control.settle(&mut s.project);}
+  let star=playlist::ICONS.iter().position(|(n,_)|*n=="Star").unwrap();
+  for (target,key) in [(Target::Channel(0),0),(Target::Mixer(1),playlist::TRACK_ICON_KEY+1)] {
+   set(&mut a.state,target,Some(FIRST));
+   assert_eq!(shown(&a.state,target),Some(Shown::Picture(FIRST)));
+   playlist::run(&mut a,Cmd::SetIcon(key,Some(star)));
+   assert_eq!((get(&a.state,target),shown(&a.state,target)),(None,Some(Shown::Symbol(Icon::Star))));
+   set(&mut a.state,target,Some(FIRST+1));
+   assert_eq!((playlist::window_icon(&a.state.project,key),shown(&a.state,target)),(None,Some(Shown::Picture(FIRST+1))));
+   assert_eq!(history::undo(&mut a.state),Some(CHANGE));
+   assert_eq!(shown(&a.state,target),Some(Shown::Symbol(Icon::Star)));
+   set(&mut a.state,target,None);
+   assert_eq!(shown(&a.state,target),None);
+  }
  }
  #[test]
  fn instrument_artwork_and_label_geometry_work_at_multiple_scales(){
@@ -154,7 +205,7 @@ mod tests {
     assert!(c.pixmap.pixels().iter().zip(before).any(|(x,y)|*x!=y),"{} {scale}",ART[i].0);
    }
    let r=Rect::new(10.,10.,60.,20.);
-   let text=picture_label(&mut c,Some(FIRST),r,Color::rgb(0xe4e9ef));
+   let text=picture_label(&mut c,Some(Shown::Picture(FIRST)),r,Color::rgb(0xe4e9ef));
    assert!(text.x>r.x+18. && text.right()<=r.right()+0.01 && text.h==r.h);
    assert_eq!(label(&mut c,&a.state,1,r,Color::rgb(0xe4e9ef)),r);
   }

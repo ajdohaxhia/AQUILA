@@ -119,8 +119,8 @@ impl Category {
     }
 }
 
-/// Template `name`'s file in category `cat`: `<name>.lemon`, else an existing `<name>.flp` (spec: flp/lemon-format.md
-/// "Templates").
+/// Template `name`'s file in category `cat`: `<name>.lmn`, else an existing `<name>.lemon`, `<name>.mls` or
+/// `<name>.flp` (spec: flp/lemon-format.md "Templates").
 pub(crate) fn file_in(root: &Path, cat: &str, name: &str) -> PathBuf {
     use crate::project_files::{existing_project_path, EXT};
     let native = root.join(cat).join(name).join(format!("{name}.{EXT}"));
@@ -178,8 +178,7 @@ pub(crate) fn is_startup_template(pick: &str) -> bool {
 
 fn is_factory_template(path: &Path) -> bool {
     match path.file_stem().and_then(|name| name.to_str()) {
-        Some(FACTORY_NAME) => factory_contents(path),
-        Some("Lemon Starter" | "Learning Starter") => legacy_factory_contents(path),
+        Some(FACTORY_NAME | "Learning Starter") => legacy_factory_contents(path),
         _ => false,
     }
 }
@@ -308,7 +307,7 @@ impl App {
         }
         use crate::dialog::{Kind, spans};
         self.tell(Kind::Warning, "Project loading was interrupted", spans(&[
-            "ML Studio started with an empty project because the last project did not finish loading.\n\n",
+            "AQUILA started with an empty project because the last project did not finish loading.\n\n",
             "To try it again without external plug-ins, turn on Open projects with external plug-ins disabled in Settings > Plugins, then open the project or a backup.",
         ]));
         true

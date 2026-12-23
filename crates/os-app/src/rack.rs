@@ -1532,15 +1532,10 @@ pub fn clone_rows(app: &mut App, rows: &[usize]) {
     if rows.is_empty() {
         return;
     }
-<<<<<<< HEAD
-    // The clone and the instruments it copies are one step ("Clone channel").
-    crate::control::edit_app(app, "Clone channel", crate::control::command::Region::Project, |app| {
-||||||| 1e1823b5
-=======
     let owners=rows.iter().flat_map(|&r|os_model::instrument_stack(&app.state.project,r)).map(|r|os_model::modulation::Owner::Channel(app.state.project.channels[r].index));
     if !crate::plugin_modulation::copies_fit(&app.state.project,owners){app.state.message=Some(crate::plugin_modulation::CAPACITY_MESSAGE.into());return;}
-    let mut undo=crate::history::Rows::now(&app.state,false,Vec::new(),Vec::new());
->>>>>>> ml-new
+    // The clone and the instruments it copies are one step ("Clone channel").
+    crate::control::edit_app(app, "Clone channel", crate::control::command::Region::Project, |app| {
     let mut order = Vec::new();
     let mut sources = Vec::new();
     let mut roots=Vec::new();
@@ -1579,9 +1574,6 @@ pub fn clone_rows(app: &mut App, rows: &[usize]) {
         crate::plugin_modulation::clone_owner(&mut app.state.project,os_model::modulation::Owner::Channel(id),os_model::modulation::Owner::Channel(to as u16));
     }
     let states: Vec<_> = sources.iter().map(|&(row,src)| (row,app.plugin_copy(src))).collect();
-    undo.gone=order.iter().enumerate().filter_map(|(i,&r)|(r>=n).then_some(i)).collect();
-    undo.back=states.iter().filter_map(|(old,st)|Some((order.iter().position(|r|r==old)?,st.as_ref()?.0,st.as_ref()?.1.clone()))).collect();
-    crate::history::record(&mut app.state,"Clone channel",crate::history::Snap::Rows(Box::new(undo)));
     reorder(app, &order);
     let new_rows: Vec<usize> = order.iter().enumerate().filter(|(_, o)| roots.contains(o)).map(|(i, _)| i).collect();
     for (old, st) in states {
@@ -1911,16 +1903,6 @@ pub fn delete_step(app: &mut App, rows: &[usize]) {
 /// Delete rows now: the channels, their notes and clips go.
 pub fn delete_rows(app: &mut App, rows: &[usize]) {
     let n = app.state.project.channels.len();
-<<<<<<< HEAD
-    let order: Vec<usize> = (0..n).filter(|r| !rows.contains(r)).collect();
-    let first = rows.iter().copied().min().unwrap_or(0);
-||||||| 1e1823b5
-    let gone: Vec<usize> = rows.iter().copied().filter(|&r| r < n).collect();
-    let back = gone.iter().filter_map(|&r| app.plugin_copy(r).map(|(i, blob)| (r, i, blob))).collect();
-    crate::history::delete_channels(&mut app.state, gone, back);
-    let order: Vec<usize> = (0..n).filter(|r| !rows.contains(r)).collect();
-    let first = rows.iter().copied().min().unwrap_or(0);
-=======
     let mut gone: Vec<usize> = rows.iter().copied().filter(|&r| r < n).collect();
     gone.sort_unstable();
     gone.dedup();
@@ -1935,7 +1917,7 @@ pub fn delete_rows(app: &mut App, rows: &[usize]) {
     let count = gone.len();
     let first = gone[0];
     let order: Vec<_> = (0..n).filter(|r| gone.binary_search(r).is_err()).collect();
-    let back = gone.iter().filter_map(|&r| app.plugin_copy(r).map(|(i, blob)| (r, i, blob))).collect();
+    // The mixer inserts only these instruments used go with them (`delete_step` brings all of it back in one undo).
     let mut inserts = Vec::new();
     if app.audio_rec.is_none() && !app.state.rec.recording() && app.state.mixer.recording.live.is_empty() {
         for &row in &gone {
@@ -1946,17 +1928,6 @@ pub fn delete_rows(app: &mut App, rows: &[usize]) {
             }
         }
     }
-    if !inserts.is_empty() {
-        app.mixer_tick();
-        app.params_tick();
-        app.store_builtin_states();
-        if crate::project_plugins::store_hosted(&mut app.state.project, &app.plugins).is_err() {
-            inserts.clear();
-        }
-    }
-    let mixer = (!inserts.is_empty()).then(|| Box::new(crate::mixer::DeleteSnapshot::now(&app.state)));
-    crate::history::delete_channels_and_inserts(&mut app.state, gone, back, mixer);
->>>>>>> ml-new
     reorder(app, &order);
     if !inserts.is_empty() {
         let _ = crate::mixer::delete_instrument_inserts(app, inserts);
@@ -3097,13 +3068,7 @@ fn run_now(app: &mut App, c: RCmd) -> Option<String> {
             // Starts in the folder of the channel's sample, when it has one.
             let dir = app.state.project.channels.get(r).and_then(|c| c.sample_path.as_deref()).map(crate::plugins::resolve_sample).map(std::path::PathBuf::from);
             let dlg = crate::filedlg::FileDlg::new(crate::filedlg::Mode::Open, "Load sample", "audio", crate::dialog::Then::RackSample(r))
-<<<<<<< HEAD
-                .filter("Audio", &["wav", "mp3", "flac", "ogg", "aif", "aiff", "wv", "m4a", "rx2", "rex", "rcy"])
-||||||| 1e1823b5
-                .filter("Audio", &["wav", "mp3", "flac", "ogg", "aif", "aiff", "wv", "rx2", "rex", "rcy"])
-=======
                 .filter("Audio", crate::views::browser::file_filter::AUDIO_EXTENSIONS)
->>>>>>> ml-new
                 .start(dir.as_deref().and_then(std::path::Path::parent));
             app.file_dialog(dlg);
         }
@@ -3969,14 +3934,8 @@ fn loop_state(loops: &[(u16, u32)], off: Option<u32>) -> (BTreeSet<(u16, u32)>, 
 
 /// Writes the rack state into the project before a save (the inverse of [`from_model`]).
 pub fn to_model(s: &mut State) {
-<<<<<<< HEAD
     follow_pattern(s);
-    organize_clips(s);
-||||||| 1e1823b5
-    organize_clips(s);
-=======
     organize_channels(s);
->>>>>>> ml-new
     let rack = &s.rack;
     let p = &mut s.session.project;
     // Groups in file order: the user groups, with "Unsorted" where the file had it (else last, like FL's Alt+G).

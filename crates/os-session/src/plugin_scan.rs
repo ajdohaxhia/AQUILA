@@ -16,7 +16,7 @@ use os_host::Format;
 
 use crate::plugin_db::{self as db, Cache, Mode, Record, Scanned, Status};
 
-/// The scanner's command-line switch: `ml-studio --scan-plugin <format> <path>`.
+/// The scanner's command-line switch: `lemonstudio --scan-plugin <format> <path>`.
 pub const ARG: &str = "--scan-plugin";
 /// The scanner's one line on standard output starts with this.
 const TAG: &str = "OSSCAN ";
@@ -40,7 +40,7 @@ pub fn child_main(args: &[String]) -> ! {
     let format = args.first().and_then(|f| Format::parse(f));
     let path = args.get(1).map(PathBuf::from);
     let out = match (format, path) {
-        (Some(format), Some(path)) => match crate::plugins::open_library(&path, format) {
+        (Some(format), Some(path)) => match crate::plugins::load_file(&path, format) {
             Ok(lib) => {
                 let out = serde_json::json!({ "ok": true, "plugins": lib.plugins().iter().map(Record::of).collect::<Vec<_>>() });
                 // Dropping it would unload the plugin (on Windows), running the clean-up code this process skips.
@@ -112,6 +112,7 @@ pub fn scan_in_child(path: &Path, format: Format) -> Scanned {
     scan_with_program(&exe, path, format)
 }
 
+/// `scan_in_child` with program `exe` as the scanner.
 fn scan_with_program(exe: &Path, path: &Path, format: Format) -> Scanned {
     let mut cmd = std::process::Command::new(exe);
     cmd.arg(ARG).arg(format.as_str()).arg(path).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
@@ -282,23 +283,24 @@ mod tests {
         assert!(started.elapsed() > Duration::from_secs(30));
     }
 
-    /// Exercises discovery, isolated scanners, both cache replacements and the UI catalog.
+    /// Exercises discovery, isolated scanners, both cache replacements and the plugin lists.
     #[cfg(target_os = "macos")]
     #[test]
     #[ignore]
     fn mac_repeated_full_scans_refresh_the_installed_catalog() {
         let exe = PathBuf::from(std::env::var_os("ML_TEST_SCANNER").expect("production scanner"));
-        let mut app = App::new(None);
-        app.plugins = crate::plugins::Plugins::builtins();
+        let mut plugins = crate::plugins::Plugins::builtins();
+        let mut list: db::Db = db::Db::default();
         let dirs = db::search_dirs(&db::Prefs::default());
         for _ in 0..2 {
             let found = db::discover(&dirs, Vec::new());
             let scan = |path: &Path, format| scan_with_program(&exe, path, format);
-            let cache = db::sweep(&found, &app.state.plugdb.cache, Mode::All, false, WORKERS, &scan, &|_, _, _| {});
-            assert_eq!(cache.files.len(), found.len());
-            assert!(cache.files.iter().any(|f| f.status == Status::Ok && f.format == "vst3"));
-            eprintln!("Full scan: {} entries, {} errors", cache.files.len(), cache.files.iter().filter(|f| f.status.failed()).count());
-            app.apply_scan(cache);
+            list.cache = db::sweep(&found, &list.cache, Mode::All, false, WORKERS, &scan, &|_, _, _| {});
+            assert_eq!(list.cache.files.len(), found.len());
+            assert!(list.cache.files.iter().any(|f| f.status == Status::Ok && f.format == "vst3"));
+            eprintln!("Full scan: {} entries, {} errors", list.cache.files.len(), list.cache.files.iter().filter(|f| f.status.failed()).count());
+            plugins.merge(&list.cache);
+            list.rebuild(&plugins);
         }
     }
 

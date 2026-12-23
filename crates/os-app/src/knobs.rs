@@ -582,11 +582,6 @@ impl State {
 
     pub fn knob_hint(&self, id: KnobId) -> String {
         let text = self.knob_text(id);
-        if matches!(id, KnobId::MixSep(_) | KnobId::ChanVol(_) | KnobId::ChanPan(_) | KnobId::ChanPitch(_))
-            && let Some((label, value)) = text.split_once(": ")
-        {
-            return if id.mixer_control() { format!("{value}  |  {label} | Shift-drag: fine | Right-click: type value / reset") } else { format!("{value}  |  {label}") };
-        }
         if id.mixer_control() {format!("{text} | Shift-drag: fine | Right-click: type value / reset")} else {text}
     }
 }
@@ -607,7 +602,6 @@ impl crate::app::App {
                 if crate::mixer::locked(s, t) { return; }
                 let tracks = crate::mixer::fader_group(s, t).into_iter().map(|(n, _)| n).collect::<Vec<_>>();
                 let v = os_model::MixerTrack::new(t).volume.unwrap_or(0.8);
-<<<<<<< HEAD
                 // A reset changes every selected fader; retain each value in the same undo step.
                 let before: Vec<_> = tracks.iter().filter_map(|&n| {
                     let m = crate::mixer::track(s, n)?;
@@ -619,20 +613,9 @@ impl crate::app::App {
                 for &n in &tracks {
                     if let Some(m) = crate::mixer::track_mut(s, n) {
                         m.volume = Some(v);
-                    }
-                }
-                s.piano.dirty = true;
-||||||| 1e1823b5
-                for n in tracks{if let Some(m)=crate::mixer::track_mut(s,n){m.volume=Some(v);}}
-                s.piano.dirty=true;
-=======
-                for n in tracks {
-                    if let Some(track) = crate::mixer::track_mut(s, n) {
-                        track.volume = Some(v);
                         s.mixer.level_edits.insert(n);
                     }
                 }
->>>>>>> ml-new
                 self.hint = Cow::Owned(crate::mixer::level_text("Volume", v));
             }
             Control::ChanPitch(row) => {

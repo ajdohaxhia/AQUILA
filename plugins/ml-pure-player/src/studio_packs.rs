@@ -44,7 +44,11 @@ pub static PACKS: std::sync::LazyLock<Vec<Pack>> = std::sync::LazyLock::new(|| {
     });
     packs
 });
+/// The first pack of every archive that is installed or can be installed (`available`).
 pub fn archives() -> Vec<usize> {
+    all_archives().into_iter().filter(|&i| available(i)).collect()
+}
+fn all_archives() -> Vec<usize> {
     let mut seen = std::collections::BTreeSet::new();
     PACKS
         .iter()
@@ -342,7 +346,7 @@ mod tests {
         let mut failures = Vec::new();
         let only = std::env::var("ML_STUDIO_TEST_PACK_FILES").ok();
         let mut checked = 0;
-        for index in archives() {
+        for index in all_archives() {
             let pack = &PACKS[index];
             if only.as_ref().is_some_and(|names| !names.split(',').any(|name|name==pack.file)) { continue; }
             checked += 1;

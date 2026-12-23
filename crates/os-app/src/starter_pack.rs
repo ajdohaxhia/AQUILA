@@ -11,7 +11,7 @@ use crate::app::{Action, App, Ui};
 
 const NAME: &str = "AQUILA Starter Pack";
 const LEGACY_NAME: &str = "Lemon Studio Starter Pack";
-const VERSION_FILE: &str = "ML Studio pack version.txt";
+const VERSION_FILE: &str = "AQUILA pack version.txt";
 const LEGACY_VERSION_FILE: &str = "Lemon pack version.txt";
 
 /// Use one label for both folder names without changing stored sample paths.
@@ -71,7 +71,7 @@ fn fetch(agent: &ureq::Agent, s: &Sample, cache: &Path, base: u64) -> Result<Pat
     // Independent temp names permit two app processes to download without sharing unfinished writes.
     let temp=cache.join(format!("{}.part",unique()));
     let result=(|| {
-        let response=agent.get(&s.url).set("User-Agent","MLStudio-StarterPack/1").call().map_err(|_|"Could not download samples. Check your connection and click Download to retry.".to_string())?;
+        let response=agent.get(&s.url).set("User-Agent","AQUILA-StarterPack/1").call().map_err(|_|"Could not download samples. Check your connection and click Download to retry.".to_string())?;
         if response.status()!=200 {return Err("The sample server is unavailable. Please retry later.".into())}
         let mut out=fs::OpenOptions::new().write(true).create_new(true).open(&temp).map_err(|e|e.to_string())?;
         let mut last=u64::MAX;
@@ -110,7 +110,7 @@ fn install(root: &Path) -> Result<PathBuf,String> {
         return Err("A Starter Pack folder already exists. Keep or rename it before downloading again; your files were not changed.".into())
     }
     let cache=root.join("Sample Downloads").join("Starter Pack v1"); plain_dir(&cache)?;
-    let stage=samples.join(format!(".ml-starter-{}",unique()));
+    let stage=samples.join(format!(".aquila-starter-{}",unique()));
     fs::create_dir(&stage).map_err(|e|e.to_string())?;
     let result=(|| {
         let agent=ureq::AgentBuilder::new().redirects(0).timeout_connect(Duration::from_secs(15)).timeout_read(Duration::from_secs(15)).build();

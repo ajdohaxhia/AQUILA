@@ -255,35 +255,36 @@ pub fn fine_factor(id: &str) -> f32 {
     }
 }
 
-/// Envelope time knobs (the ones with the Set ▸ steps submenu).
-const LFO_BEAT_DENOMINATORS: [u8; 7] = [1, 2, 4, 8, 16, 32, 64];
+/// The note lengths of the "Beat division" menus: 1/n of a whole note.
+const BEAT_DENOMINATORS: [u8; 7] = [1, 2, 4, 8, 16, 32, 64];
 
-fn lfo_speed_for_division(denominator: u8) -> f32 {
-    // The synced LFO period covers 1/16 to 16 quarter-note beats across the knob.
-    1.0 - (64.0 / f32::from(denominator)).log2() / 8.0
+/// Knob position of a time knob (an envelope stage, an LFO's period) for a 1/`denominator` note while its times follow
+/// the tempo: they are kept at 120 BPM, two seconds to the whole note.
+fn division_norm(denominator: u8) -> f32 {
+    time_knob_norm(2.0 / f64::from(denominator))
 }
 
-fn envelope_stage(id: &str) -> Option<(&str, bool)> {
+/// The envelope a stage's time knob belongs to.
+fn envelope_stage(id: &str) -> Option<&str> {
     let (prefix, stage) = id.split_once('_')?;
-    if !view::ENV_PREFIX[1..].contains(&prefix) { return None; }
-    match stage {
-        "att" | "hold" | "delay" => Some((prefix, false)),
-        "dec" | "rel" => Some((prefix, true)),
-        _ => None,
-    }
+    (view::ENV_PREFIX[1..].contains(&prefix) && matches!(stage, "delay" | "att" | "hold" | "dec" | "rel")).then_some(prefix)
 }
 
+/// Envelope time knobs (the ones with the Set ▸ steps submenu).
 fn is_time_knob(id: &str) -> bool {
     id.starts_with("env") && ["_delay", "_att", "_hold", "_dec", "_rel", "_lfo_delay", "_lfo_att"].iter().any(|s| id.ends_with(s))
 }
 
-/// Knob position of an envelope time knob for `secs` seconds (inverse of the envelope time law).
-pub fn time_knob_norm(secs: f64, falling: bool) -> f32 {
-    let s = if falling { (secs - 0.009).max(0.0) } else { secs.max(0.0) };
-    let g100 = 2f64.powf(100.0 / 6553.6);
-    let g = s / 0.063922 + g100;
-    let field = 6553.6 * g.log2();
-    (field / 65536.0).clamp(0.0, 1.0) as f32
+/// Seconds of a time knob at position `norm`, at 120 BPM while its times follow the tempo (the law of
+/// `os_dsp::articulator::knob_ticks`, before it takes whole ticks).
+fn time_knob_secs(norm: f32) -> f64 {
+    let field = params::time_field(norm);
+    if field < 101 { 0.0 } else { 0.064 * ((f64::from(field) / 65536.0 * 1001f64.ln()).exp() - 1.0) }
+}
+
+/// Knob position of a time knob for `secs` seconds (the inverse of `time_knob_secs`).
+pub fn time_knob_norm(secs: f64) -> f32 {
+    ((secs.max(0.0) / 0.064 + 1.0).ln() / 1001f64.ln()).clamp(0.0, 1.0) as f32
 }
 
 /// Parses a typed value into a knob position (spec §2.2 "Type in value").
@@ -1278,21 +1279,21 @@ impl Logic {
             let row = m.add(MenuItem::item("Beat division").sub(), Cmd::None);
             let mut divisions = MenuDef::new(MenuStyle::Context);
             let sync_on = self.vals.plain(&format!("{prefix}_lfo_tempo")) > 0.5;
-            for denominator in LFO_BEAT_DENOMINATORS {
-                let current = sync_on && (self.vals.norm(id) - lfo_speed_for_division(denominator)).abs() < 0.0001;
+            for denominator in BEAT_DENOMINATORS {
+                let current = sync_on && (self.vals.norm(id) - division_norm(denominator)).abs() < 0.0001;
                 divisions.add(MenuItem::item(&format!("1/{denominator}")).mark(Mark::Radio(current)),
                     Cmd::LfoDivision(denominator));
             }
             m.subs.push((row, divisions));
         }
-        if let Some((prefix, falling)) = envelope_stage(id)
+        if let Some(prefix) = envelope_stage(id)
             && os_plugkit::visibility::sampler_env_beat_divisions()
         {
             let row = m.add(MenuItem::item("Beat division").sub(), Cmd::None);
             let mut divisions = MenuDef::new(MenuStyle::Context);
             let synced = self.vals.plain(&format!("{prefix}_tempo")) > 0.5;
-            for denominator in LFO_BEAT_DENOMINATORS {
-                let current = synced && (self.vals.norm(id) - time_knob_norm(2.0 / f64::from(denominator), falling)).abs() < 0.0001;
+            for denominator in BEAT_DENOMINATORS {
+                let current = synced && (self.vals.norm(id) - division_norm(denominator)).abs() < 0.0001;
                 divisions.add(MenuItem::item(&format!("1/{denominator}")).mark(Mark::Radio(current)),
                     Cmd::EnvDivision(denominator));
             }
@@ -1343,19 +1344,19 @@ impl Logic {
             }
             Cmd::LfoDivision(denominator) => {
                 let Some(prefix) = id.strip_suffix("_lfo_speed") else { return vec![] };
-                if !LFO_BEAT_DENOMINATORS.contains(&denominator) {
+                if !BEAT_DENOMINATORS.contains(&denominator) {
                     return vec![];
                 }
                 let sync = format!("{prefix}_lfo_tempo");
                 if self.vals.plain(&sync) < 0.5 {
                     self.edit_plain(&sync, 1.0);
                 }
-                self.edit(&id, lfo_speed_for_division(denominator));
+                self.edit(&id, division_norm(denominator));
                 self.hint = format!("LFO rate: 1/{denominator} note");
             }
             Cmd::EnvDivision(denominator) => {
-                let Some((prefix, falling)) = envelope_stage(&id) else { return vec![] };
-                if !LFO_BEAT_DENOMINATORS.contains(&denominator) { return vec![]; }
+                let Some(prefix) = envelope_stage(&id) else { return vec![] };
+                if !BEAT_DENOMINATORS.contains(&denominator) { return vec![]; }
                 let sync = format!("{prefix}_tempo");
                 // Enabling the envelope's existing tempo mode must preserve the other stages
                 // at the current tempo. Their times then follow subsequent tempo changes.
@@ -1363,27 +1364,21 @@ impl Logic {
                     let tempo_scale = self.shared.tempo().max(1.0) / 120.0;
                     for stage in ["delay", "att", "hold", "dec", "rel"] {
                         let other = format!("{prefix}_{stage}");
-                        if other == id { continue; }
-                        let norm = self.vals.norm(&other);
-                        if norm <= 0.0 { continue; }
-                        let falling = matches!(stage, "dec" | "rel");
-                        let field = params::time_field(norm);
-                        let secs = if falling { crate::envelope::fall_seconds(field) } else { crate::envelope::knob_seconds(field) };
-                        self.edit(&other, time_knob_norm(secs * tempo_scale, falling));
+                        let secs = time_knob_secs(self.vals.norm(&other));
+                        if other == id || secs <= 0.0 { continue; }
+                        self.edit(&other, time_knob_norm(secs * tempo_scale));
                     }
                     self.edit_plain(&sync, 1.0);
                 }
-                // The synced envelope stores its time at 120 BPM (two seconds per whole note).
-                self.edit(&id, time_knob_norm(2.0 / f64::from(denominator), falling));
+                self.edit(&id, division_norm(denominator));
                 self.hint = format!("Envelope time: 1/{denominator} note");
             }
             Cmd::Steps(n) => {
                 // A step is a 16th of a bar (4 per beat).
-                let tempo = envelope_stage(&id).filter(|(prefix, _)| self.vals.plain(&format!("{prefix}_tempo")) > 0.5)
+                let tempo = envelope_stage(&id).filter(|prefix| self.vals.plain(&format!("{prefix}_tempo")) > 0.5)
                     .map_or_else(|| self.shared.tempo(), |_| 120.0);
                 let secs = f64::from(n) * 60.0 / tempo / 4.0;
-                let falling = id.ends_with("_dec") || id.ends_with("_rel");
-                self.edit(&id, time_knob_norm(secs, falling));
+                self.edit(&id, time_knob_norm(secs));
                 self.hint_for(&id);
             }
             Cmd::CopyValue => self.copied = Some(self.vals.norm(&id)),
@@ -3659,21 +3654,22 @@ mod tests {
     #[test]
     fn sampler_envelope_division_scales_with_tempo_and_preserves_other_times() {
         use crate::params::Live;
+        use os_dsp::articulator::knob_ticks;
         let mut l = logic(1);
         l.shared.set_tempo(90.0);
-        let decay = time_knob_norm(0.33, true);
+        let decay = time_knob_norm(0.33);
         l.edit("envvol_dec", decay);
         let request = MenuReq::Knob("envvol_att".into());
         let menu = l.menu(&request);
         let row = menu.items.iter().position(|item| matches!(item, MenuItem::Item { label, .. } if label == "Beat division")).unwrap();
-        assert_eq!(menu.sub(row).unwrap().cmds.len(), LFO_BEAT_DENOMINATORS.len());
+        assert_eq!(menu.sub(row).unwrap().cmds.len(), BEAT_DENOMINATORS.len());
         l.pick(&request, Cmd::EnvDivision(4), 0.0, 0.0);
         assert!(l.params.env(1).tempo.live());
+        let record = l.params.env(1).record(1);
         for tempo in [90.0, 120.0, 162.0] {
-            let attack = crate::envelope::knob_seconds(params::time_field(l.params.env(1).att.live())) * 120.0 / tempo;
-            assert!((attack - 60.0 / tempo).abs() < 0.001);
+            assert_eq!(knob_ticks(record.attack, 96, tempo, true), 96, "a quarter note at {tempo}");
         }
-        let held = crate::envelope::fall_seconds(params::time_field(l.params.env(1).dec.live())) * 120.0 / 90.0;
+        let held = f64::from(knob_ticks(record.decay, 960, 90.0, true)) * 60.0 / 90.0 / 960.0;
         assert!((held - 0.33).abs() < 0.001, "{held}");
         assert!(!l.params.env(2).tempo.live());
     }
@@ -3686,15 +3682,15 @@ mod tests {
         let menu = l.menu(&req);
         let row = menu.items.iter().position(|item| matches!(item, MenuItem::Item { label, .. } if label == "Beat division")).unwrap();
         let commands = menu.sub(row).unwrap().cmds.clone();
-        assert_eq!(commands.len(), LFO_BEAT_DENOMINATORS.len());
+        assert_eq!(commands.len(), BEAT_DENOMINATORS.len());
         for cmd in commands {
             let Cmd::LfoDivision(denominator) = cmd else { panic!("unexpected beat division") };
             l.pick(&req, Cmd::LfoDivision(denominator), 0.0, 0.0);
             assert!(l.params.env(1).lfo_tempo.live());
-            for bpm in [80.0, 120.0, 162.0] {
-                let rate = crate::lfo(l.params.env(1), bpm).hz;
-                let expected = bpm / 60.0 * f64::from(denominator) / 4.0;
-                assert!((rate - expected).abs() < 1e-8, "{denominator} at {bpm}: {rate}");
+            let record = l.params.env(1).record(1);
+            for (bpm, ppq) in [(80.0, 96), (120.0, 192), (162.0, 960)] {
+                let period = os_dsp::articulator::knob_ticks(record.lfo_speed, ppq, bpm, true);
+                assert_eq!(period, u32::from(ppq) * 4 / u32::from(denominator), "1/{denominator} at {bpm}");
             }
         }
         let menu = l.menu(&MenuReq::Knob("gain".into()));

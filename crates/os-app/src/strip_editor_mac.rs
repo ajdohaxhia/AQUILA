@@ -414,13 +414,14 @@ impl crate::editor_host::EditorHost {
         if !crate::rack_mixer::vertical_shape(size){return Err("This plugin reported an invalid editor size.".into());}
         Ok(())
     }
-<<<<<<< HEAD
     pub fn close_rack(&mut self, pl: &mut crate::plugins::Plugins, key: usize) {
         if let Some(editor) = self.editors.get_mut(&key) {
-            if editor.rack_editor.take().is_some() {
+            // The plugin leaves its native parent before that window goes.
+            if editor.rack_editor.is_some() {
                 if let Some(host) = pl.hosted.get(&key) {
-                    if let Ok(mut plugin) = host.plugin.lock() { plugin.close_editor(); }
+                    let _ = crate::plugins::editor_action(&host.plugin, os_host::EditorAction::Close);
                 }
+                editor.rack_editor = None;
             }
             editor.rack_error = None;
         }
@@ -431,17 +432,6 @@ impl crate::editor_host::EditorHost {
     }
     pub fn show_rack(&mut self, pl: &mut crate::plugins::Plugins, key:usize,owner:isize,scale:f32,r:[i32;4],clip:[i32;4],covers:&[[i32;4]],preview: Option<&Preview>){
         let page=self.editors.get(&key).and_then(|h|h.rack_editor.as_ref()).map_or(0,|e|e.page);
-||||||| 1e1823b5
-    pub fn close_rack(&mut self,key:usize){if let Some(h)=self.hosted.get_mut(&key){if h.rack_editor.is_some(){if let Ok(mut p)=h.plugin.lock(){p.close_editor();}h.rack_editor=None;}h.rack_error=None;}}
-    pub fn close_racks(&mut self){let keys:Vec<_>=self.hosted.keys().copied().collect();for key in keys{self.close_rack(key);}}
-    pub fn show_rack(&mut self,key:usize,owner:isize,scale:f32,r:[i32;4],clip:[i32;4],covers:&[[i32;4]],preview: Option<&Preview>){
-        let page=self.hosted.get(&key).and_then(|h|h.rack_editor.as_ref()).map_or(0,|e|e.page);
-=======
-    pub fn close_rack(&mut self,key:usize){if let Some(h)=self.hosted.get_mut(&key){if h.rack_editor.is_some(){let _ = crate::plugins::editor_action(&h.plugin, os_host::EditorAction::Close);h.rack_editor=None;}h.rack_error=None;}}
-    pub fn close_racks(&mut self){let keys:Vec<_>=self.hosted.keys().copied().collect();for key in keys{self.close_rack(key);}}
-    pub fn show_rack(&mut self,key:usize,owner:isize,scale:f32,r:[i32;4],clip:[i32;4],covers:&[[i32;4]],preview: Option<&Preview>){
-        let page=self.hosted.get(&key).and_then(|h|h.rack_editor.as_ref()).map_or(0,|e|e.page);
->>>>>>> ml-new
         let backing=unsafe {(owner as *const NSView).as_ref()}.and_then(|v|v.window()).map_or(1.,|w|w.backingScaleFactor());
         if self.editors.get(&key).and_then(|h|h.rack_editor.as_ref()).is_some_and(|e|e.owner!=owner||e.scale!=scale||e.backing!=backing){self.close_rack(pl, key);}
         let Some(h)=pl.hosted.get_mut(&key)else{return};

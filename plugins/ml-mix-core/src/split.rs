@@ -97,7 +97,6 @@ impl Extension for Panel {
                 if r.w >= 34.0 { c.text_center(Font::new(11).bold(), r, if on { ink } else { lemon::plug::DIM }, name); }
             }
             text(c, panel.x + 13.0, panel.y + 9.0, &format!("{lo} Hz  /  {} Hz", self.p.v(1)));
-            text(c, panel.x + 13.0, panel.y + 76.0, "For separate effects, send each band to a parallel Mixer track.");
         } else {
         text(c, 170., 187., "All sums the three phase-aligned bands.");
         text(

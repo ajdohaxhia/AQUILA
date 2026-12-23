@@ -456,7 +456,8 @@ pub fn file_name(project: &str, now: chrono::NaiveDateTime) -> String {
 
 /// The writer: drains the capture into `<file>.part` until finished, then makes the WAV.
 pub struct Recorder {
-    pub(crate) peaks: crate::recording_wave::SharedPeaks,
+    /// The take's waveform so far, drawn while it records (`crate::recording_wave`).
+    pub peaks: crate::recording_wave::SharedPeaks,
     source: &'static Capture,
     stop: Arc<AtomicBool>,
     /// The first frame of the take (frames before it are left out), set before `finish`.
@@ -524,6 +525,8 @@ impl Recorder {
             _ => 32,
         }));
         let target = Arc::new(std::sync::Mutex::new(file));
+        let peaks = crate::recording_wave::SharedPeaks::default();
+        let writer_peaks = peaks.clone();
         let (s, h, r, wr, p, k, b, f) = (
             stop.clone(),
             head.clone(),
@@ -566,15 +569,16 @@ impl Recorder {
                 let frames = samples / 2;
                 let head = h.load(Ordering::Acquire);
                 let file = f.lock().map_or_else(|e| e.into_inner().clone(), |f| f.clone());
+                // Without a WAV the raw file is all there is of the take: it stays.
                 let n = segment_wav(&part, &file, r.load(Ordering::Acquire), b.load(Ordering::Acquire), head, frames)
-                    .map_err(|e| e.to_string());
+                    .map_err(|e| format!("{e}; captured audio kept at {}", part.display()))?;
                 if !k.load(Ordering::Acquire) {
                     let _ = std::fs::remove_file(&part);
                 }
-                Ok((file, n?))
+                Ok((file, n))
             })
             .map_err(|e| e.to_string())?;
-        Ok(Recorder { source: capture(), stop, head, rate, written, part: p, keep, bits, file: target, thread: Some(thread) })
+        Ok(Recorder { peaks, source: capture(), stop, head, rate, written, part: p, keep, bits, file: target, thread: Some(thread) })
     }
 
     /// Frames on disk so far (in the raw file, before the head is left out).

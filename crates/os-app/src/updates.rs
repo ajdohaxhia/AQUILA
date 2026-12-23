@@ -102,6 +102,8 @@ struct Release {
 pub(crate) enum Phase {
     #[default]
     Idle,
+    /// Not reached in AQUILA: `start_check` asks no server.
+    #[allow(dead_code)]
     Checking,
     Available,
     Downloading(u8),

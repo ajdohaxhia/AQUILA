@@ -273,11 +273,11 @@ impl Plugin for Press {
         self.params.clone()
     }
 
-    #[cfg(feature = "editor")]
     fn filter_state(state: &mut PluginState) {
         migrate_controls(state);
     }
 
+    #[cfg(feature = "editor")]
     fn editor(&mut self, _async_executor: AsyncExecutor<Self>) -> Option<Box<dyn Editor>> {
         Some(Box::new(editor::PressEditor::new(self.params.clone())))
     }

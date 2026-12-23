@@ -14,16 +14,15 @@
 //! a `.lemon` file only; an FLP's icons come from its icon numbers instead.
 
 use crate::app::State;
-use crate::playlist::{ICONS, IconOwner};
 use crate::plugins::Plugins;
 use os_flp::{Event, FlpFile, Value, lemon};
+use os_session::lemon_state::{from_flp, icons, read_icons, read_slot_colors, read_slot_names, slot_colors, slot_names};
 
 /// The payload layout written (the first byte of each event). A reader ignores an event with a layout it does not know.
 const LAYOUT: u8 = 1;
 
-/// Icon owner kinds in [`lemon::ICONS`].
+/// Plugin window owner kinds in [`lemon::SCALING`].
 const CHANNEL: u8 = 0;
-const TRACK: u8 = 1;
 const SLOT: u8 = 2;
 
 /// Performance flags in [`lemon::PERFORMANCE`].
@@ -94,7 +93,8 @@ fn features(s: &State) -> Event {
 /// The `LMex` events holding the Lemon Studio state of `s` and `plugins`, in ID order. Set keyboard focus of all
 /// plugins to ▸ is written only where it works (Windows and macOS); elsewhere the file's own event is kept.
 pub fn events(s: &State, plugins: &Plugins) -> Vec<Event> {
-    let mut v = vec![icons(s), slot_names(s), slot_colors(s), performance(s), mixer(s), scaling(s, plugins), channel_checks(s)];
+    let own = &s.session;
+    let mut v = vec![icons(own), slot_names(own), slot_colors(own), performance(s), mixer(s), scaling(s, plugins), channel_checks(s)];
     #[cfg(any(windows, target_os = "macos"))]
     v.push(Event::new(lemon::KEY_FOCUS, Value::var([LAYOUT, u8::from(editor_keys())])));
     v.push(track_locks(s));
@@ -122,7 +122,7 @@ pub fn saved_form(s: &State, plugins: &Plugins) -> Vec<u8> {
 /// none; its channels and mixer tracks show the icons their numbers stand for instead ([`from_flp`]).
 pub fn apply(s: &mut State, file: &FlpFile) {
     if !lemon::is_lemon(file) {
-        from_flp(s);
+        from_flp(&mut s.session);
         return;
     }
     let read = |id| lemon::data(file, id).filter(|d| d.first() == Some(&LAYOUT));
@@ -190,22 +190,13 @@ pub fn apply(s: &mut State, file: &FlpFile) {
         }
     }
     if let Some(d) = read(lemon::ICONS) {
-        read_icons(s, &d[1..]);
+        read_icons(&mut s.session, &d[1..]);
     }
     if let Some(d) = read(lemon::SLOT_NAMES) {
-        let mut r = Reader(&d[1..]);
-        for _ in 0..r.u32().unwrap_or(0) {
-            let (Some(t), Some(k), Some(len)) = (r.u16(), r.u8(), r.u16()) else { break };
-            let Some(text) = r.take(usize::from(len)) else { break };
-            s.mixer.slot_names.insert((t, k), String::from_utf8_lossy(text).into_owned());
-        }
+        read_slot_names(&mut s.session, &d[1..]);
     }
     if let Some(d) = read(lemon::SLOT_COLORS) {
-        let mut r = Reader(&d[1..]);
-        for _ in 0..r.u32().unwrap_or(0) {
-            let (Some(t), Some(k), Some(c)) = (r.u16(), r.u8(), r.take(3)) else { break };
-            s.mixer.slot_colors.insert((t, k), os_model::Rgb::new(c[0], c[1], c[2]));
-        }
+        read_slot_colors(&mut s.session, &d[1..]);
     }
     if let Some(&flags) = read(lemon::PERFORMANCE).as_deref().and_then(|d| d.get(1)) {
         let pl = &mut s.playlist;
@@ -214,94 +205,6 @@ pub fn apply(s: &mut State, file: &FlpFile) {
         pl.perf_plus_scene = flags & PLUS_SCENE != 0;
         pl.perf_velocity_subclips = flags & VELOCITY_SUBCLIPS != 0;
     }
-}
-
-/// The icons of an opened FLP: each channel's and mixer track's icon number (events 155 and 95) that has a picture in
-/// the Change icon... list ([`crate::playlist::FLP_ICONS`]). A `.lemon` file's icons are its own (event 193), so a
-/// choice made in Lemon Studio, None too, wins over the numbers its FLP events keep.
-fn from_flp(s: &mut State) {
-    let p = &s.project;
-    let channels = p.channels.iter().filter_map(|c| Some((IconOwner::Channel(c.id.0), crate::playlist::flp_icon(c.rack.icon)?)));
-    let tracks = p.mixer.iter().filter_map(|m| Some((IconOwner::Track(m.index), crate::playlist::flp_icon(u32::from(m.icon?))?)));
-    let found: Vec<_> = channels.chain(tracks).collect();
-    s.playlist.icons.extend(found);
-}
-
-/// [`lemon::ICONS`]: a u32 count, then per icon its owner's kind (u8: 0 a channel, 1 a mixer track, 2 an effect slot),
-/// number (u16: the channel's position in the rack, or the mixer track) and slot (u8, 0 unless an effect slot), and the
-/// icon's name (u8 length, UTF-8; the names of the Change icon... menu). A channel is kept by its position, since the
-/// file holds the channels in rack order and ids are not saved.
-fn icons(s: &State) -> Event {
-    let mut v: Vec<(u8, u16, u8, &str)> = Vec::new();
-    for (owner, icon) in &s.playlist.icons {
-        let Some(&(name, _)) = ICONS.iter().find(|(_, i)| i == icon) else { continue };
-        let at = match *owner {
-            IconOwner::Channel(id) => match s.project.channels.iter().position(|c| c.id.0 == id) {
-                Some(i) => (CHANNEL, i as u16, 0),
-                None => continue,
-            },
-            IconOwner::Track(t) => (TRACK, t, 0),
-            IconOwner::Slot(t, k) => (SLOT, t, k),
-        };
-        v.push((at.0, at.1, at.2, name));
-    }
-    v.sort();
-    let mut b = start(v.len());
-    for (kind, n, k, name) in v {
-        b.push(kind);
-        b.extend_from_slice(&n.to_le_bytes());
-        b.push(k);
-        b.push(name.len() as u8);
-        b.extend_from_slice(name.as_bytes());
-    }
-    Event::new(lemon::ICONS, Value::var(b))
-}
-
-fn read_icons(s: &mut State, d: &[u8]) {
-    let mut r = Reader(d);
-    for _ in 0..r.u32().unwrap_or(0) {
-        let (Some(kind), Some(n), Some(k), Some(len)) = (r.u8(), r.u16(), r.u8(), r.u8()) else { break };
-        let Some(name) = r.take(usize::from(len)) else { break };
-        // A name this version does not know (one added later) is left out.
-        let Some(&(_, icon)) = ICONS.iter().find(|(nm, _)| nm.as_bytes() == name) else { continue };
-        let owner = match kind {
-            CHANNEL => match s.project.channels.get(usize::from(n)) {
-                Some(c) => IconOwner::Channel(c.id.0),
-                None => continue,
-            },
-            TRACK => IconOwner::Track(n),
-            SLOT => IconOwner::Slot(n, k),
-            _ => continue,
-        };
-        s.playlist.icons.insert(owner, icon);
-    }
-}
-
-/// [`lemon::SLOT_NAMES`]: a u32 count, then per slot its mixer track (u16), slot (u8) and name (u16 length, UTF-8).
-fn slot_names(s: &State) -> Event {
-    let mut v: Vec<_> = s.mixer.slot_names.iter().collect();
-    v.sort();
-    let mut b = start(v.len());
-    for (&(t, k), name) in v {
-        let name = &name.as_bytes()[..name.len().min(usize::from(u16::MAX))];
-        b.extend_from_slice(&t.to_le_bytes());
-        b.push(k);
-        b.extend_from_slice(&(name.len() as u16).to_le_bytes());
-        b.extend_from_slice(name);
-    }
-    Event::new(lemon::SLOT_NAMES, Value::var(b))
-}
-
-/// [`lemon::SLOT_COLORS`]: a u32 count, then per slot its mixer track (u16), slot (u8) and colour (u8 red, green, blue).
-fn slot_colors(s: &State) -> Event {
-    let mut v: Vec<_> = s.mixer.slot_colors.iter().collect();
-    v.sort_by_key(|(k, _)| **k);
-    let mut b = start(v.len());
-    for (&(t, k), c) in v {
-        b.extend_from_slice(&t.to_le_bytes());
-        b.extend_from_slice(&[k, c.r, c.g, c.b]);
-    }
-    Event::new(lemon::SLOT_COLORS, Value::var(b))
 }
 
 /// [`lemon::PERFORMANCE`]: one u8 of flags: 1 Performance clip progress, 2 Performance track progress, 4 Ctrl+click
@@ -458,6 +361,8 @@ mod tests {
     use super::*;
     use crate::app::App;
     use crate::icons::Icon;
+    use crate::mixer::{slot_colors_of, slot_names_of};
+    use crate::playlist::{IconOwner, icons as icons_of, put_icon};
 
     std::thread_local! {
         /// This test thread's Set keyboard focus of all plugins to ▸ (`editor_keys`).
@@ -479,11 +384,11 @@ mod tests {
         { let s = &mut app.state.session; s.control.settle(&mut s.project); }
         let ch = app.state.project.channels[1].id.0;
         let s = &mut app.state;
-        s.playlist.icons.insert(IconOwner::Channel(ch), Icon::Mic);
-        s.playlist.icons.insert(IconOwner::Track(2), Icon::Star);
-        s.playlist.icons.insert(IconOwner::Slot(2, 1), Icon::Plug);
-        s.mixer.slot_names.insert((2, 1), "Crunch ✓".into());
-        s.mixer.slot_colors.insert((2, 0), os_model::Rgb::new(10, 200, 30));
+        put_icon(s, IconOwner::Channel(ch), Some(Icon::Mic));
+        put_icon(s, IconOwner::Track(2), Some(Icon::Star));
+        put_icon(s, IconOwner::Slot(2, 1), Some(Icon::Plug));
+        crate::edit::mixer::set_slot_label(&mut s.session, 2, 1, Some("Crunch ✓".into()));
+        crate::edit::mixer::set_slot_color(&mut s.session, 2, 0, Some(os_model::Rgb::new(10, 200, 30)));
         s.playlist.perf_clip_progress = false;
         s.playlist.perf_track_progress = true;
         s.playlist.perf_plus_scene = true;
@@ -514,22 +419,22 @@ mod tests {
         assert!(!back.unsaved(), "the state read back is the saved state");
         let s = &back.state;
         let ch = s.project.channels[1].id.0;
-        assert_eq!(s.playlist.icons.get(&IconOwner::Channel(ch)), Some(&Icon::Mic));
-        assert_eq!(s.playlist.icons.get(&IconOwner::Track(2)), Some(&Icon::Star));
-        assert_eq!(s.playlist.icons.get(&IconOwner::Slot(2, 1)), Some(&Icon::Plug));
-        assert_eq!(s.playlist.icons.len(), 3);
-        assert_eq!(s.mixer.slot_names.get(&(2, 1)).map(String::as_str), Some("Crunch ✓"));
-        assert_eq!(s.mixer.slot_colors.get(&(2, 0)), Some(&os_model::Rgb::new(10, 200, 30)));
+        assert_eq!(icons_of(&s.project).get(&IconOwner::Channel(ch)), Some(&Icon::Mic));
+        assert_eq!(icons_of(&s.project).get(&IconOwner::Track(2)), Some(&Icon::Star));
+        assert_eq!(icons_of(&s.project).get(&IconOwner::Slot(2, 1)), Some(&Icon::Plug));
+        assert_eq!(icons_of(&s.project).len(), 3);
+        assert_eq!(slot_names_of(&s.project).get(&(2, 1)).map(String::as_str), Some("Crunch ✓"));
+        assert_eq!(slot_colors_of(&s.project).get(&(2, 0)), Some(&os_model::Rgb::new(10, 200, 30)));
         let pl = &s.playlist;
         assert_eq!((pl.perf_clip_progress, pl.perf_track_progress, pl.perf_plus_scene, pl.perf_velocity_subclips), (false, true, true, false));
-        back.state.playlist.icons.remove(&IconOwner::Track(2));
+        put_icon(&mut back.state, IconOwner::Track(2), None);
         assert!(back.unsaved(), "an icon taken off is an unsaved change");
         // Saved again, what was taken off stays off (the events are replaced, not kept from the opened file).
         back.save_to(path.clone());
         let mut again = App::new(None);
         again.open(path);
-        assert_eq!(again.state.playlist.icons.len(), 2);
-        assert!(!again.state.playlist.icons.contains_key(&IconOwner::Track(2)));
+        assert_eq!(icons_of(&again.state.project).len(), 2);
+        assert!(!icons_of(&again.state.project).contains_key(&IconOwner::Track(2)));
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -671,15 +576,15 @@ mod tests {
         let s = &app.state;
         let (first, second) = (s.project.channels[0].id.0, s.project.channels[1].id.0);
         assert_eq!(s.project.channels[1].rack.icon, 30);
-        assert_eq!(s.playlist.icons.get(&IconOwner::Channel(second)), Some(&Icon::Mic));
-        assert_eq!(s.playlist.icons.get(&IconOwner::Channel(first)), None);
-        assert_eq!(s.playlist.icons.get(&IconOwner::Track(2)), Some(&Icon::Wave));
-        assert_eq!(s.playlist.icons.get(&IconOwner::Track(4)), Some(&Icon::Kick));
-        assert_eq!(s.playlist.icons.len(), 3, "74 has no picture here");
-        assert_eq!(crate::playlist::window_icon(&s.project, &s.playlist.icons, 1), Some(Icon::Mic));
+        assert_eq!(icons_of(&s.project).get(&IconOwner::Channel(second)), Some(&Icon::Mic));
+        assert_eq!(icons_of(&s.project).get(&IconOwner::Channel(first)), None);
+        assert_eq!(icons_of(&s.project).get(&IconOwner::Track(2)), Some(&Icon::Wave));
+        assert_eq!(icons_of(&s.project).get(&IconOwner::Track(4)), Some(&Icon::Kick));
+        assert_eq!(icons_of(&s.project).len(), 3, "74 has no picture here");
+        assert_eq!(crate::playlist::window_icon(&s.project, 1), Some(Icon::Mic));
         assert!(!app.unsaved(), "the icons are the opened state");
         // Saved as .lemon with the track 2 icon taken off: the FLP events keep the original numbers.
-        app.state.playlist.icons.remove(&IconOwner::Track(2));
+        put_icon(&mut app.state, IconOwner::Track(2), None);
         let lemon_path = d.join("Icons.lemon");
         app.save_to(lemon_path.clone());
         let saved = os_flp::project::load(&os_flp::FlpFile::parse(&std::fs::read(&lemon_path).unwrap()).unwrap()).unwrap();
@@ -687,9 +592,9 @@ mod tests {
         let mut back = App::new(None);
         back.open(lemon_path);
         let s = &back.state;
-        assert_eq!(s.playlist.icons.get(&IconOwner::Channel(s.project.channels[1].id.0)), Some(&Icon::Mic));
-        assert_eq!(s.playlist.icons.get(&IconOwner::Track(2)), None, "event 193 holds the choice, not event 95");
-        assert_eq!(s.playlist.icons.len(), 2);
+        assert_eq!(icons_of(&s.project).get(&IconOwner::Channel(s.project.channels[1].id.0)), Some(&Icon::Mic));
+        assert_eq!(icons_of(&s.project).get(&IconOwner::Track(2)), None, "event 193 holds the choice, not event 95");
+        assert_eq!(icons_of(&s.project).len(), 2);
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -707,7 +612,7 @@ mod tests {
         let mut back = App::new(None);
         back.open(path);
         let s = &back.state;
-        assert!(s.playlist.icons.is_empty() && s.mixer.slot_names.is_empty() && s.mixer.slot_colors.is_empty());
+        assert!(icons_of(&s.project).is_empty() && slot_names_of(&s.project).is_empty() && slot_colors_of(&s.project).is_empty());
         let fresh = crate::playlist::PlaylistState::default();
         assert_eq!((s.playlist.perf_clip_progress, s.playlist.perf_velocity_subclips), (fresh.perf_clip_progress, fresh.perf_velocity_subclips));
         let _ = std::fs::remove_dir_all(&d);
@@ -757,21 +662,23 @@ mod tests {
         let mut back = App::new(None);
         back.open(path.clone());
         assert!(back.state.playlist.perf_clip_progress, "a layout 2 Performance event is not read: the defaults stay");
-        assert_eq!(back.state.playlist.icons.len(), 3);
+        assert_eq!(icons_of(&back.state.project).len(), 3);
         back.save_to(path.clone());
         let file = os_flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(lemon::data(&file, 240), Some(vec![7, 7]), "the unknown event is kept");
         // Two colours, the second cut short: the first is read.
         let mut s = with_state();
-        s.state.mixer.slot_colors.insert((3, 4), os_model::Rgb::new(1, 2, 3));
-        let mut b = slot_colors(&s.state).data().unwrap().to_vec();
+        crate::edit::mixer::set_slot_color(&mut s.state.session, 3, 4, Some(os_model::Rgb::new(1, 2, 3)));
+        let mut b = slot_colors(&s.state.session).data().unwrap().to_vec();
         b.truncate(b.len() - 1);
-        s.state.mixer.slot_colors.clear();
+        for (t, k) in slot_colors_of(&s.state.project).into_keys() {
+            crate::edit::mixer::set_slot_color(&mut s.state.session, t, k, None);
+        }
         let mut f = file.clone();
         lemon::to_lemon(&mut f, &[Event::new(lemon::SLOT_COLORS, Value::var(b))]).unwrap();
         apply(&mut s.state, &f);
-        assert_eq!(s.state.mixer.slot_colors.len(), 1);
-        assert_eq!(s.state.mixer.slot_colors.get(&(2, 0)), Some(&os_model::Rgb::new(10, 200, 30)));
+        assert_eq!(slot_colors_of(&s.state.project).len(), 1);
+        assert_eq!(slot_colors_of(&s.state.project).get(&(2, 0)), Some(&os_model::Rgb::new(10, 200, 30)));
         let _ = std::fs::remove_dir_all(&d);
     }
 }

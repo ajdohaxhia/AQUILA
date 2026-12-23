@@ -123,8 +123,8 @@ impl Ui<'_> {
     fn panel(&mut self, r: Rect, title: &str, accent: Color, subtitle: &str) {
         let r = r.inset(-3.);
         raised(self.c, r, 8., theme_panel());
-        self.c.fill_rrect(Rect::new(r.x + 11., r.y + 14., 3., 12.), 1.5, accent);
-        self.label(r.x + 24., r.y + 9., title, 18, theme_ink());
+        self.label(r.x + 13., r.y + 9., title, 18, theme_ink());
+        let _=accent;
         if !subtitle.is_empty() {
             self.label(r.x + 24., r.y + 31., subtitle, 10, theme_dim());
         }
@@ -351,10 +351,9 @@ pub fn paint(
     );
     }
     u.c.fill_rect(Rect::new(0., 65., 1584., 1.), crate::design::color(0x6b796f));
-    os_ui::kit::lemon::lemon_mark(u.c, 18.0, 30.0, 7.0, theme_a());
-    u.c.text(font(27),32.,15.,theme_ink(),"ML");
+    u.c.text(font(27),28.,15.,theme_ink(),"ML");
     u.c.text(font(30),79.,12.,theme_a(),"/");u.c.text(font(27),100.,15.,theme_ink(),"WAVE");
-    u.c.fill_rect(Rect::new(207.,18.,1.,26.),theme_line());u.c.text(font(12),227.,23.,theme_dim(),"ML STUDIO");
+    u.c.fill_rect(Rect::new(207.,18.,1.,26.),theme_line());u.c.text(font(12),227.,23.,theme_dim(),"AQUILA");
     let page = params.page.load(std::sync::atomic::Ordering::Relaxed);
     for (i, label) in ["SYNTH", "MOD", "TABLE EDIT", "ACID"].iter().enumerate() {
         if i == crate::acid::PAGE && !crate::visibility::shown(3) {

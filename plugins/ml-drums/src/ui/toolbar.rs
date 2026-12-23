@@ -66,7 +66,7 @@ pub fn draw_toolbar_snapshot(
                             .strong(),
                     );
                     ui.label(
-                        egui::RichText::new("ML STUDIO")
+                        egui::RichText::new("AQUILA")
                             .font(egui::FontId::new(9.0, egui::FontFamily::Monospace))
                             .color(theme::TEXT_DIM),
                     );

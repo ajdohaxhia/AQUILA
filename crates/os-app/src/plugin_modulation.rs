@@ -329,7 +329,7 @@ pub(crate) fn verify_workflow(){
   let mut app=App::new(None);app.state.project=crate::app::test_project();app.state.project.plugin_modulation=vec![config(Owner::Channel(2))];
   crate::rack::clone_rows(&mut app,&[2]);assert_eq!(app.state.project.plugin_modulation.iter().map(|p|p.owner).collect::<Vec<_>>(),[Owner::Channel(2),Owner::Channel(3)]);
   crate::history::undo(&mut app.state);assert_eq!(app.state.project.plugin_modulation,[config(Owner::Channel(2))]);crate::history::redo(&mut app.state);assert_eq!(app.state.project.plugin_modulation.len(),2);
-  crate::rack::delete_rows(&mut app,&[2]);assert_eq!(app.state.project.plugin_modulation,[config(Owner::Channel(2))]);crate::history::undo(&mut app.state);assert_eq!(app.state.project.plugin_modulation.len(),2);
+  crate::rack::delete_step(&mut app,&[2]);assert_eq!(app.state.project.plugin_modulation,[config(Owner::Channel(2))]);crate::history::undo(&mut app.state);assert_eq!(app.state.project.plugin_modulation.len(),2);
   let slot=||Some(os_model::SlotPlugin{midi:Default::default(),name:crate::plugins::EQ_FILE_NAME.into(),state:lemon_parametric_eq_2::params::default_state()});
   app.state.project.mixer[2].slots[1]=slot();app.state.project.plugin_modulation.push(config(Owner::Effect(2,1)));app.state.selected_mixer=2;
   crate::mixer::run(&mut app,crate::mixer::MCmd::SlotMove(1,1));assert!(app.state.project.plugin_modulation.iter().any(|p|p.owner==Owner::Effect(2,2)));

@@ -771,15 +771,8 @@ impl Face {
             self.surface.accent(),
             2.0,
         );
-        self.text(ui, 43.5, 34.0, "ML STUDIO", 13.0, INK, false);
+        self.text(ui, 47.5, 34.0, "AQUILA", 13.0, INK, false);
         self.text(ui, 120.0, 32.0, "ML 12 BIT", 32.0, print, false);
-        ui.painter().text(
-            self.pos(121.0, 55.0),
-            Align2::LEFT_CENTER,
-            "Sampling and slicing",
-            FontId::new(12.0 * self.scale, FontFamily::Name("ML Caption".into())),
-            print,
-        );
         self.box_(
             ui,
             [31.0, 74.0, 938.0, 2.0],

@@ -97,16 +97,8 @@ impl crate::editor_host::EditorHost {
     /// User-triggered hidden original-editor fit check before altering a channel.
     pub fn validate_vertical_rack(&mut self, pl: &mut crate::plugins::Plugins, key:usize,owner:isize,scale:f32,area:[i32;4])->Result<(),String>{
         if owner==0{return Ok(());} // Offscreen model tests have no native owner.
-<<<<<<< HEAD
         let h=pl.hosted.get_mut(&key).ok_or("Plugin unavailable")?;
-        if self.editors.get(&key).is_some_and(|e| e.window.is_some()){return Err("Close the plugin window before docking this strip.".into());}
-||||||| 1e1823b5
-        let h=self.hosted.get_mut(&key).ok_or("Plugin unavailable")?;
-        if h.window.is_some(){return Err("Close the plugin window before docking this strip.".into());}
-=======
-        let h=self.hosted.get_mut(&key).ok_or("Plugin unavailable")?;
-        if h.window.is_some()||h.opening.is_some(){return Err("Close the plugin window before docking this strip.".into());}
->>>>>>> ml-new
+        if self.editors.get(&key).is_some_and(|e| e.window.is_some()||e.opening.is_some()){return Err("Close the plugin window before docking this strip.".into());}
         let mut e=Editor::new(owner,scale)?;e.rect=area;
         let p=h.plugin.lock().map_err(|_|"Plugin busy")?;
         if !p.has_editor() { return Err("This effect has no native editor to dock.".into()); }
@@ -115,13 +107,14 @@ impl crate::editor_host::EditorHost {
         prepare(&d,scale,area,|scale|actions.probe(e.area(),scale))?;
         Ok(())
     }
-<<<<<<< HEAD
     pub fn close_rack(&mut self, pl: &mut crate::plugins::Plugins, key: usize) {
         if let Some(editor) = self.editors.get_mut(&key) {
-            if editor.rack_editor.take().is_some() {
+            // The plugin leaves its native parent before that window goes.
+            if editor.rack_editor.is_some() {
                 if let Some(host) = pl.hosted.get(&key) {
-                    if let Ok(mut plugin) = host.plugin.lock() { plugin.close_editor(); }
+                    let _ = crate::plugins::editor_action(&host.plugin, os_host::EditorAction::Close);
                 }
+                editor.rack_editor = None;
             }
             editor.rack_error = None;
         }
@@ -135,23 +128,8 @@ impl crate::editor_host::EditorHost {
         if self.editors.get_mut(&key).and_then(|h|h.rack_editor.as_mut()).is_some_and(|e|e.owner!=owner||e.scale!=scale||e.rescale_due(r[3]-r[1])){self.close_rack(pl, key);}
         let Some(h)=pl.hosted.get_mut(&key)else{return};
         let editor = self.editors.entry(key).or_default();
-||||||| 1e1823b5
-    pub fn close_rack(&mut self,key:usize){if let Some(h)=self.hosted.get_mut(&key){if h.rack_editor.is_some(){if let Ok(mut p)=h.plugin.lock(){p.close_editor();}h.rack_editor=None;}h.rack_error=None;}}
-    pub fn close_racks(&mut self){let keys:Vec<_>=self.hosted.keys().copied().collect();for key in keys{self.close_rack(key);}}
-    pub fn show_rack(&mut self,key:usize,owner:isize,scale:f32,r:[i32;4],clip:[i32;4],covers:&[[i32;4]],preview: Option<&Preview>){
-        let page=self.hosted.get(&key).and_then(|h|h.rack_editor.as_ref()).map_or(0,|e|e.page);
-        if self.hosted.get_mut(&key).and_then(|h|h.rack_editor.as_mut()).is_some_and(|e|e.owner!=owner||e.scale!=scale||e.rescale_due(r[3]-r[1])){self.close_rack(key);}
-        let Some(h)=self.hosted.get_mut(&key)else{return};
-=======
-    pub fn close_rack(&mut self,key:usize){if let Some(h)=self.hosted.get_mut(&key){if h.rack_editor.is_some(){let _ = crate::plugins::editor_action(&h.plugin, os_host::EditorAction::Close);h.rack_editor=None;}h.rack_error=None;}}
-    pub fn close_racks(&mut self){let keys:Vec<_>=self.hosted.keys().copied().collect();for key in keys{self.close_rack(key);}}
-    pub fn show_rack(&mut self,key:usize,owner:isize,scale:f32,r:[i32;4],clip:[i32;4],covers:&[[i32;4]],preview: Option<&Preview>){
-        let page=self.hosted.get(&key).and_then(|h|h.rack_editor.as_ref()).map_or(0,|e|e.page);
-        if self.hosted.get_mut(&key).and_then(|h|h.rack_editor.as_mut()).is_some_and(|e|e.owner!=owner||e.scale!=scale||e.rescale_due(r[3]-r[1])){self.close_rack(key);}
-        let Some(h)=self.hosted.get_mut(&key)else{return};
->>>>>>> ml-new
         // A plugin owns one editor. Leave an explicitly opened floating editor alone.
-        if editor.window.is_some()||editor.opening.is_some()||h.rack_error.is_some(){return;}
+        if editor.window.is_some()||editor.opening.is_some()||editor.rack_error.is_some(){return;}
         if editor.rack_editor.is_none(){
             // Drawing must not wait for the audio/worker thread to release an instance.
             // Retry on the next frame, without marking a busy plugin as broken.

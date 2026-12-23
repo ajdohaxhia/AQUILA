@@ -305,7 +305,7 @@ fn response(url:&str)->Result<ureq::Response,String>{
     let mut url=url.to_string();
     for _ in 0..8 {
         if cancelled(){return Err("Download cancelled".into())}if !allowed_url(&url){return Err("Download redirected outside the official download services".into())}
-        let r=agent.get(&url).set("User-Agent","MLStudio-PluginDownloads/1.0").set("Accept","*/*").call().map_err(|e|e.to_string())?;
+        let r=agent.get(&url).set("User-Agent","AQUILA-PluginDownloads/1.0").set("Accept","*/*").call().map_err(|e|e.to_string())?;
         if (300..400).contains(&r.status()) {
             let loc=r.header("Location").ok_or("Redirect without a destination")?;
             url=if loc.starts_with("https://"){loc.into()}else if loc.starts_with('/')&&!loc.starts_with("//"){format!("https://{}{}",url.strip_prefix("https://").unwrap().split('/').next().unwrap(),loc)}else{return Err("Unsupported download redirect".into())};
@@ -349,7 +349,7 @@ fn mark_download(path:&Path,url:&str)->Result<(),String>{
     }
     #[cfg(target_os="macos")] {
         let time=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|e|e.to_string())?.as_secs();
-        let result=std::process::Command::new("/usr/bin/xattr").args(["-w","com.apple.quarantine",&format!("0083;{time:x};MLStudio;")]).arg(path).status().map_err(|e|e.to_string())?;
+        let result=std::process::Command::new("/usr/bin/xattr").args(["-w","com.apple.quarantine",&format!("0083;{time:x};AQUILA;")]).arg(path).status().map_err(|e|e.to_string())?;
         if !result.success(){return Err("Could not mark downloaded package for macOS verification".into())}
     }
     let _=(path,url);Ok(())
@@ -389,7 +389,7 @@ fn install_portable(archive:&Path,d:&Download,id:&str,root:&Path)->Result<PathBu
         }
         if d.install.iter().any(|r|!found.contains(r)){return Err("The archive does not contain the expected plugin".into())}
         if cancelled(){return Err("Download cancelled".into())}
-        fs::write(stage.join("ML Studio download.txt"),format!("Downloaded from {}\nArchive SHA256: {}\nOriginal package retained in Plugin Downloads.\n",d.url,d.sha256)).map_err(|e|e.to_string())?;
+        fs::write(stage.join("AQUILA download.txt"),format!("Downloaded from {}\nArchive SHA256: {}\nOriginal package retained in Plugin Downloads.\n",d.url,d.sha256)).map_err(|e|e.to_string())?;
         if dest.exists(){
             if fs::symlink_metadata(&dest).map_err(|e|e.to_string())?.file_type().is_symlink(){return Err("Installed plugin folder is a link".into())}
             for relative in &paths {

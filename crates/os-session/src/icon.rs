@@ -71,6 +71,8 @@ pub enum Icon {
     FilePreset,
     FileZip,
     FileBlank,
+    Envelope,
+    Repeat,
 }
 
 /// Change icon... (Lemon Studio's design, spec: ui/plugin-window.md "Change icon"): the icons a channel or an effect slot
@@ -90,6 +92,8 @@ pub const ICONS: &[(&str, crate::icon::Icon)] = {
         ("Slice", Slice),
         ("Touch", Touch),
         ("Blend", Blend),
+        ("Envelope", Envelope),
+        ("Repeat", Repeat),
     ]
 };
 

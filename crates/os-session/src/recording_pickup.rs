@@ -47,6 +47,9 @@ pub fn start(tracks: &[(u16, Point)], secs: f64) {
         tap.track.store(usize::MAX, Ordering::Relaxed);
         tap.started.store(false, Ordering::Relaxed);
         tap.delay.store(0, Ordering::Relaxed);
+        tap.recovering.store(0, Ordering::Relaxed);
+        tap.wrap_end.store(0, Ordering::Relaxed);
+        tap.end.store(0, Ordering::Relaxed);
     }
     for (index, &(track, point)) in tracks.iter().enumerate().take(TAPS.len()) {
         let tap = &TAPS[index];
@@ -62,6 +65,9 @@ pub fn retarget(secs:f64){START.store(secs.to_bits(),Ordering::Release);}
 pub fn point(track:usize)->Option<Point> {
     if !engine(){return None;} TAPS.iter().find(|t|t.track.load(Ordering::Relaxed)==track).map(|t|Point::ALL[t.point.load(Ordering::Relaxed)])
 }
+/// Audio thread `owner` hands over a block of mixer track `track` (stereo frames at `rate`, the first one the song's
+/// `frame`). After a device change the replacement stream (`resume_device`) plays a little of what was recorded already:
+/// that much is left out.
 pub fn push_from(owner:u64,track:usize,rate:u32,frame:u64,delay:u32,audio:&[f32]) {
     if !engine() || WRITING.compare_exchange(false,true,Ordering::Acquire,Ordering::Relaxed).is_err(){return;}
     struct Unlock;impl Drop for Unlock {fn drop(&mut self){WRITING.store(false,Ordering::Release);}}let _unlock=Unlock;

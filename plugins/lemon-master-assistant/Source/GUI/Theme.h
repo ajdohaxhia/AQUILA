@@ -18,8 +18,8 @@ namespace oxygen
             const juce::Colour OnSurface     = juce::Colour::fromString("FFE8E6DC"); // Text
             const juce::Colour OnSurfaceVariant = juce::Colour::fromString("FFAAA9A1"); // Secondary Text
 
-            const juce::Colour Primary       = juce::Colour::fromString("FF79BAFF"); // ML Studio blue
-            const juce::Colour Secondary     = juce::Colour::fromString("FF8DBBB4");
+            const juce::Colour Primary       = juce::Colour::fromString("FFFFDE70"); // Cyan Neon (Brand)
+            const juce::Colour Secondary     = juce::Colour::fromString("FF8DBBB4"); // Magenta Neon (Brand)
 
             const juce::Colour Error         = juce::Colour::fromString("FFCF6679");
 

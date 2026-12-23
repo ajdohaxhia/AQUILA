@@ -103,7 +103,7 @@ pub fn read_json<T: for<'de> Deserialize<'de>>(name: &str) -> Option<T> {
         return None;
     }
     let bytes = std::fs::read(os_paths::user_file(name)?).ok()?;
-    serde_json::from_slice(&bytes).map_err(|e| eprintln!("ml-studio: {name}: {e}")).ok()
+    serde_json::from_slice(&bytes).map_err(|e| eprintln!("lemonstudio: {name}: {e}")).ok()
 }
 
 /// Writes a JSON file into the user folder through a temporary file, so a failed write keeps the old one.
@@ -119,10 +119,10 @@ pub fn write_json<T: Serialize + ?Sized>(name: &str, v: &T) {
     match serde_json::to_vec_pretty(v) {
         Ok(text) if std::fs::write(&tmp, &text).is_ok() => {
             if let Err(e) = std::fs::rename(&tmp, &p) {
-                eprintln!("ml-studio: {name}: {e}");
+                eprintln!("lemonstudio: {name}: {e}");
             }
         }
-        _ => eprintln!("ml-studio: could not write {name}"),
+        _ => eprintln!("lemonstudio: could not write {name}"),
     }
 }
 
@@ -764,16 +764,8 @@ pub fn categories(effects: bool) -> impl Iterator<Item = &'static str> {
 /// A plugin's category (§4): the first category in table order with a matching feature string.
 pub fn category(d: &Descriptor) -> &'static str {
     match d.name.as_str() {
-<<<<<<< HEAD:crates/os-session/src/plugin_db.rs
-        n if n == crate::plugins::LEMON_SAMPLER || n == "ML Chop" || n == crate::slicer::LEMON_SLICER || n == crate::drums::LEMON_DRUMS || n == crate::soundfont::LEMON_SOUNDFONT => return "Sampler",
+        n if n == crate::plugins::LEMON_SAMPLER || n == "ML Chop" || n == lemon_chop::sampler12::NAME || n == crate::slicer::LEMON_SLICER || n == crate::drums::LEMON_DRUMS || n == crate::soundfont::LEMON_SOUNDFONT => return "Sampler",
         n if n == crate::osc3::LEMON_TRIO || n == crate::citrus::CITRUS || n == crate::smith::SMITH => return "Synth",
-||||||| 1e1823b5:crates/os-app/src/plugin_db.rs
-        n if n == crate::plugins::LEMON_SAMPLER || n == "ML Chop" => return "Sampler",
-        n if n == crate::osc3::LEMON_TRIO || n == crate::citrus::CITRUS => return "Synth",
-=======
-        n if n == crate::plugins::LEMON_SAMPLER || matches!(n, "ML Chop" | lemon_chop::sampler12::NAME) => return "Sampler",
-        n if n == crate::osc3::LEMON_TRIO || n == crate::citrus::CITRUS => return "Synth",
->>>>>>> ml-new:crates/os-app/src/plugin_db.rs
         n if n == crate::plugins::LEMON_EQ => return "EQ",
         "ML Master Assistant" | "Lemon Master Assistant" => return "Utility",
         // ML Studio's own effects, with no feature strings of their own.
@@ -825,27 +817,21 @@ pub fn lists(available: &[Available], effects: &[Available], prefs: &Prefs, miss
     lists_with_settings(available, effects, prefs, missing, &crate::settings_file::SettingsStore::user())
 }
 
-<<<<<<< HEAD:crates/os-session/src/plugin_db.rs
 fn lists_with_settings(available: &[Available], effects: &[Available], prefs: &Prefs, missing: &HashSet<String>, settings: &crate::settings_file::SettingsStore) -> Lists {
     Lists { gens: entries(available, prefs, missing, settings), fx: entries(effects, prefs, missing, settings) }
 }
 
-fn entries(list: &[Available], prefs: &Prefs, missing: &HashSet<String>, settings: &crate::settings_file::SettingsStore) -> Vec<Entry> {
-||||||| 1e1823b5:crates/os-app/src/plugin_db.rs
-fn entries(list: &[Available], prefs: &Prefs, missing: &HashSet<String>) -> Vec<Entry> {
-=======
-fn visible_in_plugin_menus(d: &os_host::Descriptor) -> bool {
+/// Whether the plugin menus offer `d`: Settings > Visibility can hide a built-in one, ML Arcade's synths are played
+/// through ML Arcade, and plugins kept only for the projects that hold them are never offered.
+fn visible_in_plugin_menus(d: &Descriptor, settings: &crate::settings_file::SettingsStore) -> bool {
     if crate::plugins::legacy_only_effect(d) || crate::arcade::is_managed(d) {
         return false;
     }
-    use crate::workspace_visibility::shown;
     use ml_utility_core::compressorlab::{ml_la2aa, ml11766};
     let key = match d.id.as_str() {
-        crate::ml_patch::core::ID => crate::ml_patch::VISIBILITY,
+        crate::ml_patch::ID => crate::ml_patch::VISIBILITY,
         ml_arcade::NAME => crate::arcade::VISIBILITY,
         ml_video_player::ID => ml_video_player::VISIBILITY,
-        #[cfg(ml_dev_saturator)]
-        crate::plugins::saturator::ID => crate::plugins::saturator::VISIBILITY,
         ml_drums::ID => ml_drums::VISIBILITY,
         lemon_chop::sampler12::ID => lemon_chop::sampler12::VISIBILITY,
         lemon_chop::sampler12::fx::ID => lemon_chop::sampler12::fx::VISIBILITY,
@@ -866,24 +852,16 @@ fn visible_in_plugin_menus(d: &os_host::Descriptor) -> bool {
             _ => return true,
         },
     };
-    shown(key)
+    settings.flag(key, true)
 }
 
-fn entries(list: &[Available], prefs: &Prefs, missing: &HashSet<String>) -> Vec<Entry> {
->>>>>>> ml-new:crates/os-app/src/plugin_db.rs
+fn entries(list: &[Available], prefs: &Prefs, missing: &HashSet<String>, settings: &crate::settings_file::SettingsStore) -> Vec<Entry> {
     let into = combined_into(list, prefs, missing);
-<<<<<<< HEAD:crates/os-session/src/plugin_db.rs
-    let shown: Vec<usize> = (0..list.len()).filter(|&i| into[i].is_none()).filter(|&i| { let u = list[i].desc.uid(); !prefs.is_hidden(&u) && !missing.contains(&u) && (list[i].desc.id != crate::ml_patch::ID || settings.flag("visible_ml-patch", true)) && (list[i].desc.name!="ML Tape" || settings.flag("visible_plugin-tape", true)) && (list[i].desc.name!="ML Hall" || settings.flag("visible_plugin-hall", true)) && (list[i].desc.name != ml_plasma::NAME || settings.flag(ml_plasma::VISIBILITY, true)) }).collect();
-||||||| 1e1823b5:crates/os-app/src/plugin_db.rs
-    let shown: Vec<usize> = (0..list.len()).filter(|&i| into[i].is_none()).filter(|&i| { let u = list[i].desc.uid(); !prefs.is_hidden(&u) && !missing.contains(&u) && (list[i].desc.id != crate::ml_patch::core::ID || crate::workspace_visibility::shown(crate::ml_patch::VISIBILITY)) && (list[i].desc.name!="ML Tape" || crate::workspace_visibility::shown("visible_plugin-tape")) && (list[i].desc.name!="ML Hall" || crate::workspace_visibility::shown("visible_plugin-hall")) && (list[i].desc.name != ml_plasma::NAME || crate::workspace_visibility::shown(ml_plasma::VISIBILITY)) }).collect();
-=======
     let shown: Vec<usize> = (0..list.len()).filter(|&i| {
         let d = &list[i].desc;
         let uid = d.uid();
-        into[i].is_none() && !prefs.is_hidden(&uid) && !missing.contains(&uid)
-            && visible_in_plugin_menus(d)
+        into[i].is_none() && !prefs.is_hidden(&uid) && !missing.contains(&uid) && visible_in_plugin_menus(d, settings)
     }).collect();
->>>>>>> ml-new:crates/os-app/src/plugin_db.rs
     let mut v: Vec<Entry> = shown
         .iter()
         .map(|&i| {
@@ -1079,9 +1057,10 @@ pub struct Progress {
     pub first: bool,
 }
 
-/// What the views read (`State::plugdb`): the choices, the last scan, the lists, the table and its view.
+/// What the views read (`State::plugdb`): the choices, the last scan, the lists, the table and its view. `F` is the
+/// Find box's text: the interface's text field, with its caret and selection.
 #[derive(Debug)]
-pub struct Db {
+pub struct Db<F = String> {
     pub prefs: Prefs,
     pub cache: Cache,
     /// Catalog rows matched to usable plug-ins by the last scan.
@@ -1092,7 +1071,7 @@ pub struct Db {
     pub all_rows: Vec<TableRow>,
     pub rows: Vec<TableRow>,
     pub sort: (Col, bool),
-    pub find: crate::dialog::Field,
+    pub find: F,
     /// Typing goes into the Find box.
     pub finding: bool,
     /// First table row shown.
@@ -1101,8 +1080,8 @@ pub struct Db {
     pub progress: Option<Progress>,
 }
 
-impl Default for Db {
-    fn default() -> Db {
+impl<F: Default> Default for Db<F> {
+    fn default() -> Db<F> {
         Db {
             prefs: Prefs::default(),
             cache: Cache::default(),
@@ -1120,7 +1099,7 @@ impl Default for Db {
     }
 }
 
-impl Db {
+impl<F: AsRef<str>> Db<F> {
     /// Rebuilds the lists and the table from the plugins the host knows.
     pub fn rebuild(&mut self, plugins: &crate::plugins::Plugins) {
         self.installed_downloads = installed_entries(&self.cache);
@@ -1134,7 +1113,7 @@ impl Db {
 
     /// Re-sorts and re-filters the table (sort column, Find text).
     pub fn refilter(&mut self) {
-        self.rows = sort_filter(&self.all_rows, self.sort.0, self.sort.1, self.find.as_str());
+        self.rows = sort_filter(&self.all_rows, self.sort.0, self.sort.1, self.find.as_ref());
         self.top = self.top.min(self.rows.len().saturating_sub(1));
     }
 
@@ -1257,10 +1236,11 @@ mod tests {
     #[test]
     fn ml_drums_stock_visibility_and_upgrade_without_scan() {
         let mut plugins = crate::plugins::Plugins::builtins();
-        crate::settings_file::set_flag(ml_drums::VISIBILITY, true);
+        let settings = crate::settings_file::SettingsStore::memory();
+        settings.set_flag(ml_drums::VISIBILITY, true);
         for _ in 0..2 {
             plugins.merge(&Cache::default());
-            let listed = lists(&plugins.available, &plugins.effects, &Prefs::default(), &plugins.missing);
+            let listed = lists_with_settings(&plugins.available, &plugins.effects, &Prefs::default(), &plugins.missing, &settings);
             let found: Vec<_> = listed.gens.iter().filter(|e| e.name == ml_drums::NAME).collect();
             assert_eq!(found.len(), 1, "the stock drum machine appears once after an update/rescan");
             assert!(found[0].builtin);
@@ -1268,12 +1248,11 @@ mod tests {
             assert_eq!(found[0].vendor, BUILTIN_VENDOR);
             assert!(!listed.fx.iter().any(|e| e.name == ml_drums::NAME));
         }
-        crate::settings_file::set_flag(ml_drums::VISIBILITY, false);
-        let listed = lists(&plugins.available, &plugins.effects, &Prefs::default(), &plugins.missing);
+        settings.set_flag(ml_drums::VISIBILITY, false);
+        let listed = lists_with_settings(&plugins.available, &plugins.effects, &Prefs::default(), &plugins.missing, &settings);
         assert!(!listed.gens.iter().any(|e| e.name == ml_drums::NAME));
         assert!(plugins.available.iter().any(|a| a.desc.id == ml_drums::ID),
             "hiding menus must preserve the library used by existing projects");
-        crate::settings_file::set_flag(ml_drums::VISIBILITY, true);
     }
 
     #[test]
@@ -1305,15 +1284,7 @@ mod tests {
         for _ in 0..2 {
             plugins.merge(&Cache::default());let listed=lists(&plugins.available,&plugins.effects,&Prefs::default(),&plugins.missing);
             let waves:Vec<_>=listed.gens.iter().filter(|e|e.name=="ML Wave").collect();assert_eq!(waves.len(),1);assert_eq!(waves[0].category,"Synth");assert!(!listed.fx.iter().any(|e|e.name=="ML Wave"));
-<<<<<<< HEAD:crates/os-session/src/plugin_db.rs
             let other:Vec<&str>=listed.gens.iter().chain(&listed.fx).filter(|e|e.category==OTHER).map(|e|e.name.as_str()).collect();assert!(other.is_empty(),"these must have a factory category: {other:?}");
-||||||| 1e1823b5:crates/os-app/src/plugin_db.rs
-            for e in listed.gens.iter().chain(&listed.fx){assert_ne!(e.category,OTHER,"{} must have a factory category",e.name);}
-=======
-            let uncategorized: Vec<_> = listed.gens.iter().chain(&listed.fx)
-                .filter(|entry| entry.category == OTHER).map(|entry| entry.name.as_str()).collect();
-            assert!(uncategorized.is_empty(), "Missing factory categories: {uncategorized:?}");
->>>>>>> ml-new:crates/os-app/src/plugin_db.rs
             let available=&plugins.available[waves[0].index];assert!(crate::project_plugins::is_wrapped(&available.desc));
             let shared=available.lib.clone().create(&available.desc.id).unwrap();let mut p=shared.lock().unwrap();assert!(p.activate(48000));let state=p.save_state().unwrap();assert!(p.load_state(&state));p.note_on(0,60,0.8);let(mut l,mut r)=(vec![0.;1024],vec![0.;1024]);p.process(48000,&mut l,&mut r);assert!(l.iter().any(|x|x.abs()>0.0001));assert!(l.iter().chain(&r).all(|x|x.is_finite()));
         }
@@ -1494,8 +1465,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 
-    /// The sweep (§4 "Cache"): unchanged files keep their result, changed and new ones are scanned, failed ones only
-    /// with the option, Rescan all scans everything, gone files drop out; the report counts the changes.
+    /// A plugin that ran out of time under the scan's older, shorter limit is scanned once more under today's.
     #[test]
     fn changed_scan_retries_plugin_cached_with_the_old_timeout_once() {
         let dir = tempfile::tempdir().unwrap();
@@ -1513,6 +1483,8 @@ mod tests {
         assert_eq!(cached.files[0].error, "still loading after 60 s");
     }
 
+    /// The sweep (§4 "Cache"): unchanged files keep their result, changed and new ones are scanned, failed ones only
+    /// with the option, Rescan all scans everything, gone files drop out; the report counts the changes.
     #[test]
     fn sweep_reuses_unchanged_files() {
         let d = temp("sweep");

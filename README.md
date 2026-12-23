@@ -9,7 +9,6 @@
   Pattern-based composing, a full Playlist, studio channel strips, mastering, and live collaboration.
 </p>
 
-<<<<<<< HEAD
 <p align="center">
   <a href="#download">Download</a> ·
   <a href="#why-aquila">Why AQUILA</a> ·
@@ -20,11 +19,6 @@
   <a href="#keyboard-shortcuts">Shortcuts</a> ·
   <a href="#credits-and-license">Credits</a>
 </p>
-||||||| 1e1823b5
-[Downloads and change log](https://michaellanemusic.de/ml-studio/) · [Current release](https://github.com/Dorfhaus/ML-Studio/releases/latest) · [Report a bug](https://michaellanemusic.de/lemon-studio/features/feedback.html)
-=======
-[Downloads and change log](https://michaellanemusic.de/ml-studio/) · [Report a bug](https://michaellanemusic.de/lemon-studio/features/feedback.html)
->>>>>>> ml-new
 
 ---
 
