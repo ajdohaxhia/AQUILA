@@ -241,12 +241,12 @@ impl Mix {
                 None => break,
             }
         }
-        self.sum.clear();
+        // The first active source overwrites stereo. Additional outputs are
+        // optional, so clear those even for a stereo-only source.
         self.sum.resize(2 * frames, 0.0);
-        self.one.resize(2 * frames, 0.0);
-        self.one_extra.resize(extra_channels * frames, 0.0);
         self.sum_extra.clear();
         self.sum_extra.resize(extra_channels * frames, 0.0);
+        let mut mixed = false;
         let mut i = 0;
         while i < self.sources.len() {
             if self.sources[i].detached() {
@@ -264,16 +264,24 @@ impl Mix {
                     }
                 }
             }
-            self.one_extra.fill(0.0);
-            self.sources[i].play_device(&mut self.one, &mut self.one_extra, playback_at);
-            for (a, b) in self.sum.iter_mut().zip(&self.one) {
-                *a += *b;
-            }
-            for (a, b) in self.sum_extra.iter_mut().zip(&self.one_extra) {
-                *a += *b;
+            if !mixed {
+                self.sources[i].play_device(&mut self.sum, &mut self.sum_extra, playback_at);
+                mixed = true;
+            } else {
+                self.one.resize(2 * frames, 0.0);
+                self.one_extra.clear();
+                self.one_extra.resize(extra_channels * frames, 0.0);
+                self.sources[i].play_device(&mut self.one, &mut self.one_extra, playback_at);
+                for (a, b) in self.sum.iter_mut().zip(&self.one) {
+                    *a += *b;
+                }
+                for (a, b) in self.sum_extra.iter_mut().zip(&self.one_extra) {
+                    *a += *b;
+                }
             }
             i += 1;
         }
+        if !mixed { self.sum.fill(0.0); }
         self.headphones.process(&mut self.sum);
         DeviceBlock { stereo: &self.sum, extra: &self.sum_extra, extra_channels }
     }
@@ -506,9 +514,11 @@ pub(crate) fn pump() {
 
 /// What plays the mix: a cpal stream, an ASIO driver or a WASAPI stream of Lemon Studio's own.
 enum Stream {
+    #[cfg(test)]
+    Simulated(std::cell::RefCell<Mix>),
     Cpal(#[allow(dead_code)] cpal::Stream),
     #[cfg(windows)]
-    Asio(#[allow(dead_code)] asio::AsioOut),
+    Asio { stream: asio::AsioOut, requested_buffer: Option<u32> },
     #[cfg(windows)]
     Wasapi(#[allow(dead_code)] wasapi::WasapiOut),
     Sim(#[allow(dead_code)] sim::SimOut),
@@ -592,11 +602,31 @@ impl Drop for OutputDevice {
     }
 }
 
+#[cfg(test)]
+thread_local! {
+    // Opt in on the test audio worker only, never on a real transport.
+    pub(crate) static SIMULATED_OUTPUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 impl OutputDevice {
     /// The open stream, opening it with the audio settings first if it is closed or has failed.
     pub(crate) fn open(&mut self) -> Result<&Open, String> {
         if self.open.as_ref().is_some_and(|o| o.failed.load(Ordering::Acquire)) {
             self.close();
+        }
+        #[cfg(test)]
+        if self.open.is_none() && SIMULATED_OUTPUT.get() {
+            let (inbox, outbox, errors) = queues(&self.xruns);
+            let mix = Mix::new(inbox.clone(), outbox.clone());
+            self.open = Some(Open {
+                _stream: Stream::Simulated(std::cell::RefCell::new(mix)), inbox, outbox,
+                info: DeviceInfo {
+                    host: "Test", name: "Synthetic output".into(), rate: 48000, fixed: Some(480),
+                    buffers: None, channels: 2, inputs: 0, input_latency: None,
+                    rates: vec![], sizes: vec![], latency: None, instead: None,
+                },
+                note: None, failed: errors.failed, fault: errors.fault,
+            });
         }
         if self.open.is_none() {
             let cfg = AudioCfg::current();
@@ -655,16 +685,35 @@ impl OutputDevice {
         self.open.as_mut()?.note.take()
     }
 
-    /// Opens the ASIO driver's own settings window (opening the driver first if it is closed).
-    pub(crate) fn asio_panel(&mut self) -> Result<(), String> {
+    /// Opens the ASIO panel and reports whether the stream needs rebuilding after an edit.
+    pub(crate) fn asio_panel(&mut self) -> Result<bool, String> {
         self.open()?;
         if !self.is_asio() {
             return Err("the output is not an ASIO driver".into());
         }
         #[cfg(windows)]
-        return asio::control_panel();
+        {
+            asio::control_panel()?;
+            Ok(self.adopt_asio_buffer_change(true))
+        }
         #[cfg(not(windows))]
-        Ok(())
+        Ok(false)
+    }
+
+    /// Adopt buffer edits before recovery can reopen the stream with an old preset.
+    pub(crate) fn adopt_asio_buffer_change(&self, _from_panel: bool) -> bool {
+        #[cfg(windows)]
+        if let Some(open) = &self.open
+            && let Stream::Asio { stream, requested_buffer } = &open._stream
+            && let Some(buffer) = stream.buffer_change(_from_panel && open.failed.load(Ordering::Acquire))
+        {
+            AudioCfg::adopt_driver_buffer(&open.info.name, *requested_buffer, buffer);
+            if !open.failed.swap(true, Ordering::AcqRel) && let Ok(mut fault) = open.fault.lock() {
+                *fault = Some("the driver changed its buffer length".into());
+            }
+            return true;
+        }
+        false
     }
 
     /// Plays `source` from the next block on (opening the device first if it is closed).
@@ -726,6 +775,10 @@ impl OutputDevice {
     /// Frees the sources the callback handed back (it never frees memory itself).
     pub(crate) fn collect(&self) {
         if let Some(o) = &self.open {
+            #[cfg(test)]
+            if let Stream::Simulated(mix) = &o._stream {
+                mix.borrow_mut().block(480);
+            }
             while o.outbox.pop().is_some() {}
         }
     }
@@ -862,7 +915,7 @@ fn open_asio(name: &str, cfg: &AudioCfg, xruns: &Arc<AtomicU64>) -> Result<Open,
     let a = open(cfg.buffer).or_else(|error| if cfg.buffer.is_some() { open(None) } else { Err(error) })?;
     let (fixed, buffers) = (Some(a.frames), Some(a.buffers));
     let info = DeviceInfo { host: ASIO, name: name.to_string(), rate: a.rate, fixed, buffers, channels: a.channels, inputs: a.inputs, out_names: a.out_names, in_names: a.in_names, input_latency: a.input_latency, rates: a.rates, sizes: a.sizes, latency: a.latency, instead: None };
-    Ok(Open { _stream: Stream::Asio(a.out), inbox, outbox, info, note: None, failed: errors.failed, fault: errors.fault, input: None, input_failed: false })
+    Ok(Open { _stream: Stream::Asio { stream: a.out, requested_buffer: cfg.buffer }, inbox, outbox, info, note: None, failed: errors.failed, fault: errors.fault, input: None, input_failed: false })
 }
 
 /// Opens a Windows (ALSA, Core Audio) device's stream for `cfg`: its device, rate and buffer length, else the
@@ -1035,16 +1088,63 @@ mod tests {
     }
 
     #[test]
+    fn device_first_source_preserves_extra_outputs_and_detached_silence() {
+        struct Routed(Arc<AtomicBool>);
+        impl Source for Routed {
+            fn play(&mut self, stereo: &mut [f32]) { stereo.fill(0.125); }
+            fn play_device(&mut self, stereo: &mut [f32], extra: &mut [f32], _: Option<Instant>) {
+                self.play(stereo);
+                for frame in extra.chunks_exact_mut(4) {
+                    frame[1] = 0.25;
+                    frame[2] = -0.5;
+                }
+            }
+            fn detached(&self) -> bool { self.0.load(Ordering::Relaxed) }
+        }
+        for size in [16, 32, 64, 128, 256, 512, 1024, 2048] {
+            let (mut m, inbox, _) = mix(4);
+            m.prepare_outputs(6);
+            let gone = Arc::new(AtomicBool::new(false));
+            let (stereo, retired, _) = level(0.5);
+            assert!(inbox.push(Box::new(Routed(gone.clone()))).is_ok());
+            let single = m.block_at(size, 6, None);
+            assert!(single.stereo.iter().all(|v| *v == 0.125));
+            assert!(single.extra.chunks_exact(4).all(|s| s == [0., 0.25, -0.5, 0.]));
+            assert!(m.one.is_empty() && m.one_extra.is_empty());
+            assert!(inbox.push(stereo).is_ok());
+            let both = m.block_at(size, 6, None);
+            assert!(both.stereo.iter().all(|v| *v == 0.625));
+            assert!(both.extra.chunks_exact(4).all(|s| s == [0., 0.25, -0.5, 0.]));
+            gone.store(true, Ordering::Relaxed);
+            let plain = m.block_at(size, 6, None);
+            assert!(plain.stereo.iter().all(|v| *v == 0.5));
+            assert!(plain.extra.iter().all(|v| *v == 0.));
+            retired.store(true, Ordering::Relaxed);
+            let silent = m.block_at(size, 6, None);
+            assert!(silent.stereo.iter().chain(silent.extra).all(|v| *v == 0.));
+        }
+    }
+
+    #[test]
     fn headphone_correction_is_after_the_summed_device_streams() {
         use crate::settings_file as sf;
         let text="Preamp: -6 dB\nFilter 1: ON PK Fc 1000 Hz Gain 0 dB Q 1";
         sf::write("headphones_profile",&serde_json::to_string(text).unwrap());
         sf::write("headphones_model","Synthetic test headphones");
         sf::write("headphones_on","true");
-        let restored=crate::headphones::UiState::default();assert!(restored.on);assert_eq!(restored.name,"Synthetic test headphones");
+        let restored=crate::headphones::UiState::default();
+        assert!(restored.on && restored.auto_gain, "existing profiles default to Auto gain");
+        assert_eq!(restored.name,"Synthetic test headphones");
         let (mut m,inbox,_)=mix(4);m.headphones.set_rate(48000);
         let (a,_,_)=level(0.25);let (b,_,_)=level(0.5);
         assert!(inbox.push(a).is_ok() && inbox.push(b).is_ok());
+        for _ in 0..20 {m.block(64);}
+        assert!(m.block(64).iter().all(|v|(*v-0.75).abs()<0.00001));
+        sf::set_flag(crate::headphones::AUTO_GAIN_VISIBILITY, false);
+        let mut app = crate::app::App::new(None);
+        assert!(app.state.headphones.auto_gain, "hiding the switch preserves processing");
+        crate::headphones::toggle_auto_gain(&mut app);
+        assert!(!crate::headphones::UiState::default().auto_gain, "the choice survives restart");
         for _ in 0..20 {m.block(64);}
         assert!(m.block(64).iter().all(|v|(*v-0.75*10f32.powf(-6./20.)).abs()<0.00001));
         sf::write("headphones_on","false");let _=crate::headphones::UiState::default();

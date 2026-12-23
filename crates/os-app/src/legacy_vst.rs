@@ -57,8 +57,8 @@ pub(crate) fn load(
     let runtime =
         setup::installed().ok_or("Install the 32-bit VST2 bridge in Settings > Plugins.")?;
     let descriptors = match descriptors {
-        Some(cached) => cached.to_vec(),
-        None => discover(&runtime, path)?,
+        Some(cached) if cached.iter().all(|d| d.features.iter().any(|f| f.starts_with("audio-outputs:"))) => cached.to_vec(),
+        _ => discover(&runtime, path)?,
     };
     Ok(Arc::new(BridgeLibrary {
         path: path.to_owned(),
@@ -148,7 +148,7 @@ fn parse_discovery(path: &Path, lines: &str) -> Result<Vec<Descriptor>, String> 
                         .unwrap_or(0)
                 };
                 let kind = match (num("audio.ins"), num("audio.outs"), num("midi.ins")) {
-                    (0, 1..=2, 1..) => Kind::Instrument,
+                    (0, 1..=64, 1..) => Kind::Instrument,
                     (1..=2, 1..=2, _) => Kind::Effect,
                     _ => Kind::Other,
                 };
@@ -160,7 +160,7 @@ fn parse_discovery(path: &Path, lines: &str) -> Result<Vec<Descriptor>, String> 
                     name: name.into(),
                     vendor: data.get("maker").copied().unwrap_or("").into(),
                     version: String::new(),
-                    features: vec![os_host::VST2_X86.into()],
+                    features: vec![os_host::VST2_X86.into(),format!("audio-outputs:{}",num("audio.outs"))],
                     kind,
                     path: path.to_owned(),
                 });
@@ -192,6 +192,149 @@ mod tests {
         plugin_menu,
     };
     use std::time::{Duration, Instant};
+
+    #[test]
+    #[ignore = "headless parameter inventory; requires an installed x86 MIDI plug-in and pinned Carla runtime"]
+    fn inspect_bridged_midi_fixture_parameters_without_opening_an_editor() {
+        crate::transport::headless();
+        let runtime=PathBuf::from(std::env::var_os("ML_STUDIO_CARLA_RUNTIME").unwrap());
+        let path=PathBuf::from(std::env::var_os("ML_STUDIO_MIDI_FIXTURE").unwrap());
+        let descriptor=discover(&runtime,&path).unwrap().into_iter().next().unwrap();
+        let source=carla::create(&runtime,descriptor).unwrap();
+        let mut plugin=source.lock().unwrap();assert!(plugin.activate(48_000));
+        assert!(!plugin.editor_open());
+        eprintln!("PARAMETERS {}",plugin.param_count());
+        for i in 0..plugin.param_count() {
+            let p=plugin.param_info(i).unwrap();eprintln!("{} | {} | {:?}",p.id,p.name,plugin.param_value(p.id));
+        }
+        for (bank,program,name) in plugin.programs().into_iter().take(16) {eprintln!("PROGRAM {bank}:{program} {name}");}
+    }
+
+    #[test]
+    #[ignore = "requires a MIDI-emitting x86 VST2 fixture and the installed Carla bridge"]
+    fn bridged_vst2_midi_ports_reach_a_rack_instrument() {
+        use os_engine::{Instrument, instrument::MidiEvent};
+        use std::sync::Mutex;
+
+        #[derive(Default)]
+        struct Receiver(Vec<MidiEvent>);
+        impl Instrument for Receiver {
+            fn note_on(&mut self, _: u32, _: u8, _: f32) {}
+            fn note_off(&mut self, _: u32, _: u8) {}
+            fn process(&mut self, _: u32, _: &mut [f32], _: &mut [f32]) {}
+            fn route_midi(&mut self, event: MidiEvent) { self.0.push(event); }
+        }
+
+        crate::transport::headless();
+        let runtime = PathBuf::from(std::env::var_os("ML_STUDIO_CARLA_RUNTIME").unwrap());
+        let path = PathBuf::from(std::env::var_os("ML_STUDIO_MIDI_FIXTURE").unwrap());
+        let descriptor = discover(&runtime, &path).unwrap().into_iter().next().unwrap();
+        let name = descriptor.name.clone();
+        let source = carla::create(&runtime, descriptor).unwrap();
+        assert!(source.lock().unwrap().activate(48_000));
+        source.lock().unwrap().set_offline(true);
+        if let Ok(settings)=std::env::var("ML_STUDIO_MIDI_FIXTURE_PARAMS") {
+            for entry in settings.split(',').filter(|entry|!entry.is_empty()) {
+                let (id,value)=entry.split_once('=').expect("parameter id=value");
+                assert!(source.lock().unwrap().set_param(id.parse().unwrap(),value.parse().unwrap()));
+            }
+        }
+        let mut project = App::new(None).state.project.clone();
+        let receiver_row = crate::app::add_plugin_channel(&mut project, "Test receiver");
+        let sender_row = crate::app::add_plugin_channel(&mut project, &name);
+
+        let receiver = Arc::new(Mutex::new(Receiver::default()));
+        let mut engine = os_engine::Engine::new(
+            &project, &mut os_engine::SampleLibrary::default(), 48_000, os_engine::PlayMode::Song,
+        );
+        engine.set_instrument(sender_row, source);
+        engine.set_instrument(receiver_row, receiver.clone());
+        project.channels[sender_row].misc.midi.output = Some(5);
+        project.channels[receiver_row].misc.midi.input = Some(5);
+        engine.set_live_project_controls(&project);
+        engine.note_on(sender_row, 60, 110);
+        let held_frames = std::env::var("ML_STUDIO_MIDI_FIXTURE_HELD_FRAMES")
+            .map(|s| s.parse::<usize>().unwrap()).unwrap_or(4096);
+        engine.process(&mut vec![0.0; held_frames * 2]);
+        engine.note_off(sender_row, 60);
+        engine.process(&mut vec![0.0; 8192]);
+        let got = &receiver.lock().unwrap().0;
+        eprintln!("Received {} MIDI messages from {name} through port 5", got.len());
+        eprintln!("MIDI notes {:?}", got.iter().map(|e| e.bytes).collect::<Vec<_>>());
+        assert!(got.iter().any(|e| e.bytes[0] & 0xf0 == 0x90 && e.bytes[2] != 0));
+        assert!(got.iter().any(|e| e.bytes[0] & 0xf0 == 0x80 || e.bytes[0] & 0xf0 == 0x90 && e.bytes[2] == 0));
+    }
+
+    #[cfg(plugin_windows)]
+    #[test]
+    #[ignore = "requires Cthulhu and a verified Carla runtime on an isolated Windows desktop"]
+    fn cthulhu_editor_opens_from_rack_with_an_accented_bridge_path() {
+        use crate::plugins::Available;
+        use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            EnumWindows, GetWindowRect, GetWindowTextW, IsWindowVisible,
+        };
+
+        assert!(std::env::var_os("ML_STUDIO_ISOLATED_DESKTOP").is_some());
+        let runtime = PathBuf::from(std::env::var_os("ML_STUDIO_CARLA_RUNTIME").unwrap());
+        let path = PathBuf::from(std::env::var_os("ML_STUDIO_CTHULHU_DLL").unwrap());
+        assert!(!runtime.to_string_lossy().is_ascii());
+        let descriptors = discover(&runtime, &path).expect("scan Cthulhu");
+        let desc = descriptors.iter().find(|desc| desc.name == "Cthulhu").unwrap().clone();
+        let lib = Arc::new(BridgeLibrary { path, runtime, descriptors });
+
+        unsafe extern "system" fn find_editor(hwnd: HWND, found: LPARAM) -> i32 {
+            let mut caption = [0; 64];
+            let len = unsafe { GetWindowTextW(hwnd, caption.as_mut_ptr(), caption.len() as i32) };
+            if len > 0 && String::from_utf16_lossy(&caption[..len as usize]) == "Cthulhu (GUI)" {
+                let mut rect = RECT::default();
+                if unsafe { IsWindowVisible(hwnd) != 0 && GetWindowRect(hwnd, &mut rect) != 0 }
+                    && rect.right - rect.left > 300 && rect.bottom - rect.top > 300
+                {
+                    unsafe { *(found as *mut bool) = true; }
+                    return 0;
+                }
+            }
+            1
+        }
+
+        fn wait_for_editor(app: &mut App, open: bool) {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            loop {
+                app.plugin_tick();
+                let mut found = false;
+                unsafe { EnumWindows(Some(find_editor), (&mut found as *mut bool) as LPARAM); }
+                if found == open {
+                    return;
+                }
+                assert!(Instant::now() < deadline, "wanted Cthulhu editor open={open}");
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+
+        crate::transport::headless();
+        let mut app = App::new(None);
+        app.state.project = crate::app::test_project();
+        let row = app.state.project.channels.len();
+        let index = app.plugins.available.len();
+        app.plugins.available.push(Available { lib, desc: desc.clone() });
+        plugin_menu::add_generator(&mut app, index, None);
+        app.plugin_tick();
+        assert_eq!(
+            app.plugins.descriptor(row).as_ref().map(|d| d.path.as_path()),
+            Some(desc.path.as_path()),
+            "{:?}",
+            app.state.message
+        );
+        wait_for_editor(&mut app, true);
+        assert!(app.plugins.close_if_open(row));
+        wait_for_editor(&mut app, false);
+        app.state.pending_open = Some(row);
+        wait_for_editor(&mut app, true);
+        app.reset_hosted();
+        crate::plugins::sweep_retired();
+        wait_for_editor(&mut app, false);
+    }
 
     fn wait_for_scan(app: &mut App, expected: impl Fn(&App) -> bool) {
         let deadline = Instant::now() + Duration::from_secs(90);
@@ -234,7 +377,18 @@ mod tests {
             })
         });
 
-        request_install(&mut app);
+        use crate::app::Action;
+        use crate::views::settings::{self, SAct};
+        app.open_settings(settings::PLUGINS);
+        let mut canvas = os_ui::Canvas::new(1920, 1080, 1.0).unwrap();
+        app.paint(&mut canvas, None);
+        let download = app.hits.iter()
+            .find(|hit| hit.action == Action::Settings(SAct::Button(INSTALL)))
+            .expect("bridge installer must be clickable in Settings > Plugins")
+            .rect;
+        app.mouse_move(download.cx(), download.cy());
+        app.mouse_down();
+        app.mouse_up();
         wait_for_scan(&mut app, |app| {
             app.state
                 .plugdb

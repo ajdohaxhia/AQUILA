@@ -26,7 +26,7 @@ pub fn rect(s: &State) -> Rect {
     // An automation clip's window adds its Target links (spec: ui/automation-targets.md §3).
     let auto = s.session.project.channels.get(s.plugin_channel).is_some_and(|c| c.kind == ChannelKind::Automation);
     let h = if auto { h + crate::auto_targets::LINKS_H } else { h };
-    Rect::new(s.plugin_pos.0, s.plugin_pos.1, w, h)
+    Rect::new(s.plugin_pos.0, super::workspace_window_y(s, s.plugin_pos.1), w, h)
 }
 
 pub fn bounds(s: &State) -> Rect {

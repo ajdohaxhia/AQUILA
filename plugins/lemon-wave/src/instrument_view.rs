@@ -4,6 +4,7 @@
 
 //! Dedicated Lemon Wave instrument view. Uses the same hit targets and host gestures
 //! as the shared editor; graphs are parameter-derived, never decorative fake meters.
+pub(crate) mod acid_panel;
 mod cyberpunk;
 pub(crate) mod keyboard;
 use crate::{assets::WaveParams, controls::*, reference_oscillator::Warp};
@@ -20,10 +21,10 @@ fn theme_dim() -> Color { crate::design::color(0x8d9baa) }
 fn theme_a() -> Color { crate::design::color(0xe3df8b) }
 fn theme_b() -> Color { crate::design::color(0x73dacc) }
 fn theme_mod() -> Color { crate::design::color(0xbda4fb) }
-pub const PRESET_FIELD: Rect = Rect::new(810.,14.,340.,34.);
-pub const PRESET_PREV: Rect = Rect::new(770., 14., 32., 34.);
-pub const PRESET_NEXT: Rect = Rect::new(1162., 14., 32., 34.);
-pub const PRESET_INIT: Rect = Rect::new(1260., 14., 70., 34.);
+pub const PRESET_FIELD: Rect = Rect::new(877.,14.,340.,34.);
+pub const PRESET_PREV: Rect = Rect::new(837., 14., 32., 34.);
+pub const PRESET_NEXT: Rect = Rect::new(1229., 14., 32., 34.);
+pub const PRESET_INIT: Rect = Rect::new(1327., 14., 70., 34.);
 
 pub fn osc_x(o:usize)->f32 {if o==0{8.}else{472.}}
 pub fn osc_w(o:usize)->f32 {if o==0{452.}else{430.}}
@@ -122,8 +123,8 @@ impl Ui<'_> {
     fn panel(&mut self, r: Rect, title: &str, accent: Color, subtitle: &str) {
         let r = r.inset(-3.);
         raised(self.c, r, 8., theme_panel());
-        self.label(r.x + 13., r.y + 9., title, 18, theme_ink());
-        let _=accent;
+        self.c.fill_rrect(Rect::new(r.x + 11., r.y + 14., 3., 12.), 1.5, accent);
+        self.label(r.x + 24., r.y + 9., title, 18, theme_ink());
         if !subtitle.is_empty() {
             self.label(r.x + 24., r.y + 31., subtitle, 10, theme_dim());
         }
@@ -143,9 +144,15 @@ impl Ui<'_> {
         let arc=|lo:f32,hi:f32,rad:f32|->Vec<(f32,f32)>{
             (0..=40).map(|i|{let a=(135.+270.*(lo+(hi-lo)*i as f32/40.)).to_radians();(x+rad*a.cos(),y+rad*a.sin())}).collect()
         };
-        self.c.polyline(&arc(0.,1.,25.),0.7,theme_line());
-        let zero=if SETTINGS[k].range.0<0 {0.5} else {0.};
-        luminous(self.c,&arc(zero,n,25.),2.,color);
+        if self.c.aero_editor() {
+            os_ui::aero::dial(self.c, x, y, 24., n, hot, false);
+        } else if self.c.ml_clear {
+            os_ui::kit::clear_dial(self.c, os_theme::ml_clear::palette(), x, y, 24., n, SETTINGS[k].range.0 < 0, hot);
+        } else {
+            self.c.polyline(&arc(0.,1.,25.),0.7,theme_line());
+            let zero=if SETTINGS[k].range.0<0 {0.5} else {0.};
+            luminous(self.c,&arc(zero,n,25.),2.,color);
+        }
         if let Some(target)=mod_target(k) {
             let depth:f32=ROUTES.iter().filter(|slot|self.m.plain(SETTINGS[**slot].id)>0.&&self.m.plain(SETTINGS[*slot+1].id) as usize==target)
                 .map(|slot|self.m.plain(SETTINGS[slot+2].id).abs()/1000.).sum();
@@ -158,12 +165,14 @@ impl Ui<'_> {
                 }
             }
         }
-        self.c.fill_circle(x,y+1.,24.,Color::rgb(0x020609));
-        self.c.fill_rect_gradient(Rect::new(x-23.,y-23.,46.,46.),Color::rgb(if hot{0x41525c}else{0x35434d}),Color::rgb(0x050b10),23.);
-        self.c.stroke_circle(x,y,23.,0.7,Color::rgb(0x6b8490).with_alpha(45));
-        self.c.polyline(&arc(0.16,0.47,22.),1.1,Color::rgb(0xb5c8d0).with_alpha(70));
-        let a=(135.+270.*n).to_radians();
-        self.c.polyline(&[(x+17.*a.cos(),y+17.*a.sin()),(x+21.*a.cos(),y+21.*a.sin())],1.7,color);
+        if !self.c.ml_clear && !self.c.aero_editor() {
+            self.c.fill_circle(x,y+1.,24.,Color::rgb(0x020609));
+            self.c.fill_rect_gradient(Rect::new(x-23.,y-23.,46.,46.),Color::rgb(if hot{0x41525c}else{0x35434d}),Color::rgb(0x050b10),23.);
+            self.c.stroke_circle(x,y,23.,0.7,Color::rgb(0x6b8490).with_alpha(45));
+            self.c.polyline(&arc(0.16,0.47,22.),1.1,Color::rgb(0xb5c8d0).with_alpha(70));
+            let a=(135.+270.*n).to_radians();
+            self.c.polyline(&[(x+17.*a.cos(),y+17.*a.sin()),(x+21.*a.cos(),y+21.*a.sin())],1.7,color);
+        }
         let well=Rect::new(x-26.,y+25.,52.,13.);
         let text=self.m.text(id).replace(" voices","").replace(" cents","ct").replace(" deg","\u{00b0}");
         let mut value=text.replace(".0%","%").replace(".00 "," ").replace(' ',"");
@@ -181,13 +190,19 @@ impl Ui<'_> {
         let hit=Rect::new(x-radius-9.,y-radius-29.,2.*radius+18.,2.*radius+56.);
         let hot=self.hover(hit)||self.st.pressed.as_ref().is_some_and(|t|t.id()==id);
         let arc=|lo:f32,hi:f32,r:f32|->Vec<(f32,f32)>{(0..=56).map(|i|{let a=(135.+270.*(lo+(hi-lo)*i as f32/56.)).to_radians();(x+r*a.cos(),y+r*a.sin())}).collect()};
-        self.c.fill_circle(x,y+2.,radius+1.,Color::rgb(0x010407));
-        self.c.fill_rect_gradient(Rect::new(x-radius,y-radius,2.*radius,2.*radius),Color::rgb(if hot{0x46535c}else{0x34414b}),Color::rgb(0x03090d),radius);
-        for layer in 0..28 {self.c.fill_circle(x+1.,y+2.,radius-0.8-layer as f32*0.52,Color::rgb(0x02090d).with_alpha(5));}
-        self.c.stroke_circle(x,y,radius-0.6,0.7,Color::rgb(0x56717e).with_alpha(70));
-        for i in 0..24{let a=(205.+i as f32*4.).to_radians();let b=a+4_f32.to_radians();let shine=((i as f32/23.*std::f32::consts::PI).sin()*100.) as u8;self.c.polyline(&[(x+(radius-1.4)*a.cos(),y+(radius-1.4)*a.sin()),(x+(radius-1.4)*b.cos(),y+(radius-1.4)*b.sin())],1.8,Color::rgb(0xc2d4df).with_alpha(shine));}
-        let zero=if SETTINGS[k].range.0<0{0.5}else{0.};luminous(self.c,&arc(zero,n,radius-0.4),2.1,color);
-        let a=(135.+270.*n).to_radians();luminous(self.c,&[(x+(radius-9.)*a.cos(),y+(radius-9.)*a.sin()),(x+(radius-3.)*a.cos(),y+(radius-3.)*a.sin())],1.7,color);
+        if self.c.aero_editor() {
+            os_ui::aero::dial(self.c, x, y, radius, n, hot, false);
+        } else if self.c.ml_clear {
+            os_ui::kit::clear_dial(self.c, os_theme::ml_clear::palette(), x, y, radius, n, SETTINGS[k].range.0 < 0, hot);
+        } else {
+            self.c.fill_circle(x,y+2.,radius+1.,Color::rgb(0x010407));
+            self.c.fill_rect_gradient(Rect::new(x-radius,y-radius,2.*radius,2.*radius),Color::rgb(if hot{0x46535c}else{0x34414b}),Color::rgb(0x03090d),radius);
+            for layer in 0..28 {self.c.fill_circle(x+1.,y+2.,radius-0.8-layer as f32*0.52,Color::rgb(0x02090d).with_alpha(5));}
+            self.c.stroke_circle(x,y,radius-0.6,0.7,Color::rgb(0x56717e).with_alpha(70));
+            for i in 0..24{let a=(205.+i as f32*4.).to_radians();let b=a+4_f32.to_radians();let shine=((i as f32/23.*std::f32::consts::PI).sin()*100.) as u8;self.c.polyline(&[(x+(radius-1.4)*a.cos(),y+(radius-1.4)*a.sin()),(x+(radius-1.4)*b.cos(),y+(radius-1.4)*b.sin())],1.8,Color::rgb(0xc2d4df).with_alpha(shine));}
+            let zero=if SETTINGS[k].range.0<0{0.5}else{0.};luminous(self.c,&arc(zero,n,radius-0.4),2.1,color);
+            let a=(135.+270.*n).to_radians();luminous(self.c,&[(x+(radius-9.)*a.cos(),y+(radius-9.)*a.sin()),(x+(radius-3.)*a.cos(),y+(radius-3.)*a.sin())],1.7,color);
+        }
         if let Some(target)=mod_target(k){let depth:f32=ROUTES.iter().filter(|slot|self.m.plain(SETTINGS[**slot].id)>0.&&self.m.plain(SETTINGS[*slot+1].id) as usize==target).map(|slot|self.m.plain(SETTINGS[slot+2].id).abs()/1000.).sum();if depth>0.{self.c.polyline(&arc((n-depth).max(0.),(n+depth).min(1.),radius+4.),1.,theme_mod());if self.live.active{let v=(n+self.live.amounts[target]).clamp(0.,1.);self.c.polyline(&arc(n.min(v),n.max(v),radius+4.),2.,theme_mod());}}}
         let text=self.m.text(id).replace(" voices","").replace(" cents"," ct");let size=if radius>=25.{14}else{12};
         self.c.text_center(font(size),Rect::new(x-44.,y-radius-29.,88.,20.),theme_ink(),caption);
@@ -325,19 +340,34 @@ pub fn paint(
     };
     u.c.begin_frame(None);
     u.c.clear(theme_bg());
+    if u.c.aero_editor() {
+        os_ui::aero::panel(u.c, Rect::new(0., 0., 1584., 66.), os_ui::aero::ICE, 7.);
+    } else {
     u.c.fill_rect_gradient(
         Rect::new(0., 0., 1584., 66.),
         crate::design::color(0x3a4851),
         crate::design::color(0x17212a),
         0.,
     );
+    }
     u.c.fill_rect(Rect::new(0., 65., 1584., 1.), crate::design::color(0x6b796f));
-    u.c.text(font(27),28.,15.,theme_ink(),"ML");
+    os_ui::kit::lemon::lemon_mark(u.c, 18.0, 30.0, 7.0, theme_a());
+    u.c.text(font(27),32.,15.,theme_ink(),"ML");
     u.c.text(font(30),79.,12.,theme_a(),"/");u.c.text(font(27),100.,15.,theme_ink(),"WAVE");
     u.c.fill_rect(Rect::new(207.,18.,1.,26.),theme_line());u.c.text(font(12),227.,23.,theme_dim(),"ML STUDIO");
     let page = params.page.load(std::sync::atomic::Ordering::Relaxed);
-    for (i, label) in ["SYNTH", "MOD", "TABLE EDIT"].iter().enumerate() {
+    for (i, label) in ["SYNTH", "MOD", "TABLE EDIT", "ACID"].iter().enumerate() {
+        if i == crate::acid::PAGE && !crate::visibility::shown(3) {
+            continue;
+        }
         let r = page_button(i);
+        if page == crate::acid::PAGE && i == page {
+            let lime = Color::rgb(0xeaff39);
+            soft_glow(u.c, r, lime, 0.18);
+            u.c.fill_rect_gradient(r, lime, Color::rgb(0xd7ed2f), 4.);
+            u.c.text_center(font(16), r, Color::rgb(0x101508), label);
+            continue;
+        }
         if page==i {soft_glow(u.c,r,theme_a(),0.18);}
         raised(
             u.c,
@@ -372,7 +402,7 @@ pub fn paint(
 
     } else {
         u.label(
-            800.,
+            860.,
             28.,
             "WAVETABLE WORKSHOP  /  AUDITION HERE, APPLY TO PLAY ON SYNTH",
             12,
@@ -386,8 +416,13 @@ pub fn paint(
     if page == 2 {
         return u.hits;
     }
+    if page == crate::acid::PAGE {
+        acid_panel::paint(&mut u, params);
+        keyboard::paint(&mut u, params, true);
+        return u.hits;
+    }
     cyberpunk::paint_synth(&mut u,params,cycles,hint);
-    keyboard::paint(&mut u,params);
+    keyboard::paint(&mut u,params,false);
     u.hits
 }
 
@@ -554,7 +589,7 @@ pub fn page_button(page: usize) -> Rect {
     Rect::new(
         444. + page as f32 * 104.,
         16.,
-        88.,
+        if page == crate::acid::PAGE { 74. } else { 88. },
         30.,
     )
 }

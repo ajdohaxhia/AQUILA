@@ -75,6 +75,13 @@ public:
 // ML addition: expose existing settled-state restore for supported models.
   bool MLCanRestore() const {return HasCachedPrewarmState();}
   void MLRestore() {PrewarmFromCache();}
+  void MLCopyPreparedHistory(const WaveNet& source)
+  {
+    for (size_t i = 0; i < _layer_arrays.size(); ++i)
+      _layer_arrays[i].MLCopyPreparedHistory(source._layer_arrays[i]);
+    if (_post_stack_head != nullptr)
+      _post_stack_head->MLCopyPreparedHistory(*source._post_stack_head);
+  }
 protected:
   // Element-wise arrays:
   Eigen::MatrixXf _condition_input;

@@ -38,12 +38,19 @@ External MCP does not require a bundled chatbot, model or subscription. Lemon do
 
 ## Coverage
 
+<<<<<<< HEAD
 Seventeen tools expose transport/tempo, project inspection, channel routing and levels, mixer levels/pan/mute/strip/FX/routing/Quick Sidechain, plugin insertion and exposed parameters, note editing, playlist clips, automation points, undo/redo, view scrolling, and discoverable app menu/dialog commands. Notes and clip positions use project ticks. Mixer faders use the host's normalized range (0.8 = unity); pan uses 0.5 = center. Slots are 1-based user slots, with the dedicated mini-EQ excluded from that numbering. Use returned hosted keys for plugin parameters.
+||||||| 1e1823b5
+Sixteen tools expose transport/tempo, project inspection, channel routing and levels, mixer levels/pan/mute/strip/FX/routing/Quick Sidechain, plugin insertion and exposed parameters, note editing, playlist clips, automation points, undo/redo, view scrolling, and discoverable app menu/dialog commands. Notes and clip positions use project ticks. Mixer faders use the host's normalized range (0.8 = unity); pan uses 0.5 = center. Slots are 1-based user slots, with the dedicated mini-EQ excluded from that numbering. Use returned hosted keys for plugin parameters.
+=======
+The basic tools expose transport/tempo, project inspection, channel routing and levels, mixer levels/pan/mute/strip/FX/routing/Quick Sidechain, plugin insertion and exposed parameters, note editing, playlist clips, automation points, undo/redo, view scrolling, and discoverable app menu/dialog commands. Notes and clip positions use project ticks. Mixer faders use the host's normalized range (0.8 = unity); pan uses 0.5 = center. Slots are 1-based user slots, with the dedicated mini-EQ excluded from that numbering. Use returned hosted keys for plugin parameters.
+>>>>>>> ml-new
 
 `lemon_controls` returns command IDs and labels from the current interface without screenshots or mouse automation. Refresh after each edit and after the next paint. Pointer-drag/audio-keyboard surfaces are excluded: use semantic tools for notes, clips, routing and values. Existing menus provide access to additional commands; this is not a promise that every native plugin UI or every DAW feature has a dedicated semantic tool. Native plugin internals are only accessible when exposed to the host. Mix Lens exposes local band-overlap measurements for a pair of mixer tracks.
 
 Edits use the existing command and undo paths where those commands support undo. Native dialogs and loading states block incompatible edits. AI permission controls are never exposed. Frozen/comped clip moves are refused; use their existing track commands. Read current state before editing, preserve user work, and use Make Unique before changing the source of a shared clip.
 
+<<<<<<< HEAD
 ## Mix Lens from an MCP client
 
 Use `lemon_state` to find the mixer track numbers and project ticks per quarter note (`ppq`). Call `lemon_mix_lens` with `op: "analyze"`, `source_track`, `target_track`, `start_tick` and `end_tick` (exclusive). Use two different inserts. The request starts an offline render of the current arrangement and returns a `request_id` immediately.
@@ -54,6 +61,18 @@ Each session keeps one request. It expires after five minutes and also becomes u
 
 Mix Lens accepts a selection of up to 30 seconds within the song’s first 15 minutes. This bounds the render that warms up the project from its start and keeps the measured and auditioned intervals identical.
 
+||||||| 1e1823b5
+=======
+## Advanced assistant tools
+
+Workspace Visibility includes Advanced AI editing and mix analysis tools. Reconnect clients that cache the tool list after enabling it.
+
+* Find an exact hosted plugin and parameter with `lemon_plugin_target`. Use a hosted key and parameter index for ambiguous names. Read the displayed value, linked automation curves, placement ticks and source windows.
+* Preview fader moves, plugin settings, automation clips or point edits with `lemon_edit_batch`. Apply its single-use token for one Undo step. Specify numeric plugin display text when supported or a normalized value. New clips use project ticks. Replacement ranges and points use beats from the automation source start. Editing a shared curve affects all its placements.
+* Stop transport and call `lemon_measure` for a tick range and mixer inserts. Poll the job for integrated LUFS, true peaks, full-scale samples, and silence. Very short or silent passages can have no integrated reading.
+* Trace a channel row or mixer insert with `lemon_signal_flow`. A completed job can supply signal readings from that render alongside the current routing. Measure again after edits.
+
+>>>>>>> ml-new
 ## Transport and boundaries
 
 The optional server binds IPv4 loopback on a random port and serves authenticated POST `/mcp`. A random 256-bit bearer key is required before requests reach the application. It rejects browser Origin headers, unexpected Host, duplicate headers, transfer encoding, oversized requests and wrong sessions. It has a bounded queue, at most four request workers, 20 tool requests per second, request deadlines and socket timeouts. UI-thread dispatch avoids concurrent mutation of the project. Turning off drops the queue; timed-out requests do not execute later.

@@ -28,7 +28,7 @@
 // spec: ui/settings.md, ui/options-coverage.md
 
 /// General ▸ Channel Rack and Mixer: Assign new sample channels to Mixer inserts.
-pub const ROUTE_RACK_SAMPLES: Check = Check { key: "route_rack_samples", label: "Auto-route Channel Rack samples and instruments", default: true };
+pub const ROUTE_RACK_SAMPLES: Check = Check { key: "route_rack_samples", label: "Auto-route new instruments and samples", default: true };
 
 use crate::settings_file::{read, write, Store}; // This code is a part of L e m o n S t u d i o.
 
@@ -121,7 +121,34 @@ pub const TOOLBARS_SCALING: Combo = Combo {
 pub const COLORFUL_WAVEFORMS: Combo =
     Combo { key: "colorful_waveforms", label: "Colorful waveforms", choices: &["Off", "Color map", "Multiband"], default: 0 };
 
+pub const MIXER_PLAYLIST_BUTTON: Combo = Combo {
+    key: "mixer_playlist_button", label: "Attach to Playlist button", choices: &["Show label", "Show icon"], default: 0,
+};
+pub const MIXER_ASSISTANT_BUTTON: Combo = Combo {
+    key: "mixer_assistant_button", label: "Mix Assistant button", choices: &["Show label", "Show icon"], default: 0,
+};
+pub const MIXER_CONSOLE_BUTTON: Combo = Combo {
+    key: "mixer_console_button", label: "Console button", choices: &["Show label", "Show icon"], default: 0,
+};
+pub const SMOOTH_STRIP: Combo = Combo {
+    key: "appearance_ml_smooth_full_strip", label: "Full Mixer channel strip",
+    choices: &["Clean Modern", "ML Smooth"], default: 0,
+};
+pub const SMOOTH_GRID: Combo = Combo {
+    key: "appearance_ml_smooth_piano_grid", label: "Piano Roll grid contrast",
+    choices: &["Soft", "Defined"], default: 0,
+};
 pub const MIXER_STYLE: Combo = Combo { key: "full_mixer_style", label: "Mixer style", choices: &["Original", "Clean Modern", "Analog"], default: 2 };
+/// Appearance > Mixer: section divider thickness, shared by the modern Mixer views.
+pub const MIXER_SEPARATOR_WIDTH: Combo = Combo {
+    key: "mixer_separator_width", label: "Separator width",
+    choices: &["Compact", "Standard", "Wide", "Extra wide"], default: 0,
+};
+pub const SEPARATOR_EXTRA: Slider = Slider {
+    key: "mixer_separator_extra_width", label: "Additional separator width", max: 32, default: 0, step: 1,
+};
+pub const MIXER_SEPARATOR_WIDTH_VISIBILITY: &str = "visible_mixer-separator-width";
+
 pub const PLAYLIST_SCROLLBAR_STYLE: Combo = Combo {
     key: "playlist_scrollbar_style",
     label: "Playlist scrollbar style",
@@ -137,7 +164,7 @@ pub mod language;
 pub const INTERFACE_LANGUAGE: Combo = Combo {
     key: "interface_language",
     label: "Interface language",
-    choices: &["English", "Français", "Español", "Deutsch", "Português (Brasil)", "Italiano"],
+    choices: &["English", "Français", "Español", "Deutsch", "Português (Brasil)", "Italiano", "한국어", "日本語", "简体中文", "Русский"],
     default: 0,
 };
 
@@ -241,8 +268,7 @@ pub const AUTO_SELECT_LINKED: Check = Check { key: "auto_select_linked_modules",
 /// General ▸ Channel Rack and Mixer: Scroll the Mixer while dragging a route near its edge.
 pub const ROUTE_EDGE_SCROLL:Check=Check{key:"route_edge_scroll",label:"Auto-scroll mixer while routing",default:true};
 
-/// General ▸ Plugin windows: stored and shown only. FL showed no change on native plugin windows; it has no effect until
-/// hosted plugin windows get a toolbar (spec: ui/settings-choices.md, as above).
+/// General ▸ Plugin windows: choose the initial visibility of the gear strip when an editor opens.
 pub const HIDE_PLUGIN_TOOLBAR: Check =
     Check { key: "hide_plugin_window_toolbar", label: "Hide plugin window strip by default", default: true };
 
@@ -377,13 +403,11 @@ pub const AUTO_KEEP_ON_DISK: Check = Check { key: "auto_keep_long_audio_on_disk"
 pub const THREADED_SAMPLE_LOADING: Check =
     Check { key: "threaded_project_sample_loading", label: "Threaded project sample loading", default: false };
 
-/// General ▸ Display: stored and shown only (the choices of Main GUI scaling). Lemon Studio draws no cursors of its
-/// own yet: the system's follow the system's size. Spec: ui/settings-choices.md "Advanced: Cursors scaling and Legacy
-/// scaling (2026-10-16)".
+/// General ▸ Display: use the system size or specify cursor scaling independently of the interface.
 pub const CURSORS_SCALING: Combo = Combo {
     key: "cursors_scaling",
-    label: "Cursors scaling",
-    choices: &["System", "100%", "125%", "150%", "175%", "200%", "250%", "300%", "350%", "400%"],
+    label: "Cursor size",
+    choices: &["System", "50%", "75%", "100%", "125%", "150%", "175%", "200%", "250%", "300%", "350%", "400%"],
     default: 0,
 };
 
@@ -431,6 +455,10 @@ pub const INVERT_PENCIL_BUTTONS: Check = Check { key: "invert_pencil_buttons", l
 /// both come back with the focus (`crate::auto_close`). Spec: ui/settings-choices.md "Input / output: Auto close; CPU
 /// and Mixer: Smart disable, Align tick lengths, Resampling quality (2026-10-16)".
 pub const AUTO_CLOSE: Check = Check { key: "auto_close", label: "Auto close", default: false };
+pub const ASIO_CALLBACK_MIX: Check = Check {
+    key: "asio_callback_mix", label: "Mix in ASIO callback", default: false,
+};
+pub const ASIO_CALLBACK_MIX_VISIBILITY: &str = "visible_asio_callback_mix";
 
 /// Audio ▸ CPU: Auto-bypass when silent for every effect slot whose own switch is on (`os_engine::engine::auto_bypass`;
 /// spec: audio/auto-bypass.md).
@@ -663,17 +691,58 @@ pub const EXTERNAL_INPUT: Combo = Combo {
 
 /// The declared checks.
 pub const DOUBLE_CLICK_RESET: Check = Check { key: "double_click_reset", label: "Double-click resets faders and knobs", default: false };
+pub const LEGACY_BROWSER: Check = Check { key: "browser_legacy_layout", label: "Use legacy browser", default: false };
+
 pub const HOVER_MENUS: Check = Check { key: "hover_main_menus", label: "Open menus on hover", default: true };
 /// General > Samples and bouncing: bounces otherwise keep their original Mixer processing live.
 pub const BOUNCE_FREE: Check = Check { key: "bounce_to_free_mixer", label: "Bounce to next free Mixer insert", default: false };
+pub const ATTACHED_NAMES: Check = Check { key: "playlist_attached_names", label: "Link track names while attached", default: true };
+pub const ATTACHED_DROPS: Check = Check { key: "playlist_attached_drops", label: "Route dropped samples to the attached insert", default: true };
+pub const ATTACHED_STRUCTURE: Check = Check { key: "playlist_attached_structure", label: "Mirror added and deleted tracks while attached", default: true };
+pub const ATTACHED_COLORS: Check = Check { key: "playlist_attached_colors", label: "Use attached insert colors for pattern clips", default: true };
+pub const DETACHED_NAMES: Check = Check { key: "playlist_detached_names", label: "Link unassigned track names by number while detached", default: false };
+pub const DETACHED_DROPS: Check = Check { key: "playlist_detached_drops", label: "Route samples by track number while detached", default: false };
 /// General > Samples and bouncing: apply source-tempo detection when importing Playlist audio.
 pub const FIT_DROPS: Check = Check { key: "playlist_fit_sample_drops", label: "Fit dropped Playlist samples to project tempo", default: false };
 
+<<<<<<< HEAD
+||||||| 1e1823b5
+/// General > Updates: check for new builds on startup and periodically.
+pub const AUTO_CHECK_UPDATES: Check = Check { key: "auto_check_updates", label: "Automatically check for updates", default: true };
+/// General > Updates: download a new build found by an automatic check.
+pub const AUTO_DOWNLOAD_UPDATES: Check = Check { key: "auto_download_updates", label: "Automatically download program updates", default: true };
+
+=======
+/// General > Updates: check for new builds on startup and periodically.
+pub const AUTO_CHECK_UPDATES: Check = Check { key: "auto_check_updates", label: "Automatically check for updates", default: true };
+/// General > Updates: download a new build found by an automatic check.
+pub const AUTO_DOWNLOAD_UPDATES: Check = Check { key: "auto_download_updates", label: "Automatically download program updates", default: false };
+
+pub const SYNTHWAVE: Check = Check { label: "Synthwave", key: "appearance_3036_synthwave", default: false };
+
+>>>>>>> ml-new
 pub const CHECKS: &[&Check] = &[
+<<<<<<< HEAD
+||||||| 1e1823b5
+    &AUTO_CHECK_UPDATES,
+    &AUTO_DOWNLOAD_UPDATES,
+=======
+    &SYNTHWAVE,
+    &crate::usage::ENABLED,
+    &AUTO_CHECK_UPDATES,
+    &AUTO_DOWNLOAD_UPDATES,
+>>>>>>> ml-new
     &DOUBLE_CLICK_RESET,
     &HOVER_MENUS,
+    &LEGACY_BROWSER,
     &BOUNCE_FREE,
     &FIT_DROPS,
+    &ATTACHED_NAMES,
+    &ATTACHED_DROPS,
+    &ATTACHED_STRUCTURE,
+    &ATTACHED_COLORS,
+    &DETACHED_NAMES,
+    &DETACHED_DROPS,
     &RESTORE_AFTER_SOLO,
     &SELECT_FIRST_CHANNEL,
     &AUTO_ZOOM_PIANO,
@@ -723,6 +792,7 @@ pub const CHECKS: &[&Check] = &[
     &THICK_LINES,
     &TRANSPARENT_MENUS,
     &AUTO_CLOSE,
+    &ASIO_CALLBACK_MIX,
     &THREADED_GENERATORS,
     &THREADED_MIXER,
     &PLAYBACK_PDC,
@@ -761,7 +831,13 @@ pub const PIANO_ZOOM_KEYS: Combo = Combo {
     default: 0,
 };
 
+<<<<<<< HEAD
 pub const COMBOS: &[&Combo] = &[&INTERFACE_LANGUAGE, &PIANO_ZOOM_KEYS, &MAIN_GUI_SCALING, &POPUPS_SCALING, &MIXER_STYLE, &PLAYLIST_SCROLLBAR_STYLE, &NOTE_NAMES, &BLACK_NOTES, &AUTOSAVE, &BACKUP_LOCATION, &STARTUP_PROJECT, &COLORFUL_WAVEFORMS, &ANIMATION_REFRESH_RATE, &TRANSPARENT_WINDOWS, &CURSORS_SCALING, &LEGACY_SCALING, &OPTIMIZE_FOR, &RESAMPLING_QUALITY, &PROJECT_DATA_SIZE_WARNING, &TOOLBARS_SCALING, &ASK_DATA_FOLDER, &VELOCITY_LINK, &RELEASE_LINK, &CONTROLLER_TYPE, &SYNC_TYPE, &COUNT_IN_LENGTH, &EXTERNAL_INPUT, &AUDIO_PRIORITY, &AUDIO_WORKERS, &RECORD_FORMAT];
+||||||| 1e1823b5
+pub const COMBOS: &[&Combo] = &[&INTERFACE_LANGUAGE, &PIANO_ZOOM_KEYS, &MAIN_GUI_SCALING, &POPUPS_SCALING, &MIXER_STYLE, &PLAYLIST_SCROLLBAR_STYLE, &NOTE_NAMES, &BLACK_NOTES, &AUTOSAVE, &BACKUP_LOCATION, &STARTUP_PROJECT, &COLORFUL_WAVEFORMS, &ANIMATION_REFRESH_RATE, &TRANSPARENT_WINDOWS, &CURSORS_SCALING, &LEGACY_SCALING, &OPTIMIZE_FOR, &AUDIO_PRIORITY, &AUDIO_WORKERS, &RECORD_FORMAT, &RESAMPLING_QUALITY, &PROJECT_DATA_SIZE_WARNING, &TOOLBARS_SCALING, &ASK_DATA_FOLDER, &VELOCITY_LINK, &RELEASE_LINK, &CONTROLLER_TYPE, &SYNC_TYPE];
+=======
+pub const COMBOS: &[&Combo] = &[&INTERFACE_LANGUAGE, &PIANO_ZOOM_KEYS, &MAIN_GUI_SCALING, &POPUPS_SCALING, &MIXER_STYLE, &MIXER_SEPARATOR_WIDTH, &MIXER_PLAYLIST_BUTTON, &MIXER_ASSISTANT_BUTTON, &MIXER_CONSOLE_BUTTON, &crate::mixer::meter_appearance::FULL_STYLE, &crate::mixer::meter_appearance::TRADITIONAL_STYLE, &PLAYLIST_SCROLLBAR_STYLE, &crate::playlist_grid::STYLE, &crate::playlist_grid::BAR_WIDTH, &crate::playlist_grid::BEAT_WIDTH, &crate::playlist_grid::TRACK_WIDTH, &NOTE_NAMES, &BLACK_NOTES, &AUTOSAVE, &BACKUP_LOCATION, &STARTUP_PROJECT, &COLORFUL_WAVEFORMS, &ANIMATION_REFRESH_RATE, &TRANSPARENT_WINDOWS, &CURSORS_SCALING, &LEGACY_SCALING, &OPTIMIZE_FOR, &AUDIO_PRIORITY, &AUDIO_WORKERS, &RECORD_FORMAT, &RESAMPLING_QUALITY, &PROJECT_DATA_SIZE_WARNING, &TOOLBARS_SCALING, &SMOOTH_STRIP, &SMOOTH_GRID, &ASK_DATA_FOLDER, &VELOCITY_LINK, &RELEASE_LINK, &CONTROLLER_TYPE, &SYNC_TYPE];
+>>>>>>> ml-new
 /// The declared combos no settings page shows (a window of their own does): General ▸ Input ▸ Manage shortcuts' rows
 /// (`crate::shortcuts`). Read by the declaration tests.
 #[cfg_attr(not(test), allow(dead_code))]
@@ -779,15 +855,76 @@ pub const VERTICAL_SCROLLING_SPEED: Slider =
 pub const HORIZONTAL_SCROLLING_SPEED: Slider =
     Slider { key: "horizontal_scrolling_speed", label: "Horizontal scrolling speed", max: 512, default: 256, step: 32 };
 
+/// Renderer gain; the settings page displays the 0..125 range as a percentage of maximum.
+pub const NEON_GLOW: Slider = Slider {
+    key: "appearance_3036_glow_strength",
+    label: "Global glow",
+    max: 125,
+    default: 125,
+    step: 5,
+};
+pub const SYNTHWAVE_SENSITIVITY: Slider = Slider {
+    key: "appearance_3036_synthwave_sensitivity", label: "Synthwave sensitivity", max: 100, default: 65, step: 5,
+};
+pub const NEON_SPREAD: Slider = Slider {
+    key: "appearance_3036_glow_spread",
+    label: "Glow spread",
+    max: 100,
+    default: 0,
+    step: 5,
+};
+pub const BACKGROUND_LIGHT: Slider = Slider { key: "appearance_3036_background_brightness", label: "Background brightness", max: 100, default: 0, step: 5 };
+pub const HEADER_LIGHT: Slider = Slider { key: "appearance_3036_header_brightness", label: "Extra header brightness", max: 100, default: 0, step: 5 };
+pub const NEON_GLOW_VISIBILITY: &str = "visible_3036_global_glow";
+pub const NEON_SPREAD_VISIBILITY: &str = "visible_3036_glow_spread";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct NeonLight {
+    pub strength: u8,
+    pub spread: u8,
+}
+
+impl NeonLight {
+    pub fn for_theme(neon: bool) -> Self {
+        if !neon { return Self::default(); }
+        read(|st| Self {
+            strength: slider_in(st, &NEON_GLOW) as u8,
+            spread: slider_in(st, &NEON_SPREAD) as u8,
+        })
+    }
+}
+
 /// General ▸ Display: how slowly the editors' scrolls ease to where the wheel or a scroll arrow sends them, 0 (they
 /// jump) to 512 (`crate::smooth`). Spec: ui/settings-choices.md "Display: Smoothing, Animation refresh rate,
 /// Transparent menus and windows (2026-10-16)".
 pub const SMOOTHING: Slider = Slider { key: "smoothing", label: "Smoothing", max: 512, default: 128, step: 16 };
 
 /// The declared sliders.
-pub const SLIDERS: &[&Slider] = &[&SMOOTHING, &VERTICAL_SCROLLING_SPEED, &HORIZONTAL_SCROLLING_SPEED];
+pub(crate) const CONTROL_SPEED_VISIBILITY: &str = "visible_theme-control-speed";
+pub(crate) const CONTROL_DRAG: Slider = Slider {
+    key: "control_drag_speed", label: "Control drag speed",
+    max: os_paths::control_input::MAX, default: os_paths::control_input::DEFAULT, step: 10,
+};
+pub(crate) const CONTROL_WHEEL: Slider = Slider {
+    key: "control_wheel_speed", label: "Control wheel speed",
+    max: os_paths::control_input::MAX, default: os_paths::control_input::DEFAULT, step: 10,
+};
 
-/// Audio ▸ Mixer: the insert track the browser's previews enter the mixer at; 0, shown "---", plays them straight into
+pub(crate) fn is_control_speed(s: &Slider) -> bool {
+    s == &CONTROL_DRAG || s == &CONTROL_WHEEL
+}
+
+pub(crate) fn control_drag() -> f32 { os_paths::control_input::factor(slider(&CONTROL_DRAG)) }
+pub(crate) fn control_wheel() -> f32 { os_paths::control_input::factor(slider(&CONTROL_WHEEL)) }
+
+pub(crate) fn sync_control_speeds() {
+    #[cfg(not(test))]
+    os_paths::control_input::configure(slider(&CONTROL_DRAG), slider(&CONTROL_WHEEL));
+}
+
+pub const SLIDERS: &[&Slider] = &[&SEPARATOR_EXTRA, &CONTROL_DRAG, &CONTROL_WHEEL, &SYNTHWAVE_SENSITIVITY, &NEON_GLOW, &NEON_SPREAD, &BACKGROUND_LIGHT, &HEADER_LIGHT, &SMOOTHING, &VERTICAL_SCROLLING_SPEED, &HORIZONTAL_SCROLLING_SPEED];
+
+/// Audio ▸ Mixer: the insert track the browser's previews enter the mixer at; 0 plays them straight into
 /// the master (`crate::preview_track`). The wheel offers the open project's insert tracks (`App::settings_number`), up
 /// to 125, the most a project file shows (spec: ui/mixer.md §1). Spec: ui/settings-choices.md "Mixer: Browser preview
 /// track".
@@ -810,19 +947,30 @@ pub fn slider(s: &Slider) -> u16 {
 
 /// Sets slider `s` (to its `max` at most) and keeps it.
 pub fn set_slider(s: &Slider, v: u16) {
-    write(s.key, &v.min(s.max).to_string());
+    let min = if is_control_speed(s) { os_paths::control_input::MIN } else { 0 };
+    write(s.key, &v.clamp(min, s.max).to_string());
+    if is_control_speed(s) { sync_control_speeds(); }
 }
 
 /// Value box `n` as its box shows it: its number, or "---" for 0 in a box whose range starts at 0 (none).
 pub fn number_text(n: &Number) -> String {
     match number(n) {
+        0 if n == &BROWSER_PREVIEW_TRACK => "Master".into(),
         0 if n.min == 0 => "---".into(),
         v => v.to_string(),
     }
 }
 
 fn slider_in(st: &Store, s: &Slider) -> u16 {
-    st.get(s.key).and_then(|v| v.parse::<u16>().ok()).map_or(s.default, |v| v.min(s.max))
+    if s == &NEON_GLOW && st.get(s.key).is_none() {
+        // An explicitly saved old position controlled 100..125% of renderer gain.
+        if let Some(old) = st.get("appearance_3036_glow_above_min").and_then(|v| v.parse::<u16>().ok()) {
+            let amount = (old.min(88) * 100 + 44) / 88;
+            return 100 + (amount + 2) / 4;
+        }
+    }
+    let min = if is_control_speed(s) { os_paths::control_input::MIN } else { 0 };
+    st.get(s.key).and_then(|v| v.parse::<u16>().ok()).map_or(s.default, |v| v.clamp(min, s.max))
 }
 
 /// Tests only: a check that exercises the settings page, on a control that stays greyed for real (General ▸ Advanced;
@@ -915,7 +1063,7 @@ fn number_in(s: &Store, n: &Number) -> u16 {
     s.get(n.key).and_then(|v| v.parse().ok()).filter(|v| (n.min..=n.max).contains(v)).unwrap_or(n.default)
 }
 
-fn index_in(s: &Store, c: &Combo) -> usize {
+pub(crate) fn index_in(s: &Store, c: &Combo) -> usize {
     s.get(c.key).and_then(|v| c.choices.iter().position(|ch| *ch == v)).unwrap_or(c.default)
 }
 
@@ -925,6 +1073,7 @@ impl App {
     pub(crate) fn pref_toggle(&mut self, label: &str) {
         let Some(c) = find_check(label) else { return };
         let on = toggle(c);
+<<<<<<< HEAD
         if c.key == MULTITHREADED_MIXER.key || c.key == MULTITHREADED_GENERATORS.key || c.key == MULTITHREADED_AUTO.key {
             crate::mix_threads::apply();
         }
@@ -933,6 +1082,20 @@ impl App {
             self.state.rec.waiting = false;
         }
         if matches!(c.key, "threaded_generators" | "threaded_mixer" | "playback_pdc" | "smart_disable_v1") {
+||||||| 1e1823b5
+        if matches!(c.key, "threaded_generators" | "threaded_mixer" | "playback_pdc" | "smart_disable_v1") {
+=======
+        if c.key == crate::usage::ENABLED.key { crate::usage::preference_changed(); }
+        if c.key == SYNTHWAVE.key { self.state.synthwave.enabled = on; }
+        if c.key == LEGACY_BROWSER.key {
+            self.state.browser_library.open=false;
+            self.state.browser_library.edit=None;
+            if on && crate::views::browser::library::library_tab(self.state.browser_tab) {
+                self.browser_act(&crate::app::Action::BrowserTab(0));
+            }
+        }
+        if c.key == ASIO_CALLBACK_MIX.key || matches!(c.key, "threaded_generators" | "threaded_mixer" | "playback_pdc" | "smart_disable_v1") {
+>>>>>>> ml-new
             self.transport.playback_settings_changed();
         }
         self.state.message = Some(format!("{}: {}", c.label, if on { "on" } else { "off" }));
@@ -958,11 +1121,20 @@ impl App {
 
     /// Entry `i` of a declared combo's menu was chosen (`Cmd::Pref`): kept; returns the message.
     pub(crate) fn pref_choose(&mut self, c: &'static Combo, i: usize) -> Option<String> {
-        let band = crate::views::band_h(&self.state);
+        if [PLAYLIST_SCROLLBAR_STYLE.key, MIXER_STYLE.key, SMOOTH_GRID.key, SMOOTH_STRIP.key, crate::playlist_grid::STYLE.key,
+            crate::playlist_grid::BAR_WIDTH.key, crate::playlist_grid::BEAT_WIDTH.key, crate::playlist_grid::TRACK_WIDTH.key,
+            crate::mixer::meter_appearance::FULL_STYLE.key, crate::mixer::meter_appearance::TRADITIONAL_STYLE.key].contains(&c.key)
+            && self.state.settings.open && self.state.settings.tab == crate::views::settings::THEME {
+            self.start_theme_editor();
+            self.theme_mark(crate::theme_library::Step::Other);
+        }
+        let toolbar_top = crate::views::workspace_layout_y(&self.state);
         let before = index(c);
         set_choice(c, i);
+        if c.key == SMOOTH_STRIP.key { self.state.smooth_clean_strip = index(c) == 0; }
         if c.key == RESAMPLING_QUALITY.key {
             lemon_sampler::set_live_resampling_points(playback_resampling_points());
+            ml_drums::set_live_resampling_points(playback_resampling_points());
         }
         if before != index(c) && matches!(c.key, "audio_priority" | "audio_worker_limit" | "playback_resampling_quality") {
             self.transport.playback_settings_changed();
@@ -977,9 +1149,11 @@ impl App {
         }
         // Toolbars scaling: the workspace's top follows the band's new height, the floating windows with it (spec:
         // ui/ui-scaling.md §1).
-        if c.key == TOOLBARS_SCALING.key && !self.state.toolbar.hidden {
-            let dy = crate::views::band_h(&self.state) - band;
-            crate::app::lift_windows(&mut self.state, dy);
+        if c.key == TOOLBARS_SCALING.key {
+            let dy = crate::views::workspace_layout_y(&self.state) - toolbar_top;
+            if dy != 0.0 {
+                crate::app::lift_windows(&mut self.state, dy);
+            }
         }
         self.invalidate();
         Some(format!("{}: {}", language::Language::current().text(c.label), choice(c)))
@@ -988,9 +1162,27 @@ impl App {
 
 /// The settings window's side of the declared sliders.
 impl App {
+    pub(crate) fn begin_appearance_slider(&mut self, label: &str) {
+        if self.state.settings.open && self.state.settings.tab == crate::views::settings::THEME
+            && find_slider(label).is_some_and(|s| is_appearance_slider(s))
+        {
+            self.start_theme_editor();
+            self.theme_mark(crate::theme_library::Step::Other);
+        }
+    }
+
+    pub(crate) fn change_pref_slider(&mut self, s: &Slider, value: u16) {
+        set_slider(s, value);
+        if s == &SYNTHWAVE_SENSITIVITY { self.state.synthwave.sensitivity = slider(s) as u8; }
+        if self.state.neon_3036 && [BACKGROUND_LIGHT, HEADER_LIGHT, NEON_GLOW, NEON_SPREAD].contains(s) {
+            self.refresh_neon_background();
+        }
+    }
+
     /// A declared slider was pressed (`SAct::Slider`, its track `w` wide from `x`): set from the mouse, then dragged
     /// (`Drag::PrefSlider`).
     pub(crate) fn pref_slider_press(&mut self, label: &'static str, x: f32, w: f32) {
+        self.begin_appearance_slider(label);
         self.pref_slider_drag(label, x, w);
         self.drag = Some(crate::app::Drag::PrefSlider { label, x, w });
     }
@@ -999,7 +1191,7 @@ impl App {
     pub(crate) fn pref_slider_drag(&mut self, label: &str, x: f32, w: f32) {
         let Some(s) = find_slider(label) else { return };
         let at = ((self.mouse.0 - x) / w.max(1.0)).clamp(0.0, 1.0);
-        set_slider(s, (at * f32::from(s.max)).round() as u16);
+        self.change_pref_slider(s, (at * f32::from(s.max)).round() as u16);
         self.invalidate();
     }
 
@@ -1007,10 +1199,15 @@ impl App {
     /// `max`.
     pub(crate) fn pref_slider_wheel(&mut self, label: &str, notches: i32) {
         let Some(s) = find_slider(label) else { return };
+        self.begin_appearance_slider(label);
         let v = i32::from(slider(s)) + notches * i32::from(s.step);
-        set_slider(s, v.clamp(0, i32::from(s.max)) as u16);
+        self.change_pref_slider(s, v.clamp(0, i32::from(s.max)) as u16);
         self.invalidate();
     }
+}
+
+pub(crate) fn is_appearance_slider(s: &Slider) -> bool {
+    [BACKGROUND_LIGHT, HEADER_LIGHT, NEON_GLOW, NEON_SPREAD, SYNTHWAVE_SENSITIVITY, SEPARATOR_EXTRA].contains(s)
 }
 
 #[cfg(test)]
@@ -1169,7 +1366,22 @@ main_gui_scaling = 200%
         assert!(language::Language::current().english());
 
         for index in 1..INTERFACE_LANGUAGE.choices.len() {
-            set_choice(&INTERFACE_LANGUAGE, index);
+            let target = selector(&app);
+            click(&mut app, &mut canvas, target);
+            let item = hit_rect(&app, &Action::PlPopup(index));
+            click(&mut app, &mut canvas, item);
+            assert_eq!(choice(&INTERFACE_LANGUAGE), INTERFACE_LANGUAGE.choices[index]);
+            assert_eq!(read(|s| index_in(s, &INTERFACE_LANGUAGE)), index);
+            if choice(&INTERFACE_LANGUAGE) == "Русский" {
+                let locale = language::Language::current();
+                for (source, russian) in [("File", "Файл"), ("Piano Roll", "Редактор нот"),
+                    ("Mixer", "Микшер"), ("Browser", "Браузер"), ("Note end time", "Конец ноты"),
+                    ("Export audio", "Экспорт аудио")]
+                {
+                    assert_eq!(locale.text(source), russian);
+                }
+                assert_eq!(locale.text("Untranslated"), "Untranslated");
+            }
             for vintage in [false, true] {
                 let layout = crate::views::menus::bar_layout(&mut canvas, vintage);
                 assert!(layout.windows(2).all(|pair| pair[0].1 < pair[1].0));
@@ -1221,6 +1433,7 @@ main_gui_scaling = 200%
         app.state.settings.folded.clear();
         app.state.settings.folded.insert("System");
         app.paint(&mut c, None);
+<<<<<<< HEAD
         let key = Action::Settings(SAct::Check(TEST_CHECK.label));
         let r = hit_rect(&app, &key);
         click(&mut app, &mut c, r);
@@ -1237,6 +1450,39 @@ main_gui_scaling = 200%
         assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(download)));
         // Nothing about usage data.
         assert!(!app.hits.iter().any(|h| matches!(h.action, Action::Placeholder(l) if l.contains("usage"))));
+||||||| 1e1823b5
+        let updates = hit_rect(&app, &Action::Settings(SAct::Group("Updates")));
+        for pref in [&AUTO_CHECK_UPDATES, &AUTO_DOWNLOAD_UPDATES] {
+            assert!(!app.hits.iter().any(|h| h.action == Action::Settings(SAct::Check(pref.label))));
+        }
+        click(&mut app, &mut c, updates);
+        for pref in [&AUTO_CHECK_UPDATES, &AUTO_DOWNLOAD_UPDATES] {
+            let row = hit_rect(&app, &Action::Settings(SAct::Check(pref.label)));
+            click(&mut app, &mut c, row);
+            assert!(!check(pref));
+            assert_eq!(crate::settings_file::get(pref.key).as_deref(), Some("0"));
+            click(&mut app, &mut c, row);
+            assert!(check(pref));
+        }
+        click(&mut app, &mut c, updates);
+        assert!(!app.hits.iter().any(|h| h.action == Action::Settings(SAct::Check(AUTO_CHECK_UPDATES.label))));
+=======
+        let updates = hit_rect(&app, &Action::Settings(SAct::Group("Updates")));
+        for pref in [&AUTO_CHECK_UPDATES, &AUTO_DOWNLOAD_UPDATES] {
+            assert!(!app.hits.iter().any(|h| h.action == Action::Settings(SAct::Check(pref.label))));
+        }
+        click(&mut app, &mut c, updates);
+        for pref in [&AUTO_CHECK_UPDATES, &AUTO_DOWNLOAD_UPDATES] {
+            let row = hit_rect(&app, &Action::Settings(SAct::Check(pref.label)));
+            click(&mut app, &mut c, row);
+            assert_eq!(check(pref), !pref.default);
+            assert_eq!(crate::settings_file::get(pref.key).as_deref(), Some(if pref.default { "0" } else { "1" }));
+            click(&mut app, &mut c, row);
+            assert_eq!(check(pref), pref.default);
+        }
+        click(&mut app, &mut c, updates);
+        assert!(!app.hits.iter().any(|h| h.action == Action::Settings(SAct::Check(AUTO_CHECK_UPDATES.label))));
+>>>>>>> ml-new
     }
 
     /// Pop-ups scaling: menus and combo lists are painted at its scale, rows as ui-scaling.md §2 has them, from where they
@@ -1348,6 +1594,7 @@ main_gui_scaling = 200%
         let mut canvas = Canvas::new(1366, 768, 1.0).unwrap();
         let mut app = App::new(None);
         app.open_settings(settings::THEME);
+        app.select_appearance_area(crate::advanced_theme::Area::Mixer);
         assert_eq!(choice(&MIXER_STYLE), "Analog");
         for index in [1, 2, 0] {
             app.paint(&mut canvas, None);
@@ -1370,6 +1617,7 @@ main_gui_scaling = 200%
         let style = &PLAYLIST_SCROLLBAR_STYLE;
         assert_eq!(choice(style), "Separate thumb");
         app.open_settings(settings::THEME);
+        app.select_appearance_area(crate::advanced_theme::Area::Playlist);
         for (vintage, index) in [(false, 0), (true, 1)] {
             app.state.vintage_2005 = vintage;
             app.invalidate();
@@ -1388,7 +1636,7 @@ main_gui_scaling = 200%
     /// declarations, a default in range and a step.
     #[test]
     fn sliders_match_the_settings_pages() {
-        let app = App::new(None);
+        let mut app = App::new(None);
         let mut shown = Vec::new();
         fn walk(r: &Row, shown: &mut Vec<&'static str>) {
             match r {
@@ -1406,6 +1654,11 @@ main_gui_scaling = 200%
                     walk(r, &mut shown);
                 }
             }
+        }
+        app.state.neon_3036 = true;
+        app.state.synthwave.enabled = true;
+        for g in settings::page(settings::THEME, &app.state) {
+            for r in &g.rows { walk(r, &mut shown); }
         }
         let mut keys: Vec<&str> = checks().map(|c| c.key).chain(COMBOS.iter().map(|c| c.key)).chain(NUMBERS.iter().map(|n| n.key)).collect();
         let mut labels: Vec<&str> = checks().map(|c| c.label).chain(COMBOS.iter().map(|c| c.label)).chain(NUMBERS.iter().map(|n| n.label)).collect();
@@ -1435,7 +1688,7 @@ main_gui_scaling = 200%
         set_slider(&VERTICAL_SCROLLING_SPEED, 256);
         assert_eq!(find_slider("Vertical scrolling speed"), Some(&VERTICAL_SCROLLING_SPEED));
         assert_eq!((find_slider(""), find_slider("Smoothing")), (None, Some(&SMOOTHING)));
-        assert_eq!((number(&BROWSER_PREVIEW_TRACK), number_text(&BROWSER_PREVIEW_TRACK).as_str()), (0, "---"));
+        assert_eq!((number(&BROWSER_PREVIEW_TRACK), number_text(&BROWSER_PREVIEW_TRACK).as_str()), (0, "Master"));
         set_number(&BROWSER_PREVIEW_TRACK, 5);
         assert_eq!((number(&BROWSER_PREVIEW_TRACK), number_text(&BROWSER_PREVIEW_TRACK).as_str()), (5, "5"));
         set_number(&BROWSER_PREVIEW_TRACK, 0);
@@ -1457,8 +1710,8 @@ main_gui_scaling = 200%
         let s = Store::parse(
             "fast_sample_preview=0\nauto_keep_long_audio_on_disk=0\nthreaded_project_sample_loading=1\ncursors_scaling=250%\nlegacy_scaling=300%\n",
         );
-        assert_eq!((checks(&s), combos(&s)), ([false, false, true], (6, 3)));
-        assert_eq!(CURSORS_SCALING.choices, MAIN_GUI_SCALING.choices);
+        assert_eq!((checks(&s), combos(&s)), ([false, false, true], (8, 3)));
+        assert_eq!(&CURSORS_SCALING.choices[1..3], ["50%", "75%"]);
         assert_eq!(LEGACY_SCALING.choices, ["Main", "100%", "200%", "300%", "400%"]);
 
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
@@ -1703,7 +1956,7 @@ main_gui_scaling = 200%
     }
 
     // spec: ui/settings-choices.md "Mixer: Browser preview track (2026-10-16)"
-    /// Audio ▸ Mixer's Browser preview track box shows "---" or a track; the wheel steps it from "---" through the
+    /// Audio ▸ Mixer's Browser preview track box shows Master or an insert; the wheel steps from Master through the
     /// open project's insert tracks, one a notch, and a click says so.
     #[test]
     fn browser_preview_track_box() {
@@ -1719,7 +1972,7 @@ main_gui_scaling = 200%
                 _ => None,
             })
         };
-        assert_eq!(shown(&app).as_deref(), Some("---"), "the box shows --- for none");
+        assert_eq!(shown(&app).as_deref(), Some("Master"));
         let key = Action::Settings(SAct::Number(BROWSER_PREVIEW_TRACK.label));
         assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(BROWSER_PREVIEW_TRACK.label)));
         let r = hit_rect(&app, &key);
@@ -1734,7 +1987,7 @@ main_gui_scaling = 200%
         app.wheel(0.0, -1.0, false, false);
         app.wheel(0.0, -1.0, false, false);
         app.wheel(0.0, -1.0, false, false);
-        assert_eq!((number(&BROWSER_PREVIEW_TRACK), app.state.message.as_deref()), (0, Some("Browser preview track: ---")));
+        assert_eq!((number(&BROWSER_PREVIEW_TRACK), app.state.message.as_deref()), (0, Some("Browser preview track: Master")));
         // Up to the open project's last insert track.
         let inserts = crate::mixer::inserts(&app.state);
         assert!(inserts > 0);

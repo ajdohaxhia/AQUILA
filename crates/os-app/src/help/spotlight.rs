@@ -45,6 +45,7 @@ pub(super) enum Target {
     MixerLevel,
     MixerSend,
     MixerLayout,
+    MixerState,
     MixerLock,
     MixerInput,
     EffectSlot,
@@ -98,6 +99,7 @@ impl Target {
             "mixer-level" => MixerLevel,
             "mixer-send" => MixerSend,
             "mixer-layout" => MixerLayout,
+            "mixer-state" => MixerState,
             "mixer-lock" => MixerLock,
             "mixer-input" => MixerInput,
             "effect-slot" => EffectSlot,
@@ -132,8 +134,8 @@ impl Target {
             | PlacePattern => Editor(Win::PianoRoll),
             ClipPicker | Stretch | Warp | Vocal | Comp | TrackMenu | Arrangement
             | PlaylistOverview => Editor(Win::Playlist),
-            MixerLevel | MixerSend | MixerLayout | MixerLock | MixerInput | EffectSlot
-            | EffectChain | Phones | MasterAssistant => Editor(Win::Mixer),
+            MixerLevel | MixerSend | MixerLayout | MixerState | MixerLock | MixerInput
+            | EffectSlot | EffectChain | Phones | MasterAssistant => Editor(Win::Mixer),
             Browser => Editor(Win::Browser),
         }
     }
@@ -264,6 +266,10 @@ impl Target {
             (MixerSend, Action::Mix(MHit::Strip(track))) if *track != 0 => {
                 (1, "Select a source insert to see its routing controls.")
             }
+            (MixerState, Action::Mix(MHit::Options)) => (
+                2,
+                "Open Mixer Options and choose Mixer presets.",
+            ),
             (MixerLayout, Action::Mix(MHit::View(_))) => (2, "Choose a Mixer view here."),
             (MixerLayout | EffectChain, Action::Mix(MHit::Strip(track))) if *track != 0 => {
                 let label = if matches!(self, EffectChain) {

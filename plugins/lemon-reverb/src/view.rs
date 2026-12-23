@@ -20,7 +20,7 @@ use crate::room;
 
 /// Editor size in logical pixels.
 pub const W: u32 = 664;
-pub const H: u32 = 248;
+pub const H: u32 = 320;
 
 /// The room visual's bezel and its picture (the original's 160 px panel shown at 224 px).
 pub const BEZEL: Rect = Rect::span(8.0, 240.0, 8.0, 240.0);
@@ -82,7 +82,9 @@ pub enum Target {
     Fader(String),
     /// A switch (click toggles; menu on right click).
     Switch(String),
+    Choice(String),
     /// The room visual (its hint names the setting it shows).
+    Mode(u8),
     Room,
     /// The wordmark (the About menu).
     Logo,
@@ -102,7 +104,8 @@ pub struct ViewState {
 }
 
 /// What a paint shows besides the parameters: the room visual's look and turn.
-pub struct Look {
+pub struct Look<'a> {
+    pub field: &'a room::ReturnField,
     pub room: room::Look,
     pub angle: f32,
 }
@@ -137,45 +140,134 @@ pub fn paint(c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewState, look: &
     ui.c.begin_frame(None);
     ui.c.clear(plug::BG);
     picture(&mut ui, look, hint);
-    headings(&mut ui);
+    let hall = m.plain(crate::hall_params::MODE) >= 0.5;
+    if os_plugkit::visibility::reverb_mode() {
+        choice(&mut ui, crate::hall_params::MODE, "MODE", Rect::new(21., 199., 116., 26.));
+    }
+    if hall {
+        choice(&mut ui, crate::hall_params::COLOR, "COLOR", Rect::new(143., 199., 83., 26.));
+        concert_hall(&mut ui);
+    } else {
+        plate(&mut ui);
+    }
+    if os_plugkit::visibility::stock_dsp_controls() {
+        ducking(&mut ui, look.field.level[2]);
+    }
+    ui.hits
+}
+
+fn plate(ui: &mut Ui) {
+    headings(ui);
     for (x0, x1, _) in COLUMNS {
         lemon::plug_panel(ui.c, Rect::span(x0, x1, CARD_TOP, CARD_BOT));
     }
     let (l, r) = (|i: usize| mid(i) - PAIR, |i: usize| mid(i) + PAIR);
     // INPUT
-    switch(&mut ui, "midside", mid(0), ROWS[0], "M/S", "MID/SIDE");
-    knob(&mut ui, "hcut", mid(0), ROWS[1], "H.CUT");
-    knob(&mut ui, "lcut", mid(0), ROWS[2], "L.CUT");
+    switch(ui, "midside", mid(0), ROWS[0], "M/S", "MID/SIDE");
+    knob(ui, "hcut", mid(0), ROWS[1], "HighCut");
+    knob(ui, "lcut", mid(0), ROWS[2], "LowCut");
     // ROOM: pre-delay and its tempo switch; size and diffusion with the modulation beside them.
-    knob(&mut ui, "delay", l(1), ROWS[0], "DELAY");
-    switch(&mut ui, "tempo", r(1), ROWS[0], "BPM", "TEMPO");
-    knob(&mut ui, "size", l(1), ROWS[1], "SIZE");
-    knob(&mut ui, "mod", r(1), ROWS[1], "MOD");
-    knob(&mut ui, "diff", l(1), ROWS[2], "DIFF");
-    knob(&mut ui, "speed", r(1), ROWS[2], "SPEED");
+    knob(ui, "delay", l(1), ROWS[0], "Predelay");
+    switch(ui, "tempo", r(1), ROWS[0], "BPM", "TEMPO");
+    knob(ui, "size", l(1), ROWS[1], "Size");
+    knob(ui, "mod", r(1), ROWS[1], "Depth");
+    knob(ui, "diff", l(1), ROWS[2], "DIFF");
+    knob(ui, "speed", r(1), ROWS[2], "Rate");
     // DECAY
-    knob(&mut ui, "bass", l(2), ROWS[0], "BASS");
-    knob(&mut ui, "dec", r(2), ROWS[0], "DEC");
-    knob(&mut ui, "cross", l(2), ROWS[1], "CROSS");
-    knob(&mut ui, "damp", r(2), ROWS[1], "DAMP");
-    logo(&mut ui);
+    knob(ui, "bass", l(2), ROWS[0], "BassMult");
+    knob(ui, "dec", r(2), ROWS[0], "Decay");
+    knob(ui, "cross", l(2), ROWS[1], "BassFreq");
+    knob(ui, "damp", r(2), ROWS[1], "DAMP");
+    logo(ui);
     // MIX
     for (id, x, cap) in [("dry", FADER_X[0], "DRY"), ("er", FADER_X[1], "ER"), ("wet", FADER_X[2], "WET")] {
-        fader(&mut ui, id, x, cap);
+        fader(ui, id, x, cap);
     }
-    knob(&mut ui, "sep", mid(3), ROWS[2], "SEP");
-    ui.hits
+    knob(ui, "sep", mid(3), ROWS[2], "SEP");
+}
+
+fn choice(ui: &mut Ui, id: &str, caption: &str, rect: Rect) {
+    let target = Target::Choice(id.into());
+    ui.c.text(SMALL.bold(), rect.x + 3.0, rect.y - 14.0, brand::TEXT, caption);
+    let state = ui.state(rect, &target);
+    let ink = lemon::plug_button(ui.c, rect, 4.0, state);
+    ui.c.text_center(SMALL.bold(), Rect::new(rect.x, rect.y, rect.w - 14.0, rect.h), ink, &ui.m.text(id));
+    ui.c.text_center(SMALL, Rect::new(rect.right() - 16.0, rect.y, 13.0, rect.h), ink, "▾");
+    ui.hit(rect, target);
+}
+
+fn concert_hall(ui: &mut Ui) {
+    let panels = [(248.0, 378.0, "SHAPE"), (384.0, 514.0, "DIFFUSION / MOD"), (520.0, 656.0, "DAMPING / EQ")];
+    panel_headings(ui, &panels);
+    for (x0, x1, _) in panels {
+        lemon::plug_panel(ui.c, Rect::span(x0, x1, CARD_TOP, CARD_BOT));
+    }
+    // Pairs are kept together across the three ML Reverb cards.
+    for (column, row, id) in [
+        (0, 0, 0), (1, 0, 1),
+        (0, 1, 2), (1, 1, 3),
+        (2, 0, 9), (3, 0, 10),
+        (2, 1, 11), (3, 1, 12),
+        (4, 0, 8), (5, 0, 7),
+        (4, 1, 6), (5, 1, 5),
+        (4, 2, 13), (5, 2, 14),
+    ] {
+        let control = &crate::hall_params::CONTROLS[id];
+        let x = [281.0, 345.0, 417.0, 481.0, 554.0, 622.0][column];
+        knob(ui, control.id, x, ROWS[row], control.name);
+    }
+    knob(ui, "hall_attack", 313.0, ROWS[2], "Attack");
+    let wordmark = Rect::new(396., 178., 106., 36.);
+    let state = ui.state(wordmark, &Target::Logo);
+    let ink = lemon::plug_button(ui.c, wordmark, 4.0, state);
+    ui.c.text_center(SMALL.bold(), wordmark, ink, "ML Reverb");
+    ui.hit(wordmark, Target::Logo);
 }
 
 /// The column headings over their cards (as Lemon Limiter's): letter-spaced captions on a hairline rule.
 fn headings(ui: &mut Ui) {
+    panel_headings(ui, &COLUMNS);
+}
+
+fn panel_headings(ui: &mut Ui, panels: &[(f32, f32, &str)]) {
     let lh = ui.c.line_height(HEADING);
-    for (x0, x1, s) in COLUMNS {
+    for &(x0, x1, s) in panels {
         let w = lemon::spaced_width(ui.c, HEADING, s, 2.0);
         let tx = ((x0 + x1 + 1.0) / 2.0 - w / 2.0).round();
         lemon::spaced(ui.c, HEADING, tx, (HEAD_Y - lh / 2.0).round(), plug::DIM, s, 2.0);
         ui.c.fill_rect(Rect::span(x0 + 4.0, tx - 7.0, HEAD_Y, HEAD_Y), RULE);
         ui.c.fill_rect(Rect::span((tx + w + 6.0).round(), x1 - 4.0, HEAD_Y, HEAD_Y), RULE);
+    }
+}
+
+/// Ducking has its own row below the room and mixer controls.
+fn ducking(ui: &mut Ui, reduction: f32) {
+    lemon::plug_panel(ui.c, Rect::new(8.,248.,648.,64.));
+    ui.c.text(HEADING,20.,255.,plug::DIM,"DUCKING");
+    for (i, label) in ["Off","Gentle","Hard"].iter().enumerate() {
+        let r=Rect::new(20.+60.*i as f32,275.,56.,24.);
+        let target=Target::Mode(i as u8);
+        let mut state=ui.state(r,&target);
+        state.on=ui.m.plain("duck").round() as usize == i;
+        let ink=lemon::plug_button(ui.c,r,4.,state);
+        ui.c.text_center(SMALL.bold(),r,ink,label);
+        ui.hit(r,target);
+    }
+    let r=Rect::new(224.,257.,46.,46.);
+    let target=Target::Knob("duck_amount".into());
+    let state=ui.state(r,&target);
+    lemon::dial(ui.c,r.cx(),r.cy(),18.,2.8,ui.m.norm("duck_amount"),false,brand::MAIN,state);
+    ui.hit(r,target);
+    ui.c.text(HEADING,277.,261.,plug::DIM,"AMOUNT");
+    ui.c.text(Font::new(15).bold(),277.,279.,brand::TEXT,&ui.m.text("duck_amount"));
+    ui.c.text(HEADING,385.,261.,plug::DIM,"GAIN REDUCTION");
+    let db=-20.*(1.-reduction).max(0.00001).log10();
+    ui.c.text_center(SMALL,Rect::new(565.,256.,76.,21.),brand::TEXT,&if reduction >= 1.0 { "Full duck".into() } else { format!("{db:.1} dB") });
+    let bar=Rect::new(385.,283.,251.,9.);
+    ui.c.fill_rrect(bar,4.,plug::WELL);
+    let width=(db/24.).clamp(0.,1.)*bar.w;
+    if width>=1. {
+        ui.c.fill_rect_gradient(Rect::new(bar.x,bar.y,width,bar.h),Color::rgb(0xffcf83),Color::rgb(0xdc8648),3.);
     }
 }
 
@@ -239,7 +331,11 @@ fn picture(ui: &mut Ui, look: &Look, hint: &str) {
     lemon::plug_well(ui.c, BEZEL, 8.0);
     let (_, _, w, h) = ui.c.device_rect(PICTURE);
     let side = w.min(h).max(1);
-    let px = room::render(&look.room, look.angle, side);
+    let px = if os_plugkit::visibility::stock_dsp_controls() {
+        room::render_field(&look.room, look.angle, side, Some(look.field))
+    } else {
+        room::render(&look.room, look.angle, side)
+    };
     ui.c.image(PICTURE, side, side, &px);
     if !hint.is_empty() {
         let (left, right) = hint.split_once('\t').unwrap_or((hint, ""));
@@ -263,6 +359,8 @@ pub fn hint(t: &Target, m: &dyn Model, names: &dyn Fn(&str) -> String) -> String
             let on = if m.norm(id) > 0.5 { "on" } else { "off" };
             format!("{}\t{on}", names(id))
         }
+        Target::Choice(id) => format!("{}\t{}", names(id), m.text(id)),
+        Target::Mode(i) => format!("Ducking\t{}", ["Off","Gentle","Hard"][*i as usize]),
         Target::Room => "Room".into(),
         Target::Logo => "ML Reverb".into(),
     }

@@ -139,6 +139,10 @@ pub fn block(p: &Osc3Params, bend: f64, tick: f64) -> dsp::Block {
     };
     dsp::Block {
         osc: [osc(0), osc(1), osc(2)],
+        m1: f(COUNT)/128.,
+        adsr:std::array::from_fn(|n|{
+            let k=COUNT+1+4*n;[f(k)/1000.,f(k+1)/1000.,f(k+2)/128.,f(k+3)/1000.]
+        }),
         m2: f(MIX2) / 128.0,
         m3: f(MIX3) / 128.0,
         am: p.flag(AM_BYTE),
@@ -162,9 +166,26 @@ pub struct LemonTrio {
     custom_seen: u64,
 }
 
+// The linked host follows the editor's custom-wave path without serializing or
+// locking a running instrument. Ordinary CLAP/VST instances own their params.
+thread_local! {
+    static LINKED_PARAMS: std::cell::Cell<Option<Arc<Osc3Params>>> = const { std::cell::Cell::new(None) };
+}
+
+pub fn with_linked_params<T>(create: impl FnOnce() -> T) -> (T, Option<Arc<Osc3Params>>) {
+    struct Restore(Option<Arc<Osc3Params>>);
+    impl Drop for Restore {
+        fn drop(&mut self) { LINKED_PARAMS.set(self.0.take()); }
+    }
+    let params = Arc::new(Osc3Params::default());
+    let _restore = Restore(LINKED_PARAMS.replace(Some(params.clone())));
+    let result = create();
+    (result, LINKED_PARAMS.take().is_none().then_some(params))
+}
+
 impl Default for LemonTrio {
     fn default() -> Self {
-        LemonTrio { params: Arc::new(Osc3Params::default()), shared: Arc::new(Shared::default()), engine: dsp::Engine::new(44100.0), bend: 0.0, custom_seen: 0 }
+        LemonTrio { params: LINKED_PARAMS.take().unwrap_or_default(), shared: Arc::new(Shared::default()), engine: dsp::Engine::new(44100.0), bend: 0.0, custom_seen: 0 }
     }
 }
 

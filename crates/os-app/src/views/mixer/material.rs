@@ -4,11 +4,12 @@
 
 //! Cached, directionally lit console materials. Lighting stays fixed when a control turns.
 use std::sync::OnceLock;
+use os_ui::material::Material;
 use std::f32::consts::PI;
 const SIZE: usize = 96;
 
-pub(super) fn knob() -> &'static [u8] {
-    static MATERIAL: OnceLock<Vec<u8>> = OnceLock::new();
+pub(super) fn knob() -> &'static Material {
+    static MATERIAL: OnceLock<Material> = OnceLock::new();
     MATERIAL.get_or_init(|| {
         let mut p=vec![0;SIZE*SIZE*4];
         for y in 0..SIZE {for x in 0..SIZE {
@@ -39,12 +40,13 @@ pub(super) fn knob() -> &'static [u8] {
             let i=(y*SIZE+x)*4;
             p[i]=v.clamp(0.,255.) as u8;p[i+1]=(v*1.035).clamp(0.,255.) as u8;
             p[i+2]=(v*1.065).clamp(0.,255.) as u8;p[i+3]=alpha.clamp(0.,255.) as u8;
-        }}p
+        }}
+        Material::new(SIZE, SIZE, p)
     })
 }
 
-pub(super) fn fader() -> &'static [u8] {
-    static MATERIAL: OnceLock<Vec<u8>> = OnceLock::new();
+pub(super) fn fader() -> &'static Material {
+    static MATERIAL: OnceLock<Material> = OnceLock::new();
     MATERIAL.get_or_init(|| {
         let mut p=vec![0;SIZE*SIZE*4];
         for y in 0..SIZE {for x in 0..SIZE {
@@ -65,11 +67,11 @@ pub(super) fn fader() -> &'static [u8] {
             let i=(y*SIZE+x)*4;
             p[i]=v.clamp(0.,255.) as u8;p[i+1]=(v*1.018).clamp(0.,255.) as u8;
             p[i+2]=(v*1.035).clamp(0.,255.) as u8;p[i+3]=alpha.clamp(0.,255.) as u8;
-        }}p
+        }}
+        Material::new(SIZE, SIZE, p)
     })
 }
 
-pub(super) const DIM: usize = SIZE;
 
 
 /// Fine brushed graphite with a broad reflected studio light and darker machined edges.
@@ -106,26 +108,7 @@ pub(super) fn vu_face() -> &'static [u32] {
 
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Finish { Graphite, Silver, CreamGlass }
-
-/// Warm printed stock behind a convex lens. The bowed highlight hugs the upper
-/// left rim, leaving the live needle and calibrated scale clear in the center.
-fn cream_glass() -> &'static [u32] {
-    static FACE: OnceLock<Vec<u32>> = OnceLock::new();
-    FACE.get_or_init(|| (0..128*96).map(|i| {
-        let x=(i%128) as f32/127.;
-        let y=(i/128) as f32/95.;
-        let rim=x.min(1.-x).min(y.min(1.-y));
-        let shade = 0.91 + 0.10*(1.-y) - 0.27*(-rim*38.).exp()
-            - 0.18*(-y*17.).exp() - 0.055*(2.*x-1.).powi(2);
-        let bent = y - (0.030 + 0.23*(1.-x).powi(4));
-        let glint = (-(bent/0.055).powi(2)).exp() * (-((x-0.20)/0.28).powi(2)).exp();
-        let soft = (-((x-0.24)/0.34).powi(2)-((y-0.16)/0.12).powi(2)).exp();
-        let glass = (glint*0.78 + soft*0.34).min(0.91);
-        let ch=|paper:f32| ((paper*shade)*(1.-glass)+255.*glass).clamp(0.,255.) as u32;
-        (ch(247.)<<16)|(ch(220.)<<8)|ch(165.)
-    }).collect())
-}
+pub(super) enum Finish { Graphite, Silver }
 
 /// Cache the surface at device resolution so a repaint only copies pixels.
 /// The strip height changes on resize, never on the audio thread.
@@ -143,7 +126,6 @@ pub(super) fn surface(ui:&mut crate::app::Ui,r:os_ui::Rect,finish:Finish) {
         let (height,source)=match finish {
             Finish::Graphite => (512,panel()),
             Finish::Silver => (96,vu_face()),
-            Finish::CreamGlass => (96,cream_glass()),
         };
         let p=Arc::new(os_ui::resample(128,height,source,w,h));
         if cache.len()>=16 {cache.remove(0);}

@@ -232,10 +232,24 @@ pub fn tripped() -> bool {
     TRIPPED.load(Ordering::Acquire)
 }
 
-/// Ends the process with `code`. After a contained crash ([`tripped`]) the process ends at once, without unloading
-/// plugin files (a stopped plugin's code never runs again); otherwise it exits normally.
+// A healthy instance may belong to a DLL with a broken process-detach handler.
+// Keep this separate from TRIPPED: its normal instance and host cleanup must still run.
+#[cfg(windows)]
+static AVOID_PROCESS_DETACH: AtomicBool = AtomicBool::new(false);
+
+#[cfg(windows)]
+pub fn avoid_process_detach_on_exit() {
+    AVOID_PROCESS_DETACH.store(true, Ordering::Release);
+}
+
+#[cfg(windows)]
+pub fn requires_detach_workaround() -> bool {
+    AVOID_PROCESS_DETACH.load(Ordering::Acquire)
+}
+
+/// Preserve the requested exit status, bypassing unsafe Windows DLL detach callbacks when necessary.
 pub fn exit(code: i32) -> ! {
-    if tripped() {
+    if tripped() || requires_detach_workaround() {
         use std::io::Write as _;
         let _ = std::io::stdout().flush();
         let _ = std::io::stderr().flush();
@@ -337,8 +351,8 @@ mod windows {
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
     /// Window properties of a guarded window: its own window procedure, and the `Module` it belongs to.
-    const PROC: *const u16 = windows_sys::w!("LemonStudio.GuardedProc");
-    const MODULE: *const u16 = windows_sys::w!("LemonStudio.GuardedModule");
+    const PROC: *const u16 = windows_sys::w!("MLStudio.GuardedProc");
+    const MODULE: *const u16 = windows_sys::w!("MLStudio.GuardedModule");
 
     thread_local! {
         static LAST: Cell<Option<Instant>> = const { Cell::new(None) };

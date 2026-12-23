@@ -6,16 +6,89 @@
 //! song tick by tick and prints how long each second of audio took to render, as a share of one core. Ticks render the
 //! same way during playback, so a second near 100 % here is a second that drops out live.
 //!
-//! `OS_AUDIO_BENCH=<project.flp> cargo test -p os-app --bin lemonstudio audio_load -- --ignored --nocapture`
+//! `OS_AUDIO_BENCH=<project.flp> cargo test -p os-app --bin ml-studio audio_load -- --ignored --nocapture`
 //! (`OS_AUDIO_BENCH_SECS=n` stops after n seconds of song; `OS_MIX_THREADS=n` renders on n mixing workers beside the
 //! rendering thread, spec: audio/multicore.md, where the time is still the rendering thread's wall clock;
-//! `OS_MIX_AUTO=1` uses them only when needed, as playing live does).
+//! `OS_MIX_AUTO=1` uses them only when needed, as playing live does). Set `OS_AUDIO_BENCH_VST3` to an OS path list
+//! of installed VST3 modules when the project also uses third-party effects or instruments.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use os_engine::{Engine, HostedEffect, Instrument, PlayMode, SampleLibrary, SharedEffect, SharedInstrument, TransportInfo};
+
+/// Exercise the actual master VST3 on four Playlist stems without opening a device or an editor.
+#[test]
+#[ignore = "requires OS_MASTER_BENCH_PLUGIN and a disposable profile"]
+fn four_stems_master_effect() {
+    let available = |path: std::ffi::OsString| {
+        let lib = crate::plugins::load_file(std::path::Path::new(&path), os_host::Format::Vst3).unwrap();
+        let desc = lib.plugins().iter().find(|desc| desc.is_effect()).unwrap().clone();
+        crate::plugins::Available { desc, lib }
+    };
+    let mut app = crate::app::App::new(None);
+    app.plugins.set_rate(48_000);
+    app.plugins.effects = vec![available(std::env::var_os("OS_MASTER_BENCH_PLUGIN").unwrap())];
+    app.plugins.create_effect(0, 0, 0, None).unwrap();
+    if let Some(insert) = std::env::var_os("OS_MASTER_BENCH_INSERT_PLUGIN") {
+        app.plugins.effects.push(available(insert));
+        for track in 1..=4 {
+            app.state.project.mixer[usize::from(track)].slots_enabled = true;
+            app.plugins.create_effect(track, 0, 1, None).unwrap();
+        }
+    }
+    let key = crate::plugins::fx_key(0, 0);
+    let plugin = app.plugins.hosted[&key].plugin.clone();
+    let p = plugin.lock().unwrap();
+    let frequency = (0..p.param_count()).filter_map(|i| p.param_info(i))
+        .find(|info| info.automatable && !info.read_only && info.name.to_ascii_lowercase().contains("freq"));
+    eprintln!("{} {} parameters={} delay={} sweep={:?} effects={}", p.desc().name, p.desc().version,
+        p.param_count(), p.latency(), frequency.as_ref().map(|info| &info.name), app.plugins.effects().len());
+    drop(p);
+    app.state.project.mixer[0].slots_enabled = true;
+    let stems = tempfile::tempdir().unwrap();
+    for lane in 1..=4 {
+        let wav = stems.path().join(format!("stem-{lane}.wav"));
+        let samples: Vec<_> = (0..48_000).flat_map(|i| {
+            let v = (i as f32 * lane as f32 * 0.023).sin() * 0.06;
+            [v, v * 0.75]
+        }).collect();
+        os_engine::wav::write_f32_stereo(&mut std::fs::File::create_new(&wav).unwrap(), 48_000, &samples).unwrap();
+        crate::playlist::add_audio_clip(&mut app.state, wav.to_str().unwrap(), lane, 0).unwrap();
+        app.state.project.channels.last_mut().unwrap().mixer_track = lane;
+    }
+    let project = crate::rack::play_project(&app.state);
+    let mut library = SampleLibrary::default();
+    let mut engine = Engine::new(&project, &mut library, 48_000, PlayMode::Song);
+    for (track, slot, effect) in app.plugins.effects() {
+        engine.set_effect(track, slot, effect);
+    }
+    engine.set_looping(true);
+    let mut audio = [0.; 960];
+    for (name, enabled, sweep) in [("bypassed", false, false), ("enabled", true, false), ("editing", true, true)] {
+        engine.set_effects(true, enabled);
+        let mut times = Vec::new();
+        let mut peak = 0.0f32;
+        for block in 0..1100 {
+            if sweep && let Some(info) = &frequency {
+                assert!(plugin.lock().unwrap().set_param(info.id, 0.3 + (block % 80) as f64 / 200.));
+            }
+            let start = Instant::now();
+            engine.process(&mut audio);
+            if block >= 100 { times.push(start.elapsed().as_nanos() as u64); }
+            assert!(audio.iter().all(|s| s.is_finite()));
+            peak = audio.iter().fold(peak, |m, s| m.max(s.abs()));
+            app.plugins.idle(|_| None);
+        }
+        times.sort_unstable();
+        assert!(peak > 0.001);
+        eprintln!("phase={name} frames=480 mean_us={:.2} p99_us={:.2} missed={} peak={peak:.5}",
+            times.iter().sum::<u64>() as f64 / (times.len() * 1000) as f64,
+            times[times.len()*99/100] as f64 / 1000., times.iter().filter(|&&t| t > 10_000_000).count());
+    }
+    assert_eq!(engine.take_missed(), 0, "an audio effect missed a processing block");
+}
 
 /// A hosted instrument that adds the time its `process` calls take to a counter.
 struct TimedInst(SharedInstrument, Arc<AtomicU64>);
@@ -124,6 +197,16 @@ fn audio_load() {
     app.plugins = crate::plugins::Plugins::default();
     app.plugins.available = crate::plugins::builtin();
     app.plugins.effects = crate::plugins::builtin_effects();
+    if let Some(paths) = std::env::var_os("OS_AUDIO_BENCH_VST3") {
+        for path in std::env::split_paths(&paths) {
+            let lib = crate::plugins::load_file(&path, os_host::Format::Vst3).unwrap();
+            for desc in lib.plugins() {
+                let entry = crate::plugins::Available { lib: lib.clone(), desc: desc.clone() };
+                if desc.is_effect() { app.plugins.effects.push(entry); }
+                else if desc.is_instrument() { app.plugins.available.push(entry); }
+            }
+        }
+    }
     app.open(path.into());
     eprintln!("{}", app.state.message.clone().unwrap_or_default());
     let t0 = Instant::now();
@@ -142,6 +225,9 @@ fn audio_load() {
     let mut library = SampleLibrary::new(crate::factory_folder::dir());
     library.resample_stretches = true;
     let mut e = Engine::new(&project, &mut library, rate, PlayMode::Song);
+    if let Ok(workers) = std::env::var("OS_AUDIO_BENCH_WORKERS") {
+        e.set_worker_limit(workers.parse().expect("mixer worker limit"));
+    }
     let inst = app.plugins.instruments();
     let fx = app.plugins.effects();
     eprintln!("{} hosted instruments, {} hosted effects, {} Hz", inst.len(), fx.len(), rate);
@@ -162,6 +248,10 @@ fn audio_load() {
         use std::hash::Hasher;
         let block: usize = block.parse().expect("buffer frames");
         assert!(block > 0 && limit > 0. && limit.is_finite());
+        if std::env::var_os("OS_AUDIO_BENCH_STREAM").is_some() {
+            crate::transport::tests::bench_project_queue(e, block, rate, limit);
+            return;
+        }
         let mut samples = vec![0.; block * 2];
         let mut times = Vec::new();
         let mut checksum = std::collections::hash_map::DefaultHasher::new();

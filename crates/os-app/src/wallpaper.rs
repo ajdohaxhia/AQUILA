@@ -111,14 +111,68 @@ pub fn cover(w: usize, h: usize, px: &[u32], dw: usize, dh: usize) -> Vec<u32> {
 
 /// The picture last asked for: the theme's name for it, the picture (`None`: not readable) and its copy scaled to the
 /// size it was last drawn at.
+#[derive(PartialEq, Clone, Copy)]
+struct Grade {
+    fit: bool,
+    base: os_theme::Color,
+    tint: os_theme::Color,
+    amount: f32,
+    light: f32,
+    opacity: f32,
+}
+impl Grade {
+    fn image(self, src:&Image, dw:usize, dh:usize)->Image {
+        let (w,h,px) = src;
+        let (sw,sh,mut result) = if self.fit {
+            let k = (dw as f64 / *w as f64).min(dh as f64 / *h as f64);
+            let sw = ((*w as f64*k).round() as usize).max(1);
+            let sh = ((*h as f64*k).round() as usize).max(1);
+            (sw,sh,os_ui::resample(*w,*h,px,sw,sh))
+        } else {(dw,dh,cover(*w,*h,px,dw,dh))};
+        if self.light != 1. || self.amount != 0. || self.opacity != 1. {
+            for pixel in &mut result {
+                let channel = |shift:u32, tint:u8, base:u8| {
+                    let lit = (((*pixel >> shift)&255) as f32*self.light).min(255.);
+                    let tinted = lit+(tint as f32-lit)*self.amount;
+                    ((base as f32+(tinted-base as f32)*self.opacity).round() as u32)<<shift
+                };
+                *pixel = channel(16,self.tint.r,self.base.r)|channel(8,self.tint.g,self.base.g)|channel(0,self.tint.b,self.base.b);
+            }
+        }
+        (sw,sh,result)
+    }
+}
 struct Held {
+    bounds: (usize,usize),
     name: String,
     image: Option<Image>,
     scaled: Option<Image>,
+    grade: Option<Grade>,
 }
 
 thread_local! {
     static HELD: RefCell<Option<Held>> = const { RefCell::new(None) };
+}
+
+/// One cover per rendering thread. All glass panes sample the same viewport
+/// coordinates so the skyline continues across independently repainted windows.
+pub fn aero(ui: &mut Ui) {
+    static SKY: std::sync::LazyLock<Option<Image>> =
+        std::sync::LazyLock::new(|| decode(include_bytes!("fl_aero.png")));
+    thread_local! { static VIEW: RefCell<Option<Image>> = const { RefCell::new(None) }; }
+    let Some((w, h, pixels)) = SKY.as_ref() else { return };
+    let (dw, dh) = (ui.c.pixmap.width() as usize, ui.c.pixmap.height() as usize);
+    let (width, height) = ui.c.size();
+    let bounds = Rect::new(0., 0., width, height);
+    VIEW.with(|view| {
+        let mut view = view.borrow_mut();
+        if view.as_ref().is_none_or(|(x, y, _)| (*x, *y) != (dw, dh)) {
+            *view = Some((dw, dh, cover(*w, *h, pixels, dw, dh)));
+        }
+        if let Some((_, _, rgb)) = view.as_ref() {
+            ui.c.image(bounds, dw, dh, rgb);
+        }
+    });
 }
 
 /// Drops the picture read last, so the next paint reads its file again (a theme file taken in anew).
@@ -137,15 +191,25 @@ pub fn paint(ui: &mut Ui, work: Rect) -> bool {
         if held.as_ref().is_none_or(|h| h.name != name) {
             // Read once per name (a name still relative is the user folder's, where `current.flstheme` is).
             let image = read(&resolve(name, crate::app::theme_dir().as_deref()));
-            *held = Some(Held { name: name.to_string(), image, scaled: None });
+            *held = Some(Held { bounds: (0,0), name: name.to_string(), image, scaled: None, grade: None });
         }
         let h = held.as_mut().expect("just set");
-        let Some((w, ht, px)) = &h.image else { return false };
-        if h.scaled.as_ref().is_none_or(|s| (s.0, s.1) != (dw, dh)) {
-            h.scaled = Some((dw, dh, cover(*w, *ht, px, dw, dh)));
+        let Some(src) = &h.image else { return false };
+        let d = ui.t.appearance.details;
+        let grade = Grade { fit:d.wallpaper_fit, base:ui.t.workspace, tint:ui.t.detail_wallpaper,
+            light:d.wallpaper_light.unwrap_or(1.), opacity:d.wallpaper_alpha.unwrap_or(1.),
+            amount:d.wallpaper_tint.unwrap_or(if d.enabled("detail_wallpaper") {0.25} else {0.}) };
+        if h.bounds != (dw,dh) || h.grade != Some(grade) {
+            h.scaled = Some(grade.image(src,dw,dh));
+            h.grade = Some(grade);
+            h.bounds = (dw,dh);
         }
         let (sw, sh, spx) = h.scaled.as_ref().expect("just set");
-        ui.c.image(work, *sw, *sh, spx);
+        let target = if grade.fit {
+            let (w,h) = (*sw as f32/k,*sh as f32/k);
+            Rect::new(work.cx()-w/2.,work.cy()-h/2.,w,h)
+        } else {work};
+        ui.c.image(target, *sw, *sh, spx);
         true
     })
 }
@@ -274,6 +338,19 @@ mod tests {
     }
 
     /// Cover keeps the picture's proportions: a wide picture loses its sides, a tall one its top and bottom.
+    #[test]
+    fn standard_details_wallpaper_fit_tint_and_opacity(){
+        use os_theme::Color;
+        let src=(2,1,vec![0xffffff,0xffffff]);
+        let mut g=Grade{fit:true,base:Color::rgb(0),tint:Color::rgb(0xff0000),amount:1.,light:1.,opacity:0.5};
+        assert_eq!(g.image(&src,4,4),(4,2,vec![0x800000;8]));
+        g.fit=false;
+        g.amount=0.;
+        g.opacity=1.;
+        g.light=0.;
+        assert_eq!(g.image(&src,4,4),(4,4,vec![0;16]));
+    }
+
     #[test]
     fn cover_cuts_to_the_target_proportions() {
         // 4 x 1: columns 0 1 2 3.

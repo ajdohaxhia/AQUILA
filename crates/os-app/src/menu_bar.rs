@@ -38,7 +38,7 @@ define_class!(
     // SAFETY: NSObject has no subclassing requirements; `Target` has no `Drop`.
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "LemonStudioMenuBar"]
+    #[name = "MLStudioMenuBar"]
     struct Target;
 
     unsafe impl NSObjectProtocol for Target {}
@@ -115,7 +115,7 @@ fn with_submenu(mtm: MainThreadMarker, menu: Retained<NSMenu>) -> Retained<NSMen
 }
 
 /// The application menu: About, Settings (OPTIONS > General settings), the system's Services and Hide entries, Quit
-/// (which asks about unsaved changes, see `macos::hook_app`). These keep their usual key equivalents.
+/// (the same save and shutdown path as File > Exit). These keep their usual key equivalents.
 fn app_menu(mtm: MainThreadMarker, target: &Target) -> Retained<NSMenu> {
     let app = NSApplication::sharedApplication(mtm);
     let menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), ns_string!("AQUILA"));
@@ -151,8 +151,32 @@ fn app_menu(mtm: MainThreadMarker, target: &Target) -> Retained<NSMenu> {
     add(ns_string!("Hide Others"), Some(sel!(hideOtherApplications:)), ns_string!("h"), cmd | NSEventModifierFlags::Option);
     add(ns_string!("Show All"), Some(sel!(unhideAllApplications:)), ns_string!(""), cmd);
     menu.addItem(&NSMenuItem::separatorItem(mtm));
-    add(ns_string!("Quit AQUILA"), Some(sel!(terminate:)), ns_string!("q"), cmd);
+    // Return through run_app so audio and plug-in instances shut down before vendor finalizers.
+    own(add(ns_string!("Quit AQUILA"), Some(sel!(pick:)), ns_string!("q"), cmd), Some((0, menus::FILE_EXIT)));
     menu
+}
+
+pub(crate) fn dispatch(app: &mut crate::app::App, menu: usize, item: usize) {
+    app.act(menus::pick(menu, item));
+    app.handle_close_request();
+}
+
+/// Exercise the application menu without showing a window (native plug-in shutdown check).
+pub(crate) fn check_quit_item() -> bool {
+    let Some(mtm) = MainThreadMarker::new() else { return false };
+    let target: Retained<Target> = unsafe { msg_send![super(mtm.alloc::<Target>().set_ivars(())), init] };
+    let menu = app_menu(mtm, &target);
+    let index = menu.indexOfItemWithTitle(ns_string!("Quit ML Studio"));
+    if index < 0 { return false; }
+    let Some(item) = menu.itemAtIndex(index) else { return false };
+    if item.action() != Some(sel!(pick:)) || item.keyEquivalent().to_string() != "q"
+        || item.keyEquivalentModifierMask() != NSEventModifierFlags::Command { return false }
+    menu.performActionForItemAtIndex(index);
+    let picks = take_picks();
+    if picks != [(0, menus::FILE_EXIT)] { return false; }
+    let mut app = crate::app::App::new(None);
+    dispatch(&mut app, picks[0].0, picks[0].1);
+    app.want_exit && !app.want_close
 }
 
 /// Fills `menu` (one of the bar's) with its entries from `MODEL`.

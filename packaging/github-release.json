@@ -1,62 +1,52 @@
 {
+<<<<<<< HEAD
   "tag": "v2026.11.17.3",
   "title": "AQUILA 2026.11.17.3",
   "notes": "- Piano Roll and Playlist selection now support Ctrl+Shift click and drag to toggle selected notes or clips while preserving the rest of the selection.\n- Vocal Tuning and Audio Timing share Playlist scrolling, time zoom, middle-drag panning and Ctrl+right-drag region zoom. Inline selection and custom mouse controls work consistently.\n- Added Behringer HPM1000 to the Master headphone referencer with a bundled offline listening preset.\n- Improved Mac plugin editor sizing for Audio Units, Retina CLAP editors and joined stock editors, including Plasma.\n- Browser samples can be dragged into supported third-party plugin editors on Windows and Mac. Fixed FL native slicer runtime discovery and the MIDI key used to trigger imported slices.\n\nhttps://michaellanemusic.de/ml-studio/",
+||||||| 1e1823b5
+  "tag": "v2026.11.17.3",
+  "title": "ML Studio 2026.11.17.3",
+  "notes": "- Piano Roll and Playlist selection now support Ctrl+Shift click and drag to toggle selected notes or clips while preserving the rest of the selection.\n- Vocal Tuning and Audio Timing share Playlist scrolling, time zoom, middle-drag panning and Ctrl+right-drag region zoom. Inline selection and custom mouse controls work consistently.\n- Added Behringer HPM1000 to the Master headphone referencer with a bundled offline listening preset.\n- Improved Mac plugin editor sizing for Audio Units, Retina CLAP editors and joined stock editors, including Plasma.\n- Browser samples can be dragged into supported third-party plugin editors on Windows and Mac. Fixed FL native slicer runtime discovery and the MIDI key used to trigger imported slices.\n\nhttps://michaellanemusic.de/ml-studio/",
+=======
+  "tag": "v2026.11.03.6",
+  "title": "ML Studio Michael Lane Edition 2026.11.03.6 \u2014 community fixes",
+  "notes": "Complete DAW release for Windows, Linux x64, Apple-silicon Mac and Intel Mac. Categorized community bug reports, collapsible replies, completed-item cleanup, compact grouped menus, corrected Hint Bar and CPU visibility, and a changelog grouped by date. Includes simultaneous audio/MIDI recording, playlist scroll fixes, automatic clip grouping, mixer state preservation, copied inline automation, ARA transport updates and reduced multi-monitor redraw work. Includes current built-in Lemon Wave; personal recorded libraries are excluded. Exact device/vendor playback reports remain open. Linux compiled and packaged without runtime/audio testing. Mac packages ad-hoc signed.\n\nhttps://michaellanemusic.de/lemon-studio/",
+>>>>>>> ml-new
   "assets": [
     {
-      "name": "ML-Studio-Windows-Setup-2026.11.17.3.exe",
-      "url": "https://michaellanemusic.de/lemon-studio/downloads/2026111703/ML-Studio-Windows-Setup-2026.11.17.3.exe",
-      "sha256": "58f5b7962ae893d5fbd7cb2897868c10f3697e6bff16dbf86b17b02c6494f4d2"
+      "name": "Lemon-Studio-Windows-Setup-2026.11.03.6.exe",
+      "url": "https://michaellanemusic.de/lemon-studio/downloads/2026110306/Lemon-Studio-Windows-Setup-2026.11.03.6.exe",
+      "sha256": "c6f0298272c07269691aa34e99d77cfe05a7665453624ab005694925aaf16e1f"
     },
     {
-      "name": "ML-Studio-Source-2026111703.zip",
-      "url": "https://michaellanemusic.de/lemon-studio/updates/2026111703/ML%20Studio%20Source.zip",
-      "sha256": "7a3695bd250078b23863b2b4e83320b3c0f094bcaf148334210f2e47b849fc20"
+      "name": "Lemon-Studio-Source-2026110306.zip",
+      "url": "https://michaellanemusic.de/lemon-studio/updates/2026110306/Lemon%20Studio%20Source.zip",
+      "sha256": "d0d20f6dd3aff38d959855bf1f0840725c6b74eb82de026abacfc213ac8d0ded"
     },
     {
-      "name": "ML-Studio-Linux-x86_64-2026111703.tar.gz",
-      "url": "https://michaellanemusic.de/lemon-studio/linux/2026111703/ML-Studio-Linux-x86_64-2026111703.tar.gz",
-      "sha256": "b415e97e62bdf057744a6853ab0cd1ca1cb3b9946df903936875a489d6c21d39"
+      "name": "Lemon-Studio-Linux-x86_64-2026110306.tar.gz",
+      "url": "https://michaellanemusic.de/lemon-studio/linux/2026110306/Lemon-Studio-Linux-x86_64-2026110306.tar.gz",
+      "sha256": "e5821d2dd1a83476cfe5cd65721e85708cb4a0452767fe9a728a04ca834a962c"
     },
     {
-      "name": "ML-Studio-Mac-arm64-2026111703.dmg",
-      "url": "https://michaellanemusic.de/lemon-studio/mac/2026111703/ML-Studio-Mac-arm64-2026111703.dmg",
-      "sha256": "a187d0c7a0bebaabdb608c6d0483cc5c5448b2c6d56a798fde9c03784c57019d"
+      "name": "Lemon-Studio-Mac-arm64-2026110306.dmg",
+      "url": "https://michaellanemusic.de/lemon-studio/mac/2026110306/Lemon-Studio-Mac-arm64-2026110306.dmg",
+      "sha256": "fb2fb860c245e6057ae8ccf590181a656f23389ea69a60e69d81e6310139d2cb"
     },
     {
-      "name": "ML-Studio-Source-Mac-arm64-2026111703.zip",
-      "url": "https://michaellanemusic.de/lemon-studio/mac/2026111703/ML-Studio-Source-Mac-arm64-2026111703.zip",
-      "sha256": "36610580237ec3d2a9b291b6b459756bac84a613a4b253b2c0d89d9715134ade"
+      "name": "Lemon-Studio-Source-Mac-arm64-2026110306.zip",
+      "url": "https://michaellanemusic.de/lemon-studio/mac/2026110306/Lemon-Studio-Source-Mac-arm64-2026110306.zip",
+      "sha256": "1717679681f254c1ddb3cd4f3c8e9faea3f5a40674b13a93d9f839a3bcc5044f"
     },
     {
-      "name": "ML-Studio-Mac-x86_64-2026111703.dmg",
-      "url": "https://michaellanemusic.de/lemon-studio/mac/2026111703/ML-Studio-Mac-x86_64-2026111703.dmg",
-      "sha256": "a7e601aa875efea5aa421a2b1f6d41ef04610ee6b5faf22f1f1c042dd1414fb1"
+      "name": "Lemon-Studio-Mac-x86_64-2026110306.dmg",
+      "url": "https://michaellanemusic.de/lemon-studio/mac/2026110306/Lemon-Studio-Mac-x86_64-2026110306.dmg",
+      "sha256": "0cef0f08d181bd7cf7c48157c98f021545876213261c91abf64d7bf82266fb33"
     },
     {
-      "name": "ML-Studio-Source-Mac-x86_64-2026111703.zip",
-      "url": "https://michaellanemusic.de/lemon-studio/mac/2026111703/ML-Studio-Source-Mac-x86_64-2026111703.zip",
-      "sha256": "9990e6c93d35cb7d7301b54b48878659d4ba7749a7e88944ee3feb5fe9475d01"
-    },
-    {
-      "name": "melli-linux-v4.zip",
-      "url": "https://michaellanemusic.de/lemon-studio/helper/4/melli-linux-v4.zip",
-      "sha256": "96ab349c56dc53fb06ad208dafa244d9cd22a811f71781e39815903ebe88137e"
-    },
-    {
-      "name": "melli-mac-arm64-v4.zip",
-      "url": "https://michaellanemusic.de/lemon-studio/helper/4/melli-mac-arm64-v4.zip",
-      "sha256": "37b236d930dfa6b6b2c97d3d7f1ccf547e67da0aa1a23fb49c1579065bc56ae1"
-    },
-    {
-      "name": "melli-mac-x86_64-v4.zip",
-      "url": "https://michaellanemusic.de/lemon-studio/helper/4/melli-mac-x86_64-v4.zip",
-      "sha256": "d1384657be36efa328c00477e098e423b7151f62bf0e66218a82d0b3f2607913"
-    },
-    {
-      "name": "melli-windows-v4.zip",
-      "url": "https://michaellanemusic.de/lemon-studio/helper/4/melli-windows-v4.zip",
-      "sha256": "71a11ba0f52dba034dfc218ccdb1da818747f729fb1bd934697ac2ec9d1c90d2"
+      "name": "Lemon-Studio-Source-Mac-x86_64-2026110306.zip",
+      "url": "https://michaellanemusic.de/lemon-studio/mac/2026110306/Lemon-Studio-Source-Mac-x86_64-2026110306.zip",
+      "sha256": "135dc881e298a2feaf776c0c9ab9cb7e3b28482bb8ffbb4d36694f52ba682ad1"
     }
   ],
   "latest": true

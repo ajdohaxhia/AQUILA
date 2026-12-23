@@ -256,6 +256,9 @@ impl Logic {
     }
 
     pub fn down(&mut self, x: f32, y: f32, btn: Btn, m: Mods, _dbl: bool) -> Vec<Act> {
+        if btn==Btn::Left && view::MODE_TAB.contains(x,y){
+            self.view.advanced=x>=view::MODE_TAB.cx();return vec![Act::Repaint]
+        }
         self.view.mouse = Some((x, y));
         let Some((t, _)) = self.hit(x, y) else { return vec![] };
         let id = t.id().to_string();
@@ -273,6 +276,10 @@ impl Logic {
                 let on = self.vals.plain(&id) > 0.5;
                 self.edit(&id, if on { 0.0 } else { 1.0 });
             }
+            (Target::Note(ticks), Btn::Left) => {
+                self.edit("sync", 1.0);
+                self.edit("time", self.vals.plain_to_norm("time", *ticks as f32));
+            }
             (Target::Choice(_, v), Btn::Left) => {
                 let n = self.vals.plain_to_norm(&id, *v as f32);
                 self.edit(&id, n);
@@ -287,7 +294,7 @@ impl Logic {
         let Some(Drag { id, v, px, across }) = self.drag.clone() else { return vec![] };
         let f = if m.ctrl { FINE } else { 1.0 };
         let moved = if across { dx } else { -dy };
-        let v = (v + moved * f / px).clamp(0.0, 1.0);
+        let v = (v + os_plugkit::control_input::drag(moved) * f / px).clamp(0.0, 1.0);
         // The drag keeps its own position; the setting lands on a snap (Shift drags freely).
         let shown = if m.shift { v } else { self.snapped(&id, v) };
         self.vals.set(&id, shown);
@@ -332,6 +339,7 @@ impl Logic {
         let (lo, hi) = Self::range(&id);
         let steps = (hi - lo) as f32;
         let step = if steps > WHEEL_STEPS { (steps / WHEEL_STEPS).round() } else { 1.0 };
+<<<<<<< HEAD
         let sync = self.vals.plain("sync") > 0.5;
         let mut plain = self.vals.plain(&id);
         for _ in 0..n.abs() as u32 {
@@ -340,6 +348,21 @@ impl Logic {
                 (Some(k), false) => params::snap_step(k, plain.round() as i32, next.round() as i32, n > 0.0, sync) as f32,
                 _ => next,
             };
+||||||| 1e1823b5
+        let cur = self.vals.plain(&id);
+        let mut plain = (cur + notches.signum() * step).clamp(lo as f32, hi as f32);
+        if let (Some(k), false) = (params::index(&id), m.shift) {
+            let sync = self.vals.plain("sync") > 0.5;
+            plain = params::snap_step(k, cur.round() as i32, plain.round() as i32, notches > 0.0, sync) as f32;
+=======
+        let cur = self.vals.plain(&id);
+        let delta = self.vals.wheel_steps(&id, notches.signum());
+        if delta == 0.0 { return vec![]; }
+        let mut plain = (cur + delta * step).clamp(lo as f32, hi as f32);
+        if let (Some(k), false) = (params::index(&id), m.shift) {
+            let sync = self.vals.plain("sync") > 0.5;
+            plain = params::snap_step(k, cur.round() as i32, plain.round() as i32, notches > 0.0, sync) as f32;
+>>>>>>> ml-new
         }
         self.vals.edit_plain(&id, plain);
         self.sync_shown();
@@ -664,6 +687,7 @@ mod win32 {
 
         /// Timer / parameter change: expire confirmed overlay values and repaint.
         fn poll(&mut self) {
+            if self.canvas.sync_stock_editor_theme() { self.invalidate(); }
             self.logic.vals.expire();
             self.invalidate();
             if self.logic.hint != self.last_hint {
@@ -728,11 +752,18 @@ mod win32 {
                     }
                     1
                 }
+<<<<<<< HEAD
                 Cmd::Edited | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes => 0,
+||||||| 1e1823b5
+                Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize => 0,
+=======
+                Cmd::SidechainMenu | Cmd::SidechainStep | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize => 0,
+>>>>>>> ml-new
             }
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
             let (hdc, ps) = pw::begin_paint(self.hwnd);
             self.logic.paint(&mut self.canvas, &self.palette);
             self.buf.resize((self.size.0 * self.size.1) as usize, 0);
@@ -873,6 +904,7 @@ mod gui {
 
         /// Timer / parameter change: expire confirmed overlay values and repaint.
         fn poll(&mut self) {
+            if self.canvas.sync_stock_editor_theme() { self.dirty = true; }
             self.logic.vals.expire();
             self.dirty = true;
             if self.logic.hint != self.last_hint {
@@ -916,6 +948,7 @@ mod gui {
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
             self.dirty = false;
             self.logic.paint(&mut self.canvas, &self.palette);
             self.buf.resize((self.size.0 * self.size.1) as usize, 0);
@@ -932,6 +965,12 @@ mod tests {
 
     fn logic() -> Logic {
         let mut l = Logic::new(Arc::new(DelayParams::default()), Arc::new(Shared::default()), None);
+        assert!(!l.view.advanced);
+        if let Some(tab) = Some(view::MODE_TAB) {
+            paint(&mut l);
+            l.down(tab.cx()+10., tab.cy(), Btn::Left, Mods::default(), false);
+            assert!(l.view.advanced);
+        }
         paint(&mut l);
         l
     }
@@ -944,6 +983,22 @@ mod tests {
     fn centre(l: &Logic, t: &Target) -> (f32, f32) {
         let h = l.hits.iter().rev().find(|h| &h.t == t).unwrap_or_else(|| panic!("no hit {t:?}"));
         (h.r.cx(), h.r.cy())
+    }
+
+    #[test]
+    fn normal_mode_picks_exact_note_lengths_and_toggles_ping_pong() {
+        let mut logic = logic();
+        logic.view.advanced = false;
+        paint(&mut logic);
+        let (x, y) = centre(&logic, &Target::Note(96));
+        logic.down(x, y, Btn::Left, Mods::default(), false);
+        assert_eq!(logic.vals.plain("sync"), 1.0);
+        assert_eq!(logic.vals.plain("time"), 96.0);
+        assert_eq!(params::note_fraction(96), "1/8");
+        paint(&mut logic);
+        let (x, y) = centre(&logic, &Target::Choice("type".into(), dsp::PING_PONG));
+        logic.down(x, y, Btn::Left, Mods::default(), false);
+        assert_eq!(logic.vals.plain("type"), dsp::PING_PONG as f32);
     }
 
     #[test]

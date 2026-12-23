@@ -1,3 +1,4 @@
+#include <vector>
 // Gridline — the plugin's editor (PH-09): Gridline's whole interface in a
 // child view of the host's plugin window, drawn with OpenGL 3 + Dear ImGui.
 // macOS: an NSView with its own OpenGL context (PluginViewMac.mm), redrawn by
@@ -146,6 +147,10 @@ class Frame final : public Surface {
 
  private:
   void drawSingle(int winW, int winH, int fbW, int fbH);  // J-131: one built-in plugin's editor
+  void presentStock(int width, int height);
+  unsigned stockTexture_ = 0;
+  int stockWidth_ = 0, stockHeight_ = 0;
+  std::vector<unsigned char> stockPixels_;
   Instance& inst_;
   void* ctx_ = nullptr;  // ImGuiContext*
   int pendingResize_ = 0;  // frames left for the host to take a requested size

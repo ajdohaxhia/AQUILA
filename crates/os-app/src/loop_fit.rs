@@ -8,6 +8,7 @@
 use crate::app::App;
 use crate::playlist as pl;
 use os_model::ClipSource;
+use os_engine::sample_tempo::{detected_beats, tagged_tempo};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fit { Detect, Auto, Half, Double, Bars(u16), Beats(u16), EnterTempo, Tempo(u32), Reset, Edges, Trim }
@@ -120,84 +121,6 @@ fn has_audio(sample: &os_engine::Sample, window: Option<(f64, f64)>) -> bool {
         .any(|v| v.is_finite() && v.abs() > 1e-6)
 }
 
-/// Explicit pack BPM labels are reliable hints; never treat a loop number as a tempo.
-fn tagged_tempo(path:&str)->Option<f64> {
-    let name=std::path::Path::new(path).file_stem()?.to_str()?.to_lowercase();
-    let at=name.find("bpm")?;
-    let before=name[..at].trim_end_matches(|c:char|c.is_whitespace()||c=='_'||c=='-');
-    let num:String=before.chars().rev().take_while(|c|c.is_ascii_digit()||*c=='.').collect::<String>().chars().rev().collect();
-    num.parse::<f64>().ok().filter(|b|(40.0..=300.0).contains(b))
-}
-
-/// Positive energy changes at 200 Hz, normalized periodicity over whole-loop beat-count
-/// candidates. Audio is read independently of the clip's current stretched screen length.
-fn detected_beats(sample:&os_engine::Sample,near:f64)->Option<(f64,f64)> {
-    let rate=sample.rate.max(1) as usize;
-    let hop=(rate/200).max(1);
-    let n=sample.frames();let secs=n as f64/rate as f64;
-    if secs<0.4 {return None;}
-    if secs>16. {
-        // Measure local pulse rather than assuming a whole song contains an exact number of bars.
-        let mut votes=Vec::new();
-        for fraction in [0.15,0.45,0.75] {
-            let start=((n-rate*12) as f64*fraction) as usize;
-            let mut env=Vec::new();let mut prev=0.0f64;
-            for i in (start..start+rate*12-hop).step_by(hop) {
-                let energy=(i..i+hop).step_by(4).map(|j|f64::from(sample.left[j]).powi(2)+f64::from(sample.right[j]).powi(2)).sum::<f64>().sqrt();
-                env.push((energy-prev).max(0.));prev=energy;
-            }
-            // Spread one transient over nearby bins so fractional lags do not artificially favor half-time.
-            let env:Vec<f64>=env.windows(5).map(|w|w[0]+2.*w[1]+3.*w[2]+2.*w[3]+w[4]).collect();
-            let hz=rate as f64/hop as f64;
-            let corr=|lag:usize|{
-                let(mut ab,mut aa,mut bb)=(0.,0.,0.);
-                for (&a,&b) in env.iter().zip(env.iter().skip(lag)){ab+=a*b;aa+=a*a;bb+=b*b;}
-                ab/(aa*bb).sqrt().max(1e-12)
-            };
-            let mut best=(0.,0.);
-            for lag in (hz*60./210.) as usize..=(hz*60./55.) as usize {
-                if lag<2 {continue;}
-                let (left,mid,right)=(corr(lag-1),corr(lag),corr(lag+1));
-                if mid<0.26 || mid<left || mid<right {continue;}
-                let adjustment=(0.5*(right-left)/(2.*mid-left-right).max(1e-9)).clamp(-0.5,0.5);
-                let bpm=60.*hz/(lag as f64+adjustment);
-                let score=mid-0.08*(bpm/near.clamp(55.,210.)).log2().abs();
-                if score>best.1 {best=(bpm,score);}
-            }
-            if best.1>0.2 {votes.push(best);}
-        }
-        let best=votes.iter().map(|&(b,_)|{
-            let matching:Vec<_>=votes.iter().filter(|(v,_)|(v-b).abs()<1.8).collect();
-            let weight=matching.iter().map(|v|v.1).sum::<f64>();
-            (matching.iter().map(|v|v.0*v.1).sum::<f64>()/weight,weight,matching.len())
-        }).filter(|v|v.2>=2).max_by(|a,b|a.1.total_cmp(&b.1))?;
-        return Some((secs*best.0/60.,best.0));
-    }
-    let mut env=Vec::new();let mut prev=0.0f64;
-    for start in (0..n).step_by(hop) {
-        let end=(start+hop).min(n);
-        let e=(start..end).map(|i| {let l=sample.left[i] as f64;let r=sample.right[i] as f64;l*l+r*r}).sum::<f64>()/(end-start) as f64;
-        let e=e.sqrt();env.push((e-prev).max(0.0));prev=e;
-    }
-    let energy=env.iter().map(|v|v*v).sum::<f64>();
-    if energy<1e-8{return None;}
-    let mut best=None;
-    for beats in 1..=256 {
-        let beats=beats as f64;let bpm=60.0*beats/secs;
-        if !(70.0..=180.0).contains(&bpm){continue;}
-        let lag=env.len() as f64/beats;
-        let corr=|lag:f64| {
-            let mut sum=0.0;
-            for (i,a) in env.iter().enumerate(){let j=(i as f64+lag)%env.len() as f64;let lo=j.floor() as usize;let f=j-lo as f64;sum+=a*(env[lo]*(1.0-f)+env[(lo+1)%env.len()]*f);}
-            sum/energy
-        };
-        let c=(-2..=2).map(|d|corr(lag+d as f64*0.5)).fold(0.0f64,f64::max);
-        let score=c-0.08*(bpm/near.clamp(70.0,180.0)).log2().abs()-if (beats as u32)%4!=0{0.04}else{0.0};
-        if c>0.25 && best.is_none_or(|(_,_,s)|score>s){best=Some((beats,bpm,score));}
-    }
-    best.map(|(beats,bpm,_)|(beats,bpm))
-}
-
 unsafe extern "C" {
     fn lemon_minibpm(left:*const f32,right:*const f32,count:i32,rate:f32)->f64;
 }
@@ -280,6 +203,9 @@ fn fit_selected_bars(app: &mut App, indices: &[usize]) -> Result<String, String>
     let mut fits = Vec::with_capacity(indices.len());
     for &index in indices {
         let clip = &pl::clips(s)[index];
+        if pl::clip_position_locked(s, clip) {
+            return Err(pl::CLIP_LOCK_MESSAGE.into());
+        }
         if pl::track_info(s, clip.track).is_some_and(|track| track.locked || track.frozen.is_some()) {
             return Err("Unlock or unfreeze the selected tracks before fitting their clips.".into());
         }
@@ -340,7 +266,13 @@ fn fit_selected_bars(app: &mut App, indices: &[usize]) -> Result<String, String>
         s.session.plugins.set_sampler_stretch(row, &sound);
         pl::arr_mut(s).clips[index].length = length;
     }
+<<<<<<< HEAD
     s.playlist.brush = None;
+||||||| 1e1823b5
+    s.playlist.audio_template = None;
+=======
+    s.playlist.placement_template = None;
+>>>>>>> ml-new
     s.piano.dirty = true;
     app.invalidate();
     Ok(format!("Fitted {} clips to one bar each.", fits.len()))

@@ -29,10 +29,14 @@ fn launch()->Result<(),String>{
     let mut child=CHILD.lock().map_err(|_|"Helper state unavailable")?;
     if let Some(p)=child.as_mut(){if p.try_wait().map_err(|e|e.to_string())?.is_none(){return Ok(())}}
     let root=install::root().map_err(|e|e.to_string())?;let current=root.join("current");let data=root.join("data");
-    std::fs::create_dir_all(&data).map_err(|e|e.to_string())?;
+    let chat_bundle=install::chat_bundle(&data).map_err(|e|e.to_string())?;
     let guide=data.join("user-guide.md");std::fs::write(&guide,crate::help::helper_text()).map_err(|e|e.to_string())?;
     let mut command=Command::new(install::python(&current));
-    command.arg(current.join("companion_qt.py")).arg("--guide").arg(guide).arg("--session").arg(data.join("session.json")).arg("--parent-pid").arg(std::process::id().to_string())
+    // The portable Windows Python uses an isolated ._pth file. Set the import
+    // paths explicitly so the signed build's chat code precedes the runtime copy.
+    command.arg("-c").arg("import runpy, sys; sys.path[:0] = sys.argv[1:3]; del sys.argv[1:3]; runpy.run_module('companion_qt', run_name='__main__', alter_sys=True)")
+        .arg(chat_bundle).arg(&current)
+        .arg("--guide").arg(guide).arg("--session").arg(data.join("session.json")).arg("--parent-pid").arg(std::process::id().to_string())
         .current_dir(&current).env("ML_HELPER_HOME",&current).env("ML_HELPER_DATA",&data).env("ML_HELPER_MODEL",root.join("models").join(install::package().model.name))
         .env("PYTHONDONTWRITEBYTECODE","1").env("PYTHONUTF8","1").env("HF_HUB_OFFLINE","1")
         .stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());

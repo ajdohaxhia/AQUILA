@@ -27,7 +27,7 @@ use std::time::Instant;
 pub use os_host::{set_waker, wake, Descriptor};
 
 use host::{from_utf16, null_shared, null_static, Com, EventList, Frame, Handler, HostApp, ParamChanges, Shared, Stream};
-use vst3_sys::base::{kResultOk, kResultTrue, IPluginBase, IPluginFactory, IPluginFactory2, IPluginFactory3, PClassInfo, PClassInfo2, PClassInfoW, PFactoryInfo};
+use vst3_sys::base::{kResultOk, kResultTrue, tresult, IPluginBase, IPluginFactory, IPluginFactory2, IPluginFactory3, PClassInfo, PClassInfo2, PClassInfoW, PFactoryInfo};
 use vst3_sys::gui::{IPlugView, IPlugViewContentScaleSupport, ViewRect};
 use vst3_sys::utils::SharedVstPtr;
 use vst3_sys::vst::{
@@ -48,10 +48,31 @@ const EVENT: i32 = 1;
 const INPUT: i32 = 0;
 const OUTPUT: i32 = 1;
 const STEREO: u64 = 3;
+const REALTIME: i32 = 0;
+const OFFLINE: i32 = 2;
+
+fn process_mode(desc: &Descriptor, ara: bool) -> i32 {
+    if !ara {
+        return REALTIME;
+    }
+    if desc.features.iter().any(|feature| feature == "OnlyRealTime") {
+        REALTIME
+    } else {
+        // Source-relative ARA voices seek independently. Offline mode avoids
+        // asynchronous seeks that can return incomplete audio in Melodyne.
+        OFFLINE
+    }
+}
+
+enum AraRenderError {
+    NotReady,
+    Process(tresult),
+}
 
 // `restartComponent` flags (spec §7).
 const RELOAD_COMPONENT: i32 = 1;
 const IO_CHANGED: i32 = 2;
+const PARAM_VALUES_CHANGED: i32 = 4;
 const LATENCY_CHANGED: i32 = 8;
 const PARAM_TITLES_CHANGED: i32 = 16;
 
@@ -486,6 +507,7 @@ const NOTE_ON_EVENT: u16 = 0;
 const NOTE_OFF_EVENT: u16 = 1;
 const NOTE_EXPRESSION_VALUE_EVENT: u16 = 4;
 const TUNING_TYPE_ID: u32 = 2;
+const PAN_TYPE_ID: u32 = 1;
 
 // Editor lifecycle is UI-thread-only and owns no audio-processing buffers.
 struct EditorState {
@@ -494,9 +516,11 @@ struct EditorState {
     frame: Com<Frame>,
     shared: Arc<Shared>,
     editor: bool,
+    retired: bool,
     resizable: bool,
     /// Device pixels per editor unit (points on macOS, pixels elsewhere).
     editor_scale: f32,
+    attachment: Option<(usize, f32)>,
     _module: Arc<Module>,
 }
 impl EditorState {
@@ -524,6 +548,7 @@ impl EditorState {
             view.get_size(&mut r);
             self.view = Some(view);
             self.editor = true;
+            self.attachment = Some((parent as usize, scale));
             self.resizable = self.view.as_ref().is_some_and(|v| v.can_resize() == kResultTrue);
             if let Ok(mut s) = self.shared.size.lock() {
                 *s = Some((r.right - r.left, r.bottom - r.top));
@@ -537,6 +562,13 @@ impl EditorState {
     pub fn editor_size(&self) -> Option<(u32, u32)> {
         if !self.editor { return None; }
         self.shared.size.lock().ok().and_then(|s| *s).map(|(w, h)| self.to_px(w, h))
+    }
+
+    fn resize(&self, width: u32, height: u32) -> Option<(u32, u32)> {
+        let size = editor::resize(self.view.as_ref()?, width, height, self.editor_scale)?;
+        if let Ok(mut pending) = self.shared.size.lock() { *pending = Some(size); }
+        self.shared.attention.raise();
+        Some(self.to_px(size.0, size.1))
     }
 
     /// An editor size as the plug-in gives it (points on macOS) in pixels.
@@ -556,6 +588,7 @@ impl EditorState {
         }
         self.frame.get().clear_run_loop();
         self.editor = false;
+        self.attachment = None;
         self.resizable = false;
     }
 
@@ -572,8 +605,12 @@ pub struct Plugin {
     component: VstPtr<dyn IComponent>,
     ara: Option<ara::Document>,
     ara_playback: Option<ara_playback::Playback>,
+    ara_muted_clip_frame: Option<u64>,
     ara_source: Option<String>,
     ara_owner: Option<(u16, u32)>,
+    process_mode: i32,
+    ara_process_error: Option<tresult>,
+    ara_reported_error: Option<tresult>,
     /// The controller is its own object (initialised and terminated by the host).
     separate: bool,
     handler: Com<Handler>,
@@ -585,6 +622,12 @@ pub struct Plugin {
     notes_out: Vec<os_host::NoteOut>,
     /// It has an event output bus (`os_host::Plugin::puts_out_notes`).
     note_outputs: bool,
+    event_output: Com<EventList>,
+    emits_notes: bool,
+    note_output_routed: bool,
+    midi_output_routed: bool,
+    midi_emitted: Vec<os_engine::instrument::MidiEvent>,
+    emitted: Vec<os_engine::instrument::GeneratedNote>,
     params_in: Com<ParamChanges>,
     params_out: Com<ParamChanges>,
     shared: Arc<Shared>,
@@ -598,10 +641,12 @@ pub struct Plugin {
     max_frames: u32,
     /// Channel count of each audio input / output bus, and whether the plug-in takes notes.
     ins: Vec<usize>,
+    key_bus: Option<usize>,
     outs: Vec<usize>,
     takes_notes: bool,
     /// Zeroed channels for inputs the host has no audio for, and output channels it does not use.
     scratch: Vec<f32>,
+    aux: os_host::instrument_outputs::InstrumentOutputs,
     ptrs: Vec<*mut c_void>,
     bus_in: Vec<AudioBusBuffers>,
     bus_out: Vec<AudioBusBuffers>,
@@ -617,6 +662,7 @@ pub struct Plugin {
     param_ids: Vec<(u32, i32)>,
     /// The ids of `param_ids`, sorted: `known` searches them (a plugin can have thousands of parameters).
     known_ids: Vec<u32>,
+    param_revision: u64,
     /// The parameter the controller maps each MIDI controller to (IMidiMapping, MIDI channel 1): controllers 0..127,
     /// then channel pressure (128) and pitch bend (129); `u32::MAX` = none (spec: ui/midi-settings.md §4).
     midi_map: Vec<u32>,
@@ -624,6 +670,9 @@ pub struct Plugin {
     mpe_map:[u32;3],
     mpe_queue:Vec<Event>,
     mpe_voices:Vec<(i32,u8,u8)>,
+    draw_voices: Vec<(u32, i32, u8, f32)>,
+    note_expression_tuning: bool,
+    note_expression_pan: bool,
     /// Glides as pitch bend (through `midi_map`) for a plug-in whose controller lists no tuning note expression (spec:
     /// audio/channel-voices.md); `None`: glides are tuning expressions. `bend_range` survives a new reading.
     bend: Option<os_engine::TuningBend>,
@@ -663,6 +712,10 @@ impl Plugin {
     /// [`Plugin::new`] for an instance called under `guard` ([`Module::create`]): its editor's run loop callbacks run
     /// under the same guard (Linux).
     fn with_guard(module: &Arc<Module>, id: &str, guard: Arc<os_host::guard::Module>, ara: Option<ara::Document>) -> Result<Plugin, String> {
+        Self::construct_shared(module, id, ara, Arc::new(Shared::default()))
+    }
+
+    fn construct_shared(module: &Arc<Module>,id: &str,ara: Option<ara::Document>,shared: Arc<Shared>) -> Result<Plugin,String> {
         let i = module.plugins.iter().position(|d| d.id.eq_ignore_ascii_case(id)).ok_or_else(|| format!("no plug-in {id} in {}", module.path.display()))?;
         let desc = module.plugins[i].clone();
         let cid = module.classes[i];
@@ -688,6 +741,7 @@ impl Plugin {
                     }
                 }
             };
+<<<<<<< HEAD
             #[cfg(target_os = "linux")]
             let shared = Arc::new(Shared { guard, ..Shared::default() });
             #[cfg(not(target_os = "linux"))]
@@ -695,18 +749,26 @@ impl Plugin {
                 drop(guard);
                 Arc::new(Shared::default())
             };
+||||||| 1e1823b5
+            let shared = Arc::new(Shared::default());
+=======
+>>>>>>> ml-new
             let mut p = Plugin {
                 editor_state: Arc::new(std::sync::Mutex::new(EditorState {
                     view: None, controller: controller.clone(), frame: Frame::create(shared.clone()),
-                    shared: shared.clone(), editor: false, resizable: false, editor_scale: 1.0, _module: module.clone(),
+                    shared: shared.clone(), editor: false, retired: false, resizable: false, editor_scale: 1.0, attachment: None, _module: module.clone(),
                 })),
                 points: None,
                 controller,
                 processor,
                 component,
                 ara_playback: ara.as_ref().map(|d|ara_playback::Playback::new(d.duration())),
+                ara_muted_clip_frame: None,
                 ara_source: None,
                 ara_owner: None,
+                process_mode: process_mode(&desc, ara.is_some()),
+                ara_process_error: None,
+                ara_reported_error: None,
                 ara,
                 separate,
                 handler: Handler::create(shared.clone()),
@@ -715,6 +777,12 @@ impl Plugin {
                 capture: false,
                 notes_out: Vec::new(),
                 note_outputs: false,
+                event_output: EventList::create(),
+                emits_notes: false,
+                note_output_routed: false,
+                midi_output_routed: false,
+                midi_emitted: Vec::new(),
+                emitted: Vec::with_capacity(256),
                 params_in: ParamChanges::create(),
                 params_out: ParamChanges::create(),
                 shared,
@@ -725,9 +793,11 @@ impl Plugin {
                 processing: false,
                 max_frames: MAX_FRAMES,
                 ins: Vec::new(),
+                key_bus: None,
                 outs: Vec::new(),
                 takes_notes: false,
                 scratch: Vec::new(),
+            aux: Default::default(),
                 ptrs: Vec::new(),
                 bus_in: Vec::new(),
                 bus_out: Vec::new(),
@@ -738,8 +808,12 @@ impl Plugin {
                 pending_since: None,
                 param_ids: Vec::new(),
                 known_ids: Vec::new(),
+                param_revision: 0,
                 midi_map: Vec::new(),
                 mpe:Default::default(),mpe_map:[u32::MAX;3],mpe_queue:Vec::with_capacity(256),mpe_voices:vec![],
+                draw_voices: Vec::new(),
+                note_expression_tuning: false,
+                note_expression_pan: false,
                 bend: None,
                 bend_range: os_engine::instrument::DEFAULT_BEND_RANGE,
                 auto: Vec::with_capacity(MAX_AUTO),
@@ -781,25 +855,83 @@ impl Plugin {
             }
             p.refresh_param_ids();
             p.setup_buses();
+            // These Windows revisions can crash in their CRT exit tables after
+            // successful instance teardown. WaveShell's classes share one DLL.
+            #[cfg(windows)]
+            {
+                let guitar_rig = p.desc.id.eq_ignore_ascii_case("5653544E692452677569746172207269")
+                    && p.desc.version == "6.4.0 (R0)";
+                let waveshell = p.desc.vendor == "Waves" && p.desc.version == "15.5.79.262"
+                    && p.desc.path.file_name().and_then(|s| s.to_str())
+                        .is_some_and(|name| name.eq_ignore_ascii_case("WaveShell1-VST3 15.5_x64.vst3"));
+                let serum = p.desc.id.eq_ignore_ascii_case("56534558667350736572756D20320000")
+                    && p.desc.version == "2.1.5";
+                if guitar_rig || waveshell || serum {
+                    os_host::guard::avoid_process_detach_on_exit();
+                }
+            }
             Ok(p)
         }
     }
 
     pub fn ara_document(&self)->Option<&ara::Document>{self.ara.as_ref()}
     /// Render an ARA source-relative block. Activation and model mutation remain on the UI thread.
-    pub fn render_ara_at(&mut self,rate:u32,frame:u64,left:&mut [f32],right:&mut [f32])->Result<(),String>{
-        if self.ara.is_none()||self.rate!=rate||left.len()!=right.len(){return Err("ARA renderer is not ready".into());}
+    pub fn render_ara_at(&mut self, rate: u32, frame: u64, left: &mut [f32], right: &mut [f32]) -> Result<(), String> {
+        self.render_ara_voice(rate, frame, left, right).map_err(|error| match error {
+            AraRenderError::NotReady => "ARA renderer is not ready".into(),
+            AraRenderError::Process(code) => format!("ARA VST3 processor rejected an audio block ({code})"),
+        })
+    }
+
+    fn render_ara_voice(&mut self, rate: u32, frame: u64, left: &mut [f32], right: &mut [f32]) -> Result<(), AraRenderError> {
+        if self.ara.is_none() || self.rate != rate || left.len() != right.len() {
+            return Err(AraRenderError::NotReady);
+        }
         self.start_processing();
-        let mut at=0;
-        while at<left.len(){let n=(left.len()-at).min(self.max_frames as usize);
-            let pos=frame+at as u64;
-            self.set_context(Some(ara_render_context(self.song,pos,rate)));
-            self.process_chunk(&mut left[at..at+n],&mut right[at..at+n],None,None);at+=n;
-        }Ok(())
+        let mut at = 0;
+        while at < left.len() {
+            let n = (left.len() - at).min(self.max_frames as usize);
+            let position = frame.saturating_add(at as u64);
+            self.set_context(Some(ara_render_context(self.song, position, rate)));
+            self.process_ara_chunk(Some(position), &mut left[at..at + n], &mut right[at..at + n])?;
+            at += n;
+        }
+        Ok(())
+    }
+
+    fn process_ara_chunk(&mut self, frame: Option<u64>, left: &mut [f32], right: &mut [f32]) -> Result<(), AraRenderError> {
+        // ARA renderers may write only where their region overlaps this block.
+        left.fill(0.);
+        right.fill(0.);
+        // Some ARA processors use the document to find regions and apply their
+        // edits to the corresponding stereo source on the VST3 main input.
+        // The processor's output remains the sole clip signal.
+        let code = if let Some((frame, doc)) = frame.zip(self.ara.as_ref()).filter(|_| self.has_main_audio_input()) {
+            let (mut il, mut ir) = std::mem::take(&mut self.fx_in);
+            il.resize(left.len(), 0.);
+            ir.resize(right.len(), 0.);
+            doc.fill_main_input(self.rate, frame, &mut il, &mut ir);
+            let result = self.process_chunk(left, right, Some((&mut il, &mut ir)), None);
+            self.fx_in = (il, ir);
+            result
+        } else {
+            self.process_chunk(left, right, None, None)
+        };
+        if code == kResultOk {
+            return Ok(());
+        }
+        left.fill(0.);
+        right.fill(0.);
+        self.ara_process_error.get_or_insert(code);
+        Err(AraRenderError::Process(code))
     }
 
     pub fn desc(&self) -> &Descriptor {
         &self.desc
+    }
+
+    fn has_main_audio_input(&self) -> bool {
+        self.ins.first().is_some_and(|&channels| channels > 0)
     }
 
     /// Bus arrangements and activation (spec §4.5): stereo main buses, the first auxiliary audio input (a sidechain,
@@ -819,16 +951,37 @@ impl Plugin {
                     }
                 }
             }
-            let r = self.processor.set_bus_arrangements(arr_in.as_mut_ptr(), n_in as i32, arr_out.as_mut_ptr(), n_out as i32);
-            if debug() && r != kResultOk {
+            self.key_bus = (1..n_in).find(|&bus| {
+                let mut info: BusInfo = std::mem::zeroed();
+                c.get_bus_info(AUDIO, INPUT, bus as i32, &mut info) == kResultOk && info.bus_type == 1
+            }).or_else(|| (n_in > 1).then_some(1));
+            let negotiate = |inputs: &mut [u64], outputs: &mut [u64]| {
+                self.processor.set_bus_arrangements(inputs.as_mut_ptr(), n_in as i32, outputs.as_mut_ptr(), n_out as i32)
+            };
+            let result = if let Some(bus) = self.key_bus.filter(|&bus| arr_in[bus] == 0) {
+                // An empty arrangement has no audio channels even after activateBus.
+                // Some compressors accept a stereo key, others only the VST3 mono speaker.
+                [STEREO, 1 << 19, 0].into_iter().find_map(|layout| {
+                    arr_in[bus] = layout;
+                    let result = negotiate(&mut arr_in, &mut arr_out);
+                    (result == kResultOk).then_some(result)
+                })
+            } else {
+                Some(negotiate(&mut arr_in, &mut arr_out))
+            };
+            if debug() && result != Some(kResultOk) {
                 eprintln!("[os-vst3] {} keeps its own bus arrangement", self.desc.name);
             }
-            for b in 0..n_in.min(2) {
-                c.activate_bus(AUDIO, INPUT, b as i32, 1);
+            if n_in > 0 {
+                c.activate_bus(AUDIO, INPUT, 0, 1);
             }
-            if n_out > 0 {
-                c.activate_bus(AUDIO, OUTPUT, 0, 1);
+            if let Some(bus) = self.key_bus {
+                c.activate_bus(AUDIO, INPUT, bus as i32, 1);
             }
+            for bus in 0..if self.desc.kind == os_host::Kind::Instrument {n_out} else {n_out.min(1)} {
+                c.activate_bus(AUDIO, OUTPUT, bus as i32, 1);
+            }
+            self.emits_notes = c.get_bus_count(EVENT, OUTPUT) > 0 && c.activate_bus(EVENT, OUTPUT, 0, 1) == kResultOk;
             self.takes_notes = c.get_bus_count(EVENT, INPUT) > 0;
             self.note_outputs = c.get_bus_count(EVENT, OUTPUT) > 0;
             if self.takes_notes {
@@ -846,6 +999,7 @@ impl Plugin {
             self.outs = channels(OUTPUT, n_out);
         }
         let total: usize = self.ins.iter().chain(&self.outs).sum();
+        self.aux.configure(self.outs.len().saturating_sub(1), self.max_frames as usize);
         self.scratch = vec![0.0; total * self.max_frames as usize];
         self.ptrs = Vec::with_capacity(total);
         self.bus_in = Vec::with_capacity(self.ins.len());
@@ -924,12 +1078,21 @@ impl Plugin {
         if let Some(x)=c.cast::<dyn vst3_sys::vst::INoteExpressionPhysicalUIMapping>(){let mut maps=[vst3_sys::vst::PhysicalUIMap{physical_ui_type_id:0,note_expression_type_id:u32::MAX},vst3_sys::vst::PhysicalUIMap{physical_ui_type_id:2,note_expression_type_id:u32::MAX},vst3_sys::vst::PhysicalUIMap{physical_ui_type_id:1,note_expression_type_id:u32::MAX}];let mut list=vst3_sys::vst::PhysicalUIMapList{count:3,map:maps.as_mut_ptr()};if unsafe{x.get_physical_ui_mapping(0,0,&mut list)}==kResultOk{for(i,m)in maps.iter().enumerate(){if m.note_expression_type_id!=u32::MAX{self.mpe_map[i]=m.note_expression_type_id;}}}}
         // A plug-in that lists the tuning expression takes glides as one; another glides by pitch bend when it maps
         // pitch bend to a parameter, else not at all.
-        let tuning = c.cast::<dyn INoteExpressionController>().is_some_and(|x| unsafe {
-            (0..x.get_note_expression_count(0, 0)).any(|i| {
-                let mut info: NoteExpressionTypeInfo = std::mem::zeroed();
-                x.get_note_expression_info(0, 0, i, &mut info) == kResultOk && info.type_id == TUNING_TYPE_ID
-            })
-        });
+        let mut tuning = false;
+        let mut pan = false;
+        if let Some(controller) = c.cast::<dyn INoteExpressionController>() {
+            unsafe {
+                for i in 0..controller.get_note_expression_count(0, 0) {
+                    let mut info: NoteExpressionTypeInfo = std::mem::zeroed();
+                    if controller.get_note_expression_info(0, 0, i, &mut info) == kResultOk {
+                        tuning |= info.type_id == TUNING_TYPE_ID;
+                        pan |= info.type_id == PAN_TYPE_ID;
+                    }
+                }
+            }
+        }
+        self.note_expression_tuning = tuning;
+        self.note_expression_pan = pan;
         self.bend = (!tuning && self.midi_map.get(129).is_some_and(|&id| id != u32::MAX)).then(|| {
             let mut b = os_engine::TuningBend::default();
             b.set_range(self.bend_range);
@@ -943,9 +1106,14 @@ impl Plugin {
             return true;
         }
         self.deactivate();
-        // Source-relative ARA voices seek independently. Synchronous processing prevents
-        // an asynchronous seek cache from emitting silence (also essential for offline export).
-        let setup = ProcessSetup { process_mode: if self.ara.is_some() {2} else {0}, symbolic_sample_size: 0, max_samples_per_block: self.max_frames as i32, sample_rate: f64::from(rate) };
+        if self.has_main_audio_input() && self.ara.as_ref().is_some_and(|doc| doc.sample_rate() != rate) {
+            // Initialize the sinc tables before the audio callback uses them.
+            let mut weights = [0.; 2 * os_dsp::resample::N_MIN];
+            os_dsp::resample::weights(
+                0.5, 1.0, os_dsp::resample::N_MIN, os_dsp::resample::Quality::Table, &mut weights,
+            );
+        }
+        let setup = ProcessSetup { process_mode: self.process_mode, symbolic_sample_size: 0, max_samples_per_block: self.max_frames as i32, sample_rate: f64::from(rate) };
         unsafe {
             if self.processor.setup_processing(&setup) != kResultOk {
                 if debug() {
@@ -1003,16 +1171,75 @@ impl Plugin {
         }
     }
 
+    /// Recreate the processor, controller, buses and handler. Keep the existing host editor handle
+    /// valid for window callbacks and retain the working instance if construction or state restore fails.
+    fn reload(&mut self, rate: u32) -> Result<(), String> {
+        let doc = self.ara.as_ref().map(|d| d.recreate(&self._module, &self.desc.id)).transpose()?;
+        let state = if doc.is_none() { self.save_state() } else { None };
+        let shared = Arc::new(Shared { attention: self.shared.attention.clone(), ..Default::default() });
+        let mut next = Self::construct_shared(&self._module, &self.desc.id, doc, shared)?;
+        if state.as_ref().is_some_and(|bytes| !next.load_state(bytes)) {
+            return Err("the replacement component rejected its saved state".into());
+        }
+        next.process_mode = self.process_mode;
+        next.aux.split = self.aux.split;
+        next.note_output_routed = self.note_output_routed;
+        next.midi_output_routed = self.midi_output_routed;
+        next.bend_range = self.bend_range;
+        next.ara_source = self.ara_source.clone();
+        next.ara_owner = self.ara_owner;
+        let old_rate = self.rate;
+        self.deactivate();
+        if rate != 0 && !next.activate(rate) {
+            if old_rate != 0 { self.activate(old_rate); }
+            return Err("the replacement processor could not be activated".into());
+        }
+        next.steady = self.steady;
+        next.song = self.song;
+        next.ara_playback = self.ara_playback.take();
+        next.ara_muted_clip_frame = self.ara_muted_clip_frame;
+        next.auto = std::mem::take(&mut self.auto);
+        if let (Ok(mut old), Ok(mut new)) = (self.shared.to_processor.lock(), next.shared.to_processor.lock()) {
+            new.extend(old.drain(..));
+        }
+        if let (Ok(mut old), Ok(mut new)) = (self.shared.events.lock(), next.shared.events.lock()) {
+            new.extend(old.drain(..));
+        }
+        next.param_revision = self.param_revision.wrapping_add(1);
+        let attachment = {
+            let mut old = self.editor_state.lock().unwrap_or_else(|e| e.into_inner());
+            let attachment = old.attachment;
+            old.close_editor();
+            let mut replacement = next.editor_state.lock().unwrap_or_else(|e| e.into_inner());
+            std::mem::swap(&mut *old, &mut *replacement);
+            attachment
+        };
+        std::mem::swap(&mut self.editor_state,&mut next.editor_state);
+        *self = next;
+        if let Some((parent,scale)) = attachment { self.open_editor(parent as *mut c_void,scale)?; }
+        self.shared.attention.raise();
+        Ok(())
+    }
+
     /// UI-thread housekeeping: restart requests, rate changes, the processor's parameter output, edits waiting for a
     /// stream.
     pub fn idle(&mut self) {
         if let Some(d)=&self.ara { d.poll(); }
+        if let Some(code) = self.ara_process_error.take() {
+            if debug() && self.ara_reported_error != Some(code) {
+                eprintln!("[os-vst3] {} ARA processing failed: {code} (mode {})", self.desc.name, self.process_mode);
+                self.ara_reported_error = Some(code);
+            }
+        }
         let flags = self.shared.restart.swap(0, Ordering::AcqRel);
         if flags != 0 && debug() {
             eprintln!("[os-vst3] {} restart flags {flags:#x}", self.desc.name);
         }
         let wanted = self.wanted_rate.swap(0, Ordering::AcqRel);
-        if flags & (RELOAD_COMPONENT | IO_CHANGED | LATENCY_CHANGED) != 0 {
+        if flags & RELOAD_COMPONENT != 0 {
+            let rate = if wanted != 0 { wanted } else { self.rate };
+            if let Err(reason) = self.reload(rate) { eprintln!("[os-vst3] {} component reload: {reason}",self.desc.name); }
+        } else if flags & (IO_CHANGED | LATENCY_CHANGED) != 0 {
             let r = if wanted != 0 { wanted } else { self.rate };
             self.deactivate();
             if flags & (RELOAD_COMPONENT | IO_CHANGED) != 0 {
@@ -1024,7 +1251,11 @@ impl Plugin {
         } else if wanted != 0 && wanted != self.rate {
             self.activate(wanted);
         }
-        if flags & (RELOAD_COMPONENT | PARAM_TITLES_CHANGED | (1 << 5) | (1 << 6)) != 0 {
+        if flags & (PARAM_VALUES_CHANGED | PARAM_TITLES_CHANGED) != 0 {
+            self.param_revision = self.param_revision.wrapping_add(1);
+            self.shared.attention.raise();
+        }
+        if flags & (PARAM_TITLES_CHANGED | (1 << 5) | (1 << 6)) != 0 {
             self.refresh_param_ids();
         }
         if let Some(c) = &self.controller {
@@ -1065,7 +1296,7 @@ impl Plugin {
         self.auto.clear();
         self.params_out.get().clear();
         let mut data = ProcessData {
-            process_mode: if self.ara.is_some() {2} else {0},
+            process_mode: self.process_mode,
             symbolic_sample_size: 0,
             num_samples: 0,
             num_inputs: 0,
@@ -1273,7 +1504,7 @@ impl Plugin {
 
     /// Processes up to `max_frames` frames: queued notes inside them, waiting parameter changes, the given audio, and
     /// `key` in the first auxiliary input bus.
-    fn process_chunk(&mut self, left: &mut [f32], right: &mut [f32], input: Option<(&mut [f32], &mut [f32])>, key: Option<(&[f32], &[f32])>) {
+    fn process_chunk(&mut self, left: &mut [f32], right: &mut [f32], input: Option<(&mut [f32], &mut [f32])>, key: Option<(&[f32], &[f32])>) -> tresult {
         let n = left.len();
         let max = self.max_frames as usize;
         // Notes of this chunk; later ones move on.
@@ -1324,7 +1555,7 @@ impl Plugin {
                     let s = unsafe { base.add(k * max) };
                     unsafe { std::ptr::write_bytes(s, 0, n) };
                     // The sidechain: the key's two sides, a mono bus their average.
-                    if let Some((kl, kr)) = key.filter(|_| b == 1) {
+                    if let Some((kl, kr)) = key.filter(|_| self.key_bus == Some(b)) {
                         // SAFETY: as above, `n` frames.
                         let d = unsafe { std::slice::from_raw_parts_mut(s, n) };
                         match (ch, c) {
@@ -1340,21 +1571,28 @@ impl Plugin {
                 self.ptrs.push(p as *mut c_void);
             }
             // SAFETY: `ptrs` has room for every channel, so it never reallocates while these point into it.
-            self.bus_in.push(AudioBusBuffers { num_channels: ch as i32, silence_flags: 0, buffers: unsafe { self.ptrs.as_mut_ptr().add(start) } });
+            let silence_flags = if self.ara.is_some() && il.is_null() && key.is_none() {
+                // ARA reads source audio from its document. These VST3 input buffers hold zeros.
+                u64::MAX.checked_shr(64 - ch.min(64) as u32).unwrap_or(0)
+            } else {
+                0
+            };
+            self.bus_in.push(AudioBusBuffers { num_channels: ch as i32, silence_flags, buffers: unsafe { self.ptrs.as_mut_ptr().add(start) } });
         }
         let (ol, or) = (left.as_mut_ptr(), right.as_mut_ptr());
         for (b, &ch) in self.outs.iter().enumerate() {
             let start = self.ptrs.len();
             for c in 0..ch {
                 let host = if b == 0 { [ol, or].get(c).copied() } else { None };
-                let p = host.unwrap_or_else(|| unsafe { base.add(k * max) });
+                let p = host.unwrap_or_else(|| unsafe { let p = base.add(k * max); std::ptr::write_bytes(p, 0, n); p });
                 k += 1;
                 self.ptrs.push(p as *mut c_void);
             }
             self.bus_out.push(AudioBusBuffers { num_channels: ch as i32, silence_flags: 0, buffers: unsafe { self.ptrs.as_mut_ptr().add(start) } });
         }
+        self.event_output.get().clear();
         let mut data = ProcessData {
-            process_mode: if self.ara.is_some() {2} else {0},
+            process_mode: self.process_mode,
             symbolic_sample_size: 0,
             num_samples: n as i32,
             num_inputs: self.bus_in.len() as i32,
@@ -1364,10 +1602,16 @@ impl Plugin {
             input_param_changes: self.params_in.static_ptr(),
             output_param_changes: self.params_out.static_ptr(),
             input_events: if self.takes_notes { self.events.static_ptr() } else { null_static() },
+<<<<<<< HEAD
             output_events: if self.capture { self.events_out.static_ptr() } else { null_static() },
+||||||| 1e1823b5
+            output_events: null_static(),
+=======
+            output_events: if self.emits_notes && (self.note_output_routed || self.midi_output_routed) { self.event_output.static_ptr() } else { null_static() },
+>>>>>>> ml-new
             context: &mut self.context,
         };
-        unsafe { self.processor.process(&mut data) };
+        let result = unsafe { self.processor.process(&mut data) };
         if self.capture {
             let room = MAX_NOTES_OUT.saturating_sub(self.notes_out.len());
             self.notes_out.extend(notes_of(&self.events_out.get().take()).take(room));
@@ -1376,7 +1620,11 @@ impl Plugin {
             right.copy_from_slice(left);
         }
         self.take_outputs();
-        let loud = left.iter().chain(right.iter()).any(|v| v.abs() > 1e-5);
+        let stride = self.max_frames as usize;
+        let first_aux = self.ins.iter().sum::<usize>() + self.outs.first().copied().unwrap_or(0);
+        let auxiliary_sounding = self.outs.iter().skip(1).any(|&channels| channels > 0)
+            && self.scratch[first_aux * stride..].chunks(stride).any(|ch| ch[..n].iter().any(|v| v.abs() > 1e-5));
+        let loud = auxiliary_sounding || left.iter().chain(right.iter()).any(|v| v.abs() > 1e-5);
         self.sounding = self.tail == INFINITE_TAIL || loud;
         self.steady += n as i64;
         // Quiet output ends the released voices (not with an infinite tail: such a plug-in may sound later).
@@ -1384,6 +1632,7 @@ impl Plugin {
             self.ledger.quiet(false);
         }
         self.ledger.advance(n as f64 / f64::from(self.rate.max(1)));
+        result
     }
 
     fn debug_level(&mut self, rate: u32, left: &[f32], right: &[f32]) {
@@ -1423,6 +1672,12 @@ impl NoteIds {
         usize::from(self.count[usize::from(key.min(127))])
     }
 
+    fn allocate(&mut self) -> i32 {
+        let id = self.next;
+        self.next = (id + 1) & 0x7fff_ffff;
+        id
+    }
+
     /// The VST 3 event of a queued note (spec §5). A note on gets a note id; its note off carries the same id and MIDI
     /// channel, so the plug-in can tell which voice ends (Steinberg's documentation of NoteOffEvent: the note id of
     /// its note on, -1 when there is none): with several notes of one key held, a note off ends the oldest. A note off
@@ -1432,8 +1687,7 @@ impl NoteIds {
         let key = usize::from(n.key.min(127));
         let (type_, event) = match n.kind {
             NoteKind::On => {
-                let id = self.next;
-                self.next = (id + 1) & 0x7fff_ffff;
+                let id = self.allocate();
                 self.ids[key] = id;
                 self.chs[key] = n.ch & 15;
                 let c = usize::from(self.count[key]);
@@ -1508,7 +1762,7 @@ impl os_host::Plugin for Plugin {
         self.steady = self.steady.saturating_add(frames as i64);
     }
     fn smart_disable_tail(&self) -> Option<u64> {
-        if self.ara.is_some() || self.rate == 0 || !self.queue.is_empty()
+        if (self.emits_notes && (self.note_output_routed || self.midi_output_routed)) || self.ara.is_some() || self.rate == 0 || !self.queue.is_empty()
             || !self.mpe_queue.is_empty() || !self.auto.is_empty()
             || self.shared.restart.load(Ordering::Acquire) != 0
             || self.wanted_rate.load(Ordering::Acquire) != 0
@@ -1622,11 +1876,15 @@ impl os_host::Plugin for Plugin {
         }))
     }
 
-    fn editor_job(&mut self, action: os_host::EditorAction) -> Option<os_host::EditorJob> {
-        if self.ara.is_some() || !self.can_edit { return None; }
-        let editor = self.editor_state.clone();
-        Some(Box::new(move || {
+    fn editor_session(&mut self) -> Option<os_host::EditorSession> {
+        if !self.can_edit { return None; }
+        // IPlugView uses the UI controller. The ARA document remains bound
+        // throughout the view's lifetime; teardown retires this handle first.
+        let editor = Arc::downgrade(&self.editor_state);
+        Some(Box::new(move |action| {
+            let editor = editor.upgrade().ok_or("plugin was removed")?;
             let mut editor = editor.lock().map_err(|_| "editor stopped".to_string())?;
+            if editor.retired { return Err("plugin was removed".into()); }
             match action {
                 os_host::EditorAction::Open { parent, scale } => editor.open_editor(parent, scale),
                 os_host::EditorAction::Close => { editor.close_editor(); Ok((0, 0)) }
@@ -1650,14 +1908,19 @@ impl os_host::Plugin for Plugin {
     }
 
     fn resize_editor(&mut self, width: u32, height: u32) -> Option<(u32, u32)> {
-        let editor = self.editor_state.lock().ok()?;
-        let view = editor.view.as_ref()?;
-        let size = editor::resize(view, width, height, editor.editor_scale)?;
-        if let Ok(mut pending) = self.shared.size.lock() {
-            *pending = Some(size);
-        }
-        self.shared.attention.raise();
-        Some(editor.to_px(size.0, size.1))
+        self.editor_state.lock().ok()?.resize(width, height)
+    }
+
+    fn editor_layout_job(&mut self, request: Option<(u32, u32)>) -> Option<os_host::EditorLayoutJob> {
+        let editor = Arc::downgrade(&self.editor_state);
+        Some(Box::new(move || {
+            let editor = editor.upgrade()?;
+            let editor = editor.try_lock().ok()?;
+            if !editor.editor || editor.retired { return None; }
+            let size = request.and_then(|(w, h)| editor.resize(w, h))
+                .or_else(|| editor.editor_size())?;
+            Some(os_host::EditorLayout { size, resizable: editor.resizable })
+        }))
     }
 
     fn close_editor(&mut self) {
@@ -1676,6 +1939,7 @@ impl os_host::Plugin for Plugin {
         if self.rate == 0 { 0 } else { self.latency }
     }
 
+    fn param_revision(&self) -> u64 { self.param_revision }
     fn param_count(&self) -> usize {
         self.controller.as_ref().map_or(0, |c| unsafe { c.get_parameter_count() }.max(0) as usize)
     }
@@ -1717,6 +1981,19 @@ impl os_host::Plugin for Plugin {
         (unsafe { c.get_param_string_by_value(id, value, buf.as_mut_ptr()) } == kResultOk).then(|| from_utf16(&buf))
     }
 
+    fn param_text_job(&self, id: u32, value: f64) -> Option<os_host::ParamTextJob> {
+        if self.ara.is_some() { return None; }
+        let controller = self.controller.clone()?;
+        let module = self._module.clone();
+        Some(Box::new(move || {
+            let mut buf = [0i16; 128];
+            let ok = unsafe { controller.get_param_string_by_value(id, value, buf.as_mut_ptr()) } == kResultOk;
+            drop(controller);
+            drop(module);
+            ok.then(|| from_utf16(&buf))
+        }))
+    }
+
     fn set_param(&mut self, id: u32, value: f64) -> bool {
         let Some(c) = &self.controller else { return false };
         if !self.known(id) {
@@ -1730,6 +2007,7 @@ impl os_host::Plugin for Plugin {
         true
     }
 
+    fn set_song_key(&mut self, root:u8, mask:u16) { if let Some(doc) = self.ara.as_mut() {doc.set_song_key(root,mask);} }
     fn take_playback_requests(&mut self)->Vec<os_host::PlaybackRequest> {self.ara.as_ref().map(|d|d.take_playback_requests()).unwrap_or_default()}
     fn take_state_changed(&mut self)->bool {self.ara.as_ref().is_some_and(|d|d.take_changed())}
 
@@ -1783,8 +2061,14 @@ impl os_engine::Instrument for Plugin {
     /// (spec: audio/voices.md §3). Note offs still waiting for that block stay queued: Stop resets, and Play resets
     /// again before any block has run.
     fn reset(&mut self) {
+        self.ara_muted_clip_frame = None;
         self.mpe_queue.retain_mut(|e|{e.sample_offset=0;e.type_==NOTE_OFF_EVENT});
-        for (_,ch,key) in self.mpe_voices.clone(){os_engine::Instrument::midi(self,0,[0xb0|ch,120,0]);let _=key;}
+        while let Some((_, id, key, _)) = self.draw_voices.pop() {
+            self.mpe_event(0, os_engine::mpe::Event::Off { channel: 0, key, id, velocity: 0. });
+        }
+        for (id, channel, key) in std::mem::take(&mut self.mpe_voices) {
+            self.mpe_event(0, os_engine::mpe::Event::Off { channel, key, id, velocity: 0. });
+        }
         self.mpe.reset();
         if let Some(p)=&mut self.ara_playback {p.clear();}
         self.queue.retain(|n| matches!(n.kind, NoteKind::Off));
@@ -1866,6 +2150,16 @@ impl os_engine::Instrument for Plugin {
         }
     }
 
+    fn draw_pitch(&mut self, offset: u32, key: u8, base: f32, semitones: f32, range: u8) {
+        if let Some(bend) = &mut self.bend {
+            if let Some(event) = bend.draw(key, base + semitones, range) {
+                os_engine::Instrument::midi(self, offset, event);
+            }
+        } else {
+            self.tune(offset, key, base + semitones);
+        }
+    }
+
     fn set_bend_range(&mut self, semitones: u32) {
         self.bend_range = semitones;
         if let Some(b) = &mut self.bend {
@@ -1885,23 +2179,123 @@ impl os_engine::Instrument for Plugin {
         self.song = Some(*info);
     }
 
+    fn muted_audio_clip_frame(&mut self, frame: Option<u64>) {
+        self.ara_muted_clip_frame = frame.filter(|_| self.ara.is_some());
+    }
+
     fn note_on_from(&mut self, offset:u32,key:u8,velocity:f32,start:f32) {
         self.voice_start(offset,key,velocity,start,0.0,os_engine::NoteLevels::default(),u32::MAX-u32::from(key));
     }
     fn voice_start(&mut self,offset:u32,key:u8,velocity:f32,start:f32,_end:f32,levels:os_engine::NoteLevels,voice:u32) {
-        if let Some(p)=&mut self.ara_playback {p.event(offset,ara_playback::Action::Start{key,id:voice,start,velocity,levels});}
-        else {self.note_on(offset,key,velocity);}
+        if let Some(p)=&mut self.ara_playback {
+            p.event(offset,ara_playback::Action::Start{key,id:voice,start,velocity,levels});
+        } else {
+            if let Some(m) = self.bend.as_mut().and_then(|b| b.note_on(key)) {
+                os_engine::Instrument::midi(self, offset, m);
+            }
+            let id = self.note_ids.allocate();
+            self.draw_voices.push((voice, id, key, levels.echo_pitch));
+            self.mpe_event(offset, os_engine::mpe::Event::On { channel: 0, key, id, velocity });
+            if self.note_expression_pan && levels.pan != 0.0 {
+                self.mpe_queue.push(Event {
+                    bus_index: 0, sample_offset: offset as i32, ppq_position: 0., flags: 0,
+                    type_: NOTE_EXPRESSION_VALUE_EVENT,
+                    event: EventData { note_expression_value: NoteExpressionValueEvent {
+                        type_id: PAN_TYPE_ID, note_id: id, value: (0.5 + f64::from(levels.pan) * 0.5).clamp(0., 1.),
+                    } },
+                });
+            }
+            if self.note_expression_tuning && levels.echo_pitch != 0.0 {
+                self.voice_pitch(offset, voice, 0.0, levels.echo_pitch);
+            }
+        }
+    }
+    fn voice_pitch_supported(&self) -> bool {
+        self.ara.is_none() && self.note_expression_tuning
+    }
+    fn voice_pitch(&mut self, offset: u32, voice: u32, base: f32, semitones: f32) {
+        let Some(&(_, id, _, _)) = self.draw_voices.iter().find(|entry| entry.0 == voice) else {
+            return;
+        };
+        let value = (0.5 + f64::from(base + semitones) / 240.).clamp(0., 1.);
+        self.mpe_queue.push(Event {
+            bus_index: 0, sample_offset: offset as i32, ppq_position: 0., flags: 0,
+            type_: NOTE_EXPRESSION_VALUE_EVENT,
+            event: EventData { note_expression_value: NoteExpressionValueEvent {
+                type_id: TUNING_TYPE_ID, note_id: id, value,
+            } },
+        });
+    }
+    fn voice_tune(&mut self, offset: u32, key: u8, voice: u32, semitones: f32) {
+        let echo_pitch = self.draw_voices.iter().find(|entry| entry.0 == voice).map(|entry| entry.3);
+        if let Some(echo_pitch) = echo_pitch.filter(|_| self.voice_pitch_supported()) {
+            self.voice_pitch(offset, voice, semitones, echo_pitch);
+        } else {
+            self.tune(offset, key, semitones);
+        }
+    }
+    fn voice_release(&mut self, offset: u32, key: u8, voice: u32) {
+        if let Some(at) = self.draw_voices.iter().position(|entry| entry.0 == voice) {
+            let (_, id, key, _) = self.draw_voices.swap_remove(at);
+            self.mpe_event(offset, os_engine::mpe::Event::Off { channel: 0, key, id, velocity: 0. });
+        } else if self.ara_playback.is_some() {
+            self.note_off(offset, key);
+        }
     }
     fn voice_gains(&self)->bool {self.ara.is_some()}
     fn voice_gain(&mut self,offset:u32,voice:u32,gain:f32) {
         if let Some(p)=&mut self.ara_playback {p.event(offset,ara_playback::Action::Gain(voice,gain));}
     }
     fn voice_choke(&mut self,offset:u32,key:u8,voice:u32) {
-        if let Some(p)=&mut self.ara_playback {p.event(offset,ara_playback::Action::Stop(voice));}else{self.note_off(offset,key);}
+        if let Some(p)=&mut self.ara_playback {
+            p.event(offset,ara_playback::Action::Stop(voice));
+        } else {
+            self.voice_release(offset, key, voice);
+        }
+    }
+    fn set_split_outputs(&mut self, split: bool) { self.aux.split = split; }
+    fn extra_outputs(&self) -> usize { self.aux.count() }
+    fn extra_output(&mut self, port: usize, left: &mut [f32], right: &mut [f32]) -> bool {
+        self.aux.read(port, left, right)
+    }
+    fn set_note_output(&mut self, routed: bool) { self.note_output_routed = routed; }
+    fn set_midi_output(&mut self, routed: bool) { self.midi_output_routed = routed; }
+    fn take_midi_output(&mut self, visit: &mut dyn FnMut(os_engine::instrument::MidiEvent)) {
+        self.midi_emitted.drain(..).for_each(visit);
+    }
+
+    fn route_midi(&mut self, event: os_engine::instrument::MidiEvent) {
+        let [status, key, value] = event.bytes;
+        let channel = i16::from(status & 15);
+        let velocity = f32::from(value) / 127.0;
+        let pitch = i16::from(key);
+        let (type_, data) = match status & 0xf0 {
+            0x90 if value != 0 => (NOTE_ON_EVENT, EventData {
+                note_on: NoteOnEvent { channel, pitch, velocity, note_id: -1, tuning: 0.0, length: 0 },
+            }),
+            0x80 | 0x90 => (NOTE_OFF_EVENT, EventData {
+                note_off: NoteOffEvent { channel, pitch, velocity, note_id: -1, tuning: 0.0 },
+            }),
+            0xa0 => (3, EventData {
+                poly_pressure: vst3_sys::vst::PolyPressureEvent { channel, pitch, pressure: velocity, note_id: -1 },
+            }),
+            _ => return os_engine::Instrument::midi(self, event.offset, event.bytes),
+        };
+        self.mpe_queue.push(Event {
+            bus_index: 0, sample_offset: event.offset as i32, ppq_position: 0.0,
+            flags: 0, type_, event: data,
+        });
+    }
+    fn take_generated_notes(&mut self, visit: &mut dyn FnMut(os_engine::instrument::GeneratedNote)) {
+        for note in self.emitted.drain(..) { visit(note); }
     }
     fn process(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
+        self.emitted.clear();
+        self.midi_emitted.clear();
+        self.aux.begin(left.len());
         left.fill(0.0);
         right.fill(0.0);
+        let muted_clip_frame = self.ara_muted_clip_frame.take();
         if self.rate != rate {
             // Activation is a UI-thread call: ask for it and stay silent until then.
             self.wanted_rate.store(rate, Ordering::Release);
@@ -1910,14 +2304,39 @@ impl os_engine::Instrument for Plugin {
             return;
         }
         if let Some(mut playback)=self.ara_playback.take() {
-            if playback.idle() && os_host::Plugin::editor_open(self) && self.song.is_none() {
-                self.start_processing();
-                for (l,r) in left.chunks_mut(self.max_frames as usize).zip(right.chunks_mut(self.max_frames as usize)) {
-                    self.set_context(None);self.process_chunk(l,r,None,None);
+            if playback.idle() && os_host::Plugin::editor_open(self) {
+                if let Some(frame) = muted_clip_frame {
+                    let _ = self.render_ara_voice(rate, frame, left, right);
+                    left.fill(0.);
+                    right.fill(0.);
+                    self.aux.begin(left.len());
+                    self.ara_playback = Some(playback);
+                    self.song = None;
+                    return;
                 }
-                self.ara_playback=Some(playback);self.song=None;return;
+                let audition = self.song.is_none();
+                if audition || self.context.state & PLAYING != 0 {
+                    self.start_processing();
+                    self.set_context(None);
+                    for (l, r) in left.chunks_mut(self.max_frames as usize).zip(right.chunks_mut(self.max_frames as usize)) {
+                        let _ = self.process_ara_chunk(None, l, r);
+                    }
+                    if !audition {
+                        left.fill(0.);
+                        right.fill(0.);
+                        self.aux.begin(left.len());
+                    }
+                    self.ara_playback = Some(playback);
+                    self.song = None;
+                    return;
+                }
             }
-            playback.process(rate,left,right,|frame,l,r|{if self.render_ara_at(rate,frame,l,r).is_err(){l.fill(0.);r.fill(0.);}});
+            playback.process(rate, left, right, |frame, l, r| {
+                if self.render_ara_voice(rate, frame, l, r).is_err() {
+                    l.fill(0.);
+                    r.fill(0.);
+                }
+            });
             self.ara_playback=Some(playback);self.song=None;return;
         }
         self.start_processing();
@@ -1929,7 +2348,22 @@ impl os_engine::Instrument for Plugin {
         while at < left.len() {
             let n = (left.len() - at).min(max);
             self.set_context(song.map(|s| s.advanced(at as u64, rate)));
-            self.process_chunk(&mut left[at..at + n], &mut right[at..at + n], None, None);
+            let result = self.process_chunk(&mut left[at..at + n], &mut right[at..at + n], None, None);
+            if self.emits_notes && self.note_output_routed && result == kResultOk {
+                self.event_output.get().collect_notes(at, n, &mut self.emitted);
+            }
+            if self.emits_notes && self.midi_output_routed && result == kResultOk {
+                self.event_output.get().collect_midi(at, n, &mut self.midi_emitted);
+            }
+            let mut channel = self.ins.iter().sum::<usize>() + self.outs.first().copied().unwrap_or(0);
+            for (port, &channels) in self.outs.iter().skip(1).enumerate() {
+                if channels > 0 {
+                    let l = channel*max;
+                    let r = (channel+usize::from(channels>1))*max;
+                    self.aux.route(port, at, (&self.scratch[l..l+n], &self.scratch[r..r+n]), (&mut left[at..at+n], &mut right[at..at+n]));
+                }
+                channel += channels;
+            }
             at += n;
         }
         self.debug_level(rate, left, right);
@@ -1939,6 +2373,16 @@ impl os_engine::Instrument for Plugin {
 // spec: ui/mixer.md §7 (effect slots): until the UI thread has activated the effect at the stream's rate, the sound
 // passes through unchanged.
 impl os_engine::HostedEffect for Plugin {
+    fn route_midi_fx(&mut self, event: os_engine::instrument::MidiEvent) {
+        os_engine::Instrument::route_midi(self, event);
+    }
+    fn set_midi_output_fx(&mut self, routed: bool) {
+        os_engine::Instrument::set_midi_output(self, routed);
+    }
+    fn take_midi_output_fx(&mut self, visit: &mut dyn FnMut(os_engine::instrument::MidiEvent)) {
+        os_engine::Instrument::take_midi_output(self, visit);
+    }
+
     fn process_fx(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
         self.effect(rate, left, right, None);
     }
@@ -1963,6 +2407,7 @@ impl os_engine::HostedEffect for Plugin {
 impl Plugin {
     /// An effect's block: `left` / `right` processed in place, `key` for its first auxiliary input bus.
     fn effect(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], key: Option<(&[f32], &[f32])>) {
+        self.midi_emitted.clear();
         if self.rate != rate {
             self.wanted_rate.store(rate, Ordering::Release);
             self.shared.attention.raise();
@@ -1982,7 +2427,10 @@ impl Plugin {
             il.extend_from_slice(&left[at..at + n]);
             ir.extend_from_slice(&right[at..at + n]);
             let key = key.map(|(a, b)| (&a[at..at + n], &b[at..at + n]));
-            self.process_chunk(&mut left[at..at + n], &mut right[at..at + n], Some((&mut il[..], &mut ir[..])), key);
+            let result = self.process_chunk(&mut left[at..at + n], &mut right[at..at + n], Some((&mut il[..], &mut ir[..])), key);
+            if self.emits_notes && self.midi_output_routed && result == kResultOk {
+                self.event_output.get().collect_midi(at, n, &mut self.midi_emitted);
+            }
             at += n;
         }
         self.fx_in = (il, ir);
@@ -1993,7 +2441,10 @@ impl Drop for Plugin {
     /// Teardown in the documented order (spec §4.7). Closing the editor first also drops the host's references to a
     /// popup menu's targets (spec §9).
     fn drop(&mut self) {
-        self.close_editor();
+        if let Ok(mut editor) = self.editor_state.lock() {
+            editor.retired = true;
+            editor.close_editor();
+        }
         self.deactivate();
         if let Some(doc)=&mut self.ara {doc.unbind();}
         unsafe {

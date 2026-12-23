@@ -24,7 +24,7 @@ pub fn root() -> Result<PathBuf> {
     // Preserve the existing Development installation on Michael's E: drive.
     if cfg!(windows) {
         let exe=std::env::current_exe()?;
-        if exe.file_name().is_some_and(|s|s=="lemonstudio-development.exe") {
+        if os_paths::development_exe(Some(&exe)) {
             if let Some(parent)=exe.parent().and_then(Path::parent) {
                 let p=parent.join("ML Studio Helper"); if p.is_dir() {return Ok(p)}
             }
@@ -57,6 +57,37 @@ pub fn installed(root:&Path) -> bool {
         && root.join("models").join(p.model.name).metadata().is_ok_and(|m|m.len()==p.model.size)
 }
 pub fn python(current:&Path) -> PathBuf {current.join(if cfg!(windows){"python/pythonw.exe"}else{"python/bin/python3"})}
+
+/// Keep question answering in step with the DAW's guide while reusing the
+/// verified optional package's Python, Qt, inference runtime, and model.
+pub fn chat_bundle(data: &Path) -> Result<PathBuf> {
+    const MODULES: [(&str, &[u8]); 3] = [
+        ("companion_qt.py", include_bytes!("../../../tools/ml-studio-helper/companion_qt.py")),
+        ("guide_index.py", include_bytes!("../../../tools/ml-studio-helper/guide_index.py")),
+        ("local_chat.py", include_bytes!("../../../tools/ml-studio-helper/local_chat.py")),
+    ];
+    directory(data)?;
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    for (name, source) in MODULES {
+        zip.start_file(name, zip::write::SimpleFileOptions::default())?;
+        zip.write_all(source)?;
+    }
+    let bundle = zip.finish()?.into_inner();
+    let path = data.join("melli-chat.zip");
+    if path.exists() {
+        let metadata = ordinary(&path)?;
+        if !metadata.is_file() {
+            return Err("Melli code destination is not a file".into());
+        }
+        if metadata.len() == bundle.len() as u64 && fs::read(&path)? == bundle {
+            return Ok(path);
+        }
+    }
+    let mut staged = tempfile::NamedTempFile::new_in(data)?;
+    staged.write_all(&bundle)?;
+    staged.persist(&path)?;
+    Ok(path)
+}
 #[derive(Default)]
 struct State {busy:bool,cancel:bool,changed:bool,message:String,ready:bool,progress:Option<(u64,u64)>}
 #[derive(Clone)]
@@ -78,7 +109,16 @@ fn download(file:&File,path:&Path)->Result<()> {
     if partial.exists(){if !ordinary(&partial)?.is_file(){return Err("Invalid download temporary file".into())}fs::remove_file(&partial)?;}
     let result=(||->Result<()>{
         cancelled()?;report_download(file,0);
-        let response=ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(20)).timeout_read(Duration::from_secs(30)).build().get(&file.url).call()?;
+        const BASE: &str = "https://michaellanemusic.de/ml-studio/helper/";
+        const COMPAT_BASE: &str = "https://michaellanemusic.de/lemon-studio/helper/";
+        let agent=ureq::AgentBuilder::new().timeout_connect(Duration::from_secs(20)).timeout_read(Duration::from_secs(30)).build();
+        let response=match agent.get(&file.url).call() {
+            Err(ureq::Error::Status(404, _)) if file.url.starts_with(BASE) => {
+                let name=file.url.strip_prefix(BASE).expect("matched Melli download prefix");
+                agent.get(&format!("{COMPAT_BASE}{name}")).call()
+            }
+            result => result,
+        }.map_err(|_|format!("Could not download {}. Please retry.",file.name))?;
         let mut input=response.into_reader();let mut output=fs::OpenOptions::new().create_new(true).write(true).open(&partial)?;
         let mut hash=Sha256::new();let mut buf=[0u8;65536];let mut count=0;let mut percent=101;
         loop {cancelled()?;let n=input.read(&mut buf)?;if n==0{break}count+=n as u64;if count>file.size{return Err("Melli download exceeded expected size".into())}
@@ -162,14 +202,58 @@ pub fn start(remove:bool){
 
 #[cfg(test)]mod tests{
     use super::*;
+
+    #[test]
+    fn bundled_chat_updates_without_reinstalling_the_optional_payload() {
+        let root = tempfile::tempdir().unwrap();
+        let data = root.path().join("data");
+        fs::create_dir(&data).unwrap();
+        let current = root.path().join("current");
+        fs::create_dir(&current).unwrap();
+        fs::write(current.join("local_chat.py"), "downloaded version").unwrap();
+        fs::write(data.join("notes.json"), "saved notes").unwrap();
+
+        let bundle = chat_bundle(&data).unwrap();
+        let fresh = fs::read(&bundle).unwrap();
+        fs::write(&bundle, vec![b'x'; fresh.len()]).unwrap();
+        assert_eq!(chat_bundle(&data).unwrap(), bundle);
+        assert_eq!(fs::read(&bundle).unwrap(), fresh);
+        assert_eq!(chat_bundle(&data).unwrap(), bundle);
+        assert_eq!(fs::read_to_string(data.join("notes.json")).unwrap(), "saved notes");
+        assert_eq!(fs::read_to_string(current.join("local_chat.py")).unwrap(), "downloaded version");
+
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(fresh)).unwrap();
+        assert_eq!(zip.len(), 3);
+        for (name, marker) in [("local_chat.py", "PRODUCT_SCHEMA"), ("guide_index.py", "related[title]"), ("companion_qt.py", "setMaxLength(MAX_QUERY_CHARS)")] {
+            let mut source = String::new();
+            zip.by_name(name).unwrap().read_to_string(&mut source).unwrap();
+            assert!(source.contains(marker));
+        }
+        if let Some(path) = std::env::var_os("ML_HELPER_EXPORT_CHAT") {
+            fs::copy(bundle, path).unwrap();
+        }
+    }
     #[test]#[ignore="uses a prepared, checksum-pinned optional package fixture"]
     fn melli_real_package_install_and_remove(){
         let root=PathBuf::from(std::env::var_os("ML_HELPER_PACKAGE_TEST_ROOT").expect("prepared fixture root"));
-        assert!(root.join("package.zip").is_file());assert!(!root.join("current").exists());
+        assert!(root.join("package.zip").is_file());assert!(!installed(&root));
+        let memory = root.join("data/memory.json");
+        let saved_memory = fs::read(&memory).ok();
         install(&root).unwrap();assert!(installed(&root));assert!(!root.join("package.zip").exists());assert!(!root.join("next").exists());
+        assert!(!root.join("previous").exists());
+        assert_eq!(fs::read(&memory).ok(), saved_memory);
+        #[cfg(target_os = "macos")]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let current = root.join("current");
+            for launcher in [python(&current), current.join("runtime-gpu/llama-server")] {
+                assert_ne!(launcher.metadata().unwrap().permissions().mode() & 0o100, 0,
+                           "{} lost its execute permission during extraction", launcher.display());
+            }
+        }
         remove_owned(&root.join("current")).unwrap();assert!(!installed(&root));assert!(root.join("models").join(package().model.name).is_file());
     }
-    #[test]fn melli_catalog_and_paths(){for platform in ["windows","linux","mac-arm64","mac-x86_64"]{let all:std::collections::HashMap<String,Package>=serde_json::from_str(include_str!("../../../packaging/helper/catalog.json")).unwrap();let p=&all[platform];assert!(p.version>0);assert!(p.archive.url.starts_with("https://michaellanemusic.de/lemon-studio/helper/"));assert_eq!(p.archive.sha256.len(),64);assert!(p.unpacked_size>1000000);}for name in ["../x","/x","a//b","a\\b","a:evil","a/..","a/.","a/ "]{assert!(!safe_name(name),"{name}")}}
+    #[test]fn melli_catalog_and_paths(){for platform in ["windows","linux","mac-arm64","mac-x86_64"]{let all:std::collections::HashMap<String,Package>=serde_json::from_str(include_str!("../../../packaging/helper/catalog.json")).unwrap();let p=&all[platform];assert!(p.version>0);assert!(p.archive.url.starts_with("https://michaellanemusic.de/ml-studio/helper/"));assert_eq!(p.archive.sha256.len(),64);assert!(p.unpacked_size>1000000);}for name in ["../x","/x","a//b","a\\b","a:evil","a/..","a/.","a/ "]{assert!(!safe_name(name),"{name}")}}
     #[test]fn melli_cleanup_preserves_unknown_files(){let root=std::env::temp_dir().join(format!("melli-owned-{}",std::process::id()));fs::create_dir_all(&root).unwrap();fs::write(root.join("melli-files.json"),"[\"a.txt\"]").unwrap();fs::write(root.join("a.txt"),"owned").unwrap();fs::write(root.join("project.lmn"),"user").unwrap();assert!(remove_owned(&root).is_err());assert!(root.join("a.txt").is_file());fs::remove_file(root.join("project.lmn")).unwrap();remove_owned(&root).unwrap();assert!(!root.exists());}
     #[test]fn melli_archive_validation_and_owned_extraction(){
         let root=std::env::temp_dir().join(format!("melli-archive-{}",std::process::id()));fs::create_dir_all(&root).unwrap();

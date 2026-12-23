@@ -84,7 +84,7 @@ pub fn bus(s: &State, id: u16) -> Option<u16> {
     let t = s.project.channels.get(row(s, id)?)?.mixer_track;
     (t != 0 && mixer::track(s, t).is_some_and(|m| m.clip_fx)).then_some(t)
 }
-fn free_buses(s: &State) -> Vec<u16> {
+pub(crate) fn free_buses(s: &State) -> Vec<u16> {
     let references = |raw: u32, n: u16| {
         crate::peak_link::mixer_target(raw) == Some(n)
             || matches!(os_model::target::decode(raw),os_model::target::Target::MixerSend(_,dst) if dst==n)
@@ -92,7 +92,6 @@ fn free_buses(s: &State) -> Vec<u16> {
     s.project
         .mixer
         .iter()
-        .rev()
         .filter(|m| {
             let mut default = MixerTrack::new(m.index);
             default.slots_enabled = m.slots_enabled;
@@ -112,7 +111,7 @@ fn free_buses(s: &State) -> Vec<u16> {
                 && !s.mixer.recording.armed.contains(&m.index)
                 && !s.mixer.recording.inputs.contains_key(&m.index)
                 && !mixer::receives(s, m.index)
-                && !s.mixer.slot_names.keys().any(|(t, _)| *t == m.index)
+                && !s.mixer.slot_appearance.keys().any(|(t, _)| *t == m.index)
                 && !s
                     .project
                     .automations
@@ -132,31 +131,49 @@ fn free_buses(s: &State) -> Vec<u16> {
         .map(|m| m.index)
         .collect()
 }
-fn copies(p: &os_model::Project) -> Vec<Location> {
+fn repeated_owner(p: &os_model::Project) -> impl FnMut(ClipSource) -> bool + '_ {
     let mut sources = std::collections::BTreeSet::new();
     let mut buses = std::collections::BTreeSet::new();
-    locations(p)
-        .into_iter()
-        .filter(|&l| {
-            let Some(os_model::Clip {
-                source: ClipSource::Channel(id),
-                ..
-            }) = clip(p, l)
-            else {
-                return false;
-            };
-            if !p.clip_fx_channels.contains(id) {
-                return false;
-            }
-            let repeated_source = !sources.insert(*id);
-            let repeated_bus = p
-                .channels
-                .iter()
-                .find(|c| c.index == *id)
-                .is_some_and(|c| !buses.insert(c.mixer_track));
-            repeated_source || repeated_bus
-        })
+    move |source| {
+        let ClipSource::Channel(id) = source else { return false };
+        if !p.clip_fx_channels.contains(&id) { return false; }
+        let repeated_source = !sources.insert(id);
+        let repeated_bus = p.channel(id).is_some_and(|ch| !buses.insert(ch.mixer_track));
+        repeated_source || repeated_bus
+    }
+}
+
+fn copies(p: &os_model::Project) -> Vec<Location> {
+    let mut repeated = repeated_owner(p);
+    locations(p).into_iter()
+        .filter(|&l| clip(p, l).is_some_and(|c| repeated(c.source)))
         .collect()
+}
+
+const FULL: &str = "Clip Effects: add empty mixer inserts before duplicating more processed clips";
+
+/// Include edits made since the last audio tick and placements in other or frozen arrangements.
+pub(crate) fn check_placements(s: &State, added: impl IntoIterator<Item=ClipSource>) -> Result<(), &'static str> {
+    let p = &s.project;
+    if p.clip_fx_channels.is_empty() { return Ok(()); }
+    let owners: Vec<_> = added.into_iter().filter(|src|
+        matches!(src, ClipSource::Channel(id) if p.clip_fx_channels.contains(id))).collect();
+    if owners.is_empty() { return Ok(()); }
+    let mut repeated = repeated_owner(p);
+    let pending = locations(p).into_iter().filter(|&l| clip(p, l).is_some_and(|c| repeated(c.source))).count();
+    let mut needed = pending;
+    for source in owners {
+        if !repeated(source) { continue; }
+        let ClipSource::Channel(id) = source else { unreachable!() };
+        let r = row(s, id).ok_or("Clip Effects: audio source is missing")?;
+        if crate::ara::is(&p.channels[r]) { return Err("Bounce this ARA clip before copying Clip Effects"); }
+        needed += 1;
+    }
+    if needed == pending { return Ok(()); }
+    if needed > free_buses(s).len() { return Err(FULL); }
+    let last = p.channels.iter().map(|ch| ch.index).max().unwrap_or(0);
+    if needed > usize::from(u16::MAX - last) { return Err("Clip Effects: channel limit reached"); }
+    Ok(())
 }
 pub fn validate(p: &os_model::Project) -> Result<(), String> {
     if copies(p).is_empty() {
@@ -220,6 +237,16 @@ fn fork(s: &mut State, l: Location, dst: u16) -> Result<u16, String> {
 }
 /// Split copied references before playback/save/export. A preflight avoids half-applied forks.
 pub fn normalize(app: &mut App) -> Result<(), String> {
+    normalize_with(app, false)
+}
+
+/// An older file can already have shared inserts. Preserve that routing for Save and playback
+/// until the user frees inserts. Editing an independent chain still requires a successful fork.
+pub fn prepare_existing(app: &mut App) -> Result<(), String> {
+    normalize_with(app, true)
+}
+
+fn normalize_with(app: &mut App, allow_existing_routes: bool) -> Result<(), String> {
     if app.state.project.clip_fx_channels.is_empty() {
         return Ok(());
     }
@@ -229,9 +256,7 @@ pub fn normalize(app: &mut App) -> Result<(), String> {
     }
     let available = free_buses(&app.state);
     if available.len() < copies.len() {
-        return Err(
-            "Clip Effects: add empty mixer inserts before duplicating more processed clips".into(),
-        );
+        return if allow_existing_routes { Ok(()) } else { Err(FULL.into()) };
     }
     let last = app
         .state
@@ -242,7 +267,7 @@ pub fn normalize(app: &mut App) -> Result<(), String> {
         .max()
         .unwrap_or(0);
     if usize::from(last) + copies.len() > usize::from(u16::MAX) {
-        return Err("Clip Effects: channel limit reached".into());
+        return if allow_existing_routes { Ok(()) } else { Err("Clip Effects: channel limit reached".into()) };
     }
     for &l in &copies {
         let Some(os_model::Clip {
@@ -449,24 +474,8 @@ pub fn command(app: &mut App, c: Command) {
             app.state.message = mixer::run(app, mixer::MCmd::SlotDelete(k));
         }
         Command::Move(k, d) => {
-            let slots: Vec<u8> = (0..64).filter(|&v| v != 10).collect();
-            if let Some(at) = slots.iter().position(|&v| v == k) {
-                let to = at as i32 + i32::from(d);
-                if (0..63).contains(&to) {
-                    let other = slots[to as usize];
-                    snapshot(app, t, "Move clip effect");
-                    targets(&mut app.state, t, |slot| {
-                        Some(if slot == k {
-                            other
-                        } else if slot == other {
-                            k
-                        } else {
-                            slot
-                        })
-                    });
-                    app.state.message = mixer::run(app, mixer::MCmd::SlotMove(k, d));
-                }
-            }
+            // The Mixer moves the host, retargets its automation and records one undo step.
+            app.state.message = mixer::run(app, mixer::MCmd::SlotMove(k, d));
         }
         Command::Toggle(k) => {
             snapshot(app, t, "Bypass clip effect");
@@ -683,6 +692,23 @@ mod tests {
         );
         e.render_all(512)
     }
+<<<<<<< HEAD
+||||||| 1e1823b5
+    fn silent_slot() -> os_model::SlotPlugin {
+        os_model::SlotPlugin {
+            name: "Fruity Balance".into(),
+            state: os_engine::effects::balance::Settings { v: [0, 0] }.to_state(),
+        }
+    }
+=======
+    fn silent_slot() -> os_model::SlotPlugin {
+        os_model::SlotPlugin {
+            midi: Default::default(),
+            name: "Fruity Balance".into(),
+            state: os_engine::effects::balance::Settings { v: [0, 0] }.to_state(),
+        }
+    }
+>>>>>>> ml-new
     fn source(a: &App, i: usize) -> u16 {
         match pl::clips(&a.state)[i].source {
             ClipSource::Channel(id) => id,
@@ -690,6 +716,299 @@ mod tests {
         }
     }
     #[test]
+<<<<<<< HEAD
+||||||| 1e1823b5
+    fn clip_fx_overlap_bypass_routing_recall_and_original_file() {
+        let (mut a, path) = fixture("audio");
+        let bytes = std::fs::read(&path).unwrap();
+        let original = a.state.project.channels[0].clone();
+        let mut one = a.state.project.clone();
+        one.arrangements[0].clips.pop();
+        let clean = render(&one);
+        open(&mut a, 0).unwrap();
+        let id = source(&a, 0);
+        let t = bus(&a.state, id).unwrap();
+        assert_eq!(source(&a, 1), 0);
+        assert_eq!(a.state.project.channels[0], original);
+        assert_eq!(
+            mixer::track(&a.state, t).unwrap().routes,
+            vec![original.mixer_track]
+        );
+        let m = mixer::track_mut(&mut a.state, t).unwrap();
+        m.slots[0] = Some(silent_slot());
+        m.slots_enabled = true;
+        let processed = render(&a.state.project);
+        let lo = 4000;
+        let hi = 20000;
+        let error = processed[lo..hi]
+            .iter()
+            .zip(&clean[lo..hi])
+            .map(|(a, b)| (a - b).abs())
+            .fold(0f32, f32::max);
+        assert!(error < 1e-5, "other overlapping clip changed: {error}");
+        assert!(clean[lo..hi].iter().any(|v| v.abs() > 0.01));
+        mixer::track_mut(&mut a.state, t).unwrap().slots_enabled = false;
+        let bypass = render(&a.state.project);
+        let error = bypass[lo..hi]
+            .iter()
+            .zip(&clean[lo..hi])
+            .map(|(a, b)| (a - 2. * b).abs())
+            .fold(0f32, f32::max);
+        assert!(error < 1e-5, "bypass: {error}");
+        let file = os_flp::project::create(&a.state.project).unwrap();
+        let reopened =
+            os_flp::project::load(&os_flp::FlpFile::parse(&file.to_bytes().unwrap()).unwrap())
+                .unwrap();
+        assert_eq!(reopened.clip_fx_channels, a.state.project.clip_fx_channels);
+        assert!(
+            reopened
+                .mixer
+                .iter()
+                .find(|m| m.index == t)
+                .unwrap()
+                .clip_fx
+        );
+        assert_eq!(render(&reopened)[lo..hi], bypass[lo..hi]);
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        std::fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn clip_fx_copies_have_independent_hosts_and_undo_preserves_automation() {
+        let (mut a, path) = fixture("instances");
+        open(&mut a, 0).unwrap();
+        let id = source(&a, 0);
+        let t = bus(&a.state, id).unwrap();
+        let m = mixer::track_mut(&mut a.state, t).unwrap();
+        m.slots[0] = Some(silent_slot());
+        m.slots_enabled = true;
+        sync(&mut a);
+        let key = crate::plugins::fx_key(t, 0);
+        let original = a.plugins.hosted[&key].plugin.clone();
+        let mut copy = pl::clips(&a.state)[0].clone();
+        copy.position = 192;
+        pl::arr_mut(&mut a.state).clips.push(copy);
+        normalize(&mut a).unwrap();
+        let second = source(&a, 2);
+        let t2 = bus(&a.state, second).unwrap();
+        assert_ne!(id, second);
+        assert_ne!(t, t2);
+        let copied = a.plugins.hosted[&crate::plugins::fx_key(t2, 0)]
+            .plugin
+            .clone();
+        assert!(!std::sync::Arc::ptr_eq(&original, &copied));
+        assert_eq!(
+            a.plugins.state(key),
+            a.plugins.state(crate::plugins::fx_key(t2, 0))
+        );
+        let target = os_model::target::slot_param(t, 0, 0);
+        a.state.project.automations.push(os_model::Automation {
+            channel: 4,
+            targets: vec![target],
+            points: vec![],
+            header: vec![],
+            tail: vec![],
+        });
+        command(&mut a, Command::Move(0, 1));
+        assert_eq!(
+            a.state.project.automations.last().unwrap().targets,
+            vec![os_model::target::slot_param(t, 1, 0)]
+        );
+        assert!(mixer::track(&a.state, t).unwrap().slots[0].is_none());
+        assert!(mixer::track(&a.state, t2).unwrap().slots[0].is_some());
+        history::undo(&mut a.state);
+        a.plugin_tick();
+        assert_eq!(
+            a.state.project.automations.last().unwrap().targets,
+            vec![target]
+        );
+        assert!(mixer::track(&a.state, t).unwrap().slots[0].is_some());
+        command(&mut a, Command::Copy);
+        command(&mut a, Command::Remove(0));
+        assert!(a
+            .state
+            .project
+            .automations
+            .last()
+            .unwrap()
+            .targets
+            .is_empty());
+        assert!(mixer::track(&a.state, t).unwrap().slots[0].is_none());
+        command(&mut a, Command::Paste);
+        assert!(mixer::track(&a.state, t).unwrap().slots[0].is_some());
+        std::fs::remove_file(path).unwrap();
+    }
+    #[test]
+=======
+    fn clip_fx_overlap_bypass_routing_recall_and_original_file() {
+        let (mut a, path) = fixture("audio");
+        let bytes = std::fs::read(&path).unwrap();
+        let original = a.state.project.channels[0].clone();
+        let mut one = a.state.project.clone();
+        one.arrangements[0].clips.pop();
+        let clean = render(&one);
+        open(&mut a, 0).unwrap();
+        let id = source(&a, 0);
+        let t = bus(&a.state, id).unwrap();
+        assert_eq!(source(&a, 1), 0);
+        assert_eq!(a.state.project.channels[0], original);
+        assert_eq!(
+            mixer::track(&a.state, t).unwrap().routes,
+            vec![original.mixer_track]
+        );
+        let m = mixer::track_mut(&mut a.state, t).unwrap();
+        m.slots[0] = Some(silent_slot());
+        m.slots_enabled = true;
+        let processed = render(&a.state.project);
+        let lo = 4000;
+        let hi = 20000;
+        let error = processed[lo..hi]
+            .iter()
+            .zip(&clean[lo..hi])
+            .map(|(a, b)| (a - b).abs())
+            .fold(0f32, f32::max);
+        assert!(error < 1e-5, "other overlapping clip changed: {error}");
+        assert!(clean[lo..hi].iter().any(|v| v.abs() > 0.01));
+        mixer::track_mut(&mut a.state, t).unwrap().slots_enabled = false;
+        let bypass = render(&a.state.project);
+        let error = bypass[lo..hi]
+            .iter()
+            .zip(&clean[lo..hi])
+            .map(|(a, b)| (a - 2. * b).abs())
+            .fold(0f32, f32::max);
+        assert!(error < 1e-5, "bypass: {error}");
+        let file = os_flp::project::create(&a.state.project).unwrap();
+        let reopened =
+            os_flp::project::load(&os_flp::FlpFile::parse(&file.to_bytes().unwrap()).unwrap())
+                .unwrap();
+        assert_eq!(reopened.clip_fx_channels, a.state.project.clip_fx_channels);
+        assert!(
+            reopened
+                .mixer
+                .iter()
+                .find(|m| m.index == t)
+                .unwrap()
+                .clip_fx
+        );
+        assert_eq!(render(&reopened)[lo..hi], bypass[lo..hi]);
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        std::fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn clip_fx_copies_have_independent_hosts_and_undo_preserves_automation() {
+        let (mut a, path) = fixture("instances");
+        open(&mut a, 0).unwrap();
+        let id = source(&a, 0);
+        let t = bus(&a.state, id).unwrap();
+        let m = mixer::track_mut(&mut a.state, t).unwrap();
+        m.slots[0] = Some(silent_slot());
+        m.slots_enabled = true;
+        sync(&mut a);
+        let key = crate::plugins::fx_key(t, 0);
+        let original = a.plugins.hosted[&key].plugin.clone();
+        let mut copy = pl::clips(&a.state)[0].clone();
+        copy.position = 192;
+        pl::arr_mut(&mut a.state).clips.push(copy);
+        normalize(&mut a).unwrap();
+        let second = source(&a, 2);
+        let t2 = bus(&a.state, second).unwrap();
+        assert_ne!(id, second);
+        assert_ne!(t, t2);
+        let copied = a.plugins.hosted[&crate::plugins::fx_key(t2, 0)]
+            .plugin
+            .clone();
+        assert!(!std::sync::Arc::ptr_eq(&original, &copied));
+        assert_eq!(
+            a.plugins.state(key),
+            a.plugins.state(crate::plugins::fx_key(t2, 0))
+        );
+        let target = os_model::target::slot_param(t, 0, 0);
+        a.state.project.automations.push(os_model::Automation {
+            channel: 4,
+            targets: vec![target],
+            points: vec![],
+            header: vec![],
+            tail: vec![],
+        });
+        command(&mut a, Command::Move(0, 1));
+        assert_eq!(
+            a.state.project.automations.last().unwrap().targets,
+            vec![os_model::target::slot_param(t, 1, 0)]
+        );
+        assert!(mixer::track(&a.state, t).unwrap().slots[0].is_none());
+        assert!(mixer::track(&a.state, t2).unwrap().slots[0].is_some());
+        history::undo(&mut a.state);
+        a.plugin_tick();
+        assert_eq!(
+            a.state.project.automations.last().unwrap().targets,
+            vec![target]
+        );
+        assert!(mixer::track(&a.state, t).unwrap().slots[0].is_some());
+        command(&mut a, Command::Copy);
+        command(&mut a, Command::Remove(0));
+        assert!(a
+            .state
+            .project
+            .automations
+            .last()
+            .unwrap()
+            .targets
+            .is_empty());
+        assert!(mixer::track(&a.state, t).unwrap().slots[0].is_none());
+        command(&mut a, Command::Paste);
+        assert!(mixer::track(&a.state, t).unwrap().slots[0].is_some());
+        std::fs::remove_file(path).unwrap();
+    }
+    #[test]
+    fn full_mixer_rejects_clip_fx_copy_and_keeps_saveable_project() {
+        let (mut app, sample) = fixture("full-copy");
+        open(&mut app, 0).unwrap();
+        app.state.dialogs.clear();
+        let spare = free_buses(&app.state)[0];
+        for track in &mut app.state.project.mixer {
+            if track.name.is_none() {
+                track.name = Some("Reserved".into());
+            }
+        }
+        app.state.playlist.sel = vec![0];
+        pl::copy(&mut app.state);
+        let before = app.state.project.clone();
+        let steps = app.state.history.done();
+        pl::run(&mut app, pl::Cmd::Duplicate);
+        assert_eq!(app.state.history.done(), steps);
+        assert_eq!(app.state.project, before);
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("full-mixer.lmn");
+        app.save_to(project.clone());
+        assert!(project.is_file(), "Duplicate followed by Save: {:?}", app.state.message);
+        pl::run(&mut app, pl::Cmd::Paste);
+        let original = pl::clips(&app.state)[0].clone();
+        assert!(pl::clone_clips(&mut app.state, &[(0, original)]).is_empty());
+        assert!(pl::split(&mut app.state, 0, 48).is_none());
+        assert!(validate(&app.state.project).is_ok());
+        assert_eq!(pl::clips(&app.state).len(), 2);
+        app.open(project);
+        assert_eq!(pl::clips(&app.state).len(), 2);
+        assert!(render(&app.state.project).iter().any(|s| s.abs() > 0.01));
+        // Files saved by older builds may already have shared placements.
+        let copy = pl::clips(&app.state)[0].clone();
+        pl::arr_mut(&mut app.state).clips.push(copy);
+        let audio = render(&app.state.project);
+        let legacy = dir.path().join("legacy.lmn");
+        app.save_to(legacy.clone());
+        assert!(legacy.is_file());
+        app.open(legacy);
+        prepare_existing(&mut app).unwrap();
+        assert_eq!(source(&app, 0), source(&app, 2));
+        assert_eq!(audio, render(&app.state.project));
+        assert!(normalize(&mut app).is_err());
+        mixer::track_mut(&mut app.state, spare).unwrap().name = None;
+        normalize(&mut app).unwrap();
+        assert_ne!(source(&app, 0), source(&app, 2));
+        assert!(validate(&app.state.project).is_ok());
+        std::fs::remove_file(sample).unwrap();
+    }
+    #[test]
+>>>>>>> ml-new
     fn clip_fx_panel_bounds_undo_and_resource_failure_are_safe() {
         let (mut a, path) = fixture("panel");
         let before = a.state.project.clone();
@@ -779,6 +1098,25 @@ mod tests {
         let before = a.state.project.clone();
         assert!(normalize(&mut a).is_err());
         assert_eq!(a.state.project, before);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn clip_fx_slices_take_the_lowest_unused_inserts_in_order() {
+        let (mut a, path) = fixture("ascending-slices");
+        let original = source(&a, 0);
+        assert_eq!(source(&a, 1), original);
+        let row = row(&a.state, original).unwrap();
+        a.state.project.channels[row].mixer_track = 1;
+        // The small test template has placeholder channels. Keep only the original audio's route.
+        for (i, channel) in a.state.project.channels.iter_mut().enumerate() {
+            if i != row { channel.mixer_track = 0; }
+        }
+        open(&mut a, 1).unwrap();
+        open(&mut a, 0).unwrap();
+        assert_eq!(bus(&a.state, source(&a, 1)), Some(2));
+        assert_eq!(bus(&a.state, source(&a, 0)), Some(3));
+        assert_eq!(a.state.project.channels[row].mixer_track, 1);
         std::fs::remove_file(path).unwrap();
     }
 }

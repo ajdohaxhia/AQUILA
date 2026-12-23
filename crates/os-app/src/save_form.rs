@@ -94,7 +94,10 @@ thread_local! {
 
 /// The first `Project_N` (N from 1) that names nothing in `root`, as a folder or as a project file.
 pub fn free_name(root: &Path) -> String {
-    let taken = |n: &str| !root.as_os_str().is_empty() && (root.join(n).exists() || root.join(format!("{n}.lmn")).exists() || root.join(format!("{n}.flp")).exists() || root.join(format!("{n}.{}", crate::project_files::EXT)).exists());
+    let taken = |n: &str| {
+        !root.as_os_str().is_empty() && (root.join(n).exists()
+            || crate::project_files::existing_project_path(&root.join(format!("{n}.{}", crate::project_files::NATIVE_EXTENSION))).is_some() || root.join(format!("{n}.{}", crate::project_files::EXT)).exists())
+    };
     (1u32..).map(|n| format!("Project_{n}")).find(|n| !taken(n)).expect("a free name")
 }
 
@@ -176,9 +179,15 @@ impl SaveForm {
         if self.new_folder { self.root.join(self.name.text.trim()) } else { self.root.clone() }
     }
 
-    /// The project's file: `<folder>/<name>.lmn`.
+    /// The project's file: `<folder>/<name>.mls`.
     pub fn file(&self) -> PathBuf {
+<<<<<<< HEAD
         self.folder().join(format!("{}.{}", self.name.text.trim(), crate::project_files::EXT))
+||||||| 1e1823b5
+        self.folder().join(format!("{}.lmn", self.name.text.trim()))
+=======
+        self.folder().join(format!("{}.{ext}", self.name.text.trim(), ext = crate::project_files::NATIVE_EXTENSION))
+>>>>>>> ml-new
     }
 
     /// Location's text: the folder with a trailing separator (nothing without a root).
@@ -206,8 +215,7 @@ impl SaveForm {
         if self.root.as_os_str().is_empty() {
             return Some("Choose a folder for the project (the folder button).".into());
         }
-        let file = self.file();
-        file.exists().then(|| format!("{} already exists.", file.display()))
+        crate::project_files::existing_project_path(&self.file()).map(|file| format!("{} already exists.", file.display()))
     }
 
     /// Combo `k`'s list: its entries and the chosen one.
@@ -313,6 +321,7 @@ impl App {
             FHit::Folder => self.form_root_pick(),
             FHit::Skip => return (!f.new).then_some(Reply::Button(Answer::No)),
             FHit::Main => return self.save_form_accept(),
+            FHit::Merge(_) => {}
         }
         self.invalidate();
         None
@@ -390,7 +399,7 @@ impl App {
 
     /// Save / Create (spec §7): the folder is made, the form's information (and New project's time settings) go into
     /// the project, the samples it uses are copied to `<folder>/Samples` while Copy is ticked, event 202 names the
-    /// folder (the Data folder choice stays as it was), and the project is saved as `<folder>/<name>.lmn`. The root
+    /// folder (the Data folder choice stays as it was), and the project is saved as `<folder>/<name>.mls`. The root
     /// folder, Copy and Move are kept for the next form.
     fn save_form_save(&mut self, f: SaveForm) {
         prefs::set_text(ROOT_KEY, &f.root.to_string_lossy());
@@ -473,7 +482,7 @@ mod tests {
 
     /// Save on a project never saved (the default, When saving unsaved projects only): the Save as form, named the next
     /// free Project_N in the user's projects folder, Create new project folder ticked, Location the folder it makes.
-    /// Save makes `<root>/Project_1/Project_1.lmn`, copies the samples to its Samples folder, 202 names the folder and
+    /// Save makes `<root>/Project_1/Project_1.mls`, copies the samples to its Samples folder, 202 names the folder and
     /// 167 stays 0; the next form offers Project_2, the remembered root and Copy as left. A saved project's Save as is
     /// the file dialog.
     #[test]
@@ -497,7 +506,7 @@ mod tests {
         click(&mut app, FHit::Main);
         assert!(app.state.dialogs.is_empty(), "saved");
         let folder = root.join("Project_1");
-        let file = folder.join("Project_1.lmn");
+        let file = folder.join("Project_1.mls");
         let copy = folder.join(df::SAMPLES_DIR).join("kick.wav");
         assert_eq!(app.state.path, Some(file.clone()));
         assert!(file.is_file() && copy.is_file());
@@ -558,7 +567,7 @@ mod tests {
         type_text(&mut app, "Song");
         app.dialog_key(&Key::Named(NamedKey::Enter), false, false);
         assert!(app.state.dialogs.is_empty());
-        assert_eq!(app.state.path, Some(root.join("Song.lmn")), "into the root");
+        assert_eq!(app.state.path, Some(root.join("Song.mls")), "into the root");
         let info = &app.state.project.info;
         assert_eq!((info.title.as_deref(), info.author.as_deref(), info.url.as_deref(), info.genre.as_deref()), (Some("My song"), Some("Me"), None, Some("Lo-fi")));
         done(&dir);
@@ -633,7 +642,7 @@ mod tests {
         click(&mut app, FHit::Main);
         assert!(app.state.dialogs.is_empty());
         assert_eq!((app.state.project.ppq, app.state.project.bar()), (192, (3, 2)));
-        let file = dir.join("Projects").join("Project_1").join("Project_1.lmn");
+        let file = dir.join("Projects").join("Project_1").join("Project_1.mls");
         assert_eq!(app.state.path, Some(file.clone()));
         assert!(!app.unsaved());
         done(&dir);

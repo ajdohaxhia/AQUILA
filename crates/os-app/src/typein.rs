@@ -203,6 +203,7 @@ enum Law {
     Channel,
     Main,
     Fader,
+    ConsolePreamp,
 }
 
 fn unit(t: Target) -> Unit {
@@ -211,6 +212,7 @@ fn unit(t: Target) -> Unit {
         Target::Knob(KnobId::MixSep(_)) => Unit::Sep,
         Target::Knob(KnobId::ChanVol(_)) => Unit::Db(Law::Channel),
         Target::Knob(KnobId::MasterVol) => Unit::Db(Law::Main),
+        Target::Knob(KnobId::ConsolePreamp(_) | KnobId::StandardPreamp(_)) => Unit::Db(Law::ConsolePreamp),
         Target::Knob(KnobId::Send(..)) | Target::Fader(_) => Unit::Db(Law::Fader),
         Target::Knob(KnobId::Swing | KnobId::SlotMix(..) | KnobId::Strip(..) | KnobId::Member(..)) | Target::Member(..) => Unit::Percent,
         Target::Knob(KnobId::MasterPitch) => Unit::Hz,
@@ -251,6 +253,7 @@ fn opening_norm(t: Target, remembered: bool) -> bool {
 pub fn caption(s: &State, t: Target) -> String {
     match t {
         Target::SampleTempo(_) => return "Source tempo (BPM, 20-400)".into(),
+<<<<<<< HEAD
         Target::Knob(KnobId::MasterPitch) => "Master pitch (Hz)".into(),
         Target::Tempo => "Tempo (BPM)".into(),
         _ => format!("Value for {}", target_name(s, t)),
@@ -261,6 +264,12 @@ pub fn caption(s: &State, t: Target) -> String {
 /// names the owner of every kind).
 pub fn target_name(s: &State, t: Target) -> String {
     match t {
+||||||| 1e1823b5
+        Target::Knob(KnobId::MasterPitch) => return "Master pitch (Hz)".into(),
+=======
+        Target::Knob(KnobId::MasterPitch) => return "Master pitch (Hz)".into(),
+        Target::Knob(KnobId::Varispeed) => return "Varispeed (0–1 or 220–880 Hz)".into(),
+>>>>>>> ml-new
         Target::Knob(k @ (KnobId::MixPan(m) | KnobId::MixSep(m) | KnobId::SlotMix(m, _))) => {
             let label = if let KnobId::MixSep(_) = k { "Stereo separation".to_string() } else { knob_label(s, k) };
             format!("{} - {label}", crate::mixer::name(s, m))
@@ -292,6 +301,7 @@ fn gain(l: Law, n: f64) -> f64 {
     match l {
         Law::Main => f64::from(os_dsp::level::curve((n / 0.8) as f32)),
         Law::Fader => os_engine::laws::fader_gain(n),
+        Law::ConsolePreamp => 10f64.powf((n - 0.5) * 48.0 / 20.0),
         Law::Channel => os_engine::laws::channel_gain(n),
     }
 }
@@ -317,7 +327,7 @@ pub(crate) fn get(s: &State, t: Target) -> Option<f64> {
         Target::SampleTempo(_) => Some(s.tempo),
         Target::Knob(k) => Some(f64::from(s.knob(k))),
         Target::Fader(m) => Some(crate::mixer::track(s, m)?.volume.unwrap_or(0.8)),
-        Target::Param(key, index) => crate::params::param_value(s, key, index),
+        Target::Param(key, index) => crate::params::edit_value(s, key, index),
         Target::Latency(m, input, _) => crate::mixer::track(s, m).map(|t| f64::from(if input { t.latency_in } else { t.latency_out })),
         Target::RackTrack(r) => s.project.channels.get(r).map(|c| f64::from(c.mixer_track)),
         Target::RackLed(r) => s.project.channels.get(r).map(|c| if c.enabled { 1.0 } else { 0.0 }),
@@ -330,7 +340,7 @@ pub(crate) fn get(s: &State, t: Target) -> Option<f64> {
     }
 }
 
-fn set(s: &mut State, t: Target, v: f64) {
+pub(crate) fn set(s: &mut State, t: Target, v: f64) {
     let locked = match t {
         Target::Fader(track) => crate::mixer::locked(s, track),
         Target::Knob(id) => crate::mixer::locked_knob(s, id),
@@ -349,13 +359,20 @@ fn set(s: &mut State, t: Target, v: f64) {
             if let Some(t) = crate::mixer::track_mut(s, m) {
                 t.volume = Some(v.clamp(0.0, 1.0));
                 s.params.record_edits.push(Target::Fader(m));
-                s.piano.dirty = true;
+                s.mixer.level_edits.insert(m);
             }
         }),
         Target::Param(key, index) => {
-            let before = crate::params::param_value(s, key, index);
+            let before = crate::params::edit_value(s, key, index);
             if crate::params::set_param_value(s, key, index, v) {
+<<<<<<< HEAD
                 crate::control::param_set(s, key, index, before, v);
+||||||| 1e1823b5
+                crate::history::param(s, key, index, before, v);
+=======
+                crate::plugin_modulation::base::set(s,key,index,v);
+                crate::history::param(s, key, index, before, v);
+>>>>>>> ml-new
                 s.params.record_edits.push(t);
             } else {
                 s.message = Some("The plugin did not take the value".into());
@@ -499,6 +516,14 @@ fn strip_suffix_ci<'a>(text: &'a str, suffix: &str) -> &'a str {
     }
 }
 
+fn varispeed_tuning(text: &str) -> Option<u32> {
+    let hz_text = strip_suffix_ci(text, "hz");
+    if hz_text == text { return None; }
+    let (hz, percent) = number(hz_text)?;
+    if percent || !(220.0..=880.0).contains(&hz) { return None; }
+    Some((hz * 1000.0).round() as u32)
+}
+
 /// The knob position (0..1) typed `text` asks for; `None` leaves the value as it is: empty or unreadable text
 /// (spec §4, §5, §8; unreadable = unchanged is the OS choice).
 pub fn parse(t: Target, norm: bool, text: &str) -> Option<f64> {
@@ -591,6 +616,21 @@ pub fn open(s: &mut State, t: Target, mouse: (f32, f32)) {
 
 /// Enter / ✓: set the value from the text and remember the mode (spec §3).
 pub fn accept(s: &mut State, t: Target, norm: bool, typed: &str) {
+    if t == Target::Knob(KnobId::Varispeed) {
+        let value = typed.trim();
+        if strip_suffix_ci(value, "hz") != value {
+            if let Some(tuning) = varispeed_tuning(value) {
+                if s.project.varispeed_tuning_millihz != Some(tuning) {
+                    crate::history::knob(s, KnobId::Varispeed, false);
+                    s.project.set_varispeed_tuning(tuning);
+                    s.piano.dirty = true;
+                }
+            } else {
+                s.message = Some("Enter a reference tuning between 220 and 880 Hz".into());
+            }
+            return;
+        }
+    }
     if mode_button(t).is_some() {
         s.playlist.typein_norm = norm;
     }
@@ -631,6 +671,31 @@ pub fn is_open(s: &State) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn varispeed_hz_entry_round_trips_exact_tuning_and_keeps_old_controls() {
+        let mut app = crate::app::App::new(None);
+        crate::prefs::set_check(&crate::prefs::UNDO_KNOB_TWEAKS, true);
+        let target = Target::Knob(KnobId::Varispeed);
+        accept(&mut app.state, target, true, "432.125 Hz");
+        assert_eq!(app.state.project.varispeed_tuning_millihz, Some(432125));
+        assert!((app.state.project.varispeed_ratio() - 432.125 / 440.0).abs() < 1e-12);
+        let file = os_flp::project::create(&app.state.project).unwrap();
+        let loaded = os_flp::project::load(&file).unwrap();
+        assert_eq!(loaded.varispeed_tuning_millihz, Some(432125));
+        assert_eq!(loaded.varispeed_ratio(), app.state.project.varispeed_ratio());
+        assert!(app.state.knob_text(KnobId::Varispeed).contains("432.125 Hz"));
+        accept(&mut app.state, target, true, "20 Hz");
+        assert_eq!(app.state.project.varispeed_tuning_millihz, Some(432125));
+        accept(&mut app.state, target, true, "0.625");
+        assert_eq!(app.state.project.varispeed_cents, 300);
+        assert_eq!(app.state.project.varispeed_tuning_millihz, None);
+        assert_eq!(crate::history::undo(&mut app.state), Some("Varispeed"));
+        assert_eq!(app.state.project.varispeed_tuning_millihz, Some(432125));
+        assert_eq!(crate::history::redo(&mut app.state), Some("Varispeed"));
+        assert_eq!(app.state.project.varispeed_cents, 300);
+        assert_eq!(app.state.project.varispeed_tuning_millihz, None);
+    }
 
     #[test]
     fn pan_words_and_numbers() {

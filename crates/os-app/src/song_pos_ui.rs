@@ -12,11 +12,105 @@ use crate::app::{App, Drag, State, HINT_RECT};
 #[allow(unused_imports)]
 use crate::song_pos::*;
 
+pub(crate) const JUMP_VISIBILITY: &str = "visible_playlist-playhead-actions";
+
+#[derive(Clone, Copy)]
+pub(crate) enum Jump {
+    SongStart,
+    SongEnd,
+    BarStart,
+    BarEnd,
+    TrackStart,
+    TrackEnd,
+    PreviousClip,
+    NextClip,
+    PreviousMarker,
+    NextMarker,
+}
+
+pub(crate) const JUMPS: &[(&str, &str, Jump)] = &[
+    ("playhead.song-start", "Playhead / Song start", Jump::SongStart),
+    ("playhead.song-end", "Playhead / Song end", Jump::SongEnd),
+    ("playhead.bar-start", "Playhead / Current bar start", Jump::BarStart),
+    ("playhead.bar-end", "Playhead / Current bar end", Jump::BarEnd),
+    ("playhead.track-start", "Playhead / Selected track start", Jump::TrackStart),
+    ("playhead.track-end", "Playhead / Selected track end", Jump::TrackEnd),
+    ("playhead.previous-clip-edge", "Playhead / Previous clip edge on selected track", Jump::PreviousClip),
+    ("playhead.next-clip-edge", "Playhead / Next clip edge on selected track", Jump::NextClip),
+    ("playhead.previous-marker", "Playhead / Previous Playlist marker", Jump::PreviousMarker),
+    ("playhead.next-marker", "Playhead / Next Playlist marker", Jump::NextMarker),
+];
+
+fn song_end(s: &State) -> Option<u32> {
+    crate::playlist::clips(s).iter().map(|c| c.end()).max().filter(|&end| end > 0)
+}
+
+fn jump_target(s: &State, action: Jump, tick: u32) -> Option<u32> {
+    use crate::playlist as pl;
+    let edges = || pl::clips(s).iter()
+        .filter(|clip| clip.track == s.playlist.track)
+        .flat_map(|clip| [clip.position, clip.end()]);
+    match action {
+        Jump::SongStart => Some(pl::start_marker(s).unwrap_or(0)),
+        Jump::SongEnd => song_end(s),
+        Jump::TrackStart => edges().min(),
+        Jump::TrackEnd => edges().max(),
+        Jump::PreviousClip => edges().filter(|&edge| edge < tick).max(),
+        Jump::NextClip => edges().filter(|&edge| edge > tick).min(),
+        Jump::BarStart | Jump::BarEnd => {
+            let meters = s.project.marker_bars(pl::markers(s));
+            let index = meters.partition_point(|&(start, _, _)| start <= tick).saturating_sub(1);
+            let &(start, bar, _) = meters.get(index)?;
+            let bar_start = tick - (tick - start) % bar;
+            Some(if matches!(action, Jump::BarStart) {
+                bar_start
+            } else {
+                bar_start.saturating_add(bar).min(meters.get(index + 1).map_or(u32::MAX, |m| m.0))
+            })
+        }
+        Jump::PreviousMarker | Jump::NextMarker => {
+            let tempo = s.project.tempo_map(s.tempo);
+            let positions = pl::markers(s).iter().map(|m| m.song_tick(&tempo));
+            if matches!(action, Jump::PreviousMarker) {
+                positions.filter(|&position| position < tick).max()
+            } else {
+                positions.filter(|&position| position > tick).min()
+            }
+        }
+    }
+}
+
+pub(crate) fn jump_action(app: &mut App, id: &str) -> bool {
+    let Some(&(_, _, action)) = JUMPS.iter().find(|&&(key, _, _)| key == id) else {
+        return false;
+    };
+    let rec = &app.state.rec;
+    if rec.recording() || rec.audio || rec.count.is_some() || rec.waiting {
+        app.state.message = Some("Stop recording before jumping the playhead.".into());
+        app.invalidate();
+        return true;
+    }
+    let tick = if app.transport.song() && app.transport.playing() {
+        app.transport.tick().max(0.0) as u32
+    } else {
+        app.state.playlist.pos
+    };
+    if let Some(target) = jump_target(&app.state, action, tick) {
+        if app.state.song_mode && song_end(&app.state).is_some() {
+            app.set_song_pos(target, true);
+        } else {
+            app.state.playlist.pos = target;
+            app.invalidate();
+        }
+    }
+    true
+}
+
 /// The range in ticks: the song's length (the end of the last clip) in SONG mode, `None` while the playlist is empty
 /// (the slider is disabled); the current pattern's length in PAT mode (§2).
 pub fn range(s: &State) -> Option<u32> {
     if s.song_mode {
-        crate::playlist::clips(s).iter().map(|c| c.end()).max().filter(|&e| e > 0)
+        song_end(s)
     } else {
         Some(crate::piano::pattern_length(s, s.pattern).max(1))
     }

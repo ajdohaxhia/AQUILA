@@ -215,15 +215,15 @@ PS-3100-inspired polyphonic synth with resonators for unusual vintage chords and
 Shortcircuit XT | Samplers | MIT
 Multisample instrument with zones, groups, modulation and effects for building playable sample patches.
   Official source: https://github.com/surge-synthesizer/shortcircuit-xt/releases
-  windows-x86_64 | 2026-11-11 beta | 10,259,078 bytes
-    https://github.com/surge-synthesizer/shortcircuit-xt/releases/download/Nightly/shortcircuit-xt-win64-2026-11-11-d023100.exe
-    SHA-256 cef80e08057bfdadbadf93849a21c4dd03f52ab6010df9663e1a18e017e76f40
-  macos-universal | 2026-11-11 beta | 75,304,575 bytes
-    https://github.com/surge-synthesizer/shortcircuit-xt/releases/download/Nightly/shortcircuit-xt-macOS-2026-11-11-d023100.dmg
-    SHA-256 92ba0d4e93dde1b117b6496da228b58920a7b9cf13e195d97edfa96396630fc7
-  linux-x86_64 | 2026-11-11 beta | 40,172,659 bytes
-    https://github.com/surge-synthesizer/shortcircuit-xt/releases/download/Nightly/shortcircuit-xt-linux-2026-11-11-d023100.zip
-    SHA-256 26471960c84f8b67283c526648034f200b371943ea8a39ccc384b3d2c330cd7b
+  windows-x86_64 | 2026-11-29-81641dae beta | 11,215,745 bytes
+    https://github.com/surge-synthesizer/shortcircuit-xt/releases/download/Nightly/shortcircuit-xt-win64-2026-11-29-81641dae.exe
+    SHA-256 cb9b037766bec7dbcc4da35825a38455c1f42e57a5c718dcfb7af9b62cecda18
+  macos-universal | 2026-11-29-81641dae beta | 76,654,950 bytes
+    https://github.com/surge-synthesizer/shortcircuit-xt/releases/download/Nightly/shortcircuit-xt-macOS-2026-11-29-81641dae.dmg
+    SHA-256 8973ef5802059e466b8107624aeb020872a43310e77959ca9024a8072c6650fb
+  linux-x86_64 | 2026-11-29-81641dae beta | 41,016,470 bytes
+    https://github.com/surge-synthesizer/shortcircuit-xt/releases/download/Nightly/shortcircuit-xt-linux-2026-11-29-81641dae.zip
+    SHA-256 2b2ff1cc316288d28be71a449fb3eb24c9ac0791c54461bfa6a39cadea3db464
 
 Valhalla Freq Echo | Delay | Freeware
 Frequency shifting and feedback delay for dub echoes, pitch spirals and psychedelic effects.
@@ -615,12 +615,12 @@ Collection of mixing and sound design effects, including dynamics, EQ, clipping 
 Blue Cat Freeware Plug-ins Pack II | Plugin suites | Freeware
 Collection with an amp simulator, modulation, EQ, gain tools, a spectrum analyzer and a network receiver.
   Official source: https://www.bluecataudio.com/Products/Bundle_FreewarePack/
-  windows-x86_64 | Freeware Pack II | 244,328,208 bytes
+  windows-x86_64 | Freeware Pack II | 244,325,992 bytes
     https://www.bluecataudiofiles.com/Vault/Products/BlueCatFreewarePackVST3-x64Setup.exe
-    SHA-256 3ffe38ae1f645a0d54c02a64b4a4d9de7da272690b23fa1bf2970aedbb5a4c23
-  macos-universal | Freeware Pack II | 310,261,308 bytes
+    SHA-256 23f3740711c4b3c5c5dc547b31a982dd4d6aa388e6da266f18620409e43e57ba
+  macos-universal | Freeware Pack II | 310,310,530 bytes
     https://www.bluecataudio.com/Vault/Products/Bundle_FreewarePack/BlueCatFreewarePackVST3.dmg
-    SHA-256 59e3f4f64782fd38dc50c6ddc07971e6d5bb74eaf23c531bb26b6477b3366b8b
+    SHA-256 901d8105efdb5b4b83ecc36f2b869a359e2f1f58b77fb2034de2b9356e998ddc
 
 LSP Plugins | Plugin suites | LGPL-3.0
 Linux mixing and mastering suite with EQ, dynamics, convolution, analyzers and routing tools.
@@ -938,12 +938,12 @@ DELAY
     windows-x86_64: original release; 0.6 MB; automatic portable install
       https://www.airwindows.com/wp-content/uploads/2021/08/TapeDelay2.zip
       SHA256 4fccf86d3c4ef42a6b83225099fb252dfa9fac55cb60a7bbda955bb31a184989
-    macos-universal: 2026-10-31 snapshot; 13.5 MB; download and open
+    macos-universal: 2026-11-29 snapshot; 13.5 MB; download and open
       https://www.airwindows.com/wp-content/uploads/SignedMacVSTs.dmg
-      SHA256 1a95dc2a45bddc9e62dc8875a9fc21b45b152a2a93bfda78b53a9dbfd6d7dc66
-    linux-x86_64: 2026-10-31 snapshot; 15.3 MB; download and open
+      SHA256 c53b18572b2e10703d1a445e522ad77508786de9634835b3fcb3b2b778664c6f
+    linux-x86_64: 2026-11-29 snapshot; 15.4 MB; download and open
       https://www.airwindows.com/wp-content/uploads/LinuxVSTs.zip
-      SHA256 0f8fe901e4a5756254495afdd93e7b638a62210a75b8751e55ce7cb7a21a8909
+      SHA256 04d08a90369b4fd859521a26895d7e2bcac1f4b07224e68ad2b5755b61f8ed91
 15. Airwindows PurestEcho - Four-tap echo without feedback.
     Source license: MIT
     Source: https://github.com/airwindows/airwindows
@@ -952,12 +952,12 @@ DELAY
     windows-x86_64: original release; 0.3 MB; automatic portable install
       https://www.airwindows.com/wp-content/uploads/2017/06/PurestEcho.zip
       SHA256 1e30373810fc23f99c9c52848749035b77935c145881c312952504fb754d5c25
-    macos-universal: 2026-10-31 snapshot; 13.5 MB; download and open
+    macos-universal: 2026-11-29 snapshot; 13.5 MB; download and open
       https://www.airwindows.com/wp-content/uploads/SignedMacVSTs.dmg
-      SHA256 1a95dc2a45bddc9e62dc8875a9fc21b45b152a2a93bfda78b53a9dbfd6d7dc66
-    linux-x86_64: 2026-10-31 snapshot; 15.3 MB; download and open
+      SHA256 c53b18572b2e10703d1a445e522ad77508786de9634835b3fcb3b2b778664c6f
+    linux-x86_64: 2026-11-29 snapshot; 15.4 MB; download and open
       https://www.airwindows.com/wp-content/uploads/LinuxVSTs.zip
-      SHA256 0f8fe901e4a5756254495afdd93e7b638a62210a75b8751e55ce7cb7a21a8909
+      SHA256 04d08a90369b4fd859521a26895d7e2bcac1f4b07224e68ad2b5755b61f8ed91
 
 EQ AND FILTERS
 --------------
@@ -1108,12 +1108,12 @@ DYNAMICS
     windows-x86_64: original release; 0.6 MB; automatic portable install
       https://www.airwindows.com/wp-content/uploads/2021/12/Pressure5.zip
       SHA256 e72299ed0d43dd66313010014bb625b9efe06486ab91646dd1504a77e9d66223
-    macos-universal: 2026-10-31 snapshot; 13.5 MB; download and open
+    macos-universal: 2026-11-29 snapshot; 13.5 MB; download and open
       https://www.airwindows.com/wp-content/uploads/SignedMacVSTs.dmg
-      SHA256 1a95dc2a45bddc9e62dc8875a9fc21b45b152a2a93bfda78b53a9dbfd6d7dc66
-    linux-x86_64: 2026-10-31 snapshot; 15.3 MB; download and open
+      SHA256 c53b18572b2e10703d1a445e522ad77508786de9634835b3fcb3b2b778664c6f
+    linux-x86_64: 2026-11-29 snapshot; 15.4 MB; download and open
       https://www.airwindows.com/wp-content/uploads/LinuxVSTs.zip
-      SHA256 0f8fe901e4a5756254495afdd93e7b638a62210a75b8751e55ce7cb7a21a8909
+      SHA256 04d08a90369b4fd859521a26895d7e2bcac1f4b07224e68ad2b5755b61f8ed91
 
 MASTERING
 ---------
@@ -1168,12 +1168,12 @@ MASTERING
     windows-x86_64: original release; 0.6 MB; automatic portable install
       https://www.airwindows.com/wp-content/uploads/2021/10/ClipOnly2.zip
       SHA256 47d51c53a9cec1e9e86add58fb4c4a9f8fc3983bf326c9566ec88346232eec6e
-    macos-universal: 2026-10-31 snapshot; 13.5 MB; download and open
+    macos-universal: 2026-11-29 snapshot; 13.5 MB; download and open
       https://www.airwindows.com/wp-content/uploads/SignedMacVSTs.dmg
-      SHA256 1a95dc2a45bddc9e62dc8875a9fc21b45b152a2a93bfda78b53a9dbfd6d7dc66
-    linux-x86_64: 2026-10-31 snapshot; 15.3 MB; download and open
+      SHA256 c53b18572b2e10703d1a445e522ad77508786de9634835b3fcb3b2b778664c6f
+    linux-x86_64: 2026-11-29 snapshot; 15.4 MB; download and open
       https://www.airwindows.com/wp-content/uploads/LinuxVSTs.zip
-      SHA256 0f8fe901e4a5756254495afdd93e7b638a62210a75b8751e55ce7cb7a21a8909
+      SHA256 04d08a90369b4fd859521a26895d7e2bcac1f4b07224e68ad2b5755b61f8ed91
 30. Airwindows ADClip8 - Loudness-oriented clipping.
     Source license: MIT
     Source: https://github.com/airwindows/airwindows
@@ -1182,12 +1182,12 @@ MASTERING
     windows-x86_64: original release; 0.5 MB; automatic portable install
       https://www.airwindows.com/wp-content/uploads/2024/02/ADClip8.zip
       SHA256 2c5b4b373a9372373c17b9fae56e7547199dddeca04cd9f1677871d0cda3c905
-    macos-universal: 2026-10-31 snapshot; 13.5 MB; download and open
+    macos-universal: 2026-11-29 snapshot; 13.5 MB; download and open
       https://www.airwindows.com/wp-content/uploads/SignedMacVSTs.dmg
-      SHA256 1a95dc2a45bddc9e62dc8875a9fc21b45b152a2a93bfda78b53a9dbfd6d7dc66
-    linux-x86_64: 2026-10-31 snapshot; 15.3 MB; download and open
+      SHA256 c53b18572b2e10703d1a445e522ad77508786de9634835b3fcb3b2b778664c6f
+    linux-x86_64: 2026-11-29 snapshot; 15.4 MB; download and open
       https://www.airwindows.com/wp-content/uploads/LinuxVSTs.zip
-      SHA256 0f8fe901e4a5756254495afdd93e7b638a62210a75b8751e55ce7cb7a21a8909
+      SHA256 04d08a90369b4fd859521a26895d7e2bcac1f4b07224e68ad2b5755b61f8ed91
 
 SATURATION AND DISTORTION
 -------------------------
@@ -1255,12 +1255,12 @@ SATURATION AND DISTORTION
     windows-x86_64: original release; 0.6 MB; automatic portable install
       https://www.airwindows.com/wp-content/uploads/2024/09/ToTape8.zip
       SHA256 97f31c2759a526dc732181e80e5d8aff7aed5da8d2514e7c96dfe9d9223f6d4e
-    macos-universal: 2026-10-31 snapshot; 13.5 MB; download and open
+    macos-universal: 2026-11-29 snapshot; 13.5 MB; download and open
       https://www.airwindows.com/wp-content/uploads/SignedMacVSTs.dmg
-      SHA256 1a95dc2a45bddc9e62dc8875a9fc21b45b152a2a93bfda78b53a9dbfd6d7dc66
-    linux-x86_64: 2026-10-31 snapshot; 15.3 MB; download and open
+      SHA256 c53b18572b2e10703d1a445e522ad77508786de9634835b3fcb3b2b778664c6f
+    linux-x86_64: 2026-11-29 snapshot; 15.4 MB; download and open
       https://www.airwindows.com/wp-content/uploads/LinuxVSTs.zip
-      SHA256 0f8fe901e4a5756254495afdd93e7b638a62210a75b8751e55ce7cb7a21a8909
+      SHA256 04d08a90369b4fd859521a26895d7e2bcac1f4b07224e68ad2b5755b61f8ed91
 
 MODULATION
 ----------
@@ -1286,12 +1286,12 @@ MODULATION
     windows-x86_64: original release; 0.3 MB; automatic portable install
       https://www.airwindows.com/wp-content/uploads/2017/09/ChorusEnsemble.zip
       SHA256 11ed4e43037061046d1240901eb6487056dc9f422c4bf6d19f4128199f39588e
-    macos-universal: 2026-10-31 snapshot; 13.5 MB; download and open
+    macos-universal: 2026-11-29 snapshot; 13.5 MB; download and open
       https://www.airwindows.com/wp-content/uploads/SignedMacVSTs.dmg
-      SHA256 1a95dc2a45bddc9e62dc8875a9fc21b45b152a2a93bfda78b53a9dbfd6d7dc66
-    linux-x86_64: 2026-10-31 snapshot; 15.3 MB; download and open
+      SHA256 c53b18572b2e10703d1a445e522ad77508786de9634835b3fcb3b2b778664c6f
+    linux-x86_64: 2026-11-29 snapshot; 15.4 MB; download and open
       https://www.airwindows.com/wp-content/uploads/LinuxVSTs.zip
-      SHA256 0f8fe901e4a5756254495afdd93e7b638a62210a75b8751e55ce7cb7a21a8909
+      SHA256 04d08a90369b4fd859521a26895d7e2bcac1f4b07224e68ad2b5755b61f8ed91
 38. Airwindows Vibrato - Pitch modulation and unusual FM textures.
     Source license: MIT
     Source: https://github.com/airwindows/airwindows
@@ -1300,12 +1300,12 @@ MODULATION
     windows-x86_64: original release; 0.3 MB; automatic portable install
       https://www.airwindows.com/wp-content/uploads/2019/08/Vibrato.zip
       SHA256 2d082c9ea8faff1c2d628097135accbf8e329f4ff6ea64057967696ad3dbda00
-    macos-universal: 2026-10-31 snapshot; 13.5 MB; download and open
+    macos-universal: 2026-11-29 snapshot; 13.5 MB; download and open
       https://www.airwindows.com/wp-content/uploads/SignedMacVSTs.dmg
-      SHA256 1a95dc2a45bddc9e62dc8875a9fc21b45b152a2a93bfda78b53a9dbfd6d7dc66
-    linux-x86_64: 2026-10-31 snapshot; 15.3 MB; download and open
+      SHA256 c53b18572b2e10703d1a445e522ad77508786de9634835b3fcb3b2b778664c6f
+    linux-x86_64: 2026-11-29 snapshot; 15.4 MB; download and open
       https://www.airwindows.com/wp-content/uploads/LinuxVSTs.zip
-      SHA256 0f8fe901e4a5756254495afdd93e7b638a62210a75b8751e55ce7cb7a21a8909
+      SHA256 04d08a90369b4fd859521a26895d7e2bcac1f4b07224e68ad2b5755b61f8ed91
 39. Airwindows Flutter2 - Tape-speed fluctuation and doubling.
     Source license: MIT
     Source: https://github.com/airwindows/airwindows
@@ -1314,12 +1314,12 @@ MODULATION
     windows-x86_64: original release; 0.5 MB; automatic portable install
       https://www.airwindows.com/wp-content/uploads/2024/07/Flutter2.zip
       SHA256 f93c5aa5d9f651465e051e7714db7d857cf64c6567fb984a256d248d29e48242
-    macos-universal: 2026-10-31 snapshot; 13.5 MB; download and open
+    macos-universal: 2026-11-29 snapshot; 13.5 MB; download and open
       https://www.airwindows.com/wp-content/uploads/SignedMacVSTs.dmg
-      SHA256 1a95dc2a45bddc9e62dc8875a9fc21b45b152a2a93bfda78b53a9dbfd6d7dc66
-    linux-x86_64: 2026-10-31 snapshot; 15.3 MB; download and open
+      SHA256 c53b18572b2e10703d1a445e522ad77508786de9634835b3fcb3b2b778664c6f
+    linux-x86_64: 2026-11-29 snapshot; 15.4 MB; download and open
       https://www.airwindows.com/wp-content/uploads/LinuxVSTs.zip
-      SHA256 0f8fe901e4a5756254495afdd93e7b638a62210a75b8751e55ce7cb7a21a8909
+      SHA256 04d08a90369b4fd859521a26895d7e2bcac1f4b07224e68ad2b5755b61f8ed91
 40. DISTRHO PingPongPan - Automatic left/right panning.
     Source license: LGPL-3.0
     Source: https://github.com/DISTRHO/DPF-Plugins
@@ -1405,12 +1405,12 @@ STEREO AND ROUTING
     windows-x86_64: original release; 0.3 MB; automatic portable install
       https://www.airwindows.com/wp-content/uploads/2018/05/Wider.zip
       SHA256 2b2910bb60c052d2c08f3c487462909ff0436830d8ed58cc754416a28208e508
-    macos-universal: 2026-10-31 snapshot; 13.5 MB; download and open
+    macos-universal: 2026-11-29 snapshot; 13.5 MB; download and open
       https://www.airwindows.com/wp-content/uploads/SignedMacVSTs.dmg
-      SHA256 1a95dc2a45bddc9e62dc8875a9fc21b45b152a2a93bfda78b53a9dbfd6d7dc66
-    linux-x86_64: 2026-10-31 snapshot; 15.3 MB; download and open
+      SHA256 c53b18572b2e10703d1a445e522ad77508786de9634835b3fcb3b2b778664c6f
+    linux-x86_64: 2026-11-29 snapshot; 15.4 MB; download and open
       https://www.airwindows.com/wp-content/uploads/LinuxVSTs.zip
-      SHA256 0f8fe901e4a5756254495afdd93e7b638a62210a75b8751e55ce7cb7a21a8909
+      SHA256 04d08a90369b4fd859521a26895d7e2bcac1f4b07224e68ad2b5755b61f8ed91
 
 ANALYSIS AND METERS
 -------------------
@@ -1988,27 +1988,27 @@ Airwindows Consolidated - A browsable collection of Airwindows effects.
     License: MIT / GPL-3.0 dependencies; https://github.com/baconpaul/airwin2rack#A-note-on-licensing
     Free / open source. Includes MIT code and GPL dependencies. Download the official DAW package, install VST3 or CLAP, then Scan Plugins.
     Preview: https://raw.githubusercontent.com/baconpaul/airwin2rack/main/doc/daw.png
-    macos-universal: 2026-10-31 d013e10; 49451070 bytes
-      https://github.com/baconpaul/airwin2rack/releases/download/DAWPlugin/airwindows-consolidated-macOS-2026-10-31-d013e10.dmg
-      SHA256 067106f1311f60ab6dc20d8cc92bbf9919de0136f299cccf0e53924223ec23eb
-    linux-x86_64: 2026-10-31 d013e10; 32669532 bytes
-      https://github.com/baconpaul/airwin2rack/releases/download/DAWPlugin/AirwindowsConsolidated-2026-10-31-d013e10-Linux.zip
-      SHA256 98f9f37788a14cfff97dad73332e7f7621e29bd2685b4ef5f0671273a1253ef4
-    windows-x86_64: 2026-10-31 d013e10; 13580769 bytes
-      https://github.com/baconpaul/airwin2rack/releases/download/DAWPlugin/AirwindowsConsolidated-2026-10-31-d013e10-Windows.zip
-      SHA256 a21a0df8b0e47a96b4932fed3c05490c3f208fad84eb2fc73f4ca570dd34f292
+    macos-universal: 2026-11-28-317df39; 49672883 bytes
+      https://github.com/baconpaul/airwin2rack/releases/download/DAWPlugin/airwindows-consolidated-macOS-2026-11-28-317df39.dmg
+      SHA256 5b8ac7bc3e5508f5705ec243e3e50549a0dfbcf4f046ffe60d765f604c52ab8e
+    linux-x86_64: 2026-11-28-317df39; 33143401 bytes
+      https://github.com/baconpaul/airwin2rack/releases/download/DAWPlugin/AirwindowsConsolidated-2026-11-28-317df39-Linux.zip
+      SHA256 a8571d0fea8f993dc5647c99120cf86486c4bc3d94517902840a0c37b3817822
+    windows-x86_64: 2026-11-28-317df39; 13620984 bytes
+      https://github.com/baconpaul/airwin2rack/releases/download/DAWPlugin/AirwindowsConsolidated-2026-11-28-317df39-Windows.zip
+      SHA256 24f0e63857a18613f55057614daeb9d8fd4d8620261c6a90e6ee065703a7deca
 Full Bucket FB3 - Kawai K3/K3m-inspired hybrid synthesizer.
     Combines digital waveforms and additive waveform creation with analogue-style filtering for vintage hybrid pads, basses and leads.
     Source: https://www.fullbucket.de/music/fb3.html
     License: Freeware; https://www.fullbucket.de/music/fb3.html
     Free; no account or serial required. Downloaded directly from Full Bucket. See the included license; redistribution requires author permission. Install the 64-bit plugin, then Scan Plugins.
     Preview: https://www.fullbucket.de/music/images/fb3.jpg
-    windows-x86_64: 1.1.1; 13700089 bytes
+    windows-x86_64: 1.1.1; 13699750 bytes
       https://www.fullbucket.de/music/dl.php?file=fb3_1_1_1_winvst
-      SHA256 f0019b5e1e2e3d2301ab30eac411a0965d68da5fd6954de0559e78d69013e571
-    macos-universal: 1.1.1; 14812790 bytes
+      SHA256 7b20bada24ac5322cb93604c8876b9828780c26bd021d5ded38296a5f4a52fb2
+    macos-universal: 1.1.1; 14813089 bytes
       https://www.fullbucket.de/music/dl.php?file=fb3_1_1_1_mac
-      SHA256 5f9467376c1b98926fcab05d9c02217941daf9d1376a8e6d17c8243c6f073e7a
+      SHA256 ad0f03530147eda1a97207695d4acc431ffddd9cdcb93c6a435caa86a98b9dbb
 Full Bucket FB-02 - Yamaha FB-01-inspired FM synthesizer.
     Explore four-operator FM sounds inspired by the Yamaha FB-01, including digital basses, electric keys, bells and compact multitimbral arrangements.
     Source: https://www.fullbucket.de/music/fb02.html

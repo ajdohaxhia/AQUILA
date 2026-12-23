@@ -3,6 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Semantic tools: shared app commands, validated project edits, no screen automation or shell access.
+pub(crate) mod studio;
 use crate::{
     app::{Action, App, Win},
     dialog::Body,
@@ -143,7 +144,7 @@ fn blocked(a: &Action) -> bool {
             | Action::BrowserSplitter
             | Action::BrowserRow(_)
             | Action::PlRuler
-            | Action::PlMarkers
+            | Action::PlMarkers | Action::PlRegions
             | Action::PlHeader(_)
             | Action::RackGraphArea
             | Action::Scrollbar(_)
@@ -185,7 +186,9 @@ pub fn tools() -> Vec<Value> {
  ("lemon_scroll","Scroll an app view to a logical position; view: mixer, playlist_x, playlist_y, rack, piano_x, piano_y.",json!({"view":s,"position":n}),vec!["view","position"]),
  ("lemon_automation","Create an automation clip for a host target ID, or replace its points. op create needs target,name,value. op points needs channel (channel index), points array of {beat,value}; positions>=0, values0..1. Existing DAW undo is retained.",json!({"op":s,"target":i,"name":s,"value":n,"channel":i,"points":{"type":"array","maxItems":4096,"items":{"type":"object","properties":{"beat":n,"value":n},"required":["beat","value"],"additionalProperties":false}}}),vec!["op"]),
  ];
-    entries.into_iter().map(|(name,description,properties,required)|json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false}})).collect()
+    let mut tools: Vec<Value> = entries.into_iter().map(|(name,description,properties,required)|json!({"name":name,"description":description,"inputSchema":{"type":"object","properties":properties,"required":required,"additionalProperties":false}})).collect();
+    if studio::visible() { tools.extend(studio::tools()); }
+    tools
 }
 fn state(app: &App) -> Value {
     let s = &app.state;
@@ -199,10 +202,10 @@ fn state(app: &App) -> Value {
 }
 pub fn call(app: &mut App, name: &str, a: &Value) -> Result<Value> {
     let result = execute(app, name, a, false);
-    let read = matches!(name, "lemon_state" | "lemon_controls")
+    let read = studio::read_only(name, a) || matches!(name, "lemon_state" | "lemon_controls")
         || matches!(name, "lemon_parameter" | "lemon_clips" | "lemon_notes") && a["op"] == "read"
         || name == "lemon_plugins" && a["op"] == "list";
-    if !read && result.is_ok() && (name != MIX_LENS_TOOL || a["op"] == "present") {
+    if !read && name != "lemon_measure" && result.is_ok() && (name != MIX_LENS_TOOL || a["op"] == "present") {
         if let Some(r) = app.ai_runtime.as_mut() {
             r.controls.clear();
             r.await_paint = true;
@@ -218,7 +221,7 @@ pub fn call(app: &mut App, name: &str, a: &Value) -> Result<Value> {
 /// Local voice uses the same semantic validators without enabling the network MCP server.
 pub fn voice_tools() -> Vec<Value> {
     let mut tools: Vec<_> = tools().into_iter().filter(|t| !matches!(t["name"].as_str(),
-        Some("lemon_controls" | "lemon_action" | "lemon_value" | MIX_LENS_TOOL))).collect();
+        Some("lemon_controls" | "lemon_action" | "lemon_value" | MIX_LENS_TOOL | "lemon_plugin_target" | "lemon_edit_batch" | "lemon_measure" | "lemon_signal_flow"))).collect();
     tools.push(json!({"name":"lemon_instrument","description":"Load a named installed instrument into a NEW channel (mode load), or open the unique existing instance (mode open; creates it if absent). Resolves built-in and third-party names from the installed catalog. Returns the actual row. The following route command can use row=last.","inputSchema":{"type":"object","properties":{"name":{"type":"string"},"mode":{"enum":["load","open"]}},"required":["name","mode"],"additionalProperties":false}}));
     tools.push(json!({"name":"lemon_effect","description":"Load or open a named installed built-in or third-party effect on a mixer track. Open reuses a unique existing instance, otherwise uses an empty insert. Never replaces an occupied insert.","inputSchema":{"type":"object","properties":{"name":{"type":"string"},"track":{"type":"integer","minimum":0},"mode":{"enum":["load","open"]}},"required":["name","track","mode"],"additionalProperties":false}}));
     tools.push(json!({"name":"lemon_eq","description":"Open the existing dedicated parametric EQ on the specified mixer track, creating its built-in instance only if absent. Does not overwrite any insert slots.","inputSchema":{"type":"object","properties":{"track":{"type":"integer","minimum":0}},"required":["track"],"additionalProperties":false}}));
@@ -308,6 +311,9 @@ pub fn call_voice(app: &mut App, name: &str, args: &Value) -> Result<Value> {
                 if existing.len()!=1 {return Err("Several matching effects are on this track. Specify a slot.".into());}
                 existing[0]
             } else {
+                if crate::plugins::legacy_only_effect(&app.plugins.effects[matches[0]].desc) {
+                    return Err("This effect is available only in saved projects".into());
+                }
                 let slot=(0..crate::mixer::user_slot_capacity(&app.state,t)).map(|i|crate::mixer::visible_user_slot(&app.state,t,i)).find(|&slot|crate::mixer::track(&app.state,t).unwrap().slots[slot as usize].is_none()).ok_or("There is no empty effect slot.")?;
                 crate::mixer::run(app,crate::mixer::MCmd::AddEffect(slot,matches[0]));
                 slot
@@ -338,7 +344,7 @@ fn execute(app: &mut App, name: &str, a: &Value, local: bool) -> Result<Value> {
     if !local && app.ai_runtime.is_none() {
         return Err("AI control is off".into());
     }
-    let read = matches!(name, "lemon_state" | "lemon_controls")
+    let read = studio::read_only(name, a) || matches!(name, "lemon_state" | "lemon_controls")
         || matches!(name, "lemon_parameter" | "lemon_clips" | "lemon_notes") && a["op"] == "read"
         || name == "lemon_plugins" && a["op"] == "list"
         || name == MIX_LENS_TOOL && a["op"] == "status";
@@ -360,8 +366,10 @@ fn execute(app: &mut App, name: &str, a: &Value, local: bool) -> Result<Value> {
     if !read && app.project_loading().is_some() {
         return Err("Wait for project loading to finish".into());
     }
+    if !read && app.mix_assistant.busy() {return Err("Wait for mix analysis to finish before editing.".into());}
     match name {
         MIX_LENS_TOOL if !local => return mix_lens_command(app, a),
+        "lemon_plugin_target" | "lemon_edit_batch" | "lemon_measure" | "lemon_signal_flow" => return studio::call(app,name,a),
         "lemon_state" => return Ok(state(app)),
         "lemon_controls" => {
             if app.ai_runtime.as_ref().unwrap().await_paint {
@@ -741,7 +749,7 @@ fn execute(app: &mut App, name: &str, a: &Value, local: bool) -> Result<Value> {
             match op {
                 "list" => {
                     return Ok(
-                        json!({"instruments":app.plugins.available.iter().enumerate().map(|(i,p)|json!({"index":i,"name":p.desc.name})).collect::<Vec<_>>(),"effects":app.plugins.effects.iter().enumerate().map(|(i,p)|json!({"index":i,"name":p.desc.name})).collect::<Vec<_>>()}),
+                        json!({"instruments":app.plugins.available.iter().enumerate().map(|(i,p)|json!({"index":i,"name":p.desc.name})).collect::<Vec<_>>(),"effects":app.plugins.effects.iter().enumerate().filter(|(_,p)|!crate::plugins::legacy_only_effect(&p.desc)).map(|(i,p)|json!({"index":i,"name":p.desc.name})).collect::<Vec<_>>()}),
                     )
                 }
                 "add_instrument" => {
@@ -756,6 +764,9 @@ fn execute(app: &mut App, name: &str, a: &Value, local: bool) -> Result<Value> {
                 }
                 "add_effect" => {
                     let i = index(a, "index", app.plugins.effects.len())?;
+                    if crate::plugins::legacy_only_effect(&app.plugins.effects[i].desc) {
+                        return Err("This effect is available only in saved projects".into());
+                    }
                     let t = track(app, a, "track")?;
                     let k = uint(a, "slot", 63)?;
                     if k == 0 {

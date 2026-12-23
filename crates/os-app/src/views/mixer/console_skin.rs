@@ -99,7 +99,7 @@ pub(super) fn fader(ui: &mut Ui, x: f32, y: f32, selected: bool, hover: bool) {
         Finish::Theme => themed::fader(ui, x, y, selected, hover),
     }
 }
-pub(super) fn vu(ui: &mut Ui, r: Rect, levels: [f32; 2], clipped: bool, selected: bool) {
+pub(super) fn vu(ui: &mut Ui, r: Rect, levels: [f32; 2], clipped: bool, selected: bool, polished: bool) {
     if ui.mixer_skin.uses(crate::mixer_skin::Part::Meter) {
         let t = ui.mixer_skin.palette(ui.t);
         return crate::mixer_skin::meter(
@@ -112,13 +112,51 @@ pub(super) fn vu(ui: &mut Ui, r: Rect, levels: [f32; 2], clipped: bool, selected
         );
     }
     match ui.mixer_finish {
+        _ if polished => clean::vu(ui, r, levels, clipped, selected, true),
         Finish::Original => original::vu(ui, r, levels, clipped, selected),
-        Finish::CleanModern => clean::vu(ui, r, levels, clipped, selected),
+        Finish::CleanModern => clean::vu(ui, r, levels, clipped, selected, false),
         Finish::Analog => analog::vu(ui, r, levels, clipped, selected),
+        Finish::Theme if ui.t.style.graphite => clean::vu(ui, r, levels, clipped, selected, false),
         Finish::Theme => themed::vu(ui, r, levels, clipped, selected),
     }
 }
-painter!(separator(r: Rect) -> ());
+
+pub(super) fn peak(ui: &mut Ui, r: Rect, db: [f32; 2], clipped: bool, selected: bool, polished: bool) {
+    if !ui.c.visible(r.outset(6.)) { return; }
+    if ui.mixer_skin.uses(crate::mixer_skin::Part::Meter) {
+        let t = ui.mixer_skin.palette(ui.t);
+        let levels = db.map(|value| ((value + 60.) / 60.).clamp(0., 1.));
+        return crate::mixer_skin::meter(ui.c, t, ui.mixer_skin, r, levels, clipped);
+    }
+    let finish = if ui.t.style.graphite { Finish::CleanModern } else { ui.mixer_finish };
+    let (face, ink) = match finish {
+        Finish::Original => (original::meter_face(ui, r), Color::rgb(0x302f25)),
+        Finish::Analog => (analog::meter_face(ui, r), Color::rgb(0x202428)),
+        Finish::CleanModern => {
+            let face = clean::meter_face(ui, r, polished);
+            let ink = if ui.c.fl_aero {os_ui::aero::ICE} else if ui.t.style.neon_3036 || ui.t.style.ml_smooth || ui.t.style.ml_clear { ui.t.text_dim } else { Color::rgb(0x292d2e) };
+            (face, ink)
+        }
+        Finish::Theme => {
+            if ui.t.style.vintage_2005 {
+                crate::vintage::recess(ui.c, r, Color::rgb(0x354247));
+            } else {
+                themed::plate(ui, r);
+            }
+            (r.inset(4.), ui.t.text)
+        }
+    };
+    ui.c.push_clip(face);
+    super::peak_columns(ui, face, db, ink);
+    ui.c.pop_clip();
+    match finish {
+        Finish::Original => original::meter_rim(ui, r, clipped, selected),
+        Finish::Analog => analog::meter_rim(ui, r, clipped, selected),
+        Finish::CleanModern => clean::meter_clip(ui, face, clipped),
+        Finish::Theme if clipped => ui.c.fill_circle(face.right() - 3., face.bottom() - 3., 1.7, ui.t.meter_clip),
+        Finish::Theme => {}
+    }
+}
 
 pub(super) fn knob(
     ui: &mut Ui,
@@ -135,6 +173,7 @@ pub(super) fn knob(
 
 fn knob_impl(ui: &mut Ui, id: KnobId, x: f32, y: f32, r: f32, value: f32,
     cap: Color, hover: bool, body_only: bool) {
+    let hover = ui.knob_highlight(id, hover);
     if ui.t.style.vintage_2005 {
         let size = (r * 2.0 + 2.0).round().clamp(7.0, 44.0);
         let bounds = Rect::new(x - size / 2.0, y - size / 2.0, size, size);
@@ -147,6 +186,11 @@ fn knob_impl(ui: &mut Ui, id: KnobId, x: f32, y: f32, r: f32, value: f32,
         return crate::mixer_skin::knob_body(ui.c, t, ui.mixer_skin, x, y, r, value, bipolar, hover, body_only);
     }
     match ui.mixer_finish {
+        Finish::Theme if ui.t.style.ml_clear => {
+            let bipolar = (id.default_value() - 0.5).abs() < 0.0001;
+            os_ui::kit::clear_dial(ui.c, ui.t, x, y, r, value, bipolar, hover)
+        }
+        Finish::Theme if ui.t.style.graphite => clean::knob(ui, x, y, r, value, cap, hover),
         Finish::Theme => {
             let bipolar = (id.default_value() - 0.5).abs() < 0.0001;
             let style =
@@ -162,18 +206,38 @@ fn knob_impl(ui: &mut Ui, id: KnobId, x: f32, y: f32, r: f32, value: f32,
             original::knob(ui, x, y, r, value, cap, hover, body_only);
             return;
         }
+<<<<<<< HEAD
         Finish::CleanModern => {
             let bipolar = (id.default_value() - 0.5).abs() < 0.0001;
             return clean::knob(ui, x, y, r, value, bipolar, hover, body_only);
         }
+||||||| 1e1823b5
+        Finish::CleanModern => clean::knob(ui, x, y, r, value, cap, hover),
+=======
+        Finish::CleanModern => {
+            if ui.t.style.neon_3036 {
+                let bipolar = (id.default_value() - 0.5).abs() < 0.0001;
+                let mut appearance = ui.t.appearance;
+                appearance.knob_body_only = body_only;
+                return os_ui::kit::styled_knob_appearance(ui.c, ui.t, x, y, r, value, bipolar, hover,
+                    os_theme::appearance::Knob::Ring, &appearance);
+            }
+            clean::knob(ui, x, y, r, value, cap, hover);
+        }
+>>>>>>> ml-new
         Finish::Analog => analog::knob_body(ui, x, y, r, value, Color::rgb(0x484848), hover, body_only),
     }
-    let neutral = if (id.default_value() - 0.5).abs() < 0.0001 {
-        0.5
-    } else {
-        0.0
-    };
+    if !body_only {
+        let radius = if ui.mixer_finish == Finish::Analog { r + 2.1 } else { r };
+        value_arc(ui, id, x, y, radius, value, 1.5, Color::rgb(0x2096f3));
+    }
+}
+
+/// A bipolar control sweeps from twelve o'clock. A level control sweeps from its minimum.
+pub(super) fn value_arc(ui: &mut Ui, id: KnobId, x: f32, y: f32, radius: f32, value: f32, width: f32, ink: Color) {
+    let neutral = if (id.default_value() - 0.5).abs() < 0.0001 { 0.5 } else { 0. };
     let value = value.clamp(0., 1.);
+<<<<<<< HEAD
     if !body_only && (value - neutral).abs() > 0.0001 {
         let lo = value.min(neutral);
         let start = (-1.25 + 1.5 * lo) * PI;
@@ -187,6 +251,30 @@ fn knob_impl(ui: &mut Ui, id: KnobId, x: f32, y: f32, r: f32, value: f32,
             1.5,
             ui.t.main(),
         );
+||||||| 1e1823b5
+    if !body_only && (value - neutral).abs() > 0.0001 {
+        let lo = value.min(neutral);
+        let start = (-1.25 + 1.5 * lo) * PI;
+        let radius = if ui.mixer_finish == Finish::Analog {
+            r + 2.1
+        } else {
+            r
+        };
+        ui.c.arc(
+            x,
+            y,
+            radius,
+            start,
+            1.5 * PI * (value - neutral).abs(),
+            1.5,
+            Color::rgb(0x2096f3),
+        );
+=======
+    let distance = (value - neutral).abs();
+    if distance > 0.0001 {
+        let start = (-1.25 + 1.5 * value.min(neutral)) * PI;
+        ui.c.arc(x, y, radius, start, 1.5 * PI * distance, width, ink);
+>>>>>>> ml-new
     }
 }
 
@@ -202,11 +290,15 @@ fn full_insert_knob_sized(ui: &mut Ui, id: KnobId, x: f32, y: f32, q: f32, radiu
 
 /// Traditional insert slots retain their old rendering until explicitly customized.
 /// Cap artwork is shared with Full Mixer; decorations are independent and bounded.
-pub(crate) fn insert_knob(ui: &mut Ui, id: KnobId, x: f32, y: f32, q: f32, value: f32) {
+pub(crate) fn insert_knob(ui: &mut Ui, id: KnobId, x: f32, y: f32, q: f32, value: f32, refined: bool) {
     let a = ui.t.appearance;
     if !a.insert_custom {
-        super::mixer_knob(ui, x, y, 10.5 * q, 12.0 * q, value, Some(false));
+        super::mixer_knob(ui, id, x, y, 10.5 * q, 12.0 * q, value, (!refined).then_some(false));
         ui.c.stroke_circle(x, y, 11.8 * q, 1.5, ui.t.s(0x55595c));
+        if refined && value > 0.0 {
+            // Paint the value arc over the edge of the cap so its inner half stays visible.
+            ui.c.arc(x, y, 10.5 * q, 0.75 * PI, 1.5 * PI * value.min(1.0), 2.0 * q, ui.t.insert_knob_ring);
+        }
         return;
     }
     let radius = a.insert_face_size.unwrap_or(17.0) * 0.5 * q;
@@ -214,7 +306,7 @@ pub(crate) fn insert_knob(ui: &mut Ui, id: KnobId, x: f32, y: f32, q: f32, value
         full_insert_knob_sized(ui, id, x, y, q, radius, value);
         return;
     }
-    let hover = ui.hovering(Rect::new(x - 13.0 * q, y - 13.0 * q, 26.0 * q, 26.0 * q));
+    let hover = ui.knob_highlight(id, ui.hovering(Rect::new(x - 13.0 * q, y - 13.0 * q, 26.0 * q, 26.0 * q)));
     if a.insert_face_custom {
         custom_insert_face(ui, x, y, radius, q, value, hover);
     } else if a.insert_full_knob {
@@ -234,7 +326,7 @@ pub(crate) fn insert_knob(ui: &mut Ui, id: KnobId, x: f32, y: f32, q: f32, value
                 x + 0.76 * radius * angle.cos(), y + 0.76 * radius * angle.sin(), 1.2 * q, ui.t.glyph);
         }
     }
-    let ring_width = a.insert_ring_width.unwrap_or(1.0) * q;
+    let ring_width = a.insert_ring_width.unwrap_or(if refined { 2.0 } else { 1.0 }) * q;
     let ring_radius = a.insert_ring_radius.unwrap_or(10.6) * q;
     if a.insert_track == Some(true) && ring_width > 0.0 {
         ui.c.arc(x, y, ring_radius, 0.75 * PI, 1.5 * PI, ring_width, ui.t.insert_knob_track);

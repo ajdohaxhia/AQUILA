@@ -23,7 +23,7 @@ const BAR_Y: f32 = 276.0;
 const BAR_H: f32 = 13.0;
 
 pub fn rect(s: &State) -> Rect {
-    Rect::new(s.tapper.pos.0, s.tapper.pos.1, SIZE.0, SIZE.1)
+    Rect::new(s.tapper.pos.0, super::workspace_window_y(s, s.tapper.pos.1), SIZE.0, SIZE.1)
 }
 
 pub fn bounds(s: &State) -> Rect {

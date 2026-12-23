@@ -2,7 +2,27 @@
 
 The bundled source is `docs/user-guide.md`. The app reader and Helper share this build's content. `help::helper_text` expands the runtime main-menu references before the Helper starts; raw Markdown has placeholders for these entries. Never install a newer loose guide and assume an older executable will retain it.
 
-## Current audit: 14 November 2026
+## 2 December 2026 audit
+
+The build has 958 articles, including 576 generated references. The new troubleshooting overview links symptoms to their workflows. The playback, signal-path and project-open articles explain which observation changes the next step. Search can fall back to the main terms of a symptom if a longer question returns no exact matches.
+
+Check Melli with a complete exchange. Start with a symptom, report the first check's result, and confirm the next reply uses the new observation. Include a multi-part workflow with a missing answer, a request to go one step at a time, and a switch to an unrelated topic. Compare the reply and its Guide source. New diagnostic sections in an article should state their conditions in the heading and keep the check together in the following paragraph.
+
+## 26 November 2026 audit
+
+Reviewed the 14 chapters against the commits between the 23 November public baseline and the 26 November Windows Development feature batch. The guide now has 855 articles, including 511 generated reference entries. The ML Arranger walkthrough and five related workflows are authored before the generation marker, so regenerating the reference retains them. The Arranger articles are marked for Development availability.
+
+Added task instructions and updated related links for Controls scopes and macros, Playlist trim snap and batch Undo, Channel Rack pattern creation and detachment, folder organization, all four Playlist bounce modes, hardware synth setup, Linux desktop setup, hosted instrument note effects, Sampler pitch entry, reference-video soundtrack level, Mixer ARA, adaptive resonance processing, Time Shaper performance pads, ML Gain and the three channel effects. Checked neighboring notation, chord, routing, automation, plugin scanning, project and support workflows against the current source, including renamed and legacy stock effects.
+
+The Windows native guide tests exercise Help > User Guide, the article catalog, search, illustrations, detachment, and the exported visibility and menu registry. The Helper retrieval suite uses the exported text without downloading or starting a model. Those checks cover the documentation path. Hardware, third-party editors and platform-specific audio workflows still need their own runtime checks.
+
+## 23 November 2026 audit
+
+Reviewed changes since public build 2026112203 and sampled neighboring workflows in the editor handlers. Added procedures for Playlist header colors and visibility, ML Drums source audition, de-click fades and pad outputs, pattern versus project meter, compressor metering, offscreen windows and Mix Assistant prerequisites. Refreshed the generated reference and reconciled it with the native visibility registry, including the two compressor entries. The guide now has 785 articles, including 467 generated reference entries.
+
+Melli searches the exact guide exported by the launching application. Retrieval handles common wording for recent controls, favors task instructions for ordinary how-to questions, and favors the matching visibility setting when a user reports a missing command. A follow-up about a menu can carry the previous editor context. Test both the top-ranked excerpt and the action it tells the user to take. The generated registry and lexical matches cannot substitute for verifying the actual editor behavior.
+
+## 14 November 2026 audit
 
 The corpus expanded from 197 to 614 articles across the existing 13 chapters, including 375 generated reference articles. This includes 161 entries covering the complete Workspace Visibility registry, with exact paths and defaults. Missing recording-button prerequisites and seven diagnostic workflows were added in the latest pass. Earlier workflows remain. This is a substantial coverage expansion, not proof that every possible user question or third-party plugin is documented.
 
@@ -29,10 +49,10 @@ Reviewed workflows and primary evidence:
 2. Run `python packaging/expand-guide-reference.py`. It preserves authored articles before its marker and refreshes source-backed setting defaults/choices, literal control hints/menu labels and declared parameter names. Generated source locations and exclusions are in `docs/guide-source-audit.json`.
 3. Run the generator with `--check`; run Helper `test_guide.py` with `ML_HELPER_GUIDE` set. Add a practical question for newly documented behavior. Run the native guide-catalog and Helper-export tests when updating bundled content/export behavior.
 4. Test representative answers with the installed local model, including normal conversation and multi-step prerequisites. Retrieval passing alone does not prove the answer is correct. No private project, microphone or GUI control is needed for text-only checks.
-5. Install the rebuilt guide in Development and matching Python modules. Preserve the profile, model ownership, bounded chat history and shutdown. Public publication remains a separate authorized workflow.
+5. Install the rebuilt guide in Development. Update matching Python modules if their source changed. Preserve the profile, model ownership, bounded chat history and shutdown. Public publication remains a separate authorized workflow.
 
 ## Coverage limits to keep visible
 
-The source catalog reports 543 nonliteral/dynamic hint calls, 200 dynamic menu labels and 16 historical setting comments requiring behavioral review. These are parser exclusions, not counts of confirmed missing features: many are dynamic device/preset names or covered in authored articles. Static labels do not establish every parameter's DSP meaning. The generator does not turn stale developer comments into instructions. Native main-menu entries are exported from the working registry rather than guessed from Rust text.
+The source catalog reports 605 nonliteral/dynamic hint calls, 233 dynamic menu labels and 15 historical setting comments requiring behavioral review. These are parser exclusions, not counts of confirmed missing features: many are dynamic device/preset names or covered in authored articles. Static labels do not establish every parameter's DSP meaning. The generator does not turn stale developer comments into instructions. Native main-menu entries are exported from the working registry rather than guessed from Rust text.
 
 Dynamic user menus, third-party plugin controls, custom scripts, external hardware and every combination of settings cannot be certified by a label scan. The Helper must admit a missing answer. Keep expanding reviewed workflows as omissions are found; do not claim guaranteed universal coverage based on the article count.

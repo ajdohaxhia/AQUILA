@@ -120,6 +120,13 @@ pub struct Play {
     pub(crate) transport_bindings: std::collections::HashMap<std::sync::Arc<str>, crate::controller::Bindings>,
     pub(crate) transport_held: std::collections::HashSet<(std::sync::Arc<str>, crate::controller::Binding)>,
     held: Vec<Held>,
+    routes:Vec<os_model::midi_patch::Link>,
+    pedals:std::collections::BTreeSet<(usize,u8)>,
+    bends:std::collections::BTreeSet<(usize,u8)>,
+    raw_pedals:std::collections::BTreeSet<usize>,
+    pub(crate) activity:std::collections::BTreeMap<usize,Instant>,
+    pub(crate) trace:std::collections::BTreeMap<usize,(Instant,[u8;3],u8)>,
+    pub(crate) received:std::collections::BTreeMap<String,Instant>,
     /// The foot pedal is down.
     pedal: bool,
     /// The row bent by pitch bend, while off centre.
@@ -202,15 +209,11 @@ const TEMPO_EVERY: Duration = Duration::from_millis(250);
 impl App {
     /// The input devices' messages, the device lists, the external clock and what master sync sends: on every tick.
     pub(crate) fn midi_tick(&mut self) {
+        self.sync_midi_links();
         if self.midi.take_changed() {
             self.midi_refresh(false);
         }
-        let evs = self.midi.poll();
-        if self.state.vintage_2005 && !evs.is_empty() {
-            self.state.vintage_midi_until = Some(std::time::Instant::now() + std::time::Duration::from_millis(120));
-            self.damage_live(crate::app::Live::VintageMidi);
-        }
-        self.midi_events(evs);
+        self.dispatch_midi_input(self.midi.poll());
         self.midi_activity_tick(Instant::now());
         self.midi_pending();
         self.ext_sync_tick();
@@ -219,8 +222,32 @@ impl App {
         if let Some(row) = self.midi_play.bend_row.filter(|&r| r != self.state.selected_channel) {
             self.midi_play.bend_row = None;
             self.transport.midi(row, [0xe0, 0, 64], 200.0);
+            self.record_performance(row, [0xe0, 0, 64]);
         }
         self.midi_out_tick();
+    }
+
+    /// Service the driver's wake before the next housekeeping tick. A pending project or device change must
+    /// still be applied first so notes are sent to the correct rows and disconnected devices release their notes.
+    pub(crate) fn service_midi_input(&mut self) {
+        if !self.project_windows_ready() || !self.state.rows_moved.is_empty() || self.state.retimed
+            || self.midi.devices_changed()
+        {
+            return;
+        }
+        let events = self.midi.poll();
+        if !events.is_empty() {
+            self.mpe_tick();
+            self.dispatch_midi_input(events);
+        }
+    }
+
+    fn dispatch_midi_input(&mut self, events: Vec<Ev>) {
+        if self.state.vintage_2005 && !events.is_empty() {
+            self.state.vintage_midi_until = Some(Instant::now() + Duration::from_millis(120));
+            self.damage_live(crate::app::Live::VintageMidi);
+        }
+        self.midi_events(events);
     }
 
     /// Lists the devices again (Refresh device list, the watcher, a device switched on or off); `said` names what
@@ -286,6 +313,7 @@ impl App {
         }
         // Snap incoming MIDI ▸ Snap all devices (spec: ui/piano-scale-snap.md §4).
         crate::scale_snap::devices(&self.state, &mut evs);
+        self.sync_midi_links();
         let ext = cfg::ext_sync();
         let mut notes = false;
         let row=self.state.selected_channel;
@@ -296,6 +324,8 @@ impl App {
         for mut ev in evs {
             if matches!(ev.msg, Msg::On { vel: 1.., .. }) {
                 let now = Instant::now();
+                if let Some(t)=self.midi_play.received.get_mut(ev.dev.as_ref()){*t=now;}
+                else{self.midi_play.received.insert(ev.dev.to_string(),now);}
                 self.state.midi_activity.input.get_or_insert_with(|| Pulse::new(now)).since = now;
             }
             if matches!(ev.msg, Msg::Start | Msg::Continue | Msg::Stop | Msg::Spp(_)) {
@@ -318,6 +348,17 @@ impl App {
                     _ => false,
                 };
                 self.trace_midi(&ev, if handled { "Linked control" } else { "Unmapped DAW input" });
+                continue;
+            }
+            if self.midi_play.routes.iter().any(|l|matches!(&l.from,os_model::midi_patch::Source::Device(d) if d==ev.dev.as_ref())) {
+                if let Msg::Cc{ch,n,v}=ev.msg {
+                    if role!=Role::Instrument && self.remote_cc(&ev.dev,ch,n,v){
+                        self.trace_midi(&ev,"Linked control"); continue;
+                    }
+                }
+                let sent=self.route_device(&ev);
+                notes |= sent;
+                self.trace_midi(&ev,if sent{"Project MIDI route"}else{"MIDI routing filter"});
                 continue;
             }
             if self.mpe_input(&ev.dev,ev.msg){
@@ -357,6 +398,7 @@ impl App {
                 Msg::Cc { n: 64, v, .. } if prefs::check(&prefs::FOOT_PEDAL) => {
                     self.trace_midi(&ev, "Sustain pedal");
                     notes = true;
+                    self.record_performance(self.state.selected_channel, [0xb0, 64, v]);
                     self.midi_pedal(v >= 64);
                 }
                 Msg::Cc { ch, n, v } => {
@@ -364,23 +406,20 @@ impl App {
                         self.trace_midi(&ev, "Linked control");
                     } else {
                         self.trace_midi(&ev, "Instrument path");
-                        self.midi_forward(ev.msg);
+                        self.play_and_record_control(ev.msg);
                     }
                 }
                 Msg::Bend { .. } => {
                     self.trace_midi(&ev, "Instrument path");
                     let row = self.state.selected_channel;
                     if row < self.state.project.channels.len() {
-                        self.sync_live();
-                        if let Some(b) = ev.msg.bytes() {
-                            self.transport.midi(row, b, 200.0);
-                        }
+                        self.play_and_record_control(ev.msg);
                         self.midi_play.bend_row = Some(row);
                     }
                 }
                 Msg::Pressure { .. } | Msg::Poly { .. } | Msg::Program { .. } => {
                     self.trace_midi(&ev, "Instrument path");
-                    self.midi_forward(ev.msg);
+                    self.play_and_record_control(ev.msg);
                 }
             }
         }
@@ -410,11 +449,18 @@ impl App {
     }
 
     /// A message for the selected channel's hosted instrument, on MIDI channel 1 (spec §4).
-    fn midi_forward(&mut self, m: Msg) {
+    fn midi_forward(&mut self, m: Msg) -> Option<[u8; 3]> {
         let row = self.state.selected_channel;
-        let Some(b) = m.bytes().filter(|_| row < self.state.project.channels.len()) else { return };
+        let bytes = m.bytes().filter(|_| row < self.state.project.channels.len())?;
         self.sync_live();
-        self.transport.midi(row, b, 200.0);
+        self.transport.midi(row, bytes, 200.0);
+        Some(bytes)
+    }
+
+    fn play_and_record_control(&mut self, msg: Msg) {
+        if let Some(bytes) = self.midi_forward(msg) {
+            self.record_performance(self.state.selected_channel, bytes);
+        }
     }
 
     fn midi_note_on(&mut self, ch: u8, key: u8, vel: u8) {
@@ -500,7 +546,7 @@ impl App {
             pulse.level != 0
         });
         if input_changed {
-            self.damage_live(crate::app::Live::MidiHint);
+            self.damage_live(crate::app::Live::MidiInput);
         }
         for id in changed {
             self.damage_live(crate::app::Live::MidiRack(id));
@@ -551,7 +597,7 @@ impl App {
         if down {
             return;
         }
-        let (ended, kept): (Vec<Held>, Vec<Held>) = std::mem::take(&mut self.midi_play.held).into_iter().partition(|h| h.up.is_some());
+        let (ended, kept): (Vec<Held>, Vec<Held>) = std::mem::take(&mut self.midi_play.held).into_iter().partition(|h| h.up.is_some() && !matches!(h.src,Src::Routed(..)));
         self.midi_play.held = kept;
         for h in ended {
             self.midi_end(h, h.up.unwrap_or(64));
@@ -560,6 +606,13 @@ impl App {
 
     /// Every device note ends (the device list changed, remote control switched off).
     pub(crate) fn midi_release_all(&mut self) {
+        self.midi_play.pedals.clear();
+        for row in std::mem::take(&mut self.midi_play.raw_pedals){
+            self.transport.midi(row,[0xb0,64,0],200.);
+        }
+        for (row,ch) in std::mem::take(&mut self.midi_play.bends){
+            self.transport.midi(row,[0xe0|ch,0,64],200.);
+        }
         self.mpe_release_all();
         self.midi_play.pedal = false;
         for h in std::mem::take(&mut self.midi_play.held) {
@@ -714,6 +767,7 @@ impl App {
         }
         let c = crate::midi_out::Config {
             sync,
+            synths: if Switch::Output.on() { crate::hardware_synth::outputs(&self.state.project) } else { Vec::new() },
             surfaces: self.midi_play.surface_frames.clone(),
             ports,
             ports_off,
@@ -895,7 +949,7 @@ impl App {
     }
 
     /// Switches input `name` on or off; it opens or closes at once (spec §2).
-    fn midi_enable(&mut self, name: &str) {
+    pub(crate) fn midi_enable(&mut self, name: &str) {
         let mut c = cfg::input(name);
         c.enabled = !c.enabled;
         cfg::set_input(name, c);
@@ -1022,6 +1076,29 @@ mod tests {
     }
 
     #[test]
+    fn driver_wake_dispatches_midi_before_the_regular_tick_and_respects_pending_changes() {
+        crate::transport::headless();
+        let mut app = App::new(None);
+        app.state.project = crate::app::test_project();
+        let source = |msg| Ev { dev: "Test keyboard".into(), msg };
+
+        app.state.retimed = true;
+        app.midi.queue_for_test(source(on(60)));
+        app.service_midi_input();
+        assert!(app.midi_play.held.is_empty(), "the project edit must be processed first");
+        app.state.retimed = false;
+        app.service_midi_input();
+        assert_eq!(app.midi_play.held.len(), 1);
+        assert_eq!(app.midi_play.held[0].play, 60);
+
+        app.midi_tick();
+        assert_eq!(app.midi_play.held.len(), 1, "the next regular tick must not replay the note");
+        app.midi.queue_for_test(source(off(60)));
+        app.service_midi_input();
+        assert!(app.midi_play.held.is_empty());
+    }
+
+    #[test]
     fn harmony_midi_snaps_heard_and_recorded_notes_and_releases_original_keys() {
         let mut app=App::new(None);app.state.session.project=crate::locked::Locked::new(crate::app::test_project());
         app.state.piano.harmony.midi_snap=true;
@@ -1034,6 +1111,78 @@ mod tests {
         app.midi_notes(vec![off(60)]);assert!(app.midi_play.held.is_empty());
         assert!(crate::piano::notes(&app.state).iter().any(|n|n.key==60&&n.length>0));
         assert!(!crate::piano::notes(&app.state).iter().any(|n|n.key==61));
+    }
+
+    #[test]
+    fn keyboard_performance_records_reopens_undoes_and_exports() {
+        use crate::record::Opt;
+        use os_model::ControlPoint;
+        let mut app = App::new(None);
+        app.state.project = crate::app::test_project();
+        app.state.selected_channel = 0;
+        let pattern = app.state.pattern;
+        let bar = app.state.project.bar_ticks();
+        crate::playlist::arr_mut(&mut app.state).clips.clear();
+        crate::piano::pattern_mut(&mut app.state).controls.clear();
+        app.state.rec.armed = true;
+        crate::mixer_recording::flag(Opt::Notes, true);
+        crate::mixer_recording::flag(Opt::Automation, false);
+        app.transport.pretend_at(f64::from(bar), true);
+        app.midi_notes(vec![cc(1, 2)]);
+        assert!(crate::piano::controls(&app.state).is_empty());
+        crate::mixer_recording::flag(Opt::Automation, true);
+        app.midi_notes(vec![on(60), cc(1, 95), cc(21, 27)]);
+        let later = vec![Msg::Bend { ch: 2, v: 10003 }, Msg::Poly { ch: 2, key: 60, v: 57 },
+            Msg::Pressure { ch: 2, v: 34 }, Msg::Program { ch: 2, p: 11 }, cc(64, 127), off(60), cc(64, 0)];
+        app.transport.pretend_at(f64::from(bar + 24), true);
+        app.midi_notes(later);
+        app.end_take();
+
+        let file = os_flp::project::create(&app.state.project).unwrap().to_bytes().unwrap();
+        let project = os_flp::project::load(&os_flp::FlpFile::parse(&file).unwrap()).unwrap();
+        let points = &project.pattern(pattern).unwrap().controls;
+        let decoded: Vec<_> = points.iter().map(|c|
+            (c.position, ControlPoint::performance_bytes(c.param(), c.value).unwrap())).collect();
+        assert_eq!(decoded, [(0, [0xb0,1,95]), (0, [0xb0,21,27]), (24, [0xe0,19,78]),
+            (24, [0xa0,60,57]), (24, [0xd0,34,0]), (24, [0xc0,11,0]), (24, [0xb0,64,127]), (24, [0xb0,64,0])]);
+        assert!(project.pattern(pattern).unwrap().notes.iter().any(|n| n.key == 60 && n.length > 0));
+        for (file, offset) in [(crate::midi_file::pattern_file(&project, pattern, 0, 120.), 0),
+            (crate::midi_file::project_file(&project, true, pattern, 120.), bar)] {
+            let file = os_smf::read(&os_smf::write(&file)).unwrap();
+            assert!(file.tracks.iter().flat_map(|t| &t.events).any(|e| e.tick == offset + 24 &&
+                matches!(e.kind, os_smf::Kind::PitchBend { value: 1811, .. })));
+        }
+        crate::history::undo(&mut app.state);
+        assert!(crate::piano::controls(&app.state).is_empty());
+        crate::history::redo(&mut app.state);
+        assert_eq!(crate::piano::controls(&app.state), points);
+    }
+
+    #[test]
+    fn keyboard_performance_controller_only_pass_keeps_destination_and_length() {
+        use crate::record::Opt;
+        let mut app = App::new(None);
+        app.state.project = crate::app::test_project();
+        app.state.selected_channel = 1;
+        let bar = app.state.project.bar_ticks();
+        app.state.rec.armed = true;
+        crate::mixer_recording::flag(Opt::Notes, false);
+        crate::mixer_recording::flag(Opt::Automation, true);
+        app.transport.pretend_at(f64::from(2 * bar), false);
+        app.midi_notes(vec![cc(22, 100)]);
+        app.end_take();
+        assert!(crate::piano::notes(&app.state).is_empty());
+        assert_eq!(app.state.project.pattern_length(app.state.pattern), 3 * bar);
+        let point = os_model::ControlPoint::performance(2 * bar, 1, [0xb0, 22, 100]);
+        assert_eq!(crate::piano::controls(&app.state), &[point]);
+        let file = crate::midi_file::project_file(&app.state.project, false, app.state.pattern, 120.);
+        assert_eq!(file.tracks.len(), 2);
+        let mut project = app.state.project.clone();
+        project.reorder_channels(&[1, 0]);
+        assert_eq!(project.pattern(app.state.pattern).unwrap().controls[0].channel(), 0);
+        app.state.rec.armed = false;
+        app.midi_notes(vec![cc(22, 0)]);
+        assert_eq!(crate::piano::controls(&app.state), &[point]);
     }
 
     fn on(key: u8) -> Msg {
@@ -1167,7 +1316,7 @@ mod tests {
     fn master_clock_loopback() {
         use std::sync::{Arc, Mutex};
         let mut app = App::new(None);
-        app.midi = crate::midi_in::MidiIn::open(|| {});
+        app.midi = crate::midi_in::MidiIn::open(|| {}, || {});
         app.midi_out = crate::midi_out::MidiOut::start(app.transport.watch());
         let name = app.midi.outputs.iter().find(|n| n.contains("LemonKeys")).cloned().expect("a LemonKeys output");
         let input = midir::MidiInput::new("AQUILA clock test").unwrap();
@@ -1194,5 +1343,93 @@ mod tests {
         // 1 s at the tempo: 24 clocks a beat.
         let want = app.state.tempo / 60.0 * 24.0;
         assert!((clocks as f64 - want).abs() < want * 0.25, "{clocks} clocks, want about {want}");
+    }
+}
+
+impl App {
+    pub(crate) fn sync_midi_links(&mut self) {
+        if self.midi_play.routes == self.state.project.midi_links { return; }
+        if self.midi_play.routes.iter().any(|l| matches!(l.from, os_model::midi_patch::Source::Device(_)))
+            || self.state.project.midi_links.iter().any(|l| matches!(l.from, os_model::midi_patch::Source::Device(_))) {
+            self.midi_release_all();
+        }
+        self.midi_play.activity.clear();
+        self.midi_play.trace.clear();
+        self.midi_play.routes.clone_from(&self.state.project.midi_links);
+    }
+
+    fn route_device(&mut self, ev: &Ev) -> bool {
+        use os_model::{midi_patch::Source, modulation::Owner};
+        let (ch, mut raw) = match ev.msg {
+            Msg::On{ch,key,vel} => (ch,[0x90,key,vel]),
+            Msg::Off{ch,key,vel} => (ch,[0x80,key,vel]),
+            Msg::Pressure{ch,..}|Msg::Poly{ch,..}|Msg::Cc{ch,..}|Msg::Program{ch,..}|Msg::Bend{ch,..}
+                => (ch,ev.msg.bytes().unwrap()),
+            _=>return false,
+        };
+        raw[0] |= ch;
+        let now=Instant::now();
+        if let Some(t)=self.midi_play.received.get_mut(ev.dev.as_ref()){*t=now;}
+        else{self.midi_play.received.insert(ev.dev.to_string(),now);}
+        let mut sent=false;
+        for i in 0..self.midi_play.routes.len() {
+            let l=&self.midi_play.routes[i];
+            if !matches!(&l.from,Source::Device(d) if d==ev.dev.as_ref()) {continue}
+            let Owner::Channel(id)=l.to else {continue};
+            let Some(row)=self.state.project.channels.iter().position(|c|c.index==id) else {continue};
+            let attack = raw[0]&0xf0!=0x80 && !(raw[0]&0xf0==0x90 && raw[2]==0);
+            let result=l.filter.apply(raw);
+            if attack { self.midi_play.trace.insert(i,(now,raw,u8::from(result.is_some()))); }
+            let Some(mut bytes)=result else {continue};
+            if !(matches!(raw[0]&0xf0,0x80|0x90)) && self.midi_play.routes[..i].iter().any(|other|other.from==l.from&&other.to==l.to&&other.filter.apply(raw)==Some(bytes)){self.midi_play.trace.insert(i,(now,raw,2));continue;}
+            let [status,a,b]=bytes;
+            self.midi_play.activity.insert(i,now);
+            sent=true;
+            if self.state.project.mpe.config(id).enabled {
+                if let Some(msg)=crate::midi_in::parse(&bytes) {
+                    self.mpe_input_row(&format!("{}#route{}",ev.dev,i),msg,row);
+                }
+                continue;
+            }
+            let src=Src::Routed(i,ch,raw[1]);
+            match status&0xf0 {
+                0x90 if b>0=>{
+                    let (v,mut extra)=linked(b);
+                    extra.channel=Some(id);
+                    let play=if self.state.piano.harmony.midi_snap {self.state.piano.harmony.snap(i32::from(a),127)}else{u16::from(a)};
+                    self.midi_start(src,raw[1],row,play,v,extra);
+                }
+                0x80|0x90=>{
+                    if let Some(j)=self.midi_play.held.iter().position(|h|h.src==src){
+                        if self.midi_play.pedals.contains(&(i,ch)){self.midi_play.held[j].up=Some(release_of(b));}
+                        else{let h=self.midi_play.held.remove(j);self.midi_end(h,release_of(b));}
+                    }
+                }
+                0xb0 if a==64 && prefs::check(&prefs::FOOT_PEDAL)=>{
+                    if b>=64 {self.midi_play.pedals.insert((i,ch));}
+                    else {
+                        self.midi_play.pedals.remove(&(i,ch));
+                        while let Some(j)=self.midi_play.held.iter().position(|h|h.up.is_some() && matches!(h.src,Src::Routed(n,c,_) if (n,c)==(i,ch))){
+                            let h=self.midi_play.held.remove(j);
+                            self.midi_end(h,h.up.unwrap_or(64));
+                        }
+                    }
+                    self.record_performance(row,[0xb0,64,b]);
+                }
+                _=>{
+                    // Live rack notes use the instrument's base channel. ML MIDI Out
+                    // and ML Hardware Synth select their own outgoing channel.
+                    bytes[0]&=0xf0;
+                    if bytes[0]==0xe0 {self.midi_play.bends.insert((row,0));}
+                    if bytes[0]==0xb0 && a==64{
+                        if b>=64{self.midi_play.raw_pedals.insert(row);}else{self.midi_play.raw_pedals.remove(&row);}
+                    }
+                    self.sync_live();
+                    self.transport.midi(row,bytes,200.);
+                    self.record_performance(row,bytes);
+                }
+            }
+        }
+        sent
     }
 }

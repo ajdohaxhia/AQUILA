@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Shared miniature mixer destination picker for audio clips and channel TRACK controls.
+//! Shared miniature mixer destination picker for audio clips, Mix Prep and channel TRACK controls.
 use crate::{
     app::App,
     dialog::{Body, Field},
@@ -14,9 +14,13 @@ pub struct Track {
     pub name: String,
     pub color: Option<os_model::Rgb>,
     pub level: f64,
+    pub unavailable: Option<&'static str>,
 }
 pub struct Form {
     pub rack: Option<(Vec<usize>, bool)>,
+    /// Mix Prep defers routing until its review is applied.
+    pub(crate) prep: Option<(u16, crate::mix_prep::Destination)>,
+    pub(crate) band: Option<usize>,
     pub row: usize,
     pub channel: String,
     pub current: u16,
@@ -45,43 +49,57 @@ impl Form {
         self.first = (self.first / COLS).saturating_add_signed(rows).min(max) * COLS;
     }
 }
-pub fn open(app: &mut App, row: usize) {
-    let Some(ch) = app.state.project.channels.get(row) else {
-        return;
-    };
-    let mut tracks: Vec<_> = app
-        .state
+pub(crate) fn for_channel(s: &crate::app::State, row: usize) -> Option<Form> {
+    let ch = s.project.channels.get(row)?;
+    let mut form=for_mixer(s);
+    form.row=row;
+    form.channel=ch.name.clone().unwrap_or_else(|| format!("Channel {}",row+1));
+    form.current=ch.mixer_track;
+    Some(form)
+}
+
+pub(crate) fn for_mixer(s:&crate::app::State)->Form{
+    let mut tracks: Vec<_> = s
         .project
         .mixer
         .iter()
-        .filter(|m| m.index <= crate::mixer::max_insert(&app.state.project))
+        .filter(|m| m.index <= crate::mixer::max_insert(&s.project))
         .map(|m| Track {
             index: m.index,
-            name: crate::mixer::name(&app.state, m.index),
+            name: crate::mixer::name(s, m.index),
+            unavailable: None,
             color: m.color,
             level: m.volume.unwrap_or(0.8),
         })
         .collect();
     tracks.sort_by_key(|t| t.index);
-    let mut f = Form {
+    Form {
         rack: None,
-        row,
-        channel: ch
-            .name
-            .clone()
-            .unwrap_or_else(|| format!("Channel {}", row + 1)),
-        current: ch.mixer_track,
+        prep: None,
+        band: None,
+        row: 0,
+        channel: String::new(),
+        current: u16::MAX,
         tracks,
         shown: Vec::new(),
         search: Field::default(),
         first: 0,
-    };
+    }
+}
+
+pub(crate) fn show(app: &mut App, mut f: Form) {
     f.filter();
     if let Some(i) = f.tracks.iter().position(|t| t.index == f.current) {
         f.scroll((i / COLS) as isize);
     }
     app.state.playlist.popup = None;
     app.show_form(Body::RoutePicker(f));
+}
+
+pub fn open(app: &mut App, row: usize) {
+    if let Some(f) = for_channel(&app.state, row) {
+        show(app, f);
+    }
 }
 
 pub fn open_rack(app: &mut App, row: usize, spread: bool) {

@@ -4,6 +4,10 @@
 
 //! ML Patch's native map and inspector; one ordinary mixer slot owns the graph.
 pub mod core;
+mod factory;
+mod view;
+pub const RACK_VISIBILITY: &str = "visible_ml-patch-effect-rack";
+pub const FACTORY_VISIBILITY: &str = "visible_ml-patch-factory";
 use crate::{
     app::{Action, App, State, Ui},
     dialog::{Body, DHit, Modal},
@@ -17,15 +21,18 @@ pub const VISIBILITY: &str = "visible_ml-patch";
 pub fn restore(app: &mut App, key: usize, bytes: &[u8]) -> Option<Result<(), String>> {
     let g = graph(app, key)?;
     core::set_catalog(&app.plugins.effects);
+    let linked=crate::plugin_modulation::base::snapshot(&app.state,key);
     let result = (|| {
         let mut g = g.lock().map_err(|_| "Patch is unavailable")?;
         let old = g.snapshot()?;
         g.replace(Graph::from_bytes(bytes)?)?;
-        Ok(old)
+        let bases:Vec<_>=linked.iter().filter_map(|(index,_)|g.doc.macros.get(usize::from(*index)).map(|m|(*index,m.value))).collect();
+        Ok((old,bases))
     })();
     Some(match result {
-        Ok(old) => {
+        Ok((old,bases)) => {
             record(app, key, old);
+            crate::plugin_modulation::base::restore(&mut app.state,key,&bases);
             Ok(())
         }
         Err(e) => Err(e),
@@ -78,20 +85,29 @@ pub enum Command {
     Play,
     Add,
     Choose(usize),
+    PickEffect(usize),
+    DockMacros(bool),
     ListPage(i8),
     Select(u32),
     Out(u32),
     In(u32, bool),
     Cable(usize),
+    Disconnect,
+    CableGain(i8),
+    CableMute,
+    CableChannels(core::Channels),
+    CableInvert,
+    Factory,
+    PreviewFactory(usize),
+    ApplyFactory(usize),
+    Pan,
+    Grab(Control),
     Remove,
     Bypass,
     Gain(i8),
     Open,
-    FocusParam(u32),
     ParamPage(i8),
-    Parameter(u32, u16),
     Map(u8),
-    Macro(u8, u16),
     Save,
     Load,
     Zoom(i8),
@@ -99,17 +115,63 @@ pub enum Command {
     Undo,
     Redo,
 }
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Control {
+    Master(usize),
+    Macro(u8),
+    Parameter(u32),
+}
+impl Control {
+    fn value(self, g: &Graph, node: u32) -> Option<f64> {
+        match self {
+            Self::Master(i) => g.doc.mix.get(i).copied(),
+            Self::Macro(i) => g.doc.macros.get(i as usize).map(|m| m.value),
+            Self::Parameter(id) => g.plugin(node)?.lock().ok()?.param_value(id),
+        }
+    }
+    fn set(self, g: &mut Graph, node: u32, value: f64) {
+        match self {
+            Self::Master(i) => {
+                if let Some(v) = g.doc.mix.get_mut(i) {
+                    *v = value;
+                }
+            }
+            Self::Macro(i) => {
+                g.set_macro(i as usize, value);
+            }
+            Self::Parameter(id) => {
+                if let Some(p) = g.plugin(node) {
+                    if let Ok(mut p) = p.lock() {
+                        p.set_param(id, value);
+                    }
+                }
+            }
+        }
+    }
+}
 pub struct Form {
     pub key: usize,
     pub graph: Arc<Mutex<Graph>>,
     pub selected: u32,
     pub wire: Option<u32>,
     pub add: bool,
+    bank: bool,
+    macros_open: bool,
+    drop_cable: Option<usize>,
+    playing: bool,
+    factory_choice: usize,
+    cable: Option<usize>,
+    pan: (f32, f32),
+    picking: Option<(usize, (f32, f32))>,
+    drop_at: Option<(f32, f32)>,
+    panning: Option<((f32, f32), (f32, f32))>,
+    control: Option<(Control, (f32, f32), f64)>,
     pub query: String,
     pub first: usize,
     choices: Vec<(usize, String)>,
     pub page: usize,
     pub param: Option<u32>,
+    parameter_cache: std::cell::RefCell<Option<view::ParameterPage>>,
     last_select: Option<(u32, (f32, f32), std::time::Instant)>,
     pub zoom: f32,
     drag: Option<(u32, f32, f32, f32, f32)>,
@@ -128,6 +190,7 @@ struct ChildEditor {
     link: Option<os_hostlink::Link>,
     before: core::Document,
     info: crate::plugin_window::ChannelInfo,
+    pending_resize: Option<(u32, u32)>,
 }
 #[cfg(plugin_windows)]
 impl Drop for ChildEditor {
@@ -165,7 +228,7 @@ pub fn open(app: &mut App, key: usize) -> bool {
         .effects
         .iter()
         .enumerate()
-        .filter(|(_, a)| a.desc.id != core::ID)
+        .filter(|(_, a)| a.desc.id != core::ID && !plugins::legacy_only_effect(&a.desc))
         .map(|(i, a)| {
             (
                 i,
@@ -183,13 +246,25 @@ pub fn open(app: &mut App, key: usize) -> bool {
         selected: 0,
         wire: None,
         add: false,
+        bank: false,
+        macros_open: false,
+        drop_cable: None,
+        playing: app.transport.playing(),
+        factory_choice: 0,
+        cable: None,
+        pan: (0., 0.),
+        panning: None,
+        picking: None,
+        drop_at: None,
+        control: None,
         query: String::new(),
         first: 0,
         choices,
         page: 0,
         param: None,
+        parameter_cache: Default::default(),
         last_select: None,
-        zoom: ((app.state.screen.0 - 290.) / 830.).clamp(0.4, 1.),
+        zoom: view::initial_zoom(app.state.screen.0),
         drag: None,
         before: None,
         mouse: app.mouse,
@@ -225,6 +300,15 @@ pub fn command(app: &mut App, c: Command) {
         return;
     };
     let (key, g, id) = (f.key, f.graph.clone(), f.selected);
+    if matches!(c, Command::Undo | Command::Redo | Command::Load) {
+        if let Some(f) = form_mut(&mut app.state) {
+            f.cable = None;
+            f.wire = None;
+            f.control = None;
+            f.before = None;
+            f.drag = None;
+        }
+    }
     if matches!(c, Command::Close) {
         app.state.dialogs.pop();
         app.invalidate();
@@ -296,10 +380,11 @@ pub fn command(app: &mut App, c: Command) {
     if matches!(
         c,
         Command::Select(_)
-            | Command::Parameter(..)
-            | Command::Macro(..)
             | Command::Choose(_)
             | Command::In(..)
+            | Command::ApplyFactory(_)
+            | Command::Grab(_)
+            | Command::Disconnect
             | Command::Cable(_)
             | Command::Remove
             | Command::Bypass
@@ -331,18 +416,122 @@ pub fn command(app: &mut App, c: Command) {
         return;
     }
     let effects = app.state.session.plugins.effects.clone();
+    if let Command::ApplyFactory(index) = c {
+        let rate = g.lock().map(|g| g.rate).unwrap_or(48000);
+        let result = factory::document(index, &app.plugins.effects, rate).and_then(|next| {
+            let mut graph = g.lock().map_err(|_| "Patch unavailable")?;
+            let old = graph.snapshot()?;
+            graph.replace(next)?;
+            Ok(old)
+        });
+        let zoom = view::initial_zoom(app.state.screen.0);
+        if let Some(f) = form_mut(&mut app.state) {
+            match result {
+                Ok(old) => {
+                    f.selected = 2;
+                    f.macros_open = false;
+                    f.param = None;
+                    f.page = 0;
+                    f.cable = None;
+                    f.wire = None;
+                    f.bank = false;
+                    f.add = false;
+                    f.zoom = zoom;
+                    f.pan = (0., 0.);
+                    f.error = None;
+                    record(app, key, old);
+                }
+                Err(e) => f.error = Some(e),
+            }
+        }
+        app.invalidate();
+        return;
+    }
+    if matches!(
+        c,
+        Command::CableGain(_)
+            | Command::CableMute
+            | Command::CableInvert
+            | Command::CableChannels(_)
+    ) {
+        let Some(index) = form(&app.state).and_then(|f| f.cable) else {
+            return;
+        };
+        let edit = (|| {
+            let mut graph = g.lock().ok()?;
+            let mut edge = *graph.doc.edges.get(index)?;
+            let old = graph.snapshot().ok()?;
+            match c {
+                Command::CableGain(d) => edge.db = (edge.db + d).clamp(-60, 6),
+                Command::CableMute => edge.muted = !edge.muted,
+                Command::CableChannels(ch) => edge.channels = ch,
+                Command::CableInvert => edge.inverted = !edge.inverted,
+                _ => return None,
+            }
+            if edge == graph.doc.edges[index] {
+                return None;
+            }
+            graph.mix_edge(index, edge);
+            Some(old)
+        })();
+        if let Some(old) = edit {
+            record(app, key, old);
+        }
+        app.invalidate();
+        return;
+    }
+    let canvas = view::canvas_rect(app.state.dialogs.last().unwrap().rect.get());
     let Some(f) = form_mut(&mut app.state) else {
         return;
     };
     f.error = None;
     match c {
+        Command::Factory => {
+            f.bank = !f.bank;
+            f.add = false;
+            f.cable = None;
+            f.wire = None;
+        }
+        Command::PreviewFactory(index) => f.factory_choice = index,
+        Command::Cable(index) => {
+            f.macros_open = false;
+            f.cable = Some(index);
+            f.add = false;
+            f.bank = false;
+            f.wire = None;
+        }
+        Command::DockMacros(on) => f.macros_open = on,
+        Command::PickEffect(index) => {
+            f.picking = Some((index, f.mouse));
+        }
+        Command::Pan => f.panning = Some((f.mouse, f.pan)),
+        Command::Grab(control) => {
+            if let Ok(graph) = g.lock() {
+                if let Some(value) = control.value(&graph, id) {
+                    if let Control::Parameter(p) = control {
+                        f.param = Some(p);
+                    }
+                    f.before = graph.snapshot().ok();
+                    if f.before.is_some() {
+                        f.control = Some((control, f.mouse, value));
+                    }
+                }
+            }
+        }
         Command::Add => {
+            f.bank = false;
+            f.cable = None;
+            f.wire = None;
             f.add = !f.add;
             f.query.clear();
             f.first = 0;
         }
         Command::ListPage(d) => f.first = f.first.saturating_add_signed(d as isize * 10),
         Command::Select(n) => {
+            f.macros_open = false;
+            f.bank = false;
+            f.add = false;
+            f.cable = None;
             f.selected = n;
             f.page = 0;
             f.param = None;
@@ -355,33 +544,12 @@ pub fn command(app: &mut App, c: Command) {
                 }
             }
         }
-        Command::Out(n) => f.wire = Some(n),
-        Command::FocusParam(id) => {
-            f.param = Some(id);
+        Command::Out(n) => {
+            f.wire = Some(n);
+            f.cable = None;
         }
         Command::ParamPage(d) => f.page = f.page.saturating_add_signed(d as isize),
-        Command::Zoom(d) => f.zoom = (f.zoom + d as f32 * 0.1).clamp(0.4, 1.5),
-        Command::Parameter(p, v) => {
-            f.param = Some(p);
-            let before = g.lock().ok().and_then(|g| g.snapshot().ok());
-            if let Some(p) = g.lock().ok().and_then(|g| g.plugin(id)) {
-                if let Ok(mut p) = p.lock() {
-                    p.set_param(p_id(c), v as f64 / 1000.);
-                }
-            }
-            if let Some(old) = before {
-                record(app, key, old);
-            }
-        }
-        Command::Macro(i, v) => {
-            let old = g.lock().ok().and_then(|g| g.snapshot().ok());
-            if let Ok(mut g) = g.lock() {
-                g.set_macro(i as usize, v as f64 / 1000.);
-            }
-            if let Some(old) = old {
-                record(app, key, old);
-            }
-        }
+        Command::Zoom(d) => f.zoom = (f.zoom + d as f32 * 0.1).clamp(0.25, 1.5),
         _ => {
             let Ok(mut graph) = g.lock() else {
                 return;
@@ -399,62 +567,79 @@ pub fn command(app: &mut App, c: Command) {
                     let Some(a) = effects.get(index) else {
                         return;
                     };
-                    if a.desc.id == core::ID {
+                    if a.desc.id == core::ID || plugins::legacy_only_effect(&a.desc) {
                         return;
                     }
                     let n = next.next_id;
                     next.next_id += 1;
+                    let dropped = f.drop_at.is_some();
+                    let (x, y) = f.drop_at.take().unwrap_or((
+                        190. + ((n - 2) % 3) as f32 * 180.,
+                        65. + ((n - 2) / 3) as f32 * 95.,
+                    ));
                     next.nodes.push(core::Node {
                         id: n,
                         uid: a.desc.uid(),
                         name: a.desc.name.clone(),
                         state: vec![],
-                        x: 190. + ((n - 2) % 3) as f32 * 180.,
-                        y: 65. + ((n - 2) / 3) as f32 * 95.,
+                        x,
+                        y,
                         bypass: false,
                         gain: 1.,
                     });
-                    // First effect replaces the initial through cable. Further effects are
-                    // inserted after the selected node, preserving its outgoing branches.
-                    let from = if id == 1 { 0 } else { id };
-                    let outgoing: Vec<_> = next
-                        .edges
-                        .iter()
-                        .filter(|e| e.from == from && !e.key)
-                        .copied()
-                        .collect();
-                    if outgoing.is_empty() {
-                        next.edges.push(Edge {
-                            from: n,
-                            to: 1,
-                            key: false,
-                        });
-                    } else {
-                        next.edges.retain(|e| e.from != from || e.key);
-                        for mut e in outgoing {
-                            e.from = n;
-                            next.edges.push(e);
+                    if let Some(i) = f.drop_cable.take().filter(|i| *i < next.edges.len()) {
+                        let old = next.edges[i];
+                        next.edges[i] = Edge::new(old.from, n, false);
+                        next.edges.push(Edge { from: n, ..old });
+                    } else if !dropped || next.nodes.len() == 1 {
+                        // First effect replaces the initial through cable. Further effects are
+                        // inserted after the selected node, preserving its outgoing branches.
+                        let from = if next.nodes.iter().any(|node| node.id == id) {
+                            id
+                        } else {
+                            0
+                        };
+                        let outgoing: Vec<_> = next
+                            .edges
+                            .iter()
+                            .filter(|e| e.from == from && !e.key)
+                            .copied()
+                            .collect();
+                        if outgoing.is_empty() {
+                            next.edges.push(Edge::new(n, 1, false));
+                        } else {
+                            next.edges.retain(|e| e.from != from || e.key);
+                            for mut e in outgoing {
+                                e.from = n;
+                                next.edges.push(e);
+                            }
                         }
+                        next.edges.push(Edge::new(from, n, false));
                     }
-                    next.edges.push(Edge {
-                        from,
-                        to: n,
-                        key: false,
-                    });
+                    f.macros_open = false;
                     f.selected = n;
+                    f.param = None;
+                    f.page = 0;
+                    f.bank = false;
+                    f.cable = None;
                     f.add = false;
                 }
                 Command::In(to, key) => {
                     let Some(from) = f.wire.take() else {
                         return;
                     };
-                    let e = Edge { from, to, key };
-                    if next.edges.contains(&e) {
+                    let e = Edge::new(from, to, key);
+                    if next
+                        .edges
+                        .iter()
+                        .any(|x| (x.from, x.to, x.key) == (from, to, key))
+                    {
                         return;
                     }
                     next.edges.push(e);
                 }
-                Command::Cable(i) => {
+                Command::Disconnect => {
+                    let Some(i) = f.cable.take() else { return };
                     if i >= next.edges.len() {
                         return;
                     }
@@ -508,15 +693,11 @@ pub fn command(app: &mut App, c: Command) {
                     };
                 }
                 Command::Arrange => {
-                    for (i, n) in next.nodes.iter_mut().enumerate() {
-                        n.x = 180. + (i % 3) as f32 * 180.;
-                        n.y = 45. + (i / 3) as f32 * 90.;
-                    }
-                    f.zoom = if next.nodes.len() > 12 {
-                        0.4
-                    } else {
-                        f.zoom.min(0.8)
-                    };
+                    let bounds = next.arrange();
+                    f.pan = (0., 0.);
+                    f.zoom = ((canvas.w - 16.) / bounds.0)
+                        .min((canvas.h - 16.) / bounds.1)
+                        .clamp(0.25, 1.05);
                 }
                 _ => return,
             }
@@ -538,23 +719,36 @@ pub fn command(app: &mut App, c: Command) {
     }
     app.invalidate();
 }
-fn p_id(c: Command) -> u32 {
-    if let Command::Parameter(p, _) = c {
-        p
-    } else {
-        0
-    }
-}
 pub fn motion(app: &mut App, x: f32, y: f32) -> bool {
     let Some(f) = form_mut(&mut app.state) else {
         return false;
     };
     f.mouse = (x, y);
+    if f.picking.is_some() {
+        app.mouse = (x, y);
+        app.invalidate();
+        return true;
+    }
+    if let Some((control, start, value)) = f.control {
+        let delta = ((x - start.0) + (start.1 - y)) as f64 / 170.;
+        if let Ok(mut g) = f.graph.lock() {
+            control.set(&mut g, f.selected, (value + delta).clamp(0., 1.));
+        }
+        app.mouse = (x, y);
+        app.invalidate();
+        return true;
+    }
+    if let Some((start, pan)) = f.panning {
+        f.pan = (pan.0 + x - start.0, pan.1 + y - start.1);
+        app.mouse = (x, y);
+        app.invalidate();
+        return true;
+    }
     if let Some((id, x0, y0, nx, ny)) = f.drag {
         if let Ok(mut g) = f.graph.lock() {
             if let Some(n) = g.doc.nodes.iter_mut().find(|n| n.id == id) {
-                n.x = (nx + (x - x0) / f.zoom).clamp(0., 1800.);
-                n.y = (ny + (y - y0) / f.zoom).clamp(0., 1000.);
+                n.x = (nx + (x - x0) / f.zoom).clamp(0., 8000.);
+                n.y = (ny + (y - y0) / f.zoom).clamp(0., 5000.);
             }
         }
         app.mouse = (x, y);
@@ -567,9 +761,51 @@ pub fn motion(app: &mut App, x: f32, y: f32) -> bool {
     false
 }
 pub fn release(app: &mut App) -> bool {
+    let canvas = app
+        .state
+        .dialogs
+        .last()
+        .map(|d| view::canvas_rect(d.rect.get()));
     let Some(f) = form_mut(&mut app.state) else {
         return false;
     };
+    if let Some((index, start)) = f.picking.take() {
+        let (x, y) = f.mouse;
+        let click = (x - start.0).hypot(y - start.1) < 4.;
+        if let Some(r) = canvas.filter(|r| !click && r.contains(x, y)) {
+            f.drop_cable = f
+                .graph
+                .lock()
+                .ok()
+                .and_then(|g| view::wire_at(r, f, &g, (x, y)));
+            f.drop_at = Some((
+                ((x - r.x - f.pan.0) / f.zoom - 72.).clamp(0., 1800.),
+                ((y - r.y - f.pan.1) / f.zoom - 34.).clamp(0., 1000.),
+            ));
+        }
+        if click || f.drop_at.is_some() {
+            command(app, Command::Choose(index));
+        }
+        app.invalidate();
+        return true;
+    }
+    if f.panning.take().is_some() {
+        return true;
+    }
+    if let Some((control, _, start)) = f.control.take() {
+        let changed = f
+            .graph
+            .lock()
+            .ok()
+            .and_then(|g| control.value(&g, f.selected))
+            .is_some_and(|v| (v - start).abs() > 0.00001);
+        let key = f.key;
+        if let Some(old) = f.before.take().filter(|_| changed) {
+            record(app, key, old);
+        }
+        app.invalidate();
+        return true;
+    }
     let dragged = f.drag.take().is_some();
     let before = f.before.take();
     let key = f.key;
@@ -623,7 +859,18 @@ pub fn key(app: &mut App, k: &Key, ctrl: bool, alt: bool) {
     };
     match k {
         Key::Named(NamedKey::Escape) => {
-            if f.wire.take().is_some() || f.add {
+            if f.picking.take().is_some() {
+                f.drop_at = None;
+            } else if let Some((control, _, old)) = f.control.take() {
+                if let Ok(mut g) = f.graph.lock() {
+                    control.set(&mut g, f.selected, old);
+                }
+                f.before = None;
+            } else if let Some((_, pan)) = f.panning.take() {
+                f.pan = pan;
+            } else if f.wire.take().is_some() || f.add || f.bank || f.cable.is_some() {
+                f.bank = false;
+                f.cable = None;
                 f.add = false;
             } else if let Some(old) = f.before.take() {
                 if let Ok(mut g) = f.graph.lock() {
@@ -640,7 +887,14 @@ pub fn key(app: &mut App, k: &Key, ctrl: bool, alt: bool) {
             }
         }
         Key::Named(NamedKey::Space) if !f.add => command(app, Command::Play),
-        Key::Named(NamedKey::Delete) if !f.add => command(app, Command::Remove),
+        Key::Named(NamedKey::Delete) if !f.add => {
+            let cmd = if f.cable.is_some() {
+                Command::Disconnect
+            } else {
+                Command::Remove
+            };
+            command(app, cmd)
+        }
         Key::Named(NamedKey::Backspace) if f.add => {
             f.query.pop();
             f.first = 0;
@@ -671,6 +925,8 @@ fn open_child(app: &mut App) {
     };
     drop(g);
     let info = crate::plugin_window::ChannelInfo {
+        named_midi: None,
+        quick_sidechain: None, midi: None,
         name: p.lock().unwrap().desc().name.clone(),
         target: "ML Patch".into(),
         sidechain: None,
@@ -699,6 +955,14 @@ fn open_child(app: &mut App) {
             },
         )?;
         let link = crate::editor_host::fit_editor(&w, size, w.scale());
+        if let Ok(plugin) = p.lock()
+            && (crate::project_plugins::is_builtin(plugin.desc())
+                || crate::master_assistant::is_bundled(plugin.desc()))
+        {
+            let meter = plugin.meter();
+            drop(plugin);
+            w.set_stock_style(meter, true);
+        }
         w.raise();
         Ok((w, link))
     }) {
@@ -711,6 +975,7 @@ fn open_child(app: &mut App) {
                 link,
                 before,
                 info,
+                pending_resize: None,
             })
         }
         Err(e) => {
@@ -734,9 +999,13 @@ pub fn tick(app: &mut App) {
         None => return,
     };
     let current = graph(app, key);
+    let playing = app.transport.playing();
     let Some(f) = form_mut(&mut app.state) else {
         return;
     };
+    if f.playing != playing {
+        f.playing = playing;
+    }
     let Some(current) = current else {
         app.state.dialogs.pop();
         return;
@@ -761,32 +1030,21 @@ pub fn tick(app: &mut App) {
             {
                 close = true;
             }
-            let mut size = None;
-            let mut job = None;
-            let mut resizable = None;
-            if let Ok(mut p) = e.plugin.try_lock() {
-                size = p.editor_size();
-                resizable = p.editor_resizable().then_some((1., 1.));
-                job = p.take_ui_job();
-            }
-            if let Some(job) = job {
-                job();
+            let k = e.window.scale();
+            if e.link.is_none() && let Some(job) = e.plugin.try_lock().ok()
+                .and_then(|mut p| plugins::prepare_editor_layout(&mut *p, e.pending_resize.take(), k)) {
+                if let Some(layout) = job() {
+                    e.window.set_resizable(layout.resizable.then_some((1., 1.)));
+                    e.window.set_editor_size((layout.size.0 as f32 / k, layout.size.1 as f32 / k));
+                }
             }
             if let Some(l) = &mut e.link {
                 e.window.set_page(l.page());
                 e.window.set_hint(l.hint());
-                resizable = l.resizable().map(|(w, h)| (w as f32, h as f32));
-                if let Some((w, h)) = l.size() {
-                    let k = e.window.scale();
-                    size = Some(((w as f32 * k).round() as u32, (h as f32 * k).round() as u32));
-                }
+                e.window.set_resizable(l.resizable().map(|(w, h)| (w as f32, h as f32)));
+                if let Some((w, h)) = l.size() { e.window.set_editor_size((w as f32, h as f32)); }
             }
-            e.window.set_resizable(resizable);
-            if let Some(size) = size {
-                let k = e.window.scale();
-                e.window
-                    .set_editor_size((size.0 as f32 / k, size.1 as f32 / k));
-            }
+            e.window.refresh_stock_signal();
             for event in e.window.take_events() {
                 match event {
                     crate::plugin_window::FrameEvent::Close => close = true,
@@ -810,9 +1068,9 @@ pub fn tick(app: &mut App) {
                     crate::plugin_window::FrameEvent::Resize(w, h) => {
                         if let Some(l) = &mut e.link {
                             l.set_size(w, h);
-                        } else if let Ok(mut p) = e.plugin.lock() {
-                            let k = e.window.scale();
-                            p.resize_editor((w as f32 * k) as u32, (h as f32 * k) as u32);
+                        } else {
+                            e.pending_resize = Some((w, h));
+                            os_host::wake();
                         }
                     }
                     _ => {}
@@ -824,383 +1082,7 @@ pub fn tick(app: &mut App) {
         }
     }
 }
-fn button(ui: &mut Ui, r: Rect, label: &str, c: Command, on: bool) {
-    if matches!(c, Command::Out(_) | Command::In(..)) {
-        let (hint, color) = match c {
-            Command::Out(_) => ("Audio output: drag or click to connect", ui.t.accent),
-            Command::In(_, true) => (
-                "Sidechain input (if supported by this effect)",
-                Color::rgb(0xb395ee),
-            ),
-            _ => ("Stereo audio input", ui.t.accent),
-        };
-        ui.hit(r, Action::Dlg(DHit::Patch(c)), hint);
-        ui.c.fill_rrect(r, 7., color);
-        return;
-    }
-
-    let hot = ui.hit(r, Action::Dlg(DHit::Patch(c)), label.to_string());
-    ui.c.fill_rrect(
-        r,
-        4.,
-        if on {
-            ui.t.accent
-        } else if hot {
-            ui.t.button_hi
-        } else {
-            ui.t.sunken
-        },
-    );
-    ui.c.text_clip(
-        Font::new(12),
-        r.x + 7.,
-        r.y + 6.,
-        r.w - 14.,
-        if on { ui.t.sunken } else { ui.t.text },
-        label,
-    );
-}
-fn label(ui: &mut Ui, x: f32, y: f32, w: f32, text: &str) {
-    ui.c.text_clip(Font::new(12), x, y, w, ui.t.text, text);
-}
-pub fn paint(ui: &mut Ui, r: Rect, f: &Form) {
-    let Ok(g) = f.graph.try_lock() else {
-        return;
-    };
-    for (i, (s, c)) in [
-        ("Play / Stop", Command::Play),
-        ("Add plugin", Command::Add),
-        ("Load", Command::Load),
-        ("Save", Command::Save),
-        ("Arrange", Command::Arrange),
-        ("Undo", Command::Undo),
-        ("Redo", Command::Redo),
-        ("−", Command::Zoom(-1)),
-        ("+", Command::Zoom(1)),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        button(
-            ui,
-            Rect::new(
-                r.x + 12. + i as f32 * ((r.w - 24.) / 9.),
-                r.y + 36.,
-                (r.w - 24.) / 9. - 6.,
-                28.,
-            ),
-            s,
-            c,
-            false,
-        );
-    }
-    let map = Rect::new(r.x + 12., r.y + 76., r.w - 254., r.h - 154.);
-    ui.c.fill_rrect(map, 5., ui.t.sunken);
-    let node_rect = |id: u32| {
-        let (x, y) = if id == 0 {
-            (20., 120.)
-        } else if id == 1 {
-            (660., 120.)
-        } else {
-            g.doc
-                .nodes
-                .iter()
-                .find(|n| n.id == id)
-                .map(|n| (n.x, n.y))
-                .unwrap_or((0., 0.))
-        };
-        Rect::new(
-            map.x + x * f.zoom,
-            map.y + y * f.zoom,
-            144. * f.zoom,
-            60. * f.zoom,
-        )
-    };
-    ui.c.push_clip(map);
-    ui.clip_hit_rect(map, |ui| {
-        for (i, e) in g.doc.edges.iter().enumerate() {
-            let a = node_rect(e.from);
-            let b = node_rect(e.to);
-            let (x0, y0, x1, y1) = (
-                a.x + a.w,
-                a.y + a.h * 0.5,
-                b.x,
-                b.y + b.h * if e.key { 0.8 } else { 0.5 },
-            );
-            let color = if e.key {
-                Color::rgb(0xb395ee)
-            } else {
-                ui.t.accent
-            };
-            let mid = (x0 + x1) * 0.5;
-            ui.c.line(x0, y0, mid, y0, 2., color);
-            ui.c.line(mid, y0, mid, y1, 2., color);
-            ui.c.line(mid, y1, x1, y1, 2., color);
-            let hit = Rect::new(mid - 7., (y0 + y1) * 0.5 - 7., 14., 14.);
-            ui.hit(
-                hit,
-                Action::Dlg(DHit::Patch(Command::Cable(i))),
-                "Disconnect cable (Undo restores it)",
-            );
-            ui.c.fill_rrect(Rect::new(mid - 3., (y0 + y1) * 0.5 - 3., 6., 6.), 3., color);
-        }
-        for id in [0, 1].into_iter().chain(g.doc.nodes.iter().map(|n| n.id)) {
-            let n = node_rect(id);
-            let spec = g.doc.nodes.iter().find(|n| n.id == id);
-            let name = if id == 0 {
-                "From ML Studio"
-            } else if id == 1 {
-                "To ML Studio"
-            } else {
-                &spec.unwrap().name
-            };
-            ui.hit(
-                n,
-                Action::Dlg(DHit::Patch(Command::Select(id))),
-                "Select or drag; double-click to open plugin",
-            );
-            ui.c.fill_rrect(n, 5., ui.t.button_hi);
-            ui.c.stroke_rrect(
-                n,
-                5.,
-                if f.selected == id { 2. } else { 1. },
-                if f.selected == id {
-                    ui.t.accent
-                } else {
-                    ui.t.text_dim
-                },
-            );
-            label(ui, n.x + 9., n.y + 8., n.w - 18., name);
-            if id != 0 {
-                button(
-                    ui,
-                    Rect::new(n.x - 7., n.y + n.h * 0.5 - 7., 14., 14.),
-                    "",
-                    Command::In(id, false),
-                    true,
-                );
-            }
-            if id != 1 {
-                button(
-                    ui,
-                    Rect::new(n.x + n.w - 7., n.y + n.h * 0.5 - 7., 14., 14.),
-                    "",
-                    Command::Out(id),
-                    true,
-                );
-            }
-            if id > 1 {
-                button(
-                    ui,
-                    Rect::new(n.x - 7., n.y + n.h * 0.8 - 7., 14., 14.),
-                    "",
-                    Command::In(id, true),
-                    false,
-                );
-                let status = if g.error(id).is_some() {
-                    "Missing plugin"
-                } else if spec.unwrap().bypass {
-                    "Bypassed"
-                } else {
-                    "Stereo · Key input below"
-                };
-                if f.zoom >= 0.75 {
-                    label(ui, n.x + 8., n.y + n.h - 18., n.w - 16., status);
-                }
-            }
-        }
-        if let Some(id) = f.wire {
-            let a = node_rect(id);
-            ui.c.line(
-                a.x + a.w,
-                a.y + a.h * 0.5,
-                f.mouse.0,
-                f.mouse.1,
-                2.,
-                ui.t.accent,
-            );
-        }
-    });
-    ui.c.pop_clip();
-    let x = map.x + map.w + 12.;
-    let w = r.x + r.w - x - 12.;
-    let y = map.y;
-    if f.add {
-        label(ui, x, y, w, "ADD EFFECT");
-        label(
-            ui,
-            x,
-            y + 24.,
-            w,
-            &format!(
-                "Search: {}",
-                if f.query.is_empty() {
-                    "type a name"
-                } else {
-                    &f.query
-                }
-            ),
-        );
-        let q = f.query.to_lowercase();
-        let results: Vec<_> = f
-            .choices
-            .iter()
-            .filter(|(_, n)| n.to_lowercase().contains(&q))
-            .collect();
-        let first = f.first.min(results.len().saturating_sub(1) / 10 * 10);
-        for (i, (index, name)) in results.iter().skip(first).take(10).enumerate() {
-            button(
-                ui,
-                Rect::new(x, y + 50. + i as f32 * 29., w, 26.),
-                name,
-                Command::Choose(*index),
-                false,
-            );
-        }
-        button(
-            ui,
-            Rect::new(x, y + 346., w / 2. - 3., 26.),
-            "Previous",
-            Command::ListPage(-1),
-            false,
-        );
-        button(
-            ui,
-            Rect::new(x + w / 2. + 3., y + 346., w / 2. - 3., 26.),
-            "Next",
-            Command::ListPage(1),
-            false,
-        );
-    } else {
-        label(ui, x, y, w, "PLUGIN CONTROLS");
-        if let Some(n) = g.doc.nodes.iter().find(|n| n.id == f.selected) {
-            label(ui, x, y + 24., w, &n.name);
-            button(
-                ui,
-                Rect::new(x, y + 48., w, 27.),
-                "Open plugin editor",
-                Command::Open,
-                false,
-            );
-            button(
-                ui,
-                Rect::new(x, y + 81., w / 2. - 3., 27.),
-                if n.bypass { "Enable" } else { "Bypass" },
-                Command::Bypass,
-                n.bypass,
-            );
-            button(
-                ui,
-                Rect::new(x + w / 2. + 3., y + 81., w / 2. - 3., 27.),
-                "Remove",
-                Command::Remove,
-                false,
-            );
-            button(
-                ui,
-                Rect::new(x, y + 114., 28., 24.),
-                "−",
-                Command::Gain(-1),
-                false,
-            );
-            label(
-                ui,
-                x + 35.,
-                y + 119.,
-                w - 70.,
-                &format!("Output {:.0}%", n.gain * 100.),
-            );
-            button(
-                ui,
-                Rect::new(x + w - 28., y + 114., 28., 24.),
-                "+",
-                Command::Gain(1),
-                false,
-            );
-            if let Some(p) = g.plugin(n.id) {
-                if let Ok(p) = p.try_lock() {
-                    let first = f.page * 4;
-                    for (row, i) in (first..p.param_count()).take(4).enumerate() {
-                        if let Some(param) = p.param_info(i) {
-                            let yy = y + 151. + row as f32 * 45.;
-                            ui.hit(
-                                Rect::new(x, yy, w, 17.),
-                                Action::Dlg(DHit::Patch(Command::FocusParam(param.id))),
-                                "Select this parameter for a macro",
-                            );
-                            if f.param == Some(param.id) {
-                                ui.c.fill_rrect(Rect::new(x, yy, w, 17.), 2., ui.t.button_hi);
-                            }
-                            label(ui, x, yy, w, &param.name);
-                            let v = p.param_value(param.id).unwrap_or(0.);
-                            slider(ui, Rect::new(x, yy + 18., w, 16.), v, |v| {
-                                Command::Parameter(param.id, v)
-                            });
-                        }
-                    }
-                    button(
-                        ui,
-                        Rect::new(x, y + 334., w / 2. - 3., 24.),
-                        "Previous",
-                        Command::ParamPage(-1),
-                        false,
-                    );
-                    button(
-                        ui,
-                        Rect::new(x + w / 2. + 3., y + 334., w / 2. - 3., 24.),
-                        "Next",
-                        Command::ParamPage(1),
-                        false,
-                    );
-                }
-            }
-            label(ui, x, y + 368., w, "Select a parameter, then map:");
-            for i in 0..8 {
-                button(
-                    ui,
-                    Rect::new(x + i as f32 * (w / 8.), y + 389., w / 8. - 2., 23.),
-                    &(i + 1).to_string(),
-                    Command::Map(i),
-                    false,
-                );
-            }
-        } else {
-            label(ui, x, y + 25., w, "Select a plugin to edit it.");
-            label(ui, x, y + 50., w, "Drag nodes to arrange them.");
-            label(ui, x, y + 75., w, "Connect an output to an input.");
-            label(ui, x, y + 100., w, "Cable dots disconnect paths.");
-            label(ui, x, y + 125., w, "Lower inputs are sidechains.");
-        }
-    }
-    let my = r.y + r.h - 66.;
-    for (i, m) in g.doc.macros.iter().enumerate() {
-        let mw = (r.w - 24.) / 8.;
-        label(ui, r.x + 12. + i as f32 * mw, my, mw - 8., &m.name);
-        slider(
-            ui,
-            Rect::new(r.x + 12. + i as f32 * mw, my + 21., mw - 8., 15.),
-            m.value,
-            |v| Command::Macro(i as u8, v),
-        );
-    }
-    let message=f.error.as_deref().or(g.message.as_deref()).unwrap_or("Add plugins, then connect their ports. Parallel paths are summed; use Output to balance them. Escape cancels a cable.");
-    label(ui, r.x + 12., r.y + r.h - 23., r.w - 24., message);
-}
-fn slider(ui: &mut Ui, r: Rect, value: f64, cmd: impl Fn(u16) -> Command) {
-    ui.c.fill_rrect(r, 3., ui.t.button_hi);
-    ui.c.fill_rrect(
-        Rect::new(r.x, r.y, r.w * value as f32, r.h),
-        3.,
-        ui.t.accent,
-    );
-    for i in 0..100 {
-        ui.hit(
-            Rect::new(r.x + r.w * i as f32 / 100., r.y, r.w / 100. + 0.1, r.h),
-            Action::Dlg(DHit::Patch(cmd((i * 1000 / 99) as u16))),
-            "Set value",
-        );
-    }
-}
+pub use view::paint;
 
 #[cfg(test)]
 mod tests;

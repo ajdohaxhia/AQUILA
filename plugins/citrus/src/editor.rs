@@ -326,6 +326,7 @@ pub struct Logic {
     pub view: ViewState,
     pub hits: Vec<view::Hit>,
     drag: Option<Drag>,
+    wheel_steps: os_plugkit::control_input::WheelSteps<Field>,
     /// Hint text (a tab before the right-aligned part).
     pub hint: String,
     copied: Option<i32>,
@@ -369,6 +370,7 @@ impl Logic {
             view,
             hits: Vec::new(),
             drag: None,
+            wheel_steps: Default::default(),
             hint: String::new(),
             copied: None,
             hosted: false,
@@ -952,7 +954,7 @@ impl Logic {
             Some(Drag::Value(f, v)) => {
                 let (lo, hi) = ctl::range(f);
                 let k = if m.ctrl { FINE } else { 1.0 };
-                let v = (v - dy * k * (hi - lo) as f32 / KNOB_PX).clamp(lo as f32, hi as f32);
+                let v = (v - os_plugkit::control_input::drag(dy) * k * (hi - lo) as f32 / KNOB_PX).clamp(lo as f32, hi as f32);
                 self.drag = Some(Drag::Value(f, v));
                 self.set(f, v.round() as i32);
             }
@@ -1090,7 +1092,8 @@ impl Logic {
             Target::Slider(f) | Target::Knob(f) | Target::Cell(f) => {
                 let (lo, hi) = ctl::range(*f);
                 let step = (((hi - lo) as f32 * WHEEL_PART).round() as i32).max(1);
-                self.set(*f, self.shown(*f) + d * step);
+                let delta = self.wheel_steps.take(*f, (d * step) as f32) as i32;
+                if delta != 0 { self.set(*f, self.shown(*f) + delta); }
             }
             Target::Box(f) | Target::Cycle(f) => self.set(*f, self.shown(*f) + d),
             Target::Digit(f, step) => self.set(*f, self.shown(*f) + d * step),
@@ -1810,6 +1813,7 @@ mod win32 {
 
         /// Timer: a state replaced from outside, the hint for the host.
         fn poll(&mut self) {
+            if self.canvas.sync_stock_editor_theme() { self.invalidate(); }
             if self.logic.poll() {
                 self.invalidate();
             }
@@ -1913,11 +1917,18 @@ mod win32 {
                     }
                     1
                 }
+<<<<<<< HEAD
                 Cmd::Edited | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes => 0,
+||||||| 1e1823b5
+                Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize => 0,
+=======
+                Cmd::SidechainMenu | Cmd::SidechainStep | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize => 0,
+>>>>>>> ml-new
             }
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
             let (hdc, ps) = pw::begin_paint(self.hwnd);
             self.logic.paint(&mut self.canvas);
             self.buf.resize((self.size.0 * self.size.1) as usize, 0);
@@ -2079,6 +2090,7 @@ mod gui {
 
         /// Timer: a state replaced from outside, the hint for the host.
         fn poll(&mut self) {
+            if self.canvas.sync_stock_editor_theme() { self.dirty = true; }
             if self.logic.poll() {
                 self.dirty = true;
             }
@@ -2149,6 +2161,7 @@ mod gui {
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
             self.dirty = false;
             self.logic.paint(&mut self.canvas);
             self.buf.resize((self.size.0 * self.size.1) as usize, 0);

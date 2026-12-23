@@ -11,7 +11,7 @@ use crate::{
 use serde_json::{json, Value};
 use std::{
     io::{BufRead, Read, Write},
-    net::{TcpListener, TcpStream},
+    net::{Shutdown, TcpListener, TcpStream},
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -23,7 +23,7 @@ use std::{
 const VERSION: &str = "2025-06-18";
 const LIMIT: usize = 262144;
 const MIX_LENS_TTL: Duration = Duration::from_secs(300);
-fn random() -> Result<String, String> {
+pub(crate) fn random() -> Result<String, String> {
     let mut b = [0u8; 32];
     getrandom::fill(&mut b).map_err(|e| e.to_string())?;
     Ok(b.iter().map(|b| format!("{b:02x}")).collect())
@@ -134,6 +134,8 @@ pub struct Runtime {
     client: String,
     trusted: String,
     key: String,
+    pub(crate) preview: Option<crate::ai_commands::studio::Preview>,
+    pub(crate) measurement: Option<(String, Value)>,
     pub controls: Vec<(String, Action)>,
     pub serial: u64,
     pub await_paint: bool,
@@ -188,8 +190,18 @@ fn serve(listener: TcpListener, key: String) -> Result<Runtime, String> {
                     let (tx, key, off, count) =
                         (tx.clone(), key.clone(), off.clone(), count.clone());
                     std::thread::spawn(move || {
+<<<<<<< HEAD
                         let _ = handle(&mut stream, &key, &tx, &off);
                         linger(&mut stream);
+||||||| 1e1823b5
+                        let _ = handle(&mut stream, &key, &tx, &off);
+=======
+                        // Winsock inherits the listener's nonblocking mode. The worker
+                        // uses blocking reads with timeouts so fragmented requests can finish.
+                        if stream.set_nonblocking(false).is_ok() {
+                            let _ = handle(&mut stream, &key, &tx, &off);
+                        }
+>>>>>>> ml-new
                         count.fetch_sub(1, Ordering::Release);
                     });
                 }
@@ -208,6 +220,8 @@ fn serve(listener: TcpListener, key: String) -> Result<Runtime, String> {
         client: String::new(),
         trusted: String::new(),
         key: String::new(),
+        preview: None,
+        measurement: None,
         controls: vec![],
         serial: 0,
         await_paint: false,
@@ -247,7 +261,26 @@ fn write_http(s: &mut TcpStream, r: Response) -> std::io::Result<()> {
         .session
         .map(|v| format!("Mcp-Session-Id: {v}\r\n"))
         .unwrap_or_default();
-    write!(s,"HTTP/1.1 {} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\n{}\r\n{}",r.status,if r.status<400{"OK"}else{"Error"},body.len(),session,body)
+    let response = format!(
+        "HTTP/1.1 {} {}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\nCache-Control: no-store\r\n{}\r\n{}",
+        r.status,
+        if r.status < 400 { "OK" } else { "Error" },
+        body.len(),
+        session,
+        body,
+    );
+    if (400..500).contains(&r.status) && s.set_nonblocking(true).is_ok() {
+        // Header checks can reject a request before reading its body. Discard
+        // already queued bytes so closing the socket can deliver the rejection.
+        let _ = std::io::copy(&mut (&mut *s).take(LIMIT as u64), &mut std::io::sink());
+        s.set_nonblocking(false)?;
+        s.set_write_timeout(Some(Duration::from_secs(2)))?;
+    }
+    s.write_all(response.as_bytes())?;
+    if r.status >= 400 {
+        let _ = s.shutdown(Shutdown::Write);
+    }
+    Ok(())
 }
 fn denied(status: u16) -> Response {
     Response {
@@ -481,7 +514,7 @@ pub fn setup(app: &mut App) {
         } else {
             "Personal MCP.json"
         });
-        let config = json!({"mcpServers":{"lemon-studio":{"command":exe,"args":["--ai-mcp",root()?.join("connection.json")]}}});
+        let config = json!({"mcpServers":{"ml-studio":{"command":exe,"args":["--ai-mcp",root()?.join("connection.json")]}}});
         std::fs::write(&path, serde_json::to_string_pretty(&config).unwrap())
             .map_err(|e| e.to_string())?;
         std::fs::write(
@@ -507,6 +540,8 @@ fn initialize(req: Request, r: &mut Runtime) -> Option<MixLensTicket> {
             return None;
         }
     };
+    r.preview = None;
+    r.measurement = None;
     r.session = sid.clone();
     r.client = req.rpc["params"]["clientInfo"]["name"]
         .as_str()
@@ -908,6 +943,70 @@ mod tests {
         json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":VERSION,"clientInfo":{"name":"Test assistant","version":"1"}}})
     }
     #[test]
+    fn ai_control_fragmented_initialize_waits_for_body() {
+        let mut a = app();
+        let (url, key) = runtime(&mut a);
+        let address = url
+            .strip_prefix("http://")
+            .unwrap()
+            .strip_suffix("/mcp")
+            .unwrap();
+        let mut stream = TcpStream::connect(address).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let body = init().to_string();
+        write!(
+            stream,
+            "POST /mcp HTTP/1.1\r\nHost: {address}\r\nAuthorization: Bearer {key}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+            body.len(),
+        )
+        .unwrap();
+        let receiver = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(65));
+            stream.write_all(body.as_bytes()).unwrap();
+            let mut response = String::new();
+            stream.read_to_string(&mut response).unwrap();
+            response
+        });
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while a.state.ai.pending.is_empty() {
+            tick(&mut a);
+            assert!(!receiver.is_finished(), "connection closed before approval");
+            assert!(Instant::now() < deadline, "approval request never arrived");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        approve(&mut a, true);
+        let response = receiver.join().unwrap();
+        let (headers, body) = response.split_once("\r\n\r\n").unwrap();
+        assert!(headers.starts_with("HTTP/1.1 200 OK\r\n"));
+        let session = headers
+            .lines()
+            .find_map(|line| line.strip_prefix("Mcp-Session-Id: "))
+            .unwrap();
+        let response: Value = serde_json::from_str(body).unwrap();
+        assert_eq!(response["result"]["protocolVersion"], VERSION);
+        let h = request(
+            url.clone(),
+            key.clone(),
+            session.into(),
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+            false,
+        );
+        assert_eq!(wait(&mut a, h).0, 202);
+        let h = request(
+            url,
+            key,
+            session.into(),
+            json!({"jsonrpc":"2.0","id":2,"method":"tools/list"}),
+            false,
+        );
+        assert_eq!(
+            wait(&mut a, h).1["result"]["tools"].as_array().unwrap().len(),
+            crate::ai_commands::tools().len()
+        );
+    }
+    #[test]
     fn ai_control_auth_approval_commands_and_revocation() {
         let mut a = app();
         assert!(a.ai_runtime.is_none());
@@ -969,7 +1068,13 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .len(),
+<<<<<<< HEAD
             17
+||||||| 1e1823b5
+            16
+=======
+            crate::ai_commands::tools().len()
+>>>>>>> ml-new
         );
         assert_eq!(a.state.ai.activity.as_ref().unwrap().last_command, first_command);
         open(&mut a);
@@ -1270,6 +1375,136 @@ mod tests {
         tick(&mut a);
         assert_ne!(a.state.tempo, 99.);
     }
+    #[test]
+    fn ai_control_studio_batch_curve_and_flow() {
+        let mut a = app();
+        runtime(&mut a);
+        let batch = "lemon_edit_batch";
+        let old = a.state.project.clone();
+        let edits = json!([{"kind":"volume","track":1,"value":0.5},{"kind":"create","track":2,"start_tick":0,"end_tick":384,"points":[{"beat":0,"value":0.2},{"beat":1,"value":0.8,"mode":"Hold"}]}]);
+        let preview = call(&mut a, batch, &json!({"op":"preview","edits":edits})).unwrap();
+        assert_eq!(a.state.project, old);
+        let apply = json!({"op":"apply","token":preview["token"]});
+        let applied = call(&mut a, batch, &apply).unwrap();
+        assert!(call(&mut a, batch, &apply).is_err());
+        let channel = applied["created_channels"][0].as_u64().unwrap() as u16;
+        let after = a.state.project.clone();
+        crate::history::undo(&mut a.state);
+        assert_eq!(a.state.project, old);
+        crate::history::redo(&mut a.state);
+        assert_eq!(a.state.project, after);
+        let preview=call(&mut a,batch,&json!({"op":"preview","edits":[{"kind":"curve","channel":channel,"start_beat":1,"end_beat":1,"points":[{"beat":1,"value":0.4,"mode":"Smooth","tension":0.25}]}]})).unwrap();
+        call(
+            &mut a,
+            batch,
+            &json!({"op":"apply","token":preview["token"]}),
+        )
+        .unwrap();
+        let curve = a
+            .state
+            .project
+            .automations
+            .iter()
+            .find(|v| v.channel == channel)
+            .unwrap();
+        assert_eq!(curve.points[0].value, 0.2);
+        assert_eq!(curve.points[1].mode, os_model::AutoMode::Smooth);
+        let flow = call(&mut a, "lemon_signal_flow", &json!({"track":1})).unwrap();
+        assert_eq!(flow["nodes"][0]["fader"], 0.5);
+        assert!(
+            call(
+                &mut a,
+                "lemon_measure",
+                &json!({"op":"start","tracks":[1],"start_tick":12,"end_tick":3})
+            )
+            .is_err()
+        );
+        let preview = call(&mut a, batch, &json!({"op":"preview","edits":edits})).unwrap();
+        a.state.project.mixer[1].volume = Some(0.7);
+        assert!(
+            call(
+                &mut a,
+                batch,
+                &json!({"op":"apply","token":preview["token"]})
+            )
+            .is_err()
+        );
+    }
+    /// Integration host for exercising the installed stdio adapter using a synthetic project.
+    #[test]
+    #[ignore = "needs an isolated profile, a generated tone, a third-party VST3 and an MCP client"]
+    fn ai_control_external_client_fixture() {
+        use crate::plugin_db::{Cache, Found, Mode, sweep};
+        let folder = PathBuf::from(std::env::var_os("ML_MCP_QA_DIR").unwrap());
+        let path = PathBuf::from(std::env::var_os("ML_MCP_QA_PLUGIN").unwrap());
+        let mut a = app();
+        a.state.project.channels[0].kind = os_model::ChannelKind::AudioClip;
+        a.state.project.channels[0].sample_path =
+            Some(folder.join("tone.wav").to_string_lossy().into_owned());
+        a.state.project.channels[0].sound.sampler_flags =
+            Some(os_model::ChannelSound::AUDIO_CLIP_FLAGS);
+        a.state.project.arrangements.push(os_model::Arrangement {
+            clips: vec![os_model::Clip::new(
+                0,
+                384,
+                0,
+                os_model::ClipSource::Channel(0),
+            )],
+            ..Default::default()
+        });
+        let cache = sweep(
+            &[Found {
+                path: path.clone(),
+                format: os_host::Format::Vst3,
+            }],
+            &Cache::default(),
+            Mode::All,
+            false,
+            1,
+            &crate::plugin_scan::scan_here,
+            &|_, _, _| {},
+        );
+        let profile = os_paths::user_dir().unwrap();
+        std::fs::create_dir_all(&profile).unwrap();
+        std::fs::write(
+            profile.join("plugin_cache.json"),
+            serde_json::to_vec(&cache).unwrap(),
+        )
+        .unwrap();
+        a.plugins.merge(&cache);
+        let i = a
+            .plugins
+            .available
+            .iter()
+            .position(|v| v.desc.path == path)
+            .unwrap();
+        let name = a.plugins.available[i].desc.name.clone();
+        let row = crate::app::add_plugin_channel(&mut a.state.project, &name);
+        a.plugins.create(row, i).unwrap();
+        a.state.hosted_rows.push(row);
+        let project = a.state.project.clone();
+        crate::workspace_visibility::toggle("visible_mcp-studio-tools");
+        assert!(crate::ai_commands::tools().iter().all(|tool| tool["name"] != "lemon_edit_batch"));
+        assert!(call(&mut a, "lemon_signal_flow", &json!({"track":1})).is_err());
+        crate::workspace_visibility::toggle("visible_mcp-studio-tools");
+        assert_eq!(a.state.project, project);
+        a.params_tick();
+        a.sync_live();
+        enable(&mut a);
+        let deadline = Instant::now() + Duration::from_secs(120);
+        while !folder.join("finish").exists() {
+            assert!(Instant::now() < deadline, "External test client timed out");
+            tick(&mut a);
+            if a.state.ai.pending == "ML Studio integration check" {
+                approve(&mut a, true);
+            }
+            crate::mix_assistant::tick(&mut a);
+            std::thread::sleep(Duration::from_millis(4));
+        }
+        a.save_to(folder.join("verified.lmn"));
+        disable(&mut a);
+    }
+
     #[test]
     fn ai_control_toolbar_dialog_and_command_discovery() {
         let mut a = app();

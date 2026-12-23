@@ -184,6 +184,66 @@ pub fn parse(k: usize, s: &str, cur: i32) -> Option<i32> {
     pool.into_iter().min_by(|a, b| near(a).total_cmp(&near(b)))
 }
 
+// The original automation indices stay in front of the extra ML Studio controls.
+pub const SOLO: usize = PARAMS;
+pub const OVERSAMPLING: usize = PARAMS + 1;
+pub const MID_TRIGGER: usize = PARAMS + 2;
+pub const FIR: usize = PARAMS + 3;
+pub const SAFETY: usize = PARAMS + 4;
+pub const COUNT: usize = PARAMS + 5;
+
+pub fn control_range(index: usize) -> (i32, i32) {
+    match index {
+        i if i < PARAMS => range(i),
+        OVERSAMPLING => (0, 4),
+        _ => (0, 1),
+    }
+}
+
+pub fn control_name(index: usize) -> String {
+    match index {
+        SOLO => "Solo selected band".into(),
+        OVERSAMPLING => "Oversampling".into(),
+        MID_TRIGGER => "Master mid mode".into(),
+        FIR => "Linear-phase filters".into(),
+        SAFETY => "Compressor safety".into(),
+        _ => match band_param(index) {
+            Some((band, _)) => format!("{} {}", ["Low", "Mid", "High", "Master"][band], name(index)),
+            None => name(index).into(),
+        },
+    }
+}
+
+pub fn control_text(index: usize, v: i32) -> String {
+    match index {
+        i if i < PARAMS => text(i, v),
+        OVERSAMPLING => format!("{}x", 1 << v.clamp(0, 4)),
+        _ => if v == 0 { "Off" } else { "On" }.into(),
+    }
+}
+
+pub fn control_value(st: &State, index: usize) -> i32 {
+    match index {
+        SOLO => i32::from(st.solo()),
+        OVERSAMPLING => st.oversampling() as i32,
+        MID_TRIGGER => i32::from(st.mid_trigger()),
+        FIR => i32::from(st.fir()),
+        SAFETY => i32::from(!st.full_ceiling()),
+        _ => st.params[index],
+    }
+}
+
+pub fn set_control(st: &mut State, index: usize, v: i32) {
+    match index {
+        SOLO => st.set_solo(v != 0),
+        OVERSAMPLING => st.set_oversampling(v as u32),
+        MID_TRIGGER => st.set_mid_trigger(v != 0),
+        FIR => st.set_fir(v != 0),
+        SAFETY => st.set_full_ceiling(v == 0),
+        _ => st.set_param(index, v),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

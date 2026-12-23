@@ -20,8 +20,8 @@ pub fn begin(app:&mut App,clip:usize,note:Option<usize>){
   if app.shift{if !app.state.playlist.vocal.selected.contains(&entry){app.state.playlist.vocal.selected.push(entry);}}else if !app.state.playlist.vocal.selected.contains(&entry){app.state.playlist.vocal.selected=vec![entry];}
   let now=Instant::now();let double=app.state.playlist.vocal.click.is_some_and(|(ch,ni,t,at)|ch==d.channel&&ni==n&&t==tool&&now.duration_since(at).as_millis()<330);
   app.state.playlist.vocal.click=if double{None}else{Some((d.channel,n,tool,now))};
-  if double&&!matches!(tool,Tool::Split|Tool::Draw|Tool::Time|Tool::Attack){snapshot(&mut app.state,"Vocal tool quick action");let(root,scale)=(app.state.playlist.vocal.key,app.state.playlist.vocal.scale);let selected=app.state.playlist.vocal.selected.clone();
-   for edit in &mut app.state.project.vocal_edits{for(ni,n)in edit.notes.iter_mut().enumerate().filter(|(ni,_)|selected.contains(&(edit.channel,*ni))){let _=ni;match tool{Tool::Modulation=>n.variation=if n.variation.abs()<0.001{1.}else{0.},Tool::Drift=>n.drift=if n.drift.abs()<0.001{1.}else{0.},Tool::Transition=>n.transition=0.,Tool::Formant=>n.formant=0.,Tool::Amplitude=>n.muted=!n.muted,_=>n.shift=nearest(n.base+n.shift,root,scale)-n.base}}}
+  if double&&!matches!(tool,Tool::Split|Tool::Draw|Tool::Time|Tool::Attack){snapshot(&mut app.state,"Vocal tool quick action");let key = tuning_key(&app.state);let selected=app.state.playlist.vocal.selected.clone();
+   for edit in &mut app.state.project.vocal_edits{for(ni,n)in edit.notes.iter_mut().enumerate().filter(|(ni,_)|selected.contains(&(edit.channel,*ni))){let _=ni;match tool{Tool::Modulation=>n.variation=if n.variation.abs()<0.001{1.}else{0.},Tool::Drift=>n.drift=if n.drift.abs()<0.001{1.}else{0.},Tool::Transition=>n.transition=0.,Tool::Formant=>n.formant=0.,Tool::Amplitude=>n.muted=!n.muted,_=>n.shift=key.nearest(n.base+n.shift)-n.base}}}
    edited(app);return;
   }
  }

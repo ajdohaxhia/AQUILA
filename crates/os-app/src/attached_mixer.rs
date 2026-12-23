@@ -187,6 +187,7 @@ pub struct Attached {
 }
 #[derive(Debug, Clone, PartialEq)]
 pub struct Projection {
+    mirrored: bool,
     pub arrangement: Option<u16>,
     pub order: Vec<u16>,
     pub owners: Vec<Option<u16>>,
@@ -195,6 +196,9 @@ pub struct Projection {
     pub lane_count: usize,
 }
 pub fn active(s:&State)->bool{s.playlist.attached.is_some()}
+pub(crate) fn mirror_structure(s: &State) -> bool {
+    active(s) && crate::prefs::check(&crate::prefs::ATTACHED_STRUCTURE)
+}
 pub fn full_strip(s: &State) -> bool {
     active(s) && prefers_full_strip()
 }
@@ -206,21 +210,29 @@ pub fn clear(s:&State){if let Some(a)=&s.playlist.attached{a.cache.borrow_mut().
 pub fn projection(s:&State)->Rc<Projection>{
     let Some(a)=&s.playlist.attached else{return Rc::new(Projection::build(s));};
     let mut cache=a.cache.borrow_mut();
-    if cache.as_ref().is_none_or(|p|p.arrangement!=s.project.arrangement().map(|a|a.number)) {*cache=Some(Rc::new(Projection::build(s)));}
+    if cache.as_ref().is_none_or(|p|p.mirrored!=mirror_structure(s)||p.arrangement!=s.project.arrangement().map(|a|a.number)) {*cache=Some(Rc::new(Projection::build(s)));}
     cache.as_ref().unwrap().clone()
 }
 pub fn owner(s:&State,row:u16)->Option<u16>{active(s).then(||projection(s).owners.get(row as usize).copied().flatten()).flatten()}
 pub fn lane(s:&State,mixer:u16)->Option<u16>{
     if !active(s){return crate::playlist_tracks::bound_lane(s,mixer);}
     let p=projection(s);
-    p.order.iter().copied().find(|r|p.owners[*r as usize]==Some(mixer) && !pl::track_info(s,*r).is_some_and(|t|t.grouped))
+    let matches = |row: u16| {
+        p.owners.get(usize::from(row)).copied().flatten() == Some(mixer)
+            && !pl::track_info(s, row).is_some_and(|t| t.folder)
+            && pl::group_track(s, row).is_none_or(|parent| {
+                pl::track_info(s, parent).is_some_and(|t| t.folder && t.comp.is_none())
+            })
+    };
+    [s.playlist.track].into_iter().chain(p.order.iter().copied()).find(|&row| matches(row))
 }
 
 impl Projection {
     /// One pass through source assignments, then stable grouped rows sorted by mixer number.
     /// Mixed-source rows stay together in the ordinary arrangement section. Never split a pattern.
     pub fn build(s:&State)->Self {
-        let mut p=Self{arrangement:s.project.arrangement().map(|a|a.number),order:Vec::with_capacity(pl::TRACKS as usize),owners:vec![None;pl::TRACKS as usize],outputs:Vec::new(),buses:vec![0],lane_count:0};
+        let mirror = mirror_structure(s);
+        let mut p=Self{mirrored:mirror,arrangement:s.project.arrangement().map(|a|a.number),order:Vec::with_capacity(pl::TRACKS as usize),owners:vec![None;pl::TRACKS as usize],outputs:Vec::new(),buses:vec![0],lane_count:0};
         let channels:HashMap<_,_>=s.project.channels.iter().filter(|c|c.kind!=ChannelKind::Automation).map(|c|(c.index,c.mixer_track)).collect();
         let patterns:HashMap<_,BTreeSet<_>>=s.project.patterns.iter().map(|pat|(pat.number,pat.notes.iter().filter_map(|n|channels.get(&n.channel).copied()).collect())).collect();
         let mut routes=vec![BTreeSet::new();pl::TRACKS as usize];
@@ -232,14 +244,43 @@ impl Projection {
                 ClipSource::Pattern(n)=>{if let Some(ms)=patterns.get(&n){routes[row].extend(ms);}},
             }
         }
+        let mut instrument_rows = BTreeSet::new();
         for &(ch,arr,row,_) in &s.project.instrument_lanes {
+            if Some(arr) == p.arrangement { instrument_rows.insert(row); }
             if Some(arr)==p.arrangement && row<pl::TRACKS {occupied[row as usize]=true;if let Some(&m)=channels.get(&ch){routes[row as usize].insert(m);}}
         }
         let arr=s.project.arrangement();
         let mut blocks:BTreeMap<u16,Vec<u16>>=BTreeMap::new();let mut fallback=Vec::new();let mut free=Vec::new();
+        let mut folder_outputs = BTreeSet::new();
+        let valid_output = |n: u16| mixer::track(s, n).is_some_and(|t| !t.clip_fx);
         let mut first=0;
         while first<pl::TRACKS {
             let end=(first+1..pl::TRACKS).find(|r|!pl::track_info(s,*r).is_some_and(|t|t.grouped)).unwrap_or(pl::TRACKS);
+            if pl::track_info(s, first).is_some_and(|t| t.folder && t.comp.is_none()) {
+                // A visual folder stays together, with each child keeping its own output.
+                let mut anchor = None;
+                for row in first + 1..end {
+                    if crate::playlist_links::mode(s, row) == os_model::PlaylistTrackMode::Free {
+                        continue;
+                    }
+                    let row_routes = &routes[usize::from(row)];
+                    let owner = crate::playlist_links::linked_output(s, row).or_else(|| {
+                        (row_routes.len() == 1).then(|| *row_routes.first().unwrap())
+                    }).filter(|&n| valid_output(n));
+                    p.owners[usize::from(row)] = owner;
+                    if let Some(n) = owner.filter(|&n| n > 0) {
+                        folder_outputs.insert(n);
+                        anchor = Some(anchor.map_or(n, |current: u16| current.min(n)));
+                    }
+                }
+                if let Some(n) = anchor {
+                    blocks.entry(n).or_default().extend(first..end);
+                } else {
+                    fallback.extend(first..end);
+                }
+                first = end;
+                continue;
+            }
             let mut owners=BTreeSet::new();let mut used=end>first+1;
             // A deliberate lane binding takes precedence over the contents.
             // Multi-channel patterns keep their own routing and stay on the lane.
@@ -247,6 +288,12 @@ impl Projection {
                 used=true;
             } else if let Some(m)=crate::playlist_links::linked_output(s,first).or_else(||pl::track_info(s,first).and_then(|t|t.attached_mixer.or(t.comp))) {
                 owners.insert(m);
+            } else if mirror && end == first + 1 && !instrument_rows.contains(&first)
+                && pl::track_info(s, first).is_none_or(|t| t.mode == os_model::PlaylistTrackMode::Legacy && !t.folder) {
+                // In the mirrored view a pattern's source instruments never pick the lane's insert.
+                free.push(first);
+                first = end;
+                continue;
             } else {
                 for row in first..end {
                     owners.extend(&routes[row as usize]);
@@ -264,18 +311,28 @@ impl Projection {
             }else if owners.len()==1 && owners.first().is_some_and(|m|*m>0&&*m<=mixer::inserts(s)&&mixer::track(s,*m).is_some_and(|t|!t.clip_fx)) {
                 let m=*owners.first().unwrap();blocks.entry(m).or_default().extend(first..end);
                 for row in first..end{p.owners[row as usize]=Some(m);}
-            }else if used {fallback.extend(first..end);}else{free.extend(first..end);}
+            } else if used {fallback.extend(first..end);}else{free.extend(first..end);}
             first=end;
         }
-        let mut free=free.into_iter();
-        let direct:BTreeSet<_>=channels.values().copied().chain(blocks.keys().copied()).chain(s.mixer.recording.inputs.keys().copied()).collect();
+        let count = if mirror { pl::track_count(s).max(mixer::inserts(s).min(pl::TRACKS)) } else { pl::track_count(s) };
+        let mut free: BTreeSet<_> = free.into_iter().collect();
+        let direct:BTreeSet<_>=channels.values().copied().chain(blocks.keys().copied())
+            .chain(folder_outputs.iter().copied()).chain(s.mixer.recording.inputs.keys().copied()).collect();
         let receives:BTreeSet<_>=s.project.mixer.iter().flat_map(|m|m.routes.iter().copied()).collect();
+        // Reserve exact numerical matches before assigning alternate rows for explicit bindings.
+        let mut spares: BTreeSet<_> = free.iter().copied().filter(|&row| {
+            let n = row + 1;
+            row < count && (!mirror || n > mixer::inserts(s) || !valid_output(n) || blocks.contains_key(&n)
+                || folder_outputs.contains(&n) || arr.is_some_and(|a| a.attached_hidden.contains(&n)))
+        }).collect();
         for n in 1..=mixer::inserts(s) {
             if mixer::track(s,n).is_some_and(|m|m.clip_fx){continue;}
-            if receives.contains(&n) && !direct.contains(&n) {p.buses.push(n);continue;}
+            if receives.contains(&n) && !direct.contains(&n) {p.buses.push(n);if !mirror { continue; }}
             if let Some(rows)=blocks.remove(&n){p.order.extend(rows);}
-            else if !arr.is_some_and(|a| a.attached_hidden.contains(&n)) {
-                if let Some(row)=free.next(){p.owners[row as usize]=Some(n);p.order.push(row);}
+            else if !folder_outputs.contains(&n) && !arr.is_some_and(|a| a.attached_hidden.contains(&n)) {
+                let row = if mirror && n <= count && free.remove(&(n - 1)) { Some(n - 1) }
+                    else { spares.pop_first().inspect(|row| { free.remove(row); }) };
+                if let Some(row) = row { p.owners[row as usize] = Some(n); p.order.push(row); }
             }
         }
         p.order.extend(fallback);
@@ -287,6 +344,12 @@ impl Projection {
             }
             // Reorder whole families. New source lanes follow the saved order.
             p.order.sort_by_key(|&row| rank[pl::group_track(s, row).unwrap_or(row) as usize]);
+        }
+        // Named or occupied unpaired lanes remain visible beyond the mixer bank.
+        if mirror {
+            let used: Vec<_> = free.iter().copied().filter(|&r| r < count && (occupied[r as usize]
+                || pl::track_info(s, r).is_some_and(|t| t.name.is_some() || t.color.is_some()))).collect();
+            for r in used { free.remove(&r); p.order.insert(p.lane_count, r); p.lane_count += 1; }
         }
         p.order.extend(free);
         // Reserved clip-FX rows and malformed legacy bindings must still be reachable.
@@ -323,6 +386,7 @@ pub fn toggle(app:&mut App) {
 
 /// Persist only real editing/recording bindings; viewing an old project is non-mutating.
 pub fn bind(s:&mut State,row:u16,mixer:u16) {
+    pl::reveal_track(s,row);
     let a=pl::arr_mut(s);while a.tracks.len()<=row as usize{a.tracks.push(os_model::PlaylistTrack::new(a.tracks.len() as u32+1));}
     a.tracks[row as usize].attached_mixer=Some(mixer);
     if active(s){pl::arr_mut(s).tracks[row as usize].mode=os_model::PlaylistTrackMode::Audio;}clear(s);
@@ -330,7 +394,7 @@ pub fn bind(s:&mut State,row:u16,mixer:u16) {
 /// Retain the exact destination of an edit before projection sees its new contents.
 pub fn pin_lane(s: &mut State, row: u16) {
     let Some(n) = owner(s, row) else { return };
-    let root = pl::group_track(s, row).unwrap_or(row);
+    let root = pl::group_track(s, row).filter(|&r| !pl::track_info(s,r).is_some_and(|t| t.folder)).unwrap_or(row);
     if pl::track_info(s, root).and_then(|t| t.attached_mixer.or(t.comp)) != Some(n) {
         pl::arr_mut(s).tracks[root as usize].attached_mixer = Some(n);
     }
@@ -426,11 +490,59 @@ pub fn move_lane(s: &mut State, row: u16, target: u16) {
     clear(s);
 }
 
+/// Insert the physical Playlist rows and Mixer inserts in one history step. Existing
+/// lane bindings are pinned before the mixer renumbers sends and instrument outputs.
+pub(crate) fn insert_pairs(s: &mut State, n: u16, count: u16, before: Option<u16>) -> Result<u16, String> {
+    let p = projection(s);
+    let insert = n.clamp(1, mixer::inserts(s) + 1);
+    let before = before.or_else(|| lane(s, insert)).unwrap_or_else(||
+        p.order[..p.lane_count].iter().copied().max().map_or(0, |r| r + 1));
+    if count == 0 || before.saturating_add(count) > pl::TRACKS || mixer::inserts(s).saturating_add(count) > 4093 {
+        return Err("There is no room for that many linked tracks".into());
+    }
+    if mixer::group_shift_locked(s, insert) { return Err(mixer::LOCK_MESSAGE.into()); }
+    let tail = pl::TRACKS - count;
+    if p.order[..p.lane_count].iter().any(|&r| r >= tail)
+        || pl::clips(s).iter().any(|c| c.track >= tail)
+        || s.project.arrangement().is_some_and(|a| a.tracks.iter().skip(usize::from(tail))
+            .any(|t| *t != os_model::PlaylistTrack::new(t.number))) {
+        return Err("There are no spare Playlist rows for the new Mixer inserts".into());
+    }
+    pl::snapshot_with(s, "Insert linked tracks", crate::history::Snap::MixerInsert {
+        n: insert, count, remove: true, previous: s.selected_mixer, selection: s.mixer.sel.clone(),
+    });
+    for &r in &p.order[..p.lane_count] { pin_lane(s, r); }
+    mixer::insert_tracks(s, Some(insert), count);
+    for offset in 0..count {
+        let row = before + offset;
+        pl::insert_track(s, row);
+        pl::arr_mut(s).tracks[usize::from(row)].attached_mixer = Some(insert + offset);
+    }
+    // Preserve a previously customized display order around the point of insertion.
+    let order = &mut pl::arr_mut(s).attached_order;
+    if !order.is_empty() {
+        let pos = order.iter().position(|&r| r == before + count).unwrap_or(order.len());
+        order.splice(pos..pos, before..before + count);
+    }
+    s.playlist.track = before;
+    s.playlist.header_selection = vec![before];
+    s.playlist.header_anchor = Some(before);
+    clear(s);
+    Ok(insert)
+}
+
 pub fn insert_lane(s: &mut State, before: u16) -> Option<String> {
+    if mirror_structure(s) {
+        let row = (before < pl::TRACKS).then(|| lane_family(s, before).start);
+        let n = row.and_then(|r| owner(s, r)).filter(|n| *n > 0).unwrap_or_else(|| mixer::inserts(s) + 1);
+        return insert_pairs(s, n, 1, row).err();
+    }
     if mixer::inserts(s) >= 4093 { return Some("The Mixer has reached its track limit".into()); }
     let p = projection(s);
     let order = &p.order[..p.lane_count];
-    let Some(row) = p.order.get(p.lane_count).copied() else { return Some("The Playlist has reached its track limit".into()); };
+    let count = pl::track_count(s);
+    let available = if before == count && count < pl::TRACKS { Some(count) } else { p.order.get(p.lane_count).copied() };
+    let Some(row) = available else { return Some("The Playlist has reached its track limit".into()); };
     let before = lane_family(s, before).start;
     let at = order.iter().position(|&r| r == before).unwrap_or(order.len());
     let previous = s.selected_mixer;
@@ -452,12 +564,25 @@ pub fn insert_lane(s: &mut State, before: u16) -> Option<String> {
     None
 }
 
-pub fn delete_lanes(s: &mut State, rows: &[u16]) -> Option<String> {
+pub fn delete_lanes(app: &mut App, rows: &[u16]) -> Option<String> {
+    let s = &app.state;
+    if mirror_structure(s) {
+        let p = projection(s);
+        let gone: BTreeSet<_> = rows.iter().filter_map(|&r| owner(s, r)).filter(|&n| n > 0
+            && !p.order[..p.lane_count].iter().any(|r| p.owners[usize::from(*r)] == Some(n) && !rows.contains(r))).collect();
+        if !gone.is_empty() {
+            return mixer::delete_with_lanes(app, gone.into_iter().collect(), rows.to_vec()).err();
+        }
+    }
+    let s = &mut app.state;
     let mut rows = rows.to_vec();
     rows.retain(|&r| r < pl::TRACKS);
     if rows.is_empty() { return None; }
     if rows.iter().any(|&r| pl::track_info(s, r).is_some_and(|t| t.locked || t.frozen.is_some())) {
         return Some("Unlock or unfreeze the track before deleting it".into());
+    }
+    if pl::clips(s).iter().any(|clip| rows.contains(&clip.track) && pl::clip_position_locked(s, clip)) {
+        return Some(pl::CLIP_LOCK_MESSAGE.into());
     }
     let p = projection(s);
     let mut next: Vec<_> = p.order[..p.lane_count].iter().copied().filter(|r| !rows.contains(r)).collect();
@@ -493,8 +618,9 @@ pub fn select_lane(s:&mut State,row:u16) {
 }
 
 pub fn instrument(s:&State,n:u16)->Option<usize>{s.project.channels.iter().position(|c|c.mixer_track==n&&matches!(c.kind,ChannelKind::Plugin|ChannelKind::Sampler))}
-pub fn lane_name(s:&State,n:u16)->String{
-    mixer::track(s,n).and_then(|m|m.name.clone()).or_else(||instrument(s,n).and_then(|i|s.project.channels[i].name.clone())).unwrap_or_else(||mixer::name(s,n))
+pub fn lane_name(s: &State, n: u16) -> Option<&str> {
+    mixer::track(s, n).and_then(|m| m.name.as_deref()).filter(|name| !name.is_empty())
+        .or_else(|| instrument(s, n).and_then(|i| s.project.channels[i].name.as_deref()))
 }
 pub fn record_armed(s:&State,row:u16)->bool{
     if !active(s){return crate::playlist_tracks::armed(s,row);}
@@ -575,6 +701,7 @@ pub fn add_instrument_at(app:&mut App,index:usize,row:u16)->Option<String>{
     if pl::track_info(&app.state,row).is_some_and(|t|t.locked||t.frozen.is_some()){return Some("Unlock or unfreeze this lane before inserting an instrument".into());}
     if app.state.rec.recording()||app.audio_rec.is_some(){return Some("Finish recording before inserting an instrument".into());}
     if mixer::inserts(&app.state)>=4093{return Some("The mixer has reached its track limit".into());}
+    let viewport_height = app.pl_grid().map(|grid| grid.h).filter(|height| *height > 0.0);
     let snapshot=pl::capture(&app.state);let selected=app.state.selected_mixer;
     let count=app.state.project.channels.len();
     let previous=app.state.history.begin_sequence();
@@ -585,7 +712,12 @@ pub fn add_instrument_at(app:&mut App,index:usize,row:u16)->Option<String>{
     let s=&mut app.state;let ch=s.selected_channel;
     let n=mixer::add_track(s,None);
     let name=pl::track_info(s,row).and_then(|t|t.name.clone()).unwrap_or_else(||crate::rack::channel_name(s,ch));let color=pl::track_info(s,row).and_then(|t|t.color).or(s.project.channels[ch].color);
-    if let Some(m)=mixer::track_mut(s,n){m.name=Some(name.clone());m.color=color;}
+    let owner = s.project.channels[ch].index;
+    if let Some(m) = mixer::track_mut(s, n) {
+        m.name = Some(name.clone());
+        m.color = color;
+        m.auto_instrument = Some(owner);
+    }
     s.project.channels[ch].mixer_track=n;
     bind(s,row,n);let arr=pl::arr_mut(s);let number=arr.number;arr.tracks[row as usize].name=Some(name);arr.tracks[row as usize].color=color;
     let instrument=s.project.channels[ch].index;let pat=s.pattern.max(1);s.project.instrument_lanes.push((instrument,number,row,pat));
@@ -593,7 +725,21 @@ pub fn add_instrument_at(app:&mut App,index:usize,row:u16)->Option<String>{
     s.playlist.track=row;s.selected_mixer=n;
     crate::history::wrap_attached_instrument(s, snapshot,n,selected);
     crate::history::end_sequence(s, previous,"Insert instrument track");
-    clear(s);s.playlist_scroll.1=pl::Rows::new(s).top(row);app.invalidate();result
+    clear(s);
+    if let Some(viewport_height) = viewport_height {
+        let rows = pl::Rows::new(s);
+        let max_scroll = (rows.scroll_height() - viewport_height).max(0.0);
+        let mut scroll = s.playlist_scroll.1;
+        if rows.height(row) > 0.0 {
+            // Preserve the view when it already shows the lane, including a lane taller than the viewport.
+            let top_aligned = rows.top(row);
+            let bottom_aligned = top_aligned + rows.height(row) - viewport_height;
+            scroll = scroll.clamp(top_aligned.min(bottom_aligned), top_aligned.max(bottom_aligned));
+        }
+        s.playlist_scroll.1 = scroll.clamp(0.0, max_scroll);
+    }
+    app.auto_arm_instrument(Some(row));
+    app.invalidate();result
 }
 
 pub fn insert_on_lane(app:&mut App,index:usize,n:u16,row:u16)->Option<String>{
@@ -608,7 +754,9 @@ pub fn insert_on_lane(app:&mut App,index:usize,n:u16,row:u16)->Option<String>{
     bind(s,row,n);let arr=pl::arr_mut(s).number;
     let instrument=s.project.channels[ch].index;let pat=s.pattern.max(1);s.project.instrument_lanes.push((instrument,arr,row,pat));
     if active(s){pl::arr_mut(s).tracks[row as usize].mode=os_model::PlaylistTrackMode::Instrument;}
-    s.selected_mixer=n;crate::history::end_sequence(s, previous,"Insert instrument on mixer track");app.invalidate();result
+    s.selected_mixer=n;crate::history::end_sequence(s, previous,"Insert instrument on mixer track");
+    app.auto_arm_instrument(Some(row));
+    app.invalidate();result
 }
 pub fn piano(app:&mut App,row:u16,right_click:bool)->Option<String>{
     if !active(&app.state){return crate::playlist_tracks::piano(app,row,right_click);}
@@ -669,6 +817,17 @@ mod tests {
         a.state.project.mixer[1].color=Some(os_model::Rgb{r:255,g:210,b:0});
         clear(&a.state);let mut c=os_ui::Canvas::new(1440,900,1.).unwrap();a.paint(&mut c,None);
         assert!(a.hits.iter().any(|h|h.action==Action::Mix(mixer::MHit::AttachedPiano(7))));
+        let knob = crate::knobs::KnobId::Send(1, 2);
+        let gain = a.state.knob(knob);
+        let knob_hit = a.hits.iter().find(|h| h.action == Action::Knob(knob)).unwrap().rect;
+        let arrangement_scroll = a.state.playlist_scroll;
+        a.mouse_move(knob_hit.cx(), knob_hit.cy());
+        a.wheel(0.0, -1.0, false, false);
+        assert_eq!(a.scroll_get(crate::app::Scroll::AttachedSends), 1.0);
+        assert_eq!(a.state.knob(knob), gain);
+        assert_eq!(a.state.playlist_scroll, arrangement_scroll);
+        a.wheel(0.0, 1.0, false, false);
+        assert_eq!(a.scroll_get(crate::app::Scroll::AttachedSends), 0.0);
         let mut seen=BTreeSet::new();
         for _ in 0..24{
             for h in &a.hits{if let Action::Mix(mixer::MHit::AttachedSelect(n))=h.action{seen.insert(n);}}
@@ -681,6 +840,7 @@ mod tests {
     }
     #[test]
     fn attached_layout_is_reversible_without_audio_or_project_mutations(){
+        crate::prefs::set_check(&crate::prefs::ATTACHED_STRUCTURE, false);
         let mut a=app();
         let playlist = Win::Playlist.slot().unwrap();
         a.state.wins[playlist].maxed = false;
@@ -738,7 +898,7 @@ mod tests {
         toggle(&mut a);assert_eq!(a.state.project,after);
     }
     #[test]
-    fn attached_detach_button_has_even_margins_and_rim() {
+    fn attached_detach_button_has_even_margins_and_edges() {
         for scale in [1.0, 1.25, 1.5] {
             let mut a = app();
             toggle(&mut a);
@@ -747,16 +907,21 @@ mod tests {
             a.paint(&mut c, None);
             let button = a.hits.iter().find(|h| h.action == Action::Mix(mixer::MHit::AttachPlaylist)).unwrap().rect;
             let panel = a.live_rect(crate::app::Live::AttachedInspector).unwrap();
-            let controls = a.hits.iter()
-                .find(|h| h.action == Action::Mix(mixer::MHit::MixAssistant))
-                .map_or(button, |h| button.union(&h.rect));
+            let controls = [mixer::MHit::MixAssistant, mixer::MHit::AnalogConsole].into_iter()
+                .fold(button, |group, action| {
+                    let rect = a.hits.iter().find(|h| h.action == Action::Mix(action)).unwrap().rect;
+                    assert!((rect.w - button.w).abs() <= 1.0 / scale);
+                    assert_eq!((rect.y, rect.h), (button.y, button.h));
+                    group.union(&rect)
+                });
+            assert!((button.cy() - (panel.y + 12.5)).abs() <= 1.0 / scale);
             assert!(controls.w <= panel.w - 12.0 + 1.0 / scale);
             assert!((controls.cx() - panel.cx()).abs() <= 1.0 / scale);
             let left = (button.x * scale).round() as u32;
             let right = (button.right() * scale).round() as u32 - 1;
             for y in ((button.y + 3.0) * scale).ceil() as u32..((button.bottom() - 3.0) * scale).floor() as u32 {
                 for inset in 0..3 {
-                    assert_eq!(c.pixmap.pixel(left + inset, y), c.pixmap.pixel(right - inset, y), "button rim at {scale}");
+                    assert_eq!(c.pixmap.pixel(left + inset, y), c.pixmap.pixel(right - inset, y), "button edge at {scale}");
                 }
             }
             if let Some(dir) = std::env::var_os("OS_SHOT_DIR") {
@@ -766,7 +931,7 @@ mod tests {
     }
 
     #[test]
-    fn attach_and_detach_buttons_are_blue_in_each_mixer_view() {
+    fn mixer_header_buttons_follow_the_current_surface_style() {
         for style in [mixer::WIDE, mixer::TRADITIONAL, crate::rack_mixer::VIEW] {
             let mut a = app();
             a.state.mixer.layout = style;
@@ -778,9 +943,17 @@ mod tests {
                     a.state.raise(Win::Playlist);
                 }
                 a.invalidate(); a.paint(&mut c,None);
-                let r = a.hits.iter().find(|h|h.action==Action::Mix(mixer::MHit::AttachPlaylist)).unwrap().rect;
-                let pixel = c.pixmap.pixels()[(r.y as usize+4)*1440+r.x as usize+4];
-                assert!(pixel.blue()>pixel.red().saturating_add(80) && pixel.blue()>pixel.green().saturating_add(30), "blue primary action: {style}, attached {attached}");
+                for action in [mixer::MHit::AttachPlaylist, mixer::MHit::MixAssistant, mixer::MHit::AnalogConsole] {
+                    let r = a.hits.iter().find(|h|h.action==Action::Mix(action)).unwrap().rect;
+                    let pixel = c.pixmap.pixels()[(r.y as usize+4)*1440+r.x as usize+4];
+                    if attached || style == mixer::TRADITIONAL {
+                        let t = &a.theme.colors;
+                        let face = t.track_header.mix(t.inspector_panel, 0.5);
+                        assert_eq!((pixel.red(), pixel.green(), pixel.blue()), (face.r, face.g, face.b), "{action:?}: {style}");
+                    } else {
+                        assert!(pixel.blue() > pixel.red().saturating_add(80) && pixel.blue() > pixel.green().saturating_add(30), "{action:?}: {style}");
+                    }
+                }
             }
             a.act(Action::Mix(mixer::MHit::AttachedInspector));
             assert_eq!(width(&a.state), 0.0);
@@ -798,7 +971,535 @@ mod tests {
     }
 
     #[test]
+    fn maximized_attached_inspector_keeps_playlist_track_appearance() {
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let mut a = app();
+            a.state.show_browser = false;
+            a.state.startup_layout_pending = false;
+            pl::arr_mut(&mut a.state).clips.clear();
+            a.state.wins[Win::Playlist.slot().unwrap()].maxed = false;
+            a.act(Action::Mix(mixer::MHit::AttachPlaylist));
+            a.act(Action::MaxWin(Win::Playlist));
+            assert!(a.state.is_max(Win::Playlist));
+            a.state.selected_mixer = 0;
+            let mut c = os_ui::Canvas::new((1200.0 * scale) as u32, (800.0 * scale) as u32, scale).unwrap();
+            a.paint(&mut c, None);
+
+            let grid = a.pl_grid().unwrap();
+            let heads = crate::views::playlist::scroll_parts(&a.state, grid).heads;
+            assert_eq!(heads.right() + 5.0, grid.x, "track cards retain their original gutter");
+            let inspector = a.live_rect(crate::app::Live::AttachedInspector).unwrap();
+            let row = lane(&a.state, 1).unwrap();
+            let header = a.hits.iter().find(|h| h.action == Action::PlHeader(row)).unwrap().rect;
+            let g = pl::PGeom::new(&a.state, grid);
+            let y = g.y_of(row) + 10.0;
+            let x = grid.x + 23.0;
+            let px = |v: f32| (v * scale).round() as u32;
+            let pixel = |c: &os_ui::Canvas, x, y| c.pixmap.pixel(px(x), px(y)).unwrap();
+            let background = pixel(&c, inspector.right() - 3.0, y);
+            let surface = a.theme.colors.track_header;
+            assert_eq!((background.red(), background.green(), background.blue()), (surface.r, surface.g, surface.b));
+            let before = pixel(&c, x, y);
+
+            a.mouse_move(header.x + 36.0, header.y + 7.0);
+            a.mouse_down();
+            a.mouse_up();
+            a.paint(&mut c, None);
+            assert_eq!(a.state.selected_mixer, 1);
+            assert_eq!(pixel(&c, x, y), before, "selecting an insert leaves its timeline lane unchanged");
+        }
+    }
+
+    #[test]
+    fn mixer_header_icons_switch_independently_in_both_surfaces() {
+        let mut a = app();
+        a.state.raise(Win::Mixer);
+        let mut canvas = os_ui::Canvas::new(1440, 900, 1.0).unwrap();
+        let buttons = [mixer::MHit::AttachPlaylist, mixer::MHit::MixAssistant, mixer::MHit::AnalogConsole];
+        for (i, hit) in buttons.into_iter().enumerate() {
+            a.paint(&mut canvas, None);
+            let button = a.hits.iter().find(|h| h.action == Action::Mix(hit)).unwrap().rect;
+            a.mouse_move(button.cx(), button.cy());
+            a.mouse_down_right();
+            let popup = a.state.playlist.popup.as_ref().unwrap();
+            assert_eq!(popup.items.iter().map(|item| item.label.as_ref()).collect::<Vec<_>>(), ["Show label", "Show icon"]);
+            let choice = popup.items[1].cmd.clone();
+            a.state.playlist.popup = None;
+            pl::run(&mut a, choice);
+            for (j, other) in buttons.into_iter().enumerate() {
+                assert_eq!(crate::prefs::index(mixer::header_appearance(other).unwrap()), usize::from(j <= i));
+            }
+        }
+        a.paint(&mut canvas, None);
+        let console = a.hits.iter().find(|h| h.action == Action::Mix(mixer::MHit::AnalogConsole)).unwrap().rect;
+        assert_eq!(console.w, 44.0, "icon-only header fits a narrower row");
+        a.act(Action::Mix(mixer::MHit::AnalogConsole));
+        assert!(a.state.playlist.popup.take().is_some(), "left click still opens the console menu");
+        a.act(Action::Mix(mixer::MHit::AttachPlaylist));
+        assert!(active(&a.state));
+        a.paint(&mut canvas, None);
+        let button = a.hits.iter().find(|h| h.action == Action::Mix(mixer::MHit::AttachPlaylist)).unwrap().rect;
+        assert_eq!(button.w, 44.0);
+        a.mouse_move(button.cx(), button.cy());
+        a.mouse_down_right();
+        let choice = a.state.playlist.popup.take().unwrap().items[0].cmd.clone();
+        pl::run(&mut a, choice);
+        assert!(active(&a.state), "appearance does not detach the Mixer");
+        assert_eq!(crate::prefs::index(&crate::prefs::MIXER_PLAYLIST_BUTTON), 0);
+        assert_eq!(crate::prefs::index(&crate::prefs::MIXER_ASSISTANT_BUTTON), 1);
+        assert_eq!(crate::prefs::index(&crate::prefs::MIXER_CONSOLE_BUTTON), 1);
+
+        use crate::views::settings::{SAct, THEME};
+        a.open_settings(THEME);
+        a.select_appearance_area(crate::advanced_theme::Area::Mixer);
+        a.paint(&mut canvas, None);
+        for button in buttons {
+            let style = mixer::header_appearance(button).unwrap();
+            assert!(a.hits.iter().any(|h| matches!(h.action,
+                Action::Settings(SAct::Combo(label, ..)) if label == style.label)),
+                "Theme Mixer settings expose {}", style.label);
+        }
+    }
+
+    #[test]
+    fn console_lights_use_equal_stacks_and_independent_channel_feedback() {
+        use crate::app::Live;
+        use os_engine::engine::MixerFeedback;
+        use std::time::{Duration, Instant};
+        let mut a = app();
+        a.state.raise(Win::Mixer);
+        a.state.project.analog_console.enabled = true;
+        a.state.project.analog_console.summing = false;
+        a.state.project.mixer[2].console_drive = Some(0);
+        a.state.project.mixer[1].name = Some("Lead vocals and harmonies going through the main console".into());
+
+        let idle = [MixerFeedback::default(); 3];
+        let mut frames = idle;
+        for frame in &mut frames {
+            frame.console_activity = 0.03;
+        }
+        let mut now = Instant::now();
+        for scale in [1.0, 1.25, 1.5] {
+            let mut canvas = os_ui::Canvas::new((1440.0 * scale) as u32, (900.0 * scale) as u32, scale).unwrap();
+            for style in [mixer::TRADITIONAL, mixer::TRADITIONAL + 2, mixer::WIDE, crate::rack_mixer::VIEW] {
+                a.state.mixer.layout = style;
+                a.invalidate();
+                a.paint(&mut canvas, None);
+                let stacks = [0, 1, 2].map(|track| a.live_rect(Live::ConsoleActivity(track)).expect("channel activity lights"));
+                let physical_size = |r: os_ui::Rect| ((r.w * scale).round(), (r.h * scale).round());
+                assert_eq!(stacks.map(physical_size), [physical_size(stacks[0]); 3]);
+                assert!((stacks[0].w * scale).round() >= (9.0 * scale).round() + 2.0);
+                if style == mixer::WIDE {
+                    assert!(stacks[0].w > stacks[0].h * 4.0, "Full Mixer uses a slit beneath the VU");
+                } else {
+                    assert!((stacks[0].h * scale).round() >= (13.0 * scale).floor());
+                }
+                let pixel = |c: &os_ui::Canvas, bounds: os_ui::Rect| {
+                    let x = (bounds.cx() * scale).floor() as u32;
+                    let y = if style == mixer::WIDE { (bounds.cy() * scale).floor() as u32 }
+                        else { (bounds.y * scale).round() as u32 + 2 };
+                    c.pixmap.pixel(x, y).unwrap()
+                };
+                let before = stacks.map(|bounds| pixel(&canvas, bounds));
+                assert!(before[1].red() > before[0].red(), "channel on, Master summing off");
+                assert_eq!(before[0], before[2], "bypassed stages are dark");
+                let (levels, lights, _) = mixer::feed_meters(&mut a.state, &frames, None, now);
+                assert!(levels.is_empty());
+                assert_eq!(lights, [1]);
+                a.paint(&mut canvas, None);
+                assert_eq!(pixel(&canvas, stacks[0]), before[0]);
+                assert!(pixel(&canvas, stacks[1]).red() > before[1].red());
+                assert_eq!(pixel(&canvas, stacks[2]), before[2]);
+                if scale == 1.0 && style == mixer::TRADITIONAL
+                    && let Some(dir) = std::env::var_os("ML_CONSOLE_SHOT_DIR")
+                {
+                    canvas.pixmap.save_png(std::path::PathBuf::from(dir).join("console-lights-traditional.png")).unwrap();
+                }
+                now += Duration::from_secs(1);
+                let (_, lights, _) = mixer::feed_meters(&mut a.state, &idle, None, now);
+                assert_eq!(lights, [1]);
+                a.paint(&mut canvas, None);
+                assert_eq!(stacks.map(|bounds| pixel(&canvas, bounds)), before);
+            }
+        }
+
+        let mut canvas = os_ui::Canvas::new(1440, 900, 1.0).unwrap();
+        toggle(&mut a);
+        a.state.raise(Win::Playlist);
+        for track in [0, 1] {
+            a.state.selected_mixer = track;
+            a.invalidate();
+            a.paint(&mut canvas, None);
+            assert!(a.live_rect(Live::ConsoleActivity(track)).is_some(), "attached Mixer track {track}");
+        }
+        crate::settings_file::set_flag(mixer::CONSOLE_ACTIVITY_VISIBILITY, false);
+        a.invalidate();
+        a.paint(&mut canvas, None);
+        assert!(a.live_rect(Live::ConsoleActivity(1)).is_none());
+    }
+
+    #[test]
+    fn full_mixer_preamp_uses_drive_row_across_finishes() {
+        let mut a = app();
+        crate::settings_file::set_flag(mixer::meter_appearance::FADER_PEAK, true);
+        a.state.project.mixer[1].channel_layout = 1;
+        a.state.project.mixer[1].console_capture = Some(os_model::ConsoleCapture {
+            name: "Console Black - Mic Pre".into(), model: "{}".into(), input_tenth_db: 40,
+        });
+        a.state.mixer.layout = mixer::WIDE;
+        a.state.raise(Win::Mixer);
+        let mut canvas = os_ui::Canvas::new(1440, 900, 1.0).unwrap();
+        let hit = |a: &App, action: Action| a.hits.iter().find(|h| h.action == action).unwrap().rect;
+        for style in 0..=3 {
+            a.state.vintage_2005 = style == 3;
+            a.state.mixer.vintage_layout = mixer::WIDE;
+            crate::prefs::set_choice(&crate::prefs::MIXER_STYLE, style.min(2));
+            a.invalidate();
+            a.paint(&mut canvas, None);
+            let drive = hit(&a, Action::Mix(mixer::MHit::DriveType(1)));
+            let knob = hit(&a, Action::Knob(crate::knobs::KnobId::ConsolePreamp(1)));
+            assert!(drive.right() <= knob.x + 2.0 && drive.bottom() <= knob.cy());
+            let lights = a.live_rect(crate::app::Live::ConsoleActivity(1)).unwrap();
+            assert!(lights.w > lights.h * 4.0);
+            assert!(a.live_rect_count(crate::app::Live::Meter(1)) >= 2, "VU and peak meters are active simultaneously");
+        }
+        let id = crate::knobs::KnobId::ConsolePreamp(1);
+        assert_eq!(a.state.project.mixer[1].console_capture.as_ref().unwrap().input_tenth_db, 40);
+        let command = crate::analog_console::Command::PreampLevel(1, crate::analog_console::CaptureKind::MicPre, -60);
+        crate::analog_console::command(&mut a, command);
+        assert_eq!(a.state.knob(id), 0.375);
+        crate::history::undo(&mut a.state);
+        assert_eq!(a.state.project.mixer[1].console_capture.as_ref().unwrap().input_tenth_db, 40);
+    }
+
+    #[test]
+    fn mixer_capture_sections_keep_saved_line_and_summing_captures_separate() {
+        use crate::analog_console::{self, CaptureKind, Command};
+        use crate::playlist::Mark;
+        let mut a = app();
+        for (track, name) in [
+            (0, "Console Black and Gray - Master"),
+            (1, "Console Black - Line"),
+            (2, "Console Black - Mic Pre"),
+        ] {
+            a.state.project.mixer[track].console_capture = Some(os_model::ConsoleCapture {
+                name: name.into(), model: "{}".into(), input_tenth_db: -239,
+            });
+        }
+        let mic = analog_console::capture_menu(&a.state, 2, CaptureKind::MicPre);
+        assert!(mic.iter().any(|item| item.label == "ML E Desk 400E Mic Pre" && matches!(item.mark, Mark::Radio(true))));
+        assert!(!mic.iter().any(|item| item.label.contains(" Line") || item.label.contains("Summing")));
+        let channel = analog_console::capture_menu(&a.state, 1, CaptureKind::Channel);
+        assert!(channel.iter().any(|item| item.label == "ML E Desk 400E Line" && matches!(item.mark, Mark::Radio(true))));
+        assert!(!channel.iter().any(|item| item.label.ends_with("Mic Pre")));
+        let master = analog_console::capture_submenus(&a.state, 0);
+        assert_eq!(master.len(), 1);
+        assert_eq!(master[0].label, "Summing color");
+        assert!(master[0].children.iter().any(|item| item.label == "ML E/G Desk Summing"));
+        analog_console::command(&mut a, Command::ChannelCapture(1, CaptureKind::MicPre, None));
+        assert_eq!(a.state.project.mixer[1].console_capture.as_ref().unwrap().input_tenth_db, -239);
+        analog_console::command(&mut a, Command::ChannelCapture(2, CaptureKind::MicPre, None));
+        assert!(a.state.project.mixer[2].console_capture.is_none());
+        crate::history::undo(&mut a.state);
+        assert_eq!(a.state.project.mixer[2].console_capture.as_ref().unwrap().input_tenth_db, -239);
+    }
+
+    #[test]
+    fn mixer_desk_menu_loads_each_profile_and_preserves_channel_overrides() {
+        use crate::analog_console::{self, CaptureKind, Command};
+        let Some(dir) = os_paths::user_dir() else { return; };
+        if !dir.join("Console Captures/ML 78 Desk Mic Pre.json").is_file() { return; }
+        let mut a = app();
+        let mic = analog_console::capture_menu(&a.state, 1, CaptureKind::MicPre);
+        let new_mic = mic.iter().find(|item| item.label == "ML 78 Desk Mic Pre").unwrap();
+        let pl::Cmd::Mixer(mixer::MCmd::AnalogConsole(command)) = new_mic.cmd else { panic!("capture command"); };
+        analog_console::command(&mut a, command);
+        let explicit = a.state.project.mixer[1].console_capture.clone().unwrap();
+        for (index, label) in ["ML E Desk 400E", "ML G Desk 400G", "ML Eighty B", "ML 50 Desk"].into_iter().enumerate() {
+            assert!(analog_console::menu(&a.state).iter().any(|item| item.label == label));
+            analog_console::command(&mut a, Command::Desk(Some(index)));
+            let p = &a.state.project;
+            let desk = p.console_desk.as_ref().unwrap();
+            assert_eq!(desk.name, label);
+            assert_eq!(p.console_capture_for(&p.mixer[0]), Some(&desk.summing));
+            assert_eq!(p.console_capture_for(&p.mixer[1]), Some(&explicit));
+            assert_eq!(p.console_capture_for(&p.mixer[2]), Some(&desk.channel));
+        }
+        crate::history::undo(&mut a.state);
+        assert_eq!(analog_console::desk_name(&a.state.project), "ML Eighty B");
+        let master = analog_console::capture_menu(&a.state, 0, CaptureKind::Summing);
+        assert!(master.iter().any(|item| item.label == "ML Tape 821"));
+        analog_console::command(&mut a, Command::Enabled(false));
+        assert!(a.state.project.console_capture_for(&a.state.project.mixer[2]).is_none());
+    }
+
+    #[test]
+    fn ml_smooth_toolbar_toggles_independent_editors_with_the_mixer_attached() {
+        let mut a = app();
+        a.state.project = crate::app::test_project();
+        a.state.project.info.title = Some("After Hours".into());
+        a.state.startup_layout_pending = false;
+        a.state.show_browser = false;
+        let voices = [
+            ("Pulse drums", os_model::Rgb::new(109, 172, 140)),
+            ("Electric bass", os_model::Rgb::new(74, 157, 133)),
+            ("Felt piano", os_model::Rgb::new(70, 148, 185)),
+            ("String ensemble", os_model::Rgb::new(121, 155, 102)),
+            ("Glass pluck", os_model::Rgb::new(132, 126, 180)),
+        ];
+        for (i, (name, color)) in voices.into_iter().enumerate() {
+            let channel = i as u16;
+            let number = channel + 1;
+            a.state.project.channels[i].name = Some(name.into());
+            a.state.project.channels[i].color = Some(color);
+            let strip = &mut a.state.project.mixer[i + 1];
+            strip.name = Some(name.into());
+            strip.color = Some(color);
+            strip.slots_enabled = true;
+            strip.slot_on[0] = true;
+            strip.slots[0] = Some(os_model::SlotPlugin { midi: Default::default(), name: "Channel EQ".into(), state: vec![] });
+            let mut pattern =
+                os_model::Pattern { number, name: Some(name.into()), color: Some(color), ..Default::default() };
+            for beat in 0..16 {
+                if beat % 4 == 3 && i != 2 {
+                    continue;
+                }
+                let mut note = os_model::Note::step(channel, beat * 24);
+                note.key = if i < 2 { 48 } else { 60 } + [0, 3, 7, 5, 10, 7, 3, 5][beat as usize % 8];
+                note.velocity = 65 + ((beat * 7) % 50) as u8;
+                if i >= 2 {
+                    note.length = 18;
+                }
+                pattern.notes.push(note);
+            }
+            if i == 0 {
+                a.state.project.patterns[0] = pattern;
+            } else {
+                a.state.project.patterns.push(pattern);
+            }
+            let arr = pl::arr_mut(&mut a.state);
+            if arr.tracks.len() <= i {
+                arr.tracks.push(PlaylistTrack::new(u32::from(number)));
+            }
+            arr.tracks[i].attached_mixer = Some(number);
+            arr.tracks[i].name = Some(name.into());
+            arr.tracks[i].color = Some(color);
+            for section in 0..9 {
+                if section == 0 && i == 4 || section == 4 && i == 1 {
+                    continue;
+                }
+                let mut clip = Clip::new(
+                    section * 768,
+                    if section % 3 == 2 { 576 } else { 768 },
+                    channel,
+                    ClipSource::Pattern(number),
+                );
+                clip.color = Some(color);
+                arr.clips.push(clip);
+            }
+        }
+        let clips = a.state.project.arrangement().unwrap().clips.clone();
+        a.state.wins[Win::Playlist.slot().unwrap()].maxed = false;
+        a.state.wins[Win::PianoRoll.slot().unwrap()].maxed = false;
+        a.act(Action::Settings(crate::views::settings::SAct::Check(crate::vintage::SMOOTH_LABEL)));
+        let mut canvas = os_ui::Canvas::new(1600, 1000, 1.).unwrap();
+        a.paint(&mut canvas, None);
+        assert!(a.hits.iter().any(|h| h.action == Action::Clock));
+        assert_eq!(a.state.win_rect(Win::Playlist), a.state.float_rect(Win::Playlist));
+        a.state.raise(Win::Mixer);
+        let tracks = a.state.win_rect(Win::Playlist);
+        let console = a.state.win_rect(Win::Mixer);
+        toggle(&mut a);
+        mixer::set_regular_layout(&mut a.state, mixer::WIDE);
+        a.state.selected_mixer = 3;
+        let folder = std::env::var_os("ML_SMOOTH_CAPTURE").map(std::path::PathBuf::from);
+        let capture = |canvas: &os_ui::Canvas, name: &str| {
+            if let Some(dir) = &folder {
+                canvas.save_presented_png(dir.join(name)).unwrap();
+            }
+        };
+        a.paint(&mut canvas, None);
+        assert_eq!(a.state.win_rect(Win::Playlist), tracks);
+        assert_eq!(a.state.win_rect(Win::Mixer), console);
+        assert!(a.state.smooth_clean_strip);
+        assert!(a.hits.iter().any(|h| h.action == Action::Fader(1)));
+        capture(&canvas, "Tracks and Mixer.png");
+        a.pref_choose(&crate::prefs::SMOOTH_STRIP, 1);
+        a.paint(&mut canvas, None);
+        assert!(a.hits.iter().any(|h| h.action == Action::MixerSolo(1)));
+        assert!(a.hits.iter().any(|h| h.action == Action::Mix(mixer::MHit::TrackSlot(1, 0))));
+        a.pref_choose(&crate::prefs::SMOOTH_STRIP, 0);
+        a.state.pattern = 3;
+        a.state.selected_channel = 2;
+        let click_tool = |a: &mut App, canvas: &mut os_ui::Canvas, win| {
+            let tab = a.hits.iter().find(|h| h.action == Action::ToggleWin(win)).unwrap().rect;
+            a.mouse_move(tab.cx(), tab.cy());
+            a.mouse_down();
+            a.mouse_up();
+            a.paint(canvas, None);
+        };
+        let rack = crate::views::rack::rect(&a.state);
+        let piano = a.state.float_rect(Win::PianoRoll);
+        for (win, name) in [(Win::PianoRoll, "Piano Roll.png"), (Win::ChannelRack, "Step Sequencer.png")] {
+            click_tool(&mut a, &mut canvas, win);
+            assert_eq!(a.state.z.last(), Some(&win));
+            assert_eq!(a.state.win_rect(Win::Playlist), tracks);
+            assert_eq!(a.state.win_rect(Win::Mixer), console);
+            if win == Win::PianoRoll {
+                assert_eq!(a.state.win_rect(win), piano);
+                assert!(a.hits.iter().any(|h| h.action == Action::PianoTarget && piano.contains(h.rect.cx(), h.rect.cy())));
+            } else {
+                assert_eq!(crate::views::rack::rect(&a.state), rack);
+                assert!(a.hits.iter().any(|h| matches!(h.action, Action::Step(0, _)) && rack.contains(h.rect.cx(), h.rect.cy())));
+                assert!(a.hits.iter().any(|h| h.action == Action::WinDrag(win)));
+                assert!(a.hits.iter().any(|h| matches!(h.action, Action::RackResize(_))));
+            }
+            capture(&canvas, name);
+        }
+        assert!([Win::Playlist, Win::Mixer, Win::PianoRoll, Win::ChannelRack].iter().all(|w| a.state.shown(*w)));
+        click_tool(&mut a, &mut canvas, Win::ChannelRack);
+        assert!(!a.state.shown(Win::ChannelRack) && a.state.shown(Win::PianoRoll));
+        click_tool(&mut a, &mut canvas, Win::PianoRoll);
+        assert!(!a.state.shown(Win::PianoRoll) && a.state.shown(Win::Mixer));
+        if a.state.z.last() != Some(&Win::Mixer) { click_tool(&mut a, &mut canvas, Win::Mixer); }
+        click_tool(&mut a, &mut canvas, Win::Mixer);
+        assert!(!a.state.shown(Win::Mixer) && a.state.shown(Win::Playlist));
+        click_tool(&mut a, &mut canvas, Win::Mixer);
+        assert!(active(&a.state) && a.state.shown(Win::Mixer));
+        assert_eq!(a.state.win_rect(Win::Mixer), console);
+        mixer::set_regular_layout(&mut a.state, mixer::TRADITIONAL);
+        a.paint(&mut canvas, None);
+        let gain = a
+            .hits
+            .iter()
+            .find(|h| h.action == Action::Fader(2) && console.contains(h.rect.cx(), h.rect.cy()))
+            .unwrap()
+            .rect;
+        let input = a
+            .hits
+            .iter()
+            .find(|h| {
+                h.action == Action::Mix(mixer::MHit::Input(2)) && console.contains(h.rect.cx(), h.rect.cy())
+            })
+            .unwrap()
+            .rect;
+        assert!(input.bottom() < gain.y);
+        let caption=a.live_rect(crate::app::Live::MixerName(2)).unwrap();
+        assert!(console.contains(caption.cx(),caption.cy()));
+        assert!(caption.y>gain.y);
+        assert!(a.hits.iter().any(|h|h.action==Action::Mix(mixer::MHit::Strip(2)) && h.rect.contains(caption.cx(),caption.cy())));
+        assert_eq!(a.state.project.arrangement().unwrap().clips, clips);
+        toggle(&mut a);
+        assert!(!active(&a.state));
+        a.act(Action::ShowMax(Win::Mixer));
+        for (mode, file) in [(mixer::WIDE, "Full Mixer.png"), (mixer::TRADITIONAL, "Traditional Mixer.png")] {
+            mixer::set_regular_layout(&mut a.state,mode);
+            a.paint(&mut canvas,None);
+            assert_eq!(a.state.win_rect(Win::Mixer),a.state.work_rect());
+            capture(&canvas,file);
+        }
+    }
+
+    #[test]
+    fn smooth_pan_arcs_start_at_center_in_strips_and_inspector() {
+        use crate::knobs::{Control, KnobId};
+
+        let mut a = app();
+        a.act(Action::Settings(crate::views::settings::SAct::Check(crate::vintage::SMOOTH_LABEL)));
+        a.state.startup_layout_pending = false;
+        a.state.smooth_clean_strip = false;
+        a.state.show_browser = false;
+        let id = KnobId::MixPan(1);
+        for (layout, scale) in [(mixer::TRADITIONAL, 1.), (mixer::WIDE, 1.5)] {
+            let mut canvas = os_ui::Canvas::new((1500. * scale) as u32, (1400. * scale) as u32, scale).unwrap();
+            a.paint(&mut canvas, None);
+            if !active(&a.state) { toggle(&mut a); }
+            // Exercise the inspector and an independently opened mixer in the same frame.
+            let work = a.state.work_rect();
+            for (win, x, w) in [(Win::Playlist, 8., 680.), (Win::Mixer, 704., 780.)] {
+                let rect = os_ui::Rect::new(work.x + x, work.y + 8., w, work.h - 16.);
+                a.state.wins[win.slot().unwrap()] = WinState { rect, mini: false, maxed: false };
+                a.state.raise(win);
+            }
+            mixer::set_regular_layout(&mut a.state, layout);
+            a.state.selected_mixer = 1;
+            for value in [0.5, 0.1, 0.9, 0.5] {
+                if value == 0.5 { a.reset_control(Control::Knob(id)); } else { a.state.set_knob(id, value); }
+                a.paint(&mut canvas, None);
+                let mut sizes = Vec::new();
+                for hit in a.hits.iter().filter(|h| h.action == Action::Knob(id)) {
+                    let r = hit.rect;
+                    // Pixel snapping can expand a hit rectangle by one unit.
+                    let Some(width) = [18_u32, 24].into_iter().find(|&w| (r.w - w as f32).abs() <= 1.) else { continue };
+                    sizes.push(width);
+                    let mut blue = [0; 2];
+                    let (x, y, w, h) = canvas.device_rect(r);
+                    for py in y..y+h { for px in x..x+w {
+                        let dx = (px as f32 + 0.5) / scale - r.cx();
+                        let p = canvas.pixmap.pixel(px as u32, py as u32).unwrap();
+                        if p.blue().saturating_sub(p.red()) > 60 && p.blue() > 150 {
+                            assert_ne!(value, 0.5, "centered pan has blue at {px},{py}, {layout}, {r:?}");
+                            if dx.abs() > 1.5 { blue[usize::from(dx > 0.)] += 1; }
+                        }
+                    }}
+                    assert_eq!(blue.map(|n| n > 1), [value < 0.5, value > 0.5], "{layout}, {value}, {r:?}");
+                }
+                assert!(sizes.contains(&18) && sizes.contains(&24), "missing inspector or strip pan: {sizes:?}, {layout}, inspector {:?}, hits {:?}",
+                    a.live_rect(crate::app::Live::AttachedInspector), a.hits.iter().filter(|h| h.action == Action::Knob(id)).map(|h|h.rect).collect::<Vec<_>>());
+            }
+        }
+    }
+
+    #[test]
+    fn ml_smooth_attached_and_regular_mixer_controls_survive_switching_views() {
+        let mut app = app();
+        app.act(Action::Settings(crate::views::settings::SAct::Check(crate::vintage::SMOOTH_LABEL)));
+        app.state.project.mixer[1].channel_layout = 1;
+        let before = app.state.project.clone();
+        let mut canvas = os_ui::Canvas::new(2000, 1600, 1.25).unwrap();
+        app.paint(&mut canvas, None);
+        let old_playlist = app.state.wins[Win::Playlist.slot().unwrap()];
+        let old_mixer = app.state.wins[Win::Mixer.slot().unwrap()];
+        app.state.hide(Win::Mixer);
+        app.act(Action::Mix(mixer::MHit::AttachPlaylist));
+        app.paint(&mut canvas, None);
+        let inspector = app.live_rect(crate::app::Live::AttachedInspector).expect("left Playlist inspector");
+        let playlist = app.state.win_rect(Win::Playlist);
+        let track = app.hits.iter().find(|h| matches!(h.action, Action::PlHeader(_)) && h.rect.w > 0.).unwrap().rect;
+        assert!(playlist.contains(inspector.cx(), inspector.cy()) && inspector.right() <= track.x + 1.);
+        assert!(!app.state.shown(Win::Mixer));
+        assert_eq!(app.state.wins[Win::Playlist.slot().unwrap()].rect, old_playlist.rect);
+        assert_eq!(app.state.wins[Win::Mixer.slot().unwrap()].rect, old_mixer.rect);
+        // Switching in and out of Smooth with an attached Playlist also preserves the window arrangement.
+        for _ in 0..2 {
+            app.act(Action::Settings(crate::views::settings::SAct::Check(crate::vintage::SMOOTH_LABEL)));
+            assert!(!app.state.shown(Win::Mixer));
+            assert_eq!(app.state.wins[Win::Playlist.slot().unwrap()].rect, old_playlist.rect);
+        }
+        app.state.selected_mixer = 1;
+        for full in [false, true] {
+            mixer::run(&mut app, mixer::MCmd::AttachedInspectorStyle(full));
+            app.paint(&mut canvas, None);
+            assert!(canvas.ml_smooth && active(&app.state));
+            for action in [Action::Fader(1), Action::Mix(mixer::MHit::Input(1)), Action::Mix(mixer::MHit::AttachPlaylist)] {
+                assert!(app.hits.iter().any(|h| h.action == action), "{action:?}, full={full}");
+            }
+        }
+        toggle(&mut app);
+        assert_eq!(app.state.wins[Win::Playlist.slot().unwrap()].rect, old_playlist.rect);
+        assert_eq!(app.state.wins[Win::Mixer.slot().unwrap()].rect, old_mixer.rect);
+        app.state.raise(Win::Mixer);
+        for layout in [mixer::WIDE, mixer::TRADITIONAL] {
+            mixer::set_regular_layout(&mut app.state, layout);
+            app.paint(&mut canvas, None);
+            assert!(app.hits.iter().any(|hit| hit.action == Action::Fader(1)), "layout {layout}");
+        }
+        assert_eq!(app.state.project, before);
+    }
+
+    #[test]
     fn attached_offscreen_controls_work_in_all_mixer_styles(){
+        crate::prefs::set_check(&crate::prefs::ATTACHED_STRUCTURE, false);
         let mut a=app();a.state.project.mixer[1].channel_layout=1;a.state.playlist.picker_visible=true;let mut canvas=os_ui::Canvas::new(1440,900,1.).unwrap();
         for (style,name) in [(mixer::WIDE,"full"),(mixer::TRADITIONAL,"traditional"),(crate::rack_mixer::VIEW,"strips")] {
             a.state.mixer.layout=style;toggle(&mut a);a.state.selected_mixer=1;a.invalidate();a.paint(&mut canvas,None);
@@ -810,6 +1511,50 @@ mod tests {
             a.act(Action::ToggleWin(Win::Mixer));a.paint(&mut canvas,None);assert!(a.state.shown(Win::Mixer));assert!(active(&a.state));a.state.hide(Win::Mixer);toggle(&mut a);
         }
     }
+    #[test]
+    fn attached_inspector_seam_and_compact_eq_keep_the_controls_separate() {
+        let mut a = app();
+        a.state.startup_layout_pending = false;
+        a.act(Action::Mix(mixer::MHit::AttachPlaylist));
+        a.state.show_browser = false;
+        a.act(Action::ShowMax(Win::Playlist));
+        a.state.selected_mixer = 1;
+        let hit = |a: &App, action| {
+            a.hits.iter().find(|h| h.action == Action::Mix(action))
+                .unwrap_or_else(|| panic!("missing inspector control {action:?}")).rect
+        };
+        for scale in [1.0, 1.25, 1.5] {
+            let mut canvas = os_ui::Canvas::new((1440.0 * scale) as u32, (900.0 * scale) as u32, scale).unwrap();
+            a.invalidate();
+            a.paint(&mut canvas, None);
+            let inspector = a.live_rect(crate::app::Live::AttachedInspector).unwrap();
+            let x = ((inspector.x + 7.0) * scale).round() as u32;
+            let y = ((inspector.y - 2.0) * scale).round() as u32;
+            let seam = canvas.pixmap.pixel(x, y).unwrap();
+            let surface = canvas.pixmap.pixel(x, y + 1).unwrap();
+            assert_ne!(seam, surface, "toolbar seam at scale {scale}");
+
+            let position = hit(&a, mixer::MHit::EqPosition);
+            let bypass = hit(&a, mixer::MHit::EqBypass);
+            let open = hit(&a, mixer::MHit::OpenEq);
+            let graph = hit(&a, mixer::MHit::EqGraph);
+            assert!(position.right() < bypass.x && bypass.right() < open.x);
+            for (action, rect) in [(mixer::MHit::EqPosition, position), (mixer::MHit::EqBypass, bypass), (mixer::MHit::OpenEq, open)] {
+                assert!(rect.h < 18.0 && rect.bottom() < graph.y && rect.right() < inspector.right());
+                assert_eq!(
+                    a.hits.iter().rev().find(|h| h.rect.contains(rect.cx(), rect.cy())).map(|h| &h.action),
+                    Some(&Action::Mix(action)),
+                );
+            }
+        }
+        let pre = mixer::track(&a.state, 1).unwrap().parametric_pre;
+        let position = hit(&a, mixer::MHit::EqPosition);
+        a.mouse_move(position.cx(), position.cy());
+        a.mouse_down();
+        a.mouse_up();
+        assert_ne!(mixer::track(&a.state, 1).unwrap().parametric_pre, pre);
+    }
+
     #[test]
     fn inspector_style_visibility_and_shared_eq_preserve_the_project(){
         let mut a=app();a.plugins=crate::plugins::Plugins::builtins();a.state.project.mixer[1].channel_layout=1;
@@ -869,6 +1614,19 @@ mod tests {
                 }
                 assert_eq!(a.state.project,before);
                 assert_eq!(a.state.history.done(),history);
+                if full && height == 720 {
+                    let id = crate::knobs::KnobId::Eq(1, 1, 0);
+                    let knob = a.hits.iter().find(|hit| hit.action == Action::Knob(id)).unwrap().rect;
+                    a.mouse_move(knob.cx(), knob.cy());
+                    a.mouse_down();
+                    a.paint(&mut c, None);
+                    let badge = a.live_rect(Live::MixerKnobReadout(id)).unwrap();
+                    assert!(badge.y > knob.cy() + 3.0);
+                    a.mouse_up();
+                    a.paint(&mut c, None);
+                    assert!(a.live_rect(Live::MixerKnobReadout(id)).is_none());
+                    assert_eq!(a.state.project, before);
+                }
             }
         }
     }
@@ -1050,8 +1808,11 @@ mod tests {
         assert_eq!(loaded.arrangement().unwrap().tracks[row as usize].attached_mixer,Some(n));
         assert!(loaded.instrument_lanes.iter().any(|v|v.2==row));
         piano(&mut a,row,false);assert_eq!(a.state.selected_channel,a.state.project.channels.len()-1);
-        record_lane(&mut a,row);assert!(record_armed(&a.state,row));assert_eq!(crate::smart_recording::instrument_lane(&a.state).unwrap().0,row);
-        assert!(a.audio_rec.is_none());record_lane(&mut a,row);assert!(!record_armed(&a.state,row));
+        assert!(record_armed(&a.state,row), "a new instrument is already armed");
+        record_lane(&mut a,row);assert!(!record_armed(&a.state,row));
+        record_lane(&mut a,row);assert!(record_armed(&a.state,row));
+        assert_eq!(crate::smart_recording::instrument_lane(&a.state).unwrap().0,row);
+        assert!(a.audio_rec.is_none());
         a.state.z=vec![Win::Playlist];a.paint(&mut c,None);
         if let Some(dir)=std::env::var_os("LEMON_ATTACHED_PREVIEW"){c.pixmap.save_png(std::path::PathBuf::from(dir).join("ordinary-playlist-buttons.png")).unwrap();}
         let before=a.state.project.clone();crate::workspace_visibility::toggle(crate::playlist_tracks::VISIBILITY);a.paint(&mut c,None);
@@ -1079,6 +1840,7 @@ mod tests {
     }
     #[test]
     fn attached_recording_uses_the_source_lane_with_synthetic_input(){
+        crate::prefs::set_check(&crate::prefs::ATTACHED_STRUCTURE, false);
         let _lock=crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e|e.into_inner());
         let mut a=app();toggle(&mut a);
         a.set_mixer_input(1,Some(crate::capture::Input{device:"Test ASIO".into(),asio:true,first:0,stereo:false}));
@@ -1109,6 +1871,7 @@ mod tests {
     }
     #[test]
     fn attached_lane_record_button_arms_notes_and_audio_without_an_inspector(){
+        crate::prefs::set_check(&crate::prefs::ATTACHED_STRUCTURE, false);
         let mut a=app();toggle(&mut a);crate::settings_file::set_flag(VISIBILITY,false);
         let mut c=os_ui::Canvas::new(1440,900,1.).unwrap();a.paint(&mut c,None);
         let action=Action::Mix(mixer::MHit::AttachedRecord(7));let r=a.hits.iter().find(|h|h.action==action).unwrap().rect;
@@ -1138,7 +1901,53 @@ mod tests {
         crate::history::undo(&mut a.state);assert_eq!(a.state.project,before);
     }
     #[test]
+    fn attached_playlist_drag_adds_an_instrument_to_an_existing_folder() {
+        crate::prefs::set_check(&crate::prefs::ATTACHED_STRUCTURE, false);
+        let mut a = app();
+        a.state.startup_layout_pending = false;
+        a.state.show_browser = false;
+        a.state.wins[Win::Playlist.slot().unwrap()].maxed = true;
+        let arr = pl::arr_mut(&mut a.state);
+        arr.tracks[4].folder = true;
+        arr.tracks[4].name = Some("Instruments".into());
+        arr.tracks[5].grouped = true;
+        arr.tracks[5].name = Some("Keys".into());
+        arr.tracks[7].name = Some("Sampler".into());
+        let number = arr.number;
+        a.state.project.instrument_lanes.push((1, number, 7, 1));
+        toggle(&mut a);
+        let output = owner(&a.state, 7).unwrap();
+        let before = a.state.project.clone();
+        let mut canvas = os_ui::Canvas::new(1440, 900, 1.).unwrap();
+        a.paint(&mut canvas, None);
+        let header = |a: &App, row| a.hits.iter().find(|h| h.action == Action::PlHeader(row)).unwrap().rect;
+        let from = header(&a, 7);
+        let to = header(&a, 4);
+        a.mouse_move(from.x + 25., from.y + 8.);
+        a.mouse_down();
+        a.mouse_move(to.x + 25., to.cy());
+        assert_eq!(a.state.playlist.drop_folder, Some(4));
+        a.mouse_up();
+        let row = a.state.playlist.track;
+        assert_eq!(pl::group_track(&a.state, row), Some(4));
+        assert_eq!(owner(&a.state, row), Some(output));
+        assert_eq!(pl::track_info(&a.state, 5).unwrap().name.as_deref(), Some("Keys"));
+        assert!(pl::clips(&a.state).iter().any(|clip| clip.track == row && clip.source == ClipSource::Channel(1)));
+        assert!(a.state.project.instrument_lanes.contains(&(1, number, row, 1)));
+        assert_eq!(a.state.project.channels, before.channels);
+        let saved = a.state.project.clone();
+        let loaded = os_flp::project::load(&os_flp::project::create(&saved).unwrap()).unwrap();
+        assert!(loaded.arrangement().unwrap().tracks[row as usize].grouped);
+        assert_eq!(loaded.arrangement().unwrap().tracks[row as usize].attached_mixer, Some(output));
+        crate::history::undo(&mut a.state).unwrap();
+        assert_eq!(a.state.project, before);
+        crate::history::redo(&mut a.state).unwrap();
+        assert_eq!(a.state.project, saved);
+    }
+
+    #[test]
     fn attached_header_commands_and_drag_keep_the_mixer_and_detached_order() {
+        crate::prefs::set_check(&crate::prefs::ATTACHED_STRUCTURE, false);
         let mut a = app();
         let mut canvas = os_ui::Canvas::new(1440, 900, 1.0).unwrap();
         a.state.wins[Win::Playlist.slot().unwrap()].maxed = true;
@@ -1179,13 +1988,113 @@ mod tests {
     }
 
     #[test]
+    fn linked_tracks_follow_names_drops_and_colors_on_track_ten() {
+        use crate::{history, prefs, views::playlist::clip_color};
+        let mut a = app();
+        a.state.project.mixer = (0..15).map(MixerTrack::new).collect();
+        let tint = os_model::Rgb::new(72, 131, 98);
+        a.state.project.mixer[10].color = Some(tint);
+        a.state.project.mixer[10].name = Some("Template".into());
+        let row = 9;
+        let old_color = os_model::Rgb::new(12, 24, 153);
+        pl::arr_mut(&mut a.state).tracks[row as usize].color = Some(old_color);
+        toggle(&mut a);
+        assert_eq!(owner(&a.state, row), Some(10));
+        assert_eq!(pl::track_name_for_edit(&a.state,row), "Template");
+        let before = a.state.project.clone();
+        pl::rename_track(&mut a.state, row, "Vocal");
+        assert_eq!(mixer::name(&a.state,10), "Vocal");
+        assert_eq!(pl::track_info(&a.state,row).unwrap().name.as_deref(), Some("Vocal"));
+        history::undo(&mut a.state).unwrap();
+        assert_eq!(a.state.project,before);
+        history::redo(&mut a.state).unwrap();
+        mixer::rename_track(&mut a.state, 10, "Lead");
+        assert_eq!(pl::track_name_for_edit(&a.state,row),"Lead");
+        prefs::set_check(&prefs::ATTACHED_NAMES,false);
+        pl::rename_track(&mut a.state,row,"Lane only");
+        mixer::rename_track(&mut a.state,10,"Insert only");
+        assert_eq!(pl::track_name_for_edit(&a.state,row),"Lane only");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("take.wav");
+        os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(),48000,&[0.2;4800]).unwrap();
+        let drop = |a: &mut App, tick| {
+            let i = pl::drop_audio_clip(&mut a.state,path.to_str().unwrap(),row,tick).unwrap();
+            let ClipSource::Channel(id) = pl::clips(&a.state)[i].source else {panic!()};
+            assert_eq!(pl::clips(&a.state)[i].track,row);
+            a.state.project.channel(id).unwrap().mixer_track
+        };
+        assert_eq!(drop(&mut a,0),10);
+        assert_eq!(mixer::name(&a.state,10),"Insert only");
+        prefs::set_check(&prefs::ATTACHED_DROPS,false);
+        assert_eq!(drop(&mut a,384),0);
+        let mut clip = Clip::new(0,96,row,ClipSource::Pattern(1));
+        a.state.graphite=true;
+        assert_eq!(clip_color(&a.state,&clip),Some(tint));
+        clip.color=Some(old_color);
+        assert_eq!(clip_color(&a.state,&clip),Some(old_color));
+        clip.color=None;
+        prefs::set_check(&prefs::ATTACHED_COLORS,false);
+        assert_eq!(clip_color(&a.state,&clip),Some(old_color));
+        toggle(&mut a);
+        pl::rename_track(&mut a.state,row,"Detached");
+        assert_eq!(mixer::name(&a.state,10),"Insert only");
+        assert_eq!(drop(&mut a,768),0);
+        prefs::set_check(&prefs::DETACHED_DROPS,true);
+        prefs::set_check(&prefs::DETACHED_NAMES,true);
+        assert_eq!(drop(&mut a,1152),10);
+        mixer::rename_track(&mut a.state,10,"Opted in");
+        assert_eq!(pl::track_name_for_edit(&a.state,row),"Opted in");
+    }
+
+    #[test]
+    fn linked_tracks_insert_delete_from_both_editors_and_restore_the_project() {
+        use crate::history;
+        let mut a=app();
+        toggle(&mut a);
+        let initial=a.state.project.clone();
+        assert_eq!(pl::run(&mut a,pl::Cmd::TrackInsert(1)),None);
+        assert_eq!(owner(&a.state,1),Some(2));
+        let inserted=a.state.project.clone();
+        assert_eq!(inserted.mixer.len(),initial.mixer.len()+1);
+        assert_eq!(mixer::name(&a.state,4),"Guitar");
+        history::undo(&mut a.state).unwrap(); assert_eq!(a.state.project,initial);
+        history::redo(&mut a.state).unwrap(); assert_eq!(a.state.project,inserted);
+        pl::run(&mut a,pl::Cmd::TrackDelete(1));
+        assert_eq!(a.state.project.mixer.len(),initial.mixer.len());
+        let deleted=a.state.project.clone();
+        history::undo(&mut a.state).unwrap(); assert_eq!(a.state.project,inserted);
+        history::redo(&mut a.state).unwrap(); assert_eq!(a.state.project,deleted);
+        mixer::confirm_insert_tracks(&mut a,1,2);
+        let first = lane(&a.state,2).unwrap();
+        assert!(lane(&a.state,3).is_some());
+        pl::rename_track(&mut a.state,first,"Temporary");
+        pl::arr_mut(&mut a.state).clips.push(Clip::new(768, 96, first, ClipSource::Pattern(1)));
+        assert!(!mixer::trim_list(&a.state, true).contains(&2));
+        let saved=a.state.project.clone();
+        let file=os_flp::project::create(&saved).unwrap();
+        let loaded=os_flp::project::load(&file).unwrap();
+        assert_eq!(loaded.arrangement().unwrap().tracks[first as usize].attached_mixer,Some(2));
+        a.state.mixer.sel.clear();
+        mixer::run(&mut a,mixer::MCmd::Delete(2));
+        assert!(pl::track_info(&a.state,first).unwrap().name.as_deref()!=Some("Temporary"));
+        assert_eq!(a.state.project.mixer.len(),saved.mixer.len()-1);
+        assert!(!pl::clips(&a.state).iter().any(|clip| clip.position == 768));
+        history::undo(&mut a.state).unwrap(); assert_eq!(a.state.project,saved);
+        crate::prefs::set_check(&crate::prefs::ATTACHED_STRUCTURE,false);
+        let mixer=a.state.project.mixer.clone();
+        pl::run(&mut a,pl::Cmd::TrackInsert(1)); assert_eq!(a.state.project.mixer,mixer);
+        pl::run(&mut a,pl::Cmd::TrackDelete(1)); assert_eq!(a.state.project.mixer,mixer);
+    }
+
+    #[test]
     fn attached_insert_and_delete_are_undoable_without_removing_mixer_routing() {
+        crate::prefs::set_check(&crate::prefs::ATTACHED_STRUCTURE, false);
         let mut a = app();
         toggle(&mut a);
         let before = a.state.project.clone();
         let order = projection(&a.state).order.clone();
         let top = order[0];
-        assert_eq!(pl::run(&mut a, pl::Cmd::TrackInsert(top)), None);
+        assert_eq!(insert_lane(&mut a.state, top), None);
         let new = a.state.playlist.track;
         assert_eq!(projection(&a.state).order[..2], [new, top]);
         let inserted = a.state.project.clone();
@@ -1284,6 +2193,70 @@ mod tests {
         eprintln!("attached projection: 10000 clips / 128 inserts: build {build:?}; 10000 cached lookups {reuse:?}");
     }
     #[test]
+    fn attached_meter_edges_are_even_at_fractional_scales() {
+        use crate::app::Live;
+        for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
+            let mut a = app();
+            toggle(&mut a);
+            a.state.selected_mixer = 1;
+            let mut c = os_ui::Canvas::new((1200.0 * scale) as u32, (850.0 * scale) as u32, scale).unwrap();
+            a.paint(&mut c, None);
+            let meter = a.live_rect(Live::Meter(1)).unwrap();
+            let px = |v: f32| (v * scale).round() as u32;
+            let (left, right) = (px(meter.x), px(meter.right()));
+            for y in px(meter.y)..px(meter.bottom()) {
+                for inset in 0..(4.0 * scale).round() as u32 {
+                    assert_eq!(c.pixmap.pixel(left + inset, y), c.pixmap.pixel(right - 1 - inset, y),
+                        "mirrored bezel at {scale}x, row {y}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn inspector_output_drag_keeps_channel_and_lane_selected() {
+        use crate::app::Live;
+        let mut a = app();
+        a.act(Action::Settings(crate::views::settings::SAct::Check(crate::vintage::SMOOTH_LABEL)));
+        a.state.hide(Win::Mixer);
+        a.act(Action::Mix(mixer::MHit::AttachPlaylist));
+        a.state.wins[Win::Playlist.slot().unwrap()].maxed = true;
+        let mut canvas = os_ui::Canvas::new(1920, 1200, 1.).unwrap();
+        for (output, grouped) in [(4, false), (0, false), (4, true)] {
+            a.state.project.mixer[1].routes = vec![output];
+            mixer::select(&mut a.state, output, false);
+            mixer::select(&mut a.state, 1, grouped);
+            let selected = mixer::selected(&a.state);
+            let source_level = a.state.displayed_volume(1);
+            let output_level = a.state.displayed_volume(output);
+            a.paint(&mut canvas, None);
+            let lane = a.state.playlist.track;
+            let scroll = a.state.playlist_scroll;
+            let rail = a.live_rect(Live::AttachedFader(output)).expect("visible Output rail");
+            a.mouse_move(rail.cx(), rail.cy());
+            a.mouse_down();
+            assert_eq!(a.state.selected_mixer, 1, "pressing Output switched the inspector");
+            a.paint(&mut canvas, None);
+            a.mouse_move(rail.cx(), rail.cy() + 15.);
+            a.mouse_up();
+            a.paint(&mut canvas, None);
+            assert!(a.state.displayed_volume(output) < output_level);
+            assert_eq!(a.state.displayed_volume(1), source_level);
+            assert_eq!(a.state.selected_mixer, 1);
+            assert_eq!(mixer::selected(&a.state), selected);
+            assert_eq!((a.state.playlist.track, a.state.playlist_scroll), (lane, scroll));
+            assert_eq!(a.live_rect(Live::AttachedFader(output)), Some(rail));
+            let dragged = a.state.displayed_volume(output);
+            a.mouse_move(rail.cx(), rail.cy());
+            a.wheel(0., 1., false, false);
+            assert!(a.state.displayed_volume(output) > dragged);
+            assert_eq!(a.state.displayed_volume(1), source_level);
+            assert_eq!(mixer::selected(&a.state), selected);
+            assert_eq!(a.state.selected_mixer, 1);
+        }
+    }
+
+    #[test]
     fn attached_fader_pan_and_meter_partial_repaints_match_full_frames(){
         let mut a=app();toggle(&mut a);a.state.selected_mixer=1;
         let mut partial=os_ui::Canvas::new(1440,900,1.).unwrap();let mut full=os_ui::Canvas::new(1440,900,1.).unwrap();
@@ -1302,6 +2275,7 @@ mod tests {
     }
     #[test]
     fn compact_lane_record_sits_between_tuning_and_mute() {
+        crate::prefs::set_check(&crate::prefs::ATTACHED_STRUCTURE, false);
         let mut a = app();
         toggle(&mut a);
         a.state.playlist.row_h = 22.;
@@ -1316,7 +2290,41 @@ mod tests {
     }
 
     #[test]
-    fn attached_existing_instrument_records_midi_in_its_projected_lane(){
+    fn spill_take_keeps_an_unassigned_lane_below_its_source() {
+        crate::prefs::set_check(&crate::prefs::ATTACHED_STRUCTURE, false);
+        let mut a = app();
+        // Leave only the occupied source and an empty unassigned lane available.
+        a.state.project.mixer.truncate(3); // Master, insert 1 and the Current strip.
+        for track in &mut pl::arr_mut(&mut a.state).tracks {
+            track.locked = true;
+        }
+        let tracks = &mut pl::arr_mut(&mut a.state).tracks;
+        tracks[1].locked = false;
+        tracks[7].locked = false;
+        toggle(&mut a);
+        record_lane(&mut a, 7);
+        let before = pl::track_info(&a.state, 1).unwrap().clone();
+        assert_eq!(owner(&a.state, 1), None);
+        a.transport.pretend_at(0., true);
+        a.record_tick();
+        a.record_down_with(crate::step_edit::Src::Midi(60), 60, 100, crate::record::Extra::default());
+        a.transport.pretend_at(96., true);
+        a.record_up_with(crate::step_edit::Src::Midi(60), None);
+        a.transport.stop();
+        a.record_tick();
+        clear(&a.state);
+        let rows = pl::Rows::new(&a.state);
+        assert!(rows.rank(1) > rows.rank(7));
+        assert!(pl::clips(&a.state).iter().any(|c| c.track == 1 && c.source == ClipSource::Pattern(a.state.pattern)));
+        assert_eq!(owner(&a.state, 1), None);
+        assert_eq!(a.state.project.channels[1].mixer_track, 1);
+        crate::history::undo(&mut a.state);
+        assert_eq!(pl::track_info(&a.state, 1), Some(&before));
+    }
+
+    #[test]
+    fn attached_existing_instrument_records_midi_without_overwriting_its_occupied_lane(){
+        crate::prefs::set_check(&crate::prefs::ATTACHED_STRUCTURE, false);
         let mut a=app();toggle(&mut a);record_lane(&mut a,7);
         assert_eq!(crate::smart_recording::instrument_lane(&a.state).unwrap().0,7);
         let mut canvas = os_ui::Canvas::new(1440, 900, 1.).unwrap();
@@ -1329,11 +2337,38 @@ mod tests {
         a.paint(&mut canvas, None);
         let active = canvas.pixmap.pixel(center.0,center.1).unwrap();
         assert!(active.red()>230 && active.green()<60 && active!=armed);
+        let placement_order = pl::Rows::new(&a.state);
         a.record_down_with(crate::step_edit::Src::Midi(60),60,100,crate::record::Extra::default());
         a.transport.pretend_at(96.,true);a.record_up_with(crate::step_edit::Src::Midi(60),None);a.transport.stop();a.record_tick();
         assert_eq!(a.state.rec.note_record_row, None);
         assert!(a.state.project.pattern(a.state.pattern).unwrap().notes.iter().any(|n|n.channel==1&&n.key==60));
-        assert!(pl::clips(&a.state).iter().any(|c|c.track==7&&c.source==ClipSource::Pattern(a.state.pattern)));
-        let recorded=a.state.project.clone();toggle(&mut a);assert_eq!(a.state.project,recorded);
+        let clips = pl::clips(&a.state);
+        assert!(clips.iter().any(|c| c.track == 7 && c.source == ClipSource::Channel(1)));
+        let take = clips.iter().find(|c| c.source == ClipSource::Pattern(a.state.pattern)).unwrap();
+        assert!(placement_order.rank(take.track) > placement_order.rank(7),
+            "choose a free lane below the recording source in the displayed order");
+        let take_row = take.track;
+        let assert_below = |s: &State| {
+            let rows = pl::Rows::new(s);
+            assert!(rows.rank(take_row) > rows.rank(7) && rows.height(take_row) > 0.,
+                "take on row {take_row} must remain visible below its recording source");
+            assert_eq!(s.project.channels[1].mixer_track, 1);
+            assert!(s.project.pattern(s.pattern).unwrap().notes.iter().any(|n| n.channel == 1 && n.key == 60));
+        };
+        clear(&a.state);
+        assert_below(&a.state);
+        crate::history::undo(&mut a.state);
+        assert!(!pl::clips(&a.state).iter().any(|c| c.source == ClipSource::Pattern(a.state.pattern)));
+        crate::history::redo(&mut a.state);
+        assert_below(&a.state);
+        let recorded = a.state.project.clone();
+        toggle(&mut a);
+        toggle(&mut a);
+        assert_eq!(a.state.project, recorded);
+        assert_below(&a.state);
+        let file = os_flp::project::create(&recorded).unwrap();
+        a.state.project = os_flp::project::load(&file).unwrap();
+        clear(&a.state);
+        assert_below(&a.state);
     }
 }

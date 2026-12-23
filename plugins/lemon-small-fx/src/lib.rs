@@ -40,7 +40,7 @@ pub mod transient_processor;
 pub mod view;
 pub mod vocoder;
 mod quality;
-pub use os_plugkit::visibility::STOCK_DSP_CONTROLS;
+pub use os_plugkit::visibility::{STOCK_DSP_CONTROLS, STOCK_SIGNAL_VISUALS};
 
 use std::marker::PhantomData;
 use std::num::NonZeroU32;
@@ -57,6 +57,7 @@ pub const MAX: usize = 384;
 
 /// One setting: the original's saved state holds it as int `k` (its place in [`Spec::settings`], unless
 /// [`Spec::fields`] maps it).
+#[derive(Clone, Copy)]
 pub struct Setting {
     /// The parameter's id (host automation and saved sessions).
     pub id: &'static str,
@@ -75,6 +76,8 @@ pub enum Control {
     /// A Pith dial of radius `r` centred at (`cx`, `cy`), its caption under it (the value text, in lemon, when the
     /// caption is empty).
     Knob { id: &'static str, cx: f32, cy: f32, r: f32, caption: &'static str, bipolar: bool },
+    /// A bipolar dial with its default value at twelve o'clock and double-click to reset.
+    CenteredKnob { id: &'static str, cx: f32, cy: f32, r: f32, caption: &'static str },
     /// A radio list: one row per value from the range's minimum, 16 px apart from `top`, a toggle at `x` and the name
     /// beside it.
     Choice { id: &'static str, x: f32, top: f32, names: &'static [&'static str] },
@@ -96,6 +99,7 @@ impl Control {
     pub fn id(&self) -> &'static str {
         match self {
             Control::Knob { id, .. }
+            | Control::CenteredKnob { id, .. }
             | Control::Choice { id, .. }
             | Control::Fader { id, .. }
             | Control::Shape { id, .. }
@@ -539,8 +543,8 @@ mod tests {
         assert_eq!(read(transient_processor::SPEC, "Overdriven"), [120, 110, 160, 53, 2, 1, 50, 80, 1, 0]);
         assert_eq!(read(transient_processor::SPEC, "Subtle attack"), [132, 0, 80, 80, 0, 1, 0, 80, 1, 0]);
         assert_eq!(std::fs::read_dir(folder(transient_processor::SPEC)).unwrap().count(), 10);
-        assert_eq!(read(chorus::SPEC, "Detune"), [40, 4375, 149, 3229, 0, 781, 587, 0, 1024, 65, 4531, 491, 0, 0]);
-        assert_eq!(read(chorus::SPEC, "Ensemble"), [115, 3669, 0, 1458, 0, 0, 0, 0, 0, 0, 1719, 0, 0, 0]);
+        assert_eq!(read(chorus::SPEC, "Detune"), [40, 4375, 149, 3229, 0, 781, 587, 0, 1024, 65, 4531, 491, 0, 0, 0]);
+        assert_eq!(read(chorus::SPEC, "Ensemble"), [115, 3669, 0, 1458, 0, 0, 0, 0, 0, 0, 1719, 0, 0, 0, 0]);
         assert_eq!(all(chorus::SPEC).len(), 8);
         // The Stereo Shaper's presets without the difference output (it has no parameter): FL's 21 of 25.
         assert_eq!(read(stereo_shaper::SPEC, "Mixing/LR to MS"), [8076, 8076, -8076, 8076, 0, 0, 1]);

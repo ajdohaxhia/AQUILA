@@ -96,6 +96,49 @@ thread_local! {
     static CREATING: Cell<*const Shared> = const { Cell::new(std::ptr::null()) };
     /// The host itself is setting a parameter on this thread: the plugin's `AUTOMATE` echo of it is not an edit.
     static HOST_EDIT: Cell<bool> = const { Cell::new(false) };
+    // Only the processing callback on this thread can access the current block's capture.
+    static MIDI_OUTPUT: Cell<Option<MidiOutput>> = const { Cell::new(None) };
+}
+
+#[derive(Clone, Copy)]
+struct MidiOutput {
+    instance: *const Shared,
+    events: *mut Vec<os_engine::instrument::MidiEvent>,
+    start: u32,
+    end: u32,
+}
+
+pub fn capture_midi(
+    instance: &Shared, events: &mut Vec<os_engine::instrument::MidiEvent>,
+    start: u32, end: u32, call: impl FnOnce(),
+) {
+    with_set(&MIDI_OUTPUT, Some(MidiOutput { instance, events, start, end }), call);
+}
+
+unsafe fn midi_output(instance: &Shared, ptr: *mut c_void) -> isize {
+    let Some(output) = MIDI_OUTPUT.with(Cell::get).filter(|out| std::ptr::eq(out.instance, instance)) else { return 0 };
+    if ptr.is_null() { return 0; }
+    use crate::abi::{Events, MidiEvent, EVENT_MIDI};
+    unsafe {
+        let list = ptr.cast::<Events<0>>();
+        let count = (*list).count.clamp(0, 1024) as usize;
+        let pointers = std::ptr::addr_of!((*list).events).cast::<*const MidiEvent>();
+        let events = &mut *output.events;
+        for i in 0..count {
+            let item = pointers.add(i).read();
+            if item.is_null() || item.cast::<i32>().read() != EVENT_MIDI { continue; }
+            if item.cast::<i32>().add(1).read() < MidiEvent::SIZE { continue; }
+            let event = &*item;
+            if events.len() >= 1024 { break; }
+            if (0..(output.end - output.start) as i32).contains(&event.offset) {
+                events.push(os_engine::instrument::MidiEvent {
+                    offset: output.start + event.offset as u32,
+                    bytes: [event.data[0], event.data[1], event.data[2]],
+                });
+            }
+        }
+    }
+    1
 }
 
 /// Sets `cell` to `v` for the length of `f`.
@@ -186,6 +229,7 @@ pub unsafe extern "C" fn callback(effect: *mut Effect, opcode: i32, index: i32, 
             s.event(ParamEvent::End(index.max(0) as u32));
             1
         }
+        host_op::PROCESS_EVENTS => unsafe { midi_output(s, ptr) },
         host_op::GET_TIME => s.time.get() as isize,
         host_op::TEMPO_AT => (s.time().tempo * 10000.0) as isize,
         host_op::IO_CHANGED => {

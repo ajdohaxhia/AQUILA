@@ -599,6 +599,74 @@ impl EventList {
         self.events.borrow_mut().clear();
     }
 
+    pub fn collect_notes(&self, base: usize, frames: usize, dest: &mut Vec<os_engine::instrument::GeneratedNote>) {
+        for event in self.events.borrow().iter() {
+            if event.bus_index != 0 || !(0..frames as i32).contains(&event.sample_offset) { continue; }
+            let (pitch, velocity) = unsafe {
+                match event.type_ {
+                    super::NOTE_ON_EVENT => (event.event.note_on.pitch, Some(event.event.note_on.velocity)),
+                    super::NOTE_OFF_EVENT => (event.event.note_off.pitch,None),
+                    _ => continue,
+                }
+            };
+            if (0..128).contains(&pitch) && velocity.is_none_or(|v| v.is_finite()) {
+                dest.push(os_engine::instrument::GeneratedNote {
+                    offset: (base + event.sample_offset as usize) as u32, key: pitch as u8,
+                    velocity: velocity.map(|v| v.clamp(0.,1.)),
+                });
+            }
+        }
+    }
+
+    pub fn collect_midi(&self, base: usize, frames: usize, dest: &mut Vec<os_engine::instrument::MidiEvent>) {
+        use vst3_sys::vst::EventTypes;
+        let message = |status, channel, pitch, value: f32, minimum| {
+            if !(0..16).contains(&channel) || !(0..128).contains(&pitch) || !value.is_finite() {
+                return None;
+            }
+            Some([status | channel as u8, pitch as u8, (127.0 * value).round().clamp(minimum, 127.0) as u8])
+        };
+        for event in self.events.borrow().iter() {
+            if dest.len() >= 1024 { break; }
+            if event.bus_index != 0 || !(0..frames as i32).contains(&event.sample_offset) { continue; }
+            let bytes = unsafe {
+                match event.type_ {
+                    super::NOTE_ON_EVENT => {
+                        let n = event.event.note_on;
+                        message(0x90, n.channel, n.pitch, n.velocity, 1.0)
+                    }
+                    super::NOTE_OFF_EVENT => {
+                        let n = event.event.note_off;
+                        message(0x80, n.channel, n.pitch, n.velocity, 0.0)
+                    }
+                    value if value == EventTypes::kPolyPressureEvent as u16 => {
+                        let n = event.event.poly_pressure;
+                        message(0xa0, n.channel, n.pitch, n.pressure, 0.0)
+                    }
+                    value if value == EventTypes::kLegacyMIDICCOutEvent as u16 => {
+                        let cc = &event.event.legacy_midi_cc_out;
+                        if !(0..16).contains(&cc.channel) || cc.value < 0 { continue; }
+                        let ch = cc.channel as u8;
+                        let a = cc.value as u8;
+                        let b = cc.value2 as u8 & 127;
+                        match cc.control_number {
+                            control @ 0..=127 => Some([0xb0 | ch, control, a]),
+                            128 => Some([0xd0 | ch, a, 0]),
+                            129 => Some([0xe0 | ch, a, b]),
+                            130 => Some([0xc0 | ch, a, 0]),
+                            131 => Some([0xa0 | ch, a, b]),
+                            _ => None,
+                        }
+                    }
+                    _ => None,
+                }
+            };
+            if let Some(bytes) = bytes {
+                dest.push(os_engine::instrument::MidiEvent { offset: (base + event.sample_offset as usize) as u32, bytes });
+            }
+        }
+    }
+
     pub fn sort(&self){self.events.borrow_mut().sort_by_key(|e|e.sample_offset);}
     pub fn push(&self, e: Event) {
         self.events.borrow_mut().push(e);
@@ -629,7 +697,9 @@ impl IEventList for EventList {
         if e.is_null() {
             return kInvalidArgument;
         }
-        self.events.borrow_mut().push(unsafe { *e });
+        let mut list = self.events.borrow_mut();
+        if list.len() >= MAX_EVENTS { return vst3_sys::base::kResultFalse; }
+        list.push(unsafe { *e });
         kResultOk
     }
 }

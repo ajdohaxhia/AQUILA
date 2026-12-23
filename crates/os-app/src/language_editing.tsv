@@ -1,0 +1,209 @@
+English source	French	Spanish	German	Brazilian Portuguese	Italian	Korean	Japanese	Simplified Chinese
+Tracks	Pistes	Pistas	Spuren	Faixas	Tracce	트랙	トラック	轨道
+Piano Roll	Piano roll	Editor de notas	Piano-Roll	Editor de notas	Piano roll	피아노 롤	ピアノロール	钢琴卷帘
+Piano roll options	Options du piano roll	Opciones del editor de notas	Piano-Roll-Optionen	Opções do editor de notas	Opzioni del piano roll	피아노 롤 옵션	ピアノロールのオプション	钢琴卷帘选项
+Playlist options	Options de la Playlist	Opciones de la lista	Playlist-Optionen	Opções da Playlist	Opzioni della playlist	플레이리스트 옵션	プレイリストのオプション	播放列表选项
+COMP	PRISES	TOMAS	TAKES	TOMADAS	TAKE	테이크	テイク	分轨选段
+ARRANGER	ARRANGEUR	ARREGLADOR	ARRANGER	ARRANJADOR	ARRANGIATORE	편곡	アレンジャー	编曲器
+Clips	Clips	Clips	Clips	Clipes	Clip	클립	クリップ	片段
+Clips: patterns, audio clips and automation clips	Clips de motifs, audio et d’automation	Clips de patrones, audio y automatización	Pattern-, Audio- und Automationsclips	Clipes de padrões, áudio e automação	Clip di pattern, audio e automazione	패턴, 오디오, 오토메이션 클립	パターン、オーディオ、オートメーションクリップ	样式、音频和自动化片段
+Loop: On	Boucle activée	Bucle activado	Loop an	Loop ligado	Loop attivo	반복 켜짐	ループ：オン	循环：开
+Loop: Off	Boucle désactivée	Bucle desactivado	Loop aus	Loop desligado	Loop disattivo	반복 꺼짐	ループ：オフ	循环：关
+Used	Utilisés	Usados	Verwendet	Usados	Utilizzati	사용됨	使用中	已使用
+Unused	Inutilisés	Sin usar	Unbenutzt	Não usados	Inutilizzati	미사용	未使用	未使用
+Other MIDI CC  ›	Autres CC MIDI  ›	Otros CC MIDI  ›	Weitere MIDI-CCs  ›	Outros CC MIDI  ›	Altri CC MIDI  ›	기타 MIDI CC  ›	その他のMIDI CC  ›	其他 MIDI CC  ›
+Note properties	Propriétés des notes	Propiedades de nota	Noteneigenschaften	Propriedades das notas	Proprietà delle note	노트 속성	ノートのプロパティ	音符属性
+Channel controls	Commandes de canal	Controles del canal	Kanalsteuerung	Controles do canal	Controlli del canale	채널 제어	チャンネルコントロール	通道控制
+Note drive (Sampler)	Saturation de note (Sampler)	Saturación de nota (Sampler)	Noten-Drive (Sampler)	Saturação da nota (Sampler)	Drive della nota (Sampler)	노트 드라이브 (Sampler)	ノートのドライブ（Sampler）	音符驱动量（Sampler）
+Note velocity	Vélocité de note	Velocidad de nota	Anschlagstärke	Velocidade da nota	Velocity della nota	노트 벨로시티	ノートのベロシティ	音符力度
+Note pan	Panoramique de note	Panorámica de nota	Noten-Panorama	Pan da nota	Pan della nota	노트 팬	ノートのパン	音符声像
+Note release	Relâchement de note	Liberación de nota	Noten-Release	Liberação da nota	Rilascio della nota	노트 릴리스	ノートのリリース	音符释放
+Note filter cutoff frequency	Coupure du filtre de note	Frecuencia de corte de nota	Notenfilter-Grenzfrequenz	Frequência de corte da nota	Frequenza di taglio della nota	노트 필터 컷오프 주파수	ノートフィルターのカットオフ周波数	音符滤波器截止频率
+Note filter resonance (Q)	Résonance du filtre de note (Q)	Resonancia de nota (Q)	Notenfilter-Resonanz (Q)	Ressonância do filtro da nota (Q)	Risonanza del filtro della nota (Q)	노트 필터 공명 (Q)	ノートフィルターのレゾナンス（Q）	音符滤波器共振（Q）
+Note fine pitch	Accord fin de note	Afinación fina de nota	Noten-Feinstimmung	Afinação fina da nota	Intonazione fine della nota	노트 미세 피치	ノートの微調整ピッチ	音符音高微调
+Note repeat	Répétition de note	Repetición de nota	Notenwiederholung	Repetição da nota	Ripetizione della nota	노트 반복	ノートの繰り返し	音符重复
+Channel panning	Panoramique du canal	Panorámica del canal	Kanalpanorama	Pan do canal	Pan del canale	채널 팬	チャンネルのパン	通道声像
+Channel pitch	Hauteur du canal	Afinación del canal	Kanaltonhöhe	Afinação do canal	Intonazione del canale	채널 피치	チャンネルのピッチ	通道音高
+CC1 Dynamics / mod	CC1 Dynamique / modulation	CC1 Dinámica / modulación	CC1 Dynamik / Modulation	CC1 Dinâmica / modulação	CC1 Dinamica / modulazione	CC1 다이내믹 / 모듈레이션	CC1 ダイナミクス／モジュレーション	CC1 动态／调制
+CC2 Breath	CC2 Souffle	CC2 Soplo	CC2 Atem	CC2 Sopro	CC2 Respiro	CC2 브레스	CC2 ブレス	CC2 呼吸
+CC11 Expression	CC11 Expression	CC11 Expresión	CC11 Expression	CC11 Expressão	CC11 Espressione	CC11 익스프레션	CC11 エクスプレッション	CC11 表情
+CC64 Sustain	CC64 Sustain	CC64 Pedal de sustain	CC64 Haltepedal	CC64 Pedal de sustentação	CC64 Pedale di sustain	CC64 서스테인	CC64 サステイン	CC64 延音
+MIDI pitch bend	Pitch bend MIDI	Inflexión de tono MIDI	MIDI-Pitchbend	Pitch bend MIDI	Pitch bend MIDI	MIDI 피치 벤드	MIDI ピッチベンド	MIDI 弯音
+MIDI controller	Contrôleur MIDI	Controlador MIDI	MIDI-Controller	Controlador MIDI	Controller MIDI	MIDI 컨트롤러	MIDI コントローラー	MIDI 控制器
+Control	Contrôle	Control	Steuerung	Controle	Controllo	컨트롤	コントロール	控制
+Piano roll - flamer	Piano roll - flam	Editor de notas - flam	Piano-Roll – Flam	Editor de notas - flam	Piano roll - flam	피아노 롤 - 플램	ピアノロール - フラム	钢琴卷帘 - 装饰击
+Piano roll - score flipper	Piano roll - inversion	Editor de notas - reflexión	Piano-Roll – Spiegeln	Editor de notas - espelhar	Piano roll - specchia note	피아노 롤 - 반전	ピアノロール - 反転	钢琴卷帘 - 翻转音符
+Piano roll - level scaling	Piano roll - mise à l’échelle des valeurs	Editor de notas - escala de niveles	Piano-Roll – Pegel skalieren	Editor de notas - escala de níveis	Piano roll - scala livelli	피아노 롤 - 레벨 조정	ピアノロール - レベル調整	钢琴卷帘 - 缩放数值
+Piano roll - limiter / transposer	Piano roll - limite / transposition	Editor de notas - límites y transposición	Piano-Roll – Begrenzen / Transponieren	Editor de notas - limites e transposição	Piano roll - limiti e trasposizione	피아노 롤 - 범위 제한 / 조옮김	ピアノロール - 範囲制限／移調	钢琴卷帘 - 限制／移调
+Piano roll - claw machine	Piano roll - coupe périodique	Editor de notas - corte periódico	Piano-Roll – Periodischer Schnitt	Editor de notas - corte periódico	Piano roll - taglio periodico	피아노 롤 - 주기 자르기	ピアノロール - 周期カット	钢琴卷帘 - 周期切割
+Piano roll - LFO	Piano roll - LFO	Editor de notas - LFO	Piano-Roll – LFO	Editor de notas - LFO	Piano roll - LFO	피아노 롤 - LFO	ピアノロール - LFO	钢琴卷帘 - LFO
+Piano roll - quantizer	Piano roll - quantification	Editor de notas - cuantización	Piano-Roll – Quantisieren	Editor de notas - quantização	Piano roll - quantizzazione	피아노 롤 - 퀀타이즈	ピアノロール - クオンタイズ	钢琴卷帘 - 量化
+Piano roll - chopper	Piano roll - découpage	Editor de notas - troceado	Piano-Roll – Zerteilen	Editor de notas - fatiamento	Piano roll - suddividi note	피아노 롤 - 노트 분할	ピアノロール - ノート分割	钢琴卷帘 - 切分音符
+Piano roll - randomizer	Piano roll - variations aléatoires	Editor de notas - aleatorización	Piano-Roll – Zufallsgenerator	Editor de notas - aleatorização	Piano roll - randomizzazione	피아노 롤 - 무작위화	ピアノロール - ランダマイズ	钢琴卷帘 - 随机化
+Events - LFO	Événements - LFO	Eventos - LFO	Ereignisse – LFO	Eventos - LFO	Eventi - LFO	이벤트 - LFO	イベント - LFO	事件 - LFO
+Accept	Appliquer	Aplicar	Anwenden	Aplicar	Applica	적용	適用	应用
+Absolute	Absolu	Absoluto	Absolut	Absoluto	Assoluto	절대	絶対	绝对
+Before	Avant	Antes	Vorher	Antes	Prima	앞	前	之前
+Group notes	Grouper les notes	Agrupar notas	Noten gruppieren	Agrupar notas	Raggruppa note	노트 그룹화	ノートをグループ化	组合音符
+Flip horizontally	Inverser le temps	Invertir en el tiempo	Horizontal spiegeln	Inverter no tempo	Rifletti nel tempo	가로 반전	左右反転	水平翻转
+Flip vertically	Inverser la hauteur	Invertir la altura	Vertikal spiegeln	Inverter a altura	Rifletti in altezza	세로 반전	上下反転	垂直翻转
+Preserve start times	Garder les débuts	Conservar inicios	Startzeiten behalten	Manter inícios	Mantieni gli inizi	시작 위치 유지	開始位置を保持	保留起始位置
+Center	Centre	Centro	Mitte	Centro	Centro	중심	中央	中心
+Multiply	Multiplier	Multiplicar	Multiplizieren	Multiplicar	Moltiplica	곱하기	乗算	相乘
+Offset	Décalage	Desfase	Versatz	Deslocamento	Scostamento	오프셋	オフセット	偏移
+Tension	Tension	Tensión	Spannung	Tensão	Tensione	텐션	テンション	张力
+Period	Période	Período	Periode	Período	Periodo	주기	周期	周期
+Trash every	Coupe	Cortar cada	Ausschnitt	Cortar a cada	Taglio	자르기	カット間隔	切除间隔
+Time dist	Décalage	Desfase	Zeitversatz	Deslocamento	Scarto	시간 간격	時間差	时间距离
+Stretch to compensate	Étirer pour compenser	Estirar para compensar	Durch Dehnen ausgleichen	Esticar para compensar	Allunga per compensare	늘려서 보정	伸長して補正	拉伸补偿
+Remove short notes	Supprimer les notes courtes	Eliminar notas cortas	Kurze Noten entfernen	Remover notas curtas	Rimuovi note brevi	짧은 노트 제거	短いノートを削除	移除短音符
+Strength	Intensité	Intensidad	Stärke	Intensidade	Intensità	강도	強度	强度
+Start time	Début	Inicio	Startzeit	Início	Inizio	시작 시간	開始時間	开始时间
+Sensitivity	Sensibilité	Sensibilidad	Empfindlichkeit	Sensibilidade	Sensibilità	감도	感度	灵敏度
+Duration	Durée	Duración	Dauer	Duração	Durata	길이	長さ	时长
+Levels	Valeurs	Niveles	Pegel	Níveis	Livelli	레벨	レベル	电平
+Time mul	Facteur temps	Factor de tiempo	Zeitfaktor	Fator de tempo	Fattore tempo	시간 배율	時間倍率	时间倍率
+Absolute pattern	Motif absolu	Patrón absoluto	Absolutes Pattern	Padrão absoluto	Pattern assoluto	절대 패턴	絶対パターン	绝对样式
+Key / scale	Tonalité / gamme	Tonalidad / escala	Tonart / Skala	Tonalidade / escala	Tonalità / scala	조성 / 스케일	キー／スケール	调性／音阶
+Stack	Empilement	Apilado	Stapel	Empilhamento	Sovrapposizione	쌓기	重ね数	叠加
+Population	Densité	Densidad	Dichte	Densidade	Densità	밀도	密度	密度
+Variation	Variation	Variación	Variation	Variação	Variazione	변동	変化量	变化量
+Random portamento	Portamento aléatoire	Portamento aleatorio	Zufälliges Portamento	Portamento aleatório	Portamento casuale	무작위 포르타멘토	ランダムポルタメント	随机滑音
+Glue same notes	Fusionner les notes identiques	Unir notas iguales	Gleiche Noten verbinden	Unir notas iguais	Unisci note uguali	같은 음높이의 노트 병합	同じ音程のノートを結合	合并同音符
+Reset before processing	Réinitialiser avant traitement	Restablecer antes de procesar	Vor Verarbeitung zurücksetzen	Redefinir antes do processamento	Ripristina prima di elaborare	처리 전 초기화	処理前にリセット	处理前重置
+Seed	Graine	Semilla	Zufallsstart	Semente	Seme	시드	シード	随机种子
+Key / scale restriction	Limiter à la tonalité / gamme	Limitar a tonalidad / escala	Auf Tonart / Skala beschränken	Limitar à tonalidade / escala	Limita a tonalità / scala	조성 / 스케일 제한	キー／スケール範囲に制限	限制调性／音阶
+Keyboard range	Étendue du clavier	Rango del teclado	Tastaturbereich	Extensão do teclado	Estensione della tastiera	건반 범위	鍵盤範囲	键盘范围
+Wrap to top / bottom	Reboucler aux extrémités	Reubicar en los extremos	Am Bereichsende umbrechen	Repetir nos limites	Riporta ai limiti	범위 끝에서 순환	範囲の上下で折り返す	在上下限循环
+Start	Début	Inicio	Start	Início	Inizio	시작	開始	开始
+End	Fin	Fin	Ende	Fim	Fine	끝	終了	结束
+Shape	Forme	Forma	Form	Forma	Forma	모양	形状	形状
+Range	Plage	Rango	Bereich	Faixa	Intervallo	범위	範囲	范围
+Phase	Phase	Fase	Phase	Fase	Fase	위상	位相	相位
+Speed	Vitesse	Velocidad	Geschwindigkeit	Velocidade	Velocità	속도	速度	速度
+Quantize	Quantifier	Cuantizar	Quantisieren	Quantizar	Quantizza	퀀타이즈	クオンタイズ	量化
+Quick quantize	Quantification rapide	Cuantización rápida	Schnell quantisieren	Quantização rápida	Quantizzazione rapida	빠른 퀀타이즈	クイッククオンタイズ	快速量化
+Chop	Découper	Trocear	Zerteilen	Fatiar	Suddividi	쪼개기	分割	切分
+Strum	Gratter	Rasguear	Anschlagen	Dedilhar	Pennata	스트럼	ストラム	扫弦
+Arpeggiate	Arpéger	Arpegiar	Arpeggieren	Arpejar	Arpeggia	아르페지오	アルペジオ	琶音
+Randomize	Aléatoire	Aleatorizar	Zufällig variieren	Aleatorizar	Randomizza	무작위화	ランダマイズ	随机化
+Stamp	Tampon	Sello	Stempel	Carimbo	Timbro	스탬프	スタンプ	印章
+Flam	Flam	Flam	Flam	Flam	Flam	플램	フラム	装饰击
+Pencil	Crayon	Lápiz	Stift	Lápis	Matita	연필	鉛筆	铅笔
+Brush	Pinceau	Pincel	Pinsel	Pincel	Pennello	브러시	ブラシ	画笔
+Draw mode	Mode de dessin	Modo de dibujo	Zeichenmodus	Modo de desenho	Modalità disegno	그리기 모드	描画モード	绘制模式
+Draw (P)	Dessiner (P)	Dibujar (P)	Zeichnen (P)	Desenhar (P)	Disegna (P)	그리기 (P)	描画 (P)	绘制 (P)
+Paint (B): drag to paint notes along the row	Peindre (B) : glissez pour ajouter des notes sur la rangée	Pintar (B): arrastra para añadir notas en la fila	Malen (B): ziehen, um Noten in der Zeile zu setzen	Pintar (B): arraste para inserir notas na linha	Dipingi (B): trascina per inserire note sulla riga	그리기 (B): 드래그하여 행에 노트 추가	ペイント (B)：ドラッグして行にノートを描きます	涂绘 (B)：拖动以在同一行添加音符
+Slice (C): drag a line to cut notes	Découper (C) : tracez une ligne pour couper les notes	Cortar (C): traza una línea para cortar notas	Schneiden (C): eine Schnittlinie durch die Noten ziehen	Cortar (C): trace uma linha para cortar as notas	Taglia (C): traccia una linea per tagliare le note	자르기 (C): 선을 그어 노트 자르기	スライス (C)：線を引いてノートを分割します	切割 (C)：拖出切割线以分割音符
+Slice (C): drag to cut, right-click a note to remove its shorter side	Découper (C) : glissez pour couper. Clic droit pour retirer la partie courte	Cortar (C): arrastra para cortar. Clic derecho para quitar la parte corta	Schneiden (C): zum Schneiden ziehen. Rechtsklick entfernt den kürzeren Teil	Cortar (C): arraste para cortar. Clique direito remove a parte mais curta	Taglia (C): trascina per tagliare. Il clic destro rimuove la parte più corta	자르기 (C): 드래그로 자르기, 우클릭으로 짧은 쪽 제거	スライス (C)：ドラッグで分割し、右クリックで短い側を削除します	切割 (C)：拖动切割，右键单击移除较短一侧
+Delete (D): click or swipe to delete notes	Supprimer (D) : cliquez ou glissez pour effacer les notes	Eliminar (D): haz clic o arrastra para borrar notas	Löschen (D): Noten anklicken oder darüberziehen	Excluir (D): clique ou arraste para apagar as notas	Elimina (D): fai clic o trascina per cancellare le note	삭제 (D): 클릭하거나 쓸어 노트 삭제	削除 (D)：クリックまたはドラッグでノートを削除します	删除 (D)：点击或划过以删除音符
+Select (E): drag a box to select notes, Ctrl adds	Sélectionner (E) : dessinez un cadre. Ctrl ajoute à la sélection	Seleccionar (E): arrastra un recuadro. Ctrl añade a la selección	Auswählen (E): Rahmen ziehen. Strg erweitert die Auswahl	Selecionar (E): arraste um retângulo. Ctrl adiciona à seleção	Seleziona (E): trascina un riquadro. Ctrl estende la selezione	선택 (E): 상자를 드래그하여 선택, Ctrl로 추가	選択 (E)：枠をドラッグして選択し、Ctrl で追加します	选择 (E)：拖动方框选择，按 Ctrl 追加
+Clip gain	Gain du clip	Ganancia del clip	Clip-Verstärkung	Ganho do clipe	Guadagno della clip	클립 게인	クリップゲイン	片段增益
+Reset gain	Réinitialiser le gain	Restablecer ganancia	Verstärkung zurücksetzen	Redefinir ganho	Ripristina guadagno	게인 초기화	ゲインをリセット	重置增益
+Normalize audio clips	Normaliser les clips audio	Normalizar clips de audio	Audioclips normalisieren	Normalizar clipes de áudio	Normalizza clip audio	오디오 클립 노멀라이즈	オーディオクリップをノーマライズ	归一化音频片段
+Right-click gain and point menus	Menus de gain et des points au clic droit	Menús de ganancia y puntos con clic derecho	Rechtsklickmenüs für Gain und Punkte	Menus de ganho e pontos com clique direito	Menu di guadagno e punti con clic destro	클립 게인 및 포인트 우클릭 메뉴	ゲインとポイントの右クリックメニュー	增益和控制点右键菜单
+Audio clip gain readout	Indication du gain audio	Lectura de ganancia de audio	Gain-Anzeige für Audioclips	Leitura de ganho do clipe de áudio	Indicatore del guadagno audio	오디오 클립 게인 표시	オーディオクリップのゲイン表示	音频片段增益读数
+MIDI clip fades and gain	Fondus et gain des clips MIDI	Fundidos y ganancia de clips MIDI	Fades und Gain für MIDI-Clips	Fades e ganho de clipes MIDI	Dissolvenze e guadagno delle clip MIDI	MIDI 클립 페이드 및 게인	MIDI クリップのフェードとゲイン	MIDI 片段淡化和增益
+Automation editing	Édition d’automation	Edición de automatización	Automation bearbeiten	Edição de automação	Modifica dell’automazione	오토메이션 편집	オートメーション編集	自动化编辑
+Always display point values	Toujours afficher les valeurs des points	Mostrar siempre los valores de los puntos	Punktwerte immer anzeigen	Sempre mostrar valores dos pontos	Mostra sempre i valori dei punti	포인트 값 항상 표시	ポイント値を常に表示	始终显示控制点数值
+Return to original value	Revenir à la valeur d’origine	Volver al valor original	Zum ursprünglichen Wert zurückkehren	Voltar ao valor original	Torna al valore originale	원래 값으로 복원	元の値に戻す	恢复原始数值
+Hold	Palier	Mantener	Halten	Manter	Mantieni	유지	ホールド	保持
+Single curve	Courbe simple	Curva simple	Einfache Kurve	Curva simples	Curva singola	단일 곡선	単一カーブ	单曲线
+Double curve	Courbe double	Curva doble	Doppelkurve	Curva dupla	Curva doppia	이중 곡선	二重カーブ	双曲线
+Smooth stairs	Escaliers lissés	Escalones suaves	Geglättete Stufen	Degraus suaves	Gradini smussati	부드러운 계단	滑らかなステップ	平滑阶梯
+Stairs	Escaliers	Escalones	Stufen	Degraus	Gradini	계단	ステップ	阶梯
+Half sine	Demi-sinus	Medio seno	Halber Sinus	Meia senoide	Semisinusoide	반 사인	半サイン	半正弦
+Pulse	Impulsion	Pulso	Puls	Pulso	Impulso	펄스	パルス	脉冲
+Wave	Onde	Onda	Welle	Onda	Onda	파형	波形	波形
+Smooth	Lisse	Suave	Glatt	Suave	Smussato	부드럽게	スムーズ	平滑
+Snap	Magnétisme	Ajuste	Raster	Ajuste	Aggancio	스냅	スナップ	吸附
+Time markers	Marqueurs temporels	Marcadores de tiempo	Zeitmarker	Marcadores de tempo	Marcatori temporali	시간 마커	タイムマーカー	时间标记
+Note length	Durée de note	Duración de nota	Notenlänge	Duração da nota	Durata della nota	노트 길이	ノートの長さ	音符长度
+Key and scale...	Tonalité et gamme...	Tonalidad y escala...	Tonart und Skala...	Tonalidade e escala...	Tonalità e scala...	조성과 스케일...	キーとスケール...	调性和音阶...
+Chord workspace...	Éditeur d’accords...	Editor de acordes...	Akkordeditor...	Editor de acordes...	Editor degli accordi...	코드 작업 공간...	コードワークスペース...	和弦工作区...
+Type chords...	Saisir des accords...	Introducir acordes...	Akkorde eingeben...	Digitar acordes...	Digita accordi...	코드 입력...	コードを入力...	输入和弦...
+Target channel	Canal cible	Canal de destino	Zielkanal	Canal de destino	Canale di destinazione	대상 채널	対象チャンネル	目标通道
+Control lane	Piste de contrôle	Carril de control	Steuerungsspur	Faixa de controle	Corsia controlli	컨트롤 레인	コントロールレーン	控制栏
+Select by color	Sélectionner par couleur	Seleccionar por color	Nach Farbe auswählen	Selecionar por cor	Seleziona per colore	색상으로 선택	色で選択	按颜色选择
+Select random	Sélection aléatoire	Seleccionar al azar	Zufällig auswählen	Selecionar aleatoriamente	Seleziona casualmente	무작위 선택	ランダムに選択	随机选择
+Clip options	Options des clips	Opciones de clips	Clip-Optionen	Opções dos clipes	Opzioni clip	클립 옵션	クリップオプション	片段选项
+Time / stretching	Temps / étirement	Tiempo / estiramiento	Zeit / Dehnung	Tempo / esticamento	Tempo / allungamento	시간 / 스트레칭	時間／ストレッチ	时间／拉伸
+Audio processing	Traitement audio	Procesamiento de audio	Audioverarbeitung	Processamento de áudio	Elaborazione audio	오디오 처리	オーディオ処理	音频处理
+Transient slice...	Découper aux transitoires...	Cortar en transitorios...	An Transienten schneiden...	Fatiar nos transientes...	Taglia sui transienti...	트랜지언트에서 자르기...	トランジェントで分割...	按瞬态切割...
+Move slices to separate tracks	Répartir les tranches sur des pistes	Mover cortes a pistas separadas	Abschnitte auf Spuren verteilen	Mover fatias para faixas separadas	Sposta le sezioni su tracce separate	조각을 개별 트랙으로 이동	スライスを別々のトラックに移動	将切片移到不同轨道
+Adjust clip gain in time selection...	Ajuster le gain du clip dans la sélection...	Ajustar ganancia en el intervalo seleccionado...	Clip-Gain im Zeitbereich anpassen...	Ajustar ganho do clipe no trecho selecionado...	Regola il guadagno della clip nell’intervallo...	선택한 시간 범위의 클립 게인 조절...	選択範囲のクリップゲインを調整...	调整选定时间范围内的片段增益...
+Lock position	Verrouiller la position	Bloquear posición	Position sperren	Bloquear posição	Blocca posizione	위치 잠금	位置をロック	锁定位置
+Unlock position	Déverrouiller la position	Desbloquear posición	Position entsperren	Desbloquear posição	Sblocca posizione	위치 잠금 해제	位置のロックを解除	解锁位置
+Pattern clips	Clips de motifs	Clips de patrones	Patternclips	Clipes de padrões	Clip di pattern	패턴 클립	パターンクリップ	样式片段
+Audio clips	Clips audio	Clips de audio	Audioclips	Clipes de áudio	Clip audio	오디오 클립	オーディオクリップ	音频片段
+Automation clips	Clips d’automation	Clips de automatización	Automationsclips	Clipes de automação	Clip di automazione	오토메이션 클립	オートメーションクリップ	自动化片段
+Time	Temps	Tiempo	Zeit	Tempo	Tempo	시간	時間	时间
+Velocity	Vélocité	Velocidad	Anschlagstärke	Velocidade	Velocity	벨로시티	ベロシティ	力度
+Template	Modèle	Plantilla	Vorlage	Modelo	Modello	템플릿	テンプレート	模板
+Value	Valeur	Valor	Wert	Valor	Valore	값	値	数值
+Length	Longueur	Longitud	Länge	Comprimento	Lunghezza	길이	長さ	长度
+Octave	Octave	Octava	Oktave	Oitava	Ottava	옥타브	オクターブ	八度
+Bipolar	Bipolaire	Bipolar	Bipolar	Bipolar	Bipolare	양극성	バイポーラ	双极
+transpose	transposer	transponer	transponieren	transpor	trasponi	조옮김	移調	移调
+Leave duration	Conserver la durée	Mantener duración	Dauer beibehalten	Manter duração	Mantieni la durata	길이 유지	長さを保持	保留时长
+Leave end time	Conserver la fin	Mantener final	Endzeit beibehalten	Manter fim	Mantieni la fine	끝 위치 유지	終了位置を保持	保留结束时间
+Quantize duration	Quantifier la durée	Cuantizar duración	Dauer quantisieren	Quantizar duração	Quantizza la durata	길이 퀀타이즈	長さをクオンタイズ	量化时长
+Quantize end time	Quantifier la fin	Cuantizar final	Endzeit quantisieren	Quantizar fim	Quantizza la fine	끝 위치 퀀타이즈	終了位置をクオンタイズ	量化结束时间
+Other MIDI controllers	Autres contrôleurs MIDI	Otros controladores MIDI	Weitere MIDI-Controller	Outros controladores MIDI	Altri controller MIDI	기타 MIDI 컨트롤러	その他のMIDI コントローラー	其他 MIDI 控制器
+Piano roll tools: quantize, chop, glue, strum, arpeggiate, randomize...	Outils du piano roll : quantifier, découper, fusionner, arpèges, variations…	Herramientas del editor de notas: cuantizar, cortar, unir, rasguear, arpegiar, aleatorizar…	Piano-Roll-Werkzeuge: quantisieren, zerteilen, verbinden, anschlagen, arpeggieren, variieren…	Ferramentas do editor de notas: quantizar, fatiar, unir, dedilhar, arpejar, aleatorizar…	Strumenti del piano roll: quantizza, suddividi, unisci, pennata, arpeggi, randomizza…	피아노 롤 도구: 퀀타이즈, 분할, 병합, 스트럼, 아르페지오, 무작위화…	ピアノロールのツール：クオンタイズ、分割、結合、ストラム、アルペジオ、ランダマイズ…	钢琴卷帘工具：量化、切分、合并、扫弦、琶音、随机化…
+Undo (Ctrl+Z)	Annuler (Ctrl+Z)	Deshacer (Ctrl+Z)	Rückgängig (Strg+Z)	Desfazer (Ctrl+Z)	Annulla (Ctrl+Z)	실행 취소 (Ctrl+Z)	元に戻す (Ctrl+Z)	撤销 (Ctrl+Z)
+Key and scale: drawing and keyboard snapping	Tonalité et gamme : magnétisme du dessin et du clavier	Tonalidad y escala: ajuste al dibujar y tocar	Tonart und Skala: Raster beim Zeichnen und Spielen	Tonalidade e escala: ajuste ao desenhar e tocar	Tonalità e scala: aggancio per disegno e tastiera	조성과 스케일: 그리기와 건반 스냅	キーとスケール：描画と鍵盤のスナップ	调性和音阶：绘制与键盘吸附
+Chord workspace (Alt+P)	Éditeur d’accords (Alt+P)	Editor de acordes (Alt+P)	Akkordeditor (Alt+P)	Editor de acordes (Alt+P)	Editor degli accordi (Alt+P)	코드 작업 공간 (Alt+P)	コードワークスペース (Alt+P)	和弦工作区 (Alt+P)
+Type chords	Saisir des accords	Introducir acordes	Akkorde eingeben	Digitar acordes	Digita accordi	코드 입력	コードを入力	输入和弦
+Pitch Draw · edit pitch on individual notes	Courbe de hauteur : modifiez chaque note	Dibujo de tono: edita el tono de cada nota	Tonhöhe zeichnen: Tonhöhe einzelner Noten bearbeiten	Desenho de afinação: edite a afinação de cada nota	Disegna intonazione: modifica il tono delle singole note	피치 그리기: 개별 노트의 피치 편집	ピッチ描画：各ノートのピッチを編集	绘制音高：编辑单个音符的音高
+Pitch Points · shape one note with pitch control points	Points de hauteur : dessinez la courbe d’une note	Puntos de tono: da forma a la altura de una nota	Tonhöhenpunkte: Tonhöhenverlauf einer Note formen	Pontos de afinação: modele a afinação de uma nota	Punti di intonazione: modella il tono di una nota	피치 포인트: 제어점으로 노트의 피치 조정	ピッチポイント：制御点でノートのピッチを調整	音高控制点：用控制点塑造音符的音高
+Stretch toggle: drag note ends to scale selected timing and lengths; drag note bodies to move; right-click empty grid to turn off	Étirement : glissez les bords pour ajuster les durées, ou le corps pour déplacer. Clic droit sur la grille vide pour désactiver	Estirar: arrastra los extremos para escalar la duración o el cuerpo para mover. Clic derecho en la cuadrícula vacía para desactivar	Dehnen: Enden ziehen, um Zeit und Länge zu skalieren. Notenmitte verschiebt. Rechtsklick ins leere Raster schaltet aus	Esticar: arraste as pontas para ajustar as durações ou o corpo para mover. Clique direito na grade vazia para desativar	Allunga: trascina le estremità per ridimensionare o il corpo per spostare. Clic destro sulla griglia vuota per disattivare	스트레치: 끝을 드래그하여 길이를 조정하고 본체를 드래그하여 이동합니다. 빈 격자를 우클릭하면 해제됩니다	ストレッチ：ノートの端をドラッグして長さを変え、中央をドラッグして移動します。空白を右クリックすると解除します	拉伸：拖动音符末端可缩放时间和长度，拖动主体可移动。右键单击空白网格可关闭
+Mute (T): click or swipe to mute / unmute notes	Muet (T) : cliquez ou glissez pour basculer le son des notes	Silenciar (T): haz clic o arrastra para activar o desactivar el sonido	Stumm (T): durch Klicken oder Ziehen Noten stumm- oder einschalten	Silenciar (T): clique ou arraste para silenciar ou reativar as notas	Silenzia (T): fai clic o trascina per attivare o disattivare le note	음소거 (T): 클릭하거나 쓸어 노트 음소거 전환	ミュート (T)：クリックまたはドラッグでノートのミュートを切り替えます	静音 (T)：点击或划过以切换音符静音
+Playback (Y): drag to hear the notes under the line	Lecture (Y) : glissez pour écouter les notes sous la ligne	Reproducir (Y): arrastra para oír las notas bajo la línea	Wiedergabe (Y): ziehen, um Noten unter der Linie zu hören	Reproduzir (Y): arraste para ouvir as notas sob a linha	Riproduci (Y): trascina per ascoltare le note sotto la linea	재생 (Y): 드래그하여 선 아래의 노트 듣기	再生 (Y)：ドラッグして線の下のノートを試聴します	播放 (Y)：拖动以试听线条下方的音符
+Zoom (Z): drag a box to zoom, right-click zooms out / back	Zoom (Z) : tracez un cadre. Clic droit pour revenir au zoom précédent	Zoom (Z): arrastra un recuadro. Clic derecho para volver al zoom anterior	Zoom (Z): einen Rahmen ziehen. Rechtsklick wechselt zur vorherigen Ansicht	Zoom (Z): arraste um retângulo. Clique direito para voltar ao zoom anterior	Zoom (Z): trascina un riquadro. Clic destro per tornare allo zoom precedente	확대 (Z): 상자를 드래그하여 확대하고 우클릭하여 이전 보기로 돌아가기	ズーム (Z)：枠をドラッグして拡大し、右クリックで前の倍率に戻ります	缩放 (Z)：拖动方框放大，右键单击返回上一个缩放级别
+Place Pattern to Playlist (Ctrl+Shift+Enter)	Placer le motif dans la Playlist (Ctrl+Maj+Entrée)	Colocar patrón en la lista (Ctrl+Mayús+Entrar)	Pattern in Playlist platzieren (Strg+Umschalt+Enter)	Colocar padrão na Playlist (Ctrl+Shift+Enter)	Posiziona il pattern nella playlist (Ctrl+Maiusc+Invio)	플레이리스트에 패턴 배치 (Ctrl+Shift+Enter)	パターンをプレイリストに配置 (Ctrl+Shift+Enter)	将样式放入播放列表 (Ctrl+Shift+Enter)
+Draw (P) - click places the current clip, drag moves, edges resize, right-click deletes	Dessiner (P) : cliquez pour placer, glissez pour déplacer et rognez par les bords. Clic droit pour supprimer	Dibujar (P): haz clic para colocar, arrastra para mover y ajusta desde los bordes. Clic derecho para eliminar	Zeichnen (P): klicken zum Platzieren, ziehen zum Verschieben, Kanten ändern die Länge. Rechtsklick löscht	Desenhar (P): clique para inserir, arraste para mover e ajuste pelas bordas. Clique direito para excluir	Disegna (P): clic per inserire, trascina per spostare e ridimensiona dai bordi. Clic destro per eliminare	그리기 (P): 클릭하여 배치, 드래그하여 이동, 가장자리로 크기 조절, 우클릭하여 삭제	描画 (P)：クリックで配置、ドラッグで移動、端で長さを調整し、右クリックで削除します	绘制 (P)：点击放置，拖动移动，拖动边缘调整大小，右键单击删除
+Brush (B) - place or paint clips; drag clips to move, edges to resize; Ctrl/Strg selects	Pinceau (B) : peignez les clips, glissez pour les déplacer ou rognez par les bords. Ctrl sélectionne	Pincel (B): pinta clips, arrastra para mover o ajustar los bordes. Ctrl selecciona	Pinsel (B): Clips malen, ziehen zum Verschieben, Kanten ändern die Länge. Strg wählt aus	Pincel (B): pinte clipes, arraste para mover ou ajuste pelas bordas. Ctrl seleciona	Pennello (B): dipingi clip, trascina per spostare o ridimensiona dai bordi. Ctrl seleziona	브러시 (B): 클립을 칠하고, 드래그로 이동, 가장자리로 크기 조절, Ctrl로 선택	ブラシ (B)：クリップを描画し、ドラッグで移動、端で長さを調整、Ctrl で選択します	画笔 (B)：涂绘片段，拖动移动，拖动边缘调整长度，按 Ctrl 选择
+Slice (C) - drag a line to cut clips	Découper (C) : tracez une ligne pour couper les clips	Cortar (C): traza una línea para cortar clips	Schneiden (C): eine Schnittlinie durch die Clips ziehen	Cortar (C): trace uma linha para cortar clipes	Taglia (C): traccia una linea per tagliare le clip	자르기 (C): 선을 그어 클립 자르기	スライス (C)：線を引いてクリップを分割します	切割 (C)：拖出切割线以分割片段
+Select (E) - drag a box to select (Ctrl adds)	Sélectionner (E) : dessinez un cadre. Ctrl ajoute à la sélection	Seleccionar (E): arrastra un recuadro. Ctrl añade a la selección	Auswählen (E): Rahmen ziehen. Strg erweitert die Auswahl	Selecionar (E): arraste um retângulo. Ctrl adiciona à seleção	Seleziona (E): trascina un riquadro. Ctrl estende la selezione	선택 (E): 상자를 드래그하여 선택, Ctrl로 추가	選択 (E)：枠をドラッグして選択し、Ctrl で追加します	选择 (E)：拖动方框选择，按 Ctrl 追加
+Fade in	Fondu d’entrée	Fundido de entrada	Einblenden	Fade de entrada	Dissolvenza in entrata	페이드 인	フェードイン	淡入
+Fade out	Fondu de sortie	Fundido de salida	Ausblenden	Fade de saída	Dissolvenza in uscita	페이드 아웃	フェードアウト	淡出
+Fade in tension	Courbure du fondu d’entrée	Curvatura del fundido de entrada	Einblendkurve	Curvatura do fade de entrada	Curvatura della dissolvenza in entrata	페이드 인 곡률	フェードインのカーブ	淡入曲率
+Fade out tension	Courbure du fondu de sortie	Curvatura del fundido de salida	Ausblendkurve	Curvatura do fade de saída	Curvatura della dissolvenza in uscita	페이드 아웃 곡률	フェードアウトのカーブ	淡出曲率
+Crossfade tension	Courbure du fondu enchaîné	Curvatura del fundido cruzado	Überblendkurve	Curvatura do crossfade	Curvatura della dissolvenza incrociata	크로스페이드 곡률	クロスフェードのカーブ	交叉淡化曲率
+Point	Point	Punto	Punkt	Ponto	Punto	포인트	ポイント	控制点
+Main	Principal	Principal	Hauptraster	Principal	Principale	기본	メイン	主设置
+Line	Ligne	Línea	Linie	Linha	Linea	라인	ライン	线
+Cell	Cellule	Celda	Zelle	Célula	Cella	셀	セル	单元格
+Step	Pas	Paso	Schritt	Passo	Passo	스텝	ステップ	步
+Beat	Temps	Pulso	Schlag	Batida	Movimento	박	拍	拍
+Bar	Mesure	Compás	Takt	Compasso	Battuta	마디	小節	小节
+Events	Événements	Eventos	Ereignisse	Eventos	Eventi	이벤트	イベント	事件
+Markers	Marqueurs	Marcadores	Marker	Marcadores	Marcatori	마커	マーカー	标记
+(none)	(aucun)	(ninguno)	(keine)	(nenhum)	(nessuno)	(없음)	(なし)	（无）
+Above	Au-dessus	Arriba	Darüber	Acima	Sopra	위	上	上方
+Under	Au-dessous	Abajo	Darunter	Abaixo	Sotto	아래	下	下方
+Alternate	Alterner	Alternar	Abwechselnd	Alternar	Alterna	번갈아	交互	交替
+Single curve 2	Courbe simple 2	Curva simple 2	Einfache Kurve 2	Curva simples 2	Curva singola 2	단일 곡선 2	単一カーブ 2	单曲线 2
+Single curve 3	Courbe simple 3	Curva simple 3	Einfache Kurve 3	Curva simples 3	Curva singola 3	단일 곡선 3	単一カーブ 3	单曲线 3
+Double curve 2	Courbe double 2	Curva doble 2	Doppelkurve 2	Curva dupla 2	Curva doppia 2	이중 곡선 2	二重カーブ 2	双曲线 2
+Double curve 3	Courbe double 3	Curva doble 3	Doppelkurve 3	Curva dupla 3	Curva doppia 3	이중 곡선 3	二重カーブ 3	双曲线 3
+Major	Majeur	Mayor	Dur	Maior	Maggiore	장조	メジャー	大调
+Minor	Mineur	Menor	Moll	Menor	Minore	단조	マイナー	小调
+Natural Minor	Mineur naturel	Menor natural	Natürliches Moll	Menor natural	Minore naturale	자연 단음계	ナチュラルマイナー	自然小调
+Harmonic Minor	Mineur harmonique	Menor armónica	Harmonisches Moll	Menor harmônica	Minore armonica	화성 단음계	ハーモニックマイナー	和声小调
+Melodic Minor	Mineur mélodique	Menor melódica	Melodisches Moll	Menor melódica	Minore melodica	가락 단음계	メロディックマイナー	旋律小调
+Dorian	Dorien	Dórico	Dorisch	Dórico	Dorico	도리안	ドリアン	多利亚调式
+Phrygian	Phrygien	Frigio	Phrygisch	Frígio	Frigio	프리지안	フリジアン	弗里几亚调式
+Lydian	Lydien	Lidio	Lydisch	Lídio	Lidio	리디안	リディアン	利底亚调式
+Mixolydian	Mixolydien	Mixolidio	Mixolydisch	Mixolídio	Misolidio	믹솔리디안	ミクソリディアン	混合利底亚调式
+Aeolian	Éolien	Eólico	Äolisch	Eólio	Eolio	에올리안	エオリアン	爱奥利亚调式
+Locrian	Locrien	Locrio	Lokrisch	Lócrio	Locrio	로크리안	ロクリアン	洛克里亚调式
+1/6 step	1/6 de pas	1/6 de paso	1/6 Schritt	1/6 de passo	1/6 di passo	1/6 스텝	1/6 ステップ	1/6 步
+1/6 beat	1/6 de temps	1/6 de pulso	1/6 Schlag	1/6 de batida	1/6 di movimento	1/6 박	1/6 拍	1/6 拍
+1/4 step	1/4 de pas	1/4 de paso	1/4 Schritt	1/4 de passo	1/4 di passo	1/4 스텝	1/4 ステップ	1/4 步
+1/4 beat	1/4 de temps	1/4 de pulso	1/4 Schlag	1/4 de batida	1/4 di movimento	1/4 박	1/4 拍	1/4 拍
+1/3 step	1/3 de pas	1/3 de paso	1/3 Schritt	1/3 de passo	1/3 di passo	1/3 스텝	1/3 ステップ	1/3 步
+1/3 beat	1/3 de temps	1/3 de pulso	1/3 Schlag	1/3 de batida	1/3 di movimento	1/3 박	1/3 拍	1/3 拍
+1/2 step	demi-pas	medio paso	halber Schritt	meio passo	mezzo passo	1/2 스텝	1/2 ステップ	1/2 步
+1/2 beat	demi-temps	medio pulso	halber Schlag	meia batida	mezzo movimento	1/2 박	1/2 拍	1/2 拍

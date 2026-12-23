@@ -7,7 +7,7 @@
 //! itself runs on the audio thread (`transport`); the form is `export_form`.
 // spec: audio/export.md
 
-use std::path::{Path, PathBuf};
+use std::{fs, io, path::{Path, PathBuf}};
 use std::sync::atomic::{AtomicBool, Ordering};
 type Cancel<'a> = Option<&'a AtomicBool>;
 fn checkpoint(cancel: Cancel<'_>) -> Result<(), String> {
@@ -15,6 +15,92 @@ fn checkpoint(cancel: Cancel<'_>) -> Result<(), String> {
 }
 
 use crate::settings_file as sf;
+
+const AUTO_NUMBER: &str = "export_auto_number";
+
+pub(crate) fn auto_number() -> bool {
+    sf::flag(AUTO_NUMBER, false)
+}
+
+pub(crate) fn set_auto_number(on: bool) {
+    sf::set_flag(AUTO_NUMBER, on);
+}
+
+fn metadata(path: &Path) -> io::Result<Option<fs::Metadata>> {
+    match fs::symlink_metadata(path) {
+        Ok(info) => Ok(Some(info)),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(err) => Err(err),
+    }
+}
+
+pub(crate) fn occupied(path: &Path) -> io::Result<bool> {
+    Ok(metadata(path)?.is_some())
+}
+
+pub(crate) fn check_directory(path: &Path) -> io::Result<()> {
+    if metadata(path)?.is_some_and(|info| !info.is_dir()) {
+        return Err(io::Error::other(format!("{} is not an export folder", path.display())));
+    }
+    Ok(())
+}
+
+pub(crate) fn existing_files(paths: impl IntoIterator<Item = PathBuf>) -> io::Result<Vec<PathBuf>> {
+    let mut existing = Vec::new();
+    for path in paths {
+        if let Some(info) = metadata(&path)? {
+            if !info.is_file() {
+                return Err(io::Error::other(format!("{} is not a regular file", path.display())));
+            }
+            existing.push(path);
+        }
+    }
+    Ok(existing)
+}
+
+/// Use the original name if it is free. A numbered export uses one name for its entire set.
+pub(crate) fn available_name(base: &str, mut in_use: impl FnMut(&str) -> io::Result<bool>) -> io::Result<String> {
+    if !in_use(base)? {
+        return Ok(base.to_owned());
+    }
+    let (stem, first) = base.strip_suffix(')').and_then(|s| s.rsplit_once(" ("))
+        .and_then(|(stem, number)| Some((stem, number.parse::<u32>().ok()?.checked_add(1)?)))
+        .filter(|(stem, first)| !stem.is_empty() && *first >= 2)
+        .unwrap_or((base, 2));
+    for i in first..first.saturating_add(10_000) {
+        let name = format!("{stem} ({i})");
+        if !in_use(&name)? {
+            return Ok(name);
+        }
+    }
+    Err(io::Error::other("Could not find a free export name"))
+}
+
+/// Encode beside the destination, then commit the complete file. A late collision must never truncate a file.
+pub(crate) fn write_file(
+    path: &Path, approved: &[PathBuf], write: impl FnOnce(&mut fs::File) -> io::Result<()>,
+) -> io::Result<()> {
+    let folder = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(".ml-export-");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(fs::Permissions::from_mode(0o666));
+    }
+    let mut staging = builder.tempfile_in(folder)?;
+    write(staging.as_file_mut())?;
+    let result = if approved.iter().any(|p| p == path) && metadata(path)?.is_some_and(|info| info.is_file()) {
+        staging.persist(path)
+    } else {
+        staging.persist_noclobber(path)
+    };
+    result.map(|_| ()).map_err(|e| {
+        if e.error.kind() == io::ErrorKind::AlreadyExists {
+            io::Error::new(io::ErrorKind::AlreadyExists, "A file already exists here. Choose another export name or approve its replacement.")
+        } else { e.error }
+    })
+}
 
 /// The formats, in the form's order.
 pub const FORMATS: [&str; 4] = ["WAV", "FLAC", "MP3", "OGG"];
@@ -71,6 +157,7 @@ pub struct Options {
     /// Hosted plugins render in their offline mode.
     pub hq: bool,
     pub split: bool,
+    pub playlist_solo: bool,
     pub split_master: bool,
     pub insert_fx: bool,
     pub master_fx: bool,
@@ -102,6 +189,7 @@ impl Default for Options {
             dither: false,
             hq: true,
             split: false,
+            playlist_solo: false,
             split_master: true,
             insert_fx: true,
             master_fx: true,
@@ -116,7 +204,7 @@ impl Default for Options {
 }
 
 /// The settings.txt keys of the switches, in `Options::flags` order.
-const FLAG_KEYS: [&str; 12] = [
+const FLAG_KEYS: [&str; 13] = [
     "export_dither",
     "export_hq",
     "export_split",
@@ -129,11 +217,12 @@ const FLAG_KEYS: [&str; 12] = [
     "export_tempo",
     "export_reveal",
     "export_mp3_gapless",
+    "export_playlist_solo",
 ];
 
 impl Options {
     /// The switches, in `FLAG_KEYS` order.
-    fn flags(&mut self) -> [&mut bool; 12] {
+    fn flags(&mut self) -> [&mut bool; 13] {
         [
             &mut self.dither,
             &mut self.hq,
@@ -147,6 +236,7 @@ impl Options {
             &mut self.tempo,
             &mut self.reveal,
             &mut self.mp3_gapless,
+            &mut self.playlist_solo,
         ]
     }
 
@@ -243,14 +333,22 @@ pub const ABORTED: &str = os_session::export::ABORTED;
 pub struct Job {
     /// Track renders isolate hosted generators without changing their rack identities.
     pub instrument_rows: Option<Vec<usize>>,
+    /// Each named Playlist solo keeps the same lanes as the normal Solo command.
+    pub regions: Vec<os_model::timeline::Region>,
+    pub playlist_solos: Vec<(String, Vec<u16>)>,
     /// Only these mixer stems need buffering (None keeps ordinary split-export behavior).
     pub capture_tracks: Option<Vec<usize>>,
+    pub primary_track: Option<PrimaryTrack>,
     pub options: Options,
     /// The files' folder and name (without extension).
     pub folder: PathBuf,
     pub name: String,
+    pub auto_number: bool,
+    pub approved_replacements: Vec<PathBuf>,
     /// Render only ticks from..to (Range Selection).
     pub span: Option<(u64, u64)>,
+    /// Run notes and effects before the range and write only the selected mix.
+    pub warm_up_selection: bool,
     pub markers: Vec<Marker>,
     /// The loop (start, end frames), for the WAV `smpl` chunk; None: the whole file.
     pub loop_frames: Option<(u64, u64)>,
@@ -264,6 +362,14 @@ pub struct Job {
     /// Each of `tracks`' file names without the extension, in order (Render armed tracks: the names their recordings
     /// would get); empty: as `tracks` names them.
     pub stems: Vec<String>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct PrimaryTrack {
+    pub index: usize,
+    pub trim_before: u64,
+    pub master_input: bool,
+    pub allow_silence: bool,
 }
 
 impl Job {
@@ -299,12 +405,18 @@ impl Job {
     pub fn wav(path: &Path) -> Job {
         let options = Options { markers: false, loops: false, ..Options::default() };
         Job {
+        regions: Vec::new(),
+        playlist_solos: Vec::new(),
         instrument_rows: None,
         capture_tracks: None,
+        primary_track: None,
             options,
             folder: path.parent().map(Path::to_path_buf).unwrap_or_default(),
             name: path.file_stem().map_or_else(|| "Untitled".into(), |n| n.to_string_lossy().into_owned()),
+            auto_number: false,
+            approved_replacements: Vec::new(),
             span: None,
+            warm_up_selection: false,
             markers: Vec::new(),
             loop_frames: None,
             tempo: (120.0, 0.0),
@@ -328,6 +440,92 @@ impl Job {
     /// The folder the split mixer tracks go to.
     pub fn stems_folder(&self) -> PathBuf {
         self.folder.join(format!("{} stems", self.name))
+    }
+
+    pub fn playlist_folder(&self) -> PathBuf {
+        self.folder.join(format!("{} tracks", self.name))
+    }
+
+    fn stem_file(&self, directory: &Path, t: usize, f: usize) -> PathBuf {
+        let name = self.track_names.get(t).cloned().unwrap_or_else(|| {
+            if t == 0 { "Master".into() } else { format!("Insert {t}") }
+        });
+        let name: String = name.chars().map(|c| if r#"<>:"/\|?*"#.contains(c) { '_' } else { c }).collect();
+        directory.join(format!("{t:02} {name}.{}", EXTENSIONS[f]))
+    }
+
+    fn stem_formats(&self) -> impl Iterator<Item = usize> + '_ {
+        self.options.ticked().filter(|&f| f == WAV || f == FLAC)
+    }
+
+    pub fn regions_folder(&self)->PathBuf{self.folder.join(format!("{} regions",self.name))}
+
+    pub fn region_name(index:usize,region:&os_model::timeline::Region)->String{
+        let safe:String=region.name.chars().take(100).map(|c|if c.is_control() || r#"<>:"/\|?*"#.contains(c){'_'}else{c}).collect();
+        format!("{:02} {}",index+1,safe.trim()).trim_end_matches([' ','.']).to_owned()
+    }
+
+    fn extra_folder(&self) -> Option<PathBuf> {
+        if !self.regions.is_empty(){Some(self.regions_folder())}
+        else if self.options.playlist_solo {
+            Some(self.playlist_folder())
+        } else if self.options.split && self.stem_formats().next().is_some() {
+            Some(self.stems_folder())
+        } else {
+            None
+        }
+    }
+
+    fn output_paths(&self) -> Vec<PathBuf> {
+        if !self.regions.is_empty(){
+            let folder=self.regions_folder();
+            return self.regions.iter().enumerate().flat_map(|(i,r)|{
+                let name=Self::region_name(i,r);
+                let folder=&folder;
+                self.options.ticked().map(move |f|folder.join(format!("{name}.{}",EXTENSIONS[f])))
+            }).collect();
+        }
+        if self.options.playlist_solo {
+            let folder = self.playlist_folder();
+            return self.playlist_solos.iter().flat_map(|(name, _)| {
+                let folder = &folder;
+                self.options.ticked().map(move |f| folder.join(format!("{name}.{}", EXTENSIONS[f])))
+            }).collect();
+        }
+        let mut paths: Vec<_> = self.options.ticked().map(|f| self.file(f)).collect();
+        if let Some(folder) = self.extra_folder() {
+            for t in usize::from(!self.options.split_master)..self.track_names.len() {
+                paths.extend(self.stem_formats().map(|f| self.stem_file(&folder, t, f)));
+            }
+        }
+        paths
+    }
+
+    pub(crate) fn conflicts(&self) -> io::Result<Vec<PathBuf>> {
+        if let Some(dir) = self.extra_folder() {
+            check_directory(&dir)?;
+        }
+        existing_files(self.output_paths())
+    }
+
+    pub(crate) fn prepare_destination(&mut self) -> io::Result<()> {
+        if self.auto_number {
+            let mut probe = self.clone();
+            self.name = available_name(&self.name, |name| {
+                probe.name = name.to_owned();
+                if let Some(dir) = probe.extra_folder() && occupied(&dir)? {
+                    return Ok(true);
+                }
+                for f in probe.options.ticked().filter(|_| !probe.options.playlist_solo && probe.regions.is_empty()) {
+                    if occupied(&probe.file(f))? { return Ok(true); }
+                }
+                Ok(false)
+            })?;
+        }
+        if let Some(path) = self.conflicts()?.into_iter().find(|path| !self.approved_replacements.contains(path)) {
+            return Err(io::Error::new(io::ErrorKind::AlreadyExists, format!("{} already exists. Choose another export name or approve its replacement.", path.display())));
+        }
+        Ok(())
     }
 }
 
@@ -356,10 +554,10 @@ pub fn write_cancellable(job: &Job, rate:u32, mix:Vec<f32>, tracks:Vec<Vec<f32>>
     };
     for f in o.ticked() {
         let path = job.file(f);
-        encode(o, f, &path, &mix, out_rate, &meta,cancel)?;
+        encode(job, f, &path, &mix, out_rate, &meta,cancel)?;
         written.push(path);
     }
-    if o.split {
+    if o.split && job.stem_formats().next().is_some() {
         let dir = job.stems_folder();
         let mut made = false;
         for (t, audio) in tracks.into_iter().enumerate() {
@@ -367,15 +565,22 @@ pub fn write_cancellable(job: &Job, rate:u32, mix:Vec<f32>, tracks:Vec<Vec<f32>>
                 continue;
             }
             if !made {
+                check_directory(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
                 std::fs::create_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
                 made = true;
             }
             let audio = shape_cancellable(o, audio, song, rate, out_rate,cancel)?;
+<<<<<<< HEAD
             let name = job.track_name(t);
+||||||| 1e1823b5
+            let name = job.track_names.get(t).cloned().unwrap_or_else(|| if t == 0 { "Master".into() } else { format!("Insert {t}") });
+            let name: String = name.chars().map(|c| if r#"<>:"/\|?*"#.contains(c) { '_' } else { c }).collect();
+=======
+>>>>>>> ml-new
             // As FL, only WAV and FLAC (spec §3 "Split mixer tracks").
-            for f in o.ticked().filter(|&f| f == WAV || f == FLAC) {
-                let path = dir.join(format!("{t:02} {name}.{}", EXTENSIONS[f]));
-                encode(o, f, &path, &audio, out_rate, &Meta::default(),cancel)?;
+            for f in job.stem_formats() {
+                let path = job.stem_file(&dir, t, f);
+                encode(job, f, &path, &audio, out_rate, &Meta::default(),cancel)?;
                 written.push(path);
             }
         }
@@ -566,6 +771,10 @@ fn blackman(t: f64, w: f64) -> f64 {
 
 /// Samples as `bits`-bit integers, with triangular dither of 1 LSB when `dither`.
 pub fn quantize(audio: &[f32], bits: u32, dither: bool) -> Vec<i32> {
+    audio.iter().copied().map(quantizer(bits, dither)).collect()
+}
+
+fn quantizer(bits: u32, dither: bool) -> impl FnMut(f32) -> i32 {
     let full = (1i64 << (bits - 1)) as f64;
     let (lo, hi) = (-full, full - 1.0);
     let mut seed: u32 = 0x9E37_79B9;
@@ -576,13 +785,10 @@ pub fn quantize(audio: &[f32], bits: u32, dither: bool) -> Vec<i32> {
         seed ^= seed << 5;
         f64::from(seed) / f64::from(u32::MAX)
     };
-    audio
-        .iter()
-        .map(|&s| {
-            let d = if dither { rnd() - rnd() } else { 0.0 };
-            (f64::from(s) * full + d).round().clamp(lo, hi) as i32
-        })
-        .collect()
+    move |s| {
+        let d = if dither { rnd() - rnd() } else { 0.0 };
+        (f64::from(s) * full + d).round().clamp(lo, hi) as i32
+    }
 }
 
 /// What a WAV file carries besides its samples.
@@ -594,8 +800,9 @@ struct Meta {
 }
 
 /// Writes `audio` (interleaved, in the options' channel count) at `rate` as format `f` to `path`.
-fn encode(o: &Options, f: usize, path: &Path, audio: &[f32], rate: u32, meta: &Meta, cancel:Cancel<'_>) -> Result<(), String> {
+fn encode(job: &Job, f: usize, path: &Path, audio: &[f32], rate: u32, meta: &Meta, cancel:Cancel<'_>) -> Result<(), String> {
     checkpoint(cancel)?;
+    let o = &job.options;
     let ch = o.channel_count();
     let err = |e: String| format!("{}: {e}", path.display());
     let bytes = match f {
@@ -613,7 +820,9 @@ fn encode(o: &Options, f: usize, path: &Path, audio: &[f32], rate: u32, meta: &M
             if !o.tempo {
                 meta.tempo = (0.0, 0.0);
             }
-            wav_bytes(audio, ch, rate, bits, o.dither, &meta,cancel).map_err(err)?
+            return write_file(path, &job.approved_replacements, |file| {
+                write_wav(file, audio, ch, rate, bits, o.dither, &meta, cancel)
+            }).map_err(|e| err(e.to_string()));
         }
         FLAC => flac_bytes(audio, ch, rate, [16, 24][o.flac_depth], o.flac_level, o.dither,cancel).map_err(err)?,
         MP3 => {
@@ -628,25 +837,29 @@ fn encode(o: &Options, f: usize, path: &Path, audio: &[f32], rate: u32, meta: &M
         _ => ogg_bytes(audio, ch, rate, o.ogg_kbps,cancel).map_err(err)?,
     };
     checkpoint(cancel)?;
-    std::fs::write(path, bytes).map_err(|e| err(e.to_string()))
+    write_file(path, &job.approved_replacements, |file| {
+        use std::io::Write;
+        file.write_all(&bytes)?;
+        checkpoint(cancel).map_err(io::Error::other)
+    }).map_err(|e| err(e.to_string()))
 }
 
 #[cfg(any(windows, test))]
 pub(crate) fn pcm16_stereo(sample: &os_engine::Sample) -> Result<Vec<u8>, String> {
     let audio: Vec<_> = sample.left.iter().zip(&sample.right)
         .flat_map(|(&left, &right)| [left, right]).collect();
-    wav_bytes(&audio, 2, sample.rate, 16, false, &Meta::default(),None)
+    let mut bytes = Vec::new();
+    write_wav(&mut bytes, &audio, 2, sample.rate, 16, false, &Meta::default(), None)
+        .map_err(|e| e.to_string())?;
+    Ok(bytes)
 }
 
 /// A WAV file: PCM at 16 or 24 bits (dithered when `dither`), IEEE float at 32; with `cue `, `LIST`/`adtl`, `smpl` and
 /// `acid` chunks for the markers, the loop and the tempo (`Meta`).
-fn wav_bytes(audio: &[f32], ch: u16, rate: u32, bits: u16, dither: bool, meta: &Meta, cancel:Cancel<'_>) -> Result<Vec<u8>, String> {
-    checkpoint(cancel)?;
+fn write_wav(out: &mut impl io::Write, audio: &[f32], ch: u16, rate: u32, bits: u16, dither: bool, meta: &Meta, cancel: Cancel<'_>) -> io::Result<()> {
+    checkpoint(cancel).map_err(io::Error::other)?;
     let bps = u32::from(bits / 8);
     let data_len = audio.len() as u64 * u64::from(bps);
-    if data_len > u64::from(u32::MAX) - 4096 {
-        return Err("too long for a WAV file".into());
-    }
     let mut chunks: Vec<u8> = Vec::new();
     let mut put = |id: &[u8; 4], body: &[u8]| {
         chunks.extend_from_slice(id);
@@ -663,18 +876,6 @@ fn wav_bytes(audio: &[f32], ch: u16, rate: u32, bits: u16, dither: bool, meta: &
     fmt.extend_from_slice(&(rate * u32::from(ch) * bps).to_le_bytes());
     fmt.extend_from_slice(&(ch * bits / 8).to_le_bytes());
     fmt.extend_from_slice(&bits.to_le_bytes());
-    put(b"fmt ", &fmt);
-    let mut data = Vec::with_capacity(data_len as usize);
-    if bits == 32 {
-        for block in audio.chunks(8192) {checkpoint(cancel)?;for s in block {data.extend_from_slice(&s.to_le_bytes());}}
-    } else {
-        for (i,v) in quantize(audio, u32::from(bits), dither).into_iter().enumerate() {
-            if i%8192==0 {checkpoint(cancel)?;}
-            data.extend_from_slice(&v.to_le_bytes()[..bps as usize]);
-        }
-    }
-    put(b"data", &data);
-    drop(data);
     let frames = audio.len() as u64 / u64::from(ch);
     let markers: Vec<&Marker> = meta.markers.iter().filter(|m| m.frame <= frames).collect();
     if !markers.is_empty() {
@@ -730,12 +931,37 @@ fn wav_bytes(audio: &[f32], ch: u16, rate: u32, bits: u16, dither: bool, meta: &
         acid.extend_from_slice(&(meta.tempo.0 as f32).to_le_bytes());
         put(b"acid", &acid);
     }
-    let mut out = Vec::with_capacity(chunks.len() + 12);
-    out.extend_from_slice(b"RIFF");
-    out.extend_from_slice(&(4 + chunks.len() as u32).to_le_bytes());
-    out.extend_from_slice(b"WAVE");
-    out.extend_from_slice(&chunks);
-    Ok(out)
+    let padded = data_len + data_len % 2;
+    let riff_size = u32::try_from(36 + padded + chunks.len() as u64)
+        .map_err(|_| io::Error::other("too long for a WAV file"))?;
+    out.write_all(b"RIFF")?;
+    out.write_all(&riff_size.to_le_bytes())?;
+    out.write_all(b"WAVEfmt ")?;
+    out.write_all(&(fmt.len() as u32).to_le_bytes())?;
+    out.write_all(&fmt)?;
+    out.write_all(b"data")?;
+    out.write_all(&(data_len as u32).to_le_bytes())?;
+    let mut quantize = quantizer(u32::from(bits), dither);
+    let mut bytes = Vec::with_capacity(8192 * bps as usize);
+    for block in audio.chunks(8192) {
+        checkpoint(cancel).map_err(io::Error::other)?;
+        bytes.clear();
+        if bits == 32 {
+            for sample in block {
+                bytes.extend_from_slice(&sample.to_le_bytes());
+            }
+        } else {
+            for &sample in block {
+                bytes.extend_from_slice(&quantize(sample).to_le_bytes()[..bps as usize]);
+            }
+        }
+        out.write_all(&bytes)?;
+    }
+    if data_len % 2 != 0 {
+        out.write_all(&[0])?;
+    }
+    out.write_all(&chunks)?;
+    checkpoint(cancel).map_err(io::Error::other)
 }
 
 /// A FLAC file at `bits`, compression `level` 0..=8 (block size, prediction order and stereo coding go up with it, as
@@ -933,6 +1159,54 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "long synthetic WAV export measurement"]
+    fn measure_wav_export() {
+        let dir = PathBuf::from(std::env::var_os("ML_QA_OUTPUT").unwrap());
+        let mut job = Job::wav(&dir.join("long.wav"));
+        job.options.wav_depth = 1;
+        job.options.dither = true;
+        job.options.loops = true;
+        job.options.markers = true;
+        job.options.tempo = true;
+        job.markers = vec![Marker { frame: 124, name: "Section".into() }];
+        job.tempo = (120., 4.);
+        let frames = 48_000 * 120;
+        let audio = (0..frames * 2).map(|i| ((i % 257) as f32 - 128.) / 128.).collect();
+        let start = std::time::Instant::now();
+        write(&job, 48_000, audio, vec![], frames as u64).unwrap();
+        println!("WAV export ms {}", start.elapsed().as_millis());
+    }
+    #[test]
+    fn wav_blocks_preserve_samples_padding_and_cancellation() {
+        let audio: Vec<_> = (0..8193).map(|i| ((i % 53) as f32 - 26.) / 25.).collect();
+        for bits in [16, 24, 32] {
+            let mut bytes = Vec::new();
+            write_wav(&mut bytes, &audio, 1, 48000, bits, true, &Meta::default(), None).unwrap();
+            let size = usize::from(bits / 8);
+            let expected: Vec<_> = if bits == 32 {
+                audio.iter().flat_map(|s| s.to_le_bytes()).collect()
+            } else {
+                quantize(&audio, u32::from(bits), true).into_iter()
+                    .flat_map(|s| s.to_le_bytes().into_iter().take(size)).collect()
+            };
+            assert_eq!(&bytes[44..44 + expected.len()], &expected);
+            assert_eq!(&bytes[40..44], &(expected.len() as u32).to_le_bytes());
+            assert_eq!(bytes.len(), 44 + expected.len() + expected.len() % 2);
+            assert_eq!(&bytes[4..8], &((bytes.len() - 8) as u32).to_le_bytes());
+        }
+        struct StopAfterBlock<'a>(&'a AtomicBool);
+        impl io::Write for StopAfterBlock<'_> {
+            fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+                if bytes.len() >= 8192 { self.0.store(true, Ordering::Release); }
+                Ok(bytes.len())
+            }
+            fn flush(&mut self) -> io::Result<()> { Ok(()) }
+        }
+        let stop = AtomicBool::new(false);
+        let err = write_wav(&mut StopAfterBlock(&stop), &audio, 1, 48000, 24, true, &Meta::default(), Some(&stop)).unwrap_err();
+        assert!(err.to_string().contains("cancelled"));
+    }
+    #[test]
     fn writes_every_format() {
         let dir = std::env::temp_dir().join(format!("lemon-export-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -989,6 +1263,50 @@ mod tests {
         assert_eq!(files, [dir.join("Song - 01 Drums.wav"), dir.join("Song - 02 Bass_Sub.wav")], "the silent track too");
         assert!(!dir.join("Song.wav").exists() && !dir.join("Song stems").exists(), "no mix, no stems folder");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn export_destination_covers_stems_and_protects_late_collisions() {
+        use std::io::Write;
+        let dir = tempfile::tempdir().unwrap();
+        let mix = dir.path().join("Mix.wav");
+        let mut job = Job::wav(&mix);
+        job.options.split = true;
+        job.track_names = vec!["Master".into(), "Drums".into()];
+        fs::create_dir(job.stems_folder()).unwrap();
+        let stem = job.stems_folder().join("01 Drums.wav");
+        fs::write(&stem, b"old stem").unwrap();
+        assert_eq!(job.conflicts().unwrap(), [stem.clone()]);
+        assert!(job.prepare_destination().is_err());
+        assert!(!mix.exists());
+        job.auto_number = true;
+        job.prepare_destination().unwrap();
+        assert_eq!(job.name, "Mix (2)");
+        let numbered = job.file(WAV);
+        let error = write_file(&numbered, &[], |stage| {
+            fs::write(&numbered, b"someone else's export")?;
+            stage.write_all(b"new WAV")
+        }).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert_eq!(fs::read(&numbered).unwrap(), b"someone else's export");
+        assert_eq!(fs::read(&stem).unwrap(), b"old stem");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2, "no temporary output remained");
+        write_file(&numbered, &[numbered.clone()], |stage| stage.write_all(b"approved")).unwrap();
+        assert_eq!(fs::read(&numbered).unwrap(), b"approved");
+        assert!(write_file(&numbered, &[numbered.clone()], |stage| {
+            stage.write_all(b"partial output")?;
+            Err(io::Error::other("simulated write error"))
+        }).is_err());
+        assert_eq!(fs::read(&numbered).unwrap(), b"approved");
+
+        job.options.playlist_solo = true;
+        job.playlist_solos = vec![("01 Vox".into(), vec![0])];
+        let path = job.playlist_folder().join("01 Vox.wav");
+        fs::create_dir(job.playlist_folder()).unwrap();
+        fs::write(&path, b"old solo").unwrap();
+        assert_eq!(job.conflicts().unwrap(), [path]);
+        job.prepare_destination().unwrap();
+        assert_eq!(job.name, "Mix (3)");
     }
 }
 

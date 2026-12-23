@@ -10,9 +10,9 @@
 Writes:
   crates/os-session/src/logo.rs    the full-colour logo's parts (the startup splash), those the Nightly logo has
                                    instead, and the greyscale mark (drawn in one tint), as absolute M/L/Q/C/Z path data
-  crates/os-app/assets/lemonstudio.ico  app icon, 16..256 px (exe, window, taskbar), from the owner's
+  crates/os-app/assets/ml-studio.ico  app icon, 16..256 px (exe, window, taskbar), from the owner's
                                         bitmap assets/logo/ml-emblem.png
-  crates/os-app/assets/lemonstudio.png  the same icon at 256 px (Linux: window icon and desktop entry)
+  crates/os-app/assets/ml-studio.png  the same icon at 256 px (Linux: window icon and desktop entry)
   crates/os-app/assets/lemonstudio-nightly.{ico,png}  the same for nightly builds, from assets/logo/icon-lemon-nightly.png
 """
 import importlib.util
@@ -114,9 +114,19 @@ def write_icons(bitmap, name):
     sq.paste(src, ((side - src.width) // 2, (side - src.height) // 2))
     sizes = (256, 128, 64, 48, 40, 32, 24, 20, 16)
     imgs = [sq.resize((s, s), Image.LANCZOS) for s in sizes]
+<<<<<<< HEAD
     imgs[0].save(os.path.join(ASSETS, name + ".ico"), sizes=[(s, s) for s in sizes], append_images=imgs[1:])
     # Linux: the freedesktop icon named after the app id (Wayland compositors show it through the desktop entry).
     imgs[0].save(os.path.join(ASSETS, name + ".png"))
+||||||| 1e1823b5
+    imgs[0].save(os.path.join(ASSETS, "lemonstudio.ico"), sizes=[(s, s) for s in sizes], append_images=imgs[1:])
+    # Linux: the freedesktop icon named after the app id (Wayland compositors show it through lemonstudio.desktop).
+    imgs[0].save(os.path.join(ASSETS, "lemonstudio.png"))
+=======
+    imgs[0].save(os.path.join(ASSETS, "ml-studio.ico"), sizes=[(s, s) for s in sizes], append_images=imgs[1:])
+    # Linux: the freedesktop icon named after the app id (Wayland compositors show it through ml-studio.desktop).
+    imgs[0].save(os.path.join(ASSETS, "ml-studio.png"))
+>>>>>>> ml-new
 
 
 def main():

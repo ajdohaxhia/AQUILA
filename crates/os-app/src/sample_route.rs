@@ -33,13 +33,24 @@ pub fn existing_recording(s: &State, path: &str) -> Option<usize> {
     rows.next().is_none().then_some(first)
 }
 
-fn unused(s: &State, n: u16) -> bool {
+pub(crate) fn unused(s: &State, n: u16) -> bool {
+    unclaimed(s, n, None)
+}
+
+/// Match the factory insert and check external references before releasing it.
+pub(crate) fn unclaimed(s: &State, n: u16, owner: Option<u16>) -> bool {
+    if n == 0 { return false; }
     if mixer::group_locked(s, n) { return false; }
     let Some(track) = mixer::track(s, n) else {
         return false;
     };
     let mut blank = os_model::MixerTrack::new(n);
     blank.slots_enabled = track.slots_enabled;
+    if let Some(owner) = owner {
+        blank.name = track.name.clone();
+        blank.color = track.color;
+        blank.auto_instrument = Some(owner);
+    }
     let targets_insert = |id| {
         use os_model::target::Target::*;
         match os_model::target::decode(id) {
@@ -56,13 +67,23 @@ fn unused(s: &State, n: u16) -> bool {
         }
     };
     track == &blank
-        && !s.project.channels.iter().any(|ch| ch.mixer_track == n)
+        && !s.project.channels.iter().any(|ch| ch.mixer_track == n && Some(ch.index) != owner)
         && !s.project.mixer.iter().any(|m| m.routes.contains(&n))
         && !s
             .project
             .arrangements
             .iter()
-            .any(|a| a.tracks.iter().any(|t| t.comp == Some(n)))
+            .any(|a| a.tracks.iter().enumerate().any(|(row, t)| {
+                if t.comp == Some(n) { return true; }
+                if t.attached_mixer != Some(n) { return false; }
+                let mut links = s.project.instrument_lanes.iter()
+                    .filter(|link| link.1 == a.number && usize::from(link.2) == row);
+                t.locked || t.frozen.is_some() || t.folder
+                    || !links.next().is_some_and(|link| Some(link.0) == owner)
+                    || links.any(|link| Some(link.0) != owner)
+            }))
+        && !s.project.plugin_modulation.iter().any(|p| matches!(p.owner,
+            os_model::modulation::Owner::Effect(track, _) if track == n))
         && !s
             .project
             .peak_links
@@ -103,7 +124,7 @@ pub fn available_insert(s: &State) -> Option<(u16, bool)> {
 pub fn with_route(edit: Snap, route: Option<(u16, bool)>) -> Snap {
     match route {
         Some((route, append)) => Snap::SampleRoute {
-            sample: Box::new(edit), route, name: None, insert: append.then_some(true),
+            sample: Box::new(edit), route, name: None, auto_instrument: None, insert: append.then_some(true),
         },
         None => edit,
     }

@@ -9,6 +9,7 @@ use os_ui::Rect;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, atomic::{AtomicBool, Ordering}};
 
+pub const GROUP_VISIBILITY: &str = "visible_playlist-picker-audio-groups";
 pub const COLOR_VISIBILITY: &str = "visible_playlist-picker-colors";
 pub const FILTER_VISIBILITY: &str = "visible_playlist-picker-filter";
 pub const LOOP_VISIBILITY: &str = "visible_playlist-picker-loop";
@@ -42,6 +43,7 @@ pub struct Picker {
     pub usage: [Usage; 3],
     pub selected: Vec<ClipSource>,
     anchor: Option<ClipSource>,
+    expanded: HashSet<ClipSource>,
     pub destination: Option<Destination>,
     pub width: Option<f32>,
     previews: Vec<(ClipSource, Arc<AtomicBool>)>,
@@ -106,6 +108,8 @@ pub fn save_width(s: &State) {
 pub struct Rows {
     pub items: Vec<ClipSource>,
     track_colors: HashMap<ClipSource, Rgb>,
+    pub groups: HashMap<ClipSource, Vec<ClipSource>>,
+    pub children: HashSet<ClipSource>,
 }
 
 pub fn rows(s: &State) -> Rows {
@@ -115,7 +119,7 @@ pub fn rows(s: &State) -> Rows {
     let mut track_colors = HashMap::new();
     if let Some(arrangement) = s.project.arrangement() {
         for clip in arrangement.clips.iter().chain(arrangement.tracks.iter().filter_map(|t| t.frozen.as_deref()).flatten()) {
-            if used.insert(clip.source) {
+            if used.insert(clip.source) && matches!(clip.source, ClipSource::Channel(_)) {
                 if let Some(color) = pl::track_info(s, clip.track).and_then(|track| track.color) {
                     track_colors.insert(clip.source, color);
                 }
@@ -129,10 +133,54 @@ pub fn rows(s: &State) -> Rows {
             Usage::Unused => items.retain(|item| !used.contains(item)),
         }
     }
-    Rows { items, track_colors }
+    let mut rows = Rows { items, track_colors, groups: HashMap::new(), children: HashSet::new() };
+    if kind == PickKind::Audio && crate::workspace_visibility::shown(GROUP_VISIBILITY) {
+        rows.group_slices(s);
+    }
+    rows
 }
 
 impl Rows {
+    // Use the immutable recording, not user-editable names or per-slice render paths.
+    // The split keeps the original channel and allocates higher IDs for its copies.
+    fn group_slices(&mut self, s: &State) {
+        if s.project.audio_edits.len() < 2 { return; }
+        let docs: HashMap<_, _> = s.project.audio_edits.iter().map(|d| (d.channel, d.source_range)).collect();
+        let originals: HashMap<_, _> = s.project.vocal_edits.iter()
+            .filter(|v| !v.source.is_empty() && docs.contains_key(&v.channel))
+            .map(|v| (v.channel, (v.source.as_str(), v.source_hash.as_str()))).collect();
+        let mut families = HashMap::new();
+        // Keep the user's custom picker order inside each group. Usage filtering
+        // has already removed rows which should not be selectable.
+        for &item in &self.items {
+            if let ClipSource::Channel(ch) = item && let Some(&key) = originals.get(&ch) {
+                families.entry(key).or_insert_with(Vec::new).push(ch);
+            }
+        }
+        for members in families.into_values().filter(|v| v.len() > 1) {
+            let root = *members.iter().min().unwrap();
+            // Independently analysed full-length copies are not a set of cuts.
+            if members.iter().all(|ch| docs[ch] == docs[&root]) { continue; }
+            let children: Vec<_> = members.into_iter().filter(|&ch| ch != root).map(ClipSource::Channel).collect();
+            self.children.extend(children.iter().copied());
+            self.groups.insert(ClipSource::Channel(root), children);
+        }
+        if self.groups.is_empty() { return; }
+        let ordered = std::mem::take(&mut self.items);
+        self.items.reserve(ordered.len());
+        for item in ordered {
+            if self.children.contains(&item) { continue; }
+            self.items.push(item);
+            if let Some(children) = self.groups.get(&item) && s.playlist.picker_ui.expanded.contains(&item) {
+                self.items.extend_from_slice(children);
+            }
+        }
+    }
+
+    pub fn expanded(&self, s: &State, source: ClipSource) -> bool {
+        s.playlist.picker_ui.expanded.contains(&source)
+    }
+
     pub fn color(&self, s: &State, source: ClipSource) -> Option<Rgb> {
         pl::clip_tint(s, source)
             .or_else(|| self.track_colors.get(&source).copied())
@@ -147,6 +195,26 @@ fn ordered(s: &State, kind: PickKind) -> Vec<ClipSource> {
     result.extend(s.project.clip_picker_order.iter().copied().filter(|item| remaining.remove(item)));
     result.extend(items.into_iter().filter(|item| remaining.remove(item)));
     result
+}
+
+pub fn toggle_group(s: &mut State, source: ClipSource, view: f32) {
+    let mut rows = rows(s);
+    let Some(children) = rows.groups.remove(&source) else { return };
+    let picker = &mut s.playlist.picker_ui;
+    if picker.expanded.insert(source) { return; }
+    picker.expanded.remove(&source);
+    let hidden: HashSet<_> = children.into_iter().collect();
+    // Hidden children must not be dragged or deleted with a visible selection.
+    picker.selected.retain(|item| !hidden.contains(item));
+    if picker.anchor.is_some_and(|item| hidden.contains(&item)) { picker.anchor = None; }
+    picker.previews.retain(|(item, active)| {
+        if hidden.contains(item) {
+            active.store(false, Ordering::Release);
+            false
+        } else { true }
+    });
+    let height = (rows.items.len() - hidden.len()) as f32 * s.playlist.pick_row();
+    s.playlist.pick_scroll = s.playlist.pick_scroll.min((height - view).max(0.0));
 }
 
 pub fn press(app: &mut App, source: ClipSource) {
@@ -181,7 +249,22 @@ pub fn press(app: &mut App, source: ClipSource) {
         s.playlist.picker_ui.selected = vec![source];
         s.playlist.picker_ui.anchor = Some(source);
     }
+<<<<<<< HEAD
     crate::playlist::pick_source(s, source);
+||||||| 1e1823b5
+    s.playlist.source = Some(source);
+    s.playlist.audio_template = None;
+    if let ClipSource::Pattern(number) = source {
+        s.pattern = number;
+    }
+=======
+    crate::playlist::close_compound_brush(s);
+    s.playlist.source = Some(source);
+    s.playlist.placement_template = None;
+    if let ClipSource::Pattern(number) = source {
+        s.pattern = number;
+    }
+>>>>>>> ml-new
     app.invalidate();
 }
 
@@ -192,7 +275,7 @@ pub fn destination(app: &App, grid: Option<Rect>) -> Option<Destination> {
         return None;
     }
     match hit.action {
-        Action::PlPick(source) | Action::PlPickPreview(source) => {
+        Action::PlPick(source) | Action::PlPickGroup(source) | Action::PlPickPreview(source) => {
             let row = app.hits.iter().rev().find(|hit| hit.action == Action::PlPick(source))?.rect;
             return Some(Destination::Row(source, y >= row.cy(), row));
         }
@@ -222,6 +305,78 @@ pub(crate) fn selected(s: &State, fallback: ClipSource) -> Vec<ClipSource> {
     items
 }
 
+pub(crate) fn use_selection_for_delete(s: &State, source: ClipSource, popup: &mut pl::Popup) {
+    let picked = &s.playlist.picker_ui.selected;
+    if picked.len() < 2 || !picked.contains(&source) {
+        return;
+    }
+    if let Some(item) = popup.items.iter_mut().find(|item| matches!(item.cmd,
+        pl::Cmd::Pattern(crate::patterns::Cmd::Delete) | pl::Cmd::Pick(pl::PickCmd::Delete, _)))
+    {
+        item.cmd = pl::Cmd::DeletePickerSelection(source);
+    }
+}
+
+pub(crate) fn ask_delete_selection(app: &mut App, source: ClipSource) {
+    use crate::dialog::{Answer, Kind, Msg, Then};
+    use crate::messages::{self, DELETE_CHANNEL, DELETE_PATTERN};
+
+    let picked = &app.state.playlist.picker_ui.selected;
+    if !picked.contains(&source) {
+        return;
+    }
+    let sources = picked.clone();
+    let patterns = sources.iter().filter(|item| matches!(item, ClipSource::Pattern(_))).count();
+    let channels = sources.len() - patterns;
+    if (patterns > 0 && messages::on(&DELETE_PATTERN)) || (channels > 0 && messages::on(&DELETE_CHANNEL)) {
+        let msg = format!("Delete {} selected clip sources and their Playlist placements?", sources.len());
+        let mut prompt = Msg::new(Kind::Question, "Delete selected clips", vec![(msg, false)],
+            &[Answer::Yes, Answer::No], Then::DeletePickerSelection(sources));
+        prompt.focus = 1;
+        app.show_msg(prompt);
+    } else {
+        delete_selection(app, &sources);
+    }
+}
+
+pub(crate) fn delete_selection(app: &mut App, sources: &[ClipSource]) {
+    let s = &mut app.state;
+    let mut patterns: Vec<_> = sources.iter().filter_map(|src| match src {
+        ClipSource::Pattern(n) => Some(*n),
+        ClipSource::Channel(_) => None,
+    }).collect();
+    patterns.sort_unstable();
+    patterns.dedup();
+    let rows: Vec<_> = s.project.channels.iter().enumerate().filter_map(|(row, channel)| {
+        (matches!(channel.kind, os_model::ChannelKind::AudioClip | os_model::ChannelKind::Automation)
+            && sources.contains(&ClipSource::Channel(channel.index))).then_some(row)
+    }).collect();
+    if !rows.is_empty() && rows.len() == s.project.channels.len() {
+        s.message = Some("A project keeps at least one channel".into());
+        return;
+    }
+    if patterns.is_empty() && rows.is_empty() {
+        return;
+    }
+    let count = patterns.len() + rows.len();
+    let previous = s.history.begin_sequence();
+    if !patterns.is_empty() {
+        crate::patterns::delete_picker_patterns(s, &patterns);
+    }
+    if !rows.is_empty() {
+        crate::rack::delete_rows(app, &rows);
+    }
+    let s = &mut app.state;
+    s.history.end_sequence_named(previous, "Delete selected clips");
+    s.playlist.picker_ui.selected.clear();
+    s.playlist.picker_ui.anchor = None;
+    s.playlist.picker_ui.stop_previews();
+    s.playlist.source = None;
+    s.playlist.placement_template = None;
+    s.message = Some(format!("Deleted {count} clip sources"));
+    app.invalidate();
+}
+
 pub fn drop(app: &mut App, source: ClipSource, destination: Option<Destination>) {
     let placement_edge = if matches!(destination, Some(Destination::Playlist { .. })) {
         app.playlist_placement_edge(app.mouse.0)
@@ -238,7 +393,7 @@ pub fn drop(app: &mut App, source: ClipSource, destination: Option<Destination>)
             let before = pl::clips(s).len();
             match pl::place_picker_sources(s, &items, track, tick) {
                 Ok(()) if pl::clips(s).len() > before => {
-                    s.playlist.placement_edge = s.playlist.placement_edge.or(placement_edge);
+                    s.playlist.remember_edge_placement(placement_edge, before);
                 }
                 Ok(()) => {}
                 Err(reason) => s.message = Some(reason.into()),
@@ -329,6 +484,31 @@ pub fn mark_preview(s: &mut State, source: ClipSource) {
 mod tests {
     use super::*;
     use os_engine::{Engine, PlayMode, Sample, SampleLibrary};
+
+    #[test]
+    fn pattern_picker_keeps_pattern_color_when_first_instance_moves() {
+        let mut app = App::new(None);
+        app.state.project = crate::app::test_project();
+        let source = ClipSource::Pattern(1);
+        let pattern_color = Rgb { r: 160, g: 90, b: 210 };
+        app.state.project.patterns[0].color = Some(pattern_color);
+        let arrangement = pl::arr_mut(&mut app.state);
+        if arrangement.tracks.len() < 2 {
+            arrangement.tracks = (1..=2).map(os_model::PlaylistTrack::new).collect();
+        }
+        arrangement.tracks[0].color = Some(Rgb { r: 230, g: 230, b: 230 });
+        arrangement.tracks[1].color = Some(Rgb { r: 140, g: 30, b: 170 });
+        arrangement.clips = vec![
+            os_model::Clip::new(0, 384, 0, source),
+            os_model::Clip::new(384, 384, 1, source),
+        ];
+
+        assert_eq!(rows(&app.state).color(&app.state, source), Some(pattern_color));
+        pl::arr_mut(&mut app.state).clips[0].track = 1;
+        assert_eq!(rows(&app.state).color(&app.state, source), Some(pattern_color));
+        app.state.project.patterns[0].color = None;
+        assert_eq!(rows(&app.state).color(&app.state, source), None);
+    }
 
     #[test]
     fn picker_preview_renders_audio_from_later_rack_slots() {

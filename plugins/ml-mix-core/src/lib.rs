@@ -11,6 +11,10 @@ fn text(c: &mut Canvas, x: f32, y: f32, s: &str) {
     c.text(Font::new(12), x, y, Color::rgb(0xdddddd), s);
 }
 fn button(c: &mut Canvas, r: Rect, s: &str, on: bool) {
+    if on && let Some(ink) = os_ui::kit::lemon::stock_selected_face(c, r, 3., Color::rgb(0x168ed0)) {
+        c.text(Font::new(12), r.x + 9., r.y + 7., ink, s);
+        return;
+    }
     c.fill_rrect(
         r,
         3.,
@@ -34,6 +38,7 @@ use std::{num::NonZeroU32, sync::Arc};
 pub trait Unit: Default + Send + 'static {
     const SPEC: &'static Spec;
     const ID: &'static str;
+    const CLAP_CATEGORY: ClapFeature;
     const CLASS: [u8; 16];
     const LATENCY: u32 = 0;
     fn prepare(&mut self, rate: f32, p: &FxParams);
@@ -113,7 +118,9 @@ impl<T: Unit> ClapPlugin for Fx<T> {
     const CLAP_DESCRIPTION: Option<&'static str> = Some(T::SPEC.about);
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] = &[
+        ClapFeature::AudioEffect, T::CLAP_CATEGORY, ClapFeature::Stereo,
+    ];
 }
 impl<T: Unit> Vst3Plugin for Fx<T> {
     const VST3_CLASS_ID: [u8; 16] = T::CLASS;

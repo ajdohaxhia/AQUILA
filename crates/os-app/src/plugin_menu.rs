@@ -170,9 +170,12 @@ fn personal_groups(effect: bool) -> Option<BTreeMap<String, Vec<String>>> {
 struct PluginLink { uid: String, name: String }
 
 const PREVIOUSLY_UNSORTED_STOCK: &[&str] = &[
-    "ML Phase", "ML De-Esser", "ML Meter", "ML Pitch Shift", "ML Convolver", "ML Vocoder",
-    "ML Reference", "ML Split", "ML Waveshaper", "ML Tuner", "ML Frequency Shift",
+    crate::midi_out_instrument::NAME, "ML Saturator",
+    "ML 12 Bit",
+    "ML Phase", "ML De-Esser", "ML Meter", "ML Pitch Shift", "ML Space", "ML Vocoder",
+    "ML Reference", "ML Split", "ML Waveshaper", "ML Frequency Shift",
     "ML Multiband Delay", "ML Time Shaper", "ML Vocal Tune", "ML Amp",
+    "ML Vocals", "ML Guitars", "ML Drum Mix", "ML Ambient", "ML Drums",
 ];
 
 fn link_filename(entry: &Entry) -> String {
@@ -248,19 +251,18 @@ fn sync_folder(root: &std::path::Path, list: &[Entry], effect: bool) -> std::io:
     let defaults: BTreeMap<String,Vec<String>> = serde_json::from_str(if effect {
         include_str!("../assets/native-effects-groups.json")
     } else {include_str!("../assets/native-generators-groups.json")}).unwrap_or_default();
-    let upgrade = root.join(".stock-effect-folders-v1");
-    let upgraded = if effect {
-        match std::fs::read_to_string(&upgrade) {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-            Err(e) => return Err(e),
-        }
-    } else {
-        String::new()
+    let upgrade = root.join(if effect { ".stock-effect-folders-v1" } else { ".stock-instrument-folders-v1" });
+    let upgraded = match std::fs::read_to_string(&upgrade) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e),
     };
     for entry in list {
         let group = defaults.iter().find(|(_,names)|names.iter().any(|name| same_plugin_name(name, &entry.name))).map(|(g,_)|g.as_str()).unwrap_or("Unsorted");
-        if effect && entry.builtin && PREVIOUSLY_UNSORTED_STOCK.contains(&entry.name.as_str())
+        let stock = entry.builtin && PREVIOUSLY_UNSORTED_STOCK.contains(&entry.name.as_str());
+        let visualizer = entry.name == crate::visualizer::LABEL
+            && entry.uid.strip_prefix("clap:") == Some(crate::visualizer::ID);
+        if (stock || visualizer)
             && group != "Unsorted" && !upgraded.lines().any(|uid| uid == entry.uid)
         {
             if let Err(error) = move_generated_stock_link(root, group, entry, &folders) {
@@ -334,11 +336,44 @@ fn folder_groups(root: &std::path::Path) -> std::io::Result<BTreeMap<String, Vec
     Ok(groups)
 }
 
+fn effect_folder(entry: &Entry) -> Option<&'static str> {
+    if entry.builtin { return None; }
+    match entry.category {
+        "Dynamics" => Some("Dynamics"),
+        "EQ" | "Filter" => Some("EQ and Filters"),
+        "Reverb" | "Delay" => Some("Reverb and Delay"),
+        "Modulation" => Some("Modulation"),
+        "Distortion" => Some("Distortion"),
+        "Pitch" => Some("Pitch and Tuning"),
+        "Analyzer" => Some("Metering and Reference"),
+        "Spatial" | "Utility" => Some("Stereo and Utility"),
+        _ => None,
+    }
+}
+
+/// Share the same list between the menu editor and every Simple effect destination.
+pub(crate) fn simple_effects_items(s: &State, target: Target) -> Vec<PItem> {
+    let list = &s.plugdb.lists.fx;
+    let row = |entry: &Entry| {
+        let mut row = item(entry, target, true);
+        if !entry.uid.is_empty() { row.layout_id = Some(entry.uid.clone()); }
+        row
+    };
+    let mut items: Vec<_> = list.iter().filter(|entry| entry.favorite).map(row).collect();
+    let rest = list.iter().filter(|entry| !entry.favorite);
+    if !items.is_empty() && rest.clone().next().is_some() { items.push(PItem::sep()); }
+    items.extend(rest.map(row));
+    items
+}
+
 /// One section's entries: favourites, then the selected grouping at every popup depth.
 fn section(s: &State, effect: bool, target: Target, _nested: bool) -> Vec<PItem> {
     let list = if effect { &s.plugdb.lists.fx } else { &s.plugdb.lists.gens };
     if list.is_empty() {
         return vec![PItem::new(if effect { "(no effect plugins found)" } else { "(no instruments found)" }, Cmd::Nothing).off()];
+    }
+    if effect && s.plugdb.prefs.menu_view == MenuView::Simple {
+        return crate::menu_layout::Menu::SimpleEffects.apply(simple_effects_items(s, target));
     }
     let mut v: Vec<PItem> = list.iter().filter(|e| e.favorite).map(|e| item(e, target, effect)).collect();
     let rest: Vec<&Entry> = list.iter().filter(|e| !e.favorite).collect();
@@ -359,14 +394,32 @@ fn section(s: &State, effect: bool, target: Target, _nested: bool) -> Vec<PItem>
             v.clear();
             let mut used = std::collections::HashSet::new();
             let mut folders = Folder::default();
+            let auto_group = effect && crate::workspace_visibility::shown("visible_external-fx-categories");
             for (group, names) in groups {
                 let es: Vec<_> = list.iter().filter(|e| names.iter().any(|n| n.strip_prefix('@').map_or_else(||same_plugin_name(n, &e.name),|uid|uid==e.uid))).collect();
-                let unavailable: Vec<_> = names.iter().filter(|n|show_missing && !n.starts_with('@') && !es.iter().any(|e|same_plugin_name(n, &e.name))).collect();
+                let unavailable: Vec<_> = names.iter().filter(|n| {
+                    show_missing && !n.starts_with('@')
+                        && !(effect && matches!(normalized(n).as_str(), "mltuner" | "time12" | "mltime"))
+                        && !es.iter().any(|e| same_plugin_name(n, &e.name))
+                }).collect();
                 if es.is_empty() && unavailable.is_empty() { continue; }
                 let mut folder = &mut folders;
                 for part in group.split(" / ").filter(|p| !p.is_empty()) { folder = folder.children.entry(part.to_owned()).or_default(); }
-                for e in es { used.insert(e.uid.clone()); folder.items.push(item(e, target, effect)); }
+                for e in es {
+                    if auto_group && group == "Unsorted" && effect_folder(e).is_some() { continue; }
+                    used.insert(e.uid.clone());
+                    folder.items.push(item(e, target, effect));
+                }
                 for name in unavailable {folder.items.push(PItem::new(format!("{name} (not available)"),Cmd::Nothing).off());}
+            }
+            if auto_group {
+                for entry in list {
+                    if !used.contains(&entry.uid) && let Some(group) = effect_folder(entry) {
+                        folders.children.entry(group.to_owned()).or_default().items.push(item(entry, target, effect));
+                        used.insert(entry.uid.clone());
+                    }
+                }
+                folders.children.retain(|_, folder| !folder.children.is_empty() || !folder.items.is_empty());
             }
             let other: Vec<_> = list.iter().filter(|e| !used.contains(&e.uid)).map(|e| item(e, target, effect)).collect();
             if !other.is_empty() { folders.children.entry("Other installed plugins".into()).or_default().items = other; }
@@ -419,6 +472,9 @@ fn footer(s: &State) -> Vec<PItem> {
 /// The entries of a plugin menu for `target`; `nested` when they fill a submenu.
 pub fn items(s: &State, target: Target, nested: bool) -> Vec<PItem> {
     let mut v = vec![PItem::new("Open plugin picker", Cmd::Plugin(PlugCmd::Picker(target))), PItem::sep()];
+    if matches!(target, Target::Gen(_) | Target::All) && crate::workspace_visibility::shown(crate::hardware_synth::VISIBILITY) {
+        v.push(PItem::new(crate::hardware_synth::NAME, Cmd::HardwareSynth(crate::hardware_synth::Command::Add)));
+    }
     match target {
         Target::All => {
             v.push(PItem::head("Generators"));
@@ -451,6 +507,10 @@ pub fn items(s: &State, target: Target, nested: bool) -> Vec<PItem> {
 /// plugin menu's generator list, picks making a new channel for playlist track `t`.
 pub fn track_generators(s: &State, t: u16) -> Vec<PItem> {
     section(s, false, Target::Track(t), true)
+}
+
+pub(crate) fn playlist_instruments(s: &State, row: u16) -> Vec<PItem> {
+    section(s, false, Target::PlaylistInstrument(row), true)
 }
 
 /// A plugin menu for `target` at (x, y).
@@ -492,7 +552,7 @@ pub fn run(app: &mut App, c: PlugCmd) -> Option<String> {
     let m = match c {
         PlugCmd::LaneInstrument{index,mixer,row}=>crate::attached_mixer::insert_on_lane(app,index,mixer,row),
         PlugCmd::AttachedInstrument(index)=>crate::attached_mixer::add_instrument(app,index),
-        PlugCmd::PlaylistInstrument{index,row}=>crate::playlist_tracks::insert(app,index,row),
+        PlugCmd::PlaylistInstrument{index,row}=>crate::playlist_tracks::insert_with_pattern(app,index,row),
         PlugCmd::Picker(target) => { crate::plugin_picker::open(app,target); None },
         PlugCmd::TogglePlaylistKeyboardPicker => {
             let preference = &crate::playlist_tracks::KEYBOARD_PICKER;
@@ -533,8 +593,15 @@ pub fn add_generator(app: &mut App, index: usize, after: Option<usize>) -> Optio
 }
 
 pub(crate) fn add_generator_now(app: &mut App, index: usize, after: Option<usize>) -> Option<String> {
-    let route = crate::sample_route::available_insert(&app.state);
-    add_generator_with_route(app, index, after, route)
+    let midi_out = app.plugins.available.get(index).is_some_and(|plugin|
+        plugin.desc.id == crate::midi_out_instrument::NAME && crate::project_plugins::is_builtin(&plugin.desc));
+    let route = if midi_out { None } else { crate::sample_route::available_insert(&app.state) };
+    let before = app.state.project.channels.len();
+    let result = add_generator_with_route(app, index, after, route);
+    if app.state.project.channels.len() > before {
+        app.auto_arm_instrument(None);
+    }
+    result
 }
 
 /// Playlist lanes own the destination and its mixer history.
@@ -546,9 +613,33 @@ fn add_generator_with_route(app: &mut App, index: usize, after: Option<usize>, r
     let d = app.plugins.available.get(index)?.desc.clone();
     let mut s = &mut app.state;
     let sampler = d.name == crate::plugins::LEMON_SAMPLER && crate::project_plugins::is_builtin(&d);
+<<<<<<< HEAD
+||||||| 1e1823b5
+    // One step, at the bottom (`history::add_channel`) or inserted higher up (`history::insert_channel`).
+    let plugin = (!sampler).then_some(index);
+    match after.filter(|&r| r + 1 < s.project.channels.len()) {
+        Some(r) => crate::history::insert_channel(s, r + 1, plugin, route),
+        None => crate::history::add_channel(s, plugin, route),
+    }
+=======
+    // One step, at the bottom (`history::add_channel`) or inserted higher up (`history::insert_channel`).
+    let plugin = (!sampler).then_some(index);
+    let name = if sampler { d.name.clone() } else { crate::playlist::unique_channel_name(s, &d.name) };
+    match after.filter(|&r| r + 1 < s.project.channels.len()) {
+        Some(r) => crate::history::insert_channel(s, r + 1, plugin, route),
+        None => crate::history::add_channel(s, plugin, route),
+    }
+>>>>>>> ml-new
     let mut ch = if sampler { crate::app::add_channel(&mut s.project) } else { crate::app::add_plugin_channel(&mut s.project, &d.name) };
+    if !sampler {
+        s.project.channels[ch].name = Some(name.clone());
+    }
     if let Some(route) = route {
-        crate::sample_route::assign(s, ch, route, Some(d.name.clone()));
+        crate::sample_route::assign(s, ch, route, Some(name));
+        let owner = s.project.channels[ch].index;
+        if let Some(insert) = crate::mixer::track_mut(s, route.0) {
+            insert.auto_instrument = Some(owner);
+        }
     }
     if sampler {
         s.pending_open = Some(ch);
@@ -564,7 +655,7 @@ fn add_generator_with_route(app: &mut App, index: usize, after: Option<usize>, r
     }
     s.selected_channel = ch;
     s.rack.select_only(ch);
-    crate::rack::added_instrument(s,ch);
+    crate::rack::added_channel(s, ch);
     if after.is_none() {
         // Keep the new row in view.
         let view_h = crate::views::rack::panel(s).h;
@@ -609,6 +700,7 @@ pub fn replace_generator(app: &mut App, index: usize, row: usize) -> Option<Stri
     open_hosted(s, id, row, sampler, index);
     s.selected_channel = row;
     s.rack.select_only(row);
+    crate::rack::added_channel(s, row);
     Some(format!("Replaced with {}", d.name))
 }
 
@@ -677,9 +769,53 @@ mod tests {
             let dir=root.join(if effect{"Effects"}else{"Instruments"});sync_folder(&dir,list,effect).unwrap();sync_folder(&dir,list,effect).unwrap();let groups=folder_groups(&dir).unwrap();
             assert!(!groups.contains_key("Unsorted"),"Every factory plugin needs a folder: {groups:?}");
             for entry in list{let uid=format!("@{}",entry.uid);assert_eq!(groups.values().flatten().filter(|x|**x==uid).count(),1,"{}",entry.name);}
-            if !effect {let wave=list.iter().find(|e|e.name=="ML Wave").unwrap();assert!(groups["Synths"].contains(&format!("@{}",wave.uid)));}
+            if !effect {
+                for (name, group) in [("ML Wave", "Synths"), ("ML 12 Bit", "Sampling"), (crate::midi_out_instrument::NAME, "MIDI")] {
+                    let entry = list.iter().find(|entry| entry.name == name).unwrap();
+                    assert!(groups[group].contains(&format!("@{}", entry.uid)));
+                }
+            }
         }
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn new_instruments_and_channel_strips_move_once_from_generated_unsorted_links() {
+        let root = tempfile::tempdir().unwrap();
+        let mut app = App::new(None);
+        app.plugins = crate::plugins::Plugins::builtins();
+        app.state.plugdb.rebuild(&app.plugins);
+        for (effect, list, expected) in [
+            (false, &app.state.plugdb.lists.gens, &[
+                ("ML Drums", "Drums and Percussion"), ("ML Ambient", "Synths"),
+                ("ML 12 Bit", "Sampling"), (crate::midi_out_instrument::NAME, "MIDI"),
+            ][..]),
+            (true, &app.state.plugdb.lists.fx, &[
+                ("ML Vocals", "Channel Strips"), ("ML Guitars", "Channel Strips"),
+                ("ML Drum Mix", "Channel Strips"),
+            ][..]),
+        ] {
+            let base = root.path().join(if effect { "Effects" } else { "Instruments" });
+            let old = base.join("Unsorted");
+            std::fs::create_dir_all(&old).unwrap();
+            for &(name, _) in expected {
+                let entry = list.iter().find(|e| e.name == name).unwrap();
+                let link = PluginLink { uid: entry.uid.clone(), name: entry.name.clone() };
+                std::fs::write(old.join(link_filename(entry)), serde_json::to_vec_pretty(&link).unwrap()).unwrap();
+            }
+            sync_folder(&base, list, effect).unwrap();
+            for &(name, category) in expected {
+                let entry = list.iter().find(|e| e.name == name).unwrap();
+                let file = link_filename(entry);
+                assert!(!old.join(&file).exists());
+                std::fs::rename(base.join(category).join(&file), old.join(&file)).unwrap();
+            }
+            sync_folder(&base, list, effect).unwrap();
+            for &(name, _) in expected {
+                let entry = list.iter().find(|e| e.name == name).unwrap();
+                assert!(old.join(link_filename(entry)).is_file());
+            }
+        }
     }
 
     #[test]
@@ -698,7 +834,7 @@ mod tests {
         let phase = stock("ML Phase");
         let amp = stock("ML Amp");
         let meter = stock("ML Meter");
-        let removed = stock("ML Convolver");
+        let removed = stock("ML Space");
         let unknown = stock("Third party effect");
         let create = |dir: &std::path::Path, entry: &Entry| {
             let link = PluginLink { uid: entry.uid.clone(), name: entry.name.clone() };
@@ -805,7 +941,10 @@ mod tests {
         assert!(rows.iter().any(|r|r.label=="Reverb and Delay"));
         assert!(!rows.iter().any(|r|r.label=="Other installed plugins"));
         fn found(rows:&[PItem],name:&str)->bool {rows.iter().any(|r|r.label==name||found(&r.children,name))}
-        for e in &app.plugins.effects {assert!(found(&rows,&e.desc.name),"missing {}",e.desc.name);}
+        for entry in &app.state.plugdb.lists.fx {
+            assert!(found(&rows, &entry.label), "missing {}", entry.label);
+        }
+        assert!(!found(&rows, "ML Tuner"), "the retired tuner remains available only to saved projects");
     }
 
     #[test]

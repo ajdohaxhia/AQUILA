@@ -30,7 +30,7 @@ use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2::{define_class, msg_send, AnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message};
 use objc2_app_kit::{
-    NSBackingStoreType, NSCursor, NSCursorFrameResizeDirections, NSCursorFrameResizePosition, NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSPanel, NSResponder, NSScreen, NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow,
+    NSBackingStoreType, NSColor, NSCursor, NSCursorFrameResizeDirections, NSCursorFrameResizePosition, NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSPanel, NSResponder, NSScreen, NSTrackingArea, NSTrackingAreaOptions, NSView, NSWindow,
     NSWindowCollectionBehavior, NSWindowStyleMask,
 };
 use objc2_core_foundation::{CFRetained, CGFloat, CGPoint, CGRect, CGSize};
@@ -166,7 +166,7 @@ define_class!(
     // SAFETY: NSView has no subclassing requirements; no `Drop`.
     #[unsafe(super(NSView, NSResponder))]
     #[thread_kind = MainThreadOnly]
-    #[name = "LemonStudioPluginFrame"]
+    #[name = "MLStudioPluginFrame"]
     #[ivars = Weak<Frame>]
     struct FrameView;
 
@@ -323,7 +323,7 @@ define_class!(
     // SAFETY: NSPanel has no subclassing requirements; no `Drop`.
     #[unsafe(super(NSPanel, NSWindow, NSResponder))]
     #[thread_kind = MainThreadOnly]
-    #[name = "LemonStudioPluginPanel"]
+    #[name = "MLStudioPluginPanel"]
     struct FramePanel;
 
     impl FramePanel {
@@ -359,6 +359,8 @@ impl FramePanel {
         p.setFloatingPanel(true);
         p.setHidesOnDeactivate(true);
         p.setBecomesKeyOnlyIfNeeded(false);
+        p.setOpaque(false);
+        p.setBackgroundColor(Some(&NSColor::clearColor()));
         p.setHasShadow(true);
         p.setCollectionBehavior(NSWindowCollectionBehavior::FullScreenAuxiliary);
         p
@@ -411,7 +413,7 @@ impl FrameWindow {
         if owner != 0 {
             OWNER.with(|o| o.set(owner));
         }
-        let state = State::new(info, editor, detached);
+        let state = State::for_window(info, editor, detached);
         let (w, h) = state.size();
         let ay = state.area_y();
         let main_k = owner_view.as_deref().map_or(f64::from(scale.max(1.0)), scale_of);
@@ -545,10 +547,51 @@ impl FrameWindow {
         f.view.setNeedsDisplay(true);
     }
 
+    pub fn set_stock_style(&self, meter: Option<std::sync::Arc<os_host::Meter>>, effect: bool) {
+        let mut state = self.f.state.borrow_mut();
+        let before = state.size();
+        state.stock = Some(stock::Strip::new(meter, effect));
+        state.update_stock();
+        if state.size() != before {
+            drop(state);
+            self.f.layout();
+        } else {
+            drop(state);
+            self.f.view.setNeedsDisplay(true);
+        }
+    }
+
+    pub fn refresh_stock_signal(&self) {
+        let mut state = self.f.state.borrow_mut();
+        let before = state.stock_height();
+        let changed = state.update_stock();
+        let resized = state.stock_height() != before;
+        drop(state);
+        if resized {
+            self.f.layout();
+        } else if changed {
+            self.f.view.setNeedsDisplay(true);
+        }
+    }
+
+    pub fn set_generic_parameters(&self,on:bool){self.f.state.borrow_mut().generic_parameters=on;self.f.layout();}
+    pub fn set_modulation(&self,view:Option<crate::plugin_modulation::View>){
+        let mut st=self.f.state.borrow_mut();let before=(st.size(),st.area_x(),st.area_y());
+        if st.set_modulation(view){let changed=before!=(st.size(),st.area_x(),st.area_y());drop(st);if changed{self.f.layout();}else{self.f.view.setNeedsDisplay(true);}}
+    }
     pub fn set_info(&self, info: ChannelInfo) {
         let mut st = self.f.state.borrow_mut();
+        let radius = st.corner_radius;
+        let size = st.size();
         if st.set_info(info) {
-            self.f.view.setNeedsDisplay(true);
+            let resized = size != st.size();
+            let corners_changed = st.corner_radius != radius;
+            drop(st);
+            if resized { self.f.layout(); }
+            else {
+                if corners_changed { self.f.apply_corners(); }
+                self.f.view.setNeedsDisplay(true);
+            }
         }
     }
 
@@ -556,9 +599,13 @@ impl FrameWindow {
     pub fn set_pages(&self, pages: Vec<PageIcon>, active: usize) {
         let mut st = self.f.state.borrow_mut();
         if !pages.is_empty() && (st.pages != pages || st.page != active) {
+            let size = st.size();
             st.page = active.min(pages.len() - 1);
             st.pages = pages;
-            self.f.view.setNeedsDisplay(true);
+            let resized = size != st.size();
+            drop(st);
+            if resized { self.f.layout(); }
+            else { self.f.view.setNeedsDisplay(true); }
         }
     }
 
@@ -566,6 +613,10 @@ impl FrameWindow {
     pub fn enable_wave_zoom(&self) {
         self.f.state.borrow_mut().wave_zoom=true;
         self.set_resizable(None);
+    }
+
+    pub fn enable_proportional_resize(&self) {
+        self.f.state.borrow_mut().proportional_resize = true;
     }
 
     pub fn set_resizable(&self, min: Option<(f32, f32)>) {
@@ -616,8 +667,7 @@ impl FrameWindow {
     /// A point of the editor (logical px from its top-left) on the screen (screen px): where a menu the plugin asked
     /// for opens (spec: plugins/vst3-hosting.md §9).
     pub fn editor_to_screen(&self, x: f32, y: f32) -> (i32, i32) {
-        let ay = self.f.state.borrow().area_y();
-        self.f.to_screen(BORDER + x, ay + y)
+        let st=self.f.state.borrow();self.f.to_screen(st.area_x()+x,st.area_y()+y)
     }
 
     /// Redraws the frame at another backing scale (same size in points). The editor inside is the caller's: it reopens
@@ -659,7 +709,7 @@ impl FrameWindow {
         cancelled
     }
 
-    /// Shows or hides the gear strip (mixer effects open without it).
+    /// Shows or hides the gear strip on this frame.
     pub fn set_strip(&self, on: bool) {
         if self.f.state.borrow().strip != on {
             self.f.state.borrow_mut().strip = on;
@@ -774,7 +824,7 @@ impl Frame {
     fn layout(&self) {
         let st = self.state.borrow();
         let (fw, fh) = st.size();
-        let (ay, ed, show) = (st.area_y(), st.editor, !st.misc);
+        let (ax,ay, ed, show) = (st.area_x(),st.area_y(), st.editor, !st.misc&&!st.generic_parameters);
         drop(st);
         let (w, h) = (f64::from(fw), f64::from(fh));
         match self.panel.borrow().as_ref() {
@@ -798,7 +848,7 @@ impl Frame {
         if already_sized {
             self.area.setAutoresizesSubviews(false);
         }
-        self.area.setFrame(rect(f64::from(BORDER), f64::from(ay), f64::from(ed.0), f64::from(ed.1)));
+        self.area.setFrame(rect(f64::from(ax), f64::from(ay), f64::from(ed.0), f64::from(ed.1)));
         if zoom!=1. || self.area.bounds().size!=self.area.frame().size {
             self.area.setBoundsSize(editor_bounds);
         }
@@ -810,6 +860,7 @@ impl Frame {
         let k = self.scale.get();
         let px = |v: f32| (v * k).round().max(1.0) as u32;
         self.canvas.borrow_mut().resize(px(fw), px(fh), k);
+        self.apply_corners();
         self.state.borrow_mut().clip_key = None;
         self.apply_clip();
         self.edges_changed();
@@ -851,9 +902,30 @@ impl Frame {
         }
     }
 
+    fn apply_corners(&self) {
+        let Some(layer) = self.view.layer() else { return };
+        let radius = f64::from(self.state.borrow().corner_radius);
+        CATransaction::begin();
+        CATransaction::setDisableActions(true);
+        // The workspace mask is independent of the four rounded corners.
+        layer.setOpaque(false);
+        layer.setCornerRadius(radius);
+        layer.setMasksToBounds(radius > 0.0);
+        CATransaction::commit();
+    }
+
     /// Whether frame point `p` (points) is shown (docked frames are clipped).
     fn shows(&self, p: NSPoint) -> bool {
-        self.shown.borrow().as_ref().is_none_or(|rs| rs.iter().any(|r| p.x >= r.origin.x && p.y >= r.origin.y && p.x < r.origin.x + r.size.width && p.y < r.origin.y + r.size.height))
+        let st = self.state.borrow();
+        let (w, h) = st.size();
+        let (w, h) = (f64::from(w), f64::from(h));
+        if p.x < 0.0 || p.y < 0.0 || p.x >= w || p.y >= h { return false; }
+        let r = f64::from(st.corner_radius).min(w.min(h) / 2.0);
+        let dx = (r - p.x).max(p.x - (w - r)).max(0.0);
+        let dy = (r - p.y).max(p.y - (h - r)).max(0.0);
+        dx * dx + dy * dy <= r * r && self.shown.borrow().as_ref().is_none_or(|rs| rs.iter().any(|r| {
+            p.x >= r.origin.x && p.y >= r.origin.y && p.x < r.origin.x + r.size.width && p.y < r.origin.y + r.size.height
+        }))
     }
 
     /// No clip (detached).
@@ -935,7 +1007,7 @@ impl Frame {
         let r = {
             let mut st = self.state.borrow_mut();
             match b {
-                Btn::Left => st.left_down(x, y, e.clickCount() == 2, &screen),
+                Btn::Left => st.left_down_with_alt(x, y, e.clickCount() == 2, e.modifierFlags().contains(NSEventModifierFlags::Option), &screen),
                 Btn::Right => st.right_down(x, y, &screen),
                 Btn::Middle => st.middle_down(x, y, &screen),
             }
@@ -1182,7 +1254,7 @@ define_class!(
     // SAFETY: NSView has no subclassing requirements; no `Drop`.
     #[unsafe(super(NSView, NSResponder))]
     #[thread_kind = MainThreadOnly]
-    #[name = "LemonStudioLiftedPopup"]
+    #[name = "MLStudioLiftedPopup"]
     struct LiftView;
 
     impl LiftView {
@@ -1338,7 +1410,7 @@ mod tests {
     /// Off the main thread (where tests run) there are no plugin windows, and asking says so.
     #[test]
     fn frames_need_the_main_thread() {
-        let info = ChannelInfo { name: "Keys".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, sidechain: None, misc: None, icon: None };
+        let info = ChannelInfo { named_midi: None, quick_sidechain: None, midi: None, name: "Keys".into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, sidechain: None, misc: None, icon: None };
         if MainThreadMarker::new().is_none() {
             assert!(FrameWindow::new(0, info, (480.0, 270.0), 2.0, (0, 0), false).is_err());
             assert_eq!(screen_to_main(10, 10), None);

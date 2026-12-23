@@ -43,7 +43,7 @@ fn for_platform<'a>(p: &'a Plugin, platform: &str) -> Option<&'a Download> {
     p.downloads.iter().find(|d|d.platform==platform)
         .or_else(|| platform.starts_with("macos-").then(|| p.downloads.iter().find(|d|d.platform=="macos-universal")).flatten())
 }
-fn download(p: &Plugin) -> Option<&Download> { for_platform(p, platform()) }
+pub(crate) fn download(p: &Plugin) -> Option<&Download> { for_platform(p, platform()) }
 
 fn scan_name(name: &str) -> String {
     name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
@@ -89,7 +89,7 @@ pub fn discovery_row(app:&mut App,key:&str)->bool {
     app.state.browser_scroll=0.;app.state.catalog_tooltip=None;app.invalidate();true
 }
 pub fn rows(s: &State) -> Vec<Row> {
-    let q=s.browser_search.to_lowercase();let mut out=Vec::new();
+    let q=s.browser_search.as_str().to_lowercase();let mut out=Vec::new();
     let f=if discovery(){filter()}else{0};
     let by_name=discovery() && crate::prefs::text("catalog_sort").as_deref()==Some("name");
     if discovery(){
@@ -120,7 +120,7 @@ fn selected(s: &State) -> Option<usize> {
 }
 include!("plugin_thumbnails.rs");
 fn thumbnail(ui:&mut Ui,i:usize,r:Rect) {
-    if let Some((w,h,pixels))=thumbnails().get(i).and_then(|p|p.as_ref()) {ui.c.image(r,*w,*h,pixels);}else{ui.c.fill_rrect(r,4.,ui.t.sunken);icons::draw(ui.c,Icon::Plug,r,ui.t.browser_search);}
+    if let Some((w,h,pixels))=catalog().get(i).and_then(|plugin|catalog_picture(&plugin.id)).map(|image|image.as_ref()) {ui.c.image(r,*w,*h,pixels);}else{ui.c.fill_rrect(r,4.,ui.t.sunken);icons::draw(ui.c,Icon::Plug,r,ui.t.browser_search);}
 }
 fn hover_allowed(s:&State)->bool {
     s.show_browser && s.browser_tab==TAB && !s.browser_auto_hidden && s.native_view.is_none()
@@ -282,7 +282,7 @@ fn cancelled()->bool {status().lock().unwrap().cancel}
 fn allowed_url(url:&str)->bool {
     let Some(rest)=url.strip_prefix("https://")else{return false};
     let host=rest.split('/').next().unwrap_or("").to_ascii_lowercase();
-    ["github.com","release-assets.githubusercontent.com","objects.githubusercontent.com","www.airwindows.com","airwindows.com","socalabs.com","www.socalabs.com","www.dropbox.com","dl.dropboxusercontent.com","www.tokyodawn.net","www.voxengo.com","cdn.youlean.co","xferrecords.com","klanghelm.com","dl.u-he.com","tal-software.com","0911754ed6a6961486bafb46cc7496df.r2.cloudflarestorage.com","www.vitling.xyz","www.fullbucket.de","blaukraut.info","tytel.org","www.sonicbits.com","ymck.net","acondigital.com","valhallaproduction.s3.us-west-2.amazonaws.com","www.auburnsounds.com","www.vennaudio.com","www.bluecataudio.com","www.reaper.fm","cdn.decentsamples.com"].contains(&host.as_str())
+    ["github.com","release-assets.githubusercontent.com","objects.githubusercontent.com","www.airwindows.com","airwindows.com","socalabs.com","www.socalabs.com","www.dropbox.com","dl.dropboxusercontent.com","www.tokyodawn.net","www.voxengo.com","cdn.youlean.co","xferrecords.com","klanghelm.com","dl.u-he.com","u-he.com","tal-software.com","0911754ed6a6961486bafb46cc7496df.r2.cloudflarestorage.com","www.vitling.xyz","www.fullbucket.de","blaukraut.info","tytel.org","www.sonicbits.com","ymck.net","acondigital.com","valhallaproduction.s3.us-west-2.amazonaws.com","www.auburnsounds.com","www.vennaudio.com","www.bluecataudio.com","www.reaper.fm","cdn.decentsamples.com"].contains(&host.as_str())
         || host=="klanghelmfree.s3.eu-central-1.amazonaws.com" || host=="uhe-dl.b-cdn.net"
         || host == "www.bluecataudiofiles.com"
         || host.ends_with(".githubusercontent.com") || host.ends_with(".dropboxusercontent.com")
@@ -305,7 +305,7 @@ fn response(url:&str)->Result<ureq::Response,String>{
     let mut url=url.to_string();
     for _ in 0..8 {
         if cancelled(){return Err("Download cancelled".into())}if !allowed_url(&url){return Err("Download redirected outside the official download services".into())}
-        let r=agent.get(&url).set("User-Agent","LemonStudio-PluginDownloads/1.0").set("Accept","*/*").call().map_err(|e|e.to_string())?;
+        let r=agent.get(&url).set("User-Agent","MLStudio-PluginDownloads/1.0").set("Accept","*/*").call().map_err(|e|e.to_string())?;
         if (300..400).contains(&r.status()) {
             let loc=r.header("Location").ok_or("Redirect without a destination")?;
             url=if loc.starts_with("https://"){loc.into()}else if loc.starts_with('/')&&!loc.starts_with("//"){format!("https://{}{}",url.strip_prefix("https://").unwrap().split('/').next().unwrap(),loc)}else{return Err("Unsupported download redirect".into())};
@@ -349,7 +349,7 @@ fn mark_download(path:&Path,url:&str)->Result<(),String>{
     }
     #[cfg(target_os="macos")] {
         let time=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|e|e.to_string())?.as_secs();
-        let result=std::process::Command::new("/usr/bin/xattr").args(["-w","com.apple.quarantine",&format!("0083;{time:x};LemonStudio;")]).arg(path).status().map_err(|e|e.to_string())?;
+        let result=std::process::Command::new("/usr/bin/xattr").args(["-w","com.apple.quarantine",&format!("0083;{time:x};MLStudio;")]).arg(path).status().map_err(|e|e.to_string())?;
         if !result.success(){return Err("Could not mark downloaded package for macOS verification".into())}
     }
     let _=(path,url);Ok(())
@@ -389,7 +389,7 @@ fn install_portable(archive:&Path,d:&Download,id:&str,root:&Path)->Result<PathBu
         }
         if d.install.iter().any(|r|!found.contains(r)){return Err("The archive does not contain the expected plugin".into())}
         if cancelled(){return Err("Download cancelled".into())}
-        fs::write(stage.join("Lemon download.txt"),format!("Downloaded from {}\nArchive SHA256: {}\nOriginal package retained in Plugin Downloads.\n",d.url,d.sha256)).map_err(|e|e.to_string())?;
+        fs::write(stage.join("ML Studio download.txt"),format!("Downloaded from {}\nArchive SHA256: {}\nOriginal package retained in Plugin Downloads.\n",d.url,d.sha256)).map_err(|e|e.to_string())?;
         if dest.exists(){
             if fs::symlink_metadata(&dest).map_err(|e|e.to_string())?.file_type().is_symlink(){return Err("Installed plugin folder is a link".into())}
             for relative in &paths {
@@ -514,9 +514,10 @@ mod tests {
     }
     #[test]
     fn catalog_and_download_integrity(){
-        let mut cats=std::collections::HashMap::new();let mut ids=std::collections::HashSet::new();assert_eq!(catalog().len(),158);
-        assert!(catalog()[101..].iter().all(|p| !p.downloads.is_empty()));
-        assert_eq!(catalog()[101..].iter().filter(|p| p.category == "Plugin suites").count(), 6);
+        let mut cats=std::collections::HashMap::new();let mut ids=std::collections::HashSet::new();assert_eq!(catalog().len(),157);
+        let expanded = catalog().iter().skip_while(|p| p.id != "helm");
+        assert!(expanded.clone().all(|p| !p.downloads.is_empty()));
+        assert_eq!(expanded.filter(|p| p.category == "Plugin suites").count(), 6);
         for p in catalog(){assert!(ids.insert(&p.id));*cats.entry(&p.category).or_insert(0)+=1;
             assert!(p.source.starts_with("https://"));assert!(p.info.len()>50);assert!(!p.license.is_empty());
             assert!(p.downloads.iter().all(|d| ["windows-x86_64", "macos-x86_64", "macos-aarch64", "macos-universal", "linux-x86_64"].contains(&d.platform.as_str())), "{}", p.name);
@@ -526,6 +527,8 @@ mod tests {
         assert!(!member_allowed("C:/bad.dll",&["C:".into()]));
         assert!(!member_allowed("plugin.dll.exe",&["plugin.dll".into()]));
         assert!(member_allowed("good.vst3/Contents/x86_64-win/good.vst3",&["good.vst3".into()]));
+        assert!(allowed_url("https://u-he.com/downloads/archive.zip"));
+        assert!(!allowed_url("https://u-he.com.example.org/downloads/archive.zip"));
         assert!(!allowed_url("http://github.com/file"));assert!(!allowed_url("https://github.com.evil.test/file"));assert!(!safe_name("../bad.exe"));
         let mut d=catalog()[0].downloads[0].clone();let bytes=b"test package";d.size=bytes.len() as u64;d.sha256=hex(&Sha256::digest(bytes));
         let mut out=Vec::new();copy_verified(bytes.as_slice(),&mut out,&d,|_|Ok(())).unwrap();assert_eq!(out,bytes);
@@ -533,7 +536,11 @@ mod tests {
         assert!(copy_verified(bytes.as_slice(),Vec::new(),&d,|_|Err("cancelled".into())).is_err());
         assert!(copy_verified(b"test package extra".as_slice(),Vec::new(),&d,|_|Ok(())).is_err());
         let oxygen=catalog().iter().find(|p|p.name=="oXygen").unwrap();assert!(for_platform(oxygen,"macos-aarch64").is_none());
-        assert_eq!(thumbnails().len(),93);assert!(thumbnails().iter().all(Option::is_some));
+        assert_eq!(catalog().iter().filter(|p| catalog_picture(&p.id).is_some()).count(), 92);
+        let expected = os_ui::Canvas::decode_png(include_bytes!("../assets/plugin-catalog/filtr.png")).unwrap();
+        let picture = picker_picture("Filt-R").unwrap();
+        assert_eq!(picture.as_ref(), &expected);
+        assert!(picker_picture("Time12").is_none());
     }
     #[test]
     fn catalog_browser_search_and_layout(){
@@ -542,9 +549,19 @@ mod tests {
         assert_eq!(app.state.browser_tab,TAB);assert_eq!(rows(&app.state).len(),catalog().iter().filter(|p|download(p).is_some()).map(|p|&p.category).collect::<std::collections::HashSet<_>>().len());
         app.browser_act(&Action::BrowserRow(0));assert_eq!(rows(&app.state).len(),catalog().iter().filter(|p|download(p).is_some()).map(|p|&p.category).collect::<std::collections::HashSet<_>>().len()+catalog().iter().filter(|p|download(p).is_some() && p.category=="Synthesizers").count());
         app.browser_act(&Action::BrowserRow(1));assert!(app.drag.is_none());assert_eq!(selected(&app.state),Some(0));
+<<<<<<< HEAD
         // A plugin this platform has a download of (oXygen has none for macOS on Apple silicon): its category and it.
         let found=catalog().iter().find(|p|download(p).is_some() && catalog().iter().filter(|q|q.name.to_lowercase().contains(&p.name.to_lowercase())).count()==1).unwrap();
         app.state.browser_search=found.name.to_lowercase();assert_eq!(rows(&app.state).len(),2);assert_eq!(rows(&app.state)[1].label,found.name);
+||||||| 1e1823b5
+        app.state.browser_search="oxygen".into();assert_eq!(rows(&app.state).len(),2);assert_eq!(rows(&app.state)[1].label,"oXygen");
+=======
+        app.state.browser_search = "dexed".into();
+        assert!(rows(&app.state).iter().any(|row| row.label == "Dexed"));
+        app.state.browser_search = "oxygen".into();
+        let oxygen = catalog().iter().find(|plugin| plugin.name == "oXygen").unwrap();
+        assert_eq!(rows(&app.state).iter().any(|row| row.label == oxygen.name), download(oxygen).is_some());
+>>>>>>> ml-new
         app.state.browser_search.clear();
         for (width,height) in [(1280,900),(1000,600)]{
             app.state.screen=(width as f32,height as f32);let mut c=os_ui::Canvas::new(width,height,1.).unwrap();app.paint(&mut c,None);
@@ -650,14 +667,14 @@ mod tests {
     fn direct_additions_download_roundtrip(){
         let dir=std::env::temp_dir().join(format!("lemon-direct-additions-{}",std::process::id()));
         let mut count=0;
-        for p in catalog().iter().take(93).skip(75) {
+        for p in catalog().iter().skip_while(|p| p.id != "tetraop").take_while(|p| p.id != "valhalla-supermassive") {
             let d=for_platform(p,"windows-x86_64").unwrap();
             let path=fetch(d,&dir).unwrap_or_else(|e|panic!("{}: {e}",p.name));
             assert!(verified(&path,d),"{}",p.name);
             assert_eq!(fetch(d,&dir).unwrap(),path,"verified cache reuse");
             count+=1;
         }
-        assert_eq!(count,18);
+        assert_eq!(count,17);
         fs::remove_dir_all(dir).unwrap();
     }
     #[test]
@@ -713,7 +730,8 @@ mod tests {
 
 /// Exact catalog-name match only: never show a different plugin's interface.
 pub(crate) fn picker_picture(name:&str)->Option<std::sync::Arc<(usize,usize,Vec<u32>)>>{
-    static CACHE:OnceLock<std::collections::HashMap<String,std::sync::Arc<(usize,usize,Vec<u32>)>>>=OnceLock::new();
-    let normalize=crate::plugin_menu::normalized;
-    CACHE.get_or_init(||catalog().iter().zip(thumbnails()).filter_map(|(p,image)|image.as_ref().map(|i|(normalize(&p.name),std::sync::Arc::new(i.clone())))).collect()).get(&normalize(name)).cloned()
+    static IDS: OnceLock<std::collections::HashMap<String, &str>> = OnceLock::new();
+    let ids = IDS.get_or_init(|| catalog().iter()
+        .map(|p| (crate::plugin_menu::normalized(&p.name), p.id.as_str())).collect());
+    catalog_picture(ids.get(&crate::plugin_menu::normalized(name))?).cloned()
 }

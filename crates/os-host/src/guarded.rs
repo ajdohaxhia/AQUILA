@@ -59,6 +59,15 @@ impl<P: Plugin> Guarded<P> {
         })
     }
 
+    fn remember_state(&self, saved: Option<Vec<u8>>) -> Option<Vec<u8>> {
+        match &saved {
+            Some(s) => *self.state.borrow_mut() = Some(s.clone()),
+            None if self.stopped().is_some() => return self.state.borrow().clone(),
+            None => {}
+        }
+        saved
+    }
+
     fn sleep_tail(&mut self) -> Option<u64> {
         if !self.sleep.enabled() || self.offline { return None; }
         let attention = self.attention.as_ref().map_or(0, |a| a.count());
@@ -88,6 +97,24 @@ impl<P: Plugin> Drop for Guarded<P> {
 
 impl<P: Plugin> Instrument for Guarded<P> {
     fn set_smart_disable(&mut self, enabled: bool) { self.sleep.set_enabled(enabled); }
+    fn set_note_output(&mut self, routed: bool) {
+        if routed { self.sleep.wake(); }
+        self.run((), |p| p.set_note_output(routed));
+    }
+    fn take_generated_notes(&mut self, visit: &mut dyn FnMut(os_engine::instrument::GeneratedNote)) {
+        self.run((), |p| p.take_generated_notes(visit));
+    }
+    fn set_midi_output(&mut self, routed: bool) {
+        if routed { self.sleep.wake(); }
+        self.run((), |p| p.set_midi_output(routed));
+    }
+    fn take_midi_output(&mut self, visit: &mut dyn FnMut(os_engine::instrument::MidiEvent)) {
+        self.run((), |p| p.take_midi_output(visit));
+    }
+    fn route_midi(&mut self, event: os_engine::instrument::MidiEvent) {
+        self.sleep.wake();
+        self.run((), |p| p.route_midi(event));
+    }
     fn parallel_processing(&self) -> bool { self.look(false, |p| p.parallel_processing()) }
     fn note_on(&mut self, offset: u32, key: u8, velocity: f32) {
         self.sleep.wake();
@@ -127,6 +154,18 @@ impl<P: Plugin> Instrument for Guarded<P> {
     }
     fn voice_ends(&self) -> bool {
         self.look(false, |p| p.voice_ends())
+    }
+    fn voice_pitch_supported(&self) -> bool {
+        self.look(false, |p| p.voice_pitch_supported())
+    }
+    fn voice_pitch(&mut self, offset: u32, voice: u32, base: f32, semitones: f32) {
+        self.run((), |p| p.voice_pitch(offset, voice, base, semitones))
+    }
+    fn voice_tune(&mut self, offset: u32, key: u8, voice: u32, semitones: f32) {
+        self.run((), |p| p.voice_tune(offset, key, voice, semitones))
+    }
+    fn draw_pitch(&mut self, offset: u32, key: u8, base: f32, semitones: f32, range: u8) {
+        self.run((), |p| p.draw_pitch(offset, key, base, semitones, range))
     }
     fn voice_gain(&mut self, offset: u32, voice: u32, gain: f32) {
         self.sleep.wake();
@@ -180,7 +219,11 @@ impl<P: Plugin> Instrument for Guarded<P> {
                 self.meter.set_voices(0);
             }
         }
+        if !self.offline && self.meter.watching_signal() {
+            self.meter.capture_signal(2, left, right);
+        }
     }
+    fn set_split_outputs(&mut self, split: bool) { self.run((), |p| p.set_split_outputs(split)); }
     fn extra_outputs(&self)->usize { self.look(0,|p|p.extra_outputs()) }
     fn extra_output(&mut self,port:usize,left:&mut[f32],right:&mut[f32])->bool {
         let ok=self.run(false,|p|p.extra_output(port,left,right));
@@ -210,6 +253,12 @@ impl<P: Plugin> Instrument for Guarded<P> {
         self.sleep.transport(info);
         self.run((), |p| p.transport(info))
     }
+    fn follows_grid_transport(&self) -> bool {
+        self.look(false, |p| p.follows_grid_transport())
+    }
+    fn muted_audio_clip_frame(&mut self, frame: Option<u64>) {
+        self.run((), |p| p.muted_audio_clip_frame(frame));
+    }
     fn midi(&mut self, offset: u32, bytes: [u8; 3]) {
         self.sleep.midi(bytes);
         self.run((), |p| p.midi(offset, bytes))
@@ -231,6 +280,18 @@ impl<P: Plugin> Instrument for Guarded<P> {
 }
 
 impl<P: Plugin> HostedEffect for Guarded<P> {
+    fn route_midi_fx(&mut self, event: os_engine::instrument::MidiEvent) {
+        self.sleep.wake();
+        self.run((), |p| p.route_midi_fx(event));
+    }
+    fn set_midi_output_fx(&mut self, routed: bool) {
+        if routed { self.sleep.wake(); }
+        self.run((), |p| p.set_midi_output_fx(routed));
+    }
+    fn take_midi_output_fx(&mut self, visit: &mut dyn FnMut(os_engine::instrument::MidiEvent)) {
+        self.run((), |p| p.take_midi_output_fx(visit));
+    }
+
     fn set_smart_disable_fx(&mut self, enabled: bool) { self.sleep.set_enabled(enabled); }
     fn process_fx(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
         // A crash midway leaves the block as far as the plugin got; later blocks pass through untouched.
@@ -240,10 +301,13 @@ impl<P: Plugin> HostedEffect for Guarded<P> {
             self.run((), |p| p.advance_silent(rate, left.len()));
             return;
         }
+        let show_signal = !self.offline && self.meter.watching_signal();
+        if show_signal { self.meter.capture_signal(0, left, right); }
         let t0 = Instant::now();
         self.run((), |p| p.process_fx(rate, left, right));
         self.sleep.rendered(left.len(), input_quiet && crate::smart_disable::silent(left, right));
         self.meter.add(t0.elapsed());
+        if show_signal { self.meter.capture_signal(2, left, right); }
     }
     fn process_fx_keyed(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], key: (&[f32], &[f32])) {
         let input_quiet = self.sleep.enabled() && crate::smart_disable::silent(left, right) && crate::smart_disable::silent(key.0, key.1);
@@ -252,10 +316,13 @@ impl<P: Plugin> HostedEffect for Guarded<P> {
             self.run((), |p| p.advance_silent(rate, left.len()));
             return;
         }
+        let show_signal = !self.offline && self.meter.watching_signal();
+        if show_signal { self.meter.capture_signal(0, left, right); }
         let t0 = Instant::now();
         self.run((), |p| p.process_fx_keyed(rate, left, right, key));
         self.sleep.rendered(left.len(), input_quiet && crate::smart_disable::silent(left, right));
         self.meter.add(t0.elapsed());
+        if show_signal { self.meter.capture_signal(2, left, right); }
     }
     fn reset_fx(&mut self) {
         self.sleep.reset();
@@ -296,6 +363,21 @@ impl<P: Plugin> Plugin for Guarded<P> {
     fn idle(&mut self) {
         self.run((), |p| p.idle())
     }
+    fn idle_audio_state(&mut self) {
+        self.run((), |p| p.idle_audio_state())
+    }
+    fn editor_layout_job(&mut self, size: Option<(u32, u32)>) -> Option<crate::EditorLayoutJob> {
+        let job = self.run(None, |p| p.editor_layout_job(size))?;
+        let module = self.module.clone();
+        let attention = self.attention.clone();
+        Some(Box::new(move || match guard::call(&module, job) {
+            Ok(layout) => layout,
+            Err(_) => {
+                if let Some(attention) = attention { attention.raise(); }
+                None
+            }
+        }))
+    }
     fn take_ui_job(&mut self) -> Option<crate::UiJob> {
         let job = self.run(None, |p| p.take_ui_job())?;
         let module = self.module.clone();
@@ -306,6 +388,16 @@ impl<P: Plugin> Plugin for Guarded<P> {
             }
         }))
     }
+    fn param_text_job(&self, id: u32, value: f64) -> Option<crate::ParamTextJob> {
+        let job = self.look(None, |p| p.param_text_job(id, value))?;
+        let module = self.module.clone();
+        let attention = self.attention.clone();
+        Some(Box::new(move || guard::call(&module, job).unwrap_or_else(|_| {
+            if let Some(attention) = attention { attention.raise(); }
+            None
+        })))
+    }
+
     fn param_values_job(&self) -> Option<crate::ParamValuesJob> {
         let job = self.look(None, |p| p.param_values_job())?;
         let module = self.module.clone();
@@ -334,14 +426,14 @@ impl<P: Plugin> Plugin for Guarded<P> {
     fn editor_open(&self) -> bool {
         self.look(false, |p| p.editor_open())
     }
-    fn editor_job(&mut self, action: crate::EditorAction) -> Option<crate::EditorJob> {
+    fn editor_session(&mut self) -> Option<crate::EditorSession> {
         self.sleep.wake();
-        let job = self.run(None, |p| p.editor_job(action))?;
+        let job = self.run(None, |p| p.editor_session())?;
         let module = self.module.clone();
         let attention = self.attention.clone();
-        Some(Box::new(move || {
-            let result = guard::call(&module, job).unwrap_or_else(|_| {
-                if let Some(attention) = attention { attention.raise(); }
+        Some(Box::new(move |action| {
+            let result = guard::call(&module, || job(action)).unwrap_or_else(|_| {
+                if let Some(attention) = &attention { attention.raise(); }
                 Err("Plugin editor stopped".into())
             });
             guard::watch_windows(true);
@@ -370,14 +462,12 @@ impl<P: Plugin> Plugin for Guarded<P> {
         self.run((), |p| p.close_editor())
     }
     fn save_state(&self) -> Option<Vec<u8>> {
-        let saved = self.look(None, |p| p.save_state());
-        match &saved {
-            Some(s) => *self.state.borrow_mut() = Some(s.clone()),
-            None if self.stopped().is_some() => return self.state.borrow().clone(),
-            None => {}
-        }
-        saved
+        self.remember_state(self.look(None, |p| p.save_state()))
     }
+    fn save_project_state(&self, wait: std::time::Duration) -> Option<Vec<u8>> {
+        self.remember_state(self.look(None, |p| p.save_project_state(wait)))
+    }
+
     fn load_state(&mut self, data: &[u8]) -> bool {
         self.sleep.wake();
         let ok = self.run(false, |p| p.load_state(data));
@@ -423,6 +513,7 @@ impl<P: Plugin> Plugin for Guarded<P> {
         self.sleep.wake();
         self.run((), |p| p.set_offline(offline))
     }
+    fn param_revision(&self) -> u64 { self.look(0, |p| p.param_revision()) }
     fn param_count(&self) -> usize {
         self.look(0, |p| p.param_count())
     }
@@ -607,6 +698,28 @@ mod tests {
         assert_eq!(p.lock().unwrap().stopped(), None);
         drop(p);
         assert!(dropped.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn signal_meter_observes_live_input_and_output_without_changing_samples() {
+        let (p, _, _) = crashy();
+        let mut p = p.lock().unwrap();
+        let meter = p.meter().unwrap();
+        for watching in [false, true] {
+            meter.watch_signal(watching);
+            let (mut l, mut r) = ([-0.2, 0.125], [0.35, -0.5]);
+            p.process_fx(48000, &mut l, &mut r);
+            assert_eq!(l, [-0.4, 0.25]);
+            assert_eq!(r, [0.7, -1.0]);
+            assert_eq!(meter.take_signal(), if watching { [0.2, 0.5, 0.4, 1.0] } else { [0.0; 4] });
+            assert_eq!(meter.take_signal(), [0.0; 4]);
+        }
+        p.set_offline(true);
+        p.process_fx(48000, &mut [1.0; 4], &mut [1.0; 4]);
+        assert_eq!(meter.take_signal(), [0.0; 4]);
+        p.set_offline(false);
+        p.process(48000, &mut [0.0; 4], &mut [0.0; 4]);
+        assert_eq!(meter.take_signal(), [0.0, 0.0, 0.5, 0.5]);
     }
 
     #[cfg(plugin_guard)]

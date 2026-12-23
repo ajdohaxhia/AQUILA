@@ -19,24 +19,28 @@ use crate::dialog::{DHit, Modal};
 use crate::export::FORMATS;
 use crate::export_form::{self as ef, ExportForm};
 use crate::icons::Icon;
+use crate::prefs::language::Language;
 use crate::project_forms::FHit;
 
 pub const W: f32 = 660.0;
-pub const H: f32 = 480.0;
+pub const H: f32 = 506.0;
 /// Groups: File's top and height, the columns' groups' heights, the gap between groups.
 const TOP: f32 = 34.0;
 const FILE_H: f32 = 84.0;
 const UPPER_H: f32 = 132.0;
-const LOWER_H: f32 = 152.0;
+const LOWER_H: f32 = 178.0;
 const GAP: f32 = 6.0;
 const ITEM_H: f32 = 20.0;
 
 /// Paints form `f` of dialog `m`.
 pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &ExportForm) {
+    let language = Language::current();
     let advanced = f.advanced || f.to_clip;
     let tabs = !f.to_clip && crate::workspace_visibility::shown(ef::ADVANCED_VISIBILITY);
     let tab_space = if tabs { 32.0 } else { 0.0 };
-    let r = place(s, m, W, if advanced { H + tab_space } else { 292.0 + tab_space });
+    let show_number = crate::workspace_visibility::shown(ef::NUMBER_VISIBILITY);
+    let number_space = if show_number { 26.0 } else { 0.0 };
+    let r = place(s, m, W, if advanced { H } else { 292.0 } + tab_space + number_space);
     frame(ui, r, if f.to_clip { crate::pattern_render::TITLE } else if !f.tracks.is_empty() { ef::TRACKS_TITLE } else { ef::TITLE });
     let t = ui.t;
     let font = Font::new(13);
@@ -47,10 +51,10 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &ExportForm) {
         for (i, (caption, show_advanced)) in [("Easy", false), ("Advanced", true)].into_iter().enumerate() {
             let b = Rect::new(r.x + 8.0 + 104.0 * i as f32, r.y + TOP, 100.0, 26.0);
             let hovered = hit(ui, b, DHit::Form(FHit::ExportAdvanced(show_advanced)), caption);
-            kit::pill(ui.c, t, b, caption, font, kit::State::new(hovered, false, advanced == show_advanced));
+            kit::pill(ui.c, t, b, language.text(caption), font, kit::State::new(hovered, false, advanced == show_advanced));
         }
     }
-    let g = Rect::new(r.x + 8.0, r.y + TOP + tab_space, r.w - 16.0, FILE_H);
+    let g = Rect::new(r.x + 8.0, r.y + TOP + tab_space, r.w - 16.0, FILE_H + number_space);
     section(ui, g, "File");
     let bx = g.x + 80.0;
     let name = Rect::new(bx, g.y + 26.0, 320.0, 24.0);
@@ -63,6 +67,9 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &ExportForm) {
     label(ui, g.x + 12.0, fy, "Folder", true);
     ui.c.text_clip(font, bx, fy, folder.x - 8.0 - bx, t.text_dim, &f.folder.display().to_string());
     tool(ui, folder, Icon::Folder, DHit::Form(FHit::Folder), "Choose the folder the files go to", true);
+    if show_number {
+        check_k(ui, f, g.x + 12.0, g.y + 92.0, 13);
+    }
     if !advanced {
         easy_formats(ui, f, Rect::new(g.x, g.bottom() + GAP, g.w, 108.0));
         bottom(ui, r, f);
@@ -80,7 +87,8 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &ExportForm) {
     bottom(ui, r, f);
     if let Some(&(k, b)) = boxes.iter().find(|(k, _)| f.list == Some(*k)) {
         let (items, now) = f.list_items(k);
-        list(ui, s, &items, now, b);
+        let labels: Vec<_> = items.iter().map(|item| language.text(item)).collect();
+        list(ui, s, &labels, now, b);
     }
 }
 
@@ -96,12 +104,14 @@ fn easy_formats(ui: &mut Ui, f: &ExportForm, g: Rect) {
         kit::pill(ui.c, t, b, caption, Font::new(14), kit::State::new(hovered, false, f.o.formats[format]));
     }
     let source = if f.song { "Whole song" } else { "Current pattern" };
+    let language = Language::current();
     ui.c.text(Font::new(13), g.x + 12.0, g.y + 75.0, t.text_dim,
-        &format!("{source} · Stereo · {}", f.summary_text()));
+        &format!("{} · {} · {}", language.text(source), language.text("Stereo"), f.summary_text()));
 }
 
 /// Source: Play, Range and Tail as segmented rows, then the length and size line.
 fn source(ui: &mut Ui, f: &ExportForm, g: Rect) {
+    let language = Language::current();
     section(ui, g, "Source");
     let t = ui.t;
     let font = Font::new(13);
@@ -111,6 +121,9 @@ fn source(ui: &mut Ui, f: &ExportForm, g: Rect) {
         label(ui, g.x + 12.0, (y + 11.0 - lh / 2.0).round(), text, true);
         let strip = Rect::new(g.x + 72.0, y, g.right() - 12.0 - (g.x + 72.0), 22.0);
         ui.c.fill_rrect(strip, if lemon(ui) { lk::r_btn(t).min(11.0) } else { 11.0 }, t.sunken);
+        let segs=if row==1 && f.song && !f.to_clip && f.region_count>0 && crate::playlist::regions::shown(){
+            &["Whole","Selection","Regions"][..]
+        }else{*segs};
         let sw = strip.w / segs.len() as f32;
         let chosen = f.seg(row as u8);
         for (i, seg) in segs.iter().enumerate() {
@@ -121,9 +134,9 @@ fn source(ui: &mut Ui, f: &ExportForm, g: Rect) {
                 (1, 1) => (f.has_selection(), "There is no time selection"),
                 _ => (true, ""),
             };
-            let hint = if enabled { ef::SEG_HINTS[row] } else { off };
+            let hint = if row==1 && i==2 {"Export each Playlist region as a separate mix in a numbered set"}else if enabled { ef::SEG_HINTS[row] } else { off };
             let hov = enabled && hit(ui, b, DHit::Form(FHit::Seg(row as u8, i as u8)), hint);
-            kit::pill(ui.c, t, b, seg, font, kit::State::new(hov, false, i == chosen));
+            kit::pill(ui.c, t, b, language.text(seg), font, kit::State::new(hov, false, i == chosen));
             if !enabled {
                 ui.veil(b, t.sunken);
             }
@@ -179,7 +192,10 @@ fn formats(ui: &mut Ui, f: &ExportForm, g: Rect, boxes: &mut Vec<(u8, Rect)>) {
 fn extras(ui: &mut Ui, f: &ExportForm, g: Rect) {
     section(ui, g, "Extras");
     let (c1, c2) = (g.x + 12.0, g.x + 12.0 + (g.w / 2.0).round());
-    let row = |i: usize| g.y + 38.0 + i as f32 * 26.0;
+    let row = |i: usize| g.y + 64.0 + i as f32 * 26.0;
+    if crate::workspace_visibility::shown(crate::export_form::SOLO_VISIBILITY) {
+        check_k(ui, f, g.x+12., g.y+38., 12);
+    }
     check_k(ui, f, c1, row(0), 2);
     check_k(ui, f, c1 + 18.0, row(1), 3);
     check_k(ui, f, c1, row(2), 4);
@@ -191,10 +207,11 @@ fn extras(ui: &mut Ui, f: &ExportForm, g: Rect) {
 
 /// The bottom band: Open the folder when done, then Export and Cancel.
 fn bottom(ui: &mut Ui, r: Rect, f: &ExportForm) {
+    let language = Language::current();
     let font = Font::new(13);
     let by = r.bottom() - 12.0 - BTN_H;
     check_k(ui, f, r.x + 16.0, by + BTN_H / 2.0, 10);
-    let width = |ui: &mut Ui, s: &str| (ui.c.text_width(font, s) + 28.0).max(BTN_W).round();
+    let width = |ui: &mut Ui, s: &str| (ui.c.text_width(font, language.text(s)) + 28.0).max(BTN_W).round();
     let mut x = r.right() - 12.0;
     for (text, h, main, hint) in [("Cancel", DHit::Cancel, false, "Close without exporting (Esc)"), (ef::MAIN, DHit::Form(FHit::Main), true, "Render and write the files (Enter)")] {
         let bw = width(ui, text);
@@ -219,7 +236,7 @@ fn combo(ui: &mut Ui, f: &ExportForm, b: Rect, k: u8, boxes: &mut Vec<(u8, Rect)
     let t = ui.t;
     let enabled = ExportForm::combo_format(k).is_none_or(|i| f.o.formats[i]);
     let hov = enabled && hit(ui, b, DHit::Form(FHit::Combo(k)), ef::COMBO_HINTS[usize::from(k)]);
-    kit::combo(ui.c, t, b, &f.combo_text(k), Font::new(13), kit::State::new(hov, f.list == Some(k), false));
+    kit::combo(ui.c, t, b, Language::current().text(&f.combo_text(k)), Font::new(13), kit::State::new(hov, f.list == Some(k), false));
     if !enabled {
         let bg = t.s(0x282c2d);
         ui.veil(b, bg);

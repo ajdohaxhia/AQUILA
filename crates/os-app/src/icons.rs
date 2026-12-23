@@ -98,84 +98,84 @@ pub enum Icon {
 }
 
 pub const CHOICES: &[(Icon, &str, &str)] = &[
-    (Icon::Minimize, "Minimize", "LemonStudioStyle.icon-0-color"),
-    (Icon::Restore, "Restore", "LemonStudioStyle.icon-1-color"),
-    (Icon::Close, "Close", "LemonStudioStyle.icon-2-color"),
-    (Icon::Play, "Play", "LemonStudioStyle.icon-3-color"),
-    (Icon::Pause, "Pause", "LemonStudioStyle.icon-4-color"),
-    (Icon::Stop, "Stop", "LemonStudioStyle.icon-5-color"),
-    (Icon::Record, "Record", "LemonStudioStyle.icon-6-color"),
-    (Icon::Metronome, "Metronome", "LemonStudioStyle.icon-7-color"),
-    (Icon::WaitInput, "Start on input", "LemonStudioStyle.icon-8-color"),
-    (Icon::Countdown, "Recording lead-in", "LemonStudioStyle.icon-9-color"),
-    (Icon::Blend, "Blend", "LemonStudioStyle.icon-10-color"),
-    (Icon::LoopRecord, "Loop Record", "LemonStudioStyle.icon-11-color"),
-    (Icon::Undo, "Undo", "LemonStudioStyle.icon-12-color"),
-    (Icon::Redo, "Redo", "LemonStudioStyle.icon-13-color"),
-    (Icon::Cut, "Cut", "LemonStudioStyle.icon-14-color"),
-    (Icon::Mic, "Mic", "LemonStudioStyle.icon-15-color"),
-    (Icon::Help, "Help", "LemonStudioStyle.icon-16-color"),
-    (Icon::Save, "Save", "LemonStudioStyle.icon-17-color"),
-    (Icon::SaveRender, "Save Render", "LemonStudioStyle.icon-18-color"),
-    (Icon::Download, "Download", "LemonStudioStyle.icon-19-color"),
-    (Icon::Exchange, "Exchange", "LemonStudioStyle.icon-20-color"),
-    (Icon::Vote, "Vote", "LemonStudioStyle.icon-21-color"),
-    (Icon::Info, "Info", "LemonStudioStyle.icon-22-color"),
-    (Icon::TypingKeyboard, "Typing Keyboard", "LemonStudioStyle.icon-23-color"),
-    (Icon::AutoScroll, "Auto Scroll", "LemonStudioStyle.icon-24-color"),
-    (Icon::StepEdit, "Step Edit", "LemonStudioStyle.icon-25-color"),
-    (Icon::Slide, "Slide", "LemonStudioStyle.icon-26-color"),
-    (Icon::Link, "Link", "LemonStudioStyle.icon-27-color"),
-    (Icon::MidiControl, "Midi Control", "LemonStudioStyle.icon-28-color"),
-    (Icon::Magnet, "Snap", "LemonStudioStyle.icon-29-color"),
-    (Icon::Playlist, "Playlist", "LemonStudioStyle.icon-30-color"),
-    (Icon::PianoRoll, "Piano Roll", "LemonStudioStyle.icon-31-color"),
-    (Icon::ChannelRack, "Channel Rack", "LemonStudioStyle.icon-32-color"),
-    (Icon::Mixer, "Mixer", "LemonStudioStyle.icon-33-color"),
-    (Icon::Browser, "Browser", "LemonStudioStyle.icon-34-color"),
-    (Icon::Project, "Project", "LemonStudioStyle.icon-35-color"),
-    (Icon::Plug, "Plug", "LemonStudioStyle.icon-36-color"),
-    (Icon::Kick, "Kick", "LemonStudioStyle.icon-37-color"),
-    (Icon::Touch, "Touch", "LemonStudioStyle.icon-38-color"),
-    (Icon::ArrowRight, "Arrow Right", "LemonStudioStyle.icon-39-color"),
-    (Icon::ArrowLeft, "Arrow Left", "LemonStudioStyle.icon-40-color"),
-    (Icon::ArrowUp, "Arrow Up", "LemonStudioStyle.icon-41-color"),
-    (Icon::ArrowDown, "Arrow Down", "LemonStudioStyle.icon-42-color"),
-    (Icon::Back, "Back", "LemonStudioStyle.icon-43-color"),
-    (Icon::Wave, "Wave", "LemonStudioStyle.icon-44-color"),
-    (Icon::Page, "Page", "LemonStudioStyle.icon-45-color"),
-    (Icon::Star, "Star", "LemonStudioStyle.icon-46-color"),
-    (Icon::Folder, "Folder", "LemonStudioStyle.icon-47-color"),
-    (Icon::Search, "Search", "LemonStudioStyle.icon-48-color"),
-    (Icon::Pencil, "Pencil", "LemonStudioStyle.icon-49-color"),
-    (Icon::Brush, "Brush", "LemonStudioStyle.icon-50-color"),
-    (Icon::Delete, "Eraser / delete", "LemonStudioStyle.icon-51-color"),
-    (Icon::Mute, "Mute", "LemonStudioStyle.icon-52-color"),
-    (Icon::Slip, "Slip", "LemonStudioStyle.icon-53-color"),
-    (Icon::StretchBand, "Stretch", "LemonStudioStyle.icon-54-color"),
-    (Icon::Slice, "Slice", "LemonStudioStyle.icon-55-color"),
-    (Icon::Select, "Select", "LemonStudioStyle.icon-56-color"),
-    (Icon::Zoom, "Zoom", "LemonStudioStyle.icon-57-color"),
-    (Icon::Speaker, "Audition / playback", "LemonStudioStyle.icon-58-color"),
-    (Icon::Plus, "Plus", "LemonStudioStyle.icon-59-color"),
-    (Icon::Note, "Note", "LemonStudioStyle.icon-60-color"),
-    (Icon::FolderOpen, "Folder Open", "LemonStudioStyle.icon-61-color"),
-    (Icon::FolderPlus, "Folder Plus", "LemonStudioStyle.icon-62-color"),
-    (Icon::FileAudio, "File Audio", "LemonStudioStyle.icon-63-color"),
-    (Icon::FileProject, "File Project", "LemonStudioStyle.icon-64-color"),
-    (Icon::FileText, "File Text", "LemonStudioStyle.icon-65-color"),
-    (Icon::FilePreset, "File Preset", "LemonStudioStyle.icon-66-color"),
-    (Icon::FileZip, "File Zip", "LemonStudioStyle.icon-67-color"),
-    (Icon::FileBlank, "File Blank", "LemonStudioStyle.icon-68-color"),
-    (Icon::Gear, "Gear", "LemonStudioStyle.icon-69-color"),
-    (Icon::Wrench, "Wrench", "LemonStudioStyle.icon-70-color"),
-    (Icon::User, "User", "LemonStudioStyle.icon-71-color"),
-    (Icon::Drive, "Drive", "LemonStudioStyle.icon-72-color"),
-    (Icon::Envelope, "Envelope", "LemonStudioStyle.icon-73-color"),
-    (Icon::Repeat, "Repeat", "LemonStudioStyle.icon-74-color"),
-    (Icon::Tick, "Tick", "LemonStudioStyle.icon-75-color"),
-    (Icon::Power, "Power", "LemonStudioStyle.icon-76-color"),
-    (Icon::Score, "Score Editor", "LemonStudioStyle.icon-77-color"),
+    (Icon::Minimize, "Minimize", "MLStudioStyle.icon-0-color"),
+    (Icon::Restore, "Restore", "MLStudioStyle.icon-1-color"),
+    (Icon::Close, "Close", "MLStudioStyle.icon-2-color"),
+    (Icon::Play, "Play", "MLStudioStyle.icon-3-color"),
+    (Icon::Pause, "Pause", "MLStudioStyle.icon-4-color"),
+    (Icon::Stop, "Stop", "MLStudioStyle.icon-5-color"),
+    (Icon::Record, "Record", "MLStudioStyle.icon-6-color"),
+    (Icon::Metronome, "Metronome", "MLStudioStyle.icon-7-color"),
+    (Icon::WaitInput, "Start on input", "MLStudioStyle.icon-8-color"),
+    (Icon::Countdown, "Recording lead-in", "MLStudioStyle.icon-9-color"),
+    (Icon::Blend, "Blend", "MLStudioStyle.icon-10-color"),
+    (Icon::LoopRecord, "Loop Record", "MLStudioStyle.icon-11-color"),
+    (Icon::Undo, "Undo", "MLStudioStyle.icon-12-color"),
+    (Icon::Redo, "Redo", "MLStudioStyle.icon-13-color"),
+    (Icon::Cut, "Cut", "MLStudioStyle.icon-14-color"),
+    (Icon::Mic, "Mic", "MLStudioStyle.icon-15-color"),
+    (Icon::Help, "Help", "MLStudioStyle.icon-16-color"),
+    (Icon::Save, "Save", "MLStudioStyle.icon-17-color"),
+    (Icon::SaveRender, "Save Render", "MLStudioStyle.icon-18-color"),
+    (Icon::Download, "Download", "MLStudioStyle.icon-19-color"),
+    (Icon::Exchange, "Exchange", "MLStudioStyle.icon-20-color"),
+    (Icon::Vote, "Vote", "MLStudioStyle.icon-21-color"),
+    (Icon::Info, "Info", "MLStudioStyle.icon-22-color"),
+    (Icon::TypingKeyboard, "Typing Keyboard", "MLStudioStyle.icon-23-color"),
+    (Icon::AutoScroll, "Auto Scroll", "MLStudioStyle.icon-24-color"),
+    (Icon::StepEdit, "Step Edit", "MLStudioStyle.icon-25-color"),
+    (Icon::Slide, "Slide", "MLStudioStyle.icon-26-color"),
+    (Icon::Link, "Link", "MLStudioStyle.icon-27-color"),
+    (Icon::MidiControl, "Midi Control", "MLStudioStyle.icon-28-color"),
+    (Icon::Magnet, "Snap", "MLStudioStyle.icon-29-color"),
+    (Icon::Playlist, "Playlist", "MLStudioStyle.icon-30-color"),
+    (Icon::PianoRoll, "Piano Roll", "MLStudioStyle.icon-31-color"),
+    (Icon::ChannelRack, "Channel Rack", "MLStudioStyle.icon-32-color"),
+    (Icon::Mixer, "Mixer", "MLStudioStyle.icon-33-color"),
+    (Icon::Browser, "Browser", "MLStudioStyle.icon-34-color"),
+    (Icon::Project, "Project", "MLStudioStyle.icon-35-color"),
+    (Icon::Plug, "Plug", "MLStudioStyle.icon-36-color"),
+    (Icon::Kick, "Kick", "MLStudioStyle.icon-37-color"),
+    (Icon::Touch, "Touch", "MLStudioStyle.icon-38-color"),
+    (Icon::ArrowRight, "Arrow Right", "MLStudioStyle.icon-39-color"),
+    (Icon::ArrowLeft, "Arrow Left", "MLStudioStyle.icon-40-color"),
+    (Icon::ArrowUp, "Arrow Up", "MLStudioStyle.icon-41-color"),
+    (Icon::ArrowDown, "Arrow Down", "MLStudioStyle.icon-42-color"),
+    (Icon::Back, "Back", "MLStudioStyle.icon-43-color"),
+    (Icon::Wave, "Wave", "MLStudioStyle.icon-44-color"),
+    (Icon::Page, "Page", "MLStudioStyle.icon-45-color"),
+    (Icon::Star, "Star", "MLStudioStyle.icon-46-color"),
+    (Icon::Folder, "Folder", "MLStudioStyle.icon-47-color"),
+    (Icon::Search, "Search", "MLStudioStyle.icon-48-color"),
+    (Icon::Pencil, "Pencil", "MLStudioStyle.icon-49-color"),
+    (Icon::Brush, "Brush", "MLStudioStyle.icon-50-color"),
+    (Icon::Delete, "Eraser / delete", "MLStudioStyle.icon-51-color"),
+    (Icon::Mute, "Mute", "MLStudioStyle.icon-52-color"),
+    (Icon::Slip, "Slip", "MLStudioStyle.icon-53-color"),
+    (Icon::StretchBand, "Stretch", "MLStudioStyle.icon-54-color"),
+    (Icon::Slice, "Slice", "MLStudioStyle.icon-55-color"),
+    (Icon::Select, "Select", "MLStudioStyle.icon-56-color"),
+    (Icon::Zoom, "Zoom", "MLStudioStyle.icon-57-color"),
+    (Icon::Speaker, "Audition / playback", "MLStudioStyle.icon-58-color"),
+    (Icon::Plus, "Plus", "MLStudioStyle.icon-59-color"),
+    (Icon::Note, "Note", "MLStudioStyle.icon-60-color"),
+    (Icon::FolderOpen, "Folder Open", "MLStudioStyle.icon-61-color"),
+    (Icon::FolderPlus, "Folder Plus", "MLStudioStyle.icon-62-color"),
+    (Icon::FileAudio, "File Audio", "MLStudioStyle.icon-63-color"),
+    (Icon::FileProject, "File Project", "MLStudioStyle.icon-64-color"),
+    (Icon::FileText, "File Text", "MLStudioStyle.icon-65-color"),
+    (Icon::FilePreset, "File Preset", "MLStudioStyle.icon-66-color"),
+    (Icon::FileZip, "File Zip", "MLStudioStyle.icon-67-color"),
+    (Icon::FileBlank, "File Blank", "MLStudioStyle.icon-68-color"),
+    (Icon::Gear, "Gear", "MLStudioStyle.icon-69-color"),
+    (Icon::Wrench, "Wrench", "MLStudioStyle.icon-70-color"),
+    (Icon::User, "User", "MLStudioStyle.icon-71-color"),
+    (Icon::Drive, "Drive", "MLStudioStyle.icon-72-color"),
+    (Icon::Envelope, "Envelope", "MLStudioStyle.icon-73-color"),
+    (Icon::Repeat, "Repeat", "MLStudioStyle.icon-74-color"),
+    (Icon::Tick, "Tick", "MLStudioStyle.icon-75-color"),
+    (Icon::Power, "Power", "MLStudioStyle.icon-76-color"),
+    (Icon::Score, "Score Editor", "MLStudioStyle.icon-77-color"),
 ];
 
 pub fn playlist_tool(tool: crate::playlist::PlTool) -> Icon {
@@ -215,12 +215,58 @@ pub fn draw(cv: &mut Canvas, icon: Icon, r: Rect, c: Color) {
 }
 
 /// Keep the original artwork at sites that used a separate symbol for the same action.
+pub(crate) fn clear_icon(icon: Icon) -> Option<os_ui::tabler::TablerIcon> {
+    use Icon::*;
+    let (d, filled) = match icon {
+        Play => ("M 5 2 L 22 12 L 5 22 Z", true),
+        Stop => ("M 4 4 L 20 4 L 20 20 L 4 20 Z", true),
+        Pause => ("M 5 4 L 10 4 L 10 20 L 5 20 Z M 14 4 L 19 4 L 19 20 L 14 20 Z",true),
+        Record => ("M 12 3 C 24 3 24 21 12 21 C 0 21 0 3 12 3 Z",true),
+        Playlist => ("M 2 4 L 22 4 L 22 7 L 2 7 Z M 2 10 L 22 10 L 22 13 L 2 13 Z M 2 16 L 22 16 L 22 19 L 2 19 Z", true),
+        Mixer => ("M 4 3 L 4 21 M 12 3 L 12 21 M 20 3 L 20 21 M 1 9 L 7 9 M 9 16 L 15 16 M 17 6 L 23 6",false),
+        ChannelRack => ("M 4 3 L 7 3 L 7 21 L 4 21 Z M 10 3 L 13 3 L 13 21 L 10 21 Z M 16 3 L 19 3 L 19 21 L 16 21 Z",true),
+        PianoRoll => ("M 2 15 L 10 15 L 10 19 L 2 19 Z M 10 10 L 22 10 L 22 14 L 10 14 Z M 6 5 L 14 5 L 14 9 L 6 9 Z",true),
+        Browser => ("M 2 4 L 22 4 L 22 20 L 2 20 Z M 8 4 L 8 20 M 11 8 L 19 8 M 11 12 L 17 12",false),
+        Metronome => ("M 7 7 C 13.6 7 13.6 17 7 17 C 0.4 17 0.4 7 7 7 Z M 17 7 C 23.6 7 23.6 17 17 17 C 10.4 17 10.4 7 17 7 Z",false),
+        Repeat => ("M 3 7 L 21 7 L 21 17 L 3 17 Z M 7 7 L 7 17 M 17 7 L 17 17",false),
+        Magnet => ("M 4 3 L 4 21 M 12 3 L 12 21 M 20 3 L 20 21 M 2 8 L 22 8 M 2 16 L 22 16",false),
+        Minimize => ("M 4 17 L 20 17", false),
+        Restore => ("M 5 5 L 19 5 L 19 19 L 5 19 Z",false),
+        Close => ("M 5 5 L 19 19 M 19 5 L 5 19",false),
+        ArrowDown => ("M 3 7 L 21 7 L 12 17 Z",true),
+        ArrowRight => ("M 7 3 L 17 12 L 7 21 Z",true),
+        ArrowLeft => ("M 17 3 L 7 12 L 17 21 Z",true),
+        ArrowUp => ("M 3 17 L 21 17 L 12 7 Z",true),
+        Folder => ("M 2 6 L 9 6 L 11 8 L 22 8 L 22 19 L 2 19 Z",false),
+        Wave => ("M 2 11 L 2 13 M 6 6 L 6 18 M 10 2 L 10 22 M 14 8 L 14 16 M 18 5 L 18 19 M 22 10 L 22 14",false),
+        _ => return crate::playlist_tools::clean_cursor::clear_tool(icon).map(|p| p.0),
+    };
+    Some(os_ui::tabler::TablerIcon { d, filled })
+}
+
 pub fn draw_with_default(
     cv: &mut Canvas, icon: Icon, original: &os_ui::tabler::TablerIcon, r: Rect, c: Color,
 ) {
     let (choice, color) = cv.icon_override(icon as usize);
     if cv.icon_pack() == 0 && choice == 0 && color.is_none() {
-        cv.icon(original, r, c);
+        if cv.fl_aero && cv.icon_color().is_none() {
+            let ink = match icon {
+                Icon::Folder | Icon::FolderOpen | Icon::Browser | Icon::Pencil => Color::rgb(0xd18100),
+                Icon::Cut | Icon::Playlist | Icon::Mixer | Icon::Brush => Color::rgb(0x015da4),
+                Icon::Magnet | Icon::Record => Color::rgb(0xc52233),
+                _ => c,
+            }.with_alpha(c.a);
+            let stroke=(r.w.min(r.h)*0.094).clamp(1.,1.95);
+            cv.icon_stroke(original,Rect {y:r.y+0.9,..r},os_ui::aero::WHITE.with_alpha(c.a/2),stroke+0.4);
+            cv.icon_stroke(original,r,ink,stroke);
+        } else if cv.ml_clear {
+            let shape = clear_icon(icon);
+            cv.icon_stroke(shape.as_ref().unwrap_or(original),r,c,(r.w.min(r.h)*0.088).clamp(1.,1.8));
+        } else if cv.ml_smooth && let Some((shape, _)) = crate::playlist_tools::clean_cursor::smooth_tool(icon) {
+            cv.icon_stroke(&shape, r, c, 1.55 * r.w.min(r.h) / 17.);
+        } else {
+            cv.icon(original, r, c);
+        }
     } else {
         let family = cv.icon_pack();
         let selected = choice.checked_sub(1).unwrap_or(family);
@@ -242,6 +288,20 @@ pub fn draw_with_default(
 
 /// The ML emblem in a single tint for toolbar and workspace chrome.
 pub fn logo(cv: &mut Canvas, cx: f32, cy: f32, r: f32, c: Color) {
+    if cv.fl_aero {
+        let (x,y,k)=(cx-r,cy-r,r/12.);
+        let mut leaf=Glyph::new();
+        leaf.commands("M 7 19 C 2 7 15 7 24 1 C 20 9 23 22 7 19 Z",x,y,k,None);
+        cv.glyph(Color::rgb(0x218319),&leaf);
+        let mut inner=Glyph::new();
+        inner.commands("M 8 18 C 5 8 16 8 23 2 C 18 10 21 21 8 18 Z",x,y,k,None);
+        cv.glyph(os_ui::aero::LIME,&inner);
+        cv.line(x+7.*k,y+18.*k,x+20.*k,y+6.*k,1.3*k,Color::rgb(0x5ca012));
+        cv.line(x+7.*k,y+17.*k,x+20.*k,y+5.*k,k,os_ui::aero::WHITE);
+        cv.fill_polygon(&[(x,y+18.*k),(x+3.5*k,y+10.*k),(x+7.*k,y+18.*k)],os_ui::aero::BLUE);
+        os_ui::aero::orb(cv,x+3.5*k,y+18.*k,3.55*k,Color::rgb(0x00caff));
+        return;
+    }
     let mut g = Glyph::new();
     let scale = 2.0 * r / 880.0;
     let (x, y) = (cx - r, cy - r);
@@ -263,7 +323,7 @@ mod tests {
         let mut expected = Canvas::new(26, 26, 1.0).unwrap();
         actual.set_chrome_art(chrome);
         assert!(!actual.chrome_icon(os_ui::ChromeIcon::Right, rect, ink));
-        assert!(crate::playlist_tools::window_cursor_source(crate::app::Cursor::Default, 1.0, 0).is_none());
+        assert!(crate::playlist_tools::window_cursor_source(crate::app::Cursor::Default, 1.0, 0, false).is_none());
 
         for icon in [Icon::Metronome, Icon::ChannelRack, Icon::StretchBand, Icon::Delete, Icon::Vote] {
             actual.clear(Color::rgb(0));
@@ -445,7 +505,7 @@ mod tests {
                 crate::app::Cursor::NwseResize,
                 crate::app::Cursor::NeswResize,
             ] {
-                assert!(crate::playlist_tools::window_cursor_source(cursor, 1.5, family).is_some());
+                assert!(crate::playlist_tools::window_cursor_source(cursor, 1.5, family, false).is_some());
             }
         }
 

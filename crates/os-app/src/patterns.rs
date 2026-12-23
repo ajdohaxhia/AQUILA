@@ -87,6 +87,8 @@ pub enum Hit {
 pub enum BoxTarget {
     AudioClip(usize),
     MixerTrack(u16),
+    PlaylistTrack(u16),
+    PianoPartColor(usize),
     Name(u16),
     Transpose(u16),
     /// The channel rack's boxes (spec: ui/channel-rack.md §13, §17, §21).
@@ -105,9 +107,14 @@ pub struct NameBox {
     pub suggestions: bool,
     pub palette: bool,
     pub custom: Option<(usize, [f32; 3])>,
+    pub(crate) hex: crate::theme_adjust::HexInput,
     /// Opened for a new pattern (find empty, insert one): accepting it makes the pattern the playlist's clip
     /// source, listed in the picker even while empty, so it can be placed at once.
     pub created: bool,
+    /// Rename dialogs commit name and color together. Explicit color-only commands stay immediate.
+    pub(crate) color: Option<Rgb>,
+    pub(crate) live_color: bool,
+    pub(crate) color_cycle: u64,
 }
 
 #[derive(Debug, Default)]
@@ -137,7 +144,7 @@ pub fn used(p: &Pattern) -> bool {
     !p.notes.is_empty() || !p.controls.is_empty() || p.name.is_some()
 }
 
-/// Numbers of the listed patterns, ascending: the used ones, those placed in the playlist, and the playlist's clip
+/// Numbers of the listed patterns in Clip Picker order: the used ones, those placed in the playlist, and the playlist's clip
 /// source (a new pattern, empty until notes are added).
 pub fn listed(s: &State) -> Vec<u16> {
     let mut v: Vec<u16> = s.project.patterns.iter().filter(|p| used(p)).map(|p| p.number).collect();
@@ -145,9 +152,17 @@ pub fn listed(s: &State) -> Vec<u16> {
     if let Some(ClipSource::Pattern(n)) = s.playlist.source {
         v.push(n);
     }
+    v.push(s.pattern.max(1));
     v.sort_unstable();
     v.dedup();
-    v
+    if s.project.clip_picker_order.is_empty() { return v; }
+    let mut remaining: std::collections::HashSet<_> = v.iter().copied().collect();
+    let mut order: Vec<_> = s.project.clip_picker_order.iter().filter_map(|&source| match source {
+        ClipSource::Pattern(number) if remaining.remove(&number) => Some(number),
+        _ => None,
+    }).collect();
+    order.extend(v.into_iter().filter(|number| remaining.contains(number)));
+    order
 }
 
 /// A new pattern's name box: accepting it lists the pattern and makes it the playlist's clip source.
@@ -173,6 +188,50 @@ pub fn first_empty(s: &State) -> u16 {
 /// Lowest unused number above `after`.
 pub fn next_empty(s: &State, after: u16) -> u16 {
     (after.saturating_add(1)..=MAX).find(|&n| !is_used(s, n)).unwrap_or(MAX)
+}
+
+/// Next genuinely vacant pattern slot, including references in inactive arrangements.
+pub(crate) fn vacant_slot(s: &State) -> Option<u16> {
+    let mut occupied = [false; MAX as usize + 1];
+    let mut occupy = |n: u16| {
+        if let Some(slot) = occupied.get_mut(usize::from(n)) {
+            *slot = true;
+        }
+    };
+    for p in &s.project.patterns {
+        if *p != (Pattern { number: p.number, ..Pattern::default() }) {
+            occupy(p.number);
+        }
+    }
+    for arrangement in &s.project.arrangements {
+        let clips = arrangement.clips.iter().chain(&arrangement.timeline.arranger_clips)
+            .chain(arrangement.tracks.iter().filter_map(|track| track.frozen.as_ref()).flatten());
+        for clip in clips {
+            if let ClipSource::Pattern(number) = clip.source {
+                occupy(number);
+            }
+        }
+    }
+    for &(_, _, _, number) in &s.project.instrument_lanes {
+        occupy(number);
+    }
+    for source in &s.project.clip_picker_order {
+        if let ClipSource::Pattern(number) = *source {
+            occupy(number);
+        }
+    }
+    let current = s.pattern.clamp(1, MAX);
+    (current + 1..=MAX).chain(1..current).find(|&n| !occupied[usize::from(n)])
+}
+
+pub(crate) fn create_at(s: &mut State, number: u16, name: String) {
+    let snap = crate::history::Snap::pattern_slot(s, number);
+    crate::history::record(s, "New pattern", snap);
+    // Keep an explicitly created, empty pattern in the selector and saved project.
+    pat_mut(s, number).name = Some(name);
+    s.piano.clip_session = None;
+    select(s, number);
+    s.piano.clear_selection();
 }
 
 /// The pattern `n`, added when the project has none with that number.
@@ -215,18 +274,7 @@ pub(crate) fn renumber(s: &mut State, map: impl Fn(u16) -> Option<u16>) {
     s.playlist.picker_ui.selected.clear();
     s.playlist.picker_ui.stop_previews();
     for a in s.session.project.arrangements.iter_mut() {
-        for clips in std::iter::once(&mut a.clips).chain(a.tracks.iter_mut().filter_map(|t|t.frozen.as_mut())) {
-        clips.retain_mut(|c| match c.source {
-            ClipSource::Pattern(n) => match map(n) {
-                Some(m) => {
-                    c.source = ClipSource::Pattern(m);
-                    true
-                }
-                None => false,
-            },
-            _ => true,
-        });
-        }
+        remap_pattern_clips(a, &map);
     }
     // The playlist's Draw source and its clip brush follow their pattern; a pattern that goes takes them.
     let follow = |c: ClipSource| match c {
@@ -241,6 +289,23 @@ pub(crate) fn renumber(s: &mut State, map: impl Fn(u16) -> Option<u16>) {
     s.piano.dirty = true;
 }
 
+fn remap_pattern_clips(arrangement: &mut os_model::Arrangement, map: &impl Fn(u16) -> Option<u16>) {
+    for compound in &mut arrangement.timeline.compounds {
+        compound.clips.retain_mut(|(_, clip)| match clip.source {
+            ClipSource::Pattern(n) => map(n).map(|new| clip.source = ClipSource::Pattern(new)).is_some(),
+            ClipSource::Channel(_) => true,
+        });
+    }
+    for clips in std::iter::once(&mut arrangement.clips)
+        .chain(arrangement.tracks.iter_mut().filter_map(|track| track.frozen.as_mut()))
+    {
+        clips.retain_mut(|clip| match clip.source {
+            ClipSource::Pattern(n) => map(n).map(|new| clip.source = ClipSource::Pattern(new)).is_some(),
+            ClipSource::Channel(_) => true,
+        });
+    }
+}
+
 /// "<name> #k" with the lowest free k >= 2 (§3 Clone).
 pub fn clone_name(s: &State, n: u16) -> String {
     let name = name_of(s, n);
@@ -250,11 +315,6 @@ pub fn clone_name(s: &State, n: u16) -> String {
     };
     let taken = |cand: &str| s.project.patterns.iter().any(|p| p.name.as_deref() == Some(cand));
     (2..).map(|k| format!("{base} #{k}")).find(|c| !taken(c)).expect("unbounded")
-}
-
-/// Swap patterns `a` and `b`.
-fn swap(s: &mut State, a: u16, b: u16) {
-    renumber(s, |n| Some(if n == a { b } else if n == b { a } else { n }));
 }
 
 /// Transpose every note of pattern `n` by `semis`.
@@ -293,7 +353,7 @@ pub(crate) fn random_color(seed: u64) -> Rgb {
 
 /// Open the name box for pattern `n` at `at`.
 pub fn open_name_box(s: &mut State, target: BoxTarget, at: (f32, f32)) {
-    let at = if matches!(target, BoxTarget::AudioClip(_) | BoxTarget::MixerTrack(_)) {
+    let at = if matches!(target, BoxTarget::AudioClip(_) | BoxTarget::MixerTrack(_) | BoxTarget::PlaylistTrack(_)) {
         (at.0.clamp(0., (s.screen.0 - BOX_W).max(0.)),
          at.1.clamp(0., (s.screen.1 - BOX_H).max(0.)))
     } else {
@@ -302,11 +362,20 @@ pub fn open_name_box(s: &mut State, target: BoxTarget, at: (f32, f32)) {
     let text = match target {
         BoxTarget::Name(n) => name_of(s, n),
         BoxTarget::MixerTrack(n) => crate::mixer::name(s, n),
+        BoxTarget::PlaylistTrack(n) => crate::playlist::track_name_for_edit(s, n),
         BoxTarget::AudioClip(i) => crate::playlist::clips(s).get(i).map_or_else(String::new, |c| crate::playlist::clip_name(s, c).into_owned()),
+        BoxTarget::PianoPartColor(row) => crate::rack::channel_name(s, row),
         BoxTarget::Transpose(_) => String::new(),
         BoxTarget::Rack(b) => crate::rack::box_text(s, b),
     };
-    s.pat_ui.name_box = Some(NameBox { target, editor: { let mut f = crate::dialog::Field::default(); f.set(&text); f.select_all(); f }, text, fresh: true, at, suggestions: false, palette: false, custom: None, created: false });
+    s.pat_ui.name_box = Some(NameBox { target, editor: crate::dialog::Field::selected(&text), text, fresh: true, at, suggestions: false, palette: false, custom: None, hex: Default::default(), created: false, color: None, live_color: matches!(target, BoxTarget::AudioClip(_)), color_cycle: 0 });
+}
+
+pub(crate) fn open_piano_part_color(s: &mut State, row: usize, at: (f32, f32), color: os_ui::Color) {
+    open_name_box(s, BoxTarget::PianoPartColor(row), at);
+    if let Some(editor) = &mut s.pat_ui.name_box {
+        editor.custom = Some((0, crate::theme_adjust::hsv(color)));
+    }
 }
 
 /// Where a box opened from a menu / key goes: the mouse over its colour tab (§4).
@@ -320,6 +389,12 @@ pub fn select(s: &mut State, n: u16) {
     s.piano.dirty |= s.pattern != n;
     s.pattern = n;
     s.playlist.source = Some(ClipSource::Pattern(n));
+    s.playlist.placement_template = None;
+}
+
+pub(crate) fn step(s: &mut State, delta: i32) {
+    let pattern = (i32::from(s.pattern.max(1)) + delta).clamp(1, i32::from(MAX)) as u16;
+    select(s, pattern);
 }
 
 /// Box position for "+" (§4).
@@ -380,7 +455,7 @@ fn run_now(s: &mut State, cmd: Cmd, at: (f32, f32)) -> Option<String> {
         Cmd::ChangeColor => {
             open_name_box(s, BoxTarget::Name(cur), at);
             if let Some(b) = s.pat_ui.name_box.as_mut() {
-                b.palette = true;
+                b.palette = true; b.live_color = true;
             }
         }
         Cmd::RandomColor => {
@@ -391,7 +466,11 @@ fn run_now(s: &mut State, cmd: Cmd, at: (f32, f32)) -> Option<String> {
             } else { vec![cur] };
             let snaps=targets.iter().map(|&n|crate::history::Snap::source_color(s,ClipSource::Pattern(n))).collect();
             crate::history::record(s,"Random pattern colors",crate::history::Snap::Several(snaps));
-            for n in targets { pat_mut(s, n).color = Some(random_color(seed ^ u64::from(n))); }
+            for n in targets {
+                let color = random_color(seed ^ u64::from(n));
+                pat_mut(s, n).color = Some(color);
+                crate::rename::remember_color(color);
+            }
             s.piano.dirty = true;
         }
         Cmd::Transpose => open_name_box(s, BoxTarget::Transpose(cur), at),
@@ -414,15 +493,19 @@ fn run_now(s: &mut State, cmd: Cmd, at: (f32, f32)) -> Option<String> {
         // Its Manage messages entry off: as if Ok was pressed.
         Cmd::Delete if !crate::messages::on(&crate::messages::DELETE_PATTERN) => delete_pattern(s),
         Cmd::Delete => open_confirm(s),
-        Cmd::MoveUp if cur > 1 => {
-            swap(s, cur, cur - 1);
-            s.pattern = cur - 1;
+        Cmd::MoveUp | Cmd::MoveDown => {
+            let mut numbers = listed(s);
+            if let Some(i) = numbers.iter().position(|&n| n == cur) {
+                let neighbor = if cmd == Cmd::MoveUp { i.checked_sub(1) } else { (i + 1 < numbers.len()).then_some(i + 1) };
+                if let Some(j) = neighbor {
+                    numbers.swap(i, j);
+                    let previous = crate::history::Snap::ClipPickerOrder(s.project.clip_picker_order.clone());
+                    crate::history::record(s, "Reorder patterns", previous);
+                    s.project.clip_picker_order.retain(|source| !matches!(source, ClipSource::Pattern(_)));
+                    s.project.clip_picker_order.extend(numbers.into_iter().map(ClipSource::Pattern));
+                }
+            }
         }
-        Cmd::MoveDown if cur < MAX => {
-            swap(s, cur, cur + 1);
-            s.pattern = cur + 1;
-        }
-        Cmd::MoveUp | Cmd::MoveDown => {}
         Cmd::SplitByChannel => split_by_channel(s),
         // Dialogs, the browser and the renders: `App::pattern_cmd` runs them.
         Cmd::TimeSignature | Cmd::OpenInBrowser | Cmd::QuickRender | Cmd::RenderReplace | Cmd::RenderAsClip => {}
@@ -452,6 +535,7 @@ fn confirming(s: &State) -> &'static crate::messages::Message {
 /// with the original's colour, markers and other settings but only that channel's notes. Every playlist clip of the
 /// original gets one clip per new pattern at the same place, under it. No notes: nothing happens. One undo step.
 pub const SPLIT_VISIBILITY: &str = "visible_split-by-channel";
+pub const LINK_GROUPED_SPLITS: &str = "visible_link-grouped-split-instruments";
 
 pub fn split_by_channel(s: &mut State) {
     let _ = split(s, None);
@@ -465,8 +549,14 @@ pub fn confirm_split(app: &mut crate::app::App) -> Option<String> {
         .filter(|ch| p.notes.iter().any(|n| n.channel == ch.index)).take(2).count());
     if count == 2 && s.project.arrangements.iter().any(|a| a.clips.iter().any(|c| c.source == ClipSource::Pattern(cur))) {
         use crate::dialog::{Answer, Kind, Msg, Then};
+        let grouped = if crate::workspace_visibility::shown(LINK_GROUPED_SPLITS) {
+            "Group below first links the new lanes to their instruments. It also links the original lane when its clips and routing allow it."
+        } else {
+            "Group below first groups the new lanes under the original Playlist lane."
+        };
         app.show_msg(Msg::new(Kind::Question, "Split by channel", vec![
-            ("Create an instrument track for each pattern, or group the new tracks below the first pattern.".into(), false)
+            ("Instrument tracks creates separate linked lanes.".into(), false),
+            (grouped.into(), false),
         ], &[Answer::Yes, Answer::No, Answer::Cancel], Then::SplitPattern(cur))
             .labelled(&["Instrument tracks", "Group below first", "Cancel"]));
         None
@@ -538,6 +628,9 @@ pub fn split(s: &mut State, group: Option<bool>) -> Option<String> {
         *pat_mut(s, cur + j) = Pattern { number: cur + j, name: Some(name.clone()), notes, controls: Vec::new(), ..orig.clone() };
     }
     if let Some(grouped) = group {
+        use os_model::PlaylistTrackMode;
+
+        let link_grouped = grouped && crate::workspace_visibility::shown(LINK_GROUPED_SPLITS);
         let part_tracks = chans.iter().map(|(id, name)| {
             let channel = s.project.channel(*id).unwrap();
             (*id, name.clone(), channel.mixer_track, channel.color)
@@ -577,6 +670,14 @@ pub fn split(s: &mut State, group: Option<bool>) -> Option<String> {
                 let pj = &mut *s.session.project;
                 let arr = pj.arrangements.iter_mut().find(|a| a.number == number).unwrap();
                 let original = arr.clips.iter().filter(|clip| clip.track == row && clip.source == ClipSource::Pattern(cur)).cloned().collect::<Vec<_>>();
+                let source_lane = &arr.tracks[usize::from(row)];
+                let link_original = link_grouped
+                    && matches!(source_lane.mode, PlaylistTrackMode::Legacy | PlaylistTrackMode::Instrument)
+                    && source_lane.attached_mixer.is_none_or(|insert| insert == part_tracks[0].2)
+                    && arr.clips.iter().filter(|clip| clip.track == row).count() == original.len()
+                    && s.project.instrument_lanes.iter().all(|&(channel, a, lane, _)| {
+                        a != number || lane != row || channel == *first
+                    });
                 for (i, (id, name, track, color)) in part_tracks.iter().enumerate() {
                     let part = i as u16;
                     let lane = row + part;
@@ -585,8 +686,9 @@ pub fn split(s: &mut State, group: Option<bool>) -> Option<String> {
                     if part != 0 || track_info.color.is_none() { track_info.color = *color; }
                     if grouped {
                         track_info.grouped = part != 0;
-                    } else {
-                        track_info.mode = os_model::PlaylistTrackMode::Instrument;
+                    }
+                    if !grouped || (link_grouped && (part != 0 || link_original)) {
+                        track_info.mode = PlaylistTrackMode::Instrument;
                         track_info.attached_mixer = Some(*track);
                         pj.instrument_lanes.retain(|x| x.1 != number || x.2 != lane);
                         pj.instrument_lanes.push((*id, number, lane, cur + part));
@@ -609,7 +711,7 @@ pub fn split(s: &mut State, group: Option<bool>) -> Option<String> {
         let mut clips = Vec::with_capacity(a.clips.len());
         for c in std::mem::take(&mut a.clips) {
             if c.source == ClipSource::Pattern(cur) {
-                clips.extend((1..=k).map(|j| os_model::Clip { source: ClipSource::Pattern(cur + j), name: c.name.clone(), ..c }));
+                clips.extend((1..=k).map(|j| os_model::Clip { source: ClipSource::Pattern(cur + j), ..c.clone() }));
             }
             clips.push(c);
         }
@@ -654,6 +756,25 @@ fn delete_pattern(s: &mut State) {
     renumber(s, |n| if n == cur { None } else if n > cur { Some(n - 1) } else { Some(n) });
 }
 
+/// Delete selected picker patterns in one pass, including placements in other arrangements.
+pub(crate) fn delete_picker_patterns(s: &mut State, sorted: &[u16]) {
+    use crate::history::Snap;
+
+    let undo = Snap::Several(vec![
+        Snap::Patterns { patterns: s.project.patterns.clone(), current: s.pattern },
+        Snap::PatternArrangements(s.project.arrangements.clone()),
+        Snap::ClipPickerOrder(s.project.clip_picker_order.clone()),
+    ]);
+    crate::history::record(s, "Delete selected patterns", undo);
+    let map = |n| sorted.binary_search(&n).err().map(|before| n - before as u16);
+    let active = s.project.arrangement().map(|a| a.number);
+    renumber(s, map);
+    for arrangement in s.project.arrangements.iter_mut().filter(|a| Some(a.number) != active) {
+        remap_pattern_clips(arrangement, &map);
+    }
+    s.pattern = (s.pattern - sorted.partition_point(|&n| n < s.pattern) as u16).max(1);
+}
+
 /// Accept the name box.
 pub fn accept(s: &mut State) {
     let Some(b) = s.pat_ui.name_box.as_ref() else { return };
@@ -673,12 +794,30 @@ pub fn accept(s: &mut State) {
 
 fn accept_now(s: &mut State) {
     let Some(b) = s.pat_ui.name_box.take() else { return };
+    if !crate::rename::editable(s, b.target) { return; }
+    if b.color.is_some() && !crate::rename::colors_editable(s, b.target) {
+        s.message = Some("Unlock the selected tracks before applying a group color".into());
+        return;
+    }
+    let sequence = s.history.begin_sequence();
+    if let BoxTarget::Name(n) = b.target
+        && b.color.is_some() && s.project.pattern(n).is_none() && b.text.trim() == format!("Pattern {n}")
+    {
+        crate::history::record(s, "Create colored pattern", crate::history::Snap::pattern_slot(s, n));
+    }
     match b.target {
         BoxTarget::AudioClip(i) => crate::playlist::set_audio_clip_name(s, i, &b.text),
         BoxTarget::MixerTrack(n) => crate::mixer::rename_track(s, n, &b.text),
+        BoxTarget::PlaylistTrack(n) => crate::playlist::rename_track(s, n, &b.text),
         BoxTarget::Name(n) => {
             let text = b.text.trim().to_string();
             let name = (!text.is_empty() && text != format!("Pattern {n}")).then_some(text.clone());
+            if s.project.pattern(n).and_then(|p| p.name.as_ref()) != name.as_ref() {
+                let before = if s.project.pattern(n).is_some() {
+                    crate::history::Snap::SourceName(ClipSource::Pattern(n), s.project.pattern(n).and_then(|p| p.name.clone()))
+                } else { crate::history::Snap::pattern_slot(s, n) };
+                crate::history::record(s, "Rename pattern", before);
+            }
             if name.is_some() || s.project.pattern(n).is_some() {
                 pat_mut(s, n).name = name;
             }
@@ -692,6 +831,7 @@ fn accept_now(s: &mut State) {
             }
             s.piano.dirty = true;
         }
+        BoxTarget::PianoPartColor(_) => {}
         BoxTarget::Transpose(n) => {
             if let Ok(v) = b.text.trim().trim_start_matches('+').parse::<i32>() {
                 transpose(s, n, v);
@@ -702,6 +842,18 @@ fn accept_now(s: &mut State) {
             s.piano.dirty = true;
         }
     }
+    if let Some(color) = b.color {
+        apply_target_color(s, b.target, color);
+    }
+    let label = if b.color.is_some() { "Rename and color" } else { match b.target {
+        BoxTarget::MixerTrack(_) => "Rename mixer track",
+        BoxTarget::PlaylistTrack(_) => "Rename Playlist track",
+        BoxTarget::Name(_) => "Rename pattern",
+        BoxTarget::Rack(crate::rack::RBox::Channel(_)) => "Rename channel",
+        BoxTarget::AudioClip(_) => "Rename audio clip",
+        _ => "Rename",
+    }};
+    s.history.end_sequence_named(sequence, label);
 }
 
 /// A suggestion picked: rename and close at once (§4).
@@ -716,16 +868,7 @@ pub fn suggest(s: &mut State, col: usize, row: usize) {
 pub const CUSTOM_SWATCHES: usize = 6;
 
 pub fn custom_swatch(i: usize) -> Option<u32> {
-    crate::prefs::text(&format!("clip_custom_swatch_{i}")).and_then(|v| hex_color(&v))
-}
-
-fn hex_color(text: &str) -> Option<u32> {
-    let text = text.strip_prefix('#').unwrap_or(text);
-    if text.len() == 6 && text.bytes().all(|b| b.is_ascii_hexdigit()) {
-        u32::from_str_radix(text, 16).ok()
-    } else {
-        None
-    }
+    crate::prefs::text(&format!("clip_custom_swatch_{i}")).and_then(|v| crate::theme_adjust::parse_hex(&v))
 }
 
 pub fn set_color(s: &mut State, i: usize) {
@@ -743,12 +886,25 @@ fn set_color_now(s: &mut State, i: usize) {
 }
 
 fn apply_swatch(s: &mut State, c: u32) {
-    let target = s.pat_ui.name_box.as_ref().map(|b| b.target);
-    let color = Some(Rgb::new((c >> 16) as u8, (c >> 8) as u8, c as u8));
-    if matches!(target, Some(BoxTarget::AudioClip(_) | BoxTarget::MixerTrack(_))) {
+    let Some(b) = s.pat_ui.name_box.as_mut() else { return };
+    let target = b.target;
+    let color = Rgb::new((c >> 16) as u8, (c >> 8) as u8, c as u8);
+    b.palette = false;
+    b.custom = None;
+    b.hex.cancel();
+    if !b.live_color { b.color = Some(color); return; }
+    apply_target_color(s, target, color);
+}
+
+fn apply_target_color(s: &mut State, target: BoxTarget, c: Rgb) {
+    let target = Some(target);
+    let color = Some(c);
+    crate::rename::remember_color(c);
+    if matches!(target, Some(BoxTarget::AudioClip(_) | BoxTarget::MixerTrack(_) | BoxTarget::PlaylistTrack(_))) {
         match target {
             Some(BoxTarget::AudioClip(i)) => crate::playlist::set_audio_clip_color(s, i, color),
             Some(BoxTarget::MixerTrack(n)) => crate::mixer::set_track_color(s, n, color),
+            Some(BoxTarget::PlaylistTrack(n)) => crate::playlist::set_track_color(s, n, color),
             _ => unreachable!(),
         }
         if let Some(b) = &mut s.pat_ui.name_box {
@@ -809,24 +965,57 @@ fn edit_swatch(s: &mut State, i: usize) {
     if let Some(b) = &mut s.pat_ui.name_box {
         let color = custom_swatch(i).map(os_ui::Color::rgb).unwrap_or(os_ui::Color::rgb(0xffffff));
         b.custom = Some((i, crate::theme_adjust::hsv(color)));
+        b.hex.cancel();
     }
 }
 
 fn save_swatch(s: &mut State, clear: bool) {
     let Some(b) = &mut s.pat_ui.name_box else { return };
-    let Some((i, hsv)) = b.custom else { return };
+    let Some((i, hsv)) = &mut b.custom else { return };
+    if let BoxTarget::PianoPartColor(row) = b.target {
+        if clear || !b.hex.apply(hsv) { return; }
+        let color = crate::theme_adjust::from_hsv(*hsv);
+        s.pat_ui.name_box = None;
+        crate::piano_tools::set_part_color(s, row, Some(Rgb::new(color.r, color.g, color.b)));
+        return;
+    }
     if clear {
         crate::prefs::set_text(&format!("clip_custom_swatch_{i}"), "");
+        b.hex.cancel();
     } else {
-        let c = crate::theme_adjust::from_hsv(hsv);
+        if !b.hex.apply(hsv) {
+            return;
+        }
+        let c = crate::theme_adjust::from_hsv(*hsv);
         let color = (u32::from(c.r) << 16) | (u32::from(c.g) << 8) | u32::from(c.b);
         crate::prefs::set_text(&format!("clip_custom_swatch_{i}"), &format!("{color:06X}"));
-        if matches!(b.target, BoxTarget::MixerTrack(_)) {
+        if matches!(b.target, BoxTarget::MixerTrack(_) | BoxTarget::PlaylistTrack(_)) {
             apply_swatch(s, color);
             return;
         }
     }
     b.custom = None;
+}
+
+fn cancel_swatch(s: &mut State) {
+    if let Some(editor) = &mut s.pat_ui.name_box {
+        if matches!(editor.target, BoxTarget::PianoPartColor(_)) {
+            s.pat_ui.name_box = None;
+        } else {
+            editor.custom = None;
+        }
+    }
+}
+
+pub(crate) fn swatch_hex_key(s: &mut State, key: &winit::keyboard::Key, ctrl: bool, alt: bool, shift: bool) -> bool {
+    use winit::keyboard::{Key, NamedKey};
+    let Some(box_ui) = s.pat_ui.name_box.as_mut().filter(|b| b.custom.is_some() && b.hex.draft.is_some()) else { return false };
+    match key {
+        Key::Named(NamedKey::Enter) => save_swatch(s, false),
+        Key::Named(NamedKey::Escape | NamedKey::Tab) => box_ui.hex.cancel(),
+        _ => box_ui.hex.key(key, ctrl, alt, shift),
+    }
+    true
 }
 
 /// A click in the name box / its popups / the confirmation.
@@ -857,9 +1046,7 @@ pub fn hit(s: &mut State, h: Hit) {
         Hit::EditSwatch(i) => edit_swatch(s, i),
         Hit::SaveSwatch => save_swatch(s, false),
         Hit::ClearSwatch => save_swatch(s, true),
-        Hit::CancelSwatch => {
-            if let Some(b) = &mut s.pat_ui.name_box { b.custom = None; }
-        }
+        Hit::CancelSwatch => cancel_swatch(s),
         Hit::ConfirmOk => delete_current(s),
         Hit::ConfirmCancel => cancel_confirm(s),
         Hit::ConfirmRemember => s.pat_ui.remember = !s.pat_ui.remember,
@@ -868,8 +1055,8 @@ pub fn hit(s: &mut State, h: Hit) {
 }
 
 /// Typing into the name box. Returns whether the key was taken.
-pub fn key(s: &mut State, key: &winit::keyboard::Key, ctrl: bool) -> bool { key_mod(s,key,ctrl,false) }
-pub fn key_mod(s: &mut State, key: &winit::keyboard::Key, ctrl: bool, shift: bool) -> bool {
+pub fn key(s: &mut State, key: &winit::keyboard::Key, ctrl: bool) -> bool { key_mod(s,key,ctrl,false,false) }
+pub fn key_mod(s: &mut State, key: &winit::keyboard::Key, ctrl: bool, alt: bool, shift: bool) -> bool {
     use winit::keyboard::{Key, NamedKey};
     if s.pat_ui.confirm {
         match key {
@@ -880,10 +1067,14 @@ pub fn key_mod(s: &mut State, key: &winit::keyboard::Key, ctrl: bool, shift: boo
         return true;
     }
     let Some(b) = s.pat_ui.name_box.as_mut() else { return false };
+    if *key == Key::Named(NamedKey::F2) && !ctrl && !alt && !shift {
+        crate::rename::cycle_color(s);
+        return true;
+    }
     if b.custom.is_some() {
         match key {
             Key::Named(NamedKey::Enter) => save_swatch(s, false),
-            Key::Named(NamedKey::Escape) => b.custom = None,
+            Key::Named(NamedKey::Escape) => cancel_swatch(s),
             _ => {}
         }
         return true;
@@ -1019,9 +1210,11 @@ mod tests {
         delete_current(s);
         assert_eq!(name_of(s, 2), "Kick #3");
         assert_eq!(clip_pats(s), vec![1, 4]);
-        // Move down swaps with the next number.
+        // Moving the list entry preserves stable pattern identities and placement.
         run(s, Cmd::MoveDown, (0.0, 0.0));
-        assert_eq!((s.pattern, name_of(s, 3), name_of(s, 2)), (3, "Kick #3".into(), "Kick #2".into()));
+        assert_eq!((s.pattern, name_of(s, 2), name_of(s, 3)), (2, "Kick #3".into(), "Kick #2".into()));
+        assert_eq!(listed(s), vec![1, 3, 2, 4, 6]);
+        assert_eq!(clip_pats(s), vec![1, 4]);
         // Deleting a pattern removes its clips.
         s.pattern = 1;
         delete_current(s);
@@ -1100,14 +1293,20 @@ mod split_workflow_tests {
 
     #[test]
     fn arranged_split_workflows_preserve_placements_lanes_and_undo() {
-        for grouped in [false, true] {
+        for (grouped, auto_link, mixed_source) in [
+            (false, true, false), (true, true, false), (true, true, true), (true, false, false),
+        ] {
+            crate::settings_file::set_flag(LINK_GROUPED_SPLITS, auto_link);
             let mut app = App::new(None);
             app.state.session.project = crate::locked::Locked::new(crate::app::test_project());
             app.state.pattern = 1;
             pat_mut(&mut app.state, 1).notes = vec![Note::step(0, 0), Note::step(1, 24)];
             let mut source = Clip::new(384, 192, 2, ClipSource::Pattern(1));
             source.window = Some((24.0, 216.0));
-            let original = vec![source.clone(), Clip::new(768, 192, 3, ClipSource::Pattern(2))];
+            let mut original = vec![source.clone(), Clip::new(768, 192, 3, ClipSource::Pattern(2))];
+            if mixed_source {
+                original.push(Clip::new(960, 192, 2, ClipSource::Pattern(2)));
+            }
             pl::arr_mut(&mut app.state).clips = original.clone();
             let mut alternate = pl::arr_mut(&mut app.state).clone();
             alternate.number = 2;
@@ -1121,14 +1320,33 @@ mod split_workflow_tests {
                 assert_eq!(arrangement.clips[2].track, 4);
                 assert_eq!(arrangement.clips[2].source, ClipSource::Pattern(3));
                 assert_eq!(arrangement.tracks[3].grouped, grouped);
-                if !grouped {
-                    assert_eq!(arrangement.tracks[3].mode, PlaylistTrackMode::Instrument);
-                    assert!(app.state.project.instrument_lanes.iter().any(|v| *v == (1, arrangement.number, 3, 2)));
-                }
+                let links = &app.state.project.instrument_lanes;
+                let link_children = !grouped || auto_link;
+                let link_parent = !grouped || (auto_link && !mixed_source);
+                assert_eq!(arrangement.tracks[3].mode == PlaylistTrackMode::Instrument, link_children);
+                assert_eq!(links.contains(&(1, arrangement.number, 3, 2)), link_children);
+                assert_eq!(arrangement.tracks[2].mode == PlaylistTrackMode::Instrument, link_parent);
+                assert_eq!(links.contains(&(0, arrangement.number, 2, 1)), link_parent);
             }
+            let split_arrangements = app.state.project.arrangements.clone();
+            let split_links = app.state.project.instrument_lanes.clone();
             pl::run(&mut app, pl::Cmd::Undo);
             assert!(app.state.project.arrangements.iter().all(|a| a.clips == original));
             assert_eq!(app.state.project.pattern(1).unwrap().notes.len(), 2);
+            assert!(app.state.project.instrument_lanes.is_empty());
+            crate::history::redo(&mut app.state);
+            assert_eq!(app.state.project.arrangements, split_arrangements);
+            assert_eq!(app.state.project.instrument_lanes, split_links);
+            if grouped && auto_link {
+                let dir = tempfile::tempdir().unwrap();
+                let path = dir.path().join("Linked split.mls");
+                app.save_to(path.clone());
+                let reopened = App::new(Some(path));
+                assert_eq!(reopened.state.project.instrument_lanes, split_links);
+                assert!(reopened.state.project.arrangements.iter().all(|a| {
+                    a.tracks[3].grouped && a.tracks[3].mode == PlaylistTrackMode::Instrument
+                }));
+            }
         }
     }
 }

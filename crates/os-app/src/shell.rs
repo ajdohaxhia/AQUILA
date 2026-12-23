@@ -5,7 +5,540 @@
 
 //! Native windows, input, and application startup.
 
+<<<<<<< HEAD:crates/os-app/src/shell.rs
 use crate::*;
+||||||| 1e1823b5:crates/os-app/src/main.rs
+// Plugin windows exist on Windows, Linux and macOS (`plugin_window`): elsewhere what only they reach (the Misc tab, the
+// window and preset menus, their requests) is built but unused. Those builds still report real dead code.
+#![cfg_attr(not(plugin_windows), allow(dead_code))]
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
+
+#[cfg(feature = "rt-audit")]
+#[global_allocator]
+static AUDIO_AUDIT_ALLOCATOR: os_dsp::rt_audit::Allocator = os_dsp::rt_audit::Allocator;
+mod app;
+#[cfg(test)]
+mod audio_test_plugin;
+mod collaboration;
+mod marker_profiles;
+mod instrument_stack;
+mod clip_effects;
+mod ml_patch;
+mod ara;
+mod ai_control;
+mod voice_assistant;
+mod studio_helper;
+mod visualizer;
+mod visualizer_video;
+mod visual_scenes;
+mod notation;
+mod helper_install;
+mod voice_runtime;
+mod voice_plan;
+mod ai_commands;
+mod updates;
+mod donate;
+mod audio_cfg;
+mod auto_close;
+mod autoscroll;
+mod backup;
+mod safe_save;
+mod job_scratch;
+#[cfg(test)] mod audit_fixes;
+#[cfg(test)]
+mod audio_bench;
+#[cfg(test)]
+mod open_bench;
+mod browser;
+#[cfg(any(windows, target_os = "macos"))]
+mod sample_drag;
+mod browser_files;
+mod browser_preview;
+mod plugin_downloads;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod legacy_vst;
+mod plugin_picker;
+mod plugin_artwork;
+mod plugin_previews;
+mod starter_pack;
+mod feedback;
+mod change_log;
+mod help;
+mod cable;
+mod capture;
+mod input_monitor;
+mod detached;
+mod edited_sample;
+mod one_click;
+mod score_log;
+mod clip_colors;
+mod clock;
+mod cpu;
+mod data_folder;
+mod device;
+mod dialog;
+mod filedlg;
+mod enable_groups;
+mod export;
+mod export_form;
+mod factory_folder;
+mod high_visibility;
+mod history;
+mod plugin_state_undo;
+mod hold;
+mod keep_on_disk;
+mod icons;
+mod init;
+mod knobs;
+mod layout;
+mod workspace_layout;
+mod loading;
+mod missing;
+mod import_report;
+mod drop_preview;
+mod playlist_motion;
+mod zipped;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+mod menu_bar;
+mod messages;
+mod meters;
+mod metronome;
+mod controller;
+mod midi_cfg;
+mod midi_file;
+mod midi_in;
+mod mpe;
+mod midi_out;
+mod midi_play;
+mod mixer;
+mod mix_assistant;
+mod attached_mixer;
+mod playlist_tracks;
+mod playlist_links;
+mod rack_mixer;
+mod strip_layout;
+#[cfg(any(windows,target_os="macos"))] mod strip_geometry;
+#[cfg(windows)] mod strip_editor;
+#[cfg(target_os="macos")] #[path="strip_editor_mac.rs"] mod strip_editor;
+mod mini_eq;
+mod mixer_recording;
+mod recording_pickup;
+mod smart_recording;
+mod automation_feedback;
+mod recording_merge;
+mod comping;
+mod osc3;
+mod citrus;
+mod monitor;
+mod params;
+mod piano;
+mod piano_note_mode;
+mod piano_note_properties;
+mod piano_snap;
+mod piano_split;
+mod piano_tools;
+mod rack;
+mod rack_controls;
+mod rack_drag;
+mod remote;
+mod peak_link;
+mod render;
+mod pattern_render;
+mod track_render;
+mod quick_sidechain;
+mod headphones;
+#[cfg(feature = "master-assistant")]
+mod master_assistant;
+#[cfg(not(feature = "master-assistant"))]
+#[path = "master_assistant_disabled.rs"]
+mod master_assistant;
+mod route_picker;
+mod patterns;
+mod perf;
+mod playlist;
+mod scoring;
+mod loop_fit;
+mod stem_separation;
+mod playlist_controls;
+mod playlist_tools;
+mod clip_picker;
+mod plugin_db;
+mod plugin_manager;
+mod plugin_menu;
+mod plugin_popup;
+mod plugin_rebuild;
+mod plugin_scan;
+#[cfg(plugin_windows)]
+mod plugin_window;
+mod plugins;
+mod ppi;
+mod prefs;
+mod preview_track;
+mod project_files;
+mod project_forms;
+mod project_info;
+mod project_picker;
+mod project_plugins;
+mod presets;
+mod misc;
+mod misc_page;
+mod typing_layout;
+mod sample_route;
+mod clip_normalize;
+mod clip_cleanup;
+mod strip_silence;
+mod note_names;
+mod save_form;
+mod scroll_speed;
+mod search_folders;
+mod settings_file;
+mod workspace_visibility;
+mod vintage;
+mod vintage_cursors;
+mod vintage_rack_art;
+mod vintage_skin;
+mod menu_layout;
+mod input_bindings;
+mod shortcuts;
+mod warp;
+mod vocal_align;
+mod vocal;
+mod audio_edits;
+mod smooth;
+mod elastic_scroll;
+mod snap;
+mod song_pos;
+mod toolbar;
+mod splash;
+mod startup_sound;
+mod stall;
+mod step_edit;
+mod strum;
+mod flam;
+mod flip;
+mod levels;
+use os_model::chords;
+mod harmony;
+mod claw;
+mod limit;
+mod lfo;
+mod quantize;
+mod randomize;
+mod chop;
+mod piano_dlg;
+mod arpeggiate;
+mod tapper;
+mod touch;
+mod record;
+mod record_light;
+mod record_lead;
+mod recent;
+mod theme_adjust;
+mod advanced_theme;
+mod mixer_skin;
+mod theme_identity;
+mod theme_library;
+mod templates;
+mod timesig;
+mod transport;
+mod typein;
+mod views;
+mod wallpaper;
+mod waves;
+mod win_clamp;
+#[cfg(windows)]
+mod file_assoc;
+#[cfg(target_os = "linux")]
+mod linux_launcher;
+=======
+// Plugin windows exist on Windows, Linux and macOS (`plugin_window`): elsewhere what only they reach (the Misc tab, the
+// window and preset menus, their requests) is built but unused. Those builds still report real dead code.
+#![cfg_attr(not(plugin_windows), allow(dead_code))]
+#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
+
+#[cfg(feature = "rt-audit")]
+#[global_allocator]
+static AUDIO_AUDIT_ALLOCATOR: os_dsp::rt_audit::Allocator = os_dsp::rt_audit::Allocator;
+mod app;
+mod channel_icons;
+mod plugin_modulation;
+#[cfg(test)]
+mod audio_test_plugin;
+mod collaboration;
+mod marker_profiles;
+mod instrument_stack;
+mod clip_effects;
+mod ml_patch;
+mod arcade;
+mod ara;
+mod foreign;
+mod signal_tools;
+mod hard_clip;
+mod phase_alignment;
+mod ai_control;
+mod voice_assistant;
+mod studio_helper;
+mod visualizer;
+mod visualizer_video;
+mod visual_scenes;
+mod notation;
+mod helper_install;
+mod voice_runtime;
+mod voice_plan;
+mod ai_commands;
+mod updates;
+mod usage;
+mod donate;
+mod audio_cfg;
+mod auto_close;
+mod autoscroll;
+mod backup;
+mod safe_save;
+mod job_scratch;
+#[cfg(test)] mod audit_fixes;
+#[cfg(test)]
+mod audio_bench;
+#[cfg(test)]
+mod open_bench;
+mod browser;
+#[cfg(any(windows, target_os = "macos"))]
+mod sample_drag;
+mod browser_files;
+mod browser_preview;
+mod plugin_downloads;
+mod shared_themes;
+#[cfg(all(windows, target_arch = "x86_64"))]
+mod legacy_vst;
+mod plugin_picker;
+mod plugin_artwork;
+mod plugin_previews;
+mod starter_pack;
+mod loop_starter;
+mod feedback;
+mod change_log;
+mod clean_preview;
+mod help;
+mod cable;
+mod capture;
+mod input_monitor;
+mod detached;
+mod edited_sample;
+mod editor_toolbar;
+mod one_click;
+mod stack_recordings;
+mod replace_recording;
+mod score_log;
+mod clip_colors;
+mod clock;
+mod cpu;
+mod data_folder;
+mod device;
+mod dialog;
+mod filedlg;
+mod enable_groups;
+mod export;
+mod export_form;
+mod factory_folder;
+mod high_visibility;
+mod history;
+mod plugin_state_undo;
+mod hold;
+mod keep_on_disk;
+mod icons;
+mod init;
+mod knobs;
+mod layout;
+mod workspace_layout;
+mod loading;
+mod missing;
+mod import_report;
+mod drop_preview;
+mod playlist_motion;
+mod timeline_range;
+mod zipped;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+mod menu_bar;
+mod messages;
+mod meters;
+mod metronome;
+mod controller;
+mod midi_cfg;
+mod midi_file;
+mod midi_in;
+mod mpe;
+mod midi_out;
+mod midi_out_instrument;
+mod hardware_synth;
+mod midi_play;
+mod mixer;
+mod mixer_alt;
+mod mixer_presets;
+mod mix_assistant;
+mod mix_prep;
+mod analog_console;
+mod arranger;
+mod attached_mixer;
+mod playlist_tracks;
+mod playlist_links;
+mod rack_mixer;
+mod strip_layout;
+#[cfg(any(windows,target_os="macos"))] mod strip_geometry;
+#[cfg(windows)] mod strip_editor;
+#[cfg(target_os="macos")] #[path="strip_editor_mac.rs"] mod strip_editor;
+mod mini_eq;
+mod mixer_recording;
+mod recording_pickup;
+mod recording_wave;
+mod smart_recording;
+mod automation_feedback;
+mod recording_merge;
+mod comping;
+mod osc3;
+mod citrus;
+mod monitor;
+mod params;
+mod piano;
+mod piano_note_mode;
+mod piano_pitch;
+mod piano_note_properties;
+mod piano_snap;
+mod piano_split;
+mod piano_tools;
+mod piano_warp;
+mod rack;
+mod rack_controls;
+mod rack_drag;
+mod rack_step_colors;
+mod remote;
+mod peak_link;
+mod render;
+mod pattern_render;
+mod track_render;
+mod quick_sidechain;
+mod headphones;
+#[cfg(feature = "master-assistant")]
+mod master_assistant;
+#[cfg(not(feature = "master-assistant"))]
+#[path = "master_assistant_disabled.rs"]
+mod master_assistant;
+mod route_picker;
+mod patterns;
+mod perf;
+mod playlist;
+mod scoring;
+mod loop_fit;
+mod stem_separation;
+mod midi_extraction;
+mod midi_extraction_setup;
+mod playlist_controls;
+mod playlist_grid;
+mod playlist_tools;
+mod clip_picker;
+mod plugin_db;
+mod plugin_manager;
+mod plugin_menu;
+mod menu_keys;
+mod mixer_drag;
+mod rename;
+mod plugin_midi;
+mod midi_routing;
+mod plugin_popup;
+mod plugin_rebuild;
+mod plugin_scan;
+#[cfg(plugin_windows)]
+mod plugin_window;
+mod stock_editor_bridge;
+mod synthwave;
+mod plugins;
+mod ppi;
+mod prefs;
+mod preview_track;
+mod project_files;
+mod project_forms;
+mod project_info;
+mod project_merge;
+mod project_picker;
+mod project_plugins;
+mod presets;
+mod misc;
+mod misc_page;
+mod typing_layout;
+mod sample_route;
+mod clip_normalize;
+mod clip_cleanup;
+mod strip_silence;
+mod note_names;
+mod save_form;
+mod scroll_speed;
+mod search_folders;
+mod settings_file;
+mod settings_reset;
+mod workspace_visibility;
+mod vintage;
+mod vintage_cursors;
+mod vintage_rack_art;
+mod vintage_skin;
+mod menu_layout;
+mod input_bindings;
+mod shortcuts;
+mod warp;
+mod vocal_align;
+mod vocal;
+mod audio_edits;
+mod smooth;
+mod elastic_scroll;
+mod snap;
+mod detailed_grid;
+mod song_pos;
+mod toolbar;
+mod splash;
+mod startup_sound;
+mod stall;
+mod step_edit;
+mod strum;
+mod flam;
+mod flip;
+mod levels;
+use os_model::chords;
+mod harmony;
+mod claw;
+mod limit;
+mod lfo;
+mod quantize;
+mod randomize;
+mod chop;
+mod piano_dlg;
+mod arpeggiate;
+mod tapper;
+mod touch;
+mod record;
+mod record_light;
+mod record_lead;
+mod recent;
+mod theme_adjust;
+mod advanced_theme;
+#[cfg(any(target_os = "linux", test))]
+mod desktop_appearance;
+mod mixer_skin;
+mod theme_identity;
+mod theme_library;
+mod templates;
+mod timesig;
+mod transport;
+mod typein;
+mod views;
+mod wallpaper;
+mod waves;
+mod win_clamp;
+#[cfg(windows)]
+mod file_assoc;
+#[cfg(target_os = "linux")]
+mod linux_launcher;
+>>>>>>> ml-new:crates/os-app/src/main.rs
 
 use std::num::NonZeroU32;
 use std::rc::Rc;
@@ -21,6 +554,7 @@ use winit::window::{CursorGrabMode, CursorIcon, ResizeDirection, Window, WindowI
 use app::App;
 use os_ui::Canvas;
 
+<<<<<<< HEAD:crates/os-app/src/shell.rs
 pub(crate) struct Shell {
     pub(crate) app: App,
     pub(crate) detached: detached::Windows,
@@ -31,11 +565,36 @@ pub(crate) struct Shell {
     pub(crate) canvas: Option<Canvas>,
     pub(crate) mods: ModifiersState,
     pub(crate) last_click: Instant,
+||||||| 1e1823b5:crates/os-app/src/main.rs
+struct Shell {
+    app: App,
+    detached: detached::Windows,
+    main_mouse: (f32,f32),
+    display_layout: Vec<[i32;4]>,
+    window: Option<Rc<Window>>,
+    surface: Option<softbuffer::Surface<Rc<Window>, Rc<Window>>>,
+    canvas: Option<Canvas>,
+    mods: ModifiersState,
+    last_click: Instant,
+=======
+struct Shell {
+    app: App,
+    detached: detached::Windows,
+    main_mouse: (f32,f32),
+    display_layout: Vec<[i32;4]>,
+    display_checked: Option<Instant>,
+    window: Option<Rc<Window>>,
+    surface: Option<softbuffer::Surface<Rc<Window>, Rc<Window>>>,
+    canvas: Option<Canvas>,
+    mods: ModifiersState,
+    last_click: Instant,
+>>>>>>> ml-new:crates/os-app/src/main.rs
     /// While a scroll-bar right-drag runs: the physical cursor position it is held at, and the
     /// virtual (logical) mouse position fed to the app.
     pub(crate) lock: Option<((f64, f64), (f32, f32))>,
     /// The held cursor is locked by the window system (Wayland's pointer lock): it stays put by itself and cannot be
     /// warped. Otherwise (Windows, X11) it is warped back to the anchor after each move.
+<<<<<<< HEAD:crates/os-app/src/shell.rs
     pub(crate) pointer_locked: bool,
     /// The held cursor's window: a detached window's (`detached_win`), or the main window's (`None`).
     pub(crate) lock_on: Option<app::Win>,
@@ -44,6 +603,18 @@ pub(crate) struct Shell {
     pub(crate) cursor_pack: u8,
     pub(crate) cursor_color: Option<os_theme::Color>,
     pub(crate) tool_cursors: CursorCache,
+||||||| 1e1823b5:crates/os-app/src/main.rs
+    pointer_locked: bool,
+    cursor: app::Cursor,
+    cursor_scale: u16,
+    cursor_pack: u8,
+    cursor_color: Option<os_theme::Color>,
+    tool_cursors: CursorCache,
+=======
+    pointer_locked: bool,
+    cursor: Option<CursorStyle>,
+    tool_cursors: CursorCache,
+>>>>>>> ml-new:crates/os-app/src/main.rs
     /// Main-window border in device pixels (left, top, right, bottom); zero when maximized.
     pub(crate) inset: (u32, u32, u32, u32),
     /// The border edge under the mouse (drags resize the OS window).
@@ -59,6 +630,11 @@ pub(crate) struct Shell {
     pub(crate) unmax: Option<((i32, i32), i32)>,
     /// A tick or mouse input left damage that is not painted yet: `about_to_wait` asks for the frame (see `FRAME`).
     pub(crate) pending: bool,
+    drag_motion: Option<app::PointerMotion>,
+    #[cfg(windows)]
+    live_hover: Option<(f32, f32)>,
+    #[cfg(windows)]
+    last_step: Instant,
     /// When the last frame was painted (finished presenting), and when its paint started.
     pub(crate) painted: Instant,
     pub(crate) frame_start: Instant,
@@ -143,9 +719,201 @@ fn paced(frame: Duration, animating: bool) -> Duration {
 /// (Counting `FRAME` from the end of a frame instead held everything to 16 ms plus the paint: 30-45 fps.)
 const IDLE: Duration = Duration::from_millis(4);
 
+#[cfg(any(windows, test))]
+fn live_frame_work(active: bool, since_tick: Duration, since_paint: Duration, max_gap: Duration) -> (bool, bool) {
+    (active && since_tick >= max_gap, active && since_paint >= max_gap)
+}
+
+#[test]
+fn live_playback_services_paint_even_when_ticks_keep_arriving() {
+    let ms = Duration::from_millis;
+    let limit = 2 * FRAME;
+    assert_eq!(live_frame_work(false, ms(100), ms(100), limit), (false, false));
+    assert_eq!(live_frame_work(true, ms(30), ms(31), limit), (false, false));
+    assert_eq!(live_frame_work(true, ms(7), ms(32), limit), (false, true));
+    assert_eq!(live_frame_work(true, ms(32), ms(7), limit), (true, false));
+    assert_eq!(live_frame_work(true, ms(32), ms(32), limit), (true, true));
+}
+
 /// The app's Ctrl: the Control key, and on macOS the Command key (Command + S saves there).
 pub(crate) fn ctrl(m: ModifiersState) -> bool {
     m.control_key() || (cfg!(target_os = "macos") && m.super_key())
+}
+
+/// Keep supported letter shortcuts available when the current layout produces another alphabet.
+fn shortcut_letter(key: &winit::keyboard::Key, physical: winit::keyboard::PhysicalKey, command: bool, alt: bool) -> Option<winit::keyboard::Key> {
+    use winit::keyboard::{Key, KeyCode::*, PhysicalKey};
+    if !command || alt {
+        return None;
+    }
+    match key {
+        Key::Character(text) if !text.is_ascii() || text.chars().any(char::is_control) => {}
+        Key::Unidentified(_) => {}
+        _ => return None,
+    }
+    let PhysicalKey::Code(code) = physical else { return None };
+    let letter = match code {
+        KeyA => "a",
+        KeyB => "b",
+        KeyC => "c",
+        KeyD => "d",
+        KeyE => "e",
+        KeyF => "f",
+        KeyG => "g",
+        KeyH => "h",
+        KeyI => "i",
+        KeyJ => "j",
+        KeyK => "k",
+        KeyL => "l",
+        KeyM => "m",
+        KeyN => "n",
+        KeyO => "o",
+        KeyP => "p",
+        KeyQ => "q",
+        KeyR => "r",
+        KeyS => "s",
+        KeyT => "t",
+        KeyU => "u",
+        KeyV => "v",
+        KeyW => "w",
+        KeyX => "x",
+        KeyY => "y",
+        KeyZ => "z",
+        _ => return None,
+    };
+    Some(Key::Character(letter.into()))
+}
+
+fn normalize_shortcut_key(app: &app::App, key: winit::keyboard::Key, physical: winit::keyboard::PhysicalKey, mods: ModifiersState) -> winit::keyboard::Key {
+    let (command, alt) = (ctrl(mods), mods.alt_key());
+    match shortcut_letter(&key, physical, command, alt) {
+        Some(letter) if !crate::input_bindings::has_keyboard_binding(app, &key, command, alt, mods.shift_key()) => letter,
+        _ => key,
+    }
+}
+
+fn native_keyboard_key(app: &app::App, event: &winit::event::KeyEvent, mods: ModifiersState) -> winit::keyboard::Key {
+    #[cfg(any(windows, target_os = "macos"))]
+    use winit::keyboard::Key;
+    #[cfg(any(windows, target_os = "macos"))]
+    let (command, alt) = (ctrl(mods), mods.alt_key());
+    #[cfg(any(windows, target_os = "macos"))]
+    let key = {
+        use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
+        let printable = event.text.as_ref().filter(|s| !s.is_empty() && !s.chars().any(char::is_control));
+        let unmodified = || match event.key_without_modifiers() {
+            Key::Character(c) if mods.shift_key() => Key::Character(c.to_uppercase().into()),
+            k => k,
+        };
+        if cfg!(target_os = "macos") && (mods.super_key() || (alt && !app.text_input_focused())) {
+            unmodified()
+        } else if matches!(event.logical_key, Key::Unidentified(_)) {
+            match printable {
+                Some(text) if !command || alt => Key::Character(text.clone()),
+                _ => unmodified(),
+            }
+        } else {
+            event.logical_key.clone()
+        }
+    };
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let key = event.logical_key.clone();
+    normalize_shortcut_key(app, key, event.physical_key, mods)
+}
+
+#[cfg(test)]
+#[test]
+fn layout_shortcuts_preserve_latin_layouts_and_text() {
+    use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
+    let key = PhysicalKey::Code(KeyCode::KeyZ);
+    let z = Key::Character("я".into());
+    assert_eq!(shortcut_letter(&z, key, true, false), Some(Key::Character("z".into())));
+    // QWERTZ already produces a Latin shortcut key. AltGr and ordinary typing keep the text.
+    assert_eq!(shortcut_letter(&Key::Character("y".into()), key, true, false), None);
+    assert_eq!(shortcut_letter(&z, key, false, false), None);
+    assert_eq!(shortcut_letter(&z, key, true, true), None);
+    assert_eq!(shortcut_letter(&Key::Character("لا".into()), PhysicalKey::Code(KeyCode::KeyB), true, false), Some(Key::Character("b".into())));
+    assert_eq!(shortcut_letter(&Key::Named(NamedKey::ArrowUp), key, true, false), None);
+}
+
+/// Route native keystrokes the same way in the main window and detached workspaces.
+fn keyboard_input(app: &mut app::App, event: winit::event::KeyEvent, mods: ModifiersState, synthetic: bool) {
+    use winit::keyboard::{KeyCode, PhysicalKey};
+    let pressed = event.state == ElementState::Pressed;
+    let (command, alt) = (ctrl(mods), mods.alt_key());
+    app.shift = mods.shift_key();
+    let code = match event.physical_key {
+        PhysicalKey::Code(code) => Some(code),
+        _ => None,
+    };
+    if code == Some(KeyCode::ShiftRight) { app.rshift = pressed; }
+    if code == Some(KeyCode::AltRight) { app.ralt = pressed; }
+    if code == Some(KeyCode::AltLeft) { app.lalt = pressed; }
+    if !pressed {
+        if let Some(code) = code { app.typing_key(code, false, command, alt); }
+        return;
+    }
+    let key = native_keyboard_key(app, &event, mods);
+    native_key_press(app, &key, code, mods, event.repeat, synthetic);
+}
+
+fn native_key_press(app: &mut app::App, key: &winit::keyboard::Key, code: Option<winit::keyboard::KeyCode>, mods: ModifiersState, repeat: bool, synthetic: bool) {
+    // On Windows and X11, gaining focus replays keys that are already held.
+    // Focus reconciliation must not toggle playback or dismiss the active workspace.
+    use winit::keyboard::KeyCode;
+    if synthetic && matches!(code, Some(KeyCode::Space | KeyCode::Escape)) {
+        return;
+    }
+    app.repeat = repeat;
+    key_pressed(app, key, code, ctrl(mods), mods.alt_key());
+    app.repeat = false;
+}
+
+#[test]
+fn returning_focus_with_escape_held_keeps_the_workspace_open() {
+    use winit::keyboard::{Key, KeyCode, NamedKey};
+    let mut app = app::App::new(None);
+    app.state.z = vec![app::Win::Playlist, app::Win::Mixer];
+    let escape = Key::Named(NamedKey::Escape);
+    let mods = ModifiersState::empty();
+
+    native_key_press(&mut app, &escape, Some(KeyCode::Escape), mods, false, true);
+    assert_eq!(app.state.z, [app::Win::Playlist, app::Win::Mixer]);
+
+    native_key_press(&mut app, &escape, Some(KeyCode::Escape), mods, false, false);
+    assert_eq!(app.state.z, [app::Win::Playlist]);
+}
+
+#[test]
+fn returning_focus_with_space_held_does_not_restart_the_transport() {
+    use winit::keyboard::{Key, KeyCode, NamedKey};
+    let mut app = app::App::new(None);
+    app.transport.shutdown();
+    app.state.project = app::test_project();
+    let space = Key::Named(NamedKey::Space);
+    let mods = ModifiersState::empty();
+    native_key_press(&mut app, &space, Some(KeyCode::Space), mods, false, false);
+    assert!(app.transport.playing());
+    // The focused editor already delivered the physical stop press to the host.
+    app.key(&space, false, false);
+    assert!(!app.transport.playing());
+    // A native workspace receiving focus reports keys that are still down.
+    native_key_press(&mut app, &space, Some(KeyCode::Space), mods, false, true);
+    assert!(!app.transport.playing(), "focus reconciliation restarted the song");
+    native_key_press(&mut app, &space, Some(KeyCode::Space), mods, false, false);
+    assert!(app.transport.playing(), "the next physical Space still starts playback");
+}
+
+fn key_pressed(app: &mut app::App, key: &winit::keyboard::Key, code: Option<winit::keyboard::KeyCode>, command: bool, alt: bool) {
+    if app.routing.is_some(){app.key(key,command,alt);return;}
+    if !arranger::clip_edit::owns_tool_key(app, key, command, alt)
+        && app.rack_pattern_step(key, command, alt).is_none()
+        && !shortcuts::assigned_letter(app, key, command, alt)
+        && let Some(code) = code
+        && app.typing_key(code, true, command, alt) {
+        return;
+    }
+    app.key(key, command, alt);
 }
 
 #[derive(Clone, Copy)]
@@ -219,6 +987,13 @@ fn client_point(window: &Window) -> Option<(f64, f64)> {
             return None;
         }
     }
+    #[cfg(target_os = "macos")]
+    {
+        use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        let RawWindowHandle::AppKit(view) = window.window_handle().ok()?.as_raw() else { return None };
+        // The detached Browser can overlap the main window on the same monitor.
+        if !sample_drag::over(view.ns_view.as_ptr()) { return None; }
+    }
     let origin = window.inner_position().ok()?;
     let size = window.inner_size();
     let (x, y) = (i64::from(x) - i64::from(origin.x), i64::from(y) - i64::from(origin.y));
@@ -278,11 +1053,22 @@ impl Grab {
     }
 }
 
+/// A minimized Win32 window can still report a small, nonzero client rectangle.
+fn main_surface_size(
+    size: winit::dpi::PhysicalSize<u32>,
+    minimized: Option<bool>,
+) -> Option<(NonZeroU32, NonZeroU32)> {
+    if minimized == Some(true) {
+        return None;
+    }
+    Some((NonZeroU32::new(size.width)?, NonZeroU32::new(size.height)?))
+}
+
 /// Border of the restored main window (spec ui/main-window.md §12), logical px: left, top, right, bottom.
 const BORDER: (f32, f32, f32, f32) = (6.0, 2.0, 6.0, 6.0);
 /// Depth of the resize zone along the top edge and the size of the corner squares (logical px).
-const TOP_GRIP: f32 = 4.0;
-const CORNER: f32 = 14.0;
+const TOP_GRIP: f32 = 6.0;
+const CORNER: f32 = 17.0;
 
 /// The UI's scale (device pixels per logical one) on a monitor whose own is `system`: Settings > General > Display >
 /// Main GUI scaling keeps it (System) or replaces it with a percentage (spec: ui/ui-scaling.md §1).
@@ -440,18 +1226,27 @@ impl Shell {
     }
 
     /// Ends a held drag: the cursor shows again where the drag started, as if it never moved.
+<<<<<<< HEAD:crates/os-app/src/shell.rs
     pub(crate) fn unlock_cursor(&mut self) {
         let Some(window) = self.lock_window() else {
             self.lock = None;
             return;
         };
         let Some((anchor, _)) = self.lock.take() else { return };
+||||||| 1e1823b5:crates/os-app/src/main.rs
+    fn unlock_cursor(&mut self, window: &Window) {
+        let Some((anchor, _)) = self.lock.take() else { return };
+=======
+    fn unlock_cursor(&mut self, window: &Window) -> Option<(f32, f32)> {
+        let (anchor, _) = self.lock.take()?;
+>>>>>>> ml-new:crates/os-app/src/main.rs
         // Under a pointer lock this is where the cursor reappears once unlocked.
         let _ = window.set_cursor_position(winit::dpi::PhysicalPosition::new(anchor.0, anchor.1));
         if std::mem::take(&mut self.pointer_locked) {
             let _ = window.set_cursor_grab(CursorGrabMode::None);
         }
         window.set_cursor_visible(true);
+        Some(self.to_app(window, anchor.0, anchor.1))
     }
 
     /// Show the cursor the app wants (resize arrows over edges and note ends).
@@ -463,24 +1258,10 @@ impl Shell {
             Some(_) => app::Cursor::NeswResize,
             None => self.app.cursor(),
         };
-        let appearance = if self.app.state.vintage_2005 {
-            os_theme::design::vintage_2005().appearance
-        } else {
-            self.app.theme.colors.appearance
-        };
-        let pack = playlist_tools::resolved_cursor_pack(appearance, c);
-        let size = if pack == 0 { 100.0 } else { appearance.cursor_size.unwrap_or(100.0) };
-        let scale = (ui_scale(window)*f64::from(size)).round().clamp(50.0,400.0) as u16;
-        let color = if pack == 0 { None } else { appearance.cursor_color };
-        if self.cursor_color != color {
-            self.tool_cursors.clear();
-        }
-        if c != self.cursor || self.cursor_scale != scale || self.cursor_pack != pack || self.cursor_color != color {
-            self.cursor_color = color;
-            self.cursor = c;
-            self.cursor_scale = scale;
-            self.cursor_pack = pack;
-            apply_window_cursor(window, el, c, scale, pack, &mut self.tool_cursors);
+        let style = cursor_style(&self.app, window, c);
+        if self.cursor != Some(style) {
+            apply_window_cursor(window, el, style, &mut self.tool_cursors);
+            self.cursor = Some(style);
         }
     }
 
@@ -492,7 +1273,9 @@ impl Shell {
         let size = window.inner_size();
         let (w, h) = (f64::from(size.width), f64::from(size.height));
         let k = ui_scale(window);
-        let (l, r, b) = (f64::from(self.inset.0), f64::from(self.inset.2), f64::from(self.inset.3));
+        // Extend the hit target two logical pixels past the painted desktop frame.
+        let grip = |inset: u32| f64::from(inset) + 2.0 * k;
+        let (l, r, b) = (grip(self.inset.0), grip(self.inset.2), grip(self.inset.3));
         let t = f64::from(TOP_GRIP) * k;
         let c = f64::from(CORNER) * k;
         let (left, right, top, bottom) = (x < l, x >= w - r, y < t, y >= h - b);
@@ -558,19 +1341,83 @@ impl Shell {
         }
     }
 
+    #[cfg(windows)]
+    fn flush_live_hover(&mut self) {
+        if let Some((x, y)) = self.live_hover.take() {
+            self.prepare_main();
+            self.app.mouse_move(x, y);
+            self.pending |= self.app.has_damage();
+        }
+    }
+
+    #[cfg(windows)]
+    fn service_live_frame(&mut self, el: &ActiveEventLoop, plugin_input: bool) {
+        // Dense mouse input can postpone both AboutToWait and WM_PAINT on Windows.
+        // Ticks and paints can be delayed independently, so give each its own deadline.
+        let playing = self.app.transport.playing();
+        let monitoring = input_monitor::monitor().on();
+        let dragging = self.app.drag.is_some()
+            || self.app.routing.as_ref().is_some_and(|p| p.moving_window());
+        let max_gap = if dragging {
+            paced(self.frame, playing || self.app.frame_paced_drag().is_some())
+        } else {
+            2 * paced(self.frame, playing)
+        };
+        let (tick, paint) = live_frame_work(
+            playing || monitoring || plugin_input || dragging,
+            self.last_step.elapsed(), self.painted.elapsed(), max_gap,
+        );
+        if tick { self.step(el, false); }
+        if paint || tick || self.detached.motion_due() { self.present_overdue_frames(el, max_gap); }
+    }
+
+    #[cfg(windows)]
+    fn present_overdue_frames(&mut self, el: &ActiveEventLoop, max_gap: Duration) {
+        if self.painted.elapsed() >= max_gap {
+            let hover_pending = self.live_hover.is_some();
+            self.flush_live_hover();
+            if let Some(window) = self.window.clone() {
+                if hover_pending {
+                    self.sync_cursor(&window, el);
+                }
+                if (self.app.has_damage() || self.drag_motion.is_some()) && window.is_minimized() != Some(true) {
+                    self.pending = false;
+                    self.window_event(el, window.id(), WindowEvent::RedrawRequested);
+                }
+            }
+        }
+        self.detached.present_overdue_playback(&mut self.app, el, &mut self.tool_cursors, max_gap);
+        self.prepare_main();
+    }
+
     fn step(&mut self, el: &ActiveEventLoop, held: bool) {
+        #[cfg(windows)]
+        {
+            self.last_step = Instant::now();
+            self.flush_live_hover();
+        }
         #[cfg(target_os = "macos")]
         sample_drag::finish(&mut self.app);
         if self.app.state.native_view.is_none() {self.main_mouse=self.app.mouse;}
-        self.detached.sync(&mut self.app,el,&mut self.tool_cursors);
-        let current=screens(el);
-        if current!=self.display_layout {
-            self.display_layout=current.clone();
-            if let (Some(w),Some(m))=(&self.window,self.main_win) {
-                let next=layout::on_screens(m,&current);
-                if next!=m {set_maximized(w,false);w.set_outer_position(winit::dpi::PhysicalPosition::new(next.pos.0,next.pos.1));let _=w.request_inner_size(winit::dpi::PhysicalSize::new(next.size.0,next.size.1));self.main_win=Some(next);}
+        // A monitor query asks the OS for every display's geometry and DPI. Share
+        // one snapshot across all windows, including during high-rate mouse input.
+        if self.display_checked.is_none_or(|t| t.elapsed() >= Duration::from_millis(500)) {
+            self.display_checked = Some(Instant::now());
+            let current = screens(el);
+            if current != self.display_layout {
+                if let (Some(w), Some(m)) = (&self.window, self.main_win) {
+                    let next = layout::on_screens(m, &current);
+                    if next != m {
+                        set_maximized(w, false);
+                        w.set_outer_position(winit::dpi::PhysicalPosition::new(next.pos.0, next.pos.1));
+                        let _ = w.request_inner_size(winit::dpi::PhysicalSize::new(next.size.0, next.size.1));
+                        self.main_win = Some(next);
+                    }
+                }
+                self.display_layout = current;
             }
         }
+        self.detached.sync(&mut self.app, el, &mut self.tool_cursors, &self.display_layout);
         self.prepare_main();
         if let Some(main) = &self.window {
             studio_helper::heartbeat(&mut self.app,main);
@@ -590,7 +1437,7 @@ impl Shell {
         let animating = self.app.animating();
         let interval = if animating || self.app.state.sample_drop.active() {
             paced(self.frame, animating)
-        } else if self.app.vintage_title_scrolling() {
+        } else if self.app.vintage_title_scrolling() || self.app.hint_text_scrolling() {
             Duration::from_millis(50)
         } else {
             Duration::from_millis(100)
@@ -630,7 +1477,7 @@ impl Shell {
             for (menu, i) in menu_bar::take_picks() {
                 // As a click on the window's own menu does (`App::mouse_down`): the whole canvas is painted again.
                 self.app.invalidate();
-                self.app.act(views::menus::pick(menu, i));
+                menu_bar::dispatch(&mut self.app, menu, i);
                 self.pending = true;
             }
             menu_bar::update(views::menus::bar_model(&self.app.state));
@@ -645,6 +1492,12 @@ impl Shell {
         }
         self.detached.prepare_drag(&mut self.app);
         self.pending |= self.app.tick();
+        if let Some(deadline) = self.app.menu_hover_deadline(None) {
+            wake = wake.min(deadline);
+        }
+        if let Some(deadline) = crate::input_bindings::sequence_deadline(&self.app) {
+            wake = wake.min(deadline);
+        }
         self.prepare_main();
         if let Some(window)=self.window.clone() { self.sync_cursor(&window,el); }
         self.sync_detached(el);
@@ -676,11 +1529,19 @@ impl Shell {
         }
         // winit stops dispatching after each frame and comes back here: asking for the next frame at once would keep
         // our WM_PAINT pending forever while playing, and the plugin windows would never paint (see `FRAME`).
+        // A stationary pointer sends no CursorMoved. The regular timer and watchdog
+        // must also service outstanding playback damage if WM_PAINT is delayed.
+        #[cfg(windows)]
+        if self.shown && self.app.transport.playing() {
+            self.present_overdue_frames(el, 2 * paced(self.frame, true).max(FRAME));
+        }
         if self.pending {
             let next = (self.frame_start + paced(self.frame, self.app.animating())).max(self.painted + IDLE);
             if now >= next {
                 self.pending = false;
                 if let Some(w) = self.window.clone() {
+                    #[cfg(windows)]
+                    self.app.plugins.promote_editor_timers();
                     // Hidden Win32 windows are not guaranteed WM_PAINT delivery. Prepare their
                     // first frames directly through the normal rendering path before showing them.
                     #[cfg(windows)]
@@ -696,19 +1557,24 @@ impl Shell {
                 wake = wake.min(next);
             }
         }
+        if let Some(deadline) = self.detached.next_frame(&self.app) {
+            wake = wake.min(deadline);
+        }
         el.set_control_flow(ControlFlow::WaitUntil(wake));
-        self.watchdog.next(wake, held);
+        // A slow frame may finish after its next requested wake. Even in
+        // a modal loop, leave a gap for input before posting another event.
+        self.watchdog.next(wake.max(Instant::now() + IDLE), held);
     }
 }
 
-impl ApplicationHandler for Shell {
+impl ApplicationHandler<ShellEvent> for Shell {
     fn resumed(&mut self, el: &ActiveEventLoop) {
         if self.window.is_some() {
             return;
         }
         splash::step(&self.splash, splash::WINDOW, "Opening the main window");
         let attrs = Window::default_attributes()
-            .with_title("AQUILA")
+            .with_title(if self.app.state.clean_preview.is_some() { "ML Clean Live Preview" } else { "AQUILA" })
             .with_decorations(false)
             .with_inner_size(LogicalSize::new(1920.0, 1080.0))
             // Layouts are measured at 1920x1080 and are not responsive yet; below this they break.
@@ -741,7 +1607,7 @@ impl ApplicationHandler for Shell {
                 .with_maximized(m.max),
             None => attrs,
         };
-        // App icon: resource 1, embedded by build.rs from assets/lemonstudio.ico (a nightly's: lemonstudio-nightly.ico).
+        // App icon: resource 1, embedded by build.rs from assets/ml-studio.ico (a nightly's: lemonstudio-nightly.ico).
         #[cfg(windows)]
         let attrs = {
             use winit::dpi::PhysicalSize;
@@ -750,7 +1616,7 @@ impl ApplicationHandler for Shell {
             let icon = |s: u32| Icon::from_resource(1, Some(PhysicalSize::new(s, s))).ok();
             attrs.with_window_icon(icon(16)).with_taskbar_icon(icon(32))
         };
-        // Linux: the app id names the desktop entry (`lemonstudio.desktop`), where Wayland compositors find the icon;
+        // Linux: the app id names the desktop entry (`ml-studio.desktop`), where Wayland compositors find the icon;
         // X11 takes the icon from the window.
         #[cfg(all(unix, not(target_os = "macos")))]
         let attrs = {
@@ -816,16 +1682,37 @@ impl ApplicationHandler for Shell {
         el.set_control_flow(ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(16)));
     }
 
-    fn user_event(&mut self, el: &ActiveEventLoop, _e: ()) {
-        // A wake (see `wake_ui`): `about_to_wait` follows and ticks.
-        WAKE_PENDING.store(false, std::sync::atomic::Ordering::Release);
+    fn user_event(&mut self, el: &ActiveEventLoop, event: ShellEvent) {
+        if matches!(event, ShellEvent::MidiInput) {
+            MIDI_WAKE_PENDING.store(false, std::sync::atomic::Ordering::Release);
+            if self.window.is_some() {
+                self.prepare_main();
+                self.app.service_midi_input();
+                self.pending |= self.app.has_damage();
+            }
+        }
+        // Keep a posted wake coalesced through the Windows message pump. A
+        // self-reposting callback can otherwise stay ahead of hardware input.
+        #[cfg(not(windows))]
+        if matches!(event, ShellEvent::Background) {
+            WAKE_PENDING.store(false, std::sync::atomic::Ordering::Release);
+        }
         // Unless a modal loop (a plugin's menu, a file dialog) holds up winit's: then tick from here (see `stall`).
         if self.watchdog.take() {
             self.step(el, true);
         }
+        #[cfg(windows)]
+        {
+            let editor = crate::plugin_window::active_editor_input();
+            if let Some(frame) = editor { crate::plugin_window::promote_editor_timer(frame); }
+            self.service_live_frame(el, editor.is_some());
+        }
     }
 
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+        // Re-arm before processing the work so arrivals during the tick wake us.
+        #[cfg(windows)]
+        WAKE_PENDING.store(false, std::sync::atomic::Ordering::Release);
         self.detached.flush_stems(&mut self.app);
         let files=std::mem::take(&mut self.dropped_files);
         let anchor=self.stem_anchor.take();
@@ -860,6 +1747,7 @@ impl ApplicationHandler for Shell {
         if stop_signal::asked() && self.app.unsaved() {
             let _ = self.app.write_backup(chrono::Local::now().naive_local());
         }
+        views::browser::tab_clones::flush(&mut self.app.state);
         workspace_layout::save_session(&self.app);
         #[cfg(target_os = "macos")]
         {
@@ -874,16 +1762,81 @@ impl ApplicationHandler for Shell {
     /// Raw mouse motion drives a locked scroll-bar drag; the hidden cursor is held at the anchor. Held in a detached
     /// window, the motion goes to that window's surface.
     fn device_event(&mut self, _el: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
+<<<<<<< HEAD:crates/os-app/src/shell.rs
         // While a finger holds the drag its own moves drive it (`touch_event`); a system that also reports them as raw
         // motion would move it twice.
         if let (DeviceEvent::MouseMotion { delta }, None) = (event, self.touch) {
             self.held_motion(delta);
+||||||| 1e1823b5:crates/os-app/src/main.rs
+        let (DeviceEvent::MouseMotion { delta }, Some((anchor, virt)), Some(window)) = (event, self.lock, self.window.clone()) else { return };
+        let scale = ui_scale(&window);
+        let v = (virt.0 + (delta.0 / scale) as f32, virt.1 + (delta.1 / scale) as f32);
+        self.lock = Some((anchor, v));
+        self.app.mouse_move(v.0, v.1);
+        if !self.pointer_locked {
+            let _ = window.set_cursor_position(winit::dpi::PhysicalPosition::new(anchor.0, anchor.1));
+=======
+        let DeviceEvent::MouseMotion { delta } = event else { return };
+        if self.detached.relative_motion(&self.app, delta) {
+            #[cfg(windows)]
+            self.service_live_frame(_el, false);
+            return;
         }
+        let (Some((anchor, virt)), Some(window)) = (self.lock, self.window.clone()) else { return };
+        let scale = ui_scale(&window);
+        let v = (virt.0 + (delta.0 / scale) as f32, virt.1 + (delta.1 / scale) as f32);
+        self.lock = Some((anchor, v));
+        // Horizontal motion has no effect on a vertical knob. Avoid a
+        // parameter write, history and automation work for those samples.
+        if v.1 != virt.1 || !matches!(self.app.drag, Some(app::Drag::Knob { .. })) {
+            self.app.mouse_move(v.0, v.1);
+            self.pending = true;
+        }
+        if !self.pointer_locked {
+            let _ = window.set_cursor_position(winit::dpi::PhysicalPosition::new(anchor.0, anchor.1));
+>>>>>>> ml-new:crates/os-app/src/main.rs
+        }
+<<<<<<< HEAD:crates/os-app/src/shell.rs
+||||||| 1e1823b5:crates/os-app/src/main.rs
+        self.pending = true;
+=======
+        #[cfg(windows)]
+        self.service_live_frame(_el, false);
+>>>>>>> ml-new:crates/os-app/src/main.rs
     }
 
     fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         if let WindowEvent::Touch(touch) = event {
             return self.touch_event(el, id, touch);
+        }
+        #[cfg(windows)]
+        if !matches!(event, WindowEvent::CursorMoved { .. }) {
+            let hover_pending = self.live_hover.is_some();
+            self.flush_live_hover();
+            if hover_pending && let Some(window) = self.window.clone() {
+                self.sync_cursor(&window, el);
+            }
+        }
+        // Consume queued motion before painting and before releases or modifier changes.
+        if !matches!(event, WindowEvent::CursorMoved { .. })
+            && let Some(motion) = self.drag_motion.take()
+        {
+            self.prepare_main();
+            if self.app.frame_paced_drag().is_some() {
+                self.app.apply_pointer_motion(motion);
+                let drawing_main = matches!(event, WindowEvent::RedrawRequested)
+                    && self.window.as_ref().is_some_and(|window| window.id() == _id);
+                if !drawing_main {
+                    self.pending |= self.app.has_damage();
+                }
+            }
+        }
+        #[cfg(any(windows, target_os = "macos"))]
+        if let WindowEvent::CursorMoved { position, .. } = &event
+            && matches!(self.app.drag, Some(app::Drag::PatternMidi { .. }))
+            && let Some(window) = self.detached.pane_window(_id).or_else(|| self.window.as_deref().filter(|w| w.id() == _id)) {
+            let at = if self.detached.owns(_id) { self.app.mouse } else { self.to_app(window, position.x, position.y) };
+            if sample_drag::pattern_handoff(&mut self.app,window,at) { self.pending = true; return; }
         }
         #[cfg(any(windows, target_os = "macos"))]
         if matches!(event, WindowEvent::CursorMoved { .. }) && self.app.dragging_browser_samples() {
@@ -893,6 +1846,39 @@ impl ApplicationHandler for Shell {
             if source.is_some_and(|window| sample_drag::handoff(&mut self.app, window)) {
                 self.pending = true;
                 return;
+            }
+            if self.app.state.native_input == Some(app::Win::Browser)
+                && let Some(window) = self.window.clone()
+                && let Some((x, y)) = client_point(&window)
+            {
+                self.prepare_main();
+                let (x, y) = self.to_app(&window, x, y);
+                self.pending |= self.app.mouse_move(x, y);
+                self.main_mouse = (x, y);
+                return;
+            }
+        }
+        #[cfg(windows)]
+        if matches!(event, WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Left, .. })
+            && self.app.dragging_browser_effect()
+            && let Some(window) = self.window.clone()
+        {
+            self.prepare_main();
+            let dropped = self.detached.drop_browser_effect(&mut self.app);
+            self.prepare_main();
+            if dropped {
+                self.pending = true;
+                return;
+            }
+            if self.app.state.native_input == Some(app::Win::Browser)
+                && let Some((x, y)) = client_point(&window)
+            {
+                let at = self.to_app(&window, x, y);
+                if self.app.drop_browser_effect_at(at) {
+                    self.main_mouse = at;
+                    self.pending = true;
+                    return;
+                }
             }
         }
         if matches!(event, WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Left, .. })
@@ -908,6 +1894,7 @@ impl ApplicationHandler for Shell {
             self.pending = true;
             return;
         }
+<<<<<<< HEAD:crates/os-app/src/shell.rs
         if self.detached.owns(id) {if self.app.state.native_view.is_none(){self.main_mouse=self.app.mouse;}self.detached.event(&mut self.app,el,id,event,&mut self.tool_cursors);self.prepare_main();self.pending|=self.app.has_damage();return;}
         // A detached window's native window: its own handling, but for its keys, which go where the main window's do.
         let det = self.detached_of(id);
@@ -917,6 +1904,21 @@ impl ApplicationHandler for Shell {
                 return self.detached_event(i, event);
             }
         }
+||||||| 1e1823b5:crates/os-app/src/main.rs
+        if self.detached.owns(_id) {if self.app.state.native_view.is_none(){self.main_mouse=self.app.mouse;}self.detached.event(&mut self.app,el,_id,event,&mut self.tool_cursors);self.prepare_main();self.pending|=self.app.has_damage();return;}
+=======
+        if self.detached.owns(_id) {
+            #[cfg(windows)]
+            let moved = matches!(event, WindowEvent::CursorMoved { .. });
+            if self.app.state.native_view.is_none() { self.main_mouse = self.app.mouse; }
+            self.detached.event(&mut self.app, el, _id, event, &mut self.tool_cursors);
+            self.prepare_main();
+            self.pending |= self.app.has_damage();
+            #[cfg(windows)]
+            if moved { self.service_live_frame(el, false); }
+            return;
+        }
+>>>>>>> ml-new:crates/os-app/src/main.rs
         self.prepare_main();
         if matches!(event,WindowEvent::MouseInput{state:ElementState::Pressed,..}|WindowEvent::KeyboardInput{..}|WindowEvent::Focused(true)) {
             if self.app.state.native_input.take().is_some() {let popup=self.app.state.playlist.popup.is_some()||self.app.state.menu_open.is_some();self.app.state.playlist.popup=None;self.app.state.menu_open=None;if popup {self.app.invalidate();}}
@@ -1006,6 +2008,17 @@ impl ApplicationHandler for Shell {
                 self.sync_mods();
                 self.sync_cursor(&window,el);
             }
+            WindowEvent::CursorLeft { .. } => {
+                self.app.cancel_menu_hover(None);
+                let toolbar_changed = self.app.toolbar_pointer(None);
+                if self.app.clear_mixer_slot_hover() || toolbar_changed {
+                    window.request_redraw();
+                }
+                if self.app.state.browser_library.open && !self.app.state.native_detached.contains(&app::Win::Browser) {
+                    views::browser::library::leave(&mut self.app);
+                    window.request_redraw();
+                }
+            }
             WindowEvent::CursorMoved { position, .. } => {
                 // Locked: turn the offset from the anchor into virtual movement, then warp back.
                 // Locked: movement comes from raw motion (`device_event`); positions are ignored,
@@ -1018,7 +2031,7 @@ impl ApplicationHandler for Shell {
                     self.sync_cursor(&window, el);
                     return;
                 }
-                if let (Some((at, grab_y)), Some((cursor, (l, _, r, _)))) = (self.unmax, screen_state(&window)) {
+                if let Some((at, grab_y)) = self.unmax && let Some((cursor, (l, _, r, _))) = screen_state(&window) {
                     if !past_drag_distance(at, cursor) {
                         return;
                     }
@@ -1034,17 +2047,45 @@ impl ApplicationHandler for Shell {
                         self.grab = Some(Grab { cursor: at, rect, edge: None });
                     }
                 }
-                if let (Some(g), Some((cursor, _))) = (self.grab, screen_state(&window)) {
+                if let Some(g) = self.grab && let Some((cursor, _)) = screen_state(&window) {
                     let k = window.scale_factor();
                     let min = ((1024.0 * k) as i32, (600.0 * k) as i32);
                     set_rect(&window, g.rect_at(cursor, min));
                     return;
                 }
-                self.edge = if self.app.drag.is_none() { self.edge_at(&window, position.x, position.y) } else { None };
+                let edge = if self.app.drag.is_none() { self.edge_at(&window, position.x, position.y) } else { None };
+                #[cfg(windows)]
+                let edge_changed = self.edge != edge;
+                self.edge = edge;
                 let (mx, my) = self.to_app(&window, position.x, position.y);
+                if self.app.frame_paced_drag().is_some() {
+                    // Even a sample that will not be drawn can cancel click-and-hold.
+                    if self.app.hold.is_some() {
+                        self.app.hold_moved(mx, my);
+                    }
+                    app::PointerMotion::queue(&mut self.drag_motion, (mx, my));
+                    self.pending = true;
+                    #[cfg(windows)]
+                    self.service_live_frame(el, false);
+                    return;
+                }
+                #[cfg(windows)]
+                if !edge_changed && self.edge.is_none()
+                    && (self.app.transport.playing() || input_monitor::monitor().on())
+                    && self.app.drag.is_none() && self.app.pressed.is_none() && self.app.hold.is_none()
+                    && !self.app.modal_open()
+                {
+                    self.live_hover = Some((mx, my));
+                    self.service_live_frame(el, false);
+                    return;
+                }
+                #[cfg(windows)]
+                { self.live_hover = None; }
                 self.app.mouse_move(mx, my);
                 self.sync_cursor(&window,el);
                 self.pending |= self.app.has_damage();
+                #[cfg(windows)]
+                self.service_live_frame(el, false);
             }
             WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => {
                 if state == ElementState::Pressed {
@@ -1095,8 +2136,16 @@ impl ApplicationHandler for Shell {
                     self.grab = None;
                     self.unmax = None;
                     if crate::input_bindings::accepts_release(&self.app,0) {
+<<<<<<< HEAD:crates/os-app/src/shell.rs
                         self.unlock_cursor();
                         self.app.mouse_up_from(None);
+||||||| 1e1823b5:crates/os-app/src/main.rs
+                        self.unlock_cursor(&window);
+                        self.app.mouse_up();
+=======
+                        let anchor = self.unlock_cursor(&window);
+                        self.app.mouse_up_at(anchor);
+>>>>>>> ml-new:crates/os-app/src/main.rs
                     }
                     if self.app.resize_cursor && self.app.drag.is_none() {
                         self.app.resize_cursor = false;
@@ -1121,8 +2170,16 @@ impl ApplicationHandler for Shell {
             WindowEvent::MouseInput { state: ElementState::Released, button: button @ (MouseButton::Right | MouseButton::Middle), .. } => {
                 self.app.right_down &= button != MouseButton::Right;
                 if crate::input_bindings::accepts_release(&self.app,if button==MouseButton::Right {1}else{2}) {
+<<<<<<< HEAD:crates/os-app/src/shell.rs
                     self.unlock_cursor();
                     self.app.mouse_up_from(None);
+||||||| 1e1823b5:crates/os-app/src/main.rs
+                    self.unlock_cursor(&window);
+                    self.app.mouse_up();
+=======
+                    let anchor = self.unlock_cursor(&window);
+                    self.app.mouse_up_at(anchor);
+>>>>>>> ml-new:crates/os-app/src/main.rs
                 }
                 self.pending = true;
             }
@@ -1140,6 +2197,7 @@ impl ApplicationHandler for Shell {
                 }
                 self.pending |= self.app.has_damage();
             }
+<<<<<<< HEAD:crates/os-app/src/shell.rs
             WindowEvent::KeyboardInput { event, .. } => {
                 let pressed = event.state == ElementState::Pressed;
                 // Right Shift on its own: the playlist's quick slice (spec: ui/playlist.md §3).
@@ -1204,6 +2262,69 @@ impl ApplicationHandler for Shell {
                     self.sync_cursor(&window,el);
                     self.app.repeat = false;
                     self.app.code = None;
+||||||| 1e1823b5:crates/os-app/src/main.rs
+            WindowEvent::KeyboardInput { event, .. } => {
+                let pressed = event.state == ElementState::Pressed;
+                // Right Shift on its own: the playlist's quick slice (spec: ui/playlist.md §3).
+                if event.physical_key == winit::keyboard::PhysicalKey::Code(winit::keyboard::KeyCode::ShiftRight) {
+                    self.app.rshift = pressed;
+                }
+                // The typing keyboard plays notes by physical key (spec: ui/typing-keyboard.md).
+                if let winit::keyboard::PhysicalKey::Code(code) = event.physical_key {
+                    if self.app.typing_key(code, pressed, ctrl(self.mods), self.mods.alt_key()) {
+                        if self.app.has_damage() {
+                            window.request_redraw();
+                        }
+                        return;
+                    }
+                }
+                // Repeats go on too: a dialog, an Info box or a browser folder cell takes them (typing, moving through a
+                // list), and `App::key` keeps those of the piano roll's moving and copying keys (spec: ui/piano-keys.md
+                // §4 rule 1).
+                if pressed {
+                    // macOS: Option and Command change the character a key types (Option+S is "ß"); shortcuts go by the
+                    // key itself.
+                    #[cfg(target_os = "macos")]
+                    let event = {
+                        use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
+                        let mut event = event;
+                        if self.mods.alt_key() || self.mods.super_key() {
+                            event.logical_key = match event.key_without_modifiers() {
+                                winit::keyboard::Key::Character(c) if self.mods.shift_key() => winit::keyboard::Key::Character(c.to_uppercase().into()),
+                                k => k,
+                            };
+                        }
+                        event
+                    };
+                    // Windows: Ctrl+Alt is AltGr there, so a key that types nothing with it (Ctrl+Alt+Z, the redo) comes
+                    // with no character; shortcuts go by the key itself. A character AltGr does type is kept. Text sent
+                    // as characters rather than keys (an on-screen keyboard, a remote desktop, the emoji panel) comes as
+                    // an unidentified key carrying its text: it types that text.
+                    #[cfg(windows)]
+                    let event = {
+                        use winit::keyboard::Key;
+                        use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
+                        let mut event = event;
+                        if matches!(event.logical_key, Key::Unidentified(_)) {
+                            event.logical_key = match (event.key_without_modifiers(), &event.text) {
+                                (Key::Character(c), _) if self.mods.shift_key() => Key::Character(c.to_uppercase().into()),
+                                (Key::Character(c), _) => Key::Character(c),
+                                (_, Some(t)) if !t.chars().any(char::is_control) => Key::Character(t.clone()),
+                                (k, _) => k,
+                            };
+                        }
+                        event
+                    };
+                    self.app.repeat = event.repeat;
+                    self.app.key(&event.logical_key, ctrl(self.mods), self.mods.alt_key());
+                    self.sync_cursor(&window,el);
+                    self.app.repeat = false;
+=======
+            WindowEvent::KeyboardInput { event, is_synthetic, .. } => {
+                keyboard_input(&mut self.app, event, self.mods, is_synthetic);
+                if self.app.has_damage() {
+                    self.sync_cursor(&window, el);
+>>>>>>> ml-new:crates/os-app/src/main.rs
                     window.request_redraw();
                 }
             }
@@ -1229,6 +2350,10 @@ impl ApplicationHandler for Shell {
             WindowEvent::HoveredFile(path) => {drop_preview::hover_file(&mut self.app,path,None);window.request_redraw();}
             WindowEvent::HoveredFileCancelled => {drop_preview::clear(&mut self.app);window.request_redraw();}
             WindowEvent::Focused(focused) => {
+                if !focused {
+                    self.app.ralt = false;
+                    self.app.lalt = false;
+                }
                 // Linux: plugin windows stay above the main window while Lemon Studio is the active application.
                 #[cfg(target_os = "linux")]
                 crate::plugin_window::main_focused(focused);
@@ -1237,10 +2362,14 @@ impl ApplicationHandler for Shell {
                 // Audio ▸ Auto close, where the system can't tell which program is in front (`auto_close`).
                 self.app.auto_close.main_focused = focused;
                 if !focused {
+                    self.app.toolbar_pointer(None);
                     self.grab = None;
                     self.unmax = None;
                     self.app.right_down = false;
                     self.app.typing_release_all();
+                    if let Some(panel) = &mut self.app.routing {
+                        panel.cancel_window_drag();
+                    }
                     self.app.cancel_effect_drag();
                     self.app.cancel_mouse_audition();
                     window.request_redraw();
@@ -1263,7 +2392,8 @@ impl ApplicationHandler for Shell {
             WindowEvent::Moved(_) => self.follow_frame(&window),
             WindowEvent::RedrawRequested => {
                 let size = window.inner_size();
-                let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };
+                // Painting can reflow and save the workspace. Keep its last visible geometry while minimized.
+                let Some((w, h)) = main_surface_size(size, window.is_minimized()) else { return };
                 let inset = insets(&window);
                 if inset != self.inset {
                     self.inset = inset;
@@ -1278,7 +2408,7 @@ impl ApplicationHandler for Shell {
                     match Canvas::new(cw, ch, scale) {
                         Ok(c) => self.canvas = Some(c),
                         Err(e) => {
-                            eprintln!("lemonstudio: {e}");
+                            eprintln!("ml-studio: {e}");
                             el.exit();
                             return;
                         }
@@ -1335,7 +2465,7 @@ impl ApplicationHandler for Shell {
                             #[cfg(not(plugin_windows))]
                             let exposed = false;
                             match &damage {
-                                Some(Some(rects)) if age == 1 && !exposed => {
+                                Some(Some(rects)) if age == 1 && (!exposed || cfg!(windows)) && (!canvas.neon_3036 || moved.is_empty()) => {
                                     let mut present = Vec::with_capacity(rects.len() + moved.len());
                                     let mut show = |(x, y, w, h): (usize, usize, usize, usize)| {
                                         if let (Some(width), Some(height)) = (NonZeroU32::new(w as u32), NonZeroU32::new(h as u32)) {
@@ -1360,12 +2490,15 @@ impl ApplicationHandler for Shell {
                                     };
                                     for r in rects {
                                         let px = canvas.device_rect(*r);
+                                        let px = if canvas.neon_3036 {canvas.light_damage(px)} else {px};
                                         canvas.copy_region_to_xrgb_at(&mut buf, stride, px, off);
                                         if !inside_moved(px) {
                                             show(px);
                                         }
                                     }
-                                    presented = if present.is_empty() { buf.present() } else { buf.present_with_damage(&present) }.is_ok();
+                                    // The Windows backing bitmap already has pixels beneath child windows.
+                                    // Blit from it to expose those pixels without recomposing the whole canvas.
+                                    presented = if exposed || present.is_empty() { buf.present() } else { buf.present_with_damage(&present) }.is_ok();
                                 }
                                 // Nothing painted (the OS asked for a redraw): the buffer already
                                 // holds the last frame unless it was discarded.
@@ -1415,11 +2548,7 @@ impl ApplicationHandler for Shell {
                     self.app.want_maximize = false;
                     set_maximized(&window, !is_maximized(&window));
                 }
-                if self.app.want_close {
-                    self.app.want_close = false;
-                    if !self.app.modal_open() {
-                        self.app.ask_discard("closing", crate::dialog::Next::Close);
-                    }
+                if self.app.handle_close_request() {
                     if self.app.want_exit {
                         el.exit();
                     } else {
@@ -1432,12 +2561,18 @@ impl ApplicationHandler for Shell {
     }
 }
 
-/// The application id on Linux: Wayland's app id and X11's WM_CLASS, matching `assets/lemonstudio.desktop` (a nightly's
+/// The application id on Linux: Wayland's app id and X11's WM_CLASS, matching `assets/ml-studio.desktop` (a nightly's
 /// AppImage: `lemonstudio-nightly.desktop`, `tools/package/appimage.sh`).
 #[cfg(all(unix, not(target_os = "macos")))]
+<<<<<<< HEAD:crates/os-app/src/shell.rs
 const APP_ID: &str = if version::NIGHTLY { "lemonstudio-nightly" } else { "lemonstudio" };
+||||||| 1e1823b5:crates/os-app/src/main.rs
+const APP_ID: &str = "lemonstudio";
+=======
+const APP_ID: &str = "ml-studio";
+>>>>>>> ml-new:crates/os-app/src/main.rs
 
-/// The app icon as RGBA bytes, width and height: `assets/lemonstudio.png` (a nightly's: `lemonstudio-nightly.png`), 256 px
+/// The app icon as RGBA bytes, width and height: `assets/ml-studio.png` (a nightly's: `lemonstudio-nightly.png`), 256 px
 /// (X11 windows show it; Wayland takes the desktop entry's).
 #[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) fn icon_rgba() -> Option<(Vec<u8>, u32, u32)> {
@@ -1456,7 +2591,7 @@ fn linux_icon() -> Option<winit::window::Icon> {
     winit::window::Icon::from_rgba(rgba, w, h).ok()
 }
 
-/// `lemonstudio --screenshot out.png [--view playlist|mixer|piano|none] [--pattern N] [--channel I] [--no-rack] [--browser-tab N] [--browser-width PX] [--browser-menu] [--browser-search TEXT] [--browser-folder DIR[|SUB]] [project.flp]`:
+/// `ml-studio --screenshot out.png [--view playlist|mixer|piano|none] [--pattern N] [--channel I] [--no-rack] [--browser-tab N] [--browser-width PX] [--browser-menu] [--browser-search TEXT] [--browser-folder DIR[|SUB]] [project.flp]`:
 /// paint one 1920×1080 frame offscreen (used to compare with reference measurements, and for the README's screenshots
 /// with `--float`, `--rack-pos`, `--rack-all`, `--rack-scroll` and `--insert`).
 fn screenshot(args: &[String]) {
@@ -1665,7 +2800,7 @@ fn screenshot(args: &[String]) {
         app.state.browser_folders.push(dir);
     }
     if let Some(q) = browser_search {
-        app.state.browser_search = q;
+        app.state.browser_search.set(&q);
         app.state.browser_search_focus = true;
     }
     if browser_menu {
@@ -1696,6 +2831,19 @@ fn screenshot(args: &[String]) {
     app.state.menu_open = menu;
     // The built-in and cached plugins (no scan).
     app.load_plugins();
+    if matches!(view.as_str(), "arranger" | "arranger-bass" | "arranger-keys" | "arranger-synth" | "arranger-guitar" | "arranger-sections" | "arranger-performances" | "arranger-sounds") {
+        app.act(app::Action::PlArranger);
+        if view=="arranger-guitar" { arranger::command(&mut app,arranger::Hit::Role(4)); }
+        if view=="arranger-synth" { arranger::command(&mut app,arranger::Hit::Role(3)); }
+        if view=="arranger-bass" { arranger::command(&mut app,arranger::Hit::Role(1)); }
+        if view=="arranger-keys" { arranger::command(&mut app,arranger::Hit::Role(2)); }
+        arranger::tick(&mut app);
+        if view == "arranger-performances" {arranger::command(&mut app, arranger::Hit::Performances);}
+        if view == "arranger-sounds" {arranger::command(&mut app, arranger::Hit::SoundsPage);}
+        if view == "arranger-sections" {
+            arranger::command(&mut app, arranger::Hit::Page(true));
+        }
+    }
     if let Some(t) = settings {
         app.open_settings(t);
     }
@@ -1834,15 +2982,50 @@ fn screenshot(args: &[String]) {
             let d = app.take_damage();
             app.paint_region(&mut canvas, d.flatten().as_deref());
             let n = 120;
+            let mut frame_times = Vec::with_capacity(n as usize);
             let t2 = Instant::now();
             for i in 1..=n {
+                let frame_start = Instant::now();
                 let sounding = if (i / 6) % 2 == 0 { vec![(0, 60)] } else { Vec::new() };
                 app.show_playback(shown(f64::from(i) * 4.0, sounding));
                 if let Some(d) = app.take_damage() {
                     app.paint_region(&mut canvas, d.as_deref());
                 }
+                frame_times.push(frame_start.elapsed());
             }
-            eprintln!("  playing ({}): {:.2} ms/frame", if song { "song" } else { "pattern" }, t2.elapsed().as_secs_f64() * 1000.0 / f64::from(n));
+            let elapsed = t2.elapsed();
+            frame_times.sort_unstable();
+            let mode = if song { "song" } else { "pattern" };
+            eprintln!("  playback {mode} p95 {:.2} max {:.2} ms",
+                frame_times[(frame_times.len() * 95).div_ceil(100) - 1].as_secs_f64() * 1000.,
+                frame_times.last().unwrap().as_secs_f64() * 1000.);
+            eprintln!("  playing ({}): {:.2} ms/frame", if song { "song" } else { "pattern" }, elapsed.as_secs_f64() * 1000.0 / f64::from(n));
+        }
+        if app.state.shown(app::Win::Mixer) {
+            // Drive the same per-channel meter damage that incoming levels request.
+            let tracks: Vec<_> = app.state.project.mixer.iter().map(|m| m.index)
+                .filter(|&n| app.live_rect(app::Live::Meter(n)).is_some()).collect();
+            let saved = std::mem::take(&mut app.state.mixer.meters);
+            if let Some(&last) = tracks.iter().max() {
+                app.state.mixer.meters.resize_with(usize::from(last) + 1, Default::default);
+                let mut times = Vec::with_capacity(120);
+                for tick in 0..120 {
+                    let start = Instant::now();
+                    for &n in &tracks {
+                        let meter = &mut app.state.mixer.meters[usize::from(n)];
+                        let level = 0.02 + 0.30 * ((tick as f32 * 0.13 + f32::from(n)).sin() + 1.);
+                        meter.vu = [level, level * 0.83];
+                        meter.db = meter.vu.map(|v| 20. * v.log10());
+                        app.damage_live(app::Live::Meter(n));
+                    }
+                    if let Some(d) = app.take_damage() { app.paint_region(&mut canvas, d.as_deref()); }
+                    times.push(start.elapsed());
+                }
+                times.sort_unstable();
+                eprintln!("  moving meters ({} tracks): p95 {:.2} max {:.2} ms", tracks.len(),
+                    times[113].as_secs_f64() * 1000., times[119].as_secs_f64() * 1000.);
+            }
+            app.state.mixer.meters = saved;
         }
         app.show_playback(app::Shown::default());
         app.paint(&mut canvas, None);
@@ -1886,15 +3069,27 @@ fn screenshot(args: &[String]) {
             app.paint(&mut canvas, None);
         }
     }
-    canvas.pixmap.save_png(out.expect("--screenshot needs a path")).expect("write png");
+    if args.iter().any(|arg| arg == "--require-user-guide") {
+        assert!(app.state.settings.open && app.state.settings.tab == help::PAGE,
+            "The screenshot did not open the User Guide");
+    }
+    canvas.save_presented_png(out.expect("--screenshot needs a path")).expect("write png");
     drop(app);
     plugins::sweep_retired();
 }
 
 /// Wakes the event loop from any thread (hosted plugins asking for the UI thread: a parameter flush after an editor
 /// edit, a callback). One pending wake at a time; `about_to_wait` runs after the user event and ticks the app.
-static PROXY: std::sync::Mutex<Option<EventLoopProxy<()>>> = std::sync::Mutex::new(None);
+#[derive(Clone, Copy)]
+enum ShellEvent {
+    Background,
+    MidiInput,
+}
+
+static PROXY: std::sync::Mutex<Option<EventLoopProxy<ShellEvent>>> = std::sync::Mutex::new(None);
 static WAKE_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+// Continuous editor callbacks must not keep a hardware MIDI wake coalesced until AboutToWait.
+static MIDI_WAKE_PENDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Linux: the main window goes on X11 (XWayland under Wayland) so plugin windows can dock in it: plugin editors on Linux
 /// are X11 windows, and an X11 window cannot be a child of a Wayland one. Native Wayland when there is no X server, or
@@ -1940,31 +3135,120 @@ mod stop_signal {
 
 pub(crate) fn wake_ui() {
     if !WAKE_PENDING.swap(true, std::sync::atomic::Ordering::AcqRel) {
-        if let Ok(p) = PROXY.lock() {
-            if let Some(p) = p.as_ref() {
-                let _ = p.send_event(());
-            }
+        post_wake();
+    }
+}
+
+fn post_wake() {
+    post_event(ShellEvent::Background);
+}
+
+fn wake_midi_input() {
+    if !MIDI_WAKE_PENDING.swap(true, std::sync::atomic::Ordering::AcqRel) {
+        post_event(ShellEvent::MidiInput);
+    }
+}
+
+fn post_event(event: ShellEvent) {
+    if let Ok(p) = PROXY.lock() {
+        if let Some(p) = p.as_ref() {
+            let _ = p.send_event(event);
         }
     }
 }
 
+<<<<<<< HEAD:crates/os-app/src/shell.rs
 pub(crate) type CursorCache = Vec<((app::Cursor, u16, u8), winit::window::CustomCursor)>;
+||||||| 1e1823b5:crates/os-app/src/main.rs
+type CursorCache = Vec<((app::Cursor, u16, u8), winit::window::CustomCursor)>;
+=======
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct CursorStyle {
+    clean: bool,
+    ml_smooth: bool,
+    fl_aero: bool,
+    ml_clear: bool,
+    cursor: app::Cursor,
+    scale: u16,
+    pack: u8,
+    force_size: bool,
+    glow: crate::prefs::NeonLight,
+    color: Option<os_theme::Color>,
+}
+>>>>>>> ml-new:crates/os-app/src/main.rs
 
+<<<<<<< HEAD:crates/os-app/src/shell.rs
 pub(crate) fn apply_window_cursor(window: &Window, el: &ActiveEventLoop, c: app::Cursor, scale: u16, pack: u8, cache: &mut CursorCache) {
     let key = (c, scale, pack);
     if let Some((_, cursor)) = cache.iter().find(|(k, _)| *k == key) {
+||||||| 1e1823b5:crates/os-app/src/main.rs
+fn apply_window_cursor(window: &Window, el: &ActiveEventLoop, c: app::Cursor, scale: u16, pack: u8, cache: &mut CursorCache) {
+    let key = (c, scale, pack);
+    if let Some((_, cursor)) = cache.iter().find(|(k, _)| *k == key) {
+=======
+type CursorCache = Vec<(CursorStyle, winit::window::CustomCursor)>;
+
+fn cursor_size(appearance: os_theme::appearance::Appearance, pack: u8, interface: f64, display: f64) -> (u16, bool) {
+    let explicit = prefs::choice(&prefs::CURSORS_SCALING).strip_suffix('%').and_then(|v| v.parse::<f64>().ok());
+    let base = if pack == vintage_cursors::PACK && cfg!(target_os = "macos") { 1.0 }
+        else if pack == vintage_cursors::PACK { display }
+        else { interface };
+    let percent = explicit.unwrap_or_else(|| base * f64::from(appearance.cursor_size.unwrap_or(100.0)));
+    (percent.round().clamp(50.0, 400.0) as u16, explicit.is_some() || appearance.cursor_size.is_some())
+}
+
+#[test]
+fn cursor_size_uses_the_legacy_display_scale_or_user_override() {
+    let appearance = os_theme::appearance::Appearance::default();
+    let legacy = vintage_cursors::PACK;
+    let legacy_default = if cfg!(target_os = "macos") { 100 } else { 125 };
+    assert_eq!(cursor_size(appearance, legacy, 2.0, 1.25), (legacy_default, false));
+    assert_eq!(cursor_size(appearance, 0, 2.0, 1.25), (200, false));
+    prefs::set_choice(&prefs::CURSORS_SCALING, 2);
+    assert_eq!(cursor_size(appearance, legacy, 2.0, 1.25), (75, true));
+    assert_eq!(cursor_size(appearance, 0, 2.0, 1.25), (75, true));
+    assert!(playlist_tools::window_cursor_source(app::Cursor::Default, 0.75, 0, true).is_some());
+}
+
+fn cursor_style(app: &app::App, window: &Window, cursor: app::Cursor) -> CursorStyle {
+    let appearance = app.state.featured_palette().unwrap_or(&app.theme.colors).appearance;
+    let pack = playlist_tools::resolved_cursor_pack(appearance, cursor);
+    let (scale, force_size) = cursor_size(appearance, pack, ui_scale(window), window.scale_factor());
+    CursorStyle {
+        ml_smooth: app.state.ml_smooth,
+        fl_aero: app.state.fl_aero,
+        ml_clear: app.state.ml_clear,
+        clean: playlist_tools::clean_cursor::inherited(app.state.graphite, &appearance, cursor),
+        cursor, scale, pack, force_size,
+        glow: crate::prefs::NeonLight::for_theme(app.state.neon_3036),
+        color: appearance.cursor_color,
+    }
+}
+
+fn apply_window_cursor(window: &Window, el: &ActiveEventLoop, style: CursorStyle, cache: &mut CursorCache) {
+    let CursorStyle { cursor: c, scale, pack, force_size, .. } = style;
+    if let Some((_, cursor)) = cache.iter().find(|(key, _)| *key == style) {
+>>>>>>> ml-new:crates/os-app/src/main.rs
         window.set_cursor(cursor.clone());
         return;
     }
     let size = f32::from(scale) / 100.0;
-    let source = match c {
+    let source = if style.clean && style.fl_aero {
+        playlist_tools::clean_cursor::aero_source(c, size)
+    } else if style.clean && style.ml_clear {
+        playlist_tools::clean_cursor::clear_source(c, size)
+    } else if style.clean {
+        playlist_tools::clean_cursor::source(c, size, style.color, style.ml_smooth)
+    } else {
+        None
+    }.or_else(|| match c {
         app::Cursor::Playlist(tool, phase) => playlist_tools::packed_cursor_source(tool, phase, size, pack),
-        _ => playlist_tools::window_cursor_source(c, size, pack),
-    };
+        _ => playlist_tools::window_cursor_source(c, size, pack, force_size),
+    });
     if let Some(source) = source {
         let cursor = el.create_custom_cursor(source);
         if cache.len() >= 96 { cache.remove(0); }
-        cache.push((key, cursor.clone()));
+        cache.push((style, cursor.clone()));
         window.set_cursor(cursor);
         return;
     }
@@ -1975,6 +3259,7 @@ pub(crate) fn apply_window_cursor(window: &Window, el: &ActiveEventLoop, c: app:
                 app::Cursor::Playlist(_,playlist_tools::GRABBING | playlist_tools::COPYING) => CursorIcon::Grabbing,
                 app::Cursor::Playlist(..) => CursorIcon::Default,
                 app::Cursor::Default => CursorIcon::Default,
+                app::Cursor::Text => CursorIcon::Text,
                 app::Cursor::EwResize => CursorIcon::EwResize,
                 app::Cursor::NsResize => CursorIcon::NsResize,
                 app::Cursor::NwseResize => CursorIcon::NwseResize,
@@ -1982,6 +3267,7 @@ pub(crate) fn apply_window_cursor(window: &Window, el: &ActiveEventLoop, c: app:
             });
 }
 
+<<<<<<< HEAD:crates/os-app/src/shell.rs
 /// Windows: a GUI program gets a console only through handles its parent passes it (`cargo run`, a pipe, the plugin
 /// scanner's parent). Without them, the terminal it was started from (if any) takes its output, so `--render` and the
 /// errors printed before the window opens still show there.
@@ -2017,6 +3303,23 @@ pub fn run() {
     #[cfg(windows)]
     attach_console();
     let mut args: Vec<String> = std::env::args().skip(1).collect();
+||||||| 1e1823b5:crates/os-app/src/main.rs
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+=======
+#[cfg(all(windows, target_pointer_width="64"))]
+mod isolated_vst;
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    #[cfg(all(windows, target_pointer_width="64"))]
+    if args.first().is_some_and(|s| s == "--vst3-insert-worker") {
+        std::process::exit(isolated_vst::child::run(&args[1..]));
+    }
+    if args.first().map(String::as_str) == Some("--read-pro-tools") {
+        std::process::exit(args.get(1).map_or(1, |path| foreign::pt_child(path)));
+    }
+>>>>>>> ml-new:crates/os-app/src/main.rs
     if args.first().map(String::as_str)==Some("--build-flavour") {
         #[cfg(feature="master-assistant")]
         println!("{}", master_assistant::build_flavour());
@@ -2058,7 +3361,15 @@ pub fn run() {
     if args.first().map(String::as_str) == Some("--plugin-window-check") {
         std::process::exit(plugins::window_check::run(&args[1..]));
     }
+    if let Err(error) = os_paths::migrate_public_profile() {
+        eprintln!("ML Studio profile migration: {error}");
+    }
     app::move_old_settings();
+    // Hold the profile lease until shutdown has finished writing the workspace.
+    let (_profile_lease, reset_notice) = match settings_reset::begin() {
+        Ok((lease, message)) => (lease, message),
+        Err(error) => (None, Some((dialog::Kind::Error, format!("Could not reset settings: {error}")))),
+    };
     if let Err(error) = templates::install_factory_template() {
         eprintln!("Could not install factory template: {error}");
     }
@@ -2071,6 +3382,38 @@ pub fn run() {
             std::fs::read_to_string(&settings).map(|s| s.chars().take(400).collect::<String>()))
     });
     // Diagnose the installed app's startup without opening windows or audio devices.
+    #[cfg(plugin_windows)]
+    if args.first().map(String::as_str) == Some("--verify-plugin-routing-strip") {
+        transport::headless();
+        let verify = || {
+            plugin_window::verify_routing_strip();
+            println!("Plug-in routing strip verified");
+            views::mixer::verify_full_docking();
+            println!("Full Mixer docking verified");
+            replace_recording::verify_packaged();
+            stem_separation::verify_packaged();
+            headphones::verify_packaged();
+            views::settings::verify_asio_callback_setting();
+            app::verify_playlist_community_workflows();
+        };
+        // The Windows main thread reserves less stack than these offscreen checks need.
+        #[cfg(windows)]
+        std::thread::Builder::new()
+            .name("package-verification".into())
+            .stack_size(32 * 1024 * 1024)
+            .spawn(verify)
+            .expect("start package verification")
+            .join()
+            .expect("package verification passed");
+        #[cfg(not(windows))]
+        verify();
+        return;
+    }
+    if args.first().map(String::as_str) == Some("--verify-arcade-bank") {
+        assert!(arcade::verify_bank(), "The installed ML Arcade bank is incomplete");
+        views::arcade::verify_thumbnails();
+        return;
+    }
     if args.first().map(String::as_str) == Some("--startup-report") {
         let output = args.get(1).expect("--startup-report needs an output path");
         let _event_loop = EventLoop::<()>::with_user_event().build().expect("event loop");
@@ -2081,9 +3424,9 @@ pub fn run() {
         layout::restore(&mut app.state);
         workspace_layout::restore_session(&mut app);
         let report = format!(
-            "user_dir={:?}\nstartup={}\ntemplate={:?}\ntitle={}\ntempo={}\nmixer_tracks={}\nmessage={:?}\nmix_reference_profiles={}\n",
+            "user_dir={:?}\nstartup={}\ntemplate={:?}\ntitle={}\ntempo={}\nmixer_tracks={}\nplaylist_tracks={}\nmessage={:?}\nmix_reference_profiles={}\n",
             os_paths::user_dir(), prefs::choice(&prefs::STARTUP_PROJECT), templates::file(),
-            app.title(), app.state.tempo, app.state.project.mixer.len(), app.state.message,
+            app.title(), app.state.tempo, app.state.project.mixer.len(), playlist::track_count(&app.state), app.state.message,
             mix_assistant::startup_profile_count(),
         );
         std::fs::write(output, report).expect("write startup report");
@@ -2095,7 +3438,7 @@ pub fn run() {
     mix_threads::start();
     // A render without a window (FILE > Export audio from the command line, `render`).
     if args.first().map(String::as_str) == Some("--render") {
-        std::process::exit(render::cli(&args[1..]));
+        os_host::guard::exit(render::cli(&args[1..]));
     }
     if args.iter().any(|a| a == "--screenshot") {
         screenshot(&args);
@@ -2116,10 +3459,12 @@ pub fn run() {
             control.midi,
         );
     }
+    #[cfg(windows)]
+    if updates::use_branded_executable(&args) { return; }
     // Run from source: Lemon Studio's own plugins are rebuilt and installed before the plugin scan looks for them.
     plugin_rebuild::run();
     let path = args.first().map(std::path::PathBuf::from);
-    let mut builder = EventLoop::<()>::with_user_event();
+    let mut builder = EventLoop::<ShellEvent>::with_user_event();
     #[cfg(target_os = "linux")]
     if use_x11() {
         use winit::platform::x11::EventLoopBuilderExtX11;
@@ -2150,15 +3495,18 @@ pub fn run() {
     std::thread::spawn(linux_launcher::refresh);
     let start = path.is_none();
     splash::step(&splash, splash::SETTINGS, if start { "Reading settings" } else { "Opening project" });
-    let mut app = App::new(path);
-    // Without a project file: the Startup project (spec: ui/settings-choices.md "Miscellaneous: seven more checks,
-    // Default template and Startup project").
-    if start {
+    let mut app = App::new(None);
+    app.load_attempt_path = os_paths::user_file(loading::OpenAttempt::FILE_NAME);
+    if let Some(path) = path {
+        app.open(path);
+    } else {
         splash::step(&splash, splash::PROJECT, "Opening project");
-        app.startup_project();
+        if !app.recover_interrupted_open() {
+            app.startup_project();
+            // Ask for data folder "On startup": the New project form over it (spec: ui/data-folder.md §7).
+            app.startup_form();
+        }
         visualizer_video::reclaim_on_startup();
-        // Ask for data folder "On startup": the New project form over it (spec: ui/data-folder.md §7).
-        app.startup_form();
     }
     if let Some(at) = &control.control {
         app.state.message = Some(match control::server::start(at, level, wake_ui) {
@@ -2177,6 +3525,7 @@ pub fn run() {
     // The windows where the last run left them.
     layout::restore(&mut app.state);
     if start { workspace_layout::restore_session(&mut app); }
+    clean_preview::start_from_environment(&mut app);
     // Keep the real launch result available when an installed app differs from a startup check.
     if let Some(report) = os_paths::user_file("startup-report.txt") {
         let _ = std::fs::write(&report, format!(
@@ -2193,7 +3542,7 @@ pub fn run() {
     app.update_startup();
     // MIDI devices (spec: ui/midi-settings.md §2): the enabled inputs play the selected channel; master sync goes out.
     splash::step(&splash, splash::MIDI, "Opening MIDI devices");
-    app.midi = midi_in::MidiIn::open(wake_ui);
+    app.midi = midi_in::MidiIn::open(wake_ui, wake_midi_input);
     app.midi_out = midi_out::MidiOut::start(app.transport.watch());
     let message = app.state.message.clone();
     app.midi_refresh(false);
@@ -2204,7 +3553,9 @@ pub fn run() {
     // of their own).
     let watchdog = stall::Watchdog::new(stall::LATE);
     #[cfg(windows)]
-    watchdog.start(wake_ui);
+    // A modal loop does not reach about_to_wait. Its watchdog must always
+    // be able to post, even when a normal plugin callback is already pending.
+    watchdog.start(post_wake);
     let mut shell = Shell {
         app,
         window: None,
@@ -2215,10 +3566,7 @@ pub fn run() {
         lock: None,
         pointer_locked: false,
         lock_on: None,
-        cursor: app::Cursor::Default,
-        cursor_scale: 0,
-        cursor_pack: 0,
-        cursor_color: None,
+        cursor: None,
         tool_cursors: Vec::new(),
         inset: (0, 0, 0, 0),
         edge: None,
@@ -2227,12 +3575,17 @@ pub fn run() {
         grab: None,
         unmax: None,
         pending: false,
+        drag_motion: None,
+        #[cfg(windows)]
+        live_hover: None,
+        #[cfg(windows)]
+        last_step: Instant::now(),
         painted: Instant::now(),
         frame_start: Instant::now(),
         frame: FRAME,
         frame_monitor: None,
         detached: Default::default(),
-        main_mouse: (-1.,-1.), display_layout: Vec::new(),
+        main_mouse: (-1.,-1.), display_layout: Vec::new(), display_checked: None,
         splash,
         shown: false,
         frames: FrameLog::open(),
@@ -2256,16 +3609,20 @@ pub fn run() {
             shell.app.state.message = Some(result.into());
         }
     }
+    if let Some((kind, message)) = reset_notice {
+        shell.app.tell(kind, "Reset all settings", dialog::spans(&[&message]));
+    }
     updates::start(failure);
     #[cfg(unix)]
     stop_signal::install();
+    usage::preference_changed();
     event_loop.run_app(&mut shell).expect("run");
     // After a contained plugin crash the process ends here, before plugin files are unloaded (a stopped plugin's code
     // must not run again).
     if os_host::guard::tripped() {
         os_host::guard::exit(0);
     }
-    if !shell.app.restart_update && let Err(e) = updates::on_exit(false, None) {
+    if !shell.app.restart_update && !shell.app.reset_settings_on_restart && let Err(e) = updates::on_exit(false, None) {
         updates::report_error(&format!("Automatic update deferred: {e}"));
         updates::report_result(&format!("Automatic update deferred: {e}"));
         eprintln!("Automatic update deferred: {e}");
@@ -2273,11 +3630,52 @@ pub fn run() {
     // The app's plugin instances are destroyed here, on this (UI) thread, as far as the engine has let go of them.
     drop(shell);
     plugins::sweep_retired();
+    #[cfg(windows)]
+    if os_host::guard::requires_detach_workaround() {
+        os_host::guard::exit(0);
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn minimize_and_restore_preserve_snapped_workspace() {
+        use app::Win;
+        use winit::dpi::PhysicalSize;
+
+        let mut app = App::new(None);
+        let state = &mut app.state;
+        state.show_browser = true;
+        state.browser_auto_hidden = true;
+        state.screen = (2048.0, 1104.0);
+        state.startup_layout_pending = true;
+        layout::apply_startup_layout(state);
+        state.hide(Win::ChannelRack);
+        let panes = |state: &app::State| {
+            [Win::Mixer, Win::Playlist].map(|win| state.wins[win.slot().unwrap()].rect)
+        };
+        let original = panes(state);
+        let mut redraw = |size, minimized| {
+            if let Some((width, height)) = main_surface_size(size, minimized) {
+                state.screen = (width.get() as f32 / 1.25, height.get() as f32 / 1.25);
+                crate::win_clamp::reflow_workspace(state);
+            }
+            panes(state)
+        };
+
+        // A nonempty minimized client used to narrow both panes to the Mixer's minimum.
+        assert_eq!(redraw(PhysicalSize::new(160, 30), Some(true)), original);
+        assert_eq!(redraw(PhysicalSize::new(0, 0), None), original);
+        assert_eq!(redraw(PhysicalSize::new(2560, 1380), Some(false)), original);
+        let resized = redraw(PhysicalSize::new(1800, 1000), Some(false));
+        assert!(resized.iter().all(|pane| pane.right() == 1440.0));
+        for (pane, before) in redraw(PhysicalSize::new(2560, 1380), Some(false)).into_iter().zip(original) {
+            assert!((pane.w - before.w).abs() < 0.001);
+            assert_eq!((pane.x, pane.y, pane.h), (before.x, before.y, before.h));
+        }
+    }
 
     /// Frames come a little under one refresh apart: never further apart than `FRAME`, never closer than `IDLE`.
     #[test]

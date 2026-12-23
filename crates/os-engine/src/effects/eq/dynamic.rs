@@ -11,6 +11,16 @@ pub fn q_of_width(width: f64) -> f64 {
 const OFFSET: usize = STATE_LEN + 18;
 const VALUES: usize = BANDS * 4 + 2;
 pub(super) const STATE_END: usize = OFFSET + 4 + VALUES * 8 + 4 + 17 * 8;
+// Keep the existing five bytes for the sidechain-port extension.
+const FOCUS_OFFSET: usize = STATE_END + 5;
+pub const HARSH_MODE: usize = 47;
+pub const HARSH_SHARPNESS: usize = 48;
+pub const MAX_HARSH_DB: f32 = 30.0;
+pub const FOCUS_FIRST: usize = 49;
+pub const FOCUS_NODES: usize = 4;
+pub const MAX_FOCUS_DB: f32 = super::MAX_DB as f32;
+pub const CONTROL_COUNT: usize = FOCUS_FIRST + 4 * FOCUS_NODES;
+const FOCUS_VALUES: usize = CONTROL_COUNT - HARSH_MODE;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Config {
     pub bands: [[f32; 4]; BANDS],
@@ -20,6 +30,11 @@ pub struct Config {
     pub density: f32,
     pub tilt: bool,
     pub harsh_auto: bool,
+    pub harsh_hard: bool,
+    pub harsh_sharpness: f32,
+    /// Sensitivity nodes as normalized frequency, signed sensitivity in dB,
+    /// normalized width and on/off.
+    pub focus: [[f32; 4]; FOCUS_NODES],
 }
 impl Default for Config {
     fn default() -> Self {
@@ -31,6 +46,9 @@ impl Default for Config {
             density: 0.5,
             tilt: true,
             harsh_auto: false,
+            harsh_hard: false,
+            harsh_sharpness: 0.46,
+            focus: [[0.5, 0., 0.4, 0.]; FOCUS_NODES],
         }
     }
 }
@@ -55,6 +73,14 @@ impl Config {
                 }
             }
         }
+        if b.get(FOCUS_OFFSET..FOCUS_OFFSET + 4) == Some(b"LEH1") {
+            let start = FOCUS_OFFSET + 4 + usize::from(spare) * FOCUS_VALUES * 4;
+            for i in 0..FOCUS_VALUES {
+                if let Some(v) = b.get(start + i * 4..start + i * 4 + 4) {
+                    c.set(HARSH_MODE + i, f32::from_le_bytes(v.try_into().unwrap()));
+                }
+            }
+        }
         c
     }
     pub fn value(&self, i: usize) -> f32 {
@@ -66,6 +92,9 @@ impl Config {
             38 => u8::from(self.tilt) as f32,
             39 => u8::from(self.harsh_auto) as f32,
             40..=46 => u8::from(self.spectral & (1 << (i - 40)) != 0) as f32,
+            HARSH_MODE => u8::from(self.harsh_hard) as f32,
+            HARSH_SHARPNESS => self.harsh_sharpness,
+            FOCUS_FIRST..CONTROL_COUNT => self.focus[(i - FOCUS_FIRST) / 4][(i - FOCUS_FIRST) % 4],
             _ => 0.,
         }
     }
@@ -83,7 +112,7 @@ impl Config {
                 };
                 self.bands[i / 4][i % 4] = v.clamp(lo, hi);
             }
-            28 => self.harsh[0] = v.clamp(0., 12.),
+            28 => self.harsh[0] = v.clamp(0., MAX_HARSH_DB),
             29 => self.harsh[1] = v.clamp(-72., 0.),
             30..=36 => self.auto[i - 30] = v >= 0.5,
             37 => self.density = v.clamp(0., 1.),
@@ -96,6 +125,16 @@ impl Config {
                 } else {
                     self.spectral &= !bit;
                 }
+            }
+            HARSH_MODE => self.harsh_hard = v >= 0.5,
+            HARSH_SHARPNESS => self.harsh_sharpness = v.clamp(0., 1.),
+            FOCUS_FIRST..CONTROL_COUNT => {
+                let i = i - FOCUS_FIRST;
+                self.focus[i / 4][i % 4] = match i % 4 {
+                    1 => v.clamp(-MAX_FOCUS_DB, MAX_FOCUS_DB),
+                    3 => u8::from(v >= 0.5) as f32,
+                    _ => v.clamp(0., 1.),
+                };
             }
             _ => {}
         }
@@ -133,6 +172,44 @@ impl Config {
             let j = ext + 4 + (usize::from(spare) * 17 + i - 30) * 4;
             b[j..j + 4].copy_from_slice(&self.value(i).to_le_bytes());
         }
+        let defaults = Self::default();
+        if b.get(FOCUS_OFFSET..FOCUS_OFFSET + 4) != Some(b"LEH1") {
+            if (HARSH_MODE..CONTROL_COUNT).all(|i| self.value(i) == defaults.value(i)) {
+                return;
+            }
+            b.resize(b.len().max(FOCUS_OFFSET + 4 + 8 * FOCUS_VALUES), 0);
+            b[FOCUS_OFFSET..FOCUS_OFFSET + 4].copy_from_slice(b"LEH1");
+            for bank in 0..2 {
+                for i in 0..FOCUS_VALUES {
+                    let j = FOCUS_OFFSET + 4 + (bank * FOCUS_VALUES + i) * 4;
+                    b[j..j + 4].copy_from_slice(&defaults.value(HARSH_MODE + i).to_le_bytes());
+                }
+            }
+        }
+        let base = FOCUS_OFFSET + 4 + usize::from(spare) * FOCUS_VALUES * 4;
+        if b.len() < base + FOCUS_VALUES * 4 {
+            b.resize(base + FOCUS_VALUES * 4, 0);
+        }
+        for i in 0..FOCUS_VALUES {
+            let j = base + i * 4;
+            b[j..j + 4].copy_from_slice(&self.value(HARSH_MODE + i).to_le_bytes());
+        }
+    }
+
+    pub fn focus_db(&self, hz: f64) -> f64 {
+        // Keep the combined limit used by existing projects unless a point
+        // explicitly asks for more sensitivity or protection.
+        let (mut lower, mut upper) = (-24_f64, 24_f64);
+        let mut db = 0.;
+        for &[freq, sensitivity, width, _] in self.focus.iter().filter(|node| node[3] >= 0.5) {
+            let sensitivity = f64::from(sensitivity);
+            lower = lower.min(sensitivity);
+            upper = upper.max(sensitivity);
+            let distance = (hz.max(10.) / super::freq_hz(f64::from(freq))).log2();
+            let width = 0.18 + 1.5 * f64::from(width);
+            db += sensitivity * (-0.5 * (distance / width).powi(2)).exp();
+        }
+        db.clamp(lower, upper)
     }
 }
 #[derive(Clone, Copy)]
@@ -411,6 +488,9 @@ impl Processor {
     }
     pub fn spectral_response(&self) -> [f32; 256] {
         self.spectral.response
+    }
+    pub fn harsh_response(&self) -> [f32; 256] {
+        self.spectral.harsh_response
     }
     pub fn reset(&mut self) {
         self.bands = std::array::from_fn(|_| Band::default());

@@ -655,20 +655,19 @@ pub(super) fn controls(ui: &mut Ui, s: &State, client: Rect) {
     }
 }
 
+pub(super) fn playhead(s: &State) -> Option<u32> {
+    s.notation.song.as_ref().and_then(|mode| mode.playhead)
+}
+
 pub(super) fn paint_playhead(
     ui: &mut Ui,
-    s: &State,
     req: &Request,
     frame: &engrave::Frame,
     sheet: Rect,
     scale: f32,
+    tick: Option<u32>,
 ) {
-    if req.song.is_none() {
-        return;
-    }
-    let Some(tick) = s.notation.song.as_ref().and_then(|mode| mode.playhead) else {
-        return;
-    };
+    let Some(tick) = tick else { return };
     for (&(number, bounds), bar) in frame.bars.iter().filter_map(|entry| {
         req.bars
             .iter()

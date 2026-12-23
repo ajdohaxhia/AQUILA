@@ -40,7 +40,24 @@ pub fn order_id(k: usize) -> String {
 }
 pub fn dynamic_id(i:usize)->String{format!("dynamic{i}")}
 pub const DYNAMIC_LABELS:[&str;6]=["Range","Threshold","Attack","Release","De-harsh","Sensitivity"];
-pub fn dynamic_limits(i:usize)->(f32,f32){match i{30..=46=>(0.,1.),28=>(0.,12.),29=>(-72.,0.),_=>match i%4{0=>(-18.,18.),1=>(-72.,0.),2=>(0.5,200.),_=>(10.,1500.)}}}
+pub fn dynamic_limits(i: usize) -> (f32, f32) {
+    match i {
+        eq::dynamic::FOCUS_FIRST..eq::dynamic::CONTROL_COUNT
+            if (i - eq::dynamic::FOCUS_FIRST) % 4 == 1 =>
+        {
+            (-eq::dynamic::MAX_FOCUS_DB, eq::dynamic::MAX_FOCUS_DB)
+        }
+        30..eq::dynamic::CONTROL_COUNT => (0., 1.),
+        28 => (0., eq::dynamic::MAX_HARSH_DB),
+        29 => (-72., 0.),
+        _ => match i % 4 {
+            0 => (-18., 18.),
+            1 => (-72., 0.),
+            2 => (0.5, 200.),
+            _ => (10., 1500.),
+        },
+    }
+}
 pub const MAIN_ID: &str = "main";
 
 /// "63Hz", "6325Hz" (whole hertz, spec §5).
@@ -74,7 +91,7 @@ pub struct EqParams {
     pub kind: [IntParam; BANDS],
     pub order: [IntParam; BANDS],
     pub main: FloatParam,
-    pub dynamic:[FloatParam;47],
+    pub dynamic: [FloatParam; eq::dynamic::CONTROL_COUNT],
     /// The original's saved-state image holding the options, the spare bank and bytes Lemon Studio does not use (fields
     /// 1..36 in it are stale: the parameters above are the truth).
     pub extra: RwLock<Vec<u8>>,
@@ -85,7 +102,7 @@ pub struct EqParams {
 }
 
 fn level_param(name: String) -> FloatParam {
-    FloatParam::new(name, 0.0, FloatRange::Linear { min: -18.0, max: 18.0 })
+    FloatParam::new(name, 0.0, FloatRange::Linear { min: -(eq::MAX_DB as f32), max: eq::MAX_DB as f32 })
         .with_step_size(0.01)
         .with_value_to_string(Arc::new(|v| db_text(f64::from(v))))
         .with_string_to_value(Arc::new(number))
@@ -116,7 +133,18 @@ impl Default for EqParams {
                     .with_value_to_string(Arc::new(|v| ORDER_NAMES[(v.clamp(-3, 3) + 3) as usize].to_string()))
                     .with_string_to_value(Arc::new(|t| ORDER_NAMES.iter().position(|n| n.eq_ignore_ascii_case(t.trim())).map(|i| i as i32 - 3)))
             }),
-            dynamic:std::array::from_fn(|i|{let (min,max)=dynamic_limits(i);let name=if i<28{format!("Band {} {}",i/4+1,DYNAMIC_LABELS[i%4])}else if i<30{DYNAMIC_LABELS[i-24].to_string()}else if i<37{format!("Band {} auto dynamics",i-29)}else{match i{37=>"Spectral density".into(),38=>"Spectral tilt".into(),39=>"De-harsh auto".into(),_=>format!("Band {} spectral",i-39)}};FloatParam::new(name,eq::dynamic::Config::default().value(i),FloatRange::Linear{min,max}).with_step_size(if i>=30 && i!=37{1.}else if i==37{0.01}else{0.1})}),
+            dynamic:std::array::from_fn(|i|{let (min,max)=dynamic_limits(i);let name=if i<28{format!("Band {} {}",i/4+1,DYNAMIC_LABELS[i%4])}else if i<30{DYNAMIC_LABELS[i-24].to_string()}else if i<37{format!("Band {} auto dynamics",i-29)}else{match i{37=>"Spectral density".into(),38=>"Spectral tilt".into(),39=>"De-harsh auto".into(),40..=46=>format!("Band {} spectral",i-39),
+                eq::dynamic::HARSH_MODE => "De-harsh mode".into(),
+                eq::dynamic::HARSH_SHARPNESS => "De-harsh sharpness".into(),
+                _ => {
+                    let j = i - eq::dynamic::FOCUS_FIRST;
+                    format!("De-harsh focus {} {}", j / 4 + 1, ["frequency", "sensitivity", "width", "enable"][j % 4])
+                }}};FloatParam::new(name,eq::dynamic::Config::default().value(i),FloatRange::Linear{min,max}).with_step_size(match i {
+                37 | eq::dynamic::HARSH_SHARPNESS => 0.01,
+                eq::dynamic::FOCUS_FIRST..eq::dynamic::CONTROL_COUNT => [0.001, 0.1, 0.01, 1.][(i-eq::dynamic::FOCUS_FIRST)%4],
+                30..=47 => 1.,
+                _ => 0.1,
+            })}),
             main: level_param("Main level".into()),
             extra: RwLock::new(default_state()),
             extra_version: AtomicU64::new(0),
@@ -144,7 +172,7 @@ unsafe impl Params for EqParams {
             v.push((order_id(k), self.order[k].as_ptr(), String::new()));
         }
         v.push((MAIN_ID.into(), self.main.as_ptr(), String::new()));
-        for i in 0..47{v.push((dynamic_id(i),self.dynamic[i].as_ptr(),String::new()));}
+        for i in 0..eq::dynamic::CONTROL_COUNT{v.push((dynamic_id(i),self.dynamic[i].as_ptr(),String::new()));}
         v
     }
 
@@ -313,6 +341,19 @@ impl EqParams {
         self.extra.read().map(|b| b.clone()).unwrap_or_else(|_| default_state())
     }
 
+    /// Same FL image as project serialization, read directly for the mixer's live EQ.
+    pub fn mixer_image(&self) -> Vec<u8> {
+        let mut extra = self.extra_copy();
+        let mut dynamics = eq::dynamic::Config::load(&extra, false);
+        for (i, param) in self.dynamic.iter().enumerate() {
+            dynamics.set(i, self.live.value(param));
+        }
+        if dynamics != eq::dynamic::Config::default() || extra.len() > eq::STATE_LEN + 18 {
+            dynamics.save(&mut extra, false);
+        }
+        to_fl(&self.settings(mask(&extra)), &extra)
+    }
+
     /// The band settings the sound uses (live parameter values; mask from the state image when it is free).
     pub fn settings(&self, mask: u8) -> Settings {
         Settings {
@@ -372,15 +413,15 @@ pub fn plugin_state_from_fl(fl: &[u8]) -> Vec<u8> {
     let i = |v: i32| format!("{{\"i32\":{v}}}");
     let mut params = Vec::new();
     for (k, band) in s.bands.iter().enumerate() {
-        params.push(format!("\"{}\":{}", level_id(k), f(band.db.clamp(-18.0, 18.0))));
+        params.push(format!("\"{}\":{}", level_id(k), f(band.db.clamp(-eq::MAX_DB, eq::MAX_DB))));
         params.push(format!("\"{}\":{}", freq_id(k), f(band.freq.clamp(0.0, 1.0))));
         params.push(format!("\"{}\":{}", width_id(k), f(band.width.clamp(0.0, 1.0))));
         params.push(format!("\"{}\":{}", type_id(k), i(band.kind.clamp(0, 7))));
         params.push(format!("\"{}\":{}", order_id(k), i(band.order.clamp(-3, 3))));
     }
-    params.push(format!("\"{MAIN_ID}\":{}", f(s.main_db.clamp(-18.0, 18.0))));
+    params.push(format!("\"{MAIN_ID}\":{}", f(s.main_db.clamp(-eq::MAX_DB, eq::MAX_DB))));
     let dyns=eq::dynamic::Config::load(&b,false);
-    for j in 0..47{params.push(format!("\"{}\":{}",dynamic_id(j),f(f64::from(dyns.value(j)))));}
+    for j in 0..eq::dynamic::CONTROL_COUNT{params.push(format!("\"{}\":{}",dynamic_id(j),f(f64::from(dyns.value(j)))));}
     let hex: String = b.iter().map(|x| format!("{x:02x}")).collect();
     // The persisted field is a JSON string holding JSON (a string).
     let state = format!("{{\"version\":\"{}\",\"params\":{{{}}},\"fields\":{{\"{STATE_FIELD}\":\"\\\"{hex}\\\"\"}}}}", env!("CARGO_PKG_VERSION"), params.join(","));
@@ -410,7 +451,7 @@ pub fn fl_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
         band.order = num(&order_id(k)).map_or(band.order, |x| x as i32);
     }
     s.main_db = num(MAIN_ID).unwrap_or(s.main_db);
-    let mut extra=extra;let mut dyns=eq::dynamic::Config::load(&extra,false);for j in 0..47{if let Some(v)=num(&dynamic_id(j)){dyns.set(j,v as f32);}}
+    let mut extra=extra;let mut dyns=eq::dynamic::Config::load(&extra,false);for j in 0..eq::dynamic::CONTROL_COUNT{if let Some(v)=num(&dynamic_id(j)){dyns.set(j,v as f32);}}
     if dyns!=eq::dynamic::Config::default() || extra.len()>eq::STATE_LEN+18{dyns.save(&mut extra,false);}
     Some(to_fl(&s, &extra))
 }
@@ -418,6 +459,22 @@ pub fn fl_from_plugin_state(blob: &[u8]) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expanded_levels_roundtrip_with_existing_plain_gain_values() {
+        let mut settings = Settings::default();
+        settings.bands[2].db = 25.;
+        settings.bands[3].db = -27.5;
+        settings.bands[4].db = 4.5;
+        let mut state = to_fl(&settings, &default_state());
+        let mut config = eq::dynamic::Config::default();
+        config.set(28, 27.5);
+        config.save(&mut state, false);
+        let state = fl_from_plugin_state(&plugin_state_from_fl(&state)).unwrap();
+        let restored = settings_at(&state, 1);
+        for k in [2, 3, 4] { assert_eq!(restored.bands[k].db, settings.bands[k].db); }
+        assert_eq!(eq::dynamic::Config::load(&state, false).harsh[0], 27.5);
+    }
 
     #[test]
     fn peak_eq_routes_roundtrip_plugin_and_native(){

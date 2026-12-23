@@ -305,7 +305,7 @@ mod win {
 
     use super::{device, Anim, Painter, Shared};
 
-    const CLASS: &str = "LemonStudioSplash";
+    const CLASS: &str = "MLStudioSplash";
     /// The frame timer and its period (ms).
     const TIMER: usize = 1;
     const FRAME_MS: u32 = 15;
@@ -607,7 +607,7 @@ mod x11 {
             let _ = c.change_property32(PropMode::REPLACE, win, ty, AtomEnum::ATOM, &[splash]);
         }
         let _ = c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_NAME, AtomEnum::STRING, b"AQUILA");
-        let _ = c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_CLASS, AtomEnum::STRING, b"lemonstudio\0LemonStudio\0");
+        let _ = c.change_property8(PropMode::REPLACE, win, AtomEnum::WM_CLASS, AtomEnum::STRING, b"ml-studio\0MLStudio\0");
         // No input region: clicks go through to what is behind.
         let _ = c.shape_rectangles(shape::SO::SET, shape::SK::INPUT, ClipOrdering::UNSORTED, win, 0, 0, &[]);
         let gc = c.generate_id().ok()?;
@@ -657,7 +657,7 @@ mod x11 {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// macOS: the splash in a process of its own (`lemonstudio --splash`). AppKit puts no window of a process on the
+// macOS: the splash in a process of its own (`ml-studio --splash`). AppKit puts no window of a process on the
 // screen before its main thread has launched it, and the app's main thread is busy starting up until just before the
 // main window shows; the splash process launches at once and animates on its own main thread, from what the app writes
 // down its standard input. A borderless, clear window at the status level, whose layer it fills.

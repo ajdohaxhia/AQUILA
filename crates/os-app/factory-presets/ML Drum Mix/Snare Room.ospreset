@@ -1,0 +1,7 @@
+OSPRESET 1
+plugin=ML Drum Mix	id=clap:studio.michael-lane.ml-drum-mix	format=clap	body=params
+Drum mode = 1
+Compression character = 2
+Compression = 113
+Reverb character = 2
+Reverb = 122

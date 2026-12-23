@@ -1,0 +1,15 @@
+[package]
+name = "ml-ambient"
+description = "ML Studio's microtonal drone and ambient instrument"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+os-theme = { path = "../../crates/os-theme", features = ["egui"] }
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+nih_plug_egui = { git = "https://github.com/robbert-vdh/nih-plug.git" }
+os-plugkit = { path = "../../crates/os-plugkit" }
+
+[build-dependencies]
+cc = "1"

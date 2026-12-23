@@ -11,11 +11,11 @@
 use nih_plug::prelude::*;
 
 use os_engine::effects::stereo_enhancer::{self as dsp, Settings, StereoEnhancer};
-use os_ui::Rect;
+use os_ui::{Canvas, Color, Font, Rect};
 
 use crate::balance::{parse_side, side_text};
 use crate::params::{db_text, leading_number, nearest, parse_db};
-use crate::{Card, Control, Kind, Mark, Setting, SmallFx, Sound, Spec};
+use crate::{Card, Control, Display, Kind, Mark, Setting, SmallFx, Sound, Spec};
 
 /// The settings in the original's order (spec §5).
 const BASS_MONO: usize = dsp::PARAMS;
@@ -32,11 +32,12 @@ pub const SETTINGS: [Setting; dsp::PARAMS + 1] = [
 /// Editor layout (spec §2), as the original's: the separation, the phase offset between its placement and the
 /// inversion, then the pan and the volume. The page's ranges end before their last number (6 px apart, 8 px from the
 /// edges); a card's `x1` and `y1` are its last pixels.
-const CARDS: [Card; 4] = [
+const CARDS: [Card; 5] = [
     Card { x0: 8.0, x1: 83.0, y0: 28.0, y1: 115.0, heading: "STEREO SEP" },
     Card { x0: 90.0, x1: 255.0, y0: 28.0, y1: 115.0, heading: "PHASE OFFSET" },
     Card { x0: 262.0, x1: 333.0, y0: 28.0, y1: 115.0, heading: "INVERT" },
     Card { x0: 340.0, x1: 491.0, y0: 28.0, y1: 115.0, heading: "OUTPUT" },
+    Card { x0: 174.0, x1: 494.0, y0: 151.0, y1: 201.0, heading: "" },
 ];
 
 const CONTROLS: [Control; 7] = [
@@ -64,7 +65,7 @@ pub const SPEC: &Spec = &Spec {
     size: (500, 207),
     cards: &CARDS,
     controls: &CONTROLS,
-    display: None,
+    display: Some(Display { r: Rect::new(176.0, 153.0, 316.0, 46.0), draw: routing }),
     mark: Mark { x: 492.0, y: 135.0, anchor: 1.0, stacked: false },
     hint: Some(Rect::new(8.0, 124.0, 484.0, 22.0)),
     labels: &[],
@@ -73,6 +74,31 @@ pub const SPEC: &Spec = &Spec {
     sound,
     rings: true,
 };
+
+fn routing(c: &mut Canvas, r: Rect, values: &[i32]) {
+    use os_theme::design::lemon::MAIN;
+    use os_ui::kit::lemon::plug;
+    if !os_plugkit::visibility::stock_signal_visuals() { return; }
+    let [ll, rr, rl, lr] = dsp::gains(&settings(values).v);
+    let left = r.x + 60.0;
+    let right = r.right() - 146.0;
+    let ys = [r.y + 12.0, r.bottom() - 11.0];
+    let polarity = Color::rgb(0xf09f83);
+    for (from, to, gain) in [(0, 0, ll), (1, 1, rr), (1, 0, rl), (0, 1, lr)] {
+        let color = if gain < 0.0 { polarity } else { MAIN };
+        let strength = gain.abs().min(1.0);
+        c.line(left, ys[from], right, ys[to], 0.65 + strength * 1.3, color.with_alpha((28.0 + strength * 212.0) as u8));
+    }
+    for (i, label) in ["L", "R"].iter().enumerate() {
+        c.text(Font::new(10).bold(), left - 14.0, ys[i] - 6.0, plug::DIM, label);
+        c.text(Font::new(10).bold(), right + 6.0, ys[i] - 6.0, plug::DIM, label);
+    }
+    c.text(Font::new(10).bold(), r.x + 8.0, r.cy() - 5.0, plug::DIM, "ROUTE");
+    c.text_clip(Font::new(11), right + 26.0, ys[0] - 6.0, 116.0, plug::DIM,
+        &format!("Delay {}", text(dsp::PHASE, values[dsp::PHASE])));
+    c.text_clip(Font::new(11), right + 26.0, ys[1] - 6.0, 116.0, plug::DIM,
+        &format!("Invert {}", text(dsp::INVERT, values[dsp::INVERT])));
+}
 
 /// The phase offset's delay in ms, `(1001^(|k| / 512) - 1) / 2`, 0 to 500 (the sound rounds it to samples).
 pub fn phase_ms(k: i32) -> f64 {
@@ -140,6 +166,11 @@ impl Enhancer {
     }
 }
 
+impl Clone for Enhancer {
+    fn clone(&self) -> Self { Self(self.0.clone()) }
+    fn clone_from(&mut self, source: &Self) { self.0.copy_state_from(&source.0); }
+}
+
 impl Sound for Enhancer {
     fn set(&mut self, v: &[i32]) {
         self.0.set(&settings(v));
@@ -165,7 +196,7 @@ fn sound(rate: u32, v: &[i32]) -> Box<dyn Sound> {
     let mut e = StereoEnhancer::with_settings(rate, &settings(v));
     e.set_bass_mono(v.get(BASS_MONO).copied().unwrap_or_default());
     e.flush();
-    Box::new(Enhancer(e))
+    super::quality::ControlTransition::<_, { SETTINGS.len() }>::boxed(Enhancer(e), v, rate)
 }
 
 pub struct StereoEnhancerKind;

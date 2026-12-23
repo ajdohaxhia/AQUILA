@@ -12,6 +12,7 @@ pub mod container;
 pub mod data_folder;
 pub mod factory_folder;
 pub mod dialog;
+pub(crate) mod arcade;
 pub mod menus;
 pub mod midi_form;
 pub mod midi_page;
@@ -36,8 +37,11 @@ pub mod tapper;
 pub mod touch;
 pub mod events;
 pub mod theme_preview;
+pub(crate) mod standard;
 pub mod toolbar;
 pub(crate) mod track;
+pub(crate) mod smooth_bar;
+mod clear_bar;
 pub mod vintage_toolbar;
 pub mod typein;
 
@@ -60,6 +64,7 @@ pub struct FrameInfo {
     pub tick: f64,
     pub visual_tick: f64,
     pub song: bool,
+    pub rack_play_step: Option<u32>,
     /// The tempo the toolbar shows: the one playback plays at (tempo automation moves it), else the project's.
     pub tempo: f64,
     pub peaks: (f32, f32),
@@ -67,6 +72,7 @@ pub struct FrameInfo {
     pub sounding: Vec<(u16, u16)>,
     /// The song position slider's handle is being dragged (it shows the dragged position, not the playhead).
     pub song_pos_drag: bool,
+    pub(crate) clip_adjustment: Option<crate::playlist::ClipAdjustment>,
     pub active_knob: Option<crate::knobs::KnobId>,
     pub rack_drag: Option<crate::rack_drag::Overlay>,
     /// What the toolbar editor's drag carries (spec: ui/toolbar-menu.md §8).
@@ -93,10 +99,25 @@ pub fn popup_scale(main: f32) -> f32 {
 /// Top of the workspace (§1) below the toolbar of two rows (the classic layout).
 pub const WORK_Y: f32 = 83.0;
 
-/// Top of the workspace and the browser now: the window's top while the toolbar is hidden (spec: ui/toolbar-menu.md
-/// §5), else the top band's bottom (`band_h`).
+/// Top of the currently usable workspace and Browser.
 pub fn work_y(s: &State) -> f32 {
-    if s.toolbar.hidden || s.native_view == Some(Win::Browser) { 0.0 } else { band_h(s) }
+    if toolbar::visible(s) { band_h(s) } else { workspace_layout_y(s) }
+}
+
+/// The origin for saved window positions. A temporary toolbar reveal leaves this origin alone.
+pub(crate) fn workspace_layout_y(s: &State) -> f32 {
+    if s.toolbar.hidden || s.native_view == Some(Win::Browser) {
+        0.0
+    } else if toolbar::auto_hide(s) {
+        toolbar::AUTO_HIDE_EDGE
+    } else {
+        band_h(s)
+    }
+}
+
+/// Keep internal window titles below the toolbar during a temporary reveal.
+pub(crate) fn workspace_window_y(s: &State, y: f32) -> f32 {
+    if s.native_view.is_none() { y.max(work_y(s)) } else { y }
 }
 
 /// Display scale of the main window's top band (the toolbar rows, `WORK_Y` tall in its own px for two rows) for a
@@ -109,7 +130,12 @@ pub fn toolbar_scale(main: f32) -> f32 {
 /// The window's px per px of the top band at the last paint's scale: 1 at Toolbars scaling Main.
 pub fn band_k(s: &State) -> f32 {
     let main = s.ui_scale.max(0.01);
-    let preferred = toolbar_scale(main) / main;
+    let preferred = if s.fl_aero && s.aero_toolbar_foldable
+        && crate::prefs::choice(&crate::prefs::TOOLBARS_SCALING)=="Main" {
+        // The Aero factory ribbon is at most 52.5 logical pixels high.
+        // Leave custom layouts, explicit scale choices and narrow windows alone.
+        (s.screen.0 / 1536.).clamp(1.,1.25)
+    } else { toolbar_scale(main) / main };
     if s.toolbar_required_width > 0.0 && s.screen.0 > 0.0 {
         return preferred.min(s.screen.0 / s.toolbar_required_width).max(preferred * 0.8);
     }
@@ -120,7 +146,13 @@ pub fn band_k(s: &State) -> f32 {
 /// at its scale, up to a whole px. A squeezed toolbar (`band_k` below 1) would otherwise leave the workspace's top on a
 /// fraction, and the windows kept on whole px in it (`win_clamp::set_pos`) a fraction off what is worked out from it.
 pub fn band_h(s: &State) -> f32 {
+<<<<<<< HEAD
     (toolbar::display_layout(s).band_h() * band_k(s) - 1e-3).ceil()
+||||||| 1e1823b5
+    toolbar::display_layout(s).band_h() * band_k(s)
+=======
+    if smooth_bar::active(s) { smooth_bar::HEIGHT * band_k(s) } else { toolbar::display_layout(s).band_h() * band_k(s) }
+>>>>>>> ml-new
 }
 
 /// `r` in px `k` times as big.
@@ -152,17 +184,22 @@ pub fn band_rect(s: &State, r: Rect) -> Rect {
 /// The parts of rect `r` of the top band, given in its panels' home px (`band_rect`), in the window's px where each of
 /// those panels is drawn now: to repaint them (`App::damage_band`). Panels that are not on the toolbar give none.
 pub fn band_rects(s: &State, r: Rect) -> Vec<Rect> {
-    if vintage_toolbar::active(s,s.screen.0/band_k(s)) {
+    if smooth_bar::active(s) || vintage_toolbar::active(s,s.screen.0/band_k(s)) {
         return vec![scale_rect(toolbar::band(s,s.screen.0/band_k(s)),band_k(s))];
     }
     let k = band_k(s);
+    let hint_dirty = !r.intersect(&crate::app::HINT_RECT).is_empty();
     placed(s)
         .into_iter()
         .filter(|p| !p.panel.repeats())
         .filter_map(|p| {
             let (row, x0, x1) = p.panel.home();
             let slot = Rect::new(x0, crate::toolbar::ROW_H * row as f32, x1 - x0, crate::toolbar::ROW_H + 1.0);
-            let part = slot.intersect(&r);
+            let mut part = slot.intersect(&r);
+            if hint_dirty && p.panel == crate::toolbar::Panel::ProjectHint {
+                let hint = toolbar::PROJECT_HINT_RECT;
+                part = if part.is_empty() { hint } else { part.union(&hint) };
+            }
             (!part.is_empty()).then(|| scale_rect(p.at().r(part), k))
         })
         .collect()
@@ -171,7 +208,7 @@ pub fn band_rects(s: &State, r: Rect) -> Vec<Rect> {
 /// The toolbar editor's palette in the window's px, while it is open (spec: ui/toolbar-menu.md §8).
 pub fn palette_rect(s: &State) -> Option<Rect> {
     let k = band_k(s);
-    (s.bar.editing && !s.toolbar.hidden).then(|| {
+    (s.bar.editing && toolbar::visible(s)).then(|| {
         // From the band's whole px bottom (`band_h`), as the workspace under it.
         let r = scale_rect(toolbar::palette(s, s.screen.0 / k).rect, k);
         let top = band_h(s).max(r.y).min(r.bottom());
@@ -203,6 +240,7 @@ pub fn browser_rect(s: &State) -> Rect {
 
 pub fn browser_content(s: &State) -> Rect {
     let r = browser_rect(s);
+    if s.native_view == Some(Win::Browser) { return r; }
     let split = if browser_right(s) { 8. } else { 0. };
     Rect::new(r.x + split, r.y, (r.w - 8.).max(0.), r.h)
 }
@@ -221,10 +259,17 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
     let work = s.work_rect();
     let docked = s.docked();
     // spec: ui/flstheme.md §3 (BackMode, BackPicFilename); no watermark over a picture (`wallpaper`).
-    if docked.is_none() && !crate::wallpaper::paint(ui, work) && crate::workspace_visibility::shown("visible_watermark") {
+    if s.fl_aero && docked.is_none() { crate::wallpaper::aero(ui); }
+    else if docked.is_none() && !crate::wallpaper::paint(ui, work) && crate::workspace_visibility::shown("visible_watermark") {
         let wm = ui.t.watermark;
         icons::logo(ui.c, work.cx(), work.cy() + 40.0, 170.0, wm);
+<<<<<<< HEAD
         let version = format!("AQUILA v{}", crate::version::staged());
+||||||| 1e1823b5
+        let version = concat!("ML Studio v", env!("CARGO_PKG_VERSION"), " - pre-alpha");
+=======
+        let version = format!("ML Studio {}", crate::updates::display_version());
+>>>>>>> ml-new
         let vc = ui.t.version_text;
         let vw = ui.c.text_width(crate::views::fnt(16.0), &version);
         ui.c.text(crate::views::fnt(16.0), work.cx() - vw / 2.0, h - 22.0, vc, &version);
@@ -236,7 +281,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
     // Each part is skipped by a repaint that misses it (`Ui::part`).
     if s.browser_shown() && (s.native_view == Some(Win::Browser) || (s.native_view.is_none() && !s.native_detached.contains(&Win::Browser))) {
         let r = browser_rect(s);
-        ui.part(Seg::Browser, r, |ui| browser::paint(ui, s, r));
+        ui.part(Seg::Browser, r, |ui| { browser::paint(ui, s, r); crate::synthwave::rim(ui,s,r.inset(1.)); });
     }
     let _ = work;
     for (i, &win) in s.z.iter().enumerate() {
@@ -248,7 +293,30 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
         ui.win = Some(win);
         let r = s.win_rect(win);
         // A window paints inside its paint area (also what it marks as drawn, e.g. text's generous overhang).
-        let a = paint_area(s, win).intersect(&work);
+        // The small floating tapper is centred over the main window, which can
+        // overlap a wide Browser. Editors still stay inside the workspace.
+        let clip = if win == Win::Tapper {
+            Rect::new(0.0, work.y, s.screen.0, work.h)
+        } else {
+            work
+        };
+        let a = paint_area(s, win).intersect(&clip);
+        if let Some(strength) = window_shadow(s, win, ui.t) {
+            // Paint within the existing four-unit damage fringe, independently of pointer bounds.
+            ui.c.push_clip(clip);
+            let surface = paint_area(s, win);
+            for (spread, opacity) in [(3.0, 14), (2.0, 25), (1.0, 42)] {
+                let shadow = Rect::new(surface.x, surface.y + 1.0, surface.w, surface.h).outset(spread);
+                let ink = Color::rgb(0x000000).with_alpha((opacity as f32 * strength).round() as u8);
+                for strip in [
+                    Rect::new(shadow.x, shadow.y, shadow.w, 1.0),
+                    Rect::new(shadow.x, shadow.bottom() - 1.0, shadow.w, 1.0),
+                    Rect::new(shadow.x, shadow.y + 1.0, 1.0, shadow.h - 2.0),
+                    Rect::new(shadow.right() - 1.0, shadow.y + 1.0, 1.0, shadow.h - 2.0),
+                ] { ui.c.fill_cell(strip, ink); }
+            }
+            ui.c.pop_clip();
+        }
         ui.c.push_clip(a);
         // Transparent windows: one that isn't the active one shows what is behind it (spec: ui/animations.md §4.9). A
         // maximized one has nothing behind it to show.
@@ -259,7 +327,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
         // pointer regions must not cover the docked Browser on either side. The pointer's reaches past the window by
         // its resize zones (`resize_zones`, 3 px outside its edges).
         let pointer = paint_area(s, win).outset(3.0).intersect(&work);
-        ui.clip_live_controls(pointer, |ui| match win {
+        ui.clip_window_controls(pointer, clip, |ui| match win {
             Win::Playlist => ui.part(Seg::Win(win), a, |ui| playlist::paint(ui, s, r, f)),
             Win::Mixer => ui.part(Seg::Win(win), a, |ui| {
                 // Timed while the cables swing: a mixer too slow to redraw them hangs them still. Not in tests: they
@@ -275,7 +343,11 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
             Win::Score => ui.part(Seg::Win(win), a, |ui| crate::notation::paint(ui, s, r)),
             Win::PianoRoll => ui.part(Seg::Win(win), a, |ui| piano::paint(ui, s, r, f)),
             Win::ChannelRack => ui.part(Seg::Win(win), a, |ui| rack::paint(ui, s, f)),
-            Win::Plugin => ui.part(Seg::Win(win), a, |ui| channel_win::paint(ui, s, f)),
+            Win::Plugin => ui.part(Seg::Win(win), a, |ui| {
+                let previous = ui.c.set_clean_typography(false);
+                channel_win::paint(ui, s, f);
+                ui.c.set_clean_typography(previous);
+            }),
             Win::Perf => ui.part(Seg::Win(win), a, |ui| perf::paint(ui, s, f)),
             Win::Tapper => ui.part(Seg::Win(win), a, |ui| tapper::paint(ui, s, f)),
             Win::Touch => ui.part(Seg::Win(win), a, |ui| touch::paint(ui, s, f)),
@@ -291,25 +363,43 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
         if let Some(l) = behind {
             ui.c.end_layer(l, opacity);
         }
+        let outline = paint_area(s, win);
+        let d = ui.t.appearance.details;
+        if s.native_view.is_none() && s.z.iter().rev().find(|w| !s.native_detached.contains(w)) == Some(&win)
+            && matches!(win, Win::Playlist | Win::PianoRoll | Win::Mixer | Win::ChannelRack)
+            && let Some(strength) = d.focus.or_else(|| (d.enabled("detail_focus_edge") || d.enabled("detail_focus_title")).then_some(0.7))
+        {
+            let edge = if d.enabled("detail_focus_edge") { ui.t.detail_focus_edge } else { ui.t.accent };
+            let tint = if d.enabled("detail_focus_title") { ui.t.detail_focus_title } else { edge };
+            ui.c.fill_rect(Rect::new(outline.x, outline.y, outline.w, 20.0_f32.min(outline.h)), tint.with_alpha((64. * strength) as u8));
+            ui.c.stroke_rrect(outline.inset(0.75), 1.0, 1.5, edge.with_alpha((255. * strength) as u8));
+        }
+        crate::synthwave::rim(ui, s, outline.inset(1.));
         ui.c.pop_clip();
         ui.win = None;
     }
-    if !s.toolbar.hidden && s.native_view.is_none() {
+    let toolbar_visible = toolbar::visible(s);
+    if toolbar_visible {
         // At Toolbars scaling (spec: ui/ui-scaling.md §1): the band works in its own px, `k` of the window's each, so
         // it is `w / k` of them wide; what doesn't fit is left out (`toolbar::room`).
         let scale = ui.c.scale * band_k(s);
-        ui.part(Seg::Toolbar, Rect::new(0.0, 0.0, w, band_h(s)), |ui| ui.scaled(scale, |ui, k| toolbar::paint(ui, s, f, w / k)));
+        let rect = Rect::new(0.0, 0.0, w, band_h(s));
+        ui.part(Seg::Toolbar, rect, |ui| {
+            ui.scaled(scale, |ui, k| toolbar::paint(ui, s, f, w / k));
+            crate::synthwave::rim(ui, s, rect);
+        });
     }
     let overlays = ui.hit_count();
     if let Some(rect) = toolbar::floating_hint_rect(s) {
         ui.part(Seg::Hint, rect.outset(1.0), |ui| toolbar::paint_floating_hint(ui, s, f, rect));
     }
     if s.native_view != s.native_input {return overlays;}
+    dialog::paint_arranger(ui,s);
     if crate::plugin_picker::floating(s) { crate::plugin_picker::paint(ui, s); }
     crate::plugin_downloads::paint_tooltip(ui, s);
     // The toolbar editor's palette goes over the windows, which docked plugin windows leave free like any overlay (spec:
     // ui/toolbar-menu.md §8).
-    if s.bar.editing && !s.toolbar.hidden {
+    if s.bar.editing && toolbar_visible {
         let scale = ui.c.scale * band_k(s);
         ui.scaled(scale, |ui, k| toolbar::paint_palette(ui, s, f, w / k));
     }
@@ -318,7 +408,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
     }
     // A menu opened from the settings window (Audio page combos) goes over it; a dropdown's submenu over the dropdown;
     // the time signature dialog's value lists over the dialog.
-    let over_dialog = crate::timesig::form_open(s);
+    let over_dialog = crate::timesig::form_open(s) || (s.link_box.is_some() && s.playlist.popup.is_some());
     // The popups and boxes opened from a detached window are in that window (`paint_detached`).
     let here = !s.overlay_on.is_some_and(|w| s.is_detached(w) && s.shown(w));
     if !s.settings.open && !over_dialog && here {
@@ -329,6 +419,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
     patterns::paint(ui, s);
     if s.settings.open {
         settings::paint(ui, s);
+        crate::synthwave::rim(ui,s,settings::rect(s).inset(1.));
         if !over_dialog && here {
             playlist::paint_overlays(ui, s);
         }
@@ -392,6 +483,20 @@ pub fn paint_detached(ui: &mut Ui, s: &State, f: &FrameInfo, w: Win) -> usize {
     overlays
 }
 
+pub(crate) fn window_shadow(s:&State, w:Win, t:&os_theme::Palette)->Option<f32> {
+    if s.featured_palette().is_none() && let Some(amount) = t.appearance.details.shadow {
+        return (amount > 0. && s.native_view.is_none() && (w == Win::ChannelRack ||
+            (matches!(w,Win::Playlist|Win::PianoRoll|Win::Mixer) && !s.is_max(w)))).then_some(amount * 2.);
+    }
+    clean_shadow(s,w).then_some(1.)
+}
+
+pub(crate) fn clean_shadow(s: &State, w: Win) -> bool {
+    s.native_view.is_none() && crate::clean_preview::design(s).is_some()
+        && (w == Win::ChannelRack || (w == Win::PianoRoll && !s.is_max(w)
+            && w.slot().is_some_and(|slot| !s.wins[slot].mini)))
+}
+
 /// Where window `w` paints: its rect (and the channel rack's graph editor hanging below it). The resize zones past
 /// its edges are hits only. A repaint that misses this skips the window; a playlist scroll paints around it.
 pub fn paint_area(s: &State, w: Win) -> Rect {
@@ -404,18 +509,28 @@ pub fn window_body(ui: &mut Ui, r: Rect) {
     ui.hit(r, Action::Swallow, "");
 }
 
-/// Resize edges of a floating window: thin strips along the sides and small corner squares,
-/// reaching 3 px outside the window. Not for maximized or collapsed windows.
+/// Logical hit distances, independent of the visible frame or cursor bitmap.
+const RESIZE_INSIDE: f32 = 5.0;
+const RESIZE_OUTSIDE: f32 = 4.0;
+const RESIZE_CORNER: f32 = 11.0;
+
+/// Edges and corners of floating workspace windows.
 pub fn resize_zones(ui: &mut Ui, s: &State, win: Win, r: Rect) {
     let Some(i) = win.slot() else { return };
     if s.native_view==Some(win) || s.wins[i].maxed || s.wins[i].mini {
         return;
     }
+    for (z, e) in frame_edges(r) {
+        ui.hit(z, Action::WinResize(win, e), "Drag to resize");
+    }
+}
+
+/// Shared edge hit boxes for floating windows and modal editors. Corners take priority.
+pub(crate) fn frame_edges(r: Rect) -> [(Rect, u8); 8] {
     use crate::app::{EDGE_B, EDGE_L, EDGE_R, EDGE_T};
-    let (o, n, c) = (3.0, 2.0, 8.0);
-    let hint = "Drag to resize";
+    let (o, n, c) = (RESIZE_OUTSIDE, RESIZE_INSIDE, RESIZE_CORNER);
     let (x0, x1, y0, y1) = (r.x, r.right(), r.y, r.bottom());
-    for (z, e) in [
+    [
         (Rect::span(x0 - o, x0 + n, y0 + c, y1 - c), EDGE_L),
         (Rect::span(x1 - n, x1 + o, y0 + c, y1 - c), EDGE_R),
         (Rect::span(x0 + c, x1 - c, y0 - o, y0 + n), EDGE_T),
@@ -424,19 +539,34 @@ pub fn resize_zones(ui: &mut Ui, s: &State, win: Win, r: Rect) {
         (Rect::span(x1 - c, x1 + o, y0 - o, y0 + c), EDGE_R | EDGE_T),
         (Rect::span(x0 - o, x0 + c, y1 - c, y1 + o), EDGE_L | EDGE_B),
         (Rect::span(x1 - c, x1 + o, y1 - c, y1 + o), EDGE_R | EDGE_B),
-    ] {
-        ui.hit(z, Action::WinResize(win, e), hint);
-    }
+    ]
 }
 
 /// Minimize / maximize / close buttons from `x0` at the title bar of a window at top `y`.
+pub(super) const WINDOW_DETACH_OFFSET: f32 = 23.0;
+
+pub(super) fn centered_title_control(bar: Rect, height: f32, scale: f32) -> Rect {
+    let pixels = (height * scale).round();
+    let top = (bar.cy() * scale - pixels / 2.0).round() / scale;
+    Rect::new(bar.x, top, bar.w, pixels / scale)
+}
+
+pub(super) fn detach_button(ui: &mut Ui, win: Win, r: Rect) {
+    let hover = ui.hit(r, Action::DetachWin(win), "Detach / attach window - move freely between monitors");
+    ui.c.fill_rrect(r, 2.0, if hover { ui.t.button_hi } else { ui.t.sunken });
+    ui.c.stroke_rrect(r, 2.0, 1.0, if hover { ui.t.accent } else { ui.t.text_dim });
+    ui.c.text_center(os_ui::Font::new(13), r, ui.t.text, "D");
+}
+
 pub fn window_buttons(ui: &mut Ui, win: Win, x0: f32, y: f32, _normal: Color, _hover: Color) {
     if win.slot().is_some() {
-        let r=Rect::new(x0-23.,y+3.,19.,17.);
-        let hover=ui.hit(r,Action::DetachWin(win),"Detach / attach window - move freely between monitors");
-        ui.c.fill_rrect(r,2.,if hover {ui.t.button_hi} else {ui.t.sunken});
-        ui.c.stroke_rrect(r,2.,1.,if hover {ui.t.accent} else {ui.t.text_dim});
-        ui.c.text_center(os_ui::Font::new(13),r,ui.t.text,"D");
+        let x = x0 - WINDOW_DETACH_OFFSET;
+        let rect = if win == Win::Mixer {
+            centered_title_control(Rect::new(x, y, 19.0, crate::app::TITLE_H), 19.0, ui.c.scale)
+        } else {
+            Rect::new(x, y + 3.0, 19.0, 17.0)
+        };
+        detach_button(ui, win, rect);
     }
     let (mut hovered, mut down) = (None, None);
     for (i, (hint, action)) in [
@@ -455,11 +585,7 @@ pub fn window_buttons(ui: &mut Ui, win: Win, x0: f32, y: f32, _normal: Color, _h
             hovered = Some(i);
         }
     }
-    if ui.t.style.vintage_2005 && crate::vintage_skin::has_frame("WindowButtonFaces", 5) {
-        for i in 0..3 {
-            crate::vintage_skin::native(ui.c,"WindowButtonFaces",[0,2,4][i]+usize::from(hovered==Some(i)),(x0+i as f32*19.5+1.).round(),y+6.);
-        }
-    } else {kit::window_buttons(ui.c, ui.t, x0, y, hovered, down);}
+    standard::buttons(ui.c, ui.t, x0, y, hovered, down);
 }
 
 /// A window's own close ✕ in its title bar: the hit on `hit`, then the hover / pressed back of every title bar button
@@ -486,11 +612,26 @@ pub fn window_frame_ex(ui: &mut Ui, win: Win, r: Rect, title: &str, title_x: f32
     let playlist = win == Win::Playlist;
     let bar_face = playlist.then(|| Chrome::PlaylistBar.get(t)).flatten();
     let divider = if playlist { Chrome::PlaylistBarDivider.or(t, t.splitter_dark) } else { t.splitter_dark };
-    if t.style.vintage_2005 {
+    if t.style.fl_aero {
+        os_ui::aero::glass(ui.c, bar, os_ui::aero::SKY, 6.);
+    } else if standard::bar(ui.c, t, bar, bar_face.unwrap_or(t.window_title), divider) {
+        // Only the surface changes. Drag, detach and resize bounds stay put.
+    } else if t.style.ml_smooth {
+        let face = bar_face.unwrap_or(t.window_title);
+        ui.c.fill_rect_gradient(bar, face.shade(0.055), face.shade(-0.055), 0.);
+        ui.c.fill_cell(Rect::new(bar.x, bar.bottom() - 1. / ui.c.scale, bar.w, 1. / ui.c.scale), divider);
+    } else if t.style.graphite {
+        ui.c.fill_cell(bar, bar_face.unwrap_or(t.window_title));
+        let edge = 1. / ui.c.scale;
+        ui.c.fill_cell(Rect::new(bar.x, bar.bottom() - edge, bar.w, edge), divider);
+    } else if t.style.vintage_2005 {
         crate::vintage::window_caption(ui.c,bar);
     } else if let Some(face) = bar_face {
         ui.c.fill_rect(bar, face);
         ui.c.fill_rect(Rect::new(r.x, r.y + 22.0, r.w, 1.0), divider);
+    } else if t.style.neon_3036 && t.style.background.headers > 0 {
+        ui.c.fill_rect(bar, t.style.background.header(t.window_title));
+        if !flat { ui.c.fill_rect(Rect::new(r.x, r.y + 22.0, r.w, 1.0), divider); }
     } else if kit::panel_finish(ui.c, t, bar, t.window_title) {
         // The finish stays inside the same draggable title rectangle.
     } else if kit::lemon::on(t) {
@@ -502,13 +643,37 @@ pub fn window_frame_ex(ui: &mut Ui, win: Win, r: Rect, title: &str, title_x: f32
         ui.c.fill_rect_gradient(bar, t.window_title.shade(0.04), t.window_title.shade(-0.03), 0.0);
         ui.c.fill_rect(Rect::new(r.x, r.y + 22.0, r.w, 1.0), divider);
     }
-    if playlist && let Some(color) = Chrome::PlaylistBarDivider.get(t) {
+    if playlist && !t.style.graphite && let Some(color) = Chrome::PlaylistBarDivider.get(t) {
         ui.c.fill_rect(Rect::new(r.x, r.y + 22.0, r.w, 1.0), color);
     }
     let title_ink = if playlist { Chrome::PlaylistBarInk.or(t, t.text) } else { t.text };
+<<<<<<< HEAD
     let font = if t.style.vintage_2005 {os_ui::Font::vintage(12)}else{kit::title_font(t, os_ui::Font::new(17))};
     // The title stops short of the window buttons (a narrow window cuts it).
     ui.c.text_clip(font, r.x + title_x, r.y + 1.0, (title_room(r, buttons) - title_x).max(0.0), title_ink, title);
+||||||| 1e1823b5
+    let font = if t.style.vintage_2005 {os_ui::Font::vintage(12)}else{kit::title_font(t, os_ui::Font::new(17))};
+    if t.appearance.title_text.is_some() {
+        let width = (r.w - title_x - if buttons { 66.0 } else { 4.0 }).max(0.0);
+        ui.c.text_clip(font, r.x + title_x, r.y + 1.0, width, title_ink, title);
+    } else {
+        ui.c.text(font, r.x + title_x, r.y + 1.0, title_ink, title);
+    }
+=======
+    let font = if t.style.ml_smooth || t.style.fl_aero { os_ui::Font::new(13).bold() } else if t.style.vintage_2005 {os_ui::Font::vintage(12)}else{kit::title_font(t, os_ui::Font::new(17))};
+    let font = standard::title(t, font);
+    if t.style.ml_smooth || t.style.fl_aero || t.appearance.custom.title_size.is_some() {
+        let y = bar.cy() - ui.c.line_height(font) * 0.5;
+        let reserve = if buttons && t.appearance.custom.title_size.is_some() { 90. } else if buttons { 66. } else { 4. };
+        let width = (r.w - title_x - reserve).max(0.);
+        ui.c.text_clip(font, r.x + title_x, y, width, title_ink, title);
+    } else if t.appearance.title_text.is_some() {
+        let width = (r.w - title_x - if buttons { 66.0 } else { 4.0 }).max(0.0);
+        ui.c.text_clip(font, r.x + title_x, r.y + 1.0, width, title_ink, title);
+    } else {
+        ui.c.text(font, r.x + title_x, r.y + 1.0, title_ink, title);
+    }
+>>>>>>> ml-new
     ui.hit(bar, Action::WinDrag(win), "Drag to move");
     // Minimize / maximize / close glyphs at the right (1862, 1881, 1901 at full width).
     if buttons {
@@ -534,22 +699,49 @@ pub fn float_frame(ui: &mut Ui, s: &State, win: Win, r: Rect) -> Option<Rect> {
     }
     let t = ui.t;
     let inner = Rect::new(r.x + 7.0, r.y + 5.0, r.w - 14.0, r.h - 12.0);
-    if t.style.vintage_2005 {
+    if s.fl_aero {
+        ui.c.push_clip(r);
+        crate::wallpaper::aero(ui);
+        if win == Win::Mixer {
+            // Keep the side and bottom rails as legible as the title edge even
+            // against bright wallpaper, with one continuous rounded outline.
+            use os_ui::aero::{ICE, SKY, WHITE};
+            ui.c.fill_rect_gradient(r, ICE.with_alpha(226), SKY.with_alpha(210), 10.);
+            ui.c.stroke_rrect(r, 10., 1., os_ui::Color::rgb(0x235a85));
+            ui.c.stroke_rrect(r.inset(1.), 9., 1., WHITE.with_alpha(240));
+            ui.c.stroke_rrect(r.inset(2.5), 7.5, 1., WHITE.with_alpha(106));
+            ui.c.stroke_rrect(inner.outset(2.), 7., 1., WHITE.with_alpha(211));
+            ui.c.stroke_rrect(inner.outset(1.), 6., 1., os_ui::Color::rgb(0x308bbb));
+        } else {
+            os_ui::aero::panel(ui.c,r,os_ui::aero::SKY.with_alpha(187),10.);
+        }
+        ui.c.pop_clip();
+    } else if standard::frame(ui.c, t, r) {
+        // Keep the existing inner rectangle, including its resize gutter.
+    } else if t.style.vintage_2005 {
         crate::vintage::metal(ui.c,r,t.window_title);
         ui.c.stroke_rrect(r.inset(3.),0.,1.,Color::rgb(0x28373d));
         ui.c.fill_rect(Rect::new(inner.x-1.,inner.y+23.,inner.w+2.,inner.h-22.),Color::rgb(0x202b32));
     } else if kit::lemon::on(t) {
-        if win == Win::Playlist {
-            // Track cards already define the content edge. The inset client well
-            // left an unnecessary vertical rail and a dark rounded tip beside them.
+        if matches!(win, Win::Playlist | Win::Mixer) {
+            // These editors define their own client edge. A second rounded well
+            // leaves a dark rail and protruding corners around their square panels.
             kit::lemon::window(ui.c,t,r);
         } else {kit::float_frame(ui.c,t,r);}
     } else {
         ui.c.fill_rect(r, ui.t.s(0x191d1f));
         ui.c.fill_rect(r.inset(1.0), t.window_title);
         ui.c.fill_rect(Rect::new(r.x + 1.0, r.y + 1.0, r.w - 2.0, 1.0), ui.t.s(0x303436));
-        if win != Win::Playlist {
-            ui.c.fill_rect(Rect::new(inner.x - 1.0, inner.y + 22.0, inner.w + 2.0, inner.h - 21.0), ui.t.s(0x131718));
+        if !matches!(win, Win::Playlist | Win::Mixer) {
+            if win == Win::PianoRoll && crate::clean_preview::design(s).is_some() {
+                // The rail shares the client rim. Its outside edge occupies exactly one device pixel.
+                let k = ui.c.scale;
+                let right = ((inner.right() * k).round() + 1.0) / k;
+                ui.c.fill_cell(Rect::new(inner.x - 1.0, inner.y + 22.0, right - inner.x + 1.0,
+                    inner.h - 21.0), t.splitter_dark);
+            } else {
+                ui.c.fill_rect(Rect::new(inner.x - 1.0, inner.y + 22.0, inner.w + 2.0, inner.h - 21.0), ui.t.s(0x131718));
+            }
         }
     }
     ui.hit(Rect::new(r.x, r.y, r.w, 28.0), Action::WinDrag(win), "Drag to move");
@@ -597,6 +789,26 @@ pub const PICK_BAR_HINT: &str = "Drag to scroll - right-drag resizes the preview
 /// A scroll bar over `track`: thumb sized `view / total`, positioned by `pos` (content pixels).
 /// Registers the bar for dragging (see `App::scrollbar_press`).
 pub fn scrollbar(ui: &mut Ui, track: Rect, vertical: bool, pos: f32, view: f32, total: f32, target: Scroll) {
+    draw_scrollbar(ui, track, vertical, pos, view, total, target, None, false);
+}
+
+const CLEAN_MIXER_FOOTER: f32 = 11.0;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MixerFooter { Clean, Underline, Hardware }
+
+fn mixer_footer_scrollbar(ui: &mut Ui, track: Rect, pos: f32, view: f32, total: f32, baseline: f32, style: MixerFooter) {
+    draw_scrollbar(ui, track, false, pos, view, total, Scroll::MixerX, Some((baseline, style)), false);
+}
+
+fn piano_scrollbar(ui: &mut Ui, track: Rect, vertical: bool, pos: f32, view: f32, total: f32, flush: bool) {
+    let target = if vertical { Scroll::PianoY } else { Scroll::PianoX };
+    draw_scrollbar(ui, track, vertical, pos, view, total, target, None, flush);
+}
+
+fn draw_scrollbar(ui: &mut Ui, track: Rect, vertical: bool, pos: f32, view: f32, total: f32,
+    target: Scroll, footer: Option<(f32, MixerFooter)>, flush_piano: bool,
+) {
     let len = if vertical { track.h } else { track.w };
     let total = total.max(view).max(1.0);
     let mut max = (total - view).max(0.0);
@@ -608,7 +820,8 @@ pub fn scrollbar(ui: &mut Ui, track: Rect, vertical: bool, pos: f32, view: f32, 
         thumb_at=if max>0. {pos.clamp(0.,max)/max*(len-thumb)}else{0.};
     }
     if target == Scroll::MixerX {
-        thumb = 26.0_f32.min(len.max(0.0));
+        let minimum = if matches!(footer, Some((_, MixerFooter::Clean))) { thumb.max(44.0) } else { 26.0 };
+        thumb = minimum.min(len.max(0.0));
         thumb_at = if max > 0.0 { pos.clamp(0.0, max) / max * (len - thumb) } else { 0.0 };
     }
     let hint = match target {
@@ -621,10 +834,51 @@ pub fn scrollbar(ui: &mut Ui, track: Rect, vertical: bool, pos: f32, view: f32, 
     let hov = ui.hit(track, act.clone(), hint);
     let st = kit::State::new(hov, ui.down(track, &act), false);
     let (draw_at, draw_len) = if content_span.is_some() {(thumb_at,thumb)} else {crate::elastic_scroll::thumb(&ui.elastic, target, thumb_at, thumb)};
-    if target == Scroll::MixerX {
-        // Invisible full-height hit lane, with only a small handle painted.
-        let color = if ui.held(&act) { ui.t.tx(0xffffff) } else { ui.t.s(0x172126) };
-        ui.c.fill_rect(Rect::new(track.x + thumb_at, track.cy() - 2.0, thumb, 4.0), color);
+    if ui.c.ml_clear {
+        // Keep the full hit area and draw the thumb in the lane's center.
+        let t = ui.t;
+        ui.c.fill_cell(track, t.scrollbar);
+        if max > 0. {
+            let b = if vertical {
+                let w = track.w.min(5.);
+                Rect::new(track.cx()-w/2.,track.y+draw_at,w,draw_len)
+            } else {
+                let h = track.h.min(5.);
+                Rect::new(track.x+draw_at,track.cy()-h/2.,draw_len,h)
+            };
+            let ink = if st.pressed { t.accent } else if hov || kit::high_visibility() { t.text } else { t.playlist_overview_thumb };
+            ui.c.fill_cell(b, ink);
+        }
+    } else if target == Scroll::MixerX {
+        // Keep the full-height hit lane while drawing the compact scrollbar below the cards.
+        if let Some((baseline, MixerFooter::Clean)) = footer {
+            let lane = Rect::new(track.x, baseline, track.w, (track.bottom() - baseline).max(0.0));
+            let t = ui.t;
+            ui.c.fill_cell(lane, t.scrollbar);
+            if max > 0.0 {
+                let height = 5.0_f32.min(lane.h);
+                let grip = Rect::new(track.x + thumb_at, lane.cy() - height / 2.0, thumb, height);
+                let ink = if ui.held(&act) { t.text } else if hov { t.text_dim.mix(t.text, 0.5) } else { t.text_dim };
+                ui.c.fill_cell(grip, ink);
+            }
+            panel_outline(ui.c, lane, t.splitter_dark);
+        } else if let Some((baseline, style)) = footer {
+            if max > 0.0 {
+                let edge = 1.0 / ui.c.scale;
+                if style == MixerFooter::Underline {
+                    let ink = if ui.held(&act) { ui.t.text }
+                        else { ui.t.splitter_dark.mix(ui.t.text_dim, if hov { 0.65 } else { 0.30 }) };
+                    ui.c.fill_cell(Rect::new(track.x + thumb_at, baseline + edge, thumb, edge), ink);
+                } else {
+                    let y = (baseline + track.bottom()) * 0.5;
+                    let ink = if ui.held(&act) { ui.t.text } else if hov { Color::rgb(0xb9b5a7) } else { Color::rgb(0x85867c) };
+                    ui.c.fill_rrect(Rect::new(track.x + thumb_at, y - 2.5, thumb, 5.), 2.5, ink);
+                }
+            }
+        } else {
+            let color = if ui.held(&act) { ui.t.tx(0xffffff) } else { ui.t.s(0x172126) };
+            ui.c.fill_rect(Rect::new(track.x + thumb_at, track.cy() - 2.0, thumb, 4.0), color);
+        }
     } else if target==Scroll::PlaylistY {
         ui.c.fill_rect(track,ui.t.scrollbar);
         let r=Rect::new(track.x+1.,track.y+draw_at,(track.w-2.).max(1.),draw_len);
@@ -632,6 +886,14 @@ pub fn scrollbar(ui: &mut Ui, track: Rect, vertical: bool, pos: f32, view: f32, 
     } else if target == Scroll::PlaylistX {
         // The Playlist draws the viewport and clip miniature itself.
         ui.c.fill_rect(track, ui.t.scrollbar.with_alpha(255));
+    } else if flush_piano {
+        ui.c.fill_cell(track, ui.t.scrollbar);
+        let face = if vertical {
+            Rect::new(track.x, track.y + draw_at, track.w, draw_len)
+        } else {
+            Rect::new(track.x + draw_at, track.y, draw_len, track.h)
+        };
+        ui.c.fill_cell(face.intersect(&track), kit::scroll_thumb(ui.t, st, kit::high_visibility()));
     } else if target == Scroll::PianoX {
         ui.c.fill_rect(track, ui.t.scrollbar);
         // Keep the face aligned with the drag geometry, including the right endpoint.
@@ -648,7 +910,7 @@ pub fn scrollbar(ui: &mut Ui, track: Rect, vertical: bool, pos: f32, view: f32, 
         ui.c.fill_rrect(track.inset(1.), 3., ui.t.sunken);
         if max > 0. {
             let face = Rect::new(track.x + 1., track.y + thumb_at, track.w - 2., thumb);
-            let ink = if hov || kit::high_visibility() { ui.t.text } else { ui.t.inspector_grip };
+            let ink = if ui.held(&act) || kit::high_visibility() { ui.t.text } else { ui.t.inspector_grip };
             ui.c.fill_rrect(face, 3., ink);
         }
     } else {kit::scrollbar(ui.c, ui.t, track, vertical, pos, view, total, st);}
@@ -722,6 +984,22 @@ pub fn letter_face(ui: &mut Ui, r: Rect, letter: &str, lit: bool, signal: Color,
 /// (Lemon: its button shade, the icon in the brand colour), the others just their icon.
 pub fn tool_face(ui: &mut Ui, r: Rect, look: Look) -> Color {
     let lit = matches!(look, Look::On | Look::Hot);
+    if ui.t.style.graphite {
+        let t = ui.t;
+        if !ui.flat {
+            let face = if lit { t.accent } else if look == Look::Hover { t.button_hi } else { t.button };
+            kit::bordered(ui.c, r, 0.0, t.button_border, face);
+            return if lit { t.on_glyph } else if look == Look::Hover { t.accent } else { t.glyph };
+        }
+        if lit {
+            ui.c.fill_cell(r.inset(1.0), t.sunken);
+        }
+        return if look == Look::Off { t.glyph } else { t.accent };
+    }
+    if ui.t.style.neon_3036 {
+        let state = look.state();
+        return kit::neon_face(ui.c, ui.t, r, 3.0, kit::ink(ui.t, state), state);
+    }
     if !ui.flat {
         button_face(ui, r, look);
     } else if lit && lemon(ui) {
@@ -743,7 +1021,7 @@ pub fn tool_button(ui: &mut Ui, r: Rect, icon: Icon, on: bool, action: Action, h
         if !ui.flat {
             kit::button(ui.c, ui.t, r, st);
         }
-        icons::draw(ui.c, icon, Rect::new(r.x + 5.0, r.y + 6.5, 20.0, 20.0), kit::ink(ui.t, st));
+        toolbar::draw_toolbar_icon(ui, icon, Rect::new(r.x + 5.0, r.y + 6.5, 20.0, 20.0), kit::ink(ui.t, st));
         return;
     }
     let hov = ui.hit(r, action.clone(), hint);
@@ -756,7 +1034,7 @@ pub fn tool_button(ui: &mut Ui, r: Rect, icon: Icon, on: bool, action: Action, h
 pub fn lit_button(ui: &mut Ui, r: Rect, icon: Icon, look: Look, hover: Look, lit: bool) {
     let place = Rect::new(r.x + 5.0, r.y + 6.5, 20.0, 20.0);
     let c = tool_face(ui, r, look);
-    icons::draw(ui.c, icon, place, c);
+    toolbar::draw_toolbar_icon(ui, icon, place, c);
     let glow = button_glow(ui, r, lit);
     if glow > 0.0 && matches!(look, Look::Off) {
         let l = ui.c.begin_layer(r.outset(1.0), false);

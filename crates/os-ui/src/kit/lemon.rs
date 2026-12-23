@@ -83,6 +83,7 @@ pub fn ink_on(col: Color) -> Color {
 
 /// Lit (lemon) face: a soft top-light gradient from the highlight to the main colour (the plugin editors' brand look).
 pub fn lit(c: &mut Canvas, r: Rect, radius: f32, hover: bool) {
+<<<<<<< HEAD
     lit_face(c, r, radius, brand::MAIN, hover);
 }
 
@@ -90,6 +91,17 @@ pub fn lit(c: &mut Canvas, r: Rect, radius: f32, hover: bool) {
 fn lit_face(c: &mut Canvas, r: Rect, radius: f32, col: Color, hover: bool) {
     let col = if hover { col.mix(Color::rgb(0xffffff), 0.12) } else { col };
     c.fill_rect_gradient(r, col.mix(Color::rgb(0xffffff), 0.10), col, radius);
+||||||| 1e1823b5
+    let (top, bottom) = if hover { (brand::HIGHLIGHT, brand::MAIN.mix(brand::HIGHLIGHT, 0.35)) } else { (brand::HIGHLIGHT.mix(brand::MAIN, 0.45), brand::MAIN) };
+    c.fill_rect_gradient(r, top, bottom, radius);
+=======
+    if c.aero_editor() {
+        let tint = if hover { c.aero_accent } else { crate::aero::lime(c) };
+        return crate::aero::glass(c, r, tint, radius);
+    }
+    let (top, bottom) = if hover { (brand::HIGHLIGHT, brand::MAIN.mix(brand::HIGHLIGHT, 0.35)) } else { (brand::HIGHLIGHT.mix(brand::MAIN, 0.45), brand::MAIN) };
+    c.fill_rect_gradient(r, top, bottom, radius);
+>>>>>>> ml-new
 }
 
 /// `lit` in the applied theme's highlight (`Palette::brand_lit`).
@@ -106,6 +118,9 @@ pub fn panel(c: &mut Canvas, r: Rect, radius: f32, fill: Color) {
 
 /// A rounded panel with a 1 px outline.
 pub fn outlined(c: &mut Canvas, r: Rect, radius: f32, line: Color, fill: Color) {
+    if c.aero_editor() && fill == plug::PANEL {
+        return crate::aero::panel(c, r, crate::aero::ICE, radius);
+    }
     c.fill_rrect(r, radius, line);
     c.fill_rrect(r.inset(1.0), (radius - 1.0).max(0.0), fill);
 }
@@ -124,6 +139,7 @@ pub fn raised(c: &mut Canvas, r: Rect, base: Color, radius: f32) {
 
 /// Toolbar / caption button: rounded square; lemon when on or pressed; only an outline when not available.
 pub fn button(c: &mut Canvas, t: &Palette, r: Rect, st: State) {
+    if c.fl_aero { return crate::aero::button(c,r,st); }
     let rr = r.inset(1.0);
     let rad = r_btn(t).min(rr.w / 2.0).min(rr.h / 2.0);
     if st.disabled && !(st.on || st.pressed) {
@@ -221,6 +237,10 @@ pub fn knob(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, r: f32, value: f32, b
 }
 
 pub fn knob_appearance(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, r: f32, value: f32, bipolar: bool, look: KnobLook, st: State, appearance: &os_theme::appearance::Appearance) {
+    if c.fl_aero { return crate::aero::dial(c,cx,cy,r,value,st.hover,false); }
+    if c.ml_clear {
+        return super::clear_control(c, cx, cy, r, value, bipolar, st);
+    }
     let v = value.clamp(0.0, 1.0);
     let start = 0.75 * PI;
     let sweep = 1.5 * PI;
@@ -260,6 +280,7 @@ pub fn knob_appearance(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, r: f32, va
 /// lemon when the track is selected.
 pub fn fader_handle(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, selected: bool, st: State) {
     let h = Rect::new(cx - 7.0, cy - 11.0, 14.0, 23.0);
+    if c.aero_editor() { return crate::aero::fader(c, h, selected || st.hover || st.pressed); }
     c.fill_rrect(Rect::new(h.x - 0.5, h.y + 0.5, h.w + 1.0, h.h + 1.0), 5.0, Color::rgb(0).with_alpha(110));
     let base = if st.hover || st.pressed { Color::rgb(0xe9e9ed) } else { Color::rgb(0xd6d6db) };
     c.fill_rect_gradient(h, Color::rgb(0xffffff).mix(base, 0.35), base.shade(-0.06), 4.5);
@@ -316,10 +337,11 @@ pub fn window_button_hover(c: &mut Canvas, t: &Palette, b: Rect, close: bool) {
 /// Step button of the channel rack. `odd` = odd group of four, `dim` = past the pattern end, `playing` = the
 /// step playing now.
 #[allow(clippy::too_many_arguments)]
-pub fn step(c: &mut Canvas, t: &Palette, r: Rect, on: bool, odd: bool, dim: bool, hover: bool, playing: bool) {
+pub fn step(c: &mut Canvas, t: &Palette, r: Rect, on: bool, odd: bool, dim: bool, hover: bool, playing: bool, enabled: Color) {
     let rad = r_small(t);
     let (a, b) = if dim { (t.step_dim_a, t.step_dim_b) } else { (t.step_a, t.step_b) };
     let off = if odd { b } else { a };
+<<<<<<< HEAD
     let main = t.brand_sel(brand::MAIN);
     let base = if on && dim { main.mix(off, 0.48) } else if on { main } else { off };
     let base = if hover { base.mix(Color::rgb(0xffffff), 0.12) } else { base };
@@ -327,6 +349,31 @@ pub fn step(c: &mut Canvas, t: &Palette, r: Rect, on: bool, odd: bool, dim: bool
     if on { lit_face(c, face, rad, base, false) } else { raised_face(c, face, rad, base) }
     if playing && face.w > 5.0 && face.h > 6.0 {
         c.fill_rrect(Rect::new(face.x + 3.0, face.bottom() - 4.0, face.w - 6.0, 2.0), 1.0, if on { ink_on(base) } else { main });
+||||||| 1e1823b5
+    let (main, high) = (t.brand_sel(brand::MAIN), t.brand_sel(brand::HIGHLIGHT));
+    c.fill_rrect(r,rad,off.shade(-0.47));
+    let mut face=r.inset(0.8);
+    if on {face.y+=0.8;face.h=(face.h-0.8).max(0.);}
+    let base=if on && dim {main.mix(off,0.48)} else if on {main} else {off};
+    let top=if hover {base.mix(high,0.23)} else {base.shade(if on {0.09} else {0.16})};
+    c.fill_rect_gradient(face,top,base.shade(if on {-0.08} else {-0.24}),rad);
+    if face.w>5. && face.h>6. {
+        c.line(face.x+2.,face.y+1.,face.right()-2.,face.y+1.,0.8,top.shade(0.24));
+        c.line(face.x+2.,face.bottom()-1.,face.right()-2.,face.bottom()-1.,1.,base.shade(-0.33));
+        if playing {c.fill_rrect(Rect::new(face.x+2.,face.bottom()-4.,face.w-4.,2.),1.,t.brand_sel(brand::COLORED_DARK));}
+=======
+    let high = t.brand_sel(brand::HIGHLIGHT);
+    c.fill_rrect(r,rad,off.shade(-0.47));
+    let mut face=r.inset(0.8);
+    if on {face.y+=0.8;face.h=(face.h-0.8).max(0.);}
+    let base=if on && dim {enabled.mix(off,0.48)} else if on {enabled} else {off};
+    let top=if hover && !on {base.mix(high,0.23)} else {base.shade(if hover {0.17} else if on {0.09} else {0.16})};
+    c.fill_rect_gradient(face,top,base.shade(if on {-0.08} else {-0.24}),rad);
+    if face.w>5. && face.h>6. {
+        c.line(face.x+2.,face.y+1.,face.right()-2.,face.y+1.,0.8,top.shade(0.24));
+        c.line(face.x+2.,face.bottom()-1.,face.right()-2.,face.bottom()-1.,1.,base.shade(-0.33));
+        if playing {c.fill_rrect(Rect::new(face.x+2.,face.bottom()-4.,face.w-4.,2.),1.,t.brand_sel(brand::COLORED_DARK));}
+>>>>>>> ml-new
     }
 }
 
@@ -410,7 +457,13 @@ pub mod plug {
     /// Captions and glyphs of controls that are greyed out (not available yet).
     pub const OFF: Color = Color::rgb(0x5c5c61);
     /// The large plugin name in wordmarks.
+<<<<<<< HEAD
     pub const WORDMARK: Color = Color::rgb(0x75757a);
+||||||| 1e1823b5
+    pub const WORDMARK: Color = Color::rgb(0x6b6b6b);
+=======
+    pub const WORDMARK: Color = Color::rgb(0xa6b3be);
+>>>>>>> ml-new
     /// Page strip (standalone editors): background and its bottom line.
     pub const STRIP: Color = Color::rgb(0x1e1e20);
     pub const STRIP_LINE: Color = Color::rgb(0x161617);
@@ -420,11 +473,27 @@ pub mod plug {
 /// and a light pointer. `r` = outer radius, `w` = ring width. Disabled: no arc, a faint pointer.
 #[allow(clippy::too_many_arguments)]
 pub fn dial(c: &mut Canvas, cx: f32, cy: f32, r: f32, w: f32, value: f32, bipolar: bool, arc: Color, st: State) {
+    if c.fl_aero { return crate::aero::dial(c,cx,cy,r,value,st.hover,false); }
+    if c.ml_clear {
+        return super::clear_control(c, cx, cy, r, value, bipolar, st);
+    }
     let v = value.clamp(0.0, 1.0);
     let (start, sweep) = (0.75 * PI, 1.5 * PI);
     let a = start + sweep * v;
+    let arc = if c.smooth_editor() { os_theme::ml_smooth::palette().knob_ring }
+        else if c.stock_editor.is_some() { Color::rgb(0x00ffff) } else { arc };
+    let w = if c.smooth_editor() { w.min(2.2) } else { w };
     let ring = r - w / 2.0;
     c.arc(cx, cy, ring, start, sweep, w, plug::TRACK);
+    if r >= 18.0 && !st.disabled {
+        for i in 0..=8 {
+            let angle = start + sweep * i as f32 / 8.0;
+            let (sin, cos) = angle.sin_cos();
+            let inner = r - if i == 4 && bipolar { 2.8 } else { 1.15 };
+            c.line(cx + inner * cos, cy + inner * sin, cx + r * cos, cy + r * sin,
+                0.8, plug::DIM.with_alpha(112));
+        }
+    }
     let a0 = if bipolar { start + sweep / 2.0 } else { start };
     if !st.disabled && (a - a0).abs() > 0.01 {
         let col = if st.hover || st.pressed { arc.mix(Color::rgb(0xffffff), 0.2) } else { arc };
@@ -439,6 +508,7 @@ pub fn dial(c: &mut Canvas, cx: f32, cy: f32, r: f32, w: f32, value: f32, bipola
 
 /// The dark disc of a plugin knob (lighter on hover), with the rim of light of a raised control and a soft shadow.
 pub fn dial_disc(c: &mut Canvas, cx: f32, cy: f32, disc: f32, st: State) {
+<<<<<<< HEAD
     let base = if (st.hover || st.pressed) && !st.disabled { Color::rgb(0x57575b) } else { Color::rgb(0x48484b) };
     if disc > 4.0 {
         c.fill_circle(cx, cy + 0.8, disc, Color::rgb(0).with_alpha(70));
@@ -447,11 +517,39 @@ pub fn dial_disc(c: &mut Canvas, cx: f32, cy: f32, disc: f32, st: State) {
     if disc > 4.0 {
         c.fill_circle(cx, cy, disc - 0.8, base);
     }
+||||||| 1e1823b5
+    let (top, bottom) = if (st.hover || st.pressed) && !st.disabled { (0x5c5c5c, 0x404040) } else { (0x525252, 0x383838) };
+    c.fill_rect_gradient(Rect::new(cx - disc, cy - disc, 2.0 * disc, 2.0 * disc), Color::rgb(top), Color::rgb(bottom), disc);
+=======
+    if c.aero_editor() {
+        let tint = if st.disabled { Color::rgb(0x7897ad) } else if st.hover { crate::aero::SKY } else { crate::aero::BLUE };
+        return crate::aero::orb(c, cx, cy, disc, tint);
+    }
+    if c.smooth_editor() {
+        let hot = (st.hover || st.pressed) && !st.disabled;
+        let (top, bottom) = if hot { (0x999ba1, 0x52545a) } else { (0x74767e, 0x45464c) };
+        let face = Rect::new(cx - disc, cy - disc, disc * 2.0, disc * 2.0);
+        c.fill_rect_gradient(face, Color::rgb(top), Color::rgb(bottom), disc);
+        if disc > 2.0 { c.stroke_circle(cx, cy, disc - 0.5, 1.0, Color::rgb(0x28292d)); }
+        return;
+    }
+    let (top, bottom) = if (st.hover || st.pressed) && !st.disabled { (0x697783, 0x333b45) } else { (0x55606a, 0x2a3037) };
+    c.fill_rect_gradient(Rect::new(cx - disc, cy - disc, 2.0 * disc, 2.0 * disc), Color::rgb(top), Color::rgb(bottom), disc);
+    if disc >= 6.0 {
+        c.arc(cx, cy, disc - 0.65, 1.10 * PI, 0.8 * PI, 0.8, Color::rgb(top).shade(0.27));
+        c.arc(cx, cy, disc - 0.65, 0.15 * PI, 0.7 * PI, 0.8, Color::rgb(bottom).shade(-0.31));
+    }
+>>>>>>> ml-new
 }
 
 /// Toggle in place of a round radio (same centre): a 12 px checkbox, filled with the accent and ticked when on.
 /// Disabled options are an outline, with a dim tick when on (they still toggle).
 pub fn toggle(c: &mut Canvas, cx: f32, cy: f32, on: bool, st: State) {
+    if c.aero_editor() {
+        let tint = if st.disabled { Color::rgb(0x739ab0) } else if on { crate::aero::lime(c) }
+            else if st.hover { crate::aero::SKY } else { crate::aero::ICE };
+        return crate::aero::orb(c, cx, cy, 6., tint);
+    }
     let r = Rect::new(cx - 6.0, cy - 6.0, 12.0, 12.0);
     let tick = [(cx - 3.0, cy + 0.2), (cx - 0.9, cy + 2.4), (cx + 3.1, cy - 2.4)];
     if st.disabled {
@@ -472,7 +570,25 @@ pub fn toggle(c: &mut Canvas, cx: f32, cy: f32, on: bool, st: State) {
 
 /// Panel or card: outlined, radius 10.
 pub fn plug_panel(c: &mut Canvas, r: Rect) {
-    outlined(c, r, 10.0, plug::PANEL_LINE, plug::PANEL);
+    if c.fl_aero { return crate::aero::panel(c,r,crate::aero::ICE,8.); }
+    if c.ml_clear {
+        c.fill_cell(r, Color::rgb(0x0d0e10));
+        c.fill_cell(r.inset(1.0 / c.scale), Color::rgb(0x303133));
+        return;
+    }
+    if c.smooth_editor() || c.stock_editor.is_some() {
+        // Neutral inputs are converted to the theme once, at presentation.
+        c.fill_rrect(r, 5.0, plug::WELL_LINE);
+        let panel = if c.smooth_editor() { 0x303030 } else { 0x333333 };
+        c.fill_rrect(r.inset(1.0), 4.0, Color::rgb(panel));
+        return;
+    }
+    c.fill_rrect(r, 8.0, plug::PANEL_LINE);
+    c.fill_rect_gradient(r.inset(1.0), Color::rgb(0x394049), Color::rgb(0x252b31), 7.0);
+    if r.w >= 20.0 && r.h >= 8.0 {
+        c.line(r.x + 8.0, r.y + 1.5, r.right() - 8.0, r.y + 1.5, 0.7, Color::rgb(0x505c67));
+        c.line(r.x + 8.0, r.bottom() - 1.5, r.right() - 8.0, r.bottom() - 1.5, 0.7, Color::rgb(0x191f24));
+    }
 }
 
 /// Greys out a panel (`plug_panel`) whose controls do nothing yet: the editor background over it, at the strength of
@@ -483,11 +599,34 @@ pub fn plug_veil(c: &mut Canvas, r: Rect) {
 
 /// Display well (graphs, waveform), radius `radius`.
 pub fn plug_well(c: &mut Canvas, r: Rect, radius: f32) {
-    outlined(c, r, radius, plug::WELL_LINE, plug::WELL);
+    if c.aero_editor() {
+        c.fill_rect_gradient(r, Color::rgb(0x80bddd), Color::rgb(0xbde8f9), radius);
+        c.stroke_rrect(r.inset(0.5), radius, 1., Color::rgb(0x38759a));
+        if r.w > 5. && r.h > 5. {
+            c.stroke_rrect(r.inset(1.5), (radius - 1.).max(0.), 1., crate::aero::WHITE.with_alpha(167));
+        }
+        return;
+    }
+    if c.ml_clear {
+        c.fill_cell(r, Color::rgb(0x0d0e10));
+        c.fill_cell(r.inset(1.0 / c.scale), Color::rgb(0x151618));
+        return;
+    }
+    if c.smooth_editor() || c.stock_editor.is_some() {
+        outlined(c, r, radius.min(4.0), plug::WELL_LINE, plug::WELL);
+        return;
+    }
+    c.fill_rrect(r, radius, plug::WELL_LINE);
+    c.fill_rect_gradient(r.inset(1.0), Color::rgb(0x141b22), Color::rgb(0x202830), (radius - 1.0).max(0.0));
+    if r.w > 2.0 * radius + 4.0 && r.h >= 6.0 {
+        c.line(r.x + radius + 2.0, r.bottom() - 1.5, r.right() - radius - 2.0,
+            r.bottom() - 1.5, 0.7, Color::rgb(0x3e4a54));
+    }
 }
 
 /// Field (list box, button group): outlined dark rounded box; hover lifts it, pressed darkens it.
 pub fn field(c: &mut Canvas, r: Rect, st: State) {
+    if c.aero_editor() { return crate::aero::button(c, r, st); }
     let fill = if st.pressed { Color::rgb(0x19191b) } else if st.hover { Color::rgb(0x29292c) } else { plug::FIELD };
     outlined(c, r, 6.0_f32.min(r.h / 2.0), plug::FIELD_LINE, fill);
 }
@@ -495,16 +634,42 @@ pub fn field(c: &mut Canvas, r: Rect, st: State) {
 /// Raised button (rounded square, radius `radius`): a grey face, filled with the accent when `st.on`; disabled, only an
 /// outline (a dim accent when on, as a disabled `toggle`). Returns the colour for its label or glyph.
 pub fn plug_button(c: &mut Canvas, r: Rect, radius: f32, st: State) -> Color {
+    if c.fl_aero { crate::aero::button(c,r,st); return os_theme::fl_aero::INK; }
+    if c.ml_clear && !st.disabled && !st.on {
+        c.fill_cell(r, if st.pressed { Color::rgb(0x303133) } else if st.hover { Color::rgb(0x727274) } else { Color::rgb(0x535456) });
+        return Color::rgb(0xfafafa);
+    }
     if st.disabled {
         c.stroke_rrect(r.inset(0.5), (radius - 0.5).max(0.0), 1.0, if st.on { brand::MAIN.mix(plug::PANEL, 0.6) } else { plug::FACE });
         return plug::OFF;
     }
     if st.on {
+<<<<<<< HEAD
         lit(c, r, radius, st.hover);
         return brand::ON_MAIN;
+||||||| 1e1823b5
+        c.fill_rrect(r, radius, brand::DEEP);
+        lit(c, r.inset(1.0), (radius - 1.0).max(0.0), st.hover);
+        return brand::COLORED_DARK;
+=======
+        if let Some(ink) = stock_selected_face(c, r, radius, brand::MAIN) { return ink; }
+        c.fill_rrect(r, radius, brand::DEEP);
+        lit(c, r.inset(1.0), (radius - 1.0).max(0.0), st.hover);
+        return brand::COLORED_DARK;
+>>>>>>> ml-new
     }
+<<<<<<< HEAD
     let fill = if st.pressed { Color::rgb(0x343437) } else if st.hover { plug::FACE_LINE } else { plug::FACE };
     raised_face(c, r, radius, fill);
+||||||| 1e1823b5
+    let fill = if st.pressed { Color::rgb(0x3a3a3a) } else if st.hover { Color::rgb(0x525252) } else { plug::FACE };
+    outlined(c, r, radius, plug::FACE_LINE, fill);
+=======
+    let fill = if st.pressed { Color::rgb(0x3a3a3a) } else if st.hover { Color::rgb(0x525252) } else { plug::FACE };
+    c.fill_rrect(r, radius, plug::FACE_LINE);
+    let top = if st.pressed {fill} else {fill.mix(Color::rgb(0x8493a6), 0.17)};
+    c.fill_rect_gradient(r.inset(1.), top, fill.mix(plug::WELL, 0.22), (radius - 1.).max(0.));
+>>>>>>> ml-new
     if st.hover { Color::rgb(0xffffff) } else { brand::TEXT }
 }
 
@@ -568,11 +733,18 @@ pub fn text_tab(c: &mut Canvas, cell: Rect, x: f32, name: &str, font: Font, col:
 /// A small button of a set (LFO shapes): the chosen one on a dark rounded square. Returns its glyph colour (`col`
 /// when chosen, `plug::OFF` when disabled).
 pub fn choice_button(c: &mut Canvas, r: Rect, on: bool, col: Color, st: State) -> Color {
+    if c.aero_editor() {
+        if on || st.hover || st.pressed { crate::aero::button(c, r, State { on, ..st }); }
+        return if st.disabled { Color::rgb(0x4a7490) } else { os_theme::fl_aero::INK };
+    }
     if st.disabled {
         if on {
             outlined(c, r, 5.0, plug::FIELD_LINE, plug::FIELD);
         }
         return plug::OFF;
+    }
+    if on && let Some(ink) = stock_selected_face(c, r, 4.0, col) {
+        return ink;
     }
     if on {
         outlined(c, r, 5.0, plug::FIELD_LINE, plug::FIELD);
@@ -580,6 +752,37 @@ pub fn choice_button(c: &mut Canvas, r: Rect, on: bool, col: Color, st: State) -
         c.fill_rrect(r, 5.0, Color::rgb(0x3d3d3d));
     }
     if on { col } else if st.hover { brand::TEXT } else { plug::DIM }
+}
+
+/// Paint a selected stock control in ML Smooth or 3036. The returned ink is for its text or icon.
+pub fn stock_selected_face(c: &mut Canvas, r: Rect, radius: f32, accent: Color) -> Option<Color> {
+    if c.aero_editor() {
+        let tint = crate::aero::lime(c);
+        crate::aero::glass(c, r, tint, radius);
+        return Some(os_theme::fl_aero::INK);
+    }
+    if c.ml_clear {
+        c.fill_cell(r, os_theme::ml_clear::SWITCH);
+        return Some(Color::rgb(0x080808));
+    }
+    if c.smooth_editor() {
+        outlined(c, r, radius.min(4.0), Color::rgb(0x22334b), Color::rgb(0x326bb9));
+        return Some(Color::rgb(0xffffff));
+    }
+    c.stock_editor?;
+    outlined(c, r, radius, accent, Color::rgb(0x2b3340));
+    Some(Color::rgb(0xf2f2f2))
+}
+
+/// The Normal / Advanced tabs used by the stock effects.
+pub fn editor_mode_tab(c: &mut Canvas, r: Rect, label: &str, active: bool) {
+    let ink = if c.aero_editor() || c.ml_clear || c.smooth_editor() || c.stock_editor.is_some() {
+        choice_button(c, r, active, brand::MAIN, State::default())
+    } else {
+        plug_panel(c, r);
+        if active { brand::MAIN } else { plug::DIM }
+    };
+    c.text_center(Font::new(12).bold(), r, ink, label);
 }
 
 /// The page strip of a standalone plugin editor (`r` = the strip row): the chosen page's cell lit lemon. `icon`
@@ -592,6 +795,14 @@ pub fn page_strip(c: &mut Canvas, r: Rect, pages: u8, active: u8, hover: Option<
         let x = cell_x(i);
         let cell = Rect::new(x + 4.0, r.y + 5.0, 37.0, r.h - 11.0);
         let on = i == active;
+        if c.aero_editor() {
+            if on || hover == Some(i) {
+                let tint = if on { crate::aero::lime(c) } else { crate::aero::ICE };
+                crate::aero::glass(c, cell, tint, 7.);
+            }
+            icon(c, i, cell.cx(), cell.cy(), os_theme::fl_aero::INK);
+            continue;
+        }
         if on {
             lit(c, cell, 8.0, false);
         } else if hover == Some(i) {
@@ -621,7 +832,7 @@ mod tests {
             super::super::combo(&mut c, &t, Rect::new(2.0, 60.0, 100.0, 23.0), "All", Font::new(15), st);
             super::super::scrollbar(&mut c, &t, Rect::new(110.0, 2.0, 10.0, 100.0), true, 5.0, 10.0, 40.0, st);
             super::super::fader_handle(&mut c, &t, 150.0, 50.0, st.on, st);
-            step(&mut c, &t, Rect::new(160.0, 90.0, 13.0, 19.0), st.on, true, false, st.hover, st.on);
+            step(&mut c, &t, Rect::new(160.0, 90.0, 13.0, 19.0), st.on, true, false, st.hover, st.on, t.pill);
             name_button(&mut c, &t, Rect::new(10.0, 100.0, 80.0, 26.0), Some(Color::rgb(0x8040c0)), st.on, st.hover);
         }
         popup(&mut c, &t, Rect::new(120.0, 80.0, 90.0, 50.0));

@@ -100,7 +100,7 @@ pub(super) fn knob(ui: &mut Ui, x: f32, y: f32, r: f32, value: f32, cap: Color, 
 pub(super) fn knob_body(ui: &mut Ui, x: f32, y: f32, r: f32, value: f32, cap: Color, hover: bool, body_only: bool) {
     if !ui.c.visible(Rect::new(x-r-5.,y-r-5.,2.*r+10.,2.*r+10.)) {return;}
     let q=r*48./39.;
-    ui.c.image_rgba(Rect::new(x-q,y-q+2.*r/39.,q*2.,q*2.),super::material::DIM,super::material::DIM,super::material::knob());
+    ui.c.material(Rect::new(x-q,y-q+2.*r/39.,q*2.,q*2.), super::material::knob());
     // Restrained colour coding sits outside the silver rim, with a clear gap.
     if !body_only { ui.c.arc(x,y,r+2.1,-225.*PI/180.,270.*PI/180.,if hover {1.2}else{0.8},cap.mix(DARK,if hover {0.0}else{0.12})); }
     let a=(-225.+270.*value.clamp(0.,1.))*PI/180.;
@@ -140,11 +140,10 @@ pub(super) fn rocker(ui: &mut Ui, r: Rect, on: bool, hover: bool) {
 }
 pub(super) fn fader(ui: &mut Ui, x: f32, y: f32, _selected: bool, hover: bool) {
     let r=Rect::new(x-14.5,y-17.,29.,37.);
-    ui.c.image_rgba(r,super::material::DIM,super::material::DIM,super::material::fader());
+    ui.c.material(r, super::material::fader());
     if hover {ui.c.line(x-9.,y-14.,x+9.,y-14.,0.7,Color::rgb(0xf8fafb));}
 }
-pub(super) fn vu(ui: &mut Ui, r: Rect, levels: [f32; 2], clipped: bool, selected: bool) {
-    if !ui.c.visible(r.outset(6.)) {return;}
+pub(super) fn meter_face(ui: &mut Ui, r: Rect) -> Rect {
     ui.c.fill_rrect(
         Rect::new(r.x - 2., r.y - 1., r.w + 4., r.h + 4.),
         5.,
@@ -156,6 +155,31 @@ pub(super) fn vu(ui: &mut Ui, r: Rect, levels: [f32; 2], clipped: bool, selected
     let face = r.inset(2.);
     ui.c.push_clip(face);
     super::material::surface(ui,face,super::material::Finish::Silver);
+    ui.c.pop_clip();
+    face
+}
+
+pub(super) fn meter_rim(ui: &mut Ui, r: Rect, clipped: bool, selected: bool) {
+    ui.c.stroke_rrect(
+        r,
+        3.,
+        0.7,
+        Color::rgb(0xd2dae1).with_alpha(if selected { 100 } else { 45 }),
+    );
+    lamp(
+        ui,
+        r.right() - 6.,
+        r.bottom() - 6.,
+        clipped,
+        Color::rgb(0xf46335),
+        1.7,
+    );
+}
+
+pub(super) fn vu(ui: &mut Ui, r: Rect, levels: [f32; 2], clipped: bool, selected: bool) {
+    if !ui.c.visible(r.outset(6.)) {return;}
+    let face = meter_face(ui, r);
+    ui.c.push_clip(face);
     let ink = Color::rgb(0x202428);
     let red = Color::rgb(0x9b3428);
     let (cx,cy,x,y) = meter_scale(ui,face,levels,ink,red);
@@ -188,30 +212,7 @@ pub(super) fn vu(ui: &mut Ui, r: Rect, levels: [f32; 2], clipped: bool, selected
         Color::rgb(0x56616b).with_alpha(90),
     );
     ui.c.pop_clip();
-    ui.c.stroke_rrect(
-        r,
-        3.,
-        0.7,
-        Color::rgb(0xd2dae1).with_alpha(if selected { 100 } else { 45 }),
-    );
-    lamp(
-        ui,
-        r.right() - 6.,
-        r.bottom() - 6.,
-        clipped,
-        Color::rgb(0xf46335),
-        1.7,
-    );
-}
-
-/// Raised brushed-metal divider, with a narrow highlight, shadow and end fasteners.
-pub(super) fn separator(ui:&mut Ui,r:Rect){
-    ui.c.fill_rect(r,Color::rgb(0x101313));
-    ui.c.fill_rect_gradient(Rect::new(r.x+1.,r.y,r.w-2.,r.h),Color::rgb(0x92988f),Color::rgb(0x555d58),1.);
-    ui.c.line(r.x+1.,r.y,r.x+1.,r.bottom(),1.,Color::rgb(0xc0c5ba));
-    ui.c.line(r.x+3.,r.y,r.x+3.,r.bottom(),1.,Color::rgb(0x858d81));
-    ui.c.line(r.right()-1.,r.y,r.right()-1.,r.bottom(),1.,Color::rgb(0x2b322e));
-    for y in [r.y+8.,r.bottom()-8.] {ui.c.fill_circle(r.cx(),y,1.8,Color::rgb(0x29312b));ui.c.line(r.cx()-0.8,y+0.5,r.cx()+0.8,y-0.5,0.6,Color::rgb(0xaeb7a8));}
+    meter_rim(ui, r, clipped, selected);
 }
 
 pub(super) fn meter_scale(ui:&mut Ui, face:Rect, levels:[f32;2], ink:Color, red:Color)->(f32,f32,f32,f32){

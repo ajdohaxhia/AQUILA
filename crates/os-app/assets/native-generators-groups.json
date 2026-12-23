@@ -3,20 +3,41 @@
     "ML Citrus",
     "ML Trio",
     "ML Wave",
+<<<<<<< HEAD
     "ML Plasma",
     "Smith",
     "Citrus",
     "Lemon Trio",
     "Lemon 3x Osc",
     "Lemon Wave"
+||||||| 1e1823b5
+    "ML Plasma"
+=======
+    "ML Plasma",
+    "ML Ambient"
+  ],
+  "Drums and Percussion": [
+    "ML Drums"
+  ],
+  "MIDI": [
+    "ML MIDI Out"
+>>>>>>> ml-new
   ],
   "Sampling": [
+    "ML Pure Player",
     "ML Sampler",
+<<<<<<< HEAD
     "ML Chop",
     "Lemon Slicer",
     "Lemon Drum Sampler",
     "Lemon Sampler",
     "Lemon Chop",
     "Lemon SoundFont Player"
+||||||| 1e1823b5
+    "ML Chop"
+=======
+    "ML Chop",
+    "ML 12 Bit"
+>>>>>>> ml-new
   ]
 }

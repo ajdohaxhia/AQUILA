@@ -64,6 +64,28 @@ fn probe() -> &'static Probe {
 
 /// Size and modification time of a file: a cached decode is reused only while both match.
 type Stamp = (u64, Option<std::time::SystemTime>);
+type VideoRegion = (String, u64, u64);
+/// Stereo signed 16-bit little-endian PCM. The host owns the sealed decoder output.
+#[derive(Debug)]
+pub struct VideoPcm(pub memmap2::Mmap);
+
+impl VideoPcm {
+    pub const RATE: u32 = 48_000;
+    pub const FRAME_BYTES: usize = 4;
+
+    pub(crate) fn frames(&self) -> usize {
+        self.0.len() / Self::FRAME_BYTES
+    }
+
+    pub(crate) fn frame(&self, index: usize) -> (f32, f32) {
+        let offset = index * Self::FRAME_BYTES;
+        let b = &self.0[offset..offset + Self::FRAME_BYTES];
+        let to_float = |lo, hi| f32::from(i16::from_le_bytes([lo, hi])) / 32768.;
+        (to_float(b[0], b[1]), to_float(b[2], b[3]))
+    }
+}
+
+pub type VideoReader = fn(&Path, f64, f64) -> Result<VideoPcm, String>;
 
 fn stamp(path: &Path) -> Option<Stamp> {
     std::fs::metadata(path).ok().map(|m| (m.len(), m.modified().ok()))
@@ -103,7 +125,7 @@ pub fn load_shared(path: &Path) -> Result<Arc<Sample>, SampleError> {
 /// Share freshly generated audio with file-backed samplers without decoding its WAV again.
 pub fn remember_shared(path:&Path,sample:Arc<Sample>){if let (Some(stamp),Ok(mut map))=(stamp(path),live().lock()){map.retain(|_,(w,_)|w.strong_count()>0);map.insert(path.to_owned(),(Arc::downgrade(&sample),stamp));}}
 
-/// Decodes a WAV (PCM or Vorbis-in-WAV) / FLAC / Ogg Vorbis / WavPack / MP3 / AIFF / M4A (AAC or ALAC) file.
+/// Decodes a WAV (PCM or Vorbis-in-WAV), FLAC, Ogg Vorbis, WavPack, MP3, AIFF, M4A (AAC-LC or ALAC), or REX / M4A (AAC or ALAC) file.
 pub fn load(path: &Path) -> Result<Sample, SampleError> {
     if crate::rex::is_rex(path) {return crate::rex::read(path).map_err(|message| SampleError::Decode {path:path.to_owned(),message});}
     let bytes = std::fs::read(path).map_err(|source| SampleError::Io { path: path.to_owned(), source })?;
@@ -667,10 +689,12 @@ pub struct SampleLibrary {
     cache: HashMap<String, Option<Arc<Sample>>>,
     /// Built-in tones by output rate (the engine's empty-sampler fallback), built once.
     pub(crate) tones: HashMap<u32, Arc<Sample>>,
+    /// One retired engine's desk processors, used only during engine construction.
+    pub(crate) retired_desk: std::sync::Mutex<crate::engine::RetiredDesk>,
     /// Paths that couldn't be resolved or decoded, with the reason.
     pub failures: Vec<(String, String)>,
     /// Stretched copies made so far: (source, length in frames, pitch factor bits, copy).
-    stretched: Vec<(Arc<Sample>, usize, u64, Arc<Sample>)>,
+    stretched: Vec<(Arc<Sample>, usize, u64, i16, Arc<Sample>)>,
     /// Reversed copies made so far (reversed audio clips): (source, copy).
     reversed: Vec<(Arc<Sample>, Arc<Sample>)>,
     /// Engines built from this library play every stretch method by resampling, at the stretched length: for a host
@@ -690,11 +714,36 @@ pub struct SampleLibrary {
     pub loop_reader: Option<fn(&Path) -> bool>,
     /// Loops read so far, by project path, with the stamp of the file they were read from.
     loops: HashMap<String, (Stamp, bool)>,
+    pub video_reader: Option<VideoReader>,
+    video_audio: HashMap<VideoRegion, (Stamp, Result<Arc<VideoPcm>, String>)>,
 }
 
 impl SampleLibrary {
     pub fn new(factory_dir: Option<PathBuf>) -> Self {
         SampleLibrary { factory_dir, ..Default::default() }
+    }
+
+    fn video_region(video: &os_model::timeline::Video) -> VideoRegion {
+        (video.path.clone(), video.source_in.to_bits(), video.duration.to_bits())
+    }
+
+    pub(crate) fn retain_video_audio(&mut self, videos: &[os_model::timeline::Video]) {
+        self.video_audio.retain(|(path, start, duration), _| videos.iter().any(|video| {
+            video.audio && &video.path == path && video.source_in.to_bits() == *start && video.duration.to_bits() == *duration
+        }));
+    }
+
+    pub(crate) fn video_audio(&mut self, video: &os_model::timeline::Video) -> Result<Arc<VideoPcm>, String> {
+        let path = Path::new(&video.path);
+        let stamp = stamp(path).ok_or("Video file is missing")?;
+        let key = Self::video_region(video);
+        if let Some((_, result)) = self.video_audio.get(&key).filter(|(saved, _)| *saved == stamp) {
+            return result.clone();
+        }
+        let reader = self.video_reader.ok_or("Video soundtrack decoder is unavailable")?;
+        let result = reader(path, video.source_in, video.duration).map(Arc::new);
+        self.video_audio.insert(key, (stamp, result.clone()));
+        result
     }
 
     /// The FL Studio install folder on this machine, if one is found: the folder named by the environment
@@ -810,7 +859,7 @@ impl SampleLibrary {
             _ => {}
         }
         if let Some(Some(old)) = self.cache.remove(key) {
-            self.stretched.retain(|(source, _, _, _)| !Arc::ptr_eq(source, &old));
+            self.stretched.retain(|(source, _, _, _, _)| !Arc::ptr_eq(source, &old));
         }
         if let Some(sample) = sample {
             self.insert_buffer(key.into(), sample);
@@ -882,13 +931,17 @@ impl SampleLibrary {
     /// `raw` stretched to `frames` frames with its pitch multiplied by `transpose` (spec: audio/time-stretch.md), made
     /// once per library.
     pub fn stretched(&mut self, raw: &Arc<Sample>, frames: usize, transpose: f64) -> Arc<Sample> {
+        self.stretched_formant(raw, frames, transpose, 0)
+    }
+
+    pub(crate) fn stretched_formant(&mut self, raw: &Arc<Sample>, frames: usize, transpose: f64, formant: i16) -> Arc<Sample> {
         let bits = transpose.to_bits();
-        if let Some(e) = self.stretched.iter().find(|e| Arc::ptr_eq(&e.0, raw) && e.1 == frames && e.2 == bits) {
-            return e.3.clone();
+        if let Some(e) = self.stretched.iter().find(|e| Arc::ptr_eq(&e.0, raw) && e.1 == frames && e.2 == bits && e.3 == formant) {
+            return e.4.clone();
         }
-        let (left, right) = os_dsp::stretch::whole(&raw.left, &raw.right, raw.rate, frames, transpose);
+        let (left, right) = os_dsp::stretch::whole_with_formant(&raw.left, &raw.right, raw.rate, frames, transpose, formant);
         let s = Arc::new(Sample { rate: raw.rate, left, right });
-        self.stretched.push((raw.clone(), frames, bits, s.clone()));
+        self.stretched.push((raw.clone(), frames, bits, formant, s.clone()));
         s
     }
 
@@ -901,6 +954,25 @@ impl SampleLibrary {
         self.reversed.push((raw.clone(), s.clone()));
         s
     }
+}
+
+/// Removes frames quieter than the sampler's PCM16 trim threshold from both
+/// ends of a stereo range, retaining at least one frame and protecting a loop.
+pub fn trim_quiet_ends(
+    left: &[f32], right: &[f32], loop_points: Option<(usize, usize)>, threshold: u32,
+) -> Option<std::ops::Range<usize>> {
+    let n = left.len().min(right.len());
+    if n == 0 { return None; }
+    if threshold == 0 { return Some(0..n); }
+    let threshold = threshold as f32 / 32768.0;
+    let level = |index: usize| left[index].abs().max(right[index].abs());
+    let front_limit = loop_points.map_or(n - 1, |(start, _)| start.min(n - 1));
+    let mut start = 0;
+    while start < front_limit && level(start) < threshold { start += 1; }
+    let back_limit = loop_points.map_or(start, |(_, end)| end.min(n - 1).max(start));
+    let mut end = n - 1;
+    while end > back_limit && level(end) < threshold { end -= 1; }
+    Some(start..end + 1)
 }
 
 #[cfg(test)]

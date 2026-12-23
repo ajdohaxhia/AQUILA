@@ -11,30 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, Ordering::Re
 
 const NONE: u8 = 255;
 const ROOT_LIMIT: usize = 64;
-const SCALES: [[i16; 7]; 5] = [
-    [0, 2, 4, 5, 7, 9, 11],
-    [0, 2, 3, 5, 7, 8, 10],
-    [0, 2, 3, 5, 7, 9, 10],
-    [0, 2, 4, 5, 7, 9, 10],
-    [0, 2, 3, 5, 7, 8, 11],
-];
-const SHAPES: [&[i16]; 15] = [
-    &[0, 4, 7],
-    &[0, 3, 7],
-    &[0, 3, 6],
-    &[0, 4, 8],
-    &[0, 2, 7],
-    &[0, 5, 7],
-    &[0, 4, 7, 11],
-    &[0, 3, 7, 10],
-    &[0, 4, 7, 10],
-    &[0, 3, 6, 10],
-    &[0, 4, 7, 14],
-    &[0, 3, 7, 14],
-    &[0, 4, 7, 11, 14],
-    &[0, 3, 7, 10, 14],
-    &[0, 7],
-];
+use os_plugkit::harmony::Harmony;
 pub fn labels(key: usize) -> Option<&'static [&'static str]> {
     Some(match key {
         CHORD_KEY => &[
@@ -120,67 +97,6 @@ impl Keyboard {
     }
 }
 
-#[derive(Clone, Copy, Default, PartialEq)]
-struct Harmony {
-    on: bool,
-    key: i16,
-    scale: usize,
-    shape: usize,
-    inversion: usize,
-}
-impl Harmony {
-    fn tones(self, note: u8) -> ([u8; 5], usize) {
-        let mut notes = [0; 5];
-        if !self.on {
-            notes[0] = note;
-            return (notes, 1);
-        }
-        let scale = SCALES[self.scale];
-        let relative = note as i16 - self.key;
-        let degree = scale
-            .iter()
-            .rposition(|&step| step <= relative.rem_euclid(12))
-            .unwrap();
-        let octave = self.key + 12 * relative.div_euclid(12);
-        let mut pitches = [0i16; 5];
-        let count = if self.shape < 2 {
-            let count = 3 + self.shape;
-            for (i, pitch) in pitches[..count].iter_mut().enumerate() {
-                let d = degree + 2 * i;
-                *pitch = octave + scale[d % 7] + 12 * (d / 7) as i16;
-            }
-            count
-        } else {
-            let offsets = SHAPES[self.shape - 2];
-            for (pitch, interval) in pitches.iter_mut().zip(offsets) {
-                *pitch = octave + scale[degree] + interval;
-            }
-            offsets.len()
-        };
-        for _ in 0..self.inversion.min(count - 1) {
-            pitches[..count].rotate_left(1);
-            while pitches[count - 1] <= pitches[count - 2] {
-                pitches[count - 1] += 12;
-            }
-        }
-        // Keep the whole voicing inside MIDI's limits at either end of the keyboard.
-        while pitches[count - 1] > 127 {
-            for pitch in &mut pitches[..count] {
-                *pitch -= 12;
-            }
-        }
-        while pitches[0] < 0 {
-            for pitch in &mut pitches[..count] {
-                *pitch += 12;
-            }
-        }
-        for (out, pitch) in notes.iter_mut().zip(pitches) {
-            *out = pitch as u8;
-        }
-        (notes, count)
-    }
-}
-
 #[derive(Clone, Copy)]
 struct Root {
     note: u8,
@@ -189,6 +105,7 @@ struct Root {
     mouse: bool,
     velocity: f32,
     tuning: f32,
+    draw_pitch: f32,
     owner: u64,
     down: bool,
     sustained: bool,
@@ -260,7 +177,7 @@ impl Player {
         for &note in &notes[..count] {
             engine.start_voice(note, root.velocity, root.channel, None, root.owner);
         }
-        engine.tune_owner(root.owner, root.tuning);
+        engine.tune_owner(root.owner, root.tuning + root.draw_pitch);
     }
     pub fn configure(&mut self, engine: &mut Engine, p: &Patch) {
         let choice = |k: usize| p[k].clamp(0., SETTINGS[k].range.1 as f32) as usize;
@@ -330,6 +247,7 @@ impl Player {
             mouse,
             velocity: vel,
             tuning: 0.,
+            draw_pitch: 0.,
             owner: self.next_owner,
             down: true,
             sustained: false,
@@ -384,16 +302,21 @@ impl Player {
             return;
         }
         for root in &mut self.roots {
-            if !root.mouse
-                && root.channel == ch
-                && root.note == note
-                && id.is_none_or(|i| root.id == Some(i))
-            {
+            // MPE tuning can address just the note ID, with both key and channel unspecified.
+            if !root.mouse && id.map_or(root.channel == ch && root.note == note, |i| root.id == Some(i)) {
                 root.tuning = amount;
-                engine.tune_owner(root.owner, amount);
+                engine.tune_owner(root.owner, amount + root.draw_pitch);
             }
         }
     }
+    pub fn draw_pitch(&mut self, engine: &mut Engine, id: i32, amount: f32) {
+        if !amount.is_finite() { return; }
+        if let Some(root) = self.roots.iter_mut().find(|root| !root.mouse && root.id == Some(id)) {
+            root.draw_pitch = amount.clamp(-96., 96.);
+            engine.tune_owner(root.owner, root.tuning + root.draw_pitch);
+        }
+    }
+
     pub fn all_off(&mut self, engine: &mut Engine, ch: u8, hard: bool) {
         if ch >= 16 {
             return;
@@ -471,7 +394,7 @@ impl Player {
             None,
             tone.root.owner,
         );
-        engine.tune_owner(tone.root.owner, tone.root.tuning);
+        engine.tune_owner(tone.root.owner, tone.root.tuning + tone.root.draw_pitch);
         self.sounding = Some(tone.root.owner);
     }
     pub fn render(&mut self, engine: &mut Engine, left: &mut [f32], right: &mut [f32]) {

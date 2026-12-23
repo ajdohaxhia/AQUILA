@@ -6,7 +6,7 @@
 //! instance: processing time (the Plugin performance monitor) and voices (the polyphony counter).
 // spec: ui/plugin-performance.md §3, audio/voices.md §5
 
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -34,6 +34,7 @@ pub struct Meter {
     busy: AtomicU64,
     /// Its voices after the last processed block (instruments).
     voices: AtomicU32,
+<<<<<<< HEAD
     /// When its last processing call ended, ns after `epoch` (0: never): the UI times its long calls by it
     /// (`since_processed`).
     done: AtomicU64,
@@ -49,6 +50,12 @@ const HOLD_LONG_NS: u64 = 1_000_000;
 fn epoch() -> Instant {
     static E: OnceLock<Instant> = OnceLock::new();
     *E.get_or_init(Instant::now)
+||||||| 1e1823b5
+=======
+    /// Only requested by an open stock editor. Positive finite f32 bit patterns sort like their values.
+    signal_visible: AtomicBool,
+    signal: [AtomicU32; 4],
+>>>>>>> ml-new
 }
 
 impl Meter {
@@ -90,5 +97,30 @@ impl Meter {
 
     pub fn voices(&self) -> usize {
         self.voices.load(Ordering::Relaxed) as usize
+    }
+
+    pub fn watch_signal(&self, visible: bool) {
+        self.signal_visible.store(visible, Ordering::Relaxed);
+        if !visible {
+            self.take_signal();
+        }
+    }
+
+    pub fn take_signal(&self) -> [f32; 4] {
+        self.signal.each_ref().map(|value| f32::from_bits(value.swap(0, Ordering::Relaxed)))
+    }
+
+    pub(crate) fn watching_signal(&self) -> bool {
+        self.signal_visible.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn capture_signal(&self, stereo: usize, left: &[f32], right: &[f32]) {
+        for (slot, channel) in self.signal[stereo..stereo + 2].iter().zip([left, right]) {
+            let peak = channel.iter().fold(0.0f32, |peak, sample| peak.max(sample.abs()));
+            let bits = peak.min(16.0).to_bits();
+            if bits > slot.load(Ordering::Relaxed) {
+                slot.fetch_max(bits, Ordering::Relaxed);
+            }
+        }
     }
 }

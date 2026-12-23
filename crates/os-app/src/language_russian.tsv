@@ -1,0 +1,379 @@
+# English source	Russian
+File	Файл
+Edit	Правка
+Add	Добавить
+Patterns	Паттерны
+View	Вид
+Options	Параметры
+Tools	Инструменты
+Help	Справка
+Settings	Настройки
+General	Общие
+Language	Язык
+Interface language	Язык интерфейса
+Note names	Названия нот
+Black notes	Чёрные клавиши
+Theme	Тема
+Themes	Темы
+Project	Проект
+Info	Сведения
+Debug	Отладка
+About	О программе
+Visibility	Видимость
+Menus	Меню
+Controls	Управление
+Plugins	Плагины
+Audio	Аудио
+MIDI	MIDI
+Audio devices / mixer	Аудиоустройства и микшер
+Workspace and program settings	Рабочая область и настройки программы
+Channel Rack and Mixer	Панель каналов и микшер
+Editing and automation	Редактирование и автоматизация
+Samples and bouncing	Сэмплы и рендеринг
+Plugin windows	Окна плагинов
+Startup and templates	Запуск и шаблоны
+Files & folders	Файлы и папки
+Plugin manager	Менеджер плагинов
+Look and feel	Внешний вид
+Current project	Текущий проект
+Project credits	Авторы проекта
+Debugging log	Журнал отладки
+Workspace Visibility	Видимость элементов
+Choose what to show	Выбрать видимые элементы
+Menu customization	Настройка меню
+Mouse and keyboard bindings	Назначения мыши и клавиатуры
+Display	Экран
+Input	Ввод
+Output	Выход
+Undo history	История действий
+Hints and warnings	Подсказки и предупреждения
+System	Система
+Updates	Обновления
+Miscellaneous	Прочее
+Advanced	Дополнительно
+New	Создать
+New project	Новый проект
+Open	Открыть
+Open...	Открыть…
+Open project...	Открыть проект…
+Open recent	Открыть недавний проект
+Save	Сохранить
+Save as	Сохранить как
+Save as...	Сохранить как…
+Save project	Сохранить проект
+Save new version	Сохранить новую версию
+Recent projects	Недавние проекты
+Older projects	Старые проекты
+Project data folder	Папка данных проекта
+Import	Импорт
+Export	Экспорт
+Export audio	Экспорт аудио
+Export audio...	Экспорт аудио…
+Export MP3...	Экспорт MP3…
+Export MIDI	Экспорт MIDI
+Export MIDI...	Экспорт MIDI…
+Export zipped project...	Экспорт проекта в ZIP…
+Import MIDI file...	Импорт MIDI-файла…
+Exit	Выход
+Undo	Отменить
+Redo	Повторить
+Cut	Вырезать
+Copy	Копировать
+Paste	Вставить
+Delete	Удалить
+Select	Выделить
+Select all	Выделить всё
+Deselect	Снять выделение
+Deselect all	Снять всё выделение
+Rename	Переименовать
+Duplicate	Дублировать
+Close	Закрыть
+Playlist	Плейлист
+Piano roll	Редактор нот
+Piano Roll	Редактор нот
+Channel rack	Панель каналов
+Channel Rack	Панель каналов
+Mixer	Микшер
+Browser	Браузер
+Library	Библиотека
+Tracks	Дорожки
+Piano	Ноты
+Steps	Шаги
+Plugin picker	Выбор плагина
+Project picker	Выбор проекта
+Arrangement	Аранжировка
+Arrangements	Аранжировки
+Click	Метроном
+Metronome	Метроном
+Recording precount	Отсчёт перед записью
+Recording pre-roll	Предварительное воспроизведение
+Start on input	Запуск по входному сигналу
+Blend recorded notes	Объединять записанные ноты
+Loop record	Запись по кругу
+Follow playhead	Следить за курсором
+Follow playhead (right-click for scrolling mode)	Следить за курсором (ПКМ: режим прокрутки)
+Typing keyboard	Клавиатура для нот
+Typing keyboard to piano	Играть ноты на клавиатуре
+Typing keyboard to piano (Ctrl+T) - right-click for key and scale	Играть ноты на клавиатуре (Ctrl+T; ПКМ: тональность и лад)
+Audio settings	Настройки аудио
+General settings	Общие настройки
+MIDI settings	Настройки MIDI
+File settings	Настройки файлов
+Theme settings	Настройки темы
+Project general settings	Общие настройки проекта
+Project info	Сведения о проекте
+Play	Воспроизвести
+Play / pause	Воспроизведение / пауза
+Pause	Пауза
+Stop	Остановить
+Record	Запись
+Recording	Запись
+Song	Песня
+Pattern	Паттерн
+New pattern	Новый паттерн
+Pattern options	Параметры паттерна
+Tempo	Темп
+Tap tempo	Настучать темп
+Snap	Привязка
+Global snap	Общая привязка
+Toolbar	Панель инструментов
+Toolbar options	Настройки панели инструментов
+Toolbars	Панели инструментов
+Main GUI scaling	Масштаб интерфейса
+Animations	Анимации
+Smoothing	Сглаживание
+High visibility	Повышенная контрастность
+Transparent menus	Прозрачные меню
+Small scrollbars in editors	Узкие полосы прокрутки в редакторах
+Vertical scrolling speed	Скорость вертикальной прокрутки
+Horizontal scrolling speed	Скорость горизонтальной прокрутки
+Startup project	Проект при запуске
+Default template	Шаблон по умолчанию
+Silent startup	Запуск без звука
+Automatically check for updates	Автоматически проверять обновления
+Check for updates	Проверить обновления
+Show startup splash screen	Показывать заставку при запуске
+Workspace	Рабочая область
+Apply	Применить
+Cancel	Отмена
+OK	ОК
+Yes	Да
+No	Нет
+Replace	Заменить
+Continue	Продолжить
+Ignore	Пропустить
+Retry	Повторить попытку
+Reset	Сбросить
+Restore defaults	Восстановить настройки по умолчанию
+Output device	Устройство вывода
+Input device	Устройство ввода
+Sample rate	Частота дискретизации
+Buffer length	Размер буфера
+Buffer size	Размер буфера
+Mode	Режим
+Shared	Общий
+Exclusive	Монопольный
+On	Вкл.
+Off	Выкл.
+Default	По умолчанию
+None	Нет
+Always	Всегда
+Never	Никогда
+Automatic	Автоматически
+Auto	Авто
+New folder	Новая папка
+Folder	Папка
+Open folder	Открыть папку
+Remove	Убрать
+Open file	Открыть файл
+Save changes?	Сохранить изменения?
+Don't save	Не сохранять
+Project saved	Проект сохранён
+Missing files	Отсутствующие файлы
+Missing plugins	Отсутствующие плагины
+Search	Поиск
+Search...	Поиск…
+File name	Имя файла
+File type	Тип файла
+Files	Файлы
+All files	Все файлы
+Downloads	Загрузки
+Favorites	Избранное
+All	Все
+Samples	Сэмплы
+Supported files only	Только поддерживаемые файлы
+Supported	Поддерживаемые
+Refresh	Обновить
+Preview	Предпросмотр
+Preview volume	Громкость предпросмотра
+Play preview	Включить предпросмотр
+Stop preview	Остановить предпросмотр
+Loop	Цикл
+Loop playback	Воспроизведение в цикле
+Time selection	Выделение по времени
+Time markers	Метки времени
+Add marker	Добавить метку
+Delete marker	Удалить метку
+Track	Дорожка
+Track name	Название дорожки
+Add track	Добавить дорожку
+Add instrument	Добавить инструмент
+Audio track	Аудиодорожка
+Instrument track	Дорожка инструмента
+Free arrangement track / Unlink	Независимая дорожка / отвязать
+Track type and routing	Тип дорожки и маршрутизация
+Group selected tracks	Сгруппировать выбранные дорожки
+Move tracks into folder	Переместить дорожки в папку
+Group with above track	Сгруппировать с дорожкой выше
+Ungroup playlist tracks	Разгруппировать дорожки плейлиста
+Clips	Клипы
+Audio clips	Аудиоклипы
+Pattern clips	Клипы паттернов
+Automation clips	Клипы автоматизации
+Mute	Заглушить
+Unmute	Включить звук
+Solo	Соло
+Mute clip	Заглушить клип
+Unmute clip	Включить звук клипа
+Lock	Заблокировать
+Unlock	Разблокировать
+Trim	Обрезка
+Stretch	Растяжение
+Slice	Разрезать
+Draw	Рисовать
+Paint	Кисть
+Brush	Кисть
+Zoom	Масштаб
+Consolidate Playlist selection	Свести выделение плейлиста в аудио
+Consolidate playlist selection	Свести выделение плейлиста в аудио
+Right Alt-click to mute clips	Правый Alt + щелчок: заглушить клип
+Select clips in Playlist time range	Выделять клипы в выбранном интервале
+Mode buttons	Кнопки режимов
+Pencil (P)	Карандаш (P)
+Brush (B)	Кисть (B)
+Slice (C)	Разрезать (C)
+Select (E)	Выделить (E)
+Delete (D)	Удалить (D)
+Mute (T)	Заглушить (T)
+Zoom (Z)	Масштаб (Z)
+Cell	Ячейка
+Line	Линия
+Bar	Такт
+Beat	Доля
+Step	Шаг
+Main	Основная
+Quantize	Квантизация
+Quantize note starts	Квантизировать начало нот
+Quantize note ends	Квантизировать конец нот
+Note recording	Запись нот
+Note start time	Начало ноты
+Note end time	Конец ноты
+Automation recording	Запись автоматизации
+Audio recording	Запись аудио
+Notes	Ноты
+Automation	Автоматизация
+Transport	Транспорт
+Velocity	Сила нажатия
+Release	Отпускание
+Pan	Панорама
+Pitch	Высота тона
+Volume	Громкость
+Gain	Усиление
+Channel volume	Громкость канала
+Master volume	Общая громкость
+Master	Мастер
+Insert	Канал
+Inserts	Каналы
+Trim level	Входное усиление
+Effects	Эффекты
+Effect slots	Слоты эффектов
+Choose input	Выбрать вход
+No input	Без входа
+Stereo separation	Разделение стерео
+Peak	Пик
+Phase invert	Инверсия фазы
+Enabled	Включено
+Disabled	Отключено
+Bypass	Обход
+Dry	Сухой сигнал
+Wet	Обработанный сигнал
+Send	Посыл
+Route to this track	Направить на эту дорожку
+Sidechain to this track	Подать на боковой вход этой дорожки
+Mixer track	Канал микшера
+Mixer tracks	Каналы микшера
+Mixer Track	Канал микшера
+Plugin Manager	Менеджер плагинов
+Find plugins	Найти плагины
+Scan plugins	Сканировать плагины
+Plugin search paths	Пути поиска плагинов
+Type	Тип
+Format	Формат
+Name	Название
+Vendor	Производитель
+Category	Категория
+Open plugin	Открыть плагин
+Presets	Пресеты
+Preset	Пресет
+Save preset as...	Сохранить пресет как…
+Browse presets	Просмотреть пресеты
+Envelope	Огибающая
+Attack	Атака
+Decay	Спад
+Sustain	Удержание
+Arpeggiator	Арпеджиатор
+Echo	Эхо
+Strum	Перебор
+Arpeggiate	Арпеджировать
+Legato	Легато
+Chop	Нарезать
+Glue	Склеить
+Randomize	Случайные значения
+Reverse	Реверс
+Flip	Отразить
+Scale levels	Масштабировать уровни
+Scale	Лад
+Key	Тональность
+Root note	Основная нота
+Note properties	Свойства ноты
+More properties	Дополнительные свойства
+Note length	Длина ноты
+Panning	Панорама
+Ghost notes	Теневые ноты
+Control	Управление
+Control lane	Полоса управления
+Controller	Контроллер
+Modifiers	Модификаторы
+Keyboard shortcuts	Горячие клавиши
+Export settings	Настройки экспорта
+Selection	Выделение
+Whole	Целиком
+Tail	Хвост
+Ring out	Оставить затухание
+Wrap	Перенести в начало
+Quality	Качество
+File format	Формат файла
+Bit depth	Разрядность
+Dithering	Дизеринг
+Insert effects	Эффекты каналов
+Master effects	Мастер-эффекты
+Start	Начать
+Rendering	Рендеринг
+Save preset	Сохранить пресет
+Appearance	Внешний вид
+Overview	Обзор
+Colors	Цвета
+Color	Цвет
+Apply theme	Применить тему
+Save theme	Сохранить тему
+Custom	Настраиваемая
+Edit layout	Редактировать раскладку
+Done	Готово
+Reset layout	Сбросить раскладку
+Standard	Стандартная
+User Guide	Руководство пользователя
+Change Log	Список изменений
+Check for updates...	Проверить обновления…
+Error	Ошибка
+Warning	Предупреждение
+Information	Сведения

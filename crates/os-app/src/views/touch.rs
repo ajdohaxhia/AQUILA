@@ -20,7 +20,7 @@ const AREA: Rect = Rect::new(8.0, 64.0, 404.0, 228.0);
 const GAP: f32 = 6.0;
 
 pub fn rect(s: &State) -> Rect {
-    Rect::new(s.touch.pos.0, s.touch.pos.1, SIZE.0, SIZE.1)
+    Rect::new(s.touch.pos.0, super::workspace_window_y(s, s.touch.pos.1), SIZE.0, SIZE.1)
 }
 
 pub fn bounds(s: &State) -> Rect {

@@ -1,0 +1,665 @@
+[
+  {
+    "id": "swtd.ba-55-vst",
+    "name": "BA-55",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://swtdr34mz-afk.github.io/img/ba-55.jpg?v=v1.0.0",
+    "source_type": "Official catalogue",
+    "release": "https://github.com/swtdr34mz-afk/BA-55-VST/releases/tag/v1.6",
+    "sha256": "d0abb3169d12bb465add9887b12ee76b772cf8e1e77843c6ee138a5ee3a60ec3",
+    "width": 510,
+    "height": 390,
+    "original_png_sha256": "96fdbdd326422888a1da85ed2762d9c2758c46b25ed757c3319c60077a6e992b",
+    "thumbnail": {
+      "sha256": "ceac55b1f3ff89d67d36b066f161342e4c3076441f9a89bce25f6a9bbd6f6a6f",
+      "width": 445,
+      "height": 340
+    }
+  },
+  {
+    "id": "swtd.oberbuergermeister",
+    "name": "OBERBÜRGERMEISTER",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://swtdr34mz-afk.github.io/img/oberbuergermeister.jpg?v=v1.0.0",
+    "source_type": "Official catalogue",
+    "release": "https://github.com/swtdr34mz-afk/OBERBUERGERMEISTER/releases/tag/v1.5",
+    "sha256": "3d442109d19003bb593f248f21fe26018dee3b20254529815b1d3166164cc6f5",
+    "width": 512,
+    "height": 256,
+    "original_png_sha256": "c3b4ec0878023ac9b679c099e4b80797c53b88cc7f54d58ae3e894618d500290",
+    "thumbnail": {
+      "sha256": "9e19e51e9cf9ea2dc66df5043d3a3dd9abb645e9b768dab8cf0fdb19cc58f534",
+      "width": 460,
+      "height": 230
+    }
+  },
+  {
+    "id": "swtd.doppelkopf",
+    "name": "DOPPELKOPF",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://swtdr34mz-afk.github.io/img/doppelkopf.jpg?v=v1.0.0",
+    "source_type": "Official catalogue",
+    "release": "https://github.com/swtdr34mz-afk/DOPPELKOPF/releases/tag/v1.4",
+    "sha256": "feecd47becf6a95a412d8e6b3330ed51051234c609f893f0f10988ecaa72aa64",
+    "width": 512,
+    "height": 256,
+    "original_png_sha256": "c9bb11aa83820ccd0fa3770313bdc3b0f03a67969b5ed32ad5ea8120c7cbaff4",
+    "thumbnail": {
+      "sha256": "ff4690874105a0222c4b51a803efcd6d13a600cc0576c8585b4055d6ce1df7e0",
+      "width": 460,
+      "height": 230
+    }
+  },
+  {
+    "id": "swtd.brutkasten",
+    "name": "BRUTKASTEN",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://swtdr34mz-afk.github.io/img/brutkasten.jpg?v=v1.0",
+    "source_type": "Official catalogue",
+    "release": "https://github.com/swtdr34mz-afk/BRUTKASTEN/releases/tag/v1.6",
+    "sha256": "31a9e045c8d80b9a979251d632e2c9d5c6acec9deea5aaab03bdaf91b78f6e3c",
+    "width": 512,
+    "height": 256,
+    "original_png_sha256": "26a3ccb3c4022b0dc98b7a70867bfa40d021ac5148d8b8f969b045238aa0f723",
+    "thumbnail": {
+      "sha256": "176c8301bdf7579fcf55d8be54fa9e8e16acd473f9613b6b69aa307376d932be",
+      "width": 460,
+      "height": 230
+    }
+  },
+  {
+    "id": "swtd.ponyhof",
+    "name": "PONYHOF",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://swtdr34mz-afk.github.io/img/ponyhof.jpg?v=v1.0",
+    "source_type": "Official catalogue",
+    "release": "https://github.com/swtdr34mz-afk/PONYHOF/releases/tag/v1.9",
+    "sha256": "f738efd754901f3b3f6ba22bbe45b6edb87cf11073718855ebfe0c2471e39602",
+    "width": 512,
+    "height": 190,
+    "original_png_sha256": "483efaf01816f1bad4005b3c38d70044060542ea4f2d0cd7eba0eb0f55901a2e",
+    "thumbnail": {
+      "sha256": "8aa6322ddc3a020cd91c670e1dbf07d8b1c8c07d047df80539d52e2116e566a6",
+      "width": 460,
+      "height": 171
+    }
+  },
+  {
+    "id": "swtd.stablo9000",
+    "name": "STABLO9000",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://swtdr34mz-afk.github.io/img/stablo9000.jpg?v=v1.0",
+    "source_type": "Official catalogue",
+    "release": "https://github.com/swtdr34mz-afk/STABLO9000/releases/tag/v1.1",
+    "sha256": "c25479f9ed6d6af3b398cecc5f0534da6adb5f29d49f9a7fbafa6546c5643777",
+    "width": 512,
+    "height": 259,
+    "original_png_sha256": "cd85143d219b24b411be776118fdc8beb010bef546bdc299432fe947bcb5116e",
+    "thumbnail": {
+      "sha256": "94d2f6ecce3ba26e4b021da27b77f5330f0b6d8352fed82f2c7ccfc5d283a869",
+      "width": 460,
+      "height": 233
+    }
+  },
+  {
+    "id": "swtd.gelenkbusfahrer",
+    "name": "GELENKBUSFAHRER",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://swtdr34mz-afk.github.io/img/gelenkbusfahrer.jpg?v=v1.0.0",
+    "source_type": "Official catalogue",
+    "release": "https://github.com/swtdr34mz-afk/GELENKBUSFAHRER/releases/tag/v1.4",
+    "sha256": "fab0adb60727cde5a9c444b2a833fa5aacdff16b93aea56b0d978c62c10d423b",
+    "width": 512,
+    "height": 145,
+    "original_png_sha256": "3e8b7a23a9fc21a9e8ab98c0982c9c36ce2c0b9444be9282d88d19dd27b4f0b1",
+    "thumbnail": {
+      "sha256": "05135f947cdb418099db5cd593a48f765a9e7f18e21f41260c4416112713477a",
+      "width": 460,
+      "height": 130
+    }
+  },
+  {
+    "id": "swtd.fr4nky",
+    "name": "FR4NKY",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://swtdr34mz-afk.github.io/img/fr4nky.jpg?v=v0.1.0",
+    "source_type": "Official catalogue",
+    "release": "https://github.com/swtdr34mz-afk/FR4NKY/releases/tag/v1.2",
+    "sha256": "628d310e97fabdefad79d8d2ea3533d6ec7a272ddad5c45185b8a59befa5a4e5",
+    "width": 512,
+    "height": 320,
+    "original_png_sha256": "ff12957cb94a48a75c6ebdc6002f0bd47dc684fb1d25f0611d28b8fef787e0f6",
+    "thumbnail": {
+      "sha256": "d7aa30713d46d4c6ea2723c8e774be84db5c734e7d106dde5c3bcc0b5f7cbfee",
+      "width": 460,
+      "height": 288
+    }
+  },
+  {
+    "id": "swtd.matratze",
+    "name": "MATRATZE",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://raw.githubusercontent.com/swtdr34mz-afk/Matratze/b7820a7de4d3a0bf405b968c1d4d326af6d42a8d/docs/panel.png",
+    "source_type": "Tagged release documentation",
+    "release": "https://github.com/swtdr34mz-afk/Matratze/releases/tag/v1.4",
+    "sha256": "69aa0f93615da2508cff79100b5ea1da4ebac4c09ccf6a690c08186404cd4a65",
+    "width": 512,
+    "height": 368,
+    "original_png_sha256": "9837eb8cd61529af5d845af0553819675f8e8522c6440b5355ab2d08cd66eb29",
+    "thumbnail": {
+      "sha256": "9dfeaea3a3562ee354f95619ec156b1553d7326f3f32c7aa28445ecd4f97c175",
+      "width": 460,
+      "height": 331
+    }
+  },
+  {
+    "id": "swtd.problem-6-vst",
+    "name": "PROBLEM 6",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://swtdr34mz-afk.github.io/img/prophet-67-vst.jpg?v=v2.1",
+    "source_type": "Official catalogue",
+    "release": "https://github.com/swtdr34mz-afk/PROBLEM-6-VST/releases/tag/v2.2",
+    "sha256": "c28b9b996c82d20cb2ad70d65f0f4a6f489e1de5c3a2b2638c009752a8189346",
+    "width": 512,
+    "height": 256,
+    "original_png_sha256": "4ce004e206c23b208fe83451519b906b805e461339d1115490d1e5222c0bf6ac",
+    "thumbnail": {
+      "sha256": "9c6c0abcb16a607cb1270bde6b1d917cfb9c4438af44f2a80297d6d1e60762d9",
+      "width": 460,
+      "height": 230
+    }
+  },
+  {
+    "id": "swtd.cruise",
+    "name": "CRUISE",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://swtdr34mz-afk.github.io/img/cruise.jpg",
+    "source_type": "Official catalogue",
+    "release": "https://github.com/swtdr34mz-afk/CRUISE/releases/tag/v2.5",
+    "sha256": "67aa46c0d50f95be60b429c9b1be5412ca9a1fb1178c8fab4f68c09f996bffbd",
+    "width": 512,
+    "height": 251,
+    "original_png_sha256": "9d171c6c5ef22c582459fe600e4aff31c5099f71e24ff1a350dc59c8850f5c83",
+    "thumbnail": {
+      "sha256": "bd85398880f03f575470d76fef4645efe3d504789835b880dacd3b512e60c812",
+      "width": 460,
+      "height": 226
+    }
+  },
+  {
+    "id": "swtd.solarium-23a",
+    "name": "SOLARIUM-23A",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://raw.githubusercontent.com/swtdr34mz-afk/SOLARIUM-23A/6ade36684e1ee9542260c16075eff8da1d296e5c/docs/panel.png",
+    "source_type": "Tagged release documentation",
+    "release": "https://github.com/swtdr34mz-afk/SOLARIUM-23A/releases/tag/v2.1",
+    "sha256": "d8a5c0170a45a176db4d66d1cfefbb7a9aa3034cdec1614bffc09bb2c3c0c6d1",
+    "width": 512,
+    "height": 328,
+    "original_png_sha256": "d5cdff7252c2116a5f88a26c0d9aa1ce172d0dc6e5b926bd374167b1c2fcf55b",
+    "thumbnail": {
+      "sha256": "f343d9a59cd5f78a1816eccc1e8865ec731d2262cf3501f9d883e22b296dc1aa",
+      "width": 460,
+      "height": 295
+    }
+  },
+  {
+    "id": "swtd.sauna",
+    "name": "SAUNA",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://swtdr34mz-afk.github.io/img/sauna.jpg?v=v0.1.0",
+    "source_type": "Official catalogue",
+    "release": "https://github.com/swtdr34mz-afk/SAUNA/releases/tag/v1.3",
+    "sha256": "477fd69226504699139cad6d3c9284254e5ceaef948b145e34f10bff03dd63f5",
+    "width": 512,
+    "height": 256,
+    "original_png_sha256": "f97a05a46370eb3c038dd6e4172cdd6e0ecf11a96852b69cfac93789e90cb84f",
+    "thumbnail": {
+      "sha256": "fc9b797d8f2c118e29a515486880ef3491080799b5eb9b703a3f44b34fa841d6",
+      "width": 460,
+      "height": 230
+    }
+  },
+  {
+    "id": "swtd.drohne",
+    "name": "DROHNE",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://swtdr34mz-afk.github.io/img/drohne.jpg?v=v0.1.0",
+    "source_type": "Official catalogue",
+    "release": "https://github.com/swtdr34mz-afk/DROHNE/releases/tag/v1.2",
+    "sha256": "6965ee8f98298ef8c86cf94bdf49b956c1d2a5dfc81892ab24fdcdcb5fbcf0b7",
+    "width": 512,
+    "height": 256,
+    "original_png_sha256": "7a29a816b27620d93698d8f0270860937eb9e5070c597586dfce4c95eb2ba067",
+    "thumbnail": {
+      "sha256": "a035e97ba5b0915e8630349b18dea9bff3ff811926cbd77abec223fda7cc2dad",
+      "width": 460,
+      "height": 230
+    }
+  },
+  {
+    "id": "swtd.holzweg",
+    "name": "HOLZWEG",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://raw.githubusercontent.com/swtdr34mz-afk/HOLZWEG/5dd8689918f1b9c69ca5144f24b2c257ca5fdc7e/docs/panel.png",
+    "source_type": "Tagged release documentation",
+    "release": "https://github.com/swtdr34mz-afk/HOLZWEG/releases/tag/v1.4",
+    "sha256": "75098f780c054aab36be1012f5e6bce6ed65a0928aa4c9e32865af5f4685f32d",
+    "width": 512,
+    "height": 209,
+    "original_png_sha256": "7a57c7b05fb4d0e0cd3ea927060abdea978eaa5544008d0577ca0b0f09c99e48",
+    "thumbnail": {
+      "sha256": "677632484c9eea2fe81ac23330d52f90585f1a868f9b8d9de039ba9e26c49ebc",
+      "width": 460,
+      "height": 188
+    }
+  },
+  {
+    "id": "swtd.u-boot",
+    "name": "U-BOOT",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://raw.githubusercontent.com/swtdr34mz-afk/U-BOOT/94e7a4184458fd4835be021604befc8c7320b62d/docs/panel.png",
+    "source_type": "Tagged release documentation",
+    "release": "https://github.com/swtdr34mz-afk/U-BOOT/releases/tag/v1.3",
+    "sha256": "7264eae013857a53127deeadbfd172a85bf413295ead1338dc83e8c20fdb5bae",
+    "width": 512,
+    "height": 212,
+    "original_png_sha256": "11d1679f9de3229ff439ca5ee66a62ffddbd148f8b198d42b198af94f62cdb26",
+    "thumbnail": {
+      "sha256": "cbec779e2aa3b336b40234b4749d17ec42b6b814948c30e62099a2277dec7471",
+      "width": 460,
+      "height": 190
+    }
+  },
+  {
+    "id": "swtd.suedpol-1a",
+    "name": "SÜDPOL 1A",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://raw.githubusercontent.com/swtdr34mz-afk/SUEDPOL-1A/7f1b031e68c1d58185d0b307723b2c732ccc9d46/docs/panel.png",
+    "source_type": "Tagged release documentation",
+    "release": "https://github.com/swtdr34mz-afk/SUEDPOL-1A/releases/tag/v2.2",
+    "sha256": "ca5b7e8d86799e90e24007026bfa1f1f7825da20a49a91e4f776f72eb5f68a57",
+    "width": 512,
+    "height": 167,
+    "original_png_sha256": "3e89dca0bc4c5674390e06707175c54b7307cc470155d9f4706986bd26ec8980",
+    "thumbnail": {
+      "sha256": "f73935d4150638c3d82e1edee3ce2b169541edcfb01f5340ae2dca508b0ca632",
+      "width": 460,
+      "height": 150
+    }
+  },
+  {
+    "id": "swtd.reeves",
+    "name": "REEVES",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://swtdr34mz-afk.github.io/img/reeves.jpg?v=v2.3",
+    "source_type": "Official catalogue",
+    "release": "https://github.com/swtdr34mz-afk/REEVES/releases/tag/v2.3",
+    "sha256": "e2807e9ffde07dfec4861e2dcede1da29d7774aec879a9903a8cb02c3a203199",
+    "width": 512,
+    "height": 256,
+    "original_png_sha256": "1c58f1c54a2d44826ebaa1495296ab9b49196ed3fcbbace5e71abbb42fd68908",
+    "thumbnail": {
+      "sha256": "bf60e143dc98967e3c5406ecd503e6aea6a58d01f3dac7d0c50613afe91b1f93",
+      "width": 460,
+      "height": 230
+    }
+  },
+  {
+    "id": "swtd.fake5",
+    "name": "F1VE",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://raw.githubusercontent.com/swtdr34mz-afk/F1VE/d0d80a4c70b140819f3a4ad911b7433a63cf7440/docs/screenshot.png",
+    "source_type": "Tagged release documentation",
+    "release": "https://github.com/swtdr34mz-afk/F1VE/releases/tag/v2.5",
+    "sha256": "ae4d3710936c0e86f242d4f714db655baa2d94ce661fa02f91c3bbf9b0e7c409",
+    "width": 512,
+    "height": 192,
+    "original_png_sha256": "52f66717900749de13e79b46706444e7a284bbda031a467e3630922d64308c57",
+    "thumbnail": {
+      "sha256": "be07e93b4fb79d1a986edec90a31c38e16bf505599cc5eb5917a374971063116",
+      "width": 460,
+      "height": 173
+    }
+  },
+  {
+    "id": "swtd.peek",
+    "name": "PIPAPO",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://swtdr34mz-afk.github.io/img/pipapo.jpg?v=v1.8.5",
+    "source_type": "Official catalogue",
+    "release": "https://github.com/swtdr34mz-afk/PIPAPO/releases/tag/v1.11",
+    "sha256": "72cf5a0582664192ea6dcc2c7ee418affcf6c2dd05f5c596cf22af6d981282ee",
+    "width": 512,
+    "height": 256,
+    "original_png_sha256": "a278e015aa0297230b6e57383ebe26b2e73da4cbb66f68210c9f517597ae7f60",
+    "thumbnail": {
+      "sha256": "48408cfe033d1ccbc51beb04833fce86783ba19277b3d1dcedbe9298f427dff1",
+      "width": 460,
+      "height": 230
+    }
+  },
+  {
+    "id": "swtd.gala_sh-1t",
+    "name": "SCH1T",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://raw.githubusercontent.com/swtdr34mz-afk/GALA_SH-1T/7da8b6d7061d034a72d93848df4623dfe6dd8a37/docs/screenshot.png",
+    "source_type": "Tagged release documentation",
+    "release": "https://github.com/swtdr34mz-afk/GALA_SH-1T/releases/tag/v1.11",
+    "sha256": "593e7ef96e1868dd7a8f53ff8d95169d34579b53d56d965199da542085614297",
+    "width": 512,
+    "height": 304,
+    "original_png_sha256": "69f619f42b593b2f8aa4a16c5d005c56cbed2b96d0f89d54562ff44e96ebb3bd",
+    "thumbnail": {
+      "sha256": "02a5637a6f9adfe9db7d156f1133945dd8b444efb0e53ecb5623f53bfddb1501",
+      "width": 460,
+      "height": 273
+    }
+  },
+  {
+    "id": "swtd.holymoly",
+    "name": "HOLYMOLY",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://swtdr34mz-afk.github.io/img/holymoly.jpg?v=v1.0.0",
+    "source_type": "Official catalogue",
+    "release": "https://github.com/swtdr34mz-afk/HOLYMOLY/releases/tag/v1.4",
+    "sha256": "466ebf22153d703cda8df1cab76f310a867c5edc55b83648cc29844e0aaedcbe",
+    "width": 512,
+    "height": 218,
+    "original_png_sha256": "b7228856b75635f8524aa13d093e97da7d776524121382d8eaac2f48071659d8",
+    "thumbnail": {
+      "sha256": "eb95f28757c84eb4396f7ef84304be3eecdef61054007a6612454fd3c128a974",
+      "width": 460,
+      "height": 196
+    }
+  },
+  {
+    "id": "swtd.treegone",
+    "name": "TREEGONE",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://swtdr34mz-afk.github.io/img/treegone.jpg?v=v1.10.8",
+    "source_type": "Official catalogue",
+    "release": "https://github.com/swtdr34mz-afk/TREEGONE/releases/tag/v2.3",
+    "sha256": "9f7d5da3f9fb1b78f2c13714cd01c480174159833aee794b95be4169f1e5aa37",
+    "width": 512,
+    "height": 256,
+    "original_png_sha256": "4ef551bc91c23bc78a0b32a66057b6c5e5b3ac9002105be22ad7ec4896ed6a10",
+    "thumbnail": {
+      "sha256": "446b8e21e3aa4d894f18b473739e8319dc4e4911deea1768f67f29cc897acbbb",
+      "width": 460,
+      "height": 230
+    }
+  },
+  {
+    "id": "swtd.hydrate",
+    "name": "DURST",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://raw.githubusercontent.com/swtdr34mz-afk/HYDRATE/77e9ff597ba45d7836c075ec264edb8c6c648fc8/docs/panel.png",
+    "source_type": "Tagged release documentation",
+    "release": "https://github.com/swtdr34mz-afk/HYDRATE/releases/tag/v3.1",
+    "sha256": "212e723868184784544c7cb62388a668099c5d447e43d6caf47ef3ceb9d41378",
+    "width": 512,
+    "height": 356,
+    "original_png_sha256": "b7cb1548bb3f2ac632468f2557e36fc1cffcc5c737edda883882c9845fcb7a6f",
+    "thumbnail": {
+      "sha256": "bc3368c9fa4b73625b2c42972c5ab08c01046116058c47b66b328829f49f3443",
+      "width": 460,
+      "height": 320
+    }
+  },
+  {
+    "id": "swtd.hartermist",
+    "name": "HARTERMIST",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://raw.githubusercontent.com/swtdr34mz-afk/HARTERMIST/b2c2a1f742362b196c3d44680a3ee97f53ee81f2/docs/panel.jpg",
+    "source_type": "Tagged release documentation",
+    "release": "https://github.com/swtdr34mz-afk/HARTERMIST/releases/tag/v2.3",
+    "sha256": "9530d33d5a45480d813ed770dfedb340ce2155f091654436c5094beb90adc0ab",
+    "width": 512,
+    "height": 259,
+    "original_png_sha256": "8b76155421ead63b55026fe2f83f58e54e86343b424b86d3bfeeeac0f418560a",
+    "thumbnail": {
+      "sha256": "838688035b74f5a1e57d2c7b35296063c9717051c94eeeada855c7c2b60c8b48",
+      "width": 460,
+      "height": 233
+    }
+  },
+  {
+    "id": "swtd.konsequent-37",
+    "name": "KONSEQUENT 73",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://raw.githubusercontent.com/swtdr34mz-afk/Konsequent-37/678f6a0ac1de27f077945308e3046008fc139baa/docs/panel.png",
+    "source_type": "Tagged release documentation",
+    "release": "https://github.com/swtdr34mz-afk/Konsequent-37/releases/tag/v1.4",
+    "sha256": "de675e44b67f0bfc4d15265ce0b161453cf5f35e9122bf88520ddbb6c16a1ad2",
+    "width": 512,
+    "height": 256,
+    "original_png_sha256": "544289959737a660244197cd734c2e43dde0aa8b4f65823b79f9d93a509c4ea9",
+    "thumbnail": {
+      "sha256": "24b6e50a3fdda6ec61cbecc6c84d9824a52e4a511a002353a60d5373f1fb8992",
+      "width": 460,
+      "height": 230
+    }
+  },
+  {
+    "id": "swtd.ulis-dmna",
+    "name": "HERRIN",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://raw.githubusercontent.com/swtdr34mz-afk/ULIS-DMNA/110b59a26c1e68cdd17af6ca75a6dccf77e82458/docs/panel.png",
+    "source_type": "Tagged release documentation",
+    "release": "https://github.com/swtdr34mz-afk/ULIS-DMNA/releases/tag/v1.2",
+    "sha256": "88d64b199922e0d3a656d1f65c9a806ef383f6b549f20e98ec657aa80c6b08f1",
+    "width": 512,
+    "height": 256,
+    "original_png_sha256": "87bd9d334ce6595a442f058a695b4e8dd97f978fcafcf1d3d37546bf84e2997a",
+    "thumbnail": {
+      "sha256": "5ecc5e6c886c743b14e7cfd31ea3f7aafead55dc10f1977997dd1c4ebb0fe513",
+      "width": 460,
+      "height": 230
+    }
+  },
+  {
+    "id": "swtd.fikh-st",
+    "name": "FIKH-ST",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://raw.githubusercontent.com/swtdr34mz-afk/FIKH-ST/5f3d7857d349776f0c072c4f649736c26da0952c/docs/panel.png",
+    "source_type": "Tagged release documentation",
+    "release": "https://github.com/swtdr34mz-afk/FIKH-ST/releases/tag/v1.2",
+    "sha256": "793937766d14214421b3fcb4b147848f95a3cc0fcf4d1c74f76a7b3bb5eb8382",
+    "width": 484,
+    "height": 390,
+    "original_png_sha256": "003cabfdd91fb7fd9ce36e299bed01189eeaf10a64f90d15f92c93cab0e9d02e",
+    "thumbnail": {
+      "sha256": "bdf19ab0dd7d91bed2f91d2011ed17a32c04bf3f3e28441c7dcd82b9193c0c23",
+      "width": 422,
+      "height": 340
+    }
+  },
+  {
+    "id": "swtd.jd-nein",
+    "name": "JEIN",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://raw.githubusercontent.com/swtdr34mz-afk/JD-NEIN/895a3c6043732a8506929d9ef81457f482811a32/docs/panel.png",
+    "source_type": "Tagged release documentation",
+    "release": "https://github.com/swtdr34mz-afk/JD-NEIN/releases/tag/v1.2",
+    "sha256": "aaf5ca273855dd0693e28f570e41e839785ec3a837bfb109786457e7117a21b3",
+    "width": 512,
+    "height": 282,
+    "original_png_sha256": "3e767abc7c3623c50f49e921aa984522ca487f30d86be94b733504eec5edfa18",
+    "thumbnail": {
+      "sha256": "3aea2f9d70b0e65fd61e5f2911ba886d7f4a475e14d718ead7dca2e0087c0382",
+      "width": 460,
+      "height": 253
+    }
+  },
+  {
+    "id": "swtd.dr34mless",
+    "name": "DR34MLESS",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://raw.githubusercontent.com/swtdr34mz-afk/DR34MLESS/fa3317df354ed855cc2f84faa2840354e5532621/docs/panel.png",
+    "source_type": "Tagged release documentation",
+    "release": "https://github.com/swtdr34mz-afk/DR34MLESS/releases/tag/v3.0",
+    "sha256": "47bfc54c70fa66034ad3c3e02e82800e4548352077551a880f898a9b75745568",
+    "width": 512,
+    "height": 264,
+    "original_png_sha256": "d5320ef8e3e48f4a6763424af4028f8c4990c76ccc5c85db10067eeac407f655",
+    "thumbnail": {
+      "sha256": "a35483fb503d18f2b56ed17ff8af88207ffdb5f2b46f5310a2a9011bc9df5ed7",
+      "width": 460,
+      "height": 237
+    }
+  },
+  {
+    "id": "swtd.schultz",
+    "name": "SCHULTZ",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://raw.githubusercontent.com/swtdr34mz-afk/SCHULTZ/322212702fbf30d54297430e1b9f4a3542f96573/docs/panel.png",
+    "source_type": "Tagged release documentation",
+    "release": "https://github.com/swtdr34mz-afk/SCHULTZ/releases/tag/v1.3",
+    "sha256": "f60b0ca49c2f6797b8b4dddf18ef3346b330e0f990e3dbb0088fa830706a8284",
+    "width": 512,
+    "height": 292,
+    "original_png_sha256": "405913550bca6ef4e14311d577d9a58feea8e46fe340ceb314fb8671ae4e02f4",
+    "thumbnail": {
+      "sha256": "07646b275d8a8d294859e7a6589f7a6f3dd362b15863790cf226adfb6315829d",
+      "width": 460,
+      "height": 262
+    }
+  },
+  {
+    "id": "swtd.problem-10",
+    "name": "PROBLEM 10",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://swtdr34mz-afk.github.io/img/problem-10.jpg?v=v1.0",
+    "source_type": "Official catalogue",
+    "release": "https://github.com/swtdr34mz-afk/PROBLEM-10/releases/tag/v1.3",
+    "sha256": "13b16871d6c6583ef5bb300b0d2d433d46025584f0b88f50c4729acd91df37d2",
+    "width": 512,
+    "height": 256,
+    "original_png_sha256": "d4d48ef9a023427b5e49914131045282f1fe516c6045663d04d5b5953ef24c53",
+    "thumbnail": {
+      "sha256": "5cabbf2f32c369527b84929f43ebf8fb1d1826eb9aac0035ba75d9f48028ad04",
+      "width": 460,
+      "height": 230
+    }
+  },
+  {
+    "id": "swtd.problem-12",
+    "name": "PROBLEM 12",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://swtdr34mz-afk.github.io/img/problem-12.jpg?v=v1.10",
+    "source_type": "Official catalogue",
+    "release": "https://github.com/swtdr34mz-afk/PROBLEM-12/releases/tag/v1.10",
+    "sha256": "d1e3638170f77dd864478cef1b9a649c05cd79e3c911bd940ecb8d387f329bd6",
+    "width": 512,
+    "height": 256,
+    "original_png_sha256": "29af23cf6883c0fa2addda0fce9bd39a92e3f45bd6d27f5ca56447ba5a0b5232",
+    "thumbnail": {
+      "sha256": "556991805ed5a45de3d1da1a1572072675dfc9daf0964ecb92fde594c18e2694",
+      "width": 460,
+      "height": 230
+    }
+  },
+  {
+    "id": "swtd.unfassbar-m",
+    "name": "UNFASSBAR M",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://raw.githubusercontent.com/swtdr34mz-afk/UNFASSBAR-M/beeae46275eec98f5fe8cb9f75f451b313f0f883/docs/panel.jpg",
+    "source_type": "Tagged release documentation",
+    "release": "https://github.com/swtdr34mz-afk/UNFASSBAR-M/releases/tag/v1.3",
+    "sha256": "821e940ddd92539f0619634b56a935632d3b492ef58d3751a67b1ee44bdf0f92",
+    "width": 512,
+    "height": 244,
+    "original_png_sha256": "0337bc0c54ea0a64f2dfcd5c82cb863ff683c1e0be11f2c276b9ee86a48e33c3",
+    "thumbnail": {
+      "sha256": "e5f9d121fd9b4c2a3b303f2c64dde7d871678e6462f7380cdf2f4a57f3019904",
+      "width": 460,
+      "height": 219
+    }
+  },
+  {
+    "id": "swtd.super-gemein",
+    "name": "SUPER GEMEIN",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://raw.githubusercontent.com/swtdr34mz-afk/SUPER-GEMEIN/3753cff89a283745fcf96f162ee78b650621d7a3/docs/panel.png",
+    "source_type": "Tagged release documentation",
+    "release": "https://github.com/swtdr34mz-afk/SUPER-GEMEIN/releases/tag/v1.2",
+    "sha256": "bd509c8dea3cfee9dac054f0f91d39151077a53506413f0a5c74430de85f255a",
+    "width": 512,
+    "height": 260,
+    "original_png_sha256": "37a555fb2269201b5695a504318d9439f1c6565ce958917dbfa024cd53278a22",
+    "thumbnail": {
+      "sha256": "150600e0aee2191cd641f3cc367138d82f95108b1cce6737dfc45ac01cb07064",
+      "width": 460,
+      "height": 234
+    }
+  },
+  {
+    "id": "swtd.superlova",
+    "name": "SUPERLOVA",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://raw.githubusercontent.com/swtdr34mz-afk/SUPERLOVA/8de7466b604004197c0d070972f273c8e33c3e65/docs/panel-4x3.jpg",
+    "source_type": "Tagged release documentation",
+    "release": "https://github.com/swtdr34mz-afk/SUPERLOVA/releases/tag/v1.3",
+    "sha256": "cbf9895c678ba016e2d9f87729562d496e8833ccc8a3f57ca6068aabbf51f27a",
+    "width": 512,
+    "height": 338,
+    "original_png_sha256": "f73b9d09f692edeed2b4827bd0d5d70ddeb139a627d2d852ce61904c897ad771",
+    "thumbnail": {
+      "sha256": "d3a09c8f4579faed0635e02e2bb4c1bf444fb4e63112f1339a88402b8287ad24",
+      "width": 460,
+      "height": 304
+    }
+  },
+  {
+    "id": "swtd.kirre",
+    "name": "KIRRE",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://raw.githubusercontent.com/swtdr34mz-afk/KIRRE/91c511af6bf545f4aca1b75c0e71461053e5c257/docs/panel.jpg",
+    "source_type": "Tagged release documentation",
+    "release": "https://github.com/swtdr34mz-afk/KIRRE/releases/tag/v1.8",
+    "sha256": "f752b7ec48e05f926c1a5ca0b2005bf53f42f6195abaafa9173863b21ce8c4ca",
+    "width": 512,
+    "height": 286,
+    "original_png_sha256": "5b51e63018ed57a51eeb8ed9cb30ea6b329036cd33d769329506680ae4abc759",
+    "thumbnail": {
+      "sha256": "a9c07b33e495926cd665044867a881c6c5bcdbeaceb5f0565489e0864e69ab24",
+      "width": 460,
+      "height": 257
+    }
+  },
+  {
+    "id": "swtd.yr-1998",
+    "name": "YR-1998",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://raw.githubusercontent.com/swtdr34mz-afk/YR-1998/a0f97439917a66bfdb481e00e6ad21abe27bf6ed/docs/panel.jpg",
+    "source_type": "Tagged release documentation",
+    "release": "https://github.com/swtdr34mz-afk/YR-1998/releases/tag/v1.3",
+    "sha256": "841d345eec6ee18413da15918b72de66df3da135ccb61cc435e665250853254e",
+    "width": 512,
+    "height": 284,
+    "original_png_sha256": "a0c7b924457c0c9a94bbcd486c99a79f9a7c433b96e1ae5dc8c67d788280232b",
+    "thumbnail": {
+      "sha256": "e94bdf79212b211d526789a1ebd6c0431f2e22aff7823500feff2e5860ed2457",
+      "width": 460,
+      "height": 255
+    }
+  },
+  {
+    "id": "swtd.oase",
+    "name": "OASE",
+    "author": "SWTD Audio (swtdr34mz)",
+    "source": "https://raw.githubusercontent.com/swtdr34mz-afk/OASE/55543917eecf3dbe7265cdd42945a549a8ac2eb9/docs/panel.png",
+    "source_type": "Tagged release documentation",
+    "release": "https://github.com/swtdr34mz-afk/OASE/releases/tag/v1.2",
+    "sha256": "94c17ab2f6e667cdb0655432df1b622bd5070756b1e90b0f334c1d2b915e5c0e",
+    "width": 512,
+    "height": 123,
+    "original_png_sha256": "195584300a01a7940cca18ae686d255d6b6112a56c4bf889a400c1dcaab25ff6",
+    "thumbnail": {
+      "sha256": "0f90d715657c10673b9dba4b493b34a705f50792fd558c5ff9a3547f8aec1413",
+      "width": 460,
+      "height": 111
+    }
+  }
+]

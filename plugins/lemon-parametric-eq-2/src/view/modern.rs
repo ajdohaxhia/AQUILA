@@ -66,7 +66,7 @@ impl Layout {
     }
     pub fn of(v: &ViewState) -> Self {
         let mut l = Self::new(v.size, v.ui_scale);
-        if v.hide_band_overview { l.plot.y -= 84. * l.scale; l.plot.h += 84. * l.scale; }
+        if v.hide_band_overview || v.harsh_open { l.plot.y -= 84. * l.scale; l.plot.h += 84. * l.scale; }
         if v.details_open || v.harsh_open {
             l.plot.h = (l.plot.h - 116. * l.scale).max(100.);
         }
@@ -113,11 +113,21 @@ impl Layout {
         )
     }
     pub fn panel_for(&self, s: &Settings, v: &ViewState, expanded: bool) -> Rect {
-        let mut r = self.panel(s.bands[v.selected.min(6)].freq, expanded);
+        let mut r = self.panel(if v.harsh_open { 0.5 } else { s.bands[v.selected.min(6)].freq }, expanded);
         r.y = self.plot.bottom() + 24. * self.scale;
         r
     }
-    fn band_card(&self, settings: &Settings, k: usize, drawer_open: bool) -> Rect {
+    fn range_handle_y(&self, node_y: f32, range: f32) -> f32 {
+        let hit_half_height = 6. * self.scale;
+        let top = self.plot.y + hit_half_height;
+        let bottom = self.plot.bottom() - hit_half_height;
+        let gap = 17. * self.scale;
+        let (direction, room) = if range > 0. { (-1., node_y - top) } else { (1., bottom - node_y) };
+        let delta = (range.abs() * self.plot.h / (2. * self.range)).max(gap);
+        let offset = if room >= gap { direction * delta } else { -direction * gap };
+        (node_y + offset).clamp(top, bottom)
+    }
+    fn band_card(&self, settings: &Settings, k: usize, drawer_open: bool, range_y: Option<f32>) -> Rect {
         let s = self.scale;
         let (x, y) = self.node(settings, k);
         let y = y.clamp(self.plot.y, self.plot.bottom());
@@ -127,13 +137,16 @@ impl Layout {
         let top = self.plot.y + 32. * s;
         let bottom = if drawer_open { self.plot.bottom() } else { self.size.1 - 30. * s };
         let gap = 15. * s;
-        let above = y - h - gap;
-        let below = y + gap;
+        let range_y = range_y.unwrap_or(y);
+        let above = y.min(range_y) - h - gap;
+        let below = y.max(range_y) + gap;
         let center = (x - w / 2.).clamp(left, right);
         if settings.bands[k].db >= 0. && above >= top {
             Rect::new(center, above, w, h)
         } else if below + h <= bottom {
             Rect::new(center, below, w, h)
+        } else if range_y != y && above >= top {
+            Rect::new(center, above, w, h)
         } else {
             // A deep cut can sit right on the graph floor. Move sideways to keep its
             // center and the immediately surrounding curve clear.
@@ -155,6 +168,30 @@ pub fn available(s: &Settings, k: usize) -> bool {
             && (b.width - eq::default_width(b.kind)).abs() < 1e-5
             && b.kind == eq::DEFAULT_KINDS[k])
 }
+pub(crate) fn creation_band(settings: &Settings, view: &ViewState, config: &eq::dynamic::Config) -> Option<usize> {
+    (0..BANDS).find(|&k| {
+        settings.bands[k].kind == 0
+            || (available(settings, k)
+                && view.created & (1 << k) == 0
+                && config.bands[k][0] == 0.
+                && config.spectral & (1 << k) == 0)
+    })
+}
+
+pub(crate) fn creation_shape(n: f64) -> i32 {
+    if n < 0.04 { eq::HIGH_PASS }
+    else if n > 0.96 { eq::LOW_PASS }
+    else { eq::PEAKING }
+}
+
+pub(crate) fn cut_name(kind: i32) -> Option<&'static str> {
+    match kind {
+        eq::HIGH_PASS => Some("Low Cut"),
+        eq::LOW_PASS => Some("High Cut"),
+        _ => None,
+    }
+}
+
 pub fn visible(s: &Settings, v: &ViewState, k: usize) -> bool {
     s.bands[k].kind != 0
         && (!available(s, k)
@@ -170,6 +207,11 @@ fn txt(c: &mut Canvas, r: Rect, n: f32, s: f32, color: Color, text: &str) {
     c.text_center(font(n, s), r, color, text);
 }
 fn button(c: &mut Canvas, h: &mut Vec<Hit>, r: Rect, t: Target, text: &str, on: bool, s: f32) {
+    if on && let Some(ink) = os_ui::kit::lemon::stock_selected_face(c, r, 4. * s, Color::rgb(0x238be4)) {
+        txt(c, r, 10., s, ink, text);
+        h.push(Hit { r, t });
+        return;
+    }
     c.fill_rrect(
         Rect::new(r.x, r.y + s, r.w, r.h),
         4. * s,
@@ -339,6 +381,15 @@ pub fn paint(c: &mut Canvas, look: &Look, v: &ViewState) -> Vec<Hit> {
     let mut hits = vec![];
     let settings = &look.s;
     let cfg = eq::dynamic::Config::load(look.extra, false);
+    let range_handles: [Option<f32>; BANDS] = std::array::from_fn(|k| {
+        let dragging = v.pressed == Some(Target::GraphRange(k));
+        let range = if dragging { v.graph_range_drag.unwrap_or(cfg.bands[k][0]) } else { cfg.bands[k][0] };
+        (range != 0. || dragging).then(|| l.range_handle_y(l.node(settings, k).1, range))
+    });
+    let card_band = v.selected.min(BANDS - 1);
+    let card = (v.show_dynamics && !v.harsh_open && !v.hide_band_card
+        && settings.bands[card_band].kind != 0)
+        .then(|| l.band_card(settings, card_band, v.details_open, range_handles[card_band]));
     for k in 0..7 {
         if cfg.bands[k][0] != 0. || cfg.spectral & (1 << k) != 0 {
             v.created |= 1 << k;
@@ -353,7 +404,7 @@ pub fn paint(c: &mut Canvas, look: &Look, v: &ViewState) -> Vec<Hit> {
     );
     c.fill_rect(Rect::new(0., 0., w, 42. * s), Color::rgb(0x292e35));
     c.fill_rrect(Rect::new(15.*s, 8.*s, 27.*s, 27.*s), 5.*s, Color::rgb(0x2796f5));
-    txt(c, Rect::new(15.*s,8.*s,27.*s,27.*s), 12.,s,Color::rgb(0x0c2034),"ML");
+    os_ui::kit::lemon::lemon_mark(c, 28.5 * s, 21.5 * s, 6.5 * s, Color::rgb(0x0c2034));
     c.text(font(23.,s).bold(), 51.*s, 6.*s, Color::rgb(0xe7f0f8), "EQ");
     if w > 850.*s {
         c.text(font(11.,s), 93.*s, 15.*s, Color::rgb(0x93a6ba), "DYNAMIC EQUALIZER");
@@ -431,7 +482,7 @@ pub fn paint(c: &mut Canvas, look: &Look, v: &ViewState) -> Vec<Hit> {
     );
     hits.push(Hit {
         r: l.plot,
-        t: Target::Graph,
+        t: if v.harsh_open { Target::FocusGraph } else { Target::Graph },
     });
     for hz in [
         20., 30., 50., 100., 200., 500., 1000., 2000., 5000., 10000., 20000.,
@@ -498,18 +549,16 @@ pub fn paint(c: &mut Canvas, look: &Look, v: &ViewState) -> Vec<Hit> {
         false,
         s,
     );
-    let harsh = Rect::new(l.plot.x + 8. * s, l.plot.y + 7. * s, 94. * s, 22. * s);
-    button(
-        c,
-        &mut hits,
-        harsh,
-        Target::HarshPanel,
-        "De-harsh",
-        eq::dynamic::Config::load(look.extra, false).harsh[0] > 0.,
-        s,
-    );
+    let cfg = eq::dynamic::Config::load(look.extra, false);
+    if !v.hide_deharsh {
+        let harsh = Rect::new(l.plot.x + 8. * s, l.plot.y + 7. * s, 94. * s, 22. * s);
+        button(c, &mut hits, harsh, Target::HarshPanel, "De-harsh", v.harsh_open, s);
+        if !v.harsh_open && cfg.harsh[0] > 0. {
+            c.fill_circle(harsh.right() - 9. * s, harsh.cy(), 2. * s, Color::rgb(0xebb979));
+        }
+    }
     c.push_clip(l.plot);
-    if flag(look.extra, params::F_HEATMAP) {
+    if !v.harsh_open && flag(look.extra, params::F_HEATMAP) {
         if let Some(a) = look.spectrum.filter(|a| !a.is_empty()) {
             let range =
                 [60., 90., 120.][(params::opt(look.extra, Opt::Range) - 1).clamp(0, 2) as usize];
@@ -542,135 +591,113 @@ pub fn paint(c: &mut Canvas, look: &Look, v: &ViewState) -> Vec<Hit> {
     if let Some(a) = look.spectrum.filter(|a| a.len()>1) {
         let range=[60.,90.,120.][(params::opt(look.extra,Opt::Range)-1).clamp(0,2)as usize];
         let points=spectrum_points(a,l.plot,range);
-        if flag(look.extra,params::F_HISTOGRAM){
+        if flag(look.extra, params::F_HISTOGRAM) {
             let mut fill=points.clone();fill.push((l.plot.right(),l.plot.bottom()));fill.push((l.plot.x,l.plot.bottom()));
             c.fill_polygon(&fill,Color::rgb(0x9cb9c0).with_alpha(25));
         }
         c.polyline(&points,1.15*s,Color::rgb(0xb7ced1).with_alpha(185));
     }
-    let cfg = eq::dynamic::Config::load(look.extra, false);
-    let count = (l.plot.w as usize).clamp(300, 1800);
-    let cached = responses(*settings, Options::from_image(look.extra), look.rate.max(22050.), count);
-    let live: [_; BANDS] = std::array::from_fn(|k| eq::dynamic::Response::new(look.rate, settings.bands[k], f64::from(v.reduction[k])));
-    for k in 0..BANDS {
-        if !visible(settings, &v, k) {
-            continue;
-        }
-        let selected = v.selection & (1 << k) != 0 || (v.show_dynamics && v.selected == k);
-        if selected || v.active == Some(k) {
-            let envelope_response = eq::dynamic::Response::new(look.rate, settings.bands[k], f64::from(cfg.bands[k][0]));
-            let mut points = Vec::with_capacity(count + 3);
-            for j in 0..count {
-                let n = j as f64 / (count - 1) as f64;
-                points.push((l.x(n), l.y(cached.bands[k][j])));
-            }
-            let mut fill = points.clone();
-            fill.push((l.plot.right(), l.y(0.)));
-            fill.push((l.plot.x, l.y(0.)));
-            c.fill_polygon(
-                &fill,
-                band_color(k).with_alpha(if selected { 36 } else { 18 }),
-            );
-            c.polyline(&points, 1. * s, band_color(k).with_alpha(150));
-            if cfg.bands[k][0] != 0. {
-                let mut envelope = Vec::with_capacity(count + 3);
-                for j in 0..count {
-                    let n = j as f64 / (count - 1) as f64;
-                    let hz = cached.hz[j];
-                    let db = cached.bands[k][j] + envelope_response.db(hz);
-                    envelope.push((l.x(n), l.y(db)));
-                }
-                let mut fill = envelope.clone();
-                fill.extend(points.iter().rev());
-                c.fill_polygon(&fill, band_color(k).with_alpha(35));
-                c.polyline(&envelope, 0.8 * s, band_color(k).with_alpha(130));
-            }
-        }
-    }
-    let mut points = Vec::with_capacity(count);
-    for j in 0..count {
-        let n = j as f64 / (count - 1) as f64;
-        let hz = cached.hz[j];
-        let mut db = cached.total[j];
+    if v.harsh_open {
+        focus_graph(c, &mut hits, &l, &v, &cfg);
+    } else {
+        let count = (l.plot.w as usize).clamp(300, 1800);
+        let cached = responses(*settings, Options::from_image(look.extra), look.rate.max(22050.), count);
+        let live: [_; BANDS] = std::array::from_fn(|k| eq::dynamic::Response::new(look.rate, settings.bands[k], f64::from(v.reduction[k])));
         for k in 0..BANDS {
-            if settings.audible(k) && settings.bands[k].kind != 0 && cfg.spectral & (1 << k) == 0 {
-                db += live[k].db(hz);
+            if !visible(settings, &v, k) {
+                continue;
+            }
+            let selected = v.selection & (1 << k) != 0 || (v.show_dynamics && v.selected == k);
+            let active = selected || v.active == Some(k);
+            let range = cfg.bands[k][0];
+            if !active && range == 0. {
+                continue;
+            }
+            let color = band_color(k);
+            let points: Vec<_> = cached.bands[k].iter().enumerate()
+                .map(|(j, &db)| (l.x(j as f64 / (count - 1) as f64), l.y(db)))
+                .collect();
+            if range != 0. {
+                let response = eq::dynamic::Response::new(look.rate, settings.bands[k], f64::from(range));
+                let envelope: Vec<_> = points.iter().enumerate()
+                    .map(|(j, &(x, _))| (x, l.y(cached.bands[k][j] + response.db(cached.hz[j]))))
+                    .collect();
+                let mut fill = Vec::with_capacity(2 * count);
+                fill.extend(envelope.iter().copied());
+                fill.extend(points.iter().rev().copied());
+                let (fill_alpha, edge_alpha) = if !settings.audible(k) { (22, 70) }
+                    else if active { (79, 185) } else { (65, 150) };
+                c.fill_polygon(&fill, color.with_alpha(fill_alpha));
+                c.polyline(&envelope, 0.85 * s, color.with_alpha(edge_alpha));
+            } else {
+                let mut fill = points.clone();
+                fill.push((l.plot.right(), l.y(0.)));
+                fill.push((l.plot.x, l.y(0.)));
+                c.fill_polygon(&fill, color.with_alpha(if selected { 36 } else { 18 }));
+            }
+            c.polyline(&points, s, color.with_alpha(if active { 150 } else { 95 }));
+        }
+        let mut points = Vec::with_capacity(count);
+        for j in 0..count {
+            let n = j as f64 / (count - 1) as f64;
+            let hz = cached.hz[j];
+            let mut db = cached.total[j];
+            for k in 0..BANDS {
+                if settings.audible(k) && settings.bands[k].kind != 0 && cfg.spectral & (1 << k) == 0 {
+                    db += live[k].db(hz);
+                }
+            }
+            if !v.spectral.is_empty() {
+                let f = n * (v.spectral.len() - 1) as f64;
+                let i = f.floor() as usize;
+                let t = (f - i as f64) as f32;
+                db += f64::from(
+                    v.spectral[i] * (1. - t) + v.spectral[(i + 1).min(v.spectral.len() - 1)] * t,
+                );
+            }
+            points.push((l.x(n), l.y(db)));
+        }
+        graph_curve(c, &points, s);
+        let mut node_hits = Vec::with_capacity(BANDS);
+        for k in 0..BANDS {
+            if !visible(settings, &v, k) {
+                continue;
+            }
+            let (x, y) = l.node(settings, k);
+            let col = band_color(k);
+            let selected = v.selection & (1 << k) != 0 || (v.show_dynamics && v.selected == k);
+            let color = if settings.audible(k) { col } else { Color::rgb(0x59616b) };
+            let hit = Rect::new(x - 10. * s, y - 10. * s, 20. * s, 20. * s).intersect(&l.plot);
+            graph_node(c, s, (x, y), k, color, col, selected);
+            node_hits.push(Hit { r: hit, t: Target::Token(k) });
+            if let Some(ry) = range_handles[k] {
+                let target = Target::GraphRange(k);
+                let hit = Rect::new(x - 10. * s, ry - 6. * s, 20. * s, 12. * s).intersect(&l.plot);
+                let highlighted = v.pressed == Some(target)
+                    || v.mouse.is_some_and(|(mx, my)| hit.contains(mx, my));
+                c.fill_polygon(&[(x - 7. * s, ry), (x, ry - 4.5 * s),
+                    (x + 7. * s, ry), (x, ry + 4.5 * s)], Color::rgb(0x171c21));
+                c.fill_polygon(&[(x - 5. * s, ry), (x, ry - 3. * s),
+                    (x + 5. * s, ry), (x, ry + 3. * s)],
+                    col.with_alpha(if highlighted { 255 } else if settings.audible(k) { 220 } else { 120 }));
+                hits.push(Hit { r: hit, t: target });
             }
         }
-        if !v.spectral.is_empty() {
-            let f = n * (v.spectral.len() - 1) as f64;
-            let i = f.floor() as usize;
-            let t = (f - i as f64) as f32;
-            db += f64::from(
-                v.spectral[i] * (1. - t) + v.spectral[(i + 1).min(v.spectral.len() - 1)] * t,
-            );
+        // Range markers can overlap other bands, so give every dot hit priority.
+        hits.extend(node_hits);
+        if let Some(r) = v.marquee {
+            c.fill_rect(r, Color::rgb(0x3c9dff).with_alpha(22));
+            c.stroke_rrect(r, 0., 1., Color::rgb(0x3c9dff));
         }
-        points.push((l.x(n), l.y(db)));
-    }
-    c.polyline(&points, 4.8 * s, Color::rgb(0x3b9eff).with_alpha(20));
-    c.polyline(&points, 1.8 * s, Color::rgb(0x74c7ff));
-    for k in 0..BANDS {
-        if !visible(settings, &v, k) {
-            continue;
-        }
-        let (x, y) = l.node(settings, k);
-        let col = band_color(k);
-        let selected = v.selection & (1 << k) != 0 || (v.show_dynamics && v.selected == k);
-        let radius = if selected { 8. } else { 7. } * s;
-        c.fill_circle(x, y, radius + 2. * s, Color::rgb(0x171c21));
-        c.fill_circle(
-            x,
-            y,
-            radius,
-            if settings.audible(k) {
-                col
-            } else {
-                Color::rgb(0x59616b)
-            },
-        );
-        txt(c, Rect::new(x-7.*s,y-7.*s,14.*s,14.*s),10.,s,Color::rgb(0x142331),&(k+1).to_string());
-        if selected {
-            c.stroke_circle(x, y, radius + 3. * s, 1.2 * s, col.with_alpha(170));
-        }
-        hits.push(Hit {
-            r: Rect::new(x - 10. * s, y - 10. * s, 20. * s, 20. * s),
-            t: Target::Token(k),
-        });
-        if cfg.bands[k][0] != 0. {
-            let ry = l.y(settings.bands[k].db + f64::from(cfg.bands[k][0]));
-            kit::triangle(
-                c,
-                x,
-                ry,
-                4. * s,
-                if cfg.bands[k][0] < 0. {
-                    kit::Dir::Up
-                } else {
-                    kit::Dir::Down
-                },
-                col,
-            );
-            hits.push(Hit {
-                r: Rect::new(x - 8. * s, ry - 7. * s, 16. * s, 14. * s),
-                t: Target::Dynamic(k * 4),
-            });
-        }
-    }
-    if let Some(r) = v.marquee {
-        c.fill_rect(r, Color::rgb(0x3c9dff).with_alpha(22));
-        c.stroke_rrect(r, 0., 1., Color::rgb(0x3c9dff));
     }
     c.pop_clip();
     if v.harsh_open || (v.show_dynamics && v.details_open) {
         panel(c, look, &v, &l, &mut hits);
     }
-    if v.show_dynamics && !v.harsh_open && !v.hide_band_card {
-        let k = v.selected.min(BANDS - 1);
-        if settings.bands[k].kind != 0 {
-            band_card(c, &mut hits, &v, &l, settings, k);
-        }
+    if let Some(r) = card {
+        band_card(c, &mut hits, &v, &l, settings, card_band, r);
     }
-    if !v.hide_band_overview {
+    if !v.hide_band_overview && !v.harsh_open {
         band_overview(c, &mut hits, look, &v, &l);
     }
     // Familiar Lemon footer, kept slim so the graph remains the main editing surface.
@@ -719,7 +746,138 @@ pub fn paint(c: &mut Canvas, look: &Look, v: &ViewState) -> Vec<Hit> {
     for d in [2., 6., 10.] {
         c.line(w - d, h - 2., w - 2., h - d, 1., Color::rgb(0xa1adb5));
     }
+    if let Some((x, y)) = v.mouse {
+        let hovered = hits.iter().rev().find(|hit| hit.r.contains(x, y)).map(|hit| hit.t);
+        if let Some(Target::GraphRange(k)) = v.pressed.or(hovered) {
+            let target = Target::GraphRange(k);
+            if let Some(handle) = hits.iter().find(|hit| hit.t == target) {
+                let range = cfg.bands[k][0];
+                let display = if range.abs() < 0.05 { 0. } else { range };
+                let (s, plot) = (l.scale, l.plot);
+                let width = 64. * s;
+                let left = if handle.r.cx() + width + 15. * s <= plot.right() {
+                    handle.r.cx() + 13. * s
+                } else {
+                    handle.r.cx() - width - 13. * s
+                };
+                let top = (handle.r.cy() - 10. * s).clamp(plot.y + 2. * s, plot.bottom() - 22. * s);
+                let badge = Rect::new(left.clamp(plot.x + 2. * s, plot.right() - width - 2. * s), top, width, 20. * s);
+                c.fill_rrect(badge, 4. * s, Color::rgb(0x192630));
+                c.stroke_rrect(badge, 4. * s, s, band_color(k).with_alpha(165));
+                txt(c, badge, 11., s, Color::rgb(0xe4f0fb), &format!("{display:+.1} dB"));
+            }
+        } else if hovered == Some(Target::Graph)
+            && !v.hide_creation_hints && v.pressed.is_none() && v.marquee.is_none()
+            && creation_band(settings, &v, &cfg).is_some()
+        {
+            cut_preview(c, &l, x, y);
+        }
+    }
     hits
+}
+
+fn graph_curve(c: &mut Canvas, points: &[(f32, f32)], scale: f32) {
+    c.polyline(points, 4.8 * scale, Color::rgb(0x3b9eff).with_alpha(20));
+    c.polyline(points, 1.8 * scale, Color::rgb(0x74c7ff));
+}
+
+fn graph_node(c: &mut Canvas, scale: f32, (x, y): (f32, f32), index: usize, color: Color, outline: Color, selected: bool) {
+    let radius = if selected { 8. } else { 7. } * scale;
+    c.fill_circle(x, y, radius + 2. * scale, Color::rgb(0x171c21));
+    c.fill_circle(x, y, radius, color);
+    txt(c, Rect::new(x - 7. * scale, y - 7. * scale, 14. * scale, 14. * scale),
+        10., scale, Color::rgb(0x142331), &(index + 1).to_string());
+    if selected {
+        c.stroke_circle(x, y, radius + 3. * scale, 1.2 * scale, outline.with_alpha(170));
+    }
+}
+
+// Leave the shared zero grid visible between lobes instead of tracing it in a second color.
+fn curve_lobes(points: &[(f32, f32)], zero: f32, threshold: f32, mut paint: impl FnMut(&[(f32, f32)])) {
+    let active = |point: &(f32, f32)| (point.1 - zero).abs() >= threshold;
+    let mut start = 0;
+    for run in points.chunk_by(|a, b| active(a) == active(b)) {
+        let end = start + run.len();
+        if active(&run[0]) {
+            paint(&points[start.saturating_sub(1)..(end + 1).min(points.len())]);
+        }
+        start = end;
+    }
+}
+
+fn focus_graph(c: &mut Canvas, hits: &mut Vec<Hit>, l: &Layout, v: &ViewState, cfg: &eq::dynamic::Config) {
+    let (plot, s) = (l.plot, l.scale);
+    let response = Color::rgb(0xebb979);
+    let focus = Color::rgb(0x74c7ff);
+    let zero = l.y(0.);
+    let threshold = (zero - l.y(0.05)).abs();
+    let y = |db| l.y(db).clamp(plot.y, plot.bottom());
+    if cfg.harsh[0] > 0. && v.harsh_curve.len() > 1 {
+        let points: Vec<_> = v.harsh_curve.iter().enumerate().map(|(i, db)| {
+            let hz = 20. * 1000_f64.powf(i as f64 / (v.harsh_curve.len() - 1) as f64);
+            (l.x(eq::freq_pos(hz)), y(f64::from(*db)))
+        }).collect();
+        curve_lobes(&points, zero, threshold, |part| {
+            let mut fill = part.to_vec();
+            fill.push((part.last().unwrap().0, zero));
+            fill.push((part[0].0, zero));
+            c.fill_polygon(&fill, response.with_alpha(55));
+            c.polyline(part, 1.7 * s, response);
+        });
+    }
+    let has_focus = cfg.focus.iter().any(|node| node[3] >= 0.5);
+    if has_focus {
+        let points: Vec<_> = (0..256).map(|i| {
+            let n = f64::from(i) / 255.;
+            (l.x(n), y(cfg.focus_db(eq::freq_hz(n))))
+        }).collect();
+        curve_lobes(&points, zero, threshold, |part| graph_curve(c, part, s));
+    }
+    for (index, &[freq, db, _, enabled]) in cfg.focus.iter().enumerate() {
+        if enabled < 0.5 { continue; }
+        let x = l.x(f64::from(freq));
+        let y = l.y(f64::from(db));
+        let hit = Rect::new(x - 10. * s, y - 10. * s, 20. * s, 20. * s).intersect(&plot);
+        let target = Target::FocusNode(index);
+        let hot = v.pressed == Some(target) || v.mouse.is_some_and(|(x, y)| hit.contains(x, y));
+        let color = band_color(index);
+        graph_node(c, s, (x, y), index, color, color, hot);
+        // Keep the mode and range buttons reachable when a point is dragged to a corner.
+        let before_buttons = hits.iter().position(|h| h.t == Target::HarshPanel || h.t == Target::DisplayRange)
+            .unwrap_or(hits.len());
+        hits.insert(before_buttons, Hit { r: hit, t: target });
+    }
+    let bottom = plot.bottom() - 20. * s;
+    txt(c, Rect::new(plot.x + 11. * s, bottom, 110. * s, 15. * s), 10., s, response, "Live reduction");
+    txt(c, Rect::new(plot.x + 121. * s, bottom, 110. * s, 15. * s), 10., s, focus, "Focus sensitivity");
+    let reduction = -v.harsh_curve.iter().copied().fold(0., f32::min);
+    if reduction >= 0.1 && cfg.harsh[0] > 0. {
+        let readout = Rect::new(plot.right() - 132. * s, bottom - 2. * s, 122. * s, 17. * s);
+        c.fill_rrect(readout, 3. * s, Color::rgb(0x161b22));
+        c.text_center(font(10., s), readout, response, &format!("Peak cut  {:.1} dB", reduction));
+    }
+    if !has_focus {
+        let guide = Rect::new(plot.cx() - 142. * s, plot.y + 40. * s, 284. * s, 20. * s);
+        c.text_center(font(12., s), guide, Color::rgb(0xa6bac4), "Click the graph to focus a frequency");
+    }
+}
+
+fn cut_preview(c: &mut Canvas, layout: &Layout, x: f32, y: f32) {
+    let kind = creation_shape(layout.n(x));
+    let Some(name) = cut_name(kind) else { return };
+    let (plot, s) = (layout.plot, layout.scale);
+    let width = 92. * s;
+    let left = if kind == eq::HIGH_PASS { x + 12. * s } else { x - width - 12. * s };
+    let top = if y - 28. * s >= plot.y { y - 28. * s } else { y + 10. * s };
+    let badge = Rect::new(left.clamp(plot.x + 2. * s, plot.right() - width - 2. * s),
+                          top.clamp(plot.y + 2. * s, plot.bottom() - 25. * s), width, 23. * s);
+    let ink = Color::rgb(0xa8ddfa);
+    let guide_x = x.clamp(plot.x + s, plot.right() - s);
+    c.line(guide_x, plot.y, guide_x, plot.bottom(), s, ink.with_alpha(44));
+    c.fill_rrect(badge, 5. * s, Color::rgb(0x182630));
+    c.stroke_rrect(badge, 5. * s, s, ink.with_alpha(125));
+    shape_icon(c, badge.x + 8. * s, badge.cy() + s, s, kind, ink);
+    txt(c, Rect::new(badge.x + 28. * s, badge.y, 61. * s, badge.h), 11., s, ink, name);
 }
 /// All bands remain directly accessible, including muted and deleted bands.
 fn band_overview(c: &mut Canvas, hits: &mut Vec<Hit>, look: &Look, v: &ViewState, l: &Layout) {
@@ -764,8 +922,7 @@ fn card_control(c: &mut Canvas, hits: &mut Vec<Hit>, v: &ViewState, r: Rect, tar
     Color::rgb(if on { 0x222323 } else { 0xd0d9e0 })
 }
 
-fn band_card(c: &mut Canvas, hits: &mut Vec<Hit>, v: &ViewState, l: &Layout, settings: &Settings, k: usize) {
-    let r = l.band_card(settings, k, v.details_open);
+fn band_card(c: &mut Canvas, hits: &mut Vec<Hit>, v: &ViewState, l: &Layout, settings: &Settings, k: usize, r: Rect) {
     let s = l.scale;
     let band = settings.bands[k];
     let color = band_color(k);
@@ -807,7 +964,7 @@ fn band_card(c: &mut Canvas, hits: &mut Vec<Hit>, v: &ViewState, l: &Layout, set
     c.line(cx + 3.5 * s, cy - 3.5 * s, cx - 3.5 * s, cy + 3.5 * s, 1.3 * s, ink);
 
     let shape = cell(5., 25., 86.);
-    let ink = card_control(c, hits, v, shape, Target::BandMenu(k), false);
+    let ink = card_control(c, hits, v, shape, Target::FilterType(k), false);
     shape_icon(c, shape.x + 4. * s, shape.cy(), s, band.kind, color);
     let name = if band.kind == eq::PEAKING { "Bell" } else { params::TYPE_NAMES[band.kind.clamp(0, 7) as usize] };
     txt(c, Rect::new(shape.x + 24. * s, shape.y, shape.w - 28. * s, shape.h), 9., s, ink, name);
@@ -821,18 +978,22 @@ fn band_card(c: &mut Canvas, hits: &mut Vec<Hit>, v: &ViewState, l: &Layout, set
     txt(c, q, 9., s, ink, &format!("Q {:.2}", q_of(band.width)));
 }
 
+pub(crate) fn shape_points(kind: i32) -> [i8; 7] {
+    match kind {
+        1 => [-2, -2, -2, -1, 1, 3, 4],
+        2 => [4, 3, 0, -4, 0, 3, 4],
+        3 => [4, 3, 1, -1, -2, -2, -2],
+        4 => [-2, -2, -1, 4, -1, -2, -2],
+        5 => [-4, -4, -3, -1, 0, 0, 0],
+        6 => [2, 2, 0, -4, 0, 2, 2],
+        7 => [0, 0, 0, -1, -3, -4, -4],
+        _ => [0; 7],
+    }
+}
+
 fn shape_icon(c: &mut Canvas, x: f32, y: f32, scale: f32, kind: i32, ink: Color) {
-    let points = match kind {
-        1 => [-2., -2., -2., -1., 1., 3., 4.],
-        2 => [4., 3., 0., -4., 0., 3., 4.],
-        3 => [4., 3., 1., -1., -2., -2., -2.],
-        4 => [-2., -2., -1., 4., -1., -2., -2.],
-        5 => [-4., -4., -3., -1., 0., 0., 0.],
-        6 => [2., 2., 0., -4., 0., 2., 2.],
-        7 => [0., 0., 0., -1., -3., -4., -4.],
-        _ => [0.; 7],
-    };
-    let line: [(f32, f32); 7] = std::array::from_fn(|i| (x + i as f32 * 2.6 * scale, y + points[i] * scale));
+    let points = shape_points(kind);
+    let line: [(f32, f32); 7] = std::array::from_fn(|i| (x + i as f32 * 2.6 * scale, y + f32::from(points[i]) * scale));
     c.polyline(&line, 1.4 * scale, ink);
 }
 
@@ -895,73 +1056,33 @@ fn panel(c: &mut Canvas, look: &Look, v: &ViewState, l: &Layout, hits: &mut Vec<
             11.,
             s,
             color,
-            "SPECTRAL DE-HARSH",
+            "RESONANCE CONTROL",
         );
-        button(
-            c,
-            hits,
-            Rect::new(r.x + 218. * s, r.y + 2. * s, 60. * s, 16. * s),
-            Target::Dynamic(39),
-            "AUTO",
-            cfg.harsh_auto,
-            s,
-        );
-        knob(
-            c,
-            hits,
-            r.x + 65. * s,
-            r.y + 61. * s,
-            23. * s,
-            f64::from(cfg.harsh[0] / 12.),
-            Target::Dynamic(28),
-            "AMOUNT",
-            &format!("{:.1} dB", cfg.harsh[0]),
-            color,
-            s,
-        );
-        knob(
-            c,
-            hits,
-            r.x + 165. * s,
-            r.y + 61. * s,
-            23. * s,
-            f64::from((cfg.harsh[1] + 72.) / 72.),
-            Target::Dynamic(29),
-            "THRESHOLD",
-            &format!("{:.0} dBFS", cfg.harsh[1]),
-            color,
-            s,
-        );
-        knob(
-            c,
-            hits,
-            r.x + 266. * s,
-            r.y + 61. * s,
-            23. * s,
-            f64::from(cfg.density),
-            Target::Dynamic(37),
-            "DENSITY",
-            &format!("{:.0}%", cfg.density * 100.),
-            color,
-            s,
-        );
-        button(
-            c,
-            hits,
-            Rect::new(r.right() - 80. * s, r.y + 39. * s, 67. * s, 24. * s),
-            Target::Dynamic(38),
-            "3dB TILT",
-            cfg.tilt,
-            s,
-        );
-        txt(
-            c,
-            Rect::new(r.right() - 101. * s, r.y + 75. * s, 90. * s, 17. * s),
-            10.,
-            s,
-            color,
-            &format!("{:.1} dB", v.reduction[7]),
-        );
+        for (i, (name, hard)) in [("SOFT", false), ("HARD", true)].into_iter().enumerate() {
+            button(c, hits, Rect::new(r.x + (224. + 59. * i as f32) * s, r.y + 5. * s, 54. * s, 19. * s),
+                Target::HarshMode(hard), name, cfg.harsh_hard == hard, s);
+        }
+        button(c, hits, Rect::new(r.x + 348. * s, r.y + 5. * s, 86. * s, 19. * s),
+            Target::Dynamic(39), if cfg.harsh_auto { "AUTO" } else { "MANUAL" }, cfg.harsh_auto, s);
+        let controls = [
+            (28, "AMOUNT", cfg.harsh[0] / eq::dynamic::MAX_HARSH_DB, format!("{:.1} dB", cfg.harsh[0])),
+            (eq::dynamic::HARSH_SHARPNESS, "SHARPNESS", cfg.harsh_sharpness, format!("{:.0}%", cfg.harsh_sharpness * 100.)),
+            (37, "SELECTIVITY", cfg.density, format!("{:.0}%", cfg.density * 100.)),
+            (29, "THRESHOLD", (cfg.harsh[1] + 72.) / 72., format!("{:.0} dBFS", cfg.harsh[1])),
+        ];
+        for (i, (id, label, value, readout)) in controls.iter().enumerate() {
+            if *id == 29 && cfg.harsh_auto {
+                txt(c, Rect::new(r.x + 305. * s, r.y + 46. * s, 75. * s, 15. * s),
+                    10., s, Color::rgb(0xebb979), "Peak cut");
+                txt(c, Rect::new(r.x + 305. * s, r.y + 64. * s, 75. * s, 18. * s),
+                    13., s, Color::rgb(0xebb979), &format!("{:.1} dB", v.reduction[7]));
+            } else {
+                knob(c, hits, r.x + (55. + 91. * i as f32) * s, r.y + 65. * s, 20. * s,
+                    f64::from(*value), Target::Dynamic(*id), label, readout, color, s);
+            }
+        }
+        button(c, hits, Rect::new(r.right() - 66. * s, r.y + 52. * s, 54. * s, 24. * s),
+            Target::Dynamic(38), "TILT", cfg.tilt, s);
         return;
     }
     button(
@@ -1013,7 +1134,7 @@ fn panel(c: &mut Canvas, look: &Look, v: &ViewState, l: &Layout, hits: &mut Vec<
         gainx,
         cy,
         28. * s,
-        (b.db + 18.) / 36.,
+        (b.db + eq::MAX_DB) / (2. * eq::MAX_DB),
         Target::Fader(k),
         "GAIN",
         &params::db_text(b.db),

@@ -17,20 +17,18 @@ impl Tool for Meter {
             readout(c, x, 100., "RMS / 400 ms", d.get(base + 2), "dBFS");
             readout(c, x, 158., "TRUE PEAK HOLD", d.get(base + 4), "dBTP");
             let rms = d.get(base + 2);
-            c.fill_rrect(Rect::new(x, 145., 150., 4.), 2., Color::rgb(0x202020));
-            let width = ((rms + 60.) / 60.).clamp(0., 1.) * 150.;
-            if width > 0. {
-                c.fill_rrect(
-                    Rect::new(x, 145., width, 4.),
-                    2.,
-                    if rms >= 0. {
-                        Color::rgb(0xe05a58)
-                    } else if rms > -6. {
-                        Color::rgb(0xe0b44f)
-                    } else {
-                        Color::rgb(0x49b78a)
-                    },
-                );
+            for index in 0..30 {
+                let threshold = -60.0 + 2.0 * (index + 1) as f32;
+                let ink = if rms < threshold {
+                    Color::rgb(0x242c33)
+                } else if threshold > -4.0 {
+                    Color::rgb(0xe87564)
+                } else if threshold > -12.0 {
+                    Color::rgb(0xe3b577)
+                } else {
+                    Color::rgb(0x60ceaa)
+                };
+                c.fill_rrect(Rect::new(x + 5.0 * index as f32, 144.0, 4.0, 5.0), 0.85, ink);
             }
         }
         for (y, i, label) in [

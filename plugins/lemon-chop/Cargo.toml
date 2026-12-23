@@ -18,20 +18,21 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 rfd = "0.15"
 crossbeam-queue = "0.3"
 nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+nih_plug_egui = { git = "https://github.com/robbert-vdh/nih-plug.git" }
 os-engine.workspace = true
 os-dsp.workspace = true
 os-model.workspace = true
+os-smf.workspace = true
 os-hostlink.workspace = true
 os-plugkit = { path = "../../crates/os-plugkit" }
 os-ui = { path = "../../crates/os-ui" }
-os-theme = { path = "../../crates/os-theme" }
+os-theme = { path = "../../crates/os-theme", features = ["egui"] }
 os-paths.workspace = true
+tiny-skia = "0.11"
+tempfile = "3"
+zip = { version = "9.1.2", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_UI_Controls_Dialogs", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_LibraryLoader", "Win32_UI_Shell", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Ole"] }
 
 # The open / save sample dialogs (Windows has its own).
-
-
-[dev-dependencies]
-tiny-skia = "0.11"

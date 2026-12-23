@@ -45,6 +45,7 @@ pub fn step(s: &State) -> u32 {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Src {
     Mpe(u64),
+    Routed(usize,u8,u8),
     /// A typing-keyboard key.
     Typing(KeyCode),
     /// A MIDI keyboard's key.
@@ -148,7 +149,9 @@ impl App {
         } else {
             pos
         };
-        let len = step(s);
+        let step = step(s);
+        let len = crate::detailed_grid::Grid::new(s.global_snap.now,s.global_snap.swing,0,s.project.ppq.into(),step)
+            .map_or(step,|grid|grid.next(pos).saturating_sub(pos).max(1));
         let snap = crate::history::Snap::pattern(s, s.pattern);
         crate::history::record(s, crate::history::STEP_EDIT, snap);
         let mut new = Vec::with_capacity(keys.len());
@@ -158,7 +161,7 @@ impl App {
             (n.length, n.velocity) = (len, velocity);
             new.push(i);
         }
-        s.piano.select(s.pattern, ch, new);
+        s.piano.select_notes(s.pattern, ch, new);
         s.piano.dirty = true;
         let to = pos + len;
         if s.song_mode {

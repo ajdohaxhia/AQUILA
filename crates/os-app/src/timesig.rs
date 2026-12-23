@@ -10,21 +10,40 @@
 use os_model::TimeMarker;
 
 use crate::app::{Action, App, State};
-use crate::dialog::{spans, Answer, Body, DHit, Kind, Msg, Then};
+use crate::dialog::{spans, Answer, Body, DHit, Field, Kind, Msg, Then};
 use crate::playlist::{Cmd, Mark, PItem, Popup};
 
 /// What the value lists offer (§1).
 pub const NUMERATORS: std::ops::RangeInclusive<u8> = 1..=16;
 pub const DENOMINATORS: [u8; 4] = [2, 4, 8, 16];
 
-/// The "Time signature change" dialog: the pattern it is for and the signature chosen so far; or the song time marker
-/// it is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Target {
+    Pattern(u16),
+    PatternAt(u16, u32),
+    Song(SongSig),
+    Project,
+}
+
+/// The target and editable values for the time signature dialog.
+#[derive(Debug, Clone, PartialEq)]
 pub struct SigForm {
-    pub pattern: u16,
-    pub num: u8,
+    pub target: Target,
+    pub num: Field,
     pub den: u8,
-    pub song: Option<SongSig>,
+}
+
+impl SigForm {
+    pub fn new(target: Target, num: u16, den: u8) -> Self {
+        let mut field = Field::default();
+        field.set(&num.to_string());
+        field.select_all();
+        Self { target, num: field, den }
+    }
+
+    pub fn numerator(&self) -> Option<u8> {
+        self.num.as_str().trim().parse::<u8>().ok().filter(|&n| n != 0)
+    }
 }
 
 /// A song time signature marker the dialog is for (spec: ui/playlist.md §7a): a new one at a tick, or marker `i`
@@ -41,7 +60,14 @@ pub fn set_song(s: &mut State, at: SongSig, num: u8, den: u8) {
     let name = format!("{num}/{den}");
     match at {
         SongSig::At(t) => {
-            crate::playlist::add_marker(s, TimeMarker { kind: TimeMarker::SIGNATURE, numerator: num, denominator: den, ..TimeMarker::new(t, &name) });
+            if let Some(marker) = crate::playlist::arr_mut(s).markers.iter_mut().rev()
+                .find(|m| m.position == t && m.kind == TimeMarker::SIGNATURE) {
+                marker.numerator = num;
+                marker.denominator = den;
+                marker.name = name;
+            } else {
+                crate::playlist::add_marker(s, TimeMarker { kind: TimeMarker::SIGNATURE, numerator: num, denominator: den, ..TimeMarker::new(t, &name) });
+            }
         }
         SongSig::Marker(i) => {
             if let Some(m) = crate::playlist::arr_mut(s).markers.get_mut(i) {
@@ -61,6 +87,7 @@ pub fn start_marker(s: &State, n: u16) -> Option<usize> {
 /// after the signature as FL names it ("3/8", §4-5). The pattern's bars follow it, and so do its clips that kept their
 /// natural length. One undo step.
 pub fn set_start(s: &mut State, n: u16, num: u8, den: u8) {
+<<<<<<< HEAD
     crate::control::edit(s, STEP, crate::control::command::Region::Project, |s| set_start_now(s, n, num, den));
 }
 
@@ -68,10 +95,18 @@ pub fn set_start(s: &mut State, n: u16, num: u8, den: u8) {
 const STEP: &str = "Pattern time signature";
 
 fn set_start_now(s: &mut State, n: u16, num: u8, den: u8) {
+||||||| 1e1823b5
+=======
+    set_pattern(s, n, 0, num, den);
+}
+
+pub fn set_pattern(s: &mut State, n: u16, at: u32, num: u8, den: u8) {
+>>>>>>> ml-new
     let old = s.project.pattern_length(n);
     let markers = &mut crate::patterns::pat_mut(s, n).markers;
-    markers.retain(|m| !(m.kind == TimeMarker::SIGNATURE && m.position == 0));
-    markers.insert(0, TimeMarker { kind: TimeMarker::SIGNATURE, numerator: num, denominator: den, ..TimeMarker::new(0, &format!("{num}/{den}")) });
+    markers.retain(|m| !(m.kind == TimeMarker::SIGNATURE && m.position == at));
+    let index = markers.partition_point(|m| m.position < at);
+    markers.insert(index, TimeMarker { kind: TimeMarker::SIGNATURE, numerator: num, denominator: den, ..TimeMarker::new(at, &format!("{num}/{den}")) });
     crate::playlist::refit_pattern_clips(s, n, old);
 }
 
@@ -128,22 +163,55 @@ impl App {
     /// The dialog for pattern `n`, at 4 / 4 whatever the pattern had (§1).
     fn open_time_signature(&mut self, n: u16) {
         self.state.playlist.popup = None;
-        self.show_form(Body::TimeSig(SigForm { pattern: n, num: 4, den: 4, song: None }));
+        self.show_form(Body::TimeSig(SigForm::new(Target::Pattern(n), 4, 4)));
     }
 
     /// The dialog for a song time signature marker, at 4 / 4 (spec: ui/playlist.md §7a).
     pub(crate) fn open_song_signature(&mut self, at: SongSig) {
         self.state.playlist.popup = None;
+        self.show_form(Body::TimeSig(SigForm::new(Target::Song(at), 4, 4)));
+    }
+
+    pub(crate) fn edit_roll_signature(&mut self) {
         let n = self.state.pattern.max(1);
-        self.show_form(Body::TimeSig(SigForm { pattern: n, num: 4, den: 4, song: Some(at) }));
+        let (num, den) = start_marker(&self.state, n)
+            .and_then(|i| self.state.project.pattern(n)?.markers.get(i))
+            .map(|marker| (u16::from(marker.numerator), marker.denominator))
+            .unwrap_or_else(|| {
+                let (beats, steps) = self.state.project.bar();
+                (beats, if 16 % steps.max(1) == 0 { (16 / steps.max(1)) as u8 } else { 4 })
+            });
+        self.state.playlist.popup = None;
+        self.show_form(Body::TimeSig(SigForm::new(Target::Pattern(n), num, den)));
+    }
+
+    pub(crate) fn add_roll_signature(&mut self) {
+        let n = self.state.pattern.max(1);
+        let tick = if self.transport.playing() && !self.transport.song() {
+            self.transport.tick() as u32
+        } else {
+            self.state.piano.marker
+        };
+        let (start, bar, (num, den)) = self.state.project.pattern_bars(n).into_iter().rev()
+            .find(|r| r.0 <= tick).expect("pattern bars start at zero");
+        let at = start + (tick - start) / bar * bar;
+        self.state.playlist.popup = None;
+        self.show_form(Body::TimeSig(SigForm::new(Target::PatternAt(n, at), num, den as u8)));
+    }
+
+    pub(crate) fn edit_project_numerator(&mut self) {
+        let (beats, _) = self.state.project.bar();
+        self.state.playlist.popup = None;
+        self.show_form(Body::TimeSig(SigForm::new(Target::Project, beats, 4)));
     }
 
     /// A click on a value box: its list, the app's popup, under the box, the current value marked (§1).
     pub(crate) fn sig_list(&mut self, den: bool) {
-        let Some(f) = self.sig_form().copied() else { return };
+        let Some(f) = self.sig_form() else { return };
+        let cur = if den { Some(f.den) } else { f.numerator() };
         let Some(r) = self.hits.iter().rev().find(|h| h.action == Action::Dlg(DHit::SigValue(den))).map(|h| h.rect) else { return };
-        let (cur, values): (u8, Vec<u8>) = if den { (f.den, DENOMINATORS.to_vec()) } else { (f.num, NUMERATORS.collect()) };
-        let items = values.into_iter().map(|v| PItem::new(v.to_string(), Cmd::TimeSig(den, v)).mark(Mark::Radio(v == cur))).collect();
+        let values: Vec<u8> = if den { DENOMINATORS.to_vec() } else { NUMERATORS.collect() };
+        let items = values.into_iter().map(|v| PItem::new(v.to_string(), Cmd::TimeSig(den, v)).mark(Mark::Radio(Some(v) == cur))).collect();
         self.state.playlist.popup = Some(Popup { x: r.x, y: r.bottom() + 1.0, items, sub: None, scroll: [0; 2], cascade: Vec::new() });
         self.invalidate();
     }
@@ -154,7 +222,8 @@ impl App {
             if den {
                 f.den = v;
             } else {
-                f.num = v;
+                f.num.set(&v.to_string());
+                f.num.select_all();
             }
         }
         self.invalidate();

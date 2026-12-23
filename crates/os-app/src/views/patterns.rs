@@ -16,7 +16,7 @@ const SUG_W: f32 = 96.0;
 const SUG_ROW: f32 = 18.0;
 const SW: f32 = 22.0;
 
-fn custom_swatches(ui: &mut Ui, p: Rect, editing: Option<&(usize, [f32; 3])>) {
+fn custom_swatches(ui: &mut Ui, p: Rect, box_ui: &pt::NameBox) {
     let t = ui.t;
     let y = p.y + SW * 2. + 2.;
     ui.c.text(Font::new(11), p.x + 5., y + 1., t.text_dim, "Custom swatches");
@@ -37,27 +37,40 @@ fn custom_swatches(ui: &mut Ui, p: Rect, editing: Option<&(usize, [f32; 3])>) {
             crate::icons::draw(ui.c, crate::icons::Icon::Pencil, edit.inset(1.), t.text);
         }
     }
-    if let Some((i, hsv)) = editing {
-        let wheel = Rect::new(p.x + 12., y + 43., 100., 100.);
-        let value = Rect::new(wheel.right() + 10.0, wheel.y, 22.0, wheel.h);
-        ui.hit(wheel, Action::Pat(Hit::SwatchWheel), "Color wheel: choose hue and saturation");
-        ui.hit(value, Action::Pat(Hit::SwatchBrightness), "Brightness");
-        crate::theme_adjust::paint_color_wheel(ui.c, wheel, value, *hsv);
-        ui.c.fill_rrect(Rect::new(value.right() + 10.0, wheel.y, 54.0, 31.0), 3.0,
-            crate::theme_adjust::from_hsv(*hsv));
-        let row = Rect::new(p.x + 5., y + 148., p.w - 10., 22.);
-        let mut left = row.x;
-        for (label, action, width) in [
+    if let Some((i, hsv)) = box_ui.custom {
+        let area = Rect::new(p.x, y + 43., p.w, 132.);
+        swatch_picker(ui, box_ui, area, hsv, &[
             ("Save", Hit::SaveSwatch, 41.),
             ("Clear", Hit::ClearSwatch, 41.),
             ("×", Hit::CancelSwatch, 24.),
-        ] {
-            let button = Rect::new(left, row.y, width, row.h);
-            let hot = ui.hit(button, Action::Pat(action), format!("{label} swatch {}", i + 1));
-            ui.c.fill_rrect(button, 3., if hot { t.menu_pop_hi } else { t.button });
-            ui.c.text_center(Font::new(11), button, t.text, label);
-            left += width + 3.;
-        }
+        ], &format!("swatch {}", i + 1));
+    }
+}
+
+fn swatch_picker(ui: &mut Ui, box_ui: &pt::NameBox, area: Rect, hsv: [f32; 3],
+    buttons: &[(&str, Hit, f32)], target: &str,
+) {
+    let t = ui.t;
+    let wheel = Rect::new(area.x + 12., area.y, 100., 100.);
+    let value = Rect::new(wheel.right() + 10.0, wheel.y, 22.0, wheel.h);
+    ui.hit(wheel, Action::Pat(Hit::SwatchWheel), "Color wheel: choose hue and saturation");
+    ui.hit(value, Action::Pat(Hit::SwatchBrightness), "Brightness");
+    let preview = box_ui.hex.preview(hsv);
+    crate::theme_adjust::paint_color_wheel(ui.c, wheel, value, preview);
+    ui.c.fill_rrect(Rect::new(value.right() + 10.0, wheel.y, 54.0, 31.0), 3.0,
+        crate::theme_adjust::from_hsv(preview));
+    let row = Rect::new(area.x + 5., area.y + 105., area.w - 10., 22.);
+    let mut left = row.x;
+    for &(label, action, width) in buttons {
+        let button = Rect::new(left, row.y, width, row.h);
+        let hot = ui.hit(button, Action::Pat(action), format!("{label} {target}"));
+        ui.c.fill_rrect(button, 3., if hot { t.menu_pop_hi } else { t.button });
+        ui.c.text_center(Font::new(11), button, t.text, label);
+        left += width + 3.;
+    }
+    if crate::workspace_visibility::shown(crate::theme_adjust::HEX_VISIBILITY) {
+        let hex = Rect::new(left + 3.0, row.y, row.right() - left - 3.0, row.h);
+        crate::theme_adjust::paint_hex_input(ui, hex, &box_ui.hex, hsv, crate::dialog::text::Target::SwatchHex);
     }
 }
 
@@ -125,6 +138,23 @@ pub fn paint(ui: &mut Ui, s: &State) {
     let lemon = super::lemon(ui);
     let rb = if lemon { 5.0 } else { 2.0 };
     if let Some(b) = s.pat_ui.name_box.as_ref() {
+        if let BoxTarget::PianoPartColor(_) = b.target {
+            if let Some((_, hsv)) = b.custom {
+                let w = 222.0;
+                let h = 156.0;
+                let r = Rect::new(b.at.0.clamp(0., (s.screen.0 - w).max(0.)),
+                    b.at.1.clamp(0., (s.screen.1 - h).max(0.)), w, h);
+                panel(ui, r, t.menu_pop);
+                ui.hit(r, Action::Pat(Hit::Inside), "");
+                ui.c.text_clip(Font::new(12), r.x + 12., r.y + 5., r.w - 24., t.text, &b.text);
+                let picker = Rect::new(r.x, r.y + 23., r.w, h - 23.);
+                swatch_picker(ui, b, picker, hsv, &[
+                    ("Apply", Hit::SaveSwatch, 52.),
+                    ("Cancel", Hit::CancelSwatch, 54.),
+                ], "part color");
+            }
+            return;
+        }
         let r = Rect::new(b.at.0, b.at.1, BOX_W, BOX_H);
         panel(ui, r, Color::rgb(BG));
         ui.hit(r, Action::Pat(Hit::Inside), "");
@@ -132,8 +162,8 @@ pub fn paint(ui: &mut Ui, s: &State) {
         // The colour tab: patterns and channels (spec: ui/channel-rack.md §13).
         let audio = matches!(b.target, BoxTarget::AudioClip(_))
             && crate::workspace_visibility::shown("visible_playlist-custom-swatches");
-        let mixer = matches!(b.target, BoxTarget::MixerTrack(_));
-        let tabbed = named || audio || mixer || matches!(b.target, BoxTarget::Rack(crate::rack::RBox::Channel(_) | crate::rack::RBox::ColorSel));
+        let track = matches!(b.target, BoxTarget::MixerTrack(_) | BoxTarget::PlaylistTrack(_));
+        let tabbed = named || audio || track || matches!(b.target, BoxTarget::Rack(crate::rack::RBox::Channel(_) | crate::rack::RBox::ColorSel));
         let field = Rect::new(r.x + 4.0, r.y + 4.0, r.w - if !tabbed { 8.0 } else if lemon { 34.0 } else { 30.0 }, 22.0);
         if lemon {
             ui.c.fill_rrect(field, 4.0, t.tempo_box);
@@ -179,7 +209,9 @@ pub fn paint(ui: &mut Ui, s: &State) {
         cross(ui, no, t.glyph);
         let caption = match b.target {
             BoxTarget::MixerTrack(n) => format!("Mixer track {n}"),
+            BoxTarget::PlaylistTrack(n) => format!("Playlist track {}", n + 1),
             BoxTarget::AudioClip(_) => "Audio clip name".into(),
+            BoxTarget::PianoPartColor(_) => unreachable!("Part color picker handled above"),
             BoxTarget::Name(n) => format!("Pattern {n} name"),
             BoxTarget::Transpose(_) => "Semitones".to_string(),
             BoxTarget::Rack(rb) => crate::rack::box_caption(s, rb),
@@ -187,15 +219,17 @@ pub fn paint(ui: &mut Ui, s: &State) {
         ui.c.text_clip(Font::new(12), x + 44.0, row + 2.0, r.right() - x - 74.0, t.glyph_dim, &caption);
         let tab_col = match b.target {
             BoxTarget::MixerTrack(n) => Some(crate::mixer::track(s, n).and_then(|track| track.color)),
+            BoxTarget::PlaylistTrack(n) => Some(crate::playlist::track_info(s, n).and_then(|track| track.color)),
             BoxTarget::AudioClip(i) if audio => Some(crate::playlist::clips(s).get(i).and_then(|c| c.color.or_else(|| crate::playlist::clip_tint(s, c.source)))),
             BoxTarget::Name(n) => Some(s.project.pattern(n).and_then(|p| p.color)),
             BoxTarget::Rack(crate::rack::RBox::Channel(r)) => Some(s.project.channels.get(r).and_then(|c| c.color)),
             BoxTarget::Rack(crate::rack::RBox::ColorSel) => Some(s.rack.sel.first().and_then(|&r| s.project.channels.get(r)).and_then(|c| c.color)),
             _ => None,
         };
-        if let Some(col) = tab_col {
+        if let Some(col) = tab_col.filter(|_| b.live_color || crate::workspace_visibility::shown(crate::rename::COLORS_VISIBLE)) {
+            let col = b.color.or(col);
             let col = col.map_or(Color::rgb(0x925755), rgb);
-            let hint = if named { "Pattern colour" } else if audio { "Clip colour" } else { "Channel colour" };
+            let hint = if named { "Pattern colour" } else if audio { "Clip colour" } else if track { "Track colour" } else { "Channel colour" };
             colour_tab(ui, r, col, hint);
         }
         if b.suggestions {
@@ -225,7 +259,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
             }
         }
         if b.palette {
-            let custom = mixer || crate::workspace_visibility::shown("visible_playlist-custom-swatches");
+            let custom = track || crate::workspace_visibility::shown("visible_playlist-custom-swatches");
             let w = SW * 10. + 2.;
             let h = SW * 2. + 2. + if !custom { 0. } else if b.custom.is_some() { 174. } else { 43. };
             let y = if r.bottom() + h <= s.screen.1 { r.bottom() }
@@ -242,7 +276,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
                 }
             }
             if custom {
-                custom_swatches(ui, p, b.custom.as_ref());
+                custom_swatches(ui, p, b);
             }
         }
     }
@@ -251,9 +285,9 @@ pub fn paint(ui: &mut Ui, s: &State) {
         let r = Rect::new(((s.screen.0 - w) / 2.0).round(), ((s.screen.1 - h) / 2.0).round(), w, h);
         ui.c.fill_rect(Rect::new(0.0, 0.0, s.screen.0, s.screen.1), Color::rgb(0).with_alpha(80));
         ui.hit(Rect::new(0.0, 0.0, s.screen.0, s.screen.1), Action::Swallow, "");
-        panel(ui, r, Color::rgb(BG));
+        panel(ui, r, t.menu_pop);
         ui.hit(r, Action::Pat(Hit::Inside), "");
-        ui.c.text(Font::new(13), r.x + 12.0, r.y + 8.0, t.glyph_dim, "Confirm");
+        ui.c.text(Font::new(13), r.x + 12.0, r.y + 8.0, t.menu_pop_text, "Confirm");
         // spec: ui/channel-rack.md §18 (channels), ui/pattern-menu.md (patterns)
         let msg = match &s.rack.pending_delete {
             // spec: ui/unused-channels.md §4
@@ -262,15 +296,16 @@ pub fn paint(ui: &mut Ui, s: &State) {
             Some(rows) => format!("The {} selected channels are about to be deleted.", rows.len()),
             None => format!("{} is about to be deleted.", pt::name_of(s, s.pattern.max(1))),
         };
-        ui.c.text_clip(font, r.x + 12.0, r.y + 40.0, r.w - 24.0, t.glyph, &msg);
+        ui.c.text_clip(font, r.x + 12.0, r.y + 40.0, r.w - 24.0, t.menu_pop_text, &msg);
         // spec: ui/settings-choices.md "Hints and warnings: Manage messages and Project data size warning (2026-10-16)"
         super::remember_check(ui, r.x + 12.0, r.bottom() - 22.0, s.pat_ui.remember, super::REMEMBER, Action::Pat(Hit::ConfirmRemember));
         for (i, (label, hit)) in [("Ok", Hit::ConfirmOk), ("Cancel", Hit::ConfirmCancel)].into_iter().enumerate() {
             let br = Rect::new(r.right() - 180.0 + i as f32 * 86.0, r.bottom() - 34.0, 80.0, 24.0);
             let hov = ui.hit(br, Action::Pat(hit), label);
-            ui.c.fill_rrect(br, rb, if hov { t.menu_pop_hi } else { t.menu_pop });
+            let face = if hov { t.menu_pop_hi } else { t.button };
+            ui.c.fill_rrect(br, rb, face);
             let lw = ui.c.text_width(font, label);
-            ui.c.text(font, br.x + (br.w - lw) / 2.0, br.y + 4.0, t.glyph, label);
+            ui.c.text(font, br.x + (br.w - lw) / 2.0, br.y + 4.0, os_theme::fl::readable(t.text, face, 0.38), label);
         }
     }
 }

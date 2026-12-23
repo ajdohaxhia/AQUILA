@@ -12,7 +12,7 @@ fn main() {
     let output = Path::new(&args[3]);
     std::fs::create_dir_all(output).unwrap();
     let lib = os_clap::Library::load(&bundle.join("Lemon Wave.clap")).unwrap();
-    let shared = lib.clone().create("org.lemonstudio.lemon-wave").unwrap();
+    let shared = lib.clone().create("de.michaellane.ml-wave").unwrap();
     let mut p = shared.lock().unwrap();
     assert!(p.activate(48000));
     let infos: Vec<_> = (0..p.param_count())

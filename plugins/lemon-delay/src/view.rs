@@ -102,6 +102,8 @@ pub enum Target {
     Switch(String),
     /// One position of a selector (click picks it).
     Choice(String, i32),
+    /// An exact note value, which also enables tempo sync.
+    Note(i32),
     /// The wordmark (the About menu).
     Logo,
 }
@@ -111,6 +113,7 @@ impl Target {
     pub fn id(&self) -> &str {
         match self {
             Target::Knob(id) | Target::Fader(id) | Target::Slider(id) | Target::Switch(id) | Target::Choice(id, _) => id,
+            Target::Note(_) => "time",
             Target::Logo => "",
         }
     }
@@ -125,6 +128,7 @@ pub struct Hit {
 /// The pointer and the pressed control.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ViewState {
+    pub advanced: bool,
     pub mouse: Option<(f32, f32)>,
     pub pressed: Option<Target>,
 }
@@ -166,6 +170,43 @@ pub fn paint(c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewState, hint: &
     let mut ui = Ui { c, t, m, st, hits: Vec::new() };
     ui.c.begin_frame(None);
     ui.c.clear(plug::BG);
+    if !st.advanced {
+        lemon::plug_panel(ui.c,Rect::new(8.,10.,768.,168.));
+        ui.c.text(Font::new(14).bold(),24.,24.,brand::MAIN,"STEREO DELAY");
+        switch(&mut ui, "sync", 535.0, 30.0, "TEMPO SYNC", false);
+        if os_plugkit::visibility::stock_dsp_controls() {
+            let ping = ui.plain("type") == dsp::PING_PONG;
+            let target = Target::Choice("type".into(), if ping { dsp::TRUE_STEREO } else { dsp::PING_PONG });
+            let r = Rect::new(647.0, 21.0, 106.0, 18.0);
+            let state = ui.state(r, &target, false);
+            let color = lemon::choice_button(ui.c, r, ping, brand::MAIN, state);
+            ui.c.text_center(LABEL, r, color, "PING PONG");
+            ui.hit(r, target);
+        }
+        for (i,(id,label)) in [("time","TIME"),("fb","FEEDBACK"),("wet","WET"),("dry","DRY")].iter().enumerate() {
+            let x=105.+i as f32*186.;
+            knob(&mut ui,id,x,85.,25.,label,false,false,false);
+            let text = if *id == "time" && m.plain("sync") > 0.5 {
+                crate::params::note_fraction(m.plain(id).round() as i32)
+            } else { m.text(id) };
+            ui.c.text_center(Font::new(12),Rect::new(x-58.,129.,116.,19.),plug::DIM,&text);
+        }
+        let synced = ui.plain("sync") != 0;
+        for (i, (name, ticks)) in [("1/16", 48), ("1/8", 96), ("1/4", 192), ("1/2", 384), ("1/1", 768)].into_iter().enumerate() {
+            let r = Rect::new(25.0 + i as f32 * 33.0, 154.0, 31.0, 15.0);
+            let target = Target::Note(ticks);
+            let state = ui.state(r, &target, false);
+            let ink = lemon::choice_button(ui.c, r, synced && ui.plain("time") == ticks, brand::MAIN, state);
+            ui.c.text_center(LABEL, r, ink, name);
+            ui.hit(r, target);
+        }
+        if os_plugkit::visibility::stock_signal_visuals() {
+            feedback_display(ui.c, m);
+        }
+        logo(&mut ui);
+        draw_mode(ui.c,false);
+        return ui.hits
+    }
     for (x0, x1, y0, y1, s) in CARDS {
         lemon::plug_panel(ui.c, Rect::span(x0, x1, y0, y1));
         heading(&mut ui, x0, x1, y0 - 12.0, s);
@@ -222,7 +263,38 @@ pub fn paint(c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewState, hint: &
         let lh = ui.c.line_height(HINT);
         ui.c.text_clip(HINT, well.x + 8.0, (well.cy() - lh / 2.0).round(), well.w - 16.0, brand::TEXT, hint);
     }
+    draw_mode(ui.c,true);
     ui.hits
+}
+fn feedback_display(c: &mut Canvas, m: &dyn Model) {
+    let panel = Rect::new(8.0, 185.0, 768.0, 52.0);
+    lemon::plug_well(c, panel, 7.0);
+    let ping = m.plain("type") as i32 == dsp::PING_PONG;
+    let off = m.plain("type") as i32 == dsp::OFF;
+    let wet = if off { 0.0 } else { m.norm("wet") };
+    let feedback = m.plain("fb") / 4800.0;
+    let baseline = panel.bottom() - 9.0;
+    c.text(LABEL, 22.0, 195.0, plug::DIM, "REPEAT LEVEL");
+    c.text(Font::new(10), 22.0, 213.0, plug::DIM, &m.text("fb"));
+    c.line(133.0, baseline, 752.0, baseline, 0.8, plug::TICK);
+    for i in 0..10 {
+        let level = wet * feedback.powi(i);
+        let x = 149.0 + 65.0 * i as f32;
+        let height = (level.clamp(0.0, 1.0) * 29.0).round();
+        let ink = if level > 1.0 { brand::HIGHLIGHT } else if ping && i % 2 == 1 { Color::rgb(0xd2a7f3) } else { brand::MAIN };
+        if height > 0.0 {
+            c.fill_rect_gradient(Rect::new(x, baseline - height, 7.0, height), ink, ink.shade(-0.49), 2.0);
+        } else {
+            c.fill_circle(x + 3.5, baseline, 1.1, plug::FAINT);
+        }
+    }
+}
+pub const MODE_TAB: Rect = Rect::new(12.,245.,163.,24.);
+fn draw_mode(c:&mut Canvas,advanced:bool) {
+    for (i,label) in ["Normal","Advanced"].iter().enumerate() {
+        let r=Rect::new(MODE_TAB.x+i as f32*81.,MODE_TAB.y,81.,24.);
+        lemon::editor_mode_tab(c, r, label, (i == 1) == advanced);
+    }
 }
 
 /// A card's heading (as Lemon Limiter's and Lemon Reverb's): letter-spaced caps centred on a hairline rule at `y`,

@@ -47,10 +47,18 @@ fn file_name(p: &str) -> &str {
     p.rsplit(['\\', '/']).next().unwrap_or(p)
 }
 
+<<<<<<< HEAD
 fn is_project(p: &Path) -> bool {
     crate::project_files::is_project(p)
 }
 
+||||||| 1e1823b5
+fn is_project(p: &Path) -> bool {
+    p.extension().is_some_and(|e| (e.eq_ignore_ascii_case("lmn") || e.eq_ignore_ascii_case("flp")))
+}
+
+=======
+>>>>>>> ml-new
 /// Starts `job` on a thread of its own, behind the panel.
 fn run(app: &mut App, title: &'static str, file: &Path, job: impl FnOnce(&AtomicU64, &AtomicU64) -> Result<Done, String> + Send + 'static) {
     let (tx, rx) = channel();
@@ -99,7 +107,7 @@ pub fn unzip(zip: &Path, fallback: Option<&Path>, done: &AtomicU64, total: &Atom
     }
     let project = entries
         .iter()
-        .filter(|e| is_project(&e.1))
+        .filter(|e| crate::project_files::is_project_path(&e.1))
         .min_by_key(|e| (e.1.components().count(), e.1.to_string_lossy().to_lowercase()))
         .map(|e| e.1.clone())
         .ok_or_else(|| "it holds no AQUILA or legacy FLP project".to_string())?;
@@ -263,16 +271,34 @@ impl Pack {
 
 /// The project file's bytes as Save writes them (with the samples' names in the zip) and the samples to put beside it.
 /// The project itself, its file and its unsaved changes stay as they are.
+<<<<<<< HEAD
 fn prepare(app: &mut App, zip: &Path) -> Result<(Vec<u8>, Pack), String> {
     // The project goes in as Save writes it: a .lmn file (an FLP's name with .lmn).
     let ext = crate::project_files::EXT;
     let project = app.state.path.as_deref().and_then(Path::file_stem).map_or_else(
         || format!("{}.{ext}", zip.file_stem().map_or_else(|| "Untitled".into(), |s| s.to_string_lossy())),
         |n| format!("{}.{ext}", n.to_string_lossy()),
+||||||| 1e1823b5
+fn prepare(app: &mut App, zip: &Path) -> Result<(Vec<u8>, Pack), String> {
+    let project = app.state.path.as_deref().and_then(Path::file_name).map_or_else(
+        || format!("{}.lmn", zip.file_stem().map_or_else(|| "Untitled".into(), |s| s.to_string_lossy())),
+        |n| Path::new(n).with_extension("lmn").to_string_lossy().into_owned(),
+=======
+fn prepare(app: &mut App, zip: &Path, extension: &str) -> Result<(Vec<u8>, Pack), String> {
+    let project = app.state.path.as_deref().and_then(Path::file_name).map_or_else(
+        || format!("{}.{extension}", zip.file_stem().map_or_else(|| "Untitled".into(), |s| s.to_string_lossy())),
+        |n| Path::new(n).with_extension(extension).to_string_lossy().into_owned(),
+>>>>>>> ml-new
     );
     let mut pack = Pack { project, ..Default::default() };
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+<<<<<<< HEAD
     let temp = std::env::temp_dir().join(format!("lemon-zip-{}-{nanos}.{ext}", std::process::id()));
+||||||| 1e1823b5
+    let temp = std::env::temp_dir().join(format!("lemon-zip-{}-{nanos}.lmn", std::process::id()));
+=======
+    let temp = std::env::temp_dir().join(format!("lemon-zip-{}-{nanos}.{extension}", std::process::id()));
+>>>>>>> ml-new
     let saved = app.save_copy_with(temp.clone(), &mut |p| pack.gather(p));
     let bytes = std::fs::read(&temp);
     let _ = std::fs::remove_file(&temp);
@@ -285,7 +311,8 @@ fn prepare(app: &mut App, zip: &Path) -> Result<(Vec<u8>, Pack), String> {
 
 /// Prepare on the control thread; compression and file reads run on the session worker.
 pub(crate) fn collaboration_pack(app:&mut App,zip:&Path)->Result<impl FnOnce()->Result<(),String>+Send+'static,String>{
-    let (bytes,pack)=prepare(app,zip)?;
+    // Older peers only accept LMN or FLP in collaboration packages.
+    let (bytes,pack)=prepare(app,zip,crate::project_files::LEGACY_NATIVE_EXTENSION)?;
     if !pack.missing.is_empty(){return Err(format!("Find missing samples before hosting: {}",pack.missing.join(", ")));}
     let zip=zip.to_path_buf();
     Ok(move||write_zip(&zip,&bytes,&pack,&AtomicU64::new(0),&AtomicU64::new(0)))
@@ -302,7 +329,7 @@ pub(crate) fn collaboration_unpack(zip:&Path)->Result<PathBuf,String>{
         let name=f.name().map_err(|e|e.to_string())?;
         let ext=Path::new(name.as_ref()).extension().and_then(|e|e.to_str()).unwrap_or("").to_ascii_lowercase();
         if name.contains(['/', '\\', ':'])||name.len()>240||!names.insert(name.to_ascii_lowercase())||
-            !["lmn","flp","wav","aif","aiff","flac","mp3","ogg","m4a","aac","opus","rx2","rex","rcy"].contains(&ext.as_str())||
+            !crate::project_files::is_project_path(Path::new(name.as_ref())) && !["wav","aif","aiff","flac","mp3","ogg","m4a","aac","opus","rx2","rex","rcy"].contains(&ext.as_str())||
             f.unix_mode().is_some_and(|m|m & 0o170000==0o120000){
             return Err("Unsupported or unsafe file in shared project".into());
         }
@@ -363,7 +390,7 @@ pub fn export(app: &mut App, zip: PathBuf) {
         z.push(".zip");
         PathBuf::from(z)
     };
-    let (flp, pack) = match prepare(app, &zip) {
+    let (flp, pack) = match prepare(app, &zip, crate::project_files::NATIVE_EXTENSION) {
         Ok(p) => p,
         Err(e) => {
             app.state.message = Some(format!("Export zipped project failed: {e}"));
@@ -504,6 +531,39 @@ mod tests {
         assert_eq!(p.free_name("Snare.wav"), "Snare.wav");
     }
 
+    #[test]
+    fn zip_open_after_first_paint_keeps_fitted_rack_at_saved_top() {
+        let dir = tempfile::tempdir().unwrap();
+        let zip = dir.path().join("Rack.zip");
+        let mut app = App::new(None);
+        let mut canvas = os_ui::Canvas::new(1920, 1080, 1.).unwrap();
+        app.paint(&mut canvas, None);
+        app.state.rack.auto_resize = crate::rack::AutoResize::Min;
+        let mut project = crate::app::default_project();
+        for _ in 0..64 { crate::app::add_channel(&mut project); }
+        let top = app.state.work_rect().y.ceil() + 8.;
+        let height = app.state.screen.1 - top - 4.;
+        let mut file = os_flp::project::create(&project).unwrap();
+        let mut layout = crate::layout::project_snapshot(&app.state, &app.plugins);
+        layout["rack"] = serde_json::json!([317., top, 825., height, true]);
+        crate::layout::write_project_layout(&mut file, layout);
+        make_zip(&zip, &[("Rack.mls", &file.to_bytes().unwrap())]);
+        app.open(zip);
+        let start = std::time::Instant::now();
+        while app.zipping.is_some() {
+            tick(&mut app);
+            assert!(start.elapsed().as_secs() < 10);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        app.paint(&mut canvas, None);
+        assert_eq!(app.state.project.channels.len(), project.channels.len());
+        assert_eq!((app.state.rack_pos.1, app.state.rack_size.1), (top, height));
+        // A later channel change must still trigger the normal automatic fit.
+        crate::app::add_channel(&mut app.state.project);
+        app.paint(&mut canvas, None);
+        assert!(app.state.rack_pos.1 < top);
+    }
+
     /// Export, then open the zip: every sample is in it, the project is unchanged, and the unzipped project finds its
     /// samples beside it, a renamed one too.
     #[test]
@@ -529,13 +589,13 @@ mod tests {
         let before = app.state.project.clone();
         let zip = d.join("out").join("Song.zip");
         std::fs::create_dir_all(d.join("out")).unwrap();
-        let (flp, pack) = prepare(&mut app, &zip).unwrap();
+        let (flp, pack) = prepare(&mut app, &zip, crate::project_files::NATIVE_EXTENSION).unwrap();
         assert_eq!(app.state.project, before, "the project is not changed");
         assert_eq!(app.state.path.as_deref(), Some(d.join("Song.flp").as_path()));
         assert_eq!(pack.missing, vec!["Gone.wav".to_string()]);
         let (done, total) = (AtomicU64::new(0), AtomicU64::new(0));
         write_zip(&zip, &flp, &pack, &done, &total).unwrap();
-        assert_eq!(names(&zip), vec!["Song.lmn", "Kick.wav", "Kick_2.wav"], "the project goes in as a .lmn file");
+        assert_eq!(names(&zip), vec!["Song.mls", "Kick.wav", "Kick_2.wav"], "the project goes in as a .lmn file");
         assert!(!d.join("out").join("Song.zip.part").exists());
         // On another computer: the original folders are gone.
         std::fs::remove_dir_all(d.join("one")).unwrap();

@@ -1,8 +1,10 @@
 # Local stem separation
 
-Right-click a Playlist audio clip and choose **Stem separation...**. Choose any combination of Vocals, Drums, Bass and Instruments, or All stems, then click Separate. At least one must be selected. First use asks Yes/No before downloading a private Python runtime, CPU PyTorch/Demucs engine and the HTDemucs four-stem model. No administrator rights or existing Python/FFmpeg installation are needed. Allow several GB of free disk space. Download and setup errors can be retried from the same menu.
+Right-click a Playlist audio clip and choose **Audio processing > Stem separation**. Choose **4 stems** or **6 stems** and select the outputs to keep. Six-stem separation adds guitar and piano. First use asks permission to download the local Python and CPU PyTorch/Demucs runtime and the chosen model. Adding the other model to an existing installation only downloads its weights.
 
-After setup, the chosen sample is separated locally into Vocals, Drums, Bass and Instruments. Nothing uploads audio. Only selected stems are written to disk and imported; one empty Playlist row per selected stem receives a result with the original clip's position, trim, stretch and channel settings. The original clip is muted, not deleted. One Undo restores the original; Redo restores the selected stems. Completed WAV files remain on disk for project reopening and redo. Use the existing zipped project export to transfer the project and its audio to another computer.
+Separation writes the selected outputs as aligned WAVs and creates Playlist clips with the original clip's timing. **When done** can mute the source clip, mute the source Playlist track, or leave both as they are. **Group Playlist tracks** puts the stems below the source in its group. **Assign to new Mixer tracks** gives each stem an unused insert, adding inserts if needed. One Undo or Redo covers the import and these edits.
+
+**Limit CPU usage** reduces the worker to two threads. **Safe mode** uses one thread, shorter inference segments, and disables the accelerated CPU backend. Your audio stays on the computer.
 
 The progress dialog shows the current download/setup/separation stage and elapsed time, with Cancel. Editing is temporarily blocked while that dialog is open; processing runs off the UI and audio threads. Cancellation never imports partial results. Other existing clips and tracks are not overwritten. Subsequent uses run locally without a setup download.
 
@@ -26,4 +28,4 @@ CPU processing is intentional for this initial version; no CUDA/AMD GPU accelera
 
 The separately ignored `fresh_download_and_real_cpu_separation` test requires explicit `LEMON_STEM_TEST_ROOT` pointing to a scratch folder. It downloads the actual engine/model, separates synthetic audio (never microphone input), verifies four finite stereo WAVs with exact source frame count/sample rate, repeats separation without reinstalling, and exercises cancellation. No live GUI/audio-device test is performed.
 
-The model still estimates all four sources internally even when only one output is requested; choosing fewer stems reduces saved files and Playlist tracks, not necessarily processing time. Existing installations reuse their engine and model without another download.
+Both models estimate all sources for their mode internally. Choosing fewer outputs reduces saved files and Playlist tracks. The optional official six-stem model is `5c90dfd2-34c22ccb.th`, verified against SHA-256 `34c22ccb381c6f9fdbf324f04e1e2fe21aaaf293f5ded163a162697ff9a02ddd`.

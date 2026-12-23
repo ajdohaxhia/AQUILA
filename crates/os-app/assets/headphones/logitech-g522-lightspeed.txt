@@ -1,0 +1,13 @@
+# Logitech G522 LIGHTSPEED. ML Studio monitoring EQ for the stock fit and default stereo tuning.
+# Independent model measurements by GadgetryTech, averaged across left and right.
+# https://gadgetrytech.squig.link/headsets/?share=Logitech_G522
+# Broad fit to the Harman over-ear 2018 target from the pinned AutoEq revision.
+# Disable any added headset EQ or surround when using this preset.
+Preamp: -7.2 dB
+Filter 1: ON PK Fc 40 Hz Gain 1.2 dB Q 0.50
+Filter 2: ON PK Fc 597 Hz Gain 1.1 dB Q 2.80
+Filter 3: ON PK Fc 1344 Hz Gain -4.2 dB Q 1.70
+Filter 4: ON PK Fc 1761 Hz Gain -0.9 dB Q 2.80
+Filter 5: ON PK Fc 3460 Hz Gain 3.1 dB Q 2.00
+Filter 6: ON PK Fc 4851 Hz Gain 5.0 dB Q 1.00
+Filter 7: ON PK Fc 6800 Hz Gain 2.0 dB Q 2.80

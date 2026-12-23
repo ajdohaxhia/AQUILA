@@ -17,6 +17,9 @@ use crate::dialog::{Field, Then};
 /// List row height and the header row's (logical px).
 pub const ROW_H: f32 = 20.0;
 pub const HEAD_H: f32 = 22.0;
+pub const PLACE_H: f32 = 22.0;
+pub(crate) const FAVORITES_VISIBILITY: &str = "visible_project-dialog-favorites";
+const FAVORITES: &str = "project_dialog_favorites";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
@@ -77,6 +80,7 @@ pub enum PlaceKind {
     Music,
     /// The folder the dialog started in, when it is none of the others.
     Start,
+    Favorite,
     Drive,
 }
 
@@ -119,6 +123,9 @@ pub struct FileDlg {
     start: Option<PathBuf>,
     pub dir: PathBuf,
     pub entries: Vec<Entry>,
+    filter_names: bool,
+    name_query: String,
+    unfiltered: Vec<Entry>,
     /// Why the folder could not be read.
     pub error: Option<String>,
     pub sel: Option<usize>,
@@ -135,6 +142,9 @@ pub struct FileDlg {
     pub reversed: bool,
     back: Vec<PathBuf>,
     pub places: Vec<Place>,
+    pub show_favorites: bool,
+    pub places_scroll: f32,
+    pub places_view: Cell<Rect>,
     /// What went wrong last (shown in the band instead of the counts).
     pub status: Option<String>,
     /// The type combo's list is open.
@@ -183,6 +193,9 @@ impl FileDlg {
             start: None,
             dir: PathBuf::new(),
             entries: Vec::new(),
+            filter_names: false,
+            name_query: String::new(),
+            unfiltered: Vec::new(),
             error: None,
             sel: None,
             list_focus: false,
@@ -195,12 +208,53 @@ impl FileDlg {
             reversed: false,
             back: Vec::new(),
             places: Vec::new(),
+            show_favorites: false,
+            places_scroll: 0.0,
+            places_view: Cell::new(Rect::new(0.0, 0.0, 0.0, 0.0)),
             status: None,
             filter_open: false,
             last_click: None,
             renaming: None,
             then,
         }
+    }
+
+    pub(crate) fn filter_names(mut self, enabled: bool) -> Self {
+        self.filter_names = enabled && self.mode == Mode::Open;
+        self
+    }
+
+    pub(crate) fn name_changed(&mut self) {
+        if !self.filter_names || self.renaming.is_some() {
+            return;
+        }
+        let name = self.name.text.trim();
+        let query = if name.contains(['/', '\\', ':']) { String::new() } else { name.to_lowercase() };
+        if query == self.name_query {
+            return;
+        }
+        if self.name_query.is_empty() {
+            self.unfiltered = std::mem::take(&mut self.entries);
+        }
+        self.name_query = query;
+        self.apply_name_filter();
+        self.sel = None;
+        self.scroll = 0.;
+        self.last_click = None;
+    }
+
+    fn apply_name_filter(&mut self) {
+        if self.name_query.is_empty() {
+            self.entries = std::mem::take(&mut self.unfiltered);
+        } else {
+            self.entries = self.unfiltered.iter().filter(|entry| {
+                entry.dir || {
+                    let name = entry.name.to_lowercase();
+                    self.name_query.split_whitespace().all(|word| name.contains(word))
+                }
+            }).cloned().collect();
+        }
+        self.sort_entries();
     }
 
     /// Adds a file type (the first one is chosen).
@@ -230,7 +284,8 @@ impl FileDlg {
         }
         let last = LAST.lock().ok().and_then(|l| l.iter().find(|(p, _)| *p == self.purpose).map(|(_, d)| d.clone())).filter(|d| d.is_dir());
         let dir = self.start.clone().or(last).or_else(home).unwrap_or_else(|| PathBuf::from(if cfg!(windows) { "C:\\" } else { "/" }));
-        self.places = places(self.start.as_deref());
+        self.show_favorites = matches!(self.purpose, "project" | "project folder") && crate::workspace_visibility::shown(FAVORITES_VISIBILITY);
+        self.refresh_places();
         self.show(dir);
         self
     }
@@ -238,6 +293,66 @@ impl FileDlg {
     /// The type chosen in the combo.
     pub fn chosen(&self) -> Option<&Filter> {
         self.filters.get(self.filter)
+    }
+
+    fn refresh_places(&mut self) {
+        let favorites = if self.show_favorites {
+            crate::prefs::text(FAVORITES)
+                .and_then(|value| serde_json::from_str::<Vec<PathBuf>>(&value).ok())
+                .unwrap_or_default()
+        } else {
+            Vec::new()
+        };
+        self.places = favorites.into_iter()
+            .filter(|p| p.is_absolute())
+            .map(|path| Place { label: folder_label(&path), path, kind: PlaceKind::Favorite })
+            .chain(places(self.start.as_deref()))
+            .collect();
+        self.scroll_places(self.places_scroll);
+    }
+
+    pub fn favorite_here(&self) -> Option<usize> {
+        self.places.iter().position(|place| place.kind == PlaceKind::Favorite && paths_match(&place.path, &self.dir))
+    }
+
+    pub fn toggle_favorite(&mut self) {
+        if self.show_favorites && self.dir.is_absolute() && self.error.is_none() {
+            self.change_favorites(self.favorite_here());
+        }
+    }
+
+    pub fn remove_favorite(&mut self, index: usize) {
+        if self.places.get(index).is_some_and(|place| place.kind == PlaceKind::Favorite) {
+            self.change_favorites(Some(index));
+        }
+    }
+
+    fn change_favorites(&mut self, remove: Option<usize>) {
+        let mut favorites: Vec<_> = self.places.iter().enumerate()
+            .filter(|(index, place)| Some(*index) != remove && place.kind == PlaceKind::Favorite)
+            .map(|(_, place)| place.path.clone())
+            .collect();
+        if remove.is_none() {
+            favorites.insert(0, self.dir.clone());
+        }
+        match serde_json::to_string(&favorites) {
+            Ok(value) => {
+                crate::prefs::set_text(FAVORITES, &value);
+                if remove.is_none() {
+                    self.places_scroll = 0.0;
+                }
+                self.refresh_places();
+            }
+            Err(_) => self.status = Some("This folder name cannot be saved as a favorite".into()),
+        }
+    }
+
+    pub fn places_height(&self) -> f32 {
+        self.places.len() as f32 * PLACE_H
+    }
+
+    pub fn scroll_places(&mut self, value: f32) {
+        self.places_scroll = value.clamp(0.0, (self.places_height() - self.places_view.get().h).max(0.0));
     }
 
     /// The answer is `p`: its folder is remembered for this purpose.
@@ -265,6 +380,10 @@ impl FileDlg {
         // just opened would otherwise stay in the box and be looked for inside itself (issue #483). The first listing
         // keeps a name the caller gave.
         if self.mode == Mode::Folder && !self.dir.as_os_str().is_empty() {
+            self.name.set("");
+        }
+        if !self.name_query.is_empty() {
+            self.name_query.clear();
             self.name.set("");
         }
         self.dir = dir;
@@ -310,6 +429,7 @@ impl FileDlg {
     }
 
     fn list(&mut self) {
+        self.unfiltered.clear();
         self.entries.clear();
         self.error = None;
         self.sel = None;
@@ -334,7 +454,12 @@ impl FileDlg {
                 }
             }
         }
-        self.sort_entries();
+        if self.name_query.is_empty() {
+            self.sort_entries();
+        } else {
+            self.unfiltered = std::mem::take(&mut self.entries);
+            self.apply_name_filter();
+        }
     }
 
     /// Sorts by `by`; the same column again reverses the order. Folders stay first.
@@ -519,6 +644,20 @@ impl FileDlg {
             Mode::Open => {
                 if p.is_file() {
                     Outcome::Done(p)
+                } else if !self.name_query.is_empty() && typed.to_lowercase() == self.name_query {
+                    let mut matches = self.entries.iter().filter(|entry| !entry.dir);
+                    if let Some(entry) = matches.next() {
+                        if matches.next().is_none() {
+                            let path = self.dir.join(&entry.name);
+                            if path.is_file() {
+                                return Outcome::Done(path);
+                            }
+                        }
+                        self.status = Some("Choose a matching filename from the list.".into());
+                    } else {
+                        self.status = Some(format!("{typed} was not found"));
+                    }
+                    Outcome::Stay
                 } else {
                     self.status = Some(format!("{typed} was not found"));
                     Outcome::Stay
@@ -528,7 +667,11 @@ impl FileDlg {
                 // A name without the chosen type's extension gets it.
                 if let Some(f) = self.chosen().filter(|f| !f.exts.is_empty()) {
                     let fits = p.extension().is_some_and(|e| f.exts.iter().any(|x| e.eq_ignore_ascii_case(x)));
-                    if !fits {
+                    if !fits && f.exts[0] == crate::project_files::NATIVE_EXTENSION
+                        && crate::project_files::is_project_path(&p)
+                    {
+                        p.set_extension(crate::project_files::NATIVE_EXTENSION);
+                    } else if !fits {
                         let n = p.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
                         p.set_file_name(format!("{n}.{}", f.exts[0]));
                     }
@@ -591,7 +734,10 @@ impl FileDlg {
 
     /// The place that holds the folder shown (the deepest one).
     pub fn place_now(&self) -> Option<usize> {
-        self.places.iter().enumerate().filter(|(_, p)| self.dir.starts_with(&p.path)).max_by_key(|(_, p)| p.path.components().count()).map(|(i, _)| i)
+        self.places.iter().enumerate()
+            .filter(|(_, p)| self.dir.starts_with(&p.path) || paths_match(&self.dir, &p.path))
+            .max_by_key(|(_, p)| (p.path.components().count(), p.kind == PlaceKind::Favorite))
+            .map(|(i, _)| i)
     }
 }
 
@@ -664,6 +810,15 @@ pub fn home() -> Option<PathBuf> {
 }
 
 /// The places column: the user's folders, the start folder, the drives / mounted volumes.
+fn folder_label(path: &Path) -> String {
+    path.file_name().map_or_else(|| path.display().to_string(), |name| name.to_string_lossy().into_owned())
+}
+
+fn paths_match(a: &Path, b: &Path) -> bool {
+    // Explorer can return a drive or folder with different casing from the typed path.
+    a == b || cfg!(windows) && a.to_str().zip(b.to_str()).is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
+}
+
 fn places(start: Option<&Path>) -> Vec<Place> {
     let mut v = Vec::new();
     let home = home();
@@ -676,8 +831,7 @@ fn places(start: Option<&Path>) -> Vec<Place> {
         }
     }
     if let Some(s) = start.filter(|s| !v.iter().any(|p| p.path == *s)) {
-        let label = s.file_name().map_or_else(|| s.display().to_string(), |n| n.to_string_lossy().into_owned());
-        v.push(Place { label, path: s.to_path_buf(), kind: PlaceKind::Start });
+        v.push(Place { label: folder_label(s), path: s.to_path_buf(), kind: PlaceKind::Start });
     }
     for (label, path) in drives() {
         v.push(Place { label, path, kind: PlaceKind::Drive });
@@ -745,7 +899,7 @@ fn user_dirs(home: Option<&Path>) -> Vec<(PlaceKind, &'static str, PathBuf)> {
 /// Windows: every drive letter in use.
 #[cfg(windows)]
 fn drives() -> Vec<(String, PathBuf)> {
-    (b'A'..=b'Z').map(|c| PathBuf::from(format!("{}:\\", c as char))).filter(|p| p.is_dir()).map(|p| (p.display().to_string(), p)).collect()
+    os_paths::windows_drive_roots().map(|p| (p.display().to_string(), p)).collect()
 }
 
 /// Linux: the file system and what is mounted under /media/<user>, /run/media/<user> and /mnt.

@@ -6,7 +6,7 @@
 //! `<target>/bundled/AQUILA.app`: the program, its icon and an `Info.plist` that lets the Finder open `.flp`
 //! projects with it and says why it uses the microphone (without that, macOS does not let an app hear its audio
 //! inputs: the mixer tracks' inputs and audio recording). `tools/logo/macos-icon.sh` generates
-//! `assets/lemonstudio.icns` from the AQUILA emblem. `Assets.car` stays in the signed bundle layout so existing
+//! `assets/ml-studio.icns` from the AQUILA emblem. `Assets.car` stays in the signed bundle layout so existing
 //! updaters accept it. The bundle is signed ad hoc, as Apple silicon requires of any program it runs. `--install`
 //! copies it to `~/Applications`.
 //!
@@ -14,11 +14,12 @@
 //! version), which the bundle's version follows; otherwise it is the workspace's. With `LEMON_CHANNEL` set to `nightly`
 //! it is an app of its own beside the stable one.
 //!
-//! The macOS counterpart of Linux's desktop entry (`crates/os-app/assets/lemonstudio.desktop`).
+//! The macOS counterpart of Linux's desktop entry (`crates/os-app/assets/ml-studio.desktop`).
 
 use std::path::PathBuf;
 use std::process::Command;
 
+<<<<<<< HEAD
 const EXE: &str = "lemonstudio";
 
 /// What the bundle is called, and which icon it has.
@@ -36,6 +37,15 @@ fn identity(channel: Option<&str>) -> Identity {
         Identity { name: "AQUILA", identifier: "io.github.itsalphaneon.lemonstudio", icon: "lemonstudio" }
     }
 }
+||||||| 1e1823b5
+const NAME: &str = "ML Studio";
+const EXE: &str = "lemonstudio";
+const IDENTIFIER: &str = "io.github.itsalphaneon.lemonstudio";
+=======
+const NAME: &str = "ML Studio";
+const EXE: &str = "ml-studio";
+const IDENTIFIER: &str = "de.michaellane.mlstudio";
+>>>>>>> ml-new
 
 fn main() {
     if !cfg!(target_os = "macos") {
@@ -48,16 +58,18 @@ fn main() {
     let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| root.join("target"));
     let target = if target.is_relative() { root.join(target) } else { target };
     let app_target = std::env::var("LEMON_APP_TARGET").ok();
-    let target_args: Vec<&str> = app_target.as_deref().map(|t|vec!["--target",t]).unwrap_or_default();
-    let ok = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
-        .args(["build", "--locked", "--release", "--bin", EXE, "-p", "lemonstudio"])
-        .args(&target_args)
-        .current_dir(&root)
-        .env("CARGO_TARGET_DIR", &target)
-        .status()
-        .expect("cargo")
-        .success();
-    assert!(ok, "build of the AQUILA executable failed");
+    if !std::env::args().any(|arg| arg == "--prebuilt") {
+        let target_args: Vec<&str> = app_target.as_deref().map(|t|vec!["--target",t]).unwrap_or_default();
+        let ok = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
+            .args(["build", "--locked", "--release", "--bin", EXE, "-p", "lemonstudio"])
+            .args(&target_args)
+            .current_dir(&root)
+            .env("CARGO_TARGET_DIR", &target)
+            .status()
+            .expect("cargo")
+            .success();
+        assert!(ok, "build of the AQUILA executable failed");
+    }
 
     let app = target.join("bundled").join(format!("{}.app", id.name));
     if app.exists() {
@@ -93,6 +105,7 @@ fn run(cmd: &mut Command, what: &str) {
     assert!(cmd.status().unwrap_or_else(|e| panic!("{what}: {e}")).success(), "{what} failed");
 }
 
+<<<<<<< HEAD
 /// The bundle's (short version, build version): `CFBundleShortVersionString` takes three numbers at most, so a
 /// nightly's `2026.11.7.1` is `2026.11.7` there and whole as `CFBundleVersion`.
 fn versions() -> (String, String) {
@@ -104,6 +117,13 @@ fn versions() -> (String, String) {
 fn info_plist(id: &Identity) -> String {
     let (short, version) = versions();
     let Identity { name, identifier, .. } = id;
+||||||| 1e1823b5
+fn info_plist() -> String {
+    let version = env!("CARGO_PKG_VERSION");
+=======
+fn info_plist() -> String {
+    let version = include_str!("../../../packaging/product-version.txt").trim();
+>>>>>>> ml-new
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -146,6 +166,7 @@ fn info_plist(id: &Identity) -> String {
 			<string>Alternate</string>
 			<key>CFBundleTypeExtensions</key>
 			<array>
+				<string>mls</string>
 				<string>lmn</string>
 				<string>flp</string>
 			</array>

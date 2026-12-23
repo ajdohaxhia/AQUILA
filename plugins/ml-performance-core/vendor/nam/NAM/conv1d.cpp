@@ -1,5 +1,48 @@
 #include "ml_weight_guard.h" // ML bounded model loading
 #include "conv1d.h"
+#include "ml_capture_simd.h"
+
+#ifdef ML_NAM_AVX2_CONV
+#ifdef _MSC_VER
+#include <intrin.h>
+#else
+#include <cpuid.h>
+#endif
+
+static bool ml_supports_avx2_fma()
+{
+#ifdef _MSC_VER
+  int info[4];
+  __cpuid(info, 0);
+  if (info[0] < 7)
+    return false;
+  __cpuid(info, 1);
+  constexpr int required = (1 << 12) | (1 << 27) | (1 << 28); // FMA, OSXSAVE, AVX
+  if ((info[2] & required) != required || (_xgetbv(0) & 6) != 6)
+    return false;
+  __cpuidex(info, 7, 0);
+  return (info[1] & (1 << 5)) != 0;
+#else
+  unsigned int eax, ebx, ecx, edx;
+  if (__get_cpuid_max(0, nullptr) < 7)
+    return false;
+  __cpuid(1, eax, ebx, ecx, edx);
+  constexpr unsigned int required = (1u << 12) | (1u << 27) | (1u << 28); // FMA, OSXSAVE, AVX
+  if ((ecx & required) != required)
+    return false;
+  // Check that the OS saves XMM and YMM state. Apple Clang's CPU builtin needs
+  // a runtime symbol that older macOS deployment targets do not provide.
+  unsigned int xcr0_low, xcr0_high;
+  __asm__ volatile ("xgetbv" : "=a"(xcr0_low), "=d"(xcr0_high) : "c"(0));
+  if ((xcr0_low & 6u) != 6u)
+    return false;
+  __cpuid_count(7, 0, eax, ebx, ecx, edx);
+  return (ebx & (1u << 5)) != 0;
+#endif
+}
+
+const bool nam::ml_capture_simd::available = ml_supports_avx2_fma();
+#endif
 #include "compiler.h"
 #include <cassert>
 #include <cstring>
@@ -270,6 +313,19 @@ void Conv1D::Process(const Eigen::MatrixXf& input, const int num_frames)
     }
 #endif
   }
+#ifdef ML_NAM_AVX2_CONV
+  else if (const int channels = static_cast<int>(get_out_channels());
+           nam::ml_capture_simd::available && (channels == 8 || channels == 16)
+             && channels == get_in_channels() && _weight.size() == 3)
+  {
+    const auto oldest = _input_buffer.Read(num_frames, 2 * _dilation);
+    const auto middle = _input_buffer.Read(num_frames, _dilation);
+    const auto newest = _input_buffer.Read(num_frames, 0);
+    const float* inputs[] = {oldest.data(), middle.data(), newest.data()};
+    const float* weights[] = {_weight[0].data(), _weight[1].data(), _weight[2].data()};
+    ml_nam_conv3_avx2(inputs, weights, _output.data(), num_frames, channels);
+  }
+#endif
   else
   {
 #ifdef NAM_USE_INLINE_GEMM

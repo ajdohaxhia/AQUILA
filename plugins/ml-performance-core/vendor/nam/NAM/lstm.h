@@ -40,6 +40,12 @@ public:
 // ML addition: cache/restore settled recurrent state without allocating in reset.
   void MLCache() { _ml_xh=_xh;_ml_c=_c; }
   void MLRestore() { _xh=_ml_xh;_c=_ml_c; }
+  void MLCopyPreparedHistory(const LSTMCell& source)
+  {
+    _ml_xh = source._ml_xh;
+    _ml_c = source._ml_c;
+    MLRestore();
+  }
 private:
   Eigen::VectorXf _ml_xh,_ml_c;
   // Parameters

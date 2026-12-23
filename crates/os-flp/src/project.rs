@@ -61,6 +61,7 @@ mod id {
     pub const CH_COLOR_FLAG: u8 = 41;
     pub const CH_LEVELS: u8 = 219;
     pub const CH_TARGET: u8 = 104;
+    pub const LEGACY_CH_TARGET: u8 = 22;
     pub const CH_LAYER_CHILD: u8 = 94;
     pub const CH_ENVELOPE: u8 = 218;
     pub const PLUGIN_NAME: u8 = 201;
@@ -68,6 +69,7 @@ mod id {
     pub const PLUGIN_STATE: u8 = 213;
     pub const PLUGIN_ICON: u8 = 155;
     pub const DISPLAY_NAME: u8 = 203;
+    pub const LEGACY_CH_NAME: u8 = 192;
     pub const COLOR: u8 = 128;
     pub const SAMPLE_PATH: u8 = 196;
     /// Channel rack state (spec: flp/events/channels.md): zipped row, lock, filter group.
@@ -198,12 +200,25 @@ mod id {
 }
 
 const NOTE_LEN: usize = 24;
+<<<<<<< HEAD
 /// Clip record lengths: 88 bytes in files of FL 26, 80 bytes in files of FL 24.2 to 25, 60 bytes in files of FL 21
 /// to 24.1 (20.99 betas included), 32 bytes up to FL 20 (spec: flp/layouts.md, "Playlist clip records").
+||||||| 1e1823b5
+/// Clip record lengths: 88 bytes in files of FL 26, 80 bytes in files of FL 24.2 to 25 (spec: flp/layouts.md,
+/// "Playlist clip records").
+=======
+/// Clip record lengths observed in factory projects, from FL 10.9 through FL 26's current layout.
+>>>>>>> ml-new
 const CLIP_LEN: usize = 88;
 const CLIP_LEN_25: usize = 80;
+<<<<<<< HEAD
 const CLIP_LEN_21: usize = 60;
 const CLIP_LEN_20: usize = 32;
+||||||| 1e1823b5
+=======
+const CLIP_LEN_21: usize = 60;
+const CLIP_LEN_LEGACY: usize = 32;
+>>>>>>> ml-new
 const MIXER_REC_LEN: usize = 12;
 const NOTE_FLAGS_DEFAULT: u16 = 0x4000;
 const PATTERN_COLOR_DEFAULT: u32 = 0x002D_2C29;
@@ -217,9 +232,18 @@ pub enum ProjectError {
     NoHeader,
     #[error("{0}")]
     Structure(String),
+<<<<<<< HEAD
     /// A stream in an older generation's layout (channel blocks without event 51) that [`upgrade`] has not converted,
     /// or could not (spec: flp/layouts.md).
     #[error("project in an older file layout (saved by {0}) that could not be converted")]
+||||||| 1e1823b5
+    /// Files saved before FL 24.2 use a channel layout that isn't specified yet
+    /// (specs REQUESTS.md #4).
+    #[error("legacy project layout (saved by {0}) is not supported yet")]
+=======
+    /// An unrecognized older layout, or a request to edit a legacy source file in place.
+    #[error("unsupported project layout (saved by {0})")]
+>>>>>>> ml-new
     LegacyLayout(String),
     #[error("model does not match the file layout: {0}")]
     Mismatch(String),
@@ -394,6 +418,7 @@ struct MixerLoc {
 
 #[derive(Debug, Default)]
 struct Layout {
+    legacy: bool,
     enc: Option<TextEnc>,
     version: Option<usize>,
     tempo: Option<usize>,
@@ -495,6 +520,10 @@ enum Region {
 }
 
 fn scan(events: &[Event]) -> Result<Layout, ProjectError> {
+    scan_layout(events, false)
+}
+
+fn scan_layout(events: &[Event], import: bool) -> Result<Layout, ProjectError> {
     let mut l = Layout::default();
     let mut region = Region::Prelude;
     let mut i = 0;
@@ -503,6 +532,7 @@ fn scan(events: &[Event]) -> Result<Layout, ProjectError> {
         match (region, e.id) {
             (Region::Prelude | Region::Channels, id::CH_START) => {
                 region = Region::Channels;
+<<<<<<< HEAD
                 // spec: flp/events/channels.md "Version scope": blocks end with 51 only in
                 // files saved by FL 24.2+; a block reaching the next 64 without one is in an older layout,
                 // which [`upgrade`] converts first (spec: flp/layouts.md).
@@ -517,8 +547,40 @@ fn scan(events: &[Event]) -> Result<Layout, ProjectError> {
                             .unwrap_or_default();
                         ProjectError::LegacyLayout(version)
                     })?;
+||||||| 1e1823b5
+                // spec: flp/events/channels.md "Version scope": blocks end with 51 only in
+                // files saved by FL 24.2+; a block reaching the next 64 without one is legacy.
+                let end = (i + 1..events.len())
+                    .take_while(|&k| events[k].id != id::CH_START && events[k].id != id::ARR_START)
+                    .find(|&k| events[k].id == id::CH_END)
+                    .ok_or_else(|| {
+                        let version = l
+                            .version
+                            .and_then(|v| events[v].data())
+                            .map(|d| decode_text(d, TextEnc::Ansi))
+                            .unwrap_or_default();
+                        ProjectError::LegacyLayout(version)
+                    })?;
+=======
+                let end = (i + 1..events.len()).find(|&k| matches!(events[k].id,
+                    id::CH_END | id::CH_START | id::PAT_START | id::ARR_START | id::ARR_CLIPS | id::PL_TRACK))
+                    .unwrap_or(events.len());
+                let terminated = events.get(end).is_some_and(|e| e.id == id::CH_END);
+                if !terminated && !l.legacy {
+                    let version = version_text(events, l.version);
+                    let mut parts = version.split('.').map(|s| s.parse::<u32>().ok());
+                    let version_pair = parts.next().flatten().zip(parts.next().flatten());
+                    if !import || !version_pair.is_some_and(|v| ((10, 9)..=(24, 2)).contains(&v)) {
+                        return Err(ProjectError::LegacyLayout(version));
+                    }
+                    l.legacy = true;
+                }
+                if !terminated && (end == events.len() || !events[i + 1..end].iter().any(|e| e.id == id::CH_TYPE)) {
+                    return Err(ProjectError::Structure("Incomplete legacy channel block".into()));
+                }
+>>>>>>> ml-new
                 l.channels.push(scan_channel(events, i, end));
-                i = end + 1;
+                i = end + usize::from(terminated);
                 continue;
             }
             (Region::Prelude | Region::Channels, id::PAT_START) => {
@@ -560,7 +622,7 @@ fn scan(events: &[Event]) -> Result<Layout, ProjectError> {
                             id::LOOP_OFF | id::LOOP_TYPE => loc.loop_mode.push(k),
                             id::PAT_LENGTH => loc.length = Some(k),
                             id::MARKER_NAME => in_marker = false,
-                            id::PAT_START | id::CH_START | id::ARR_START => break,
+                            id::PAT_START | id::CH_START | id::ARR_START | id::ARR_CLIPS | id::PL_TRACK => break,
                             _ => {}
                         }
                         k += 1;
@@ -571,6 +633,11 @@ fn scan(events: &[Event]) -> Result<Layout, ProjectError> {
                 }
                 i = k;
                 continue;
+            }
+            // An empty Channel Rack goes straight from the prelude into the Playlist.
+            (Region::Prelude | Region::Channels | Region::Arrangements, id::ARR_START) => {
+                region = Region::Arrangements;
+                l.arrangements.push(ArrangementLoc { start: i, ..ArrangementLoc::default() });
             }
             (Region::Prelude, _) => match e.id {
                 id::AUTO_LINK if e.data().is_some_and(|d| d.len() >= 20 && d[0] == 0 && d[1] == 0) => l.links.push(i),
@@ -611,9 +678,11 @@ fn scan(events: &[Event]) -> Result<Layout, ProjectError> {
                 id::INIT_CONTROLS if l.init_controls.is_none() => l.init_controls = Some(i),
                 _ => {}
             },
-            (Region::Channels | Region::Arrangements, id::ARR_START) => {
+            // Before arrangements were numbered, the project stored a single Playlist directly after the rack.
+            (Region::Channels, id::ARR_CLIPS | id::PL_TRACK) if l.legacy => {
                 region = Region::Arrangements;
                 l.arrangements.push(ArrangementLoc { start: i, ..ArrangementLoc::default() });
+                continue;
             }
             (Region::Arrangements, id::ARR_NAME) => {
                 if let Some(a) = l.arrangements.last_mut().filter(|a| a.name.is_none() && a.clips.is_none()) {
@@ -652,7 +721,22 @@ fn scan(events: &[Event]) -> Result<Layout, ProjectError> {
                 }
             }
             // A mixer track header starts with 149 (if colored) or 42.
-            (Region::Arrangements | Region::Mixer, id::MX_COLOR | id::MX_COLOR_FLAG) => {
+            (Region::Arrangements | Region::Mixer, id::MX_FLAGS) if l.legacy => {
+                region = Region::Mixer;
+                let mut mixer = MixerLoc { flags: Some(i), ..MixerLoc::default() };
+                for k in (0..i).rev() {
+                    match events[k].id {
+                        id::MX_COLOR => mixer.color = Some(k),
+                        id::MX_COLOR_FLAG => mixer.color_flag = Some(k),
+                        id::MX_ICON => mixer.icon = Some(k),
+                        id::MX_NAME => mixer.name = Some(k),
+                        27 => {} // Older inserts have a byte flag immediately before the mixer record.
+                        _ => break,
+                    }
+                }
+                l.mixer.push(mixer);
+            }
+            (Region::Arrangements | Region::Mixer, id::MX_COLOR | id::MX_COLOR_FLAG) if !l.legacy => {
                 region = Region::Mixer;
                 let start_new = match l.mixer.last() {
                     None => true,
@@ -669,12 +753,12 @@ fn scan(events: &[Event]) -> Result<Layout, ProjectError> {
                 }
             }
             // The icon belongs to the header, before the track's flags (spec: flp/events/mixer.md "Track blocks").
-            (Region::Mixer, id::MX_ICON) => {
+            (Region::Mixer, id::MX_ICON) if !l.legacy => {
                 if let Some(m) = l.mixer.last_mut().filter(|m| m.flags.is_none()) {
                     m.icon = Some(i);
                 }
             }
-            (Region::Mixer, id::MX_NAME) => {
+            (Region::Mixer, id::MX_NAME) if !l.legacy => {
                 if let Some(m) = l.mixer.last_mut() {
                     m.name = Some(i);
                 }
@@ -736,6 +820,10 @@ fn scan_channel(events: &[Event], start: usize, end: usize) -> ChannelLoc {
     c
 }
 
+fn version_text(events: &[Event], version: Option<usize>) -> String {
+    version.and_then(|i| events[i].data()).map(|d| decode_text(d, TextEnc::Ansi)).unwrap_or_default()
+}
+
 /// The major version of the program that saved the file (26 when the file does not say).
 fn major_version(events: &[Event], version: Option<usize>) -> u32 {
     version
@@ -762,7 +850,7 @@ fn text_enc(events: &[Event], version: Option<usize>) -> TextEnc {
 /// The record length a clip list fits: a whole number of records, each with `00 50` at byte 4, trying 88, 80, 60
 /// and 32 bytes (spec: flp/layouts.md, "How to tell the generation").
 fn list_clip_len(data: &[u8]) -> Option<usize> {
-    [CLIP_LEN, CLIP_LEN_25, CLIP_LEN_21, CLIP_LEN_20]
+    [CLIP_LEN, CLIP_LEN_25, CLIP_LEN_21, CLIP_LEN_20, CLIP_LEN_21, CLIP_LEN_LEGACY]
         .into_iter()
         .find(|&n| !data.is_empty() && data.len() % n == 0 && data.chunks_exact(n).all(|r| r[4..6] == [0x00, 0x50]))
 }
@@ -782,6 +870,11 @@ fn clip_len(events: &[Event], version: Option<usize>) -> usize {
 
 /// Reads the typed project from a parsed file.
 pub fn load(file: &FlpFile) -> Result<Project, ProjectError> {
+    load_for_open(file).map(|(project, _)| project)
+}
+
+/// Reads the project and reports whether a new native file must be built when the imported copy is saved.
+pub fn load_for_open(file: &FlpFile) -> Result<(Project, bool), ProjectError> {
     let events = events_of(file)?;
     // A file of an older generation is read as its conversion to the current layout (spec: flp/layouts.md); [`apply`]
     // needs the converted file itself ([`upgrade`]).
@@ -791,7 +884,7 @@ pub fn load(file: &FlpFile) -> Result<Project, ProjectError> {
         return load(&current);
     }
     let header = file.header().ok_or(ProjectError::NoHeader)?;
-    let mut l = scan(events)?;
+    let mut l = scan_layout(events, true)?;
     let enc = text_enc(events, l.version);
     l.enc = Some(enc);
     let clen = clip_len(events, l.version);
@@ -801,11 +894,7 @@ pub fn load(file: &FlpFile) -> Result<Project, ProjectError> {
     let init_controls = decode_init_controls(l.init_controls.and_then(|i| events[i].data()).unwrap_or(&[]));
 
     let mut p = Project {
-        saved_by: l
-            .version
-            .and_then(|i| events[i].data())
-            .map(|d| decode_text(d, TextEnc::Ansi))
-            .unwrap_or_default(),
+        saved_by: version_text(events, l.version),
         ppq: header.ppq().unwrap_or(96),
         // The stored tempo. The initial values' tempo record is not read into it: the app sets the initial values on
         // opening in song mode, as FL does (spec: flp/engine-events.md "Event 216").
@@ -834,6 +923,7 @@ pub fn load(file: &FlpFile) -> Result<Project, ProjectError> {
         main_volume: main_volume(l.mixer_params.and_then(|i| events[i].data()).unwrap_or(&[])),
         playlist_view: l.playlist_view.and_then(|i| events[i].data()).and_then(PlaylistView::from_bytes),
         scale_highlight: l.scale_highlight.and_then(|i| events[i].data()).and_then(os_model::ScaleHighlight::from_bytes),
+        playlist_loop: read_playlist_loop(file),
         work_time: l.work_time.and_then(|i| events[i].data()).and_then(work_time_from),
         show_info: l.show_info.map(|i| int(&events[i]) != 0),
         // Events 167 and 202 (spec: ui/data-folder.md §2); 202 is read as it is, empty or not.
@@ -855,7 +945,7 @@ pub fn load(file: &FlpFile) -> Result<Project, ProjectError> {
     };
 
     for (pos, loc) in l.channels.iter().enumerate() {
-        let mut ch = load_channel(events, loc, enc);
+        let mut ch = load_channel(events, loc, enc, l.legacy);
         ch.rack.origin = Some(pos as u16);
         if let Some(d) = loc.auto.and_then(|i| events[i].data()) {
             if let Some(a) = decode_automation(ch.index, d) {
@@ -886,6 +976,7 @@ pub fn load(file: &FlpFile) -> Result<Project, ProjectError> {
             controls: loc.controls.and_then(|i| events[i].data()).map(decode_controls).unwrap_or_default(),
             length,
             markers,
+            midi_warp: Vec::new(),
             loops: loc
                 .loops
                 .chunks_exact(2)
@@ -899,46 +990,81 @@ pub fn load(file: &FlpFile) -> Result<Project, ProjectError> {
                 .then(|| loc.loop_mode.iter().find(|&&i| events[i].id == id::LOOP_TYPE).map_or(LOOP_TYPE_STEP, |&i| int(&events[i]))),
         });
     }
-    let mut a_index = 0;
-    for (n, e) in events.iter().enumerate() {
-        if e.id == id::ARR_START {
-            let mut arr = Arrangement { number: int(e) as u16, ..Default::default() };
-            // Name and clips follow the start event, before the first track record.
-            for f in &events[n + 1..] {
-                match f.id {
-                    id::ARR_NAME => arr.name = f.data().map(|d| decode_text(d, enc)),
-                    id::ARR_CLIPS => arr.clips = f.data().map(|d| decode_clips(d, clen)).unwrap_or_default(),
-                    id::PL_TRACK | id::ARR_START => break,
-                    _ => {}
-                }
-            }
-            if let Some(loc) = l.arrangements.get(a_index) {
-                arr.tracks = loc.tracks.iter().map(|t| load_pl_track(events, t, enc)).collect();
-                arr.markers = decode_markers(events, &loc.markers, enc);
-            }
-            a_index += 1;
-            p.arrangements.push(arr);
+    for loc in &l.arrangements {
+        let start = &events[loc.start];
+        let explicit = start.id == id::ARR_START;
+        let data = loc.clips.and_then(|i| events[i].data()).unwrap_or_default();
+        let width = list_clip_len(data);
+        if l.legacy && !data.is_empty() && width.is_none() {
+            return Err(ProjectError::Structure("Unrecognized legacy Playlist clip records".into()));
         }
+        let mut clips = decode_clips(data, width.unwrap_or(clen));
+        if !explicit {
+            // FL 10–12.5 stored a reverse lane index on a 199-row scale.
+            clips.iter_mut().for_each(|clip| clip.track = clip.track.saturating_sub(301));
+        }
+        if width == Some(CLIP_LEN_LEGACY) {
+            for (index, clip) in clips.iter_mut().enumerate() {
+                clip.set_id(index as u32 + 1);
+            }
+        }
+        p.arrangements.push(Arrangement {
+            number: if explicit { int(start) as u16 } else { 0 },
+            name: text(loc.name),
+            clips,
+            tracks: loc.tracks.iter().map(|t| load_pl_track(events, t, enc, l.legacy)).collect(),
+            markers: decode_markers(events, &loc.markers, enc),
+            ..Default::default()
+        });
     }
     p.mixer = load_mixer(events, &l, enc);
     read_strip_chunk(file, &mut p);
+    read_tame_modes(file, &mut p);
     read_parametric_chunk(file, &mut p);
     read_pitch_controls(file,&mut p);
+    read_output_routing(file,&mut p);
     read_peak_links(file,&mut p);
     read_channel_layouts(file,&mut p);
+    read_channel_icons(file,&mut p);
+    read_piano_part_colors(file, &mut p);
+    read_midi_warp(file, &mut p);
+    read_mixer_icons(file,&mut p);
+    read_mixer_docks(file, &mut p);
+    if let Some(Chunk { body: ChunkBody::Raw(data), .. }) = file.chunks.iter().rev().find(|c| c.tag == Tag(*b"MLTD"))
+        && data.first() == Some(&1) {
+        for entry in data[1..].chunks_exact(4) {
+            let id = u16::from_le_bytes([entry[0], entry[1]]);
+            if let Some(ch) = p.channels.iter_mut().find(|c| c.index == id) {
+                ch.misc.playback_delay_ms = i16::from_le_bytes([entry[2], entry[3]]).clamp(-1000, 1000);
+            }
+        }
+    }
     read_strip_bypass(file,&mut p);
     read_mixer_locks(file, &mut p);
+    read_instrument_inserts(file, &mut p);
+    read_mixer_separator_names(file, &mut p);
     read_track_folders(file,&mut p);read_track_heights(file,&mut p);
     read_comp_groups(file, &mut p);
     read_attached_lanes(file, &mut p);
     read_attached_order(file, &mut p);
+    read_playlist_sizes(file, &mut p);
     read_frozen_tracks(file, &mut p);
     read_extra_fx(file, &mut p);
+    read_plugin_modulation(file,&mut p);
+    read_plugin_midi_ports(file, &mut p);
+    read_midi_out_cc_maps(file, &mut p);
     read_audio_warps(file,&mut p);
+    read_sampler_formants(file, &mut p);
     read_vocals(file,&mut p);
     read_audio_edits(file,&mut p);
     read_rack_strips(file,&mut p);
     read_hardware_outputs(file, &mut p);
+    read_input_delays(file, &mut p);
+    read_analog_console(file, &mut p);
+    read_console_captures(file, &mut p);
+    read_input_formats(file, &mut p);
+    read_standard_preamps(file, &mut p);
+    read_console_desk(file, &mut p);
     read_instrument_lanes(file,&mut p);
     read_pattern_speeds(file,&mut p);
     read_marker_colors(file,&mut p);
@@ -954,11 +1080,11 @@ pub fn load(file: &FlpFile) -> Result<Project, ProjectError> {
     for c in &mut p.channels {
         c.rack.group = c.rack.group.filter(|&g| (g as usize) < n && g != unsorted);
     }
-    Ok(p)
+    Ok((p, l.legacy))
 }
 
-fn load_channel(events: &[Event], loc: &ChannelLoc, enc: TextEnc) -> Channel {
-    let block = &events[loc.start..=loc.end];
+fn load_channel(events: &[Event], loc: &ChannelLoc, enc: TextEnc, legacy: bool) -> Channel {
+    let block = &events[loc.start..loc.end];
     let find = |id: u8| block.iter().find(|e| e.id == id);
     let kind = match find(id::CH_TYPE).map(int) {
         Some(0) => ChannelKind::Sampler,
@@ -971,23 +1097,28 @@ fn load_channel(events: &[Event], loc: &ChannelLoc, enc: TextEnc) -> Channel {
     };
     let levels = loc.levels.and_then(|i| events[i].data()).unwrap_or(&[]);
     let i32_at = |o: usize| levels.get(o..o + 4).map(|b| i32::from_le_bytes(b.try_into().unwrap()));
-    let custom = loc.color_flag.is_some_and(|i| int(&events[i]) != 0);
-    Channel {
+    let custom = loc.color_flag.map_or(legacy, |i| int(&events[i]) != 0);
+    let name = loc.name.map(|i| &events[i]).or_else(|| if legacy { find(id::LEGACY_CH_NAME) } else { None });
+    let mixer_track = loc.target.map(|i| int(&events[i]) as u16)
+        .or_else(|| if legacy { find(id::LEGACY_CH_TARGET).map(int).filter(|&v| v < 128).map(|v| v as u16) } else { None })
+        .unwrap_or(0);
+    let mut channel = Channel {
         id: os_model::Id::NONE,
         index: int(&block[0]) as u16,
         kind,
-        name: loc.name.and_then(|i| events[i].data()).map(|d| decode_text(d, enc)),
+        name: name.and_then(Event::data).map(|d| decode_text(d, enc)),
         plugin: find(id::PLUGIN_NAME)
             .and_then(Event::data)
             .map(|d| decode_text(d, enc))
             .filter(|s| !s.is_empty()),
         plugin_state: loc.state.and_then(|i| events[i].data()).map(<[u8]>::to_vec),
+        midi_out_cc_map: None,
         color: loc.color.filter(|_| custom).map(|i| rgb_from_bgr(int(&events[i]))),
         enabled: loc.enabled.is_none_or(|i| int(&events[i]) != 0),
         pan: i32_at(0).map_or(0.0, |v| f64::from(v) / 6400.0 - 1.0),
         volume: i32_at(4).map_or(0.78125, |v| f64::from(v) / 12800.0),
         pitch_cents: i32_at(8).unwrap_or(0),
-        mixer_track: loc.target.map_or(0, |i| int(&events[i]) as u16),
+        mixer_track,
         sample_path: find(id::SAMPLE_PATH).and_then(Event::data).map(|d| decode_text(d, enc)),
         layer_children: block
             .iter()
@@ -996,6 +1127,8 @@ fn load_channel(events: &[Event], loc: &ChannelLoc, enc: TextEnc) -> Channel {
             .collect(),
         envelopes: decode_envelopes(block),
         rack: ChannelRack {
+            icon: None,
+            piano_part_color: None,
             origin: None,
             locked: loc.locked.is_some_and(|i| int(&events[i]) != 0),
             zipped: loc.zipped.is_some_and(|i| int(&events[i]) != 0),
@@ -1006,7 +1139,9 @@ fn load_channel(events: &[Event], loc: &ChannelLoc, enc: TextEnc) -> Channel {
         misc: load_misc(block),
         sound: load_sound(block, &i32_at),
         lemon_icon: None,
-    }
+    };
+    crate::wrapper::set_generator_level(&mut channel);
+    channel
 }
 
 /// The Misc tab values the file stores outside the plugin state: level adjustments (event 229: pan offset,
@@ -1584,6 +1719,10 @@ fn decode_clip(r: &[u8]) -> Clip {
         source,
         muted: r[19] & CLIP_MUTED != 0,
         window,
+        gain_regions: Vec::new(),
+        pitch_offset_cents: 0,
+        position_locked: false,
+        compound: None,
         raw,
         props: Default::default(),
     }
@@ -1874,9 +2013,12 @@ fn link_event(channel: u16, target: u32) -> Event {
     Event::new(id::AUTO_LINK, Value::var(d))
 }
 
-fn load_pl_track(events: &[Event], t: &PlTrackLoc, enc: TextEnc) -> PlaylistTrack {
+fn load_pl_track(events: &[Event], t: &PlTrackLoc, enc: TextEnc, legacy: bool) -> PlaylistTrack {
     let r = events[t.record].data().unwrap_or(&[]);
-    let custom = t.color_flag.is_some_and(|i| int(&events[i]) != 0);
+    let custom = t.color_flag.map_or(
+        legacy && r.get(4..7).is_some_and(|c| c != [0x48, 0x51, 0x56]),
+        |i| int(&events[i]) != 0,
+    );
     PlaylistTrack {
         id: os_model::Id::NONE,
         mode: os_model::PlaylistTrackMode::Legacy,
@@ -2239,7 +2381,7 @@ fn file_slot_runs(file: &FlpFile) -> Result<(Vec<SlotRun>, usize), ProjectError>
             let run = &events[s..e];
             let name = run[0].data().map(|d| decode_text(d, enc)).unwrap_or_default();
             let state = run.iter().find(|e| e.id == id::PLUGIN_STATE).and_then(Event::data).map(<[u8]>::to_vec).unwrap_or_default();
-            out.push(SlotRun { track, slot, plugin: SlotPlugin { id: os_model::Id::NONE, name, state }, events: run.to_vec(), used: false });
+            out.push(SlotRun { track, slot, plugin: SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name, state }, events: run.to_vec(), used: false });
         }
     }
     Ok((out, l.mixer.len()))
@@ -2374,6 +2516,7 @@ fn io_of(events: &[Event], m: &MixerLoc, mut t: MixerTrack) -> MixerTrack {
 fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
     let params = l.mixer_params.and_then(|i| events[i].data()).unwrap_or(&[]);
     let old = before_12_8(events, l.version);
+    let legacy_slots = l.legacy && major_version(events, l.version) <= 11;
     let mut out = Vec::new();
     // Track boundaries: header start of track n .. header start of track n+1.
     let starts: Vec<usize> = l
@@ -2390,11 +2533,18 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
         let mut pending_plugin: Option<SlotPlugin> = None;
         let mut slot_cpu = [os_model::PluginCpu::default(); 64];
         let mut pending_cpu = None;
+        let mut legacy_slot: Option<usize> = None;
         let mut routes = Vec::new();
         for e in &events[from..to] {
+            // FL 10 and 11 used the slot number in the plug-in wrapper, without a separate 98 marker.
+            if legacy_slots && matches!(e.id, id::PLUGIN_NAME | id::MX_ROUTES) {
+                if let Some(slot) = legacy_slot.take().and_then(|i| slots.get_mut(i)) {
+                    *slot = pending_plugin.take();
+                }
+            }
             match e.id {
                 id::PLUGIN_NAME => {
-                    pending_plugin = e.data().map(|d| SlotPlugin { id: os_model::Id::NONE, name: decode_text(d, enc), state: Vec::new() });
+                    pending_plugin = e.data().map(|d| SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: decode_text(d, enc), state: Vec::new() });
                     pending_cpu = None;
                 }
                 id::PLUGIN_REC => pending_cpu = plugin_cpu(e.data()),
@@ -2403,6 +2553,11 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
                     if let (Some(p), Some(d)) = (pending_plugin.as_mut(), e.data()) {
                         p.state = d.to_vec();
                     }
+                }
+                id::PLUGIN_REC if legacy_slots => {
+                    legacy_slot = e.data().and_then(|d| d.get(4..8))
+                        .map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize)
+                        .filter(|&i| i < 10);
                 }
                 id::MX_SLOT => {
                     let k = slot_number(e);
@@ -2426,7 +2581,7 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
                 _ => {}
             }
         }
-        let custom = m.color_flag.is_some_and(|i| int(&events[i]) != 0);
+        let custom = m.color_flag.map_or(l.legacy, |i| int(&events[i]) != 0);
         // Slot LED and mix (spec: flp/events/plugins.md §5).
         let mut slot_on = [true; 64];
         let mut slot_mix = [1.0; 64];
@@ -2471,6 +2626,12 @@ fn load_mixer(events: &[Event], l: &Layout, enc: TextEnc) -> Vec<MixerTrack> {
         let adjust_recorded = !flags5.is_some_and(|b| b & MX_FLAG5_NO_ADJUST_REC != 0);
         let (latency_out, latency_in) = m.flags.and_then(|i| events[i].data()).map_or((0.0, 0.0), |d| track_latency(d, old));
         out.push(MixerTrack {
+            auto_instrument: None,
+            dock: None,
+            console_drive: None,
+            console_capture: None,
+            mono_input: false,
+            standard_preamp_tenth_db: 0,
             index,
             name: m.name.and_then(|i| events[i].data()).map(|d| decode_text(d, enc)),
             color: m.color.filter(|_| custom).map(|i| rgb_from_bgr(int(&events[i]))),
@@ -3408,7 +3569,8 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         }
         if arr.clips != old_arr.clips {
             if let Some(i) = loc.clips {
-                set_data(&mut events[i], encode_clips(&arr.clips, clen));
+                let width = events[i].data().and_then(list_clip_len).unwrap_or(clen);
+                set_data(&mut events[i], encode_clips(&arr.clips, width));
             }
         }
         if arr.markers != old_arr.markers {
@@ -3604,8 +3766,12 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         }
         // The icon (event 95) stands right after the colour flag (spec: flp/events/mixer.md "Track blocks"). This comes
         // after the name: inserted at the same place as a new name (a header of 42 and 236 alone), it lands before it.
-        if m.icon != old.icon {
-            match (ml.icon, m.icon) {
+        // Native instrument pictures stay in MMCI. Compare to the raw FL event, not the
+        // native-overridden model, so early draft files with native event95 IDs are repaired.
+        let next_icon=fl_mixer_icon(m.icon);
+        let previous_icon=ml.icon.map(|i|int(&events[i])as u16);
+        if next_icon != previous_icon {
+            match (ml.icon, next_icon) {
                 (Some(i), Some(v)) => set_int(&mut events[i], v.into()),
                 (None, Some(v)) => {
                     let at = ml.color_flag.ok_or_else(|| ProjectError::Structure("mixer track without color flag".into()))?;
@@ -3755,23 +3921,45 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         }
     }
     write_strip_chunk(project, file);
+    write_tame_modes(project, file);
     write_parametric_chunk(project, file);
     write_pitch_controls(project,file);
+    write_output_routing(project,file);
     write_peak_links(project,file);
     write_channel_layouts(project,file);
+    write_channel_icons(project,file);
+    write_piano_part_colors(project, file);
+    write_midi_warp(project, file);
+    write_mixer_icons(project,file);
+    write_mixer_docks(project, file);
+    write_plugin_modulation(project,file);
+    write_playback_delays(project,file);
     write_strip_bypass(project,file);
     write_mixer_locks(project, file);
+    write_instrument_inserts(project, file);
+    write_mixer_separator_names(project, file);
     write_track_folders(project,file);write_track_heights(project,file);
     write_comp_groups(project, file);
     write_attached_lanes(project, file);
     write_attached_order(project, file);
+    write_playlist_sizes(project, file);
+    write_playlist_loop(project, file);
     write_frozen_tracks(project, file);
     write_extra_fx(project, file);
+    write_plugin_midi_ports(project, file);
+    write_midi_out_cc_maps(project, file);
     write_audio_warps(project,file);
+    write_sampler_formants(project, file);
     write_vocals(project,file);
     write_audio_edits(project,file);
     write_rack_strips(project,file);
     write_hardware_outputs(project, file);
+    write_input_delays(project, file);
+    write_analog_console(project, file);
+    write_console_captures(project, file);
+    write_standard_preamps(project, file);
+    write_input_formats(project, file);
+    write_console_desk(project, file);
     write_instrument_lanes(project,file);
     write_pattern_speeds(project,file);
     write_marker_colors(project,file);
@@ -4099,9 +4287,10 @@ fn channel_type_code(kind: ChannelKind) -> u8 {
     }
 }
 
-/// Lemon's ARA archive remains on its audio channel, separately from ordinary VST3 inserts.
-fn ara_channel(ch:&Channel)->bool {
-    ch.kind==ChannelKind::AudioClip && ch.plugin.as_deref()==Some("Lemon ARA")
+/// ARA archives stay on their audio channels, separately from ordinary VST3 inserts.
+fn ara_channel(ch: &Channel) -> bool {
+    ch.kind == ChannelKind::AudioClip
+        && matches!(ch.plugin.as_deref(), Some("ML Studio ARA" | "Lemon ARA"))
 }
 
 /// One channel block; unrepresented settings retain the file format defaults.
@@ -4315,23 +4504,45 @@ pub fn create(project: &Project) -> Result<FlpFile, ProjectError> {
         trailing: Vec::new(),
     };
     write_strip_chunk(project, &mut file);
+    write_tame_modes(project, &mut file);
     write_parametric_chunk(project, &mut file);
     write_pitch_controls(project,&mut file);
+    write_output_routing(project,&mut file);
     write_peak_links(project,&mut file);
     write_channel_layouts(project,&mut file);
+    write_channel_icons(project,&mut file);
+    write_piano_part_colors(project, &mut file);
+    write_midi_warp(project, &mut file);
+    write_mixer_icons(project,&mut file);
+    write_mixer_docks(project, &mut file);
+    write_plugin_modulation(project,&mut file);
+    write_playback_delays(project,&mut file);
     write_strip_bypass(project,&mut file);
     write_mixer_locks(project, &mut file);
+    write_instrument_inserts(project, &mut file);
+    write_mixer_separator_names(project, &mut file);
     write_track_folders(project,&mut file);write_track_heights(project,&mut file);
     write_comp_groups(project, &mut file);
     write_attached_lanes(project, &mut file);
     write_attached_order(project, &mut file);
+    write_playlist_sizes(project, &mut file);
+    write_playlist_loop(project, &mut file);
     write_frozen_tracks(project, &mut file);
     write_extra_fx(project, &mut file);
+    write_plugin_midi_ports(project, &mut file);
+    write_midi_out_cc_maps(project, &mut file);
     write_audio_warps(project,&mut file);
+    write_sampler_formants(project, &mut file);
     write_vocals(project,&mut file);
     write_audio_edits(project,&mut file);
     write_rack_strips(project,&mut file);
     write_hardware_outputs(project, &mut file);
+    write_input_delays(project, &mut file);
+    write_analog_console(project, &mut file);
+    write_console_captures(project, &mut file);
+    write_standard_preamps(project, &mut file);
+    write_input_formats(project, &mut file);
+    write_console_desk(project, &mut file);
     write_instrument_lanes(project,&mut file);
     write_pattern_speeds(project,&mut file);
     write_marker_colors(project,&mut file);
@@ -4466,7 +4677,7 @@ fn track_block_events(m: &MixerTrack, last: bool, enc: TextEnc) -> Vec<Event> {
         ev.push(Event::new(id::MX_COLOR, Value::U32(bgr_from_rgb(c, 0xFF))));
     }
     ev.push(Event::new(id::MX_COLOR_FLAG, Value::U8(u8::from(m.color.is_some()))));
-    if let Some(i) = m.icon {
+    if let Some(i) = fl_mixer_icon(m.icon) {
         ev.push(Event::new(id::MX_ICON, Value::U16(i)));
     }
     if let Some(n) = m.name.as_ref().filter(|n| !n.is_empty()) {
@@ -4565,6 +4776,9 @@ fn mixer_is_default(mixer: &[MixerTrack]) -> bool {
             && t.stereo_separation.is_none_or(|v| v == 0.0)
             && t.routes == if t.index == 0 { Vec::<u16>::new() } else { vec![0] }
             && t.hardware_output.is_none()
+            && t.input_delays.is_empty()
+            && t.console_drive.is_none()
+            && t.console_capture.is_none() && t.standard_preamp_tenth_db == 0 && !t.mono_input
             && t.latency_out == 0.0
             && t.latency_in == 0.0
     })
@@ -4581,6 +4795,7 @@ mod tests {
             name: Some(name.into()),
             plugin: None,
             plugin_state: None,
+            midi_out_cc_map: None,
             color: None,
             enabled: true,
             volume: 10000.0 / 12800.0,
@@ -4592,6 +4807,42 @@ mod tests {
             envelopes: Default::default(), rack: Default::default(), misc: Default::default(), sound: Default::default(),
             lemon_icon: None,
         }
+    }
+
+    #[test]
+    fn plugin_midi_ports_roundtrip_and_clear() {
+        use os_model::PluginMidiPorts;
+        let mut p = new_project();
+        p.arrangements.push(default_arrangement());
+        p.channels = vec![sampler(0, "Keys", 1)];
+        p.mixer = (0..3).map(MixerTrack::new).collect();
+        p.channels[0].misc.midi = PluginMidiPorts { input: Some(0), output: Some(255) };
+        p.mixer[1].slots[2] = Some(SlotPlugin {
+            midi: PluginMidiPorts { input: Some(255), output: None },
+            name: "Fruity Limiter".into(), state: vec![],
+        });
+        let mut file = create(&p).unwrap();
+        let data = file.to_bytes().unwrap();
+        let restored = load(&FlpFile::parse(&data).unwrap()).unwrap();
+        assert_eq!(restored.channels[0].misc.midi, p.channels[0].misc.midi);
+        assert_eq!(restored.mixer[1].slots[2].as_ref().unwrap().midi, p.mixer[1].slots[2].as_ref().unwrap().midi);
+        p.channels[0].misc.midi = Default::default();
+        p.mixer[1].slots[2].as_mut().unwrap().midi = Default::default();
+        apply(&p, &mut file).unwrap();
+        assert!(!file.chunks.iter().any(|chunk| chunk.tag == Tag(*b"MPRT")));
+        assert!(load(&file).unwrap().channels[0].misc.midi.is_off());
+    }
+
+    #[test]
+    fn community_channel_offset_native_roundtrip() {
+        let mut p=new_project();
+        p.channels[0].misc.playback_delay_ms=-42;
+        let f=create(&p).unwrap();
+        let data=f.chunks.iter().find(|c|c.tag==Tag(*b"MLTD")).expect("offset chunk");
+        let before=p.channels.iter().map(|c|c.index).collect::<Vec<_>>();
+        let got=load(&f).unwrap();
+        assert_eq!(got.channel(p.channels[0].index).unwrap().misc.playback_delay_ms,-42,
+            "chunk {data:?}, input {before:?}, output {:?}",got.channels.iter().map(|c|c.index).collect::<Vec<_>>());
     }
 
     fn new_project() -> Project {
@@ -5270,16 +5521,72 @@ mod tests {
     }
 
     #[test]
+    fn analog_console_settings_and_channel_overrides_roundtrip() {
+        let mut p = new_project();
+        p.arrangements.push(default_arrangement());
+        p.mixer = (0..3).map(MixerTrack::new).collect();
+        p.analog_console.enabled = true;
+        p.analog_console.summing_drive = 35;
+        p.mixer[2].console_drive = Some(0);
+        let mut file = FlpFile::parse(&create(&p).unwrap().to_bytes().unwrap()).unwrap();
+        let loaded = load(&file).unwrap();
+        assert_eq!(loaded.analog_console, p.analog_console);
+        assert_eq!(loaded.mixer[1].console_drive, None);
+        assert_eq!(loaded.mixer[2].console_drive, Some(0));
+        p.analog_console = os_model::AnalogConsole::default();
+        p.mixer[2].console_drive = None;
+        apply(&p, &mut file).unwrap();
+        assert!(!file.chunks.iter().any(|chunk| chunk.tag == ANALOG_CONSOLE_TAG));
+    }
+
+    #[test]
+    fn console_capture_and_input_level_survive_save_edit_and_reopen() {
+        let mut p = new_project();
+        p.arrangements.push(default_arrangement());
+        p.mixer = (0..4).map(MixerTrack::new).collect();
+        let capture = os_model::ConsoleCapture {
+            name: "Test channel".into(), model: r#"{"example":"capture state"}"#.into(), input_tenth_db: 40,
+        };
+        p.mixer[2].standard_preamp_tenth_db = -97;
+        p.mixer[1].console_capture = Some(capture.clone());
+        p.analog_console.enabled = true;
+        p.console_desk = Some(os_model::ConsoleDesk {
+            name: "ML E Desk 400E".into(), channel: capture.clone(), summing: capture.clone(),
+        });
+        let mut file = FlpFile::parse(&create(&p).unwrap().to_bytes().unwrap()).unwrap();
+        let saved = load(&file).unwrap();
+        assert_eq!(saved.mixer[1].console_capture.as_ref(), Some(&capture));
+        assert_eq!(saved.mixer[2].standard_preamp_tenth_db, -97);
+        assert_eq!(saved.mixer[1].standard_preamp_tenth_db, 0);
+        assert_eq!(saved.console_desk, p.console_desk);
+        assert_eq!(saved.console_capture_for(&saved.mixer[2]), Some(&capture));
+        assert_eq!(saved.console_capture_for(&saved.mixer[0]), Some(&capture));
+        p.mixer[1].console_capture = None;
+        p.mixer[2].standard_preamp_tenth_db = 0;
+        apply(&p, &mut file).unwrap();
+        assert!(!file.chunks.iter().any(|chunk| chunk.tag == STANDARD_PREAMP_TAG));
+        assert_eq!(load(&file).unwrap().mixer[2].standard_preamp_gain(), 1.);
+        assert!(!file.chunks.iter().any(|chunk| chunk.tag == CONSOLE_CAPTURES_TAG));
+        assert!(load(&file).unwrap().mixer[1].console_capture.is_none());
+        assert_eq!(load(&file).unwrap().console_desk, p.console_desk);
+        p.console_desk = None;
+        apply(&p, &mut file).unwrap();
+        assert!(!file.chunks.iter().any(|chunk| chunk.tag == CONSOLE_DESK_TAG));
+    }
+
+    #[test]
     fn native_strip_roundtrip_and_edit() {
         let mut p=new_project();
         p.arrangements.push(default_arrangement());
         p.mixer=vec![MixerTrack::new(0),MixerTrack::new(1),MixerTrack::new(2)];
         p.mixer[1].strip=[24000,42000,12345,23456,34567,5,3];
         p.mixer[1].deess=Some(23456);
+        p.mixer[1].tame_hard=true;
         let f=create(&p).unwrap();
         let mut f=FlpFile::parse(&f.to_bytes().unwrap()).unwrap();
         let mut loaded=load(&f).unwrap();
         assert_eq!(loaded.mixer[1].deess,Some(23456));
+        assert!(loaded.mixer[1].tame_hard && !loaded.mixer[2].tame_hard);
         loaded.mixer[1].deess=Some(0);
         assert_eq!(loaded.mixer[1].strip,[24000,42000,12345,23456,34567,5,3]);
         loaded.mixer[1].strip=[0,5000,65535,65535,65535,2,1];
@@ -5290,6 +5597,11 @@ mod tests {
         loaded.mixer[1].strip=[0;7];
         apply(&loaded,&mut f).unwrap();
         assert!(!f.chunks.iter().any(|c|c.tag==STRIP_TAG));
+        assert!(load(&f).unwrap().mixer[1].tame_hard);
+        loaded.mixer[1].tame_hard=false;
+        apply(&loaded,&mut f).unwrap();
+        assert!(!f.chunks.iter().any(|c|c.tag==TAME_MODE_TAG));
+        assert!(!load(&f).unwrap().mixer[1].tame_hard);
         let mut legacy=vec![1];legacy.extend(1u16.to_le_bytes());legacy.extend(123u16.to_le_bytes());legacy.extend(456u16.to_le_bytes());
         f.chunks.push(Chunk{tag:STRIP_TAG,body:ChunkBody::Raw(legacy)});
         assert_eq!(load(&f).unwrap().mixer[1].strip,[123,456,0,0,0,0,0]);
@@ -5299,6 +5611,33 @@ mod tests {
         f.chunks.push(Chunk{tag:STRIP_TAG,body:ChunkBody::Raw(legacy)});
         assert_eq!(load(&f).unwrap().mixer[1].strip,[1,2,3,4,5,2,0]);
     }
+
+    #[test]
+    fn mini_eq_roundtrips_extended_state_and_legacy_base() {
+        let mut p = new_project();
+        p.arrangements.push(default_arrangement());
+        p.mixer = (0..3).map(MixerTrack::new).collect();
+        let base = vec![3; PARAMETRIC_BASE_LEN];
+        let mut extended = base.clone();
+        extended.extend([b'L', b'S', b'D', b'1', 17]);
+        let slot = SlotPlugin { midi: Default::default(), name: "Fruity Parametric EQ 2".into(), state: extended.clone() };
+        p.mixer[1].slots[10] = Some(slot);
+        p.mixer[1].parametric_pre = true;
+        p.mixer[1].slot_on[10] = false;
+        let mut file = FlpFile::parse(&create(&p).unwrap().to_bytes().unwrap()).unwrap();
+        let reopened = load(&file).unwrap();
+        assert_eq!(reopened.mixer[1].slots[10].as_ref().unwrap().state, extended);
+        assert!(reopened.mixer[1].parametric_pre && !reopened.mixer[1].slot_on[10]);
+        assert!(reopened.mixer[2].slots[10].is_none());
+        file.chunks.retain(|c| c.tag != PARAMETRIC_EXTENSION_TAG);
+        assert_eq!(load(&file).unwrap().mixer[1].slots[10].as_ref().unwrap().state, base);
+        apply(&p, &mut file).unwrap();
+        p.mixer[1].slots[10].as_mut().unwrap().state.truncate(PARAMETRIC_BASE_LEN);
+        apply(&p, &mut file).unwrap();
+        assert!(!file.chunks.iter().any(|c| c.tag == PARAMETRIC_EXTENSION_TAG));
+        assert_eq!(load(&file).unwrap().mixer[1].slots[10].as_ref().unwrap().state, base);
+    }
+
     #[test]
     fn mixer_switches_main_volume_and_pitch_round_trip() {
         use os_model::MixerTrack;
@@ -5309,6 +5648,7 @@ mod tests {
         p.mixer[1].polarity = true;
         p.mixer[2].swap = true;
         p.mixer[2].separator = true;
+        p.mixer[2].separator_name = Some("Drums".into());
         p.mixer[3].slots_enabled = false;
         p.main_volume = Some(6400);
         p.main_pitch = Some(-300);
@@ -5320,7 +5660,9 @@ mod tests {
         let mut edited = back.clone();
         edited.mixer[1].polarity = false;
         edited.mixer[2].separator = false;
+        edited.mixer[2].separator_name = None;
         edited.mixer[4].separator = true;
+        edited.mixer[4].separator_name = Some("Vocals".into());
         edited.mixer[3].slots_enabled = true;
         edited.mixer[4].swap = true;
         edited.mixer[4].enabled = false;
@@ -5641,7 +5983,7 @@ mod tests {
         p.arrangements.push(default_arrangement());
         p.mixer = (0..18).map(MixerTrack::new).collect();
         p.mixer[17].routes.clear();
-        p.mixer[2].slots[3] = Some(SlotPlugin { id: os_model::Id::NONE, name: "Fruity Limiter".into(), state: vec![] });
+        p.mixer[2].slots[3] = Some(SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: "Fruity Limiter".into(), state: vec![] });
         p.mixer[2].slot_mix[3] = 0.25;
         p.groups = vec!["Unsorted".into()];
         let plugin = InitControl { head: 0x0102_0304, target: target::channel_param(1, 7), value: -123_456 };
@@ -6236,8 +6578,8 @@ mod tests {
         m.pan = Some(-0.25);
         m.routes = vec![0, 5];
         m.send_levels = vec![(5, 0.5)];
-        m.slots[0] = Some(SlotPlugin { id: os_model::Id::NONE, name: "Fruity Parametric EQ 2".into(), state: vec![1, 2, 3] });
-        m.slots[3] = Some(SlotPlugin { id: os_model::Id::NONE, name: crate::wrapper::WRAPPER.into(), state: vec![10, 0, 0, 0] });
+        m.slots[0] = Some(SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: "Fruity Parametric EQ 2".into(), state: vec![1, 2, 3] });
+        m.slots[3] = Some(SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: crate::wrapper::WRAPPER.into(), state: vec![10, 0, 0, 0] });
         m.slot_on[3] = false;
         m.slot_mix[3] = 0.5;
         p.mixer[0].enabled = false;
@@ -6253,7 +6595,7 @@ mod tests {
         assert_eq!((rec[0], rec[4], rec[17]), (2, 3, 0x01));
         let mut edited = back.clone();
         edited.mixer[2].slots.swap(0, 9);
-        edited.mixer[4].slots[1] = Some(SlotPlugin { id: os_model::Id::NONE, name: "Fruity Limiter".into(), state: vec![] });
+        edited.mixer[4].slots[1] = Some(SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: "Fruity Limiter".into(), state: vec![] });
         edited.mixer[2].slot_mix[9] = 0.75;
         apply(&edited, &mut file).unwrap();
         assert_eq!(load(&file).unwrap().mixer, edited.mixer);
@@ -6299,7 +6641,7 @@ mod tests {
         p.arrangements.push(default_arrangement());
         p.mixer = (0..18).map(MixerTrack::new).collect();
         p.mixer[17].routes.clear();
-        p.mixer[17].slots[9] = Some(SlotPlugin { id: os_model::Id::NONE, name: "Fruity Limiter".into(), state: vec![7; 4] });
+        p.mixer[17].slots[9] = Some(SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: "Fruity Limiter".into(), state: vec![7; 4] });
         p.mixer[17].slot_mix[9] = 0.25;
         p.mixer[17].volume = Some(0.5);
         let mut file = FlpFile::parse(&create(&p).unwrap().to_bytes().unwrap()).unwrap();
@@ -6318,7 +6660,7 @@ mod tests {
         grown.mixer.extend((17..20).map(MixerTrack::new));
         grown.mixer.push(current);
         grown.mixer[18].name = Some("New".into());
-        grown.mixer[18].slots[0] = Some(SlotPlugin { id: os_model::Id::NONE, name: "Fruity Parametric EQ 2".into(), state: vec![1, 2] });
+        grown.mixer[18].slots[0] = Some(SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: "Fruity Parametric EQ 2".into(), state: vec![1, 2] });
         grown.mixer[19].routes = vec![0, 18];
         apply(&grown, &mut file).unwrap();
         let back = load(&FlpFile::parse(&file.to_bytes().unwrap()).unwrap()).unwrap();
@@ -6356,7 +6698,7 @@ mod tests {
         p.arrangements.push(default_arrangement());
         p.mixer = (0..18).map(MixerTrack::new).collect();
         p.mixer[17].routes.clear();
-        let fx = |name: &str, state: u8| Some(SlotPlugin { id: os_model::Id::NONE, name: name.into(), state: vec![state; 4] });
+        let fx = |name: &str, state: u8| Some(SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: name.into(), state: vec![state; 4] });
         p.mixer[3].slots[0] = fx("Fruity Limiter", 3);
         p.mixer[4].slots[0] = fx("Fruity Limiter", 4);
         p.mixer[5].slots[2] = fx("Fruity Delay 3", 5);
@@ -6501,6 +6843,84 @@ mod tests {
         apply(&edited, &mut file).unwrap();
         let again = load(&FlpFile::parse(&file.to_bytes().unwrap()).unwrap()).unwrap();
         assert_eq!((again.channels[2].rack.icon, again.channels[2].name.as_deref()), (30, Some("Vocal")));
+    }
+
+    #[test]
+    fn native_instrument_icons_use_metadata_without_emitting_foreign_fl_icon_ids() {
+        use os_model::channel_icons::FIRST;
+        let (mut project, mut file)=marked_mixer();
+        project.channels[0].rack.icon=Some(FIRST);
+        project.mixer[2].icon=Some(FIRST+1);
+        project.mixer[3].icon=Some(73);
+        let raw_icons=|file:&FlpFile|events_of(file).unwrap().iter()
+            .filter(|e|e.id==id::MX_ICON).map(|e|int(e)as u16).collect::<Vec<_>>();
+        let dir=std::env::temp_dir().join(format!("native-instrument-icons-{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+        std::fs::create_dir(&dir).unwrap();let path=dir.join("instrument-icons.flp");
+        for mode in [0,1] {
+            if mode==0 {file=create(&project).unwrap();} else {apply(&project,&mut file).unwrap();}
+            assert_eq!(raw_icons(&file),vec![73],"only the existing legacy FL icon is written to event95");
+            assert_eq!(file.chunks.iter().filter(|c|c.tag==Tag(*b"MMCI")).count(),1);
+            std::fs::write(&path,file.to_bytes().unwrap()).unwrap();
+            file=FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
+            let back=load(&file).unwrap();
+            assert_eq!(back.channels[0].rack.icon,Some(FIRST));
+            assert_eq!(back.mixer[2].icon,Some(FIRST+1));assert_eq!(back.mixer[3].icon,Some(73));
+        }
+        project.mixer[2].icon=Some(FIRST+5);apply(&project,&mut file).unwrap();
+        assert_eq!(load(&file).unwrap().mixer[2].icon,Some(FIRST+5));assert_eq!(raw_icons(&file),vec![73]);
+        // Clearing removes the override; no stale legacy event or metadata may revive it.
+        project.mixer[2].icon=None;apply(&project,&mut file).unwrap();
+        assert_eq!(load(&file).unwrap().mixer[2].icon,None);assert_eq!(raw_icons(&file),vec![73]);
+        assert!(!file.chunks.iter().any(|c|c.tag==Tag(*b"MMCI")));
+        // A later ordinary FL icon replaces the native picture normally.
+        project.mixer[2].icon=Some(42);apply(&project,&mut file).unwrap();
+        assert_eq!(raw_icons(&file),vec![42,73]);assert_eq!(load(&file).unwrap().mixer[2].icon,Some(42));
+        std::fs::remove_file(path).unwrap();std::fs::remove_dir(dir).unwrap();
+    }
+
+    #[test]
+    fn plugin_modulation_roundtrips_without_legacy_events_or_visibility_loss(){
+        use os_model::modulation::{Plugin,Owner,Source,Route,Dock};
+        let (mut project,mut file)=marked_mixer();
+        let owner=Owner::Channel(project.channels[0].index);
+        project.plugin_modulation.push(Plugin{owner,shown:false,dock:Dock::Left,sources:vec![Source::default()],routes:vec![Route{source:0,parameter:2,base:0.4,amount:-0.2}],..Plugin::default()});
+        // Extended user effects are restored from their native chunk after the ten FL slots.
+        // Validate owners only once those instances exist as well.
+        for (t,k) in [(1,11),(2,63)] {
+            project.mixer[t].slots[k]=Some(SlotPlugin{midi:Default::default(),name:"Modulation probe".into(),state:vec![1,2,3]});
+            project.plugin_modulation.push(Plugin{owner:Owner::Effect(t as u16,k as u8),shown:false,sources:vec![Source::default()],routes:vec![Route{source:0,parameter:3,base:0.6,amount:0.1}],..Plugin::default()});
+        }
+        for mode in [0,1]{
+            if mode==0{file=create(&project).unwrap();}else{apply(&project,&mut file).unwrap();}
+            let back=load(&FlpFile::parse(&file.to_bytes().unwrap()).unwrap()).unwrap();
+            assert_eq!(back.plugin_modulation,project.plugin_modulation);
+            assert!(!back.plugin_modulation[0].shown,"hiding the panel does not remove its sources");
+        }
+        project.plugin_modulation.clear();apply(&project,&mut file).unwrap();
+        assert!(!file.chunks.iter().any(|c|c.tag==Tag(*b"MLMO")));
+    }
+
+    #[test]
+    fn draft_native_event95_icons_migrate_even_when_the_selected_picture_is_unchanged() {
+        use os_model::channel_icons::FIRST;
+        let (mut project,_)=marked_mixer();project.mixer[2].icon=Some(42);project.mixer[3].icon=Some(73);
+        let mut file=create(&project).unwrap();
+        // Recreate the early draft format: invented native ID stored in FL's event95.
+        let event=events_of_mut(&mut file).unwrap().iter_mut()
+            .find(|e|e.id==id::MX_ICON&&int(e)==42).unwrap();
+        set_int(event,u32::from(FIRST));
+        let draft=FlpFile::parse(&file.to_bytes().unwrap()).unwrap();
+        assert!(!draft.chunks.iter().any(|c|c.tag==Tag(*b"MMCI")));
+        let mut project=load(&draft).unwrap();assert_eq!(project.mixer[2].icon,Some(FIRST));
+        let mut fixed=draft;apply(&project,&mut fixed).unwrap();
+        let raw_icons=|f:&FlpFile|events_of(f).unwrap().iter().filter(|e|e.id==id::MX_ICON)
+            .map(|e|int(e)as u16).collect::<Vec<_>>();
+        assert_eq!(raw_icons(&fixed),vec![73]);assert!(fixed.chunks.iter().any(|c|c.tag==Tag(*b"MMCI")));
+        let reopened=load(&FlpFile::parse(&fixed.to_bytes().unwrap()).unwrap()).unwrap();
+        assert_eq!(reopened.mixer[2].icon,Some(FIRST));assert_eq!(reopened.mixer[3].icon,Some(73));
+        project.mixer[2].icon=None;apply(&project,&mut fixed).unwrap();
+        assert_eq!(load(&fixed).unwrap().mixer[2].icon,None);assert_eq!(raw_icons(&fixed),vec![73]);
+        assert!(!fixed.chunks.iter().any(|c|c.tag==Tag(*b"MMCI")));
     }
 
     #[test]
@@ -6929,6 +7349,22 @@ mod tests {
     /// Swing, filter groups, the current filter, lock, zip, pattern length and loop lengths are written and read
     /// back; writing the same model again changes nothing; clearing them works (spec: flp/events/project-info.md,
     /// channels.md, patterns.md).
+    #[test]
+    fn split_instrument_outputs_persist_and_clear() {
+        let mut model=new_project();
+        model.channels[0].misc.split_outputs=true;
+        model.channels[0].misc.note_destination=Some(1);
+        let mut file=FlpFile::parse(&create(&model).unwrap().to_bytes().unwrap()).unwrap();
+        let mut reopened=load(&file).unwrap();
+        assert!(reopened.channels[0].misc.split_outputs);
+        assert_eq!(reopened.channels[0].misc.note_destination,Some(1));
+        reopened.channels[0].misc.note_destination=None;
+        reopened.channels[0].misc.split_outputs=false;
+        apply(&reopened,&mut file).unwrap();
+        assert!(!load(&file).unwrap().channels[0].misc.split_outputs);
+        assert_eq!(load(&file).unwrap().channels[0].misc.note_destination,None);
+    }
+
     #[test]
     fn rack_settings_round_trip() {
         let mut file = FlpFile::parse(&create(&new_project()).unwrap().to_bytes().unwrap()).unwrap();
@@ -7601,6 +8037,190 @@ mod tests {
 }
 
 // Lemon-native metadata, separate from FL event IDs. No chunk is added to untouched legacy projects.
+fn write_plugin_modulation(p:&Project,file:&mut FlpFile){
+    let tag=Tag(*b"MLMO");file.chunks.retain(|c|c.tag!=tag);
+    if p.plugin_modulation.is_empty(){return;}
+    let mut plugins:Vec<_>=p.plugin_modulation.iter().take(os_model::modulation::MAX_PLUGINS).cloned().collect();
+    for plugin in &mut plugins{plugin.sanitize();}
+    let mut data=vec![1];data.extend(serde_json::to_vec(&plugins).expect("modulation is serializable"));
+    file.chunks.push(Chunk{tag,body:ChunkBody::Raw(data)});
+}
+fn read_plugin_modulation(file:&FlpFile,p:&mut Project){
+    let Some(Chunk{body:ChunkBody::Raw(data),..})=file.chunks.iter().rev().find(|c|c.tag==Tag(*b"MLMO"))else{return};
+    if data.first()!=Some(&1)||data.len()>512*1024{return;}
+    let Ok(mut plugins)=serde_json::from_slice::<Vec<os_model::modulation::Plugin>>(&data[1..])else{return};
+    plugins.truncate(os_model::modulation::MAX_PLUGINS);
+    let mut owners=std::collections::HashSet::new();
+    plugins.retain(|plugin|plugin.owner.exists(p)&&owners.insert(plugin.owner));
+    for plugin in &mut plugins{plugin.sanitize();}
+    p.plugin_modulation=plugins;
+}
+fn write_channel_icons(p:&Project,file:&mut FlpFile){
+    let tag=Tag(*b"MRCI");file.chunks.retain(|c|c.tag!=tag);
+    let mut data=vec![1];
+    for c in &p.channels {if let Some(icon)=c.rack.icon {data.extend(c.index.to_le_bytes());data.extend(icon.to_le_bytes());}}
+    if data.len()>1{file.chunks.push(Chunk{tag,body:ChunkBody::Raw(data)});}
+}
+fn read_channel_icons(file:&FlpFile,p:&mut Project){
+    if let Some(Chunk{body:ChunkBody::Raw(data),..})=file.chunks.iter().rev().find(|c|c.tag==Tag(*b"MRCI"))
+        && data.first()==Some(&1) && (data.len()-1)%4==0 {
+        for item in data[1..].chunks_exact(4){
+            let id=u16::from_le_bytes([item[0],item[1]]);
+            if let Some(c)=p.channels.iter_mut().find(|c|c.index==id){c.rack.icon=Some(u16::from_le_bytes([item[2],item[3]]));}
+        }
+    }
+}
+const MIDI_WARP: Tag = Tag(*b"MMWP");
+
+fn write_midi_warp(project: &Project, file: &mut FlpFile) {
+    file.chunks.retain(|chunk| chunk.tag != MIDI_WARP);
+    let mut payload = vec![1];
+    for pattern in &project.patterns {
+        for &tick in &pattern.midi_warp {
+            payload.extend(pattern.number.to_le_bytes());
+            payload.extend(tick.to_le_bytes());
+        }
+    }
+    if payload.len() > 1 {
+        file.chunks.push(Chunk { tag: MIDI_WARP, body: ChunkBody::Raw(payload) });
+    }
+}
+
+fn read_midi_warp(file: &FlpFile, project: &mut Project) {
+    let Some(Chunk { body: ChunkBody::Raw(data), .. }) = file.chunks.iter().rev().find(|c| c.tag == MIDI_WARP) else { return };
+    let Some((&1, records)) = data.split_first() else { return };
+    if records.len() % 6 != 0 { return; }
+    let mut pins = std::collections::BTreeMap::<u16, Vec<u32>>::new();
+    for row in records.chunks_exact(6) {
+        let pattern = u16::from_le_bytes([row[0], row[1]]);
+        let tick = u32::from_le_bytes([row[2], row[3], row[4], row[5]]);
+        pins.entry(pattern).or_default().push(tick);
+    }
+    for pattern in &mut project.patterns {
+        if let Some(mut markers) = pins.remove(&pattern.number) {
+            markers.sort_unstable();
+            markers.dedup();
+            pattern.midi_warp = markers;
+        }
+    }
+}
+
+const PIANO_PART_COLORS: Tag = Tag(*b"MRPC");
+
+fn write_piano_part_colors(project: &Project, file: &mut FlpFile) {
+    file.chunks.retain(|chunk| chunk.tag != PIANO_PART_COLORS);
+    let mut payload = vec![1];
+    for channel in &project.channels {
+        if let Some(color) = channel.rack.piano_part_color {
+            payload.extend(channel.index.to_le_bytes());
+            payload.extend([color.r, color.g, color.b]);
+        }
+    }
+    if payload.len() > 1 {
+        file.chunks.push(Chunk { tag: PIANO_PART_COLORS, body: ChunkBody::Raw(payload) });
+    }
+}
+
+fn read_piano_part_colors(file: &FlpFile, project: &mut Project) {
+    let Some(Chunk { body: ChunkBody::Raw(data), .. }) = file.chunks.iter().rev().find(|c| c.tag == PIANO_PART_COLORS) else { return };
+    let Some((&1, records)) = data.split_first() else { return };
+    if records.len() % 5 != 0 { return; }
+    let colors: std::collections::BTreeMap<_, _> = records.chunks_exact(5).map(|row| {
+        (u16::from_le_bytes([row[0], row[1]]), Rgb::new(row[2], row[3], row[4]))
+    }).collect();
+    for channel in &mut project.channels {
+        channel.rack.piano_part_color = colors.get(&channel.index).copied();
+    }
+}
+
+fn fl_mixer_icon(icon:Option<u16>)->Option<u16>{icon.filter(|&id|!os_model::channel_icons::is_native(id))}
+fn write_mixer_icons(p:&Project,file:&mut FlpFile){
+    let tag=Tag(*b"MMCI");file.chunks.retain(|c|c.tag!=tag);
+    let mut data=vec![1];
+    for m in &p.mixer {
+        if let Some(icon)=m.icon.filter(|&id|os_model::channel_icons::is_native(id)) {
+            data.extend(m.index.to_le_bytes());data.extend(icon.to_le_bytes());
+        }
+    }
+    if data.len()>1{file.chunks.push(Chunk{tag,body:ChunkBody::Raw(data)});}
+}
+fn read_mixer_icons(file:&FlpFile,p:&mut Project){
+    if let Some(Chunk{body:ChunkBody::Raw(data),..})=file.chunks.iter().rev().find(|c|c.tag==Tag(*b"MMCI"))
+        && data.first()==Some(&1) && (data.len()-1)%4==0 {
+        for item in data[1..].chunks_exact(4){
+            let id=u16::from_le_bytes([item[0],item[1]]);
+            let icon=u16::from_le_bytes([item[2],item[3]]);
+            if os_model::channel_icons::is_native(icon)
+                && let Some(m)=p.mixer.iter_mut().find(|m|m.index==id){m.icon=Some(icon);}
+        }
+    }
+}
+const MIXER_DOCK_TAG: Tag = Tag(*b"MMDK");
+
+fn write_mixer_docks(project: &Project, file: &mut FlpFile) {
+    use os_model::MixerDock;
+    file.chunks.retain(|chunk| chunk.tag != MIXER_DOCK_TAG);
+    let mut data = vec![1];
+    for track in project.mixer.iter().filter(|track| track.index != 0) {
+        let side = match track.dock {
+            Some(MixerDock::Left) => 1,
+            Some(MixerDock::Right) => 2,
+            None => continue,
+        };
+        data.extend(track.index.to_le_bytes());
+        data.push(side);
+    }
+    if data.len() > 1 {
+        file.chunks.push(Chunk { tag: MIXER_DOCK_TAG, body: ChunkBody::Raw(data) });
+    }
+}
+
+fn read_mixer_docks(file: &FlpFile, project: &mut Project) {
+    use os_model::MixerDock;
+    let Some(Chunk { body: ChunkBody::Raw(data), .. }) =
+        file.chunks.iter().rev().find(|chunk| chunk.tag == MIXER_DOCK_TAG) else { return };
+    let Some((&1, entries)) = data.split_first() else { return };
+    if entries.len() % 3 != 0 { return; }
+    for item in entries.chunks_exact(3) {
+        let index = u16::from_le_bytes([item[0], item[1]]);
+        let side = match item[2] {
+            1 => MixerDock::Left,
+            2 => MixerDock::Right,
+            _ => continue,
+        };
+        if index != 0 && let Some(track) = project.mixer.iter_mut().find(|track| track.index == index) {
+            track.dock = Some(side);
+        }
+    }
+}
+
+// Separate chunk keeps existing strip controls readable by earlier builds.
+const TAME_MODE_TAG: Tag = Tag(*b"LTHM");
+
+fn read_tame_modes(file: &FlpFile, project: &mut Project) {
+    for chunk in file.chunks.iter().filter(|c| c.tag == TAME_MODE_TAG) {
+        let ChunkBody::Raw(data) = &chunk.body else { continue };
+        let Some((&1, indices)) = data.split_first() else { continue };
+        for index in indices.chunks_exact(2) {
+            let index = u16::from_le_bytes([index[0], index[1]]);
+            if let Some(track) = project.mixer.iter_mut().find(|m| m.index == index) {
+                track.tame_hard = true;
+            }
+        }
+    }
+}
+
+fn write_tame_modes(project: &Project, file: &mut FlpFile) {
+    file.chunks.retain(|c| c.tag != TAME_MODE_TAG);
+    let mut data = vec![1];
+    for track in project.mixer.iter().filter(|track| track.tame_hard) {
+        data.extend(track.index.to_le_bytes());
+    }
+    if data.len() > 1 {
+        file.chunks.push(Chunk { tag: TAME_MODE_TAG, body: ChunkBody::Raw(data) });
+    }
+}
+
 const STRIP_TAG: Tag = Tag(*b"LSCS");
 fn read_strip_chunk(file:&FlpFile,p:&mut Project){for c in &file.chunks{if c.tag!=STRIP_TAG{continue;}let ChunkBody::Raw(d)=&c.body else{continue};let n=match d.first(){Some(1)=>2,Some(2)=>6,Some(3)=>7,Some(4)=>9,Some(5)=>13,Some(6)=>14,_=>continue};for r in d[1..].chunks_exact(2+n*2){let index=u16::from_le_bytes([r[0],r[1]]);if let Some(m)=p.mixer.iter_mut().find(|m|m.index==index){m.strip=[0;7];for i in 0..n.min(7){m.strip[i]=u16::from_le_bytes([r[2+i*2],r[3+i*2]]);}if n>=9 {m.deess=if u16::from_le_bytes([r[16],r[17]])!=0 {Some(u16::from_le_bytes([r[18],r[19]]))}else{None};}if n>=13 {for i in 0..4 {m.tune[i]=u16::from_le_bytes([r[20+i*2],r[21+i*2]]);}m.tune[1]=m.tune[1].min(11);m.tune[2]=m.tune[2].min(12);m.tune[3]=m.tune[3].min(1);if n>=14 {m.tune_enabled=u16::from_le_bytes([r[28],r[29]])!=0;}}m.strip[5]=m.strip[5].min(5);m.strip[6]=m.strip[6].min(3);}}}}
 fn write_strip_chunk(p:&Project,file:&mut FlpFile){let mut data=vec![6];for m in &p.mixer{if m.strip!=[0;7] || m.deess.is_some() || m.tune!=[0;4] || m.tune_enabled{data.extend(m.index.to_le_bytes());for v in m.strip{data.extend(v.to_le_bytes());}data.extend(u16::from(m.deess.is_some()).to_le_bytes());data.extend(m.deess.unwrap_or(0).to_le_bytes());for v in m.tune {data.extend(v.to_le_bytes());}data.extend(u16::from(m.tune_enabled).to_le_bytes());}}file.chunks.retain(|c|c.tag!=STRIP_TAG);if data.len()>1{file.chunks.push(Chunk{tag:STRIP_TAG,body:ChunkBody::Raw(data)});}}
@@ -7686,6 +8306,15 @@ fn read_channel_layouts(file:&FlpFile,p:&mut Project) {
         for r in d[1..].chunks_exact(3){let index=u16::from_le_bytes([r[0],r[1]]);if let Some(m)=p.mixer.iter_mut().find(|m|m.index==index){m.channel_layout=r[2].min(2);}}
     }
 }
+fn write_playback_delays(p:&Project,file:&mut FlpFile){
+    file.chunks.retain(|c| c.tag != Tag(*b"MLTD"));
+    let mut delays = vec![1];
+    for ch in p.channels.iter().filter(|c| c.misc.playback_delay_ms != 0) {
+        delays.extend(ch.index.to_le_bytes());
+        delays.extend(ch.misc.playback_delay_ms.to_le_bytes());
+    }
+    if delays.len() > 1 { file.chunks.push(Chunk { tag: Tag(*b"MLTD"), body: ChunkBody::Raw(delays) }); }
+}
 fn write_channel_layouts(p:&Project,file:&mut FlpFile){
     let mut d=vec![1];for m in &p.mixer{d.extend(m.index.to_le_bytes());d.push(m.channel_layout.min(2));}
     file.chunks.retain(|c|c.tag!=CHANNEL_LAYOUT_TAG);
@@ -7708,34 +8337,66 @@ fn write_peak_links(p:&Project,file:&mut FlpFile){
 }
 // Dedicated mixer EQ is Lemon-native data; never masquerade as an eleventh FL effect slot.
 const PARAMETRIC_TAG: Tag = Tag(*b"LEQ2");
+const PARAMETRIC_EXTENSION_TAG: Tag = Tag(*b"LEQX");
+const PARAMETRIC_BASE_LEN: usize = 354;
+
 fn read_parametric_chunk(file: &FlpFile, project: &mut Project) {
     for chunk in &file.chunks {
         if chunk.tag != PARAMETRIC_TAG { continue; }
         let ChunkBody::Raw(data) = &chunk.body else { continue; };
         if data.first() != Some(&1) { continue; }
-        for row in data[1..].chunks_exact(359) {
+        for row in data[1..].chunks_exact(5 + PARAMETRIC_BASE_LEN) {
             let index = u16::from_le_bytes([row[0],row[1]]);
             let Some(m) = project.mixer.iter_mut().find(|m|m.index==index) else {continue};
             m.parametric_pre = row[2] != 0;
             m.slot_on[10] = row[3] != 0;
             if row[4] != 0 {
-                m.slots[10] = Some(SlotPlugin {id: os_model::Id::NONE, name:"Fruity Parametric EQ 2".into(), state:row[5..].to_vec()});
+                m.slots[10] = Some(SlotPlugin {id: os_model::Id::NONE, midi: Default::default(),name:"Fruity Parametric EQ 2".into(), state:row[5..].to_vec()});
             }
+        }
+    }
+    for chunk in file.chunks.iter().filter(|c| c.tag == PARAMETRIC_EXTENSION_TAG) {
+        let ChunkBody::Raw(data) = &chunk.body else { continue };
+        let Some((&1, mut rows)) = data.split_first() else { continue };
+        while let Some(header) = rows.get(..6) {
+            let index = u16::from_le_bytes([header[0], header[1]]);
+            let len = u32::from_le_bytes(header[2..6].try_into().unwrap()) as usize;
+            let Some((extension, rest)) = rows[6..].split_at_checked(len) else { break };
+            if let Some(slot) = project.mixer.iter_mut().find(|m| m.index == index)
+                .and_then(|m| m.slots[10].as_mut())
+            {
+                slot.state.truncate(PARAMETRIC_BASE_LEN);
+                slot.state.extend_from_slice(extension);
+            }
+            rows = rest;
         }
     }
 }
 fn write_parametric_chunk(project: &Project, file: &mut FlpFile) {
     let mut data = vec![1];
+    let mut extensions = vec![1];
     for m in &project.mixer {
         if m.slots[10].is_none() && !m.parametric_pre && m.slot_on[10] {continue;}
         data.extend(m.index.to_le_bytes());
         data.extend([u8::from(m.parametric_pre),u8::from(m.slot_on[10]),u8::from(m.slots[10].is_some())]);
-        let mut state = [0u8;354];
-        if let Some(eq) = &m.slots[10] {let n=eq.state.len().min(354);state[..n].copy_from_slice(&eq.state[..n]);}
+        let mut state = [0u8; PARAMETRIC_BASE_LEN];
+        if let Some(eq) = &m.slots[10] {
+            let n = eq.state.len().min(PARAMETRIC_BASE_LEN);
+            state[..n].copy_from_slice(&eq.state[..n]);
+            if let Some(extension) = eq.state.get(PARAMETRIC_BASE_LEN..).filter(|x| !x.is_empty()) {
+                extensions.extend(m.index.to_le_bytes());
+                extensions.extend((extension.len() as u32).to_le_bytes());
+                extensions.extend_from_slice(extension);
+            }
+        }
         data.extend(state);
     }
-    file.chunks.retain(|c|c.tag!=PARAMETRIC_TAG);
+    file.chunks.retain(|c|c.tag!=PARAMETRIC_TAG && c.tag!=PARAMETRIC_EXTENSION_TAG);
     if data.len()>1 {file.chunks.push(Chunk{tag:PARAMETRIC_TAG,body:ChunkBody::Raw(data)});}
+    // Keep the fixed-size base record readable by existing ML Studio versions.
+    if extensions.len() > 1 {
+        file.chunks.push(Chunk { tag: PARAMETRIC_EXTENSION_TAG, body: ChunkBody::Raw(extensions) });
+    }
 }
 
 const HARDWARE_OUTPUT_TAG: Tag = Tag(*b"LMHO");
@@ -7777,6 +8438,206 @@ fn write_hardware_outputs(project: &Project, file: &mut FlpFile) {
     }
 }
 
+const INPUT_DELAY_TAG: Tag = Tag(*b"LMID");
+
+fn read_input_delays(file: &FlpFile, project: &mut Project) {
+    for chunk in file.chunks.iter().filter(|chunk| chunk.tag == INPUT_DELAY_TAG) {
+        let ChunkBody::Raw(data) = &chunk.body else { continue };
+        let Some((&1, mut rows)) = data.split_first() else { continue };
+        while let Some(header) = rows.get(..8) {
+            let track = u16::from_le_bytes([header[0], header[1]]);
+            let delay = i32::from_le_bytes([header[2], header[3], header[4], header[5]]);
+            let len = usize::from(u16::from_le_bytes([header[6], header[7]]));
+            let Some(key) = rows.get(8..8 + len) else { break };
+            rows = &rows[8 + len..];
+            if delay != 0 && (-os_model::MAX_INPUT_DELAY_US..=os_model::MAX_INPUT_DELAY_US).contains(&delay)
+                && let Ok(key) = std::str::from_utf8(key)
+                && let Some(track) = project.mixer.iter_mut().find(|m| m.index == track)
+            {
+                track.input_delays.insert(key.into(), delay);
+            }
+        }
+    }
+}
+
+fn write_input_delays(project: &Project, file: &mut FlpFile) {
+    file.chunks.retain(|chunk| chunk.tag != INPUT_DELAY_TAG);
+    let mut data = vec![1];
+    for track in &project.mixer {
+        for (key, &delay) in &track.input_delays {
+            let Ok(len) = u16::try_from(key.len()) else { continue };
+            data.extend(track.index.to_le_bytes());
+            data.extend(delay.to_le_bytes());
+            data.extend(len.to_le_bytes());
+            data.extend(key.as_bytes());
+        }
+    }
+    if data.len() > 1 {
+        file.chunks.push(Chunk { tag: INPUT_DELAY_TAG, body: ChunkBody::Raw(data) });
+    }
+}
+
+const ANALOG_CONSOLE_TAG: Tag = Tag(*b"LMAC");
+
+fn read_analog_console(file: &FlpFile, project: &mut Project) {
+    let Some(chunk) = file.chunks.iter().rev().find(|c| c.tag == ANALOG_CONSOLE_TAG) else { return };
+    let ChunkBody::Raw(data) = &chunk.body else { return };
+    let Some((&1, body)) = data.split_first() else { return };
+    let Ok((settings, drives)) = serde_json::from_slice::<(os_model::AnalogConsole, Vec<(u16, u8)>)>(body) else { return };
+    project.analog_console = settings;
+    for (index, drive) in drives {
+        if let Some(track) = project.mixer.iter_mut().find(|m| m.index == index && index != 0 && !m.clip_fx) {
+            track.console_drive = Some(drive.min(100));
+        }
+    }
+}
+
+fn write_analog_console(project: &Project, file: &mut FlpFile) {
+    file.chunks.retain(|c| c.tag != ANALOG_CONSOLE_TAG);
+    let settings = project.analog_console;
+    let drives: Vec<_> = project.mixer.iter().filter(|m| m.index != 0 && !m.clip_fx)
+        .filter_map(|m| m.console_drive.map(|drive| (m.index, drive))).collect();
+    if settings != os_model::AnalogConsole::default() || !drives.is_empty() {
+        let mut data = vec![1];
+        data.extend(serde_json::to_vec(&(settings, drives)).expect("console stores only integer and boolean settings"));
+        file.chunks.push(Chunk { tag: ANALOG_CONSOLE_TAG, body: ChunkBody::Raw(data) });
+    }
+}
+
+const INPUT_FORMAT_TAG: Tag = Tag(*b"LMIF");
+
+fn read_input_formats(file: &FlpFile, project: &mut Project) {
+    let Some(chunk) = file.chunks.iter().rev().find(|c| c.tag == INPUT_FORMAT_TAG) else { return };
+    let ChunkBody::Raw(data) = &chunk.body else { return };
+    let Some((&1, body)) = data.split_first() else { return };
+    for bytes in body.chunks_exact(2) {
+        let index = u16::from_le_bytes([bytes[0], bytes[1]]);
+        if let Some(track) = project.mixer.get_mut(usize::from(index)).filter(|m| m.index == index) {
+            track.mono_input = true;
+        }
+    }
+}
+
+fn write_input_formats(project: &Project, file: &mut FlpFile) {
+    file.chunks.retain(|c| c.tag != INPUT_FORMAT_TAG);
+    let mut data = vec![1];
+    for track in project.mixer.iter().filter(|m| m.mono_input) {
+        data.extend(track.index.to_le_bytes());
+    }
+    if data.len() > 1 { file.chunks.push(Chunk { tag: INPUT_FORMAT_TAG, body: ChunkBody::Raw(data) }); }
+}
+
+const STANDARD_PREAMP_TAG: Tag = Tag(*b"LMPG");
+
+fn read_standard_preamps(file: &FlpFile, project: &mut Project) {
+    let Some(chunk) = file.chunks.iter().rev().find(|c| c.tag == STANDARD_PREAMP_TAG) else { return };
+    let ChunkBody::Raw(data) = &chunk.body else { return };
+    if data.first() != Some(&1) { return; }
+    for row in data[1..].chunks_exact(4) {
+        let index = u16::from_le_bytes([row[0], row[1]]);
+        if let Some(track) = project.mixer.iter_mut().find(|m| m.index == index && index != 0 && !m.clip_fx) {
+            track.standard_preamp_tenth_db = i16::from_le_bytes([row[2], row[3]]).clamp(-240, 240);
+        }
+    }
+}
+
+fn write_standard_preamps(project: &Project, file: &mut FlpFile) {
+    file.chunks.retain(|c| c.tag != STANDARD_PREAMP_TAG);
+    let mut data = vec![1];
+    for track in &project.mixer {
+        if track.standard_preamp_tenth_db == 0 || track.index == 0 || track.clip_fx { continue; }
+        data.extend(track.index.to_le_bytes());
+        data.extend(track.standard_preamp_tenth_db.clamp(-240, 240).to_le_bytes());
+    }
+    if data.len() > 1 { file.chunks.push(Chunk { tag: STANDARD_PREAMP_TAG, body: ChunkBody::Raw(data) }); }
+}
+
+const CONSOLE_CAPTURES_TAG: Tag = Tag(*b"LMCP");
+const CONSOLE_DESK_TAG: Tag = Tag(*b"LMCD");
+
+fn valid_console_capture(capture: &os_model::ConsoleCapture) -> bool {
+    capture.name.len() <= 256 && !capture.model.is_empty()
+        && capture.model.len() <= os_model::ConsoleCapture::MAX_BYTES
+}
+
+fn read_console_desk(file: &FlpFile, project: &mut Project) {
+    let Some(chunk) = file.chunks.iter().rev().find(|c| c.tag == CONSOLE_DESK_TAG) else { return };
+    let ChunkBody::Raw(data) = &chunk.body else { return };
+    let Some((&1, body)) = data.split_first() else { return };
+    let Ok(desk) = serde_json::from_slice::<os_model::ConsoleDesk>(body) else { return };
+    if desk.name.len() <= 256 && valid_console_capture(&desk.channel) && valid_console_capture(&desk.summing) {
+        project.console_desk = Some(desk);
+    }
+}
+
+fn write_console_desk(project: &Project, file: &mut FlpFile) {
+    file.chunks.retain(|chunk| chunk.tag != CONSOLE_DESK_TAG);
+    if let Some(desk) = &project.console_desk {
+        let mut data = vec![1];
+        data.extend(serde_json::to_vec(desk).expect("desk capture state is serializable"));
+        file.chunks.push(Chunk { tag: CONSOLE_DESK_TAG, body: ChunkBody::Raw(data) });
+    }
+}
+
+fn read_console_captures(file: &FlpFile, project: &mut Project) {
+    let Some(chunk) = file.chunks.iter().rev().find(|c| c.tag == CONSOLE_CAPTURES_TAG) else { return };
+    let ChunkBody::Raw(data) = &chunk.body else { return };
+    let Some((&1, body)) = data.split_first() else { return };
+    let Ok(items) = serde_json::from_slice::<Vec<(u16, os_model::ConsoleCapture)>>(body) else { return };
+    for (index, mut capture) in items {
+        if valid_console_capture(&capture)
+            && let Some(track) = project.mixer.iter_mut().find(|track| track.index == index && !track.clip_fx)
+        {
+            capture.input_tenth_db = capture.input_tenth_db.clamp(
+                -os_model::ConsoleCapture::MAX_TENTH_DB, os_model::ConsoleCapture::MAX_TENTH_DB);
+            track.console_capture = Some(capture);
+        }
+    }
+}
+
+fn write_console_captures(project: &Project, file: &mut FlpFile) {
+    file.chunks.retain(|c| c.tag != CONSOLE_CAPTURES_TAG);
+    let captures: Vec<_> = project.mixer.iter().filter(|track| !track.clip_fx)
+        .filter_map(|track| track.console_capture.as_ref().map(|capture| (track.index, capture))).collect();
+    if !captures.is_empty() {
+        let mut data = vec![1];
+        data.extend(serde_json::to_vec(&captures).expect("console capture state is serializable"));
+        file.chunks.push(Chunk { tag: CONSOLE_CAPTURES_TAG, body: ChunkBody::Raw(data) });
+    }
+}
+
+const INSTRUMENT_INSERTS_TAG: Tag = Tag(*b"LIAO");
+
+fn read_instrument_inserts(file: &FlpFile, project: &mut Project) {
+    for chunk in file.chunks.iter().filter(|chunk| chunk.tag == INSTRUMENT_INSERTS_TAG) {
+        let ChunkBody::Raw(data) = &chunk.body else { continue };
+        let Some((&1, entries)) = data.split_first() else { continue };
+        for entry in entries.chunks_exact(4) {
+            let track = u16::from_le_bytes([entry[0], entry[1]]);
+            let channel = u16::from_le_bytes([entry[2], entry[3]]);
+            if track != 0 && project.channel(channel).is_some_and(|c| c.kind.is_sampler() || c.kind == os_model::ChannelKind::Plugin)
+                && let Some(insert) = project.mixer.iter_mut().find(|m| m.index == track && !m.clip_fx)
+            {
+                insert.auto_instrument = Some(channel);
+            }
+        }
+    }
+}
+
+fn write_instrument_inserts(project: &Project, file: &mut FlpFile) {
+    file.chunks.retain(|chunk| chunk.tag != INSTRUMENT_INSERTS_TAG);
+    let mut data = vec![1];
+    for track in &project.mixer {
+        if let Some(channel) = track.auto_instrument {
+            data.extend(track.index.to_le_bytes());
+            data.extend(channel.to_le_bytes());
+        }
+    }
+    if data.len() > 1 {
+        file.chunks.push(Chunk { tag: INSTRUMENT_INSERTS_TAG, body: ChunkBody::Raw(data) });
+    }
+}
+
 const MIXER_LOCK_TAG: Tag = Tag(*b"LMLK");
 const MIXER_GROUP_LOCK_TAG: Tag = Tag(*b"LMGL");
 fn read_mixer_locks(file: &FlpFile, p: &mut Project) {
@@ -7806,6 +8667,31 @@ fn write_mixer_locks(p: &Project, file: &mut FlpFile) {
         if data.len() > 1 {
             file.chunks.push(Chunk { tag, body: ChunkBody::Raw(data) });
         }
+    }
+}
+
+const MIXER_SEPARATOR_NAMES: Tag = Tag(*b"LMSN");
+
+fn read_mixer_separator_names(file: &FlpFile, project: &mut Project) {
+    for chunk in file.chunks.iter().filter(|chunk| chunk.tag == MIXER_SEPARATOR_NAMES) {
+        let ChunkBody::Raw(data) = &chunk.body else { continue };
+        let Ok((1, names)) = serde_json::from_slice::<(u8, Vec<(u16, String)>)>(data) else { continue };
+        for (index, name) in names {
+            let name = name.trim();
+            if !name.is_empty() && let Some(track) = project.mixer.iter_mut().find(|m| m.index == index && m.separator) {
+                track.separator_name = Some(name.to_owned());
+            }
+        }
+    }
+}
+
+fn write_mixer_separator_names(project: &Project, file: &mut FlpFile) {
+    file.chunks.retain(|chunk| chunk.tag != MIXER_SEPARATOR_NAMES);
+    let names: Vec<_> = project.mixer.iter().filter(|track| track.separator)
+        .filter_map(|track| Some((track.index, track.separator_name.as_deref()?))).collect();
+    if !names.is_empty() {
+        let data = serde_json::to_vec(&(1u8, names)).expect("Mixer separator names are serializable");
+        file.chunks.push(Chunk { tag: MIXER_SEPARATOR_NAMES, body: ChunkBody::Raw(data) });
     }
 }
 
@@ -7878,18 +8764,139 @@ fn read_extra_fx(file:&FlpFile,p:&mut Project) {
             if n>d.len()||z>d.len()-n {break;}
             if (11..64).contains(&k) {if let Some(m)=p.mixer.iter_mut().find(|m|m.index==t) {
                 m.slot_on[k]=on;m.slot_mix[k]=if mix.is_finite(){mix.clamp(0.,1.)}else{1.};
-                m.slots[k]=if filled {Some(SlotPlugin{id: os_model::Id::NONE, name:String::from_utf8_lossy(&d[..n]).into_owned(),state:d[n..n+z].to_vec()})}else{None};
+                m.slots[k]=if filled {Some(SlotPlugin{id: os_model::Id::NONE, midi: Default::default(),name:String::from_utf8_lossy(&d[..n]).into_owned(),state:d[n..n+z].to_vec()})}else{None};
             }}
             d=&d[n+z..];
         }
     }
 }
 
+const MIDI_OUT_CC_MAPS: Tag = Tag(*b"MCCM");
+
+fn write_midi_out_cc_maps(project: &Project, file: &mut FlpFile) {
+    file.chunks.retain(|chunk| chunk.tag != MIDI_OUT_CC_MAPS);
+    let rows: Vec<_> = project.channels.iter().filter_map(|channel| {
+        Some((channel.index, channel.midi_out_cc_map.as_ref()?))
+    }).collect();
+    if !rows.is_empty() {
+        let data = serde_json::to_vec(&(1u8, rows)).expect("MIDI CC maps are serializable");
+        file.chunks.push(Chunk { tag: MIDI_OUT_CC_MAPS, body: ChunkBody::Raw(data) });
+    }
+}
+
+fn read_midi_out_cc_maps(file: &FlpFile, project: &mut Project) {
+    for chunk in file.chunks.iter().rev().filter(|chunk| chunk.tag == MIDI_OUT_CC_MAPS) {
+        let ChunkBody::Raw(data) = &chunk.body else { continue };
+        let Ok((1, rows)) = serde_json::from_slice::<(u8, Vec<(u16, os_model::MidiCcMap)>)>(data) else { continue };
+        let mut rows: std::collections::BTreeMap<_, _> = rows.into_iter().collect();
+        for channel in &mut project.channels {
+            if let Some(mut map) = rows.remove(&channel.index) {
+                map.clean();
+                channel.midi_out_cc_map = Some(map);
+            }
+        }
+        break;
+    }
+}
+
+fn write_plugin_midi_ports(p: &Project, file: &mut FlpFile) {
+    file.chunks.retain(|c|c.tag!=Tag(*b"MLMR"));
+    if !p.midi_links.is_empty() {
+        let mut bytes=vec![1];
+        bytes.extend(serde_json::to_vec(&p.midi_links).expect("serializable MIDI connections"));
+        file.chunks.push(Chunk{tag:Tag(*b"MLMR"),body:ChunkBody::Raw(bytes)});
+    }
+    const TAG: Tag = Tag(*b"MPRT");
+    file.chunks.retain(|c| c.tag != TAG);
+    let mut bytes = vec![1];
+    let mut add = |id: u16, slot: u8, midi: os_model::PluginMidiPorts| {
+        if midi.is_off() { return; }
+        bytes.extend(id.to_le_bytes());
+        bytes.push(slot);
+        let encode = |port: Option<u8>| port.map_or(0, |port| u16::from(port) + 1).to_le_bytes();
+        bytes.extend(encode(midi.input));
+        bytes.extend(encode(midi.output));
+    };
+    for ch in &p.channels { add(ch.index, 255, ch.misc.midi); }
+    for track in &p.mixer {
+        for (slot, plugin) in track.slots.iter().enumerate() {
+            if let Some(plugin) = plugin { add(track.index, slot as u8, plugin.midi); }
+        }
+    }
+    if bytes.len() > 1 { file.chunks.push(Chunk { tag: TAG, body: ChunkBody::Raw(bytes) }); }
+}
+
+fn read_plugin_midi_ports(file: &FlpFile, p: &mut Project) {
+    if let Some(Chunk{body:ChunkBody::Raw(data),..})=file.chunks.iter().rev().find(|c|c.tag==Tag(*b"MLMR")) {
+        if data.first()==Some(&1) && data.len()<=2*1024*1024 {
+            if let Ok(links)=serde_json::from_slice::<Vec<os_model::midi_patch::Link>>(&data[1..]) {
+                p.midi_links=links.into_iter().take(os_model::midi_patch::LIMIT)
+                    .filter(|l|os_model::midi_patch::valid(p,l)).collect();
+            }
+        }
+    }
+    for chunk in file.chunks.iter().filter(|c| c.tag == Tag(*b"MPRT")) {
+        let ChunkBody::Raw(bytes) = &chunk.body else { continue };
+        if bytes.first() != Some(&1) { continue; }
+        for row in bytes[1..].chunks_exact(7) {
+            let id = u16::from_le_bytes([row[0], row[1]]);
+            let decode = |a,b| u16::from_le_bytes([a,b]).checked_sub(1).and_then(|v| u8::try_from(v).ok());
+            let midi = os_model::PluginMidiPorts { input: decode(row[3], row[4]), output: decode(row[5], row[6]) };
+            if row[2] == 255 {
+                if let Some(ch) = p.channels.iter_mut().find(|c| c.index == id) { ch.misc.midi = midi; }
+            } else if let Some(plugin) = p.mixer.iter_mut().find(|t| t.index == id)
+                .and_then(|t| t.slots.get_mut(row[2] as usize)).and_then(Option::as_mut)
+            {
+                plugin.midi = midi;
+            }
+        }
+    }
+}
+
+fn write_output_routing(p: &Project, file: &mut FlpFile) {
+    file.chunks.retain(|c| c.tag != Tag(*b"MOUT") && c.tag != Tag(*b"MNOT"));
+    let mut notes = vec![1];
+    for channel in &p.channels {
+        if let Some(to) = channel.misc.note_destination {
+            notes.extend(channel.index.to_le_bytes()); notes.extend(to.to_le_bytes());
+        }
+    }
+    if notes.len() > 1 { file.chunks.push(Chunk { tag: Tag(*b"MNOT"), body: ChunkBody::Raw(notes) }); }
+    let mut data = vec![1];
+    for channel in p.channels.iter().filter(|c| c.misc.split_outputs) {
+        data.extend(channel.index.to_le_bytes());
+    }
+    if data.len() > 1 { file.chunks.push(Chunk { tag: Tag(*b"MOUT"), body: ChunkBody::Raw(data) }); }
+}
+fn read_output_routing(file: &FlpFile, p: &mut Project) {
+    for chunk in file.chunks.iter().filter(|c| c.tag == Tag(*b"MNOT")) {
+        let ChunkBody::Raw(bytes) = &chunk.body else { continue };
+        if bytes.first() != Some(&1) { continue; }
+        for pair in bytes[1..].chunks_exact(4) {
+            let from = u16::from_le_bytes([pair[0],pair[1]]);
+            let to = u16::from_le_bytes([pair[2],pair[3]]);
+            if from != to && p.channel(to).is_some() {
+                if let Some(ch) = p.channels.iter_mut().find(|c| c.index == from) { ch.misc.note_destination = Some(to); }
+            }
+        }
+    }
+    for chunk in file.chunks.iter().filter(|c| c.tag == Tag(*b"MOUT")) {
+        let ChunkBody::Raw(data) = &chunk.body else {continue};
+        if data.first() != Some(&1) {continue}
+        let ids: std::collections::HashSet<_> = data[1..].chunks_exact(2).map(|v|u16::from_le_bytes([v[0],v[1]])).collect();
+        for channel in &mut p.channels {channel.misc.split_outputs = ids.contains(&channel.index);}
+    }
+}
 fn write_pitch_controls(p: &Project, file: &mut FlpFile) {
-    file.chunks.retain(|c| c.tag != Tag(*b"LPCH"));
+    file.chunks.retain(|c| c.tag != Tag(*b"LPCH") && c.tag != Tag(*b"LVHZ"));
     let mut d = vec![1]; d.extend(p.varispeed_cents.to_le_bytes());
     for c in &p.channels { d.extend(c.index.to_le_bytes()); d.extend(c.misc.pitch_follow_offset.to_le_bytes()); d.push(c.misc.pitch_range); }
     file.chunks.push(Chunk { tag: Tag(*b"LPCH"), body: ChunkBody::Raw(d) });
+    if let Some(value) = p.varispeed_tuning_millihz.filter(|v| Project::VARISPEED_TUNING_RANGE.contains(v)) {
+        let mut data = vec![1];
+        data.extend(value.to_le_bytes());
+        file.chunks.push(Chunk { tag: Tag(*b"LVHZ"), body: ChunkBody::Raw(data) });
+    }
 }
 fn read_pitch_controls(file: &FlpFile, p: &mut Project) {
     for c in &file.chunks {
@@ -7902,9 +8909,27 @@ fn read_pitch_controls(file: &FlpFile, p: &mut Project) {
             if let Some(c) = p.channels.iter_mut().find(|c| c.index == id) { c.misc.pitch_follow_offset = i32::from_le_bytes(r[2..6].try_into().unwrap()).clamp(-24000,24000); c.misc.pitch_range=r[6].clamp(1,48); }
         }
     }
+    for chunk in file.chunks.iter().filter(|chunk| chunk.tag == Tag(*b"LVHZ")) {
+        let ChunkBody::Raw(data) = &chunk.body else { continue };
+        if let [1, a, b, c, d] = data.as_slice() {
+            p.set_varispeed_tuning(u32::from_le_bytes([*a, *b, *c, *d]));
+        }
+    }
 }
 
+const STRIP_MAPS: Tag = Tag(*b"MSMP");
 fn write_rack_strips(p:&Project,file:&mut FlpFile){
+    // Keep LRCK compatible. Older readers still resolve the processing slot.
+    file.chunks.retain(|c|c.tag!=STRIP_MAPS);
+    let maps:Vec<_>=p.mixer.iter().filter_map(|m|{
+        let strip=m.rack_strip.as_ref()?;
+        Some((m.index,strip.slot,strip.mapping.as_ref()?))
+    }).collect();
+    if !maps.is_empty(){
+        let mut data=vec![1];
+        data.extend(serde_json::to_vec(&maps).expect("serializable strip maps"));
+        file.chunks.push(Chunk{tag:STRIP_MAPS,body:ChunkBody::Raw(data)});
+    }
     file.chunks.retain(|c|c.tag!=Tag(*b"LRCK")&&c.tag!=Tag(*b"LHST"));let mut data=vec![1];
     for m in &p.mixer {if let Some(h)=&m.rack_strip {data.extend(m.index.to_le_bytes());data.extend([h.slot,u8::from(h.native_bypassed),u8::from(h.eq_on)]);}}
     if data.len()>1 {file.chunks.push(Chunk{tag:Tag(*b"LRCK"),body:ChunkBody::Raw(data)});}
@@ -7920,8 +8945,43 @@ fn read_rack_strips(file:&FlpFile,p:&mut Project){
     for c in &file.chunks {if c.tag!=Tag(*b"LRCK"){continue;}let ChunkBody::Raw(d)=&c.body else{continue};
         if d.first()!=Some(&1)||(d.len()-1)%5!=0{continue;}
         for e in d[1..].chunks_exact(5){let n=u16::from_le_bytes([e[0],e[1]]);let k=e[2];if k>=64||k==10||e[3]>1||e[4]>1{continue;}
-            if let Some(m)=p.mixer.iter_mut().find(|m|m.index==n){if m.slots[k as usize].is_some(){m.rack_strip=Some(os_model::RackStrip{slot:k,native_bypassed:e[3]!=0,eq_on:e[4]!=0});}}
+            if let Some(m)=p.mixer.iter_mut().find(|m|m.index==n){if m.slots[k as usize].is_some(){m.rack_strip=Some(os_model::RackStrip{mapping:None,slot:k,native_bypassed:e[3]!=0,eq_on:e[4]!=0});}}
         }
+    }
+    if let Some(Chunk{body:ChunkBody::Raw(data),..})=file.chunks.iter().rev().find(|c|c.tag==STRIP_MAPS)
+        && data.first()==Some(&1) && data.len()<=2_000_000
+        && let Ok(maps)=serde_json::from_slice::<Vec<(u16,u8,os_model::StripMapping)>>(&data[1..]) {
+        for (n,k,map) in maps.into_iter().take(p.mixer.len()) {
+            if !map.uid.is_empty() && map.uid.len()<=4096
+                && let Some(h)=p.mixer.iter_mut().find(|m|m.index==n).and_then(|m|m.rack_strip.as_mut())
+                && h.slot==k { h.mapping=Some(map); }
+        }
+    }
+}
+
+const SAMPLER_FORMANTS: Tag = Tag(*b"LSFT");
+
+fn write_sampler_formants(project: &Project, file: &mut FlpFile) {
+    file.chunks.retain(|c| c.tag != SAMPLER_FORMANTS);
+    let mut values = Vec::new();
+    for channel in project.channels.iter().filter(|c| c.kind.is_sampler() && c.sound.stretch_formant != 0) {
+        values.extend(channel.index.to_le_bytes());
+        values.extend(channel.sound.stretch_formant.clamp(-1200, 1200).to_le_bytes());
+    }
+    if !values.is_empty() {
+        file.chunks.push(Chunk { tag: SAMPLER_FORMANTS, body: ChunkBody::Raw(values) });
+    }
+}
+
+fn read_sampler_formants(file: &FlpFile, project: &mut Project) {
+    let Some(ChunkBody::Raw(values)) = file.chunks.iter().rev().find(|c| c.tag == SAMPLER_FORMANTS).map(|c| &c.body)
+        .filter(|body| matches!(body, ChunkBody::Raw(data) if data.len() <= 65536 * 4 && data.len() % 4 == 0)) else { return };
+    let formants: std::collections::BTreeMap<_, _> = values.chunks_exact(4).map(|v| {
+        let id = u16::from_le_bytes([v[0], v[1]]);
+        (id, i16::from_le_bytes([v[2], v[3]]).clamp(-1200, 1200))
+    }).collect();
+    for channel in project.channels.iter_mut().filter(|c| c.kind.is_sampler()) {
+        if let Some(value) = formants.get(&channel.index) { channel.sound.stretch_formant = *value; }
     }
 }
 
@@ -8011,12 +9071,22 @@ fn read_clip_picker_order(file: &FlpFile, project: &mut Project) {
 // Per-clip presentation is Lemon metadata. FL's clip and channel records stay intact.
 const CLIP_APPEARANCE: Tag = Tag(*b"LSCA");
 const INDEPENDENT_AUTOMATION: Tag = Tag(*b"LSAI");
+const CLIP_GAIN_REGIONS: Tag = Tag(*b"LSCG");
+const COMPOUND_MEMBERS: Tag = Tag(*b"LSCM");
+const CLIP_POSITION_LOCKS: Tag = Tag(*b"LSLP");
+const CLIP_PITCH_OFFSETS: Tag = Tag(*b"LSPV");
+type ClipPlacement = (u16, Option<u32>, usize);
 type ClipAppearance<T> = (u16, Option<u32>, usize, Option<T>, Option<[u8; 3]>);
+type ClipGainRegions<T> = (u16, Option<u32>, usize, T);
 
 fn write_clip_appearance(project: &Project, file: &mut FlpFile) {
-    file.chunks.retain(|chunk| !matches!(chunk.tag, CLIP_APPEARANCE | INDEPENDENT_AUTOMATION));
+    file.chunks.retain(|chunk| !matches!(chunk.tag, CLIP_APPEARANCE | INDEPENDENT_AUTOMATION | CLIP_GAIN_REGIONS | COMPOUND_MEMBERS | CLIP_POSITION_LOCKS | CLIP_PITCH_OFFSETS));
     let mut records: Vec<ClipAppearance<&str>> = Vec::new();
     let mut independent = Vec::new();
+    let mut gain_regions = Vec::new();
+    let mut compounds = Vec::new();
+    let mut locks: Vec<ClipPlacement> = Vec::new();
+    let mut pitches = Vec::new();
     for arrangement in &project.arrangements {
         let mut ordered: Vec<_> = arrangement.clips.iter().collect();
         // Match encode_clips, including the stable order for clips at the same position.
@@ -8026,6 +9096,12 @@ fn write_clip_appearance(project: &Project, file: &mut FlpFile) {
         });
         for (track, clips) in std::iter::once((None, ordered)).chain(frozen) {
             for (index, clip) in clips.into_iter().enumerate() {
+                if clip.position_locked {
+                    locks.push((arrangement.number, track, index));
+                }
+                if matches!(clip.source, ClipSource::Channel(_)) && clip.pitch_offset() != 0 {
+                    pitches.push((arrangement.number, track, index, clip.pitch_offset()));
+                }
                 if clip.independent_automation {
                     independent.push((arrangement.number, track, index));
                 }
@@ -8033,6 +9109,10 @@ fn write_clip_appearance(project: &Project, file: &mut FlpFile) {
                     records.push((arrangement.number, track, index, clip.name.as_deref(),
                         clip.color.map(|c| [c.r, c.g, c.b])));
                 }
+                if !clip.gain_regions.is_empty() {
+                    gain_regions.push((arrangement.number, track, index, clip.gain_regions.as_slice()));
+                }
+                if let Some(member) = clip.compound { compounds.push((arrangement.number, track, index, member)); }
             }
         }
     }
@@ -8044,9 +9124,87 @@ fn write_clip_appearance(project: &Project, file: &mut FlpFile) {
         let data = serde_json::to_vec(&independent).expect("clip placements are serializable");
         file.chunks.push(Chunk { tag: INDEPENDENT_AUTOMATION, body: ChunkBody::Raw(data) });
     }
+    if !gain_regions.is_empty() {
+        let data = serde_json::to_vec(&gain_regions).expect("clip gain ranges are serializable");
+        file.chunks.push(Chunk { tag: CLIP_GAIN_REGIONS, body: ChunkBody::Raw(data) });
+    }
+    if !locks.is_empty() {
+        let data = serde_json::to_vec(&locks).expect("clip position locks are serializable");
+        file.chunks.push(Chunk { tag: CLIP_POSITION_LOCKS, body: ChunkBody::Raw(data) });
+    }
+    if !pitches.is_empty() {
+        let data = serde_json::to_vec(&pitches).expect("clip pitch offsets are serializable");
+        file.chunks.push(Chunk { tag: CLIP_PITCH_OFFSETS, body: ChunkBody::Raw(data) });
+    }
+    if !compounds.is_empty() {
+        let data = serde_json::to_vec(&compounds).expect("compound memberships are serializable");
+        file.chunks.push(Chunk { tag: COMPOUND_MEMBERS, body: ChunkBody::Raw(data) });
+    }
 }
 
 fn read_clip_appearance(file: &FlpFile, project: &mut Project) {
+    for chunk in file.chunks.iter().filter(|chunk| chunk.tag == CLIP_PITCH_OFFSETS) {
+        let ChunkBody::Raw(data) = &chunk.body else { continue };
+        let Ok(records) = serde_json::from_slice::<Vec<(u16, Option<u32>, usize, i16)>>(data) else { continue };
+        for (number, track, index, cents) in records {
+            let Some(arrangement) = project.arrangements.iter_mut().find(|a| a.number == number) else { continue };
+            let clips = match track {
+                None => Some(&mut arrangement.clips),
+                Some(number) => arrangement.tracks.iter_mut().find(|t| t.number == number)
+                    .and_then(|track| track.frozen.as_mut()),
+            };
+            if let Some(clip) = clips.and_then(|clips| clips.get_mut(index))
+                && matches!(clip.source, ClipSource::Channel(_))
+            {
+                clip.pitch_offset_cents = cents.clamp(-Clip::MAX_PITCH_OFFSET_CENTS, Clip::MAX_PITCH_OFFSET_CENTS);
+            }
+        }
+    }
+    for chunk in file.chunks.iter().filter(|chunk| chunk.tag == CLIP_POSITION_LOCKS) {
+        let ChunkBody::Raw(data) = &chunk.body else { continue };
+        let Ok(records) = serde_json::from_slice::<Vec<ClipPlacement>>(data) else { continue };
+        for (number, track, index) in records {
+            let Some(arrangement) = project.arrangements.iter_mut().find(|a| a.number == number) else { continue };
+            let clips = match track {
+                None => Some(&mut arrangement.clips),
+                Some(number) => arrangement.tracks.iter_mut().find(|t| t.number == number)
+                    .and_then(|track| track.frozen.as_mut()),
+            };
+            if let Some(clip) = clips.and_then(|clips| clips.get_mut(index)) {
+                clip.position_locked = true;
+            }
+        }
+    }
+    for chunk in file.chunks.iter().filter(|chunk| chunk.tag == COMPOUND_MEMBERS) {
+        let ChunkBody::Raw(data) = &chunk.body else { continue };
+        type Record = (u16, Option<u32>, usize, os_model::timeline::CompoundMember);
+        let Ok(records) = serde_json::from_slice::<Vec<Record>>(data) else { continue };
+        for (number, track, index, member) in records {
+            let Some(arrangement) = project.arrangements.iter_mut().find(|a| a.number == number) else { continue };
+            let clips = match track {
+                None => Some(&mut arrangement.clips),
+                Some(number) => arrangement.tracks.iter_mut().find(|t| t.number == number)
+                    .and_then(|t| t.frozen.as_mut()),
+            };
+            if let Some(clip) = clips.and_then(|clips| clips.get_mut(index)) { clip.compound = Some(member); }
+        }
+    }
+    for chunk in file.chunks.iter().filter(|chunk| chunk.tag == CLIP_GAIN_REGIONS) {
+        let ChunkBody::Raw(data) = &chunk.body else { continue };
+        let Ok(records) = serde_json::from_slice::<Vec<ClipGainRegions<Vec<os_model::ClipGainRegion>>>>(data) else { continue };
+        for (number, track, index, mut regions) in records {
+            let Some(arrangement) = project.arrangements.iter_mut().find(|a| a.number == number) else { continue };
+            let clips = match track {
+                None => Some(&mut arrangement.clips),
+                Some(number) => arrangement.tracks.iter_mut().find(|t| t.number == number)
+                    .and_then(|t| t.frozen.as_mut()),
+            };
+            if let Some(clip) = clips.and_then(|clips| clips.get_mut(index)) {
+                regions.retain(os_model::ClipGainRegion::valid);
+                clip.gain_regions = regions;
+            }
+        }
+    }
     for chunk in file.chunks.iter().filter(|chunk| chunk.tag == CLIP_APPEARANCE) {
         let ChunkBody::Raw(data) = &chunk.body else { continue };
         let Ok(records) = serde_json::from_slice::<Vec<ClipAppearance<String>>>(data) else { continue };
@@ -8083,15 +9241,32 @@ fn read_clip_appearance(file: &FlpFile, project: &mut Project) {
 }
 
 const TIMELINE: Tag = Tag(*b"LSTL");
+// A session with embedded drum samples can exceed the metadata chunk budget.
+const ARRANGER_SESSION: Tag = Tag(*b"LSAr");
+const ARRANGER_DRAFT: Tag = Tag(*b"LSAd");
 
 type TimelineRecord = (u16, os_model::timeline::Timeline, Vec<(usize, u64)>);
 
 fn write_timeline(project: &Project, file: &mut FlpFile) {
-    file.chunks.retain(|c| c.tag != TIMELINE);
+    file.chunks.retain(|c| !matches!(c.tag, TIMELINE | ARRANGER_SESSION | ARRANGER_DRAFT));
     let records: Vec<_> = project.arrangements.iter().filter_map(|a| {
         let linear: Vec<_> = a.markers.iter().enumerate().filter_map(|(i, m)| m.linear_us.map(|us| (i, us))).collect();
         if a.timeline == Default::default() && linear.is_empty() { return None; }
-        Some((a.number, &a.timeline, linear))
+        let mut timeline=std::borrow::Cow::Borrowed(&a.timeline);
+        if a.timeline.arranger.as_ref().is_some_and(|s|s.len()>64*1024) {
+            let mut session=vec![1];session.extend(a.number.to_le_bytes());
+            session.extend(a.timeline.arranger.as_ref().unwrap().as_bytes());
+            file.chunks.push(Chunk{tag:ARRANGER_SESSION,body:ChunkBody::Raw(session)});
+            timeline.to_mut().arranger=None;
+        }
+        if let Some(drafts) = &a.timeline.arranger_drafts {
+            let mut data = vec![1];
+            data.extend(a.number.to_le_bytes());
+            data.extend(drafts.as_bytes());
+            file.chunks.push(Chunk { tag: ARRANGER_DRAFT, body: ChunkBody::Raw(data) });
+            timeline.to_mut().arranger_drafts = None;
+        }
+        Some((a.number, timeline, linear))
     }).collect();
     if !records.is_empty() && let Ok(data) = serde_json::to_vec(&(1u8, records)) {
         file.chunks.push(Chunk { tag: TIMELINE, body: ChunkBody::Raw(data) });
@@ -8112,6 +9287,17 @@ fn read_timeline(file: &FlpFile, project: &mut Project) {
                     m.linear_us = Some(us.min(86_400_000_000));
                 }
             }
+        }
+    }
+    for chunk in file.chunks.iter().filter(|c| matches!(c.tag, ARRANGER_SESSION | ARRANGER_DRAFT)) {
+        let ChunkBody::Raw(data)=&chunk.body else{continue};
+        if data.len()<4 || data.len()>128*1024*1024 || data[0]!=1{continue;}
+        let number=u16::from_le_bytes([data[1],data[2]]);
+        if let Some(a)=project.arrangements.iter_mut().find(|a|a.number==number)
+            && let Ok(session)=std::str::from_utf8(&data[3..])
+        {
+            if chunk.tag == ARRANGER_DRAFT { a.timeline.arranger_drafts = Some(session.to_owned()); }
+            else { a.timeline.arranger = Some(session.to_owned()); }
         }
     }
 }
@@ -8195,6 +9381,7 @@ fn read_note_drive(file: &FlpFile, p: &mut Project) {
 }
 
 const MPE_DATA:Tag=Tag(*b"LSME");
+const MPE_CURVES: Tag = Tag(*b"LSCV");
 const STAFF_NOTATION: Tag = Tag(*b"LSNT");
 
 type WrittenNotes = Vec<(u16, usize, os_model::notation::NoteMarks)>;
@@ -8236,22 +9423,66 @@ fn read_staff_notation(file: &FlpFile, project: &mut Project) {
     }
 }
 fn write_mpe(p:&Project,file:&mut FlpFile){
- file.chunks.retain(|c|c.tag!=MPE_DATA);
+ file.chunks.retain(|c| c.tag != MPE_DATA && c.tag != MPE_CURVES);
  if p.mpe.channels.is_empty()&&p.patterns.iter().all(|p|p.notes.iter().all(|n|n.expression==0)){return;}
  let mut d=vec![1];d.extend((p.mpe.channels.len()as u16).to_le_bytes());
  for &(id,c)in &p.mpe.channels{let c=c.valid();d.extend(id.to_le_bytes());d.extend([c.enabled as u8,c.upper as u8,c.members,c.bend]);for v in [c.sensitivity,c.pressure,c.slide]{d.extend(v.to_le_bytes());}}
  let notes:Vec<_>=p.patterns.iter().flat_map(|pat|pat.notes.iter().enumerate().filter_map(|(i,n)|p.mpe.get(n.expression).map(|e|(pat.number,i,e)))).collect();
+ let shapes: Vec<u8> = notes.iter().map(|(_, _, expression)| match expression.pitch_curve {
+    os_model::mpe::Curve::Linear => 0,
+    os_model::mpe::Curve::EaseIn => 1,
+    os_model::mpe::Curve::EaseOut => 2,
+    os_model::mpe::Curve::Smooth => 3,
+    os_model::mpe::Curve::Stepped => 4,
+ }).collect();
+ if shapes.iter().any(|&shape| shape != 0) {
+    file.chunks.push(Chunk { tag: MPE_CURVES, body: ChunkBody::Raw(shapes) });
+ }
  d.extend((notes.len()as u32).to_le_bytes());for(pat,i,e)in notes{d.extend(pat.to_le_bytes());d.extend((i as u32).to_le_bytes());for lane in &e.lanes{d.extend((lane.len()as u32).to_le_bytes());for p in lane{d.extend(p.at.to_le_bytes());d.extend(p.value.to_le_bytes());d.push(p.smooth as u8);}}}
+ // Optional trailer. Older readers still load the expressions and MPE configuration.
+ if p.mpe.channels.iter().any(|(_, config)| config.valid().wheel_bend != 2) {
+  d.extend(p.mpe.channels.iter().map(|(_, config)| config.valid().wheel_bend));
+ }
  file.chunks.push(Chunk{tag:MPE_DATA,body:ChunkBody::Raw(d)});
 }
 fn read_mpe(file:&FlpFile,p:&mut Project){
  fn parse(d:&[u8])->Option<(os_model::mpe::Data,Vec<(u16,usize,u32)>)>{
   struct Read<'a>(&'a[u8]);impl Read<'_>{fn bytes<const N:usize>(&mut self)->Option<[u8;N]>{let x=self.0.get(..N)?.try_into().ok()?;self.0=&self.0[N..];Some(x)}fn u8(&mut self)->Option<u8>{Some(self.bytes::<1>()?[0])}fn u16(&mut self)->Option<u16>{Some(u16::from_le_bytes(self.bytes()?))}fn u32(&mut self)->Option<u32>{Some(u32::from_le_bytes(self.bytes()?))}fn f32(&mut self)->Option<f32>{let v=f32::from_le_bytes(self.bytes()?);v.is_finite().then_some(v)}}
   if d.len()>32*1024*1024{return None;}let mut r=Read(d);if r.u8()?!=1{return None;}let mut data=os_model::mpe::Data::default();let mut links=vec![];
-  for _ in 0..r.u16()?{let id=r.u16()?;let c=os_model::mpe::Config{enabled:r.u8()?!=0,upper:r.u8()?!=0,members:r.u8()?,bend:r.u8()?,sensitivity:r.f32()?,pressure:r.f32()?,slide:r.f32()?};data.set_config(id,c);}
-  let count=r.u32()?;if count>1_000_000{return None;}for _ in 0..count{let pat=r.u16()?;let note=r.u32()?as usize;let mut e=os_model::mpe::Expression::default();for lane in 0..3{let n=r.u32()?;if n>100_000{return None;}for _ in 0..n{let at=r.f32()?;let value=r.f32()?;let smooth=r.u8()?!=0;e.lanes[lane].push(os_model::mpe::Point{at:at.clamp(0.,1.),value:if lane==0{value.clamp(-96.,96.)}else{value.clamp(0.,1.)},smooth});}e.lanes[lane].sort_by(|a,b|a.at.total_cmp(&b.at));}let id=data.add(e);links.push((pat,note,id));}Some((data,links))
+  for _ in 0..r.u16()?{let id=r.u16()?;let c=os_model::mpe::Config{enabled:r.u8()?!=0,upper:r.u8()?!=0,members:r.u8()?,bend:r.u8()?,sensitivity:r.f32()?,pressure:r.f32()?,slide:r.f32()?,..Default::default()};data.set_config(id,c);}
+  let count=r.u32()?;if count>1_000_000{return None;}for _ in 0..count{let pat=r.u16()?;let note=r.u32()?as usize;let mut e=os_model::mpe::Expression::default();for lane in 0..3{let n=r.u32()?;if n>100_000{return None;}for _ in 0..n{let at=r.f32()?;let value=r.f32()?;let smooth=r.u8()?!=0;e.lanes[lane].push(os_model::mpe::Point{at:at.clamp(0.,1.),value:if lane==0{value.clamp(-96.,96.)}else{value.clamp(0.,1.)},smooth});}e.lanes[lane].sort_by(|a,b|a.at.total_cmp(&b.at));}let id=data.add(e);links.push((pat,note,id));}
+  if r.0.len() == data.channels.len() {
+   for ((_, config), &range) in data.channels.iter_mut().zip(r.0) {config.wheel_bend = range.clamp(1,96);}
+  }
+  Some((data,links))
  }
- for c in &file.chunks{if c.tag!=MPE_DATA{continue;}let ChunkBody::Raw(d)=&c.body else{continue;};let Some((mut data,links))=parse(d)else{continue;};data.channels.retain(|(id,_)|p.channels.iter().any(|c|c.index==*id));for(pat,index,id)in links{if let Some(n)=p.patterns.iter_mut().find(|p|p.number==pat).and_then(|p|p.notes.get_mut(index)){n.expression=id;}}p.mpe=data;}
+ let curves = file.chunks.iter().rev().find_map(|chunk| {
+    if chunk.tag != MPE_CURVES { return None; }
+    match &chunk.body { ChunkBody::Raw(data) => Some(data), _ => None }
+ });
+ for chunk in &file.chunks {
+    if chunk.tag != MPE_DATA { continue; }
+    let ChunkBody::Raw(raw) = &chunk.body else { continue };
+    let Some((mut data, links)) = parse(raw) else { continue };
+    if let Some(curves) = curves.filter(|curves| curves.len() == data.expressions.len()) {
+        for (expression, &curve) in data.expressions.iter_mut().zip(curves) {
+            expression.pitch_curve = match curve {
+                1 => os_model::mpe::Curve::EaseIn,
+                2 => os_model::mpe::Curve::EaseOut,
+                3 => os_model::mpe::Curve::Smooth,
+                4 => os_model::mpe::Curve::Stepped,
+                _ => os_model::mpe::Curve::Linear,
+            };
+        }
+    }
+    data.channels.retain(|(id, _)| p.channels.iter().any(|channel| channel.index == *id));
+    for (pattern, index, expression) in links {
+        if let Some(note) = p.patterns.iter_mut().find(|p| p.number == pattern).and_then(|p| p.notes.get_mut(index)) {
+            note.expression = expression;
+        }
+    }
+    p.mpe = data;
+ }
 }
 
 fn write_vocals(p:&Project,file:&mut FlpFile){
@@ -8376,6 +9607,50 @@ fn write_attached_lanes(p:&Project,file:&mut FlpFile){
 }
 
 // The ordinary arrangement and the existing LSAM bindings also work in older readers.
+const PLAYLIST_SIZES: Tag = Tag(*b"LSLC");
+
+fn read_playlist_sizes(file: &FlpFile, project: &mut Project) {
+    for chunk in file.chunks.iter().filter(|chunk| chunk.tag == PLAYLIST_SIZES) {
+        let ChunkBody::Raw(bytes) = &chunk.body else { continue };
+        let Ok((1, sizes)) = serde_json::from_slice::<(u8, Vec<(u16, u16)>)>(bytes) else { continue };
+        for (number, count) in sizes {
+            if let Some(arr) = project.arrangements.iter_mut().find(|a| a.number == number) {
+                arr.visible_tracks = Some(count.min(PLAYLIST_TRACKS as u16));
+            }
+        }
+    }
+}
+
+fn write_playlist_sizes(project: &Project, file: &mut FlpFile) {
+    file.chunks.retain(|chunk| chunk.tag != PLAYLIST_SIZES);
+    let sizes: Vec<_> = project.arrangements.iter()
+        .filter_map(|a| a.visible_tracks.map(|count| (a.number, count))).collect();
+    if !sizes.is_empty() {
+        let bytes = serde_json::to_vec(&(1u8, sizes)).expect("Playlist sizes are serializable");
+        file.chunks.push(Chunk { tag: PLAYLIST_SIZES, body: ChunkBody::Raw(bytes) });
+    }
+}
+
+const PLAYLIST_LOOP: Tag = Tag(*b"LSLR");
+
+fn read_playlist_loop(file: &FlpFile) -> Option<(u32, u32)> {
+    file.chunks.iter().rev().filter(|chunk| chunk.tag == PLAYLIST_LOOP).find_map(|chunk| {
+        let ChunkBody::Raw(bytes) = &chunk.body else { return None };
+        let [1, bounds @ ..] = bytes.as_slice() else { return None };
+        let (start, end): (u32, u32) = serde_json::from_slice(bounds).ok()?;
+        (start < end).then_some((start, end))
+    })
+}
+
+fn write_playlist_loop(project: &Project, file: &mut FlpFile) {
+    file.chunks.retain(|chunk| chunk.tag != PLAYLIST_LOOP);
+    if let Some(range) = project.playlist_loop.filter(|(start, end)| start < end) {
+        let mut data = vec![1];
+        data.extend(serde_json::to_vec(&range).expect("Playlist loop is serializable"));
+        file.chunks.push(Chunk { tag: PLAYLIST_LOOP, body: ChunkBody::Raw(data) });
+    }
+}
+
 const ATTACHED_ORDER: Tag = Tag(*b"LSAO");
 type AttachedOrder = (u16, Vec<u16>, Vec<u16>);
 

@@ -5,17 +5,22 @@
 """Shared local-build workflow. Credentials live in the OS keychain, never Git/SMB."""
 from pathlib import Path, PurePosixPath
 import argparse, datetime, ftplib, getpass, hashlib, io, json, os, platform, re
-import shutil, ssl, subprocess, sys, tarfile, urllib.request, urllib.parse, uuid, shlex, stat
+import shutil, ssl, subprocess, sys, tarfile, urllib.request, urllib.parse, urllib.error, uuid, shlex, stat
 import storage
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+from product_version import display_version
 
 ROOT = Path(__file__).resolve().parents[2]
 PRIVATE = Path.home()/'.lemon-studio-release'
 CONFIG = PRIVATE/'workflow.json'
-BASE = 'https://michaellanemusic.de/lemon-studio/'
+BASE = 'https://michaellanemusic.de/ml-studio/'
 DOWNLOAD_PAGE = 'https://michaellanemusic.de/ml-studio/'
 SERVICE = 'Lemon Studio publishing'  # Existing credential-store entry.
 LINUX_LAUNCHER_FILES = [(ROOT/'crates/os-app/assets'/name, name, 0o644)
-                        for name in ('lemonstudio.desktop', 'lemonstudio.png')]
+                        for name in ('ml-studio.desktop', 'ml-studio.png')] + [
+    (ROOT/'packaging/linux/ml-studio.xml', 'ml-studio.xml', 0o644),
+    (ROOT/'packaging/linux/install-desktop.sh', 'install-desktop.sh', 0o755),
+]
 
 def run(*args, cwd=ROOT, env=None):
     subprocess.run([str(x) for x in args], cwd=cwd, env=env, check=True)
@@ -33,19 +38,17 @@ def version():
     return int(re.search(r'pub const VERSION: u64 = (\d+);', (ROOT/'crates/os-app/src/updates.rs').read_text()).group(1))
 
 def shared_folder():
-    cfg=read_config()
-    if cfg.get('share'): p=Path(cfg['share'])
-    elif os.name=='nt': p=Path(r'\\192.168.178.132\Home-Shared\Storage\External-HD-Large-Files\Lemon Studio')
-    else: p=Path('/Volumes/Home-Shared/Storage/External-HD-Large-Files/Lemon Studio')
-    if not (p/'Lemon Studio.git').is_dir(): raise RuntimeError('Mount the home-server share first; shared Git repository is unavailable.')
-    return p
+    """Compatibility name for the local records root. Ignore legacy NAS paths."""
+    if os.name == 'nt':
+        root = storage.plain_root(Path('E:/Work/Lemon Studio Workspace/source-sync'))
+        if root.drive.upper() != 'E:' or not root.is_dir():
+            raise RuntimeError('Local E: snapshot directory is unavailable')
+        return root
+    return storage.plain_root(storage.app_root()) / 'Release records'
 
 def sync():
-    if git('status','--porcelain'): raise RuntimeError('Commit/reconcile local source changes before syncing. Nothing was stashed, reset or overwritten.')
-    run('git','fetch','home','main')
-    run('git','merge','--ff-only','home/main')
-    run('git','push','--receive-pack=git -c receive.autogc=false receive-pack','home','HEAD:main')
-    if git('rev-parse','HEAD') != git('rev-parse','home/main'): raise RuntimeError('Shared revision mismatch')
+    if git('status','--porcelain'): raise RuntimeError('Commit/reconcile local source changes first. Nothing was stashed, reset or overwritten.')
+    print('Local revision:', git('rev-parse','HEAD'))
 
 def connect(cfg):
     if cfg.get('ftp_credentials_file'):
@@ -141,27 +144,20 @@ def configure():
     if os.name!='nt': CONFIG.chmod(0o600)
     print('Connected. Future publishing uses the saved credential without a browser login.')
 
-MIX_REFERENCE_PATH = 'mix-references/1/ML Studio Mix References.mlmixref'
-
-def verify_mix_reference_pack(path):
-    data = Path(path).read_bytes()
-    header, _, body = data.partition(b'\n')
-    if len(data) > 65536 or header != b'MLMIXREF/1':
-        raise RuntimeError('Invalid website Mix References pack')
-    parsed = json.loads(body)
-    if not isinstance(parsed, dict) or not isinstance(parsed.get('profiles'), dict) or not parsed['profiles']:
-        raise RuntimeError('Missing profiles in website Mix References pack')
-
-
-def permitted(rel,scope):
+def permitted(rel,scope,build=None):
     p=PurePosixPath(rel)
     if p.is_absolute() or '..' in p.parts or '\\' in rel: return False
-    if scope=='website': return rel in ('index.html', MIX_REFERENCE_PATH)
+    if build is not None:
+        import legacy_update
+        if legacy_update.permitted(rel,scope,build): return True
+    if scope=='website': return rel == 'index.html'
     if scope=='helper': return bool(re.fullmatch(r'helper/\d+/melli-(?:windows|linux|mac-arm64|mac-x86_64)-v\d+\.zip',rel))
+    if scope=='linux':
+        return bool(re.fullmatch(r'(?:linux|updates/ml-linux-x64)/\d+/[^/]+',rel) or rel in ('platforms/linux.json','updates/ml-linux-x64/stable.json'))
     if scope=='windows-linux':
-        return bool(re.fullmatch(r'(?:downloads|linux|updates)/\d+/[^/]+',rel) or re.fullmatch(r'updates/linux-x64/\d+/[^/]+',rel) or rel in ('platforms/windows.json','platforms/linux.json','updates/stable.json','updates/linux-x64/stable.json'))
+        return bool(re.fullmatch(r'(?:downloads|linux)/\d+/[^/]+',rel) or re.fullmatch(r'updates/windows-x64/\d+/(?:ML Studio\.exe|ML Studio Source\.zip|THIRD-PARTY-NOTICES\.txt|LICENSE|signed\.json)',rel) or re.fullmatch(r'updates/ml-linux-x64/\d+/[^/]+',rel) or rel in ('platforms/windows.json','platforms/linux.json','updates/windows-x64/stable.json','updates/ml-linux-x64/stable.json'))
     if scope in ('mac-arm64','mac-x86_64'):
-        return bool(re.fullmatch(r'mac/\d+/[^/]+',rel) or re.fullmatch(r'mac/updates/'+scope[4:]+r'/\d+/(?:signed.json|Contents/(?:MacOS/lemonstudio|Info.plist|PkgInfo|Resources/(?:Assets.car|lemonstudio.icns)|_CodeSignature/CodeResources))',rel) or rel in (f'platforms/{scope}.json',f'mac/updates/{scope[4:]}/stable.json'))
+        return bool(re.fullmatch(r'mac/\d+/[^/]+',rel) or re.fullmatch(r'mac/updates/ml-'+scope[4:]+r'/\d+/(?:signed.json|Contents/(?:MacOS/ml-studio|Info.plist|PkgInfo|Resources/(?:Assets.car|ml-studio.icns)|_CodeSignature/CodeResources))',rel) or rel in (f'platforms/{scope}.json',f'mac/updates/ml-{scope[4:]}/stable.json'))
     return False
 
 def verify_remote(rel,p):
@@ -170,12 +166,14 @@ def verify_remote(rel,p):
         h=hashlib.sha256()
         while block:=r.read(1024*1024): h.update(block)
     if h.hexdigest()!=digest(p): raise RuntimeError('Public download checksum mismatch: '+rel)
+    return r.headers.get('ETag')
 
 def remote_call(cfg,action,*args):
+    import direct_transfer
+    direct_transfer.align(cfg)
     repo=cfg['mac_repo'];python=cfg['mac_python'];q=shlex.quote
     g='git -C '+q(repo)
     command=(f'set -e; if [ -n "$({g} status --porcelain)" ]; then echo "Mac checkout has local changes; reconcile first." >&2; exit 1; fi; '
-             f'{g} fetch home main; {g} merge --ff-only home/main; '
              f'test "$({g} rev-parse HEAD)" = {q(git("rev-parse","HEAD"))} || {{ echo "Mac and PC source revisions differ." >&2; exit 1; }}; '
              'exec '+shlex.join([python,repo+'/packaging/workflow/release.py',action,*map(str,args)]))
     run('ssh','-T',cfg['publish_via_ssh'],command)
@@ -207,24 +205,22 @@ def check_connection(upload=False):
     finally:ftp.quit()
 
 def relay_publish(cfg,plan_path,plan):
-    destination=shared_folder()/'relay'/uuid.uuid4().hex
-    destination.mkdir(parents=True)
-    for e in plan['files']:
-        target=destination/e['local'];target.parent.mkdir(parents=True,exist_ok=True)
-        shutil.copy2(plan_path.parent/e['local'],target)
-        if digest(target)!=e['sha256']:raise RuntimeError('Relay copy checksum mismatch')
-    shutil.copy2(plan_path,destination/'publish-plan.json')
-    remote_path=PurePosixPath(cfg['mac_share'])/'relay'/destination.name/'publish-plan.json'
-    remote_call(cfg,'publish',remote_path)
-    receipt=destination/'PUBLISHED.json'
-    if not receipt.exists():raise RuntimeError('Mac did not produce a publication receipt')
-    shutil.copy2(receipt,plan_path.parent/'PUBLISHED.json')
-    print('Published through the Mac; receipt copied back to this PC.')
+    import direct_transfer as transfer
+    from checkpoints import stage_plan
+    scope=plan['scope']
+    destination=transfer.root()/scope
+    stage_plan(plan_path,destination)
+    transfer.align(cfg)
+    transfer.upload(cfg,scope)
+    run(*transfer.request(cfg,'publish',scope))
+    transfer.receipt(cfg,scope,'PUBLISHED.json')
+    shutil.copy2(destination/'PUBLISHED.json',plan_path.parent/'PUBLISHED.json')
+    print('Published through the Mac and verified the receipt locally.')
 
-def _publish(plan_path):
+def _publish(plan_path, immutable_only=False):
     plan_path=Path(plan_path).resolve(); plan=json.loads(plan_path.read_text());scope=plan['scope']
     entries=plan['files']; paths=[e['path'] for e in entries]
-    if len(paths)!=len(set(paths)) or not all(permitted(p,scope) for p in paths): raise RuntimeError('Publication plan exceeds platform scope')
+    if len(paths)!=len(set(paths)) or not all(permitted(p,scope,plan['version']) for p in paths): raise RuntimeError('Publication plan exceeds platform scope')
     for e in entries:
         p=(plan_path.parent/e['local']).resolve()
         if plan_path.parent not in p.parents or digest(p)!=e['sha256']: raise RuntimeError('Staged artifact changed or is outside package')
@@ -232,13 +228,11 @@ def _publish(plan_path):
     spec=importlib.util.spec_from_file_location('private_build',Path(__file__).resolve().parents[1]/'private_build.py')
     boundary=importlib.util.module_from_spec(spec);spec.loader.exec_module(boundary)
     for e in entries:
-        artifact = plan_path.parent/e['local']
-        if scope == 'website' and e['path'] == MIX_REFERENCE_PATH:
-            verify_mix_reference_pack(artifact)
-        else:
-            boundary.require_public_artifact(artifact)
+        boundary.require_public_artifact(plan_path.parent/e['local'])
     cfg=read_config()
     if cfg.get('publish_via_ssh'):
+        if immutable_only:
+            raise RuntimeError('Pre-upload must run on the hosting worker')
         relay_publish(cfg,plan_path,plan);return
     ftp=connect(cfg)
     # Per-platform lock excludes simultaneous publications of the same architecture.
@@ -255,9 +249,20 @@ def _publish(plan_path):
         if json.loads(previous)!=owner:raise RuntimeError('Another computer holds the upload lock; do not remove it')
         # publish() holds this computer's OS lock. Its previous process has exited.
     ftp.storbinary('STOR '+lock+'/owner.json',io.BytesIO(json.dumps(owner).encode()),1024)
+    from checkpoints import atomic_json
+    checked_file = plan_path.parent/'verified-uploads.json'
+    checked = json.loads(checked_file.read_text()) if checked_file.exists() else {}
+    sources = {}
+    def remember(entry, tag):
+        if isinstance(tag,str) and tag.startswith('"'):
+            checked[entry['path']] = [entry['sha256'], tag]
+            atomic_json(checked_file,checked)
+        sources[entry['sha256']] = entry['path']
     try:
         for e in sorted(entries,key=lambda x: x['path'] == 'index.html' or x['path'].startswith('platforms/') or x['path'].endswith('/stable.json')):
             rel=e['path'];p=plan_path.parent/e['local'];mutable=rel.startswith('platforms/') or rel.endswith('/stable.json') or rel=='index.html'
+            if immutable_only and mutable:
+                continue
             if mutable:
                 old=bytearray()
                 try: ftp.retrbinary('RETR '+rel,old.extend)
@@ -268,6 +273,19 @@ def _publish(plan_path):
                     if 'payload' in previous:previous=json.loads(previous['payload'])
                     if previous.get('version',0)>plan['version']:raise RuntimeError('Refusing to replace a newer platform release')
             if not mutable:
+                saved = checked.get(rel)
+                if saved and saved[0] == e['sha256']:
+                    request = urllib.request.Request(BASE+urllib.parse.quote(rel),method='HEAD',
+                        headers={'If-None-Match':saved[1],'Cache-Control':'no-cache'})
+                    try:
+                        with urllib.request.urlopen(request,timeout=30):
+                            pass
+                    except urllib.error.HTTPError as error:
+                        if error.code == 304:
+                            sources[e['sha256']] = rel
+                            continue
+                        if error.code != 404:
+                            raise
                 old=hashlib.sha256();exists=True
                 try: ftp.retrbinary('RETR '+rel,old.update)
                 except ftplib.error_perm as ex:
@@ -275,7 +293,7 @@ def _publish(plan_path):
                     exists=False
                 if exists:
                     if old.hexdigest()!=e['sha256']: raise RuntimeError('Versioned artifact already exists with different contents: '+rel)
-                    verify_remote(rel,p);continue
+                    remember(e,verify_remote(rel,p));continue
             parent=PurePosixPath(rel).parent
             current=''
             for part in parent.parts:
@@ -285,12 +303,28 @@ def _publish(plan_path):
                     # Do not mask permission failures: confirm that directory exists.
                     saved=ftp.pwd();ftp.cwd(current);ftp.cwd(saved)
             temporary=rel+'.upload-'+uuid.uuid4().hex
-            with p.open('rb') as f: ftp.storbinary('STOR '+temporary,f,1024*1024)
+            copied = False
+            if not mutable and e['sha256'] in sources:
+                try:
+                    ftp.sendcmd('SITE CPFR '+sources[e['sha256']])
+                    ftp.sendcmd('SITE CPTO '+temporary)
+                    copied = True
+                except ftplib.error_perm:
+                    pass  # Hosts can disable server-side copies.
+            if not copied:
+                with p.open('rb') as f: ftp.storbinary('STOR '+temporary,f,1024*1024)
             h=hashlib.sha256();ftp.retrbinary('RETR '+temporary,h.update)
             if h.hexdigest()!=e['sha256']: raise RuntimeError('Upload checksum mismatch')
             ftp.rename(temporary,rel)
-            verify_remote(rel,p)
+            tag = verify_remote(rel,p)
+            if not mutable:
+                remember(e,tag)
         receipt=dict(scope=scope,version=plan['version'],commit=plan['commit'],published_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),files=entries)
+        if immutable_only:
+            # Include verified aliases even on hosts without validators.
+            receipt['files'] = [e for e in entries if not (e['path'].startswith('platforms/') or e['path'].endswith('/stable.json') or e['path']=='index.html')]
+            atomic_json(plan_path.parent/'FILES-VERIFIED.json',receipt)
+            return
         (plan_path.parent/'PUBLISHED.json').write_text(json.dumps(receipt,indent=2))
         destination=shared_folder()/'published'/str(plan['version'])/scope
         destination.mkdir(parents=True,exist_ok=True)
@@ -301,46 +335,51 @@ def _publish(plan_path):
             ftp.delete(lock+'/owner.json');ftp.rmd(lock)
         finally:ftp.quit()
 
-def publish(plan_path):
+def publish(plan_path, immutable_only=False):
     # OS locks disappear after crashes; a persisted owner token permits safe retry of our own FTP lock.
     sys.path.insert(0,str(Path(__file__).parent))
     from checkpoints import exclusive
     plan=json.loads(Path(plan_path).read_text());scope=plan['scope']
-    if scope not in ('windows-linux','mac-arm64','mac-x86_64','website','helper'):raise RuntimeError('Invalid publication scope')
-    with exclusive(PRIVATE/('publisher-'+scope+'.lock')):_publish(plan_path)
+    if scope not in ('windows-linux','linux','mac-arm64','mac-x86_64','website','helper'):raise RuntimeError('Invalid publication scope')
+    with exclusive(PRIVATE/('publisher-'+scope+'.lock')):_publish(plan_path,immutable_only)
 
 def write_plan(site,out,scope):
     entries=[]
+    build=version()
     for p in sorted(site.rglob('*')):
         if p.is_file():
             rel=p.relative_to(site).as_posix()
-            if permitted(rel,scope): entries.append(dict(path=rel,local=p.relative_to(out).as_posix(),sha256=digest(p)))
+            if permitted(rel,scope,build): entries.append(dict(path=rel,local=p.relative_to(out).as_posix(),sha256=digest(p)))
     plan=out/'publish-plan.json'
     plan.write_text(json.dumps(dict(scope=scope,version=version(),commit=git('rev-parse','HEAD'),files=entries),indent=2))
     return plan
 
 def build_windows(out,cfg):
+    from builders import build_windows_installer, verify_windows_package, visualizer_inputs
+    from windows_signing import settings as windows_signing_settings
+    pipeline = json.loads((PRIVATE/'pipeline.json').read_text(encoding='utf-8-sig'))
+    signing = windows_signing_settings(pipeline, version())
     storage.build_preflight(Path(os.environ.get('CARGO_TARGET_DIR', ROOT/'target')), out)
     env=dict(os.environ,OPENSTUDIO_NO_PLUGIN_BUILD='1',LIBCLANG_PATH=cfg['llvm'],LEMON_RELEASE='1')
     windows_bundle=os.environ.get('LEMON_MASTER_WINDOWS_BUNDLE')
     linux_bundle=os.environ.get('LEMON_MASTER_LINUX_BUNDLE')
     if not windows_bundle or not linux_bundle: raise RuntimeError('Set LEMON_MASTER_WINDOWS_BUNDLE and LEMON_MASTER_LINUX_BUNDLE to the built native engine archives.')
     env['LEMON_MASTER_BUNDLE']=windows_bundle
-    from builders import visualizer_inputs
-    pipeline = json.loads((PRIVATE/'pipeline.json').read_text(encoding='utf-8-sig'))
     env['LEMON_VISUALIZER_WORKER'], env['LEMON_VISUALIZER_SOURCE'] = map(str, visualizer_inputs(pipeline))
     run('cargo','build','--locked','--release','-p','os-app',env=env)
     run(sys.executable,ROOT/'packaging/windows/prepare-update.py','--output',out,env=env)
     env.pop('LEMON_VISUALIZER_WORKER')
     env.pop('LEMON_VISUALIZER_SOURCE')
     site=out/'lemon-studio';v=str(version());payload=out/'payload';payload.mkdir()
-    for name in ('lemonstudio.exe','ML Studio Source.zip','LICENSE','THIRD-PARTY-NOTICES.txt'):shutil.copy2(site/'updates'/v/name,payload/name)
+    for name in ('ML Studio.exe','ML Studio Source.zip','LICENSE','THIRD-PARTY-NOTICES.txt'):shutil.copy2(site/'updates/windows-x64'/v/name,payload/name)
     shutil.copytree(cfg['runtime'],payload/'runtime')
-    shutil.copy2(ROOT/'crates/os-app/assets/templates/Lemon Starter.flp',payload/'Lemon Starter.lmn')
+    shutil.copy2(ROOT/'crates/os-app/assets/templates/Lemon Starter.flp',payload/'Lemon Starter.mls')
     (payload/'READ ME.txt').write_text('ML Studio - Michael Lane edition\nDownloads and matching editable source: '+BASE+'\n')
-    label=f'{v[:4]}.{v[4:6]}.{v[6:8]}.{int(v[8:])}'
+    label=display_version()
     installer=site/'downloads'/v/f'ML-Studio-Windows-Setup-{label}.exe';installer.parent.mkdir(parents=True)
-    run(cfg['nsis'],f'/DPAYLOAD={payload}',f'/DOUTPUT={installer}',ROOT/'packaging/windows/LemonStudio.nsi')
+    log = out/'windows-packaging.log'
+    build_windows_installer(cfg, payload, installer, signing, log, env)
+    verify_windows_package(installer, payload/'ML Studio.exe', out, log)
     # The isolated cross-compiler was installed by the initial Linux build.
     drive='Q:'
     if Path(drive+'/').exists(): raise RuntimeError('Q: is occupied; do not remap another drive. Configure a free build drive.')
@@ -352,13 +391,13 @@ def build_windows(out,cfg):
     finally:run('subst',drive,'/D')
     linux=site/'linux'/v/f'ML-Studio-Linux-x86_64-{v}.tar.gz';linux.parent.mkdir(parents=True)
     with tarfile.open(linux,'w:gz') as t:
-        for src,name,mode in [(ROOT/'target/x86_64-unknown-linux-gnu/release/lemonstudio','lemonstudio',0o755),(ROOT/'packaging/linux/README.txt','README.txt',0o644),(ROOT/'LICENSE','LICENSE',0o644),(ROOT/'THIRD-PARTY-NOTICES.txt','THIRD-PARTY-NOTICES.txt',0o644), *LINUX_LAUNCHER_FILES]:
+        for src,name,mode in [(ROOT/'target/x86_64-unknown-linux-gnu/release/ml-studio','ml-studio',0o755),(ROOT/'packaging/linux/README.txt','README.txt',0o644),(ROOT/'LICENSE','LICENSE',0o644),(ROOT/'THIRD-PARTY-NOTICES.txt','THIRD-PARTY-NOTICES.txt',0o644), *LINUX_LAUNCHER_FILES]:
             info=t.gettarinfo(str(src),'ML Studio/'+name);info.mode=mode;info.uid=info.gid=0;info.uname=info.gname=''
             with src.open('rb') as f:t.addfile(info,f)
     (site/'platforms').mkdir(exist_ok=True)
     for scope,label,p in [('windows','Windows',installer),('linux','Linux',linux)]:
-        (site/'platforms'/f'{scope}.json').write_text(json.dumps(dict(version=version(),label=label,url=p.relative_to(site).as_posix(),source=f'updates/{v}/ML Studio Source.zip',sha256=digest(p))))
-    run(sys.executable,ROOT/'packaging/prepare-unix-update.py','--platform','linux-x64','--site',site,'--app',ROOT/'target/x86_64-unknown-linux-gnu/release/lemonstudio')
+        (site/'platforms'/f'{scope}.json').write_text(json.dumps(dict(version=version(),label=label,url=p.relative_to(site).as_posix(),source=f'updates/windows-x64/{v}/ML Studio Source.zip',sha256=digest(p))))
+    run(sys.executable,ROOT/'packaging/prepare-unix-update.py','--platform','linux-x64','--site',site,'--app',ROOT/'target/x86_64-unknown-linux-gnu/release/ml-studio')
     return write_plan(site,out,'windows-linux')
 
 def build(publish_now):
@@ -374,9 +413,9 @@ def build(publish_now):
         if version()<=live:
             new=max(live+1,int(datetime.datetime.now().strftime('%Y%m%d')+'01'))
             p=ROOT/'crates/os-app/src/updates.rs';p.write_text(re.sub(r'pub const VERSION: u64 = \d+;',f'pub const VERSION: u64 = {new};',p.read_text()))
-            label=f'{str(new)[:4]}.{str(new)[4:6]}.{str(new)[6:8]}.{int(str(new)[8:])}'
+            label=display_version()
             p=ROOT/'packaging/windows/LemonStudio.nsi';p.write_text(re.sub(r'("DisplayVersion" ")[^"]+',lambda m:m[1]+label,p.read_text()))
-            run('git','add','crates/os-app/src/updates.rs','packaging/windows/LemonStudio.nsi');run('git','commit','-m',f'Prepare release {new}');run('git','push','--receive-pack=git -c receive.autogc=false receive-pack','home','HEAD:main')
+            run('git','add','crates/os-app/src/updates.rs','packaging/windows/LemonStudio.nsi');run('git','commit','-m',f'Prepare release {new}')
         out=storage.app_root()/'Lemon Studio Public Download'/str(version())
         if out.exists():raise RuntimeError('Local release folder already exists. Preserve it; resume its publish plan or increment version.')
         out.mkdir(parents=True);plan=build_windows(out,cfg)
@@ -391,13 +430,13 @@ def build(publish_now):
         run(sys.executable,ROOT/'packaging/prepare-unix-update.py','--platform',f'mac-{arch}','--site',site,'--app',Path(os.environ.get('CARGO_TARGET_DIR',Path.home()/'.cache/lemon-public-builds'/('mac-'+arch)))/'bundled/ML Studio.app')
         plan=write_plan(site,out,f'mac-{arch}')
     else:raise RuntimeError('Use the Windows desktop or MacBook for this release workflow.')
-    # Archive the concrete publication plan and artifacts on the home server too.
-    dest=shared_folder()/'ready'/str(version())/json.loads(plan.read_text())['scope']
+    # Archive the concrete publication plan and artifacts locally.
+    dest=storage.app_root()/'Lemon Studio Public Download'/str(version())/'ready'/json.loads(plan.read_text())['scope']
     if dest.exists(): raise RuntimeError('Shared ready package already exists; preserve it and reconcile before publishing.')
     shutil.copytree(out,dest)
     for e in json.loads(plan.read_text())['files']:
         if digest(dest/e['local'])!=e['sha256']:raise RuntimeError('Shared artifact checksum mismatch')
-    print('Built and copied to home server:',dest)
+    print('Prepared locally:',dest)
     if publish_now:publish(plan)
     else:print('Prepared only; not published. Run release.py publish "'+str(plan)+'"')
 
@@ -411,7 +450,7 @@ def main():
         publish(a.plan)
     elif a.action in ('build','build-publish'):build(a.action=='build-publish')
     else:
-        print('Local revision:',git('rev-parse','--short','HEAD'));print('Shared repository:',shared_folder()/'Lemon Studio.git')
+        print('Local revision:',git('rev-parse','--short','HEAD'));print('Local records:',shared_folder())
         cfg=read_config()
         print('Publishing route:', 'Mac SSH relay' if cfg.get('publish_via_ssh') else 'Direct FTPS')
         print('Publishing configured:',bool(cfg.get('publish_via_ssh') or cfg.get('ftp_credentials_file') or cfg.get('ftp_user')))

@@ -35,6 +35,7 @@
 //! the playback and live engines only: an instance must not be processed by two streams, so previews of plugin
 //! channels play as timed live notes.
 
+use os_engine::engine::MixerFeedback;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU16, AtomicU32, AtomicU64, AtomicU8, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
@@ -73,8 +74,8 @@ const TICK_ROOM: usize = 1 << 17;
 /// Frames the queue is filled with before a stream starts (the device's block size is not known yet).
 const PREFILL_FRAMES: usize = 1024;
 
-struct PreviewLevel(AtomicU32);
-impl Default for PreviewLevel { fn default()->Self { Self(AtomicU32::new(1f32.to_bits())) } }
+struct PreviewLevel(Arc<AtomicU32>);
+impl Default for PreviewLevel { fn default()->Self { Self(Arc::new(AtomicU32::new(1f32.to_bits()))) } }
 fn preview_output_gain(project:&Project)->f32 {
     let main=os_dsp::level::curve(f32::from(project.main_volume.unwrap_or(Project::MAIN_VOLUME_DEFAULT))*os_dsp::level::R12800);
     let master=project.mixer.iter().find(|m|m.index==0).map_or(1.,|m|if m.enabled {os_engine::laws::fader_gain(m.volume.unwrap_or(0.8)) as f32}else{0.});
@@ -88,11 +89,17 @@ pub struct Shared {
     preview_active: AtomicBool,
     preview_level: PreviewLevel,
     preview_ms: AtomicU64,
+    browser_preview_active: AtomicBool,
+    browser_preview_ms: AtomicU64,
+    browser_preview_level: PreviewLevel,
     eq_scope_track: AtomicU32,
     eq_scope: Mutex<crate::mini_eq::Scope>,
     state: AtomicU8,
     /// Counts play and stop requests (see the module docs).
     generation: AtomicU64,
+    /// Generation of the most recently submitted full project, plus one.
+    /// Zero means no project, even in the initial stopped generation.
+    project_generation: AtomicU64,
     /// The running playback is the playlist (else one pattern).
     song: AtomicBool,
     /// The pattern the running pattern playback plays (`switch_pattern` changes it); meaningful while not `song`.
@@ -282,14 +289,14 @@ impl Tap {
 struct TrackPeaks {
     automation: AutomationFeedback,
     tune_learning: Vec<(u16,u32,Option<(u8,u8)>)>,
-    now: Vec<[f32; 2]>,
+    now: Vec<MixerFeedback>,
     vu: Vec<[f32; 2]>,
     vu_fresh: bool,
     vu_ticks: std::collections::VecDeque<Vec<[f32; 2]>>,
     vu_spare: Vec<Vec<[f32; 2]>>,
-    ticks: std::collections::VecDeque<(u64, Vec<[f32; 2]>)>,
+    ticks: std::collections::VecDeque<(u64, Vec<MixerFeedback>)>,
     /// Emptied vectors to use again, so rendering does not allocate once it runs.
-    spare: Vec<Vec<[f32; 2]>>,
+    spare: Vec<Vec<MixerFeedback>>,
 }
 
 /// A small, recycled visual feed, paced to heard output rather than the render-ahead engine.
@@ -328,7 +335,7 @@ impl TrackPeaks {
         e.tune_learning(&mut self.tune_learning);
         let mut v = self.spare.pop().unwrap_or_default();
         v.clear();
-        e.take_track_peaks(&mut v);
+        e.take_mixer_feedback(&mut v);
         let mut vu = self.vu_spare.pop().unwrap_or_default();
         e.track_vu(&mut vu);
         self.vu_ticks.push_back(vu);
@@ -341,7 +348,13 @@ impl TrackPeaks {
     /// Moves the oldest waiting tick's peaks to `now`.
     fn release(&mut self) {
         let Some((_, v)) = self.ticks.pop_front() else { return };
-        merge(&mut self.now, &v);
+        self.now.resize(self.now.len().max(v.len()), MixerFeedback::default());
+        for (accumulated, tick) in self.now.iter_mut().zip(&v) {
+            accumulated.peaks[0] = accumulated.peaks[0].max(tick.peaks[0]);
+            accumulated.peaks[1] = accumulated.peaks[1].max(tick.peaks[1]);
+            accumulated.console_activity = accumulated.console_activity.max(tick.console_activity);
+            accumulated.tame_reduction = accumulated.tame_reduction.max(tick.tame_reduction);
+        }
         if let Some(vu) = self.vu_ticks.pop_front() {
             self.vu.clone_from(&vu);
             self.vu_fresh = true;
@@ -351,23 +364,19 @@ impl TrackPeaks {
     }
 
     /// The peaks heard up to output frame `heard` (`None`: all of them, nothing is playing) since the last call.
-    fn take(&mut self, heard: Option<u64>) -> Vec<[f32; 2]> {
-        while self.ticks.front().is_some_and(|(f, _)| heard.is_none_or(|h| *f <= h)) {
+    fn take_into(&mut self, heard: Option<u64>, out: &mut Vec<MixerFeedback>) {
+        while self.ticks.front().is_some_and(|(f, ..)| heard.is_none_or(|h| *f <= h)) {
             self.release();
         }
-        let out = self.now.clone();
-        self.now.iter_mut().for_each(|p| *p = [0.0; 2]);
-        out
+        out.clone_from(&self.now);
+        self.now.fill(MixerFeedback::default());
     }
-}
 
-/// `into` takes the larger of its peaks and those of `from`, growing to as many tracks.
-fn merge(into: &mut Vec<[f32; 2]>, from: &[[f32; 2]]) {
-    if into.len() < from.len() {
-        into.resize(from.len(), [0.0; 2]);
-    }
-    for (o, p) in into.iter_mut().zip(from) {
-        (o[0], o[1]) = (o[0].max(p[0]), o[1].max(p[1]));
+    #[cfg(test)]
+    fn take(&mut self, heard: Option<u64>) -> Vec<[f32; 2]> {
+        let mut out = Vec::new();
+        self.take_into(heard, &mut out);
+        out.into_iter().map(|frame| frame.peaks).collect()
     }
 }
 
@@ -453,23 +462,119 @@ impl Watch {
     }
 }
 
-// The UI can cancel a queued or sounding picker preview. Dropping its worker
+// The UI can cancel a queued or sounding clip preview. Dropping its worker
 // token also clears the button on device failures, shutdown and rejected starts.
-struct PickerTicket(Arc<AtomicBool>);
+#[derive(Debug)]
+pub struct ClipPreviewTicket {
+    active: Arc<AtomicBool>,
+    picker: bool,
+}
 
-impl Drop for PickerTicket {
+impl ClipPreviewTicket {
+    pub(crate) fn active(&self) -> bool {
+        self.active.load(Ordering::Acquire)
+    }
+}
+
+impl Drop for ClipPreviewTicket {
     fn drop(&mut self) {
-        self.0.store(false, Ordering::Release);
+        self.active.store(false, Ordering::Release);
     }
 }
 
 pub(crate) type WarpBuffer = Option<Arc<os_engine::Sample>>;
-type PlaybackUpdate = (Project, WarpBuffer);
+/// The latest continuous controls for one track. Sending them together means a
+/// later fader edit cannot erase a pending send change, or vice versa.
+/// The runtime ID guards against track replacement during a queued gesture.
+struct MixerLevels {
+    runtime_id: u64,
+    volume: Option<f64>,
+    pan: Option<f64>,
+    separation: Option<f64>,
+    send_levels: Vec<(u16, f64)>,
+}
+
+type LevelChanges = std::collections::BTreeMap<u16, MixerLevels>;
+
+fn apply_mixer_levels(changes: &LevelChanges, project: &mut Project, mut engine: Option<&mut Engine>) {
+    for (&id, levels) in changes {
+        let Some((index, track)) = project.mixer.iter_mut().enumerate()
+            .find(|(_, t)| t.index == id && t.runtime_id == levels.runtime_id) else { continue };
+        track.volume = levels.volume;
+        track.pan = levels.pan;
+        track.stereo_separation = levels.separation;
+        let sends_changed = track.send_levels != levels.send_levels;
+        if sends_changed {
+            track.send_levels.clone_from(&levels.send_levels);
+        }
+        if let Some(engine) = engine.as_deref_mut() {
+            engine.set_mixer_levels(index, track);
+            if sends_changed {
+                engine.set_mixer_sends(index, track);
+            }
+        }
+    }
+}
+
+enum PlaybackUpdate {
+    Project(Box<Project>, WarpBuffer),
+    Levels(LevelChanges),
+}
+
+type PendingUpdate = Option<(u64, PlaybackUpdate)>;
 
 pub(crate) fn apply_preset(engine: &mut Engine, key: usize, plugin: os_host::SharedPlugin) {
     if let Some((track, slot)) = crate::plugins::fx_of(key) {
         engine.replace_effect_preset(track as usize, slot as usize, plugin);
     } else { engine.replace_instrument_preset(key, plugin); }
+}
+
+enum LiveEvent {
+    NoteOn(usize, u16, u8),
+    KitHit(usize, u16),
+    Midi(usize, [u8; 3], f64),
+    TapClick(bool, i8),
+}
+
+impl LiveEvent {
+    fn apply(self, engine: &mut Engine) {
+        match self {
+            Self::NoteOn(channel, key, velocity) => {
+                engine.stop_audition();
+                engine.note_on(channel, key, velocity);
+            }
+            Self::KitHit(row, key) => {
+                engine.note_for(row, key, 110, u64::from(engine.sample_rate()) / 3);
+            }
+            Self::Midi(channel, bytes, bend) => engine.midi(channel, bytes, bend),
+            Self::TapClick(accent, db) => engine.tap_click(accent, db),
+        }
+    }
+}
+
+/// A chord may already be waiting by the time the device opens. Feed adjacent
+/// live events to the same render, without waiting or crossing a note release,
+/// transport command or project edit. Bound the engine lock under MIDI floods.
+struct LiveEvents<'a> {
+    first: LiveEvent,
+    rx: &'a Receiver<Cmd>,
+    pending: &'a mut Option<Cmd>,
+}
+
+impl LiveEvents<'_> {
+    fn apply(self, engine: &mut Engine) {
+        self.first.apply(engine);
+        for _ in 1..64 {
+            match self.rx.try_recv() {
+                Ok(Cmd::Live(event)) => event.apply(engine),
+                Ok(other) => {
+                    *self.pending = Some(other);
+                    break;
+                }
+                Err(_) => break,
+            }
+        }
+    }
 }
 
 enum Cmd {
@@ -478,8 +583,8 @@ enum Cmd {
     Play(Box<Project>, PlayMode, f64, u64, Starts, WarpBuffer),
     Pause,
     Resume,
-    /// The newest edited project is in `Transport::latest` (older ones are skipped).
-    Update,
+    /// Consume the pending update for this playback generation.
+    Update(u64),
     Preview(Box<Project>),
     StopPreview,
     VocalStart(Box<Project>,Arc<os_engine::Sample>,usize,usize,f32,f32),
@@ -487,22 +592,21 @@ enum Cmd {
     VocalStop,
     Audition(Box<Project>),
     /// Play a project's playlist once on the preview stream (clip preview).
+    ArrangerPreview(Box<Project>,u32,Duration,Vec<(usize, SharedInstrument)>,Option<(u32,u32)>),
+    ArrangerTap(usize,u16),
+    ArrangerVolume(usize,Option<u16>,f64),
     PreviewSong(Box<Project>, bool),
-    PickerPreview(Box<Project>, PickerTicket, bool, bool),
+    ClipPreview(Box<Project>, ClipPreviewTicket, bool, At),
     PickerLoop(bool),
     /// Like `Preview`, faded out after the given time if still sounding (browser sample preview).
     PreviewFor(Box<Project>, Option<Duration>, Arc<os_engine::Sample>),
+    BrowserPreview(Box<Project>, usize, f64, Option<Duration>, Arc<os_engine::Sample>, bool),
     /// The hosted instruments changed (in `Transport::instruments`): rebuild the engines.
     Instruments,
     /// Already activated on the UI; replace only this node, keeping the running graph.
     Preset(usize, os_host::SharedPlugin),
-    /// Live note (typing keyboard): channel (rack position), key, velocity; `NoteOff` releases.
-    NoteOn(usize, u16, u8),
+    Live(LiveEvent),
     NoteOff(usize, u16),
-    /// A controller message for a channel (rack position): message, pitch bend range in cents (`Engine::midi`).
-    Midi(usize, [u8; 3], f64),
-    /// A tap on the Tempo tapper: a click, accented or not, at the metronome's volume (dB), like a live note.
-    TapClick(bool, i8),
     /// An instrument's editor opened or the last one closed (`Transport::listen`).
     Listen(bool),
     Stop,
@@ -526,7 +630,7 @@ enum Cmd {
 
 enum OfflineJob {
     File(Box<crate::export::Job>),
-    Mix(crate::mix_assistant::RenderRequest, Sender<Result<crate::mix_assistant::Render, String>>),
+    Mix(crate::mix_assistant::RenderRequest, bool, Sender<Result<crate::mix_assistant::Render, String>>),
     MixLens(crate::mix_lens::audio::Request, Sender<Result<crate::mix_lens::audio::Rendered, String>>),
 }
 
@@ -588,7 +692,7 @@ pub fn headless() {
 
 pub struct Transport {
     tx: Sender<Cmd>,
-    latest: Arc<Mutex<Option<PlaybackUpdate>>>,
+    latest: Arc<Mutex<PendingUpdate>>,
     instruments: Instruments,
     shared: Arc<Shared>,
     /// The audio thread: joined when the transport goes (see `Drop`).
@@ -655,7 +759,8 @@ impl Transport {
         else if self.paused(){Some(feed.current.clone())}else{Some(Vec::new())}
     }
     /// Peak per mixer track (L, R) heard since the last call (the mixer meters' feed); resets them.
-    pub fn take_track_peaks(&self) -> Vec<[f32; 2]> {
+    #[cfg(test)]
+    fn take_track_peaks(&self) -> Vec<[f32; 2]> {
         let heard = self.paced().map(|p| p.played(Instant::now()));
         self.shared.tracks.lock().map(|mut t| t.take(heard)).unwrap_or_default()
     }
@@ -664,10 +769,16 @@ impl Transport {
     pub fn tune_learning(&self)->Vec<(u16,u32,Option<(u8,u8)>)> {
         self.shared.tracks.try_lock().map(|t|t.tune_learning.clone()).unwrap_or_default()
     }
-    pub fn take_track_vu(&self) -> Option<Vec<[f32; 2]>> {
-        let mut t = self.shared.tracks.lock().ok()?;
-        if !std::mem::take(&mut t.vu_fresh) { return None; }
-        Some(t.vu.clone())
+    /// Read the audible meter feedback together. A publisher can finish before the next refresh.
+    pub fn read_mixer_meters(&self, feedback: &mut Vec<MixerFeedback>, vu: &mut Vec<[f32; 2]>) -> Option<bool> {
+        let heard = if self.shared.state.load(Ordering::Acquire) == PLAYING {
+            self.shared.pace.try_lock().ok()?.map(|p| p.played(Instant::now()))
+        } else { None };
+        let mut tracks = self.shared.tracks.try_lock().ok()?;
+        tracks.take_into(heard, feedback);
+        let fresh = std::mem::take(&mut tracks.vu_fresh);
+        if fresh { vu.clone_from(&tracks.vu); }
+        Some(fresh)
     }
 
     /// The sample rate streams open at (the audio settings' device and rate; what hosted plugins are activated at):
@@ -725,10 +836,10 @@ impl Transport {
 
     pub(crate) fn render_mix(
         &self, project: &Project, rate: u32, request: crate::mix_assistant::RenderRequest,
-        cancel: Arc<AtomicBool>,
+        before_faders: bool, cancel: Arc<AtomicBool>,
     ) -> mpsc::Receiver<Result<crate::mix_assistant::Render, String>> {
         let (send, receive) = mpsc::channel();
-        self.queue_offline(project, PlayMode::Song, rate, OfflineJob::Mix(request, send), Some(cancel));
+        self.queue_offline(project, PlayMode::Song, rate, OfflineJob::Mix(request, before_faders, send), Some(cancel));
         receive
     }
 
@@ -793,7 +904,9 @@ impl Transport {
         self.shared.rewind(start_tick);
         self.shared.state.store(PLAYING, Ordering::Release);
         let starts = Starts { count_in: bars, ..Starts::from_prefs() };
-        let _ = self.tx.send(Cmd::Play(Box::new(project.clone()), mode, start_tick, generation, starts, warp));
+        if self.tx.send(Cmd::Play(Box::new(project.clone()), mode, start_tick, generation, starts, warp)).is_ok() {
+            self.shared.project_generation.store(generation + 1, Ordering::Release);
+        }
     }
 
     /// The pattern a pattern playback plays, while it plays or is paused (`None`: stopped, or the song plays).
@@ -845,10 +958,46 @@ impl Transport {
         project.audio_edits.clear();
         project.vocal_edits.clear();
         // Keep the clip routing and its buffer in the same update.
-        if let Ok(mut slot) = self.latest.lock() {
-            *slot = Some((project, warp));
+        self.queue_update(PlaybackUpdate::Project(Box::new(project), warp));
+    }
+
+    /// The initial stopped audition needs a full project. Once submitted,
+    /// later edits can be merged into that snapshot even before it is read.
+    /// Stop and offline work advance the generation and invalidate this hint.
+    pub(crate) fn can_update_mixer_levels(&self) -> bool {
+        self.shared.project_generation.load(Ordering::Acquire) == self.shared.generation.load(Ordering::Acquire) + 1
+    }
+
+    pub(crate) fn update_mixer_levels(&self, project: &Project, tracks: &std::collections::BTreeSet<u16>) {
+        if tracks.contains(&0) {
+            self.shared.preview_level.0.store(preview_output_gain(project).to_bits(), Ordering::Relaxed);
         }
-        let _ = self.tx.send(Cmd::Update);
+        let changes = project.mixer.iter().filter(|track| tracks.contains(&track.index))
+            .map(|t| (t.index, MixerLevels {
+                runtime_id: t.runtime_id, volume: t.volume, pan: t.pan,
+                separation: t.stereo_separation, send_levels: t.send_levels.clone(),
+            }))
+            .collect();
+        self.queue_update(PlaybackUpdate::Levels(changes));
+    }
+
+    fn queue_update(&self, update: PlaybackUpdate) {
+        let generation = self.shared.generation.load(Ordering::Acquire);
+        let Ok(mut pending) = self.latest.lock() else { return };
+        let full = matches!(update, PlaybackUpdate::Project(..));
+        if let Some((epoch, earlier)) = pending.as_mut() && *epoch == generation {
+            match (earlier, update) {
+                (slot, full @ PlaybackUpdate::Project(..)) => *slot = full,
+                (PlaybackUpdate::Project(project, _), PlaybackUpdate::Levels(changes)) => apply_mixer_levels(&changes, project, None),
+                (PlaybackUpdate::Levels(levels), PlaybackUpdate::Levels(changes)) => levels.extend(changes),
+            }
+        } else {
+            *pending = Some((generation, update));
+            if self.tx.send(Cmd::Update(generation)).is_err() { return; }
+        }
+        if full {
+            self.shared.project_generation.store(generation + 1, Ordering::Release);
+        }
     }
 
     /// Play pattern 1 of `project` once (a one-note preview project), on its own stream.
@@ -873,14 +1022,101 @@ impl Transport {
         let _ = self.tx.send(Cmd::PreviewFor(Box::new(project), limit, sample));
     }
 
+    pub fn browser_preview_status(&self) -> (bool, f64) {
+        (self.shared.browser_preview_active.load(Ordering::Acquire),
+         self.shared.browser_preview_ms.load(Ordering::Relaxed) as f64 / 1000.0)
+    }
+
+    pub fn set_browser_preview_gain(&self, gain: f32) {
+        self.shared.browser_preview_level.0.store(gain.to_bits(), Ordering::Relaxed);
+    }
+
+    pub fn preview_browser_sample(&self, project: Project, track: usize, seconds: f64, limit: Option<Duration>, sample: Arc<os_engine::Sample>, clip: bool) {
+        self.shared.browser_preview_active.store(false, Ordering::Release);
+        self.shared.browser_preview_ms.store(0, Ordering::Relaxed);
+        let _ = self.tx.send(Cmd::BrowserPreview(Box::new(project), track, seconds, limit, sample, clip));
+    }
+
     /// Play the playlist of `project` once on the preview stream (spec: ui/playlist.md §10, clip Preview).
     pub fn preview_picker(&self, project: Project, active: Arc<AtomicBool>, pattern: bool, looping: bool) {
-        let _ = self.tx.send(Cmd::PickerPreview(Box::new(project), PickerTicket(active), pattern, looping));
+        let ticket = ClipPreviewTicket { active, picker: true };
+        let at = At { preview_loop: looping, ..At::default() };
+        let _ = self.tx.send(Cmd::ClipPreview(Box::new(project), ticket, pattern, at));
+    }
+
+    pub(crate) fn hold_playlist_preview(&self, project: Project, tick: u32, pattern: bool) -> Arc<ClipPreviewTicket> {
+        let active = Arc::new(AtomicBool::new(true));
+        let ticket = ClipPreviewTicket { active: active.clone(), picker: false };
+        let at = At { tick: f64::from(tick), truncated: true, ..At::default() };
+        let _ = self.tx.send(Cmd::ClipPreview(Box::new(project), ticket, pattern, at));
+        Arc::new(ClipPreviewTicket { active, picker: false })
+    }
+
+    #[cfg(test)]
+    pub(crate) fn intercept_playlist_preview(&mut self)
+        -> impl Fn() -> Option<(Project, u32, bool, Vec<f32>, ClipPreviewTicket)> + use<>
+    {
+        let (tx, rx) = mpsc::channel();
+        self.tx = tx;
+        let hosts = self.instruments.clone();
+        move || {
+            let (project, ticket, pattern, at) = rx.try_iter().find_map(|command| match command {
+                Cmd::ClipPreview(project, ticket, pattern, at) if !ticket.picker => Some((project, ticket, pattern, at)),
+                _ => None,
+            })?;
+            let kind = if pattern { Kind::PickerPattern } else { Kind::Preview };
+            let mut engine = preview_engine(&project, &mut SampleLibrary::default(), 48_000,
+                PlayMode::Song, &hosts, kind, at.preview_loop);
+            engine.set_truncated_on_transport(at.truncated);
+            engine.seek_tick(at.tick as u64);
+            let mut samples = vec![0.0; 4096];
+            engine.process(&mut samples);
+            Some((*project, at.tick as u32, pattern, samples, ticket))
+        }
     }
 
     pub fn set_picker_loop(&self, looping: bool) {
         let _ = self.tx.send(Cmd::PickerLoop(looping));
     }
+    /// Render exactly the audition enqueued by a headless style click, without a device.
+    #[cfg(test)]
+    pub(crate) fn intercept_arranger(&mut self) -> impl Fn() -> (Project, u32, Vec<f32>) + use<> {
+        let (tx,rx) = mpsc::channel();
+        self.tx = tx;
+        let hosts = self.instruments.clone();
+        move || {
+            let previews: Vec<_> = rx.try_iter().filter_map(|cmd| match cmd {
+                Cmd::ArrangerPreview(p,t,_,extra,range) => Some((p,t,extra,range)),
+                _ => None,
+            }).collect();
+            assert_eq!(previews.len(), 1);
+            let (p,t,extra,range) = previews.into_iter().next().unwrap();
+            reset_instruments(&hosts);
+            let mut list = hosts.lock().unwrap().inst.clone();
+            for (row,instrument) in extra {
+                list.retain(|(r,_)| *r != row);
+                list.push((row,instrument));
+            }
+            let local = Arc::new(Mutex::new(Hosts { inst:list, fx:Vec::new() }));
+            let mut e = preview_engine(&p, &mut SampleLibrary::default(), 48000, PlayMode::Song,
+                &local, Kind::Arranger, range.is_some());
+            if let Some((a,b))=range { e.set_loop_range(Some((u64::from(a),u64::from(b)))); }
+            e.set_truncated_on_transport(true);
+            e.seek_tick(u64::from(t));
+            let mut data = Vec::new();
+            e.render_ticks(p.bar_ticks() as usize, &mut data);
+            (*p,t,data)
+        }
+    }
+
+    pub(crate) fn arranger_preview(&self,project:Project,start:u32,duration:Duration,extra:Vec<(usize,SharedInstrument)>,range:Option<(u32,u32)>){let _=self.tx.send(Cmd::ArrangerPreview(Box::new(project),start,duration,extra,range));}
+    pub(crate) fn arranger_volume(&self, role:usize, preview_id:Option<u16>, volume:f64) {
+        let _ = self.tx.send(Cmd::ArrangerVolume(role, preview_id, volume));
+    }
+    pub(crate) fn live_kit_hit(&self, row: usize, key: u16) {
+        let _ = self.tx.send(Cmd::Live(LiveEvent::KitHit(row, key)));
+    }
+    pub(crate) fn arranger_tap(&self,row:usize,key:u16){let _=self.tx.send(Cmd::ArrangerTap(row,key));}
     pub fn preview_song(&self, project: Project) {
         let _ = self.tx.send(Cmd::PreviewSong(Box::new(project), false));
     }
@@ -889,7 +1125,7 @@ impl Transport {
     /// only the first note pays for opening the device). The live stream uses the project from the
     /// last `play` / `update`.
     pub fn note_on(&self, channel: usize, key: u16, velocity: u8) {
-        let _ = self.tx.send(Cmd::NoteOn(channel, key, velocity));
+        let _ = self.tx.send(Cmd::Live(LiveEvent::NoteOn(channel, key, velocity)));
     }
 
     pub fn note_off(&self, channel: usize, key: u16) {
@@ -900,13 +1136,13 @@ impl Transport {
     /// hosted instrument gets it as it is, another channel bends by pitch bend over ±`bend_cents` (spec:
     /// ui/midi-settings.md §4).
     pub fn midi(&self, channel: usize, bytes: [u8; 3], bend_cents: f64) {
-        let _ = self.tx.send(Cmd::Midi(channel, bytes, bend_cents));
+        let _ = self.tx.send(Cmd::Live(LiveEvent::Midi(channel, bytes, bend_cents)));
     }
 
     /// A tap on the Tempo tapper (spec: ui/tempo-tapper.md §8): the metronome's Tick, accented or not, where a live
     /// note would play (into playback while playing, else on the live stream), at the metronome's volume.
     pub fn tap_click(&self, accent: bool) {
-        let _ = self.tx.send(Cmd::TapClick(accent, crate::metronome::volume()));
+        let _ = self.tx.send(Cmd::Live(LiveEvent::TapClick(accent, crate::metronome::volume())));
     }
 
     /// An instrument's editor is open (or the last one closed). Its own keyboard plays notes the host never sees, which
@@ -1041,10 +1277,11 @@ impl Transport {
     pub fn select_eq_scope(&self, track: Option<u16>) {
         self.shared.eq_scope_track.store(track.map_or(0, |t| u32::from(t)+1), Ordering::Relaxed);
     }
-    pub fn eq_scope(&self, track: u16) -> Option<(Vec<f32>, u32)> {
-        let scope = self.shared.eq_scope.try_lock().ok()?;
-        if scope.track != u32::from(track) { return None; }
-        Some((scope.latest(), scope.rate))
+    pub fn eq_scope(&self, track: u16, samples: &mut [f32; crate::mini_eq::N]) -> Result<Option<u32>, ()> {
+        let scope = self.shared.eq_scope.try_lock().map_err(|_| ())?;
+        if scope.track != u32::from(track) { return Ok(None); }
+        scope.copy_latest(samples);
+        Ok(Some(scope.rate))
     }
 
     pub fn sample_rate(&self) -> u32 {
@@ -1231,8 +1468,13 @@ struct Queue {
     ticks_read: AtomicU64,
     /// The engine has played everything out (a live engine starts again with its next note).
     ended: AtomicBool,
+    /// Set by the callback when it ran out of audio during active playback.
+    starved: AtomicBool,
     /// Largest number of frames the device asked for at once (0 until it asked).
     block: AtomicUsize,
+    /// Producer's next refill threshold in frames. Until it has published one,
+    /// always wake. Direct control and shutdown wakes do not use this hint.
+    wake_at: AtomicU64,
 }
 
 impl Queue {
@@ -1251,12 +1493,22 @@ impl Queue {
             ticks_read: AtomicU64::new(0),
             ended: AtomicBool::new(false),
             block: AtomicUsize::new(0),
+            wake_at: AtomicU64::new(u64::MAX),
+            starved: AtomicBool::new(false),
         }
     }
 
     /// Samples waiting.
     fn queued(&self) -> u64 {
         self.written.load(Ordering::Acquire).saturating_sub(self.read.load(Ordering::Acquire))
+    }
+
+    fn refill_due(&self) -> bool {
+        // Pair the callback's read publication with the producer's wake
+        // threshold publication. If the callback saw the old threshold, the
+        // feeder must see this consumption before deciding to park.
+        let queued = self.written.load(Ordering::Acquire).saturating_sub(self.read.load(Ordering::SeqCst));
+        queued / 2 <= self.wake_at.load(Ordering::SeqCst)
     }
 
     /// Room for one more tick.
@@ -1310,7 +1562,7 @@ impl Queue {
                 *out = f32::from_bits(self.extra[(start + i) % self.extra.len()].load(Ordering::Relaxed));
             }
         }
-        self.read.store(r + n as u64, Ordering::Release);
+        self.read.store(r + n as u64, Ordering::SeqCst);
         n
     }
 
@@ -1335,6 +1587,39 @@ impl Queue {
     }
 }
 
+/// Only the additional song render protection. The minimum scheduling margin
+/// and device block are independent, and never shrink during recovery.
+#[derive(Default)]
+struct RenderReserve {
+    frames: u64,
+    since_peak: u64,
+}
+
+impl RenderReserve {
+    fn raise(&mut self, frames: u64) {
+        self.frames = frames;
+        self.since_peak = 0;
+    }
+
+    fn observe(&mut self, rate: u32, rendered: u64, elapsed: Duration, limit: u64) {
+        // Keep two measured fill times plus jitter. Hold a peak for one second
+        // of rendered audio, then release 1 frame per 64 frames (~16 ms/s).
+        // Counting elapsed audio instead of fills keeps recovery independent
+        // of tick length and prevents large batches holding extra latency for
+        // tens of seconds after a one-off stall.
+        let cost = (elapsed.as_secs_f64() * f64::from(rate)) as u64;
+        let required = (2 * cost + u64::from(rate / 500)).min(limit);
+        let release = |age: u64| age.saturating_sub(u64::from(rate)) / 64;
+        let next = self.since_peak.saturating_add(rendered);
+        self.frames = self.frames.saturating_sub(release(next) - release(self.since_peak));
+        if required >= self.frames {
+            self.raise(required);
+        } else {
+            self.since_peak = next;
+        }
+    }
+}
+
 /// Renders a stream's engine into its queue, ahead of the device (on its own thread; tests call `fill` directly).
 struct Feeder {
     generation:u64,
@@ -1345,9 +1630,17 @@ struct Feeder {
     /// Publish the mixer meters and the load (playback and live streams, not previews).
     meters: bool,
     live: bool,
+    /// Once the live stream shows scheduling pressure, prefer fewer mixer passes.
+    live_whole_ticks: bool,
+    asio_monitor_spare_periods: u8,
+    callback_input: Option<(Kind, u64)>,
+    /// Full duration of the most recently rendered sequencer tick.
+    live_tick_frames: u64,
     rate: u32,
     /// Time spent rendering and frames rendered since the load was last published.
     busy: Duration,
+    // Recent expensive song renders can span several device periods.
+    render_reserve: RenderReserve,
     rendered: u64,
     /// The engine's voices after the last fill (registered in `Shared::engine_voices`).
     voices: Arc<AtomicU32>,
@@ -1358,21 +1651,164 @@ fn margin(block: u64, rate: u32) -> u64 {
     block.max((f64::from(rate) * MARGIN_MIN) as u64)
 }
 
+fn monitor_target(block: u64, rate: u32, spare_periods: u8) -> u64 {
+    if !crate::input_monitor::monitor().full_duplex_asio() {
+        // Independently clocked input retains its existing scheduling margin.
+        return block + margin(block, rate);
+    }
+    let period = block.max(1);
+    // ASIO delivers input and output in the same callback. With a period
+    // of at least 1 ms, the feeder starts with one callback to render the next
+    // block. Tiny periods group roughly 1 ms of Mixer work. Leave room
+    // for the refill wake to land on the next four-period boundary.
+    let periods_per_ms = u64::from(rate).div_ceil(1000).div_ceil(period);
+    let initial_periods = if period <= 32 {
+        (periods_per_ms + 1).div_ceil(4) * 4
+    } else {
+        periods_per_ms.max(1)
+    };
+    let safety_ceiling = 1 + margin(period, rate).div_ceil(period);
+    (initial_periods + u64::from(spare_periods)).min(safety_ceiling) * period
+}
+
 impl Feeder {
-    fn needs_refill(&self) -> bool {
-        let block=self.queue.block.load(Ordering::Relaxed) as u64;
-        !self.ctl.paused.load(Ordering::Relaxed) && !self.queue.ended.load(Ordering::Acquire)
-            && self.queue.queued()<2*(block+margin(block,self.rate)) && self.queue.has_room()
+    fn adaptive_playback(&self) -> bool {
+        self.meters && !self.live && !crate::input_monitor::monitor().on()
     }
 
-    /// Renders whole ticks until the queue holds one device block (`block` frames before the device has asked) and
-    /// the margin beyond it, or the engine has played out. It stops at the first tick that gets there, so the device
-    /// finds the block, the margin and less than a tick more queued.
+    fn song_refill_block(&self, device_block: u64) -> u64 {
+        let batch = (u64::from(self.rate) * 512).div_ceil(48_000);
+        if self.adaptive_playback() && self.render_reserve.frames >= batch {
+            device_block.max(batch)
+        } else {
+            device_block
+        }
+    }
+
+    fn reserve_limit(&self, block: u64) -> u64 {
+        let rate = u64::from(self.rate);
+        // A dense captured desk can keep multiple consecutive mixer ticks
+        // busy. Give adaptive song playback room to absorb that run.
+        (5 * block).clamp(rate * 15 / 1000, rate * 60 / 1000)
+    }
+
+    fn prime(&mut self, block: usize) {
+        // Before attachment there is no device deadline yet. Give the first ticks
+        // one bounded, shared opportunity to acquire a plugin held by the UI.
+        let deadline = self.adaptive_playback().then(|| {
+            Instant::now() + plugin_wait_budget(block as u64, self.rate).min(Duration::from_millis(15))
+        });
+        self.fill_with_deadline(block, deadline);
+        // The first render measures this chain. Queue its measured margin before
+        // publishing the replacement stream, while the device cannot drain it.
+        if self.adaptive_playback() && !self.queue.ended.load(Ordering::Acquire)
+            && self.queue.queued() / 2 < self.target_frames(block as u64)
+        {
+            self.fill(block);
+        }
+    }
+
+    fn target_frames(&self, block: u64) -> u64 {
+        if crate::input_monitor::monitor().on() {
+            return monitor_target(block, self.rate, self.asio_monitor_spare_periods);
+        }
+        let block = self.song_refill_block(block);
+        let mut extra = margin(block, self.rate);
+        if self.adaptive_playback() {
+            extra = extra.max(self.render_reserve.frames);
+        }
+        // Tiny live periods are grouped. Leave the entire scheduling margin
+        // available even on the last callback before the next grouped refill.
+        if block == 0 { extra } else { block.max(self.live_quantum(block)) + extra }
+    }
+
+    fn live_quantum(&self, block: u64) -> u64 {
+        if self.live && !self.live_whole_ticks && (1..=32).contains(&block) {
+            let frames = u64::from(self.rate).div_ceil(1000);
+            let group = frames.div_ceil(block) * block;
+            // Until the first tick, or when high PPQ already requires several
+            // ticks per group, avoid adding queue depth for no mixer savings.
+            if self.live_tick_frames > group { return group; }
+        }
+        1
+    }
+
+    // At tiny device periods a full mixer pass per callback spends most of its
+    // budget visiting strips. Group roughly 1 ms of monitored input so short
+    // device periods do not force a full Mixer pass on every callback.
+    fn monitor_quantum(&self, block: u64) -> u64 {
+        if (1..=32).contains(&block) && crate::input_monitor::monitor().on() {
+            let frames = u64::from(self.rate).div_ceil(1000);
+            return frames.div_ceil(block) * block;
+        }
+        1
+    }
+
+    fn refill_quantum(&self, device_block: u64) -> u64 {
+        let batch = self.song_refill_block(device_block);
+        if batch > device_block { batch } else {
+            self.monitor_quantum(device_block).max(self.live_quantum(device_block))
+        }
+    }
+
+    fn needs_refill(&self) -> bool {
+        let block=self.queue.block.load(Ordering::Relaxed) as u64;
+        // Publish the next useful wake before rechecking the queue. A callback
+        // during rendering may already have drained another device period.
+        let target = self.target_frames(block);
+        let quantum = self.refill_quantum(block);
+        let threshold = target.saturating_sub(quantum);
+        if self.queue.wake_at.load(Ordering::Relaxed) != threshold {
+            self.queue.wake_at.store(threshold, Ordering::SeqCst);
+        }
+        !self.ctl.paused.load(Ordering::Relaxed) && !self.queue.ended.load(Ordering::Acquire)
+            && self.queue.refill_due()
+            && self.queue.has_room()
+    }
+
+    /// Fill to one device block plus the scheduling margin. Song playback
+    /// preserves whole ticks. Monitoring and light live streams can finish
+    /// the mixer at the exact queue target while retaining the rest of the tick.
     fn fill(&mut self, block: usize) {
+        self.fill_with_deadline(block, None);
+    }
+
+    fn fill_with_deadline(&mut self, block: usize, start_deadline: Option<Instant>) {
         let _audit = os_dsp::rt_audit::Scope::enter(os_dsp::rt_audit::Role::Feeder);
-        let block = block.max(self.queue.block.load(Ordering::Relaxed)) as u64;
-        let want = 2 * (block + margin(block, self.rate));
-        let Ok(mut e) = self.engine.lock() else { return };
+        self.fill_to(block, start_deadline, false);
+    }
+
+    fn fill_to(&mut self, block: usize, start_deadline: Option<Instant>, in_callback: bool) {
+        let starting = block != 0;
+        let block = if in_callback { block } else { block.max(self.queue.block.load(Ordering::Relaxed)) } as u64;
+        let refill = self.song_refill_block(block);
+        let limit = self.reserve_limit(refill);
+        if self.queue.starved.swap(false, Ordering::Relaxed) && !in_callback {
+            if crate::input_monitor::monitor().full_duplex_asio() {
+                // Give this session one more device period after a missed
+                // deadline, up to the normal safety margin. Keep the extra
+                // period until the next session to avoid changing latency
+                // back and forth while a take is in progress.
+                self.asio_monitor_spare_periods = self.asio_monitor_spare_periods.saturating_add(1);
+            } else if self.live {
+                self.live_whole_ticks = true;
+            } else if self.adaptive_playback() {
+                self.render_reserve.raise(self.render_reserve.frames.max(margin(refill, self.rate))
+                    .saturating_add(refill).min(limit));
+            }
+        }
+        let (want, quantum) = if in_callback { (2 * block, 1) } else {
+            let quantum = if starting { self.monitor_quantum(block) } else { self.refill_quantum(block) };
+            (2 * self.target_frames(block), quantum)
+        };
+        if want.saturating_sub(self.queue.queued()) / 2 < quantum {
+            return;
+        }
+        let mut e = if in_callback { self.engine.try_lock().ok() } else { self.engine.lock().ok() };
+        let Some(e) = e.as_deref_mut() else { return };
+        if let Some((_, owner)) = self.callback_input.filter(|&(kind, _)| kind.owns_input(&self.shared, &self.ctl)) {
+            crate::input_monitor::begin_asio_callback(owner, block as usize, self.rate);
+        }
         // Song playback loops over the loop points as they are now.
         if self.ctl.report.load(Ordering::Relaxed) {
             if let Ok(writing)=self.shared.automation_writing.try_lock(){e.set_automation_writing(&writing);}
@@ -1392,13 +1828,33 @@ impl Feeder {
         while frames < frame_limit && self.queue.queued() < want && self.queue.has_room() {
             // The device has already consumed its block. The remaining queue is
             // our deadline; reserve 2 ms for rendering instead of a fixed wait.
-            e.set_plugin_wait_budget(plugin_wait_budget(self.queue.queued()/2,self.rate));
-            match e.next_device_tick(self.queue.extra_channels) {
+            let budget = if in_callback { Duration::ZERO } else {
+                let queued_budget = plugin_wait_budget(self.queue.queued() / 2, self.rate);
+                let start_budget = start_deadline.map_or(Duration::ZERO, |end| end.saturating_duration_since(Instant::now()));
+                queued_budget.max(start_budget)
+            };
+            e.set_plugin_wait_budget(budget);
+            let limit = if in_callback {
+                (frame_limit - frames) as usize
+            } else if crate::input_monitor::monitor().on() {
+                (frame_limit - frames).min(block.max(quantum)) as usize
+            } else if self.live && !self.live_whole_ticks && block > 0
+                && (block > 32 || self.live_tick_frames == 0 || self.live_quantum(block) > 1)
+            {
+                // Instruments and automation remain on their sequencer ticks.
+                // Avoid committing another partial tick of mixer controls
+                // beyond the full device block and margin.
+                (frame_limit - frames) as usize
+            } else {
+                usize::MAX
+            };
+            match e.next_device_block(self.queue.extra_channels, limit) {
                 None => {
                     self.queue.ended.store(true, Ordering::Release);
                     break;
                 }
                 Some((s, extra, tick, frame, held, tick_frames)) => {
+                    if self.live { self.live_tick_frames = tick_frames; }
                     frames += s.len() as u64 / 2;
                     let at = self.queue.written.load(Ordering::Relaxed) / 2;
                     self.queue.push_outputs(s, extra, tick, frame, held, tick_frames);
@@ -1413,9 +1869,9 @@ impl Feeder {
                     // The playback's meters wait for the device to play this tick.
                     if self.meters && self.ctl.report.load(Ordering::Relaxed) {
                         if let Ok(mut t) = self.shared.tracks.try_lock() {
-                            t.tick(at, &mut e);
+                            t.tick(at, e);
                             if self.generation==self.shared.generation.load(Ordering::Acquire){
-                                t.automation.record(self.generation,at,self.rate,&e);
+                                t.automation.record(self.generation,at,self.rate,e);
                             }
                         }
                     }
@@ -1441,15 +1897,24 @@ impl Feeder {
             self.shared.dropout(DropoutCause::Plugin, missed);
         }
         if frames > 0 && self.meters {
-            self.busy += t0.elapsed();
+            let elapsed = t0.elapsed();
+            if !self.live && !in_callback {
+                self.render_reserve.observe(self.rate, frames, elapsed, limit);
+            }
+            self.busy += elapsed;
             self.rendered += frames;
             if self.rendered >= u64::from(self.rate / 4) {
                 let load = self.busy.as_secs_f64() * f64::from(self.rate) / self.rendered as f64;
+                if self.live && !in_callback && load >= 0.6 {
+                    // Keep the remaining headroom for scheduling spikes. The
+                    // monitored input path retains its own exact packet sizes.
+                    self.live_whole_ticks = true;
+                }
                 self.shared.load.store((load as f32).to_bits(), Ordering::Relaxed);
                 (self.busy, self.rendered) = (Duration::ZERO, 0);
             }
             if let Ok(mut t) = self.shared.tracks.try_lock() {
-                e.take_track_peaks(&mut t.now);
+                e.take_mixer_feedback(&mut t.now);
                 if !self.ctl.report.load(Ordering::Relaxed) {
                     e.track_vu(&mut t.vu);
                     t.vu_fresh = true;
@@ -1513,12 +1978,16 @@ impl FeedThread {
     fn spawn(mut feeder: Feeder) -> FeedThread {
         let stop = Arc::new(AtomicBool::new(false));
         let priority = crate::prefs::index(&crate::prefs::AUDIO_PRIORITY);
+        let (ready, started) = std::sync::mpsc::sync_channel(1);
         let handle = std::thread::Builder::new()
-            .name("lemonstudio-feeder".into())
+            .name("ml-studio-feeder".into())
             .spawn({
                 let stop = stop.clone();
                 move || {
                     set_feeder_priority(priority);
+                    #[cfg(windows)]
+                    let _scheduling = FeederScheduling::enter(priority);
+                    let _ = ready.send(());
                     while !stop.load(Ordering::Acquire) {
                         feeder.fill(0);
                         // A callback can consume more while this bounded fill is running.
@@ -1532,6 +2001,7 @@ impl FeedThread {
                 }
             })
             .expect("spawn feeder thread");
+        let _ = started.recv();
         FeedThread { stop, handle: Some(handle) }
     }
 
@@ -1558,6 +2028,69 @@ impl FeedThread {
 }
 impl Drop for FeedThread {
     fn drop(&mut self) { self.halt(); }
+}
+
+// The control thread quiesces a retiring session before it reuses shared plug-ins.
+type CallbackFeed = Arc<Mutex<Option<Feeder>>>;
+
+enum SessionFeed {
+    Buffered(FeedThread),
+    Callback(CallbackFeed),
+}
+
+impl SessionFeed {
+    fn wake(&self) {
+        if let Self::Buffered(thread) = self {
+            thread.wake();
+        }
+    }
+
+    fn halt(&mut self) {
+        match self {
+            Self::Buffered(thread) => thread.halt(),
+            Self::Callback(feed) => {
+                let old = feed.lock().unwrap_or_else(|e| e.into_inner()).take();
+                drop(old);
+            }
+        }
+    }
+}
+
+impl Drop for SessionFeed {
+    fn drop(&mut self) { self.halt(); }
+}
+
+// Register the deadline-bearing feeder with the same Windows multimedia
+// scheduler as the low-latency output. Respect the Normal priority setting.
+#[cfg(windows)]
+struct FeederScheduling(windows::Win32::Foundation::HANDLE);
+
+#[cfg(windows)]
+impl FeederScheduling {
+    fn enter(priority: usize) -> Option<Self> {
+        if priority == 0 { return None; }
+        let mut task = 0;
+        unsafe { windows::Win32::System::Threading::AvSetMmThreadCharacteristicsW(windows::core::w!("Pro Audio"), &mut task) }.ok().map(Self)
+    }
+}
+
+#[cfg(windows)]
+impl Drop for FeederScheduling {
+    fn drop(&mut self) {
+        unsafe { let _ = windows::Win32::System::Threading::AvRevertMmThreadCharacteristics(self.0); }
+    }
+}
+
+/// Test the shared worker pool with a reversible per-thread MMCSS membership.
+#[cfg(all(test, windows))]
+fn multimedia_worker_priority(priority: usize) {
+    thread_local! { static TASK: std::cell::RefCell<Option<FeederScheduling>> = const { std::cell::RefCell::new(None) }; }
+    TASK.with(|task| {
+        let mut current = task.borrow_mut();
+        if priority == 0 { current.take(); }
+        else if current.is_none() { *current = FeederScheduling::enter(priority); }
+    });
+    set_feeder_priority(priority);
 }
 
 /// The feeder renders for the device: it runs above the UI.
@@ -1604,6 +2137,7 @@ pub fn host_library(factory: Option<PathBuf>) -> SampleLibrary {
     library.resample_stretches = true;
     library.length_reader = Some(lemon_sampler::stream::length);
     library.loop_reader = Some(lemon_sampler::file_loops);
+    library.video_reader = Some(crate::scoring::video::audio);
     library
 }
 
@@ -1616,7 +2150,25 @@ fn follow_pattern(mode:PlayMode,project:&Project)->PlayMode {
 }
 
 fn engine(project: &Project, library: &mut SampleLibrary, rate: u32, mode: PlayMode, inst: &Instruments, plugins: bool) -> Engine {
-    let (list, fx) = inst.lock().ok().filter(|_| plugins).map(|l| (l.inst.clone(), l.fx.clone())).unwrap_or_default();
+    let (mut list, fx) = inst.lock().ok().filter(|_| plugins).map(|l| (l.inst.clone(), l.fx.clone())).unwrap_or_default();
+    if plugins && mode == PlayMode::Song
+        && let Some(arr) = project.arrangement()
+        && !arr.timeline.arranger_playback_channels.is_empty()
+    {
+        let mut hosts = crate::plugins::Plugins::arranger_player(rate);
+        if let Some(program) = hosts.available.iter().position(|p| p.desc.name == "ML Pure Player") {
+            for (row, channel) in project.channels.iter().enumerate()
+                .filter(|(_, ch)| arr.timeline.arranger_playback_channels.contains(&ch.index))
+            {
+                if let Some(wrapped) = crate::project_plugins::wrapped_channel(channel)
+                    && wrapped.name == "ML Pure Player"
+                {
+                    let _ = hosts.create_with(row, program, Some(&wrapped.state));
+                }
+            }
+            list.extend(hosts.instruments());
+        }
+    }
     if plugins && std::env::var_os("OS_DEBUG").is_some() {
         eprintln!("[transport] attach {} instrument(s), {} effect(s)", list.len(), fx.len());
     }
@@ -1644,6 +2196,78 @@ fn bar_start(project: &Project, number: u16, tick: u64) -> u64 {
 /// `job`; returns the written length in seconds and the files. Runs on the audio thread with no stream open.
 // spec: audio/export.md
 fn export(project: &Project, mode: PlayMode, rate: u32, job: &crate::export::Job, library: &mut SampleLibrary, inst: &Instruments, shared: &Shared, cancel: Option<&AtomicBool>) -> Result<(f64, Vec<PathBuf>), String> {
+    let mut job = job.clone();
+    job.prepare_destination().map_err(|err| format!("Could not export to {}: {err}", job.folder.display()))?;
+    if !job.regions.is_empty(){
+        if mode!=PlayMode::Song{return Err("Regions require Song mode.".into());}
+        let mut files=Vec::new();
+        let mut seconds=0.;
+        let regions=std::mem::take(&mut job.regions);
+        let folder=job.regions_folder();
+        std::fs::create_dir_all(&folder).map_err(|e|format!("{}: {e}",folder.display()))?;
+        let map=project.tempo_map(project.tempo.unwrap_or(120.));
+        job.folder=folder;
+        job.loop_frames=None;
+        for (i,r) in regions.iter().enumerate(){
+            job.name=crate::export::Job::region_name(i,r);
+            job.span=Some((r.start.into(),r.end.into()));
+            job.tempo.1=f64::from(r.end-r.start)/f64::from(project.ppq.max(1));
+            job.markers.clear();
+            if job.options.markers && let Some(arr)=project.arrangement(){
+                for marker in arr.markers.iter().filter(|m|m.kind==0){
+                    let tick=marker.song_tick(&map);
+                    if (r.start..r.end).contains(&tick){
+                        let frame=map.frame(tick.into(),rate)-map.frame(r.start.into(),rate);
+                        job.markers.push(crate::export::Marker{frame,name:marker.name.clone()});
+                    }
+                }
+            }
+            reset_instruments(inst);
+            shared.export_stage.store(0,Ordering::Relaxed);
+            let result=export_one(project,mode,rate,&job,library,inst,shared,cancel,i,regions.len())
+                .map_err(|e|format!("{}: {e}. {} completed files were kept.",job.name,files.len()))?;
+            seconds+=result.0;
+            files.extend(result.1);
+        }
+        return Ok((seconds,files));
+    }
+    if !job.options.playlist_solo {
+        return export_one(project,mode,rate,&job,library,inst,shared,cancel,0,1);
+    }
+    if mode != PlayMode::Song || job.playlist_solos.is_empty() {
+        return Err("No audible Playlist tracks to export".into());
+    }
+    let mut files=Vec::new();
+    let mut seconds=0f64;
+    for (i,(name,rows)) in job.playlist_solos.iter().enumerate() {
+        if shared.shutdown.load(Ordering::Acquire) || cancel.is_some_and(|flag|flag.load(Ordering::Acquire)) {
+            return Err(format!("Playlist export cancelled. {} completed files were kept.",files.len()));
+        }
+        let mut solo=project.clone();
+        if let Some(arr)=solo.arrangement_mut() {
+            for (row,track) in arr.tracks.iter_mut().enumerate() { track.enabled=rows.contains(&(row as u16)); }
+        }
+        let mut part=job.clone();
+        part.options.playlist_solo=false;
+        part.options.split=false;
+        part.options.insert_fx=true;
+        part.options.master_fx=true;
+        part.playlist_solos.clear();
+        part.folder=job.playlist_folder();
+        part.name=name.clone();
+        crate::export::check_directory(&part.folder).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(&part.folder).map_err(|e|format!("{}: {e}",part.folder.display()))?;
+        reset_instruments(inst);
+        shared.export_stage.store(0,Ordering::Relaxed);
+        let result=export_one(&solo,mode,rate,&part,library,inst,shared,cancel,i,job.playlist_solos.len())
+            .map_err(|e|format!("{name}: {e}. {} completed files were kept.",files.len()))?;
+        seconds=seconds.max(result.0);
+        files.extend(result.1);
+    }
+    Ok((seconds,files))
+}
+
+fn export_one(project: &Project, mode: PlayMode, rate: u32, job: &crate::export::Job, library: &mut SampleLibrary, inst: &Instruments, shared: &Shared, cancel: Option<&AtomicBool>, part: usize, parts: usize) -> Result<(f64, Vec<PathBuf>), String> {
     let stopping = || shared.shutdown.load(Ordering::Acquire) || cancel.is_some_and(|flag| flag.load(Ordering::Acquire));
     if stopping() { return Err("Audio export cancelled".into()); }
     let o = &job.options;
@@ -1656,30 +2280,58 @@ fn export(project: &Project, mode: PlayMode, rate: u32, job: &crate::export::Job
     } else { engine(project, library, rate, mode, inst, true) };
     e.set_interpolation(o.points);
     e.set_effects(o.insert_fx, o.master_fx);
+    let trim_before = job.span.filter(|_| job.warm_up_selection).map_or(0, |(start, _)| {
+        let map = project.tempo_map(project.tempo.unwrap_or(120.));
+        (map.frame(start, rate) as f64 / e.speed_ratio()).round() as u64
+    });
     match job.span {
-        Some((a, b)) => e.set_span(a, b),
+        Some((a, b)) => e.set_span(if job.warm_up_selection { 0 } else { a }, b),
         // A whole song follows its start and skip markers (spec: audio/song-structure.md "Time markers").
         None if mode == PlayMode::Song => e.follow_markers(),
         None => {}
     }
+    if job.primary_track.is_some_and(|track| track.master_input) { e.capture_master_input(); }
     e.set_capture_tracks(job.capture_tracks.clone());
-    e.set_track_capture(o.split);
+    e.set_track_capture(o.split || job.primary_track.is_some());
     let len = ((e.frames_left() as f64 / e.speed_ratio()).round() as u64).max(1);
     // Cut needs nothing past the song's end.
     let cap = if o.tail == crate::export::Tail::Cut { len } else { len + u64::from(rate) * EXPORT_TAIL_MAX_SECS };
-    let mut audio: Vec<f32> = Vec::with_capacity(2 * (len as usize + rate as usize));
+    let mut audio: Vec<f32> = if job.primary_track.is_some() { Vec::new() }
+        else { Vec::with_capacity(2 * (len.saturating_sub(trim_before) as usize + rate as usize)) };
+    let mut frames = 0;
     loop {
         if stopping() { return Err("Audio export cancelled".into()); }
+        let previous = audio.len();
         let done = e.render_ticks(1, &mut audio);
-        let frames = audio.len() as u64 / 2;
-        shared.export_permille.store((frames * 1000 / len).min(999) as u32, Ordering::Relaxed);
+        let rendered = ((audio.len() - previous) / 2) as u64;
+        let discard = trim_before.saturating_sub(frames).min(rendered);
+        frames += rendered;
+        if job.primary_track.is_some() {
+            audio.clear();
+        } else if discard > 0 {
+            audio.drain(..discard as usize * 2);
+        }
+        shared.export_permille.store(((part as u64*1000+(frames * 1000 / len).min(999))/parts as u64) as u32, Ordering::Relaxed);
         if done || frames >= cap {
             break;
         }
     }
     let mut tracks = e.take_track_audio();
-    for m in project.mixer.iter().filter(|m|m.clip_fx){if let Some(audio)=tracks.get_mut(usize::from(m.index)){audio.clear();}}
+    for m in project.mixer.iter().filter(|m|m.clip_fx && !job.primary_track.is_some_and(|t| t.index == usize::from(m.index))) {if let Some(audio)=tracks.get_mut(usize::from(m.index)){audio.clear();}}
     drop(e);
+    let mut len = len.saturating_sub(trim_before).max(1);
+    if let Some(track) = job.primary_track {
+        let captured = tracks.get_mut(track.index).ok_or("Mixer track was unavailable during capture")?;
+        let map = project.tempo_map(project.tempo.unwrap_or(120.));
+        let start = job.span.map_or(0, |(start, _)| start);
+        let trim = (map.frame(track.trim_before.max(start), rate) - map.frame(start, rate)).min(len.saturating_sub(1));
+        captured.drain(..(trim as usize * 2).min(captured.len()));
+        len -= trim;
+        if !track.allow_silence && !captured.iter().any(|sample| sample.is_finite() && sample.abs() > 0.000001) {
+            return Err("The selected Mixer track produced no audio".into());
+        }
+        audio = std::mem::take(captured);
+    }
     // The file's length: the song, plus the tail when it rings out.
     let frames = if o.tail == crate::export::Tail::Ring { audio.len() as u64 / 2 } else { len };
     if stopping() { return Err("Audio export cancelled".into()); }
@@ -1727,8 +2379,25 @@ fn audition_events(project:&Project,rate:u32)->Vec<(usize,u16,u8,u64,u64)>{
  }).collect()
 }
 
+/// An idle audition engine deliberately has no pattern schedule. Piano Roll edits
+/// to that schedule need no engine rebuild, even with captured console processing.
+fn changes_only_patterns(previous: &mut Project, next: &mut Project) -> bool {
+    let old = std::mem::take(&mut previous.patterns);
+    let new = std::mem::take(&mut next.patterns);
+    let only_patterns = previous == next;
+    previous.patterns = old;
+    next.patterns = new;
+    only_patterns
+}
+
 /// Recognize edits that can change targets on the running strip without replacing the engine.
 fn mixer_live_edits(previous: &mut Project, next: &mut Project) -> Option<Vec<usize>> {
+    // Enabling a captured desk needs one prepared processor per insert.
+    if (previous.console_desk.is_some() || next.console_desk.is_some())
+        && previous.analog_console.enabled != next.analog_console.enabled
+    {
+        return None;
+    }
     if previous.mixer.len() != next.mixer.len() {
         return None;
     }
@@ -1752,9 +2421,9 @@ fn mixer_live_edits(previous: &mut Project, next: &mut Project) -> Option<Vec<us
         }
         if old.clip_fx && old.enabled != new.enabled { return None; }
         if !controls_match!(eq, strip, routes, send_levels, volume, pan, stereo_separation,
-            polarity, swap, enabled, slots_enabled, slot_on, slot_mix, parametric_pre,
-            strip_bypassed, deess, tune, tune_enabled, latency_out, latency_in, hardware_output,
-            name, color, icon, separator, edit_locked, group_locked) { return None; }
+            mono_input, polarity, swap, enabled, slots_enabled, slot_on, slot_mix, parametric_pre,
+            strip_bypassed, tame_hard, deess, tune, tune_enabled, latency_out, latency_in, hardware_output,
+            name, color, icon, separator, edit_locked, group_locked, console_drive, console_capture, standard_preamp_tenth_db) { return None; }
         changed.push(index);
     }
     if previous.channels.len() != next.channels.len() { return None; }
@@ -1763,14 +2432,14 @@ fn mixer_live_edits(previous: &mut Project, next: &mut Project) -> Option<Vec<us
         // Stretched audio pitch can require regenerated sample data.
         if old.pitch_cents != new.pitch_cents && (old.sound.stretch != [0; 4] || old.kind == os_model::ChannelKind::AudioClip) { return None; }
         let saved = (old.volume, old.pan, old.pitch_cents);
-        let sampler = (old.misc.arp, old.misc.echo, old.misc.tracking);
-        if old.kind.is_sampler() && new.kind.is_sampler() {
+        let note_effects = (old.misc.arp, old.misc.echo, old.misc.tracking);
+        if old.kind.hosted_note_effects() && new.kind.hosted_note_effects() {
             (old.misc.arp, old.misc.echo, old.misc.tracking) = (new.misc.arp, new.misc.echo, new.misc.tracking);
         }
         (old.volume, old.pan, old.pitch_cents) = (new.volume, new.pan, new.pitch_cents);
         let same = old == new;
         (old.volume, old.pan, old.pitch_cents) = saved;
-        (old.misc.arp, old.misc.echo, old.misc.tracking) = sampler;
+        (old.misc.arp, old.misc.echo, old.misc.tracking) = note_effects;
         if !same { return None; }
     }
     // An identical snapshot is a successful no-op, not a reason to rebuild playback.
@@ -1780,10 +2449,13 @@ fn mixer_live_edits(previous: &mut Project, next: &mut Project) -> Option<Vec<us
     let new_mixer = std::mem::take(&mut next.mixer);
     let old_channels = std::mem::take(&mut previous.channels);
     let new_channels = std::mem::take(&mut next.channels);
-    let globals = (previous.main_volume, previous.main_pitch, previous.varispeed_cents);
-    (previous.main_volume, previous.main_pitch, previous.varispeed_cents) = (next.main_volume, next.main_pitch, next.varispeed_cents);
+    let globals = (previous.main_volume, previous.main_pitch, previous.varispeed_cents, previous.varispeed_tuning_millihz);
+    let analog_console = std::mem::replace(&mut previous.analog_console, next.analog_console);
+    (previous.main_volume, previous.main_pitch, previous.varispeed_cents, previous.varispeed_tuning_millihz) =
+        (next.main_volume, next.main_pitch, next.varispeed_cents, next.varispeed_tuning_millihz);
     let same_project = previous == next;
-    (previous.main_volume, previous.main_pitch, previous.varispeed_cents) = globals;
+    (previous.main_volume, previous.main_pitch, previous.varispeed_cents, previous.varispeed_tuning_millihz) = globals;
+    previous.analog_console = analog_console;
     previous.channels = old_channels;
     next.channels = new_channels;
     previous.mixer = old_mixer;
@@ -1791,15 +2463,37 @@ fn mixer_live_edits(previous: &mut Project, next: &mut Project) -> Option<Vec<us
     same_project.then_some(changed)
 }
 
-fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option<PlaybackUpdate>>>, inst: Instruments, mut library: SampleLibrary) {
+fn apply_live_mixer_controls(engine: &mut Engine, previous: &Project, project: &Project, changed: Vec<usize>, captures: &mut os_engine::engine::PreparedConsoleChanges) {
+    let mut routing_changed = false;
+    for index in changed {
+        let old = &previous.mixer[index];
+        let new = &project.mixer[index];
+        routing_changed |= old.routes != new.routes || old.send_levels != new.send_levels;
+        engine.set_mixer_controls(index, new);
+    }
+    if routing_changed {
+        crate::project_plugins::refresh_automatic_spacer_ports(engine, project);
+    }
+    engine.set_live_project_controls_prepared(project, captures);
+}
+
+// Picker and Arranger auditions both borrow the project's actual instruments
+// and insert effects. Standalone sample previews use a separate graph.
+fn preview_owns_hosts(preview: Option<&Session>, pickers: &[(Session, ClipPreviewTicket)]) -> bool {
+    preview.into_iter().chain(pickers.iter().map(|(s, _)| s))
+        .any(|s| matches!(s.kind, Kind::PickerPattern | Kind::Arranger))
+}
+
+fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<PendingUpdate>>, inst: Instruments, mut library: SampleLibrary) {
     // Every stream below plays through it.
     let mut device = OutputDevice::default();
     // The playback: the pattern or the playlist, running or paused.
     let mut session: Option<Session> = None;
     // One-shot note previews play on their own stream, so they also sound while playing or paused.
     let mut preview: Option<Session> = None;
-    let mut picker_previews: Vec<(Session, PickerTicket)> = Vec::new();
-    // When a time-limited preview (browser samples) is faded out.
+    let mut picker_previews: Vec<(Session, ClipPreviewTicket)> = Vec::new();
+    let mut browser_preview: Option<BrowserPreviewClock> = None;
+    // When a time-limited standalone preview is faded out.
     let mut preview_until: Option<Instant> = None;
     // Live notes while stopped or paused: an engine with no schedule on a stream that stays open.
     let mut live: Option<Session> = None;
@@ -1828,6 +2522,10 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option
     let swap = |s: &mut Session, library: &mut SampleLibrary, from: Option<u16>| {
         // Build outside the lock, then swap at the playing position.
         let mut e = engine(&s.project, library, s.rate, s.mode, &inst, true);
+        if matches!(s.feed, SessionFeed::Callback(_)) {
+            e.set_device_callback_mix();
+        }
+        crate::hardware_synth::attach(&mut e, &s.project);
         e.set_hardware_device(s.hardware_device.clone(), s.extra_channels / 2, &s.project);
         if s.mode == PlayMode::Song && s.project.arrangement().is_none_or(|a|a.clips.is_empty()) { e.empty_song_transport(); }
         if s.kind == Kind::Live {
@@ -1849,11 +2547,8 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option
     };
     // The live stream: live notes, previews of plugin channels, and the instruments while an editor is open.
     let open_live = |p: &Project, awake: bool, library: &mut SampleLibrary, device: &mut OutputDevice| {
-        let s = Session::start(p, PlayMode::Pattern(1), Kind::Live, 0, library, shared.clone(), &inst, At::default(), device)?;
-        if let Ok(mut e) = s.engine.lock() {
-            e.set_awake(awake);
-        }
-        Ok::<Session, String>(s)
+        let at = At { live_awake: awake, ..At::default() };
+        Session::start(p, PlayMode::Pattern(1), Kind::Live, 0, library, shared.clone(), &inst, at, device)
     };
     // A paused playback lets go of the notes it holds at the instruments once the live stream processes them (live
     // notes, an open editor): there they would ring for as long as it is paused.
@@ -1861,6 +2556,7 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option
         if let Some(s) = session.as_ref().filter(|s| s.paused()) {
             if let Ok(mut e) = s.engine.lock() {
                 e.release_instruments();
+                e.stop_browser_preview();
             }
             // Its effects stop ringing there too: the other stream processes the same instances.
             s.ctl.paused.store(true, Ordering::Relaxed);
@@ -1872,36 +2568,69 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option
         // The callback fades queued audio; a retiring feeder must not process shared
         // plugin instances again while the next session is starting.
         s.feed.halt();
-        if s.kind == Kind::PickerPattern {
+        // Release notes before a reset or another feeder can reach these instruments.
+        if let Ok(mut engine) = s.engine.lock() {
+            engine.release_instruments();
+        }
+        if matches!(s.kind, Kind::PickerPattern | Kind::Arranger) {
             reset_instruments(&inst);
         }
         closing.push((s, Instant::now()));
     };
-    let stop_pattern = |previews: &mut Vec<(Session, PickerTicket)>, closing: &mut Vec<(Session, Instant)>| {
+    let retire_transport = |s: Session, closing: &mut Vec<(Session, Instant)>, library: &mut SampleLibrary| {
+        let engine = matches!(s.kind, Kind::Song | Kind::Live).then(|| s.engine.clone());
+        retire(s, closing);
+        if let Some(engine) = engine && let Ok(mut e) = engine.lock() { e.retire_desk(library); }
+    };
+    let stop_pattern = |previews: &mut Vec<(Session, ClipPreviewTicket)>, closing: &mut Vec<(Session, Instant)>| {
         if let Some(index) = previews.iter().position(|(s, _)| s.kind == Kind::PickerPattern) {
             let (session, _) = previews.swap_remove(index);
             retire(session, closing);
         }
     };
+    let mut pending = None;
     loop {
         crate::device::pump();
-        let command = rx.recv_timeout(Duration::from_millis(10));
+        let command = pending.take().map(Ok).unwrap_or_else(|| rx.recv_timeout(Duration::from_millis(10)));
         // Do not drain queued playback/export work while the application is closing.
         if shared.shutdown.load(Ordering::Acquire) { return; }
-        // Pattern audition owns the existing instruments until another stream needs them.
-        if matches!(&command, Ok(Cmd::Play(..) | Cmd::Resume | Cmd::NoteOn(..) | Cmd::Midi(..) |
-            Cmd::TapClick(..) | Cmd::Audition(..) | Cmd::Preview(..) | Cmd::VocalStart(..) |
-            Cmd::Reopen | Cmd::PlaybackSettings | Cmd::Export(..) | Cmd::Instruments)) {
+        // Stop the previous owner before a new feeder can advance the same plug-ins.
+        let takes_hosts = matches!(&command, Ok(Cmd::Play(..) | Cmd::Resume | Cmd::Live(_) |
+            Cmd::Audition(..) | Cmd::Preview(..) | Cmd::BrowserPreview(..) | Cmd::VocalStart(..) |
+            Cmd::Reopen | Cmd::PlaybackSettings | Cmd::Export(..) | Cmd::Instruments));
+        if takes_hosts || matches!(&command, Ok(Cmd::ArrangerPreview(..))) {
             stop_pattern(&mut picker_previews, &mut closing);
+        }
+        if preview_owns_hosts(preview.as_ref(), &[]) && (takes_hosts || matches!(&command,
+            Ok(Cmd::StopPreview | Cmd::PreviewFor(..) | Cmd::PreviewSong(..) | Cmd::ArrangerPreview(..)))) {
+            retire(preview.take().unwrap(), &mut closing);
+            preview_until = None;
         }
         match command {
             // The output is closed by Auto close: previews and live notes find no stream and open none.
             // So is a device that failed, until it opens again.
-            Ok(Cmd::Audition(_) | Cmd::Preview(_) | Cmd::PreviewFor(..) | Cmd::PreviewSong(..) | Cmd::PickerPreview(..) | Cmd::NoteOn(..) | Cmd::Midi(..) | Cmd::TapClick(..)) if closed || lost.is_some() => {}
-            Ok(Cmd::Update) => {
-                if let Some((mut project, warp)) = latest.lock().ok().and_then(|mut l| l.take()) {
+            Ok(Cmd::Audition(_) | Cmd::Preview(_) | Cmd::PreviewFor(..) | Cmd::BrowserPreview(..) | Cmd::ArrangerPreview(..) | Cmd::PreviewSong(..) | Cmd::ClipPreview(..) | Cmd::Live(_)) if closed || lost.is_some() => {}
+            Ok(Cmd::Update(epoch)) => {
+                let update = latest.lock().ok().and_then(|mut slot| {
+                    slot.take_if(|(generation, _)| *generation == epoch).map(|(_, update)| update)
+                });
+                if let Some(PlaybackUpdate::Levels(changes)) = update {
+                    for s in [session.as_mut(), live.as_mut()].into_iter().flatten() {
+                        if let Ok(mut engine) = s.engine.lock() {
+                            apply_mixer_levels(&changes, &mut s.project, Some(&mut engine));
+                        }
+                        s.feed.wake();
+                    }
+                    if let Some((project, ..)) = held.as_mut() { apply_mixer_levels(&changes, project, None); }
+                    if let Some(project) = live_project.as_mut() { apply_mixer_levels(&changes, project, None); }
+                } else if let Some(PlaybackUpdate::Project(project, warp)) = update {
+                    let mut project = *project;
                     let warp_changed = library.replace_buffer(crate::warp::PREVIEW_PATH, warp);
                     for s in [session.as_mut(), live.as_mut()].into_iter().flatten() {
+                        if s.kind == Kind::Live && !warp_changed && changes_only_patterns(&mut s.project, &mut project) {
+                            s.project = project.clone();
+                            continue;
+                        }
                         let next = if s.kind == Kind::Song { follow_pattern(s.mode, &project) } else { s.mode };
                         let from = match (s.mode, next) {
                             (PlayMode::Pattern(old), PlayMode::Pattern(new)) if new != old => Some(old),
@@ -1910,17 +2639,18 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option
                         s.mode = next;
                         if from.is_none() && !warp_changed
                             && let Some(changed) = mixer_live_edits(&mut s.project, &mut project)
-                            && let Ok(mut engine) = s.engine.lock()
                         {
-                            for index in changed {
-                                engine.set_mixer_controls(index, &project.mixer[index]);
+                            let mut captures = os_engine::engine::PreparedConsoleChanges::between(&s.project, &project, s.rate);
+                            if let Ok(mut engine) = s.engine.lock() {
+                                apply_live_mixer_controls(&mut engine, &s.project, &project, changed, &mut captures);
+                                drop(engine);
+                                s.arranger_channels = None;
+                                s.project = project.clone();
+                                s.feed.wake();
+                                continue;
                             }
-                            engine.set_live_project_controls(&project);
-                            drop(engine);
-                            s.project = project.clone();
-                            s.feed.wake();
-                            continue;
                         }
+                        s.arranger_channels = None;
                         s.project = project.clone();
                         swap(s, &mut library, from);
                         if s.kind == Kind::Song && let PlayMode::Pattern(n) = s.mode {
@@ -1958,35 +2688,32 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option
                     s.feed.wake();
                 }
             }
-            Ok(cmd @ (Cmd::NoteOn(..) | Cmd::Midi(..) | Cmd::TapClick(..))) => {
-                // A click needs no channel: it also opens the live stream before any project was sent.
-                let empty = Project::default();
-                let project = live_project.as_ref().or(matches!(cmd, Cmd::TapClick(..)).then_some(&empty));
+            Ok(Cmd::Live(first)) => {
+                let events = LiveEvents { first, rx: &rx, pending: &mut pending };
                 let target = match session.as_ref() {
                     Some(s) if !s.paused() => Some(s),
                     _ => {
-                        if live.is_none() {
-                            if let Some(p) = project {
-                                match open_live(p, listen, &mut library, &mut device) {
-                                    Ok(s) => live = Some(s),
-                                    Err(e) => report(&shared, e),
-                                }
-                            }
-                        }
                         release_paused(&session);
                         live.as_ref()
                     }
                 };
                 if let Some(s) = target {
-                    if let Ok(mut e) = s.engine.lock() {
-                        match cmd {
-                            Cmd::NoteOn(ch, key, vel) => {e.stop_audition();e.note_on(ch, key, vel);},
-                            Cmd::Midi(ch, bytes, bend) => e.midi(ch, bytes, bend),
-                            Cmd::TapClick(accent, db) => e.tap_click(accent, db),
-                            _ => {}
-                        }
-                    }
+                    if let Ok(mut e) = s.engine.lock() { events.apply(&mut e); }
                     s.feed.wake();
+                } else if live_project.is_some() || matches!(events.first, LiveEvent::TapClick(..)) {
+                    // A tap can open the stream even before a project was sent.
+                    // Prime with the events before the first callback can run.
+                    let empty;
+                    let project = if let Some(p) = &live_project { p } else {
+                        empty = Project::default();
+                        &empty
+                    };
+                    let at = At { live_awake: listen, ..At::default() };
+                    match Session::open_session(project, PlayMode::Pattern(1), Kind::Live, 0,
+                        &mut library, shared.clone(), &inst, at, &mut device, false, Some(events)) {
+                        Ok(s) => live = Some(s),
+                        Err(e) => report(&shared, e),
+                    }
                 }
             }
             Ok(Cmd::NoteOff(ch, key)) => {
@@ -2005,7 +2732,39 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option
             },
             Ok(Cmd::VocalTune(cents,gain))=>{for s in [session.as_ref(),live.as_ref()].into_iter().flatten(){if let Ok(mut e)=s.engine.lock(){e.vocal_tune(cents,gain);}s.feed.wake();}},
             Ok(Cmd::VocalStop)=>{for s in [session.as_ref(),live.as_ref()].into_iter().flatten(){if let Ok(mut e)=s.engine.lock(){e.vocal_stop();}s.feed.wake();}},
-            Ok(Cmd::StopPreview) => {for (s, _) in picker_previews.drain(..) { retire(s, &mut closing); } preview = None;preview_until=None;for s in [session.as_ref(),live.as_ref()].into_iter().flatten(){if let Ok(mut e)=s.engine.lock(){e.stop_audition();}s.feed.wake();}},
+            Ok(Cmd::StopPreview) => {
+                for (s, _) in picker_previews.drain(..) { retire(s, &mut closing); }
+                preview = None;
+                preview_until = None;
+                browser_preview = None;
+                for s in [session.as_ref(), live.as_ref()].into_iter().flatten() {
+                    if let Ok(mut e) = s.engine.lock() {
+                        e.stop_audition();
+                        e.stop_browser_preview();
+                    }
+                    s.feed.wake();
+                }
+            }
+            Ok(Cmd::BrowserPreview(project, track, seconds, limit, sample, clip)) => {
+                preview = None;
+                preview_until = None;
+                shared.browser_preview_ms.store(0, Ordering::Relaxed);
+                let target = match session.as_ref() {
+                    Some(s) if !s.ctl.paused.load(Ordering::Relaxed) => Some(s),
+                    _ => {
+                        if live.is_none() {
+                            match open_live(&project, listen, &mut library, &mut device) {
+                                Ok(s) => live = Some(s),
+                                Err(e) => report(&shared, e),
+                            }
+                        }
+                        live.as_ref()
+                    }
+                };
+                browser_preview = target.and_then(|s| {
+                    s.start_browser_preview(sample, track, seconds, limit, shared.browser_preview_level.0.clone(), clip)
+                });
+            }
             Ok(Cmd::Audition(project)) => {
                 let running=session.as_ref().is_some_and(|s|!s.paused());
                 if !running&&live.is_none(){let p=live_project.as_ref().unwrap_or(&project);match open_live(p,listen,&mut library,&mut device){Ok(s)=>live=Some(s),Err(e)=>report(&shared,e)}}
@@ -2025,23 +2784,32 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option
                 }
             }
             Ok(Cmd::PickerLoop(looping)) => {
-                for (session, _) in &picker_previews {
+                for (session, _) in picker_previews.iter().filter(|(_, ticket)| ticket.picker) {
                     if let Ok(mut engine) = session.engine.lock() {
                         engine.set_looping(looping);
                     }
                     session.feed.wake();
                 }
             }
-            Ok(Cmd::PickerPreview(project, ticket, pattern, looping)) => {
-                if !ticket.0.load(Ordering::Acquire) {
+            Ok(Cmd::ClipPreview(project, ticket, pattern, at)) => {
+                if !ticket.active() {
                     continue;
                 }
                 let kind = if pattern {
                     if session.is_some() || held.is_some() || shared.state.load(Ordering::Acquire) != STOPPED {
-                        report(&shared, "Stop playback to preview a pattern in the Clip Picker.".into());
+                        let message = if ticket.picker {
+                            "Stop playback to preview a pattern in the Clip Picker."
+                        } else {
+                            "Stop playback to preview a Playlist pattern."
+                        };
+                        report(&shared, message.into());
                         continue;
                     }
                     stop_pattern(&mut picker_previews, &mut closing);
+                    if preview_owns_hosts(preview.as_ref(), &[]) {
+                        retire(preview.take().unwrap(), &mut closing);
+                        preview_until = None;
+                    }
                     if let Some(s) = live.take() {
                         retire(s, &mut closing);
                     }
@@ -2052,12 +2820,56 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option
                 } else {
                     Kind::Preview
                 };
-                if ticket.0.load(Ordering::Acquire) && picker_previews.len() < crate::clip_picker::PREVIEW_LIMIT {
-                    let at = At { preview_loop: looping, ..At::default() };
+                if ticket.active() && (!ticket.picker
+                    || picker_previews.iter().filter(|(_, ticket)| ticket.picker).count() < crate::clip_picker::PREVIEW_LIMIT)
+                {
                     match Session::start(&project, PlayMode::Song, kind, 0, &mut library, shared.clone(), &inst, at, &mut device) {
                         Ok(session) => picker_previews.push((session, ticket)),
                         Err(error) => report(&shared, error),
                     }
+                }
+            }
+            Ok(Cmd::ArrangerVolume(role, preview_id, volume)) => {
+                if let (Some(s),Some(id)) = (preview.as_ref(), preview_id) {
+                    s.player_volume(id, volume);
+                }
+                if let Some(s) = session.as_mut().filter(|s| s.mode == PlayMode::Song && s.kind == Kind::Song) {
+                    let ids = s.arranger_channels.get_or_insert_with(|| crate::arranger::playback_channels(&s.project));
+                    if let Some(id) = ids.get(role).copied().flatten() { s.player_volume(id, volume); }
+                }
+            }
+            Ok(Cmd::ArrangerTap(row,key))=>{
+                if let Some(s)=preview.as_ref().or(session.as_ref()) && let Ok(mut e)=s.engine.lock(){
+                    e.note_for(row,key,110,u64::from(s.rate)/3);
+                    s.feed.wake();
+                }
+            }
+            Ok(Cmd::ArrangerPreview(project,start,duration,extra,range)) => {
+                if session.as_ref().is_some_and(|s| !s.paused()) {
+                    report(&shared, "Stop playback to preview the arrangement.".into());
+                    continue;
+                }
+                release_paused(&session);
+                // An open editor (including a streaming send) keeps a live
+                // mixer running even with the transport stopped. Join its
+                // feeder before priming the audition, then resume after it.
+                if let Some(s) = live.take() {
+                    retire(s, &mut closing);
+                }
+                reset_hosts(&inst, std::mem::take(&mut reset_fx_pending));
+                reset_pending = false;
+                listen_retry = true;
+                preview = None;
+                preview_until = None;
+                let Ok(hosts)=inst.lock() else {continue};
+                let mut instruments=hosts.inst.clone();
+                for (row,instrument) in extra {instruments.retain(|(r,_)|*r!=row);instruments.push((row,instrument));}
+                let local=Arc::new(Mutex::new(Hosts{inst:instruments,fx:hosts.fx.clone()}));
+                drop(hosts);
+                match Session::start(&project,PlayMode::Song,Kind::Arranger,0,&mut library,shared.clone(),&local,
+                    At{tick:f64::from(start),truncated:true, preview_loop:range.is_some(),range,..At::default()},&mut device){
+                    Ok(s)=>{preview=Some(s);preview_until=range.is_none().then(||Instant::now()+duration);}
+                    Err(e)=>report(&shared,e),
                 }
             }
             Ok(Cmd::PreviewSong(project, looping)) => {
@@ -2124,14 +2936,14 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option
                 // sample): typed notes go into the playing engine instead.
                 closing.clear();
                 for s in [session.take(),live.take()].into_iter().flatten() {
-                    retire(s,&mut closing);
+                    retire_transport(s, &mut closing, &mut library);
                 }
                 // A jump while playing arrives as a Stop and this Play: the Stop's pending reset gives way to this one.
                 reset_hosts(&inst, starts.reset);
                 reset_pending = false;
                 listen_retry = true;
                 live_project = Some((*project).clone());
-                let at = At { preview_loop: false, tick: start, paused: false, truncated: starts.truncated, count_in: starts.count_in };
+                let at = At { live_awake: false, range:None,preview_loop: false, tick: start, paused: false, truncated: starts.truncated, count_in: starts.count_in };
                 match Session::start(&project, mode, Kind::Song, generation, &mut library, shared.clone(), &inst, at, &mut device) {
                     Ok(s) => session = Some(s),
                     Err(e) => {
@@ -2161,7 +2973,7 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option
                     }
                 }
                 if let Some(old) = session.take() {
-                    let at = At { preview_loop: false, tick: f64::from_bits(shared.tick.load(Ordering::Relaxed)), paused: old.paused(), truncated: old.truncated, count_in: 0 };
+                    let at = At { live_awake: false, range:None,preview_loop: false, tick: f64::from_bits(shared.tick.load(Ordering::Relaxed)), paused: old.paused(), truncated: old.truncated, count_in: 0 };
                     let (project, mode, generation) = (old.project.clone(), old.mode, old.generation);
                     drop(old);
                     reset_instruments(&inst);
@@ -2211,7 +3023,7 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option
                 // Everything fades out and goes; then the instruments and the effects are reset, so no tail rings on
                 // into the next Play (pause is where tails ring out, `Engine::pause`).
                 for s in [session.take(), live.take(), preview.take()].into_iter().flatten() {
-                    retire(s, &mut closing);
+                    retire_transport(s, &mut closing, &mut library);
                 }
                 held = None;
                 reset_pending = true;
@@ -2225,10 +3037,10 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option
                 }
             }
             Ok(Cmd::AsioPanel) if closed => report(&shared, "the output is let go of (Auto close)".into()),
-            Ok(Cmd::AsioPanel) => {
-                if let Err(e) = device.asio_panel() {
-                    report(&shared, e);
-                }
+            Ok(Cmd::AsioPanel) => match device.asio_panel() {
+                Ok(true) => open_asio = Some((Instant::now(), 0)),
+                Ok(false) => {},
+                Err(e) => report(&shared, e),
             }
             Ok(Cmd::Close) => {
                 for (session, _) in picker_previews.drain(..) { retire(session, &mut closing); }
@@ -2236,7 +3048,7 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option
                 // The playback (paused by the app) is held where it was heard; every stream fades out and closes, then
                 // the instruments are reset as after Stop (without the rewind: the transport is paused).
                 if let Some(s) = session.take() {
-                    let at = At { preview_loop: false, tick: f64::from_bits(shared.tick.load(Ordering::Relaxed)), paused: true, truncated: s.truncated, count_in: 0 };
+                    let at = At { live_awake: false, range:None,preview_loop: false, tick: f64::from_bits(shared.tick.load(Ordering::Relaxed)), paused: true, truncated: s.truncated, count_in: 0 };
                     held = Some((s.project.clone(), s.mode, s.generation, at));
                     retire(s, &mut closing);
                     reset_pending = true;
@@ -2296,14 +3108,17 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option
                         }
                         shared.exporting.store(false, Ordering::Release);
                     }
-                    OfflineJob::Mix(request, result) => {
+                    OfflineJob::Mix(request, before_faders, result) => {
                         let progress = |value| shared.export_permille.store(value, Ordering::Relaxed);
                         let cancelled = || shared.shutdown.load(Ordering::Acquire)
                             || cancel.as_ref().is_some_and(|flag| flag.load(Ordering::Acquire));
                         let rendered = if cancelled() {
                             Err("Mix analysis cancelled".into())
                         } else {
-                            let engine = engine(&project, &mut library, rate, mode, &inst, true);
+                            let mut engine = engine(&project, &mut library, rate, mode, &inst, true);
+                            if before_faders {
+                                engine.capture_insert_output();
+                            }
                             crate::mix_assistant::render(engine, rate, request, cancelled, progress)
                         };
                         reset_instruments(&inst);
@@ -2338,7 +3153,7 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option
         let mut index = 0;
         while index < picker_previews.len() {
             let (session, ticket) = &picker_previews[index];
-            if !ticket.0.load(Ordering::Acquire) || session.done.load(Ordering::Relaxed) {
+            if !ticket.active() || session.done.load(Ordering::Relaxed) {
                 let (session, _) = picker_previews.swap_remove(index);
                 retire(session, &mut closing);
             } else {
@@ -2358,6 +3173,15 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option
             shared.preview_ms.store(p.ctl.consumed.load(Ordering::Relaxed)*1000/u64::from(p.rate.max(1)),Ordering::Relaxed);
         }
         shared.preview_active.store(preview.is_some(),Ordering::Release);
+        if let Some(clock) = &browser_preview {
+            let present = [session.as_ref(), live.as_ref()].into_iter().flatten().any(|s| {
+                Arc::ptr_eq(&s.ctl, &clock.ctl) && !s.ctl.paused.load(Ordering::Relaxed)
+            });
+            let elapsed = clock.ctl.consumed.load(Ordering::Relaxed).saturating_sub(clock.start);
+            shared.browser_preview_ms.store(elapsed.min(clock.frames) * 1000 / u64::from(clock.rate), Ordering::Relaxed);
+            if !present || elapsed >= clock.frames { browser_preview = None; }
+        }
+        shared.browser_preview_active.store(browser_preview.is_some(), Ordering::Release);
         // Stopped streams are dropped once their fade is over; then the instruments are silenced for good.
         closing.retain(|(_, since)| since.elapsed() < CLOSE_AFTER);
         shared.dropout(DropoutCause::Driver, device.take_xruns());
@@ -2365,9 +3189,12 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option
         // the other streams go; it goes on when the device opens again (spec: audio/devices.md).
         if lost.is_none() {
             if let Some((name, why)) = device.failure() {
+                if device.adopt_asio_buffer_change(false) {
+                    open_asio = Some((Instant::now(), 0));
+                }
                 picker_previews.clear();
                 if let Some(s) = session.take() {
-                    let at = At { preview_loop: false, tick: f64::from_bits(shared.tick.load(Ordering::Relaxed)), paused: s.paused(), truncated: s.truncated, count_in: 0 };
+                    let at = At { live_awake: false, range:None,preview_loop: false, tick: f64::from_bits(shared.tick.load(Ordering::Relaxed)), paused: s.paused(), truncated: s.truncated, count_in: 0 };
                     held = Some((s.project.clone(), s.mode, s.generation, at));
                 }
                 live = None;
@@ -2407,7 +3234,7 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option
                             }
                             if let Some((project, mode, generation, mut at)) = held.take().filter(|h| h.2 == shared.generation.load(Ordering::Acquire)) {
                                 at.paused = shared.state.load(Ordering::Acquire) != PLAYING;
-                                match Session::start(&project, mode, Kind::Song, generation, &mut library, shared.clone(), &inst, at, &mut device) {
+                                match Session::open_session(&project, mode, Kind::Song, generation, &mut library, shared.clone(), &inst, at, &mut device, true, None) {
                                     Ok(s) => session = Some(s),
                                     Err(e) => {
                                         report(&shared, e);
@@ -2465,7 +3292,8 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option
                 }
             }
         }
-        if reset_pending && closing.is_empty() {
+        let restart_monitor = listen && crate::input_monitor::monitor().on() && !closed && lost.is_none();
+        if reset_pending && (closing.is_empty() || restart_monitor) {
             reset_pending = false;
             reset_hosts(&inst, std::mem::take(&mut reset_fx_pending));
             if session.is_none() && shared.state.load(Ordering::Acquire) == STOPPED {
@@ -2474,15 +3302,15 @@ fn audio_thread(rx: Receiver<Cmd>, shared: Arc<Shared>, latest: Arc<Mutex<Option
         }
         // While an editor is open and nothing plays, the live stream processes the instruments (once the stopped
         // streams are gone and the instruments reset).
-        if listen && listen_retry && !closed && lost.is_none() && live.is_none() && !reset_pending && closing.is_empty()
+        if listen && listen_retry && !closed && lost.is_none() && live.is_none() && !reset_pending && (closing.is_empty() || restart_monitor)
             && session.as_ref().is_none_or(|s| s.paused())
-            && !picker_previews.iter().any(|(s, _)| s.kind == Kind::PickerPattern) {
+            && !preview_owns_hosts(preview.as_ref(), &picker_previews) {
             listen_retry = false;
             if let Some(p) = live_project.as_ref() {
                 release_paused(&session);
                 match open_live(p, true, &mut library, &mut device) {
                     Ok(s) => live = Some(s),
-                    Err(e) => eprintln!("lemonstudio: live stream for the open plugin editor: {e}"),
+                    Err(e) => eprintln!("ml-studio: live stream for the open plugin editor: {e}"),
                 }
             }
         }
@@ -2562,6 +3390,8 @@ const LOST_PAUSES: Duration = Duration::from_secs(2);
 /// the notes under way there sound ("Play truncated notes on transport", `Starts`).
 #[derive(Clone, Copy, Default)]
 struct At {
+    live_awake: bool,
+    range: Option<(u32,u32)>,
     preview_loop: bool,
     tick: f64,
     paused: bool,
@@ -2578,12 +3408,15 @@ enum Kind {
     Preview,
     /// Picker pattern, using the already loaded instruments while playback is stopped.
     PickerPattern,
+    /// Owns the project mixer while stopped, including its monitored inputs.
+    Arranger,
     /// Live notes only (no schedule); never finishes.
     Live,
 }
 
 fn preview_engine(project: &Project, library: &mut SampleLibrary, rate: u32, mode: PlayMode, inst: &Instruments, kind: Kind, looping: bool) -> Engine {
     let mut engine = engine(project, library, rate, mode, inst, kind != Kind::Preview);
+    if matches!(kind, Kind::Song | Kind::Live) { crate::hardware_synth::attach(&mut engine, project); }
     engine.set_looping(kind == Kind::Song || looping);
     engine
 }
@@ -2601,20 +3434,41 @@ struct Ctl {
 
 // Only the current playback or the stopped/paused live engine consumes device input.
 static INPUT_OWNER: AtomicU64 = AtomicU64::new(1);
-struct DeviceInput { shared: Arc<Shared>, ctl: Arc<Ctl>, kind: Kind, owner: u64 }
+impl Kind {
+    fn owns_input(self, shared: &Shared, ctl: &Ctl) -> bool {
+        if ctl.paused.load(Ordering::Relaxed) {
+            return false;
+        }
+        let playing = shared.state.load(Ordering::Acquire) == PLAYING;
+        match self {
+            Self::Song => playing && !ctl.held.load(Ordering::Relaxed),
+            Self::Live | Self::Arranger => !playing,
+            _ => false,
+        }
+    }
+}
+
+struct DeviceInput { shared: Arc<Shared>, ctl: Arc<Ctl>, kind: Kind, owner: u64, prime_remaining: usize }
 impl os_engine::engine::MixerInput for DeviceInput {
+    fn idle(&self) -> bool {
+        self.prime_remaining == 0 && !crate::recording_pickup::engine()
+            && !crate::input_monitor::any_active()
+    }
+    fn prime_latency(&mut self, frames: u64) {
+        if self.prime_remaining > 0 {
+            self.prime_remaining = self.prime_remaining.saturating_add(usize::try_from(frames).unwrap_or(usize::MAX));
+        }
+    }
     fn monitor_external(&self,track:usize)->bool {crate::input_monitor::audible(track)}
     fn recording_point(&self,track:usize)->Option<os_model::RecordingPoint> {
         if self.kind!=Kind::Song || self.ctl.paused.load(Ordering::Relaxed) || self.ctl.held.load(Ordering::Relaxed) {None}else{crate::recording_pickup::point(track)}
     }
     fn record(&mut self,track:usize,rate:u32,song:&os_engine::TransportInfo,delay:u32,audio:&[f32]) {
-        if self.recording_point(track).is_some() && song.playing {crate::recording_pickup::push(track,rate,song.frame,delay,audio);}
+        if self.recording_point(track).is_some() && song.playing {crate::recording_pickup::push_from(self.owner,track,rate,song.frame,delay,audio);}
     }
     fn render(&mut self, rate: u32, tracks: &mut [Vec<f32>]) {
-        if self.ctl.paused.load(Ordering::Relaxed) { return; }
-        let playing = self.shared.state.load(Ordering::Acquire) == PLAYING;
-        if (self.kind == Kind::Song && playing && !self.ctl.held.load(Ordering::Relaxed)) || (self.kind == Kind::Live && !playing) {
-            crate::input_monitor::render_all(rate, tracks, self.owner);
+        if self.kind.owns_input(&self.shared, &self.ctl) {
+            crate::input_monitor::render_all(rate, tracks, self.owner, &mut self.prime_remaining);
         }
     }
 }
@@ -2628,16 +3482,26 @@ impl Drop for Detach {
     }
 }
 
+/// Sample progress follows frames consumed from the owning stream's queue, independent of song time.
+struct BrowserPreviewClock {
+    ctl: Arc<Ctl>,
+    start: u64,
+    frames: u64,
+    rate: u32,
+}
+
 struct Session {
     _detach: Detach,
-    /// Renders ahead of the stream; stopped after the stream leaves the device (fields drop in order).
-    feed: FeedThread,
+    /// Stops rendering after the stream leaves the device (fields drop in order).
+    feed: SessionFeed,
+    queue: Arc<Queue>,
     kind: Kind,
     engine: Arc<Mutex<Engine>>,
     done: Arc<AtomicBool>,
     ctl: Arc<Ctl>,
     /// The play request this session answers.
     generation: u64,
+    arranger_channels: Option<[Option<u16>; 5]>,
     /// The project playing (live edits replace it).
     project: Project,
     mode: PlayMode,
@@ -2649,26 +3513,60 @@ struct Session {
 }
 
 impl Session {
+    fn player_volume(&self, id: u16, volume: f64) {
+        if let Ok(mut engine) = self.engine.lock() {
+            engine.set_audition_channel_volume(id,volume);
+            self.feed.wake();
+        }
+    }
+
     fn paused(&self) -> bool {
         self.ctl.paused.load(Ordering::Relaxed) || self.ctl.held.load(Ordering::Relaxed)
+    }
+
+    fn start_browser_preview(&self, sample: Arc<os_engine::Sample>, track: usize, seconds: f64, limit: Option<Duration>, gain: Arc<AtomicU32>, clip: bool) -> Option<BrowserPreviewClock> {
+        let clock = {
+            let mut engine = self.engine.lock().ok()?;
+            let start = self.queue.written.load(Ordering::Relaxed) / 2;
+            let frames = engine.start_browser_preview(sample, track, seconds, limit, gain, clip);
+            BrowserPreviewClock { ctl: self.ctl.clone(), start, frames, rate: self.rate.max(1) }
+        };
+        self.feed.wake();
+        (clock.frames > 0).then_some(clock)
     }
 
     /// Starts a stream on the output device (opened with the audio settings if it is closed) at `at` (playback: the
     /// position is published at once).
     #[allow(clippy::too_many_arguments)]
     fn start(project: &Project, mode: PlayMode, kind: Kind, generation: u64, library: &mut SampleLibrary, shared: Arc<Shared>, inst: &Instruments, at: At, device: &mut OutputDevice) -> Result<Session, String> {
+        Self::open_session(project, mode, kind, generation, library, shared, inst, at, device, false, None)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn open_session(project: &Project, mode: PlayMode, kind: Kind, generation: u64, library: &mut SampleLibrary, shared: Arc<Shared>, inst: &Instruments, at: At, device: &mut OutputDevice, recovering: bool, initial: Option<LiveEvents<'_>>) -> Result<Session, String> {
         let song = kind == Kind::Song;
-        let preview = matches!(kind, Kind::Preview | Kind::PickerPattern);
+        let preview = matches!(kind, Kind::Preview | Kind::PickerPattern | Kind::Arranger);
         let out = device.open()?;
         let (rate, fixed, info) = (out.info.rate, out.info.fixed, out.info.clone());
+        let callback_mix = info.host == crate::device::ASIO && crate::prefs::check(&crate::prefs::ASIO_CALLBACK_MIX);
         // Playback loops: a pattern on its bar line, the song at its end (back to the start).
         let mut e = preview_engine(project, library, rate, mode, inst, kind, at.preview_loop);
-        let extra_channels = if preview { 0 } else { info.extra_channels() };
+        if callback_mix {
+            e.set_device_callback_mix();
+        }
+        if let Some((a,b))=at.range{e.set_loop_range(Some((u64::from(a),u64::from(b))));}
+        let extra_channels = if preview && kind != Kind::Arranger { 0 } else { info.extra_channels() };
         let hardware_device = info.hardware_key();
         e.set_hardware_device(hardware_device.clone(), extra_channels / 2, project);
         if song && mode == PlayMode::Song && project.arrangement().is_none_or(|a|a.clips.is_empty()) { e.empty_song_transport(); }
         if kind == Kind::Live {
             e.clear_schedule();
+            // A silent live engine otherwise reports finished during the prime.
+            // Configure monitoring before publishing any part of its queue.
+            e.set_awake(at.live_awake);
+            if let Some(events) = initial {
+                events.apply(&mut e);
+            }
         }
         // Playback clicks with the metronome switch; live notes and previews never do (spec: ui/metronome.md §4).
         if song {
@@ -2693,8 +3591,27 @@ impl Session {
         }
         let done = Arc::new(AtomicBool::new(false));
         let ctl = Arc::new(Ctl { consumed: AtomicU64::new(0), paused: AtomicBool::new(at.paused), held: AtomicBool::new(false), report: AtomicBool::new(song) });
-        if !preview {
-            e.set_mixer_input(Box::new(DeviceInput { shared: shared.clone(), ctl: ctl.clone(), kind, owner: INPUT_OWNER.fetch_add(1,Ordering::Relaxed) }));
+        // An Arranger audition borrows the live inserts and streaming sends.
+        // Keep their input flowing under the same single-owner rule. It still
+        // cannot record, publish a playhead or start the song transport.
+        let mut callback_input = None;
+        if !preview || kind == Kind::Arranger {
+            let owner = INPUT_OWNER.fetch_add(1,Ordering::Relaxed);
+            if callback_mix {
+                callback_input = Some((kind, owner));
+            }
+            if recovering && crate::recording_pickup::engine() {
+                if crate::recording_pickup::has_audio() && rate != crate::recording_pickup::rate() {
+                    // A WAV has a fixed sample rate. Finish the current take before recording at a new rate.
+                    shared.state.store(PAUSED, Ordering::Release);
+                    ctl.held.store(true, Ordering::Release);
+                    e.pause();
+                } else {
+                    crate::recording_pickup::resume_device(owner);
+                }
+            }
+            e.set_mixer_input(Box::new(DeviceInput { shared: shared.clone(), ctl: ctl.clone(), kind, owner,
+                prime_remaining: if !callback_mix && crate::input_monitor::monitor().on() { monitor_target(u64::from(fixed.unwrap_or(PREFILL_FRAMES as u32)), rate, 0) as usize } else { 0 } }));
         }
         let engine = Arc::new(Mutex::new(e));
         if !preview {
@@ -2706,17 +3623,28 @@ impl Session {
         feeder.generation=generation;
         feeder.meters = !preview;
         feeder.live=kind==Kind::Live;
-        feeder.fill(fixed.map(|b|b as usize).unwrap_or(PREFILL_FRAMES));
-        let feed = FeedThread::spawn(feeder);
-        let mut r = Renderer::new(queue, ctl.clone(), done.clone(), shared.clone(), rate);
+        if let Some(block) = fixed {
+            queue.block.store(block as usize, Ordering::Relaxed);
+        }
+        let mut r = Renderer::new(queue.clone(), ctl.clone(), done.clone(), shared.clone(), rate);
         r.tap = !preview;
         r.preview_main = kind == Kind::Preview;
         r.preview_level=f32::from_bits(shared.preview_level.0.load(Ordering::Relaxed));
         if !preview && crate::input_monitor::monitor().on() {r.gain=0.;}
-        r.wake = feed.thread();
+        let feed = if callback_mix {
+            feeder.callback_input = callback_input;
+            let feed = Arc::new(Mutex::new(Some(feeder)));
+            r.callback = Some(feed.clone());
+            SessionFeed::Callback(feed)
+        } else {
+            feeder.prime(fixed.map(|b|b as usize).unwrap_or(PREFILL_FRAMES));
+            let feed = FeedThread::spawn(feeder);
+            r.wake = feed.thread();
+            SessionFeed::Buffered(feed)
+        };
         let detach = Detach(r.detach.clone());
         device.add(Box::new(r))?;
-        Ok(Session { _detach: detach, feed, kind, engine, done, ctl, generation, project: project.clone(), mode, rate, hardware_device, extra_channels, truncated: at.truncated })
+        Ok(Session { _detach: detach, feed, queue, kind, engine, done, ctl, generation, arranger_channels: None, project: project.clone(), mode, rate, hardware_device, extra_channels, truncated: at.truncated })
     }
 }
 
@@ -2727,7 +3655,7 @@ impl Feeder {
             v.retain(|w| w.strong_count() > 0);
             v.push(Arc::downgrade(&voices));
         }
-        Feeder { generation:shared.generation.load(Ordering::Acquire),engine, queue, shared, ctl, meters: true, live:false, rate, busy: Duration::ZERO, rendered: 0, voices }
+        Feeder { generation:shared.generation.load(Ordering::Acquire),engine, queue, shared, ctl, meters: true, live:false, live_whole_ticks:false, asio_monitor_spare_periods:0, callback_input:None, live_tick_frames:0, rate, busy: Duration::ZERO, render_reserve: RenderReserve::default(), rendered: 0, voices }
     }
 }
 
@@ -2738,6 +3666,7 @@ struct Renderer {
     /// The feeder thread, woken after each block; tests fill the queue in the callback instead (`inline`).
     wake: Option<std::thread::Thread>,
     inline: Option<Feeder>,
+    callback: Option<CallbackFeed>,
     ctl: Arc<Ctl>,
     done: Arc<AtomicBool>,
     shared: Arc<Shared>,
@@ -2762,7 +3691,7 @@ impl Renderer {
         // A stream that starts paused (moved to new audio settings while paused) starts silent.
         let gain = if ctl.paused.load(Ordering::Relaxed) { 0.0 } else { 1.0 };
         let last_extra = vec![0.0; queue.extra_channels];
-        Renderer { queue, wake: None, inline: None, ctl, done, shared, gain, preview_main:false, preview_level:1., last:[0.;2], last_extra, step, tap: false, detach: Arc::new(AtomicBool::new(false)), asked: None }
+        Renderer { queue, wake: None, inline: None, callback: None, ctl, done, shared, gain, preview_main:false, preview_level:1., last:[0.;2], last_extra, step, tap: false, detach: Arc::new(AtomicBool::new(false)), asked: None }
     }
 
     /// Renders one block (see `render_block`) and copies it to the monitor tap, unless the stream is held.
@@ -2792,7 +3721,11 @@ impl Renderer {
             extra.fill(0.0);
             return;
         }
-        self.queue.block.fetch_max(stereo.len() / 2, Ordering::Relaxed);
+        // Only this callback writes the observed block after attachment.
+        let grew = stereo.len() / 2 > self.queue.block.load(Ordering::Relaxed);
+        if grew {
+            self.queue.block.store(stereo.len() / 2, Ordering::Relaxed);
+        }
         if self.tap {
             self.shared.block.store((stereo.len() / 2) as u32, Ordering::Relaxed);
         }
@@ -2803,6 +3736,13 @@ impl Renderer {
             let now = Instant::now();
             self.shared.ahead.record(self.queue.queued() / 2, self.asked.map(|t| now - t));
             self.asked = Some(now);
+        }
+        if target != 0.0 && !self.detach.load(Ordering::Acquire)
+            && let Some(feed) = &self.callback
+            && let Ok(mut feeder) = feed.try_lock()
+            && let Some(feeder) = feeder.as_mut()
+        {
+            feeder.fill_to(stereo.len() / 2, None, true);
         }
         // Where the block starts (the playback's position moves from here to its end while the device plays it).
         let from = self.queue.heard();
@@ -2831,11 +3771,12 @@ impl Renderer {
             if target==0. {for f in stereo[got..].chunks_exact_mut(2) {f.copy_from_slice(&self.last);}}
             else {stereo[got..].fill(0.0);}
             if !ended && target!=0. {
+                self.queue.starved.store(true, Ordering::Relaxed);
                 self.shared.dropout(DropoutCause::Queue, 1);
                 self.shared.missing_frames.fetch_add(((stereo.len()-got)/2) as u64, Ordering::Relaxed);
             }
         }
-        if let Some(t) = &self.wake {
+        if let Some(t) = &self.wake && (grew || got < stereo.len() || self.queue.refill_due()) {
             t.unpark();
         }
         if ended && self.queue.queued() == 0 {
@@ -2904,9 +3845,260 @@ impl Source for Renderer {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     #[test]
-    fn community_browser_preview_obeys_main_and_master_volume() {
+    fn playing_mixer_gesture_sends_only_changed_tracks() {
+        use crate::app::{Action, App, PointerMotion, Win};
+        use crate::knobs::KnobId;
+        // The real Play command and pointer handlers, with a deterministic consumer
+        // in place of a physical output device. No microphone or system settings.
+        let (tx, rx) = mpsc::channel();
+        let mut app = App::new(None);
+        app.transport = Transport {
+            tx, latest: Default::default(), instruments: Default::default(),
+            shared: Default::default(), thread: None,
+        };
+        app.state.project = crate::app::test_project();
+        app.state.project.channels.clear();
+        crate::playlist::arr_mut(&mut app.state);
+        app.state.project.mixer = (0..127).map(os_model::MixerTrack::new).collect();
+        app.state.project.mixer[1].volume = Some(0.6);
+        app.state.project.mixer[2].volume = Some(0.4);
+        app.state.z = vec![Win::Mixer];
+        app.state.rec.armed = false;
+        app.tick();
+        app.start_playback();
+        let (mut current, mode) = rx.try_iter().find_map(|cmd| match cmd {
+            Cmd::Play(p, mode, ..) => Some((*p, mode)), _ => None,
+        }).expect("normal Play entry");
+        let mut engine = Engine::new(&current, &mut SampleLibrary::default(), 48_000, mode);
+        struct Tone;
+        impl os_engine::engine::MixerInput for Tone {
+            fn render(&mut self, _: u32, tracks: &mut [Vec<f32>]) { tracks[1].fill(0.1); }
+        }
+        engine.clear_schedule();
+        engine.set_awake(true);
+        engine.set_mixer_input(Box::new(Tone));
+        crate::mixer::select(&mut app.state, 1, false);
+        crate::mixer::select(&mut app.state, 2, true);
+        let mut canvas = os_ui::Canvas::new(1920, 1080, 1.).unwrap();
+        app.paint(&mut canvas, None);
+        let rect = app.hits.iter().find(|h| h.action == Action::Fader(1)).unwrap().rect;
+        app.mouse_move(rect.cx(), rect.cy());
+        app.mouse_down();
+        assert_eq!(app.frame_paced_drag(), Some(Win::Mixer));
+        let full = std::env::var_os("ML_COMPARE_FULL_MIXER_SNAPSHOTS").is_some();
+        let mut samples = [0.; 1024];
+        let mut maximum = 0f32;
+        let mut signal_hash = 0u64;
+        let mut wall = Duration::ZERO;
+        let original = app.state.project.mixer[1].volume;
+        for frame in 0..120 {
+            let start = Instant::now();
+            let sign = if frame % 2 == 0 { -1. } else { 1. };
+            let mut motion = None;
+            for step in 1..=16 {
+                let y = rect.cy() + sign * (step as f32 * 0.25);
+                PointerMotion::queue(&mut motion, (rect.cx(), y));
+            }
+            app.apply_pointer_motion(motion.unwrap());
+            assert!(app.transport.latest.lock().unwrap().is_some(), "level update must precede the next tick");
+            if full { app.state.piano.dirty = true; }
+            app.tick();
+            wall += start.elapsed();
+            let (_epoch, update) = app.transport.latest.lock().unwrap().take().expect("mixer update");
+            match update {
+                PlaybackUpdate::Levels(changes) => {
+                    assert!(!full);
+                    assert_eq!(changes.keys().copied().collect::<Vec<_>>(), [1, 2]);
+                    apply_mixer_levels(&changes, &mut current, Some(&mut engine));
+                }
+                PlaybackUpdate::Project(next, _) => {
+                    assert!(full, "drag rebuilt the playback project");
+                    let mut next = *next;
+                    let changed = mixer_live_edits(&mut current, &mut next).unwrap();
+                    apply_live_mixer_controls(&mut engine, &current, &next, changed, &mut Default::default());
+                    current = next;
+                }
+            }
+            assert_eq!(current.mixer[1].volume, app.state.project.mixer[1].volume);
+            engine.process(&mut samples);
+            assert!(samples.iter().all(|v| v.is_finite()));
+            maximum = maximum.max(samples[1023].abs());
+            for sample in samples { signal_hash = signal_hash.wrapping_mul(31).wrapping_add(u64::from(sample.to_bits())); }
+        }
+        assert!(maximum > 0.001);
+        println!("120 drag frames, 1920 pointer positions, full={full}, signal={signal_hash:016x}, UI microseconds={}", wall.as_micros());
+        let ordinary = app.state.project.mixer[1].volume.unwrap();
+        app.ctrl = true;
+        app.mouse_move(rect.cx(), rect.cy() + 6.);
+        let fine = app.state.project.mixer[1].volume.unwrap();
+        app.ctrl = false;
+        app.mouse_move(rect.cx(), rect.cy() + 8.);
+        let normal = app.state.project.mixer[1].volume.unwrap();
+        assert!(((fine - normal) / (ordinary - fine) - 10.).abs() < 1e-5);
+        app.mouse_up();
+        crate::history::undo(&mut app.state);
+        assert_eq!(app.state.project.mixer[1].volume, original);
+        crate::history::redo(&mut app.state);
+        assert_eq!(app.state.project.mixer[1].volume, Some(normal));
+        app.state.set_knob(KnobId::MixPan(1), 0.75);
+        app.state.set_knob(KnobId::MixSep(2), 0.25);
+        app.tick(); // Undo/Redo can require a full refresh alongside the latest controls.
+        let file = os_flp::project::create(&app.state.project).unwrap();
+        let saved = os_flp::project::load(&os_flp::FlpFile::parse(&file.to_bytes().unwrap()).unwrap()).unwrap();
+        assert!((saved.mixer[1].volume.unwrap() - normal).abs() < 0.001);
+        assert_eq!(saved.mixer[1].pan, Some(0.5));
+        assert_eq!(saved.mixer[2].stereo_separation, Some(-0.5));
+    }
+
+    #[test]
+    fn playing_send_levels_match_full_updates_and_keep_sidechains_and_recording() {
+        use crate::app::App;
+        use crate::knobs::KnobId;
+        let (tx, rx) = mpsc::channel();
+        let mut app = App::new(None);
+        app.transport = Transport { tx, latest: Default::default(), instruments: Default::default(),
+            shared: Default::default(), thread: None };
+        app.state.project = crate::app::test_project();
+        app.state.project.channels.clear();
+        crate::playlist::arr_mut(&mut app.state);
+        app.state.project.mixer = (0..127).map(os_model::MixerTrack::new).collect();
+        app.state.project.mixer[1].routes = vec![2];
+        app.state.project.mixer[2].routes = vec![0];
+        app.state.rec.armed = false;
+        app.tick();
+        app.start_playback();
+        let (mut current, mode) = rx.try_iter().find_map(|cmd| match cmd {
+            Cmd::Play(p, mode, ..) => Some((*p, mode)), _ => None,
+        }).expect("normal Play entry");
+        struct Tone;
+        impl os_engine::engine::MixerInput for Tone {
+            fn render(&mut self, _: u32, tracks: &mut [Vec<f32>]) { tracks[1].fill(0.1); }
+        }
+        let setup = || {
+            let mut engine = Engine::new(&current, &mut SampleLibrary::default(), 48_000, mode);
+            engine.clear_schedule();
+            engine.set_awake(true);
+            engine.set_mixer_input(Box::new(Tone));
+            engine
+        };
+        let mut fast = setup();
+        let mut reference = setup();
+        let mut previous = current.clone();
+        let mut actual = [0.; 1024];
+        let mut expected = [0.; 1024];
+        let mut ui = Duration::ZERO;
+        let mut full_ui = Duration::ZERO;
+        let mut peak = 0f32;
+        let send = KnobId::Send(1, 2);
+        for i in 0..120 {
+            let start = Instant::now();
+            app.state.set_knob(send, if i % 2 == 0 { 0.25 } else { 0.75 });
+            app.tick();
+            ui += start.elapsed();
+            let Some((_, PlaybackUpdate::Levels(changes))) = app.transport.latest.lock().unwrap().take() else {
+                panic!("send gain rebuilt playback");
+            };
+            assert_eq!(changes.len(), 1);
+            apply_mixer_levels(&changes, &mut current, Some(&mut fast));
+            // Same UI tick, with the old whole-project submission as a control.
+            let start = Instant::now();
+            app.state.piano.dirty = true;
+            app.tick();
+            full_ui += start.elapsed();
+            let Some((_, PlaybackUpdate::Project(mut next, _))) = app.transport.latest.lock().unwrap().take() else {
+                panic!("missing reference update");
+            };
+            let changed = mixer_live_edits(&mut previous, &mut next).unwrap();
+            apply_live_mixer_controls(&mut reference, &previous, &next, changed, &mut Default::default());
+            previous = *next;
+            assert_eq!(previous.mixer[1], current.mixer[1]);
+            fast.process(&mut actual);
+            reference.process(&mut expected);
+            assert_eq!(actual, expected);
+            peak = peak.max(actual[1023].abs());
+        }
+        assert!(peak > 0.001);
+        println!("120 playing send edits, UI microseconds compact={} full={}", ui.as_micros(), full_ui.as_micros());
+        for level in [0., 0.5] {
+            app.state.set_knob(send, level);
+            app.tick();
+            let Some((_, PlaybackUpdate::Project(project, _))) = app.transport.latest.lock().unwrap().take() else {
+                panic!("sidechain transition missed");
+            };
+            assert_eq!(crate::project_plugins::automatic_spacer_input(&project, 2), usize::from(level == 0.));
+        }
+        app.state.rec.armed = true;
+        app.state.set_knob(send, 0.6);
+        assert!(app.state.piano.dirty);
+        app.state.rec.armed = false;
+        app.state.piano.dirty = false;
+        app.transport.stop();
+        assert!(!app.transport.can_update_mixer_levels());
+        app.state.set_knob(send, 0.7);
+        app.tick();
+        assert!(matches!(app.transport.latest.lock().unwrap().take(), Some((_, PlaybackUpdate::Project(..)))));
+        assert!(app.transport.can_update_mixer_levels());
+        app.state.set_knob(send, 0.8);
+        app.tick();
+        assert!(matches!(app.transport.latest.lock().unwrap().take(), Some((_, PlaybackUpdate::Levels(..)))));
+    }
+
+    #[test]
+    fn mixer_updates_merge_with_pending_projects_and_reject_retired_tracks() {
+        let (tx, rx) = mpsc::channel();
+        let transport = Transport { tx, latest: Default::default(), instruments: Default::default(),
+            shared: Default::default(), thread: None };
+        let mut project = crate::app::test_project();
+        let tracks = [0, 1].into_iter().collect();
+        assert!(!transport.can_update_mixer_levels());
+        project.mixer[1].routes = vec![0];
+        let warp = Arc::new(os_engine::Sample { rate: 48000, left: vec![0.1], right: vec![0.2] });
+        transport.update_with_warp(&project, Some(warp.clone()));
+        assert!(transport.can_update_mixer_levels());
+        project.mixer[0].volume = Some(0.5);
+        project.mixer[1].pan = Some(0.25);
+        project.mixer[1].send_levels = vec![(0, 0.25)];
+        transport.update_mixer_levels(&project, &tracks);
+        assert_eq!(rx.try_iter().count(), 1);
+        let Some((_, PlaybackUpdate::Project(merged, Some(buffer)))) = transport.latest.lock().unwrap().take() else { panic!("missing project") };
+        assert!(Arc::ptr_eq(&buffer, &warp));
+        assert_eq!(*merged, project);
+        assert_eq!(transport.shared.preview_level.0.load(Ordering::Relaxed), preview_output_gain(&project).to_bits());
+        transport.update_mixer_levels(&project, &tracks);
+        project.mixer[1].send_levels[0].1 = 0.65;
+        transport.update_mixer_levels(&project, &tracks);
+        project.mixer[1].pan = Some(-0.75);
+        transport.update_mixer_levels(&project, &tracks);
+        let Some((_, PlaybackUpdate::Levels(changes))) = transport.latest.lock().unwrap().take() else { panic!("missing levels") };
+        let mut replaced = project.clone();
+        replaced.mixer[1] = os_model::MixerTrack::new(1);
+        let original = replaced.mixer[1].pan;
+        apply_mixer_levels(&changes, &mut replaced, None);
+        assert_eq!(replaced.mixer[1].pan, original);
+        assert!(replaced.mixer[1].send_levels.is_empty());
+        let mut existing = *merged;
+        apply_mixer_levels(&changes, &mut existing, None);
+        assert_eq!(existing, project);
+        transport.update_mixer_levels(&project, &tracks);
+        transport.update(&replaced);
+        let Some((_, PlaybackUpdate::Project(newer, _))) = transport.latest.lock().unwrap().take() else { panic!("missing replacement") };
+        assert_eq!(*newer, replaced);
+        transport.play(&project, PlayMode::Pattern(1), 0.);
+        transport.pause();
+        assert!(transport.can_update_mixer_levels());
+        transport.update_mixer_levels(&project, &tracks);
+        transport.stop();
+        assert!(!transport.can_update_mixer_levels());
+        transport.update(&replaced);
+        let Some((generation, PlaybackUpdate::Project(current, _))) = transport.latest.lock().unwrap().take() else { panic!("old levels won") };
+        assert_eq!(generation, transport.shared.generation.load(Ordering::Acquire));
+        assert_eq!(*current, replaced);
+    }
+
+    #[test]
+    fn standalone_preview_obeys_main_and_master_volume() {
         struct Tone;
         impl os_engine::engine::MixerInput for Tone {
             fn render(&mut self,_:u32,tracks:&mut[Vec<f32>]) { tracks[0].fill(0.25); }
@@ -3051,12 +4243,148 @@ mod tests {
 
     /// A stream's callback with its queue filled in the callback (no feeder thread).
     fn renderer(e: Engine) -> (Renderer, Arc<Ctl>, Arc<Shared>) {
+        renderer_at(e, 48_000)
+    }
+
+    fn renderer_at(e: Engine, rate: u32) -> (Renderer, Arc<Ctl>, Arc<Shared>) {
         let ctl = Arc::new(Ctl { consumed: AtomicU64::new(0), paused: AtomicBool::new(false), held: AtomicBool::new(false), report: AtomicBool::new(true) });
         let shared = Arc::new(Shared::default());
         let queue = Arc::new(Queue::new());
-        let mut r = Renderer::new(queue.clone(), ctl.clone(), Arc::new(AtomicBool::new(false)), shared.clone(), 48000);
-        r.inline = Some(Feeder::new(Arc::new(Mutex::new(e)), queue, shared.clone(), ctl.clone(), 48000));
+        let mut r = Renderer::new(queue.clone(), ctl.clone(), Arc::new(AtomicBool::new(false)), shared.clone(), rate);
+        r.inline = Some(Feeder::new(Arc::new(Mutex::new(e)), queue, shared.clone(), ctl.clone(), rate));
         (r, ctl, shared)
+    }
+
+    pub(crate) fn bench_project_queue(mut engine: Engine, frames: usize, rate: u32, seconds: f64) {
+        assert_eq!(rate, 48_000, "the synthetic device uses a 48 kHz queue");
+        engine.set_worker_priority(2, set_feeder_priority);
+        let (mut output, _, shared) = renderer(engine);
+        let mut feeder = output.inline.take().unwrap();
+        feeder.prime(frames);
+        let mut worker = FeedThread::spawn(feeder);
+        output.wake = worker.thread();
+        set_feeder_priority(2);
+        #[cfg(windows)]
+        let _scheduling = FeederScheduling::enter(2);
+        let period = Duration::from_secs_f64(frames as f64 / f64::from(rate));
+        let callbacks = (seconds * f64::from(rate) / frames as f64) as u64;
+        let mut stereo = vec![0.0; frames * 2];
+        let mut peak = 0.0f32;
+        let start = Instant::now();
+        let mut due = start;
+        let mut late = 0;
+        let mut observed = 0;
+        let mut first_underrun = 0;
+        let mut last_underrun = 0;
+        for callback in 1..=callbacks {
+            let now = Instant::now();
+            if now < due {
+                std::thread::sleep(due - now);
+            }
+            if Instant::now().saturating_duration_since(due) >= period {
+                late += 1;
+            }
+            output.play(&mut stereo);
+            let underruns = shared.underruns.load(Ordering::Relaxed);
+            if underruns != observed {
+                if first_underrun == 0 { first_underrun = callback; }
+                last_underrun = callback;
+                observed = underruns;
+            }
+            assert!(stereo.iter().all(|sample| sample.is_finite()));
+            peak = stereo.iter().fold(peak, |peak, sample| peak.max(sample.abs()));
+            due += period;
+        }
+        worker.halt();
+        let underruns = shared.underruns.load(Ordering::Relaxed);
+        let missing = shared.missing_frames.load(Ordering::Relaxed);
+        println!("queue_frames={frames} callbacks={callbacks} underruns={underruns} missing_frames={missing} first_underrun={first_underrun} last_underrun={last_underrun} scheduler_late={late} peak={peak:.5}");
+        assert!(peak > 0.001);
+    }
+
+    #[test]
+    fn mixer_feedback_keeps_the_last_frame_during_publication() {
+        let transport = Transport::new(None);
+        let mut peaks = vec![MixerFeedback { peaks: [0.25, 0.125], console_activity: 0.01, ..Default::default() }];
+        let mut vu = vec![[0.15, 0.1]];
+        let mut samples = [0.25; crate::mini_eq::N];
+        {
+            let mut tracks = transport.shared.tracks.lock().unwrap();
+            let mut scope = transport.shared.eq_scope.lock().unwrap();
+            tracks.now = vec![MixerFeedback { peaks: [0.5, 0.25], console_activity: 0.02, ..Default::default() }];
+            tracks.vu = vec![[0.2, 0.1]];
+            tracks.vu_fresh = true;
+            scope.push(1, 48_000, &[0.5, 0.5]);
+            assert_eq!(transport.read_mixer_meters(&mut peaks, &mut vu), None);
+            assert_eq!(transport.eq_scope(1, &mut samples), Err(()));
+        assert_eq!(peaks, [MixerFeedback { peaks: [0.25, 0.125], console_activity: 0.01, ..Default::default() }]);
+            assert_eq!(vu, [[0.15, 0.1]]);
+            assert!(samples.iter().all(|&v| v == 0.25));
+        }
+        assert_eq!(transport.read_mixer_meters(&mut peaks, &mut vu), Some(true));
+        assert_eq!(peaks, [MixerFeedback { peaks: [0.5, 0.25], console_activity: 0.02, ..Default::default() }]);
+        assert_eq!(vu, [[0.2, 0.1]]);
+        assert_eq!(transport.read_mixer_meters(&mut peaks, &mut vu), Some(false));
+        assert_eq!(peaks, [MixerFeedback::default()]);
+        assert_eq!(transport.eq_scope(1, &mut samples), Ok(Some(48_000)));
+        assert_eq!(samples.last(), Some(&0.5));
+        assert_eq!(transport.eq_scope(2, &mut samples), Ok(None));
+    }
+
+    #[test]
+    fn browser_preview_uses_live_effects_routes_and_meters() {
+        struct Gain(f32);
+        impl os_engine::HostedEffect for Gain {
+            fn process_fx(&mut self, _: u32, left: &mut [f32], right: &mut [f32]) {
+                for sample in left.iter_mut().chain(right) { *sample *= self.0; }
+            }
+        }
+
+        let mut project = crate::app::test_project();
+        project.mixer[0].slots_enabled = true;
+        project.mixer[2].slots_enabled = true;
+        project.mixer[2].routes = vec![3];
+        project.mixer[3].routes = vec![0];
+        let rate = 48000;
+        let mut left = vec![0.05; rate as usize];
+        left[rate as usize / 2..].fill(0.2);
+        let sample = Arc::new(os_engine::Sample { rate, right: left.clone(), left });
+        for (running, track) in [(false, 0), (false, 2), (true, 2)] {
+            let mut engine = Engine::new(&project, &mut SampleLibrary::default(), rate, PlayMode::Song);
+            if running { engine.empty_song_transport(); } else { engine.clear_schedule(); }
+            engine.set_effect(2, 0, Arc::new(Mutex::new(Gain(0.5))));
+            engine.set_effect(0, 0, Arc::new(Mutex::new(Gain(0.25))));
+            let gain = Arc::new(AtomicU32::new(1f32.to_bits()));
+            let frames = engine.start_browser_preview(sample.clone(), track, 0.6, Some(Duration::from_millis(200)), gain.clone(), false);
+            assert_eq!(frames, 9600);
+            let (mut output, ctl, shared) = renderer(engine);
+            ctl.report.store(running, Ordering::Relaxed);
+            if !running { output.inline.as_mut().unwrap().live = true; }
+            let mut audio = [0.0; 1024];
+            for _ in 0..4 { output.render(&mut audio); }
+            let expected = if track == 0 { 0.05 } else { 0.025 };
+            let heard = audio[audio.len() - 1];
+            assert!((heard - expected).abs() < 0.002, "track {track}, playing={running}, expected {expected}, heard {heard}");
+            let peaks = shared.tracks.lock().unwrap().take(None);
+            let peak = |index: usize| peaks.get(index).map_or(0.0, |p| p[0]);
+            assert!((peak(0) - expected).abs() < 0.002);
+            assert_eq!(peak(2) > 0.07, track == 2);
+            assert_eq!(peak(3) > 0.07, track == 2);
+            gain.store(2f32.to_bits(), Ordering::Relaxed);
+            for _ in 0..3 { output.render(&mut audio); }
+            assert!((audio[audio.len() - 1] - expected * 2.0).abs() < 0.002, "gain updates through the existing route without relaunching the voice");
+            let boosted = shared.tracks.lock().unwrap().take(None);
+            assert!((boosted[0][0] - expected * 2.0).abs() < 0.002);
+            gain.store(0.25f32.to_bits(), Ordering::Relaxed);
+            for _ in 0..3 { output.render(&mut audio); }
+            assert!((audio[audio.len() - 1] - expected * 0.25).abs() < 0.002);
+            output.inline.as_ref().unwrap().engine.lock().unwrap().stop_browser_preview();
+            for _ in 0..16 { output.render(&mut audio); }
+            assert!(audio.iter().all(|sample| sample.abs() < 0.001), "preview queues drain after stop");
+            if !running {
+                assert_eq!(shared.state.load(Ordering::Relaxed), STOPPED, "audition does not start the song");
+            }
+        }
     }
 
     #[test]
@@ -3110,6 +4438,79 @@ mod tests {
     }
 
     #[test]
+    fn arranger_preview_exclusively_drives_shared_master_send() {
+        #[derive(Default)]
+        struct SendProbe { playing: bool, frames: [usize; 2], monitored: [usize; 2] }
+        impl os_engine::HostedEffect for SendProbe {
+            fn transport_fx(&mut self, info: &os_engine::TransportInfo) { self.playing = info.playing; }
+            fn process_fx(&mut self, _: u32, left: &mut [f32], _: &mut [f32]) {
+                self.frames[self.playing as usize] += left.len();
+                self.monitored[self.playing as usize] += left.iter().filter(|v| v.abs() > 0.05).count();
+            }
+        }
+        let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        let monitor = crate::input_monitor::monitor();
+        monitor.start(1, &crate::capture::Input { device: "Synthetic".into(), asio: true, first: 0, stereo: true });
+        struct StopInput;
+        impl Drop for StopInput {
+            fn drop(&mut self) { crate::input_monitor::monitor().stop(); }
+        }
+        let _stop = StopInput;
+        let (tx, rx) = mpsc::channel();
+        let mut t = Transport { tx, latest: Default::default(), instruments: Default::default(),
+            shared: Default::default(), thread: None };
+        let (shared, latest, inst) = (t.shared.clone(), t.latest.clone(), t.instruments.clone());
+        t.thread = Some(std::thread::spawn(move || {
+            crate::device::SIMULATED_OUTPUT.set(true);
+            audio_thread(rx, shared, latest, inst, SampleLibrary::default());
+        }));
+        let probe = Arc::new(Mutex::new(SendProbe::default()));
+        let frames = || probe.lock().unwrap().frames;
+        let feed = |playing: usize| {
+            let count = || probe.lock().unwrap().monitored[playing];
+            let before = count();
+            wait_for(|| {
+                monitor.push(true, 48000, 960, |_, _| 0.25);
+                count() > before + 1200
+            });
+            assert!(count() > before + 1200, "monitored input missing from send in phase {playing}");
+        };
+        let (_, mut p) = looping_engine();
+        p.patterns[0].notes.clear();
+        p.patterns[0].length = Some(384);
+        p.mixer[1].routes = vec![0];
+        p.mixer[0].slots_enabled = true;
+        let mut arr = os_flp::project::default_arrangement();
+        arr.clips = vec![os_model::Clip::new(0, 384, 0, os_model::ClipSource::Pattern(1))];
+        p.current_arrangement = Some(arr.number);
+        p.arrangements = vec![arr];
+        t.set_effects(vec![(0, 0, probe.clone())]);
+        t.update(&p);
+        t.listen(true);
+        wait_for(|| frames()[0] > 2400);
+        assert!(frames()[0] > 2400, "editor stream did not start");
+        feed(0);
+        for key in [36, 38, 42, 48, 51] { t.live_kit_hit(0, key); }
+        feed(0);
+        assert!(!t.preview_status().0 && !t.playing());
+        t.arranger_preview(p, 0, Duration::from_secs(2), vec![], Some((0, 384)));
+        wait_for(|| t.preview_status().0 && frames()[1] > 2400);
+        assert!(t.preview_status().0 && frames()[1] > 2400, "preview never reached the send");
+        t.arranger_tap(0, 38);
+        feed(1);
+        let before = frames();
+        t.listen(false);
+        t.listen(true);
+        wait_for(|| frames()[1] > before[1] + 12000);
+        assert!(frames()[1] > before[1] + 12000);
+        assert_eq!(frames()[0], before[0], "live silence interleaved with preview audio");
+        t.stop_preview();
+        wait_for(|| !t.preview_status().0 && frames()[0] > before[0]);
+        assert!(!t.preview_status().0 && frames()[0] > before[0], "editor stream did not resume");
+        feed(0);
+    }
+
+    #[test]
     fn harmony_audition_uses_hosted_instrument_instead_of_sample_preview() {
         let mut plugins=crate::plugins::Plugins::default();plugins.available=crate::plugins::builtin();plugins.set_rate(48000);
         let idx=plugins.index_of(crate::citrus::CITRUS).unwrap();plugins.create_with(0,idx,None).unwrap();
@@ -3124,7 +4525,402 @@ mod tests {
         live.stop_audition();
     }
 
+<<<<<<< HEAD
+||||||| 1e1823b5
+    #[test]
+    fn live_instrument_activity_without_song_playback() {
+        struct Tone;
+        impl os_engine::Instrument for Tone {
+            fn note_on(&mut self,_:u32,_:u8,_:f32){} fn note_off(&mut self,_:u32,_:u8){}
+            fn process(&mut self,_:u32,l:&mut[f32],r:&mut[f32]) {l.fill(0.1);r.fill(0.1);}
+        }
+        let p=crate::app::test_project();
+        let mut e=Engine::new(&p,&mut SampleLibrary::default(),48000,PlayMode::Pattern(1));
+        e.clear_schedule();e.set_instrument(0,Arc::new(Mutex::new(Tone)));e.set_awake(true);
+        let (mut renderer,ctl,shared)=renderer(e);ctl.report.store(false,Ordering::Relaxed);
+        renderer.inline.as_mut().unwrap().live=true;
+        let mut out=[0.;512];renderer.play(&mut out);
+        assert!(shared.live_sounding.lock().unwrap().contains(&(0,u16::MAX)));
+        assert!(shared.sounding.lock().unwrap().is_empty());
+        assert_eq!(shared.state.load(Ordering::Relaxed),STOPPED);
+        assert!(out.iter().any(|v|v.abs()>0.001));
+    }
+=======
+    #[test]
+    fn cold_live_chord_is_in_first_callback_and_stops_at_release() {
+        let _monitor = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        struct Keys(Vec<u8>);
+        impl os_engine::Instrument for Keys {
+            fn note_on(&mut self, _: u32, key: u8, _: f32) { self.0.push(key); }
+            fn note_off(&mut self, _: u32, key: u8) { self.0.retain(|&k| k != key); }
+            fn process(&mut self, _: u32, left: &mut [f32], right: &mut [f32]) {
+                let gain = 0.1 * self.0.len() as f32;
+                left.fill(gain);
+                right.fill(gain);
+            }
+        }
+        let project = crate::app::test_project();
+        let (tx, rx) = mpsc::channel();
+        let t = Transport { tx, latest: Default::default(), instruments: Default::default(),
+            shared: Default::default(), thread: None };
+        for key in [60, 64, 67] { t.note_on(0, key, 100); }
+        t.note_off(0, 60);
+        t.note_on(0, 72, 100);
+        let Cmd::Live(first) = rx.try_recv().unwrap() else { panic!("missing chord") };
+        let mut pending = None;
+        let mut e = Engine::new(&project, &mut SampleLibrary::default(), 48_000, PlayMode::Pattern(1));
+        let keys = Arc::new(Mutex::new(Keys(Vec::new())));
+        e.set_instrument(0, keys.clone());
+        e.clear_schedule();
+        e.set_awake(true);
+        LiveEvents { first, rx: &rx, pending: &mut pending }.apply(&mut e);
+        assert!(matches!(pending, Some(Cmd::NoteOff(0, 60))));
+        assert!(matches!(rx.try_recv(), Ok(Cmd::Live(LiveEvent::NoteOn(0, 72, _)))));
+        let (mut output, ctl, shared) = renderer(e);
+        ctl.report.store(false, Ordering::Relaxed);
+        let mut feeder = output.inline.take().unwrap();
+        feeder.live = true;
+        feeder.prime(128);
+        let mut block = [0.; 256];
+        output.play(&mut block);
+        assert!(block.iter().any(|v| v.abs() > 0.001), "first callback should already have audio");
+        assert_eq!(&keys.lock().unwrap().0[..], &[60, 64, 67]);
+        assert_eq!(shared.dropout_counts(), [0, 0, 0]);
+    }
 
+    #[test]
+    #[ignore = "synthetic 48 kHz mixer response timing, no audio device"]
+    fn measure_mixer_control_to_first_output_after_queue_refill() {
+        let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        struct Tone;
+        impl os_engine::engine::MixerInput for Tone {
+            fn render(&mut self, _: u32, tracks: &mut [Vec<f32>]) { tracks[1].fill(0.15); }
+        }
+        for (policy, live, whole_ticks) in [
+            ("song", false, false), ("live-whole", true, true), ("live", true, false),
+        ] {
+            for block in [64usize, 128, 256, 512, 1024] {
+                let mut project = crate::app::test_project();
+                project.mixer[1].volume = Some(0.8);
+                let mut engine = Engine::new(&project, &mut SampleLibrary::default(), 48_000, PlayMode::Song);
+                engine.clear_schedule();
+                engine.set_awake(true);
+                engine.set_mixer_input(Box::new(Tone));
+                let (mut output, ctl, shared) = renderer(engine);
+                output.tap = true;
+                ctl.report.store(!live, Ordering::Relaxed);
+                let feeder = output.inline.as_mut().unwrap();
+                feeder.live = live;
+                feeder.live_whole_ticks = whole_ticks;
+                let mut stereo = vec![0.0; block * 2];
+                for _ in 0..50 { output.render(&mut stereo); }
+                let mut samples = Vec::new();
+                for i in 0..31 {
+                    let base = stereo[stereo.len() - 1];
+                    let level = if i % 2 == 0 { 0.3 } else { 0.8 };
+                    let feed = output.inline.as_mut().unwrap();
+                    // Apply the control after the feeder has topped up its queue.
+                    feed.fill(0);
+                    project.mixer[1].volume = Some(level);
+                    feed.engine.lock().unwrap().set_mixer_levels(1, &project.mixer[1]);
+                    let mut first = None;
+                    for round in 0..30 {
+                        output.render(&mut stereo);
+                        if first.is_none() && let Some(j) = stereo.chunks_exact(2).position(|f| (f[0] - base).abs() > 1e-5) {
+                            first = Some(round * block + j);
+                        }
+                    }
+                    samples.push(first.expect("level changed"));
+                }
+                samples.sort_unstable();
+                let feeder = output.inline.as_ref().unwrap();
+                let target = feeder.target_frames(block as u64);
+                let underruns = shared.underruns.load(Ordering::Relaxed);
+                eprintln!("synthetic 48k {policy} block={block} control->first output min/median/max {:?} frames; queued target={target} frames; underruns={underruns} whole_live={}",
+                    [samples[0], samples[15], samples[30]], feeder.live_whole_ticks);
+                assert_eq!(underruns, 0, "{policy} block={block}");
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "matched synthetic queue latency and wake counts across device rates and sizes"]
+    fn measure_buffer_response_and_callback_wakes() {
+        let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        struct Tone;
+        impl os_engine::engine::MixerInput for Tone {
+            fn render(&mut self, _: u32, tracks: &mut [Vec<f32>]) { tracks[1].fill(0.15); }
+        }
+        let monitor = crate::input_monitor::monitor();
+        for policy in ["song", "live", "monitor"] {
+            if policy == "monitor" {
+                monitor.start(1, &crate::capture::Input { device: "Synthetic".into(), asio: true, first: 0, stereo: true });
+            }
+            for rate in crate::audio_cfg::RATES {
+                for block in [16usize, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192] {
+                    let [before, after] = [true, false].map(|prior| {
+                        let mut p = crate::app::test_project();
+                        p.mixer[1].volume = Some(0.8);
+                        let mut e = Engine::new(&p, &mut SampleLibrary::default(), rate, PlayMode::Pattern(1));
+                        let live = policy != "song";
+                        if live { e.clear_schedule(); e.set_awake(true); } else { e.set_looping(true); }
+                        e.set_mixer_input(Box::new(Tone));
+                        let (mut output, ctl, shared) = renderer_at(e, rate);
+                        ctl.report.store(!live, Ordering::Relaxed);
+                        let mut f = output.inline.take().unwrap();
+                        f.live = live;
+                        f.queue.block.store(block, Ordering::Relaxed);
+                        // Compare light streams with the same deterministic render
+                        // budget. The prior live policy used whole ticks below 64.
+                        let refill = |f: &mut Feeder| {
+                            f.live_whole_ticks = prior && live && block < 64;
+                            f.fill(0);
+                            f.render_reserve = RenderReserve::default();
+                            f.live_whole_ticks = prior && live && block < 64;
+                            assert!(!f.needs_refill());
+                        };
+                        refill(&mut f);
+                        let mut stereo = vec![0.0f32; block * 2];
+                        let mut samples = Vec::new();
+                        let (mut callbacks, mut wakes) = (0, 0);
+                        for i in 0..18 {
+                            let base = stereo[2 * block - 2];
+                            // The old gain must be flat before the next change.
+                            // Gain moves at most one unit per ~23 ms, and the
+                            // last ramp can extend to the next tick boundary.
+                            let queued = (f.queue.queued() / 2) as usize;
+                            let glide = (1.0 / os_dsp::glide::engine_limit(rate)).ceil() as usize;
+                            // Identical callback spacing for both policies, even
+                            // when their measured queue depths differ.
+                            let queue_budget = 2 * block + (rate as usize).div_ceil(100);
+                            let settle = queue_budget + glide + (rate as usize).div_ceil(100);
+                            assert!((1..=queue_budget).contains(&queued));
+                            assert!(stereo.chunks_exact(2).all(|s| (s[0] - base).abs() < 1e-6));
+                            p.mixer[1].volume = Some(if i % 2 == 0 { 0.8 } else { 0.3 });
+                            f.engine.lock().unwrap().set_mixer_levels(1, &p.mixer[1]);
+                            let rounds = settle.div_ceil(block) + 2 + i % 5;
+                            let mut first = None;
+                            for round in 0..rounds {
+                                output.render(&mut stereo);
+                                callbacks += 1;
+                                if first.is_none() && let Some(j) = stereo.chunks_exact(2).position(|s| (s[0] - base).abs() > 1e-5) {
+                                    first = Some(round * block + j);
+                                }
+                                if prior || f.queue.refill_due() {
+                                    wakes += 1;
+                                    refill(&mut f);
+                                }
+                            }
+                            if i > 0 {
+                                let first = first.expect("level changed");
+                                assert!(first >= queued, "{policy} {rate}/{block}: change at {first} before {queued} queued frames");
+                                samples.push(first);
+                            }
+                        }
+                        assert_eq!(shared.underruns.load(Ordering::Relaxed), 0);
+                        samples.sort_unstable();
+                        (samples, wakes, callbacks)
+                    });
+                    assert_eq!(before.2, after.2);
+                    if policy != "live" || block >= 64 { assert_eq!(before.0, after.0); }
+                    eprintln!("BUFFER policy={policy} rate={rate} block={block} old_median={} new_median={} old_max={} new_max={} old_wakes={} new_wakes={} callbacks={} underruns=0",
+                        before.0[8], after.0[8], before.0[16], after.0[16], before.1, after.1, after.2);
+                }
+            }
+            if policy == "monitor" { monitor.stop(); }
+        }
+    }
+
+    #[test]
+    fn high_ppq_live_streams_do_not_queue_a_longer_batch_than_a_tick() {
+        let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        let (e, _) = looping_engine();
+        let (mut output, _, _) = renderer(e);
+        let mut f = output.inline.take().unwrap();
+        f.live = true;
+        // 960 PPQ at 120 BPM and 48 kHz is a 25-frame tick.
+        f.live_tick_frames = 25;
+        for block in [16, 32] {
+            assert_eq!(f.refill_quantum(block), 1);
+            assert_eq!(f.target_frames(block), block + margin(block, 48_000));
+        }
+    }
+
+    #[test]
+    fn tiny_live_refills_preserve_signal_margin_and_wake_on_time() {
+        struct Ramp(u32);
+        impl os_engine::engine::MixerInput for Ramp {
+            fn render(&mut self, _: u32, tracks: &mut [Vec<f32>]) {
+                for frame in tracks[0].chunks_exact_mut(2) {
+                    self.0 += 1;
+                    frame.fill(self.0 as f32 / 65536.);
+                }
+            }
+        }
+        let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        for rate in [44_100, 48_000, 88_200, 96_000, 192_000] {
+            for block in [16usize, 32] {
+                let mut p = Project::default();
+                p.ppq = 24;
+                p.tempo = Some(90.);
+                p.mixer = vec![os_model::MixerTrack::new(0)];
+                let mut engine = Engine::new(&p, &mut SampleLibrary::default(), rate, PlayMode::Song);
+                engine.clear_schedule();
+                engine.set_awake(true);
+                engine.set_mixer_input(Box::new(Ramp(0)));
+                let (mut output, ctl, shared) = renderer_at(engine, rate);
+                ctl.report.store(false, Ordering::Relaxed);
+                let mut feeder = output.inline.take().unwrap();
+                feeder.live = true;
+                feeder.queue.block.store(block, Ordering::Relaxed);
+                feeder.prime(block);
+                assert!(!feeder.needs_refill());
+                let mut stereo = vec![0.; 2 * block];
+                let mut wakes = 0;
+                for i in 0..192 {
+                    assert!(feeder.queue.queued() / 2 >= block as u64 + margin(block as u64, rate));
+                    output.render(&mut stereo);
+                    for (j, frame) in stereo.chunks_exact(2).enumerate() {
+                        let expected = (i * block + j + 1) as f32 / 65536.;
+                        assert_eq!(frame, [expected; 2], "{rate} Hz, {block} frames, callback {i}");
+                    }
+                    if feeder.queue.refill_due() {
+                        wakes += 1;
+                        feeder.fill(0);
+                        assert!(!feeder.needs_refill());
+                    }
+                }
+                assert!(wakes <= 96);
+                assert_eq!(shared.underruns.load(Ordering::Relaxed), 0);
+            }
+        }
+    }
+
+    #[test]
+    fn live_mixer_fills_exact_margin_and_falls_back_after_starvation() {
+        let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        for block in [64usize, 128] {
+            let (mut e, _) = looping_engine();
+            e.clear_schedule();
+            e.set_awake(true);
+            let (mut output, ctl, shared) = renderer(e);
+            ctl.report.store(false, Ordering::Relaxed);
+            let mut feeder = output.inline.take().unwrap();
+            feeder.live = true;
+            feeder.queue.block.store(block, Ordering::Relaxed);
+            let target = block as u64 + margin(block as u64, 48_000);
+            let mut stereo = vec![0.; 2 * block];
+            feeder.prime(block);
+            for _ in 0..64 {
+                assert_eq!(feeder.queue.queued() / 2, target);
+                output.render(&mut stereo);
+                feeder.fill(0);
+            }
+            assert_eq!(shared.underruns.load(Ordering::Relaxed), 0);
+            feeder.queue.starved.store(true, Ordering::Relaxed);
+            output.render(&mut stereo);
+            feeder.fill(0);
+            assert!(feeder.live_whole_ticks);
+            assert!(feeder.queue.queued() / 2 >= target);
+        }
+    }
+
+    #[test]
+    fn live_instrument_activity_without_song_playback() {
+        struct Tone;
+        impl os_engine::Instrument for Tone {
+            fn note_on(&mut self,_:u32,_:u8,_:f32){} fn note_off(&mut self,_:u32,_:u8){}
+            fn process(&mut self,_:u32,l:&mut[f32],r:&mut[f32]) {l.fill(0.1);r.fill(0.1);}
+        }
+        let p=crate::app::test_project();
+        let mut e=Engine::new(&p,&mut SampleLibrary::default(),48000,PlayMode::Pattern(1));
+        e.clear_schedule();e.set_instrument(0,Arc::new(Mutex::new(Tone)));e.set_awake(true);
+        let (mut renderer,ctl,shared)=renderer(e);ctl.report.store(false,Ordering::Relaxed);
+        renderer.inline.as_mut().unwrap().live=true;
+        let mut out=[0.;512];renderer.play(&mut out);
+        assert!(shared.live_sounding.lock().unwrap().contains(&(0,u16::MAX)));
+        assert!(shared.sounding.lock().unwrap().is_empty());
+        assert_eq!(shared.state.load(Ordering::Relaxed),STOPPED);
+        assert!(out.iter().any(|v|v.abs()>0.001));
+    }
+>>>>>>> ml-new
+
+<<<<<<< HEAD
+||||||| 1e1823b5
+    #[test]
+    fn armed_input_is_audible_and_metered_without_moving_stopped_transport() {
+        let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        let m = crate::input_monitor::monitor();
+        m.start(1, &crate::capture::Input { device: "Synthetic".into(), asio: true, first: 0, stereo: true });
+        let mut p = Project::default();
+        p.ppq = 96;
+        p.mixer = (0..4).map(os_model::MixerTrack::new).collect();
+        p.mixer[1].routes = vec![2]; p.mixer[2].routes = vec![3]; p.mixer[3].routes = vec![0];
+        let mut e = Engine::new(&p, &mut SampleLibrary::default(), 48000, PlayMode::Song);
+        e.clear_schedule(); e.set_awake(true);
+        let (mut r, ctl, shared) = renderer(e);
+        ctl.report.store(false, Ordering::Relaxed); r.tap = true;
+        r.inline.as_ref().unwrap().engine.lock().unwrap().set_mixer_input(Box::new(DeviceInput { shared: shared.clone(), ctl: ctl.clone(), kind: Kind::Live, owner: 1 }));
+        m.push(true, 48000, 2400, |c, _| if c == 0 { 0.3 } else { 0.15 });
+        let mut output = vec![0.; 512]; r.play(&mut output);
+        assert!(output.chunks_exact(2).all(|v| (v[0] - 0.3).abs() < 1e-6 && (v[1] - 0.15).abs() < 1e-6));
+        let peaks = shared.tracks.lock().unwrap().take(None);
+        for t in 0..4 { assert!((peaks[t][0] - 0.3).abs() < 1e-6, "track {t}: {peaks:?}"); }
+        assert!((f32::from_bits(shared.peak_l.load(Ordering::Relaxed)) - 0.3).abs() < 1e-6);
+        assert_eq!(shared.position.load(Ordering::Relaxed), 0);
+        assert_eq!(shared.state.load(Ordering::Relaxed), STOPPED);
+        // The live engine yields the input to playback, and a retiring engine never steals it.
+        m.push(true, 48000, 64, |_, _| 0.3);
+        let mut input = DeviceInput { shared: shared.clone(), ctl: ctl.clone(), kind: Kind::Live, owner: 1 };
+        let mut buses = vec![vec![0.; 32]; 4];
+        shared.state.store(PLAYING, Ordering::Relaxed);
+        os_engine::engine::MixerInput::render(&mut input, 48000, &mut buses);
+        assert!(buses[1].iter().all(|v| *v == 0.));
+        shared.state.store(STOPPED, Ordering::Relaxed); ctl.paused.store(true, Ordering::Relaxed);
+        os_engine::engine::MixerInput::render(&mut input, 48000, &mut buses);
+        assert!(buses[1].iter().all(|v| *v == 0.));
+        ctl.paused.store(false, Ordering::Relaxed);
+        os_engine::engine::MixerInput::render(&mut input, 48000, &mut buses);
+        assert!(buses[1][0] > 0.29); m.stop();
+    }
+=======
+    #[test]
+    fn armed_input_is_audible_and_metered_without_moving_stopped_transport() {
+        let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        let m = crate::input_monitor::monitor();
+        m.start(1, &crate::capture::Input { device: "Synthetic".into(), asio: true, first: 0, stereo: true });
+        let mut p = Project::default();
+        p.ppq = 96;
+        p.mixer = (0..4).map(os_model::MixerTrack::new).collect();
+        p.mixer[1].routes = vec![2]; p.mixer[2].routes = vec![3]; p.mixer[3].routes = vec![0];
+        let mut e = Engine::new(&p, &mut SampleLibrary::default(), 48000, PlayMode::Song);
+        e.clear_schedule(); e.set_awake(true);
+        let (mut r, ctl, shared) = renderer(e);
+        ctl.report.store(false, Ordering::Relaxed); r.tap = true;
+        r.inline.as_ref().unwrap().engine.lock().unwrap().set_mixer_input(Box::new(DeviceInput { shared: shared.clone(), ctl: ctl.clone(), kind: Kind::Live, prime_remaining: 0, owner: 1 }));
+        m.push(true, 48000, 2400, |c, _| if c == 0 { 0.3 } else { 0.15 });
+        let mut output = vec![0.; 512]; r.play(&mut output);
+        assert!(output.chunks_exact(2).all(|v| (v[0] - 0.3).abs() < 1e-6 && (v[1] - 0.15).abs() < 1e-6));
+        let peaks = shared.tracks.lock().unwrap().take(None);
+        for t in 0..4 { assert!((peaks[t][0] - 0.3).abs() < 1e-6, "track {t}: {peaks:?}"); }
+        assert!((f32::from_bits(shared.peak_l.load(Ordering::Relaxed)) - 0.3).abs() < 1e-6);
+        assert_eq!(shared.position.load(Ordering::Relaxed), 0);
+        assert_eq!(shared.state.load(Ordering::Relaxed), STOPPED);
+        // The live engine yields the input to playback, and a retiring engine never steals it.
+        m.push(true, 48000, 64, |_, _| 0.3);
+        let mut input = DeviceInput { shared: shared.clone(), ctl: ctl.clone(), kind: Kind::Live, prime_remaining: 0, owner: 1 };
+        let mut buses = vec![vec![0.; 32]; 4];
+        shared.state.store(PLAYING, Ordering::Relaxed);
+        os_engine::engine::MixerInput::render(&mut input, 48000, &mut buses);
+        assert!(buses[1].iter().all(|v| *v == 0.));
+        shared.state.store(STOPPED, Ordering::Relaxed); ctl.paused.store(true, Ordering::Relaxed);
+        os_engine::engine::MixerInput::render(&mut input, 48000, &mut buses);
+        assert!(buses[1].iter().all(|v| *v == 0.));
+        ctl.paused.store(false, Ordering::Relaxed);
+        os_engine::engine::MixerInput::render(&mut input, 48000, &mut buses);
+        assert!(buses[1][0] > 0.29); m.stop();
+    }
+>>>>>>> ml-new
 
 
     #[test]
@@ -3137,6 +4933,102 @@ mod tests {
         ctl.paused.store(false,Ordering::Relaxed);f.queue.ended.store(true,Ordering::Release);
         assert!(!f.needs_refill());f.queue.ended.store(false,Ordering::Release);
         f.fill(0);assert!(!f.needs_refill());
+    }
+
+    #[test]
+    fn costly_first_render_primes_song_before_device_attachment() {
+        struct StallOnce(bool);
+        impl os_engine::engine::MixerInput for StallOnce {
+            fn render(&mut self, _: u32, _: &mut [Vec<f32>]) {
+                if std::mem::take(&mut self.0) {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+            }
+        }
+        let _monitor = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut engine, _) = looping_engine();
+        engine.set_mixer_input(Box::new(StallOnce(true)));
+        let (mut renderer, _, _) = renderer(engine);
+        let mut feeder = renderer.inline.take().unwrap();
+        feeder.prime(512);
+        let target = feeder.target_frames(512);
+        assert!(target > 1024 && target <= 512 + feeder.reserve_limit(512));
+        assert!(feeder.queue.queued() / 2 >= target);
+    }
+
+    #[test]
+    fn song_queue_recovers_a_device_period_after_starvation() {
+        let _monitor = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        let (engine, _) = looping_engine();
+        let (mut renderer, _, shared) = renderer(engine);
+        let mut feeder = renderer.inline.take().unwrap();
+        let block = 512;
+        let mut output = vec![0.; block * 2];
+        let normal = feeder.target_frames(block as u64);
+        renderer.render(&mut output);
+        assert_eq!(shared.dropout_counts(), [1, 0, 0]);
+        feeder.fill(block);
+        assert!(feeder.queue.queued() / 2 >= normal + block as u64);
+        assert!(feeder.target_frames(block as u64) <= block as u64 + feeder.reserve_limit(block as u64));
+        feeder.live = true;
+        assert_eq!(feeder.target_frames(block as u64), normal);
+        feeder.live = false;
+        feeder.meters = false;
+        assert_eq!(feeder.target_frames(block as u64), normal);
+    }
+
+    #[test]
+    fn song_queue_releases_one_off_stalls_but_keeps_repeated_peaks() {
+        let _monitor = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        let (engine, _) = looping_engine();
+        let (mut output, _, _) = renderer(engine);
+        let mut feeder = output.inline.take().unwrap();
+        let block = 512u64;
+        let base = feeder.target_frames(block);
+        let limit = feeder.reserve_limit(block);
+        // Model the same transient cost and the same subsequent 512-frame
+        // fills on both policies, without a wall-clock dependency.
+        let slow = Duration::from_millis(30);
+        let fast = Duration::from_micros(100);
+        feeder.render_reserve.observe(48_000, block, slow, limit);
+        assert_eq!(feeder.target_frames(block), block + limit);
+        let mut old = limit;
+        for i in 1..=375 {
+            feeder.render_reserve.observe(48_000, block, fast, limit);
+            old = old.saturating_sub(block.div_ceil(1024)).max(104);
+            if i <= 93 {
+                assert_eq!(feeder.target_frames(block), block + limit, "protect the next second");
+            }
+            assert!(feeder.target_frames(block) >= base);
+        }
+        assert_eq!(feeder.target_frames(block), base);
+        assert!(block + old > base);
+        println!("48 kHz, 512 frames, song queue target after 4 s: old={} new={} frames", block + old, base);
+        for _ in 0..10 {
+            feeder.render_reserve.observe(48_000, block, slow, limit);
+            for _ in 0..60 {
+                feeder.render_reserve.observe(48_000, block, fast, limit);
+            }
+            assert_eq!(feeder.target_frames(block), block + limit, "recurring peaks must retain protection");
+        }
+    }
+
+    #[test]
+    fn busy_song_refills_in_batches_at_small_device_buffers() {
+        let _monitor = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        let (engine, _) = looping_engine();
+        let (mut output, _, _) = renderer(engine);
+        let mut feeder = output.inline.take().unwrap();
+        let device = 64;
+
+        assert_eq!(feeder.refill_quantum(device), 1);
+        feeder.render_reserve.raise(1024);
+        assert_eq!(feeder.refill_quantum(device), 512);
+        assert_eq!(feeder.target_frames(device), 1536);
+
+        feeder.live = true;
+        assert_eq!(feeder.refill_quantum(device), 1);
+        assert_eq!(feeder.target_frames(device), device + margin(device, 48000));
     }
 
     #[test]
@@ -3185,6 +5077,90 @@ mod tests {
 
 
     #[test]
+    fn ml_spacer_follows_live_sidechain_route_edits() {
+        struct TestTones(usize);
+        impl os_engine::engine::MixerInput for TestTones {
+            fn render(&mut self, _: u32, tracks: &mut [Vec<f32>]) {
+                let samples = tracks[1].len() / 2;
+                for i in 0..samples {
+                    let phase = std::f32::consts::TAU * ((self.0 + i) % 128) as f32 / 128.0;
+                    tracks[1][2 * i..2 * i + 2].fill(0.2 * phase.sin());
+                    tracks[2][2 * i..2 * i + 2].fill(0.2 * (phase.sin() + (8.0 * phase).sin()));
+                }
+                self.0 += samples;
+            }
+        }
+
+        let mut previous = Project::default();
+        previous.mixer = (0..3).map(os_model::MixerTrack::new).collect();
+        for track in &mut previous.mixer {
+            track.routes.clear();
+            track.strip_bypassed = true;
+        }
+        previous.mixer[2].routes = vec![0];
+        previous.mixer[2].slots[0] = Some(crate::plugins::new_slot(ml_spacer::NAME));
+        let mut hosts = crate::plugins::Plugins::builtins();
+        hosts.set_rate(48_000);
+        let index = hosts.effect_index(ml_spacer::NAME).unwrap();
+        hosts.create_effect(2, 0, index, None).unwrap();
+        let mut engine = Engine::new(&previous, &mut SampleLibrary::default(), 48_000, PlayMode::Song);
+        crate::project_plugins::attach_effects(&mut engine, &previous, hosts.effects());
+        engine.clear_schedule();
+        engine.set_awake(true);
+        engine.set_mixer_input(Box::new(TestTones(0)));
+
+        let levels = |engine: &mut Engine| {
+            let mut audio = vec![0.0; 24_576 * 2];
+            engine.process(&mut audio);
+            [1.0, 8.0].map(|harmonic| {
+                let samples = &audio[16_384 * 2..];
+                let (x, y) = samples.chunks_exact(2).enumerate().fold((0.0f32, 0.0f32), |(x, y), (i, frame)| {
+                    let phase = std::f32::consts::TAU * harmonic * (i % 128) as f32 / 128.0;
+                    let (sin, cos) = phase.sin_cos();
+                    (x + frame[0] * sin, y + frame[0] * cos)
+                });
+                x.hypot(y)
+            })
+        };
+        let internal = levels(&mut engine);
+        let mut routed = previous.clone();
+        routed.mixer[1].routes = vec![2];
+        routed.mixer[1].send_levels = vec![(2, 0.0)];
+        let changed = mixer_live_edits(&mut previous, &mut routed).expect("live route change");
+        apply_live_mixer_controls(&mut engine, &previous, &routed, changed, &mut Default::default());
+        let keyed = levels(&mut engine);
+        assert!(keyed[1] > internal[1] * 1.25, "unrelated band did not recover: {internal:?} to {keyed:?}");
+        assert!((keyed[0] - internal[0]).abs() < internal[0] * 0.01,
+            "the band present in both keys should stay cut: {internal:?} to {keyed:?}");
+        let changed = mixer_live_edits(&mut routed, &mut previous).expect("live route removal");
+        apply_live_mixer_controls(&mut engine, &routed, &previous, changed, &mut Default::default());
+        let restored = levels(&mut engine);
+        assert!((restored[1] - internal[1]).abs() < internal[1] * 0.01, "{restored:?} versus {internal:?}");
+    }
+
+    #[test]
+    fn piano_edits_keep_the_unscheduled_console_audition_engine() {
+        let mut old = crate::app::test_project();
+        let capture = os_model::ConsoleCapture {
+            name: "Console".into(),
+            model: include_str!("../assets/console-captures/Console Black - Mic Pre.json").into(),
+            input_tenth_db: 0,
+        };
+        old.console_desk = Some(os_model::ConsoleDesk {
+            name: "Console".into(), channel: capture.clone(), summing: capture,
+        });
+        old.analog_console.enabled = true;
+        let mut edited = old.clone();
+        edited.patterns[0].notes.push(os_model::Note::step(0, 0));
+        assert!(mixer_live_edits(&mut old, &mut edited).is_none(), "the scheduled engine reads the change");
+        assert!(changes_only_patterns(&mut old, &mut edited));
+        assert!(old.patterns[0].notes.is_empty());
+        assert_eq!(edited.patterns[0].notes.len(), 1);
+        edited.mixer[1].routes.clear();
+        assert!(!changes_only_patterns(&mut old, &mut edited), "routing edits still reach the live engine");
+    }
+
+    #[test]
     fn repeated_send_snapshots_are_noops_not_engine_rebuilds() {
         let mut previous = Project::default();
         previous.mixer = (0..3).map(os_model::MixerTrack::new).collect();
@@ -3213,6 +5189,7 @@ mod tests {
             ("volume", |p|p.mixer[1].volume=Some(0.5)),
             ("separation", |p|p.mixer[1].stereo_separation=Some(0.7)),
             ("mute", |p|p.mixer[1].enabled=false),
+            ("input format", |p|p.mixer[1].mono_input=true),
             ("polarity", |p|p.mixer[1].polarity=true),
             ("swap", |p|p.mixer[1].swap=true),
             ("slot mix", |p|p.mixer[1].slot_mix[0]=0.2),
@@ -3220,6 +5197,8 @@ mod tests {
             ("all FX", |p|p.mixer[1].slots_enabled=false),
             ("EQ order", |p|p.mixer[1].parametric_pre=true),
             ("strip bypass", |p|p.mixer[1].strip_bypassed=true),
+            ("tame mode", |p|p.mixer[1].tame_hard=true),
+            ("standard mic pre", |p|p.mixer[1].standard_preamp_tenth_db = 60),
             ("drive mode", |p|p.mixer[1].strip[6]=3),
             ("comp mode", |p|p.mixer[1].strip[5]=4),
             ("deess", |p|p.mixer[1].deess=Some(20000)),
@@ -3296,10 +5275,27 @@ mod tests {
             }
         }
         let seconds: u64 = std::env::var("LEMON_STRESS_SECONDS").ok().and_then(|v| v.parse().ok()).unwrap_or(30);
-        for size in [64usize, 128, 256] {
+        let live = std::env::var_os("ML_STRESS_LIVE").is_some();
+        let sizes = std::env::var("ML_STRESS_BUFFERS").ok().map_or_else(
+            || vec![(64usize, false), (128, false), (256, false), (128, true)],
+            |list| list.split(',').map(|s| {
+                let size = s.trim().parse::<usize>().unwrap();
+                assert!((16..=8192).contains(&size));
+                (size, false)
+            }).collect());
+        for (size, switches_mic_pre) in sizes {
             let mut p = Project::default();
             p.ppq = 96; p.tempo = Some(120.0);
             p.mixer = (0..16).map(os_model::MixerTrack::new).collect();
+            let mic_pres = switches_mic_pre.then(|| [
+                ("Console Black - Mic Pre", include_str!("../assets/console-captures/Console Black - Mic Pre.json")),
+                ("Console Gray - Mic Pre", include_str!("../assets/console-captures/Console Gray - Mic Pre.json")),
+            ].map(|(name, model)| os_model::ConsoleCapture {
+                name: name.into(), model: model.into(), input_tenth_db: 0,
+            }));
+            if let Some(models) = &mic_pres {
+                p.mixer[1].console_capture = Some(models[0].clone());
+            }
             p.mixer[1].routes = vec![2]; p.mixer[2].routes = vec![0];
             p.mixer[1].channel_layout = 1;
             p.mixer[1].strip = [12000, 14000, 0, 0, 10000, 0, 0];
@@ -3313,7 +5309,10 @@ mod tests {
             if routed {
                 e.set_processing_threads(false, true);
                 e.set_worker_limit(4);
-                e.set_worker_priority(crate::prefs::index(&crate::prefs::AUDIO_PRIORITY), set_feeder_priority);
+                let mut setter: fn(usize) = set_feeder_priority;
+                #[cfg(windows)]
+                if std::env::var_os("ML_STRESS_MMCSS").is_some() { setter = multimedia_worker_priority; }
+                e.set_worker_priority(crate::prefs::index(&crate::prefs::AUDIO_PRIORITY), setter);
                 for t in 2..10 {
                     e.set_effect(t, 0, Arc::new(Mutex::new(BusWork(worker_calls.clone()))));
                     e.set_effect_ports(t, 0, 0, 1);
@@ -3324,7 +5323,10 @@ mod tests {
             let (mut r, ctl, shared) = renderer(e);
             let mut feeder = r.inline.take().unwrap();
             let engine = feeder.engine.clone();
-            feeder.fill(size);
+            feeder.live = live;
+            ctl.report.store(!live, Ordering::Relaxed);
+            feeder.queue.block.store(size, Ordering::Relaxed);
+            feeder.prime(size);
             let mut feed = FeedThread::spawn(feeder);
             r.wake = feed.thread();
             let stop = Arc::new(AtomicBool::new(false));
@@ -3336,6 +5338,7 @@ mod tests {
                 assert!(mixer_live_edits(&mut previous, &mut next).is_none());
                 next.mixer[1].channel_layout = previous.mixer[1].channel_layout;
                 let mut count = 0u64;
+                let mut preamp_switches = 0;
                 while !edit_stop.load(Ordering::Acquire) {
                     if count % 20 == 0 {
                         // Simulate UI meter reads that span multiple small callbacks.
@@ -3344,25 +5347,32 @@ mod tests {
                     }
                     let sweep = ((count as f32 * 0.05).sin() * 0.5 + 0.5).max(0.001);
                     let track = &mut next.mixer[1];
-                    track.strip[..5].copy_from_slice(&[
-                        (sweep * 24000.) as u16, (sweep * 36000.) as u16, (sweep * 48000.) as u16, 0, (sweep * 34000.) as u16,
-                    ]);
-                    track.routes = if count % 17 == 0 { vec![2, 3, 4] } else { vec![2] };
-                    track.send_levels = vec![(2, f64::from(sweep) * 0.8), (3, 0.2), (4, 0.1)];
-                    track.pan = Some(f64::from(sweep) - 0.5);
-                    track.volume = Some(0.6 + f64::from(sweep) * 0.2);
-                    track.stereo_separation = Some(f64::from(sweep) * 0.8);
-                    track.slot_mix[0] = f64::from(sweep);
-                    track.strip[5] = (count % 6) as u16;
-                    track.strip[6] = (count % 4) as u16;
-                    track.eq[1][0] = (sweep * 1800.) as i32 - 900;
-                    track.eq[1][1] = (sweep * 48000.) as i32;
+                    if let Some(models) = &mic_pres {
+                        if count % 16 == 0 {
+                            track.console_capture = Some(models[(preamp_switches + 1) % models.len()].clone());
+                            preamp_switches += 1;
+                        }
+                    } else {
+                        track.strip[..5].copy_from_slice(&[
+                            (sweep * 24000.) as u16, (sweep * 36000.) as u16, (sweep * 48000.) as u16, 0, (sweep * 34000.) as u16,
+                        ]);
+                        track.routes = if count % 17 == 0 { vec![2, 3, 4] } else { vec![2] };
+                        track.send_levels = vec![(2, f64::from(sweep) * 0.8), (3, 0.2), (4, 0.1)];
+                        track.pan = Some(f64::from(sweep) - 0.5);
+                        track.volume = Some(0.6 + f64::from(sweep) * 0.2);
+                        track.stereo_separation = Some(f64::from(sweep) * 0.8);
+                        track.slot_mix[0] = f64::from(sweep);
+                        track.strip[5] = (count % 6) as u16;
+                        track.strip[6] = (count % 4) as u16;
+                        track.eq[1][0] = (sweep * 1800.) as i32 - 900;
+                        track.eq[1][1] = (sweep * 48000.) as i32;
+                    }
                     let changes = mixer_live_edits(&mut previous, &mut next);
+                    let mut captures = os_engine::engine::PreparedConsoleChanges::between(&previous, &next, 48000);
                     if let Ok(mut e) = engine.lock() {
                         if let Some(changed) = changes {
-                            assert_eq!(changed, [1]);
-                            e.set_mixer_controls(1, &next.mixer[1]);
-                            e.set_live_project_controls(&next);
+                            assert!(changed.is_empty() || changed == [1]);
+                            apply_live_mixer_controls(&mut e, &previous, &next, changed, &mut captures);
                             previous.mixer[1] = next.mixer[1].clone();
                         } else {
                             assert_eq!(previous, next);
@@ -3371,14 +5381,14 @@ mod tests {
                     count += 1;
                     std::thread::sleep(Duration::from_millis(5));
                 }
-                count
+                (count, preamp_switches)
             });
             set_feeder_priority(2);
             let start = Instant::now();
             let period = Duration::from_secs_f64(size as f64 / 48000.0);
             let mut due = Instant::now(); let mut block = vec![0.0; size * 2];
             let mut callbacks = 0u64; let mut late = 0u64; let mut invalid = 0u64;
-            let mut gaps = 0u64; let mut worst = Duration::ZERO;
+            let mut gaps = 0u64; let mut worst = Duration::ZERO; let mut peak = 0.0f32;
             while start.elapsed() < Duration::from_secs(seconds) {
                 let now = Instant::now();
                 if now < due { std::thread::sleep(due - now); }
@@ -3386,20 +5396,24 @@ mod tests {
                 if at.saturating_duration_since(due) > period { late += 1; }
                 r.render(&mut block);
                 worst = worst.max(at.elapsed());
+                peak = block.iter().map(|x| x.abs()).fold(peak, f32::max);
                 invalid += block.iter().filter(|x| !x.is_finite() || x.abs() > 2.0).count() as u64;
                 if !ctl.paused.load(Ordering::Relaxed) && block.iter().all(|x| *x == 0.0) { gaps += 1; }
                 callbacks += 1;
                 // A delayed synthetic callback is not followed by an artificial burst.
                 due = at + period;
             }
-            stop.store(true, Ordering::Release); let edits = editor.join().unwrap(); feed.halt();
+            stop.store(true, Ordering::Release);
+            let (edits, preamp_switches) = editor.join().unwrap();
+            feed.halt();
+            if switches_mic_pre { assert!(preamp_switches > 1, "stress test must switch preamps repeatedly"); }
             let underruns = shared.underruns.load(Ordering::Relaxed);
             if routed {
                 let calls = worker_calls.load(Ordering::Relaxed);
                 println!("ROUTED MIXER size={size} worker_calls={calls}");
                 assert!(calls > 0, "stress test must exercise the dependency scheduler");
             }
-            println!("STRESS size={size} seconds={seconds} callbacks={callbacks} edits={edits} underruns={underruns} gaps={gaps} invalid={invalid} scheduler_late={late} worst_callback_us={}", worst.as_micros());
+            println!("STRESS size={size} seconds={seconds} callbacks={callbacks} edits={edits} preamp_switches={preamp_switches} underruns={underruns} gaps={gaps} invalid={invalid} peak={peak:.3} scheduler_late={late} worst_callback_us={}", worst.as_micros());
             #[cfg(feature = "rt-audit")]
             for (name,role) in [("callback",os_dsp::rt_audit::Role::Callback),("feeder",os_dsp::rt_audit::Role::Feeder),("worker",os_dsp::rt_audit::Role::Worker)] {
                 eprintln!("RT_AUDIT {name} {:?}",os_dsp::rt_audit::take(role));
@@ -3541,6 +5555,7 @@ mod tests {
     #[test]
     #[ignore = "paced installed-plugin playback diagnostic; requires LEMON_STRESS_PLUGIN"]
     fn installed_vst_three_track_queue_probe() {
+        crate::device::init_thread();
         let path = std::env::var_os("LEMON_STRESS_PLUGIN").expect("explicit plugin path");
         let library = crate::plugins::load_file(std::path::Path::new(&path), os_host::Format::Vst3).unwrap();
         let descriptor = library.plugins().first().unwrap().clone();
@@ -3662,7 +5677,7 @@ mod tests {
         let key=if instrument {a.plugins.available=vec![available];a.plugins.create(0,0).unwrap();0}
             else {a.plugins.effects=vec![available];a.plugins.create_effect(0,0,0,None).unwrap();crate::plugins::fx_key(0,0)};
         a.params_tick();
-        let info=crate::plugin_window::ChannelInfo{name:"Isolated audio test".into(),target:"Master".into(),enabled:true,volume:0.78,pan:0.,pitch_cents:0,range:2,track:0,max_track:125,sidechain:None,misc:None,icon:None};
+        let info=crate::plugin_window::ChannelInfo{named_midi: None, quick_sidechain: None, midi: None,name:"Isolated audio test".into(),target:"Master".into(),enabled:true,volume:0.78,pan:0.,pitch_cents:0,range:2,track:0,max_track:125,sidechain:None,misc:None,icon:None};
         if !headless {a.editors.open_window(&mut a.state.session.plugins,key,info.clone()).unwrap();}
         let initial_state=if lifecycle {a.plugins.state(key)} else {None};
         let plugin=a.plugins.hosted[&key].plugin.clone();
@@ -3896,7 +5911,551 @@ mod tests {
         assert_eq!(shared.underruns.load(Ordering::Relaxed), 0);
     }
 
+<<<<<<< HEAD
+||||||| 1e1823b5
+    /// Device-sized input bursts must survive whole-tick render-ahead without
+    /// periodic silence, duplicated samples or dropped samples after startup.
+    #[test]
+    fn monitoring_small_callbacks_remains_continuous() {
+        let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        let m = crate::input_monitor::monitor();
+        for rate in [44100, 48000, 96000] {
+            for (ppq, tempo) in [(96, 140.), (24, 90.)] {
+                for block in [64, 128, 192, 256, 384, 512, 1024, 2048] {
+                    m.start(1, &crate::capture::Input { device: "Synthetic".into(), asio: true, first: 0, stereo: true });
+                    let mut p = Project::default();
+                    p.ppq = ppq; p.tempo = Some(tempo);
+                    p.mixer = (0..2).map(os_model::MixerTrack::new).collect();
+                    let mut e = Engine::new(&p, &mut SampleLibrary::default(), rate, PlayMode::Song);
+                    e.clear_schedule(); e.set_awake(true);
+                    let (mut r, ctl, shared) = renderer(e);
+                    ctl.report.store(false, Ordering::Relaxed);
+                    r.inline.as_mut().unwrap().rate = rate;
+                    r.inline.as_ref().unwrap().engine.lock().unwrap().set_mixer_input(Box::new(DeviceInput { shared, ctl, kind: Kind::Live, owner: 1 }));
+                    let mut output = vec![0.; block * 2];
+                    let mut last: Option<f32> = None;
+                    let mut error = 0f32;
+                    for n in 0..600 {
+                        m.push(true, rate, block, |ch, f| {
+                            let v = 0.1 + (n * block + f) as f32 * 0.0000001;
+                            if ch == 0 { v } else { -v }
+                        });
+                        r.play(&mut output);
+                        if n > 100 {
+                            for f in output.chunks_exact(2) {
+                                if let Some(old) = last { error = error.max((f[0] - old - 0.0000001f32).abs()); }
+                                error = error.max((f[0] + f[1]).abs());
+                                if f[0] < 0.099 { error = 1.; }
+                                last = Some(f[0]);
+                            }
+                        }
+                    }
+                    m.stop();
+                    assert!(error < 0.00000003, "{rate} Hz, {ppq} PPQ, {block} frames: continuity error {error}");
+                }
+            }
+        }
+    }
+=======
+    /// Device-sized input bursts must survive whole-tick render-ahead without
+    /// periodic silence, duplicated samples or dropped samples after startup.
+    #[test]
+    fn monitored_pulse_latency_is_independent_of_project_resolution() {
+        let _lock = crate::capture::TEST_RECORDING
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let m = crate::input_monitor::monitor();
+        for playing in [false, true] {
+            let mut timings = std::collections::BTreeMap::new();
+            for (ppq, tempo) in [(96, 120.), (96, 90.), (24, 120.), (24, 90.)] {
+                for block in [16usize, 32, 64, 128, 512] {
+                    let rate = 48000;
+                    m.start(
+                        1,
+                        &crate::capture::Input {
+                            device: "Synthetic".into(),
+                            asio: false,
+                            first: 0,
+                            stereo: true,
+                        },
+                    );
+                    let mut p = Project::default();
+                    p.ppq = ppq;
+                    p.tempo = Some(tempo);
+                    p.mixer = (0..2).map(os_model::MixerTrack::new).collect();
+                    let mut engine =
+                        Engine::new(&p, &mut SampleLibrary::default(), rate, PlayMode::Song);
+                    engine.clear_schedule();
+                    engine.set_awake(true);
+                    let (mut r, ctl, shared) = renderer(engine);
+                    ctl.report.store(false, Ordering::Relaxed);
+                    r.inline.as_mut().unwrap().rate = rate;
+                    if playing {
+                        shared.state.store(PLAYING, Ordering::Release);
+                    }
+                    r.inline
+                        .as_ref()
+                        .unwrap()
+                        .engine
+                        .lock()
+                        .unwrap()
+                        .set_mixer_input(Box::new(DeviceInput {
+                            shared,
+                            ctl,
+                            kind: if playing { Kind::Song } else { Kind::Live },
+                            prime_remaining: 0, owner: 1,
+                        }));
+                    let mut feeder = r.inline.take().unwrap();
+                    feeder.fill(block);
+                    let mut buf = vec![0.; block * 2];
+                    let pulse = block * 200 + 17;
+                    let mut first = None;
+                    for n in 0..400 {
+                        m.push(false, rate, block, |_, f| {
+                            if n * block + f == pulse { 0.5 } else { 0. }
+                        });
+                        r.play(&mut buf);
+                        feeder.fill(0);
+                        if let Some(i) = buf.chunks_exact(2).position(|v| v[0].abs() > 0.05) {
+                            assert!(first.is_none());
+                            first = Some(n * block + i);
+                        }
+                    }
+                    m.stop();
+                    let latency = first.unwrap().checked_sub(pulse).unwrap();
+                    if let Some(previous) = timings.insert(block, latency) {
+                        assert_eq!(previous, latency, "{block} frames, {ppq} PPQ, {tempo} BPM");
+                    }
+                    assert!(latency <= 3 * block.max(144), "{latency} frames");
+                    eprintln!(
+                        "MIXER_MONITOR playing={playing} buffer={block} ppq={ppq} bpm={tempo} software_delay_frames={}",
+                        first.unwrap() as i64 - pulse as i64
+                    );
+                }
+            }
+        }
+    }
 
+    #[test]
+    fn asio_callback_mixes_current_input_through_inserts_and_recovers_after_contention() {
+        let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        let monitor = crate::input_monitor::monitor();
+        struct StopMonitoring;
+        impl Drop for StopMonitoring {
+            fn drop(&mut self) { crate::input_monitor::monitor().stop(); }
+        }
+        let _stop = StopMonitoring;
+
+        struct Gain(Arc<AtomicU64>);
+        impl os_engine::instrument::HostedEffect for Gain {
+            fn process_fx(&mut self, _: u32, left: &mut [f32], right: &mut [f32]) {
+                self.0.fetch_add(left.len() as u64, Ordering::Relaxed);
+                for sample in left.iter_mut().chain(right.iter_mut()) {
+                    *sample *= 0.5;
+                }
+            }
+        }
+
+        let rate = 48_000;
+        for kind in [Kind::Song, Kind::Live, Kind::Arranger] {
+            monitor.start(1, &crate::capture::Input {
+                device: "Synthetic ASIO".into(), asio: true, first: 0, stereo: true,
+            });
+            let mut project = Project::default();
+            project.ppq = 96;
+            project.tempo = Some(120.);
+            project.mixer = (0..3).map(os_model::MixerTrack::new).collect();
+            project.mixer[1].routes = vec![2];
+            project.mixer[2].routes = vec![0];
+            let mut engine = Engine::new(&project, &mut SampleLibrary::default(), rate, PlayMode::Song);
+            engine.clear_schedule();
+            engine.set_awake(true);
+            // Count-in, regular ticks and effect tails must all fit the current callback.
+            if kind == Kind::Song {
+                engine.set_count_in(1);
+            }
+            engine.set_device_callback_mix();
+            let processed = Arc::new(AtomicU64::new(0));
+            engine.set_effect(2, 0, Arc::new(Mutex::new(Gain(processed.clone()))));
+
+            let (mut output, ctl, shared) = renderer_at(engine, rate);
+            if kind == Kind::Song {
+                shared.state.store(PLAYING, Ordering::Release);
+            }
+            let mut feeder = output.inline.take().unwrap();
+            let owner = INPUT_OWNER.fetch_add(1, Ordering::Relaxed);
+            feeder.engine.lock().unwrap().set_mixer_input(Box::new(DeviceInput {
+                shared: shared.clone(), ctl: ctl.clone(), kind, owner, prime_remaining: 0,
+            }));
+            let engine = feeder.engine.clone();
+            feeder.callback_input = Some((kind, owner));
+            let feed = Arc::new(Mutex::new(Some(feeder)));
+            let mut session_feed = SessionFeed::Callback(feed.clone());
+            output.callback = Some(feed);
+
+            let mut position = 0;
+            for block in [16, 64, 128, 512, 16, 64, 128] {
+                let expected = |f| ((position + f) % 80) as f32 * 0.002 - 0.08;
+                monitor.push(true, rate, block, |ch, f| if ch == 0 { expected(f) } else { -expected(f) });
+                let mut samples = vec![0.; block * 2];
+                output.play(&mut samples);
+                for (n, frame) in samples.chunks_exact(2).enumerate() {
+                    assert!((frame[0] - expected(n) * 0.5).abs() < 1e-6, "wrong sample at {position}+{n}: {frame:?}");
+                    assert!((frame[0] + frame[1]).abs() < 1e-6, "lost stereo routing");
+                }
+                position += block;
+                assert_eq!(processed.load(Ordering::Relaxed), position as u64);
+                assert_eq!(output.queue.queued(), 0, "software output queue added latency");
+            }
+
+            {
+                let _lock = engine.lock().unwrap();
+                monitor.push(true, rate, 64, |_, _| -0.8);
+                let mut missed = [1.; 128];
+                output.play(&mut missed);
+                assert_eq!(missed, [0.; 128]);
+            }
+            assert_eq!(shared.underruns.load(Ordering::Relaxed), 1);
+            monitor.push(true, rate, 256, |_, _| 0.4);
+            let mut recovered = [0.; 512];
+            output.play(&mut recovered);
+            assert!(recovered.iter().all(|&s| s >= -0.04), "replayed stale input");
+            assert!(recovered[400..].iter().all(|&s| (s - 0.2).abs() < 1e-6));
+
+            session_feed.halt();
+            ctl.paused.store(true, Ordering::Relaxed);
+            output.play(&mut recovered);
+            assert_eq!(processed.load(Ordering::Relaxed), position as u64 + 256);
+        }
+    }
+
+    #[test]
+    fn asio_callback_keeps_plugin_delay_without_rendering_future_input() {
+        let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        let rate = 48_000;
+        const PERIOD: usize = 64;
+
+        struct Pulse(Arc<AtomicU64>);
+        impl os_engine::engine::MixerInput for Pulse {
+            fn render(&mut self, _: u32, tracks: &mut [Vec<f32>]) {
+                let at = self.0.fetch_add((tracks[1].len() / 2) as u64, Ordering::Relaxed);
+                if at == 0 {
+                    tracks[1][10] = 0.6;
+                    tracks[1][11] = 0.6;
+                    // This path traverses the actual plug-in. PDC must line up
+                    // the other route with it even though the input is live.
+                    tracks[2][10] = 0.2;
+                    tracks[2][11] = 0.2;
+                }
+            }
+        }
+
+        struct Delay {
+            buffer: [[f32; 2]; PERIOD * 3],
+            position: usize,
+        }
+        impl os_engine::instrument::HostedEffect for Delay {
+            fn reported_delay_fx(&self) -> u32 { self.buffer.len() as u32 }
+
+            fn process_fx(&mut self, _: u32, left: &mut [f32], right: &mut [f32]) {
+                for (left, right) in left.iter_mut().zip(right.iter_mut()) {
+                    let [l, r] = self.buffer[self.position];
+                    self.buffer[self.position] = [*left, *right];
+                    (*left, *right) = (l, r);
+                    self.position = (self.position + 1) % self.buffer.len();
+                }
+            }
+        }
+
+        let mut project = Project::default();
+        project.mixer = (0..3).map(os_model::MixerTrack::new).collect();
+        project.mixer[1].routes = vec![0];
+        project.mixer[2].routes = vec![0];
+        let mut engine = Engine::new(&project, &mut SampleLibrary::default(), rate, PlayMode::Song);
+        engine.clear_schedule();
+        engine.set_awake(true);
+        engine.set_playback_delay_compensation(true);
+        engine.set_device_callback_mix();
+        engine.set_effect(2, 0, Arc::new(Mutex::new(Delay { buffer: [[0.; 2]; PERIOD * 3], position: 0 })));
+        let input_frames = Arc::new(AtomicU64::new(0));
+        engine.set_mixer_input(Box::new(Pulse(input_frames.clone())));
+        let (mut output, _, shared) = renderer_at(engine, rate);
+        output.callback = Some(Arc::new(Mutex::new(output.inline.take())));
+        for i in 0..5 {
+            let mut out = [0.; PERIOD * 2];
+            output.play(&mut out);
+            assert_eq!(input_frames.load(Ordering::Relaxed), ((i + 1) * PERIOD) as u64);
+            for (f, sample) in out.iter().copied().enumerate() {
+                let expected = if i == 3 && (f == 10 || f == 11) { 0.8 } else { 0.0 };
+                assert!((sample - expected).abs() < 1e-6, "period {i} sample {f}: {sample}");
+            }
+        }
+        assert_eq!(shared.underruns.load(Ordering::Relaxed), 0);
+    }
+
+    #[test]
+    fn asio_monitor_latency_meets_the_device_period_with_underrun_recovery() {
+        let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        let monitor = crate::input_monitor::monitor();
+        struct EndMonitoring;
+        impl Drop for EndMonitoring {
+            fn drop(&mut self) { crate::input_monitor::monitor().stop(); }
+        }
+        let _end = EndMonitoring;
+        crate::input_monitor::reset_dropouts();
+        for rate in [44_100, 48_000, 96_000] {
+            for block in [16usize, 32, 64, 128, 192, 256, 512] {
+                for kind in [Kind::Live, Kind::Song, Kind::Arranger] {
+                    let [before, after] = [true, false].map(|safety| {
+                        monitor.start(1, &crate::capture::Input {
+                            device: "Synthetic ASIO".into(), asio: true, first: 0, stereo: true,
+                        });
+                        let mut project = Project::default();
+                        project.mixer = (0..127).map(os_model::MixerTrack::new).collect();
+                        project.mixer[1].routes = vec![2];
+                        project.mixer[2].routes = vec![0];
+                        let mut engine = Engine::new(&project, &mut SampleLibrary::default(), rate, PlayMode::Song);
+                        engine.clear_schedule();
+                        engine.set_awake(true);
+                        let (mut output, ctl, shared) = renderer_at(engine, rate);
+                        ctl.report.store(false, Ordering::Relaxed);
+                        if kind == Kind::Song { shared.state.store(PLAYING, Ordering::Release); }
+                        let mut feeder = output.inline.take().unwrap();
+                        feeder.asio_monitor_spare_periods = if safety { u8::MAX } else { 0 };
+                        feeder.live = kind == Kind::Live;
+                        feeder.queue.block.store(block, Ordering::Relaxed);
+                        let target = feeder.target_frames(block as u64);
+                        let input = DeviceInput {
+                            shared: shared.clone(), ctl, kind, owner: 1, prime_remaining: target as usize,
+                        };
+                        feeder.engine.lock().unwrap().set_mixer_input(Box::new(input));
+                        feeder.prime(block);
+                        let mut samples = vec![0.; 2 * block];
+                        let pulse = 64 * block + 7;
+                        let mut heard = None;
+                        for n in 0..100 {
+                            monitor.push(true, rate, block, |ch, f| {
+                                let sample = if n * block + f == pulse { 0.6 } else { 0.18 };
+                                if ch == 0 { sample } else { -sample }
+                            });
+                            output.play(&mut samples);
+                            if feeder.needs_refill() { feeder.fill(0); }
+                            if n >= 12 + target as usize / block {
+                                for (i, frame) in samples.chunks_exact(2).enumerate() {
+                                    assert!(frame[0] > 0.17 && (frame[0] + frame[1]).abs() < 1e-6,
+                                        "Monitor gap or wrong stereo signal at {rate}/{block}, period {n}");
+                                    if frame[0] > 0.4 { assert!(heard.replace(n * block + i).is_none()); }
+                                }
+                            }
+                        }
+                        assert_eq!(shared.underruns.load(Ordering::Relaxed), 0);
+                        assert_eq!(crate::input_monitor::visible_dropouts(), 0);
+                        let delay = heard.expect("ASIO input pulse reached the Mixer") - pulse;
+                        assert_eq!(delay as u64, target, "The hardware callback receives the queued signal");
+                        if !safety {
+                            // Miss several producer wakes on purpose. The next
+                            // fill must raise the monitor target one period.
+                            for _ in 0..(target as usize / block + 2) {
+                                monitor.push(true, rate, block, |_, _| 0.18);
+                                output.play(&mut samples);
+                            }
+                            assert!(shared.underruns.load(Ordering::Relaxed) > 0);
+                            feeder.fill(0);
+                            assert_eq!(feeder.asio_monitor_spare_periods, 1);
+                            let ceiling = monitor_target(block as u64, rate, u8::MAX);
+                            assert_eq!(feeder.target_frames(block as u64), (target + block as u64).min(ceiling));
+                        }
+                        crate::input_monitor::reset_dropouts();
+                        delay
+                    });
+                    assert!(after < before, "{rate}/{block}: {before} → {after}");
+                    if kind == Kind::Live {
+                        eprintln!("ASIO_MONITOR rate={rate} block={block} old_frames={before} new_frames={after}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "paced software-only ASIO simulation uses the real feeder thread"]
+    fn paced_asio_monitoring_on_the_default_mixer() {
+        let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        let monitor = crate::input_monitor::monitor();
+        struct EndMonitoring;
+        impl Drop for EndMonitoring {
+            fn drop(&mut self) { crate::input_monitor::monitor().stop(); }
+        }
+        let _end = EndMonitoring;
+        const RATE: u32 = 48_000;
+        const BLOCK: usize = 64;
+        let callbacks = 2400usize;
+        let period = Duration::from_secs_f64(BLOCK as f64 / f64::from(RATE));
+        set_feeder_priority(2);
+        #[cfg(windows)]
+        let _scheduling = FeederScheduling::enter(2);
+        for kind in [Kind::Live, Kind::Song] {
+            monitor.start(1, &crate::capture::Input {
+                device: "Synthetic ASIO".into(), asio: true, first: 0, stereo: true,
+            });
+            crate::input_monitor::reset_dropouts();
+            let mut project = Project::default();
+            project.mixer = (0..127).map(os_model::MixerTrack::new).collect();
+            project.mixer[1].routes = vec![2];
+            project.mixer[2].routes = vec![0];
+            let mut engine = Engine::new(&project, &mut SampleLibrary::default(), RATE, PlayMode::Song);
+            engine.clear_schedule();
+            engine.set_awake(true);
+            let (mut output, ctl, shared) = renderer(engine);
+            ctl.report.store(false, Ordering::Relaxed);
+            if kind == Kind::Song { shared.state.store(PLAYING, Ordering::Release); }
+            let mut feeder = output.inline.take().unwrap();
+            feeder.live = kind == Kind::Live;
+            feeder.queue.block.store(BLOCK, Ordering::Relaxed);
+            feeder.engine.lock().unwrap().set_mixer_input(Box::new(DeviceInput {
+                shared: shared.clone(), ctl, kind, owner: 1, prime_remaining: BLOCK,
+            }));
+            assert_eq!(feeder.target_frames(BLOCK as u64), BLOCK as u64);
+            feeder.prime(BLOCK);
+            let mut feed = FeedThread::spawn(feeder);
+            output.wake = feed.thread();
+            let mut samples = [0.; BLOCK * 2];
+            let mut late = 0;
+            let mut gaps = 0;
+            let mut delays = Vec::new();
+            for n in 0..callbacks {
+                let start = Instant::now();
+                monitor.push(true, RATE, BLOCK, |ch, f| {
+                    let v = if n % 32 == 16 && f == 17 { 0.6 } else { 0.18 };
+                    if ch == 0 { v } else { -v }
+                });
+                output.play(&mut samples);
+                if n >= 8 {
+                    if samples.chunks_exact(2).any(|s| s[0] < 0.17) { gaps += 1; }
+                    if let Some(i) = samples.chunks_exact(2).position(|s| s[0] > 0.4) {
+                        delays.push((n % 32) as isize * BLOCK as isize + i as isize - (16 * BLOCK + 17) as isize);
+                    }
+                }
+                std::thread::sleep(period.saturating_sub(start.elapsed()));
+                late += usize::from(start.elapsed() > period + period / 2);
+            }
+            feed.halt();
+            let underruns = shared.underruns.load(Ordering::Relaxed);
+            let dropouts = crate::input_monitor::visible_dropouts();
+            eprintln!("PACED_ASIO live={} callbacks={callbacks} underruns={underruns} gaps={gaps} monitor_dropouts={dropouts} late_callbacks={late} delays={delays:?}", kind == Kind::Live);
+            let budget = 1 + callbacks.div_ceil(100);
+            assert!(underruns as usize <= budget && dropouts as usize <= budget && gaps <= budget * 4);
+            assert!(delays.len() + budget >= callbacks / 32, "most input pulses reached the output");
+            if underruns == 0 && dropouts == 0 {
+                assert!(delays.iter().all(|&delay| delay == BLOCK as isize));
+            } else {
+                // A late feeder can supply part of a callback. The next
+                // complete input impulse can land between period boundaries.
+                let ceiling = monitor_target(BLOCK as u64, RATE, u8::MAX) as isize;
+                assert!(delays.iter().all(|&delay| (0..=ceiling).contains(&delay)));
+            }
+        }
+    }
+
+    #[test]
+    fn monitoring_small_callbacks_remains_continuous() {
+        let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        let m = crate::input_monitor::monitor();
+        for rate in [44100, 48000, 96000] {
+            for (ppq, tempo) in [(96, 140.), (24, 90.)] {
+                for block in [64, 128, 192, 256, 384, 512, 1024, 2048] {
+                    m.start(1, &crate::capture::Input { device: "Synthetic".into(), asio: true, first: 0, stereo: true });
+                    let mut p = Project::default();
+                    p.ppq = ppq; p.tempo = Some(tempo);
+                    p.mixer = (0..2).map(os_model::MixerTrack::new).collect();
+                    let mut e = Engine::new(&p, &mut SampleLibrary::default(), rate, PlayMode::Song);
+                    e.clear_schedule(); e.set_awake(true);
+                    let (mut r, ctl, shared) = renderer(e);
+                    ctl.report.store(false, Ordering::Relaxed);
+                    r.inline.as_mut().unwrap().rate = rate;
+                    r.inline.as_ref().unwrap().engine.lock().unwrap().set_mixer_input(Box::new(DeviceInput { shared, ctl, kind: Kind::Live, prime_remaining: 0, owner: 1 }));
+                    let mut output = vec![0.; block * 2];
+                    let mut last: Option<f32> = None;
+                    let mut error = 0f32;
+                    for n in 0..600 {
+                        m.push(true, rate, block, |ch, f| {
+                            let v = 0.1 + (n * block + f) as f32 * 0.0000001;
+                            if ch == 0 { v } else { -v }
+                        });
+                        r.play(&mut output);
+                        if n > 100 {
+                            for f in output.chunks_exact(2) {
+                                if let Some(old) = last { error = error.max((f[0] - old - 0.0000001f32).abs()); }
+                                error = error.max((f[0] + f[1]).abs());
+                                if f[0] < 0.099 { error = 1.; }
+                                last = Some(f[0]);
+                            }
+                        }
+                    }
+                    m.stop();
+                    assert!(error < 0.00000003, "{rate} Hz, {ppq} PPQ, {block} frames: continuity error {error}");
+                }
+            }
+        }
+    }
+>>>>>>> ml-new
+
+<<<<<<< HEAD
+||||||| 1e1823b5
+    #[test]
+    fn monitoring_tiny_callbacks_survives_worker_batches() {
+        let _lock=crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e|e.into_inner());
+        let m=crate::input_monitor::monitor();
+        for rate in [44100,48000,96000] { for (ppq,tempo) in [(96,140.),(24,90.)] {for block in [16,32] { for batch in [0,1,2,4] {
+            m.start(1,&crate::capture::Input{device:"Synthetic".into(),asio:true,first:0,stereo:true});
+            let mut p=Project::default();p.ppq=ppq;p.tempo=Some(tempo);p.mixer=(0..2).map(os_model::MixerTrack::new).collect();
+            let mut e=Engine::new(&p,&mut SampleLibrary::default(),rate,PlayMode::Song);e.clear_schedule();e.set_awake(true);
+            let (mut r,ctl,shared)=renderer(e);ctl.report.store(false,Ordering::Relaxed);r.inline.as_mut().unwrap().rate=rate;
+            r.inline.as_ref().unwrap().engine.lock().unwrap().set_mixer_input(Box::new(DeviceInput{shared:shared.clone(),ctl,kind:Kind::Live,owner:1}));
+            let mut feeder=if batch>0 {r.inline.take()} else {None};
+            if let Some(f)=&mut feeder {f.fill(PREFILL_FRAMES);}
+            let mut out=vec![0.;block*2];let mut last=None::<f32>;let mut error=0f32;let mut silent=0;let mut frames=0;
+            let count=4*rate as usize/block;
+            for n in 0..count {
+                m.push(true,rate,block,|ch,f| {let x=0.2+((n*block+f) as f32)*0.0000001;if ch==0{x}else{-x}});
+                r.play(&mut out);
+                if let Some(f)=&mut feeder {if (n+1)%batch==0 {f.fill(0);}}
+                if n>rate as usize/block {for f in out.chunks_exact(2){if let Some(v)=last{error=error.max((f[0]-v-0.0000001).abs());}if f[0].abs()<0.01{silent+=1;}last=Some(f[0]);frames+=1;}}
+            }
+            m.stop();
+            assert_eq!(silent, 0, "{rate}Hz {ppq}PPQ {block}frames batch{batch}: {silent}/{frames} gaps");
+            assert!(error < 0.00000003, "{rate}Hz {ppq}PPQ {block}frames batch{batch}: error {error}");
+            assert_eq!(shared.underruns.load(Ordering::Relaxed), 0);
+        }}}}
+    }
+=======
+    #[test]
+    fn monitoring_tiny_callbacks_survives_worker_batches() {
+        let _lock=crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e|e.into_inner());
+        let m=crate::input_monitor::monitor();
+        for rate in [44100,48000,96000] { for (ppq,tempo) in [(96,140.),(24,90.)] {for block in [16,32] { for batch in [0,1,2,4] {
+            m.start(1,&crate::capture::Input{device:"Synthetic".into(),asio:true,first:0,stereo:true});
+            let mut p=Project::default();p.ppq=ppq;p.tempo=Some(tempo);p.mixer=(0..2).map(os_model::MixerTrack::new).collect();
+            let mut e=Engine::new(&p,&mut SampleLibrary::default(),rate,PlayMode::Song);e.clear_schedule();e.set_awake(true);
+            let (mut r,ctl,shared)=renderer(e);ctl.report.store(false,Ordering::Relaxed);r.inline.as_mut().unwrap().rate=rate;
+            r.inline.as_ref().unwrap().engine.lock().unwrap().set_mixer_input(Box::new(DeviceInput{shared:shared.clone(),ctl,kind:Kind::Live,prime_remaining: 0, owner: 1}));
+            let mut feeder=if batch>0 {r.inline.take()} else {None};
+            if let Some(f)=&mut feeder {f.fill(PREFILL_FRAMES);}
+            let mut out=vec![0.;block*2];let mut last=None::<f32>;let mut error=0f32;let mut silent=0;let mut frames=0;
+            let count=4*rate as usize/block;
+            for n in 0..count {
+                m.push(true,rate,block,|ch,f| {let x=0.2+((n*block+f) as f32)*0.0000001;if ch==0{x}else{-x}});
+                r.play(&mut out);
+                if let Some(f)=&mut feeder {if (n+1)%batch==0 {f.fill(0);}}
+                if n>rate as usize/block {for f in out.chunks_exact(2){if let Some(v)=last{error=error.max((f[0]-v-0.0000001).abs());}if f[0].abs()<0.01{silent+=1;}last=Some(f[0]);frames+=1;}}
+            }
+            m.stop();
+            assert_eq!(silent, 0, "{rate}Hz {ppq}PPQ {block}frames batch{batch}: {silent}/{frames} gaps");
+            assert!(error < 0.00000003, "{rate}Hz {ppq}PPQ {block}frames batch{batch}: error {error}");
+            assert_eq!(shared.underruns.load(Ordering::Relaxed), 0);
+        }}}}
+    }
+>>>>>>> ml-new
 
     #[test]
     fn dropout_diagnostics_separate_causes_and_callback_spacing() {
@@ -3971,6 +6530,34 @@ mod tests {
         assert!(!path.exists(), "cancelled render must not write an output file");
         assert_eq!(Arc::strong_count(&fx), 1, "the audio thread let go of the effect");
         let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn audio_pass_captures_insert_output_even_with_master_down() {
+        let (_, mut project) = looping_engine();
+        if !project.mixer.iter().any(|track| track.index == 1) {
+            project.mixer.push(os_model::MixerTrack::new(1));
+        }
+        project.channels[0].mixer_track = 1;
+        project.mixer[0].volume = Some(0.);
+        let transport = Transport::new(None);
+        let path = std::env::temp_dir().join(format!("mixer-capture-{}.wav", std::process::id()));
+        let mut job = crate::export::Job::wav(&path);
+        job.primary_track = Some(crate::export::PrimaryTrack { index: 1, trim_before: 0, master_input: false, allow_silence: false });
+        job.capture_tracks = Some(vec![1]);
+        job.options.tail = crate::export::Tail::Cut;
+        transport.export(&project, PlayMode::Pattern(1), 48_000, job);
+        let start = Instant::now();
+        loop {
+            match transport.export_status() {
+                Export::Done(result) => { result.expect("isolate the insert before the master"); break; }
+                _ if start.elapsed() > Duration::from_secs(30) => panic!("Mixer capture did not finish"),
+                _ => std::thread::sleep(Duration::from_millis(5)),
+            }
+        }
+        let audio = os_engine::sample::load(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert!(audio.left.iter().any(|sample| sample.abs() > 0.01));
     }
 
     /// An export renders one pass of the pattern (not a loop) on the audio thread, with progress, into a WAV file.
@@ -4239,13 +6826,17 @@ mod tests {
     #[test]
     fn track_peaks_wait_to_be_heard() {
         let mut t = TrackPeaks::default();
-        t.ticks.push_back((0, vec![[0.5, 0.25]]));
-        t.ticks.push_back((1000, vec![[0.75, 0.0], [0.1, 0.1]]));
+        let frame = |peaks, console_activity| MixerFeedback { peaks, console_activity, ..Default::default() };
+        t.ticks.push_back((0, vec![frame([0.5, 0.25], 0.0)]));
+        t.ticks.push_back((1000, vec![frame([0.75, 0.0], 0.02), frame([0.1, 0.1], 0.04)]));
         assert_eq!(t.take(Some(500)), vec![[0.5, 0.25]], "only the tick heard");
-        assert_eq!(t.take(Some(900)), vec![[0.0, 0.0]], "nothing new heard");
-        assert_eq!(t.take(Some(1000)), vec![[0.75, 0.0], [0.1, 0.1]]);
-        t.ticks.push_back((2000, vec![[0.3, 0.3]]));
-        merge(&mut t.now, &[[0.0, 0.9]]);
+        let mut feedback = Vec::new();
+        t.take_into(Some(900), &mut feedback);
+        assert_eq!(feedback, [MixerFeedback::default()], "nothing new heard, including console activity");
+        t.take_into(Some(1000), &mut feedback);
+        assert_eq!(feedback, [frame([0.75, 0.0], 0.02), frame([0.1, 0.1], 0.04)]);
+        t.ticks.push_back((2000, vec![frame([0.3, 0.3], 0.0)]));
+        t.now[0] = frame([0.0, 0.9], 0.0);
         assert_eq!(t.take(None), vec![[0.3, 0.9], [0.0, 0.0]], "stopped: everything, live notes' too");
         assert_eq!(t.spare.len(), 3, "their vectors are used again");
     }
@@ -4253,9 +6844,9 @@ mod tests {
     #[test]
     fn vu_envelopes_wait_for_playback_and_use_latest_level() {
         let mut t = TrackPeaks::default();
-        t.ticks.push_back((0, vec![[0.5, 0.5]]));
+        t.ticks.push_back((0, vec![MixerFeedback { peaks: [0.5, 0.5], ..Default::default() }]));
         t.vu_ticks.push_back(vec![[0.2, 0.1]]);
-        t.ticks.push_back((1000, vec![[0.1, 0.1]]));
+        t.ticks.push_back((1000, vec![MixerFeedback { peaks: [0.1, 0.1], ..Default::default() }]));
         t.vu_ticks.push_back(vec![[0.05, 0.025]]);
         t.take(Some(500));
         assert_eq!(t.vu, vec![[0.2, 0.1]]);
@@ -4557,6 +7148,64 @@ mod tests {
         assert_eq!(t.tap(&mut b), n2, "no more samples after stop");
     }
 
+    #[test]
+    fn stop_and_restart_releases_held_notes_before_the_same_key_returns() {
+        #[derive(Default)]
+        struct Notes {
+            active: usize,
+            starts: usize,
+            releases: usize,
+            most_held: usize,
+        }
+        impl os_engine::Instrument for Notes {
+            fn note_on(&mut self, _: u32, _: u8, _: f32) {
+                self.active += 1;
+                self.starts += 1;
+                self.most_held = self.most_held.max(self.active);
+            }
+            fn note_off(&mut self, _: u32, _: u8) {
+                self.active = self.active.saturating_sub(1);
+                self.releases += 1;
+            }
+            fn process(&mut self, _: u32, left: &mut [f32], right: &mut [f32]) {
+                let level = self.active as f32 * 0.1;
+                left.fill(level);
+                right.fill(level);
+            }
+            fn active(&self) -> bool { self.active != 0 }
+        }
+
+        let (tx, rx) = mpsc::channel();
+        let mut transport = Transport { tx, latest: Default::default(), instruments: Default::default(),
+            shared: Default::default(), thread: None };
+        let (shared, latest, inst) = (transport.shared.clone(), transport.latest.clone(), transport.instruments.clone());
+        transport.thread = Some(std::thread::spawn(move || {
+            crate::device::SIMULATED_OUTPUT.set(true);
+            audio_thread(rx, shared, latest, inst, SampleLibrary::default());
+        }));
+
+        let mut p = crate::app::test_project();
+        let channel = p.channels[0].index;
+        p.channels[0].kind = os_model::ChannelKind::Plugin;
+        p.patterns = vec![os_model::Pattern {
+            number: 1, notes: vec![os_model::Note { length: 1536, key: 60, ..os_model::Note::step(channel, 0) }],
+            ..Default::default()
+        }];
+        let notes = Arc::new(Mutex::new(Notes::default()));
+        transport.set_instruments(vec![(0, notes.clone())]);
+        transport.play(&p, PlayMode::Pattern(1), 0.);
+        wait_for(|| notes.lock().unwrap().starts >= 1);
+        assert_eq!(notes.lock().unwrap().active, 1);
+        transport.stop();
+        transport.play(&p, PlayMode::Pattern(1), 0.);
+        wait_for(|| notes.lock().unwrap().starts >= 2);
+        let state = notes.lock().unwrap();
+        assert_eq!(state.starts, 2);
+        assert_eq!(state.releases, 1);
+        assert_eq!(state.active, 1);
+        assert_eq!(state.most_held, 1);
+    }
+
     /// A hosted instrument that rings until reset: Stop must silence it, and nothing may resume on the next Play.
     #[test]
     #[ignore]
@@ -4741,3 +7390,7 @@ pub struct Drops {
     pub device: u64,
     pub heard: u64,
 }
+
+#[cfg(all(test, windows))]
+#[path = "monitor_asio_test.rs"]
+mod monitor_asio_test;

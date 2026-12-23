@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=ML Drum Mix	id=clap:studio.michael-lane.ml-drum-mix	format=clap	body=params
+Drum mode = 0
+Bass = 125
+Treble = 113
+Gate character = 2
+Gate threshold = 88
+Reverb = 30

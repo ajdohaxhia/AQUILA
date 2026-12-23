@@ -9,6 +9,7 @@ export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$HOME/.cache/lemon-public-builds/ma
 python3 "$ROOT/packaging/workflow/storage.py" --prepare-build "$CARGO_TARGET_DIR"
 unset CARGO_BUILD_TARGET
 xcode-select -p >/dev/null
+python3 "$ROOT/packaging/mac/distribution_signing.py"
 cd "$ROOT"
 # A stable, locked, pipeline-owned worktree preserves Cargo build-script paths.
 BUILD_SOURCE="$(python3 "$ROOT/packaging/workflow/mac-worktree.py" "$ROOT" "${LEMON_MAC_ARCH:-$(uname -m)}")"
@@ -21,14 +22,34 @@ case "${LEMON_MAC_ARCH:-$(uname -m)}" in
  *) echo 'Unsupported Mac architecture'; exit 1 ;;
 esac
 export MACOSX_DEPLOYMENT_TARGET=12.0
+<<<<<<< HEAD
 cargo build --locked --release -p lemonstudio --target "$LEMON_APP_TARGET"
+||||||| 1e1823b5
+cargo build --locked --release -p os-app --target "$LEMON_APP_TARGET"
+=======
+mode="${1:-full}"
+case "$mode" in full|compile|bundle) ;; *) exit 2 ;; esac
+if [[ "$mode" != bundle ]]; then
+    cargo build --locked --release -p os-app --bin ml-studio --target "$LEMON_APP_TARGET"
+fi
+>>>>>>> ml-new
 # Guard the macOS 12 deployment target against direct imports of newer tap APIs.
-APP_IMPORTS="$(nm -u "$CARGO_TARGET_DIR/$LEMON_APP_TARGET/release/lemonstudio")"
+APP_IMPORTS="$(nm -u "$CARGO_TARGET_DIR/$LEMON_APP_TARGET/release/ml-studio")"
 if grep -E '(^|[[:space:]])_AudioHardware(Create|Destroy)ProcessTap$' <<< "$APP_IMPORTS"; then
     echo 'Core Audio process taps must be resolved at runtime for macOS 12 compatibility.' >&2
     exit 1
 fi
+<<<<<<< HEAD
 cargo run --locked --release -p bundle-app
 APP="$CARGO_TARGET_DIR/bundled/AQUILA.app"
+||||||| 1e1823b5
+cargo run --locked --release -p bundle-app
+APP="$CARGO_TARGET_DIR/bundled/ML Studio.app"
+=======
+[[ "$mode" != compile ]] || exit 0
+cargo run --locked --release -p bundle-app -- --prebuilt
+APP="$CARGO_TARGET_DIR/bundled/ML Studio.app"
+>>>>>>> ml-new
 codesign --verify --deep --strict "$APP"
+[[ "$mode" != bundle ]] || exit 0
 python3 "$ROOT/packaging/mac/package-release.py" "$APP"

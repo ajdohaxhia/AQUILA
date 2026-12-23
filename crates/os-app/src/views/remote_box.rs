@@ -15,7 +15,7 @@ use crate::app::{Action, State, Ui};
 use crate::remote::{LinkBox, RAct};
 
 /// The box's size (spec §2).
-pub const SIZE: (f32, f32) = (270.0, 373.0);
+pub const SIZE: (f32, f32) = (270.0, 401.0);
 /// The Internal controller group's height, shown while the project has automation clips (spec:
 /// ui/automation-targets.md §4).
 pub const INTERNAL_H: f32 = 52.0;
@@ -32,8 +32,15 @@ fn hit(ui: &mut Ui, r: Rect, a: RAct, hint: &'static str) -> bool {
 pub fn paint(ui: &mut Ui, s: &State, b: &LinkBox) {
     let t = ui.t;
     let lemon = super::lemon(ui);
+<<<<<<< HEAD
     let extra = if internal_shown(s, b) { INTERNAL_H } else { 0.0 };
     let r = Rect::new(b.at.0, b.at.1, SIZE.0, SIZE.1 + extra);
+||||||| 1e1823b5
+    let r = Rect::new(b.at.0, b.at.1, SIZE.0, SIZE.1);
+=======
+    let show_source = b.can_choose_source && crate::workspace_visibility::shown("visible_automation_source_picker");
+    let r = Rect::new(b.at.0, b.at.1, SIZE.0, if show_source { SIZE.1 } else { SIZE.1 - 28.0 });
+>>>>>>> ml-new
     let rad = if lemon { lk::r_panel(t) } else { 0.0 };
     hit(ui, r, RAct::Body, "");
     ui.c.fill_rrect(r.outset(4.0), rad + 4.0, Color::rgb(0).with_alpha(60));
@@ -124,6 +131,13 @@ pub fn paint(ui: &mut Ui, s: &State, b: &LinkBox) {
         combo(ui, cb, &crate::auto_targets::internal_name(s, b.internal), hov);
     }
     check(ui, r.x + 20.0, r.y + 326.0 + extra, b.conflicts, RAct::Conflicts, "Remove conflicts", "Auto-remove other conflicting assignments");
+    if show_source {
+        let source = Rect::new(r.x + 10.0, r.y + 341.0, r.w - 20.0, 22.0);
+        let name = b.source.and_then(|id| s.project.channel(id))
+            .and_then(|channel| channel.name.as_deref()).unwrap_or("None");
+        let hovered = hit(ui, source, RAct::Source, "Select an existing automation clip");
+        combo(ui, source, &format!("Automation source: {name}"), hovered);
+    }
     let reset = Rect::new(r.x + 10.0, r.bottom() - 32.0, 80.0, 24.0);
     let accept = Rect::new(r.right() - 90.0, r.bottom() - 32.0, 80.0, 24.0);
     for (bt, a, label, hint) in [(reset, RAct::Reset, "Reset", "Reset all settings"), (accept, RAct::Accept, "Accept", "Make the link")] {

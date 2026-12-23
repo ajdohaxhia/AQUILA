@@ -46,7 +46,7 @@ pub(super) struct Job {
     pub voiced: bool,
     pub audio: Vec<(Vec<f32>, Vec<f32>)>,
     pub ports: usize,
-    pub extra_active: u16,
+    pub extra_active: u64,
     pub active: bool,
     pub delay: u32,
     pub rendered: bool,
@@ -71,7 +71,7 @@ impl Job {
         inst.process(self.rate, left, right);
         self.delay = inst.reported_delay();
         self.active = inst.active();
-        self.ports = 1 + inst.extra_outputs().min(15);
+        self.ports = 1 + inst.extra_outputs().min(crate::instrument::MAX_INSTRUMENT_AUX_OUTPUTS);
         self.audio.resize_with(self.audio.len().max(self.ports), Default::default);
         self.extra_active = 0;
         for port in 1..self.ports {

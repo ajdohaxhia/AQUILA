@@ -71,6 +71,16 @@ impl EqEditor {
     }
 }
 
+const EDITOR_SIZE_FILE: &str = "ml-eq-editor-size.json";
+
+pub(crate) fn saved_editor_size() -> (u32, u32) {
+    let default = (view::W, view::H);
+    os_paths::user_file(EDITOR_SIZE_FILE)
+        .and_then(|path| std::fs::read(path).ok())
+        .and_then(|data| serde_json::from_slice(&data).ok())
+        .map_or(default, |size| view::resized(default, size))
+}
+
 impl Editor for EqEditor {
     fn spawn(&self, parent: ParentWindowHandle, context: Arc<dyn GuiContext>) -> Box<dyn Any + Send> {
         let scale = f32::from_bits(self.scale.load(Ordering::Relaxed));
@@ -141,6 +151,7 @@ pub fn note_hz(semitone: i32, octave: i32) -> f64 {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Cmd {
     None,
+    SaveEditorSize,
     ResetBand(usize),
     DeleteBand(usize),
     Dynamic(usize),
@@ -174,6 +185,7 @@ pub enum Cmd {
 pub enum MenuReq {
     Graph,
     Token(usize),
+    FilterTypes(usize),
     Param(String),
     Options,
     Lin,
@@ -184,6 +196,17 @@ pub enum MenuReq {
 
 fn radio(m: &mut MenuDef<Cmd>, label: &str, on: bool, c: Cmd) {
     m.add(MenuItem::item(label).mark(Mark::Radio(on)), c);
+}
+
+fn filter_types(band: usize, selected: i32) -> MenuDef<Cmd> {
+    let mut menu = MenuDef::new(MenuStyle::Context);
+    for (i, label) in TYPE_NAMES.iter().enumerate() {
+        let kind = i as i32;
+        menu.add(MenuItem::item(label)
+            .mark(Mark::Radio(kind == selected))
+            .curve(crate::view::shape_points(kind)), Cmd::SetType(band, kind));
+    }
+    menu
 }
 
 fn toggle(b: &mut [u8], f: u8) {
@@ -266,6 +289,10 @@ pub enum Btn {
     Middle,
 }
 
+fn focus_id(index: usize, field: usize) -> String {
+    params::dynamic_id(eq::dynamic::FOCUS_FIRST + index * 4 + field)
+}
+
 #[derive(Clone, Debug)]
 enum Drag {
     /// A parameter along `px` pixels for its whole (normalised) range, up = more.
@@ -276,6 +303,7 @@ enum Drag {
     /// Hold-to-listen in the detailed controls temporarily overrides the headphone selection.
     Solo { restore: Option<usize> },
     Group { orig:Vec<(usize,Band)>,dx:f32,dy:f32,axis:u8,width:bool },
+    Focus { index: usize, freq: f32, db: f32 },
     Marquee{x0:f32,y0:f32,x:f32,y:f32,create:bool},
 }
 
@@ -330,20 +358,31 @@ impl Logic {
     }
 
     fn read_visibility(&mut self) {
-        self.view.hide_band_card = !crate::visibility::band_card();
-        self.view.hide_band_overview = !crate::visibility::band_overview();
+        let [card, overview, hints, deharsh] = crate::visibility::editor();
+        self.view.hide_band_card = !card;
+        self.view.hide_band_overview = !overview;
+        self.view.hide_creation_hints = !hints;
+        self.view.hide_deharsh = !deharsh;
+        self.view.harsh_open &= deharsh;
     }
 
     pub fn dragging(&self) -> bool {
         self.drag.is_some()
     }
 
-    pub fn dynamic_values(&self)->eq::dynamic::Config {let mut c=eq::dynamic::Config::default();for i in 0..47{c.set(i,self.vals.plain(&params::dynamic_id(i)));}c}
+    pub fn dynamic_values(&self)->eq::dynamic::Config {let mut c=eq::dynamic::Config::default();for i in 0..eq::dynamic::CONTROL_COUNT{c.set(i,self.vals.plain(&params::dynamic_id(i)));}c}
     pub fn shown_extra(&self)->Vec<u8>{let mut b=self.params.extra_copy();self.dynamic_values().save(&mut b,false);b}
-    fn dynamic_meter(&mut self){for (v,m) in self.view.reduction.iter_mut().zip(&self.shared.dynamics){*v=f32::from_bits(m.load(Ordering::Relaxed));}self.view.spectral.resize(256,0.);for(v,m)in self.view.spectral.iter_mut().zip(&self.shared.spectral){*v=f32::from_bits(m.load(Ordering::Relaxed));}for i in 0..7{self.view.trigger[i]=f32::from_bits(self.shared.trigger[i].load(Ordering::Relaxed));self.view.threshold[i]=f32::from_bits(self.shared.threshold[i].load(Ordering::Relaxed));}}
+    fn dynamic_meter(&mut self){for (v,m) in self.view.reduction.iter_mut().zip(&self.shared.dynamics){*v=f32::from_bits(m.load(Ordering::Relaxed));}self.view.spectral.resize(256,0.);for(v,m)in self.view.spectral.iter_mut().zip(&self.shared.spectral){*v=f32::from_bits(m.load(Ordering::Relaxed));}
+        if self.view.harsh_open {
+            self.view.harsh_curve.resize(256, 0.);
+            for (value, meter) in self.view.harsh_curve.iter_mut().zip(&self.shared.harsh_curve) {
+                *value = f32::from_bits(meter.load(Ordering::Relaxed));
+            }
+        }
+        for i in 0..7{self.view.trigger[i]=f32::from_bits(self.shared.trigger[i].load(Ordering::Relaxed));self.view.threshold[i]=f32::from_bits(self.shared.threshold[i].load(Ordering::Relaxed));}}
     fn snapshot(&self)->Snapshot{Snapshot{settings:self.shown(),config:self.dynamic_values(),extra:self.params.extra_copy(),created:self.view.created,selection:self.view.selection,selected:self.view.selected}}
     fn remember(&mut self,before:Snapshot){let after=self.snapshot();if before.settings!=after.settings||before.config!=after.config||before.extra!=after.extra||before.created!=after.created{self.undo.push(before);if self.undo.len()>100{self.undo.remove(0);}self.redo.clear();}}
-    fn undo_redo(&mut self,redo:bool){self.audition(None);let state=if redo{self.redo.pop()}else{self.undo.pop()};if let Some(state)=state{let current=self.snapshot();for k in 0..7{self.set_band(k,state.settings.bands[k]);}self.vals.edit_plain(MAIN_ID,state.settings.main_db as f32);for i in 0..47{self.vals.edit_plain(&params::dynamic_id(i),state.config.value(i));}self.raw().set_extra(state.extra);self.view.created=state.created;self.view.selection=state.selection;self.view.selected=state.selected;self.view.show_dynamics=state.selection!=0;self.view.harsh_open=false;if redo{self.undo.push(current);}else{self.redo.push(current);}}}
+    fn undo_redo(&mut self,redo:bool){self.audition(None);let state=if redo{self.redo.pop()}else{self.undo.pop()};if let Some(state)=state{let current=self.snapshot();for k in 0..7{self.set_band(k,state.settings.bands[k]);}self.vals.edit_plain(MAIN_ID,state.settings.main_db as f32);for i in 0..eq::dynamic::CONTROL_COUNT{self.vals.edit_plain(&params::dynamic_id(i),state.config.value(i));}self.raw().set_extra(state.extra);self.view.created=state.created;self.view.selection=state.selection;self.view.selected=state.selected;self.view.show_dynamics=state.selection!=0;if redo{self.undo.push(current);}else{self.redo.push(current);}}}
     fn linked_ids(&self,id:&str)->Vec<String>{
         for k in 0..7 {
             let field=if id==freq_id(k){Some(0)}else if id==level_id(k){Some(1)}else if id==width_id(k){Some(2)}else{None};
@@ -352,13 +391,48 @@ impl Logic {
         if let Some(i)=id.strip_prefix("dynamic").and_then(|v|v.parse::<usize>().ok()).filter(|i|*i<28){let k=i/4;if self.view.selection&(1<<k)!=0{return(0..7).filter(|j|self.view.selection&(1<<j)!=0).map(|j|params::dynamic_id(j*4+i%4)).collect();}}
         vec![id.to_string()]
     }
-    fn delete_bands(&mut self,mask:u8){if self.view.audition.is_some_and(|k|mask&(1<<k)!=0){self.audition(None);}for k in 0..7{if mask&(1<<k)!=0{self.vals.edit_plain(&type_id(k),0.);self.vals.edit_plain(&params::dynamic_id(k*4),0.);self.vals.edit_plain(&params::dynamic_id(40+k),0.);self.previous_range[k]=0.;}}self.view.selection&=!mask;self.view.created&=!mask;self.view.show_dynamics=self.view.selection!=0;self.view.harsh_open=false;if self.view.selection!=0{self.view.selected=self.view.selection.trailing_zeros()as usize;}}
-    fn toggle_dynamics(&mut self,k:usize){let range=self.dynamic_values().bands[k][0];if range.abs()>0.001{self.previous_range[k]=range;self.vals.edit_plain(&params::dynamic_id(k*4),0.);}else{let saved=self.previous_range[k];self.vals.edit_plain(&params::dynamic_id(k*4),if saved.abs()>0.001{saved}else{-6.});if saved.abs()<=0.001{self.vals.edit_plain(&params::dynamic_id(30+k),1.);}}}
-    fn toggle_spectral(&mut self,k:usize){let cfg=self.dynamic_values();let active=cfg.bands[k][0].abs()>0.001&&cfg.spectral&(1<<k)!=0;self.vals.edit_plain(&params::dynamic_id(40+k),if active{0.}else{1.});if !active&&cfg.bands[k][0].abs()<=0.001{self.toggle_dynamics(k);}}
+    fn delete_bands(&mut self,mask:u8){if self.view.audition.is_some_and(|k|mask&(1<<k)!=0){self.audition(None);}for k in 0..7{if mask&(1<<k)!=0{self.vals.edit_plain(&type_id(k),0.);self.vals.edit_plain(&params::dynamic_id(k*4),0.);self.vals.edit_plain(&params::dynamic_id(40+k),0.);self.previous_range[k]=0.;}}self.view.selection&=!mask;self.view.created&=!mask;self.view.show_dynamics=self.view.selection!=0;if self.view.selection!=0{self.view.selected=self.view.selection.trailing_zeros()as usize;}}
+    fn initial_dynamic_range(&self, k: usize) -> f32 {
+        let band = self.shown().bands[k];
+        let layout = self.layout();
+        // Keep first use close to the node on both wide and tightly zoomed graphs.
+        let nearby = 22. * layout.scale * (2. * layout.range) / layout.plot.h;
+        let magnitude = nearby.clamp(0.1, 1.5);
+        if has_level(band.kind) && band.db > 0. { magnitude } else { -magnitude }
+    }
+
+    fn enable_dynamics(&mut self, k: usize, initial_range: f32) {
+        let saved = self.previous_range[k];
+        if saved.abs() > 0.001 {
+            self.vals.edit_plain(&params::dynamic_id(k * 4), saved);
+        } else {
+            self.vals.edit_plain(&params::dynamic_id(k * 4), initial_range);
+            self.vals.edit_plain(&params::dynamic_id(30 + k), 1.);
+        }
+    }
+
+    fn toggle_dynamics(&mut self, k: usize) {
+        let range = self.dynamic_values().bands[k][0];
+        if range.abs() > 0.001 {
+            self.previous_range[k] = range;
+            self.vals.edit_plain(&params::dynamic_id(k * 4), 0.);
+        } else {
+            self.enable_dynamics(k, self.initial_dynamic_range(k));
+        }
+    }
+
+    fn toggle_spectral(&mut self, k: usize) {
+        let cfg = self.dynamic_values();
+        let active = cfg.bands[k][0].abs() > 0.001 && cfg.spectral & (1 << k) != 0;
+        self.vals.edit_plain(&params::dynamic_id(40 + k), if active { 0. } else { 1. });
+        if !active && cfg.bands[k][0].abs() <= 0.001 {
+            self.enable_dynamics(k, -6.);
+        }
+    }
     pub fn layout(&self)->view::Layout{view::Layout::of(&self.view)}
     fn visible(&self,k:usize)->bool{let c=self.dynamic_values();view::modern_visible(&self.shown(),&self.view,k)||(self.shown().bands[k].kind!=0&&(c.bands[k][0]!=0.||c.spectral&(1<<k)!=0))}
-    fn select(&mut self,k:usize){if self.view.audition.is_some_and(|old|old!=k){self.audition(None);}self.view.selected=k;self.view.selection=1<<k;self.view.show_dynamics=true;self.view.harsh_open=false;}
-    fn create_band(&mut self,x:f32,y:f32)->Option<usize>{let s=self.shown();let c=self.dynamic_values();let k=(0..BANDS).find(|&k|s.bands[k].kind==0||(view::modern_available(&s,k)&&self.view.created&(1<<k)==0&&c.bands[k][0]==0.&&c.spectral&(1<<k)==0))?;for i in k*4..k*4+4{self.reset_param(&params::dynamic_id(i));}self.reset_param(&params::dynamic_id(30+k));self.reset_param(&params::dynamic_id(40+k));self.raw().edit_extra(|b|{let mut routes=eq::routed::routes(b,false);routes[k]=0;eq::routed::save_routes(b,routes,false);});let l=self.layout();let n=l.n(x);let db=l.db(y).clamp(-18.,18.);let kind=if n<0.04{eq::HIGH_PASS}else if n>0.96{eq::LOW_PASS}else{eq::PEAKING};self.vals.edit_plain(&type_id(k),kind as f32);self.vals.edit_plain(&freq_id(k),n as f32);self.vals.edit_plain(&level_id(k),if has_level(kind){db as f32}else{0.});self.vals.edit_plain(&width_id(k),0.7);self.vals.edit_plain(&order_id(k),0.);self.raw().edit_extra(|b|{let mask=params::mask(b)|(1<<k);set_byte(b,MASK_BYTE,mask);});self.view.created|=1<<k;self.select(k);Some(k)}
+    fn select(&mut self,k:usize){if self.view.audition.is_some_and(|old|old!=k){self.audition(None);}self.view.selected=k;self.view.selection=1<<k;self.view.show_dynamics=true;}
+    fn create_band(&mut self,x:f32,y:f32)->Option<usize>{let s=self.shown();let c=self.dynamic_values();let k=view::creation_band(&s, &self.view, &c)?;for i in k*4..k*4+4{self.reset_param(&params::dynamic_id(i));}self.reset_param(&params::dynamic_id(30+k));self.reset_param(&params::dynamic_id(40+k));self.raw().edit_extra(|b|{let mut routes=eq::routed::routes(b,false);routes[k]=0;eq::routed::save_routes(b,routes,false);});let l=self.layout();let n=l.n(x);let db=l.db(y).clamp(-eq::MAX_DB, eq::MAX_DB);let kind=view::creation_shape(n);self.vals.edit_plain(&type_id(k),kind as f32);self.vals.edit_plain(&freq_id(k),n as f32);self.vals.edit_plain(&level_id(k),if has_level(kind){db as f32}else{0.});self.vals.edit_plain(&width_id(k),0.7);self.vals.edit_plain(&order_id(k),0.);self.raw().edit_extra(|b|{let mask=params::mask(b)|(1<<k);set_byte(b,MASK_BYTE,mask);});self.view.created|=1<<k;self.select(k);Some(k)}
     fn begin_group(&mut self,width:bool){let shown=self.shown();let selected=if self.view.selection==0{1<<self.view.selected}else{self.view.selection};let orig:Vec<_>=(0..BANDS).filter(|k|selected&(1<<k)!=0).map(|k|(k,shown.bands[k])).collect();for(k,_)in &orig{if width{self.vals.begin(&width_id(*k));}else{self.vals.begin(&freq_id(*k));self.vals.begin(&level_id(*k));}}self.drag=Some(Drag::Group{orig,dx:0.,dy:0.,axis:0,width});}
 
 
@@ -396,8 +470,7 @@ impl Logic {
     }
 
     fn hint_for(&self, t: Option<Target>, x: f32, y: f32) -> String {
-        let extra = self.params.extra_copy();
-        match t {
+        match t.map(Target::control) {
             Some(Target::Token(k) | Target::Fader(k) | Target::Freq(k) | Target::Bw(k) | Target::Switch(k)) if k < BANDS => {
                 let h = self.band_hint(k);
                 if t == Some(Target::Switch(k)) { format!("Mute / solo\t{}", h.split('\t').nth(1).unwrap_or("")) } else { h }
@@ -406,7 +479,17 @@ impl Logic {
             Some(Target::TypeTab(k) | Target::OrderMark(k)) => {
                 format!("Band {} order: {}", k + 1, ORDER_NAMES[(self.vals.plain(&order_id(k)).round() as i32 + 3).clamp(0, 6) as usize])
             }
-            Some(Target::Graph) => format!("{}Hz {:.1}dB - click to create, drag curve to shape, drag empty space to select",eq::freq_hz(self.layout().n(x)).round(),self.layout().db(y)),
+            Some(Target::Graph) => {
+                let layout = self.layout();
+                let n = layout.n(x);
+                let frequency = params::hz_text(eq::freq_hz(n));
+                if let Some(name) = view::cut_name(view::creation_shape(n)).filter(|_| !self.view.hide_creation_hints) {
+                    let gesture = if self.view.selection == 0 { "Click" } else { "Double-click" };
+                    format!("{gesture} to add {name} at {frequency}")
+                } else {
+                    format!("{frequency} {:.1} dB - drag the curve to shape it, or drag empty space to select", layout.db(y))
+                }
+            },
             Some(Target::Q(k))=>format!("Q {:.2} - wheel to adjust; double-click for a precise value",view::q_of(self.shown().bands[k].width)),
             Some(Target::SelectBand(_))=>"Select band; Ctrl-click adds to selection; right-click opens band actions".into(),
             Some(Target::FitRange)=>"Fit the display to the current EQ curve; audio stays unchanged".into(),
@@ -425,9 +508,17 @@ impl Logic {
             Some(Target::UiScale)=>"Interface scale; window dimensions remain independent".into(),
             Some(Target::DisplayRange)=>"EQ display range".into(),
             Some(Target::BandMenu(_))=>"Band shape, slope and stereo placement".into(),
-            Some(Target::HarshPanel)=>"Adaptive de-harsh: click to open compact amount and threshold controls".into(),
+            Some(Target::HarshPanel)=>"De-harsh editor: click to switch between resonance and EQ views".into(),
+            Some(Target::HarshMode(false)) => "Soft: smooth graduated resonance control".into(),
+            Some(Target::HarshMode(true)) => "Hard: stronger, more focused resonance control".into(),
+            Some(Target::FocusGraph) => "Click to add a frequency focus point".into(),
+            Some(Target::FocusNode(k)) => {
+                let [freq, db, width, _] = self.dynamic_values().focus[k];
+                format!("{} · {db:+.1} dB sensitivity · {:.0}% width	Drag to move · Scroll for width · Right-click to remove",
+                    params::hz_text(eq::freq_hz(f64::from(freq))), width * 100.)
+            },
             Some(Target::DynamicToggle)=>"Dynamic EQ on/off - the illuminated outer Gain ring adjusts its range".into(),
-            Some(Target::Dynamic(i))=>format!("{}: {:.1} - drag vertically, wheel; right-click for value entry and automation",if i<28{params::DYNAMIC_LABELS[i%4]}else{match i{28=>"De-harsh amount",29=>"Threshold",30..=36=>"Automatic dynamics",37=>"Spectral density",38=>"Spectral tilt",39=>"Automatic de-harsh",_=>"Spectral mode"}},self.vals.plain(&params::dynamic_id(i))),
+            Some(Target::Dynamic(i))=>format!("{}: {:.1} - drag vertically, wheel; right-click for value entry and automation",if i<28{params::DYNAMIC_LABELS[i%4]}else{match i{28=>"De-harsh amount",29=>"Threshold",30..=36=>"Automatic dynamics",37=>"De-harsh selectivity",38=>"Spectral tilt",39=>"Automatic de-harsh",eq::dynamic::HARSH_SHARPNESS=>"De-harsh sharpness",_=>"Spectral mode"}},self.vals.plain(&params::dynamic_id(i))),
             Some(Target::Options) => "Options".into(),
             Some(Target::Lin) => "Linear phase".into(),
             Some(Target::Hq) => "High quality (oversampling)".into(),
@@ -438,10 +529,7 @@ impl Logic {
             Some(Target::GainMatch)=>"Temporary RMS gain matching for A/B listening (off when editor closes); does not change output knob or saved settings".into(),
             Some(Target::Store) => if self.shared.lock_spare.load(Ordering::Relaxed) { "Copy to B (locked)".into() } else { "Copy to B".into() },
             Some(Target::Flip) => "Swap A / B".into(),
-            _ => {
-                let _ = extra;
-                String::new()
-            }
+            _ => String::new(),
         }
     }
 
@@ -497,7 +585,7 @@ impl Logic {
         let image=self.params.extra_copy();let current_routes=eq::routed::routes(&image,false);let spare_routes=eq::routed::routes(&image,true);
         let current_dynamic=self.dynamic_values();let spare_dynamic=eq::dynamic::Config::load(&self.params.extra_copy(),true);
         if flip || !LOCK_SPARE.load(Ordering::Relaxed){self.raw().edit_extra(|b|current_dynamic.save(b,true));}
-        if flip {for i in 0..47{self.vals.edit_plain(&params::dynamic_id(i),spare_dynamic.value(i));}}
+        if flip {for i in 0..eq::dynamic::CONTROL_COUNT{self.vals.edit_plain(&params::dynamic_id(i),spare_dynamic.value(i));}}
         if !flip {
             if self.shared.lock_spare.load(Ordering::Relaxed) {
                 return;
@@ -520,7 +608,8 @@ impl Logic {
     pub fn down(&mut self, x: f32, y: f32, btn: Btn, m: Mods, dbl: bool) -> Vec<Act> {
         self.view.mouse = Some((x, y));
         self.pointer_drag=Some((x,y));
-        let Some(t) = self.hit(x, y) else { return vec![] };
+        let Some(hit) = self.hit(x, y) else { return vec![] };
+        let t = hit.control();
         if matches!(t,Target::Undo|Target::Redo){self.pending=None;self.undo_redo(t==Target::Redo);return vec![Act::Repaint];}
         self.pending=Some(self.snapshot());
         let extra = self.params.extra_copy();
@@ -529,7 +618,7 @@ impl Logic {
             let (d,ids)=if let Drag::Linear{id,px}=&d{let linked=l.linked_ids(id);if linked.len()>1{let values=linked.iter().map(|id|l.vals.norm(id)).collect();(Drag::Linked{ids:linked.clone(),values,offset:0.,px:*px},linked)}else{(d,ids.to_vec())}}else{(d,ids.to_vec())};
             for id in &ids {l.vals.begin(id);}
             l.drag = Some(d);
-            l.view.pressed = Some(t);
+            l.view.pressed = Some(hit);
         };
         if let Target::Fader(k)|Target::Freq(k)|Target::Bw(k)|Target::Q(k)=t{if k<BANDS{if self.view.selection&(1<<k)==0{self.select(k);}self.view.selected=k;}}
         if btn==Btn::Left && dbl {let id=match t{Target::Freq(k)=>Some(freq_id(k)),Target::Fader(k)=>Some(if k==MAIN_FADER{MAIN_ID.into()}else{level_id(k)}),Target::Q(k)=>Some(format!("q{}",k+1)),Target::Dynamic(i)=>Some(params::dynamic_id(i)),_=>None};if let Some(id)=id{return vec![Act::TypeIn(id,x,y)];}}
@@ -566,15 +655,44 @@ impl Logic {
             },
 
             (Target::BandMenu(k),Btn::Left|Btn::Right)=>acts.push(Act::Menu(MenuReq::Token(k),x,y)),
-            (Target::HarshPanel,Btn::Left)=>{self.audition(None);self.view.harsh_open=!self.view.harsh_open;},
+            (Target::HarshPanel, Btn::Left) => {
+                self.audition(None);
+                self.view.harsh_open = !self.view.harsh_open;
+                if self.view.harsh_open && self.dynamic_values().harsh[0] == 0. {
+                    self.vals.edit_plain(&params::dynamic_id(28), 5.);
+                    self.vals.edit_plain(&params::dynamic_id(39), 1.);
+                }
+            }
+            (Target::HarshMode(hard), Btn::Left) => {
+                self.vals.edit_plain(&params::dynamic_id(eq::dynamic::HARSH_MODE), if hard { 1. } else { 0. });
+            }
+            (Target::FocusGraph | Target::FocusNode(_), Btn::Left) => {
+                let config = self.dynamic_values();
+                let (index, freq, db) = if let Target::FocusNode(index) = t {
+                    (index, config.focus[index][0], config.focus[index][1])
+                } else {
+                    let Some(index) = config.focus.iter().position(|node| node[3] < 0.5) else { return acts };
+                    let layout = self.layout();
+                    let freq = layout.n(x) as f32;
+                    let db = layout.db(y).clamp(-eq::MAX_DB, eq::MAX_DB) as f32;
+                    self.vals.edit_plain(&focus_id(index, 2), 0.4);
+                    self.vals.edit_plain(&focus_id(index, 3), 1.);
+                    (index, freq, db)
+                };
+                lock(self, Drag::Focus { index, freq, db }, &[focus_id(index, 0), focus_id(index, 1)]);
+                self.view.pressed = Some(Target::FocusNode(index));
+                self.set_focus(index, freq, db);
+            }
+            (Target::FocusNode(index), Btn::Right) => {
+                self.vals.edit_plain(&focus_id(index, 3), 0.);
+            }
             (Target::Details, Btn::Left) => {
                 self.view.details_open = !self.view.details_open;
-                self.view.harsh_open = false;
             },
             (Target::DynamicToggle,Btn::Left)=>self.toggle_dynamics(self.view.selected),
             (Target::SpectralBand,Btn::Left)=>self.toggle_spectral(self.view.selected),
             (Target::DynamicToggle|Target::SpectralBand,Btn::Right)=>acts.push(Act::Menu(MenuReq::Token(self.view.selected),x,y)),
-            (Target::AutoDynamics|Target::ExpandDynamics,Btn::Left)=>{let k=self.view.selected;let auto=self.dynamic_values().auto[k];self.vals.edit_plain(&params::dynamic_id(30+k),if auto{0.}else{1.});if self.dynamic_values().bands[k][0]==0.{self.vals.edit_plain(&params::dynamic_id(k*4),-6.);}},
+            (Target::AutoDynamics|Target::ExpandDynamics,Btn::Left)=>{let k=self.view.selected;let auto=self.dynamic_values().auto[k];self.vals.edit_plain(&params::dynamic_id(30+k),if auto{0.}else{1.});if self.dynamic_values().bands[k][0]==0.{self.vals.edit_plain(&params::dynamic_id(k*4),self.initial_dynamic_range(k));}},
             (Target::Dynamic(i),Btn::Left) if i==38||i==39=>{let v=self.vals.plain(&params::dynamic_id(i));self.vals.edit_plain(&params::dynamic_id(i),if v>=0.5{0.}else{1.});},
             (Target::UiScale,Btn::Left)=>{self.view.ui_scale=match self.view.ui_scale{v if v<1.1=>1.25,v if v<1.4=>1.5,_=>1.};},
             (Target::DisplayRange,Btn::Left)=>{self.view.range_db=match self.view.range_db{v if v<=0.||v>=30.=>3.,v if v<6.=>6.,v if v<12.=>12.,v if v<18.=>18.,_=>30.};},
@@ -597,7 +715,14 @@ impl Logic {
                     self.vals.edit_plain(&params::dynamic_id(30 + i / 4), 1.);
                 }
                 let id = params::dynamic_id(i);
-                lock(self, Drag::Linear { id: id.clone(), px: 240. }, &[id]);
+                let px = if matches!(hit, Target::GraphRange(_)) {
+                    let layout = self.layout();
+                    let (minimum, maximum) = params::dynamic_limits(i);
+                    (maximum - minimum) * layout.plot.h / (2. * layout.range)
+                } else {
+                    240.
+                };
+                lock(self, Drag::Linear { id: id.clone(), px }, &[id]);
             }
             (Target::Dynamic(i),Btn::Middle)=>self.reset_param(&params::dynamic_id(i)),
             (Target::Dynamic(i),Btn::Right)=>acts.push(Act::Menu(MenuReq::Param(params::dynamic_id(i)),x,y)),
@@ -613,7 +738,7 @@ impl Logic {
             (Target::Token(k),Btn::Left|Btn::Middle)=>{
                 if m.shift && self.view.selection!=0 {let s=self.shown();let lo=s.bands[self.view.selected].freq.min(s.bands[k].freq);let hi=s.bands[self.view.selected].freq.max(s.bands[k].freq);for j in 0..7{if self.visible(j)&&s.bands[j].freq>=lo&&s.bands[j].freq<=hi{self.view.selection|=1<<j;}}}else if self.view.selection&(1<<k)==0{self.view.selection=1<<k;}
                 if self.view.audition.is_some_and(|old| old != k) { self.audition(None); }
-                self.view.selected=k;self.view.show_dynamics=true;self.view.harsh_open=false;self.view.active=Some(k);self.begin_group(btn==Btn::Middle);self.view.pressed=Some(t);if btn==Btn::Middle{acts.push(Act::Lock);}
+                self.view.selected=k;self.view.show_dynamics=true;self.view.active=Some(k);self.begin_group(btn==Btn::Middle);self.view.pressed=Some(t);if btn==Btn::Middle{acts.push(Act::Lock);}
             }
             (Target::Token(k), Btn::Right) => acts.push(Act::Menu(MenuReq::Token(k), x, y)),
             (Target::Fader(k), Btn::Left) => {
@@ -625,8 +750,8 @@ impl Logic {
             (Target::Graph,Btn::Left)=>{
                 self.audition(None);
                 let selected=self.view.selection!=0;let l=self.layout();let curve=self.shown().response_db(eq::freq_hz(l.n(x)),eq::Options::from_image(&extra).design(f64::from(self.shared.rate.load(Ordering::Relaxed))));let near=(l.y(curve)-y).abs()<8.*l.scale;
-                if dbl || m.ctrl || (!selected && near){if self.create_band(x,y).is_some(){if m.alt{let k=self.view.selected;self.vals.edit_plain(&params::dynamic_id(k*4),-6.);self.vals.edit_plain(&params::dynamic_id(30+k),1.);}self.begin_group(false);}else{self.hint="All seven legacy band slots are in use".into();}}
-                else{self.view.selection=0;self.view.show_dynamics=false;self.view.harsh_open=false;self.drag=Some(Drag::Marquee{x0:x,y0:y,x,y,create:!selected});}
+                if dbl || m.ctrl || (!selected && near){if self.create_band(x,y).is_some(){if m.alt{let k=self.view.selected;self.vals.edit_plain(&params::dynamic_id(k*4),self.initial_dynamic_range(k));self.vals.edit_plain(&params::dynamic_id(30+k),1.);}self.begin_group(false);}else{self.hint="All seven legacy band slots are in use".into();}}
+                else{self.view.selection=0;self.view.show_dynamics=false;self.drag=Some(Drag::Marquee{x0:x,y0:y,x,y,create:!selected});}
             }
             (Target::Q(k),Btn::Left)=>{let id=width_id(k);lock(self,Drag::Linear{id:id.clone(),px:300.},&[id]);acts.push(Act::Lock);},
             (Target::Freq(k), Btn::Left) => {
@@ -641,6 +766,7 @@ impl Logic {
                 lock(self, Drag::Steps { id: type_id(k), acc: 0.0 }, &[type_id(k)]);
                 acts.push(Act::Lock);
             }
+            (Target::FilterType(k), Btn::Left | Btn::Right) => acts.push(Act::Menu(MenuReq::FilterTypes(k), x, y)),
             (Target::OrderMark(k),Btn::Left)=>acts.push(Act::Menu(MenuReq::Token(k),x,y)),
             (Target::Fader(k), Btn::Middle) => self.reset_param(&if k == MAIN_FADER { MAIN_ID.to_string() } else { level_id(k) }),
             (Target::Freq(k), Btn::Middle) => self.reset_param(&freq_id(k)),
@@ -687,16 +813,42 @@ impl Logic {
         acts
     }
 
+    fn set_focus(&mut self, index: usize, freq: f32, db: f32) {
+        self.vals.set(&focus_id(index, 0), freq);
+        let id = focus_id(index, 1);
+        self.vals.set(&id, self.vals.plain_to_norm(&id, db));
+    }
+
     /// Drag movement in logical pixels since the last event.
     pub fn delta(&mut self, dx: f32, dy: f32, m: Mods) -> Vec<Act> {
         let f = if m.shift { FINE } else { 1.0 };
         let Some(d) = self.drag.clone() else { return vec![] };
+        let graph_range = match self.view.pressed {
+            Some(Target::GraphRange(k)) => Some(k),
+            _ => None,
+        };
         match d {
-            Drag::Group{orig,dx:oldx,dy:oldy,mut axis,width}=>{let l=self.layout();let mut tx=oldx+dx*f;let mut ty=oldy+dy*f;if m.alt{if axis==0 && tx.abs()+ty.abs()>2.{axis=if tx.abs()>ty.abs(){1}else{2};}if axis==1{ty=0.;}else if axis==2{tx=0.;}}let min=orig.iter().map(|(_,b)|b.freq).fold(1.,f64::min);let max=orig.iter().map(|(_,b)|b.freq).fold(0.,f64::max);let dn=f64::from(tx/l.plot.w).clamp(-min,1.-max);for(k,b)in &orig{if width{self.vals.set(&width_id(*k),(b.width as f32-ty/300.).clamp(0.,1.));}else{self.vals.set(&freq_id(*k),(b.freq+dn) as f32);if has_level(b.kind){let gain=(b.db+f64::from(-ty*l.range*2./l.plot.h)).clamp(-18.,18.);let id=level_id(*k);let n=self.vals.plain_to_norm(&id,gain as f32);self.vals.set(&id,n);}}}self.drag=Some(Drag::Group{orig,dx:tx,dy:ty,axis,width});},
+            Drag::Group{orig,dx:oldx,dy:oldy,mut axis,width}=>{let l=self.layout();let mut tx=oldx+dx*f;let mut ty=oldy+dy*f;if m.alt{if axis==0 && tx.abs()+ty.abs()>2.{axis=if tx.abs()>ty.abs(){1}else{2};}if axis==1{ty=0.;}else if axis==2{tx=0.;}}let min=orig.iter().map(|(_,b)|b.freq).fold(1.,f64::min);let max=orig.iter().map(|(_,b)|b.freq).fold(0.,f64::max);let dn=f64::from(tx/l.plot.w).clamp(-min,1.-max);for(k,b)in &orig{if width{self.vals.set(&width_id(*k),(b.width as f32-ty/300.).clamp(0.,1.));}else{self.vals.set(&freq_id(*k),(b.freq+dn) as f32);if has_level(b.kind){let gain=(b.db+f64::from(-ty*l.range*2./l.plot.h)).clamp(-eq::MAX_DB, eq::MAX_DB);let id=level_id(*k);let n=self.vals.plain_to_norm(&id,gain as f32);self.vals.set(&id,n);}}}self.drag=Some(Drag::Group{orig,dx:tx,dy:ty,axis,width});},
+            Drag::Focus { index, freq, db } => {
+                let layout = self.layout();
+                let freq = (freq + dx * f / layout.plot.w).clamp(0., 1.);
+                let limit = eq::MAX_DB as f32;
+                let db = (db - dy * f * layout.range * 2. / layout.plot.h).clamp(-limit, limit);
+                self.set_focus(index, freq, db);
+                self.drag = Some(Drag::Focus { index, freq, db });
+            }
             Drag::Marquee{..}=>return vec![],
-            Drag::Linked{ids,values,offset,px}=>{let offset=offset-dy*f/px;let min=values.iter().copied().fold(1.,f32::min);let max=values.iter().copied().fold(0.,f32::max);let applied=offset.clamp(-min,1.-max);for(id,v)in ids.iter().zip(&values){self.vals.set(id,v+applied);}self.drag=Some(Drag::Linked{ids,values,offset,px});},
+            Drag::Linked { ids, values, offset, px } => {
+                let offset = offset - dy * f / px;
+                let min = values.iter().copied().fold(1., f32::min);
+                let max = values.iter().copied().fold(0., f32::max);
+                let applied = offset.clamp(-min, 1. - max);
+                for (id, value) in ids.iter().zip(&values) { self.vals.set(id, value + applied); }
+                let offset = if graph_range.is_some() { applied } else { offset };
+                self.drag = Some(Drag::Linked { ids, values, offset, px });
+            },
             Drag::Linear { id, px } => {
-                let v = self.vals.norm(&id) - dy * f / px;
+                let v = self.vals.norm(&id) - os_plugkit::control_input::drag(dy) * f / px;
                 self.vals.set(&id, v);
             }
             Drag::Steps { id, acc } => {
@@ -711,6 +863,12 @@ impl Logic {
             }
             Drag::Solo { .. } => return vec![],
         }
+        if let Some(k) = graph_range {
+            let i = k * 4;
+            let (minimum, maximum) = params::dynamic_limits(i);
+            let normalized = self.vals.norm(&params::dynamic_id(i));
+            self.view.graph_range_drag = Some(minimum + normalized * (maximum - minimum));
+        }
         let (x, y) = self.view.mouse.unwrap_or_default();
         self.hint = self.hint_for(self.view.pressed, x, y);
         vec![Act::Repaint]
@@ -718,10 +876,15 @@ impl Logic {
 
     pub fn up(&mut self, _btn: Btn) -> Vec<Act> {
         self.pointer_drag=None;
+        self.view.graph_range_drag = None;
         let Some(d) = self.drag.take() else {if let Some(before)=self.pending.take(){self.remember(before);}return vec![Act::Repaint]};
         match d {
             Drag::Linked{ids,..}=>{for id in ids{self.vals.end(&id);}},
             Drag::Group{orig,width,..}=>{for(k,_)in orig{if width{self.vals.end(&width_id(k));}else{self.vals.end(&freq_id(k));self.vals.end(&level_id(k));}}},
+            Drag::Focus { index, .. } => {
+                self.vals.end(&focus_id(index, 0));
+                self.vals.end(&focus_id(index, 1));
+            }
             Drag::Marquee{x0,y0,x,y,create}=>{self.view.marquee=None;if (x-x0).hypot(y-y0)<3. && create{self.create_band(x,y);}},
             Drag::Linear { id, .. } | Drag::Steps { id, .. } => self.vals.end(&id),
             Drag::Solo { restore } => self.audition(restore),
@@ -733,9 +896,9 @@ impl Logic {
 
     pub fn moved(&mut self, x: f32, y: f32, m: Mods) -> Vec<Act> {
         let previous = self.view.mouse.replace((x, y));
-        let follows_pointer = matches!(self.drag, Some(Drag::Group { width: false, .. }))
+        let follows_pointer = matches!(self.drag, Some(Drag::Group { width: false, .. } | Drag::Focus { .. }))
             || matches!(self.drag, Some(Drag::Linear { .. } | Drag::Linked { .. }))
-                && matches!(self.view.pressed, Some(Target::Dynamic(_)));
+                && matches!(self.view.pressed, Some(Target::Dynamic(_) | Target::GraphRange(_)));
         if follows_pointer {
             if let Some((px, py)) = self.pointer_drag.replace((x, y)) {
                 return self.delta(x - px, y - py, m);
@@ -770,14 +933,15 @@ impl Logic {
 
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, m: Mods) -> Vec<Act> {
         let before=self.snapshot();
-        let Some(t) = self.hit(x, y) else { return vec![] };
-        let notches=notches*if m.shift{0.2}else{1.};
+        let Some(t) = self.hit(x, y).map(Target::control) else { return vec![] };
+        let notches=os_plugkit::control_input::wheel(notches)*if m.shift{0.2}else{1.};
         let step = |l: &mut Logic, id: &str, d: f32| {
             let v = l.vals.norm(id) + d * notches;
             l.vals.edit(id, v);
         };
         if let Target::Token(k)=t {let selected=if self.view.selection&(1<<k)!=0{self.view.selection}else{1<<k};for j in 0..7{if selected&(1<<j)!=0{if m.alt&&m.ctrl{step(self,&params::dynamic_id(j*4),1./36.);step(self,&level_id(j),-1./36.);}else if m.alt{step(self,&params::dynamic_id(j*4),1./36.);}else if m.ctrl{step(self,&level_id(j),1./36.);}else if matches!(self.shown().bands[j].kind,eq::LOW_PASS|eq::HIGH_PASS){let v=self.vals.plain(&order_id(j))+notches.signum();self.vals.edit_plain(&order_id(j),v);}else{step(self,&width_id(j),0.025);}}}self.remember(before);return vec![Act::Repaint];}
         match t {
+            Target::FocusNode(k) => step(self, &focus_id(k, 2), 0.025),
             Target::Q(k)=>step(self,&width_id(k),0.025),
             Target::Dynamic(i)=>step(self,&params::dynamic_id(i),0.01),
             Target::Token(k) | Target::Bw(k) if k < BANDS => step(self, &width_id(k), 0.05),
@@ -812,7 +976,7 @@ impl Logic {
         let s = self.shown();
         let mut m = MenuDef::new(MenuStyle::Context);
         match req {
-            MenuReq::Graph=>{let available=(0..7).any(|k|{let s=self.shown();let c=self.dynamic_values();s.bands[k].kind==0||(view::modern_available(&s,k)&&self.view.created&(1<<k)==0&&c.bands[k][0]==0.&&c.spectral&(1<<k)==0)});for (label,mode) in [("Add EQ band",0),("Add dynamic band",1),("Add spectral band",2)]{m.add(MenuItem::item(label).enabled(available),Cmd::AddBand(mode));}}
+            MenuReq::Graph=>{let available=view::creation_band(&s, &self.view, &self.dynamic_values()).is_some();for (label,mode) in [("Add EQ band",0),("Add dynamic band",1),("Add spectral band",2)]{m.add(MenuItem::item(label).enabled(available),Cmd::AddBand(mode));}}
             MenuReq::Token(k) => {
                 let k = *k;
                 m.head(&format!("Band {}", k + 1), Cmd::None);
@@ -828,11 +992,7 @@ impl Logic {
                 m.sep(Cmd::None);
                 m.add(MenuItem::item("Reset"), Cmd::ResetBand(k));
                 m.add(MenuItem::item("Delete"),Cmd::DeleteBand(k));
-                let mut ty = MenuDef::new(MenuStyle::Context);
-                for (i, n) in TYPE_NAMES.iter().enumerate() {
-                    radio(&mut ty, n, s.bands[k].kind == i as i32, Cmd::SetType(k, i as i32));
-                }
-                m.submenu("Type", ty, Cmd::None);
+                m.submenu("Type", filter_types(k, s.bands[k].kind), Cmd::None);
                 let mut placement=MenuDef::new(MenuStyle::Context);
                 let routes=eq::routed::routes(&extra,false);
                 for(i,name)in eq::routed::NAMES.iter().enumerate(){radio(&mut placement,name,routes[k]==i as u8,Cmd::Route(k,i as u8));}
@@ -844,6 +1004,7 @@ impl Logic {
                 m.submenu("Order", or, Cmd::None);
                 m.submenu("Key", key_menu(k), Cmd::None);
             }
+            MenuReq::FilterTypes(k) => return filter_types(*k,s.bands[*k].kind),
             MenuReq::Param(id) => {
                 m.add(MenuItem::item("Reset"), Cmd::Reset(id.clone()));
                 if let Some(k) = id.strip_prefix("freq").and_then(|n| n.parse::<usize>().ok()) {
@@ -859,6 +1020,9 @@ impl Logic {
             }
             MenuReq::Options => {
                 m.head("Options", Cmd::None);
+                if crate::visibility::save_editor_size() {
+                    m.add(MenuItem::item("Save editor size"), Cmd::SaveEditorSize);
+                }
                 check(&mut m, "Lock B", self.shared.lock_spare.load(Ordering::Relaxed), Cmd::LockSpare);
                 m.submenu("Band solo on Shift", self.solo_menu(&extra), Cmd::None);
                 // Greyed out: nothing reads the minimum phase mod speed (parameter smoothing) or the heatmap's enhanced
@@ -942,6 +1106,12 @@ impl Logic {
         let before=self.snapshot();
         match cmd {
             Cmd::None => {}
+            Cmd::SaveEditorSize => {
+                let size = (self.shared.editor_w.load(Ordering::Relaxed), self.shared.editor_h.load(Ordering::Relaxed));
+                if let Some(path) = os_paths::user_file(EDITOR_SIZE_FILE) {
+                    let _ = std::fs::write(path, format!("[{},{}]", size.0, size.1));
+                }
+            }
             Cmd::ResetBand(k) => self.reset_band(k),
             Cmd::DeleteBand(k)=>{let mask=if self.view.selection&(1<<k)!=0{self.view.selection}else{1<<k};self.delete_bands(mask);},
             Cmd::Dynamic(k)=>{self.select(k);self.toggle_dynamics(k);},
@@ -1036,6 +1206,7 @@ mod win32 {
         hwnd: HWND,
         canvas: Canvas,
         buf: Vec<u32>,
+        pixels_dirty: std::cell::Cell<bool>,
         scale: f32,
         dpi:f32,
         ctx:Arc<dyn GuiContext>,
@@ -1047,6 +1218,7 @@ mod win32 {
         analyzer: LiveAnalyzer,
         input_frames: InputFrames,
         last_sig: u64,
+        last_rate: u32,
         last_extra: u64,
         last_view: ViewState,
         last_hint: String,
@@ -1098,6 +1270,7 @@ mod win32 {
                 hwnd: std::ptr::null_mut(),
                 canvas: Canvas::new(size.0, size.1, scale).expect("canvas"),
                 buf: vec![0; (size.0 * size.1) as usize],
+                pixels_dirty: std::cell::Cell::new(true),
                 scale,
                 dpi,
                 ctx:ctx.clone(),
@@ -1109,6 +1282,7 @@ mod win32 {
                 analyzer: LiveAnalyzer::default(),
                 input_frames: InputFrames::default(),
                 last_sig: 0,
+                last_rate: 0,
                 last_extra: u64::MAX,
                 last_view: ViewState::default(),
                 last_hint: String::new(),
@@ -1174,7 +1348,12 @@ mod win32 {
                 }
                 WM_ERASEBKGND => 1,
                 WM_TIMER | WM_CHANGED => {
-                    if msg == WM_CHANGED { w.shared.repaint_pending.store(false, Ordering::Release); }
+                    if msg == WM_CHANGED {
+                        w.shared.repaint_pending.store(false, Ordering::Release);
+                        // Local pointer edits already update the controls and DSP immediately.
+                        // The timer and the paced mouse path present the latest state.
+                        if w.logic.dragging() { return 0; }
+                    }
                     w.poll();
                     let flush=w.input_frames.due();let hwnd=w.hwnd;
                     if flush {UpdateWindow(hwnd);}
@@ -1286,6 +1465,7 @@ mod win32 {
         }
 
         fn invalidate(&self) {
+            self.pixels_dirty.set(true);
             unsafe { InvalidateRect(self.hwnd, std::ptr::null(), 0) };
         }
 
@@ -1311,13 +1491,16 @@ mod win32 {
         /// Timer / parameter change: expire confirmed overlay values, analyse new audio, repaint when anything shown
         /// changed.
         fn poll(&mut self) {
+            if self.canvas.sync_stock_editor_theme() { self.invalidate(); }
             self.logic.dynamic_meter();
             let mut dirty = self.logic.vals.expire();
             let analyzer_look=self.analyzer_look();
             dirty |= self.analyzer.poll(&self.shared,analyzer_look);
             let sig = self.logic.vals.signature();
             let ev = self.params.extra_version.load(Ordering::Acquire);
-            if dirty || sig != self.last_sig || ev != self.last_extra || self.logic.view != self.last_view || self.logic.hint != self.last_hint {
+            if dirty || sig != self.last_sig || ev != self.last_extra || self.logic.view != self.last_view
+                || self.logic.hint != self.last_hint || self.shared.rate.load(Ordering::Relaxed) != self.last_rate
+            {
                 self.invalidate();
             }
             if self.logic.hint != self.last_hint {
@@ -1359,7 +1542,9 @@ mod win32 {
                     }
                 }
             }
-            if repaint {
+            // InvalidateRect also schedules an ordinary WM_PAINT. Invalidating per
+            // mouse packet bypasses input_refresh's frame budget during a drag.
+            if repaint && !self.logic.dragging() {
                 self.invalidate();
             }
         }
@@ -1386,27 +1571,46 @@ mod win32 {
                     }
                     1
                 }
+<<<<<<< HEAD
                 Cmd::Edited | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Notes => 0,
+||||||| 1e1823b5
+                Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio => 0,
+=======
+                Cmd::SidechainMenu | Cmd::SidechainStep | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio => 0,
+>>>>>>> ml-new
             }
         }
 
         fn paint(&mut self) {
+            let theme_changed = self.canvas.sync_stock_editor_theme();
             let (hdc, ps) = pw::begin_paint(self.hwnd);
             self.logic.dynamic_meter();
             self.logic.read_visibility();
+            let rate = self.shared.rate.load(Ordering::Relaxed);
+            if self.pixels_dirty.replace(false) || theme_changed || rate != self.last_rate
+                || self.logic.vals.signature() != self.last_sig || self.logic.view != self.last_view
+                || self.params.extra_version.load(Ordering::Acquire) != self.last_extra
+            {
+                self.draw(rate);
+            }
+            pw::blit(hdc, &self.buf, self.size.0, self.size.1);
+            pw::end_paint(self.hwnd, &ps);
+        }
+
+        // A window expose can copy the last presented pixels without rasterizing the entire EQ.
+        fn draw(&mut self, rate: u32) {
             let extra = self.logic.shown_extra();
             let histogram = params::flag(&extra, params::F_HISTOGRAM) || params::flag(&extra, params::F_HEATMAP);
             let spectrum = (histogram && params::byte(&extra, params::MONITOR_BYTE) != 0 && !self.analyzer.analyzer.cols.is_empty()).then_some(self.analyzer.analyzer.cols.as_slice());
-            let look = Look { s: self.logic.shown(), extra: &extra, spectrum, rate: f64::from(self.shared.rate.load(Ordering::Relaxed)) };
+            let look = Look { s: self.logic.shown(), extra: &extra, spectrum, rate: f64::from(rate) };
             self.logic.view.size=self.canvas.size();
             self.logic.hits = view::paint(&mut self.canvas, &look, &self.logic.view);
             self.last_sig = self.logic.vals.signature();
+            self.last_rate = rate;
             self.last_extra = self.params.extra_version.load(Ordering::Acquire);
             self.last_view = self.logic.view.clone();
             self.buf.resize((self.size.0 * self.size.1) as usize, 0);
             self.canvas.copy_to_xrgb(&mut self.buf);
-            pw::blit(hdc, &self.buf, self.size.0, self.size.1);
-            pw::end_paint(self.hwnd, &ps);
         }
     }
 }
@@ -1589,6 +1793,7 @@ mod gui {
         /// Timer / parameter change: expire confirmed overlay values, analyse new audio, repaint when anything shown
         /// changed.
         fn poll(&mut self) {
+            if self.canvas.sync_stock_editor_theme() { self.dirty = true; }
             if let Some(wanted)=self.link.take_size_request(){let old=(self.shared.editor_w.load(Ordering::Relaxed),self.shared.editor_h.load(Ordering::Relaxed));let logical=view::resized(old,wanted);self.shared.editor_w.store(logical.0,Ordering::Relaxed);self.shared.editor_h.store(logical.1,Ordering::Relaxed);self.scale=self.dpi;self.size=((logical.0 as f32*self.dpi).round() as u32,(logical.1 as f32*self.dpi).round() as u32);self.canvas.resize(self.size.0,self.size.1,self.scale);self.win.resize(self.size.0,self.size.1);self.link.set_size(logical.0,logical.1);self.ctx.request_resize();self.dirty=true;}
 
             self.logic.dynamic_meter();
@@ -1644,6 +1849,7 @@ mod gui {
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
             self.dirty = false;
             self.logic.dynamic_meter();
             self.logic.read_visibility();
@@ -1759,7 +1965,7 @@ mod tests {
 
     #[test]
     fn selected_band_shape_order_and_frequency_menu(){
-        let mut l=logic();l.select(1);paint(&mut l);let(x,y)=centre(&l,Target::BandMenu(1));assert!(l.down(x,y,Btn::Left,Mods::default(),false).iter().any(|a|matches!(a,Act::Menu(MenuReq::Token(1),..))));l.pick(&MenuReq::Token(1),Cmd::SetType(1,eq::HIGH_SHELF),0.,0.);assert_eq!(l.shown().bands[1].kind,eq::HIGH_SHELF);
+        let mut l=logic();l.select(1);paint(&mut l);let(x,y)=centre(&l,Target::FilterType(1));assert!(l.down(x,y,Btn::Left,Mods::default(),false).iter().any(|a|matches!(a,Act::Menu(MenuReq::FilterTypes(1),..))));l.pick(&MenuReq::Token(1),Cmd::SetType(1,eq::HIGH_SHELF),0.,0.);assert_eq!(l.shown().bands[1].kind,eq::HIGH_SHELF);
         let m=l.menu(&MenuReq::Token(0));assert_eq!(m.find("Steep 6"),Some(Cmd::SetOrder(0,-2)));assert_eq!(m.find("A4 - 440.0Hz"),Some(Cmd::SetHz(0,440.)));l.pick(&MenuReq::Token(0),Cmd::SetHz(0,440.),0.,0.);assert!((l.shown().bands[0].hz()-440.).abs()<0.05);
     }
 
@@ -1916,7 +2122,49 @@ mod tests {
         l.vals.edit_plain(&params::dynamic_id(28),5.);l.vals.edit_plain(&params::dynamic_id(43),1.);let saved=l.dynamic_values();l.compare(false);l.vals.edit_plain(&params::dynamic_id(12),3.);l.compare(true);assert_eq!(l.dynamic_values(),saved);
         let state=params::to_fl(&l.shown(),&l.shown_extra());let back=params::fl_from_plugin_state(&params::plugin_state_from_fl(&state)).unwrap();assert_eq!(eq::dynamic::Config::load(&back,false),saved);l.hosted=true;assert_eq!(l.pick(&MenuReq::Param(params::dynamic_id(12)),Cmd::Automate(params::dynamic_id(12)),0.,0.),vec![Act::Automate(48)]);
         let(x,y)=centre(&l,Target::HarshPanel);l.down(x,y,Btn::Left,Mods::default(),false);paint(&mut l);assert!(l.view.harsh_open);let(x,y)=centre(&l,Target::Dynamic(28));l.down(x,y,Btn::Left,Mods::default(),false);l.moved(x,y-20.,Mods::default());l.up(Btn::Left);assert!(l.dynamic_values().harsh[0]>5.);
-        let point=(l.layout().plot.x+5.,l.layout().plot.y+70.);l.down(point.0,point.1,Btn::Left,Mods::default(),false);l.up(Btn::Left);paint(&mut l);assert!(!l.view.harsh_open && !l.view.show_dynamics);
+        let eq_before = l.shown();
+        let plot = l.layout().plot;
+        let point = (plot.cx(), plot.cy() - 15.);
+        l.down(point.0, point.1, Btn::Left, Mods::default(), false);
+        l.up(Btn::Left);
+        paint(&mut l);
+        assert!(l.view.harsh_open);
+        assert!(l.dynamic_values().focus[0][3] > 0.5);
+        assert!(l.hits.iter().all(|h| !matches!(h.t, Target::Token(_))));
+        let (x, y) = centre(&l, Target::FocusNode(0));
+        let before = l.dynamic_values().focus[0];
+        l.down(x, y, Btn::Left, Mods::default(), false);
+        l.moved(x + 24., y - 10., Mods::default());
+        l.up(Btn::Left);
+        let after = l.dynamic_values().focus[0];
+        assert!(after[0] > before[0] && after[1] > before[1]);
+        paint(&mut l);
+        let (x, y) = centre(&l, Target::FocusNode(0));
+        l.wheel(x, y, 2., Mods::default());
+        assert!(l.dynamic_values().focus[0][2] > after[2]);
+        l.down(x, y, Btn::Right, Mods::default(), false);
+        l.up(Btn::Right);
+        assert!(l.dynamic_values().focus[0][3] < 0.5);
+        l.undo_redo(false);
+        assert!(l.dynamic_values().focus[0][3] > 0.5 && l.view.harsh_open);
+        let (x, y) = centre(&l, Target::HarshMode(true));
+        l.down(x, y, Btn::Left, Mods::default(), false);
+        l.up(Btn::Left);
+        assert!(l.dynamic_values().harsh_hard && l.view.harsh_open);
+        assert_eq!(l.shown(), eq_before);
+        let saved = l.dynamic_values();
+        l.compare(false);
+        l.vals.edit_plain(&focus_id(0, 3), 0.);
+        l.compare(true);
+        assert_eq!(l.dynamic_values(), saved);
+        let state = params::to_fl(&l.shown(), &l.shown_extra());
+        let back = params::fl_from_plugin_state(&params::plugin_state_from_fl(&state)).unwrap();
+        assert_eq!(eq::dynamic::Config::load(&back, false), saved);
+        let (x, y) = centre(&l, Target::HarshPanel);
+        l.down(x, y, Btn::Left, Mods::default(), false);
+        l.up(Btn::Left);
+        assert!(!l.view.harsh_open);
+        assert_eq!(l.dynamic_values(), saved);
     }
     #[test]
     fn dynamic_spectral_and_deharsh_drags_keep_the_release_position() {
@@ -1932,9 +2180,15 @@ mod tests {
                 l.view.selection |= 1 << 4;
             }
             paint(&mut l);
-            let (x, y) = centre(&l, Target::Dynamic(parameter));
-            let target = l.hit(x, y);
-            assert_eq!(target, Some(Target::Dynamic(parameter)));
+            let control = if parameter == 12 { Target::GraphRange(3) } else { Target::Dynamic(parameter) };
+            let (x, y) = centre(&l, control);
+            assert_eq!(l.hit(x, y), Some(control));
+            let expected = if parameter == 12 {
+                let layout = l.layout();
+                24. * (2. * layout.range) / (36. * layout.plot.h)
+            } else {
+                0.1
+            };
             let id = params::dynamic_id(parameter);
             let before = l.vals.norm(&id);
             let linked = params::dynamic_id(17);
@@ -1943,7 +2197,7 @@ mod tests {
             assert!(!actions.contains(&Act::Lock));
             assert!(l.dragging());
             l.moved(x + 3., y - 24., Mods::default());
-            assert!((l.vals.norm(&id) - before - 0.1).abs() < 0.002);
+            assert!((l.vals.norm(&id) - before - expected).abs() < 0.002);
             if parameter == 13 {
                 assert!((l.vals.norm(&linked) - linked_before - 0.1).abs() < 0.002);
             }
@@ -1954,6 +2208,307 @@ mod tests {
             assert_eq!(l.vals.norm(&id), after);
             l.undo_redo(false);
             assert_eq!(l.vals.norm(&id), before);
+        }
+    }
+
+    fn interaction_frame(l: &mut Logic, size: (u32, u32), dpi: f32) -> os_ui::Canvas {
+        let mut canvas = os_ui::Canvas::new((size.0 as f32 * dpi) as u32, (size.1 as f32 * dpi) as u32, dpi).unwrap();
+        l.view.size = canvas.size();
+        let extra = l.shown_extra();
+        l.hits = view::paint(&mut canvas, &view::Look {
+            s: l.shown(), extra: &extra, spectrum: None, rate: 48000.,
+        }, &l.view);
+        canvas
+    }
+
+    #[test]
+    fn deharsh_focus_uses_the_full_eq_scale_and_keeps_saved_db_values() {
+        let mut l = logic();
+        paint(&mut l);
+        let (x, y) = centre(&l, Target::HarshPanel);
+        l.down(x, y, Btn::Left, Mods::default(), false);
+        l.up(Btn::Left);
+        for _ in 0..5 {
+            paint(&mut l);
+            if l.layout().range == 30. { break; }
+            let (x, y) = centre(&l, Target::DisplayRange);
+            l.down(x, y, Btn::Left, Mods::default(), false);
+            l.up(Btn::Left);
+        }
+        let layout = l.layout();
+        assert_eq!(layout.range, 30.);
+        let x = layout.x(0.61);
+        let y = layout.y(18.);
+        l.down(x, y, Btn::Left, Mods::default(), false);
+        l.up(Btn::Left);
+        let original = l.dynamic_values();
+        assert!((original.focus[0][1] - 18.).abs() < 0.05);
+
+        let frame = interaction_frame(&mut l, (view::W, view::H), 1.);
+        let layout = l.layout();
+        let (x, y) = centre(&l, Target::FocusNode(0));
+        let sample_y = layout.y(8.).round() as u32;
+        let sample_x = x.floor() as u32;
+        assert_eq!(frame.pixmap.pixel(sample_x, sample_y), frame.pixmap.pixel(sample_x + 2, sample_y),
+            "there must be no guide under the focus node");
+        if let Some(dir) = std::env::var_os("ML_EQ_INTERACTION_PREVIEWS") {
+            frame.pixmap.save_png(std::path::PathBuf::from(dir).join("focus-30-db.png")).unwrap();
+        }
+
+        l.down(x, y, Btn::Left, Mods::default(), false);
+        l.moved(x, layout.y(30.), Mods::default());
+        l.up(Btn::Left);
+        let high = l.dynamic_values();
+        let frequency = eq::freq_hz(f64::from(high.focus[0][0]));
+        assert!((high.focus[0][1] - 30.).abs() < 0.05);
+        assert!(high.focus_db(frequency) > 29.95);
+
+        paint(&mut l);
+        let (x, y) = centre(&l, Target::FocusNode(0));
+        l.down(x, y, Btn::Left, Mods::default(), false);
+        l.moved(x, y + layout.plot.h, Mods::default());
+        l.up(Btn::Left);
+        let low = l.dynamic_values();
+        assert!((low.focus[0][1] + 30.).abs() < 0.05);
+        assert!(low.focus_db(frequency) < -29.95);
+        l.undo_redo(false);
+        assert_eq!(l.dynamic_values(), high);
+        l.undo_redo(false);
+        assert_eq!(l.dynamic_values(), original);
+        l.undo_redo(true);
+        assert_eq!(l.dynamic_values(), high);
+
+        for saved in [original, high, low] {
+            let mut state = l.shown_extra();
+            saved.save(&mut state, false);
+            let restored = params::fl_from_plugin_state(&params::plugin_state_from_fl(&state)).unwrap();
+            assert_eq!(eq::dynamic::Config::load(&restored, false), saved);
+        }
+    }
+
+    #[test]
+    fn deharsh_draws_live_reduction_without_the_eq_heatmap() {
+        let mut l = logic();
+        l.view.harsh_open = true;
+        l.vals.edit_plain(&params::dynamic_id(28), 18.);
+        let cfg = l.dynamic_values();
+        let mut processor = eq::dynamic::Processor::new(48000.);
+        processor.configure(cfg);
+        let mut left = (0..24000).map(|i| {
+            let phase = i as f32 * std::f32::consts::TAU / 48000.;
+            0.26 * (3300. * phase).sin() + 0.12 * (5100. * phase).sin()
+        }).collect::<Vec<_>>();
+        let mut right = left.clone();
+        processor.process(&mut left, &mut right, &eq::Settings::default(), [0; 7]);
+        let response = processor.harsh_response();
+        assert!(response.iter().any(|&db| db < -4.));
+        l.view.harsh_curve = response.to_vec();
+        let extra = l.shown_extra();
+        let spectrum = (0..256).map(|i| -28. + 12. * (i as f32 * 0.14).sin()).collect::<Vec<_>>();
+        let mut frame = |heatmap| {
+            let mut canvas = os_ui::Canvas::new(1000, 620, 1.).unwrap();
+            l.view.size = canvas.size();
+            let mut extra = extra.clone();
+            params::set_flag(&mut extra, params::F_HEATMAP, heatmap);
+            view::paint(&mut canvas, &view::Look {
+                s: l.shown(), extra: &extra, spectrum: Some(&spectrum), rate: 48000.,
+            }, &l.view);
+            canvas
+        };
+        let clean = frame(false);
+        assert_eq!(clean.pixmap.data(), frame(true).pixmap.data());
+        if let Some(dir) = std::env::var_os("ML_EQ_INTERACTION_PREVIEWS") {
+            clean.pixmap.save_png(std::path::PathBuf::from(dir).join("deharsh.png")).unwrap();
+        }
+    }
+
+    #[test]
+    fn enabling_dynamic_puts_one_grip_on_the_correct_side_of_the_dot() {
+        for (size, dpi, graph_range, frequency, gain, magnitude) in [
+            ((640, 420), 1., 18., 0.5, 2., 1.5),
+            ((1000, 620), 1.25, 18., 0.45, -3., 1.5),
+            ((1120, 700), 1.5, 18., 0.65, 0., 1.5),
+            ((1120, 700), 1.5, 18., 0.02, 2., 1.5),
+            ((1120, 700), 1.5, 18., 0.98, 2., 1.5),
+            ((1300, 820), 2., 3., 0.65, 0., 0.2),
+        ] {
+            let mut l = Logic::new(Arc::new(EqParams::default()), Arc::new(Shared::default()), None);
+            l.view.range_db = graph_range;
+            interaction_frame(&mut l, size, dpi);
+            let layout = l.layout();
+            let k = l.create_band(layout.x(frequency), layout.y(gain)).unwrap();
+            let before = l.shown();
+            let (x, y) = layout.node(&before, k);
+            let target = Target::GraphRange(k);
+            interaction_frame(&mut l, size, dpi);
+            assert!(!l.hits.iter().any(|hit| hit.t == target));
+            let menu = MenuReq::Token(k);
+            assert!(l.down(x, y, Btn::Right, Mods::default(), false)
+                .contains(&Act::Menu(menu.clone(), x, y)));
+            let cmd = l.menu(&menu).find("Dynamic EQ").unwrap();
+            l.pick(&menu, cmd, x, y);
+            l.up(Btn::Right);
+
+            interaction_frame(&mut l, size, dpi);
+            let initial = if has_level(before.bands[k].kind) && gain > 0. { magnitude } else { -magnitude };
+            assert!((l.dynamic_values().bands[k][0] - initial).abs() < 0.01);
+            assert_eq!(l.hits.iter().filter(|hit| hit.t == target).count(), 1);
+            let (grip_x, grip_y) = centre(&l, target);
+            assert!((grip_x - x).abs() < 0.01);
+            assert!((13. * layout.scale..=25. * layout.scale).contains(&(grip_y - y).abs()));
+            assert_eq!(grip_y < y, initial > 0.);
+            assert_eq!(l.hit(x, y), Some(Target::Token(k)));
+            assert_eq!(l.hit(x, grip_y), Some(target));
+            l.down(x, grip_y, Btn::Left, Mods::default(), false);
+            assert!(l.dragging());
+            let px_per_db = layout.plot.h / (2. * layout.range);
+            let delta = if graph_range < 6. { 1. } else { 4. };
+            l.moved(x + 20., grip_y - delta * px_per_db, Mods::default());
+            assert!((l.dynamic_values().bands[k][0] - initial - delta).abs() < 0.06);
+            l.moved(x, grip_y + delta * px_per_db, Mods::default());
+            assert!((l.dynamic_values().bands[k][0] - initial + delta).abs() < 0.06);
+            l.up(Btn::Left);
+            assert_eq!(l.shown(), before);
+            interaction_frame(&mut l, size, dpi);
+            let (end_x, end_y) = centre(&l, target);
+            assert_eq!(l.hit(end_x, end_y), Some(target));
+            assert_eq!(l.hit(x, y), Some(Target::Token(k)));
+            l.undo_redo(false);
+            assert!((l.dynamic_values().bands[k][0] - initial).abs() < 0.01);
+            l.undo_redo(true);
+            assert!((l.dynamic_values().bands[k][0] - initial + delta).abs() < 0.06);
+        }
+    }
+
+    #[test]
+    fn unselected_dynamic_bands_render_overlapping_color_fills() {
+        let size = (1000, 620);
+        let mut l = Logic::new(Arc::new(EqParams::default()), Arc::new(Shared::default()), None);
+        interaction_frame(&mut l, size, 1.);
+        let layout = l.layout();
+        let a = l.create_band(layout.x(0.38), layout.y(0.)).unwrap();
+        let b = l.create_band(layout.x(0.62), layout.y(0.)).unwrap();
+        l.view.selection = 0;
+        l.view.show_dynamics = false;
+        let overlap = |frame: os_ui::Canvas| {
+            frame.pixmap.pixel(layout.x(0.5) as u32, layout.y(-2.) as u32).unwrap()
+        };
+        let baseline = overlap(interaction_frame(&mut l, size, 1.));
+        l.vals.edit_plain(&params::dynamic_id(a * 4), -9.);
+        let first = overlap(interaction_frame(&mut l, size, 1.));
+        l.vals.edit_plain(&params::dynamic_id(b * 4), -11.);
+        let both = overlap(interaction_frame(&mut l, size, 1.));
+        l.vals.edit_plain(&params::dynamic_id(a * 4), 0.);
+        let second = overlap(interaction_frame(&mut l, size, 1.));
+        assert_ne!(first, baseline);
+        assert_ne!(second, baseline);
+        assert_ne!(both, first);
+        assert_ne!(both, second);
+
+        if let Some(dir) = std::env::var_os("ML_EQ_INTERACTION_PREVIEWS") {
+            l.vals.edit_plain(&params::dynamic_id(a * 4), -9.);
+            let k = l.create_band(layout.x(0.82), layout.y(5.5)).unwrap();
+            l.toggle_dynamics(k);
+            let frame = interaction_frame(&mut l, size, 1.5);
+            frame.pixmap.save_png(std::path::PathBuf::from(dir).join("dynamic-range-overlays.png")).unwrap();
+        }
+    }
+
+    #[test]
+    fn graph_range_drag_moves_one_pixel_per_pointer_pixel_at_each_display_scale() {
+        for (size, dpi, graph_range) in [((640, 420), 1., 6.), ((1120, 700), 1.5, 18.), ((740, 1000), 2., 30.)] {
+            let mut l = Logic::new(Arc::new(EqParams::default()), Arc::new(Shared::default()), None);
+            l.select(3);
+            l.view.selection |= 1 << 4;
+            l.view.hide_band_card = true;
+            l.view.range_db = graph_range;
+            l.vals.edit_plain(&params::dynamic_id(12), -3.);
+            l.vals.edit_plain(&params::dynamic_id(16), -5.);
+            interaction_frame(&mut l, size, dpi);
+            let target = Target::GraphRange(3);
+            let (x, y) = centre(&l, target);
+            let before = l.dynamic_values();
+            let origin = (x + 1., y + 1.);
+            assert_eq!(l.hit(origin.0, origin.1), Some(target));
+            let actions = l.down(origin.0, origin.1, Btn::Left, Mods::default(), false);
+            assert!(!actions.contains(&Act::Lock));
+            assert_eq!(l.dynamic_values(), before);
+            let destination = (origin.0 + 29., origin.1 + 11.);
+            l.moved(destination.0, destination.1, Mods::default());
+            let frame = interaction_frame(&mut l, size, dpi);
+            if dpi == 1.5 && let Some(dir) = std::env::var_os("ML_EQ_INTERACTION_PREVIEWS") {
+                frame.pixmap.save_png(std::path::PathBuf::from(dir).join("range-drag.png")).unwrap();
+            }
+            let (moved_x, moved_y) = centre(&l, target);
+            assert!((moved_y - y - 11.).abs() < 0.02, "{size:?} at {graph_range} dB");
+            assert_eq!(moved_x, x);
+            let after = l.dynamic_values();
+            assert!(after.bands[3][0] < -3.);
+            assert!((after.bands[4][0] - after.bands[3][0] + 2.).abs() < 0.11);
+            l.up(Btn::Left);
+            assert_eq!(l.view.mouse, Some(destination));
+            assert!(l.view.graph_range_drag.is_none());
+            l.undo_redo(false);
+            assert_eq!(l.dynamic_values(), before);
+            l.undo_redo(true);
+            assert_eq!(l.dynamic_values(), after);
+        }
+    }
+
+    #[test]
+    fn graph_range_stops_at_links_limits_and_reverses_immediately() {
+        let mut l = Logic::new(Arc::new(EqParams::default()), Arc::new(Shared::default()), None);
+        l.select(3);
+        l.view.selection |= 1 << 4;
+        l.view.hide_band_card = true;
+        l.vals.edit_plain(&params::dynamic_id(12), 2.);
+        l.vals.edit_plain(&params::dynamic_id(16), 6.);
+        interaction_frame(&mut l, (1000, 620), 1.);
+        let (x, y) = centre(&l, Target::GraphRange(3));
+        l.down(x, y, Btn::Left, Mods::default(), false);
+        l.moved(x, y - 700., Mods::default());
+        let before = l.dynamic_values();
+        assert_eq!(before.bands[4][0], 18.);
+        assert_eq!(before.bands[3][0], 14.);
+        l.moved(x, y - 690., Mods::default());
+        assert!(l.dynamic_values().bands[3][0] < before.bands[3][0]);
+        l.up(Btn::Left);
+    }
+
+    #[test]
+    fn free_graph_edges_preview_the_cut_that_clicking_creates() {
+        for (n, kind, label) in [(0.025, eq::HIGH_PASS, "Low Cut"), (0.975, eq::LOW_PASS, "High Cut")] {
+            let size = (880, 550);
+            let mut l = Logic::new(Arc::new(EqParams::default()), Arc::new(Shared::default()), None);
+            interaction_frame(&mut l, size, 1.);
+            let layout = l.layout();
+            let (x, y) = (layout.x(n), layout.y(8.));
+            assert_eq!(l.hit(x, y), Some(Target::Graph));
+            l.moved(x, y, Mods::default());
+            assert!(l.hint.contains(label));
+            let preview = interaction_frame(&mut l, size, 1.);
+            if let Some(dir) = std::env::var_os("ML_EQ_INTERACTION_PREVIEWS") {
+                let name = if kind == eq::HIGH_PASS { "low-cut.png" } else { "high-cut.png" };
+                preview.pixmap.save_png(std::path::PathBuf::from(dir).join(name)).unwrap();
+            }
+            l.view.hide_creation_hints = true;
+            let hidden = interaction_frame(&mut l, size, 1.);
+            assert_ne!(preview.pixmap.data(), hidden.pixmap.data());
+            l.view.hide_creation_hints = false;
+            l.view.created = 0x7f;
+            let full = interaction_frame(&mut l, size, 1.);
+            l.view.hide_creation_hints = true;
+            let full_hidden = interaction_frame(&mut l, size, 1.);
+            assert_eq!(full_hidden.pixmap.data(), full.pixmap.data());
+            assert_eq!(l.hit(x, y), Some(Target::Graph));
+            l.view.created = 0;
+            let before = l.shown();
+            l.down(x, y, Btn::Left, Mods::default(), false);
+            l.up(Btn::Left);
+            assert_eq!(l.shown().bands[l.view.selected].kind, kind);
+            assert!((l.shown().bands[l.view.selected].freq - n).abs() < 0.001);
+            l.undo_redo(false);
+            assert_eq!(l.shown(), before);
         }
     }
 
@@ -2024,11 +2579,11 @@ impl Drop for Logic {
  fn paint(l:&mut Logic){let mut c=os_ui::Canvas::new(1000,620,1.).unwrap();l.view.size=c.size();let extra=l.shown_extra();l.hits=view::paint(&mut c,&view::Look{s:l.shown(),extra:&extra,spectrum:None,rate:48000.},&l.view);}
  fn press(l:&mut Logic,t:Target){paint(l);let r=l.hits.iter().find(|h|h.t==t).unwrap().r;l.down(r.cx(),r.cy(),Btn::Left,Mods::default(),false);l.up(Btn::Left);}
  fn checked(l:&Logic,label:&str)->bool{l.menu(&MenuReq::Token(3)).items.iter().any(|item|matches!(item,MenuItem::Item{label:name,mark:Mark::Check(true),..}if name==label))}
- #[test]fn labeled_buttons_menus_and_saved_processing_state_agree(){let mut l=Logic::new(Arc::new(EqParams::default()),Arc::new(Shared::default()),None);l.select(3);l.view.details_open=true;paint(&mut l);assert_eq!(l.dynamic_values().bands[3][0],0.);assert!(!checked(&l,"Dynamic EQ"));press(&mut l,Target::DynamicToggle);assert_eq!(l.dynamic_values().bands[3][0],-6.);assert!(l.dynamic_values().auto[3]);assert!(checked(&l,"Dynamic EQ"));l.vals.edit_plain(&params::dynamic_id(12),-9.);press(&mut l,Target::DynamicToggle);assert_eq!(l.dynamic_values().bands[3][0],0.);press(&mut l,Target::DynamicToggle);assert_eq!(l.dynamic_values().bands[3][0],-9.);
+ #[test]fn labeled_buttons_menus_and_saved_processing_state_agree(){let mut l=Logic::new(Arc::new(EqParams::default()),Arc::new(Shared::default()),None);l.select(3);l.view.details_open=true;paint(&mut l);assert_eq!(l.dynamic_values().bands[3][0],0.);assert!(!checked(&l,"Dynamic EQ"));press(&mut l,Target::DynamicToggle);assert_eq!(l.dynamic_values().bands[3][0],-1.5);assert!(l.dynamic_values().auto[3]);assert!(checked(&l,"Dynamic EQ"));l.vals.edit_plain(&params::dynamic_id(12),-9.);press(&mut l,Target::DynamicToggle);assert_eq!(l.dynamic_values().bands[3][0],0.);press(&mut l,Target::DynamicToggle);assert_eq!(l.dynamic_values().bands[3][0],-9.);
   let req=MenuReq::Token(3);assert_eq!(l.menu(&req).find("Dynamic EQ"),Some(Cmd::Dynamic(3)));assert_eq!(l.menu(&req).find("Spectral dynamics"),Some(Cmd::Spectral(3)));l.pick(&req,Cmd::Spectral(3),0.,0.);assert!(checked(&l,"Spectral dynamics"));assert!(checked(&l,"Dynamic EQ"));press(&mut l,Target::DynamicToggle);assert!(!checked(&l,"Dynamic EQ")&&!checked(&l,"Spectral dynamics"));l.pick(&req,Cmd::Spectral(3),0.,0.);assert!(checked(&l,"Spectral dynamics"));press(&mut l,Target::SpectralBand);assert!(checked(&l,"Dynamic EQ")&&!checked(&l,"Spectral dynamics"));let before=l.dynamic_values();l.pick(&req,Cmd::Dynamic(3),0.,0.);l.undo_redo(false);assert_eq!(l.dynamic_values(),before);
   let state=params::to_fl(&l.shown(),&l.shown_extra());let recalled=params::fl_from_plugin_state(&params::plugin_state_from_fl(&state)).unwrap();assert_eq!(eq::dynamic::Config::load(&recalled,false),l.dynamic_values());
  }
- #[test]fn empty_graph_context_creates_regular_dynamic_or_spectral_bands(){for mode in 0..3{let mut l=Logic::new(Arc::new(EqParams::default()),Arc::new(Shared::default()),None);paint(&mut l);let layout=l.layout();let pos=(layout.x(0.5),layout.y(3.));let actions=l.down(pos.0,pos.1,Btn::Right,Mods::default(),false);assert!(actions.contains(&Act::Menu(MenuReq::Graph,pos.0,pos.1)));let label=["Add EQ band","Add dynamic band","Add spectral band"][mode as usize];assert_eq!(l.menu(&MenuReq::Graph).find(label),Some(Cmd::AddBand(mode)));let before=l.shown();l.pick(&MenuReq::Graph,Cmd::AddBand(mode),pos.0,pos.1);l.up(Btn::Right);assert_eq!(l.undo.len(),1);let cfg=l.dynamic_values();assert_eq!(cfg.bands[0][0],if mode==0{0.}else{-6.});assert_eq!(cfg.spectral&1!=0,mode==2);assert!((l.shown().bands[0].freq-0.5).abs()<1e-5);assert!((l.shown().bands[0].db-3.).abs()<0.01);l.undo_redo(false);assert_eq!(l.shown(),before);}}
+ #[test]fn empty_graph_context_creates_regular_dynamic_or_spectral_bands(){for mode in 0..3{let mut l=Logic::new(Arc::new(EqParams::default()),Arc::new(Shared::default()),None);paint(&mut l);let layout=l.layout();let pos=(layout.x(0.5),layout.y(3.));let actions=l.down(pos.0,pos.1,Btn::Right,Mods::default(),false);assert!(actions.contains(&Act::Menu(MenuReq::Graph,pos.0,pos.1)));let label=["Add EQ band","Add dynamic band","Add spectral band"][mode as usize];assert_eq!(l.menu(&MenuReq::Graph).find(label),Some(Cmd::AddBand(mode)));let before=l.shown();l.pick(&MenuReq::Graph,Cmd::AddBand(mode),pos.0,pos.1);l.up(Btn::Right);assert_eq!(l.undo.len(),1);let cfg=l.dynamic_values();assert_eq!(cfg.bands[0][0],[0.,1.5,-6.][mode as usize]);assert_eq!(cfg.spectral&1!=0,mode==2);assert!((l.shown().bands[0].freq-0.5).abs()<1e-5);assert!((l.shown().bands[0].db-3.).abs()<0.01);l.undo_redo(false);assert_eq!(l.shown(),before);}}
 }
 
 #[cfg(test)]
@@ -2058,7 +2613,7 @@ mod band_card_tests {
             let (x, y) = l.layout().node(&l.shown(), k);
             assert!(!card.outset(8.).contains(x, y), "the deepest part of the cut is clear");
             assert!(card.bottom() < height as f32 - 25.);
-            assert!(l.hits.iter().any(|h| h.t == Target::BandMenu(k)));
+            assert!(l.hits.iter().any(|h| h.t == Target::FilterType(k)));
             assert!(!l.hits.iter().any(|h| h.t == Target::DynamicToggle));
             if width == 1000 {
                 if let Some(dir) = std::env::var_os("LEMON_EQ_CARD_PREVIEW") {

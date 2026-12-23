@@ -23,7 +23,7 @@ pub enum Mark {
 /// One row of a menu.
 #[derive(Debug, Clone, PartialEq)]
 pub enum MenuItem {
-    Item { label: String, shortcut: String, mark: Mark, sub: bool, enabled: bool },
+    Item { label: String, shortcut: String, curve: Option<[i8; 7]>, mark: Mark, sub: bool, enabled: bool },
     /// Section header (not clickable).
     Head(String),
     Sep,
@@ -33,34 +33,38 @@ pub enum MenuItem {
 
 impl MenuItem {
     pub fn item(label: &str) -> MenuItem {
-        MenuItem::Item { label: label.into(), shortcut: String::new(), mark: Mark::None, sub: false, enabled: true }
+        MenuItem::Item { label: label.into(), shortcut: String::new(), curve: None, mark: Mark::None, sub: false, enabled: true }
     }
     pub fn head(label: &str) -> MenuItem {
         MenuItem::Head(label.into())
     }
     pub fn shortcut(self, s: &str) -> MenuItem {
         match self {
-            MenuItem::Item { label, mark, sub, enabled, .. } => MenuItem::Item { label, shortcut: s.into(), mark, sub, enabled },
+            MenuItem::Item { label, mark, sub, enabled, curve, .. } => MenuItem::Item { label, shortcut: s.into(), curve, mark, sub, enabled },
             o => o,
         }
     }
     pub fn mark(self, m: Mark) -> MenuItem {
         match self {
-            MenuItem::Item { label, shortcut, sub, enabled, .. } => MenuItem::Item { label, shortcut, mark: m, sub, enabled },
+            MenuItem::Item { label, shortcut, sub, enabled, curve, .. } => MenuItem::Item { label, shortcut, curve, mark: m, sub, enabled },
             o => o,
         }
     }
     pub fn sub(self) -> MenuItem {
         match self {
-            MenuItem::Item { label, shortcut, mark, enabled, .. } => MenuItem::Item { label, shortcut, mark, sub: true, enabled },
+            MenuItem::Item { label, shortcut, mark, enabled, curve, .. } => MenuItem::Item { label, shortcut, curve, mark, sub: true, enabled },
             o => o,
         }
     }
     pub fn enabled(self, on: bool) -> MenuItem {
         match self {
-            MenuItem::Item { label, shortcut, mark, sub, .. } => MenuItem::Item { label, shortcut, mark, sub, enabled: on },
+            MenuItem::Item { label, shortcut, mark, sub, curve, .. } => MenuItem::Item { label, shortcut, curve, mark, sub, enabled: on },
             o => o,
         }
+    }
+    pub fn curve(mut self, points: [i8; 7]) -> Self {
+        if let MenuItem::Item { curve, .. } = &mut self { *curve = Some(points); }
+        self
     }
     pub fn clickable(&self) -> bool {
         matches!(self, MenuItem::Item { enabled: true, .. })
@@ -107,16 +111,18 @@ pub fn metrics(scale: f32) -> Metrics {
 
 /// App menu lettering, shared by dropdowns and context menus.
 pub fn app_font(t: &Palette, size: u16) -> Font {
-    if t.style.vintage_2005 { Font::vintage(size) } else { Font::new(size + 2) }
+    if t.style.vintage_2005 { Font::vintage(size) }
+    else if t.style.graphite { Font::new(size) }
+    else { Font::new(size + 2) }
 }
 
 /// Shortcuts use the same upright lettering as their row in the modern theme.
 pub fn app_shortcut_font(t: &Palette, font: Font) -> Font {
-    if super::lemon::on(t) { font } else { font.italic() }
+    if super::lemon::on(t) || t.style.graphite { font } else { font.italic() }
 }
 
 pub fn app_row_text_y(c: &mut Canvas, t: &Palette, row: Rect, font: Font, legacy_offset: f32) -> f32 {
-    if super::lemon::on(t) {
+    if super::lemon::on(t) || t.style.graphite {
         (row.cy() - c.line_height(font) / 2.0).round()
     } else {
         row.y + legacy_offset + (row.h - ROW) / 2.0
@@ -191,10 +197,10 @@ pub fn layout(c: &mut Canvas, items: &[MenuItem], style: MenuStyle) -> MenuLayou
         let mut w: f32 = 60.0;
         for &i in col {
             w = w.max(match &items[i] {
-                MenuItem::Item { label, shortcut, sub, .. } => {
+                MenuItem::Item { label, shortcut, sub, curve, .. } => {
                     let lead = if style == MenuStyle::Context { 20.0 } else { 6.0 };
                     let sc = if shortcut.is_empty() { 0.0 } else { c.text_width(f.italic(), shortcut) + 24.0 };
-                    lead + c.text_width(f, label) + sc + if *sub { 26.0 } else { 14.0 }
+                    lead + if curve.is_some() { 23.0 } else { 0.0 } + c.text_width(f, label) + sc + if *sub { 26.0 } else { 14.0 }
                 }
                 MenuItem::Head(s) => c.text_width(Font::new(12), s) + 16.0,
                 _ => 0.0,
@@ -249,13 +255,20 @@ pub fn paint(c: &mut Canvas, t: &Palette, items: &[MenuItem], l: &MenuLayout, st
                 c.fill_rect(rr, head);
                 c.text(Font::new(12), rr.x + 4.0, rr.y + 1.0 + (rr.h - HEAD) / 2.0, head_text, s);
             }
-            MenuItem::Item { label, shortcut, mark, sub, enabled } => {
+            MenuItem::Item { label, shortcut, mark, sub, enabled, curve } => {
                 let on = lit == Some(i) && (*enabled || style == MenuStyle::List);
                 if on {
-                    c.fill_rect(rr, hi);
+                    if c.stock_editor.is_some() && *enabled {
+                        c.fill_rect(rr, Color::rgb(0x2b3340));
+                        c.fill_rect(Rect::new(rr.x, rr.y, 2.0, rr.h), os_theme::design::lemon::MAIN);
+                    } else {
+                        c.fill_rect(rr, hi);
+                    }
                 }
                 let col = if !enabled {
                     dim
+                } else if on && c.stock_editor.is_some() {
+                    Color::rgb(0xf2f2f2)
                 } else if on && style == MenuStyle::List {
                     t.tx(0xffffff)
                 } else {
@@ -270,6 +283,12 @@ pub fn paint(c: &mut Canvas, t: &Palette, items: &[MenuItem], l: &MenuLayout, st
                     Mark::None => {}
                 }
                 let lead = if style == MenuStyle::Context { 20.0 } else { 6.0 };
+                let lead = if let Some(curve) = curve {
+                    let points: [(f32, f32); 7] = std::array::from_fn(|i|
+                        (rr.x + lead + i as f32 * 2.6, my + f32::from(curve[i])));
+                    c.polyline(&points, 1.3, col);
+                    lead + 23.0
+                } else { lead };
                 c.text_clip(f, rr.x + lead, (rr.cy() - lh / 2.0).round(), rr.w - lead - 6.0, col, label);
                 let right = rr.right() - if *sub { 16.0 } else { 8.0 };
                 if !shortcut.is_empty() {
@@ -294,6 +313,49 @@ pub fn body(t: &Palette, style: MenuStyle) -> Color {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stock_selection_keeps_label_contrast_when_hover_moves() {
+        use os_theme::design::{NEON_INKS, StockEditorLook};
+        let items = [MenuItem::item("Frequency shift"), MenuItem::item("Reverse polarity")];
+        let palette = os_theme::design::palette(os_theme::design::Design::Lemon, None);
+        for scale in [1.0, 1.5, 2.0] {
+            let mut canvas = Canvas::new((210.0 * scale) as u32, (84.0 * scale) as u32, scale).unwrap();
+            for (name, inks, spread) in [
+                ("factory", NEON_INKS, 0),
+                ("custom", [Color::rgb(0x185b45), Color::rgb(0x7654bd), Color::rgb(0xf2954b)], 100),
+            ] {
+                canvas.set_stock_editor_look(Some(StockEditorLook {
+                    inks, spread, glow: 125, background: Default::default(),
+                }));
+                let layout = layout(&mut canvas, &items, MenuStyle::List);
+                for hover in [None, Some(1)] {
+                    canvas.begin_frame(None);
+                    canvas.clear(Color::rgb(0x222222));
+                    paint(&mut canvas, &palette, &items, &layout, MenuStyle::List, 0., 0., hover, Some(0));
+                    let row = layout.rows[hover.unwrap_or(0)];
+                    let mut frame = vec![0; canvas.pixmap.width() as usize * canvas.pixmap.height() as usize];
+                    canvas.copy_to_xrgb(&mut frame);
+                    let luma = |x: usize, y: usize| {
+                        let [_, r, g, b] = frame[y * canvas.pixmap.width() as usize + x].to_be_bytes();
+                        (54 * u32::from(r) + 183 * u32::from(g) + 19 * u32::from(b)) / 256
+                    };
+                    let backdrop = luma(((row.right() - 3.) * scale) as usize, (row.cy() * scale) as usize);
+                    let xs = ((row.x + 6.) * scale) as usize..((row.right() - 4.) * scale) as usize;
+                    let ys = ((row.y + 2.) * scale) as usize..((row.bottom() - 2.) * scale) as usize;
+                    let bright = ys.map(|y| xs.clone().filter(|&x| luma(x, y) > backdrop + 90).count()).sum::<usize>();
+                    assert!(bright > 10, "selected label lost contrast at {scale}x ({name}, {hover:?})");
+                    if let Some(dir) = std::env::var_os("ML_STOCK_SELECTION_PREVIEW") {
+                        super::super::lemon::editor_mode_tab(&mut canvas, Rect::new(2., 54., 82., 24.), "Normal", hover.is_none());
+                        super::super::lemon::editor_mode_tab(&mut canvas, Rect::new(86., 54., 82., 24.), "Advanced", hover.is_some());
+                        let file = format!("selection-{name}-{scale}-{}.png", hover.unwrap_or(0));
+                        canvas.save_presented_png(std::path::Path::new(&dir).join(file)).unwrap();
+                    }
+                }
+                canvas.set_stock_editor_look(None);
+            }
+        }
+    }
 
     #[test]
     fn columns_and_hit_test() {

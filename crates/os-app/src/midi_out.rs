@@ -44,6 +44,7 @@ pub struct Config {
     pub surfaces: Vec<SurfaceFrame>,
     /// Output devices with a port number (open): what Lemon MIDI Out sends to that port goes to them.
     pub ports: Vec<(String, u8)>,
+    pub synths: Vec<(String, u16)>,
     pub kind: SyncKind,
     /// Master sync offset, milliseconds.
     pub offset_ms: i32,
@@ -56,7 +57,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Config {
-        Config { sync: Vec::new(), surfaces: Vec::new(), ports: Vec::new(), kind: SyncKind::Clock, offset_ms: 0, ports_off: Vec::new(), ppq: 96, tempo: 120.0 }
+        Config { sync: Vec::new(), surfaces: Vec::new(), ports: Vec::new(), synths: Vec::new(), kind: SyncKind::Clock, offset_ms: 0, ports_off: Vec::new(), ppq: 96, tempo: 120.0 }
     }
 }
 
@@ -76,6 +77,7 @@ struct Output {
     surface: Option<SurfaceFrame>,
     lemon_port: Option<u8>,
     notes_off: bool,
+    synths: u16,
     conn: midir::MidiOutputConnection,
 }
 
@@ -109,11 +111,12 @@ impl Output {
 fn reconcile(open: &mut Vec<Output>, cfg: &Config) {
     let wanted = cfg.sync.iter().map(|(name, _)| name)
         .chain(cfg.surfaces.iter().map(|surface| &surface.port))
-        .chain(cfg.ports.iter().map(|(name, _)| name));
+        .chain(cfg.ports.iter().map(|(name, _)| name))
+        .chain(cfg.synths.iter().map(|(port, _)| port));
     for port in wanted {
         if open.iter().all(|o| &o.port != port) {
             if let Some(conn) = connect(port) {
-                open.push(Output { port: port.clone(), sync: None, surface: None, lemon_port: None, notes_off: false, conn });
+                open.push(Output { port: port.clone(), sync: None, surface: None, lemon_port: None, notes_off: false, synths: 0, conn });
             }
         }
     }
@@ -123,17 +126,21 @@ fn reconcile(open: &mut Vec<Output>, cfg: &Config) {
         if sync == Some(true) && out.sync.is_none() {
             all_notes_off(&mut out.conn);
         }
+        let synths = cfg.synths.iter().find(|(port, _)| *port == out.port).map_or(0, |(_, mask)| *mask);
+        release_synths(&mut out.conn, out.synths & !synths);
+        out.synths = synths;
         out.sync = sync;
         out.lemon_port = cfg.ports.iter().find(|(port, _)| *port == out.port).map(|p| p.1);
         // Send all notes off is per device: a port-only device has it from its settings too.
         out.notes_off = sync.unwrap_or_else(|| cfg.ports_off.iter().any(|n| *n == out.port));
-        out.apply_surface(surface) && (sync.is_some() || surface.is_some() || out.lemon_port.is_some())
+        out.apply_surface(surface) && (sync.is_some() || surface.is_some() || out.lemon_port.is_some() || synths != 0)
     });
 }
 
 enum Cmd {
     Config(Config),
     NotesOff,
+    Panic,
 }
 
 /// The output thread's handle.
@@ -172,7 +179,18 @@ impl MidiOut {
             let _ = tx.send(Cmd::NotesOff);
         }
     }
+
+    /// Emergency release, independent of automatic transport-stop preferences.
+    pub fn panic(&self) {
+        if let Some(tx) = &self.tx { let _ = tx.send(Cmd::Panic); }
+    }
 }
+
+fn panic_messages() -> [[u8; 3]; 48] {
+    std::array::from_fn(|i| [0xb0 | (i / 3) as u8, [64, 123, 120][i % 3], 0])
+}
+
+fn panic_target(sync: Option<bool>, synths: u16) -> bool { sync.is_some() || synths != 0 }
 
 impl Drop for MidiOut {
     fn drop(&mut self) {
@@ -229,6 +247,24 @@ struct Running {
     piece: u8,
 }
 
+struct SynthMessage { port: std::sync::Arc<str>, bytes: [u8; 3] }
+static SYNTH_OUT: std::sync::LazyLock<crossbeam_queue::ArrayQueue<SynthMessage>> =
+    std::sync::LazyLock::new(|| crossbeam_queue::ArrayQueue::new(2048));
+static SYNTH_OVERFLOW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub(crate) fn synth_message(port: &std::sync::Arc<str>, bytes: [u8; 3]) {
+    if SYNTH_OUT.push(SynthMessage { port: port.clone(), bytes }).is_err() {
+        SYNTH_OVERFLOW.store(true, std::sync::atomic::Ordering::Release);
+    }
+}
+
+fn release_synths(conn: &mut midir::MidiOutputConnection, channels: u16) {
+    for midi in 0..16u8 {
+        if channels & (1 << midi) == 0 { continue; }
+        let _ = conn.send(&[0xb0 | midi, 64, 0]);
+        let _ = conn.send(&[0xb0 | midi, 123, 0]);
+    }
+}
 
 fn run(rx: Receiver<Cmd>, watch: Watch) {
     let mut cfg = Config::default();
@@ -240,12 +276,12 @@ fn run(rx: Receiver<Cmd>, watch: Watch) {
     // Messages due later (a positive offset delays them all).
     let mut due: Vec<(Instant, Vec<u8>)> = Vec::new();
     loop {
-        let wait = if open.iter().any(|o: &Output| o.sync.is_some()) { Duration::from_millis(1) } else { Duration::from_millis(250) };
+        let wait = if !cfg.synths.is_empty() || open.iter().any(|o: &Output| o.sync.is_some()) { Duration::from_millis(1) } else { Duration::from_millis(250) };
         match rx.recv_timeout(wait) {
             Ok(Cmd::Config(c)) => {
                 let endpoints_changed = c.sync != cfg.sync
                     || c.ports != cfg.ports
-                    || c.ports_off != cfg.ports_off
+                    || c.ports_off != cfg.ports_off || c.synths != cfg.synths
                     || c.surfaces.iter().map(|f| &f.port).ne(cfg.surfaces.iter().map(|f| &f.port));
                 if endpoints_changed {
                     reconcile(&mut open, &c);
@@ -268,8 +304,14 @@ fn run(rx: Receiver<Cmd>, watch: Watch) {
                 }
                 continue;
             }
+            Ok(Cmd::Panic) => {
+                for out in open.iter_mut().filter(|out| panic_target(out.sync, out.synths)) {
+                    for message in panic_messages() { let _ = out.conn.send(&message); }
+                }
+                continue;
+            }
             Err(RecvTimeoutError::Disconnected) => {
-                for out in &mut open { out.apply_surface(None); }
+                for out in &mut open { out.apply_surface(None); release_synths(&mut out.conn, out.synths); }
                 return;
             }
             Err(RecvTimeoutError::Timeout) => {}
@@ -282,6 +324,22 @@ fn run(rx: Receiver<Cmd>, watch: Watch) {
         while let Some(m) = queue.pop() {
             for o in open.iter_mut().filter(|o| o.lemon_port == Some(m.port)) {
                 let _ = o.conn.send(m.data());
+            }
+        }
+        let transport = watch.state();
+        let epoch = watch.generation();
+        let stop = SYNTH_OVERFLOW.swap(false, std::sync::atomic::Ordering::AcqRel)
+            || (was == State::Playing && transport != State::Playing);
+        if stop { while SYNTH_OUT.pop().is_some() {} }
+        if stop || (was == State::Playing && epoch != generation) {
+            for out in &mut open { release_synths(&mut out.conn, out.synths); }
+        }
+        while let Some(message) = SYNTH_OUT.pop() {
+            if let Some(output) = open.iter_mut().find(|out| {
+                out.port.as_str() == message.port.as_ref() && out.synths & (1 << (message.bytes[0] & 15)) != 0
+            }) {
+                let length = if matches!(message.bytes[0] & 0xf0, 0xc0 | 0xd0) { 2 } else { 3 };
+                let _ = output.conn.send(&message.bytes[..length]);
             }
         }
         if !open.iter().any(|out| out.sync.is_some()) {
@@ -406,6 +464,30 @@ fn quarter_frame(secs: f64, fps: f64, code: u8, piece: u8) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stop_sound_requests_emergency_note_release_on_all_midi_channels() {
+        use winit::keyboard::Key;
+        let mut app = crate::app::App::new(None);
+        app.transport.shutdown();
+        let (tx, rx) = channel();
+        app.midi_out = MidiOut { tx: Some(tx), thread: None, last: Config::default() };
+        app.key(&Key::Character("h".into()), true, false);
+        assert!(matches!(rx.try_recv(), Ok(Cmd::Panic)), "Ctrl+H must release external notes even when already stopped");
+        let menu = crate::views::menus::TOOLS_MENU;
+        let index = (0..100).find(|&i| crate::views::menus::item_at(menu, i)
+            .is_some_and(|item| item.label == "Stop sound")).unwrap();
+        app.act(crate::app::Action::MenuItem(menu, index));
+        assert!(matches!(rx.try_recv(), Ok(Cmd::Panic)), "the Tools menu must use the same emergency release");
+        let messages = panic_messages();
+        for ch in 0..16u8 {
+            assert_eq!(messages[usize::from(ch) * 3..usize::from(ch) * 3 + 3],
+                [[0xb0 | ch, 64, 0], [0xb0 | ch, 123, 0], [0xb0 | ch, 120, 0]]);
+        }
+        assert!(panic_target(Some(false), 0));
+        assert!(panic_target(None, 1 << 15));
+        assert!(!panic_target(None, 0), "surface-only output ports must not receive synth panic messages");
+    }
 
     #[test]
     fn timecode_messages() {

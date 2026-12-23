@@ -89,6 +89,10 @@ pub enum Cmd {
     /// the host sees (a curve dragged, a sample loaded, a menu choice). Sent once per edit, when it is done (a drag at
     /// its release). The host makes it an undo step and counts the project as changed, and answers 1; 0 = not handled.
     Edited = 18,
+    /// Plugin -> host: open the current insert's sidechain sources at a screen point.
+    SidechainMenu = 17,
+    /// Plugin -> host: step the current insert's sidechain selection up or down.
+    SidechainStep = 18,
 }
 
 impl Cmd {
@@ -112,6 +116,8 @@ impl Cmd {
             16 => Cmd::SampleFit,
             17 => Cmd::StateEdit,
             18 => Cmd::Edited,
+            17 => Cmd::SidechainMenu,
+            18 => Cmd::SidechainStep,
             _ => return None,
         })
     }
@@ -249,6 +255,15 @@ pub fn pack_size(w: u32, h: u32) -> isize {
 pub fn unpack_size(v: isize) -> (u32, u32) {
     let v = v as u32;
     (v & 0xffff, v >> 16)
+}
+
+pub fn pack_screen_point(x: i32, y: i32) -> isize {
+    let word = |value: i32| u32::from(value.clamp(i16::MIN.into(), i16::MAX.into()) as i16 as u16);
+    (word(x) | (word(y) << 16)) as isize
+}
+
+pub fn unpack_screen_point(value: isize) -> (i32, i32) {
+    (i32::from(value as i16), i32::from((value >> 16) as i16))
 }
 
 #[cfg(windows)]

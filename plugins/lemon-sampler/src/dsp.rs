@@ -55,6 +55,7 @@ pub struct Block {
     /// Resample and the realtime stretch methods: the stretch ratio (MUL) and TIME's target length in seconds (which
     /// overrides the ratio); the realtime methods also the PITCH shift in cents (spec §5.6).
     pub ts_cents: f64,
+    pub formant: i16,
     pub ts_ratio: f64,
     pub ts_time: Option<f64>,
     /// A realtime stretch method: voices stretch while they play.
@@ -80,6 +81,7 @@ impl Default for Block {
             root: 60,
             cents: 0.0,
             ts_cents: 0.0,
+            formant: 0,
             ts_ratio: 1.0,
             ts_time: None,
             realtime: false,
@@ -535,7 +537,7 @@ impl Rt {
     /// stretched note starts like the same sample stretched first). A voice further in (a start offset, a trimmed
     /// clip, a voice that starts stretching while it plays) first gives the stretcher the frames before `pos` and runs
     /// it one analysis interval ahead, so the note is heard at once and at full level.
-    fn start(&mut self, s: &Sample, pos: f64, transpose: f64, speed: f64, lp: (f64, Option<f64>)) {
+    fn start(&mut self, s: &Sample, pos: f64, transpose: f64, speed: f64, lp: (f64, Option<f64>), formant: i16) {
         let fresh = pos < 1.0;
         let (hist, ahead) = if fresh { (0, 0) } else { (self.st.history(), self.st.interval()) };
         let back = (ahead as f64 * speed).round() as i64;
@@ -546,6 +548,7 @@ impl Rt {
             self.feed(s, lp);
         }
         self.st.set_transpose(transpose);
+        self.st.set_formant(formant);
         self.st.start(&self.input, speed);
         self.skip = self.st.delay() + ahead;
         self.fold_n = if fresh { self.st.delay() } else { 0 };
@@ -555,7 +558,7 @@ impl Rt {
     }
 
     /// The next output frame: `transpose` = the pitch factor, `speed` = input frames per output frame.
-    fn frame(&mut self, s: &Sample, transpose: f64, speed: f64, lp: (f64, Option<f64>)) -> (f32, f32) {
+    fn frame(&mut self, s: &Sample, transpose: f64, speed: f64, lp: (f64, Option<f64>), formant: i16) -> (f32, f32) {
         loop {
             if self.at < RT_BLOCK {
                 let (mut a, mut b) = (self.l[self.at], self.r[self.at]);
@@ -582,6 +585,7 @@ impl Rt {
                 self.feed(s, lp);
             }
             self.st.set_transpose(transpose);
+            self.st.set_formant(formant);
             self.st.process(&self.input, &mut self.l, &mut self.r);
             self.at = 0;
         }
@@ -1027,7 +1031,7 @@ impl Engine {
 
     pub fn echo_pitch(&mut self, id: i32, semitones: f32) {
         for v in self.of_note(Some(id), 0) {
-            v.echo_pitch = f64::from(semitones.clamp(-48.0, 48.0));
+            v.echo_pitch = f64::from(semitones.clamp(-96.0, 96.0));
         }
     }
 
@@ -1207,6 +1211,7 @@ struct Cx {
     /// (`single(single(44100 / rate) * 0.001)`).
     nominal: u32,
     rate: f64,
+<<<<<<< HEAD
     limit: f32,
     records: [Record; 5],
     timing: [Timing; 5],
@@ -1239,6 +1244,245 @@ fn end_tick(v: &mut Voice) {
     let t = v.tick;
     if t.len == 0 {
         return;
+||||||| 1e1823b5
+    (quality, wait): (Quality, bool),
+    out_l: &mut [f32],
+    out_r: &mut [f32],
+) -> (bool, usize) {
+    let len = out_l.len();
+    let n = src.frames() as f64;
+    let dc = declick(b.declick);
+    let frame_s = 1.0 / rate;
+    let mut f = 0;
+    while f < len {
+        let chunk = CTL.min(len - f);
+        let t0 = v.age as f64 * frame_s;
+        let off = v.off.map(|o| o as f64 * frame_s);
+        let Some(m0) = mods(v, b, t0, off) else { return (false,f) };
+        let g1 = match mods(v, b, t0 + chunk as f64 * frame_s, off) {
+            Some(m) => m.gain,
+            None => 0.0,
+        };
+        // The filter's knob positions: the knob plus the note's offset, then the envelope and LFO part (spec:
+        // audio/channel-filter.md "Knob positions"; the host hands the note's mod X with the channel's offset in it).
+        let x = (b.f_cut + v.mod_x) + m0.part_x;
+        let y = (b.f_res + v.mod_y) + m0.part_y;
+        let corr = v.filt.tick(b.f_type, x, y, CTL, rate);
+        // The first span starts at the plain gain; type 5's correction is reached through the ramp.
+        let g0 = if v.gain < 0.0 { m0.gain as f32 } else { v.gain };
+        let g1 = g1 as f32 * corr;
+        let pan = pan_gains(m0.pan);
+        let (p0, p1) = (if v.gain < 0.0 { pan } else { v.pan }, pan);
+        // The pitch factor: a resampling step, or a realtime voice's transposition (with the stretch's PITCH).
+        let step = v.key_step * 2f64.powf((b.cents + m0.cents + (v.tune + v.echo_pitch) * 100.0 + b.ts_cents) / 1200.0) * rs;
+        // A realtime voice plays the sample by resampling while there is nothing to stretch (the root key, no PITCH,
+        // MUL 1 or TIME the sample's own duration); its stretcher starts the first time there is, and stays. **(OS)**
+        if let (Some(x), Src::Ram(s)) = (rt.as_mut(), src) {
+            if !x.started && !nothing_to_stretch(n, step, speed, rate) {
+                x.start(s, v.pos, step, speed, (ls, le));
+                v.xf = if v.age > 0 { SWITCH } else { 0 };
+            }
+        }
+        let stretching = rt.as_ref().is_some_and(|x| x.started);
+        // What is heard moves on by `step` source frames per frame, or by `speed` in a stretching voice.
+        let advance = if stretching { speed } else { step };
+        for j in 0..chunk {
+            // The loop: past its end the position goes back by the loop's length (spec: audio/sampler.md "In a
+            // sustain loop").
+            if let Some(le) = le {
+                while v.pos >= le {
+                    v.pos -= le - ls;
+                }
+            }
+            if v.pos < 0.0 {
+                return (false,f+j);
+            }
+            // The end of the sample: the closing starts on the first sample at or past it and works on the held
+            // last frame (spec: audio/declick.md "When the closing starts").
+            if v.pos >= n && v.close.is_none() {
+                v.close = Some(Close::new(&dc, rate));
+            }
+            let (mut l, mut r) = match (rt.as_mut(), src) {
+                (Some(x), Src::Ram(s)) if stretching => {
+                    let (a, b) = x.frame(s, step, speed, (ls, le));
+                    if v.xf > 0 {
+                        let (pa, pb) = resample::read(&s.left, &s.right, v.pos, speed, quality);
+                        let u = v.xf as f32 / SWITCH as f32;
+                        v.xf -= 1;
+                        (a + (pa - a) * u, b + (pb - b) * u)
+                    } else {
+                        (a, b)
+                    }
+                }
+                (_, Src::Ram(s)) => resample::read(&s.left, &s.right, v.pos, step.abs(), quality),
+                // From disk: the same frames read the same way. While its frames are late (live playback) the voice
+                // is silent and keeps time (the frames are skipped); it fades back in once they are there.
+                (_, Src::Disk(d)) => match d.read(&mut v.feed, v.pos, step.abs(), quality, wait) {
+                    Some((a, b)) if v.gap > 0 => {
+                        let g = 1.0 - v.gap as f32 / GAP as f32;
+                        v.gap -= 1;
+                        (a * g, b * g)
+                    }
+                    Some(x) => x,
+                    None => {
+                        v.gap = GAP;
+                        (0.0, 0.0)
+                    }
+                },
+            };
+            if let Some((old,left,total))=v.edit_transition.as_mut(){let mix=*left as f32 / *total as f32;l+=(old.0-l)*mix;r+=(old.1-r)*mix;*left-=1;if *left==0{v.edit_transition=None;}}
+            v.edit_last=(l,r);
+            if v.drive>0. {let gain=1.+15.*v.drive;l=(l*gain).clamp(-1.,1.);r=(r*gain).clamp(-1.,1.);}
+            l = v.filt.run(0, j, l);
+            r = v.filt.run(1, j, r);
+            // The fades act on the signal before the gains (spec: audio/declick.md "Where the fades sit"). FL works on
+            // a voice's fades only once it closes, so an opening shows only on a voice that closes while it is younger
+            // than its opening ("When the opening applies"); the step removal of modes 1 and 2 is not done here.
+            if let Some(c) = v.close.as_mut() {
+                if v.open > 0 && !dc.step_removal && v.age < u64::from(v.open) {
+                    let o = fade_gain(v.open - v.age as u32, v.open, dc.tension);
+                    (l, r) = (l * o, r * o);
+                }
+                match c.apply(l, r, rate) {
+                    Some(x) => (l, r) = x,
+                    None => return (false,f+j),
+                }
+            }
+            let u = j as f32 / chunk as f32;
+            let g = v.vel * (g0 + (g1 - g0) * u) * v.vol.as_mut().map_or(1.0, HostGain::next);
+            let (pl, pr) = (p0.0 + (p1.0 - p0.0) * u, p0.1 + (p1.1 - p0.1) * u);
+            out_l[f + j] += l * g * pl;
+            out_r[f + j] += r * g * pr;
+            v.pos += advance;
+            v.age += 1;
+        }
+        v.filt.end(chunk);
+        v.gain = g1;
+        v.pan = p1;
+        for (i, t) in b.targets.iter().enumerate() {
+            v.phase[i] = (v.phase[i] + t.lfo.hz * chunk as f64 * frame_s).fract();
+        }
+        f += chunk;
+=======
+    (quality, wait): (Quality, bool),
+    out_l: &mut [f32],
+    out_r: &mut [f32],
+) -> (bool, usize) {
+    let len = out_l.len();
+    let n = src.frames() as f64;
+    let dc = declick(b.declick);
+    let frame_s = 1.0 / rate;
+    let mut f = 0;
+    while f < len {
+        let chunk = CTL.min(len - f);
+        let t0 = v.age as f64 * frame_s;
+        let off = v.off.map(|o| o as f64 * frame_s);
+        let Some(m0) = mods(v, b, t0, off) else { return (false,f) };
+        let g1 = match mods(v, b, t0 + chunk as f64 * frame_s, off) {
+            Some(m) => m.gain,
+            None => 0.0,
+        };
+        // The filter's knob positions: the knob plus the note's offset, then the envelope and LFO part (spec:
+        // audio/channel-filter.md "Knob positions"; the host hands the note's mod X with the channel's offset in it).
+        let x = (b.f_cut + v.mod_x) + m0.part_x;
+        let y = (b.f_res + v.mod_y) + m0.part_y;
+        let corr = v.filt.tick(b.f_type, x, y, CTL, rate);
+        // The first span starts at the plain gain; type 5's correction is reached through the ramp.
+        let g0 = if v.gain < 0.0 { m0.gain as f32 } else { v.gain };
+        let g1 = g1 as f32 * corr;
+        let pan = pan_gains(m0.pan);
+        let (p0, p1) = (if v.gain < 0.0 { pan } else { v.pan }, pan);
+        // The pitch factor: a resampling step, or a realtime voice's transposition (with the stretch's PITCH).
+        let step = v.key_step * 2f64.powf((b.cents + m0.cents + (v.tune + v.echo_pitch) * 100.0 + b.ts_cents) / 1200.0) * rs;
+        // A realtime voice plays the sample by resampling while there is nothing to stretch (the root key, no PITCH,
+        // MUL 1 or TIME the sample's own duration); its stretcher starts the first time there is, and stays. **(OS)**
+        if let (Some(x), Src::Ram(s)) = (rt.as_mut(), src) {
+            if !x.started && (b.formant != 0 || !nothing_to_stretch(n, step, speed, rate)) {
+                x.start(s, v.pos, step, speed, (ls, le), b.formant);
+                v.xf = if v.age > 0 { SWITCH } else { 0 };
+            }
+        }
+        let stretching = rt.as_ref().is_some_and(|x| x.started);
+        // What is heard moves on by `step` source frames per frame, or by `speed` in a stretching voice.
+        let advance = if stretching { speed } else { step };
+        for j in 0..chunk {
+            // The loop: past its end the position goes back by the loop's length (spec: audio/sampler.md "In a
+            // sustain loop").
+            if let Some(le) = le {
+                while v.pos >= le {
+                    v.pos -= le - ls;
+                }
+            }
+            if v.pos < 0.0 {
+                return (false,f+j);
+            }
+            // The end of the sample: the closing starts on the first sample at or past it and works on the held
+            // last frame (spec: audio/declick.md "When the closing starts").
+            if v.pos >= n && v.close.is_none() {
+                v.close = Some(Close::new(&dc, rate));
+            }
+            let (mut l, mut r) = match (rt.as_mut(), src) {
+                (Some(x), Src::Ram(s)) if stretching => {
+                    let (a, b) = x.frame(s, step, speed, (ls, le), b.formant);
+                    if v.xf > 0 {
+                        let (pa, pb) = resample::read(&s.left, &s.right, v.pos, speed, quality);
+                        let u = v.xf as f32 / SWITCH as f32;
+                        v.xf -= 1;
+                        (a + (pa - a) * u, b + (pb - b) * u)
+                    } else {
+                        (a, b)
+                    }
+                }
+                (_, Src::Ram(s)) => resample::read(&s.left, &s.right, v.pos, step.abs(), quality),
+                // From disk: the same frames read the same way. While its frames are late (live playback) the voice
+                // is silent and keeps time (the frames are skipped); it fades back in once they are there.
+                (_, Src::Disk(d)) => match d.read(&mut v.feed, v.pos, step.abs(), quality, wait) {
+                    Some((a, b)) if v.gap > 0 => {
+                        let g = 1.0 - v.gap as f32 / GAP as f32;
+                        v.gap -= 1;
+                        (a * g, b * g)
+                    }
+                    Some(x) => x,
+                    None => {
+                        v.gap = GAP;
+                        (0.0, 0.0)
+                    }
+                },
+            };
+            if let Some((old,left,total))=v.edit_transition.as_mut(){let mix=*left as f32 / *total as f32;l+=(old.0-l)*mix;r+=(old.1-r)*mix;*left-=1;if *left==0{v.edit_transition=None;}}
+            v.edit_last=(l,r);
+            if v.drive>0. {let gain=1.+15.*v.drive;l=(l*gain).clamp(-1.,1.);r=(r*gain).clamp(-1.,1.);}
+            l = v.filt.run(0, j, l);
+            r = v.filt.run(1, j, r);
+            // The fades act on the signal before the gains (spec: audio/declick.md "Where the fades sit"). FL works on
+            // a voice's fades only once it closes, so an opening shows only on a voice that closes while it is younger
+            // than its opening ("When the opening applies"); the step removal of modes 1 and 2 is not done here.
+            if let Some(c) = v.close.as_mut() {
+                if v.open > 0 && !dc.step_removal && v.age < u64::from(v.open) {
+                    let o = fade_gain(v.open - v.age as u32, v.open, dc.tension);
+                    (l, r) = (l * o, r * o);
+                }
+                match c.apply(l, r, rate) {
+                    Some(x) => (l, r) = x,
+                    None => return (false,f+j),
+                }
+            }
+            let u = j as f32 / chunk as f32;
+            let g = v.vel * (g0 + (g1 - g0) * u) * v.vol.as_mut().map_or(1.0, HostGain::next);
+            let (pl, pr) = (p0.0 + (p1.0 - p0.0) * u, p0.1 + (p1.1 - p0.1) * u);
+            out_l[f + j] += l * g * pl;
+            out_r[f + j] += r * g * pr;
+            v.pos += advance;
+            v.age += 1;
+        }
+        v.filt.end(chunk);
+        v.gain = g1;
+        v.pan = p1;
+        for (i, t) in b.targets.iter().enumerate() {
+            v.phase[i] = (v.phase[i] + t.lfo.hz * chunk as f64 * frame_s).fract();
+        }
+        f += chunk;
+>>>>>>> ml-new
     }
     let d = t.done;
     for (g, r) in v.gain.iter_mut().zip(&t.ramp) {

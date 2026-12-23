@@ -11,6 +11,8 @@
 
 use std::path::{Path, PathBuf};
 
+pub(crate) const INSTALLED_FACTORY_VISIBILITY: &str = "visible_installed-fl-presets";
+
 /// File extension of a preset.
 pub const EXT: &str = "ospreset";
 /// The preset files Import preset... and drops take: Lemon Studio's own, VST 3's and VST 2's (program and bank).
@@ -162,18 +164,110 @@ fn factory_in(files: &[(&str, &[u8])], plugin: &str) -> Vec<Preset> {
     sorted(loose, nested)
 }
 
+<<<<<<< HEAD
 /// The factory presets of `plugin`: Lemon Studio's, then (for Citrus and Smith) the `.fst` files of an installed copy.
+||||||| 1e1823b5
+/// The factory presets of `plugin`: Lemon Studio's, then (for Citrus) the `.fst` files of an installed copy.
+=======
+/// The bundled presets, followed by compatible presets from a local FL Studio installation.
+>>>>>>> ml-new
 pub fn factory(plugin: &str) -> Vec<Preset> {
     let mut v = factory_in(FACTORY, plugin);
-    v.extend(crate::citrus::more_presets(&crate::settings_file::store(), plugin));
+    if crate::workspace_visibility::shown(INSTALLED_FACTORY_VISIBILITY) {
+        v.extend(crate::citrus::more_presets(&crate::settings_file::store(), plugin));
     v.extend(crate::smith::more_presets(&crate::settings_file::store(), plugin));
+    }
+    if let Some((file, _)) = crate::plugins::FL_RECREATIONS.iter().find(|(_, name)| *name == plugin) {
+        v.extend(installed_factory(file, "Effects", None));
+    }
     v
+}
+
+fn installed_factory(file: &str, kind: &str, fl: Option<PathBuf>) -> Vec<Preset> {
+    if !crate::workspace_visibility::shown(INSTALLED_FACTORY_VISIBILITY) {
+        return Vec::new();
+    }
+    let Some(fl) = fl.or_else(crate::factory_folder::dir) else { return Vec::new() };
+    crate::citrus::fst_presets_in(&factory_path(&fl, kind, file))
+}
+
+fn factory_path(root: &Path, kind: &str, name: &str) -> PathBuf {
+    root.join("Data/Patches/Plugin presets").join(kind).join(name)
+}
+
+fn native_fl_root(d: &os_host::Descriptor) -> Option<PathBuf> {
+    if d.format != os_host::Format::Native || crate::project_plugins::is_builtin(d) {
+        return None;
+    }
+    let folder = d.path.parent()?;
+    let kind = folder.parent()?;
+    let fruity = kind.parent()?;
+    let plugins = fruity.parent()?;
+    if folder.file_name()?.to_str()? != d.id || fruity.file_name()? != "Fruity" || plugins.file_name()? != "Plugins"
+        || !matches!(kind.file_name()?.to_str()?, "Generators" | "Effects") {
+        return None;
+    }
+    Some(plugins.parent()?.to_path_buf())
+}
+
+fn factory_for(app: &App, key: usize, name: &str) -> Vec<Preset> {
+    let mut list = factory(name);
+    if let Some(d) = app.plugins.descriptor(key)
+        && let Some(root) = native_fl_root(&d) {
+        let kind = if d.is_instrument() { "Generators" } else { "Effects" };
+        list.extend(installed_factory(&d.id, kind, Some(root)));
+    }
+    list
+}
+
+fn fl_factory_state(path: &Path, d: &os_host::Descriptor) -> Result<Vec<u8>, String> {
+    let target_native = native_fl_root(d).is_some();
+    let target_citrus = crate::project_plugins::is_builtin(d) && d.name == crate::citrus::CITRUS;
+    if target_citrus && let Some(state) = crate::citrus::fst_state(path) {
+        return state.map(|state| citrus::plugin_state_from_fl(&state));
+    }
+    let expected = if target_native {
+        Some(d.id.as_str())
+    } else if crate::project_plugins::is_builtin(d) {
+        crate::plugins::FL_RECREATIONS.iter().find_map(|&(fl, ml)| (ml == d.name).then_some(fl))
+    } else {
+        None
+    }.ok_or("This plug-in cannot open FL Studio factory presets")?;
+    let raw = std::fs::read(path).map_err(|error| error.to_string())?;
+    let file = os_flp::FlpFile::parse(&raw).map_err(|error| error.to_string())?;
+    let mut names = file.events().filter(|event| event.id == 201).filter_map(|event| event.data());
+    if let Some(name) = names.next() {
+        let ascii = name.split(|&v| v == 0).next().unwrap_or_default();
+        let wide: Vec<_> = expected.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        if names.next().is_some() || !ascii.eq_ignore_ascii_case(expected.as_bytes())
+            && name != wide && name.strip_suffix(&[0, 0]) != Some(wide.as_slice()) {
+            return Err(format!("This preset is not for {expected}"));
+        }
+    } else {
+        return Err("The preset does not identify a plug-in".into());
+    }
+    let state = file.events().filter(|event| event.id == 213).filter_map(|event| event.data())
+        .last().filter(|state| !state.is_empty()).ok_or("The preset contains no plug-in settings")?;
+    if target_native {
+        Ok(state.to_vec())
+    } else {
+        crate::plugins::recreation_state_from_fl(&d.name, state).ok_or_else(|| format!("Unsupported preset for {}", d.name))
+    }
 }
 
 /// The plugin folders that have factory presets.
 pub fn factory_plugins() -> Vec<&'static str> {
     let mut v: Vec<&str> = FACTORY.iter().filter_map(|(rel, _)| rel.split('/').next().map(crate::plugins::canonical_name)).collect();
     v.dedup();
+    if crate::workspace_visibility::shown(INSTALLED_FACTORY_VISIBILITY)
+        && let Some(root) = crate::factory_folder::dir()
+    {
+        for (fl, ml) in crate::plugins::FL_RECREATIONS {
+            if !v.contains(&ml) && factory_path(&root, "Effects", fl).is_dir() {
+                v.push(ml);
+            }
+        }
+    }
     v
 }
 
@@ -206,7 +300,7 @@ pub fn user(plugin: &str) -> Vec<Preset> {
     if let Some(root)=root() {
         for (old,_) in crate::plugins::OLD_NAMES.iter().filter(|(_,now)|*now==plugin) {
             for mut preset in list_in(&root.join(folder_name(old))) {
-                preset.name=format!("{old}/{}",preset.name);
+                preset.name=format!("Legacy/{}",preset.name);
                 found.push(preset);
             }
         }
@@ -255,7 +349,7 @@ pub fn decode(bytes: &[u8]) -> Option<(Header, &[u8])> {
     for kv in line.split('\t') {
         match kv.split_once('=') {
             Some(("plugin", v)) => h.plugin = crate::plugins::canonical_name(v).to_string(),
-            Some(("id", v)) => h.id = v.to_string(),
+            Some(("id", v)) => h.id = crate::plugins::stock_uid(v).into_owned(),
             Some(("format", v)) => h.format = v.to_string(),
             Some(("body", v)) => h.body = v.to_string(),
             _ => {}
@@ -302,7 +396,7 @@ pub fn save_body(path: &Path, h: &Header, body: &Body) -> std::io::Result<()> {
 pub fn load(path: &Path, id: &str) -> Result<(Header, Body), String> {
     let bytes = read(path)?;
     let (h, rest) = decode(&bytes).ok_or_else(|| format!("{} is not a AQUILA preset", shown_name(path)))?;
-    if !id.is_empty() && !h.id.is_empty() && !h.id.eq_ignore_ascii_case(id) {
+    if !id.is_empty() && !h.id.is_empty() && !h.id.eq_ignore_ascii_case(&crate::plugins::stock_uid(id)) {
         return Err(format!("{} belongs to {}", shown_name(path), if h.plugin.is_empty() { &h.id } else { &h.plugin }));
     }
     let body = if h.body == PARAMS_BODY {
@@ -454,7 +548,8 @@ fn header(app: &App, key: usize) -> Option<Header> {
 /// deleted; factory presets and files dropped from elsewhere cannot).
 fn own_current(app: &App, key: usize) -> Option<PathBuf> {
     let p = app.plugins.presets.get(&key)?;
-    (!is_factory(p) && p.is_file() && root().is_some_and(|r| p.starts_with(r))).then(|| p.clone())
+    (!is_factory(p) && p.extension().is_some_and(|ext| ext.eq_ignore_ascii_case(EXT))
+        && p.is_file() && root().is_some_and(|r| p.starts_with(r))).then(|| p.clone())
 }
 
 /// Rows of the presets in `list`: sub-folder presets in one submenu per folder when `nested`, else "Folder/name" rows.
@@ -485,7 +580,7 @@ fn rows(app: &App, key: usize, list: &[Preset], nested: bool) -> Vec<PItem> {
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn items(app: &App, key: usize, nested: bool) -> Vec<PItem> {
     let Some(h) = header(app, key) else { return Vec::new() };
-    let (mine, fac) = (user(&h.plugin), factory(&h.plugin));
+    let (mine, fac) = (user(&h.plugin), factory_for(app, key, &h.plugin));
     let both = !mine.is_empty() && !fac.is_empty();
     let mut v: Vec<PItem> = Vec::new();
     if both {
@@ -557,7 +652,8 @@ pub fn run(app: &mut App, c: PCmd) -> Option<String> {
         PCmd::Load(key, path) => load_into(app, key, &path),
         PCmd::Step(key, dir) => {
             let h = header(app, key)?;
-            let files = list(&h.plugin);
+            let mut files = user(&h.plugin);
+            files.extend(factory_for(app, key, &h.plugin));
             let programs = programs(app, key);
             let current = app.plugins.presets.get(&key)
                 .and_then(|path| files.iter().position(|p| &p.path == path))
@@ -620,9 +716,11 @@ fn programs(app: &App, key: usize) -> Vec<(u32, u32, String)> {
 fn load_program(app: &mut App, key: usize, program: (u32, u32, String)) -> Option<String> {
     if crate::mixer::locked_effect(&app.state, key) { return Some(crate::mixer::LOCK_MESSAGE.into()); }
     let hosted = app.state.session.plugins.hosted.get_mut(&key)?;
-    if !hosted.plugin.lock().ok()?.select_program(program.0, program.1) {
-        return Some("Plugin declined the program".into());
-    }
+    let bases={
+        let mut plugin=hosted.plugin.lock().ok()?;
+        if !plugin.select_program(program.0,program.1){return Some("Plugin declined the program".into());}
+        crate::plugin_modulation::base::read_plugin(&app.state,key,&*plugin)
+    };
     let message = format!("Preset: {}", program.2);
     #[cfg(plugin_windows)]
     if let Some(window) = app.editors.editors.get(&key).and_then(|e| e.window.as_ref()) {
@@ -631,6 +729,7 @@ fn load_program(app: &mut App, key: usize, program: (u32, u32, String)) -> Optio
     hosted.preset_program = Some(program);
     app.state.session.plugins.presets.remove(&key);
     app.plugins.mark_edited(key);
+    crate::plugin_modulation::base::restore(&mut app.state,key,&bases);
     app.state.params.lists.remove(&key);
     Some(message)
 }
@@ -681,10 +780,22 @@ pub fn window_edit(app: &mut App, key: usize) {
 /// the step that made it).
 fn load_with(app: &mut App, key: usize, path: &Path, step: bool) -> Option<String> {
     let d = app.plugins.descriptor(key)?;
+<<<<<<< HEAD
     let first = match crate::smith::fst_state(path, &d.name).or_else(|| crate::citrus::fst_state(path)) {
         // An FL preset file (Citrus's and Smith's lists of an FL install's presets) holds the original's state.
         Some(state) => state.map(|s| (shown_name(path), Body::State(s))),
         None => read_any(path, &d).and_then(|v| v.into_iter().next().ok_or_else(|| format!("{} holds no preset", shown_name(path)))),
+||||||| 1e1823b5
+    let first = match crate::citrus::fst_state(path) {
+        // An FL preset file (Citrus's list of an FL install's presets) holds the original's state.
+        Some(state) => state.map(|s| (shown_name(path), Body::State(s))),
+        None => read_any(path, &d).and_then(|v| v.into_iter().next().ok_or_else(|| format!("{} holds no preset", shown_name(path)))),
+=======
+    let first = if path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("fst")) {
+        fl_factory_state(path, &d).map(|state| (shown_name(path), Body::State(state)))
+    } else {
+        read_any(path, &d).and_then(|v| v.into_iter().next().ok_or_else(|| format!("{} holds no preset", shown_name(path))))
+>>>>>>> ml-new
     };
     let before = if step { side(app, key) } else { None };
     Some(match first {
@@ -731,7 +842,17 @@ fn flip_spare(app: &mut App, key: usize) -> Option<String> {
 fn apply(app: &mut App, key: usize, body: &Body) -> Result<Vec<String>, String> {
     match body {
         Body::State(s) => restore_state(app, key, s).map(|_| Vec::new()),
-        Body::Params(p) => app.plugins.apply_params(key, p).ok_or_else(|| "Plugin declined the parameters".into()),
+        Body::Params(p) => {
+            let (missing,bases)={
+                let hosted=app.plugins.hosted.get(&key).ok_or("Plugin declined the parameters")?;
+                let mut plugin=hosted.plugin.lock().map_err(|_|"Plugin declined the parameters")?;
+                let missing=crate::plugins::Plugins::apply_plugin_params(&mut *plugin,p);
+                let bases=crate::plugin_modulation::base::read_plugin(&app.state,key,&*plugin);
+                (missing,bases)
+            };
+            crate::plugin_modulation::base::restore(&mut app.state,key,&bases);
+            Ok(missing)
+        }
     }
 }
 
@@ -757,9 +878,13 @@ pub(crate) fn restore_state(app: &mut App, key: usize, state: &[u8]) -> Result<(
 }
 
 fn commit_prepared(app: &mut App, key: usize, next: crate::plugins::Hosted) {
+    // This replacement has not entered any playing engine yet, so effective
+    // modulation cannot contaminate the newly loaded preset's parameter bases.
+    let bases=next.plugin.lock().map(|plugin|crate::plugin_modulation::base::read_plugin(&app.state,key,&*plugin)).unwrap_or_default();
     #[cfg(plugin_windows)]
     let reopen = app.editors.close_if_open(&mut app.state.session.plugins, key);
     app.state.session.plugins.install_preset(key, next);
+    crate::plugin_modulation::base::restore(&mut app.state,key,&bases);
     if crate::plugins::fx_of(key).is_none() {
         if let Some(range) = app.state.project.channels.get(key).and_then(|c| c.plugin_state.as_deref()).and_then(os_flp::wrapper::bend_range) {
             app.plugins.set_bend_range(key, range);
@@ -784,8 +909,16 @@ fn commit_prepared(app: &mut App, key: usize, next: crate::plugins::Hosted) {
 fn auto_name(app: &mut App, key: usize, path: &Path) {
     let s = &mut app.state;
     match crate::plugins::fx_of(key) {
+<<<<<<< HEAD
         Some((t, k)) if crate::prefs::check(&crate::prefs::AUTO_NAME_EFFECT_SLOTS) => {
             crate::edit::mixer::set_slot_label(&mut app.state.session, t, k, Some(shown_name(path)));
+||||||| 1e1823b5
+        Some(slot) if crate::prefs::check(&crate::prefs::AUTO_NAME_EFFECT_SLOTS) => {
+            s.mixer.slot_names.insert(slot, shown_name(path));
+=======
+        Some(slot) if crate::prefs::check(&crate::prefs::AUTO_NAME_EFFECT_SLOTS) => {
+            s.mixer.slot_appearance.entry(slot).or_default().label = Some(shown_name(path));
+>>>>>>> ml-new
         }
         Some(_) => {}
         None => {
@@ -826,7 +959,8 @@ pub fn save_channel_drop(app:&mut App,row:usize)->Option<String>{
     queue_preview(app,row,&path,&state);
     app.plugins.set_preset(row,Some(path.clone()));
     app.browser_cmd(crate::browser::BCmd::Reread);
-    app.state.browser_tab=4;app.state.browser_search.clear();
+    crate::views::browser::tab_clones::select_base(&mut app.state, 4);
+    app.state.browser_search.clear();
     let root=crate::views::browser::presets_key();app.state.browser_open.insert(root.clone());
     app.state.browser_open.insert(format!("{root}/{}",folder_name(&h.plugin)));
     Some(format!("Saved preset {}",shown_name(&path)))
@@ -844,6 +978,7 @@ pub fn save_chosen(app: &mut App, key: usize, target: PathBuf) -> Option<String>
     let target = with_ext(target);
     Some(match save(&target, &h, &state) {
         Ok(()) => {
+            crate::browser::refresh_preset_folders(&mut app.state);
             queue_preview(app,key,&target,&state);
             app.plugins.set_preset(key, Some(target.clone()));
             format!("Saved preset {}", shown_name(&target))
@@ -874,6 +1009,7 @@ pub fn import_chosen(app: &mut App, key: usize, file: PathBuf) -> Option<String>
         }
         first.get_or_insert(target);
     }
+    crate::browser::refresh_preset_folders(&mut app.state);
     let loaded = load_into(app, key, first.as_deref()?);
     Some(match found.len() {
         1 => loaded.unwrap_or_default().replacen("Preset:", "Imported preset", 1),
@@ -894,6 +1030,7 @@ pub fn rename_chosen(app: &mut App, key: usize, old: PathBuf, target: PathBuf) -
             if app.plugins.presets.get(&key) == Some(&old) {
                 app.plugins.set_preset(key, Some(target.clone()));
             }
+            crate::browser::refresh_preset_folders(&mut app.state);
             format!("Renamed preset {} to {}", shown_name(&old), shown_name(&target))
         }
         Err(e) => format!("Preset not renamed: {e}"),
@@ -908,6 +1045,7 @@ pub fn delete_chosen(app: &mut App, key: usize, path: PathBuf) -> Option<String>
             if app.plugins.presets.get(&key) == Some(&path) {
                 app.plugins.set_preset(key, None);
             }
+            crate::browser::refresh_preset_folders(&mut app.state);
             format!("Deleted preset {}", shown_name(&path))
         }
         Err(e) => format!("Preset not deleted: {e}"),
@@ -919,7 +1057,7 @@ fn browse(app: &mut App, key: usize) -> Option<String> {
     let h = header(app, key)?;
     let s = &mut app.state;
     s.show_browser = true;
-    s.browser_tab = 4;
+    crate::views::browser::tab_clones::select_base(s, 4);
     s.browser_auto_hidden = false;
     s.browser_search.clear();
     let root = crate::views::browser::presets_key();
@@ -1129,6 +1267,15 @@ mod tests {
 
     }
     use super::*;
+    #[test]
+    fn legacy_stock_preset_identity_reads_as_ml_studio() {
+        let bytes = b"OSPRESET 1\nplugin=Lemon Wave\tid=clap:org.lemonstudio.lemon-wave\tformat=clap\nstate";
+        let (header, state) = decode(bytes).expect("legacy Wave preset");
+        assert_eq!(header.plugin, "ML Wave");
+        assert_eq!(header.id, "clap:de.michaellane.ml-wave");
+        assert_eq!(state, b"state");
+    }
+
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("os-presets-{name}-{}", std::process::id()));
@@ -1372,6 +1519,49 @@ mod tests {
         assert!(sound.frames()>44100 && sound.left.iter().any(|v|v.abs()>0.01));
         std::fs::remove_dir_all(dir).unwrap();
     }
+    #[test]
+    fn installed_reverb_presets_are_listed_stepped_and_checked_against_the_plugin() {
+        use os_flp::{Chunk, ChunkBody, Event, FlpFile, Tag, Value};
+        let (mut app, root, _env) = hosted_sampler("installed-reverb");
+        app.state.project = crate::app::test_project();
+        let key = crate::plugins::fx_key(1, 0);
+        app.plugins.effects = crate::plugins::builtin_effects();
+        let index = app.plugins.effect_index("ML Reverb").unwrap();
+        app.plugins.create_effect(1, 0, index, None).unwrap();
+        crate::mixer::track_mut(&mut app.state, 1).unwrap().slots[0] = Some(crate::plugins::new_slot("Fruity Reeverb 2"));
+        let state = app.plugins.state(key).unwrap();
+        let fl = crate::plugins::fl_from_recreation_state("ML Reverb", &state).unwrap();
+        crate::settings_file::write(crate::factory_folder::KEY, root.to_str().unwrap());
+        let folder = root.join("Data/Patches/Plugin presets/Effects/Fruity Reeverb 2");
+        std::fs::create_dir_all(&folder).unwrap();
+        let preset = |stem: &str, name: &str| {
+            let path = folder.join(format!("{stem}.fst"));
+            let payload = FlpFile {
+                chunks: vec![Chunk { tag: Tag::DATA, body: ChunkBody::Events(vec![
+                    Event::new(201, Value::var(format!("{name}\0").into_bytes())),
+                    Event::new(213, Value::var(fl.clone())),
+                ]) }],
+                trailing: Vec::new(),
+            };
+            std::fs::write(&path, payload.to_bytes().unwrap()).unwrap();
+            path
+        };
+        let first = preset("01 Studio", "Fruity Reeverb 2");
+        let second = preset("02 Hall", "Fruity Reeverb 2");
+        let wrong = preset("03 Unrelated", "Fruity Delay 3");
+        assert!(items(&app, key, false).iter().any(|item| item.cmd == Cmd::Preset(PCmd::Load(key, first.clone()))));
+        assert_eq!(load_into(&mut app, key, &first).as_deref(), Some("Preset: 01 Studio"));
+        assert_eq!(run(&mut app, PCmd::Step(key, 1)).as_deref(), Some("Preset: 02 Hall"));
+        assert_eq!(app.plugins.presets.get(&key), Some(&second));
+        assert!(own_current(&app, key).is_none());
+        assert!(load_into(&mut app, key, &wrong).unwrap().contains("is not for"));
+        assert_eq!(app.plugins.presets.get(&key), Some(&second));
+        if let Some(installation) = std::env::var_os("ML_TEST_FL_PRESET_ROOT") {
+            let real = PathBuf::from(installation).join("Data/Patches/Plugin presets/Effects/Fruity Reeverb 2/Small Studio.fst");
+            assert_eq!(load_into(&mut app, key, &real).as_deref(), Some("Preset: Small Studio"));
+        }
+    }
+
     #[test]
     fn presets_of_a_hosted_plugin() {
         let (mut app, dir, _env) = hosted_sampler("hosted");
@@ -1636,6 +1826,34 @@ mod tests {
         assert!((app.plugins.param_value(0, id).unwrap() - before).abs() < 1e-6);
         crate::prefs::set_check(&crate::prefs::UNDO_KNOB_TWEAKS, setting);
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn modulated_prepared_state_preset_captures_new_base_before_audio_install() {
+        use os_model::modulation::{Plugin,Owner,Route,Source};
+        let (mut app,dir,_guard)=hosted_sampler("modulated-prepared");
+        app.params_tick();
+        let list=&app.state.params.lists[&0];
+        let index=list.params.iter().position(|p|p.automatable&&!p.read_only&&!p.hidden&&p.steps==0).unwrap();
+        let id=list.params[index].id;
+        let mut modulation=Plugin::new(Owner::Channel(app.state.project.channels[0].index));
+        modulation.sources=vec![Source::default()];
+        modulation.routes=vec![Route{source:0,parameter:index as u16,base:0.4,amount:0.2}];
+        app.state.project.plugin_modulation=vec![modulation];
+        let state={
+            let mut plugin=app.plugins.hosted[&0].plugin.lock().unwrap();
+            assert!(plugin.set_param(id,0.25));plugin.idle();plugin.save_state().unwrap()
+        };
+        assert!(crate::params::set_param_value(&app.state,0,index,0.95));
+        restore_state(&mut app,0,&state).unwrap();
+        let base=crate::params::edit_value(&app.state,0,index).unwrap();
+        assert!((base-0.25).abs()<1e-6,"prepared preset supplies the new unmodulated value");
+        assert!(restore_state(&mut app,0,b"invalid").is_err());
+        assert_eq!(crate::params::edit_value(&app.state,0,index),Some(base),"rejection keeps prior bases");
+        crate::typein::accept(&mut app.state,crate::typein::Target::Param(0,index),true,"0.6");
+        crate::history::undo(&mut app.state);
+        assert_eq!(crate::params::edit_value(&app.state,0,index),Some(base));
+        let _=std::fs::remove_dir_all(dir);
     }
 }
 

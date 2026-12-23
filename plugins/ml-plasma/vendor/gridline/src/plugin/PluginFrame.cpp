@@ -40,6 +40,7 @@
 #include "../packs/PacksUi.h"
 #include "PluginCore.h"
 #include "PluginView.h"
+#include "StockEditorHost.h"
 
 namespace fs = std::filesystem;
 
@@ -288,9 +289,50 @@ void Frame::drawSingle(int winW, int winH, int fbW, int fbH) {
   glClearColor(bg.x, bg.y, bg.z, 1.0f);
   glClear(GL_COLOR_BUFFER_BIT);
   ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+  presentStock(fbW, fbH);
   inst_.syncParams();
   app.syncEngine();
 }
+// Final display pass for the stock instrument. The existing editor retains its layout,
+ // draw data, interaction coordinates and renderer. Other hosts never provide this callback.
+void Frame::presentStock(int width, int height) {
+  const auto present = mlstock::presenter();
+  if (!present || !present(nullptr, 0, 0, 0, 1.f, 0) || width <= 0 || height <= 0
+      || uint64_t(width) * height > 16777216) return;
+  stockPixels_.resize(size_t(width) * height * 4);
+  glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, stockPixels_.data());
+  const auto* original = ImGui::GetDrawData();
+  if (!present(stockPixels_.data(), width, height, uint32_t(width) * 4,
+               original->FramebufferScale.x, 2)) return;
+  GLint previousTexture = 0;
+  glGetIntegerv(GL_TEXTURE_BINDING_2D, &previousTexture);
+  if (!stockTexture_) glGenTextures(1, &stockTexture_);
+  glBindTexture(GL_TEXTURE_2D, stockTexture_);
+  if (width != stockWidth_ || height != stockHeight_) {
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    stockWidth_ = width;
+    stockHeight_ = height;
+  }
+  glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, stockPixels_.data());
+  glBindTexture(GL_TEXTURE_2D, GLuint(previousTexture));
+  ImDrawList quad(ImGui::GetDrawListSharedData());
+  quad._ResetForNewFrame();
+  const auto origin = original->DisplayPos;
+  const ImVec2 end(origin.x + original->DisplaySize.x, origin.y + original->DisplaySize.y);
+  quad.PushClipRect(origin, end);
+  quad.AddImage(ImTextureID(stockTexture_), origin, end, ImVec2(0,1), ImVec2(1,0));
+  quad.PopClipRect();
+  ImDrawData display;
+  display.Valid = true;
+  display.DisplayPos = origin;
+  display.DisplaySize = original->DisplaySize;
+  display.FramebufferScale = original->FramebufferScale;
+  display.AddDrawList(&quad);
+  ImGui_ImplOpenGL3_RenderDrawData(&display);
+}
+
 Frame::~Frame() { shutdown(); }
 
 void Frame::makeCurrent() {
@@ -350,6 +392,8 @@ void Frame::shutdown() {
   ImGuiContext* prev = ImGui::GetCurrentContext();
   ImGuiContext* mine = imgui(ctx_);
   ImGui::SetCurrentContext(mine);
+  if (stockTexture_) { glDeleteTextures(1, &stockTexture_); stockTexture_ = 0; }
+  stockWidth_ = stockHeight_ = 0;
   if (rendererReady_) ImGui_ImplOpenGL3_Shutdown();
   rendererReady_ = false;
   ImGui::DestroyContext(mine);
@@ -468,6 +512,7 @@ void Frame::draw(int winW, int winH, int fbW, int fbH) {
   glClearColor(bg.x, bg.y, bg.z, 1.0f);
   glClear(GL_COLOR_BUFFER_BIT);
   ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+  presentStock(fbW, fbH);
   app.syncEngine();
 }
 

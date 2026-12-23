@@ -5,3 +5,4 @@
 *.py text eol=lf
 *.wav -text
 *.flp -text
+*.desktop text eol=lf

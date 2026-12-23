@@ -11,8 +11,14 @@ fn meter_extra(r: Rect) -> f32 {
     ((r.h - 263.0) * 0.45).clamp(0.0, 230.0)
 }
 
-pub(super) fn travel(r: Rect) -> (f32, f32) {
-    (r.y + 173.0 + meter_extra(r), r.bottom() - 114.0)
+fn meter_balance(s: &State, r: Rect) -> mx::MeterFaderBalance {
+    let extra = meter_extra(r);
+    let travel = r.h - 114.0 - 173.0 - extra;
+    mx::MeterFaderBalance::new(s.mixer.meter_fader_balance, r.h, -extra, (travel - 42.0).max(0.0))
+}
+
+pub(super) fn travel(s: &State, r: Rect) -> (f32, f32) {
+    (r.y + 173.0 + meter_extra(r) + meter_balance(s, r).offset, r.bottom() - 114.0)
 }
 
 pub(super) fn paint(ui:&mut Ui,s:&State,outer:Rect) {
@@ -20,39 +26,57 @@ pub(super) fn paint(ui:&mut Ui,s:&State,outer:Rect) {
     let r=super::super::float_frame(ui,s,Win::Mixer,outer).unwrap_or(outer);
     let title=format!("{} - {}", crate::prefs::language::Language::current().text("Mixer"), mx::name(s, s.selected_mixer));
     super::super::window_frame_ex(ui,Win::Mixer,r,"",0.,false,true);
-    let after_tools = title_tools(ui, s, r, r.right() - 72.0);
+    let (after_tools, _) = title_tools(ui, s, r, r.right() - 72.0);
     if mx::selected(s).len() == 1 {
         ui.c.text_clip(Font::vintage(12), after_tools, r.y + 4.0,
             (r.right() - 72.0 - after_tools).max(0.0), ui.t.text, &title);
     }
     window_buttons(ui,Win::Mixer,r.right()-64.,r.y,ui.t.text_dim,ui.t.glyph);
-    let panel = Rect::new(r.x, r.y, 221.0, r.h);
-    ui.part(crate::app::Seg::MixerInspector, panel, |ui| inspector(ui, s, panel));
-    let bank=Rect::new(r.x+230.,r.y+24.,r.w-233.,r.h-72.);
+    let panel_w=mx::effects_panel_width();
+    let panel = Rect::new(r.x, r.y, panel_w, r.h);
+    if panel_w>0. {ui.part(crate::app::Seg::MixerInspector, panel, |ui| inspector(ui, s, panel));}
+    let x = pixel_grid(s, r.x + panel_w + 9.0);
+    let bank = Rect::new(x, r.y + 24.0, r.right() - 3.0 - x, r.h - 72.0);
     ui.c.fill_rect(bank,Color::rgb(0x3d4c54));
     ui.hit(bank,Action::MixerArea,"Mixer");
-    let width=strip_width(s);
-    let area=Rect::new(bank.x+width+4.,bank.y,bank.w-width-4.,bank.h);
-    let first=(s.mixer_scroll/width) as u16+1;
-    let count=(area.w/width).ceil() as u16+1;
+    let width = channel_width(s, 0);
+    let inserts = InsertBank::new(s);
+    let master = inserts.slots[0].section;
+    let gap_width = if master.is_some() { inserts.master_gap } else { pixel_grid(s, 4.0) };
+    let gap = Rect::new(bank.x + width, bank.y, gap_width, bank.h);
+    let area = Rect::new(gap.right(), bank.y, bank.w - width - gap_width, bank.h);
+    section_divider(ui, s, 0, master, gap, gap, 0.0);
+    let balance = meter_balance(s, r);
+    meter_fader_grip(ui, gap, r.y + 166.0 + meter_extra(r) + balance.offset, balance);
+    let offset = inserts.scroll(s, area.w, 0.0);
+    let origin = inserts.origin(s, area, 0.0);
     ui.c.push_clip(area);
-    ui.clip_hit_rect(area,|ui| {
-    for n in first..first.saturating_add(count).min(mx::inserts(s)+1) {
-        let x=area.x+f32::from(n-1)*width-s.mixer_scroll;
-        strip(ui,s,n,Rect::new(x,bank.y,width,bank.h),r);
-        insertion_button(ui,s,area,bank.bottom()-52.,n,x);
-    }
+    ui.clip_hit_rect(area, |ui| {
+        for (n, slot) in inserts.visible(offset, area.w) {
+            let x = origin + slot.offset;
+            let left = origin + slot.left();
+            super::paint_insert(ui, slot, left, area, |ui| {
+                let bounds = Rect::new(left, bank.y, channel_width(s, n), bank.h);
+                ui.part(crate::app::Seg::MixerStrip(n), bounds, |ui| strip(ui, s, n, bounds, r));
+            });
+            let bounds = Rect::new(x, bank.y, slot.gutter, bank.h);
+            section_divider(ui, s, n, slot.section, bounds, area, 0.0);
+            if inserts.can_insert_before(n) {
+                strip_insertion(ui, s, area, n, x, slot, bank.y, bank.bottom() - 52.0);
+            }
+        }
     });
     ui.c.pop_clip();
     strip(ui,s,0,Rect::new(bank.x,bank.y,width,bank.h),r);
     // Cables are drawn directly from live routes, without simulation or a timer.
     s.cables.borrow_mut().clear();
-    if crate::workspace_visibility::shown("visible_mixer-cables") {
-        let socket=|n:u16|if n==0 {bank.x+width*0.5}else{area.x+f32::from(n-1)*width-s.mixer_scroll+width*0.5};
-        let cur=s.selected_mixer;
+    let cur = s.selected_mixer;
+    if inserts.shows_track(cur) && crate::workspace_visibility::shown("visible_mixer-cables") {
+        let socket = |n: u16| if n == 0 { bank.x + width * 0.5 }
+            else { origin + inserts.get(n).map_or(0.0, InsertSlot::center) };
         let clip=Rect::new(bank.x,bank.y,bank.w,r.bottom()-14.0-bank.y);
         for n in 0..=mx::inserts(s) {
-            if n==cur {continue;}
+            if n == cur || !inserts.shows_track(n) { continue; }
             if let Some(level)=mx::send(s,cur,n) {
                 let master = n == 0 || cur == 0;
                 if master {
@@ -70,7 +94,7 @@ pub(super) fn paint(ui:&mut Ui,s:&State,outer:Rect) {
     ui.hit(footer,Action::Swallow,"Mixer scroll area");
     let scroll=Rect::new(area.x,footer.y,area.w,footer.h);
     ui.live(Live::MixerScroll, area.union(&scroll));
-    super::super::scrollbar(ui,scroll,false,s.mixer_scroll,area.w,f32::from(mx::inserts(s))*width,crate::app::Scroll::MixerX);
+    super::super::scrollbar(ui, scroll, false, offset, area.w, inserts.end, crate::app::Scroll::MixerX);
     resize_zones(ui,s,Win::Mixer,outer);
 }
 fn strip(ui:&mut Ui,s:&State,n:u16,r:Rect,window:Rect) {
@@ -89,11 +113,16 @@ fn strip(ui:&mut Ui,s:&State,n:u16,r:Rect,window:Rect) {
             Color::rgb(0xb5c2c4), "FX");
     }
     skin::mixer_digits(ui.c, Rect::new(r.x, r.y + 10.0, r.w, 11.0), n);
-    let extra = meter_extra(window);
-    let meter = Rect::new(r.cx() - 5.0, r.y + 23.0, 10.0, 19.0 + extra);
+    let extra = meter_extra(window) + meter_balance(s, window).offset;
+    let console_lamp = track.filter(|track| show_console_lights(s, track));
+    let shift = if console_lamp.is_some() { 5.0 } else { 0.0 };
+    let meter = Rect::new(r.cx() - 5.0 + shift, r.y + 23.0, 10.0, 19.0 + extra);
     skin::recess(ui.c, meter.inset(-2.0), Color::rgb(0x1b282a));
     if crate::workspace_visibility::shown("visible_mixer-meters") {
         ui.live(Live::Meter(n), meter);
+        if let Some(track) = console_lamp {
+            console_lights(ui, s, track, meter);
+        }
         for i in 0..2 {
             skin::meter_idle(ui.c, Rect::new(meter.x + i as f32 * 5.0, meter.y, 4.0, meter.h));
         }
@@ -121,50 +150,57 @@ fn strip(ui:&mut Ui,s:&State,n:u16,r:Rect,window:Rect) {
             }
         }
     }
-    ui.c.push_clip(Rect::new(r.x+2.,r.y+57.+extra,r.w-4.,49.));
-    ui.c.text_vertical(Font::vintage(10),r.cx()-6.,r.y+104.+extra,ui.t.text,&name);
-    ui.c.pop_clip();
-    let mute=Rect::new(r.cx()-7.,r.y+108.+extra,14.,14.);
-    let has_lock = crate::workspace_visibility::shown("visible_mixer-channel-lock") && track.is_some();
-    let lamp = if has_lock { Rect::new(mute.x - 3., mute.y, mute.w, mute.h) } else { mute };
-    ui.hit(if has_lock {lamp.inset(2.)} else {lamp}, Action::Mix(MHit::Led(n)), "Mute / solo");
-    if track.is_none_or(|m|m.enabled) {art::led_on(ui.c,lamp);}else{art::led_off(ui.c,lamp);}
-    channel_lock(ui, s, n, Rect::new(r.right()-12., mute.y+1., 11., 12.));
-    let pan=KnobId::MixPan(n);
-    let knob=Rect::new(r.cx()-9.,r.y+123.+extra,18.,18.);
-    ui.hit(knob,Action::Knob(pan),s.knob_text(pan));art::knob(ui.c,knob,s.knob(pan));
-    let (top,bottom)=travel(window);
-    let separator = mx::has_separator(s, n);
-    let x = r.cx();
-    skin::fader_guide(ui.c, x, top, bottom);
-    let v=s.displayed_volume(n) as f32;
-    let position = |value: f32| bottom - value.clamp(0.0, 1.0) * (bottom - top);
-    skin::fader_unity(ui.c, x, position(0.8), 8.0);
-    let hot=ui.hit(Rect::new(x-10.,top-10.,20.,bottom-top+20.),Action::Fader(n),mx::level_text("Volume",f64::from(v)));
-    skin::fader(ui.c, x, position(v), hot);
-    let fx = Rect::new(x - 10.0, r.bottom() - 54.0, 20.0, 16.0);
-    let enabled = !s.mixer.all_fx_bypassed && track.is_none_or(|m| m.slots_enabled);
-    let hot = ui.hit(fx, Action::Mix(MHit::Effects(n)), if enabled { "Bypass effects" } else { "Enable effects" });
-    skin::mixer_switch(ui.c, fx, false, enabled, hot);
-    if n != 0 {
-        let disk = Rect::new(fx.x, fx.bottom() + 3.0, fx.w, fx.h);
-        let armed = s.mixer.recording.armed.contains(&n);
-        let hot = ui.hit(disk, Action::Mix(MHit::Disk(n)), if armed { "Disarm disk recording" } else { "Arm disk recording" });
-        skin::mixer_switch(ui.c, disk, true, armed, hot);
-    }
-    let route=Rect::new(r.x+5.,r.bottom()-16.,r.w-10.,14.);
-    if chosen {ui.c.text_center(Font::vintage(10),route,ui.t.accent,"v");}
-    else if let Some(_level)=mx::send(s,s.selected_mixer,n) {
-        let id=KnobId::Send(s.selected_mixer,n);
-        let send=Rect::new(route.x,route.y,route.w-8.,route.h);
-        ui.hit(send,Action::Knob(id),s.knob_text(id));
-        let remove=Rect::new(send.right(),route.y,8.,route.h);
-        ui.hit(remove,Action::Mix(MHit::Unroute(n)),format!("Remove send to {name}"));
-        ui.c.text_center(Font::vintage(8),remove,ui.t.text_dim,"x");
-        ui.c.fill_rect(send.inset(2.),Color::rgb(0x40555a));
-        ui.c.text_center(Font::vintage(9),send,Color::rgb(0xc6d9a7),"S");
-    } else {ui.hit(route,Action::Mix(MHit::Route(n)),format!("Route to {name}"));chevron(ui,route.cx(),route.cy(),true,ui.t.text_dim);}
-    if separator {
+    let y = meter.bottom() + 8.;
+    let controls = Rect::new(r.x, y, r.w, (r.bottom() - y).max(0.));
+    ui.part(crate::app::Seg::MixerControls(n), controls, |ui| {
+        let name_rect = Rect::new(r.x+2.,r.y+57.+extra,r.w-4.,49.);
+        ui.live(Live::MixerName(n), name_rect);
+        let name_rect=crate::channel_icons::vertical_label(ui.c,s,n,name_rect,ui.t.text);
+        ui.c.push_clip(name_rect);
+        let font=label_font(ui.c,Font::vintage(10),&name,name_rect.h);
+        ui.c.text_vertical(font,r.cx()-6.,r.y+104.+extra,ui.t.text,&name);
+        ui.c.pop_clip();
+        let mute=Rect::new(r.cx()-7.,r.y+108.+extra,14.,14.);
+        let has_lock = crate::workspace_visibility::shown("visible_mixer-channel-lock") && track.is_some();
+        let lamp = if has_lock { Rect::new(mute.x - 3., mute.y, mute.w, mute.h) } else { mute };
+        ui.hit(if has_lock {lamp.inset(2.)} else {lamp}, Action::Mix(MHit::Led(n)), "Mute / solo");
+        if track.is_none_or(|m|m.enabled) {art::led_on(ui.c,lamp);}else{art::led_off(ui.c,lamp);}
+        channel_lock(ui, s, n, Rect::new(r.right()-12., mute.y+1., 11., 12.));
+        let pan=KnobId::MixPan(n);
+        let knob=Rect::new(r.cx()-9.,r.y+123.+extra,18.,18.);
+        ui.hit(knob,Action::Knob(pan),s.knob_text(pan));art::knob(ui.c,knob,s.knob(pan));
+        let (top,bottom)=travel(s, window);
+        let x = r.cx();
+        skin::fader_guide(ui.c, x, top, bottom);
+        let v=s.displayed_volume(n) as f32;
+        let position = |value: f32| bottom - value.clamp(0.0, 1.0) * (bottom - top);
+        skin::fader_unity(ui.c, x, position(0.8), 8.0);
+        let hot=ui.hit(Rect::new(x-10.,top-10.,20.,bottom-top+20.),Action::Fader(n),mx::level_text("Volume",f64::from(v)));
+        skin::fader(ui.c, x, position(v), hot);
+        let fx = Rect::new(x - 10.0, r.bottom() - 54.0, 20.0, 16.0);
+        let enabled = !s.mixer.all_fx_bypassed && track.is_none_or(|m| m.slots_enabled);
+        let hot = ui.hit(fx, Action::Mix(MHit::Effects(n)), if enabled { "Bypass effects" } else { "Enable effects" });
+        skin::mixer_switch(ui.c, fx, false, enabled, hot);
+        if n != 0 {
+            let disk = Rect::new(fx.x, fx.bottom() + 3.0, fx.w, fx.h);
+            let armed = s.mixer.recording.armed.contains(&n);
+            let hot = ui.hit(disk, Action::Mix(MHit::Disk(n)), if armed { "Disarm disk recording" } else { "Arm disk recording" });
+            skin::mixer_switch(ui.c, disk, true, armed, hot);
+        }
+        let route=Rect::new(r.x+5.,r.bottom()-16.,r.w-10.,14.);
+        if chosen {ui.c.text_center(Font::vintage(10),route,ui.t.accent,"v");}
+        else if let Some(_level)=mx::send(s,s.selected_mixer,n) {
+            let id=KnobId::Send(s.selected_mixer,n);
+            let send=Rect::new(route.x,route.y,route.w-8.,route.h);
+            ui.hit(send,Action::Knob(id),s.knob_text(id));
+            let remove=Rect::new(send.right(),route.y,8.,route.h);
+            ui.hit(remove,Action::Mix(MHit::Unroute(n)),format!("Remove send to {name}"));
+            ui.c.text_center(Font::vintage(8),remove,ui.t.text_dim,"x");
+            ui.c.fill_rect(send.inset(2.),Color::rgb(0x40555a));
+            ui.c.text_center(Font::vintage(9),send,Color::rgb(0xc6d9a7),"S");
+        } else {ui.hit(route,Action::Mix(MHit::Route(n)),format!("Route to {name}"));chevron(ui,route.cx(),route.cy(),true,ui.t.text_dim);}
+    });
+    if mx::has_separator(s, n) {
         skin::mixer_divider(ui.c, Rect::new(r.x, r.y, 5.0, r.h));
     }
     if chosen || mx::is_selected(s,n) {ui.c.stroke_rrect(r.inset(1.),0.,1.,Color::rgb(if chosen {0xabb7bb}else{0x7e8b91}));}
@@ -209,11 +245,12 @@ fn effects(ui:&mut Ui,s:&State,r:Rect) {
         ui.hit(Rect::new(row.x,row.y,18.,row.h),Action::Mix(MHit::SlotArrow(k)),"Effect slot options");
         ui.hit(Rect::new(row.x+18.,row.y,row.w-60.,row.h),Action::Mix(MHit::SlotName(k)),name.clone());
         chevron(ui,row.x+9.,row.cy(),true,ui.t.text_dim);
-        ui.c.text_clip(Font::vintage(11),row.x+20.,row.cy()-6.,row.w-64.,ui.t.text,&name);
+        let text = super::slot_label_rect(ui, s, n, k, Rect::new(row.x+20.,row.y,row.w-64.,row.h));
+        ui.c.text_clip(Font::vintage(11),text.x,text.cy()-6.,text.w,ui.t.text,&name);
         let id=KnobId::SlotMix(n,k);
         let kh=row.h.min(18.);
         let kr=Rect::new(row.right()-40.,row.cy()-kh*0.5,18.,kh);
-        ui.hit(kr,Action::Knob(id),s.knob_text(id));mixer_knob(ui,kr.cx(),kr.cy(),6.,8.,s.knob(id),Some(false));
+        ui.hit(kr,Action::Knob(id),s.knob_text(id));mixer_knob(ui, id,kr.cx(),kr.cy(),6.,8.,s.knob(id),Some(false));
         let led=Rect::new(row.right()-17.,row.cy()-7.,14.,14.);
         ui.hit(led,Action::Mix(MHit::SlotLed(k)),"Enable / bypass slot");
         if s.displayed_slot_on(n,k) {art::led_on(ui.c,led);}else{art::led_off(ui.c,led);}

@@ -44,7 +44,7 @@ pub fn vals(misc: &ChannelMisc) -> MiscVals {
 
 /// The page values of channel `ch`: "Add to key" plays only on sampler channels (`set`).
 pub fn vals_of(ch: &Channel) -> MiscVals {
-    MiscVals { sampler: ch.kind.is_sampler(), ..vals(&ch.misc) }
+    MiscVals { sampler: ch.kind.is_sampler(), note_effects: ch.kind.hosted_note_effects(), ..vals(&ch.misc) }
 }
 
 /// One page value of `misc`.
@@ -218,6 +218,15 @@ fn sync(app: &mut crate::app::App, row: usize, ms: &[M]) {
 #[cfg(plugin_windows)]
 pub fn menu(app: &crate::app::App, row: usize, m: M, x: f32, y: f32) -> crate::playlist::Popup {
     use crate::playlist::{Cmd, Mark, PItem, Popup};
+    if m == M::TimeGate {
+        let cur = app.state.project.channels.get(row).map_or(1.0, |ch| ch.misc.gate);
+        let items = [
+            ("Reset to default", 1.0), ("1 beat", 0.5), ("½ beat", 0.25), ("⅓ beat", 1.0 / 6.0),
+            ("¼ beat", 0.125), ("⅙ beat", 1.0 / 12.0), ("⅛ beat", 0.0625), ("¹⁄₁₆ beat", 0.03125),
+        ].into_iter().map(|(label, value)| PItem::new(label, Cmd::Misc(row, m, value))
+            .mark(Mark::Radio((value - cur).abs() < 0.002))).collect();
+        return Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() };
+    }
     if mp::draggable(m) && !mp::list_on_right(m) {
         return Popup { x, y, items: vec![PItem::new("Reset", Cmd::Misc(row, m, mp::default_of(m)))], sub: None, scroll: [0; 2], cascade: Vec::new() };
     }
@@ -259,11 +268,13 @@ mod tests {
         use crate::playlist::Cmd;
         let mut app = crate::app::App::new(None);
         app.state.session.project = crate::locked::Locked::new(crate::app::test_project());
-        for m in [M::LevelPan, M::TimeGate, M::VolMid, M::Fine] {
+        for m in [M::LevelPan, M::TimeShift, M::VolMid, M::Fine] {
             let menu = menu(&app, 0, m, 0.0, 0.0);
             assert_eq!(menu.items.len(), 1, "{m:?}");
             assert_eq!((menu.items[0].label.as_ref(), &menu.items[0].cmd), ("Reset", &Cmd::Misc(0, m, mp::default_of(m))), "{m:?}");
         }
+        let gate = menu(&app, 0, M::TimeGate, 0.0, 0.0);
+        assert!(gate.items.iter().any(|item| item.cmd == Cmd::Misc(0, M::TimeGate, 0.125)));
         assert!(menu(&app, 0, M::PolyMax, 0.0, 0.0).items.len() > 1, "a number box's list");
         assert!(menu(&app, 0, M::ArpChord, 0.0, 0.0).items.len() > 1, "the chord list");
     }

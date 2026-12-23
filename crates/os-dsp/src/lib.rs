@@ -33,12 +33,16 @@ pub mod mixer;
 pub mod num;
 pub mod pitch;
 pub mod resample;
+pub mod resonance;
 pub mod stretch;
 pub mod tone;
 
 pub mod channel_strip;
+pub mod analog_console;
+pub mod vocal_compressor;
 
 mod tame;
+pub use tame::StripDeharsh;
 
 pub mod snaptune;
 
@@ -46,3 +50,6 @@ pub mod sinc_kernel;
 pub mod transients;
 
 pub mod mix_lens;
+
+pub mod halfband;
+pub mod frequency_shift;

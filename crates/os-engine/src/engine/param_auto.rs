@@ -41,6 +41,8 @@ pub(super) struct ParamEvent {
 /// Engine state for parameter automation.
 #[derive(Debug, Default)]
 pub(super) struct ParamAuto {
+    /// Tick-relative frame interval being mixed into the device queue.
+    pub slot_window: Option<(usize, usize)>,
     /// This block's events, in frame order.
     pub events: Vec<ParamEvent>,
     /// Last value sent per target (a value is only sent again when it changes).
@@ -63,6 +65,7 @@ pub(super) struct ParamAuto {
 impl ParamAuto {
     pub fn new(any: bool) -> Self {
         ParamAuto {
+            slot_window: None,
             events: Vec::with_capacity(256),
             last: HashMap::with_capacity(256),
             done: HashSet::with_capacity(256),
@@ -152,6 +155,7 @@ impl ParamAuto {
                 self.last_tick.retain(|tg, _| !mine(tg));
                 continue;
             };
+<<<<<<< HEAD
             // Each parameter from the list its plugin takes (a container's members may differ: `tick_params_at`).
             for (list, ticks) in [(&self.events, false), (&self.ticks, true)] {
                 for e in list.iter().filter(|e| e.dest == dest) {
@@ -159,6 +163,18 @@ impl ParamAuto {
                         h.param_fx(e.offset, e.index, e.value);
                     }
                 }
+||||||| 1e1823b5
+            let list = if h.tick_params_fx() { &self.ticks } else { &self.events };
+            for e in list.iter().filter(|e| e.dest == dest) {
+                h.param_fx(e.offset, e.index, e.value);
+=======
+            let list = if h.tick_params_fx() { &self.ticks } else { &self.events };
+            for e in list.iter().filter(|e| e.dest == dest) {
+                let (start, end) = self.slot_window.unwrap_or((0, usize::MAX));
+                if (start..end).contains(&(e.offset as usize)) {
+                    h.param_fx(e.offset - start as u32, e.index, e.value);
+                }
+>>>>>>> ml-new
             }
         }
     }
@@ -369,6 +385,7 @@ mod tests {
             envelopes: Default::default(),
             rack: Default::default(),
             plugin_state: None,
+            midi_out_cc_map: None,
             misc: Default::default(), sound: Default::default(),
             lemon_icon: None,
         }

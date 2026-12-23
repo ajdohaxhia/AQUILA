@@ -19,10 +19,10 @@ pub(super) struct Onset {
 }
 
 pub(super) fn detect(audio: &Audio) -> Vec<Onset> {
-    detect_with_threshold(audio, 0.09)
+    detect_with_threshold(audio, 0.09, false)
 }
 
-pub(super) fn detect_with_threshold(audio: &Audio, threshold: f32) -> Vec<Onset> {
+pub(super) fn detect_with_threshold(audio: &Audio, threshold: f32, reversed: bool) -> Vec<Onset> {
     let rate = f64::from(audio.sample.rate);
     let step = (rate * HOP).round().max(1.) as usize;
     let mut envelope = Vec::new();
@@ -32,6 +32,7 @@ pub(super) fn detect_with_threshold(audio: &Audio, threshold: f32) -> Vec<Onset>
         let end = (start + step).min(audio.end);
         let (mut full, mut high) = (0., 0.);
         for frame in start..end {
+            let frame = if reversed { audio.end - 1 - (frame - audio.start) } else { frame };
             let stereo = [audio.sample.left[frame], audio.sample.right[frame]];
             for (ch, sample) in stereo.into_iter().enumerate() {
                 low[ch] += (sample - low[ch]) * alpha;

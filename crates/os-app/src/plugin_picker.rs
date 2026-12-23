@@ -4,34 +4,92 @@
 
 //! Visual, searchable picker over the existing installed-plugin database.
 use crate::{app::{Action,App,State,Ui,Drag},plugin_menu::{Target,PlugCmd},plugin_db::Entry};
+use crate::dialog::{Field, text};
 use os_ui::{Rect,Font};
 use winit::keyboard::{Key,NamedKey};
 #[path = "plugin_picker_chains.rs"]
 pub(crate) mod chains;
+pub(crate) const CATEGORY_VISIBILITY: &str = "visible_plugin-picker-categories";
+
 #[derive(Clone,Copy,Debug,PartialEq)]
-pub enum Hit { BulkFavorite(bool),BulkBlacklist(bool),Background,Close,Minimize,Sort,SortBy(u8),Choose,Filter(u8),Favorite(bool,usize),Tile(bool,usize),Manage,Clear,Picture(bool,usize),Page(i8),Generate,CancelGeneration,PreviewReport,
+pub enum Hit { BulkFavorite(bool),BulkBlacklist(bool),Background,Close,Minimize,Sort,SortBy(u8),Choose,Filter(u8),CategoryMenu(bool),Favorite(bool,usize),Tile(bool,usize),Manage,Clear,Picture(bool,usize),Page(i8),Generate,CancelGeneration,PreviewReport,
     ChainGroup(usize), ChainTile(usize), ChainStar(usize), ChainNew, ChainCreate, ChainEdit, ChainDuplicate, ChainDelete,
     ChainSave, ChainCancel, ChainMove(usize, i8), ChainRemove(usize), ChainImport, ChainExport, ChainCategory,
     ChainMovePanel, ChainResizePanel,
 }
 #[derive(Clone,Debug)]
 pub struct View {
-    pub open:bool, pub target:Target, pub query:String, pub filter:u8,
+    pub open:bool, pub target:Target, pub query:Field, pub filter:u8,
     pub minimized:bool, pub sort_open:bool, pub last_click:Option<((bool,usize),std::time::Instant)>, pub sort:u8, pub preview_revision:u64,
     pub images:crate::plugin_artwork::Images, pub hovered:Option<(bool,usize)>,
     pub multi:Vec<(bool,usize)>,pub anchor:Option<usize>,
     pub first:usize, pub selected:usize, pub pending:Option<(Hit,(f32,f32))>,
+    search_focused: bool,
+    categories: [Option<&'static str>; 2],
     chains: chains::View,
 }
-impl Default for View {fn default()->Self{Self{multi:Vec::new(),anchor:None,minimized:false,sort_open:false,last_click:None,sort:0,preview_revision:0,images:Default::default(),hovered:None,open:false,target:Target::All,query:String::new(),filter:0,first:0,selected:0,pending:None,chains:Default::default()}}}
+impl Default for View {fn default()->Self{Self{multi:Vec::new(),anchor:None,minimized:false,sort_open:false,last_click:None,sort:0,preview_revision:0,images:Default::default(),hovered:None,open:false,target:Target::All,query:Field::default(),filter:0,first:0,selected:0,pending:None,search_focused:false,categories:[None;2],chains:Default::default()}}}
+
+pub(crate) fn focus_search(v: &mut View) -> Option<&mut Field> {
+    if !v.open || v.minimized || chains::editing(v) { return None; }
+    v.chains.focused = true;
+    v.search_focused = true;
+    v.pending = None;
+    Some(&mut v.query)
+}
+
+pub(crate) fn focus_name(v: &mut View) -> Option<&mut Field> {
+    if !v.open || v.minimized || !chains::editing(v) { return None; }
+    v.chains.focused = true;
+    v.pending = None;
+    Some(&mut v.chains.draft_name)
+}
+
+fn query_changed(v: &mut View) {
+    v.multi.clear();
+    v.anchor = None;
+    v.first = 0;
+    v.selected = 0;
+    v.hovered = None;
+    v.chains.first = 0;
+    v.chains.reset_selection();
+}
+fn category_filter(s: &State, effect: bool) -> Option<&'static str> {
+    crate::workspace_visibility::shown(CATEGORY_VISIBILITY)
+        .then_some(s.plugin_picker.categories[usize::from(effect)])
+        .flatten()
+}
+
+fn category_menu(app: &mut App, effect: bool) {
+    use crate::playlist::{Cmd, Mark, PItem, Popup};
+    let selected = category_filter(&app.state, effect);
+    let items = std::iter::once(None)
+        .chain(crate::plugin_db::categories(effect).map(Some))
+        .map(|category| PItem::new(category.unwrap_or("All categories"), Cmd::PickerCategory(effect, category))
+            .mark(Mark::Radio(selected == category)))
+        .collect();
+    let (x, y) = app.mouse;
+    app.state.playlist.popup = Some(Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() });
+}
+
+pub(crate) fn set_category(app: &mut App, effect: bool, category: Option<&'static str>) {
+    let v = &mut app.state.plugin_picker;
+    v.categories[usize::from(effect)] = category;
+    v.last_click = None;
+    query_changed(v);
+    app.invalidate();
+}
+
 fn entries(s:&State,effect:bool)->Vec<&Entry>{
     let v=&s.plugin_picker;
     if (effect && matches!(v.target,Target::AttachedInstrument|Target::PlaylistInstrument(_)|Target::LaneInstrument(..)|Target::Gen(_)|Target::Replace(_)|Target::Stack(_))) || (!effect && matches!(v.target,Target::Fx(_)|Target::ClipFx(..)))
         || (v.filter==1 && effect) || (v.filter==2 && !effect) {return Vec::new();}
-    let q=v.query.to_lowercase();
+    let q=v.query.as_str().to_lowercase();
     let words: Vec<_> = q.split_whitespace().collect();
     let lists=if v.filter==5{&s.plugdb.blacklisted}else{&s.plugdb.lists};let list=if effect{&lists.fx}else{&lists.gens};
+    let category = category_filter(s, effect);
     let mut rows:Vec<_>=list.iter().filter(|e| {
+        if category.is_some_and(|category| category != e.category) { return false; }
         if v.filter == 3 && !e.favorite { return false; }
         if words.is_empty() { return true; }
         let text = format!("{} {} {} {}",e.label,e.vendor,e.category,crate::plugin_db::format_label(e.format)).to_lowercase();
@@ -66,11 +124,14 @@ pub fn open(app:&mut App,target:Target){
     app.state.plugin_picker.images=crate::plugin_artwork::load(app.state.plugdb.lists.fx.iter().chain(&app.state.plugdb.lists.gens).chain(&app.state.plugdb.blacklisted.fx).chain(&app.state.plugdb.blacklisted.gens).cloned());
     app.state.plugin_picker.chains = chains::View::load();
     app.state.plugin_picker.chains.focused = true;
+    app.state.plugin_picker.search_focused = true;
     app.pressed=None;app.invalidate();
 }
 pub fn close(app:&mut App){
     app.state.plugin_picker.open=false;app.state.plugin_picker.pending=None;app.pressed=None;
-    app.hits.retain(|h|!matches!(h.action,Action::PluginPicker(_)));app.invalidate();
+    app.hits.retain(|h| !matches!(h.action, Action::PluginPicker(_) |
+        Action::TextCaret(text::Target::PickerSearch | text::Target::PickerName, _)));
+    app.invalidate();
 }
 pub fn floating(s: &State) -> bool {
     s.plugin_picker.open
@@ -115,6 +176,10 @@ pub fn act(app:&mut App,hit:Hit){
         Hit::PreviewReport=>crate::plugin_previews::report(app),
         Hit::Picture(fx,index)=>{let lists=if app.state.plugin_picker.filter==5{&app.state.plugdb.blacklisted}else{&app.state.plugdb.lists};let list=if fx{&lists.fx}else{&lists.gens};if let Some(uid)=list.iter().find(|e|e.index==index).map(|e|e.uid.clone()){crate::plugin_artwork::choose(app,uid);}},
         Hit::Page(direction)=>{let (_,_,rows)=geometry(&app.state);let max=max_first(&app.state);let v=&mut app.state.plugin_picker;v.first=v.first.saturating_add_signed(direction as isize*rows as isize).min(max);},
+        Hit::CategoryMenu(effect) => {
+            app.state.plugin_picker.sort_open = false;
+            category_menu(app, effect);
+        }
         Hit::Sort=>app.state.plugin_picker.sort_open=!app.state.plugin_picker.sort_open,
         Hit::Choose if app.state.plugin_picker.filter == chains::FILTER => chains::choose(app),
         Hit::Choose=>{if let Some(&(fx,index))=choices(&app.state).get(app.state.plugin_picker.selected){choose(app,fx,index);}}
@@ -139,7 +204,7 @@ pub fn act(app:&mut App,hit:Hit){
                 v.chains.focused = true;
             }
         }
-        Hit::Clear=>{let v=&mut app.state.plugin_picker;v.multi.clear();v.anchor=None;v.query.clear();v.first=0;v.selected=0;v.chains.first=0;v.chains.reset_selection();},
+        Hit::Clear=>{let v=&mut app.state.plugin_picker;v.search_focused=true;v.query.clear();query_changed(v);},
         Hit::Favorite(fx,i)=>{
             let list=if fx{&app.plugins.effects}else{&app.plugins.available};
             if let Some(uid)=list.get(i).map(|e|e.desc.uid()){
@@ -165,7 +230,8 @@ pub fn act(app:&mut App,hit:Hit){
 }
 pub fn under_pointer(app: &App) -> bool {
     app.state.plugin_picker.open && app.top_hit(app.mouse.0, app.mouse.1)
-        .is_some_and(|h| matches!(h.action, Action::PluginPicker(_)))
+        .is_some_and(|h| matches!(h.action, Action::PluginPicker(_) |
+            Action::TextCaret(text::Target::PickerSearch | text::Target::PickerName, _)))
 }
 
 pub fn mouse_down(app:&mut App)->bool{
@@ -182,6 +248,7 @@ pub fn mouse_down(app:&mut App)->bool{
         _ => None,
     };
     app.state.plugin_picker.chains.focused = hit.is_some();
+    app.state.plugin_picker.search_focused = false;
     let Some(hit) = hit else { return false };
     if matches!(hit, Hit::ChainMovePanel | Hit::ChainResizePanel) {
         app.state.plugin_picker.chains.drag_start = Some(rect);
@@ -288,20 +355,34 @@ pub fn key(app:&mut App,key:&Key,ctrl:bool,alt:bool)->bool{
     if floating(&app.state) && (app.state.playlist.popup.is_some() || app.state.menu_open.is_some()) { return false; }
     if !app.state.plugin_picker.open || app.state.plugin_picker.minimized{return false;}
     if !app.state.plugin_picker.chains.focused { return false; }
-    // Winit reports the space bar as a named key on some platforms.
-    let space = Key::Character(" ".into());
-    let key = if matches!(key, Key::Named(NamedKey::Space)) { &space } else { key };
     if chains::editing(&app.state.plugin_picker) {
         match key {
             Key::Named(NamedKey::Escape) => act(app, Hit::ChainCancel),
             Key::Named(NamedKey::Enter) => act(app, Hit::ChainSave),
-            Key::Named(NamedKey::Backspace) => chains::name_input(&mut app.state.plugin_picker, None),
-            Key::Character(c) if ctrl && c.eq_ignore_ascii_case("a") => chains::clear_name(&mut app.state.plugin_picker),
-            Key::Character(c) if !ctrl && !alt => chains::name_input(&mut app.state.plugin_picker, Some(c)),
-            _ => {}
+            _ => { app.state.plugin_picker.chains.draft_name.key_limited(key, ctrl, alt, app.shift, 80); }
         }
         app.invalidate();
         return true;
+    }
+    if matches!(key, Key::Named(NamedKey::Tab)) {
+        let v = &mut app.state.plugin_picker;
+        v.search_focused = !v.search_focused;
+        app.invalidate();
+        return true;
+    }
+    let searching = app.state.plugin_picker.search_focused;
+    let list_key = matches!(key, Key::Named(NamedKey::ArrowUp | NamedKey::ArrowDown)) ||
+        (!searching && (matches!(key, Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowRight)) ||
+            matches!(key, Key::Character(c) if ctrl && c.eq_ignore_ascii_case("a"))));
+    if !list_key && (searching || (!ctrl && !alt && matches!(key, Key::Character(_) | Key::Named(NamedKey::Space | NamedKey::Backspace)))) {
+        let v = &mut app.state.plugin_picker;
+        let before = v.query.text.clone();
+        if v.query.key_limited(key, ctrl, alt, app.shift, 128) {
+            v.search_focused = true;
+            if v.query.text != before { query_changed(v); }
+            app.invalidate();
+            return true;
+        }
     }
     match key{
         Key::Named(NamedKey::Escape)=>close(app),
@@ -322,12 +403,10 @@ pub fn key(app:&mut App,key:&Key,ctrl:bool,alt:bool)->bool{
             if let Some(&(fx,i))=all.get(sel){let row=entries(&app.state,fx).iter().position(|e|e.index==i).unwrap_or(0)/cols;
                 let v=&mut app.state.plugin_picker;if row<v.first{v.first=row;}else if row>=v.first+rows{v.first=row+1-rows;}}
         },
-        Key::Named(NamedKey::Backspace)=>{let v=&mut app.state.plugin_picker;v.multi.clear();v.anchor=None;v.query.pop();v.first=0;v.selected=0;v.chains.first=0;v.chains.reset_selection();},
         Key::Character(c) if ctrl && c.eq_ignore_ascii_case("a") => {
             if app.state.plugin_picker.filter == chains::FILTER { chains::select_all(&mut app.state.plugin_picker); }
             else { app.state.plugin_picker.multi = choices(&app.state); }
         },
-        Key::Character(c) if !ctrl && !alt=>{let v=&mut app.state.plugin_picker;v.multi.clear();v.anchor=None;for ch in c.chars().filter(|c|!c.is_control()){if v.query.chars().count()<128{v.query.push(ch);}}v.first=0;v.selected=0;v.chains.first=0;v.chains.reset_selection();},
         _=>{},
     }
     app.invalidate();true
@@ -335,16 +414,19 @@ pub fn key(app:&mut App,key:&Key,ctrl:bool,alt:bool)->bool{
 pub fn paint(ui:&mut Ui,s:&State){
     let v=&s.plugin_picker;if !v.open{return;}
     ui.win=None;
+    let language = crate::prefs::language::Language::current();
     if v.minimized {
         let b=Rect::new(16.,s.screen.1-40.,158.,28.);
-        ui.hit(b,Action::PluginPicker(Hit::Minimize),"Restore plugin picker");
-        ui.c.fill_rrect(b,6.,ui.t.button);
-        ui.c.text_center(Font::light(13,0),b,ui.t.text,"Restore plugin picker");
+        let label = language.text("Restore plugin picker");
+        ui.hit(b, Action::PluginPicker(Hit::Minimize), label);
+        ui.c.fill_rrect(b, 6., ui.t.button);
+        let font = ui.c.fit_font(Font::light(13, 0), label, b.w - 8.0);
+        ui.c.text_center(font, b, ui.t.text, label);
         return;
     }
     let (r,cols,rows)=geometry(s);let panes=panes(s);
     let chain_mode = v.filter == chains::FILTER;
-    ui.hit(r,Action::PluginPicker(Hit::Background),"Plugin picker");
+    ui.hit(r,Action::PluginPicker(Hit::Background),language.text("Plugin picker"));
     ui.hit(Rect::new(r.x, r.y, r.w - 88., 49.), Action::PluginPicker(Hit::ChainMovePanel), "Drag to move Plugin Picker");
     use os_ui::Color;
     let main=ui.t.main();
@@ -353,15 +435,17 @@ pub fn paint(ui:&mut Ui,s:&State){
     let title=match v.target{Target::AttachedInstrument|Target::PlaylistInstrument(_)|Target::LaneInstrument(..)|Target::Gen(_)|Target::Replace(_)|Target::Stack(_)|Target::MemberInst(..)|Target::Track(_)=>"Choose an instrument",Target::Fx(_)|Target::ClipFx(..)|Target::Container(_)|Target::Member(..)=>"Choose an effect",Target::All=>"Choose a plugin"};
     let progress=crate::plugin_previews::progress();
     let btn=|ui:&mut Ui,b:Rect,label:&'static str,hit:Hit,on:bool|{
+        let label = language.text(label);
         let hover=ui.hit(b,Action::PluginPicker(hit),label);
         let bg=if on {main} else if hover {Color::rgb(0x393a3e)} else {Color::rgb(0x2a2b2e)};
         ui.c.fill_rect_gradient(b,bg.shade(0.08),bg.shade(-0.08),b.h*0.42);
-        ui.c.text_center(Font::light(12,0).natural(),b,if on {ui.t.on_main()}else{ui.t.text},label);
+        let font = ui.c.fit_font(Font::light(12,0).natural(), label, b.w - 6.0);
+        ui.c.text_center(font, b, if on {ui.t.on_main()}else{ui.t.text}, label);
     };
     ui.c.fill_circle(r.x+32.,r.y+29.,13.,main);
     for i in 0..6 {let a=i as f32*std::f32::consts::TAU/6.;ui.c.line(r.x+32.,r.y+29.,r.x+32.+11.*a.cos(),r.y+29.+11.*a.sin(),1.,Color::rgb(0x212222));}
     ui.c.text_clip(Font::light(19,0).bold(),r.x+55.,r.y+17.,145.,ui.t.text,"AQUILA");
-    ui.c.text_clip(Font::light(15,0),r.x+203.,r.y+20.,r.w-260.,ui.t.text_dim,title);
+    ui.c.text_clip(Font::light(15,0),r.x+203.,r.y+20.,r.w-260.,ui.t.text_dim,language.text(title));
     btn(ui,Rect::new(r.right()-81.,r.y+12.,30.,28.),"−",Hit::Minimize,false);
     btn(ui,Rect::new(r.right()-46.,r.y+12.,30.,28.),"×",Hit::Close,false);
     let mut filters:Vec<(u8,&str)>=if v.target==Target::All{vec![(0,"All"),(1,"Instruments"),(2,"Effects"),(3,"Favorites"),(5,"Blacklist")]}else{vec![(0,"All"),(3,"Favorites"),(5,"Blacklist")]};
@@ -374,7 +458,15 @@ pub fn paint(ui:&mut Ui,s:&State){
     ui.c.fill_rrect(search,16.,Color::rgb(0x161719));ui.c.stroke_rrect(search,16.,1.,main.with_alpha(170));
     ui.c.stroke_circle(search.x+15.,search.cy()-2.,4.,1.2,ui.t.text_dim);
     ui.c.line(search.x+18.,search.cy()+1.,search.x+22.,search.cy()+5.,1.3,ui.t.text_dim);
-    ui.c.text_clip(Font::light(13,0),search.x+29.,search.y+8.,search.w-55.,ui.t.text,if v.query.is_empty(){if v.filter==chains::FILTER{"Search chains..."}else{"Search plugins..."}}else{&v.query});
+    if !chains::editing(v) {
+        let focused = v.search_focused && v.chains.focused;
+        if focused { ui.c.stroke_rrect(search, 6.0, 1.0, ui.t.accent); }
+        let font = Font::light(13, 0);
+        let inner = Rect::new(search.x + 29.0, search.y, (search.w - 55.0).max(1.0), search.h);
+        let placeholder = language.text(if chain_mode { "Search chains..." } else { "Search plugins..." });
+        let origin = text::paint(ui, inner, &v.query, focused, font, ui.t.text, ui.t.accent.with_alpha(90), placeholder);
+        text::carets(ui, search, &v.query, font, origin, |i| Action::TextCaret(text::Target::PickerSearch, i), placeholder);
+    }
     if !v.query.is_empty(){btn(ui,Rect::new(search.right()-26.,search.y+4.,22.,24.),"×",Hit::Clear,false);}
     let mut tab_x = search.right() + 4.;
     for (f, label) in filters {
@@ -408,8 +500,25 @@ pub fn paint(ui:&mut Ui,s:&State){
     let cardw=(width-8.*(cols-1) as f32)/cols as f32;
     for (pane,(fx,list)) in lists.drain(..).enumerate(){
         let x=r.x+18.+pane as f32*(width+12.);
-        ui.c.text_clip(Font::new(12).bold(),x,r.y+100.,width,ui.t.text_dim,&format!("{}  ·  {}",if fx{"EFFECTS"}else{"INSTRUMENTS"},list.len()));
-        if list.is_empty(){ui.c.text_clip(Font::new(13),x,r.y+146.,width,ui.t.text_dim,"No matching plugins");}
+        let category = category_filter(s, fx);
+        let label_width = if crate::workspace_visibility::shown(CATEGORY_VISIBILITY) {
+            let category_width = (width * 0.53).min(125.);
+            let filter = Rect::new(x + width - category_width, r.y + 94., category_width, 23.);
+            let name = category.unwrap_or_else(|| language.text(if filter.w < 100. { "All" } else { "All categories" }));
+            let hover = ui.hit(filter, Action::PluginPicker(Hit::CategoryMenu(fx)), language.text("Filter by plugin category"));
+            let fill = if category.is_some() { lemon } else if hover { Color::rgb(0x393a3e) } else { Color::rgb(0x2a2b2e) };
+            let ink = if category.is_some() { Color::rgb(0x191910) } else { ui.t.text };
+            ui.c.fill_rrect(filter, 5., fill);
+            ui.c.text_clip(Font::new(12), filter.x + 7., filter.y + 4., (filter.w - 24.).max(0.), ink, name);
+            let arrow_x = filter.right() - 10.;
+            ui.c.line(arrow_x - 2.5, filter.cy() - 1., arrow_x, filter.cy() + 1.5, 1., ink);
+            ui.c.line(arrow_x, filter.cy() + 1.5, arrow_x + 2.5, filter.cy() - 1., 1., ink);
+            width - category_width - 5.
+        } else {
+            width
+        };
+        ui.c.text_clip(Font::new(12).bold(),x,r.y+100.,label_width,ui.t.text_dim,&format!("{}  ·  {}",language.text(if fx {"Effects"} else {"Instruments"}).to_uppercase(),list.len()));
+        if list.is_empty(){ui.c.text_clip(Font::new(13),x,r.y+146.,width,ui.t.text_dim,language.text("No matching plugins"));}
         for (n,e) in list.iter().skip(first*cols).take(rows*cols).enumerate(){
             let card=Rect::new(x+(n%cols) as f32*(cardw+8.),r.y+122.+(n/cols) as f32*138.,cardw,130.);
             let hover=ui.hit(card,Action::PluginPicker(Hit::Tile(fx,e.index)),if v.filter==5{format!("{} - select, then Restore to show again",e.label)}else{format!("{} - select, double-click to add, or drag to {}",e.label,if fx{"the mixer"}else{"the channel rack"})});
@@ -429,7 +538,7 @@ pub fn paint(ui:&mut Ui,s:&State){
             if let Some(p)=v.images.get(&e.uid){crate::plugin_artwork::draw(ui,pic,p);}else{fallback(ui,pic,fx);}
             let x=inspector.x+134.;let w=(inspector.w-390.).max(80.);
             ui.c.text_clip(Font::light(15,0).natural().bold(),x,inspector.y+8.,w,ui.t.text,&e.label);
-            ui.c.text_clip(Font::new(11),x,inspector.y+29.,w,ui.t.text_dim,&format!("Category: {}   |   Developer: {}",e.category,if e.builtin && e.vendor == crate::plugin_db::BUILTIN_VENDOR { "AQUILA" } else { &e.vendor }));
+            ui.c.text_clip(Font::new(11),x,inspector.y+29.,w,ui.t.text_dim,&format!("{}: {}   |   {}: {}",language.text("Category"),e.category,language.text("Developer"),if e.builtin && e.vendor == crate::plugin_db::BUILTIN_VENDOR { "AQUILA" } else { &e.vendor }));
             ui.c.text_clip(Font::new(10),x,inspector.y+47.,w,ui.t.text_dim,if v.filter==5{"Hidden from picker - select and Restore below"}else if progress.summary.is_empty(){"Ctrl/Cmd-click: toggle - Shift-click: range"}else{&progress.summary});
             if v.filter!=5{btn(ui,Rect::new(inspector.right()-186.,inspector.y+17.,100.,32.),"Choose",Hit::Choose,true);}
     }
@@ -447,7 +556,10 @@ pub fn paint(ui:&mut Ui,s:&State){
     }
     btn(ui,Rect::new(r.x+156.,y,112.,24.),"Manage plugins",Hit::Manage,false);
     if let Some((fx,e))=current {
-        btn(ui,Rect::new(r.x+273.,y,110.,24.),if progress.failed>0{"Preview report"}else{"Choose picture"},if progress.failed>0{Hit::PreviewReport}else{Hit::Picture(fx,e.index)},false);
+        btn(ui,Rect::new(r.x+273.,y,110.,24.),"Choose picture",Hit::Picture(fx,e.index),false);
+    }
+    if progress.failed > 0 {
+        btn(ui,Rect::new(r.x+388.,y,110.,24.),"Preview report",Hit::PreviewReport,false);
     }
     btn(ui,Rect::new(r.right()-142.,y,26.,24.),"<",Hit::Page(-1),false);
     ui.c.text_center(Font::new(11),Rect::new(r.right()-112.,y,56.,24.),ui.t.text_dim,&format!("{}/{}",first/rows+1,max.div_ceil(rows)+1));
@@ -504,6 +616,42 @@ mod tests{
     }
 
     #[test]
+    fn plugin_picker_category_menu_filters_each_pane_and_composes_with_search() {
+        use crate::playlist::Cmd;
+        let mut app = app();
+        let mut canvas = Canvas::new(900, 650, 1.).unwrap();
+        open(&mut app, Target::All);
+        app.paint(&mut canvas, None);
+        let all_effects = entries(&app.state, true).len();
+        let instruments = entries(&app.state, false).len();
+        let click = |app: &mut App, action: Action| {
+            let rect = app.hits.iter().rev().find(|h| h.action == action).unwrap().rect;
+            app.mouse_move(rect.cx(), rect.cy());
+            app.mouse_down();
+            app.mouse_up();
+        };
+        click(&mut app, Action::PluginPicker(Hit::CategoryMenu(true)));
+        app.paint(&mut canvas, None);
+        let index = app.state.playlist.popup.as_ref().unwrap().items.iter()
+            .position(|item| item.cmd == Cmd::PickerCategory(true, Some("Reverb"))).unwrap();
+        click(&mut app, Action::PlPopup(index));
+        let filtered = entries(&app.state, true);
+        assert!(!filtered.is_empty() && filtered.len() < all_effects);
+        assert!(filtered.iter().all(|effect| effect.category == "Reverb"));
+        assert_eq!(entries(&app.state, false).len(), instruments);
+        app.state.plugin_picker.query.set("never-match-a-plugin-0123");
+        assert!(entries(&app.state, true).is_empty());
+        app.state.plugin_picker.query.clear();
+        crate::playlist::run(&mut app, Cmd::PickerCategory(true, None));
+        assert_eq!(entries(&app.state, true).len(), all_effects);
+        crate::playlist::run(&mut app, Cmd::PickerCategory(true, Some("Reverb")));
+        crate::settings_file::set_flag(CATEGORY_VISIBILITY, false);
+        app.paint(&mut canvas, None);
+        assert_eq!(entries(&app.state, true).len(), all_effects);
+        assert!(!app.hits.iter().any(|h| matches!(h.action, Action::PluginPicker(Hit::CategoryMenu(_)))));
+    }
+
+    #[test]
     fn plugin_picker_search_favorites_keyboard_and_layout(){
         let mut a=app();let mut c=Canvas::new(1280,900,1.).unwrap();
         a.paint(&mut c,None);open(&mut a,Target::All);a.paint(&mut c,None);
@@ -516,7 +664,7 @@ mod tests{
         a.key(&Key::Character("ML".into()), false, false);
         a.key(&Key::Named(NamedKey::Space), false, false);
         a.key(&Key::Character("Sampler".into()), false, false);
-        assert_eq!(a.state.plugin_picker.query, "ML Sampler");
+        assert_eq!(a.state.plugin_picker.query.as_str(), "ML Sampler");
         assert!(entries(&a.state,false).iter().any(|entry| entry.name == crate::plugins::LEMON_SAMPLER));
         act(&mut a,Hit::Clear);
         let channels=a.state.project.channels.len();
@@ -540,10 +688,15 @@ mod tests{
     fn plugin_picker_artwork_and_context_fill_the_view(){
         let mut a=app();let mut c=Canvas::new(1280,900,1.).unwrap();a.paint(&mut c,None);
         open(&mut a,Target::All);
-        for entry in a.state.plugdb.lists.gens.iter().chain(&a.state.plugdb.lists.fx) {
-            // Tape and Hall were added without bundled artwork and use the category icon.
-            if !matches!(entry.name.as_str(), "ML Tape" | "ML Hall") {
-                assert!(a.state.plugin_picker.images.contains_key(&entry.uid), "missing preview for {}", entry.name);
+        let entries: Vec<_> = a.state.plugdb.lists.gens.iter().chain(&a.state.plugdb.lists.fx).collect();
+        for (name, has_preview) in [("ML Sampler", true), ("ML EQ", true), ("ML Patch", true), ("ML Ambient", false)] {
+            let entry = entries.iter().find(|entry| entry.name == name).unwrap();
+            assert_eq!(a.state.plugin_picker.images.contains_key(&entry.uid), has_preview, "{name}");
+        }
+        for entry in entries {
+            if let Some(stock) = crate::plugin_artwork::stock(&entry.name) {
+                let image = a.state.plugin_picker.images.get(&entry.uid).expect("bundled preview");
+                assert!(std::ptr::eq(image.as_ref(), stock), "wrong preview for {}", entry.name);
             }
         }
         let hybrid_cols=geometry(&a.state).1;

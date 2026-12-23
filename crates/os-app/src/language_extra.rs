@@ -33,6 +33,7 @@ pub(super) fn text(language: usize, source: &str) -> &str {
         "Resolve imported files..." => ["Retrouver les fichiers importés...", "Localizar archivos importados...", "Importierte Dateien zuordnen...", "Localizar arquivos importados...", "Individua file importati..."],
         "Select pattern" => ["Sélectionner le pattern", "Seleccionar patrón", "Pattern auswählen", "Selecionar padrão", "Seleziona pattern"],
         "Toolbars" => ["Barres d’outils", "Barras de herramientas", "Symbolleisten", "Barras de ferramentas", "Barre degli strumenti"],
+        "Auto-hide toolbar" => ["Masquer automatiquement la barre d’outils", "Ocultar automáticamente la barra de herramientas", "Symbolleiste automatisch ausblenden", "Ocultar automaticamente a barra de ferramentas", "Nascondi automaticamente la barra degli strumenti"],
         "Layout presets" => ["Dispositions prédéfinies", "Diseños predefinidos", "Layout-Vorlagen", "Layouts predefinidos", "Layout predefiniti"],
         "Presets" => ["Préréglages", "Preajustes", "Presets", "Predefinições", "Preset"],
         "User presets" => ["Préréglages utilisateur", "Preajustes del usuario", "Benutzer-Presets", "Predefinições do usuário", "Preset utente"],
@@ -93,7 +94,7 @@ pub(super) fn text(language: usize, source: &str) -> &str {
         "Typing keyboard to piano" => ["Clavier d’ordinateur en piano", "Teclado del ordenador como piano", "Computertastatur als Klavier", "Teclado do computador como piano", "Tastiera del computer come piano"],
         "Compact" => ["Compact", "Compacto", "Kompakt", "Compacto", "Compatto"],
         "Classic FL-style (CPU and MB)" => ["Style FL classique (CPU et Mo)", "Estilo FL clásico (CPU y MB)", "Klassischer FL-Stil (CPU und MB)", "Estilo FL clássico (CPU e MB)", "Stile FL classico (CPU e MB)"],
-        "Lemon live monitor" => ["Moniteur Lemon en direct", "Monitor Lemon en vivo", "Lemon-Live-Monitor", "Monitor Lemon ao vivo", "Monitor Lemon in tempo reale"],
+        "ML Studio live monitor" => ["Moniteur ML Studio en direct", "Monitor ML Studio en vivo", "ML Studio-Live-Monitor", "Monitor ML Studio ao vivo", "Monitor ML Studio in tempo reale"],
         "AI assistant settings" => ["Réglages de l’assistant IA", "Ajustes del asistente IA", "KI-Assistent-Einstellungen", "Configurações do assistente IA", "Impostazioni assistente IA"],
         "Browser find..." => ["Rechercher dans le navigateur...", "Buscar en el explorador...", "Im Browser suchen...", "Buscar no navegador...", "Cerca nel browser..."],
         "Chord progression tool..." => ["Outil de progression d’accords...", "Herramienta de progresiones de acordes...", "Akkordfolgen-Werkzeug...", "Ferramenta de progressões de acordes...", "Strumento progressioni di accordi..."],
@@ -148,7 +149,7 @@ pub(super) fn text(language: usize, source: &str) -> &str {
         "Auto-scroll mixer while routing" => ["Défiler le mixeur pendant le routage", "Desplazar mezclador al enrutar", "Mixer beim Routing automatisch scrollen", "Rolar mixer durante roteamento", "Scorri mixer durante instradamento"],
         "Auto select linked modules" => ["Sélectionner les modules liés automatiquement", "Seleccionar módulos vinculados automáticamente", "Verknüpfte Module automatisch auswählen", "Selecionar módulos vinculados automaticamente", "Seleziona automaticamente moduli collegati"],
         "Hide plugin window toolbar by default" => ["Masquer la barre des plugins par défaut", "Ocultar barra de plugins por defecto", "Plugin-Symbolleiste standardmäßig ausblenden", "Ocultar barra de plugins por padrão", "Nascondi barra dei plugin per impostazione predefinita"],
-        "Auto-route Channel Rack samples and instruments" => ["Router automatiquement les samples et instruments du rack", "Enrutar automáticamente muestras e instrumentos del rack", "Rack-Samples und Instrumente automatisch routen", "Rotear automaticamente amostras e instrumentos do rack", "Instrada automaticamente campioni e strumenti del rack"],
+        "Auto-route new instruments and samples" => ["Router automatiquement les nouveaux instruments et samples", "Enrutar automáticamente instrumentos y muestras nuevos", "Neue Instrumente und Samples automatisch routen", "Rotear automaticamente novos instrumentos e amostras", "Instrada automaticamente nuovi strumenti e campioni"],
         "Auto name effect slots" => ["Nommer les emplacements d’effets automatiquement", "Nombrar ranuras de efectos automáticamente", "Effekt-Slots automatisch benennen", "Nomear slots de efeitos automaticamente", "Assegna nomi automatici agli slot effetti"],
         "Detach all new plugins" => ["Détacher tous les nouveaux plugins", "Separar todos los plugins nuevos", "Alle neuen Plugins ablösen", "Desanexar todos os novos plugins", "Sgancia tutti i nuovi plugin"],
         "Open detached plugins with the main window" => ["Ouvrir les plugins détachés avec la fenêtre principale", "Abrir plugins separados con la ventana principal", "Abgelöste Plugins mit Hauptfenster öffnen", "Abrir plugins desanexados com a janela principal", "Apri plugin sganciati con la finestra principale"],
@@ -170,6 +171,14 @@ pub(super) fn text(language: usize, source: &str) -> &str {
         "Cursors scaling" => ["Échelle des curseurs", "Escala de cursores", "Mauszeigerskalierung", "Escala dos cursores", "Scala dei cursori"],
         "Legacy scaling" => ["Mise à l’échelle classique", "Escala heredada", "Klassische Skalierung", "Escala legada", "Ridimensionamento classico"],
         "Auto close" => ["Fermeture automatique", "Cierre automático", "Automatisch schließen", "Fechar automaticamente", "Chiusura automatica"],
+        "Mix in ASIO callback" => ["Mixer dans le callback ASIO", "Mezclar en la llamada ASIO", "Im ASIO-Callback mischen", "Mixar no callback ASIO", "Mixa nella callback ASIO"],
+        "Lower ASIO monitoring latency. If you hear crackles, turn this off or increase the buffer." => [
+            "Réduit la latence du monitoring ASIO. En cas de craquements, désactivez cette option ou augmentez la taille du tampon.",
+            "Reduce la latencia de monitorización ASIO. Si oyes chasquidos, desactiva esta opción o aumenta el búfer.",
+            "Senkt die ASIO-Monitoringlatenz. Bei Knacksern ausschalten oder den Puffer vergrößern.",
+            "Reduz a latência de monitoramento ASIO. Se ouvir estalos, desative a opção ou aumente o buffer.",
+            "Riduce la latenza del monitoraggio ASIO. Se senti degli scatti, disattiva l’opzione o aumenta il buffer.",
+        ],
         "Smart disable" => ["Mise en veille intelligente", "Suspensión inteligente", "Intelligente Deaktivierung", "Suspensão inteligente", "Sospensione intelligente"],
         "Align tick lengths" => ["Aligner la durée des ticks", "Alinear duración de ticks", "Tick-Längen ausrichten", "Alinhar duração dos ticks", "Allinea durata dei tick"],
         "Multithreaded generator processing" => ["Traitement parallèle des générateurs", "Procesamiento paralelo de generadores", "Parallele Generatorverarbeitung", "Processamento paralelo de geradores", "Elaborazione parallela dei generatori"],
@@ -247,7 +256,7 @@ pub(super) fn text(language: usize, source: &str) -> &str {
         "The folder shown: type a path and press Enter to go there" => ["Dossier affiché : saisir un chemin puis Entrée", "Carpeta actual: escriba una ruta y pulse Intro", "Aktueller Ordner: Pfad eingeben und Eingabetaste drücken", "Pasta atual: digite um caminho e pressione Enter", "Cartella attuale: digita un percorso e premi Invio"],
         "The type of file listed" => ["Type de fichiers affichés", "Tipo de archivos mostrados", "Angezeigter Dateityp", "Tipo de arquivos mostrados", "Tipo di file mostrati"],
         "Load installed FL Studio plugins (experimental)" => ["Charger les plugins FL Studio installés (expérimental)", "Cargar plugins FL Studio instalados (experimental)", "Installierte FL-Studio-Plugins laden (experimentell)", "Carregar plugins FL Studio instalados (experimental)", "Carica plugin FL Studio installati (sperimentale)"],
-        "Experimental: real native plugins instead of Lemon recreations" => ["Expérimental : plugins natifs plutôt que recréations Lemon", "Experimental: plugins nativos en lugar de recreaciones Lemon", "Experimentell: native Plugins statt Lemon-Nachbildungen", "Experimental: plugins nativos em vez de recriações Lemon", "Sperimentale: plugin nativi invece delle ricreazioni Lemon"],
+        "Experimental: real native plugins instead of ML Studio recreations" => ["Expérimental : plugins natifs plutôt que recréations ML Studio", "Experimental: plugins nativos en lugar de recreaciones ML Studio", "Experimentell: native Plugins statt ML-Studio-Nachbildungen", "Experimental: plugins nativos em vez de recriações do ML Studio", "Sperimentale: plugin nativi invece delle ricreazioni ML Studio"],
         "Rescan plugins with errors" => ["Réanalyser les plugins en erreur", "Volver a analizar plugins con errores", "Fehlerhafte Plugins erneut scannen", "Reexaminar plugins com erros", "Ripeti scansione dei plugin con errori"],
         "Combine formats of the same plugin" => ["Regrouper les formats d’un même plugin", "Agrupar formatos del mismo plugin", "Formate desselben Plugins zusammenfassen", "Agrupar formatos do mesmo plugin", "Raggruppa formati dello stesso plugin"],
         "Associate project files with application" => ["Associer les projets à l’application", "Asociar proyectos con la aplicación", "Projektdateien mit Anwendung verknüpfen", "Associar projetos ao aplicativo", "Associa file di progetto all’applicazione"],
@@ -349,6 +358,11 @@ pub(super) fn text(language: usize, source: &str) -> &str {
         "Low latency" => ["Faible latence", "Baja latencia", "Niedrige Latenz", "Baixa latência", "Bassa latenza"],
         "Balanced" => ["Équilibrée", "Equilibrada", "Ausgewogen", "Equilibrada", "Bilanciata"],
         "Large buffer" => ["Grand tampon", "Búfer grande", "Großer Puffer", "Buffer grande", "Buffer ampio"],
+        _ if language == 1 => {
+            static MENUS: std::sync::OnceLock<std::collections::BTreeMap<String, String>> = std::sync::OnceLock::new();
+            return MENUS.get_or_init(|| serde_json::from_str(include_str!("../assets/french-menu.json"))
+                .expect("bundled French menu translations")).get(source).map_or(source, String::as_str);
+        }
         _ => return source,
     };
     language.checked_sub(1).and_then(|i|words.get(i)).copied().unwrap_or(source)

@@ -1,34 +1,62 @@
 {
+  "Channel Strips": [
+    "ML Vocals",
+    "ML Guitars",
+    "ML Drum Mix"
+  ],
   "Dynamics": [
+    "ML 11766",
+    "ML LA2AA",
     "ML De-Esser",
     "Spectral Duck",
     "ML Limiter",
     "ML Soft Clipper",
     "ML Transient Processor",
+<<<<<<< HEAD
     "ML Press",
     "Lemon Limiter",
     "Lemon Soft Clipper",
     "Lemon Transient Processor",
     "Press"
+||||||| 1e1823b5
+    "ML Press"
+=======
+    "ML Press",
+    "ML OTT"
+>>>>>>> ml-new
   ],
   "EQ and Filters": [
     "ML EQ",
+<<<<<<< HEAD
     "ML Pulp Filter",
     "Lemon Filter",
     "Lemon Parametric EQ",
     "Pulp Filter",
+||||||| 1e1823b5
+    "ML Pulp Filter",
+=======
+    "ML Spacer",
+    "ML Filter",
+>>>>>>> ml-new
     "ML Split"
   ],
   "Reverb and Delay": [
     "ML Reverb",
     "ML Hall",
+<<<<<<< HEAD
     "ML Delay",
     "Lemon Reverb",
     "Lemon Delay",
     "ML Convolver",
+||||||| 1e1823b5
+    "ML Convolver",
+=======
+    "ML Space",
+>>>>>>> ml-new
     "ML Multiband Delay"
   ],
   "Modulation": [
+    "ML Riser",
     "ML Chorus",
     "Lemon Flanger",
     "Lemon Phaser",
@@ -39,17 +67,25 @@
   ],
   "Distortion": [
     "ML Fast Distortion",
+    "ML 12 Bit FX",
     "ML Tape",
+<<<<<<< HEAD
     "Lemon Fast Distortion",
+||||||| 1e1823b5
+=======
+    "ML Saturator",
+>>>>>>> ml-new
     "ML Amp",
     "ML Waveshaper"
   ],
   "Stereo and Utility": [
     "ML Patch",
     "ML Phase",
+    "ML Gain",
     "ML Balance",
     "ML Stereo Enhancer",
     "ML Stereo Shaper",
+<<<<<<< HEAD
     "Lemon Peak Controller",
     "Lemon Formula Controller",
     "Lemon Drop",
@@ -57,6 +93,12 @@
     "Lemon Stereo Enhancer",
     "Lemon Stereo Shaper",
     "AudioVisualizer"
+||||||| 1e1823b5
+    "AudioVisualizer"
+=======
+    "AudioVisualizer",
+    "ML Audio Visualizer"
+>>>>>>> ml-new
   ],
   "Audio Editing": [
     "ML Tesla",
@@ -65,12 +107,12 @@
   "Pitch and Tuning": [
     "ML Pitch Shift",
     "ML Frequency Shift",
-    "ML Vocal Tune",
-    "ML Tuner"
+    "ML Vocal Tune"
   ],
   "Metering and Reference": [
     "ML Meter",
-    "ML Reference"
+    "ML Reference",
+    "ML Video Player"
   ],
   "Mastering": [
     "ML Master Assistant",

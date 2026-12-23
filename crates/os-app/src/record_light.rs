@@ -86,9 +86,24 @@ pub fn paint(c: &mut Canvas, t: &Palette, r: Rect, surface: Surface, lamp: Lamp,
     match look.style {
         RecordLightStyle::ConsoleLed | RecordLightStyle::Original => {
             let frame = (radius + 2.).min((r.h - 1.) / 2.);
-            c.fill_circle(r.cx(), r.cy(), frame, t.sunken);
-            c.stroke_circle(r.cx(), r.cy(), frame, 1., edge);
-            lens(c, r.cx(), r.cy(), radius.min(frame - 0.5), color, lamp, glow);
+            if surface == Surface::TraditionalMixer {
+                // Fit a square of whole device pixels inside the button's clip.
+                // A circle stroke on the clip boundary can lose part of its rim.
+                let scale = c.scale;
+                let pixels = ((2. * frame + 1.).min(r.w) * scale).floor();
+                let diameter = pixels / scale;
+                let start = |center: f32| ((center * scale - pixels / 2.).round()) / scale;
+                let bezel = Rect::new(start(r.cx()), start(r.cy()), diameter, diameter);
+                let well = bezel.inset(scale.round().max(1.) / scale);
+                c.fill_rrect_matched(bezel, bezel.w / 2., edge);
+                c.fill_rrect_matched(well, well.w / 2., t.sunken);
+                let inner_radius = well.w / 2.;
+                lens(c, bezel.cx(), bezel.cy(), radius.min(inner_radius), color, lamp, glow, inner_radius);
+            } else {
+                c.fill_circle(r.cx(), r.cy(), frame, t.sunken);
+                c.stroke_circle(r.cx(), r.cy(), frame, 1., edge);
+                lens(c, r.cx(), r.cy(), radius.min(frame - 0.5), color, lamp, glow, f32::INFINITY);
+            }
         }
         style => {
             let badge = style == RecordLightStyle::RecBadge && w >= 34.;
@@ -124,7 +139,7 @@ pub fn paint(c: &mut Canvas, t: &Palette, r: Rect, surface: Surface, lamp: Lamp,
     c.pop_clip();
 }
 
-fn lens(c: &mut Canvas, x: f32, y: f32, radius: f32, color: Color, lamp: Lamp, glow: f32) {
+fn lens(c: &mut Canvas, x: f32, y: f32, radius: f32, color: Color, lamp: Lamp, glow: f32, glow_limit: f32) {
     match lamp {
         Lamp::Idle => {
             c.fill_circle(x, y, radius, color.shade(-0.25));
@@ -136,7 +151,7 @@ fn lens(c: &mut Canvas, x: f32, y: f32, radius: f32, color: Color, lamp: Lamp, g
         }
         Lamp::Recording => {
             if glow > 0. {
-                c.fill_circle(x, y, radius + 1.6, color.with_alpha((glow * 135.) as u8));
+                c.fill_circle(x, y, (radius + 1.6).min(glow_limit), color.with_alpha((glow * 135.) as u8));
             }
             c.fill_circle(x, y, radius, color);
             c.fill_circle(x - radius * 0.28, y - radius * 0.3, radius * 0.24, color.shade(0.42));
@@ -149,8 +164,52 @@ mod tests {
     use super::*;
 
     #[test]
+    fn traditional_console_led_has_a_round_bezel_at_fractional_scales() {
+        let mut palette = os_theme::Theme::default().colors;
+        let background = Color::rgb(0x171240);
+        for scale in [1., 1.25, 1.5, 1.75, 2.] {
+            for offset in [0., 0.25, 0.5, 0.75] {
+                for size in [6., 9., 13.] {
+                    palette.appearance.trad_record_light = Some(RecordLight {
+                        style: RecordLightStyle::ConsoleLed, size: Some(size), glow: Some(1.),
+                    });
+                    for lamp in [Lamp::Idle, Lamp::Armed] {
+                        let r = Rect::new(8. + offset, 9. + offset, 18., 14.);
+                        let mut canvas = Canvas::new(80, 72, scale).unwrap();
+                        canvas.clear(background);
+                        paint(&mut canvas, &palette, r, Surface::TraditionalMixer, lamp, false);
+                        let occupied = |x, y| {
+                            let p = canvas.pixmap.pixel(x, y).unwrap();
+                            (p.red(), p.green(), p.blue()) != (background.r, background.g, background.b)
+                        };
+                        let (mut left, mut top, mut right, mut bottom) = (80, 72, 0, 0);
+                        for y in 0..72 {
+                            for x in 0..80 {
+                                if occupied(x, y) {
+                                    left = left.min(x);
+                                    top = top.min(y);
+                                    right = right.max(x);
+                                    bottom = bottom.max(y);
+                                }
+                            }
+                        }
+                        assert!(right > left && bottom > top);
+                        assert_eq!(right - left, bottom - top, "{scale}x, offset {offset}, size {size}, {lamp:?}");
+                        for y in top..=bottom {
+                            for x in left..=right {
+                                assert_eq!(occupied(x, y), occupied(left + right - x, y));
+                                assert_eq!(occupied(x, y), occupied(x, top + bottom - y));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn record_light_styles_draw_distinct_states_at_channel_size() {
-        let mut palette = crate::app::App::new(None).theme.colors;
+        let mut palette = os_theme::Theme::default().colors;
         palette.playlist_record_live = Color::rgb(0xff1938);
         for style in [RecordLightStyle::ConsoleLed, RecordLightStyle::BacklitSquare, RecordLightStyle::RecBadge] {
             palette.appearance.playlist_record_light.style = style;

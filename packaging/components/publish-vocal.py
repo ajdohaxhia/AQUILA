@@ -49,7 +49,7 @@ try:
    if not str(e).startswith('550'):raise
  receipts=[]
  for p in sorted(files,key=lambda p:p.suffix=='.json'):
-  data=p.read_bytes();digest=hashlib.sha256(data).hexdigest();rel='components/vocal-world-v1/'+p.name;url=r.BASE+urllib.parse.quote(rel)
+  data=p.read_bytes();digest=hashlib.sha256(data).hexdigest();rel='components/vocal-world-v1/'+p.name;url=BASE+urllib.parse.quote(p.name)
   try:
    with urllib.request.urlopen(url+'?check='+str(time.time_ns()),timeout=45)as response:existing=response.read()
   except urllib.error.HTTPError as e:
@@ -62,7 +62,7 @@ try:
   with urllib.request.urlopen(url+'?verify='+str(time.time_ns()),timeout=45)as response:download=response.read()
   if hashlib.sha256(download).hexdigest()!=digest:raise RuntimeError('HTTPS verification failed: '+p.name)
   receipts.append(dict(file=p.name,sha256=digest,size=len(data)));print('Published and HTTPS verified:',p.name,flush=True)
- (share/'PUBLISHED.json').write_text(json.dumps(dict(base=r.BASE+'components/vocal-world-v1/',files=receipts),indent=2))
+ (share/'PUBLISHED.json').write_text(json.dumps(dict(base=BASE,files=receipts),indent=2))
 finally:ftp.quit()
 """.replace('REPO',repr(cfg['mac_repo']))
  subprocess.run(['ssh','-o','ConnectTimeout=15','-T',cfg['publish_via_ssh'],shlex.join([cfg['mac_python'],'-c',code])],check=True)

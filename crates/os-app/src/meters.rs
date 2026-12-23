@@ -76,19 +76,35 @@ pub const SILENT: f32 = -200.0;
 pub struct Meter {
     pub vu: [f32; 2],
     pub vu_idle: f32,
+    /// Highest raw block peak in dBFS since the last reset.
+    pub maximum: f32,
     pub db: [f32; 2],
     /// Peak-hold line level and how long it has been held (seconds).
     pub hold: [f32; 2],
     pub held: [f32; 2],
+    pub(crate) console_envelope: f32,
+    pub console_brightness: u8,
+    pub tame_reduction: f32,
 }
 
 impl Default for Meter {
     fn default() -> Self {
-        Meter { vu: [0.0; 2], vu_idle: 0.0, db: [SILENT; 2], hold: [SILENT; 2], held: [0.0; 2] }
+        Meter { vu: [0.0; 2], vu_idle: 0.0, maximum: SILENT, db: [SILENT; 2], hold: [SILENT; 2], held: [0.0; 2], console_envelope: 0.0, console_brightness: 0, tame_reduction: 0.0 }
     }
 }
 
 impl Meter {
+    /// Follow the actual console dry/wet difference with instant attack and a gentle fall.
+    pub fn feed_console(&mut self, difference: f32, decay: f32) -> bool {
+        if difference == 0.0 && self.console_envelope == 0.0 {
+            return false;
+        }
+        let envelope = difference.max(self.console_envelope * decay);
+        let brightness = (((to_db(envelope) + 72.0) / 42.0).clamp(0.0, 1.0) * 30.0).round() as u8;
+        self.console_envelope = if brightness == 0 { 0.0 } else { envelope };
+        std::mem::replace(&mut self.console_brightness, brightness) != brightness
+    }
+
     pub fn active(&self) -> bool {
         self.db.iter().chain(&self.hold).any(|&d| d > SILENT) || self.vu.iter().any(|&v| v > 1e-6)
     }
@@ -109,6 +125,7 @@ pub fn step(m: &mut Meter, peak: [f32; 2], dt: f32, c: &Settings) -> bool {
     let floor = c.v[k::FLOOR_DB];
     for i in 0..2 {
         let p = to_db(peak[i]);
+        m.maximum = m.maximum.max(p);
         let d = &mut m.db[i];
         if p >= *d {
             // Rise: 1 = jump to the peak, less = that fraction of the way per 1/60 s.

@@ -23,6 +23,7 @@ pub const VISIBILITY: &str = "visible_menu_customizer";
 pub enum Menu {
     #[default]
     Playlist,
+    PlaylistTrack,
     AudioClip,
     PatternClip,
     AutomationClip,
@@ -34,6 +35,7 @@ pub enum Menu {
     Mixer,
     MixerTrack,
     MixerSlot,
+    SimpleEffects,
     Browser,
     Main(usize),
 }
@@ -42,6 +44,7 @@ impl Menu {
     fn menus() -> impl Iterator<Item = Self> {
         [
             Self::Playlist,
+            Self::PlaylistTrack,
             Self::AudioClip,
             Self::PatternClip,
             Self::AutomationClip,
@@ -53,6 +56,7 @@ impl Menu {
             Self::Mixer,
             Self::MixerTrack,
             Self::MixerSlot,
+            Self::SimpleEffects,
             Self::Browser,
         ]
         .into_iter()
@@ -62,6 +66,7 @@ impl Menu {
     pub fn label(self) -> &'static str {
         match self {
             Self::Playlist => "Playlist settings",
+            Self::PlaylistTrack => "Playlist · Track",
             Self::AudioClip => "Playlist · Audio clip",
             Self::PatternClip => "Playlist · Pattern clip",
             Self::AutomationClip => "Playlist · Automation clip",
@@ -73,6 +78,7 @@ impl Menu {
             Self::Mixer => "Mixer settings",
             Self::MixerTrack => "Mixer · Track",
             Self::MixerSlot => "Mixer · Effect slot",
+            Self::SimpleEffects => "Effects menu (Simple)",
             Self::Browser => "Browser settings",
             Self::Main(i) => crate::views::menus::MENUS[i].title,
         }
@@ -81,6 +87,7 @@ impl Menu {
     fn key(self) -> &'static str {
         match self {
             Self::Playlist => "menu_layout_playlist",
+            Self::PlaylistTrack => "menu_layout_playlist_track",
             Self::AudioClip => "menu_layout_audio_clip",
             Self::PatternClip => "menu_layout_pattern_clip",
             Self::AutomationClip => "menu_layout_automation_clip",
@@ -92,6 +99,7 @@ impl Menu {
             Self::Mixer => "menu_layout_mixer",
             Self::MixerTrack => "menu_layout_mixer_track",
             Self::MixerSlot => "menu_layout_mixer_slot",
+            Self::SimpleEffects => "menu_layout_simple_effects",
             Self::Browser => "menu_layout_browser",
             Self::Main(i) => [
                 "menu_layout_file",
@@ -110,6 +118,7 @@ impl Menu {
         use crate::playlist::{clip_menu_items, PickKind};
         match self {
             Self::Playlist => crate::playlist::default_options_menu(s, 0., 0.).items,
+            Self::PlaylistTrack => crate::playlist::default_track_menu(s, s.playlist.track, 0., 0.).items,
             Self::AudioClip => clip_menu_items(
                 PickKind::Audio,
                 0,
@@ -149,7 +158,14 @@ impl Menu {
             }
             Self::Mixer => crate::mixer::default_options_menu(s, 0., 0.).items,
             Self::MixerTrack => crate::mixer::default_track_menu(s, s.selected_mixer, 0., 0.).items,
+<<<<<<< HEAD
             Self::MixerSlot => crate::mixer::default_slot_menu(s, None, 0, 0., 0.).items,
+||||||| 1e1823b5
+            Self::MixerSlot => crate::mixer::default_slot_menu(s, 0, 0., 0.).items,
+=======
+            Self::MixerSlot => crate::mixer::slot_menu_catalog(s),
+            Self::SimpleEffects => crate::plugin_menu::simple_effects_items(s, crate::plugin_menu::Target::Fx(None)),
+>>>>>>> ml-new
             Self::Browser => crate::browser::default_options_menu(s),
             Self::Main(i) => crate::views::menus::default_organized_items(s, i, true),
         }
@@ -204,6 +220,8 @@ enum Edit {
     Group {
         id: String,
         name: String,
+        #[serde(default)]
+        heading: bool,
     },
     Dissolve {
         id: String,
@@ -221,7 +239,7 @@ struct Node {
 
 impl Node {
     fn decoration(&self) -> bool {
-        self.item.sep || self.item.col || self.item.head
+        self.item.sep || self.item.col || (self.item.head && !self.folder)
     }
 
     fn destination(&self) -> bool {
@@ -231,6 +249,97 @@ impl Node {
 
 struct Tree {
     rows: Vec<Node>,
+}
+
+#[cfg(test)]
+#[test]
+fn playlist_track_customization_applies_to_the_clicked_row() {
+    let app = crate::app::App::new(None);
+    let menu = Menu::PlaylistTrack;
+    assert!(Menu::menus().any(|entry| entry == menu));
+    let tree = Tree::new(menu.catalog(&app.state));
+    let rename = tree.rows.iter().find(|row| matches!(row.item.cmd, Cmd::TrackRename(_))).unwrap();
+    menu.save(&[Edit::Visibility { id: rename.id.clone(), hidden: true }]);
+    let items = crate::playlist::track_menu(&app.state, 7, 0., 0.).items;
+    menu.save(&[]);
+    assert!(!items.iter().any(|item| matches!(item.cmd, Cmd::TrackRename(_))));
+    assert!(items.iter().any(|item| item.cmd == Cmd::TrackInsert(7)));
+}
+
+#[cfg(test)]
+#[test]
+fn community_flat_heading_keeps_commands_in_the_clicked_menu() {
+    let app = crate::app::App::new(None);
+    let menu = Menu::PlaylistTrack;
+    let tree = Tree::new(menu.catalog(&app.state));
+    let rename = tree.rows.iter().find(|row| matches!(row.item.cmd, Cmd::TrackRename(_))).unwrap();
+    let edits = [
+        Edit::Group { id: "@0".into(), name: "My track tools".into(), heading: true },
+        Edit::Move { id: rename.id.clone(), parent: "@0".into(), before: None },
+    ];
+    menu.save(&edits);
+    let items = crate::playlist::track_menu(&app.state, 7, 0., 0.).items;
+    menu.save(&[]);
+    let header = items.iter().position(|item| item.head && item.label == "My track tools").unwrap();
+    assert!(items[header].children.is_empty());
+    assert_eq!(items[header + 1].cmd, Cmd::TrackRename(7));
+}
+
+#[cfg(test)]
+#[test]
+fn simple_effect_headings_follow_plugin_identity_and_keep_the_requested_slot() {
+    use crate::plugin_db::{Entry, MenuView};
+    use crate::plugin_menu::{self, PlugCmd, Target};
+    let mut app = crate::app::App::new(None);
+    app.state.plugdb.lists.fx = vec![Entry {
+        index: 3, name: "Fixture effect".into(), label: "Fixture effect".into(),
+        uid: "fixture-effect".into(), vendor: "Fixture".into(), format: os_host::Format::Clap,
+        category: "Dynamics", favorite: false, builtin: false,
+    }];
+    app.open_settings(MENUS);
+    act(&mut app.state, Action::Select(Menu::SimpleEffects), (0., 0.));
+    let effect = entries(&app.state).0[0].id.clone();
+    app.state.settings.menu_editor.name.set("My dynamics");
+    act(&mut app.state, Action::AddHeading, (0., 0.));
+    let heading = entries(&app.state).0.into_iter().find(|row| row.label == "My dynamics").unwrap();
+    act(&mut app.state, Action::Move(effect, heading.id), (0., 0.));
+
+    app.state.plugdb.lists.fx[0].label = "Renamed effect".into();
+    app.state.plugdb.prefs.menu_view = MenuView::Simple;
+    let items = plugin_menu::items(&app.state, Target::Fx(Some(5)), false);
+    let header = items.iter().position(|item| item.head && item.label == "My dynamics").unwrap();
+    assert_eq!(items[header + 1].label, "Renamed effect");
+    assert_eq!(items[header + 1].cmd, Cmd::Plugin(PlugCmd::Effect { index: 3, slot: Some(5) }));
+    app.state.plugdb.prefs.menu_view = MenuView::Vendor;
+    assert!(!plugin_menu::items(&app.state, Target::Fx(None), false).iter().any(|item| item.label == "My dynamics"));
+    act(&mut app.state, Action::Reset, (0., 0.));
+}
+
+#[cfg(test)]
+#[test]
+fn mixer_menu_grouping_keeps_existing_hidden_and_moved_commands() {
+    use crate::mixer::MCmd;
+    let rename = Cmd::Mixer(MCmd::Rename(2));
+    let random = Cmd::Mixer(MCmd::RandomColor(2));
+    let custom = Cmd::Mixer(MCmd::CustomColor(2));
+    let legacy = Tree::new(vec![
+        PItem::new("Rename...", rename.clone()),
+        PItem::new("Random color", random),
+        PItem::sub("Change color...", vec![PItem::new("Custom color...", custom.clone())]),
+    ]);
+    let edits = [
+        Edit::Visibility { id: legacy.rows[1].id.clone(), hidden: true },
+        Edit::Move { id: legacy.rows[2].children[0].id.clone(), parent: String::new(), before: Some(legacy.rows[0].id.clone()) },
+    ];
+    let app = crate::app::App::new(None);
+    let items = crate::mixer::default_track_menu(&app.state, 2, 0., 0.).items;
+    let mut grouped = Tree::new(items);
+    grouped.replay(&edits);
+    let items = render(grouped.rows);
+    let position = |cmd| items.iter().position(|item| item.cmd == cmd).unwrap();
+    assert!(position(custom) < position(rename));
+    let appearance = items.iter().find(|item| item.label == "Appearance").unwrap();
+    assert!(appearance.children.iter().all(|item| item.label != "Random color"));
 }
 
 /// Project-generated lists are customizable as a group. Individual project names are not
@@ -258,6 +367,7 @@ fn opaque(item: &PItem) -> bool {
 }
 
 fn identity(item: &PItem) -> String {
+    if let Some(id) = &item.layout_id { return id.clone(); }
     match &item.cmd {
         Cmd::MainMenu(menu, index) => format!("main-{menu}-{index}"),
         Cmd::Mixer(crate::mixer::MCmd::Trim { non_empty }) => format!("trim-{non_empty}"),
@@ -276,7 +386,10 @@ impl Tree {
     }
 
     fn nodes(parent: &str, items: Vec<PItem>) -> Vec<Node> {
-        let mut seen = HashMap::new();
+        Self::siblings(parent, items, &mut HashMap::new())
+    }
+
+    fn siblings(parent: &str, items: Vec<PItem>, seen: &mut HashMap<String, usize>) -> Vec<Node> {
         items
             .into_iter()
             .map(|mut item| {
@@ -288,6 +401,8 @@ impl Tree {
                 let folder = opaque || !item.children.is_empty();
                 let children = if opaque {
                     Vec::new()
+                } else if item.layout_group {
+                    Self::siblings(parent, std::mem::take(&mut item.children), seen)
                 } else {
                     Self::nodes(&id, std::mem::take(&mut item.children))
                 };
@@ -311,11 +426,11 @@ impl Tree {
                         node.hidden = *hidden;
                     }
                 }
-                Edit::Group { id, name } => {
+                Edit::Group { id, name, heading } => {
                     if find(&self.rows, id).is_none() {
                         self.rows.push(Node {
                             id: id.clone(),
-                            item: PItem::sub(name.clone(), Vec::new()),
+                            item: if *heading { PItem::head(name.clone()) } else { PItem::sub(name.clone(), Vec::new()) },
                             children: Vec::new(),
                             folder: true,
                             opaque: false,
@@ -401,7 +516,17 @@ fn render(rows: Vec<Node>) -> Vec<PItem> {
             continue;
         }
         if node.folder && !node.opaque {
-            node.item.children = render(node.children);
+            let children = render(node.children);
+            if node.item.head {
+                if !children.is_empty() {
+                    if crate::workspace_visibility::shown("visible_menu-headings") {
+                        out.push(node.item);
+                    }
+                    out.extend(children);
+                }
+                continue;
+            }
+            node.item.children = children;
             if node.item.children.is_empty() && node.item.cmd == Cmd::Nothing {
                 continue;
             }
@@ -448,6 +573,7 @@ pub enum Action {
     Move(String, String),
     Name,
     Add,
+    AddHeading,
     Dissolve(String),
     Undo,
     Reset,
@@ -646,7 +772,7 @@ pub fn act(s: &mut State, action: Action, at: (f32, f32)) {
             s.settings.scroll = 0.;
             return;
         }
-        Action::Add => {
+        Action::Add | Action::AddHeading => {
             let name: String = editor.name.text.trim().chars().take(48).collect();
             if name.is_empty() {
                 return;
@@ -654,6 +780,7 @@ pub fn act(s: &mut State, action: Action, at: (f32, f32)) {
             editor.name.set("");
             Edit::Group {
                 id: format!("@{}", edits.len()),
+                heading: action == Action::AddHeading,
                 name,
             }
         }
