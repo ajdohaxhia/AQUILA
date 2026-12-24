@@ -31,8 +31,8 @@ unsafe extern "system" fn observe(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT 
 fn playlist_redraw_keeps_stock_eq_timers_and_paints_alive() {
     crate::transport::headless();
     let mut app = App::new(None);
-    app.state.project = crate::app::test_project();
-    app.plugins = Plugins::builtins();
+    *app.state.session.project = crate::app::test_project();
+    app.state.session.plugins = Plugins::builtins();
     app.plugins.set_rate(48000);
     let key = fx_key(0, 0);
     let index = app.plugins.effect_index(LEMON_EQ).unwrap();
@@ -47,9 +47,9 @@ fn playlist_redraw_keeps_stock_eq_timers_and_paints_alive() {
         assert!(!owner.is_null());
         app.plugins.owner = owner as isize;
         let info = ChannelInfo { named_midi: None, quick_sidechain: None, midi: None, name: LEMON_EQ.into(), target: "Master".into(), sidechain: None,
-            enabled: true, volume: 1., pan: 0., pitch_cents: 0, range: 2, track: 0, max_track: 125, misc: None };
-        app.plugins.open_window_with_visibility(key, info, false).unwrap();
-        let frame = app.plugins.hosted[&key].window.as_ref().unwrap();
+            enabled: true, volume: 1., pan: 0., pitch_cents: 0, range: 2, track: 0, max_track: 125, misc: None, icon: None };
+        app.editors.open_window(&mut app.state.session.plugins, key, info).unwrap();
+        let frame = app.editors.editors[&key].window.as_ref().unwrap();
         ShowWindow(frame.hwnd() as HWND, SW_SHOWNOACTIVATE);
         let editor = GetWindow(frame.area() as HWND, GW_CHILD);
         assert!(!editor.is_null() && IsWindowVisible(editor) != 0);
@@ -90,7 +90,7 @@ fn playlist_redraw_keeps_stock_eq_timers_and_paints_alive() {
                     if let Some(damage) = app.take_damage() {
                         app.paint_region(&mut canvas, damage.as_deref());
                     }
-                    if promote { app.plugins.promote_editor_timers(); }
+                    if promote { app.editors.promote_editor_timers(); }
                 }
                 // Maintain one ordinary UI message to reproduce a queue that never goes idle.
                 if playlist && PeekMessageW(&mut msg, owner, work, work, PM_NOREMOVE) == 0 {
@@ -107,7 +107,7 @@ fn playlist_redraw_keeps_stock_eq_timers_and_paints_alive() {
         }
         UnhookWindowsHookEx(hook);
         EDITOR.set(null_mut());
-        app.plugins.close_window(key);
+        app.editors.close_window(&mut app.state.session.plugins, key);
         app.plugins.clear();
         DestroyWindow(owner);
         for i in [0, 2, 3] {

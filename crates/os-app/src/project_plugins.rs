@@ -22,10 +22,6 @@ use crate::plugins::{format_name, fx_of, Available, Plugins};
 
 /// A plugin compiled into Lemon Studio (its library is this program).
 pub fn is_builtin(d: &Descriptor) -> bool {
-    #[cfg(ml_dev_saturator)]
-    if crate::plugins::saturator::is_builtin(d) {
-        return true;
-    }
     ml_plasma::is_builtin(d) || std::env::current_exe().is_ok_and(|exe| exe == d.path)
 }
 
@@ -62,10 +58,6 @@ pub fn has_recreation(id: &str) -> bool {
 }
 
 fn has_companion_clap(d: &Descriptor) -> bool {
-    #[cfg(ml_dev_saturator)]
-    if crate::plugins::saturator::is_builtin(d) {
-        return true;
-    }
     matches!(d.name.as_str(),"ML Chop"|lemon_chop::sampler12::NAME|"ML Wave"|"ML Plasma"|"ML Pure Player"|ml_drums::NAME|ml_ambient::NAME) || crate::plugins::LINKED_EFFECTS.contains(&d.name.as_str())
 }
 
@@ -135,32 +127,7 @@ fn store_hosted_inner(proj: &mut Project, plugins: &Plugins, recover: bool, incl
     let deadline = std::time::Instant::now() + std::time::Duration::from_millis(24);
     // A healthy Carla chunk request includes a bridge poll. Bound all remote replies together.
     let remote_deadline = deadline + std::time::Duration::from_millis(160);
-    #[cfg(all(windows, plugin_windows))]
-    let mut pending_vst3: std::collections::BTreeMap<_, _> = if recover {
-        // A busy STA must not use up the reply window before another owner
-        // receives its request. Start these independent captures together.
-        plugins.hosted.iter().filter_map(|(&key, hosted)| {
-            if !include(key) || hosted.ara_saved.is_some() {
-                return None;
-            }
-            let desc = plugins.descriptor(key)?;
-            if untouched_stand_in(proj, plugins, key, &desc) {
-                return None;
-            }
-            Some((key, plugins.queue_vst3_state_for_save(key, deadline, remote_deadline)?))
-        }).collect()
-    } else {
-        Default::default()
-    };
-    let capture = |key| {
-        #[cfg(all(windows, plugin_windows))]
-        if let Some(state) = pending_vst3.remove(&key) {
-            return state.finish(remote_deadline);
-        }
-        if recover { plugins.state_for_save(key, deadline, remote_deadline) } else { plugins.state(key) }
-    };
-    #[cfg(all(windows, plugin_windows))]
-    let mut capture = capture;
+    let capture = |key| if recover { plugins.state_for_save(key, deadline, remote_deadline) } else { plugins.state(key) };
     for key in plugins.hosted.range(..crate::plugins::MEMBER_KEY).map(|(&k, _)| k).filter(|&key| include(key)) {
         if plugins.hosted.get(&key).is_some_and(|h|h.ara_saved.is_some()){continue;}
         let d = plugins.descriptor(key).ok_or_else(||format!("Plugin {key} is unavailable; previous saved settings preserved"))?;
@@ -694,7 +661,6 @@ impl crate::app::App {
         let (mut missing, mut switched) = (Vec::new(), Vec::new());
         for row in 0..self.state.project.channels.len() {
             if self.state.hosted_rows.contains(&row) || self.wrap_failed.contains(&row)
-                || self.plugins.instrument_starting_on(row)
                 || self.state.pending_plugin.is_some_and(|(pending, _)| pending == row)
             {
                 continue;
@@ -1525,14 +1491,6 @@ mod tests {
             .chain(crate::plugins::LINKED_EFFECTS)
             .chain(["TIME-12", crate::ml_patch::core::NAME])
             .collect();
-        #[cfg(ml_dev_saturator)]
-        let want = {
-            let mut names = want;
-            if crate::plugins::saturator::is_installed() {
-                names.push(crate::plugins::saturator::NAME);
-            }
-            names
-        };
         assert_eq!(names, want);
         for a in &fx {
             assert!(is_builtin(&a.desc), "{}", a.desc.name);

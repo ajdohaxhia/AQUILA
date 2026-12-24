@@ -367,8 +367,6 @@ pub enum MCmd {
     SlotColor(u8, Option<Rgb>),
     SlotRandomColor(u8),
     SlotView(u8),
-    #[cfg(all(windows,target_pointer_width="64"))]
-    IsolateVst3(u16,u8,bool),
     /// Sidechain input ▸ (Lemon Studio's own): the input of the current track a hosted plugin's sidechain bus hears,
     /// counted from 1, 0 for none (spec: audio/sidechain.md "Hosted plugins' input buses").
     SlotSidechain(u16, u8, usize),
@@ -1367,7 +1365,7 @@ pub(crate) fn close_locked_editors(app: &mut App) {
         for key in keys {
             app.editors.close_if_open(&mut app.state.session.plugins, key);
             #[cfg(any(windows, target_os = "macos"))]
-            app.editors.close_rack(&mut app.state.session.plugins, key);
+            app.editors.close_rack(key);
             app.state.hide(Win::Hosted(key));
         }
     }
@@ -3494,23 +3492,10 @@ pub(crate) fn clipboard_can_paste(s: &State, track_id: u16, slot: u8) -> bool {
         && track(s, track_id).and_then(|channel| channel.slots.get(usize::from(slot))).is_some_and(Option::is_none)
 }
 
-#[cfg(all(windows, target_pointer_width = "64"))]
-fn isolation_items(track: u16, slot: u8, isolated: bool) -> Vec<PItem> {
-    let mut items = vec![PItem::new("Run in a separate process", Cmd::Mixer(MCmd::IsolateVst3(track, slot, !isolated))).mark(Mark::Check(isolated))];
-    if isolated { items.push(PItem::new("Restart isolated insert", Cmd::Mixer(MCmd::IsolateVst3(track, slot, true)))); }
-    items
-}
-
 /// The layout editor can configure conditional actions before a matching insert is loaded.
 pub(crate) fn slot_menu_catalog(s: &State) -> Vec<PItem> {
     let slot = 0;
-    #[cfg_attr(not(all(windows, target_pointer_width = "64")), expect(unused_mut))]
-    let mut items = default_slot_menu(s, None, slot, 0., 0.).items;
-    #[cfg(all(windows, target_pointer_width = "64"))]
-    if crate::workspace_visibility::shown(crate::isolated_vst::VISIBILITY) {
-        items.extend(isolation_items(s.selected_mixer, slot, true));
-    }
-    items
+    default_slot_menu(s, None, slot, 0., 0.).items
 }
 
 /// The menu of slot `slot` of track `track` at `(x, y)`: the plugin's when it holds one, else the effects to add.
@@ -3584,13 +3569,6 @@ pub(crate) fn default_slot_menu(s: &State, app: Option<&App>, slot: u8, x: f32, 
         PItem::new("Allow threaded processing", Cmd::PluginCpu(key, false)).mark(Mark::Check(cpu.threaded)),
         PItem::new("Auto-bypass when silent", Cmd::PluginCpu(key, true)).mark(Mark::Check(cpu.smart_disable)),
     ]);
-    #[cfg(all(windows, target_pointer_width = "64"))]
-    if let Some(app) = app && crate::workspace_visibility::shown(crate::isolated_vst::VISIBILITY)
-        && app.plugins.descriptor(key).is_some_and(|d| d.format == os_host::Format::Vst3 && d.kind == os_host::Kind::Effect && !crate::project_plugins::is_builtin(&d))
-    {
-        let on = app.plugins.hosted.get(&key).is_some_and(|h| h.isolated);
-        items.extend(isolation_items(n, slot, on));
-    }
     items.extend([
         PItem::sep(),
         PItem::new("Move up", mx(MCmd::SlotMove(slot, -1))),
@@ -3678,8 +3656,6 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
     if let MCmd::Rack(c)=c{return crate::rack_mixer::run(app,c);}
     if app.audio_rec.is_some()&&matches!(c,MCmd::MoveLeft(_)|MCmd::MoveRight(_)|MCmd::Delete(_)|MCmd::InsertOne(_)|MCmd::Trim{..}){return Some("Stop the take before moving or removing mixer tracks".into());}
     match c {
-        #[cfg(all(windows,target_pointer_width="64"))]
-        MCmd::IsolateVst3(track,slot,on) => return crate::isolated_vst::switch(app, track, slot, on).err(),
         MCmd::HardClip(c) => return crate::hard_clip::run(app,c).err(),
         MCmd::PhaseAlignment(c) => return crate::phase_alignment::run(app,c).err(),
         MCmd::MixAssistant => { crate::mix_assistant::open(app); return None; }
@@ -4327,7 +4303,7 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             let t = s.selected_mixer;
             clear_slot(s, t, slot);
             if let Some(m) = track_mut(s, t) {
-                m.slots[usize::from(slot)] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: crate::container::CONTAINER.into(), state: crate::container::encode(&[]) });
+                m.slots[usize::from(slot)] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: crate::container::CONTAINER.into(), state: crate::container::encode(&[]), midi: Default::default() });
             }
             changed(s);
             None
@@ -4381,8 +4357,6 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             crate::container::show(s, s.selected_mixer, slot);
             None
         }
-        #[cfg(all(windows,target_pointer_width="64"))]
-        MCmd::IsolateVst3(..) => unreachable!("process switch handled above"),
         MCmd::SlotCopy(..) | MCmd::SlotPaste(_) => unreachable!("clipboard commands handled above"),
         MCmd::SlotMove(slot, d) => {
             let t = s.selected_mixer;
@@ -6674,7 +6648,7 @@ mod tests {
         {
             let m = track_mut(&mut a.state, 2).unwrap();
             (m.name, m.color, m.volume) = (Some("Lead".into()), Some(Rgb::new(10, 20, 30)), Some(0.5));
-            m.slots[1] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Fruity Balance".into(), state: balance.clone() });
+            m.slots[1] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Fruity Balance".into(), state: balance.clone(), midi: Default::default() });
             m.slot_mix[1] = 0.6;
         }
         assert_eq!(run(&mut a, MCmd::SaveState(2)).as_deref(), Some("Saved the mixer track state \"Lead\""));
@@ -6682,7 +6656,7 @@ mod tests {
         assert_eq!(file(&a, 2).children[0].children[0].cmd, Cmd::Mixer(MCmd::OpenState(2, path.clone())));
         assert_eq!(ins(&a, 5).children[0].cmd, Cmd::Mixer(MCmd::InsertState(5, path.clone())));
         // Open on track 3: its own effect goes, its name stays.
-        track_mut(&mut a.state, 3).unwrap().slots[0] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Fruity Balance".into(), state: balance.clone() });
+        track_mut(&mut a.state, 3).unwrap().slots[0] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Fruity Balance".into(), state: balance.clone(), midi: Default::default() });
         let steps = a.state.history.at();
         a.state.mixer.pending.clear();
         run(&mut a, MCmd::OpenState(3, path.clone()));
@@ -6895,12 +6869,12 @@ mod tests {
         a.plugins.effects = vec![crate::plugin_db::fake("Test FX", os_host::Kind::Effect)];
         select(&mut a.state, 2, false);
         run(&mut a, MCmd::AddEffect(0, 0));
-        track_mut(&mut a.state, 2).unwrap().slots[1] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Fruity Balance".into(), state: os_engine::effects::balance::Settings { v: [0, 128] }.to_state() });
+        track_mut(&mut a.state, 2).unwrap().slots[1] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Fruity Balance".into(), state: os_engine::effects::balance::Settings { v: [0, 128] }.to_state(), midi: Default::default() });
         let help = slot_menu(&a, 0, 0.0, 0.0).items.iter().find(|i| i.label == "Help").map(|i| (i.enabled, i.cmd.clone())).unwrap();
         assert_eq!(help, (true, Cmd::Mixer(MCmd::SlotHelp(0))));
         assert_eq!(run(&mut a, MCmd::SlotHelp(0)).as_deref(), Some("Test FX has no help page"));
         assert_eq!(run(&mut a, MCmd::SlotHelp(1)), Some(format!("Opening {}", crate::help_links::plugin_page("Lemon Balance"))));
-        track_mut(&mut a.state, 2).unwrap().slots[1] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: crate::container::CONTAINER.into(), state: crate::container::encode(&[]) });
+        track_mut(&mut a.state, 2).unwrap().slots[1] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: crate::container::CONTAINER.into(), state: crate::container::encode(&[]), midi: Default::default() });
         assert_eq!(run(&mut a, MCmd::SlotHelp(1)), Some(format!("Opening {}", crate::help_links::plugin_page(crate::container::CONTAINER))));
     }
 

@@ -998,7 +998,7 @@ mod tests {
             .collect();
         let sample = Arc::new(os_engine::Sample { rate, right: samples.clone(), left: samples });
         let document = Document::new(&module, id, sample, None).unwrap();
-        let mut plugin = crate::Plugin::construct(&module, id, Some(document)).unwrap();
+        let mut plugin = crate::Plugin::construct_shared(&module, id, Some(document), Arc::new(crate::Shared::default())).unwrap();
         assert!(plugin.activate(rate));
         // Mark the test editor open to exercise processor transport without a native window.
         plugin.editor_state.lock().unwrap().editor = true;

@@ -161,7 +161,7 @@ fn host_inst(plugins: &mut crate::plugins::Plugins, row: usize, name: &str) {
 
 fn host_fx(p: &mut Project, plugins: &mut crate::plugins::Plugins, track: u16, slot: u8, name: &str) {
     let idx = plugins.effects.iter().position(|a| a.desc.name == name).unwrap_or_else(|| panic!("missing stock effect {name}"));
-    p.mixer[usize::from(track)].slots[usize::from(slot)] = Some(SlotPlugin { id: Default::default(), name: name.into(), state: Vec::new() });
+    p.mixer[usize::from(track)].slots[usize::from(slot)] = Some(SlotPlugin { id: Default::default(), name: name.into(), state: Vec::new(), midi: Default::default() });
     plugins.create_effect(track, slot, idx, None).unwrap_or_else(|e| panic!("host fx {name}: {e}"));
 }
 

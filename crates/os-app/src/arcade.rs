@@ -331,7 +331,7 @@ fn load(app: &mut App, row: usize, synth: &'static Synth) -> Result<(), String> 
     }
     channel.plugin_state = Some(data);
     #[cfg(plugin_windows)]
-    app.plugins.close_window(row);
+    app.editors.close_window(&mut app.state.session.plugins, row);
     let mut hosted = Hosted::new(next.share());
     hosted.name = synth.ml_name.clone();
     app.plugins.install_preset(row, hosted);

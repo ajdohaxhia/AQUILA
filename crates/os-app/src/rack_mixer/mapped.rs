@@ -310,9 +310,9 @@ fn existing(app: &mut App, n: u16, k: u8) -> Result<String, String> {
         change(&mut app.state, n, Some(map));
     }
     #[cfg(any(windows, target_os = "macos"))]
-    app.plugins.close_rack(key);
+    app.editors.close_rack(key);
     #[cfg(plugin_windows)]
-    app.plugins.close_window(key);
+    app.editors.close_window(&mut app.state.session.plugins, key);
     app.params_tick();
     Ok("Right-click a knob to link a plug-in parameter.".into())
 }
@@ -467,7 +467,7 @@ pub(super) fn paint(ui: &mut Ui, s: &State, n: u16, r: Rect, map: &StripMapping)
         return;
     }
     let h = (r.h - 24.) / rows as f32;
-    let values = list.values.borrow();
+    let values = &list.values;
     for j in 0..rows {
         let row = page * rows + j;
         let (title, labels) = ROWS[row];

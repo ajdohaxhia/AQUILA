@@ -147,7 +147,7 @@ impl FullEq {
             assert!(!owner.is_null());
             app.plugins.owner = owner as isize;
             app.open_fx(1, slot);
-            let frame = app.plugins.hosted[&key].window.as_ref().expect("full stock EQ window");
+            let frame = app.editors.editors[&key].window.as_ref().expect("full stock EQ window");
             let window = GetWindow(frame.area() as HWND, GW_CHILD);
             assert!(!window.is_null());
             let mut r = RECT::default();
@@ -172,7 +172,7 @@ impl FullEq {
         }
         if Instant::now() >= self.next_tick {
             self.next_tick = Instant::now() + Duration::from_millis(16);
-            self.app.plugins.idle(|_|None);
+            self.app.editors.idle(&mut self.app.state.session.plugins, |_|None);
             self.app.params_tick();
             crate::mini_eq::sync(&mut self.app,1);
             let state = crate::mini_eq::settings(&self.app.state,1);
@@ -187,7 +187,7 @@ impl FullEq {
 }
 impl Drop for FullEq {
     fn drop(&mut self) {
-        self.app.plugins.close_window(crate::plugins::fx_key(1,crate::mini_eq::SLOT));
+        self.app.editors.close_window(&mut self.app.state.session.plugins, crate::plugins::fx_key(1,crate::mini_eq::SLOT));
         unsafe { DestroyWindow(self.owner); }
     }
 }

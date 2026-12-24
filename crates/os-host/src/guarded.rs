@@ -545,6 +545,7 @@ impl<P: Plugin> Plugin for Guarded<P> {
     }
     fn take_state_changed(&mut self) -> bool { let changed = self.run(false, |p|p.take_state_changed()); if changed { self.sleep.wake(); } changed }
     fn take_playback_requests(&mut self)->Vec<crate::PlaybackRequest> {self.run(Vec::new(),|p|p.take_playback_requests())}
+    fn set_song_key(&mut self, root: u8, intervals: u16) { self.run((), |p| p.set_song_key(root, intervals)) }
     fn take_param_events(&mut self) -> Vec<ParamEvent> {
         let events = self.run(Vec::new(), |p| p.take_param_events());
         if !events.is_empty() { self.sleep.wake(); }

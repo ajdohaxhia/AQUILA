@@ -142,15 +142,11 @@ pub(crate) const GROUPS: &[(&str, &[(&str, &str)])] = &[
         ("ML Guitars in plugin menus", ml_channel_mix::GUITARS_VISIBILITY),
         ("ML Drum Mix in plugin menus", ml_channel_mix::DRUM_MIX_VISIBILITY),
         ("ML Drums pad editor", ml_drums::PAD_EDITOR_VISIBILITY),
-        #[cfg(ml_dev_saturator)]
-        ("ML Saturator in plugin menus", crate::plugins::saturator::VISIBILITY),
         ("ML Plasma in plugin menus", ml_plasma::VISIBILITY),
         ("Tesla time stretch and pitch shift", "visible_tesla-stretch"),
         ("Tesla audio cleanup / Playlist cleanup action", "visible_tesla-cleanup"),
         ("Tesla Deverb / Playlist Deverb action", tesla::cleanup::DEVERB_VISIBILITY),
         ("Create ARA shortcuts in Mixer", crate::ara::MIXER_LINK_VISIBILITY),
-        #[cfg(all(windows, target_arch = "x86_64"))]
-        ("32-bit VST2 bridge setup", crate::legacy_vst::VISIBILITY),
         ("Update button", "visible_update"),
         ("Donate button", "visible_donate"),
     ]),
@@ -407,8 +403,6 @@ pub(crate) const GROUPS: &[(&str, &[(&str, &str)])] = &[
         ("Import personal headphone profiles", crate::headphones::IMPORT_VISIBILITY),
         ("Group lock option in Mixer padlock menu", crate::mixer::GROUP_LOCK_VISIBILITY),
         ("Insert Multiple Tracks menu item", crate::mixer::INSERT_MULTIPLE_VISIBILITY),
-        #[cfg(all(windows,target_pointer_width="64"))]
-        ("VST3 insert process isolation", crate::isolated_vst::VISIBILITY),
         ("Delete extra effect slots button", crate::mixer::DELETE_EXTRA_SLOT_VISIBILITY),
         ("Mixer section shortcuts", crate::views::mixer::SECTION_SHORTCUTS),
         ("Mixer section collapse controls", crate::views::mixer::SECTION_COLLAPSE),

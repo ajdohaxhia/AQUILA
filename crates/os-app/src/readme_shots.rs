@@ -212,7 +212,7 @@ fn vocal_wav(path: &Path, bpm: f64) {
 fn slot(app: &App, name: &str) -> Option<SlotPlugin> {
     let a = app.plugins.effects.iter().find(|a| a.desc.name == name)?;
     let r = crate::project_plugins::plugin_ref(&a.desc, Vec::new());
-    Some(SlotPlugin { id: Id::NONE, name: os_flp::wrapper::WRAPPER.into(), state: os_flp::wrapper::encode(None, &r) })
+    Some(SlotPlugin { id: Id::NONE, name: os_flp::wrapper::WRAPPER.into(), state: os_flp::wrapper::encode(None, &r), midi: Default::default() })
 }
 
 fn apply_theme(app: &mut App, theme: &str) {

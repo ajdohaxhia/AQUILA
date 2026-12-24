@@ -70,8 +70,6 @@ mod browser_files;
 mod browser_preview;
 mod plugin_downloads;
 mod shared_themes;
-#[cfg(all(windows, target_arch = "x86_64"))]
-mod legacy_vst;
 mod plugin_picker;
 mod plugin_artwork;
 mod plugin_previews;
@@ -368,8 +366,6 @@ mod linux_launcher;
 mod channel_bounce;
 mod bounce_route;
 mod shell;
-#[cfg(all(windows, target_pointer_width = "64"))]
-mod isolated_vst;
 mod song_pos_ui;
 mod score_log_ui;
 mod clip_colors_ui;

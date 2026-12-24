@@ -117,7 +117,7 @@ impl TrackState {
             let b = |k: &str, d: bool| s.get(k).and_then(Value::as_bool).unwrap_or(d);
             let mix = s.get("mix").and_then(Value::as_f64).unwrap_or(1.0);
             let cpu = PluginCpu { threaded: b("threaded", true), smart_disable: b("auto_bypass", false) };
-            slots[k] = Some((SlotPlugin { id: os_model::Id::NONE, name, state }, b("on", true), mix, cpu));
+            slots[k] = Some((SlotPlugin { id: os_model::Id::NONE, name, state, midi: Default::default() }, b("on", true), mix, cpu));
         }
         Some(TrackState {
             name: v.get("name").and_then(Value::as_str).map(str::to_owned),
@@ -184,7 +184,7 @@ mod tests {
         let mut m = MixerTrack::new(3);
         (m.name, m.color, m.volume, m.pan, m.polarity) = (Some("Drums".into()), Some(Rgb::new(0xc8, 0x50, 0x4a)), Some(0.5), Some(-0.25), true);
         m.eq[1] = [100, 2000, 30];
-        m.slots[2] = Some(SlotPlugin { id: os_model::Id::NONE, name: "Fruity Limiter".into(), state: vec![0, 1, 0xfe, 0xff] });
+        m.slots[2] = Some(SlotPlugin { id: os_model::Id::NONE, name: "Fruity Limiter".into(), state: vec![0, 1, 0xfe, 0xff], midi: Default::default() });
         (m.slot_on[2], m.slot_mix[2], m.slot_cpu[2].smart_disable) = (false, 0.75, true);
         let st = TrackState::of(&m);
         assert_eq!(TrackState::from_json(&st.to_json()), Some(st.clone()));

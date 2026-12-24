@@ -967,7 +967,7 @@ impl Shell {
                 self.pending = false;
                 if let Some(w) = self.window.clone() {
                     #[cfg(windows)]
-                    self.app.plugins.promote_editor_timers();
+                    self.app.editors.promote_editor_timers();
                     // Hidden Win32 windows are not guaranteed WM_PAINT delivery. Prepare their
                     // first frames directly through the normal rendering path before showing them.
                     #[cfg(windows)]
@@ -2540,10 +2540,6 @@ pub fn run() {
     #[cfg(windows)]
     attach_console();
     let mut args: Vec<String> = std::env::args().skip(1).collect();
-    #[cfg(all(windows, target_pointer_width="64"))]
-    if args.first().is_some_and(|s| s == "--vst3-insert-worker") {
-        std::process::exit(isolated_vst::child::run(&args[1..]));
-    }
     if args.first().map(String::as_str) == Some("--read-pro-tools") {
         std::process::exit(args.get(1).map_or(1, |path| foreign::pt_child(path)));
     }

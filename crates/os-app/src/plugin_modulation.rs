@@ -36,7 +36,7 @@ pub fn view(s:&State,key:usize)->Option<View>{
  let parameters=list.params.iter().enumerate().filter(|(_,e)|eligible(e)).skip(data.parameter_page*PARAMS_PER_PAGE).take(PARAMS_PER_PAGE).filter_map(|(i,e)|{
   let index=u16::try_from(i).ok().filter(|i|*i<0x8000)?;
   let value=data.routes.iter().find(|r|r.parameter==index).map(|r|r.base)
-   .or_else(||list.values.borrow().get(&e.id).copied()).unwrap_or(e.default).clamp(0.,1.);
+   .or_else(||list.values.get(&e.id).copied()).unwrap_or(e.default).clamp(0.,1.);
   Some(Parameter{index,name:e.name.clone(),value})
  }).collect();
  Some(View{picker:None,data,parameters,count})
@@ -47,12 +47,12 @@ pub(crate) fn open_generic_frame(app:&mut App,key:usize){
  #[cfg(plugin_windows)]
  if !crate::transport::is_headless() {
   let info=if fx_of(key).is_some(){crate::mixer::fx_info(&app.state.project,&app.state.mixer,key)}else{crate::app::channel_info(&app.state.project,key)};
-  if let Some(info)=info {match app.plugins.open_window(key,info){Ok(())=>{app.state.raise(crate::app::Win::Hosted(key));refresh(app);},Err(e)=>app.state.message=Some(format!("Plugin: {e}"))}}
+  if let Some(info)=info {match app.editors.open_window(&mut app.state.session.plugins,key,info){Ok(())=>{app.state.raise(crate::app::Win::Hosted(key));refresh(app);},Err(e)=>app.state.message=Some(format!("Plugin: {e}"))}}
  }
 }
 pub fn refresh(app:&mut App){
  #[cfg(plugin_windows)]
- for (&key,hosted)in &app.plugins.hosted {if let Some(window)=&hosted.window {window.set_modulation(view(&app.state,key));}}
+ for (&key,editor)in &app.editors.editors {if let Some(window)=&editor.window {window.set_modulation(view(&app.state,key));}}
 }
 
 pub fn restore_removed(s:&State,next:&[Plugin]){
@@ -121,7 +121,7 @@ pub fn run(app:&mut App,key:usize,command:Command){
    if source>=p.sources.len(){return;}
    let Some(entry)=s.params.lists.get(&key).and_then(|l|l.params.get(usize::from(parameter))).filter(|e|e.automatable&&!e.hidden&&!e.read_only)else{return};
    let old=p.routes.iter().find(|r|r.parameter==parameter).map(|r|r.base);
-   let base=old.or_else(||s.params.lists.get(&key).and_then(|l|l.values.borrow().get(&entry.id).copied())).unwrap_or(entry.default).clamp(0.,1.);
+   let base=old.or_else(||s.params.lists.get(&key).and_then(|l|l.values.get(&entry.id).copied())).unwrap_or(entry.default).clamp(0.,1.);
    if old.is_none()&&bindings>=model::MAX_BINDINGS {s.message=Some("The project modulation parameter limit has been reached (128).".into());return;}
    if !p.routes.iter().any(|r|r.source==source&&r.parameter==parameter)&&p.routes.len()<model::MAX_ROUTES {
     let reverse=p.sources[source].kind==Kind::Crossfade && p.routes.iter().filter(|r|r.source==source).count()%2==1;

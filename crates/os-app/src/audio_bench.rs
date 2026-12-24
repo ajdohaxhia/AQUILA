@@ -79,7 +79,7 @@ fn four_stems_master_effect() {
             if block >= 100 { times.push(start.elapsed().as_nanos() as u64); }
             assert!(audio.iter().all(|s| s.is_finite()));
             peak = audio.iter().fold(peak, |m, s| m.max(s.abs()));
-            app.plugins.idle(|_| None);
+            app.editors.idle(&mut app.state.session.plugins, |_| None);
         }
         times.sort_unstable();
         assert!(peak > 0.001);

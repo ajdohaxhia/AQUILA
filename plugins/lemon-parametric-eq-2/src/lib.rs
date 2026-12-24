@@ -58,7 +58,10 @@ pub struct Scope {
 
 impl Default for Shared {
     fn default() -> Self {
+        #[cfg(feature = "editor")]
         let (width, height) = editor::saved_editor_size();
+        #[cfg(not(feature = "editor"))]
+        let (width, height) = (view::W, view::H);
         Shared {
             scope: Mutex::new(Scope { buf: vec![0.0; SCOPE_LEN], pos: 0, written: 0 }),
             rate: AtomicU32::new(44100),

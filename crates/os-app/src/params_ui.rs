@@ -466,7 +466,7 @@ mod tests {
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.reset_hosted();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        let eq = os_model::SlotPlugin { id: os_model::Id::NONE, name: crate::plugins::EQ_FILE_NAME.into(), state: lemon_parametric_eq_2::params::default_state() };
+        let eq = os_model::SlotPlugin { id: os_model::Id::NONE, name: crate::plugins::EQ_FILE_NAME.into(), state: lemon_parametric_eq_2::params::default_state(), midi: Default::default() };
         a.state.session.project.get_mut().mixer[2].slots[1] = Some(eq);
         a.sync_effects();
         let key = fx_key(2, 1);
@@ -536,7 +536,7 @@ mod tests {
         a.state.session.project = crate::locked::Locked::new(crate::projects::test_project());
         a.reset_hosted();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        let eq = os_model::SlotPlugin { id: os_model::Id::NONE, name: crate::plugins::EQ_FILE_NAME.into(), state: lemon_parametric_eq_2::params::default_state() };
+        let eq = os_model::SlotPlugin { id: os_model::Id::NONE, name: crate::plugins::EQ_FILE_NAME.into(), state: lemon_parametric_eq_2::params::default_state(), midi: Default::default() };
         a.state.session.project.get_mut().mixer[2].slots[1] = Some(eq);
         a.sync_effects();
         let key = fx_key(2, 1);

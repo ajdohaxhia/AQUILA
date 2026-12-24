@@ -271,15 +271,15 @@ impl Hosted {
         lock_between_blocks(&self.plugin, self.meter.as_deref(), STATE_WAIT)
     }
 
-    /// Whether a per-tick job last done at `last` should lock the instance now, and the look to remember if it does:
-    /// its attention count moved, its editor is open, it has no count, or `LOOK_EVERY` passed. Otherwise the UI leaves
-    /// it to the audio thread (spec: audio/implementing.md "Playing live").
     /// How often the instance has asked for attention (a parameter changed in its window, a state to save...); None
     /// for one that never says.
     pub fn attention_count(&self) -> Option<u64> {
         self.attention.as_ref().map(|a| a.count())
     }
 
+    /// Whether a per-tick job last done at `last` should lock the instance now, and the look to remember if it does:
+    /// its attention count moved, its editor is open, it has no count, or `LOOK_EVERY` passed. Otherwise the UI leaves
+    /// it to the audio thread (spec: audio/implementing.md "Playing live").
     pub fn due(&self, last: Look, editor: bool) -> Option<Look> {
         let now = Instant::now();
         let Some(a) = &self.attention else {
@@ -409,12 +409,15 @@ pub struct Plugins {
 impl Plugins {
     /// One instance's tick on the UI thread (`EditorHost::idle`, and without windows `idle_headless`): its plugin's
     /// idle, a crash told once, and what its editor shows. `menu_at` places a menu the plugin asks for (`None`: no
-    /// window to show it over, closed at once); `size` takes the editor size the plugin asks for. Returns what to tell
-    /// the user of a crash and the menu to show.
-    pub fn tick_row(h: &mut Hosted, row: usize, open: bool, menu_at: impl FnOnce(&os_host::Menu) -> Option<(i32, i32)>, size: impl FnOnce((u32, u32))) -> (Option<String>, Option<(os_host::Menu, (i32, i32))>) {
+    /// window to show it over, closed at once); `prepare` reads the plugin while it is locked (the size its editor asks
+    /// for). Work on native windows may block in the system: what the plugin has of it (`take_ui_job`) runs here after
+    /// the instance is unlocked, and `prepare` leaves its own to the caller. Returns what to tell the user of a crash,
+    /// the menu to show and what `prepare` read (`None`: the instance was left alone this time).
+    pub fn tick_row<T>(h: &mut Hosted, row: usize, open: bool, menu_at: impl FnOnce(&os_host::Menu) -> Option<(i32, i32)>, prepare: impl FnOnce(&mut dyn os_host::Plugin) -> T) -> (Option<String>, Option<(os_host::Menu, (i32, i32))>, Option<T>) {
         let look = h.due(h.seen, open);
         let mut stopped = None;
         let mut menu = None;
+        let mut read = None;
         if let Some(mut p) = look.and_then(|_| lock_for_tick(&h.plugin, h.meter.as_deref())) {
             // The dropout log is Linux only; elsewhere the hold is only timed.
             #[cfg(target_os = "linux")]
@@ -427,7 +430,8 @@ impl Plugins {
                 h.stop_told = true;
                 stopped = Some(stopped_message(&p.desc().name, code, row >= FX_KEY));
             }
-            p.idle();
+            let ui_job = p.take_ui_job();
+            p.idle_audio_state();
             // A menu the plugin asked to pop up over its editor: at its point on the screen, or closed at once
             // without a window to show it over (spec: plugins/vst3-hosting.md §9).
             if let Some(m) = p.take_menu() {
@@ -436,17 +440,18 @@ impl Plugins {
                     None => p.menu_done(m.id, None),
                 }
             }
-            if let Some(s) = p.editor_size() {
-                size(s);
-            }
+            read = Some(prepare(&mut *p));
             drop(p);
             if let Some(m) = &h.meter {
                 m.note_hold(t0.elapsed());
             }
             #[cfg(target_os = "linux")]
             crate::dropout_log::held(&h.name, "the UI's tick", t0);
+            if let Some(job) = ui_job {
+                job();
+            }
         }
-        (stopped, menu)
+        (stopped, menu, read)
     }
 
     /// The UI tick's plugin housekeeping without windows (`--render`, `--serve`).
@@ -456,7 +461,7 @@ impl Plugins {
         #[cfg(target_os = "linux")]
         os_host::runloop::dispatch();
         for (&row, h) in &mut self.hosted {
-            let _ = Self::tick_row(h, row, false, |_| None, |_| {});
+            let _ = Self::tick_row(h, row, false, |_| None, |_| ());
         }
         self.editor_events.clear();
     }
@@ -1640,12 +1645,12 @@ pub fn retired_count() -> usize {
 pub const LEMON_SAMPLER: &str = "ML Sampler";
 /// Name of Lemon Studio's parametric EQ plugin.
 pub const LEMON_EQ: &str = "ML EQ";
+/// `prepare_preset`'s error for an instance whose library is not among the listed plugins.
+pub const NO_LIBRARY: &str = "The playing plugin's library is unavailable; reopen it before loading a preset";
 /// Lemon Studio's effects compiled in besides the EQ (`builtin_effects`, in this order). They have no file plugin of
 /// their own to be stored as, so a project stores them wrapped, as it stored their plugin files
 /// (`project_plugins::is_wrapped`).
-/// `prepare_preset`'s error for an instance whose library is not among the listed plugins.
-pub const NO_LIBRARY: &str = "The playing plugin's library is unavailable; reopen it before loading a preset";
-pub const LINKED_EFFECTS: [&str; 36] = [
+pub const LINKED_EFFECTS: [&str; 47] = [
     "ML Limiter",
     "ML Reverb",
     "ML Delay",
@@ -1873,7 +1878,7 @@ pub fn press_state_from_fl(fl: &[u8]) -> Option<Vec<u8>> {
 }
 
 /// Stock CLAP ids that projects and presets carried before ML Chop and ML Wave had their own (`canonical_uid`).
-fn stock_clap_id(id: &str) -> &str {
+pub fn stock_clap_id(id: &str) -> &str {
     match id {
         "org.lemonstudio.lemon-chop" | "org.openstudio.lemon-chop" => "de.michaellane.ml-chop",
         "org.lemonstudio.lemon-wave" | "org.openstudio.lemon-wave" => "de.michaellane.ml-wave",
@@ -2454,7 +2459,7 @@ pub fn with_sample_path(blob: &[u8], path: &str) -> Option<Vec<u8>> {
 pub use os_hostlink::state::json as state_json;
 
 /// `blob` (an ML Chop state) starting over with sample `path`: its slices and their settings belong to the old one.
-fn with_chop_sample(st: &crate::settings_file::SettingsStore, blob: &[u8], path: &str) -> Option<Vec<u8>> {
+pub fn with_chop_sample(st: &crate::settings_file::SettingsStore, blob: &[u8], path: &str) -> Option<Vec<u8>> {
     use lemon_chop::params::{Document, GLOBAL, defs};
     let bytes = with_sample_path(blob, &resolve_sample(st, path))?;
     let mut state: serde_json::Value = serde_json::from_slice(bytes.get(8..)?).ok()?;

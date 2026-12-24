@@ -340,8 +340,6 @@ pub const LIVE: &[&str] = &[
     "Add folder...",
     "Scan for new plugins",
     "Rescan all",
-    #[cfg(all(windows, target_arch = "x86_64"))]
-    crate::legacy_vst::INSTALL,
     "Load theme...",
     "Reset",
     ASSOCIATE_CHECK,
@@ -1252,21 +1250,11 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
             }
             scanning.push(Buttons(vec![("Scan for new plugins", 130.0), ("Rescan all", 100.0)]));
             scanning.push(Text(d.status_line(), true));
-            let mut groups = vec![
+            vec![
                 g("Search folders", vec![Folders(folders), Buttons(vec![("Add folder...", 110.0)])]),
                 g("Scanning", scanning),
-            ];
-            #[cfg(all(windows, target_arch = "x86_64"))]
-            if crate::workspace_visibility::shown(crate::legacy_vst::VISIBILITY) {
-                use crate::legacy_vst as bridge;
-                let mut controls = vec![txt(bridge::status())];
-                if !bridge::available() {
-                    controls.push(Buttons(vec![(bridge::INSTALL, 236.0)]));
-                }
-                groups.push(g("Legacy VST2", controls));
-            }
-            groups.push(g("Plugins", vec![Table]));
-            groups
+                g("Plugins", vec![Table]),
+            ]
         }
         THEME if st.advanced_theme.as_ref().is_some_and(|s| s.identity) => {
             use crate::advanced_theme::{IdentityRow as I, Row as E};

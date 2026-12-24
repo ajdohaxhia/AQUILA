@@ -163,7 +163,7 @@ mod tests {
     fn effect_on_2(a: &mut App) -> usize {
         let name = a.state.session.plugins.effects[0].desc.name.clone();
         track_mut(&mut a.state.session, 2).unwrap().slots[0] =
-            Some(os_model::SlotPlugin { id: os_model::Id::NONE, name, state: vec![1, 2, 3] });
+            Some(os_model::SlotPlugin { id: os_model::Id::NONE, name, state: vec![1, 2, 3], midi: Default::default() });
         0
     }
 
@@ -254,7 +254,7 @@ mod tests {
         // Again on the row, now holding another plugin: that one goes first, in the same one step.
         let other = a.state.session.plugins.effects[1].desc.name.clone();
         track_mut(&mut a.state.session, 2).unwrap().slots[4] =
-            Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: other.clone(), state: Vec::new() });
+            Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: other.clone(), state: Vec::new(), midi: Default::default() });
         a.state.session.fx_requests.clear();
         paint(&mut a, &mut c);
         a.mouse = (r.cx(), r.cy());

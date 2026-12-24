@@ -1018,7 +1018,7 @@ impl App {
             crate::mixer::clear_slot(&mut self.state, t, k);
         }
         if let Some(m) = crate::mixer::track_mut(&mut self.state, t) {
-            m.slots[usize::from(slot)] = Some(SlotPlugin { id: Id::NONE, name: CONTAINER.into(), state: encode(&list) });
+            m.slots[usize::from(slot)] = Some(SlotPlugin { id: Id::NONE, name: CONTAINER.into(), state: encode(&list), midi: Default::default() });
             if keep_mix {
                 (m.slot_mix[usize::from(slot)], m.slot_on[usize::from(slot)]) = kept;
             }
@@ -2451,7 +2451,7 @@ mod tests {
         let nodes: [(&str, &str, &[u8]); 3] = [("Fruity Limiter", "Compressor", &fl_lim), ("Fruity Squeeze", "Fruity Squeeze", &[5, 5]), (os_flp::wrapper::WRAPPER, "Echo", &wrapped)];
         let serial = patcher_state(&nodes, &chain_links(3, 1.0));
         let leveled = patcher_state(&nodes[..1], &chain_links(1, 0.5));
-        let patcher = |state: &[u8]| Some(SlotPlugin { id: Id::NONE, name: os_flp::patcher::PATCHER.into(), state: state.to_vec() });
+        let patcher = |state: &[u8]| Some(SlotPlugin { id: Id::NONE, name: os_flp::patcher::PATCHER.into(), state: state.to_vec(), midi: Default::default() });
         let t = crate::mixer::track_mut(&mut a.state, 2).unwrap();
         (t.slots[0], t.slots[1]) = (patcher(&serial), patcher(&leveled));
         a.state.project.channels[0].plugin = Some(os_flp::patcher::PATCHER.into());

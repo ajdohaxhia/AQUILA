@@ -4176,14 +4176,9 @@ impl App {
                 self.invalidate();
             }
         }
-        // A native generator waits for its first check in a child process.
-        // On Windows a newly selected VST3 instrument also finishes startup outside the app loop.
+        // A native generator waits for its first check in a child process (`Plugins::instrument_ready`).
         let pending = self.state.session.pending_plugin;
-        let mut finished = self.plugins.poll_instrument_starts(&self.state.project.channels);
-        if self.state.browser_plugin_sample.as_ref().is_some_and(|(row, index, _)| {
-            Some((*row, *index)) != pending && !self.plugins.instrument_starting(*row, *index)
-                && !finished.iter().any(|(r, i, _, _)| (r, i) == (row, index))
-        }) {
+        if self.state.browser_plugin_sample.as_ref().is_some_and(|(row, index, _)| Some((*row, *index)) != pending) {
             self.state.browser_plugin_sample = None;
         }
         if let Some((_, index)) = pending.filter(|&(_, index)| !self.state.session.plugins.instrument_ready(index)) {
@@ -4195,45 +4190,17 @@ impl App {
             }
         } else if let Some((row, index)) = pending {
             self.state.session.pending_plugin = None;
-            match self.state.session.plugins.start_instrument(row, index) {
-                Some(Ok(name)) => {
-                    // A save while loading retains the format, class and file of the new instrument.
-                    // It can be reopened in its defaults if this session ends before startup finishes.
-                    if let (Some(channel), Some(item)) = (self.state.project.channels.get_mut(row), self.plugins.available.get(index)) {
-                        let reference = crate::project_plugins::plugin_ref(&item.desc, Vec::new());
-                        channel.plugin = Some(os_flp::wrapper::WRAPPER.into());
-                        channel.plugin_state = Some(os_flp::wrapper::encode(None, &reference));
-                    }
-                    self.state.message = Some(format!("Loading {name}…"));
-                    self.invalidate();
-                }
-                Some(Err(error)) => finished.push((row, index, Err(error), None)),
-                None => finished.push((row, index, self.plugins.create(row, index), None)),
-            }
-        }
-        let mut browser_sample = None;
-        for (row, index, result, requested) in finished {
-            match result {
+            match self.state.session.plugins.create(row, index) {
                 Ok(name) => {
                     self.state.session.plugins.added(&self.state.session.settings, row);
-                    if !self.state.hosted_rows.contains(&row) { self.state.session.hosted_rows.push(row); }
+                    self.state.session.hosted_rows.push(row);
                     self.transport.set_instruments(self.state.session.plugins.instruments());
                     self.state.piano.dirty = true;
                     let format = self.state.session.plugins.descriptor(row).map_or("", |d| crate::plugins::format_name(d.format));
                     self.state.message = Some(format!("Added {name} (hosted {format} plugin)"));
-                    if requested.unwrap_or(pending == Some((row, index)) || self.state.selected_channel == row) {
-                        self.state.session.pending_open = Some(row);
-                    }
+                    self.state.session.pending_open = Some(row);
                 }
-                Err(error) => {
-                    if self.state.project.channels.get(row).is_some_and(|c| crate::project_plugins::wrapped_channel(c).is_some()) {
-                        self.wrap_failed.push(row);
-                    }
-                    self.state.message = Some(format!("Plugin: {error}"));
-                }
-            }
-            if self.state.browser_plugin_sample.as_ref().is_some_and(|(r,i,_)| (*r, *i) == (row, index)) {
-                browser_sample = self.state.browser_plugin_sample.take();
+                Err(e) => self.state.message = Some(format!("Plugin: {e}")),
             }
             self.invalidate();
         }
@@ -4247,19 +4214,6 @@ impl App {
             self.state.pending_open = None;
             crate::midi_out_instrument::menu(self, row);
         }
-        #[cfg(all(windows, plugin_windows))]
-        for (row, result) in self.plugins.poll_vst3_editors() {
-            match result {
-                Ok(true) => {
-                    self.state.raise(Win::Hosted(row));
-                    self.select_window_track(row);
-                    self.state.message = Some(format!("Opened {}", self.plugins.hosted[&row].name));
-                }
-                Ok(false) => (),
-                Err(error) => self.state.message = Some(format!("Plugin: {error}")),
-            }
-            self.invalidate();
-        }
         // Without plugin windows opening one says so.
         #[cfg(not(plugin_windows))]
         if self.state.session.pending_open.take().is_some_and(|r| self.state.session.hosted_rows.contains(&r)) {
@@ -4270,11 +4224,6 @@ impl App {
         if let Some(row) = self.state.session.pending_open.take().filter(|r| self.state.session.hosted_rows.contains(r)) {
             if let Some(info) = channel_info(&self.state.session.project, row).filter(|_| !crate::mixer::locked_effect(&self.state, row)) {
                 if !self.open_generic_editor(row) {match self.editors.open_window(&mut self.state.session.plugins, row, info) {
-                    #[cfg(windows)]
-                    Ok(()) if self.plugins.hosted[&row].opening.is_some() => {
-                        self.state.message = Some(format!("Opening {}…", self.plugins.hosted[&row].name));
-                        self.invalidate();
-                    }
                     Ok(()) => {
                         self.state.raise(Win::Hosted(row));
                         self.select_window_track(row);
@@ -4286,9 +4235,11 @@ impl App {
                 }}
             }
         }
-        if let Some((row, _, path)) = browser_sample.filter(|(row, _, _)| self.state.session.hosted_rows.contains(row)) {
-            let ok = self.editors.browser_sample_to_plugin(&mut self.state.session.plugins, row, &path);
-            self.state.message = Some(if ok { "Sample sent to plugin".into() } else { "The plugin did not accept this sample".into() });
+        if pending.is_some() && self.state.session.pending_plugin.is_none() {
+            if let Some((row, _, path)) = self.state.browser_plugin_sample.take().filter(|(row, _, _)| self.state.session.hosted_rows.contains(row)) {
+                let ok = self.editors.browser_sample_to_plugin(&mut self.state.session.plugins, row, &path);
+                self.state.message = Some(if ok { "Sample sent to plugin".into() } else { "The plugin did not accept this sample".into() });
+            }
         }
         crate::ara::sync_song_key(self);
         crate::ml_patch::tick(self);
@@ -6326,8 +6277,6 @@ impl App {
         crate::notation::tick(self);
         crate::plugin_downloads::tick(self);
         crate::shared_themes::tick(self);
-        #[cfg(all(windows, target_arch = "x86_64"))]
-        crate::legacy_vst::tick(self);
         crate::starter_pack::tick(self);
         crate::studio_helper::tick(self);
         crate::visualizer::tick(self);
@@ -7526,7 +7475,7 @@ impl App {
         true
     }
 
-    /// Load a theme: a `.flstheme` (spec ui/flstheme.md) or a AQUILA `theme.txt`. A `.flstheme` is also
+    /// Load a theme: a `.flstheme` (spec ui/flstheme.md) or an AQUILA `theme.txt`. A `.flstheme` is also
     /// remembered as `current.flstheme` in the user folder so the next start uses it.
     pub fn load_theme_file(&mut self, path: &std::path::Path) {
         self.load_theme_file_ex(path, true)
@@ -8584,8 +8533,6 @@ impl App {
             SAct::Button("Manage messages") => return self.messages_menu(),
             SAct::Button("Scan for new plugins") => self.start_scan(crate::plugin_db::Mode::Changed),
             SAct::Button("Rescan all") => self.start_scan(crate::plugin_db::Mode::All),
-            #[cfg(all(windows, target_arch = "x86_64"))]
-            SAct::Button(crate::legacy_vst::INSTALL) => crate::legacy_vst::request_install(self),
             SAct::Button("Add folder...") => self.add_plugin_folder(),
             SAct::Button(views::settings::RESET_WORK_TIME) => self.reset_work_time(),
             SAct::Button(views::settings::MANAGE_SHORTCUTS) => {
@@ -15824,15 +15771,15 @@ impl App {
 
     /// Name button click (spec: ui/channel-rack.md §13): opens the channel's plugin window, or closes it when open.
     fn toggle_channel_window(&mut self, i: usize) {
-        // A channel's container: its window (spec: plugins/patcher/README.md §4.4).
-        if self.state.session.project.channels.get(i).is_some_and(crate::container::is_container_channel) {
-            let place = (i as u16, crate::container::CHANNEL);
-            if crate::arcade::open(self, i) { return; }
-        if self.state.project.channels.get(i).is_some_and(crate::midi_out_instrument::is) {
+        if crate::arcade::open(self, i) { return; }
+        if self.state.session.project.channels.get(i).is_some_and(crate::midi_out_instrument::is) {
             crate::midi_out_instrument::menu(self, i);
             return;
         }
-        if self.state.shown(Win::Container) && self.state.container.at == place {
+        // A channel's container: its window (spec: plugins/patcher/README.md §4.4).
+        if self.state.session.project.channels.get(i).is_some_and(crate::container::is_container_channel) {
+            let place = (i as u16, crate::container::CHANNEL);
+            if self.state.shown(Win::Container) && self.state.container.at == place {
                 self.state.hide(Win::Container);
             } else {
                 crate::container::show(&mut self.state, place.0, place.1);
@@ -15859,10 +15806,6 @@ impl App {
         if crate::arcade::open(self, i) { return; }
         #[cfg(windows)]
         if !self.state.hosted_rows.contains(&i) {
-            if let Some(name) = self.plugins.request_starting_editor(i) {
-                self.state.message = Some(format!("Loading {name}… The editor will open when ready."));
-                return;
-            }
             if self.state.pending_plugin.is_some_and(|(row, _)| row == i) { return; }
             // Only retry a failed, default-state VST3. Never replace saved settings.
             if self.wrap_failed.contains(&i) && self.state.pending_plugin.is_none()
@@ -17248,7 +17191,7 @@ fn save_monitor_cfg(cfg: &crate::monitor::Settings) -> Result<PathBuf, String> {
     Ok(p)
 }
 
-/// Read a `.flstheme` (spec ui/flstheme.md) or a AQUILA theme text file.
+/// Read a `.flstheme` (spec ui/flstheme.md) or an AQUILA theme text file.
 pub fn theme_from_file(path: &std::path::Path) -> Result<Theme, String> {
     let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
     let text = String::from_utf8_lossy(&bytes);
@@ -18388,7 +18331,7 @@ mod tests {
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
         let mut fl = lemon_parametric_eq_2::params::default_state();
         lemon_parametric_eq_2::params::set_field(&mut fl, 1, -600);
-        a.state.session.project.mixer[2].slots[1] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: EQ_FILE_NAME.into(), state: fl.clone() });
+        a.state.session.project.mixer[2].slots[1] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: EQ_FILE_NAME.into(), state: fl.clone(), midi: Default::default() });
         a.sync_effects();
         assert!(a.state.session.plugins.hosted.contains_key(&fx_key(2, 1)));
         assert_eq!(crate::mixer::slot_name(&a.state, 2, 1).as_deref(), Some(LEMON_EQ));
@@ -18436,7 +18379,7 @@ mod tests {
             ..Default::default()
         };
         let fl = tesla::state::to_edison(&saved);
-        a.state.session.project.mixer[0].slots[3] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: EDISON_FILE_NAME.into(), state: fl });
+        a.state.session.project.mixer[0].slots[3] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: EDISON_FILE_NAME.into(), state: fl, midi: Default::default() });
         a.sync_effects();
         let key = fx_key(0, 3);
         assert!(a.state.session.plugins.hosted.contains_key(&key));
@@ -18654,7 +18597,7 @@ mod tests {
         let mut st = State::new_default();
         st.params[P_LMH_MIX] = 500;
         let fl = st.to_bytes();
-        a.state.session.project.mixer[1].slots[3] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: MAXIMUS_FILE_NAME.into(), state: fl.clone() });
+        a.state.session.project.mixer[1].slots[3] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: MAXIMUS_FILE_NAME.into(), state: fl.clone(), midi: Default::default() });
         a.sync_effects();
         let key = fx_key(1, 3);
         assert!(a.state.session.plugins.hosted.contains_key(&key));
@@ -18689,7 +18632,7 @@ mod tests {
         a.reset_hosted();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
         let first = State::new_default().to_bytes();
-        a.state.session.project.mixer[1].slots[3] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: MAXIMUS_FILE_NAME.into(), state: first.clone() });
+        a.state.session.project.mixer[1].slots[3] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: MAXIMUS_FILE_NAME.into(), state: first.clone(), midi: Default::default() });
         a.sync_effects();
         a.follow_ids(false, false);
         let key = fx_key(1, 3);
@@ -21167,7 +21110,7 @@ mod tests {
         a.state.session.path = None;
         a.reset_hosted();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        a.state.session.project.mixer[2].slots[3] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Wave Candy".into(), state: fl.clone() });
+        a.state.session.project.mixer[2].slots[3] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Wave Candy".into(), state: fl.clone(), midi: Default::default() });
         a.sync_effects();
         let key = fx_key(2, 3);
         assert_eq!(a.state.session.plugins.descriptor(key).map(|d| d.name), Some(crate::plugins::LEMON_DROP.to_string()));
@@ -21200,7 +21143,7 @@ mod tests {
         a.state.session.path = None;
         a.reset_hosted();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        a.state.session.project.mixer[1].slots[0] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Fruity Peak Controller".into(), state: fl.clone() });
+        a.state.session.project.mixer[1].slots[0] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Fruity Peak Controller".into(), state: fl.clone(), midi: Default::default() });
         let link = os_model::ControllerLink { formula: Some("1-Input".into()), ..os_model::ControllerLink::new(0x7000 + 64, 1, 0x40_0000) };
         a.state.session.project.controller_links = vec![link.clone()];
         a.sync_effects();
@@ -21238,7 +21181,7 @@ mod tests {
         a.state.session.path = None;
         a.reset_hosted();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        a.state.session.project.mixer[1].slots[0] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: VOCODEX_FILE_NAME.into(), state: fl.clone() });
+        a.state.session.project.mixer[1].slots[0] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: VOCODEX_FILE_NAME.into(), state: fl.clone(), midi: Default::default() });
         assert_eq!(crate::project_plugins::slot_ports(&a.state.session.project, 1, 0), (0, 2), "the sidechain bus takes the carrier's input");
         a.sync_effects();
         let key = fx_key(1, 0);
@@ -21271,7 +21214,7 @@ mod tests {
         a.state.session.path = None;
         a.reset_hosted();
         a.state.session.plugins.effects = crate::plugins::builtin_effects();
-        a.state.session.project.mixer[1].slots[0] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Fruity Formula Controller".into(), state: fl.clone() });
+        a.state.session.project.mixer[1].slots[0] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Fruity Formula Controller".into(), state: fl.clone(), midi: Default::default() });
         let link = os_model::ControllerLink::new(0x7000 + 64, 0, 0x40_0000);
         a.state.session.project.controller_links = vec![link.clone()];
         a.sync_effects();
@@ -29614,8 +29557,6 @@ app.state.cables.borrow_mut().animate(false);
         assert_eq!(app.state.settings.tab, settings::VISIBILITY);
         let slot_commands = crate::menu_layout::Menu::MixerSlot.catalog(&app.state);
         assert!(slot_commands.iter().any(|entry| &*entry.label == "Presets"));
-        #[cfg(all(windows, target_pointer_width = "64"))]
-        assert!(slot_commands.iter().any(|entry| &*entry.label == "Restart isolated insert"));
     }
 
     #[test]
@@ -39901,7 +39842,7 @@ app.state.cables.borrow_mut().animate(false);
         let mut app = App::new(None);
         *app.state.session.project = test_project();
         app.state.session.project.mixer[3].name = Some("Delay".into());
-        app.state.session.project.mixer[3].slots[0] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Test Delay".into(), state: Vec::new() });
+        app.state.session.project.mixer[3].slots[0] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Test Delay".into(), state: Vec::new(), midi: Default::default() });
         app.state.session.project.mixer[3].slot_mix[0] = 0.75;
         app.state.session.project.mixer[3].stereo_separation = Some(-0.5);
         app.state.session.project.mixer[3].routes.push(5);
@@ -46680,7 +46621,7 @@ MLStudioColor.detail_edge=#778899");
                 app.state.mixer.layout = crate::mixer::WIDE;
                 // The Studio strip draws a knob for a loaded slot only.
                 crate::mixer::track_mut(&mut app.state, 0).unwrap().slots[0] =
-                    Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Fruity Limiter".into(), state: Vec::new() });
+                    Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Fruity Limiter".into(), state: Vec::new(), midi: Default::default() });
                 app.theme_edit(base);
                 frame(&mut app, &mut canvas, None);
                 let full_bounds = hit_rect(&app, &action);
@@ -52924,7 +52865,7 @@ impl App {
         }
         if self.state.native_view.is_some_and(|w|w!=Win::Mixer){return;}
         if self.state.native_view.is_none()&&self.state.native_detached.contains(&Win::Mixer)&&self.state.shown(Win::Mixer){return;}
-        if crate::mixer::view(&self.state)!=crate::rack_mixer::VIEW||!self.state.shown(Win::Mixer){self.editors.close_racks(&mut self.state.session.plugins);return;}
+        if crate::mixer::view(&self.state)!=crate::rack_mixer::VIEW||!self.state.shown(Win::Mixer){self.editors.close_racks();return;}
         let owner=if self.state.native_view==Some(Win::Mixer){self.rack_parent}else{self.state.session.plugins.owner};if owner==0{return;}
         let scale=self.state.ui_scale;let (ox,oy)=if self.state.native_view.is_some(){(0,0)}else{self.canvas_off};
         let px=|r:Rect|[(r.x*scale).round() as i32+ox,(r.y*scale).round() as i32+oy,(r.right()*scale).round() as i32+ox,(r.bottom()*scale).round() as i32+oy];
@@ -52936,7 +52877,7 @@ impl App {
         let close:Vec<_>=self.editors.editors.iter().filter_map(|(key,h)|(h.rack_editor.is_some()&&!keys.contains(key)).then_some(*key)).collect();for key in close{
             if crate::plugins::fx_of(key).is_some_and(|(t,k)|!crate::mixer::locked(&self.state,t)&&crate::rack_mixer::mapped::get(&self.state,t).is_none()&&crate::rack_mixer::slot(&self.state,t)==Some(k)) &&
                 self.editors.editors.get_mut(&key).and_then(|h|h.rack_editor.as_mut()).is_some_and(|e|e.hide_for_scroll()){continue;}
-            self.editors.close_rack(&mut self.state.session.plugins, key);
+            self.editors.close_rack(key);
         }
         for v in panes {let Some(k)=crate::rack_mixer::slot(&self.state,v.track)else{continue};let key=crate::plugins::fx_key(v.track,k);
             let draft = crate::strip_layout::active(&self.state).cloned();

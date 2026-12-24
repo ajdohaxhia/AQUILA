@@ -1782,7 +1782,7 @@ fn vst3_plugins_save_and_reopen() {
     a.state.session.hosted_rows.push(row);
     let json = format!("{{\"version\":\"0.0.1\",\"params\":{{}},\"fields\":{{\"sample-path\":{}}}}}", json_text(&json_text(&wav.to_string_lossy())));
     assert!(a.state.session.plugins.set_state(row, json.as_bytes()));
-    a.state.session.project.get_mut().mixer[3].slots[2] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Lemon Parametric EQ".into(), state: Vec::new() });
+    a.state.session.project.get_mut().mixer[3].slots[2] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: "Lemon Parametric EQ".into(), state: Vec::new(), midi: Default::default() });
     a.state.session.plugins.create_effect(3, 2, 0, None).unwrap();
     // An edit of the effect, through the hosting layer, flushed into its processor.
     {

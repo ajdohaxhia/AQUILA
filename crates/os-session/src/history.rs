@@ -766,7 +766,7 @@ mod tests {
     fn a_pattern_step_keeps_the_midi_warp() {
         let settings = crate::settings_file::SettingsStore::memory();
         let mut s = crate::session::Session::new(crate::projects::test_project(), crate::transport::Transport::new(None), settings);
-        let number = s.pattern;
+        let number = s.pattern();
         {
             let p = crate::edit::patterns::pat_mut(&mut s, number);
             p.midi_warp = vec![0, 96, 192];

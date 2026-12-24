@@ -1,5 +1,7 @@
 //! Exercise the same stock descriptors and parameter entry points as the rack and mixer.
 use super::*;
+#[cfg(target_os = "linux")]
+use crate::{editor_host::EditorHost, plugin_window::{ChannelInfo, NativeFrames}};
 use std::time::Instant;
 
 #[test]
@@ -18,7 +20,7 @@ fn stock_live_control_sweep() {
             let state = plugin.save_state().unwrap();
             let path = sample.to_str().unwrap();
             let loaded = if item.desc.name == LEMON_SAMPLER { with_sample_path(&state, path) }
-                else { with_chop_sample(&state, path) };
+                else { with_chop_sample(&crate::settings_file::store(), &state, path) };
             assert!(plugin.load_state(&loaded.unwrap()));
         }
         let params: Vec<_> = (0..plugin.param_count()).filter_map(|i| plugin.param_info(i))
@@ -86,7 +88,10 @@ fn stock_live_control_sweep() {
 #[test]
 #[ignore = "opens all stock editors in an isolated X11 session"]
 fn linux_stock_editors_open_in_the_host() {
-    let mut plugins = Plugins { available: builtin(), effects: builtin_effects(), rate: 48000, scale: 1.0, ..Default::default() };
+    let mut plugins = Plugins::builtins();
+    plugins.set_rate(48000);
+    let mut host = EditorHost::default();
+    host.frames = Box::new(NativeFrames);
     assert!(plugins.index_of("ML Plasma").is_some(), "ML Plasma failed to load; check libOpenGL.so.0");
     let mut failures = Vec::new();
     let mut opened = 0;
@@ -118,18 +123,18 @@ fn linux_stock_editors_open_in_the_host() {
             quick_sidechain: None, midi: None,
             name: name.clone(), target: "Insert 1".into(), enabled: true,
             volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125,
-            sidechain: None, misc: None,
+            sidechain: None, misc: None, icon: None,
         };
-        match plugins.open_window_with_visibility(key, info, false) {
+        match host.open_window(&mut plugins, key, info) {
             Ok(()) => {
-                plugins.idle(|_| None);
-                if plugins.window_of(key).is_some() {
+                host.idle(&mut plugins, |_| None);
+                if host.window_of(key).is_some() {
                     println!("OPENED | {name}");
                     opened += 1;
                 } else {
                     failures.push(format!("{name}: no editor window"));
                 }
-                plugins.close_window(key);
+                host.close_window(&mut plugins, key);
             }
             Err(error) => {
                 println!("OPEN FAILED | {name} | {error}");
@@ -144,21 +149,24 @@ fn linux_stock_editors_open_in_the_host() {
 #[test]
 #[ignore = "requires an X11 server with the GLX extension disabled"]
 fn linux_drums_missing_glx_preserves_host() {
-    let mut plugins = Plugins { available: builtin(), rate: 48000, scale: 1.0, ..Default::default() };
+    let mut plugins = Plugins::builtins();
+    plugins.set_rate(48000);
+    let mut host = EditorHost::default();
+    host.frames = Box::new(NativeFrames);
     let drums = plugins.index_of("ML Drums").unwrap();
     plugins.create(0, drums).unwrap();
     let info = |name| ChannelInfo {
         named_midi: None,
         quick_sidechain: None, midi: None,
         name, target: "Insert 1".into(), enabled: true, volume: 0.78, pan: 0.0,
-        pitch_cents: 0, range: 2, track: 1, max_track: 125, sidechain: None, misc: None,
+        pitch_cents: 0, range: 2, track: 1, max_track: 125, sidechain: None, misc: None, icon: None,
     };
-    let error = plugins.open_window_with_visibility(0, info("ML Drums".into()), false).unwrap_err();
+    let error = host.open_window(&mut plugins, 0, info("ML Drums".into())).unwrap_err();
     assert!(error.contains("OpenGL"), "{error}");
-    assert!(plugins.window_of(0).is_none());
+    assert!(host.window_of(0).is_none());
     let sampler = plugins.index_of(LEMON_SAMPLER).unwrap();
     plugins.create(1, sampler).unwrap();
-    plugins.open_window_with_visibility(1, info(LEMON_SAMPLER.into()), false).unwrap();
-    assert!(plugins.window_of(1).is_some());
-    plugins.close_window(1);
+    host.open_window(&mut plugins, 1, info(LEMON_SAMPLER.into())).unwrap();
+    assert!(host.window_of(1).is_some());
+    host.close_window(&mut plugins, 1);
 }

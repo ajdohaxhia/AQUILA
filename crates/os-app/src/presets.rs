@@ -343,7 +343,7 @@ pub fn decode(bytes: &[u8]) -> Option<(Header, &[u8])> {
     for kv in line.split('\t') {
         match kv.split_once('=') {
             Some(("plugin", v)) => h.plugin = crate::plugins::canonical_name(v).to_string(),
-            Some(("id", v)) => h.id = crate::plugins::stock_uid(v).into_owned(),
+            Some(("id", v)) => h.id = crate::plugins::canonical_uid(v).into_owned(),
             Some(("format", v)) => h.format = v.to_string(),
             Some(("body", v)) => h.body = v.to_string(),
             _ => {}
@@ -389,8 +389,8 @@ pub fn save_body(path: &Path, h: &Header, body: &Body) -> std::io::Result<()> {
 /// or made for another plugin (`id` given and different from the file's).
 pub fn load(path: &Path, id: &str) -> Result<(Header, Body), String> {
     let bytes = read(path)?;
-    let (h, rest) = decode(&bytes).ok_or_else(|| format!("{} is not a AQUILA preset", shown_name(path)))?;
-    if !id.is_empty() && !h.id.is_empty() && !h.id.eq_ignore_ascii_case(&crate::plugins::stock_uid(id)) {
+    let (h, rest) = decode(&bytes).ok_or_else(|| format!("{} is not an AQUILA preset", shown_name(path)))?;
+    if !id.is_empty() && !h.id.is_empty() && !crate::plugins::same_uid(&h.id, id) {
         return Err(format!("{} belongs to {}", shown_name(path), if h.plugin.is_empty() { &h.id } else { &h.plugin }));
     }
     let body = if h.body == PARAMS_BODY {

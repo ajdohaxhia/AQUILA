@@ -447,7 +447,7 @@ mod tests {
         let result=run_op(&mut app,mapped::Op::Load(i));
         let k=slot(&app.state,1).unwrap_or_else(||panic!("{result:?}"));
         let key=crate::plugins::fx_key(1,k);
-        #[cfg(any(windows,target_os="macos"))] assert!(app.plugins.hosted[&key].rack_editor.is_none());
+        #[cfg(any(windows,target_os="macos"))] assert!(app.editors.editors.get(&key).is_none_or(|e| e.rack_editor.is_none()));
         let list=&app.state.params.lists[&key];
         assert_eq!(list.uid,desc.uid());
         let (idx,e)=list.params.iter().enumerate()

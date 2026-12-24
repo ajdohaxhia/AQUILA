@@ -191,7 +191,7 @@ mod tests {
     }
 
     fn effect() -> SlotPlugin {
-        SlotPlugin { id: os_model::Id::NONE, name: "Test".into(), state: vec![] }
+        SlotPlugin { id: os_model::Id::NONE, name: "Test".into(), state: vec![], midi: Default::default() }
     }
 
     #[test]

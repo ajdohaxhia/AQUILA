@@ -585,10 +585,6 @@ impl FrameWindow {
     }
 
     pub fn set_generic_parameters(&self,on:bool){self.state.borrow_mut().generic_parameters=on;unsafe{layout(self.hwnd);}}
-    #[cfg(target_arch = "x86_64")]
-    pub fn set_external_editor(&self, on: bool) {
-        self.state.borrow_mut().external_editor = on;
-    }
     pub fn set_modulation(&self,view:Option<crate::plugin_modulation::View>){
         let mut st=self.state.borrow_mut();let before=(st.size(),st.area_x(),st.area_y());
         if st.set_modulation(view){let changed=before!=(st.size(),st.area_x(),st.area_y());drop(st);unsafe{if changed{layout(self.hwnd);}else{InvalidateRect(self.hwnd,std::ptr::null(),0);}}}

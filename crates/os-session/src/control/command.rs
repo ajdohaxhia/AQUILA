@@ -2054,6 +2054,7 @@ impl Command {
                     kind,
                     name: name.as_deref().and_then(text),
                     plugin: None,
+                    midi_out_cc_map: None,
                     plugin_state: None,
                     color,
                     enabled: true,
@@ -2591,7 +2592,7 @@ impl Command {
                 m.slots[k] = Some(crate::plugins::new_slot(&plugin));
                 // A container plays its members from the next tick (`sync_containers`): nothing to host.
                 if container {
-                    m.slots[k] = Some(os_model::SlotPlugin { id: Id::NONE, name: plugin.clone(), state: crate::container::encode(&[]) });
+                    m.slots[k] = Some(os_model::SlotPlugin { id: Id::NONE, name: plugin.clone(), state: crate::container::encode(&[]), midi: Default::default() });
                 }
                 crate::edit::mixer::reset_slot(m, k);
                 s.control.settle(s.project.get_mut());

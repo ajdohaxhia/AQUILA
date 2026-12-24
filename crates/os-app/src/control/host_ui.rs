@@ -40,10 +40,13 @@ impl App {
         // A value the host set (an undo, a redo, a command) is the one the next gesture starts from: the interface's
         // copy of the parameter follows the instance's.
         for (key, param, v) in touched {
-            if self.state.session.plugins.param_value(key, param) == Some(v)
-                && let Some(l) = self.state.params.lists.get_mut(&key)
-            {
+            let Some(l) = self.state.params.lists.get_mut(&key) else { continue };
+            if self.state.session.plugins.param_value(key, param) == Some(v) {
                 l.values.insert(param, v);
+            }
+            // A parameter a modulation source moves is set to its value in the project, not to what it shows.
+            if let Some(index) = l.params.iter().position(|p| p.id == param) {
+                crate::plugin_modulation::base::set(&mut self.state, key, index, v);
             }
         }
     }

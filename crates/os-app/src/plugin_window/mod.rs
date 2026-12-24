@@ -84,6 +84,17 @@ pub trait Frame {
     fn enable_wave_zoom(&self) {}
     fn enable_visual_export(&self) {}
     fn set_editor_zoom(&self, _zoom: f32) {}
+    /// A built-in plugin's window: its frame takes the interface's own look and lights with the instance's sound.
+    fn set_stock_style(&self, _meter: Option<std::sync::Arc<os_host::Meter>>, _effect: bool) {}
+    fn refresh_stock_signal(&self) {}
+    /// The plugin has no editor of its own: the frame shows a button that opens its parameters instead.
+    fn set_generic_parameters(&self, _on: bool) {}
+    /// The frame's edges resize the editor in its own proportions.
+    fn enable_proportional_resize(&self) {}
+    /// The modulation panel beside the editor (`plugin_modulation`), `None` without one.
+    fn set_modulation(&self, _view: Option<crate::plugin_modulation::View>) {}
+    /// Linux: the editor put a window of its own into the frame.
+    fn has_editor_child(&self) -> bool { true }
     fn cancel_sampler_track_step(&self) -> bool { false }
     fn take_events(&self) -> Vec<FrameEvent>;
     /// Windows and macOS: the frame follows the main window's scale.
@@ -304,6 +315,25 @@ impl Frame for NativeFrame {
     #[cfg(target_os = "macos")]
     fn set_editor_zoom(&self, zoom: f32) {
         NativeFrame::set_editor_zoom(self, zoom)
+    }
+    fn set_stock_style(&self, meter: Option<std::sync::Arc<os_host::Meter>>, effect: bool) {
+        NativeFrame::set_stock_style(self, meter, effect)
+    }
+    fn refresh_stock_signal(&self) {
+        NativeFrame::refresh_stock_signal(self)
+    }
+    fn set_generic_parameters(&self, on: bool) {
+        NativeFrame::set_generic_parameters(self, on)
+    }
+    fn enable_proportional_resize(&self) {
+        NativeFrame::enable_proportional_resize(self)
+    }
+    fn set_modulation(&self, view: Option<crate::plugin_modulation::View>) {
+        NativeFrame::set_modulation(self, view)
+    }
+    #[cfg(target_os = "linux")]
+    fn has_editor_child(&self) -> bool {
+        NativeFrame::has_editor_child(self)
     }
     fn cancel_sampler_track_step(&self) -> bool {
         NativeFrame::cancel_sampler_track_step(self)
@@ -597,7 +627,6 @@ pub struct ChannelInfo {
 /// What the user did in the frame, for the app to apply to the channel.
 #[derive(Clone, Debug, PartialEq)]
 pub enum FrameEvent {
-    OpenExternalEditor,
     Modulation(crate::plugin_modulation::Command),
     Close,
     Detach(bool),
@@ -716,7 +745,6 @@ struct TrackStep {
 
 struct State {
     generic_parameters:bool,
-    external_editor: bool,
     modulation: Option<crate::plugin_modulation::View>,
     modulation_requested: bool,
     modulation_drag: Option<ModulationDrag>,
@@ -814,7 +842,6 @@ impl State {
         let frame_palette = os_theme::current();
         State {
             generic_parameters:false,
-            external_editor: false,
             modulation: None,
             modulation_requested: false,
             modulation_drag: None,
@@ -1133,7 +1160,6 @@ fn rounded_bands(width: i32, height: i32, radius: i32) -> Vec<[i32; 4]> {
 /// Hit regions of the frame (window coordinates, logical px).
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Part {
-    OpenExternalEditor,
     ModulationToggle,
     Close,
     Detach,
@@ -1272,7 +1298,6 @@ fn parts(st: &State) -> Vec<(Rect, Part)> {
         }
     }
     if st.info.target == "ML Patch" {v.retain(|(_,part)|!matches!(part,Part::Menu|Part::Presets|Part::PresetPrev|Part::PresetNext));}
-    if let Some(button) = external_editor_button(st) { v.push((button, Part::OpenExternalEditor)); }
     v.push((Rect::new(0.0, 0.0, w, TITLE_H), Part::Caption));
     v
 }
@@ -1402,19 +1427,13 @@ fn title_font() -> Font {
 
 fn sidechain_button(st:&State)->Rect {Rect::new(st.area_x()+8.,st.area_y()+28.,(st.shown().0-16.).clamp(1.,200.),28.)}
 
-fn external_editor_button(st: &State) -> Option<Rect> {
-    if !st.external_editor || st.misc { return None; }
-    let width = st.shown().0.min(168.);
-    Some(Rect::new(st.area_x() + (st.shown().0 - width) / 2., st.area_y() + 10., width, 26.))
-}
-
 /// Exercises the actual wrapper drawing and input handlers in a packaged release.
 pub(crate) fn verify_routing_strip() {
     let mut app = crate::app::App::new(None);
     let channel = crate::app::channel_info(&app.state.project, 0).expect("factory instrument");
     assert!(channel.midi.is_some() && channel.quick_sidechain == Some((0, 0)));
     verify_sampler_modulation_layout(channel.clone());
-    verify_external_editor_routing(channel.clone());
+    verify_generic_frame_routing(channel.clone());
     let mut project = app.state.project.clone();
     project.mixer[0].slots[0] = Some(os_model::SlotPlugin {
         name: "Routing check".into(), state: Vec::new(), midi: Default::default(),
@@ -1476,10 +1495,9 @@ pub(crate) fn verify_routing_strip() {
     app.transport.shutdown();drop(app);crate::plugins::sweep_retired();
 }
 
-fn verify_external_editor_routing(info: ChannelInfo) {
+fn verify_generic_frame_routing(info: ChannelInfo) {
     let mut frame = State::new(info, (560., 72.), false);
     frame.generic_parameters = true;
-    frame.external_editor = true;
     let screen = |x: f32, y: f32| (x as i32, y as i32);
     assert!(!frame.strip);
     assert_eq!(part_at(&frame, GEAR_RECT.cx(), GEAR_RECT.cy()), Some(Part::Gear));
@@ -1492,13 +1510,6 @@ fn verify_external_editor_routing(info: ChannelInfo) {
     let (width, height) = frame.size();
     let mut canvas = Canvas::new(width.ceil() as u32, height.ceil() as u32, 1.).unwrap();
     paint(&mut canvas, &frame);
-    let button = external_editor_button(&frame).unwrap();
-    frame.left_down(button.cx(), button.cy(), false, &screen);
-    frame.left_up(0., 0.);
-    assert!(frame.events.is_empty());
-    frame.left_down(button.cx(), button.cy(), false, &screen);
-    frame.left_up(button.cx(), button.cy());
-    assert_eq!(frame.events.pop(), Some(FrameEvent::OpenExternalEditor));
 }
 
 fn verify_sampler_modulation_layout(info: ChannelInfo) {
@@ -1605,14 +1616,7 @@ fn paint(c: &mut Canvas, st: &State) {
     c.fill_rect(Rect::new(ax-1.,ay-1.,ew+2.,eh+2.),c_editor_line());
     let a=Rect::new(ax,ay,ew,eh);
     c.fill_rect(a, c_body());
-    if let Some(button) = external_editor_button(st) {
-        c.fill_rrect(button, 4., st.frame_palette.button_hi);
-        c.stroke_rrect(button, 4., 1., st.frame_palette.window_border);
-        c.text_center(Font::new(12), button, st.frame_palette.text, "Open plugin editor");
-        let hint = if st.strip { "The plugin editor opens in a separate window." }
-            else { "Use the gear for MIDI and mixer routing." };
-        c.text_center(Font::new(11), Rect::new(a.x, a.y + 43., a.w, 18.), st.frame_palette.text_dim, hint);
-    } else if st.generic_parameters && !st.misc {
+    if st.generic_parameters && !st.misc {
         let hint = if st.strip { "Edit parameters in the Browser. Open MOD to add modulation." }
             else { "Edit parameters in the Browser. Open the gear for plugin settings." };
         c.text_center(Font::new(12), a, st.frame_palette.text_dim, hint);
@@ -2053,10 +2057,6 @@ impl State {
         }
         let part = part_at(self, x, y);
         match part {
-            Some(Part::OpenExternalEditor) => {
-                self.armed = part;
-                return Reply::Capture;
-            }
             Some(Part::Menu) => {
                 // The app draws the menu (its own popup, like every other Lemon Studio menu), below the arrow.
                 let m = MENU_RECT;
@@ -2480,11 +2480,6 @@ impl State {
         let over = armed.is_some() && part_at(self, x, y) == armed;
         self.release();
         match armed {
-            Some(Part::OpenExternalEditor) if over => {
-                self.events.push(FrameEvent::OpenExternalEditor);
-                os_clap::wake();
-                Reply::Repaint
-            }
             Some(Part::Close) if over => {
                 self.events.push(FrameEvent::Close);
                 Reply::Repaint
@@ -2842,12 +2837,12 @@ mod tests {
     }
 
     #[test]
-    fn bridged_editor_frame_has_gear_midi_ports_mixer_track_and_reopen_button() {
+    fn a_frame_without_an_editor_has_gear_midi_ports_and_mixer_track() {
         let mut info = state(false, "Insert 6").info;
         info.name = "Cthulhu".into();
         info.midi = Some(Default::default());
         info.quick_sidechain = Some((0, 0));
-        verify_external_editor_routing(info);
+        verify_generic_frame_routing(info);
     }
 
     #[test]

@@ -256,7 +256,7 @@ fn prepare(app: &mut App, job: &Job, band: BandOverlap) -> Result<(Proposal, Pro
     let reference = project_plugins::plugin_ref(&app.plugins.effects[index].desc, state.clone());
     let wrapper = os_flp::wrapper::set_input_port(&os_flp::wrapper::encode(None, &reference), 1, port as i32)
         .ok_or("Could not assign the Spectral Duck sidechain.")?;
-    let effect = SlotPlugin { id: Id::NONE, name: os_flp::wrapper::WRAPPER.into(), state: wrapper };
+    let effect = SlotPlugin { id: Id::NONE, name: os_flp::wrapper::WRAPPER.into(), state: wrapper, midi: Default::default() };
     let mut saved = job.snapshot.clone();
     project_plugins::store_mixer_slots(&mut saved, &app.plugins, &[source, target])?;
     let tracks = routing::route(&saved, source, target, slot, port, effect.clone())?;

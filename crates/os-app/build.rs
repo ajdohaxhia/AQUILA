@@ -70,25 +70,6 @@ fn main() {
 
     println!("cargo:rerun-if-env-changed=LEMON_MASTER_BUNDLE");
     println!("cargo:rerun-if-env-changed=LEMON_RELEASE");
-    println!("cargo:rustc-check-cfg=cfg(ml_dev_saturator)");
-    let target = std::env::var("TARGET").unwrap();
-    let saturator_input = match target.as_str() {
-        "x86_64-pc-windows-msvc" => Some("ML_SATURATOR_CLAP_WINDOWS"),
-        "x86_64-unknown-linux-gnu" => Some("ML_SATURATOR_CLAP_LINUX"),
-        "aarch64-apple-darwin" | "x86_64-apple-darwin" => Some("ML_SATURATOR_CLAP_MACOS"),
-        _ => None,
-    };
-    if let Some(input) = saturator_input
-        && std::path::Path::new("src/plugins/saturator.rs").is_file()
-    {
-        println!("cargo:rerun-if-env-changed={input}");
-        let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("ml-saturator.clap");
-        if let Some(path) = std::env::var_os(input).map(PathBuf::from) {
-            println!("cargo:rerun-if-changed={}", path.display());
-            std::fs::copy(path, out).expect("Cannot embed the validated ML Saturator package");
-            println!("cargo:rustc-cfg=ml_dev_saturator");
-        }
-    }
     let bundle = std::env::var_os("LEMON_MASTER_BUNDLE").map(PathBuf::from);
     let bytes = bundle.as_ref().map(|p| {
         println!("cargo:rerun-if-changed={}", p.display());
