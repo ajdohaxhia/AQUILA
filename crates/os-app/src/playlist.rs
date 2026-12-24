@@ -1558,7 +1558,9 @@ impl PGeom {
         let unit = meter.snap_ticks(snap, self.ppt);
         let steps = (tick - f64::from(meter.tick)) / f64::from(unit);
         let steps = if down { steps.floor() } else { steps.round() };
-        meter.tick.saturating_add((steps as u32).saturating_mul(unit)).min(next)
+        let t = meter.tick.saturating_add((steps as u32).saturating_mul(unit)).min(next);
+        // A signature change may cut the last unit short: its line counts as one of the grid's.
+        if !down && f64::from(next) - tick <= (tick - f64::from(t)).abs() { next } else { t }
     }
 
     /// Screen x of content x `px` (pixels from the song start), exact on the 1/256 px grid. Every position the
