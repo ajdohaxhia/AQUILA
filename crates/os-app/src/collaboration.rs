@@ -1252,25 +1252,14 @@ pub fn paint(ui: &mut Ui, r: Rect, f: &Form) {
             "Open session checkpoints and preserved conflict versions",
         );
     }
-    for (i, line) in [
-        "Shared project: notes, clips, Mixer, automation, tempo and instruments.",
-        "New audio transfers securely in the background. Plugin licences stay local.",
-        "Plugin presets synchronize when stopped; local audio keeps running during transfers.",
-        "Internet hosts may need TCP port forwarding or a private VPN. No website server.",
+    ui.c.text_clip(
+        Font::new(11),
+        r.x + 18.,
+        r.y + 366.,
+        r.w - 36.,
+        ui.t.text_dim,
         "Keep invitations private. The host must keep AQUILA open.",
-    ]
-    .iter()
-    .enumerate()
-    {
-        ui.c.text_clip(
-            Font::new(11),
-            r.x + 18.,
-            r.y + 366. + i as f32 * 16.,
-            r.w - 36.,
-            ui.t.text_dim,
-            line,
-        );
-    }
+    );
 }
 
 #[cfg(test)]

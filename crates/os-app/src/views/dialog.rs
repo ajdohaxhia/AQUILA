@@ -58,7 +58,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
             Body::Patch(f)=>{let r=place(s,m,(s.screen.0-24.).clamp(720.,1360.),(s.screen.1-30.).clamp(510.,820.));frame(ui,r,"ML Patch");crate::ml_patch::paint(ui,r,f);},
             Body::Arcade(browser) => super::arcade::paint(ui, s, m, browser),
             Body::ClipFx(channel,page)=>{let r=place(s,m,510.,386.);frame(ui,r,"Clip Effects");crate::clip_effects::paint(ui,s,r,*channel,*page);},
-            Body::Collaboration(f)=>{let r=place(s,m,594.,454.);frame(ui,r,"Collaborate - direct host");crate::collaboration::paint(ui,r,f);},
+            Body::Collaboration(f)=>{let r=place(s,m,594.,400.);frame(ui,r,"Collaborate - direct host");crate::collaboration::paint(ui,r,f);},
             Body::Normalize(f)=>{let r=place(s,m,440.,260.);frame(ui,r,"Normalize audio clips");crate::clip_normalize::paint(ui,r,f);},
             Body::MixPrep(f) => crate::mix_prep::paint(ui, s, m, f),
             Body::StripSilence(f)=>{let r=place(s,m,550.,470.);frame(ui,r,"Strip silence");crate::strip_silence::paint(ui,r,f);},
