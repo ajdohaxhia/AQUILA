@@ -9,3 +9,4 @@ pub mod pan;
 pub mod binaural;
 pub mod bw64;
 pub mod adm;
+pub mod render;
