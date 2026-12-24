@@ -1,3 +1,7 @@
+# Copyright (C) 2026 AQUILA contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+# This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 # Makes shares.onnx, a stand-in for HTDemucs with the same names, shapes and 16-bit weights. Every stem's spectrum is a
 # share of the spectrum it is handed, its waveform a share of the mix. The spectrum the file makes itself is nonsense.
 import sys
