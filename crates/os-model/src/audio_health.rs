@@ -29,16 +29,13 @@ pub struct ClipReport<'a> {
     pub issues: Vec<Issue>,
 }
 
-/// Playback resamples media at its native rate.
+/// Pass the live tempo from the editor, including unsaved edits. Playback
+/// resamples media at its native rate. Source windows remain in milliseconds.
 /// The lookup returns None for unavailable media. Only clips with issues are returned.
-pub fn audio_health(
-    project: &Project,
-    lookup: impl Fn(u16) -> Option<AudioInfo>,
-) -> Vec<ClipReport<'_>> {
-    let base = project.tempo.unwrap_or(120.);
+pub fn audio_health(project: &Project, tempo: f64, lookup: impl Fn(u16) -> Option<AudioInfo>) -> Vec<ClipReport<'_>> {
     let mut reports = Vec::new();
     for (arrangement_index, arrangement) in project.arrangements.iter().enumerate() {
-        let map = crate::timeline::TempoMap::new(project.ppq, project.bar().1, base, &arrangement.timeline.tempo);
+        let map = crate::timeline::TempoMap::new(project.ppq, project.bar().1, tempo, &arrangement.timeline.tempo);
         for clip in &arrangement.clips {
             let ClipSource::Channel(index) = clip.source else { continue };
             let issues = match project.channel(index) {
@@ -46,7 +43,7 @@ pub fn audio_health(
                 Some(channel) if channel.kind == ChannelKind::AudioClip => {
                     let start = f64::from(clip.position);
                     let duration = map.seconds(start + f64::from(clip.length)) - map.seconds(start);
-                    check_clip(clip, lookup(index), duration, project.tick_tempo(base))
+                    check_clip(clip, lookup(index), duration, project.tick_tempo(tempo))
                 }
                 Some(_) => continue,
             };
@@ -58,12 +55,7 @@ pub fn audio_health(
     reports
 }
 
-fn check_clip(
-    clip: &Clip,
-    audio: Option<AudioInfo>,
-    duration: f64,
-    bpm: f64,
-) -> Vec<Issue> {
+fn check_clip(clip: &Clip, audio: Option<AudioInfo>, duration: f64, bpm: f64) -> Vec<Issue> {
     let Some(audio) = audio else { return vec![Issue::MissingAudio] };
     let mut issues = Vec::new();
     let frames = audio.channel_frames.iter().copied().min().unwrap_or(0);
@@ -76,9 +68,11 @@ fn check_clip(
     }
     let rate = f64::from(audio.sample_rate);
     let (offset, end) = clip.window.unwrap_or((0., 0.));
-    if clip.length == 0 || duration <= 0.
+    if clip.length == 0
+        || duration <= 0.
         || !duration.is_finite()
-        || !bpm.is_finite() || bpm <= 0.
+        || !bpm.is_finite()
+        || bpm <= 0.
         || !offset.is_finite()
         || !end.is_finite()
         || clip.window.is_some() && end <= offset
@@ -89,9 +83,7 @@ fn check_clip(
         // can overshoot by a tick. A full clip always stops at the file end.
         // Source milliseconds per fitted tick already include pitch and stretch.
         let slack_ms = (end - offset) / f64::from(clip.length);
-        if offset < 0. || offset * rate / 1000. >= frames as f64
-            || end > frames as f64 * 1000. / rate + slack_ms
-        {
+        if offset < 0. || offset * rate / 1000. >= frames as f64 || end > frames as f64 * 1000. / rate + slack_ms {
             issues.push(Issue::SourceBounds);
         }
     }
@@ -122,7 +114,7 @@ mod tests {
             ],
             ..Default::default()
         };
-        let report = audio_health(&project, |_| panic!("no channel to load"));
+        let report = audio_health(&project, 174., |_| panic!("no channel to load"));
         assert_eq!(report.len(), 1);
         assert_eq!(report[0].arrangement_index, 1);
         assert_eq!(report[0].clip.track, 2);
@@ -135,8 +127,8 @@ mod tests {
             let clip = Clip::new(0, 96, 0, ClipSource::Channel(1));
             check_clip(&clip, info, 0.5, 120.)
         };
-        assert!(check(Some(AudioInfo{sample_rate:44100,channel_frames:vec![22050]})).is_empty());
-        assert_eq!(check(Some(AudioInfo{sample_rate:0,channel_frames:vec![22050]})),[Issue::EmptyAudio]);
+        assert!(check(Some(AudioInfo { sample_rate: 44100, channel_frames: vec![22050] })).is_empty());
+        assert_eq!(check(Some(AudioInfo { sample_rate: 0, channel_frames: vec![22050] })), [Issue::EmptyAudio]);
         assert_eq!(check(None), [Issue::MissingAudio]);
         assert_eq!(check(Some(media(&[]))), [Issue::EmptyAudio]);
         assert_eq!(check(Some(media(&[0, 1]))), [Issue::UnevenChannels, Issue::EmptyAudio]);
@@ -153,6 +145,12 @@ mod tests {
         assert!(check(&clip).is_empty());
         clip.window = Some((20., duration * 1000. + 20.));
         assert_eq!(check(&clip), [Issue::SourceBounds]);
+    }
+
+    #[test]
+    fn unsaved_tempo_change_keeps_full_recording_valid() {
+        let clip = Clip::new(0, 2784, 1, ClipSource::Channel(1));
+        assert!(check_clip(&clip, Some(media(&[10000])), 10., 174.).is_empty());
     }
 
     #[test]
