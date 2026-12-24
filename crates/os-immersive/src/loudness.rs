@@ -7,7 +7,6 @@
 //! nonfinite input and hold per-channel true peaks across calls. Keep exact
 //! gating energies (one f64 per accepted 100 ms hop) for offline mastering.
 use crate::layout::Layout;
-use crate::pan::MAX_CHANNELS;
 
 #[cfg(test)]
 mod tests {
@@ -24,7 +23,7 @@ mod tests {
             Layout::NineOneSix,
         ] {
             let count = layout.speakers().len();
-            let mut audio = vec![0.; 19200 * count];
+            let mut audio = vec![0.; 48000 * count];
             for (i, speaker) in layout.speakers().iter().enumerate() {
                 for (j, frame) in audio.chunks_exact_mut(count).enumerate() {
                     frame[i] = (std::f64::consts::TAU * 997. * j as f64 / 48000.).sin() as f32;
