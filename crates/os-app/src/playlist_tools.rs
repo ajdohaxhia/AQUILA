@@ -274,11 +274,11 @@ pub fn cursor(app: &App) -> Option<Cursor> {
                 Tool::Mute=>PlTool::Mute, Tool::Slice=>PlTool::Slice, Tool::Select=>PlTool::Select,
                 Tool::Stretch=>PlTool::Slip, Tool::Zoom=>PlTool::Zoom, Tool::Playback=>PlTool::Playback,
             }};
-        if app.resize_cursor && matches!(tool, PlTool::Draw | PlTool::Paint) {
+        if app.resize_cursor && matches!(tool, PlTool::Draw | PlTool::Paint | PlTool::Select) && !app.ctrl {
             let phase=if app.state.piano.stretch && matches!(app.state.piano.tool,Tool::Draw|Tool::Paint) {STRETCH}else{RESIZE};
             return Some(Cursor::Playlist(tool,phase));
         }
-        if matches!(app.hover, Some(Action::PianoNote(_))) && matches!(tool, PlTool::Draw | PlTool::Paint) {
+        if !app.ctrl && matches!(app.hover, Some(Action::PianoNote(_))) && matches!(tool, PlTool::Draw | PlTool::Paint | PlTool::Select) {
             return Some(Cursor::Playlist(tool,GRAB));
         }
         let copying=app.shift && matches!(app.drag,Some(crate::app::Drag::NoteMove{..}));

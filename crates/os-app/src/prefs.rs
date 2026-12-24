@@ -1226,8 +1226,10 @@ main_gui_scaling = 200%
     #[test]
     fn declarations_match_the_settings_pages() {
         let mut app = App::new(None);
+        app.state.ml_smooth = true;
         app.state.midi.advanced = true;
         crate::settings_file::set_flag(settings::AUDIO_ADVANCED_KEY, true);
+        crate::prefs::set_choice(&crate::playlist_grid::STYLE, 1);
         let mut checks_shown = Vec::new();
         let mut combos_shown = Vec::new();
         let mut numbers_shown = Vec::new();
@@ -1299,6 +1301,7 @@ main_gui_scaling = 200%
             assert!(!keys[..i].contains(k), "key {k} declared twice");
             assert!(!labels[..i].contains(&labels[i]), "label {} declared twice", labels[i]);
         }
+        crate::prefs::set_choice(&crate::playlist_grid::STYLE, 0);
     }
 
     fn hit_rect(app: &App, a: &Action) -> Rect {

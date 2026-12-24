@@ -161,40 +161,32 @@ Guide: transport
 Choisissez PAT pour écouter le motif actif ou SONG pour lire la Playlist. La barre d’espace lance et arrête la lecture. Vous pouvez aussi utiliser les boutons de transport.
 Réglez le tempo en BPM dans la barre d’outils. Activez le métronome pour entendre la pulsation. Cliquez dans la règle de la Playlist pour placer la tête de lecture. À l’arrêt, une ligne verticale indique la position de départ sur toutes les pistes. Activez ou masquez **Stopped song position line** dans **Paramètres > Visibilité > Playlist**.
 
-### Parcourir ou recherchez le Guide de l'utilisateur
+### Browse or search the User Guide
 <!-- article-id: Browse or search the User Guide -->
 Keywords: offline help manual collapsible sections topics find
-Ouvrez Aide > Guide d’utilisation. Choisissez un chapitre dans le sommaire, puis un article. Retour retrouve la page et la position précédentes. Accueil affiche la liste des chapitres. Les articles associés et les liens Précédent ou Suivant permettent de poursuivre la lecture.
-Avec Ctrl+K ou Ctrl+F, saisissez un terme, un raccourci, une tâche ou un symptôme, par exemple « quantifier », « résonance » ou « aucun son ». Appuyez sur Entrée pour ouvrir le premier résultat. Les articles signalent les outils réservés à Development. Cliquez sur une illustration pour l’agrandir.
+Open Help > User Guide. Choose a chapter from the home page or Contents sidebar, then select an article. Use Back to return to the previous article or list position, Home to return to the chapter index, and Related articles or Previous / Next article to keep reading.
+Press Ctrl+K or Ctrl+F to focus search, then enter a feature, shortcut or task. Enter opens the first match. Try a task such as **trim clips on grid lines**, **reduce harsh resonances**, or **build song sections from a beat**. You can also search by symptom, such as **master meter moves but no sound** or **export ends early**. Articles identify tools that are only in Development. Click an illustration to enlarge it and Escape to return. Where available, Show me where points to the matching control in the workspace. Return to Guide restores the article.
 
-Utilisez Détacher pour lire le guide dans une fenêtre séparée. Ancrer le replace dans les paramètres. Paramètres > Visibilité permet de masquer le bouton de détachement.
-Related: Find the next troubleshooting check | Ask Melli for a workflow or a missing control | Keyboard and mouse shortcuts
+Use Detach at the top of the guide to open a resizable native window. Drag its title bar to another monitor and keep editing the project in the main window. Use Dock to return to the app. Close hides the guide, and Help > User Guide reopens it in its last mode. Workspace Visibility > Help can hide the Detach button.
+Related: Find the next troubleshooting check | Keyboard and mouse shortcuts
 
-### Installer et ouvrir ML Studio
-<!-- article-id: Install and open ML Studio -->
-Keywords: download install Windows macOS Apple silicon Intel Linux update .mls first launch
-Obtenez l'installation ou l'archive de votre système d'exploitation et processeur à partir de la page de téléchargement officielle ML Studio, https://michaellanemusic.de/ml-studio/. Windows utilise l'installateur. Sur macOS, choisissez Apple silicium ou Intel, puis placez l'application dans un dossier Applications enregistrables. Sous Linux x86-64, extraire l'archive complète dans un dossier en écriture et lancer **ml-studio** De là. Voir **Install ML Studio on a Linux desktop** pour l'ajouter à votre menu d'applications et configurer des éditeurs de plug-in.
-1. Démarrer ML Studio et ouvrir Options > Paramètres audio. Choisissez votre interface ou sortie intégrée.
-2. Utilisez Fichier > Nouveau depuis le modèle pour choisir un espace de travail de départ. **ML Mix Template** est le modèle de départ fourni.
-3. Utilisez Aide > À propos pour identifier votre construction. Aide > Modifier le journal liste l'historique de la version installée. Lorsqu'une mise à jour signée est disponible, le contrôle de mise à jour la télécharge et offre un redémarrage.
-Related: Make your first song | Set up an audio device | Report a problem and check for updates
+### Install and open AQUILA
+<!-- article-id: Install and open AQUILA -->
+Keywords: download install Windows macOS Apple silicon Intel Linux update .lmn .mls first launch zip SmartScreen Open Anyway checksum
+Get the archive for your operating system and processor from the AQUILA releases page, https://github.com/ajdohaxhia/AQUILA/releases, and extract all of it before you open the app. On Windows, open **AQUILA.exe** in the extracted folder. On macOS, choose Apple silicon or Intel, then move AQUILA to a writable Applications folder. On Linux x86-64, see **Install AQUILA on a Linux desktop**.
+The builds are not code-signed. If Windows SmartScreen warns, choose **More info > Run anyway**. On macOS, open AQUILA once, then choose **Open Anyway** in System Settings > Privacy & Security. Compare the download with **SHA256SUMS.txt** on the releases page if you want to check it.
+1. Start AQUILA and open Options > Audio settings. Pick your interface or built-in output.
+2. Use File > New from template to choose a starting workspace. **Lemon Starter** is the supplied starting template.
+3. Use Help > About to identify your build. Help > Change Log lists the installed release history.
+Related: Make your first song | Set up an audio device | Get a newer version of AQUILA | Report a problem and check for updates
 
-### Mise à niveau de la construction 2026112502 ou antérieure
-<!-- article-id: Upgrade from build 2026112502 or earlier -->
+### Install AQUILA on a Linux desktop
+<!-- article-id: Install AQUILA on a Linux desktop -->
+Keywords: linux debian ubuntu arch x86-64 glibc X11 XWayland Arch AV Linux OpenGL ML Plasma ML Drums app menu
+Extract the full Linux archive into a folder you can write to and run `./aquila` from that folder. Open projects from **File > Open**. To start AQUILA from your app menu, add an entry for the extracted **aquila** file with your desktop's menu editor.
 
-Keywords: check for updates update button restart signed update Windows macOS Linux previous build transition installer unknown publisher
-
-Dans la construction publique **2026112502**, enregistrez votre chanson, cliquez **Update** pour vérifier la libération, et attendre **Restart**. Si ML Studio demande des changements non enregistrés, enregistrez-les avant de continuer. En réouverture, **Aide > À propos** montre build **2026112902**. Les mêmes étapes s'appliquent sur Windows, Linux x86-64 et les deux architectures Mac. ML Studio télécharge la mise à jour de l'application et vérifie sa signature. Les bibliothèques sonores, les projets, les paramètres et l'activation du support sont installés.
-
-Sur un Mac, exécutez la copie installée à partir d'un dossier Applications enregistrables. Sur Linux, démarrez votre copie installée à partir d'un répertoire enregistrable. Si votre installation est antérieure à la mise à jour de l'application ou à son dossier en lecture seule, téléchargez l'installateur ou l'archive de votre système d'exploitation depuis le site officiel. Windows peut s'afficher **Unknown publisher** pour l'installateur de cette version. Les mises à jour suivantes utilisent le canal ML Studio de marque.
-
-### Installer ML Studio sur un bureau Linux
-<!-- article-id: Install ML Studio on a Linux desktop -->
-Keywords: linux debian arch x86-64 install-desktop.sh lmn association xdg mime X11 XWayland Arch AV Linux OpenGL ML Plasma ML Drums
-Extraire l'archive Linux complète dans un dossier auquel vous pouvez écrire. Ouvrir **ml-studio** ou courir `./ml-studio` depuis ce dossier. Pour ajouter ML Studio à votre menu d'application et associer les projets **.mls** et **.lmn** pour votre compte, lancez `./install-desktop.sh` du dossier extrait. Le script utilise shared-mime-info et xdg-utils et conserve toute valeur par défaut existante. Projets ouverts à partir **Fichier > Ouvrir** si vous préférez sauter l'intégration de bureau.
-
-L'application a besoin de glibc 2.36 ou plus récent, ALSA, OpenGL et le temps d'exécution du bureau listé dans le README du paquet. Les éditeurs de plugins ont besoin de X11 ou XWayland. Si ML Drums signale une erreur OpenGL, vérifiez que l'affichage peut ouvrir les fenêtres OpenGL. ML Plasma aussi besoin **libOpenGL.so.0**, fournies par **libopengl0** sur Debian et **libglvnd** sur Arch. Utilisez les plug-in builds pour Linux et votre processeur lors de l'ouverture d'un projet qui utilise des plug-ins externes.
-Related: Install and open ML Studio | Find installed plugins | Recover a missing plugin or preset
+The app needs glibc 2.39 or newer, ALSA and OpenGL. Plug-in editors need X11 or XWayland. If ML Drums reports an OpenGL error, check that the display can open OpenGL windows. ML Plasma also needs **libOpenGL.so.0**, supplied by **libopengl0** on Debian and **libglvnd** on Arch. Use plug-in builds for Linux and your processor when opening a project that uses external plug-ins.
+Related: Install and open AQUILA | Find installed plugins | Recover a missing plugin or preset
 
 ### Trouver un contrôle manquant ou grisé
 <!-- article-id: Find a control that is missing or greyed out -->
@@ -721,15 +713,17 @@ Cliquez sur l'icône Lecture sur la droite pour boucler un clip audio ou un moti
 Dans l’onglet Audio, les découpes d’un enregistrement dont la hauteur ou le rythme a été travaillé sont regroupées sous le clip d’origine. Le nombre indique combien d’autres découpes sont rattachées au clip. Cliquez sur la flèche pour déplier ou replier le groupe. Cliquez sur un nom pour sélectionner ce clip seul. Chaque découpe conserve ses propres réglages de hauteur et de rythme. Les groupes sont repliés à l’ouverture du projet.
 Pour afficher une liste sans groupes, désactivez **Group audio slices in Clip Picker** dans **Paramètres > Visibilité > Playlist**. Vous pouvez aussi y afficher ou masquer les boutons de préécoute.
 
-### Importer, tailler et fade audio
+### Import, trim and fade audio
 <!-- article-id: Import, trim and fade audio -->
 Keywords: sample drag wav mp3 audio clip fades crop stretch
 Guide: stretch
-Faites glisser un fichier audio depuis le navigateur ou votre gestionnaire de fichiers dans la Playlist. Sélectionnez plusieurs fichiers audio dans le navigateur et faites-les glisser ensemble pour les importer en une seule opération. Désactivez le lot de la Playlist et restituez-le. Les fichiers originaux restent là où ils étaient. Pour placer les fichiers fin à fin de la tête de lecture, utilisez **Place in Playlist sequence** depuis le menu Navigateur. Utilisez les bords de clip pour couper, les poignées de fade pour faciliter l'entrée ou la sortie, et le menu de clip pour les commandes source.
-Utilisez le mode Stretch pour glisser un bord devrait changer le timing du clip. Éteignez-le pour revenir à la taille. Utilisez les paramètres du canal audio pour la méthode de tangage ou d'étirement.
-Related: Trim Playlist clips on absolute grid lines | Place Browser samples in sequence | Automatically fit dropped samples to project tempo
+Drag an audio file from the Browser or your file manager into the Playlist. Select several audio files in the Browser and drag them together to import them in one operation. Undo removes the batch from the Playlist and Redo restores it. The original files stay where they were. To place the files end to end from the playhead, use **Place in Playlist sequence** from the Browser menu. Use clip edges to trim, fade handles to ease in or out, and the clip menu for source commands.
 
-**Fondu d’un clip MIDI.** Survolez un clip de motif dans la Playlist. Faites glisser les triangles des coins supérieurs pour régler le fondu d’entrée ou de sortie, puis ajustez la poignée de la courbe. Faites glisser la poignée de gain en bas pour régler le niveau du clip entier. La valeur en dB s’affiche sous le clip pendant le réglage. Pour l’afficher aussi sur les clips audio, activez **Audio clip gain readout** dans **Settings > Visibility > Playlist**. Chaque placement conserve ses propres fondus et son gain. Ces réglages s’appliquent en lecture Song et à l’export audio. Si plusieurs clips se chevauchent sur un même plug-in qui mélange ses voix en une seule sortie, le fondu agit sur les nouvelles notes en adaptant leur vélocité MIDI. Vous pouvez masquer ces commandes dans **Settings > Visibility > Playlist > MIDI clip fades and gain**.
+**Fade a MIDI clip.** Hover over a pattern clip in the Playlist. Drag the triangles at the top corners to set the fade-in or fade-out, and drag the curve handle to change its shape. Drag the bottom gain handle to set the whole clip's level. The dB readout below the clip updates during the drag. To show the same readout for audio, enable **Audio clip gain readout** under **Settings > Visibility > Playlist**. Each placement saves its own fades and gain. These settings apply to Song playback and audio export. When overlapping clips share a plug-in that mixes its voices into one output, the clip fade changes the level of new note attacks by scaling their MIDI velocities. Use **Settings > Visibility > Playlist > MIDI clip fades and gain** to hide these controls.
+Use Stretch mode when dragging an edge should change the clip's timing. Turn it off to return to trimming. Use the audio channel's settings for pitch or stretching method.
+
+Right-click a Playlist audio clip and choose **Linked clip pitch > Set pitch offset** to transpose that placement. Enter a value from −24 to +24 semitones. The offset is added to the shared source pitch and the clip displays its offset in the title. **Reset pitch offset** restores the shared pitch. Playback follows the source's stretch mode. Hide the controls under **Settings > Visibility > Playlist > Linked clip pitch**. The project keeps the offsets when the controls are hidden.
+Related: Trim Playlist clips on absolute grid lines | Place Browser samples in sequence | Automatically fit dropped samples to project tempo
 
 ### Régler le swing et les divisions de la grille
 <!-- article-id: Set grid swing and custom divisions -->
@@ -994,19 +988,21 @@ Ajouter un marqueur régulier en utilisant **Playlist Options > Time markers**. 
 
 Les marqueurs linéaires portent une **[Time]** Etiquette. Utilisation **Set cue time in seconds** pour entrer dans une position exacte ou faire glisser le marqueur pour le déplacer. Les marqueurs d'action de transport et de signature temporelle utilisent des positions musicales.
 
-### Lecteur vidéo ML
+### ML Video Player
 <!-- article-id: ML Video Player -->
 Keywords: ML Video Player video plugin mixer metering reference movie picture scrub step frame reposition sync blank preview
 
-Ouvrir une fente d'effet Mixer et choisir **Mesure et référence > ML Video Player**. Choisir **Open video** pour ajouter un film local à la Playlist Video lane à la position actuelle de la chanson. Le lecteur suit l'arrangement actif, y compris les mouvements de clips, les garnitures, les boucles et les changements de tempo. Faites glisser le curseur de position pour frotter, ou utilisez les flèches pour passer à l'étape un cadre source. Faites glisser le coin inférieur droit pour redimensionner l'éditeur. Les lacunes montrent un moniteur vide. **Sound** allume ou désactive la bande sonore source du clip actif. Vous pouvez également cliquer droit sur le clip vidéo et choisir **Play video soundtrack**. Le son commence. Pendant la lecture et l'exportation, le son activé suit les garnitures du clip et passe par le premier insert Mixer avec un lecteur vidéo ML actif. Sans insert actif, il va à Maître. Enregistrer le projet pour garder le clip et la fente du joueur. Gardez le film source disponible ou reconnectez-le à partir de la Playlist.
+Open a Mixer effect slot and choose **Metering and Reference > ML Video Player**. Choose **Open video** to add a local movie to the Playlist Video lane at the current song position. The player follows the active arrangement, including clip moves, trims, loops and tempo changes. Drag the position slider to scrub, or use the arrows to step one source frame. Drag the lower-right corner to resize the editor. Gaps show an empty monitor. **Sound** switches the active clip's source soundtrack on or off. You can also right-click the Video clip and choose **Play video soundtrack**. Sound starts off. During playback and export, enabled sound follows the clip's trims and passes through the first Mixer insert with an active ML Video Player. Without an active insert it goes to Master. Save the project to keep the clip and player slot. Keep the source movie available or relink it from the Playlist.
 
-Saisissez une partie d'un nom de fichier dans **Open video** de restreindre la liste des fichiers. Appuyez sur Entrée pour ouvrir un seul fichier correspondant ou choisissez parmi les autres. Vous pouvez également entrer un chemin complet. Le contrôle de filtrage est en **Paramètres > Visibilité > Input customization**.
+For offline setup, transfer an FFmpeg build for the computer's operating system and CPU. Put `ffmpeg.exe` (Windows) or `ffmpeg` (macOS and Linux) on the system PATH, or next to the AQUILA executable if that installation permits it. Restart AQUILA and choose **Open video** again.
 
-Les commandes suivent la palette ML Studio active. Dans ML Studio 3036, le panneau et la bordure de moniteur suivent les couleurs du thème, le fond et les réglages lumineux. Le film garde ses couleurs originales.
+Type part of a filename in **Open video** to narrow the file list. Press Enter to open a single matching file or choose from the remaining matches. You can also enter a full path. The filtering control is in **Settings > Visibility > Input customization**.
 
-Faites glisser **Level** à côté **Sound**, ou cliquez sur la valeur pour la taper, pour définir le niveau de bande son du clip actif de −60 à +12 dB. Le niveau est appliqué lorsque vous relâchez le glisser ou validez la valeur. Avec **Sound** activé, cue le clip, jouer le passage le plus fort et inférieur **Level** tout en écoutant contre le score. Défaire et refaire le pas à travers les changements de niveau engagés. Il enregistre avec le clip et s'applique à la fois à la lecture et à l'exportation audio. **Sound** Toujours muette le clip indépendamment. Utilisation **Paramètres > Visibilité > Toolbar extras > Video clip level control** pour cacher le contrôle de l'éditeur.
+The controls follow the active AQUILA palette. In ML Studio 3036, the panel and monitor border follow the theme’s colors, background and glow settings. The movie keeps its original colors.
 
-Montage d'image et de cadre sont adaptés à partir de Jon Waterschoot.
+Drag **Level** beside **Sound**, or click the value to type it, to set the active clip's soundtrack level from −60 to +12 dB. The level is applied when you release the drag or commit the value. With **Sound** enabled, cue the clip, play the loudest passage and lower **Level** while listening against the score. Undo and Redo step through committed level changes. It saves with the clip and applies to both playback and audio export. **Sound** still mutes the clip independently. Use **Settings > Visibility > Toolbar extras > Video clip level control** to hide the editor control.
+
+Picture fitting and frame stepping are adapted from Jon Waterschoot’s MIT-licensed DAWvid.
 
 ### Importer et modifier la vidéo de référence pour marquer
 <!-- article-id: Import and edit reference video for scoring -->
@@ -1341,6 +1337,12 @@ Keywords: de esser sibilance harsh vocals Airwindows amount removed signal
 Ajouter **ML De-Esser** à une fente d'effet Mixer. Commencez par **Amount** à 50% et ajuster tout en jouant le passage vocal le plus lumineux. **Mix** mélange le signal traité avec le signal sec; **Output** ajuste le niveau final. Les **Reduction (RMS)** La lecture montre la réduction d'énergie mesurée avant Mix et Output.
 Choisir **Removed** pour entendre ce que le processeur supprime, puis revenir à **Normale** pour entendre le résultat dans le mélange. Supprimé est un mode de surveillance et est enregistré avec le projet, donc revenir à Normal avant l'exportation. Cet insert dédié réutilise le moteur de désessage existant de ML Studio et n'ajoute aucune latence; il ne change pas le désesseur déjà disponible dans les bandes de mixeurs.
 
+### Duck a frequency band with Spectral Duck
+<!-- article-id: Duck a frequency band with Spectral Duck -->
+Keywords: dynamic EQ sidechain kick bass masking threshold attack release
+Add **Spectral Duck** to the destination Mixer track, then choose the trigger track in the effect slot's **Sidechain input** menu. For example, put it on the bass and route the kick as the trigger.
+Set **Frequency** and **Width** to the shared band. Stronger trigger energy in that band deepens the cut up to **Maximum Cut**. Set **Threshold** for how much trigger level is needed, **Attack** for how quickly the cut develops and **Release** for how long it fades. Open the effect to edit its parameters in the project browser. It adds no latency.
+
 ### Vérifier les niveaux et la sonorité avec le ML Meter
 <!-- article-id: Check levels and loudness with ML Meter -->
 Keywords: LUFS RMS true peak dBTP peak hold loudness correlation meter
@@ -1605,6 +1607,13 @@ Le choix manuel s’applique à cette source dans tous les modes. Plusieurs sour
 **Paramètres > Visibilité > Playlist > Mix Prep** contrôle les deux points d’accès. Masquez **Mix Prep routing options** pour retrouver la commande simple **Route unrouted**.
 Related: Balance tracks with Mix Assistant | Create sends, buses and sidechains
 
+### Compare two inserts with Mix Lens
+<!-- article-id: Compare two inserts with Mix Lens -->
+Keywords: sidechain kick bass masking overlap frequency analysis matched loudness MCP
+Select a time range in the Playlist, then open **Mixer Options > Mix Lens**. Choose the sidechain trigger and destination, such as kick and bass, and click **Analyze**. Mix Lens measures post-fader energy that occurs at the same time in both inserts, across bands from 35 to 250 Hz.
+
+Use **Trigger band** and **Target band** to hear the selected band on either insert. **Master A** and **Master B** play the original and proposed mixes at matched loudness. **Apply Spectral Duck** adds the effect and any new sidechain routing in one Undo step. The Playlist selection must be within the song's first 15 minutes and can be up to 30 seconds long. An approved MCP client can also analyze a passage and open the proposal for review in AQUILA.
+
 ### Balancer les pistes avec Mix Assistant
 <!-- article-id: Balance tracks with Mix Assistant -->
 Keywords: automatic mix level balancing faders gain focus selected tracks offline auto mix loudness comparison stock plugins bass drum bus vocal bus instrument bus mix bus genre pop rock rap jazz country acoustic
@@ -1856,14 +1865,6 @@ Utilisez le projet actuel pour localiser les patrons, les générateurs, les eff
 Dans le menu d'emballage d'un plugin hébergé, choisissez Parcourir les paramètres pour voir les paramètres exposés par l'hôte dans le navigateur. Utilisez le menu contextuel pour créer une automation ou lier un contrôleur. Lorsqu’un plug-in ne possède pas d’éditeur, ses réglages s’ouvrent dans le navigateur. Faites glisser la valeur verticalement pour l’ajuster, cliquez avec Alt pour rétablir sa valeur par défaut ou cliquez simplement pour la saisir. Un clic droit ouvre les actions du paramètre. Le réglage **Paramètres > Visibilité > Browser > Drag and reset generic plug-in values** contrôle le glissement et le raccourci Alt-clic. Si un contrôle est manquant, vérifiez si le plugin le publie à l'hôte.
 Related: Load and save presets | Create an automation clip | Edit curves and manage targets
 
-### Utiliser les échantillons communautaires et le conseil de vote
-<!-- article-id: Use Community Samples and the voting board -->
-Keywords: community samples audition upload account votes feature request voting closed genre sound type license
-Ouvrez des échantillons communautaires dans le navigateur, choisissez un type ou un genre de son et auditionnez un résultat avant de le glisser dans la Playlist. La navigation et les téléchargements communautaires nécessitent une connexion. Utilisez votre compte communautaire pour voter ou télécharger.
-Pour un téléchargement, fournissez le type sonore, le genre et le crédit créateur, et examinez la licence libre de redevances avant de l'accepter. Gardez la permission de partager le son de la source. Sur le tableau de suggestions, Vote fermé signifie que l'article est visible et ses boutons de vote sont désactivés.
-Utilisez la page de rétroaction pour les rapports de bogue. Si vous déclarez un problème reproductible, incluez la construction exacte et les étapes qui l'indiquent.
-Related: Report a problem and check for updates | Browse samples, favorites and the Starter Pack
-
 ### Hôte VST3, VST2, CLAP et plugins intégrés
 <!-- article-id: Host VST3, VST2, CLAP and built-in plugins -->
 Keywords: plugin format VST3 VST2 CLAP scan paths architecture instrument effect wrapper editor D detach keyboard focus
@@ -2111,13 +2112,6 @@ Dans Tesla, sélectionnez l'audio pour changer, ou effacez la sélection pour tr
 Appliquer les rendus en arrière-plan et afficher Traitement. Annuler ou Escape conserve l'audio original. Attendez qu'un rendu annulé finisse avant d'en ouvrir un autre. Lors du succès, la plage de traitement est sélectionnée ; Undo restaure l'audio précédent et les marqueurs en une seule étape. Les fichiers source sur le disque ne sont jamais écrasés. Enregistrer sous ou envoyer l'audio édité à la Playlist une fois prêt. Les marqueurs, les régions et les boucles suivent le changement de temps; les changements d'échantillons entiers permettent également d'ajuster le tempo de l'échantillon stocké. L'outil supporte les échantillons et les résultats jusqu'à 20 minutes. Arrêtez l'enregistrement avant le traitement.
 
 Cacher sa touche barre d'outils et l'entrée de menu Outils dans Paramètres > Visibilité > Barre d'outils supplémentaires > Tesla temps stretch et changement de pas. Les modifications audio et appliquées existantes sont conservées.
-
-### ML Saturator
-<!-- article-id: ML Saturator -->
-Keywords: ML Saturator distorsion saturation drive bandes sortie mix modulation
-Dans un emplacement d’effet vide du Mixer, choisissez **Distortion > ML Saturator** en mode Categories. Sélectionnez une bande dans le graphique, choisissez un **Style** et augmentez progressivement **Drive**. Réglez **Mix** pour doser le signal traité et le signal d’origine. Ajustez **Output** pour comparer les deux à volume égal en désactivant puis en réactivant l’effet.
-Pour moduler le son dans l’effet, ouvrez **Modulation** dans l’éditeur de ML Saturator. Pour moduler un paramètre depuis ML Studio, cliquez sur l’engrenage de la fenêtre hôte, puis sur **MOD** à côté de **Sidechain In**.
-Related: Modulate instrument and effect parameters | Insert effects, wet/dry mix and plugin bypass
 
 ### Ruban ML
 <!-- article-id: ML Tape -->
@@ -2415,6 +2409,48 @@ Enregistrez un nouvel échantillon ou faites glisser une plage éditée dans le 
 ![ML Tesla | Éditeur et barre d'outils de traitement Waveform](../crates/os-app/assets/plugin-picker/tesla_empty.png)
 Related: Clean up audio in Tesla | ML Tesla time stretch and pitch shift
 
+### Lemon Filter
+<!-- article-id: Lemon Filter -->
+Keywords: filter low pass high pass band cutoff resonance sweep
+Lemon Filter is a single filter for a Mixer slot. Choose the filter type, then set the cutoff and resonance while the track plays.
+Automate the cutoff for sweeps. Lower the resonance or the slot amount if the peak around the cutoff becomes too loud.
+
+### Lemon Flanger
+<!-- article-id: Lemon Flanger -->
+Keywords: flanger comb delay sweep feedback rate depth jet
+Lemon Flanger mixes the sound with a short delayed copy whose delay time moves. Set the delay and depth first, then the rate of the movement.
+More feedback makes the sweep sharper and more metallic. Check the result in mono when the effect is used on a wide stereo part.
+
+### Lemon Phaser
+<!-- article-id: Lemon Phaser -->
+Keywords: phaser all pass stages sweep feedback rate depth
+Lemon Phaser moves notches through the sound. Set the sweep range and rate, then choose how many stages shape the notches.
+Feedback deepens the notches. Use a slow rate on pads and guitars, and blend with the dry signal for a subtle movement.
+
+### Lemon Vocoder
+<!-- article-id: Lemon Vocoder -->
+Keywords: vocoder Vocodex modulator carrier sidechain bands robot voice
+Lemon Vocoder shapes a carrier sound with the level of a modulator, band by band. By default the modulator is the track's own audio and the carrier arrives on the sidechain input: route a synth to the vocoder's Mixer track as a sidechain.
+Choose the inputs in the plugin if your routing is the other way round, then adjust the bands and the envelope response until words stay clear. Projects saved with Vocodex open with this plugin.
+
+### Lemon Peak Controller
+<!-- article-id: Lemon Peak Controller -->
+Keywords: peak controller follower LFO sidechain ducking link internal controller
+Lemon Peak Controller follows the level of the sound passing through it and runs an LFO. It offers three controller outputs: Peak + LFO, Peak, and LFO. The sound passes through, or is muted.
+Right-click a knob elsewhere, choose Link to controller and pick one of the outputs as the internal controller. Use it to duck a bass from a kick or to move a filter with the level of a drum loop.
+
+### Lemon Formula Controller
+<!-- article-id: Lemon Formula Controller -->
+Keywords: formula controller expression math a b c song position tempo link
+Lemon Formula Controller works out a formula of its knobs a, b and c, the song position, the tempo and the clock, once per tick, and offers the result as a controller. The sound passes through.
+Link a knob to its output with Link to controller. A formula that does not compile puts out nothing, so check the formula first when a linked knob stops moving.
+
+### Lemon Drop
+<!-- article-id: Lemon Drop -->
+Keywords: visualizer spectrum scope meter display audio
+Lemon Drop is an audio visualizer for a Mixer slot. It shows the sound passing through it and does not change it.
+Put it on the Master or on a bus to watch the mix while you work, and close its window when you need the processor time for other plugins.
+
 ### Espace ML
 <!-- article-id: ML Space -->
 Keywords: convolution reverb impulse response WAV load import wet dry
@@ -2427,15 +2463,29 @@ L'annulation de la sélection de fichiers laisse l'impulsion inchangée. Les fic
 
 ### ML Vocoder
 <!-- article-id: ML Vocoder -->
-Keywords: vocoder voice carrier sidechain bands formant sibilance
+Keywords: vocoder voice carrier sidechain bands formant sibilance chords MIDI freeze spectral
 
-Mettre **ML Vocoder** sur la piste voix ou autre modulateur. Par défaut **Internal** le transporteur fournit une scie à bande limitée: choisissez sa **Note** et jouer la voix. C'est un porte-notes. Utilisez un synthé externe pour les accords ou une mélodie en mouvement.
+Insert **ML Vocoder** on a vocal Mixer track and start playback. The voice shapes a second sound called the carrier. Start with **Fixed** to hear the result immediately. For a layered harmony, click the right preset arrow once to load **Midnight Choir**.
 
-Pour un transporteur externe, sélectionnez **Sidechain**, créez une route de la chaîne latérale de la piste Mixer du synth à la piste vocale, puis choisissez le synth dans la fente d'effet **Sidechain input** menu. La voix entre dans l'entrée normale et le synthé entre dans la chaîne latérale. Désactiver la route audible ordinaire du synthé si vous voulez seulement le résultat vocodé. La ligne d'état indique le manque de voix ou de transporteur. Synthétiseur polyphonique fonctionne; le vocoder lui-même ne reçoit pas de notes MIDI. La voix est résumée en mono pour l'analyse; les canaux gauche et droit du transporteur sont traités indépendamment.
+**Play chords**
 
-Choisir 8 ou 16 **Bands**. Augmentation **Response** ralentit les enveloppes; **Resonance** aiguise les bandes; **Formant** change la gamme de filtres-banque. **Sibilance** restaure les consonnes à haute fréquence et peut passer une certaine voix sans porteuse; la mettre à zéro pour le son de porteuse seulement. **Mix** mélange la voix originale et **Output** arrange le résultat. Le transport réinitialise les enveloppes.
+1. Click **Chord** above the keyboard and choose **In-key triad** or **In-key 7th**. Set **Key** and **Scale**. For example, in C major, playing C gives you C–E–G and playing D gives you D–F–A. The other shapes use a fixed chord quality on a scale root. Notes between scale degrees use the lower degree.
+2. Click the keyboard during vocal playback to try a root. Drag **Note** up or down for a sustained Fixed root. **Invert** moves the bottom notes up and **Glide** smooths pitch changes. Choose **Off** under Chord to play your own voicings.
+3. For a Piano Roll part, select **MIDI**, add **ML MIDI Out** to the Channel Rack and match its output port to **MIDI In** in the effect's host settings. Enter notes in ML MIDI Out's Piano Roll. MIDI mode needs a note and a vocal. Sustain works with CC64. CC1 adds drive, chorus, delay and reverb.
 
-Les deux effets utilisent des gestes de stock-rédacteur normaux, des paramètres sauvegardés et l'automatisation. Leurs contrôles et lectures supplémentaires suivent **Paramètres > Visibilité > Stock plugins > Advanced DSP controls**. Les contrôles de cache conservent le traitement et l'enregistrement des données du projet.
+**Follow** tracks a single sung melody. For an external synth, choose **Sidechain**, create a sidechain route from the synth's Mixer track to the vocal track and select it under **Sidechain input** on the effect slot. Disable the synth's ordinary audible route to hear just the vocoded result. Play chords in the external synth when using Sidechain.
+
+**Shape the sound**
+
+- **Studio** uses 32 or 64 bands. Adjust **Attack** and **Release** to shape syllables, **Formant** for vocal character and **Clarity** for consonants. **Spectral** uses overlapping FFT frames and adds 512 samples of latency. Its band selector controls spectral detail.
+- In either mode, drag across the graph to draw the orange gain curve. Right-drag to hear individual regions. Double-click to reset a region. The gear opens band shifting, resonance, glide, wheel depth and a reset for the entire curve. The 64-band setting groups adjacent pairs for editing.
+- **Classic** keeps the original 8 or 16 bands and controls. Higher **Response** slows the envelopes. **Resonance** sharpens the bands and **Shift** changes their range. **Sibilance** can pass some voice even without a carrier.
+- Turn on **Freeze** during a vowel, then play different notes to sustain its shape. Turn Freeze off to follow the voice again. Playback reset clears the captured sound. The project saves the switch and settings. Capture a fresh vowel after resetting.
+- Click an effect to toggle it or right-click to adjust the four amounts. Use **A/B** to compare edits in the open editor. Click the disk to add a numbered user preset. Open the preset name to recall one and use the star to mark a favorite.
+
+The chord strip and detailed controls follow **Settings > Visibility > Stock plugins > Advanced DSP controls**. Hiding them retains the sound and saved settings.
+
+Related: Send Piano Roll notes and controllers with ML MIDI Out
 
 ### Référence ML
 <!-- article-id: ML Reference -->
@@ -2798,6 +2848,35 @@ Créez l'automatisation à partir de l'effet sur un insert acheminé vers une pi
 La coupe ou le raccourcissement d'un clip d'automatisation préserve les limites éditées. Le choix de son automatisme sauvegardé à partir du menu piste peut le restaurer plus tard. Vérifiez le lien cible et l'arrangement actif si un contrôle se déplace de manière inattendue. Utilisez un clip d'automatisation séparé lorsque plusieurs cibles ont besoin de courbes indépendantes.
 Related: Edit curves and manage targets | Attach the Mixer to the Playlist
 
+### Connect keyboards, instruments and MIDI effects
+<!-- article-id: Connect keyboards, instruments and MIDI effects -->
+Keywords: MIDI routing map matrix split layer transpose velocity channels live controller lock follow selection
+Open **Options > MIDI > MIDI routing**. The Channel Rack and Mixer slot menus also offer **MIDI from** or **MIDI to**. In a compatible plug-in window, use **MIDI From** to select a source or **MIDI To** to select a destination. These menus stay visible when the toolbar is folded. Instruments that only receive MIDI show **MIDI From**. Expand the toolbar to edit the numbered ports. Choose a name for a direct connection. AQUILA routes these sends without occupying a numbered port. Existing numbered ports and VST3 note sends still work.
+
+Drag the **MIDI routing** title bar to move the window inside AQUILA. Drag any edge or corner to resize it. Press Escape during a drag to cancel. AQUILA remembers the window position and size in your profile.
+
+In **Graph**, drag the socket on the right of a source to a destination. Drag a node to move it, drag empty space to pan, and use the mouse wheel to zoom. Type a name in the search box and press Enter to center a node. **Arrange** puts connected instruments in signal order and resets the view. Closing the editor remembers layouts for up to eight recent projects in your profile. Moving nodes does not edit the project.
+
+In **Map**, drag a source on the left onto a destination on the right, or select both and choose **Connect**. Use **Arrange** to bring the selected endpoints into view. Search by name and scroll each side separately. Use **+ Instrument** to open the instrument picker. **+ Hardware** opens a new ML Hardware Synth where you choose an output, channel and optional audio return.
+
+An unassigned keyboard follows the selected rack instrument. Select a device and destination and choose **Lock** to replace that device’s routes with one fixed assignment. Use **Connect** to add another layer. **Follow selection** removes the device’s assignments. Bypassing the last route keeps the device assigned and silent. Control surfaces and linked knobs keep their mappings. Connecting a live keyboard to a Mixer effect creates a recordable ML MIDI Out channel automatically.
+
+Double-click a blue connection or open **Connections** to edit it. Right-click a line for actions. In **Matrix**, click a cell to connect or edit it. Shift plus scroll moves through destinations. Open **Connections** to reach parallel sends individually. Amber lines show existing numbered ports or note sends. These retain their original menus.
+
+Use the plus and minus buttons or scroll over a value. Shift plus scroll makes larger adjustments. Choose an input channel or All, a key range, velocity limits, transpose and velocity scale. Plug-in sends can remap the output channel. The message switches separately allow notes, sustain pedal, pitch bend, pressure, modulation, other CCs and program changes. Choose **Save** or press Enter. Escape cancels an edit. Use **Duplicate** to create a different split or transposition. To split at middle C, set one connection’s highest key to MIDI 59 and the other’s lowest to 60.
+
+### Create MIDI parts and recall routing presets
+<!-- article-id: Create MIDI parts and recall routing presets -->
+Keywords: MIDI routing Kontakt multitimbral presets hardware missing device MIDI troubleshooting
+Right-click a receiving instrument and choose **Create MIDI channels**. Set the number of parts and first MIDI channel. Optionally add matching Playlist tracks. **Create MIDI channels** adds ML MIDI Out channels in one undoable edit. Assign the corresponding channels to sounds inside the receiving instrument. Use each part’s **Edit MIDI** menu for its notes and controllers.
+
+In **MIDI routing > Presets**, enter a name and choose **Save preset**. A preset stores the direct routes, filters, device assignments, hardware MIDI outputs, part channels, VST3 note sends and numbered port settings in your profile. It uses existing instruments and Mixer slots. Give instruments unique names and keep the same effect positions. Loading a preset replaces these routing settings after a second click. Undo restores the previous project routes. A project also saves its connections independently.
+
+Open **Check MIDI** and play a note. Green pulses show activity on named connections, numbered ports and note sends. Follow the source and destination names to see the last note or controller and its channel before and after the filter. If a message was blocked, you can enable a bypassed route, allow a message type, accept all channels, extend a split or reset an out-of-range transpose. Leave intentional filters in place. Each fix supports Undo. Play again after a change. Choose a missing input and then a connected replacement in Map. A disabled device can be enabled here. Check that the input is allowed to play instruments and that a receiving plug-in accepts MIDI on the chosen channel. Activity shows messages reaching the host. A plug-in can still ignore them. ML MIDI Out makes no sound by itself. To avoid feedback, remove any return path before making a new connection.
+
+**Settings > Visibility > Plugin windows > MIDI routing** hides the editor and named routing menus while preserving connections and playback. Hide only the extra row using **MIDI From and To on plug-ins**.
+Related: Send Piano Roll notes and controllers with ML MIDI Out | Use MIDI output, sync and the MIDI Monitor
+
 ### Envoyer les notes et contrôleurs avec ML MIDI Out
 <!-- article-id: Send Piano Roll notes and controllers with ML MIDI Out -->
 Keywords: ML MIDI Out MIDI port canal contrôleur CC
@@ -2847,14 +2926,14 @@ Keywords: hover menu mouseover flyout mouse pointer submenu opens automatically 
 Dans un menu contextuel, Réglages déroulants ou vue ML Studio détachée, ouvrez le menu de la manière habituelle d'abord. Hover ouvre ensuite ses sous-menus supportés. Les interfaces de plugin tiers ont leurs propres contrôles. Si le vol stationnaire cesse de fonctionner, cochez la case d'entrée ainsi que l'interrupteur Visibilité. Cacher la case conserve sa valeur actuelle.
 Related: How menus work | Show or hide interface features
 
-### Déplacer la fenêtre Paramètres
+### Move the Settings window
 <!-- article-id: Move the Settings window -->
 Keywords: settings options menu move drag position title header floating
-Faites glisser la fenêtre Paramètres par sa barre de titre pour la déplacer dans l'espace de travail. Fichier, Options et autres menus déroulants restent ancrés à leurs boutons de menu.
-Chaque page Paramètres se souvient de ses sections élargies et effondrées pendant la session. Cliquer sur l'onglet sélectionné garde votre position de défilement.
+Drag the Settings window by its title bar to move it within the workspace. File, Options and other dropdown menus stay anchored to their menu buttons.
+Each Settings page remembers its expanded and collapsed sections during the session. Clicking the selected tab keeps your scroll position.
 
-Le Guide de l'utilisateur a sa propre commande Detach. Utilisez-le pour placer le guide sur un autre moniteur.
-Related: Put ML Studio windows on several monitors
+The User Guide has its own Detach command. Use it to place the guide on another monitor.
+Related: Put AQUILA windows on several monitors
 
 ### Regrouper des commandes sous un titre
 <!-- article-id: Group commands under a heading -->
@@ -2871,14 +2950,17 @@ Les mises en page du menu sont enregistrées dans votre profil. Restaurer les va
 
 Choisissez **Effects menu (Simple)** dans **Paramètres > Menus** pour organiser la liste des effets. Saisissez un nom, choisissez **Add heading**, puis glissez les effets sous cet en-tête. Les effets restent directement accessibles sous leur en-tête dans la vue **Simple** du menu. **Paramètres > Visibilité > Personnalisation des menus > Custom category headings** permet d’afficher les en-têtes.
 
-### Déplacer les commandes de la barre d'outils
+### Move toolbar controls
 <!-- article-id: Move toolbar controls -->
-Keywords: toolbar layout CPU memory audio load AI assistant update drag arrange
-Ouvrir la vue > Barres d'outils > Modifier, puis faire glisser les panneaux entre les positions ou les lignes. Charge audio/CPU/mémoire, assistant AI et Mise à jour utilisent la même disposition sauvegardée que les raccourcis de transport et de fenêtre. Faites glisser un panneau dans la palette pour le supprimer, ou faites-le revenir de la palette. La visibilité de l'espace de travail peut également masquer ces commandes. Le don reste fixe jusqu'à l'activation du supporteur.
+Keywords: toolbar layout CPU memory audio load AI assistant update report bug drag arrange
+Open View > Toolbars > Edit, then drag panels between positions or rows. Audio load/CPU/memory, AI assistant, Update and Report a bug use the same saved layout as the transport and window shortcuts. Drag a panel into the palette to remove it, or drag it back from the palette. Workspace Visibility can also hide these controls. **Donate** has a fixed place.
+Report a bug opens a new issue on AQUILA's GitHub page in your browser with your build, operating system and audio settings filled in. Add the steps to reproduce the issue and the expected and actual results.
 
-Dans **View > Toolbars > Edit**, faites glisser **Separator (small)** ou **Separator (large)** dans une rangée. Le trait est identique dans les deux tailles. La grande taille laisse plus d’espace de chaque côté. Faites glisser un séparateur vers la palette pour le retirer. Pour masquer les séparateurs sans effacer leur position, ouvrez **Paramètres > Visibilité > Toolbar panels > Toolbar separators**.
+Drag **Pickers and tools** from the palette to add the Project Picker, Plugin Picker, Tempo Tapper and Touch Controller shortcuts. Drag the panel again to move it. **Settings > Visibility > Toolbar window shortcuts** lets you hide individual buttons. A panel hidden through Visibility keeps its place. Dragging a panel off the toolbar unchecks its Visibility controls. Turn one back on to restore the panel, or drag the tile onto the toolbar to choose another position.
 
-Dans **Affichage > Barres d’outils**, choisissez **Masquer automatiquement la barre d’outils**. Amenez le pointeur au bord supérieur de la fenêtre ML Studio pour afficher la barre. L’espace de travail s’ajuste sous la barre et occupe la place libérée quand vous éloignez le pointeur. Désactivez l’option pour garder la barre affichée. **Ctrl+F11** masque la barre même au bord supérieur. Appuyez à nouveau sur **Ctrl+F11** pour revenir au mode enregistré. Vous pouvez afficher ou masquer l’option dans **Paramètres > Visibilité > Toolbar panels**.
+In **View > Toolbars > Edit**, drag **Separator (small)** or **Separator (large)** into either row. The line looks the same in both sizes. Large leaves more space on each side. Drag a separator back to the palette to remove it. Use **Settings > Visibility > Toolbar panels > Toolbar separators** to hide the lines without clearing their positions.
+
+Choose **View > Toolbars > Auto-hide toolbar** to reveal the toolbar by moving the pointer to the top edge of the AQUILA window. The workspace fits below the toolbar and expands into the freed space when you move away. Choose the option again to keep the toolbar visible. **Hide** or **Ctrl+F11** keeps it hidden even at the top edge. Press **Ctrl+F11** again to return to your saved toolbar mode. **Settings > Visibility > Toolbar panels > Auto-hide toolbar** controls whether the option is available.
 
 ### Afficher une fenêtre ou restaurer votre espace de travail
 <!-- article-id: Show a window or restore your workspace -->
@@ -2891,22 +2973,17 @@ Les fenêtres d'espace de travail et les éditeurs de bandes de canaux embarqué
 La disposition des fenêtres comprend Playlist, Mixer, Piano Roll et Channel Rack positions et tailles, état ouvert/fermé et ordre d'empilage, largeur du navigateur et visibilité, cadres d'éditeur détachés, vue du mixeur, fixation du mixeur à Playlist, et les positions de l'écran de performance, tapper tempo et contrôleur tactile. Ils ne stockent pas les éditeurs de plugins spécifiques à un projet ou ne remplacent pas les notes, clips, routage ou effets. Les cadres offscreen sont limités par les règles de récupération de fenêtres existantes. Utilisation **Affichage > Organiser les fenêtres > Reset to stock layout** pour restaurer la disposition de l'usine. **Undo last layout change** retourne à l'espace de travail précédent. Supprimer la mise en page sauvegardée demande avant de supprimer son fichier. Escape annule une boîte de dialogue d'enregistrement/de chargement.
 Pour assigner une touche, choisissez Assigner la touche de mise en page dans ce menu, puis la touche de mise en page enregistrée. Paramètres > Les commandes s'ouvrent avec l'action de mise en page sélectionnée par son filtre de recherche. Saisissez la combinaison de clés, examinez l'affectation actuelle et cliquez sur Assigner. Utilisez Global scope pour passer de n'importe quel éditeur. Les liaisons sauvegardées vous permettent de modifier ou de supprimer le raccourci plus tard; Restaurer par défaut supprime cette overforward. Chaque profil conserve ses propres mises en page et raccourcis. Paramètres > Visibilité > L'espace de travail peut masquer le menu de mise en page pendant que les touches chaudes enregistrées continuent à fonctionner.
 
-### Changer le thème, les icônes et les curseurs
+### Change theme, icons and cursors
 <!-- article-id: Change theme, icons and cursors -->
 Keywords: theme vintage fl 2005 theme editor cursor pack toolbar colors
 Guide: theme
-Ouvrir **Paramètres > Appearance**. Aperçu montre les prévisualisations de thème et les couleurs communes. Choisir **Mixeur**, **Playlist**, **Éditeur de notes**, **Rack de canaux**, **Toolbar** ou **Interface** pour modifier cette partie de l'espace de travail. Élargir ses sections détaillées pour des contrôles supplémentaires. **Theme files** contient la bibliothèque, les peaux de base, l'importation et l'exportation.
-Utilisation **Search appearance settings** avec des mots comme `mixer divider`, `playlist grid` ou `record light`. Les résultats de la recherche comprennent les contrôles d'autres secteurs. L'en-tête affiche l'apparence sélectionnée. Certaines couleurs et styles s'appliquent aux thèmes standard, et la page offre **Use standard theme** quand une apparence en vedette fournit ces couleurs à la place.
-Faites un clic droit sur un séparateur Mixer et choisissez **Customize separator appearance**. Choisissez **Customize toolbar appearance** dans le menu contextuel pour ouvrir l’onglet complet de la barre d’outils. **Customize grid appearance** est inférieur à **Playlist options > Affichage** et le **Alt+right-click** dans l'espace de Playlist vide. Les gestes d'édition en clic droit s'appliquent toujours aux clips. **Paramètres > Visibilité > Theme customization > Appearance context shortcuts** montre ou cache ces raccourcis.
-Prévisualiser change en direct. **Appliquer le thème** conserve vos modifications et **Annuler les modifications** restaure votre apparence de départ. Utilisation **Annuler**, **Rétablir** ou **Reset** à côté d'un changement de contrôle. **Save as new theme** fait une copie nommée. Utilisation **Theme files > Export theme** partager un fichier portable.
+Open **Settings > Appearance**. Overview shows theme previews and common colors. Choose **Mixer**, **Playlist**, **Piano Roll**, **Channel Rack**, **Toolbar**, or **Interface** to edit that part of the workspace. Expand its detailed sections for additional controls. **Theme files** contains the library, base skins, import, and export.
+Use **Search appearance settings** with words like `mixer divider`, `playlist grid`, or `record light`. Search results include controls from other areas. The header shows the selected appearance. Some colors and styles apply to standard themes, and the page offers **Use standard theme** when a featured appearance supplies those colors instead.
+Right-click a Mixer separator and choose **Customize separator appearance**. Choose **Customize toolbar appearance** to open the full Toolbar tab. **Customize grid appearance** is under **Playlist options > View** and on **Alt+right-click** in empty Playlist space. The regular right-click editing gestures still apply to clips. **Settings > Visibility > Theme customization > Appearance context shortcuts** shows or hides these shortcuts.
+Preview changes live. **Apply theme** keeps your edits and **Cancel edits** restores your starting appearance. Use **Undo**, **Redo**, or **Reset** next to a changed control. **Save as new theme** makes a named copy. Use **Theme files > Export theme** to share a portable file, and import it on the other computer in the same place.
 
-Dans **Paramètres > Appearance**, choisissez **Share theme** à côté de **Save as new theme**. Saisissez le nom du thème et le nom de l’auteur, qui seront publics. Vérifiez la miniature et cliquez sur **Share**. Seuls les couleurs et les styles sont partagés. Les images, le fond d’écran, les polices importées et les préférences du profil restent sur votre ordinateur.
-
-Dans le navigateur, ouvrez **Themes** entre le projet actuel et les téléchargements. Recherchez un thème par nom ou par auteur et cliquez sur **Apply theme** pour en enregistrer une copie locale et l’appliquer. Si un autre thème porte le même nom, la copie est numérotée. Utilisez **Annuler** dans Appearance pour retrouver votre affichage précédent. Les copies enregistrées restent disponibles hors ligne. Si **Update required** apparaît, mettez ML Studio à jour.
-
-Cliquez sur **Refresh** pour actualiser la liste. Pour retirer votre thème, sélectionnez **Remove** puis **Confirm** depuis le profil qui l’a partagé. Les copies déjà téléchargées sont conservées. Vous pouvez masquer ces commandes dans **Paramètres > Visibilité**.
-Dans la roue des couleurs d’apparence, saisissez ou collez un code à six chiffres dans **Hex**. Appuyez sur Entrée ou cliquez sur **Appliquer** dans le sélecteur pour utiliser la couleur dans le thème en cours de modification.
-**Playlist clip brightness** est dans la zone Playlist lorsque le contrôle est visible. Le curseur suit l'apparence affichée.
+In an appearance color wheel, type or paste a six-digit color code into **Hex**. Press Enter or click the picker’s **Apply** button to use the color in your theme edits.
+**Playlist clip brightness** is in the Playlist area when the control is visible. The slider follows the displayed appearance.
 
 ### Lignes de grille de Playlist
 <!-- article-id: Playlist grid lines -->
@@ -2989,13 +3066,13 @@ Sous **Historique d’annulation**, **Nombre maximal d’annulations** conserve 
 **Afficher l’historique à chaque annulation** ouvre le projet en cours > Historique lorsque vous annulez. **Afficher les changements récents en haut** inverse la liste. **Mettre les enregistrements annulés à la corbeille** est stocké mais n'a actuellement aucun effet.
 Sous **Conseils et avertissements**, utilisation **Manage messages** pour ramener les confirmations supprimées. **Avertissement de taille du projet** fixe le seuil d'un message après l'enregistrement, de 50 Mo à 1,5 Go, ou Ne me prévenez pas. La valeur par défaut est de 100 Mo. L'association de fichiers système dépend de votre plateforme. Général s'ouvre avec ses sections pliées. Cliquez sur un titre de section pour l'agrandir. L'espace de travail contient les raccourcis vers la visibilité et la personnalisation du menu. Entrée contient le comportement de la souris, les raccourcis et les menus hover. L'édition et l'automatisation contient Piano Roll et les défauts d'automatisation. Channel Rack et Mixer contient des préférences de nommage, de sélection et de routage. Les échantillons et le rebondissement contiennent la charge de l'échantillon, le réglage du tempo et le routage de rebond. Les fenêtres de plugin contiennent des options d'éditeur, et Startup et templates contient le comportement de démarrage et le modèle de projet par défaut.
 
-### Contrôler les mises à jour automatiques du programme
-<!-- article-id: Control automatic program updates -->
-Keywords: greyed disabled check download updates automatic restart manual latest
-Ouvrir les paramètres > Général > **Mises à jour**. **Rechercher les mises à jour automatiquement** récupère le flux de mise à jour signé au démarrage et périodiquement pendant que ML Studio est ouvert. Éteignez-le pour utiliser les vérifications manuelles seulement. Avec vérification activée et **Automatically download program updates** off, la mise à jour rend compte des versions disponibles sans télécharger les fichiers du programme. Les vérifications automatiques commencent. Les téléchargements commencent lorsque vous cliquez à moins d'activer les téléchargements automatiques. ML Studio conserve vos choix sauvegardés par profil.
+### Get a newer version of AQUILA
+<!-- article-id: Get a newer version of AQUILA -->
+Keywords: check download updates automatic update new version releases manual latest replace upgrade
+AQUILA does not check for, download or install new versions by itself, and it contacts no update server. Click **Update** in the toolbar to open the releases page in your browser, then compare the newest version with your own under **Help > About**.
 
-Cliquez sur **Check for updates** dans la barre d'outils, **Aide > À propos** ou **Paramètres > Général > Mises à jour**. Quand **New update available** apparaît, cliquez **Click to update**. La barre de téléchargement et le pourcentage couvrent tous les fichiers dans la version. Une fois les fichiers vérifiés, choisissez **Click to restart** pour installer, ou fermer ML Studio normalement. Si une mise à jour échoue, choisissez **Details / retry** pour voir la raison et réessayer. Un téléchargement qui a déjà commencé continue si vous modifiez les préférences. Si la section Mises à jour est cachée, affichez-la dans Paramètres > Visibilité > Espace de travail > **Update preferences**.
-Related: Open menus by hovering | Customize mouse and keyboard behavior | Undo and redo
+To move to a newer version, save your work and close AQUILA. Extract the new archive and replace the old application with it. Projects, settings, presets and sound libraries are in other folders and stay in place. Keep the old application until your projects open in the new one. Hide the button under **Settings > Visibility > Toolbar extras > Update button**.
+Related: Install and open AQUILA | Report a problem and check for updates
 
 ### Démarrage général et par défaut de l'éditeur
 <!-- article-id: General startup and editor defaults -->
@@ -3006,18 +3083,18 @@ Sous Paramètres > Général > Démarrage et modèles, **Projet au démarrage** 
 **Zoom automatique du piano roll** correspond au motif actif et aux notes de canal lors de l'ouverture de l'éditeur. **Petites barres de défilement** utilise des barres minces sans boutons de flèche. **Dessin monophonique dans le piano roll** retire les notes à d'autres emplacements sous la note que vous peignez. **Créer les automations à la position de lecture** commence de nouveaux clips à la tête de lecture quand il n'y a pas de plage de temps sélectionnée. Éteignez-le pour les démarrer au bar 1. Une sélection de temps a priorité.
 Related: Choose where plugin editor windows open | Use sample metadata and loading preferences | Native projects, folders and templates
 
-### Choisissez où les fenêtres de l'éditeur de plugin s'ouvrent
+### Choose where plugin editor windows open
 <!-- article-id: Choose where plugin editor windows open -->
 Keywords: plugin window first launch default detached second monitor editors limit plugin toolbar off screen keyboard
-Allez dans Paramètres > Général > Fenêtres de greffon. **Détacher tous les nouveaux plugins** change la valeur par défaut pour les plugins ajoutés à partir de maintenant. Les éditeurs existants conservent leur mode de sauvegarde. sous Windows, **Ouvrir les plugins détachés avec la fenêtre principale** met une nouvelle fenêtre détachée sur le moniteur de la fenêtre principale. Un éditeur avec une position sauvegardée rouvre là. Le bouton D d'une fenêtre de plugin modifie le mode actuel de l'éditeur.
+Go to Settings > General > Plugin windows. **Detach all new plugins** changes the default for plugins added from now on. Existing editors keep their saved mode. On Windows, **Open detached plugins with the main window** puts a newly detached window on the main window's monitor. An editor with a saved position reopens there. A plugin window's D button changes the current editor's mode.
 
-Les fenêtres de plugin docked et détachées utilisent le rayon de panneau du thème. Utilisation **Paramètres > Visibilité > Fenêtres de plugins > Rounded plugin window corners** pour changer les cadres en coins carrés.
+Docked and detached plugin windows use the theme's panel radius. Use **Settings > Visibility > Plugin windows > Rounded plugin window corners** to switch the frames back to square corners.
 
-Ouvrez un éditeur de stock pour voir sa bande de signal stéréo sous les commandes. **IN** mesure l'entrée audio d'un effet. **OUT** montre sa sortie stéréo principale avant le fader Mixer. Les instruments n'affichent que la sortie. Les chiffres sont des pics d'échantillonnage dans dBFS, et les deux barres montrent à gauche et à droite. Les fentes détournées montrent leur statut. La bande reste silencieuse quand il n'y a pas de signal en direct. Utilisation **Paramètres > Visibilité > Fenêtres de plugins > Stock plugin meters and diagrams** pour cacher la bande et les diagrammes optionnels dans les éditeurs supportés.
-Décochez **Masquer la barre des plugins par défaut** pour afficher le panneau de réglages dès l’ouverture d’un plugin. L’éditeur reste visible, avec les commandes de routage, de piste et de hauteur disponibles selon le plugin. Le bouton en forme d’engrenage permet toujours d’afficher ou de masquer le panneau de la fenêtre en cours. Ce réglage s’applique à la prochaine ouverture d’un éditeur.
+Open a stock editor to see its stereo signal strip under the controls. **IN** measures audio entering an effect. **OUT** shows its main stereo output before the Mixer fader. Instruments show output only. The numbers are sample peaks in dBFS, and the two bars show left and right. Bypassed slots show their status. The strip stays quiet when there is no live signal. Use **Settings > Visibility > Plugin windows > Stock plugin meters and diagrams** to hide the strip and the optional diagrams in supported editors.
+Turn off **Hide plugin window toolbar by default** to open plug-ins with the gear panel expanded. The plug-in editor stays visible, with its routing, track and pitch controls available as supported. The gear button still opens or closes the panel on the current window. The preference applies the next time you open an editor.
 
-**Limiter les éditeurs de plugins ouverts** ferme le premier éditeur ouvert lors de l'ouverture d'un autre dépasserait 25. La fermeture d'un éditeur maintient le traitement audio actif. **Ne pas limiter les fenêtres à l’écran** vous permet de glisser une barre de titre de plugin détachée au-delà des bords de l'écran sur Windows. Les fenêtres à quai restent limitées à l'espace de travail. **Désactiver la priorité du clavier par défaut** enregistre actuellement la préférence sans modifier le comportement de l’éditeur. **Mise à l’échelle classique** en Général > L'affichage est stocké pour une utilisation future. Utilisation **Cursor size** sur cette page pour redimensionner le pointeur de l'application et les outils d'édition indépendamment de l'interface. Le système suit le calibrage par défaut ou la taille du curseur enregistrée par thème. Choisir **Legacy** dans Theme > Icônes & Polices pour l'image d'outil de taille originale.
-Related: Put ML Studio windows on several monitors | Plugin manager and plugin editors
+**Limit the number of open plugin editors** closes the earliest opened editor when opening another would exceed 25. Closing an editor keeps audio processing active. **Don't limit windows to screen** lets you drag a detached plugin title bar past the screen edges on Windows. Docked windows stay constrained to the workspace. **Disable typing keyboard priority by default** currently stores the preference without changing editor behavior. **Legacy scaling** in General > Display is stored for future use. Use **Cursor size** on that page to resize the app pointer and editing tools independently of the interface. System follows the default sizing or the theme’s saved cursor size. Choose **Legacy** in Theme > Icons & Fonts for the original-size tool artwork.
+Related: Put AQUILA windows on several monitors | Plugin manager and plugin editors
 
 ### Utiliser des métadonnées d'échantillons et des préférences de chargement
 <!-- article-id: Use sample metadata and loading preferences -->
@@ -3149,23 +3226,25 @@ La réinitialisation restaure l'apparence par défaut, les préférences audio e
 
 **Paramètres > Visibilité > Espace de travail > Reset all settings** contrôle si la commande de réinitialisation est affichée. Il est affiché par défaut.
 
-### Mettre les fenêtres ML Studio sur plusieurs moniteurs
-<!-- article-id: Put ML Studio windows on several monitors -->
+### Put AQUILA windows on several monitors
+<!-- article-id: Put AQUILA windows on several monitors -->
 Keywords: dock detach D second monitor external screen detached guide browser mixer playlist piano roll plugin windows layout
-Utilisez la commande Detach ou le contrôle D d'une fenêtre où vous l'offrez, puis déplacez sa barre de titre native vers le deuxième moniteur. Utilisez Dock ou D de nouveau pour le retourner dans l'espace de travail. Pour le navigateur, utilisez son menu. Pour Aide > Guide de l'utilisateur, cliquez sur Détachement ou Dock en haut du guide.
-La fenêtre séparée du guide conserve son propre article, requête et défilement. L'espace de travail principal peut continuer à éditer et à jouer pendant que le guide est ouvert. Utilisez le bouton de fermeture natif pour le cacher et Aide > Guide utilisateur pour le rouvrir. La récupération de la fenêtre utilise les moniteurs disponibles pour ramener un cadre sauvegardé en vue si un affichage est supprimé.
-Les mises en page de projet et d'espace de travail nommé couvrent les éditeurs pris en charge. Utilisez les propres commandes du guide pour sa position et son mode d'amarrage.
+Use a window's Detach command or D control where offered, then move its native title bar to the second monitor. Use Dock or D again to return it to the workspace. For the Browser, use its menu. For Help > User Guide, click Detach or Dock at the top of the guide.
+The guide's separate window keeps its own article, query and scroll. The main workspace can keep editing and playing while the guide is open. Use the native close button to hide it and Help > User Guide to reopen it. Window recovery uses the available monitors to bring a saved frame back into view if a display is removed.
+Project and named workspace layouts cover the supported editors. Use the guide's own controls for its position and docking mode.
 Related: Browse or search the User Guide | Show a window or restore your workspace
 
-### Disposer la barre d'outils et les fenêtres utilitaires
+### Arrange the toolbar and utility windows
 <!-- article-id: Arrange the toolbar and utility windows -->
 Keywords: toolbar presets panels detached tap tempo touch controller plugin performance project picker
-Utilisez Affichage > Barres d'outils pour choisir les panneaux visibles et accéder à la mise en page de la barre d'outils. Déplacez ou cachez des sections que vous utilisez rarement et utilisez Workspace Visibility pour exposer les boutons optionnels. Enregistrez une mise en page si vous basculez entre l'enregistrement, la disposition et le mixage.
+Use View > Toolbars to choose visible panels and access toolbar layout editing. Move or hide sections you rarely use and use Workspace Visibility to expose optional buttons. Save a layout if you switch between recording, arrangement and mixing setups.
 
-Pour ajouter une barre de conseils plus large, faites un clic droit sur la barre d'outils, choisissez **Édition**, puis faites glisser **Project hint bar** sur la barre d'outils et cliquez **Done**. Il montre le titre de la chanson ou le nom du fichier de projet sans le dossier ou l'extension, avec l'indice actuel en dessous. Les deux barres peuvent être visibles ensemble. Pour ne montrer que la barre plus grande, décochez **Hint bar** dans le menu Barres d'outils. **Paramètres > Visibilité > Toolbar panels > Project hint bar** cache ou montre la barre plus grande sans changer sa position sauvegardée.
+To add a wider hint bar, right-click the toolbar, choose **Edit**, then drag **Project hint bar** onto the toolbar and click **Done**. It shows the song title or project filename without the folder or extension, with the current hint underneath. Both bars can be visible together. To show only the larger bar, uncheck **Hint bar** in the Toolbars menu. **Settings > Visibility > Toolbar panels > Project hint bar** hides or shows the larger bar without changing its saved position.
 
-Faites un clic droit sur la barre d'indice et choisissez **Move hint bar in toolbar**. Faites glisser le panneau vers sa nouvelle position, puis cliquez sur **Done** pour garder la disposition. Pour le placer dans l'espace de travail, choisissez **Float hint bar**. Faites glisser son corps pour le déplacer autour de l'espace de travail, ou faites glisser son coin inférieur droit pour changer sa largeur et sa hauteur. Appuyez sur Échapper lors d'un glisser pour annuler. Sa position et sa taille sont enregistrées dans votre profil. Choisir **Hint text size** dans le même menu à droite pour 9, 11, 13, 16, 20 ou 24 px. Les tailles plus grandes restent à la taille choisie; agrandir le panneau flottant lorsque vous avez besoin de plus d'espace. Faites un clic droit et choisissez **Dock hint bar** pour le retourner à la barre d'outils. Paramètres > Visibilité > Panneaux de barre d'outils > Le panneau d'orientation contrôle si la barre est affichée.
-Ouvrez le robinet Tempo pour estimer BPM à partir des robinets, le contrôleur Touch pour la commande à l'écran, et le moniteur de performance Plugin pour inspecter la charge de traitement. Le Projet Picker aide à localiser les modèles de projet, les clips et d'autres sources. Plugin Picker ouvre le catalogue instrument/effet installé.
+To see incoming MIDI on its own, drag **MIDI Activity** from the toolbar editor onto either row and click **Done**. The light responds to the same MIDI input as the small hint panel. **Settings > Visibility > Toolbar panels > MIDI Activity** hides or shows the module and keeps its saved position.
+
+Right-click the docked hint bar and choose **Move hint bar in toolbar**. Drag the panel to its new position, then click **Done** to keep the layout. To place it in the workspace, choose **Float hint bar**. Drag its body to move it around the workspace, or drag its bottom-right corner to change its width and height. Press Escape during a drag to cancel. Its position and size are saved in your profile. Choose **Hint text size** in the same right-click menu for 9, 11, 13, 16, 20 or 24 px. Larger sizes stay at the chosen size; enlarge the floating panel when you need more space. Right-click it and choose **Dock hint bar** to return it to the toolbar. Settings > Visibility > Toolbar panels > Hint panel controls whether the bar is shown.
+Open the Tempo tapper to estimate BPM from taps, the Touch controller for on-screen control, and Plugin performance monitor to inspect processing load. The Project Picker helps locate project patterns, clips and other sources. Plugin Picker opens the installed instrument/effect catalog.
 Related: Show or hide interface features | Build action sequences and toolbar buttons | Read the toolbar and project time
 
 ## Fichiers, export et partage
@@ -3344,14 +3423,14 @@ Split by channel crée un modèle pour chaque instrument de jeu et offre des pis
 <!-- menu-reference Patterns -->
 Related: Manage and render patterns | Program steps and patterns | Build an arrangement
 
-### Affichage du menu
+### View menu
 <!-- article-id: View menu -->
 Keywords: View windows browser picker toolbars layout Arrange windows Into workspace detach close all tempo tapper touch controller
-Afficher Playlist, Piano Roll, Channel Rack, Mixer et Navigateur depuis View ou leurs raccourcis de barre d'outils. Project Picker localise le matériel du projet et les listes de plugins installés. Les touches Tempo et Touch controller sont des fenêtres utilitaires séparées. Le moniteur de performance du greffon aide à identifier la charge de traitement.
-Barres d'outils contient des commandes de panneau et de mise en page. Arrangez windows fournit des préréglages d'espace de travail nommés, annuler le dernier changement de disposition et mettre en page des affectations de touches chaudes. Dans l'espace de travail, les positions de l'éditeur sont réintégrées dans l'espace de travail disponible. L'arrière-plan contrôle l'apparence de l'espace de travail lorsque disponible.
-Fermez toutes les fenêtres ferme les fenêtres de l'éditeur, fermez toutes les fenêtres du plugin ferme les éditeurs de plugin et fermez toutes les fenêtres non ciblées garde l'éditeur actif. Les entrées liées au navigateur sautent à l'historique, Patterns, Générateurs, Effets, Télécommande et la base de données Plugin où offert.
+Show Playlist, Piano Roll, Channel Rack, Mixer and Browser from View or their toolbar shortcuts. Project Picker locates project material and Plugin Picker lists installed plugins. Tempo tapper and Touch controller are separate utility windows. Plugin performance monitor helps identify processing load.
+Toolbars contains panel and layout controls. Arrange windows provides named workspace presets, Undo last layout change, and layout hotkey assignments. Into workspace brings editor positions back into the available workspace. Background controls the workspace appearance where available.
+Close all windows closes editor windows, Close all plugin windows closes plugin editors, and Close all unfocused windows keeps the active editor. Browser-related entries jump to History, Patterns, Generators, Effects, Remote control and Plugin database where offered.
 <!-- menu-reference View -->
-Related: Show a window or restore your workspace | Put ML Studio windows on several monitors | Arrange the toolbar and utility windows
+Related: Show a window or restore your workspace | Put AQUILA windows on several monitors | Arrange the toolbar and utility windows
 
 ### Menu des options
 <!-- article-id: Options menu -->
@@ -3459,17 +3538,19 @@ Related: Rename and color tracks and patterns
 Keywords: select selection ctrl shift marquee piano roll playlist vocal timing toggle notes clips
 Tenez Ctrl (Commande sur macOS) pour sélectionner avec un outil d'édition. Ctrl+Shift-cliquez sur une note, un clip ou un point de timing sélectionnés pour la supprimer tout en gardant le reste. Faites glisser un rectangle pour basculer tout ce qu'il touche contre la sélection avec laquelle vous avez commencé. Déplacer le rectangle en arrière restaure les éléments qui le laissent. Dans le réglage vocal et le timing audio, Ctrl/Cmd+wheel zoome le temps au pointeur, Shift+wheel défile dans le temps, et la Playlist passe en rond. Alt+wheel zoome la hauteur ou l'amplitude de forme d'onde.
 
-### Menus de fentes de mélange et d'effet
+### Mixer and effect slot menus
 <!-- article-id: Mixer and effect slot menus -->
 Keywords: mixer options track insert slot FX presets spare state scaling PDC dock to routing layout inspector delete remove all tracks Master only
-Vous pouvez supprimer chaque insert Mixer, ne laissant que Master. Sélectionnez les inserts et appuyez sur Supprimer pendant que le Mixer est focalisé. Ctrl+A sélectionne tout ; Master est toujours gardé. Les **+** bouton reste à côté de Master, y compris dans les mises en page traditionnelles et complètes: cliquez dessus pour ajouter un insert en arrière. Vous pouvez également garder seulement trois ou quatre inserts en supprimant les autres. Les inserts supprimés ne réapparaissent plus comme des pistes vides de remplacement, et l'enregistrement/réouverture préserve le nombre restant.
+You can remove every Mixer insert, leaving only Master. Select the inserts and press Delete while the Mixer is focused. Ctrl+A selects all; Master is always kept. The **+** button remains beside Master, including in Traditional and Full layouts: click it to add an insert back. You can also keep just three or four inserts by deleting the others. Deleted inserts no longer reappear as replacement empty tracks, and saving/reopening preserves the remaining count.
 
-Supprimer un insert supprime ses effets et ses liens d'automatisation spécifiques. Les canaux qui lui sont assignés reviennent au Maître ; les inserts survivants et leurs commandes gardent leur identité au fur et à mesure que leur nombre change. Annuler restaure les inserts supprimés, les effets et le routage ; Redo les supprime à nouveau. Arrêtez d'enregistrer et déverrouiller les pistes/groupes protégés avant de supprimer. Options de mélange > Maintenance > Trim pistes inutilisées peuvent également supprimer tous les inserts non utilisés admissibles. Utilisez Reset à la place lorsque vous voulez effacer une piste tout en conservant sa fente.
+Deleting an insert removes its effects and its insert-specific automation links. Channels assigned to it return to Master; surviving inserts and their controls keep their identities as their numbers change. Undo restores the deleted inserts, effects and routing; Redo removes them again. Stop recording and unlock protected tracks/groups before deleting. Mixer Options > Maintenance > Trim unused tracks can also remove all eligible unused inserts. Use Reset instead when you want to clear a track while retaining its slot.
 
-Ouvrez les Options de Mixeur pour l'inspecteur, son emplacement et sa mise en page, son comportement d'enregistrement à Playlist, la compensation automatique des retards de Plugin, Affichage, attache à Playlist, Détaché, pistes inutilisées, Smart Disable et le nettoyage de l'éditeur audio. Utilisez le sélecteur de mise en page Mixer pour choisir les vues vintage traditionnelles, bande canal, pleine et disponible.
-Faites un clic droit sur un insert pour le renommer, changer sa couleur, choisir **Change icon**, insérer une piste ou ajouter un séparateur. Dans les vues Traditional Mixer et Full Mixer, **Dock to > Left** ou **Right** fixe un bus pendant le défilement. Sélectionnez **Undocked** pour le libérer. Dans les options du Mixer, **Layout and windows > Show effects panel** affiche ou masque les effets et l’égaliseur.
-Dans **Track presets**, faites glisser **Save mixer track state** vers un autre insert pour copier ses réglages. Utilisez les départs pour le routage. Pour créer un fichier audio, utilisez Export ou Bounce.
-Dans le menu d’un emplacement occupé, vous pouvez remplacer, déplacer ou supprimer l’effet, parcourir ses paramètres ou modifier son nom, sa couleur et son icône. Cliquez sur **Presets > Save preset as...** pour enregistrer un fichier, ou faites glisser la commande vers un emplacement pour y copier l’effet. Si l’emplacement est occupé, son effet est remplacé. Le verrouillage d’un insert limite les modifications.
+Open Mixer Options for the inspector, its location and layout, recording-to-Playlist behavior, automatic Plugin delay compensation, View, attachment to Playlist, Detached, unused tracks, Smart Disable and audio editor cleanup. Use the Mixer layout selector to choose Traditional, channel strip, Full and available Vintage views.
+Right-click an insert to rename it, change its color, choose **Change icon**, insert a track or add a separator. In Traditional or Full Mixer, **Dock to > Left** or **Right** pins a bus while the other tracks scroll. Choose **Undocked** to release it. Under Mixer Options, **Layout and windows > Show effects panel** toggles the slots and EQ.
+Open **Track presets** and drag **Save mixer track state** onto another insert to copy its settings. Use the send controls for routing. For an audio file, use Export or Bounce.
+Open an occupied slot’s menu to replace, move or remove the effect, browse parameters, or change its name, color and icon. Click **Presets > Save preset as...** to save a file, or drag the command to a destination slot to copy the effect. Dropping on an occupied slot replaces its effect. Locked inserts restrict editing.
+
+Right-click a Mixer fader or knob and choose **Copy value**. Right-click a supported destination and choose **Paste value** to apply the copied position in that control's range. Undo restores the previous value. **Settings > Visibility > Mixer > Copy and paste Mixer values** controls the Mixer menu entries.
 Related: Save and reuse effect chains | Attach the Mixer to the Playlist | Create sends, buses and sidechains | Dock Mixer tracks to the left or right | Show or hide the Mixer effects panel | Drag Mixer states and effect presets from their Save menus
 
 ### Navigateur, plugin wrapper et menus de paramètres
@@ -3498,22 +3579,14 @@ Keywords: history revert mistake ctrl z
 Utilisez Édition > Annuler ou annuler l'historique pour revenir en arrière à travers les éditions de projet. Redo restaure les éditions qui ont été annulées si vous n'avez pas fait une nouvelle édition conflictuelle.
 Les éditeurs de hauteur et de timing de la Playlist offrent des contrôles Undo/Redo séparés pour le clip actif. Utilisez les raccourcis d'annulation et de redondance du projet affichés dans Éditer ou les attaches de contrôle assignées pour l'historique du projet. Chaque geste, remise à zéro ou action clip-history terminée est une étape de défaire le projet.
 
-### Signaler un problème et vérifier les mises à jour
+### Report a problem and check for updates
 <!-- article-id: Report a problem and check for updates -->
-Keywords: report bug build update restart troubleshooting support
-Dans la rubrique des bugs du Discord de ML Studio, indiquez le numéro de version, le système d’exploitation, les étapes précises et les résultats attendu et obtenu. Un petit projet ou une capture d'écran aide quand il peut être partagé en toute sécurité. Choisir **Aide > À propos > Copy build and system details** et collez le résultat dans votre rapport.
-Utilisez le contrôle de mise à jour pour vérifier une version signée. Sauvegardez votre travail avant de redémarrer pour l'appliquer. Si le mis à jour ne peut pas démarrer, ML Studio reste ouvert et affiche l'erreur. Si l'installation échoue après la fermeture, vérifiez le message lorsque ML Studio rouvre. Vous pouvez également installer une mise à jour publique à partir de la page des téléchargements officiels. **Aide > À propos** ouvre la page avec le numéro de construction.
+Keywords: report bug build update troubleshooting support GitHub issue diagnostics
+Click **Report a bug** in the toolbar. It opens a new issue on AQUILA's GitHub page in your browser, with your build, operating system and audio settings filled in. Add the exact steps, the expected result and the actual result, and review the text: nothing is sent until you submit the issue. A small project or screenshot helps when it can be shared safely. **Help > About > Copy build and system details** copies the same facts for a message elsewhere.
+**Help > About** shows the installed build. AQUILA does not look for updates by itself. Click **Update** in the toolbar to open the releases page.
 
-Sous Windows, cliquez sur Mise à jour pour redémarrer peut afficher une invitation d'autorisation de Windows si l'aide ou le dossier d'installation nécessite un accès administrateur. Approuver de continuer, ou annuler de continuer à travailler et de réessayer plus tard. Un compte Windows standard peut avoir besoin des identifiants d'un administrateur. La mise à jour vérifie les fichiers téléchargés et l'accès au dossier avant de fermer votre projet. L'installation automatique lors d'une sortie ordinaire reporte les demandes de permission jusqu'à ce que vous choisissiez explicitement Mise à jour. Si la politique de Windows bloque l'aide, l'erreur reste visible pour le dépannage.
-
-### Vérifiez une mise à jour après une installation manuelle
-<!-- article-id: Check for an update after a manual install -->
-Keywords: updater update button manual install Windows error 740 permission admin signed restart download update
-Sur la copie publique de Windows, ouvrir **Aide > À propos** et vérifiez le numéro de construction installé. Si vous installez manuellement la nouvelle version, la prochaine mise à jour deviendra disponible lorsqu'une nouvelle compilation compatible sera offerte. Utilisez le contrôle de mise à jour dans About pour télécharger et appliquer.
-Si Windows refuse la connexion de ML Studio au serveur de mise à jour (erreur 10013), le contrôle de mise à jour affiche **Details / retry**. Ouvre-le pour **Retry** ou **Official download**, qui ouvre la page de téléchargement ML Studio dans votre navigateur. Pour réessayer de l'application, vérifiez que votre pare-feu permet à l'exécutable ML Studio installé de faire des connexions sortantes.
-
-Windows peut demander l'autorisation lorsque l'aide démarre ou que la destination nécessite un accès administrateur. Approuver l'invitation à continuer. Si Windows signale l'erreur 740 sur une ancienne construction, installez le paquet public signé actuel, rouvrez ML Studio et vérifiez la construction dans About. Si Windows bloque toujours la mise à jour, incluez la compilation et l'erreur complète dans votre rapport.
-Related: Report a problem and check for updates | Install and open ML Studio
+For a crash or an audio dropout, choose **Help > Diagnostics** to save a report with your build, setup and recent messages. It opens so that you can read it before you attach it.
+Related: Get a newer version of AQUILA | Diagnose missing sound, files and plugins
 
 ### Index des commandes de menu principal
 <!-- article-id: Main menu command index -->
@@ -3550,13 +3623,13 @@ Si la lecture est en mouvement mais silencieuse, suivez le signal depuis la sour
 Si le problème persiste, utiliser **Aide > À propos > Copy build and system details** et inclure les étapes, l'action que vous attendez et le résultat que vous avez vu. Pour un problème audio, ajoutez votre pilote, le taux d'échantillonnage et le tampon. Partagez un petit projet seulement si vous pouvez partager son contenu.
 Related: Find the next troubleshooting check | Trace silent playback through the Mixer | Recover a missing plugin or preset | Report a problem and check for updates
 
-### Compatibilité du projet et disponibilité des fonctionnalités
+### Project compatibility and feature availability
 <!-- article-id: Project compatibility and feature availability -->
 Keywords: FAQ FL Studio FLP lmn compatibility VST ARA native formats performance mode midi scripts versions platforms
-Ouvrez les projets FL Studio pris en charge par File > Open. Comparer le routage, l'automatisation, les références d'échantillons et les formats tiers par rapport à l'original. Les rapports d'importation aident à localiser les éléments manquants ou les comportements qui nécessitent une attention particulière. Gardez le fichier original et enregistrez votre travail ML Studio comme un fichier .mls séparé.
-Les entrées de menus grisés ne sont pas disponibles dans la compilation ou le contexte actuel. Les scripts Playlist Performance Mode et MIDI ne sont pas implémentés. Choisissez les profils MIDI Learn ou controller pris en charge pour le contrôle matériel. La disponibilité des pilotes natifs, des éditeurs ARA et des outils optionnels dépend de la plateforme et des composants installés.
-Utiliser Aide > À propos de comparer les builds et Aide > Changer de journal pour vérifier ce qui a été expédié dans chaque version. Téléchargez et installez l'architecture correcte pour votre OS.
-Related: Import a project from FL Studio | Set up a keyboard or mixer controller | Install and open ML Studio
+Open supported FL Studio projects through File > Open. Compare routing, automation, sample references and third-party formats against the original. Import reports help locate missing items or behaviors that require attention. Keep the original file and save your AQUILA work as a separate .lmn.
+Greyed menu entries are unavailable in the current build or context. **Tools > Set up for live performance** prepares the Playlist to launch clips live. MIDI scripts are not implemented. Choose the supported MIDI Learn or controller profiles for hardware control. Availability of native drivers, ARA editors and optional tools depends on platform and installed components.
+Use Help > About to compare builds and Help > Change Log to check what shipped in each release. Download and install the correct architecture for your OS.
+Related: Import a project from FL Studio | Set up a keyboard or mixer controller | Install and open AQUILA
 
 
 ### Modifier les noms et les fichiers de navigation
@@ -3568,29 +3641,6 @@ Ouvrir/enregistrer, Nouveau projet et renommer les champs de texte du projet acc
 Dans un navigateur de fichiers, Ctrl+L se concentre et sélectionne le chemin du dossier; collez ou tapez un chemin et appuyez sur Entrée pour naviguer. Alt+Up va dans le dossier parent, Alt+Left revient, F5 se rafraîchit et Ctrl+Shift+N crée un dossier. L'onglet bascule entre le nom et le chemin; Shift+Tab recule également à travers les champs d'information élargis de Save form. Annuler ou Esc ferme sans enregistrer, et les fichiers existants nécessitent toujours une confirmation d'écrasement. Dans le formulaire d'enregistrement du projet, le bouton dossier choisit l'emplacement; Parcourir ouvre le navigateur de fichier régulier.
 
 Faites un clic droit sur l'espace vide dans le navigateur pour charger un échantillon dans un nouveau canal, ajouter un dossier exemple, ouvrir le dernier dossier exemple ajouté dans votre gestionnaire de fichiers système (le dossier utilisateur si aucun dossier n'a été ajouté), configurer des dossiers ou rafraîchir. Chargement d'un échantillon utilise le flux de travail habituel des nouveaux échantillons et son projet défaire. Choisir un dossier d'exemple le conserve dans le navigateur pour une utilisation future. Paramètres > Visibilité > Navigateur > Les actions de fichiers vide-espace masquent ce menu raccourci sans supprimer les dossiers ou le contenu du projet.
-
-### Dialoguez avec l'assistant ML Studio optionnel (Melli)
-<!-- article-id: Chat with the optional ML Studio Helper (Melli) -->
-Keywords: helper Melli companion AI chat offline memory model GPU assistant animation download install remove
-Choisissez Aide > ML Studio Helper (Melli). Lors de la première utilisation, télécharger et installer récupère le modèle 492 MB Qwen3.5-0.8B UD-Q3_K_XL directement depuis Hugging Face, plus environ 175-245 Mo de fichiers d'exécution selon votre plateforme; permettre 2 Go d'espace disque libre. Python et l'exécution locale sont inclus. Les cibles prises en charge sont Windows x64, Linux x64 avec glibc 2.36+ et un environnement de bureau, et macOS 14+ sur Apple Silicon ou Intel. Le téléchargement est vérifié par rapport aux hachages intégrés dans la DAW. Un panneau de progression affiche le fichier actuel, le MB et le pourcentage téléchargés, avec Annuler le téléchargement et Exécuter dans les boutons d'arrière-plan. Ouvrez la même entrée Aide pour voir le progrès à nouveau. La vérification et l'installation sont présentées comme des étapes distinctes; un téléchargement interrompu peut être réétudié. Rien n'est téléchargé en ouvrant ML Studio.
-
-Cliquez sur le personnage pour charger le modèle et ouvrir sa bulle vocale. Tapez Talk to Melli et appuyez sur Entrée ou la flèche. Melli peut parler de sujets quotidiens et de musique ainsi que de l'aide avec ML Studio. Elle utilise le guide de ce build pour répondre aux questions dans ses propres mots et peut connecter les étapes de différentes parties de l'application. **… > Guide source** montre les passages à l'appui de la réponse. Elle ne peut pas naviguer sur le web, voir ou entendre votre projet, ni faire fonctionner votre ordinateur. Vérifiez les passages liés si une réponse semble désactivée.
-
-La bulle s'effondre en maintenant le modèle chargé. X ferme Melli et décharge le modèle, y compris lors d'une réponse. La fermeture de ML Studio l'arrête également. Paramètres > Visibilité > Espace de travail > ML Studio Helper compagnon cache l'entrée et arrête le compagnon sans changer les données du projet. La superposition suit la fenêtre principale et se cache lorsqu'elle est minimisée ou qu'une autre application est active; les bureaux Wayland peuvent contrôler le positionnement. Accélération GPU utilise Vulkan sur Windows/Linux ou Metal sur Mac, avec un retour en arrière CPU. Fermez Melli quand vous avez besoin de ses ressources pour exiger du travail audio.
-
-Le contexte récent est limité à six échanges / 12000 caractères et n'est jamais enregistré comme transcription.... > Nouvelle conversation ou fermeture Melli l'éclaircit. Des faits utiles qui peuvent être divulgués séparément peuvent persister puisque jusqu'à 24 notes courtes dans un dossier ne dépassant pas 16 KiB. Les notes plus anciennes sont déplacées quand elles sont pleines.... > La mémoire vous permet de voir, modifier, désactiver l'apprentissage/l'utilisation ou tout oublier. Le désactivation de la mémoire préserve les notes existantes mais arrête de les utiliser. La mémoire est imparfaite; ne partagez pas de mots de passe ou d'autres secrets. Les petits journaux d'erreur tournent, les fichiers modèles ne grandissent pas au fur et à mesure que vous discutez, et la modification des versions DAW réutilise le modèle.
-
-Pour récupérer de l'espace, choisissez... > Supprimer les fichiers d'aide téléchargés et confirmer dans ML Studio. Cela supprime les fichiers d'exécution/modèle appartenant au paquet et conserve les notes enregistrées; oubliez celles-ci d'abord si désiré. Réouvrir l'entrée Aide pour télécharger Melli à nouveau. Les installations ordinaires utilisent le sous-dossier Melli du dossier utilisateur ML Studio. Aucun compte n'est requis; après l'installation, les conversations fonctionnent hors ligne. Les bureaux Linux doivent fournir les bibliothèques système Qt/X11 ou Wayland. Si Melli ne s'ouvre pas sur Debian/Ubuntu, assurez-vous que libxcb-cursor0, libxkbcommon-x11-0, libegl1 et libopengl0 sont installés via votre gestionnaire de paquets système. Les fichiers portables incluent Qt lui-même, pas le serveur d'affichage du système d'exploitation ou les pilotes graphiques.
-
-### Demandez à Melli un workflow ou un contrôle manquant
-<!-- article-id: Ask Melli for a workflow or a missing control -->
-Keywords: Melli helper guide source conversation workflow questions troubleshooting missing controls shortcuts followup exact menus version answers
-Dites à Melli ce que vous voulez faire dans vos propres mots. Demandez à : Comment puis-je acheminer ces tambours vers un bus et exporter des tiges avec les effets du bus ?, pour un workflow connecté, ou encore, faites-moi un enregistrement d'une étape à la fois, si vous voulez essayer chaque action au fur et à mesure. Vous pouvez demander ce qu'un contrôle fait, comparer deux approches ou demander plus de détails dans un suivi. La conversation quotidienne et les idées musicales fonctionnent aussi.
-
-Quand quelque chose tourne mal, donnez le symptôme et une observation. Par exemple, la Playlist joue et l'insert se déplace, mais le maître est plat. Le texte d'erreur exact, plate-forme et build peut aider lorsque le comportement dépend de votre configuration.
-
-Choisir **… > Guide source** pour lire les passages Melli utilisés. Elle répond à partir du guide groupé dans cette construction et de la conversation que vous partagez. Elle ne peut pas inspecter votre projet, vos commandes, vos appareils ou votre audio. **Aide > À propos** montre la construction. Choisir **… > New chat** pour clarifier le contexte de la conversation récente.
-Related: Chat with the optional ML Studio Helper (Melli) | Browse or search the User Guide | Find the next troubleshooting check
 
 ### Sélectionnez plusieurs canaux Mixer
 <!-- article-id: Select multiple Mixer channels -->
@@ -3734,25 +3784,27 @@ Dans le mixeur traditionnel, **Alt 1** remplace Extra large et affiche un aperç
 Dans **Mixer Options > Layout and windows > Strip sections**, affichez ou masquez **EQ**, **Inserts**, **Sends** et **Receives** pour la disposition Alt active. Réglez la hauteur de l’EQ et le nombre de lignes des autres sections. Les libellés de **Receives** affichent les pistes sources et leurs boutons règlent le niveau des départs entrants. La disposition s’adapte aux fenêtres de faible hauteur en conservant un espace pour le fader. Alt 1 et Alt 2 mémorisent leurs réglages séparément. **Paramètres > Visibilité > Mixeur > Traditional Alt strip section controls** masque la commande sans effacer vos réglages.
 Related: Choose the Mixer layout and built-in strip | Mixer and effect slot menus
 
-### Moduler les paramètres des instruments et des effets
+### Modulate instrument and effect parameters
 <!-- article-id: Modulate instrument and effect parameters -->
 Keywords: plugin modulation MOD LFO sine triangle saw square shape step sequencer dock MIDI sidechain
-Ouvrez un instrument ou un effet, puis cliquez sur l'engrenage pour afficher sa bande de routage. **MOD**, à côté de **Sidechain In**, affiche ou replie le panneau de modulation. **Top**, **Bottom**, **Left** et **Right** placent le panneau autour de l'éditeur. Les plugins sans éditeur conservent le Browser de paramètres et utilisent une fenêtre hôte compacte avec les mêmes commandes.
+Open an instrument or effect plugin and click the gear to show its routing strip. Click **MOD** beside **Sidechain In** to open or close the modulation panel. **Top**, **Bottom**, **Left** and **Right** place it around the editor. Plugins without their own editor keep the parameter Browser and use a compact host window with the same controls.
 
-Choisissez un module dans **Add Modulator**. Cliquez sur **+** pour en ajouter un autre. Pour remplacer un module en conservant ses liaisons, sélectionnez sa vignette, puis cliquez sur son nom au-dessus du graphique. **Cancel** revient aux destinations. Faites glisser un bouton verticalement, utilisez la molette ou cliquez sur −/+ pour régler la valeur. **Sync** mesure le cycle en noires. Cliquez dessus pour passer en **Hz**.
+Choose a tile in **Add Modulator**. Click **+** for another module or select a waveform card and click its name above the graph to replace it while keeping its links. **Cancel** returns to the targets. Drag a knob vertically, use the wheel or click −/+ to adjust a value. **Sync** measures a cycle in quarter-note beats. Click it to switch to **Hz**.
 
-- **LFO** propose Sine, Triangle, Saw et Square. **Morph LFO** mélange une sinusoïde et une dent de scie. **Wavefold** replie une sinusoïde sur elle-même.
-- Choisissez **Drawn LFO**, puis faites glisser le pointeur sur le graphique pour dessiner une courbe continue. **Draw LFO** transforme la forme d’onde sélectionnée en un cycle modifiable de 16 points et conserve sa vitesse, sa profondeur et ses destinations. Annuler rétablit la forme d’onde précédente. Masquez ce raccourci dans **Settings > Visibility > Plugin windows > Draw LFO button**. Choisissez **Step sequencer** pour seize paliers. **Attack decay** répète une montée et une descente dont le point culminant est réglable.
-- **Random** effectue des transitions progressives entre huit valeurs aléatoires par cycle. **S & H** maintient chaque valeur jusqu’au pas suivant. Modifiez Seed pour obtenir une autre séquence reproductible.
-- **Env follower** suit le bloc audio précédent de la sortie principale avec une attaque de 5 ms et un relâchement réglable. Le graphique illustre ce relâchement.
-- **Macro knob** pilote plusieurs paramètres à la fois. **Crossfader** démarre au centre. Liez deux paramètres et réglez leurs intensités avec des signes opposés pour les faire évoluer en sens inverse.
-- **Formula** part d’une rampe de −1 à +1. Cliquez sur chacune des trois opérations pour choisir Pass, Sin, Abs, Invert, Cube, Drive ou Sign. La forme d’onde obtenue s’affiche au-dessus des boutons. Drive applique un gain réglable et écrête le signal à ±1.
+Drag a linked target's signed percentage left or right to adjust its depth. The bar shows the amount and direction from zero. The change applies on release and Undo restores the previous amount. Hide the drag control under **Settings > Visibility > Plugin windows > Drag modulation target depth**. The −/+ buttons still set the same value.
 
-Dans **Targets**, cliquez sur **Link** pour affecter la source sélectionnée ou faites glisser une vignette de forme d’onde sur un paramètre. **Unlink** retire la liaison de la source sélectionnée. Les flèches permettent de parcourir les paramètres modifiables que le plugin expose à l'automation. Les boutons −/+ d'une liaison règlent sa quantité, positive ou négative. Le menu **Modulation** du paramètre permet aussi d'affecter des sources. Les commandes ordinaires modifient la valeur de base, que l'automation peut faire varier. L'écriture Touch active est temporairement prioritaire.
+- **LFO** offers Sine, Triangle, Saw and Square. **Morph LFO** blends sine with saw. **Wavefold** folds a sine back on itself.
+- Choose **Drawn LFO** and drag on the graph to draw a continuous curve. **Draw LFO** converts the selected waveform into an editable one-cycle shape sampled at 16 points, keeping its rate, depth and linked targets. Undo restores the previous waveform. Hide this shortcut under **Settings > Visibility > Plugin windows > Draw LFO button**. Choose **Step sequencer** for sixteen held steps. **Attack decay** repeats a rise and fall with adjustable peak timing.
+- **Random** moves smoothly between eight random values per cycle. **S & H** holds each value until the next step. Change Seed to choose a different repeatable sequence.
+- **Env follower** tracks the previous master output block with a 5 ms attack and adjustable release. Its graph illustrates the release.
+- **Macro knob** moves several targets together. **Crossfader** starts in the center. Link two parameters for opposite movement, then set the signed amounts to taste.
+- **Formula** starts with a rising ramp from −1 to +1. Click each of the three operations to cycle through Pass, Sin, Abs, Invert, Cube, Drive and Sign. Read the resulting waveform above the buttons. Drive adds an adjustable gain and clips at ±1.
 
-**On / Bypass** active ou désactive la source sélectionnée. La modulation continue lorsque le panneau est fermé. Les réglages des sources, les liaisons et les positions sont enregistrés avec le projet et prennent en charge Annuler/Rétablir. Chaque plugin dispose de six sources et de seize liaisons, avec une limite de 128 paramètres distincts modulés par projet. Les copies et importations dépassant les limites sont refusées sans modification partielle.
+Under **Targets**, click **Link** to assign the selected source, or drag any waveform card onto a parameter. Use **Unlink** to remove the selected source from that target. The arrows page through writable parameters the plugin exposes for automation. A linked row's −/+ buttons adjust its signed amount. The parameter's **Modulation** menu also links sources. Normal parameter controls edit the underlying value, while automation can supply the changing baseline. Active Touch writing temporarily takes priority.
 
-**Settings > Visibility > Plugin windows > Plugin modulation sources** masque les commandes tout en conservant les sources et leur fonctionnement. Les changements très rapides effectués dans un même éditeur natif peuvent partager une étape Annuler ; Rétablir restaure leur état final.
+**On / Bypass** switches the selected source on or off. Modulation continues while the panel is closed. Source settings, routes and dock positions are saved with the project and support Undo/Redo. Six sources and sixteen links are available per plugin, with up to 128 distinct modulated parameters per project. Copy/import operations that exceed the project limits are refused without partially changing the project.
+
+**Settings > Visibility > Plugin windows > Plugin modulation sources** hides the controls while preserving stored sources and their behavior. Very rapid changes within one native editor can share an Undo step. Redo restores their final state.
 Related: Browse the current project and plugin parameters | Create an automation clip | Record automation and manage initial values
 
 ### Diagnose Smart désactivé après un trou de ralenti
@@ -4056,13 +4108,13 @@ Trouvez d'abord la commande dans le menu de son éditeur. Si l'élément de menu
 Si la commande existe mais que le raccourci échoue, cochez Paramètres > Commandes pour le contexte de la liaison et l'assignation dépassée, et Général > Entrée > Gérer les raccourcis pour les raccourcis de commande configurables. L'entrée de texte prend la priorité dans les champs de texte, et le clavier dactylographié au piano utilise des touches non modifiées pour jouer des notes. Fermer l'édition de texte ou désactiver la saisie-à-piano avant de juger une clé d'édition. Restaurer la liaison prévue plutôt que de deviner un raccourci différent.
 Related: Restore a shortcut that stopped working | Customize mouse and keyboard behavior | Find a control that is missing or greyed out
 
-### Dépannage d'un éditeur qui ouvre hors écran ou trop étroit
+### Troubleshoot an editor that opens offscreen or too narrow
 <!-- article-id: Troubleshoot an editor that opens offscreen or too narrow -->
 Keywords: minimize restore reopen resize workspace monitor mixer playlist left small narrow squashed layout windows
-Si un éditeur est caché, ouvrez-le de **Affichage** ou son raccourci de barre d'outils. Concentrez l'éditeur et appuyez sur **Enter** pour le maximiser. Appuyez de nouveau sur Entrée pour revenir à sa taille fenêtre, puis faites glisser un bord pour le redimensionner. Pour un éditeur détaché sur un autre écran, vérifiez l'agencement de votre moniteur ou utilisez son **Ancrer** commande quand elle est visible.
+If an editor is hidden, open it from **View** or its toolbar shortcut. Focus the editor and press **Enter** to maximize it. Press Enter again to return to its windowed size, then drag an edge to resize it. For a detached editor on another display, check your monitor arrangement or use its **Dock** command when it is visible.
 
-Si un espace de travail sauvegardé continue d'ouvrir à la mauvaise taille, utilisez **Affichage > Window layout > Organiser les fenêtres** de choisir une disposition. Une fois que les éditeurs sont là où vous voulez, utilisez **Save custom layout as** pour conserver une copie réutilisable. Si le problème se répète à chaque fois que vous minimisez et restaurez ML Studio, incluez la construction de l'application, l'échelle d'affichage et si les éditeurs ont été détachés ou cassés lors du reporting.
-Related: Show a window or restore your workspace | Put ML Studio windows on several monitors
+If a saved workspace keeps opening at the wrong size, use **View > Window layout > Arrange windows** to choose a layout. Once the editors are where you want them, use **Save custom layout as** to keep a reusable copy. If the problem recurs every time you minimize and restore AQUILA, include the app's build, display scale and whether the editors were detached or snapped when reporting it.
+Related: Show a window or restore your workspace | Put AQUILA windows on several monitors
 
 ### Dépannage de l'assistant Mix quand Mix Il n'est pas disponible
 <!-- article-id: Troubleshoot Mix Assistant when Mix It is unavailable -->
@@ -4153,17 +4205,13 @@ Maintenez Ctrl ou Maj tout en faisant glisser un fader de mixeur ou un bouton de
 Le choix est enregistré par profil et retourne en retournant à Full Mixer. Il s'applique aux fenêtres de mixeurs amarrées et détachées. Changer la taille préserve les paramètres de piste, le routage et les données du projet. Paramètres > Visibilité > Mixeur > Le sélecteur de taille Full Mixer cache le menu déroulant tout en conservant la taille choisie. Le mixeur traditionnel de style FL et la bande de canaux conservent leurs propres contrôles de taille.
 
 
-### Soutien au studio ML
-<!-- article-id: Supporting ML Studio -->
-Keywords: donate donation supporter lifetime activation Ko-fi PayPal export reminder license restore
+### Supporting ML Studio’s author
+<!-- article-id: Supporting ML Studio’s author -->
+Keywords: donate donation PayPal support free Michael Lane credits
 
-ML Studio sera toujours gratuit. Le jaune fixe **Donate** bouton ouvre une boîte de dialogue optionnelle supporteur. Une contribution ponctuelle de **€10 or more** par l'intermédiaire de l'élément supporteur ML Studio sur Ko-fi supprime définitivement ce bouton et le rappel affiché après des exportations réussies de chanson et Visualizer. Les contributions supérieures à 10 € sont appréciées. **Continue free** ferme le rappel sans affecter votre fichier exporté ni aucune fonctionnalité audio.
+AQUILA is free. The optional **Donate** button in the toolbar opens the PayPal page of Michael Lane, the author of ML Studio, in your browser. Much of AQUILA comes from that project. A donation unlocks nothing and AQUILA never reminds you about it.
 
-Après avoir payé, suivez le lien de livraison Ko-fi. Entrez votre email d'achat et **Ko-fi transaction ID** (pas l'ID de transaction PayPal) pour télécharger votre `.mlsupport` fichier d'activation. Choisir **Donate → Activate supporter** ou **Settings → General → Support ML Studio → Activate supporter...**, puis sélectionnez ce fichier. Les notifications de paiement peuvent prendre quelques minutes. Si la livraison échoue, contactez dorfhaus2@gmail.com avec votre reçu. Utilisez une commande séparée pour l'article supporteur, sans autres produits de magasin ou un rabais inférieur à 10 €.
-
-L'activation est sauvegardée en dehors des projets et des paramètres thématiques et survit aux mises à jour normales. Gardez le fichier d'activation pour le restaurer après une réinstallation ou sur un autre ordinateur. Il fonctionne hors ligne après importation. Ne partagez pas ou ne revendez pas votre fichier d'activation personnel. Les anciennes versions de l'application sans activation du supporteur ne peuvent pas l'importer.
-
-Le bouton Donat a des couleurs et une taille fixes et est exclu de la visibilité de la barre d'outils et de la mise en page personnalisée jusqu'à l'activation du supporteur. Il s'agit d'une exception intentionnelle à la visibilité de l'espace de travail. Les échecs d'exportation, les annulations et les rendus intermédiaires ne montrent pas de rappels de dons.
+Hide the button under **Settings > Visibility > Toolbar extras > Donate button**.
 
 <!-- source-reference-start -->
 ### Visibilité · Offer to use saved templates at startup (Project templates)
@@ -4226,11 +4274,11 @@ Keywords: visibility: drag from save menus (mixer presets) reference controls op
 Pour afficher ou masquer **Drag from Save menus**, ouvrez **Paramètres > Visibilité > Préréglages du Mixer > Drag from Save menus**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
-### Visibilité · Effect preset menu (Préréglages du Mixer)
-<!-- article-id: Visibility: Effect preset menu (Mixer presets) -->
-Keywords: visibility: effect preset menu (mixer presets) reference controls options settings
-Pour afficher ou masquer **Effect preset menu**, ouvrez **Paramètres > Visibilité > Préréglages du Mixer > Effect preset menu**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
-Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
+### Visibility: Installed FL Studio factory presets (Mixer presets)
+<!-- article-id: Visibility: Installed FL Studio factory presets (Mixer presets) -->
+Keywords: visibility: installed fl studio factory presets (mixer presets) reference controls options settings
+To show or hide **Installed FL Studio factory presets**, open **Settings > Visibility > Mixer presets > Installed FL Studio factory presets**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibilité · Colors in rename dialogs (Noms des pistes)
 <!-- article-id: Visibility: Colors in rename dialogs (Track naming) -->
@@ -4304,6 +4352,12 @@ Keywords: visibility: auto-hide toolbar (toolbar panels) reference controls opti
 Pour afficher ou masquer **Auto-hide toolbar**, ouvrez **Paramètres > Visibilité > Toolbar panels > Auto-hide toolbar**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
+### Visibility: ML Aero folding toolbar (Toolbar panels)
+<!-- article-id: Visibility: ML Aero folding toolbar (Toolbar panels) -->
+Keywords: visibility: ml aero folding toolbar (toolbar panels) reference controls options settings
+To show or hide **ML Aero folding toolbar**, open **Settings > Visibility > Toolbar panels > ML Aero folding toolbar**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
 ### Visibilité · Toolbar separators (Toolbar panels)
 <!-- article-id: Visibility: Toolbar separators (Toolbar panels) -->
 Keywords: visibility: toolbar separators (toolbar panels) reference controls options settings
@@ -4337,6 +4391,11 @@ Le texte long dans les deux barres de conseils s'arrête brièvement avant de d�
 Keywords: visibility: hint panel midi light (toolbar panels) reference controls options settings
 Pour afficher ou masquer **Hint panel MIDI light**, ouvrez **Paramètres > Visibilité > Toolbar panels > Hint panel MIDI light**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
+
+### Visibility: MIDI Activity (Toolbar panels)
+<!-- article-id: Visibility: MIDI Activity (Toolbar panels) -->
+Keywords: midi input activity toolbar panel flash indicator visibility
+Add **MIDI Activity** in the toolbar editor. **Settings > Visibility > Toolbar panels > MIDI Activity** shows or hides the light and keeps its saved toolbar position. The default visibility is **on**. This choice is saved per profile.
 
 ### Visibilité · Time display (Toolbar panels)
 <!-- article-id: Visibility: Time display (Toolbar panels) -->
@@ -4512,6 +4571,12 @@ Keywords: visibility: ml patch in plugin menus (stock plugins) reference control
 Pour afficher ou masquer **ML Patch in plugin menus**, ouvrez **Paramètres > Visibilité > Stock plugins > ML Patch in plugin menus**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
+### Visibility: ML Arcade in plugin menus (Stock plugins)
+<!-- article-id: Visibility: ML Arcade in plugin menus (Stock plugins) -->
+Keywords: visibility: ml arcade in plugin menus (stock plugins) reference controls options settings
+To show or hide **ML Arcade in plugin menus**, open **Settings > Visibility > Stock plugins > ML Arcade in plugin menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
 ### Visibilité · ML Patch effect rack (Stock plugins)
 <!-- article-id: Visibility: ML Patch effect rack (Stock plugins) -->
 Keywords: visibility: ml patch effect rack (stock plugins) reference controls options settings
@@ -4578,6 +4643,12 @@ Keywords: visibility: ml reverb mode selector (stock plugins) reference controls
 Pour afficher ou masquer **ML Reverb mode selector**, ouvrez **Paramètres > Visibilité > Stock plugins > ML Reverb mode selector**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
+### Visibility: ML Aero five-knob ML Limiter (Stock plugins)
+<!-- article-id: Visibility: ML Aero five-knob ML Limiter (Stock plugins) -->
+Keywords: visibility: ml aero five-knob ml limiter (stock plugins) reference controls options settings
+To show or hide **ML Aero five-knob ML Limiter**, open **Settings > Visibility > Stock plugins > ML Aero five-knob ML Limiter**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
 ### Visibilité · Advanced DSP controls (Stock plugins)
 <!-- article-id: Visibility: Advanced DSP controls (Stock plugins) -->
 Keywords: visibility: advanced dsp controls (stock plugins) reference controls options settings
@@ -4638,6 +4709,18 @@ Keywords: visibility: interface language (language) reference controls options s
 Pour afficher ou masquer **Langue de l’interface**, ouvrez **Paramètres > Visibilité > Langue > Langue de l’interface**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
+### Visibility: Theme tools and quick slots (Theme customization)
+<!-- article-id: Visibility: Theme tools and quick slots (Theme customization) -->
+Keywords: visibility: theme tools and quick slots (theme customization) reference controls options settings
+To show or hide **Theme tools and quick slots**, open **Settings > Visibility > Theme customization > Theme tools and quick slots**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
+### Visibility: Standard theme styles, fonts and featured colors (Theme customization)
+<!-- article-id: Visibility: Standard theme styles, fonts and featured colors (Theme customization) -->
+Keywords: visibility: standard theme styles, fonts and featured colors (theme customization) reference controls options settings
+To show or hide **Standard theme styles, fonts and featured colors**, open **Settings > Visibility > Theme customization > Standard theme styles, fonts and featured colors**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
 ### Visibilité · Control sensitivity settings (Theme customization)
 <!-- article-id: Visibility: Control sensitivity settings (Theme customization) -->
 Keywords: visibility: control sensitivity settings (theme customization) reference controls options settings
@@ -4679,6 +4762,24 @@ Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vé
 
 Dans **Paramètres > Appearance > Overview**, choisissez **ML Smooth**. La barre supérieure regroupe les menus du projet, les commandes de lecture, la position et le tempo. Cliquez sur **New pattern** (+) pour nommer le premier motif vide, ou faites un clic droit pour le motif vide suivant. **Follow playhead** active le défilement automatique. Un clic droit permet de choisir le défilement continu ou par pages. Les options **Pattern picker** et **Mode buttons** des paramètres de visibilité contrôlent ces boutons. Les boutons **Tracks**, **Mixer**, **Piano** et **Steps** ouvrent un éditeur ou le ramènent au premier plan. Cliquez de nouveau sur le bouton de l’éditeur au premier plan pour le masquer. Plusieurs éditeurs peuvent rester ouverts ensemble. Choisissez **Use the customizable toolbar in ML Smooth** dans le menu **Toolbar** ou dans la page Apparence pour retrouver vos panneaux et raccourcis personnalisés. Le choix d’un préréglage ou l’enregistrement d’une modification de la barre active aussi la disposition personnalisable. Dans le Mixer, choisissez **Attach to Playlist** pour afficher les pistes au-dessus de la console. Le Piano Roll et le séquenceur pas à pas gardent leur propre position lorsque les pistes et la console sont attachées. Les pas actifs et inactifs alternent de couleur par groupe de temps. Dans le menu du séquenceur, **Auto resize > Minimum height** ajuste la hauteur à chaque ajout d’instrument. Choisissez **Off** pour conserver la hauteur actuelle. L’inspecteur du Piano Roll donne accès à l’instrument, à la grille, à la quantification et à la ligne d’automation. Dans le séquenceur pas à pas, chaque rangée regroupe l’instrument, le routage, le panoramique, le volume, la hauteur, le mode muet et le solo. Détacher la console rétablit les positions précédentes. Dans la tranche ML Smooth, cliquez sur les cercles à côté de Input pour alterner entre stéréo et sommation mono avant les effets. Le potentiomètre à droite de Pan règle la séparation stéréo. Faites un clic droit pour saisir une valeur ou créer une automation. Masquez le potentiomètre dans **Paramètres > Visibilité > Mixeur > Stereo separation on Full Mixer strips**. Chaque effet ajouté fait apparaître un nouvel emplacement. Si la fenêtre est trop basse, le bouton FX ouvre la chaîne complète et le bouton + ajoute un effet. Au-dessus du fader, la case de gauche indique le gain en dB et permet de saisir une valeur. Celle de droite affiche la crête maximale en dBFS. Cliquez dessus pour réinitialiser les crêtes.
 La zone Inspecteur de l’afficheur indique la piste ou la sélection et décrit la commande survolée. Le bouton info la masque ou l’affiche. La flèche de téléchargement ouvre les mises à jour et indique leur progression. Dans Réglages > Apparence > Vue d’ensemble, réglez les libellés, le contraste de la grille du piano roll et la tranche du mixeur complet. Les éditeurs des instruments et effets intégrés adoptent ML Smooth dès sa sélection, y compris les éditeurs déjà ouverts. Désactivez **Use ML Smooth in stock plugin editors** pour retrouver leur apparence originale. Les plug-ins tiers conservent leur propre interface dans un cadre ML Smooth. Le mixeur complet utilise par défaut le style Clean Modern du thème normal. L’arc du panoramique s’allume du centre vers le côté choisi et s’éteint au centre. Choisissez ML Smooth pour placer les inserts en haut. Le mixeur traditionnel conserve sa disposition. Les inserts actifs sont bleus, les inserts désactivés sont gris. Les notes MIDI sans groupe prennent la couleur de leur vélocité. Cliquez de nouveau sur **ML Smooth** pour retrouver votre thème standard.
+
+### Visibility: ML Aero (Theme customization)
+<!-- article-id: Visibility: ML Aero (Theme customization) -->
+Keywords: visibility: ml aero (theme customization) reference controls options settings
+To show or hide **ML Aero**, open **Settings > Visibility > Theme customization > ML Aero**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
+### Visibility: ML Aero accent color (Theme customization)
+<!-- article-id: Visibility: ML Aero accent color (Theme customization) -->
+Keywords: visibility: ml aero accent color (theme customization) reference controls options settings
+To show or hide **ML Aero accent color**, open **Settings > Visibility > Theme customization > ML Aero accent color**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
+### Visibility: ML Clear (Theme customization)
+<!-- article-id: Visibility: ML Clear (Theme customization) -->
+Keywords: visibility: ml clear (theme customization) reference controls options settings
+To show or hide **ML Clear**, open **Settings > Visibility > Theme customization > ML Clear**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibilité · Global glow (Theme customization)
 <!-- article-id: Visibility: Global glow (Theme customization) -->
@@ -4778,6 +4879,12 @@ Keywords: visibility: smart disable setting (input customization) reference cont
 Pour afficher ou masquer **Smart disable setting**, ouvrez **Paramètres > Visibilité > Input customization > Smart disable setting**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
+### Visibility: Mix in ASIO callback (Input customization)
+<!-- article-id: Visibility: Mix in ASIO callback (Input customization) -->
+Keywords: visibility: mix in asio callback (input customization) reference controls options settings
+To show or hide **Mix in ASIO callback**, open **Settings > Visibility > Input customization > Mix in ASIO callback**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
 ### Visibilité · Advanced audio settings (Input customization)
 <!-- article-id: Visibility: Advanced audio settings (Input customization) -->
 Keywords: visibility: advanced audio settings (input customization) reference controls options settings
@@ -4795,6 +4902,24 @@ Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vé
 Keywords: visibility: ctrl/cmd+shift drag range selection (input customization) reference controls options settings
 Pour afficher ou masquer **Ctrl/Cmd+Shift drag range selection**, ouvrez **Paramètres > Visibilité > Input customization > Ctrl/Cmd+Shift drag range selection**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
+
+### Visibility: Donate button (Toolbar extras)
+<!-- article-id: Visibility: Donate button (Toolbar extras) -->
+Keywords: visibility donate button toolbar extras settings
+To show or hide **Donate button**, open **Settings > Visibility > Toolbar extras > Donate button**. The default visibility is **on**. This choice is saved per profile.
+The button opens the optional donation page. A customized toolbar layout can also hide it.
+
+### Visibility: Report a Bug button (Toolbar extras)
+<!-- article-id: Visibility: Report a Bug button (Toolbar extras) -->
+Keywords: visibility: report a bug button (toolbar extras) reference controls options settings
+To show or hide **Report a Bug button**, open **Settings > Visibility > Toolbar extras > Report a Bug button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
+### Visibility: Browser refresh button (Browser)
+<!-- article-id: Visibility: Browser refresh button (Browser) -->
+Keywords: visibility: browser refresh button (browser) reference controls options settings
+To show or hide **Browser refresh button**, open **Settings > Visibility > Browser > Browser refresh button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibilité · CPU and live monitor (Toolbar extras)
 <!-- article-id: Visibility: CPU and live monitor (Toolbar extras) -->
@@ -4920,12 +5045,6 @@ Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vé
 <!-- article-id: Visibility: ML Drums pad editor (Toolbar extras) -->
 Keywords: visibility: ml drums pad editor (toolbar extras) reference controls options settings
 Pour afficher ou masquer **ML Drums pad editor**, ouvrez **Paramètres > Visibilité > Toolbar extras > ML Drums pad editor**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
-Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
-
-### Visibilité · ML Saturator in plugin menus (Toolbar extras)
-<!-- article-id: Visibility: ML Saturator in plugin menus (Toolbar extras) -->
-Keywords: visibility: ml saturator in plugin menus (toolbar extras) reference controls options settings
-Pour afficher ou masquer **ML Saturator in plugin menus**, ouvrez **Paramètres > Visibilité > Toolbar extras > ML Saturator in plugin menus**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
 ### Visibilité · ML Plasma in plugin menus (Toolbar extras)
@@ -5054,6 +5173,12 @@ Keywords: visibility: file information panel (browser) reference controls option
 Pour afficher ou masquer **File information panel**, ouvrez **Paramètres > Visibilité > Navigateur > File information panel**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
+### Visibility: Shared themes tab and Share theme button (Browser)
+<!-- article-id: Visibility: Shared themes tab and Share theme button (Browser) -->
+Keywords: visibility: shared themes tab and share theme button (browser) reference controls options settings
+To show or hide **Shared themes tab and Share theme button**, open **Settings > Visibility > Browser > Shared themes tab and Share theme button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
 ### Visibilité · Inspector EQ (Attached mixer inspector)
 <!-- article-id: Visibility: Inspector EQ (Attached mixer inspector) -->
 Keywords: visibility: inspector eq (attached mixer inspector) reference controls options settings
@@ -5156,6 +5281,12 @@ Keywords: visibility: reference video track (playlist) reference controls option
 Pour afficher ou masquer **Reference video track**, ouvrez **Paramètres > Visibilité > Playlist > Reference video track**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
+### Visibility: Extract reference video soundtrack (Playlist)
+<!-- article-id: Visibility: Extract reference video soundtrack (Playlist) -->
+Keywords: visibility: extract reference video soundtrack (playlist) reference controls options settings
+To show or hide **Extract reference video soundtrack**, open **Settings > Visibility > Playlist > Extract reference video soundtrack**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
 ### Visibilité · Visuals lane (Playlist)
 <!-- article-id: Visibility: Visuals lane (Playlist) -->
 Keywords: visibility: visuals lane (playlist) reference controls options settings
@@ -5204,11 +5335,35 @@ Keywords: visibility: add button below playlist tracks (playlist) reference cont
 Pour afficher ou masquer **Add button below Playlist tracks**, ouvrez **Paramètres > Visibilité > Playlist > Add button below Playlist tracks**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
+### Visibility: ML Aero full-height clip previews (Playlist)
+<!-- article-id: Visibility: ML Aero full-height clip previews (Playlist) -->
+Keywords: visibility: ml aero full-height clip previews (playlist) reference controls options settings
+To show or hide **ML Aero full-height clip previews**, open **Settings > Visibility > Playlist > ML Aero full-height clip previews**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
 ### Visibilité · Track drag destination (Playlist)
 <!-- article-id: Visibility: Track drag destination (Playlist) -->
 Keywords: visibility: track drag destination (playlist) reference controls options settings
 Pour afficher ou masquer **Track drag destination**, ouvrez **Paramètres > Visibilité > Playlist > Track drag destination**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
+
+### Visibility: Right Alt-click to mute clips (Playlist)
+<!-- article-id: Visibility: Right Alt-click to mute clips (Playlist) -->
+Keywords: visibility: right alt-click to mute clips (playlist) reference controls options settings
+To show or hide **Right Alt-click to mute clips**, open **Settings > Visibility > Playlist > Right Alt-click to mute clips**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
+### Visibility: Playlist clip preview (Playlist)
+<!-- article-id: Visibility: Playlist clip preview (Playlist) -->
+Keywords: visibility: playlist clip preview (playlist) reference controls options settings
+To show or hide **Playlist clip preview**, open **Settings > Visibility > Playlist > Playlist clip preview**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
+### Visibility: Select clips in Playlist time range (Playlist)
+<!-- article-id: Visibility: Select clips in Playlist time range (Playlist) -->
+Keywords: visibility: select clips in playlist time range (playlist) reference controls options settings
+To show or hide **Select clips in Playlist time range**, open **Settings > Visibility > Playlist > Select clips in Playlist time range**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibilité · Playlist clip brightness (Playlist)
 <!-- article-id: Visibility: Playlist clip brightness (Playlist) -->
@@ -5270,11 +5425,59 @@ Keywords: visibility: clip pitch and timing history (playlist) reference control
 Pour afficher ou masquer **Clip pitch and timing history**, ouvrez **Paramètres > Visibilité > Playlist > Clip pitch and timing history**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
+### Visibility: Merge pattern and automation clips (Playlist)
+<!-- article-id: Visibility: Merge pattern and automation clips (Playlist) -->
+Keywords: visibility: merge pattern and automation clips (playlist) reference controls options settings
+To show or hide **Merge pattern and automation clips**, open **Settings > Visibility > Playlist > Merge pattern and automation clips**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
 ### Visibilité · Transpose selected clips menu (Playlist)
 <!-- article-id: Visibility: Transpose selected clips menu (Playlist) -->
 Keywords: visibility: transpose selected clips menu (playlist) reference controls options settings
 Pour afficher ou masquer **Transpose selected clips menu**, ouvrez **Paramètres > Visibilité > Playlist > Transpose selected clips menu**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
+
+### Visibility: MIDI clip fades and gain (Playlist)
+<!-- article-id: Visibility: MIDI clip fades and gain (Playlist) -->
+Keywords: visibility: midi clip fades and gain (playlist) reference controls options settings
+To show or hide **MIDI clip fades and gain**, open **Settings > Visibility > Playlist > MIDI clip fades and gain**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
+### Visibility: Clip position lock (Playlist)
+<!-- article-id: Visibility: Clip position lock (Playlist) -->
+Keywords: visibility: clip position lock (playlist) reference controls options settings
+To show or hide **Clip position lock**, open **Settings > Visibility > Playlist > Clip position lock**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
+### Visibility: Linked clip pitch (Playlist)
+<!-- article-id: Visibility: Linked clip pitch (Playlist) -->
+Keywords: visibility: linked clip pitch (playlist) reference controls options settings
+To show or hide **Linked clip pitch**, open **Settings > Visibility > Playlist > Linked clip pitch**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
+### Visibility: Playlist track lock buttons (Playlist)
+<!-- article-id: Visibility: Playlist track lock buttons (Playlist) -->
+Keywords: visibility: playlist track lock buttons (playlist) reference controls options settings
+To show or hide **Playlist track lock buttons**, open **Settings > Visibility > Playlist > Playlist track lock buttons**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
+### Visibility: Bounce Master mix to Playlist (Playlist)
+<!-- article-id: Visibility: Bounce Master mix to Playlist (Playlist) -->
+Keywords: visibility: bounce master mix to playlist (playlist) reference controls options settings
+To show or hide **Bounce Master mix to Playlist**, open **Settings > Visibility > Playlist > Bounce Master mix to Playlist**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
+### Visibility: Audio clip gain readout (Playlist)
+<!-- article-id: Visibility: Audio clip gain readout (Playlist) -->
+Keywords: visibility: audio clip gain readout (playlist) reference controls options settings
+To show or hide **Audio clip gain readout**, open **Settings > Visibility > Playlist > Audio clip gain readout**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
+### Visibility: Right-click gain and point menus (Playlist)
+<!-- article-id: Visibility: Right-click gain and point menus (Playlist) -->
+Keywords: visibility: right-click gain and point menus (playlist) reference controls options settings
+To show or hide **Right-click gain and point menus**, open **Settings > Visibility > Playlist > Right-click gain and point menus**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibilité · Drag audio clip routing to Mixer (Playlist)
 <!-- article-id: Visibility: Drag audio clip routing to Mixer (Playlist) -->
@@ -5298,6 +5501,12 @@ Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vé
 <!-- article-id: Visibility: Detailed grid settings (Playlist) -->
 Keywords: visibility grid snap swing
 Dans **Paramètres > Visibilité > Playlist > Detailed grid settings**, masquez ou affichez les commandes de division personnalisée, de swing et de magnétisme relatif. Les réglages restent actifs.
+
+### Visibility: Grid and swing presets (Playlist)
+<!-- article-id: Visibility: Grid and swing presets (Playlist) -->
+Keywords: visibility: grid and swing presets (playlist) reference controls options settings
+To show or hide **Grid and swing presets**, open **Settings > Visibility > Playlist > Grid and swing presets**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibilité · Playlist regions (Playlist)
 <!-- article-id: Visibility: Playlist regions (Playlist) -->
@@ -5339,6 +5548,12 @@ Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vé
 Keywords: visibility: snap trimmed edges to the grid (playlist) reference controls options settings
 Pour afficher ou masquer **Snap trimmed edges to the grid**, ouvrez **Paramètres > Visibilité > Playlist > Snap trimmed edges to the grid**. Par défaut, cette option est **désactivée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
+
+### Visibility: Slice right-click removes the shorter side (Playlist)
+<!-- article-id: Visibility: Slice right-click removes the shorter side (Playlist) -->
+Keywords: visibility: slice right-click removes the shorter side (playlist) reference controls options settings
+To show or hide **Slice right-click removes the shorter side**, open **Settings > Visibility > Playlist > Slice right-click removes the shorter side**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibilité · Clip snap animation (Playlist)
 <!-- article-id: Visibility: Clip snap animation (Playlist) -->
@@ -5396,6 +5611,24 @@ Keywords: visibility: audio clip waveforms (playlist) reference controls options
 Pour afficher ou masquer **Audio clip waveforms**, ouvrez **Paramètres > Visibilité > Playlist > Audio clip waveforms**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
+### Visibility: Playlist waveform colors (Playlist)
+<!-- article-id: Visibility: Playlist waveform colors (Playlist) -->
+Keywords: visibility: playlist waveform colors (playlist) reference controls options settings
+To show or hide **Playlist waveform colors**, open **Settings > Visibility > Playlist > Playlist waveform colors**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
+### Visibility: Slice audio at transients (Playlist)
+<!-- article-id: Visibility: Slice audio at transients (Playlist) -->
+Keywords: visibility: slice audio at transients (playlist) reference controls options settings
+To show or hide **Slice audio at transients**, open **Settings > Visibility > Playlist > Slice audio at transients**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
+### Visibility: Move slices to separate tracks (Playlist)
+<!-- article-id: Visibility: Move slices to separate tracks (Playlist) -->
+Keywords: visibility: move slices to separate tracks (playlist) reference controls options settings
+To show or hide **Move slices to separate tracks**, open **Settings > Visibility > Playlist > Move slices to separate tracks**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
 ### Visibilité · Enlarge lanes while recording (Playlist)
 <!-- article-id: Visibility: Enlarge lanes while recording (Playlist) -->
 Keywords: visibility: enlarge lanes while recording (playlist) reference controls options settings
@@ -5419,6 +5652,18 @@ Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vé
 Keywords: visibility: ml arranger (playlist) reference controls options settings
 Pour afficher ou masquer **ML Arranger**, ouvrez **Paramètres > Visibilité > Playlist > ML Arranger**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
+
+### Visibility: Arranger bands and section editing (Playlist)
+<!-- article-id: Visibility: Arranger bands and section editing (Playlist) -->
+Keywords: visibility: arranger bands and section editing (playlist) reference controls options settings
+To show or hide **Arranger bands and section editing**, open **Settings > Visibility > Playlist > Arranger bands and section editing**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
+### Visibility: Add Arranger parts directly from clips (Playlist)
+<!-- article-id: Visibility: Add Arranger parts directly from clips (Playlist) -->
+Keywords: visibility: add arranger parts directly from clips (playlist) reference controls options settings
+To show or hide **Add Arranger parts directly from clips**, open **Settings > Visibility > Playlist > Add Arranger parts directly from clips**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibilité · Arranger Styles browser and MIDI import (Playlist)
 <!-- article-id: Visibility: Arranger Styles browser and MIDI import (Playlist) -->
@@ -5450,11 +5695,23 @@ Keywords: visibility: arranger playlist playback switch (playlist) reference con
 Pour afficher ou masquer **Arranger Playlist playback switch**, ouvrez **Paramètres > Visibilité > Playlist > Arranger Playlist playback switch**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
+### Visibility: Arranger drum parts (Playlist)
+<!-- article-id: Visibility: Arranger drum parts (Playlist) -->
+Keywords: visibility: arranger drum parts (playlist) reference controls options settings
+To show or hide **Arranger drum parts**, open **Settings > Visibility > Playlist > Arranger drum parts**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
 ### Visibilité · Arranger player volume and routing (Playlist)
 <!-- article-id: Visibility: Arranger player volume and routing (Playlist) -->
 Keywords: visibility: arranger player volume and routing (playlist) reference controls options settings
 Pour afficher ou masquer **Arranger player volume and routing**, ouvrez **Paramètres > Visibilité > Playlist > Arranger player volume and routing**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
+
+### Visibility: Arranger harmony source (Playlist)
+<!-- article-id: Visibility: Arranger harmony source (Playlist) -->
+Keywords: visibility: arranger harmony source (playlist) reference controls options settings
+To show or hide **Arranger harmony source**, open **Settings > Visibility > Playlist > Arranger harmony source**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibilité · Arranger shared chord chart (Playlist)
 <!-- article-id: Visibility: Arranger shared chord chart (Playlist) -->
@@ -5503,6 +5760,12 @@ Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vé
 Keywords: visibility: clip picker resize handle (playlist) reference controls options settings
 Pour afficher ou masquer **Clip Picker resize handle**, ouvrez **Paramètres > Visibilité > Playlist > Clip Picker resize handle**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
+
+### Visibility: Group audio slices in Clip Picker (Playlist)
+<!-- article-id: Visibility: Group audio slices in Clip Picker (Playlist) -->
+Keywords: visibility: group audio slices in clip picker (playlist) reference controls options settings
+To show or hide **Group audio slices in Clip Picker**, open **Settings > Visibility > Playlist > Group audio slices in Clip Picker**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibilité · Clip picker usage filters (Playlist)
 <!-- article-id: Visibility: Clip picker usage filters (Playlist) -->
@@ -5564,17 +5827,41 @@ Keywords: visibility: vocal align command (playlist) reference controls options 
 Pour afficher ou masquer **Vocal Align command**, ouvrez **Paramètres > Visibilité > Playlist > Vocal Align command**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
+### Visibility: Adjust clip gain in time selection (Playlist)
+<!-- article-id: Visibility: Adjust clip gain in time selection (Playlist) -->
+Keywords: visibility: adjust clip gain in time selection (playlist) reference controls options settings
+To show or hide **Adjust clip gain in time selection**, open **Settings > Visibility > Playlist > Adjust clip gain in time selection**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
+### Visibility: Compound clip creation and brush (Playlist)
+<!-- article-id: Visibility: Compound clip creation and brush (Playlist) -->
+Keywords: visibility: compound clip creation and brush (playlist) reference controls options settings
+To show or hide **Compound clip creation and brush**, open **Settings > Visibility > Playlist > Compound clip creation and brush**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
 ### Visibilité · Mix Prep (Playlist)
 <!-- article-id: Visibility: Mix Prep (Playlist) -->
 Keywords: visibility: mix prep (playlist) reference controls options settings
 Pour afficher ou masquer **Mix Prep**, ouvrez **Paramètres > Visibilité > Playlist > Mix Prep**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
+### Visibility: Mix Prep routing options (Playlist)
+<!-- article-id: Visibility: Mix Prep routing options (Playlist) -->
+Keywords: visibility: mix prep routing options (playlist) reference controls options settings
+To show or hide **Mix Prep routing options**, open **Settings > Visibility > Playlist > Mix Prep routing options**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
 ### Visibilité · Stem separation clip command (Playlist)
 <!-- article-id: Visibility: Stem separation clip command (Playlist) -->
 Keywords: visibility: stem separation clip command (playlist) reference controls options settings
 Pour afficher ou masquer **Stem separation clip command**, ouvrez **Paramètres > Visibilité > Playlist > Stem separation clip command**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
+
+### Visibility: Drum separation (Playlist)
+<!-- article-id: Visibility: Drum separation (Playlist) -->
+Keywords: visibility: drum separation (playlist) reference controls options settings
+To show or hide **Drum separation**, open **Settings > Visibility > Playlist > Drum separation**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibilité · Extract MIDI clip command (Playlist)
 <!-- article-id: Visibility: Extract MIDI clip command (Playlist) -->
@@ -5660,6 +5947,12 @@ Keywords: visibility: match note colors in piano roll controls (piano roll) refe
 Pour afficher ou masquer **Match note colors in Piano Roll controls**, ouvrez **Paramètres > Visibilité > Éditeur de notes > Match note colors in Piano Roll controls**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
+### Visibility: Note group gradient settings (Piano Roll)
+<!-- article-id: Visibility: Note group gradient settings (Piano Roll) -->
+Keywords: visibility: note group gradient settings (piano roll) reference controls options settings
+To show or hide **Note group gradient settings**, open **Settings > Visibility > Piano Roll > Note group gradient settings**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
 ### Visibilité · Show same-instrument notes as solid in Group Piano Roll (Éditeur de notes)
 <!-- article-id: Visibility: Show same-instrument notes as solid in Group Piano Roll (Piano Roll) -->
 Keywords: visibility: show same-instrument notes as solid in group piano roll (piano roll) reference controls options settings
@@ -5671,6 +5964,12 @@ Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vé
 Keywords: visibility: shared piano roll part colors and note names (piano roll) reference controls options settings
 Pour afficher ou masquer **Shared Piano Roll part colors and note names**, ouvrez **Paramètres > Visibilité > Éditeur de notes > Shared Piano Roll part colors and note names**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
+
+### Visibility: MIDI warp markers (Piano Roll)
+<!-- article-id: Visibility: MIDI warp markers (Piano Roll) -->
+Keywords: visibility: midi warp markers (piano roll) reference controls options settings
+To show or hide **MIDI warp markers**, open **Settings > Visibility > Piano Roll > MIDI warp markers**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibilité · Pitch labels inside notes (ML Clean) (Éditeur de notes)
 <!-- article-id: Visibility: Pitch labels inside notes (ML Clean) (Piano Roll) -->
@@ -5685,6 +5984,24 @@ Ouvrir **Paramètres > Visibilité > Éditeur de notes > Pitch labels inside not
 Keywords: visibility: ghost notes from other channels (piano roll) reference controls options settings
 Pour afficher ou masquer **Ghost notes from other channels**, ouvrez **Paramètres > Visibilité > Éditeur de notes > Ghost notes from other channels**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
+
+### Visibility: Double right-click jumps to a ghost note’s channel (Piano Roll)
+<!-- article-id: Visibility: Double right-click jumps to a ghost note’s channel (Piano Roll) -->
+Keywords: visibility: double right-click jumps to a ghost note’s channel (piano roll) reference controls options settings
+To show or hide **Double right-click jumps to a ghost note’s channel**, open **Settings > Visibility > Piano Roll > Double right-click jumps to a ghost note’s channel**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
+### Visibility: Resize notes from left edge (Piano Roll)
+<!-- article-id: Visibility: Resize notes from left edge (Piano Roll) -->
+Keywords: visibility: resize notes from left edge (piano roll) reference controls options settings
+To show or hide **Resize notes from left edge**, open **Settings > Visibility > Piano Roll > Resize notes from left edge**. The default visibility is **off**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
+### Visibility: Slice right-click removes the shorter side (Piano Roll)
+<!-- article-id: Visibility: Slice right-click removes the shorter side (Piano Roll) -->
+Keywords: visibility: slice right-click removes the shorter side (piano roll) reference controls options settings
+To show or hide **Slice right-click removes the shorter side**, open **Settings > Visibility > Piano Roll > Slice right-click removes the shorter side**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibilité · Toolbar layout editing (Éditeur de notes)
 <!-- article-id: Visibility: Toolbar layout editing (Piano Roll) -->
@@ -5709,6 +6026,12 @@ Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vé
 Keywords: visibility: midi cc lanes (piano roll) reference controls options settings
 Pour afficher ou masquer **MIDI CC lanes**, ouvrez **Paramètres > Visibilité > Éditeur de notes > MIDI CC lanes**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
+
+### Visibility: Stacked MIDI CC lanes (Piano Roll)
+<!-- article-id: Visibility: Stacked MIDI CC lanes (Piano Roll) -->
+Keywords: visibility: stacked midi cc lanes (piano roll) reference controls options settings
+To show or hide **Stacked MIDI CC lanes**, open **Settings > Visibility > Piano Roll > Stacked MIDI CC lanes**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibilité · MIDI pitch bend lane (Éditeur de notes)
 <!-- article-id: Visibility: MIDI pitch bend lane (Piano Roll) -->
@@ -5814,6 +6137,18 @@ Keywords: visibility: ml midi out in add menus and edit midi shortcuts (channel 
 Pour afficher ou masquer **ML MIDI Out in Add menus and Edit MIDI shortcuts**, ouvrez **Paramètres > Visibilité > Rack de canaux > ML MIDI Out in Add menus and Edit MIDI shortcuts**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
+### Visibility: ML MIDI Out named CC maps (Channel Rack)
+<!-- article-id: Visibility: ML MIDI Out named CC maps (Channel Rack) -->
+Keywords: visibility: ml midi out named cc maps (channel rack) reference controls options settings
+To show or hide **ML MIDI Out named CC maps**, open **Settings > Visibility > Channel Rack > ML MIDI Out named CC maps**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
+### Visibility: ML MIDI Out tempo-synced LFO (Channel Rack)
+<!-- article-id: Visibility: ML MIDI Out tempo-synced LFO (Channel Rack) -->
+Keywords: visibility: ml midi out tempo-synced lfo (channel rack) reference controls options settings
+To show or hide **ML MIDI Out tempo-synced LFO**, open **Settings > Visibility > Channel Rack > ML MIDI Out tempo-synced LFO**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
 ### Visibilité · Mixer routing menu (Rack de canaux)
 <!-- article-id: Visibility: Mixer routing menu (Channel Rack) -->
 Keywords: visibility: mixer routing menu (channel rack) reference controls options settings
@@ -5891,6 +6226,12 @@ Keywords: visibility: draw lfo button (plugin windows) settings
 Ouvrez **Settings > Visibility > Plugin windows > Draw LFO button**. Cette option est activée par défaut.
 Ce bouton transforme une forme d’onde en un cycle modifiable dans le graphique de modulation. Le masquer conserve vos courbes et vos liaisons.
 
+### Visibility: Drag modulation target depth (Plugin windows)
+<!-- article-id: Visibility: Drag modulation target depth (Plugin windows) -->
+Keywords: visibility: drag modulation target depth (plugin windows) reference controls options settings
+To show or hide **Drag modulation target depth**, open **Settings > Visibility > Plugin windows > Drag modulation target depth**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
 ### Visibilité · ML Ambient in plugin menus (Fenêtres de plugins)
 <!-- article-id: Visibility: ML Ambient in plugin menus (Plugin windows) -->
 Keywords: visibility: ml ambient in plugin menus (plugin windows) reference controls options settings
@@ -5920,6 +6261,17 @@ Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vé
 Keywords: visibility: resize ml press and ml limiter (plugin windows) reference controls options settings
 Pour afficher ou masquer **Resize ML Press and ML Limiter**, ouvrez **Paramètres > Visibilité > Fenêtres de plugins > Resize ML Press and ML Limiter**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
+
+### Visibility: MIDI From and To on plug-ins (Plugin windows)
+<!-- article-id: Visibility: MIDI From and To on plug-ins (Plugin windows) -->
+Keywords: MIDI From To wrapper plug-in routing menus
+Open **Settings > Visibility > Plugin windows > MIDI From and To on plug-ins** to show or hide the named menus on instrument and effect windows. The choice is saved per profile. The default visibility is **on**.
+
+### Visibility: MIDI routing (Plugin windows)
+<!-- article-id: Visibility: MIDI routing (Plugin windows) -->
+Keywords: visibility: midi routing (plugin windows) reference controls options settings
+To show or hide **MIDI routing**, open **Settings > Visibility > Plugin windows > MIDI routing**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibilité · Plug-in MIDI ports (Fenêtres de plugins)
 <!-- article-id: Visibility: Plug-in MIDI ports (Plugin windows) -->
@@ -5993,11 +6345,23 @@ Keywords: visibility: effect chain multi-selection and dragging (plugin picker) 
 Pour afficher ou masquer **Effect Chain multi-selection and dragging**, ouvrez **Paramètres > Visibilité > Plugin Picker > Effect Chain multi-selection and dragging**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
+### Visibility: Copy and paste Mixer values (Mixer)
+<!-- article-id: Visibility: Copy and paste Mixer values (Mixer) -->
+Keywords: visibility: copy and paste mixer values (mixer) reference controls options settings
+To show or hide **Copy and paste Mixer values**, open **Settings > Visibility > Mixer > Copy and paste Mixer values**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
 ### Visibilité · Écrêtage multipiste (Mixeur)
 <!-- article-id: Visibility: Clip everything (Mixer) -->
 Keywords: visibility: clip everything (mixer) reference controls options settings
 Pour afficher ou masquer **Écrêtage multipiste**, ouvrez **Paramètres > Visibilité > Mixeur > Écrêtage multipiste**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
+
+### Visibility: Align related tracks (Mixer)
+<!-- article-id: Visibility: Align related tracks (Mixer) -->
+Keywords: visibility: align related tracks (mixer) reference controls options settings
+To show or hide **Align related tracks**, open **Settings > Visibility > Mixer > Align related tracks**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibilité · Double-click channel names to rename (Mixeur)
 <!-- article-id: Visibility: Double-click channel names to rename (Mixer) -->
@@ -6058,6 +6422,12 @@ Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vé
 Keywords: visibility: ssl 360 link section pages (mixer) reference controls options settings
 Pour afficher ou masquer **SSL 360 Link section pages**, ouvrez **Paramètres > Visibilité > Mixeur > SSL 360 Link section pages**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
+
+### Visibility: Mapped controls in Channel Strip view (Mixer)
+<!-- article-id: Visibility: Mapped controls in Channel Strip view (Mixer) -->
+Keywords: visibility: mapped controls in channel strip view (mixer) reference controls options settings
+To show or hide **Mapped controls in Channel Strip view**, open **Settings > Visibility > Mixer > Mapped controls in Channel Strip view**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibilité · Custom plug-in pages in Channel Strip Mixer (Mixeur)
 <!-- article-id: Visibility: Custom plug-in pages in Channel Strip Mixer (Mixer) -->
@@ -6215,6 +6585,12 @@ Keywords: visibility: mixer section collapse controls (mixer) reference controls
 Pour afficher ou masquer **Mixer section collapse controls**, ouvrez **Paramètres > Visibilité > Mixeur > Mixer section collapse controls**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
+### Visibility: Traditional Alt strip section controls (Mixer)
+<!-- article-id: Visibility: Traditional Alt strip section controls (Mixer) -->
+Keywords: visibility: traditional alt strip section controls (mixer) reference controls options settings
+To show or hide **Traditional Alt strip section controls**, open **Settings > Visibility > Mixer > Traditional Alt strip section controls**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
 ### Visibilité · Mixer separator color (Mixeur)
 <!-- article-id: Visibility: Mixer separator color (Mixer) -->
 Keywords: visibility: mixer separator color (mixer) reference controls options settings
@@ -6333,6 +6709,12 @@ Keywords: visibility: ml smooth gain and peak displays (mixer) reference control
 Pour afficher ou masquer **ML Smooth gain and peak displays**, ouvrez **Paramètres > Visibilité > Mixeur > ML Smooth gain and peak displays**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
+### Visibility: ML Aero compact mixer (Mixer)
+<!-- article-id: Visibility: ML Aero compact mixer (Mixer) -->
+Keywords: visibility: ml aero compact mixer (mixer) reference controls options settings
+To show or hide **ML Aero compact mixer**, open **Settings > Visibility > Mixer > ML Aero compact mixer**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
 ### Visibilité · Channel meters (Mixeur)
 <!-- article-id: Visibility: Channel meters (Mixer) -->
 Keywords: visibility: channel meters (mixer) reference controls options settings
@@ -6375,17 +6757,17 @@ Keywords: visibility: update preferences (workspace) reference controls options 
 Pour afficher ou masquer **Update preferences**, ouvrez **Paramètres > Visibilité > Espace de travail > Update preferences**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
-### Visibilité · Usage statistics setting (Espace de travail)
-<!-- article-id: Visibility: Usage statistics setting (Workspace) -->
-Keywords: visibility: usage statistics setting (workspace) reference controls options settings
-Pour afficher ou masquer **Usage statistics setting**, ouvrez **Paramètres > Visibilité > Espace de travail > Usage statistics setting**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
-Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
-
 ### Visibilité · Ableton Live and Pro Tools in Open project (Espace de travail)
 <!-- article-id: Visibility: Ableton Live and Pro Tools in Open project (Workspace) -->
 Keywords: visibility: ableton live and pro tools in open project (workspace) reference controls options settings
 Pour afficher ou masquer **Ableton Live and Pro Tools in Open project**, ouvrez **Paramètres > Visibilité > Espace de travail > Ableton Live and Pro Tools in Open project**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
+
+### Visibility: LMMS in Open project (Workspace)
+<!-- article-id: Visibility: LMMS in Open project (Workspace) -->
+Keywords: visibility: lmms in open project (workspace) reference controls options settings
+To show or hide **LMMS in Open project**, open **Settings > Visibility > Workspace > LMMS in Open project**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibilité · File management actions (Espace de travail)
 <!-- article-id: Visibility: File management actions (Workspace) -->
@@ -6447,11 +6829,11 @@ Keywords: visibility: user guide menu item (workspace) reference controls option
 Pour afficher ou masquer **User Guide menu item**, ouvrez **Paramètres > Visibilité > Espace de travail > User Guide menu item**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
-### Visibilité · ML Studio Helper companion (Espace de travail)
-<!-- article-id: Visibility: ML Studio Helper companion (Workspace) -->
+### Visibility: AQUILA Helper companion (Workspace)
+<!-- article-id: Visibility: AQUILA Helper companion (Workspace) -->
 Keywords: visibility: ml studio helper companion (workspace) reference controls options settings
-Pour afficher ou masquer **ML Studio Helper companion**, ouvrez **Paramètres > Visibilité > Espace de travail > ML Studio Helper companion**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
-Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
+To show or hide **AQUILA Helper companion**, open **Settings > Visibility > Workspace > AQUILA Helper companion**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibilité · User Guide: Detach button (Espace de travail)
 <!-- article-id: Visibility: User Guide: Detach button (Workspace) -->
@@ -6548,6 +6930,12 @@ Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vé
 Keywords: visibility: controls shortcut browser (settings tabs) reference controls options settings
 Pour afficher ou masquer **Controls shortcut browser**, ouvrez **Paramètres > Visibilité > Settings tabs > Controls shortcut browser**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
+
+### Visibility: Controls keyboard layout picker (Settings tabs)
+<!-- article-id: Visibility: Controls keyboard layout picker (Settings tabs) -->
+Keywords: visibility: controls keyboard layout picker (settings tabs) reference controls options settings
+To show or hide **Controls keyboard layout picker**, open **Settings > Visibility > Settings tabs > Controls keyboard layout picker**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibilité · Controls sequence editing tools (Settings tabs)
 <!-- article-id: Visibility: Controls sequence editing tools (Settings tabs) -->
@@ -7421,21 +7809,19 @@ Situation: Paramètres > Général > Échantillons et rebondissement.
 Cochez la case; par défaut: désactivé.
 C'est une préférence par profil. Les choix sauvegardés existants dépassent la valeur par défaut. Une préférence cachée peut être révélée via Paramètres > Visibilité; une commande désactivée peut nécessiter un autre réglage ou un contexte pris en charge.
 
-### Réglage : Vérifiez automatiquement les mises à jour
+### Setting: Automatically check for updates
 <!-- article-id: Setting: Automatically check for updates -->
 Keywords: setting: automatically check for updates reference controls options settings
-Situation: Paramètres > Général > Mises à jour.
+Location: Settings > General > Updates.
 
-Cochez la case; par défaut: sous.
-C'est une préférence par profil. Les choix sauvegardés existants dépassent la valeur par défaut. Une préférence cachée peut être révélée via Paramètres > Visibilité; une commande désactivée peut nécessiter un autre réglage ou un contexte pris en charge.
+This setting has no effect in AQUILA, which does not check for or download new versions by itself. Click **Update** in the toolbar to open the releases page.
 
-### Réglage: Télécharger automatiquement les mises à jour du programme
+### Setting: Automatically download program updates
 <!-- article-id: Setting: Automatically download program updates -->
 Keywords: setting: automatically download program updates reference controls options settings
-Situation: Paramètres > Général > Mises à jour.
+Location: Settings > General > Updates.
 
-Cochez la case; par défaut: désactivé.
-C'est une préférence par profil. Les choix sauvegardés existants dépassent la valeur par défaut. Une préférence cachée peut être révélée via Paramètres > Visibilité; une commande désactivée peut nécessiter un autre réglage ou un contexte pris en charge.
+This setting has no effect in AQUILA, which does not check for or download new versions by itself. Click **Update** in the toolbar to open the releases page.
 
 ### Réglage : Synthwave
 <!-- article-id: Setting: Synthwave -->
@@ -8714,16 +9100,17 @@ Ce sont des étiquettes de menu déclarées pour cette zone, pas une séquence d
 - Add to collection [submenu]
 - Move to folder [submenu]
 
-### Browser view · conseils de contrôle 1
+### Browser view - control hints 1
 <!-- article-id: Browser view - control hints 1 -->
 Keywords: browser view - control hints 1 reference controls options settings
-Ce sont les conseils de contrôle montrés par cet éditeur. Lisez les instructions du modificateur comme s'appliquant à ce contrôle spécifique.
+These are the control hints shown by this editor. Read modifier instructions as applying to that specific control.
 
 - Move here to show the browser
 - Browser options
 - Supported files only
 - Plugin presets
 - MIDI routing
+- MIDI From and To on plug-ins
 - Drag to scroll samples
 - Search the browser (Enter = find next, Esc = clear)
 - Browser: drag to resize, double-click for the default width
@@ -9094,16 +9481,17 @@ Ce sont les conseils de contrôle montrés par cet éditeur. Lisez les instructi
 - Nudge tempo to align time (Right / pitch bend)
 - Apply tempo: tapped tempos set the project tempo
 
-### Toolbar view · conseils de contrôle 1
+### Toolbar view - control hints 1
 <!-- article-id: Toolbar view - control hints 1 -->
 Keywords: toolbar view - control hints 1 reference controls options settings
-Ce sont les conseils de contrôle montrés par cet éditeur. Lisez les instructions du modificateur comme s'appliquant à ce contrôle spécifique.
+These are the control hints shown by this editor. Read modifier instructions as applying to that specific control.
 
-- Support ML Studio: €10 or more removes donation reminders and this button
+- Donate through Michael Lane's PayPal.me page
 - Open Tesla audio editor
+- Report a bug on GitHub
 - Toolbar options · some controls are hidden at this width
 - Logo - drag onto the palette to take it off
-- About ML Studio
+- About AQUILA
 - Move hint bar
 - Resize hint bar
 - Project hint bar

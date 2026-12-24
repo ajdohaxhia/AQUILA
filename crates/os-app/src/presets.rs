@@ -1838,6 +1838,7 @@ mod tests {
         assert_eq!(crate::params::edit_value(&app.state,0,index),Some(base),"rejection keeps prior bases");
         crate::typein::accept(&mut app.state,crate::typein::Target::Param(0,index),true,"0.6");
         crate::history::undo(&mut app.state);
+        app.host_commands();
         assert_eq!(crate::params::edit_value(&app.state,0,index),Some(base));
         let _=std::fs::remove_dir_all(dir);
     }

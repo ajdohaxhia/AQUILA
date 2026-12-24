@@ -969,7 +969,7 @@ impl Snap {
                 }
                 crate::patterns::select(s, current);
                 s.playlist.source = source;
-                s.piano.clear_selection();
+                s.piano.clear_notes_selection();
             }
             Snap::Patterns { patterns, current } => {
                 s.project.patterns = patterns;

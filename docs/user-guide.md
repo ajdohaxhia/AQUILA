@@ -4586,6 +4586,11 @@ Keywords: visibility: file information panel (browser) reference controls option
 To show or hide **File information panel**, open **Settings > Visibility > Browser > File information panel**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
+### Visibility: Shared themes tab and Share theme button (Browser)
+Keywords: visibility: shared themes tab and share theme button (browser) reference controls options settings
+To show or hide **Shared themes tab and Share theme button**, open **Settings > Visibility > Browser > Shared themes tab and Share theme button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
 ### Visibility: Inspector EQ (Attached mixer inspector)
 Keywords: visibility: inspector eq (attached mixer inspector) reference controls options settings
 To show or hide **Inspector EQ**, open **Settings > Visibility > Attached mixer inspector > Inspector EQ**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.

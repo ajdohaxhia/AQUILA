@@ -811,8 +811,8 @@ mod tests {
         let mut app = app();
         crate::dialog::fake::live(true);
         let scope = Scope::Track(2);
-        let path = scope.folder().unwrap().join(format!("Vocal {}.mltrack", std::process::id()));
-        let whole_path = Scope::Mixer.folder().unwrap().join(format!("Desk {}.mlmix", std::process::id()));
+        let path = scope.folder().unwrap().join(format!("Zz Vocal {}.mltrack", std::process::id()));
+        let whole_path = Scope::Mixer.folder().unwrap().join(format!("Zz Desk {}.mlmix", std::process::id()));
         let save = |scope| Cmd::Mixer(MCmd::StatePreset(Command::Save(scope, Faders::Current, false)));
         for (scope, path) in [(scope, &path), (Scope::Mixer, &whole_path)] {
             crate::playlist::run(&mut app, save(scope));
@@ -849,7 +849,7 @@ mod tests {
             assert!(quick.iter().any(|item| item.cmd == pick));
             edit(&mut app, 2).strip[4] = 20000;
             app.state.playlist.popup = Some(menu);
-            crate::native_key_press(&mut app, &winit::keyboard::Key::Character("v".into()),
+            crate::native_key_press(&mut app, &winit::keyboard::Key::Character("z".into()),
                 Some(winit::keyboard::KeyCode::KeyV), winit::keyboard::ModifiersState::empty(), false, false);
             let path = crate::menu_keys::selected_path(&app).expect("saved state selected by letter");
             let mut rows = app.state.playlist.popup.as_ref().unwrap().items.as_slice();
@@ -864,6 +864,8 @@ mod tests {
         crate::settings_file::set_flag(VISIBILITY, false);
         assert!(items(scope).is_empty() && items(Scope::Mixer).is_empty());
         assert!(path.is_file() && whole_path.is_file());
+        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(&whole_path);
         crate::dialog::fake::live(false);
     }
 

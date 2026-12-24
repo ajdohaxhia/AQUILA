@@ -28,7 +28,7 @@ use crate::views;
 /// The framed editor windows (`State::wins`) and their keys.
 const WINS: [(Win, &str); 5] = [(Win::Playlist, "window_playlist"), (Win::Mixer, "window_mixer"), (Win::PianoRoll, "window_piano_roll"), (Win::Visualizer, "window_visualizer"), (Win::Score, "window_score_editor")];
 const DETACHABLE: [(Win, &str); 7] = [
-    WINS[0], WINS[1], WINS[2], (Win::Browser, "window_browser"), WINS[3], WINS[4], (Win::ChannelRack, RACK),
+    WINS[0], (Win::Mixer, "window_mixer_float"), WINS[2], (Win::Browser, "window_browser"), WINS[3], WINS[4], (Win::ChannelRack, "window_channel_rack_float"),
 ];
 const RACK: &str = "window_channel_rack";
 const PERF: &str = "window_plugin_performance";
@@ -374,7 +374,9 @@ fn without_window_layout(text:&str)->String {
         "window_playlist"|"window_mixer"|"window_piano_roll"|"window_channel_rack"|
         "window_playlist_detached"|"window_mixer_detached"|"window_piano_roll_detached"|
         "window_playlist_detached_open"|"window_mixer_detached_open"|"window_piano_roll_detached_open"|
-        "window_channel_rack_detached"|"window_channel_rack_detached_open"|"native_channel_rack"))
+        "window_channel_rack_detached"|"window_channel_rack_detached_open"|"native_channel_rack"|
+        "window_mixer_float_detached"|"window_mixer_float_detached_open"|
+        "window_channel_rack_float_detached"|"window_channel_rack_float_detached_open"))
         .map(|line|format!("{line}\n")).collect()
 }
 #[cfg(test)]

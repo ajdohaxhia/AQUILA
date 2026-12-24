@@ -117,7 +117,7 @@ pub(crate) fn workspace_layout_y(s: &State) -> f32 {
 
 /// Keep internal window titles below the toolbar during a temporary reveal.
 pub(crate) fn workspace_window_y(s: &State, y: f32) -> f32 {
-    if s.native_view.is_none() { y.max(work_y(s)) } else { y }
+    if s.native_view.is_none() && s.surface.is_none() { y.max(work_y(s)) } else { y }
 }
 
 /// Display scale of the main window's top band (the toolbar rows, `WORK_Y` tall in its own px for two rows) for a
@@ -315,7 +315,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
         // Floating editors may extend beyond the workspace. Their paint and
         // pointer regions must not cover the docked Browser on either side. The pointer's reaches past the window by
         // its resize zones (`resize_zones`, 3 px outside its edges).
-        let pointer = paint_area(s, win).outset(3.0).intersect(&work);
+        let pointer = paint_area(s, win).outset(3.0).intersect(&clip);
         ui.clip_window_controls(pointer, clip, |ui| match win {
             Win::Playlist => ui.part(Seg::Win(win), a, |ui| playlist::paint(ui, s, r, f)),
             Win::Mixer => ui.part(Seg::Win(win), a, |ui| {
