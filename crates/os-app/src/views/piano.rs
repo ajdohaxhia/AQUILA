@@ -947,7 +947,7 @@ fn toolbar(ui: &mut Ui, s: &State, r: Rect) -> bool {
         (Module::Chords, Icon::TypingKeyboard, "Type chords", Action::Harmony(HCmd::TypeChords), shown(crate::harmony::typed::VISIBILITY)),
         (Module::EditTools, Icon::Pencil, "Draw (P)", Action::PianoTool(Tool::Draw), true),
         (Module::EditTools, Icon::Brush, "Paint (B): drag to paint notes along the row", Action::PianoTool(Tool::Paint), true),
-        (Module::EditTools, Icon::Slice, if crate::workspace_visibility::shown(piano::SLICE_REMOVE_SHORTER) {
+        (Module::EditTools, Icon::Slice, if crate::workspace_visibility::shown(piano::SLICE_REMOVE_SHORTER) && !s.studio {
             "Slice (C): drag to cut, right-click a note to remove its shorter side"
         } else {
             "Slice (C): drag a line to cut notes"

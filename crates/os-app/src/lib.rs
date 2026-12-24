@@ -33,6 +33,7 @@ mod studio_helper;
 mod visualizer;
 mod visualizer_video;
 mod visual_scenes;
+mod context;
 mod new_tracks;
 mod notation;
 mod helper_install;

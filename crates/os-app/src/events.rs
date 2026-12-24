@@ -829,6 +829,7 @@ impl App {
             Key::Named(NamedKey::PageDown) if !ctrl && !alt => EvCmd::ZoomOut,
             _ if shift && !ctrl && !alt && self.shift_digit(key, 5) => EvCmd::ZoomSelection,
             Key::Named(NamedKey::Delete) if !ctrl && !alt => EvCmd::Delete,
+            Key::Named(NamedKey::Backspace) if !ctrl && !alt && crate::context::backspace_deletes(&self.state) => EvCmd::Delete,
             Key::Named(NamedKey::Delete) if ctrl && !alt => EvCmd::DeleteSpace,
             Key::Named(NamedKey::Insert) if ctrl && !alt => EvCmd::InsertSpace,
             Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("b") => EvCmd::Duplicate,

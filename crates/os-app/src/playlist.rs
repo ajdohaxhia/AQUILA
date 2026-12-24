@@ -5979,7 +5979,11 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
     s.playlist.popup = None;
     let g = PGeom::new(s, grid);
     let track = g.track_at(y);
-    if (g.rows.count < TRACKS || crate::attached_mixer::mirror_structure(s)) && y >= g.y_of(TRACKS) { return; }
+    if (g.rows.count < TRACKS || crate::attached_mixer::mirror_structure(s)) && y >= g.y_of(TRACKS) {
+        // Under the last track.
+        if right { crate::context::arrangement(app, None); }
+        return;
+    }
     crate::attached_mixer::select_lane(s,track);
     if crate::attached_mixer::active(s) { s.playlist.track = track; }
     let tick = g.tick_at(x).max(0.0);
@@ -6128,7 +6132,7 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
         }
     }
 
-    if right && tool == PlTool::Paint
+    if right && tool == PlTool::Paint && !s.studio
         && !hit.is_some_and(|i| {
             let c = &clips(s)[i];
             source_kind(s, c.source) == PickKind::Automation && g.body(c).contains(x, y)
@@ -6168,6 +6172,9 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
             return;
         }
     }
+    // The Studio skin's right button opens a menu where the others' deletes.
+    if right && crate::context::arrangement(app, hit) { return; }
+    let s = &mut app.state;
     // Audio clip handles: fades, fade tensions, gain (§9a).
     if let (Some(ci), false) = (hit, right) {
         if let Some(h) = handle_at(s, &g, ci, x, y) {
@@ -9838,6 +9845,8 @@ pub(crate) fn clip_shortcut(key:&winit::keyboard::Key,ctrl:bool,alt:bool,shift:b
 pub fn key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> bool {
     use winit::keyboard::{Key, NamedKey};
     let shift = app.shift;
+    let back = !ctrl && !alt && *key == Key::Named(NamedKey::Backspace) && app.state.playlist.edit.is_none();
+    let key = if back && crate::context::backspace_deletes(&app.state) { &Key::Named(NamedKey::Delete) } else { key };
     if !ctrl && app.state.playlist.edit.is_none() && matches!(key, Key::Named(NamedKey::Delete))
         && let Some((ch, points)) = app.state.playlist.selected_points.take()
     {

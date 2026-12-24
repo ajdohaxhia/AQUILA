@@ -11630,6 +11630,7 @@ impl App {
                 return;
             }
         }
+        if let Some(hit @ (Action::PianoNote(_) | Action::PianoGrid)) = &action && crate::context::notes(self, hit) { return; }
         if action == Some(Action::PianoGrid) {
             let piano = &self.state.piano;
             // Not over a ghost note: its right click is the first of a double one (`ghost_double`).
@@ -11829,7 +11830,7 @@ impl App {
     /// A double right click on a ghost note (another channel's, shown with Ghost channels on) makes its channel the
     /// piano roll's, as in FL: the notes selected are let go, the ruler's time selection stays (spec:
     /// ui/piano-roll.md §8). Returns whether this press was the second click, `None` when it is not on a ghost note.
-    fn ghost_double(&mut self, x: f32, y: f32) -> Option<bool> {
+    pub(crate) fn ghost_double(&mut self, x: f32, y: f32) -> Option<bool> {
         let row = self.ghost_row_at(x, y).filter(|_| crate::workspace_visibility::shown(piano::GHOST_JUMP));
         let Some(row) = row else {
             self.ghost_right = None;
@@ -11848,7 +11849,7 @@ impl App {
     }
 
     /// The rack row of the ghost note (another channel's, with Ghost channels on) under (x, y).
-    fn ghost_row_at(&self, x: f32, y: f32) -> Option<usize> {
+    pub(crate) fn ghost_row_at(&self, x: f32, y: f32) -> Option<usize> {
         let s = &self.state;
         let g = self.piano_geom().filter(|_| s.piano.ghosts)?;
         let ch = piano::channel(s);

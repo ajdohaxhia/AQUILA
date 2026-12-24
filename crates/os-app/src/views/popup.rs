@@ -108,7 +108,13 @@ pub(super) fn row_width(ui: &mut Ui, label: &str, keys: &str, more: bool, ticks:
 
 /// `Ctrl+Shift+Z` as this computer writes it: on a Mac with the signs of its keys.
 pub(crate) fn shortcut(keys: &str) -> Cow<'_, str> {
-    if cfg!(target_os = "macos") { Cow::Owned(signs(keys)) } else { Cow::Borrowed(keys) }
+    if !cfg!(target_os = "macos") { return Cow::Borrowed(keys); }
+    let text = signs(keys);
+    // A drag with keys held.
+    Cow::Owned(match text.strip_suffix("drag") {
+        Some(held) if !held.is_empty() => format!("{held}-{}", crate::prefs::language::Language::current().text("drag")),
+        _ => text,
+    })
 }
 
 fn signs(keys: &str) -> String {
@@ -121,13 +127,15 @@ fn signs(keys: &str) -> String {
         };
         match name {
             "Ctrl" | "Cmd" => control = true,
-            "Alt" => option = true,
+            "Alt" | "Option" => option = true,
             "Shift" => shift = true,
             _ => break,
         }
         rest = after;
     }
     let key = match rest.trim() {
+        // The key marked so on a Mac's own keyboard, where it deletes what is selected.
+        "Del" | "Delete" if !(control || option || shift) => "⌫",
         "Del" | "Delete" => "⌦",
         "Backspace" => "⌫",
         "Enter" | "Return" => "⏎",
@@ -138,7 +146,11 @@ fn signs(keys: &str) -> String {
         "Down" => "↓",
         key => key,
     };
-    format!("{}{}{}{key}", if option { "⌥" } else { "" }, if shift { "⇧" } else { "" }, if control { "⌘" } else { "" })
+    format!("{}{key}", signs_of(control, option, shift))
+}
+
+fn signs_of(control: bool, option: bool, shift: bool) -> String {
+    [(option, '⌥'), (shift, '⇧'), (control, '⌘')].into_iter().filter_map(|(held, sign)| held.then_some(sign)).collect()
 }
 
 /// The shortcuts inside a sentence, as this computer writes them.
@@ -295,7 +307,7 @@ mod tests {
     #[test]
     fn shortcuts_read_as_on_a_mac() {
         for (keys, mac) in [
-            ("Ctrl+Z", "⌘Z"), ("Ctrl+Shift+Z", "⇧⌘Z"), ("Shift+Alt+M", "⌥⇧M"), ("Ctrl+Alt+Home", "⌥⌘Home"), ("F7", "F7"), ("Del", "⌦"),
+            ("Ctrl+Z", "⌘Z"), ("Ctrl+Shift+Z", "⇧⌘Z"), ("Shift+Alt+M", "⌥⇧M"), ("Ctrl+Alt+Home", "⌥⌘Home"), ("F7", "F7"), ("Del", "⌫"), ("Ctrl+Del", "⌘⌦"),
             ("Shift+Left", "⇧←"), ("Ctrl++", "⌘+"), ("+", "+"), ("Alt+Del", "⌥⌦"),
         ] {
             assert_eq!(signs(keys), mac, "{keys}");
@@ -305,6 +317,7 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn sentences_keep_their_words() {
+        assert_eq!(super::shortcut("Cmd+Option+drag"), "⌥⌘-drag");
         for (text, mac) in [
             ("Undo (Ctrl+Z)", "Undo (⌘Z)"), ("Select (E): drag a box, Ctrl adds", "Select (E): drag a box, ⌘ adds"),
             ("Click: open; Ctrl+drag: move rows", "Click: open; ⌘-drag: move rows"), ("No keys here", "No keys here"),

@@ -41,6 +41,8 @@ pub enum NCmd {
     QuickChop,
     /// Mute (true) or unmute the notes (Alt+M / Alt+Shift+M).
     Mute(bool),
+    /// The window of a note's values, as a double click on it opens.
+    Properties(usize),
     Glue,
     DiscardLengths,
     Duplicate,
@@ -549,6 +551,13 @@ pub fn key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> 
             let dir = if l == "g" || l == "h" { -1 } else { 1 };
             return cycle_channel(app, dir, l == "h" || l == "j");
         }
+        // On a Mac the Studio skin deletes the selected notes with it, and without any does nothing.
+        Key::Named(NamedKey::Backspace) if !ctrl && !alt && crate::context::backspace_deletes(&app.state) => {
+            if !app.state.piano.selection_ref(app.state.pattern, crate::piano::channel(&app.state)).is_empty() {
+                app.key(&Key::Named(NamedKey::Delete), false, false);
+            }
+            return true;
+        }
         // The global snap on / off (spec: ui/global-snap.md §1).
         Key::Named(NamedKey::Backspace) if !ctrl && !alt => {
             app.state.message = Some(crate::snap::toggle(&mut app.state));
@@ -860,6 +869,7 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
             return None;
         }
         NCmd::MenuKey(..)=>unreachable!(),
+        NCmd::Properties(i)=>{app.open_note_props(i);return None;},
         NCmd::NoteColorMenu=>{s.playlist.popup=Some(crate::piano_note_mode::menu(s,app.mouse.0,app.mouse.1));app.invalidate();return None;},
         NCmd::NoteColor(n)=>{crate::piano_note_mode::choose_color(s,n);app.invalidate();return None;},
         NCmd::ApplyNoteColor=>{crate::piano_note_mode::apply_selection(s,None);app.invalidate();return None;},
