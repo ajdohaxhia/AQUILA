@@ -1,5 +1,7 @@
 # Local stem separation
 
+Stems are separated inside AQUILA from an ONNX model: see `crates/os-stems/README.md`. `network()` in `stem_separation.rs` says which choices that engine serves, which is all of them. The rest of this page is about the Python engine it replaces. That code stays for choices without an ONNX model, such as the drum pieces of ML Studio 1.2.
+
 Right-click a Playlist audio clip and choose **Stem separation...**. Choose any combination of Vocals, Drums, Bass and Instruments, or All stems, then click Separate. At least one must be selected. First use asks Yes/No before downloading a private Python runtime, CPU PyTorch/Demucs engine and the HTDemucs four-stem model. No administrator rights or existing Python/FFmpeg installation are needed. Allow several GB of free disk space. Download and setup errors can be retried from the same menu.
 
 After setup, the chosen sample is separated locally into Vocals, Drums, Bass and Instruments. Nothing uploads audio. Only selected stems are written to disk and imported; one empty Playlist row per selected stem receives a result with the original clip's position, trim, stretch and channel settings. The original clip is muted, not deleted. One Undo restores the original; Redo restores the selected stems. Completed WAV files remain on disk for project reopening and redo. Use the existing zipped project export to transfer the project and its audio to another computer.

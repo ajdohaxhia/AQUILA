@@ -2852,6 +2852,7 @@ impl App {
             Then::StemChoose(i, selected) => { if reply == Reply::Button(Answer::Ok) { crate::stem_separation::selected(self, i, selected); } }
             Then::StemCancel => crate::stem_separation::cancel(self),
             Then::RecoverProject(path, revision) => self.recover_project(path, revision, reply == Reply::Button(Answer::Yes)),
+            Then::StemOldEngine(folder) => crate::stem_old_engine::answer(self, folder, reply == Reply::Button(Answer::Yes)),
             Then::Nothing | Then::Replace(_) => {}
             Then::SetDetectedProjectTempo(bpm) => {
                 if reply == Reply::Button(Answer::Yes) {

@@ -227,6 +227,8 @@ mod playlist;
 mod scoring;
 mod loop_fit;
 mod stem_separation;
+mod stem_engine;
+mod stem_old_engine;
 mod playlist_controls;
 mod playlist_tools;
 mod clip_picker;

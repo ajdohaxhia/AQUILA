@@ -456,8 +456,8 @@ To keep the project tempo and fit the clip to it, use the Stretch / fit options.
 
 ### Separate stems from a clip
 Keywords: stem separation vocals drums bass other model download retry
-Open a Playlist audio clip's menu and choose Stem separation. Select the stems you want to create. On first use, confirm the download of the optional engine and model. Setup requires an internet connection and several gigabytes of space. Processing runs locally after setup.
-The finished stems are separate audio files and Playlist tracks. Keep the project data folder with the session when sharing it. If setup fails, choose Stem separation again to retry. Details are written to setup.log in the Stem separation folder.
+Open a Playlist audio clip's menu and choose Stem separation. Select the stems you want to create. On first use, confirm the download of the separation model (166 MB). After that it works without an internet connection, and your audio stays on this computer.
+The finished stems are separate audio files and Playlist tracks. Keep the project data folder with the session when sharing it. Together the stems add up to the original clip. If the download fails, choose Stem separation again to retry.
 
 ### Align multiple performances
 Keywords: vocal align vocalign dub guide timing takes imported vocals instruments
@@ -1883,8 +1883,8 @@ Related: Select, group and move Playlist tracks | Arrange with groups, markers a
 
 ### Audio, pattern and automation clip menus
 Keywords: clip context menu audio processing stretch unique stem ARA vocal align pattern edit automation point tension
-An audio clip's menu offers Preview, Muted, Rename, Make Unique, Mixer routing, Clip effects and color actions where applicable. Time / stretching includes Detect sample tempo, Make it fit, fit to bars, half/double length and reset duration. Trim clip edges and Stretch clip edges change what the edge drag does.
-Use Audio processing for tools such as Strip Silence, Normalize audio clips, ARA editing, Stem separation and Tesla cleanup when available. Audio Timing and Vocal Align expose editing workflows for supported audio. Comping can take a selected range or the whole take. Select & organize includes selecting similar clips.
+An audio clip's menu offers Preview, Muted, Rename, Make Unique, Mixer routing, Clip effects, Stem separation and color actions where applicable. Time / stretching includes Detect sample tempo, Make it fit, fit to bars, half/double length and reset duration. Trim clip edges and Stretch clip edges change what the edge drag does.
+Use Audio processing for tools such as Strip Silence, Normalize audio clips, ARA editing and Tesla cleanup when available. Audio Timing and Vocal Align expose editing workflows for supported audio. Comping can take a selected range or the whole take. Select & organize includes selecting similar clips.
 A pattern clip has Edit pattern, selected MIDI clip editing and pattern stretch actions where relevant. An automation clip works with its linked control and curve. Right-click a point to choose its interpolation Mode, copy or paste a value, type an exact value or delete it. The selected clip and source determine which items appear.
 Related: Process clips, render edits and keep source audio | Edit several MIDI clips on one timeline | Edit curves and manage targets
 
@@ -4600,6 +4600,7 @@ These are menu labels declared for this area, not a sequence of steps. Some comm
 - Rename...
 - Make Unique
 - Clip effects...
+- Stem separation...
 - Change color...
 - Extract Chords
 - Vocal Align to this clip…
@@ -4613,7 +4614,6 @@ These are menu labels declared for this area, not a sequence of steps. Some comm
 - Strip silence...
 - Normalize audio clips [submenu]
 - Edit with ARA...
-- Stem separation...
 - Clean up audio in Tesla...
 - Deverb in Tesla...
 - Select & organize [submenu]

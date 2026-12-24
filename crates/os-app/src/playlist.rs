@@ -4068,6 +4068,7 @@ pub(crate) fn clip_menu_items(
             PItem::new("Make unique as sample", Cmd::ClipUniqueSample(i)),
             PItem::sep(),
             PItem::new("Clip effects...", Cmd::ClipEffects(i)),
+            PItem::new("Stem separation...", Cmd::SeparateStems(i)),
             quick_fit,
         ];
         if crate::workspace_visibility::shown("visible_playlist-custom-swatches") {
@@ -4086,7 +4087,6 @@ pub(crate) fn clip_menu_items(
                 PItem::sub("Normalize audio clips", crate::clip_normalize::Mode::ALL.into_iter()
                     .map(|mode| PItem::new(mode.label(), Cmd::Normalize(i, mode))).collect()),
                 PItem::new("Edit with ARA...", Cmd::AraMenu(i)),
-                PItem::new("Stem separation...", Cmd::SeparateStems(i)),
                 PItem::sep(),
                 PItem::new("Pitch one semitone down", Cmd::ClipPitch(i, -1)),
                 PItem::new("Pitch one semitone up", Cmd::ClipPitch(i, 1)),

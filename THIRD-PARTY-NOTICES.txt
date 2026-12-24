@@ -46,6 +46,39 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+Stem separation — HTDemucs
+================
+Stem separation runs HTDemucs (Demucs 4) by Meta, exported to ONNX by StemSplit.
+The models are not part of the program: it downloads them when they are first
+used. crates/os-stems cuts and joins a clip as Demucs' own apply_model does.
+Demucs: https://github.com/facebookresearch/demucs
+Export: https://github.com/StemSplit/demucs-onnx
+Models: https://huggingface.co/StemSplitio/htdemucs-onnx
+and https://huggingface.co/StemSplitio/htdemucs-6s-onnx
+
+MIT License
+
+Copyright (c) Meta Platforms, Inc. and affiliates.
+Copyright (c) 2026 StemSplit
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
 ML Plasma — Gridline / Plasma
 ====================
 Gridline and Plasma by lolitemaultes, GNU GPL v3 (GPL-3.0-only).
@@ -1899,6 +1932,7 @@ listed too.
   num-conv 0.2.2 (MIT OR Apache-2.0)
   num-derive 0.4.2 (MIT OR Apache-2.0)
   num-traits 0.2.19 (MIT OR Apache-2.0)
+  num_cpus 1.17.0 (MIT OR Apache-2.0)
   num_enum 0.7.6 (BSD-3-Clause OR MIT OR Apache-2.0)
   num_enum_derive 0.7.6 (BSD-3-Clause OR MIT OR Apache-2.0)
   num_threads 0.1.7 (MIT OR Apache-2.0)
@@ -1959,6 +1993,8 @@ listed too.
   rand_core 0.9.5 (MIT OR Apache-2.0)
   raw-window-handle 0.5.2 (MIT OR Apache-2.0 OR Zlib)
   raw-window-handle 0.6.2 (MIT OR Apache-2.0 OR Zlib)
+  rayon 1.12.0 (MIT OR Apache-2.0)
+  rayon-core 1.13.0 (MIT OR Apache-2.0)
   rcgen 0.13.2 (MIT OR Apache-2.0)
   read-fonts 0.41.0 (MIT OR Apache-2.0)
   redox_syscall 0.4.1 (MIT)
@@ -1973,6 +2009,15 @@ listed too.
   ring 0.17.14 (Apache-2.0 AND ISC)
   rgb 0.8.53 (MIT)
   roxmltree 0.20.0 (MIT OR Apache-2.0)
+  rten 0.28.0 (MIT OR Apache-2.0)
+  rten-base 0.28.0 (MIT OR Apache-2.0)
+  rten-gemm 0.28.0 (MIT OR Apache-2.0)
+  rten-onnx 0.28.0 (MIT OR Apache-2.0)
+  rten-parallel 0.28.0 (MIT OR Apache-2.0)
+  rten-shape-inference 0.28.0 (MIT OR Apache-2.0)
+  rten-simd 0.28.0 (MIT OR Apache-2.0)
+  rten-tensor 0.28.0 (MIT OR Apache-2.0)
+  rten-vecmath 0.28.0 (MIT OR Apache-2.0)
   rustc-demangle 0.1.28 (MIT OR Apache-2.0)
   rustc-hash 1.1.0 (Apache-2.0 OR MIT)
   rustc-hash 2.1.3 (Apache-2.0 OR MIT)
@@ -2064,6 +2109,7 @@ listed too.
   tracing-core 0.1.36 (MIT)
   ttf-parser 0.25.1 (MIT OR Apache-2.0)
   typed-path 0.13.0 (MIT OR Apache-2.0)
+  typeid 1.0.3 (MIT OR Apache-2.0)
   typenum 1.20.1 (MIT OR Apache-2.0)
   uds_windows 1.2.1 (MIT)
   unicode-bidi 0.3.18 (MIT OR Apache-2.0)
@@ -19808,6 +19854,116 @@ SOFTWARE.
 --- MIT OR Apache-2.0: transpose 0.2.3
 
 Copyright (c) 2022 The transpose Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+
+--- MIT License: rten 0.28.0, rten-base 0.28.0, rten-gemm 0.28.0, rten-onnx
+0.28.0, rten-parallel 0.28.0, rten-shape-inference 0.28.0, rten-simd 0.28.0,
+rten-tensor 0.28.0, rten-vecmath 0.28.0
+
+Copyright (c) Robert Knight
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+
+--- MIT License: num_cpus 1.17.0
+
+Copyright (c) 2015-2025 Sean McArthur
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+
+--- MIT License: rayon 1.12.0, rayon-core 1.13.0
+
+Copyright (c) 2010 The Rust Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+
+--- MIT License: typeid 1.0.3
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated

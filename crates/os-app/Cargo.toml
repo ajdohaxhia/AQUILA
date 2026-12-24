@@ -33,6 +33,7 @@ os-vst3.workspace = true
 os-vst2.workspace = true
 os-paths.workspace = true
 os-smf.workspace = true
+os-stems.workspace = true
 ml-plasma = { path = "../../plugins/ml-plasma" }
 lemon-wave = { path = "../../plugins/lemon-wave", features = ["linked"] }
 lemon-chop = { path = "../../plugins/lemon-chop", features = ["linked"] }

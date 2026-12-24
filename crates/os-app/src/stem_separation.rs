@@ -7,6 +7,7 @@ use crate::{
     app::{App, State},
     dialog::{spans, Answer, Body, Kind, Msg, Then},
     playlist as pl,
+    stem_engine, stem_old_engine,
 };
 use os_model::{Channel, Clip, ClipSource, PlaylistTrack};
 use sha2::{Digest, Sha256};
@@ -137,14 +138,36 @@ fn error(app: &mut App, text: &str) {
     app.tell(Kind::Error, "Stem separation", spans(&[text]));
     app.invalidate();
 }
+/// The model that separates `selected` inside AQUILA, or `None` if only the Python engine can. Every choice has one so
+/// far; ML Studio 1.2's drum pieces do not.
+fn network(_selected: u8) -> Option<stem_engine::Model> {
+    Some(stem_engine::Model::Four)
+}
+/// Whether separating `selected` needs no download.
+fn installed(root: &Path, selected: u8) -> bool {
+    network(selected).map_or_else(|| ready(root), |model| model.installed())
+}
+fn separate(
+    root: &Path,
+    input: &Path,
+    allow_install: bool,
+    stop: &AtomicBool,
+    tx: &mpsc::Sender<Event>,
+    selected: u8,
+) -> Result<tempfile::TempDir> {
+    let Some(model) = network(selected) else {
+        return work(root, input, allow_install, stop, tx, selected);
+    };
+    let stems: Vec<_> = indices(selected).map(|n| STEMS[n]).collect();
+    let out = stem_engine::separate(input, model, &stems, 4, allow_install, stop, |p| phase(tx, &p.to_string()))?;
+    stem_old_engine::look(root);
+    Ok(out)
+}
 pub fn request(app: &mut App, i: usize) {
     if app.stem_job.is_some() {
         return;
     }
     if let Err(e) = source(&app.state, i) {
-        return error(app, &e);
-    }
-    if let Err(e) = uv_asset() {
         return error(app, &e);
     }
     choose(app, i, 15);
@@ -180,8 +203,14 @@ pub fn selected(app: &mut App, i: usize, selected: u8) {
         Ok(r) => r,
         Err(e) => return error(app, &e),
     };
-    if ready(&r) {
+    if installed(&r, selected) {
         start(app, i, false, selected);
+    } else if let Some(model) = network(selected) {
+        let text = format!("Download the separation model ({} MB)?", model.megabytes());
+        app.show_msg(Msg::new(Kind::Question,"Stem separation",spans(&[&text]),&[Answer::Yes,Answer::No],Then::StemDownload(i, selected)));
+        app.invalidate();
+    } else if let Err(e) = uv_asset() {
+        error(app, &e);
     } else {
         app.show_msg(Msg::new(Kind::Question,"Download stem separation?",spans(&[
             "Would you like to download the stem separation engine and AI model?\n\nThis one-time setup needs internet and several GB of free space. It installs only for AQUILA.\n\nThen your selected stems will be saved as separate tracks. Your audio stays on your computer."
@@ -230,7 +259,7 @@ pub fn start(app: &mut App, i: usize, install: bool, selected: u8) {
     ));
     std::thread::spawn(move || {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            work(&r, &input, install, &stop, &tx, selected)
+            separate(&r, &input, install, &stop, &tx, selected)
         }))
         .unwrap_or_else(|_| {
             Err("The separation worker stopped unexpectedly. Please try again.".into())
@@ -285,7 +314,11 @@ pub fn tick(app: &mut App) {
                 let _ = out.keep();
                 Ok(())
             }) {
-            Ok(())=>app.state.message=Some(format!("Stems ready: {}. Original clip muted; Undo restores it.", names(job.selected))),
+            Ok(())=>{
+                app.state.message=Some(format!("Stems ready: {}. Original clip muted; Undo restores it.", names(job.selected)));
+                stem_old_engine::offer(app);
+            }
+            Err(e) if network(job.selected).is_some()=>error(app,&format!("{e}\n\nYour original sample is unchanged.")),
             Err(e)=>error(app,&format!("{e}\n\nYour original sample is unchanged. Choose Stem separation again to retry. Details are in the Stem separation folder's setup.log.")),
         }
         }
@@ -809,7 +842,6 @@ mod tests {
         assert!(pl::clip_menu(&a.state, i, 0., 0.)
             .items
             .iter()
-            .flat_map(|x| std::iter::once(x).chain(x.children.iter()))
             .any(|x| x.label == "Stem separation..." && x.cmd == pl::Cmd::SeparateStems(i)));
         let before = a.state.project.clone();
         a.dialog_done(
@@ -859,6 +891,7 @@ mod tests {
         let stop = AtomicBool::new(true);
         let (tx, _) = mpsc::channel();
         assert!(work(&dir, &dir.join("input.wav"), false, &stop, &tx, 15).is_err());
+        assert_eq!(separate(&dir, &dir.join("input.wav"), false, &stop, &tx, 15).unwrap_err(), "Cancelled");
         let (original, ch) = source(&a.state, i).unwrap();
         let before = a.state.project.clone();
         assert!(import(&mut a.state, i, original, &ch, &dir, 15).is_err());
@@ -1066,9 +1099,9 @@ impl Drop for ProcessGroup {
 /// Called only by the instrument's background worker; never opens hardware or downloads.
 pub(crate) fn separate_for_chop(input: &str, stop: &AtomicBool) -> Result<[String; 4]> {
     let root = root()?;
-    if !ready(&root) { return Err("Set up Stem separation from an audio clip in AQUILA first, then retry here.".into()); }
+    if !installed(&root, 15) { return Err("Set up Stem separation from an audio clip in AQUILA first, then retry here.".into()); }
     let (tx, _rx) = mpsc::channel();
-    let out = work(&root, Path::new(input), false, stop, &tx, 15)?;
+    let out = separate(&root, Path::new(input), false, stop, &tx, 15)?;
     io(crate::job_scratch::unmark(&out))?;
     let out = out.keep();
     Ok(std::array::from_fn(|n| out.join(format!("{}.wav", STEMS[n])).to_string_lossy().into_owned()))
