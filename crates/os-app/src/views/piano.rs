@@ -1693,10 +1693,11 @@ fn event_lane_label(ui: &mut Ui, s: &State, area: Rect, lane: Lane, polished: bo
         (None, _) => std::borrow::Cow::Borrowed(language.text(lane.name())),
     };
     let can_pin = lane.midi_cc() && piano::stacked_cc_visible();
-    let font = Font::new(if polished { 12 } else { 16 });
+    let clean = polished || s.studio;
+    let font = Font::new(if clean { 12 } else { 16 });
     let y = area.y + (22. - ui.c.line_height(font)) / 2.;
     ui.c.text_clip(font, area.x + 6., y, (area.w - if can_pin { 38. } else { 12. }).max(0.),
-        if polished { t.text_dim } else { t.text_faint.shade(-0.35) }, &label);
+        if clean { t.text_dim } else { t.text_faint.shade(-0.35) }, &label);
     if can_pin {
         let pinned = s.piano.cc_pinned(lane);
         let rect = Rect::new(area.right() - 24., area.y + 2., 22., area.h.min(20.) - 2.);
