@@ -105,6 +105,10 @@ mod tests {
         plan.tracks[0].clips[0].start = Rational(501, 1000);
         let shifted = plan.placements(&project, 120., 0, 0).unwrap();
         assert_eq!(shifted[0].window, Some((249., 1249.)));
+        plan.tracks[0].clips[0].end = Rational(502, 1000);
+        assert_eq!(plan.placements(&project, 120., 0, 0).unwrap()[0].length, 1);
+        plan.tracks[0].clips[0].end = Rational(501, 1000);
+        assert!(plan.placements(&project, 120., 0, 0).is_err());
         assert!(Plan { sources: vec![], ..plan }.placements(&project, 120., 0, 0).is_err());
     }
 }
@@ -162,8 +166,9 @@ impl Plan {
                 if offset + (map.seconds(f64::from(position)) - start) < 0. {
                     position = position.checked_add(1).ok_or_else(|| ImportError("Edit outside playlist".into()))?;
                 }
-                let finish = tick(end)?;
-                if finish <= position
+                let earliest = position.checked_add(1).ok_or_else(|| ImportError("Edit outside playlist".into()))?;
+                let finish = tick(end)?.max(earliest);
+                if end <= start
                     || media.sample_rate == 0
                     || (limit * media.sample_rate as f64).round() > media.frames as f64
                 {
