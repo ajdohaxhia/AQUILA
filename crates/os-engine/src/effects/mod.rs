@@ -18,6 +18,7 @@ pub mod filter;
 pub mod flanger;
 pub mod formula_ctrl;
 pub mod limiter;
+pub mod orbit;
 pub mod love_philter;
 pub mod maximus;
 pub mod peak_ctrl;

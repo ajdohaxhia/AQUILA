@@ -365,6 +365,22 @@ fn insert_many(app: &mut App, chains: &[Chain], destinations: &[(u16, Option<u8>
     Ok(())
 }
 
+/// Puts one built-in effect with these knobs in the next free slot of an insert, named `label`.
+pub(crate) fn place_effect(app: &mut App, track: u16, effect: &str, label: &str, knobs: &[(&'static str, f64)]) -> Result<(), String> {
+    let stage = Stage {
+        modulation: None, name: effect.into(), uid: None, preset: None, state: None,
+        knobs: knobs.iter().map(|&(name, value)| (name.to_owned(), value)).collect(),
+        appearance: mixer::SlotAppearance { label: Some(label.to_owned()), ..Default::default() }, on: true, mix: 1.,
+    };
+    insert_many(app, &[Chain { name: label.into(), group: 0, stages: vec![stage], favorite: false, words: "" }], &[(track, None)], false)
+}
+
+/// Puts a hall in the next free slot of an insert, its level in percent of the sound's own.
+pub(crate) fn place_hall(app: &mut App, track: u16, label: &str, seconds: f64, gap: f64, level: f64) -> Result<(), String> {
+    let hall = vocals::set(&vocals::Step::Space { kind: vocals::Room::Hall, seconds, gap, mix: level });
+    place_effect(app, track, hall.effect, label, &hall.knobs)
+}
+
 /// ML Vocal Tune.
 const TUNER: &str = "com.mlstudio.vocaltune";
 /// The steps of its scales, in the order it lists them (`os_dsp::snaptune::SCALES`), as bits over the key.

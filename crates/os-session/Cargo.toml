@@ -77,6 +77,7 @@ os-vst3 = { workspace = true, optional = true }
 os-vst2 = { workspace = true, optional = true }
 os-paths.workspace = true
 lemon-hall = { path = "../../plugins/lemon-hall", features = ["linked"] }
+ml-orbit = { path = "../../plugins/ml-orbit", features = ["linked"] }
 lemon-tape = { path = "../../plugins/lemon-tape", features = ["linked"] }
 libloading = "0.8"
 ml-drums = { path = "../../plugins/ml-drums" }

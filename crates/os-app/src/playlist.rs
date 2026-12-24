@@ -393,6 +393,7 @@ pub enum Cmd {
     MarkerEveryMenu,
     MarkerProfile(u8),
     ClipEffects(usize),
+    ClipStyle(usize, crate::clip_styles::Style),
     ClipPositionLock(usize),
     ClipSignal(usize,crate::signal_tools::Mode),
     Mpe(crate::mpe::Command),
@@ -4992,7 +4993,15 @@ pub fn clip_menu(s: &State, i: usize, x: f32, y: f32) -> Popup {
     }
     if kind == PickKind::Audio {
         items.extend(clip_pitch::item(s, i));
-        items.extend(range_gain::item(s, Some(i)));
+        if let Some(styles) = items.iter_mut().find(|item| item.label == crate::clip_styles::MENU) {
+            *styles = crate::clip_styles::menu(s, i);
+        }
+        if let Some(processing) = items.iter_mut().find(|item| item.label == "Audio processing") {
+            processing.children.extend(range_gain::item(s, Some(i)));
+            if crate::mix_assistant::auto_vocal_available(s, i) {
+                processing.children.push(PItem::new("Auto Vocal…", Cmd::AutoVocal(i)));
+            }
+        }
         let selected = s.playlist.sel.iter().filter(|&&index| clips(s).get(index)
             .is_some_and(|clip| source_kind(s, clip.source) == PickKind::Audio)).count();
         if s.playlist.sel.contains(&i) && selected >= 2 && crate::workspace_visibility::shown(transients::DISTRIBUTE_VISIBILITY) {
@@ -5014,9 +5023,6 @@ pub fn clip_menu(s: &State, i: usize, x: f32, y: f32) -> Popup {
         } else {
             PItem::new("Merge pattern clips", Cmd::MergeClips(false)).key("Ctrl+G")
         });
-    }
-    if kind == PickKind::Audio && crate::mix_assistant::auto_vocal_available(s, i) {
-        items.push(PItem::new("Auto Vocal…", Cmd::AutoVocal(i)));
     }
     if crate::workspace_visibility::shown(crate::arranger::VISIBLE) {
         if crate::arranger::linked_clip(s, &c) {
@@ -5087,6 +5093,7 @@ pub(crate) fn clip_menu_items(
             PItem::new("Make unique as sample", Cmd::ClipUniqueSample(i)),
             PItem::sep(),
             PItem::new("Clip effects...", Cmd::ClipEffects(i)),
+            PItem::sub(crate::clip_styles::MENU, crate::clip_styles::items(i)),
             quick_fit,
         ];
         if crate::workspace_visibility::shown("visible_playlist-custom-swatches") {
@@ -8330,6 +8337,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::PitchDraw(c) => {crate::piano_pitch::command_run(app,c);return None;},
         Cmd::ClipSignal(i, mode) => {return crate::signal_tools::start(app,i,mode).err();},
         Cmd::ClipEffects(i)=>{let result=crate::clip_effects::open(app,i).err();app.invalidate();return result;},
+        Cmd::ClipStyle(i,style)=>{let result=crate::clip_styles::apply(app,i,style).err();app.invalidate();return result;},
         Cmd::MarkerProfile(mode)=>{crate::marker_profiles::open(app,mode);return None;},
         Cmd::TypeTempo => {
             let at = (app.mouse.0.min((app.state.screen.0 - 240.).max(0.)), app.mouse.1);
@@ -8774,7 +8782,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             None
         }
         Cmd::EditArranger(_) | Cmd::Arranger(..) | Cmd::ArrangerFromClip(..) | Cmd::ArrangerBand(..) | Cmd::ImportReport | Cmd::ExportImportReport | Cmd::ImportOptions | Cmd::MergeProject | Cmd::FindMissingSamples | Cmd::ApproveSubstitutes | Cmd::LocateMissingSample(_) | Cmd::BrowseMissingSample(_) | Cmd::UseMissingSample(..) |
-        Cmd::WarpSensitivity(_) | Cmd::StripSilence(_) | Cmd::TransientSlice(_) | Cmd::DistributeSlices(_) | Cmd::MixPrep(_) | Cmd::Normalize(..) | Cmd::RangeGain(_) | Cmd::ClipGain(..) | Cmd::ClipPitchEdit(_) | Cmd::Compound(_) | Cmd::Warp(_) | Cmd::VocalAlign(_) | Cmd::TuneToReference(_) | Cmd::AutoVocal(_) | Cmd::RenderTrack(..) | Cmd::UnfreezeTrack(_) | Cmd::Consolidate | Cmd::MasterBounce | Cmd::SendToChop(_) | Cmd::ExportTracks | Cmd::QuantizeStarts | Cmd::PointValue(..) | Cmd::ClipRoute(_) | Cmd::ClipPreview(_) | Cmd::SeparateStems(_) | Cmd::ExtractMidi(_) | Cmd::AraMenu(_) | Cmd::AraChoose(..) | Cmd::AraRemove(_) | Cmd::AraScan | Cmd::FitLoop(..) | Cmd::TypeIn(_) | Cmd::TypeTempo | Cmd::Mpe(_) | Cmd::PitchDraw(_) | Cmd::ClipEffects(_) | Cmd::MarkerProfile(_) | Cmd::ResetPatternStretch(_) | Cmd::Reset(_) | Cmd::Remote(_) | Cmd::PeakLink(_) | Cmd::MidiExt(_) | Cmd::Controller(..) => None,
+        Cmd::WarpSensitivity(_) | Cmd::StripSilence(_) | Cmd::TransientSlice(_) | Cmd::DistributeSlices(_) | Cmd::MixPrep(_) | Cmd::Normalize(..) | Cmd::RangeGain(_) | Cmd::ClipGain(..) | Cmd::ClipPitchEdit(_) | Cmd::Compound(_) | Cmd::Warp(_) | Cmd::VocalAlign(_) | Cmd::TuneToReference(_) | Cmd::AutoVocal(_) | Cmd::RenderTrack(..) | Cmd::UnfreezeTrack(_) | Cmd::Consolidate | Cmd::MasterBounce | Cmd::SendToChop(_) | Cmd::ExportTracks | Cmd::QuantizeStarts | Cmd::PointValue(..) | Cmd::ClipRoute(_) | Cmd::ClipPreview(_) | Cmd::SeparateStems(_) | Cmd::ExtractMidi(_) | Cmd::AraMenu(_) | Cmd::AraChoose(..) | Cmd::AraRemove(_) | Cmd::AraScan | Cmd::FitLoop(..) | Cmd::TypeIn(_) | Cmd::TypeTempo | Cmd::Mpe(_) | Cmd::PitchDraw(_) | Cmd::ClipEffects(_) | Cmd::ClipStyle(..) | Cmd::MarkerProfile(_) | Cmd::ResetPatternStretch(_) | Cmd::Reset(_) | Cmd::Remote(_) | Cmd::PeakLink(_) | Cmd::MidiExt(_) | Cmd::Controller(..) => None,
         Cmd::StretchMode => {
             s.playlist.stretch = !s.playlist.stretch;
             if s.playlist.stretch { crate::playlist_tools::select(s, PlTool::Paint); }

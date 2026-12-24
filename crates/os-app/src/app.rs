@@ -11630,7 +11630,8 @@ impl App {
     /// piano roll's, as in FL: the notes selected are let go, the ruler's time selection stays (spec:
     /// ui/piano-roll.md §8). Returns whether this press was the second click, `None` when it is not on a ghost note.
     fn ghost_double(&mut self, x: f32, y: f32) -> Option<bool> {
-        let Some(row) = self.ghost_row_at(x, y) else {
+        let row = self.ghost_row_at(x, y).filter(|_| crate::workspace_visibility::shown(piano::GHOST_JUMP));
+        let Some(row) = row else {
             self.ghost_right = None;
             return None;
         };
@@ -14464,7 +14465,7 @@ impl App {
             if let Action::PianoNote(i) = *a {
                 let s = &mut self.state;
                 if piano::notes(s).get(i).is_some_and(|n| n.channel == ch) && !s.piano.selection(s.pattern, Some(ch)).contains(&i) {
-                    s.piano.select(s.pattern, ch, vec![i]);
+                    s.piano.select_notes(s.pattern, ch, vec![i]);
                 }
             }
         }
@@ -14493,14 +14494,14 @@ impl App {
             // A Stamp draws its chord or scale as a selected group (spec: ui/piano-chord-stamp.md §3); a drag moves it.
             let s=&mut self.state;
             piano::snapshot_as(s, crate::chord_stamp::STEP);
-            s.piano.clear_selection();
+            s.piano.clear_notes_selection();
             s.piano.group_hl=None;
             let start=crate::piano_snap::place(s,&g,g.tick_at(x),self.alt);
             let idx=crate::chord_stamp::stamp(s,ch,start,g.key_at(y),st);
             if st.only_one {
                 s.piano.stamp=Some(crate::chord_stamp::Stamp{pick:crate::chord_stamp::Pick::None,..st});
             }
-            s.piano.select(s.pattern,ch,idx.clone());
+            s.piano.select_notes(s.pattern,ch,idx.clone());
             let notes=crate::edit::notes::notes(&s.session);
             let orig:Vec<(usize,Note)>=idx.iter().filter_map(|&i|notes.get(i).map(|&n|(i,n))).collect();
             if let Some(&(_,n))=orig.first() {
@@ -34668,7 +34669,7 @@ app.state.cables.borrow_mut().animate(false);
         app.mouse_down_right();
         app.mouse_up();
         let popup = app.state.playlist.popup.take().unwrap();
-        assert!(popup.items.iter().any(|item| item.label == "Type in value..."));
+        assert!(popup.items.iter().any(|item| item.label == "Enter value..."));
         assert!(popup.items.iter().any(|item| item.label == "Create automation clip"));
         frame(&mut app, &mut canvas, None);
 

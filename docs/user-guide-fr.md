@@ -877,11 +877,28 @@ Sélectionnez l'enregistrement guide et une ou plusieurs prises de la même mél
 
 Le réglage de référence correspond aux phrases et déplace les centres de notes détectés. Les notes avec un match incertain gardent leur tangage original. La prise garde sa position de clip, sa durée et vibrato. **Appliquer** écrit des changements modifiables dans Vocal Tuning et peut être défait en une seule étape. Utilisez des clips solo courts et de la même façon pour obtenir les résultats les plus fiables. **Paramètres > Visibilité > Playlist > Tune to Reference** contrôle la commande clip.
 
+### Donner un style à un clip : nightcore, slowed + reverb, 8D
+<!-- article-id: Give a clip a style: nightcore, slowed + reverb, 8D -->
+Keywords: nightcore, sped up, daycore, slowed, reverb, 8D, orbit, vitesse, hauteur, TikTok, style
+
+Ouvrez le menu d’un clip audio avec la petite icône au début de son titre, puis choisissez **Styles** :
+
+- **Nightcore** le joue 25 % plus vite et **Sped up** 15 % plus vite ; **Daycore** le joue 20 % plus lentement. La hauteur suit la vitesse, comme sur un disque.
+- **Slowed + reverb** le joue 15 % plus lentement dans une salle, **Super slowed + reverb** 25 % plus lentement dans une salle plus profonde.
+- **8D** fait tourner le son autour de la tête et s’ajoute à n’importe quel autre style. Choisissez-le de nouveau pour l’enlever. Écoutez au casque.
+- **Original** rend au clip sa propre vitesse.
+
+Seul ce clip change, même si d’autres utilisent le même fichier audio, et chaque choix est une seule étape d’annulation. Un style remplace le précédent. Un clip étiré au tempo du projet garde son calage : la durée et la hauteur bougent ensemble.
+
+La réverbération et l’effet 8D sont des effets de clip ordinaires : ouvrez **Clip effects...** pour les régler. Chaque clip demande une tranche de mixage vide.
+
+Related: ML Orbit | ML Hall
+
 ### Aperçu Vocal automatique pour un clip
 <!-- article-id: Preview Auto Vocal for a clip -->
 Keywords: mix assistant clip vocal processing level automation preview dedicated insert
 
-Faites passer le chant à un insert Mixer dédié. Faites un clic droit sur son clip Playlist et choisissez **Auto Vocal…** pour ouvrir Mix Assistant sur la plage de temps du clip, avec l'insert vocal sélectionné et le rôle Lead Vocal assigné. Analysez, comparez Avant et Après, et appliquez le traitement mesuré et tout gain de course vérifiable. L'instrumental reste audible pour le contexte. Les effets appliqués utilisent l'ensemble de l'insert vocal, et gagner des rides sont Playlist automation. **Paramètres > Visibilité > Playlist > Auto Vocal clip command** contrôle cette entrée de menu.
+Faites passer le chant à un insert Mixer dédié. Faites un clic droit sur son clip Playlist et choisissez **Audio processing > Auto Vocal…** pour ouvrir Mix Assistant sur la plage de temps du clip, avec l'insert vocal sélectionné et le rôle Lead Vocal assigné. Analysez, comparez Avant et Après, et appliquez le traitement mesuré et tout gain de course vérifiable. L'instrumental reste audible pour le contexte. Les effets appliqués utilisent l'ensemble de l'insert vocal, et gagner des rides sont Playlist automation. **Paramètres > Visibilité > Playlist > Auto Vocal clip command** contrôle cette entrée de menu.
 
 ### Comp et organiser les prises
 <!-- article-id: Comp and organize takes -->
@@ -1578,7 +1595,7 @@ Faites un clic droit **Attach to Playlist**, **Mix Assistant** ou **Console** et
 
 Keywords: auto vocal mix assistant level pass lead vocal preview automation rides peak review aggressive compression
 
-1. Donnez à la voix son propre insert Mixer. Faites un clic droit sur son clip Playlist et choisissez **Auto Vocal…**. Le clip définit la plage d'analyse et l'assistant sélectionne son insert. Le support reste audible pendant la comparaison.
+1. Donnez à la voix son propre insert Mixer. Faites un clic droit sur son clip Playlist et choisissez **Audio processing > Auto Vocal…**. Le clip définit la plage d'analyse et l'assistant sélectionne son insert. Le support reste audible pendant la comparaison.
 2. Pour un mixage général, ouvrez **Mix Assistant** dans le mixeur. Vérifiez les pistes incluses et choisissez un genre. Cochez les bus que vous souhaitez traiter. Utilisez **Gain staging** pour régler les gains, **Gain + leveling** pour équilibrer les faders ou **Keep levels** pour appliquer uniquement des effets.
 3. Activer **Processing** pour les effets proposés. **Automation rides** peut créer des changements de niveau modifiables entre les phrases. Écoutez l'aperçu avec le mix complet et ouvrez le résumé de l'effet de la piste pour voir la référence et le processeur proposé.
 4. Changer un rôle ou une force et choisir **Update Preview** à comparer. Si vous changez la plage de temps, lancez **Mix It** Encore. Utilisation **Appliquer** de garder les changements examinés. Annuler restaure le projet avant le passage.
@@ -2136,6 +2153,20 @@ Le déclin détermine la longueur de la queue (0.20-12 secondes). Le pré-délay
 Faites glisser un bouton, utilisez sa roue, ou faites un clic droit pour la valeur standard, les options de remise à zéro et d'automatisation. Enregistrez vos paramètres dans un plugin préréglé ou un projet. L'affichage est une illustration de paramètres, pas un compteur audio en direct. La géométrie et la vitesse de modulation des halls sont fixes; il s'agit d'une interface ML Studio focalisée vers le moteur Dragonfly/Freeverb3 Hall, pas tous les contrôles du plugin original.
 
 Pour le cacher des nouveaux menus plugin, éteignez **ML Hall in plugin menus** dans Paramètres > Général > Espace de travail > Visibilité de l'espace de travail > Choisissez ce qu'il faut montrer > Barre d'outils supplémentaires. Les instances sauvegardées sont toujours chargées et jouées. Cette option est sauvegardée avec votre profil.
+
+### ML Orbit
+<!-- article-id: ML Orbit -->
+Keywords: 8D, orbit, binaural, casque, rotation, cercle, auto pan, spatial, surround
+
+Ajoutez **ML Orbit** dans une fente d’effet Mixer pour faire tourner un son autour de la tête. Il est conçu pour le casque. Les basses restent au centre et les côtés stéréo à leur place : un morceau entier garde son poids.
+
+**Turn** est la durée d’un tour, de 1 à 60 secondes. **Sync** fait durer un tour 1, 2, 4 ou 8 mesures. **Start** est le point de départ, 0° devant vous, et vous choisissez le sens. **Width** règle à quel point le son quitte le milieu. **Room** ajoute un espace immobile autour.
+
+La position suit le morceau : un passage sonne de la même façon où que commence la lecture, et à l’export. L’effet n’ajoute pas de crêtes, le son sort donc un peu moins fort.
+
+Pour un clip entier en une étape, choisissez **Styles > 8D** dans son menu.
+
+Related: Give a clip a style: nightcore, slowed + reverb, 8D | ML Hall
 
 ### Nettoyer l'audio en Tesla
 <!-- article-id: Clean up audio in Tesla -->

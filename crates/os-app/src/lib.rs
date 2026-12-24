@@ -288,6 +288,7 @@ mod misc_page;
 mod typing_layout;
 mod sample_route;
 mod clip_normalize;
+mod clip_styles;
 mod clip_cleanup;
 mod strip_silence;
 pub use os_session::note_names;

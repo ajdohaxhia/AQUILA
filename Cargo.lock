@@ -3170,6 +3170,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ml-orbit"
+version = "0.0.1"
+dependencies = [
+ "lemon-small-fx",
+ "nih_plug",
+ "os-plugkit",
+]
+
+[[package]]
 name = "ml-performance-core"
 version = "0.0.1"
 dependencies = [
@@ -4442,6 +4451,7 @@ dependencies = [
  "ml-frequency-shift",
  "ml-meter",
  "ml-multiband-delay",
+ "ml-orbit",
  "ml-phase",
  "ml-pitch-shift",
  "ml-plasma",

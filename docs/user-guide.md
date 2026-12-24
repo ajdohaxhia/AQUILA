@@ -776,10 +776,26 @@ Select the guide recording and one or more takes of the same melody in the Playl
 
 Reference tuning matches phrases and shifts the detected note centres. Notes with an uncertain match keep their original pitch. The take keeps its clip position, duration and vibrato. **Apply** writes editable shifts into Vocal Tuning and can be undone in one step. Use short, similarly phrased solo vocal clips for the most reliable results. **Settings > Visibility > Playlist > Tune to Reference** controls the clip command.
 
+### Give a clip a style: nightcore, slowed + reverb, 8D
+Keywords: nightcore, sped up, daycore, slowed, reverb, 8D, orbit, speed, pitch, TikTok, style
+
+Open an audio clip's menu with the small icon at the start of its title, and choose **Styles**:
+
+- **Nightcore** plays it 25% faster and **Sped up** 15% faster; **Daycore** plays it 20% slower. The pitch follows the speed, as on a record.
+- **Slowed + reverb** plays it 15% slower in a hall, **Super slowed + reverb** 25% slower in a deeper one.
+- **8D** turns the sound around the listener's head and goes with any of the others. Choose it again to take it off. Listen with headphones.
+- **Original** brings the clip's own speed back.
+
+Only this clip changes, even when others use the same audio, and each choice is one undo step. A style replaces the one before it. A clip stretched to the project's tempo keeps its fit: length and pitch move by the same amount.
+
+The reverb and the 8D effect are ordinary clip effects: open **Clip effects...** to adjust them. They need one empty mixer insert per clip.
+
+Related: ML Orbit | ML Hall
+
 ### Preview Auto Vocal for a clip
 Keywords: mix assistant clip vocal processing level automation preview dedicated insert
 
-Route the vocal to a dedicated Mixer insert. Right-click its Playlist clip and choose **Auto Vocal…** to open Mix Assistant on the clip's time range, with the vocal insert selected and the Lead Vocal role assigned. Analyze, compare Before and After, and apply the measured processing and any verified editable gain ride. The instrumental remains audible for context. Applied effects use the whole vocal insert, and gain rides are Playlist automation. **Settings > Visibility > Playlist > Auto Vocal clip command** controls this menu entry.
+Route the vocal to a dedicated Mixer insert. Right-click its Playlist clip and choose **Audio processing > Auto Vocal…** to open Mix Assistant on the clip's time range, with the vocal insert selected and the Lead Vocal role assigned. Analyze, compare Before and After, and apply the measured processing and any verified editable gain ride. The instrumental remains audible for context. Applied effects use the whole vocal insert, and gain rides are Playlist automation. **Settings > Visibility > Playlist > Auto Vocal clip command** controls this menu entry.
 
 ### Comp and organize takes
 Keywords: take lanes comping record vocals alternatives
@@ -1410,7 +1426,7 @@ Right-click **Attach to Playlist**, **Mix Assistant**, or **Console** and choose
 
 Keywords: auto vocal mix assistant level pass lead vocal preview automation rides peak review aggressive compression
 
-1. Give the vocal its own Mixer insert. Right-click its Playlist clip and choose **Auto Vocal…**. The clip sets the analysis range and the assistant selects its insert. The backing remains audible during the comparison.
+1. Give the vocal its own Mixer insert. Right-click its Playlist clip and choose **Audio processing > Auto Vocal…**. The clip sets the analysis range and the assistant selects its insert. The backing remains audible during the comparison.
 2. For a general mix, open **Mix Assistant** in the Mixer. Review included tracks and choose a genre. Include a bus explicitly if you want the assistant to process it. Use **Gain staging** to trim source levels, **Gain + leveling** for fader balance or **Keep levels** for an effects pass.
 3. Enable **Processing** for proposed effects. **Automation rides** can create editable level changes across phrases. Listen to the preview with the full mix and open the track's effect summary to see the reference and the proposed processor.
 4. Change a role or strength and choose **Update Preview** to compare. If you change the time range, run **Mix It** again. Use **Apply** to keep the reviewed changes. Undo restores the project before the pass.
@@ -1917,6 +1933,19 @@ Decay sets the tail length (0.20–12 seconds). Pre-delay separates the dry atta
 Drag a knob, use its wheel, or right-click for the standard value, reset and automation options. Save your settings in a plugin preset or project. The display is a settings illustration, not a live audio meter. Hall geometry and modulation speed are fixed; this is a focused AQUILA interface to the Dragonfly/Freeverb3 hall engine, not every control from the original plugin.
 
 To hide it from new plugin menus, turn off **ML Hall in plugin menus** in Settings > General > Workspace > Workspace Visibility > Choose what to show > Toolbar extras. Saved instances still load and play. This option is saved with your profile.
+
+### ML Orbit
+Keywords: 8D, orbit, binaural, headphones, rotate, circle, auto pan, spatial, surround
+
+Add **ML Orbit** in a Mixer effect slot to turn a sound around the listener's head. It is made for headphones. The bass stays in the centre and the stereo sides stay in place, so a whole song keeps its weight.
+
+**Turn** is the time of one circle, 1 to 60 seconds. **Sync** makes a circle last 1, 2, 4 or 8 bars instead. **Start** is where the circle begins, 0° in front of you, and you choose clockwise or anticlockwise. **Width** is how far the sound leaves the middle. **Room** adds a still space around it.
+
+The place follows the song: a passage sounds the same from wherever you play it, and in an export. The effect adds no peaks, so the sound comes out a little quieter.
+
+For a whole clip in one step, choose **Styles > 8D** in its menu.
+
+Related: Give a clip a style: nightcore, slowed + reverb, 8D | ML Hall
 
 ### Clean up audio in Tesla
 ![ML Tesla | Tesla audio editor](../crates/os-app/assets/plugin-picker/tesla_empty.png)

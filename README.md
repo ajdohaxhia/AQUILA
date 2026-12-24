@@ -187,7 +187,7 @@ Every AQUILA install includes these, with no extra downloads.
 | --- | --- |
 | EQ and filters | ML EQ (7-band parametric with dynamic EQ and analyzer), ML Pulp Filter, Lemon Filter |
 | Dynamics | ML Limiter, ML Press, ML Transient Processor, ML Soft Clipper, ML De-Esser, Spectral Duck |
-| Space | ML Reverb, ML Hall, ML Delay, ML Multiband Delay, ML Convolver (impulse-response reverb) |
+| Space | ML Reverb, ML Hall, ML Orbit (8D), ML Delay, ML Multiband Delay, ML Convolver (impulse-response reverb) |
 | Modulation | ML Chorus, Lemon Flanger, Lemon Phaser |
 | Colour and stereo | ML Tape, ML Fast Distortion, ML Amp, ML Waveshaper, ML Stereo Enhancer, ML Stereo Shaper, ML Balance |
 | Creative | Lemon Vocoder, ML Vocoder, ML Time Shaper, ML Pitch Shift, ML Frequency Shift |

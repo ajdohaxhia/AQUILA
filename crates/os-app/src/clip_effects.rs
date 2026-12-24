@@ -303,7 +303,8 @@ fn show(app: &mut App, id: u16, page: usize) {
         .push(Modal::new(Body::ClipFx(id, page.min(8))));
     app.invalidate();
 }
-pub fn open(app: &mut App, index: usize) -> Result<(), String> {
+/// The channel of a clip with an effect insert of its own, made in one undo step when it has none.
+pub(crate) fn ensure(app: &mut App, index: usize) -> Result<u16, String> {
     normalize(app)?;
     let arr = app
         .state
@@ -322,8 +323,7 @@ pub fn open(app: &mut App, index: usize) -> Result<(), String> {
         return Err("Clip Effects require an audio clip".into());
     };
     if bus(&app.state, id).is_some() {
-        show(app, id, 0);
-        return Ok(());
+        return Ok(id);
     }
     let source = row(&app.state, id).ok_or("Clip Effects require an audio clip")?;
     if crate::ara::is(&app.state.project.channels[source]) {
@@ -356,6 +356,10 @@ pub fn open(app: &mut App, index: usize) -> Result<(), String> {
     );
     let id = fork(s, l, dst)?;
     sync(app);
+    Ok(id)
+}
+pub fn open(app: &mut App, index: usize) -> Result<(), String> {
+    let id = ensure(app, index)?;
     show(app, id, 0);
     Ok(())
 }

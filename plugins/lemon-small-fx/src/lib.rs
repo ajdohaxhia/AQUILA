@@ -20,6 +20,7 @@
 
 pub mod tape;
 pub mod hall;
+pub mod orbit;
 pub mod balance;
 pub mod chorus;
 #[cfg(feature = "editor")]
@@ -133,6 +134,27 @@ pub struct Display {
     pub draw: fn(&mut Canvas, Rect, &[i32]),
 }
 
+/// Where the song is at the start of a block.
+#[derive(Clone, Copy, Debug)]
+pub struct Song {
+    pub playing: bool,
+    pub seconds: Option<f64>,
+    /// In quarter notes, as `bar`, the length of a bar.
+    pub beats: Option<f64>,
+    pub tempo: f64,
+    pub bar: f64,
+}
+
+impl Song {
+    fn of(t: &Transport) -> Self {
+        let bar = match (t.time_sig_numerator, t.time_sig_denominator) {
+            (Some(over), Some(under)) if over > 0 && under > 0 => f64::from(over) * 4. / f64::from(under),
+            _ => 4.,
+        };
+        Song { playing: t.playing, seconds: t.pos_seconds(), beats: t.pos_beats(), tempo: t.tempo.unwrap_or(120.), bar }
+    }
+}
+
 /// The sound of an effect, made for a sample rate from the settings in the original's order.
 pub trait Sound: Send {
     /// New settings: they act from this block on (gains glide where the original's do).
@@ -140,6 +162,8 @@ pub trait Sound: Send {
     fn set_sample_rate(&mut self, rate: u32);
     /// Forgets what the sound holds (a delay line), as at the start of a song.
     fn reset(&mut self);
+    /// The song's place before each block, for a sound that follows it.
+    fn song(&mut self, _: &Song) {}
     fn process(&mut self, left: &mut [f32], right: &mut [f32]);
 }
 
@@ -322,10 +346,11 @@ impl<K: Kind> Plugin for SmallFx<K> {
         }
     }
 
-    fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, _ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
+    fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
         let s = self.settings();
         let Some(dsp) = &mut self.dsp else { return ProcessStatus::Normal };
         dsp.set(&s[..K::SPEC.settings.len()]);
+        dsp.song(&Song::of(ctx.transport()));
         let out = buffer.as_slice();
         if out.len() < 2 {
             return ProcessStatus::Normal;
@@ -353,7 +378,7 @@ impl<K: Kind> Vst3Plugin for SmallFx<K> {
 mod tests {
     use super::*;
 
-    pub const SPECS: [&Spec; 15] = [
+    pub const SPECS: [&Spec; 16] = [
         soft_clipper::SPEC,
         fast_distortion::SPEC,
         balance::SPEC,
@@ -363,6 +388,7 @@ mod tests {
         stereo_shaper::SPEC,
         tape::SPEC,
         hall::SPEC,
+        orbit::SPEC,
         filter::SPEC,
         flanger::SPEC,
         phaser::SPEC,
@@ -395,6 +421,7 @@ mod tests {
         }
         let ids = [
             <hall::LemonHall as ClapPlugin>::CLAP_ID,
+            <orbit::MlOrbit as ClapPlugin>::CLAP_ID,
             <tape::LemonTape as ClapPlugin>::CLAP_ID,
             <soft_clipper::LemonSoftClipper as ClapPlugin>::CLAP_ID,
             <fast_distortion::LemonFastDistortion as ClapPlugin>::CLAP_ID,
@@ -409,6 +436,7 @@ mod tests {
         ];
         let classes = [
             <hall::LemonHall as Vst3Plugin>::VST3_CLASS_ID,
+            <orbit::MlOrbit as Vst3Plugin>::VST3_CLASS_ID,
             <tape::LemonTape as Vst3Plugin>::VST3_CLASS_ID,
             <soft_clipper::LemonSoftClipper as Vst3Plugin>::VST3_CLASS_ID,
             <fast_distortion::LemonFastDistortion as Vst3Plugin>::VST3_CLASS_ID,

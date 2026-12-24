@@ -65,7 +65,7 @@ pub fn after(s: &mut State, b: Before) -> bool {
         s.playlist.hover_clip = None;
     }
     if t.notes {
-        s.piano.clear_selection();
+        s.piano.clear_notes_selection();
     }
     // The step's rack view goes back, and the one before it is kept for the step's way back.
     if let Some(id) = t.rack_step.filter(|id| s.rack_views.contains_key(id)) {

@@ -78,7 +78,7 @@ pub(super) fn accent(name: &str, p: &Palette) -> Color {
         return p.accent;
     }
     let rgb = match name {
-        "ML Reverb" | "ML Hall" | "ML Space" | "ML Delay" | "ML Multiband Delay" => 0x54b8f5,
+        "ML Reverb" | "ML Hall" | "ML Orbit" | "ML Space" | "ML Delay" | "ML Multiband Delay" => 0x54b8f5,
         "ML Limiter"
         | "ML Press"
         | "ML 11766"
