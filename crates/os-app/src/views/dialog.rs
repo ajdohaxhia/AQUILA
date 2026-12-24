@@ -44,6 +44,8 @@ const MAX_W: f32 = 560.0;
 pub(super) const BTN_W: f32 = 64.0;
 pub(super) const BTN_H: f32 = 31.0;
 
+pub(crate) mod studio;
+
 /// Every open dialog, bottom to top, each over a veil that covers the window (and what is under it).
 pub fn paint(ui: &mut Ui, s: &State) {
     let full = Rect::new(0.0, 0.0, s.screen.0, s.screen.1);
@@ -131,6 +133,7 @@ pub(crate) fn place(s: &State, m: &Modal, w: f32, h: f32) -> Rect {
 /// Border, caption (title, ×) and the frame colour under everything else.
 pub(crate) fn frame(ui: &mut Ui, r: Rect, title: &str) {
     let title=tr(title);
+    if studio::on(ui) { return studio::frame(ui, r, title); }
     let t = ui.t;
     let lemon = lemon(ui);
     hit(ui, r, DHit::Body, "");
@@ -153,6 +156,7 @@ pub(crate) fn frame(ui: &mut Ui, r: Rect, title: &str) {
 
 /// A body panel: square with darker lines along its top and bottom (Classic), an outlined rounded panel (Lemon).
 pub(super) fn panel(ui: &mut Ui, r: Rect) {
+    if studio::on(ui) { return studio::card(ui, r); }
     let t = ui.t;
     if lemon(ui) {
         lk::outlined(ui.c, r, lk::r_panel(t) - 2.0, t.s(PANEL_LINE), t.s(PANEL));
@@ -191,6 +195,7 @@ fn mixer_insert_box(ui: &mut Ui, s: &State, m: &Modal, form: &crate::mixer::Inse
 }
 
 fn msg_box(ui: &mut Ui, s: &State, m: &Modal, msg: &Msg) {
+    if studio::on(ui) && !matches!(msg.then, crate::dialog::Then::StemChoose(..)) { return studio::alert(ui, s, m, msg); }
     let t = ui.t;
     let lemon = lemon(ui);
     let font = Font::new(14);
@@ -201,11 +206,7 @@ fn msg_box(ui: &mut Ui, s: &State, m: &Modal, msg: &Msg) {
     let buttons_w = widths.iter().sum::<f32>() + 6.0 * widths.len().saturating_sub(1) as f32;
     // Remember my choice sits left of the buttons (spec: ui/settings-choices.md "Hints and warnings: Manage messages
     // and Project data size warning (2026-10-16)").
-    let remember_label = if msg.then == crate::dialog::Then::WarpApply {
-        "Don't show again"
-    } else {
-        super::REMEMBER
-    };
+    let remember_label = studio::remember_label(msg);
     let remember_w = if msg.remember.is_some() { super::remember_width(ui, remember_label) + 24.0 } else { 0.0 };
     let mut w = (text_w + TEXT_X + TEXT_R).max(buttons_w + 24.0 + remember_w).max(if msg.progress.is_some() {500.0} else {MIN_W}).ceil();
     let choices = if let crate::dialog::Then::StemChoose(_, options)=msg.then {Some(options)} else {None};
@@ -403,6 +404,7 @@ fn icon(ui: &mut Ui, kind: Kind, cx: f32, cy: f32) {
 /// letter gets the dotted underline.
 pub(crate) fn button(ui: &mut Ui, b: Rect, label: &str, main: bool, hov: bool, down: bool, accel: bool) {
     let label=tr(label);
+    if studio::on(ui) { return studio::button(ui, b, label, main, hov, down); }
     let t = ui.t;
     let ink = if lemon(ui) {
         let rad = lk::r_btn(t);
@@ -716,6 +718,7 @@ fn shortcut_list(ui: &mut Ui, f: &crate::shortcuts::Form, row: usize, b: Rect, d
 /// A section panel with its header tab (as the Settings window's groups and FL's Save as form).
 pub(super) fn section(ui: &mut Ui, p: Rect, title: &str) {
     let title=tr(title);
+    if studio::on(ui) { return studio::section(ui, p, title); }
     let t = ui.t;
     let f = Font::new(13).bold();
     if lemon(ui) {
@@ -741,6 +744,7 @@ pub(super) fn tool(ui: &mut Ui, r: Rect, icon: Icon, h: DHit, hint: &'static str
     let act = Action::Dlg(h);
     let down = on && ui.down(r, &act);
     let hov = on && ui.hit(r, act, hint);
+    if studio::on(ui) { return studio::tool(ui, r, icon, hov, down, on); }
     if lemon(ui) {
         let st = kit::State { hover: hov, pressed: down, on: false, disabled: !on };
         lk::outlined(ui.c, r, lk::r_btn(t), t.s(0x161819), lk::face(t.s(0x2a2d2f), st));
@@ -754,6 +758,7 @@ pub(super) fn tool(ui: &mut Ui, r: Rect, icon: Icon, h: DHit, hint: &'static str
 
 /// A dark field or list body.
 fn well(ui: &mut Ui, r: Rect, line: Option<Color>) {
+    if studio::on(ui) { return studio::well(ui, r, line.is_some()); }
     let t = ui.t;
     if lemon(ui) {
         lk::outlined(ui.c, r, lk::r_btn(t).min(r.h / 2.0), line.unwrap_or(t.s(WELL_LINE)), t.s(WELL));
@@ -790,6 +795,7 @@ pub(super) fn field(ui: &mut Ui, r: Rect, fl: &Field, focused: bool, h: DHit, hi
 
 /// A row's background: selected or hovered.
 fn row_bg(ui: &mut Ui, row: Rect, sel: bool, hov: bool) {
+    if studio::on(ui) { return studio::row_bg(ui, row, sel, hov); }
     let t = ui.t;
     if lemon(ui) {
         if sel {
@@ -806,6 +812,7 @@ fn row_bg(ui: &mut Ui, row: Rect, sel: bool, hov: bool) {
 
 /// Row text colour.
 fn row_ink(ui: &Ui, sel: bool, hov: bool) -> Color {
+    if studio::on(ui) { return studio::row_ink(ui, sel); }
     let t = ui.t;
     if sel && lemon(ui) {
         t.brand_sel(brand::HIGHLIGHT)
@@ -866,7 +873,7 @@ fn places(ui: &mut Ui, f: &FileDlg, r: Rect) {
             PlaceKind::Drive => Icon::Drive,
         };
         let ink = row_ink(ui, sel, hov);
-        let ic = if sel && lemon(ui) { t.brand_sel(brand::MAIN) } else if sel || hov { t.glyph } else { t.text_dim };
+        let ic = if sel && studio::on(ui) { ink } else if studio::on(ui) { t.main() } else if sel && lemon(ui) { t.brand_sel(brand::MAIN) } else if sel || hov { t.glyph } else { t.text_dim };
         let r = Rect::new(row.x + 8.0, row.y + 3.0, 16.0, 16.0);
         let original = match p.kind {
             PlaceKind::Desktop => &tabler::LAYOUT_ROWS,
@@ -927,7 +934,9 @@ fn list(ui: &mut Ui, f: &FileDlg, r: Rect) {
     let x_mod = body.right() - 128.0;
     let x_size = x_mod - 76.0;
     // Header: the sort column shows its direction.
-    if lemon {
+    if studio::on(ui) {
+        // The names stand on the list itself.
+    } else if lemon {
         ui.c.fill_rrect(head, lk::r_btn(t) - 1.0, t.s(0x222527));
         ui.c.fill_rect(Rect::new(head.x, head.bottom() - 4.0, head.w, 4.0), t.s(0x222527));
     } else {
@@ -961,7 +970,7 @@ fn list(ui: &mut Ui, f: &FileDlg, r: Rect) {
         let sel = f.sel == Some(i);
         row_bg(ui, row, sel, hov);
         let ink = row_ink(ui, sel, hov);
-        let (ic, icol) = if e.dir { (Icon::Folder, if lemon { t.brand_lit(brand::MAIN) } else { t.browser_folder }) } else { (file_icon(&e.name), if sel || hov { t.glyph } else { t.text_dim }) };
+        let (ic, icol) = if e.dir { (Icon::Folder, if sel && studio::on(ui) { ink } else if lemon { t.brand_lit(brand::MAIN) } else { t.browser_folder }) } else { (file_icon(&e.name), if sel || hov { t.glyph } else { t.text_dim }) };
         icons::draw(ui.c, ic, Rect::new(row.x + 8.0, row.y + 2.0, 16.0, 16.0), icol);
         let ty = (row.cy() - lh / 2.0).round();
         ui.c.text_clip(font, row.x + 30.0, ty, x_size - row.x - 36.0, ink, &e.name);

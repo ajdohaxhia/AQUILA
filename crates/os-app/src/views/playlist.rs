@@ -3476,10 +3476,10 @@ pub fn paint_overlays(ui: &mut Ui, s: &State) {
                 // Anchor to the column containing the selected item, not the far edge of a
                 // multi-column menu (e.g. the rack's separate Cut/Copy/Fill column).
                 if let Some(parent)=occupied.last_mut() {
-                    let border=os_ui::kit::menu::metrics(ui.c.scale).border;
+                    let border=if ui.t.style.studio() {super::popup::metrics(ui.c.scale)} else {os_ui::kit::menu::metrics(ui.c.scale)}.border;
                     *parent=Rect::new(row.x-border,parent.y,row.w+2.0*border,parent.h);
                 }
-                let (rect,next_rows)=popup_list(ui,entries,row.right(),row.y-2.0,(w,h),open,depth,scroll,&occupied,top);
+                let (rect,next_rows)=popup_list(ui,entries,row.right(),row.y-if ui.t.style.studio() {5.0} else {2.0},(w,h),open,depth,scroll,&occupied,top);
                 occupied.push(rect);rows=next_rows;selected=open;depth+=1;
             }
         });
@@ -3513,7 +3513,7 @@ pub fn paint_overlays(ui: &mut Ui, s: &State) {
     }
 }
 
-fn desk_thumbnail(it: &pl::PItem) -> Option<usize> {
+pub(super) fn desk_thumbnail(it: &pl::PItem) -> Option<usize> {
     if let pl::Cmd::Mixer(crate::mixer::MCmd::AnalogConsole(crate::analog_console::Command::Desk(Some(index)))) = it.cmd {
         Some(index)
     } else {
@@ -3521,17 +3521,17 @@ fn desk_thumbnail(it: &pl::PItem) -> Option<usize> {
     }
 }
 
-const DESK_PREVIEW_WIDTH: f32 = 58.0;
+pub(super) const DESK_PREVIEW_WIDTH: f32 = 58.0;
 
 // Row heights follow the display scale like FL's popup menus (spec: ui/ui-scaling.md §2).
-fn item_h(m: &os_ui::kit::menu::Metrics, it: &pl::PItem) -> f32 {
+pub(super) fn item_h(m: &os_ui::kit::menu::Metrics, it: &pl::PItem) -> f32 {
     if it.col { 0.0 } else if it.sep { m.sep } else if it.head { m.head }
     else if desk_thumbnail(it).is_some() { m.row.max(38.0) } else { m.row }
 }
 
 /// Column and y offset of each item: a new column starts at a column break or when the next item would pass
 /// `max_h` (long menus such as the channel rack's options wrap, spec: ui/channel-rack.md §17-18).
-fn popup_layout(m: &os_ui::kit::menu::Metrics, items: &[pl::PItem], max_h: f32, studio: bool) -> (Vec<(usize, f32, f32)>, usize, f32) {
+pub(super) fn popup_layout(m: &os_ui::kit::menu::Metrics, items: &[pl::PItem], max_h: f32, studio: bool) -> (Vec<(usize, f32, f32)>, usize, f32) {
     let (mut col, mut y, mut h) = (0usize, 0.0f32, 0.0f32);
     let mut out = Vec::with_capacity(items.len());
     for (i, it) in items.iter().enumerate() {
@@ -3554,7 +3554,7 @@ fn popup_layout(m: &os_ui::kit::menu::Metrics, items: &[pl::PItem], max_h: f32, 
 }
 
 /// Whether any entry of a submenu (or of its own submenus) does something.
-fn any_enabled(items: &[pl::PItem]) -> bool {
+pub(super) fn any_enabled(items: &[pl::PItem]) -> bool {
     items.iter().any(|c| !c.head && !c.sep && !c.col && c.enabled && (c.children.is_empty() || any_enabled(&c.children)))
 }
 
@@ -3563,6 +3563,7 @@ fn any_enabled(items: &[pl::PItem]) -> bool {
 /// the window").
 #[allow(clippy::too_many_arguments)]
 fn popup_list(ui: &mut Ui, items: &[pl::PItem], x: f32, y: f32, screen: (f32, f32), open: Option<usize>, depth: usize, scroll: usize, occupied: &[Rect], top: f32) -> (Rect, Vec<Rect>) {
+    if ui.t.style.studio() { return super::popup::list(ui, items, x, y, screen, open, depth, scroll, occupied, top); }
     let language=crate::prefs::language::Language::current();
     let t = ui.t;
     let font = os_ui::kit::menu::app_font(t, 12);

@@ -377,6 +377,30 @@ fn scene(name: &str, wav: &Path, size: (f32, f32)) -> Option<App> {
             s.raise(Win::ChannelRack);
         }
         "settings" => s.settings.open = true,
+        // An open menu with one of its submenus, and what a row of the rack offers.
+        "menu" => {
+            app.mouse = (470.0, 100.0);
+            app.act(crate::app::Action::PlOptions);
+            if let Some(popup) = &mut app.state.playlist.popup {
+                popup.sub = popup.items.iter().position(|i| !i.children.is_empty());
+            }
+        }
+        "context" => {
+            crate::patterns::select(s, 1);
+            s.raise(Win::ChannelRack);
+            let mut popup = crate::rack::channel_menu(s, 0, 560.0, 420.0);
+            popup.sub = popup.items.iter().position(|i| !i.children.is_empty());
+            s.playlist.popup = Some(popup);
+        }
+        "confirm" => {
+            use crate::dialog::{spans, Answer, Kind, Msg, Next, Then};
+            app.show_msg(Msg::new(Kind::Question, "Confirm", spans(&["Save the changes to ", "Summer.flp", " before closing?"]),
+                &[Answer::Yes, Answer::No, Answer::Cancel], Then::Discard(Next::Close)));
+        }
+        "saveas" => app.save_file_dialog(None),
+        "export" => app.open_export(false),
+        "picker" => crate::plugin_picker::open(&mut app, crate::plugin_menu::Target::Fx(Some(0))),
+        "plugin" => app.act(crate::app::Action::ChannelSelect(5)),
         _ => return None,
     }
     Some(app)

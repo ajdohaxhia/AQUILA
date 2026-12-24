@@ -283,9 +283,17 @@ pub fn fader_handle(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, selected: boo
 // ---------------------------------------------------------------- scrolling
 
 pub fn scrollbar(c: &mut Canvas, t: &Palette, track: Rect, vertical: bool, pos: f32, view: f32, total: f32, st: State) {
-    c.fill_rect(track, t.scrollbar);
     let len = if vertical { track.h } else { track.w };
     let (off, tl) = super::thumb(len, pos, view, total);
+    if t.style.studio() {
+        // A round thumb and no lane, as on a Mac.
+        let thick = 7.0_f32.min(if vertical { track.w } else { track.h } - 2.0).max(2.0);
+        let r = if vertical { Rect::new(track.cx() - thick / 2.0, track.y + off + 1.0, thick, (tl - 2.0).max(thick)) }
+            else { Rect::new(track.x + off + 1.0, track.cy() - thick / 2.0, (tl - 2.0).max(thick), thick) };
+        let ink = if st.pressed { t.text } else if st.hover || super::high_visibility() { t.text_dim } else { t.text_faint };
+        return c.fill_rrect(r, thick / 2.0, ink);
+    }
+    c.fill_rect(track, t.scrollbar);
     let r = if vertical { Rect::new(track.x + 2.0, track.y + off + 1.0, track.w - 4.0, tl - 2.0) } else { Rect::new(track.x + off + 1.0, track.y + 2.0, tl - 2.0, track.h - 4.0) };
     c.fill_rrect(r, (r.w.min(r.h) / 2.0).max(0.0), super::scroll_thumb(t, st, super::high_visibility()));
 }

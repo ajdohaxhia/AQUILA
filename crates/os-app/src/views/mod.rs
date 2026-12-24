@@ -45,6 +45,7 @@ pub(crate) mod control_bar;
 pub(crate) mod inspector;
 pub(crate) mod glyphs;
 pub(crate) mod pane;
+pub(crate) mod popup;
 mod clear_bar;
 pub mod vintage_toolbar;
 pub mod typein;

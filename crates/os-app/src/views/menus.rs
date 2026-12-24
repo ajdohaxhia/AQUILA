@@ -1051,6 +1051,11 @@ fn row_h(m: &os_ui::kit::menu::Metrics, it: &Item) -> f32 {
     }
 }
 
+/// The rows' heights in the skin that draws.
+fn metrics(ui: &Ui) -> os_ui::kit::menu::Metrics {
+    if ui.t.style.studio() { super::popup::metrics(ui.c.scale) } else { os_ui::kit::menu::metrics(ui.c.scale) }
+}
+
 /// Paints menu `menu`'s dropdown under its title. `k`: the canvas is at the Pop-ups scaling, a window position `x` is
 /// `x / k` (see `Ui::scaled`).
 pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
@@ -1066,7 +1071,7 @@ pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
         bar_layout(ui.c, s.vintage_2005)[menu].0
     };
     let t = ui.t;
-    let mt = os_ui::kit::menu::metrics(ui.c.scale);
+    let mt = metrics(ui);
     let (row, border) = (mt.row, mt.border);
 
     // Pattern list column: one row per project pattern (spec: ui/menus.md, PATTERNS).
@@ -1095,6 +1100,10 @@ pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
         for it in items.iter().filter(|it| matches!(it.kind, Kind::Item) && in_menu(s, menu, it)) {
             let key = if it.shortcut.is_empty() { 0.0 } else { ui.c.text_width(key_font, shortcut_now(it)) + 16.0 };
             need = need.max(20.0 + ui.c.text_width(f, &label_now(s, menu, it)) + key + if it.sub { 18.0 } else { 8.0 });
+            if t.style.studio() {
+                let key = if it.shortcut.is_empty() { "" } else { shortcut_now(it) };
+                need = need.max(super::popup::row_width(ui, &label_now(s, menu, it), key, it.sub, true, 0.0));
+            }
         }
         if has_recent(items) {
             for r in recent.iter().filter(|r| **r != Recent::Head) {
@@ -1146,6 +1155,8 @@ pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
     let lemon = super::lemon(ui) || t.style.ml_smooth || t.style.ml_clear;
     if t.style.vintage_2005 {
         os_ui::kit::menu::vintage_frame(ui.c, t, r, &mt);
+    } else if t.style.studio() {
+        super::popup::panel(ui, r);
     } else if lemon {
         os_ui::kit::popup(ui.c, t, r);
     } else {
@@ -1197,20 +1208,32 @@ pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
                 let h = row_h(&mt, item);
                 let rr = Rect::new(col.x, y, col.w, h);
                 match item.kind {
+                    Kind::Sep if t.style.studio() => super::popup::separator(ui, rr, &mt),
                     Kind::Sep => ui.c.fill_rect(Rect::new(col.x, y + mt.sep_line, col.w, mt.line), t.menu_pop_head),
                     Kind::Head => head_row(ui, rr, Language::current().text(&label_now(s, menu, item))),
                     Kind::Item => {
                         let ok = active(s, menu, item);
+                        let mut under = false;
                         // Greyed-out entries never light up; they only say they are not available yet (EDIT's without a
                         // step to act on say nothing).
                         if ok {
                             let hov = ui.hit(rr, item_action(menu, flat, item), item.label);
                             ui.menu_row(crate::app::MENU_DROPDOWN);
                             lit.row(ui, rr, hov, open == Some(flat));
+                            under = hov || open == Some(flat);
                         } else if !works(menu, item) {
                             ui.off(rr, item.label);
                         }
                         let mark = mark_of(s, menu, item);
+                        if t.style.studio() {
+                            let keys = if item.shortcut.is_empty() { "" } else { shortcut_now(item) };
+                            let alpha = s.motion.borrow().caption(Slot::Dropdown, lit.next()).1;
+                            super::popup::row(ui, rr, super::popup::Row { live: ok, lit: under, ticked: matches!(mark, Mark::Check(true) | Mark::Radio(true)), label: &label_now(s, menu, item), keys,
+                                more: item.sub, ticks: true, picture: 0.0, alpha });
+                            flat += 1;
+                            y += h;
+                            continue;
+                        }
                         let (mx, my) = (rr.x + 10.0, rr.y + row / 2.0);
                         match mark {
                             Mark::Check(true) => {
@@ -1280,6 +1303,7 @@ impl Lit {
 /// A heading row: its band and small text.
 fn head_row(ui: &mut Ui, rr: Rect, label: &str) {
     let t = ui.t;
+    if t.style.studio() { return super::popup::head(ui, rr, label); }
     if super::lemon(ui) {
         ui.c.fill_rrect(Rect::new(rr.x + 3.0, rr.y + 1.0, rr.w - 6.0, rr.h - 2.0), 4.0f32.min(rr.h / 2.0 - 1.0).max(0.0), t.menu_pop_head);
     } else {
@@ -1291,6 +1315,7 @@ fn head_row(ui: &mut Ui, rr: Rect, label: &str) {
 /// A row under the mouse, or the ▸ row whose submenu is open.
 fn light(ui: &mut Ui, rr: Rect) {
     let t = ui.t;
+    if t.style.studio() { return super::popup::light(ui, rr); }
     if t.style.vintage_2005 {
         os_ui::kit::menu::vintage_highlight(ui.c, t, rr);
     } else if super::lemon(ui) || t.style.ml_smooth || t.style.ml_clear {
@@ -1336,7 +1361,7 @@ fn recent_text(r: &Recent) -> (String, &'static str, bool) {
 /// Paints FILE's Recent projects section from the top of `at` (its x and width) down; `open`: the dropdown's open
 /// submenu. Returns the y under it.
 fn paint_recent(ui: &mut Ui, s: &State, rows: &[Recent], at: Rect, open: Option<usize>, lit: &mut Lit) -> f32 {
-    let mt = os_ui::kit::menu::metrics(ui.c.scale);
+    let mt = metrics(ui);
     let mut y = at.y;
     for r in rows {
         let (label, key, sub) = recent_text(r);
@@ -1355,7 +1380,10 @@ fn paint_recent(ui: &mut Ui, s: &State, rows: &[Recent], at: Rect, open: Option<
         ui.menu_row(crate::app::MENU_DROPDOWN);
         lit.row(ui, rr, hov, sub && open == Some(RECENT_MORE));
         let caption = s.motion.borrow().caption(crate::motion::Slot::Dropdown, lit.next());
-        row_text(ui, rr, &label, key, sub, true, caption);
+        if ui.t.style.studio() {
+            super::popup::row(ui, rr, super::popup::Row { live: true, lit: hov || (sub && open == Some(RECENT_MORE)), ticked: false,
+                label: &label, keys: key, more: sub, ticks: true, picture: 0.0, alpha: caption.1 });
+        } else { row_text(ui, rr, &label, key, sub, true, caption); }
         y += mt.row;
     }
     y
