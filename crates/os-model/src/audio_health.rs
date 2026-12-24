@@ -141,7 +141,7 @@ mod tests {
         let duration = 257. * 60. / (130. * 96.);
         let audio = AudioInfo { sample_rate: 48000, channel_frames: vec![59232] };
         let mut clip = Clip::new(0, 257, 1, ClipSource::Channel(1));
-        let check = |c| check_clip(c, Some(audio.clone()), duration, 130.);
+        let check = |c: &Clip| check_clip(c, Some(audio.clone()), duration, 130.);
         assert!(check(&clip).is_empty());
         clip.window = Some((0.3, duration * 1000.));
         assert!(check(&clip).is_empty());
@@ -158,7 +158,7 @@ mod tests {
     #[test]
     fn pitch_changes_playback_length_not_source_window() {
         let mut clip = Clip::new(0, 934, 1, ClipSource::Channel(1));
-        let check = |c| check_clip(c, Some(media(&[4000])), 4.49, 130.);
+        let check = |c: &Clip| check_clip(c, Some(media(&[4000])), 4.49, 130.);
         assert!(check(&clip).is_empty());
         clip.window = Some((0., 5000.));
         assert_eq!(check_clip(&clip, Some(media(&[4000])), 2.5, 130.), [Issue::SourceBounds]);
