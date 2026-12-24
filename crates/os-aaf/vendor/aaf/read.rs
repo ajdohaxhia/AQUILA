@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use crate::vendor::time::{FrameRate, Tick};
 
 use super::ids::{cls, ddef, def, pid};
-use super::store::{self, Auid, Obj, Value, rational_of, utf16_of};
+use super::store::{Auid, Obj, Value, rational_of, utf16_of};
 use crate::vendor::model::{CClip, CItem, CKind, CMarker, CTrack, CTransition, Composition, Document, Gain, Source, units_to_ticks};
 use crate::vendor::{Error, Report, Result};
 

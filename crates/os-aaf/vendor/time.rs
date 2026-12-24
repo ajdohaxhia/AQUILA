@@ -28,7 +28,6 @@ impl Tick {
     pub fn clamp(self, lo: Tick, hi: Tick) -> Tick {
         Tick(self.0.max(lo.0).min(hi.0))
     }
-
 }
 
 impl Add for Tick {
@@ -107,23 +106,28 @@ impl Default for FrameRate {
 
 impl FrameRate {
     pub const FPS_23_976: FrameRate = FrameRate { num: 24000, den: 1001 };
-    pub const FPS_24: FrameRate = FrameRate { num: 24, den: 1 };
     pub const FPS_25: FrameRate = FrameRate { num: 25, den: 1 };
-    pub const FPS_29_97: FrameRate = FrameRate { num: 30000, den: 1001 };
-    pub const FPS_30: FrameRate = FrameRate { num: 30, den: 1 };
-    pub const FPS_48: FrameRate = FrameRate { num: 48, den: 1 };
-    pub const FPS_50: FrameRate = FrameRate { num: 50, den: 1 };
-    pub const FPS_59_94: FrameRate = FrameRate { num: 60000, den: 1001 };
-    pub const FPS_60: FrameRate = FrameRate { num: 60, den: 1 };
-    pub const FPS_119_88: FrameRate = FrameRate { num: 120000, den: 1001 };
-    pub const FPS_120: FrameRate = FrameRate { num: 120, den: 1 };
-
     pub fn new(num: i64, den: i64) -> Self {
         let g = i128::from(gcd(num.unsigned_abs(), den.unsigned_abs()).max(1));
         FrameRate { num: (i128::from(num) / g) as i64, den: (i128::from(den) / g) as i64 }
     }
+    pub fn sane(self) -> FrameRate {
+        if self.num > 0 && self.den > 0 { self } else { FrameRate::default() }
+    }
 
+    /// Index of the frame containing `t` (floor).
+    pub fn frame_at(self, t: Tick) -> i64 {
+        clamp_i64(frame_index(self.sane(), t))
+    }
 }
+fn clamp_i64(value: i128) -> i64 {
+    value.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64
+}
+
+fn frame_index(rate: FrameRate, t: Tick) -> i128 {
+    (i128::from(t.0) * i128::from(rate.num)).div_euclid(i128::from(TICKS_PER_SECOND) * i128::from(rate.den))
+}
+
 fn gcd(mut a: u64, mut b: u64) -> u64 {
     while b != 0 {
         (a, b) = (b, a % b);
