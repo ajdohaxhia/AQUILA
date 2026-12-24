@@ -303,9 +303,9 @@ fn standard_customize(s: &State) -> Option<Group> {
     })
 }
 
-/// The editors, the skins, the themes, the mixer's look and the quick adjustments.
+/// The skins, the themes, the editors, the mixer's look and the quick adjustments.
 fn first(s: &State) -> Vec<Group> {
-    let mut groups = Vec::new();
+    let mut groups = vec![skin_tiles(s), theme_tiles(s)];
     // The editors are always reachable. Some of their sections are optional
     // and can be hidden from the Visibility page, but the buttons that open
     // them must not disappear with those sections.
@@ -338,8 +338,7 @@ fn first(s: &State) -> Vec<Group> {
         (super::SAVE_PRESET, 112.0),
     ]));
     groups.push(g("Customize", editors));
-    groups.push(skin_tiles(s));
-    groups.push(theme_tiles(s));
+    groups.extend(standard_customize(s));
     let mut looks = vec![mixer_style(s)];
     if visibility::shown(prefs::PLAYLIST_SCROLLBAR_STYLE_VISIBILITY) {
         let style = &prefs::PLAYLIST_SCROLLBAR_STYLE;
@@ -417,10 +416,8 @@ pub fn page(s: &State) -> Vec<Group> {
     }
     if area == Area::Overview {
         if !featured {
-            // The Standard section buttons and the featured appearance choices stay at the top;
-            // the editors, skins, themes and adjustments follow them.
-            groups.splice(0..0, standard_customize(s));
-            groups.extend(first(s));
+            // Skins and themes stay at the top; editor buttons and adjustments follow them.
+            groups.splice(0..0, first(s));
         }
         let colors = common(s, area);
         if !colors.is_empty() {

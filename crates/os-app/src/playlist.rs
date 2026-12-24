@@ -10388,6 +10388,7 @@ mod tests {
         let b = Bars::new(s);
         assert_eq!((b.floor(800), b.index(1100), b.index(100)), (768, 3, 0));
         s.playlist.snap = crate::snap::EditorSnap::Grid(Snap::Bar);
+        let g = PGeom::new(s, Rect::new(0.0, 0.0, 1000.0, 500.0));
         assert_eq!(snap_place(s, &g, 1000.0, false), 1056);
         // A marker inside a bar cuts it short and starts new bars there; one at 0 sets the first bar.
         s.project.arrangement_mut().unwrap().markers.clear();

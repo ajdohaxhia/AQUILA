@@ -117,7 +117,7 @@ pub(crate) fn workspace_layout_y(s: &State) -> f32 {
 
 /// Keep internal window titles below the toolbar during a temporary reveal.
 pub(crate) fn workspace_window_y(s: &State, y: f32) -> f32 {
-    if s.native_view.is_none() { y.max(work_y(s)) } else { y }
+    if s.native_view.is_none() && s.surface.is_none() { y.max(work_y(s)) } else { y }
 }
 
 /// Display scale of the main window's top band (the toolbar rows, `WORK_Y` tall in its own px for two rows) for a

@@ -48,13 +48,15 @@ pub fn replace_msg(targets: &[PathBuf], then: Then) -> Option<Msg> {
 impl App {
     /// The form's Start: true when the render may go ahead now. Otherwise the form is back and a message is over it.
     pub fn export_cleared(&mut self, f: &ExportForm) -> bool {
+        if f.auto_number { return true; }
         let targets: Vec<PathBuf> = self.export_job(f).targets();
         if let Some(text) = in_use_text(&targets) {
             self.show_form(Body::Project(Form::Export(Box::new(f.clone()))));
             self.tell(Kind::Error, "Error", spans(&[&text]));
             return false;
         }
-        let Some(m) = replace_msg(&targets, Then::ExportReplace) else { return true };
+        let pending: Vec<PathBuf> = targets.into_iter().filter(|p| !f.approved_replacements.contains(p)).collect();
+        let Some(m) = replace_msg(&pending, Then::ExportReplace) else { return true };
         self.show_form(Body::Project(Form::Export(Box::new(f.clone()))));
         self.show_msg(m);
         false

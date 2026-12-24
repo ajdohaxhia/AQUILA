@@ -1732,6 +1732,8 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
         };
         track::tile(ui, picture, drawing, tint, mx::audible(s, n));
         if n != 0 {
+            let hr = Rect::new(left, top, width, ly.y(HEAD_Y1) + 1.0 - top);
+            ui.live(Live::MixerNumber(n), hr.outset(2.));
             let row = Rect::new(left + 4.0, head + 4.0, picture.x - left - 6.0, 15.0);
             let font = console_font(ui, s, 10);
             let ink = if selected { t.main() } else if also || hov { t.text } else { t.text_faint };
@@ -3960,17 +3962,23 @@ fn channel_controls_style(ui:&mut Ui,s:&State,n:u16,active:Option<KnobId>,r:Rect
             }
             if i==5 {ui.c.fill_polygon(&[(left.right()-5.0,y+3.0),(left.right()-1.0,y+3.0),(left.right()-3.0,y+6.0)],label_ink);}
             if i==5 {let profile=mx::track(s,n).map(|t|t.strip[5]).unwrap_or(0).min(5) as usize;ui.hit(left,Action::Mix(MHit::CompProfile(n)),format!("Compressor profile: {}",os_dsp::channel_strip::PROFILES[profile].name));}
-        } else if i == 1 && full {
+        } else if i == 1 && full && inline_preamp {
             let left = Rect::new(r.x, y, r.w * 0.54, 10.0);
             let ink = label_ink;
             fitted_center(ui.c, console_font(ui,s,8), Rect::new(left.x, y, left.w - 6.0, 10.0), ink, "DRIVE");
             let kind = mx::track(s, n).map_or(0, |track| track.strip[6].min(3) as usize);
-            let hover = ui.hit(left, Action::Mix(MHit::DriveType(n)), format!("Drive type: {}", os_dsp::channel_strip::DRIVE_TYPES[kind]));
+            // The hit area keeps the dropdown aligned with its knob row (the AQUILA layout).
+            let cy = y + 10.0 + (row - 12.0) * 0.45;
+            let bh = (row - 16.0).clamp(10.0, 20.0);
+            let hit = Rect::new(left.x, cy - bh * 0.5, left.w, bh);
+            let hover = ui.hit(hit, Action::Mix(MHit::DriveType(n)), format!("Drive type: {}", os_dsp::channel_strip::DRIVE_TYPES[kind]));
             ui.c.fill_polygon(&[(left.right()-5.0,y+3.0),(left.right()-1.0,y+3.0),(left.right()-3.0,y+6.0)], if hover { hover_ink } else { ink });
-            if inline_preamp {
-                let right = Rect::new(left.right(), y, r.w * 0.46, 10.0);
-                mic_pre_header(ui, s, n, right, capture, ink, hover_ink);
-            }
+            let right = Rect::new(left.right(), y, r.w * 0.46, 10.0);
+            mic_pre_header(ui, s, n, right, capture, ink, hover_ink);
+        } else if i == 1 && full {
+            let left = Rect::new(r.x, y, r.w * 0.54, 10.0);
+            let ink = label_ink;
+            fitted_center(ui.c, console_font(ui,s,8), Rect::new(left.x, y, left.w - 6.0, 10.0), ink, "DRIVE");
         }else{
             let scale=if band.is_some()&&!compact&&!full{eq_knob_layout(row).0}else{1.};
             ui.c.text_center(console_font(ui,s,(8.*scale).round().max(2.) as u16),Rect::new(r.x,y,if i==7 {r.w*0.35}else if i==1 {r.w*0.54}else{r.w},10.*scale),label_ink,label);
@@ -3986,7 +3994,7 @@ fn channel_controls_style(ui:&mut Ui,s:&State,n:u16,active:Option<KnobId>,r:Rect
             }
         }
         let cy=y+10.0+(row-12.0)*0.45;
-        if i==1 && !full {
+        if i==1 && (!full || !inline_preamp) {
             let kind=mx::track(s,n).map(|t|t.strip[6]).unwrap_or(0).min(3) as usize;
             let bh=(row-16.0).clamp(10.0,20.0);
             let b=Rect::new(r.x+r.w*0.54,cy-bh*0.5,r.w*0.46-1.0,bh);

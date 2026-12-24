@@ -104,8 +104,8 @@ pub struct ExportForm {
     pub o: Options,
     pub advanced: bool,
     other_options: Options,
-    auto_number: bool,
-    approved_replacements: Vec<PathBuf>,
+    pub(crate) auto_number: bool,
+    pub(crate) approved_replacements: Vec<PathBuf>,
     /// The device's rate (the render's).
     pub device_rate: u32,
     /// The combo whose list is open.
@@ -694,7 +694,7 @@ pub(crate) fn replace_message(folder: &std::path::Path, files: &[PathBuf], then:
     if files.len() > 5 {
         text.push_str(&format!("\nand {} more", files.len() - 5));
     }
-    let mut message = Msg::new(Kind::Warning, "Replace existing export?", spans(&[&text]), &[Answer::Yes, Answer::No], then);
+    let mut message = Msg::new(Kind::Warning, "Confirm save as", spans(&[&text]), &[Answer::Yes, Answer::No], then);
     message.focus = 1;
     message
 }

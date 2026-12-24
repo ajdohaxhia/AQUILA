@@ -374,8 +374,9 @@ fn mixer_state_article_reveals_mixer_options() {
     let anchor = app.hits.iter().find(|h| h.action == Action::Mix(crate::mixer::MHit::Options)).unwrap().rect;
     let x = anchor.cx().round() as u32;
     let y = (anchor.y - 3.0).round() as u32;
+    let ring = app.theme.colors.main();
     assert!((y.saturating_sub(1)..=y + 1).any(|y| {
-        canvas.pixmap.pixel(x, y).is_some_and(|p| (p.red(), p.green(), p.blue()) == (32, 150, 243))
+        canvas.pixmap.pixel(x, y).is_some_and(|p| (p.red(), p.green(), p.blue()) == (ring.r, ring.g, ring.b))
     }));
     click(&mut app, Hit::ReturnToGuide);
     assert_eq!(app.state.guide.topic(), Some(article));

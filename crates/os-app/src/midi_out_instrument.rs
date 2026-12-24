@@ -210,8 +210,10 @@ mod tests {
             Some(5. / 15.)
         );
         crate::history::undo(&mut app.state).unwrap();
+        app.host_commands();
         assert_eq!(crate::params::param_value(&app.state, row, 0), Some(0.));
         crate::history::redo(&mut app.state).unwrap();
+        app.host_commands();
         let edit = shortcuts(&app.state, row);
         crate::playlist::run(&mut app, edit[0].cmd.clone());
         assert!(app.state.shown(Win::PianoRoll));

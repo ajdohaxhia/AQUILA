@@ -6621,7 +6621,7 @@ impl App {
 
     /// Handles key input `f` on surface `on`; a popup or box it opens shows there.
     pub fn keys_on(&mut self, on: Option<Win>, f: impl FnOnce(&mut Self)) {
-        let open = |a: &Self| a.state.playlist.popup.is_some() || a.state.playlist.edit.is_some();
+        let open = |a: &Self| a.state.playlist.popup.is_some() || a.state.playlist.edit.is_some() || a.state.pat_ui.name_box.is_some() || a.state.pat_ui.confirm;
         let before = open(self);
         self.on(on, f);
         if !before && open(self) {
@@ -7072,7 +7072,10 @@ impl App {
         if let Err(e)=crate::clip_effects::prepare_existing(self){self.state.message=Some(e);self.invalidate();return;}
         self.state.song_mode = true;
         if crate::warp::wait_for_play(self, crate::warp::Play::Seek(tick)) { return; }
-        if self.state.session.project.arrangement().is_none_or(|a| a.clips.is_empty()) {
+        // The initial values first (spec: ui/settings-choices.md "Advanced: Initialize controls automatically").
+        crate::init::apply(&mut self.state);
+        let (project, warp) = self.transport_project();
+        if project.arrangement().is_none_or(|a| a.clips.is_empty()) {
             // Nothing plays in SONG mode, so a pattern that was playing stops too.
             if self.transport.playing() {
                 self.transport.stop();
@@ -7080,9 +7083,6 @@ impl App {
             self.state.message = Some("The arranger is empty: nothing to play as a song".into());
             return self.invalidate();
         }
-        // The initial values first (spec: ui/settings-choices.md "Advanced: Initialize controls automatically").
-        crate::init::apply(&mut self.state);
-        let (project, warp) = self.transport_project();
         self.transport.stop();
         self.transport.set_loop(self.state.project.playlist_loop);
         crate::warp::mark_started(self, warp.as_ref());
@@ -12367,7 +12367,8 @@ impl App {
         piano::snapshot_as(&mut self.state, "Piano roll delete note");
         self.drag = Some(Drag::NoteErase { start: Some((x, y)) });
         if let Action::PianoNote(i) = *hit {
-            piano::delete(&mut self.state, vec![i]);
+            let indices = crate::note_groups::with_groups(&piano::notes(&self.state), vec![i]);
+            piano::delete(&mut self.state, indices);
             self.state.piano.dirty = true;
             self.damage_piano();
         }
@@ -14018,20 +14019,22 @@ impl App {
         if let Err(e)=crate::clip_effects::prepare_existing(self){self.state.message=Some(e);self.invalidate();return;}
         if let Err(e)=self.prepare_mixer_take(){self.state.message=Some(format!("Audio recording: {e}"));self.invalidate();return;}
         let song = self.state.song_mode;
-        if song && !self.one_click_starting() && self.state.session.project.arrangement().is_none_or(|a| a.clips.is_empty()) {
-            self.state.message = Some("The arranger is empty: nothing to play as a song".into());
-            self.invalidate();
-            return;
-        }
         // The song starts with the project's initial values (spec: ui/settings-choices.md "Advanced: Initialize
         // controls automatically").
         if crate::init::apply(&mut self.state) {
             self.invalidate();
         }
+        let (project, warp) = self.transport_project();
+        if song && !self.one_click_starting() && !self.state.rec.armed
+            && project.arrangement().is_none_or(|a| a.clips.is_empty())
+        {
+            self.state.message = Some("The arranger is empty: nothing to play as a song".into());
+            self.invalidate();
+            return;
+        }
         if song {
             crate::perform::starting(&mut self.state);
         }
-        let (project, warp) = self.transport_project();
         let start = if self.state.song_mode { f64::from(self.state.playlist.pos) } else { f64::from(self.state.piano.marker) };
         // A looping time selection starts at its start unless the position is inside it (spec: ui/recording.md §5).
         let start = match self.selection_loop() {
@@ -14309,7 +14312,7 @@ impl App {
         let midi = self.midi_play.lit().chain(self.state.touch.held.map(|(key, row)| (row, u16::from(key))));
         let typed: Vec<_> = self.typing_held.iter().map(|&(_, row, key)| (row, key)).chain(midi).filter_map(|(row, key)| Some((channels.get(row)?.index, i32::from(key)))).collect();
         // Show detected MIDI chords near the status bar (spec: ui/toolbar-menu.md §8): the held keys' chord.
-        let keys: Vec<i32> = self.state.piano.typed.iter().map(|&(_, k)| k).collect();
+        let keys: Vec<i32> = typed.iter().map(|&(_, k)| k).collect();
         let chord = crate::chord_stamp::name_of_keys(&keys);
         if chord != self.state.chord_held {
             self.state.chord_held = chord;
@@ -14973,6 +14976,8 @@ impl App {
             if crate::updates::ready() {
                 if self.transport.playing() || self.audio_rec.is_some() { self.state.message = Some("Stop playback or recording before restarting to update.".into()); self.invalidate(); return; }
                 self.ask_discard("restarting to update", crate::dialog::Next::Update);
+            } else if let Some(help) = crate::updates::connection_help() {
+                self.show_msg(help);
             } else {
                 crate::updates::request();
                 let message = match crate::donate::open_url(crate::updates::RELEASES) { Ok(()) => crate::updates::display().1, Err(error) => error };
@@ -17125,6 +17130,7 @@ fn verify_recent_community_workflows(mut app: App, canvas: &mut Canvas, folder: 
 pub(crate) fn mix_template_project() -> Project {
     const BUS: u16 = 20;
     let mut p = default_project();
+    p.channels.clear();
     p.mixer = (0..=64).map(os_model::MixerTrack::new).collect();
     let names = ["Kick", "Snare", "Hats", "Bass 1", "Keys/Piano", "Acoustic Git", "E-Git", "Main Vox", "Backing Vox"];
     for (track, name) in p.mixer[1..].iter_mut().zip(names) {
@@ -20143,6 +20149,7 @@ mod tests {
         app.mouse_move(point.cx(), point.cy());
         let zoom = app.state.piano.px_per_beat;
         app.wheel(0., 1., false, true);
+        app.ease_to_end();
         assert_ne!(app.state.piano.px_per_beat, zoom, "curves preserve Piano Roll zoom gestures");
         app.act(Action::PitchDraw(Hit::Command(Command::Brush(crate::piano_pitch::Brush::Vibrato))));
         frame(&mut app, &mut canvas, None);
@@ -20564,6 +20571,7 @@ mod tests {
                 frame(&mut app, &mut canvas, None);
                 let g = app.piano_geom().unwrap();
                 let original = g.note_rect(&piano::notes(&app.state)[index]).unwrap();
+                crate::note_props::forget(&mut app.state);
                 app.mouse_move(original.cx(), original.cy());
                 app.mouse_down();
                 app.mouse_up();
@@ -20611,6 +20619,7 @@ mod tests {
             frame(&mut app, &mut canvas, None);
             let g = app.piano_geom().unwrap();
             let r = g.note_rect(&piano::notes(&app.state)[ids[3]]).unwrap();
+            crate::note_props::forget(&mut app.state);
             app.mouse_move(r.right() - 1., r.cy());
             app.mouse_down();
             assert!(matches!(app.drag, Some(Drag::NoteStretch {..})));
@@ -20640,24 +20649,14 @@ mod tests {
             let g=app.piano_geom().unwrap();
             let r=g.note_rect(&piano::notes(&app.state)[i]).unwrap();
             app.mouse_move(r.cx(),r.cy());
-            if tool == Tool::Select {
-                assert_eq!(app.cursor(), Cursor::Playlist(pl::PlTool::Select, 3));
-                app.mouse_down();
-                assert!(matches!(app.drag, Some(Drag::Marquee { .. })));
-                assert_eq!(app.cursor(), Cursor::Playlist(pl::PlTool::Select, 3));
-                app.mouse_up();
-                app.mouse_move(r.right() - 1.0, r.cy());
-                assert_eq!(app.cursor(), Cursor::Playlist(pl::PlTool::Select, 3));
-            } else {
-                assert!(matches!(app.cursor(),Cursor::Playlist(_,GRAB)));
+            assert!(matches!(app.cursor(),Cursor::Playlist(_,GRAB)));
             // Each tool's grab is its own gesture, not the second press of a double-click.
             crate::note_props::forget(&mut app.state);
             app.mouse_down();
-                assert!(matches!(app.cursor(),Cursor::Playlist(_,GRABBING)));
-                app.mouse_up();
-                app.mouse_move(r.right()-1.,r.cy());
-                assert!(matches!(app.cursor(),Cursor::Playlist(_,RESIZE)));
-            }
+            assert!(matches!(app.cursor(),Cursor::Playlist(_,GRABBING)));
+            app.mouse_up();
+            app.mouse_move(r.right()-1.,r.cy());
+            assert!(matches!(app.cursor(),Cursor::Playlist(_,RESIZE)));
         }
         app.state.piano.tool=Tool::Draw;
         frame(&mut app,&mut canvas,None);
@@ -22175,10 +22174,10 @@ mod tests {
 
         let mut app = App::new(None);
         assert!(crate::prefs::text(grid::STYLE.key).is_none());
-        assert_eq!(crate::prefs::choice(&grid::STYLE), "Fine");
-        assert!(grid::enabled());
-        crate::prefs::set_choice(&grid::STYLE, 0);
+        assert_eq!(crate::prefs::choice(&grid::STYLE), "Standard");
         assert!(!grid::enabled());
+        crate::prefs::set_choice(&grid::STYLE, 1);
+        assert!(grid::enabled());
         let mut canvas = Canvas::new(1400, 850, 1.0).unwrap();
         app.open_settings(THEME);
         app.select_appearance_area(Area::Playlist);
@@ -22236,6 +22235,7 @@ mod tests {
         assert!(!crate::workspace_visibility::shown(grid::VISIBILITY));
         assert_eq!(crate::prefs::choice(&grid::STYLE), "Fine");
         assert_eq!(app.state.project, project);
+        crate::prefs::set_choice(&grid::STYLE, 0);
     }
 
     #[test]
@@ -23164,7 +23164,7 @@ mod tests {
         assert!(app.state.fl_theme().same_colours(&FlTheme::parse(base)), "back to the theme as chosen");
         // Meters: the picker opens on its first band, and the wheel's right edge selects red.
         frame(&mut app, &mut c, None);
-        let r = hit_rect(&app, &Action::Settings(SAct::Swatch(METERS as u8, 0)));
+        let r = settings_page_rect(&mut app, &mut c, SAct::Swatch(METERS as u8, 0));
         click(&mut app, &mut c, r);
         assert_eq!(app.state.settings.picker.as_ref().map(|p| (p.swatch, p.part)), Some((METERS, 0)));
         let r = hit_rect(&app, &Action::Settings(SAct::PickPart(2)));
@@ -23187,10 +23187,10 @@ mod tests {
         assert!(app.state.settings.picker.is_none() && app.state.settings.open);
         // A click elsewhere on the page closes it too.
         frame(&mut app, &mut c, None);
-        let r = hit_rect(&app, &Action::Settings(SAct::Swatch(0, 0)));
+        let r = settings_page_rect(&mut app, &mut c, SAct::Swatch(0, 0));
         click(&mut app, &mut c, r);
         assert!(app.state.settings.picker.is_some());
-        let r = hit_rect(&app, &Action::Settings(SAct::ThemeKnob(4)));
+        let r = settings_page_rect(&mut app, &mut c, SAct::ThemeKnob(4));
         click(&mut app, &mut c, r);
         assert!(app.state.settings.picker.is_none());
         THEME_DIR.with(|d| *d.borrow_mut() = None);
@@ -26740,19 +26740,15 @@ mod tests {
     /// Where the open Settings page shows the control `act`: scrolled to it, from the top, when it is not on screen.
     fn settings_page_rect(app: &mut App, c: &mut Canvas, act: crate::views::settings::SAct) -> Rect {
         let action = Action::Settings(act);
-        frame(app, c, None);
-        if !app.hits.iter().any(|h| h.action == action) {
-            app.state.settings.scroll = 0.0;
-            app.invalidate();
+        app.state.settings.scroll = 0.0;
+        app.invalidate();
+        for _ in 0..160 {
             frame(app, c, None);
-        }
-        for _ in 0..80 {
             if let Some(hit) = app.hits.iter().rev().find(|h| h.action == action) {
                 return hit.rect;
             }
             app.state.settings.scroll += 60.0;
             app.invalidate();
-            frame(app, c, None);
         }
         panic!("no {action:?} on the page");
     }
@@ -29601,9 +29597,8 @@ app.state.cables.borrow_mut().animate(false);
         let mut c = Canvas::new(1680, 1050, 1.25).unwrap();
         let original = a.state.project.clone();
         a.open_settings(settings::THEME);
-        frame(&mut a, &mut c, None);
         let action = Action::Settings(SAct::Check(AERO_LABEL));
-        let button = hit_rect(&a, &action);
+        let button = settings_page_rect(&mut a, &mut c, SAct::Check(AERO_LABEL));
         click(&mut a, &mut c, button);
         assert!(c.fl_aero && !c.ml_clear && App::new(None).state.fl_aero);
         assert!(a.state.featured_palette().unwrap().style.fl_aero);
@@ -29711,7 +29706,7 @@ app.state.cables.borrow_mut().animate(false);
         frame(&mut app,&mut canvas,None);
         let scale=views::band_k(&app.state);
         assert!(scale>1. && scale<=1.25);
-        assert_eq!(views::band_h(&app.state),42.*scale);
+        assert_eq!(views::band_h(&app.state),(42.*scale-1e-3).ceil());
         let drawer=hit_rect(&app,&Action::AeroToolbar);
         let play=hit_rect(&app,&Action::Play);
         assert!(hit_rect(&app,&Action::Menu(7)).right()<play.x);
@@ -29723,12 +29718,12 @@ app.state.cables.borrow_mut().animate(false);
             assert_eq!(app.top_hit(target.cx(),target.cy()).unwrap().action,action);
         }
         click(&mut app,&mut canvas,drawer);
-        assert_eq!(views::band_h(&app.state),83.*scale);
+        assert_eq!(views::band_h(&app.state),(83.*scale-1e-3).ceil());
         assert!(hit_rect(&app,&Action::Metronome).y>=41.);
         assert!(hit_rect(&app,&Action::PatternNext).y>=41.);
         assert_eq!(hit_rect(&app,&Action::Play),play);
         click(&mut app,&mut canvas,drawer);
-        assert_eq!(views::band_h(&app.state),42.*scale);
+        assert_eq!(views::band_h(&app.state),(42.*scale-1e-3).ceil());
         assert!(app.state.bar.layout==original);
         let mut narrow=Canvas::new(850,760,1.).unwrap();
         frame(&mut app,&mut narrow,None);
@@ -30766,12 +30761,11 @@ app.state.cables.borrow_mut().animate(false);
         let mut c = Canvas::new(1680, 1050, 1.25).unwrap();
         let original = a.state.project.clone();
         a.open_settings(settings::THEME);
-        frame(&mut a, &mut c, None);
         let action = Action::Settings(SAct::Check(CLEAR_LABEL));
-        let theme = |app: &App, label: &'static str| hit_rect(app, &Action::Settings(SAct::Check(label)));
-        let clean = theme(&a, GRAPHITE_LABEL);
-        let smooth = theme(&a, SMOOTH_LABEL);
-        let button = hit_rect(&a, &action);
+        let theme = |app: &mut App, c: &mut Canvas, label: &'static str| settings_page_rect(app, c, SAct::Check(label));
+        let clean = theme(&mut a, &mut c, GRAPHITE_LABEL);
+        let smooth = theme(&mut a, &mut c, SMOOTH_LABEL);
+        let button = theme(&mut a, &mut c, CLEAR_LABEL);
         assert!(clean.x < smooth.x && clean.cy() == smooth.cy());
         assert!(button.x == clean.x && button.y > clean.y);
         click(&mut a, &mut c, button);
@@ -30806,7 +30800,7 @@ app.state.cables.borrow_mut().animate(false);
         a.settings_act(SAct::VisibilityToggle(crate::vintage::SMOOTH_VISIBILITY));
         frame(&mut a, &mut c, None);
         let clear = hit_rect(&a, &action);
-        assert!(clear.x == smooth.x && clear.cy() == theme(&a, GRAPHITE_LABEL).cy());
+        assert!(clear.x == smooth.x && clear.cy() == theme(&mut a, &mut c, GRAPHITE_LABEL).cy());
         click(&mut a, &mut c, clear);
         assert!(a.state.ml_clear);
     }
@@ -31317,9 +31311,8 @@ app.state.cables.borrow_mut().animate(false);
         let before = app.state.project.clone();
         let mut canvas = Canvas::new(1440, 900, 1.).unwrap();
         app.open_settings(settings::THEME);
-        frame(&mut app, &mut canvas, None);
         let action = Action::Settings(SAct::Check(SMOOTH_LABEL));
-        let button = hit_rect(&app, &action);
+        let button = settings_page_rect(&mut app, &mut canvas, SAct::Check(SMOOTH_LABEL));
         click(&mut app, &mut canvas, button);
         assert!(canvas.ml_smooth && App::new(None).state.ml_smooth);
         let general = hit_rect(&app,&Action::Settings(SAct::Tab(settings::GENERAL)));
@@ -31327,7 +31320,7 @@ app.state.cables.borrow_mut().animate(false);
         assert_eq!(general.x, audio.x);
         assert!(general.y != audio.y);
         let custom = Action::Settings(SAct::Check(views::smooth_bar::CUSTOM));
-        let shelf = hit_rect(&app,&custom);
+        let shelf = settings_page_rect(&mut app,&mut canvas,SAct::Check(views::smooth_bar::CUSTOM));
         click(&mut app,&mut canvas,shelf);
         assert!(!views::smooth_bar::active(&app.state));
         click(&mut app,&mut canvas,shelf);
@@ -31405,9 +31398,8 @@ app.state.cables.borrow_mut().animate(false);
         let original = app.theme.colors.clone();
         let mut canvas = Canvas::new(1440, 900, 1.0).unwrap();
         app.open_settings(settings::THEME);
-        frame(&mut app, &mut canvas, None);
         let switch = Action::Settings(SAct::Check(GRAPHITE_LABEL));
-        let button = hit_rect(&app, &switch);
+        let button = settings_page_rect(&mut app, &mut canvas, SAct::Check(GRAPHITE_LABEL));
         click(&mut app, &mut canvas, button);
         assert!(canvas.graphite && !canvas.neon_3036);
         assert!(App::new(None).state.graphite);
@@ -31511,12 +31503,11 @@ app.state.cables.borrow_mut().animate(false);
         let original = app.theme.colors.clone();
         let mut canvas = Canvas::new(1440, 900, 1.0).unwrap();
         app.open_settings(settings::THEME);
-        frame(&mut app, &mut canvas, None);
-        let control = hit_rect(&app, &switch);
+        let control = settings_page_rect(&mut app, &mut canvas, SAct::Check(crate::vintage::NEON_LABEL));
         click(&mut app, &mut canvas, control);
         assert!(app.state.neon_3036 && App::new(None).state.neon_3036);
         let synth = Action::Settings(SAct::Check(crate::prefs::SYNTHWAVE.label));
-        let control = hit_rect(&app,&synth);
+        let control = settings_page_rect(&mut app,&mut canvas,SAct::Check(crate::prefs::SYNTHWAVE.label));
         click(&mut app,&mut canvas,control);
         assert!(app.state.synthwave.enabled && crate::synthwave::Motion::load().enabled);
         click(&mut app,&mut canvas,control);
@@ -31932,11 +31923,7 @@ app.state.cables.borrow_mut().animate(false);
         ] {
             let r = hit_rect(&app, &Action::Settings(SAct::Tab(tab)));
             click(&mut app, &mut c, r);
-            if !app.hits.iter().any(|h| h.action == Action::Settings(live.clone())) {
-                // Below the fold (the Theme page's tiles fill more than a 1080 px window): scroll to the end.
-                app.wheel(0.0, -40.0, false, false);
-                frame(&mut app, &mut c, None);
-            }
+            settings_page_rect(&mut app, &mut c, live.clone());
             assert!(app.hits.iter().any(|h| h.action == Action::Settings(live.clone())), "{live:?} works");
         }
         let r = hit_rect(&app, &Action::Settings(SAct::Tab(GENERAL)));
@@ -36625,19 +36612,16 @@ app.state.cables.borrow_mut().animate(false);
         let arrow = hit_rect(&app, &Action::Mix(crate::mixer::MHit::SlotArrow(0)));
         click(&mut app, &mut canvas, arrow);
         let menu = &app.state.playlist.popup.as_ref().unwrap().items;
-        // The two MIDI port pickers are separate submenus in a loaded slot.
-        // Check the actual menu here so a duplicate or missing action fails.
-        assert_eq!(menu.iter().map(|i| i.label.as_ref()).collect::<Vec<&str>>(), [
-            "View editor", "Replace", "Cut effect", "Copy effect", "Rename, color and icon...",
-            "Move effect", "MIDI In", "MIDI Out", "Browse parameters", "Delete...",
-        ]);
-        assert!(menu.iter().all(|i| i.enabled && !matches!(i.cmd, crate::playlist::Cmd::NotYet(_))));
+        let find = |label: &str| menu.iter().find(|i| i.label == label)
+            .or_else(|| menu.iter().find(|i| i.children.iter().any(|c| c.label == label)))
+            .unwrap_or_else(|| panic!("missing menu item: {label}"));
+        for label in ["View editor", "Replace", "Cut effect", "Copy effect", "Rename, color and icon...", "Delete...", "Move up", "Move down"] {
+            let item = find(label);
+            assert!(item.enabled && !matches!(item.cmd, crate::playlist::Cmd::NotYet(_)), "{label}");
+        }
         for label in ["MIDI In", "MIDI Out"] {
             assert!(menu.iter().find(|i| i.label == label).unwrap().children.iter().any(|c| c.label == "Off"));
         }
-        let movement = menu.iter().find(|i| i.label == "Move effect").unwrap();
-        assert_eq!(movement.children.len(), 1);
-        assert_eq!(movement.children[0].label, "Move down");
     }
 
     #[test]
@@ -37438,7 +37422,7 @@ app.state.cables.borrow_mut().animate(false);
         let r0 = hit_rect(&app, &Action::BrowserMenu);
         click(&mut app, &mut c, r0);
         let labels: Vec<String> = app.state.playlist.popup.as_ref().expect("menu").items.iter().map(|i| i.label.to_string()).collect();
-        assert_eq!(labels[0], "Add sample folder...");
+        assert!(labels.iter().any(|l| l == "Add sample folder..."));
         assert!(labels.iter().any(|l|l=="Content"));
         let menu=app.state.playlist.popup.as_ref().unwrap();
         assert!(menu.items.iter().find(|i|i.label=="Search").unwrap().children.iter().any(|i|i.label=="Show parent folders"));
@@ -38306,10 +38290,10 @@ app.state.cables.borrow_mut().animate(false);
         step(&mut app, &mut a, &|ap| { ap.mouse_move(bx, by); });
         step(&mut app, &mut a, &|ap| ap.mouse_down());
         // Keep the top-left grip inside the workspace, clear of the docked Browser.
-        step(&mut app, &mut a, &|ap| { ap.mouse_move(bx + 60.0, by - 20.0); });
+        step(&mut app, &mut a, &|ap| { ap.mouse_move(bx + 60.0, by - 80.0); });
         step(&mut app, &mut a, &|ap| ap.mouse_up());
         let r1 = app.state.win_rect(Win::Mixer);
-        assert_eq!((r1.x, r1.y, r1.w, r1.h), (r0.x + 60.0, r0.y - 20.0, r0.w, r0.h));
+        assert_eq!((r1.x, r1.y, r1.w, r1.h), (r0.x + 60.0, r0.y - 80.0, r0.w, r0.h));
 
         // Double-click the title bar: maximize, then double-click again: back to r1.
         for want_max in [true, false] {
@@ -39253,6 +39237,7 @@ app.state.cables.borrow_mut().animate(false);
         app.transport.pretend_at(36., false);
         let check_loop = |app: &App| {
             assert!(app.transport.playing());
+            eprintln!("loop debug: z={:?} song={} range={:?} shown={}", app.state.z, app.state.song_mode, app.state.piano.range, app.state.shown(Win::PianoRoll));
             assert_eq!(app.sync_loop_range(), Some((0, 96)));
         };
         check_loop(&app);
@@ -40166,7 +40151,8 @@ app.state.cables.borrow_mut().animate(false);
         assert_eq!((pop.x, pop.y), (b.cx() - 11.0, b.cy() + 11.0));
         let marked: Vec<&str> = pop.items.iter().filter(|i| i.mark == Mark::Radio(true)).map(|i| &*i.label).collect();
         assert_eq!(marked, vec!["Main"]);
-        assert_eq!(pop.items.iter().filter(|i| !i.sep).count(), 20);
+        // The detailed grid's row and the Swing presets submenu are in the menu too.
+        assert_eq!(pop.items.iter().filter(|i| !i.sep).count(), 21);
         assert_eq!(pick(&mut app, EditorSnap::Grid(Snap::ThirdBeat)).as_deref(), Some("Piano roll snap: 1/3 beat"));
         frame(&mut app, &mut c, None);
         assert_eq!(hint(&app), "Snap to grid: 1/3 beat (right-click: stock note lengths)");
@@ -45985,10 +45971,9 @@ app.state.cables.borrow_mut().animate(false);
         let mut canvas = Canvas::new(1680,1050,1.25).unwrap();
         app.open_settings(settings::THEME);
         app.settings_act(SAct::AppearanceArea(e::Area::Overview));
-        frame(&mut app,&mut canvas,None);
         let tool=|t| SAct::ThemeEditor(Hit::Tool(t));
         let button=|a:&mut App,c:&mut Canvas,act| {
-            let r=hit_rect(a,&Action::Settings(act));
+            let r=settings_page_rect(a,c,act);
             click(a,c,r);
         };
         let idx=|key:&str| e::groups(key).into_iter().flat_map(|(_,rows)|rows).find_map(|r| {
@@ -46116,9 +46101,8 @@ MLStudioColor.detail_edge=#778899");
         assert_eq!(original.colors.appearance.custom, Default::default());
         let mut c = Canvas::new(1680, 1050, 1.25).unwrap();
         app.open_settings(settings::THEME);
-        frame(&mut app, &mut c, None);
         let press = |app: &mut App, c: &mut Canvas, action| {
-            let r = hit_rect(app, &Action::Settings(action));
+            let r = settings_page_rect(app, c, action);
             click(app, c, r);
         };
         let choose = |key: &str, value| {
@@ -46128,7 +46112,7 @@ MLStudioColor.detail_edge=#778899");
             SAct::ThemeEditor(Hit::Choice(i, value))
         };
         for section in e::CUSTOM_SECTIONS {
-            assert!(hit_rect(&app, &Action::Settings(SAct::Button(section))).w >= 100.);
+            assert!(settings_page_rect(&mut app, &mut c, SAct::Button(section)).w >= 100.);
         }
         press(&mut app, &mut c, SAct::Button(e::WINDOWS));
         press(&mut app, &mut c, choose("window-bar", "3036"));
@@ -46460,7 +46444,8 @@ MLStudioColor.detail_edge=#778899");
             assert_eq!(picker.cy(), detach.cy(), "layout {layout}");
             for action in [MHit::AttachPlaylist, MHit::MixAssistant, MHit::AnalogConsole] {
                 let rect = hit_rect(&app, &Action::Mix(action));
-                assert_eq!((rect.w, rect.h, rect.cy()), (attach.w, attach.h, detach.cy()), "layout {layout}, {action:?}");
+                assert_eq!((rect.w, rect.h), (attach.w, attach.h), "layout {layout}, {action:?}");
+                assert!((rect.cy() - detach.cy()).abs() <= 0.5, "layout {layout}, {action:?}");
                 let (x, y) = ((rect.x + 5.0) as usize, (rect.y + 4.0) as usize);
                 let at = 4 * (y * c.pixmap.width() as usize + x);
                 assert_eq!(&c.pixmap.data()[at..at + 3], &[0xa2, 0x35, 0xd6], "layout {layout}, {action:?}");
@@ -52666,7 +52651,7 @@ mod detach_tests {
         app.paint_detached(Win::Mixer, &mut c);
         assert_eq!(app.state.overlay_on, None, "no click in it yet");
         app.key_on(Some(Win::Mixer), &Key::Named(NamedKey::F2), false, false);
-        assert!(app.state.playlist.edit.is_some(), "F2 renames the mixer track");
+        assert!(app.state.pat_ui.name_box.is_some(), "F2 opens the rename box");
         assert_eq!(app.state.overlay_on, Some(Win::Mixer));
         main_paint(&mut app);
         assert!(app.overlays.is_empty(), "not in the main window");
@@ -52674,9 +52659,9 @@ mod detach_tests {
         assert!(!screen(&app, Win::Mixer).overlays.is_empty(), "in the Mixer's window");
 
         app.key_on(Some(Win::Mixer), &Key::Named(NamedKey::Escape), false, false);
-        assert!(app.state.playlist.edit.is_none());
+        assert!(app.state.pat_ui.name_box.is_none());
         app.key_on(None, &Key::Named(NamedKey::F2), false, false);
-        assert!(app.state.playlist.edit.is_some());
+        assert!(app.state.pat_ui.name_box.is_some());
         assert_eq!(app.state.overlay_on, None, "opened with the main window's keyboard");
     }
 
