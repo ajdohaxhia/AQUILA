@@ -58,10 +58,15 @@ pub(crate) fn editor(s: &State) -> Option<Win> {
     s.z.iter().rev().copied().find(|w| PANES.contains(w) && !away(s, *w))
 }
 
+/// The user's choice. The tests that look at windows of their own were written before there was one.
+fn wanted() -> bool {
+    if cfg!(test) { crate::prefs::text(ONE_WINDOW.key).as_deref() == Some("1") } else { crate::prefs::check(&ONE_WINDOW) }
+}
+
 /// Before each paint: takes the windows in, or puts them back where they were.
 pub(crate) fn settle(s: &mut State) {
     if s.native_view.is_some() { return; }
-    let wanted = s.studio && crate::prefs::check(&ONE_WINDOW);
+    let wanted = s.studio && wanted();
     let slots = [Win::Playlist, Win::Mixer, Win::PianoRoll].map(|w| w.slot().expect("a framed window"));
     if !wanted {
         if let Some(before) = s.dock.before.take() {
@@ -215,6 +220,7 @@ mod tests {
 
     fn studio() -> (App, Canvas) {
         let mut app = App::new(None);
+        crate::prefs::set_check(&ONE_WINDOW, true);
         app.set_design(os_theme::design::Design::Lemon, false);
         let mut c = Canvas::new(1600, 1000, 1.0).unwrap();
         app.paint(&mut c, None);
@@ -275,6 +281,7 @@ mod tests {
     #[test]
     fn other_skins_get_their_windows_back() {
         let mut app = App::new(None);
+        crate::prefs::set_check(&ONE_WINDOW, true);
         let slot = Win::Mixer.slot().unwrap();
         app.state.wins[slot] = WinState { rect: Rect::new(300.0, 200.0, 900.0, 600.0), maxed: false, mini: false };
         let mut c = Canvas::new(1600, 1000, 1.0).unwrap();

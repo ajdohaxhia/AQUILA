@@ -2122,6 +2122,8 @@ pub enum RCmd {
     CutSelf(usize),
     PitchFollow(usize),
     PlaybackDelay(usize),
+    /// The channel's pitch, in semitones.
+    Pitch(usize, i8),
     Consolidate(usize),
     BounceWet(usize),
     // Channel menu (§18), on a row.
@@ -2574,6 +2576,14 @@ pub(crate) fn default_channel_menu(s: &State, r: usize, x: f32, y: f32, catalog:
     ];
     if !catalog && channel.is_some_and(crate::midi_out_instrument::is) && crate::midi_out_instrument::visible() {
         items.insert(1, PItem::sub("Edit MIDI", crate::midi_out_instrument::shortcuts(s, r)));
+    }
+    if s.studio && !catalog && channel.is_some() {
+        let now = channel.map_or(0, |c| c.pitch_cents);
+        let steps = [12, 7, 5, 4, 3, 2, 1, 0, -1, -2, -3, -4, -5, -7, -12];
+        items.insert(4, PItem::sub("Channel pitch", steps.map(|n| {
+            let label = if n == 0 { "0".to_string() } else { format!("{n:+}") };
+            it(label, RCmd::Pitch(r, n)).mark(Mark::Radio(now == i32::from(n) * 100))
+        }).into()));
     }
     if crate::workspace_visibility::shown("visible_rack-playback-delay") {
         items.push(it("Channel playback delay (ms)...", RCmd::PlaybackDelay(r)));
@@ -3107,6 +3117,14 @@ fn run_now(app: &mut App, c: RCmd) -> Option<String> {
     let s = &mut app.state;
     let msg = match c {
         RCmd::LoopStarter | RCmd::LoopStarterGenre(_) | RCmd::LoopStarterAction(_) | RCmd::RouteSelected(..) | RCmd::FitSample(..) | RCmd::Consolidate(_) | RCmd::BounceWet(_) | RCmd::ApplyLinkedName(_) => None,
+        RCmd::Pitch(row, semitones) => {
+            let id = crate::knobs::KnobId::ChanPitch(row);
+            crate::history::knob(s, id, false);
+            let range = s.project.channels.get(row).map_or(1, |c| c.misc.pitch_range.max(1) as i32).max(i32::from(semitones).abs());
+            if let Some(c) = s.project.channels.get_mut(row) { c.misc.pitch_range = range as _; }
+            s.set_knob(id, 0.5 + f32::from(semitones) / (2.0 * range as f32));
+            None
+        }
         RCmd::PlaybackDelay(row) => {
             if s.project.channels.get(row).is_some() {
                 crate::playlist::start_edit(s, crate::playlist::EditTarget::PlaybackDelay(row), mouse);

@@ -1731,7 +1731,8 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
     // Header number (insert strips only; the master's "M" sits in the fixed header band).
     if logic {
         let head = ly.y(HEAD_Y0);
-        let picture = Rect::new(kx - 14.0, head + 5.0, 28.0, 28.0);
+        let side = (ly.y(HEAD_Y1) + 1.0 - head - 4.0).clamp(12.0, 28.0);
+        let picture = Rect::new(kx - side / 2.0, head + 2.0, side, side);
         let name = mx::name(s, n);
         let drawing = if n == 0 { Picture::Output } else {
             Picture::named(&name).unwrap_or(if mx::receives(s, n) { Picture::Bus } else { Picture::Notes })

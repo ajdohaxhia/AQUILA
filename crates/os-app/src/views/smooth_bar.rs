@@ -34,6 +34,7 @@ pub(crate) fn switch(label: &str) -> Option<(&'static str, bool)> {
         CLEAR_CUSTOM => Some((CLEAR_CUSTOM_KEY, false)),
         INSPECTOR => Some((INSPECTOR_KEY, true)),
         LABELS => Some((LABELS_KEY, true)),
+        super::control_bar::CUSTOM => Some((super::control_bar::CUSTOM_KEY, false)),
         _ => None,
     }
 }

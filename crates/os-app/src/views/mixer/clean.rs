@@ -204,10 +204,10 @@ pub(super) fn insert(ui: &mut Ui, r: Rect, used: bool, on: bool, hover: bool) ->
     if used {
         let face = if on { ui.t.main().shade(-0.22) } else { control(ui) };
         lk::raised_face(ui.c, r, radius, if hover { face.mix(WHITE, 0.12) } else { face });
-        return if on { os_theme::design::ink_on(face) } else { quiet_ink(ui) };
+        return if on { ui.t.slot_text_used } else { quiet_ink(ui) };
     }
     // Black weighs far more on a light theme's strip than on a dark one.
     let weight = if face(ui).hsl().2 > 0.5 { 14 } else { 45 };
     ui.c.fill_rrect(r, radius, BLACK.with_alpha(if hover { 2 * weight } else { weight }));
-    quiet_ink(ui)
+    ui.t.slot_text
 }

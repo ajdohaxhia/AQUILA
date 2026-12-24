@@ -347,6 +347,11 @@ impl Canvas {
         self.clips.pop();
     }
 
+    /// Whether every pixel is opaque: nothing was left unpainted.
+    pub fn opaque(&self) -> bool {
+        self.pixmap.data().chunks_exact(4).all(|p| p[3] == 255)
+    }
+
     /// Device-pixel bounds of the innermost clip: (x0, y0, x1, y1), end-exclusive.
     fn top_px(&self) -> (i32, i32, i32, i32) {
         let c = self.clip_rect();

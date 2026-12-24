@@ -28,7 +28,15 @@ const BLACK: Color = Color::rgb(0x000000);
 
 /// Whether the mixer draws these strips: the full view in the Studio skin, until another look is chosen for it.
 pub(crate) fn active(s: &State) -> bool {
-    s.studio && mx::view(s) == mx::WIDE && crate::prefs::text(crate::prefs::MIXER_STYLE.key).is_none()
+    s.own_strips && mx::view(s) == mx::WIDE && crate::prefs::text(crate::prefs::MIXER_STYLE.key).is_none()
+}
+
+/// The channels kept at the sides and, between them, the room of the ones that scroll: between the names of the parts
+/// and the main channel. A group that begins with the first channel has its handle before them.
+pub(super) fn docks(s: &State, client: Rect, bank: &InsertBank) -> super::traditional::DockedBanks {
+    let lead = bank.slots.first().and_then(|slot| slot.section).map_or(0.0, |_| bank.master_gap);
+    let main = (client.right() - W - 1.0).round();
+    super::traditional::DockedBanks::new(s, Rect::span(client.x + NAMES + lead, main - 7.0, client.y, client.y + bank_height(client)), bank)
 }
 
 /// The channel that `n` plays into, and the others it sends to: the main channel first, else the first one.
@@ -65,7 +73,8 @@ impl Parts {
     /// For strips `h` tall that hold up to `fx` effects and `sends` sends. The parts come in the order in which they
     /// matter; what is left makes the fader longer.
     pub(crate) fn new(h: f32, fx: usize, sends: usize) -> Parts {
-        let mut room = h - (34.0 + 6.0 + 15.0 + 8.0 + LEAST_FADER + 10.0 + 21.0 + NAME_H + 6.0);
+        // What every strip has: pan, the two fields, the fader, mute and solo, and the name, with what parts them.
+        let mut room = h - (6.0 + 40.0 + 15.0 + 12.0 + LEAST_FADER + 12.0 + 23.0 + NAME_H);
         let mut take = |cost: f32| { let fits = room >= cost; if fits { room -= cost; } fits };
         let mut fx_rows = usize::from(take(ROW + 4.0));
         let output = take(ROW + 4.0);
@@ -151,8 +160,25 @@ pub(super) fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
 
     // The main channel stays in sight at the right.
     let main = Rect::new((client.right() - W - 1.0).round(), client.y, W, h);
-    let area = Rect::span(names.right(), main.x - 7.0, client.y, client.y + h);
-    let bank = InsertBank::new(s);
+    let every = InsertBank::new(s);
+    let docks = docks(s, client, &every);
+    let bank = if docks.is_empty() { every } else { InsertBank::scrolling(s, &docks) };
+    let area = docks.center;
+    if let Some(section) = bank.slots.first().and_then(|slot| slot.section) {
+        let lead = Rect::new(names.right(), client.y, bank.master_gap, h);
+        section_divider(ui, s, 0, Some(section), lead, lead, 0.0);
+    }
+    for &(n, section, r) in &docks.dividers { section_divider(ui, s, n, Some(section), r, r, 0.0); }
+    for &(n, r) in &docks.fixed {
+        ui.part(crate::app::Seg::MixerStrip(n), r, |ui| ui.clip_hit_rect(r, |ui| {
+            ui.c.push_clip(r);
+            strip(ui, s, n, Rect::new(r.x, r.y, W, r.h), &parts, f, false);
+            ui.c.pop_clip();
+        }));
+    }
+    for (x, on) in [(area.x - 1.0, docks.fixed.iter().any(|(_, r)| r.right() <= area.x + 1.0)), (area.right(), docks.fixed.iter().any(|(_, r)| r.x >= area.right() - 1.0))] {
+        if on { ui.c.fill_cell(Rect::new(x, client.y, 1.0, h), BLACK.with_alpha(150)); }
+    }
     let scroll = bank.scroll(s, area.w, 24.0);
     let origin = bank.origin(s, area, 24.0);
     ui.c.push_clip(area);
@@ -274,7 +300,6 @@ fn slot(ui: &mut Ui, r: Rect, on: Option<bool>, hover: bool) -> Color {
 fn choice(ui: &mut Ui, r: Rect, label: &str, action: Action, hint: &str, quiet: bool) {
     let hover = ui.hit(r, action, hint.to_owned());
     let ink = if quiet { slot(ui, r, None, hover) } else { slot(ui, r, Some(false), hover); ui.t.text };
-    let label = crate::prefs::language::Language::current().text(label);
     let font = ui.c.fit_font(Font::new(11), label, r.w - 6.0);
     ui.c.text_center(font, r, ink, label);
 }
@@ -326,7 +351,7 @@ pub(crate) fn strip(ui: &mut Ui, s: &State, n: u16, r: Rect, p: &Parts, f: &Fram
             let input = s.mixer.recording.inputs.get(&n).map(|i| i.label().to_string());
             let quiet = input.is_none();
             if n == 0 { slot(ui, row(y, ROW - 1.0), None, false); } else {
-                choice(ui, row(y, ROW - 1.0), input.as_deref().unwrap_or("Input"), Action::Mix(MHit::Input(n)), "Choose recording input", quiet);
+                choice(ui, row(y, ROW - 1.0), input.as_deref().unwrap_or(crate::prefs::language::Language::current().text("Input")), Action::Mix(MHit::Input(n)), "Choose recording input", quiet);
             }
         }
         if p.fx.1 > 0 { effects(ui, s, n, row(p.fx.0, p.fx.1 as f32 * ROW), p.fx.1); }
@@ -335,7 +360,7 @@ pub(crate) fn strip(ui: &mut Ui, s: &State, n: u16, r: Rect, p: &Parts, f: &Fram
         if let Some(y) = p.output {
             let b = row(y, ROW - 1.0);
             if n == 0 {
-                choice(ui, b, "Stereo Out", Action::Mix(MHit::HardwareOutput(n)), "Audio output", false);
+                choice(ui, b, crate::prefs::language::Language::current().text("Stereo Out"), Action::Mix(MHit::HardwareOutput(n)), "Audio output", false);
             } else {
                 let label = out.map_or_else(|| "No output".to_string(), |to| mx::name(s, to));
                 choice(ui, b, &label, Action::Mix(MHit::TrackSends(n)), "Edit sends and routing", out.is_none());
@@ -445,8 +470,23 @@ fn effects(ui: &mut Ui, s: &State, n: u16, r: Rect, rows: usize) {
         let b = row(i);
         let name = mx::slot_name(s, n, k).unwrap_or_default();
         let hot = ui.hit(b, Action::Mix(MHit::TrackSlot(n, k)), name.clone());
-        let ink = slot(ui, b, Some(working && s.displayed_slot_on(n, k)), hot);
-        ui.c.text_center(Font::new(11), b.inset(1.0), ink, short(&name));
+        // The ends show their keys under the pointer: on or off, and the menu.
+        let (power, more) = (Rect::new(b.x, b.y, 15.0, b.h), Rect::new(b.right() - 15.0, b.y, 15.0, b.h));
+        let on = s.displayed_slot_on(n, k);
+        let over_power = ui.hit(power, Action::Mix(MHit::TrackSlotOn(n, k)), if on { "Turn the effect off" } else { "Turn the effect on" });
+        let over_more = ui.hit(more, Action::Mix(MHit::TrackSlotMenu(n, k)), "Replace, presets and more");
+        let hot = hot || over_power || over_more;
+        let ink = slot(ui, b, Some(working && on), hot);
+        if hot {
+            for (end, icon, lit) in [(power, &glyphs::POWER, over_power), (more, &glyphs::UP_DOWN, over_more)] {
+                ui.c.fill_rrect(end, 3.5, BLACK.with_alpha(if lit { 105 } else { 50 }));
+                glyphs::draw(ui, icon, end, 10.0, if lit { WHITE } else { ink });
+            }
+        }
+        let room = b.inset(1.0);
+        let room = if hot { Rect::span(power.right() + 1.0, more.x - 1.0, room.y, room.bottom()) } else { room };
+        let label = ui.c.shorten(Font::new(11), short(&name), room.w).into_owned();
+        ui.c.text_center(Font::new(11), room, ink, &label);
     }
     if over {
         choice(ui, row(shown), &format!("+{}", used.len() - shown), Action::Mix(MHit::InsertList(n)), "Open the full insert chain", false);

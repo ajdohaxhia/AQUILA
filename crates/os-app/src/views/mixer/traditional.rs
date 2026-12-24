@@ -263,6 +263,7 @@ pub(super) fn docks_for_window(s: &State) -> DockedBanks {
     }
     let (r, client) = crate::views::frame_rects(s, Win::Mixer, s.win_rect(Win::Mixer));
     let bank = InsertBank::new(s);
+    if super::studio::active(s) { return super::studio::docks(s, client, &bank); }
     if !mx::traditional(s) {
         return DockedBanks::new(s, super::full_insert_area(s, r, client, bank.master_gap), &bank);
     }

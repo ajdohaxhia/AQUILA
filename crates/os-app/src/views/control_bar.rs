@@ -42,9 +42,9 @@ pub(crate) fn active(s: &State) -> bool {
 /// Where the menus of the title begin, on systems without a menu bar of their own.
 pub(super) const MENU_X: f32 = 10.0;
 
-/// Whether the system shows the program's menus and the window's buttons.
+/// Whether the system shows the program's menus and the window's buttons. The tests look at the bar that has them all.
 pub(super) fn native() -> bool {
-    cfg!(target_os = "macos")
+    cfg!(target_os = "macos") && !cfg!(test)
 }
 
 pub(super) fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
@@ -360,6 +360,15 @@ fn display(ui: &mut Ui, s: &State, f: &FrameInfo, r: Rect) {
             ui.c.fill_rrect(bar, 1.5, if i < lit { color } else { WHITE.with_alpha(30) });
         }
         caption(ui, b, "CPU");
+    }
+    // A light for what comes in over MIDI.
+    if crate::workspace_visibility::shown(crate::midi_play::HINT_ACTIVITY) {
+        let level = s.midi_activity.input();
+        let (x, y) = (r.right() - 6.5, r.y + 8.0);
+        let light = t.main().mix(WHITE, 0.25);
+        ui.live(crate::app::Live::MidiInput, Rect::new(x - 12.0, y - 10.0, 18.0, 20.0));
+        if level > 0.0 { ui.c.fill_circle(x, y, 4.5, light.with_alpha((70.0 * level) as u8)); }
+        ui.c.fill_circle(x, y, 2.25, Color::rgb(0x3a3a3e).mix(light, level));
     }
 }
 

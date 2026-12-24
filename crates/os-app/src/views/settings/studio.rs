@@ -120,8 +120,10 @@ pub(super) fn group(ui: &mut Ui, gr: &Group, r: Rect, open: bool, clip: Rect) {
     let t = ui.t;
     let language = Language::current();
     let head = if gr.title.is_empty() { 0.0 } else { 26.0 };
+    use os_theme::chrome::Chrome;
+    let (face, edge) = (Chrome::SettingsGroup.get(t), Chrome::SettingsGroupEdge.get(t));
     if !open {
-        dialog::studio::card(ui, r);
+        dialog::studio::card_in(ui, r, face, edge);
         let hot = clip.contains(r.cx(), r.cy()) && ui.hit(r, Action::Settings(SAct::Group(gr.title)), "");
         if hot { ui.c.fill_rrect(r, 9.0, WHITE.with_alpha(10)); }
         name(ui, r.x + PAD, r.cy(), r.right() - 40.0, language.text(gr.title), hot);
@@ -139,10 +141,10 @@ pub(super) fn group(ui: &mut Ui, gr: &Group, r: Rect, open: bool, clip: Rect) {
                 Rect::new(x - 4.0, r.y + 2.0, 14.0, head - 4.0), 11.0, if hot { t.glyph } else { t.text_dim });
             x += 14.0;
         }
-        x += ui.c.text(font, x, y, t.text, language.text(gr.title));
+        x += ui.c.text(font, x, y, Chrome::SettingsHeading.or(t, t.text), language.text(gr.title));
         if !gr.note.is_empty() { ui.c.text(TEXT, x + 6.0, y, t.text_dim, language.text(gr.note)); }
     }
-    if r.h > head + 8.0 { dialog::studio::card(ui, Rect::new(r.x, r.y + head, r.w, r.h - head)); }
+    if r.h > head + 8.0 { dialog::studio::card_in(ui, Rect::new(r.x, r.y + head, r.w, r.h - head), face, edge); }
 }
 
 /// The hairline between two lines of a card.

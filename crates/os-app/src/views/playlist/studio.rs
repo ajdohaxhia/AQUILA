@@ -241,7 +241,7 @@ pub(super) fn head(ui: &mut Ui, s: &State, f: &FrameInfo, g: &PGeom, row: u16, h
     ui.c.fill_cell(Rect::new(r.x, r.y, r.w, px), WHITE.with_alpha(18));
     ui.c.fill_cell(Rect::new(r.x, r.bottom() - px, r.w, px), t.grid_gap);
     ui.hit_in(heads, r, Action::PlHeader(row), "");
-    let hovered = r.intersect(&heads).contains(ui.mouse.0, ui.mouse.1);
+    let hovered = r.intersect(&heads).contains(ui.mouse.0, ui.mouse.1) && s.lit_head.is_some_and(|lit| lit.contains(ui.mouse.0, ui.mouse.1));
     let sounding = crate::playlist_tracks::header_instrument(s, row).map(|ch| s.project.channels[ch].index)
         .is_some_and(|id| f.sounding.iter().any(|&(channel, _)| channel == id));
     ui.live(crate::app::Live::Sounding, r.intersect(&heads));
@@ -387,4 +387,44 @@ pub(super) fn next_track(ui: &mut Ui, heads: Rect, y: f32) {
     let font = Font::new(13);
     let y = r.cy() - ui.c.line_height(font) / 2.0;
     ui.c.text(font, r.x + 40.0, y, ink, Language::current().text("New track"));
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::app::{Action, App, Shown, Win};
+    use crate::playlist as pl;
+    use os_ui::Canvas;
+
+    /// A track whose instrument sounds lights the stripe of its colour, and only its head is painted again.
+    #[test]
+    fn a_sounding_track_lights_its_stripe() {
+        let mut app = App::new(None);
+        app.state.session.plugins = crate::plugins::Plugins::builtins();
+        app.set_design(os_theme::Design::Lemon, false);
+        app.state.startup_layout_pending = false;
+        app.state.show_browser = false;
+        app.state.z = vec![Win::Playlist];
+        pl::arr_mut(&mut app.state).visible_tracks = Some(6);
+        let index = app.state.session.plugins.available.iter().position(|p| p.desc.name == crate::plugins::LEMON_SAMPLER).unwrap();
+        crate::playlist_tracks::insert(&mut app, index, 2);
+        app.state.session.pending_open = None;
+        let channel = crate::playlist_tracks::header_instrument(&app.state, 2).unwrap();
+        let id = app.state.session.project.channels[channel].index;
+        let (mut partial, mut full) = (Canvas::new(1600, 1000, 1.0).unwrap(), Canvas::new(1600, 1000, 1.0).unwrap());
+        app.paint(&mut partial, None);
+        let _ = app.take_damage();
+        let head = app.hits.iter().rev().find(|h| h.action == Action::PlHeader(2)).expect("a head").rect;
+        let stripe = |c: &Canvas| c.pixmap.pixel(head.x as u32 + 1, head.cy() as u32).unwrap();
+        let idle = stripe(&partial);
+        for sounding in [vec![(id, 60)], vec![]] {
+            let lit = !sounding.is_empty();
+            app.show_playback(Shown { sounding, ..Shown::default() });
+            let damage = app.take_damage().flatten().expect("a part of the window");
+            assert!(damage.iter().all(|r| r.w < 1200.0), "{damage:?}");
+            app.paint_region(&mut partial, Some(&damage));
+            app.paint(&mut full, None);
+            assert_eq!(stripe(&partial) != idle, lit);
+            assert!(partial.pixmap.data() == full.pixmap.data(), "the part is the whole's");
+        }
+    }
 }

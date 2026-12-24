@@ -207,6 +207,7 @@ mod tests {
 
     fn studio() -> (App, os_ui::Canvas) {
         let mut app = App::new(None);
+        crate::prefs::set_check(&crate::dock::ONE_WINDOW, true);
         app.set_design(os_theme::design::Design::Lemon, false);
         let mut canvas = os_ui::Canvas::new(1500, 900, 1.0).unwrap();
         app.paint(&mut canvas, None);

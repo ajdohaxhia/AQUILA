@@ -81,7 +81,7 @@ pub(super) fn paint(ui: &mut Ui, s: &State, frame: &FrameInfo) {
     });
     let notes = s.project.pattern(s.pattern).map_or(&[][..], |p| p.notes.as_slice());
 
-    ui.c.fill_cell(window, t.grid);
+    ui.c.fill_cell(window, t.rack_inset);
     ui.hit(window, Action::RackArea, "");
     bar(ui, s, Rect::new(window.x, window.y, window.w, pane::BAR), frame, docked);
     if window.h < 2.0 * pane::BAR { return; }
@@ -150,7 +150,7 @@ fn bar(ui: &mut Ui, s: &State, bar: Rect, f: &FrameInfo, docked: bool) {
     x = pane::field(ui, Rect::new(x, bar.y, w, bar.h), None, Some(&glyphs::FILTER), group, Action::RackFilter, language.text("Channel display filter (PgUp/PgDn)")) + 10.0;
     if !rk::show_steps() { return; }
     let mut keys = vec![
-        pane::Tool { icon: &glyphs::SPEAKER, action: Action::RackSpeaker, hint: language.text("Play or stop the pattern").into(),
+        pane::Tool { icon: &glyphs::SPEAKER, action: Action::RackSpeaker, hint: language.text(if f.playing && !f.song && !f.paused { "Stop pattern" } else { "Play pattern" }).into(),
             on: f.playing && !f.song && !f.paused },
         pane::Tool { icon: &glyphs::ROLL, action: Action::RackRollView, hint: language.text("Steps or notes in every row").into(), on: s.rack_roll_view },
     ];
@@ -224,11 +224,11 @@ fn head(ui: &mut Ui, s: &State, r: Rect, row: &RowPos, f: &FrameInfo) {
     let color = row_color(s, channel);
     let sounding = on && f.sounding.iter().any(|&(n, _)| n == channel.index);
 
-    let face = if focused { t.track_header.mix(t.main(), 0.17).shade(0.055) } else if picked { t.track_header.mix(t.main(), 0.10).shade(0.03) } else { t.track_header };
-    let face = if on { face } else { face.mix(t.grid, 0.45) };
+    let face = if focused { t.rack_row_box.mix(t.main(), 0.17).shade(0.055) } else if picked { t.rack_row_box.mix(t.main(), 0.10).shade(0.03) } else { t.rack_row_box };
+    let face = if on { face } else { face.mix(t.rack_inset, 0.45) };
     ui.c.fill_rect_gradient(r, face.shade(0.018), face.shade(-0.012), 0.0);
     ui.c.fill_cell(Rect::new(r.x, r.y, r.w, px), WHITE.with_alpha(18));
-    ui.c.fill_cell(Rect::new(r.x, r.bottom() - px, r.w, px), t.grid_gap);
+    ui.c.fill_cell(Rect::new(r.x, r.bottom() - px, r.w, px), t.rack_control_border);
     let hot = ui.hit(r, Action::RackSelection(index), "");
     ui.live(Live::Sounding, r);
     let stripe = color.unwrap_or(t.text_faint);
@@ -321,7 +321,7 @@ fn sequence(ui: &mut Ui, s: &State, index: usize, y: f32, steps: &Steps, notes: 
     let length = rk::pattern_steps(s);
     let snap = |x: f32| (x * ui_scale(px)).round() * px;
     ui.c.push_clip(row);
-    ui.c.fill_cell(Rect::new(row.x, row.bottom() - px, row.w, px), t.grid_gap);
+    ui.c.fill_cell(Rect::new(row.x, row.bottom() - px, row.w, px), t.rack_control_border);
     let audio = channel.kind == os_model::ChannelKind::AudioClip && channel.sample_path.is_some();
     if audio || s.rack_roll_view || !on_steps(notes, channel.index, steps.per_step) {
         // Real notes, or a recording: the region they make, as over the timeline.
@@ -413,7 +413,7 @@ fn values(ui: &mut Ui, s: &State, lane: Rect, bars: Rect, steps: &Steps) {
     }
     ui.c.pop_clip();
     ui.hit(bars, Action::RackGraphArea, format!("{} - click or drag to set", tab.label()));
-    ui.c.fill_cell(Rect::new(lane.x, lane.bottom() - px, lane.w, px), t.grid_gap);
+    ui.c.fill_cell(Rect::new(lane.x, lane.bottom() - px, lane.w, px), t.rack_control_border);
 }
 
 fn next(ui: &mut Ui, r: Rect) {

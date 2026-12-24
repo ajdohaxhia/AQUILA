@@ -99,7 +99,7 @@ pub(super) fn toolbar(ui: &mut Ui, s: &State, r: Rect, inspector: bool) {
     let bar = Rect::new(r.x, r.y, r.w, pane::BAR);
     let cy = bar.cy() - 0.5;
     let mut right = bar.right() - 12.0;
-    if docked { right = crate::views::pane_corner(ui, s, right, cy) - 12.0; } else { right -= 66.0; }
+    if docked { right = crate::views::pane_corner(ui, s, right, cy) - 12.0; } else { right -= 92.0; }
 
     let mut x = bar.x + 8.0;
     if r.w >= 640.0 {

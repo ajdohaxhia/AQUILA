@@ -1101,6 +1101,9 @@ pub(super) fn skipped_reason(form: &Form, project: &Project, track: &Track, fx: 
 // nih-plug exposes floats in 0..1, and integers in 0..(max-min), NOT their
 // original range. Missing this offset turns a positive compressor ratio into
 // expansion and a mono stereo-matrix recipe into inverted crossfeeds.
+/// How many dB a level of the equaliser goes from its lowest to its highest.
+pub(super) const EQ_SPAN: f64 = 2. * os_engine::effects::eq::MAX_DB;
+
 pub(super) fn clap_value(fx: Fx, name: &str, value: f64) -> f64 {
     use lemon_small_fx as small;
     use ml_utility_core::{
@@ -1144,7 +1147,8 @@ pub(super) fn clap_value(fx: Fx, name: &str, value: f64) -> f64 {
         return value - f64::from(min);
     }
     if fx == Fx::Eq && name.ends_with(" level") {
-        (value + 18.) / 36.
+        // The equaliser's levels span its whole range, which is wider than the dynamic bands' ±18 dB below.
+        (value + os_engine::effects::eq::MAX_DB) / EQ_SPAN
     } else if fx == Fx::Eq && name.ends_with(" Range") {
         (value + 18.) / 36.
     } else if fx == Fx::Eq && name.ends_with(" Threshold") {

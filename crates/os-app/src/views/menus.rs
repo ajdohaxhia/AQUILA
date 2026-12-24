@@ -1455,7 +1455,7 @@ mod tests {
         let playlist = bar_model(&app.state)[VIEW].rows.iter().find(|r| r.label == "Arranger").unwrap().clone();
         assert_eq!(playlist.mark, Mark::Check(false));
         let declick = bar[TOOLS_MENU].rows.iter().find(|r| r.label == DECLICK_LABEL).unwrap();
-        assert_eq!((declick.enabled, declick.pick), (false, None), "no native submenus yet");
+        assert_eq!((declick.enabled, declick.pick, declick.sub.is_some()), (true, None, true), "a submenu of the system's");
     }
 
     /// Every entry that works says what it does (`MenuCmd`), but for those dispatched by their place (FILE's first

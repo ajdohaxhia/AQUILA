@@ -513,7 +513,7 @@ pub(super) fn rides(
                 continue;
             }
             let value = if band.is_some() {
-                neutral + delta / 36.
+                neutral + delta / processing::EQ_SPAN
             } else {
                 0.8 * (10. * fader_gain(neutral) * gain(delta)).ln_1p() / 11f64.ln()
             };
@@ -560,8 +560,9 @@ pub(super) fn insert(project: &mut Project, rides: &[Ride]) {
             midi_out_cc_map: None,
             color: None,
             enabled: true,
+            // An automation clip's volume and pan are the highest and the lowest value it plays.
             volume: 1.,
-            pan: 0.,
+            pan: -1.,
             pitch_cents: 0,
             mixer_track: 0,
             sample_path: None,

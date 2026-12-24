@@ -1069,6 +1069,12 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                     if crate::workspace_visibility::shown(crate::views::browser::library::VISIBILITY) {
                         rows.push(Check(crate::prefs::LEGACY_BROWSER.label, false));
                     }
+                    if s.studio {
+                        for check in [&crate::dock::ONE_WINDOW, &crate::inspector::OPEN, &crate::views::piano::studio::INSPECTOR, &crate::tips::SHOWN] {
+                            rows.push(Check(check.label, check.default));
+                        }
+                        rows.push(Check(crate::views::control_bar::CUSTOM, crate::views::control_bar::custom()));
+                    }
                     rows
                 }),
                 // Display and Language apply at once, so they leave off FL's "(requires a restart to take effect)" (spec:
@@ -1548,10 +1554,13 @@ pub fn paint(ui: &mut Ui, s: &State) {
     if s.settings.tab == THEME && !s.ml_clear && !s.fl_aero {
         // Keep the controls readable even in an extreme preview.
         static CHROME: std::sync::OnceLock<os_theme::Palette> = std::sync::OnceLock::new();
+        static PLAIN: std::sync::OnceLock<os_theme::Palette> = std::sync::OnceLock::new();
         let theme = ui.t;
         ui.theme_preview = Some(theme);
         ui.c.set_icon_pack(0, false);
-        ui.t = CHROME.get_or_init(|| os_theme::design::palette(os_theme::Design::Lemon, None));
+        // The Studio skin's shapes come with its measures: the other skins keep their own.
+        ui.t = if s.studio { CHROME.get_or_init(|| os_theme::design::palette(os_theme::Design::Lemon, None)) }
+            else { PLAIN.get_or_init(|| os_theme::design::palette(os_theme::Design::Citrus, None)) };
         paint_window(ui, s);
         ui.c.set_icon_pack(theme.appearance.icon_pack, false);
         ui.t = theme;

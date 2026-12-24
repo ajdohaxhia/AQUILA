@@ -256,6 +256,20 @@ pub(crate) fn default_options_menu(s:&State,x:f32,y:f32)->Popup {
     ];
     Popup{x,y,items,sub:None,scroll:[0;2],cascade:Vec::new()}
 }
+/// What the lane under the notes can show, as a menu of its own (the Studio skin's).
+pub(crate) fn lane_menu(s: &State, x: f32, y: f32) -> Popup {
+    let mut items = Vec::new();
+    for (i, lane) in piano::Lane::ALL.iter().enumerate() {
+        if i == 0 { items.push(PItem::head("Note properties")); }
+        if i == piano::Lane::NOTE_LANES { items.push(PItem::head("Channel controls")); }
+        if lane.visible() != *lane || (lane.midi_cc() && !crate::workspace_visibility::shown("visible_piano-midi-cc")) { continue; }
+        items.push(item(lane.menu_name(), NCmd::Lane(i)).mark(Mark::Radio(s.piano.lane == *lane)));
+    }
+    let controllers = controller_items(s);
+    if !controllers.is_empty() { items.push(PItem::sub("Other MIDI controllers", controllers)); }
+    Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() }
+}
+
 fn controller_items(s: &State) -> Vec<PItem> {
     if !crate::workspace_visibility::shown("visible_piano-midi-cc") { return Vec::new(); }
     piano::controller_lanes(s).into_iter().map(|number| {
@@ -328,6 +342,16 @@ pub(crate) fn default_tools_menu(s:&State,x:f32,y:f32)->Popup {
     let all=all_menu(s,x,y).items;
     let group=|name:&str| {let a=all.iter().position(|i|i.label==name).unwrap()+1;let b=all[a..].iter().position(|i|i.head).map_or(all.len(),|i|a+i);all[a..b].to_vec()};
     let mut items=group("Tools");
+    if s.studio {
+        // What has a key of its own in the other skins' bars.
+        use crate::piano_pitch::Command;
+        items.splice(0..0,[
+            PItem::new("Place pattern in the song",Cmd::Piano(NCmd::PlacePattern)).key("Ctrl+Shift+Enter"),
+            PItem::new("Draw pitch curves",Cmd::PitchDraw(Command::Toggle)).mark(Mark::Check(s.pitch_draw.open)),
+            PItem::new("Pitch Points",Cmd::PitchDraw(Command::OpenPoints)),
+            PItem::sep(),
+        ]);
+    }
     items.extend(group("View"));
     Popup{x,y,items,sub:None,scroll:[0;2],cascade:Vec::new()}
 }

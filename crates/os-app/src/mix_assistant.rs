@@ -5003,8 +5003,8 @@ mod tests {
         );
         command(&mut app, Hit::Apply);
         let ride = app.state.project.automations.last().unwrap();
-        let during = 36. * (ride.value_at(4.10).unwrap() - 0.5);
-        let between = 36. * (ride.value_at(4.7).unwrap() - 0.5);
+        let during = processing::EQ_SPAN * (ride.value_at(4.10).unwrap() - 0.5);
+        let between = processing::EQ_SPAN * (ride.value_at(4.7).unwrap() - 0.5);
         assert!(
             during < -1. && between.abs() < 0.15,
             "{during:.2} / {between:.2}"

@@ -235,7 +235,15 @@ pub(crate) fn playhead_tab(ui: &mut Ui, x: f32, top: f32, foot: f32) {
 
 /// What a scroll bar looks like: its lane, and a round thumb in it from `at` over `len` when there is more to see.
 pub(crate) fn thumb(ui: &mut Ui, lane: Rect, vertical: bool, at: f32, len: f32, more: bool, state: os_ui::kit::State) {
-    ui.c.fill_cell(lane, ui.t.scrollbar);
+    thumb_in(ui, lane, vertical, at, len, more, state, None, None);
+}
+
+/// `thumb` with the colours a theme gives this lane and its thumb.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn thumb_in(
+    ui: &mut Ui, lane: Rect, vertical: bool, at: f32, len: f32, more: bool, state: os_ui::kit::State, rail: Option<Color>, face: Option<Color>,
+) {
+    ui.c.fill_cell(lane, rail.unwrap_or(ui.t.scrollbar));
     if !more { return; }
     let thick = 7.0_f32.min(if vertical { lane.w } else { lane.h } - 2.0).max(2.0);
     let r = if vertical {
@@ -244,5 +252,5 @@ pub(crate) fn thumb(ui: &mut Ui, lane: Rect, vertical: bool, at: f32, len: f32, 
         Rect::new(lane.x + at + 1.0, lane.cy() - thick / 2.0, (len - 2.0).max(8.0), thick)
     };
     let ink = if state.pressed { ui.t.text } else if state.hover || os_ui::kit::high_visibility() { ui.t.text_dim } else { ui.t.text_faint };
-    ui.c.fill_rrect(r, thick / 2.0, ink);
+    ui.c.fill_rrect(r, thick / 2.0, face.map_or(ink, |face| if state.pressed || state.hover { face.mix(WHITE, 0.25) } else { face }));
 }

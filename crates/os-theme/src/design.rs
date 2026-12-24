@@ -378,7 +378,7 @@ fn overrides(d: Design) -> Vec<(&'static str, Color)> {
             ("meter_low", c(0x4cc35c)),
             ("meter_high", c(0xf3c93d)),
             ("meter_clip", c(0xf0483e)),
-            ("rack_row_box", c(0x37373b)),
+            ("rack_row_box", c(0x3e3e42)),
             ("name_button", c(0x46464b)),
             ("name_button_sel", c(0x5a5a61)),
             ("name_text", c(0xe9e9ee)),

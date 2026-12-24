@@ -71,6 +71,7 @@ pub(crate) const CLOSE: TablerIcon = line("M 6 6 L 18 18 M 18 6 L 6 18");
 pub(crate) const DUPLICATE: TablerIcon = line("M 8.5 4.5 L 18 4.5 C 18.8 4.5 19.5 5.2 19.5 6 L 19.5 15.5 M 6 8.5 L 14 8.5 C 14.8 8.5 15.5 9.2 15.5 10 L 15.5 18 C 15.5 18.8 14.8 19.5 14 19.5 L 6 19.5 C 5.2 19.5 4.5 18.8 4.5 18 L 4.5 10 C 4.5 9.2 5.2 8.5 6 8.5 Z M 10 11.5 L 10 16.5 M 7.5 14 L 12.5 14");
 pub(crate) const MORE: TablerIcon = solid("M 5.5 10.2 C 6.5 10.2 7.3 11 7.3 12 C 7.3 13 6.5 13.8 5.5 13.8 C 4.5 13.8 3.7 13 3.7 12 C 3.7 11 4.5 10.2 5.5 10.2 Z M 12 10.2 C 13 10.2 13.8 11 13.8 12 C 13.8 13 13 13.8 12 13.8 C 11 13.8 10.2 13 10.2 12 C 10.2 11 11 10.2 12 10.2 Z M 18.5 10.2 C 19.5 10.2 20.3 11 20.3 12 C 20.3 13 19.5 13.8 18.5 13.8 C 17.5 13.8 16.7 13 16.7 12 C 16.7 11 17.5 10.2 18.5 10.2 Z");
 pub(crate) const UP_DOWN: TablerIcon = line("M 8 9.6 L 12 5.6 L 16 9.6 M 8 14.4 L 12 18.4 L 16 14.4");
+pub(crate) const POWER: TablerIcon = line("M 12 3.5 L 12 12 M 7.6 6.4 C 5.7 7.7 4.5 9.9 4.5 12.4 C 4.5 16.5 7.9 19.9 12 19.9 C 16.1 19.9 19.5 16.5 19.5 12.4 C 19.5 9.9 18.3 7.7 16.4 6.4");
 pub(crate) const LEFT: TablerIcon = line("M 14.5 6 L 8.5 12 L 14.5 18");
 pub(crate) const RIGHT: TablerIcon = line("M 9 6 L 15 12 L 9 18");
 pub(crate) const UP: TablerIcon = line("M 6.5 14.5 L 12 9 L 17.5 14.5");
@@ -82,5 +83,8 @@ pub(crate) const UPDATE: TablerIcon = line("M 12 4 L 12 15 M 7.5 10.8 L 12 15.2 
 /// Draws `icon` in the middle of `r`, `size` tall.
 pub(crate) fn draw(ui: &mut Ui, icon: &TablerIcon, r: Rect, size: f32, ink: Color) {
     let width = (size * 0.092).clamp(1.15, 2.0);
-    ui.c.icon_stroke(icon, Rect::new(r.cx() - size / 2.0, r.cy() - size / 2.0, size, size), ink, width);
+    // A hair off the lines the samples lie on: there an edge falls to either side, and the symbol would change a
+    // little as it scrolls.
+    const OFF: f32 = 0.013;
+    ui.c.icon_stroke(icon, Rect::new(r.cx() - size / 2.0 + OFF, r.cy() - size / 2.0 + OFF, size, size), ink, width);
 }

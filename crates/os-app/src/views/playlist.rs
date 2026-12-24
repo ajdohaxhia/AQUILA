@@ -631,7 +631,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     }
     let overview_ticks = span / bar_w * bar_t;
     super::scrollbar(ui, over, false, sx, grid_w, span, crate::app::Scroll::PlaylistX);
-    if let Some(face) = Chrome::PlaylistRail.get(t) {
+    if let Some(face) = Chrome::PlaylistRail.get(t).filter(|_| !s.studio) {
         ui.c.fill_rect(over, face);
     }
     if t.style.vintage_2005 {
@@ -715,7 +715,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let hot=!s.studio && ui.hit(zoom,Action::PlTrackZoom,"Track height: drag up/down or use wheel; right-click or Alt-click resets");
     if s.studio {
         // The bar's slider sets the height; the rail runs on up beside the ruler.
-        ui.c.fill_cell(Rect::new(zoom.x, client.y, vbar, grid_y - client.y), t.ruler);
+        ui.c.fill_cell(Rect::new(vtrack.x, client.y, vbar, grid_y - client.y), t.ruler);
     } else if flush_header {
         ui.c.fill_cell(zoom, if hot { t.button_hi } else { t.sunken });
         let pixel = 1.0 / ui.c.scale;
@@ -1220,7 +1220,7 @@ pub(crate) fn grid_rect(s: &State, r: Rect, client: Rect) -> Rect {
     // Keep the timeline anchored when reclaiming the old left frame padding.
     let grid_x = r.x + crate::clip_picker::width(s,r) + crate::attached_mixer::width(s) + 2.0 + header_width(s) + 10.0;
     if s.studio {
-        let grid_x = grid_x - 12.0;
+        let grid_x = grid_x - if crate::attached_mixer::width(s) > 0.0 { 10.0 } else { 12.0 };
         let above = studio::RULER_H + crate::scoring::height(s) + pl::regions::height(s) + if pl::markers(s).is_empty() { 0.0 } else { MARKER_H };
         let grid_y = client.y + above;
         return Rect::new(grid_x, grid_y, (r.right() - grid_x - studio::SCROLL).max(1.0), (r.bottom() - grid_y - studio::SCROLL).max(0.0));

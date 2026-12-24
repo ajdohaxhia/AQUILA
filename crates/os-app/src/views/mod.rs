@@ -617,16 +617,24 @@ pub fn window_frame(ui: &mut Ui, win: Win, r: Rect, title: &str, title_x: f32, b
 pub fn window_frame_ex(ui: &mut Ui, win: Win, r: Rect, title: &str, title_x: f32, buttons: bool, flat: bool) -> Rect {
     let t = ui.t;
     if t.style.studio() {
-        let bar = Rect::new(r.x, r.y, r.w, pane::BAR.min(r.h));
+        let high = if win == Win::Mixer && ui.slim_mixer { 23.0 } else { pane::BAR };
+        let bar = Rect::new(r.x, r.y, r.w, high.min(r.h));
         pane::bar(ui, bar);
+        if win == Win::Playlist {
+            // The colours a theme gives this bar alone.
+            use os_theme::chrome::Chrome;
+            let pixel = 1.0 / ui.c.scale;
+            if let Some(face) = Chrome::PlaylistBar.get(t) { ui.c.fill_cell(bar, face); }
+            if let Some(line) = Chrome::PlaylistBarDivider.get(t) { ui.c.fill_cell(Rect::new(bar.x, bar.bottom() - pixel, bar.w, pixel), line); }
+        }
         if !title.is_empty() {
             let font = os_ui::Font::new(14).bold();
             let y = bar.cy() - ui.c.line_height(font) / 2.0;
             ui.c.text_clip(font, r.x + title_x, y, (title_room(r, buttons) - title_x).max(0.0), t.text, title);
         }
         ui.hit(bar, Action::WinDrag(win), "");
-        if buttons { window_buttons(ui, win, r.right() - 64.0, r.y + (pane::BAR - 23.0) / 2.0, t.text_dim, t.glyph); }
-        return Rect::new(r.x, r.y + pane::BAR, r.w, (r.h - pane::BAR).max(0.0));
+        if buttons { window_buttons(ui, win, r.right() - 64.0, r.y + (high - 23.0) / 2.0, t.text_dim, t.glyph); }
+        return Rect::new(r.x, r.y + high, r.w, (r.h - high).max(0.0));
     }
     ui.c.fill_rect(r, t.window_title);
     let bar = Rect::new(r.x, r.y, r.w, 23.0);
@@ -766,7 +774,7 @@ pub(crate) fn panel_outline(c:&mut os_ui::Canvas,r:Rect,color:Color) {
 pub fn frame_rects(s: &State, win: Win, r: Rect) -> (Rect, Rect) {
     let floats = s.native_view!=Some(win) && win.slot().is_some_and(|i| !s.wins[i].maxed && !s.wins[i].mini) && r.h >= 2.0 * crate::app::TITLE_H;
     let r = if floats { Rect::new(r.x + 7.0, r.y + 5.0, r.w - 14.0, r.h - 12.0) } else { r };
-    let bar = if s.studio { pane::BAR } else { 23.0 };
+    let bar = if s.studio && (win != Win::Mixer || mixer::studio::active(s)) { pane::BAR } else { 23.0 };
     (r, Rect::new(r.x, r.y + bar, r.w, r.h - bar))
 }
 
@@ -837,8 +845,12 @@ fn draw_scrollbar(ui: &mut Ui, track: Rect, vertical: bool, pos: f32, view: f32,
     let hov = ui.hit(track, act.clone(), hint);
     let st = kit::State::new(hov, ui.down(track, &act), false);
     let (draw_at, draw_len) = if content_span.is_some() {(thumb_at,thumb)} else {crate::elastic_scroll::thumb(&ui.elastic, target, thumb_at, thumb)};
-    if ui.t.style.studio() && footer.is_none() {
-        pane::thumb(ui, track, vertical, draw_at, draw_len, max > 0.0, st);
+    // The mixer's other views keep their thumb over the strips' feet; the Studio one draws its own bar.
+    if ui.t.style.studio() && footer.is_none() && target != Scroll::MixerX {
+        use os_theme::chrome::Chrome;
+        let own = |role: Chrome| (target == Scroll::PlaylistX).then(|| role.get(ui.t)).flatten();
+        let (rail, face) = (own(Chrome::PlaylistRail), own(Chrome::PlaylistThumb));
+        pane::thumb_in(ui, track, vertical, draw_at, draw_len, max > 0.0, st, rail, face);
         ui.bars.push(Bar { target, track, vertical, max, view, thumb, content_span });
         return;
     }

@@ -618,13 +618,26 @@ impl Palette {
 
 static CURRENT: std::sync::RwLock<Option<std::sync::Arc<Palette>>> = std::sync::RwLock::new(None);
 
+thread_local! {
+    /// The palette of this thread alone (`keep_to_this_thread`); the outer `None`: it shares the process's.
+    static OWN: std::cell::RefCell<Option<Option<std::sync::Arc<Palette>>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// From here on this thread has a palette in use of its own, which starts unset. For tests: those that run side by side
+/// each paint an app with its theme.
+pub fn keep_to_this_thread() {
+    OWN.with(|own| *own.borrow_mut() = Some(None));
+}
+
+fn in_use() -> Option<std::sync::Arc<Palette>> {
+    if let Some(own) = OWN.with(|own| own.borrow().clone()) { return own; }
+    CURRENT.read().ok().and_then(|g| g.clone())
+}
+
 /// The palette in use by this process (set by the host when a theme loads; default palette until then).
 /// Lets separately painted windows (plugin frames, plugin editors in-process) follow the app theme.
 pub fn current() -> std::sync::Arc<Palette> {
-    if let Some(p) = CURRENT.read().ok().and_then(|g| g.clone()) {
-        return p;
-    }
-    default_shared_palette()
+    in_use().unwrap_or_else(default_shared_palette)
 }
 
 fn default_shared_palette() -> std::sync::Arc<Palette> {
@@ -646,9 +659,7 @@ pub enum StockEditorTheme {
 }
 
 pub fn stock_editor_theme() -> StockEditorTheme {
-    let Ok(current) = CURRENT.read() else { return StockEditorTheme::Original };
-    let Some(p) = current.as_ref() else { return StockEditorTheme::Original };
-    p.stock_editor_theme()
+    in_use().map_or(StockEditorTheme::Original, |p| p.stock_editor_theme())
 }
 
 impl Palette {
@@ -679,6 +690,12 @@ pub fn stock_editor_look() -> Option<design::StockEditorLook> {
 }
 
 pub fn set_current(p: &Palette) {
+    let own = OWN.with(|own| {
+        let mut own = own.borrow_mut();
+        if let Some(own) = own.as_mut() { *own = Some(std::sync::Arc::new(p.clone())); }
+        own.is_some()
+    });
+    if own { return; }
     if let Ok(mut g) = CURRENT.write() {
         *g = Some(std::sync::Arc::new(p.clone()));
     }

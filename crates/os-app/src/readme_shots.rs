@@ -380,11 +380,19 @@ fn scene(name: &str, wav: &Path, size: (f32, f32)) -> Option<App> {
             crate::patterns::select(s, 1);
             s.raise(Win::ChannelRack);
         }
+        // What the + of the step sequencer offers.
+        "palette" => {
+            app.mouse = (500.0, 760.0);
+            app.act(crate::app::Action::RackAdd);
+        }
         // "settings3": its fourth page.
         name if name.starts_with("settings") => {
             app.act(crate::app::Action::MenuItem(crate::views::menus::OPTIONS_MENU, 0));
             app.state.settings.open = true;
-            app.state.settings.tab = name["settings".len()..].parse().unwrap_or(3);
+            // "settings6_900": scrolled by that much.
+            let mut parts = name["settings".len()..].split('_').map(|n| n.parse::<usize>().ok());
+            app.state.settings.tab = parts.next().flatten().unwrap_or(3);
+            app.state.settings.scroll = parts.next().flatten().unwrap_or(0) as f32;
         }
         // An open menu with one of its submenus, and what a row of the rack offers.
         "menu" => {

@@ -148,6 +148,9 @@ pub enum MHit {
     /// Effect slot `n` of the current track: name, ▸ arrow, LED.
     SlotName(u8),
     TrackSlot(u16,u8),
+    /// The ends of a filled slot on a strip (Studio skin): on or off, and its menu.
+    TrackSlotOn(u16, u8),
+    TrackSlotMenu(u16, u8),
     AddSlot,
     DeleteExtraSlot,
     SlotScroll,
@@ -369,6 +372,12 @@ pub enum MCmd {
     SlotColor(u8, Option<Rgb>),
     SlotRandomColor(u8),
     SlotView(u8),
+    /// The slot on or off, and how much of it is heard, in percent (`None`: typed in).
+    SlotOn(u8),
+    SlotMix(u8, Option<u8>),
+    /// What a strip's own keys do in the other skins.
+    Polarity(u16),
+    SwapSides(u16),
     /// Sidechain input ▸ (Lemon Studio's own): the input of the current track a hosted plugin's sidechain bus hears,
     /// counted from 1, 0 for none (spec: audio/sidechain.md "Hosted plugins' input buses").
     SlotSidechain(u16, u8, usize),
@@ -1321,7 +1330,7 @@ fn locked_hit(s: &State, hit: MHit) -> bool {
     match hit {
         MHit::Led(t) | MHit::Solo(t) | MHit::Polarity(t) | MHit::Swap(t) | MHit::Effects(t) | MHit::StripBypass(t)
         | MHit::Disk(t) | MHit::Input(t) | MHit::InputFormat(t) | MHit::GainField(t) | MHit::InsertList(t) | MHit::TrackSends(t) | MHit::TrackEq(t) | MHit::HardwareOutput(t) | MHit::CompProfile(t) | MHit::TameMode(t) | MHit::TuneLearn(t)
-        | MHit::TunePower(t) | MHit::DriveType(t) | MHit::ConsoleChannel(t) | MHit::MicPre(t) | MHit::TrackSlot(t, _) => locked(s, t),
+        | MHit::TunePower(t) | MHit::DriveType(t) | MHit::ConsoleChannel(t) | MHit::MicPre(t) | MHit::TrackSlot(t, _) | MHit::TrackSlotOn(t, _) => locked(s, t),
         MHit::Route(dst) | MHit::Unroute(dst) => locked(s, dst) || locked(s, s.selected_mixer),
         MHit::SlotName(_) | MHit::SlotArrow(_) | MHit::SlotLed(_) | MHit::AddSlot | MHit::AttachedAddSlot(_) | MHit::DeleteExtraSlot
         | MHit::EqGraph | MHit::OpenEq | MHit::EqPosition | MHit::EqBypass => locked(s, s.selected_mixer),
@@ -1685,6 +1694,15 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             s.selected_mixer=t;
             if slot_name(s,t,i).is_some() {s.mixer.pending.push(FxReq::Toggle {track:t,slot:i});}
             else {s.playlist.popup=Some(effect_menu(s,i,at.0,at.1));}
+            None
+        }
+        MHit::TrackSlotOn(t, i) => {
+            select(s, t, false);
+            toggle_slot(s, t, i)
+        }
+        MHit::TrackSlotMenu(t, i) => {
+            select(s, t, false);
+            app.state.playlist.popup = Some(slot_menu(app, i, at.0, at.1));
             None
         }
         MHit::Waveforms => {
@@ -2052,7 +2070,7 @@ pub fn right(app: &mut App, h: MHit) -> bool {
     if let MHit::AttachedPiano(row)=h{app.state.message=crate::attached_mixer::piano(app,row,true);app.invalidate();return true;}
     if let MHit::AttachedSlot(k,_)=h{return right(app,MHit::SlotName(k));}
     if locked_hit(&app.state, h) { app.state.message = Some(LOCK_MESSAGE.into()); return true; }
-    if let MHit::TrackSlot(t,i)=h {
+    if let MHit::TrackSlot(t,i) | MHit::TrackSlotOn(t,i) | MHit::TrackSlotMenu(t,i)=h {
         app.state.selected_mixer=t;
         let menu=if slot_name(&app.state,t,i).is_some(){slot_menu(app,i,app.mouse.0,app.mouse.1)}else{effect_menu(&app.state,i,app.mouse.0,app.mouse.1)};
         app.state.playlist.popup=Some(menu);
@@ -3232,6 +3250,10 @@ fn track_items(s: &State, n: u16) -> Vec<PItem> {
         PItem::sub("Channel Strip mixer", crate::rack_mixer::menu(s, n)),
         PItem::sub("Channel layout", channel_layout_items(s, n, ["Standard (FL-style)", "Custom strip", "Vox (Custom + DS)"])),
     ];
+    if s.studio && n > 0 && let Some(m) = track(s, n) {
+        strip.insert(0, PItem::new("Invert polarity", mx(MCmd::Polarity(n))).mark(Mark::Check(m.polarity)));
+        strip.insert(1, PItem::new("Swap left and right", mx(MCmd::SwapSides(n))).mark(Mark::Check(m.swap)));
+    }
     if shown(crate::analog_console::VISIBILITY) {
         strip.extend(crate::analog_console::channel_menu(s, n));
         strip.extend(crate::analog_console::capture_submenus(s, n));
@@ -3524,6 +3546,15 @@ pub(crate) fn default_slot_menu(s: &State, app: Option<&App>, slot: u8, x: f32, 
     if crate::visualizer_video::available() && track_slot_is_visualizer(s, n, slot) {
         items.push(PItem::new("Export visualizer video...", mx(MCmd::VisualizerVideoOptions(slot))));
     }
+    if s.studio && let Some(m) = track(s, n).filter(|_| filled) {
+        items.push(PItem::new("On", mx(MCmd::SlotOn(slot))).mark(Mark::Check(m.slot_on[usize::from(slot)])));
+        let now = (m.slot_mix[usize::from(slot)] * 100.0).round() as u8;
+        let mut amounts: Vec<PItem> = [100, 75, 50, 25].into_iter()
+            .map(|k| PItem::new(format!("{k}%"), mx(MCmd::SlotMix(slot, Some(k)))).mark(Mark::Radio(now == k))).collect();
+        amounts.push(PItem::new("Type in value...", mx(MCmd::SlotMix(slot, None))));
+        items.push(PItem::sub("Mix level", amounts));
+        items.push(PItem::sep());
+    }
     items.push(PItem::sub("Replace", replace));
     if filled && crate::workspace_visibility::shown("visible_mixer-effect-clipboard") {
         if editable {
@@ -3645,8 +3676,9 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
         | MCmd::CompProfile(t, _) | MCmd::TameMode(t, _) | MCmd::ArmDisk(t) | MCmd::AudioEditor(t)
         | MCmd::AudioEditorRecord(t) => locked(s, t),
         MCmd::OpenVisualizer(_) | MCmd::AddEffect(..) | MCmd::SlotDelete(_) | MCmd::SlotMove(..) | MCmd::SlotRename(_)
-        | MCmd::SlotColor(..) | MCmd::SlotRandomColor(_)
+        | MCmd::SlotColor(..) | MCmd::SlotRandomColor(_) | MCmd::SlotOn(_) | MCmd::SlotMix(..)
         | MCmd::SlotView(_) => locked(s, s.selected_mixer),
+        MCmd::Polarity(t) | MCmd::SwapSides(t) => locked(s, t),
         _ => false,
     };
     if blocked { return Some(LOCK_MESSAGE.into()); }
@@ -3659,6 +3691,24 @@ pub fn run(app: &mut App, c: MCmd) -> Option<String> {
         MCmd::PhaseAlignment(c) => return crate::phase_alignment::run(app,c).err(),
         MCmd::MixAssistant => { crate::mix_assistant::open(app); return None; }
         MCmd::MixLens => { crate::mix_lens::open(app); return None; }
+        MCmd::Polarity(n) => return hit(app, MHit::Polarity(n)),
+        MCmd::SwapSides(n) => return hit(app, MHit::Swap(n)),
+        MCmd::SlotOn(slot) => {
+            let track = app.state.selected_mixer;
+            return toggle_slot(&mut app.state, track, slot);
+        }
+        MCmd::SlotMix(slot, amount) => {
+            let id = crate::knobs::KnobId::SlotMix(app.state.selected_mixer, slot);
+            match amount {
+                Some(percent) => {
+                    crate::history::knob(&mut app.state, id, false);
+                    app.state.set_knob(id, f32::from(percent) / 100.0);
+                    changed(&mut app.state);
+                }
+                None => crate::typein::open(&mut app.state, crate::typein::Target::Knob(id), app.mouse),
+            }
+            return None;
+        }
         MCmd::AnalogConsole(command) => { crate::analog_console::command(app, command); return None; }
         MCmd::InsertMultiple(after) => return ask_insert_tracks(app, after),
         MCmd::Reset(n) => return ask_reset_tracks(app, targets(s, n)),
@@ -3874,7 +3924,7 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
             changed(s);
             None
         }
-        MCmd::HardClip(_) | MCmd::PhaseAlignment(_) | MCmd::AttachPlaylist | MCmd::MixAssistant | MCmd::MixLens | MCmd::AnalogConsole(_) | MCmd::Rack(_) | MCmd::Detach | MCmd::QuickSidechain(_) | MCmd::SaveEffectChain(_) | MCmd::StatePreset(_) | MCmd::MixerAra(_) | MCmd::CaptureAra(..) | MCmd::CopyTrack(..) | MCmd::PasteTrack(_) => None,
+        MCmd::HardClip(_) | MCmd::PhaseAlignment(_) | MCmd::AttachPlaylist | MCmd::MixAssistant | MCmd::MixLens | MCmd::Polarity(_) | MCmd::SwapSides(_) | MCmd::SlotOn(_) | MCmd::SlotMix(..) | MCmd::AnalogConsole(_) | MCmd::Rack(_) | MCmd::Detach | MCmd::QuickSidechain(_) | MCmd::SaveEffectChain(_) | MCmd::StatePreset(_) | MCmd::MixerAra(_) | MCmd::CaptureAra(..) | MCmd::CopyTrack(..) | MCmd::PasteTrack(_) => None,
         MCmd::ChannelLayout(n,p) => {
             if n==0 {return None;}
             let layout = p.min(2);

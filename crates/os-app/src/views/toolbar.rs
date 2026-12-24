@@ -2958,6 +2958,8 @@ mod tests {
         let about = Action::MenuItem(super::menus::HELP_MENU, super::menus::HELP_ABOUT);
         for design in os_theme::Design::ALL {
             app.set_design(design, false);
+            // The Studio skin has a control bar of its own.
+            if app.studio_skin() { continue; }
             for scale in [1.0, 1.5, 2.0, 2.5] {
                 let mut canvas = Canvas::new(3840, 900, scale).unwrap();
                 app.paint(&mut canvas, None);
@@ -3065,6 +3067,8 @@ mod tests {
             for flat in [false,true] {
                 let mut app=App::new(None);
                 app.set_design(design,false);
+                // The Studio skin has a control bar of its own.
+                if app.studio_skin() { continue; }
                 app.state.toolbar.flat=flat;
                 app.state.startup_layout_pending=false;
                 app.mouse=(-1.,-1.);

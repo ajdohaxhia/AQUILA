@@ -39,10 +39,15 @@ pub(crate) fn close(ui: &mut Ui, place: Rect, action: Action) {
 
 /// A card: a part of the sheet, a shade lighter.
 pub(crate) fn card(ui: &mut Ui, r: Rect) {
+    card_in(ui, r, None, None);
+}
+
+/// `card` in the colours a theme gives its face and its edge.
+pub(crate) fn card_in(ui: &mut Ui, r: Rect, face: Option<Color>, edge: Option<Color>) {
     let px = 1.0 / ui.c.scale;
-    ui.c.fill_rrect(r, 9.0, WHITE.with_alpha(20));
+    ui.c.fill_rrect(r, 9.0, edge.unwrap_or(WHITE.with_alpha(20)));
     let inner = r.inset(px);
-    ui.c.fill_rrect(inner, 9.0 - px, ui.t.menu_panel.mix(WHITE, 0.035));
+    ui.c.fill_rrect(inner, 9.0 - px, face.unwrap_or(ui.t.menu_panel.mix(WHITE, 0.035)));
 }
 
 pub(super) fn section(ui: &mut Ui, r: Rect, title: &str) {

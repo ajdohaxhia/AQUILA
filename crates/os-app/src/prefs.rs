@@ -713,6 +713,10 @@ pub const FIT_DROPS: Check = Check { key: "playlist_fit_sample_drops", label: "F
 pub const SYNTHWAVE: Check = Check { label: "Synthwave", key: "appearance_3036_synthwave", default: false };
 
 pub const CHECKS: &[&Check] = &[
+    &crate::dock::ONE_WINDOW,
+    &crate::inspector::OPEN,
+    &crate::views::piano::studio::INSPECTOR,
+    &crate::tips::SHOWN,
     &SYNTHWAVE,
     &DOUBLE_CLICK_RESET,
     &HOVER_MENUS,
@@ -1228,6 +1232,8 @@ main_gui_scaling = 200%
     fn declarations_match_the_settings_pages() {
         let mut app = App::new(None);
         app.state.ml_smooth = true;
+        // The Studio skin's own switches show with it only.
+        app.state.studio = true;
         app.state.midi.advanced = true;
         crate::settings_file::set_flag(settings::AUDIO_ADVANCED_KEY, true);
         crate::prefs::set_choice(&crate::playlist_grid::STYLE, 1);

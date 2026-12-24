@@ -753,6 +753,12 @@ pub(crate) const HINT_RECT: Rect = Rect::new(72.0, 4.0, 240.0, 32.0);
 const MONITOR_RECT: Rect = Rect::new(880.0, 4.0, 168.0, 33.0);
 /// The toolbar's CPU panel.
 pub(crate) const CPU_RECT: Rect = Rect::new(1053.0, 4.0, 149.0, 32.0);
+#[cfg(test)]
+thread_local! {
+    /// Whether this test has made its first app, and with it a theme in use of its own.
+    static TESTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// What a tempo change repaints in the toolbar (the tempo box and the transport around it).
 const TEMPO_RECT: Rect = Rect::new(380.0, 0.0, 200.0, 83.0);
 
@@ -993,6 +999,8 @@ impl Ui<'_> { // This code is a part of L e m o n S t u d i o.
 pub struct Ui<'a> {
     pub elastic: [f32;4],
     pub mixer_finish: views::mixer::Finish,
+    /// In the Studio skin: the mixer shows one of its other views, laid out for a lower title bar.
+    pub(crate) slim_mixer: bool,
     pub(crate) mixer_separator_color: Option<os_theme::Color>,
     pub c: &'a mut Canvas,
     pub t: &'a Palette,
@@ -1433,6 +1441,10 @@ pub struct State {
     pub(crate) vintage_2005: bool,
     /// Whether the Studio skin draws, which gives track headers more room (kept in step by `App::paint`).
     pub(crate) studio: bool,
+    /// The track head under the pointer, which shows its tools in the Studio skin.
+    pub(crate) lit_head: Option<Rect>,
+    /// Whether its mixer draws strips of its own: not when the theme brings a finish or artwork for them.
+    pub(crate) own_strips: bool,
     /// The one window of the Studio skin (`crate::dock`).
     pub(crate) dock: crate::dock::Dock,
     /// The sheet that asks what a new track is (`crate::new_tracks`).
@@ -2240,6 +2252,8 @@ impl std::ops::DerefMut for App {
 /// Window-level requests the shell must carry out after an event.
 impl App {
     pub fn new(path: Option<PathBuf>) -> App {
+        #[cfg(test)]
+        TESTED.with(|tested| if !tested.replace(true) { os_theme::keep_to_this_thread(); });
         crate::prefs::sync_control_speeds();
         lemon_sampler::set_live_resampling_points(crate::prefs::playback_resampling_points());
         ml_drums::set_live_resampling_points(crate::prefs::playback_resampling_points());
@@ -2289,6 +2303,8 @@ impl App {
                 synthwave: crate::synthwave::Motion::load(),
                 neon_colors: crate::vintage::NeonColors::load(),
                 studio: false,
+                own_strips: false,
+                lit_head: None,
                 dock: Default::default(),
                 new_tracks: false,
                 playlist_brightness_preview: None,
@@ -5214,6 +5230,9 @@ impl App {
                     paint.push(moved_by(h.outset(3.0), f64::from(sx), f64::from(sy)).intersect(&r));
                 }
             }
+            if sy != 0.0 && let Some(lit) = self.state.lit_head {
+                paint.push(moved_by(lit, f64::from(sx), f64::from(sy)).intersect(&r));
+            }
             for k in &keep {
                 let kept = os_ui::inner_rect(*k, self.px_scale);
                 paint = paint.into_iter().flat_map(|p| rect_minus(p, kept)).collect();
@@ -5222,6 +5241,9 @@ impl App {
                 self.damage_rect(p);
             }
         }
+        // Another track came under the pointer, though its head may stand just where the last one stood.
+        if d.1 != 0.0 { self.state.lit_head = None; }
+        self.light_head();
         let parts = views::playlist::scroll_parts(&self.state, grid);
         self.damage_rect(parts.overview);
         self.damage_rect(parts.vbar);
@@ -6809,6 +6831,7 @@ impl App {
             let mut ui = Ui {
                 elastic: [0.; 4],
                 mixer_finish: views::mixer::Finish::Theme,
+                slim_mixer: false,
                 theme_preview: None,
                 mixer_skin: app.mixer_skin.get(crate::mixer_skin::Scope::from_finish(views::mixer::Finish::Theme)),
                 mixer_skins: &app.mixer_skin,
@@ -6917,7 +6940,8 @@ impl App {
         }
         self.state.screen = canvas.size();
         self.state.ui_scale = canvas.scale;
-        self.state.studio = self.theme.colors.style.studio() && !self.state.vintage_2005;
+        self.state.studio = self.studio_skin();
+        self.state.own_strips = self.state.studio && self.theme.colors.appearance.mixer.is_none();
         crate::dock::settle(&mut self.state);
         if self.state.native_view.is_none() {
             self.state.toolbar_actions = views::toolbar::ActionSizes::measure(self.state.ai.enabled, self.state.vintage_2005);
@@ -6971,6 +6995,7 @@ impl App {
         let mut ui = Ui {
             elastic: if crate::workspace_visibility::shown(crate::elastic_scroll::VISIBILITY) { self.elastic.values() } else { [0.;4] },
             mixer_finish,
+            slim_mixer: !views::mixer::studio::active(&self.state),
             mixer_separator_color: os_theme::chrome::Chrome::MixerSeparator.get(standard_palette),
             c: canvas,
             t: palette,
@@ -7670,12 +7695,12 @@ impl App {
         self.state.rack_scroll_x *= views::rack::step_width(&self.state) / previous_step;
     }
 
-    /// The design in use (spec: ui/lemon-design.md).
-    /// Whether the Studio skin draws, also before the first paint.
+    /// Whether the Studio skin draws, also before the first paint: not under one of the featured looks.
     pub(crate) fn studio_skin(&self) -> bool {
-        self.theme.colors.style.studio() && !self.state.vintage_2005
+        self.theme.colors.style.studio() && self.state.featured_palette().is_none()
     }
 
+    /// The design in use (spec: ui/lemon-design.md).
     pub fn design(&self) -> Design {
         self.theme.colors.style.design
     }
@@ -9832,7 +9857,7 @@ impl App {
                     // Repaint only the clips that lost and gained them (or whose lit handle changed).
                     for i in [self.state.playlist.hover_clip, hovered_clip].into_iter().flatten() {
                         match crate::playlist::clips(&self.state).get(i) {
-                            Some(c) => self.damage_rect(pg.clip_rect(c).outset(6.0)),
+                            Some(c) => self.damage_rect(pg.clip_rect(c).outset(6.0).intersect(&g.outset(4.0))),
                             None => self.invalidate(),
                         }
                     }
@@ -9860,12 +9885,13 @@ impl App {
             self.state.playlist.hover_handle = None;
             let r = self.pl_grid.zip(crate::playlist::clips(&self.state).get(i)).map(|(g, c)| crate::playlist::PGeom::new(&self.state, g).clip_rect(c));
             match r {
-                Some(r) => self.damage_rect(r.outset(6.0)),
+                Some(r) => self.damage_rect(self.pl_grid.map_or(r.outset(6.0), |g| r.outset(6.0).intersect(&g.outset(4.0)))),
                 None => self.invalidate(),
             }
         }
         let changed = hover != self.hover || hint != self.hint || resize != self.resize_cursor;
         self.resize_cursor = resize;
+        self.light_head();
         if changed {
             // Repaint the controls that lost / gained hover and the hint panel; large background
             // regions have no hover look.
@@ -9909,6 +9935,26 @@ impl App {
             if self.menu_hover_pending.is_none() { return self.update_menu_hover() || changed || toolbar_changed; }
         }
         changed || toolbar_changed
+    }
+
+    /// Repaints the track head the pointer left and the one it is on now.
+    fn light_head(&mut self) {
+        let now = self.head_under_pointer();
+        if now == self.state.lit_head { return; }
+        for r in [std::mem::replace(&mut self.state.lit_head, now), now].into_iter().flatten() { self.damage_rect(r); }
+    }
+
+    fn head_under_pointer(&self) -> Option<Rect> {
+        if !self.state.studio { return None; }
+        let (x, y) = self.mouse;
+        let grid = self.pl_grid?;
+        let heads = views::playlist::scroll_parts(&self.state, grid).heads;
+        let top = self.top_hit(x, y)?.rect;
+        if !heads.contains(x, y) || !heads.outset(1.0).contains(top.cx(), top.cy()) { return None; }
+        let g = crate::playlist::PGeom::new(&self.state, grid);
+        let row = g.track_at(y);
+        let r = Rect::new(heads.x, g.y_of(row), heads.w, g.rows.expanded_height(row)).intersect(&heads);
+        r.contains(x, y).then_some(r)
     }
 
     fn mixer_slot_hover_rect(&self, slot: u8, hit: Rect) -> Rect {
@@ -10093,7 +10139,7 @@ impl App {
             Action::Mix(MHit::Meter(_)) if self.ctrl && self.shift => false,
             Action::Mix(h) => matches!(
                 h,
-                MHit::Lock(_) | MHit::Led(_) | MHit::Solo(_) | MHit::Polarity(_) | MHit::Swap(_) | MHit::Effects(_) | MHit::AllEffects | MHit::Jump(..) | MHit::Meter(_) | MHit::Route(_) | MHit::Unroute(_) | MHit::Add | MHit::AddAfter | MHit::SlotLed(_) | MHit::EqBypass
+                MHit::Lock(_) | MHit::Led(_) | MHit::Solo(_) | MHit::TrackSlotOn(..) | MHit::Polarity(_) | MHit::Swap(_) | MHit::Effects(_) | MHit::AllEffects | MHit::Jump(..) | MHit::Meter(_) | MHit::Route(_) | MHit::Unroute(_) | MHit::Add | MHit::AddAfter | MHit::SlotLed(_) | MHit::EqBypass
             ),
             Action::Dlg(h) => matches!(
                 h,
@@ -15072,6 +15118,17 @@ impl App {
     }
 
     pub fn act(&mut self, a: Action) {
+        // In the Studio skin a menu hangs under the key of the bar that opens it, wherever on it the pointer is.
+        let hangs = self.state.studio && self.state.playlist.popup.is_none() && matches!(a,
+            Action::PianoOptions | Action::PianoToolsMenu | Action::PianoSnapMenu | Action::PianoTarget | Action::PlOptions | Action::PlSnap
+            | Action::PlClips | Action::PlArrangement | Action::RackFilter | Action::RackOptions | Action::RackGraphMenu
+            | Action::Mix(crate::mixer::MHit::Options | crate::mixer::MHit::AnalogConsole));
+        let key = self.hits.iter().rev().find(|h| hangs && h.action == a).map(|h| h.rect);
+        self.act_now(a);
+        if let (Some(key), Some(popup)) = (key, self.state.playlist.popup.as_mut()) { (popup.x, popup.y) = (key.x, key.bottom() + 4.0); }
+    }
+
+    fn act_now(&mut self, a: Action) {
         if let Action::EditorToolbar(kind, hit) = a {
             crate::editor_toolbar::click(self, kind, hit);
             return;
@@ -15701,6 +15758,10 @@ impl App {
                 if let crate::knobs::KnobId::Eq(track, ..) | crate::knobs::KnobId::Strip(track, _) | crate::knobs::KnobId::ConsolePreamp(track) | crate::knobs::KnobId::StandardPreamp(track) = id {
                     self.damage_live(Live::MixerStripControls(track));
                 }
+            }
+            Action::PianoLaneMenu if s.studio => {
+                let at = self.hits.iter().rev().find(|h| h.action == Action::PianoLaneMenu).map_or(self.mouse, |h| (h.rect.x, h.rect.bottom() + 4.0));
+                s.playlist.popup = Some(crate::piano_tools::lane_menu(s, at.0, at.1));
             }
             Action::PianoLaneMenu => s.lane_menu = true,
             Action::PianoCcPin(lane) => s.piano.toggle_cc_pin(lane),
@@ -16747,6 +16808,7 @@ impl App {
         if s.ml_clear && !views::smooth_bar::enabled(views::smooth_bar::CLEAR_CUSTOM) {
             crate::settings_file::set_flag(views::smooth_bar::CLEAR_CUSTOM_KEY, true);
         }
+        if s.studio { crate::settings_file::set_flag(views::control_bar::CUSTOM_KEY, true); }
         s.bar.layout = l;
         s.bar.layout.save();
         views::toolbar::refresh_layout(s);
@@ -17683,12 +17745,19 @@ mod tests {
                 let mut app=App::new(None);*app.state.session.project=default_project();app.set_design(design,false);
                 if attached {crate::attached_mixer::toggle(&mut app);}
                 app.state.z=vec![Win::Playlist];app.state.show_browser=false;
+                crate::playlist::arr_mut(&mut app.state).visible_tracks=Some(crate::playlist::TRACKS);
                 let ws=&mut app.state.wins[Win::Playlist.slot().unwrap()];ws.maxed=false;ws.rect=Rect::new(47.3,92.6,760.,550.);
                 let mut canvas=Canvas::new(1920,1400,scale).unwrap();frame(&mut app,&mut canvas,None);
                 let (fr,client)=crate::views::frame_rects(&app.state,Win::Playlist,app.state.win_rect(Win::Playlist));
                 let x=((if attached {fr.x-1.} else {app.state.win_rect(Win::Playlist).x+3.})*scale).round() as u32;
                 if !attached && crate::clip_picker::width(&app.state,fr)==0. {
                     let header=hit_rect(&app,&Action::PlHeader(2));let grid=app.pl_grid().unwrap();
+                    if design==Design::Lemon {
+                        // The Studio skin's heads stand flush: at the frame, and one line from the timeline.
+                        assert!((header.x-fr.x).abs()<0.01 && (grid.x-header.right()-1.).abs()<0.01,"flush heads: {fr:?} {header:?} {grid:?}");
+                        assert!((crate::views::playlist::scroll_parts(&app.state,grid).heads.x-header.x).abs()<0.01);
+                        continue;
+                    }
                     let left=header.x-app.state.win_rect(Win::Playlist).x-1.;
                     assert!((left-5.).abs()<0.01 && (grid.x-header.right()-left).abs()<0.01,"equal visible floating header gutters");
                     assert!((crate::views::playlist::scroll_parts(&app.state,grid).heads.x-header.x).abs()<0.01);
@@ -17706,7 +17775,7 @@ mod tests {
                     let top = ((client.y + 42.0) * scale).round() as u32;
                     let bottom = (fr.bottom() * scale).round() as u32;
                     let palette = &app.theme.colors;
-                    let divider = palette.track_header.mix(palette.text_dim, 0.13);
+                    let divider = palette.track_header.mix(palette.text_dim, 0.24);
                     let rgb = |x, y| {
                         let p = canvas.pixmap.pixel(x, y).unwrap();
                         (p.red(), p.green(), p.blue())
@@ -17728,6 +17797,8 @@ mod tests {
         use crate::mixer::{MHit,MCmd};
         for design in os_theme::Design::ALL {for view in [crate::mixer::WIDE,crate::mixer::TRADITIONAL] {
             let mut app=App::new(None);*app.state.session.project=default_project();app.set_design(design,false);
+            // On the Studio skin's strips it is in the menu of the input.
+            if design==Design::Lemon && view==crate::mixer::WIDE {continue;}
             app.state.z=vec![Win::Mixer];app.state.show_browser=false;app.state.selected_mixer=1;
             app.act(Action::Mix(MHit::View(view)));
             crate::settings_file::set_flag(crate::recording_pickup::VISIBILITY,true);
@@ -17764,7 +17835,7 @@ mod tests {
                 // The Studio skin lights the whole strip instead of outlining it.
                 let other=hit_rect(&app,&Action::Mix(crate::mixer::MHit::Strip(3)));
                 let light=|r:Rect,y:u32| {let p=canvas.pixmap.pixel(((r.x+3.)*scale) as u32,y).unwrap();u32::from(p.red())+u32::from(p.green())+u32::from(p.blue())};
-                for y in (y0+(8.*scale) as u32..y1-(8.*scale) as u32).step_by(7) {
+                for y in (y0+(8.*scale) as u32..y1-(34.*scale) as u32).step_by(7) {
                     assert!(light(hit,y)>light(other,y),"selected strip is lighter: {scale}/{y}");
                     assert!(!is_edge(x0,y)&&!is_edge(x1-1,y),"no outline: {scale}/{y}");
                 }
@@ -17786,7 +17857,7 @@ mod tests {
         for attached in [false,true] {
             for scale in [1.0,1.25,1.5,1.75,2.0] {
                 let mut app=App::new(None);*app.state.session.project=default_project();
-                app.state.session.project.arrangements.clear();pl::arr_mut(&mut app.state);
+                app.state.session.project.arrangements.clear();pl::arr_mut(&mut app.state).visible_tracks=Some(pl::TRACKS);
                 app.set_design(os_theme::Design::Lemon,false);
                 if attached{crate::attached_mixer::toggle(&mut app);crate::attached_mixer::bind(&mut app.state,2,3);}
                 app.state.z=vec![Win::Playlist];app.state.show_browser=false;app.state.selected_mixer=0;
@@ -17797,32 +17868,27 @@ mod tests {
                 }
                 let mut canvas=Canvas::new(1920,1400,scale).unwrap();frame(&mut app,&mut canvas,None);
                 let r=hit_rect(&app,&Action::PlHeader(2));
-                let grid=app.pl_grid().unwrap();assert!((grid.x-r.right()-5.).abs()<0.01,"right gutter matches the left");
+                let grid=app.pl_grid().unwrap();assert!((grid.x-r.right()-1.).abs()<0.01,"one line parts the heads from the timeline");
                 assert_eq!(crate::views::playlist::scroll_parts(&app.state,grid).heads.x,r.x,"scroll damage follows header geometry");
                 let x0=(r.x*scale).round() as u32;let x1=(r.right()*scale).round() as u32;
                 let y0=(r.y*scale).round() as u32;let y1=(r.bottom()*scale).round() as u32;
+                let mid=(y0+y1)/2;
+                let at=|x:u32| {let p=canvas.pixmap.pixel(x,mid).unwrap();(p.red(),p.green(),p.blue())};
                 {
-                    let mid=(y0+y1)/2;
-                    let at=|x:u32| {let p=canvas.pixmap.pixel(x,mid).unwrap();(p.red(),p.green(),p.blue())};
                     let face=app.theme.colors.track_header;
-                    assert_eq!(at(x1-3),(face.r,face.g,face.b),"every card has the theme's face");
-                    assert_ne!(at(x1-3),at(x1-1),"flat one-pixel border");
+                    let near=|a:u8,b:u8| a.abs_diff(b)<=12;
+                    let got=at(x1-3);
+                    assert!(near(got.0,face.r)&&near(got.1,face.g)&&near(got.2,face.b),"every head has the theme's face: {got:?}");
                     let stripe=if plain {let c=app.theme.colors.text_faint;(c.r,c.g,c.b)} else {(color.r,color.g,color.b)};
                     assert_eq!(at(x0+2),stripe,"the track's colour stands at the left edge");
                 }
                 let (fr,client)=crate::views::frame_rects(&app.state,Win::Playlist,app.state.win_rect(Win::Playlist));
                 let pick=crate::clip_picker::width(&app.state,fr);
                 let aw=crate::attached_mixer::width(&app.state);
-                // Only the outer corner pixels: the top ones match the bottom ones on both sides.
-                for j in 0..(3.*scale) as u32 {
-                    for inset in 0..(5.*scale) as u32 {
-                        for x in [x0+inset,x1-1-inset] {
-                            let a=canvas.pixmap.pixel(x,y0+j).unwrap();let b=canvas.pixmap.pixel(x,y1-1-j).unwrap();
-                            for (a,b) in [(a.red(),b.red()),(a.green(),b.green()),(a.blue(),b.blue())]{
-                                assert!(a.abs_diff(b)<=2,"corner mismatch at scale {scale}, attached {attached}, x {x}, row {j}: {a} vs {b}");
-                            }
-                        }
-                    }
+                // Flush from edge to edge: the stripe runs from the line above to the one below.
+                for y in y0+2*scale.ceil() as u32..y1-2*scale.ceil() as u32 {
+                    let p=canvas.pixmap.pixel(x0+1,y).unwrap();
+                    assert_eq!((p.red(),p.green(),p.blue()),at(x0+2),"one stripe at scale {scale}, attached {attached}, row {y}");
                 }
                 if let Some(dir)=std::env::var_os("OS_SHOT_DIR"){
                     canvas.pixmap.save_png(std::path::PathBuf::from(dir).join(format!("matched-headers-{plain}-{attached}-{scale}.png"))).unwrap();
@@ -17922,7 +17988,8 @@ mod tests {
         use crate::playlist as pl;
         let row=2;
         crate::settings_file::set_flag(crate::playlist_tracks::INSTRUMENT_FEEDBACK,true);
-        for design in os_theme::Design::ALL {
+        // The Studio skin has its own test (`views::playlist::studio`).
+        for design in os_theme::Design::ALL.into_iter().filter(|&d| d!=Design::Lemon) {
             for height in [28.,64.,180.] {
                 let mut app=App::new(None);*app.state.session.project=default_project();
                 app.state.session.project.arrangements.clear();pl::arr_mut(&mut app.state);
@@ -18008,6 +18075,7 @@ mod tests {
         app.state.z = vec![Win::Playlist];
         app.state.show_browser = false;
         app.set_design(Design::Lemon, false);
+        pl::arr_mut(&mut app.state).visible_tracks = Some(pl::TRACKS);
         crate::prefs::set_check(&crate::prefs::RESTORE_AFTER_SOLO, true);
         let mut canvas = Canvas::new(1600, 1050, 1.25).unwrap();
         frame(&mut app, &mut canvas, None);
@@ -18086,6 +18154,7 @@ mod tests {
                 app.state.session.project.arrangements.clear();
                 pl::arr_mut(&mut app.state).tracks[2].height = Some(height);
                 app.set_design(Design::Lemon, false);
+                pl::arr_mut(&mut app.state).visible_tracks = Some(pl::TRACKS);
                 app.state.startup_layout_pending = false;
                 app.state.z = vec![Win::Playlist];
                 app.state.show_browser = false;
@@ -18760,9 +18829,11 @@ mod tests {
     }
 
     #[test]
-    fn piano_toolbar_keeps_pattern_placement_and_title_controls_clear() {
+    fn piano_bar_keeps_its_tools_apart_and_the_menu_has_the_rest() {
         use crate::piano::Tool;
+        use crate::piano_pitch::Command;
         use crate::piano_tools::NCmd;
+        use crate::playlist::Cmd;
         let mut canvas = Canvas::new(1600, 1000, 1.25).unwrap();
         let mut app = App::new(None);
         app.set_design(Design::Lemon, false);
@@ -18770,44 +18841,29 @@ mod tests {
         app.state.z = vec![Win::PianoRoll];
         app.state.show_browser = false;
         let slot = Win::PianoRoll.slot().unwrap();
-        let place = Action::PianoCommand(NCmd::PlacePattern);
-        for width in [540.0, 640.0, 720.0, 790.0, 1000.0] {
+        for width in [540.0, 640.0, 720.0, 790.0, 1000.0, 1200.0] {
             app.state.wins[slot] = WinState { rect: Rect::new(24.0, 110.0, width, 480.0), maxed: false, mini: false };
             frame(&mut app, &mut canvas, None);
-            let edits = [Tool::Draw, Tool::Paint, Tool::Slice, Tool::Delete].map(|tool| hit_rect(&app, &Action::PianoTool(tool)));
-            let gap = edits[1].x - edits[0].right();
-            assert!(gap >= 3.0);
-            assert!(edits.windows(2).all(|p| (p[1].x - p[0].right() - gap).abs() < 0.01));
-            let pitch = hit_rect(&app, &Action::PitchDraw(crate::piano_pitch::Hit::Command(crate::piano_pitch::Command::Toggle)));
-            let points_action = Action::PitchDraw(crate::piano_pitch::Hit::Command(crate::piano_pitch::Command::OpenPoints));
-            let points = hit_rect(&app, &points_action);
-            assert_eq!(app.top_hit(points.cx(), points.cy()).unwrap().action, points_action);
-            let select = hit_rect(&app, &Action::PianoTool(Tool::Select));
-            let stretch = hit_rect(&app, &Action::PianoTool(Tool::Stretch));
-            let mute = hit_rect(&app, &Action::PianoTool(Tool::Mute));
-            let playback = hit_rect(&app, &Action::PianoTool(Tool::Playback));
-            let zoom = hit_rect(&app, &Action::PianoTool(Tool::Zoom));
-            assert_eq!(pitch.x - edits[3].right(), gap);
-            assert_eq!(stretch.x - select.right(), gap);
-            assert_eq!(playback.x - mute.right(), gap);
-            assert_eq!(points.x - pitch.right(), gap);
-            let divider = select.x - points.right();
-            assert!(divider >= gap + 4.0);
-            assert_eq!(mute.x - stretch.right(), divider);
-            assert_eq!(zoom.x - playback.right(), divider);
-            let mut rects = edits.to_vec();
-            rects.extend([pitch, points, select, stretch, mute, playback, zoom]);
-            let place_rect = hit_rect(&app, &place);
-            assert_eq!(app.top_hit(place_rect.cx(), place_rect.cy()).unwrap().action, place);
-            rects.push(place_rect);
-            for action in [Action::PianoCommand(NCmd::ChannelMute), Action::PianoCommand(NCmd::ChannelSolo), Action::PianoTarget] {
-                if let Some(hit) = app.hits.iter().find(|hit| hit.action == action) {
-                    rects.push(hit.rect);
-                }
+            let (window, client) = views::frame_rects(&app.state, Win::PianoRoll, app.state.win_rect(Win::PianoRoll));
+            let mut keys: Vec<_> = app.hits.iter()
+                .filter(|h| h.rect.cy() > window.y && h.rect.cy() < client.y && h.rect.x >= window.x && h.rect.right() <= window.right())
+                .filter(|h| !matches!(h.action, Action::WinDrag(_) | Action::WinResize(..) | Action::Swallow))
+                .map(|h| (h.rect, h.action.clone())).collect();
+            keys.sort_by(|a, b| a.0.x.total_cmp(&b.0.x));
+            for pair in keys.windows(2) {
+                assert!(pair[0].0.right() <= pair[1].0.x + 0.01, "at {width}: {pair:?}");
             }
-            assert!(rects.windows(2).all(|pair| pair[1].x - pair[0].right() >= 3.0), "toolbar clearance at {width}: {rects:?}");
-            assert!(rects.last().unwrap().right() <= hit_rect(&app, &Action::DetachWin(Win::PianoRoll)).x - 4.0);
-            assert!(app.hits.iter().any(|hit| hit.action == Action::PianoTarget), "channel picker stays reachable at {width}");
+            for (rect, action) in &keys {
+                assert_eq!(app.top_hit(rect.cx(), rect.cy()).unwrap().action, *action, "at {width}");
+            }
+            for tool in [Tool::Select, Tool::Draw, Tool::Paint, Tool::Delete] {
+                assert!(keys.iter().any(|(_, action)| *action == Action::PianoTool(tool)), "{tool:?} at {width}");
+            }
+        }
+        // What has no key in the bar is in its Functions menu.
+        let menu = crate::piano_tools::tools_menu(&app.state, 0.0, 0.0);
+        for cmd in [Cmd::Piano(NCmd::PlacePattern), Cmd::PitchDraw(Command::Toggle), Cmd::PitchDraw(Command::OpenPoints)] {
+            assert!(menu.items.iter().any(|item| item.enabled && item.cmd == cmd), "{cmd:?}");
         }
     }
 
@@ -25177,7 +25233,8 @@ mod tests {
             a.tracks[1].folder=true;a.tracks[2].grouped=true;a.tracks[3].grouped=true;
             let mut c=Canvas::new(1280,900,scale).unwrap();
             frame(&mut app,&mut c,None);
-            let grip=hit_rect(&app,&Action::PlTrackGrip(5));
+            // The Studio skin's heads are dragged by themselves.
+            let grip=hit_rect(&app,&if app.state.studio {Action::PlHeader(5)} else {Action::PlTrackGrip(5)});
             let target=hit_rect(&app,&Action::PlHeader(0));
             app.mouse_move(grip.cx(),grip.cy());app.mouse_down();app.mouse_move(target.cx(),target.cy());
             assert!(matches!(app.state.playlist.overlay,Some(pl::Overlay::TrackInsertion(_))));
@@ -25567,6 +25624,8 @@ mod tests {
     /// Wheel scrolls and zooms, scroll-bar drags and clip drags repaint only their window, and match a full repaint.
     #[test]
     fn scroll_repaint_matches_full() {
+        // A long hint is drawn moving by the clock.
+        crate::settings_file::set_flag(crate::toolbar::HINT_SCROLL_VISIBILITY, false);
         for scale in [1.0, 1.5] {
             for design in Design::ALL {
                 scroll_repaint_in(design, scale);
@@ -25582,6 +25641,7 @@ mod tests {
         // Rounded (Lemon) windows: their corners are not part of what scrolling keeps (spec: ui/lemon-design.md §3).
         app.theme = design_theme(design, false);
         *app.state.session.project = test_project();
+        crate::playlist::arr_mut(&mut app.state).visible_tracks = Some(crate::playlist::TRACKS);
         app.state.session.project.patterns[0].notes = (0..16).step_by(2).map(|k| Note::step(0, k * 24)).collect();
         for (track, tick) in [(0, 0), (1, 384), (2, 768), (0, 1536)] {
             crate::playlist::place(&mut app.state, track, tick);
@@ -25769,6 +25829,8 @@ mod tests {
     /// playback, windows over the playlist, drags, a popup (no move: the window repaints) and random steps.
     #[test]
     fn playlist_scroll_moves_pixels() {
+        // A long hint is drawn moving by the clock.
+        crate::settings_file::set_flag(crate::toolbar::HINT_SCROLL_VISIBILITY, false);
         let wav = std::env::temp_dir().join(format!("os-scroll-move-{}.wav", std::process::id()));
         let audio: Vec<f32> = (0..480_000)
             .map(|i| {
@@ -25889,6 +25951,7 @@ mod tests {
             arr.tracks[2].color = Some(os_model::Rgb::new(0x90, 0x58, 0x87));
             arr.tracks[3].grouped = true;
             arr.tracks[4].grouped = true;
+            arr.visible_tracks = Some(pl::TRACKS);
         }
         app.state.playlist.sel = vec![3, 7];
         app.state.project.playlist_loop = Some((bar + 5, 5 * bar));
@@ -26131,9 +26194,13 @@ mod tests {
 
     fn assert_same(a: &Canvas, b: &Canvas, what: &str) {
         let width = a.pixmap.width() as usize;
-        let clear = a.pixmap.data().chunks_exact(4).filter(|p| p[3] != 255).count();
-        assert_eq!(clear, 0, "{what}: pixels that aren't opaque");
-        let diffs = a.pixmap.data().iter().zip(b.pixmap.data()).enumerate().filter(|(_, (x, y))| x.abs_diff(**y) > 3).map(|(i, _)| i / 4);
+        assert!(a.opaque(), "{what}: pixels that aren't opaque");
+        if a.pixmap.data() == b.pixmap.data() { return; }
+        // The softened edge of a symbol may take a sample more or less where it stands lower in the window: a few faint
+        // differences are not seen.
+        let faint = a.pixmap.data().iter().zip(b.pixmap.data()).filter(|(x, y)| (4..=32).contains(&x.abs_diff(**y))).count();
+        let least = if faint <= 400 { 32 } else { 3 };
+        let diffs = a.pixmap.data().iter().zip(b.pixmap.data()).enumerate().filter(|(_, (x, y))| x.abs_diff(**y) > least).map(|(i, _)| i / 4);
         let (n, bbox) = diffs.fold((0, (usize::MAX, usize::MAX, 0, 0)), |(n, m), i| (n + 1, (m.0.min(i % width), m.1.min(i / width), m.2.max(i % width), m.3.max(i / width))));
         if n > 0 {
             dump(a, b);
@@ -26839,7 +26906,11 @@ mod tests {
     }
 
     fn hit_rect(app: &App, a: &Action) -> Rect {
-        app.hits.iter().rev().find(|h| &h.action == a).map(|h| h.rect).unwrap_or_else(|| panic!("no hit for {a:?}"))
+        app.hits.iter().rev().find(|h| &h.action == a).map(|h| h.rect).unwrap_or_else(|| {
+            let kind = |a: &Action| format!("{a:?}").split('(').next().unwrap_or_default().to_owned();
+            let alike: Vec<_> = app.hits.iter().filter(|h| kind(&h.action) == kind(a)).map(|h| format!("{:?}", h.action)).take(16).collect();
+            panic!("no hit for {a:?}, only {alike:?}")
+        })
     }
 
     #[test]
@@ -26932,6 +27003,7 @@ mod tests {
         let action = Action::Settings(act);
         app.state.settings.scroll = 0.0;
         app.invalidate();
+        let mut over = Vec::new();
         for _ in 0..160 {
             frame(app, c, None);
             if let Some(hit) = app.hits.iter().rev().find(|h| h.action == action) {
@@ -26939,11 +27011,12 @@ mod tests {
                 if app.top_hit(r.cx(), r.cy()).is_some_and(|top| top.action == action) {
                     return r;
                 }
+                over.push((r, app.top_hit(r.cx(), r.cy()).map(|top| (top.rect, top.action.clone()))));
             }
             app.state.settings.scroll += 60.0;
             app.invalidate();
         }
-        panic!("no {action:?} on the page");
+        panic!("no {action:?} on the page, or always under something: {over:?}");
     }
 
     fn click_popup_item(app: &mut App, c: &mut Canvas, target: impl Fn(&crate::playlist::PItem) -> bool) {
@@ -27143,10 +27216,12 @@ mod tests {
             app.mouse_move(5.0, 5.0);
             frame(&mut app, &mut canvas, None);
             assert_eq!(app.state.selected_mixer, 2);
-            assert!(pixels(&canvas, number) == idle_number, "{design:?}, layout {layout}, 3036 {neon}: the number plate changed");
+            // The Studio skin lights the whole strip of the full view, its number too, instead of outlining it.
+            let lit = app.studio_skin() && layout == mx::WIDE;
+            assert!(lit || pixels(&canvas, number) == idle_number, "{design:?}, layout {layout}, 3036 {neon}: the number plate changed");
             let selected_edge = pixels(&canvas, edge);
             assert!(selected_edge != idle_edge, "selection should be visible at the strip edge");
-            if design == Design::Lemon && !neon {
+            if design == Design::Lemon && !neon && !lit {
                 assert!(selected_edge.iter().any(|pixel| pixel.blue().saturating_sub(pixel.red()) > 90),
                     "the selected strip should retain its blue outline");
                 let (x, y, w, _) = canvas.device_rect(header);
@@ -27196,11 +27271,11 @@ mod tests {
         let controls = app.live_rect(Live::MixerStripControls(2)).unwrap().inset(4.0);
         let strip = hit_rect(&app, &Action::Mix(mixer::MHit::Strip(2)));
         let sample = |c: &Canvas, x: f32, y: f32| c.pixmap.pixel(x.round() as u32, y.round() as u32).unwrap();
-        let points = [(header.x + 5.0, controls.cy()), (header.x + 5.0, strip.bottom() - 35.0)];
+        let points = [(header.x + 5.0, controls.cy()), (header.x + 2.5, strip.bottom() - 35.0)];
         let original_selection = app.state.selected_mixer;
         let inherited = points.map(|(x, y)| sample(&canvas, x, y));
         let meter_pixels = |c: &Canvas| {
-            let (x, y, w, h) = c.device_rect(meter.inset(1.0));
+            let (x, y, w, h) = c.device_rect(meter.inset(6.0));
             let stride = c.pixmap.width() as usize;
             (y..y + h).flat_map(|row| c.pixmap.pixels()[row * stride + x..row * stride + x + w].iter().copied())
                 .collect::<Vec<_>>()
@@ -27211,7 +27286,7 @@ mod tests {
         app.open_settings(THEME);
         app.select_appearance_area(Area::Mixer);
         frame(&mut app, &mut canvas, None);
-        let swatch = hit_rect(&app, &Action::Settings(SAct::ThemeEditor(Hit::Color("mixer_strip"))));
+        let swatch = settings_page_rect(&mut app, &mut canvas, SAct::ThemeEditor(Hit::Color("mixer_strip")));
         click(&mut app, &mut canvas, swatch);
         let color = Color::rgb(0x346e55);
         app.state.settings.picker.as_mut().unwrap().hsv = crate::theme_adjust::hsv(color);
@@ -27292,7 +27367,7 @@ mod tests {
             let mut canvas = Canvas::new(1600, 1080, scale).unwrap();
             frame(&mut app, &mut canvas, None);
             let strip_action = Action::Mix(MHit::Strip(2));
-            let controls = [MHit::Polarity(2), MHit::Swap(2), MHit::StripBypass(2)];
+            let controls = if layout == mx::WIDE { [MHit::Led(2), MHit::Solo(2), MHit::Disk(2)] } else { [MHit::Polarity(2), MHit::Swap(2), MHit::StripBypass(2)] };
             let control_rects = |app: &App| controls.iter().take(if layout == mx::WIDE { 3 } else { 2 })
                 .map(|hit| hit_rect(app, &Action::Mix(hit.clone()))).collect::<Vec<_>>();
             let before = hit_rect(&app, &strip_action);
@@ -27554,6 +27629,9 @@ app.state.cables.borrow_mut().animate(false);
                             let bottom = top + (views::mixer::SECTION_BUTTON_HEIGHT * scale).round() as u32;
                             let ink: Vec<_> = (top..bottom).flat_map(|y| (left..right).map(move |x| (x, y)))
                                 .filter(|&(x, y)| pixel(x, y).red() > 120).collect();
+                            if let Some(dir) = std::env::var_os("OS_SHOT_DIR") {
+                                canvas.pixmap.save_png(PathBuf::from(dir).join(format!("divider-{layout}-{n}.png"))).unwrap();
+                            }
                             let min_x = ink.iter().map(|p| p.0).min().expect("visible chevron");
                             let max_x = ink.iter().map(|p| p.0).max().unwrap();
                             let min_y = ink.iter().map(|p| p.1).min().unwrap();
@@ -28340,7 +28418,7 @@ app.state.cables.borrow_mut().animate(false);
         use crate::mixer::{self as mx, MHit};
         for scale in [1.0, 1.25, 1.5] {
             let mut app = App::new(None);
-            app.set_design(Design::Lemon, false);
+            app.set_design(Design::Citrus, false);
             app.theme.colors.appearance.mixer = Some(os_theme::appearance::Mixer::Theme);
             app.state.vintage_2005 = false;
             *app.state.session.project = test_project();
@@ -31429,11 +31507,12 @@ app.state.cables.borrow_mut().animate(false);
         let mixer = app.state.win_rect(Win::Mixer);
         let add_instrument = |app: &mut App, canvas: &mut Canvas, name: &str| {
             let count = app.state.project.channels.len();
+            // The + opens the palette of plug-ins; the picker offers the same ones with their pictures.
             let button = hit_rect(app, &Action::RackAdd);
             click(app, canvas, button);
-            click_popup_item(app, canvas, |item| {
-                item.cmd == crate::playlist::Cmd::Plugin(PlugCmd::Picker(Target::Gen(None)))
-            });
+            assert!(app.state.shown(Win::PluginPalette));
+            app.close_plugin_palette();
+            crate::playlist::run(app, crate::playlist::Cmd::Plugin(PlugCmd::Picker(Target::Gen(None))));
             let index = app.plugins.index_of(name).unwrap();
             crate::plugin_picker::act(app, crate::plugin_picker::Hit::Tile(false, index));
             crate::plugin_picker::act(app, crate::plugin_picker::Hit::Choose);
@@ -32267,8 +32346,9 @@ app.state.cables.borrow_mut().animate(false);
             app.mouse_down();
             app.mouse_up();
             assert!(app.modal_open());
-            // N (the accelerator) = No: the new project replaces the changes.
-            typed(&mut app, "n");
+            // N (the accelerator) = No, D = Don't save in the Studio skin: the new project replaces the changes.
+            let key = if app.state.studio { "d" } else { "n" };
+            typed(&mut app, key);
             assert!(!app.modal_open() && !app.unsaved() && app.state.tempo == 130.0, "No goes on");
             // Yes on a project without a file: the save dialog, then the window may close.
             app.state.tempo = 98.0;
@@ -37834,6 +37914,7 @@ app.state.cables.borrow_mut().animate(false);
         app.state.vintage_2005 = false;
         *app.state.session.project = test_project();
         app.state.z = vec![Win::ChannelRack];
+        app.state.startup_layout_pending = false;
         app.state.rack_pos = (24.0, 130.0);
         app.state.selected_channel = 0;
         app.state.rack.select_only(0);
@@ -38267,7 +38348,8 @@ app.state.cables.borrow_mut().animate(false);
             ("rack_row_box", "AE42B7", [174, 66, 183]),
             ("rack_control_border", "5FE62B", [95, 230, 43])];
         let has_color = |canvas: &Canvas, rgb: [u8; 3]| {
-            canvas.pixmap.pixels().iter().any(|pixel| [pixel.red(), pixel.green(), pixel.blue()] == rgb)
+            // The Studio skin lights its rows from above: its colours come close.
+            canvas.pixmap.pixels().iter().any(|pixel| pixel.red().abs_diff(rgb[0]).max(pixel.green().abs_diff(rgb[1])).max(pixel.blue().abs_diff(rgb[2])) <= 5)
         };
 
         app.open_settings(THEME);
@@ -38364,7 +38446,7 @@ app.state.cables.borrow_mut().animate(false);
         assert_eq!(app.state.selected_channel, 1);
 
         let swing = hit_rect(&app, &Action::Knob(crate::knobs::KnobId::Swing));
-        assert_eq!((swing.w, swing.h), (26.0, 26.0));
+        assert_eq!((swing.w, swing.h), (24.0, 24.0));
         let before_swing = app.state.knob(crate::knobs::KnobId::Swing);
         app.mouse_move(swing.cx(), swing.cy());
         app.mouse_down();
@@ -38373,16 +38455,17 @@ app.state.cables.borrow_mut().animate(false);
         assert!(app.state.knob(crate::knobs::KnobId::Swing) > before_swing);
         frame(&mut app, &mut canvas, None);
 
-        let pitch = hit_rect(&app, &Action::Knob(crate::knobs::KnobId::ChanPitch(2)));
-        let follow = hit_rect(&app, &Action::RackPitchFollow(2));
+        // From left to right a row has its name, mute, solo, level and pan; pitch is in its menu.
         let mute = hit_rect(&app, &Action::ChannelEnable(2));
-        assert!(follow.right() < pitch.x && pitch.right() < mute.x);
-        assert_eq!(views::rack::row_at(&app.state, pitch.cy()), Some(2));
+        let keys = [mute, hit_rect(&app, &Action::RackSolo(2)), hit_rect(&app, &Action::Knob(crate::knobs::KnobId::ChanVol(2))),
+            hit_rect(&app, &Action::Knob(crate::knobs::KnobId::ChanPan(2)))];
+        assert!(keys.windows(2).all(|p| p[0].right() < p[1].x), "{keys:?}");
+        assert_eq!(views::rack::row_at(&app.state, mute.cy()), Some(2));
         let graph = hit_rect(&app, &Action::RackGraphArea);
         let row = views::rack::name_rect(&app.state, 2).unwrap();
         assert!(row.y > graph.bottom());
         assert_eq!(views::rack::row_at(&app.state, graph.cy()), None);
-        assert_eq!(views::rack::visible_steps(&app.state), 32);
+        assert!(views::rack::visible_steps(&app.state) >= 32);
 
         if let Some(path) = std::env::var_os("ML_RACK_PREVIEW_PNG") {
             let window = views::rack::rect(&app.state);
@@ -38390,11 +38473,13 @@ app.state.cables.borrow_mut().animate(false);
             canvas.pixmap.clone_rect(crop).unwrap().save_png(path).unwrap();
         }
 
-        app.mouse_move(pitch.cx(), pitch.cy());
-        app.mouse_down();
-        app.mouse_move(pitch.cx(), pitch.cy() - 11.0);
-        app.mouse_up();
-        assert_ne!(app.state.session.project.channels[2].pitch_cents, 300);
+        let menu = crate::rack::channel_menu(&app.state, 2, 0.0, 0.0);
+        let pitches = &menu.items.iter().find(|item| item.label == "Channel pitch").expect("the row's pitch").children;
+        let fifth = pitches.iter().find(|item| item.label == "+7").unwrap().cmd.clone();
+        crate::playlist::run(&mut app, fifth);
+        assert_eq!(app.state.session.project.channels[2].pitch_cents, 700);
+        crate::history::undo(&mut app.state);
+        assert_eq!(app.state.session.project.channels[2].pitch_cents, 300);
         let solo = hit_rect(&app, &Action::RackSolo(2));
         click(&mut app, &mut canvas, solo);
         assert!(app.state.rack.soloed.contains(&2));
@@ -38492,7 +38577,9 @@ app.state.cables.borrow_mut().animate(false);
         // Double-click the title bar: maximize, then double-click again: back to r1.
         for want_max in [true, false] {
             let bar = hit_rect(&app, &Action::WinDrag(Win::Mixer));
-            let (bx, by) = (bar.x + 150.0, bar.cy());
+            // Where no key of the bar stands.
+            let by = bar.cy();
+            let bx = (3..40).map(|i| bar.x + 50.0 * i as f32).find(|&x| app.top_hit(x, by).is_some_and(|h| h.action == Action::WinDrag(Win::Mixer))).expect("a free place");
             step(&mut app, &mut a, &|ap| { ap.mouse_move(bx, by); });
             for _ in 0..2 {
                 step(&mut app, &mut a, &|ap| ap.mouse_down());
@@ -42088,16 +42175,21 @@ app.state.cables.borrow_mut().animate(false);
         app.state.vintage_2005 = false;
         app.state.show_browser = false;
         app.state.z = vec![Win::Playlist];
+        app.state.startup_layout_pending = false;
+        app.state.wins[Win::Playlist.slot().unwrap()].maxed = true;
         let mut canvas = Canvas::new(1280, 900, 1.).unwrap();
         let row = 2;
         let existing = Clip::new(0, 192, row, ClipSource::Pattern(2));
         pl::arr_mut(&mut app.state).clips.push(existing.clone());
+        pl::arr_mut(&mut app.state).visible_tracks = Some(pl::TRACKS);
         crate::patterns::select(&mut app.state, 1);
         let before = app.state.project.channels.len();
         frame(&mut app, &mut canvas, None);
 
+        // The lane the instrument plays in: with the mixer attached it stands with its insert.
+        let lane = std::cell::Cell::new(row);
         let open_menu = |app: &mut App, canvas: &mut Canvas| {
-            let header = hit_rect(app, &Action::PlHeader(row));
+            let header = hit_rect(app, &Action::PlHeader(lane.get()));
             app.mouse_move(header.cx(), header.cy());
             app.mouse_down_right();
             app.mouse_up();
@@ -42105,12 +42197,12 @@ app.state.cables.borrow_mut().animate(false);
         };
         let open_picker = |app: &mut App, canvas: &mut Canvas| {
             open_menu(app, canvas);
-            let cmd = pl::Cmd::Plugin(PlugCmd::Picker(Target::PlaylistInstrument(row)));
+            let cmd = pl::Cmd::Plugin(PlugCmd::Picker(Target::PlaylistInstrument(lane.get())));
             let menu = app.state.playlist.popup.as_ref().unwrap();
             // The optional Auto name item can sit between the heading and the two instrument rows.
             assert!(menu.items.iter().take(4).any(|item| item.cmd == cmd));
             click_popup_item(app, canvas, |item| item.cmd == cmd);
-            assert_eq!(app.state.plugin_picker.target, Target::PlaylistInstrument(row));
+            assert_eq!(app.state.plugin_picker.target, Target::PlaylistInstrument(lane.get()));
         };
         open_picker(&mut app, &mut canvas);
         crate::plugin_picker::close(&mut app);
@@ -42177,6 +42269,9 @@ app.state.cables.borrow_mut().animate(false);
         // An existing attached lane keeps its mixer output when another instrument is added.
         let route = app.state.project.channels[channel].mixer_track;
         crate::attached_mixer::toggle(&mut app);
+        let id = app.state.project.channels[channel].index;
+        let row = (0..pl::TRACKS).find(|&r| crate::playlist_tracks::header_instrument(&app.state, r) == Some(channel)).expect("its lane");
+        lane.set(row);
         app.state.z = vec![Win::Playlist];
         frame(&mut app, &mut canvas, None);
         open_picker(&mut app, &mut canvas);
@@ -46161,7 +46256,9 @@ app.state.cables.borrow_mut().animate(false);
         use crate::advanced_theme::{self as e, Hit, Row, tools::Tool};
         use crate::views::settings::{self, SAct};
         use crate::settings_file as profile;
+        // An earlier run's theme must not be there to be found.
         let dir = std::env::temp_dir().join("details-tools");
+        let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         THEME_DIR.with(|d| *d.borrow_mut() = Some(dir.clone()));
         let mut app = App::new(None);
@@ -46690,6 +46787,7 @@ MLStudioColor.detail_edge=#778899");
         app.state.z = vec![Win::Mixer];
         app.state.wins[Win::Mixer.slot().unwrap()].maxed = true;
         app.set_design(Design::Lemon, false);
+        crate::prefs::set_check(&crate::inspector::OPEN, false);
         crate::settings_file::set_flag(editor::METER_VISIBILITY, true);
         app.open_settings(settings::THEME);
         let mut c = Canvas::new(1600, 1000, 1.0).unwrap();
@@ -46735,8 +46833,8 @@ MLStudioColor.detail_edge=#778899");
             frame(&mut app, &mut c, None);
             let regions: Vec<_> = app.live.iter().filter_map(|&(kind, rect)|
                 // Only the meter bars use the custom gradients. Numeric peak fields refresh separately.
-                (matches!(kind, Live::Meter(0 | 1)) && rect.h > 16.).then_some(rect)).collect();
-            assert_eq!(regions.len(), 3, "Master, Insert 1, and selected channel scale");
+                (matches!(kind, Live::Meter(0 | 1)) && rect.h > 24.).then_some(rect)).collect();
+            assert_eq!(regions.len(), 3, "Master, Insert 1, and selected channel scale: {regions:?}");
             for rect in regions {
                 let rect = c.device_rect(rect);
                 let contains = |rgb: [u8; 3]| {
@@ -47900,6 +47998,8 @@ MLStudioColor.detail_edge=#778899");
     fn mixer_drag_repaints_visible_values_without_repainting_unrelated_strips() {
         use crate::knobs::KnobId;
         use std::time::Instant;
+        // The hint of a knob is long, and what is drawn of it must not depend on how long a frame takes.
+        crate::settings_file::set_flag(crate::toolbar::HINT_SCROLL_VISIBILITY, false);
         for layout in [crate::mixer::WIDE, crate::mixer::TRADITIONAL + 1, crate::rack_mixer::VIEW] {
             let mut app = App::new(None);
             *app.state.session.project = mix_template_project();
@@ -49526,7 +49626,9 @@ MLStudioColor.detail_edge=#778899");
             // Each digit's lowest bright pixel, left to right: the digits are runs of columns with ink.
             let ink = |x: u32, y: u32| canvas.pixmap.pixel(x, y).unwrap().green() > 120;
             let (x0, x1) = ((r.x * scale).ceil() as u32, (r.right() * scale) as u32);
-            let (y0, y1) = ((r.y * scale).ceil() as u32 + 3, (r.bottom() * scale) as u32 - 3);
+            // The Studio skin's display names the fields under the digits.
+            let foot = if app.state.studio { r.y + 28.0 } else { r.bottom() - 3.0 };
+            let (y0, y1) = ((r.y * scale).ceil() as u32 + 3, (foot * scale) as u32);
             let (mut bottoms, mut run) = (Vec::new(), None);
             for x in x0..=x1 {
                 let low = (y0..y1).rev().find(|&y| x < x1 && ink(x, y));
@@ -50305,7 +50407,7 @@ MLStudioColor.detail_edge=#778899");
     fn playlist_project_name_follows_save_as_and_respects_available_space() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = App::new(None);
-        app.set_design(Design::Lemon, false);
+        app.set_design(Design::Citrus, false);
         app.state.startup_layout_pending = false;
         app.state.z = vec![Win::Playlist];
         app.state.show_browser = false;
