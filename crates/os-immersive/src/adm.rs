@@ -54,6 +54,12 @@ mod tests {
         assert!(parse(&xml.as_bytes()[..100], &chna, 48000).is_err());
         assert!(parse(xml.as_bytes(), &[], 48000).is_err());
         assert!(scene.metadata(24001).is_err());
+        let custom = xml
+            .replace("Master", "Programme")
+            .replace("Mix0", "My bed")
+            .replace("><", ">\n  <")
+            .replace("typeLabel=\"0003\" typeDefinition=\"Objects\"", "typeDefinition=\"Objects\" typeLabel=\"0003\"");
+        assert_eq!(parse(custom.as_bytes(), &chna, 48000)?, scene);
         let damaged = xml.replace("RC_Lts", "RC_Rts");
         assert!(parse(damaged.as_bytes(), &chna, 48000).is_err());
         let mut writer = scene.writer(Cursor::new(Vec::new()), 48000)?;
@@ -235,81 +241,12 @@ fn blocks(obj: &Object, code: &str, end: u64) -> io::Result<String> {
     }
     Ok(xml)
 }
-/// Read the subset emitted by Scene::metadata. Verify every ID, duration,
-/// track binding and element by comparing with a canonical reconstruction.
+#[path = "adm_read.rs"]
+mod input;
+
+/// Read one fixed bed and mono objects. Labels and XML ordering are independent of PCM order.
 pub fn parse(xml: &[u8], chna: &[u8], frames: u64) -> io::Result<Scene> {
-    let mut reader = Reader::from_reader(xml);
-    let mut count = 0;
-    let mut objects = Vec::new();
-    let mut position = Position::default();
-    let mut seconds = 0.;
-    let mut dynamic = false;
-    let mut axis = None;
-    loop {
-        match reader.read_event().map_err(|_| invalid())? {
-            Event::Start(e) => match e.name().as_ref() {
-                b"audioChannelFormat" => {
-                    let label = e.try_get_attribute("typeLabel").map_err(|_| invalid())?.ok_or_else(invalid)?;
-                    dynamic = label.value.as_ref() == b"0003";
-                    if dynamic {
-                        if objects.len() >= 118 {
-                            return Err(invalid());
-                        }
-                        objects.push(Object { points: vec![], size: 0., mode: BinauralMode::Off });
-                    } else {
-                        count += 1;
-                    }
-                }
-                b"audioBlockFormat" if dynamic => {
-                    let t = e.try_get_attribute("rtime").map_err(|_| invalid())?.ok_or_else(invalid)?;
-                    let value = std::str::from_utf8(&t.value).map_err(|_| invalid())?;
-                    let mut parts = value.split(':');
-                    let mut number = || parts.next().ok_or_else(invalid)?.parse::<f64>().map_err(|_| invalid());
-                    seconds = number()? * 3600. + number()? * 60. + number()?;
-                }
-                b"position" if dynamic => {
-                    let a = e.try_get_attribute("coordinate").map_err(|_| invalid())?.ok_or_else(invalid)?;
-                    axis = Some(match a.value.as_ref() {
-                        b"X" => 0,
-                        b"Y" => 1,
-                        b"Z" => 2,
-                        _ => return Err(invalid()),
-                    });
-                }
-                b"width" if dynamic => axis = Some(3),
-                _ => {}
-            },
-            Event::Text(t) if axis.is_some() => {
-                let val =
-                    std::str::from_utf8(t.as_ref()).map_err(|_| invalid())?.parse::<f32>().map_err(|_| invalid())?;
-                match axis.take() {
-                    Some(0) => position.x = val,
-                    Some(1) => position.y = val,
-                    Some(2) => position.z = val,
-                    _ => objects.last_mut().ok_or_else(invalid)?.size = val,
-                }
-            }
-            Event::End(e) if e.name().as_ref() == b"audioBlockFormat" && dynamic => {
-                objects.last_mut().ok_or_else(invalid)?.points.push(Point { seconds, position });
-            }
-            Event::End(e) if e.name().as_ref() == b"audioChannelFormat" => dynamic = false,
-            Event::Eof => break,
-            _ => {}
-        }
-    }
-    let bed = match count {
-        2 => Layout::Stereo,
-        6 => Layout::FiveOne,
-        8 => Layout::SevenOne,
-        10 => Layout::SevenOneTwo,
-        _ => return Err(invalid()),
-    };
-    let scene = Scene { bed, objects };
-    let (expected, bindings) = scene.metadata(frames)?;
-    if expected.as_bytes() != xml || bindings != chna {
-        return Err(invalid());
-    }
-    Ok(scene)
+    input::decode(xml, chna, frames)
 }
 
 pub fn open<R: Read + Seek>(source: R) -> io::Result<(Scene, bw64::Reader<R>)> {
