@@ -5,540 +5,7 @@
 
 //! Native windows, input, and application startup.
 
-<<<<<<< HEAD:crates/os-app/src/shell.rs
 use crate::*;
-||||||| 1e1823b5:crates/os-app/src/main.rs
-// Plugin windows exist on Windows, Linux and macOS (`plugin_window`): elsewhere what only they reach (the Misc tab, the
-// window and preset menus, their requests) is built but unused. Those builds still report real dead code.
-#![cfg_attr(not(plugin_windows), allow(dead_code))]
-#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
-
-#[cfg(feature = "rt-audit")]
-#[global_allocator]
-static AUDIO_AUDIT_ALLOCATOR: os_dsp::rt_audit::Allocator = os_dsp::rt_audit::Allocator;
-mod app;
-#[cfg(test)]
-mod audio_test_plugin;
-mod collaboration;
-mod marker_profiles;
-mod instrument_stack;
-mod clip_effects;
-mod ml_patch;
-mod ara;
-mod ai_control;
-mod voice_assistant;
-mod studio_helper;
-mod visualizer;
-mod visualizer_video;
-mod visual_scenes;
-mod notation;
-mod helper_install;
-mod voice_runtime;
-mod voice_plan;
-mod ai_commands;
-mod updates;
-mod donate;
-mod audio_cfg;
-mod auto_close;
-mod autoscroll;
-mod backup;
-mod safe_save;
-mod job_scratch;
-#[cfg(test)] mod audit_fixes;
-#[cfg(test)]
-mod audio_bench;
-#[cfg(test)]
-mod open_bench;
-mod browser;
-#[cfg(any(windows, target_os = "macos"))]
-mod sample_drag;
-mod browser_files;
-mod browser_preview;
-mod plugin_downloads;
-#[cfg(all(windows, target_arch = "x86_64"))]
-mod legacy_vst;
-mod plugin_picker;
-mod plugin_artwork;
-mod plugin_previews;
-mod starter_pack;
-mod feedback;
-mod change_log;
-mod help;
-mod cable;
-mod capture;
-mod input_monitor;
-mod detached;
-mod edited_sample;
-mod one_click;
-mod score_log;
-mod clip_colors;
-mod clock;
-mod cpu;
-mod data_folder;
-mod device;
-mod dialog;
-mod filedlg;
-mod enable_groups;
-mod export;
-mod export_form;
-mod factory_folder;
-mod high_visibility;
-mod history;
-mod plugin_state_undo;
-mod hold;
-mod keep_on_disk;
-mod icons;
-mod init;
-mod knobs;
-mod layout;
-mod workspace_layout;
-mod loading;
-mod missing;
-mod import_report;
-mod drop_preview;
-mod playlist_motion;
-mod zipped;
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(target_os = "macos")]
-mod menu_bar;
-mod messages;
-mod meters;
-mod metronome;
-mod controller;
-mod midi_cfg;
-mod midi_file;
-mod midi_in;
-mod mpe;
-mod midi_out;
-mod midi_play;
-mod mixer;
-mod mix_assistant;
-mod attached_mixer;
-mod playlist_tracks;
-mod playlist_links;
-mod rack_mixer;
-mod strip_layout;
-#[cfg(any(windows,target_os="macos"))] mod strip_geometry;
-#[cfg(windows)] mod strip_editor;
-#[cfg(target_os="macos")] #[path="strip_editor_mac.rs"] mod strip_editor;
-mod mini_eq;
-mod mixer_recording;
-mod recording_pickup;
-mod smart_recording;
-mod automation_feedback;
-mod recording_merge;
-mod comping;
-mod osc3;
-mod citrus;
-mod monitor;
-mod params;
-mod piano;
-mod piano_note_mode;
-mod piano_note_properties;
-mod piano_snap;
-mod piano_split;
-mod piano_tools;
-mod rack;
-mod rack_controls;
-mod rack_drag;
-mod remote;
-mod peak_link;
-mod render;
-mod pattern_render;
-mod track_render;
-mod quick_sidechain;
-mod headphones;
-#[cfg(feature = "master-assistant")]
-mod master_assistant;
-#[cfg(not(feature = "master-assistant"))]
-#[path = "master_assistant_disabled.rs"]
-mod master_assistant;
-mod route_picker;
-mod patterns;
-mod perf;
-mod playlist;
-mod scoring;
-mod loop_fit;
-mod stem_separation;
-mod playlist_controls;
-mod playlist_tools;
-mod clip_picker;
-mod plugin_db;
-mod plugin_manager;
-mod plugin_menu;
-mod plugin_popup;
-mod plugin_rebuild;
-mod plugin_scan;
-#[cfg(plugin_windows)]
-mod plugin_window;
-mod plugins;
-mod ppi;
-mod prefs;
-mod preview_track;
-mod project_files;
-mod project_forms;
-mod project_info;
-mod project_picker;
-mod project_plugins;
-mod presets;
-mod misc;
-mod misc_page;
-mod typing_layout;
-mod sample_route;
-mod clip_normalize;
-mod clip_cleanup;
-mod strip_silence;
-mod note_names;
-mod save_form;
-mod scroll_speed;
-mod search_folders;
-mod settings_file;
-mod workspace_visibility;
-mod vintage;
-mod vintage_cursors;
-mod vintage_rack_art;
-mod vintage_skin;
-mod menu_layout;
-mod input_bindings;
-mod shortcuts;
-mod warp;
-mod vocal_align;
-mod vocal;
-mod audio_edits;
-mod smooth;
-mod elastic_scroll;
-mod snap;
-mod song_pos;
-mod toolbar;
-mod splash;
-mod startup_sound;
-mod stall;
-mod step_edit;
-mod strum;
-mod flam;
-mod flip;
-mod levels;
-use os_model::chords;
-mod harmony;
-mod claw;
-mod limit;
-mod lfo;
-mod quantize;
-mod randomize;
-mod chop;
-mod piano_dlg;
-mod arpeggiate;
-mod tapper;
-mod touch;
-mod record;
-mod record_light;
-mod record_lead;
-mod recent;
-mod theme_adjust;
-mod advanced_theme;
-mod mixer_skin;
-mod theme_identity;
-mod theme_library;
-mod templates;
-mod timesig;
-mod transport;
-mod typein;
-mod views;
-mod wallpaper;
-mod waves;
-mod win_clamp;
-#[cfg(windows)]
-mod file_assoc;
-#[cfg(target_os = "linux")]
-mod linux_launcher;
-=======
-// Plugin windows exist on Windows, Linux and macOS (`plugin_window`): elsewhere what only they reach (the Misc tab, the
-// window and preset menus, their requests) is built but unused. Those builds still report real dead code.
-#![cfg_attr(not(plugin_windows), allow(dead_code))]
-#![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
-
-#[cfg(feature = "rt-audit")]
-#[global_allocator]
-static AUDIO_AUDIT_ALLOCATOR: os_dsp::rt_audit::Allocator = os_dsp::rt_audit::Allocator;
-mod app;
-mod channel_icons;
-mod plugin_modulation;
-#[cfg(test)]
-mod audio_test_plugin;
-mod collaboration;
-mod marker_profiles;
-mod instrument_stack;
-mod clip_effects;
-mod ml_patch;
-mod arcade;
-mod ara;
-mod foreign;
-mod signal_tools;
-mod hard_clip;
-mod phase_alignment;
-mod ai_control;
-mod voice_assistant;
-mod studio_helper;
-mod visualizer;
-mod visualizer_video;
-mod visual_scenes;
-mod notation;
-mod helper_install;
-mod voice_runtime;
-mod voice_plan;
-mod ai_commands;
-mod updates;
-mod usage;
-mod donate;
-mod audio_cfg;
-mod auto_close;
-mod autoscroll;
-mod backup;
-mod safe_save;
-mod job_scratch;
-#[cfg(test)] mod audit_fixes;
-#[cfg(test)]
-mod audio_bench;
-#[cfg(test)]
-mod open_bench;
-mod browser;
-#[cfg(any(windows, target_os = "macos"))]
-mod sample_drag;
-mod browser_files;
-mod browser_preview;
-mod plugin_downloads;
-mod shared_themes;
-#[cfg(all(windows, target_arch = "x86_64"))]
-mod legacy_vst;
-mod plugin_picker;
-mod plugin_artwork;
-mod plugin_previews;
-mod starter_pack;
-mod loop_starter;
-mod feedback;
-mod change_log;
-mod clean_preview;
-mod help;
-mod cable;
-mod capture;
-mod input_monitor;
-mod detached;
-mod edited_sample;
-mod editor_toolbar;
-mod one_click;
-mod stack_recordings;
-mod replace_recording;
-mod score_log;
-mod clip_colors;
-mod clock;
-mod cpu;
-mod data_folder;
-mod device;
-mod dialog;
-mod filedlg;
-mod enable_groups;
-mod export;
-mod export_form;
-mod factory_folder;
-mod high_visibility;
-mod history;
-mod plugin_state_undo;
-mod hold;
-mod keep_on_disk;
-mod icons;
-mod init;
-mod knobs;
-mod layout;
-mod workspace_layout;
-mod loading;
-mod missing;
-mod import_report;
-mod drop_preview;
-mod playlist_motion;
-mod timeline_range;
-mod zipped;
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(target_os = "macos")]
-mod menu_bar;
-mod messages;
-mod meters;
-mod metronome;
-mod controller;
-mod midi_cfg;
-mod midi_file;
-mod midi_in;
-mod mpe;
-mod midi_out;
-mod midi_out_instrument;
-mod hardware_synth;
-mod midi_play;
-mod mixer;
-mod mixer_alt;
-mod mixer_presets;
-mod mix_assistant;
-mod mix_prep;
-mod analog_console;
-mod arranger;
-mod attached_mixer;
-mod playlist_tracks;
-mod playlist_links;
-mod rack_mixer;
-mod strip_layout;
-#[cfg(any(windows,target_os="macos"))] mod strip_geometry;
-#[cfg(windows)] mod strip_editor;
-#[cfg(target_os="macos")] #[path="strip_editor_mac.rs"] mod strip_editor;
-mod mini_eq;
-mod mixer_recording;
-mod recording_pickup;
-mod recording_wave;
-mod smart_recording;
-mod automation_feedback;
-mod recording_merge;
-mod comping;
-mod osc3;
-mod citrus;
-mod monitor;
-mod params;
-mod piano;
-mod piano_note_mode;
-mod piano_pitch;
-mod piano_note_properties;
-mod piano_snap;
-mod piano_split;
-mod piano_tools;
-mod piano_warp;
-mod rack;
-mod rack_controls;
-mod rack_drag;
-mod rack_step_colors;
-mod remote;
-mod peak_link;
-mod render;
-mod pattern_render;
-mod track_render;
-mod quick_sidechain;
-mod headphones;
-#[cfg(feature = "master-assistant")]
-mod master_assistant;
-#[cfg(not(feature = "master-assistant"))]
-#[path = "master_assistant_disabled.rs"]
-mod master_assistant;
-mod route_picker;
-mod patterns;
-mod perf;
-mod playlist;
-mod scoring;
-mod loop_fit;
-mod stem_separation;
-mod midi_extraction;
-mod midi_extraction_setup;
-mod playlist_controls;
-mod playlist_grid;
-mod playlist_tools;
-mod clip_picker;
-mod plugin_db;
-mod plugin_manager;
-mod plugin_menu;
-mod menu_keys;
-mod mixer_drag;
-mod rename;
-mod plugin_midi;
-mod midi_routing;
-mod plugin_popup;
-mod plugin_rebuild;
-mod plugin_scan;
-#[cfg(plugin_windows)]
-mod plugin_window;
-mod stock_editor_bridge;
-mod synthwave;
-mod plugins;
-mod ppi;
-mod prefs;
-mod preview_track;
-mod project_files;
-mod project_forms;
-mod project_info;
-mod project_merge;
-mod project_picker;
-mod project_plugins;
-mod presets;
-mod misc;
-mod misc_page;
-mod typing_layout;
-mod sample_route;
-mod clip_normalize;
-mod clip_cleanup;
-mod strip_silence;
-mod note_names;
-mod save_form;
-mod scroll_speed;
-mod search_folders;
-mod settings_file;
-mod settings_reset;
-mod workspace_visibility;
-mod vintage;
-mod vintage_cursors;
-mod vintage_rack_art;
-mod vintage_skin;
-mod menu_layout;
-mod input_bindings;
-mod shortcuts;
-mod warp;
-mod vocal_align;
-mod vocal;
-mod audio_edits;
-mod smooth;
-mod elastic_scroll;
-mod snap;
-mod detailed_grid;
-mod song_pos;
-mod toolbar;
-mod splash;
-mod startup_sound;
-mod stall;
-mod step_edit;
-mod strum;
-mod flam;
-mod flip;
-mod levels;
-use os_model::chords;
-mod harmony;
-mod claw;
-mod limit;
-mod lfo;
-mod quantize;
-mod randomize;
-mod chop;
-mod piano_dlg;
-mod arpeggiate;
-mod tapper;
-mod touch;
-mod record;
-mod record_light;
-mod record_lead;
-mod recent;
-mod theme_adjust;
-mod advanced_theme;
-#[cfg(any(target_os = "linux", test))]
-mod desktop_appearance;
-mod mixer_skin;
-mod theme_identity;
-mod theme_library;
-mod templates;
-mod timesig;
-mod transport;
-mod typein;
-mod views;
-mod wallpaper;
-mod waves;
-mod win_clamp;
-#[cfg(windows)]
-mod file_assoc;
-#[cfg(target_os = "linux")]
-mod linux_launcher;
->>>>>>> ml-new:crates/os-app/src/main.rs
 
 use std::num::NonZeroU32;
 use std::rc::Rc;
@@ -554,67 +21,27 @@ use winit::window::{CursorGrabMode, CursorIcon, ResizeDirection, Window, WindowI
 use app::App;
 use os_ui::Canvas;
 
-<<<<<<< HEAD:crates/os-app/src/shell.rs
 pub(crate) struct Shell {
     pub(crate) app: App,
     pub(crate) detached: detached::Windows,
     pub(crate) main_mouse: (f32,f32),
     pub(crate) display_layout: Vec<[i32;4]>,
+    pub(crate) display_checked: Option<Instant>,
     pub(crate) window: Option<Rc<Window>>,
     pub(crate) surface: Option<softbuffer::Surface<Rc<Window>, Rc<Window>>>,
     pub(crate) canvas: Option<Canvas>,
     pub(crate) mods: ModifiersState,
     pub(crate) last_click: Instant,
-||||||| 1e1823b5:crates/os-app/src/main.rs
-struct Shell {
-    app: App,
-    detached: detached::Windows,
-    main_mouse: (f32,f32),
-    display_layout: Vec<[i32;4]>,
-    window: Option<Rc<Window>>,
-    surface: Option<softbuffer::Surface<Rc<Window>, Rc<Window>>>,
-    canvas: Option<Canvas>,
-    mods: ModifiersState,
-    last_click: Instant,
-=======
-struct Shell {
-    app: App,
-    detached: detached::Windows,
-    main_mouse: (f32,f32),
-    display_layout: Vec<[i32;4]>,
-    display_checked: Option<Instant>,
-    window: Option<Rc<Window>>,
-    surface: Option<softbuffer::Surface<Rc<Window>, Rc<Window>>>,
-    canvas: Option<Canvas>,
-    mods: ModifiersState,
-    last_click: Instant,
->>>>>>> ml-new:crates/os-app/src/main.rs
     /// While a scroll-bar right-drag runs: the physical cursor position it is held at, and the
     /// virtual (logical) mouse position fed to the app.
     pub(crate) lock: Option<((f64, f64), (f32, f32))>,
     /// The held cursor is locked by the window system (Wayland's pointer lock): it stays put by itself and cannot be
     /// warped. Otherwise (Windows, X11) it is warped back to the anchor after each move.
-<<<<<<< HEAD:crates/os-app/src/shell.rs
     pub(crate) pointer_locked: bool,
     /// The held cursor's window: a detached window's (`detached_win`), or the main window's (`None`).
     pub(crate) lock_on: Option<app::Win>,
-    pub(crate) cursor: app::Cursor,
-    pub(crate) cursor_scale: u16,
-    pub(crate) cursor_pack: u8,
-    pub(crate) cursor_color: Option<os_theme::Color>,
+    pub(crate) cursor: Option<CursorStyle>,
     pub(crate) tool_cursors: CursorCache,
-||||||| 1e1823b5:crates/os-app/src/main.rs
-    pointer_locked: bool,
-    cursor: app::Cursor,
-    cursor_scale: u16,
-    cursor_pack: u8,
-    cursor_color: Option<os_theme::Color>,
-    tool_cursors: CursorCache,
-=======
-    pointer_locked: bool,
-    cursor: Option<CursorStyle>,
-    tool_cursors: CursorCache,
->>>>>>> ml-new:crates/os-app/src/main.rs
     /// Main-window border in device pixels (left, top, right, bottom); zero when maximized.
     pub(crate) inset: (u32, u32, u32, u32),
     /// The border edge under the mouse (drags resize the OS window).
@@ -837,7 +264,7 @@ fn layout_shortcuts_preserve_latin_layouts_and_text() {
 }
 
 /// Route native keystrokes the same way in the main window and detached workspaces.
-fn keyboard_input(app: &mut app::App, event: winit::event::KeyEvent, mods: ModifiersState, synthetic: bool) {
+pub(crate) fn keyboard_input(app: &mut app::App, event: winit::event::KeyEvent, mods: ModifiersState, synthetic: bool) {
     use winit::keyboard::{KeyCode, PhysicalKey};
     let pressed = event.state == ElementState::Pressed;
     let (command, alt) = (ctrl(mods), mods.alt_key());
@@ -857,7 +284,7 @@ fn keyboard_input(app: &mut app::App, event: winit::event::KeyEvent, mods: Modif
     native_key_press(app, &key, code, mods, event.repeat, synthetic);
 }
 
-fn native_key_press(app: &mut app::App, key: &winit::keyboard::Key, code: Option<winit::keyboard::KeyCode>, mods: ModifiersState, repeat: bool, synthetic: bool) {
+pub(crate) fn native_key_press(app: &mut app::App, key: &winit::keyboard::Key, code: Option<winit::keyboard::KeyCode>, mods: ModifiersState, repeat: bool, synthetic: bool) {
     // On Windows and X11, gaining focus replays keys that are already held.
     // Focus reconciliation must not toggle playback or dismiss the active workspace.
     use winit::keyboard::KeyCode;
@@ -865,8 +292,10 @@ fn native_key_press(app: &mut app::App, key: &winit::keyboard::Key, code: Option
         return;
     }
     app.repeat = repeat;
+    app.code = code;
     key_pressed(app, key, code, ctrl(mods), mods.alt_key());
     app.repeat = false;
+    app.code = None;
 }
 
 #[test]
@@ -904,7 +333,7 @@ fn returning_focus_with_space_held_does_not_restart_the_transport() {
     assert!(app.transport.playing(), "the next physical Space still starts playback");
 }
 
-fn key_pressed(app: &mut app::App, key: &winit::keyboard::Key, code: Option<winit::keyboard::KeyCode>, command: bool, alt: bool) {
+pub(crate) fn key_pressed(app: &mut app::App, key: &winit::keyboard::Key, code: Option<winit::keyboard::KeyCode>, command: bool, alt: bool) {
     if app.routing.is_some(){app.key(key,command,alt);return;}
     if !arranger::clip_edit::owns_tool_key(app, key, command, alt)
         && app.rack_pattern_step(key, command, alt).is_none()
@@ -1155,14 +584,18 @@ impl Shell {
         let scale = ui_scale(&window);
         let v = (virt.0 + (delta.0 / scale) as f32, virt.1 + (delta.1 / scale) as f32);
         self.lock = Some((anchor, v));
-        self.app.on(self.lock_on, |a| a.mouse_move(v.0, v.1));
+        // Horizontal motion has no effect on a vertical knob. Avoid a parameter write, history and automation work for
+        // those samples.
+        if v.1 != virt.1 || !matches!(self.app.drag, Some(app::Drag::Knob { .. })) {
+            self.app.on(self.lock_on, |a| a.mouse_move(v.0, v.1));
+            self.pending = true;
+        }
         if !self.pointer_locked {
             let _ = window.set_cursor_position(winit::dpi::PhysicalPosition::new(anchor.0, anchor.1));
         }
         if self.lock_on.is_some_and(|w| self.app.detached_dirty(w)) {
             window.request_redraw();
         }
-        self.pending = true;
     }
 
     /// A touch screen's finger or pen plays the left mouse button: the first one down moves the pointer there and
@@ -1226,27 +659,20 @@ impl Shell {
     }
 
     /// Ends a held drag: the cursor shows again where the drag started, as if it never moved.
-<<<<<<< HEAD:crates/os-app/src/shell.rs
-    pub(crate) fn unlock_cursor(&mut self) {
+    /// Returns that place in the main window (none when a detached window held it).
+    pub(crate) fn unlock_cursor(&mut self) -> Option<(f32, f32)> {
         let Some(window) = self.lock_window() else {
             self.lock = None;
-            return;
+            return None;
         };
-        let Some((anchor, _)) = self.lock.take() else { return };
-||||||| 1e1823b5:crates/os-app/src/main.rs
-    fn unlock_cursor(&mut self, window: &Window) {
-        let Some((anchor, _)) = self.lock.take() else { return };
-=======
-    fn unlock_cursor(&mut self, window: &Window) -> Option<(f32, f32)> {
         let (anchor, _) = self.lock.take()?;
->>>>>>> ml-new:crates/os-app/src/main.rs
         // Under a pointer lock this is where the cursor reappears once unlocked.
         let _ = window.set_cursor_position(winit::dpi::PhysicalPosition::new(anchor.0, anchor.1));
         if std::mem::take(&mut self.pointer_locked) {
             let _ = window.set_cursor_grab(CursorGrabMode::None);
         }
         window.set_cursor_visible(true);
-        Some(self.to_app(window, anchor.0, anchor.1))
+        self.lock_on.is_none().then(|| self.to_app(&window, anchor.0, anchor.1))
     }
 
     /// Show the cursor the app wants (resize arrows over edges and note ends).
@@ -1762,47 +1188,20 @@ impl ApplicationHandler<ShellEvent> for Shell {
     /// Raw mouse motion drives a locked scroll-bar drag; the hidden cursor is held at the anchor. Held in a detached
     /// window, the motion goes to that window's surface.
     fn device_event(&mut self, _el: &ActiveEventLoop, _id: DeviceId, event: DeviceEvent) {
-<<<<<<< HEAD:crates/os-app/src/shell.rs
+        let DeviceEvent::MouseMotion { delta } = event else { return };
         // While a finger holds the drag its own moves drive it (`touch_event`); a system that also reports them as raw
         // motion would move it twice.
-        if let (DeviceEvent::MouseMotion { delta }, None) = (event, self.touch) {
-            self.held_motion(delta);
-||||||| 1e1823b5:crates/os-app/src/main.rs
-        let (DeviceEvent::MouseMotion { delta }, Some((anchor, virt)), Some(window)) = (event, self.lock, self.window.clone()) else { return };
-        let scale = ui_scale(&window);
-        let v = (virt.0 + (delta.0 / scale) as f32, virt.1 + (delta.1 / scale) as f32);
-        self.lock = Some((anchor, v));
-        self.app.mouse_move(v.0, v.1);
-        if !self.pointer_locked {
-            let _ = window.set_cursor_position(winit::dpi::PhysicalPosition::new(anchor.0, anchor.1));
-=======
-        let DeviceEvent::MouseMotion { delta } = event else { return };
-        if self.detached.relative_motion(&self.app, delta) {
-            #[cfg(windows)]
-            self.service_live_frame(_el, false);
+        if self.touch.is_some() {
             return;
         }
-        let (Some((anchor, virt)), Some(window)) = (self.lock, self.window.clone()) else { return };
-        let scale = ui_scale(&window);
-        let v = (virt.0 + (delta.0 / scale) as f32, virt.1 + (delta.1 / scale) as f32);
-        self.lock = Some((anchor, v));
-        // Horizontal motion has no effect on a vertical knob. Avoid a
-        // parameter write, history and automation work for those samples.
-        if v.1 != virt.1 || !matches!(self.app.drag, Some(app::Drag::Knob { .. })) {
-            self.app.mouse_move(v.0, v.1);
-            self.pending = true;
+        if !self.detached.relative_motion(&self.app, delta) {
+            if self.lock.is_none() {
+                return;
+            }
+            self.held_motion(delta);
         }
-        if !self.pointer_locked {
-            let _ = window.set_cursor_position(winit::dpi::PhysicalPosition::new(anchor.0, anchor.1));
->>>>>>> ml-new:crates/os-app/src/main.rs
-        }
-<<<<<<< HEAD:crates/os-app/src/shell.rs
-||||||| 1e1823b5:crates/os-app/src/main.rs
-        self.pending = true;
-=======
         #[cfg(windows)]
         self.service_live_frame(_el, false);
->>>>>>> ml-new:crates/os-app/src/main.rs
     }
 
     fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
@@ -1825,7 +1224,7 @@ impl ApplicationHandler<ShellEvent> for Shell {
             if self.app.frame_paced_drag().is_some() {
                 self.app.apply_pointer_motion(motion);
                 let drawing_main = matches!(event, WindowEvent::RedrawRequested)
-                    && self.window.as_ref().is_some_and(|window| window.id() == _id);
+                    && self.window.as_ref().is_some_and(|window| window.id() == id);
                 if !drawing_main {
                     self.pending |= self.app.has_damage();
                 }
@@ -1834,8 +1233,8 @@ impl ApplicationHandler<ShellEvent> for Shell {
         #[cfg(any(windows, target_os = "macos"))]
         if let WindowEvent::CursorMoved { position, .. } = &event
             && matches!(self.app.drag, Some(app::Drag::PatternMidi { .. }))
-            && let Some(window) = self.detached.pane_window(_id).or_else(|| self.window.as_deref().filter(|w| w.id() == _id)) {
-            let at = if self.detached.owns(_id) { self.app.mouse } else { self.to_app(window, position.x, position.y) };
+            && let Some(window) = self.detached.pane_window(id).or_else(|| self.window.as_deref().filter(|w| w.id() == id)) {
+            let at = if self.detached.owns(id) { self.app.mouse } else { self.to_app(window, position.x, position.y) };
             if sample_drag::pattern_handoff(&mut self.app,window,at) { self.pending = true; return; }
         }
         #[cfg(any(windows, target_os = "macos"))]
@@ -1894,8 +1293,17 @@ impl ApplicationHandler<ShellEvent> for Shell {
             self.pending = true;
             return;
         }
-<<<<<<< HEAD:crates/os-app/src/shell.rs
-        if self.detached.owns(id) {if self.app.state.native_view.is_none(){self.main_mouse=self.app.mouse;}self.detached.event(&mut self.app,el,id,event,&mut self.tool_cursors);self.prepare_main();self.pending|=self.app.has_damage();return;}
+        if self.detached.owns(id) {
+            #[cfg(windows)]
+            let moved = matches!(event, WindowEvent::CursorMoved { .. });
+            if self.app.state.native_view.is_none() { self.main_mouse = self.app.mouse; }
+            self.detached.event(&mut self.app, el, id, event, &mut self.tool_cursors);
+            self.prepare_main();
+            self.pending |= self.app.has_damage();
+            #[cfg(windows)]
+            if moved { self.service_live_frame(el, false); }
+            return;
+        }
         // A detached window's native window: its own handling, but for its keys, which go where the main window's do.
         let det = self.detached_of(id);
         self.key_on = det.map(|i| self.det_wins[i].win);
@@ -1904,21 +1312,6 @@ impl ApplicationHandler<ShellEvent> for Shell {
                 return self.detached_event(i, event);
             }
         }
-||||||| 1e1823b5:crates/os-app/src/main.rs
-        if self.detached.owns(_id) {if self.app.state.native_view.is_none(){self.main_mouse=self.app.mouse;}self.detached.event(&mut self.app,el,_id,event,&mut self.tool_cursors);self.prepare_main();self.pending|=self.app.has_damage();return;}
-=======
-        if self.detached.owns(_id) {
-            #[cfg(windows)]
-            let moved = matches!(event, WindowEvent::CursorMoved { .. });
-            if self.app.state.native_view.is_none() { self.main_mouse = self.app.mouse; }
-            self.detached.event(&mut self.app, el, _id, event, &mut self.tool_cursors);
-            self.prepare_main();
-            self.pending |= self.app.has_damage();
-            #[cfg(windows)]
-            if moved { self.service_live_frame(el, false); }
-            return;
-        }
->>>>>>> ml-new:crates/os-app/src/main.rs
         self.prepare_main();
         if matches!(event,WindowEvent::MouseInput{state:ElementState::Pressed,..}|WindowEvent::KeyboardInput{..}|WindowEvent::Focused(true)) {
             if self.app.state.native_input.take().is_some() {let popup=self.app.state.playlist.popup.is_some()||self.app.state.menu_open.is_some();self.app.state.playlist.popup=None;self.app.state.menu_open=None;if popup {self.app.invalidate();}}
@@ -2136,16 +1529,10 @@ impl ApplicationHandler<ShellEvent> for Shell {
                     self.grab = None;
                     self.unmax = None;
                     if crate::input_bindings::accepts_release(&self.app,0) {
-<<<<<<< HEAD:crates/os-app/src/shell.rs
-                        self.unlock_cursor();
+                        let anchor = self.unlock_cursor();
                         self.app.mouse_up_from(None);
-||||||| 1e1823b5:crates/os-app/src/main.rs
-                        self.unlock_cursor(&window);
-                        self.app.mouse_up();
-=======
-                        let anchor = self.unlock_cursor(&window);
-                        self.app.mouse_up_at(anchor);
->>>>>>> ml-new:crates/os-app/src/main.rs
+                        // The drag ends first, then hit testing follows the visible cursor.
+                        if let Some((x, y)) = anchor { self.app.mouse_move(x, y); }
                     }
                     if self.app.resize_cursor && self.app.drag.is_none() {
                         self.app.resize_cursor = false;
@@ -2170,16 +1557,9 @@ impl ApplicationHandler<ShellEvent> for Shell {
             WindowEvent::MouseInput { state: ElementState::Released, button: button @ (MouseButton::Right | MouseButton::Middle), .. } => {
                 self.app.right_down &= button != MouseButton::Right;
                 if crate::input_bindings::accepts_release(&self.app,if button==MouseButton::Right {1}else{2}) {
-<<<<<<< HEAD:crates/os-app/src/shell.rs
-                    self.unlock_cursor();
+                    let anchor = self.unlock_cursor();
                     self.app.mouse_up_from(None);
-||||||| 1e1823b5:crates/os-app/src/main.rs
-                    self.unlock_cursor(&window);
-                    self.app.mouse_up();
-=======
-                    let anchor = self.unlock_cursor(&window);
-                    self.app.mouse_up_at(anchor);
->>>>>>> ml-new:crates/os-app/src/main.rs
+                    if let Some((x, y)) = anchor { self.app.mouse_move(x, y); }
                 }
                 self.pending = true;
             }
@@ -2197,134 +1577,13 @@ impl ApplicationHandler<ShellEvent> for Shell {
                 }
                 self.pending |= self.app.has_damage();
             }
-<<<<<<< HEAD:crates/os-app/src/shell.rs
-            WindowEvent::KeyboardInput { event, .. } => {
-                let pressed = event.state == ElementState::Pressed;
-                // Right Shift on its own: the playlist's quick slice (spec: ui/playlist.md §3).
-                if event.physical_key == winit::keyboard::PhysicalKey::Code(winit::keyboard::KeyCode::ShiftRight) {
-                    self.app.rshift = pressed;
-                }
-                // The typing keyboard plays notes by physical key (spec: ui/typing-keyboard.md).
-                if let winit::keyboard::PhysicalKey::Code(code) = event.physical_key {
-                    if self.app.typing_key(code, pressed, ctrl(self.mods), self.mods.alt_key()) {
-                        if self.app.has_damage() {
-                            window.request_redraw();
-                        }
-                        return;
-                    }
-                }
-                // Repeats go on too: a dialog, an Info box or a browser folder cell takes them (typing, moving through a
-                // list), and `App::key` keeps those of the piano roll's moving and copying keys (spec: ui/piano-keys.md
-                // §4 rule 1).
-                if pressed {
-                    // macOS: Option and Command change the character a key types (Option+S is "ß"); shortcuts go by the
-                    // key itself.
-                    #[cfg(target_os = "macos")]
-                    let event = {
-                        use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
-                        let mut event = event;
-                        if self.mods.alt_key() || self.mods.super_key() {
-                            event.logical_key = match event.key_without_modifiers() {
-                                winit::keyboard::Key::Character(c) if self.mods.shift_key() => winit::keyboard::Key::Character(c.to_uppercase().into()),
-                                k => k,
-                            };
-                        }
-                        event
-                    };
-                    // Windows: Ctrl+Alt is AltGr there, so a key that types nothing with it (Ctrl+Alt+Z, the redo) comes
-                    // with no character; shortcuts go by the key itself. A character AltGr does type is kept. Text sent
-                    // as characters rather than keys (an on-screen keyboard, a remote desktop, the emoji panel) comes as
-                    // an unidentified key carrying its text: it types that text.
-                    #[cfg(windows)]
-                    let event = {
-                        use winit::keyboard::Key;
-                        use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
-                        let mut event = event;
-                        if matches!(event.logical_key, Key::Unidentified(_)) {
-                            event.logical_key = match (event.key_without_modifiers(), &event.text) {
-                                (Key::Character(c), _) if self.mods.shift_key() => Key::Character(c.to_uppercase().into()),
-                                (Key::Character(c), _) => Key::Character(c),
-                                (_, Some(t)) if !t.chars().any(char::is_control) => Key::Character(t.clone()),
-                                (k, _) => k,
-                            };
-                        }
-                        event
-                    };
-                    self.app.repeat = event.repeat;
-                    self.app.code = match event.physical_key {
-                        winit::keyboard::PhysicalKey::Code(code) => Some(code),
-                        _ => None,
-                    };
-                    // The key acts in the window that has the keyboard (the one it came to), and a popup or box it
-                    // opens shows there.
-                    let (key, c, alt) = (&event.logical_key, ctrl(self.mods), self.mods.alt_key());
-                    self.app.key_on(self.key_on, key, c, alt);
-                    self.sync_cursor(&window,el);
-                    self.app.repeat = false;
-                    self.app.code = None;
-||||||| 1e1823b5:crates/os-app/src/main.rs
-            WindowEvent::KeyboardInput { event, .. } => {
-                let pressed = event.state == ElementState::Pressed;
-                // Right Shift on its own: the playlist's quick slice (spec: ui/playlist.md §3).
-                if event.physical_key == winit::keyboard::PhysicalKey::Code(winit::keyboard::KeyCode::ShiftRight) {
-                    self.app.rshift = pressed;
-                }
-                // The typing keyboard plays notes by physical key (spec: ui/typing-keyboard.md).
-                if let winit::keyboard::PhysicalKey::Code(code) = event.physical_key {
-                    if self.app.typing_key(code, pressed, ctrl(self.mods), self.mods.alt_key()) {
-                        if self.app.has_damage() {
-                            window.request_redraw();
-                        }
-                        return;
-                    }
-                }
-                // Repeats go on too: a dialog, an Info box or a browser folder cell takes them (typing, moving through a
-                // list), and `App::key` keeps those of the piano roll's moving and copying keys (spec: ui/piano-keys.md
-                // §4 rule 1).
-                if pressed {
-                    // macOS: Option and Command change the character a key types (Option+S is "ß"); shortcuts go by the
-                    // key itself.
-                    #[cfg(target_os = "macos")]
-                    let event = {
-                        use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
-                        let mut event = event;
-                        if self.mods.alt_key() || self.mods.super_key() {
-                            event.logical_key = match event.key_without_modifiers() {
-                                winit::keyboard::Key::Character(c) if self.mods.shift_key() => winit::keyboard::Key::Character(c.to_uppercase().into()),
-                                k => k,
-                            };
-                        }
-                        event
-                    };
-                    // Windows: Ctrl+Alt is AltGr there, so a key that types nothing with it (Ctrl+Alt+Z, the redo) comes
-                    // with no character; shortcuts go by the key itself. A character AltGr does type is kept. Text sent
-                    // as characters rather than keys (an on-screen keyboard, a remote desktop, the emoji panel) comes as
-                    // an unidentified key carrying its text: it types that text.
-                    #[cfg(windows)]
-                    let event = {
-                        use winit::keyboard::Key;
-                        use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
-                        let mut event = event;
-                        if matches!(event.logical_key, Key::Unidentified(_)) {
-                            event.logical_key = match (event.key_without_modifiers(), &event.text) {
-                                (Key::Character(c), _) if self.mods.shift_key() => Key::Character(c.to_uppercase().into()),
-                                (Key::Character(c), _) => Key::Character(c),
-                                (_, Some(t)) if !t.chars().any(char::is_control) => Key::Character(t.clone()),
-                                (k, _) => k,
-                            };
-                        }
-                        event
-                    };
-                    self.app.repeat = event.repeat;
-                    self.app.key(&event.logical_key, ctrl(self.mods), self.mods.alt_key());
-                    self.sync_cursor(&window,el);
-                    self.app.repeat = false;
-=======
             WindowEvent::KeyboardInput { event, is_synthetic, .. } => {
-                keyboard_input(&mut self.app, event, self.mods, is_synthetic);
+                // The key acts in the window that has the keyboard (the one it came to), and a popup or box it opens
+                // shows there.
+                let (on, mods) = (self.key_on, self.mods);
+                self.app.keys_on(on, |app| keyboard_input(app, event, mods, is_synthetic));
+                self.sync_cursor(&window, el);
                 if self.app.has_damage() {
-                    self.sync_cursor(&window, el);
->>>>>>> ml-new:crates/os-app/src/main.rs
                     window.request_redraw();
                 }
             }
@@ -2564,13 +1823,7 @@ impl ApplicationHandler<ShellEvent> for Shell {
 /// The application id on Linux: Wayland's app id and X11's WM_CLASS, matching `assets/ml-studio.desktop` (a nightly's
 /// AppImage: `lemonstudio-nightly.desktop`, `tools/package/appimage.sh`).
 #[cfg(all(unix, not(target_os = "macos")))]
-<<<<<<< HEAD:crates/os-app/src/shell.rs
 const APP_ID: &str = if version::NIGHTLY { "lemonstudio-nightly" } else { "lemonstudio" };
-||||||| 1e1823b5:crates/os-app/src/main.rs
-const APP_ID: &str = "lemonstudio";
-=======
-const APP_ID: &str = "ml-studio";
->>>>>>> ml-new:crates/os-app/src/main.rs
 
 /// The app icon as RGBA bytes, width and height: `assets/ml-studio.png` (a nightly's: `lemonstudio-nightly.png`), 256 px
 /// (X11 windows show it; Wayland takes the desktop entry's).
@@ -3157,13 +2410,8 @@ fn post_event(event: ShellEvent) {
     }
 }
 
-<<<<<<< HEAD:crates/os-app/src/shell.rs
-pub(crate) type CursorCache = Vec<((app::Cursor, u16, u8), winit::window::CustomCursor)>;
-||||||| 1e1823b5:crates/os-app/src/main.rs
-type CursorCache = Vec<((app::Cursor, u16, u8), winit::window::CustomCursor)>;
-=======
 #[derive(Clone, Copy, PartialEq, Eq)]
-struct CursorStyle {
+pub(crate) struct CursorStyle {
     clean: bool,
     ml_smooth: bool,
     fl_aero: bool,
@@ -3175,18 +2423,8 @@ struct CursorStyle {
     glow: crate::prefs::NeonLight,
     color: Option<os_theme::Color>,
 }
->>>>>>> ml-new:crates/os-app/src/main.rs
 
-<<<<<<< HEAD:crates/os-app/src/shell.rs
-pub(crate) fn apply_window_cursor(window: &Window, el: &ActiveEventLoop, c: app::Cursor, scale: u16, pack: u8, cache: &mut CursorCache) {
-    let key = (c, scale, pack);
-    if let Some((_, cursor)) = cache.iter().find(|(k, _)| *k == key) {
-||||||| 1e1823b5:crates/os-app/src/main.rs
-fn apply_window_cursor(window: &Window, el: &ActiveEventLoop, c: app::Cursor, scale: u16, pack: u8, cache: &mut CursorCache) {
-    let key = (c, scale, pack);
-    if let Some((_, cursor)) = cache.iter().find(|(k, _)| *k == key) {
-=======
-type CursorCache = Vec<(CursorStyle, winit::window::CustomCursor)>;
+pub(crate) type CursorCache = Vec<(CursorStyle, winit::window::CustomCursor)>;
 
 fn cursor_size(appearance: os_theme::appearance::Appearance, pack: u8, interface: f64, display: f64) -> (u16, bool) {
     let explicit = prefs::choice(&prefs::CURSORS_SCALING).strip_suffix('%').and_then(|v| v.parse::<f64>().ok());
@@ -3197,6 +2435,7 @@ fn cursor_size(appearance: os_theme::appearance::Appearance, pack: u8, interface
     (percent.round().clamp(50.0, 400.0) as u16, explicit.is_some() || appearance.cursor_size.is_some())
 }
 
+#[cfg(test)]
 #[test]
 fn cursor_size_uses_the_legacy_display_scale_or_user_override() {
     let appearance = os_theme::appearance::Appearance::default();
@@ -3210,7 +2449,7 @@ fn cursor_size_uses_the_legacy_display_scale_or_user_override() {
     assert!(playlist_tools::window_cursor_source(app::Cursor::Default, 0.75, 0, true).is_some());
 }
 
-fn cursor_style(app: &app::App, window: &Window, cursor: app::Cursor) -> CursorStyle {
+pub(crate) fn cursor_style(app: &app::App, window: &Window, cursor: app::Cursor) -> CursorStyle {
     let appearance = app.state.featured_palette().unwrap_or(&app.theme.colors).appearance;
     let pack = playlist_tools::resolved_cursor_pack(appearance, cursor);
     let (scale, force_size) = cursor_size(appearance, pack, ui_scale(window), window.scale_factor());
@@ -3225,10 +2464,9 @@ fn cursor_style(app: &app::App, window: &Window, cursor: app::Cursor) -> CursorS
     }
 }
 
-fn apply_window_cursor(window: &Window, el: &ActiveEventLoop, style: CursorStyle, cache: &mut CursorCache) {
+pub(crate) fn apply_window_cursor(window: &Window, el: &ActiveEventLoop, style: CursorStyle, cache: &mut CursorCache) {
     let CursorStyle { cursor: c, scale, pack, force_size, .. } = style;
     if let Some((_, cursor)) = cache.iter().find(|(key, _)| *key == style) {
->>>>>>> ml-new:crates/os-app/src/main.rs
         window.set_cursor(cursor.clone());
         return;
     }
@@ -3267,7 +2505,6 @@ fn apply_window_cursor(window: &Window, el: &ActiveEventLoop, style: CursorStyle
             });
 }
 
-<<<<<<< HEAD:crates/os-app/src/shell.rs
 /// Windows: a GUI program gets a console only through handles its parent passes it (`cargo run`, a pipe, the plugin
 /// scanner's parent). Without them, the terminal it was started from (if any) takes its output, so `--render` and the
 /// errors printed before the window opens still show there.
@@ -3303,15 +2540,6 @@ pub fn run() {
     #[cfg(windows)]
     attach_console();
     let mut args: Vec<String> = std::env::args().skip(1).collect();
-||||||| 1e1823b5:crates/os-app/src/main.rs
-fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-=======
-#[cfg(all(windows, target_pointer_width="64"))]
-mod isolated_vst;
-
-fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
     #[cfg(all(windows, target_pointer_width="64"))]
     if args.first().is_some_and(|s| s == "--vst3-insert-worker") {
         std::process::exit(isolated_vst::child::run(&args[1..]));
@@ -3319,7 +2547,6 @@ fn main() {
     if args.first().map(String::as_str) == Some("--read-pro-tools") {
         std::process::exit(args.get(1).map_or(1, |path| foreign::pt_child(path)));
     }
->>>>>>> ml-new:crates/os-app/src/main.rs
     if args.first().map(String::as_str)==Some("--build-flavour") {
         #[cfg(feature="master-assistant")]
         println!("{}", master_assistant::build_flavour());
@@ -3615,7 +2842,6 @@ fn main() {
     updates::start(failure);
     #[cfg(unix)]
     stop_signal::install();
-    usage::preference_changed();
     event_loop.run_app(&mut shell).expect("run");
     // After a contained plugin crash the process ends here, before plugin files are unloaded (a stopped plugin's code
     // must not run again).

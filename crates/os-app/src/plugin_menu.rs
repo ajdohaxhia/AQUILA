@@ -613,23 +613,7 @@ fn add_generator_with_route(app: &mut App, index: usize, after: Option<usize>, r
     let d = app.plugins.available.get(index)?.desc.clone();
     let mut s = &mut app.state;
     let sampler = d.name == crate::plugins::LEMON_SAMPLER && crate::project_plugins::is_builtin(&d);
-<<<<<<< HEAD
-||||||| 1e1823b5
-    // One step, at the bottom (`history::add_channel`) or inserted higher up (`history::insert_channel`).
-    let plugin = (!sampler).then_some(index);
-    match after.filter(|&r| r + 1 < s.project.channels.len()) {
-        Some(r) => crate::history::insert_channel(s, r + 1, plugin, route),
-        None => crate::history::add_channel(s, plugin, route),
-    }
-=======
-    // One step, at the bottom (`history::add_channel`) or inserted higher up (`history::insert_channel`).
-    let plugin = (!sampler).then_some(index);
     let name = if sampler { d.name.clone() } else { crate::playlist::unique_channel_name(s, &d.name) };
-    match after.filter(|&r| r + 1 < s.project.channels.len()) {
-        Some(r) => crate::history::insert_channel(s, r + 1, plugin, route),
-        None => crate::history::add_channel(s, plugin, route),
-    }
->>>>>>> ml-new
     let mut ch = if sampler { crate::app::add_channel(&mut s.project) } else { crate::app::add_plugin_channel(&mut s.project, &d.name) };
     if !sampler {
         s.project.channels[ch].name = Some(name.clone());

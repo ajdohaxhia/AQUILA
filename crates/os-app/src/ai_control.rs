@@ -190,18 +190,12 @@ fn serve(listener: TcpListener, key: String) -> Result<Runtime, String> {
                     let (tx, key, off, count) =
                         (tx.clone(), key.clone(), off.clone(), count.clone());
                     std::thread::spawn(move || {
-<<<<<<< HEAD
-                        let _ = handle(&mut stream, &key, &tx, &off);
-                        linger(&mut stream);
-||||||| 1e1823b5
-                        let _ = handle(&mut stream, &key, &tx, &off);
-=======
                         // Winsock inherits the listener's nonblocking mode. The worker
                         // uses blocking reads with timeouts so fragmented requests can finish.
                         if stream.set_nonblocking(false).is_ok() {
                             let _ = handle(&mut stream, &key, &tx, &off);
+                            linger(&mut stream);
                         }
->>>>>>> ml-new
                         count.fetch_sub(1, Ordering::Release);
                     });
                 }
@@ -1068,13 +1062,7 @@ mod tests {
                 .as_array()
                 .unwrap()
                 .len(),
-<<<<<<< HEAD
-            17
-||||||| 1e1823b5
-            16
-=======
             crate::ai_commands::tools().len()
->>>>>>> ml-new
         );
         assert_eq!(a.state.ai.activity.as_ref().unwrap().last_command, first_command);
         open(&mut a);

@@ -2609,7 +2609,6 @@ pub(crate) fn default_channel_menu(s: &State, r: usize, x: f32, y: f32, catalog:
         items.extend(stack);
     }
     items.extend(crate::rack_controls::routing_items(s, r));
-    if let Some(item)=crate::channel_icons::menu(s,crate::channel_icons::Target::Channel(r)){items.push(item);}
     let paste = it("Paste", RCmd::Paste(r));
     let delete = if !catalog && s.rack.sel.contains(&r) && s.rack.sel.len() > 1 {
         RCmd::DeleteSel
@@ -2641,7 +2640,7 @@ pub(crate) fn default_channel_menu(s: &State, r: usize, x: f32, y: f32, catalog:
             it("Change color...", RCmd::ChangeColor(r)),
             it("Random color", RCmd::RandomColor(r)),
         ]),
-        PItem::sub("Change icon...", crate::playlist::icon_items(s, r)),
+        crate::channel_icons::menu(s, crate::channel_icons::Target::Channel(r)),
         wave_item(s, r),
         PItem::sep(),
         {
@@ -5644,12 +5643,20 @@ mod tests {
             let m = channel_menu(&app.state, r, 0.0, 0.0);
             m.items.into_iter().find(|i| i.label == label).unwrap_or_else(|| panic!("{label}"))
         };
+        // The instrument pictures come first, then the symbols: one icon at a time, whichever list it is from.
         let icons = entry(&app, 0, "Change icon...");
-        assert_eq!(icons.children.len(), 1 + crate::playlist::ICONS.len());
-        assert_eq!((icons.children[0].label.as_ref(), icons.children[0].mark), ("None", Mark::Check(true)));
-        crate::playlist::run(&mut app, icons.children[8].cmd.clone());
-        assert_eq!(crate::playlist::window_icon(&app.state.project, &app.state.playlist.icons, 0), Some(crate::icons::Icon::Star));
-        assert_eq!(entry(&app, 0, "Change icon...").children[8].mark, Mark::Check(true));
+        let star = |menu: &PItem| menu.children.iter().find(|i| i.label == "Star").expect("in the list").clone();
+        assert_eq!((icons.children[0].label.as_ref(), icons.children[0].mark), ("None", Mark::Radio(true)));
+        crate::playlist::run(&mut app, star(&icons).cmd);
+        assert_eq!(crate::playlist::window_icon(&app.state.project, 0), Some(crate::icons::Icon::Star));
+        let icons = entry(&app, 0, "Change icon...");
+        assert_eq!((star(&icons).mark, icons.children[0].mark), (Mark::Check(true), Mark::Radio(false)));
+        let picture = icons.children.iter().find(|i| i.label == "Vocals").expect("a picture").cmd.clone();
+        crate::playlist::run(&mut app, picture);
+        assert_eq!(crate::playlist::window_icon(&app.state.project, 0), None, "the picture takes the star's place");
+        assert!(crate::channel_icons::get(&app.state, crate::channel_icons::Target::Channel(0)).is_some());
+        crate::playlist::run(&mut app, star(&icons).cmd);
+        assert_eq!(crate::channel_icons::get(&app.state, crate::channel_icons::Target::Channel(0)), None);
 
         assert!(!entry(&app, 1, "Show waveform preview").enabled, "no sample");
         let wave = entry(&app, 0, "Show waveform preview");

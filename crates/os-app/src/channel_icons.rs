@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Instrument pictures shared by Channel Rack and Mixer. Selection is project data; visibility is profile data.
-use crate::{app::State, control::Region, icons::Icon, playlist::{self, Cmd, IconOwner, Mark, PItem}};
+use crate::{app::State, control::command::Region, icons::Icon, playlist::{self, Cmd, IconOwner, Mark, PItem}};
 use os_ui::{Canvas, Color, Rect};
 pub const VISIBILITY: &str = "visible_channel-instrument-icons";
 use os_model::channel_icons::FIRST;

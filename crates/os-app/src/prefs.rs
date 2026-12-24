@@ -661,6 +661,10 @@ pub const REC_QUANTIZE_END: Check = Check { key: "rec_q_end", label: "Note end t
 pub const REC_WAIT: Check = Check { key: "rec_wait", label: "Start on input", default: false };
 pub const REC_WAIT_FILTER: Check = Check { key: "rec_wait_filter", label: "Respect recording filter", default: true };
 pub const REC_WAIT_ARMED: Check = Check { key: "rec_wait_armed", label: "Only when recording", default: false };
+/// Record's right-click menu: a new instrument arms Record for its notes (`App::auto_arm_instrument`).
+pub const REC_AUTO_ARM: Check = Check { key: "rec_auto_arm_instrument", label: "Auto-arm new instruments", default: true };
+/// Record's right-click menu ▸ Note recording: notes still held when the count-in ends join the take from its start.
+pub const REC_CAPTURE_HELD: Check = Check { key: "rec_capture_held_count_in", label: "Capture notes held at count-in end", default: true };
 /// Recording ▸ Count-in: the toolbar's Count-in and its length (spec: ui/recording.md §3).
 pub const REC_COUNT_IN: Check = Check { key: "rec_precount", label: "Count-in", default: false };
 pub const COUNT_IN_LENGTH: Combo = Combo { key: "rec_precount_bars", label: "Count-in length", choices: &["1 bar", "2 bars"], default: 0 };
@@ -705,22 +709,9 @@ pub const DETACHED_DROPS: Check = Check { key: "playlist_detached_drops", label:
 /// General > Samples and bouncing: apply source-tempo detection when importing Playlist audio.
 pub const FIT_DROPS: Check = Check { key: "playlist_fit_sample_drops", label: "Fit dropped Playlist samples to project tempo", default: false };
 
-<<<<<<< HEAD
-||||||| 1e1823b5
-/// General > Updates: check for new builds on startup and periodically.
-pub const AUTO_CHECK_UPDATES: Check = Check { key: "auto_check_updates", label: "Automatically check for updates", default: true };
-/// General > Updates: download a new build found by an automatic check.
-pub const AUTO_DOWNLOAD_UPDATES: Check = Check { key: "auto_download_updates", label: "Automatically download program updates", default: true };
-
-=======
-/// General > Updates: check for new builds on startup and periodically.
-pub const AUTO_CHECK_UPDATES: Check = Check { key: "auto_check_updates", label: "Automatically check for updates", default: true };
-/// General > Updates: download a new build found by an automatic check.
-pub const AUTO_DOWNLOAD_UPDATES: Check = Check { key: "auto_download_updates", label: "Automatically download program updates", default: false };
-
+/// Appearance: the 3036 theme's Synthwave animation (`crate::synthwave`).
 pub const SYNTHWAVE: Check = Check { label: "Synthwave", key: "appearance_3036_synthwave", default: false };
 
->>>>>>> ml-new
 pub const CHECKS: &[&Check] = &[
     &DOUBLE_CLICK_RESET,
     &HOVER_MENUS,
@@ -821,13 +812,7 @@ pub const PIANO_ZOOM_KEYS: Combo = Combo {
     default: 0,
 };
 
-<<<<<<< HEAD
-pub const COMBOS: &[&Combo] = &[&INTERFACE_LANGUAGE, &PIANO_ZOOM_KEYS, &MAIN_GUI_SCALING, &POPUPS_SCALING, &MIXER_STYLE, &PLAYLIST_SCROLLBAR_STYLE, &NOTE_NAMES, &BLACK_NOTES, &AUTOSAVE, &BACKUP_LOCATION, &STARTUP_PROJECT, &COLORFUL_WAVEFORMS, &ANIMATION_REFRESH_RATE, &TRANSPARENT_WINDOWS, &CURSORS_SCALING, &LEGACY_SCALING, &OPTIMIZE_FOR, &RESAMPLING_QUALITY, &PROJECT_DATA_SIZE_WARNING, &TOOLBARS_SCALING, &ASK_DATA_FOLDER, &VELOCITY_LINK, &RELEASE_LINK, &CONTROLLER_TYPE, &SYNC_TYPE, &COUNT_IN_LENGTH, &EXTERNAL_INPUT, &AUDIO_PRIORITY, &AUDIO_WORKERS, &RECORD_FORMAT];
-||||||| 1e1823b5
-pub const COMBOS: &[&Combo] = &[&INTERFACE_LANGUAGE, &PIANO_ZOOM_KEYS, &MAIN_GUI_SCALING, &POPUPS_SCALING, &MIXER_STYLE, &PLAYLIST_SCROLLBAR_STYLE, &NOTE_NAMES, &BLACK_NOTES, &AUTOSAVE, &BACKUP_LOCATION, &STARTUP_PROJECT, &COLORFUL_WAVEFORMS, &ANIMATION_REFRESH_RATE, &TRANSPARENT_WINDOWS, &CURSORS_SCALING, &LEGACY_SCALING, &OPTIMIZE_FOR, &AUDIO_PRIORITY, &AUDIO_WORKERS, &RECORD_FORMAT, &RESAMPLING_QUALITY, &PROJECT_DATA_SIZE_WARNING, &TOOLBARS_SCALING, &ASK_DATA_FOLDER, &VELOCITY_LINK, &RELEASE_LINK, &CONTROLLER_TYPE, &SYNC_TYPE];
-=======
-pub const COMBOS: &[&Combo] = &[&INTERFACE_LANGUAGE, &PIANO_ZOOM_KEYS, &MAIN_GUI_SCALING, &POPUPS_SCALING, &MIXER_STYLE, &MIXER_SEPARATOR_WIDTH, &MIXER_PLAYLIST_BUTTON, &MIXER_ASSISTANT_BUTTON, &MIXER_CONSOLE_BUTTON, &crate::mixer::meter_appearance::FULL_STYLE, &crate::mixer::meter_appearance::TRADITIONAL_STYLE, &PLAYLIST_SCROLLBAR_STYLE, &crate::playlist_grid::STYLE, &crate::playlist_grid::BAR_WIDTH, &crate::playlist_grid::BEAT_WIDTH, &crate::playlist_grid::TRACK_WIDTH, &NOTE_NAMES, &BLACK_NOTES, &AUTOSAVE, &BACKUP_LOCATION, &STARTUP_PROJECT, &COLORFUL_WAVEFORMS, &ANIMATION_REFRESH_RATE, &TRANSPARENT_WINDOWS, &CURSORS_SCALING, &LEGACY_SCALING, &OPTIMIZE_FOR, &AUDIO_PRIORITY, &AUDIO_WORKERS, &RECORD_FORMAT, &RESAMPLING_QUALITY, &PROJECT_DATA_SIZE_WARNING, &TOOLBARS_SCALING, &SMOOTH_STRIP, &SMOOTH_GRID, &ASK_DATA_FOLDER, &VELOCITY_LINK, &RELEASE_LINK, &CONTROLLER_TYPE, &SYNC_TYPE];
->>>>>>> ml-new
+pub const COMBOS: &[&Combo] = &[&INTERFACE_LANGUAGE, &PIANO_ZOOM_KEYS, &MAIN_GUI_SCALING, &POPUPS_SCALING, &MIXER_STYLE, &MIXER_SEPARATOR_WIDTH, &MIXER_PLAYLIST_BUTTON, &MIXER_ASSISTANT_BUTTON, &MIXER_CONSOLE_BUTTON, &crate::mixer::meter_appearance::FULL_STYLE, &crate::mixer::meter_appearance::TRADITIONAL_STYLE, &PLAYLIST_SCROLLBAR_STYLE, &crate::playlist_grid::STYLE, &crate::playlist_grid::BAR_WIDTH, &crate::playlist_grid::BEAT_WIDTH, &crate::playlist_grid::TRACK_WIDTH, &NOTE_NAMES, &BLACK_NOTES, &AUTOSAVE, &BACKUP_LOCATION, &STARTUP_PROJECT, &COLORFUL_WAVEFORMS, &ANIMATION_REFRESH_RATE, &TRANSPARENT_WINDOWS, &CURSORS_SCALING, &LEGACY_SCALING, &OPTIMIZE_FOR, &AUDIO_PRIORITY, &AUDIO_WORKERS, &RECORD_FORMAT, &RESAMPLING_QUALITY, &PROJECT_DATA_SIZE_WARNING, &TOOLBARS_SCALING, &SMOOTH_STRIP, &SMOOTH_GRID, &ASK_DATA_FOLDER, &VELOCITY_LINK, &RELEASE_LINK, &CONTROLLER_TYPE, &SYNC_TYPE, &COUNT_IN_LENGTH, &EXTERNAL_INPUT];
 /// The declared combos no settings page shows (a window of their own does): General ▸ Input ▸ Manage shortcuts' rows
 /// (`crate::shortcuts`). Read by the declaration tests.
 #[cfg_attr(not(test), allow(dead_code))]
@@ -1063,7 +1048,6 @@ impl App {
     pub(crate) fn pref_toggle(&mut self, label: &str) {
         let Some(c) = find_check(label) else { return };
         let on = toggle(c);
-<<<<<<< HEAD
         if c.key == MULTITHREADED_MIXER.key || c.key == MULTITHREADED_GENERATORS.key || c.key == MULTITHREADED_AUTO.key {
             crate::mix_threads::apply();
         }
@@ -1071,11 +1055,6 @@ impl App {
         if c.key == REC_WAIT.key && !on {
             self.state.rec.waiting = false;
         }
-        if matches!(c.key, "threaded_generators" | "threaded_mixer" | "playback_pdc" | "smart_disable_v1") {
-||||||| 1e1823b5
-        if matches!(c.key, "threaded_generators" | "threaded_mixer" | "playback_pdc" | "smart_disable_v1") {
-=======
-        if c.key == crate::usage::ENABLED.key { crate::usage::preference_changed(); }
         if c.key == SYNTHWAVE.key { self.state.synthwave.enabled = on; }
         if c.key == LEGACY_BROWSER.key {
             self.state.browser_library.open=false;
@@ -1085,7 +1064,6 @@ impl App {
             }
         }
         if c.key == ASIO_CALLBACK_MIX.key || matches!(c.key, "threaded_generators" | "threaded_mixer" | "playback_pdc" | "smart_disable_v1") {
->>>>>>> ml-new
             self.transport.playback_settings_changed();
         }
         self.state.message = Some(format!("{}: {}", c.label, if on { "on" } else { "off" }));
@@ -1423,7 +1401,6 @@ main_gui_scaling = 200%
         app.state.settings.folded.clear();
         app.state.settings.folded.insert("System");
         app.paint(&mut c, None);
-<<<<<<< HEAD
         let key = Action::Settings(SAct::Check(TEST_CHECK.label));
         let r = hit_rect(&app, &key);
         click(&mut app, &mut c, r);
@@ -1440,39 +1417,6 @@ main_gui_scaling = 200%
         assert!(!app.hits.iter().any(|h| h.action == Action::Placeholder(download)));
         // Nothing about usage data.
         assert!(!app.hits.iter().any(|h| matches!(h.action, Action::Placeholder(l) if l.contains("usage"))));
-||||||| 1e1823b5
-        let updates = hit_rect(&app, &Action::Settings(SAct::Group("Updates")));
-        for pref in [&AUTO_CHECK_UPDATES, &AUTO_DOWNLOAD_UPDATES] {
-            assert!(!app.hits.iter().any(|h| h.action == Action::Settings(SAct::Check(pref.label))));
-        }
-        click(&mut app, &mut c, updates);
-        for pref in [&AUTO_CHECK_UPDATES, &AUTO_DOWNLOAD_UPDATES] {
-            let row = hit_rect(&app, &Action::Settings(SAct::Check(pref.label)));
-            click(&mut app, &mut c, row);
-            assert!(!check(pref));
-            assert_eq!(crate::settings_file::get(pref.key).as_deref(), Some("0"));
-            click(&mut app, &mut c, row);
-            assert!(check(pref));
-        }
-        click(&mut app, &mut c, updates);
-        assert!(!app.hits.iter().any(|h| h.action == Action::Settings(SAct::Check(AUTO_CHECK_UPDATES.label))));
-=======
-        let updates = hit_rect(&app, &Action::Settings(SAct::Group("Updates")));
-        for pref in [&AUTO_CHECK_UPDATES, &AUTO_DOWNLOAD_UPDATES] {
-            assert!(!app.hits.iter().any(|h| h.action == Action::Settings(SAct::Check(pref.label))));
-        }
-        click(&mut app, &mut c, updates);
-        for pref in [&AUTO_CHECK_UPDATES, &AUTO_DOWNLOAD_UPDATES] {
-            let row = hit_rect(&app, &Action::Settings(SAct::Check(pref.label)));
-            click(&mut app, &mut c, row);
-            assert_eq!(check(pref), !pref.default);
-            assert_eq!(crate::settings_file::get(pref.key).as_deref(), Some(if pref.default { "0" } else { "1" }));
-            click(&mut app, &mut c, row);
-            assert_eq!(check(pref), pref.default);
-        }
-        click(&mut app, &mut c, updates);
-        assert!(!app.hits.iter().any(|h| h.action == Action::Settings(SAct::Check(AUTO_CHECK_UPDATES.label))));
->>>>>>> ml-new
     }
 
     /// Pop-ups scaling: menus and combo lists are painted at its scale, rows as ui-scaling.md §2 has them, from where they

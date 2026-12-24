@@ -875,17 +875,9 @@ struct TrackComparison {
     active_change: f64,
 }
 
-<<<<<<< HEAD
 pub(crate) struct Compare {
-    pub(crate) samples: [Arc<Sample>; 2],
-||||||| 1e1823b5
-struct Compare {
-    samples: [Arc<Sample>; 2],
-=======
-struct Compare {
     tracks: BTreeMap<u16, TrackComparison>,
-    samples: [Arc<Sample>; 2],
->>>>>>> ml-new
+    pub(crate) samples: [Arc<Sample>; 2],
     peak: f64,
 }
 

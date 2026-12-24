@@ -592,7 +592,6 @@ pub fn navigate(v: &mut super::View, delta: isize, cols: usize, rows: usize) {
     c.first = c.first.clamp(row.saturating_sub(rows - 1), row);
 }
 
-<<<<<<< HEAD
 pub fn name_input(v: &mut super::View, text: Option<&str>) {
     if let Some((_, draft)) = &mut v.chains.draft {
         if let Some(text) = text {
@@ -604,24 +603,6 @@ pub fn name_input(v: &mut super::View, text: Option<&str>) {
     }
 }
 
-||||||| 1e1823b5
-pub fn name_input(v: &mut super::View, text: Option<&str>) {
-    if let Some((_, draft)) = &mut v.chains.draft {
-        if let Some(text) = text {
-            let room = 80usize.saturating_sub(draft.name.chars().count());
-            draft.name.extend(text.chars().filter(|c| !c.is_control()).take(room));
-        } else {
-            draft.name.pop();
-        }
-    }
-}
-
-const ACCENT: Color = Color::rgb(0x2096f3);
-
-=======
-const ACCENT: Color = Color::rgb(0x2096f3);
-
->>>>>>> ml-new
 fn button(ui: &mut Ui, r: Rect, label: &str, hit: Hit, active: bool) {
     let hover = ui.hit(r, Action::PluginPicker(hit), label.to_owned());
     let background = if active { ui.t.main() } else if hover { Color::rgb(0x383a3e) } else { Color::rgb(0x292b2e) };

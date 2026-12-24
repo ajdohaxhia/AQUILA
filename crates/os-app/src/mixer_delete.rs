@@ -302,16 +302,8 @@ fn delete_insert_rows(app:&mut App,mut gone:Vec<u16>,mut rows:Vec<u16>,record:bo
     }
     s.mixer.recording.inputs=std::mem::take(&mut s.mixer.recording.inputs).into_iter().filter_map(|(n,v)|map(n).map(|n|(n,v))).collect();
     s.mixer.recording.armed=s.mixer.recording.armed.iter().filter_map(|n|map(*n)).collect();
-<<<<<<< HEAD
-    // AQUILA: audio tracks follow their mixer track; per-slot and per-track UI state is remapped.
+    // AQUILA: audio tracks follow their mixer track. The names and colours of its effects are the track's own.
     s.project.remap_link_mixers(map);
-    remap_slot_ui(s,|t,k|Some((map(t)?,k)));
-    remap_track_ui(s,map);
-||||||| 1e1823b5
-    s.mixer.slot_names=std::mem::take(&mut s.mixer.slot_names).into_iter().filter_map(|((n,k),v)|map(n).map(|n|((n,k),v))).collect();
-=======
-    s.mixer.slot_appearance=std::mem::take(&mut s.mixer.slot_appearance).into_iter().filter_map(|((n,k),v)|map(n).map(|n|((n,k),v))).collect();
->>>>>>> ml-new
     for &n in &gone {for slot in 0..64 {s.mixer.pending.push(FxReq::Delete{track:n,slot});}}
     let remap=old.iter().filter_map(|t|map(t.index).map(|n|(t.index,n))).filter(|(a,b)|a!=b)
         .flat_map(|(a,b)|(0..64).map(move|k|((a,k),(b,k)))).collect();

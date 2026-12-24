@@ -220,6 +220,7 @@ impl Shell {
                     d.cursor = c;
                     d.window.set_cursor(match c {
                         app::Cursor::Default | app::Cursor::Playlist(..) => CursorIcon::Default,
+                        app::Cursor::Text => CursorIcon::Text,
                         app::Cursor::EwResize => CursorIcon::EwResize,
                         app::Cursor::NsResize => CursorIcon::NsResize,
                         app::Cursor::NwseResize => CursorIcon::NwseResize,

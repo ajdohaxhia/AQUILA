@@ -1086,7 +1086,6 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
     Some(msg)
 }
 
-<<<<<<< HEAD
 /// A Scale highlighting mode as its menu names it, a scale with its root ("D Major (Ionian)").
 pub fn scale_name(mode: i32, root: i32) -> String {
     match mode {
@@ -1100,14 +1099,7 @@ pub fn scale_name(mode: i32, root: i32) -> String {
     }
 }
 
-/// Add a time marker to the current pattern at `tick` snapped down to a step (§10a). Saved with the pattern
-/// (flp/events/patterns.md, metadata block), kept sorted by position.
-pub fn add_marker(s: &mut State, tick: u32) -> String {
-||||||| 1e1823b5
-/// Add a time marker to the current pattern at `tick` snapped down to a step (§10a). Saved with the pattern
-/// (flp/events/patterns.md, metadata block), kept sorted by position.
-pub fn add_marker(s: &mut State, tick: u32) -> String {
-=======
+/// The name a new time marker of `pattern` starts with.
 pub fn marker_name(s: &State, pattern: u16) -> String {
     let count = s.project.pattern(pattern).map_or(0, |p| {
         p.markers.iter().filter(|m| m.kind == 0).count()
@@ -1115,9 +1107,9 @@ pub fn marker_name(s: &State, pattern: u16) -> String {
     format!("Marker {}", count + 1)
 }
 
-/// Add a time marker snapped down to the nearest step.
+/// Add time marker `name` to `pattern` at `tick` snapped down to a step (§10a). Saved with the pattern
+/// (flp/events/patterns.md, metadata block), kept sorted by position.
 pub fn add_marker(s: &mut State, pattern: u16, tick: u32, name: &str) {
->>>>>>> ml-new
     let step = u32::from(s.project.ppq.max(4)) / 4;
     let tick = tick - tick % step;
     crate::history::record(s, "Add piano roll marker", crate::history::Snap::pattern_slot(s, pattern));

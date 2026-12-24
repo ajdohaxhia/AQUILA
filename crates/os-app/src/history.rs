@@ -112,12 +112,9 @@ pub enum Snap {
     MixerRoutes(u16, Vec<u16>, Vec<(u16, f64)>),
     TrackColor(u16,Option<os_model::Rgb>),
     PianoPartColor(usize, Option<os_model::Rgb>),
-    InstrumentIcon(crate::channel_icons::Target,Option<u16>),
-    MixerDock(u16, Option<os_model::MixerDock>),
     MidiLinks(Vec<os_model::midi_patch::Link>),
     PluginModulation(Vec<os_model::modulation::Plugin>),
     TrackName(u16, Option<String>),
-    SlotAppearance((u16, u8), Option<crate::mixer::SlotAppearance>),
     SourceColor(os_model::ClipSource, Option<os_model::Rgb>, Option<os_model::Rgb>),
     SourceName(os_model::ClipSource, Option<String>),
     CutGroups(u16,u32,u32),
@@ -491,12 +488,9 @@ impl Snap {
             Snap::CutGroups(id,_,_) => s.project.channel(*id).map_or_else(||self.clone(),|c| Snap::CutGroups(*id,c.misc.cut,c.misc.cut_by)),
             Snap::TrackColor(t,_) => Snap::TrackColor(*t,crate::mixer::track(s,*t).and_then(|m|m.color)),
             Snap::PianoPartColor(row, _) => Snap::PianoPartColor(*row, s.project.channels.get(*row).and_then(|c| c.rack.piano_part_color)),
-            Snap::InstrumentIcon(t,_)=>Snap::InstrumentIcon(*t,crate::channel_icons::get(s,*t)),
-            Snap::MixerDock(track, _) => Snap::MixerDock(*track, crate::mixer::track(s, *track).and_then(|m| m.dock)),
             Snap::MidiLinks(_)=>Snap::MidiLinks(s.project.midi_links.clone()),
             Snap::PluginModulation(_)=>Snap::PluginModulation(s.project.plugin_modulation.clone()),
             Snap::TrackName(t, _) => Snap::TrackName(*t, crate::mixer::track(s, *t).and_then(|m| m.name.clone())),
-            Snap::SlotAppearance(key, _) => Snap::SlotAppearance(*key, s.mixer.slot_appearance.get(key).cloned()),
             Snap::Fader(t, _) => crate::mixer::track(s, *t).map_or_else(|| self.clone(), |m| Snap::Fader(*t, m.volume)),
             Snap::StripMap(n,_) => Snap::StripMap(*n,crate::rack_mixer::mapped::get(s,*n).cloned()),
             Snap::RackStrips(v) => Snap::RackStrips(v.iter().filter_map(|c|crate::mixer::channel_copy(s,c.track.index)).collect()),
@@ -671,12 +665,9 @@ impl Snap {
             | Snap::ChannelRoute(..)
             | Snap::CutGroups(..)
             | Snap::TrackColor(..)
-            | Snap::InstrumentIcon(..)
-            | Snap::MixerDock(..)
             | Snap::MidiLinks(..)
             | Snap::PluginModulation(..)
             | Snap::TrackName(..)
-            | Snap::SlotAppearance(..)
             | Snap::SourceColor(..)
             | Snap::PianoPartColor(..)
             | Snap::SourceName(..)
@@ -824,14 +815,9 @@ impl Snap {
             Snap::PianoPartColor(row, color) => {
                 if let Some(channel) = s.project.channels.get_mut(row) { channel.rack.piano_part_color = color; }
             }
-            Snap::InstrumentIcon(t,icon)=>crate::channel_icons::put(s,t,icon),
-            Snap::MixerDock(track, dock) => {
-                if let Some(track) = crate::mixer::track_mut(s, track) { track.dock = dock; }
-            }
             Snap::MidiLinks(next)=>{s.project.midi_links=next;s.piano.dirty=true;},
             Snap::PluginModulation(next)=>{crate::plugin_modulation::restore_removed(s,&next);s.project.plugin_modulation=next;s.piano.dirty=true;},
             Snap::TrackName(t, name) => { if let Some(track) = crate::mixer::track_mut(s, t) { track.name = name; } },
-            Snap::SlotAppearance(key, style) => crate::mixer::restore_slot_appearance(s, key, style),
             Snap::SourceColor(source, color, stored) => match source {
                 os_model::ClipSource::Pattern(n) => crate::patterns::pat_mut(s, n).color = color,
                 os_model::ClipSource::Channel(id) => {

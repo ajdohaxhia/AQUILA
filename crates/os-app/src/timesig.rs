@@ -87,21 +87,18 @@ pub fn start_marker(s: &State, n: u16) -> Option<usize> {
 /// after the signature as FL names it ("3/8", §4-5). The pattern's bars follow it, and so do its clips that kept their
 /// natural length. One undo step.
 pub fn set_start(s: &mut State, n: u16, num: u8, den: u8) {
-<<<<<<< HEAD
-    crate::control::edit(s, STEP, crate::control::command::Region::Project, |s| set_start_now(s, n, num, den));
+    set_pattern(s, n, 0, num, den);
 }
 
 /// The pattern time signature's undo step.
 const STEP: &str = "Pattern time signature";
 
-fn set_start_now(s: &mut State, n: u16, num: u8, den: u8) {
-||||||| 1e1823b5
-=======
-    set_pattern(s, n, 0, num, den);
+/// `set_start`, from tick `at` on: the signature there, in place of the one the pattern had at that tick. One undo step.
+pub fn set_pattern(s: &mut State, n: u16, at: u32, num: u8, den: u8) {
+    crate::control::edit(s, STEP, crate::control::command::Region::Project, |s| set_pattern_now(s, n, at, num, den));
 }
 
-pub fn set_pattern(s: &mut State, n: u16, at: u32, num: u8, den: u8) {
->>>>>>> ml-new
+fn set_pattern_now(s: &mut State, n: u16, at: u32, num: u8, den: u8) {
     let old = s.project.pattern_length(n);
     let markers = &mut crate::patterns::pat_mut(s, n).markers;
     markers.retain(|m| !(m.kind == TimeMarker::SIGNATURE && m.position == at));

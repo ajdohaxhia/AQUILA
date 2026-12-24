@@ -223,17 +223,11 @@ impl Default for PianoState {
             clip_session:None,
             layers:Default::default(),
             ghosts: true,
-<<<<<<< HEAD
             highlights: true,
             chord_name: true,
             scale_root: 0,
-            rng: crate::clip_colors::clock() | 1,
-||||||| 1e1823b5
-            rng: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64) | 1,
-=======
             ghost_press: None,
-            rng: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.as_nanos() as u64) | 1,
->>>>>>> ml-new
+            rng: crate::clip_colors::clock() | 1,
             split: crate::piano_split::load(),
             split_click: None,
             was_shown: None,

@@ -167,17 +167,11 @@ pub fn instrument(app:&mut App,index:usize,row:u16,tick:u32,sample:Option<String
     let desc=app.plugins.available.get(index)?.desc.clone();
     if super::owner(&app.state,row).is_none() && mixer::inserts(&app.state)>=4093 {return Some("The mixer has reached its track limit".into());}
     let Some(pattern)=app.state.project.patterns.iter().map(|p|p.number).max().unwrap_or(0).checked_add(1) else {return Some("No pattern number is available".into());};
-<<<<<<< HEAD
-    let name=sample.as_ref().map_or_else(|| desc.name.clone(),|p|sample_name(p));
-||||||| 1e1823b5
-    let name=sample.as_ref().map_or(desc.name,|p|sample_name(p));
-=======
     let name = match &sample {
         Some(path) => sample_name(path),
         None => pl::unique_channel_name(&app.state, &desc.name),
     };
     let track_name=drop_track_name(&app.state,row,&name);
->>>>>>> ml-new
     let before=pl::capture(&app.state);
     let selected=app.state.selected_mixer;
     let creates_output=super::owner(&app.state,row).is_none();

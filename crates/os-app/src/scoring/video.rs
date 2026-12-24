@@ -603,38 +603,10 @@ fn refresh_picture(app: &mut App, monitor: bool) {
     let end = clips.last().map_or(0.0, Video::end);
     let active = visible
         .then(|| {
-<<<<<<< HEAD
-            let seconds = if playing {
-                app.transport.seconds()
-            } else {
-                s.project
-                    .tempo_map(s.tempo)
-                    .seconds(f64::from(s.playlist.pos))
-            };
-            let clips = &s.session.project.arrangement()?.timeline.videos;
-            clips.iter().rev().find_map(|clip| {
-                clip.source_time(seconds)
-                    .map(|source_time| (clip.clone(), source_time))
-            })
-||||||| 1e1823b5
-            let seconds = if playing {
-                app.transport.seconds()
-            } else {
-                s.project
-                    .tempo_map(s.tempo)
-                    .seconds(f64::from(s.playlist.pos))
-            };
-            let clips = &s.project.arrangement()?.timeline.videos;
-            clips.iter().rev().find_map(|clip| {
-                clip.source_time(seconds)
-                    .map(|source_time| (clip, source_time))
-            })
-=======
             clips
                 .iter()
                 .rev()
                 .find_map(|v| v.source_time(seconds).map(|t| (v, t)))
->>>>>>> ml-new
         })
         .flatten();
     let player = &mut s.playlist.scoring.video;

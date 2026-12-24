@@ -158,14 +158,8 @@ impl Menu {
             }
             Self::Mixer => crate::mixer::default_options_menu(s, 0., 0.).items,
             Self::MixerTrack => crate::mixer::default_track_menu(s, s.selected_mixer, 0., 0.).items,
-<<<<<<< HEAD
-            Self::MixerSlot => crate::mixer::default_slot_menu(s, None, 0, 0., 0.).items,
-||||||| 1e1823b5
-            Self::MixerSlot => crate::mixer::default_slot_menu(s, 0, 0., 0.).items,
-=======
             Self::MixerSlot => crate::mixer::slot_menu_catalog(s),
             Self::SimpleEffects => crate::plugin_menu::simple_effects_items(s, crate::plugin_menu::Target::Fx(None)),
->>>>>>> ml-new
             Self::Browser => crate::browser::default_options_menu(s),
             Self::Main(i) => crate::views::menus::default_organized_items(s, i, true),
         }

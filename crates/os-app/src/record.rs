@@ -18,9 +18,9 @@ use os_model::{ClipSource, Note, TimeMarker};
 /// The undo step of a take (FL's name for it).
 pub const RECORDED: &str = "Recorded items";
 pub(crate) const AUTO_ARM_VISIBILITY: &str = "visible_record-instrument-auto-arm";
-const AUTO_ARM_LABEL: &str = "Auto-arm new instruments";
+const AUTO_ARM_LABEL: &str = crate::prefs::REC_AUTO_ARM.label;
 pub(crate) const CAPTURE_HELD_VISIBILITY: &str = "visible_record-capture-held-notes";
-pub(crate) const CAPTURE_HELD_LABEL: &str = "Capture notes held at count-in end";
+pub(crate) const CAPTURE_HELD_LABEL: &str = crate::prefs::REC_CAPTURE_HELD.label;
 pub(crate) const LIVE_NOTES: &str = "visible_record-live-notes";
 pub(crate) const LIVE_NOTES_LABEL: &str = "Live recording notes in Piano Roll";
 
@@ -130,12 +130,12 @@ impl Opt {
             Opt::Notes => &p::REC_NOTES,
             Opt::Automation => &p::REC_AUTOMATION,
             Opt::Audio => &p::REC_AUDIO,
-            Opt::AutoArmInstrument => ("rec_auto_arm_instrument", true),
+            Opt::AutoArmInstrument => &p::REC_AUTO_ARM,
             Opt::StartsPlayback => &p::REC_STARTS_PLAYBACK,
             Opt::DisarmOnStop => &p::REC_DISARM_ON_STOP,
             Opt::QuantizeStart => &p::REC_QUANTIZE_START,
             Opt::QuantizeEnd => &p::REC_QUANTIZE_END,
-            Opt::CaptureHeld => ("rec_capture_held_count_in", true),
+            Opt::CaptureHeld => &p::REC_CAPTURE_HELD,
             Opt::Wait => &p::REC_WAIT,
             Opt::WaitFilter => &p::REC_WAIT_FILTER,
             Opt::WaitArmed => &p::REC_WAIT_ARMED,
@@ -258,26 +258,13 @@ pub struct Extra {
 #[derive(Debug, Clone)]
 struct Take {
     pattern: u16,
-<<<<<<< HEAD
-||||||| 1e1823b5
-    before: Vec<Note>,
-=======
-    before: Vec<Note>,
     has_performance: bool,
->>>>>>> ml-new
     channels: Vec<u16>,
     span: Option<(u32, u32)>,
     new: Vec<Note>,
-<<<<<<< HEAD
-    /// SONG mode: the clip the take records into (track, position), made longer when playback runs past it (spec §2).
-    clip: Option<(u16, u32)>,
     /// Per control word (target), the last tick this take wrote: moving the control again clears the points it laid
     /// between that tick and the new one (unless Blend is on).
     controls: Vec<(u32, u32)>,
-||||||| 1e1823b5
-    /// SONG mode: the clip the take records into (track, position), made longer when playback runs past it (spec §2).
-    clip: Option<(u16, u32)>,
-=======
     /// The Song-mode clip or, when there is no room in the Playlist, the start of the unplaced take.
     clip: Option<TakePlacement>,
 }
@@ -296,7 +283,9 @@ fn take_lane(s: &State, from: u16, start: u32, end: u32, own: Option<usize>, cha
     let rows = pl::Rows::new(s);
     let mut occupied = [false; pl::TRACKS as usize];
     for (index, clip) in pl::clips(s).iter().enumerate() {
-        if Some(index) != own && clip.position < end && clip.position.saturating_add(clip.length) > start {
+        // The starting lane's own instrument clips (an attached instrument's projection) do not occupy it.
+        let projected = clip.track == from && matches!(clip.source, ClipSource::Channel(id) if Some(id) == channel);
+        if Some(index) != own && !projected && clip.position < end && clip.position.saturating_add(clip.length) > start {
             if let Some(row) = occupied.get_mut(usize::from(clip.track)) { *row = true; }
         }
     }
@@ -333,29 +322,35 @@ fn pin_take_destination(s: &mut State, row: u16) {
     }
 }
 
-fn extend_take_clip(s: &mut State, pattern: u16, end: u32) {
+/// SONG mode: the take's clip is made longer to the end of the bar that holds tick `end` - 1, and moves down when it
+/// grows into another clip (spec §2 "one clip per performance"). Says whether it grew.
+fn extend_take_clip(s: &mut State, pattern: u16, end: u32) -> bool {
     use crate::playlist as pl;
-    let Some(placement) = s.rec.take.as_ref().and_then(|take| take.clip) else { return };
-    let Some(row) = placement.row else { return };
+    let Some(placement) = s.rec.take.as_ref().and_then(|take| take.clip) else { return false };
+    let Some(row) = placement.row else { return false };
     let Some((index, clip)) = pl::clips(s).iter().enumerate().find(|(_, c)| {
         c.source == ClipSource::Pattern(pattern) && c.track == row && c.position == placement.start && c.window.is_none()
-    }) else { return };
-    if end <= clip.position.saturating_add(clip.length) { return; }
+    }) else { return false };
+    let (start, was) = (clip.position, clip.position.saturating_add(clip.length));
+    if end <= was { return false; }
     let bar = s.project.bar_ticks().max(1);
     let end = end.div_ceil(bar).saturating_mul(bar);
     let channel = s.rec.take.as_ref().and_then(|take| take.channels.first()).copied()
         .or_else(|| crate::piano::channel(s));
-    let destination = if placement.separate { take_lane(s, row, clip.position, end, Some(index), channel) } else { Some(row) };
+    // A clip continued from an earlier take keeps its lane, unless the new part meets another clip there.
+    let moves = placement.separate || pl::clips(s).iter().enumerate()
+        .any(|(i, c)| i != index && c.track == row && c.position < end && c.end() > was);
+    let destination = if moves { take_lane(s, row, start, end, Some(index), channel) } else { Some(row) };
     let Some(destination) = destination else {
         s.message = Some("Notes are recorded in the pattern. No free Playlist lane below has room for the full take.".into());
-        return;
+        return false;
     };
     if destination != row {
         pin_take_destination(s, destination);
     }
     let clip = &mut pl::arr_mut(s).clips[index];
     clip.track = destination;
-    clip.length = end.saturating_sub(clip.position);
+    clip.length = end.saturating_sub(start);
     if destination != row {
         crate::attached_mixer::clear(s);
     }
@@ -363,7 +358,7 @@ fn extend_take_clip(s: &mut State, pattern: u16, end: u32) {
         clip.row = Some(destination);
     }
     s.piano.dirty = true;
->>>>>>> ml-new
+    true
 }
 
 /// Record's state (spec §2).
@@ -454,14 +449,23 @@ fn held_note(s: &State, pattern: u16, h: Held, now: Option<f64>) -> (Note, u32, 
     let mut note = Note { length: b - a, key: h.key, velocity: h.velocity, ..Note::step(h.channel, a) };
     note.mod_x = h.extra.mod_x.unwrap_or(note.mod_x);
     note.mod_y = h.extra.mod_y.unwrap_or(note.mod_y);
+    if let Some(g) = h.extra.group {
+        note.group = note.group & !0x0F | g & 0x0F;
+    }
     note.release = h.release.unwrap_or(note.release);
     (note, start, end)
 }
 
-pub(crate) fn held_preview(s: &State, now: f64) -> Vec<Note> {
+/// The notes held for the current pattern's take, from their start (quantized as they will be written) to playback
+/// tick `now` (spec §2 "Shown while held"); none with "Live recording notes in Piano Roll" off.
+pub fn held_notes(s: &State, now: f64) -> Vec<Note> {
     if !crate::workspace_visibility::shown(LIVE_NOTES) { return Vec::new(); }
     let Some(take) = s.rec.take.as_ref().filter(|t| t.pattern == s.pattern) else { return Vec::new() };
-    s.rec.held.iter().map(|&h| held_note(s, take.pattern, h, Some(now)).0).collect()
+    s.rec.held.iter().filter(|h| now >= h.start).map(|&h| {
+        let (note, _, end) = held_note(s, take.pattern, h, Some(now));
+        // The end follows the playback, not the grid, so the note grows evenly.
+        Note { length: end.saturating_sub(note.position).max(1), ..note }
+    }).collect()
 }
 
 impl App {
@@ -789,31 +793,11 @@ impl App {
         use crate::playlist::{Cmd, Mark, PItem, Popup};
         let mut items = vec![
             PItem::head("Recording filter"),
-<<<<<<< HEAD
-            it("Notes", Opt::Notes),
-            it("Automation", Opt::Automation),
-            // Audio: the armed mixer tracks record, into the playlist (spec: audio/track-io.md §2.5).
-            it("Audio", Opt::Audio),
-            PItem::head("Options"),
-            it("Disarm on stop", Opt::DisarmOnStop),
-            PItem::head("Quantize"),
-            it("Note start time", Opt::QuantizeStart),
-            it("Note end time", Opt::QuantizeEnd),
-||||||| 1e1823b5
-            it("Notes", Opt::Notes),
-            it("Automation", Opt::Automation),
-            it("Audio", Opt::Audio),
-            PItem::head("Options"),
-            it("Disarm on stop", Opt::DisarmOnStop),
-            PItem::head("Quantize"),
-            it("Note start time", Opt::QuantizeStart),
-            it("Note end time", Opt::QuantizeEnd),
-=======
             record_item("Notes", Opt::Notes),
             record_item("Automation", Opt::Automation),
+            // Audio: the armed mixer tracks record, into the playlist (spec: audio/track-io.md §2.5).
             record_item("Audio", Opt::Audio),
             PItem::sep(),
->>>>>>> ml-new
         ];
         if crate::workspace_visibility::shown(AUTO_ARM_VISIBILITY) {
             items.push(record_item(AUTO_ARM_LABEL, Opt::AutoArmInstrument));
@@ -907,11 +891,6 @@ impl App {
         r.armed && r.count.is_none() && !self.pre_roll_active() && what.on() && self.transport.playing() && !self.transport.paused()
     }
 
-<<<<<<< HEAD
-    /// A knob moved (`record_control`).
-||||||| 1e1823b5
-    /// User knob edits become buffered Playlist automation while the Automation filter is armed.
-=======
     /// Capture the exact bytes sent to this instrument on the note take's timeline.
     /// Commit the playback refresh at the take boundary, even for a controller-only pass.
     pub(crate) fn record_performance(&mut self, row: usize, bytes: [u8; 3]) {
@@ -936,8 +915,7 @@ impl App {
         }
     }
 
-    /// User knob edits become buffered Playlist automation while the Automation filter is armed.
->>>>>>> ml-new
+    /// A knob moved (`record_control`); smart recording buffers it as Playlist automation.
     pub(crate) fn record_knob(&mut self, id: KnobId) {
         if Opt::Smart.on(){self.smart_record_host(&crate::app::Action::Knob(id));return;}
         // A container member's level is recorded on its target, as its controller link records it.
@@ -986,7 +964,8 @@ impl App {
         let song = self.transport.song();
         let t = self.transport.tick();
         self.open_take(song);
-        let Some(at) = self.rec_pattern_tick(t, song) else { return };
+        let channel = crate::piano::channel(&self.state).unwrap_or(u16::MAX);
+        let Some(at) = self.rec_pattern_tick(t, song, channel) else { return };
         let tick = at.max(0.0).round() as u32;
         let s = &mut self.state;
         let Some(take) = s.rec.take.as_mut() else { return };
@@ -1042,15 +1021,9 @@ impl App {
             return;
         }
         let song = self.transport.song();
-<<<<<<< HEAD
         if song && self.state.rec.punched_out {
             return;
         }
-        let start = self.transport.tick();
-||||||| 1e1823b5
-        let start = self.transport.tick();
-=======
->>>>>>> ml-new
         self.open_take(song);
         let Some(at) = self.rec_pattern_tick(start, song, channel) else { return };
         if song {
@@ -1095,46 +1068,22 @@ impl App {
             snap
         };
         crate::history::record(s, RECORDED, snap);
-<<<<<<< HEAD
-        s.rec.take = Some(Take { pattern, channels: Vec::new(), span: None, new: Vec::new(), controls: Vec::new(), clip: None });
-||||||| 1e1823b5
-        let before = s.project.pattern(pattern).map(|p| p.notes.clone()).unwrap_or_default();
-        s.rec.take = Some(Take { pattern, before, channels: Vec::new(), span: None, new: Vec::new(), clip: None });
-=======
-        let before = s.project.pattern(pattern).map(|p| p.notes.clone()).unwrap_or_default();
-        s.rec.take = Some(Take { pattern, before, has_performance: false, channels: Vec::new(), span: None, new: Vec::new(), clip: None });
->>>>>>> ml-new
+        s.rec.take = Some(Take { pattern, has_performance: false, channels: Vec::new(), span: None, new: Vec::new(), controls: Vec::new(), clip: None });
     }
 
     /// The current pattern's tick at playback tick `t`: the tick itself in PAT mode; in SONG mode where a clip of the
     /// pattern plays there. Past the end of the take's clip that clip is made longer (to the end of `t`'s bar); with
     /// no clip, a whole-pattern clip just before `t` becomes the take's and grows, else one is placed from the start
-    /// of that bar on the first free track (spec §2).
+    /// of that bar on the first lane with room, from `channel`'s own one down (spec §2).
     fn rec_pattern_tick(&mut self, t: f64, song: bool, channel: u16) -> Option<f64> {
         if !song {
             return Some(t);
         }
         let s = &mut self.state;
-        if let Some((p, _)) = grow_take_clip(s, t) {
-            return Some(p);
-        }
         let bar = s.project.bar_ticks().max(1);
         let pattern = s.pattern;
         let whole = |c: &os_model::Clip| c.source == ClipSource::Pattern(pattern) && c.window.is_none();
         let ti = t.max(0.0) as u32;
-<<<<<<< HEAD
-||||||| 1e1823b5
-        let mine = s.rec.take.as_ref().and_then(|k| k.clip);
-        if let Some((track, at)) = mine.filter(|&(_, at)| ti >= at) {
-            if let Some(c) = crate::playlist::arr_mut(s).clips.iter_mut().find(|c| whole(c) && c.track == track && c.position == at) {
-                if ti >= at + c.length {
-                    c.length = (ti / bar + 1) * bar - at;
-                    s.piano.dirty = true;
-                }
-                return Some(t - f64::from(at));
-            }
-        }
-=======
         if let Some(placement) = s.rec.take.as_ref().and_then(|take| take.clip).filter(|take| ti >= take.start) {
             let exists = placement.row.is_none_or(|row| crate::playlist::clips(s).iter()
                 .any(|c| whole(c) && c.track == row && c.position == placement.start));
@@ -1143,7 +1092,6 @@ impl App {
                 return Some(t - f64::from(placement.start));
             }
         }
->>>>>>> ml-new
         if let Some(p) = crate::piano::pattern_tick_in_song(s, t) {
             // The whole-pattern clip playing there becomes the take's.
             let under = crate::playlist::clips(s)
@@ -1156,86 +1104,26 @@ impl App {
             }
             return Some(p);
         }
-<<<<<<< HEAD
-        // A later take on an instrument lane continues the same timeline, not a
-        // second instance writing from pattern tick zero over the earlier take.
-        let lane = crate::smart_recording::instrument_lane(s)
-            .filter(|(_, p)| *p == pattern).map(|(lane, _)| lane)
-            .unwrap_or(s.playlist.track);
+        // A later take for the same pattern continues its timeline, including a clip that was previously recorded onto
+        // a lane below the instrument. It is never extended over another clip: an occupied lane needs a new clip on a
+        // free row.
+        let instrument = crate::smart_recording::instrument_lane_for(s, channel);
+        let lane = instrument.unwrap_or(s.playlist.track);
         let end = (ti / bar + 1) * bar;
         let clips = crate::playlist::clips(s);
         let earlier = clips.iter()
-            .filter(|c| whole(c) && !c.muted && c.track == lane && c.position <= ti)
-            // Keep gaps in ML Studio's existing take, but never extend it over
-            // another clip. An occupied lane needs a new clip on a free row.
-            .filter(|c| !clips.iter().any(|other|
-                other.track == c.track && other.position < end && other.end() > c.end()))
-            .max_by_key(|c| c.position).map(|c| (c.track, c.position));
-        if let Some((track, at)) = earlier {
-            let c = crate::playlist::arr_mut(s).clips.iter_mut()
-                .find(|c| whole(c) && c.track == track && c.position == at)?;
-            c.length = c.length.max((ti / bar + 1) * bar - at);
-            if let Some(k) = s.rec.take.as_mut() { k.clip = Some((track, at)); }
-            s.piano.dirty = true;
-            return Some(t - f64::from(at));
-||||||| 1e1823b5
-        // A later take on an instrument lane continues the same timeline, not a
-        // second instance writing from pattern tick zero over the earlier take.
-        let lane = crate::smart_recording::instrument_lane(s)
-            .filter(|(_, p)| *p == pattern).map(|(lane, _)| lane)
-            .unwrap_or(s.playlist.track);
-        let earlier = crate::playlist::clips(s).iter()
-            .filter(|c| whole(c) && c.track == lane && c.position <= ti)
-            .max_by_key(|c| c.position).map(|c| (c.track, c.position));
-        if let Some((track, at)) = earlier {
-            let c = crate::playlist::arr_mut(s).clips.iter_mut()
-                .find(|c| whole(c) && c.track == track && c.position == at)?;
-            c.length = c.length.max((ti / bar + 1) * bar - at);
-            if let Some(k) = s.rec.take.as_mut() { k.clip = Some((track, at)); }
-            s.piano.dirty = true;
-            return Some(t - f64::from(at));
-=======
-        // A later take for the same pattern continues its timeline, including
-        // a clip that was previously recorded onto a lane below the instrument.
-        let instrument = crate::smart_recording::instrument_lane_for(s, channel);
-        let lane = instrument.unwrap_or(s.playlist.track);
-        let earlier = crate::playlist::clips(s).iter()
-            .filter(|c| whole(c) && c.position <= ti && (c.track == lane || instrument.is_some()))
+            .filter(|c| whole(c) && !c.muted && c.position <= ti && (c.track == lane || instrument.is_some()))
+            .filter(|c| !clips.iter().any(|other| other.track == c.track && other.position < end && other.end() > c.end()))
             .max_by_key(|c| (c.track == lane, c.position))
             .map(|c| TakePlacement { row: Some(c.track), start: c.position, separate: false });
         if let Some(placement) = earlier {
             if let Some(k) = s.rec.take.as_mut() { k.clip = Some(placement); }
             extend_take_clip(s, pattern, ti.saturating_add(1));
             return Some(t - f64::from(placement.start));
->>>>>>> ml-new
         }
 
         let at = ti / bar * bar;
         let len = crate::piano::pattern_length(s, pattern).max(bar);
-<<<<<<< HEAD
-        let lane = crate::smart_recording::instrument_lane(s).filter(|(_,p)|*p==pattern).map(|(t,_)|t);
-        // The lane's own instrument clips (an attached instrument's projection, ML Studio) do not occupy it; anything
-        // else overlapping sends the take to a free row.
-        let own = lane.and_then(|l| s.project.instrument_lanes.iter().find(|v| v.2 == l).map(|v| v.0))
-            .or_else(|| lane.and(s.project.channels.get(s.selected_channel).map(|c| c.index)));
-        let blocked = |l: u16| crate::playlist::clips(s).iter().any(|c| c.track == l && c.position < at + len && c.end() > at
-            && !matches!((c.source, own), (ClipSource::Channel(ch), Some(o)) if ch == o));
-        let track = match lane {
-            Some(l) if !blocked(l) => l,
-            _ => crate::playlist::free_track(s, lane.unwrap_or(0), at, at + len),
-        };
-        let clip = os_model::Clip::new(at, len, track, ClipSource::Pattern(pattern));
-        crate::playlist::arr_mut(s).clips.push(clip);
-        if let Some(k) = s.rec.take.as_mut() {
-            k.clip = Some((track, at));
-||||||| 1e1823b5
-        let track = crate::smart_recording::instrument_lane(s).filter(|(_,p)|*p==pattern).map(|(t,_)|t)
-            .unwrap_or_else(||crate::playlist::free_track(s,0,at,at+len));
-        let clip = os_model::Clip::new(at, len, track, ClipSource::Pattern(pattern));
-        crate::playlist::arr_mut(s).clips.push(clip);
-        if let Some(k) = s.rec.take.as_mut() {
-            k.clip = Some((track, at));
-=======
         let row = take_lane(s, lane, at, at.saturating_add(len), None, Some(channel));
         if let Some(track) = row {
             if track != lane {
@@ -1251,7 +1139,6 @@ impl App {
         } else {
             s.message = Some("Recording into the pattern. No free Playlist lane below has room for the take.".into());
             self.invalidate();
->>>>>>> ml-new
         }
         if let Some(k) = self.state.rec.take.as_mut() {
             k.clip = Some(TakePlacement { row, start: at, separate: true });
@@ -1263,50 +1150,11 @@ impl App {
     /// loop ends at the pattern's end.
     fn write_held(&mut self, h: Held, now: Option<f64>) {
         let s = &mut self.state;
-<<<<<<< HEAD
-        let Some(take) = s.rec.take.as_mut() else { return };
-        let start = h.at.max(0.0).round() as u32;
-        let end = match now {
-            Some(n) if n >= h.start => (h.at + (n - h.start)).round() as u32,
-            Some(_) => s.session.project.pattern_length(take.pattern).max(start),
-            None => start,
-        };
-        let pattern = take.pattern;
-        let (a, b) = quantized(s, start, end);
-        let take = s.rec.take.as_mut().expect("checked");
-        let mut note = Note { length: b - a, key: h.key, velocity: h.velocity, ..Note::step(h.channel, a) };
-        if let Some(id)=h.extra.expression{if let Some(mut e)=s.session.project.mpe.get(id).cloned(){let duration=(end-start).max(1)as f32;for lane in &mut e.lanes{for point in lane.iter_mut(){point.at=(point.at/duration).clamp(0.,1.);}lane.sort_by(|a,b|a.at.total_cmp(&b.at));}note.expression=s.session.project.mpe.add(e);}}
-        note.mod_x = h.extra.mod_x.unwrap_or(note.mod_x);
-        note.mod_y = h.extra.mod_y.unwrap_or(note.mod_y);
-        if let Some(g) = h.extra.group {
-            note.group = note.group & !0x0F | g & 0x0F;
-        }
-        note.release = h.release.unwrap_or(note.release);
-||||||| 1e1823b5
-        let Some(take) = s.rec.take.as_mut() else { return };
-        let start = h.at.max(0.0).round() as u32;
-        let end = match now {
-            Some(n) if n >= h.start => (h.at + (n - h.start)).round() as u32,
-            Some(_) => s.project.pattern_length(take.pattern).max(start),
-            None => start,
-        };
-        let pattern = take.pattern;
-        let (a, b) = quantized(s, start, end);
-        let take = s.rec.take.as_mut().expect("checked");
-        let mut note = Note { length: b - a, key: h.key, velocity: h.velocity, ..Note::step(h.channel, a) };
-        if let Some(id)=h.extra.expression{if let Some(mut e)=s.project.mpe.get(id).cloned(){let duration=(end-start).max(1)as f32;for lane in &mut e.lanes{for point in lane.iter_mut(){point.at=(point.at/duration).clamp(0.,1.);}lane.sort_by(|a,b|a.at.total_cmp(&b.at));}note.expression=s.project.mpe.add(e);}}
-        note.mod_x = h.extra.mod_x.unwrap_or(note.mod_x);
-        note.mod_y = h.extra.mod_y.unwrap_or(note.mod_y);
-        note.release = h.release.unwrap_or(note.release);
-        take.new.push(note);
-=======
         let Some(pattern) = s.rec.take.as_ref().map(|take| take.pattern) else { return };
         let (mut note, start, end) = held_note(s, pattern, h, now);
         let (a, b) = (note.position, note.position + note.length);
         if let Some(id)=h.extra.expression{if let Some(mut e)=s.project.mpe.get(id).cloned(){let duration=(end-start).max(1)as f32;for lane in &mut e.lanes{for point in lane.iter_mut(){point.at=(point.at/duration).clamp(0.,1.);}lane.sort_by(|a,b|a.at.total_cmp(&b.at));}note.expression=s.project.mpe.add(e);}}
         let take = s.rec.take.as_mut().expect("checked");
-        take.new.push(note);
->>>>>>> ml-new
         let (lo, hi) = take.span.map_or((a, b), |(lo, hi)| (lo.min(a), hi.max(b)));
         take.span = Some((lo, hi));
         // Blend recorded notes: the earlier notes stay (spec §3).
@@ -1381,48 +1229,8 @@ impl App {
         self.one_click_tick();
         if self.audio_rec.is_none()&&std::mem::take(&mut self.state.rec.close_after_audio){self.close_requested();}
         self.smart_record_tick();
-<<<<<<< HEAD
-        let mut recording_changed = false;
-        for live in &mut self.state.mixer.recording.live {
-            let len=(self.transport.tick().max(0.) as u32).saturating_sub(live.start).max(1);
-            if live.length!=len {live.length=len;recording_changed = true;}
-        }
-        if recording_changed { self.damage_win(crate::app::Win::Playlist); }
         self.track_rec_tick();
-        // A count-in ends after its beats (or with the playback); the clock shows each beat left. A wait ends when
-        // something else starts playback.
-        if let Some(c) = self.state.rec.count {
-            let left = c.left();
-            if left == 0 || !self.transport.playing() || self.transport.paused() {
-                self.state.rec.count = None;
-                self.invalidate();
-            } else if left != self.state.rec.shown {
-                self.state.rec.shown = left;
-                self.invalidate();
-            }
-        }
-||||||| 1e1823b5
-        let mut recording_changed = false;
-        for live in &mut self.state.mixer.recording.live {
-            let len=(self.transport.tick().max(0.) as u32).saturating_sub(live.start).max(1);
-            if live.length!=len {live.length=len;recording_changed = true;}
-        }
-        if recording_changed { self.damage_win(crate::app::Win::Playlist); }
-        // A count-in ends after its beats (or with the playback); the clock shows each beat left. A wait ends when
-        // something else starts playback.
-        if let Some(c) = self.state.rec.count {
-            let left = c.left();
-            if left == 0 || !self.transport.playing() || self.transport.paused() {
-                self.state.rec.count = None;
-                self.invalidate();
-            } else if left != self.state.rec.shown {
-                self.state.rec.shown = left;
-                self.invalidate();
-            }
-        }
-=======
         self.update_count_in();
->>>>>>> ml-new
         if self.state.rec.waiting && self.transport.playing() {
             self.state.rec.waiting = false;
             self.invalidate();
@@ -1478,7 +1286,10 @@ impl App {
             self.state.rec.punched_out = false;
         }
         // SONG mode: a note held past the take's clip makes it longer as playback runs (spec §2).
-        if live && self.transport.song() && !self.state.rec.held.is_empty() && grow_take_clip(&mut self.state, now).is_some_and(|(_, g)| g) {
+        if live && self.transport.song() && !self.state.rec.held.is_empty()
+            && let Some(pattern) = self.state.rec.take.as_ref().map(|take| take.pattern)
+            && extend_take_clip(&mut self.state, pattern, (now.max(0.0) as u32).saturating_add(1))
+        {
             self.invalidate();
         }
         if live {
@@ -1562,54 +1373,6 @@ impl App {
     }
 }
 
-/// The notes held for the current pattern's take, from their start (quantized as they will be written) to playback
-/// tick `now` (spec §2 "Shown while held").
-pub fn held_notes(s: &State, now: f64) -> Vec<Note> {
-    if s.rec.take.as_ref().is_none_or(|t| t.pattern != s.pattern) {
-        return Vec::new();
-    }
-    let note = |h: &Held| {
-        let start = h.at.max(0.0).round() as u32;
-        let end = (h.at + (now - h.start)).round().max(0.0) as u32;
-        let (a, _) = quantized(s, start, end.max(start));
-        Note { length: end.saturating_sub(a).max(1), key: h.key, velocity: h.velocity, ..Note::step(h.channel, a) }
-    };
-    s.rec.held.iter().filter(|h| now >= h.start).map(note).collect()
-}
-
-/// SONG mode: the pattern tick at song tick `t` in the take's clip, when `t` is at or past its start; past its end the
-/// clip is made longer, to the end of `t`'s bar (spec §2 "one clip per performance"). Also says whether it grew.
-fn grow_take_clip(s: &mut State, t: f64) -> Option<(f64, bool)> {
-    let (track, at) = s.rec.take.as_ref().and_then(|k| k.clip)?;
-    let ti = t.max(0.0) as u32;
-    if ti < at {
-        return None;
-    }
-    let bar = s.project.bar_ticks().max(1);
-    let pattern = s.pattern;
-    let c = crate::playlist::arr_mut(s)
-        .clips
-        .iter_mut()
-        .find(|c| c.source == ClipSource::Pattern(pattern) && c.window.is_none() && c.track == track && c.position == at)?;
-    let grow = ti >= at + c.length;
-    if grow {
-        c.length = (ti / bar + 1) * bar - at;
-        let end = at + c.length;
-        s.piano.dirty = true;
-        // Grown into another clip on its track: it moves to the first track free over its whole length.
-        let own = |c: &os_model::Clip| c.source == ClipSource::Pattern(pattern) && c.window.is_none() && c.track == track && c.position == at;
-        if crate::playlist::clips(s).iter().any(|o| o.track == track && o.position < end && o.end() > at && !own(o)) {
-            let free = crate::playlist::free_track(s, 0, at, end);
-            if let Some(c) = crate::playlist::arr_mut(s).clips.iter_mut().find(|c| own(c)) {
-                c.track = free;
-            }
-            if let Some(k) = s.rec.take.as_mut() {
-                k.clip = Some((free, at));
-            }
-        }
-    }
-    Some((t - f64::from(at), grow))
-}
 
 /// The control point a control's present value makes: its target word and the value in the setting's own unit (spec:
 /// audio/automation.md "Pattern control points"). The main volume and pitch are not recorded (FL recorded nothing for
@@ -1695,8 +1458,8 @@ mod tests {
         app.state.z = vec![Win::PianoRoll];
         app.state.show_browser = false;
         app.state.startup_layout_pending = false;
-        crate::settings_file::set_flag(Opt::QuantizeStart.key().0, false);
-        crate::settings_file::set_flag(Opt::QuantizeEnd.key().0, false);
+        crate::settings_file::set_flag(Opt::QuantizeStart.check().key, false);
+        crate::settings_file::set_flag(Opt::QuantizeEnd.check().key, false);
         app.toggle_record();
         app.transport.pretend_at(0., false); app.tick();
         let mut canvas = Canvas::new(1500, 900, 1.).unwrap();
@@ -1739,30 +1502,31 @@ mod tests {
         app.toggle_record();
         app.transport.pretend_at(13., false); app.record_tick();
         app.midi_notes(vec![Msg::On { ch: 0, key: 64, vel: 100 }]);
-        let preview = held_preview(&app.state, 70.);
+        let preview = held_notes(&app.state, 70.);
         assert_eq!(preview.len(), 1);
+        // It grows with the playback from its quantized start; the end is quantized once written.
         let (a, b) = quantized(&app.state, 13, 70);
-        assert_eq!((preview[0].position, preview[0].length), (a, b-a));
+        assert_eq!((preview[0].position, preview[0].length), (a, 70 - a));
         assert!(crate::piano::notes(&app.state).is_empty());
         app.record_menu(10., 50.);
         let notes = &app.state.playlist.popup.as_ref().unwrap().items.iter().find(|i| i.label == "Note recording").unwrap().children;
         let command = notes.iter().find(|i| i.cmd == Cmd::Rec(RecCmd::LiveNotes(false))).unwrap().cmd.clone();
         crate::playlist::run(&mut app, command);
         assert!(!crate::workspace_visibility::shown(LIVE_NOTES));
-        assert!(held_preview(&app.state, 70.).is_empty());
+        assert!(held_notes(&app.state, 70.).is_empty());
         assert_eq!(app.state.rec.held.len(), 1);
         crate::workspace_visibility::toggle(LIVE_NOTES);
-        assert_eq!(held_preview(&app.state, 70.), preview);
+        assert_eq!(held_notes(&app.state, 70.), preview);
         let selected = app.state.pattern;
         app.state.pattern = 2;
-        assert!(held_preview(&app.state, 70.).is_empty(), "a different pattern never shows this take");
+        assert!(held_notes(&app.state, 70.).is_empty(), "a different pattern never shows this take");
         app.state.pattern = selected;
         app.transport.pretend_at(70., false);
         app.midi_notes(vec![Msg::Off { ch: 0, key: 64, vel: 64 }]);
-        assert!(held_preview(&app.state, 70.).is_empty());
+        assert!(held_notes(&app.state, 70.).is_empty());
         let committed = crate::piano::notes(&app.state);
         assert_eq!((committed[0].position, committed[0].length, committed[0].key, committed[0].velocity),
-            (preview[0].position, preview[0].length, preview[0].key, preview[0].velocity));
+            (preview[0].position, b - a, preview[0].key, preview[0].velocity));
         stop(&mut app);
     }
 
@@ -1770,38 +1534,38 @@ mod tests {
     fn live_preview_respects_count_in_loop_boundaries_stop_and_cancel() {
         use crate::midi_in::Msg;
         let mut app = app(); app.transport.shutdown();
-        crate::settings_file::set_flag(Opt::Precount.key().0, true);
-        crate::settings_file::set_flag(Opt::QuantizeEnd.key().0, false);
+        crate::settings_file::set_flag(Opt::Precount.check().key, true);
+        crate::settings_file::set_flag(Opt::QuantizeEnd.check().key, false);
         app.state.piano.marker = 5;
         app.toggle_record(); app.act(Action::Play); app.transport.pretend_at(5., false);
         app.midi_notes(vec![Msg::On { ch: 0, key: 64, vel: 100 }]);
-        assert!(held_preview(&app.state, 5.).is_empty(), "count-in is not a recorded take");
+        assert!(held_notes(&app.state, 5.).is_empty(), "count-in is not a recorded take");
         app.state.rec.count.as_mut().unwrap().from -= std::time::Duration::from_secs(60);
         app.transport.pretend_at(36., false); app.record_tick();
-        let preview = held_preview(&app.state, 36.);
+        let preview = held_notes(&app.state, 36.);
         assert_eq!((preview[0].position, preview[0].length), (5, 31));
         app.midi_notes(vec![Msg::Off { ch: 0, key: 64, vel: 64 }]); stop(&mut app);
-        assert!(held_preview(&app.state, 36.).is_empty());
+        assert!(held_notes(&app.state, 36.).is_empty());
         assert_eq!((crate::piano::notes(&app.state)[0].position, crate::piano::notes(&app.state)[0].length), (5, 31));
 
-        crate::settings_file::set_flag(Opt::Precount.key().0, false);
-        crate::settings_file::set_flag(Opt::QuantizeStart.key().0, false);
-        crate::settings_file::set_flag(Opt::Loop.key().0, true);
+        crate::settings_file::set_flag(Opt::Precount.check().key, false);
+        crate::settings_file::set_flag(Opt::QuantizeStart.check().key, false);
+        crate::settings_file::set_flag(Opt::Loop.check().key, true);
         app.state.project.patterns.iter_mut().for_each(|p| { p.notes.clear(); p.length = Some(384); });
         if !app.state.rec.armed { app.toggle_record(); }
         app.transport.pretend_at(350., false); app.record_tick();
         app.midi_notes(vec![Msg::On { ch: 0, key: 60, vel: 100 }]);
-        assert_eq!(held_preview(&app.state, 383.)[0].length, 33);
+        assert_eq!(held_notes(&app.state, 383.)[0].length, 33);
         app.transport.pretend_at(5., false); app.record_tick();
-        assert!(held_preview(&app.state, 5.).is_empty());
+        assert!(held_notes(&app.state, 5.).is_empty());
         assert_eq!((crate::piano::notes(&app.state)[0].position, crate::piano::notes(&app.state)[0].length), (350, 34));
         app.midi_notes(vec![Msg::Off { ch: 0, key: 60, vel: 64 }]); stop(&mut app);
-        crate::settings_file::set_flag(Opt::Loop.key().0, false);
+        crate::settings_file::set_flag(Opt::Loop.check().key, false);
         app.transport.pretend_at(10., false); app.record_tick();
         app.midi_notes(vec![Msg::On { ch: 0, key: 67, vel: 100 }]);
-        assert!(!held_preview(&app.state, 30.).is_empty());
+        assert!(!held_notes(&app.state, 30.).is_empty());
         app.cancel_recording();
-        assert!(held_preview(&app.state, 30.).is_empty(), "cancel removes uncommitted previews");
+        assert!(held_notes(&app.state, 30.).is_empty(), "cancel removes uncommitted previews");
         assert!(!crate::piano::notes(&app.state).iter().any(|n| n.key == 67));
     }
 
@@ -1878,7 +1642,7 @@ mod tests {
         assert_eq!(modes[1].cmd, Cmd::Rec(RecCmd::AudioMode(AudioMode::StackRecordings)));
         assert_eq!(modes[2].cmd, Cmd::Rec(RecCmd::AudioMode(AudioMode::ReplaceRecording)));
         assert_eq!(modes[1].mark, crate::playlist::Mark::Radio(current == AudioMode::StackRecordings));
-        crate::settings_file::set_flag(Opt::Wait.key().0, true);
+        crate::settings_file::set_flag(Opt::Wait.check().key, true);
         app.state.rec.waiting = true;
         crate::playlist::run(&mut app, Cmd::Record(Opt::Wait));
         assert!(!Opt::Wait.on() && !app.state.rec.waiting);
@@ -2596,9 +2360,9 @@ mod tests {
     fn held_midi_note_crosses_the_count_in_and_joins_the_normal_take() {
         let mut app = app();
         app.state.song_mode = false;
-        crate::settings_file::set_flag(Opt::Precount.key().0, true);
-        crate::settings_file::set_flag(Opt::QuantizeStart.key().0, true);
-        crate::settings_file::set_flag(Opt::QuantizeEnd.key().0, false);
+        crate::settings_file::set_flag(Opt::Precount.check().key, true);
+        crate::settings_file::set_flag(Opt::QuantizeStart.check().key, true);
+        crate::settings_file::set_flag(Opt::QuantizeEnd.check().key, false);
         app.state.piano.marker = 5;
         app.toggle_record();
 

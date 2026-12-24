@@ -691,23 +691,14 @@ mod tests {
         );
         e.render_all(512)
     }
-<<<<<<< HEAD
-||||||| 1e1823b5
     fn silent_slot() -> os_model::SlotPlugin {
         os_model::SlotPlugin {
-            name: "Fruity Balance".into(),
-            state: os_engine::effects::balance::Settings { v: [0, 0] }.to_state(),
-        }
-    }
-=======
-    fn silent_slot() -> os_model::SlotPlugin {
-        os_model::SlotPlugin {
+            id: os_model::Id::NONE,
             midi: Default::default(),
             name: "Fruity Balance".into(),
             state: os_engine::effects::balance::Settings { v: [0, 0] }.to_state(),
         }
     }
->>>>>>> ml-new
     fn source(a: &App, i: usize) -> u16 {
         match pl::clips(&a.state)[i].source {
             ClipSource::Channel(id) => id,
@@ -715,129 +706,6 @@ mod tests {
         }
     }
     #[test]
-<<<<<<< HEAD
-||||||| 1e1823b5
-    fn clip_fx_overlap_bypass_routing_recall_and_original_file() {
-        let (mut a, path) = fixture("audio");
-        let bytes = std::fs::read(&path).unwrap();
-        let original = a.state.project.channels[0].clone();
-        let mut one = a.state.project.clone();
-        one.arrangements[0].clips.pop();
-        let clean = render(&one);
-        open(&mut a, 0).unwrap();
-        let id = source(&a, 0);
-        let t = bus(&a.state, id).unwrap();
-        assert_eq!(source(&a, 1), 0);
-        assert_eq!(a.state.project.channels[0], original);
-        assert_eq!(
-            mixer::track(&a.state, t).unwrap().routes,
-            vec![original.mixer_track]
-        );
-        let m = mixer::track_mut(&mut a.state, t).unwrap();
-        m.slots[0] = Some(silent_slot());
-        m.slots_enabled = true;
-        let processed = render(&a.state.project);
-        let lo = 4000;
-        let hi = 20000;
-        let error = processed[lo..hi]
-            .iter()
-            .zip(&clean[lo..hi])
-            .map(|(a, b)| (a - b).abs())
-            .fold(0f32, f32::max);
-        assert!(error < 1e-5, "other overlapping clip changed: {error}");
-        assert!(clean[lo..hi].iter().any(|v| v.abs() > 0.01));
-        mixer::track_mut(&mut a.state, t).unwrap().slots_enabled = false;
-        let bypass = render(&a.state.project);
-        let error = bypass[lo..hi]
-            .iter()
-            .zip(&clean[lo..hi])
-            .map(|(a, b)| (a - 2. * b).abs())
-            .fold(0f32, f32::max);
-        assert!(error < 1e-5, "bypass: {error}");
-        let file = os_flp::project::create(&a.state.project).unwrap();
-        let reopened =
-            os_flp::project::load(&os_flp::FlpFile::parse(&file.to_bytes().unwrap()).unwrap())
-                .unwrap();
-        assert_eq!(reopened.clip_fx_channels, a.state.project.clip_fx_channels);
-        assert!(
-            reopened
-                .mixer
-                .iter()
-                .find(|m| m.index == t)
-                .unwrap()
-                .clip_fx
-        );
-        assert_eq!(render(&reopened)[lo..hi], bypass[lo..hi]);
-        assert_eq!(std::fs::read(&path).unwrap(), bytes);
-        std::fs::remove_file(path).unwrap();
-    }
-    #[test]
-    fn clip_fx_copies_have_independent_hosts_and_undo_preserves_automation() {
-        let (mut a, path) = fixture("instances");
-        open(&mut a, 0).unwrap();
-        let id = source(&a, 0);
-        let t = bus(&a.state, id).unwrap();
-        let m = mixer::track_mut(&mut a.state, t).unwrap();
-        m.slots[0] = Some(silent_slot());
-        m.slots_enabled = true;
-        sync(&mut a);
-        let key = crate::plugins::fx_key(t, 0);
-        let original = a.plugins.hosted[&key].plugin.clone();
-        let mut copy = pl::clips(&a.state)[0].clone();
-        copy.position = 192;
-        pl::arr_mut(&mut a.state).clips.push(copy);
-        normalize(&mut a).unwrap();
-        let second = source(&a, 2);
-        let t2 = bus(&a.state, second).unwrap();
-        assert_ne!(id, second);
-        assert_ne!(t, t2);
-        let copied = a.plugins.hosted[&crate::plugins::fx_key(t2, 0)]
-            .plugin
-            .clone();
-        assert!(!std::sync::Arc::ptr_eq(&original, &copied));
-        assert_eq!(
-            a.plugins.state(key),
-            a.plugins.state(crate::plugins::fx_key(t2, 0))
-        );
-        let target = os_model::target::slot_param(t, 0, 0);
-        a.state.project.automations.push(os_model::Automation {
-            channel: 4,
-            targets: vec![target],
-            points: vec![],
-            header: vec![],
-            tail: vec![],
-        });
-        command(&mut a, Command::Move(0, 1));
-        assert_eq!(
-            a.state.project.automations.last().unwrap().targets,
-            vec![os_model::target::slot_param(t, 1, 0)]
-        );
-        assert!(mixer::track(&a.state, t).unwrap().slots[0].is_none());
-        assert!(mixer::track(&a.state, t2).unwrap().slots[0].is_some());
-        history::undo(&mut a.state);
-        a.plugin_tick();
-        assert_eq!(
-            a.state.project.automations.last().unwrap().targets,
-            vec![target]
-        );
-        assert!(mixer::track(&a.state, t).unwrap().slots[0].is_some());
-        command(&mut a, Command::Copy);
-        command(&mut a, Command::Remove(0));
-        assert!(a
-            .state
-            .project
-            .automations
-            .last()
-            .unwrap()
-            .targets
-            .is_empty());
-        assert!(mixer::track(&a.state, t).unwrap().slots[0].is_none());
-        command(&mut a, Command::Paste);
-        assert!(mixer::track(&a.state, t).unwrap().slots[0].is_some());
-        std::fs::remove_file(path).unwrap();
-    }
-    #[test]
-=======
     fn clip_fx_overlap_bypass_routing_recall_and_original_file() {
         let (mut a, path) = fixture("audio");
         let bytes = std::fs::read(&path).unwrap();
@@ -1007,7 +875,6 @@ mod tests {
         std::fs::remove_file(sample).unwrap();
     }
     #[test]
->>>>>>> ml-new
     fn clip_fx_panel_bounds_undo_and_resource_failure_are_safe() {
         let (mut a, path) = fixture("panel");
         let before = a.state.project.clone();

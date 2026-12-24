@@ -431,8 +431,8 @@ mod tests {
     }
 
     /// The older pages' cards (their ranges end before the last number): 6 px apart, 8 px from the editor's sides and
-    /// over the hint well; the displays as far inside their cards on every side, but the Stereo Enhancer's, which is a
-    /// card of its own.
+    /// over the hint well; the displays as far inside their cards on every side, but the Stereo Enhancer's and the
+    /// Transient Processor's, which are cards of their own.
     #[test]
     fn the_older_pages_cards_are_6_px_apart_and_8_from_the_edges() {
         let older = [soft_clipper::SPEC, fast_distortion::SPEC, balance::SPEC, stereo_enhancer::SPEC, transient_processor::SPEC, chorus::SPEC, stereo_shaper::SPEC];
@@ -457,7 +457,8 @@ mod tests {
             assert!(cards.iter().all(|r| r.bottom() <= s.size.1 as f32), "{}", s.name);
             if let Some(d) = &s.display {
                 let k = cards.iter().find(|k| k.x <= d.r.x && d.r.right() <= k.right()).unwrap();
-                let inset = if s.name == stereo_enhancer::SPEC.name { 0.0 } else { 8.0 };
+                let own = [stereo_enhancer::SPEC.name, transient_processor::SPEC.name].contains(&s.name);
+                let inset = if own { 0.0 } else { 8.0 };
                 assert_eq!([d.r.x - k.x, k.right() - d.r.right(), d.r.y - k.y, k.bottom() - d.r.bottom()], [inset; 4], "{}", s.name);
             }
         }

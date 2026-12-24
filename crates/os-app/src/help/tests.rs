@@ -189,16 +189,8 @@ fn guide_menu_browse_search_read_picture_and_visibility() {
         click(&mut app, Hit::Section(chapter));
         assert_eq!(app.state.guide.page, Page::Chapter(chapter));
         app.paint(&mut canvas, None);
-<<<<<<< HEAD
-        click(&mut app, Hit::Topic(pic));
-        assert_eq!(app.state.guide.page, Page::Topic(pic));
-||||||| 1e1823b5
-        click(&mut app, Hit::Topic(0));
-        assert_eq!(app.state.guide.page, Page::Topic(0));
-=======
         click(&mut app, Hit::Topic(illustrated));
         assert_eq!(app.state.guide.page, Page::Topic(illustrated));
->>>>>>> ml-new
         app.paint(&mut canvas, None);
         if w < 800 {
             app.state.guide.scroll_by(140., body(&app.state).h);

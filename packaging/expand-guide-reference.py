@@ -61,9 +61,12 @@ def visibility_rows():
   if direct is not None:return direct
   parts=expr.removesuffix('.label').split('::')
   if parts[0]!='crate':raise ValueError('Unresolved visibility label: '+expr)
-  file=ROOT/'crates/os-app/src'/('/'.join(parts[1:-1])+'.rs')
-  text=file.read_text(encoding='utf-8')
-  definition=re.search(r'\bconst\s+'+re.escape(parts[-1])+r'\s*:[^=]+?=\s*(.*?);',text,re.S)
+  # A constant can be in the interface's crate or in the session's, under the same module name.
+  definition=None
+  for crate in ('os-app','os-session'):
+   file=ROOT/'crates'/crate/'src'/('/'.join(parts[1:-1])+'.rs')
+   if file.is_file():
+    definition=definition or re.search(r'\bconst\s+'+re.escape(parts[-1])+r'\s*:[^=]+?=\s*(.*?);',file.read_text(encoding='utf-8'),re.S)
   if not definition:raise ValueError('Unresolved visibility label: '+expr)
   value=definition[1]
   if expr.endswith('.label'):

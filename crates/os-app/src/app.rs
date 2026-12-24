@@ -3591,13 +3591,7 @@ impl App {
             }
             Then::Signature(n, at, num, den) => {
                 if reply == Reply::Button(Answer::Ok) {
-                    use crate::history::{record, Snap};
-                    let state = &mut self.state;
-                    let patterns = Snap::Patterns { patterns: state.project.patterns.clone(), current: state.pattern };
-                    let arrangements = Snap::PatternArrangements(state.project.arrangements.clone());
-                    record(state, "Set time signature", Snap::Several(vec![patterns, arrangements]));
-                    if at == 0 { crate::timesig::set_start(state, n, num, den); }
-                    else { crate::timesig::set_pattern(state, n, at, num, den); }
+                    crate::timesig::set_pattern(&mut self.state, n, at, num, den);
                 }
             }
             Then::SongSignature(at, num, den) => {
@@ -4313,7 +4307,7 @@ impl App {
                 }
                 crate::automation_feedback::window_info(&self.state, row).map(|info| {
                     (row, crate::plugin_window::ChannelInfo {
-                        icon: crate::playlist::window_icon(&self.state.session.project, &self.state.playlist.icons, row),
+                        icon: crate::playlist::window_icon(&self.state.session.project, row),
                         ..info
                     })
                 })
@@ -6676,9 +6670,14 @@ impl App {
     /// A key pressed while surface `on` has the keyboard focus (`None`: the main window, else that detached window's
     /// native window): it acts on that surface, and a popup or type-in box it opens is drawn there.
     pub fn key_on(&mut self, on: Option<Win>, key: &winit::keyboard::Key, ctrl: bool, alt: bool) {
+        self.keys_on(on, |a| a.key(key, ctrl, alt));
+    }
+
+    /// Handles key input `f` on surface `on`; a popup or box it opens shows there.
+    pub fn keys_on(&mut self, on: Option<Win>, f: impl FnOnce(&mut Self)) {
         let open = |a: &Self| a.state.playlist.popup.is_some() || a.state.playlist.edit.is_some();
         let before = open(self);
-        self.on(on, |a| a.key(key, ctrl, alt));
+        self.on(on, f);
         if !before && open(self) {
             self.state.overlay_on = on.filter(|&w| self.state.is_detached(w));
             self.invalidate();

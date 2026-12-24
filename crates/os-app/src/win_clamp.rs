@@ -120,55 +120,13 @@ pub fn rect_of(s: &State, w: Win) -> Option<Rect> {
 
 /// Windows sit on whole px: a mouse at a fractional display scale (125 %) moves in fractions of one, and parts of a
 /// window worked out two ways then disagree by a rounding (the playlist's scroll parts, a debug assertion).
-const POSITIONED_WINDOWS: [Win; 8] = [
-    Win::ChannelRack, Win::Plugin, Win::Perf, Win::Tapper, Win::Touch, Win::Strum, Win::Arp, Win::PianoDlg,
-];
-
-fn position_mut(s: &mut State, w: Win) -> Option<&mut (f32, f32)> {
-    Some(match w {
-        Win::ChannelRack => &mut s.rack_pos,
-        Win::Plugin => &mut s.plugin_pos,
-        Win::Perf => &mut s.perf.pos,
-        Win::Tapper => &mut s.tapper.pos,
-        Win::Touch => &mut s.touch.pos,
-        Win::Strum => &mut s.strum.pos,
-        Win::Arp => &mut s.arp.pos,
-        Win::PianoDlg => &mut s.piano_dlg.pos[s.piano_dlg.tool.index()],
-        _ => return None,
-    })
-}
-
 fn set_pos(s: &mut State, w: Win, pos: (f32, f32)) {
-<<<<<<< HEAD
     let pos = (pos.0.round(), pos.1.round());
     if let Some(p) = crate::floating::placed(w) {
         (p.set_pos)(s, pos);
     } else if let Some(i) = w.slot() {
         s.wins[i].rect.x = pos.0;
         s.wins[i].rect.y = pos.1;
-||||||| 1e1823b5
-    match w {
-        Win::ChannelRack => s.rack_pos = pos,
-        Win::Plugin => s.plugin_pos = pos,
-        Win::Perf => s.perf.pos = pos,
-        Win::Tapper => s.tapper.pos = pos,
-        Win::Touch => s.touch.pos = pos,
-        Win::Strum => s.strum.pos = pos,
-        Win::Arp => s.arp.pos = pos,
-        Win::PianoDlg => s.piano_dlg.pos[s.piano_dlg.tool.index()] = pos,
-        w => {
-            if let Some(i) = w.slot() {
-                s.wins[i].rect.x = pos.0;
-                s.wins[i].rect.y = pos.1;
-            }
-        }
-=======
-    if let Some(current) = position_mut(s, w) {
-        *current = pos;
-    } else if let Some(i) = w.slot() {
-        s.wins[i].rect.x = pos.0;
-        s.wins[i].rect.y = pos.1;
->>>>>>> ml-new
     }
 }
 
@@ -395,12 +353,13 @@ pub(crate) fn resize_workspace_top(s: &mut State, previous: f32) {
     if !s.native_detached.contains(&Win::ChannelRack) && attached(s.rack_pos.1) {
         s.rack_size.1 = (s.rack_size.1 + s.rack_pos.1 - top).max(views::rack::min_h(s));
     }
-    for w in POSITIONED_WINDOWS {
-        if s.native_detached.contains(&w) {
+    for p in &crate::floating::PLACED {
+        if s.native_detached.contains(&p.win) {
             continue;
         }
-        if let Some(pos) = position_mut(s, w) && attached(pos.1) {
-            pos.1 = top;
+        let (x, y) = (p.pos)(s);
+        if attached(y) {
+            (p.set_pos)(s, (x, top));
         }
     }
 }
@@ -417,20 +376,15 @@ pub fn keep_all(s: &mut State) -> bool {
         return false;
     }
     let mut moved = false;
-<<<<<<< HEAD
-    for w in crate::floating::PLACED.iter().map(|p| p.win) {
-||||||| 1e1823b5
-    for w in [Win::ChannelRack, Win::Plugin, Win::Perf, Win::Tapper, Win::Touch, Win::Strum, Win::Arp, Win::PianoDlg] {
-=======
-    for w in POSITIONED_WINDOWS {
->>>>>>> ml-new
-        let Some(r) = rect_of(s, w) else { continue };
-        // `set_pos` keeps whole px: compare the place it would store, or a fractional one moves on every frame.
-        let Some(pos) = position_mut(s, w) else { continue };
-        let clamped = keep(pos.0, pos.1, r.w, work);
-        let pos = (pos.0.round(), pos.1.round());
-        if clamped != *pos {
-            *pos = clamped;
+    for p in &crate::floating::PLACED {
+        let Some(r) = rect_of(s, p.win) else { continue };
+        // The stored place, which `rect_of` may show elsewhere. Whole px, as `set_pos` keeps them: a fractional one
+        // would move on every frame.
+        let at = (p.pos)(s);
+        let to = keep(at.0, at.1, r.w, work);
+        let to = (to.0.round(), to.1.round());
+        if to != at {
+            (p.set_pos)(s, to);
             moved = true;
         }
     }

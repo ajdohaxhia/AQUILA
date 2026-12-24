@@ -233,6 +233,8 @@ const fn spec(
         parse,
         sound,
         rings: true,
+        blank: None,
+        locate: None,
     }
 }
 

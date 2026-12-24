@@ -152,13 +152,7 @@ pub(crate) const GROUPS: &[(&str, &[(&str, &str)])] = &[
         #[cfg(all(windows, target_arch = "x86_64"))]
         ("32-bit VST2 bridge setup", crate::legacy_vst::VISIBILITY),
         ("Update button", "visible_update"),
-<<<<<<< HEAD
         ("Donate button", "visible_donate"),
-        ("Report a Bug button", "visible_feedback"),
-||||||| 1e1823b5
-        ("Report a Bug button", "visible_feedback"),
-=======
->>>>>>> ml-new
     ]),
     ("Browser", &[
         ("Browser refresh button", crate::views::browser::REFRESH_VISIBILITY),
@@ -450,7 +444,6 @@ pub(crate) const GROUPS: &[(&str, &[(&str, &str)])] = &[
     ("Workspace", &[
         (crate::settings_reset::LABEL, crate::settings_reset::VISIBILITY),
         ("Update preferences", crate::updates::SETTINGS_VISIBILITY),
-        ("Usage statistics setting", crate::usage::VISIBILITY),
         ("Ableton Live and Pro Tools in Open project", "visible_foreign-sessions"),
         ("LMMS in Open project", crate::foreign::LMMS_VISIBILITY),
         ("File management actions", "visible_file-management"),

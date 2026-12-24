@@ -471,7 +471,7 @@ pub fn key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) {
 }
 pub fn paint(ui: &mut crate::app::Ui, r: os_ui::Rect, f: &Form) {
     use crate::{app::Action, dialog::DHit};
-    use os_ui::{Color, Font, Rect};
+    use os_ui::{Font, Rect};
     let accent = ui.t.main();
     ui.c.text(
         Font::new(13),
@@ -490,37 +490,7 @@ pub fn paint(ui: &mut crate::app::Ui, r: os_ui::Rect, f: &Form) {
     ui.c.text(Font::new(13), r.x + 20., r.y + 116., ui.t.text, "Target");
     let field = Rect::new(r.x + 150., r.y + 105., r.w - 170., 34.);
     ui.c.fill_rrect(field, 4., ui.t.sunken);
-<<<<<<< HEAD
     ui.c.stroke_rrect(field, 4., 1., accent);
-    if f.target.all {
-        ui.c.fill_rrect(field.inset(4.), 2., ui.t.button_hi);
-    }
-    ui.c.text(
-        Font::new(14),
-        field.x + 10.,
-        field.y + 9.,
-        accent,
-        &f.target.text,
-    );
-    let caret = field.x + 10. + ui.c.text_width(Font::new(14), f.target.before_caret());
-    ui.c.line(caret, field.y + 7., caret, field.bottom() - 7., 1., accent);
-||||||| 1e1823b5
-    ui.c.stroke_rrect(field, 4., 1., yellow);
-    if f.target.all {
-        ui.c.fill_rrect(field.inset(4.), 2., ui.t.button_hi);
-    }
-    ui.c.text(
-        Font::new(14),
-        field.x + 10.,
-        field.y + 9.,
-        yellow,
-        &f.target.text,
-    );
-    let caret = field.x + 10. + ui.c.text_width(Font::new(14), f.target.before_caret());
-    ui.c.line(caret, field.y + 7., caret, field.bottom() - 7., 1., yellow);
-=======
-    ui.c.stroke_rrect(field, 4., 1., yellow);
->>>>>>> ml-new
     ui.hit(
         field,
         Action::Dlg(DHit::Normalize(Command::Target)),
@@ -529,7 +499,7 @@ pub fn paint(ui: &mut crate::app::Ui, r: os_ui::Rect, f: &Form) {
     use crate::dialog::{text, TextTarget};
     let font = Font::new(14);
     let inner = Rect::new(field.x + 10.0, field.y, field.w - 20.0, field.h);
-    let origin = text::paint(ui, inner, &f.target, true, font, yellow, yellow.with_alpha(90), "");
+    let origin = text::paint(ui, inner, &f.target, true, font, accent, accent.with_alpha(90), "");
     text::carets(ui, field, &f.target, font, origin,
         |pos| Action::Dlg(DHit::TextCaret(TextTarget::Normalize, pos)), "Enter a normalization target");
     ui.c.text_clip(

@@ -1152,8 +1152,8 @@ fn set_icon(s: &mut State, key: usize, icon: Option<usize>) {
         return;
     }
     let region = match picture {
-        Some(crate::channel_icons::Target::Channel(row)) => crate::control::Region::Channel(row),
-        _ => crate::control::Region::Track(track),
+        Some(crate::channel_icons::Target::Channel(row)) => crate::control::command::Region::Channel(row),
+        _ => crate::control::command::Region::Track(track),
     };
     crate::control::edit(s, crate::channel_icons::CHANGE, region, |s| {
         if let Some(target) = picture {
@@ -5215,7 +5215,7 @@ pub fn pick_menu(s: &State, ch: u16, x: f32, y: f32) -> Popup {
         it("Change color...", PickCmd::ChangeColor),
         it("Random color", PickCmd::RandomColor),
         match s.project.channels.iter().position(|c| c.index == ch) {
-            Some(row) => PItem::sub("Change icon...", icon_items(s, row)),
+            Some(row) => crate::channel_icons::menu(s, crate::channel_icons::Target::Channel(row)),
             None => PItem::not_yet("Change icon..."),
         },
         PItem::sep(),
@@ -7907,7 +7907,7 @@ pub fn commit_edit(s: &mut State) {
         let text = e.text.trim();
         if crate::mixer::slot_name(s, track, slot).as_deref() != Some(text) {
             let name = (!text.is_empty()).then(|| text.to_owned());
-            crate::control::edit(s, "Rename effect", crate::control::Region::Track(track), |s| {
+            crate::control::edit(s, "Rename effect", crate::control::command::Region::Track(track), |s| {
                 crate::edit::mixer::set_slot_label(&mut s.session, track, slot, name);
             });
         }
@@ -10313,7 +10313,7 @@ pub fn fill_plugin_window_menu(s: &State, key: usize, menu: &mut Popup) {
             "Rename, color and icon..." => set(it, Cmd::Pick(PickCmd::Rename, ch)),
             "Change color..." => set(it, Cmd::Pick(PickCmd::ChangeColor, ch)),
             "Random color" => set(it, Cmd::Rack(RCmd::RandomColor(key))),
-            "Change icon..." => *it = PItem::sub("Change icon...", icon_items(s, key)),
+            "Change icon..." => *it = crate::channel_icons::menu(s, crate::channel_icons::Target::Channel(key)),
             _ => {}
         }
     }

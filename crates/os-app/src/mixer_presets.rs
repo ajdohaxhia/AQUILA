@@ -237,7 +237,9 @@ fn capture(app: &mut App, scope: Scope, faders: Faders, plugins: bool) -> Result
             channel.track.slots.fill(None);
             channel.track.slot_on.fill(true);
             channel.track.slot_mix.fill(1.0);
-            channel.names.clear();
+            channel.track.slot_names.fill(None);
+            channel.track.slot_colors.fill(None);
+            channel.track.slot_icons.fill(None);
             channel.modulation.clear();
         }
         if let Some((_, before)) = solo && let Some((_, enabled)) = before.iter().find(|(id, _)| *id == n) {
@@ -533,8 +535,9 @@ fn apply_to(app: &mut App, scope: Scope, preset: Preset, targets: Option<Vec<u16
     let mut saved_inputs = BTreeMap::new();
     let mut replacing = BTreeSet::new();
     for (n, state) in entries {
-        let TrackState { channel, input, incoming, input_order } = state;
-        let ChannelCopy { mut track, names, modulation } = channel;
+        let TrackState { mut channel, input, incoming, input_order } = state;
+        channel.settle();
+        let ChannelCopy { mut track, modulation, .. } = channel;
         let destination = next.tracks.get_mut(usize::from(n)).filter(|dst| dst.index == n).ok_or("Select an existing Mixer insert")?;
         track.index = n;
         track.runtime_id = destination.runtime_id;
@@ -545,10 +548,11 @@ fn apply_to(app: &mut App, scope: Scope, preset: Preset, targets: Option<Vec<u16
             next.modulation.extend(modulation.into_iter().map(|mut p|{if let os_model::modulation::Owner::Effect(_,k)=p.owner{p.owner=os_model::modulation::Owner::Effect(n,k);}p.sanitize();p}));
             replacing.insert(n);
             saved_inputs.insert(n, input_order);
-            next.names.retain(|&(track, _), _| track != n);
-            next.names.extend(names.into_iter().map(|(slot, style)| ((n, slot), style)));
         } else {
             track.slots = std::mem::replace(&mut destination.slots, std::array::from_fn(|_| None));
+            track.slot_names = std::mem::replace(&mut destination.slot_names, std::array::from_fn(|_| None));
+            track.slot_colors = destination.slot_colors;
+            track.slot_icons = std::mem::replace(&mut destination.slot_icons, std::array::from_fn(|_| None));
             track.slot_on = destination.slot_on;
             track.slot_mix = destination.slot_mix;
             track.slots_enabled = destination.slots_enabled;
