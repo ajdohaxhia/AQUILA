@@ -3045,9 +3045,13 @@ fn attached_button(ui:&mut Ui,r:Rect,label:&str,action:Action,on:bool) -> Rect {
         } else {
             base
         };
-        let rim = (ui.c.scale.round().max(1.0)) / ui.c.scale;
-        ui.c.fill_rrect(r, 3.0, Chrome::MixerActionEdge.or(t, base.shade(-0.25)));
-        ui.c.fill_rrect(r.inset(rim), 3.0 - rim, face);
+        if t.style.studio() {
+            lk::raised_face(ui.c, r, 4.0_f32.min(r.h / 3.0), face);
+        } else {
+            let rim = (ui.c.scale.round().max(1.0)) / ui.c.scale;
+            ui.c.fill_rrect(r, 3.0, Chrome::MixerActionEdge.or(t, base.shade(-0.25)));
+            ui.c.fill_rrect(r.inset(rim), 3.0 - rim, face);
+        }
         let ink = Chrome::MixerActionInk.or(t, Chrome::ActiveInk.or(t, os_theme::design::ink_on(base)));
         let ink = os_ui::kit::button_ink_on(face, ink);
         if let Some(hit) = glyph { header_action_icon(ui.c, r, hit, on, ink, face); }

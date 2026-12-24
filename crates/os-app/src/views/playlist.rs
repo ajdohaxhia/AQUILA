@@ -3350,8 +3350,16 @@ fn smooth_track_header(
 }
 
 fn labeled_tool(ui: &mut Ui, b: Rect, label: &str, icon: Icon, active: bool, hot: bool) {
-    let ink = tool_face(ui, b, active, hot);
-    ui.c.stroke_rrect(b, 3., 1., if active { ui.t.accent } else { ui.t.text_dim });
+    let ink = if ui.t.style.studio() {
+        let t = ui.t;
+        let face = if active { t.main() } else if hot { t.button_hi } else { t.button };
+        lk::raised_face(ui.c, b, 4.0_f32.min(b.h / 3.0), face);
+        if active { os_theme::design::ink_on(face) } else { t.text }
+    } else {
+        let ink = tool_face(ui, b, active, hot);
+        ui.c.stroke_rrect(b, 3., 1., if active { ui.t.accent } else { ui.t.text_dim });
+        ink
+    };
     let (text, font) = if ui.c.icon_pack() == 0 {
         (b, Font::new(11))
     } else {
