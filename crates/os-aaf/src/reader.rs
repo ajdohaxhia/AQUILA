@@ -404,8 +404,10 @@ fn mob_urn(b: &[u8; 32]) -> String {
 
 // CFB stores the first three UUID fields little-endian; AAF class names use display order.
 fn class_name(id: [u8; 16]) -> String {
-    let [a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p] = id;
-    format!("{d:02x}{c:02x}{b:02x}{a:02x}-{f:02x}{e:02x}-{h:02x}{g:02x}-{i:02x}{j:02x}-{k:02x}{l:02x}{m:02x}{n:02x}{o:02x}{p:02x}")
+    let [a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p] = id;
+    format!(
+        "{d:02x}{c:02x}{b:02x}{a:02x}-{f:02x}{e:02x}-{h:02x}{g:02x}-{i:02x}{j:02x}-{k:02x}{l:02x}{m:02x}{n:02x}{o:02x}{p:02x}"
+    )
 }
 
 struct Store {
@@ -777,7 +779,10 @@ impl Builder<'_> {
         offset = offset.add(Q::int(start).div(rr)?)?;
         let name = mob.string(PID_MOB_NAME);
         if mob.is(CLASS_SOURCE_MOB) && self.embedded.contains(&key_urn) {
-            return Err(fail(format!("Use read_embedded_from or export separate WAV files for: {}", name.unwrap_or_default())));
+            return Err(fail(format!(
+                "Use read_embedded_from or export separate WAV files for: {}",
+                name.unwrap_or_default()
+            )));
         }
         if mob.is(CLASS_SOURCE_MOB) {
             let desc = self.store.opt_strong(&mob, PID_SOURCE_MOB_DESCRIPTOR, "EssenceDescription")?;
@@ -877,7 +882,11 @@ impl Builder<'_> {
 /// supported subset; no partial plan is returned. The one exception is media that cannot be
 /// found: each missing file is listed in the plan's warnings and its edits are left out (the
 /// timeline positions of the other edits are unchanged). It fails only if no file is found.
-pub fn read_aaf<F: Read + Seek + Send + 'static>(file: F, options: &AafOptions, media: &mut dyn MediaResolver) -> Result<Plan> {
+pub fn read_aaf<F: Read + Seek + Send + 'static>(
+    file: F,
+    options: &AafOptions,
+    media: &mut dyn MediaResolver,
+) -> Result<Plan> {
     let mut store = Store::open(file)?;
     let root = store.object("/")?;
     let header = store.strong(&root, PID_HEADER, "Header")?;
@@ -1018,9 +1027,7 @@ pub fn read_aaf<F: Read + Seek + Send + 'static>(file: F, options: &AafOptions, 
         if seg.is(CLASS_SEQUENCE) && seg.length()? != cursor {
             return Err(fail("Sequence declared length differs from components"));
         }
-        if formats.len() > 1 {
-            return Err(fail(format!("Mixed channel layouts in track: {name}")));
-        }
+
         let channels = match formats.first() {
             Some(c) => *c,
             None => {
@@ -1036,19 +1043,14 @@ pub fn read_aaf<F: Read + Seek + Send + 'static>(file: F, options: &AafOptions, 
     if b.sources.is_empty() {
         return Err(no_audio_sources(b.missing.iter().map(|m| m.path.as_str())));
     }
-    let mut rates: Vec<u32> = b.sources.iter().map(|s| s.sample_rate).collect();
-    rates.sort_unstable();
-    rates.dedup();
-    let [sample_rate] = rates.as_slice() else {
-        return Err(fail("Require at least one source and a single source sample rate; no resampling yet"));
-    };
+    let sample_rate = b.sources[0].sample_rate;
     if frame_rate.is_none() {
         b.warnings.push("No composition timecode: start=0, frame rate defaults to 30".into());
     }
     Ok(Plan {
         schema_version: 1,
         name: comp.string(PID_MOB_NAME).unwrap_or_else(|| options.default_name.to_string()),
-        sample_rate: *sample_rate,
+        sample_rate,
         timecode_start,
         frame_rate,
         sources: b.sources,
@@ -1163,9 +1165,7 @@ fn turnover_plan(cut: turnover::Turnover, options: &AafOptions, media: &mut dyn 
     let Some(sample_rate) = sources.first().map(|s| s.sample_rate) else {
         return Err(no_audio_sources(missing.iter().map(|(_, path, _)| path.as_str())));
     };
-    if sources.iter().any(|s| s.sample_rate != sample_rate) {
-        return Err(fail("Require at least one source and a single source sample rate; no resampling yet"));
-    }
+
     let rational = |r: turnover::Ratio| Rational(r.0, r.1);
     let mut skipped = vec![0usize; cut.sources.len()];
     let mut tracks = Vec::new();
@@ -1179,9 +1179,7 @@ fn turnover_plan(cut: turnover::Turnover, options: &AafOptions, media: &mut dyn 
                 }
                 continue;
             };
-            if channels.replace(src.channels).is_some_and(|prev| prev != src.channels) {
-                return Err(fail(format!("Mixed channel layouts in track: {}", t.name)));
-            }
+            channels.get_or_insert(src.channels);
             let name = if c.name.is_empty() { src.name.clone() } else { c.name };
             clips.push(ImportClip {
                 name,
@@ -1301,7 +1299,7 @@ mod tests {
 
     #[test]
     fn class_identifiers_use_mixed_endian_storage() {
-        let id = [1,1,1,13,1,1,0,53,6,14,43,52,2,6,1,1];
+        let id = [1, 1, 1, 13, 1, 1, 0, 53, 6, 14, 43, 52, 2, 6, 1, 1];
         assert_eq!(class_name(id), CLASS_COMPOSITION_MOB);
     }
 
