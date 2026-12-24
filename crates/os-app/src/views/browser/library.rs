@@ -15,9 +15,9 @@ use std::collections::HashMap;
 
 pub const VISIBILITY: &str = "visible_browser-layout-setting";
 pub const ALL: usize = 10;
-const PLUGINS: usize = 11;
-const EFFECTS: usize = 12;
-const RECENT: usize = 13;
+pub(super) const PLUGINS: usize = 11;
+pub(super) const EFFECTS: usize = 12;
+pub(super) const RECENT: usize = 13;
 const COLLECTION: usize = 100;
 const EDGE: f32 = 12.;
 const PITCH: f32 = 30.;
@@ -934,6 +934,7 @@ fn panel(s: &State, open: bool) -> Rect {
 }
 
 pub fn content_inset(s: &State) -> f32 {
+    if s.studio { return 0.; }
     if s.browser_library.open && crate::views::browser_content(s).w >= 365. {
         panel(s, true).w
     } else if matches!(s.browser_tab, crate::plugin_downloads::TAB | crate::shared_themes::TAB) {
@@ -958,6 +959,7 @@ pub fn hover(app: &mut App, x: f32, y: f32) {
         return;
     }
     let available = enabled()
+        && !s.studio
         && s.show_browser
         && !s.browser_auto_hidden
         && matches!(s.native_view, None | Some(crate::app::Win::Browser))
@@ -973,7 +975,12 @@ pub fn hover(app: &mut App, x: f32, y: f32) {
     }
 }
 
-fn sections(s: &State) -> Vec<(usize, Icon, &'static str)> {
+/// The user's own lists: the tab each one is, and its name.
+pub(super) fn collections(s: &State) -> impl Iterator<Item = (usize, &str)> {
+    s.browser_library.saved.collections.iter().enumerate().map(|(i, c)| (COLLECTION + i, c.name.as_str()))
+}
+
+pub(super) fn sections(s: &State) -> Vec<(usize, Icon, &'static str)> {
     let mut sections = vec![
         (ALL, Icon::Browser, "All"),
         (PLUGINS, Icon::Plug, "Plugins"),
@@ -1044,6 +1051,8 @@ pub fn title(s: &State) -> String {
 }
 
 pub fn paint(ui: &mut Ui, s: &State) {
+    // The Studio skin's keys stand over the list (`studio`).
+    if s.studio { return; }
     let r = panel(s, s.browser_library.open);
     let t = ui.t;
     if s.fl_aero && s.browser_library.open {

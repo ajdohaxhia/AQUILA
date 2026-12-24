@@ -1312,6 +1312,8 @@ pub struct Rows {
     pub row_h: f32,
     pub count: u16,
     pub can_add: bool,
+    /// What a row leaves free under its clips.
+    gap: f32,
 }
 
 /// Include content created by all placement paths, even before a live take becomes a clip.
@@ -1415,14 +1417,15 @@ impl Rows {
         for (i,&row) in order.iter().enumerate(){rank[row as usize]=i as u16;top[i]=y;y+=heights[row as usize];}
         top[TRACKS as usize]=y;
         let can_add = mirrored.as_ref().map_or(count < TRACKS, |rows| rows.len() < usize::from(TRACKS));
-        Rows { top,base,heights,revealed,order,rank,row_h,count,can_add }
+        Rows { top,base,heights,revealed,order,rank,row_h,count,can_add,gap:if s.studio { 1.5 } else { 3.0 } }
     }
 
-    /// A clip's height: its row less the 3 px gap.
+    /// The height of row `t` without what is opened under it.
     pub fn base_height(&self,t:u16)->f32{self.base[usize::from(t.min(TRACKS-1))]}
-    pub fn clip_h_for(&self,t:u16)->f32{(self.base_height(t)-3.).max(1.)}
+    /// A clip's height: its row less the gap under it.
+    pub fn clip_h_for(&self,t:u16)->f32{(self.base_height(t)-self.gap).max(1.)}
     pub fn clip_h(&self) -> f32 {
-        self.row_h - 3.0
+        self.row_h - self.gap
     }
 
     pub fn top(&self, t: u16) -> f32 {

@@ -223,7 +223,9 @@ pub fn browser_w(s: &State) -> f32 {
     if s.native_view == Some(Win::Browser) { return s.screen.0; }
     if s.native_detached.contains(&Win::Browser) { return 0.0; }
     if s.browser_auto_hidden {return 8.;}
-    s.browser_w.min(s.screen.0 / 2.0).max(BROWSER_W)
+    // The Studio skin's library begins wider.
+    let width = if s.studio && s.browser_w == BROWSER_W { 252.0 } else { s.browser_w };
+    width.min(s.screen.0 / 2.0).max(BROWSER_W)
 }
 
 /// Shared dock geometry for painting, hit testing and native sample-drop targets.
@@ -240,8 +242,9 @@ pub fn browser_rect(s: &State) -> Rect {
 pub fn browser_content(s: &State) -> Rect {
     let r = browser_rect(s);
     if s.native_view == Some(Win::Browser) { return r; }
-    let split = if browser_right(s) { 8. } else { 0. };
-    Rect::new(r.x + split, r.y, (r.w - 8.).max(0.), r.h)
+    let line = if s.studio && browser::library::enabled() { 1. } else { 8. };
+    let split = if browser_right(s) { line } else { 0. };
+    Rect::new(r.x + split, r.y, (r.w - line).max(0.), r.h)
 }
 
 /// Paints the frame; returns the number of hits registered before the overlays (menus, popups, picker...), which cover

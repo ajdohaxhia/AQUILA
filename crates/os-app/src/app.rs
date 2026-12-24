@@ -332,6 +332,8 @@ pub enum Action {
     DockSplitter,
     /// The editor of the one window covers the arrangement, or leaves it its part again.
     DockWide,
+    /// The lists of the Studio skin's library that have no key of their own (`views::browser::studio`).
+    BrowserMore,
     /// The Studio skin's inspector opens or closes (`crate::inspector`); what it shows opens its menu.
     Inspector,
     InspectRegion(usize),
@@ -15791,6 +15793,11 @@ impl App {
             Action::NewTracks => crate::new_tracks::open(self),
             Action::NewTrack(kind) => crate::new_tracks::choose(self, kind),
             Action::PlDuplicateTrack => crate::new_tracks::duplicate(self),
+            Action::BrowserMore => {
+                let at = self.top_hit(self.mouse.0, self.mouse.1).map_or(self.mouse, |h| (h.rect.x, h.rect.bottom() + 4.0));
+                let items = views::browser::studio::more(&self.state);
+                self.state.playlist.popup = Some(crate::playlist::Popup { x: at.0, y: at.1, items, sub: None, scroll: [0; 2], cascade: Vec::new() });
+            }
             Action::Inspector => crate::inspector::toggle(),
             Action::InspectRegion(i) => {
                 let (x, y) = self.mouse;

@@ -58,7 +58,8 @@ pub(super) fn toolbar(ui: &mut Ui, s: &State, bar: Rect) {
             hint: "Stretch (Shift+M): drag a clip edge to stretch its contents".into(), on: s.playlist.stretch });
     }
     x = pane::tools(ui, x, cy, keys) + 12.0;
-    let snap = language.text(s.playlist.snap.label());
+    // The song's own grid, or the one that the arrangement keeps for itself.
+    let snap = language.text(pl::grid_snap(s).label());
     let w = pane::field_width(ui, false, true, snap).max(84.0);
     x = pane::field(ui, Rect::new(x, bar.y, w, bar.h), None, Some(&glyphs::MAGNET), snap, Action::PlSnap, language.text("Snap")) + 8.0;
     if shown("visible_playlist-clips") {

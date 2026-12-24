@@ -1829,13 +1829,16 @@ fn stack_edges(ui: &mut Ui, s: &State, g: &PGeom, grid: Rect) {
 struct Region { title: Color, body: Color, text: Color, content: Color }
 
 impl Region {
-    /// A region in `color`. Selected it keeps its hue and turns light; muted it goes grey.
+    /// A region in `color`: its body in the colour, its name on a darker band. Selected it turns light, its name dark on
+    /// a pale band; muted it goes grey.
     fn of(t: &os_theme::Palette, color: Color, selected: bool, muted: bool, brightness: f32) -> Region {
         let (black, white) = (Color::rgb(0x101012), Color::rgb(0xffffff));
         let color = if muted { t.grid.mix(t.glyph, 0.26) } else { color };
-        let title = if selected { color.mix(white, 0.62) } else { color.mix(black, 0.10) };
-        let body = if selected { color.mix(black, 0.18) } else { color.mix(black, 0.50 - 0.16 * brightness) };
-        let content = if muted { body.mix(white, 0.28) } else { color.mix(white, 0.74) };
+        let title = if selected { color.mix(white, 0.82) } else { color.mix(black, 0.47) };
+        let body = if selected { color.mix(white, 0.05) } else { color.mix(black, 0.24 - 0.10 * brightness) };
+        // On a bright body the notes and the wave are dark.
+        let bright = track::contrast_ratio(body, white) < 2.3;
+        let content = if muted { body.mix(white, 0.28) } else if bright { color.mix(black, 0.68) } else { color.mix(white, 0.84) };
         Region { title, body, text: lk::ink_on(title), content }
     }
 }
@@ -2153,7 +2156,7 @@ fn clip_contents(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, selected
         if muted {
             ui.c.line(ix, iy + 1.0, ix + 7.0, iy + 8.0, 1.2, ic);
             ui.c.line(ix + 7.0, iy + 1.0, ix, iy + 8.0, 1.2, ic);
-        } else {
+        } else if !s.studio {
             // On whole pixels: a partial repaint draws it exactly as a full one (smooth scrolling stops between them).
             clip_kind_icon(ui, kind, Rect::new((ix - 0.5).round(), iy.round(), 10.0, 10.0), ic);
         }
@@ -2162,7 +2165,7 @@ fn clip_contents(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, selected
         let font = if s.studio || s.ml_smooth { Font::new(11).bold() } else { Font::new(if s.graphite { 10 } else { 12 }) };
         // Level with the icon (its middle is iy + 5).
         let y = if s.graphite { r.y + (TITLE_H - ui.c.line_height(font)) / 2. } else { iy + 5.0 - ui.c.cap_mid(font) };
-        let x = inner.x + if s.studio { 17.0 } else { 14.0 };
+        let x = inner.x + if s.studio { if muted { 15.0 } else { 6.0 } } else { 14.0 };
         let lock = c.position_locked && inner.w >= 27.0
             && crate::workspace_visibility::shown(pl::CLIP_LOCK_VISIBILITY);
         let reserved = if lock { 12.0 } else { 0.0 };

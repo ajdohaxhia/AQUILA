@@ -278,7 +278,7 @@ fn panel_rect(s: &State) -> Rect {
     let r = crate::views::browser_content(s);
     let inset = if view::library::enabled() { view::library::content_inset(s) } else { 0. };
     let h = height(s);
-    Rect::new(r.x + inset, r.bottom() - view::FOOTER_H - h, r.w - inset, h)
+    Rect::new(r.x + inset, r.bottom() - view::footer_h(s) - h, r.w - inset, h)
 }
 
 #[test]
@@ -302,10 +302,103 @@ fn dock_browser_preview_seek_matches_waveform_on_both_sides() {
 }
 fn wave_rect(r:Rect, aero:bool)->Rect {
     if aero { Rect::new(r.x+12.,r.y+8.,(r.w-24.).max(1.),52.+(r.h-HEIGHT)) }
-    else { Rect::new(r.x+8.,r.y+25.,r.w-16.,42.) }
+    else { Rect::new(r.x+8.,r.y+27.,r.w-16.,42.) }
 }
 fn time(seconds:f64)->String {let n=seconds.max(0.) as u64;format!("{}:{:02}",n/60,n%60)}
+/// The Studio skin's player: the sound's name and time, its shape, then the keys and the level on one line.
+fn paint_studio(ui: &mut Ui, s: &State, r: Rect) {
+    use crate::views::glyphs;
+    use os_theme::Color;
+    let (p, t) = (&s.browser_preview, ui.t);
+    let px = 1.0 / ui.c.scale;
+    ui.c.fill_rect_gradient(r, t.window_title.shade(0.01), t.window_title.shade(-0.01), 0.);
+    ui.c.fill_cell(Rect::new(r.x, r.y, r.w, px), t.window_border);
+    ui.hit(r, Action::Swallow, "");
+    let language = crate::prefs::language::Language::current();
+    let time_label = if p.path.is_some() { format!("{} / {}", time(p.position), time(p.duration)) } else { String::new() };
+    let small = Font::new(11);
+    let time_w = ui.c.text_width(small, &time_label);
+    ui.c.text_right(small, r.right() - 10., r.y + 8., t.text_dim, &time_label);
+    let title = p.path.as_ref().and_then(|p| std::path::Path::new(p).file_name()).map(|n| n.to_string_lossy().into_owned());
+    let ink = if title.is_some() { t.text } else { t.text_faint };
+    let title = title.unwrap_or_else(|| language.text("Select audio to preview").into());
+    ui.c.text_clip(Font::new(13).bold(), r.x + 10., r.y + 7., (r.w - 30. - time_w).max(0.), ink, &title);
+    let wave = wave_rect(r, false);
+    ui.c.fill_rrect(wave, 5., t.sunken_dark);
+    let plot = wave.inset(3.);
+    let columns = (plot.w * ui.c.scale).floor() as usize;
+    if !p.peaks.is_empty() && columns > 0 {
+        let gain = volume_gain(s.browser_preview_db);
+        let played = plot.x + (p.position / p.duration.max(0.001)) as f32 * plot.w;
+        let (gone, coming) = (t.main(), t.text_dim);
+        for column in 0..columns {
+            let first = column * p.peaks.len() / columns;
+            let end = ((column + 1) * p.peaks.len() / columns).max(first + 1);
+            let (lo, hi) = p.peaks[first..end].iter().fold((0f32, 0f32), |(lo, hi), &(a, b)| (lo.min(a), hi.max(b)));
+            let x = plot.x + column as f32 / ui.c.scale;
+            let top = plot.cy() - (hi * gain).min(1.) * plot.h * 0.5;
+            let bottom = plot.cy() - (lo * gain).max(-1.) * plot.h * 0.5;
+            ui.c.fill_cell(Rect::new(x, top, px, (bottom - top).max(px)), if x <= played { gone } else { coming });
+        }
+        let place = |fraction: f32| plot.x + fraction * (plot.w - 1.).max(0.);
+        if let Some((a, b)) = p.facts.loop_range {
+            for x in [place(a), place(b)] { ui.c.fill_cell(Rect::new(x, wave.y, 1., wave.h), Color::rgb(0xe3b11c)); }
+        }
+        for &cue in &p.facts.cues {
+            let x = place(cue);
+            ui.c.fill_polygon(&[(x - 3., wave.y), (x + 3., wave.y), (x, wave.y + 4.)], Color::rgb(0xe3b11c));
+        }
+        ui.c.fill_cell(Rect::new(played.clamp(plot.x, plot.right()), wave.y, 1., wave.h), Color::rgb(0xe9e9ec));
+        ui.hit(wave, Action::BrowserPreview(2), language.text("Click waveform to preview from here"));
+    } else if p.path.is_some() {
+        let note = if p.pending.is_some() { "Loading audio..." } else { p.error.as_deref().unwrap_or("") };
+        ui.c.text_center(small, wave, t.text_dim, language.text(note));
+    }
+    // Keys.
+    let y = r.y + 78.;
+    let mut key = |ui: &mut Ui, x: f32, w: f32, cmd: u8, on: bool, hint: &str| {
+        let b = Rect::new(x, y, w, 24.);
+        let hover = ui.hit(b, Action::BrowserPreview(cmd), language.text(hint).to_owned());
+        let face = if on { t.main() } else if hover { t.button_hi } else { t.button };
+        ui.c.fill_rect_gradient(b, face.shade(0.035), face.shade(-0.03), 5.);
+        (b, if on { os_theme::design::ink_on(face) } else { t.glyph })
+    };
+    let (b, ink) = key(ui, r.x + 8., 34., 0, p.playing, if p.playing { "Pause" } else { "Play" });
+    glyphs::draw(ui, if p.playing { &glyphs::PAUSE } else { &glyphs::PLAY }, b, 13., ink);
+    let (b, ink) = key(ui, b.right() + 4., 28., 1, false, "Stop");
+    glyphs::draw(ui, &glyphs::STOP, b, 11., ink);
+    let mut x = b.right() + 8.;
+    let options = [(3u8, "Norm", normalize(), "Auto Normalize: preview only, peak target 0 dBFS"), (4, "Rev", reverse(), "Auto Reverse: preview only"), (5, "Trim", auto_trim(), "Auto Trim: preview only")];
+    let room = (r.right() - 8. - x - 8.) / options.len() as f32;
+    for (cmd, label, on, hint) in options {
+        let (b, ink) = key(ui, x, (room - 0.).max(24.), cmd, on, hint);
+        ui.c.text_center(small, b, ink, language.text(label));
+        x = b.right() + 4.;
+    }
+    // Level.
+    let slider = volume_rect(r);
+    let rail = volume_rail(slider);
+    let db = s.browser_preview_db;
+    let label = if db == 0. { "0.0 dB".into() } else { format!("{db:+.1} dB") };
+    let hover = ui.hit(slider, Action::BrowserPreviewVolume(rail), format!("Preview volume: {label} · drag to adjust, Alt-click to reset"));
+    let span = if db < 0. { -MIN_DB } else { MAX_DB };
+    let thumb = rail.x + rail.w * (1. + db / span) * 0.5;
+    ui.c.fill_rrect(Rect::new(rail.x, rail.cy() - 1.5, rail.w, 3.), 1.5, t.sunken_dark);
+    ui.c.fill_rrect(Rect::new(rail.x, rail.cy() - 1.5, thumb - rail.x, 3.), 1.5, t.main());
+    ui.c.fill_circle(thumb, rail.cy() + 0.7, 6., Color::rgb(0).with_alpha(80));
+    ui.c.fill_circle(thumb, rail.cy(), 5.5, Color::rgb(if hover { 0xffffff } else { 0xd2d2d7 }));
+    let y = slider.cy() - ui.c.line_height(small) / 2.;
+    ui.c.text(small, slider.right() + 6., y, t.text_dim, &label);
+    if crate::workspace_visibility::shown("visible_browser-preview-route") {
+        let button = Rect::new(r.x + 8., r.y + 129., (r.w - 16.).max(1.), 20.);
+        let track = crate::preview_track::destination(&s.project, crate::prefs::number(&crate::prefs::BROWSER_PREVIEW_TRACK));
+        let name = crate::mixer::name(s, track as u16);
+        crate::views::pane::field(ui, button, None, Some(&glyphs::SPEAKER), &name, Action::BrowserPreview(8), "Route Browser preview to a Mixer track");
+    }
+}
+
 pub fn paint(ui:&mut Ui,s:&State,r:Rect) {
+    if s.studio { return paint_studio(ui, s, r); }
     let p=&s.browser_preview;let t=ui.t;
     if s.fl_aero {
         let card=Rect::new(r.x+5.,r.y,(r.w-9.).max(0.),r.h);

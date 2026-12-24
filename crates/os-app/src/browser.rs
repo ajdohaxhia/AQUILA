@@ -331,6 +331,7 @@ impl App {
             BCmd::CloneTab(id) => {
                 if tab_clones::clone_tab(s, id) { crate::browser_preview::dismiss(self); }
             }
+            BCmd::Tab(id) => self.act(Action::BrowserTab(id)),
             BCmd::CloseTabCopy(id) => {
                 let active = s.browser_tab_clones.active_id() == Some(id);
                 if tab_clones::close(s, id) && active { crate::browser_preview::dismiss(self); }
@@ -1427,6 +1428,8 @@ pub enum BCmd {
     FilterFileType(file_filter::Kind),
     EditFileExtensions(file_filter::Extensions),
     ResetCustomFileFilters,
+    /// The list `n` (`Action::BrowserTab`).
+    Tab(usize),
     CloneTab(usize),
     CloseTabCopy(usize),
     Detach,

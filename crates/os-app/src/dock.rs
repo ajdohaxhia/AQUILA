@@ -74,6 +74,8 @@ pub(crate) fn settle(s: &mut State) {
     if s.dock.before.is_none() {
         s.dock.before = Some(slots.map(|i| (s.wins[i].rect, s.wins[i].maxed, s.wins[i].mini)));
         s.startup_layout_pending = false;
+        // Room for a track's name over its keys and its level.
+        if s.playlist.row_h == crate::playlist::ROW_H { s.playlist.row_h = 64.0; }
         s.dock.height = crate::prefs::text(HEIGHT).and_then(|v| v.parse().ok()).filter(|v: &f32| v.is_finite()).unwrap_or(0.0);
         let saved = crate::prefs::text(EDITOR).and_then(|v| v.parse::<usize>().ok()).and_then(|i| PANES.get(i).copied());
         s.dock.last = saved;
