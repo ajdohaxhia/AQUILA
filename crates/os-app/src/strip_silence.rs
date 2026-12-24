@@ -594,16 +594,37 @@ pub fn paint(ui: &mut Ui, r: Rect, f: &Form) {
             );
         }
     }
-    button(
-        ui,
-        Rect::new(r.x + 20., r.y + 341., 505., 30.),
+    let split = Rect::new(r.x + 20., r.y + 341., 505., 30.);
+    let split_hot = ui.hit(
+        split,
+        Action::Dlg(DHit::StripSilence(Command::Split)),
         if f.settings.split {
             "Split clips at silence: On"
         } else {
             "Split clips: Off · trim start and end only"
         },
-        Command::Split,
-        f.settings.split,
+    );
+    if split_hot {
+        ui.c.fill_rrect(split, 4., ui.t.button_hi.with_alpha(90));
+    }
+    let box_r = Rect::new(split.x + 4., split.cy() - 8., 16., 16.);
+    if f.settings.split {
+        ui.c.fill_rrect(box_r, 4., accent);
+        let mark = ui.t.on_main();
+        ui.c.line(box_r.x + 3.5, box_r.cy(), box_r.x + 6.5, box_r.cy() + 3.0, 1.8, mark);
+        ui.c.line(box_r.x + 6.5, box_r.cy() + 3.0, box_r.x + 12.5, box_r.cy() - 3.5, 1.8, mark);
+    } else {
+        ui.c.fill_rrect(box_r, 4., ui.t.menu_panel);
+        ui.c.stroke_rrect(box_r, 4., 1., ui.t.text_dim);
+    }
+    let split_text_y = split.cy() - ui.c.line_height(Font::new(13)) / 2.;
+    ui.c.text(Font::new(13), box_r.right() + 10., split_text_y, ui.t.text, "Split clips at silence");
+    ui.c.text_right(
+        Font::new(12),
+        split.right() - 8.,
+        split.cy() - ui.c.line_height(Font::new(12)) / 2.,
+        if f.settings.split { ui.t.text } else { ui.t.text_dim },
+        if f.settings.split { "On" } else { "Off · trim start and end only" },
     );
     ui.c.text_clip(
         Font::new(12),
