@@ -13,11 +13,14 @@ pub struct FillOptions {
     pub overlap_ms: f64,
     pub edge_ms: f64,
     pub min_gap_ms: f64,
+    /// When targeting another mixer insert, supply a copy of the tone channel
+    /// already routed there. None keeps the original insert, regardless of row.
+    pub tile_source: Option<ClipSource>,
 }
 
 impl Default for FillOptions {
     fn default() -> Self {
-        Self { overlap_ms: 10., edge_ms: 2., min_gap_ms: 0. }
+        Self { overlap_ms: 10., edge_ms: 2., min_gap_ms: 0., tile_source: None }
     }
 }
 
@@ -34,7 +37,7 @@ pub enum FillError {
 /// Pass the live base tempo. Playlist refitting uses that clock even on a tempo track,
 /// so any differing speed inside the requested range needs rendered audio (InvalidTiming).
 /// Supply a normal-speed audio clip already trimmed to the recorded selection. The caller
-/// checks the decoded file and channel kind. Source windows and fades use milliseconds.
+/// checks the decoded file. Source windows and fades use milliseconds.
 pub fn fill_gaps(
     project: &Project,
     tone: &Clip,
@@ -74,7 +77,12 @@ pub fn fill_gaps(
     }
     let duration = f64::from(tone.length) * ms_per_tick;
     let (offset, end) = tone.window.unwrap_or((0., duration));
-    if !matches!(tone.source, ClipSource::Channel(_))
+    let source = options.tile_source.unwrap_or(tone.source);
+    let ClipSource::Channel(target) = source else {
+        return Err(FillError::InvalidTone);
+    };
+    if !crate::crossfade::is_audio(&project.channels, tone)
+        || !project.channel(target).is_some_and(|ch| ch.kind.is_sampler())
         || !offset.is_finite()
         || offset < 0.
         || !end.is_finite()
@@ -125,7 +133,7 @@ pub fn fill_gaps(
             let cross = f64::from(overlap) * ms_per_tick;
             let fade_in = if index == 0 { options.edge_ms.min(ms / 2.) } else { cross };
             let fade_out = if index + 1 == count { options.edge_ms.min(ms - fade_in) } else { cross };
-            let mut clip = Clip::new(at, size, track, tone.source);
+            let mut clip = Clip::new(at, size, track, source);
             clip.window = Some((offset, (offset + ms).min(end)));
             clip.set_gain(tone.gain());
             clip.set_fade_in(Some((fade_in as f32, if index == 0 { 0. } else { tension })));
@@ -191,6 +199,25 @@ mod tests {
         clip.window = Some((500., 1500.));
         clip.set_gain(0.5);
         clip
+    }
+
+    #[test]
+    fn routed_copy_leaves_original_channel_untouched() {
+        let mut p = project();
+        let mut copy = channel(3, ChannelKind::AudioClip);
+        copy.mixer_track = 5;
+        p.channels.push(copy);
+        let source = tone();
+        let fill = |target| {
+            let options = FillOptions { tile_source: Some(target), ..Default::default() };
+            fill_gaps(&p, &source, &[], 2, 0..2000, 120., options)
+        };
+        let clips = fill(ClipSource::Channel(3)).unwrap();
+        assert!(clips.iter().all(|c| c.source == ClipSource::Channel(3)));
+        assert_eq!(source.source, ClipSource::Channel(1));
+        assert_eq!(p.channel(1).unwrap().mixer_track, 0);
+        assert_eq!(fill(ClipSource::Channel(2)), Err(FillError::InvalidTone));
+        assert_eq!(fill(ClipSource::Channel(99)), Err(FillError::InvalidTone));
     }
 
     #[test]
