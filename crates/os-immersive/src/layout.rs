@@ -1,5 +1,7 @@
-// Copyright (c) 2026 ArtCraft Team and the SoundCraft contributors
+// Copyright (C) 2026 ArtCraft Team and the SoundCraft contributors
 // SPDX-License-Identifier: MIT OR Apache-2.0
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 // SoundCraft 4d1055b5b12f2ccbf3a59d27b3394f2c2350ae79, mix/src/pan.rs
 // Converted the stereo fold to frame processing and added a 5.1 monitor bus.
 

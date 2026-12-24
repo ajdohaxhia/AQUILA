@@ -1,3 +1,8 @@
+// Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 thacer13
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Streaming BW64 subset, uncompressed interleaved signed PCM, one UID per track.
 //! ITU-R BS.2088-2 Annex 1 §§2.1, 2.4, 2.6, 3–5, 8. The caller supplies raw
 //! axml and chna bodies. XML semantics and UID bindings belong to the ADM layer.

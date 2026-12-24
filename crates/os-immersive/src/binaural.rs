@@ -1,4 +1,8 @@
+// Copyright (C) 2026 ItsAlphaNeon
+// Copyright (C) 2026 thacer13
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Analytic headphone monitor. One instance per mono source, retained across blocks.
 //! C. P. Brown & R. O. Duda, A Structural Model for Binaural Sound Synthesis,
 //! IEEE Trans. Speech Audio Process. 6 (1998), pp. 476–488, doi:10.1109/89.709673.
