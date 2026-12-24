@@ -18,7 +18,6 @@ pub enum Issue {
     MissingAudio,
     EmptyAudio,
     UnevenChannels,
-    SampleRateMismatch,
     SourceBounds,
     InvalidClip,
 }
@@ -30,11 +29,10 @@ pub struct ClipReport<'a> {
     pub issues: Vec<Issue>,
 }
 
-/// Supply the playback rate from the host. A missing tempo defaults to 120 BPM.
+/// Playback resamples media at its native rate.
 /// The lookup returns None for unavailable media. Only clips with issues are returned.
 pub fn audio_health(
     project: &Project,
-    project_rate: u32,
     lookup: impl Fn(u16) -> Option<AudioInfo>,
 ) -> Vec<ClipReport<'_>> {
     let base = project.tempo.unwrap_or(120.);
@@ -48,7 +46,7 @@ pub fn audio_health(
                 Some(channel) if channel.kind == ChannelKind::AudioClip => {
                     let start = f64::from(clip.position);
                     let duration = map.seconds(start + f64::from(clip.length)) - map.seconds(start);
-                    check_clip(clip, lookup(index), project_rate, duration, project.tick_tempo(base), &channel.sound)
+                    check_clip(clip, lookup(index), duration, project.tick_tempo(base), &channel.sound)
                 }
                 Some(_) => continue,
             };
@@ -63,25 +61,18 @@ pub fn audio_health(
 fn check_clip(
     clip: &Clip,
     audio: Option<AudioInfo>,
-    project_rate: u32,
     duration: f64,
     bpm: f64,
     sound: &crate::ChannelSound,
 ) -> Vec<Issue> {
     let Some(audio) = audio else { return vec![Issue::MissingAudio] };
     let mut issues = Vec::new();
-    if audio.sample_rate != project_rate || audio.sample_rate == 0 {
-        issues.push(Issue::SampleRateMismatch);
-    }
     let frames = audio.channel_frames.iter().copied().min().unwrap_or(0);
     if audio.channel_frames.iter().any(|&length| length != frames) {
         issues.push(Issue::UnevenChannels);
     }
-    if frames == 0 {
+    if frames == 0 || audio.sample_rate == 0 {
         issues.push(Issue::EmptyAudio);
-        return issues;
-    }
-    if audio.sample_rate == 0 {
         return issues;
     }
     let rate = f64::from(audio.sample_rate);
@@ -133,7 +124,7 @@ mod tests {
             ],
             ..Default::default()
         };
-        let report = audio_health(&project, 48000, |_| panic!("no channel to load"));
+        let report = audio_health(&project, |_| panic!("no channel to load"));
         assert_eq!(report.len(), 1);
         assert_eq!(report[0].arrangement_index, 1);
         assert_eq!(report[0].clip.track, 2);
@@ -144,11 +135,13 @@ mod tests {
     fn distinguishes_missing_empty_and_mismatched_media() {
         let check = |info| {
             let clip = Clip::new(0, 96, 0, ClipSource::Channel(1));
-            check_clip(&clip, info, 48000, 0.5, 120., &ChannelSound::default())
+            check_clip(&clip, info, 0.5, 120., &ChannelSound::default())
         };
+        assert!(check(Some(AudioInfo{sample_rate:44100,channel_frames:vec![22050]})).is_empty());
+        assert_eq!(check(Some(AudioInfo{sample_rate:0,channel_frames:vec![22050]})),[Issue::EmptyAudio]);
         assert_eq!(check(None), [Issue::MissingAudio]);
-        assert_eq!(check(Some(media(&[]))), [Issue::SampleRateMismatch, Issue::EmptyAudio]);
-        assert_eq!(check(Some(media(&[0, 1]))), [Issue::SampleRateMismatch, Issue::UnevenChannels, Issue::EmptyAudio]);
+        assert_eq!(check(Some(media(&[]))), [Issue::EmptyAudio]);
+        assert_eq!(check(Some(media(&[0, 1]))), [Issue::UnevenChannels, Issue::EmptyAudio]);
     }
 
     #[test]
@@ -156,7 +149,7 @@ mod tests {
         let duration = 257. * 60. / (130. * 96.);
         let audio = AudioInfo { sample_rate: 48000, channel_frames: vec![59232] };
         let mut clip = Clip::new(0, 257, 1, ClipSource::Channel(1));
-        let check = |c| check_clip(c, Some(audio.clone()), 48000, duration, 130., &ChannelSound::default());
+        let check = |c| check_clip(c, Some(audio.clone()), duration, 130., &ChannelSound::default());
         assert!(check(&clip).is_empty());
         clip.window = Some((0.3, duration * 1000.));
         assert!(check(&clip).is_empty());
@@ -168,7 +161,7 @@ mod tests {
     fn shortest_channel_limits_playback_with_offset_and_stretch() {
         let clip = Clip { window: Some((100., 350.)), ..Clip::new(0, 96, 1, ClipSource::Channel(1)) };
         let sound = ChannelSound { stretch: [0, 0, 10000, 0], ..Default::default() };
-        let check = |frames| check_clip(&clip, Some(media(&[500, frames])), 1000, 0.5, 120., &sound);
+        let check = |frames| check_clip(&clip, Some(media(&[500, frames])), 0.5, 120., &sound);
         assert_eq!(check(350), [Issue::UnevenChannels]);
         assert_eq!(check(347), [Issue::UnevenChannels, Issue::SourceBounds]);
         assert!(check(500).is_empty());
