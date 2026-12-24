@@ -1169,7 +1169,7 @@ fn primary_header_actions(ui: &mut Ui, s: &State, bar: Rect, attached: bool, cen
     let console_label = format!("{desk} ▾");
     let refined = !centered && (traditional::refined(s) || ui.c.graphite);
     let mut buttons = [
-        (if attached { "Detach from Playlist" } else { "Attach to Playlist" },
+        (if attached { "Detach from Arranger" } else { "Attach to Arranger" },
          if attached { "Detach" } else { "Attach" }, MHit::AttachPlaylist, attached, crate::attached_mixer::BUTTON_VISIBILITY),
         ("Mix Assistant", "Mix", MHit::MixAssistant, false, crate::mix_assistant::VISIBILITY),
         (console_label.as_str(), "Console", MHit::AnalogConsole, active, crate::analog_console::VISIBILITY),
@@ -1216,8 +1216,8 @@ fn attached_header_button(ui: &mut Ui, r: Rect, label: &str, action: MHit, on: b
     let command = Action::Mix(action);
     let pressed = ui.down(r, &command);
     let hint = match action {
-        MHit::AttachPlaylist if on => "Detach from Playlist",
-        MHit::AttachPlaylist => "Attach to Playlist",
+        MHit::AttachPlaylist if on => "Detach from Arranger",
+        MHit::AttachPlaylist => "Attach to Arranger",
         MHit::MixAssistant => "Mix Assistant",
         MHit::AnalogConsole => "Analog Console",
         _ => label,
@@ -2996,8 +2996,8 @@ fn attached_button(ui:&mut Ui,r:Rect,label:&str,action:Action,on:bool) -> Rect {
     };
     let hint = match action {
         Action::Mix(MHit::SoloSelection) => "Solo selected Mixer tracks",
-        Action::Mix(MHit::AttachPlaylist) if on => "Detach from Playlist",
-        Action::Mix(MHit::AttachPlaylist) => "Attach to Playlist",
+        Action::Mix(MHit::AttachPlaylist) if on => "Detach from Arranger",
+        Action::Mix(MHit::AttachPlaylist) => "Attach to Arranger",
         Action::Mix(MHit::MixAssistant) => "Mix Assistant",
         Action::Mix(MHit::AnalogConsole) => "Analog Console",
         _ => label,

@@ -299,7 +299,7 @@ fn toolbar(ui: &mut Ui, s: &State, r: Rect) {
                     ("COMP", Icon::Blend, Action::PlTool(if active { PlTool::Paint } else { PlTool::Comp }),
                         if active { "Comping mode: on (G); click to exit" } else { "Comping mode: off (G); click to enable" })
                 } else {
-                    ("ARRANGER", Icon::Playlist, Action::PlArranger, "Open ML Arranger")
+                    ("ARRANGER", Icon::Playlist, Action::PlArranger, "Open Arranger generator")
                 };
                 let hot = ui.hit(b, action, hint);
                 if wide && compact {
