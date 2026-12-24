@@ -1006,6 +1006,44 @@ fn hint_scroll_allowed(s: &State) -> bool {
     !s.bar.editing && shown(crate::toolbar::HINT_SCROLL_VISIBILITY)
 }
 
+fn ellipsize(c: &mut os_ui::Canvas, font: Font, text: &str, max_w: f32, force: bool) -> String {
+    let text = text.trim_end();
+    if max_w <= 0.0 {
+        return String::new();
+    }
+    if !force && c.text_width(font, text) <= max_w {
+        return text.to_string();
+    }
+    let dot_w = c.text_width(font, "…");
+    if dot_w > max_w {
+        return String::new();
+    }
+    let mut out = String::new();
+    let mut used = 0.0;
+    for ch in text.chars() {
+        let mut buf = [0u8; 4];
+        let cw = c.text_width(font, ch.encode_utf8(&mut buf));
+        if used + cw + dot_w > max_w {
+            break;
+        }
+        out.push(ch);
+        used += cw;
+    }
+    let trimmed = out.trim_end().len();
+    out.truncate(trimmed);
+    out.push('…');
+    while out.chars().count() > 1 && c.text_width(font, &out) > max_w {
+        out.pop();
+        if out.pop().is_none() {
+            return "…".to_string();
+        }
+        let trimmed = out.trim_end().len();
+        out.truncate(trimmed);
+        out.push('…');
+    }
+    out
+}
+
 pub(super) fn scrolling_hint_line(
     ui: &mut Ui, s: &State, line: HintLine, font: Font, area: Rect, ink: Color, text: &str,
 ) {
@@ -1018,8 +1056,14 @@ pub(super) fn scrolling_hint_line(
         Cow::Borrowed(text)
     };
     let width = ui.c.text_width(font, &text);
+    let studio = ui.t.style.studio();
     if !hint_scroll_allowed(s) || width <= area.w {
-        ui.c.text_clip(font, area.x, area.y, area.w, ink, &text);
+        if studio && width > area.w {
+            let shown = ellipsize(ui.c, font, &text, area.w, false);
+            ui.c.text_clip(font, area.x, area.y, area.w, ink, &shown);
+        } else {
+            ui.c.text_clip(font, area.x, area.y, area.w, ink, &text);
+        }
         return;
     }
 
@@ -1027,6 +1071,11 @@ pub(super) fn scrolling_hint_line(
     let offset = s.hint_scroll.borrow_mut()[line.index()]
         .paint(&text, cycle, std::time::Instant::now());
     ui.live(Live::HintScroll(line), area);
+    if studio && offset == 0.0 {
+        let shown = ellipsize(ui.c, font, &text, area.w, false);
+        ui.c.text_clip(font, area.x, area.y, area.w, ink, &shown);
+        return;
+    }
     ui.c.push_clip(area);
     for x in [area.x - offset, area.x - offset + cycle] {
         if x < area.right() && x + width > area.x {
@@ -1076,7 +1125,9 @@ fn hint_content(ui: &mut Ui, s: &State, f: &FrameInfo, hp: Rect) {
     let chars:Vec<char>=hint.chars().collect();
     let max_lines = ((hp.h - 4.0) / line_height).floor().max(1.0) as usize;
     let lines = super::settings::wrap_limited(ui, font, hint, text_width, max_lines.saturating_add(1));
-    let scroll_tail = lines.len() > max_lines && hint_scroll_allowed(s);
+    let overflow = lines.len() > max_lines;
+    let scroll_tail = overflow && hint_scroll_allowed(s);
+    let studio = t.style.studio();
     for (row, (start, n)) in lines.into_iter().take(max_lines).enumerate() {
         let area = Rect::new(hp.x + 5.0, hp.y + 2.0 + row as f32 * line_height, text_width, line_height);
         if scroll_tail && row + 1 == max_lines {
@@ -1084,7 +1135,13 @@ fn hint_content(ui: &mut Ui, s: &State, f: &FrameInfo, hp: Rect) {
             scrolling_hint_line(ui, s, HintLine::Compact, font, area, t.text, &tail);
         } else {
             let line: String = chars[start..start + n].iter().collect();
-            ui.c.text_clip(font, area.x, area.y, area.w, t.text, &line);
+            let last_overflow = overflow && row + 1 == max_lines;
+            let shown = if studio && (last_overflow || ui.c.text_width(font, line.trim_end()) > area.w) {
+                ellipsize(ui.c, font, &line, area.w, last_overflow)
+            } else {
+                line
+            };
+            ui.c.text_clip(font, area.x, area.y, area.w, t.text, &shown);
         }
     }
     ui.c.pop_clip();

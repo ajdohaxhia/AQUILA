@@ -3497,16 +3497,22 @@ fn item_h(m: &os_ui::kit::menu::Metrics, it: &pl::PItem) -> f32 {
 
 /// Column and y offset of each item: a new column starts at a column break or when the next item would pass
 /// `max_h` (long menus such as the channel rack's options wrap, spec: ui/channel-rack.md §17-18).
-fn popup_layout(m: &os_ui::kit::menu::Metrics, items: &[pl::PItem], max_h: f32) -> (Vec<(usize, f32)>, usize, f32) {
+fn popup_layout(m: &os_ui::kit::menu::Metrics, items: &[pl::PItem], max_h: f32, studio: bool) -> (Vec<(usize, f32, f32)>, usize, f32) {
     let (mut col, mut y, mut h) = (0usize, 0.0f32, 0.0f32);
     let mut out = Vec::with_capacity(items.len());
-    for it in items {
-        let ih = item_h(m, it);
-        if it.col || (y > 0.0 && y + ih > max_h) {
+    for (i, it) in items.iter().enumerate() {
+        let sep_before = studio && it.head && y > 0.0 && i > 0 && !items[i - 1].sep && !items[i - 1].head && !items[i - 1].col;
+        let gap = if sep_before { 6.0 } else { 0.0 };
+        let mut ih = item_h(m, it);
+        let head_gap = if it.col || (y > 0.0 && y + ih + gap > max_h) {
             col += 1;
             y = 0.0;
-        }
-        out.push((col, y));
+            0.0
+        } else {
+            ih += gap;
+            gap
+        };
+        out.push((col, y, head_gap));
         y += ih;
         h = h.max(y);
     }
@@ -3540,12 +3546,13 @@ fn popup_list(ui: &mut Ui, items: &[pl::PItem], x: f32, y: f32, screen: (f32, f3
     let cw = 20.0 + lw + if kw > 0.0 { kw + 24.0 } else { 12.0 } + 14.0;
     let m = os_ui::kit::menu::metrics(ui.c.scale);
     let max_h = (screen.1 - top - 8.0).max(m.row);
-    let (mut layout, mut cols, mut body_h) = popup_layout(&m, items, max_h);
+    let studio = super::lemon(ui);
+    let (mut layout, mut cols, mut body_h) = popup_layout(&m, items, max_h, studio);
     // Wider than the screen: the columns wrap a scroll bar's height sooner, and as many as fit are shown.
     let room = screen.0 - 2.0;
     let bar_h = if cols > 1 && cw * cols as f32 > room { os_ui::kit::METRICS.scrollbar + 4.0 } else { 0.0 };
     if bar_h > 0.0 {
-        (layout, cols, body_h) = popup_layout(&m, items, (max_h - bar_h).max(m.row));
+        (layout, cols, body_h) = popup_layout(&m, items, (max_h - bar_h).max(m.row), studio);
     }
     let shown = if bar_h > 0.0 { ((room / cw) as usize).clamp(1, cols) } else { cols };
     let first = scroll.min(cols - shown);
@@ -3577,10 +3584,10 @@ fn popup_list(ui: &mut Ui, items: &[pl::PItem], x: f32, y: f32, screen: (f32, f3
     ui.hit(r, Action::Swallow, "");
     let keep_open_highlight = !r.contains(ui.mouse.0, ui.mouse.1);
     for (i, it) in items.iter().enumerate() {
-        let (col, off) = layout[i];
+        let (col, off, head_gap) = layout[i];
         // A column out of view is placed beside the shown ones.
         let at = |col: usize| r.x + m.border + (col as f32 - first as f32) * cw;
-        let rr = Rect::new(at(col), r.y + m.border + off, cw - 2.0 * m.border, item_h(&m, it));
+        let rr = Rect::new(at(col), r.y + m.border + off, cw - 2.0 * m.border, item_h(&m, it) + head_gap);
         rows.push(rr);
         let action = match depth {0=>Action::PlPopup(i),1=>Action::PlPopupSub(i),d=>Action::PlPopupDeep(d,i)};
         if col < first || col >= first + shown {
@@ -3602,12 +3609,23 @@ fn popup_list(ui: &mut Ui, items: &[pl::PItem], x: f32, y: f32, screen: (f32, f3
             continue;
         }
         if it.head {
-            if lemon {
-                ui.c.fill_rrect(Rect::new(rr.x + 3.0, rr.y + 1.0, rr.w - 6.0, rr.h - 2.0), 4.0f32.min(rr.h / 2.0 - 1.0).max(0.0), t.menu_pop_head);
+            if studio {
+                if head_gap > 0.0 {
+                    ui.c.fill_rect(Rect::new(rr.x + 6.0, rr.y + 2.0, rr.w - 12.0, m.line), t.menu_pop_head_text.with_alpha(48));
+                }
+                let pill = Rect::new(rr.x + 3.0, rr.y + head_gap + 1.0, rr.w - 6.0, rr.h - head_gap - 2.0);
+                ui.c.fill_rrect(pill, 4.0f32.min(pill.h / 2.0).max(0.0), t.menu_pop_head);
+                let head_font = os_ui::kit::menu::app_font(t, 10);
+                let ty = pill.cy() - ui.c.line_height(head_font) / 2.0;
+                ui.c.text(head_font, pill.x + 7.0, ty, t.menu_pop_head_text, it.display_label(language));
             } else {
-                ui.c.fill_rect(rr, t.menu_pop_head);
+                if lemon {
+                    ui.c.fill_rrect(Rect::new(rr.x + 3.0, rr.y + 1.0, rr.w - 6.0, rr.h - 2.0), 4.0f32.min(rr.h / 2.0 - 1.0).max(0.0), t.menu_pop_head);
+                } else {
+                    ui.c.fill_rect(rr, t.menu_pop_head);
+                }
+                ui.c.text(os_ui::kit::menu::app_font(t, 10), rr.x + 4.0, rr.y + 1.0 + (rr.h - os_ui::kit::menu::HEAD) / 2.0, t.menu_pop_head_text, it.display_label(language));
             }
-            ui.c.text(os_ui::kit::menu::app_font(t, 10), rr.x + 4.0, rr.y + 1.0 + (rr.h - os_ui::kit::menu::HEAD) / 2.0, t.menu_pop_head_text, it.display_label(language));
             continue;
         }
         // Greyed out: a disabled entry, or a submenu with nothing available in it (it still opens, to show what is

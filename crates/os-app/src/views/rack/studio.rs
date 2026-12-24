@@ -419,12 +419,21 @@ fn header(ui: &mut Ui, s: &State, window: Rect, frame: &FrameInfo, show_steps: b
         let hot = face(ui, add, Action::RackPatternAdd, "Add next empty pattern", false);
         glyph(ui, Icon::Plus, add, 13.0, text(ui, hot));
     }
-    let captions_fit = pattern.right() + add_space + 7.0 <= window.right() - 260.0;
+    let captions_fit = if studio {
+        pattern.right() + add_space + 4.0 <= window.right() - 242.0
+    } else {
+        pattern.right() + add_space + 7.0 <= window.right() - 260.0
+    };
     if captions_fit {
-        label(ui, right(260.0, 42.0), "Swing", text(ui, false), false);
+        let swing_label = if studio { right(242.0, 38.0) } else { right(260.0, 42.0) };
+        label(ui, swing_label, "Swing", text(ui, false), false);
         label(ui, right(166.0, 37.0), "Steps", text(ui, false), false);
     }
-    let swing = right(if captions_fit { 215.0 } else { 175.0 }, 44.0);
+    let swing = if captions_fit && studio {
+        right(202.0, 32.0)
+    } else {
+        right(if captions_fit { 215.0 } else { 175.0 }, 44.0)
+    };
     dial(ui, s, swing.cx(), swing.cy(), KnobId::Swing, false);
     let steps = right(128.0, 31.0);
     face(
@@ -1106,7 +1115,10 @@ fn sequence(
                 continue;
             }
             let studio = ui.t.style.studio();
-            let color = if on && studio { hue } else if on { enabled } else if odd { ui.t.step_b } else { ui.t.step_a };
+            let base = if odd { ui.t.step_b } else { ui.t.step_a };
+            // Vivid theme step colours read as active pads when empty; calm them toward the rack face in Studio.
+            let off = if studio && base.hsl().1 > 0.25 { base.mix(ui.t.window_body, 0.55) } else { base };
+            let color = if on && studio { hue } else if on { enabled } else { off };
             let color = if hot {
                 color.shade(0.10)
             } else if !on && step >= length {
