@@ -777,7 +777,7 @@ impl Builder<'_> {
         offset = offset.add(Q::int(start).div(rr)?)?;
         let name = mob.string(PID_MOB_NAME);
         if mob.is(CLASS_SOURCE_MOB) && self.embedded.contains(&key_urn) {
-            return Err(fail(format!("Embedded essence unsupported: {}", name.unwrap_or_default())));
+            return Err(fail(format!("Use read_embedded_from or export separate WAV files for: {}", name.unwrap_or_default())));
         }
         if mob.is(CLASS_SOURCE_MOB) {
             let desc = self.store.opt_strong(&mob, PID_SOURCE_MOB_DESCRIPTOR, "EssenceDescription")?;
