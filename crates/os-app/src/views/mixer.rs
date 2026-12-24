@@ -1833,7 +1833,15 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
     } else {meter};
     // The Studio skin's strip: the equaliser's curve on top, then the inserts or, when asked for, the VU meter.
     let curve = Rect::new(left+5., ly.y(HEAD_Y0)+39., width-10., 30.);
-    let boxed = Rect::new(left+5., curve.bottom()+4., width-10., if standard {(low(LED_Y)-ly.y(PANEL_Y0)-46.).max(40.)}else{(ly.y(METER_Y1)-ly.y(METER_Y0)-26.).clamp(35.,69.)});
+    let boxed_h = if standard {
+        (low(LED_Y)-ly.y(PANEL_Y0)-46.).max(40.)
+    } else if logic {
+        let room = (low(LED_Y) - 6. - (curve.bottom() + 4. + 8.)).max(0.);
+        (room - 6.0 * 54.0).clamp(69.0, 155.0)
+    } else {
+        (ly.y(METER_Y1)-ly.y(METER_Y0)-26.).clamp(35.,69.)
+    };
+    let boxed = Rect::new(left+5., curve.bottom()+4., width-10., boxed_h);
     let mut meter=if logic {boxed}else if standard {Rect::new(left+14.,ly.y(PANEL_Y0)+29.,width-28.,(ly.y(LED_Y)-ly.y(PANEL_Y0)-45.).max(40.))}else{meter};
     if full && standard && let Some(track) = track.filter(|m| !m.clip_fx && crate::analog_console::preamp_visible()) {
         let control = Rect::new(left + 3., meter.bottom() - 34., width - 6., 34.);
@@ -1940,7 +1948,8 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
         if crate::master_assistant::AVAILABLE {master_assistant_controls(ui,s,Rect::new(left+7.,below,width-14.,42.),false);}
     }
     let controls_top = meter.bottom() + if attached || logic { 8. } else { 36. };
-    let controls = Rect::new(left+4.,controls_top,width-8.,(low(LED_Y)-16.-controls_top).max(0.));
+    let controls_bottom = if logic { low(LED_Y) - 6. } else { low(LED_Y) - 16. };
+    let controls = Rect::new(left+4.,controls_top,width-8.,(controls_bottom-controls_top).max(0.));
     // A VU repaint must redraw the strip background but can retain the complete
     // dynamics/EQ control bank, including its hit targets and live readouts.
     if full && !attached && n != 0 && !standard && controls.h >= 80. {
@@ -3927,7 +3936,7 @@ fn channel_controls_style(ui:&mut Ui,s:&State,n:u16,active:Option<KnobId>,r:Rect
     let vintage = s.vintage_2005 && full;
     let logic = full && channel_strip_look(ui, s);
     let vocal=mx::track(s,n).is_some_and(|t|t.is_vocal());
-    let row=(r.h/if vocal {8.0}else{6.0}).min(if full {74.0}else{57.0});
+    let row=(r.h/if vocal {8.0}else{6.0}).min(if logic {54.0}else if full {74.0}else{57.0});
     let fixed_values = row >= 50.0;
     // On short strips the last readout can extend into the space below the controls.
     let damage = Rect::new(r.x, r.y, r.w, r.h + if fixed_values { 0.0 } else { 22.0 });
@@ -4114,7 +4123,7 @@ fn channel_controls_style(ui:&mut Ui,s:&State,n:u16,active:Option<KnobId>,r:Rect
                 } else { value_box };
                 if logic {
                     // A control that is out shows nothing; the others their value, brighter once moved.
-                    let value_box = Rect::new(value_box.x, value_box.y - 4., value_box.w, value_box.h);
+                    let value_box = Rect::new(value_box.x, value_box.y - 3., value_box.w, value_box.h);
                     let resting = v == 0.0 || (v - id.default_value() as f32).abs() < 0.0001;
                     let text = if db.is_some() && text == "+0dB" { "0dB" } else { text.as_str() };
                     if v != 0.0 || db.is_some() { fitted_center(ui.c, console_font(ui,s,9), value_box, if resting { ui.t.text_faint } else { ui.t.text }, text); }
