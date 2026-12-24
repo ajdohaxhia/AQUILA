@@ -13,7 +13,7 @@ use os_ui::{Color, Font, Rect};
 use super::glyphs;
 use crate::app::{Action, Ui};
 use crate::playlist as pl;
-use pl::Mark;
+use pl::{Cmd, Mark, PItem};
 
 const WHITE: Color = Color::rgb(0xffffff);
 const BLACK: Color = Color::rgb(0x000000);
@@ -270,6 +270,24 @@ pub(super) fn list(ui: &mut Ui, items: &[pl::PItem], x: f32, y: f32, screen: (f3
     (r, rows)
 }
 
+/// Takes out of a menu what the program cannot do yet, with the lines and headings that are then left over nothing.
+pub(crate) fn tidy(items: &mut Vec<PItem>) {
+    for item in items.iter_mut() { if !item.children.is_empty() { tidy(&mut item.children); } }
+    let dead = |item: &PItem| matches!(item.cmd, Cmd::NotYet(_)) && item.children.is_empty() && !item.head && !item.sep;
+    if !items.iter().any(dead) || items.iter().all(|item| dead(item) || item.sep || item.head) { return; }
+    let mut kept: Vec<PItem> = Vec::with_capacity(items.len());
+    for item in std::mem::take(items).into_iter().filter(|item| !dead(item)) {
+        if item.sep || item.head {
+            // A heading or a line right after another one has nothing of its own.
+            while kept.last().is_some_and(|last| last.head || (last.sep && item.sep)) { kept.pop(); }
+            if item.sep && kept.is_empty() { continue; }
+        }
+        kept.push(item);
+    }
+    while kept.last().is_some_and(|last| last.sep || last.head) { kept.pop(); }
+    *items = kept;
+}
+
 #[cfg(test)]
 mod tests {
     use super::signs;
@@ -293,5 +311,20 @@ mod tests {
         ] {
             assert_eq!(super::sentence(text), mac);
         }
+    }
+
+    #[test]
+    fn a_menu_keeps_only_what_works() {
+        use super::{Cmd, PItem, tidy};
+        let item = |label: &'static str| PItem::new(label, Cmd::Nothing);
+        let mut items = vec![PItem::not_yet("a"), PItem::sep(), PItem::head("Files"), PItem::not_yet("b"), PItem::sep(), item("c"),
+            PItem::head("More"), PItem::not_yet("d"), PItem::head("Other"), PItem::sub("e", vec![item("f"), PItem::not_yet("g")]), PItem::sep(), PItem::not_yet("h")];
+        tidy(&mut items);
+        assert_eq!(items.iter().map(|i| i.label.as_ref()).collect::<Vec<_>>(), ["c", "Other", "e"]);
+        assert_eq!(items[2].children.len(), 1);
+        // One that only says what is missing still says it.
+        let mut items = vec![PItem::head("Presets"), PItem::not_yet("(none)")];
+        tidy(&mut items);
+        assert_eq!(items.len(), 2);
     }
 }

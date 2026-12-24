@@ -78,7 +78,7 @@ impl Language {
             "Menu customization" => ["Personnalisation des menus", "Personalización de menús", "Menüs anpassen", "Personalização de menus", "Personalizzazione dei menu"],
             "Mouse and keyboard bindings" => ["Raccourcis souris et clavier", "Atajos de ratón y teclado", "Maus- und Tastaturbelegung", "Atalhos de mouse e teclado", "Scorciatoie di mouse e tastiera"],
             "Display" => ["Affichage", "Pantalla", "Anzeige", "Tela", "Schermo"],
-            "Input" => ["Entrée", "Entrada", "Eingabe", "Entrada", "Input"],
+            "Input" => ["Entrée", "Entrada", "Eingabe", "Entrada", "Ingresso"],
             "Undo history" => ["Historique d’annulation", "Historial de cambios", "Rückgängig-Verlauf", "Histórico de alterações", "Cronologia modifiche"],
             "Hints and warnings" => ["Conseils et avertissements", "Consejos y avisos", "Hinweise und Warnungen", "Dicas e avisos", "Suggerimenti e avvisi"],
             "System" => ["Système", "Sistema", "System", "Sistema", "Sistema"],

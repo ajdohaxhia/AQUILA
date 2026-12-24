@@ -711,7 +711,7 @@ pub fn add_instrument_at(app:&mut App,index:usize,row:u16)->Option<String>{
     if app.state.project.channels.len()==count{crate::history::end_sequence(&mut app.state, previous,"Insert instrument track");return result;}
     let s=&mut app.state;let ch=s.selected_channel;
     let n=mixer::add_track(s,None);
-    let name=pl::track_info(s,row).and_then(|t|t.name.clone()).unwrap_or_else(||crate::rack::channel_name(s,ch));let color=pl::track_info(s,row).and_then(|t|t.color).or(s.project.channels[ch].color);
+    let name=pl::track_info(s,row).and_then(|t|t.name.clone()).unwrap_or_else(||crate::rack::channel_name(s,ch));let color=pl::track_info(s,row).and_then(|t|t.color).or(s.project.channels[ch].color).or_else(||crate::new_tracks::tint(s,row));
     let owner = s.project.channels[ch].index;
     if let Some(m) = mixer::track_mut(s, n) {
         m.name = Some(name.clone());

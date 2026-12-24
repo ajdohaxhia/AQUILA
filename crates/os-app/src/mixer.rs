@@ -3512,7 +3512,7 @@ pub fn effect_menu(s: &State, slot: u8, x: f32, y: f32) -> Popup {
 /// Empty slot: the effect list (§7.1), the plugin palette for this slot at the click (spec: ui/plugin-menu.md §1, §6;
 /// its footer has the Plugin library).
 fn effect_palette(app: &mut App, slot: u8, at: (f32, f32)) {
-    app.open_plugin_palette(crate::plugin_menu::Target::Fx(Some(slot)), at, None);
+    app.offer_plugins(crate::plugin_menu::Target::Fx(Some(slot)), at);
 }
 
 pub(crate) fn clipboard_can_paste(s: &State, track_id: u16, slot: u8) -> bool {

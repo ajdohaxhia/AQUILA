@@ -471,7 +471,10 @@ pub fn held_notes(s: &State, now: f64) -> Vec<Note> {
 impl App {
     /// Instrument insertion prepares a future MIDI take using the current transport settings.
     pub(crate) fn auto_arm_instrument(&mut self, lane: Option<u16>) {
+        // In the Studio skin Play only plays until Record is pressed, unless the user chose otherwise.
+        let unasked = self.studio_skin() && crate::prefs::text(crate::prefs::REC_AUTO_ARM.key).is_none();
         if !Opt::AutoArmInstrument.on()
+            || unasked
             || self.transport.playing()
             || self.state.rec.recording()
             || self.audio_rec.is_some()

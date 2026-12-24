@@ -77,6 +77,8 @@ pub(super) fn toolbar(ui: &mut Ui, s: &State, bar: Rect) {
         right = pane::zoom(ui, right, cy, value, vertical, Action::PlZoom(vertical));
     }
     let name = pl::arrangement_name(s);
+    // The name a new arrangement comes with.
+    let name = if name == "Arrangement" { language.text("Arrangement").to_string() } else { name };
     let w = pane::field_width(ui, false, true, &name).clamp(90.0, 190.0);
     if right - w > x + 12.0 {
         pane::field(ui, Rect::new(right - w, bar.y, w, bar.h), None, Some(&glyphs::TRACKS), &name, Action::PlArrangement, "Arrangement");

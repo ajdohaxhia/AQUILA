@@ -27,6 +27,8 @@ pub(crate) struct Tips {
     /// The control under the pointer with its hint, where the pointer stopped and when.
     on: Option<(Action, String, (f32, f32), Instant)>,
     tag: Option<Tag>,
+    /// The control that was pressed: whoever uses it needs no tag, until the pointer has been elsewhere.
+    pressed: Option<Action>,
     left: Option<Instant>,
     note: Option<Note>,
     /// The message shown last, by its place in memory: the same words again are a new message.
@@ -51,7 +53,16 @@ struct Note {
 fn silent(action: &Action) -> bool {
     !crate::app::hover_is_visible(action)
         || matches!(action, Action::PlPopup(_) | Action::PlPopupSub(_) | Action::PlPopupDeep(..) | Action::MenuItem(..) | Action::MenuSub(..)
-            | Action::Menu(_) | Action::TextCaret(..) | Action::Step(..) | Action::PianoCommand(crate::piano_tools::NCmd::SessionPart(..)))
+            | Action::Menu(_) | Action::NewTrack(_) | Action::Settings(crate::views::settings::SAct::Tab(_)) | Action::TextCaret(..) | Action::Step(..) | Action::PianoCommand(crate::piano_tools::NCmd::SessionPart(..)))
+}
+
+/// A button of the mouse went down.
+pub(crate) fn pressed(app: &mut App) {
+    if !app.state.studio { return; }
+    app.tips.pressed = app.hover.clone();
+    app.tips.on = None;
+    hide(app);
+    app.tips.left = None;
 }
 
 pub(crate) fn tick(app: &mut App) {
@@ -71,7 +82,8 @@ pub(crate) fn tick(app: &mut App) {
         return;
     }
     let busy = app.busy_pointer() || app.state.playlist.popup.is_some() || app.state.menu_open.is_some() || !crate::prefs::check(&SHOWN);
-    let under = app.hover.as_ref().filter(|a| !busy && !silent(a) && !app.hint.trim().is_empty());
+    if app.tips.pressed.is_some() && app.tips.pressed != app.hover { app.tips.pressed = None; }
+    let under = app.hover.as_ref().filter(|a| !busy && !silent(a) && app.tips.pressed.is_none() && !app.hint.trim().is_empty());
     let Some(action) = under else {
         app.tips.on = None;
         return hide(app);
@@ -245,5 +257,28 @@ mod tests {
         app.state.message = Some("Saved project".into());
         tick(&mut app);
         assert!(app.tips.note.is_some());
+    }
+
+    /// A click sends the tag away, and none comes back for the same control.
+    #[test]
+    fn a_press_ends_the_tag_of_its_control() {
+        let mut app = App::new(None);
+        app.set_design(os_theme::design::Design::Lemon, false);
+        let mut c = os_ui::Canvas::new(1600, 1000, 1.0).unwrap();
+        app.paint(&mut c, None);
+        let key = |app: &App, action: Action| app.hits.iter().rev().find(|h| h.action == action).expect("a key").rect;
+        let stop = key(&app, Action::Stop);
+        app.mouse_move(stop.cx(), stop.cy());
+        demo(&mut app);
+        assert!(app.tips.tag.is_some());
+        app.mouse_down();
+        app.mouse_up();
+        assert!(app.tips.tag.is_none());
+        demo(&mut app);
+        assert!(app.tips.tag.is_none(), "it was just used");
+        let start = key(&app, Action::ToStart);
+        app.mouse_move(start.cx(), start.cy());
+        demo(&mut app);
+        assert!(app.tips.tag.is_some(), "another one says what it does");
     }
 }

@@ -1140,6 +1140,8 @@ impl ApplicationHandler<ShellEvent> for Shell {
             }
         }
         #[cfg(target_os = "macos")]
+        #[cfg(all(target_os = "macos", feature = "shots"))]
+        crate::trial::begin();
         menu_bar::install();
         #[cfg(target_os = "macos")]
         { self.app.native_files = true; }
@@ -1155,6 +1157,9 @@ impl ApplicationHandler<ShellEvent> for Shell {
     }
 
     fn user_event(&mut self, el: &ActiveEventLoop, event: ShellEvent) {
+        #[cfg(all(target_os = "macos", feature = "shots"))]
+        if let Some(path) = self.window.as_ref().and_then(|window| macos::trial_step(window))
+            && let Some(canvas) = &self.canvas { let _ = canvas.pixmap.save_png(path); }
         if matches!(event, ShellEvent::MidiInput) {
             MIDI_WAKE_PENDING.store(false, std::sync::atomic::Ordering::Release);
             if self.window.is_some() {

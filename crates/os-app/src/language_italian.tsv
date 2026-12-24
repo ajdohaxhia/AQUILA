@@ -900,7 +900,7 @@ Move down within this menu	Sposta giù in questo menu
 Move earlier	Sposta prima
 Move hint bar in toolbar	Sposta suggerimenti in barra strumenti
 Move later	Sposta dopo
-Move left	Muovi a sinistra
+Move left	Sposta a sinistra
 Move right	Muovi a destra
 Move selected down	Sposta selezionati giù
 Move selected up	Sposta in alto
@@ -1375,7 +1375,7 @@ Settings > General > Display can override the theme's cursor size. Individual ch
 Several patterns overlap here. Select a note in the intended clip, then enter the note.	Più pattern si sovrappongono qui. Seleziona una nota nel clip desiderato, poi inserisci la nota.
 Shared chord chart · Drop chords or click to set the insertion bar	Schema accordi condiviso · Fai drop di accordi o clic per fissare la barra d'inserimento
 Shift down	Sposta giù
-Shift left	Muovi a sinistra
+Shift left	Sposta a sinistra
 Shift right	Sposta a destra
 Shift up	Sposta su
 Shortcuts applied	Scorciatoie applicate
@@ -2118,3 +2118,30 @@ Save the changes to {name} before importing a MIDI file?	Salvare le modifiche a 
 Save the changes to {name} before reverting to the last backup?	Salvare le modifiche a {name} prima di tornare all'ultimo backup?
 Save the changes to {name} before opening an unnamed draft?	Salvare le modifiche a {name} prima di aprire una bozza?
 Save the changes to {name} before closing AQUILA to reset settings?	Salvare le modifiche a {name} prima di chiudere AQUILA e azzerare le impostazioni?
+Input	Ingresso
+Arrangement	Arrangiamento
+Audio Editing	Montaggio audio
+Channel Strips	Channel strip
+EQ and Filters	EQ e filtri
+Metering and Reference	Misurazione e riferimento
+Pitch and Tuning	Intonazione
+Reverb and Delay	Riverbero e delay
+Stereo and Utility	Stereo e utilità
+Drums and Percussion	Batteria e percussioni
+Synths	Sintetizzatori
+Sampling	Campionatori
+Invert polarity	Inverti polarità
+Swap left and right	Scambia sinistra e destra
+Mix level	Livello del mix
+Channel pitch	Intonazione del canale
+Place pattern in the song	Metti il pattern nel brano
+Draw pitch curves	Disegna le curve di intonazione
+Pitch Points	Punti di intonazione
+Turn the effect on	Accendi l’effetto
+Turn the effect off	Spegni l’effetto
+Replace, presets and more	Sostituisci, preset e altro
+Stop pattern	Ferma il pattern
+Play pattern	Riproduci il pattern
+AQUILA closed before {name} was saved. Open the copy it kept at {time}?	AQUILA si è chiuso prima che {name} fosse salvato. Aprire la copia tenuta alle {time}?
+Open the copy	Apri la copia
+Don't open	Non aprire

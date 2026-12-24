@@ -248,7 +248,11 @@ fn head(ui: &mut Ui, s: &State, r: Rect, row: &RowPos, f: &FrameInfo) {
     let name = crate::loop_starter::rack_role_label(channel).map(str::to_owned)
         .or_else(|| channel.name.clone()).unwrap_or_else(|| format!("Channel {}", channel.index + 1));
     let tile = Rect::new(r.x + 20.0, (cy - 12.0).round(), 24.0, 24.0);
-    let kind = track::Picture::named(&name).unwrap_or(if channel.kind == os_model::ChannelKind::AudioClip { track::Picture::Audio } else { track::Picture::Notes });
+    let kind = track::Picture::named(&name).unwrap_or(match channel.kind {
+        os_model::ChannelKind::AudioClip => track::Picture::Audio,
+        os_model::ChannelKind::Automation => track::Picture::Riser,
+        _ => track::Picture::Keys,
+    });
     let over = ui.hit(tile, Action::ChannelSelect(index), Language::current().text("Open the instrument; Ctrl+drag moves the row"));
     track::picture(ui, tile, kind, color, on, over);
 

@@ -6943,6 +6943,9 @@ impl App {
         self.state.studio = self.studio_skin();
         self.state.own_strips = self.state.studio && self.theme.colors.appearance.mixer.is_none();
         crate::dock::settle(&mut self.state);
+        if self.state.studio && let Some(popup) = self.state.playlist.popup.as_mut().filter(|p| p.sub.is_none()) {
+            views::popup::tidy(&mut popup.items);
+        }
         if self.state.native_view.is_none() {
             self.state.toolbar_actions = views::toolbar::ActionSizes::measure(self.state.ai.enabled, self.state.vintage_2005);
             views::toolbar::refresh_layout(&mut self.state);
@@ -9957,6 +9960,12 @@ impl App {
         r.contains(x, y).then_some(r)
     }
 
+    /// What an instrument or an effect is chosen from: the picker with its pictures in the Studio skin, else the palette
+    /// at `at`.
+    pub(crate) fn offer_plugins(&mut self, target: crate::plugin_menu::Target, at: (f32, f32)) {
+        if self.studio_skin() { crate::plugin_picker::open(self, target); } else { self.open_plugin_palette(target, at, None); }
+    }
+
     fn mixer_slot_hover_rect(&self, slot: u8, hit: Rect) -> Rect {
         self.live.iter().find_map(|&(kind, rect)| {
             (kind == Live::MixerSlot(slot) && rect.contains(hit.cx(), hit.cy())).then_some(rect)
@@ -10281,6 +10290,7 @@ impl App {
     }
 
     pub fn mouse_down(&mut self) {
+        crate::tips::pressed(self);
         if self.routing.is_some(){self.routing_press(false);return;}
         self.clear_menu_key();
         self.state.piano.ghost_press = None;
@@ -11266,6 +11276,7 @@ impl App {
 
     /// Right button actions include note edits in the Piano Roll and dragging a scroll bar.
     pub fn mouse_down_right(&mut self) {
+        crate::tips::pressed(self);
         self.right_down = true;
         if self.routing.is_some(){self.routing_press(true);return;}
         self.clear_menu_key();
@@ -15118,6 +15129,8 @@ impl App {
     }
 
     pub fn act(&mut self, a: Action) {
+        #[cfg(all(target_os = "macos", feature = "shots"))]
+        if std::env::var_os("AQUILA_TRIAL").is_some() { eprintln!("TRIAL   {a:?}"); }
         // In the Studio skin a menu hangs under the key of the bar that opens it, wherever on it the pointer is.
         let hangs = self.state.studio && self.state.playlist.popup.is_none() && matches!(a,
             Action::PianoOptions | Action::PianoToolsMenu | Action::PianoSnapMenu | Action::PianoTarget | Action::PlOptions | Action::PlSnap
@@ -15660,7 +15673,7 @@ impl App {
             }
             Action::RackAdd => {
                 let at = self.mouse;
-                self.open_plugin_palette(crate::plugin_menu::Target::Gen(None), at, None);
+                self.offer_plugins(crate::plugin_menu::Target::Gen(None), at);
             }
             // Under the button (spec: ui/plugin-menu.md §1).
             Action::PickerOpen => {
@@ -16527,7 +16540,7 @@ impl App {
             }
             MenuCmd::MorePlugins => {
                 let at = self.mouse;
-                self.open_plugin_palette(crate::plugin_menu::Target::Gen(None), at, None);
+                self.offer_plugins(crate::plugin_menu::Target::Gen(None), at);
             }
             MenuCmd::Rescan => self.start_scan(crate::plugin_db::Mode::Changed),
             // The plugin menus' display mode, as their own radios set it (spec: ui/plugin-menu.md §2-3).
@@ -27253,7 +27266,8 @@ mod tests {
         THEME_DIR.with(|slot| *slot.borrow_mut() = Some(dir.clone()));
         crate::prefs::set_choice(&crate::prefs::MIXER_STYLE, 1);
         let mut app = App::new(None);
-        app.set_design(Design::Lemon, false);
+        // The finish with its VU meters: the Studio skin draws the strips its own way.
+        app.set_design(Design::Citrus, false);
         *app.state.session.project = test_project();
         app.state.z = vec![Win::Mixer];
         app.state.show_browser = false;
@@ -27261,7 +27275,7 @@ mod tests {
         app.state.wins[Win::Mixer.slot().unwrap()].maxed = true;
         mixer::set_layout(&mut app.state, mixer::WIDE);
         mixer::track_mut(&mut app.state, 2).unwrap().channel_layout = 1;
-        let theme = os_theme::fl::remove_key(&os_theme::design::default_text(Design::Lemon), skin::FINISH);
+        let theme = os_theme::fl::remove_key(&os_theme::design::default_text(Design::Citrus), skin::FINISH);
         app.theme_edit(theme);
         app.mouse_move(5.0, 5.0);
         let mut canvas = Canvas::new(1500, 900, 1.0).unwrap();
@@ -27271,11 +27285,11 @@ mod tests {
         let controls = app.live_rect(Live::MixerStripControls(2)).unwrap().inset(4.0);
         let strip = hit_rect(&app, &Action::Mix(mixer::MHit::Strip(2)));
         let sample = |c: &Canvas, x: f32, y: f32| c.pixmap.pixel(x.round() as u32, y.round() as u32).unwrap();
-        let points = [(header.x + 5.0, controls.cy()), (header.x + 2.5, strip.bottom() - 35.0)];
+        let points = [(header.x + 5.0, controls.cy()), (header.x + 5.0, strip.bottom() - 35.0)];
         let original_selection = app.state.selected_mixer;
         let inherited = points.map(|(x, y)| sample(&canvas, x, y));
         let meter_pixels = |c: &Canvas| {
-            let (x, y, w, h) = c.device_rect(meter.inset(6.0));
+            let (x, y, w, h) = c.device_rect(meter.inset(1.0));
             let stride = c.pixmap.width() as usize;
             (y..y + h).flat_map(|row| c.pixmap.pixels()[row * stride + x..row * stride + x + w].iter().copied())
                 .collect::<Vec<_>>()
@@ -42274,6 +42288,13 @@ app.state.cables.borrow_mut().animate(false);
         lane.set(row);
         app.state.z = vec![Win::Playlist];
         frame(&mut app, &mut canvas, None);
+        // It stands where its insert does, further down.
+        let grid = app.pl_grid().unwrap();
+        let y = pl::PGeom::new(&app.state, grid).y_of(row);
+        if y + 60.0 > grid.bottom() {
+            app.state.playlist_scroll.1 += y - grid.y - 60.0;
+            frame(&mut app, &mut canvas, None);
+        }
         open_picker(&mut app, &mut canvas);
         crate::plugin_picker::act(&mut app, crate::plugin_picker::Hit::Tile(false, index));
         crate::plugin_picker::act(&mut app, crate::plugin_picker::Hit::Choose);

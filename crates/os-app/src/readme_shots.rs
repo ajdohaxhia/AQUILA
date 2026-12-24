@@ -380,10 +380,14 @@ fn scene(name: &str, wav: &Path, size: (f32, f32)) -> Option<App> {
             crate::patterns::select(s, 1);
             s.raise(Win::ChannelRack);
         }
-        // What the + of the step sequencer offers.
-        "palette" => {
-            app.mouse = (500.0, 760.0);
-            app.act(crate::app::Action::RackAdd);
+        // What an empty slot of a channel offers.
+        "effects" => {
+            app.state.plugdb.rebuild(&app.state.session.plugins);
+            app.mouse = (300.0, 280.0);
+            app.act(crate::app::Action::Mix(crate::mixer::MHit::TrackSlot(1, 5)));
+            if let Some(popup) = &mut app.state.playlist.popup {
+                popup.sub = popup.items.iter().position(|i| !i.children.is_empty());
+            }
         }
         // "settings3": its fourth page.
         name if name.starts_with("settings") => {

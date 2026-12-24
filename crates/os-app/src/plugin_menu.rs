@@ -102,7 +102,10 @@ fn item(e: &Entry, target: Target, effect: bool) -> PItem {
 struct Folder { items: Vec<PItem>, children: BTreeMap<String, Folder> }
 impl Folder {
     fn rows(self) -> Vec<PItem> {
-        let mut rows: Vec<_> = self.children.into_iter().map(|(name, folder)| PItem::sub(name, folder.rows())).collect();
+        // The folders the program makes carry plain English names; they are listed in the user's language.
+        let language = crate::prefs::language::Language::current();
+        let mut rows: Vec<_> = self.children.into_iter().map(|(name, folder)| PItem::sub(language.text(&name).to_owned(), folder.rows())).collect();
+        rows.sort_by_cached_key(|row| row.label.to_lowercase());
         rows.extend(self.items);
         rows
     }

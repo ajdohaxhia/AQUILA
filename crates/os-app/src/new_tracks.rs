@@ -7,7 +7,7 @@
 //! stands in the song and is open in the piano roll, drums the same in the step sequencer, a voice or an instrument to
 //! record with its channel and input, a file as a clip.
 
-use os_model::{Clip, ClipSource, PlaylistTrackMode};
+use os_model::{Clip, ClipSource, PlaylistTrackMode, Rgb};
 use os_ui::{Color, Font, Rect};
 
 use crate::app::{Action, App, State, Ui, Win};
@@ -35,6 +35,13 @@ pub(crate) fn empty(s: &State) -> bool {
 pub(crate) fn open(app: &mut App) {
     app.state.new_tracks = !app.state.new_tracks;
     app.invalidate();
+}
+
+/// The colour a new track comes with in the Studio skin, unlike its neighbours'.
+pub(crate) fn tint(s: &State, row: u16) -> Option<Rgb> {
+    const TINTS: [u32; 10] = [0x4a86e0, 0x4fb37a, 0xe08a3a, 0x8a63d2, 0x35a5b8, 0xd55b5b, 0xd6a830, 0xcf5f9f, 0x6fae3f, 0x6b78d6];
+    let hex = TINTS[usize::from(row) % TINTS.len()];
+    s.studio.then(|| Rgb::new((hex >> 16) as u8, (hex >> 8) as u8, hex as u8))
 }
 
 /// The row the next track takes.
@@ -68,10 +75,11 @@ pub(crate) fn choose(app: &mut App, kind: Kind) {
             let before = s.history.begin_sequence();
             let n = crate::mixer::add_track(s, None);
             let name = format!("Audio {}", row + 1);
-            if let Some(m) = crate::mixer::track_mut(s, n) { m.name = Some(name.clone()); }
+            let color = tint(s, row);
+            if let Some(m) = crate::mixer::track_mut(s, n) { (m.name, m.color) = (Some(name.clone()), color); }
             crate::attached_mixer::bind(s, row, n);
             let track = &mut pl::arr_mut(s).tracks[usize::from(row)];
-            track.name = Some(name);
+            (track.name, track.color) = (Some(name), color);
             track.mode = PlaylistTrackMode::Audio;
             s.playlist.track = row;
             s.selected_mixer = n;
@@ -107,6 +115,11 @@ pub(crate) fn file(app: &mut App, path: std::path::PathBuf) {
 pub(crate) fn instrument_added(app: &mut App, row: u16, pattern: u16) {
     if !app.state.studio { return; }
     let s = &mut app.state;
+    let color = pl::track_info(s, row).and_then(|t| t.color);
+    let channel = crate::playlist_tracks::header_instrument(s, row);
+    if let Some(channel) = channel { s.project.channels[channel].color = s.project.channels[channel].color.or(color); }
+    let notes = crate::patterns::pat_mut(s, pattern);
+    notes.color = notes.color.or(color);
     let bar = s.project.bar_ticks();
     let at = s.playlist.pos / bar.max(1) * bar;
     pl::arr_mut(s).clips.push(Clip::new(at, 4 * bar, row, ClipSource::Pattern(pattern)));
@@ -237,6 +250,10 @@ mod tests {
         assert_eq!((clip.track, clip.length), (0, 4 * app.state.project.bar_ticks()));
         assert_eq!(crate::dock::editor(&app.state), Some(Win::ChannelRack));
         assert!(app.state.song_mode);
+        // Its colour goes with it, and Play does not record by itself.
+        let color = pl::track_info(&app.state, 0).unwrap().color;
+        assert!(color.is_some() && app.state.project.pattern(app.state.pattern).unwrap().color == color);
+        assert!(!app.state.rec.armed);
         assert!(!empty(&app.state));
     }
 

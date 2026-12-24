@@ -362,6 +362,8 @@ mod theme_library;
 mod templates;
 mod timesig;
 mod tips;
+#[cfg(all(target_os = "macos", feature = "shots"))]
+mod trial;
 mod transport;
 mod typein;
 mod views;

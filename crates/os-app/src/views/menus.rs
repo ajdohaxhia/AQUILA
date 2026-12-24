@@ -681,6 +681,8 @@ pub fn label_now(s: &State, menu: usize, item: &Item) -> std::borrow::Cow<'stati
 pub fn in_menu(s: &State, menu: usize, item: &Item) -> bool {
     // ML Studio's helper (Melli) installs its files from ML Studio's own server: not offered in AQUILA.
     if menu == HELP_MENU && item.label == crate::studio_helper::LABEL { return false; }
+    // The Studio skin's menus list what there is, not what may come.
+    if s.studio && item.kind == Kind::Item && !item.sub && !works(menu, item) { return false; }
     if item.label=="MIDI routing"{return crate::midi_routing::shown();}
     if menu == ADD_MENU && item.label == crate::midi_out_instrument::NAME {
         return crate::midi_out_instrument::visible()
@@ -934,6 +936,20 @@ pub struct BarMenu {
 }
 
 /// The menu bar for the project and windows as they are now.
+/// Lines and headings left over nothing by the entries `in_menu` keeps out.
+fn tidy(rows: &mut Vec<BarRow>) {
+    let mut kept: Vec<BarRow> = Vec::with_capacity(rows.len());
+    for row in std::mem::take(rows) {
+        if row.kind != Kind::Item {
+            while kept.last().is_some_and(|last| last.kind == Kind::Head || (last.kind == Kind::Sep && row.kind == Kind::Sep)) { kept.pop(); }
+            if row.kind == Kind::Sep && kept.is_empty() { continue; }
+        }
+        kept.push(row);
+    }
+    while kept.last().is_some_and(|last| last.kind != Kind::Item) { kept.pop(); }
+    *rows = kept;
+}
+
 pub fn bar_model(s: &State) -> Vec<BarMenu> {
     MENUS
         .iter()
@@ -980,6 +996,7 @@ pub fn bar_model(s: &State) -> Vec<BarMenu> {
                     flat += 1;
                 }
             }
+            if s.studio { tidy(&mut rows); }
             BarMenu { title: bar_title(m.title), rows }
         })
         .collect()
@@ -1456,6 +1473,18 @@ mod tests {
         assert_eq!(playlist.mark, Mark::Check(false));
         let declick = bar[TOOLS_MENU].rows.iter().find(|r| r.label == DECLICK_LABEL).unwrap();
         assert_eq!((declick.enabled, declick.pick, declick.sub.is_some()), (true, None, true), "a submenu of the system's");
+    }
+
+    /// The Studio skin's menus have no entry that does nothing, and no line or heading over nothing.
+    #[test]
+    fn studio_menus_hold_only_what_works() {
+        let mut app = crate::app::App::new(None);
+        app.state.studio = true;
+        for menu in bar_model(&app.state) {
+            assert!(!menu.rows.is_empty(), "{}", menu.title);
+            assert!(menu.rows.windows(2).all(|p| p[0].kind == Kind::Item || p[1].kind == Kind::Item || (p[0].kind == Kind::Sep && p[1].kind == Kind::Head)), "{}", menu.title);
+            assert!(menu.rows.last().unwrap().kind == Kind::Item && menu.rows[0].kind != Kind::Sep, "{}", menu.title);
+        }
     }
 
     /// Every entry that works says what it does (`MenuCmd`), but for those dispatched by their place (FILE's first

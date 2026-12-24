@@ -178,6 +178,14 @@ pub(crate) fn recovery_candidate() -> Option<(PathBuf, String)> {
     Some((backup, revision))
 }
 
+/// The song's name and the hour in an autosave's file name: "untitled (autosaved on 12-24-2026 at 21h18).lmn".
+fn autosaved(file: &str) -> Option<(String, String)> {
+    let (name, rest) = file.rsplit_once(" (autosaved on ")?;
+    let (_, time) = rest.split_once(" at ")?;
+    let (hour, minute) = time.split_once(')')?.0.split_once('h')?;
+    (hour.len() <= 2 && minute.len() == 2 && !name.is_empty()).then(|| (name.to_owned(), format!("{hour}:{minute}")))
+}
+
 impl App {
     pub(crate) fn backup_snapshot(&self) -> Snapshot {
         let s = &self.state;
@@ -211,7 +219,18 @@ impl App {
     pub(crate) fn offer_recovery(&mut self) -> bool {
         let Some((path, revision)) = recovery_candidate() else { return false; };
         use crate::dialog::{Answer, Kind, Msg, Then, spans};
-        let message = format!("A newer autosave is available: {}. Open it as a recovered copy? Choose No to continue with your usual startup project.", path.file_name().unwrap_or_default().to_string_lossy());
+        let file = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        if self.studio_skin() && let Some((name, when)) = autosaved(&file) {
+            // As a Mac asks it: what happened, and what each answer does.
+            let language = crate::prefs::language::Language::current();
+            let name = if name.eq_ignore_ascii_case("untitled") { language.text("Untitled").to_owned() } else { name };
+            let text = language.text("AQUILA closed before {name} was saved. Open the copy it kept at {time}?").replace("{time}", &when);
+            let (before, after) = text.split_once("{name}").unwrap_or((&text, ""));
+            let ask = Msg::new(Kind::Question, "Recover project", spans(&[before, &name, after]), &[Answer::Yes, Answer::No], Then::RecoverProject(path, revision));
+            self.show_msg(ask.labelled(&["Open the copy", "Don't open"]));
+            return true;
+        }
+        let message = format!("A newer autosave is available: {file}. Open it as a recovered copy? Choose No to continue with your usual startup project.");
         self.show_msg(Msg::new(Kind::Question, "Recover project", spans(&[&message]), &[Answer::Yes, Answer::No], Then::RecoverProject(path, revision)));
         true
     }
@@ -355,6 +374,12 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_autosaves_name_tells_the_song_and_the_hour() {
+        assert_eq!(autosaved("My song (autosaved on 12-24-2026 at 21h18).lmn"), Some(("My song".into(), "21:18".into())));
+        assert_eq!(autosaved("My song.lmn"), None);
+    }
     use crate::app::Action;
     use crate::views::settings::{self, SAct};
 

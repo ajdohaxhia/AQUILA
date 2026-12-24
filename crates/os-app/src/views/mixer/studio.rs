@@ -367,7 +367,7 @@ pub(crate) fn strip(ui: &mut Ui, s: &State, n: u16, r: Rect, p: &Parts, f: &Fram
             }
         }
         if let Some(y) = p.picture {
-            let picture = if n == 0 { track::Picture::Output } else { track::Picture::named(&name).unwrap_or(track::Picture::Audio) };
+            let picture = if n == 0 { track::Picture::Output } else { track::Picture::named(&name).unwrap_or(if m.is_some_and(|m| m.auto_instrument.is_some()) { track::Picture::Keys } else { track::Picture::Audio }) };
             let side = PICTURE_H;
             track::tile(ui, Rect::new(body.cx() - side / 2.0, body.y + y, side, side), picture, color, true);
         }

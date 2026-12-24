@@ -1,0 +1,89 @@
+// Copyright (C) 2026 AQUILA contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
+//! For the developers alone (`--features shots`): the running program gets true mouse events as the system sends them,
+//! through its window, so that what lies under the title bar, the frame and the menus can be tried without a hand on
+//! the mouse. `AQUILA_TRIAL="wait 2000; click 300 40; double 800 16; drag 900 16 960 60; key 53"`, in the window's points.
+
+use std::collections::VecDeque;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use objc2::msg_send;
+use objc2::rc::Retained;
+use objc2_app_kit::{NSApplication, NSEvent, NSWindow};
+use objc2_foundation::{MainThreadMarker, NSPoint};
+
+static DUE: Mutex<VecDeque<Vec<String>>> = Mutex::new(VecDeque::new());
+
+/// Reads the script and lets its steps fall due one after another.
+pub(crate) fn begin() {
+    let Ok(script) = std::env::var("AQUILA_TRIAL") else { return };
+    std::thread::spawn(move || {
+        for step in script.split(';') {
+            let words: Vec<String> = step.split_whitespace().map(str::to_owned).collect();
+            let Some(verb) = words.first() else { continue };
+            if verb == "wait" {
+                std::thread::sleep(Duration::from_millis(words.get(1).and_then(|w| w.parse().ok()).unwrap_or(500)));
+                continue;
+            }
+            eprintln!("TRIAL {}", step.trim());
+            DUE.lock().unwrap().push_back(words);
+            for _ in 0..12 {
+                crate::shell::wake_ui();
+                std::thread::sleep(Duration::from_millis(50));
+            }
+        }
+        eprintln!("TRIAL done");
+    });
+}
+
+/// Sends what is due to `window`; `Some`: where the picture of what the program painted is wanted.
+pub(crate) fn step(window: &NSWindow) -> Option<String> {
+    let words = DUE.lock().unwrap().pop_front()?;
+    let n = |i: usize| words.get(i).and_then(|w| w.parse::<f64>().ok()).unwrap_or(0.0);
+    // Left button down 1, up 2, right down 3, up 4, moved 5, left dragged 6.
+    match words[0].as_str() {
+        "move" => send(window, 5, n(1), n(2), 0),
+        "click" => press(window, (1, 2), n(1), n(2), 1),
+        "right" => press(window, (3, 4), n(1), n(2), 1),
+        "double" => { press(window, (1, 2), n(1), n(2), 1); press(window, (1, 2), n(1), n(2), 2); }
+        "drag" => {
+            send(window, 5, n(1), n(2), 0);
+            send(window, 1, n(1), n(2), 1);
+            for i in 1..=8 {
+                let k = f64::from(i) / 8.0;
+                send(window, 6, n(1) + (n(3) - n(1)) * k, n(2) + (n(4) - n(2)) * k, 1);
+            }
+            send(window, 2, n(3), n(4), 1);
+        }
+        "state" => {
+            let f = window.frame();
+            eprintln!("TRIAL frame {} {} {} {} zoomed {} mask {:?} title {} edited {}", f.origin.x, f.origin.y, f.size.width, f.size.height,
+                window.isZoomed(), window.styleMask(), window.title(), window.isDocumentEdited());
+        }
+        "shot" => return words.get(1).cloned(),
+        other => eprintln!("TRIAL no such step: {other}"),
+    }
+    None
+}
+
+fn press(window: &NSWindow, kinds: (usize, usize), x: f64, y: f64, count: isize) {
+    send(window, 5, x, y, 0);
+    send(window, kinds.0, x, y, count);
+    send(window, kinds.1, x, y, count);
+}
+
+fn send(window: &NSWindow, kind: usize, x: f64, y: f64, count: isize) {
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let height = window.frame().size.height;
+    let at = NSPoint::new(x, height - y);
+    // SAFETY: the class method with the types its declaration has; there is no graphics context.
+    let event: Option<Retained<NSEvent>> = unsafe {
+        msg_send![objc2::class!(NSEvent), mouseEventWithType: kind, location: at, modifierFlags: 0usize, timestamp: 0f64,
+            windowNumber: window.windowNumber(), context: std::ptr::null::<objc2::runtime::AnyObject>(), eventNumber: 0isize,
+            clickCount: count, pressure: if count > 0 { 1f32 } else { 0f32 }]
+    };
+    if let Some(event) = event { NSApplication::sharedApplication(mtm).postEvent_atStart(&event, false); }
+}

@@ -57,7 +57,8 @@ pub(super) fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
 
     let y = TITLE + (ROW - 2.0) / 2.0 - 1.0;
     let left = views(ui, s, 14.0, y);
-    let right = levels(ui, s, f, width - 14.0, y);
+    let right = corner(ui, s, width - 14.0, y);
+    let right = levels(ui, s, f, right, y);
     // The transport and the display stand in the middle of the window while they fit there.
     let room = right - left - 28.0;
     let patterns = room >= 760.0;
@@ -151,7 +152,8 @@ fn title(ui: &mut Ui, s: &State, width: f32) {
         right -= 6.0;
     }
     for (shown, icon, action, hint, lamp) in extras(s) {
-        if !shown { continue; }
+        // The system keeps its own title bar for itself: no click would arrive (`corner`).
+        if !shown || native() { continue; }
         let b = Rect::new(right - 26.0, 3.0, 26.0, TITLE - 6.0);
         let hot = ui.hit(b, action, hint);
         if hot { ui.c.fill_rrect(b, 5.0, t.button_hi); }
@@ -165,6 +167,21 @@ fn title(ui: &mut Ui, s: &State, width: f32) {
     let room = (width - 2.0 * side).max(60.0);
     let name = ui.c.shorten(font, &name, room).into_owned();
     ui.c.text_center(font, Rect::new(side, 0.0, room, bar.h), t.text.mix(t.toolbar, 0.12), &name);
+}
+
+/// What is seldom needed, at the right end of the bar where the system draws the title; returns where it begins.
+fn corner(ui: &mut Ui, s: &State, right: f32, y: f32) -> f32 {
+    let keys: Vec<_> = if native() { extras(s).into_iter().rev().filter(|(shown, ..)| *shown).collect() } else { Vec::new() };
+    if keys.is_empty() { return right; }
+    let n = keys.len();
+    let r = Rect::new(right - 34.0 * n as f32, y - 14.0, 34.0 * n as f32, 28.0);
+    plate(ui, r, 6.0);
+    for (i, (_, icon, action, hint, lamp)) in keys.into_iter().enumerate() {
+        let on = lamp.then(|| ui.t.main());
+        let (cell, ink, _) = key(ui, r, 6.0, i, n, action, &hint, on);
+        glyphs::draw(ui, icon, cell, 16.0, ink);
+    }
+    r.x - 16.0
 }
 
 fn extras(s: &State) -> [(bool, &'static TablerIcon, Action, String, bool); 3] {

@@ -108,6 +108,12 @@ fn ns_window(window: &Window) -> Option<Retained<NSWindow>> {
     view.window()
 }
 
+/// The next step of a developer's script (`crate::trial`).
+#[cfg(feature = "shots")]
+pub fn trial_step(window: &Window) -> Option<String> {
+    ns_window(window).and_then(|window| crate::trial::step(&window))
+}
+
 /// The system's own frame with the app's title strip under its clear title bar.
 fn framed_mask() -> NSWindowStyleMask {
     NSWindowStyleMask::Titled | NSWindowStyleMask::Closable | NSWindowStyleMask::Miniaturizable | NSWindowStyleMask::Resizable

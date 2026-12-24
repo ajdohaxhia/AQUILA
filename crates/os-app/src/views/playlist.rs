@@ -3169,6 +3169,7 @@ fn track_picture(s: &State, row: u16) -> Picture {
     match pl::clips(s).iter().find(|c| c.track == row).map(|c| pl::source_kind(s, c.source)) {
         Some(PickKind::Audio) => Picture::Audio,
         Some(PickKind::Automation) => Picture::Riser,
+        _ if crate::playlist_tracks::header_instrument(s, row).is_some() => Picture::Keys,
         _ => Picture::Notes,
     }
 }
