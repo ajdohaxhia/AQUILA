@@ -1,3 +1,5 @@
+24 dicembre 2026: l'owner ha scelto di tenere tutti i materiali; i punti non verificati restano aperti.
+
 # Licenze dei materiali arrivati con ML Studio 1.2
 
 Verifica del 24 dicembre 2026 sui file aggiunti fra `1e1823b5` e `origin/ml-new`
