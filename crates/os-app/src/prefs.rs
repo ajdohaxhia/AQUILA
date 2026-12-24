@@ -713,6 +713,7 @@ pub const FIT_DROPS: Check = Check { key: "playlist_fit_sample_drops", label: "F
 pub const SYNTHWAVE: Check = Check { label: "Synthwave", key: "appearance_3036_synthwave", default: false };
 
 pub const CHECKS: &[&Check] = &[
+    &SYNTHWAVE,
     &DOUBLE_CLICK_RESET,
     &HOVER_MENUS,
     &LEGACY_BROWSER,
@@ -1279,7 +1280,9 @@ main_gui_scaling = 200%
         for c in COMBOS {
             // The priority choice is offered where the system has one (Windows, macOS).
             if c.key == AUDIO_PRIORITY.key && !cfg!(any(windows, target_os = "macos")) { keys.push(c.key); labels.push(c.label); continue; }
-            assert!(combos_shown.contains(&c.label), "{} is a combo on a settings page", c.label);
+            // A featured theme, as the default one, brings its own mixer: the choice shows with the others.
+            let theirs = c.key == MIXER_STYLE.key && app.state.featured_palette().is_some();
+            assert!(theirs || combos_shown.contains(&c.label), "{} is a combo on a settings page", c.label);
             assert!(c.default < c.choices.len(), "{}: default among its choices", c.label);
             keys.push(c.key);
             labels.push(c.label);

@@ -22182,6 +22182,7 @@ mod tests {
         assert!(!grid::enabled());
         crate::prefs::set_choice(&grid::STYLE, 1);
         assert!(grid::enabled());
+        crate::prefs::set_choice(&grid::STYLE, 0);
         let mut canvas = Canvas::new(1400, 850, 1.0).unwrap();
         app.open_settings(THEME);
         app.select_appearance_area(Area::Playlist);
@@ -24700,8 +24701,9 @@ mod tests {
         assert!((app.state.knob(id) - pan - id.notch() * 0.5).abs() < 0.0001);
         assert!(crate::history::undo(&mut app.state).is_some());
         assert_eq!(app.state.knob(id), pan);
+        // One step a report, however far the wheel turned.
         app.wheel(0.0, 3.0, false, false);
-        assert!((app.state.knob(id) - pan - id.notch() * 1.5).abs() < 0.0001);
+        assert!((app.state.knob(id) - pan - id.notch() * 0.5).abs() < 0.0001);
         assert!(crate::history::undo(&mut app.state).is_some());
         assert_eq!(app.state.knob(id), pan);
 
@@ -27890,7 +27892,7 @@ app.state.cables.borrow_mut().animate(false);
         app.open(path.clone());
         assert_eq!(mx::section_label(&app.state, 3), "Drums • Schlagzeug");
         assert_eq!(mx::name(&app.state, 3), "Kick");
-        assert_eq!(views::mixer::visible_range(&app.state, 3, 3).next(), Some(3));
+        assert_eq!(views::mixer::visible_range(&app.state, 3, 3).next(), None, "the project remembers what was folded");
         mx::run(&mut app, MCmd::Separator(3));
         assert!(mx::section_label(&app.state, 3).is_empty());
         crate::history::undo(&mut app.state);
@@ -29149,8 +29151,9 @@ app.state.cables.borrow_mut().animate(false);
         let id=|label:&str|entries.iter().find(|e|e.label==label).unwrap().id.clone();
         let from=hit_rect(&app,&Action::Settings(SAct::MenuLayout(M::Drag(id("Muted")))));
         let to=hit_rect(&app,&Action::Settings(SAct::MenuLayout(M::Drag(id("Preview")))));
+        let above=hit_rect(&app,&Action::Settings(SAct::MenuLayout(M::Drag(id("Lock clip position")))));
         app.mouse_move(from.cx(),from.cy());app.mouse_down();
-        app.mouse_move(to.cx(),to.bottom()-2.);app.mouse_up();frame(&mut app,&mut c,None);
+        app.mouse_move(above.cx(),above.bottom()-2.);app.mouse_up();frame(&mut app,&mut c,None);
         assert_eq!(pl::clip_menu(&app.state,0,0.,0.).items,original,"dropping after the previous row preserves order");
         app.mouse_move(from.cx(),from.cy());app.mouse_down();
         app.mouse_move(to.cx(),to.y+2.);app.mouse_up();frame(&mut app,&mut c,None);
@@ -34838,7 +34841,8 @@ app.state.cables.borrow_mut().animate(false);
                         "Clean Modern pan at {value}, {height}, {px},{py}");
                 }}
                 let counts = blue_sides(&canvas);
-                assert_eq!(counts.map(|n| n > 2), sides, "pan {value}, {height}, {counts:?}");
+                // A few smoothed pixels of the arc end can cross the middle.
+                assert_eq!(counts.map(|n| n > 8), sides, "pan {value}, {height}, {counts:?}");
             }
             let mut ids = vec![pan, KnobId::MixSep(1), KnobId::StandardPreamp(1), KnobId::Strip(1,0),
                 KnobId::Strip(1,1), KnobId::Strip(1,2), KnobId::Strip(1,3), KnobId::Strip(1,4)];
@@ -38782,10 +38786,13 @@ app.state.cables.borrow_mut().animate(false);
         assert_eq!(piano::controls(&app.state).len(), 5);
         app.state.piano.lane = piano::Lane::ChanVolume;
         frame(&mut app, &mut c, None);
+        // With the ramps on, a right drag draws a line instead.
+        crate::prefs::set_text("enabled_piano-velocity-shapes", "0");
         app.mouse_move(g.x_of(48.0) + 1.0, y0);
         app.mouse_down_right();
         app.mouse_move(g.x_of(72.0) + 1.0, y0);
         app.mouse_up();
+        crate::prefs::set_text("enabled_piano-velocity-shapes", "1");
         let left: Vec<(u16, u32)> = piano::controls(&app.state).iter().map(|p| (p.param(), p.position)).collect();
         assert_eq!(left.len(), 3, "{left:?}");
         assert!(left.contains(&(os_model::ControlPoint::PAN, 48)), "pan point kept: {left:?}");
@@ -42854,7 +42861,10 @@ app.state.cables.borrow_mut().animate(false);
         assert_eq!(std::fs::read(dir.join("01 Track 1.wav")).unwrap(), old);
         crate::export::set_auto_number(true);
         let numbered = dir.with_file_name(format!("os-export-{} (2) tracks", std::process::id()));
-        assert!(pl::export_tracks(&mut app).contains(&numbered.to_string_lossy().into_owned()));
+        // The tracks render one after the other: the folder is in the last message.
+        let started = pl::export_tracks(&mut app);
+        let done = finish_playlist_render(&mut app);
+        assert!(done.contains(&numbered.to_string_lossy().into_owned()), "{started} {done}");
         assert!(numbered.join("01 Track 1.wav").is_file());
         assert!(numbered.join("03 Track 3.wav").is_file());
         assert_eq!(std::fs::read(dir.join("01 Track 1.wav")).unwrap(), old);

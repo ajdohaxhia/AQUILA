@@ -356,7 +356,7 @@ fn export(app: &mut App, master: bool) {
     let mut job = crate::pattern_render::job(s, &folder, &name);
     job.options.split = true;
     job.options.split_master = false;
-    job.options.reveal = true;
+    job.options.reveal = !cfg!(test);
     job.capture_tracks = Some(places.iter().map(|(insert, _)| usize::from(*insert)).collect());
     job.immersive = Some(Plan { master, places });
     app.state.dialogs.pop();
@@ -506,6 +506,54 @@ mod tests {
             assert!(sound.left.iter().chain(sound.right.iter()).all(|v| v.abs() <= 0.892));
         }
         assert!(write(&Plan { master: false, places: vec![(1, None)] }, &job(dir.path()), RATE, vec![vec![], vec![0.; 9]], None).is_err());
+    }
+
+    #[test]
+    fn the_buttons_export_the_song_from_its_mixer_inserts() {
+        use os_model::{ChannelKind, Clip, ClipSource};
+        let dir = tempfile::tempdir().unwrap();
+        let wav = dir.path().join("Source.wav");
+        let wave: Vec<f32> = (0..44100).flat_map(|i| { let v = (i as f32 * 0.073).sin() * 0.3; [v, v * 0.7] }).collect();
+        os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &wave).unwrap();
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(crate::app::test_project());
+        app.state.tempo = 120.;
+        app.state.path = Some(dir.path().join("Film.lmn"));
+        crate::playlist::arr_mut(&mut app.state).clips.clear();
+        for i in 0..2u16 {
+            let ch = &mut app.state.project.channels[usize::from(i)];
+            (ch.kind, ch.mixer_track, ch.sample_path) = (ChannelKind::AudioClip, i + 1, Some(wav.to_string_lossy().into_owned()));
+            ch.sound.sampler_flags = Some(os_model::ChannelSound::AUDIO_CLIP_FLAGS);
+            let source = ClipSource::Channel(ch.index);
+            crate::playlist::arr_mut(&mut app.state).clips.push(Clip::new(192 * u32::from(i), 192, i, source));
+        }
+        set(&mut app.state, 2, Some(Room { x: -1., y: 0., z: 0., size: 0. }));
+        for master in [true, false] {
+            open(&mut app);
+            press(&mut app, if master { Hit::Master } else { Hit::Headphones }, 0., 0.);
+            assert!(app.state.dialogs.is_empty() && app.export.is_some(), "{:?}", app.state.message);
+            let started = std::time::Instant::now();
+            while app.export.is_some() {
+                assert!(started.elapsed().as_secs() < 60);
+                app.export_tick();
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+        }
+        let made = dir.path().join("Rendered");
+        let (scene, mut reader) = os_immersive::adm::open(std::fs::File::open(made.join("Film immersive master.wav")).unwrap()).unwrap();
+        let sides: Vec<_> = scene.objects.iter().map(|o| (o.points[0].position.x * 10.).round()).collect();
+        assert_eq!(sides, [-10., -9.], "the insert at the left wall, its two sides next to each other");
+        // Two seconds of song at 48 kHz: the front plays in the first, the placed insert in the second.
+        assert!((96000..200_000).contains(&reader.frames), "{}", reader.frames);
+        let mut samples = vec![0; 12 * 96000];
+        let mut read = 0;
+        while read < samples.len() { read += reader.read_samples(&mut samples[read..]).unwrap(); }
+        let level = |channel: usize, second: usize| samples[12 * 48000 * second..12 * 48000 * (second + 1)].iter().skip(channel).step_by(12).map(|v| f64::from(*v).powi(2)).sum::<f64>().sqrt();
+        assert!(level(0, 0) > 100. * level(0, 1) && level(10, 1) > 100. * level(10, 0), "{} {} {} {}", level(0, 0), level(0, 1), level(10, 0), level(10, 1));
+        assert!((level(11, 1) / level(10, 1) - 0.7).abs() < 0.02);
+        let sound = os_engine::sample::load(&made.join("Film for headphones.wav")).unwrap();
+        let energy = |v: &[f32]| v[48000..96000].iter().map(|v| v * v).sum::<f32>();
+        assert!(energy(&sound.left) > 1.5 * energy(&sound.right), "heard on the left");
     }
 
     #[test]

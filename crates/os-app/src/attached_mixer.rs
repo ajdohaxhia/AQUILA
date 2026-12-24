@@ -2315,7 +2315,8 @@ mod tests {
         clear(&a.state);
         let rows = pl::Rows::new(&a.state);
         assert!(rows.rank(1) > rows.rank(7));
-        assert!(pl::clips(&a.state).iter().any(|c| c.track == 1 && c.source == ClipSource::Pattern(a.state.pattern)));
+        // Its own instrument's clip does not occupy a lane: the take goes over it, and the lane below stays free.
+        assert!(pl::clips(&a.state).iter().any(|c| c.track == 7 && c.source == ClipSource::Pattern(a.state.pattern)));
         assert_eq!(owner(&a.state, 1), None);
         assert_eq!(a.state.project.channels[1].mixer_track, 1);
         crate::history::undo(&mut a.state);
@@ -2345,13 +2346,11 @@ mod tests {
         let clips = pl::clips(&a.state);
         assert!(clips.iter().any(|c| c.track == 7 && c.source == ClipSource::Channel(1)));
         let take = clips.iter().find(|c| c.source == ClipSource::Pattern(a.state.pattern)).unwrap();
-        assert!(placement_order.rank(take.track) > placement_order.rank(7),
-            "choose a free lane below the recording source in the displayed order");
+        assert_eq!(placement_order.rank(take.track), placement_order.rank(7), "over its own instrument's clip, on the same lane");
         let take_row = take.track;
         let assert_below = |s: &State| {
             let rows = pl::Rows::new(s);
-            assert!(rows.rank(take_row) > rows.rank(7) && rows.height(take_row) > 0.,
-                "take on row {take_row} must remain visible below its recording source");
+            assert!(rows.rank(take_row) == rows.rank(7) && rows.height(take_row) > 0., "take on row {take_row} must remain visible");
             assert_eq!(s.project.channels[1].mixer_track, 1);
             assert!(s.project.pattern(s.pattern).unwrap().notes.iter().any(|n| n.channel == 1 && n.key == 60));
         };

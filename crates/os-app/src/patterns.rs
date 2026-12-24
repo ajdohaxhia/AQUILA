@@ -152,6 +152,7 @@ pub fn listed(s: &State) -> Vec<u16> {
     if let Some(ClipSource::Pattern(n)) = s.playlist.source {
         v.push(n);
     }
+    v.push(s.pattern.max(1));
     v.sort_unstable();
     v.dedup();
     if s.project.clip_picker_order.is_empty() { return v; }
@@ -767,11 +768,8 @@ pub(crate) fn delete_picker_patterns(s: &mut State, sorted: &[u16]) {
     ]);
     crate::history::record(s, "Delete selected patterns", undo);
     let map = |n| sorted.binary_search(&n).err().map(|before| n - before as u16);
-    let active = s.project.arrangement().map(|a| a.number);
+    // Every arrangement's clips follow.
     renumber(s, map);
-    for arrangement in s.project.arrangements.iter_mut().filter(|a| Some(a.number) != active) {
-        remap_pattern_clips(arrangement, &map);
-    }
     s.pattern = (s.pattern - sorted.partition_point(|&n| n < s.pattern) as u16).max(1);
 }
 
