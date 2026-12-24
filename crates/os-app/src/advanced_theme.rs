@@ -846,13 +846,33 @@ fn field(ui: &mut Ui, r: Rect, session: &Session, kind: FieldFor, text: &str) {
         Action::Settings(SAct::ThemeEditor(Hit::Field(kind))),
         if kind == FieldFor::Search { "Search all appearance settings" } else { "Click to edit" },
     );
-    ui.c.fill_rrect(r, 3.0, ui.t.sunken);
     let typing = (session.focus == Some(kind)).then_some(if kind == FieldFor::Search {
         &session.query
     } else {
         &session.field
     });
+    if ui.t.style.studio() {
+        let place = search_well(ui, r, kind == FieldFor::Search, typing.is_some());
+        if let Some(field) = typing {
+            let selection = ui.t.main().with_alpha(110);
+            crate::dialog::text::paint(ui, place, field, true, Font::new(13), ui.t.text, selection, "");
+        } else {
+            let y = place.cy() - ui.c.line_height(Font::new(13)) / 2.0;
+            ui.c.text_clip(Font::new(13), place.x, y, place.w, ui.t.text, crate::prefs::language::Language::current().text(&label));
+        }
+        return;
+    }
+    ui.c.fill_rrect(r, 3.0, ui.t.sunken);
     settings::cell_text(ui, r, &label, typing, hover);
+}
+
+/// The Studio skin's field; the glass before what is looked for. Where its text goes.
+fn search_well(ui: &mut Ui, r: Rect, glass: bool, focused: bool) -> Rect {
+    let r = Rect::new(r.x, r.cy() - r.h.min(24.0) / 2.0, r.w, r.h.min(24.0));
+    crate::views::dialog::studio::well(ui, r, focused);
+    let lead = if glass { 26.0 } else { 8.0 };
+    if glass { crate::views::glyphs::draw(ui, &crate::views::glyphs::SEARCH, Rect::new(r.x + 6.0, r.y, 16.0, r.h), 13.0, ui.t.text_dim); }
+    Rect::new(r.x + lead, r.y, (r.w - lead - 6.0).max(0.0), r.h)
 }
 
 pub fn paint_search(ui: &mut Ui, s: &State, r: Rect) {
@@ -860,6 +880,12 @@ pub fn paint_search(ui: &mut Ui, s: &State, r: Rect) {
         field(ui, r, session, FieldFor::Search, "");
     } else {
         let hot = ui.hit(r, Action::Settings(SAct::AppearanceSearch), "Search all appearance settings");
+        if ui.t.style.studio() {
+            let place = search_well(ui, r, true, false);
+            let y = place.cy() - ui.c.line_height(Font::new(13)) / 2.0;
+            ui.c.text_clip(Font::new(13), place.x, y, place.w, ui.t.text_dim, crate::prefs::language::Language::current().text("Search appearance settings..."));
+            return;
+        }
         ui.c.fill_rrect(r, 3.0, ui.t.sunken);
         settings::cell_text(ui, r, "Search appearance settings...", None, hot);
     }

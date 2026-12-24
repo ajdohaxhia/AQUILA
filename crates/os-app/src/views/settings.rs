@@ -1229,7 +1229,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                 ]),
                 g("Plugins", vec![
                     Buttons(vec![("Manage plugins", 124.0)]),
-                    Text(format!("{} instruments, {} effects", s.plugdb.lists.gens.len(), s.plugdb.lists.fx.len()), true),
+                    Text(crate::prefs::language::Language::current().text("{i} instruments, {e} effects").replace("{i}", &s.plugdb.lists.gens.len().to_string()).replace("{e}", &s.plugdb.lists.fx.len().to_string()), true),
                 ]),
                 g("User data folder", vec![txt(user)]),
                 g(crate::factory_folder::GROUP, vec![FactoryFolder]),

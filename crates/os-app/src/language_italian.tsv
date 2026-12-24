@@ -2198,3 +2198,98 @@ Stacked	Sovrapposta
 Scale & Input	Scala e tastiera
 Root	Fondamentale
 Stamp	Timbra
+Reset on transport	Azzera a ogni avvio
+Freeze	Blocca
+Peak	Picco
+Total	Totale
+Voices	Voci
+Keys	Tasti
+Tap	Tocca
+Draw here	Disegna qui
+Direction	Direzione
+Add effect	Aggiungi effetto
+Add plugin	Aggiungi plug-in
+Note	Nota
+Slide to	Scivola a
+Glide to	Glissa a
+Generator	Strumento
+Sample	Campione
+AMOUNT	Quantità
+SPEED	Velocità
+SKEW	Pendenza
+PULSE	Impulso
+MAX	Massimo
+Points	Punti
+No plugins are hosted	Nessun plug-in in uso
+No plugin matches	Nessun plug-in trovato
+Reset on transport: Play and Stop clear the peaks	Play e Stop azzerano i picchi
+Freeze: stop updating the readings	Ferma l’aggiornamento dei valori
+Tap me, or press any key on your MIDI keyboard	Tocca qui, o suona un tasto della tastiera MIDI
+Nudge tempo to align time (Left / pitch bend)	Tieni premuto per rallentare (Sinistra / pitch bend)
+Nudge tempo to align time (Right / pitch bend)	Tieni premuto per accelerare (Destra / pitch bend)
+Apply tempo: tapped tempos set the project tempo	Il tempo battuto diventa quello del progetto
+Draw (left: freehand, right: line)	Disegna (sinistro: a mano libera, destro: linea)
+Paint (draw ignoring the snap)	Dipingi (senza aggancio)
+Erase events	Cancella
+Interpolate (left: straight, right: smooth)	Collega i punti (sinistro: retta, destro: curva)
+Select a stretch of time	Seleziona un tratto
+Zoom (Z; click: in, drag: on the stretch, right-click: out)	Zoom (Z; clic: avvicina, trascina: sul tratto, clic destro: allontana)
+The container is full (15 plugins)	Il contenitore è pieno (15 plug-in)
+Add an instrument or an effect at the end of the chain	Aggiungi uno strumento o un effetto in fondo alla catena
+Add an effect at the end of the chain	Aggiungi un effetto in fondo alla catena
+{time} long, about {size}	{time}, circa {size}
+regions	regioni
+sounds	suoni
+Vol	Vol
+Attach plugin window	Aggancia la finestra
+Detach plugin window	Stacca la finestra
+Level offsets	Livelli
+Polyphony	Polifonia
+Cut self	Taglia sé
+Always glide	Sempre legato
+Enable main pitch	Pitch generale
+Add to key	Somma al tasto
+Thicken	Raddoppia
+Echoes	Echi
+Repeat	Ripeti
+By	Da
+Held notes	Note tenute
+Slide	Scivola
+Choose…	Scegli…
+MIDI From	MIDI da
+MIDI To	MIDI a
+Overview	Panoramica
+Toolbar	Barra
+Search appearance settings...	Cerca nell’aspetto…
+Delete (D) - click or drag deletes clips	Elimina (D): clic o trascina per eliminare le clip
+Recording options	Registrazione
+MIDI input / output devices	Dispositivi MIDI
+Save as new theme...	Salva come tema…
+Share theme	Condividi tema
+Show label	Con il nome
+Mixer meters	Misuratori del mixer
+Full Mixer fader peak meters	Picchi accanto ai fader
+Console activity indicators	Spie di attività nella console
+Playlist grid lines	Linee della griglia
+Playlist clip brightness	Luminosità delle clip
+Playlist keyboard & activity	Tastiera e attività delle tracce
+Playlist record light	Spia di registrazione
+Piano Roll note groups	Gruppi di note del piano roll
+Toolbar & shared controls	Barra e controlli comuni
+Icons & Fonts...	Icone e caratteri…
+Window styles	Stile delle finestre
+Mix window details without changing your layout. Inherit keeps your existing style.	Cambia i dettagli delle finestre senza toccare la disposizione.
+Load theme...	Apri tema…
+Mixer Skin Designer...	Aspetto del mixer…
+Mixer labels and buttons...	Nomi e tasti del mixer…
+Playlist bar colors...	Colori della barra…
+Settings colors...	Colori impostazioni…
+Customize peak meters...	Personalizza i picchi…
+Customize Playlist record light...	Personalizza spia registrazione…
+Customize Traditional Mixer record button...	Tasto registra del mixer tradizionale…
+Fonts & text size	Caratteri
+Featured colors	Colori in evidenza
+Standard details	Dettagli
+Theme tools	Strumenti dei temi
+Choose color...	Scegli colore…
+{i} instruments, {e} effects	{i} strumenti, {e} effetti

@@ -26,7 +26,7 @@ pub fn rect(s: &State) -> Rect {
 }
 
 pub fn bounds(s: &State) -> Rect {
-    rect(s).outset(1.0)
+    super::strum::tool_bounds(s, rect(s))
 }
 
 /// Text vertically centred on `cy`, from `x` (left), centred on it or ending at it (`align` -1, 0, 1).
@@ -65,8 +65,9 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         icons::draw(ui.c, Icon::Close, close.outset(1.0), if hov { t.tx(0xffffff) } else { t.glyph });
     }
 
-    let lf = Font::new(15);
+    let lf = super::strum::tool_font(ui);
     let small = Font::new(9);
+    let studio = t.style.studio();
     let boxed = |ui: &mut Ui, r: Rect| {
         if super::strum::tool_panel(ui, r) {
             // Its card is drawn.
@@ -80,7 +81,7 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
 
     // Pattern: its name, the folder button, the ▸ menu.
     boxed(ui, at(6.0, 28.0, 288.0, 28.0));
-    label(ui, lf, x0 + 14.0, y0 + 42.0, -1, t.text_dim, "Pattern");
+    label(ui, lf, x0 + 14.0, y0 + 42.0, -1, t.text_dim, language.text("Pattern"));
     label(ui, lf, x0 + 68.0, y0 + 42.0, -1, t.text, &s.arp.pattern.name);
     for (r, act, hint) in [(at(240.0, 31.0, 31.0, 22.0), Act::Folder, "Load a pattern file"), (at(273.0, 31.0, 19.0, 22.0), Act::Menu(Menu::Pattern), "Pick a pattern")] {
         let hov = ui.hit(r, Action::Arp(act), hint);
@@ -94,23 +95,24 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     }
 
     // Options.
-    boxed(ui, at(6.0, 63.0, 288.0, 224.0));
-    label(ui, lf, x0 + 10.0, y0 + 72.0, -1, t.text, "Options");
+    boxed(ui, if studio { at(6.0, 69.0, 288.0, 218.0) } else { at(6.0, 63.0, 288.0, 224.0) });
+    if !studio { label(ui, lf, x0 + 10.0, y0 + 72.0, -1, t.text, language.text("Options")); }
     let menu = |ui: &mut Ui, y: f32, text: &str, m: Menu, hint: &'static str, off: bool| {
-        let r = at(91.0, y - 9.0, 72.0, 18.0);
+        let r = if m == Menu::RangeOrder && studio { at(128.0, y - 9.0, 78.0, 18.0) } else { at(91.0, y - 9.0, if studio { 115.0 } else { 72.0 }, 18.0) };
         let hov = !off && ui.hit(r, Action::Arp(Act::Menu(m)), hint);
-        kit::combo(ui.c, t, r, text, Font::new(13), kit::State::new(hov, false, false).with_disabled(off));
+        kit::combo(ui.c, t, r, language.text(text), Font::new(13), kit::State::new(hov, false, false).with_disabled(off));
     };
-    let side = |ui: &mut Ui, x: f32, y: f32, s: &str, off: bool| label(ui, lf, x0 + x, y0 + y, 1, if off { t.text_faint } else { t.text }, s);
-    side(ui, 68.0, 103.0, "Pattern", false);
+    let side = |ui: &mut Ui, x: f32, y: f32, s: &str, off: bool| label(ui, lf, x0 + x, y0 + y, 1, if off { t.text_faint } else { t.text }, language.text(s));
+    side(ui, if studio { 84.0 } else { 68.0 }, 103.0, if studio { "Direction" } else { "Pattern" }, false);
     menu(ui, 103.0, set.order.name(), Menu::Order, "Pattern direction: Normal, Flip or Alternate", false);
-    side(ui, 51.0, 134.0, "Range", false);
-    let range = at(57.0, 124.0, 28.0, 20.0);
+    // The arrows of the Studio skin's box take room: it is wider, and its name ends with the others.
+    let range = if studio { at(91.0, 125.0, 34.0, 18.0) } else { at(57.0, 124.0, 28.0, 20.0) };
+    side(ui, if studio { 84.0 } else { 51.0 }, 134.0, "Range", false);
     let id = KnobId::Arp(Knob::Range);
     let hov = ui.hit(range, Action::Knob(id), s.knob_text(id));
     kit::combo(ui.c, t, range, &set.range_text(), Font::new(13), kit::State::new(hov, false, false));
     menu(ui, 134.0, set.range_order.name(), Menu::RangeOrder, "Range direction: Normal, Flip or Alternate", set.range == 1);
-    side(ui, 51.0, 165.0, "Sync", false);
+    side(ui, if studio { 84.0 } else { 51.0 }, 165.0, "Sync", false);
     menu(ui, 165.0, set.sync.name(), Menu::Sync, "Where the pattern restarts: Time, Block or Chord", false);
 
     let knob = |ui: &mut Ui, cx: f32, cy: f32, r: f32, k: Knob| {
@@ -119,29 +121,39 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         ui.hit(Rect::new(cx - r - 2.0, cy - r - 2.0, 2.0 * r + 4.0, 2.0 * r + 4.0), Action::Knob(id), s.knob_text(id));
         super::knob(ui, cx, cy, r, s.knob_at(id, cx, cy, r + 2.0), k == Knob::TimeMul, t.text, t.text_dim);
     };
-    side(ui, 241.0, 103.0, "Time mul", false);
-    knob(ui, 264.0, 104.0, 13.0, Knob::TimeMul);
-    side(ui, 241.0, 165.0, "Gate", false);
-    knob(ui, 265.0, 166.0, 13.0, Knob::Gate);
+    if studio {
+        let name = language.text("Time mul");
+        let font = ui.c.fit_font(Font::new(11), name, 76.0);
+        label(ui, font, x0 + 252.0, y0 + 127.0, 0, t.text_dim, name);
+        label(ui, Font::new(11), x0 + 252.0, y0 + 180.0, 0, t.text_dim, language.text("Gate"));
+    } else {
+        side(ui, 241.0, 103.0, "Time mul", false);
+        side(ui, 241.0, 165.0, "Gate", false);
+    }
+    let (kx, ky, gy) = if studio { (252.0, 104.0, 157.0) } else { (264.0, 104.0, 166.0) };
+    knob(ui, kx, ky, 13.0, Knob::TimeMul);
+    knob(ui, kx + if studio { 0.0 } else { 1.0 }, gy, 13.0, Knob::Gate);
 
     // Levels.
     side(ui, 52.0, 221.0, "Levels", false);
     for (i, (&cx, &(name, ..))) in [74.0, 108.0, 142.0, 182.0, 216.0, 256.0].iter().zip(LEVELS.iter()).enumerate() {
         knob(ui, cx, 221.0, 13.0, Knob::Level(i as u8));
         let ring = t.h(LEVEL_COLOURS[i]);
-        ui.c.stroke_circle(x0 + cx, y0 + 221.0, 14.5, 1.5, ring);
+        if !studio { ui.c.stroke_circle(x0 + cx, y0 + 221.0, 14.5, 1.5, ring); }
         label(ui, small, x0 + cx, y0 + 243.0, 0, t.text_dim, name);
     }
 
     // Group notes.
     let gr = at(11.0, 263.0, 110.0, 18.0);
     let hov = ui.hit(gr, Action::Arp(Act::Group), "Group arpeggiated notes");
-    if lemon {
+    if studio {
+        super::strum::led(ui, x0 + 19.0, y0 + 270.0, set.group, hov, false);
+    } else if lemon {
         lk::led(ui.c, t, x0 + 19.0, y0 + 272.0, 7.0, kit::State::new(hov, false, set.group));
     } else {
         super::led(ui, x0 + 19.0, y0 + 272.0, set.group);
     }
-    label(ui, Font::new(13), x0 + 29.0, y0 + 272.0, -1, if hov { t.tx(0xffffff) } else { t.text }, "Group notes");
+    label(ui, Font::new(13), x0 + if studio { 32.0 } else { 29.0 }, y0 + if studio { 270.0 } else { 272.0 }, -1, if hov { t.tx(0xffffff) } else { t.text }, language.text("Group notes"));
 
     // Reset, Accept.
     for (r, act, name, hint) in [(at(6.0, 295.0, 59.0, 28.0), Act::Reset, "Reset", "Reset every control"), (at(235.0, 295.0, 59.0, 28.0), Act::Accept, "Accept", "Accept the arpeggio")] {

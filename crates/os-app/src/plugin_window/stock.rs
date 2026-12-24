@@ -107,7 +107,10 @@ pub(super) fn paint(c: &mut Canvas, st: &State, cell: Rect) {
     let p = &st.frame_palette;
     let ink = accent(&st.info.name, p);
     let themed = p.style.fl_aero || p.style.ml_smooth || p.style.neon_3036;
-    if p.style.fl_aero {
+    if p.style.studio() {
+        c.fill_rrect(cell, 6.0, p.window_body);
+        c.stroke_rrect(cell.inset(0.5), 5.5, 1.0, p.window_border);
+    } else if p.style.fl_aero {
         os_ui::aero::panel(c, cell, os_ui::aero::ICE, 6.);
     } else if super::themed_frame(p) {
         c.fill_rrect(cell, 4., p.window_body);

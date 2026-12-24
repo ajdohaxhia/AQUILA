@@ -264,8 +264,10 @@ impl ExportForm {
         let (secs, bytes) = self.summary();
         let mb = bytes / 1_048_576.0;
         let size = if mb >= 10.0 { format!("{mb:.0} MB") } else if mb >= 0.1 { format!("{mb:.1} MB") } else { format!("{:.0} KB", bytes / 1024.0) };
-        if self.regions{return format!("{} regions · {}:{:02} · {size}",self.region_count,(secs/60.) as u32,(secs%60.) as u32);}
-        format!("{}:{:02} long, about {size}", (secs / 60.0) as u32, (secs % 60.0) as u32)
+        let language = crate::prefs::language::Language::current();
+        let time = format!("{}:{:02}", (secs / 60.0) as u32, (secs % 60.0) as u32);
+        if self.regions{return format!("{} {} · {time} · {size}",self.region_count,language.text("regions"));}
+        language.text("{time} long, about {size}").replace("{time}", &time).replace("{size}", &size)
     }
 
     /// The name as typed, trimmed; what is wrong with it.
@@ -323,7 +325,7 @@ impl App {
             o.formats = [false, false, true, false];
             other_options.formats = o.formats;
         }
-        let name = s.path.as_ref().and_then(|p| p.file_stem()).map_or_else(|| "Untitled".to_string(), |n| n.to_string_lossy().into_owned());
+        let name = s.path.as_ref().and_then(|p| p.file_stem()).map_or_else(|| crate::prefs::language::Language::current().text("Untitled").to_string(), |n| n.to_string_lossy().into_owned());
         let folder = match crate::settings_file::get("export_folder").map(PathBuf::from).filter(|d| d.is_dir()) {
             // The project's folder first, else the last one used.
             _ if s.path.as_ref().and_then(|p| p.parent()).is_some_and(|d| d.is_dir()) => s.path.as_ref().and_then(|p| p.parent()).unwrap().to_path_buf(),

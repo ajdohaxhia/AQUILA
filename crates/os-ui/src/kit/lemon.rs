@@ -167,9 +167,13 @@ pub fn combo(c: &mut Canvas, t: &Palette, r: Rect, text: &str, font: Font, st: S
         c.fill_rect_gradient(r, base.shade(0.045), base.shade(-0.03), 5.0);
         c.fill_rect(Rect::new(r.x + 5.0, r.y, r.w - 10.0, px), Color::rgb(0xffffff).with_alpha(40));
         let lh = c.line_height(font);
-        c.text_clip(font, r.x + 9.0, (r.cy() - lh / 2.0).round(), (r.w - 27.0).max(0.0), t.text, text);
-        let (x, y) = (r.right() - 11.0, r.cy());
-        for d in [-1.0, 1.0] { c.polyline(&[(x - 3.0, y + d * 2.2), (x, y + d * 5.0), (x + 3.0, y + d * 2.2)], 1.3, t.text_dim); }
+        // A narrow one gives its value the room.
+        let narrow = r.w < 50.0;
+        let (lead, room, k) = if narrow { (5.0, 16.0, 0.75) } else { (9.0, 27.0, 1.0) };
+        let font = if narrow { c.fit_font(font, text, r.w - room) } else { font };
+        c.text_clip(font, r.x + lead, (r.cy() - lh / 2.0).round(), (r.w - room).max(0.0), t.text, text);
+        let (x, y) = (r.right() - if narrow { 6.5 } else { 11.0 }, r.cy());
+        for d in [-1.0, 1.0] { c.polyline(&[(x - 3.0 * k, y + d * 2.2 * k), (x, y + d * 5.0 * k), (x + 3.0 * k, y + d * 2.2 * k)], 1.3 * k, t.text_dim); }
         return;
     }
     let base = t.sunken;

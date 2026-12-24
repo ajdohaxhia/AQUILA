@@ -206,7 +206,7 @@ fn paint_empty_studio(ui:&mut Ui,r:Rect) {
     if s.busy {ui.c.text_center(Font::new(13),get,ui.t.text,"Cancel download");}
     else {
         ui.c.text_center(Font::new(13),Rect::new(get.x,get.y+6.,get.w,17.),ui.t.text,crate::prefs::language::Language::current().text("Download Starter Pack"));
-        let detail=format!("{} sounds, {:.0} MB, CC0",catalog().len(),total() as f64/1048576.);
+        let detail=format!("{} {}, {:.0} MB, CC0",catalog().len(),crate::prefs::language::Language::current().text("sounds"),total() as f64/1048576.);
         ui.c.text_center(Font::new(11),Rect::new(get.x,get.y+24.,get.w,15.),ui.t.text_dim,&detail);
     }
     ui.c.text_center(Font::new(12),Rect::new(x,get.bottom()+12.,w,16.),ui.t.text_faint,crate::prefs::language::Language::current().text("or drag samples here"));

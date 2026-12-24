@@ -200,10 +200,24 @@ impl Language {
                 if old != source || self.0 != catalog::ITALIAN {
                     return old;
                 }
-                return catalog::italian(source);
+                let found = catalog::italian(source);
+                #[cfg(feature = "shots")]
+                if found == source { missing(source); }
+                return found;
             }
         };
         translations.get(self.0 - 1).copied().unwrap_or(source)
+    }
+}
+
+/// For the developers (`--features shots`): with `AQUILA_WORDS` set, each phrase that has no Italian yet, once.
+#[cfg(feature = "shots")]
+fn missing(source: &str) {
+    use std::sync::{Mutex, OnceLock};
+    static SEEN: OnceLock<Option<Mutex<std::collections::BTreeSet<String>>>> = OnceLock::new();
+    let Some(seen) = SEEN.get_or_init(|| std::env::var_os("AQUILA_WORDS").map(|_| Mutex::default())) else { return };
+    if source.chars().filter(|c| c.is_alphabetic()).count() > 2 && seen.lock().unwrap().insert(source.to_owned()) {
+        eprintln!("NO ITALIAN\t{}", source.replace('\n', "\\n"));
     }
 }
 

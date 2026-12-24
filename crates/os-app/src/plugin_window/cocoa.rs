@@ -893,6 +893,9 @@ impl Frame {
     fn render(&self) {
         let mut canvas = self.canvas.borrow_mut();
         super::paint(&mut canvas, &self.state.borrow());
+        // A developer's look at the frame, which no picture of the main window has (`crate::trial`).
+        #[cfg(feature = "shots")]
+        if let Ok(path) = std::env::var("AQUILA_FRAME_SHOT") { let _ = canvas.pixmap.save_png(path); }
         let (w, h) = (canvas.pixmap.width() as usize, canvas.pixmap.height() as usize);
         let mut xrgb = vec![0u32; w * h];
         canvas.copy_to_xrgb(&mut xrgb);

@@ -112,6 +112,39 @@ pub(crate) fn tools(ui: &mut Ui, x: f32, cy: f32, keys: Vec<Tool>) -> f32 {
     r.right()
 }
 
+/// One of a row of words on a shared face.
+pub(crate) struct Word<'a> {
+    pub name: &'a str,
+    pub action: Action,
+    pub hint: &'a str,
+    pub on: bool,
+}
+
+/// Words side by side on one face, over the whole of `r`: a choice among a few.
+pub(crate) fn words_in(ui: &mut Ui, r: Rect, keys: Vec<Word>) {
+    let base = ui.t.button;
+    face(ui, r, base);
+    let (count, px) = (keys.len(), 1.0 / ui.c.scale);
+    let w = r.w / count.max(1) as f32;
+    let lit = keys.iter().position(|k| k.on);
+    for (i, key) in keys.into_iter().enumerate() {
+        let cell = Rect::new(r.x + w * i as f32, r.y, w, r.h);
+        let hover = ui.hit(cell, key.action, key.hint.to_owned());
+        if key.on || hover {
+            let color = if key.on { ui.t.main() } else { ui.t.button_hi };
+            ui.c.push_clip(cell);
+            ui.c.fill_rect_gradient(r, color.shade(0.045), color.shade(-0.035), RADIUS);
+            ui.c.pop_clip();
+        }
+        if i + 1 < count && lit != Some(i) && lit != Some(i + 1) {
+            ui.c.fill_cell(Rect::new(cell.right() - px, cell.y + 4.0, px, cell.h - 8.0), WHITE.with_alpha(40));
+        }
+        let ink = if key.on { os_theme::design::ink_on(ui.t.main()) } else { ui.t.text };
+        let font = ui.c.fit_font(Font::new(13), key.name, w - 10.0);
+        ui.c.text_center(font, cell, ink, key.name);
+    }
+}
+
 /// A key with words. Returns its right end.
 pub(crate) fn button(ui: &mut Ui, x: f32, cy: f32, label: &str, action: Action, hint: &str, on: bool) -> f32 {
     let font = Font::new(13);

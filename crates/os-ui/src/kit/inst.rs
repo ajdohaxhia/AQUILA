@@ -206,6 +206,19 @@ pub fn caption_at(c: &mut Canvas, x: f32, y: f32, col: Color, s: &str, track: f3
 
 /// Knob caption centred on `cx`, top at `y`.
 pub fn caption(c: &mut Canvas, t: &Palette, cx: f32, y: f32, s: &str, disabled: bool) {
+    if t.style.studio() {
+        // The rest of the program's: a word, its first letter large.
+        let mut words: Vec<String> = s.split(' ').map(|word| {
+            let mut letters = word.chars();
+            letters.next().map_or(String::new(), |first| first.to_uppercase().collect::<String>() + &letters.as_str().to_lowercase())
+        }).collect();
+        // "Mod X" has two names in it.
+        if let Some(last) = words.last_mut() && last.chars().count() == 1 { *last = last.to_uppercase(); }
+        let text = words.join(" ");
+        let f = Font::new(10);
+        let w = c.text_width(f, &text);
+        return { c.text(f, cx - w / 2.0, y - 1.0, if disabled { plug::OFF } else { t.text_dim }, &text); };
+    }
     caption_spaced(c, t, cx, y, s, disabled, CAPTION_TRACK);
 }
 

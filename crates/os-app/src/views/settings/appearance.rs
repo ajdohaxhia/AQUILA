@@ -13,6 +13,10 @@ pub const FOOTER: f32 = 42.0;
 pub const STANDARD: &str = "Use standard theme";
 
 fn button(ui: &mut Ui, r: Rect, label: &str, action: SAct, selected: bool) {
+    if ui.t.style.studio() {
+        let words = crate::prefs::language::Language::current().text(label);
+        return crate::views::pane::wide(ui, Rect::new(r.x, r.cy() - r.h.min(22.0) / 2.0, r.w, r.h.min(22.0)), words, Action::Settings(action), "", selected);
+    }
     let hover = ui.hit(r, Action::Settings(action), label.to_owned());
     let t = ui.t;
     let face = if selected { t.accent } else if hover { t.button_hi } else { t.button };
@@ -26,14 +30,24 @@ pub fn reset_slider(ui: &mut Ui, bounds: Rect, label: &'static str) {
 }
 
 pub fn header(ui: &mut Ui, s: &State, r: Rect) {
-    let search = Rect::new(r.x, r.y + 7.0, r.w - 184.0, 29.0);
+    let search = Rect::new(r.x, r.y + 7.0, r.w - if ui.t.style.studio() { 0.0 } else { 184.0 }, 29.0);
     theme::paint_search(ui, s, search);
     let scope = if s.fl_aero { vintage::AERO_LABEL } else if s.ml_clear { vintage::CLEAR_LABEL } else if s.ml_smooth { vintage::SMOOTH_LABEL } else if s.graphite { vintage::GRAPHITE_LABEL } else if s.neon_3036 { vintage::NEON_LABEL }
         else if s.vintage_2005 { vintage::LABEL } else { "Standard theme" };
     let label = format!("Editing · {scope}");
-    ui.c.text_center(Font::new(12), Rect::new(search.right() + 6.0, search.y, 178.0, search.h), ui.t.text, &label);
+    let studio = ui.t.style.studio();
+    if !studio { ui.c.text_center(Font::new(12), Rect::new(search.right() + 6.0, search.y, 178.0, search.h), ui.t.text, &label); }
     let edit = s.settings.advanced_theme.as_ref();
     let searching = edit.is_some_and(|e| !e.query.text.is_empty() || e.target.is_some());
+    if studio {
+        use crate::views::pane;
+        let language = crate::prefs::language::Language::current();
+        pane::words_in(ui, Rect::new(r.x, r.y + 44.0, r.w, 22.0), Area::ALL.into_iter().map(|area| pane::Word {
+            name: language.text(area.label()), action: Action::Settings(SAct::AppearanceArea(area)), hint: "",
+            on: !searching && s.settings.appearance_area == area,
+        }).collect());
+        return;
+    }
     let mut x = r.x;
     for (area, width) in Area::ALL.into_iter().zip([76., 58., 64., 75., 93., 67., 69., 78.]) {
         let b = Rect::new(x, r.y + 43.0, width, 25.0);

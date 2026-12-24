@@ -22,12 +22,15 @@ const CUT: f32 = 16.0;
 const BAR_Y: f32 = 276.0;
 const BAR_H: f32 = 13.0;
 
+/// The window's height in the Studio skin, which has no switches that do nothing.
+const STUDIO_H: f32 = 252.0;
+
 pub fn rect(s: &State) -> Rect {
-    Rect::new(s.tapper.pos.0, super::workspace_window_y(s, s.tapper.pos.1), SIZE.0, SIZE.1)
+    Rect::new(s.tapper.pos.0, super::workspace_window_y(s, s.tapper.pos.1), SIZE.0, if s.studio { STUDIO_H } else { SIZE.1 })
 }
 
 pub fn bounds(s: &State) -> Rect {
-    rect(s).outset(1.0)
+    super::strum::tool_bounds(s, rect(s))
 }
 
 /// The pad on screen (what a tap's flash repaints).
@@ -67,7 +70,47 @@ fn label(ui: &mut Ui, f: Font, x: f32, cy: f32, center: bool, col: Color, s: &st
     ui.c.text(f, x, y, col, s);
 }
 
+/// The Studio skin's: the pad, the two keys that slow and hurry playback while they are held, and what a tempo is for.
+fn paint_studio(ui: &mut Ui, s: &State) {
+    use super::pane;
+    let t = ui.t;
+    let win = rect(s);
+    let language = crate::prefs::language::Language::current();
+    super::strum::tool_sheet(ui, win, language.text("Tap tempo"), Win::Tapper);
+    let tap = &s.tapper;
+    let pad = Rect::new(win.x + PAD.x, win.y + PAD.y + 2.0, PAD.w, PAD.h - 2.0);
+    ui.hit(pad, Action::Tapper(TapAct::Pad), language.text("Tap me, or press any key on your MIDI keyboard"));
+    let main = t.main();
+    let k = tap.flash.clamp(0.0, 1.0);
+    super::dialog::studio::card_in(ui, pad, Some(t.menu_panel.mix(Color::rgb(0xffffff), 0.05).mix(main, k)), None);
+    let ink = |c: Color| c.mix(os_theme::design::ink_on(main), k);
+    match tap.count.tempo() {
+        None => label(ui, Font::new(20), pad.cx(), pad.cy(), true, ink(t.text_dim), language.text("Tap")),
+        Some(bpm) => {
+            let text = format!("{bpm:.0}");
+            let f = ui.c.fit_font(Font::light(48, 0), &text, pad.w - 14.0);
+            label(ui, f, pad.cx(), pad.cy(), true, ink(t.text), &text);
+        }
+    }
+    let held = crate::tapper::nudging();
+    let row = Rect::new(pad.x, win.y + 172.0, pad.w, 22.0);
+    pane::words_in(ui, row, vec![
+        pane::Word { name: "\u{2212}", action: Action::Tapper(TapAct::Nudge(-1)), hint: language.text("Nudge tempo to align time (Left / pitch bend)"), on: held < 0 },
+        pane::Word { name: "+", action: Action::Tapper(TapAct::Nudge(1)), hint: language.text("Nudge tempo to align time (Right / pitch bend)"), on: held > 0 },
+    ]);
+    pane::check(ui, pad.x + 2.0, win.y + 213.0, pad.w - 2.0, language.text("Apply tempo"), Action::Tapper(TapAct::Apply),
+        language.text("Apply tempo: tapped tempos set the project tempo"), crate::tapper::get().apply);
+    // The taps of the count, brighter on the first of each four.
+    let track = Rect::new(pad.x, win.y + 233.0, pad.w, 5.0);
+    ui.c.fill_rrect(track, 2.5, t.sunken_dark);
+    if let Some((end, accent)) = tap.count.bar() {
+        let w = track.w * ((end - BAR_X0) / (BAR_X1 - BAR_X0)).clamp(0.04, 1.0);
+        ui.c.fill_rrect(Rect::new(track.x, track.y, w, track.h), 2.5, if accent { main } else { t.text_dim });
+    }
+}
+
 pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
+    if ui.t.style.studio() { return paint_studio(ui, s); }
     let t = ui.t;
     let win = rect(s);
     let (x0, y0) = (win.x, win.y);

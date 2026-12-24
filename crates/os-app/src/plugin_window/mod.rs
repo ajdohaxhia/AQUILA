@@ -26,6 +26,7 @@ use os_ui::tabler as tb;
 use os_ui::{Canvas, Color, Font, Rect};
 
 mod stock;
+mod studio;
 #[cfg(windows)]
 mod win32;
 #[cfg(windows)]
@@ -1250,7 +1251,7 @@ fn parts(st: &State) -> Vec<(Rect, Part)> {
     }
     if let Some(r) = export_rect(st) { v.push((r, Part::ExportMp4)); }
     if max_w(st) > 0.0 {
-        v.push((Rect::new(w - 42.0, 7.0, 17.0, 17.0), Part::Maximize));
+        v.push((if studio::on(st) { studio::maximize(st) } else { Rect::new(w - 42.0, 7.0, 17.0, 17.0) }, Part::Maximize));
     }
     if let Some(r)=proportional_size_handle(st){v.push((r,Part::Edge{right:true,bottom:true}));}
     if st.resizable() {
@@ -1263,10 +1264,10 @@ fn parts(st: &State) -> Vec<(Rect, Part)> {
         v.push((detach_rect(st), Part::Detach));
     }
     v.extend([
-        (Rect::new(w - 23.0, 7.0, 17.0, 17.0), Part::Close),
-        (Rect::new(w - 42.0 - max_w(st), 7.0, 17.0, 17.0), Part::Minimize),
-        (MENU_RECT, Part::Menu),
-        (GEAR_RECT, Part::Gear),
+        (if studio::on(st) { studio::CLOSE } else { Rect::new(w - 23.0, 7.0, 17.0, 17.0) }, Part::Close),
+        (if studio::on(st) { studio::minimize(st) } else { Rect::new(w - 42.0 - max_w(st), 7.0, 17.0, 17.0) }, Part::Minimize),
+        (menu_rect(st), Part::Menu),
+        (gear_rect(st), Part::Gear),
         (Rect::new(p.right() - 33.0, p.y, 17.0, p.h), Part::PresetPrev),
         (Rect::new(p.right() - 16.0, p.y, 16.0, p.h), Part::PresetNext),
         (p, Part::Presets),
@@ -1288,9 +1289,10 @@ fn parts(st: &State) -> Vec<(Rect, Part)> {
         }
         if let Some(rect)=st.modulation_toggle(){v.push((rect,Part::ModulationToggle));}
         v.extend(strip_off(st, w).into_iter().map(|(r, name)| (r, Part::Off(name))));
-        if st.on_visible() { v.push((Rect::new(340.0 + dx, 38.0, 18.0, 18.0), Part::On)); }
+        if st.on_visible() { v.push((if studio::on(st) { Rect::new(336.0 + dx, 35.0, 26.0, 23.0) } else { Rect::new(340.0 + dx, 38.0, 18.0, 18.0) }, Part::On)); }
         if st.channel() {
-            for (i, x) in [383.0, 417.0, 455.0].into_iter().enumerate() {
+            let pitch = if studio::on(st) { 451.0 } else { 455.0 };
+            for (i, x) in [383.0, 417.0, pitch].into_iter().enumerate() {
                 v.push((Rect::new(x + dx - 14.0, 33.0, 28.0, 28.0), Part::Knob(i as u8)));
             }
             v.push((range_rect(dx), Part::Range));
@@ -1304,8 +1306,8 @@ fn parts(st: &State) -> Vec<(Rect, Part)> {
 
 // Keep a resize handle reachable when the edges extend beyond the workspace.
 fn proportional_size_handle(st:&State)->Option<Rect>{
-    (st.resizable() && (st.wave_zoom || st.proportional_resize) && presets_rect(st).x >= 131.0)
-        .then(|| Rect::new(48.0, 5.0, 75.0, 20.0))
+    (st.resizable() && (st.wave_zoom || st.proportional_resize) && presets_rect(st).x >= if studio::on(st) { studio::LEAD + 104.0 } else { 131.0 })
+        .then(|| if studio::on(st) { Rect::new(studio::LEAD, 4.0, 96.0, 20.0) } else { Rect::new(48.0, 5.0, 75.0, 20.0) })
 }
 
 fn part_at(st: &State, x: f32, y: f32) -> Option<Part> {
@@ -1379,13 +1381,18 @@ const STRIP_RIGHT: f32 = 570.0;
 const MENU_RECT: Rect = Rect { x: 8.0, y: 5.0, w: 14.0, h: 21.0 };
 const GEAR_RECT: Rect = Rect { x: 24.0, y: 5.0, w: 21.0, h: 21.0 };
 
+fn menu_rect(st: &State) -> Rect { if studio::on(st) { studio::MENU } else { MENU_RECT } }
+fn gear_rect(st: &State) -> Rect { if studio::on(st) { studio::GEAR } else { GEAR_RECT } }
+
 /// The D button sits immediately left of the existing window controls.
 fn detach_rect(st: &State) -> Rect {
+    if studio::on(st) { return Rect::new(studio::minimize(st).x - DETACH_SPACE, 5.0, 19.0, 18.0); }
     Rect::new(st.size().0 - 42.0 - max_w(st) - DETACH_SPACE, 7.0, 19.0, 17.0)
 }
 
 /// The Presets box gives up width before overlapping the menu or window buttons.
 fn presets_rect(st: &State) -> Rect {
+    if studio::on(st) { return studio::presets(st); }
     let detach_space = if st.show_detach { DETACH_SPACE } else { 0.0 };
     let right = st.size().0 - 49.0 - max_w(st) - detach_space;
     let left = (right - PRESETS_W).max(48.0);
@@ -1586,23 +1593,34 @@ fn paint(c: &mut Canvas, st: &State) {
     c.set_icon_color(p.appearance.icon_color);
     c.set_icon_overrides(p.appearance);
     c.set_chrome_art(crate::icons::chrome);
+    let studio = studio::on(st);
+    // The letters of the rest of the program.
+    c.set_theme_font(if studio && p.appearance.ui_font == 0 { os_ui::SYSTEM_FONT } else { 0 }, None);
     c.begin_frame(None);
     c.clear(c_frame());
-    if st.corner_radius == 0.0 {
+    if studio {
+        studio::ground(c, st, w, h);
+    } else if st.corner_radius == 0.0 {
         for r in [Rect::new(0.0, 0.0, w, 1.0), Rect::new(0.0, h - 1.0, w, 1.0), Rect::new(0.0, 0.0, 1.0, h), Rect::new(w - 1.0, 0.0, 1.0, h)] {
             c.fill_rect(r, c_outline());
         }
     }
-    let inset = st.corner_radius.max(1.0);
-    c.fill_rect(Rect::new(inset, 1.0, w - 2.0 * inset, 1.0), c_top_light());
-    title_bar(c, st, w);
-    if st.strip {
-        strip(c, st, w);
+    if studio {
+        studio::title(c, st, w);
+        if st.strip { studio::strip(c, st, w); }
+    } else {
+        let inset = st.corner_radius.max(1.0);
+        c.fill_rect(Rect::new(inset, 1.0, w - 2.0 * inset, 1.0), c_top_light());
+        title_bar(c, st, w);
+        if st.strip {
+            strip(c, st, w);
+        }
     }
     if let Some(labels) = &st.info.named_midi {
         for (i,label) in labels.iter().enumerate() {
             if label.is_empty() { continue; }
             let r = st.named_rect(i == 1);
+            if studio { studio::menu(c, st, Rect::new(r.x, r.y + 1.0, r.w, 20.0), label); continue; }
             c.fill_rrect(r, 4., p.button_hi);
             let f = Font::light(12, 0).natural();
             c.text_clip(f, r.x + 7., r.y + 5., r.w - 24., c_text(), label);
@@ -1865,6 +1883,13 @@ fn paint_routing(c: &mut Canvas, st: &State) {
         let rect = st.routing_rect(control);
         let current = st.routing_value(control);
         let value = if current == off { "Off".into() } else { current.to_string() };
+        if studio::on(st) {
+            studio::well(c, &st.frame_palette, rect, &value);
+            studio::note(c, rect.cx(), match control { RoutingControl::Midi(false) => "MIDI in", RoutingControl::Midi(true) => "MIDI out", RoutingControl::Sidechain => "Sidechain" });
+            // An instrument takes none.
+            if control == RoutingControl::Sidechain && st.channel() { c.fill_rect(rect.outset(2.0), st.frame_palette.menu_panel.with_alpha(crate::app::OFF_VEIL)); }
+            continue;
+        }
         value_box(c, rect, &value);
         caption(c, rect.cx(), label);
         if control == RoutingControl::Sidechain && st.channel() {
@@ -2059,7 +2084,7 @@ impl State {
         match part {
             Some(Part::Menu) => {
                 // The app draws the menu (its own popup, like every other Lemon Studio menu), below the arrow.
-                let m = MENU_RECT;
+                let m = menu_rect(self);
                 let (sx, sy) = screen(m.x, m.bottom());
                 self.events.push(FrameEvent::Menu(sx, sy));
                 os_clap::wake();

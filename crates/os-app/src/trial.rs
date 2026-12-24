@@ -62,12 +62,29 @@ pub(crate) fn step(window: &NSWindow) -> Option<String> {
             let f = window.frame();
             eprintln!("TRIAL frame {} {} {} {} zoomed {} mask {:?} title {} edited {}", f.origin.x, f.origin.y, f.size.width, f.size.height,
                 window.isZoomed(), window.styleMask(), window.title(), window.isDocumentEdited());
+            if let Some(mtm) = MainThreadMarker::new() {
+                for w in NSApplication::sharedApplication(mtm).windows().iter() {
+                    let f = w.frame();
+                    eprintln!("TRIAL   window {:?} at {} {} size {} {} visible {} level {}", w.title().to_string(), f.origin.x, height_of(window) - f.origin.y - f.size.height, f.size.width, f.size.height, w.isVisible(), w.level());
+                }
+                if let Some(view) = window.contentView() {
+                    for v in view.subviews().iter() {
+                        let f = v.frame();
+                        eprintln!("TRIAL   view {} at {} {} size {} {}", v.class().name().to_string_lossy(), f.origin.x, f.origin.y, f.size.width, f.size.height);
+                    }
+                }
+            }
         }
         "shot" => return words.get(1).cloned(),
+        // What lies under a point, topmost first.
+        "what" => return Some(format!("?{} {}", n(1), n(2))),
         other => eprintln!("TRIAL no such step: {other}"),
     }
     None
 }
+
+/// The top of `window` from the foot of the screen, for places that count down from it.
+fn height_of(window: &NSWindow) -> f64 { let f = window.frame(); f.origin.y + f.size.height }
 
 fn press(window: &NSWindow, kinds: (usize, usize), x: f64, y: f64, count: isize) {
     send(window, 5, x, y, 0);

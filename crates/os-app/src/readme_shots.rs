@@ -381,13 +381,55 @@ fn scene(name: &str, wav: &Path, size: (f32, f32)) -> Option<App> {
             s.raise(Win::ChannelRack);
         }
         // The chord workspace beside the piano roll, and one of the roll's tools.
-        "chords" | "strum" | "quantize" => {
+        "chords" | "strum" | "quantize" | "arp" | "lfo" | "chop" | "random" | "limit" | "levels" | "claw" | "flam" | "flip" | "note" | "colour" => {
             s.raise(Win::PianoRoll);
             if name == "chords" { app.act(crate::app::Action::Harmony(crate::harmony::HCmd::Open)); }
             else {
                 use crate::piano_tools::NCmd;
-                crate::piano_tools::run(&mut app, if name == "strum" { NCmd::Strum } else { NCmd::Dialog(crate::piano_dlg::Tool::Quantize) });
+                use crate::piano_dlg::Tool;
+                let tool = match name {
+                    "strum" => NCmd::Strum,
+                    "arp" => NCmd::Arpeggiate,
+                    "lfo" => NCmd::Dialog(Tool::Lfo),
+                    "chop" => NCmd::Dialog(Tool::Chop),
+                    "random" => NCmd::Dialog(Tool::Randomize),
+                    "limit" => NCmd::Dialog(Tool::Limit),
+                    "levels" => NCmd::Dialog(Tool::Levels),
+                    "claw" => NCmd::Dialog(Tool::Claw),
+                    "flam" => NCmd::Dialog(Tool::Flam),
+                    "flip" => NCmd::Dialog(Tool::Flip),
+                    _ => NCmd::Dialog(Tool::Quantize),
+                };
+                if matches!(name, "note" | "colour") {
+                    // The piano roll settles on its pattern first: the window goes with the pattern that it opened on.
+                    let mut c = Canvas::new(64, 64, 1.0).unwrap();
+                    for _ in 0..2 { app.tick(); app.paint(&mut c, None); }
+                    app.open_note_props(0);
+                    if name == "colour" { app.act(crate::app::Action::NoteProps(crate::note_props::Act::ColourGrid)); }
+                } else {
+                    crate::piano_tools::run(&mut app, tool);
+                }
             }
+        }
+        // The small windows over the workspace.
+        "tapper" | "perf" | "touch" => {
+            app.act(crate::app::Action::ToggleWin(match name { "tapper" => Win::Tapper, "perf" => Win::Perf, _ => Win::Touch }));
+        }
+        "events" => {
+            use os_model::target;
+            let _ = app.edit_events(target::channel(0, target::CHANNEL_VOLUME), "Kick volume", 0.7, None);
+        }
+        "channel" => {
+            app.state.plugin_channel = 0;
+            app.state.plugin_pos = (620.0, 300.0);
+            app.state.raise(Win::Plugin);
+        }
+        "palette" => app.open_plugin_palette(crate::plugin_menu::Target::All, (620.0, 200.0), None),
+        "container" => {
+            app.state.plugdb.rebuild(&app.state.session.plugins);
+            crate::mixer::select(&mut app.state, 1, false);
+            crate::playlist::run(&mut app, crate::playlist::Cmd::Mixer(crate::mixer::MCmd::Wrap(0, true)));
+            crate::container::show(&mut app.state, 1, 0);
         }
         // What an empty slot of a channel offers.
         "effects" => {
@@ -397,6 +439,13 @@ fn scene(name: &str, wav: &Path, size: (f32, f32)) -> Option<App> {
             if let Some(popup) = &mut app.state.playlist.popup {
                 popup.sub = popup.items.iter().position(|i| !i.children.is_empty());
             }
+        }
+        // "look2": the third area of the Appearance page; "look2_600" scrolled by that much.
+        name if name.starts_with("look") => {
+            let mut parts = name["look".len()..].split('_').map(|n| n.parse::<usize>().ok());
+            app.open_settings(crate::views::settings::THEME);
+            app.select_appearance_area(crate::advanced_theme::Area::ALL[parts.next().flatten().unwrap_or(0).min(7)]);
+            app.state.settings.scroll = parts.next().flatten().unwrap_or(0) as f32;
         }
         // "settings3": its fourth page.
         name if name.starts_with("settings") => {

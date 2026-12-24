@@ -6,7 +6,7 @@
 // spec: ui/plugin-performance.md (Lemon Studio layout)
 
 use os_ui::kit::lemon as lk;
-use os_ui::{kit, Font, Rect};
+use os_ui::{Color, kit, Font, Rect};
 
 use super::FrameInfo;
 use crate::app::{Action, State, Ui, Win};
@@ -35,7 +35,7 @@ pub fn rect(s: &State) -> Rect {
 }
 
 pub fn bounds(s: &State) -> Rect {
-    rect(s).outset(1.0)
+    super::strum::tool_bounds(s, rect(s))
 }
 
 /// The list area (header excluded).
@@ -54,7 +54,11 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let win = rect(s);
     let p = &s.perf;
     let lemon = super::lemon(ui);
-    if lemon {
+    let studio = t.style.studio();
+    let language = crate::prefs::language::Language::current();
+    if studio {
+        super::strum::tool_sheet(ui, win, language.text("Plugin performance monitor"), Win::Perf);
+    } else if lemon {
         // Lemon (spec: ui/lemon-design.md §3): a rounded window.
         lk::outlined(ui.c, win, lk::r_panel(t), t.window_border, t.window_body);
     } else {
@@ -62,17 +66,19 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         ui.c.fill_rect(win.inset(1.0), t.window_body);
         ui.c.fill_rect(Rect::new(win.x + 1.0, win.y + 1.0, win.w - 2.0, 1.0), t.window_title_hi);
     }
-    ui.hit(win, Action::Swallow, "");
-    let bar = Rect::new(win.x + 1.0, win.y + 1.0, win.w - 2.0, TITLE_H - 2.0);
-    ui.hit(bar, Action::WinDrag(Win::Perf), "Drag to move");
-    icons::draw(ui.c, Icon::Plug, Rect::new(win.x + 9.0, win.y + 7.0, 15.0, 15.0), t.glyph);
-    ui.c.text_clip(Font::new(17), win.x + 30.0, win.y + 5.0, win.w - 60.0, t.text, "Plugin performance monitor");
-    let close = Rect::new(win.right() - 22.0, win.y + 6.0, 16.0, 16.0);
-    let hov = ui.hit(close, Action::CloseWin(Win::Perf), "Close (the measurements are reset)");
-    icons::draw(ui.c, Icon::Close, close.inset(1.5), if hov { t.tx(0xffffff) } else { t.glyph });
+    if !studio {
+        ui.hit(win, Action::Swallow, "");
+        let bar = Rect::new(win.x + 1.0, win.y + 1.0, win.w - 2.0, TITLE_H - 2.0);
+        ui.hit(bar, Action::WinDrag(Win::Perf), "Drag to move");
+        icons::draw(ui.c, Icon::Plug, Rect::new(win.x + 9.0, win.y + 7.0, 15.0, 15.0), t.glyph);
+        ui.c.text_clip(Font::new(17), win.x + 30.0, win.y + 5.0, win.w - 60.0, t.text, "Plugin performance monitor");
+        let close = Rect::new(win.right() - 22.0, win.y + 6.0, 16.0, 16.0);
+        let hov = ui.hit(close, Action::CloseWin(Win::Perf), "Close (the measurements are reset)");
+        icons::draw(ui.c, Icon::Close, close.inset(1.5), if hov { t.tx(0xffffff) } else { t.glyph });
+    }
 
     // Options row (§1).
-    let f = Font::new(14);
+    let f = Font::new(if studio { 13 } else { 14 });
     let lh = ui.c.line_height(f);
     let cy = win.y + 44.0;
     let ty = (cy - lh / 2.0).round();
@@ -81,7 +87,13 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         (PerfAct::ResetOnTransport, "Reset on transport", p.reset_on_transport, "Reset on transport: Play and Stop clear the peaks"),
         (PerfAct::Freeze, "Freeze", p.freeze, "Freeze: stop updating the readings"),
     ] {
+        let label = language.text(label);
         let w = ui.c.text_width(f, label);
+        if studio {
+            super::pane::check(ui, x - 4.0, cy, w + 24.0, label, Action::Perf(act), language.text(hint), on);
+            x += w + 42.0;
+            continue;
+        }
         let r = Rect::new(x - 8.0, cy - 9.0, w + 26.0, 18.0);
         let hov = ui.hit(r, Action::Perf(act), hint);
         kit::led(ui.c, t, x, cy, 5.0, kit::State::new(hov, false, on));
@@ -89,17 +101,21 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         x += w + 40.0;
     }
     let fx = win.x + 300.0;
-    ui.c.text(f, fx, ty, t.text, "Find");
-    let fbox = Rect::new(fx + 36.0, cy - 10.0, win.right() - 8.0 - (fx + 36.0), 20.0);
+    if !studio { ui.c.text(f, fx, ty, t.text, "Find"); }
+    let fbox = if studio { Rect::new(win.right() - 208.0, cy - 11.0, 200.0, 22.0) } else { Rect::new(fx + 36.0, cy - 10.0, win.right() - 8.0 - (fx + 36.0), 20.0) };
     let hov = ui.hit(fbox, Action::Perf(PerfAct::Find), "Find: show only the plugins whose name, patch or place has this text (Esc clears)");
     let well = if p.finding || hov { t.window_body.shade(-0.25) } else { t.window_body.shade(-0.18) };
-    if lemon {
+    if studio {
+        super::dialog::studio::well(ui, fbox, p.finding);
+        super::glyphs::draw(ui, &super::glyphs::SEARCH, Rect::new(fbox.x + 5.0, fbox.y, 16.0, fbox.h), 13.0, t.text_dim);
+    } else if lemon {
         lk::well(ui.c, t, fbox, well);
     } else {
         kit::sunken(ui.c, t, fbox, well);
     }
     use crate::dialog::text;
-    let inner = Rect::new(fbox.x + 6.0, fbox.y, (fbox.w - 12.0).max(0.0), fbox.h);
+    let lead = if studio { 25.0 } else { 6.0 };
+    let inner = Rect::new(fbox.x + lead, fbox.y, (fbox.w - lead - 6.0).max(0.0), fbox.h);
     let origin = text::paint(ui, inner, &p.find, p.finding, f, t.text, t.accent.with_alpha(90), "");
     text::carets(ui, fbox, &p.find, f, origin, |i| Action::TextCaret(text::Target::Performance, i), "Filter plugins");
 
@@ -108,7 +124,10 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let header = Rect::new(lx, win.y + LIST_Y, win.w - 12.0, ROW_H);
     let list = list_rect(s);
     let well = Rect::new(lx, header.y, header.w, list.bottom() - header.y).outset(1.0);
-    if lemon {
+    if studio {
+        super::dialog::studio::well(ui, well, false);
+        ui.c.fill_cell(Rect::new(header.x + 1.0, header.bottom(), header.w - 2.0, 1.0 / ui.c.scale), t.window_border);
+    } else if lemon {
         let k = lk::r_small(t);
         lk::outlined(ui.c, well, k, t.rack_inset_border, t.rack_inset);
         ui.c.fill_rrect(header, (k - 1.0).max(0.0), t.window_body.shade(0.06));
@@ -118,7 +137,7 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         ui.c.fill_rect(Rect::new(lx, list.y, list.w, list.h), t.rack_inset);
         ui.c.fill_rect(header, t.window_body.shade(0.06));
     }
-    let hf = Font::new(13);
+    let hf = Font::new(if studio { 11 } else { 13 });
     let hy = (header.cy() - ui.c.line_height(hf) / 2.0).round();
     if s.cpu.load_bars {
         let load=s.cpu.now.load;let dropouts=s.cpu.now.dropouts;
@@ -130,14 +149,15 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         let hov = ui.hit(r, Action::Perf(PerfAct::Sort(c)), format!("Sort by {} (click again to reverse)", c.title()));
         let sorted = p.sort == c;
         let col = if sorted || hov { t.text } else { t.text_dim };
-        let w = ui.c.text_width(hf, c.title());
+        let title = language.text(c.title());
+        let w = ui.c.text_width(hf, title);
         let tx = if c == Col::Plugin || c == Col::Type { r.x + 6.0 } else { r.right() - 6.0 - w };
-        ui.c.text(hf, tx, hy, col, c.title());
+        ui.c.text(hf, tx, hy, col, title);
         if sorted {
             let ax = if c == Col::Plugin || c == Col::Type { tx + w + 8.0 } else { tx - 8.0 };
             kit::triangle(ui.c, ax, header.cy(), 3.5, if p.desc { kit::Dir::Down } else { kit::Dir::Up }, t.glyph);
         }
-        if cx > 0.0 {
+        if cx > 0.0 && !studio {
             ui.c.fill_rect(Rect::new(r.x, header.y + 3.0, 1.0, ROW_H - 6.0), t.rack_inset_border);
         }
     }
@@ -145,7 +165,7 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let shown = p.shown();
     if shown.is_empty() {
         let msg = if p.rows.is_empty() { "No plugins are hosted" } else { "No plugin matches" };
-        ui.c.text_center(f, Rect::new(list.x, list.y, list.w, ROW_H * 2.0), t.text_dim, msg);
+        ui.c.text_center(f, Rect::new(list.x, list.y, list.w, ROW_H * 2.0), t.text_dim, language.text(msg));
         return;
     }
     let fit = rows_fit(s);
@@ -155,7 +175,7 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         let ry = list.y + (i - first) as f32 * ROW_H;
         let r = Rect::new(list.x, ry, list.w, ROW_H);
         if (i - first) % 2 == 1 {
-            ui.c.fill_rect(r, t.rack_inset.shade(0.03));
+            ui.c.fill_rect(if studio { Rect::new(r.x + 1.0, r.y, r.w - 2.0, r.h) } else { r }, if studio { Color::rgb(0xffffff).with_alpha(9) } else { t.rack_inset.shade(0.03) });
         }
         if ui.hit(r, Action::Perf(PerfAct::Row(i)), "Double-click: open the plugin's window") {
             kit::row_highlight(ui.c, t, r);

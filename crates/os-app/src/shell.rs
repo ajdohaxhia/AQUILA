@@ -1158,8 +1158,14 @@ impl ApplicationHandler<ShellEvent> for Shell {
 
     fn user_event(&mut self, el: &ActiveEventLoop, event: ShellEvent) {
         #[cfg(all(target_os = "macos", feature = "shots"))]
-        if let Some(path) = self.window.as_ref().and_then(|window| macos::trial_step(window))
-            && let Some(canvas) = &self.canvas { let _ = canvas.pixmap.save_png(path); }
+        if let Some(wanted) = self.window.as_ref().and_then(|window| macos::trial_step(window)) {
+            if let Some((x, y)) = wanted.strip_prefix('?').and_then(|p| p.split_once(' ')) {
+                let (x, y) = (x.parse().unwrap_or(0.0), y.parse().unwrap_or(0.0));
+                for h in self.app.hits.iter().rev().filter(|h| h.rect.contains(x, y)).take(6) { eprintln!("TRIAL   {:?} {:?} {:?}", h.win, h.rect, h.action); }
+            } else if let Some(canvas) = &self.canvas {
+                let _ = canvas.pixmap.save_png(wanted);
+            }
+        }
         if matches!(event, ShellEvent::MidiInput) {
             MIDI_WAKE_PENDING.store(false, std::sync::atomic::Ordering::Release);
             if self.window.is_some() {

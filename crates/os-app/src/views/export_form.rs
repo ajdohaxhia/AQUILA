@@ -47,7 +47,13 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &ExportForm) {
     let lh = ui.c.line_height(font);
     let mut boxes = Vec::new();
     // File: the name and the folder.
-    if tabs {
+    if tabs && t.style.studio() {
+        use crate::views::pane;
+        let r = Rect::new(r.cx() - 110.0, r.y + TOP + 1.0, 220.0, 22.0);
+        pane::words_in(ui, r, [("Easy", false), ("Advanced", true)].into_iter().map(|(name, show)| pane::Word {
+            name: language.text(name), action: Action::Dlg(DHit::Form(FHit::ExportAdvanced(show))), hint: "", on: advanced == show,
+        }).collect());
+    } else if tabs {
         for (i, (caption, show_advanced)) in [("Easy", false), ("Advanced", true)].into_iter().enumerate() {
             let b = Rect::new(r.x + 8.0 + 104.0 * i as f32, r.y + TOP, 100.0, 26.0);
             let hovered = hit(ui, b, DHit::Form(FHit::ExportAdvanced(show_advanced)), caption);
@@ -94,8 +100,15 @@ pub fn paint(ui: &mut Ui, s: &State, m: &Modal, f: &ExportForm) {
 
 fn easy_formats(ui: &mut Ui, f: &ExportForm, g: Rect) {
     section(ui, g, "Formats");
+    let language = Language::current();
     let t = ui.t;
     for (i, (format, caption)) in [(crate::export::WAV, "WAV · 24-bit"), (crate::export::MP3, "MP3 · 320 kbps")].into_iter().enumerate() {
+        if t.style.studio() {
+            // Each may be on: boxes, not a choice.
+            use crate::views::pane;
+            pane::check(ui, g.x + 12.0 + i as f32 * 165.0, g.y + 43.0, 150.0, caption, Action::Dlg(DHit::Form(FHit::Tile(format as u8))), language.text(ef::TILE_HINTS[format]), f.o.formats[format]);
+            continue;
+        }
         let b = Rect::new(g.x + 12.0 + i as f32 * 165.0, g.y + 28.0, 157.0, 31.0);
         let hovered = hit(ui, b, DHit::Form(FHit::Tile(format as u8)), ef::TILE_HINTS[format]);
         if !f.o.formats[format] {
@@ -104,7 +117,6 @@ fn easy_formats(ui: &mut Ui, f: &ExportForm, g: Rect) {
         kit::pill(ui.c, t, b, caption, Font::new(14), kit::State::new(hovered, false, f.o.formats[format]));
     }
     let source = if f.song { "Whole song" } else { "Current pattern" };
-    let language = Language::current();
     ui.c.text(Font::new(13), g.x + 12.0, g.y + 75.0, t.text_dim,
         &format!("{} · {} · {}", language.text(source), language.text("Stereo"), f.summary_text()));
 }
@@ -120,7 +132,8 @@ fn source(ui: &mut Ui, f: &ExportForm, g: Rect) {
         let y = g.y + 28.0 + row as f32 * 28.0;
         label(ui, g.x + 12.0, (y + 11.0 - lh / 2.0).round(), text, true);
         let strip = Rect::new(g.x + 72.0, y, g.right() - 12.0 - (g.x + 72.0), 22.0);
-        ui.c.fill_rrect(strip, if lemon(ui) { lk::r_btn(t).min(11.0) } else { 11.0 }, t.sunken);
+        let studio = t.style.studio();
+        if studio { crate::views::pane::face(ui, strip, t.button); } else { ui.c.fill_rrect(strip, if lemon(ui) { lk::r_btn(t).min(11.0) } else { 11.0 }, t.sunken); }
         let segs=if row==1 && f.song && !f.to_clip && f.region_count>0 && crate::playlist::regions::shown(){
             &["Whole","Selection","Regions"][..]
         }else{*segs};
@@ -136,6 +149,19 @@ fn source(ui: &mut Ui, f: &ExportForm, g: Rect) {
             };
             let hint = if row==1 && i==2 {"Export each Playlist region as a separate mix in a numbered set"}else if enabled { ef::SEG_HINTS[row] } else { off };
             let hov = enabled && hit(ui, b, DHit::Form(FHit::Seg(row as u8, i as u8)), hint);
+            if studio {
+                if i == chosen || hov {
+                    let color = if i == chosen { t.main() } else { t.button_hi };
+                    ui.c.push_clip(b);
+                    ui.c.fill_rect_gradient(strip, color.shade(0.045), color.shade(-0.035), 5.0);
+                    ui.c.pop_clip();
+                }
+                let ink = if i == chosen { os_theme::design::ink_on(t.main()) } else if enabled { t.text } else { t.text_faint };
+                let name = language.text(seg);
+                let font = ui.c.fit_font(font, name, b.w - 8.0);
+                ui.c.text_center(font, b, ink, name);
+                continue;
+            }
             kit::pill(ui.c, t, b, language.text(seg), font, kit::State::new(hov, false, i == chosen));
             if !enabled {
                 ui.veil(b, t.sunken);
@@ -171,12 +197,16 @@ fn formats(ui: &mut Ui, f: &ExportForm, g: Rect, boxes: &mut Vec<(u8, Rect)>) {
         let tile = Rect::new(g.x + 12.0, y, 64.0, 24.0);
         let on = f.o.formats[i];
         let hov = hit(ui, tile, DHit::Form(FHit::Tile(i as u8)), ef::TILE_HINTS[i]);
-        if !on {
+        let studio = t.style.studio();
+        if studio {
+            crate::views::pane::tick(ui, Rect::new(tile.x, tile.cy() - 6.5, 13.0, 13.0), on, hov);
+            ui.c.text_mid(Font::new(13), tile.x + 20.0, tile.cy(), t.text, name);
+        } else if !on {
             // An outline while off, so the tile still reads as a button.
             let rad = if lemon(ui) { lk::r_btn(t).min(12.0) } else { 12.0 };
             ui.c.stroke_rrect(tile.inset(0.5), rad, 1.0, if hov { t.glyph_dim } else { t.text_faint });
         }
-        kit::pill(ui.c, t, tile, name, font, kit::State::new(hov, false, on));
+        if !studio { kit::pill(ui.c, t, tile, name, font, kit::State::new(hov, false, on)); }
         let mut x = tile.right() + 10.0;
         for &(k, w) in combos[i] {
             combo(ui, f, Rect::new(x, y + 1.0, w, 22.0), k, boxes);
@@ -238,7 +268,7 @@ fn combo(ui: &mut Ui, f: &ExportForm, b: Rect, k: u8, boxes: &mut Vec<(u8, Rect)
     let hov = enabled && hit(ui, b, DHit::Form(FHit::Combo(k)), ef::COMBO_HINTS[usize::from(k)]);
     kit::combo(ui.c, t, b, Language::current().text(&f.combo_text(k)), Font::new(13), kit::State::new(hov, f.list == Some(k), false));
     if !enabled {
-        let bg = t.s(0x282c2d);
+        let bg = if t.style.studio() { t.menu_panel.mix(os_ui::Color::rgb(0xffffff), 0.035) } else { t.s(0x282c2d) };
         ui.veil(b, bg);
     }
     boxes.push((k, b));

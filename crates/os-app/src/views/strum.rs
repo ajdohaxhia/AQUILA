@@ -22,7 +22,7 @@ pub fn rect(s: &State) -> Rect {
 }
 
 pub fn bounds(s: &State) -> Rect {
-    rect(s).outset(1.0)
+    tool_bounds(s, rect(s))
 }
 
 /// A round switch (FL: dark, red-orange when on; Lemon: the kit's LED, an outline when greyed out).
@@ -45,6 +45,14 @@ pub(super) fn tool_sheet(ui: &mut Ui, r: Rect, title: &str, win: Win) -> bool {
     super::dialog::studio::close(ui, Rect::new(r.x + 6.0, r.y + 3.0, 24.0, 22.0), Action::CloseWin(win));
     true
 }
+
+/// What such a window paints, its frame at `r`: its shadow too.
+pub(super) fn tool_bounds(s: &State, r: Rect) -> Rect {
+    if s.studio { Rect::new(r.x - 19.0, r.y - 7.0, r.w + 38.0, r.h + 38.0) } else { r.outset(1.0) }
+}
+
+/// The font of its words.
+pub(super) fn tool_font(ui: &Ui) -> Font { Font::new(if ui.t.style.studio() { 13 } else { 15 }) }
 
 /// A part of such a window.
 pub(super) fn tool_panel(ui: &mut Ui, r: Rect) -> bool {
@@ -130,7 +138,7 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     }
 
     let small = Font::new(9);
-    let lf = Font::new(15);
+    let lf = tool_font(ui);
     // A section: its panel and the LED that turns it on.
     let section = |ui: &mut Ui, r: Rect, on: bool, act: Act, name: &str, hint: &'static str| {
         let inset = if tool_panel(ui, r) { 4.0 } else {

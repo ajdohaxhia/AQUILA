@@ -34,6 +34,7 @@ pub fn strip_labels(p: &Project, key: usize) -> Option<[String; 2]> {
         }
         Owner::Effect(..) => true,
     };
+    let language = crate::prefs::language::Language::current();
     Some([false, true].map(|out| {
         if out && !send {
             return String::new();
@@ -64,9 +65,9 @@ pub fn strip_labels(p: &Project, key: usize) -> Option<[String; 2]> {
                 }
             )
         } else {
-            port.map_or_else(|| "Choose…".into(), |v| format!("Port {v}"))
+            port.map_or_else(|| language.text("Choose…").into(), |v| format!("{} {v}", language.text("Port")))
         };
-        format!("MIDI {}   {detail}", if out { "To" } else { "From" })
+        format!("{}   {detail}", language.text(if out { "MIDI To" } else { "MIDI From" }))
     }))
 }
 pub fn shown() -> bool {
