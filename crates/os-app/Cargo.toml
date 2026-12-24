@@ -16,6 +16,7 @@ private-master-assistant = ["master-assistant"]
 arboard = { version = "3", default-features = false }
 os-collab = { path = "../os-collab" }
 os-aaf = { path = "../os-aaf" }
+os-immersive = { path = "../os-immersive" }
 lemon-hall = { path = "../../plugins/lemon-hall", features = ["linked"] }
 lemon-tape = { path = "../../plugins/lemon-tape", features = ["linked"] }
 libloading = "0.8"

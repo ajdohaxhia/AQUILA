@@ -643,6 +643,7 @@ impl App {
         } else { Vec::new() },
         instrument_rows: None,
         capture_tracks: None,
+        immersive: None,
         primary_track: None,
             options: o,
             folder: f.folder.clone(),

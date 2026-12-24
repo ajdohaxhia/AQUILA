@@ -1361,6 +1361,8 @@ pub enum Drag {
     /// A dialog's caption (offset of the mouse from its top-left), the file list's scroll bar (`ratio` = list pixels
     /// per pixel moved), spec: ui/dialogs.md.
     Dialog { dx: f32, dy: f32 },
+    /// The room of the immersive mix, or one of its sliders.
+    Immersive(crate::immersive::Hit),
     DialogText(crate::dialog::TextTarget),
     Text(crate::dialog::text::Target),
     DialogBar { y0: f32, s0: f32, ratio: f32, places: bool },
@@ -9368,6 +9370,7 @@ impl App {
                     }
                 }
                 Drag::Dialog { dx, dy } => self.dialog_drag(x - dx, y - dy),
+                Drag::Immersive(hit) => crate::immersive::drag(self, hit, x, y),
                 Drag::DialogText(target) => self.dialog_text_drag(target,x),
                 Drag::Text(target) => target.drag(self, x),
                 Drag::DialogBar { y0, s0, ratio, places } => self.dialog_scroll(s0 + (y - y0) * ratio, places),
@@ -16254,6 +16257,7 @@ impl App {
             MenuCmd::ExportZip => crate::zipped::export_dialog(self),
             // FILE ▸ Export all playlist track groups... (spec: audio/export.md §1f).
             MenuCmd::ExportGroups => crate::group_export::ask_folder(self),
+            MenuCmd::Immersive => crate::immersive::open(self),
             // ADD > Sampler: a new Lemon Sampler channel at the bottom of the rack (spec: ui/plugin-menu.md §1).
             MenuCmd::Sampler => {
                 if let Some(index) = self.state.session.plugins.index_of(crate::plugins::LEMON_SAMPLER) {

@@ -16,7 +16,7 @@
 use crate::app::State;
 use crate::plugins::Plugins;
 use os_flp::{Event, FlpFile, Value, lemon};
-use os_session::lemon_state::{from_flp, icons, read_icons, read_slot_colors, read_slot_names, slot_colors, slot_names};
+use os_session::lemon_state::{from_flp, icons, read_icons, read_slot_colors, read_rooms, read_slot_names, rooms, slot_colors, slot_names};
 
 /// The payload layout written (the first byte of each event). A reader ignores an event with a layout it does not know.
 const LAYOUT: u8 = 1;
@@ -103,6 +103,7 @@ pub fn events(s: &State, plugins: &Plugins) -> Vec<Event> {
     }
     v.push(note_locks(s));
     v.push(features(s));
+    v.push(rooms(&s.session));
     v
 }
 
@@ -197,6 +198,9 @@ pub fn apply(s: &mut State, file: &FlpFile) {
     }
     if let Some(d) = read(lemon::SLOT_COLORS) {
         read_slot_colors(&mut s.session, &d[1..]);
+    }
+    if let Some(d) = read(lemon::ROOMS) {
+        read_rooms(&mut s.session, &d[1..]);
     }
     if let Some(&flags) = read(lemon::PERFORMANCE).as_deref().and_then(|d| d.get(1)) {
         let pl = &mut s.playlist;

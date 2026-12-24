@@ -9,8 +9,8 @@
 
 use std::{fs, io, path::{Path, PathBuf}};
 use std::sync::atomic::{AtomicBool, Ordering};
-type Cancel<'a> = Option<&'a AtomicBool>;
-fn checkpoint(cancel: Cancel<'_>) -> Result<(), String> {
+pub(crate) type Cancel<'a> = Option<&'a AtomicBool>;
+pub(crate) fn checkpoint(cancel: Cancel<'_>) -> Result<(), String> {
     if cancel.is_some_and(|c| c.load(Ordering::Acquire)) { Err("Export cancelled during shutdown".into()) } else { Ok(()) }
 }
 
@@ -338,6 +338,8 @@ pub struct Job {
     pub playlist_solos: Vec<(String, Vec<u16>)>,
     /// Only these mixer stems need buffering (None keeps ordinary split-export behavior).
     pub capture_tracks: Option<Vec<usize>>,
+    /// An immersive mix instead of the stereo one (`crate::immersive`).
+    pub immersive: Option<crate::immersive::Plan>,
     pub primary_track: Option<PrimaryTrack>,
     pub options: Options,
     /// The files' folder and name (without extension).
@@ -409,6 +411,7 @@ impl Job {
         playlist_solos: Vec::new(),
         instrument_rows: None,
         capture_tracks: None,
+        immersive: None,
         primary_track: None,
             options,
             folder: path.parent().map(Path::to_path_buf).unwrap_or_default(),
@@ -535,6 +538,9 @@ pub fn write(job: &Job, rate: u32, mix: Vec<f32>, tracks: Vec<Vec<f32>>, song: u
 }
 pub fn write_cancellable(job: &Job, rate:u32, mix:Vec<f32>, tracks:Vec<Vec<f32>>, song:u64, cancel:Cancel<'_>) -> Result<Vec<PathBuf>,String> {
     checkpoint(cancel)?;
+    if let Some(plan) = &job.immersive {
+        return crate::immersive::write(plan, job, rate, tracks, cancel);
+    }
     let o = &job.options;
     let out_rate = if o.rate == 0 { rate } else { o.rate };
     let mut written = Vec::new();

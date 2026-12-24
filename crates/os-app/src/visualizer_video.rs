@@ -826,6 +826,7 @@ fn begin_audio(app: &mut App) {
         playlist_solos: Vec::new(),
         instrument_rows: None,
         capture_tracks: None,
+        immersive: None,
         primary_track: None,
         options: Options {
             tail: Tail::Cut,

@@ -1941,6 +1941,21 @@ Drag a knob, use its wheel, or right-click for the standard value, reset and aut
 
 To hide it from new plugin menus, turn off **ML Hall in plugin menus** in Settings > General > Workspace > Workspace Visibility > Choose what to show > Toolbar extras. Saved instances still load and play. This option is saved with your profile.
 
+### Place a mix around the listener
+Keywords: immersive, spatial, 3D, surround, object, height, ADM BWF, master, headphones, binaural
+
+Choose **File > Immersive mix...** to see the room from above: you are in the middle, the front is at the top. The list on the right holds the mixer inserts that feed the Master.
+
+1. Click the dot beside an insert to take it into the room, then drag it where you want to hear it.
+2. Set how high it is with **Height**, and how far it spreads with **Size**.
+3. Click its dot again to send it back to the stereo front. What you never place stays there, so the mix starts as it was.
+
+**Export for headphones** writes a stereo file you can listen to at once. **Export master** writes an ADM BWF file, the open format that distributors take for immersive releases: 48 kHz, 24 bit, a fixed bed and one object for each placed sound. AQUILA turns it down to −18 LKFS and −1 dBTP when it is louder. Both files go to the Rendered folder beside the project.
+
+The Master's own effects are not part of these files. An insert that feeds another insert moves with it. Places do not move over time yet, and only an approved distributor can deliver the master to a streaming service.
+
+Related: ML Orbit
+
 ### ML Orbit
 Keywords: 8D, orbit, binaural, headphones, rotate, circle, auto pan, spatial, surround
 

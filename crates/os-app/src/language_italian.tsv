@@ -1755,3 +1755,15 @@ This track has no gap to fill	Questa traccia non ha vuoti da riempire
 Room tone must be a plain audio clip, without stretching or a changed pitch	Il suono della stanza deve essere una clip audio normale, senza stretch né intonazione cambiata
 The tempo changes in this passage: fill it one tempo at a time	In questo passaggio il tempo cambia: riempi un tratto alla volta
 This room tone is too short for the gaps: use a longer one	Questo suono della stanza è troppo corto per i vuoti: usane uno più lungo
+Immersive mix...	Mix immersivo...
+Immersive mix	Mix immersivo
+Export master	Esporta master
+Export for headphones	Esporta per cuffie
+Height	Altezza
+Size	Ampiezza
+Drag an insert around the listener	Trascina un insert intorno all'ascoltatore
+Height of the selected insert	Altezza dell'insert scelto
+Size of the selected insert	Ampiezza dell'insert scelto
+Select this insert	Scegli questo insert
+In the room, or in the stereo front	Nella stanza o nello stereo davanti
+Send a channel to a mixer insert first: the room holds the inserts that feed the Master	Manda prima un canale a un insert del mixer: la stanza contiene gli insert che vanno al Master

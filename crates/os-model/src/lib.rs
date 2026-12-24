@@ -1915,6 +1915,16 @@ pub enum MixerDock {
     Right,
 }
 
+/// A place in the room of an immersive mix, from the listener: right, front (-1..=1 each) and up (0..=1), and how far
+/// the sound spreads (0..=1).
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Room {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub size: f32,
+}
+
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct MixerTrack {
     /// This insert was created for this Channel Rack instrument.
@@ -2051,6 +2061,9 @@ pub struct MixerTrack {
     pub slot_icons: [Option<String>; 64],
     /// Lemon Studio's icon for the track (by name), kept in `.lemon`; FL's own is [`MixerTrack::icon`].
     pub lemon_icon: Option<String>,
+    /// Its place in an immersive mix; `None` stays in the stereo front.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub room: Option<Room>,
     /// Armed for disk recording (the strip's record button). Not saved, and not part of the track: tracks that differ
     /// only here are equal (spec: audio/track-io.md §1.5).
     pub armed: bool,
@@ -2122,6 +2135,7 @@ impl PartialEq for MixerTrack {
             slot_cpu,
             slot_names,
             slot_colors,
+            room,
             slot_icons,
             lemon_icon,
             armed: _,
@@ -2175,6 +2189,7 @@ impl PartialEq for MixerTrack {
             && *slot_colors == o.slot_colors
             && *slot_icons == o.slot_icons
             && *lemon_icon == o.lemon_icon
+            && *room == o.room
     }
 }
 
@@ -2283,6 +2298,7 @@ impl MixerTrack {
             slot_colors: empty_mixer_slots(),
             slot_icons: empty_mixer_slots(),
             lemon_icon: None,
+            room: None,
             armed: false,
             origin: None,
         }

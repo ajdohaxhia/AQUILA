@@ -128,6 +128,7 @@ pub fn events_in(s: &crate::session::Session, plugins: &Plugins, looks: &Looks) 
     v.push(note_locks(looks));
     v.push(features(s));
     v.push(object_ids(s));
+    v.push(rooms(s));
     v
 }
 
@@ -197,6 +198,35 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
     if let Some(d) = read(lemon::SLOT_COLORS) {
         read_slot_colors(s, &d[1..]);
     }
+    if let Some(d) = read(lemon::ROOMS) {
+        read_rooms(s, &d[1..]);
+    }
+}
+
+pub fn read_rooms(s: &mut crate::session::Session, d: &[u8]) {
+    let mut r = Reader(d);
+    for _ in 0..r.u32().unwrap_or(0) {
+        let (Some(t), Some(place)) = (r.u16(), r.take(16)) else { break };
+        let at = |k: usize| f32::from_le_bytes([place[4 * k], place[4 * k + 1], place[4 * k + 2], place[4 * k + 3]]);
+        let room = os_model::Room { x: at(0), y: at(1), z: at(2), size: at(3) };
+        if [room.x, room.y].iter().all(|v| (-1. ..=1.).contains(v)) && [room.z, room.size].iter().all(|v| (0. ..=1.).contains(v))
+            && let Some(m) = s.project.get_mut().mixer.iter_mut().find(|m| m.index == t)
+        {
+            m.room = Some(room);
+        }
+    }
+}
+
+/// [`lemon::ROOMS`]: a u32 count, then per placed mixer track its number (u16) and its place (4 f32).
+pub fn rooms(s: &crate::session::Session) -> Event {
+    let mut placed: Vec<_> = s.project.mixer.iter().filter_map(|m| Some((m.index, m.room?))).collect();
+    placed.sort_by_key(|(t, _)| *t);
+    let mut b = start(placed.len());
+    for (t, room) in &placed {
+        b.extend_from_slice(&t.to_le_bytes());
+        [room.x, room.y, room.z, room.size].iter().for_each(|v| b.extend_from_slice(&v.to_le_bytes()));
+    }
+    Event::new(lemon::ROOMS, Value::var(b))
 }
 
 pub fn read_slot_names(s: &mut crate::session::Session, d: &[u8]) {

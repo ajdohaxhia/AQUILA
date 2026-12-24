@@ -43,6 +43,8 @@ pub enum MenuCmd {
     ExportZip,
     /// FILE ▸ Export all playlist track groups... (`crate::group_export`).
     ExportGroups,
+    /// FILE ▸ Immersive mix... (`crate::immersive`).
+    Immersive,
     RestoreBackup,
     Undo,
     Redo,
@@ -272,6 +274,7 @@ const FILE: &[Item] = &[
     it("Export MP3...", "Shift+Ctrl+R").on(),
     it("Export MIDI...", "Shift+Ctrl+M").on(),
     it("Export all playlist track groups...", "").on().cmd(MenuCmd::ExportGroups),
+    it("Immersive mix...", "").on().cmd(MenuCmd::Immersive),
     it(EXPORT_ZIP_LABEL, "").on().cmd(MenuCmd::ExportZip),
     SEP,
     it("Restore backup...", "").on().cmd(MenuCmd::RestoreBackup),

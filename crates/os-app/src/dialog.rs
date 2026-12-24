@@ -312,6 +312,7 @@ pub fn spans(parts: &[&str]) -> Vec<(String, bool)> {
 pub enum Body {
     Collaboration(crate::collaboration::Form),
     ClipFx(u16,usize),
+    Immersive(crate::immersive::View),
     Patch(crate::ml_patch::Form),
     Arcade(Box<crate::arcade::Browser>),
     Normalize(crate::clip_normalize::Form),
@@ -389,6 +390,7 @@ pub enum DHit {
     TextCaret(TextTarget, usize),
     Collaboration(crate::collaboration::Command),
     ClipFx(crate::clip_effects::Command),
+    Immersive(crate::immersive::Hit),
     Patch(crate::ml_patch::Command),
     Arcade(crate::arcade::Command),
     Normalize(crate::clip_normalize::Command),
@@ -648,7 +650,7 @@ impl App {
             Body::MixLens(form) => { crate::mix_lens::closed(self, &form); return; }
             Body::AnalogConsole(_) => return,
             Body::VocalAlign(_) => { crate::vocal_align::closed(self); return; }
-            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::TransientSlice(_) | Body::MixPrep(_) | Body::Patch(_) | Body::Arcade(_) | Body::ClipFx(..)=>{self.drag=None;return;},
+            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::TransientSlice(_) | Body::MixPrep(_) | Body::Patch(_) | Body::Arcade(_) | Body::ClipFx(..) | Body::Immersive(_)=>{self.drag=None;return;},
             Body::Msg(m) => {
                 // The External input question remembers either answer (`prefs::EXTERNAL_INPUT`, Settings ▸ Recording).
                 if let (Then::ExtInput(_), Some((_, true)), Reply::Button(a @ (Answer::Yes | Answer::No))) =
@@ -716,7 +718,7 @@ impl App {
         Some(match &self.state.dialogs.last()?.body {
             Body::Msg(m) => Reply::Button(m.escape()),
             Body::File(_) => Reply::File(None),
-            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::TransientSlice(_) | Body::MixPrep(_) | Body::Patch(_) | Body::Arcade(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::Shortcuts(_) => Reply::Button(Answer::Cancel),
+            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::TransientSlice(_) | Body::MixPrep(_) | Body::Patch(_) | Body::Arcade(_) | Body::ClipFx(..) | Body::Immersive(_) | Body::VocalAlign(_) | Body::Shortcuts(_) => Reply::Button(Answer::Cancel),
             Body::TimeSig(_) | Body::Markers(_) => Reply::Button(Answer::Cancel),
             Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::Arranger(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::AnalogConsole(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => Reply::Button(Answer::Cancel),
         })
@@ -725,7 +727,7 @@ impl App {
     fn top_file(&mut self) -> Option<&mut FileDlg> {
         match &mut self.state.dialogs.last_mut()?.body {
             Body::File(f) => Some(f),
-            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::TransientSlice(_) | Body::MixPrep(_) | Body::Patch(_) | Body::Arcade(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::Msg(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::Arranger(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::AnalogConsole(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
+            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::TransientSlice(_) | Body::MixPrep(_) | Body::Patch(_) | Body::Arcade(_) | Body::ClipFx(..) | Body::Immersive(_) | Body::VocalAlign(_) | Body::Msg(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::Arranger(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::AnalogConsole(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
         }
     }
 
@@ -939,7 +941,7 @@ impl App {
             DHit::Button(i) => {
                 let a = match &m.body {
                     Body::Msg(msg) => msg.buttons.get(i).copied().filter(|a| !(*a==Answer::Ok && matches!(msg.then, Then::StemChoose(_, options) if options.selected == 0))),
-                    Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::TransientSlice(_) | Body::MixPrep(_) | Body::Patch(_) | Body::Arcade(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::Arranger(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::AnalogConsole(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
+                    Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::TransientSlice(_) | Body::MixPrep(_) | Body::Patch(_) | Body::Arcade(_) | Body::ClipFx(..) | Body::Immersive(_) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::Arranger(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::AnalogConsole(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
                 };
                 if let Some(a) = a {
                     self.answer(Reply::Button(a));
@@ -949,6 +951,7 @@ impl App {
             // (a swap within its group, `Form::pick`); Reset all fills in the defaults.
             DHit::Apply => self.answer(Reply::Button(Answer::Ok)),
             DHit::ClipFx(c)=>crate::clip_effects::command(self,c),
+            DHit::Immersive(hit)=>crate::immersive::press(self,hit,x,y),
             DHit::Patch(c)=>crate::ml_patch::command(self,c),
             DHit::Arcade(c)=>crate::arcade::command(self,c),
             DHit::Normalize(c)=>crate::clip_normalize::command(self,c),
@@ -1092,7 +1095,7 @@ impl App {
             Body::VocalAlign(_) => { if matches!(key, Key::Named(NamedKey::Escape)) { self.answer(Reply::Button(Answer::Cancel)); } }
             Body::Patch(_)=>crate::ml_patch::key(self,key,ctrl,alt),
             Body::Arcade(_)=>crate::arcade::key(self,key,ctrl,alt),
-            Body::ClipFx(..) | Body::Ai | Body::VoiceAssistant | Body::MixLens(_) => {
+            Body::ClipFx(..) | Body::Immersive(_) | Body::Ai | Body::VoiceAssistant | Body::MixLens(_) => {
                 if matches!(key, Key::Named(NamedKey::Escape)) { self.answer(Reply::Button(Answer::Cancel)); }
             }
             Body::MixerInsert(form) => match key {
@@ -1341,6 +1344,7 @@ impl App {
     /// The wheel over a dialog scrolls the folder shortcuts or the file list.
     pub(crate) fn dialog_wheel(&mut self, dy: f32) {
         if crate::project_merge::wheel(self, dy) { return; }
+        if crate::immersive::wheel(self, dy) { return; }
         if matches!(self.state.dialogs.last().map(|m| &m.body), Some(Body::Arcade(_))) {
             return crate::arcade::wheel(self, dy);
         }
@@ -1405,7 +1409,7 @@ impl App {
     pub fn top_message(&self) -> Option<(String, String)> {
         match &self.state.dialogs.last()?.body {
             Body::Msg(m) => Some((m.title.clone(), m.plain())),
-            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::TransientSlice(_) | Body::MixPrep(_) | Body::Patch(_) | Body::Arcade(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::Arranger(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::AnalogConsole(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
+            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::TransientSlice(_) | Body::MixPrep(_) | Body::Patch(_) | Body::Arcade(_) | Body::ClipFx(..) | Body::Immersive(_) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::Arranger(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::AnalogConsole(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
         }
     }
 }

@@ -2162,6 +2162,22 @@ Faites glisser un bouton, utilisez sa roue, ou faites un clic droit pour la vale
 
 Pour le cacher des nouveaux menus plugin, éteignez **ML Hall in plugin menus** dans Paramètres > Général > Espace de travail > Visibilité de l'espace de travail > Choisissez ce qu'il faut montrer > Barre d'outils supplémentaires. Les instances sauvegardées sont toujours chargées et jouées. Cette option est sauvegardée avec votre profil.
 
+### Placer un mixage autour de l’auditeur
+<!-- article-id: Place a mix around the listener -->
+Keywords: immersif, spatial, 3D, surround, objet, hauteur, ADM BWF, master, casque, binaural
+
+Choisissez **File > Immersive mix...** pour voir la pièce d’en haut : vous êtes au milieu, l’avant est en haut. La liste de droite contient les tranches de mixage qui alimentent le Master.
+
+1. Cliquez sur le point à côté d’une tranche pour la faire entrer dans la pièce, puis faites-la glisser là où vous voulez l’entendre.
+2. Réglez sa hauteur avec **Height** et son étendue avec **Size**.
+3. Cliquez de nouveau sur son point pour la renvoyer à l’avant stéréo. Ce que vous ne placez pas y reste : le mixage commence tel qu’il était.
+
+**Export for headphones** écrit un fichier stéréo à écouter tout de suite. **Export master** écrit un fichier ADM BWF, le format ouvert que les distributeurs acceptent pour les sorties immersives : 48 kHz, 24 bits, un lit fixe et un objet pour chaque son placé. AQUILA le baisse à −18 LKFS et −1 dBTP s’il est plus fort. Les deux fichiers vont dans le dossier Rendered à côté du projet.
+
+Les effets du Master ne font pas partie de ces fichiers. Une tranche qui alimente une autre tranche se déplace avec elle. Les positions ne bougent pas encore dans le temps, et seul un distributeur agréé peut livrer le master à une plateforme.
+
+Related: ML Orbit
+
 ### ML Orbit
 <!-- article-id: ML Orbit -->
 Keywords: 8D, orbit, binaural, casque, rotation, cercle, auto pan, spatial, surround

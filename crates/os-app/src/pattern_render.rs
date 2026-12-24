@@ -88,6 +88,7 @@ pub fn job(s: &State, dir: &Path, stem: &str) -> ex::Job {
         playlist_solos: Vec::new(),
         instrument_rows: None,
         capture_tracks: None,
+        immersive: None,
         primary_track: None,
         options,
         folder: dir.to_path_buf(),
