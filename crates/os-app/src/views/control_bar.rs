@@ -18,7 +18,7 @@ use crate::playlist_tracks::Level;
 pub(crate) const CUSTOM: &str = "Use the customizable toolbar in Studio";
 pub(crate) const CUSTOM_KEY: &str = "appearance_studio_custom_toolbar";
 
-pub(super) const TITLE: f32 = 28.0;
+pub(super) const TITLE: f32 = 32.0;
 const ROW: f32 = 50.0;
 pub(super) const HEIGHT: f32 = TITLE + ROW;
 /// The least width everything the bar always shows needs.
@@ -123,7 +123,7 @@ fn title(ui: &mut Ui, s: &State, width: f32) {
     if native() {
         #[cfg(feature = "shots")]
         for (i, color) in [0xff5f57, 0xfebc2e, 0x28c840].into_iter().enumerate() {
-            ui.c.fill_circle(20.0 + 20.0 * i as f32, TITLE / 2.0, 6.0, Color::rgb(color));
+            ui.c.fill_circle(16.0 + 23.0 * i as f32, TITLE / 2.0, 7.0, Color::rgb(color));
         }
     } else {
         let (font, titles) = menus::modern_bar(ui.c, true);
@@ -309,7 +309,7 @@ fn display(ui: &mut Ui, s: &State, f: &FrameInfo, r: Rect) {
     let clock = r.w - mode - tempo - signature - load;
     let cell = |from: f32, w: f32| Rect::new(r.x + from, r.y, w, r.h);
     let caption = |ui: &mut Ui, b: Rect, text: &str| {
-        ui.c.text_center(captions, Rect::new(b.x, b.bottom() - 14.5, b.w, 11.0), dim, text);
+        ui.c.text_center(captions, Rect::new(b.x, b.bottom() - 14.5, b.w, 11.0), dim, crate::prefs::language::Language::current().text(text));
     };
     let digits = |b: Rect| Rect::new(b.x, b.y + 2.0, b.w, 25.0);
     let rule = |ui: &mut Ui, x: f32| ui.c.fill_cell(Rect::new(x, r.y + 6.0, pixel, r.h - 12.0), WHITE.with_alpha(28));
@@ -405,7 +405,7 @@ fn position(ui: &mut Ui, s: &State, f: &FrameInfo, area: Rect, line: Rect, ink: 
             ui.c.text(font, x + (digit - w) / 2.0, y, color, &ch);
             x += digit;
         }
-        ui.c.text_center(captions, Rect::new(from - 6.0, area.bottom() - 14.5, x - from + 12.0, 11.0), dim, name);
+        ui.c.text_center(captions, Rect::new(from - 6.0, area.bottom() - 14.5, x - from + 12.0, 11.0), dim, crate::prefs::language::Language::current().text(name));
         x += gap;
     }
 }

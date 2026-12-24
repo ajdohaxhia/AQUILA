@@ -44,6 +44,9 @@ pub(crate) struct Shell {
     pub(crate) tool_cursors: CursorCache,
     /// Main-window border in device pixels (left, top, right, bottom); zero when maximized.
     pub(crate) inset: (u32, u32, u32, u32),
+    /// The song's name and whether it has unsaved changes, as the window says them, and when that was looked at.
+    #[cfg(target_os = "macos")]
+    song: Option<(String, bool, Instant)>,
     /// The border edge under the mouse (drags resize the OS window).
     pub(crate) edge: Option<ResizeDirection>,
     /// A title-bar move or edge resize done by hand: cursor and window rect (screen px) at the press, and the edge
@@ -539,6 +542,9 @@ pub(crate) fn screens(el: &ActiveEventLoop) -> Vec<[i32; 4]> {
 }
 
 fn insets(window: &Window) -> (u32, u32, u32, u32) {
+    // The system draws the frame, and its edges resize the window.
+    #[cfg(target_os = "macos")]
+    if macos::framed(window) { return (0, 0, 0, 0); }
     if is_maximized(window) || window.fullscreen().is_some() {
         return (0, 0, 0, 0);
     }
@@ -689,6 +695,24 @@ impl Shell {
             apply_window_cursor(window, el, style, &mut self.tool_cursors);
             self.cursor = Some(style);
         }
+    }
+
+    /// The window's frame and name follow the skin and the song.
+    #[cfg(target_os = "macos")]
+    fn dress(&mut self, window: &Window) {
+        let studio = self.app.studio_skin();
+        if macos::framed(window) != studio {
+            macos::set_framed(window, studio);
+            self.app.invalidate();
+            window.request_redraw();
+        }
+        // Comparing the song with its file takes a moment: once a second is enough.
+        if self.song.as_ref().is_some_and(|(.., at)| at.elapsed() < Duration::from_secs(1)) { return; }
+        let name = self.app.state.project_name().map_or_else(
+            || crate::prefs::language::Language::current().text("Untitled").to_owned(), std::borrow::Cow::into_owned);
+        let edited = studio && self.app.unsaved();
+        if self.song.as_ref().is_none_or(|(n, e, _)| *n != name || *e != edited) { macos::set_song(window, &name, edited); }
+        self.song = Some((name, edited, Instant::now()));
     }
 
     /// The resize edge at physical position (x, y) of the restored window, if any.
@@ -906,7 +930,21 @@ impl Shell {
                 menu_bar::dispatch(&mut self.app, menu, i);
                 self.pending = true;
             }
-            menu_bar::update(views::menus::bar_model(&self.app.state));
+            // The system's file panels, a sheet of the window.
+            if let (Some(window), Some(ask)) = (self.window.clone(), self.app.wanted_file()) {
+                if !macos::ask_file(&window, ask) { self.app.file_chosen(None); }
+                self.pending = true;
+            }
+            if let Some(path) = macos::take_file() {
+                self.app.file_chosen(Some(path));
+                self.pending = true;
+            }
+            for choice in menu_bar::take_choices() {
+                self.app.invalidate();
+                menu_bar::choose(&mut self.app, &choice);
+                self.pending = true;
+            }
+            menu_bar::update(&self.app.state);
         }
         if self.app.state.sample_drop.external && self.app.state.sample_drop.surface.is_none() {
             if let Some(window)=self.window.clone() {
@@ -1016,6 +1054,12 @@ impl ApplicationHandler<ShellEvent> for Shell {
             }
             None => attrs,
         };
+        // The Studio skin's window has the system's own frame, its title strip under the clear title bar.
+        #[cfg(target_os = "macos")]
+        let attrs = if self.app.studio_skin() {
+            use winit::platform::macos::WindowAttributesExtMacOS;
+            attrs.with_decorations(true).with_titlebar_transparent(true).with_title_hidden(true).with_fullsize_content_view(true)
+        } else { attrs };
         // Where the last run left it (`layout`), its top on the screens there are now. macOS places it at its restored
         // frame and maximizes it once made (`set_maximized` keeps that frame to restore to).
         let frame = self.main_win.map(|m| layout::on_screens(m, &screens(el)));
@@ -1097,6 +1141,8 @@ impl ApplicationHandler<ShellEvent> for Shell {
         }
         #[cfg(target_os = "macos")]
         menu_bar::install();
+        #[cfg(target_os = "macos")]
+        { self.app.native_files = true; }
         self.app.plugins.scale = ui_scale(&window) as f32;
         // Built-in and cached plugins at once, then a background scan (spec: ui/plugin-manager.md §4).
         splash::step(&self.splash, splash::PLUGINS, "Loading plugins");
@@ -1501,6 +1547,11 @@ impl ApplicationHandler<ShellEvent> for Shell {
                     }
                     if self.app.want_drag_window {
                         self.app.want_drag_window = false;
+                        #[cfg(target_os = "macos")]
+                        if macos::framed(&window) {
+                            if double { set_maximized(&window, !is_maximized(&window)); } else { let _ = window.drag_window(); }
+                            return;
+                        }
                         if double {
                             set_maximized(&window, !is_maximized(&window));
                         } else if is_maximized(&window) {
@@ -1807,6 +1858,8 @@ impl ApplicationHandler<ShellEvent> for Shell {
                     self.app.want_maximize = false;
                     set_maximized(&window, !is_maximized(&window));
                 }
+                #[cfg(target_os = "macos")]
+                self.dress(&window);
                 if self.app.handle_close_request() {
                     if self.app.want_exit {
                         el.exit();
@@ -2792,6 +2845,8 @@ pub fn run() {
         cursor: None,
         tool_cursors: Vec::new(),
         inset: (0, 0, 0, 0),
+        #[cfg(target_os = "macos")]
+        song: None,
         edge: None,
         dropped_files: Vec::new(),
         stem_anchor:None,

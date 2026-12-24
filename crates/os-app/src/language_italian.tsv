@@ -1767,3 +1767,354 @@ Size of the selected insert	Ampiezza dell'insert scelto
 Select this insert	Scegli questo insert
 In the room, or in the stereo front	Nella stanza o nello stereo davanti
 Send a channel to a mixer insert first: the room holds the inserts that feed the Master	Manda prima un canale a un insert del mixer: la stanza contiene gli insert che vanno al Master
+Use the customizable toolbar in Studio	Usa la barra personalizzabile in Studio
+Close AQUILA	Chiudi AQUILA
+Restore / maximize	Ripristina / ingrandisci
+Minimize	Riduci a icona
+Untitled	Senza titolo
+AI assistant: manage or disconnect	Assistente AI: gestisci o scollega
+AI assistant: connect one	Assistente AI: collegane uno
+Library: sounds, instruments, effects and files	Libreria: suoni, strumenti, effetti e file
+Inspector: the channel of the selected track	Inspector: il canale della traccia scelta
+Mixer (F9)	Mixer (F9)
+Piano roll (F7)	Editor di note (F7)
+Step sequencer (F6)	Sequencer a passi (F6)
+Go to the beginning	Vai all'inizio
+Stop (Space)	Ferma (Spazio)
+Play / pause (Space plays / stops)	Riproduci / pausa (Spazio avvia e ferma)
+Repeat the marked part of the song	Ripeti la parte segnata del brano
+New pattern (find first / next empty)	Nuovo pattern (il primo vuoto)
+Song mode: play the playlist	Brano: suona tutto l'arrangiamento
+Pattern mode: play the current pattern	Pattern: suona solo il pattern aperto
+Tempo (drag up/down: the whole number, or the decimal place the drag starts on)	Tempo (trascina su o giù: il numero intero o la cifra da cui parti)
+Time signature	Indicazione di tempo
+BPM	BPM
+TIME	TEMPO
+BAR	BATTUTA
+BEAT	MOVIM.
+STEP	PASSO
+TICK	TICK
+MIN	MIN
+SEC	SEC
+FRAME	FRAME
+Stretch (Shift+M): drag a clip edge to stretch its contents	Allunga (Shift+M): trascina il bordo di una clip per allungarne il contenuto
+Open Arranger generator	Apri il generatore dell'Arranger
+Takes	Take
+Comping mode: on (G); click to exit	Scelta dei take: attiva (G); clic per uscire
+Comping mode: off (G); click to enable	Scelta dei take: spenta (G); clic per attivarla
+Solo selected Playlist tracks	Solo per le tracce scelte
+New track	Nuova traccia
+Another track like this one	Un'altra traccia come questa
+Show or hide timeline tracks	Mostra o nascondi le tracce della timeline
+Song position · Ctrl-drag, right-drag or double-click and drag to mark a part of the song	Posizione nel brano · trascina con Ctrl o col tasto destro per segnare una parte
+Open the track's instrument; right-click to choose one	Apri lo strumento della traccia; clic destro per sceglierne uno
+Mute track (right-click / Ctrl+click: solo; with Alt: the whole group)	Silenzia la traccia (clic destro o Ctrl+clic: solo; con Alt: tutto il gruppo)
+Solo track (with Alt: the whole group)	Ascolta solo questa traccia (con Alt: tutto il gruppo)
+Arm this track for recording, then press Play. Right-click to choose an audio input.	Prepara la traccia alla registrazione, poi premi Play. Clic destro per scegliere l'ingresso audio.
+Track automation: choose a parameter	Automazione della traccia: scegli un parametro
+Show / hide automation overlay	Mostra / nascondi l'automazione
+Piano Roll; right-click to insert an instrument on this channel	Editor di note; clic destro per inserire uno strumento
+Collapse / expand the group	Chiudi / apri il gruppo
+Add more tracks	Aggiungi altre tracce
+Mixer options	Opzioni del mixer
+Add a track after the selected one	Aggiungi un canale dopo quello scelto
+Mix Assistant	Assistente mix
+Console	Console
+Setting	Preset
+Output	Uscita
+Ready-made chains of effects for this channel	Catene di effetti già pronte per questo canale
+Equaliser: click to open it	Equalizzatore: clic per aprirlo
+Stereo Out	Uscita stereo
+Audio output	Uscita audio
+No output	Nessuna uscita
+All effects of the mixer on or off	Tutti gli effetti del mixer accesi o spenti
+Headphone correction	Correzione cuffie
+Select channel	Scegli il canale
+Send	Mandata
+Stereo level meter	Livello stereo
+Instruments and effects	Strumenti ed effetti
+More	Altro
+New collection...	Nuova raccolta...
+Instrument	Strumento
+Drums	Batteria
+Audio file	File audio
+The arrangement has no room for another track	Nell'arrangiamento non c'è posto per un'altra traccia
+New audio track	Nuova traccia audio
+Add an audio or MIDI file	Aggiungi un file audio o MIDI
+Audio and MIDI	Audio e MIDI
+How do you want to start?	Come vuoi iniziare?
+Inspector in the piano roll	Inspector nell'editor di note
+Show or hide the inspector of the notes	Mostra o nascondi l'inspector delle note
+Functions	Funzioni
+Stretch: drag the notes' ends to stretch what is selected	Allunga: trascina la fine delle note per allungare quelle scelte
+Target channel (wheel: channels with notes; right-click: settings)	Strumento delle note (rotella: gli altri con note; clic destro: impostazioni)
+Velocity of the selected notes, or of the next one	Velocity delle note scelte, o della prossima
+How far the notes move to the grid	Quanto le note si avvicinano alla griglia
+Move the selected notes, or all of them, to the grid (Ctrl+Q)	Porta sulla griglia le note scelte, o tutte (Ctrl+Q)
+Quantize... (Alt+Q)	Quantizza... (Alt+Q)
+Choose piano roll key	Scegli la tonalità
+Choose piano roll scale	Scegli la scala
+Highlight it	Evidenziala
+Shows which rows belong to the scale	Mostra quali righe sono nella scala
+Keep notes in it	Tieni le note nella scala
+Notes you draw or move go to the nearest note of the scale	Le note che scrivi o sposti vanno alla nota più vicina della scala
+Hide other keys	Nascondi gli altri tasti
+Scale Notes Only: hide out-of-scale keys	Solo note della scala: nasconde i tasti fuori scala
+Note color: choose a color group; apply color/type to selected notes	Colore delle note: scegli un gruppo, vale anche per le note scelte
+Portamento notes: toggle glide into newly drawn notes	Note con portamento: le nuove note scivolano dalla precedente
+Slide / glide notes: the note length sets the slide duration	Note che scivolano: la lunghezza dà la durata dello slide
+Play start · Ctrl-drag, right-drag or double-click and drag to select time	Inizio della riproduzione · trascina con Ctrl o col tasto destro per scegliere un tratto
+Right-click for marker options	Clic destro per le opzioni del marcatore
+Event panel: drag to resize, double-click to hide or show	Pannello dei valori: trascina per ridimensionarlo, doppio clic per nasconderlo
+Event panel: choose which note property to edit	Scegli quale valore delle note modificare
+Channel options	Opzioni dei canali
+Channel display filter (PgUp/PgDn)	Quali canali mostrare (Pag su / Pag giù)
+Play or stop the pattern	Suona o ferma il pattern
+Steps or notes in every row	Passi o note in ogni riga
+The steps' values: velocity, pan, pitch...	I valori dei passi: velocity, pan, intonazione...
+Each row repeats its own number of steps	Ogni riga ripete il suo numero di passi
+Pattern length: drag or right-click	Lunghezza del pattern: trascina o clic destro
+Add an instrument	Aggiungi uno strumento
+Drag to resize channel buttons	Trascina per allargare i nomi
+Zipped channel - Alt+U unzips all	Canale compresso: Alt+U li apre tutti
+Open the instrument; Ctrl+drag moves the row	Apri lo strumento; Ctrl+trascina sposta la riga
+Solo selected channels when this row is selected	Ascolta solo questo canale
+Mute selected channels when this row is selected (Shift: lock, Ctrl/Alt: solo)	Silenzia il canale (Shift: blocca, Ctrl o Alt: solo)
+Audio waveform: click for sample settings	Forma d'onda: clic per le impostazioni del campione
+Loop waveform - click to open the Piano roll	Forma d'onda del loop: clic per aprire l'editor di note
+Piano roll preview - click to open the Piano roll	Anteprima delle note: clic per aprire l'editor di note
+Drag between steps to select channels	Trascina tra i passi per scegliere i canali
+Set loop point	Dove ricomincia la riga
+Choose the graph editor parameter	Scegli il valore da modificare
+Thick lines: from 200 % scaling	Linee spesse: con scala dal 200 % in su
+Type the numerator	Scrivi il numeratore
+Brightens Playlist clips in this theme	Schiarisce le clip in questo tema
+Hidden	Nascosti
+Filter	Filtro
+Distortion	Distorsione
+Delay	Delay
+Reverb	Riverbero
+Analyzer	Analisi
+New chain	Nuova catena
+Add to favorites	Aggiungi ai preferiti
+Remove from favorites	Togli dai preferiti
+Show again	Mostra di nuovo
+Choose picture...	Scegli un'immagine...
+Close (Esc)	Chiudi (Esc)
+Preparing download...	Preparo il download...
+Tags with what controls do	Etichette che spiegano i controlli
+Editors in one window	Editor in un'unica finestra
+About AQUILA	Informazioni su AQUILA
+Settings…	Impostazioni…
+Services	Servizi
+Hide AQUILA	Nascondi AQUILA
+Hide Others	Nascondi altri
+Show All	Mostra tutti
+Quit AQUILA	Esci da AQUILA
+Data folder	Cartella dei dati
+Files of the project	File del progetto
+Donate through Michael Lane's PayPal.me page	Dona tramite la pagina PayPal.me di Michael Lane
+Loops	Loop
+Loop Starter: choose a genre or download the pack	Loop: scegli un genere o scarica il pacchetto
+Reroll all Loop Starter samples	Cambia tutti i loop
+All Chains	Tutte le catene
+Vocals	Voci
+Bass	Basso
+Guitar	Chitarra
+Mix Bus	Bus del mix
+Mastering	Mastering
+My Chains	Le mie catene
+Customize	Personalizza
+Format	Formato
+Save the changes to {name} before closing?	Salvare le modifiche a {name} prima di chiudere?
+Don't save	Non salvare
+Recording	Registrazione
+Audio setup	Audio
+Editor size	Dimensione degli editor
+Featured appearance	Aspetti speciali
+Enabled step colors	Colori dei passi accesi
+Channel Rack steps	Passi del sequencer
+Playlist display	Arrangiamento
+Mixer separators	Separatori del mixer
+Mixer buttons	Tasti del mixer
+Skins	Skin
+Customize Standard	Personalizza Standard
+Mixer and Playlist	Mixer e arrangiamento
+Adjustments	Regolazioni
+Interface	Interfaccia
+Standard theme settings	Impostazioni del tema standard
+Common changes	Modifiche comuni
+Standard themes	Temi standard
+Clip color options	Colori delle clip
+Theme files	File dei temi
+(empty)	(vuoto)
+Drop audio on track headers	Trascina l'audio sulle tracce
+Fit to length	Adatta alla lunghezza
+Personal loop folders...	Cartelle dei tuoi loop...
+Cancel library download	Annulla il download della libreria
+Reroll loaded samples	Cambia i suoni caricati
+Send to Playlist	Manda nell'arrangiamento
+Delete channel	Elimina il canale
+Delete pattern	Elimina il pattern
+Reset Mixer tracks to default	Riporta i canali del mixer ai valori iniziali
+Full Mixer activity style	Stile dell'attività nel mixer
+Traditional Mixer activity style	Stile dell'attività nel mixer tradizionale
+Track presets	Preset del canale
+Channel strip and console	Channel strip e console
+Manage tracks	Gestisci i canali
+Mixer presets	Preset del mixer
+Layout and windows	Disposizione e finestre
+Maintenance	Manutenzione
+Selected track	Canale scelto
+Automatic size	Dimensione automatica
+Show expression lanes	Mostra le corsie di espressione
+Enable MPE for this instrument	Attiva MPE per questo strumento
+Lower (manager channel 1)	Bassa (canale guida 1)
+Upper (manager channel 16)	Alta (canale guida 16)
+Transpose up	Trasponi in su
+Transpose down	Trasponi in giù
+Playlist grid style	Stile della griglia
+Bar line thickness	Spessore delle linee di battuta
+Beat line thickness	Spessore delle linee di movimento
+Track separator thickness	Spessore tra le tracce
+Keyboard right-click opens Plugin Picker	Clic destro sulla tastiera apre il selettore plugin
+Attach to Playlist button	Tasto Aggancia all'arrangiamento
+Mix Assistant button	Tasto Assistente mix
+Console button	Tasto Console
+Full Mixer channel strip	Channel strip del mixer
+Piano Roll grid contrast	Contrasto della griglia delle note
+Separator width	Larghezza dei separatori
+Additional separator width	Larghezza aggiunta dei separatori
+Auto-collapse empty channels	Chiudi da soli i canali vuoti
+Select linked controls automatically	Scegli da soli i controlli collegati
+Hide plugin window strip by default	Nascondi la barra delle finestre dei plugin
+Name channels after their sample or plugin	Dai ai canali il nome del campione o del plugin
+Name effect slots after their plugin	Dai agli slot il nome del plugin
+Open new plugin windows floating	Apri i plugin in finestre libere
+Disable computer keyboard priority by default	Non dare la precedenza alla tastiera del computer
+Automatically download program updates	Scarica da solo gli aggiornamenti
+Right button clears steps	Il tasto destro spegne i passi
+Click-and-hold gestures	Gesti con clic tenuto
+Move undone recordings to the trash	Metti nel cestino le registrazioni annullate
+Set start values automatically	Imposta da solo i valori iniziali
+Cursor size	Dimensione del cursore
+Swap mouse buttons for drawing	Scambia i tasti del mouse per disegnare
+Multithreaded instrument processing	Strumenti su più core
+Extra cores only when needed	Altri core solo se servono
+Multithreaded mixer tracks	Mixer su più core
+Soft takeover	Aggancio morbido dei controlli
+Sustain pedal releases notes	Il pedale rilascia le note
+Instrument muting MIDI channel	Canale MIDI che silenzia gli strumenti
+Notes	Note
+Audio (armed mixer tracks)	Audio (canali preparati)
+Smart recording	Registrazione intelligente
+Ask what to record	Chiedi cosa registrare
+Recording starts playback	Registrare avvia la riproduzione
+Disarm on stop	Disattiva la registrazione allo stop
+Note start time	Inizio delle note
+Note end time	Fine delle note
+Respect recording filter	Rispetta il filtro di registrazione
+Only when recording	Solo durante la registrazione
+Auto-arm new instruments	Prepara da soli i nuovi strumenti
+Capture notes held at count-in end	Tieni le note premute alla fine del conteggio
+Count-in length	Durata del conteggio
+Group loop recorded takes	Raggruppa i take registrati in loop
+Auto-unarm	Disarma da solo
+Latency compensation	Compensazione della latenza
+Auto name playlist tracks	Dai un nome alle tracce da solo
+External input question	Domanda sull'ingresso esterno
+Use legacy browser	Usa il vecchio browser
+Bounce to next free Mixer insert	Bounce sul primo canale libero
+Link track names while attached	Collega i nomi delle tracce agganciate
+Route dropped samples to the attached insert	Manda i campioni al canale agganciato
+Mirror added and deleted tracks while attached	Aggiungi ed elimina insieme tracce e canali agganciati
+Use attached insert colors for pattern clips	Usa i colori del canale per le clip
+Link unassigned track names by number while detached	Collega i nomi per numero quando sono separati
+Route samples by track number while detached	Manda i campioni per numero di traccia quando sono separati
+Fit dropped Playlist samples to project tempo	Adatta al tempo i campioni trascinati
+Synthwave	Synthwave
+Global glow	Bagliore generale
+Synthwave sensitivity	Sensibilità Synthwave
+Glow spread	Ampiezza del bagliore
+Background brightness	Luminosità dello sfondo
+Extra header brightness	Luminosità delle intestazioni
+Control drag speed	Velocità di trascinamento dei controlli
+Control wheel speed	Velocità della rotella sui controlli
+Use the high-performance power plan	Usa il profilo energetico ad alte prestazioni
+Resampling quality	Qualità del ricampionamento
+1 bar	1 battuta
+2 bars	2 battute
+Selected tracks to this track	Canali scelti verso questo
+Route selected to this track	Manda i canali scelti a questo
+Route selected to this track only	Manda i canali scelti solo a questo
+Sidechain selected to this track	Sidechain dai canali scelti a questo
+Sidechain selected to this track only	Sidechain dai canali scelti solo a questo
+Create submix...	Crea un sottogruppo...
+This track to selected tracks	Questo canale verso quelli scelti
+Route this track to selected	Manda questo canale a quelli scelti
+Route this track to selected only	Manda questo canale solo a quelli scelti
+Sidechain this track to selected	Sidechain da questo canale a quelli scelti
+Sidechain this track to selected only	Sidechain da questo canale solo a quelli scelti
+Recordings go to the project's data folder's Recorded folder, else the user folder's:	Le registrazioni vanno nella cartella Recorded dei dati del progetto, o in quella dell'utente:
+The input device is chosen on the Audio page.	L'ingresso si sceglie nella pagina Audio.
+Fast fade for choke groups	Dissolvenza rapida per i gruppi choke
+Comments	Commenti
+AQUILA needs no account.	AQUILA non chiede nessun account.
+Mouse and keyboard	Mouse e tastiera
+Control sensitivity	Sensibilità dei controlli
+Customize menus	Personalizza i menu
+Menu structure	Struttura del menu
+External sync	Sincronizzazione esterna
+Input / output	Ingresso / uscita
+Playlist and Mixer linking	Collegamento tra tracce e mixer
+Backup	Backup
+User data folder	Cartella dei dati utente
+Browser extra search folders	Altre cartelle nel browser
+External tools	Programmi esterni
+Icons & Fonts	Icone e caratteri
+Icon pack — controls and toolbar symbols	Icone: controlli e simboli della barra
+Cursor pack — independent of icons	Cursori: indipendenti dalle icone
+Custom icon and cursor appearance	Aspetto di icone e cursori
+Individual icons — family and color	Icone singole: famiglia e colore
+Individual cursors — mix tool, hand and resize designs	Cursori singoli: strumenti, mano e ridimensionamento
+Interface font	Carattere dell'interfaccia
+Mixer Skin Designer	Editor delle skin del mixer
+Noto Symbols font licence	Licenza del font Noto Symbols
+Tabler Icons licence	Licenza delle icone Tabler
+Lucide guitar icon licence	Licenza dell'icona chitarra Lucide
+IconOven instrument icons licence	Licenza delle icone strumenti IconOven
+Licence	Licenza
+Toggle browser	Mostra / nascondi il browser
+Toggle plugin picker	Mostra / nascondi il selettore plugin
+Toggle project picker	Mostra / nascondi il selettore progetto
+Show plugin library	Mostra la libreria dei plugin
+Show when necessary	Mostra quando serve
+Show every time	Mostra sempre
+Don't show	Non mostrare
+Show clip properties	Mostra le proprietà della clip
+Show channel settings	Mostra le impostazioni del canale
+Text	Testo
+Names at top	Nomi in alto
+Routing cables	Cavi dei collegamenti
+Compact plugin list	Elenco plugin compatto
+Lines between tracks	Linee tra i canali
+Colorful mixer	Mixer colorato
+Open projects with external plug-ins disabled	Apri i progetti senza i plugin esterni
+Scan for new plugins	Cerca nuovi plugin
+Don't use a data folder	Non usare una cartella dei dati
+Rename	Rinomina
+(none)	(nessuna)
+FL Studio factory content folder	Cartella dei contenuti di FL Studio
+Folder	Cartella
+Browser name	Nome nel browser
+Clip snap animation	Animazione dell'aggancio
+Route channel to mixer...	Manda il canale al mixer...
+Wrap in container	Metti in un contenitore
+Save the changes to {name} before opening another project?	Salvare le modifiche a {name} prima di aprire un altro progetto?
+Save the changes to {name} before starting a new project?	Salvare le modifiche a {name} prima di iniziare un nuovo progetto?
+Save the changes to {name} before updating?	Salvare le modifiche a {name} prima di aggiornare?
+Save the changes to {name} before restarting to update?	Salvare le modifiche a {name} prima di riavviare per aggiornare?
+Save the changes to {name} before importing a MIDI file?	Salvare le modifiche a {name} prima di importare un file MIDI?
+Save the changes to {name} before reverting to the last backup?	Salvare le modifiche a {name} prima di tornare all'ultimo backup?
+Save the changes to {name} before opening an unnamed draft?	Salvare le modifiche a {name} prima di aprire una bozza?
+Save the changes to {name} before closing AQUILA to reset settings?	Salvare le modifiche a {name} prima di chiudere AQUILA e azzerare le impostazioni?

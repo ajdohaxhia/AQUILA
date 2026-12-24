@@ -274,7 +274,9 @@ fn slot(ui: &mut Ui, r: Rect, on: Option<bool>, hover: bool) -> Color {
 fn choice(ui: &mut Ui, r: Rect, label: &str, action: Action, hint: &str, quiet: bool) {
     let hover = ui.hit(r, action, hint.to_owned());
     let ink = if quiet { slot(ui, r, None, hover) } else { slot(ui, r, Some(false), hover); ui.t.text };
-    ui.c.text_center(Font::new(11), r, ink, label);
+    let label = crate::prefs::language::Language::current().text(label);
+    let font = ui.c.fit_font(Font::new(11), label, r.w - 6.0);
+    ui.c.text_center(font, r, ink, label);
 }
 
 fn key(ui: &mut Ui, r: Rect, label: &str, action: Action, hint: &str, lit: Option<Color>, rest: Color) {
@@ -485,7 +487,7 @@ fn sends_rows(ui: &mut Ui, s: &State, n: u16, r: Rect, rows: usize, sends: &[u16
         let ink = slot(ui, b, None, hot);
         if more > 0 { ui.c.text_center(Font::new(11), b, ink, &format!("+{more}")); }
         else if hot { glyphs::draw(ui, &glyphs::PLUS, b, 9.0, ui.t.text); }
-        else if shown == 0 { ui.c.text_center(Font::new(11), b, ink, "Send"); }
+        else if shown == 0 { ui.c.text_center(Font::new(11), b, ink, crate::prefs::language::Language::current().text("Send")); }
     }
     for i in shown + 1..rows { slot(ui, row(i), None, false); }
 }

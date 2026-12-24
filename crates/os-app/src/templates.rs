@@ -25,6 +25,8 @@ pub const EMPTY: &str = "Empty";
 pub const NO_TRACKS: &str = "Empty (no tracks)";
 /// The settings file's keys: the picked template and the project file last opened or saved.
 const TEMPLATE_KEY: &str = "default_template";
+/// Set once the user has picked a template, as the first start picks the factory one by itself.
+const CHOSEN_KEY: &str = "default_template_chosen";
 const LAST_KEY: &str = "last_project";
 const FACTORY_CATEGORY: &str = "AQUILA";
 const LEGACY_FACTORY_CATEGORY: &str = "Lemon Studio";
@@ -240,6 +242,7 @@ impl App {
     /// A row of the Default template tree was picked (`Cmd::Template`): kept. Returns the message.
     pub(crate) fn set_template(&mut self, pick: &str) -> Option<String> {
         prefs::set_text(TEMPLATE_KEY, pick);
+        prefs::set_text(CHOSEN_KEY, "1");
         self.invalidate();
         Some(format!("Default template: {}", name()))
     }
@@ -248,6 +251,7 @@ impl App {
         self.state.message = Some(if find_template(pick).is_some() {
             crate::settings_file::write_all(&[
                 (TEMPLATE_KEY.into(), pick.into()),
+                (CHOSEN_KEY.into(), "1".into()),
                 (prefs::STARTUP_PROJECT.key.into(), prefs::STARTUP_PROJECT.choices[1].into()),
             ]);
             format!("Startup template: {}", name())
@@ -257,10 +261,19 @@ impl App {
         self.invalidate();
     }
 
+    /// A new song has no tracks yet: so chosen, or in the Studio skin, which asks how to go on, until the user picks a
+    /// template (the first start picks the factory one by itself).
+    fn starts_bare(&self) -> bool {
+        picked() == NO_TRACKS || (self.studio_skin() && prefs::text(CHOSEN_KEY).is_none() && picked() == format!("{FACTORY_CATEGORY}/{FACTORY_NAME}"))
+    }
+
     /// FILE ▸ New with a template picked: the template opened as an untitled project (Save asks where), started now.
     /// False for Empty and when the template does not load: the caller makes the built-in project then.
     pub(crate) fn new_from_template(&mut self) -> bool {
-        if picked() == NO_TRACKS { self.start_no_tracks(); return true; }
+        if self.starts_bare() {
+            self.start_no_tracks();
+            return true;
+        }
         let Some(path) = file() else { return false };
         self.new_from_file(&path, &name())
     }
@@ -330,9 +343,9 @@ impl App {
                 }
             }
         }
-        if picked() == NO_TRACKS {
+        if self.starts_bare() {
             self.start_no_tracks();
-            if crate::settings_file::get("startup_show_mixer").as_deref() == Some("1") { self.state.raise(crate::app::Win::Mixer); }
+            if !self.studio_skin() && crate::settings_file::get("startup_show_mixer").as_deref() == Some("1") { self.state.raise(crate::app::Win::Mixer); }
             return;
         }
         if let Some(path) = file()

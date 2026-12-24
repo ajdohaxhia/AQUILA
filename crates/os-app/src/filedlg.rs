@@ -110,6 +110,8 @@ pub enum Outcome {
 }
 
 pub struct FileDlg {
+    /// The system's own panel stands in for it (`macos::ask_file`) and nothing is drawn here: wanted, or in sight.
+    pub native: Option<bool>,
     pub preview:bool,
     pub preview_last:Option<PathBuf>,
     pub mode: Mode,
@@ -184,6 +186,7 @@ impl FileDlg {
     }
     pub fn new(mode: Mode, title: &str, purpose: &'static str, then: Then) -> FileDlg {
         FileDlg {
+            native: None,
             preview:true,preview_last:None,
             mode,
             title: title.into(),

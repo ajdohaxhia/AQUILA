@@ -57,7 +57,9 @@ pub(super) fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, r: Rect) {
     let half = (area.w / 2.0).floor();
     let parts = Parts::of(s, area.h, [Some(n), to].into_iter().flatten());
     let win = ui.win.replace(Win::Playlist);
-    strips::strip(ui, s, n, Rect::new(area.x, area.y, half, area.h), &parts, f, true);
+    // The main channel alone keeps its place at the right, where every other one leads.
+    let first = if n == 0 { Rect::new(area.x + half, area.y, area.w - half + 1.0, area.h) } else { Rect::new(area.x, area.y, half, area.h) };
+    strips::strip(ui, s, n, first, &parts, f, true);
     if let Some(to) = to {
         strips::strip(ui, s, to, Rect::new(area.x + half, area.y, area.w - half + 1.0, area.h), &parts, f, true);
     }

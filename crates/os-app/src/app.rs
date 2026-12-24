@@ -2029,6 +2029,8 @@ pub struct App {
     menu_hover_pending: Option<(Option<Win>, Action, std::time::Instant)>,
     /// The Studio skin's tag beside the pointer and its note with the last message.
     pub(crate) tips: crate::tips::Tips,
+    /// The shell shows the system's own file panels for this app (macOS).
+    pub(crate) native_files: bool,
     damage: Damage,
     /// Typing keyboard (spec: ui/typing-keyboard.md): keys held now as (physical key, rack row,
     /// note key), the octave shift and the active layout.
@@ -2479,6 +2481,7 @@ impl App {
             hover_rect: None,
             menu_hover_pending: None,
             tips: Default::default(),
+            native_files: false,
             damage: Damage::Full,
             typing_held: Vec::new(),
             perf_typed: Vec::new(),
@@ -3226,7 +3229,17 @@ impl App {
             Some(n) => spans(&["Save the changes to ", n, &format!(" before {doing}?")]),
             None => spans(&[&format!("Save the changes to the new project before {doing}?")]),
         };
-        self.show_msg(Msg::new(Kind::Question, "Confirm", text, &[Answer::Yes, Answer::No, Answer::Cancel], Then::Discard(next)));
+        let mut ask = Msg::new(Kind::Question, "Confirm", text, &[Answer::Yes, Answer::No, Answer::Cancel], Then::Discard(next));
+        if self.state.studio {
+            // As a Mac asks it: what each answer does, in the interface's own language.
+            let language = crate::prefs::language::Language::current();
+            let doing = language.text(&format!("Save the changes to {{name}} before {doing}?")).to_owned();
+            let song = name.unwrap_or_else(|| language.text("Untitled").to_owned());
+            let (before, after) = doing.split_once("{name}").unwrap_or((&doing, ""));
+            ask.text = spans(&[before, &song, after]);
+            ask = ask.labelled(&["Save", "Don't save", "Cancel"]);
+        }
+        self.show_msg(ask);
     }
 
     /// The work that waited for unsaved changes goes on.
@@ -7658,6 +7671,11 @@ impl App {
     }
 
     /// The design in use (spec: ui/lemon-design.md).
+    /// Whether the Studio skin draws, also before the first paint.
+    pub(crate) fn studio_skin(&self) -> bool {
+        self.theme.colors.style.studio() && !self.state.vintage_2005
+    }
+
     pub fn design(&self) -> Design {
         self.theme.colors.style.design
     }

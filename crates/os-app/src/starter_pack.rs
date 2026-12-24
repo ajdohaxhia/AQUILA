@@ -194,22 +194,22 @@ fn paint_empty_studio(ui:&mut Ui,r:Rect) {
     use os_ui::kit::lemon as lk;
     let x=r.x-3.;let w=(r.w-7.).max(0.);let y=r.y+18.;
     let s=status().lock().unwrap().clone();
-    ui.c.text_center(Font::new(14).bold(),Rect::new(x,y,w,18.),ui.t.text,"Your sample library");
+    ui.c.text_center(Font::new(14).bold(),Rect::new(x,y,w,18.),ui.t.text,crate::prefs::language::Language::current().text("Your sample library"));
     let add=Rect::new(x,y+32.,w,32.);
     let hov=ui.hit(add,Action::StarterPack(0),"Add my sample folder");
     let main=ui.t.main();
     lk::raised_face(ui.c,add,7.,if hov {main.shade(0.12)}else{main});
-    ui.c.text_center(Font::new(13),add,ui.t.on_main(),"Add my sample folder");
+    ui.c.text_center(Font::new(13),add,ui.t.on_main(),crate::prefs::language::Language::current().text("Add my sample folder"));
     let get=Rect::new(x,y+72.,w,if s.busy {32.}else{46.});
     let hov=ui.hit(get,Action::StarterPack(if s.busy {2}else{1}),if s.busy {"Cancel download"}else{"Download AQUILA Starter Pack"});
     lk::raised_face(ui.c,get,7.,if hov {ui.t.button_hi}else{ui.t.button});
     if s.busy {ui.c.text_center(Font::new(13),get,ui.t.text,"Cancel download");}
     else {
-        ui.c.text_center(Font::new(13),Rect::new(get.x,get.y+6.,get.w,17.),ui.t.text,"Download Starter Pack");
+        ui.c.text_center(Font::new(13),Rect::new(get.x,get.y+6.,get.w,17.),ui.t.text,crate::prefs::language::Language::current().text("Download Starter Pack"));
         let detail=format!("{} sounds, {:.0} MB, CC0",catalog().len(),total() as f64/1048576.);
         ui.c.text_center(Font::new(11),Rect::new(get.x,get.y+24.,get.w,15.),ui.t.text_dim,&detail);
     }
-    ui.c.text_center(Font::new(12),Rect::new(x,get.bottom()+12.,w,16.),ui.t.text_faint,"or drag samples here");
+    ui.c.text_center(Font::new(12),Rect::new(x,get.bottom()+12.,w,16.),ui.t.text_faint,crate::prefs::language::Language::current().text("or drag samples here"));
     if !s.message.is_empty() {
         let top=get.bottom()+44.;
         if s.busy {
@@ -224,7 +224,7 @@ fn paint_empty_studio(ui:&mut Ui,r:Rect) {
 pub fn paint_empty(ui:&mut Ui,r:Rect) {
     if crate::views::lemon(ui) {return paint_empty_studio(ui,r);}
     let x=r.x+8.;let w=(r.w-16.).max(0.);let y=r.y+16.;
-    ui.c.text_clip(Font::new(15),x,y,w,ui.t.text,"Your sample library");
+    ui.c.text_clip(Font::new(15),x,y,w,ui.t.text,crate::prefs::language::Language::current().text("Your sample library"));
     button(ui,Rect::new(x,y+32.,w,36.),"Add my sample folder","",0);
     let drop=Rect::new(x,y+80.,w,53.);
     ui.c.stroke_rrect(drop,5.,1.,ui.t.browser_tab_outline);

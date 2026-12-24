@@ -909,7 +909,7 @@ fn mark_of(s: &State, menu: usize, item: &Item) -> Mark {
 
 // ---------------------------------------------------------------------------------------------------------------
 // The menus as a native menu bar shows them (macOS): the same entries and what they do, built from `MENUS` and the
-// project as the dropdown is, so the two never differ (but for the ▸ entries: no native submenus yet).
+// project as the dropdown is, so the two never differ. What a ▸ entry opens is built when it is needed (`sub_at`).
 
 /// One row of a menu in the native menu bar.
 #[derive(Clone, PartialEq)]
@@ -922,6 +922,8 @@ pub struct BarRow {
     pub mark: Mark,
     /// What choosing it does (`pick`): menu and flat item index (`PATTERN_PICK + n` for pattern `n`).
     pub pick: Option<(usize, usize)>,
+    /// The submenu it opens (`sub_at`): menu and flat item index.
+    pub sub: Option<(usize, usize)>,
 }
 
 /// A menu of the native menu bar: its title ("File") and rows; columns follow one another, a separator between them.
@@ -941,38 +943,40 @@ pub fn bar_model(s: &State) -> Vec<BarMenu> {
             let mut flat = 0usize;
             for (ci, (_, items)) in m.cols.iter().enumerate() {
                 if ci > 0 && !rows.is_empty() {
-                    rows.push(BarRow { kind: Kind::Sep, label: String::new(), shortcut: "", enabled: false, mark: Mark::None, pick: None });
+                    rows.push(BarRow { kind: Kind::Sep, label: String::new(), shortcut: "", enabled: false, mark: Mark::None, pick: None, sub: None });
                 }
                 if mi == PATTERNS && ci == 0 {
                     for n in crate::patterns::listed(s) {
                         let mark = Mark::Radio(n == s.pattern);
-                        rows.push(BarRow { kind: Kind::Item, label: crate::patterns::name_of(s, n), shortcut: "", enabled: true, mark, pick: Some((mi, PATTERN_PICK + n as usize)) });
+                        rows.push(BarRow { kind: Kind::Item, label: crate::patterns::name_of(s, n), shortcut: "", enabled: true, mark, pick: Some((mi, PATTERN_PICK + n as usize)), sub: None });
                     }
                 }
                 for (i, item) in items.iter().enumerate() {
                     if recent_before(mi, items, i) {
                         rows.extend(recent_rows().into_iter().map(|r| match r {
-                            Recent::Head => BarRow { kind: Kind::Head, label: crate::recent::HEADING.into(), shortcut: "", enabled: false, mark: Mark::None, pick: None },
+                            Recent::Head => BarRow { kind: Kind::Head, label: crate::recent::HEADING.into(), shortcut: "", enabled: false, mark: Mark::None, pick: None, sub: None },
                             Recent::Project(n, p) => {
                                 let pick = Some((mi, RECENT_PICK + n));
-                                BarRow { kind: Kind::Item, label: crate::recent::label(&p), shortcut: crate::recent::KEYS[n], enabled: true, mark: Mark::None, pick }
+                                BarRow { kind: Kind::Item, label: crate::recent::label(&p), shortcut: crate::recent::KEYS[n], enabled: true, mark: Mark::None, pick, sub: None }
                             }
                             Recent::Draft(n, draft) => BarRow {
                                 kind: Kind::Item, label: draft.label(), shortcut: "", enabled: true,
-                                mark: Mark::None, pick: Some((mi, RECENT_DRAFT + n)),
+                                mark: Mark::None, pick: Some((mi, RECENT_DRAFT + n)), sub: None,
                             },
-                            // Native submenus are not built yet.
-                            Recent::More => BarRow { kind: Kind::Item, label: crate::recent::MORE.into(), shortcut: "", enabled: false, mark: Mark::None, pick: None },
+                            Recent::More => BarRow {
+                                kind: Kind::Item, label: crate::recent::MORE.into(), shortcut: "", enabled: true,
+                                mark: Mark::None, pick: None, sub: Some((mi, RECENT_MORE)),
+                            },
                         }));
                     }
                     if !in_menu(s, mi, item) {
                         flat += 1;
                         continue;
                     }
-                    // Native submenus are not built yet: a ▸ entry the dropdown opens stays greyed out there.
-                    let enabled = item.kind == Kind::Item && active(s, mi, item) && !opens_sub(mi, item);
-                    let pick = enabled.then_some((mi, flat));
-                    rows.push(BarRow { kind: item.kind, label: label_now(s, mi, item).into_owned(), shortcut: shortcut_now(item), enabled, mark: mark_of(s, mi, item), pick });
+                    let enabled = item.kind == Kind::Item && active(s, mi, item);
+                    let place = enabled.then_some((mi, flat));
+                    let (pick, sub) = if opens_sub(mi, item) { (None, place) } else { (place, None) };
+                    rows.push(BarRow { kind: item.kind, label: label_now(s, mi, item).into_owned(), shortcut: shortcut_now(item), enabled, mark: mark_of(s, mi, item), pick, sub });
                     flat += 1;
                 }
             }
@@ -1416,8 +1420,7 @@ mod tests {
     }
 
     /// The native menu bar (macOS) is the dropdowns: every entry in order, greyed out and ticked alike, choosing one
-    /// doing what the dropdown's does, and the project's patterns in PATTERNS. Its ▸ entries stay greyed out (no native
-    /// submenus yet).
+    /// doing what the dropdown's does, and the project's patterns in PATTERNS. Its ▸ entries say which submenu they open.
     #[test]
     fn bar_model_follows_the_dropdowns() {
         let mut app = crate::app::App::new(None);
@@ -1432,7 +1435,7 @@ mod tests {
             let want: Vec<(String, bool)> = items
                 .iter()
                 .filter(|it| it.kind == Kind::Item && in_menu(&app.state, mi, it))
-                .map(|it| (label_now(&app.state, mi, it).into_owned(), active(&app.state, mi, it) && !opens_sub(mi, it)))
+                .map(|it| (label_now(&app.state, mi, it).into_owned(), active(&app.state, mi, it)))
                 .collect();
             let want: Vec<(&str, bool)> = want.iter().map(|(l, w)| (l.as_str(), *w)).collect();
             assert_eq!(named, want, "{}", m.title);

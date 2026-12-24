@@ -50,7 +50,7 @@ pub(crate) mod studio;
 pub fn paint(ui: &mut Ui, s: &State) {
     let full = Rect::new(0.0, 0.0, s.screen.0, s.screen.1);
     for m in &s.dialogs {
-        if matches!(m.body, Body::Arranger(_)) {continue;}
+        if matches!(m.body, Body::Arranger(_)) || matches!(&m.body, Body::File(f) if f.native.is_some()) {continue;}
         ui.c.fill_rect(full, Color::rgb(0).with_alpha(80));
         let voice_orb = matches!(m.body, Body::VoiceAssistant) && matches!(s.voice_ui.screen,
             crate::voice_assistant::Screen::Listening | crate::voice_assistant::Screen::Processing |

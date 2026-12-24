@@ -595,6 +595,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     } else {
         ui.c.fill_rect_gradient(strip, t.track_header.shade(0.05), t.track_header.shade(-0.03), 0.0);
     }
+    // The line between the tracks' heads and the timeline.
+    if s.studio { ui.c.fill_cell(Rect::span(heads.right(), grid.x, client.y, r.bottom()), t.window_border); }
     if s.studio && s.playlist.controls.shown.is_none() { studio::corner(ui, s, strip); } else { clip_controls(ui, s, strip, flush_header); }
 
     // Arrangement geometry.

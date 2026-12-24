@@ -335,7 +335,11 @@ fn paint_at(app: &mut App, out: &Path, name: &str, (w, h): (f32, f32), scale: f3
         meters(app);
     }
     app.invalidate();
+    // What no view paints shows through in a colour that none of them uses.
+    c.pixmap.fill(tiny_skia::Color::from_rgba8(255, 0, 255, 255));
     app.paint(&mut c, None);
+    let bare = c.pixmap.pixels().iter().filter(|p| (p.red(), p.green(), p.blue()) == (255, 0, 255)).count();
+    if bare > 0 { println!("{name}: {bare} pixels unpainted"); }
     c.pixmap.save_png(out.join(format!("{name}.png"))).unwrap();
 }
 

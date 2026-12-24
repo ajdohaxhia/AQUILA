@@ -634,8 +634,40 @@ impl App {
             let answer = fake::take(dlg.mode == crate::filedlg::Mode::Save);
             return self.dialog_done(dlg.then, Reply::File(answer));
         }
-        self.state.dialogs.push(Modal::new(Body::File(Box::new(dlg.opened()))));
+        let mut dlg = dlg.opened();
+        // Samples are chosen by ear, which only the dialog drawn here offers.
+        if self.native_files && self.studio_skin() && !matches!(dlg.then, Then::RackSample(_) | Then::BrowserSample) { dlg.native = Some(false); }
+        self.state.dialogs.push(Modal::new(Body::File(Box::new(dlg))));
         self.modal_changed();
+    }
+
+    /// The file dialog that waits for the system's panel, once.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn wanted_file(&mut self) -> Option<crate::macos::Ask> {
+        let language = crate::prefs::language::Language::current();
+        let f = self.state.dialogs.iter_mut().find_map(|m| match &mut m.body {
+            Body::File(f) if f.native == Some(false) => Some(f),
+            _ => None,
+        })?;
+        f.native = Some(true);
+        let kinds = f.filters.iter().filter(|kind| !kind.exts.is_empty()).map(|kind| (language.text(&kind.name).to_owned(), kind.exts.clone())).collect();
+        Some(crate::macos::Ask { mode: f.mode, title: language.text(&f.title).to_owned(), dir: f.dir.clone(), name: f.name.text.clone(), kinds, kind: f.filter })
+    }
+
+    /// The system's panel closed with `path`; without a panel (`None` when it could not open) the dialog is drawn here.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn file_chosen(&mut self, path: Option<Option<PathBuf>>) {
+        let shown = self.state.dialogs.iter().position(|m| matches!(&m.body, Body::File(f) if f.native == Some(true)));
+        let Some(at) = shown else { return };
+        let Some(path) = path else {
+            if let Body::File(f) = &mut self.state.dialogs[at].body { f.native = None; }
+            return self.invalidate();
+        };
+        // Whatever opened over it meanwhile stays.
+        let modal = self.state.dialogs.remove(at);
+        self.state.dialogs.push(modal);
+        self.answer(Reply::File(path));
+        self.invalidate();
     }
 
     /// Closes the top dialog with `reply` and carries out what waited for it.
