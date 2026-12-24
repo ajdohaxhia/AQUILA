@@ -85,7 +85,7 @@ pub const SPEC: &Spec = &Spec {
     blank: None,
     locate: None,
     size: (502, 292),
-    cards: &[Card { x0: 8.0, x1: 494.0, y0: 245.0, y1: 287.0, heading: "" }],
+    cards: &[Card { x0: 8.0, x1: 493.0, y0: 245.0, y1: 287.0, heading: "" }],
     controls: &CONTROLS,
     display: None,
     mark: Mark { x: 494.0, y: 229.0, anchor: 1.0, stacked: false },

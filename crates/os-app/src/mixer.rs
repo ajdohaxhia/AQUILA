@@ -96,6 +96,8 @@ pub enum MHit {
     InputFormat(u16),
     InsertList(u16),
     TrackEq(u16),
+    /// The instrument that plays into track `n`, in its strip: opens its window.
+    StripInstrument(u16),
     /// The ready-made chains of effects, for the track.
     Chains(u16),
     TrackSends(u16),
@@ -1329,7 +1331,7 @@ pub fn locked_knob(s: &State, id: crate::knobs::KnobId) -> bool {
 fn locked_hit(s: &State, hit: MHit) -> bool {
     match hit {
         MHit::Led(t) | MHit::Solo(t) | MHit::Polarity(t) | MHit::Swap(t) | MHit::Effects(t) | MHit::StripBypass(t)
-        | MHit::Disk(t) | MHit::Input(t) | MHit::InputFormat(t) | MHit::GainField(t) | MHit::InsertList(t) | MHit::TrackSends(t) | MHit::TrackEq(t) | MHit::HardwareOutput(t) | MHit::CompProfile(t) | MHit::TameMode(t) | MHit::TuneLearn(t)
+        | MHit::Disk(t) | MHit::Input(t) | MHit::InputFormat(t) | MHit::GainField(t) | MHit::InsertList(t) | MHit::TrackSends(t) | MHit::TrackEq(t) | MHit::StripInstrument(t) | MHit::HardwareOutput(t) | MHit::CompProfile(t) | MHit::TameMode(t) | MHit::TuneLearn(t)
         | MHit::TunePower(t) | MHit::DriveType(t) | MHit::ConsoleChannel(t) | MHit::MicPre(t) | MHit::TrackSlot(t, _) | MHit::TrackSlotOn(t, _) => locked(s, t),
         MHit::Route(dst) | MHit::Unroute(dst) => locked(s, dst) || locked(s, s.selected_mixer),
         MHit::SlotName(_) | MHit::SlotArrow(_) | MHit::SlotLed(_) | MHit::AddSlot | MHit::AttachedAddSlot(_) | MHit::DeleteExtraSlot
@@ -1403,6 +1405,10 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
         return None;
     }
     if locked_hit(&app.state, h) { return Some(LOCK_MESSAGE.into()); }
+    if let MHit::StripInstrument(n) = h {
+        if let Some(channel) = crate::attached_mixer::instrument(&app.state, n) { app.toggle_channel_window(channel); }
+        return None;
+    }
     if let MHit::TrackEq(n) = h {
         select(&mut app.state, n, false);
         crate::mini_eq::open(app);
@@ -1458,7 +1464,7 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             let items=(0..=inserts(s)).filter(|n|track(s,*n).is_some_and(|m|!m.clip_fx)).map(|n|PItem::new(format!("{n}  {}",name(s,n)),Cmd::Mixer(MCmd::AttachedSelect(n))).mark(Mark::Radio(n==s.selected_mixer))).collect();
             s.playlist.popup=Some(Popup{x:at.0,y:at.1,items,sub:None,scroll:[0;2],cascade:vec![]});None
         },
-        MHit::TrackEq(_) => None,
+        MHit::TrackEq(_) | MHit::StripInstrument(_) => None,
         MHit::Chains(n) => {
             select(&mut app.state, n, false);
             crate::plugin_picker::open(app, crate::plugin_menu::Target::Fx(None));
@@ -2077,6 +2083,12 @@ pub fn right(app: &mut App, h: MHit) -> bool {
         return true;
     }
     let at = app.mouse;
+    if let MHit::StripInstrument(n) = h {
+        let menu = crate::attached_mixer::instrument(&app.state, n).map(|channel| crate::rack::channel_menu(&app.state, channel, at.0, at.1));
+        app.state.playlist.popup = menu;
+        app.invalidate();
+        return true;
+    }
     let s = &mut app.state;
     match h {
         MHit::SectionCollapse(n) | MHit::SectionMenu(n) | MHit::InsertBoundary(n) | MHit::InsertBefore(n)

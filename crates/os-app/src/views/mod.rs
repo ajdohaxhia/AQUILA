@@ -299,7 +299,9 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
         // A window paints inside its paint area (also what it marks as drawn, e.g. text's generous overhang).
         // The small floating tapper is centred over the main window, which can
         // overlap a wide Browser. Editors still stay inside the workspace.
-        let clip = if win == Win::Tapper {
+        // In the Studio skin every one that floats does: the library and the inspector stand at its left.
+        let floats = s.studio && !crate::dock::holds(s, win) && crate::floating::placed(win).is_some();
+        let clip = if win == Win::Tapper || floats {
             Rect::new(0.0, work.y, s.screen.0, work.h)
         } else {
             work

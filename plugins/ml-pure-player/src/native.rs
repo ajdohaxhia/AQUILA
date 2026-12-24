@@ -331,6 +331,7 @@ impl Synth {
 
 #[cfg(test)]
 #[test]
+#[ignore = "needs the GeneralUser GS bank named by ML_PURE_TEST_FONT"]
 fn empty_event_segment_does_not_prefetch_silence_at_high_rates() {
     let mut synth = Synth::new(
         std::path::Path::new(&std::env::var("ML_PURE_TEST_FONT").unwrap()),

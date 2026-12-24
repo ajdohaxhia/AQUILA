@@ -3454,17 +3454,20 @@ mod tests {
         let infos: Vec<os_host::ParamInfo> = (0..p.param_count()).filter_map(|i| p.param_info(i)).collect();
         // The original 36 automation indices stay stable as dynamic bands
         // and sidechain controls are appended.
-        assert_eq!(infos.len(), 83);
+        assert_eq!(infos.len(), 101);
         assert_eq!(infos.iter().map(|i| i.id).collect::<std::collections::HashSet<_>>().len(), infos.len());
         let names: Vec<&str> = infos.iter().map(|i| i.name.as_str()).collect();
         assert_eq!(
             (names[0], names[7], names[14], names[21], names[28], names[35]),
             ("Band 1 level", "Band 1 freq", "Band 1 width", "Band 1 type", "Band 1 order", "Main level")
         );
+        // So do the 47 after them: the de-harsh modes and focuses come last.
+        assert_eq!((names[36], names[64], names[82], names[83], names[100]),
+            ("Band 1 Range", "De-harsh", "Band 7 spectral", "De-harsh mode", "De-harsh focus 4 enable"));
         assert!(infos[..36].iter().all(|i| i.automatable && !i.hidden));
         assert_eq!(infos[21].steps, 7);
-        assert_eq!(p.param_value(infos[0].id), Some(0.5), "0 dB is the middle of -18..18");
-        assert_eq!(p.param_text(infos[0].id, 1.0).as_deref(), Some("18.0dB"));
+        assert_eq!(p.param_value(infos[0].id), Some(0.5), "0 dB is the middle of -30..30");
+        assert_eq!(p.param_text(infos[0].id, 1.0).as_deref(), Some("30.0dB"));
         assert_eq!(p.param_text(infos[21].id, 6.0 / 7.0).as_deref(), Some("Peaking"));
     }
 

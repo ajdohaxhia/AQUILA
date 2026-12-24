@@ -151,12 +151,21 @@ pub fn pointer() -> Option<(i32, i32)> {
     Some(to_px(mtm, NSEvent::mouseLocation(), scale_of(owner)))
 }
 
+thread_local! {
+    /// Where a new plugin window opens in the main one (`set_home`).
+    static HOME: Cell<Option<(f32, f32)>> = const { Cell::new(None) };
+}
+
+/// A new plugin window opens at `at` in the main window (logical px), instead of the usual place.
+pub fn set_home(at: Option<(f32, f32)>) { HOME.with(|home| home.set(at)); }
+
 /// Screen position for a new plugin window: right of the main window's left edge, below its toolbar (screen px; the
 /// offset is logical, so the window lands on the same part of the layout at every scale).
 pub fn default_position(owner: isize, scale: f32) -> (i32, i32) {
     let (Some(mtm), Some(view)) = (MainThreadMarker::new(), unsafe { view_of(owner) }) else { return (0, 0) };
     let (x, y) = to_px(mtm, owner_to_screen(view, NSPoint::new(0.0, 0.0)), f64::from(scale));
-    (x + (420.0 * scale).round() as i32, y + (160.0 * scale).round() as i32)
+    let (dx, dy) = HOME.with(Cell::get).unwrap_or((420.0, 160.0));
+    (x + (dx * scale).round() as i32, y + (dy * scale).round() as i32)
 }
 
 // ---------------------------------------------------------------------------------------------------------------

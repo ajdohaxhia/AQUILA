@@ -4839,6 +4839,14 @@ impl App {
         }
     }
 
+    /// Where docked plugin windows show.
+    #[cfg_attr(not(plugin_windows), allow(dead_code))]
+    fn plugin_ground(&self) -> Rect {
+        let work = self.state.work_rect();
+        if !self.state.studio { return work; }
+        Rect::span(0.0, self.state.screen.0, work.y, self.state.screen.1)
+    }
+
     /// Docked plugin windows (native children) join `State::z` and are clipped to the workspace minus the drawn
     /// windows above them and the overlays (spec: ui/plugin-window.md "Docking"). Detached windows leave `State::z`.
     #[cfg(plugin_windows)]
@@ -4854,7 +4862,13 @@ impl App {
         let k = self.state.session.plugins.scale;
         let (ox, oy) = self.canvas_off;
         let px = |r: Rect| [(r.x * k).floor() as i32 + ox, (r.y * k).floor() as i32 + oy, (r.right() * k).ceil() as i32 + ox, (r.bottom() * k).ceil() as i32 + oy];
-        let work = px(self.state.work_rect());
+        // In the Studio skin they float over the library and the inspector too: only the control bar stays clear of them.
+        let work = px(self.plugin_ground());
+        #[cfg(target_os = "macos")]
+        crate::plugin_window::set_home(self.state.studio.then(|| {
+            let r = self.state.work_rect();
+            (r.x + 32.0, r.y + 40.0)
+        }));
         #[cfg(windows)]
         self.editors.update_chop_workspace(&mut self.state.session.plugins, work);
         let mut over: Vec<[i32; 4]> = self.overlays.iter().map(|&r| px(r.outset(2.0))).collect();
@@ -16036,7 +16050,7 @@ impl App {
     }
 
     /// Name button click (spec: ui/channel-rack.md §13): opens the channel's plugin window, or closes it when open.
-    fn toggle_channel_window(&mut self, i: usize) {
+    pub(crate) fn toggle_channel_window(&mut self, i: usize) {
         if crate::arcade::open(self, i) { return; }
         if self.state.session.project.channels.get(i).is_some_and(crate::midi_out_instrument::is) {
             crate::midi_out_instrument::menu(self, i);

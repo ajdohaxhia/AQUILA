@@ -113,6 +113,8 @@ struct Audition {
 
 #[derive(Clone, Debug)]
 pub struct Harmony {
+    /// The song's scale as it was last taken over (`restore`).
+    pub followed: Option<(u8, u8, u8)>,
     pub open: bool,
     pub focused: bool,
     pub dock_top: bool,
@@ -153,6 +155,7 @@ pub struct Harmony {
 impl Default for Harmony {
     fn default() -> Self {
         Self {
+            followed: None,
             open: false,
             focused: false,
             dock_top: false,
@@ -1406,6 +1409,12 @@ pub fn paint_ghosts(ui: &mut Ui, s: &State, geom: &piano::Geom) {
 }
 
 pub fn tick(app: &mut App, now: Instant) {
+    // The song's scale may change without this panel: by an undo, or in a shared session.
+    let saved = app.state.project.harmony;
+    if app.state.piano.harmony.followed != saved {
+        restore(&mut app.state);
+        app.state.piano.harmony.followed = saved;
+    }
     let h = &mut app.state.piano.harmony;
     if let Some(preview) = &mut h.audition {
         let elapsed = now.saturating_duration_since(preview.start);
@@ -1838,6 +1847,19 @@ mod tests {
         app.state.piano.harmony.slots = vec![Chord::default()];
         run(&mut app, HCmd::Load);
         assert_eq!(app.state.piano.harmony.slots.len(), 4);
+    }
+    /// The panel's scale is the song's: it follows what an undo or a shared session puts there.
+    #[test]
+    fn the_scale_follows_the_song() {
+        let mut app = App::new(None);
+        app.state.project.harmony = Some((2, 68, 1 | 8));
+        tick(&mut app, Instant::now());
+        let h = &app.state.piano.harmony;
+        assert_eq!((h.root, h.scale, h.edit_snap, h.shade), (2, 68, true, true));
+        app.state.project.harmony = Some((9, 70, 0));
+        tick(&mut app, Instant::now());
+        let h = &app.state.piano.harmony;
+        assert_eq!((h.root, h.scale, h.edit_snap, h.shade), (9, 70, false, false));
     }
     #[test]
     fn harmony_all_chords_scales_and_note_bounds() {

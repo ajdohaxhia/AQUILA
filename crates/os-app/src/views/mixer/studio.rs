@@ -350,7 +350,19 @@ pub(crate) fn strip(ui: &mut Ui, s: &State, n: u16, r: Rect, p: &Parts, f: &Fram
         if let Some(y) = p.input {
             let input = s.mixer.recording.inputs.get(&n).map(|i| i.label().to_string());
             let quiet = input.is_none();
-            if n == 0 { slot(ui, row(y, ROW - 1.0), None, false); } else {
+            // What sounds here: the instrument of the channel, else what it records.
+            let instrument = if quiet && n > 0 { crate::attached_mixer::instrument(s, n) } else { None };
+            if n == 0 { slot(ui, row(y, ROW - 1.0), None, false); } else if let Some(channel) = instrument {
+                let ch = &s.project.channels[channel];
+                let r = row(y, ROW - 1.0);
+                let name = if crate::container::is_container_channel(ch) { crate::prefs::language::Language::current().text("Container").to_owned() }
+                    else { crate::project_plugins::plugin_title(ch).unwrap_or_else(|| "Sampler".into()) };
+                let hover = ui.hit(r, Action::Mix(MHit::StripInstrument(n)), name.clone());
+                let ink = slot(ui, r, Some(true), hover);
+                let label = short(&name);
+                let font = ui.c.fit_font(Font::new(11), label, r.w - 6.0);
+                ui.c.text_center(font, r, ink, label);
+            } else {
                 choice(ui, row(y, ROW - 1.0), input.as_deref().unwrap_or(crate::prefs::language::Language::current().text("Input")), Action::Mix(MHit::Input(n)), "Choose recording input", quiet);
             }
         }

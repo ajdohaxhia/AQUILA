@@ -2833,7 +2833,7 @@ fn search_folders(ui: &mut Ui, s: &State, b: Rect) {
     list_frame(ui, b);
     let f = Font::new(13);
     for (c, cx) in [("Folder", SF_FOLDER_X), ("Browser name", SF_NAME_X)] {
-        ui.c.text(f, b.x + 6.0 + cx, b.y + 2.0, t.text_dim, c);
+        ui.c.text(f, b.x + 6.0 + cx, b.y + 2.0, t.text_dim, crate::prefs::language::Language::current().text(c));
     }
     let filled = rows(s);
     let edit = s.settings.folder_edit.as_ref();

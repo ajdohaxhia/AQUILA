@@ -49,7 +49,7 @@ pub use x11::{
 #[cfg(target_os = "macos")]
 mod cocoa;
 #[cfg(target_os = "macos")]
-pub use cocoa::{install_monitor as prepare_embedded,focus_main, default_position, lift_hide, lift_show, pointer, row_window_at, screen_to_main, stack, take_exposed, take_keys, take_lift_input, FrameWindow as NativeFrame};
+pub use cocoa::{set_home,install_monitor as prepare_embedded,focus_main, default_position, lift_hide, lift_show, pointer, row_window_at, screen_to_main, stack, take_exposed, take_keys, take_lift_input, FrameWindow as NativeFrame};
 
 /// A key pressed or released while a plugin window has the keyboard focus (the typing keyboard keeps playing).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

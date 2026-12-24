@@ -13,6 +13,7 @@ fn energy(l: &[f32]) -> f64 {
     l.iter().map(|v| (*v as f64).powi(2)).sum::<f64>()
 }
 #[test]
+#[ignore = "needs the GeneralUser GS bank named by ML_PURE_TEST_FONT"]
 fn native_general_midi_instruments_and_unicode_path() {
     for rate in [8000, 44100, 48000, 96000, 192000] {
         let mut synth = native::Synth::new(&font(), rate).unwrap();
@@ -77,6 +78,7 @@ fn native_general_midi_instruments_and_unicode_path() {
     );
 }
 #[test]
+#[ignore = "needs the GeneralUser GS bank named by ML_PURE_TEST_FONT"]
 fn download_integrity_cancellation_and_existing_install() {
     let progress = AtomicU64::new(0);
     let bytes = std::fs::read(font()).unwrap();
@@ -136,6 +138,7 @@ fn download_integrity_cancellation_and_existing_install() {
     assert!(!root.join("GeneralUser-GS-2.0.3.sf2.part").exists());
 }
 #[test]
+#[ignore = "needs the GeneralUser GS bank named by ML_PURE_TEST_FONT"]
 fn actual_clap_midi_state_reload_and_no_network_on_first_use() {
     use os_engine::Instrument as _;
     let lib = unsafe {
@@ -176,6 +179,7 @@ fn actual_clap_midi_state_reload_and_no_network_on_first_use() {
     assert!(empty.params.shared.prompt.load(Ordering::Acquire));
 }
 #[test]
+#[ignore = "needs the GeneralUser GS bank named by ML_PURE_TEST_FONT"]
 fn editor_setup_list_selection_and_scaling() {
     use lemon_small_fx::editor::{Btn, Extension, Logic, Mods};
     let player = PurePlayer::default();
@@ -308,6 +312,7 @@ fn official_download_install_and_upgrade_reuse() {
 }
 
 #[test]
+#[ignore = "needs the GeneralUser GS bank named by ML_PURE_TEST_FONT"]
 fn shared_studio_catalog_and_drum_samples() {
     use lemon_small_fx::editor::Extension;
     let player=PurePlayer::default();

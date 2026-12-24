@@ -43,11 +43,16 @@ pub(crate) fn begin() {
 pub(crate) fn step(window: &NSWindow) -> Option<String> {
     let words = DUE.lock().unwrap().pop_front()?;
     let n = |i: usize| words.get(i).and_then(|w| w.parse::<f64>().ok()).unwrap_or(0.0);
-    // Left button down 1, up 2, right down 3, up 4, moved 5, left dragged 6.
+    // Left button down 1, up 2, moved 5, left dragged 6.
     match words[0].as_str() {
         "move" => send(window, 5, n(1), n(2), 0),
         "click" => press(window, (1, 2), n(1), n(2), 1),
-        "right" => press(window, (3, 4), n(1), n(2), 1),
+        // An event made here always has the left button's number: Control and a click is the Mac's other right click.
+        "right" => {
+            send(window, 5, n(1), n(2), 0);
+            for kind in [1, 2] { send_with(window, kind, n(1), n(2), 1, 1 << 18); }
+            send(window, 5, n(1), n(2), 0);
+        }
         "double" => { press(window, (1, 2), n(1), n(2), 1); press(window, (1, 2), n(1), n(2), 2); }
         "drag" => {
             send(window, 5, n(1), n(2), 0);
@@ -92,13 +97,15 @@ fn press(window: &NSWindow, kinds: (usize, usize), x: f64, y: f64, count: isize)
     send(window, kinds.1, x, y, count);
 }
 
-fn send(window: &NSWindow, kind: usize, x: f64, y: f64, count: isize) {
+fn send(window: &NSWindow, kind: usize, x: f64, y: f64, count: isize) { send_with(window, kind, x, y, count, 0); }
+
+fn send_with(window: &NSWindow, kind: usize, x: f64, y: f64, count: isize, modifiers: usize) {
     let Some(mtm) = MainThreadMarker::new() else { return };
     let height = window.frame().size.height;
     let at = NSPoint::new(x, height - y);
     // SAFETY: the class method with the types its declaration has; there is no graphics context.
     let event: Option<Retained<NSEvent>> = unsafe {
-        msg_send![objc2::class!(NSEvent), mouseEventWithType: kind, location: at, modifierFlags: 0usize, timestamp: 0f64,
+        msg_send![objc2::class!(NSEvent), mouseEventWithType: kind, location: at, modifierFlags: modifiers, timestamp: 0f64,
             windowNumber: window.windowNumber(), context: std::ptr::null::<objc2::runtime::AnyObject>(), eventNumber: 0isize,
             clickCount: count, pressure: if count > 0 { 1f32 } else { 0f32 }]
     };

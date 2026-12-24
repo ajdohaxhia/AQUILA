@@ -1161,10 +1161,10 @@ mod tests {
         assert_eq!(p.toolbar, lemon::DARK);
         assert_eq!(p.pill, lemon::MAIN);
         assert_eq!(p.on_glyph, lemon::ON_MAIN);
-        // Role-mapped literals follow the design: Classic's raised grey lands on the raised button's
-        // (its blue a touch stronger), orange highlights on Main.
+        // Role-mapped literals follow the design: Classic's raised grey lands between the button's and the raised
+        // button's (its blue a touch stronger), orange highlights on Main.
         let g = p.s(0x505355);
-        assert!(g.r.abs_diff(p.button_hi.r) <= 6 && g.r == g.g && g.b.abs_diff(g.g) <= 4, "{g} vs {}", p.button_hi);
+        assert!((p.button.r..=p.button_hi.r).contains(&g.r) && g.r == g.g && g.b.abs_diff(g.g) <= 4, "{g} vs {} and {}", p.button, p.button_hi);
         let (h, s, _) = p.h(0xfb9244).hsl();
         assert!((h - lemon::MAIN.hsl().0).abs() < 4.0 && s > 0.8, "{}", p.h(0xfb9244));
         assert_eq!(p.a(0xa8e44a), lemon::MAIN);
@@ -1181,7 +1181,9 @@ mod tests {
             (p.browser_folder, p.browser_list),
             (p.pill_text, p.pill),
             (p.on_glyph, p.on_bottom),
-            (p.menu_pop_text, p.menu_pop_hi),
+            // A menu's text, and the row under the pointer, which is written in what reads on it.
+            (p.menu_pop_text, p.menu_pop),
+            (ink_on(p.menu_pop_hi), p.menu_pop_hi),
             (p.name_text, p.name_button),
             (p.ruler_text, p.ruler),
             (p.slot_text_used, p.slot),

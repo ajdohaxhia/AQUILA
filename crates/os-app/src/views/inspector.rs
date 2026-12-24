@@ -52,7 +52,11 @@ pub(super) fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, r: Rect) {
     // The channel, and where it goes.
     let area = Rect::span(inner.x, inner.right(), row.bottom(), inner.bottom());
     if area.h < 200.0 { return; }
-    let n = s.selected_mixer.min(crate::mixer::inserts(s));
+    // The mixer's selection; with the main channel selected the track's own stays, the main one beside it.
+    let n = match s.selected_mixer.min(crate::mixer::inserts(s)) {
+        0 if named => channel_of(s, track).unwrap_or(0),
+        n => n,
+    };
     let to = strips::output(s, n).0;
     let half = (area.w / 2.0).floor();
     let parts = Parts::of(s, area.h, [Some(n), to].into_iter().flatten());
@@ -64,6 +68,13 @@ pub(super) fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, r: Rect) {
         strips::strip(ui, s, to, Rect::new(area.x + half, area.y, area.w - half + 1.0, area.h), &parts, f, true);
     }
     ui.win = win;
+}
+
+/// The mixer's channel of a track: the one it is bound to, else its instrument's.
+fn channel_of(s: &State, row: u16) -> Option<u16> {
+    let bound = crate::playlist_tracks::owner(s, row);
+    bound.or_else(|| crate::playlist_tracks::header_instrument(s, row).map(|ch| s.project.channels[ch].mixer_track))
+        .filter(|&n| n > 0 && n <= crate::mixer::inserts(s))
 }
 
 /// A line of what is selected: its kind, its colour and its name.
