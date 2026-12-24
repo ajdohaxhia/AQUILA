@@ -2462,8 +2462,6 @@ impl Engine {
                     ScheduledPitch { expression: if expression.is_some() { n.expression } else { 0 },
                         source: 0, start: n.tick, length: n.expression_len.max(1) }
                 });
-                let clip_pitch = n.audio_clip.and_then(|index| arrangement?.clips.get(index))
-                    .map_or(0, |clip| i32::from(clip.pitch_offset()));
                 Some(Trigger {
                     pattern_clip: n.pattern_clip,
                     clip_origin: n.clip_origin,
@@ -2472,7 +2470,7 @@ impl Engine {
                     at: n.tick,
                     channel: n.channel,
                     // The note's fine pitch is the voice's pitch offset, kept apart from its key (spec: audio/voice-levels.md).
-                    rate: laws::playback_rate(n.key, laws::fine_pitch_cents(n.fine) + n.cents + clip_pitch),
+                    rate: laws::playback_rate(n.key, laws::fine_pitch_cents(n.fine) + n.cents),
                     fine: (laws::fine_pitch_cents(n.fine) + n.cents) as f32 / 100.0,
                     cut: n.cut,
                     // A playlist audio clip's voice has its own volume in place of a velocity: unity through a channel at
@@ -2485,7 +2483,7 @@ impl Engine {
                     velocity: n.velocity,
                     // The sampler's named-voice offset keeps overlapping placements independent.
                     levels: crate::NoteLevels { color:n.color, reverse: n.reverse, drive:f32::from(n.drive)/127.,
-                        echo_pitch: clip_pitch as f32 / 100., ..crate::NoteLevels::of_bytes(n.pan, n.mod_x, n.mod_y) },
+                        ..crate::NoteLevels::of_bytes(n.pan, n.mod_x, n.mod_y) },
                     from,
                     start,
                     stop,

@@ -6464,7 +6464,6 @@ impl App {
         self.paint_region(canvas, damage.as_ref().map(std::slice::from_ref));
     }
 
-    /// Paint the whole frame (None) or only the given rects, in one pass (see `Canvas::begin_region`).
     /// What a paint shows of playback and the drags in progress.
     fn frame_info(&self) -> views::FrameInfo {
         views::FrameInfo {
@@ -6831,7 +6830,7 @@ impl App {
         }
         self.state.screen = canvas.size();
         self.state.ui_scale = canvas.scale;
-        self.state.studio = self.theme.colors.style.lemon() && !self.state.vintage_2005;
+        self.state.studio = self.theme.colors.style.studio() && !self.state.vintage_2005;
         if self.state.native_view.is_none() {
             self.state.toolbar_actions = views::toolbar::ActionSizes::measure(self.state.ai.enabled, self.state.vintage_2005);
             views::toolbar::refresh_layout(&mut self.state);
@@ -8234,7 +8233,7 @@ impl App {
                 crate::workspace_visibility::reset();
                 self.state.neon_colors.refresh_background();
                 if self.state.neon_3036 { os_theme::set_current(&self.state.neon_colors.palette); }
-                self.state.plugdb.rebuild(&self.plugins);
+                self.state.plugdb.rebuild(&self.state.session.plugins);
                 if views::workspace_layout_y(&self.state) != toolbar_top {
                     self.reset_toolbar_reveal();
                     crate::win_clamp::resize_workspace_top(&mut self.state, toolbar_top);
@@ -18274,8 +18273,6 @@ mod tests {
         }
     }
 
-    /// Slots holding the file's parametric EQ get a Lemon Parametric EQ instance and show its name; adding the EQ
-    /// stores the file's EQ (spec: plugins/lemon-parametric-eq-2.md §8).
     #[test]
     fn project_roundtrip_and_other_formats_open() {
         let dir=std::env::temp_dir().join(format!("lemon-lmn-{}",std::process::id()));
@@ -18323,6 +18320,10 @@ mod tests {
         assert!(legacy.is_file());
         let _=std::fs::remove_dir_all(dir);
     }
+
+    /// Slots holding the file's parametric EQ get a Lemon Parametric EQ instance and show its name; adding the EQ
+    /// stores the file's EQ (spec: plugins/lemon-parametric-eq-2.md §8).
+    #[test]
     fn parametric_eq_slots_are_hosted() {
         use crate::plugins::{fx_key, EQ_FILE_NAME, LEMON_EQ};
         let mut a = App::new(None);
@@ -31197,7 +31198,7 @@ app.state.cables.borrow_mut().animate(false);
         app.state.startup_layout_pending = false;
         app.settings_act(views::settings::SAct::Check(crate::vintage::SMOOTH_LABEL));
         app.plugins = crate::plugins::Plugins::builtins();
-        app.state.plugdb.rebuild(&app.plugins);
+        app.state.plugdb.rebuild(&app.state.session.plugins);
         let mut canvas = Canvas::new(1600, 1000, 1.).unwrap();
         frame(&mut app, &mut canvas, None);
         crate::attached_mixer::toggle(&mut app);
@@ -33293,7 +33294,7 @@ app.state.cables.borrow_mut().animate(false);
             let bytes = std::fs::read(path).expect("read the supplied plugin scan");
             app.state.plugdb.cache = serde_json::from_slice(&bytes).expect("valid plugin scan");
             app.plugins.merge(&app.state.plugdb.cache);
-            app.state.plugdb.rebuild(&app.plugins);
+            app.state.plugdb.rebuild(&app.state.session.plugins);
         } else if var("LEMON_PLUGINS").is_some() {
             app.load_plugins();
         }
@@ -36710,7 +36711,7 @@ app.state.cables.borrow_mut().animate(false);
         let mut app = App::new(None);
         *app.state.session.project = test_project();
         app.plugins.effects = vec![crate::plugin_db::fake("Test FX", os_host::Kind::Effect)];
-        app.state.plugdb.rebuild(&app.plugins);
+        app.state.plugdb.rebuild(&app.state.session.plugins);
         app.state.startup_layout_pending = false;
         app.state.z = vec![Win::Mixer];
         app.state.native_detached = vec![Win::Mixer];
@@ -41793,7 +41794,7 @@ app.state.cables.borrow_mut().animate(false);
         let mut app = App::new(None);
         app.empty_project();
         app.plugins = crate::plugins::Plugins::builtins();
-        app.state.plugdb.rebuild(&app.plugins);
+        app.state.plugdb.rebuild(&app.state.session.plugins);
         app.state.vintage_2005 = false;
         app.state.show_browser = false;
         app.state.z = vec![Win::Playlist];
@@ -41866,7 +41867,7 @@ app.state.cables.borrow_mut().animate(false);
         let mut app = App::new(None);
         app.empty_project();
         app.plugins = crate::plugins::Plugins::builtins();
-        app.state.plugdb.rebuild(&app.plugins);
+        app.state.plugdb.rebuild(&app.state.session.plugins);
         app.state.vintage_2005 = false;
         app.state.show_browser = false;
         app.state.z = vec![Win::Playlist];

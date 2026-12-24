@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+//! A clip's own pitch typed as a number (`crate::clip_props` has its keys and the rest of its properties).
 
 use super::{Clip, ClipSource, Cmd, EditTarget, PItem, State};
 
@@ -17,8 +18,8 @@ fn editable(s: &State, index: usize) -> Option<&Clip> {
 }
 
 pub(crate) fn label(clip: &Clip) -> String {
-    let cents = clip.pitch_offset();
-    let semitones = f32::from(cents) / 100.;
+    let cents = clip.pitch_cents();
+    let semitones = cents as f32 / 100.;
     if cents % 100 == 0 { format!("{semitones:+.0} st") }
     else { format!("{semitones:+.2} st") }
 }
@@ -38,22 +39,19 @@ pub(super) fn open(s: &mut State, index: usize, at: (f32, f32)) {
 pub(super) fn commit(s: &mut State, index: usize, text: &str) {
     let text = text.trim().to_ascii_lowercase();
     let numeric = text.strip_suffix("st").unwrap_or(&text).trim();
-    let limit = f64::from(Clip::MAX_PITCH_OFFSET_CENTS) / 100.;
-    let Ok(value) = numeric.parse::<f64>() else {
-        s.message = Some("Enter a pitch offset in semitones from -24 to +24".into());
+    let limit = f64::from(Clip::PITCH_RANGE);
+    let value = numeric.parse::<f64>().ok().filter(|value| (-limit..=limit).contains(value));
+    let Some(value) = value else {
+        s.message = Some(format!("Enter a pitch in semitones from -{limit} to +{limit}").into());
         return;
     };
-    if !(-limit..=limit).contains(&value) {
-        s.message = Some("Enter a pitch offset in semitones from -24 to +24".into());
-        return;
-    }
-    set(s, index, (value * 100.).round() as i16);
+    set(s, index, (value * 100.).round() as i32);
 }
 
-fn set(s: &mut State, index: usize, cents: i16) {
-    if !editable(s, index).is_some_and(|clip| clip.pitch_offset() != cents) { return; }
+fn set(s: &mut State, index: usize, cents: i32) {
+    if !editable(s, index).is_some_and(|clip| clip.pitch_cents() != cents) { return; }
     super::snapshot_as(s, "Set linked clip pitch");
-    super::arr_mut(s).clips[index].pitch_offset_cents = cents;
+    super::arr_mut(s).clips[index].set_pitch_cents(cents);
     s.piano.dirty = true;
 }
 
@@ -88,11 +86,11 @@ mod tests {
         let ClipSource::Channel(channel) = arrangement.clips[0].source else { panic!("audio source") };
 
         let menu = super::super::clip_menu(&app.state, 1, 0., 0.);
-        let entry = menu.items.iter().find(|item| item.label == "Linked clip pitch").unwrap();
-        super::super::run(&mut app, entry.children[0].cmd.clone());
+        let entry = menu.items.iter().find(|item| item.label.starts_with("Set pitch (")).unwrap();
+        super::super::run(&mut app, entry.cmd.clone());
         app.state.playlist.edit.as_mut().unwrap().text = "+2".into();
         super::super::commit_edit(&mut app.state);
-        let pitch = |app: &crate::app::App| super::super::clips(&app.state)[1].pitch_offset();
+        let pitch = |app: &crate::app::App| super::super::clips(&app.state)[1].pitch_cents();
         assert_eq!(pitch(&app), 200);
         crate::history::undo(&mut app.state);
         assert_eq!(pitch(&app), 0);
@@ -116,7 +114,7 @@ mod tests {
             let loaded = os_flp::project::load(&os_flp::FlpFile::parse(&bytes).unwrap()).unwrap();
             let clips = &loaded.arrangement().unwrap().clips;
             assert_eq!(clips[0].source, clips[1].source);
-            assert_eq!((clips[0].pitch_offset(), clips[1].pitch_offset()), (0, 200));
+            assert_eq!((clips[0].pitch_cents(), clips[1].pitch_cents()), (0, 200));
             assert_eq!((clips[0].length, clips[1].length), (plen, plen));
             assert_eq!(clips[1].window, Some((250., 1250.)));
             if path.exists() { std::fs::remove_file(&path).unwrap(); }
@@ -135,7 +133,9 @@ mod tests {
             }
         }
         crate::settings_file::set_flag(VISIBILITY, true);
-        open(&mut app.state, 1, true, (0., 0.));
+        open(&mut app.state, 1, (0., 0.));
+        app.state.playlist.edit.as_mut().unwrap().text = "0".into();
+        super::super::commit_edit(&mut app.state);
         assert_eq!(pitch(&app), 0);
     }
 }

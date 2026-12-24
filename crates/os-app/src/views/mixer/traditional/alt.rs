@@ -21,7 +21,7 @@ fn dial(ui: &mut Ui, s: &State, id: KnobId, hit: Rect, radius: f32) {
     let value = s.knob(id);
     let hot = ui.hit(hit, Action::Knob(id), s.knob_hint(id));
     let active = ui.knob_highlight(id, hot);
-    clean::knob(ui, x, y, radius, value, ui.t.knob_cap, active);
+    flat::knob(ui, x, y, radius, value, ui.t.knob_cap, active);
     console_skin::value_arc(ui, id, x, y, radius + 1., value, 1.6, ui.t.knob_ring);
 }
 

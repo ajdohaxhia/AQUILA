@@ -6,7 +6,7 @@ use std::time::Instant;
 pub(crate) type RulerClick = (Instant, f32);
 
 pub(crate) fn ruler_double_click(last: &mut Option<RulerClick>, x: f32) -> bool {
-    let now = Instant::now();
+    let now = crate::anim::now();
     let double = last.is_some_and(|(at, previous_x)| now.duration_since(at).as_millis() < 450
         && (x - previous_x).abs() <= 6.0);
     *last = (!double).then_some((now, x));

@@ -1387,7 +1387,7 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, f: &FrameInfo, 
         // Fader: track, gain marks, handle (green on the selected strip, with the track lit below it).
         let track_y1 = bottom - 99.0;
         if ui.c.ml_clear {
-            super::clean::clear_rail(ui, mx, ly.y(TRACK_Y0), track_y1, t.splitter_dark);
+            super::flat::clear_rail(ui, mx, ly.y(TRACK_Y0), track_y1, t.splitter_dark);
         } else if lemon {
             ui.c.fill_rrect(Rect::new(mx - 2.0, ly.y(TRACK_Y0), 4.0, track_y1 - ly.y(TRACK_Y0)), 2.0, ui.t.s(0x141618));
         } else {
@@ -1405,7 +1405,7 @@ fn strip(ui: &mut Ui, s: &State, n: u16, left: f32, bottom: f32, f: &FrameInfo, 
         }
         if selected {
             if ui.c.ml_clear {
-                super::clean::clear_rail(ui, mx, hy, track_y1, t.accent);
+                super::flat::clear_rail(ui, mx, hy, track_y1, t.accent);
             } else if lemon {
                 ui.c.fill_rrect(Rect::new(mx - 1.5, hy, 3.0, track_y1 - hy), 1.5, t.accent);
             } else {
@@ -1626,8 +1626,8 @@ fn selection_outline(canvas: &mut os_ui::Canvas, bounds: Rect, radius: f32, stro
 
 fn clean_fader(ui: &mut Ui, x: f32, y: f32, selected: bool, hover: bool) {
     if ui.c.fl_aero { return os_ui::aero::fader(ui.c,Rect::new(x-8.,y-10.,16.,20.),selected || hover); }
-    if ui.c.ml_clear { return super::clean::clear_fader(ui,x,y,selected,hover); }
-    if ui.t.style.ml_smooth { return super::clean::smooth_fader(ui, x, y, hover); }
+    if ui.c.ml_clear { return super::flat::clear_fader(ui,x,y,selected,hover); }
+    if ui.t.style.ml_smooth { return super::flat::smooth_fader(ui, x, y, hover); }
     let edge = 1.0 / ui.c.scale;
     let cap = snap_rect_edges(Rect::new(x - 7.6, y - 12.4, 15.2, 24.8), ui.c.scale);
     let face = cap.inset(edge);
@@ -1662,53 +1662,11 @@ fn fader_marks(ui: &mut Ui, mx: f32, track_y1: f32, ly: &Ly) {
 }
 
 
-<<<<<<< HEAD
-fn layout_picker(ui:&mut Ui,s:&State,r:Rect) {
-    if s.vintage_2005 { return; }
-    let b=Rect::new(r.right()-208.,r.y+2.,112.,20.);
-    let hover=ui.hit(b,Action::Mix(MHit::Layout),"Traditional mixer layout");
-    ui.c.fill_rrect(b,3.,if hover {ui.t.button_hi} else {ui.t.sunken});
-    ui.c.text_clip(Font::new(13),b.x+6.,b.y+2.,b.w-22.,ui.t.text,mx::TRADITIONAL_LAYOUTS[layout_index(s) as usize]);
-    ui.c.fill_polygon(&[(b.right()-13.,b.y+8.),(b.right()-5.,b.y+8.),(b.right()-9.,b.y+12.)],ui.t.text);
-}
-fn plugin_list(ui:&mut Ui,s:&State,n:u16,r:Rect) {
-    let rows=((r.h/19.).floor() as usize).min(10);
-    for i in 0..rows {
-        let k=mx::visible_user_slot(s,n,i);
-        let b=Rect::new(r.x,r.y+i as f32*19.,r.w,18.);
-        let plugin = mx::slot_name(s, n, k);
-        ui.c.fill_rrect(b, 2.0, if ui.mixer_finish == Finish::Theme { ui.t.slot } else { ui.t.sunken });
-        let text = Rect::new(b.x + 3.0, b.y, b.w - 6.0, b.h);
-        paint_slot_label(ui, text, plugin.as_deref(), i + 1, 12, 3.0, None);
-        let hint = plugin.unwrap_or_else(|| format!("Slot {}", i + 1));
-        ui.hit(b, Action::Mix(MHit::TrackSlot(n, k)), hint);
-||||||| 1e1823b5
-fn layout_picker(ui:&mut Ui,s:&State,r:Rect) {
-    if s.vintage_2005 { return; }
-    let b=Rect::new(r.right()-208.,r.y+2.,112.,20.);
-    let hover=ui.hit(b,Action::Mix(MHit::Layout),"Traditional mixer layout");
-    ui.c.fill_rrect(b,3.,if hover {ui.t.button_hi} else {ui.t.sunken});
-    ui.c.text_clip(Font::new(13),b.x+6.,b.y+2.,b.w-22.,ui.t.text,mx::TRADITIONAL_LAYOUTS[layout_index(s) as usize]);
-    ui.c.fill_polygon(&[(b.right()-13.,b.y+8.),(b.right()-5.,b.y+8.),(b.right()-9.,b.y+12.)],ui.t.text);
-}
-fn plugin_list(ui:&mut Ui,s:&State,n:u16,r:Rect) {
-    let rows=((r.h/19.).floor() as usize).min(10);
-    for i in 0..rows {
-        let k=mx::visible_user_slot(s,n,i);
-        let b=Rect::new(r.x,r.y+i as f32*19.,r.w,18.);
-        let plugin = mx::slot_name(s, n, k);
-        ui.c.fill_rrect(b, 2.0, if ui.mixer_finish == Finish::Theme { ui.t.slot } else { ui.t.sunken });
-        let text = Rect::new(b.x + 3.0, b.y, b.w - 6.0, b.h);
-        paint_slot_label(ui, text, plugin.as_deref(), i + 1, 12, 3.0);
-        let hint = plugin.unwrap_or_else(|| format!("Slot {}", i + 1));
-        ui.hit(b, Action::Mix(MHit::TrackSlot(n, k)), hint);
-=======
 fn layout_picker(ui: &mut Ui, s: &State, b: Rect) {
     if crate::clean_preview::design(s).is_some() {
         let label = format!("{} ▾", mx::traditional_label(layout_index(s)));
         super::attached_header_button(ui, b, &label, MHit::Layout, false, true);
         return;
->>>>>>> ml-new
     }
     let hover=ui.hit(b,Action::Mix(MHit::Layout),"Traditional mixer layout");
     if ui.t.style.neon_3036 {

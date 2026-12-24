@@ -2440,9 +2440,6 @@ pub struct Clip {
     /// Nondestructive gain changes measured in milliseconds on the audio clip's source clock.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub gain_regions: Vec<ClipGainRegion>,
-    /// Local transposition in cents, added to the shared audio source's pitch.
-    #[serde(default, skip_serializing_if = "zero_pitch_offset")]
-    pub pitch_offset_cents: i16,
     /// Per-placement editing protection stored with the arrangement.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub position_locked: bool,
@@ -2469,8 +2466,6 @@ pub struct ClipProps {
     pub reverse: bool,
 }
 
-fn zero_pitch_offset(value: &i16) -> bool { *value == 0 }
-
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ClipGainRegion {
     pub start: f64,
@@ -2486,12 +2481,6 @@ impl ClipGainRegion {
 }
 
 impl Clip {
-    pub const MAX_PITCH_OFFSET_CENTS: i16 = 2400;
-
-    pub fn pitch_offset(&self) -> i16 {
-        self.pitch_offset_cents.clamp(-Self::MAX_PITCH_OFFSET_CENTS, Self::MAX_PITCH_OFFSET_CENTS)
-    }
-
     pub fn pattern_rate(&self)->f64 {if self.pattern_speed.is_finite(){self.pattern_speed.clamp(1./64.,64.)}else{1.}}
     /// A new clip record as FL 26 writes one (spec: flp/events/playlist.md).
     pub const TEMPLATE: [u8; CLIP_RECORD_LEN] = {
@@ -2526,7 +2515,7 @@ impl Clip {
             raw[24..28].copy_from_slice(&(-1.0f32).to_le_bytes());
             raw[28..32].copy_from_slice(&(-1.0f32).to_le_bytes());
         }
-        Clip { id: Id::NONE, name: None, color: None, independent_automation: false, pattern_speed:1.0, position, length, track, source, muted: false, window: None, gain_regions: Vec::new(), pitch_offset_cents: 0, position_locked: false, compound: None, raw, props: ClipProps::default() }
+        Clip { id: Id::NONE, name: None, color: None, independent_automation: false, pattern_speed:1.0, position, length, track, source, muted: false, window: None, gain_regions: Vec::new(), position_locked: false, compound: None, raw, props: ClipProps::default() }
     }
 
     pub fn end(&self) -> u32 {

@@ -133,6 +133,8 @@ thread_local! {
     static TEST: std::cell::RefCell<Store> = std::cell::RefCell::new(
         std::env::var("ML_STUDIO_TEST_SETTINGS").map(|text| Store::parse(&text)).unwrap_or_default()
     );
+    /// The session's view of `TEST` (`store`), made on its first ask and kept in step by `mirror`.
+    static SESSION_STORE: std::cell::RefCell<Option<os_session::settings_file::SettingsStore>> = const { std::cell::RefCell::new(None) };
 }
 
 /// Run a single editor integration test in a child with a fresh profile.
@@ -162,16 +164,18 @@ pub(crate) fn isolated_editor_test(name: &str) -> bool {
 #[cfg(test)]
 pub(crate) fn save_editor_fixture() {
     read(save);
-    /// The session's view of `TEST` (`store`), made on its first ask and kept in step by `write`.
-    static SESSION_STORE: std::cell::RefCell<Option<os_session::settings_file::SettingsStore>> = const { std::cell::RefCell::new(None) };
 }
 
-/// Tests: `key`'s new value reaches the session's store too, when one has been asked for.
+/// Tests: what is kept under `keys` reaches the session's store too, when one has been asked for. A value still being
+/// previewed is not kept.
 #[cfg(test)]
-fn mirror(key: &str, value: &str) {
+fn mirror<'a>(keys: impl IntoIterator<Item = &'a str>) {
     SESSION_STORE.with(|slot| {
-        if let Some(st) = slot.borrow().as_ref() {
-            st.write(key, value);
+        let slot = slot.borrow();
+        let Some(st) = slot.as_ref() else { return };
+        for key in keys {
+            let value = TEST.with(|s| s.borrow().values.get(key).cloned()).unwrap_or_default();
+            st.write(key, &value);
         }
     });
 }
@@ -186,10 +190,7 @@ pub(crate) fn read<R>(f: impl FnOnce(&Store) -> R) -> R {
 
 fn mutate(f: impl FnOnce(&mut Store) -> bool) {
     #[cfg(test)]
-    {
-        TEST.with(|s| { f(&mut s.borrow_mut()); });
-        mirror(key, &value);
-    }
+    TEST.with(|s| { f(&mut s.borrow_mut()); });
     #[cfg(not(test))]
     {
         let mut s = STORE.get_or_init(|| Mutex::new(load())).lock().unwrap_or_else(|e| e.into_inner());
@@ -207,6 +208,8 @@ pub(crate) fn begin_appearance_preview(keys: &[&'static str]) {
 }
 
 pub(crate) fn finish_appearance_preview(apply: bool) {
+    #[cfg(test)]
+    let keys: Vec<&'static str> = TEST.with(|s| s.borrow().appearance.iter().flat_map(|p| p.keys().copied()).collect());
     mutate(|s| {
         if apply {
             s.apply_appearance()
@@ -215,6 +218,8 @@ pub(crate) fn finish_appearance_preview(apply: bool) {
             false
         }
     });
+    #[cfg(test)]
+    mirror(keys);
 }
 
 pub(crate) fn restore_appearance(values: &[(&'static str, Option<String>)]) {
@@ -225,12 +230,16 @@ pub(crate) fn restore_appearance(values: &[(&'static str, Option<String>)]) {
         }
         changed
     });
+    #[cfg(test)]
+    mirror(values.iter().map(|(key, _)| *key));
 }
 
 /// Sets `key` to `value` (one line: line breaks become spaces) and keeps the file when that changed it.
 pub(crate) fn write(key: &str, value: &str) {
     let value = value.replace(['\r', '\n'], " ");
     mutate(|s| s.update(key, &value));
+    #[cfg(test)]
+    mirror([key]);
 }
 
 /// Sets each key to its value as `write` does, keeping the file once. A key without a line stays without one when its
@@ -246,6 +255,8 @@ pub(crate) fn write_all(pairs: &[(String, String)]) {
         }
         changed
     });
+    #[cfg(test)]
+    mirror(pairs.iter().map(|(key, _)| key.as_str()));
 }
 
 /// The session's view of the same choices (one `settings.txt`), for the code that takes a store.

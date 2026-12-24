@@ -20,6 +20,36 @@ pub(crate) struct Pending {
     end: u32,
     row: u16,
     master: bool,
+    /// The file made to hold the render's number (`claim`).
+    claimed: Option<PathBuf>,
+}
+
+/// Where a render of the selection goes: `Rendered` in the project's data folder, else beside the project file.
+fn output_folder(s: &State) -> PathBuf {
+    crate::data_folder::folder(s).map_or_else(|| pl::render_dir(s), |dir| dir.join(pattern_render::FOLDER))
+}
+
+/// The first free `Consolidated N.wav` in `dir`, created empty for the render to write into. A clip may still play
+/// any earlier render, so the number is never taken from a count of the folder (a deleted render leaves a gap that
+/// count lands on); the file is created only if it is not there, which also keeps two renders into the same folder at
+/// once (two projects, two AQUILAs) apart.
+fn claim(dir: &Path) -> std::io::Result<PathBuf> {
+    let mut n = 1u32;
+    loop {
+        let path = dir.join(format!("Consolidated {n}.wav"));
+        match std::fs::File::create_new(&path) {
+            Ok(_) => return Ok(path),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists && n < u32::MAX => n += 1,
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// A claimed file nothing was written into goes, so it does not take a number.
+fn release(claimed: Option<PathBuf>) {
+    if let Some(file) = claimed && std::fs::metadata(&file).is_ok_and(|m| m.len() == 0) {
+        let _ = std::fs::remove_file(file);
+    }
 }
 
 fn prepare(s: &State) -> Result<(Project, Pending), String> {
@@ -117,6 +147,7 @@ fn prepare(s: &State) -> Result<(Project, Pending), String> {
             end,
             row,
             master: false,
+            claimed: None,
         },
     ))
 }
@@ -155,6 +186,7 @@ fn prepare_master(s: &State) -> Result<(Project, Pending), String> {
         end,
         row: destination(s, start, end)?,
         master: true,
+        claimed: None,
     }))
 }
 
@@ -171,14 +203,19 @@ pub(super) fn start(app: &mut App, master: bool) -> Result<(), String> {
         return Ok(defer(app, master));
     }
     crate::clip_effects::normalize(app)?;
-    let (render, pending) = if master { prepare_master(&app.state)? } else { prepare(&app.state)? };
+    let (render, mut pending) = if master { prepare_master(&app.state)? } else { prepare(&app.state)? };
     if !crate::plugins::prepare_sampler_playback(&render) {
         return Ok(defer(app, master));
     }
-    let folder = pattern_render::folder(&app.state);
+    let folder = output_folder(&app.state);
     std::fs::create_dir_all(&folder)
         .map_err(|e| format!("Cannot create {}: {e}", folder.display()))?;
-    let name = pattern_render::file_stem(&folder, if master { "Master Mix" } else { "Consolidated" });
+    let name = if master { pattern_render::file_stem(&folder, "Master Mix") } else {
+        let file = claim(&folder).map_err(|e| format!("Cannot write to {}: {e}", folder.display()))?;
+        let name = file.file_stem().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        pending.claimed = Some(file);
+        name
+    };
     let mut job = pattern_render::job(&app.state, &folder, &name);
     job.span = Some((u64::from(pending.start), u64::from(pending.end)));
     job.warm_up_selection = true;
@@ -187,8 +224,11 @@ pub(super) fn start(app: &mut App, master: bool) -> Result<(), String> {
     app.start_project_export(render, job, true);
     if app.export.is_some() {
         app.consolidation = Some(pending);
-    } else if app.state.playlist.vocal.pending_output.is_some() {
-        defer(app, master);
+    } else {
+        release(pending.claimed);
+        if app.state.playlist.vocal.pending_output.is_some() {
+            defer(app, master);
+        }
     }
     Ok(())
 }
@@ -255,9 +295,7 @@ fn place(s: &mut State, pending: Pending, file: &Path) -> Result<String, String>
     Ok(format!(
         "{} {}",
         if pending.master { "Added a muted Master mix clip from" } else { "Consolidated to" },
-        file.file_name()
-            .unwrap_or(file.as_os_str())
-            .to_string_lossy()
+        file.display()
     ))
 }
 
@@ -268,6 +306,7 @@ impl App {
         result: Result<(f64, Vec<PathBuf>), String>,
     ) {
         let action = if pending.master { MASTER } else { NAME };
+        let claimed = pending.claimed.clone();
         self.state.message = Some(
             match result.and_then(|(_, files)| {
                 let file = files.first().ok_or("No audio file was written.")?;
@@ -277,6 +316,7 @@ impl App {
                 Err(err) => format!("{action}: {err}"),
             },
         );
+        release(claimed);
         self.invalidate();
     }
 }

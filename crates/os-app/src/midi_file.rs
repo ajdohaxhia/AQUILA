@@ -694,7 +694,7 @@ fn stem(path: &Path) -> String {
 
 fn place_midi_clip(s: &mut State, pattern: u16, track: u16, tick: u32) {
     crate::patterns::select(s, pattern);
-    s.playlist.lock_len = None;
+    s.playlist.brush = None;
     let clip = crate::playlist::place(s, track, tick);
     s.playlist.sel = vec![clip];
 }

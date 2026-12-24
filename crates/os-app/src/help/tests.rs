@@ -184,8 +184,8 @@ fn guide_menu_browse_search_read_picture_and_visibility() {
         app.paint(&mut canvas, None);
         shot(&canvas, &format!("guide-home-{w}.png"));
         // The first article with a picture (the guide's first articles have none).
-        let pic = topics().iter().position(|t| t.picture.is_some_and(|p| super::wiki::picture_for(p).is_some())).unwrap();
-        let chapter = topics()[pic].chapter;
+        let illustrated = topics().iter().position(|t| t.picture.is_some_and(|p| super::wiki::picture_for(p).is_some())).unwrap();
+        let chapter = topics()[illustrated].chapter;
         click(&mut app, Hit::Section(chapter));
         assert_eq!(app.state.guide.page, Page::Chapter(chapter));
         app.paint(&mut canvas, None);

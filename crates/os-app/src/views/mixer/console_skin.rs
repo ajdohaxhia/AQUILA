@@ -3,7 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Resolve the personal full-mixer finish once per frame. Layout and input stay shared.
-use super::{Color, KnobId, PI, Rect, Ui, analog, clean, original, themed};
+use super::{Color, KnobId, PI, Rect, Ui, analog, clean, flat, original, themed};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Finish {
@@ -24,7 +24,7 @@ impl Finish {
                 Mixer::Theme => Self::Theme,
             };
         }
-        match style_index(t.style.lemon()) {
+        match style_index(t.style.studio()) {
             1 => Self::CleanModern,
             2 => Self::Analog,
             _ => Self::Original,
@@ -134,7 +134,7 @@ pub(super) fn peak(ui: &mut Ui, r: Rect, db: [f32; 2], clipped: bool, selected: 
         Finish::Analog => (analog::meter_face(ui, r), Color::rgb(0x202428)),
         Finish::CleanModern => {
             let face = clean::meter_face(ui, r, polished);
-            let ink = if ui.c.fl_aero {os_ui::aero::ICE} else if ui.t.style.neon_3036 || ui.t.style.ml_smooth || ui.t.style.ml_clear { ui.t.text_dim } else { Color::rgb(0x292d2e) };
+            let ink = if !polished && !flat::on(ui) { clean::METER_INK } else if ui.c.fl_aero {os_ui::aero::ICE} else if ui.t.style.neon_3036 || ui.t.style.ml_smooth || ui.t.style.ml_clear { ui.t.text_dim } else { Color::rgb(0x292d2e) };
             (face, ink)
         }
         Finish::Theme => {
@@ -190,7 +190,7 @@ fn knob_impl(ui: &mut Ui, id: KnobId, x: f32, y: f32, r: f32, value: f32,
             let bipolar = (id.default_value() - 0.5).abs() < 0.0001;
             os_ui::kit::clear_dial(ui.c, ui.t, x, y, r, value, bipolar, hover)
         }
-        Finish::Theme if ui.t.style.graphite => clean::knob(ui, x, y, r, value, cap, hover),
+        Finish::Theme if ui.t.style.graphite => flat::knob(ui, x, y, r, value, cap, hover),
         Finish::Theme => {
             let bipolar = (id.default_value() - 0.5).abs() < 0.0001;
             let style =
@@ -206,30 +206,24 @@ fn knob_impl(ui: &mut Ui, id: KnobId, x: f32, y: f32, r: f32, value: f32,
             original::knob(ui, x, y, r, value, cap, hover, body_only);
             return;
         }
-<<<<<<< HEAD
         Finish::CleanModern => {
             let bipolar = (id.default_value() - 0.5).abs() < 0.0001;
-            return clean::knob(ui, x, y, r, value, bipolar, hover, body_only);
-        }
-||||||| 1e1823b5
-        Finish::CleanModern => clean::knob(ui, x, y, r, value, cap, hover),
-=======
-        Finish::CleanModern => {
             if ui.t.style.neon_3036 {
-                let bipolar = (id.default_value() - 0.5).abs() < 0.0001;
                 let mut appearance = ui.t.appearance;
                 appearance.knob_body_only = body_only;
                 return os_ui::kit::styled_knob_appearance(ui.c, ui.t, x, y, r, value, bipolar, hover,
                     os_theme::appearance::Knob::Ring, &appearance);
             }
-            clean::knob(ui, x, y, r, value, cap, hover);
+            if !flat::on(ui) {
+                return clean::knob(ui, x, y, r, value, bipolar, hover, body_only);
+            }
+            flat::knob(ui, x, y, r, value, cap, hover);
         }
->>>>>>> ml-new
         Finish::Analog => analog::knob_body(ui, x, y, r, value, Color::rgb(0x484848), hover, body_only),
     }
     if !body_only {
-        let radius = if ui.mixer_finish == Finish::Analog { r + 2.1 } else { r };
-        value_arc(ui, id, x, y, radius, value, 1.5, Color::rgb(0x2096f3));
+        let (radius, ink) = if flat::on(ui) { (r, Color::rgb(0x2096f3)) } else { (r + 2.1, ui.t.main()) };
+        value_arc(ui, id, x, y, radius, value, 1.5, ink);
     }
 }
 
@@ -237,44 +231,10 @@ fn knob_impl(ui: &mut Ui, id: KnobId, x: f32, y: f32, r: f32, value: f32,
 pub(super) fn value_arc(ui: &mut Ui, id: KnobId, x: f32, y: f32, radius: f32, value: f32, width: f32, ink: Color) {
     let neutral = if (id.default_value() - 0.5).abs() < 0.0001 { 0.5 } else { 0. };
     let value = value.clamp(0., 1.);
-<<<<<<< HEAD
-    if !body_only && (value - neutral).abs() > 0.0001 {
-        let lo = value.min(neutral);
-        let start = (-1.25 + 1.5 * lo) * PI;
-        let radius = r + 2.1;
-        ui.c.arc(
-            x,
-            y,
-            radius,
-            start,
-            1.5 * PI * (value - neutral).abs(),
-            1.5,
-            ui.t.main(),
-        );
-||||||| 1e1823b5
-    if !body_only && (value - neutral).abs() > 0.0001 {
-        let lo = value.min(neutral);
-        let start = (-1.25 + 1.5 * lo) * PI;
-        let radius = if ui.mixer_finish == Finish::Analog {
-            r + 2.1
-        } else {
-            r
-        };
-        ui.c.arc(
-            x,
-            y,
-            radius,
-            start,
-            1.5 * PI * (value - neutral).abs(),
-            1.5,
-            Color::rgb(0x2096f3),
-        );
-=======
     let distance = (value - neutral).abs();
     if distance > 0.0001 {
         let start = (-1.25 + 1.5 * value.min(neutral)) * PI;
         ui.c.arc(x, y, radius, start, 1.5 * PI * distance, width, ink);
->>>>>>> ml-new
     }
 }
 

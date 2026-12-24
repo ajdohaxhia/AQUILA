@@ -105,7 +105,7 @@ fn gain_column(ui: &mut Ui, s: &State, n: u16, rail: Rect, meter: Rect, attached
         strip_peak_meter(ui, s, n, meter);
         ui.hit(meter, Action::Mix(MHit::Meter(n)), "Stereo level meter");
     }
-    clean::smooth_fader(ui, rail.cx(), rail.bottom() - rail.h * value as f32, hit);
+    flat::smooth_fader(ui, rail.cx(), rail.bottom() - rail.h * value as f32, hit);
 }
 
 fn stereo_knobs(ui: &mut Ui, s: &State, n: u16, row: Rect, pre: Option<&os_model::MixerTrack>) {
@@ -122,7 +122,7 @@ fn stereo_knobs(ui: &mut Ui, s: &State, n: u16, row: Rect, pre: Option<&os_model
         let value = s.knob(id);
         let hot = ui.hit(hit, Action::Knob(id), s.knob_hint(id));
         ui.live(Live::MixerStripControls(n), hit.outset(3.));
-        clean::knob(ui, x, hit.cy(), radius, value, ui.t.button_hi, hot);
+        flat::knob(ui, x, hit.cy(), radius, value, ui.t.button_hi, hot);
         console_skin::value_arc(ui, id, x, hit.cy(), radius - 0.7, value, 1.3, ui.t.knob_ring);
     }
     if let Some(track) = pre {
@@ -227,7 +227,7 @@ fn insert_rows(ui: &mut Ui, s: &State, n: u16, input: Rect, rows: usize) {
         let name = mx::slot_name(s, n, slot).unwrap_or_default();
         let hot = ui.hit(b, Action::Mix(MHit::TrackSlot(n, slot)), name.clone());
         let enabled = track.slots_enabled && track.slot_on[usize::from(slot)] && !s.mixer.all_fx_bypassed;
-        clean::smooth_slot(ui, b, true, enabled, hot);
+        flat::smooth_slot(ui, b, true, enabled, hot);
         ui.c.text_clip(Font::new(9), b.x + 3., b.cy() - 6., b.w - 6., ui.t.text, &name);
     }
     let mut tail = row(visible);

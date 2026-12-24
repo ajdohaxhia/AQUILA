@@ -86,8 +86,6 @@ fn clip_controls(ui: &mut Ui, s: &State, strip: Rect, flush: bool) {
         let hot=ui.hit(b,Action::Mix(crate::mixer::MHit::AttachedInspector),if on{"Hide inspector; right-click for inspector layout"}else{"Show inspector; right-click for inspector layout"});
         let ink=tool_face(ui,b,on,hot);ui.c.stroke_rrect(b.inset(3.),1.,1.,ink);ui.c.line(b.x+7.,b.y+3.,b.x+7.,b.bottom()-3.,1.,ink);
     }
-<<<<<<< HEAD
-    let add = crate::workspace_visibility::shown("visible_playlist-add-instrument");
     let menu = crate::workspace_visibility::shown(crate::scoring::TRACKS_MENU) && crate::scoring::tracks_menu_available();
     if s.studio && !attached && s.playlist.controls.shown.is_none() {
         // Two keys at the left edge, over the pictures they add to and hide.
@@ -115,10 +113,6 @@ fn clip_controls(ui: &mut Ui, s: &State, strip: Rect, flush: bool) {
         }
         return;
     }
-||||||| 1e1823b5
-    let add = crate::workspace_visibility::shown("visible_playlist-add-instrument");
-=======
->>>>>>> ml-new
     if add {
         let button = add_button;
         let hot = ui.hit(button, Action::PlAddInstrument, if crate::attached_mixer::active(s){"Insert instrument and create a routed mixer track"}else{"Add instrument to the Channel Rack"});
@@ -595,16 +589,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     clip_controls(ui, s, strip, flush_header);
 
     // Arrangement geometry.
-<<<<<<< HEAD
-    let (head_x, head_w) = heads_span(s, r);
-    let grid = grid_rect(s, r, client);
-||||||| 1e1823b5
-    let head_x = r.x + pick_w + crate::attached_mixer::width(s) + 7.0 - extra;
-    let head_w = header_width(s) + extra;
-    let grid = grid_rect(s, r, client);
-=======
     let (head_x, head_w) = (heads.x, heads.w);
->>>>>>> ml-new
     debug_assert_eq!(grid, cover);
     let (grid_x, grid_y, grid_w) = (grid.x, grid.y, grid.w);
     let has_markers = !pl::markers(s).is_empty();
@@ -800,17 +785,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         let x = g.x_of(p as f32).clamp(grid_x, grid.right());
         ui.c.fill_rect(Rect::span(grid_x, x, grid.y, grid.bottom()), t.s(0x000000).with_alpha(70));
     }
-<<<<<<< HEAD
-    let bars = pl::Bars::new(s);
-    grid_lines(ui, s, &g, &bars, start_bar(&bars, start), pl::grid_snap(s));
-    for &row in &visible {
-        let (y, h) = (g.y_of(row), g.rows.height(row));
-||||||| 1e1823b5
-    grid_lines(ui, &g, bar_w, start_bar(&g, start), pl::grid_snap(s));
-    for &row in &visible {
-        let (y, h) = (g.y_of(row), g.rows.height(row));
-=======
-    grid_lines(ui, &g, start_bar(&g, start), spacing, fine);
+    grid_lines(ui, &g, start_bar(&g, start), spacing, fine, s.studio);
     if let Some(fine) = fine {
         // Include the top edge of the first visible row, even when the row above
         // it was scrolled out and only the lower half of its separator is visible.
@@ -825,29 +800,20 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
             ui.c.fill_cell(Rect::new(grid_x, top, grid_w, bottom - top), fine.style.track.color);
         }
     } else {
->>>>>>> ml-new
         // The gap line at the theme's line strength (spec: ui/flstheme.md §3, PLGridContrast).
-<<<<<<< HEAD
-        let gap = Rect::new(grid_x, y + h - gap_of(row), grid_w, gap_of(row));
-        if s.studio {
-            ui.c.fill_rect(Rect::new(gap.x, gap.cy() - 0.5, gap.w, 1.0), t.pl_line(t.grid_gap));
-        } else {
-            ui.c.fill_rect(gap, t.pl_line(t.grid_gap));
+        let color = t.pl_line(if t.style.neon_3036 { t.grid.mix(t.grid_gap, 0.62) } else { t.grid_gap });
+        for &row in &visible {
+            let bottom = g.y_of(row) + g.rows.height(row);
+            let gap = gap_of(row);
+            let line = Rect::new(grid_x, bottom - gap, grid_w, gap);
+            // The Studio skin draws a hairline in the middle of the gap.
+            ui.c.fill_rect(if s.studio { Rect::new(line.x, line.cy() - 0.5, line.w, 1.0) } else { line }, color);
         }
     }
     if s.studio {
         // The selected tracks' lanes stand out as their headers do.
         for &row in visible.iter().filter(|row| s.playlist.header_selection.contains(row)) {
             ui.c.fill_rect(Rect::new(grid_x, g.y_of(row), grid_w, g.rows.height(row) - gap_of(row)), t.glyph.with_alpha(12));
-        }
-||||||| 1e1823b5
-        ui.c.fill_rect(Rect::new(grid_x, y + h - gap_of(row), grid_w, gap_of(row)), t.pl_line(t.grid_gap));
-=======
-        let color = t.pl_line(if t.style.neon_3036 { t.grid.mix(t.grid_gap, 0.62) } else { t.grid_gap });
-        for &row in &visible {
-            let bottom = g.y_of(row) + g.rows.height(row);
-            let gap = gap_of(row);
-            ui.c.fill_rect(Rect::new(grid_x, bottom - gap, grid_w, gap), color);
         }
     }
     let detail = t.appearance.details;
@@ -858,7 +824,6 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
                 ui.c.fill_rect(Rect::new(grid_x, g.y_of(row), grid_w, height), t.detail_row.with_alpha(alpha));
             }
         }
->>>>>>> ml-new
     }
     // Time selection (§7).
     if let Some((a, b)) = s.project.playlist_loop {
@@ -1180,12 +1145,6 @@ pub struct ScrollParts {
 pub fn scroll_parts(s: &State, grid: Rect) -> ScrollParts {
     let overview = overview_rect(s, grid);
     let (r, _) = super::frame_rects(s, Win::Playlist, s.win_rect(Win::Playlist));
-<<<<<<< HEAD
-    let (head_x, head_w) = heads_span(s, r);
-||||||| 1e1823b5
-    let width = header_width(s) + header_left_extension(s, r);
-=======
->>>>>>> ml-new
     ScrollParts {
         grid,
         ruler: ruler_rect(s, grid),
@@ -1194,18 +1153,14 @@ pub fn scroll_parts(s: &State, grid: Rect) -> ScrollParts {
             let h = crate::scoring::height(s) + pl::regions::height(s);
             Rect::new(grid.x, grid.y - h, grid.w, h)
         }),
-<<<<<<< HEAD
-        heads: Rect::new(head_x, grid.y, head_w, grid.h),
-||||||| 1e1823b5
-        heads: Rect::new(grid.x-width-5.,grid.y,width,grid.h),
-=======
         heads: header_bounds(s, r, grid),
->>>>>>> ml-new
         vbar: Rect::new(grid.right(), overview.y, 4.0 + bar_sizes().1, grid.bottom() - overview.y),
         overview,
     }
 }
 
+/// The track headers beside `grid` in the playlist's inner rect `frame`. One sum for painting and scrolling
+/// (`scroll_parts`): worked out two ways, a window at a fractional x gave them edges a rounding apart.
 fn header_bounds(s: &State, frame: Rect, grid: Rect) -> Rect {
     let width = header_width(s) + header_left_extension(s, frame);
     let left = grid.x - width - 5.;
@@ -1220,13 +1175,6 @@ fn header_left_extension(s: &State, r: Rect) -> f32 {
     if crate::clip_picker::width(s, r) > 0. { return 4.; }
     let outer = s.win_rect(Win::Playlist);
     if r.x > outer.x { 8. } else { 2. }
-}
-
-/// Left edge and width of the track headers in the playlist's inner rect `r`. One sum for painting and scrolling
-/// (`scroll_parts`): worked out two ways, a window at a fractional x gave them edges a rounding apart.
-fn heads_span(s: &State, r: Rect) -> (f32, f32) {
-    let extra = header_left_extension(s, r);
-    (r.x + crate::clip_picker::width(s, r) + crate::attached_mixer::width(s) + 7.0 - extra, header_width(s) + extra)
 }
 
 fn header_width(s: &State) -> f32 {
@@ -1327,13 +1275,6 @@ fn overview(ui: &mut Ui, s: &State, rows: &pl::Rows, inner: Rect, total_ticks: f
 }
 
 /// The bar the Start marker is in (0 without one): bars count from it (§7a).
-<<<<<<< HEAD
-fn start_bar(bars: &pl::Bars, start: Option<u32>) -> i32 {
-    start.map_or(0, |p| bars.index(p))
-||||||| 1e1823b5
-fn start_bar(g: &PGeom, start: Option<u32>) -> i32 {
-    start.map_or(0, |p| (p / (g.ppq * 4).max(1)) as i32)
-=======
 fn start_bar(g: &PGeom, start: Option<u32>) -> i32 {
     start.map_or(0, |p| g.bar_index(p) as i32)
 }
@@ -1358,7 +1299,6 @@ fn metered_lines(g: &PGeom, left: f32, right: f32, min_px: f32)
         }
     }
     lines
->>>>>>> ml-new
 }
 
 /// Bar numbers, time selection, song position (§7).
@@ -1387,8 +1327,7 @@ fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &FrameInfo) {
     // Bars count from the Start marker (§7a): "1" on its bar; before it the ruler is darker and the bars have no
     // numbers.
     let start = pl::start_marker(s);
-    let bars = pl::Bars::new(s);
-    let sb = start_bar(&bars, start);
+    let sb = start_bar(g, start);
     if let Some(p) = start {
         let x = g.x_of(p as f32).clamp(ruler.x, ruler.right());
         ui.c.fill_rect(Rect::span(ruler.x, x, ruler.y, ruler.bottom()), offset(face, -8));
@@ -1396,57 +1335,31 @@ fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &FrameInfo) {
     if crate::scoring::time_ruler(s) {
         crate::scoring::paint_seconds(ui, s, g, ruler);
     } else {
-<<<<<<< HEAD
-        // Labels by the project's bar width; the song's bars follow the time-signature markers (`pl::Bars`).
-        let every = label_step(s.project.bar_ticks() as f32 * g.ppt);
-||||||| 1e1823b5
-        let bar_w = g.bar_w;
-        let every = label_step(bar_w);
-=======
         let bar_w = g.bar_w;
         let spacing = if s.fl_aero { 74. } else { 24. };
         let every = label_spacing(bar_w, spacing) as i32;
         if s.fl_aero { aero::ticks(ui, g, ruler); }
->>>>>>> ml-new
         // From the bars whose numbers still reach into view (a number is up to ~40 px wide): which labels are drawn must
         // not depend on the scroll position, or a scrolled ruler would differ from a repainted one.
-        let t0 = ((g.scroll_x - 48.0) / g.ppt).max(0.0) as u32;
-        let t1 = ((g.scroll_x + ruler.w) / g.ppt).max(0.0) as u32 + 1;
+        let first_bar = ((g.scroll_x - 48.0) / bar_w).floor().max(0.0) as i32;
+        let last_bar = ((g.scroll_x + ruler.w) / bar_w).ceil() as i32 + 1;
         let digits = Font { width: 5, ..Font::vintage(11) };
         let number_y = if vintage {
             (ruler.bottom() - 2.0 - (15.0 + ui.c.line_height(digits)) * 0.5)
                 .max(ruler.y + 1.0)
         } else { ruler.y };
-<<<<<<< HEAD
-        for (b, tick, _) in bars.lines(t0, t1) {
-            let n = b - sb;
-            if n < 0 || n % every != 0 {
-                continue;
-            }
-            let x = g.xs(f64::from(tick) * f64::from(g.bar_w) / f64::from(g.ppq * 4));
-            let major = n % (every * 4) == 0;
-||||||| 1e1823b5
-        for b in first_bar.max(sb)..last_bar {
-            let n = b - sb;
-            if n % every != 0 {
-                continue;
-            }
-            let x = g.xs(f64::from(b) * f64::from(bar_w));
-            let major = n % (every * 4) == 0;
-=======
         let labels: Vec<_> = if g.mixed_meter() {
             metered_lines(g, ruler.x - 48.0, ruler.right(), spacing).into_iter()
                 .filter(|&(_, _, index, _)| index as i64 >= i64::from(sb))
-                .map(|(tick, _, index, step)| (index as i64 - i64::from(sb), g.x_of(tick as f32), step as i64)).collect()
+                .map(|(tick, _, index, step)| (index as i64 - i64::from(sb), tick, g.x_of(tick as f32), step as i64)).collect()
         } else {
             (first_bar.max(sb)..last_bar).filter_map(|b| {
                 let n = b - sb;
-                (n % every == 0).then(|| (i64::from(n), g.xs(f64::from(b) * f64::from(bar_w)), i64::from(every)))
+                (n % every == 0).then(|| (i64::from(n), (b as u32).saturating_mul(g.ppq * 4), g.xs(f64::from(b) * f64::from(bar_w)), i64::from(every)))
             }).collect()
         };
-        for (n, x, spacing) in labels {
+        for (n, tick, x, spacing) in labels {
             let major = n % (spacing * 4) == 0;
->>>>>>> ml-new
             let label = (n + 1).to_string();
             if vintage {
                 let ink = Color::rgb(if major { 0xc0c7d3 } else { 0xa8afc0 });
@@ -1460,7 +1373,7 @@ fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &FrameInfo) {
                 ui.c.text(font, left, top, os_ui::aero::WHITE, &label);
             } else {
                 let size = if s.studio { 12.0 } else if major { 15.0 } else { 13.0 };
-                let cycled = s.studio && s.playlist.range.is_some_and(|(a, b)| (a..b).contains(&tick));
+                let cycled = s.studio && s.project.playlist_loop.is_some_and(|(a, b)| (a..b).contains(&tick));
                 let ink = if cycled { Color::rgb(0x231b00) } else if s.studio && !major { t.ruler_text.mix(face, 0.35) } else { t.ruler_text };
                 let dx = if s.studio { 5.0 } else { 2.0 };
                 ui.c.text(super::fnt(size), x + dx, ruler.bottom() - 17.0 + (16.0 - size), ink, &label);
@@ -1727,83 +1640,31 @@ impl FineLayout {
 
 /// Vertical lines: grid units (dim), beats, bars (bright); every fourth bar group tinted, counted from bar `sb` (the
 /// Start marker's, §7a).
-<<<<<<< HEAD
-fn grid_lines(ui: &mut Ui, s: &State, g: &PGeom, bars: &pl::Bars, sb: i32, snap: pl::Snap) {
-||||||| 1e1823b5
-fn grid_lines(ui: &mut Ui, g: &PGeom, bar_w: f32, sb: i32, snap: pl::Snap) {
-=======
-fn grid_lines(ui: &mut Ui, g: &PGeom, sb: i32, spacing: GridSpacing, fine: Option<FineLayout>) {
->>>>>>> ml-new
+fn grid_lines(ui: &mut Ui, g: &PGeom, sb: i32, spacing: GridSpacing, fine: Option<FineLayout>, studio: bool) {
     let t = ui.t;
     let grid = g.grid;
-<<<<<<< HEAD
-    let bar_w = g.bar_w;
-    // A bar's width is the project's (the time signature); bars of another length follow its markers (`pl::Bars`).
-    let pb = s.project.bar_ticks() as f32 * g.ppt;
-    let mut bar_step = 1;
-    while pb * (bar_step as f32) < 8.0 {
-        bar_step *= 2;
-    }
-||||||| 1e1823b5
-    let mut bar_step = 1;
-    while bar_w * (bar_step as f32) < 8.0 {
-        bar_step *= 2;
-    }
-    let first_bar = ((g.scroll_x / bar_w) as i32 / bar_step) * bar_step;
-    let n = (grid.w / bar_w).ceil() as i32 + bar_step + 1;
-=======
     let bar_w = g.bar_w;
     let GridSpacing { bar_step, bar_ticks, stride, .. } = spacing;
     let first_bar = ((g.scroll_x / bar_w) as i32 / bar_step) * bar_step;
     let past_last = first_bar + (grid.w / bar_w).ceil() as i32 + bar_step + 1;
     // At the left edge, part of the preceding centered stroke can still be visible.
     let first_bar = if fine.is_some() && first_bar > 0 { first_bar - bar_step } else { first_bar };
->>>>>>> ml-new
     // Lines at the theme's line strength (spec: ui/flstheme.md §3, PLGridContrast).
-<<<<<<< HEAD
-    let beat = t.pl_line(t.grid_gap.mix(t.grid, if s.studio { 0.62 } else { 0.4 }));
-    let bar_line = t.pl_line(if s.studio { t.grid_bar.mix(t.grid, 0.4) } else { t.grid_bar });
-    let unit_t = if snap == pl::Snap::None { pl::grid_ticks(g.ppq, bar_w) } else { snap.ticks(g.ppq, bar_w) };
-    let ref_t = g.ppq * 4;
-    // The snap's unit while its lines stand 5 px apart, else beats (and none closer than that).
-    let stride = if unit_t as f32 * g.ppt >= 5.0 { unit_t.max(1) } else { g.ppq };
-    let fine = stride as f32 * g.ppt >= 5.0;
-    // Content x of `tick` (`PGeom::xs`): the same exact products as bars counted from 0 in 4/4.
-    let tick_x = |tick: u32, d: f32| g.xs(f64::from(tick) * f64::from(bar_w) / f64::from(ref_t) + f64::from(d));
-    let t0 = (g.scroll_x / g.ppt).max(0.0) as u32;
-    let t1 = ((g.scroll_x + grid.w) / g.ppt).max(0.0) as u32 + 1;
-    for (b, at, len) in bars.lines(t0, t1) {
-        if b.rem_euclid(bar_step) != 0 {
-            continue;
-||||||| 1e1823b5
-    let beat = t.pl_line(t.grid_gap.mix(t.grid, 0.4));
-    let bar_line = t.pl_line(t.grid_bar);
-    let ticks = if snap == pl::Snap::None { pl::grid_ticks(g.ppq, bar_w) } else { snap.ticks(g.ppq, bar_w) };
-    let unit = f64::from(ticks) * f64::from(g.ppt);
-    let beat_ticks = i64::from(g.ppq);
-    let bar_ticks = 4 * beat_ticks;
-    // Bar b's x on the drawing grid (`PGeom::xs`), plus `d` content pixels.
-    let bar_x = |b: i32, d: f32| g.xs(f64::from(b) * f64::from(bar_w) + f64::from(d));
-    let mut b = first_bar;
-    while b < first_bar + n {
-        let x = bar_x(b, 0.0);
-        if (b - sb).div_euclid(4).rem_euclid(2) == 1 {
-            ui.c.fill_rect(Rect::new(x, grid.y, bar_x(b + bar_step, 0.0) - x, grid.h), t.grid_alt.with_alpha(160));
-=======
-    let beat = fine.map_or_else(|| t.pl_line(t.grid_gap.mix(t.grid, 0.4)), |layout| layout.style.beat.color);
+    let beat = fine.map_or_else(|| t.pl_line(t.grid_gap.mix(t.grid, if studio { 0.62 } else { 0.4 })), |layout| layout.style.beat.color);
     // Behind clips, the bar lines carry a quieter light than a clip's rim.
     let bar_line = fine.map_or_else(
-        || t.pl_line(if t.style.neon_3036 { t.grid.mix(t.grid_bar, 0.53) } else { t.grid_bar }),
+        || t.pl_line(if t.style.neon_3036 { t.grid.mix(t.grid_bar, 0.53) } else if studio { t.grid_bar.mix(t.grid, 0.4) } else { t.grid_bar }),
         |layout| layout.style.bar.color,
     );
     let (beat, bar_line) = if t.style.fl_aero {
         (os_ui::aero::WHITE.with_alpha(23), os_ui::aero::WHITE.with_alpha(93))
     } else { (beat, bar_line) };
+    let band = t.grid_alt.with_alpha(if t.style.fl_aero { 19 } else if studio { 90 } else { 160 });
     if g.mixed_meter() || g.detail(spacing.snap,g.meters[0]).is_some() {
         for (start, end, index, step) in metered_lines(g, grid.x - 3.0, grid.right(), 8.0) {
             let x = g.x_of(start as f32);
             if (i64::from(index) - i64::from(sb)).div_euclid(4).rem_euclid(2) == 1 {
-                ui.c.fill_rect(Rect::new(x, grid.y, g.x_of(end as f32) - x, grid.h), t.grid_alt.with_alpha(if t.style.fl_aero { 19 } else { 160 }));
+                ui.c.fill_rect(Rect::new(x, grid.y, g.x_of(end as f32) - x, grid.h), band);
             }
             let (meter, _) = g.meter_at(start);
             if let Some(detail)=g.detail(spacing.snap,meter){
@@ -1819,12 +1680,12 @@ fn grid_lines(ui: &mut Ui, g: &PGeom, sb: i32, spacing: GridSpacing, fine: Optio
                     meter_line(ui, g, tick, 1.0, color, fine.map(|f| (f.style.beat, f.scale)));
                 }
             }
-            meter_line(ui, g, start, if step == 1 { 2.0 } else { 1.0 }, bar_line, fine.map(|f| (f.style.bar, f.scale)));
+            meter_line(ui, g, start, if step == 1 && !studio { 2.0 } else { 1.0 }, bar_line, fine.map(|f| (f.style.bar, f.scale)));
         }
         return;
     }
     let beat_ticks = i64::from(g.ppq);
-    let bar_width = if bar_step == 1 && !t.style.fl_aero { 2.0 } else { 1.0 };
+    let bar_width = if bar_step == 1 && !t.style.fl_aero && !studio { 2.0 } else { 1.0 };
     // Bar b's x on the drawing grid (`PGeom::xs`), plus `d` content pixels.
     let bar_x = |b: i32, d: f32| g.xs(f64::from(b) * f64::from(bar_w) + f64::from(d));
     let mut b = first_bar;
@@ -1832,33 +1693,8 @@ fn grid_lines(ui: &mut Ui, g: &PGeom, sb: i32, spacing: GridSpacing, fine: Optio
         let start = i64::from(b) * bar_ticks;
         let x = if fine.is_some() { g.x64(start as f64) as f32 } else { bar_x(b, 0.0) };
         if (b - sb).div_euclid(4).rem_euclid(2) == 1 {
-            ui.c.fill_rect(Rect::new(x, grid.y, bar_x(b + bar_step, 0.0) - x, grid.h), t.grid_alt.with_alpha(if t.style.fl_aero { 19 } else { 160 }));
->>>>>>> ml-new
+            ui.c.fill_rect(Rect::new(x, grid.y, bar_x(b + bar_step, 0.0) - x, grid.h), band);
         }
-<<<<<<< HEAD
-        let x = tick_x(at, 0.0);
-        if (b - sb).div_euclid(4).rem_euclid(2) == 1 {
-            let next = if bar_step == 1 { at + len } else { bars.floor(at + len * bar_step as u32).max(at + len) };
-            ui.c.fill_rect(Rect::new(x, grid.y, tick_x(next, 0.0) - x, grid.h), t.grid_alt.with_alpha(if s.studio { 90 } else { 160 }));
-        }
-        if bar_step == 1 && unit_t < ref_t && fine {
-            let mut q = 1;
-            while q * stride < len {
-                let c = if (q * stride) % g.ppq == 0 { beat } else { beat.mix(t.grid, 0.5) };
-                ui.c.fill_rect(Rect::new(tick_x(at, (q * stride) as f32 * g.ppt), grid.y, 1.0, grid.h), c);
-                q += 1;
-||||||| 1e1823b5
-        if bar_step == 1 && i64::from(ticks) < bar_ticks {
-            let stride = if unit >= 5.0 { i64::from(ticks) } else { beat_ticks };
-            if stride as f32 * g.ppt >= 5.0 {
-                let start = i64::from(b) * bar_ticks;
-                let first = start.div_euclid(stride) * stride + stride;
-                for tick in (first..start + bar_ticks).step_by(stride as usize) {
-                    let c = if tick % beat_ticks == 0 { beat } else { beat.mix(t.grid, 0.5) };
-                    let x = bar_x(b, (tick - start) as f32 * g.ppt);
-                    ui.c.fill_rect(Rect::new(x, grid.y, 1.0, grid.h), c);
-                }
-=======
         if let Some(stride) = stride {
             let first = start.div_euclid(stride) * stride + stride;
             for tick in (first..start + bar_ticks).step_by(stride as usize) {
@@ -1870,15 +1706,8 @@ fn grid_lines(ui: &mut Ui, g: &PGeom, sb: i32, spacing: GridSpacing, fine: Optio
                     let x = bar_x(b, (tick - start) as f32 * g.ppt);
                     ui.c.fill_rect(Rect::new(x, grid.y, 1.0, grid.h), c);
                 }
->>>>>>> ml-new
             }
         }
-<<<<<<< HEAD
-        ui.c.fill_rect(Rect::new(x, grid.y, if bar_step == 1 && !s.studio { 2.0 } else { 1.0 }, grid.h), bar_line);
-||||||| 1e1823b5
-        ui.c.fill_rect(Rect::new(x, grid.y, if bar_step == 1 { 2.0 } else { 1.0 }, grid.h), bar_line);
-        b += bar_step;
-=======
         if let Some(layout) = fine {
             let (left, right) = layout.style.bar.span(x, layout.scale);
             ui.c.fill_cell(Rect::new(left, grid.y, right - left, grid.h), bar_line);
@@ -1886,7 +1715,6 @@ fn grid_lines(ui: &mut Ui, g: &PGeom, sb: i32, spacing: GridSpacing, fine: Optio
             ui.c.fill_rect(Rect::new(x, grid.y, bar_width, grid.h), bar_line);
         }
         b += bar_step;
->>>>>>> ml-new
     }
 }
 
@@ -2136,15 +1964,6 @@ fn clip_contents(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, selected
     let (edge, high, top, bottom, text, body) = region.as_ref()
         .map_or((edge, high, top, bottom, text, body), |r| (r.title, r.title, r.title, r.title, r.text, r.body));
     // Outline (rounded at the top only); a clip a few pixels wide keeps its colours to its edges.
-<<<<<<< HEAD
-    let outline = if s.studio { dim(t.grid.mix(Color::rgb(0x000000), 0.45)) } else { dim(t.s(0x03090d)) };
-    let body_alpha=|c:Color| if s.studio {
-        c.with_alpha(if kind == PickKind::Automation { AUTO_ALPHA } else { 255 })
-    } else { c.with_alpha((48.0 + 64.0 * brightness).round() as u8) };
-||||||| 1e1823b5
-    let outline = dim(t.s(0x03090d));
-    let body_alpha=|c:Color| c.with_alpha((48.0 + 64.0 * brightness).round() as u8);
-=======
     let default_light = match kind {
         PickKind::Audio => t.playlist_waveform,
         PickKind::Automation => t.accent,
@@ -2162,9 +1981,10 @@ fn clip_contents(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, selected
     } else { (edge, high, top, bottom, text, body) };
     let outline = if s.neon_3036 && !muted { edge } else if let Some(face) = flat_body.filter(|_| selected) {
         os_theme::fl::readable(t.accent, face, 0.35)
-    } else { dim(t.s(0x03090d)) };
-    let body_alpha=|c:Color| c.with_alpha((48.0 + 64.0 * brightness).round() as u8);
->>>>>>> ml-new
+    } else if s.studio { dim(t.grid.mix(Color::rgb(0x000000), 0.45)) } else { dim(t.s(0x03090d)) };
+    let body_alpha=|c:Color| if s.studio {
+        c.with_alpha(if kind == PickKind::Automation { AUTO_ALPHA } else { 255 })
+    } else { c.with_alpha((48.0 + 64.0 * brightness).round() as u8) };
     let narrow = r.w < 8.0;
     let lemon = super::lemon(ui);
     // An automation clip's body lets the clips under it show through; its title strip stays solid.
@@ -2249,7 +2069,7 @@ fn clip_contents(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, selected
     // interactive handles always return on hover, selection or editing.
     let full_preview = s.fl_aero && !take && !selected && !muted && track_on
         && s.playlist.hover_clip != Some(i) && c.name.is_none() && !c.position_locked
-        && c.pitch_offset()==0 && c.compound.is_none() && c.gain_regions.is_empty()
+        && c.pitch_cents()==0 && !c.reversed() && c.compound.is_none() && c.gain_regions.is_empty()
         && crate::workspace_visibility::shown("visible_aero-clip-preview")
         && match c.source {
             ClipSource::Pattern(n)=>s.project.pattern(n).is_some_and(|p|!p.notes.is_empty()),
@@ -2291,38 +2111,23 @@ fn clip_contents(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, selected
             clip_kind_icon(ui, kind, Rect::new((ix - 0.5).round(), iy.round(), 10.0, 10.0), ic);
         }
     }
-<<<<<<< HEAD
-    if r.w > 16.0 {
-        // Level with the icon (its middle is iy + 5).
-        let nf = Font::new(12);
-        let ty = iy + 5.0 - ui.c.cap_mid(nf);
-        let mut name = pl::clip_name(s, c).into_owned();
-        // An audio clip's own pitch after its name (spec: ui/audio-clip-pitch-reverse.md "What the owner sees").
-        if let Some(p) = crate::clip_props::pitch_label(c).filter(|_| kind == PickKind::Audio) {
-            name = format!("{name} {p}");
-        }
-        let (nf, x) = if s.studio { (Font::new(11).bold(), inner.x + 17.0) } else { (nf, inner.x + 14.0) };
-        let ty = if s.studio { iy + 5.0 - ui.c.cap_mid(nf) } else { ty };
-        ui.c.text_clip(nf, x, ty, inner.right() - 2.0 - x, ic, &name);
-||||||| 1e1823b5
-    if r.w > 16.0 {
-        ui.c.text_clip(Font::new(12), inner.x + 14.0, inner.y - 1.0, inner.w - 16.0, ic, &pl::clip_name(s, c));
-=======
     if !full_preview && r.w > 16.0 {
-        let font = if s.ml_smooth { Font::new(11).bold() } else { Font::new(if s.graphite { 10 } else { 12 }) };
-        let y = if s.graphite { r.y + (TITLE_H - ui.c.line_height(font)) / 2. } else { inner.y - 1. };
+        let font = if s.studio || s.ml_smooth { Font::new(11).bold() } else { Font::new(if s.graphite { 10 } else { 12 }) };
+        // Level with the icon (its middle is iy + 5).
+        let y = if s.graphite { r.y + (TITLE_H - ui.c.line_height(font)) / 2. } else { iy + 5.0 - ui.c.cap_mid(font) };
+        let x = inner.x + if s.studio { 17.0 } else { 14.0 };
         let lock = c.position_locked && inner.w >= 27.0
             && crate::workspace_visibility::shown(pl::CLIP_LOCK_VISIBILITY);
         let reserved = if lock { 12.0 } else { 0.0 };
-        let name = pl::clip_name(s, c);
-        let name = if c.pitch_offset() != 0 && crate::workspace_visibility::shown(pl::clip_pitch::VISIBILITY) {
-            std::borrow::Cow::Owned(format!("{} · {name}", pl::clip_pitch::label(c)))
-        } else { name };
-        ui.c.text_clip(font, inner.x + 14.0, y, inner.w - 16.0 - reserved, ic, &name);
+        let mut name = pl::clip_name(s, c);
+        // An audio clip's own pitch after its name (spec: ui/audio-clip-pitch-reverse.md "What the owner sees").
+        if let Some(pitch) = crate::clip_props::pitch_label(c).filter(|_| kind == PickKind::Audio) {
+            name = format!("{name} {pitch}").into();
+        }
+        ui.c.text_clip(font, x, y, inner.right() - 2.0 - reserved - x, ic, &name);
         if lock {
             draw_padlock(ui.c, inner.right() - 7.0, inner.y + title_h / 2.0, 0.65, ic, true);
         }
->>>>>>> ml-new
     }
     // Content.
     let readable = |ink| if s.fl_aero && assigned.is_none() && !muted {
@@ -2354,16 +2159,8 @@ fn clip_contents(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, selected
             }
             (PickKind::Audio, ClipSource::Channel(ch)) => {
                 // The channel colour lifted by 80 (§2); without one the measured default.
-<<<<<<< HEAD
-                let wave = if let Some(r) = &region { r.content } else { tint.map_or(cc(t, WAVE), |c| offset(c, 80)) };
-                let col = if muted { content } else { dim(wave) };
-||||||| 1e1823b5
-                let wave = tint.map_or(cc(t, WAVE), |c| offset(c, 80));
-                let col = if muted { content } else { dim(wave) };
-=======
-                let wave = if s.neon_3036 { t.playlist_waveform } else { tint.map_or(cc(t, WAVE), |c| offset(c, 80)) };
+                let wave = if let Some(r) = &region { r.content } else if s.neon_3036 { t.playlist_waveform } else { tint.map_or(cc(t, WAVE), |c| offset(c, 80)) };
                 let col = if muted { content } else { readable(dim(wave)) };
->>>>>>> ml-new
                 // Colorful waveforms colour a clip that plays; a muted one keeps its grey.
                 let waves = (!muted).then(|| pl::transients::WaveColors::current().waves(t));
                 if show_waveforms {
@@ -2494,22 +2291,15 @@ fn pattern_notes(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, n: u16, body: Body
             1 => s.project.channel(note.channel).and_then(|c| c.color).map(rgb).unwrap_or(col),
             _ => p.color.map(rgb).unwrap_or(col),
         };
-<<<<<<< HEAD
-        // On a region's own colour the notes stand out as light.
-        let color = if s.studio { color.mix(col, 0.8) } else { color };
-        ui.c.fill_rect(Rect::new(x0, y, (x1 - x0 - 1.0).max(1.0), y1 - y), if c.muted { color.mix(ui.t.grid, 0.65) } else { color });
-||||||| 1e1823b5
-        ui.c.fill_rect(Rect::new(x0, y, (x1 - x0 - 1.0).max(1.0), y1 - y), if c.muted { color.mix(ui.t.grid, 0.65) } else { color });
-=======
-        // Keep pitch and rhythm legible over fully colored tiles, including Pattern color mode.
-        let color = if s.graphite { color.mix(col, 0.84) } else { color };
+        // On a region's own colour the notes stand out as light; pitch and rhythm stay legible over fully colored
+        // tiles, including Pattern color mode.
+        let color = if s.studio { color.mix(col, 0.8) } else if s.graphite { color.mix(col, 0.84) } else { color };
         let note=Rect::new(x0,y,(x1-x0-1.0).max(1.0),y1-y);
         if s.fl_aero && !c.muted {
             ui.c.fill_rrect(note,0.7,color);
         } else {
             ui.c.fill_rect(note, if c.muted { color.mix(ui.t.grid, 0.65) } else { color });
         }
->>>>>>> ml-new
     }
 }
 
@@ -2622,8 +2412,9 @@ fn waveform(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, ch: u16, body: Body, co
     // Peaks from `da` to `db` px into the body.
     let reversed = channel.sound.fx.flags & os_model::SampleFx::REVERSE != 0;
     let range = |da: f64, db: f64| -> Option<(f32, f32)> {
-        let ms_a = w0 + da / ppt * ms_per_tick;
-        let ms_b = w0 + db / ppt * ms_per_tick;
+        let ms_a = at(da)?;
+        let ms_b = at(db).unwrap_or(if rev { w0 } else { w1 });
+        let (ms_a, ms_b) = (ms_a.min(ms_b), ms_a.max(ms_b));
         let (ms_a,ms_b)=if reversed{let end=w.frames as f64/frames_per_ms;((end-ms_b).max(0.),(end-ms_a).max(0.))}else{(ms_a,ms_b)};
         if let Some(sample)=&fine {
             let per=if detail==1 {8} else {1};
@@ -2685,17 +2476,10 @@ fn waveform(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, ch: u16, body: Body, co
             let frames = |d: f64| at(d).unwrap_or(if rev { w0 } else { w1 }) * frames_per_ms;
             ui.c.fill_polygon_columns(&outline, &mut |x| {
                 let d = ((f64::from(x) - body.x) / px).floor() * px;
-<<<<<<< HEAD
+                // Earlier frame first: a reversed clip or sample runs through them backwards.
                 let (fa, fb) = (frames(d), frames(d + px));
+                let (fa, fb) = if reversed { (w.frames as f64 - fa, w.frames as f64 - fb) } else { (fa, fb) };
                 let t = tones.span(fa.min(fb), fa.max(fb));
-||||||| 1e1823b5
-                let t = tones.span(frames(d), frames(d + px));
-=======
-                let (start, end) = (frames(d), frames(d + px));
-                let (start, end) = if reversed { (w.frames as f64 - end, w.frames as f64 - start) }
-                    else { (start, end) };
-                let t = tones.span(start, end);
->>>>>>> ml-new
                 waves.colour(t.centroid(), t.band_powers()).map_or(col, dim)
             });
         }
@@ -3032,18 +2816,10 @@ fn header(ui: &mut Ui, s: &State, f: &FrameInfo, g: &PGeom, row: u16, heads: Rec
     let on = pl::track_on(s, row);
     // A member takes its group track's colour, so the block reads as one.
     let colored = crate::attached_mixer::owner(s,row).and_then(|n|crate::mixer::track(s,n)).and_then(|m|m.color).or_else(||s.mixer.recording.live.iter().find(|l|l.row==row).and_then(|l|l.color).or_else(||pl::track_info(s, leader.unwrap_or(row)).and_then(|i| i.color))).map(rgb);
-<<<<<<< HEAD
-    let neutral_card = s.studio || colored.is_none() && !crate::attached_mixer::active(s) && !s.vintage_2005;
+    let flat = t.appearance.assigned_colors.playlist_tracks.fill(t.track_header, colored);
+    let neutral_card = s.studio || colored.is_none() && !s.vintage_2005;
     let chosen = s.playlist.header_selection.contains(&row) || crate::attached_mixer::owner(s,row)==Some(s.selected_mixer);
     let base = if s.studio { if chosen { t.button } else { t.track_header } } else {colored.unwrap_or(if neutral_card {t.track_header.shade(-0.16)}else{t.track_header})};
-||||||| 1e1823b5
-    let neutral_card = colored.is_none() && !crate::attached_mixer::active(s) && !s.vintage_2005;
-    let base = colored.unwrap_or(if neutral_card {t.track_header.shade(-0.16)}else{t.track_header});
-=======
-    let flat = t.appearance.assigned_colors.playlist_tracks.fill(t.track_header, colored);
-    let neutral_card = colored.is_none() && !s.vintage_2005;
-    let base = colored.unwrap_or(if neutral_card {t.track_header.shade(-0.16)}else{t.track_header});
->>>>>>> ml-new
     let base = if s.playlist.header_selection.contains(&row) { base.shade(0.1) } else { base };
     let base = if on { base } else { base.mix(t.grid_gap, 0.4) };
     let (bx, bw) = if member { (x + INDENT, w - INDENT) } else { (x, w) };
@@ -3109,8 +2885,10 @@ fn header(ui: &mut Ui, s: &State, f: &FrameInfo, g: &PGeom, row: u16, heads: Rec
     };
     ui.hit_in(heads, hr, Action::PlHeader(row), hint);
     if s.playlist.header_selection.contains(&row) || (s.playlist.drop_folder==Some(row) && crate::workspace_visibility::shown("visible_playlist-track-destination")) || crate::attached_mixer::owner(s,row)==Some(s.selected_mixer){
-<<<<<<< HEAD
-        if !s.studio {ui.c.fill_rrect(Rect::new(hr.x+1.,hr.y+3.,3.,(hr.h-6.).max(1.)),1.5,t.accent);}
+        let ink = flat.map_or(t.accent, |face| os_theme::fl::readable(t.accent, face, 0.35));
+        if s.graphite {
+            ui.c.fill_cell(Rect::new(hr.right()-2.,hr.y,2.,hr.h),ink);
+        } else if !s.studio { ui.c.fill_rrect(Rect::new(hr.x+1.,hr.y+3.,3.,(hr.h-6.).max(1.)),1.5,ink); }
     }
     // The track's colour stands at the left edge, clear of its controls.
     const STRIPE: f32 = 5.0;
@@ -3122,14 +2900,6 @@ fn header(ui: &mut Ui, s: &State, f: &FrameInfo, g: &PGeom, row: u16, heads: Rec
         if member { ui.c.fill_rect(Rect::new(face_rect.x, face_rect.y, STRIPE, k), col); }
         if joins_below && !lead { ui.c.fill_rect(Rect::new(face_rect.x, face_rect.bottom() - k, STRIPE, k), col); }
         ui.c.pop_clip();
-||||||| 1e1823b5
-        ui.c.fill_rrect(Rect::new(hr.x+1.,hr.y+3.,3.,(hr.h-6.).max(1.)),1.5,t.accent);
-=======
-        let ink = flat.map_or(t.accent, |face| os_theme::fl::readable(t.accent, face, 0.35));
-        if s.graphite {
-            ui.c.fill_cell(Rect::new(hr.right()-2.,hr.y,2.,hr.h),ink);
-        } else { ui.c.fill_rrect(Rect::new(hr.x+1.,hr.y+3.,3.,(hr.h-6.).max(1.)),1.5,ink); }
->>>>>>> ml-new
     }
     if strip {return;}
     let hr = if s.studio { Rect::new(hr.x + STRIPE, hr.y, hr.w - STRIPE, hr.h) } else { hr };
@@ -3672,37 +3442,23 @@ pub fn paint_overlays(ui: &mut Ui, s: &State) {
         super::typein::paint(ui, s, e, t, norm);
     } else if let Some(e) = &s.playlist.edit {
         let t = ui.t;
-<<<<<<< HEAD
-        let width = if matches!(e.target, pl::EditTarget::VisualText(..)) { 240. } else { 150. };
-        let r = Rect::new(e.at.0, e.at.1, width, 20.0);
-        let hint = match e.target {
-            pl::EditTarget::MixerInsert(_) => "How many mixer tracks to insert: type a number, Enter inserts, Esc cancels",
-            pl::EditTarget::MixerGroup(_) => "Group name: type, Enter creates the group, Esc cancels",
-            pl::EditTarget::MixerSubmix(_) => "Submix name: type, Enter names the routed tracks and this one, Esc keeps their names",
-            pl::EditTarget::Chords => "Chords, one a bar (C G Am F, or I V vi IV; \"Am:\" first sets the key): Enter writes them into the piano roll, Esc cancels",
-            _ => "Type, Enter accepts, Esc cancels",
-        };
-        ui.hit(r, Action::Swallow, hint);
-||||||| 1e1823b5
-        let width = if matches!(e.target, pl::EditTarget::VisualText(..)) { 240. } else { 150. };
-        let r = Rect::new(e.at.0, e.at.1, width, 20.0);
-        ui.hit(r, Action::Swallow, "Type, Enter accepts, Esc cancels");
-=======
         let width = if matches!(e.target, pl::EditTarget::VisualText(..) | pl::EditTarget::Region(..)) { 240. } else { 150. };
-        let (x, y) = if matches!(e.target, pl::EditTarget::SlotName(..) | pl::EditTarget::Grid(_) | pl::EditTarget::Region(..) | pl::EditTarget::RangeGain(..) | pl::EditTarget::ClipGain(_) | pl::EditTarget::ClipPitch(_) | pl::EditTarget::MidiOutMap(..) | pl::EditTarget::CompoundName(_)) {
+        let (x, y) = if matches!(e.target, pl::EditTarget::SlotName(..) | pl::EditTarget::MemberName(..) | pl::EditTarget::Grid(_) | pl::EditTarget::Region(..) | pl::EditTarget::RangeGain(..) | pl::EditTarget::ClipGain(_) | pl::EditTarget::ClipPitch(_) | pl::EditTarget::MidiOutMap(..) | pl::EditTarget::CompoundName(_)) {
             let (w, h) = ui.c.size();
             (e.at.0.clamp(0.0, (w - width).max(0.0)), e.at.1.clamp(0.0, (h - 20.0).max(0.0)))
         } else {
             e.at
         };
         let r = Rect::new(x, y, width, 20.0);
-        let hint = if matches!(e.target, pl::EditTarget::MixerInputDelay(_)) {
-            "Enter a delay in ms. Positive values move the next take earlier"
-        } else {
-            "Type, Enter accepts, Esc cancels"
+        let hint = match e.target {
+            pl::EditTarget::MixerInsert(_) => "How many mixer tracks to insert: type a number, Enter inserts, Esc cancels",
+            pl::EditTarget::MixerGroup(_) => "Group name: type, Enter creates the group, Esc cancels",
+            pl::EditTarget::MixerSubmix(_) => "Submix name: type, Enter names the routed tracks and this one, Esc keeps their names",
+            pl::EditTarget::MixerInputDelay(_) => "Enter a delay in ms. Positive values move the next take earlier",
+            pl::EditTarget::Chords => "Chords, one a bar (C G Am F, or I V vi IV; \"Am:\" first sets the key): Enter writes them into the piano roll, Esc cancels",
+            _ => "Type, Enter accepts, Esc cancels",
         };
         ui.hit(r, Action::Swallow, hint);
->>>>>>> ml-new
         ui.c.fill_rect(r, ui.t.s(0x0e1214));
         ui.c.stroke_rrect(r, 0.0, 1.0, t.glyph);
         inline_text(ui,e,r,Font::new(14),t.text);

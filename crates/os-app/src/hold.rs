@@ -177,7 +177,7 @@ impl App {
         let Some(grid) = self.pl_grid() else { return };
         let copies = pl::clone_clips(&mut self.state, &orig);
         if copies.is_empty() { self.drag = None; return; }
-        crate::history::rename(&mut self.state, "Playlist clone clip");
+        crate::history::rename(&mut self.state, "Arranger clone clip");
         let g = pl::PGeom::new(&self.state, grid);
         let unit = match pl::grid_snap(&self.state) {
             pl::Snap::None => g.ppq / 4,

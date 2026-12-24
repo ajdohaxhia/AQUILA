@@ -1620,7 +1620,6 @@ fn decode_clip(r: &[u8]) -> Clip {
         muted: r[19] & CLIP_MUTED != 0,
         window,
         gain_regions: Vec::new(),
-        pitch_offset_cents: 0,
         position_locked: false,
         compound: None,
         raw,
@@ -8974,7 +8973,6 @@ fn write_clip_appearance(project: &Project, file: &mut FlpFile) {
     let mut gain_regions = Vec::new();
     let mut compounds = Vec::new();
     let mut locks: Vec<ClipPlacement> = Vec::new();
-    let mut pitches = Vec::new();
     for arrangement in &project.arrangements {
         let mut ordered: Vec<_> = arrangement.clips.iter().collect();
         // Match encode_clips, including the stable order for clips at the same position.
@@ -8986,9 +8984,6 @@ fn write_clip_appearance(project: &Project, file: &mut FlpFile) {
             for (index, clip) in clips.into_iter().enumerate() {
                 if clip.position_locked {
                     locks.push((arrangement.number, track, index));
-                }
-                if matches!(clip.source, ClipSource::Channel(_)) && clip.pitch_offset() != 0 {
-                    pitches.push((arrangement.number, track, index, clip.pitch_offset()));
                 }
                 if clip.independent_automation {
                     independent.push((arrangement.number, track, index));
@@ -9020,10 +9015,6 @@ fn write_clip_appearance(project: &Project, file: &mut FlpFile) {
         let data = serde_json::to_vec(&locks).expect("clip position locks are serializable");
         file.chunks.push(Chunk { tag: CLIP_POSITION_LOCKS, body: ChunkBody::Raw(data) });
     }
-    if !pitches.is_empty() {
-        let data = serde_json::to_vec(&pitches).expect("clip pitch offsets are serializable");
-        file.chunks.push(Chunk { tag: CLIP_PITCH_OFFSETS, body: ChunkBody::Raw(data) });
-    }
     if !compounds.is_empty() {
         let data = serde_json::to_vec(&compounds).expect("compound memberships are serializable");
         file.chunks.push(Chunk { tag: COMPOUND_MEMBERS, body: ChunkBody::Raw(data) });
@@ -9031,6 +9022,7 @@ fn write_clip_appearance(project: &Project, file: &mut FlpFile) {
 }
 
 fn read_clip_appearance(file: &FlpFile, project: &mut Project) {
+    // ML Studio keeps a clip's own pitch in a chunk of its own; here it is one of the clip's properties, saved with them.
     for chunk in file.chunks.iter().filter(|chunk| chunk.tag == CLIP_PITCH_OFFSETS) {
         let ChunkBody::Raw(data) = &chunk.body else { continue };
         let Ok(records) = serde_json::from_slice::<Vec<(u16, Option<u32>, usize, i16)>>(data) else { continue };
@@ -9042,9 +9034,9 @@ fn read_clip_appearance(file: &FlpFile, project: &mut Project) {
                     .and_then(|track| track.frozen.as_mut()),
             };
             if let Some(clip) = clips.and_then(|clips| clips.get_mut(index))
-                && matches!(clip.source, ClipSource::Channel(_))
+                && matches!(clip.source, ClipSource::Channel(_)) && clip.pitch_cents() == 0
             {
-                clip.pitch_offset_cents = cents.clamp(-Clip::MAX_PITCH_OFFSET_CENTS, Clip::MAX_PITCH_OFFSET_CENTS);
+                clip.set_pitch_cents(i32::from(cents));
             }
         }
     }

@@ -447,11 +447,7 @@ impl Job {
     }
 
     fn stem_file(&self, directory: &Path, t: usize, f: usize) -> PathBuf {
-        let name = self.track_names.get(t).cloned().unwrap_or_else(|| {
-            if t == 0 { "Master".into() } else { format!("Insert {t}") }
-        });
-        let name: String = name.chars().map(|c| if r#"<>:"/\|?*"#.contains(c) { '_' } else { c }).collect();
-        directory.join(format!("{t:02} {name}.{}", EXTENSIONS[f]))
+        directory.join(format!("{t:02} {}.{}", self.track_name(t), EXTENSIONS[f]))
     }
 
     fn stem_formats(&self) -> impl Iterator<Item = usize> + '_ {

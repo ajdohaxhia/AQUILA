@@ -130,7 +130,7 @@ pub(crate) fn meter(ui: &mut Ui, s: &State, n: u16, area: Rect, peak: bool, clip
     } else {
         vu_leds(ui.c, face, vu, ui.t);
     }
-    clean::meter_clip(ui, well.inset(2.), clipped);
+    flat::meter_clip(ui, well.inset(2.), clipped);
     if area.h < 32. || area.w < 55. {
         return;
     }

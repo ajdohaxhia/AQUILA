@@ -4508,7 +4508,7 @@ pub(crate) fn place_loop_starter(
     let mut selection = Vec::new();
     for (i, (layer, track)) in layers.iter().zip(plan.iter().copied()).enumerate() {
         let index = (next_id + i) as u16;
-        let first = place_loaded_audio(s, &layer.path, track, tick, index, Some(f64::from(layer.beats)), None);
+        let first = place_loaded_audio(s, &layer.path, track, tick, index, Some(f64::from(layer.beats)), None, None);
         let channel = s.project.channels.last_mut().expect("new loop channel");
         channel.name = Some(layer.name.clone());
         channel.volume = f64::from(layer.gain);

@@ -112,9 +112,9 @@ fn meter(ui: &mut Ui, s: &State, n: u16, r: Rect, selected: bool) {
             }
             ui.c.pop_clip();
         }
-        clean::meter_clip(ui, face, clip);
+        flat::meter_clip(ui, face, clip);
     } else {
-        clean::vu(ui, r, m.map_or([0.; 2], |m| m.vu), clip, selected, false);
+        flat::vu(ui, r, m.map_or([0.; 2], |m| m.vu), clip, selected, false);
     }
     let db = m.map_or([meters::SILENT; 2], |m| {
         if s.mixer.peak_view.contains(&n) {

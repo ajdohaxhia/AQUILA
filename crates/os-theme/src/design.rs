@@ -130,6 +130,11 @@ impl Style {
     pub fn lemon(&self) -> bool {
         self.design == Design::Lemon
     }
+
+    /// Whether the Studio skin draws: its design, with none of the featured looks laid over it.
+    pub fn studio(&self) -> bool {
+        self.lemon() && !(self.vintage_2005 || self.neon_3036 || self.graphite || self.ml_smooth || self.ml_clear || self.fl_aero)
+    }
 }
 
 impl Default for Style {

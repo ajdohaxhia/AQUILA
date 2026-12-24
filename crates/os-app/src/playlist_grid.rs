@@ -12,7 +12,7 @@ pub const STYLE: Combo = Combo {
     key: "playlist_grid_style",
     label: "Playlist grid style",
     choices: &["Standard", "Fine"],
-    default: FINE_STYLE,
+    default: 0,
 };
 
 fn is_fine(settings: &Store) -> bool {
