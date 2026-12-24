@@ -1106,7 +1106,10 @@ fn sequence(
                 continue;
             }
             let studio = ui.t.style.studio();
-            let color = if on && studio { hue } else if on { enabled } else if odd { ui.t.step_b } else { ui.t.step_a };
+            let base = if odd { ui.t.step_b } else { ui.t.step_a };
+            // Vivid theme step colours read as active pads when empty; calm them toward the rack face in Studio.
+            let off = if studio && base.hsl().1 > 0.25 { base.mix(ui.t.window_body, 0.55) } else { base };
+            let color = if on && studio { hue } else if on { enabled } else { off };
             let color = if hot {
                 color.shade(0.10)
             } else if !on && step >= length {
