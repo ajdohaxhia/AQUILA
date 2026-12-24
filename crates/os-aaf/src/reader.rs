@@ -1127,6 +1127,11 @@ fn turnover_plan(cut: turnover::Turnover, options: &AafOptions, media: &mut dyn 
             };
             // A locator that can't be followed here is no loss: the file package names the recording.
             let path = locator.and_then(Result::ok).and_then(|p| p.to_str().map(str::to_owned)).unwrap_or_default();
+            warnings.push(format!(
+                "Offline: {} ({}). Convert MXF to WAV before playback.",
+                src.name,
+                src.locator.as_deref().unwrap_or("no locator")
+            ));
             (path, 1, Some(identity))
         } else {
             let locator = locator.ok_or_else(|| fail(format!("{}: no file locator", src.name)))??;
