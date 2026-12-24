@@ -95,12 +95,13 @@ mod tests {
             tracks: vec![ImportTrack { name: "voice".into(), channels: 1, clips: vec![edit] }],
             warnings: vec![],
         };
-        let clips = plan.placements(&project, 3, 7).unwrap();
+        let clips = plan.placements(&project, 120., 3, 7).unwrap();
         assert_eq!(
             (clips[0].position, clips[0].length, clips[0].track, clips[0].source, clips[0].window),
             (96, 192, 3, ClipSource::Channel(7), Some((250., 1250.)))
         );
-        assert!(Plan { sources: vec![], ..plan }.placements(&project, 0, 0).is_err());
+        assert_eq!(plan.placements(&project, 100., 3, 7).unwrap()[0].position, 80);
+        assert!(Plan { sources: vec![], ..plan }.placements(&project, 120., 0, 0).is_err());
     }
 }
 
@@ -120,10 +121,10 @@ impl Plan {
     pub fn placements(
         &self,
         project: &Project,
+        tempo: f64,
         first_track: u16,
         first_channel: u16,
     ) -> Result<Vec<Clip>, ImportError> {
-        let tempo = project.tempo.unwrap_or(120.);
         if project.ppq == 0 || !tempo.is_finite() || tempo <= 0. {
             return Err(ImportError("Invalid project clock".into()));
         }
