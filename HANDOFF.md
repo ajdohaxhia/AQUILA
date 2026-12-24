@@ -1316,7 +1316,7 @@ Dopo §27 sono arrivati 4 commit su `upstream/main`, fino a `6fae274b` (merge PR
 
 Merge su `michael-lane` con i genitori `9bff40c8` (AQUILA) e `6fae274b` (upstream/main), messaggio "Merge Lemon Studio main into AQUILA".
 
-## 34. Stem senza Python — 2026-12-24, branch `claude/stem-onnx`, commit locale, non pubblicato
+## 34. Stem senza Python — 2026-12-24, branch `claude/stem-onnx`, pull request verso `michael-lane`
 
 La separazione degli stem gira **dentro il programma** da un modello ONNX. Il primo uso scarica 166 MB (136 MB per i sei stem) invece di diversi GB, poi funziona senza rete. Dettagli in `crates/os-stems/README.md`.
 
