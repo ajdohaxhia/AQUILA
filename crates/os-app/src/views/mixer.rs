@@ -2246,13 +2246,15 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
     let navigation_top=ring_y+22.*knob_scale;
     let navigation_step=((by-40.-navigation_top)/4.).clamp(13.,16.);
     let shortcut_scale = if full { (mx::full_size(s).1 / 84.0).sqrt().min(1.55) } else { 1.0 };
-    let full_top = (by - if logic { 206.0 } else { 13.0 + 119.0 * shortcut_scale }).max(navigation_top);
+    let full_top = (by - if logic { 210.0 } else { 13.0 + 119.0 * shortcut_scale }).max(navigation_top);
     let shortcuts_end = by - if logic { 124.0 } else if hardware { 27.0 } else { 13.0 };
-    let full_step = ((shortcuts_end - full_top) / mx::Section::ALL.len() as f32).min(16.0 * shortcut_scale);
+    let full_step = ((shortcuts_end - full_top) / mx::Section::ALL.len() as f32).min(if logic { 17.2 } else { 16.0 } * shortcut_scale);
     let size = ((if hardware { 9.0 } else { 8.0 }) * shortcut_scale).round() as u16;
     let shortcut_font = if full && !vintage_full && !logic { Font::light(size, 0).natural() } else { console_font(ui, s, 8) };
     let shortcut_x = left + if logic { 4.0 } else if polished || hardware { 2.0 } else { 8.0 };
-    let shortcut_width = if logic { 18.0 } else if hardware {
+    let shortcut_width = if logic {
+        (mx - 12.0 - shortcut_x).clamp(18.0, 36.0)
+    } else if hardware {
         let last_bottom = full_top + mx::Section::ALL.len() as f32 * full_step - 2.;
         let right = if last_bottom > send_center(by, knob_scale, true) - 13. * knob_scale {
             kx - 13. * knob_scale
@@ -2290,7 +2292,7 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
             ui.c.fill_rrect(b, 2.0, if hover { ui.t.button_hi } else { ui.t.s(0x252d32) });
             ui.c.stroke_rrect(b, 2.0, 1.0, if hover { ui.t.accent } else { ui.t.s(0x3b474d) });
         }
-        let ink = if hardware && *available { Color::rgb(0xe4dfd1) } else if *available { t.tx(0xb9c8d0) } else { t.text_dim };
+        let ink = if hardware && *available { Color::rgb(0xe4dfd1) } else if logic && *available { t.text } else if *available { t.tx(0xb9c8d0) } else { t.text_dim };
         if hardware { original::key_label(ui.c, b, shortcut_font, ink, section.label()); }
         else { fitted_center(ui.c, shortcut_font, b.inset(1.), ink, section.label()); }
     }
