@@ -46,7 +46,7 @@ pub fn audio_health(
                 Some(channel) if channel.kind == ChannelKind::AudioClip => {
                     let start = f64::from(clip.position);
                     let duration = map.seconds(start + f64::from(clip.length)) - map.seconds(start);
-                    check_clip(clip, lookup(index), duration, project.tick_tempo(base), &channel.sound)
+                    check_clip(clip, lookup(index), duration, project.tick_tempo(base))
                 }
                 Some(_) => continue,
             };
@@ -63,7 +63,6 @@ fn check_clip(
     audio: Option<AudioInfo>,
     duration: f64,
     bpm: f64,
-    sound: &crate::ChannelSound,
 ) -> Vec<Issue> {
     let Some(audio) = audio else { return vec![Issue::MissingAudio] };
     let mut issues = Vec::new();
@@ -76,12 +75,10 @@ fn check_clip(
         return issues;
     }
     let rate = f64::from(audio.sample_rate);
-    let factor = sound.stretch_factor(frames as f64 / rate, bpm);
     let (offset, end) = clip.window.unwrap_or((0., 0.));
     if clip.length == 0 || duration <= 0.
         || !duration.is_finite()
-        || !factor.is_finite()
-        || factor <= 0.
+        || !bpm.is_finite() || bpm <= 0.
         || !offset.is_finite()
         || !end.is_finite()
         || clip.window.is_some() && end <= offset
@@ -90,7 +87,8 @@ fn check_clip(
     } else {
         // playlist::fit_clips rounds both ends independently. A trimmed end
         // can overshoot by a tick. A full clip always stops at the file end.
-        let slack_ms = duration * 1000. / f64::from(clip.length) / factor;
+        // Source milliseconds per fitted tick already include pitch and stretch.
+        let slack_ms = (end - offset) / f64::from(clip.length);
         if offset < 0. || offset * rate / 1000. >= frames as f64
             || end > frames as f64 * 1000. / rate + slack_ms
         {
@@ -103,7 +101,7 @@ fn check_clip(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Arrangement, ChannelSound};
+    use crate::Arrangement;
 
     fn media(lengths: &[usize]) -> AudioInfo {
         AudioInfo { sample_rate: 1000, channel_frames: lengths.to_vec() }
@@ -135,7 +133,7 @@ mod tests {
     fn distinguishes_missing_empty_and_mismatched_media() {
         let check = |info| {
             let clip = Clip::new(0, 96, 0, ClipSource::Channel(1));
-            check_clip(&clip, info, 0.5, 120., &ChannelSound::default())
+            check_clip(&clip, info, 0.5, 120.)
         };
         assert!(check(Some(AudioInfo{sample_rate:44100,channel_frames:vec![22050]})).is_empty());
         assert_eq!(check(Some(AudioInfo{sample_rate:0,channel_frames:vec![22050]})),[Issue::EmptyAudio]);
@@ -149,7 +147,7 @@ mod tests {
         let duration = 257. * 60. / (130. * 96.);
         let audio = AudioInfo { sample_rate: 48000, channel_frames: vec![59232] };
         let mut clip = Clip::new(0, 257, 1, ClipSource::Channel(1));
-        let check = |c| check_clip(c, Some(audio.clone()), duration, 130., &ChannelSound::default());
+        let check = |c| check_clip(c, Some(audio.clone()), duration, 130.);
         assert!(check(&clip).is_empty());
         clip.window = Some((0.3, duration * 1000.));
         assert!(check(&clip).is_empty());
@@ -158,10 +156,18 @@ mod tests {
     }
 
     #[test]
+    fn pitch_changes_playback_length_not_source_window() {
+        let mut clip = Clip::new(0, 934, 1, ClipSource::Channel(1));
+        let check = |c| check_clip(c, Some(media(&[4000])), 4.49, 130.);
+        assert!(check(&clip).is_empty());
+        clip.window = Some((0., 5000.));
+        assert_eq!(check_clip(&clip, Some(media(&[4000])), 2.5, 130.), [Issue::SourceBounds]);
+    }
+
+    #[test]
     fn shortest_channel_limits_playback_with_offset_and_stretch() {
         let clip = Clip { window: Some((100., 350.)), ..Clip::new(0, 96, 1, ClipSource::Channel(1)) };
-        let sound = ChannelSound { stretch: [0, 0, 10000, 0], ..Default::default() };
-        let check = |frames| check_clip(&clip, Some(media(&[500, frames])), 0.5, 120., &sound);
+        let check = |frames| check_clip(&clip, Some(media(&[500, frames])), 0.5, 120.);
         assert_eq!(check(350), [Issue::UnevenChannels]);
         assert_eq!(check(347), [Issue::UnevenChannels, Issue::SourceBounds]);
         assert!(check(500).is_empty());
