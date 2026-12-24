@@ -12,3 +12,4 @@ pub mod adm;
 pub mod render;
 #[cfg(test)]
 mod dbmd;
+pub mod loudness;
