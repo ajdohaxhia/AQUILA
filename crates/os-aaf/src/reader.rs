@@ -153,7 +153,8 @@ pub enum MediaError {
 
 /// Supplies checked properties for a locator. `locator` is the percent-decoded local path,
 /// already joined to the AAF's folder when the URL was relative. Implementations decide how
-/// to resolve, confine and relink it.
+/// to resolve, confine and relink it. Network and device locators are reduced
+/// to a basename in the selected local media folder. Do not follow remote links.
 pub trait MediaResolver {
     fn resolve(&mut self, locator: &Path) -> std::result::Result<MediaInfo, MediaError>;
 }
@@ -648,7 +649,7 @@ fn locator_path(url: &str, base: &Path) -> Result<PathBuf> {
     }
     let (rest, fragment) = rest.split_once('#').unwrap_or((rest, ""));
     let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
-    if !matches!(scheme.as_str(), "" | "file") || !matches!(netloc, "" | "localhost") {
+    if !matches!(scheme.as_str(), "" | "file") {
         return Err(fail(format!("Unsupported non-local locator: {url}")));
     }
     if !query.is_empty() || !fragment.is_empty() {
@@ -660,6 +661,14 @@ fn locator_path(url: &str, base: &Path) -> Result<PathBuf> {
     }
     if decoded.contains('\0') {
         return Err(fail(format!("Locator contains a NUL byte: {url}")));
+    }
+    let network = !matches!(netloc, "" | "localhost") || decoded.replace('\\', "/").starts_with("//");
+    if network {
+        let leaf = decoded.rsplit(['/', '\\']).next().unwrap_or_default();
+        if leaf.is_empty() || leaf.contains(':') || matches!(leaf, "." | "..") {
+            return Err(fail("Invalid media filename"));
+        }
+        return Ok(base.join(leaf));
     }
     let p = PathBuf::from(decoded);
     // The locator is data: it may name a file, never walk the filesystem. `..` is refused
@@ -1331,7 +1340,15 @@ mod tests {
         assert_eq!(locator_path("file://localhost/x.wav", base).unwrap(), PathBuf::from("/x.wav"));
         assert_eq!(locator_path("rel%C3%A1.wav", base).unwrap(), PathBuf::from("/base/relá.wav"));
         assert!(locator_path("http://host/x.wav", base).is_err());
-        assert!(locator_path("file://server/x.wav", base).is_err());
+        for url in [
+            "file://server/x.wav",
+            "file:////server/share/x.wav",
+            r"\\server\share\x.wav",
+            "%5C%5Cserver%5Cshare%5Cx.wav",
+            r"\\?\C:\path\x.wav",
+        ] {
+            assert_eq!(locator_path(url, base).unwrap(), base.join("x.wav"));
+        }
         assert!(locator_path("file:///x.wav?y", base).is_err());
         assert!(locator_path("file:///x.wav#y", base).is_err());
     }
@@ -1363,7 +1380,7 @@ mod tests {
             "file:///base/folder/",
             "",
             "smb://server/share/a.wav",
-            "file://evil.example/a.wav",
+            "file://evil.example/..",
             "javascript:alert(1)",
         ] {
             assert!(locator_path(url, base).is_err(), "{url}");
