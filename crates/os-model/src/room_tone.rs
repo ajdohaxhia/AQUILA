@@ -1,0 +1,162 @@
+// Copyright (c) 2026 ArtCraft Team and the SoundCraft contributors
+// SPDX-License-Identifier: MIT OR Apache-2.0
+// SoundCraft 4d1055b5b12f2ccbf3a59d27b3394f2c2350ae79, engine/src/cmd/room_tone.rs
+// Adapted to AQUILA playlist ticks and millisecond source windows without engine state.
+
+use crate::{Clip, ClipSource};
+use std::ops::Range;
+
+const MAX_CLIPS: usize = 20_000;
+
+#[derive(Clone, Copy, Debug)]
+pub struct FillOptions {
+    pub overlap_ms: f64,
+    pub edge_ms: f64,
+    pub min_gap_ms: f64,
+}
+
+impl Default for FillOptions {
+    fn default() -> Self {
+        Self { overlap_ms: 10., edge_ms: 2., min_gap_ms: 0. }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FillError {
+    InvalidRange,
+    InvalidTiming,
+    InvalidTone,
+    TooManyClips,
+}
+
+/// Plan fresh playlist clips for a constant-tempo range, leaving ID assignment to the arrangement.
+/// Supply a normal-speed audio clip already trimmed to the recorded selection. The caller
+/// checks the decoded file and channel kind. Source windows and fades use milliseconds.
+pub fn fill_gaps(
+    tone: &Clip,
+    clips: &[Clip],
+    track: u16,
+    range: Range<u32>,
+    ms_per_tick: f64,
+    options: FillOptions,
+) -> Result<Vec<Clip>, FillError> {
+    if range.is_empty() {
+        return Err(FillError::InvalidRange);
+    }
+    if !ms_per_tick.is_finite()
+        || ms_per_tick <= 0.
+        || ![options.overlap_ms, options.edge_ms, options.min_gap_ms].iter().all(|v| v.is_finite() && *v >= 0.)
+    {
+        return Err(FillError::InvalidTiming);
+    }
+    let duration = f64::from(tone.length) * ms_per_tick;
+    let (offset, end) = tone.window.unwrap_or((0., duration));
+    if !matches!(tone.source, ClipSource::Channel(_))
+        || !offset.is_finite()
+        || offset < 0.
+        || !end.is_finite()
+        || !duration.is_finite()
+        || duration < 100.
+        || end - offset < 100.
+    {
+        return Err(FillError::InvalidTone);
+    }
+    let length = tone.length.min(((end - offset) / ms_per_tick).floor() as u32);
+    if length == 0 {
+        return Err(FillError::InvalidTone);
+    }
+    let overlap = ((options.overlap_ms / ms_per_tick).round() as u32).min(length / 2);
+    let mut occupied: Vec<_> = clips
+        .iter()
+        .filter(|c| {
+            c.track == track
+                && c.length > 0
+                && c.position < range.end
+                && c.position.saturating_add(c.length) > range.start
+        })
+        .map(|c| c.position..c.position.saturating_add(c.length))
+        .collect();
+    occupied.sort_unstable_by_key(|r| r.start);
+    let mut cursor = range.start;
+    let mut result = Vec::new();
+    for span in occupied.into_iter().chain(std::iter::once(range.end..range.end)) {
+        let gap = cursor..span.start;
+        cursor = cursor.max(span.end);
+        if gap.is_empty() || f64::from(gap.end - gap.start) * ms_per_tick < options.min_gap_ms {
+            continue;
+        }
+        let step = length - overlap;
+        let count = 1 + (gap.end - gap.start).saturating_sub(length).div_ceil(step);
+        if count as usize > MAX_CLIPS - result.len() {
+            return Err(FillError::TooManyClips);
+        }
+        for index in 0..count {
+            let at = gap.start + index * step;
+            let size = length.min(gap.end - at);
+            let ms = f64::from(size) * ms_per_tick;
+            let cross = f64::from(overlap) * ms_per_tick;
+            let fade_in = if index == 0 { options.edge_ms.min(ms / 2.) } else { cross };
+            let fade_out = if index + 1 == count { options.edge_ms.min(ms - fade_in) } else { cross };
+            let mut clip = Clip::new(at, size, track, tone.source);
+            clip.window = Some((offset, (offset + ms).min(end)));
+            clip.set_gain(tone.gain());
+            clip.set_fade_in(Some((fade_in as f32, 0.)));
+            clip.set_fade_out(Some((fade_out as f32, 0.)));
+            result.push(clip);
+        }
+    }
+    Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tone() -> Clip {
+        let mut clip = Clip::new(0, 1000, 0, ClipSource::Channel(1));
+        clip.window = Some((500., 1500.));
+        clip.set_gain(0.5);
+        clip
+    }
+
+    #[test]
+    fn trims_last_tile_and_matches_overlap() {
+        let clips = fill_gaps(&tone(), &[], 2, 0..2000, 1., Default::default()).unwrap();
+        assert_eq!(
+            clips.iter().map(|c| (c.position, c.length)).collect::<Vec<_>>(),
+            [(0, 1000), (990, 1000), (1980, 20)]
+        );
+        assert_eq!(clips[2].window, Some((500., 520.)));
+        assert_eq!(clips[0].fade_in().unwrap().0, 2.);
+        assert_eq!(clips[2].fade_out().unwrap().0, 2.);
+        for pair in clips.windows(2) {
+            assert_eq!(pair[0].fade_out().unwrap().0, 10.);
+            assert_eq!(pair[1].fade_in().unwrap().0, 10.);
+        }
+        assert!(clips.iter().all(|c| c.track == 2 && c.gain() == 0.5));
+    }
+
+    #[test]
+    fn merges_overlaps_and_skips_short_gaps() {
+        let occupied = |start, len| Clip::new(start, len, 2, ClipSource::Pattern(1));
+        let input = [occupied(30, 10), occupied(0, 20), occupied(15, 10), tone(), occupied(43, 1), occupied(26, 0)];
+        let options = FillOptions { min_gap_ms: 4., ..Default::default() };
+        let result = fill_gaps(&tone(), &input, 2, 5..50, 1., options).unwrap();
+        assert_eq!(result.iter().map(|c| (c.position, c.length)).collect::<Vec<_>>(), [(25, 5), (44, 6)]);
+    }
+
+    #[test]
+    fn bounds_fades_and_rejects_excessive_or_invalid_fills() {
+        let fill = |clip: &Clip, end, ms| fill_gaps(clip, &[], 1, 0..end, ms, Default::default());
+        let tiny = fill(&tone(), 1, 0.5).unwrap();
+        assert_eq!(tiny[0].fade_in().unwrap().0, 0.25);
+        assert_eq!(tiny[0].fade_out().unwrap().0, 0.25);
+        assert!(fill(&tone(), u32::MAX, 1.).is_err());
+        assert!(fill(&tone(), 10, f64::NAN).is_err());
+        assert!(fill(&tone(), 0, 1.).is_err());
+        let mut short = tone();
+        short.window = Some((0., 99.));
+        assert!(fill(&short, 100, 1.).is_err());
+        assert!(fill(&Clip::new(0, 1000, 1, ClipSource::Pattern(1)), 100, 1.).is_err());
+    }
+}
