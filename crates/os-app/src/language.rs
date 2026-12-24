@@ -195,7 +195,13 @@ impl Language {
             "Use both mouse buttons in step sequencer" => ["Utiliser les deux boutons dans le séquenceur pas à pas", "Usar ambos botones en el secuenciador por pasos", "Beide Maustasten im Step-Sequencer verwenden", "Usar ambos os botões no sequenciador de passos", "Usa entrambi i pulsanti nel sequencer a passi"],
             "Invert pencil buttons" => ["Inverser les boutons du crayon", "Invertir botones del lápiz", "Stifttasten umkehren", "Inverter botões do lápis", "Inverti pulsanti della matita"],
             "Define 1 inch / 2.54 cm or set display's PPI" => ["Définir 2,54 cm ou régler la densité de l’écran", "Definir 2,54 cm o ajustar la densidad de pantalla", "2,54 cm festlegen oder Bildschirm-PPI einstellen", "Definir 2,54 cm ou ajustar a densidade da tela", "Definisci 2,54 cm o imposta i PPI dello schermo"],
-            _ => return extra::text(self.0,source),
+            _ => {
+                let old = extra::text(self.0, source);
+                if old != source || self.0 != catalog::ITALIAN {
+                    return old;
+                }
+                return catalog::italian(source);
+            }
         };
         translations.get(self.0 - 1).copied().unwrap_or(source)
     }
@@ -220,5 +226,23 @@ mod deeper_tests {
         }
         assert_eq!(Language(0).text("File name"),"File name");
         assert_eq!(Language(99).text("File name"),"File name");
+    }
+
+    #[test]
+    fn italian_keeps_old_tables_first_then_uses_the_new_fallback_and_names_stay_literal() {
+        let italian = Language(5);
+        // Dalle tabelle che c'erano già.
+        assert_eq!(italian.text("Tracks"), "Tracce");
+        assert_eq!(italian.text("Track instruments"), "Strumenti della traccia");
+        // Dalla nuova tabella, solo quando le vecchie non hanno la voce.
+        assert_eq!(italian.text("Remove collection"), "Rimuovi raccolta");
+        assert_eq!(italian.text("Tempo-synced LFO"), "LFO legato al tempo");
+        assert_eq!(italian.text("Cannot open preview report: {e}"), "Impossibile aprire il report anteprime: {e}");
+        assert_eq!(italian.text("Playlist regions cannot overlap."), "Le regioni Playlist non possono sovrapporsi.");
+        // I nomi e i valori scritti dall'utente restano come sono.
+        for literal in ["My Project 01", "My Theme.flstheme", "My Song.lmn"] {
+            assert_eq!(italian.text(literal), literal);
+        }
+        assert_eq!(Language(0).text("Remove collection"), "Remove collection");
     }
 }

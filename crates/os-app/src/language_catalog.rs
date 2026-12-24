@@ -3,6 +3,17 @@
 use std::{collections::HashMap, sync::OnceLock};
 
 pub(super) const RUSSIAN: usize = 9;
+pub(super) const ITALIAN: usize = 5;
+
+/// Italian has its own two-column table for the labels missing from the older
+/// multilingual tables. `Language::text` calls this only after those tables.
+pub(super) fn italian(source: &str) -> &str {
+    static ITALIAN_LABELS: OnceLock<Catalog<1>> = OnceLock::new();
+    ITALIAN_LABELS
+        .get_or_init(|| read([include_str!("language_italian.tsv")]))
+        .get(source)
+        .map_or(source, |row| row[0])
+}
 
 pub(super) fn text(language: usize, source: &str) -> &str {
     if language == RUSSIAN {
