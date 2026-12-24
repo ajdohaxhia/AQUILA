@@ -81,7 +81,7 @@ il verdetto è indicato per ciascuna parte. Non è un parere legale.
   pacchetti sonori di ML Arranger, Vintage Dreams Waves, Noto Sans CJK.
 - **Parzialmente sì:** `crates/os-app/assets/arranger` (solo MID e ZIP) e
   `plugins/lemon-chop/src/sampler12/editor` (solo i due ZIP).
-- **Non verificato, da chiarire prima della pubblicazione:** le 39 miniature
+- **Non verificato** (il 24 dicembre 2026 l'owner ha scelto di tenere questi materiali e di dichiararli in `CREDITS.md`; si tolgono se chi ne ha i diritti lo chiede)**:** le 39 miniature
   Arcade; i 17 PNG del mixer Original; i tre JPG e `players.png`
   dell'Arranger; i quattro PNG di ML 12 Bit; `face.png`; `fl_aero.png`;
   `ml-patch.png`; `desk-atlas.png`; `icon_64_rgba.bin`; `arranger-midi.zip`.
