@@ -276,6 +276,7 @@ pub enum Cmd {
     PluginModulation(usize,crate::plugin_modulation::Command),
     InstrumentIcon(crate::channel_icons::Target,Option<u16>),
     PickerCategory(bool, Option<&'static str>),
+    Picker(crate::plugin_picker::Hit),
     EditorToolbar(crate::editor_toolbar::Kind, crate::editor_toolbar::Command),
     HardwareSynth(crate::hardware_synth::Command),
     MidiOutEdit(usize, crate::piano::Lane),
@@ -8163,6 +8164,10 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             crate::plugin_picker::set_category(app, effect, category);
             return None;
         }
+        Cmd::Picker(hit) => {
+            crate::plugin_picker::act(app, hit);
+            return None;
+        }
         #[cfg(plugin_windows)]
         Cmd::SamplerTrack(command) => return crate::route_picker::run_sampler_track_menu(app, command),
         Cmd::EditArranger(i)=>{if clips(&app.state).get(i).is_some(){app.state.playlist.sel=vec![i];crate::arranger::open_players(app,None,7);}return None;},
@@ -8648,7 +8653,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         }
         #[cfg(plugin_windows)]
         Cmd::SamplerTrack(_) => None,
-        Cmd::HeaderDrop(_) | Cmd::InputBinding(_) | Cmd::MenuLayout(_) | Cmd::MainMenu(..) | Cmd::PopupBack(_) | Cmd::TypingLayout(_) | Cmd::Harmony(_) | Cmd::Nothing | Cmd::Pick(..) | Cmd::PickerCategory(..) | Cmd::DeletePickerSelection(_) | Cmd::Browser(_) | Cmd::Plugin(_) | Cmd::HardwareSynth(_) | Cmd::Project(_) | Cmd::Rack(_) | Cmd::Tempo(_) | Cmd::Mixer(_) | Cmd::Param(_) | Cmd::Preset(_) | Cmd::Misc(..) | Cmd::MidiRouting(..) | Cmd::PluginMidi(..) | Cmd::PluginMenu(..) | Cmd::PluginDetach(..) | Cmd::WaveSize(..) | Cmd::Piano(_) | Cmd::MidiOutEdit(..) | Cmd::MidiOutMap(..) | Cmd::Audio(_) | Cmd::Cpu(_) | Cmd::MetronomeSound(_) | Cmd::MetronomeVolume(_) | Cmd::AuditionRoute(..) | Cmd::Record(_) | Cmd::RecPrecountBars(_) | Cmd::OneClick(..) | Cmd::OneClickEditor | Cmd::Rec(_) | Cmd::ContinuousScrolling | Cmd::Pattern(_) | Cmd::ClockMode(_) | Cmd::ClockBeat(_) | Cmd::Toolbar(_) | Cmd::ToolbarPreset(_) | Cmd::WorkspaceLayout(_) | Cmd::ToolbarSave | Cmd::ToolbarDelete | Cmd::TimeSig(..) | Cmd::AddSignature | Cmd::MarkerSigAt(_) | Cmd::MarkerEveryMenu | Cmd::Bar(..) | Cmd::PanningLaw(_) | Cmd::TimeMode(_) | Cmd::Timebase(_) => None,
+        Cmd::HeaderDrop(_) | Cmd::InputBinding(_) | Cmd::MenuLayout(_) | Cmd::MainMenu(..) | Cmd::PopupBack(_) | Cmd::TypingLayout(_) | Cmd::Harmony(_) | Cmd::Nothing | Cmd::Pick(..) | Cmd::PickerCategory(..) | Cmd::Picker(_) | Cmd::DeletePickerSelection(_) | Cmd::Browser(_) | Cmd::Plugin(_) | Cmd::HardwareSynth(_) | Cmd::Project(_) | Cmd::Rack(_) | Cmd::Tempo(_) | Cmd::Mixer(_) | Cmd::Param(_) | Cmd::Preset(_) | Cmd::Misc(..) | Cmd::MidiRouting(..) | Cmd::PluginMidi(..) | Cmd::PluginMenu(..) | Cmd::PluginDetach(..) | Cmd::WaveSize(..) | Cmd::Piano(_) | Cmd::MidiOutEdit(..) | Cmd::MidiOutMap(..) | Cmd::Audio(_) | Cmd::Cpu(_) | Cmd::MetronomeSound(_) | Cmd::MetronomeVolume(_) | Cmd::AuditionRoute(..) | Cmd::Record(_) | Cmd::RecPrecountBars(_) | Cmd::OneClick(..) | Cmd::OneClickEditor | Cmd::Rec(_) | Cmd::ContinuousScrolling | Cmd::Pattern(_) | Cmd::ClockMode(_) | Cmd::ClockBeat(_) | Cmd::Toolbar(_) | Cmd::ToolbarPreset(_) | Cmd::WorkspaceLayout(_) | Cmd::ToolbarSave | Cmd::ToolbarDelete | Cmd::TimeSig(..) | Cmd::AddSignature | Cmd::MarkerSigAt(_) | Cmd::MarkerEveryMenu | Cmd::Bar(..) | Cmd::PanningLaw(_) | Cmd::TimeMode(_) | Cmd::Timebase(_) => None,
         Cmd::NotYet(name) => Some(format!("{name}: not available yet")),
         Cmd::Tool(t) => {
             crate::playlist_tools::select(s, t);

@@ -361,6 +361,7 @@ mod theme_identity;
 mod theme_library;
 mod templates;
 mod timesig;
+mod tips;
 mod transport;
 mod typein;
 mod views;

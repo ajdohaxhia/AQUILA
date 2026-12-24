@@ -376,7 +376,12 @@ fn scene(name: &str, wav: &Path, size: (f32, f32)) -> Option<App> {
             crate::patterns::select(s, 1);
             s.raise(Win::ChannelRack);
         }
-        "settings" => s.settings.open = true,
+        // "settings3": its fourth page.
+        name if name.starts_with("settings") => {
+            app.act(crate::app::Action::MenuItem(crate::views::menus::OPTIONS_MENU, 0));
+            app.state.settings.open = true;
+            app.state.settings.tab = name["settings".len()..].parse().unwrap_or(3);
+        }
         // An open menu with one of its submenus, and what a row of the rack offers.
         "menu" => {
             app.mouse = (470.0, 100.0);
@@ -397,9 +402,20 @@ fn scene(name: &str, wav: &Path, size: (f32, f32)) -> Option<App> {
             app.show_msg(Msg::new(Kind::Question, "Confirm", spans(&["Save the changes to ", "Summer.flp", " before closing?"]),
                 &[Answer::Yes, Answer::No, Answer::Cancel], Then::Discard(Next::Close)));
         }
+        // The pointer rests on a key, and a message has just come.
+        "tips" => {
+            let play = app.hits.iter().find(|h| h.action == crate::app::Action::Metronome).map(|h| h.rect).unwrap_or_default();
+            app.mouse_move(play.cx(), play.cy());
+            app.state.message = Some("Could not save the project: the disk is full. Free some space, or save it somewhere else.".into());
+            crate::tips::demo(&mut app);
+        }
         "saveas" => app.save_file_dialog(None),
         "export" => app.open_export(false),
-        "picker" => crate::plugin_picker::open(&mut app, crate::plugin_menu::Target::Fx(Some(0))),
+        "picker" | "chains" => {
+            app.state.plugdb.rebuild(&app.state.session.plugins);
+            crate::plugin_picker::open(&mut app, crate::plugin_menu::Target::Fx(Some(0)));
+            if name == "chains" { crate::plugin_picker::show_chains(&mut app); }
+        }
         "plugin" => app.act(crate::app::Action::ChannelSelect(5)),
         _ => return None,
     }

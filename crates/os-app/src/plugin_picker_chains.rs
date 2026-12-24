@@ -827,6 +827,118 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     }
 }
 
+/// The chains' groups with how many are in each, and which is open.
+pub(super) fn groups(v: &View) -> Vec<(&'static str, usize, bool)> {
+    GROUPS.into_iter().enumerate()
+        .map(|(group, name)| (name, (0..v.chains.len()).filter(|&i| v.in_group(i, group)).count(), group == v.group)).collect()
+}
+
+/// Whether exactly one chain is picked, and whether it is the user's own.
+pub(super) fn picked_one(v: &super::View) -> Option<bool> {
+    let c = &v.chains;
+    match c.picked(&c.matches(v.query.as_str(), v.sort)).as_slice() {
+        &[index] => Some(index >= c.factory_count),
+        _ => None,
+    }
+}
+
+/// The chains as cards in `b`, or the one that is being made, and what goes with the picked one in `foot`.
+pub(super) fn paint_studio(ui: &mut Ui, s: &State, b: Rect, foot: Rect) {
+    use crate::prefs::language::Language;
+    use crate::views::{dialog::studio as sheet, glyphs, pane};
+    use super::studio::{face, symbol};
+    let v = &s.plugin_picker;
+    let c = &v.chains;
+    let t = ui.t;
+    let language = Language::current();
+    let (_, cols, rows) = super::geometry(s);
+    let cy = foot.cy();
+    let key = |ui: &mut Ui, right: f32, label: &'static str, act: Hit, main: bool| {
+        let label = language.text(label);
+        let w = pane::button_width(ui, label).max(76.0);
+        pane::wide(ui, Rect::new(right - w, cy - 13.0, w, 26.0), label, Action::PluginPicker(act), "", main);
+        right - w - 8.0
+    };
+    if let Some((_, draft)) = &c.draft {
+        use crate::dialog::text;
+        let name = Rect::new(b.x, b.y, b.w - 150.0, 26.0);
+        sheet::well(ui, name, c.focused);
+        let font = Font::new(15);
+        let inner = Rect::new(name.x + 9.0, name.y, (name.w - 18.0).max(1.0), name.h);
+        let hint = language.text("Chain name");
+        let origin = text::paint(ui, inner, &c.draft_name, c.focused, font, t.text, t.main().with_alpha(120), hint);
+        text::carets(ui, name, &c.draft_name, font, origin, |i| Action::TextCaret(text::Target::PickerName, i), hint);
+        pane::field(ui, Rect::new(name.right() + 10.0, name.y, 140.0, name.h), None, None, language.text(GROUPS[draft.group]),
+            Action::PluginPicker(Hit::ChainCategory), language.text("Category"));
+        for (i, stage) in draft.stages.iter().enumerate().skip(c.first) {
+            let row = Rect::new(b.x, b.y + 38.0 + (i - c.first) as f32 * 32.0, b.w, 30.0);
+            if row.bottom() > b.bottom() { break; }
+            sheet::card(ui, row);
+            let y = row.cy() - ui.c.line_height(font) / 2.0;
+            let small = row.cy() - ui.c.line_height(Font::new(13)) / 2.0;
+            ui.c.text(Font::new(13), row.x + 12.0, small, t.text_dim, &(i + 1).to_string());
+            ui.c.text_clip(font, row.x + 34.0, y, row.w - 140.0, t.text, &stage.name);
+            let mut x = row.right() - 6.0;
+            for (icon, act) in [(&glyphs::CLOSE, Hit::ChainRemove(i)), (&glyphs::DOWN, Hit::ChainMove(i, 1)), (&glyphs::UP, Hit::ChainMove(i, -1))] {
+                let place = Rect::new(x - 24.0, row.cy() - 11.0, 24.0, 22.0);
+                let hot = ui.hit(place, Action::PluginPicker(act), "");
+                if hot { ui.c.fill_rrect(place, 5.0, t.button); }
+                glyphs::draw(ui, icon, place, 12.0, if hot { t.glyph } else { t.text_dim });
+                x = place.x - 2.0;
+            }
+        }
+        let right = key(ui, foot.right(), "Save", Hit::ChainSave, true);
+        key(ui, right, "Cancel", Hit::ChainCancel, false);
+        return;
+    }
+
+    let matches = c.matches(v.query.as_str(), v.sort);
+    let picked = c.picked(&matches);
+    if matches.is_empty() { ui.c.text_clip(Font::new(14), b.x, b.y + 8.0, b.w, t.text_dim, language.text("No matching chains")); }
+    let gap = 10.0;
+    let width = (b.w - gap * (cols - 1) as f32) / cols as f32;
+    let first = c.first.min(matches.len().div_ceil(cols).saturating_sub(rows));
+    for (n, &index) in matches.iter().skip(first * cols).take(rows * cols).enumerate() {
+        let chain = &c.chains[index];
+        let card = Rect::new(b.x + (n % cols) as f32 * (width + gap), b.y + (n / cols) as f32 * 122.0, width, 112.0);
+        let hot = ui.hit(card, Action::PluginPicker(Hit::ChainTile(first * cols + n)), "");
+        face(ui, card, picked.contains(&index), hot);
+        ui.c.text_clip(Font::new(15).bold(), card.x + 12.0, card.y + 10.0, width - 50.0, t.text, &chain.name);
+        let star = Rect::new(card.right() - 32.0, card.y + 6.0, 24.0, 24.0);
+        let over = ui.hit(star, Action::PluginPicker(Hit::ChainStar(index)), language.text("Favorites"));
+        glyphs::draw(ui, &glyphs::STAR, star, 14.0, if chain.favorite { Color::rgb(0xf5c542) } else if over { t.glyph } else { t.text_faint });
+        // The effects in their order, joined by the signal's line.
+        let count = chain.stages.len().max(1);
+        let pitch = ((width - 24.0) / count as f32).min(66.0);
+        let side = (pitch - 12.0).clamp(18.0, 38.0);
+        let y = card.y + 56.0;
+        ui.c.fill_rect(Rect::new(card.x + 12.0 + side / 2.0, y - 0.75, pitch * (count - 1) as f32, 1.5), t.text_faint);
+        for (i, stage) in chain.stages.iter().enumerate() {
+            let tile = Rect::new(card.x + 12.0 + pitch * i as f32, y - side / 2.0, side, side);
+            let kind = s.plugdb.lists.fx.iter().find(|e| e.name == stage.name).map_or("", |e| e.category);
+            symbol(ui, tile, true, &stage.name, kind);
+        }
+        let names: Vec<_> = chain.stages.iter().map(|s| s.name.trim_start_matches("Lemon ").trim_start_matches("ML ")).collect();
+        ui.c.text_clip(Font::new(12), card.x + 12.0, card.bottom() - 24.0, width - 24.0, t.text_dim, &names.join("  ›  "));
+    }
+
+    let mut right = foot.right();
+    if !picked.is_empty() { right = key(ui, right, "Choose", Hit::Choose, true); }
+    let name = match picked.as_slice() {
+        &[index] => {
+            right = key(ui, right, if index >= c.factory_count { "Edit" } else { "Customize" }, Hit::ChainEdit, false);
+            c.chains[index].name.clone()
+        }
+        [] => String::new(),
+        many => format!("{} chains selected", many.len()),
+    };
+    let more = Rect::new(right - 30.0, cy - 13.0, 30.0, 26.0);
+    pane::sign(ui, more, &glyphs::MORE, Action::PluginPicker(Hit::More), language.text("More"), false);
+    right = more.x - 14.0;
+    let y = cy - ui.c.line_height(Font::new(15)) / 2.0;
+    ui.c.text_clip(Font::new(15).bold(), foot.x, y, (right - foot.x).max(0.0), t.text, &name);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -159,6 +159,19 @@ pub fn arrow_button(c: &mut Canvas, t: &Palette, r: Rect, dir: Dir, st: State) {
 
 /// Dropdown combo: rounded dark field, text, a small down chevron.
 pub fn combo(c: &mut Canvas, t: &Palette, r: Rect, text: &str, font: Font, st: State) {
+    if t.style.studio() {
+        // A key with its choice and the two arrows of a list.
+        let px = 1.0 / c.scale;
+        let base = if st.hover { t.button_hi } else { t.button };
+        c.fill_rrect(r.outset(px), 5.0 + px, Color::rgb(0).with_alpha(80));
+        c.fill_rect_gradient(r, base.shade(0.045), base.shade(-0.03), 5.0);
+        c.fill_rect(Rect::new(r.x + 5.0, r.y, r.w - 10.0, px), Color::rgb(0xffffff).with_alpha(40));
+        let lh = c.line_height(font);
+        c.text_clip(font, r.x + 9.0, (r.cy() - lh / 2.0).round(), (r.w - 27.0).max(0.0), t.text, text);
+        let (x, y) = (r.right() - 11.0, r.cy());
+        for d in [-1.0, 1.0] { c.polyline(&[(x - 3.0, y + d * 2.2), (x, y + d * 5.0), (x + 3.0, y + d * 2.2)], 1.3, t.text_dim); }
+        return;
+    }
     let base = t.sunken;
     raised_face(c, r, r_btn(t).min(r.h / 2.0), face(base.mix(t.button, 0.7), st));
     let lh = c.line_height(font);

@@ -21,6 +21,7 @@ use crate::app::{Action, State, Ui};
 use crate::plugin_db::{self as db, Col, Prefer};
 
 pub(crate) mod appearance;
+pub(crate) mod studio;
 
 /// What a click in the settings window does (`Action::Settings`).
 #[derive(Debug, Clone, PartialEq)]
@@ -629,8 +630,12 @@ const GX: f32 = 30.0;
 const GW: f32 = 608.0;
 
 fn sidebar_width(s: &State) -> f32 {
+    if s.studio && !crate::help::is_open(s) { return studio::SIDEBAR; }
     if s.ml_smooth && !crate::help::is_open(s) && s.screen.0>=850. && s.screen.1>=480. {148.} else {0.}
 }
+/// Where the page begins under the window's top.
+fn top(s: &State) -> f32 { if s.studio { studio::TOP } else { TABS_B } }
+
 fn page_frame(s: &State, r: Rect) -> Rect {
     let rail=sidebar_width(s);
     Rect::new(r.x+rail,r.y,r.w-rail,r.h)
@@ -641,7 +646,7 @@ fn page_frame(s: &State, r: Rect) -> Rect {
 pub fn rect(s: &State) -> Rect {
     let (sw, sh) = s.screen;
     let width = W+sidebar_width(s);
-    let h = 900.0_f32.min(sh - 20.0).max(200.0);
+    let h = if s.studio { 720.0_f32 } else { 900.0_f32 }.min(sh - 20.0).max(200.0);
     let (x, y) = s.settings.position.unwrap_or((
         ((sw - width) / 2.0).round(),
         70.0_f32.min(sh - h - 10.0),
@@ -1456,7 +1461,8 @@ fn licence_rows(text: &str) -> Vec<Row> {
     rows
 }
 
-fn row_h(r: &Row) -> f32 {
+fn row_h(r: &Row, studio: bool) -> f32 {
+    if studio && let Some(h) = studio::row_h(r) { return h; }
     match r {
         Row::Check(..) | Row::VisibilityToggle(..) | Row::Check2(..) | Row::Off(..) => 21.0,
         Row::Combo(..) | Row::Value(..) | Row::ValueR(..) => 27.0,
@@ -1473,8 +1479,8 @@ fn row_h(r: &Row) -> f32 {
         Row::ThemeEditor(row) => row.height(),
         Row::ThemeWarn => 36.0,
         Row::Gap(h) => *h,
-        Row::Pair(a, b) => row_h(a).max(row_h(b)),
-        Row::Dim(_, r) => row_h(r),
+        Row::Pair(a, b) => row_h(a, studio).max(row_h(b, studio)),
+        Row::Dim(_, r) => row_h(r, studio),
         Row::Folders(f) => 21.0 * f.len().max(1) as f32 + 10.0,
         Row::SearchFolders(n) => 18.0 + SF_ROW_H * *n as f32 + 10.0,
         Row::Prefer(_) => 27.0,
@@ -1488,12 +1494,12 @@ fn row_h(r: &Row) -> f32 {
     }
 }
 
-fn group_h(gr: &Group, open: bool) -> f32 {
+fn group_h(gr: &Group, open: bool, studio: bool) -> f32 {
     let head = if gr.title.is_empty() { 8.0 } else { 30.0 };
     if !open {
-        return head;
+        return if studio { studio::CLOSED } else { head };
     }
-    head + gr.rows.iter().map(row_h).sum::<f32>() + 8.0
+    head + gr.rows.iter().map(|row| row_h(row, studio)).sum::<f32>() + if studio { 4.0 } else { 8.0 }
 }
 
 impl SettingsUi {
@@ -1516,8 +1522,11 @@ pub fn content_h(s: &State) -> f32 {
     if crate::help::is_open(s) {
         return if s.settings.tab == crate::help::PAGE { s.guide.content_height() } else { s.settings.help.content_height.get() };
     }
-    page(s.settings.tab, s).iter().map(|gr| group_h(gr, group_open(&s.settings, gr)) + 6.0).sum::<f32>() + 16.0
+    page(s.settings.tab, s).iter().map(|gr| group_h(gr, group_open(&s.settings, gr), s.studio) + gap(s, group_open(&s.settings, gr))).sum::<f32>() + 16.0
 }
+
+/// What parts a group from the next one.
+fn gap(s: &State, open: bool) -> f32 { if s.studio && open { 16.0 } else { 6.0 } }
 
 /// Visible page height.
 pub fn page_h(s: &State) -> f32 {
@@ -1528,14 +1537,14 @@ pub fn page_h(s: &State) -> f32 {
 fn content_rect(s: &State) -> Rect {
     let r = page_frame(s,rect(s));
     let (header, footer) = if s.settings.tab == THEME { (appearance::HEADER, appearance::FOOTER) } else { (0.0, 0.0) };
-    Rect::new(r.x + 1.0, r.y + TABS_B + 1.0 + header, r.w - 2.0, (r.h - TABS_B - 3.0 - header - footer).max(0.0))
+    Rect::new(r.x + 1.0, r.y + top(s) + 1.0 + header, r.w - 2.0, (r.h - top(s) - 3.0 - header - footer).max(0.0))
 }
 
 pub fn paint(ui: &mut Ui, s: &State) {
     if crate::help::is_open(s) { return crate::help::paint(ui, s); }
     // Measure and draw every Settings tab with the editor font from the first
     // frame. Otherwise opening Appearance or beginning an edit moves the tabs.
-    ui.c.mute_theme_font(true);
+    ui.c.mute_theme_font(!s.studio);
     if s.settings.tab == THEME && !s.ml_clear && !s.fl_aero {
         // Keep the controls readable even in an extreme preview.
         static CHROME: std::sync::OnceLock<os_theme::Palette> = std::sync::OnceLock::new();
@@ -1560,6 +1569,26 @@ fn paint_window(ui: &mut Ui, s: &State) {
     ui.hit(r, Action::Settings(SAct::Body), "");
     ui.hit(Rect::new(r.x, r.y, r.w, 28.0), Action::Settings(SAct::DragTitle), "Drag Settings");
     // Shadow, frame, title bar.
+    if studio::on(ui) { studio::frame(ui, s, r); } else { tabbed_frame(ui, s, r); }
+    if studio::on(ui) {
+        let views = |simple: SAct, full: SAct, now: bool| [("Normal", !now, simple), ("Advanced", now, full)];
+        let (right, cy) = (r.right() - GX, r.y + studio::TOP / 2.0 + 2.0);
+        if st.tab == MIDI {
+            let act = |mode| SAct::Midi(super::midi_page::MAct::View(mode));
+            studio::segments(ui, right, cy, &views(act(false), act(true), s.midi.advanced));
+        } else if st.tab == AUDIO && crate::workspace_visibility::shown(AUDIO_ADVANCED_VISIBILITY) {
+            studio::segments(ui, right, cy, &views(SAct::AudioView(false), SAct::AudioView(true), audio_advanced()));
+        }
+    }
+    let r = page_frame(s, r);
+    // The Appearance search, area shortcuts and editing actions stay visible while the controls scroll.
+    page_body(ui, s, r);
+}
+
+/// The other skins' window: its title bar and the pages' tabs.
+fn tabbed_frame(ui: &mut Ui, s: &State, r: Rect) {
+    let st = &s.settings;
+    let t = ui.t;
     let lemon = super::lemon(ui);
     if lemon {
         // Lemon (spec: ui/lemon-design.md §10): rounded window, pill tabs, rounded groups and square checks.
@@ -1653,26 +1682,30 @@ fn paint_window(ui: &mut Ui, s: &State) {
     }
     let r=page_frame(s,r);
     ui.c.fill_rect(Rect::new(r.x + 1.0, r.y + TABS_B, r.w - 2.0, 1.0), t.s(0x1c1e21));
-    // The Appearance search, area shortcuts and editing actions stay visible while the controls scroll.
+}
+
+/// The open page in `r`, the window without the pages' list.
+fn page_body(ui: &mut Ui, s: &State, r: Rect) {
+    let st = &s.settings;
     let area = content_rect(s);
     if st.tab == THEME {
-        let header = Rect::new(r.x + GX, r.y + TABS_B + 1.0, GW, appearance::HEADER);
+        let header = Rect::new(r.x + GX, r.y + top(s) + 1.0, GW, appearance::HEADER);
         appearance::header(ui, s, header);
         let footer = Rect::new(r.x + GX, area.bottom(), GW, appearance::FOOTER);
         appearance::footer(ui, s, footer);
     }
     let groups = page(st.tab, s);
-    let total = groups.iter().map(|gr| group_h(gr, group_open(st, gr)) + 6.0).sum::<f32>() + 16.0;
+    let total = groups.iter().map(|gr| group_h(gr, group_open(st, gr), s.studio) + gap(s, group_open(st, gr))).sum::<f32>() + 16.0;
     let scroll = st.scroll.min((total - area.h).max(0.0)).max(0.0);
     ui.c.push_clip(area);
     let mut y = area.y + 7.0 - scroll;
     for gr in groups {
         let open = group_open(st, &gr);
-        let h = group_h(&gr, open);
+        let h = group_h(&gr, open, s.studio);
         if y + h > area.y && y < area.bottom() {
             paint_group(ui, s, &gr, Rect::new(r.x + GX, y, GW, h), open, area);
         }
-        y += h + 6.0;
+        y += h + gap(s, open);
     }
     ui.c.pop_clip();
     if total > area.h {
@@ -1891,14 +1924,17 @@ fn paint_group(ui: &mut Ui, s: &State, gr: &Group, r: Rect, open: bool, clip: Re
     let lemon = super::lemon(ui);
     let face = Chrome::SettingsGroup.or(t, t.s(0x25272a));
     let border = Chrome::SettingsGroupEdge.or(t, t.s(0x1c1e21));
-    if lemon {
+    let new = studio::on(ui);
+    if new {
+        studio::group(ui, gr, r, open, clip);
+    } else if lemon {
         lk::outlined(ui.c, r, lk::r_panel(t) - 2.0, border, face);
     } else {
         ui.c.fill_rect(r, border);
         ui.c.fill_rect(r.inset(1.0), face);
     }
     let mut y = r.y + 8.0;
-    if !gr.title.is_empty() {
+    if new && !gr.title.is_empty() { y = r.y + 28.0; } else if !new && !gr.title.is_empty() {
         let f = Font::new(13).bold();
         let title = Language::current().text(gr.title);
         let tw = ui.c.text_width(f, title);
@@ -1924,8 +1960,12 @@ fn paint_group(ui: &mut Ui, s: &State, gr: &Group, r: Rect, open: bool, clip: Re
     if !open {
         return;
     }
+    let mut before = false;
     for row in &gr.rows {
-        let h = row_h(row);
+        let h = row_h(row, new);
+        let line = new && studio::parted(row);
+        if line && before && y > clip.y && y < clip.bottom() { studio::divider(ui, r, y); }
+        before = line;
         if y + h > clip.y && y < clip.bottom() {
             // Scrolled controls must not cover the tabs or title bar with invisible hits.
             ui.clip_hit_rows(clip, |ui| paint_row(ui, s, gr.title, row, r, y, h));
@@ -2033,6 +2073,7 @@ pub(super) fn led(ui: &mut Ui, x: f32, cy: f32, on: bool, hov: bool) {
 
 /// Greys out what was just drawn in `r` on a group body.
 pub(super) fn grey(ui: &mut Ui, r: Rect) {
+    if studio::on(ui) { return studio::dim(ui, r); }
     let bg = ui.t.s(0x25272a);
     ui.veil(r, bg);
 }
@@ -2070,6 +2111,7 @@ fn paint_row(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect, y:
 
 #[allow(clippy::too_many_arguments)]
 fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect, y: f32, h: f32, dx: f32) {
+    if studio::on(ui) && !super::data_folder::shows(group) && studio::row(ui, s, group, row, g, y, h, dx) { return; }
     let t = ui.t;
     let f = LABEL;
     let x0 = g.x + 12.0 + dx;
@@ -2757,6 +2799,7 @@ pub(super) fn wrap_limited(ui: &mut Ui, f: Font, text: &str, w: f32, limit: usiz
 
 /// A list frame (lists, the folder list, the plugin table).
 fn list_frame(ui: &mut Ui, b: Rect) {
+    if studio::on(ui) { return super::dialog::studio::well(ui, b, false); }
     let t = ui.t;
     if super::lemon(ui) {
         lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x161819), t.s(0x222527));
@@ -3038,6 +3081,14 @@ fn ppi_ruler(ui: &mut Ui, s: &State, x: f32, cy: f32) {
 /// A slider's track `tr` filled up to `v` (0..=1) and its handle there, centred on `cy`.
 pub(crate) fn slider_track(ui: &mut Ui, tr: Rect, cy: f32, v: f32) {
     let t = ui.t;
+    if studio::on(ui) {
+        ui.c.fill_rrect(tr, 2.0, t.sunken_dark);
+        let x = tr.x + tr.w * v.clamp(0.0, 1.0);
+        ui.c.fill_rrect(Rect::span(tr.x, x.max(tr.x + 4.0), tr.y, tr.bottom()), 2.0, t.main());
+        ui.c.fill_circle(x, cy + 0.75, 7.5, Color::rgb(0).with_alpha(80));
+        ui.c.fill_circle(x, cy, 7.0, Color::rgb(0xd8d8dc));
+        return;
+    }
     if super::lemon(ui) {
         ui.c.fill_rrect(tr, 2.0, t.s(0x161819));
         ui.c.fill_rrect(Rect::new(tr.x, tr.y, tr.w * v, tr.h), 2.0, t.accent);

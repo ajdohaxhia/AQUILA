@@ -7,6 +7,8 @@ use crate::{app::{Action,App,State,Ui,Drag},plugin_menu::{Target,PlugCmd},plugin
 use crate::dialog::{Field, text};
 use os_ui::{Rect,Font};
 use winit::keyboard::{Key,NamedKey};
+#[path = "plugin_picker_studio.rs"]
+mod studio;
 #[path = "plugin_picker_chains.rs"]
 pub(crate) mod chains;
 pub(crate) const CATEGORY_VISIBILITY: &str = "visible_plugin-picker-categories";
@@ -16,6 +18,8 @@ pub enum Hit { BulkFavorite(bool),BulkBlacklist(bool),Background,Close,Minimize,
     ChainGroup(usize), ChainTile(usize), ChainStar(usize), ChainNew, ChainCreate, ChainEdit, ChainDuplicate, ChainDelete,
     ChainSave, ChainCancel, ChainMove(usize, i8), ChainRemove(usize), ChainImport, ChainExport, ChainCategory,
     ChainMovePanel, ChainResizePanel,
+    /// The Studio skin's: a category of effects (true) or instruments, and what else can be done with the picked ones.
+    Category(bool, u8), More,
 }
 #[derive(Clone,Debug)]
 pub struct View {
@@ -110,6 +114,11 @@ fn geometry(s:&State)->(Rect,usize,usize){
     let rw=(w-36.).clamp(200.,1120.);let rh=(h-96.).clamp(180.,650.);
     let initial = Rect::new((w-rw)/2.,(h-rh)/2.+12.,rw,rh);
     let r = chains::panel_rect(s, s.plugin_picker.chains.rect.unwrap_or(initial));
+    if s.studio {
+        let chains = s.plugin_picker.filter == chains::FILTER;
+        let (cols, rows) = studio::grid(r, if chains { 1 } else { panes(s).len() }, chains);
+        return (r, cols, rows);
+    }
     if s.plugin_picker.filter == chains::FILTER {
         let (_, cols, rows) = chains::layout(r);
         return (r, cols, rows);
@@ -182,6 +191,12 @@ pub fn act(app:&mut App,hit:Hit){
             app.state.plugin_picker.sort_open = false;
             category_menu(app, effect);
         }
+        Hit::Category(effect, index) => {
+            if app.state.plugin_picker.filter == chains::FILTER { act(app, Hit::Filter(0)); }
+            set_category(app, effect, crate::plugin_db::categories(effect).nth(usize::from(index)));
+        }
+        Hit::More => studio::more_menu(app),
+        Hit::Sort if app.state.studio => studio::sort_menu(app),
         Hit::Sort=>app.state.plugin_picker.sort_open=!app.state.plugin_picker.sort_open,
         Hit::Choose if app.state.plugin_picker.filter == chains::FILTER => chains::choose(app),
         Hit::Choose=>{if let Some(&(fx,index))=choices(&app.state).get(app.state.plugin_picker.selected){choose(app,fx,index);}}
@@ -197,6 +212,8 @@ pub fn act(app:&mut App,hit:Hit){
                 v.anchor = None;
                 v.last_click = None;
                 v.filter = f;
+                // In the Studio skin the categories stand in one list with these.
+                if app.state.studio { v.categories = [None; 2]; }
                 v.first = 0;
                 v.selected = 0;
                 v.hovered = None;
@@ -426,6 +443,7 @@ pub fn paint(ui:&mut Ui,s:&State){
         ui.c.text_center(font, b, ui.t.text, label);
         return;
     }
+    if s.studio { return studio::paint(ui, s); }
     let (r,cols,rows)=geometry(s);let panes=panes(s);
     let chain_mode = v.filter == chains::FILTER;
     ui.hit(r,Action::PluginPicker(Hit::Background),language.text("Plugin picker"));

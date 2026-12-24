@@ -646,7 +646,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     }
     let show_map = crate::workspace_visibility::shown("visible_playlist-map");
     if s.studio {
-        // `scrollbar` drew it.
+        // `scrollbar` drew it; its lane runs on under the tracks' heads and the other scroll bar.
+        for (from, to) in [(heads.x, over.x), (over.right(), r.right())] {
+            ui.c.fill_cell(Rect::span(from, to, over.y, over.bottom()), t.scrollbar);
+        }
     } else if crate::prefs::index(&crate::prefs::PLAYLIST_SCROLLBAR_STYLE) == 0 {
         let (offset,width)=if adaptive {
             let (at,w,_)=crate::elastic_scroll::horizontal(over.w,sx,grid_w,span);(at,w)

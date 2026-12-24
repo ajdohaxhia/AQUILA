@@ -757,7 +757,7 @@ pub(crate) const CPU_RECT: Rect = Rect::new(1053.0, 4.0, 149.0, 32.0);
 const TEMPO_RECT: Rect = Rect::new(380.0, 0.0, 200.0, 83.0);
 
 /// Actions whose hover state has no visual feedback (large background regions).
-fn hover_is_visible(a: &Action) -> bool {
+pub(crate) fn hover_is_visible(a: &Action) -> bool {
     !matches!(
         a,
         Action::DragWindow
@@ -2027,6 +2027,8 @@ pub struct App {
     armed_right: Option<(Action, Action)>,
     hover_rect: Option<Rect>,
     menu_hover_pending: Option<(Option<Win>, Action, std::time::Instant)>,
+    /// The Studio skin's tag beside the pointer and its note with the last message.
+    pub(crate) tips: crate::tips::Tips,
     damage: Damage,
     /// Typing keyboard (spec: ui/typing-keyboard.md): keys held now as (physical key, rack row,
     /// note key), the octave shift and the active layout.
@@ -2476,6 +2478,7 @@ impl App {
             armed_right: None,
             hover_rect: None,
             menu_hover_pending: None,
+            tips: Default::default(),
             damage: Damage::Full,
             typing_held: Vec::new(),
             perf_typed: Vec::new(),
@@ -6265,6 +6268,7 @@ impl App {
         if self.state.native_view.is_none() {
             self.expire_menu_hover();
         }
+        crate::tips::tick(self);
         crate::collaboration::tick(self);
         // Note properties close when the piano roll shows another pattern (spec: ui/piano-note-properties.md §1).
         if crate::note_props::follow(&mut self.state) {
@@ -7014,6 +7018,7 @@ impl App {
             panel.paint(ui.c,&self.state,&self.midi_play,self.mouse);
             ui.hits.clear();
         }
+        crate::tips::paint(&mut ui, &self.tips, &self.state);
         if self.state.cables.get_mut().take_slowed() {
             self.state.message = Some("Mixer cables hang still: the mixer is too slow to redraw them swinging (they try again with a new route or another current track)".into());
             self.damage_win(Win::Mixer);
@@ -7083,6 +7088,14 @@ impl App {
             }
         }
     }
+
+    /// A knob or a fader is held: its hint says its value.
+    pub(crate) fn turning_knob(&self) -> bool {
+        matches!(self.drag, Some(Drag::Knob { .. } | Drag::Fader { .. } | Drag::RackLen { .. } | Drag::TrackLevel { .. }))
+    }
+
+    /// The mouse holds something, or a button is down.
+    pub(crate) fn busy_pointer(&self) -> bool { self.drag.is_some() || self.pressed.is_some() }
 
     /// How tall the piano roll's grid was painted last.
     pub(crate) fn piano_height(&self) -> f32 {

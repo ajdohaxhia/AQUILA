@@ -498,7 +498,7 @@ fn fields(ui: &mut Ui, s: &State, n: u16, r: Rect) {
     let hot = ui.hit(gain, Action::Mix(MHit::GainField(n)), "Fader gain in dB · click to enter a value");
     ui.c.fill_rrect(gain, 3.0, Color::rgb(if hot { 0x222226 } else { 0x161618 }));
     let text = fader_db_text(s.displayed_volume(n));
-    ui.c.text_center(Font::new(11), gain, Color::rgb(0xe2e2e6), text.trim_end_matches(" dB"));
+    ui.c.text_center(Font::new(11), gain, Color::rgb(0xe2e2e6), text.trim_end_matches(" dB").replace("+0.0", "0.0").as_str());
     ui.live(Live::Meter(n), peak);
     ui.hit(peak, Action::Mix(MHit::ClearPeaks), "Highest signal peak in dBFS · click to reset all peaks");
     let highest = s.mixer.meters.get(usize::from(n)).map_or(meters::SILENT, |m| m.maximum);

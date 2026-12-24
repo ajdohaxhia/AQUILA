@@ -67,7 +67,7 @@ pub(super) fn tool(ui: &mut Ui, r: Rect, icon: Icon, hov: bool, down: bool, on: 
 }
 
 /// A sunken field or list. With the keyboard in it a ring of the main colour runs round it.
-pub(super) fn well(ui: &mut Ui, r: Rect, focused: bool) {
+pub(crate) fn well(ui: &mut Ui, r: Rect, focused: bool) {
     let t = ui.t;
     let px = 1.0 / ui.c.scale;
     let radius = 6.0_f32.min(r.h / 2.0);

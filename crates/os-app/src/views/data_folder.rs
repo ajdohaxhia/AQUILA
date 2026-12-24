@@ -33,6 +33,7 @@ pub fn paint_row(ui: &mut Ui, s: &State, row: &Row, g: Rect, x0: f32, y: f32, h:
     let f = Font::new(13);
     let cy = y + h / 2.0;
     let ty = (cy - ui.c.line_height(f) / 2.0).round();
+    if super::settings::studio::on(ui) && studio_row(ui, s, row, g, cy) { return; }
     match row {
         // The Data folder combo: the project's choice, no label beside it.
         Row::Combo(_, w, label) if *label == COMBO => {
@@ -99,9 +100,30 @@ pub fn paint_row(ui: &mut Ui, s: &State, row: &Row, g: Rect, x0: f32, y: f32, h:
     }
 }
 
+/// The lines with a name and a control in the Studio skin.
+fn studio_row(ui: &mut Ui, s: &State, row: &Row, g: Rect, cy: f32) -> bool {
+    use super::settings::studio;
+    let language = crate::prefs::language::Language::current();
+    match row {
+        Row::Combo(_, _, label) => {
+            let own = *label == COMBO;
+            let value = if own { df::choice_text(&s.project) } else { crate::prefs::find_combo(label).map_or("", crate::prefs::choice) };
+            studio::choice(ui, g, cy, language.text(if own { "Files of the project" } else { label }), language.text(value), if own { COMBO } else { label },
+                if own { COMBO_HINT } else { ASK_HINT });
+        }
+        Row::Check(k, _) => {
+            let act = df::folder(s).is_some().then_some(SAct::Check(COPY_USED_SAMPLES.label));
+            studio::toggle(ui, g.x + studio::PAD, g.right() - studio::PAD, cy, language.text(k), crate::prefs::check(&COPY_USED_SAMPLES), act, COPY_HINT);
+        }
+        _ => return false,
+    }
+    true
+}
+
 /// A push button's face in `b` (the settings page's buttons).
 pub(super) fn button_face(ui: &mut Ui, b: Rect, hov: bool) {
     let t = ui.t;
+    if super::settings::studio::on(ui) { return super::pane::face(ui, b, if hov { t.button_hi } else { t.button }); }
     if super::lemon(ui) {
         lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x161819), lk::face(t.s(0x2a2d2f), kit::State::hover(hov)));
     } else {
