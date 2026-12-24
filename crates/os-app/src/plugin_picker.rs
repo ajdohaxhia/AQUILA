@@ -572,9 +572,10 @@ pub fn paint(ui:&mut Ui,s:&State){
 }
 /// A neutral plugin-category symbol, clearly distinct from a real editor preview.
 fn fallback(ui:&mut Ui,r:Rect,fx:bool){
-    let r=Rect::new(r.cx()-48.,r.cy()-26.,96.,52.);let ink=ui.t.text_dim;
+    // Narrower than its usual 96 px on the cards of long effect chains.
+    let w=if fx{r.w.min(96.)}else{96.};let r=Rect::new(r.cx()-w/2.,r.cy()-26.,w,52.);let ink=ui.t.text_dim;
     ui.c.stroke_rrect(r,5.,1.,ink);
-    if fx{for i in 0..3{let x=r.x+22.+i as f32*26.;ui.c.fill_rect(Rect::new(x,r.y+12.,2.,29.),ink);ui.c.fill_rrect(Rect::new(x-5.,r.y+16.+i as f32*5.,12.,6.),2.,ink);}}
+    if fx{for i in 0..3{let x=r.x+w*(22.+i as f32*26.)/96.;ui.c.fill_rect(Rect::new(x,r.y+12.,2.,29.),ink);ui.c.fill_rrect(Rect::new(x-5.,r.y+16.+i as f32*5.,12.,6.),2.,ink);}}
     else{for i in 0..7{ui.c.fill_rect(Rect::new(r.x+8.+i as f32*12.,r.y+10.,10.,32.),ink);}for i in [0,1,3,4,5]{ui.c.fill_rect(Rect::new(r.x+15.+i as f32*12.,r.y+10.,7.,20.),ui.t.s(0x182024));}}
 }
 

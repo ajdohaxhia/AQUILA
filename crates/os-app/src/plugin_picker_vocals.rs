@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Vocal chains for the picker's Chains tab: a strip for a voice, ready to sing into, for 29 kinds of song.
+//! Vocal chains for the picker's Chains tab: 29 strips for a voice, ready to sing into, in many styles.
 //!
 //! A chain is written the way a musician says it ("8:1, attack 7, echo on 1/8 triplets") and turned here into the knobs
 //! of the effects that come with the program, so every chain works on a fresh installation. Its name says how it
@@ -112,39 +112,39 @@ const fn lift(gain: f64) -> Step { Level { threshold: -36., ratio: 1.7, attack: 
 
 pub const RECIPES: [Recipe; 29] = [
     Recipe { name: "Trap – Triplet Hall", words: "travis scott", steps: &[
-        Tune(100.), Eq(&[LowCut(85.), High(4.5, 8000.)]), fet(R8, 7., 7., -10.7), level(-19., 7.3), DeEss(75.), double(9., 20.),
+        Tune(100.), Eq(&[LowCut(85.), High(4.5, 8000.)]), fet(R8, 7., 7., -9.3), level(-19., 7.8), DeEss(75.), double(9., 20.),
         echo(TRIPLET, 30., 25., PingPong), hall(3.2, 20., 28.)] },
     Recipe { name: "Melodic Rap – Smooth Plate", words: "drake", steps: &[
-        Tune(65.), Eq(&[LowCut(90.), Bell(-3., 380.), High(2.5, 12000.)]), opto(35., 34.), level(-15., 3.1), DeEss(75.),
+        Tune(65.), Eq(&[LowCut(90.), Bell(-3., 380.), High(2.5, 12000.)]), opto(35., 34.), level(-15., 2.8), DeEss(75.),
         echo(TRIPLET, 15., 10., Centre), plate(2.2, 15., 18.)] },
     Recipe { name: "Synthwave – Bright Chamber", words: "the weeknd", steps: &[
-        Tune(85.), Eq(&[Low(-6., 160.), High(5., 10000.)]), fet(R4, 4., 5., -12.1), opto(30., 37.), DeEss(75.), double(6., 10.),
+        Tune(85.), Eq(&[Low(-6., 160.), High(5., 10000.)]), fet(R4, 4., 5., -8.6), opto(30., 37.), DeEss(75.), double(6., 10.),
         echo(QUARTER, 25., 15., Centre), chamber(2.6, 35., 22.)] },
     Recipe { name: "Alt Pop – Close Whisper", words: "billie eilish", steps: &[
-        Tune(70.), Eq(&[LowCut(90.), Bell(-3., 300.)]), opto(22., 32.), lift(13.8), DeEss(85.), room(0.8, 10., 10.)] },
+        Tune(70.), Eq(&[LowCut(90.), Bell(-3., 300.)]), opto(32., 34.), lift(13.3), DeEss(85.), room(0.8, 10., 10.)] },
     Recipe { name: "Rap – Dry and Forward", words: "kendrick lamar", steps: &[
-        Gate(-48.), Tune(50.), Eq(&[LowCut(80.), Bell(2.5, 3200.)]), fet(R8, 7., 5., -9.6), level(-21., 4.9), DeEss(75.),
+        Gate(-48.), Tune(50.), Eq(&[LowCut(80.), Bell(2.5, 3200.)]), fet(R8, 7., 5., -8.6), level(-21., 5.9), DeEss(75.),
         Drive { push: 6., mix: 10. }, echo(Time::Ms(110.), 10., 8., Centre)] },
     Recipe { name: "Pop Rap – Dotted Echo Plate", words: "post malone", steps: &[
-        Tune(85.), Eq(&[Low(-6., 160.), High(4., 10000.)]), fet(R8, 7., 7., -12.), opto(40., 35.), Tape { hot: 3., dark: 20. },
+        Tune(85.), Eq(&[Low(-6., 160.), High(4., 10000.)]), fet(R8, 7., 7., -9.8), opto(40., 35.), Tape { hot: 3., dark: 20. },
         echo(DOTTED, 25., 15., PingPong), plate(3.2, 20., 25.)] },
     Recipe { name: "Pop – Silky Chamber", words: "ariana grande", steps: &[
-        Tune(90.), Eq(&[Bell(-2., 220.), Bell(3., 3500.)]), level(-19., 8.7), DeEss(85.), double(5., 15.),
+        Tune(90.), Eq(&[Bell(-2., 220.), Bell(3., 3500.)]), level(-19., 8.8), DeEss(85.), double(5., 15.),
         echo(QUARTER, 20., 12., Centre), chamber(3.2, 25., 24.)] },
     Recipe { name: "Hip-Hop – Gritty Long Hall", words: "kanye west", steps: &[
-        Tune(100.), Eq(&[LowCut(180.), High(3., 5000.)]), fet(R12, 4., 4., -10.2), DeEss(75.), Drive { push: 12., mix: 25. },
+        Tune(100.), Eq(&[LowCut(180.), High(3., 5000.)]), fet(R12, 4., 4., -6.4), DeEss(75.), Drive { push: 12., mix: 25. },
         echo(QUARTER, 35., 20., Centre), hall(4.5, 10., 30.)] },
     Recipe { name: "Rap – Hard and Fast", words: "eminem", steps: &[
-        Gate(-50.), Tune(40.), Eq(&[LowCut(90.), Bell(-3., 220.)]), fet(R8, 7., 7., -11.7), level(-25., 9.4), DeEss(70.),
+        Gate(-50.), Tune(40.), Eq(&[LowCut(90.), Bell(-3., 220.)]), fet(R8, 7., 7., -10.1), level(-25., 9.5), DeEss(70.),
         echo(TRIPLET, 8., 5., Centre)] },
     Recipe { name: "Trap – Airy Hall", words: "young thug", steps: &[
-        Tune(100.), Eq(&[LowCut(80.), High(4., 12000.)]), fet(R4, 6., 6., -9.9), DeEss(75.), Excite(18.), echo(TRIPLET, 20., 15., Centre),
+        Tune(100.), Eq(&[LowCut(80.), High(4., 12000.)]), fet(R4, 6., 6., -7.5), DeEss(75.), Excite(18.), echo(TRIPLET, 20., 15., Centre),
         hall(2.8, 15., 20.)] },
     Recipe { name: "Alt R&B – Warm Tape", words: "frank ocean", steps: &[
         Tune(65.), Eq(&[Low(3., 100.), High(4., 10000.)]), opto(30., 36.), Tape { hot: 2., dark: 20. }, double(4., 10.),
         chamber(2.5, 10., 15.)] },
     Recipe { name: "R&B – Breathy Plate", words: "sza", steps: &[
-        Tune(80.), Eq(&[LowCut(90.), High(3., 8000.)]), level(-17., 3.7), opto(25., 34.), DeEss(85.), double(5., 8.),
+        Tune(80.), Eq(&[LowCut(90.), High(3., 8000.)]), level(-17., 3.9), opto(31., 35.), DeEss(85.), double(5., 8.),
         plate(2.4, 10., 16.)] },
     Recipe { name: "Cinematic – Vintage Hall", words: "lana del rey", steps: &[
         Tune(60.), Eq(&[Low(-6., 160.), High(5., 12000.)]), opto(48., 40.), Tape { hot: 3., dark: 45. },
@@ -153,51 +153,52 @@ pub const RECIPES: [Recipe; 29] = [
         Tune(50.), Eq(&[Bell(-2., 280.), Bell(-2.5, 3000.), High(2., 10000.)]), opto(32., 36.), DeEss(75.),
         plate(2.6, 10., 20.)] },
     Recipe { name: "Funk – Bright Slap", words: "bruno mars", steps: &[
-        Tune(75.), Eq(&[LowCut(80.), Bell(3., 3000.)]), fet(R4, 4., 5., -9.8), DeEss(75.), Excite(10.),
+        Tune(75.), Eq(&[LowCut(80.), Bell(3., 3000.)]), fet(R4, 4., 5., -7.6), DeEss(75.), Excite(10.),
         echo(Time::Ms(120.), 10., 12., Centre), plate(2., 10., 15.)] },
     Recipe { name: "Acoustic – Natural Room", words: "ed sheeran", steps: &[
-        Tune(60.), Eq(&[LowCut(95.), Bell(-1.5, 400.)]), ride(4.4), opto(20., 34.), room(1.2, 10., 8.)] },
+        Tune(60.), Eq(&[LowCut(95.), Bell(-1.5, 400.)]), opto(30., 34.), ride(5.4), room(1.2, 10., 8.)] },
     Recipe { name: "Pop – Airy and Tight", words: "justin bieber", steps: &[
-        Tune(80.), Eq(&[LowCut(90.), High(4., 10000.)]), fet(R4, 3., 5., -11.4), level(-15., 3.3), DeEss(75.), double(6., 12.),
+        Tune(80.), Eq(&[LowCut(90.), High(4., 10000.)]), fet(R4, 3., 5., -8.3), level(-15., 3.3), DeEss(75.), double(6., 12.),
         echo(EIGHTH, 15., 10., Centre), plate(1.8, 10., 14.)] },
     Recipe { name: "Dance – Polished Plate", words: "dua lipa", steps: &[
-        Tune(85.), Eq(&[LowCut(80.), Bell(-3., 300.), High(2.5, 6000.)]), fet(R4, 7., 7., -12.2), opto(35., 36.), DeEss(75.),
+        Tune(85.), Eq(&[LowCut(80.), Bell(-3., 300.), High(2.5, 6000.)]), fet(R4, 7., 7., -9.3), opto(35., 36.), DeEss(75.),
         plate(2.2, 10., 20.)] },
     Recipe { name: "Drill – Deep Tape", words: "pop smoke", steps: &[
-        Gate(-48.), Tune(75.), Eq(&[LowCut(75.), High(3.5, 5000.)]), level(-23., 9.7), DeEss(75.), Tape { hot: 4., dark: 20. },
+        Gate(-48.), Tune(75.), Eq(&[LowCut(75.), High(3.5, 5000.)]), level(-23., 9.3), DeEss(75.), Tape { hot: 4., dark: 20. },
         double(8., 15.), echo(TRIPLET, 12., 8., Centre)] },
     Recipe { name: "Lo-Fi Rap – Worn Echo", words: "xxxtentacion", steps: &[
-        Tune(60.), Eq(&[LowCut(120.), HighCut(6500.)]), fet(All, 7., 5., -19.5), Drive { push: 14., mix: 45. },
+        Tune(60.), Eq(&[LowCut(120.), HighCut(6500.)]), fet(All, 7., 5., -15.8), Drive { push: 14., mix: 45. },
         echo(EIGHTH, 40., 25., Worn)] },
     Recipe { name: "Emo Rap – Wide Doubles", words: "lil peep", steps: &[
-        Tune(95.), Eq(&[LowCut(80.), High(4., 12000.)]), fet(R4, 7., 7., -5.5), DeEss(75.), double(12., 35.), hall(3.8, 10., 28.)] },
+        Tune(95.), Eq(&[LowCut(80.), High(4., 12000.)]), fet(R4, 7., 7., -3.3), DeEss(75.), double(12., 35.), hall(3.8, 10., 28.)] },
     Recipe { name: "Pop Rap – Bright Hall", words: "the kid laroi", steps: &[
-        Tune(100.), Eq(&[LowCut(85.), High(5., 8000.)]), level(-19., 4.7), opto(38., 37.), DeEss(80.),
+        Tune(100.), Eq(&[LowCut(85.), High(5., 8000.)]), level(-19., 4.9), opto(38., 37.), DeEss(80.),
         echo(QUARTER, 22., 15., Centre), hall(2.4, 10., 18.)] },
     Recipe { name: "Rage – Distorted Ping-Pong", words: "playboi carti", steps: &[
-        Tune(100.), Eq(&[Bell(-4., 250.), Bell(3., 4000.)]), fet(R8, 7., 7., -11.7), DeEss(75.), Drive { push: 13., mix: 30. },
+        Tune(100.), Eq(&[Bell(-4., 250.), Bell(3., 4000.)]), fet(R8, 7., 7., -5.1), DeEss(75.), Drive { push: 13., mix: 30. },
         double(10., 18.), echo(TRIPLET, 30., 15., PingPong)] },
     Recipe { name: "Alt Rap – Pitched Down", words: "tyler, the creator", steps: &[
-        Shift { pitch: -4, timbre: -2. }, Tune(50.), Eq(&[LowCut(80.)]), Drive { push: 8., mix: 60. }, opto(45., 37.),
+        Shift { pitch: -4, timbre: -2. }, Tune(50.), Eq(&[LowCut(80.)]), Drive { push: 8., mix: 60. }, opto(45., 38.),
         room(1.2, 10., 10.)] },
     Recipe { name: "Electronic – Robot", words: "daft punk", steps: &[
-        Tune(100.), Robot, Eq(&[Low(2., 100.), High(5., 8000.)]), fet(R12, 7., 5., -8.1), double(15., 30.),
+        Tune(100.), Robot, Eq(&[Low(2., 100.), High(5., 8000.)]), fet(R12, 7., 5., -4.9), double(15., 30.),
         echo(QUARTER, 40., 25., Centre)] },
     Recipe { name: "Pop – Powerful Hall", words: "rihanna", steps: &[
-        Tune(80.), Eq(&[LowCut(85.), High(4., 8000.)]), level(-15., 2.5), opto(30., 37.), DeEss(75.), double(7., 10.),
+        Tune(80.), Eq(&[LowCut(85.), High(4., 8000.)]), level(-15., 2.7), opto(30., 37.), DeEss(75.), double(7., 10.),
         echo(QUARTER, 20., 15., Centre), hall(2.6, 10., 18.)] },
     Recipe { name: "R&B – Crisp Plate", words: "chris brown", steps: &[
-        Tune(85.), Eq(&[LowCut(90.)]), fet(R4, 3., 5., -11.3), level(-17., 3.2), DeEss(75.), echo(QUARTER, 25., 12., Centre),
+        Tune(85.), Eq(&[LowCut(90.)]), fet(R4, 3., 5., -8.3), level(-17., 3.4), DeEss(75.), echo(QUARTER, 25., 12., Centre),
         plate(2., 10., 15.)] },
     Recipe { name: "Hip-Hop – Warm Room", words: "mac miller", steps: &[
-        Gate(-50.), Tune(60.), Eq(&[LowCut(80.), Bell(1.5, 3200.)]), opto(38., 36.), level(-15., 1.4), Tape { hot: 2., dark: 20. },
+        Gate(-50.), Tune(60.), Eq(&[LowCut(80.), Bell(1.5, 3200.)]), opto(38., 36.), level(-15., 1.2), Tape { hot: 2., dark: 20. },
         echo(TRIPLET, 15., 10., Centre), room(1.8, 10., 12.)] },
     Recipe { name: "R&B – Mellow Chamber", words: "khalid", steps: &[
-        Tune(70.), Eq(&[Bell(-2.5, 250.), Bell(3., 3500.)]), opto(35., 35.), level(-13., 2.9), DeEss(80.), chamber(2.2, 10., 18.)] },
+        Tune(70.), Eq(&[Bell(-2.5, 250.), Bell(3., 3500.)]), opto(35., 35.), level(-13., 2.8), DeEss(80.), chamber(2.2, 10., 18.)] },
 ];
 
-/// An effect with its knobs (in the plugin's own values, as parameter-list presets hold them) and how much of it is
-/// heard. Knobs not listed keep their defaults.
+/// An effect with its knobs and how much of it is heard. Knobs hold what parameter-list presets hold: the stored value
+/// counted from the knob's lowest one (0 is -24 semitones on a knob that goes from -24 to 24). Those not listed keep
+/// their defaults.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Set {
     pub effect: &'static str,
@@ -222,8 +223,7 @@ pub fn set(step: &Step) -> Set {
         Tune(amount) => whole("ML Vocal Tune", vec![("Amount", amount * 10.)]),
         Eq(bands) => whole("ML EQ", eq(bands)),
         Fet { ratio, attack, release, output } => whole("ML 11766", vec![
-            // The knob that drives it: about 5 dB held back at 4:1, 7 at the higher ratios.
-            ("Input", 480. - if ratio == R4 { 210. } else { 190. }), ("Output", 480. + output * 10.), ("Attack", attack * 100. - 100.), ("Release", release * 100. - 100.),
+            ("Input", 480. + fet_input(ratio) * 10.), ("Output", 480. + output * 10.), ("Attack", attack * 100. - 100.), ("Release", release * 100. - 100.),
             ("Ratio", match ratio { R4 => 0., R8 => 1., R12 => 2., All => 4. }),
         ]),
         Opto { reduction, gain } => whole("ML LA2AA", vec![("Peak Reduction", reduction * 10.), ("Gain", gain * 10.)]),
@@ -231,6 +231,8 @@ pub fn set(step: &Step) -> Set {
             ("Gain", limiter_level(gain)), ("Comp threshold", limiter_level(threshold)),
             ("Comp ratio", 1000. + 1000. * (1. + (ratio - 1.) / 0.38).ln() / 51f64.ln()), ("Comp knee", 1000. + 350.),
             ("Comp attack time", limiter_time(attack)), ("Comp release time", limiter_time(release / 2.)),
+            // What a slow compressor lets by stops 3 dB under full scale.
+            ("Limiter ceiling", 1000. * (1. + 2. * 10f64.powf(-3. / 20.)).ln() / 3f64.ln()),
         ]),
         DeEss(amount) => whole("ML De-Esser", vec![("Amount", amount * 10.)]),
         Tape { hot, dark } => whole("ML Tape", vec![
@@ -239,25 +241,27 @@ pub fn set(step: &Step) -> Set {
         ]),
         Drive { push, mix } => whole("ML Waveshaper", {
             // The saturated part is louder: take that much back.
-            let louder = 1. - mix / 100. + mix / 100. * 10f64.powf(push * 0.7 / 20.);
+            let louder = 1. - mix / 100. + mix / 100. * 10f64.powf((push + 4.3) * 0.75 / 20.);
             let mut knobs = vec![("Drive", push * 10.), ("Mix", mix * 10.), ("Output", 360. - 200. * louder.log10())];
             // A soft curve, so that only the peaks are pressed.
             knobs.extend(CURVE.iter().enumerate().map(|(i, &name)| (name, 1000. + 1000. * (1.6 * (i as f64 / 4. - 1.)).tanh() / 1.6f64.tanh())));
             knobs
         }),
-        // Only the band over 4 kHz is pushed into saturation.
+        // Only the band over 4 kHz is pushed into saturation: its knee starts at a fifth of a low ceiling.
         Excite(amount) => whole("ML Press", vec![
-            ("High band frequency", 65536. * (4000f64 / 30.).ln() / (16000f64 / 30.).ln()), ("High Pre gain", limiter_level(amount / 5.)),
-            ("High Soft saturation threshold", 1000. - amount * 20.), ("Oversampling", 1.),
+            ("High band frequency", 65536. * (4000f64 / 30.).ln() / (16000f64 / 30.).ln()), ("High Pre gain", limiter_level(6.)),
+            ("High Soft saturation threshold", 1800.), ("High Soft saturation ceiling", limiter_level(-12.)),
+            ("High Post gain", limiter_level(amount / 5. - 4.)), ("Oversampling", 1.),
         ]),
         Double { cents, mix } => {
-            // Three slow waves move the copy's delay; at their fastest they bend it by `cents`.
+            // Three slow arcs move the copy's delay. The middle one bends it by `cents` where it is steepest, 4 x speed x
+            // swing; the others by a quarter less and a third more.
             let hz = [0.45, 0.6, 0.8];
-            let swing = (2f64.powf(cents / 1200.) - 1.) / (std::f64::consts::TAU * 0.6) * 1000.;
+            let swing = (2f64.powf(cents / 1200.) - 1.) / (4. * hz[1]) * 1000.;
             // The slot turns the voice down as it brings the copies in: this is the share that leaves them `mix` beside it.
             let copies = mix * 0.016;
             Set { effect: "ML Chorus", mix: copies / (1. + copies), knobs: vec![
-                ("Delay", 14. / 29.95 * 1024.), ("Depth", (swing * 1000.).min(5000.)), ("Stereo", 1024.),
+                ("Delay", 14. / 29.95 * 1024.), ("Depth", (swing * 1000f64).min(5000.)), ("Stereo", 1024.),
                 ("LFO 1 speed", 5000. * (hz[0] / 5f64).sqrt()), ("LFO 2 speed", 5000. * (hz[1] / 5f64).sqrt()), ("LFO 3 speed", 5000. * (hz[2] / 5f64).sqrt()),
                 ("Wet only", 1024.), ("Delay interpolation", 1.),
             ] }
@@ -279,11 +283,11 @@ pub fn set(step: &Step) -> Set {
         }),
         Space { kind: Room::Small, seconds, gap, mix } => whole("ML Reverb", vec![
             ("Mode", 0.), ("Low cut", 180.), ("High cut", 85.), ("Predelay", gap * 0.384), ("Room size", 22.), ("Decay time", seconds * 10. - 1.),
-            ("High damping", 60.), ("Early reflection level", 110.), ("Dry level", 128.), ("Wet level", mix * 1.6),
+            ("High damping", 60.), ("Early reflection level", reverb_level(mix * 0.9)), ("Dry level", 128.), ("Wet level", reverb_level(mix * 1.2)),
         ]),
         Space { kind: Room::Plate, seconds, gap, mix } => whole("ML Reverb", vec![
             ("Mode", 0.), ("Low cut", 200.), ("High cut", 105.), ("Predelay", gap * 0.384), ("Room size", 45.), ("Decay time", seconds * 10. - 1.),
-            ("High damping", 80.), ("Early reflection level", 30.), ("Dry level", 128.), ("Wet level", mix * 1.4), ("Mod Depth", 200.),
+            ("High damping", 80.), ("Early reflection level", reverb_level(mix * 0.3)), ("Dry level", 128.), ("Wet level", reverb_level(mix * 1.1)), ("Mod Depth", 200.),
         ]),
         Space { kind, seconds, gap, mix } => {
             let chamber = kind == Room::Chamber;
@@ -302,18 +306,30 @@ pub fn set(step: &Step) -> Set {
     }
 }
 
+/// The knob that drives the FET compressor, in dB: a voice that peaks at -6 dB is held back by about 5 dB at 4:1, 7 at
+/// the higher ratios and 10 with every button in. The unit is at unity with both its knobs at -24 dB, so what it holds
+/// back is 48 + input + output.
+pub fn fet_input(ratio: Ratio) -> f64 {
+    match ratio { R4 => -34., R8 | R12 => -31., All => -21. }
+}
+
 const CURVE: [&str; 9] = ["Curve 1", "Curve 2", "Curve 3", "Curve 4", "Curve 5", "Curve 6", "Curve 7", "Curve 8", "Curve 9"];
 
 /// Decibels to a level knob of the limiter, where 1000 is 0 dB.
 fn limiter_level(db: f64) -> f64 { 1000. * (1. + 6. * 10f64.powf(db / 20.)).ln() / 7f64.ln() }
+/// A share of the voice's own level, in percent, to a level knob of the reverb (`os_engine::effects::reverb::slider`).
+fn reverb_level(percent: f64) -> f64 { 256. * (1. + percent / 100. * (11f64.sqrt() - 1.)).ln() / 11f64.ln() }
 /// Milliseconds to a time knob of the limiter.
 fn limiter_time(ms: f64) -> f64 { 10000. * (1. + ms / 2.).ln() / 501f64.ln() }
 
-const BANDS: [[&str; 4]; 7] = [
-    ["Band 1 type", "Band 1 freq", "Band 1 level", "Band 1 order"], ["Band 2 type", "Band 2 freq", "Band 2 level", "Band 2 order"],
-    ["Band 3 type", "Band 3 freq", "Band 3 level", "Band 3 order"], ["Band 4 type", "Band 4 freq", "Band 4 level", "Band 4 order"],
-    ["Band 5 type", "Band 5 freq", "Band 5 level", "Band 5 order"], ["Band 6 type", "Band 6 freq", "Band 6 level", "Band 6 order"],
-    ["Band 7 type", "Band 7 freq", "Band 7 level", "Band 7 order"],
+const BANDS: [[&str; 5]; 7] = [
+    ["Band 1 type", "Band 1 freq", "Band 1 level", "Band 1 width", "Band 1 order"],
+    ["Band 2 type", "Band 2 freq", "Band 2 level", "Band 2 width", "Band 2 order"],
+    ["Band 3 type", "Band 3 freq", "Band 3 level", "Band 3 width", "Band 3 order"],
+    ["Band 4 type", "Band 4 freq", "Band 4 level", "Band 4 width", "Band 4 order"],
+    ["Band 5 type", "Band 5 freq", "Band 5 level", "Band 5 width", "Band 5 order"],
+    ["Band 6 type", "Band 6 freq", "Band 6 level", "Band 6 width", "Band 6 order"],
+    ["Band 7 type", "Band 7 freq", "Band 7 level", "Band 7 width", "Band 7 order"],
 ];
 
 fn eq(bands: &[Band]) -> Vec<(&'static str, f64)> {
@@ -321,17 +337,19 @@ fn eq(bands: &[Band]) -> Vec<(&'static str, f64)> {
     for (i, band) in bands.iter().enumerate() {
         // The last band stays the high shelf it is, so that the display reads from left to right.
         let slot = if matches!(band, High(..) | HighCut(_)) { 6 } else { i };
-        let (kind, hz, db) = match *band {
-            HighCut(hz) => (1., hz, 0.),
-            LowCut(hz) => (3., hz, 0.),
-            Low(db, hz) => (5., hz, db),
-            Bell(db, hz) => (6., hz, db),
+        // The width is the one the EQ gives a new band of each kind: a band keeps that of the kind it was.
+        let (kind, hz, db, width) = match *band {
+            HighCut(hz) => (1., hz, 0., 36068.),
+            LowCut(hz) => (3., hz, 0., 36068.),
+            Low(db, hz) => (5., hz, db, 40124.),
+            Bell(db, hz) => (6., hz, db, 25412.),
             // A shelf reaches half its height at its own frequency: a little lower, it is all there where it is named.
-            High(db, hz) => (7., hz * 0.75, db),
+            High(db, hz) => (7., hz * 0.75, db, 40124.),
         };
-        let [type_, freq, level, order] = BANDS[slot];
-        knobs.extend([(type_, kind), (freq, (hz / 20.).ln() / 1000f64.ln()), (level, (db + 30.) / 60.)]);
-        if matches!(band, LowCut(_) | HighCut(_)) { knobs.push((order, 4.)); }
+        let [type_, freq, level, wide, order] = BANDS[slot];
+        knobs.extend([(type_, kind), (freq, (hz / 20.).ln() / 1000f64.ln()), (level, (db + 30.) / 60.), (wide, width / 65536.)]);
+        // 12 dB per octave, 3 dB down at the frequency it names.
+        if matches!(band, LowCut(_) | HighCut(_)) { knobs.push((order, 3.)); }
     }
     knobs
 }

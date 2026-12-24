@@ -121,14 +121,15 @@ impl View {
 
     pub fn matches(&self, query: &str, sort: u8) -> Vec<usize> {
         let query = query.to_lowercase();
-        let mut rows: Vec<_> = self.chains.iter().enumerate().filter_map(|(i, c)| {
-            let text = format!("{} {} {} {}", c.name, GROUPS[c.group], c.words,
-                c.stages.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join(" ")).to_lowercase();
-            (self.in_group(i, self.group) && query.split_whitespace().all(|q| text.contains(q))).then_some(i)
-        }).collect();
+        let shown = |c: &Chain| format!("{} {} {}", c.name, GROUPS[c.group],
+            c.stages.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join(" ")).to_lowercase();
+        let has = |text: &str| query.split_whitespace().all(|q| text.contains(q));
+        let mut rows: Vec<_> = self.chains.iter().enumerate()
+            .filter(|&(i, c)| self.in_group(i, self.group) && has(&format!("{} {}", shown(c), c.words))).map(|(i, _)| i).collect();
         rows.sort_by_cached_key(|&i| {
             let c = &self.chains[i];
-            (match sort { 1 => usize::from(!c.favorite), 2 => c.group, _ => 0 }, c.name.to_lowercase())
+            // What only the hidden words found comes last: "pop" is a style before it is part of a name.
+            (!has(&shown(c)), match sort { 1 => usize::from(!c.favorite), 2 => c.group, _ => 0 }, c.name.to_lowercase())
         });
         rows
     }
@@ -315,6 +316,8 @@ fn insert_many(app: &mut App, chains: &[Chain], destinations: &[(u16, Option<u8>
             let missing = Plugins::apply_plugin_params(&mut *plugin, &knobs);
             if !missing.is_empty() { return Err(format!("{} is missing these knobs: {}", stage.name, missing.join(", "))); }
         }
+        // Knob changes wait in a queue until the next block or tick: the project must not store the plugin without them.
+        plugin.idle();
         let state = plugin.save_state().ok_or_else(|| format!("{} could not save its state", stage.name))?;
         drop(plugin);
         let effect = if desc.format == os_host::Format::Native {
@@ -371,10 +374,13 @@ const TUNER_SCALES: [u16; 13] = [
 ];
 
 /// The song's key and scale as the tuner numbers them: every note when the song has none, or a scale the tuner lacks.
+/// A project also stores the untouched C major once a scale option of the piano roll is used, so C major reads as none.
 fn song_key(s: &State) -> (u8, usize) {
-    let harmony = &s.piano.harmony;
-    let scale = s.project.harmony.and_then(|_| TUNER_SCALES.iter().position(|&steps| steps == harmony.interval_mask()));
-    scale.map_or((0, 0), |scale| (harmony.root, scale))
+    let Some((root, scale, _)) = s.project.harmony else { return (0, 0) };
+    if (root, usize::from(scale)) == (0, os_model::chords::FIRST_SCALE) { return (0, 0); }
+    let notes = os_model::chords::classes(scale.into(), root);
+    let steps = (0..12).fold(0, |steps, step| steps | u16::from(notes[(usize::from(root) + step) % 12]) << step);
+    TUNER_SCALES.iter().position(|&known| known == steps).map_or((0, 0), |scale| (root, scale))
 }
 
 pub fn load_into(app: &mut App, chains: &[Chain], track: u16, slot: Option<u8>) {
@@ -736,11 +742,14 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             ui.c.text_clip(Font::light(16, 0).natural().bold(), card.x + 12., card.y + 10., width - 58., ui.t.text, &chain.name);
             button(ui, Rect::new(card.right() - 38., card.y + 5., 28., 26.),
                 if chain.favorite { "★" } else { "☆" }, Hit::ChainStar(index), chain.favorite);
-            let count = chain.stages.len().min(4);
+            // Over four effects, the pictures shrink to show the whole chain and their names share one line.
+            let long = chain.stages.len() > 4;
+            let count = chain.stages.len().min(((width - 24.) / 36.).max(4.) as usize);
             let tile = (width - 24.) / count as f32;
+            let gap = if long { 6. } else { 16. };
             for (i, stage) in chain.stages.iter().take(count).enumerate() {
                 let px = card.x + 12. + i as f32 * tile;
-                let preview = Rect::new(px, card.y + 34., tile - 16., 58.);
+                let preview = Rect::new(px, card.y + 34., tile - gap, 58.);
                 let entry = s.plugdb.lists.fx.iter().find(|e| match &stage.uid {
                     Some(uid) => &e.uid == uid, None => e.name == stage.name,
                 });
@@ -749,6 +758,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
                     crate::plugin_artwork::draw(ui, preview, image);
                 } else { fallback(ui, preview, true); }
                 ui.c.pop_clip();
+                if long { continue; }
                 if i + 1 < count {
                     ui.c.text_center(Font::new(15), Rect::new(preview.right(), preview.y, 16., preview.h), ui.t.text_dim, "›");
                 }
@@ -756,6 +766,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
                 ui.c.fill_rrect(pill, 9., Color::rgb(0x303135));
                 ui.c.text_clip(Font::light(10, 0).natural(), pill.x + 7., pill.y + 3., pill.w - 12.,
                     ui.t.text, stage.name.trim_start_matches("Lemon "));
+            }
+            if long {
+                let names: Vec<_> = chain.stages.iter().map(|s| s.name.trim_start_matches("Lemon ").trim_start_matches("ML ")).collect();
+                ui.c.text_clip(Font::light(11, 0).natural(), card.x + 12., card.y + 101., width - 24., ui.t.text_dim, &names.join(" › "));
             }
         }
     }
@@ -1034,6 +1048,12 @@ mod tests {
             assert!(valid(chain) && chain.group == 1, "{}", recipe.name);
         }
         assert!(chains.matches("trap", 0).len() >= 2 && chains.matches("r&b plate", 0).len() >= 2);
+        // "pop" is a style before it is part of a singer's name: the drill chain comes last, whatever the order.
+        for sort in 0..3 {
+            let pop: Vec<_> = chains.matches("pop", sort).into_iter().map(|i| chains.chains[i].name.as_str()).collect();
+            let (last, first) = pop.split_last().unwrap();
+            assert!(first.len() >= 5 && first.iter().all(|name| name.contains("Pop")) && *last == "Drill – Deep Tape", "{pop:?}");
+        }
     }
 
     #[test]
@@ -1078,14 +1098,20 @@ mod tests {
         crate::history::undo(&mut app.state);
         app.mixer_tick();
         let named = |name: &str| (os_model::chords::FIRST_SCALE..=88).find(|&k| os_model::chords::label(k) == name).unwrap();
+        // Only the project's own key counts: the piano roll's copy can lag behind it.
         for (scale, name) in [("Major", "Major"), ("Dorian", "Dorian"), ("Blues", "Blues"), ("Whole tone", "Chromatic")] {
             app.state.project.harmony = Some((9, named(scale) as u8, 0));
-            crate::harmony::restore(&mut app.state);
             insert(&mut app, std::slice::from_ref(chain), 2, Some(0)).unwrap();
             assert_eq!([shown(&app, 0, "Key"), shown(&app, 0, "Scale")], [if name == "Chromatic" { "C" } else { "A" }, name]);
             crate::history::undo(&mut app.state);
             app.mixer_tick();
         }
+        // A scale option of the piano roll stores the C major nobody picked: it must not pull the voice there.
+        app.state.project.harmony = None;
+        crate::harmony::run(&mut app, crate::harmony::HCmd::ScaleOnly);
+        assert!(app.state.project.harmony.is_some());
+        insert(&mut app, std::slice::from_ref(chain), 2, Some(0)).unwrap();
+        assert_eq!(shown(&app, 0, "Scale"), "Chromatic");
     }
 
     /// A chain is written in decibels, hertz and beats: this is what the effects' own displays make of it.
@@ -1095,16 +1121,54 @@ mod tests {
         let chains = View::load();
         insert(&mut app, std::slice::from_ref(chains.chains.iter().find(|c| c.words == "travis scott").unwrap()), 2, Some(0)).unwrap();
         for (slot, name, text) in [
-            (1, "Band 1 type", "High pass"), (1, "Band 1 freq", "85Hz"), (1, "Band 7 type", "High shelf"), (1, "Band 7 freq", "6000Hz"), (1, "Band 7 level", "4.5dB"),
+            (1, "Band 1 type", "High pass"), (1, "Band 1 freq", "85Hz"), (1, "Band 1 width", "55%"), (1, "Band 1 order", "2"), (1, "Band 7 type", "High shelf"), (1, "Band 7 freq", "6000Hz"), (1, "Band 7 level", "4.5dB"),
             (2, "Ratio", "8:1"), (2, "Attack", "20 µs"), (2, "Release", "50 ms"),
             (3, "Comp ratio", "4.0:1"), (3, "Comp threshold", "-19.0dB  0.11"), (3, "Comp attack time", "3.00ms"),
             (4, "Amount", "75.0%"), (5, "Wet only", "On"),
             (6, "Delay type", "Ping Pong"), (6, "Time", "1:16"), (6, "Feedback level", "30.0%"),
             (7, "Decay", "3.20 s"), (7, "Pre-delay", "20.0 ms"), (7, "Low cut", "200 Hz"),
         ] { assert_eq!(shown(&app, slot, name), text, "slot {slot}: {name}"); }
+        // The project holds what the effects play, not what they were before their knobs moved.
+        for slot in 0..8u8 {
+            let stored = app.state.project.mixer[2].slots[usize::from(slot)].as_ref().and_then(crate::project_plugins::wrapped_slot).unwrap();
+            assert_eq!(Some(stored.state), app.plugins.state(plugins::fx_key(2, slot)), "{}", stored.name);
+        }
         // Every slot plays whole but the doubled voices, which stand beside the voice.
         let mix = &app.state.project.mixer[2].slot_mix;
         assert!((mix[5] - 0.2424).abs() < 0.001 && [0, 1, 2, 3, 4, 6, 7].iter().all(|&slot| mix[slot] == 1.));
+    }
+
+    #[test]
+    fn the_steps_of_a_vocal_chain_do_what_they_say() {
+        use vocals::Step;
+        // The FET compressor is at unity with both knobs at -24 dB: 48 + input + output is what it gives back, for what
+        // it held and for the room after it. 15 dB and more is a voice crushed by accident.
+        for recipe in &vocals::RECIPES {
+            for step in recipe.steps {
+                if let Step::Fet { ratio, output, .. } = *step {
+                    let back = 48. + vocals::fet_input(ratio) + output;
+                    assert!((3. ..=13.).contains(&back), "{} gives back {back:.1} dB", recipe.name);
+                }
+            }
+        }
+        // The exciter makes harmonics: a 5 kHz tone comes out with some of its third, at 15 kHz.
+        let mut app = vocal_app();
+        let chains = View::load();
+        let chain = chains.chains.iter().find(|c| c.words == "young thug").unwrap();
+        insert(&mut app, std::slice::from_ref(chain), 2, Some(0)).unwrap();
+        let slot = chain.stages.iter().position(|s| s.name == "ML Press").unwrap() as u8;
+        let mut plugin = app.plugins.hosted[&plugins::fx_key(2, slot)].plugin.lock().unwrap();
+        assert!(plugin.activate(48000));
+        let wave = |hz: f64, i: usize| (std::f64::consts::TAU * hz * i as f64 / 48000.).sin_cos();
+        let mut left: Vec<f32> = (0..24000).map(|i| (0.125 * wave(5000., i).0) as f32).collect();
+        let mut right = left.clone();
+        for (left, right) in left.chunks_mut(512).zip(right.chunks_mut(512)) { plugin.process_fx(48000, left, right); }
+        let tone = |hz: f64| {
+            let (s, c) = left.iter().enumerate().skip(4800).fold((0., 0.), |(s, c), (i, v)| (s + f64::from(*v) * wave(hz, i).0, c + f64::from(*v) * wave(hz, i).1));
+            s.hypot(c)
+        };
+        let third = 20. * (tone(15000.) / tone(5000.)).log10();
+        assert!((-45. ..-15.).contains(&third), "third harmonic at {third:.1} dB");
     }
 
     #[test]
