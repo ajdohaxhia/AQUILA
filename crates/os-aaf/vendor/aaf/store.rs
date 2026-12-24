@@ -360,8 +360,8 @@ impl R<'_, '_> {
                         return Err(bad("short weak collection index"));
                     };
                     let size = size as usize;
-                    if count > 0 && size == 0 {
-                        return Err(bad("zero-size weak collection key"));
+                    if count > 0 && !matches!(size, 16 | 32) {
+                        return Err(bad("expected an AUID or MobID in weak collection"));
                     }
                     // every key must lie in the index, so its length (not the count) bounds the loop
                     if (count as usize).checked_mul(size).and_then(|n| n.checked_add(9)).is_none_or(|end| end > idx.len()) {
