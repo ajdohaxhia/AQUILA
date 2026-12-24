@@ -51,6 +51,7 @@ mod tests {
 
     /// The folders of third-party sources kept unchanged (paths from the repository root), which keep their own headers.
     const VENDORED: &[&str] = &[
+        "crates/os-aaf/vendor/",
         // The ASIO SDK's host files (GPL-3.0 option), built by asio-sys.
         "crates/os-app/asiosdk/",
         // AQUILA's (ML Studio's) third-party sources, each with its licence in THIRD-PARTY-NOTICES.txt.
@@ -70,7 +71,14 @@ mod tests {
     ];
 
     /// AQUILA's files under a licence of their own (the work they derive from keeps it), and that licence.
-    const OWN_LICENCE: [(&str, &str); 5] = [
+    const OWN_LICENCE: [(&str, &str); 12] = [
+        ("crates/os-aaf/src/embedded.rs", "MIT"),
+        ("crates/os-aaf/src/lib.rs", "MIT"),
+        ("crates/os-aaf/src/reader.rs", "MIT"),
+        ("crates/os-immersive/src/layout.rs", "MIT OR Apache-2.0"),
+        ("crates/os-immersive/src/pan.rs", "MIT OR Apache-2.0"),
+        ("crates/os-model/src/audio_health.rs", "MIT OR Apache-2.0"),
+        ("crates/os-model/src/room_tone.rs", "MIT OR Apache-2.0"),
         // Adapted from Airwindows DeBess (MIT).
         ("crates/os-dsp/src/debess.rs", "MIT"),
         // AudioVisualizer's offline renderer (AGPL-3.0-or-later).
