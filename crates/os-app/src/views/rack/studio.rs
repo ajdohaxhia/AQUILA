@@ -952,7 +952,10 @@ fn follow_switch(ui: &mut Ui, rect: Rect, index: usize, hint: &str, on: bool) {
         face(ui, rect, Action::RackPitchFollow(index), hint, on)
     };
     let ink = if quiet {
-        if on { ui.t.main() } else if hot { ui.t.text } else { ui.t.text_faint }
+        if on {
+            let bg = if index == usize::MAX { ui.t.window_title } else { ui.t.window_body };
+            super::super::track::lit_ink(ui.t.main(), bg)
+        } else if hot { ui.t.text } else { ui.t.text_faint }
     } else if on && ui.t.style.neon_3036 {
         ui.t.accent
     } else if on {
