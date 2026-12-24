@@ -198,7 +198,7 @@ impl Panel {
         }
         if matches!(self, Panel::Monitor | Panel::Tools) { return 0.0; }
         if self == Panel::Utilities {
-            return 72.0;
+            return if crate::workspace_visibility::shown(crate::command_search::VISIBILITY) { 105.0 } else { 72.0 };
         }
         if crate::settings_file::flag("declutter_toolbar", false) {
             match self { Panel::Tools => return 35.0, _ => {} }

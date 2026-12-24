@@ -326,7 +326,8 @@ fn context(win: Option<Win>) -> usize {
         _ => 0,
     }
 }
-fn available(app: &App) -> bool {
+/// Whether nothing open now takes the keys and clicks for itself.
+pub(crate) fn available(app: &App) -> bool {
     !app.input_bindings.replay
         && !app.modal_open()
         && !app.state.settings.open

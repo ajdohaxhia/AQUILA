@@ -1315,3 +1315,45 @@ Dopo §27 sono arrivati 4 commit su `upstream/main`, fino a `6fae274b` (merge PR
 ### Commit
 
 Merge su `michael-lane` con i genitori `9bff40c8` (AQUILA) e `6fae274b` (upstream/main), messaggio "Merge Lemon Studio main into AQUILA".
+
+## 32. Ricerca di tutte le funzioni (Ctrl+Shift+F) — 2026-12-24, branch `claude/command-search`, commit locale, non pubblicato
+
+Nata da §30: gran parte di ciò che l'owner chiedeva c'era già, ma nascosto nei sottomenu del clic destro. Ora **Ctrl+Shift+F** (Cmd+Shift+F sul Mac) o la lente nella barra aprono un campo sopra la finestra principale: si scrive il nome, Invio esegue sulla selezione. La scorciatoia si cambia in Impostazioni ▸ Scorciatoie ("Cerca funzioni"); la lente si nasconde in Impostazioni ▸ Visibilità ▸ Toolbar extras. La barra 2005 completa non ha la lente: lì c'è solo la scorciatoia.
+
+### Come è fatta
+
+- **`command_search.rs`** (nuovo) costruisce l'elenco a ogni apertura e di nuovo a ogni Invio, così non lancia mai una voce vecchia. Non c'è un secondo registro dei comandi: le voci sono i `PItem` dei menu veri (`Menu::catalog`, `playlist::default_clip_menu`, `track_menu`, menu del canale, dello slot e della finestra del plugin) e il comando è il loro `Cmd`. **Una voce nuova in un menu compare da sola nella ricerca.**
+- **La finestra è quella della palette dei plugin** (`plugin_palette.rs`, `views/plugin_palette.rs`): `PaletteUi.functions` pieno vuol dire ricerca, `Row::Function` è una sua riga. Campo, frecce, scorrimento e animazione sono gli stessi. F8 la trasforma nella palette dei plugin.
+- **Nomi.** Una voce prende il nome del sottomenu solo se da sola non si capisce ("Cattura audio retroattiva › Abilitato", non "Abilitato"). Le regole sono tabelle all'inizio del file: `SORTING` (sottomenu che ordinano e basta, fuori dal nome), `NESTED` (servono due livelli), `VALUES` (elenchi di valori: una funzione sola che apre l'elenco), `LISTS`. Il test `every_function_of_the_menus_has_a_name_of_its_own` controlla che nessuna voce manchi e che nessun nome sia doppio, in tutte e 6 le lingue.
+- **Ordine.** Ultime scelte, nome esatto, inizio del nome (alla pari con le funzioni della clip selezionata che hanno la parola nel nome), parole nel nome, lettere nel nome, posizione nel menu. A parità passa avanti ciò che si può fare ora, poi la finestra davanti, la clip selezionata e il resto. Cerca nella lingua dell'interfaccia e in inglese; maiuscole, accenti e ordine delle parole non contano. Le ultime 8 scelte stanno in `function_search_recent`.
+- **Grigio.** Una funzione che ora non può girare resta in elenco, grigia; Invio dice perché ("Seleziona una clip audio") e la ricerca resta aperta. `refusal` ha le condizioni che i menu non controllano (lì la voce sembra attiva e non fa nulla), `needs` il motivo di quelle che il menu ha già in grigio.
+- **Strumenti di Tesla.** Declip, declick, isola la voce, equalizza, sfoca, riverbero, allunga/trasponi, loop di batteria: la clip selezionata si apre in Tesla già su quello strumento (`clip_cleanup::TOOLS`, `Cmd::TeslaTool`, `cleanup_link::Session.tool`, `Logic::open_linked_tool`). Il risultato torna alla clip con il pulsante di ritorno che Tesla aveva già.
+- **Traduzioni.** `language_functions.rs` (nuovo): 680 voci di menu in francese, spagnolo, tedesco, portoghese e italiano. Servono alla ricerca e traducono anche i menu, che prima mescolavano le lingue. Nomi di plugin, scale e accordi restano in inglese.
+
+### Aggiungere o cambiare
+
+- Voce nuova in un menu: niente da fare, salvo la riga in `language_functions.rs` per trovarla anche nelle altre lingue.
+- Etichetta composta con `format!`: per i menu è testo dell'utente e non si traduce. Se è del programma, usare un `&'static str`.
+- Voce che senza una certa condizione non fa nulla: aggiungere il motivo in `refusal`.
+
+### Unione con gli altri rami
+
+- Con ML Studio 1.2: patch pronta, `command-search-on-merge.patch`, nella cartella delle note condivise delle sessioni; si applica pulita ai checkpoint dell'unione del 2026-12-24, 01:07 e 05:07 (`ckpt/work`). Non è compilata, perché quell'unione non compila ancora. La riga `functions` di `shortcuts::COMMANDS` deve restare l'ultima: la 1.2 conta i comandi di aggancio dalla posizione 19. Dopo l'unione girare `every_function_of_the_menus_has_a_name_of_its_own`, che elenca i nomi doppi portati dalle voci nuove.
+- Con il redesign di §29 (checkout principale, non committato) e con il ramo degli stem (§31): unione a tre vie dei file, nessun conflitto.
+- Con il ramo del declipper (`claude/angry-lumiere-c18909`): conflitti in `clip_cleanup.rs`, `playlist.rs`, `cleanup_link.rs` ed `editor.rs`, perché lì "Clean up" e "Deverb" sono diventati un solo "Repair..." e `cleanup_editor.rs` è ora `repair_editor.rs`. Si tiene `Session.tool` e si toglie `deverb`; `repair_linked` apre lo strumento chiesto dal link, altrimenti Repair; `linked_tool` e il suo test passano in `repair_editor.rs`; in `command_search.rs` la visibilità diventa `tesla::repair::VISIBILITY`.
+
+### Verifiche
+
+- `cargo test -p os-app --lib` (sorgenti finali, profilo normale, tre parti in parallelo con profili propri): **1844 passati, 0 falliti, 114 ignorati**.
+- La stessa suite con la ricerca unita alla nuova grafica di §29 (`ui/apple-style`, `os-app` non ottimizzato): **1846 passati, 0 falliti, 114 ignorati**; nella barra nuova la lente sta accanto a esporta e tastiera.
+- Attenzione a chi compila due copie dei sorgenti con lo stesso `CARGO_TARGET_DIR`: Cargo riusa le librerie dell'altra copia se i file hanno date più vecchie. Serve una cartella per copia.
+- `cargo test -p tesla --lib`: **103 passati, 0 falliti, 1 ignorato**. `cargo test -p watermark --lib`: 4 passati.
+- I nove test di `command_search`: solo tastiera con una clip audio selezionata ("stem", "chords"/"accordi", "tempo", in italiano e in inglese), voci grigie con il loro motivo, ordine, accenti e ordine delle parole, ultime scelte, strumenti di Tesla, chiusura, parole e nomi unici nelle 6 lingue.
+- `app::tests::the_function_search_repaints_as_a_whole_frame_would`: ogni frame ridisegnato in parte è uguale a quello intero (`assert_same`), con e senza animazioni, e alla chiusura non resta nulla sullo schermo.
+- Prova provvisoria, poi tolta: 365 funzioni attive eseguite una per una, nessun panico e nessuna che fallisca in silenzio.
+- Non provata a mano nell'app installata: le schermate vengono dal disegno dei test.
+
+### Cosa resta
+
+- I plugin per nome e le singole Impostazioni non sono nella ricerca: i primi sono nella palette (F8), le seconde hanno il loro campo.
+- Fuori dall'elenco anche i menu del clic destro che `Menu::catalog` non conosce: editor degli eventi, tastiera del computer, ingressi di registrazione del mixer, orologio.

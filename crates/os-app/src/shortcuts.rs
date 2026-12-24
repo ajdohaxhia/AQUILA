@@ -135,6 +135,7 @@ pub const COMMANDS:&[(&str,&str,&str)]=&[
     ("playlist","Playlist","F5"),("rack","Channel rack","F6"),("piano","Piano roll","F7"),("mixer","Mixer","F9"),
     ("metronome","Metronome","Ctrl+M"),("typing","Typing piano keyboard","Ctrl+T"),
     ("maximize_focused","Maximize / restore focused editor","Enter"),
+    ("functions",crate::command_search::LABEL,"Ctrl+Shift+F"),
 ];
 pub const COMMAND_PAGE:usize=8;
 pub fn chord(key:&winit::keyboard::Key,ctrl:bool,alt:bool,shift:bool)->Option<String>{
@@ -172,6 +173,8 @@ pub fn command_key(app:&mut App,key:&winit::keyboard::Key,ctrl:bool,alt:bool)->b
     };
     use crate::views::menus;
     match i {
+        // By name: its place in the list is not the same in every build.
+        _ if COMMANDS[i].0=="functions"=>app.toggle_function_search(),
         0=>app.act(if app.transport.playing(){Action::Stop}else{Action::Play}),
         1=>app.act(Action::Play),
         2=>app.act(Action::MenuItem(0,menus::FILE_SAVE)),

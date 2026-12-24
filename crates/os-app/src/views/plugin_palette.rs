@@ -3,18 +3,22 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! The plugin palette window: the title bar, the search field, the kind and arrangement pills, the list and the
-//! footer (the count, Scan, Manage and the browser's Plugin library).
+//! footer (the count, Scan, Manage and the browser's Plugin library). The function search (`crate::command_search`) is
+//! the same window with its search field and its list only.
 // spec: ui/plugin-menu.md §6 (Lemon: ui/lemon-design.md §3, §9)
 
 use os_theme::design::lemon as brand;
 use os_ui::kit::lemon as lk;
-use os_ui::{kit, Font, Rect};
+use os_ui::{kit, Color, Font, Rect};
 
 use super::{FrameInfo, Look};
 use crate::app::{Action, Scroll, State, Ui, Win};
+use crate::command_search;
 use crate::icons::{self, Icon};
 use crate::motion::{Motion, Slot};
+use crate::playlist::Mark;
 use crate::plugin_palette::{self as pal, PalAct, Row, KINDS, VIEWS};
+use crate::prefs::language::Language;
 
 /// Shortest the window gets in a short workspace.
 pub const MIN_H: f32 = 240.0;
@@ -29,6 +33,11 @@ const FOOT_H: f32 = 40.0;
 const PAD: f32 = 10.0;
 /// The list's scroll bar.
 const BAR_W: f32 = 8.0;
+/// The function search's field, from the window's top: it has no title bar.
+const FN_SEARCH_H: f32 = 32.0;
+const FN_LIST_Y: f32 = PAD + FN_SEARCH_H + 8.0;
+/// Where a function's name starts in its row, after its icon.
+const NAME_X: f32 = 32.0;
 
 pub fn rect(s: &State) -> Rect {
     pal::rect(s)
@@ -41,10 +50,9 @@ pub fn bounds(s: &State) -> Rect {
 /// The list's well.
 fn well(s: &State) -> Rect {
     let w = rect(s);
-    Rect::new(w.x + PAD, w.y + LIST_Y, W_IN, w.h - LIST_Y - FOOT_H)
+    let (top, foot) = if s.palette.functions.is_some() { (FN_LIST_Y, PAD) } else { (LIST_Y, FOOT_H) };
+    Rect::new(w.x + PAD, w.y + top, w.w - 2.0 * PAD, w.h - top - foot)
 }
-
-const W_IN: f32 = pal::W - 2.0 * PAD;
 
 /// Where the rows show (inside the well).
 fn rows_rect(s: &State) -> Rect {
@@ -57,24 +65,42 @@ pub fn list_h(s: &State) -> f32 {
     rows_rect(s).h
 }
 
+/// Under the name in row `i` of `rows`: where what a pick by keyboard opens belongs.
+pub fn under_row(s: &State, rows: &[Row], i: usize) -> (f32, f32) {
+    let area = rows_rect(s);
+    let (tops, _) = pal::tops(rows);
+    let y = tops.get(i).map_or(area.y, |top| area.y + top - s.palette.scroll + rows[i].height());
+    (area.x + NAME_X, y.clamp(area.y, area.bottom()))
+}
+
 pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let t = ui.t;
     let win = rect(s);
     let p = &s.palette;
     let lemon = super::lemon(ui);
     let keys = pal::has_keys(s);
+    let functions = p.functions.is_some();
     // It appears as a menu does (spec: ui/animations.md §4.3), growing from where it opened: its top left.
-    let draw = s.motion.borrow_mut().menu_begin(ui.c, Slot::Palette, 0, win, (win.x, win.y), 1.0);
+    let from = (if functions { win.cx() } else { win.x }, win.y);
+    let draw = s.motion.borrow_mut().menu_begin(ui.c, Slot::Palette, u64::from(functions), win, from, 1.0);
     // The frame: a rounded tool window, a flat title bar with a hairline under it (Lemon, spec: ui/lemon-design.md §3).
     if lemon {
         lk::outlined(ui.c, win, lk::r_panel(t), t.window_border, t.window_body);
-        ui.c.fill_rect(Rect::new(win.x + 1.0, win.y + TITLE_H - 1.0, win.w - 2.0, 1.0), lk::hairline(t.window_body));
     } else {
         ui.c.fill_rect(win, t.window_border);
         ui.c.fill_rect(win.inset(1.0), t.window_body);
         ui.c.fill_rect(Rect::new(win.x + 1.0, win.y + 1.0, win.w - 2.0, 1.0), t.window_title_hi);
     }
     ui.hit(win, Action::Swallow, "");
+    if functions {
+        search(ui, s, keys);
+        list(ui, s);
+        Motion::menu_end(ui.c, draw);
+        return;
+    }
+    if lemon {
+        ui.c.fill_rect(Rect::new(win.x + 1.0, win.y + TITLE_H - 1.0, win.w - 2.0, 1.0), lk::hairline(t.window_body));
+    }
     ui.hit(Rect::new(win.x + 1.0, win.y + 1.0, win.w - 34.0, TITLE_H - 2.0), Action::WinDrag(Win::PluginPalette), "Drag to move");
     icons::draw(ui.c, Icon::Plug, Rect::new(win.x + 11.0, win.y + 9.0, 15.0, 15.0), if lemon { t.accent } else { t.glyph });
     super::strum::label(ui, Font::new(17), win.x + 33.0, win.y + TITLE_H / 2.0, -1, t.text, pal::title(p));
@@ -98,8 +124,11 @@ fn search(ui: &mut Ui, s: &State, keys: bool) {
     let t = ui.t;
     let win = rect(s);
     let p = &s.palette;
-    let field = Rect::new(win.x + PAD, win.y + SEARCH_Y, W_IN, SEARCH_H);
-    ui.hit(field, Action::Palette(PalAct::Search), "Search by name, vendor, category or format (Esc clears)");
+    let functions = p.functions.is_some();
+    let (y, h) = if functions { (PAD, FN_SEARCH_H) } else { (SEARCH_Y, SEARCH_H) };
+    let field = Rect::new(win.x + PAD, win.y + y, win.w - 2.0 * PAD, h);
+    let hint = if functions { "" } else { "Search by name, vendor, category or format (Esc clears)" };
+    ui.hit(field, Action::Palette(PalAct::Search), hint);
     kit::sunken(ui.c, t, field, t.window_body.shade(-0.3));
     if keys {
         ui.c.stroke_rrect(field, if super::lemon(ui) { lk::r_btn(t).min(field.h / 2.0) } else { 0.0 }, 1.0, t.accent);
@@ -111,7 +140,8 @@ fn search(ui: &mut Ui, s: &State, keys: bool) {
     let tx = field.x + 31.0;
     let room = field.right() - 30.0 - tx;
     if p.query.is_empty() {
-        ui.c.text_clip(f, tx, ty, room, t.text_faint, "Search plugins");
+        let empty = if functions { Language::current().text(command_search::LABEL) } else { "Search plugins" };
+        ui.c.text_clip(f, tx, ty, room, t.text_faint, empty);
         if keys {
             ui.c.fill_rect(Rect::new(tx, ty + 2.0, 1.0, lh - 4.0), t.glyph);
         }
@@ -263,23 +293,38 @@ fn paint_row(ui: &mut Ui, s: &State, row: &Row, r: Rect, hit: Option<(usize, Rec
             }
         }
         Row::Note(text) => super::strum::label(ui, Font::new(14), r.x + 12.0, r.cy(), -1, t.text_faint, text),
+        &Row::Function(at) => {
+            let Some(f) = s.palette.functions.as_ref().and_then(|l| l.get(at)) else { return };
+            let ink = pick_row(ui, s, r, hit, f.path.clone());
+            let ink = if f.why.is_some() { t.text_faint } else { ink };
+            // Under its own heading a function needs neither the icon nor the name of what it acts on.
+            let alone = f.recent.is_some() || !s.palette.query.trim().is_empty();
+            if alone {
+                let dim = if f.why.is_some() { t.text_faint } else { t.text_dim };
+                icons::draw(ui.c, f.area.icon(), Rect::new(r.x + 11.0, r.cy() - 7.0, 14.0, 14.0), dim);
+            }
+            // At its right the keys that run it, or why the pick just made could not.
+            let refused = s.palette.refused.filter(|_| hit.is_some_and(|(i, _)| i == s.palette.sel));
+            let (side, side_ink) = refused.map_or((f.key, t.text_dim), |why| (Language::current().text(why), t.accent));
+            let side_w = ui.c.text_width(small, side).min(r.w * 0.6);
+            let side_x = r.right() - 10.0 - side_w;
+            ui.c.text_clip(small, side_x, (r.cy() - slh / 2.0).round(), side_w, side_ink, side);
+            let x = r.x + NAME_X;
+            let on = matches!(f.mark, Mark::Check(true) | Mark::Radio(true));
+            let room = (side_x - 10.0 - if on { 18.0 } else { 0.0 } - x).max(0.0);
+            let name = if alone { &f.full } else { &f.label };
+            ui.c.text_clip(name_f, x, (r.cy() - lh / 2.0).round(), room, ink, name);
+            if on {
+                let end = x + ui.c.text_width(name_f, name).min(room);
+                icons::draw(ui.c, Icon::Tick, Rect::new((end + 7.0).round(), r.cy() - 5.5, 11.0, 11.0), ink);
+            }
+        }
         &Row::Plugin { effect, at } => {
             let Some(e) = pal::entry(s, effect, at) else { return };
-            let hint = format!("Add {} (Shift+click: keep the palette open)", e.label);
-            let hov = hit.is_some_and(|(i, place)| ui.hit(place, Action::Palette(PalAct::Row(i)), hint));
-            let sel = hit.is_some_and(|(i, _)| i == s.palette.sel);
-            let bar = Rect::new(r.x + 3.0, r.y + 1.0, r.w - 6.0, r.h - 2.0);
-            if sel {
-                let bg = if lemon { t.brand_sel(brand::COLORED_DARK) } else { t.menu_drop_hi };
-                ui.c.fill_rrect(bar, 4.0, if hov { bg.mix(t.button_hi, 0.25) } else { bg });
-                ui.c.fill_rrect(Rect::new(bar.x, bar.y + 4.0, 3.0, bar.h - 8.0), 1.5, t.accent);
-            } else if hov {
-                kit::row_highlight(ui.c, t, Rect::new(r.x, r.y + 1.0, r.w, r.h - 2.0));
-            }
+            let ink = pick_row(ui, s, r, hit, format!("Add {} (Shift+click: keep the palette open)", e.label));
             if e.favorite {
                 icons::draw(ui.c, Icon::Star, Rect::new(r.x + 11.0, r.cy() - 5.5, 11.0, 11.0), t.accent);
             }
-            let ink = if sel && lemon { t.brand_sel(brand::HIGHLIGHT) } else if sel || hov { t.glyph } else { t.text };
             let detail = pal::detail(s, e, effect);
             let dw = ui.c.text_width(small, &detail).min(r.w * 0.4);
             let dx = r.right() - 10.0 - dw;
@@ -288,6 +333,23 @@ fn paint_row(ui: &mut Ui, s: &State, row: &Row, r: Rect, hit: Option<(usize, Rec
             ui.c.text_clip(name_f, nx, (r.cy() - lh / 2.0).round(), dx - 10.0 - nx, ink, &e.label);
         }
     }
+}
+
+/// A row to pick: its highlight, and where it takes clicks. Gives the ink of its name.
+fn pick_row(ui: &mut Ui, s: &State, r: Rect, hit: Option<(usize, Rect)>, hint: String) -> Color {
+    let t = ui.t;
+    let lemon = super::lemon(ui);
+    let hov = hit.is_some_and(|(i, place)| ui.hit(place, Action::Palette(PalAct::Row(i)), hint));
+    let sel = hit.is_some_and(|(i, _)| i == s.palette.sel);
+    let bar = Rect::new(r.x + 3.0, r.y + 1.0, r.w - 6.0, r.h - 2.0);
+    if sel {
+        let bg = if lemon { t.brand_sel(brand::COLORED_DARK) } else { t.menu_drop_hi };
+        ui.c.fill_rrect(bar, 4.0, if hov { bg.mix(t.button_hi, 0.25) } else { bg });
+        ui.c.fill_rrect(Rect::new(bar.x, bar.y + 4.0, 3.0, bar.h - 8.0), 1.5, t.accent);
+    } else if hov {
+        kit::row_highlight(ui.c, t, Rect::new(r.x, r.y + 1.0, r.w, r.h - 2.0));
+    }
+    if sel && lemon { t.brand_sel(brand::HIGHLIGHT) } else if sel || hov { t.glyph } else { t.text }
 }
 
 /// The footer (§6.2): the count, then Scan, Manage and the browser's Plugin library at the right.

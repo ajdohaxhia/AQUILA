@@ -467,7 +467,7 @@ impl Logic {
     pub fn new(params: Arc<TeslaParams>) -> Self {
         let shared = params.shared.clone();
         let loaded = shared.loaded.load(Ordering::Acquire);
-        Logic {
+        let mut l = Logic {
             shared,
             view: ViewState {cleanup: params.shared.cleanup_link.lock().unwrap().as_ref().map(|_|crate::cleanup::Panel{linked:true,..Default::default()}),..Default::default()},
             hits: Vec::new(),
@@ -487,7 +487,11 @@ impl Logic {
             cleanup_profile:None,cleanup_job:None,cleanup_ready:None,
             told: None,
             seek: None,
+        };
+        if l.linked_tool().is_some() {
+            l.cleanup_open();
         }
+        l
     }
 
     pub fn size(&self) -> (u32, u32) {

@@ -12,6 +12,7 @@ use std::{
     path::PathBuf,
     sync::{atomic::Ordering, mpsc, Arc},
 };
+use tesla::{cleanup_link::Tool, editor::ToolCmd};
 struct Target {
     index: usize,
     clips: Vec<Clip>,
@@ -57,6 +58,27 @@ pub fn request(app: &mut App, index: usize) {
 }
 
 pub fn request_mode(app: &mut App, index: usize, deverb: bool) {
+    open(app, index, deverb, None);
+}
+
+/// The windows of Tesla's Tools menu a clip can open at: only the function search lists them (`command_search`).
+pub const TOOLS: [(&str, Tool); 8] = [
+    ("Declip in Tesla...", Tool::Declip),
+    ("Declick in Tesla...", Tool::Declick),
+    ("Isolate vocals in Tesla...", Tool::Menu(ToolCmd::VocalIsolate)),
+    ("Equalize in Tesla...", Tool::Menu(ToolCmd::Equalize)),
+    ("Blur in Tesla...", Tool::Menu(ToolCmd::Blur)),
+    ("Convolution reverb in Tesla...", Tool::Menu(ToolCmd::Reverb)),
+    ("Time stretch / pitch shift in Tesla...", Tool::Menu(ToolCmd::Stretch)),
+    ("Drum loop stretch in Tesla...", Tool::Menu(ToolCmd::DrumStretch)),
+];
+
+/// Opens clip `index` in Tesla with `tool`'s window over it.
+pub fn request_tool(app: &mut App, index: usize, tool: Tool) {
+    open(app, index, false, Some(tool));
+}
+
+fn open(app: &mut App, index: usize, deverb: bool, tool: Option<Tool>) {
     let result = (|| -> Result<Session, String> {
         let visibility = if deverb { tesla::cleanup::DEVERB_VISIBILITY } else { tesla::cleanup::VISIBILITY };
         if !crate::workspace_visibility::shown(visibility) {
@@ -107,6 +129,7 @@ pub fn request_mode(app: &mut App, index: usize, deverb: bool) {
         };
         let (id, link) = tesla::cleanup_link::create();
         link.deverb.store(deverb, Ordering::Release);
+        *link.tool.lock().unwrap() = tool;
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
             let result = std::panic::catch_unwind(|| tesla::editor::load_file(&path))
@@ -125,7 +148,7 @@ pub fn request_mode(app: &mut App, index: usize, deverb: bool) {
     match result {
         Ok(session) => {
             app.clip_cleanups.push(session);
-            app.state.message = Some(if deverb { "Opening clip in Tesla Deverb…" } else { "Opening clip in Tesla Cleanup…" }.into());
+            app.state.message = Some(if tool.is_some() { "Opening clip in Tesla…" } else if deverb { "Opening clip in Tesla Deverb…" } else { "Opening clip in Tesla Cleanup…" }.into());
         }
         Err(e) => app.state.message = Some(e),
     }
@@ -407,6 +430,10 @@ mod tests {
             .flat_map(|x| &x.children)
             .any(|x| x.cmd == pl::Cmd::CleanupAudio(i)));
         request(&mut a, i);
+        // The function search sends a clip for one tool; the menu's entries for none.
+        request_tool(&mut a, i, Tool::Declip);
+        assert_eq!(*a.clip_cleanups.pop().unwrap().link.tool.lock().unwrap(), Some(Tool::Declip));
+        assert_eq!(*a.clip_cleanups[0].link.tool.lock().unwrap(), None);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
         while a.clip_cleanups.iter().any(|s| s.loading.is_some())
             && std::time::Instant::now() < deadline

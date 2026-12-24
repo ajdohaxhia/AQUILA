@@ -227,6 +227,7 @@ fn row_key(row: &Row) -> u64 {
     match row {
         Row::Head { label, major } => key(("head", label, major)),
         Row::Plugin { effect, at } => key(("plugin", effect, at)),
+        Row::Function(at) => key(("function", at)),
         Row::Note(text) => key(("note", text)),
     }
 }

@@ -106,6 +106,13 @@ Get the installer or archive for your operating system and processor from the AQ
 3. Use Help > About to identify your build. Help > Change Log lists the installed release history. When a signed update is available, the update control downloads it and offers a restart.
 Related: Make your first song | Set up an audio device | Report a problem and check for updates
 
+### Find and run a function by its name
+Keywords: search functions command palette find run menu entry keyboard shortcut ctrl shift f stems chords tempo denoise
+Press Ctrl+Shift+F, or click the magnifier in the toolbar, and type what you want to do. Words are found in English and in the interface language, in any order. The arrow keys choose a function and Enter runs it.
+Clip functions act on the selected clip, so select it in the Playlist first. With an audio clip selected, try stem, chords, tempo or clean up. The entries that end in Tesla open the clip there, at that tool.
+A grey function cannot run now. Press Enter on it to read what it needs. The functions you ran last are at the top the next time.
+Related: Find a control that is missing or greyed out | How menus work | Search, favorite and manage the plugin picker
+
 ### Find a control that is missing or greyed out
 Keywords: missing hidden disabled grayed greyed unavailable menu option setting button does not show find control
 Open Settings > Visibility and search for the label. Enable its visibility if it is hidden, then return to the original menu or Settings page. Some controls appear in an **Advanced** tab or a collapsed settings group. If a menu entry is missing, also check Settings > Menus for that menu's layout.
@@ -2737,6 +2744,11 @@ Turning on visibility exposes the control where that feature is supported; it do
 ### Visibility: Report a Bug button (Toolbar extras)
 Keywords: visibility: report a bug button (toolbar extras) reference controls options settings
 To show or hide **Report a Bug button**, open **Settings > Visibility > Toolbar extras > Report a Bug button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
+Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
+
+### Visibility: Function search button (Toolbar extras)
+Keywords: visibility: function search button (toolbar extras) reference controls options settings
+To show or hide **Function search button**, open **Settings > Visibility > Toolbar extras > Function search button**. The default visibility is **on**. This choice is saved per profile. Settings > General > Workspace > Workspace Visibility > Choose what to show opens the same controls.
 Turning on visibility exposes the control where that feature is supported; it does not enable a separate preference, load a plugin, or satisfy selection/input requirements. Return to the relevant editor or Settings page to use it. A toolbar layout or customized menu may also hide its entry; check View > Toolbars or Settings > Menus when applicable.
 
 ### Visibility: Empty-space file actions (Browser)

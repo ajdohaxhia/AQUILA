@@ -234,6 +234,7 @@ pub use os_session::plugin_db;
 mod plugin_manager;
 mod plugin_menu;
 mod plugin_palette;
+mod command_search;
 mod plugin_popup;
 mod plugin_rebuild;
 pub use os_session::plugin_scan;

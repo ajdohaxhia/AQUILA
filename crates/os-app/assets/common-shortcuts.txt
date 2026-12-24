@@ -12,6 +12,7 @@ Ctrl+Shift+Z or Ctrl+Y: redo.
 
 F5: playlist. F6: channel rack. F7: piano roll. F9: mixer.
 F8: plugin picker. Alt+F8: browser (customizable).
+Ctrl+Shift+F: find and run any function.
 F4: next empty pattern. F2: rename in the active context.
 Tab: cycle open windows. Escape: close. F12: close windows.
 

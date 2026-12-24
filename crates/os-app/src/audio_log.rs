@@ -72,9 +72,13 @@ pub fn minutes() -> u32 {
 pub fn items(_: &State) -> Vec<PItem> {
     let now = minutes();
     let mut items = vec![PItem::head("Keep the last")];
-    items.extend(MINUTES.iter().map(|&m| {
-        PItem::new(format!("{m} minute{}", if m == 1 { "" } else { "s" }), Cmd::Rec(RecCmd::AudioLog(m))).mark(Mark::Radio(m == now))
-    }));
+    let label = |m| match m {
+        1 => "1 minute",
+        2 => "2 minutes",
+        5 => "5 minutes",
+        _ => "10 minutes",
+    };
+    items.extend(MINUTES.iter().map(|&m| PItem::new(label(m), Cmd::Rec(RecCmd::AudioLog(m))).mark(Mark::Radio(m == now))));
     items
 }
 

@@ -85,6 +85,7 @@ pub(crate) const GROUPS: &[(&str, &[(&str, &str)])] = &[
         #[cfg(all(windows, target_arch = "x86_64"))]
         ("32-bit VST2 bridge setup", crate::legacy_vst::VISIBILITY),
         ("Update button", "visible_update"),
+        ("Function search button", crate::command_search::VISIBILITY),
         ("Donate button", "visible_donate"),
         ("Report a Bug button", "visible_feedback"),
     ]),

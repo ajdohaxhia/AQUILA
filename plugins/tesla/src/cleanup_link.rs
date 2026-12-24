@@ -12,10 +12,20 @@ use std::{
     },
 };
 pub const FIELD: &str = "tesla_cleanup_return";
+/// What a clip can be sent here for instead of the clean-up panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tool {
+    /// Clean up (denoise), with its declipper or its declicker on.
+    Declip,
+    Declick,
+    /// A window of the Tools menu as it is.
+    Menu(crate::editor::ToolCmd),
+}
 #[derive(Default)]
 pub struct Session {
     pub active: AtomicBool,
     pub deverb: AtomicBool,
+    pub tool: Mutex<Option<Tool>>,
     pub applied: AtomicBool,
     pub pending: AtomicBool,
     pub source: Mutex<Option<(Sample, String)>>,

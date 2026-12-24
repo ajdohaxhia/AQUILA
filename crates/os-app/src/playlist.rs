@@ -268,6 +268,8 @@ pub enum Cmd {
     BrowseMissingSample(u16),
     UseMissingSample(u16,String,std::path::PathBuf),
     MainMenu(usize, usize),
+    /// What a button outside the menus does (`crate::command_search`).
+    Press(Box<crate::app::Action>),
     StripSilence(usize),
     Warp(usize),
     WarpSensitivity(u8),
@@ -407,6 +409,7 @@ pub enum Cmd {
     ClipUnique(usize),
     CleanupAudio(usize),
     DeverbAudio(usize),
+    TeslaTool(usize, tesla::cleanup_link::Tool),
     ClipSession(usize),
     /// An audio clip as heard (trims, fades, gain, the channel's settings) rendered to a new sample, which it then plays.
     ClipUniqueSample(usize),
@@ -4008,6 +4011,13 @@ pub(crate) fn clip_route_row(s: &State, clip: usize) -> Option<usize> {
 
 pub fn clip_menu(s: &State, i: usize, x: f32, y: f32) -> Popup {
     use crate::menu_layout::Menu;
+    let (menu, items): (Menu, _) = default_clip_menu(s, i);
+    menu.popup(Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() })
+}
+
+/// The menu of clip `i` before the profile's own arrangement of it.
+pub(crate) fn default_clip_menu(s: &State, i: usize) -> (crate::menu_layout::Menu, Vec<PItem>) {
+    use crate::menu_layout::Menu;
     let c = clips(s)[i].clone();
     let kind = source_kind(s, c.source);
     let menu = match kind {
@@ -4029,7 +4039,7 @@ pub fn clip_menu(s: &State, i: usize, x: f32, y: f32) -> Popup {
         items.push(crate::auto_targets::automate_item(i));
     }
     if crate::attached_mixer::active(s)&&kind==PickKind::Pattern{items.push(PItem::new("Use this track's instrument",Cmd::TrackLink(crate::playlist_links::Command::Retarget(i))).dim(crate::playlist_links::mode(s,c.track)!=os_model::PlaylistTrackMode::Instrument));}
-    menu.popup(Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() })
+    (menu, items)
 }
 
 pub(crate) fn clip_menu_items(
@@ -4044,8 +4054,8 @@ pub(crate) fn clip_menu_items(
             PItem::sep(),
             PItem::new("Half length (double time)", Cmd::FitLoop(i, Fit::Half)),
             PItem::new("Double length (half time)", Cmd::FitLoop(i, Fit::Double)),
-            PItem::sub("Fit to bars", [1, 2, 4, 8, 16].into_iter()
-                .map(|n| PItem::new(format!("Fit to {n} bar(s)"), Cmd::FitLoop(i, Fit::Bars(n)))).collect()),
+            PItem::sub("Fit to bars", [(1, "Fit to 1 bar(s)"), (2, "Fit to 2 bar(s)"), (4, "Fit to 4 bar(s)"), (8, "Fit to 8 bar(s)"), (16, "Fit to 16 bar(s)")].into_iter()
+                .map(|(n, label)| PItem::new(label, Cmd::FitLoop(i, Fit::Bars(n)))).collect()),
             PItem::new("Reset to original duration", Cmd::FitLoop(i, Fit::Reset)),
             PItem::sep(),
             PItem::new("Stretch clip edges", Cmd::FitLoop(i, Fit::Edges)).mark(Mark::Radio(stretch)),
@@ -6383,6 +6393,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             return None;
         }
         Cmd::MainMenu(m,i) => {app.state.menu_open=None;app.state.menu_sub=None;app.act(crate::views::menus::pick(m,i));return None;}
+        Cmd::Press(action) => { app.act(*action); return None; }
         Cmd::Toolbar(sw) => {
             app.toolbar_switch(sw);
             return None;
@@ -6731,6 +6742,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::ClipUnique(_) => {if let Err(e)=crate::ara::store(app){return Some(e);}},
         Cmd::CleanupAudio(i)=>{crate::clip_cleanup::request(app,i);return None;},
         Cmd::DeverbAudio(i)=>{crate::clip_cleanup::request_mode(app,i,true);return None;},
+        Cmd::TeslaTool(i,tool)=>{crate::clip_cleanup::request_tool(app,i,tool);return None;},
         Cmd::AraMenu(i) => return crate::ara::menu(app,i),
         Cmd::AraChoose(i,k) => return crate::ara::choose(app,i,k),
         Cmd::AraRemove(i) => return crate::ara::remove(app,i),
