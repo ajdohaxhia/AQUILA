@@ -109,10 +109,86 @@ mod tests {
         let shifted = plan.placements(&project, 120., 0, 0).unwrap();
         assert_eq!(shifted[0].window, Some((249., 1249.)));
         plan.tracks[0].clips[0].end = Rational(502, 1000);
-        assert_eq!(plan.placements(&project, 120., 0, 0).unwrap()[0].length, 1);
+        let short = &plan.placements(&project, 120., 0, 0).unwrap()[0];
+        assert_eq!((short.position, short.length, short.window), (96, 1, Some((250., 251.))));
         plan.tracks[0].clips[0].end = Rational(501, 1000);
         assert!(plan.placements(&project, 120., 0, 0).is_err());
         assert!(Plan { sources: vec![], ..plan }.placements(&project, 120., 0, 0).is_err());
+    }
+
+    #[test]
+    fn negative_window_start_stays_on_nearest_tick() {
+        let project = Project { ppq: 96, tempo: Some(120.), ..Default::default() };
+        let media = Media {
+            file_reference: None,
+            key: "A".into(),
+            name: "voice".into(),
+            path: "voice.wav".into(),
+            channels: 1,
+            frames: 48000,
+            sample_rate: 48000,
+        };
+        // 0.5005 s rounds down to tick 96 (0.5 s), so the source position would be -0.5 ms.
+        let edit = ImportClip {
+            name: "cut".into(),
+            source: "A".into(),
+            start: Rational(1001, 2000),
+            end: Rational(1, 1),
+            offset: Rational(0, 1),
+        };
+        let plan = Plan {
+            schema_version: 1,
+            name: "session".into(),
+            sample_rate: 48000,
+            timecode_start: Rational(0, 1),
+            frame_rate: None,
+            sources: vec![media],
+            tracks: vec![ImportTrack { name: "voice".into(), channels: 1, clips: vec![edit] }],
+            warnings: vec![],
+        };
+        let clips = plan.placements(&project, 120., 0, 0).unwrap();
+        assert_eq!((clips[0].position, clips[0].length, clips[0].window), (96, 96, Some((0., 500.))));
+    }
+
+    #[test]
+    fn final_slice_shorter_than_a_tick_keeps_its_original_window() {
+        let project = Project { ppq: 96, tempo: Some(120.), ..Default::default() };
+        let media = Media {
+            file_reference: None,
+            key: "A".into(),
+            name: "voice".into(),
+            path: "voice.wav".into(),
+            channels: 1,
+            frames: 48000,
+            sample_rate: 48000,
+        };
+        let edit = ImportClip {
+            name: "tail".into(),
+            source: "A".into(),
+            start: Rational(499, 500),
+            end: Rational(1, 1),
+            offset: Rational(0, 1),
+        };
+        let plan = Plan {
+            schema_version: 1,
+            name: "session".into(),
+            sample_rate: 48000,
+            timecode_start: Rational(0, 1),
+            frame_rate: None,
+            sources: vec![media],
+            tracks: vec![ImportTrack { name: "voice".into(), channels: 1, clips: vec![edit] }],
+            warnings: vec![],
+        };
+        let clips = plan.placements(&project, 120., 0, 0).unwrap();
+        // Ends exactly at the file end; both ends round to tick 192.
+        let (from, to) = clips[0].window.unwrap();
+        assert_eq!((clips[0].position, clips[0].length), (192, 1));
+        assert!((from - 0.).abs() < 1e-9 && (to - 2.).abs() < 1e-9, "window {from}..{to}");
+        // Beyond the file still fails.
+        let mut bad = plan;
+        bad.tracks[0].clips[0].end = Rational(1001, 1000);
+        bad.tracks[0].clips[0].offset = Rational(999, 1000);
+        assert!(bad.placements(&project, 120., 0, 0).is_err());
     }
 }
 
@@ -165,25 +241,32 @@ impl Plan {
                 let end = edit.end.seconds()?;
                 let offset = edit.offset.seconds()?;
                 let limit = offset + (end - start);
-                let mut position = tick(start)?;
-                if offset + (map.seconds(f64::from(position)) - start) < 0. {
-                    position = position.checked_add(1).ok_or_else(|| ImportError("Edit outside playlist".into()))?;
-                }
-                let earliest = position.checked_add(1).ok_or_else(|| ImportError("Edit outside playlist".into()))?;
-                let finish = tick(end)?.max(earliest);
                 if end <= start
                     || media.sample_rate == 0
                     || (limit * media.sample_rate as f64).round() > media.frames as f64
                 {
                     return Err(ImportError(format!("Invalid edit duration: {}", edit.name)));
                 }
-                // Keep source and timeline clocks aligned at both rounded cuts.
-                let origin = offset - start;
-                let from = (origin + map.seconds(f64::from(position))).max(0.);
-                let to = (origin + map.seconds(f64::from(finish))).min(media.frames as f64 / media.sample_rate as f64);
-                if to <= from {
-                    return Err(ImportError("Empty source window".into()));
-                }
+                // Stay on the nearest tick even when the window would start before
+                // the source: the window is clamped, the clip does not move.
+                let position = tick(start)?;
+                let earliest = position.checked_add(1).ok_or_else(|| ImportError("Edit outside playlist".into()))?;
+                let rounded_finish = tick(end)?;
+                let finish = rounded_finish.max(earliest);
+                let file_end = media.frames as f64 / media.sample_rate as f64;
+                let (from, to) = if rounded_finish <= position {
+                    // A cut shorter than one tick keeps its own source window.
+                    (offset, limit)
+                } else {
+                    // Keep source and timeline clocks aligned at both rounded cuts.
+                    let origin = offset - start;
+                    let from = (origin + map.seconds(f64::from(position))).max(0.);
+                    let to = (from + map.seconds(f64::from(finish)) - map.seconds(f64::from(position))).min(file_end);
+                    if to <= from {
+                        return Err(ImportError("Empty source window".into()));
+                    }
+                    (from, to)
+                };
                 let clip = Clip::new(position, finish - position, row, ClipSource::Channel(channel));
                 clips.push(Clip {
                     name: Some(edit.name.as_str().into()),
