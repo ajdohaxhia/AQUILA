@@ -6,42 +6,10 @@
 use os_model::{RecordingPoint as Point,InputMonitoring};
 use crate::{app::{App,State},mixer::{MCmd,MHit},playlist::{Cmd,PItem,Mark,Popup}};
 pub const VISIBILITY:&str="visible_mixer-recording-pickup";
-<<<<<<< HEAD
-pub use os_session::recording_pickup::{engine, rate, stop, retarget, point, push, delay};
+pub use os_session::recording_pickup::{delay, engine, has_audio, point, push_from, rate, resume_device, retarget, stop};
 pub fn start(s: &State, tracks: &[u16], secs: f64) {
     let tracks: Vec<_> = tracks.iter().map(|&track| (track, settings(s, track).point)).collect();
     os_session::recording_pickup::start(&tracks, secs);
-||||||| 1e1823b5
-static WRITING:AtomicBool=AtomicBool::new(false);
-static ENGINE:AtomicBool=AtomicBool::new(false);
-static START:AtomicU64=AtomicU64::new(0);
-static RATE:AtomicU32=AtomicU32::new(48000);
-struct Tap { track:AtomicUsize, point:AtomicUsize, started:AtomicBool, delay:AtomicU32 }
-static TAPS:[Tap;64]=[const {Tap{track:AtomicUsize::new(usize::MAX),point:AtomicUsize::new(0),started:AtomicBool::new(false),delay:AtomicU32::new(0)}};64];
-pub fn engine()->bool {ENGINE.load(Ordering::Acquire)}
-pub fn rate()->u32 {RATE.load(Ordering::Relaxed)}
-fn source(k:usize)-> &'static crate::capture::Capture {if k==0 {crate::capture::capture()} else {crate::capture::extra_capture(k-1)}}
-pub fn start(s:&State,tracks:&[u16],secs:f64) {
-    stop();START.store(secs.to_bits(),Ordering::Relaxed);
-    for t in &TAPS {t.track.store(usize::MAX,Ordering::Relaxed);t.started.store(false,Ordering::Relaxed);t.delay.store(0,Ordering::Relaxed);}
-    for (k,&track) in tracks.iter().enumerate() {let t=&TAPS[k];t.track.store(track as usize,Ordering::Relaxed);t.point.store(settings(s,track).point as usize,Ordering::Relaxed);source(k).start(0,true);}
-    ENGINE.store(true,Ordering::Release);
-=======
-static WRITING:AtomicBool=AtomicBool::new(false);
-static ENGINE:AtomicBool=AtomicBool::new(false);
-static START:AtomicU64=AtomicU64::new(0);
-static RATE:AtomicU32=AtomicU32::new(48000);
-struct Tap { track:AtomicUsize, point:AtomicUsize, started:AtomicBool, delay:AtomicU32 }
-static TAPS:[Tap;64]=[const {Tap{track:AtomicUsize::new(usize::MAX),point:AtomicUsize::new(0),started:AtomicBool::new(false),delay:AtomicU32::new(0)}};64];
-pub fn engine()->bool {ENGINE.load(Ordering::Acquire)}
-pub fn rate()->u32 {RATE.load(Ordering::Relaxed)}
-fn source(k:usize)-> &'static crate::capture::Capture {if k==0 {crate::capture::capture()} else {crate::capture::extra_capture(k-1)}}
-pub fn start(s:&State,tracks:&[u16],secs:f64) {
-    stop();START.store(secs.to_bits(),Ordering::Relaxed);
-    for t in &TAPS {t.track.store(usize::MAX,Ordering::Relaxed);t.started.store(false,Ordering::Relaxed);t.delay.store(0,Ordering::Relaxed);t.recovering.store(0,Ordering::Relaxed);t.wrap_end.store(0,Ordering::Relaxed);t.end.store(0,Ordering::Relaxed);}
-    for (k,&track) in tracks.iter().enumerate() {let t=&TAPS[k];t.track.store(track as usize,Ordering::Relaxed);t.point.store(settings(s,track).point as usize,Ordering::Relaxed);source(k).start(0,true);}
-    ENGINE.store(true,Ordering::Release);
->>>>>>> ml-new
 }
 pub fn settings(s:&State,t:u16)->os_model::MixerRecording {crate::mixer::track(s,t).map(|m|m.recording).unwrap_or_default()}
 pub fn items(s:&State,t:u16)->Vec<PItem> {

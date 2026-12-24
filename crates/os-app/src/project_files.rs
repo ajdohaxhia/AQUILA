@@ -31,21 +31,15 @@ pub const SCANNED: [&str; 3] = [crate::data_folder::SAMPLES_DIR, "Recorded", "Re
 /// The names the delete question lists before "and N more".
 const LISTED: usize = 10;
 
-pub(crate) const NATIVE_EXTENSION: &str = "mls";
-pub(crate) const LEGACY_NATIVE_EXTENSION: &str = "lmn";
-pub(crate) const PROJECT_EXTENSIONS: [&str; 3] = [NATIVE_EXTENSION, LEGACY_NATIVE_EXTENSION, "flp"];
-
-pub(crate) fn is_project_path(path: &Path) -> bool {
-    path.extension().is_some_and(|ext| PROJECT_EXTENSIONS.iter().any(|known| ext.eq_ignore_ascii_case(known)))
-}
-
+/// Whether `path` is another program's project AQUILA imports (`foreign`).
 pub(crate) fn is_exchange_project_path(path: &Path) -> bool {
     path.extension().is_some_and(|ext|
         crate::foreign::EXTENSIONS.iter().any(|known| ext.eq_ignore_ascii_case(known)))
 }
 
+/// The project file named as `path` that is there, whichever of [`PROJECT_EXTS`] it has.
 pub(crate) fn existing_project_path(path: &Path) -> Option<PathBuf> {
-    PROJECT_EXTENSIONS.iter().map(|ext| path.with_extension(ext)).find(|path| path.exists())
+    PROJECT_EXTS.iter().map(|ext| path.with_extension(ext)).find(|path| path.exists())
 }
 
 /// The newest backup of project `name` in folders `dirs`: an autosave or an "overwritten on" copy, by the time in its
@@ -67,7 +61,7 @@ pub fn newest_backup(dirs: &[PathBuf], name: &str) -> Option<PathBuf> {
 }
 
 /// Where Save as template... writes the template picked in the save dialog as `chosen`:
-/// `<root>/<category>/<name>/<name>.mls`, the category being the folder picked when it is one directly in `root` (or the template's own folder in one),
+/// `<root>/<category>/<name>/<name>.lmn`, the category being the folder picked when it is one directly in `root` (or the template's own folder in one),
 /// else `User`.
 pub fn template_target(root: &Path, chosen: &Path) -> PathBuf {
     let name = chosen.file_stem().map_or_else(|| "Template".to_string(), |n| n.to_string_lossy().into_owned());
@@ -78,7 +72,7 @@ pub fn template_target(root: &Path, chosen: &Path) -> PathBuf {
         _ => None,
     };
     let cat = cat.map_or_else(|| USER_CATEGORY.to_string(), |c| c.to_string_lossy().into_owned());
-    crate::templates::file_in(root, &cat, &name).with_extension(NATIVE_EXTENSION)
+    crate::templates::file_in(root, &cat, &name).with_extension(EXT)
 }
 
 /// FILE ▸ New from template ▸: a row per category of the Templates folder with its templates (each starts a new
@@ -121,17 +115,19 @@ fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// The files of data folder `dir` the project does not use (`used`: the files it refers to): those in its Samples,
 /// What Save writes: AQUILA's own project file, an FLP with Lemon Studio's chunks (spec: flp/lemon-format.md).
 pub const EXT: &str = "lmn";
 
 /// Upstream Lemon Studio's name for the same format: opened as a project, never written.
 pub const LEMON_EXT: &str = "lemon";
 
-/// The project files Lemon Studio opens: its own, and the FLPs it migrates from (spec: flp/lemon-format.md).
-pub const PROJECT_EXTS: [&str; 3] = [EXT, LEMON_EXT, "flp"];
+/// ML Studio's name for it since its 1.2: opened as a project, never written.
+pub const MLS_EXT: &str = "mls";
 
-/// Whether `p` is a project file by its extension (`.lmn`, `.lemon` or `.flp`).
+/// The project files AQUILA opens: its own, and the ones it migrates from (spec: flp/lemon-format.md).
+pub const PROJECT_EXTS: [&str; 4] = [EXT, LEMON_EXT, MLS_EXT, "flp"];
+
+/// Whether `p` is a project file by its extension (`.lmn`, `.lemon`, `.mls` or `.flp`).
 pub fn is_project(p: &Path) -> bool {
     p.extension().is_some_and(|e| PROJECT_EXTS.iter().any(|x| e.eq_ignore_ascii_case(x)))
 }
@@ -147,19 +143,14 @@ pub fn as_lemon(p: &Path) -> PathBuf {
     p.with_extension(EXT)
 }
 
+/// The files of data folder `dir` the project does not use (`used`: the files it refers to): those in its Samples,
 /// Recorded and Rendered folders, project files never. Sorted by path.
 pub fn unused_files(dir: &Path, used: &[PathBuf]) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for sub in SCANNED {
         files_under(&dir.join(sub), &mut found);
     }
-<<<<<<< HEAD
     found.retain(|f| !is_project(f) && !used.iter().any(|u| same_file(f, u)));
-||||||| 1e1823b5
-    found.retain(|f| !f.extension().is_some_and(|e| (e.eq_ignore_ascii_case("lmn") || e.eq_ignore_ascii_case("flp"))) && !used.iter().any(|u| same_file(f, u)));
-=======
-    found.retain(|f| !is_project_path(f) && !used.iter().any(|u| same_file(f, u)));
->>>>>>> ml-new
     found.sort();
     found
 }
@@ -168,13 +159,7 @@ pub fn unused_files(dir: &Path, used: &[PathBuf]) -> Vec<PathBuf> {
 /// unused files leaves it alone.
 pub fn shared_folder(dir: &Path, own: &Path) -> bool {
     std::fs::read_dir(dir).is_ok_and(|r| {
-<<<<<<< HEAD
         r.flatten().any(|e| is_project(&e.path()) && e.path().is_file() && !same_file(&e.path(), own))
-||||||| 1e1823b5
-        r.flatten().any(|e| e.path().extension().is_some_and(|x| (x.eq_ignore_ascii_case("lmn") || x.eq_ignore_ascii_case("flp"))) && e.path().is_file() && !same_file(&e.path(), own))
-=======
-        r.flatten().any(|e| is_project_path(&e.path()) && e.path().is_file() && !same_file(&e.path(), own))
->>>>>>> ml-new
     })
 }
 
@@ -223,16 +208,8 @@ impl App {
         };
         let start = root.join(USER_CATEGORY);
         let _ = std::fs::create_dir_all(&start);
-<<<<<<< HEAD
         let name = format!("{}.{EXT}", crate::backup::project_name(self.state.path.as_deref()));
         let dlg = FileDlg::new(Mode::Save, "Save as template", "template", Then::SaveTemplate).filter("AQUILA project", &[EXT]).start(Some(&start)).name(&name);
-||||||| 1e1823b5
-        let name = format!("{}.lmn", crate::backup::project_name(self.state.path.as_deref()));
-        let dlg = FileDlg::new(Mode::Save, "Save as template", "template", Then::SaveTemplate).filter("ML Studio project", &["lmn"]).start(Some(&start)).name(&name);
-=======
-        let name = format!("{}.{NATIVE_EXTENSION}", crate::backup::project_name(self.state.path.as_deref()));
-        let dlg = FileDlg::new(Mode::Save, "Save as template", "template", Then::SaveTemplate).filter("ML Studio project", &[NATIVE_EXTENSION]).start(Some(&start)).name(&name);
->>>>>>> ml-new
         self.file_dialog(dlg);
     }
 
@@ -310,32 +287,16 @@ impl App {
         self.file_dialog(dlg);
     }
 
-<<<<<<< HEAD
     /// The place was picked (`root`): the project is saved as `<root>/<name>/<name>.lemon`, named after the project, that
-||||||| 1e1823b5
-    /// The place was picked (`root`): the project is saved as `<root>/<name>/<name>.flp`, named after the project, that
-=======
-    /// The place was picked (`root`): the project is saved as `<root>/<name>/<name>.mls`, named after the project, that
->>>>>>> ml-new
     /// new folder its data folder (the used samples copied there while Copy used samples to the project folder is on). A
     /// project file already there is refused.
     pub(crate) fn new_folder_chosen(&mut self, root: PathBuf) {
         const TITLE: &str = "Save to new project folder";
         let name = crate::backup::project_name(self.state.path.as_deref());
         let dir = root.join(&name);
-<<<<<<< HEAD
         let file = dir.join(format!("{name}.{EXT}"));
         if file.exists() {
             return self.tell(Kind::Warning, TITLE, spans(&["", &file.display().to_string(), " already exists. Nothing was saved."]));
-||||||| 1e1823b5
-        let file = dir.join(format!("{name}.lmn"));
-        if file.exists() {
-            return self.tell(Kind::Warning, TITLE, spans(&["", &file.display().to_string(), " already exists. Nothing was saved."]));
-=======
-        let file = dir.join(format!("{name}.{NATIVE_EXTENSION}"));
-        if let Some(existing) = existing_project_path(&file) {
-            return self.tell(Kind::Warning, TITLE, spans(&["", &existing.display().to_string(), " already exists. Nothing was saved."]));
->>>>>>> ml-new
         }
         if let Err(e) = std::fs::create_dir_all(&dir) {
             return self.tell(Kind::Error, TITLE, spans(&["", &dir.display().to_string(), &format!(" could not be made: {e}")]));
@@ -488,10 +449,10 @@ mod tests {
     #[test]
     fn template_listing() {
         let root = scratch("tpl");
-        assert_eq!(template_target(&root, &root.join("User").join("Mine.lmn")), root.join("User").join("Mine").join("Mine.mls"));
-        assert_eq!(template_target(&root, &root.join("Beats").join("Trap.lmn")), root.join("Beats").join("Trap").join("Trap.mls"));
-        assert_eq!(template_target(&root, &root.join("Beats").join("Trap").join("Trap.lmn")), root.join("Beats").join("Trap").join("Trap.mls"));
-        assert_eq!(template_target(&root, &std::env::temp_dir().join("Elsewhere.lmn")), root.join("User").join("Elsewhere").join("Elsewhere.mls"));
+        assert_eq!(template_target(&root, &root.join("User").join("Mine.lmn")), root.join("User").join("Mine").join("Mine.lmn"));
+        assert_eq!(template_target(&root, &root.join("Beats").join("Trap.lmn")), root.join("Beats").join("Trap").join("Trap.lmn"));
+        assert_eq!(template_target(&root, &root.join("Beats").join("Trap").join("Trap.lmn")), root.join("Beats").join("Trap").join("Trap.lmn"));
+        assert_eq!(template_target(&root, &std::env::temp_dir().join("Elsewhere.lmn")), root.join("User").join("Elsewhere").join("Elsewhere.lmn"));
         crate::templates::TEST_DIR.with(|d| *d.borrow_mut() = Some(root.clone()));
         let rows = template_items(&App::new(None).state);
         assert_eq!(rows.iter().map(|r| r.label.to_string()).collect::<Vec<_>>(), ["Empty", "Empty (no tracks)"], "built-in templates");
@@ -502,7 +463,7 @@ mod tests {
         app.save_to(song.clone());
         app.template_chosen(root.join("User").join("Slow.lmn"));
         assert_eq!(app.state.path.as_deref(), Some(song.as_path()), "the project keeps its file");
-        assert!(root.join("User").join("Slow").join("Slow.mls").is_file(), "{:?}", app.state.message);
+        assert!(root.join("User").join("Slow").join("Slow.lmn").is_file(), "{:?}", app.state.message);
         let rows = template_items(&app.state);
         assert_eq!(rows.iter().map(|r| r.label.to_string()).collect::<Vec<_>>(), ["User", "Empty", "Empty (no tracks)"]);
         assert_eq!(rows[0].children.len(), 1);
@@ -598,7 +559,7 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
 
-    /// Save to new project folder: `<name>/<name>.mls` in the folder picked, the data folder there; one already there
+    /// Save to new project folder: `<name>/<name>.lmn` in the folder picked, the data folder there; one already there
     /// is refused.
     #[test]
     fn new_project_folder() {
@@ -606,7 +567,7 @@ mod tests {
         let mut app = App::new(None);
         app.save_to(dir.join("Tune.flp"));
         app.new_folder_chosen(dir.clone());
-        let file = dir.join("Tune").join("Tune.mls");
+        let file = dir.join("Tune").join("Tune.lmn");
         assert_eq!(app.state.path.as_deref(), Some(file.as_path()), "{:?}", app.state.message);
         assert!(file.is_file());
         assert_eq!(crate::data_folder::folder(&app.state), Some(dir.join("Tune")));

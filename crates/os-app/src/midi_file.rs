@@ -349,7 +349,6 @@ pub fn convert(f: &Smf, o: &Options, ppq: u16) -> Imported {
     for r in &raw {
         let k = r.mpe.map_or_else(||part_of(r.track,r.channel),|c|(0x10000+r.track*2+usize::from(c.upper), 0));
         let name = if o.per_track || r.mpe.is_some() { track_name(f, r.track) } else { format!("Channel #{}", r.channel + 1) };
-<<<<<<< HEAD
         let part = parts.entry(k).or_insert_with(|| {
             let program = value_at(f, r.track, r.channel, r.start, |k| matches!(k, Ev::Program { .. })).unwrap_or(0);
             let bank = if r.channel & 15 == DRUM_CHANNEL {
@@ -357,21 +356,14 @@ pub fn convert(f: &Smf, o: &Options, ppq: u16) -> Imported {
             } else {
                 u16::from(value_at(f, r.track, r.channel, r.start, |k| matches!(k, Ev::Controller { number: 0, .. })).unwrap_or(0))
             };
-            Part { mpe:r.mpe,expressions:vec![], name, notes: Vec::new(), controls: Vec::new(), bank, program }
-        });
-||||||| 1e1823b5
-        let part = parts.entry(k).or_insert_with(|| Part { mpe:r.mpe,expressions:vec![], name, notes: Vec::new(), controls: Vec::new() });
-=======
-        let part = parts.entry(k).or_insert_with(|| {
             let gm_patch = pure_player.then(|| {
                 let changes = &programs[usize::from(r.channel & 15)];
                 let program = changes.partition_point(|&(tick, _)| tick <= r.start).checked_sub(1)
                     .map_or(0, |i| changes[i].1);
                 (if r.channel == 9 { 128 } else { 0 }, program)
             });
-            Part { mpe: r.mpe, expressions: vec![], name, gm_patch, notes: Vec::new(), controls: Vec::new() }
+            Part { mpe: r.mpe, expressions: vec![], name, gm_patch, notes: Vec::new(), controls: Vec::new(), bank, program }
         });
->>>>>>> ml-new
         let (s, e) = (at(r.start), at(r.end));
         let expression=if let Some(e)=&r.expression{part.expressions.push(e.clone());part.expressions.len() as u32}else{0};
         part.notes.push(Note {
@@ -931,19 +923,7 @@ impl App {
             let n=pattern;
             crate::control::edit(s, IMPORT_STEP, crate::control::command::Region::Project, |s| place(s, imp, o, &name, n, pure_player.as_ref()));
             if let Some((track,tick))=placement {
-<<<<<<< HEAD
-                crate::patterns::select(s,n);
-                s.playlist.brush = None;
-                let clip=crate::playlist::place(s,track,tick);
-                s.playlist.sel=vec![clip];
-||||||| 1e1823b5
-                crate::patterns::select(s,n);
-                s.playlist.lock_len=None;
-                let clip=crate::playlist::place(s,track,tick);
-                s.playlist.sel=vec![clip];
-=======
                 place_midi_clip(s, n, track, tick);
->>>>>>> ml-new
             }
         }
         let s = &mut self.state;

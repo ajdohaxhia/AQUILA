@@ -91,35 +91,14 @@ pub fn select(app:&mut App,path:&str) {
     let path=crate::plugins::resolve_sample(path);
     let (normal,reversed,trim)=(normalize(),reverse(),auto_trim());
     std::thread::spawn(move||{
-<<<<<<< HEAD
         let path = std::path::Path::new(&path);
         let loaded = os_engine::sample::load_shared(path).map(|sample| {
             let bounds = if trim { trim_bounds(&sample) } else { (0, sample.frames()) };
             let facts = WaveFacts::new(crate::wav_facts::read(path), &sample, bounds, reversed);
-            let mut sample = processed(sample, normal, reversed, trim);
-            if boost > 0 || clip {
-                let gain = 10f32.powf(f32::from(boost) / 20.);
-                let audio = Arc::make_mut(&mut sample);
-                for v in audio.left.iter_mut().chain(&mut audio.right) {
-                    *v *= gain;
-                    if clip { *v = v.clamp(-1., 1.); }
-                }
-            }
+            let sample = processed(sample, normal, reversed, trim);
             let peaks = overview(&sample);
             (sample, peaks, facts)
         }).map_err(|e| format!("Cannot preview: {e}"));
-||||||| 1e1823b5
-        let loaded=os_engine::sample::load_shared(std::path::Path::new(&path)).map(|s|{let mut s=processed(s,normal,reversed,trim);
-            if boost>0 || clip {let gain=10f32.powf(f32::from(boost)/20.);let audio=Arc::make_mut(&mut s);for v in audio.left.iter_mut().chain(&mut audio.right){*v*=gain;if clip{*v=v.clamp(-1.,1.);}}}let peaks=overview(&s);(s,peaks)}).map_err(|e|format!("Cannot preview: {e}"));
-=======
-        let loaded = os_engine::sample::load_shared(std::path::Path::new(&path))
-            .map(|sample| {
-                let sample = processed(sample,normal,reversed,trim);
-                let peaks = overview(&sample);
-                (sample,peaks)
-            })
-            .map_err(|e| format!("Cannot preview: {e}"));
->>>>>>> ml-new
         if let Ok(mut out)=result.lock(){*out=Some(loaded);}
     });
     app.invalidate();
@@ -337,40 +316,23 @@ pub fn paint(ui:&mut Ui,s:&State,r:Rect) {
     // Keep the controls anchored below the plot as more height becomes available.
     let r=Rect::new(r.x,r.bottom()-HEIGHT,r.w,HEIGHT);
     let title=p.path.as_ref().and_then(|p|std::path::Path::new(p).file_name()).map(|n|n.to_string_lossy().into_owned()).unwrap_or_else(||"Select audio to preview".into());
-<<<<<<< HEAD
-    ui.c.text_clip(Font::new(12),r.x+8.,r.y+4.,r.w-16.,t.text,&title);
-    let wave=wave_rect(r);
-    let background = if p.facts.loop_range.is_some() { t.sunken.mix(t.s(0x261c21), 0.6) } else { t.sunken };
-    ui.c.fill_rrect(wave, 3., background);
-    if !p.peaks.is_empty() {
-        for x in 0..wave.w.floor() as usize {
-            let a=x*p.peaks.len()/wave.w as usize;
-            let b=((x+1)*p.peaks.len()/wave.w as usize).max(a+1).min(p.peaks.len());
-            let (lo,hi)=p.peaks[a..b].iter().fold((0f32,0f32),|(lo,hi),&(a,b)|(lo.min(a),hi.max(b)));
-            ui.c.line(wave.x+x as f32,wave.cy()-hi*wave.h*0.45,wave.x+x as f32,wave.cy()-lo*wave.h*0.45,1.,t.accent);
-||||||| 1e1823b5
-    ui.c.text_clip(Font::new(12),r.x+8.,r.y+4.,r.w-16.,t.text,&title);
-    let wave=wave_rect(r);ui.c.fill_rrect(wave,3.,t.sunken);
-    if !p.peaks.is_empty() {
-        for x in 0..wave.w.floor() as usize {
-            let a=x*p.peaks.len()/wave.w as usize;
-            let b=((x+1)*p.peaks.len()/wave.w as usize).max(a+1).min(p.peaks.len());
-            let (lo,hi)=p.peaks[a..b].iter().fold((0f32,0f32),|(lo,hi),&(a,b)|(lo.min(a),hi.max(b)));
-            ui.c.line(wave.x+x as f32,wave.cy()-hi*wave.h*0.45,wave.x+x as f32,wave.cy()-lo*wave.h*0.45,1.,t.accent);
-=======
     let time_label = format!("{} / {}", time(p.position), time(p.duration));
     let time_font = if s.fl_aero { Font::new(12).bold() } else { Font::new(11) };
     let time_width = ui.c.text_width(time_font, &time_label);
     let y = r.y + if s.fl_aero { 61. } else { 4. };
     ui.c.text_right(time_font, r.right() - if s.fl_aero {13.} else {8.}, y + 1., if s.fl_aero {t.text} else {t.text_dim}, &time_label);
     let font = if s.fl_aero { Font::new(13).bold() } else { Font::new(12) };
-    ui.c.text_clip(font,r.x+14.,y,(r.w-30.-time_width).max(0.),t.text,&title);
+    let left = if s.fl_aero { 14. } else { 8. };
+    ui.c.text_clip(font,r.x+left,y,(r.w-left-16.-time_width).max(0.),t.text,&title);
     if s.fl_aero {
         aero::well(ui.c,wave);
         ui.c.fill_rect_gradient(wave.inset(2.),os_theme::Color::rgb(0x075065),os_theme::Color::rgb(0x002f46),5.);
         let gleam=Rect::new(wave.x+2.,wave.y+2.,wave.w-4.,wave.h*0.36);
         ui.c.fill_rect_gradient(gleam,aero::WHITE.with_alpha(58),aero::WHITE.with_alpha(0),5.);
-    } else { ui.c.fill_rrect(wave,3.,t.sunken); }
+    } else {
+        let background = if p.facts.loop_range.is_some() { t.sunken.mix(t.s(0x261c21), 0.6) } else { t.sunken };
+        ui.c.fill_rrect(wave, 3., background);
+    }
     let plot = wave.inset(if s.fl_aero { 4. } else { 2. });
     let density = if s.fl_aero {ui.c.scale} else {1.};
     let columns = (plot.w * density).floor() as usize;
@@ -393,10 +355,8 @@ pub fn paint(ui:&mut Ui,s:&State,r:Rect) {
             } else {
                 ui.c.line(x, top, x, bottom, 1., t.accent);
             }
->>>>>>> ml-new
         }
-        ui.c.push_clip(wave);
-        let marker_x = |fraction: f32| wave.x + fraction * (wave.w - 1.).max(0.);
+        let marker_x = |fraction: f32| plot.x + fraction * (plot.w - 1.).max(0.);
         if let Some((start, end)) = p.facts.loop_range {
             for x in [marker_x(start), marker_x(end)] {
                 ui.c.line(x, wave.y, x, wave.bottom(), 1., t.s(0xed1313));
@@ -409,10 +369,10 @@ pub fn paint(ui:&mut Ui,s:&State,r:Rect) {
         let x = (wave.x + (p.position / p.duration.max(0.001)) as f32 * wave.w).clamp(plot.x, plot.right());
         ui.c.line(x,plot.y,x,plot.bottom(),1.,if s.fl_aero { aero::WHITE } else { t.text });
         ui.c.pop_clip();
-        ui.c.pop_clip();
         ui.hit(wave,Action::BrowserPreview(2),"Click waveform to preview from here");
     } else {ui.c.text_center(Font::new(11),wave,if s.fl_aero { aero::WHITE } else { t.text_dim },if p.pending.is_some(){"Loading audio..."}else{p.error.as_deref().unwrap_or("Audio preview")});}
-    ui.c.text_clip(Font::new(10), r.x + 8., r.y + 67., (r.w - 16.).max(0.), t.text_dim, &p.facts.format);
+    let (x, y, ink) = if s.fl_aero { (wave.x + 7., wave.bottom() - 15., aero::WHITE) } else { (r.x + 8., r.y + 67., t.text_dim) };
+    ui.c.text_clip(Font::new(10), x, y, (r.right() - 8. - x).max(0.), ink, &p.facts.format);
     for (i,label) in [(0,if p.playing {"Pause"}else{"Play"}),(1,"Stop")] {
         let b=Rect::new(r.x+8.+i as f32*36.,r.y+80.,32.,23.);
         let hover=ui.hit(b,Action::BrowserPreview(i),label);

@@ -164,13 +164,7 @@ fn factory_in(files: &[(&str, &[u8])], plugin: &str) -> Vec<Preset> {
     sorted(loose, nested)
 }
 
-<<<<<<< HEAD
-/// The factory presets of `plugin`: Lemon Studio's, then (for Citrus and Smith) the `.fst` files of an installed copy.
-||||||| 1e1823b5
-/// The factory presets of `plugin`: Lemon Studio's, then (for Citrus) the `.fst` files of an installed copy.
-=======
-/// The bundled presets, followed by compatible presets from a local FL Studio installation.
->>>>>>> ml-new
+/// The bundled presets, followed by compatible presets from a local FL Studio installation (its `.fst` files).
 pub fn factory(plugin: &str) -> Vec<Preset> {
     let mut v = factory_in(FACTORY, plugin);
     if crate::workspace_visibility::shown(INSTALLED_FACTORY_VISIBILITY) {
@@ -224,7 +218,7 @@ fn fl_factory_state(path: &Path, d: &os_host::Descriptor) -> Result<Vec<u8>, Str
     let target_native = native_fl_root(d).is_some();
     let target_citrus = crate::project_plugins::is_builtin(d) && d.name == crate::citrus::CITRUS;
     if target_citrus && let Some(state) = crate::citrus::fst_state(path) {
-        return state.map(|state| citrus::plugin_state_from_fl(&state));
+        return state;
     }
     let expected = if target_native {
         Some(d.id.as_str())
@@ -780,22 +774,11 @@ pub fn window_edit(app: &mut App, key: usize) {
 /// the step that made it).
 fn load_with(app: &mut App, key: usize, path: &Path, step: bool) -> Option<String> {
     let d = app.plugins.descriptor(key)?;
-<<<<<<< HEAD
-    let first = match crate::smith::fst_state(path, &d.name).or_else(|| crate::citrus::fst_state(path)) {
-        // An FL preset file (Citrus's and Smith's lists of an FL install's presets) holds the original's state.
-        Some(state) => state.map(|s| (shown_name(path), Body::State(s))),
-        None => read_any(path, &d).and_then(|v| v.into_iter().next().ok_or_else(|| format!("{} holds no preset", shown_name(path)))),
-||||||| 1e1823b5
-    let first = match crate::citrus::fst_state(path) {
-        // An FL preset file (Citrus's list of an FL install's presets) holds the original's state.
-        Some(state) => state.map(|s| (shown_name(path), Body::State(s))),
-        None => read_any(path, &d).and_then(|v| v.into_iter().next().ok_or_else(|| format!("{} holds no preset", shown_name(path)))),
-=======
     let first = if path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("fst")) {
-        fl_factory_state(path, &d).map(|state| (shown_name(path), Body::State(state)))
+        // An FL preset file (the lists of an FL install's presets) holds the original's state.
+        crate::smith::fst_state(path, &d.name).unwrap_or_else(|| fl_factory_state(path, &d)).map(|state| (shown_name(path), Body::State(state)))
     } else {
         read_any(path, &d).and_then(|v| v.into_iter().next().ok_or_else(|| format!("{} holds no preset", shown_name(path))))
->>>>>>> ml-new
     };
     let before = if step { side(app, key) } else { None };
     Some(match first {
@@ -909,16 +892,8 @@ fn commit_prepared(app: &mut App, key: usize, next: crate::plugins::Hosted) {
 fn auto_name(app: &mut App, key: usize, path: &Path) {
     let s = &mut app.state;
     match crate::plugins::fx_of(key) {
-<<<<<<< HEAD
         Some((t, k)) if crate::prefs::check(&crate::prefs::AUTO_NAME_EFFECT_SLOTS) => {
             crate::edit::mixer::set_slot_label(&mut app.state.session, t, k, Some(shown_name(path)));
-||||||| 1e1823b5
-        Some(slot) if crate::prefs::check(&crate::prefs::AUTO_NAME_EFFECT_SLOTS) => {
-            s.mixer.slot_names.insert(slot, shown_name(path));
-=======
-        Some(slot) if crate::prefs::check(&crate::prefs::AUTO_NAME_EFFECT_SLOTS) => {
-            s.mixer.slot_appearance.entry(slot).or_default().label = Some(shown_name(path));
->>>>>>> ml-new
         }
         Some(_) => {}
         None => {

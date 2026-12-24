@@ -439,14 +439,26 @@ where
                 let captured_at = stamp.callback.checked_duration_since(stamp.capture)
                     .filter(|&delay| delay <= Duration::from_secs(1))
                     .and_then(|delay| now.checked_sub(delay));
-                // An input past the device's channels is its last one.
-                capture()
-                    .push(data.len() / channels, |c, f| data[f * channels + c.min(channels - 1)].to_sample::<f32>());
+                take_in(data, channels, rate, captured_at);
             },
             |e| eprintln!("audio input stream: {e}"),
             None,
         )
         .map_err(|e| e.to_string())
+}
+
+/// A system input's block of interleaved `channels`, for every track that records or monitors an input. An input past
+/// the device's channels is its last one. The audio callback calls it.
+#[cfg(feature = "device")]
+fn take_in<T>(data: &[T], channels: usize, rate: u32, captured_at: Option<Instant>)
+where
+    T: cpal::SizedSample,
+    f32: cpal::FromSample<T>,
+{
+    let frames = data.len() / channels;
+    let at = |c: usize, f: usize| data[f * channels + c.min(channels - 1)].to_sample::<f32>();
+    push_inputs_at(false, frames, captured_at, at);
+    crate::input_monitor::push_all(false, rate, frames, at);
 }
 
 /// The take's file name: "<project>_<YYYY-MM-DD HH-MM-SS>_REC.wav" (spec §2 The take).
@@ -796,7 +808,7 @@ mod tests {
     #[ignore]
     fn a_system_input_takes_in() {
         let (name, ..) = system_inputs().into_iter().next().expect("an input device");
-        capture().start(0, true);
+        capture().start_input(&Input { device: name.clone(), asio: false, first: 0, stereo: true });
         let stream = open_input(&name).expect("opens");
         let rate = stream.rate;
         std::thread::sleep(std::time::Duration::from_millis(500));
@@ -805,6 +817,32 @@ mod tests {
         let frames = capture().frames();
         assert!(frames > 0, "{name}: nothing came in");
         eprintln!("{name}: {frames} frames in 0.5 s at {rate} Hz");
+    }
+
+    /// One block of a system input reaches the first recorded track, the second one and the live monitoring.
+    #[cfg(feature = "device")]
+    #[test]
+    fn a_system_block_feeds_every_take_and_the_monitoring() {
+        let _lock = TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        let input = |first| Input { device: "Interface".into(), asio: false, first, stereo: false };
+        start_group();
+        capture().start_input(&input(0));
+        extra_capture(0).start_input(&input(1));
+        crate::input_monitor::monitor().start(1, &input(1));
+        let data: Vec<i16> = (0..256).flat_map(|_| [8192, -16384]).collect();
+        let now = Instant::now();
+        take_in(&data, 2, 48000, Some(now));
+        assert_eq!((capture().frames(), extra_capture(0).frames()), (256, 256));
+        assert_eq!(capture().recording_clock(), Some((0, now)));
+        let (mut first, mut second) = (Vec::new(), Vec::new());
+        capture().drain(&mut first);
+        extra_capture(0).drain(&mut second);
+        assert!(first.iter().all(|&v| v == 0.25) && second.iter().all(|&v| v == -0.5));
+        let mut tracks = vec![vec![0.0; 128]; 2];
+        crate::input_monitor::monitor().render(48000, &mut tracks);
+        assert!(tracks[0].iter().all(|&v| v == 0.0) && tracks[1].iter().any(|&v| v == -0.5), "the monitored track hears its input");
+        crate::input_monitor::stop_all();
+        stop_group();
     }
 
     /// Stereo takes a pair; one input goes to both sides.

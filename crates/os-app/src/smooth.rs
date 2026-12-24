@@ -893,11 +893,6 @@ mod tests {
     /// eases, the time under the mouse staying under it at every frame, to exactly where 0 jumps. A notch out takes as
     /// long as a notch in (the stages move in log(zoom)).
     #[test]
-<<<<<<< HEAD
-    fn a_time_zoom_eases() {
-||||||| 1e1823b5
-    fn a_zoom_is_not_eased() {
-=======
     fn playlist_reverses_from_the_visible_position() {
         let mut c = Canvas::new(1280, 800, 1.0).unwrap();
         let mut app = playlist_app(&mut c);
@@ -913,8 +908,7 @@ mod tests {
     }
 
     #[test]
-    fn a_zoom_is_not_eased() {
->>>>>>> ml-new
+    fn a_time_zoom_eases() {
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
         let w = TimeZoom::Playlist;
         let mut app = playlist_app(&mut c);

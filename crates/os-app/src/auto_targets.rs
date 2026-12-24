@@ -113,15 +113,6 @@ pub fn internal_name(s: &State, ch: Option<u16>) -> String {
     ch.map_or_else(|| "(none)".into(), |ch| clip_name(s, ch))
 }
 
-/// The Internal controller box clicked: the next clip, then none again.
-pub fn next_internal(s: &State, cur: Option<u16>) -> Option<u16> {
-    let all = clips(s);
-    match cur.and_then(|c| all.iter().position(|&x| x == c)) {
-        None => all.first().copied(),
-        Some(i) => all.get(i + 1).copied(),
-    }
-}
-
 /// The automation target of a control the Remote control settings box links.
 pub fn auto_id(app: &App, t: crate::typein::Target) -> Option<u32> {
     use crate::typein::Target as R;
@@ -168,6 +159,27 @@ pub fn accept_internal(app: &mut App, t: crate::typein::Target, ch: u16, conflic
         return e;
     }
     format!("Linked {} to automation clip \"{}\"", crate::init::name(s, tgt), clip_name(s, ch))
+}
+
+/// Accept with no internal controller chosen: the control leaves every clip's targets, in one undo step. The message.
+pub fn leave_clips(app: &mut App, t: crate::typein::Target) -> String {
+    let Some(tgt) = auto_id(app, t) else { return "This control can't be driven by an automation clip".into() };
+    let s = &mut app.state;
+    crate::control_ui::settle_ids(s);
+    let c: Vec<Command> = clips(s).into_iter().filter_map(|ch| {
+        let mut list = targets(s, ch);
+        let had = list.len();
+        list.retain(|&x| x != tgt);
+        (list.len() != had).then(|| s.session.project.channel(ch).map(|k| Command::SetTargets { channel: k.id.0, targets: list }))?
+    }).collect();
+    let name = crate::init::name(s, tgt);
+    if c.is_empty() {
+        return format!("No automation clip drives {name}");
+    }
+    if let Err(e) = crate::control_ui::command(s, TARGETS, None, c) {
+        return e;
+    }
+    format!("No automation clip drives {name} any more")
 }
 
 /// A control was tweaked (`crate::params_ui`): while a clip's Add is on, its automation target joins that clip (§3).
@@ -438,8 +450,8 @@ mod tests {
         assert!(opened, "Locate opens the first channel's window");
     }
 
-    /// spec: ui/automation-targets.md §4: the Remote control settings box's Internal controller cycles through the
-    /// project's clips; Accept makes the control one of the chosen clip's targets.
+    /// spec: ui/automation-targets.md §4: the Remote control settings box's Internal controller lists the project's
+    /// clips; Accept makes the control one of the chosen clip's targets.
     #[test]
     fn link_to_controller_with_an_existing_clip() {
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
@@ -449,6 +461,10 @@ mod tests {
         a.remote_cmd(crate::remote::RCmd::Link(crate::typein::Target::Knob(KnobId::ChanPan(0))));
         assert_eq!(a.state.link_box.as_ref().unwrap().internal, None);
         a.link_box_act(crate::remote::RAct::Internal);
+        let choose = |clip| Cmd::Remote(crate::remote::RCmd::ChooseSource(clip));
+        let listed: Vec<_> = a.state.playlist.popup.as_ref().unwrap().items.iter().map(|i| i.cmd.clone()).collect();
+        assert_eq!(listed, [choose(None), choose(Some(made))]);
+        a.remote_cmd(crate::remote::RCmd::ChooseSource(Some(made)));
         assert_eq!(a.state.link_box.as_ref().unwrap().internal, Some(made));
         a.invalidate();
         a.paint(&mut c, None);
@@ -460,7 +476,6 @@ mod tests {
         assert!(a.state.link_box.is_none());
         let first = a.state.session.project.channels[0].index;
         assert_eq!(targets(&a.state, made).last(), Some(&target::channel(first, target::CHANNEL_PAN)));
-        assert_eq!(next_internal(&a.state, Some(made)), None, "after the last clip: none again");
     }
 
     /// Two automation clips over the audio clip (volume, then panning): their channel indexes and rack rows.
@@ -559,12 +574,7 @@ mod tests {
         let pan = target::channel(a.state.session.project.channels[0].index, target::CHANNEL_PAN);
         let link_to = |a: &mut App, clip: u16, conflicts: bool| {
             a.remote_cmd(RCmd::Link(knob));
-            for _ in 0..8 {
-                if a.state.link_box.as_ref().unwrap().internal == Some(clip) {
-                    break;
-                }
-                a.link_box_act(RAct::Internal);
-            }
+            a.remote_cmd(RCmd::ChooseSource(Some(clip)));
             a.state.link_box.as_mut().unwrap().conflicts = conflicts;
             a.link_box_act(RAct::Accept);
         };

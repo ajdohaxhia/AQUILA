@@ -220,10 +220,7 @@ fn profile(s: &State, area: Area, query: &str) -> Vec<Group> {
     if s.featured_palette().is_none()
         && allow(area == Area::Mixer, prefs::MIXER_STYLE.label, "finish original clean modern analog", "Mixer")
     {
-        let text = s.fl_text.as_deref().and_then(|text| os_theme::fl::get_key(text, crate::mixer_skin::FINISH))
-            .filter(|value| crate::mixer_skin::Scope::ALL.iter().any(|scope| scope.label() == *value))
-            .unwrap_or_else(|| prefs::choice(&prefs::MIXER_STYLE));
-        groups.push(g("Mixer style", vec![combo(text, 170.0, prefs::MIXER_STYLE.label)]));
+        groups.push(g("Mixer style", vec![mixer_style(s)]));
     }
     let separator_width = &prefs::MIXER_SEPARATOR_WIDTH;
     if !s.vintage_2005 && visibility::shown(prefs::MIXER_SEPARATOR_WIDTH_VISIBILITY)
@@ -280,11 +277,40 @@ fn section_rows(title: &str, rows: impl IntoIterator<Item = Edit>) -> Vec<Row> {
     std::iter::once(txt(note)).chain(edits(rows)).collect()
 }
 
-fn theme_tiles(s: &State, all: bool) -> Group {
+fn skin_tiles(s: &State) -> Group {
+    g("Skins", vec![Row::Tiles(TileList::Skins, os_theme::Design::ALL.iter().map(|d| d.name().into()).collect(), s.settings.skin)])
+}
+
+fn theme_tiles(s: &State) -> Group {
     let st = &s.settings;
-    let count = if all { st.themes.len() } else { 5 };
-    let names = st.themes.iter().take(count).map(|(name, _)| name.clone()).collect();
-    g(if all { "Saved and built-in themes" } else { "Choose a theme" }, vec![Row::Tiles(TileList::Themes, names, st.preset)])
+    g("Themes", vec![Row::Tiles(TileList::Themes, st.themes.iter().map(|(name, _)| name.clone()).collect(), st.preset)])
+}
+
+/// The Mixer style combo: the finish of the applied theme, else the program setting as the mixer shows it.
+fn mixer_style(s: &State) -> Row {
+    let text = s.fl_text.as_deref().and_then(|text| os_theme::fl::get_key(text, crate::mixer_skin::FINISH))
+        .filter(|value| crate::mixer_skin::Scope::ALL.iter().any(|scope| scope.label() == *value))
+        .unwrap_or_else(|| prefs::MIXER_STYLE.choices[crate::views::mixer::style_index(s.studio)]);
+    combo(text, 170.0, prefs::MIXER_STYLE.label)
+}
+
+/// What most people come for first: the skins, the themes, the mixer's look and the quick adjustments.
+fn first(s: &State) -> Vec<Group> {
+    let mut groups = vec![skin_tiles(s), theme_tiles(s)];
+    if s.settings.unreadable.is_some() { groups.push(g("", vec![Row::ThemeWarn])); }
+    let mut looks = vec![mixer_style(s)];
+    if visibility::shown(prefs::PLAYLIST_SCROLLBAR_STYLE_VISIBILITY) {
+        let style = &prefs::PLAYLIST_SCROLLBAR_STYLE;
+        looks.push(combo(prefs::choice(style), 154.0, style.label));
+    }
+    groups.push(g("Mixer and Playlist", looks));
+    groups.push(gf("Adjustments", false, vec![Row::ThemeKnobs]));
+    if visibility::shown(theme::CUSTOM_VISIBILITY) {
+        groups.push(g("Customize", vec![
+            Row::Buttons(vec![(theme::WINDOWS, 132.), (theme::TYPE, 143.), (theme::MIX, 130.), (theme::DETAILS, 132.)]),
+        ]));
+    }
+    groups
 }
 
 fn available(s: &State, row: Edit) -> bool {
@@ -353,19 +379,10 @@ pub fn page(s: &State) -> Vec<Group> {
         return groups;
     }
     if area == Area::Overview {
-        if !featured { groups.insert(0, theme_tiles(s, false)); }
-        if !featured && visibility::shown(theme::CUSTOM_VISIBILITY) {
-            groups.insert(1, g("Customize Standard", vec![
-                Row::Buttons(vec![(theme::WINDOWS, 132.), (theme::TYPE, 143.), (theme::MIX, 130.), (theme::DETAILS, 132.)]),
-            ]));
-        }
+        if !featured { groups.splice(0..0, first(s)); }
         let colors = common(s, area);
         if !colors.is_empty() {
             groups.push(g("Common changes", edits(std::iter::once(Edit::Preview).chain(colors))));
-        }
-        if st.unreadable.is_some() && !featured { groups.push(g("", vec![Row::ThemeWarn])); }
-        if !featured {
-            groups.push(gf("Advanced", true, vec![Row::ThemeKnobs]));
         }
         return groups;
     }
@@ -374,8 +391,8 @@ pub fn page(s: &State) -> Vec<Group> {
             groups.push(g("Standard themes", vec![txt("Theme files store the standard appearance."), Row::Buttons(vec![(STANDARD, 148.0)])]));
         } else {
             groups.insert(0, files());
-            groups.push(g("Base skin", vec![Row::Tiles(TileList::Skins, os_theme::Design::ALL.iter().map(|d| d.name().into()).collect(), st.skin)]));
-            groups.push(theme_tiles(s, true));
+            groups.push(skin_tiles(s));
+            groups.push(theme_tiles(s));
         }
         return groups;
     }

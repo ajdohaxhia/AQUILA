@@ -245,36 +245,7 @@ pub(crate) fn write_all(pairs: &[(String, String)]) {
             }
         }
         changed
-<<<<<<< HEAD
-    };
-    #[cfg(test)]
-    {
-        TEST.with(|s| set(&mut s.borrow_mut()));
-        for (key, value) in pairs {
-            mirror(key, &value.replace(['\r', '\n'], " "));
-        }
-    }
-    #[cfg(not(test))]
-    {
-        let mut s = STORE.get_or_init(|| Mutex::new(load())).lock().unwrap_or_else(|e| e.into_inner());
-        if set(&mut s) {
-            save(&s);
-        }
-    }
-||||||| 1e1823b5
-    };
-    #[cfg(test)]
-    TEST.with(|s| set(&mut s.borrow_mut()));
-    #[cfg(not(test))]
-    {
-        let mut s = STORE.get_or_init(|| Mutex::new(load())).lock().unwrap_or_else(|e| e.into_inner());
-        if set(&mut s) {
-            save(&s);
-        }
-    }
-=======
     });
->>>>>>> ml-new
 }
 
 /// The session's view of the same choices (one `settings.txt`), for the code that takes a store.

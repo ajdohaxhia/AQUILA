@@ -314,7 +314,6 @@ pub(crate) const GROUPS: &[(&str, &[(&str, &str)])] = &[
         ("Alt-drag pitch curves", "visible_piano-pitch-bend"),
         ("Saved progression categories", "visible_harmony-preset-library"),
         ("Pitch Points button", crate::piano_pitch::POINTS_VISIBILITY),
-        ("Note Properties dials", crate::piano_note_properties::DIALS_VISIBILITY),
         ("Chord Workspace shortcut", "visible_piano-chords"),
         ("Type chords button", crate::harmony::typed::VISIBILITY),
         ("Neo-soul / R&B chord presets", crate::harmony::SOUL_PRESETS_VISIBILITY),

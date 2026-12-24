@@ -253,8 +253,8 @@ fn opening_norm(t: Target, remembered: bool) -> bool {
 pub fn caption(s: &State, t: Target) -> String {
     match t {
         Target::SampleTempo(_) => return "Source tempo (BPM, 20-400)".into(),
-<<<<<<< HEAD
         Target::Knob(KnobId::MasterPitch) => "Master pitch (Hz)".into(),
+        Target::Knob(KnobId::Varispeed) => "Varispeed (0–1 or 220–880 Hz)".into(),
         Target::Tempo => "Tempo (BPM)".into(),
         _ => format!("Value for {}", target_name(s, t)),
     }
@@ -264,12 +264,6 @@ pub fn caption(s: &State, t: Target) -> String {
 /// names the owner of every kind).
 pub fn target_name(s: &State, t: Target) -> String {
     match t {
-||||||| 1e1823b5
-        Target::Knob(KnobId::MasterPitch) => return "Master pitch (Hz)".into(),
-=======
-        Target::Knob(KnobId::MasterPitch) => return "Master pitch (Hz)".into(),
-        Target::Knob(KnobId::Varispeed) => return "Varispeed (0–1 or 220–880 Hz)".into(),
->>>>>>> ml-new
         Target::Knob(k @ (KnobId::MixPan(m) | KnobId::MixSep(m) | KnobId::SlotMix(m, _))) => {
             let label = if let KnobId::MixSep(_) = k { "Stereo separation".to_string() } else { knob_label(s, k) };
             format!("{} - {label}", crate::mixer::name(s, m))
@@ -365,14 +359,8 @@ pub(crate) fn set(s: &mut State, t: Target, v: f64) {
         Target::Param(key, index) => {
             let before = crate::params::edit_value(s, key, index);
             if crate::params::set_param_value(s, key, index, v) {
-<<<<<<< HEAD
+                crate::plugin_modulation::base::set(s, key, index, v);
                 crate::control::param_set(s, key, index, before, v);
-||||||| 1e1823b5
-                crate::history::param(s, key, index, before, v);
-=======
-                crate::plugin_modulation::base::set(s,key,index,v);
-                crate::history::param(s, key, index, before, v);
->>>>>>> ml-new
                 s.params.record_edits.push(t);
             } else {
                 s.message = Some("The plugin did not take the value".into());

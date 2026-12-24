@@ -97,15 +97,6 @@ pub(crate) struct Opened {
     pub(crate) input_latency: Option<u32>,
 }
 
-<<<<<<< HEAD
-/// The inputs opened at most: the ones the menus list.
-const MAX_INPUTS: i32 = 8;
-/// The outputs opened at most, in pairs (spec: audio/track-io.md §2.1).
-const MAX_OUTPUTS: i32 = 16;
-||||||| 1e1823b5
-/// The inputs opened at most: the ones the menu lists.
-const MAX_INPUTS: i32 = 8;
-=======
 /// Bound the driver buffer allocation while allowing multichannel interfaces and MADI banks.
 const MAX_INPUTS: i32 = 64;
 
@@ -114,7 +105,6 @@ fn input_channel_attempts(reported: i32) -> [usize; 3] {
     // Keep the previous eight-channel configuration as a fallback for older drivers.
     [channels, channels.min(8), 0]
 }
->>>>>>> ml-new
 
 /// Loads driver `name` and plays `mix` on it: at `rate` when the driver takes it (else its own), at `buffer` frames
 /// when it takes that (else its own, the length set in its panel). Overloads and requests to be reset (a buffer length
@@ -194,19 +184,9 @@ pub(crate) fn open(name: &str, rate: Option<u32>, buffer: Option<u32>, mut mix: 
     mix.prepare_outputs(channels);
     let callback = driver.add_callback(move |info| {
         let half = (info.buffer_index & 1) as usize;
-<<<<<<< HEAD
         // The block's inputs first, so the streams rendering the next one hear them; the capture's too, while One-click
         // audio recording records.
         if !in_halves.0.is_empty() {
-||||||| 1e1823b5
-        // Publish input before the output wakes its feeder, for live monitoring and disk recording.
-        let cap = crate::capture::capture();
-        if (cap.on() || crate::input_monitor::monitor().on()) && !in_halves.0.is_empty() {
-=======
-        // Publish input before rendering or waking the feeder, for monitoring and disk recording.
-        let cap = crate::capture::capture();
-        if (cap.on() || crate::input_monitor::monitor().on()) && !in_halves.0.is_empty() {
->>>>>>> ml-new
             let last = in_halves.0.len() - 1;
             let n = in_format.bytes();
             let at = |ch: usize, f: usize| {
@@ -216,11 +196,8 @@ pub(crate) fn open(name: &str, rate: Option<u32>, buffer: Option<u32>, mut mix: 
                 decode(b, in_format, in_big)
             };
             input_ring().push(frames, at);
+            crate::capture::push_inputs(true, frames, at);
             crate::input_monitor::push_all(true, now.round() as u32, frames, at);
-            let cap = crate::capture::capture();
-            if cap.on() {
-                cap.push(frames, at);
-            }
         }
         let sum = mix.block_at(frames, channels, None);
         // One output: both sides (`Side::Both`).

@@ -1198,7 +1198,6 @@ pub enum Drag {
     ArrangerMarquee { x:f32, y:f32, base:u64, toggle:bool, focus:usize, bar:u32, cursor:Option<u32>, on_release:Option<crate::arranger::clip_edit::Action> },
     ArrangerResize { rect:Rect, x:f32, y:f32 },
     ArrangerNotes,
-    NotePropertyDial(crate::piano_note_properties::DialDrag),
     ArrangerVolume { y: f32, start: u8, changed: bool },
     ArrangerRoute { origin: (f32,f32) },
     ArrangerStrength { y: f32, start: u8 },
@@ -3787,9 +3786,9 @@ impl App {
 
     /// FILE > Open: the open dialog, starting in the project's folder.
     fn open_dialog(&mut self) {
-        use crate::project_files::{LEGACY_NATIVE_EXTENSION, NATIVE_EXTENSION};
         let start = self.state.session.path.as_ref().and_then(|p| p.parent().map(std::path::Path::to_path_buf));
-        let mut extensions = vec![NATIVE_EXTENSION, LEGACY_NATIVE_EXTENSION, "flp", "zip"];
+        let mut extensions = crate::project_files::PROJECT_EXTS.to_vec();
+        extensions.push("zip");
         if crate::workspace_visibility::shown("visible_foreign-sessions") {
             extensions.extend(["als", "ptx", "pts", "ptf"]);
         }
@@ -9417,7 +9416,6 @@ impl App {
                         if f.strength()!=value {crate::arranger::command(self,crate::arranger::Hit::Strength(value));}
                     }
                 }
-                Drag::NotePropertyDial(dial) => crate::piano_note_properties::drag(self, dial, y),
                 Drag::Dialog { dx, dy } => self.dialog_drag(x - dx, y - dy),
                 Drag::DialogText(target) => self.dialog_text_drag(target,x),
                 Drag::Text(target) => target.drag(self, x),
@@ -12808,7 +12806,6 @@ impl App {
         }
         let arranger_hit = self.arranger_open() && self.top_hit(self.mouse.0,self.mouse.1).is_some_and(|h|matches!(h.action,Action::Dlg(_)));
         if self.modal_open() || arranger_hit {
-            if crate::piano_note_properties::wheel(self, dy, shift) { return; }
             if crate::arranger::note_editor::wheel(self,dx,dy,shift,ctrl) {return;}
             if matches!(self.state.dialogs.last().map(|m| &m.body), Some(crate::dialog::Body::Arranger(f)) )
                 && let Some((grid,offset,limit)) = self.hits.iter().rev().find_map(|h| {
@@ -18337,7 +18334,7 @@ mod tests {
     /// Slots holding the file's parametric EQ get a Lemon Parametric EQ instance and show its name; adding the EQ
     /// stores the file's EQ (spec: plugins/lemon-parametric-eq-2.md §8).
     #[test]
-    fn mls_project_roundtrip_and_legacy_open() {
+    fn project_roundtrip_and_other_formats_open() {
         let dir=std::env::temp_dir().join(format!("lemon-lmn-{}",std::process::id()));
         let _=std::fs::remove_dir_all(&dir);std::fs::create_dir_all(&dir).unwrap();
         let mut app=App::new(None);*app.state.session.project=test_project();
@@ -18351,12 +18348,24 @@ mod tests {
         assert_eq!(App::new(Some(dir.join("Native.lmn"))).state.tempo, 101.0);
         std::fs::copy(dir.join("Native.lmn"), dir.join("Native_2.lmn")).unwrap();
         opened.save_new_version();
-        let native_version = dir.join("Native_3.mls");
+        let native_version = dir.join("Native_3.lmn");
         assert_eq!(opened.state.path.as_deref(), Some(native_version.as_path()));
         assert_eq!(App::new(Some(native_version.clone())).state.tempo, 101.0);
         crate::dialog::fake::live(true);
         opened.open_dialog();
-        for file in ["Native.lmn", "Native_3.mls"] {
+        // ML Studio's and Lemon Studio's names for the format open too, and Save writes them in place.
+        for (n, ext) in ["mls", "lemon"].into_iter().enumerate() {
+            let file = dir.join(format!("Studio.{ext}"));
+            std::fs::copy(&native_version, &file).unwrap();
+            let mut other = App::new(Some(file.clone()));
+            assert_eq!((other.state.path.as_deref(), other.state.tempo), (Some(file.as_path()), 101.0), "{ext}");
+            other.state.tempo = 90.0 + n as f64;
+            other.save(false);
+            assert_eq!(App::new(Some(file)).state.tempo, 90.0 + n as f64, "{ext}");
+        }
+        opened.state.dialogs.clear();
+        opened.open_dialog();
+        for file in ["Native.lmn", "Native_3.lmn", "Studio.mls", "Studio.lemon"] {
             assert!(top_file(&opened).entries.iter().any(|entry| entry.name == file), "{file}");
         }
         opened.state.dialogs.clear();
@@ -18366,8 +18375,8 @@ mod tests {
         let legacy=dir.join("Legacy.flp");std::fs::copy(dir.join("Native.lmn"),&legacy).unwrap();
         let mut imported=App::new(Some(legacy.clone()));
         assert_eq!(imported.state.session.project.channels.len(),app.state.session.project.channels.len());
-        imported.save_file_dialog(None);assert_eq!(top_file(&imported).name.text,"Legacy.mls");imported.state.dialogs.clear();
-        imported.save_new_version();assert_eq!(imported.state.session.path.as_deref(),Some(dir.join("Legacy_2.mls").as_path()));
+        imported.save_file_dialog(None);assert_eq!(top_file(&imported).name.text,"Legacy.lmn");imported.state.dialogs.clear();
+        imported.save_new_version();assert_eq!(imported.state.session.path.as_deref(),Some(dir.join("Legacy_2.lmn").as_path()));
         assert!(legacy.is_file());
         let _=std::fs::remove_dir_all(dir);
     }
@@ -22933,10 +22942,7 @@ mod tests {
         app.settings_act(SAct::Preset(2));
         app.settings_act(SAct::Preset(5));
         let five = app.state.fl_text.clone();
-        app.settings_act(SAct::Group("Advanced"));
-        app.state.settings.scroll = views::settings::content_h(&app.state);
-        frame(&mut app, &mut c, None);
-        let hue = hit_rect(&app, &Action::Settings(SAct::ThemeKnob(0)));
+        let hue = settings_page_rect(&mut app, &mut c, SAct::ThemeKnob(0));
         app.mouse_move(hue.cx(), hue.cy());
         for _ in 0..3 {
             app.wheel(0.0, 1.0, false, false);
@@ -23156,11 +23162,8 @@ mod tests {
         app.open_settings(THEME);
         app.settings_act(SAct::Preset(2));
         let base = PRESETS[0].1;
-        app.settings_act(SAct::Group("Advanced"));
-        app.state.settings.scroll = views::settings::content_h(&app.state);
-        frame(&mut app, &mut c, None);
         // Brightness: dragged up 30 px = a tenth of its 510 range.
-        let knob = hit_rect(&app, &Action::Settings(SAct::ThemeKnob(2)));
+        let knob = settings_page_rect(&mut app, &mut c, SAct::ThemeKnob(2));
         let v0 = knob_value(&FlTheme::parse(base), 2);
         app.mouse_move(knob.cx(), knob.cy());
         app.mouse_down();
@@ -26754,8 +26757,19 @@ mod tests {
 
     /// A button of the Theme page, scrolled into view: the skins and themes come before the editors.
     fn theme_page_button(app: &mut App, c: &mut Canvas, label: &'static str) -> Rect {
-        let action = Action::Settings(crate::views::settings::SAct::Button(label));
-        for _ in 0..40 {
+        settings_page_rect(app, c, crate::views::settings::SAct::Button(label))
+    }
+
+    /// Where the open Settings page shows the control `act`: scrolled to it, from the top, when it is not on screen.
+    fn settings_page_rect(app: &mut App, c: &mut Canvas, act: crate::views::settings::SAct) -> Rect {
+        let action = Action::Settings(act);
+        frame(app, c, None);
+        if !app.hits.iter().any(|h| h.action == action) {
+            app.state.settings.scroll = 0.0;
+            app.invalidate();
+            frame(app, c, None);
+        }
+        for _ in 0..80 {
             if let Some(hit) = app.hits.iter().rev().find(|h| h.action == action) {
                 return hit.rect;
             }
@@ -26763,7 +26777,7 @@ mod tests {
             app.invalidate();
             frame(app, c, None);
         }
-        panic!("no {label:?} on the Theme page");
+        panic!("no {action:?} on the page");
     }
 
     fn click_popup_item(app: &mut App, c: &mut Canvas, target: impl Fn(&crate::playlist::PItem) -> bool) {
@@ -32020,11 +32034,11 @@ app.state.cables.borrow_mut().animate(false);
         assert_eq!(app.top_message().unwrap().0, "Choose a new project file");
         named(&mut app, winit::keyboard::NamedKey::Enter);
 
-        let copy = source.with_extension("mls");
+        let copy = source.with_extension("lmn");
         crate::dialog::fake::live(true);
         app.save_then(None);
-        assert_eq!(top_file(&app).name.text, "Older song.mls");
-        typed(&mut app, "Older song.lmn");
+        assert_eq!(top_file(&app).name.text, "Older song.lmn");
+        typed(&mut app, "Older song.mls");
         named(&mut app, winit::keyboard::NamedKey::Enter);
         crate::dialog::fake::live(false);
         assert_eq!(std::fs::read(&source).unwrap(), original);
@@ -32109,13 +32123,13 @@ app.state.cables.borrow_mut().animate(false);
             named(&mut app, NamedKey::Enter);
             assert_eq!(app.state.dialogs.len(), 1, "Tab went round to Yes");
             let f = top_file(&app);
-            assert_eq!((f.mode, f.name.text.as_str(), f.name.all), (crate::filedlg::Mode::Save, "Untitled.mls", true));
+            assert_eq!((f.mode, f.name.text.as_str(), f.name.all), (crate::filedlg::Mode::Save, "Untitled.lmn", true));
             frame(&mut app, &mut c, None);
             let target = dir.join(format!("Tune {design:?}"));
             typed(&mut app, &target.display().to_string());
             assert!(!app.want_exit);
             named(&mut app, NamedKey::Enter);
-            let saved = dir.join(format!("Tune {design:?}.mls"));
+            let saved = dir.join(format!("Tune {design:?}.lmn"));
             assert!(saved.exists() && !app.unsaved(), "saved with the type's extension: {:?}", app.state.message);
             assert!(app.want_exit && !app.modal_open(), "then the window closes");
             // Save as onto that file: the replace question starts on No; Yes replaces.
@@ -32126,7 +32140,7 @@ app.state.cables.borrow_mut().animate(false);
             assert_eq!(top_file(&app).dir, dir, "the dialog starts in the project's folder");
             named(&mut app, NamedKey::Enter);
             assert_eq!(app.state.dialogs.len(), 2);
-            assert_eq!(app.top_message().unwrap().1, format!("Tune {design:?}.mls already exists.\nDo you want to replace it?"));
+            assert_eq!(app.top_message().unwrap().1, format!("Tune {design:?}.lmn already exists.\nDo you want to replace it?"));
             frame(&mut app, &mut c, None);
             named(&mut app, NamedKey::Enter);
             assert_eq!(app.state.dialogs.len(), 1, "No goes back to the dialog");
@@ -32250,7 +32264,7 @@ app.state.cables.borrow_mut().animate(false);
         let place = hit_rect(&app, &Action::Dlg(DHit::Place(0)));
         click(&mut app, &mut c, place);
         assert_eq!(top_file(&app).dir, folder);
-        assert_eq!(top_file(&app).name.text, "Song.mls");
+        assert_eq!(top_file(&app).name.text, "Song.lmn");
         let remove = hit_rect(&app, &Action::Dlg(DHit::RemoveFavorite(0)));
         click(&mut app, &mut c, remove);
         assert_eq!(top_file(&app).dir, folder);
@@ -36439,14 +36453,14 @@ app.state.cables.borrow_mut().animate(false);
         escape(&mut app);
         assert_eq!(fake::shown(), (0, 2), "no open or file dialog");
         assert!(app.export.is_none());
-        assert!(!dir.join("Other_2.mls").exists(), "no new version");
+        assert!(!dir.join("Other_2.lmn").exists(), "no new version");
 
         app.state.tempo = 100.0;
         key(&mut app, "s", false);
         assert_eq!(fake::shown(), (0, 2), "Ctrl+S does not ask");
         assert!(!app.unsaved(), "Ctrl+S saved in place");
         key(&mut app, "n", false);
-        assert!(dir.join("Other_2.mls").exists(), "Ctrl+N still saves a new version");
+        assert!(dir.join("Other_2.lmn").exists(), "Ctrl+N still saves a new version");
         key(&mut app, "o", false);
         assert_eq!(fake::shown(), (1, 2), "Ctrl+O still asks for a file");
         key(&mut app, "r", false);

@@ -51,7 +51,7 @@ impl Kind {
             if is("vstpreset") { Self::Vst3Preset }
             else if is(crate::presets::EXT) { Self::NativePreset }
             else { Self::Vst2Preset }
-        } else if crate::project_files::is_project_path(path) || crate::project_files::is_exchange_project_path(path) {
+        } else if crate::project_files::is_project(path) || crate::project_files::is_exchange_project_path(path) {
             Self::Project
         } else if ["zip", "rar", "7z", "tar", "gz"].iter().any(|known| is(known)) {
             Self::Archive

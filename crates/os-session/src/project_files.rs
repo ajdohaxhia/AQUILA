@@ -67,15 +67,14 @@ fn files_under(dir: &Path, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// The files of data folder `dir` the project does not use (`used`: the files it refers to): those in its Samples,
 /// What Save writes: Lemon Studio's own project file (spec: flp/lemon-format.md).
 pub const EXT: &str = "lemon";
 
 /// The project files Lemon Studio opens: its own, and the FLPs it migrates from (spec: flp/lemon-format.md).
-/// `.lmn`: AQUILA's own projects (ML Studio's format, `os_app::project_files::EXT`).
-pub const PROJECT_EXTS: [&str; 3] = [EXT, "lmn", "flp"];
+/// `.lmn`: AQUILA's own projects (`os_app::project_files::EXT`); `.mls`: ML Studio's since its 1.2.
+pub const PROJECT_EXTS: [&str; 4] = [EXT, "lmn", "mls", "flp"];
 
-/// Whether `p` is a project file by its extension (`.lemon`, `.lmn` or `.flp`).
+/// Whether `p` is a project file by its extension (`.lemon`, `.lmn`, `.mls` or `.flp`).
 pub fn is_project(p: &Path) -> bool {
     p.extension().is_some_and(|e| PROJECT_EXTS.iter().any(|x| e.eq_ignore_ascii_case(x)))
 }
@@ -91,6 +90,7 @@ pub fn as_lemon(p: &Path) -> PathBuf {
     p.with_extension(EXT)
 }
 
+/// The files of data folder `dir` the project does not use (`used`: the files it refers to): those in its Samples,
 /// Recorded and Rendered folders, project files never. Sorted by path.
 pub fn unused_files(dir: &Path, used: &[PathBuf]) -> Vec<PathBuf> {
     let mut found = Vec::new();

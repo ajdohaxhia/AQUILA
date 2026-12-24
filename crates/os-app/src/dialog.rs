@@ -359,7 +359,7 @@ impl Modal {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum TextTarget { Name, Path, Project(u8), HeadphoneSearch, RouteSearch, MixerCount, Normalize, SigNumerator, NoteProperty(usize), Collaboration(usize), ArcadeSearch }
+pub enum TextTarget { Name, Path, Project(u8), HeadphoneSearch, RouteSearch, MixerCount, Normalize, SigNumerator, Collaboration(usize), ArcadeSearch }
 
 fn text_field(body: &mut Body, target: TextTarget) -> Option<&mut Field> {
     match (body, target) {
@@ -378,7 +378,6 @@ fn text_field(body: &mut Body, target: TextTarget) -> Option<&mut Field> {
         (Body::MixerInsert(f), TextTarget::MixerCount) => Some(&mut f.field),
         (Body::TimeSig(f), TextTarget::SigNumerator) => Some(&mut f.num),
         (Body::Normalize(f), TextTarget::Normalize) => Some(&mut f.target),
-        (Body::NoteProperties(f), TextTarget::NoteProperty(i)) => f.focus_field(i),
         (Body::Collaboration(f), TextTarget::Collaboration(i)) => f.focus_field(i),
         _ => None,
     }

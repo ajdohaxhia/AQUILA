@@ -146,13 +146,8 @@ pub fn band_k(s: &State) -> f32 {
 /// at its scale, up to a whole px. A squeezed toolbar (`band_k` below 1) would otherwise leave the workspace's top on a
 /// fraction, and the windows kept on whole px in it (`win_clamp::set_pos`) a fraction off what is worked out from it.
 pub fn band_h(s: &State) -> f32 {
-<<<<<<< HEAD
-    (toolbar::display_layout(s).band_h() * band_k(s) - 1e-3).ceil()
-||||||| 1e1823b5
-    toolbar::display_layout(s).band_h() * band_k(s)
-=======
-    if smooth_bar::active(s) { smooth_bar::HEIGHT * band_k(s) } else { toolbar::display_layout(s).band_h() * band_k(s) }
->>>>>>> ml-new
+    let h = if smooth_bar::active(s) { smooth_bar::HEIGHT } else { toolbar::display_layout(s).band_h() };
+    (h * band_k(s) - 1e-3).ceil()
 }
 
 /// `r` in px `k` times as big.
@@ -263,13 +258,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
     else if docked.is_none() && !crate::wallpaper::paint(ui, work) && crate::workspace_visibility::shown("visible_watermark") {
         let wm = ui.t.watermark;
         icons::logo(ui.c, work.cx(), work.cy() + 40.0, 170.0, wm);
-<<<<<<< HEAD
         let version = format!("AQUILA v{}", crate::version::staged());
-||||||| 1e1823b5
-        let version = concat!("ML Studio v", env!("CARGO_PKG_VERSION"), " - pre-alpha");
-=======
-        let version = format!("ML Studio {}", crate::updates::display_version());
->>>>>>> ml-new
         let vc = ui.t.version_text;
         let vw = ui.c.text_width(crate::views::fnt(16.0), &version);
         ui.c.text(crate::views::fnt(16.0), work.cx() - vw / 2.0, h - 22.0, vc, &version);
@@ -647,33 +636,13 @@ pub fn window_frame_ex(ui: &mut Ui, win: Win, r: Rect, title: &str, title_x: f32
         ui.c.fill_rect(Rect::new(r.x, r.y + 22.0, r.w, 1.0), color);
     }
     let title_ink = if playlist { Chrome::PlaylistBarInk.or(t, t.text) } else { t.text };
-<<<<<<< HEAD
-    let font = if t.style.vintage_2005 {os_ui::Font::vintage(12)}else{kit::title_font(t, os_ui::Font::new(17))};
-    // The title stops short of the window buttons (a narrow window cuts it).
-    ui.c.text_clip(font, r.x + title_x, r.y + 1.0, (title_room(r, buttons) - title_x).max(0.0), title_ink, title);
-||||||| 1e1823b5
-    let font = if t.style.vintage_2005 {os_ui::Font::vintage(12)}else{kit::title_font(t, os_ui::Font::new(17))};
-    if t.appearance.title_text.is_some() {
-        let width = (r.w - title_x - if buttons { 66.0 } else { 4.0 }).max(0.0);
-        ui.c.text_clip(font, r.x + title_x, r.y + 1.0, width, title_ink, title);
-    } else {
-        ui.c.text(font, r.x + title_x, r.y + 1.0, title_ink, title);
-    }
-=======
-    let font = if t.style.ml_smooth || t.style.fl_aero { os_ui::Font::new(13).bold() } else if t.style.vintage_2005 {os_ui::Font::vintage(12)}else{kit::title_font(t, os_ui::Font::new(17))};
+    let special = t.style.ml_smooth || t.style.fl_aero;
+    let font = if special { os_ui::Font::new(13).bold() } else if t.style.vintage_2005 {os_ui::Font::vintage(12)}else{kit::title_font(t, os_ui::Font::new(17))};
     let font = standard::title(t, font);
-    if t.style.ml_smooth || t.style.fl_aero || t.appearance.custom.title_size.is_some() {
-        let y = bar.cy() - ui.c.line_height(font) * 0.5;
-        let reserve = if buttons && t.appearance.custom.title_size.is_some() { 90. } else if buttons { 66. } else { 4. };
-        let width = (r.w - title_x - reserve).max(0.);
-        ui.c.text_clip(font, r.x + title_x, y, width, title_ink, title);
-    } else if t.appearance.title_text.is_some() {
-        let width = (r.w - title_x - if buttons { 66.0 } else { 4.0 }).max(0.0);
-        ui.c.text_clip(font, r.x + title_x, r.y + 1.0, width, title_ink, title);
-    } else {
-        ui.c.text(font, r.x + title_x, r.y + 1.0, title_ink, title);
-    }
->>>>>>> ml-new
+    let y = if special || t.appearance.custom.title_size.is_some() { bar.cy() - ui.c.line_height(font) * 0.5 } else { r.y + 1.0 };
+    // The title stops short of the window buttons (a narrow window cuts it).
+    let room = title_room(r, buttons) - if buttons && t.appearance.custom.title_size.is_some() { 24.0 } else { 0.0 };
+    ui.c.text_clip(font, r.x + title_x, y, (room - title_x).max(0.0), title_ink, title);
     ui.hit(bar, Action::WinDrag(win), "Drag to move");
     // Minimize / maximize / close glyphs at the right (1862, 1881, 1901 at full width).
     if buttons {

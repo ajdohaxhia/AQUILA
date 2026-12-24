@@ -458,37 +458,7 @@ mod tests {
     #[test]
     fn loop_audio_records_three_lanes_without_trimming_away_previous_passes() {
         let _lock=crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e|e.into_inner());
-<<<<<<< HEAD
-        let mut app=App::new(None);app.state.session.project=crate::locked::Locked::new(crate::app::test_project());app.state.session.project.tempo=Some(120.);app.state.tempo=120.;
-        app.state.session.project.playlist_loop =Some((0,192));flag(Opt::Loop,true);
-        app.set_mixer_input(1,Some(Input{device:"Test ASIO".into(),asio:true,first:0,stereo:false}));
-        app.prepare_mixer_take().unwrap();app.transport.pretend_at(0.,true);app.transport.pretend_seconds(0.);app.one_click_tick();
-        for _ in 0..80 {crate::capture::push_inputs(true,600,|_,_|0.25);}
-        app.transport.pretend_at(192.,true);app.transport.pretend_seconds(1.);app.one_click_tick();
-        app.transport.pretend_at(0.,true);app.transport.pretend_seconds(0.);app.one_click_tick();
-        for _ in 0..80 {crate::capture::push_inputs(true,600,|_,_|0.5);}
-        app.transport.pretend_at(0.,true);app.one_click_tick();
-        for _ in 0..40 {crate::capture::push_inputs(true,600,|_,_|0.75);}
-        app.transport.stop();
-        for _ in 0..500 {app.one_click_tick();if app.audio_rec.is_none(){break;}std::thread::sleep(std::time::Duration::from_millis(5));}
-        assert!(app.audio_rec.is_none(),"{:?}",app.state.message);
-||||||| 1e1823b5
-        let mut app=App::new(None);app.state.project=crate::app::test_project();app.state.project.tempo=Some(120.);app.state.tempo=120.;
-        app.state.session.project.playlist_loop =Some((0,192));flag(Opt::Loop,true);
-        app.set_mixer_input(1,Some(Input{device:"Test ASIO".into(),asio:true,first:0,stereo:false}));
-        app.prepare_mixer_take().unwrap();app.transport.pretend_at(0.,true);app.transport.pretend_seconds(0.);app.one_click_tick();
-        for _ in 0..80 {crate::capture::push_inputs(true,600,|_,_|0.25);}
-        app.transport.pretend_at(192.,true);app.transport.pretend_seconds(1.);app.one_click_tick();
-        app.transport.pretend_at(0.,true);app.transport.pretend_seconds(0.);app.one_click_tick();
-        for _ in 0..80 {crate::capture::push_inputs(true,600,|_,_|0.5);}
-        app.transport.pretend_at(0.,true);app.one_click_tick();
-        for _ in 0..40 {crate::capture::push_inputs(true,600,|_,_|0.75);}
-        app.transport.stop();
-        for _ in 0..500 {app.one_click_tick();if app.audio_rec.is_none(){break;}std::thread::sleep(std::time::Duration::from_millis(5));}
-        assert!(app.audio_rec.is_none(),"{:?}",app.state.message);
-=======
         let mut app = record_three_loop_passes(crate::record::AudioMode::CompTakes, false);
->>>>>>> ml-new
         let p=crate::comping::for_mixer(&app.state,1).unwrap();
         let takes:Vec<_>=pl::clips(&app.state).iter().filter(|c|crate::comping::parent(&app.state,c.track)==Some(p)).collect();
         assert_eq!(takes.len(),2,"{:?}",app.state.message);

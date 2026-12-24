@@ -190,7 +190,7 @@ fn smooth_velocity(velocity: u8) -> Color {
 
 fn note_colors(
     t: &Palette, n: &Note, selected: bool, polished: bool, harmony: bool, ml_smooth: bool, shared: Option<Color>,
-    edges: [Option<Color>; 2],
+    own: Option<Color>, edges: [Option<Color>; 2],
 ) -> (Color, Color, Color, Color) {
     if selected && !polished {
         return (t.note_sel_top, t.note_sel_bottom, t.note_sel_rim, t.note_sel_text);
@@ -211,12 +211,14 @@ fn note_colors(
             let note = smooth_velocity(n.velocity);
             (note, note.shade(-0.06), note.shade(-0.35), lk::ink_on(note))
         } else {
-            (t.note_top, t.note_bottom, t.note_rim, t.note_text)
+            // The pattern's own colour in the Studio skin.
+            own.map_or((t.note_top, t.note_bottom, t.note_rim, t.note_text),
+                |c| (c.mix(Color::rgb(0xffffff), 0.20), c, c.mix(Color::rgb(0), 0.45), lk::ink_on(c)))
         }
     } else {
-            let c=crate::piano_note_mode::color(t,n.group&15);
-            (c.shade(0.08),c.shade(-0.08),c.shade(-0.30),
-                crate::piano_note_mode::custom_color(t, n.group).map_or(Color::rgb(0x152019), lk::ink_on))
+        let c = crate::piano_note_mode::color(t, n.group & 15);
+        (c.shade(0.08), c.shade(-0.08), c.shade(-0.30),
+            crate::piano_note_mode::custom_color(t, n.group).map_or(Color::rgb(0x152019), lk::ink_on))
     };
     if edges == [None; 2] { return (top, bottom, rim, text); }
     let top = edges[0].unwrap_or(top);
@@ -425,7 +427,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
                 if hit.is_empty() { continue; }
                 let row = if s.piano.harmony.shade {
                     if s.piano.harmony.allows(i32::from(note.key)) { t.pr_row } else { t.pr_row_black.shade(-0.18) }
-                } else if is_black(i32::from(note.key)) && crate::piano_tools::view_on("piano_grid_highlights", true) {
+                } else if is_black(i32::from(note.key)) && s.piano.highlights {
                     t.pr_row_black
                 } else { t.pr_row };
                 let ink = part_colors.get(&note.channel).copied().unwrap_or_else(|| {
@@ -472,14 +474,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     }
     stack_edges(ui, &g, &l.grid, notes, ch);
     let label_font = Font::new(11);
-<<<<<<< HEAD
     let own = own_colour(ui, s);
     // The group a click highlighted: a cyan outline, as FL (spec: ui/piano-note-groups.md §3).
     let group_hl = crate::note_groups::highlighted(s);
-    for (i, n) in notes.iter().enumerate().filter(|(_, n)| Some(n.channel) == ch) {
-||||||| 1e1823b5
-    for (i, n) in notes.iter().enumerate().filter(|(_, n)| Some(n.channel) == ch) {
-=======
     let pitch_draw = crate::piano_pitch::shown(s);
     let points = crate::piano_pitch::points_active(s);
     let focus = if points && sel.len() == 1 { sel.iter().next().copied() } else {None};
@@ -488,7 +485,6 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     for (i, n) in indexed.filter(|(_, n)| Some(n.channel) == ch) {
         let pitch_focus = if points { focus == Some(i) } else { sel.contains(&i) };
         if pitch_draw && crate::piano_pitch::paint_note(ui, s, &g, i, n, pitch_focus) { continue; }
->>>>>>> ml-new
         let Some(nr) = g.note_rect(n) else { continue };
         let vis = nr.intersect(&l.grid);
         if vis.w <= 0.0 || vis.h <= 0.0 {
@@ -497,35 +493,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         let selected = sel.contains(&i);
         let hint = format!("{}  -  velocity {}%", key_name(i32::from(n.key)), (u32::from(n.velocity) * 100 + 64) / 128);
         ui.hit(vis, Action::PianoNote(i), hint);
-<<<<<<< HEAD
-        let (top, bottom, rim, text) = if selected {
-            (t.note_sel_top, t.note_sel_bottom, t.note_sel_rim, t.note_sel_text)
-        } else if n.muted() {
-            // Muted (§9): grey body, measured from FL.
-            (ui.t.s(0x6d7276), ui.t.s(0x63686c), ui.t.s(0x474a4d), ui.t.tx(0xc4c8cc))
-        } else {
-            if n.group & 15 == 0 && t.appearance.note_groups & 1 == 0 {
-                own.map_or((t.note_top, t.note_bottom, t.note_rim, t.note_text), |c| (c.mix(Color::rgb(0xffffff), 0.20), c, c.mix(Color::rgb(0), 0.45), lk::ink_on(c)))
-            }else{
-                let c=crate::piano_note_mode::color(t,n.group&15);
-                (c.shade(0.08),c.shade(-0.08),c.shade(-0.30),
-                    crate::piano_note_mode::custom_color(t, n.group).map_or(Color::rgb(0x152019), lk::ink_on))
-||||||| 1e1823b5
-        let (top, bottom, rim, text) = if selected {
-            (t.note_sel_top, t.note_sel_bottom, t.note_sel_rim, t.note_sel_text)
-        } else if n.muted() {
-            // Muted (§9): grey body, measured from FL.
-            (ui.t.s(0x6d7276), ui.t.s(0x63686c), ui.t.s(0x474a4d), ui.t.tx(0xc4c8cc))
-        } else {
-            if n.group & 15 == 0 && t.appearance.note_groups & 1 == 0 {(t.note_top,t.note_bottom,t.note_rim,t.note_text)}else{
-                let c=crate::piano_note_mode::color(t,n.group&15);
-                (c.shade(0.08),c.shade(-0.08),c.shade(-0.30),
-                    crate::piano_note_mode::custom_color(t, n.group).map_or(Color::rgb(0x152019), lk::ink_on))
-=======
         let edges = crate::piano_note_mode::gradient_overrides(ui.regular_palette, n.group);
         let explicit_gradient = !selected && !n.muted() && edges != [None; 2];
         let (top, bottom, rim, text) =
-            note_colors(t, n, selected, polished, harmony_pane.is_some(), s.ml_smooth, part_colors.get(&n.channel).copied(), edges);
+            note_colors(t, n, selected, polished, harmony_pane.is_some(), s.ml_smooth, part_colors.get(&n.channel).copied(), own, edges);
         let (body, rim, text) = if s.fl_aero && !explicit_gradient {
             let face = if selected { t.accent } else { top.mix(bottom,0.42) };
             os_ui::aero::glass(ui.c,nr,face,3.);
@@ -540,7 +511,6 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
                 if b.h >= 7. && b.w >= 5. {
                     ui.c.fill_cell(Rect::new(b.x, b.y, b.w, 1. / ui.c.scale), face.mix(t.text, 0.24));
                 }
->>>>>>> ml-new
             }
             (b,border,lk::ink_on(face))
         } else if s.ml_smooth && !explicit_gradient {
@@ -648,7 +618,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
             continue;
         }
         let edges = crate::piano_note_mode::gradient_overrides(ui.regular_palette, note.group);
-        let (top, bottom, rim, text) = note_colors(t, &note, false, polished, harmony_pane.is_some(), s.ml_smooth, part_colors.get(&note.channel).copied(), edges);
+        let (top, bottom, rim, text) = note_colors(t, &note, false, polished, harmony_pane.is_some(), s.ml_smooth, part_colors.get(&note.channel).copied(), own, edges);
         let face = top.mix(bottom, 0.4);
         let body = preview_box(ui, nr, rim, face);
         ui.c.stroke_rrect(nr.inset(0.5), 2., 1., t.accent.with_alpha(160));
@@ -1507,57 +1477,30 @@ fn grid_rows(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, clip: Rect, selecting
     let scale = ui.c.scale;
     let pixel = 1.0 / scale;
     let (lo, hi) = g.visible_keys();
-<<<<<<< HEAD
-||||||| 1e1823b5
-    let mut bands = Vec::with_capacity((hi - lo + 1).max(0) as usize);
-    for key in lo..=hi {
-        if !g.keys.contains(&key) { continue; }
-        let y = g.y_of(key);
-        let fill = if s.piano.harmony.shade {if s.piano.harmony.allows(key){white}else{black.shade(-0.18)}}else if is_black(key) && crate::piano_tools::view_on("piano_grid_highlights",true) { black } else { white };
-        let bottom = ((y + g.row) * scale).round() / scale;
-        let line_y = bottom - pixel;
-        ui.c.fill_rect(Rect::new(gr.x, y, gr.w, g.row), fill);
-        ui.c.fill_rect(Rect::new(gr.x, line_y, gr.w, pixel), sub(t, white, 0x0a));
-        bands.push((y, (line_y - y).max(0.0), fill));
-    }
-=======
-    let mut bands = Vec::new();
-    if !s.ml_smooth { bands.reserve((hi - lo + 1).max(0) as usize); }
-    let highlight = crate::piano_tools::view_on("piano_grid_highlights",true);
+    // ML Smooth draws flat rows: a line only under each C, or a faint one under every row with its defined grid.
     let defined = s.ml_smooth && crate::prefs::index(&crate::prefs::SMOOTH_GRID) == 1;
-    for key in lo..=hi {
-        if !g.keys.contains(&key) { continue; }
+    let row = |ui: &mut Ui, key: i32, fill: Color, line: Color, bands: &mut Vec<(f32, f32, Color)>| {
         let y = g.y_of(key);
-        let fill = if s.piano.harmony.shade {if s.piano.harmony.allows(key){white}else{black.shade(-0.18)}}else if is_black(key) && highlight { black } else { white };
         let bottom = ((y + g.row) * scale).round() / scale;
         let line_y = bottom - pixel;
-        let face = Rect::new(gr.x, y, gr.w, g.row);
+        let (face, rule) = (Rect::new(gr.x, y, gr.w, g.row), Rect::new(gr.x, line_y, gr.w, pixel));
+        let octave = key.rem_euclid(12) == 0;
         if flush { ui.c.fill_cell(face, fill); } else { ui.c.fill_rect(face, fill); }
-        // Middle C and its octaves anchor the pitch grid at any row height.
-        let rule = Rect::new(gr.x, line_y, gr.w, pixel);
         if s.ml_smooth {
-            if key.rem_euclid(12) == 0 || defined {
-                ui.c.fill_cell(rule, t.text.with_alpha(if key.rem_euclid(12) == 0 { 53 } else { 20 }));
-            }
-            continue;
+            if octave || defined { ui.c.fill_cell(rule, t.text.with_alpha(if octave { 53 } else { 20 })); }
+            return;
         }
-        let line = if flush && key.rem_euclid(12) == 0 { t.pr_line(t.pr_bar) } else { sub(t, white, 0x0a) };
+        let line = if flush && octave { t.pr_line(t.pr_bar) } else { line };
         if flush { ui.c.fill_cell(rule, line); } else { ui.c.fill_rect(rule, line); }
         bands.push((y, (line_y - y).max(0.0), fill));
-    }
->>>>>>> ml-new
+    };
     let bar = if selecting { ui.t.s(0x0e080c) } else { bar_line(t) };
     if s.piano.harmony.shade {
         let mut bands = Vec::with_capacity((hi - lo + 1).max(0) as usize);
         for key in lo..=hi {
             if !g.keys.contains(&key) { continue; }
-            let y = g.y_of(key);
             let fill = if s.piano.harmony.allows(key) { white } else { black.shade(-0.18) };
-            let bottom = ((y + g.row) * scale).round() / scale;
-            let line_y = bottom - pixel;
-            ui.c.fill_rect(Rect::new(gr.x, y, gr.w, g.row), fill);
-            ui.c.fill_rect(Rect::new(gr.x, line_y, gr.w, pixel), sub(t, white, 0x0a));
-            bands.push((y, (line_y - y).max(0.0), fill));
+            row(ui, key, fill, sub(t, white, 0x0a), &mut bands);
         }
         columns(ui, s, g, gr, &bands, bar);
     } else {
@@ -1571,16 +1514,11 @@ fn grid_rows(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, clip: Rect, selecting
             let mut bands = Vec::with_capacity((hi - lo + 1).max(0) as usize);
             for key in lo..=hi {
                 if !g.keys.contains(&key) { continue; }
-                let y = g.y_of(key);
                 let pc = key.rem_euclid(12);
                 let fill = if light & 1 << pc != 0 { white } else { black };
-                let bottom = ((y + g.row) * scale).round() / scale;
-                let line_y = bottom - pixel;
-                ui.c.fill_rect(Rect::new(gr.x, y, gr.w, g.row), fill);
                 // The line under B (the octave) is darker, more so with Note grid highlights off (§3).
                 let d = if pc == 11 && !s.piano.highlights { 0x12 } else { 0x0a };
-                ui.c.fill_rect(Rect::new(gr.x, line_y, gr.w, pixel), sub(t, white, d));
-                bands.push((y, (line_y - y).max(0.0), fill));
+                row(ui, key, fill, sub(t, white, d), &mut bands);
             }
             columns(ui, s, g, gr, &bands, bar);
             ui.c.pop_clip();
@@ -1689,7 +1627,8 @@ fn velocity_panel(
         pitch_scroll(ui, s, p, l.vscroll);
     }
     ui.c.push_clip(p);
-    let stems = own_colour(ui, s).unwrap_or(t.velocity);
+    let own = own_colour(ui, s);
+    let stems = own.unwrap_or(t.velocity);
     // Paint the reference velocities below the editable channel's controls.
     let reference = notes.iter().enumerate()
         .filter(|(_, n)| ghosts && lane == Lane::Velocity && Some(n.channel) != ch)
@@ -1723,7 +1662,7 @@ fn velocity_panel(
         } else if match_note_colors {
             let selected = sel.contains(&idx);
             let edges = crate::piano_note_mode::gradient_overrides(ui.regular_palette, n.group);
-            let (top, bottom, rim, _) = note_colors(t, n, selected, polished, harmony, s.ml_smooth, part_color, edges);
+            let (top, bottom, rim, _) = note_colors(t, n, selected, polished, harmony, s.ml_smooth, part_color, own, edges);
             let body = top.mix(bottom, if s.ml_smooth { 0.3 } else { 0.45 });
             if selected && s.ml_smooth {
                 (body, t.text)

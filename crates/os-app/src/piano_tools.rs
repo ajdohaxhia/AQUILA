@@ -176,7 +176,7 @@ pub(crate) fn default_options_menu(s:&State,x:f32,y:f32)->Popup {
     edit.push(check("Resize notes from left edge", piano::LEFT_EDGE_RESIZE, false));
     edit.push(check("D duplicates notes (typing keyboard off)","piano_d_duplicate",true));
     let mut helpers=group("View");helpers.retain(|i|!matches!(i.cmd,Cmd::Piano(NCmd::AddMarker)));
-    helpers.extend([PItem::new("Key, scale and highlighting...",Cmd::Harmony(crate::harmony::HCmd::Menu(10))),check("Note grid highlights","piano_grid_highlights",true)]);
+    helpers.extend([PItem::new("Key, scale and highlighting...",Cmd::Harmony(crate::harmony::HCmd::Menu(10)))]);
     let mut view = vec![keyboard_width_menu(), PItem::sub("Keyboard style", vec![
         item("FL 11 style", NCmd::KeyboardStyle(true)).mark(Mark::Radio(classic_keyboard())),
         item("Piano-shaped", NCmd::KeyboardStyle(false)).mark(Mark::Radio(!classic_keyboard())),

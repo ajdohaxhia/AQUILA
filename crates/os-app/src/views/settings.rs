@@ -1179,16 +1179,8 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                     Check("Open detached plugins with the main window", false),
                     Check("Don't limit windows to screen", false),
                     Check("Limit the number of open plugin editors", true),
-<<<<<<< HEAD
-                    Check("Hide plugin window strip by default", true),
-                    Check("Disable computer keyboard priority by default", false),
-||||||| 1e1823b5
-                    Check("Hide plugin window toolbar by default", true),
-                    Check("Disable typing keyboard priority by default", false),
-=======
                     Check(crate::prefs::HIDE_PLUGIN_TOOLBAR.label, crate::prefs::HIDE_PLUGIN_TOOLBAR.default),
-                    Check("Disable typing keyboard priority by default", false),
->>>>>>> ml-new
+                    Check("Disable computer keyboard priority by default", false),
                 ]),
                 gf("Startup and templates", true, vec![
                     combo("Default template", 160.0, "Startup project"),
@@ -1208,15 +1200,6 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                     &crate::prefs::DETACHED_NAMES, &crate::prefs::DETACHED_DROPS];
                 groups.push(gf("Playlist and Mixer linking", true,
                     choices.iter().map(|pref| Check(pref.label, pref.default)).collect()));
-            }
-            if crate::workspace_visibility::shown(crate::usage::VISIBILITY) || crate::prefs::check(&crate::usage::ENABLED) {
-                let pref = crate::usage::ENABLED;
-                groups.push(g("Privacy", vec![
-                    Check(pref.label, pref.default),
-                    txt("Every two minutes while open, send ML Studio a random profile ID,"),
-                    txt("platform and build number to count installations and active copies."),
-                    txt("Optional. Turn this off at any time to stop reporting."),
-                ]));
             }
             if crate::workspace_visibility::shown(crate::updates::SETTINGS_VISIBILITY) {
                 use crate::prefs::{AUTO_CHECK_UPDATES, AUTO_DOWNLOAD_UPDATES};
@@ -1333,177 +1316,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
             rows.extend([row(M::Style), row(M::Detail), row(M::Edge), row(M::Colors), row(M::Artwork)]);
             vec![g("Mixer Skin Designer", rows)]
         }
-<<<<<<< HEAD
-        THEME if st.advanced_theme.is_some() => {
-            use crate::advanced_theme as a;
-            let editor = st.advanced_theme.as_ref().unwrap();
-            let mut sections = vec![g("Theme Editor", vec![
-                txt("Preview live. Enter saves a field. Apply keeps the changes. Cancel restores your starting theme."),
-                txt("Each area has hue, saturation, brightness and contrast. Area adjustments tint its custom colors too."),
-                Buttons(vec![(a::APPLY, 94.0), (a::CANCEL, 92.0), (THEME_UNDO, 62.0), (THEME_REDO, 62.0), (a::EXPORT, 110.0)]),
-                ThemeEditor(a::Row::Search),
-                ThemeEditor(a::Row::Preview),
-                Buttons(vec![(a::WALLPAPER, 132.0), (a::CLEAR_WALLPAPER, 120.0), (crate::mixer_skin::OPEN, 166.0), (crate::theme_identity::OPEN, 120.0)]),
-            ])];
-            if st.unreadable.is_some() {
-                sections.push(g("", vec![txt("Some text has low contrast against its background.")]));
-            }
-            if editor.groups.is_empty() {
-                sections.push(g("", vec![txt("No colors or styles match your search.")]));
-            }
-            sections.extend(editor.groups.iter().map(|(title, rows)| {
-                let rows = rows.iter().copied().map(ThemeEditor).collect();
-                if editor.query.text.trim().is_empty() { gf(title, *title != "Shape & finish", rows) } else { g(title, rows) }
-            }));
-            sections
-        }
-        THEME => {
-            let vintage = s.vintage_2005;
-            let scrollbar = crate::workspace_visibility::shown(crate::prefs::PLAYLIST_SCROLLBAR_STYLE_VISIBILITY).then(|| {
-                let style = &crate::prefs::PLAYLIST_SCROLLBAR_STYLE;
-                g("Playlist", vec![combo(crate::prefs::choice(style), 154.0, style.label)])
-            });
-            let brightness = crate::workspace_visibility::shown(crate::theme_adjust::PLAYLIST_BRIGHTNESS_VISIBILITY)
-                .then_some(PlaylistBrightness);
-            if vintage {
-                let featured = g("Featured appearance", vec![
-                    Check(crate::vintage::LABEL, vintage),
-                    txt("Vintage appearance is active. Switch it off to return to your theme."),
-                ]);
-                return std::iter::once(featured)
-                    .chain(scrollbar)
-                    .chain(brightness.map(|row| g("Options", vec![row])))
-                    .collect();
-            }
-            // Skins (shapes and base colours) and themes (`.flstheme` colours for either skin), spec:
-            // ui/theme-presets.md "Settings".
-            let skins = os_theme::Design::ALL.iter().map(|d| d.name().to_string()).collect();
-            let themes = st.themes.iter().map(|(n, _)| n.clone()).collect();
-            // What most people come for first; the editors for single parts share one group at the end.
-            let mixer_style = s.fl_text.as_deref().and_then(|text| os_theme::fl::get_key(text, crate::mixer_skin::FINISH))
-                .filter(|v| crate::mixer_skin::Scope::ALL.iter().any(|style| style.label() == *v))
-                .unwrap_or_else(|| crate::prefs::MIXER_STYLE.choices[crate::views::mixer::style_index(s.studio)]);
-            let mut looks = vec![combo(mixer_style, 170.0, crate::prefs::MIXER_STYLE.label)];
-            looks.extend(scrollbar.into_iter().flat_map(|g| g.rows));
-            use crate::advanced_theme as a;
-            let on = crate::workspace_visibility::shown;
-            let mut editors = vec![Buttons(vec![(a::OPEN, 160.0), (crate::mixer_skin::OPEN, 166.0), (crate::theme_identity::OPEN, 120.0), (a::EXPORT, 110.0)])];
-            if on(a::QUICK_COLORS_VISIBILITY) {
-                editors.push(Buttons(vec![(a::MIXER_COLORS_OPEN, 176.0), (a::PLAYLIST_COLORS_OPEN, 150.0), (a::SETTINGS_COLORS_OPEN, 134.0)]));
-            }
-            let traditional: Vec<_> = [(a::INSERT_VISIBILITY, a::INSERT_OPEN), (a::METER_VISIBILITY, a::METER_OPEN)]
-                .into_iter().filter(|(shown, _)| on(shown)).map(|(_, open)| (open, 186.0)).collect();
-            if !traditional.is_empty() { editors.push(Buttons(traditional)); }
-            if on(a::RECORD_LIGHT_VISIBILITY) {
-                editors.push(Buttons(vec![(a::PLAYLIST_RECORD_OPEN, 219.0), (a::MIXER_RECORD_OPEN, 266.0)]));
-            }
-            [
-                g("Skins", vec![Tiles(TileList::Skins, skins, st.skin)]),
-                g("Mixer and Playlist", looks),
-                g("Themes", vec![Tiles(TileList::Themes, themes, st.preset)]),
-            ]
-            .into_iter()
-            .chain(st.unreadable.map(|_| g("", vec![ThemeWarn])))
-            .chain([
-                gf("Adjustments", false, vec![ThemeKnobs]),
-                g(
-                    "",
-                    vec![Buttons(vec![("Load theme...", 110.0), ("Reset", 64.0), (SAVE_PRESET, 100.0), (THEME_UNDO, 64.0), (THEME_REDO, 64.0)])],
-                ),
-                g("Customize", editors),
-                g("Options", [Check(NOTE_COLORS_CHECK, s.fl_theme().override_clips)].into_iter().chain(brightness)
-                    .chain([Check(crate::vintage::LABEL, vintage)]).collect()),
-            ])
-            .collect()
-        }
-||||||| 1e1823b5
-        THEME if st.advanced_theme.is_some() => {
-            use crate::advanced_theme as a;
-            let editor = st.advanced_theme.as_ref().unwrap();
-            let mut sections = vec![g("Theme Editor", vec![
-                txt("Preview live. Enter saves a field. Apply keeps the changes. Cancel restores your starting theme."),
-                txt("Each area has hue, saturation, brightness and contrast. Area adjustments tint its custom colors too."),
-                Buttons(vec![(a::APPLY, 94.0), (a::CANCEL, 92.0), (THEME_UNDO, 62.0), (THEME_REDO, 62.0), (a::EXPORT, 110.0)]),
-                ThemeEditor(a::Row::Search),
-                ThemeEditor(a::Row::Preview),
-                Buttons(vec![(a::WALLPAPER, 132.0), (a::CLEAR_WALLPAPER, 120.0), (crate::mixer_skin::OPEN, 166.0), (crate::theme_identity::OPEN, 120.0)]),
-            ])];
-            if st.unreadable.is_some() {
-                sections.push(g("", vec![txt("Some text has low contrast against its background.")]));
-            }
-            if editor.groups.is_empty() {
-                sections.push(g("", vec![txt("No colors or styles match your search.")]));
-            }
-            sections.extend(editor.groups.iter().map(|(title, rows)| {
-                let rows = rows.iter().copied().map(ThemeEditor).collect();
-                if editor.query.text.trim().is_empty() { gf(title, *title != "Shape & finish", rows) } else { g(title, rows) }
-            }));
-            sections
-        }
-        THEME => {
-            let vintage = s.vintage_2005;
-            let featured = g("Featured appearance", vec![
-                Check(crate::vintage::LABEL, vintage),
-                txt(if vintage {
-                    "Vintage appearance is active. Switch it off to return to your theme."
-                } else {
-                    "Switch the workspace to the steel-gray, beveled look of 2005."
-                }),
-            ]);
-            let scrollbar = crate::workspace_visibility::shown(crate::prefs::PLAYLIST_SCROLLBAR_STYLE_VISIBILITY).then(|| {
-                let style = &crate::prefs::PLAYLIST_SCROLLBAR_STYLE;
-                g("Playlist", vec![combo(crate::prefs::choice(style), 154.0, style.label)])
-            });
-            let brightness = crate::workspace_visibility::shown(crate::theme_adjust::PLAYLIST_BRIGHTNESS_VISIBILITY)
-                .then_some(PlaylistBrightness);
-            if vintage {
-                return std::iter::once(featured)
-                    .chain(scrollbar)
-                    .chain(brightness.map(|row| g("Options", vec![row])))
-                    .collect();
-            }
-            // Skins (shapes and base colours) and themes (`.flstheme` colours for either skin), spec:
-            // ui/theme-presets.md "Settings".
-            let skins = os_theme::Design::ALL.iter().map(|d| d.name().to_string()).collect();
-            let themes = st.themes.iter().map(|(n, _)| n.clone()).collect();
-            std::iter::once(featured)
-            .chain(scrollbar)
-            .chain(crate::workspace_visibility::shown(crate::advanced_theme::INSERT_VISIBILITY).then(|| g(crate::advanced_theme::INSERT_SECTION, vec![
-                txt("Use Full Mixer dry/wet knobs or customize the face, pointer, inner ring and outer circle."),
-                Buttons(vec![(crate::advanced_theme::INSERT_OPEN, 186.0)]),
-            ])))
-            .chain(crate::workspace_visibility::shown(crate::advanced_theme::METER_VISIBILITY).then(|| g(crate::advanced_theme::METER_SECTION, vec![
-                Buttons(vec![(crate::advanced_theme::METER_OPEN, 186.0)]),
-            ])))
-            .chain(crate::workspace_visibility::shown(crate::advanced_theme::RECORD_LIGHT_VISIBILITY).then(|| g("Record lights", vec![
-                Buttons(vec![(crate::advanced_theme::PLAYLIST_RECORD_OPEN, 219.0), (crate::advanced_theme::MIXER_RECORD_OPEN, 266.0)]),
-            ])))
-            .chain(crate::workspace_visibility::shown(crate::advanced_theme::QUICK_COLORS_VISIBILITY).then(|| g("Quick color settings", vec![
-                Buttons(vec![(crate::advanced_theme::MIXER_COLORS_OPEN, 176.0),
-                    (crate::advanced_theme::PLAYLIST_COLORS_OPEN, 150.0), (crate::advanced_theme::SETTINGS_COLORS_OPEN, 134.0)]),
-            ])))
-            .chain([
-                g("Customize", vec![Buttons(vec![(crate::advanced_theme::OPEN, 160.0), (crate::mixer_skin::OPEN, 166.0), (crate::theme_identity::OPEN, 120.0), (crate::advanced_theme::EXPORT, 110.0)])]),
-                g("Mixer", vec![combo(s.fl_text.as_deref().and_then(|text| os_theme::fl::get_key(text, crate::mixer_skin::FINISH))
-                    .filter(|v| crate::mixer_skin::Scope::ALL.iter().any(|style| style.label() == *v))
-                    .unwrap_or_else(|| crate::prefs::choice(&crate::prefs::MIXER_STYLE)), 170.0, crate::prefs::MIXER_STYLE.label)]),
-                g("Skins", vec![Tiles(TileList::Skins, skins, st.skin)]),
-                g("Themes", vec![Tiles(TileList::Themes, themes, st.preset)]),
-            ])
-            .chain(st.unreadable.map(|_| g("", vec![ThemeWarn])))
-            .chain([
-                gf("Adjustments", false, vec![ThemeKnobs]),
-                g("Options", std::iter::once(Check(NOTE_COLORS_CHECK, s.fl_theme().override_clips)).chain(brightness).collect()),
-                g(
-                    "",
-                    vec![Buttons(vec![("Load theme...", 110.0), ("Reset", 64.0), (SAVE_PRESET, 100.0), (THEME_UNDO, 64.0), (THEME_REDO, 64.0)])],
-                ),
-            ])
-            .collect()
-        }
-=======
         THEME => appearance::page(s),
->>>>>>> ml-new
         PROJECT => vec![
             // The project's data folder (events 167 and 202) and two program settings (spec: ui/data-folder.md §1);
             // drawn by `super::data_folder`.
@@ -1569,13 +1382,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
         }
         DEBUG => {
             let mut lines = vec![
-<<<<<<< HEAD
                 format!("AQUILA {}", crate::version::text()),
-||||||| 1e1823b5
-                format!("ML Studio {}", env!("CARGO_PKG_VERSION")),
-=======
-                format!("ML Studio {}", crate::updates::display_version()),
->>>>>>> ml-new
                 format!("Project: {}", s.path.as_ref().map_or("(new project)".into(), |p| p.display().to_string())),
                 format!("Saved by: {}", s.project.saved_by),
                 format!("PPQ {}, tempo {:.3}", s.project.ppq, s.tempo),
@@ -1597,23 +1404,13 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
             g("", [
                 vec![
                     Gap(20.0),
-<<<<<<< HEAD
                     Big("AQUILA".into()),
                     txt(&format!("Version {} · build {}", crate::version::staged(), crate::updates::VERSION)),
-                    txt("Based on ML Studio by Michael Lane and Lemon Studio by its contributors."),
-||||||| 1e1823b5
-                    Big("ML Studio".into()),
-                    txt(&format!("Version {} · build {}", env!("CARGO_PKG_VERSION"), crate::updates::VERSION)),
-                    txt("Customized and maintained by Michael Lane."),
-=======
-                    Big("ML Studio".into()),
-                    txt(&format!("Version {} · build {}", crate::updates::display_version(), crate::updates::VERSION)),
                 ].into_iter().chain(crate::workspace_visibility::shown(crate::updates::SETTINGS_VISIBILITY).then_some(Row::ProgramUpdate)).chain(
                     crate::workspace_visibility::shown(crate::feedback::COPY_DETAILS_VISIBILITY)
                         .then(|| Buttons(vec![(crate::feedback::COPY_DETAILS, 220.0)]))
                 ).chain([
-                    txt("Customized and maintained by Michael Lane."),
->>>>>>> ml-new
+                    txt("Based on ML Studio by Michael Lane and Lemon Studio by its contributors."),
                     txt("A digital audio workstation written in Rust."),
                     txt("Copyright (C) 2026 ItsAlphaNeon and the upstream contributors."),
                     Buttons(vec![(WEBSITE, 80.0), (WIKI, 64.0), (SOURCE_CODE, 100.0)]),

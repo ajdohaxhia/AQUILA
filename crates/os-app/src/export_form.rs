@@ -155,22 +155,10 @@ impl ExportForm {
         match k {
             0 => (o.dither, o.ticked().any(|f| o.integer(f))),
             1 => (o.hq, true),
-<<<<<<< HEAD
-            2 => (o.split, self.tracks.is_empty() && (o.formats[ex::WAV] || o.formats[ex::FLAC])),
+            2 => (o.split, self.tracks.is_empty() && !self.regions && !o.playlist_solo && (o.formats[ex::WAV] || o.formats[ex::FLAC])),
             3 => (o.split_master, self.tracks.is_empty() && o.split),
-            4 => (o.insert_fx, true),
-            5 => (o.master_fx, true),
-||||||| 1e1823b5
-            2 => (o.split, o.formats[ex::WAV] || o.formats[ex::FLAC]),
-            3 => (o.split_master, o.split),
-            4 => (o.insert_fx, true),
-            5 => (o.master_fx, true),
-=======
-            2 => (o.split, !self.regions && !o.playlist_solo && (o.formats[ex::WAV] || o.formats[ex::FLAC])),
-            3 => (o.split_master, o.split),
             4 => (o.insert_fx, !o.playlist_solo),
             5 => (o.master_fx, !o.playlist_solo),
->>>>>>> ml-new
             6 => (o.markers, wav),
             7 => (o.loops, wav),
             8 => (o.note_markers, wav && !self.song),

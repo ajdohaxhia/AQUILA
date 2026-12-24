@@ -737,25 +737,6 @@ impl crate::app::App {
                 }
             }
         }
-<<<<<<< HEAD
-        let slots: Vec<(u16, u8, PluginRef)> = self
-            .state
-            .project
-            .mixer
-            .iter()
-            .flat_map(|m| m.slots.iter().enumerate().filter_map(move |(k, s)| Some((m.index, k as u8, s.as_ref()?))))
-            // Hosted and failed slots first: decoding a slot copies its whole saved state, and this runs every tick.
-            .filter(|&(t, k, _)| !self.plugins.hosted.contains_key(&fx_key(t, k)) && !self.wrap_failed.contains(&fx_key(t, k)))
-            .filter_map(|(t, k, s)| Some((t, k, wrapped_slot(s)?)))
-||||||| 1e1823b5
-        let slots: Vec<(u16, u8, PluginRef)> = self
-            .state
-            .project
-            .mixer
-            .iter()
-            .flat_map(|m| m.slots.iter().enumerate().filter_map(move |(k, s)| Some((m.index, k as u8, wrapped_slot(s.as_ref()?)?))))
-            .filter(|&(t, k, _)| !self.plugins.hosted.contains_key(&fx_key(t, k)) && !self.wrap_failed.contains(&fx_key(t, k)))
-=======
         // Keep only locations in the pending list. Creating a hosted effect
         // changes the plugin registry, not the project's mixer or slot order.
         let slots: Vec<_> = self.state.project.mixer.iter().enumerate()
@@ -764,7 +745,6 @@ impl crate::app::App {
                 (slot.name == WRAPPER).then_some((row, m.index, k as u8))
             }))
             .filter(|&(_, t, k)| !self.plugins.hosted.contains_key(&fx_key(t, k)) && !self.wrap_failed.contains(&fx_key(t, k)))
->>>>>>> ml-new
             .collect();
         for (row, t, k) in slots {
             if self.past_deadline() { break; }
@@ -1661,14 +1641,13 @@ mod tests {
                 set.push(None);
                 continue;
             }
-<<<<<<< HEAD
             if drop {
                 assert_eq!(drop_gain_of(a.plugins.state(key(k))), Some(42));
-                set.push((u32::MAX, 0.0));
+                set.push(None);
                 continue;
             }
-            // One setting away from its default. A meter has no editable parameter, and a stepped one can round the
-            // value back to its default: then there is nothing to compare.
+            // One setting away from its default. A stepped one can round the value back to its default: then the next is
+            // tried. An editor-only effect or a meter has none, but still has to reopen as the same hosted instance.
             let mut moved = None;
             for p in a.plugins.param_infos(key(k)).into_iter().filter(|p| !p.read_only && !p.bypass) {
                 let n = if (p.default - 0.3).abs() > 0.1 { 0.3 } else { 0.8 };
@@ -1683,36 +1662,7 @@ mod tests {
                     break;
                 }
             }
-            let Some(pair) = moved else {
-                set.push((u32::MAX, 0.0));
-                continue;
-            };
-            set.push(pair);
-||||||| 1e1823b5
-            // One setting away from its default.
-            let p = a.plugins.param_infos(key(k)).into_iter().find(|p| !p.read_only && !p.bypass).unwrap();
-            let n = if (p.default - 0.3).abs() > 0.1 { 0.3 } else { 0.8 };
-            assert!(a.plugins.set_param_named(key(k), &p.name, p.min + n * (p.max - p.min)), "{name}");
-            // The edit reaches the plugin at its next idle (the app idles its plugins every tick).
-            a.plugins.hosted[&key(k)].plugin.lock().unwrap().idle();
-            let v = a.plugins.param_value(key(k), p.id).unwrap();
-            assert_ne!(v, p.default, "{name}: {}", p.name);
-            set.push((p.id, v));
-=======
-            // One setting away from its default.
-            let Some(p) = a.plugins.param_infos(key(k)).into_iter().find(|p| !p.read_only && !p.bypass) else {
-                // An editor-only effect still has to reopen as the same hosted instance.
-                set.push(None);
-                continue;
-            };
-            let n = if p.default < 0.5 { 1.0 } else { 0.0 };
-            assert!(a.plugins.set_param_named(key(k), &p.name, p.min + n * (p.max - p.min)), "{name}");
-            // The edit reaches the plugin at its next idle (the app idles its plugins every tick).
-            a.plugins.hosted[&key(k)].plugin.lock().unwrap().idle();
-            let v = a.plugins.param_value(key(k), p.id).unwrap();
-            assert_ne!(v, p.default, "{name}: {}", p.name);
-            set.push(Some((p.id, v)));
->>>>>>> ml-new
+            set.push(moved);
         }
         a.save_to(path.clone());
         assert!(a.state.message.as_deref().is_some_and(|m| m.starts_with("Saved") && !m.contains("not stored")), "{:?}", a.state.message);
@@ -1751,22 +1701,13 @@ mod tests {
                 assert_eq!(tesla_frames_of(b.plugins.state(key(k))), Some(tesla_frames), "Tesla kept its sample");
                 continue;
             }
-<<<<<<< HEAD
             if *name == crate::plugins::LEMON_DROP {
                 assert_eq!(drop_gain_of(b.plugins.state(key(k))), Some(42), "Lemon Drop kept its state");
                 continue;
             }
-            if set[k].0 == u32::MAX {
-                continue;
-            }
-            assert_eq!(b.plugins.param_value(key(k), set[k].0), Some(set[k].1), "{name} kept its setting");
-||||||| 1e1823b5
-            assert_eq!(b.plugins.param_value(key(k), set[k].0), Some(set[k].1), "{name} kept its setting");
-=======
             if let Some((id, value)) = set[k] {
                 assert_eq!(b.plugins.param_value(key(k), id), Some(value), "{name} kept its setting");
             }
->>>>>>> ml-new
         }
     }
 

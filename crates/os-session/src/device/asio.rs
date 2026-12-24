@@ -166,11 +166,8 @@ pub fn open(name: &str, rate: Option<u32>, buffer: Option<u32>, mut mix: Mix, er
                 decode(b, in_format, in_big)
             };
             input_ring().push(frames, at);
+            crate::capture::push_inputs(true, frames, at);
             crate::input_monitor::push_all(true, now.round() as u32, frames, at);
-            let cap = crate::capture::capture();
-            if cap.on() {
-                cap.push(frames, at);
-            }
         }
         let width = mix.width;
         let sum = mix.block(frames);

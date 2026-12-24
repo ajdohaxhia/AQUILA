@@ -245,7 +245,7 @@ pub(crate) fn click(app: &mut App, hit: Hit) {
                 "merge-project",
                 Then::MergeProject,
             )
-            .filter("ML Studio and FL Studio projects", &[crate::project_files::NATIVE_EXTENSION, crate::project_files::LEGACY_NATIVE_EXTENSION, "mlp", "flp"]),
+            .filter("AQUILA, ML Studio and FL Studio projects", &[crate::project_files::EXT, crate::project_files::LEMON_EXT, crate::project_files::MLS_EXT, "mlp", "flp"]),
         );
         return;
     }

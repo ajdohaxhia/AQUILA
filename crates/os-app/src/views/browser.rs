@@ -586,7 +586,7 @@ pub fn file_icon(name: &str) -> Icon {
     match ext.as_str() {
         ext if file_filter::AUDIO_EXTENSIONS.contains(&ext) => Icon::FileAudio,
         "mid" | "midi" => Icon::PianoRoll,
-        "mls" | "lmn" | "flp" => Icon::FileProject,
+        "lmn" | "lemon" | "mls" | "flp" => Icon::FileProject,
         "txt" | "url" | "pdf" | "nfo" | "rtf" | "htm" | "html" | "md" => Icon::FileText,
         "fxp" | "fxb" | "fst" | "vstpreset" | "nmsv" | "spf" | "h2p" | "clap-preset" | "ospreset" => Icon::FilePreset,
         "zip" | "rar" | "7z" => Icon::FileZip,
@@ -1159,23 +1159,13 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             ui.c.fill_rect(Rect::new(rect.x, rect.bottom()-1., rect.w - 3.0, 1.0), Color::rgb(0x242e34));
             ui.c.fill_rect(Rect::new(rect.right()-4.0, rect.y, 1.0, rect.h), Color::rgb(0x4b565c));
         }
-<<<<<<< HEAD
-        let hov = ui.hit(rect, Action::BrowserRow(i), hint);
-        if sel == Some(row.key.as_str()) || s.browser_samples.contains(&row.key) || hov || crate::browser_pick::selected(s, &row.key) {
-            if super::lemon(ui) { ui.c.fill_rrect(Rect::new(rect.x - 7.0, rect.y, rect.w + 3.0, rect.h), 5.0, t.browser_row_hi); }
-            else { ui.c.fill_rect(rect, t.browser_row_hi); }
-||||||| 1e1823b5
-        let hov = ui.hit(rect, Action::BrowserRow(i), hint);
-        if sel == Some(row.key.as_str()) || s.browser_samples.contains(&row.key) || hov {
-            ui.c.fill_rect(rect, t.browser_row_hi);
-=======
         let hov = ui.hit(rect.intersect(&list), Action::BrowserRow(i), hint);
-        if sel == Some(row.key.as_str()) || s.browser_samples.contains(&row.key) || hov {
+        if sel == Some(row.key.as_str()) || s.browser_samples.contains(&row.key) || hov || crate::browser_pick::selected(s, &row.key) {
             if glass_dock {
                 let hi=Rect::new(rect.x+1.,rect.y+1.,(rect.w-9.).max(0.),rect.h-2.);
                 os_ui::aero::glass(ui.c,hi,if hov {os_ui::aero::ICE} else {os_ui::aero::SKY},7.);
-            } else { ui.c.fill_rect(rect, t.browser_row_hi); }
->>>>>>> ml-new
+            } else if super::lemon(ui) { ui.c.fill_rrect(Rect::new(rect.x - 7.0, rect.y, rect.w + 3.0, rect.h), 5.0, t.browser_row_hi); }
+            else { ui.c.fill_rect(rect, t.browser_row_hi); }
         }
         let base = match row.cat {
             FOLDER => t.browser_folder,
@@ -1322,19 +1312,13 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     if !studio { icons::draw(ui.c, Icon::Folder, Rect::new(field.right() - 18.0, fy + 7.0, 14.0, 14.0), t.text_faint); }
     let glass = if studio && !search_on_top { Rect::new(field.x + 2.0, fy + 3.0, 21.0, 21.0) } else { Rect::new(bx + bw - 23.0, fy + 3.0, 21.0, 21.0) };
     let hov = ui.hit(glass, Action::BrowserSearch, "Search the browser (Enter = find next, Esc = clear)");
-<<<<<<< HEAD
     if studio {
         icons::draw(ui.c, Icon::Search, Rect::new(glass.x + 3.5, fy + 7.0, 13.0, 13.0), if hov { t.text } else { t.text_dim });
     } else {
         icons::draw(ui.c, Icon::Search, Rect::new(glass.x + 2.0, fy + 5.0, 17.0, 17.0), if hov { t.browser_search.shade(0.2) } else { t.browser_search });
     }
-||||||| 1e1823b5
-    icons::draw(ui.c, Icon::Search, Rect::new(glass.x + 2.0, fy + 5.0, 17.0, 17.0), if hov { t.browser_search.shade(0.2) } else { t.browser_search });
-=======
-    icons::draw(ui.c, Icon::Search, Rect::new(glass.x + 2.0, fy + 5.0, 17.0, 17.0), if hov { t.browser_search.shade(0.2) } else { t.browser_search });
     }
     if library {library::paint(ui,s);}
->>>>>>> ml-new
     if t.style.vintage_2005 {
         let frame = Rect::new(bx + 1., r.y+1., bw-2., r.h-2.);
         ui.c.stroke_rrect(frame,0.,1.,t.window_border);
@@ -1344,24 +1328,14 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     if s.native_view == Some(crate::app::Win::Browser) { return; }
     let split_x = if super::browser_right(s) { r.x } else { bx + bw };
     // Splitter: drags the browser's width (§9).
-<<<<<<< HEAD
-    if studio {
+    if glass_dock {
+        // The Aero dock draws its own edge.
+    } else if studio {
         ui.c.fill_rect(Rect::new(split_x, r.y, SPLITTER, r.h), t.splitter_dark);
     } else {
         ui.c.fill_rect(Rect::new(split_x, r.y, 6.0, r.h), t.splitter);
         ui.c.fill_rect(Rect::new(split_x + 6.0, r.y, 2.0, r.h), t.splitter_dark);
     }
-    if s.native_view == Some(crate::app::Win::Browser) { return; }
-||||||| 1e1823b5
-    ui.c.fill_rect(Rect::new(split_x, r.y, 6.0, r.h), t.splitter);
-    ui.c.fill_rect(Rect::new(split_x + 6.0, r.y, 2.0, r.h), t.splitter_dark);
-    if s.native_view == Some(crate::app::Win::Browser) { return; }
-=======
-    if !glass_dock {
-        ui.c.fill_rect(Rect::new(split_x, r.y, 6.0, r.h), t.splitter);
-        ui.c.fill_rect(Rect::new(split_x + 6.0, r.y, 2.0, r.h), t.splitter_dark);
-    }
->>>>>>> ml-new
     ui.hit(Rect::new(split_x, r.y, SPLITTER, r.h), Action::BrowserSplitter, "Browser: drag to resize, double-click for the default width");
 }
 
@@ -1413,41 +1387,27 @@ pub fn menu_at(s: &State) -> (f32, f32) {
 /// The search field (spec §5): typed text, a caret while focused; click focuses.
 fn search_box(ui: &mut Ui, s: &State, r: Rect) {
     let t = ui.t;
-<<<<<<< HEAD
-    ui.hit(r, Action::BrowserSearch, "Search the browser (Enter = find next, Esc = clear)");
-    let studio = super::lemon(ui);
-    let radius = if studio { r.h / 2.0 } else { 3.0 };
-    ui.c.fill_rrect(r, radius, t.sunken);
-||||||| 1e1823b5
-    ui.hit(r, Action::BrowserSearch, "Search the browser (Enter = find next, Esc = clear)");
-    ui.c.fill_rrect(r, 3.0, t.sunken);
-=======
     let language = Language::current();
     let editing_extensions = s.browser_extension_edit.as_ref().map(|(target, _)| *target);
     let hint = if editing_extensions.is_some() {
         "Enter file extensions separated by commas (Enter to apply, Esc to cancel)"
     } else { "Search the browser (Enter = find next, Esc = clear)" };
     ui.hit(r, Action::BrowserSearch, hint);
+    let modern = library::enabled();
+    let studio = super::lemon(ui);
     if s.fl_aero {
         aero::search(ui,r,s.browser_search_focus);
     } else {
-    ui.c.fill_rrect(r, 3.0, t.sunken);
->>>>>>> ml-new
+    let radius = if studio { r.h / 2.0 } else { 3.0 };
+    ui.c.fill_rrect(r, radius, t.sunken);
     if s.browser_search_focus {
         ui.c.stroke_rrect(r, radius, 1.0, t.browser_search);
     }
-<<<<<<< HEAD
-    // The Studio skin's magnifier sits inside the field.
-    let r = if studio && !opt(s, OPT_TOP) { Rect::new(r.x + 18.0, r.y, r.w - 18.0, r.h) } else { r };
-    let f = os_ui::Font::new(14);
-||||||| 1e1823b5
-    let f = os_ui::Font::new(14);
-=======
     }
+    // The Studio skin's magnifier sits inside the field; the library's has its own place.
+    let r = if studio && !modern && !opt(s, OPT_TOP) { Rect::new(r.x + 18.0, r.y, r.w - 18.0, r.h) } else { r };
     let f = os_ui::Font::new(if s.graphite { 11 } else { 14 });
->>>>>>> ml-new
     let edit_tags=s.browser_tag_edit.is_some();
-    let modern=library::enabled();
     let inset=if modern{24.}else{0.};
     let r=Rect::new(r.x+inset,r.y+if modern{4.}else{0.},r.w-inset,r.h-if modern{8.}else{0.});
     let collection=s.browser_library.edit.as_ref();

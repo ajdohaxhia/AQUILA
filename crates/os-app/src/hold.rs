@@ -175,12 +175,6 @@ impl App {
     fn pick_up_clips(&mut self) {
         let Some(Drag::Pl(PlDrag::Move { x0, y0, scroll_x, track0, orig, fresh: false, .. })) = self.drag.clone() else { return };
         let Some(grid) = self.pl_grid() else { return };
-<<<<<<< HEAD
-        crate::history::rename(&mut self.state, "Arranger clone clip");
-||||||| 1e1823b5
-        crate::history::rename(&mut self.state, "Playlist clone clip");
-=======
->>>>>>> ml-new
         let copies = pl::clone_clips(&mut self.state, &orig);
         if copies.is_empty() { self.drag = None; return; }
         crate::history::rename(&mut self.state, "Playlist clone clip");

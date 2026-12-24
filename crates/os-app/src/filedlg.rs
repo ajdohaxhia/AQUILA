@@ -667,10 +667,10 @@ impl FileDlg {
                 // A name without the chosen type's extension gets it.
                 if let Some(f) = self.chosen().filter(|f| !f.exts.is_empty()) {
                     let fits = p.extension().is_some_and(|e| f.exts.iter().any(|x| e.eq_ignore_ascii_case(x)));
-                    if !fits && f.exts[0] == crate::project_files::NATIVE_EXTENSION
-                        && crate::project_files::is_project_path(&p)
+                    if !fits && f.exts[0] == crate::project_files::EXT
+                        && crate::project_files::is_project(&p)
                     {
-                        p.set_extension(crate::project_files::NATIVE_EXTENSION);
+                        p.set_extension(crate::project_files::EXT);
                     } else if !fits {
                         let n = p.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
                         p.set_file_name(format!("{n}.{}", f.exts[0]));
