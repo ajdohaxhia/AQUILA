@@ -914,7 +914,7 @@ mod tests {
 
     #[test]
     fn headphone_profiles_audio_and_bypass() {
-        assert_eq!(catalog().len(), CATALOG.lines().count() + 2);
+        assert_eq!(catalog().len(), CATALOG.lines().filter(|line| line.contains('\t')).count() + 3);
         let index = catalog().iter().position(|entry| entry.0 == "Behringer HPM1000").unwrap();
         let hpm = parse(&load(index).unwrap()).unwrap();
         assert_eq!((hpm.count, hpm.preamp), (11, -6.5));

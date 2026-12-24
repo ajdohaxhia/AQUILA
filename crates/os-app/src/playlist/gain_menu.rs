@@ -229,7 +229,7 @@ fn playlist_clip_gain_menu_edits_one_occurrence_and_preserves_fades() {
     let before_hidden_click = clips(&app.state).to_vec();
     crate::settings_file::set_flag(VISIBILITY, false);
     press_grid(&mut app, grid, true);
-    assert!(app.state.playlist.popup.is_none());
+    assert!(app.state.playlist.popup.as_ref().is_none_or(|p| !p.items.iter().any(|i| matches!(i.cmd, Cmd::ClipGain(..)))));
     assert_eq!(clips(&app.state), before_hidden_click);
     crate::settings_file::set_flag(VISIBILITY, true);
 }

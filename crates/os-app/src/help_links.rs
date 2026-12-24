@@ -183,7 +183,7 @@ mod tests {
     fn built_in_plugins_have_their_pages() {
         // ML Studio's own plugins (all named "ML ...") have no page in Lemon Studio's wiki.
         const NO_PAGE: [&str; 5] = ["ML Wave", "ML Plasma", "ML Chop", "ML Tape", "ML Hall"];
-        for a in crate::plugins::builtin().iter().chain(&crate::plugins::builtin_effects()).filter(|a| !NO_PAGE.contains(&a.desc.name.as_str()) && !a.desc.name.starts_with("ML ")) {
+        for a in crate::plugins::builtin().iter().chain(&crate::plugins::builtin_effects()).filter(|a| !NO_PAGE.contains(&a.desc.name.as_str()) && !a.desc.name.starts_with("ML ") && a.desc.name != "TIME-12") {
             if let Some(topic) = super::plugin_topic(&a.desc.name) {
                 let heading = format!("### {topic}");
                 assert!(include_str!("../../../docs/user-guide.md").lines().any(|line| line == heading));

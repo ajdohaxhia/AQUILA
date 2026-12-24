@@ -2044,12 +2044,6 @@ pub fn box_accept(s: &mut State, b: RBox, text: &str) {
     let text = text.trim();
     match b {
         RBox::Channel(r) => {
-            if let Some(c) = s.project.channels.get(r) {
-                let name = (!text.is_empty()).then(|| text.to_string());
-                if c.name != name {
-                    crate::history::record(s, "Rename channel", crate::history::Snap::SourceName(os_model::ClipSource::Channel(c.index), c.name.clone()));
-                }
-            }
             if let Some(c) = s.project.channels.get_mut(r) {
                 c.name = (!text.is_empty()).then(|| text.to_string());
             }
@@ -2284,9 +2278,14 @@ pub(crate) fn default_options_menu(s: &State, x: f32, y: f32) -> Popup {
     width.push(it(if custom { format!("Custom ({}%)", r.name_pct) } else { "Custom".into() }, RCmd::NameWidthBox).mark(Mark::Radio(custom)));
     width.push(PItem::sep());
     width.push(it("Size to fit", RCmd::SizeToFit));
-    let mut items = vec![
-        PItem::sub("Add instrument", add_one_items(s)),
-        PItem::sub("Edit channels", vec![
+    let mut edit = Vec::new();
+    if crate::workspace_visibility::shown(crate::patterns::SPLIT_VISIBILITY) {
+        edit.push(PItem::new("Split by channel", Cmd::Pattern(crate::patterns::Cmd::SplitByChannel)));
+    }
+    if crate::workspace_visibility::shown(crate::loop_starter::VISIBILITY) {
+        edit.push(it("Loop Starter", RCmd::LoopStarter));
+    }
+    edit.extend([
             it("Select unused channels", RCmd::SelectUnused),
             off(it("Clone selected", RCmd::CloneSel).key("Alt+C"), none),
             off(it("Delete selected...", RCmd::DeleteSel).key("Alt+Del"), none),
@@ -2294,7 +2293,10 @@ pub(crate) fn default_options_menu(s: &State, x: f32, y: f32) -> Popup {
             off(it("Unmute selected", RCmd::MuteSel(false)), none),
             off(it("Transpose selected...", RCmd::TransposeSel), none),
             PItem::sub("Color selected", vec![it("Gradient...", RCmd::ColorGradient).key("Shift+Alt+C"),it("Random", RCmd::ColorRandom).key("Ctrl+Alt+C"),off(it("All...", RCmd::ColorAll), none)]),
-        ]),
+        ]);
+    let mut items = vec![
+        PItem::sub("Add instrument", add_one_items(s)),
+        PItem::sub("Edit channels", edit),
         PItem::sub("Organize", vec![
             off(it("Group selected...", RCmd::GroupSel).key("Alt+G"), none),
             PItem::sub("Display filter", filter_menu(s,x,y).items),
@@ -2315,8 +2317,8 @@ pub(crate) fn default_options_menu(s: &State, x: f32, y: f32) -> Popup {
             PItem::sub(crate::views::menus::DECLICK_LABEL,declick_items(s)),
             PItem::sub(crate::views::menus::CLIPS_ALL_LABEL,stretch_items(true)),
             PItem::sub(crate::views::menus::CLIPS_SEL_LABEL,stretch_items(false)),
+            PItem::new(crate::mixer::AUTO_BYPASS_ALL_LABEL, Cmd::Mixer(crate::mixer::MCmd::AutoBypassAll)),
         ]),
-        PItem::new(crate::mixer::AUTO_BYPASS_ALL_LABEL, Cmd::Mixer(crate::mixer::MCmd::AutoBypassAll)),
         PItem::sub("Selected channels", vec![
         off(it("Create layer with selected channels", RCmd::LayerSel), none),
         PItem::sub(
@@ -2355,12 +2357,6 @@ pub(crate) fn default_options_menu(s: &State, x: f32, y: f32) -> Popup {
             PItem::sub(crate::views::menus::EDITORS_LABEL,editor_items()),
         ]),
     ];
-    if crate::workspace_visibility::shown(crate::patterns::SPLIT_VISIBILITY) {
-        items.insert(1, PItem::new("Split by channel", Cmd::Pattern(crate::patterns::Cmd::SplitByChannel)));
-    }
-    if crate::workspace_visibility::shown(crate::loop_starter::VISIBILITY) {
-        items.insert(1, it("Loop Starter", RCmd::LoopStarter));
-    }
     Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() }
 }
 
@@ -3383,6 +3379,7 @@ fn run_now(app: &mut App, c: RCmd) -> Option<String> {
             open_box(s, RBox::ColorSel, crate::patterns::box_at_mouse(mouse));
             if let Some(b) = s.pat_ui.name_box.as_mut() {
                 b.palette = true;
+                b.live_color = true;
             }
             None
         }

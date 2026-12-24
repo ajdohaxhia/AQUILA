@@ -152,7 +152,6 @@ pub fn listed(s: &State) -> Vec<u16> {
     if let Some(ClipSource::Pattern(n)) = s.playlist.source {
         v.push(n);
     }
-    v.push(s.pattern.max(1));
     v.sort_unstable();
     v.dedup();
     if s.project.clip_picker_order.is_empty() { return v; }
@@ -246,6 +245,10 @@ pub fn pat_mut(s: &mut State, n: u16) -> &mut Pattern {
         }
     };
     &mut ps[i]
+}
+
+fn swap(s: &mut State, a: u16, b: u16) {
+    renumber(s, |n| Some(if n == a { b } else if n == b { a } else { n }));
 }
 
 /// Renumber patterns (`None` removes one): playlist clips follow, in every arrangement (clips of removed patterns go).
@@ -494,19 +497,15 @@ fn run_now(s: &mut State, cmd: Cmd, at: (f32, f32)) -> Option<String> {
         // Its Manage messages entry off: as if Ok was pressed.
         Cmd::Delete if !crate::messages::on(&crate::messages::DELETE_PATTERN) => delete_pattern(s),
         Cmd::Delete => open_confirm(s),
-        Cmd::MoveUp | Cmd::MoveDown => {
-            let mut numbers = listed(s);
-            if let Some(i) = numbers.iter().position(|&n| n == cur) {
-                let neighbor = if cmd == Cmd::MoveUp { i.checked_sub(1) } else { (i + 1 < numbers.len()).then_some(i + 1) };
-                if let Some(j) = neighbor {
-                    numbers.swap(i, j);
-                    let previous = crate::history::Snap::ClipPickerOrder(s.project.clip_picker_order.clone());
-                    crate::history::record(s, "Reorder patterns", previous);
-                    s.project.clip_picker_order.retain(|source| !matches!(source, ClipSource::Pattern(_)));
-                    s.project.clip_picker_order.extend(numbers.into_iter().map(ClipSource::Pattern));
-                }
-            }
+        Cmd::MoveUp if cur > 1 => {
+            swap(s, cur, cur - 1);
+            s.pattern = cur - 1;
         }
+        Cmd::MoveDown if cur < MAX => {
+            swap(s, cur, cur + 1);
+            s.pattern = cur + 1;
+        }
+        Cmd::MoveUp | Cmd::MoveDown => {}
         Cmd::SplitByChannel => split_by_channel(s),
         // Dialogs, the browser and the renders: `App::pattern_cmd` runs them.
         Cmd::TimeSignature | Cmd::OpenInBrowser | Cmd::QuickRender | Cmd::RenderReplace | Cmd::RenderAsClip => {}
@@ -813,11 +812,8 @@ fn accept_now(s: &mut State) {
         BoxTarget::Name(n) => {
             let text = b.text.trim().to_string();
             let name = (!text.is_empty() && text != format!("Pattern {n}")).then_some(text.clone());
-            if s.project.pattern(n).and_then(|p| p.name.as_ref()) != name.as_ref() {
-                let before = if s.project.pattern(n).is_some() {
-                    crate::history::Snap::SourceName(ClipSource::Pattern(n), s.project.pattern(n).and_then(|p| p.name.clone()))
-                } else { crate::history::Snap::pattern_slot(s, n) };
-                crate::history::record(s, "Rename pattern", before);
+            if s.project.pattern(n).is_none() && name.is_some() {
+                crate::history::record(s, "Rename pattern", crate::history::Snap::pattern_slot(s, n));
             }
             if name.is_some() || s.project.pattern(n).is_some() {
                 pat_mut(s, n).name = name;
@@ -1211,10 +1207,10 @@ mod tests {
         delete_current(s);
         assert_eq!(name_of(s, 2), "Kick #3");
         assert_eq!(clip_pats(s), vec![1, 4]);
-        // Moving the list entry preserves stable pattern identities and placement.
+        // Move down swaps with the next number.
         run(s, Cmd::MoveDown, (0.0, 0.0));
-        assert_eq!((s.pattern, name_of(s, 2), name_of(s, 3)), (2, "Kick #3".into(), "Kick #2".into()));
-        assert_eq!(listed(s), vec![1, 3, 2, 4, 6]);
+        assert_eq!((s.pattern, name_of(s, 3), name_of(s, 2)), (3, "Kick #3".into(), "Kick #2".into()));
+        assert_eq!(listed(s), vec![1, 2, 3, 4, 6]);
         assert_eq!(clip_pats(s), vec![1, 4]);
         // Deleting a pattern removes its clips.
         s.pattern = 1;

@@ -317,7 +317,7 @@ fn mixer_menu_grouping_keeps_existing_hidden_and_moved_commands() {
     let random = Cmd::Mixer(MCmd::RandomColor(2));
     let custom = Cmd::Mixer(MCmd::CustomColor(2));
     let legacy = Tree::new(vec![
-        PItem::new("Rename...", rename.clone()),
+        PItem::new("Rename, color and icon...", rename.clone()),
         PItem::new("Random color", random),
         PItem::sub("Change color...", vec![PItem::new("Custom color...", custom.clone())]),
     ]);

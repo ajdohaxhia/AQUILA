@@ -294,10 +294,52 @@ fn mixer_style(s: &State) -> Row {
     combo(text, 170.0, prefs::MIXER_STYLE.label)
 }
 
-/// What most people come for first: the skins, the themes, the mixer's look and the quick adjustments.
+/// The four Standard section buttons, at the top of the Overview.
+fn standard_customize(s: &State) -> Option<Group> {
+    visibility::shown(theme::CUSTOM_VISIBILITY).then(|| {
+        g("Customize Standard", vec![
+            Row::Buttons(vec![(theme::WINDOWS, 132.), (theme::TYPE, 143.), (theme::MIX, 130.), (theme::DETAILS, 132.)]),
+        ])
+    })
+}
+
+/// The editors, the skins, the themes, the mixer's look and the quick adjustments.
 fn first(s: &State) -> Vec<Group> {
-    let mut groups = vec![skin_tiles(s), theme_tiles(s)];
-    if s.settings.unreadable.is_some() { groups.push(g("", vec![Row::ThemeWarn])); }
+    let mut groups = Vec::new();
+    // The editors are always reachable. Some of their sections are optional
+    // and can be hidden from the Visibility page, but the buttons that open
+    // them must not disappear with those sections.
+    let mut editors = vec![Row::Buttons(vec![
+        (theme::OPEN, 160.0),
+        (crate::mixer_skin::OPEN, 166.0),
+        (crate::theme_identity::OPEN, 120.0),
+        (theme::EXPORT, 110.0),
+    ])];
+    if visibility::shown(theme::QUICK_COLORS_VISIBILITY) {
+        editors.push(Row::Buttons(vec![
+            (theme::MIXER_COLORS_OPEN, 176.0),
+            (theme::PLAYLIST_COLORS_OPEN, 150.0),
+            (theme::SETTINGS_COLORS_OPEN, 134.0),
+        ]));
+    }
+    let traditional: Vec<_> = [(theme::INSERT_VISIBILITY, theme::INSERT_OPEN),
+        (theme::METER_VISIBILITY, theme::METER_OPEN)]
+        .into_iter().filter(|(shown, _)| visibility::shown(shown))
+        .map(|(_, open)| (open, 186.0)).collect();
+    if !traditional.is_empty() { editors.push(Row::Buttons(traditional)); }
+    if visibility::shown(theme::RECORD_LIGHT_VISIBILITY) {
+        editors.push(Row::Buttons(vec![
+            (theme::PLAYLIST_RECORD_OPEN, 219.0),
+            (theme::MIXER_RECORD_OPEN, 266.0),
+        ]));
+    }
+    editors.push(Row::Buttons(vec![
+        ("Load theme...", 112.0), ("Reset", 74.0),
+        (super::SAVE_PRESET, 112.0),
+    ]));
+    groups.push(g("Customize", editors));
+    groups.push(skin_tiles(s));
+    groups.push(theme_tiles(s));
     let mut looks = vec![mixer_style(s)];
     if visibility::shown(prefs::PLAYLIST_SCROLLBAR_STYLE_VISIBILITY) {
         let style = &prefs::PLAYLIST_SCROLLBAR_STYLE;
@@ -305,11 +347,6 @@ fn first(s: &State) -> Vec<Group> {
     }
     groups.push(g("Mixer and Playlist", looks));
     groups.push(gf("Adjustments", false, vec![Row::ThemeKnobs]));
-    if visibility::shown(theme::CUSTOM_VISIBILITY) {
-        groups.push(g("Customize", vec![
-            Row::Buttons(vec![(theme::WINDOWS, 132.), (theme::TYPE, 143.), (theme::MIX, 130.), (theme::DETAILS, 132.)]),
-        ]));
-    }
     groups
 }
 
@@ -379,10 +416,18 @@ pub fn page(s: &State) -> Vec<Group> {
         return groups;
     }
     if area == Area::Overview {
-        if !featured { groups.splice(0..0, first(s)); }
+        if !featured {
+            // The Standard section buttons and the featured appearance choices stay at the top;
+            // the editors, skins, themes and adjustments follow them.
+            groups.splice(0..0, standard_customize(s));
+            groups.extend(first(s));
+        }
         let colors = common(s, area);
         if !colors.is_empty() {
             groups.push(g("Common changes", edits(std::iter::once(Edit::Preview).chain(colors))));
+        }
+        if s.settings.unreadable.is_some() {
+            groups.push(g("", vec![Row::ThemeWarn]));
         }
         return groups;
     }

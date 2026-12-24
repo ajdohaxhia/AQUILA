@@ -1252,11 +1252,23 @@ main_gui_scaling = 200%
                 }
             }
         }
+        // The Appearance page shows some controls in one area at a time.
+        for area in crate::advanced_theme::Area::ALL {
+            app.state.settings.appearance_area = area;
+            for g in settings::page(settings::THEME, &app.state) {
+                for r in &g.rows {
+                    walk(r, &mut checks_shown, &mut combos_shown, &mut numbers_shown);
+                }
+            }
+        }
         let mut keys = Vec::new();
         let mut labels = Vec::new();
         for c in checks() {
             // Legacy profiles retain the brightness fallback and the retired tick-alignment flag.
-            if ![BRIGHT_PLAYLIST_CLIPS.key, ALIGN_TICK_LENGTHS.key].contains(&c.key) {
+            // The ASIO callback check exists on Windows only.
+            if ![BRIGHT_PLAYLIST_CLIPS.key, ALIGN_TICK_LENGTHS.key].contains(&c.key)
+                && !(c.key == ASIO_CALLBACK_MIX.key && !cfg!(windows))
+            {
                 assert!(checks_shown.contains(&c.label), "{} is a check on a settings page", c.label);
             }
             keys.push(c.key);
@@ -1593,6 +1605,13 @@ main_gui_scaling = 200%
         app.state.synthwave.enabled = true;
         for g in settings::page(settings::THEME, &app.state) {
             for r in &g.rows { walk(r, &mut shown); }
+        }
+        // The Appearance page shows some controls in one area at a time.
+        for area in crate::advanced_theme::Area::ALL {
+            app.state.settings.appearance_area = area;
+            for g in settings::page(settings::THEME, &app.state) {
+                for r in &g.rows { walk(r, &mut shown); }
+            }
         }
         let mut keys: Vec<&str> = checks().map(|c| c.key).chain(COMBOS.iter().map(|c| c.key)).chain(NUMBERS.iter().map(|n| n.key)).collect();
         let mut labels: Vec<&str> = checks().map(|c| c.label).chain(COMBOS.iter().map(|c| c.label)).chain(NUMBERS.iter().map(|n| n.label)).collect();

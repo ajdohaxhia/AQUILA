@@ -1477,10 +1477,13 @@ pub(crate) struct MeterRegion {
 }
 
 impl MeterRegion {
-    fn snap_ticks(self, snap: Snap, ppt: f32) -> u32 {
+    fn snap_ticks(self, snap: Snap, ppt: f32, ppq: u32) -> u32 {
         match snap {
             Snap::Bar => self.bar,
             Snap::Line | Snap::Cell if self.beat as f32 * ppt < 6.0 => self.bar,
+            // Steps and custom divisions are fractions of a quarter note, not of the meter's beat.
+            Snap::Custom(..) | Snap::SixthStep | Snap::QuarterStep | Snap::ThirdStep | Snap::HalfStep | Snap::Step =>
+                snap.ticks(ppq, self.beat as f32 * ppt * 4.0),
             _ => snap.ticks(self.beat, self.beat as f32 * ppt * 4.0),
         }
     }
@@ -1542,7 +1545,7 @@ impl PGeom {
 
     pub(crate) fn snap_unit(&self, snap: Snap, tick: u32) -> u32 {
         if matches!(snap,Snap::Custom(..)) {return snap.ticks(self.ppq, self.bar_w);}
-        self.meter_at(tick).0.snap_ticks(snap, self.ppt)
+        self.meter_at(tick).0.snap_ticks(snap, self.ppt, self.ppq)
     }
 
     pub(crate) fn detail(&self,snap:Snap,meter:MeterRegion)->Option<crate::detailed_grid::Grid>{
@@ -1555,7 +1558,7 @@ impl PGeom {
             let t=grid.snap(tick,down).min(next);
             return if !down && f64::from(next)-tick < (tick-f64::from(t)).abs() {next} else {t};
         }
-        let unit = meter.snap_ticks(snap, self.ppt);
+        let unit = meter.snap_ticks(snap, self.ppt, self.ppq);
         let steps = (tick - f64::from(meter.tick)) / f64::from(unit);
         let steps = if down { steps.floor() } else { steps.round() };
         let t = meter.tick.saturating_add((steps as u32).saturating_mul(unit)).min(next);
@@ -5401,7 +5404,9 @@ pub(crate) fn default_track_menu(s: &State, t: u16, x: f32, y: f32) -> Popup {
             ("Add keys player", 4), ("Add synth player", 8), ("Add guitar player", 16),
         ].into_iter().map(|(label, mask)| PItem::new(label, Cmd::Arranger(t, mask))).collect()));
     }
-    items.push(PItem::sub("Track type and routing", crate::playlist_links::menu(s, t)));
+    if crate::attached_mixer::active(s) {
+        items.push(PItem::sub("Track type and routing", crate::playlist_links::menu(s, t)));
+    }
 
     let clip_edits = vec![
         PItem::new("Create take lanes / comp", Cmd::CompTrack(t)),
@@ -7905,14 +7910,12 @@ pub fn commit_edit(s: &mut State) {
         crate::mixer::rename_track(s, n, &e.text);
         return;
     }
-    if let EditTarget::SlotName(track, slot) = e.target {
-        let text = e.text.trim();
-        if crate::mixer::slot_name(s, track, slot).as_deref() != Some(text) {
-            let name = (!text.is_empty()).then(|| text.to_owned());
-            crate::control::edit(s, "Rename effect", crate::control::command::Region::Track(track), |s| {
-                crate::edit::mixer::set_slot_label(&mut s.session, track, slot, name);
-            });
-        }
+    if let EditTarget::SlotName(t, k) = e.target {
+        crate::control::edit(s, "Slot name", crate::control::command::Region::Project, |s| {
+            if crate::mixer::locked(s, t) { return; }
+            // The name is kept in the project (`edit::mixer::set_slot_label`), so undo and redo carry it.
+            crate::edit::mixer::set_slot_label(&mut s.session, t, k, (!e.text.is_empty()).then_some(e.text));
+        });
         return;
     }
     if let EditTarget::MixerSeparatorName(n) = e.target {
@@ -10630,7 +10633,10 @@ mod tests {
         assert_eq!(entry(&m, "Link all parameters...").cmd, Cmd::Remote(crate::remote::RCmd::LinkAll(1)));
         assert_eq!(entry(&m, "Save channel state as...").cmd, Cmd::ChannelState(crate::channel_states::CsCmd::Save(1)));
         assert_eq!(entry(&m, "Browse channel states").cmd, Cmd::ChannelState(crate::channel_states::CsCmd::Browse));
-        assert_eq!(entry(&m, "Change icon...").children.len(), 1 + ICONS.len());
+        let icons = entry(&m, "Change icon...");
+        assert!(icons.children.iter().any(|i| i.label == "None"), "clears the icon");
+        assert!(icons.children.iter().any(|i| i.label == "Vocals"), "picture icons");
+        assert!(icons.children.iter().any(|i| i.label == "Star"), "symbol icons");
         run(&mut app, entry(&m, "Piano roll").cmd.clone());
         assert!(app.state.shown(Win::PianoRoll));
         assert_eq!(app.state.selected_channel, 1);
@@ -10709,23 +10715,23 @@ mod tests {
         let ch = app.state.project.channels[0].index;
         let menu = |app: &App| entry(&pick_menu(&app.state, ch, 0.0, 0.0), "Change icon...").clone();
         let m = menu(&app);
-        assert!(m.enabled && m.children[0].label == "None" && m.children[0].mark == Mark::Check(true));
-        let keys = m.children.iter().find(|i| i.label == "Keys").unwrap().cmd.clone();
-        run(&mut app, keys);
-        assert_eq!(window_icon(&app.state.project, 0), Some(crate::icons::Icon::PianoRoll));
-        assert_eq!(menu(&app).children.iter().find(|i| i.label == "Keys").unwrap().mark, Mark::Check(true));
+        assert!(m.enabled && m.children[0].label == "None" && m.children[0].mark == Mark::Radio(true));
+        let star = m.children.iter().find(|i| i.label == "Star").unwrap().cmd.clone();
+        run(&mut app, star);
+        assert_eq!(window_icon(&app.state.project, 0), Some(crate::icons::Icon::Star));
+        assert_eq!(menu(&app).children.iter().find(|i| i.label == "Star").unwrap().mark, Mark::Check(true));
         // The window menu shows the same choice.
         let mut w = plugin_window_menu(0, false, 0.0, 0.0);
         fill_plugin_window_menu(&app.state, 0, &mut w);
-        assert_eq!(entry(&w, "Change icon...").children.iter().find(|i| i.label == "Keys").unwrap().mark, Mark::Check(true));
+        assert_eq!(entry(&w, "Change icon...").children.iter().find(|i| i.label == "Star").unwrap().mark, Mark::Check(true));
         // It belongs to the channel, not the row.
         app.state.project.channels.swap(0, 1);
-        assert_eq!(window_icon(&app.state.project, 1), Some(crate::icons::Icon::PianoRoll));
+        assert_eq!(window_icon(&app.state.project, 1), Some(crate::icons::Icon::Star));
         assert_eq!(window_icon(&app.state.project, 0), None);
         run(&mut app, Cmd::SetIcon(1, None));
         assert!(icons(&app.state.project).is_empty());
         assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some(crate::channel_icons::CHANGE));
-        assert_eq!(window_icon(&app.state.project, 1), Some(crate::icons::Icon::PianoRoll), "one undo step");
+        assert_eq!(window_icon(&app.state.project, 1), Some(crate::icons::Icon::Star), "one undo step");
     }
 
     /// The window menu's CPU entries (ui/plugin-window.md "CPU"): ticked from the plugin's switches, each flip one undo

@@ -29,10 +29,10 @@ pub enum Target { Channel(usize), Mixer(u16) }
 pub const CHANGE: &str = "Change channel icon";
 /// The icon number the project holds, a picture of this list or one read from an FLP.
 pub fn get(s:&State,target:Target)->Option<u16> {
- match target {Target::Channel(row)=>s.project.channels.get(row).and_then(|c|u16::try_from(c.rack.icon).ok()).filter(|&id|id!=0),Target::Mixer(n)=>crate::mixer::track(s,n).and_then(|m|m.icon)}
+ match target {Target::Channel(row)=>s.project.channels.get(row).and_then(|c|c.rack.native_icon),Target::Mixer(n)=>crate::mixer::track(s,n).and_then(|m|m.icon)}
 }
 fn put(s:&mut State,target:Target,icon:Option<u16>) {
- match target {Target::Channel(row)=>{if let Some(c)=s.project.channels.get_mut(row){c.rack.icon=icon.map_or(0,u32::from);}},Target::Mixer(n)=>{if let Some(m)=crate::mixer::track_mut(s,n){m.icon=icon;}}}
+ match target {Target::Channel(row)=>{if let Some(c)=s.project.channels.get_mut(row){c.rack.native_icon=icon;}},Target::Mixer(n)=>{if let Some(m)=crate::mixer::track_mut(s,n){m.icon=icon;}}}
 }
 /// Takes the instrument picture off, an FLP's own number stays.
 pub fn drop_picture(s:&mut State,target:Target) {
@@ -142,7 +142,7 @@ mod tests {
   let pick=submenu(&menu.items).expect("Mixer entry point");
   crate::playlist::run(&mut a,pick.children[2].cmd.clone());
   assert_eq!(get(&a.state,Target::Mixer(1)),Some(FIRST+1));
-  let mut expected=before.clone();expected.channels[0].rack.icon=u32::from(FIRST);expected.mixer[1].icon=Some(FIRST+1);
+  let mut expected=before.clone();expected.channels[0].rack.native_icon=Some(FIRST);expected.mixer[1].icon=Some(FIRST+1);
   assert_eq!(a.state.project,expected,"icons cannot change notes, routing, state or sound settings");
   set(&mut a.state,Target::Mixer(1),None);
   assert_eq!(get(&a.state,Target::Mixer(1)),None);

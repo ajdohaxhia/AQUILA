@@ -110,9 +110,10 @@ mod tests {
         for source_cents in [200, 300] {
             app.state.project.channels.iter_mut().find(|row| row.index == channel).unwrap().pitch_cents = source_cents;
             app.save_to(project.clone());
-            let bytes = std::fs::read(&project).unwrap();
-            let loaded = os_flp::project::load(&os_flp::FlpFile::parse(&bytes).unwrap()).unwrap();
-            let clips = &loaded.arrangement().unwrap().clips;
+            let mut reopened = crate::app::App::new(None);
+            reopened.open(project.clone());
+            reopened.sync_wrapped();
+            let clips = &reopened.state.project.arrangement().unwrap().clips;
             assert_eq!(clips[0].source, clips[1].source);
             assert_eq!((clips[0].pitch_cents(), clips[1].pitch_cents()), (0, 200));
             assert_eq!((clips[0].length, clips[1].length), (plen, plen));

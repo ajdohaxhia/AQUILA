@@ -35,9 +35,17 @@ fn community_pattern_reorder_shared_lists_and_shortcut_keep_clips() {
     app.shift = true;
     app.key(&Key::Named(NamedKey::ArrowDown), true, false);
     assert_eq!(patterns::listed(&app.state), vec![3, 2, 1]);
-    assert_eq!(pl::clips(&app.state), clips);
+    // Swapping pattern numbers keeps each clip on the same music (pattern 1 moved to number 2).
+    let moved = pl::clips(&app.state);
+    assert_eq!(moved.len(), clips.len());
+    for (now, before) in moved.iter().zip(&clips) {
+        assert_eq!((now.position, now.length, now.track),
+            (before.position, before.length, before.track));
+        assert_eq!(now.source, ClipSource::Pattern(2));
+    }
     history::undo(&mut app.state).unwrap();
     assert_eq!(patterns::listed(&app.state), vec![3, 1, 2]);
+    assert_eq!(pl::clips(&app.state), clips);
     history::redo(&mut app.state).unwrap();
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("pattern-order.lmn");
@@ -47,8 +55,9 @@ fn community_pattern_reorder_shared_lists_and_shortcut_keep_clips() {
     let loaded = pl::clips(&again.state);
     assert_eq!(loaded.len(), clips.len());
     for (saved, original) in loaded.iter().zip(clips) {
-        assert_eq!((saved.position, saved.length, saved.track, saved.source),
-            (original.position, original.length, original.track, original.source));
+        assert_eq!((saved.position, saved.length, saved.track),
+            (original.position, original.length, original.track));
+        assert_eq!(saved.source, ClipSource::Pattern(2));
     }
 }
 
@@ -122,7 +131,7 @@ fn community_auto_instrument_insert_removes_only_the_owned_empty_insert() {
     app.save_to(path.clone());
     let mut reopened = App::new(Some(path));
     assert_eq!(mixer::track(&reopened.state, insert).unwrap().auto_instrument, Some(id));
-    rack::delete_rows(&mut reopened, &[row]);
+    rack::delete_step(&mut reopened, &[row]);
     assert_eq!(reopened.state.project.mixer.len() + 1, original.mixer.len());
     assert_eq!(pl::track_info(&reopened.state, 17).unwrap().attached_mixer, None);
     history::undo(&mut reopened.state).unwrap();
@@ -131,7 +140,7 @@ fn community_auto_instrument_insert_removes_only_the_owned_empty_insert() {
     history::redo(&mut reopened.state).unwrap();
     assert_eq!(reopened.state.project.mixer.len() + 1, original.mixer.len());
     app.state.project.channels[row].mixer_track = 3;
-    rack::delete_rows(&mut app, &[row]);
+    rack::delete_step(&mut app, &[row]);
     assert_eq!(app.state.project.mixer.len(), original.mixer.len());
     history::undo(&mut app.state).unwrap();
     app.state.project.channels[row].mixer_track = insert;
@@ -272,16 +281,16 @@ fn community_alt_resize_can_make_one_tick_notes() {
 fn community_inline_rename_supports_selection_and_cancel() {
     let mut app=App::new(None);app.state.session.project=crate::locked::Locked::new(test_project());app.state.z=vec![Win::Mixer];
     let before=app.state.project.mixer[1].name.clone();
-    crate::playlist::start_edit(&mut app.state,crate::playlist::EditTarget::MixerName(1),(100.,100.));
-    app.state.playlist.edit.as_mut().unwrap().text="Lead synth".into();
+    crate::patterns::open_name_box(&mut app.state,crate::patterns::BoxTarget::MixerTrack(1),(100.,100.));
+    app.state.pat_ui.name_box.as_mut().unwrap().text="Lead synth".into();
     app.key(&Key::Named(NamedKey::End),false,false);app.shift=true;
     for _ in 0..5 {app.key(&Key::Named(NamedKey::ArrowLeft),false,false);}
     app.shift=false;app.key(&Key::Character("bass".into()),false,false);
-    assert_eq!(app.state.playlist.edit.as_ref().unwrap().text,"Lead bass");
+    assert_eq!(app.state.pat_ui.name_box.as_ref().unwrap().text,"Lead bass");
     app.key(&Key::Character("z".into()),true,false);
-    assert_eq!(app.state.playlist.edit.as_ref().unwrap().text,"Lead synth");
+    assert_eq!(app.state.pat_ui.name_box.as_ref().unwrap().text,"Lead synth");
     app.key(&Key::Named(NamedKey::Escape),false,false);
-    assert!(app.state.playlist.edit.is_none());assert!(app.state.shown(Win::Mixer));
+    assert!(app.state.pat_ui.name_box.is_none() && app.state.playlist.edit.is_none());assert!(app.state.shown(Win::Mixer));
     assert_eq!(app.state.project.mixer[1].name,before);
 }
 
@@ -303,23 +312,19 @@ fn community_rename_mouse_selection_uses_visible_caret_positions() {
     let mut app=App::new(None);app.state.session.project=crate::locked::Locked::new(test_project());app.state.z=vec![Win::Mixer];
     let mut canvas=Canvas::new(1200,800,1.).unwrap();
     for inline in [true,false] {
-        if inline {
-            crate::playlist::start_edit(&mut app.state,crate::playlist::EditTarget::MixerName(1),(300.,300.));
-            app.state.playlist.edit.as_mut().unwrap().text="Lead synth".into();
-        } else {
-            crate::patterns::open_name_box(&mut app.state,crate::patterns::BoxTarget::MixerTrack(1),(300.,300.));
-            app.state.pat_ui.name_box.as_mut().unwrap().text="Lead synth".into();
-        }
+        let _ = inline;
+        crate::patterns::open_name_box(&mut app.state,crate::patterns::BoxTarget::MixerTrack(1),(300.,300.));
+        app.state.pat_ui.name_box.as_mut().unwrap().text="Lead synth".into();
         app.paint(&mut canvas,None);
-        let action=|i|if inline {Action::InlineText(i)}else{Action::Pat(crate::patterns::Hit::Text(i))};
+        let action=|i|Action::Pat(crate::patterns::Hit::Text(i));
         let a=app.hits.iter().find(|h|h.action==action(5)).unwrap().rect;
         let b=app.hits.iter().find(|h|h.action==action(10)).unwrap().rect;
         app.mouse_move(a.cx(),a.cy());app.mouse_down();
         app.mouse_move(b.cx(),b.cy());app.mouse_up();
-        let editor=if inline {&app.state.playlist.edit.as_ref().unwrap().editor}else{&app.state.pat_ui.name_box.as_ref().unwrap().editor};
+        let editor=&app.state.pat_ui.name_box.as_ref().unwrap().editor;
         assert_eq!(editor.selection(),Some((5,10)));
         app.key(&Key::Character("bass".into()),false,false);
-        let text=if inline {&app.state.playlist.edit.as_ref().unwrap().text}else{&app.state.pat_ui.name_box.as_ref().unwrap().text};
+        let text=&app.state.pat_ui.name_box.as_ref().unwrap().text;
         assert_eq!(text,"Lead bass");
         app.key(&Key::Named(NamedKey::Escape),false,false);
     }

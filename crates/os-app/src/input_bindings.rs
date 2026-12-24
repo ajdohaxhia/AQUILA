@@ -510,7 +510,7 @@ fn ableton_action(context: usize, event: &str, mods: u8) -> Option<&'static str>
         ("Key D", 1) if matching_scope(context, 1) => "Piano Roll settings/Edit/Duplicate",
         ("Key D", 1) if matching_scope(context, 2) => "Playlist settings/Edit/Duplicate",
         ("Key J", 1) if matching_scope(context, 1) => "Piano Roll · Tools/Glue",
-        ("Key J", 1) if matching_scope(context, 2) => "Playlist settings/Tools/Consolidate playlist selection",
+        ("Key J", 1) if matching_scope(context, 2) => "Playlist settings/Tools/Consolidate arranger selection",
         ("Key U", 1) if matching_scope(context, 1) => "Piano Roll · Tools/Quick quantize",
         ("Key A", 5) if matching_scope(context, 1) => "Piano Roll settings/Select/Invert selection",
         ("Key A", 5) if matching_scope(context, 2) => "Playlist settings/Select/Invert selection",

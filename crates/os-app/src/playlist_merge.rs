@@ -496,7 +496,7 @@ pub fn collapse_all(s: &mut State, collapse: bool) -> bool {
 mod tests {
     use super::*;
     use crate::app::App;
-    use crate::playlist::{options_menu, run, track_menu};
+    use crate::playlist::{options_menu, run, track_menu, PItem};
 use crate::edit::playlist::{arr_mut};
     use os_model::{Note, Pattern};
 
@@ -590,6 +590,10 @@ use crate::edit::playlist::{arr_mut};
         );
     }
 
+    fn find_item<'a>(items: &'a [PItem], label: &str) -> Option<&'a PItem> {
+        items.iter().find_map(|i| if i.label == label { Some(i) } else { find_item(&i.children, label) })
+    }
+
     /// The Edit menu lists both merges with FL's keys; the track menu merges the track's pattern clips.
     #[test]
     fn menus() {
@@ -607,7 +611,7 @@ use crate::edit::playlist::{arr_mut};
             ]
         );
         let m = track_menu(&app.state, 3, 0.0, 0.0);
-        let merge = m.items.iter().find(|i| i.label == "Merge pattern clips").expect("track entry").cmd.clone();
+        let merge = find_item(&m.items, "Merge pattern clips").expect("track entry").cmd.clone();
         run(&mut app, merge);
         assert!(layout(&app).contains(&(1536, 768, 3, ClipSource::Pattern(3))));
     }
@@ -725,7 +729,7 @@ use crate::edit::playlist::{arr_mut};
         assert_eq!(track_info(&app.state.session, 1).and_then(|t| t.name.clone()).as_deref(), Some("Drums"));
         crate::history_ui::undo(&mut app.state);
         assert_eq!(layout(&app).len(), 5);
-        assert!(track_menu(&app.state, 0, 0.0, 0.0).items.iter().any(|i| i.label == "Clone..."));
+        assert!(find_item(&track_menu(&app.state, 0, 0.0, 0.0).items, "Clone...").is_some());
     }
 
     /// A clone keeps the track's state (on or off, performance settings, clip lock) and its group: a clone of a member

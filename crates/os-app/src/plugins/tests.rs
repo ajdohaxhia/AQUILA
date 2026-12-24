@@ -112,7 +112,7 @@ fn compressorlab_stock_effects_roundtrip() {
     *app.state.session.project = crate::app::test_project();
     app.state.file = None;
     app.state.path = None;
-    app.plugins = Plugins::builtins();
+    app.plugins = Plugins::builtins_for(crate::settings_file::store());
     app.state.plugdb.rebuild(&app.state.session.plugins);
     crate::mixer::select(&mut app.state, 0, false);
     let source = dir.join("compressorlab input.wav");
@@ -182,7 +182,7 @@ fn compressorlab_stock_effects_roundtrip() {
     let file = dir.join("compressorlab wet.lmn");
     app.save_to(file.clone());
     let mut reopened = crate::app::App::new(None);
-    reopened.plugins = Plugins::builtins();
+    reopened.plugins = Plugins::builtins_for(crate::settings_file::store());
     reopened.open(file);
     reopened.sync_wrapped();
     for ((name, key, slot, parameter, normalized), state) in effects.into_iter().zip(states) {

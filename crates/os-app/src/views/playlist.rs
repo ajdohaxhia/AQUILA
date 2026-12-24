@@ -3708,6 +3708,7 @@ mod tests {
 
     #[test]
     fn fine_clip_body_edges_move_by_exact_device_pixels() {
+        crate::prefs::set_choice(&crate::playlist_grid::STYLE, 1);
         let app = App::new(None);
         let g = PGeom::new(&app.state, Rect::new(0., 0., 1200., 900.));
         let clip = Clip::new(0, 384, 0, ClipSource::Pattern(1));

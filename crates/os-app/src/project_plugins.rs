@@ -379,7 +379,7 @@ pub(crate) fn set_sidechain_selection(proj: &mut Project, plugins: &Plugins, tra
     };
     let Some(mut state) = state else { return false };
     if let Some((mut plugin, _)) = wrapper::read_reference(&state)
-        && plugin.id == "org.openstudio.lemon-limiter"
+        && crate::plugins::same_uid(&plugin.id, "org.openstudio.lemon-limiter")
     {
         use lemon_limiter::params as limiter;
         if !(0..=i32::from(limiter::SIDECHAIN_MAX)).contains(&port) { return false; }
@@ -405,7 +405,7 @@ pub(crate) fn strip_ml_dsp_options(project: &mut Project, warnings: &mut Vec<Str
         for (index, slot) in track.slots.iter_mut().enumerate() {
             let Some(slot) = slot else { continue };
             if let Some(hall) = wrapped_slot(slot)
-                .filter(|plugin| plugin.id == "org.openstudio.lemon-reverb")
+                .filter(|plugin| crate::plugins::same_uid(&plugin.id, "org.openstudio.lemon-reverb"))
                 .and_then(|plugin| lemon_reverb::params::fl_from_plugin_state(&plugin.state))
                 .filter(|bytes| os_engine::effects::concert_hall::state_base_len(bytes) < bytes.len())
             {
@@ -1001,8 +1001,9 @@ mod tests {
     fn stock_catalog_brands_current_metadata_and_resolves_legacy_clap_projects() {
         let instruments = crate::plugins::builtin();
         let effects = crate::plugins::builtin_effects();
+        // Identifiers stay AQUILA's (org.lemonstudio.*); the visible names and vendors do not say Lemon Studio.
         for plugin in instruments.iter().chain(&effects) {
-            for field in [&plugin.desc.name, &plugin.desc.vendor, &plugin.desc.id] {
+            for field in [&plugin.desc.name, &plugin.desc.vendor] {
                 let field = field.to_ascii_lowercase();
                 assert!(!field.contains("lemon studio") && !field.contains("lemonstudio"), "{field}");
             }
@@ -1752,7 +1753,7 @@ mod tests {
         *app.state.project = crate::app::test_project();
         app.state.project.arrangements = vec![os_flp::project::default_arrangement()];
         app.state.project.current_arrangement = Some(0);
-        app.plugins = crate::plugins::Plugins::builtins();
+        app.plugins = crate::plugins::Plugins::builtins_for(crate::settings_file::store());
         app.plugins.set_rate(48_000);
 
         for (track, name) in [(1, "Trigger"), (2, "Program")] {
@@ -2341,15 +2342,17 @@ mod tests {
         use os_model::{Arrangement, Clip, ClipSource, Note, Pattern};
         crate::transport::headless();
         let mut app = App::new(None);
-        app.plugins = Plugins::builtins();
+        app.plugins = Plugins::builtins_for(crate::settings_file::store());
         app.plugins.set_rate(48_000);
         *app.state.project = crate::app::test_project();
         app.state.project.channels.clear();
         crate::settings_file::set_flag(ml_ambient::VISIBILITY, true);
         app.state.plugdb.rebuild(&app.state.session.plugins);
-        let list = |plugins: &Plugins| crate::plugin_db::lists(
-            &plugins.available, &plugins.effects, &crate::plugin_db::Prefs::default(), &plugins.missing,
-        );
+        let list = |plugins: &Plugins| {
+            let mut db = crate::plugin_db::Db::<String>::default();
+            db.rebuild(plugins);
+            db.lists
+        };
         let visible = list(&app.plugins);
         let matching: Vec<_> = visible.gens.iter().filter(|item| item.name == ml_ambient::NAME).collect();
         assert_eq!(matching.len(), 1);
@@ -2377,6 +2380,7 @@ mod tests {
         app.state.project.arrangements = vec![Arrangement { number: 1, clips: vec![
             Clip::new(0, 192, 0, ClipSource::Pattern(1)),
         ], ..Default::default() }];
+        assert!(app.state.plugdb.lists.gens.iter().any(|item| item.name == ml_ambient::NAME));
         let dir = os_paths::user_dir().unwrap().join("ml-ambient-verification");
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("ambient.lmn");
@@ -2386,9 +2390,10 @@ mod tests {
         assert!(file.is_file());
 
         crate::settings_file::set_flag(ml_ambient::VISIBILITY, false);
+        app.state.plugdb.rebuild(&app.state.session.plugins);
         assert!(!list(&app.plugins).gens.iter().any(|item| item.name == ml_ambient::NAME));
         let mut reopened = App::new(None);
-        reopened.plugins = Plugins::builtins();
+        reopened.plugins = Plugins::builtins_for(crate::settings_file::store());
         reopened.open(file.clone());
         reopened.sync_wrapped();
         crate::settings_file::set_flag(ml_ambient::VISIBILITY, true);

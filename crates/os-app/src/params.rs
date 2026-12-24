@@ -1138,8 +1138,8 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    /// ML EQ's parameters: Parametric EQ 2's 36 (Main level is the 36th), then its dynamic bands, De-harsh and the rest.
-    const EQ_PARAMS: usize = 83;
+    /// ML EQ's parameters: Parametric EQ 2's 36 (Main level is the 36th), then its 65 dynamics, De-harsh and the rest.
+    const EQ_PARAMS: usize = 101;
     use super::*;
 
     #[test]

@@ -1214,11 +1214,13 @@ impl Plugins {
 
     /// Index of the available plugin called `name` (the built-in plugins come first).
     pub fn index_of(&self, name: &str) -> Option<usize> {
+        let name = canonical_name(name);
         self.available.iter().position(|a| a.desc.name == name)
     }
 
     /// Index of the effect plugin called `name`.
     pub fn effect_index(&self, name: &str) -> Option<usize> {
+        let name = canonical_name(name);
         self.effects.iter().position(|a| a.desc.name == name)
     }
 
@@ -1245,7 +1247,10 @@ impl Plugins {
         if self.state_fail.contains(&key) {
             return None;
         }
-        self.hosted.get(&key)?.lock_for_state()?.save_state()
+        let mut plugin = self.hosted.get(&key)?.lock_for_state()?;
+        // A save can arrive before the next audio block or editor tick: deliver queued parameter edits first.
+        plugin.idle();
+        plugin.save_state()
     }
 
     /// `state` for a save of the whole project: the instances share one contention budget (`deadline`), and each

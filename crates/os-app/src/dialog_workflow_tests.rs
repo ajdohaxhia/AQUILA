@@ -102,7 +102,7 @@ fn language_files_save_name_clipboard_mouse_selection_and_reopen() {
     app.dialog_click(DHit::Form(FHit::Fold));app.shift=true;named(&mut app,NamedKey::Tab);app.shift=false;
     assert_eq!(save(&app).focus,4);typed(&mut app,"Electronic");
     app.dialog_click(DHit::Form(FHit::Main));assert!(!app.modal_open());
-    let path=dir.join("Best Song.mls");assert_eq!(app.state.path.as_ref(),Some(&path));assert!(path.is_file());
+    let path=dir.join("Best Song.lmn");assert_eq!(app.state.path.as_ref(),Some(&path));assert!(path.is_file());
     let reopened=App::new(Some(path));assert_eq!(reopened.state.project.info.genre.as_deref(),Some("Electronic"));
     std::fs::remove_dir_all(dir).unwrap();
 }

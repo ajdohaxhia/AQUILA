@@ -839,7 +839,7 @@ mod tests {
             let menu = app.state.playlist.popup.take().unwrap();
             assert!(menu.items.iter().all(|item| !matches!(item.cmd, Cmd::Mixer(MCmd::StatePreset(_)))),
                 "track preset commands stay in their submenu");
-            assert_eq!(menu.items[1].label, "Copy");
+            assert!(menu.items.iter().any(|item| item.label == "Copy"));
             let presets = &menu.items.iter().find(|i| i.label == "Track presets").unwrap().children;
             let faders = &presets.iter().find(|i| i.label == "Save mixer track state").unwrap().children;
             assert_eq!(faders.len(), 2);

@@ -2424,7 +2424,6 @@ pub fn route_channels(s: &mut State, dst: u16, spread: bool) -> Option<String> {
 /// move to the lowest insert no channel uses (a new track when none is free); the track is named after the channel
 /// and becomes the current one.
 pub fn route_free(s: &mut State, rows: &[usize]) -> Option<String> {
-    let before = crate::mixer_presets::Snapshot::now(s);
     let mut last = None;
     for &r in rows {
         let Some(cur) = s.project.channels.get(r).map(|c| c.mixer_track) else { continue };
@@ -2443,7 +2442,6 @@ pub fn route_free(s: &mut State, rows: &[usize]) -> Option<String> {
         last = Some((r, t));
     }
     let (r, t) = last?;
-    crate::history::record(s, "Assign free mixer tracks", crate::history::Snap::MixerState(Box::new(before)));
     s.mixer.sel.clear();
     s.selected_mixer = t;
     changed(s);
@@ -3282,6 +3280,7 @@ fn track_items(s: &State, n: u16) -> Vec<PItem> {
         PItem::sep(),
         PItem::new("Render to wave file...", mx(MCmd::RenderWave(n))),
     ]));
+    items.push(PItem::new("Compensate for master latency", Cmd::NotYet("Compensate for master latency")).mark(Mark::Check(false)).off());
     items.push(PItem::new("Allow threaded processing", mx(MCmd::Threaded(n))).mark(Mark::Check(track(s, n).is_none_or(|m| m.threaded))));
     items
 }
@@ -4362,17 +4361,13 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
         }
         MCmd::SlotColor(slot, c) => {
             let t = s.selected_mixer;
-            if slot_name(s, t, slot).is_some() {
-                crate::edit::mixer::set_slot_color(&mut s.session, t, slot, c);
-            }
+            crate::edit::mixer::set_slot_color(&mut s.session, t, slot, c);
             None
         }
         MCmd::SlotRandomColor(slot) => {
             let t = s.selected_mixer;
             let c = crate::patterns::random_color((u64::from(t) << 8 | u64::from(slot)).wrapping_mul(0x9e37_79b9) ^ u64::from(rand_seed()));
-            if slot_name(s, t, slot).is_some() {
-                crate::edit::mixer::set_slot_color(&mut s.session, t, slot, Some(c));
-            }
+            crate::edit::mixer::set_slot_color(&mut s.session, t, slot, Some(c));
             None
         }
         MCmd::SlotRename(slot) => {
@@ -5127,11 +5122,15 @@ pub fn fx_info(p: &os_model::Project, ui: &MixerUi, key: usize) -> Option<crate:
 mod tests {
     use super::*;
 
+    /// The entry `label`, in the menu or any of its submenus.
+    fn find_item(items: &[PItem], label: &str) -> Option<PItem> {
+        items.iter().find_map(|i| if i.label == label { Some(i.clone()) } else { find_item(&i.children, label) })
+    }
+
     /// The track menu entry `label` (searched in the submenus too): whether it is enabled, its command and its mark.
     fn track_entry(a: &App, n: u16, label: &str) -> (bool, Cmd, Mark) {
         let items = track_items(&a.state, n);
-        let all = items.iter().chain(items.iter().flat_map(|i| i.children.iter()));
-        let found = all.filter(|i| i.label == label && !i.head).last().unwrap_or_else(|| panic!("no entry {label}"));
+        let found = find_item(&items, label).unwrap_or_else(|| panic!("no entry {label}"));
         (found.enabled, found.cmd.clone(), found.mark)
     }
 
@@ -5713,12 +5712,10 @@ mod tests {
         });
         let before = app.state.project.clone();
         let menu = default_track_menu(&app.state, 3, 0., 0.);
-        let item = menu.items.iter().flat_map(|item| &item.children)
-            .find(|item| item.label == "Insert Multiple Tracks").unwrap();
+        let item = find_item(&menu.items, "Insert multiple...").unwrap();
         assert!(menu.items.iter().any(|item| item.cmd == Cmd::Mixer(MCmd::Rename(3))));
         crate::settings_file::set_flag(INSERT_MULTIPLE_VISIBILITY, false);
-        assert!(!default_track_menu(&app.state, 3, 0., 0.).items.iter().flat_map(|item| &item.children)
-            .any(|item| item.cmd == Cmd::Mixer(MCmd::InsertMultiple(3))));
+        assert!(find_item(&default_track_menu(&app.state, 3, 0., 0.).items, "Insert multiple...").is_none());
         crate::settings_file::set_flag(INSERT_MULTIPLE_VISIBILITY, true);
 
         crate::playlist::run(&mut app, item.cmd.clone());
@@ -6166,7 +6163,7 @@ mod tests {
         let routed = a.state.project.channels.clone();
         let named = a.state.project.mixer.clone();
         assert_eq!(a.state.history.len(), before + 1);
-        assert_eq!(crate::history::undo(&mut a.state).as_deref(), Some("Assign free mixer tracks"));
+        assert_eq!(crate::history::undo(&mut a.state).as_deref(), Some("Channel mixer track"));
         assert_eq!(a.state.project.channels, channels);
         assert_eq!(a.state.project.mixer, mixer);
         assert!(crate::history::redo(&mut a.state).is_some());
@@ -6581,7 +6578,7 @@ mod tests {
     fn insert_multiple_tracks() {
         let mut a = app();
         let len = a.state.project.mixer.len();
-        let it = track_items(&a.state, 3).into_iter().find(|i| i.label == "Insert multiple...").unwrap();
+        let it = find_item(&track_items(&a.state, 3), "Insert multiple...").unwrap();
         assert_eq!((it.enabled, it.cmd), (true, Cmd::Mixer(MCmd::InsertMultiple(3))));
         track_mut(&mut a.state, 3).unwrap().name = Some("Three".into());
         a.state.project.channels[0].mixer_track = 3;
@@ -6606,7 +6603,7 @@ mod tests {
     #[test]
     fn gradient_color_over_the_selected_tracks() {
         let mut a = app();
-        let entry = |a: &App, n: u16| track_items(&a.state, n).into_iter().find(|i| i.label == "Gradient color...").unwrap();
+        let entry = |a: &App, n: u16| find_item(&track_items(&a.state, n), "Gradient color...").unwrap();
         select(&mut a.state, 2, false);
         assert!(!entry(&a, 2).enabled, "one track");
         select(&mut a.state, 6, true);
@@ -6632,8 +6629,8 @@ mod tests {
     fn mixer_track_states_save_open_and_insert() {
         let _ = std::fs::remove_dir_all(crate::mixer_state::dir().unwrap());
         let mut a = app();
-        let file = |a: &App, n: u16| track_items(&a.state, n).into_iter().find(|i| i.label == "File").unwrap();
-        let ins = |a: &App, n: u16| track_items(&a.state, n).into_iter().find(|i| i.label == "Insert from state").unwrap();
+        let file = |a: &App, n: u16| find_item(&track_items(&a.state, n), "File").unwrap();
+        let ins = |a: &App, n: u16| find_item(&track_items(&a.state, n), "Insert from state").unwrap();
         assert_eq!((file(&a, 2).children[0].children[0].label.as_ref(), file(&a, 2).children[0].children[0].enabled), ("(no saved states)", false));
         assert!(!ins(&a, 2).children[0].enabled);
         let balance = os_engine::effects::balance::Settings { v: [0, 128] }.to_state();
@@ -6703,7 +6700,7 @@ mod tests {
     #[test]
     fn track_routing_routes_the_selected_tracks_here() {
         let mut a = app();
-        let entry = |a: &App, n: u16| track_items(&a.state, n).into_iter().find(|i| i.label == "Track routing").unwrap();
+        let entry = |a: &App, n: u16| find_item(&track_items(&a.state, n), "Track routing").unwrap();
         select(&mut a.state, 5, false);
         assert!(!entry(&a, 5).enabled, "only this track selected");
         select(&mut a.state, 2, true);
@@ -6816,7 +6813,7 @@ mod tests {
         crate::playlist::run(&mut a, Cmd::PluginCpu(key, false));
         assert_eq!(entry(&a, "Allow threaded processing").1, Mark::Check(false));
         // Options > Switch auto-bypass for all plugins: the slots and the plugin channels.
-        let find = |m: Popup| m.items.iter().find(|i| i.label == AUTO_BYPASS_ALL_LABEL).map(|i| (i.enabled, i.cmd.clone())).unwrap();
+        let find = |m: Popup| find_item(&m.items, AUTO_BYPASS_ALL_LABEL).map(|i| (i.enabled, i.cmd.clone())).unwrap();
         assert_eq!(find(options_menu(&a.state, 0.0, 0.0)), (true, Cmd::Mixer(MCmd::AutoBypassAll)));
         a.state.project.channels[0].kind = os_model::ChannelKind::Plugin;
         crate::playlist::run(&mut a, Cmd::PluginCpu(key, true));

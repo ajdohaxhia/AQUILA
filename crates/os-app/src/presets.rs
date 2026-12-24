@@ -343,7 +343,18 @@ pub fn decode(bytes: &[u8]) -> Option<(Header, &[u8])> {
     for kv in line.split('\t') {
         match kv.split_once('=') {
             Some(("plugin", v)) => h.plugin = crate::plugins::canonical_name(v).to_string(),
-            Some(("id", v)) => h.id = crate::plugins::canonical_uid(v).into_owned(),
+            Some(("id", v)) => {
+                h.id = match v.split_once(':') {
+                    Some((p, r)) if p.eq_ignore_ascii_case("clap") || p.eq_ignore_ascii_case("vst3") => {
+                        let m = crate::plugins::stock_clap_id(r);
+                        if m != r { format!("{}:{m}", p.to_ascii_lowercase()) } else { v.to_string() }
+                    }
+                    _ => {
+                        let m = crate::plugins::stock_clap_id(v);
+                        if m != v { m.to_string() } else { v.to_string() }
+                    }
+                };
+            }
             Some(("format", v)) => h.format = v.to_string(),
             Some(("body", v)) => h.body = v.to_string(),
             _ => {}

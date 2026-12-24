@@ -584,11 +584,11 @@ impl EditorHost {
     }
 
     /// Drops file `path` on row `row`'s plugin window: macOS plugins take files only from a drag session of their own,
-    /// so only Lemon Sampler rows load it (through their state). Returns whether the plugin got the file.
+    /// so ML Chop and Lemon Sampler rows load it (through their state). Returns whether the plugin got the file.
     #[cfg(target_os = "macos")]
     pub fn drop_file(&mut self, pl: &mut Plugins, row: usize, _x: i32, _y: i32, path: &str, sampler: bool) -> bool {
         self.sync(pl);
-        sampler && pl.load_sample(row, path)
+        pl.load_slicing_sample(row, path) || (sampler && pl.load_sample(row, path))
     }
 
     /// A sample file from the browser, dropped on row `row`: the plugin takes it as a drop on its window would (the

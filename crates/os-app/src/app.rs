@@ -11431,13 +11431,6 @@ impl App {
             }
         }
         if action == Some(Action::PianoGrid) {
-            if !self.ctrl && !self.alt && !self.shift && self.state.playlist.popup.is_none()
-                && let Some(grid) = self.piano_geom()
-                && let Some(row) = piano::ghost_jump(&mut self.state, &grid, ghost_press, x, y)
-            {
-                self.state.message = crate::piano_tools::run(self, crate::piano_tools::NCmd::Target(row));
-                return;
-            }
             let piano = &self.state.piano;
             // Not over a ghost note: its right click is the first of a double one (`ghost_double`).
             let deselect = matches!(piano.tool, Tool::Draw | Tool::Paint)
@@ -21870,6 +21863,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "Theme sharing is off: AQUILA does not contact ML Studio's server"]
     fn share_theme_prompt_keyboard_cancel_and_visibility() {
         use crate::views::settings::{SAct, THEME};
         use crate::shared_themes::{SHARE,TAB,VISIBLE};
@@ -36807,10 +36801,10 @@ app.state.cables.borrow_mut().animate(false);
         app.key(&Key::Named(NamedKey::Enter), false, false);
         assert_eq!(mx::slot_name(&app.state, 1, 0).as_deref(), Some("Vocal shape"));
         assert!(app.unsaved());
-        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Rename effect"));
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Slot name"));
         assert_eq!(mx::slot_name(&app.state, 1, 0).unwrap(), original);
         assert!(!app.unsaved());
-        assert_eq!(crate::history::redo(&mut app.state).as_deref(), Some("Rename effect"));
+        assert_eq!(crate::history::redo(&mut app.state).as_deref(), Some("Slot name"));
 
         let menu = |app: &mut App, canvas: &mut Canvas| {
             app.state.playlist.popup = Some(mx::slot_menu(app, 0, w - 1.0, h - 1.0));

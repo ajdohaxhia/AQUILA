@@ -93,9 +93,10 @@ mod tests {
         let mut s = crate::app::App::new(None).state;
         for (i, p) in PLACED.iter().enumerate() {
             assert!(PLACED.iter().skip(i + 1).all(|q| q.win != p.win), "{:?} listed twice", p.win);
+            // Inside the workspace: floating tools stay below the toolbar (`workspace_window_y`).
+            (p.set_pos)(&mut s, (200.0, 200.0));
             let before = (p.rect)(&s);
-            let (x, y) = (p.pos)(&s);
-            (p.set_pos)(&mut s, (x + 30.0, y + 20.0));
+            (p.set_pos)(&mut s, (230.0, 220.0));
             let after = (p.rect)(&s);
             assert_eq!((after.x - before.x, after.y - before.y), (30.0, 20.0), "{:?}", p.win);
         }
