@@ -629,6 +629,14 @@ fn rate(slot: &Obj) -> Result<Q> {
 }
 
 /// Local path from a NetworkLocator URL (`file:` or scheme-less), percent-decoded.
+#[cfg(any(windows, test))]
+fn windows_spelling(value: &str) -> &str {
+    match value.as_bytes() {
+        [b'/', drive, b':', b'/', ..] if drive.is_ascii_alphabetic() => &value[1..],
+        _ => value,
+    }
+}
+
 fn locator_path(url: &str, base: &Path) -> Result<PathBuf> {
     let mut rest = url;
     let mut scheme = String::new();
@@ -670,6 +678,8 @@ fn locator_path(url: &str, base: &Path) -> Result<PathBuf> {
         }
         return Ok(base.join(leaf));
     }
+    #[cfg(windows)]
+    let decoded = windows_spelling(&decoded);
     let p = PathBuf::from(decoded);
     // The locator is data: it may name a file, never walk the filesystem. `..` is refused
     // anywhere (also inside absolute paths), so a relative locator stays under `base`.
@@ -1360,7 +1370,9 @@ mod tests {
         // by its full path, so they are taken as given and never joined to the AAF folder.
         let base = Path::new("/base");
         assert_eq!(locator_path("file:///Users/me/a.wav", base).unwrap(), PathBuf::from("/Users/me/a.wav"));
-        assert_eq!(locator_path("file:///C:/Users/me/a.wav", base).unwrap(), PathBuf::from("/C:/Users/me/a.wav"));
+        assert_eq!(windows_spelling("/C:/Users/me/a.wav"), "C:/Users/me/a.wav");
+        let expected = if cfg!(windows) { "C:/Users/me/a.wav" } else { "/C:/Users/me/a.wav" };
+        assert_eq!(locator_path("file:///C:/Users/me/a.wav", base).unwrap(), PathBuf::from(expected));
         assert_eq!(locator_path("/Volumes/Media/a.wav", base).unwrap(), PathBuf::from("/Volumes/Media/a.wav"));
     }
 
