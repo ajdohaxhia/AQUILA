@@ -152,7 +152,6 @@ pub fn listed(s: &State) -> Vec<u16> {
     if let Some(ClipSource::Pattern(n)) = s.playlist.source {
         v.push(n);
     }
-    v.push(s.pattern.max(1));
     v.sort_unstable();
     v.dedup();
     if s.project.clip_picker_order.is_empty() { return v; }

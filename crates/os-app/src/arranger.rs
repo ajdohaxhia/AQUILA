@@ -1845,8 +1845,16 @@ fn playlist_player(project: &Project, role: usize) -> Option<Settings> {
     Some(cfg)
 }
 
+/// What the pattern holds, to tell whether somebody changed it since the Arranger wrote it. The identities of its parts
+/// are left out: they are given when the project is saved, and nobody edits them.
 fn fingerprint(p: &Pattern) -> String {
+    use os_model::Id;
     use sha2::{Digest, Sha256};
+    let mut p = Pattern { id: Id::NONE, ..p.clone() };
+    p.notes.iter_mut().for_each(|note| note.id = Id::NONE);
+    p.controls.iter_mut().for_each(|point| point.id = Id::NONE);
+    p.markers.iter_mut().for_each(|marker| marker.id = Id::NONE);
+    let p = &p;
     format!(
         "{:x}",
         Sha256::digest(serde_json::to_vec(p).unwrap_or_default())

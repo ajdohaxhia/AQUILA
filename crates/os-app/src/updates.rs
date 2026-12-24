@@ -1029,6 +1029,8 @@ mod tests {
         app.menu_item(crate::views::menus::HELP_MENU, crate::views::menus::HELP_ABOUT);
         assert!(app.state.settings.open);
         assert_eq!(app.state.settings.tab, crate::views::settings::ABOUT);
+        // The restart above reported that a test cannot replace itself: that is answered first.
+        app.state.dialogs.clear();
         status().lock().unwrap().failed("Update download failed", &std::io::Error::other("connection timed out"));
         let mut canvas = os_ui::Canvas::new(1200, 900, 1.0).unwrap();
         app.paint(&mut canvas, None);

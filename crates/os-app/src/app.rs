@@ -37026,8 +37026,9 @@ app.state.cables.borrow_mut().animate(false);
             let os_model::ClipSource::Channel(source) = clip.source else { panic!("audio clip expected") };
             app.state.project.channel(source).unwrap().mixer_track
         }).collect::<std::collections::BTreeSet<_>>();
-        assert_eq!(imported_routes.len(), 3);
-        assert!(!imported_routes.contains(&0));
+        // With the mixer beside the Arranger every track has its insert; on its own, a new clip plays through the Master.
+        assert!(!crate::attached_mixer::active(&app.state));
+        assert!(imported_routes.iter().eq([&0]), "{imported_routes:?}");
         crate::history::undo(&mut app.state).expect("undo import");
         assert_eq!(pl::clips(&app.state), &imported[..2]);
         crate::history::redo(&mut app.state).expect("redo import");
@@ -45080,6 +45081,7 @@ app.state.cables.borrow_mut().animate(false);
         let automation=os_model::ClipSource::Channel(ch);
         let n=pl::clips(&app.state).len();
         pl::delete(&mut app.state,(0..n).collect());
+        piano::add_note(&mut app.state, 0, 0, 60);
         let menu=pt::clips_menu(&app.state,300.,110.);
         for (group,src) in [(0,os_model::ClipSource::Pattern(1)),(1,audio),(2,automation)] {
             assert!(menu.items[group].children.iter().any(|i| i.cmd==pl::Cmd::ChooseSource(src)&&i.enabled),"source remains available after deleting playlist clips");
@@ -53316,6 +53318,8 @@ mod picker_preview_checks {
     fn picker_preview_visibility_and_stop_icon() {
         let mut app=App::new(None);
         *app.state.session.project=test_project();
+        // A pattern is in the picker once something is in it.
+        piano::add_note(&mut app.state, 0, 0, 60);
         app.state.z=vec![Win::Playlist];
         app.state.playlist.picker_visible=true;
         app.state.playlist.picker=crate::playlist::PickKind::Pattern;

@@ -405,7 +405,9 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
         playlist::paint_overlays(ui, s);
     }
     rack::paint_fill(ui, s);
-    patterns::paint(ui, s);
+    if here {
+        patterns::paint(ui, s);
+    }
     if s.settings.open {
         settings::paint(ui, s);
         crate::synthwave::rim(ui,s,settings::rect(s).inset(1.));
@@ -464,6 +466,7 @@ pub fn paint_detached(ui: &mut Ui, s: &State, f: &FrameInfo, w: Win) -> usize {
             rack::paint_fill(ui, s);
         }
         playlist::paint_overlays(ui, s);
+        patterns::paint(ui, s);
     }
     if s.drag_on == Some(w) {
         browser::paint_ghost(ui, s);
