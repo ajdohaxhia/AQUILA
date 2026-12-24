@@ -89,6 +89,9 @@ pub fn fill_gaps(
         return Err(FillError::InvalidTone);
     }
     let overlap = ((options.overlap_ms / ms_per_tick).round() as u32).min(length / 2);
+    // Use explicit fades: automatic crossfades negate the partner's tension,
+    // which would halve the power of uncorrelated room noise at the midpoint.
+    let tension = crate::crossfade::tension_for_mid(std::f64::consts::FRAC_1_SQRT_2) as f32;
     let mut occupied: Vec<_> = clips
         .iter()
         .filter(|c| {
@@ -125,8 +128,8 @@ pub fn fill_gaps(
             let mut clip = Clip::new(at, size, track, tone.source);
             clip.window = Some((offset, (offset + ms).min(end)));
             clip.set_gain(tone.gain());
-            clip.set_fade_in(Some((fade_in as f32, 0.)));
-            clip.set_fade_out(Some((fade_out as f32, 0.)));
+            clip.set_fade_in(Some((fade_in as f32, if index == 0 { 0. } else { tension })));
+            clip.set_fade_out(Some((fade_out as f32, if index + 1 == count { 0. } else { tension })));
             result.push(clip);
         }
     }
@@ -200,7 +203,12 @@ mod tests {
         assert_eq!(clips[2].window, Some((500., 520.)));
         assert_eq!(clips[0].fade_in().unwrap().0, 2.);
         assert_eq!(clips[2].fade_out().unwrap().0, 2.);
+        assert_eq!(clips[0].fade_in_tension(), 0.);
+        assert_eq!(clips[2].fade_out_tension(), 0.);
         for pair in clips.windows(2) {
+            let a = crate::fade_curve(0.5, f64::from(pair[0].fade_out_tension()));
+            let b = crate::fade_curve(0.5, f64::from(pair[1].fade_in_tension()));
+            assert!((a * a + b * b - 1.).abs() < 1e-6);
             assert_eq!(pair[0].fade_out().unwrap().0, 10.);
             assert_eq!(pair[1].fade_in().unwrap().0, 10.);
         }
