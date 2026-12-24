@@ -656,6 +656,8 @@ fn locator_path(url: &str, base: &Path) -> Result<PathBuf> {
         rest = &after[end..];
     }
     let (rest, fragment) = rest.split_once('#').unwrap_or((rest, ""));
+    let device = rest.starts_with(r"\\?\");
+    let rest = if device { &rest[4..] } else { rest };
     let (path, query) = rest.split_once('?').unwrap_or((rest, ""));
     if !matches!(scheme.as_str(), "" | "file") {
         return Err(fail(format!("Unsupported non-local locator: {url}")));
@@ -670,7 +672,7 @@ fn locator_path(url: &str, base: &Path) -> Result<PathBuf> {
     if decoded.contains('\0') {
         return Err(fail(format!("Locator contains a NUL byte: {url}")));
     }
-    let network = !matches!(netloc, "" | "localhost") || decoded.replace('\\', "/").starts_with("//");
+    let network = device || !matches!(netloc, "" | "localhost") || decoded.replace('\\', "/").starts_with("//");
     if network {
         let leaf = decoded.rsplit(['/', '\\']).next().unwrap_or_default();
         if leaf.is_empty() || leaf.contains(':') || matches!(leaf, "." | "..") {
