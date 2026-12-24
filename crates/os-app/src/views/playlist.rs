@@ -646,18 +646,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     }
     let show_map = crate::workspace_visibility::shown("visible_playlist-map");
     if s.studio {
-        ui.c.fill_cell(over, t.scrollbar);
-        let (offset, width) = if adaptive {
-            let (at, w, _) = crate::elastic_scroll::horizontal(over.w, sx, grid_w, span); (at, w)
-        } else {
-            let (at, w) = os_ui::kit::thumb(over.w, sx, grid_w, span);
-            crate::elastic_scroll::thumb(&ui.elastic, crate::app::Scroll::PlaylistX, at, w)
-        };
-        if width < over.w - 1.0 {
-            let thumb = Rect::new(over.x + offset + 1.0, over.cy() - 3.5, (width - 2.0).max(8.0), 7.0);
-            let held = ui.held(&Action::Scrollbar(crate::app::Scroll::PlaylistX));
-            ui.c.fill_rrect(thumb, 3.5, if held { t.text_dim } else { t.button_hi });
-        }
+        // `scrollbar` drew it.
     } else if crate::prefs::index(&crate::prefs::PLAYLIST_SCROLLBAR_STYLE) == 0 {
         let (offset,width)=if adaptive {
             let (at,w,_)=crate::elastic_scroll::horizontal(over.w,sx,grid_w,span);(at,w)

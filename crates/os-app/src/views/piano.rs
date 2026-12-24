@@ -17,6 +17,8 @@ use crate::app::{Action, Live, Scroll, State, Ui, Win};
 use crate::icons::{self, Icon};
 use crate::piano::{self, Geom, Lane, Overlay, Tool};
 
+pub(crate) mod studio;
+
 /// Default grid row pitch: 17 px of fill plus a 1 px separator (§3); the vertical zoom changes it (§3a).
 pub const ROW: f32 = 18.0;
 /// Highest key shown (B10); the lowest is 0 (C0) (§3).
@@ -109,8 +111,19 @@ pub fn layout(r: Rect, split: crate::piano_split::Split, pitch: f32, warp: f32) 
 pub fn grid_rect(s: &State) -> Rect {
     let (r, _) = super::frame_rects(s, Win::PianoRoll, s.win_rect(Win::PianoRoll));
     let (r, pane) = crate::harmony::dock(s, r);
-    let (r, _) = smooth_inspector_rect(s, r);
-    layout(r, editor_split(s, pane.is_some()), pitch_row(s, r), warp_height(s)).grid
+    let (r, _) = inspector_rect(s, r);
+    regions(s, r, pane.is_some()).grid
+}
+
+/// `layout` in the skin that draws.
+fn regions(s: &State, r: Rect, docked: bool) -> Layout {
+    let (split, pitch, warp) = (editor_split(s, docked), pitch_row(s, r), warp_height(s));
+    if s.studio { studio::layout(r, split, pitch, warp) } else { layout(r, split, pitch, warp) }
+}
+
+/// What the inspector beside the notes leaves them, and the inspector.
+fn inspector_rect(s: &State, r: Rect) -> (Rect, Option<Rect>) {
+    if s.studio { studio::sides(r) } else { smooth_inspector_rect(s, r) }
 }
 
 fn smooth_inspector_rect(s: &State, r: Rect) -> (Rect, Option<Rect>) {
@@ -284,20 +297,26 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let channel = s.project.channels.get(s.selected_channel);
     window_body(ui, r);
     let outer = r;
-    let (r, _) = super::framed(ui, s, Win::PianoRoll, r, "", 408.0, true);
+    let docked = s.studio && crate::dock::holds(s, Win::PianoRoll);
+    let (r, _) = super::framed(ui, s, Win::PianoRoll, r, "", 408.0, !docked);
     let polished = crate::clean_preview::design(s).is_some();
-    let harmony_in_title = toolbar(ui, s, r);
+    let harmony_in_title = s.studio || toolbar(ui, s, r);
     if r.h < 2.0 * crate::app::TITLE_H {
         return; // collapsed to the title bar
     }
+    let whole = r;
     let (r, harmony_pane) = crate::harmony::dock(s, r);
-    let (r, inspector) = smooth_inspector_rect(s,r);
-    if let Some(inspector)=inspector { smooth_inspector(ui,s,inspector); }
+    let (r, inspector) = inspector_rect(s, r);
+    if s.studio { studio::toolbar(ui, s, whole, inspector.is_some()); }
+    if let Some(inspector) = inspector {
+        if s.studio { studio::inspector(ui, s, inspector); } else { smooth_inspector(ui, s, inspector); }
+    }
     let pitch_row = pitch_row(s, r);
     if pitch_row > 0. {
-        crate::piano_pitch::paint_toolbar(ui, s, Rect::new(r.x, r.y + 23., r.w, pitch_row));
+        let bar = if s.studio { super::pane::BAR } else { 23. };
+        crate::piano_pitch::paint_toolbar(ui, s, Rect::new(r.x, r.y + bar, r.w, pitch_row));
     }
-    let mut l = layout(r, editor_split(s, harmony_pane.is_some()), pitch_row, warp_height(s));
+    let mut l = regions(s, r, harmony_pane.is_some());
     if polished {
         // Align the control edges with the note grid instead of painting over its gutters.
         let left = l.grid.x;
@@ -331,15 +350,36 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let range = s.piano.range.map(|(a, b)| (g.x_of(a as f32), g.x_of(b as f32)));
 
     let lemon = super::lemon(ui);
-    crate::piano_note_mode::paint(ui,s,l.tab);
+    if s.studio { studio::corner(ui, s, l.tab); } else { crate::piano_note_mode::paint(ui,s,l.tab); }
 
     let active_clip=piano::active_clip(s);
     let song_grid=active_clip.as_ref().map(|_|Geom::timeline(s,l.grid));
     let timeline=song_grid.as_ref().unwrap_or(&g);
-    overview(ui, s, &l, timeline, notes, ch);
+    // Where the pattern is heard, or where it starts from.
+    let head = if f.playing {
+        piano::playhead_x(s, &g, f.visual_tick, f.song)
+    } else if active_clip.is_some() && s.song_mode {
+        piano::playhead_x(s, &g, f64::from(s.playlist.pos), true)
+    } else {
+        None
+    };
+    if s.studio {
+        let lane = l.overview;
+        super::piano_scrollbar(ui, lane, false, timeline.scroll_x * timeline.ppt, l.grid.w, time_span(s, &l, timeline) * timeline.ppt, false);
+        for side in [Rect::span(r.x, lane.x, lane.y, r.bottom()), Rect::span(lane.right(), r.right(), l.splitter.bottom(), r.bottom())] {
+            ui.c.fill_cell(side, t.scrollbar);
+        }
+    } else { overview(ui, s, &l, timeline, notes, ch); }
     // A time-signature marker shows its signature (spec: ui/pattern-time-signature.md §2).
     let markers = s.project.pattern(s.pattern).map_or(&[][..], |p| &p.markers);
-    if let Some(c)=active_clip.as_ref(){
+    if s.studio {
+        let bounds = match active_clip.as_ref() {
+            Some(c) => (timeline.x_of(c.position as f32), timeline.x_of(c.end() as f32)),
+            None => (g.x_of(0.0), g.x_of(piano::pattern_length(s, s.pattern) as f32)),
+        };
+        let at = head.unwrap_or_else(|| rest_x(s, &g));
+        studio::ruler(ui, s, &l, timeline, range, at, bounds, if active_clip.is_some() { &[] } else { markers });
+    } else if let Some(c)=active_clip.as_ref(){
         let marker=(f64::from(c.position)+(f64::from(s.piano.marker)-crate::playlist::window(s,c).0)/c.pattern_rate()).max(0.) as u32;
         ruler(ui,&l,timeline,range,marker,&[],polished);
     }else{ruler(ui,&l,&g,range,s.piano.marker,markers,polished);}
@@ -378,6 +418,13 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         ui.c.pop_clip();
     }
     grid(ui, s, &l, timeline, range);
+    if s.studio && active_clip.is_none() {
+        // Past its end the pattern begins again.
+        let end = g.x_of(piano::pattern_length(s, s.pattern) as f32).max(l.grid.x);
+        if end < l.grid.right() {
+            ui.c.fill_cell(Rect::span(end, l.grid.right(), l.grid.y, l.grid.bottom()), Color::rgb(0).with_alpha(58));
+        }
+    }
 
     // Notes: ghosts of the other channels first (when shown, Alt+V), then this channel's (§5).
     ui.hit(l.grid, Action::PianoGrid, "Piano roll: click to add notes; Alt+wheel edits note velocity (empty space: row height); right-click empty space to deselect with Pencil or Brush");
@@ -497,7 +544,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         let explicit_gradient = !selected && !n.muted() && edges != [None; 2];
         let (top, bottom, rim, text) =
             note_colors(t, n, selected, polished, harmony_pane.is_some(), s.ml_smooth, part_colors.get(&n.channel).copied(), own, edges);
-        let (body, rim, text) = if s.fl_aero && !explicit_gradient {
+        let (body, rim, text) = if s.studio && !explicit_gradient {
+            let (top, bottom, ..) = note_colors(t, n, false, false, harmony_pane.is_some(), false, part_colors.get(&n.channel).copied(), own, edges);
+            studio::note(ui, nr, top.mix(bottom, 0.5), n.velocity, selected, n.muted())
+        } else if s.fl_aero && !explicit_gradient {
             let face = if selected { t.accent } else { top.mix(bottom,0.42) };
             os_ui::aero::glass(ui.c,nr,face,3.);
             (nr.inset(1./ui.c.scale),rim,lk::ink_on(face))
@@ -532,7 +582,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         } else {
             (Rect::new(nr.x + 1.0, nr.y + 1.0, (nr.w - 2.0).max(1.0), nr.h - 2.0), rim, text)
         };
-        if explicit_gradient || (!polished && !s.ml_smooth && !s.ml_clear && !s.fl_aero) {
+        if explicit_gradient || (!polished && !s.ml_smooth && !s.ml_clear && !s.fl_aero && !s.studio) {
             if lemon {
                 // Rounded-square notes: rim, then the body as a soft top-light gradient.
                 let rad = 3.5f32.min(nr.w / 2.0).min(nr.h / 2.0);
@@ -593,7 +643,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
             let label = key_name(i32::from(n.key));
             let w = ui.c.text_width(label_font, &label);
             let shown = if w <= room - 5.0 { label } else { format!("{}..", &label[..1]) };
-            let y = if polished { body.cy() - ui.c.line_height(label_font) / 2.0 } else { nr.y + 2.0 };
+            let y = if polished { body.cy() - ui.c.line_height(label_font) / 2.0 }
+                else if s.studio { body.cy() - ui.c.line_height(label_font) / 2.0 - 1.5 } else { nr.y + 2.0 };
             ui.c.text_clip(label_font, nr.x + if lemon || polished { 4.0 } else { 3.0 }, y, room - 4.0, text, &shown);
         }
         if group_hl.contains(&i) {
@@ -647,20 +698,13 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     }
     // Playhead: the pattern's own in pattern mode; in song mode where the song is in this pattern, while a clip of
     // it plays there.
-    let head = if f.playing {
-        piano::playhead_x(s, &g, f.visual_tick, f.song)
-    } else if active_clip.is_some() && s.song_mode {
-        piano::playhead_x(s, &g, f64::from(s.playlist.pos), true)
-    } else {
-        None
-    };
-    if let Some(x) = head {
+    if s.studio {
+        if let Some(x) = head.or_else(|| (!f.playing).then(|| rest_x(s, &g))) { studio::playhead(ui, x, l.grid); }
+    } else if let Some(x) = head {
         let (color, width) = detail.head(t, true, 1.5);
         ui.c.fill_rect(Rect::new(x, l.grid.y, width, l.grid.h), color);
     } else if !f.playing {
-        let tick = s.song_mode.then(|| piano::pattern_tick_in_song(s, f64::from(s.playlist.pos)))
-            .flatten().unwrap_or(f64::from(s.piano.marker));
-        let x = g.x_of(tick as f32).round();
+        let x = rest_x(s, &g).round();
         // Keep the ruler's start triangle at the edge without drawing a second border in the grid.
         if !polished || x - 1.0 > l.grid.x {
             ui.c.fill_rect(Rect::new(x - 1.0, l.grid.y, 3.0, l.grid.h), ui.t.s(0x38373b));
@@ -674,6 +718,13 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     }
     ui.c.pop_clip();
 
+    if s.studio {
+        super::piano_scrollbar(ui, l.vscroll, true, s.piano.scroll_y, l.grid.h, g.keys.len() as f32 * g.row, false);
+        velocity_panel(ui, s, &l, &g, notes, ch, &sel, ghosts, harmony_pane.is_some());
+        if let Some(pane) = harmony_pane { crate::harmony::paint(ui, s, pane); }
+        if !docked { resize_zones(ui, s, Win::PianoRoll, outer); }
+        return;
+    }
     // Vertical scroll bar: arrow buttons at its ends; small scroll bars have none and run along the grid.
     let rail = Rect::new(l.vscroll.x, l.ruler.y, l.vscroll.w, l.grid.bottom() - l.ruler.y);
     let inset = if polished { 0.0 } else { 1.0 };
@@ -1017,16 +1068,28 @@ fn toolbar(ui: &mut Ui, s: &State, r: Rect) -> bool {
     harmony_in_title
 }
 
+/// Where the play-start marker stands while nothing plays: the song's place in this pattern first.
+fn rest_x(s: &State, g: &Geom) -> f32 {
+    let tick = s.song_mode.then(|| piano::pattern_tick_in_song(s, f64::from(s.playlist.pos)))
+        .flatten().unwrap_or(f64::from(s.piano.marker));
+    g.x_of(tick as f32)
+}
+
+/// How many ticks the time scroll bar runs over.
+fn time_span(s: &State, l: &Layout, g: &Geom) -> f32 {
+    let view = l.grid.w / g.ppt;
+    let len = if let Some(session)=s.piano.clip_session.as_ref().filter(|_|piano::active_clip(s).is_some()){
+        (0..session.parts.len()).filter_map(|i|session.clip(s,i)).map(|c|c.end()).max().unwrap_or(0) as f32
+    }else{piano::pattern_length(s,s.pattern) as f32};
+    s.piano.bar_span.unwrap_or_else(||if crate::elastic_scroll::adaptive(Scroll::PianoX) {len.max(view)} else {(len.max(view) + view / 2.0).max(g.scroll_x + view)})
+}
+
 fn overview(ui: &mut Ui, s: &State, l: &Layout, g: &Geom, notes: &[Note], ch: Option<u16>) {
     let t = ui.t;
     let o = l.overview;
     // Leave half a screen of edit space after the content. A view placed further out by a
     // zoom or seek may still be shown, without adding more scroll range every time it moves.
-    let view = l.grid.w / g.ppt;
-    let len = if let Some(session)=s.piano.clip_session.as_ref().filter(|_|piano::active_clip(s).is_some()){
-        (0..session.parts.len()).filter_map(|i|session.clip(s,i)).map(|c|c.end()).max().unwrap_or(0) as f32
-    }else{piano::pattern_length(s,s.pattern) as f32};
-    let span = s.piano.bar_span.unwrap_or_else(||if crate::elastic_scroll::adaptive(Scroll::PianoX) {len.max(view)} else {(len.max(view) + view / 2.0).max(g.scroll_x + view)});
+    let span = time_span(s, l, g);
     // Scroll arrows at both ends (§1a); the bar runs between them (small scroll bars: no arrows).
     let polished = crate::clean_preview::design(s).is_some();
     let arrow = if super::small_scrollbars() { 0.0 } else { 19.0 };
@@ -1225,7 +1288,7 @@ fn keyboard(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32], polished: bool) {
         }
     }
     ui.c.pop_clip();
-    if !polished { ui.c.fill_rect(Rect::new(k.right(),k.y,1.,k.h),Color::rgb(0x131718)); }
+    if !polished && !ui.t.style.studio() { ui.c.fill_rect(Rect::new(k.right(),k.y,1.,k.h),Color::rgb(0x131718)); }
 }
 
 fn keyboard_shaped(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32], polished: bool) {
@@ -1362,7 +1425,10 @@ fn keyboard_shaped(ui: &mut Ui, l: &Layout, g: &Geom, lit: &[i32], polished: boo
     }
     ui.c.pop_clip();
     // Divider between keyboard and grid.
-    if !polished {
+    if t.style.studio() {
+        let px = 1.0 / ui.c.scale;
+        ui.c.fill_cell(Rect::new(k.right() - px, l.grid.y, px, k.h), Color::rgb(0).with_alpha(150));
+    } else if !polished {
         ui.c.fill_rect(Rect::new(k.right(), l.grid.y, 1.0, k.h), ui.t.s(0x131718));
         ui.c.fill_rect(Rect::new(k.right() + 1.0, l.grid.y, 1.0, k.h), ui.t.s(0x000000));
     }
@@ -1527,11 +1593,13 @@ fn velocity_panel(
     let t = ui.t;
     // Splitter with a grip (§1): drag to share the height, double-click to hide / show the event panel (spec:
     // ui/event-panel-splitter.md). The grip stays on a collapsed band so that it can be found.
-    ui.c.fill_rect(l.splitter, t.window_title);
-    ui.hit(l.splitter, Action::PianoSplitter, "Event panel: drag to resize, double-click to hide or show");
-    let gx = l.grid.x + l.grid.w / 2.0 - 8.0;
-    for i in 0..5 {
-        ui.c.fill_rect(Rect::new(gx + i as f32 * 3.0, l.splitter.y + 4.0, 1.0, 1.0), t.text_faint);
+    if s.studio { studio::seam(ui, l.splitter); } else {
+        ui.c.fill_rect(l.splitter, t.window_title);
+        ui.hit(l.splitter, Action::PianoSplitter, "Event panel: drag to resize, double-click to hide or show");
+        let gx = l.grid.x + l.grid.w / 2.0 - 8.0;
+        for i in 0..5 {
+            ui.c.fill_rect(Rect::new(gx + i as f32 * 3.0, l.splitter.y + 4.0, 1.0, 1.0), t.text_faint);
+        }
     }
     if l.panel.h < 1.0 {
         // Collapsed: only its (empty) place, which the app reads for the window's extent.
@@ -1539,12 +1607,13 @@ fn velocity_panel(
         return;
     }
     // Label column.
+    let polished = crate::clean_preview::design(s).is_some();
+    if s.studio { studio::lane_name(ui, s, l.label); } else {
     ui.c.fill_rect(l.label, t.window_title);
     let btn = Rect::new(l.label.x, l.label.y, l.label.w, 22.0);
     let language = crate::prefs::language::Language::current();
     let control = language.text("Control");
     let hov = ui.hit(btn, Action::PianoLaneMenu, "Event panel: choose which note property to edit");
-    let polished = crate::clean_preview::design(s).is_some();
     let ink = if hov || s.lane_menu { t.text } else { t.text_dim };
     if polished {
         let font = Font::new(12);
@@ -1558,6 +1627,7 @@ fn velocity_panel(
         ui.c.fill_polygon(&[(l.label.x + 61.0, l.label.y + 9.0), (l.label.x + 65.0, l.label.y + 12.5), (l.label.x + 61.0, l.label.y + 16.0)], t.text_dim);
         ui.c.fill_rect(Rect::new(l.panel.x - 2.0, l.panel.y, 1.0, l.panel.h), ui.t.s(0x131718));
         ui.c.fill_rect(Rect::new(l.panel.x - 1.0, l.panel.y, 1.0, l.panel.h), ui.t.s(0x000205));
+    }
     }
 
     if s.mpe.open {
@@ -1599,6 +1669,15 @@ fn velocity_panel(
     let mut bands = Vec::new();
     let mut y = p.y;
     let mut i = 0;
+    if s.studio {
+        // Quarters of the way up.
+        for k in 1..4 {
+            let y = p.y + p.h * k as f32 / 4.0;
+            ui.c.fill_cell(Rect::new(p.x, y, p.w, 1.0 / ui.c.scale), t.text.with_alpha(if k == 2 { 26 } else { 13 }));
+        }
+        bands.push((p.y, p.h, t.pr_row));
+        y = p.bottom();
+    }
     while y < p.bottom() {
         let h = 21.0f32.min(p.bottom() - y);
         if !s.ml_smooth { bands.push((y, h, t.pr_row)); }
@@ -1614,7 +1693,7 @@ fn velocity_panel(
     if lane.is_channel() {
         control_bars(ui, s, g, p, lane, ch);
     }
-    event_lane_label(ui, s, p, lane, polished);
+    if !s.studio || (lane.midi_cc() && piano::stacked_cc_visible()) { event_lane_label(ui, s, p, lane, polished); }
     ui.c.pop_clip();
     if lane == Lane::ChanPitch {
         pitch_scroll(ui, s, p, l.vscroll);
@@ -1672,6 +1751,11 @@ fn velocity_panel(
         } else {
             (stems, t.velocity_dot)
         };
+        if s.studio && !ghost {
+            let loud = (own.unwrap_or(t.note_top.mix(t.note_bottom, 0.5)), sel.contains(&idx));
+            studio::stem(ui, x, top, base, if n.muted() { stem } else { loud.0 }, loud.1);
+            continue;
+        }
         ui.c.fill_rect(Rect::new(x, top.min(base), 2.0, (base - top).abs()), stem);
         ui.c.fill_rect(Rect::new(x + 4.0, top, (end - x - 4.0).max(0.0), 1.0), stem);
         ui.c.fill_circle(x + 1.0, top + 0.5, 3.5, stem);
@@ -1806,8 +1890,8 @@ pub(super) fn paint_lane_menu(ui: &mut Ui, s: &State) {
         || s.native_view.map_or(s.native_detached.contains(&Win::PianoRoll), |w| w!=Win::PianoRoll) {return;}
     let (r,_)=super::frame_rects(s,Win::PianoRoll,s.win_rect(Win::PianoRoll));
     let (r,harmony)=crate::harmony::dock(s,r);
-    let (r,_)=smooth_inspector_rect(s,r);
-    let l=layout(r,editor_split(s,harmony.is_some()),pitch_row(s,r),warp_height(s));
+    let (r,_)=inspector_rect(s,r);
+    let l=regions(s,r,harmony.is_some());
     let (w,h)=ui.c.size();
     // Preserve the chosen popup size where it fits; keep every row available on small surfaces.
     let scale=super::popup_scale(ui.c.scale)

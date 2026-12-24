@@ -348,6 +348,8 @@ pub enum Action {
     Guide,
     /// The Studio skin's zoom sliders in the arrangement's bar: along the song, or (`true`) the tracks' height.
     PlZoom(bool),
+    /// The piano roll's inspector and zooms in the Studio skin.
+    PianoStudio(views::piano::studio::Hit),
     /// What kind of track to add (`crate::new_tracks`).
     NewTracks,
     NewTrack(crate::new_tracks::Kind),
@@ -1318,6 +1320,7 @@ pub enum Drag {
     DockSplit { dy: f32 },
     /// A zoom slider of the arrangement's bar: its rail, and where in the song the view's middle stays.
     PlZoom { vertical: bool, rail: Rect, middle: f32 },
+    PianoStudio(views::piano::studio::Held),
     PlPickResize { x: f32, width: f32 },
     BrowserScroll { offset: f32 },
     BrowserPreviewVolume { rail: Rect, x: f32 },
@@ -5965,6 +5968,11 @@ impl App {
                 for tick in [old_visual, new_visual] {
                     if let Some(x) = piano::playhead_x(&self.state, &g, tick, now.song) {
                         self.damage_rect(Rect::new(x - 2.0, g.grid.y, 7.0, g.grid.h).intersect(&g.grid));
+                        if self.state.studio {
+                            // The handle in the ruler.
+                            let ruler = Rect::new(g.grid.x, g.grid.y - 60.0, g.grid.w, 60.0);
+                            self.damage_rect(Rect::new(x - 9.0, ruler.y, 19.0, ruler.h).intersect(&ruler));
+                        }
                     }
                 }
             }
@@ -7044,6 +7052,8 @@ impl App {
         self.piano_win = match (harmony_docked, self.piano_grid, self.piano_panel) {
             // The resizing dock moves outside the previous editor's grid and event panel.
             (true, _, _) => Some(self.state.win_rect(Win::PianoRoll)),
+            // The inspector beside the notes follows them too.
+            (false, Some(_), Some(_)) if self.state.studio => Some(self.state.win_rect(Win::PianoRoll)),
             // Window content below its title: overview, ruler, keyboard, grid and events.
             (false, Some(g), Some(p)) => {
                 let top = g.y - 41.0 - views::piano::warp_height(&self.state);
@@ -9677,6 +9687,7 @@ impl App {
                     self.browser_split_drag(x - dx);
                 }
                 Drag::PlZoom { vertical, rail, middle } => self.playlist_zoom_to((x - rail.x - 5.0) / (rail.w - 10.0).max(1.0), vertical, middle),
+                Drag::PianoStudio(held) => views::piano::studio::slide(self, &held, x),
                 Drag::DockSplit { dy } => {
                     crate::dock::drag(&mut self.state, y - dy);
                     self.invalidate();
@@ -10092,6 +10103,7 @@ impl App {
                 Action::RackStrip(_) | Action::Placeholder(_)
                     | Action::Typing
                     | Action::Metronome
+                    | Action::PianoStudio(views::piano::studio::Hit::Inspector | views::piano::studio::Hit::Quantize)
                     | Action::AutoScroll
                     | Action::EnableGroups
                     | Action::StepEdit
@@ -15790,6 +15802,7 @@ impl App {
                 self.drag = Some(Drag::PlZoom { vertical, rail, middle });
                 self.playlist_zoom_to((self.mouse.0 - rail.x - 5.0) / (rail.w - 10.0).max(1.0), vertical, middle);
             }
+            Action::PianoStudio(hit) => views::piano::studio::press(self, hit),
             Action::NewTracks => crate::new_tracks::open(self),
             Action::NewTrack(kind) => crate::new_tracks::choose(self, kind),
             Action::PlDuplicateTrack => crate::new_tracks::duplicate(self),
@@ -16181,7 +16194,10 @@ impl App {
                 }
             }
             Action::RackOptions => {
-                let p = rk::options_menu(&self.state, self.state.rack_pos.0, self.state.rack_pos.1 + views::rack::title_height(&self.state));
+                let at = if self.state.studio {
+                    self.top_hit(self.mouse.0, self.mouse.1).map_or(self.mouse, |h| (h.rect.x, h.rect.bottom() + 4.0))
+                } else { (self.state.rack_pos.0, self.state.rack_pos.1 + views::rack::title_height(&self.state)) };
+                let p = rk::options_menu(&self.state, at.0, at.1);
                 self.state.playlist.popup = Some(p);
             }
             Action::RackFilter => {

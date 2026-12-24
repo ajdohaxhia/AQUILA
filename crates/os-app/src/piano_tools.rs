@@ -727,7 +727,7 @@ fn has_notes(s: &State, row: usize) -> bool {
     piano::notes(s).iter().any(|nt| nt.channel == ch)
 }
 
-fn channel_name(s: &State, row: usize) -> String {
+pub(crate) fn channel_name(s: &State, row: usize) -> String {
     s.project.channels[row].name.clone().unwrap_or_else(|| format!("Channel {}", row + 1))
 }
 

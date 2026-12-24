@@ -12,6 +12,8 @@ const BODY: u32 = 0x141416;
 const LABEL: u32 = 0xa2a2ab;
 const INK: u32 = 0xe1e1e7;
 const RADIUS: f32 = 5.0;
+/// The line over a step's value.
+pub(super) const STEP_LINE: f32 = 2.0;
 
 struct Grid {
     area: Rect,
@@ -162,7 +164,7 @@ fn hue(ui: &Ui, s: &State, channel: &os_model::Channel) -> Color {
 }
 
 /// A channel's own colour, else that of the insert it plays into.
-fn row_color(s: &State, channel: &os_model::Channel) -> Option<Color> {
+pub(crate) fn row_color(s: &State, channel: &os_model::Channel) -> Option<Color> {
     channel.color.or_else(|| {
         let insert = Some(channel.mixer_track).filter(|&n| n != 0)?;
         crate::mixer::track(s, insert)?.color

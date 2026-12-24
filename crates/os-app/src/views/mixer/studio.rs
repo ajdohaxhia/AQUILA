@@ -194,11 +194,8 @@ fn slim_scrollbar(ui: &mut Ui, rail: Rect, at: f32, view: f32, total: f32) {
     let thumb = (rail.w * (view / total.max(view))).clamp(44.0_f32.min(rail.w), rail.w);
     let action = Action::Scrollbar(crate::app::Scroll::MixerX);
     let hover = ui.hit(rail, action.clone(), "Drag to scroll");
-    if max > 0.0 {
-        let x = rail.x + at / max * (rail.w - thumb);
-        let ink = if ui.held(&action) || hover { ui.t.text_dim } else { ui.t.button_hi };
-        ui.c.fill_rrect(Rect::new(x + 1.0, rail.cy() - 3.5, thumb - 2.0, 7.0), 3.5, ink);
-    }
+    let state = os_ui::kit::State::new(hover, ui.held(&action), false);
+    pane::thumb(ui, rail, false, if max > 0.0 { at / max * (rail.w - thumb) } else { 0.0 }, thumb, max > 0.0, state);
     ui.bars.push(crate::app::Bar { target: crate::app::Scroll::MixerX, track: rail, vertical: false, max, view, thumb, content_span: None });
 }
 

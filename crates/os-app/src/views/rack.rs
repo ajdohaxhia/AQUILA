@@ -15,7 +15,8 @@ use crate::knobs::KnobId;
 use crate::vintage_rack_art as art;
 use crate::rack::{self as rk, FillHit, FillType, Tab};
 
-mod studio;
+mod sequencer;
+pub(crate) mod studio;
 pub(crate) const PATTERN_ADD_VISIBILITY: &str = "visible_rack-pattern-add";
 
 pub(crate) const DETACH_VISIBILITY: &str = "visible_rack-detach";
@@ -47,7 +48,20 @@ const STUDIO_SCROLL_GUTTER: f32 = 12.0;
 const STUDIO_GRAPH_H: f32 = 43.0;
 
 pub fn title_height(s: &State) -> f32 {
-    if s.vintage_2005 { 30.0 } else { STUDIO_TITLE_H }
+    if s.vintage_2005 { 30.0 } else if s.studio { super::pane::BAR } else { STUDIO_TITLE_H }
+}
+
+/// The numbers over the steps, what is under the rows, and what is left free around them.
+fn ruler_height(s: &State) -> f32 {
+    if s.studio { sequencer::RULER } else { STUDIO_RULER_H }
+}
+
+fn footer_height(s: &State) -> f32 {
+    if s.studio { sequencer::SCROLL } else { STUDIO_FOOTER_H }
+}
+
+fn margin(s: &State) -> f32 {
+    if s.studio { 0.0 } else { STUDIO_MARGIN }
 }
 
 pub fn row_pitch(s: &State) -> f32 {
@@ -59,7 +73,11 @@ pub fn base_name_width(s: &State) -> f32 {
 }
 
 pub fn step_width(s: &State) -> f32 {
-    if s.vintage_2005 { 16.0 } else { STEP_W }
+    if s.vintage_2005 { return 16.0; }
+    match crate::dock::rect(s, Win::ChannelRack) {
+        Some(pane) if s.studio => sequencer::step_width(s, pane.w),
+        _ => STEP_W,
+    }
 }
 
 /// The default frame shows one 16-step bar and fits smaller workspaces.
@@ -69,7 +87,7 @@ pub const DEFAULT_SIZE: (f32, f32) = (
 );
 
 pub fn height_overhead(s: &State) -> f32 {
-    if s.vintage_2005 { 96.0 } else { STUDIO_TITLE_H + STUDIO_RULER_H + STUDIO_FOOTER_H }
+    if s.vintage_2005 { 96.0 } else { title_height(s) + ruler_height(s) + footer_height(s) }
 }
 
 pub fn min_h(s: &State) -> f32 {
@@ -121,6 +139,7 @@ pub fn cols(s: &State) -> Cols {
             slot_x: 125.0 + delta, step_x: 137.0 + delta,
             loop_w: if s.rack.loop_mode { rk::LOOP_W } else { 0.0 } };
     }
+    if s.studio { return sequencer::cols(s); }
     let name_w = (STUDIO_NAME_W * s.rack.name_pct as f32 / 100.0).round().max(40.0);
     Cols {
         name_x: STUDIO_NAME_X,
@@ -135,7 +154,7 @@ pub fn cols(s: &State) -> Cols {
 /// Width of a window showing one step (§5: W = 259 + 16·(n − 1) in the default layout).
 pub fn base_w(s: &State) -> f32 {
     let c = cols(s);
-    if s.vintage_2005 { c.step_x + step_width(s) + 16.0 + c.loop_w } else { c.step_x + STEP_W + STUDIO_MARGIN + STUDIO_SCROLL_GUTTER + c.loop_w }
+    if s.vintage_2005 { c.step_x + step_width(s) + 16.0 + c.loop_w } else { c.step_x + STEP_W + margin(s) + STUDIO_SCROLL_GUTTER + c.loop_w }
 }
 
 /// Smallest width (Lemon Studio's; FL's is 4 steps, §5): four beats of the project's signature, and never under the
@@ -162,7 +181,7 @@ fn compact_width(s: &State) -> f32 {
     if s.vintage_2005 {
         (columns.step_x + 28.0).max(180.0)
     } else {
-        (columns.step_x + STUDIO_MARGIN + STUDIO_SCROLL_GUTTER).max(414.0)
+        (columns.step_x + margin(s) + STUDIO_SCROLL_GUTTER).max(414.0)
     }
 }
 
@@ -232,8 +251,8 @@ pub fn panel(s: &State) -> Rect {
     if s.vintage_2005 {
         Rect::span(win.x + 5.0, win.right() - 6.0, win.y + 30.0, win.bottom() - 30.0)
     } else {
-        Rect::span(win.x + STUDIO_MARGIN, win.right() - STUDIO_MARGIN,
-            win.y + STUDIO_TITLE_H + STUDIO_RULER_H, win.bottom() - STUDIO_FOOTER_H)
+        Rect::span(win.x + margin(s), win.right() - margin(s),
+            win.y + title_height(s) + ruler_height(s), win.bottom() - footer_height(s))
     }
 }
 
@@ -250,6 +269,11 @@ pub(crate) fn row_view(s: &State) -> Rect {
 /// Steps that fit the window width (§3: 16 at the default width, 36 at 819 px).
 pub fn visible_steps(s: &State) -> u32 {
     if !rk::show_steps() { return 0; }
+    if s.studio {
+        let c = cols(s);
+        let room = rect(s).w - c.step_x - STUDIO_SCROLL_GUTTER - c.loop_w;
+        return ((room / step_width(s) + 0.01).floor() as i32).max(1) as u32;
+    }
     (((rect(s).w - base_w(s)) / step_width(s)).floor() as i32 + 1).max(1) as u32
 }
 
@@ -363,7 +387,7 @@ pub fn step_at(s: &State, x: f32) -> Option<u32> {
     if !rk::show_steps() { return None; }
     let c = cols(s);
     let left = rect(s).x + c.step_x;
-    if !s.vintage_2005 && (x < left || x >= left + visible_steps(s) as f32 * STEP_W) {
+    if !s.vintage_2005 && (x < left || x >= left + visible_steps(s) as f32 * step_width(s)) {
         return None;
     }
     let f = (x - left + sx(s)) / step_width(s);
@@ -437,6 +461,11 @@ pub fn step_columns(s: &State, before: Option<u32>, after: Option<u32>) -> Vec<R
     let mut damage = Vec::with_capacity(4);
     for step in [before, after].into_iter().flatten() {
         let x = left + w * step as f32 - scroll;
+        if s.studio {
+            // The step's number lights up over it.
+            damage.push(Rect::span(x - 2.0, x + w + 2.0, inner.y - ruler_height(s), win.bottom()));
+            continue;
+        }
         damage.push(Rect::new(x - 2.0, inner.y, w + 2.0, bottom - inner.y));
         if !s.vintage_2005 {
             let x = mini_playhead_x(step_grid, step, len);
@@ -453,7 +482,7 @@ pub fn graph_bars(s: &State) -> Option<Rect> {
             Rect::new(g.x, g.y + 2.0, g.w, g.h - GRAPH_TABS_H - 4.0)
         } else {
             let x = rect(s).x + cols(s).step_x;
-            Rect::new(x, g.y + 4.0, visible_steps(s) as f32 * STEP_W, g.h - 8.0)
+            Rect::new(x, g.y + 4.0, visible_steps(s) as f32 * step_width(s), g.h - 8.0)
         }
     })
 }
@@ -479,7 +508,7 @@ fn shorten(ui: &mut Ui, f: Font, text: &str, w: f32) -> String {
 
 pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
     if !s.vintage_2005 {
-        return studio::paint(ui, s, f);
+        return if s.studio { sequencer::paint(ui, s, f) } else { studio::paint(ui, s, f) };
     }
     let t = ui.t;
     let show_steps = rk::show_steps();
@@ -841,7 +870,7 @@ fn resize_handles(ui: &mut Ui, s: &State, win: Rect, show_steps: bool) {
         ui.c.fill_cell(Rect::new(win.cx() - 19., bottom - 5., 38., 2.), color);
     }
     if show_steps {
-        let top = win.y + if s.vintage_2005 { 29.0 } else { STUDIO_TITLE_H };
+        let top = win.y + if s.vintage_2005 { 29.0 } else { title_height(s) };
         ui.hit(Rect::span(right - inside, right + RESIZE_OUTSIDE, top, bottom - corner),
             Action::RackResize(EDGE_RIGHT), "Drag to resize");
         let hot = ui.hit(Rect::span(right - corner, right + RESIZE_OUTSIDE, bottom - corner, bottom + RESIZE_OUTSIDE),

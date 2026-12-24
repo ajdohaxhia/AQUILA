@@ -26,7 +26,7 @@ pub(crate) fn bar(ui: &mut Ui, r: Rect) {
 }
 
 /// The face under a control: lit from above.
-fn face(ui: &mut Ui, r: Rect, color: Color) {
+pub(crate) fn face(ui: &mut Ui, r: Rect, color: Color) {
     let px = 1.0 / ui.c.scale;
     ui.c.fill_rrect(r.outset(px), RADIUS + px, BLACK.with_alpha(80));
     ui.c.fill_rect_gradient(r, color.shade(0.045), color.shade(-0.03), RADIUS);
@@ -137,4 +137,112 @@ pub(crate) fn slider(ui: &mut Ui, r: Rect, value: f32, action: Action, hint: &st
     let x = r.x + 5.0 + value.clamp(0.0, 1.0) * (r.w - 10.0);
     ui.c.fill_circle(x, r.cy() + 0.75, 5.5, BLACK.with_alpha(80));
     ui.c.fill_circle(x, r.cy(), 5.0, if hover { WHITE } else { Color::rgb(0xcfcfd4) });
+}
+
+/// A zoom slider that ends at `right`, with the arrows of its direction before it. Returns where they begin.
+pub(crate) fn zoom(ui: &mut Ui, right: f32, cy: f32, value: f32, vertical: bool, action: Action) -> f32 {
+    let r = Rect::new(right - 74.0, cy - 8.0, 74.0, 16.0);
+    slider(ui, r, value, action, if vertical { "Height" } else { "Zoom" });
+    let (cx, ink) = (r.x - 10.0, ui.t.text_dim);
+    if vertical {
+        ui.c.line(cx, cy - 5.0, cx, cy + 5.0, 1.2, ink);
+        for d in [-1.0, 1.0] { ui.c.polyline(&[(cx - 2.6, cy + d * 2.6), (cx, cy + d * 5.2), (cx + 2.6, cy + d * 2.6)], 1.2, ink); }
+    } else {
+        ui.c.line(cx - 5.0, cy, cx + 5.0, cy, 1.2, ink);
+        for d in [-1.0, 1.0] { ui.c.polyline(&[(cx + d * 2.6, cy - 2.6), (cx + d * 5.2, cy), (cx + d * 2.6, cy + 2.6)], 1.2, ink); }
+    }
+    r.x - 27.0
+}
+
+/// A mute, solo or record key: its letter, in the colour that it lights up in.
+pub(crate) fn letter(ui: &mut Ui, r: Rect, name: &str, lit: Option<Color>, action: Action, hint: &str) {
+    let hover = ui.hit(r, action, hint.to_owned());
+    let color = match lit { Some(color) => color, None if hover => ui.t.button_hi, None => ui.t.button };
+    let px = 1.0 / ui.c.scale;
+    ui.c.fill_rrect(r.outset(px), 4.0 + px, BLACK.with_alpha(70));
+    ui.c.fill_rect_gradient(r, color.shade(0.05), color.shade(-0.035), 4.0);
+    let ink = lit.map_or(ui.t.text, os_theme::design::ink_on);
+    ui.c.text_center(Font::new(if r.h < 15.0 { 10 } else { 11 }).bold(), r, ink, name);
+}
+
+/// The name over a control, its value at the other end.
+pub(crate) fn caption(ui: &mut Ui, r: Rect, name: &str, value: &str) {
+    let font = Font::new(12);
+    let y = r.cy() - ui.c.line_height(font) / 2.0;
+    let room = ui.c.text_width(font, value);
+    if !value.is_empty() { ui.c.text_right(font, r.right(), y, ui.t.text, value); }
+    ui.c.text_clip(font, r.x, y, (r.w - room - 6.0).max(0.0), ui.t.text_dim, name);
+}
+
+/// A control's name before it, up to `right`. Returns where it begins.
+pub(crate) fn before(ui: &mut Ui, right: f32, cy: f32, name: &str) -> f32 {
+    let font = Font::new(12);
+    let (w, y) = (ui.c.text_width(font, name), cy - ui.c.line_height(font) / 2.0);
+    ui.c.text(font, right - w, y, ui.t.text_dim, name);
+    right - w
+}
+
+/// A key with words over the whole of `r`.
+pub(crate) fn wide(ui: &mut Ui, r: Rect, label: &str, action: Action, hint: &str, on: bool) {
+    let hover = ui.hit(r, action, hint.to_owned());
+    let color = if on { ui.t.main() } else if hover { ui.t.button_hi } else { ui.t.button };
+    face(ui, r, color);
+    let ink = if on { os_theme::design::ink_on(color) } else { ui.t.text };
+    let font = ui.c.fit_font(Font::new(13), label, r.w - 10.0);
+    ui.c.text_center(font, r, ink, label);
+}
+
+/// A key with a sign over the whole of `r`.
+pub(crate) fn sign(ui: &mut Ui, r: Rect, icon: &TablerIcon, action: Action, hint: &str, on: bool) {
+    let hover = ui.hit(r, action, hint.to_owned());
+    let color = if on { ui.t.main() } else if hover { ui.t.button_hi } else { ui.t.button };
+    face(ui, r, color);
+    let ink = if on { os_theme::design::ink_on(color) } else { ui.t.glyph };
+    glyphs::draw(ui, icon, r, 15.0_f32.min(r.h - 6.0), ink);
+}
+
+/// The box of something that is on or off.
+pub(crate) fn tick(ui: &mut Ui, r: Rect, on: bool, hover: bool) {
+    let px = 1.0 / ui.c.scale;
+    let color = if on { ui.t.main() } else if hover { ui.t.button_hi } else { ui.t.button };
+    ui.c.fill_rrect(r.outset(px), 3.5 + px, BLACK.with_alpha(90));
+    ui.c.fill_rect_gradient(r, color.shade(0.05), color.shade(-0.03), 3.5);
+    if on {
+        let ink = os_theme::design::ink_on(color);
+        let (cx, cy, d) = (r.cx(), r.cy(), r.w / 13.0);
+        ui.c.polyline(&[(cx - 3.2 * d, cy + 0.2 * d), (cx - 1.0 * d, cy + 2.6 * d), (cx + 3.4 * d, cy - 2.8 * d)], 1.7 * d, ink);
+    }
+}
+
+/// A box with its words, both of them the button.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check(ui: &mut Ui, x: f32, cy: f32, w: f32, label: &str, action: Action, hint: &str, on: bool) {
+    let r = Rect::new(x, cy - 9.0, w, 18.0);
+    let hover = ui.hit(r, action, hint.to_owned());
+    tick(ui, Rect::new(x, cy - 6.5, 13.0, 13.0), on, hover);
+    let font = Font::new(13);
+    let y = cy - ui.c.line_height(font) / 2.0;
+    ui.c.text_clip(font, x + 20.0, y, w - 20.0, ui.t.text, label);
+}
+
+/// The playhead's handle in a ruler: a tab that points down, from `top` to `foot`.
+pub(crate) fn playhead_tab(ui: &mut Ui, x: f32, top: f32, foot: f32) {
+    let x = x.round() + 0.5;
+    let shape = |d: f32| [(x - 6.0 - d, top - d), (x + 6.0 + d, top - d), (x + 6.0 + d, top + 8.0), (x, foot + d), (x - 6.0 - d, top + 8.0)];
+    ui.c.fill_polygon(&shape(1.0), BLACK.with_alpha(110));
+    ui.c.fill_polygon(&shape(0.0), Color::rgb(0xe9e9ec));
+}
+
+/// What a scroll bar looks like: its lane, and a round thumb in it from `at` over `len` when there is more to see.
+pub(crate) fn thumb(ui: &mut Ui, lane: Rect, vertical: bool, at: f32, len: f32, more: bool, state: os_ui::kit::State) {
+    ui.c.fill_cell(lane, ui.t.scrollbar);
+    if !more { return; }
+    let thick = 7.0_f32.min(if vertical { lane.w } else { lane.h } - 2.0).max(2.0);
+    let r = if vertical {
+        Rect::new(lane.cx() - thick / 2.0, lane.y + at + 1.0, thick, (len - 2.0).max(8.0))
+    } else {
+        Rect::new(lane.x + at + 1.0, lane.cy() - thick / 2.0, (len - 2.0).max(8.0), thick)
+    };
+    let ink = if state.pressed { ui.t.text } else if state.hover || os_ui::kit::high_visibility() { ui.t.text_dim } else { ui.t.text_faint };
+    ui.c.fill_rrect(r, thick / 2.0, ink);
 }

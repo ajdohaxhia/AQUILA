@@ -1334,7 +1334,8 @@ pub fn dock(s: &State, r: Rect) -> (Rect, Option<Rect>) {
         return (r, None);
     }
     let top = s.piano.harmony.dock_top;
-    let pane = Rect::new(r.x, if top { r.y + 23. } else { r.bottom() - height }, r.w, height);
+    let bar = if s.studio { crate::views::pane::BAR } else { 23. };
+    let pane = Rect::new(r.x, if top { r.y + bar } else { r.bottom() - height }, r.w, height);
     let editor = Rect::new(r.x, if top { r.y + height } else { r.y }, r.w, r.h - height);
     (editor, Some(pane))
 }

@@ -74,20 +74,7 @@ pub(super) fn toolbar(ui: &mut Ui, s: &State, bar: Rect) {
     // From the right: the zooms, the arrangement, what works on the whole song.
     let mut right = bar.right() - 14.0;
     for (vertical, value) in [(false, place(s.playlist_bar_w, ZOOM_X)), (true, place(s.playlist.row_h, ZOOM_Y))] {
-        let r = Rect::new(right - 74.0, cy - 8.0, 74.0, 16.0);
-        pane::slider(ui, r, value, Action::PlZoom(vertical), if vertical { "Track height" } else { "Zoom" });
-        let sign = Rect::new(r.x - 17.0, cy - 7.0, 14.0, 14.0);
-        let ink = ui.t.text_dim;
-        // An arrow each way: along the song, or across the tracks.
-        let (cx, sy) = (sign.cx(), sign.cy());
-        if vertical {
-            ui.c.line(cx, sy - 5.0, cx, sy + 5.0, 1.2, ink);
-            for d in [-1.0, 1.0] { ui.c.polyline(&[(cx - 2.6, sy + d * 2.6), (cx, sy + d * 5.2), (cx + 2.6, sy + d * 2.6)], 1.2, ink); }
-        } else {
-            ui.c.line(cx - 5.0, sy, cx + 5.0, sy, 1.2, ink);
-            for d in [-1.0, 1.0] { ui.c.polyline(&[(cx + d * 2.6, sy - 2.6), (cx + d * 5.2, sy), (cx + d * 2.6, sy + 2.6)], 1.2, ink); }
-        }
-        right = sign.x - 10.0;
+        right = pane::zoom(ui, right, cy, value, vertical, Action::PlZoom(vertical));
     }
     let name = pl::arrangement_name(s);
     let w = pane::field_width(ui, false, true, &name).clamp(90.0, 190.0);
@@ -199,19 +186,11 @@ pub(super) fn ruler(ui: &mut Ui, s: &State, g: &PGeom, r: Rect, f: &FrameInfo) {
     }
     ui.c.fill_cell(Rect::new(r.x, r.bottom() - px, r.w, px), t.window_border);
     let tick = if f.playing && f.song { f.visual_tick } else { f64::from(s.playlist.pos) };
-    handle(ui, g.x64(tick) as f32, r);
+    pane::playhead_tab(ui, g.x64(tick) as f32, r.y + CYCLE_H + 1.0, r.bottom());
     ui.c.pop_clip();
 }
 
 const HEAD: Color = Color::rgb(0xe9e9ec);
-
-/// The playhead's handle in the ruler: a tab that points down into the song.
-fn handle(ui: &mut Ui, x: f32, r: Rect) {
-    let (x, top, foot) = (x.round() + 0.5, r.y + CYCLE_H + 1.0, r.bottom());
-    let shape = |d: f32| [(x - 6.0 - d, top - d), (x + 6.0 + d, top - d), (x + 6.0 + d, top + 8.0), (x, foot + d), (x - 6.0 - d, top + 8.0)];
-    ui.c.fill_polygon(&shape(1.0), BLACK.with_alpha(110));
-    ui.c.fill_polygon(&shape(0.0), HEAD);
-}
 
 /// The playhead across the tracks.
 pub(super) fn playhead(ui: &mut Ui, x: f32, grid: Rect) {

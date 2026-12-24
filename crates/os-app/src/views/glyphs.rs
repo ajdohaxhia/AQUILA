@@ -52,6 +52,8 @@ pub(crate) const ZOOM: TablerIcon = line("M 10.5 4 C 14.1 4 17 6.9 17 10.5 C 17 
 
 // Commands.
 pub(crate) const SEARCH: TablerIcon = line("M 10.5 4 C 14.1 4 17 6.9 17 10.5 C 17 14.1 14.1 17 10.5 17 C 6.9 17 4 14.1 4 10.5 C 4 6.9 6.9 4 10.5 4 Z M 15.3 15.3 L 20.3 20.3");
+/// Bars of different heights: the steps' values.
+pub(crate) const LEVELS: TablerIcon = line("M 5 20 L 5 13 M 9.7 20 L 9.7 6 M 14.4 20 L 14.4 10 M 19 20 L 19 15.5");
 pub(crate) const FILTER: TablerIcon = line("M 4 7 L 20 7 M 7 12 L 17 12 M 10 17 L 14 17");
 pub(crate) const STAR: TablerIcon = line("M 12 3.8 L 14.5 9 L 20.2 9.7 L 16 13.7 L 17.1 19.4 L 12 16.6 L 6.9 19.4 L 8 13.7 L 3.8 9.7 L 9.5 9 Z");
 pub(crate) const CLOCK: TablerIcon = line("M 12 3.5 C 16.7 3.5 20.5 7.3 20.5 12 C 20.5 16.7 16.7 20.5 12 20.5 C 7.3 20.5 3.5 16.7 3.5 12 C 3.5 7.3 7.3 3.5 12 3.5 Z M 12 7.5 L 12 12.2 L 15.2 14.2");

@@ -405,9 +405,8 @@ fn genre_icon_rect(s: &State, rack: Rect) -> Rect {
     }
 }
 
-pub(crate) fn paint_controls(ui: &mut Ui, s: &State, rack: Rect) {
-    if !crate::workspace_visibility::shown(VISIBILITY) { return; }
-    let rect = genre_icon_rect(s, rack);
+/// How far a download is, and what the starter's key says about it.
+fn progress(s: &State) -> (Option<(u64, u64, bool)>, String) {
     let progress = form(s).and_then(|f| {
         let progress = f.job.as_ref()?.progress.lock().ok()?;
         Some((progress.done, progress.total, f.full_job && progress.total > 0 && progress.total != pack::ARCHIVE_BYTES))
@@ -417,6 +416,31 @@ pub(crate) fn paint_controls(ui: &mut Ui, s: &State, rack: Rect) {
             let action = if indexing { "Installing Freesound loops" } else { "Loop Starter download" };
             format!("{action}: {:.0}%", 100. * done as f64 / total.max(1) as f64)
         });
+    (progress, hint)
+}
+
+/// The starter as a menu of an editor's bar, from `x`. Returns its right end.
+pub(crate) fn paint_menu(ui: &mut Ui, s: &State, x: f32, cy: f32) -> f32 {
+    use crate::views::{glyphs, pane};
+    if !crate::workspace_visibility::shown(VISIBILITY) { return x; }
+    let language = crate::prefs::language::Language::current();
+    let (progress, hint) = progress(s);
+    let right = pane::menu(ui, x, cy, language.text("Loops"), Action::LoopStarter(Command::GenreMenu), &hint);
+    if let Some((done, total, _)) = progress {
+        let bar = Rect::new(x + 8., cy + 9., right - x - 16., 2.);
+        ui.c.fill_rrect(bar, 1., ui.t.sunken_dark);
+        ui.c.fill_rrect(Rect { w: bar.w * (done as f64 / total.max(1) as f64).clamp(0., 1.) as f32, ..bar }, 1., ui.t.main());
+    }
+    if !form(s).is_some_and(|f| f.has_loaded_samples(s)) { return right; }
+    let key = Rect::new(right + 2., cy - 11., 26., 22.);
+    pane::sign(ui, key, &glyphs::CYCLE, Action::LoopStarter(Command::Roll), "Reroll all Loop Starter samples", false);
+    key.right()
+}
+
+pub(crate) fn paint_controls(ui: &mut Ui, s: &State, rack: Rect) {
+    if !crate::workspace_visibility::shown(VISIBILITY) { return; }
+    let rect = genre_icon_rect(s, rack);
+    let (progress, hint) = progress(s);
     let hot = ui.hit(rect, Action::LoopStarter(Command::GenreMenu), hint);
     if hot { ui.c.fill_rrect(rect, 4., ui.t.button_hi); }
     let wave_size = (rect.h - 2.).min(15.);
@@ -446,7 +470,8 @@ pub(crate) fn open_genres(app: &mut App) {
     if !app.state.shown(Win::ChannelRack) {
         app.state.raise(Win::ChannelRack);
     }
-    let anchor = genre_icon_rect(&app.state, crate::views::rack::rect(&app.state));
+    let anchor = app.hits.iter().find(|h| app.state.studio && h.action == Action::LoopStarter(Command::GenreMenu)).map(|h| h.rect)
+        .unwrap_or_else(|| genre_icon_rect(&app.state, crate::views::rack::rect(&app.state)));
     let form = form(&app.state).unwrap();
     let mut popup = crate::rack::loop_starter_menu(anchor.x, anchor.bottom(), form.genre);
     use crate::playlist::{Cmd, PItem};

@@ -836,6 +836,11 @@ fn draw_scrollbar(ui: &mut Ui, track: Rect, vertical: bool, pos: f32, view: f32,
     let hov = ui.hit(track, act.clone(), hint);
     let st = kit::State::new(hov, ui.down(track, &act), false);
     let (draw_at, draw_len) = if content_span.is_some() {(thumb_at,thumb)} else {crate::elastic_scroll::thumb(&ui.elastic, target, thumb_at, thumb)};
+    if ui.t.style.studio() && footer.is_none() {
+        pane::thumb(ui, track, vertical, draw_at, draw_len, max > 0.0, st);
+        ui.bars.push(Bar { target, track, vertical, max, view, thumb, content_span });
+        return;
+    }
     if ui.c.ml_clear {
         // Keep the full hit area and draw the thumb in the lane's center.
         let t = ui.t;
