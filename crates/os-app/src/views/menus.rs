@@ -1123,7 +1123,9 @@ pub fn paint_dropdown(ui: &mut Ui, s: &State, menu: usize, k: f32) {
     let (ax, ay) = match (menu == PATTERNS, s.pat_ui.menu_at) {
         (true, Some(at)) => at,
         _ => {
-            let at = if super::smooth_bar::active(s) {
+            let at = if super::control_bar::active(s) {
+                super::scale_rect(Rect::new(x0 + super::control_bar::MENU_X - 4., super::control_bar::TITLE, 0., 0.),super::band_k(s))
+            } else if super::smooth_bar::active(s) {
                 super::scale_rect(Rect::new(x0 + super::smooth_bar::MENU_X - 4., super::smooth_bar::TITLE, 0., 0.),super::band_k(s))
             } else if super::vintage_toolbar::active(s,s.screen.0/super::band_k(s)) {
                 super::scale_rect(Rect::new(x0-4.,49.,0.,0.),super::band_k(s))

@@ -176,6 +176,8 @@ pub enum Level{
     Channel(usize),
     /// Everything the track at this row plays, moved together.
     Row(u16),
+    /// The song's main level (the control bar's).
+    Main,
 }
 impl Level{
     /// The faders and channels it moves; the first one leads.
@@ -186,18 +188,21 @@ impl Level{
     fn lead(self,s:&State)->Level{match self{Level::Row(_)=>self.members(s).first().copied().unwrap_or(Level::Insert(0)),one=>one}}
     pub(crate) fn volume(self,s:&State)->f32{match self.lead(s){
         Level::Channel(ch)=>s.knob(KnobId::ChanVol(ch)),
+        Level::Main=>s.knob(KnobId::MasterVol),
         Level::Insert(n)|Level::Row(n)=>s.displayed_volume(n) as f32,
     }}
     pub(crate) fn pan(self,s:&State)->KnobId{match self.lead(s){
         Level::Channel(ch)=>KnobId::ChanPan(ch),
+        Level::Main=>KnobId::MasterPitch,
         Level::Insert(n)|Level::Row(n)=>KnobId::MixPan(n),
     }}
     /// The same control where it lives, in the mixer or the Channel Rack; None for several at once.
     pub(crate) fn volume_control(self)->Option<Control>{match self{
         Level::Insert(n)=>Some(Control::Fader(n)),Level::Channel(ch)=>Some(Control::Knob(KnobId::ChanVol(ch))),Level::Row(_)=>None,
+        Level::Main=>Some(Control::Knob(KnobId::MasterVol)),
     }}
     pub(crate) fn pan_control(self)->Option<Control>{match self{
-        Level::Insert(n)=>Some(Control::Knob(KnobId::MixPan(n))),Level::Channel(ch)=>Some(Control::Knob(KnobId::ChanPan(ch))),Level::Row(_)=>None,
+        Level::Insert(n)=>Some(Control::Knob(KnobId::MixPan(n))),Level::Channel(ch)=>Some(Control::Knob(KnobId::ChanPan(ch))),Level::Row(_)|Level::Main=>None,
     }}
     pub(crate) fn locked(self,s:&State)->bool{
         self.members(s).into_iter().any(|one|matches!(one,Level::Insert(n) if mixer::locked(s,n)))
@@ -309,8 +314,9 @@ pub(crate) fn insert_with_pattern(app: &mut App, index: usize, row: u16) -> Opti
         let track = &mut pl::arr_mut(s).tracks[usize::from(row)];
         track.mode = os_model::PlaylistTrackMode::Instrument;
         s.playlist.track = row;
+        crate::new_tracks::instrument_added(app, row, number);
     }
-    crate::history::end_sequence(s, previous, "Add Playlist instrument");
+    crate::history::end_sequence(&mut app.state, previous, "Add Playlist instrument");
     message
 }
 

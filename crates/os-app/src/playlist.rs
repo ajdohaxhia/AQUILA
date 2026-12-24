@@ -1316,12 +1316,24 @@ pub struct Rows {
 
 /// Include content created by all placement paths, even before a live take becomes a clip.
 pub fn track_count(s: &State) -> u16 {
-    let Some(arr) = s.project.arrangement() else { return TRACKS };
-    let Some(count) = arr.visible_tracks else { return TRACKS };
+    let Some(arr) = s.project.arrangement() else { return if s.studio { 0 } else { TRACKS } };
+    let count = match arr.visible_tracks {
+        Some(count) => count,
+        // A song that counts no tracks has them all: the Studio skin shows those in use.
+        None if s.studio => used_tracks(arr),
+        None => return TRACKS,
+    };
     let last = arr.clips.iter().map(|clip| clip.track)
         .chain(s.project.instrument_lanes.iter().filter(|lane| lane.1 == arr.number).map(|lane| lane.2))
         .chain(s.mixer.recording.live.iter().map(|take| take.row)).max();
     count.max(last.map_or(0, |row| row.saturating_add(1))).min(TRACKS)
+}
+
+/// The tracks up to the last one that was named, coloured, grouped, bound to a channel or otherwise set.
+fn used_tracks(arr: &Arrangement) -> u16 {
+    let set = |t: &PlaylistTrack| t.name.is_some() || t.color.is_some() || t.folder || t.grouped || t.locked || t.attached_mixer.is_some()
+        || t.comp.is_some() || t.frozen.is_some() || !t.enabled;
+    arr.tracks.iter().rposition(set).map_or(0, |i| i as u16 + 1)
 }
 
 pub(crate) fn reveal_track(s: &mut State, row: u16) {
@@ -7712,6 +7724,7 @@ pub fn press_header(app: &mut App, t: u16, right: bool, at: (f32, f32)) {
     let s = &mut app.state;
     s.playlist.popup = None;
     crate::attached_mixer::select_lane(s,t);
+    if s.studio { crate::inspector::follow(s, t); }
     if right {
         if !s.playlist.header_selection.is_empty() && !s.playlist.header_selection.contains(&t){
             s.playlist.header_selection=vec![t];s.playlist.header_anchor=Some(t);

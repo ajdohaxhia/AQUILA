@@ -11,6 +11,8 @@ default = ["master-assistant"]
 master-assistant = []
 # Compatibility alias for existing personal build commands.
 private-master-assistant = ["master-assistant"]
+# Paints every screen to PNG files (`examples/shots.rs`).
+shots = []
 
 [dependencies]
 arboard = { version = "3", default-features = false }
@@ -168,3 +170,7 @@ os-session = { workspace = true, features = ["test-util"] }
 
 [build-dependencies]
 cc = "1"
+
+[[example]]
+name = "shots"
+required-features = ["shots"]

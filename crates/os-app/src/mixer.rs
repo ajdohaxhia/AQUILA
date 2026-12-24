@@ -96,6 +96,8 @@ pub enum MHit {
     InputFormat(u16),
     InsertList(u16),
     TrackEq(u16),
+    /// The ready-made chains of effects, for the track.
+    Chains(u16),
     TrackSends(u16),
     TrackReceives(u16),
     GainField(u16),
@@ -1448,6 +1450,12 @@ pub fn hit(app: &mut App, h: MHit) -> Option<String> {
             s.playlist.popup=Some(Popup{x:at.0,y:at.1,items,sub:None,scroll:[0;2],cascade:vec![]});None
         },
         MHit::TrackEq(_) => None,
+        MHit::Chains(n) => {
+            select(&mut app.state, n, false);
+            crate::plugin_picker::open(app, crate::plugin_menu::Target::Fx(None));
+            crate::plugin_picker::show_chains(app);
+            None
+        }
         MHit::TrackReceives(n) => {
             let mut items = vec![PItem::head(format!("Receives on {}", name(s,n)))];
             items.extend(inputs(s,n).into_iter().map(|source| {

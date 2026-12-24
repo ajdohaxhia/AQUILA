@@ -37,6 +37,7 @@ pub(crate) use traditional::verify_full_docking;
 mod traditional;
 mod aero;
 mod smooth;
+pub(crate) mod studio;
 mod vintage_compact;
 
 /// Floating Aero consoles may fit below the Playlist without losing the routing deck.
@@ -89,7 +90,7 @@ pub const STRIP_W: f32 = 84.0;
 pub(crate) const SECTION_SHORTCUTS: &str = "visible_mixer-section-shortcuts";
 pub(crate) const SECTION_COLLAPSE: &str = "visible_mixer-section-collapse";
 pub(crate) const STEREO_SEPARATION: &str = "visible_mixer-stereo-separation";
-pub fn strip_width(s: &State) -> f32 {if mx::view(s)==crate::rack_mixer::VIEW{return s.mixer.rack_width.max(if s.mixer.rack_comfortable {160.}else{96.});}if mx::traditional(s) {traditional::width(s)} else if s.fl_aero && mx::view(s)==mx::WIDE && s.mixer.full_size==0 && crate::workspace_visibility::shown(mx::AERO_MIXER) {96.} else {mx::full_size(s).1}}
+pub fn strip_width(s: &State) -> f32 {if studio::active(s) {return studio::W;} if mx::view(s)==crate::rack_mixer::VIEW{return s.mixer.rack_width.max(if s.mixer.rack_comfortable {160.}else{96.});}if mx::traditional(s) {traditional::width(s)} else if s.fl_aero && mx::view(s)==mx::WIDE && s.mixer.full_size==0 && crate::workspace_visibility::shown(mx::AERO_MIXER) {96.} else {mx::full_size(s).1}}
 fn pixel_grid(s: &State, x: f32) -> f32 {
     (x * s.ui_scale).round() / s.ui_scale
 }
@@ -590,6 +591,7 @@ fn meter_fader_grip(ui: &mut Ui, gutter: Rect, y: f32, balance: mx::MeterFaderBa
 
 pub fn fader_per_px(s: &State,track:u16) -> f64 {
     let r=super::frame_rects(s,Win::Mixer,s.win_rect(Win::Mixer)).0;
+    if studio::active(s) { return studio::per_px(s); }
     if aero::active(s, r.h) {
         let header = full_header_top(s, &Ly::for_state(r, s));
         return 1. / f64::from(aero::travel(header, r.bottom(), mx::full_size(s).2));
@@ -818,6 +820,7 @@ fn full_insert_area(s: &State, frame: Rect, client: Rect, master_gap: f32) -> Re
 }
 
 fn paint_mixer(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
+    if studio::active(s) { return studio::paint(ui, s, r, f); }
     if mx::traditional(s) {traditional::paint(ui,s,r,f);return;}
     let width = channel_width(s, 0);
     let panel_w = mx::effects_panel_width();

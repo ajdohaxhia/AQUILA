@@ -238,6 +238,15 @@ impl TextEngine {
         self.system.as_mut()
     }
 
+    /// The letters are drawn at their own proportions: a label too long for its box takes a smaller size, then an
+    /// ellipsis, and is never squeezed.
+    pub(crate) fn own_proportions(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        return self.theme_font_id == SYSTEM_FONT && !self.mute_theme;
+        #[cfg(not(target_os = "macos"))]
+        false
+    }
+
     pub(crate) fn custom_labels(&self) -> bool {
         !self.mute_theme && (self.labels != Default::default() || matches!(self.theme_font_id, 6..=8))
     }

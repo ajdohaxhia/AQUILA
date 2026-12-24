@@ -127,6 +127,8 @@ pub fn open(app:&mut App,target:Target){
     app.state.plugin_picker.search_focused = true;
     app.pressed=None;app.invalidate();
 }
+/// The ready-made chains in place of the single plugins.
+pub(crate) fn show_chains(app: &mut App) { act(app, Hit::Filter(chains::FILTER)); }
 pub fn close(app:&mut App){
     app.state.plugin_picker.open=false;app.state.plugin_picker.pending=None;app.pressed=None;
     app.hits.retain(|h| !matches!(h.action, Action::PluginPicker(_) |

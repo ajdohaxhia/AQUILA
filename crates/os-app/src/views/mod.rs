@@ -41,6 +41,10 @@ pub(crate) mod standard;
 pub mod toolbar;
 pub(crate) mod track;
 pub(crate) mod smooth_bar;
+pub(crate) mod control_bar;
+pub(crate) mod inspector;
+pub(crate) mod glyphs;
+pub(crate) mod pane;
 mod clear_bar;
 pub mod vintage_toolbar;
 pub mod typein;
@@ -146,7 +150,7 @@ pub fn band_k(s: &State) -> f32 {
 /// at its scale, up to a whole px. A squeezed toolbar (`band_k` below 1) would otherwise leave the workspace's top on a
 /// fraction, and the windows kept on whole px in it (`win_clamp::set_pos`) a fraction off what is worked out from it.
 pub fn band_h(s: &State) -> f32 {
-    let h = if smooth_bar::active(s) { smooth_bar::HEIGHT } else { toolbar::display_layout(s).band_h() };
+    let h = if control_bar::active(s) { control_bar::HEIGHT } else if smooth_bar::active(s) { smooth_bar::HEIGHT } else { toolbar::display_layout(s).band_h() };
     (h * band_k(s) - 1e-3).ceil()
 }
 
@@ -179,7 +183,7 @@ pub fn band_rect(s: &State, r: Rect) -> Rect {
 /// The parts of rect `r` of the top band, given in its panels' home px (`band_rect`), in the window's px where each of
 /// those panels is drawn now: to repaint them (`App::damage_band`). Panels that are not on the toolbar give none.
 pub fn band_rects(s: &State, r: Rect) -> Vec<Rect> {
-    if smooth_bar::active(s) || vintage_toolbar::active(s,s.screen.0/band_k(s)) {
+    if control_bar::active(s) || smooth_bar::active(s) || vintage_toolbar::active(s,s.screen.0/band_k(s)) {
         return vec![scale_rect(toolbar::band(s,s.screen.0/band_k(s)),band_k(s))];
     }
     let k = band_k(s);
@@ -266,14 +270,18 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
 
     // One stacking order for all child windows (spec: ui/channel-rack.md §5). A maximized window
     // fills the workspace, so windows below it are covered and not painted.
-    let docked_at = s.z.iter().rposition(|&w| s.is_max(w));
+    let docked_at = crate::dock::stack(s).iter().rposition(|&w| s.is_max(w));
     // Each part is skipped by a repaint that misses it (`Ui::part`).
     if s.browser_shown() && (s.native_view == Some(Win::Browser) || (s.native_view.is_none() && !s.native_detached.contains(&Win::Browser))) {
         let r = browser_rect(s);
         ui.part(Seg::Browser, r, |ui| { browser::paint(ui, s, r); crate::synthwave::rim(ui,s,r.inset(1.)); });
     }
     let _ = work;
-    for (i, &win) in s.z.iter().enumerate() {
+    if let Some(r) = inspector::rect(s) {
+        ui.part(Seg::Inspector, r, |ui| inspector::paint(ui, s, f, r));
+    }
+    let stack = crate::dock::stack(s);
+    for (i, &win) in stack.iter().enumerate() {
         // A detached window paints in its own native window (`paint_detached`).
         if s.native_view.map_or(s.native_detached.contains(&win),|v|v!=win) {continue;}
         if s.native_view.is_none() && docked_at.is_some_and(|d| i < d) || s.is_detached(win) {
@@ -367,6 +375,11 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
         ui.c.pop_clip();
         ui.win = None;
     }
+    if let Some(grip) = crate::dock::grip(s) {
+        let line = Rect::new(grip.x, grip.cy() - crate::dock::LINE / 2.0, grip.w, crate::dock::LINE);
+        ui.c.fill_cell(line, ui.t.window_border);
+        if ui.hit(grip, Action::DockSplitter, "") { ui.c.fill_cell(line, ui.t.accent); }
+    }
     let toolbar_visible = toolbar::visible(s);
     if toolbar_visible {
         // At Toolbars scaling (spec: ui/ui-scaling.md §1): the band works in its own px, `k` of the window's each, so
@@ -392,6 +405,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
         let scale = ui.c.scale * band_k(s);
         ui.scaled(scale, |ui, k| toolbar::paint_palette(ui, s, f, w / k));
     }
+    crate::new_tracks::paint(ui, s);
     if let Some(m) = s.menu_open {
         ui.scaled(popup_scale(ui.c.scale), |ui, k| menus::paint_dropdown(ui, s, m, k));
     }
@@ -477,14 +491,14 @@ pub fn paint_detached(ui: &mut Ui, s: &State, f: &FrameInfo, w: Win) -> usize {
 
 pub(crate) fn window_shadow(s:&State, w:Win, t:&os_theme::Palette)->Option<f32> {
     if s.featured_palette().is_none() && let Some(amount) = t.appearance.details.shadow {
-        return (amount > 0. && s.native_view.is_none() && (w == Win::ChannelRack ||
+        return (amount > 0. && s.native_view.is_none() && !crate::dock::holds(s, w) && (w == Win::ChannelRack ||
             (matches!(w,Win::Playlist|Win::PianoRoll|Win::Mixer) && !s.is_max(w)))).then_some(amount * 2.);
     }
     clean_shadow(s,w).then_some(1.)
 }
 
 pub(crate) fn clean_shadow(s: &State, w: Win) -> bool {
-    s.native_view.is_none() && crate::clean_preview::design(s).is_some()
+    s.native_view.is_none() && !crate::dock::holds(s, w) && crate::clean_preview::design(s).is_some()
         && (w == Win::ChannelRack || (w == Win::PianoRoll && !s.is_max(w)
             && w.slot().is_some_and(|slot| !s.wins[slot].mini)))
 }
@@ -509,7 +523,7 @@ const RESIZE_CORNER: f32 = 11.0;
 /// Edges and corners of floating workspace windows.
 pub fn resize_zones(ui: &mut Ui, s: &State, win: Win, r: Rect) {
     let Some(i) = win.slot() else { return };
-    if s.native_view==Some(win) || s.wins[i].maxed || s.wins[i].mini {
+    if s.native_view==Some(win) || s.wins[i].maxed || s.wins[i].mini || crate::dock::holds(s, win) {
         return;
     }
     for (z, e) in frame_edges(r) {
@@ -598,6 +612,18 @@ pub fn window_frame(ui: &mut Ui, win: Win, r: Rect, title: &str, title_x: f32, b
 /// `window_frame` with `flat`: a flat title bar without the separator (inside a floating frame).
 pub fn window_frame_ex(ui: &mut Ui, win: Win, r: Rect, title: &str, title_x: f32, buttons: bool, flat: bool) -> Rect {
     let t = ui.t;
+    if t.style.studio() {
+        let bar = Rect::new(r.x, r.y, r.w, pane::BAR.min(r.h));
+        pane::bar(ui, bar);
+        if !title.is_empty() {
+            let font = os_ui::Font::new(14).bold();
+            let y = bar.cy() - ui.c.line_height(font) / 2.0;
+            ui.c.text_clip(font, r.x + title_x, y, (title_room(r, buttons) - title_x).max(0.0), t.text, title);
+        }
+        ui.hit(bar, Action::WinDrag(win), "");
+        if buttons { window_buttons(ui, win, r.right() - 64.0, r.y + (pane::BAR - 23.0) / 2.0, t.text_dim, t.glyph); }
+        return Rect::new(r.x, r.y + pane::BAR, r.w, (r.h - pane::BAR).max(0.0));
+    }
     ui.c.fill_rect(r, t.window_title);
     let bar = Rect::new(r.x, r.y, r.w, 23.0);
     use os_theme::chrome::Chrome;
@@ -736,7 +762,8 @@ pub(crate) fn panel_outline(c:&mut os_ui::Canvas,r:Rect,color:Color) {
 pub fn frame_rects(s: &State, win: Win, r: Rect) -> (Rect, Rect) {
     let floats = s.native_view!=Some(win) && win.slot().is_some_and(|i| !s.wins[i].maxed && !s.wins[i].mini) && r.h >= 2.0 * crate::app::TITLE_H;
     let r = if floats { Rect::new(r.x + 7.0, r.y + 5.0, r.w - 14.0, r.h - 12.0) } else { r };
-    (r, Rect::new(r.x, r.y + 23.0, r.w, r.h - 23.0))
+    let bar = if s.studio { pane::BAR } else { 23.0 };
+    (r, Rect::new(r.x, r.y + bar, r.w, r.h - bar))
 }
 
 /// Window frame for `win`: the floating frame when it floats, else the docked title bar.
@@ -892,6 +919,34 @@ fn draw_scrollbar(ui: &mut Ui, track: Rect, vertical: bool, pos: f32, view: f32,
         }
     }
     ui.bars.push(Bar { target, track, vertical, max, view, thumb, content_span });
+}
+
+/// At the right end of an editor's bar in the one window: more room for it, and closing it. Returns where they begin.
+pub(crate) fn pane_corner(ui: &mut Ui, s: &State, right: f32, cy: f32) -> f32 {
+    let mut x = right;
+    for (icon, action, hint) in [
+        (&glyphs::CLOSE, crate::dock::editor(s).map_or(Action::Swallow, Action::ToggleWin), "Close"),
+        (if s.dock.wide { &glyphs::SHRINK } else { &glyphs::GROW }, Action::DockWide, "The whole window for this editor, or its part again"),
+    ] {
+        let r = Rect::new(x - 22.0, cy - 11.0, 22.0, 22.0);
+        let hot = ui.hit(r, action, hint);
+        if hot { ui.c.fill_rrect(r, 5.0, ui.t.button); }
+        glyphs::draw(ui, icon, r, 12.0, if hot { ui.t.glyph } else { ui.t.text_dim });
+        x = r.x - 2.0;
+    }
+    x + 2.0
+}
+
+/// A sheet or a box that lies over the window: its shadow, a hairline of light and its face.
+pub(crate) fn sheet(ui: &mut Ui, r: Rect) {
+    let t = ui.t;
+    let px = 1.0 / ui.c.scale;
+    for (grow, drop, alpha) in [(18.0, 12.0, 10), (12.0, 9.0, 14), (7.0, 6.0, 20), (3.0, 3.0, 30), (1.0, 1.0, 60)] {
+        ui.c.fill_rrect(Rect::new(r.x, r.y + drop, r.w, r.h).outset(grow), 12.0 + grow, Color::rgb(0).with_alpha(alpha));
+    }
+    ui.c.fill_rrect(r.outset(px), 12.0 + px, Color::rgb(0).with_alpha(200));
+    ui.c.fill_rrect(r, 12.0, t.menu_pop_border);
+    ui.c.fill_rrect(r.inset(px), 12.0 - px, t.menu_panel);
 }
 
 /// Raised surface: soft vertical gradient (lighter at the top) so panels don't look flat.

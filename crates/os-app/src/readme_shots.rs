@@ -14,7 +14,9 @@ use os_theme::design::Design;
 use os_ui::Canvas;
 use std::path::{Path, PathBuf};
 
+#[cfg(test)]
 const W: f32 = 1920.0;
+#[cfg(test)]
 const H: f32 = 1080.0;
 
 fn starter() -> Project {
@@ -215,6 +217,7 @@ fn slot(app: &App, name: &str) -> Option<SlotPlugin> {
     Some(SlotPlugin { id: Id::NONE, name: os_flp::wrapper::WRAPPER.into(), state: os_flp::wrapper::encode(None, &r), midi: Default::default() })
 }
 
+#[cfg(test)]
 fn apply_theme(app: &mut App, theme: &str) {
     let text = os_theme::presets::PRESETS.iter().find(|(n, _)| *n == theme).map(|(_, t)| t.to_string());
     app.theme = skin_theme(Design::Lemon, theme, text.as_deref());
@@ -222,6 +225,7 @@ fn apply_theme(app: &mut App, theme: &str) {
     os_theme::set_current(&app.theme.colors);
 }
 
+#[cfg(test)]
 fn demo_app(theme: &str, wav: &Path) -> App {
     let mut app = App::new(None);
     app.plugins = crate::plugins::Plugins::default();
@@ -229,12 +233,19 @@ fn demo_app(theme: &str, wav: &Path) -> App {
     app.plugins.effects = crate::plugins::builtin_effects();
     app.set_design(Design::Lemon, false);
     app.state.vintage_2005 = false;
+    fill(&mut app, wav);
+    apply_theme(&mut app, theme);
+    app.state.startup_layout_pending = false;
+    app.state.message = None;
+    app
+}
+
+/// The demo song in `app`: patterns, arrangement, the vocal, effects on the buses.
+fn fill(app: &mut App, wav: &Path) {
     let mut p = starter();
     song(&mut p);
     *app.state.session.project = p;
     app.state.tempo = 124.0;
-    apply_theme(&mut app, theme);
-    app.state.startup_layout_pending = false;
     // The vocal and an automation clip.
     let bar = 4 * u32::from(app.state.project.ppq);
     for at in [16, 24] {
@@ -265,7 +276,7 @@ fn demo_app(theme: &str, wav: &Path) -> App {
         (32, &["ML Vocal Tune", "ML EQ", "ML Press", "ML De-Esser", "ML Reverb"][..]),
     ] {
         for (i, n) in names.iter().enumerate() {
-            let s = slot(&app, n);
+            let s = slot(app, n);
             if let Some(m) = app.state.session.project.mixer.iter_mut().find(|m| m.index == track) {
                 m.slots_enabled = true;
                 if s.is_some() {
@@ -275,8 +286,6 @@ fn demo_app(theme: &str, wav: &Path) -> App {
             }
         }
     }
-    app.state.message = None;
-    app
 }
 
 /// Mixer meters as if the song were playing: inserts at musical levels, the master near -6 dB.
@@ -310,8 +319,13 @@ fn meters(app: &mut App) {
     }
 }
 
+#[cfg(test)]
 fn paint(app: &mut App, out: &Path, name: &str, scale: f32, playing: bool) {
-    let mut c = Canvas::new((W * scale).round() as u32, (H * scale).round() as u32, scale).unwrap();
+    paint_at(app, out, name, (W, H), scale, playing);
+}
+
+fn paint_at(app: &mut App, out: &Path, name: &str, (w, h): (f32, f32), scale: f32, playing: bool) {
+    let mut c = Canvas::new((w * scale).round() as u32, (h * scale).round() as u32, scale).unwrap();
     for _ in 0..4 {
         app.tick();
         app.paint(&mut c, None);
@@ -325,12 +339,66 @@ fn paint(app: &mut App, out: &Path, name: &str, scale: f32, playing: bool) {
     c.pixmap.save_png(out.join(format!("{name}.png"))).unwrap();
 }
 
+#[cfg(test)]
 fn only(app: &mut App, win: Win, browser: bool) {
     app.state.show_browser = browser;
     app.state.z = vec![win];
     if let Some(i) = win.slot() {
         app.state.wins[i].maxed = true;
         app.state.wins[i].mini = false;
+    }
+}
+
+/// One screen of the program as it opens on a profile (`OPENSTUDIO_USER_DIR`), by name.
+fn scene(name: &str, wav: &Path, size: (f32, f32)) -> Option<App> {
+    let mut app = App::new(None);
+    app.plugins = crate::plugins::Plugins::default();
+    app.plugins.available = crate::plugins::builtin();
+    app.plugins.effects = crate::plugins::builtin_effects();
+    if name != "empty" {
+        let theme = std::mem::replace(&mut app.theme, os_theme::Theme::default());
+        fill(&mut app, wav);
+        app.theme = theme;
+        os_theme::set_current(&app.theme.colors);
+    }
+    let mut c = Canvas::new(size.0 as u32, size.1 as u32, 1.0).unwrap();
+    app.paint(&mut c, None);
+    let s = &mut app.state;
+    match name {
+        "empty" | "song" => {}
+        "mixer" => s.raise(Win::Mixer),
+        "piano" => {
+            s.selected_channel = 5;
+            crate::patterns::select(s, 3);
+            s.raise(Win::PianoRoll);
+        }
+        "steps" => {
+            crate::patterns::select(s, 1);
+            s.raise(Win::ChannelRack);
+        }
+        "settings" => s.settings.open = true,
+        _ => return None,
+    }
+    Some(app)
+}
+
+/// `cargo run -p os-app --example shots --features shots`: the screens named in `AQUILA_SCENES` (all of them without
+/// it) at `AQUILA_SHOT_SIZE` (1710x1011) and `AQUILA_SHOT_SCALE` (2), into the folder `AQUILA_SHOTS`.
+#[cfg(feature = "shots")]
+pub fn run() {
+    let var = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.into());
+    let out = PathBuf::from(var("AQUILA_SHOTS", "shots"));
+    std::fs::create_dir_all(&out).unwrap();
+    let size = var("AQUILA_SHOT_SIZE", "1710x1011");
+    let (w, h) = size.split_once('x').unwrap();
+    let size: (f32, f32) = (w.parse().unwrap(), h.parse().unwrap());
+    let scale: f32 = var("AQUILA_SHOT_SCALE", "2").parse().unwrap();
+    let wav = out.join("demo-vocal.wav");
+    if !wav.exists() { vocal_wav(&wav, 124.0); }
+    for name in var("AQUILA_SCENES", "empty,song,mixer,piano,steps,settings").split(',') {
+        let Some(mut app) = scene(name, &wav, size) else { eprintln!("no scene {name}"); continue };
+        paint_at(&mut app, &out, name, size, scale, name != "empty");
+        println!("{name}");
     }
 }
 

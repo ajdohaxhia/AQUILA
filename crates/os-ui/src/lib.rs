@@ -1160,6 +1160,14 @@ impl Canvas {
     pub fn text_center(&mut self, f: Font, r: Rect, c: Color, s: &str) {
         let mut f = f;
         let mut width = self.text_width(f, s);
+        if self.text.own_proportions() && width > r.w + 0.5 {
+            f = self.fit_font(f, s, r.w);
+            let label = self.shorten(f, s, r.w);
+            width = self.text_width(f, &label);
+            let y = r.cy() - self.line_height(f) / 2.0;
+            self.text(f, (r.cx() - width / 2.0).round(), y.round(), c, &label);
+            return;
+        }
         let custom = self.text.custom_labels();
         if custom {
             // Fixed controls retain their original bounds and hit targets.
@@ -1218,6 +1226,12 @@ impl Canvas {
         if self.graphite || self.text_width(f, s) <= max_w {
             return f;
         }
+        if self.text.own_proportions() {
+            let mut font = f;
+            let least = (f.size * 3 / 4).max(9).min(f.size);
+            while font.size > least && self.text_width(font, s) > max_w { font.size -= 1; }
+            return font;
+        }
         let mut g = f;
         let natural = (self.text_width(f, s) / s.chars().count().max(1) as f32).round() as u16;
         let mut w = natural.max(2);
@@ -1229,6 +1243,12 @@ impl Canvas {
             }
         }
         g
+    }
+
+    /// `s`, or as much of its beginning as fits in `width` with an ellipsis.
+    pub fn shorten<'a>(&mut self, f: Font, s: &'a str, width: f32) -> std::borrow::Cow<'a, str> {
+        if self.text_width(f, s) <= width + 0.5 { return s.into(); }
+        self.ellipsize_graphite(f, s, width).into()
     }
 
     fn ellipsize_graphite(&mut self, f: Font, value: &str, width: f32) -> String {
@@ -1256,6 +1276,13 @@ impl Canvas {
     /// Text clipped to `max_w` (FL cuts long labels at the box edge).
     pub fn text_clip(&mut self, f: Font, x: f32, y: f32, max_w: f32, c: Color, s: &str) {
         let h = self.line_height(f);
+        if self.text.own_proportions() {
+            if max_w > 0.0 {
+                let label = self.shorten(f, s, max_w);
+                self.text(f, x, y, c, &label);
+            }
+            return;
+        }
         self.push_clip(Rect::new(x - 2.0, y - 4.0, max_w + 2.0, h + 8.0));
         self.text(f, x, y, c, s);
         self.pop_clip();

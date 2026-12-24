@@ -457,6 +457,13 @@ pub fn click(app: &mut App, kind: Kind, hit: Hit) {
 const DONE_WIDTH: f32 = 44.0;
 const ARROW_WIDTH: f32 = 17.0;
 
+impl Layouts {
+    /// Whether the user arranged this bar, or is doing so.
+    pub fn customized(&self, kind: Kind) -> bool {
+        self.editing(kind) || self.modules(kind) != kind.defaults()
+    }
+}
+
 pub fn capacity(state: &State, kind: Kind, bounds: Rect) -> f32 {
     (bounds.w
         - if state.editor_toolbars.editing(kind) {

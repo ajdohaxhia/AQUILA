@@ -33,6 +33,7 @@ mod studio_helper;
 mod visualizer;
 mod visualizer_video;
 mod visual_scenes;
+mod new_tracks;
 mod notation;
 mod helper_install;
 mod voice_runtime;
@@ -57,8 +58,8 @@ mod audio_bench;
 pub use os_session::dropout_log;
 #[cfg(test)]
 mod checks;
-#[cfg(test)]
-mod readme_shots;
+#[cfg(any(test, feature = "shots"))]
+pub mod readme_shots;
 #[cfg(test)]
 mod equiv;
 #[cfg(test)]
@@ -105,6 +106,7 @@ mod cpu;
 mod data_folder;
 mod device;
 mod dialog;
+mod dock;
 mod floating;
 mod filedlg;
 pub use os_session::enable_groups;
@@ -127,6 +129,7 @@ mod hold;
 pub use os_session::keep_on_disk;
 mod icons;
 mod init;
+mod inspector;
 mod knobs;
 mod layout;
 mod lemon_state;

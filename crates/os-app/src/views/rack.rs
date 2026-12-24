@@ -191,6 +191,7 @@ pub fn rect(s: &State) -> Rect {
     if s.native_view == Some(Win::ChannelRack) {
         return s.work_rect();
     }
+    if let Some(r) = crate::dock::rect(s, Win::ChannelRack) { return r; }
     let width = if rk::show_steps() { s.rack_size.0.max(min_w(s)) } else { compact_width(s) };
     let y = super::workspace_window_y(s, s.rack_pos.1);
     let height = (s.rack_size.1 - (y - s.rack_pos.1)).max(min_h(s));

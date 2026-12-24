@@ -6,6 +6,7 @@
 // spec: ui/main-window.md §5–6; ui/playlist.md
 
 mod aero;
+pub(crate) mod studio;
 
 use os_model::{AutoMode, Clip, ClipSource, TimeMarker};
 use os_ui::kit::lemon as lk;
@@ -405,7 +406,8 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let (fr, fc) = super::frame_rects(s, Win::Playlist, r);
     let cover = grid_rect(s, fr, fc);
     ui.c.set_cover((fr.h >= 2.0 * crate::app::TITLE_H).then_some(cover));
-    let (r, client) = super::framed(ui, s, Win::Playlist, r, &title, 208.0, !aero::expanded(s, fr));
+    let buttons = !aero::expanded(s, fr) && !crate::dock::holds(s, Win::Playlist);
+    let (r, client) = super::framed(ui, s, Win::Playlist, r, &title, 208.0, buttons);
     ui.c.set_cover(None);
     let grid = grid_rect(s, r, client);
     let client = aero::client(s, r, client);
@@ -414,7 +416,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         let pixel = 1.0 / ui.c.scale;
         ui.c.fill_cell(Rect::new(r.x, client.y - pixel, r.w, pixel), Chrome::PlaylistBar.or(t, t.window_title));
     }
-    toolbar(ui, s, r);
+    if s.studio && !s.editor_toolbars.customized(crate::editor_toolbar::Kind::Playlist) {
+        let room = if buttons { 92.0 } else { 0.0 };
+        studio::toolbar(ui, s, Rect::new(r.x, r.y, r.w - room, crate::views::pane::BAR));
+    } else { toolbar(ui, s, r); }
     if r.h < 2.0 * crate::app::TITLE_H {
         return; // collapsed to the title bar
     }
@@ -574,26 +579,30 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     }
     let heads = header_bounds(s, r, grid);
     let extra = header_left_extension(s, r);
-    let strip = if flush_header {
+    let strip = if s.studio {
+        Rect::new(heads.x, client.y, heads.w, grid.y - client.y)
+    } else if flush_header {
         Rect::new(heads.x, client.y, heads.w, grid.y - client.y)
     } else {
         Rect::new(sidebar_x + inspector_w + 2.0 - extra, client.y + 1.0, header_width(s) + 10.0 + extra, 38.0)
     };
-    if flush_header {
+    if s.studio {
+        ui.c.fill_cell(strip, t.window_title);
+    } else if flush_header {
         ui.c.fill_cell(strip, t.track_header);
     } else if super::lemon(ui) {
         ui.c.fill_rrect(strip, lk::r_btn(t), t.track_header);
     } else {
         ui.c.fill_rect_gradient(strip, t.track_header.shade(0.05), t.track_header.shade(-0.03), 0.0);
     }
-    clip_controls(ui, s, strip, flush_header);
+    if s.studio && s.playlist.controls.shown.is_none() { studio::corner(ui, s, strip); } else { clip_controls(ui, s, strip, flush_header); }
 
     // Arrangement geometry.
     let (head_x, head_w) = (heads.x, heads.w);
     debug_assert_eq!(grid, cover);
     let (grid_x, grid_y, grid_w) = (grid.x, grid.y, grid.w);
     let has_markers = !pl::markers(s).is_empty();
-    let lane_y = client.y + 42.0;
+    let lane_y = if s.studio { marker_lane_y(s, grid) } else { client.y + 42.0 };
     let g = PGeom::new(s, grid);
     let (sx, sy) = s.playlist_scroll;
     let bar_w = s.playlist_bar_w;
@@ -609,7 +618,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     let bars = if adaptive { last.ceil().max(grid_w / bar_w) }
         else { (last.ceil() + 16.0).max(100.0).max((sx + grid_w) / bar_w) };
     let bars = bars * proj_bar / bar_t;
-    let (_, vbar) = bar_sizes();
+    let (_, vbar) = bar_sizes(s);
     let over = overview_rect(s, grid);
     let mut span = bars * bar_w;
     if let Some((arrangement, right)) = s.playlist.placement_room
@@ -636,7 +645,20 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         }
     }
     let show_map = crate::workspace_visibility::shown("visible_playlist-map");
-    if crate::prefs::index(&crate::prefs::PLAYLIST_SCROLLBAR_STYLE) == 0 {
+    if s.studio {
+        ui.c.fill_cell(over, t.scrollbar);
+        let (offset, width) = if adaptive {
+            let (at, w, _) = crate::elastic_scroll::horizontal(over.w, sx, grid_w, span); (at, w)
+        } else {
+            let (at, w) = os_ui::kit::thumb(over.w, sx, grid_w, span);
+            crate::elastic_scroll::thumb(&ui.elastic, crate::app::Scroll::PlaylistX, at, w)
+        };
+        if width < over.w - 1.0 {
+            let thumb = Rect::new(over.x + offset + 1.0, over.cy() - 3.5, (width - 2.0).max(8.0), 7.0);
+            let held = ui.held(&Action::Scrollbar(crate::app::Scroll::PlaylistX));
+            ui.c.fill_rrect(thumb, 3.5, if held { t.text_dim } else { t.button_hi });
+        }
+    } else if crate::prefs::index(&crate::prefs::PLAYLIST_SCROLLBAR_STYLE) == 0 {
         let (offset,width)=if adaptive {
             let (at,w,_)=crate::elastic_scroll::horizontal(over.w,sx,grid_w,span);(at,w)
         } else {let (at,w)=os_ui::kit::thumb(over.w,sx,grid_w,span);crate::elastic_scroll::thumb(&ui.elastic,crate::app::Scroll::PlaylistX,at,w)};
@@ -685,9 +707,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         }
     }
     let ruler = ruler_rect(s, grid);
-    ruler_paint(ui, s, &g, ruler, f);
-    ui.c.fill_rect(Rect::new(grid_x + grid_w + 4.0, client.y + 1.0, vbar, client.h), t.scrollbar);
-    let vtrack = Rect::new(grid_x + grid_w + 4.0, grid_y, vbar, (r.bottom() - grid_y).max(0.0));
+    if s.studio { studio::ruler(ui, s, &g, ruler, f); } else { ruler_paint(ui, s, &g, ruler, f); }
+    let vgap = if s.studio { 0.0 } else { 4.0 };
+    ui.c.fill_rect(Rect::new(grid_x + grid_w + vgap, client.y + if s.studio { 0.0 } else { 1.0 }, vbar, client.h), t.scrollbar);
+    let vtrack = Rect::new(grid_x + grid_w + vgap, grid_y, vbar, (if s.studio { grid.bottom() } else { r.bottom() } - grid_y).max(0.0));
     super::scrollbar(ui, vtrack, true, sy, vtrack.h, g.rows.scroll_height(), crate::app::Scroll::PlaylistY);
     // The corner above the vertical scrollbar is a direct, discoverable track-height control.
     let zoom = if flush_header {
@@ -695,8 +718,11 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     } else if s.graphite {
         Rect::new(vtrack.x, ruler.y, vbar, ruler.h)
     } else { Rect::new(vtrack.x-2.,over.y,vbar+2.,(grid.y-over.y-2.).min(24.).max(18.)) };
-    let hot=ui.hit(zoom,Action::PlTrackZoom,"Track height: drag up/down or use wheel; right-click or Alt-click resets");
-    if flush_header {
+    let hot=!s.studio && ui.hit(zoom,Action::PlTrackZoom,"Track height: drag up/down or use wheel; right-click or Alt-click resets");
+    if s.studio {
+        // The bar's slider sets the height; the rail runs on up beside the ruler.
+        ui.c.fill_cell(Rect::new(zoom.x, client.y, vbar, grid_y - client.y), t.ruler);
+    } else if flush_header {
         ui.c.fill_cell(zoom, if hot { t.button_hi } else { t.sunken });
         let pixel = 1.0 / ui.c.scale;
         ui.c.fill_cell(Rect::new(zoom.x, zoom.y, pixel, zoom.h), t.splitter);
@@ -704,9 +730,11 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         ui.c.fill_rrect(zoom.inset(1.),3.,if hot{t.button_hi}else{t.button});
     }
     let ink=if hot{t.accent}else{t.text_dim};let x=zoom.cx();let y=zoom.cy();
+    if !s.studio {
     ui.c.line(x-4.,y,x+4.,y,1.5,ink);
     ui.c.polyline(&[(x-3.,y-4.),(x,y-7.),(x+3.,y-4.)],1.,ink);
     ui.c.polyline(&[(x-3.,y+4.),(x,y+7.),(x+3.,y+4.)],1.,ink);
+    }
     if has_markers {
         markers_paint(ui, s, &g, Rect::new(grid_x, lane_y, grid_w, MARKER_H));
     }
@@ -745,8 +773,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     }
     let spacing = GridSpacing::new(&g, pl::grid_snap(s));
     let fine = Fine::load(t).map(|style| FineLayout { style, spacing, scale: ui.c.scale });
+    let hair = 1.0 / ui.c.scale;
     let gap_of = |row: u16| {
-        let gap: f32 = if g.rows.strip(row) || s.vintage_2005 { 1. } else { 3. };
+        let gap: f32 = if s.studio { hair } else if g.rows.strip(row) || s.vintage_2005 { 1. } else { 3. };
         gap.min(g.rows.height(row))
     };
     ui.c.push_clip(grid);
@@ -773,12 +802,12 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         }
         ui.c.fill_cell(Rect::new(grid_x, top, grid_w, gap_top - top), c);
         if bottom > gap_top {
-            ui.c.fill_cell(Rect::new(grid_x, gap_top, grid_w, bottom - gap_top), t.grid);
+            ui.c.fill_cell(Rect::new(grid_x, gap_top, grid_w, bottom - gap_top), if s.studio { t.grid_gap } else { t.grid });
         }
         top = bottom.max(top);
     }
     if top < grid.bottom() {
-        ui.c.fill_cell(Rect::new(grid_x, top, grid_w, grid.bottom() - top), t.grid_gap);
+        ui.c.fill_cell(Rect::new(grid_x, top, grid_w, grid.bottom() - top), if s.studio { t.grid.shade(-0.012) } else { t.grid_gap });
     }
     let start = pl::start_marker(s);
     if let Some(p) = start {
@@ -937,6 +966,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
     }
     crate::vocal::paint(ui,s,&g);
     ui.clip_hit_rows(g.grid, |ui| crate::warp::inline(ui,s,&g));
+    if s.studio && crate::new_tracks::empty(s) { crate::new_tracks::welcome(ui, s, grid); }
     // Overlays.
     match s.playlist.overlay {
         Some(Overlay::Comp{clip,a,b}) => {
@@ -1013,12 +1043,12 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         }
         let (color, width) = detail.head(t, false, 1.5);
         if s.fl_aero { aero::glow(ui, grid, x, color); }
-        ui.c.fill_rect(Rect::new(x, grid.y, width, grid.h), color);
+        if s.studio { studio::playhead(ui, x, grid); } else { ui.c.fill_rect(Rect::new(x, grid.y, width, grid.h), color); }
     } else if crate::workspace_visibility::shown("visible_playlist-position-line") {
         let x = g.x64(f64::from(s.playlist.pos)) as f32;
         let (color, width) = detail.head(t, false, 2.0);
         if s.fl_aero { aero::glow(ui, grid, x, color); }
-        ui.c.fill_rect(Rect::new(x, grid.y, width, grid.h), color);
+        if s.studio { studio::playhead(ui, x, grid); } else { ui.c.fill_rect(Rect::new(x, grid.y, width, grid.h), color); }
     }
     if let Some(edit) = f.clip_adjustment {
         clip_adjustment(ui, s, &g, edit);
@@ -1036,9 +1066,11 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         let bottom = g.y_of(TRACKS);
         let y = bottom.max(heads.y);
         if y < heads.bottom() {
-            ui.c.fill_rect(Rect::new(heads.x, y, heads.w, heads.bottom() - y), t.grid_gap);
+            ui.c.fill_rect(Rect::new(heads.x, y, heads.w, heads.bottom() - y), if s.studio { t.window_body } else { t.grid_gap });
         }
-        if (g.rows.count == 0 || crate::workspace_visibility::shown("visible_playlist-add-track"))
+        if s.studio {
+            if y < heads.bottom() { studio::next_track(ui, heads, bottom); }
+        } else if (g.rows.count == 0 || crate::workspace_visibility::shown("visible_playlist-add-track"))
             && bottom >= heads.y - 1. && bottom < heads.bottom() {
             let button = Rect::new(heads.cx() - 12., bottom + 2., 24., 24.).intersect(&heads);
             let hot = ui.hit(button, Action::PlAddTrack, "Add a Playlist track");
@@ -1100,7 +1132,8 @@ fn marker_lane_y(s: &State, grid: Rect) -> f32 {
 
 /// The overview bar above `grid` (a miniature of the clips that is also the horizontal scroll bar, §1).
 pub fn overview_rect(s: &State, grid: Rect) -> Rect {
-    let (height, right_bar) = bar_sizes();
+    if s.studio { return Rect::new(grid.x, grid.bottom(), grid.w, studio::SCROLL); }
+    let (height, right_bar) = bar_sizes(s);
     let (offset, extra_width) = if flush_header(s) { (42.0, 4.0) }
         else if s.graphite { (41.0, 4.0 + right_bar) }
         else { (41.0, 0.0) };
@@ -1109,6 +1142,7 @@ pub fn overview_rect(s: &State, grid: Rect) -> Rect {
 
 /// The time ruler above `grid`, 3 px under the overview bar: 17 px tall, taller by what thin scroll bars free.
 pub fn ruler_rect(s: &State, grid: Rect) -> Rect {
+    if s.studio { return Rect::new(grid.x, marker_lane_y(s, grid) - studio::RULER_H, grid.w, studio::RULER_H); }
     let o = overview_rect(s, grid);
     if flush_header(s) {
         return Rect::new(o.x, o.bottom(), o.w, marker_lane_y(s, grid) - o.bottom());
@@ -1119,8 +1153,8 @@ pub fn ruler_rect(s: &State, grid: Rect) -> Rect {
 /// Thickness of the overview bar (the horizontal scroll bar) and of the vertical scroll bar: 18 px, or 9 and 10 px
 /// with "Small scrollbars in editors" (FL measured 17 → 9 and about 19 → 10 px; spec: ui/settings-choices.md
 /// "Miscellaneous").
-fn bar_sizes() -> (f32, f32) {
-    if super::small_scrollbars() { (9.0, 10.0) } else { (18.0, 18.0) }
+fn bar_sizes(s: &State) -> (f32, f32) {
+    if s.studio { (studio::SCROLL, studio::SCROLL) } else if super::small_scrollbars() { (9.0, 10.0) } else { (18.0, 18.0) }
 }
 
 /// The grid the playlist would paint now: None while it is collapsed to its title bar.
@@ -1154,7 +1188,8 @@ pub fn scroll_parts(s: &State, grid: Rect) -> ScrollParts {
             Rect::new(grid.x, grid.y - h, grid.w, h)
         }),
         heads: header_bounds(s, r, grid),
-        vbar: Rect::new(grid.right(), overview.y, 4.0 + bar_sizes().1, grid.bottom() - overview.y),
+        vbar: if s.studio { Rect::new(grid.right(), grid.y, studio::SCROLL, grid.h) }
+            else { Rect::new(grid.right(), overview.y, 4.0 + bar_sizes(s).1, grid.bottom() - overview.y) },
         overview,
     }
 }
@@ -1162,6 +1197,7 @@ pub fn scroll_parts(s: &State, grid: Rect) -> ScrollParts {
 /// The track headers beside `grid` in the playlist's inner rect `frame`. One sum for painting and scrolling
 /// (`scroll_parts`): worked out two ways, a window at a fractional x gave them edges a rounding apart.
 fn header_bounds(s: &State, frame: Rect, grid: Rect) -> Rect {
+    if s.studio { return Rect::new(grid.x - studio::HEADS_W, grid.y, studio::HEADS_W - 1.0, grid.h); }
     let width = header_width(s) + header_left_extension(s, frame);
     let left = grid.x - width - 5.;
     let right = if s.graphite { grid.x } else { grid.x - 5. };
@@ -1178,8 +1214,7 @@ fn header_left_extension(s: &State, r: Rect) -> f32 {
 }
 
 fn header_width(s: &State) -> f32 {
-    if s.studio {return 246.;}
-    
+    if s.studio {return studio::HEADS_W;}
     if s.fl_aero && s.work_rect().w >= 950. { return 211.; }
     if s.ml_smooth { return if s.work_rect().w >= 950. {212.} else {161.}; }
     let stock = if crate::attached_mixer::active(s) || crate::playlist_tracks::enabled() { 144.0 } else { 98.0 };
@@ -1190,7 +1225,13 @@ pub(crate) fn grid_rect(s: &State, r: Rect, client: Rect) -> Rect {
     let client = aero::client(s, r, client);
     // Keep the timeline anchored when reclaiming the old left frame padding.
     let grid_x = r.x + crate::clip_picker::width(s,r) + crate::attached_mixer::width(s) + 2.0 + header_width(s) + 10.0;
-    let grid_w = (r.right() - grid_x - 4.0 - bar_sizes().1).max(1.0);
+    if s.studio {
+        let grid_x = grid_x - 12.0;
+        let above = studio::RULER_H + crate::scoring::height(s) + pl::regions::height(s) + if pl::markers(s).is_empty() { 0.0 } else { MARKER_H };
+        let grid_y = client.y + above;
+        return Rect::new(grid_x, grid_y, (r.right() - grid_x - studio::SCROLL).max(1.0), (r.bottom() - grid_y - studio::SCROLL).max(0.0));
+    }
+    let grid_w = (r.right() - grid_x - 4.0 - bar_sizes(s).1).max(1.0);
     let grid_y = client.y + 42.0 + crate::scoring::height(s) + pl::regions::height(s) + if pl::markers(s).is_empty() { 0.0 } else { MARKER_H };
     Rect::new(grid_x, grid_y, grid_w, (r.bottom() - grid_y).max(0.0))
 }
@@ -2808,6 +2849,7 @@ fn header_name(
 
 /// Track face, grouped corners and direct instrument/recording controls.
 fn header(ui: &mut Ui, s: &State, f: &FrameInfo, g: &PGeom, row: u16, heads: Rect, level: Option<Level>) {
+    if s.studio { return studio::head(ui, s, f, g, row, heads, level); }
     let (x, w) = (heads.x, heads.w);
     const INDENT: f32 = 6.0;
     const RADIUS: f32 = 4.0;

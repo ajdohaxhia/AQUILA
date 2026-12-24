@@ -157,6 +157,12 @@ pub(crate) fn tile(ui: &mut Ui, r: Rect, picture: Picture, color: Option<Color>,
     ui.c.icon_stroke(picture.icon(), Rect::new(r.cx() - side / 2.0, r.cy() - side / 2.0, side, side), ink, 1.7);
 }
 
+/// `tile` as a track's head shows it: lighter under the pointer, which opens the instrument it stands for.
+pub(crate) fn picture(ui: &mut Ui, r: Rect, picture: Picture, color: Option<Color>, on: bool, hover: bool) {
+    tile(ui, r, picture, color, on);
+    if hover { ui.c.fill_rrect(r, r.w * 0.24, WHITE.with_alpha(28)); }
+}
+
 /// A level slider lying down: the signal (`loud`, in dB) runs green in its groove, under a round thumb at `value` (0..1).
 pub(crate) fn level(ui: &mut Ui, r: Rect, value: f32, loud: f32, hover: bool) {
     let t = ui.t;

@@ -105,6 +105,8 @@ pub enum Then {
     ReplacePlaylistExport(Vec<PathBuf>),
     OpenProject,
     LoadTheme,
+    /// An audio or MIDI file for a new track (`crate::new_tracks`).
+    TrackFile,
     ExportTheme,
     ThemeWallpaper,
     MixerSkinArt(crate::mixer_skin::Part),

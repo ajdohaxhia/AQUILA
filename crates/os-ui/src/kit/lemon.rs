@@ -399,34 +399,34 @@ pub mod plug {
     use os_theme::Color;
 
     /// Editor background.
-    pub const BG: Color = Color::rgb(0x232325);
+    pub const BG: Color = Color::rgb(0x2c2c2f);
     /// Panels and cards: outline and fill.
-    pub const PANEL_LINE: Color = Color::rgb(0x38383b);
-    pub const PANEL: Color = Color::rgb(0x2c2c2e);
+    pub const PANEL_LINE: Color = Color::rgb(0x47474c);
+    pub const PANEL: Color = Color::rgb(0x37373b);
     /// Display wells (graphs, the waveform, fader slots): outline and fill.
-    pub const WELL_LINE: Color = Color::rgb(0x2a2a2d);
-    pub const WELL: Color = Color::rgb(0x161617);
+    pub const WELL_LINE: Color = Color::rgb(0x333337);
+    pub const WELL: Color = Color::rgb(0x19191b);
     /// Fields (lists, button groups): outline and fill.
-    pub const FIELD_LINE: Color = Color::rgb(0x38383b);
-    pub const FIELD: Color = Color::rgb(0x1e1e20);
+    pub const FIELD_LINE: Color = Color::rgb(0x47474c);
+    pub const FIELD: Color = Color::rgb(0x232326);
     /// Raised button face and its outline.
-    pub const FACE: Color = Color::rgb(0x3f3f43);
-    pub const FACE_LINE: Color = Color::rgb(0x4d4d52);
+    pub const FACE: Color = Color::rgb(0x4c4c51);
+    pub const FACE_LINE: Color = Color::rgb(0x5e5e64);
     /// Knob track ring.
-    pub const TRACK: Color = Color::rgb(0x161618);
+    pub const TRACK: Color = Color::rgb(0x1a1a1c);
     /// Grid lines in wells, marks and ticks.
-    pub const GRID: Color = Color::rgb(0x252528);
-    pub const TICK: Color = Color::rgb(0x4c4c50);
+    pub const GRID: Color = Color::rgb(0x29292c);
+    pub const TICK: Color = Color::rgb(0x5a5a60);
     /// Secondary text (captions, glyphs) and disabled text.
-    pub const DIM: Color = Color::rgb(0xa1a1a6);
-    pub const FAINT: Color = Color::rgb(0x7c7c81);
+    pub const DIM: Color = Color::rgb(0xaaaab0);
+    pub const FAINT: Color = Color::rgb(0x85858b);
     /// Captions and glyphs of controls that are greyed out (not available yet).
-    pub const OFF: Color = Color::rgb(0x5c5c61);
+    pub const OFF: Color = Color::rgb(0x66666c);
     /// The large plugin name in wordmarks.
-    pub const WORDMARK: Color = Color::rgb(0x75757a);
+    pub const WORDMARK: Color = Color::rgb(0x85858b);
     /// Page strip (standalone editors): background and its bottom line.
-    pub const STRIP: Color = Color::rgb(0x1e1e20);
-    pub const STRIP_LINE: Color = Color::rgb(0x161617);
+    pub const STRIP: Color = Color::rgb(0x242427);
+    pub const STRIP_LINE: Color = Color::rgb(0x19191b);
 }
 
 /// Plugin knob: a full track ring, the value as an arc in `arc` over 270° (from the centre when `bipolar`), a dark disc

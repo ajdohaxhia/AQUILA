@@ -32,7 +32,7 @@ pub(crate) const AERO_EXPANDED: &str = "fl_aero_toolbar_expanded";
 const DISCLOSURE: f32 = 44.;
 pub(crate) const AUTO_HIDE_EDGE: f32 = 3.0;
 
-const DONATE_HINT: &str = "Donate through Michael Lane's PayPal.me page";
+pub(super) const DONATE_HINT: &str = "Donate through Michael Lane's PayPal.me page";
 
 /// The supporter button of the ML Smooth bar (`smooth_bar`).
 pub(crate) fn supporter_button(ui: &mut Ui, r: Rect) {
@@ -175,6 +175,7 @@ pub(crate) fn visible(s: &State) -> bool {
 /// The toolbar's rows, the bottom edge excepted, in a band `width` px wide: one band, repainted whole while the
 /// separators are off (their contents are moved by a pixel after painting, `paint`).
 pub fn band(s: &State, width: f32) -> Rect {
+    if super::control_bar::active(s) { return Rect::new(0.0, 0.0, width, super::control_bar::HEIGHT); }
     Rect::new(0.0, 0.0, width, if super::smooth_bar::active(s) { super::smooth_bar::HEIGHT } else { display_layout(s).height() })
 }
 
@@ -202,7 +203,7 @@ pub(crate) fn legacy_vintage(s: &State) -> bool {
 }
 
 pub(crate) fn visibility_tile(s: &State, key: &str) -> Option<Tile> {
-    if legacy_vintage(s) || super::smooth_bar::active(s) {
+    if legacy_vintage(s) || super::smooth_bar::active(s) || super::control_bar::active(s) {
         return None;
     }
     let tile = Tile::from_visibility_key(key)?;
@@ -304,6 +305,11 @@ pub(super) fn display_layout(s: &State) -> &crate::toolbar::Layout {
 
 pub(crate) fn refresh_layout(s: &mut State) {
     s.aero_toolbar_foldable=false;
+    if super::control_bar::active(s) {
+        s.toolbar_required_width = super::control_bar::NEEDS;
+        s.toolbar_display_layout = None;
+        return;
+    }
     if super::smooth_bar::active(s) {
         s.toolbar_required_width = 760.;
         s.toolbar_display_layout = None;
@@ -463,6 +469,7 @@ impl ActionSizes {
 /// The band in its own px, `width` of them wide (`views::paint` scales it by Toolbars scaling). In each row the panels
 /// that would end past `room` are left out, from the first one that does not fit.
 pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
+    if super::control_bar::active(s) { return super::control_bar::paint(ui, s, f, width); }
     if super::smooth_bar::active(s) { return super::smooth_bar::paint(ui, s, f, width); }
     let t = ui.t;
     let lemon = super::lemon(ui);

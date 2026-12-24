@@ -160,7 +160,7 @@ pub fn save(s: &State) {
     for (w,k) in DETACHABLE {write(&format!("{k}_detached"),if s.native_detached.contains(&w){"1"}else{"0"});write(&format!("{k}_detached_open"),if s.shown(w){"1"}else{"0"});}
     for (w, key) in WINS {
         if let Some(i) = w.slot() {
-            let ws = s.wins[i];
+            let ws = crate::dock::kept(s, i);
             keep(key, &[ws.rect.x, ws.rect.y, ws.rect.w, ws.rect.h, switch(ws.maxed), switch(ws.mini)]);
         }
     }
@@ -390,7 +390,7 @@ mod preview_reset_tests {
 // Project-specific window positions. An optional private chunk leaves legacy projects unchanged.
 const PROJECT_LAYOUT_TAG:os_flp::Tag=os_flp::Tag(*b"LMUI");
 pub fn project_snapshot(s:&State,plugins:&crate::plugins::Plugins,host:&crate::editor_host::EditorHost)->serde_json::Value {
-    let wins:Vec<_>=WINS.iter().take(4).map(|(w,_)|{let v=s.wins[w.slot().unwrap()];serde_json::json!([v.rect.x,v.rect.y,v.rect.w,v.rect.h,v.maxed,v.mini,s.shown(*w)])}).collect();
+    let wins:Vec<_>=WINS.iter().take(4).map(|(w,_)|{let v=crate::dock::kept(s,w.slot().unwrap());serde_json::json!([v.rect.x,v.rect.y,v.rect.w,v.rect.h,v.maxed,v.mini,s.shown(*w)])}).collect();
     let mut editors:Vec<serde_json::Value>=Vec::new();
     #[cfg(windows)] for (&key,e) in &host.editors {
         let pos=e.window.as_ref().and_then(|w|w.position()).or(e.placed);

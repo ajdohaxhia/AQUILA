@@ -327,6 +327,30 @@ pub enum Action {
     BrowserClear,
     /// The splitter right of the browser: drag to resize it, double-click for the default width (§9).
     BrowserSplitter,
+    /// The line between the arrangement and the editor of the Studio skin's one window: drag it, double-click for the
+    /// height at first (`crate::dock`).
+    DockSplitter,
+    /// The editor of the one window covers the arrangement, or leaves it its part again.
+    DockWide,
+    /// The Studio skin's inspector opens or closes (`crate::inspector`); what it shows opens its menu.
+    Inspector,
+    InspectRegion(usize),
+    InspectTrack(u16),
+    /// The song position goes to the beginning.
+    ToStart,
+    /// The marked part of the song repeats, or does not (`crate::dock::toggle_cycle`).
+    Cycle,
+    /// The project's time signature box.
+    TimeSignature,
+    /// The user guide opens, or closes.
+    Guide,
+    /// The Studio skin's zoom sliders in the arrangement's bar: along the song, or (`true`) the tracks' height.
+    PlZoom(bool),
+    /// What kind of track to add (`crate::new_tracks`).
+    NewTracks,
+    NewTrack(crate::new_tracks::Kind),
+    /// Another track with the selected one's instrument and settings.
+    PlDuplicateTrack,
     PlaylistArea,
     MixerArea,
     RackArea,
@@ -817,6 +841,9 @@ pub enum Seg {
     MixerStrip(u16),
     MixerControls(u16),
     MixerInspector,
+    /// The Studio skin's inspector, and the slots of a channel in it.
+    Inspector,
+    InspectorControls(u16),
 }
 
 /// What each part registered and where it drew in the last paint, so a partial repaint can keep the hits of the parts
@@ -906,7 +933,8 @@ impl Ui<'_> { // This code is a part of L e m o n S t u d i o.
                     Seg::Win(Win::Playlist) | Seg::PlPicker => custom.playlist,
                     Seg::Win(Win::PianoRoll) => custom.piano,
                     Seg::Win(Win::ChannelRack) => custom.rack,
-                    Seg::Win(Win::Mixer) | Seg::MixerStrip(_) | Seg::MixerControls(_) | Seg::MixerInspector => custom.mixer,
+                    Seg::Win(Win::Mixer) | Seg::MixerStrip(_) | Seg::MixerControls(_) | Seg::MixerInspector
+                        | Seg::Inspector | Seg::InspectorControls(_) => custom.mixer,
                     _ => Default::default(),
                 };
                 let previous = self.c.set_label_style(labels);
@@ -1284,6 +1312,10 @@ pub enum Drag {
     HarmonyCard { index: usize, origin: (f32, f32) },
     /// The browser's splitter: `dx` = grab offset from the browser's right edge (spec: ui/browser.md §9).
     BrowserSplit { dx: f32 },
+    /// The line over the Studio skin's editor pane (`crate::dock`): `dy` = grab offset from it.
+    DockSplit { dy: f32 },
+    /// A zoom slider of the arrangement's bar: its rail, and where in the song the view's middle stays.
+    PlZoom { vertical: bool, rail: Rect, middle: f32 },
     PlPickResize { x: f32, width: f32 },
     BrowserScroll { offset: f32 },
     BrowserPreviewVolume { rail: Rect, x: f32 },
@@ -1396,6 +1428,10 @@ pub struct State {
     pub(crate) vintage_2005: bool,
     /// Whether the Studio skin draws, which gives track headers more room (kept in step by `App::paint`).
     pub(crate) studio: bool,
+    /// The one window of the Studio skin (`crate::dock`).
+    pub(crate) dock: crate::dock::Dock,
+    /// The sheet that asks what a new track is (`crate::new_tracks`).
+    pub(crate) new_tracks: bool,
     pub(crate) neon_3036: bool,
     pub(crate) synthwave: crate::synthwave::Motion,
     pub(crate) neon_colors: crate::vintage::NeonColors,
@@ -1698,6 +1734,7 @@ impl State {
     pub fn is_max(&self, w: Win) -> bool {
         if let Some(view)=self.native_view {return view==w;}
         if self.native_detached.contains(&w) {return false;}
+        if crate::dock::holds(self, w) { return crate::dock::rect(self, w) == Some(self.work_rect()); }
         w.slot().is_some_and(|i| self.wins[i].maxed && !self.wins[i].mini) && !self.is_detached(w)
     }
 
@@ -1745,8 +1782,10 @@ impl State {
     /// The workspace: beside the docked Browser, below the toolbar.
     pub fn work_rect(&self) -> Rect {
         if self.native_view.is_some() {return Rect::new(0.,0.,self.screen.0,self.screen.1);}
+        let inspector = crate::inspector::width(self);
         let width = if self.show_browser { views::browser_w(self) } else { 0.0 };
-        let left = if views::browser_right(self) { 0. } else { width };
+        let left = if views::browser_right(self) { 0. } else { width } + inspector;
+        let width = width + inspector;
         let top = views::work_y(self);
         Rect::new(left, top, (self.screen.0 - width).max(0.0), (self.screen.1 - top).max(0.0))
     }
@@ -1790,6 +1829,7 @@ impl State {
     /// Where the window is painted: the workspace when maximized, a title bar when minimized.
     pub fn win_rect(&self, w: Win) -> Rect {
         if self.native_view==Some(w) {return self.work_rect();}
+        if let Some(r) = crate::dock::rect(self, w) { return r; }
         // Detached: its whole native window (`App::on_surface`).
         if let (Some(_), Some((dw, dh))) = (w.slot(), self.detached_size(w)) {
             return Rect::new(0.0, 0.0, dw, dh);
@@ -1812,6 +1852,7 @@ impl State {
         if w != Win::PianoRoll {
             crate::harmony::typed::close(self);
         }
+        if crate::dock::holds(self, w) { crate::dock::show(self, w); }
         self.z.retain(|&o| o != w);
         self.z.push(w);
         self.no_focus = false;
@@ -1822,12 +1863,17 @@ impl State {
         if w == Win::PianoRoll {
             crate::harmony::typed::close(self);
         }
+        if crate::dock::holds(self, w) {
+            if w != Win::Playlist && crate::dock::editor(self) == Some(w) { crate::dock::close(self); }
+            return;
+        }
         self.z.retain(|&o| o != w);
     }
 
     /// Whether `w` is in front of everything that could cover it: the top window for floating
     /// windows, the top maximized window for maximized ones (floating windows never cover them fully).
     pub fn in_front(&self, w: Win) -> bool {
+        if crate::dock::holds(self, w) { return w == Win::Playlist || crate::dock::editor(self) == Some(w); }
         if self.is_max(w) { self.docked() == Some(w) } else { self.z.last() == Some(&w) }
     }
 }
@@ -2234,6 +2280,8 @@ impl App {
                 synthwave: crate::synthwave::Motion::load(),
                 neon_colors: crate::vintage::NeonColors::load(),
                 studio: false,
+                dock: Default::default(),
+                new_tracks: false,
                 playlist_brightness_preview: None,
                 plugdb: Default::default(),
                 sample_tempo_requests: Vec::new(),
@@ -3335,6 +3383,9 @@ impl App {
                 }
             }
             Then::PluginPicture(uid) => crate::plugin_artwork::chosen(self,uid,file),
+            Then::TrackFile => {
+                if let Some(path) = file { crate::new_tracks::file(self, path); }
+            }
             Then::LoadTheme => {
                 if let Some(p) = file {
                     self.load_theme_file(&p);
@@ -4774,7 +4825,7 @@ impl App {
             && let Some(hint) = views::toolbar::floating_hint_rect(&self.state) {
             over.push(px(hint));
         }
-        let z = self.state.z.clone();
+        let z = crate::dock::stack(&self.state);
         let stacked: Vec<usize> = z.iter().filter_map(|w| if let Win::Hosted(r) = w { Some(*r) } else { None }).collect();
         self.editors.stack(&self.state.session.plugins, &stacked);
         let docked_at = z.iter().rposition(|&w| self.state.is_max(w));
@@ -4836,7 +4887,9 @@ impl App {
     /// repainted where the layout and Toolbars scaling put those panels (spec: ui/toolbar-menu.md §8, ui/ui-scaling.md
     /// §1). The floating hint bar repeats the hint panel.
     pub(crate) fn damage_band(&mut self, r: Rect) {
-        if r == HINT_RECT && views::smooth_bar::active(&self.state) {
+        if r == HINT_RECT && views::control_bar::active(&self.state) {
+            // Hints stand beside the pointer (`crate::tips`).
+        } else if r == HINT_RECT && views::smooth_bar::active(&self.state) {
             if let Some(area) = self.live_rect(Live::SmoothInspector) { self.damage_rect(area.outset(1.)); }
         } else {
             for d in views::band_rects(&self.state, r) { self.damage_rect(d); }
@@ -6838,6 +6891,7 @@ impl App {
         self.state.screen = canvas.size();
         self.state.ui_scale = canvas.scale;
         self.state.studio = self.theme.colors.style.studio() && !self.state.vintage_2005;
+        crate::dock::settle(&mut self.state);
         if self.state.native_view.is_none() {
             self.state.toolbar_actions = views::toolbar::ActionSizes::measure(self.state.ai.enabled, self.state.vintage_2005);
             views::toolbar::refresh_layout(&mut self.state);
@@ -7016,6 +7070,25 @@ impl App {
                 crate::loading::panel(canvas, palette, "Exporting", &status, *p);
             }
         }
+    }
+
+    /// How tall the piano roll's grid was painted last.
+    pub(crate) fn piano_height(&self) -> f32 {
+        self.piano_grid.map_or(400.0, |g| g.h)
+    }
+
+    /// A zoom slider of the arrangement's bar at `place` (0..1); the bar in the view's `middle` stays there.
+    fn playlist_zoom_to(&mut self, place: f32, vertical: bool, middle: f32) {
+        let Some(grid) = self.pl_grid else { return };
+        let size = views::playlist::studio::zoom_at(place, vertical);
+        let s = &mut self.state;
+        if vertical {
+            crate::playlist::set_row_h(s, grid, grid.y, size);
+        } else {
+            s.playlist_bar_w = size.min(crate::playlist::zoom_limit(s));
+            s.playlist_scroll.0 = (middle * s.playlist_bar_w - grid.w / 2.0).max(0.0);
+        }
+        self.damage_win(Win::Playlist);
     }
 
     /// Repaint the piano roll body (note edits change the grid, overview and velocity panel).
@@ -8639,8 +8712,9 @@ impl App {
             let win=match kind{Live::MixerEqSpectrum=>Win::Mixer,Live::AttachedEqSpectrum=>Win::Playlist,_=>return None};
             if self.state.native_view==Some(win){return Some(region);}
             if self.state.native_view.is_some()||self.state.native_detached.contains(&win)||self.state.wins[win.slot().unwrap()].mini{return None;}
-            let at=self.state.z.iter().position(|w|*w==win)?;
-            let covered=self.state.z[at+1..].iter().any(|&w|{
+            let stack=crate::dock::stack(&self.state);
+            let at=stack.iter().position(|w|*w==win)?;
+            let covered=stack[at+1..].iter().any(|&w|{
                 if matches!(w,Win::Hosted(_))||self.state.native_detached.contains(&w){return false;}
                 let b=self.win_bounds(w);b.x<=region.x&&b.y<=region.y&&b.right()>=region.right()&&b.bottom()>=region.bottom()
             });
@@ -9599,6 +9673,11 @@ impl App {
                 Drag::BrowserSplit { dx } => {
                     let x = if views::browser_right(&self.state) { self.state.screen.0 - x } else { x };
                     self.browser_split_drag(x - dx);
+                }
+                Drag::PlZoom { vertical, rail, middle } => self.playlist_zoom_to((x - rail.x - 5.0) / (rail.w - 10.0).max(1.0), vertical, middle),
+                Drag::DockSplit { dy } => {
+                    crate::dock::drag(&mut self.state, y - dy);
+                    self.invalidate();
                 }
                 Drag::PlPickResize { x: start, width } => {
                     let area = self.state.win_area(Win::Playlist);
@@ -10585,6 +10664,9 @@ impl App {
         }
         if matches!((&self.drag, &self.hover), (Some(Drag::BrowserSplit { .. }), _) | (None, Some(Action::BrowserSplitter))) {
             return Cursor::EwResize;
+        }
+        if matches!((&self.drag, &self.hover), (Some(Drag::DockSplit { .. }), _) | (None, Some(Action::DockSplitter))) {
+            return Cursor::NsResize;
         }
         if matches!((&self.drag, &self.hover), (Some(Drag::PlPickResize { .. }), _) | (None, Some(Action::PlPickResize))) {
             return Cursor::EwResize;
@@ -12178,6 +12260,7 @@ impl App {
                 crate::mixer::save_meter_fader_balance(&self.state),
             Some(Drag::HarmonyCard { index, origin }) => crate::harmony::release_card(self, index, origin),
             Some(Drag::BrowserSplit { .. }) => crate::browser::save_width(self.state.browser_w),
+            Some(Drag::DockSplit { .. }) => crate::dock::save_height(&self.state),
             Some(Drag::BrowserPreviewVolume { .. }) => crate::browser_preview::save_volume(&self.state),
             Some(Drag::PlPickResize { .. }) => crate::clip_picker::save_width(&self.state),
             Some(Drag::Marker) if self.transport.playing() && !self.transport.song() => {
@@ -15298,7 +15381,10 @@ impl App {
                     self.invalidate();
                     return;
                 }
-                if s.z.last() == Some(&w) {
+                if crate::dock::holds(s, w) {
+                    if w == Win::Playlist { crate::dock::toggle_arrangement(s); }
+                    else if s.shown(w) { s.hide(w); } else { s.raise(w); }
+                } else if s.z.last() == Some(&w) {
                     s.hide(w);
                 } else {
                     s.raise(w);
@@ -15532,6 +15618,7 @@ impl App {
                             match one {
                                 Level::Insert(t) => faders.push((t, s.displayed_volume(t))),
                                 Level::Channel(ch) => knobs.push((KnobId::ChanVol(ch), s.knob(KnobId::ChanVol(ch)))),
+                                Level::Main => knobs.push((KnobId::MasterVol, s.knob(KnobId::MasterVol))),
                                 Level::Row(_) => {}
                             }
                         }
@@ -15652,7 +15739,7 @@ impl App {
                     return;
                 }
                 let s = &mut self.state;
-                if s.is_max(win) {
+                if s.is_max(win) || crate::dock::holds(s, win) {
                     return;
                 }
                 if win == Win::Plugin {
@@ -15679,6 +15766,49 @@ impl App {
             Action::WinResize(win, edges) => {
                 let r0 = s.float_rect(win);
                 self.drag = Some(Drag::WinResize { win, edges, m0: self.mouse, r0, joined: crate::win_clamp::resize_layout(s) });
+            }
+            Action::DockSplitter => {
+                let (now, m) = (crate::anim::now(), self.mouse);
+                let line = crate::dock::editor(&self.state).map_or(m.1, |w| self.state.win_rect(w).y);
+                // A second click soon after the first, like a title bar's.
+                if matches!(self.title_click, Some((Win::Browser, t, p)) if now.duration_since(t).as_millis() < 500
+                    && (p.1 - m.1).abs() < 4.0) {
+                    self.title_click = None;
+                    crate::dock::reset_height(&mut self.state);
+                } else {
+                    self.title_click = Some((Win::Browser, now, m));
+                    self.drag = Some(Drag::DockSplit { dy: m.1 - line });
+                }
+            }
+            Action::DockWide => s.dock.wide = !s.dock.wide,
+            Action::PlZoom(vertical) => {
+                let rail = self.top_hit(self.mouse.0, self.mouse.1).map_or(Rect::new(0.0, 0.0, 1.0, 1.0), |h| h.rect);
+                let width = self.pl_grid.map_or(1000.0, |g| g.w);
+                let middle = (self.state.playlist_scroll.0 + width / 2.0) / self.state.playlist_bar_w.max(1.0);
+                self.drag = Some(Drag::PlZoom { vertical, rail, middle });
+                self.playlist_zoom_to((self.mouse.0 - rail.x - 5.0) / (rail.w - 10.0).max(1.0), vertical, middle);
+            }
+            Action::NewTracks => crate::new_tracks::open(self),
+            Action::NewTrack(kind) => crate::new_tracks::choose(self, kind),
+            Action::PlDuplicateTrack => crate::new_tracks::duplicate(self),
+            Action::Inspector => crate::inspector::toggle(),
+            Action::InspectRegion(i) => {
+                let (x, y) = self.mouse;
+                s.playlist.popup = Some(crate::playlist::clip_menu(s, i, x, y));
+            }
+            Action::InspectTrack(row) => {
+                let (x, y) = self.mouse;
+                s.playlist.popup = Some(crate::playlist::track_menu(s, row, x, y));
+            }
+            Action::ToStart => return self.set_song_pos(0, true),
+            Action::Cycle => crate::dock::toggle_cycle(s),
+            Action::TimeSignature => return self.ask_time_signature(),
+            Action::Guide => {
+                if crate::help::detached_open(s) { return crate::help::close_detached(self); }
+                if crate::help::is_open(s) { s.settings.open = false; } else { return crate::help::open(self); }
+            }
+            Action::MinWin(w) | Action::MaxWin(w) if crate::dock::holds(s, w) => {
+                if w != Win::Playlist { s.dock.wide = !s.dock.wide; }
             }
             Action::MinWin(w) => {
                 if let Some(i) = w.slot() {

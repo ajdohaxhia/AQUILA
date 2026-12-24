@@ -1,0 +1,251 @@
+// Copyright (C) 2026 AQUILA contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
+//! What a new track is. A song without tracks offers the kinds in the middle of the arrangement, and the + over the
+//! tracks' heads offers them on a sheet. Each kind leaves the track ready: an instrument with a pattern that already
+//! stands in the song and is open in the piano roll, drums the same in the step sequencer, a voice or an instrument to
+//! record with its channel and input, a file as a clip.
+
+use os_model::{Clip, ClipSource, PlaylistTrackMode};
+use os_ui::{Color, Font, Rect};
+
+use crate::app::{Action, App, State, Ui, Win};
+use crate::playlist as pl;
+use crate::plugin_menu::{PlugCmd, Target};
+use crate::prefs::language::Language;
+use crate::views::glyphs;
+use crate::views::track::{self, Picture};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind { Instrument, Record, Drums, File }
+
+const KINDS: [(Kind, &str, Picture, Color); 4] = [
+    (Kind::Instrument, "Instrument", Picture::Keys, Color::rgb(0x4fae6a)),
+    (Kind::Record, "Record", Picture::Voice, Color::rgb(0x4a86e0)),
+    (Kind::Drums, "Drums", Picture::Drum, Color::rgb(0xe0a63a)),
+    (Kind::File, "Audio file", Picture::Audio, Color::rgb(0x9a6ce0)),
+];
+
+/// Whether the arrangement holds nothing yet.
+pub(crate) fn empty(s: &State) -> bool {
+    pl::track_count(s) == 0 && pl::clips(s).is_empty()
+}
+
+pub(crate) fn open(app: &mut App) {
+    app.state.new_tracks = !app.state.new_tracks;
+    app.invalidate();
+}
+
+/// The row the next track takes.
+fn next_row(app: &mut App) -> Option<u16> {
+    let count = pl::track_count(&app.state);
+    if count >= pl::TRACKS {
+        app.state.message = Some("The arrangement has no room for another track".into());
+        return None;
+    }
+    // From here on the project counts its tracks.
+    let arr = pl::arr_mut(&mut app.state);
+    arr.visible_tracks.get_or_insert(count);
+    Some(count)
+}
+
+pub(crate) fn choose(app: &mut App, kind: Kind) {
+    app.state.new_tracks = false;
+    let Some(row) = next_row(app) else { return };
+    match kind {
+        Kind::Instrument => { crate::plugin_menu::run(app, PlugCmd::Picker(Target::PlaylistInstrument(row))); }
+        Kind::Drums => {
+            let find = |name: &str| app.plugins.available.iter().position(|p| p.desc.name == name);
+            let Some(index) = find("ML Drums").or_else(|| find(crate::plugins::LEMON_SAMPLER)) else { return };
+            app.state.message = crate::playlist_tracks::insert_with_pattern(app, index, row);
+            app.state.pending_open = None;
+            app.state.raise(Win::ChannelRack);
+        }
+        Kind::Record => {
+            let s = &mut app.state;
+            pl::snapshot_as(s, "New audio track");
+            let before = s.history.begin_sequence();
+            let n = crate::mixer::add_track(s, None);
+            let name = format!("Audio {}", row + 1);
+            if let Some(m) = crate::mixer::track_mut(s, n) { m.name = Some(name.clone()); }
+            crate::attached_mixer::bind(s, row, n);
+            let track = &mut pl::arr_mut(s).tracks[usize::from(row)];
+            track.name = Some(name);
+            track.mode = PlaylistTrackMode::Audio;
+            s.playlist.track = row;
+            s.selected_mixer = n;
+            s.song_mode = true;
+            crate::history::end_sequence(s, before, "New audio track");
+            app.state.message = crate::playlist_tracks::input_menu(app, row);
+        }
+        Kind::File => {
+            use crate::filedlg::{FileDlg, Mode};
+            let dialog = FileDlg::new(Mode::Open, "Add an audio or MIDI file", "track file", crate::dialog::Then::TrackFile)
+                .filter("Audio and MIDI", &["wav", "aif", "aiff", "flac", "mp3", "ogg", "m4a", "mid", "midi"]);
+            app.file_dialog(dialog);
+        }
+    }
+    app.invalidate();
+}
+
+/// The file chosen for a new track: audio at the song position, a MIDI file through its own import.
+pub(crate) fn file(app: &mut App, path: std::path::PathBuf) {
+    let midi = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("mid") || e.eq_ignore_ascii_case("midi"));
+    if midi { return app.drop_file(path); }
+    let Some(row) = next_row(app) else { return };
+    let at = app.state.playlist.pos;
+    app.state.song_mode = true;
+    if let Err(reason) = pl::drop_audio_clip(&mut app.state, &path.to_string_lossy(), row, at) {
+        app.state.message = Some(format!("{}: {reason}", path.display()));
+    }
+    app.invalidate();
+}
+
+/// In the Studio skin the pattern a new instrument starts with stands in the song at once, at the song position, and
+/// opens in the piano roll.
+pub(crate) fn instrument_added(app: &mut App, row: u16, pattern: u16) {
+    if !app.state.studio { return; }
+    let s = &mut app.state;
+    let bar = s.project.bar_ticks();
+    let at = s.playlist.pos / bar.max(1) * bar;
+    pl::arr_mut(s).clips.push(Clip::new(at, 4 * bar, row, ClipSource::Pattern(pattern)));
+    s.song_mode = true;
+    s.raise(Win::PianoRoll);
+    let height = app.piano_height();
+    crate::piano::center_keys(&mut app.state, height);
+}
+
+/// Another track with the selected one's instrument, or an empty one like it.
+pub(crate) fn duplicate(app: &mut App) {
+    let row = app.state.playlist.track;
+    let instrument = crate::playlist_tracks::header_instrument(&app.state, row).map(|ch| app.state.project.channels[ch].index);
+    if let Some(id) = instrument {
+        let action = crate::playlist_tracks::InstrumentAction::Clone;
+        app.state.message = crate::playlist_tracks::edit_instrument(app, row, id, action);
+        return;
+    }
+    let Some(new) = next_row(app) else { return };
+    let info = pl::track_info(&app.state, row).cloned();
+    app.state.message = pl::run(app, pl::Cmd::TrackInsert(new));
+    let s = &mut app.state;
+    pl::reveal_track(s, new);
+    if let (Some(info), Some(track)) = (info, pl::arr_mut(s).tracks.get_mut(usize::from(new))) {
+        (track.name, track.color, track.height) = (info.name, info.color, info.height);
+    }
+    s.playlist.track = new;
+    app.invalidate();
+}
+
+// ---- What it shows ------------------------------------------------------------------------------------------------
+
+const CARD: (f32, f32) = (132.0, 116.0);
+const GAP: f32 = 12.0;
+
+fn width() -> f32 {
+    KINDS.len() as f32 * CARD.0 + (KINDS.len() - 1) as f32 * GAP
+}
+
+fn cards(ui: &mut Ui, x: f32, y: f32) {
+    let t = ui.t;
+    let language = Language::current();
+    for (i, (kind, name, picture, color)) in KINDS.into_iter().enumerate() {
+        let r = Rect::new(x + i as f32 * (CARD.0 + GAP), y, CARD.0, CARD.1);
+        let hot = ui.hit(r, Action::NewTrack(kind), language.text(name));
+        let face = if hot { t.button_hi } else { t.button };
+        ui.c.fill_rrect(Rect::new(r.x, r.y + 1.5, r.w, r.h), 10.0, Color::rgb(0).with_alpha(80));
+        ui.c.fill_rect_gradient(r, face.shade(0.03), face.shade(-0.04), 10.0);
+        ui.c.fill_rect(Rect::new(r.x + 10.0, r.y, r.w - 20.0, 1.0 / ui.c.scale), Color::rgb(0xffffff).with_alpha(50));
+        let side = 50.0;
+        let tile = Rect::new(r.cx() - side / 2.0, r.y + 19.0, side, side);
+        track::picture(ui, tile, picture, Some(color), true, hot);
+        let label = Rect::new(r.x + 6.0, tile.bottom() + 11.0, r.w - 12.0, 22.0);
+        ui.c.text_center(Font::new(15).bold(), label, if hot { t.glyph } else { t.text }, language.text(name));
+    }
+}
+
+/// In the middle of an arrangement without tracks.
+pub(crate) fn welcome(ui: &mut Ui, s: &State, area: Rect) {
+    if s.new_tracks || area.w < width() + 24.0 || area.h < CARD.1 + 24.0 { return; }
+    let (x, y) = ((area.cx() - width() / 2.0).round(), (area.cy() - CARD.1 / 2.0).round());
+    if area.h > CARD.1 + 110.0 {
+        let title = Language::current().text("How do you want to start?");
+        ui.c.text_center(Font::new(22).bold(), Rect::new(area.x, y - 56.0, area.w, 30.0), ui.t.text, title);
+    }
+    cards(ui, x, y);
+}
+
+/// The sheet under the + of the tracks' heads.
+pub(crate) fn paint(ui: &mut Ui, s: &State) {
+    if !s.new_tracks { return; }
+    let t = ui.t;
+    let (w, h) = ui.c.size();
+    let shade = Rect::new(0.0, 0.0, w, h);
+    ui.hit(shade, Action::NewTracks, "");
+    ui.c.fill_rect(shade, Color::rgb(0).with_alpha(90));
+    let work = s.work_rect();
+    let r = Rect::new((work.cx() - width() / 2.0 - 22.0).round(), (work.y + work.h * 0.22).round(), width() + 44.0, CARD.1 + 86.0);
+    crate::views::sheet(ui, r);
+    ui.hit(r, Action::Swallow, "");
+    ui.c.text_center(Font::new(17).bold(), Rect::new(r.x, r.y + 14.0, r.w, 24.0), t.text, Language::current().text("New track"));
+    let close = Rect::new(r.right() - 36.0, r.y + 14.0, 22.0, 22.0);
+    let hot = ui.hit(close, Action::NewTracks, "Close");
+    ui.c.fill_circle(close.cx(), close.cy(), 10.0, if hot { t.button_hi } else { t.button });
+    glyphs::draw(ui, &glyphs::CLOSE, close, 10.0, t.glyph);
+    cards(ui, r.x + 22.0, r.y + 54.0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use os_ui::Canvas;
+
+    fn studio() -> (App, Canvas) {
+        let mut app = App::new(None);
+        app.set_design(os_theme::design::Design::Lemon, false);
+        app.start_no_tracks();
+        let mut c = Canvas::new(1600, 1000, 1.0).unwrap();
+        app.paint(&mut c, None);
+        (app, c)
+    }
+
+    fn place(app: &App, kind: Kind) -> Rect {
+        app.hits.iter().rev().find(|h| h.action == Action::NewTrack(kind)).expect("a card").rect
+    }
+
+    #[test]
+    fn an_empty_song_offers_the_kinds_and_the_plus_offers_them_again() {
+        let (mut app, mut c) = studio();
+        assert!(empty(&app.state));
+        for (kind, ..) in KINDS { place(&app, kind); }
+        app.act(Action::NewTracks);
+        app.paint(&mut c, None);
+        assert!(app.state.new_tracks);
+        for (kind, ..) in KINDS { place(&app, kind); }
+    }
+
+    #[test]
+    fn drums_begin_with_a_pattern_in_the_song_and_the_step_sequencer() {
+        let (mut app, mut c) = studio();
+        app.act(Action::NewTrack(Kind::Drums));
+        app.paint(&mut c, None);
+        assert_eq!(pl::track_count(&app.state), 1);
+        let clip = &pl::clips(&app.state)[0];
+        assert!(matches!(clip.source, ClipSource::Pattern(n) if n == app.state.pattern));
+        assert_eq!((clip.track, clip.length), (0, 4 * app.state.project.bar_ticks()));
+        assert_eq!(crate::dock::editor(&app.state), Some(Win::ChannelRack));
+        assert!(app.state.song_mode);
+        assert!(!empty(&app.state));
+    }
+
+    #[test]
+    fn a_track_to_record_has_its_own_channel() {
+        let (mut app, _) = studio();
+        let before = crate::mixer::inserts(&app.state);
+        app.act(Action::NewTrack(Kind::Record));
+        assert_eq!(crate::mixer::inserts(&app.state), before + 1);
+        let n = crate::playlist_tracks::owner(&app.state, 0).expect("a channel");
+        assert_eq!(crate::mixer::name(&app.state, n), "Audio 1");
+        assert!(app.state.playlist.popup.is_some(), "its input is asked for");
+    }
+}
