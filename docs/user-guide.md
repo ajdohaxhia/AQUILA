@@ -1331,9 +1331,10 @@ Choose the current fader levels or unity (0 dB). A whole-Mixer preset can also s
 The Save and Load dialogs start in **Mixer Presets > Mixer States** or **Mixer Presets > Track States** in your AQUILA profile. Use **Saved mixer states** or **Saved mixer track states** to load straight from those folders. A whole-Mixer preset recalls the saved track numbers, layout and routing, and adds any inserts it needs. Extra destination inserts stay in place. Plugins recall their settings when the matching plugins are installed. Undo reverses a preset load in one step.
 
 ### Save and reuse effect chains
-Keywords: effect chains plugin picker save load favorites import export
+Keywords: effect chains plugin picker save load favorites import export vocal chain presets autotune singer style
 Guide: effect-chain
 Open the effect picker and choose Effect Chains. Right-click a Mixer insert and choose **Effects > Save effect chain** to capture its ordered effects and settings. To build one in the picker, Ctrl-click the effects you want and choose Save as chain.
+The **Vocals** group holds ready-made chains for 29 kinds of song, from Trap and R&B to Soul and Electronic. They use only effects that come with AQUILA. Search for a style, or for a singer whose sound you have in mind. The chain's tuner takes the song's key when you have set one, and corrects to the nearest note otherwise. The compressors expect a voice that peaks around −6 dB. Treat the settings as a starting point: every voice needs its own compression and de-essing.
 Click a chain to select it, Ctrl/Cmd-click to toggle individual chains, or Shift-click to select a range. Click Choose to load them onto the selected Mixer insert, or drag a selected chain to the Mixer insert you want. Dragging a selected card carries the whole selection. Chains load in the order shown, with their effects in order, into consecutive free slots. One Undo removes the whole insertion.
 Use the available rename, duplicate, favorite, import and export controls to organize and share chains. Recipients need the plugins used by the chain.
 

@@ -9,6 +9,8 @@ use os_ui::{Color, Font, Rect};
 use serde::{Deserialize, Serialize};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use std::path::Path;
+#[path = "plugin_picker_vocals.rs"]
+pub(crate) mod vocals;
 
 pub const FILTER: u8 = 6;
 pub const BATCH_VISIBILITY: &str = "visible_effect-chain-batch";
@@ -27,6 +29,9 @@ pub struct Stage {
     preset: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     state: Option<String>,
+    /// Knobs by name, in the plugin's own values, as a parameter-list preset holds them; the others keep their defaults.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    knobs: Vec<(String, f64)>,
     #[serde(flatten)]
     appearance: mixer::SlotAppearance,
     #[serde(default = "enabled")]
@@ -42,6 +47,9 @@ pub struct Chain {
     stages: Vec<Stage>,
     #[serde(default)]
     favorite: bool,
+    /// More words the search finds it by.
+    #[serde(skip)]
+    words: &'static str,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -79,10 +87,22 @@ impl View {
             group: *group,
             stages: stages.iter().map(|&(name, preset)| Stage {
                 name: name.into(), uid: None, preset: (!preset.is_empty()).then(|| preset.into()),
-                state: None,modulation:None, appearance: Default::default(), on: true, mix: 1.,
+                state: None, knobs: Vec::new(), modulation:None, appearance: Default::default(), on: true, mix: 1.,
             }).collect(),
             favorite: favorites.contains(&i),
+            words: "",
         }).collect();
+        // After the others: a favorite is remembered by its place in the list.
+        for recipe in &vocals::RECIPES {
+            chains.push(Chain {
+                name: recipe.name.into(), group: 1, favorite: favorites.contains(&chains.len()), words: recipe.words,
+                stages: recipe.sets().into_iter().map(|set| Stage {
+                    name: set.effect.into(), uid: None, preset: None, state: None,
+                    knobs: set.knobs.into_iter().map(|(name, value)| (name.into(), value)).collect(),
+                    modulation: None, appearance: Default::default(), on: true, mix: set.mix,
+                }).collect(),
+            });
+        }
         let factory_count = chains.len();
         let personal: Vec<Chain> = crate::plugin_db::read_json("effect_chains.json").unwrap_or_default();
         chains.extend(personal.into_iter().filter(valid));
@@ -102,7 +122,7 @@ impl View {
     pub fn matches(&self, query: &str, sort: u8) -> Vec<usize> {
         let query = query.to_lowercase();
         let mut rows: Vec<_> = self.chains.iter().enumerate().filter_map(|(i, c)| {
-            let text = format!("{} {} {}", c.name, GROUPS[c.group],
+            let text = format!("{} {} {} {}", c.name, GROUPS[c.group], c.words,
                 c.stages.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join(" ")).to_lowercase();
             (self.in_group(i, self.group) && query.split_whitespace().all(|q| text.contains(q))).then_some(i)
         }).collect();
@@ -165,6 +185,7 @@ fn valid(chain: &Chain) -> bool {
         && chain.stages.iter().all(|s| !s.name.trim().is_empty() && s.name.len() <= 512
             && s.uid.as_ref().is_none_or(|id| !id.is_empty() && id.len() <= 1024)
             && s.preset.as_ref().is_none_or(|name| name.len() <= 256)
+            && s.knobs.len() <= 4096 && s.knobs.iter().all(|(name, value)| name.len() <= 256 && value.is_finite())
             && s.mix.is_finite() && (0. ..=1.).contains(&s.mix)
             && s.appearance.label.as_ref().is_none_or(|name| name.len() <= 512))
         && chain.stages.iter().filter_map(|s| s.state.as_ref()).map(String::len).sum::<usize>() <= MAX_CHAIN_BYTES - 128 * 1024
@@ -285,6 +306,15 @@ fn insert_many(app: &mut App, chains: &[Chain], destinations: &[(u16, Option<u8>
                 return Err(format!("{} is missing preset parameters: {}", stage.name, missing.join(", ")));
             }
         }
+        if !stage.knobs.is_empty() {
+            let mut knobs = stage.knobs.clone();
+            if desc.id == TUNER && !knobs.iter().any(|(name, _)| name == "Key" || name == "Scale") {
+                let (key, scale) = song_key(&app.state);
+                knobs.extend([("Key".to_owned(), f64::from(key)), ("Scale".to_owned(), scale as f64)]);
+            }
+            let missing = Plugins::apply_plugin_params(&mut *plugin, &knobs);
+            if !missing.is_empty() { return Err(format!("{} is missing these knobs: {}", stage.name, missing.join(", "))); }
+        }
         let state = plugin.save_state().ok_or_else(|| format!("{} could not save its state", stage.name))?;
         drop(plugin);
         let effect = if desc.format == os_host::Format::Native {
@@ -332,6 +362,21 @@ fn insert_many(app: &mut App, chains: &[Chain], destinations: &[(u16, Option<u8>
     Ok(())
 }
 
+/// ML Vocal Tune.
+const TUNER: &str = "com.mlstudio.vocaltune";
+/// The steps of its scales, in the order it lists them (`os_dsp::snaptune::SCALES`), as bits over the key.
+const TUNER_SCALES: [u16; 13] = [
+    0b1111_1111_1111, 0b1010_1011_0101, 0b0101_1010_1101, 0b1001_1010_1101, 0b1010_1010_1101, 0b0010_1001_0101, 0b0100_1010_1001,
+    0b0100_1110_1001, 0b0110_1010_1101, 0b0101_1010_1011, 0b1010_1101_0101, 0b0110_1011_0101, 0b0101_0110_1011,
+];
+
+/// The song's key and scale as the tuner numbers them: every note when the song has none, or a scale the tuner lacks.
+fn song_key(s: &State) -> (u8, usize) {
+    let harmony = &s.piano.harmony;
+    let scale = s.project.harmony.and_then(|_| TUNER_SCALES.iter().position(|&steps| steps == harmony.interval_mask()));
+    scale.map_or((0, 0), |scale| (harmony.root, scale))
+}
+
 pub fn load_into(app: &mut App, chains: &[Chain], track: u16, slot: Option<u8>) {
     app.state.message = Some(match insert(app, chains, track, slot) {
         Ok(()) if chains.len() == 1 => format!("Added {}", chains[0].name),
@@ -356,7 +401,8 @@ pub(crate) fn insert_effect(app: &mut App, uid: &str, track: u16) -> Result<u8, 
         name: name.clone(),
         group: 7,
         favorite: false,
-        stages: vec![Stage { name, uid: Some(uid.into()), preset: None, state: None,modulation:None, appearance: Default::default(), on: true, mix: 1. }],
+        words: "",
+        stages: vec![Stage { name, uid: Some(uid.into()), preset: None, state: None, knobs: Vec::new(), modulation:None, appearance: Default::default(), on: true, mix: 1. }],
     };
     insert(app, &[recipe], track, Some(slot))?;
     Ok(slot)
@@ -393,7 +439,7 @@ pub fn select_all(v: &mut super::View) {
 pub fn create(app: &mut App, indices: Vec<usize>) {
     let stages: Vec<_> = indices.into_iter().filter_map(|i| app.plugins.effects.get(i)).map(|a| Stage {
         name: a.desc.name.clone(), uid: Some(a.desc.uid()), preset: None,
-        state: None,modulation:None, appearance: Default::default(), on: true, mix: 1.,
+        state: None, knobs: Vec::new(), modulation:None, appearance: Default::default(), on: true, mix: 1.,
     }).collect();
     if stages.is_empty() {
         app.state.message = Some("Select one or more effects in the plugin list, then choose Save as chain".into());
@@ -404,7 +450,7 @@ pub fn create(app: &mut App, indices: Vec<usize>) {
     v.query.clear();
     v.chains.first = 0;
     v.chains.focused = true;
-    v.chains.begin_edit(None, Chain { name: "New Chain".into(), group: 7, stages, favorite: false });
+    v.chains.begin_edit(None, Chain { name: "New Chain".into(), group: 7, stages, favorite: false, words: "" });
 }
 
 impl View {
@@ -427,7 +473,7 @@ pub fn capture(app: &mut App, track: u16) -> Option<String> {
         }
         if stages.is_empty() { return Err("This channel has no effects in its plugin slots".into()); }
         let name = mixer::name(&app.state, track).chars().take(80).collect();
-        let chain = Chain { name, group: 7, stages, favorite: false };
+        let chain = Chain { name, group: 7, stages, favorite: false, words: "" };
         if !valid(&chain) { return Err("The effect chain is too large or contains invalid settings".into()); }
         Ok(chain)
     })();
@@ -470,7 +516,7 @@ fn capture_stage(app: &App, track: u16, slot: u8) -> Result<Stage, String> {
     } else {
         return Err(format!("{} must finish loading before its settings can be saved", effect.name));
     };
-    Ok(Stage { modulation:app.state.project.plugin_modulation.iter().find(|p|p.owner==os_model::modulation::Owner::Effect(track,slot)).cloned(),uid: Some(desc.uid()), name: desc.name, preset: None, state: Some(STANDARD.encode(bytes)),
+    Ok(Stage { modulation:app.state.project.plugin_modulation.iter().find(|p|p.owner==os_model::modulation::Owner::Effect(track,slot)).cloned(),uid: Some(desc.uid()), name: desc.name, preset: None, state: Some(STANDARD.encode(bytes)), knobs: Vec::new(),
         appearance: mixer::slot_appearance(&app.state, track, slot), on: channel.slot_on[k], mix: channel.slot_mix[k] })
 }
 
@@ -478,7 +524,7 @@ pub(crate) fn capture_slot(app: &mut App, track: u16, slot: u8) -> Result<Chain,
     app.mixer_tick();
     app.sync_effects();
     let stage = capture_stage(app, track, slot)?;
-    let chain = Chain { name: stage.name.chars().take(80).collect(), group: 7, stages: vec![stage], favorite: false };
+    let chain = Chain { name: stage.name.chars().take(80).collect(), group: 7, stages: vec![stage], favorite: false, words: "" };
     if !valid(&chain) { return Err("The effect settings are too large to copy".into()); }
     Ok(chain)
 }
@@ -512,6 +558,7 @@ pub fn act(app: &mut App, hit: Hit) {
             if original.is_none() {
                 draft.name = format!("{} Copy", draft.name).chars().take(80).collect();
                 draft.favorite = false;
+                draft.words = "";
             }
             c.begin_edit(original, draft);
             c.first = 0;
@@ -928,5 +975,154 @@ mod tests {
         assert!(!picker::mouse_down(&mut app));
         assert!(!picker::mouse_up(&mut app));
         assert!(!app.state.plugin_picker.chains.focused);
+    }
+
+    fn vocal_app() -> App {
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(crate::app::test_project());
+        app.plugins = Plugins::builtins();
+        app.state.plugdb.rebuild(&app.state.session.plugins);
+        app.state.selected_mixer = 2;
+        app
+    }
+
+    /// The text of knob `name` of the effect in `slot` of insert 2.
+    fn shown(app: &App, slot: u8, name: &str) -> String {
+        let plugin = app.plugins.hosted[&plugins::fx_key(2, slot)].plugin.lock().unwrap();
+        let knob = (0..plugin.param_count()).filter_map(|i| plugin.param_info(i)).find(|i| i.name == name).unwrap_or_else(|| panic!("no knob {name}"));
+        plugin.param_text(knob.id, plugin.param_value(knob.id).unwrap()).unwrap()
+    }
+
+    /// Three sung notes, loud, quiet and loud, each after an "s" (48 kHz, peak at -6 dB).
+    fn voice() -> Vec<f32> {
+        let (rate, each) = (48000f64, 0.6);
+        let (mut phase, mut seed, mut low) = (0f64, 0x1234_5678u32, 0f64);
+        let out: Vec<f64> = (0..(3. * each * rate) as usize).map(|i| {
+            let t = i as f64 / rate;
+            let note = (t / each) as usize;
+            let (u, hz, loud) = (t - note as f64 * each, [220., 261.63, 329.63][note], [0.8, 0.4, 1.][note]);
+            phase += hz / rate;
+            let body = ((u - 0.1) / 0.03).clamp(0., 1.) * ((0.52 - u) / 0.06).clamp(0., 1.);
+            let sung = (1..=30).map(f64::from).map(|h| {
+                let near = |formant: f64, gain: f64| gain / (1. + ((h * hz - formant) / 110.).powi(2));
+                (near(700., 1.) + near(1200., 0.5) + near(2600., 0.25) + 0.02) * (std::f64::consts::TAU * phase * h).sin()
+            }).sum::<f64>();
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            let noise = f64::from(seed) / f64::from(u32::MAX) * 2. - 1.;
+            low += 0.5 * (noise - low);
+            let hiss = ((u - 0.01) / 0.02).clamp(0., 1.) * ((0.11 - u) / 0.03).clamp(0., 1.);
+            (sung * body + (noise - low) * hiss * 0.3) * loud
+        }).collect();
+        let peak = out.iter().fold(0f64, |a, x| a.max(x.abs()));
+        out.iter().map(|x| (x / peak * 0.5) as f32).collect()
+    }
+
+    #[test]
+    fn vocal_chains_answer_to_a_style_or_a_singer() {
+        let chains = View::load();
+        let factory = &chains.chains[..chains.factory_count];
+        assert_eq!(factory.len(), 7 + vocals::RECIPES.len());
+        assert_eq!(factory[6].name, "Mastering Chain – Balanced", "the chains that were there keep their places: favorites are saved by place");
+        for recipe in &vocals::RECIPES {
+            let found = chains.matches(recipe.words, 0);
+            assert_eq!(found.iter().map(|&i| chains.chains[i].name.as_str()).collect::<Vec<_>>(), [recipe.name], "{}", recipe.words);
+            assert_eq!(chains.matches(recipe.name, 0), found);
+            assert!(recipe.words.split(' ').all(|word| !recipe.name.to_lowercase().contains(word)), "a name says how it sounds: {}", recipe.name);
+            let chain = &chains.chains[found[0]];
+            assert!(valid(chain) && chain.group == 1, "{}", recipe.name);
+        }
+        assert!(chains.matches("trap", 0).len() >= 2 && chains.matches("r&b plate", 0).len() >= 2);
+    }
+
+    #[test]
+    fn a_voice_comes_out_of_every_vocal_chain() {
+        let mut app = vocal_app();
+        let dry = voice();
+        let loudness = |x: &[f32]| 10. * (x.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / x.len() as f64).log10();
+        for chain in View::load().chains.iter().filter(|c| !c.words.is_empty()) {
+            insert(&mut app, std::slice::from_ref(chain), 2, Some(0)).unwrap_or_else(|e| panic!("{}: {e}", chain.name));
+            let mut sound = [dry.clone(), dry.clone()];
+            for (slot, stage) in (0..).zip(&chain.stages) {
+                let mut plugin = app.plugins.hosted[&plugins::fx_key(2, slot)].plugin.lock().unwrap();
+                assert!(plugin.activate(48000));
+                let before = sound.clone();
+                let [left, right] = &mut sound;
+                for (left, right) in left.chunks_mut(512).zip(right.chunks_mut(512)) { plugin.process_fx(48000, left, right); }
+                let late = plugin.latency() as usize;
+                for (wet, dry) in sound.iter_mut().zip(&before) {
+                    for (i, wet) in wet.iter_mut().enumerate() {
+                        assert!(wet.is_finite(), "{}: {}", chain.name, stage.name);
+                        let dry = i.checked_sub(late).map_or(0., |i| dry[i]);
+                        *wet = dry + (*wet - dry) * stage.mix as f32;
+                    }
+                }
+            }
+            let peak = sound.iter().flatten().fold(0f32, |a, x| a.max(x.abs()));
+            assert!(peak < 1., "{} clips: {peak}", chain.name);
+            let change = loudness(&sound.concat()) - loudness(&dry);
+            assert!(change.abs() < 5., "{}: {change:+.1} dB", chain.name);
+            assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Insert effect chain"));
+            app.mixer_tick();
+        }
+    }
+
+    #[test]
+    fn a_vocal_chain_takes_the_song_s_key() {
+        let chains = View::load();
+        let chain = chains.chains.iter().find(|c| c.words == "travis scott").unwrap();
+        let mut app = vocal_app();
+        insert(&mut app, std::slice::from_ref(chain), 2, Some(0)).unwrap();
+        assert_eq!([shown(&app, 0, "Amount"), shown(&app, 0, "Scale")], ["100.0%", "Chromatic"], "a song without a key");
+        crate::history::undo(&mut app.state);
+        app.mixer_tick();
+        let named = |name: &str| (os_model::chords::FIRST_SCALE..=88).find(|&k| os_model::chords::label(k) == name).unwrap();
+        for (scale, name) in [("Major", "Major"), ("Dorian", "Dorian"), ("Blues", "Blues"), ("Whole tone", "Chromatic")] {
+            app.state.project.harmony = Some((9, named(scale) as u8, 0));
+            crate::harmony::restore(&mut app.state);
+            insert(&mut app, std::slice::from_ref(chain), 2, Some(0)).unwrap();
+            assert_eq!([shown(&app, 0, "Key"), shown(&app, 0, "Scale")], [if name == "Chromatic" { "C" } else { "A" }, name]);
+            crate::history::undo(&mut app.state);
+            app.mixer_tick();
+        }
+    }
+
+    /// A chain is written in decibels, hertz and beats: this is what the effects' own displays make of it.
+    #[test]
+    fn a_vocal_chain_sets_the_knobs_it_names() {
+        let mut app = vocal_app();
+        let chains = View::load();
+        insert(&mut app, std::slice::from_ref(chains.chains.iter().find(|c| c.words == "travis scott").unwrap()), 2, Some(0)).unwrap();
+        for (slot, name, text) in [
+            (1, "Band 1 type", "High pass"), (1, "Band 1 freq", "85Hz"), (1, "Band 7 type", "High shelf"), (1, "Band 7 freq", "6000Hz"), (1, "Band 7 level", "4.5dB"),
+            (2, "Ratio", "8:1"), (2, "Attack", "20 µs"), (2, "Release", "50 ms"),
+            (3, "Comp ratio", "4.0:1"), (3, "Comp threshold", "-19.0dB  0.11"), (3, "Comp attack time", "3.00ms"),
+            (4, "Amount", "75.0%"), (5, "Wet only", "On"),
+            (6, "Delay type", "Ping Pong"), (6, "Time", "1:16"), (6, "Feedback level", "30.0%"),
+            (7, "Decay", "3.20 s"), (7, "Pre-delay", "20.0 ms"), (7, "Low cut", "200 Hz"),
+        ] { assert_eq!(shown(&app, slot, name), text, "slot {slot}: {name}"); }
+        // Every slot plays whole but the doubled voices, which stand beside the voice.
+        let mix = &app.state.project.mixer[2].slot_mix;
+        assert!((mix[5] - 0.2424).abs() < 0.001 && [0, 1, 2, 3, 4, 6, 7].iter().all(|&slot| mix[slot] == 1.));
+    }
+
+    #[test]
+    fn a_copy_of_a_vocal_chain_keeps_its_knobs() {
+        let mut app = vocal_app();
+        super::super::open(&mut app, Target::Fx(None));
+        super::super::act(&mut app, Hit::Filter(FILTER));
+        app.state.plugin_picker.query.set("daft punk");
+        super::super::act(&mut app, Hit::ChainDuplicate);
+        super::super::act(&mut app, Hit::ChainSave);
+        let chains = &app.state.plugin_picker.chains.chains;
+        let (copy, original) = (chains.last().unwrap(), chains.iter().find(|c| c.words == "daft punk").unwrap());
+        assert_eq!((copy.name.as_str(), copy.group, copy.words), ("Electronic – Robot Copy", 1, ""));
+        assert_eq!(copy.stages, original.stages);
+        let saved: Chain = serde_json::from_str(&serde_json::to_string(copy).unwrap()).unwrap();
+        assert_eq!(&saved, copy);
+        let mut broken = saved;
+        broken.stages[0].knobs[0].1 = f64::NAN;
+        assert!(!valid(&broken));
     }
 }
