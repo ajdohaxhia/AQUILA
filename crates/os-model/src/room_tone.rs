@@ -30,7 +30,9 @@ pub enum FillError {
     NoGap,
 }
 
-/// Plan fresh playlist clips for a constant-tempo range, leaving ID assignment to the arrangement.
+/// Plan fresh playlist clips for the active arrangement, leaving ID assignment to the caller.
+/// Pass the live base tempo. Playlist refitting uses that clock even on a tempo track,
+/// so any differing speed inside the requested range needs rendered audio (InvalidTiming).
 /// Supply a normal-speed audio clip already trimmed to the recorded selection. The caller
 /// checks the decoded file and channel kind. Source windows and fades use milliseconds.
 pub fn fill_gaps(
@@ -39,17 +41,36 @@ pub fn fill_gaps(
     clips: &[Clip],
     track: u16,
     range: Range<u32>,
-    ms_per_tick: f64,
+    tempo: f64,
     options: FillOptions,
 ) -> Result<Vec<Clip>, FillError> {
     if range.is_empty() {
         return Err(FillError::InvalidRange);
     }
+    let ms_per_tick = 60_000. / (project.tick_tempo(tempo) * f64::from(project.ppq));
     if !ms_per_tick.is_finite()
         || ms_per_tick <= 0.
         || ![options.overlap_ms, options.edge_ms, options.min_gap_ms].iter().all(|v| v.is_finite() && *v >= 0.)
     {
         return Err(FillError::InvalidTiming);
+    }
+    if let Some(arrangement) = project.arrangement().filter(|a| !a.timeline.tempo.is_empty()) {
+        let map = project.tempo_map(tempo);
+        // BPM is linear on each segment. Check both ends, including the left
+        // limit before a possible discontinuity at the next point.
+        let mut start = range.start;
+        for stop in arrangement.timeline.tempo.iter().map(|p| p.tick)
+            .filter(|&tick| tick > range.start && tick < range.end)
+            .chain(std::iter::once(range.end))
+        {
+            if stop <= start {
+                continue;
+            }
+            if map.bpm(f64::from(start)) != tempo || map.bpm(f64::from(stop) - 0.5) != tempo {
+                return Err(FillError::InvalidTiming);
+            }
+            start = stop;
+        }
     }
     let duration = f64::from(tone.length) * ms_per_tick;
     let (offset, end) = tone.window.unwrap_or((0., duration));
@@ -157,7 +178,7 @@ mod tests {
     #[test]
     fn automation_leaves_the_gap_open_and_solid_audio_reports_no_gap() {
         let clip = |index| Clip::new(0, 100, 2, ClipSource::Channel(index));
-        let fill = |index| fill_gaps(&project(), &tone(), &[clip(index)], 2, 0..100, 1., Default::default());
+        let fill = |index| fill_gaps(&project(), &tone(), &[clip(index)], 2, 0..100, 120., Default::default());
         assert_eq!(fill(2).unwrap()[0].length, 100);
         assert_eq!(fill(1), Err(FillError::NoGap));
     }
@@ -171,7 +192,7 @@ mod tests {
 
     #[test]
     fn trims_last_tile_and_matches_overlap() {
-        let clips = fill_gaps(&project(), &tone(), &[], 2, 0..2000, 1., Default::default()).unwrap();
+        let clips = fill_gaps(&project(), &tone(), &[], 2, 0..2000, 120., Default::default()).unwrap();
         assert_eq!(
             clips.iter().map(|c| (c.position, c.length)).collect::<Vec<_>>(),
             [(0, 1000), (990, 1000), (1980, 20)]
@@ -191,22 +212,46 @@ mod tests {
         let occupied = |start, len| Clip::new(start, len, 2, ClipSource::Pattern(1));
         let input = [occupied(30, 10), occupied(0, 20), occupied(15, 10), tone(), occupied(43, 1), occupied(26, 0)];
         let options = FillOptions { min_gap_ms: 4., ..Default::default() };
-        let result = fill_gaps(&project(), &tone(), &input, 2, 5..50, 1., options).unwrap();
+        let result = fill_gaps(&project(), &tone(), &input, 2, 5..50, 120., options).unwrap();
         assert_eq!(result.iter().map(|c| (c.position, c.length)).collect::<Vec<_>>(), [(25, 5), (44, 6)]);
     }
 
     #[test]
+    fn only_the_live_base_tempo_survives_playlist_refitting() {
+        use crate::{Arrangement, timeline::TempoPoint};
+        let mut p = Project {
+            tempo: Some(130.),
+            ppq: 96,
+            arrangements: vec![Arrangement::default()],
+            ..project()
+        };
+        let fill = |p: &Project, range| fill_gaps(p, &tone(), &[], 2, range, 120., Default::default());
+        let points = vec![
+            TempoPoint { tick: 192, bpm: 150., ramp: false, ramp_end: None },
+            TempoPoint { tick: 384, bpm: 120., ramp: false, ramp_end: None },
+            TempoPoint { tick: 500, bpm: 120., ramp: true, ramp_end: Some(60.) },
+            TempoPoint { tick: 600, bpm: 120., ramp: false, ramp_end: None },
+        ];
+        p.arrangements[0].timeline.tempo = points;
+        assert_eq!(fill(&p, 0..192).unwrap()[0].window, Some((500., 1500.)));
+        assert_eq!(fill(&p, 192..384), Err(FillError::InvalidTiming));
+        assert_eq!(fill(&p, 0..480), Err(FillError::InvalidTiming));
+        assert_eq!(fill(&p, 490..610), Err(FillError::InvalidTiming));
+        assert!(fill(&p, 600..700).is_ok());
+    }
+
+    #[test]
     fn bounds_fades_and_rejects_excessive_or_invalid_fills() {
-        let fill = |clip: &Clip, end, ms| fill_gaps(&project(), clip, &[], 1, 0..end, ms, Default::default());
-        let tiny = fill(&tone(), 1, 0.5).unwrap();
+        let fill = |clip: &Clip, end, tempo| fill_gaps(&project(), clip, &[], 1, 0..end, tempo, Default::default());
+        let tiny = fill(&tone(), 1, 240.).unwrap();
         assert_eq!(tiny[0].fade_in().unwrap().0, 0.25);
         assert_eq!(tiny[0].fade_out().unwrap().0, 0.25);
-        assert!(fill(&tone(), u32::MAX, 1.).is_err());
+        assert!(fill(&tone(), u32::MAX, 120.).is_err());
         assert!(fill(&tone(), 10, f64::NAN).is_err());
-        assert!(fill(&tone(), 0, 1.).is_err());
+        assert!(fill(&tone(), 0, 120.).is_err());
         let mut short = tone();
         short.window = Some((0., 99.));
-        assert!(fill(&short, 100, 1.).is_err());
-        assert!(fill(&Clip::new(0, 1000, 1, ClipSource::Pattern(1)), 100, 1.).is_err());
+        assert!(fill(&short, 100, 120.).is_err());
+        assert!(fill(&Clip::new(0, 1000, 1, ClipSource::Pattern(1)), 100, 120.).is_err());
     }
 }
