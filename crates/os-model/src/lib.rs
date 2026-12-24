@@ -11,7 +11,6 @@
 
 pub mod room_tone;
 pub mod audio_health;
-pub mod aaf;
 pub mod clip_lfo;
 pub mod crossfade;
 pub mod channel_icons;

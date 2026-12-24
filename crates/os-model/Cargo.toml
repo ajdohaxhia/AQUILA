@@ -10,5 +10,3 @@ doctest = false
 
 [dependencies]
 serde = { version = "1", features = ["derive", "rc"] }
-cfb = "0.15"
-craft-aaf = { git = "https://github.com/storytold/craft-libs", rev = "abe14c9628064da59e386335f6ae2a4ecc97b016" }

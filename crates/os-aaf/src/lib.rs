@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // Source: SoundCraft 4d1055b5b12f2ccbf3a59d27b3394f2c2350ae79
 // Converted interchange edits to AQUILA clips using the destination tempo map.
+pub mod vendor;
 mod reader;
 pub use reader::*;
-use crate::{Clip, ClipSource, Project};
+use os_model::{Clip, ClipSource, Project};
 
 #[derive(Debug)]
 pub struct ImportError(pub String);

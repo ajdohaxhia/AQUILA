@@ -3,7 +3,7 @@
 // Source: SoundCraft 4d1055b5b12f2ccbf3a59d27b3394f2c2350ae79
 // Adapted both AAF readers to AQUILA's local media and import types.
 
-//! Strict, read-only AAF reader that emits an interchange [`Plan`]. Pure Rust over `cfb`.
+//! Strict, read-only AAF reader that emits an interchange [`Plan`]. Pure Rust over `craft-cfb`.
 //!
 //! Reads the AAF structured-storage object model directly (properties streams, strong
 //! reference vectors/sets and dictionary weak references) for a deliberately small subset:
@@ -30,8 +30,8 @@
 //! # Untrusted input
 //! The AAF is hostile input. Every walk is bounded:
 //! - structured storage (FAT, mini FAT, DIFAT and directory chains, directory tree) is parsed by
-//!   `cfb`, which rejects a sector pointed to twice, a chain that returns to its start and a
-//!   loop in the directory tree; we additionally cap the directory at [`MAX_DIRECTORY_ENTRIES`];
+//!   `craft-cfb`, which rejects duplicate FAT sectors and caps the directory before traversal
+//!   at [`MAX_DIRECTORY_ENTRIES`];
 //! - each stream we read is capped at 32 MiB, so no property or index can exceed it; the object
 //!   cache retains at most 128 MiB of property streams and shares payloads when objects are cloned;
 //! - collections (mobs, slots, components, set/vector entries) are capped at [`MAX_ITEMS`], reject
@@ -48,9 +48,9 @@
 //! directory cap. The locator rules above apply to both readers, as both resolve through
 //! `locator_path` and the caller's [`MediaResolver`].
 use super::{ImportClip, ImportError, ImportTrack, Media, Plan, Rational, TimecodeRate};
-use craft_aaf::aaf::linked_audio::{AudioFileDescriptor, DescriptorFieldError, DescriptorKind, DescriptorProperty};
-use craft_aaf::aaf::properties::{Properties, Property, PropertyError};
-use craft_aaf::aaf::turnover;
+use crate::vendor::aaf::linked_audio::{AudioFileDescriptor, DescriptorFieldError, DescriptorKind, DescriptorProperty};
+use crate::vendor::aaf::properties::{Properties, Property, PropertyError};
+use crate::vendor::aaf::turnover;
 use std::{
     collections::{HashMap, HashSet},
     io::{Read, Seek, SeekFrom},
@@ -400,21 +400,26 @@ fn mob_urn(b: &[u8; 32]) -> String {
     }
 }
 
-struct Store<F> {
-    cfb: cfb::CompoundFile<F>,
+// CFB stores the first three UUID fields little-endian; AAF class names use display order.
+fn class_name(id: [u8; 16]) -> String {
+    let [a,b,c,d,e,f,g,h,i,j,k,l,m,n,o,p] = id;
+    format!("{d:02x}{c:02x}{b:02x}{a:02x}-{f:02x}{e:02x}-{h:02x}{g:02x}-{i:02x}{j:02x}-{k:02x}{l:02x}{m:02x}{n:02x}{o:02x}{p:02x}")
+}
+
+struct Store {
+    cfb: crate::vendor::cfb::CompoundFile<'static>,
     objects: HashMap<String, Obj>,
     property_bytes: usize,
     weakrefs: Vec<Vec<u16>>,
     datadefs: HashMap<Vec<u8>, Option<String>>,
 }
 
-impl<F: Read + Seek> Store<F> {
-    fn open(file: F) -> Result<Self> {
-        let cfb =
-            cfb::CompoundFile::open(file).map_err(|e| fail(format!("not an AAF structured-storage file: {e}")))?;
-        if cfb.walk().take(MAX_DIRECTORY_ENTRIES + 1).count() > MAX_DIRECTORY_ENTRIES {
-            return Err(fail("AAF directory has too many entries"));
-        }
+impl Store {
+    fn open(file: impl Read + Seek + Send + 'static) -> Result<Self> {
+        use crate::vendor::cfb::{CompoundFile, Limits};
+        let limits = Limits { max_stream_size: MAX_STREAM_BYTES, max_dir_entries: MAX_DIRECTORY_ENTRIES };
+        let cfb = CompoundFile::open_reader(file, limits)
+            .map_err(|e| fail(format!("not an AAF structured-storage file: {e}")))?;
         let mut s =
             Store { cfb, objects: HashMap::new(), property_bytes: 0, weakrefs: Vec::new(), datadefs: HashMap::new() };
         s.weakrefs = s.read_weakref_table()?;
@@ -422,16 +427,10 @@ impl<F: Read + Seek> Store<F> {
     }
 
     fn stream(&mut self, path: &str) -> Result<Option<Vec<u8>>> {
-        if !self.cfb.is_stream(path) {
+        if !self.cfb.has_stream(path) {
             return Ok(None);
         }
-        let s = self.cfb.open_stream(path).map_err(|e| fail(format!("{path}: {e}")))?;
-        let mut out = Vec::new();
-        s.take(MAX_STREAM_BYTES + 1).read_to_end(&mut out).map_err(|e| fail(format!("{path}: {e}")))?;
-        if out.len() as u64 > MAX_STREAM_BYTES {
-            return Err(fail(format!("{path}: AAF stream exceeds 32 MiB")));
-        }
-        Ok(Some(out))
+        self.cfb.read_path(path).map(Some).map_err(|e| fail(format!("{path}: {e}")))
     }
 
     fn read_weakref_table(&mut self) -> Result<Vec<Vec<u16>>> {
@@ -471,12 +470,14 @@ impl<F: Read + Seek> Store<F> {
         if self.objects.len() >= 4 * MAX_ITEMS {
             return Err(fail("too many AAF objects"));
         }
-        let entry = self.cfb.entry(path).map_err(|e| fail(format!("{path}: {e}")))?;
-        if !entry.is_storage() {
+        let id = self.cfb.find(path).map_err(|e| fail(format!("{path}: {e}")))?;
+        let entry = self.cfb.entry(id).ok_or_else(|| fail(format!("{path}: missing directory entry")))?;
+        use crate::vendor::cfb::EntryKind;
+        if !matches!(entry.kind, EntryKind::Root | EntryKind::Storage) {
             return Err(fail(format!("{path}: not an AAF object")));
         }
-        let class = entry.clsid().to_string();
-        let auid = entry.clsid().to_bytes_le();
+        let auid = entry.clsid;
+        let class = class_name(auid);
         let props_path = if path == "/" { "/properties".to_string() } else { format!("{path}/properties") };
         let d = self.stream(&props_path)?.ok_or_else(|| fail(format!("{path}: missing properties")))?;
         if d.first() != Some(&0x4c) {
@@ -700,8 +701,8 @@ fn percent_decode(s: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-struct Builder<'a, F> {
-    store: Store<F>,
+struct Builder<'a> {
+    store: Store,
     root: Obj,
     mobs: HashMap<String, Obj>,
     embedded: Vec<String>,
@@ -720,7 +721,7 @@ struct MissingMedia {
     edits: usize,
 }
 
-impl<F: Read + Seek> Builder<'_, F> {
+impl Builder<'_> {
     fn slot_of(&mut self, mob: &Obj, slot_id: u32) -> Result<Option<Obj>> {
         for slot in self.store.vector(mob, PID_MOB_SLOTS, "mob slots", true)? {
             if slot.u32(PID_SLOT_ID, "SlotID")? == slot_id {
@@ -874,7 +875,7 @@ impl<F: Read + Seek> Builder<'_, F> {
 /// supported subset; no partial plan is returned. The one exception is media that cannot be
 /// found: each missing file is listed in the plan's warnings and its edits are left out (the
 /// timeline positions of the other edits are unchanged). It fails only if no file is found.
-pub fn read_aaf<F: Read + Seek>(file: F, options: &AafOptions, media: &mut dyn MediaResolver) -> Result<Plan> {
+pub fn read_aaf<F: Read + Seek + Send + 'static>(file: F, options: &AafOptions, media: &mut dyn MediaResolver) -> Result<Plan> {
     let mut store = Store::open(file)?;
     let root = store.object("/")?;
     let header = store.strong(&root, PID_HEADER, "Header")?;
@@ -1280,6 +1281,27 @@ pub fn wav_info<R: Read + Seek>(mut r: R) -> std::result::Result<WavInfo, String
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_duplicate_fat_sectors_before_loading_tables() {
+        let mut file = vec![0_u8; 1536];
+        file[..8].copy_from_slice(&[0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+        file[26..28].copy_from_slice(&3_u16.to_le_bytes());
+        file[28..30].copy_from_slice(&0xfffe_u16.to_le_bytes());
+        file[30..32].copy_from_slice(&9_u16.to_le_bytes());
+        file[32..34].copy_from_slice(&6_u16.to_le_bytes());
+        file[44..48].copy_from_slice(&2_u32.to_le_bytes());
+        file[56..60].copy_from_slice(&4096_u32.to_le_bytes());
+        // Both DIFAT entries at offsets 76 and 80 name sector zero.
+        let error = Store::open(std::io::Cursor::new(file)).err().unwrap();
+        assert!(error.0.contains("listed twice"), "{}", error.0);
+    }
+
+    #[test]
+    fn class_identifiers_use_mixed_endian_storage() {
+        let id = [1,1,1,13,1,1,0,53,6,14,43,52,2,6,1,1];
+        assert_eq!(class_name(id), CLASS_COMPOSITION_MOB);
+    }
 
     #[test]
     fn rationals_reduce_and_round_like_python() {
