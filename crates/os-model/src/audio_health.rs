@@ -84,7 +84,7 @@ fn check_clip(clip: &Clip, audio: Option<AudioInfo>, duration: f64, bpm: f64) ->
         // playlist::fit_clips rounds both ends independently. A trimmed end
         // can overshoot by a tick. A full clip always stops at the file end.
         // Source milliseconds per fitted tick already include pitch and stretch.
-        let slack_ms = (end - offset) / f64::from(clip.length);
+        let slack_ms = ((end - offset) / f64::from(clip.length)).max(10.);
         if offset < 0. || offset * rate / 1000. >= frames as f64 || end > frames as f64 * 1000. / rate + slack_ms {
             issues.push(Issue::SourceBounds);
         }
@@ -169,7 +169,17 @@ mod tests {
         let clip = Clip { window: Some((100., 350.)), ..Clip::new(0, 96, 1, ClipSource::Channel(1)) };
         let check = |frames| check_clip(&clip, Some(media(&[500, frames])), 0.5, 120.);
         assert_eq!(check(350), [Issue::UnevenChannels]);
-        assert_eq!(check(347), [Issue::UnevenChannels, Issue::SourceBounds]);
+        assert_eq!(check(340), [Issue::UnevenChannels]);
+        assert_eq!(check(339), [Issue::UnevenChannels, Issue::SourceBounds]);
         assert!(check(500).is_empty());
+    }
+
+    #[test]
+    fn source_bounds_allow_a_minimum_tolerance_of_ten_ms() {
+        let clip = Clip { window: Some((0., 359.)), ..Clip::new(0, 96, 1, ClipSource::Channel(1)) };
+        let check = |frames| check_clip(&clip, Some(media(&[frames])), 0.5, 120.);
+        assert!(check(360).is_empty());
+        assert!(check(349).is_empty());
+        assert_eq!(check(348), [Issue::SourceBounds]);
     }
 }
