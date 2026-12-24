@@ -103,9 +103,33 @@ impl Picture {
     }
 }
 
-/// A signal colour as writing on `face`: lighter on a dark one, darker on a light one.
+/// Relative luminance of an sRGB colour (WCAG 2.1).
+fn luminance(c: Color) -> f32 {
+    let ch = |v: u8| {
+        let v = f32::from(v) / 255.0;
+        if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+    };
+    0.2126 * ch(c.r) + 0.7152 * ch(c.g) + 0.0722 * ch(c.b)
+}
+
+/// Contrast ratio between two sRGB colours (WCAG 2.1).
+pub(crate) fn contrast_ratio(a: Color, b: Color) -> f32 {
+    let (la, lb) = (luminance(a), luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
+/// A signal colour as writing on `face`: lighter on a dark one, darkened on a light one until it reaches 4.5:1.
 pub(crate) fn lit_ink(color: Color, face: Color) -> Color {
-    if face.hsl().2 > 0.5 { color.mix(BLACK, 0.45) } else { color.mix(WHITE, 0.25) }
+    if luminance(face) <= 0.22 {
+        return color.mix(WHITE, 0.25);
+    }
+    let mut amount = 0.45;
+    let mut ink = color.mix(BLACK, amount);
+    while contrast_ratio(ink, face) < 4.5 && amount < 1.0 {
+        amount = (amount + 0.05).min(1.0);
+        ink = color.mix(BLACK, amount);
+    }
+    ink
 }
 
 /// A track's picture: a white drawing on a tile in the track's colour, lit from above. Without a colour, or `on`, the

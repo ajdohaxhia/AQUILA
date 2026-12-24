@@ -1499,9 +1499,10 @@ pub(super) fn tempo_readout(ui: &mut Ui, s: &State, rect: Rect, tempo: f64, ink:
     ui.c.push_clip(rect.inset(2.0));
     if modern {
         // The whole number leads; the decimals stand back.
+        let dec_alpha = if ui.t.time_panel.hsl().2 > 0.5 { 185 } else { 110 };
         ui.c.text(font, x, y, ink, &label[..decimal]);
         let point = x + ui.c.text_width(font, &label[..decimal]);
-        ui.c.text(font, point, y, ink.with_alpha(110), &label[decimal..]);
+        ui.c.text(font, point, y, ink.with_alpha(dec_alpha), &label[decimal..]);
     } else {
         ui.c.text(font, x, y, ink, &label);
     }
@@ -1661,9 +1662,16 @@ fn display_digits(ui: &mut Ui, r: Rect, bar: u32, step: u32, tick: u32) {
     let k = ((r.w - 12.0) / (count * digit + 2.0 * gap)).min(1.0);
     let mut x = r.cx() - k * (count * digit + 2.0 * gap) / 2.0;
     let y = (r.cy() - ui.c.line_height(font) / 2.0).round();
+    let light = ui.t.time_panel.hsl().2 > 0.5;
     for (group, text) in [bars, step, tick].into_iter().enumerate() {
         for (i, ch) in text.chars().enumerate() {
-            let alpha = if group == 0 && i < lead { 40 } else if group == 2 { 165 } else { 255 };
+            let alpha = if group == 0 && i < lead {
+                if light { 115 } else { 40 }
+            } else if group == 2 {
+                if light { 210 } else { 165 }
+            } else {
+                255
+            };
             let ch = ch.to_string();
             let w = ui.c.text_width(font, &ch);
             ui.c.text(font, x + (digit - w) * k / 2.0, y, ink.with_alpha(alpha), &ch);
@@ -1863,10 +1871,15 @@ fn live_monitor(ui: &mut Ui, s: &State, r: Rect) {
                 ink,
             );
         }
+        let lr_ink = if t.sunken.hsl().2 > 0.5 {
+            os_theme::fl::readable(t.text_dim, t.sunken, 0.45)
+        } else {
+            t.text_dim
+        };
         ui.c.text_center(
             Font::new(7),
             Rect::new(r.right() - 18. + 7. * ch as f32, r.bottom() - 8., 7., 8.),
-            t.text_dim,
+            lr_ink,
             if ch == 0 { "L" } else { "R" },
         );
     }

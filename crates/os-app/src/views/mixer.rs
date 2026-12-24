@@ -1169,7 +1169,7 @@ fn primary_header_actions(ui: &mut Ui, s: &State, bar: Rect, attached: bool, cen
     let console_label = format!("{desk} ▾");
     let refined = !centered && (traditional::refined(s) || ui.c.graphite);
     let mut buttons = [
-        (if attached { "Detach from Playlist" } else { "Attach to Playlist" },
+        (if attached { "Detach from Arranger" } else { "Attach to Arranger" },
          if attached { "Detach" } else { "Attach" }, MHit::AttachPlaylist, attached, crate::attached_mixer::BUTTON_VISIBILITY),
         ("Mix Assistant", "Mix", MHit::MixAssistant, false, crate::mix_assistant::VISIBILITY),
         (console_label.as_str(), "Console", MHit::AnalogConsole, active, crate::analog_console::VISIBILITY),
@@ -1216,8 +1216,8 @@ fn attached_header_button(ui: &mut Ui, r: Rect, label: &str, action: MHit, on: b
     let command = Action::Mix(action);
     let pressed = ui.down(r, &command);
     let hint = match action {
-        MHit::AttachPlaylist if on => "Detach from Playlist",
-        MHit::AttachPlaylist => "Attach to Playlist",
+        MHit::AttachPlaylist if on => "Detach from Arranger",
+        MHit::AttachPlaylist => "Attach to Arranger",
         MHit::MixAssistant => "Mix Assistant",
         MHit::AnalogConsole => "Analog Console",
         _ => label,
@@ -1836,7 +1836,15 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
     } else {meter};
     // The Studio skin's strip: the equaliser's curve on top, then the inserts or, when asked for, the VU meter.
     let curve = Rect::new(left+5., ly.y(HEAD_Y0)+39., width-10., 30.);
-    let boxed = Rect::new(left+5., curve.bottom()+4., width-10., if standard {(low(LED_Y)-ly.y(PANEL_Y0)-46.).max(40.)}else{(ly.y(METER_Y1)-ly.y(METER_Y0)-26.).clamp(35.,69.)});
+    let boxed_h = if standard {
+        (low(LED_Y)-ly.y(PANEL_Y0)-46.).max(40.)
+    } else if logic {
+        let room = (low(LED_Y) - 6. - (curve.bottom() + 4. + 8.)).max(0.);
+        (room - 6.0 * 54.0).clamp(69.0, 155.0)
+    } else {
+        (ly.y(METER_Y1)-ly.y(METER_Y0)-26.).clamp(35.,69.)
+    };
+    let boxed = Rect::new(left+5., curve.bottom()+4., width-10., boxed_h);
     let mut meter=if logic {boxed}else if standard {Rect::new(left+14.,ly.y(PANEL_Y0)+29.,width-28.,(ly.y(LED_Y)-ly.y(PANEL_Y0)-45.).max(40.))}else{meter};
     if full && standard && let Some(track) = track.filter(|m| !m.clip_fx && crate::analog_console::preamp_visible()) {
         let control = Rect::new(left + 3., meter.bottom() - 34., width - 6., 34.);
@@ -1943,7 +1951,8 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
         if crate::master_assistant::AVAILABLE {master_assistant_controls(ui,s,Rect::new(left+7.,below,width-14.,42.),false);}
     }
     let controls_top = meter.bottom() + if attached || logic { 8. } else { 36. };
-    let controls = Rect::new(left+4.,controls_top,width-8.,(low(LED_Y)-16.-controls_top).max(0.));
+    let controls_bottom = if logic { low(LED_Y) - 6. } else { low(LED_Y) - 16. };
+    let controls = Rect::new(left+4.,controls_top,width-8.,(controls_bottom-controls_top).max(0.));
     // A VU repaint must redraw the strip background but can retain the complete
     // dynamics/EQ control bank, including its hit targets and live readouts.
     if full && !attached && n != 0 && !standard && controls.h >= 80. {
@@ -2240,13 +2249,15 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
     let navigation_top=ring_y+22.*knob_scale;
     let navigation_step=((by-40.-navigation_top)/4.).clamp(13.,16.);
     let shortcut_scale = if full { (mx::full_size(s).1 / 84.0).sqrt().min(1.55) } else { 1.0 };
-    let full_top = (by - if logic { 206.0 } else { 13.0 + 119.0 * shortcut_scale }).max(navigation_top);
+    let full_top = (by - if logic { 210.0 } else { 13.0 + 119.0 * shortcut_scale }).max(navigation_top);
     let shortcuts_end = by - if logic { 124.0 } else if hardware { 27.0 } else { 13.0 };
-    let full_step = ((shortcuts_end - full_top) / mx::Section::ALL.len() as f32).min(16.0 * shortcut_scale);
+    let full_step = ((shortcuts_end - full_top) / mx::Section::ALL.len() as f32).min(if logic { 17.2 } else { 16.0 } * shortcut_scale);
     let size = ((if hardware { 9.0 } else { 8.0 }) * shortcut_scale).round() as u16;
     let shortcut_font = if full && !vintage_full && !logic { Font::light(size, 0).natural() } else { console_font(ui, s, 8) };
     let shortcut_x = left + if logic { 4.0 } else if polished || hardware { 2.0 } else { 8.0 };
-    let shortcut_width = if logic { 18.0 } else if hardware {
+    let shortcut_width = if logic {
+        (mx - 12.0 - shortcut_x).clamp(18.0, 36.0)
+    } else if hardware {
         let last_bottom = full_top + mx::Section::ALL.len() as f32 * full_step - 2.;
         let right = if last_bottom > send_center(by, knob_scale, true) - 13. * knob_scale {
             kx - 13. * knob_scale
@@ -2284,7 +2295,7 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
             ui.c.fill_rrect(b, 2.0, if hover { ui.t.button_hi } else { ui.t.s(0x252d32) });
             ui.c.stroke_rrect(b, 2.0, 1.0, if hover { ui.t.accent } else { ui.t.s(0x3b474d) });
         }
-        let ink = if hardware && *available { Color::rgb(0xe4dfd1) } else if *available { t.tx(0xb9c8d0) } else { t.text_dim };
+        let ink = if hardware && *available { Color::rgb(0xe4dfd1) } else if logic && *available { t.text } else if *available { t.tx(0xb9c8d0) } else { t.text_dim };
         if hardware { original::key_label(ui.c, b, shortcut_font, ink, section.label()); }
         else { fitted_center(ui.c, shortcut_font, b.inset(1.), ink, section.label()); }
     }
@@ -2988,8 +2999,8 @@ fn attached_button(ui:&mut Ui,r:Rect,label:&str,action:Action,on:bool) -> Rect {
     };
     let hint = match action {
         Action::Mix(MHit::SoloSelection) => "Solo selected Mixer tracks",
-        Action::Mix(MHit::AttachPlaylist) if on => "Detach from Playlist",
-        Action::Mix(MHit::AttachPlaylist) => "Attach to Playlist",
+        Action::Mix(MHit::AttachPlaylist) if on => "Detach from Arranger",
+        Action::Mix(MHit::AttachPlaylist) => "Attach to Arranger",
         Action::Mix(MHit::MixAssistant) => "Mix Assistant",
         Action::Mix(MHit::AnalogConsole) => "Analog Console",
         _ => label,
@@ -3037,9 +3048,13 @@ fn attached_button(ui:&mut Ui,r:Rect,label:&str,action:Action,on:bool) -> Rect {
         } else {
             base
         };
-        let rim = (ui.c.scale.round().max(1.0)) / ui.c.scale;
-        ui.c.fill_rrect(r, 3.0, Chrome::MixerActionEdge.or(t, base.shade(-0.25)));
-        ui.c.fill_rrect(r.inset(rim), 3.0 - rim, face);
+        if t.style.studio() {
+            lk::raised_face(ui.c, r, 4.0_f32.min(r.h / 3.0), face);
+        } else {
+            let rim = (ui.c.scale.round().max(1.0)) / ui.c.scale;
+            ui.c.fill_rrect(r, 3.0, Chrome::MixerActionEdge.or(t, base.shade(-0.25)));
+            ui.c.fill_rrect(r.inset(rim), 3.0 - rim, face);
+        }
         let ink = Chrome::MixerActionInk.or(t, Chrome::ActiveInk.or(t, os_theme::design::ink_on(base)));
         let ink = os_ui::kit::button_ink_on(face, ink);
         if let Some(hit) = glyph { header_action_icon(ui.c, r, hit, on, ink, face); }
@@ -3930,7 +3945,7 @@ fn channel_controls_style(ui:&mut Ui,s:&State,n:u16,active:Option<KnobId>,r:Rect
     let vintage = s.vintage_2005 && full;
     let logic = full && channel_strip_look(ui, s);
     let vocal=mx::track(s,n).is_some_and(|t|t.is_vocal());
-    let row=(r.h/if vocal {8.0}else{6.0}).min(if full {74.0}else{57.0});
+    let row=(r.h/if vocal {8.0}else{6.0}).min(if logic {54.0}else if full {74.0}else{57.0});
     let fixed_values = row >= 50.0;
     // On short strips the last readout can extend into the space below the controls.
     let damage = Rect::new(r.x, r.y, r.w, r.h + if fixed_values { 0.0 } else { 22.0 });
@@ -4118,7 +4133,7 @@ fn channel_controls_style(ui:&mut Ui,s:&State,n:u16,active:Option<KnobId>,r:Rect
                 } else { value_box };
                 if logic {
                     // A control that is out shows nothing; the others their value, brighter once moved.
-                    let value_box = Rect::new(value_box.x, value_box.y - 4., value_box.w, value_box.h);
+                    let value_box = Rect::new(value_box.x, value_box.y - 3., value_box.w, value_box.h);
                     let resting = v == 0.0 || (v - id.default_value() as f32).abs() < 0.0001;
                     let text = if db.is_some() && text == "+0dB" { "0dB" } else { text.as_str() };
                     if v != 0.0 || db.is_some() { fitted_center(ui.c, console_font(ui,s,9), value_box, if resting { ui.t.text_faint } else { ui.t.text }, text); }

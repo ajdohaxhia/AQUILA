@@ -299,7 +299,7 @@ fn toolbar(ui: &mut Ui, s: &State, r: Rect) {
                     ("COMP", Icon::Blend, Action::PlTool(if active { PlTool::Paint } else { PlTool::Comp }),
                         if active { "Comping mode: on (G); click to exit" } else { "Comping mode: off (G); click to enable" })
                 } else {
-                    ("ARRANGER", Icon::Playlist, Action::PlArranger, "Open ML Arranger")
+                    ("ARRANGER", Icon::Playlist, Action::PlArranger, "Open Arranger generator")
                 };
                 let hot = ui.hit(b, action, hint);
                 if wide && compact {
@@ -1374,7 +1374,8 @@ fn ruler_paint(ui: &mut Ui, s: &State, g: &PGeom, ruler: Rect, f: &FrameInfo) {
             } else {
                 let size = if s.studio { 12.0 } else if major { 15.0 } else { 13.0 };
                 let cycled = s.studio && s.project.playlist_loop.is_some_and(|(a, b)| (a..b).contains(&tick));
-                let ink = if cycled { Color::rgb(0x231b00) } else if s.studio && !major { t.ruler_text.mix(face, 0.35) } else { t.ruler_text };
+                let fade = if face.hsl().2 > 0.5 { 0.12 } else { 0.35 };
+                let ink = if cycled { Color::rgb(0x231b00) } else if s.studio && !major { t.ruler_text.mix(face, fade) } else { t.ruler_text };
                 let dx = if s.studio { 5.0 } else { 2.0 };
                 ui.c.text(super::fnt(size), x + dx, ruler.bottom() - 17.0 + (16.0 - size), ink, &label);
                 if s.studio {
@@ -1479,7 +1480,12 @@ fn arrangement_blocks(ui: &mut Ui, s: &State, g: &PGeom, lane: Rect) {
             let radius = 4.0f32.min(block.w / 2.0);
             let face = color.mix(t.ruler, if pass { 0.46 } else { 0.30 });
             ui.c.fill_rrect(block, radius, face);
-            let ink = lk::ink_on(face);
+            let (light_ink, dark_ink) = (Color::rgb(0xffffff), Color::rgb(0x10151b));
+            let ink = if super::track::contrast_ratio(dark_ink, face) > super::track::contrast_ratio(light_ink, face) {
+                dark_ink
+            } else {
+                light_ink
+            };
             let icon = pl::marker_icon(m.kind).0;
             marker_glyph(ui, m.kind, x + if icon > 0.0 { 3.0 } else { 0.0 }, block.cy());
             let font = Font::new(11).bold();
@@ -3344,8 +3350,16 @@ fn smooth_track_header(
 }
 
 fn labeled_tool(ui: &mut Ui, b: Rect, label: &str, icon: Icon, active: bool, hot: bool) {
-    let ink = tool_face(ui, b, active, hot);
-    ui.c.stroke_rrect(b, 3., 1., if active { ui.t.accent } else { ui.t.text_dim });
+    let ink = if ui.t.style.studio() {
+        let t = ui.t;
+        let face = if active { t.main() } else if hot { t.button_hi } else { t.button };
+        lk::raised_face(ui.c, b, 4.0_f32.min(b.h / 3.0), face);
+        if active { os_theme::design::ink_on(face) } else { t.text }
+    } else {
+        let ink = tool_face(ui, b, active, hot);
+        ui.c.stroke_rrect(b, 3., 1., if active { ui.t.accent } else { ui.t.text_dim });
+        ink
+    };
     let (text, font) = if ui.c.icon_pack() == 0 {
         (b, Font::new(11))
     } else {
