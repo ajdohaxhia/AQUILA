@@ -3,7 +3,7 @@
 // SoundCraft 4d1055b5b12f2ccbf3a59d27b3394f2c2350ae79, engine/src/cmd/room_tone.rs
 // Adapted to AQUILA playlist ticks and millisecond source windows without engine state.
 
-use crate::{Clip, ClipSource};
+use crate::{ChannelKind, Clip, ClipSource, Project};
 use std::ops::Range;
 
 const MAX_CLIPS: usize = 20_000;
@@ -27,12 +27,14 @@ pub enum FillError {
     InvalidTiming,
     InvalidTone,
     TooManyClips,
+    NoGap,
 }
 
 /// Plan fresh playlist clips for a constant-tempo range, leaving ID assignment to the arrangement.
 /// Supply a normal-speed audio clip already trimmed to the recorded selection. The caller
 /// checks the decoded file and channel kind. Source windows and fades use milliseconds.
 pub fn fill_gaps(
+    project: &Project,
     tone: &Clip,
     clips: &[Clip],
     track: u16,
@@ -70,6 +72,8 @@ pub fn fill_gaps(
         .iter()
         .filter(|c| {
             c.track == track
+                && !matches!(c.source, ClipSource::Channel(id)
+                    if project.channel(id).is_some_and(|ch| ch.kind == ChannelKind::Automation))
                 && c.length > 0
                 && c.position < range.end
                 && c.position.saturating_add(c.length) > range.start
@@ -105,12 +109,58 @@ pub fn fill_gaps(
             result.push(clip);
         }
     }
+    if result.is_empty() {
+        return Err(FillError::NoGap);
+    }
     Ok(result)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use crate::Channel;
+
+    fn channel(index: u16, kind: ChannelKind) -> Channel {
+        Channel {
+            id: crate::Id::NONE,
+            index,
+            kind,
+            name: None,
+            plugin: None,
+            plugin_state: None,
+            midi_out_cc_map: None,
+            color: None,
+            enabled: true,
+            volume: 0.78125,
+            pan: 0.0,
+            pitch_cents: 0,
+            mixer_track: 0,
+            sample_path: None,
+            layer_children: vec![],
+            envelopes: Default::default(),
+            rack: Default::default(),
+            misc: Default::default(),
+            sound: Default::default(),
+            lemon_icon: None,
+        }
+    }
+
+    fn project() -> Project {
+        Project {
+            channels: vec![channel(1, ChannelKind::AudioClip), channel(2, ChannelKind::Automation)],
+            ppq: 500,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn automation_leaves_the_gap_open_and_solid_audio_reports_no_gap() {
+        let clip = |index| Clip::new(0, 100, 2, ClipSource::Channel(index));
+        let fill = |index| fill_gaps(&project(), &tone(), &[clip(index)], 2, 0..100, 1., Default::default());
+        assert_eq!(fill(2).unwrap()[0].length, 100);
+        assert_eq!(fill(1), Err(FillError::NoGap));
+    }
 
     fn tone() -> Clip {
         let mut clip = Clip::new(0, 1000, 0, ClipSource::Channel(1));
@@ -121,7 +171,7 @@ mod tests {
 
     #[test]
     fn trims_last_tile_and_matches_overlap() {
-        let clips = fill_gaps(&tone(), &[], 2, 0..2000, 1., Default::default()).unwrap();
+        let clips = fill_gaps(&project(), &tone(), &[], 2, 0..2000, 1., Default::default()).unwrap();
         assert_eq!(
             clips.iter().map(|c| (c.position, c.length)).collect::<Vec<_>>(),
             [(0, 1000), (990, 1000), (1980, 20)]
@@ -141,13 +191,13 @@ mod tests {
         let occupied = |start, len| Clip::new(start, len, 2, ClipSource::Pattern(1));
         let input = [occupied(30, 10), occupied(0, 20), occupied(15, 10), tone(), occupied(43, 1), occupied(26, 0)];
         let options = FillOptions { min_gap_ms: 4., ..Default::default() };
-        let result = fill_gaps(&tone(), &input, 2, 5..50, 1., options).unwrap();
+        let result = fill_gaps(&project(), &tone(), &input, 2, 5..50, 1., options).unwrap();
         assert_eq!(result.iter().map(|c| (c.position, c.length)).collect::<Vec<_>>(), [(25, 5), (44, 6)]);
     }
 
     #[test]
     fn bounds_fades_and_rejects_excessive_or_invalid_fills() {
-        let fill = |clip: &Clip, end, ms| fill_gaps(clip, &[], 1, 0..end, ms, Default::default());
+        let fill = |clip: &Clip, end, ms| fill_gaps(&project(), clip, &[], 1, 0..end, ms, Default::default());
         let tiny = fill(&tone(), 1, 0.5).unwrap();
         assert_eq!(tiny[0].fade_in().unwrap().0, 0.25);
         assert_eq!(tiny[0].fade_out().unwrap().0, 0.25);
