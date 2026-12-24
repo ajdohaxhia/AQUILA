@@ -2650,7 +2650,7 @@ mod tests {
                 if width == 1440. {
                     let old = c.rescale(1.);
                     let (compact, _) = menus::bar_with_space(&mut c, aero, 0.);
-                    assert!(compact.size >= if aero { 12 } else { 15 });
+                    assert!(compact.size >= 12);
                     c.unscale(old);
                     for i in 0..8 {
                         let r = hit(&app, &Action::Menu(i));
@@ -2921,9 +2921,9 @@ mod tests {
                     "window control covered at width {width}, scale {scale}");
             }
             let hint = app.hits.iter().find(|h| h.hint == "Hint bar").unwrap().rect;
-            let update = hit(&app, &Action::Updates);
+            let (update, report) = (hit(&app, &Action::Updates), hit(&app, &Action::ReportBug));
             assert!(hint.intersect(&update).is_empty() && hint.right() <= hit(&app, &Action::Minimize).x);
-            assert!(!app.hits.iter().any(|h| h.hint.contains("Report a bug")));
+            assert!(hint.x >= report.right());
             assert!(!has(&app, &Action::MenuItem(super::menus::OPTIONS_MENU, super::menus::OPT_INFO)));
             let mut last_right = 0.0;
             for win in windows {

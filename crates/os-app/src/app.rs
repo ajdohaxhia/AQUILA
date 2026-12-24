@@ -4292,8 +4292,6 @@ impl App {
             self.state.message = Some(if ok { "Sample sent to plugin".into() } else { "The plugin did not accept this sample".into() });
         }
         crate::ara::sync_song_key(self);
-        }
-        crate::ara::sync_song_key(self);
         crate::ml_patch::tick(self);
         // Plugin housekeeping on every platform (callbacks, parameter flushes, restarts, rate changes); the plugin
         // windows' requests come with it.

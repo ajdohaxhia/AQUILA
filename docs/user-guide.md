@@ -215,7 +215,7 @@ The nearby piano/keyboard icon opens the Piano Roll or instrument picker. It is 
 
 ### Customize the Playlist and Traditional Mixer record buttons
 Keywords: disk recording arm light red LED glow REC badge backlit square theme traditional mixer playlist
-In the standard workspace, open **Settings > Theme > Record lights**. Choose **Customize Traditional Mixer record button** to change the existing disk-record button on Mixer inserts in the Traditional view. Choose **Original**, **Console LED**, **Backlit square**, or **REC badge**. Console LED is the default when no record-button style has been saved. Existing explicit theme choices are preserved. The three new styles have adjustable idle and armed colors, bezel color, light size, and glow when armed. The preview shows idle and armed states.
+In the standard workspace, open **Settings > Appearance > Record lights**. Choose **Customize Traditional Mixer record button** to change the existing disk-record button on Mixer inserts in the Traditional view. Choose **Original**, **Console LED**, **Backlit square**, or **REC badge**. Console LED is the default when no record-button style has been saved. Existing explicit theme choices are preserved. The three new styles have adjustable idle and armed colors, bezel color, light size, and glow when armed. The preview shows idle and armed states.
 Choose **Customize Playlist record light** to set a separate style, including a recording color and glow for the Playlist. Click a record button to arm it or right-click for input options. Apply saves the appearance with the theme, Cancel discards the preview, and Reset section restores the default. **Visibility > Theme customization > Record light customization** hides the appearance editors while preserving saved styles.
 Related: Record audio directly in the Playlist | Record notes from a MIDI keyboard
 
@@ -1396,14 +1396,14 @@ In the Full Mixer, turn **Mic Pre** to adjust the channel’s input gain from �
 
 Click the console activity indicator in Full Mixer or Traditional to open the capture menus. By default, Full shows an amber line below the VU meter and Traditional shows three amber bars. The Mixer header's **Console** menu and the channel context menu also offer these choices. **Console color** contains line and channel captures. On Master, **Summing color** contains bus captures. Each track uses one capture at a time. **Follow Mixer** clears the line, channel or bus capture for that stage. Place named JSON captures in the **Console Captures** folder beside the application or in your user data folder. The selected capture and trim are saved in the project.
 
-In **Settings > Theme > Mixer > Mixer meters**, turn on **Full Mixer fader peak meters** to see a slim stereo peak meter aligned with the fader slot. It is off by default. **Console activity indicators** are on by default. Choose **Original**, **Mini meter**, or **Dot LEDs** and a custom color independently for Full Mixer and Traditional. **Reset colors** restores amber. These choices are saved in your profile and leave the project’s console processing in place.
+In **Settings > Appearance > Mixer > Mixer meters**, turn on **Full Mixer fader peak meters** to see a slim stereo peak meter aligned with the fader slot. It is off by default. **Console activity indicators** are on by default. Choose **Original**, **Mini meter**, or **Dot LEDs** and a custom color independently for Full Mixer and Traditional. **Reset colors** restores amber. These choices are saved in your profile and leave the project’s console processing in place.
 
 Open **Settings > Visibility > Mixer > Console preamp controls** to hide the Mic Pre controls.
 
 ### Show icons on the Mixer header
 Keywords: console mixer toolbar icons labels header appearance
 
-Right-click **Attach to Playlist**, **Mix Assistant**, or **Console** and choose **Show icon** or **Show label**. The labels are the default, and hovering over an icon shows the button name. You can also set each button in **Settings > Theme > Mixer > Mixer buttons**. Your choices are saved in your profile and apply to the attached Mixer as well. **Settings > Visibility > Mixer > Mixer button appearance options** hides the appearance controls.
+Right-click **Attach to Playlist**, **Mix Assistant**, or **Console** and choose **Show icon** or **Show label**. The labels are the default, and hovering over an icon shows the button name. You can also set each button in **Settings > Appearance > Mixer > Mixer buttons**. Your choices are saved in your profile and apply to the attached Mixer as well. **Settings > Visibility > Mixer > Mixer button appearance options** hides the appearance controls.
 
 ### Balance a vocal against the full arrangement
 
@@ -2811,7 +2811,7 @@ Related: Project data, time and credits | Send a project with its audio files | 
 
 ### Customize Traditional Mixer insert knobs
 Keywords: theme traditional FL style mixer plugin insert slot mix dry wet knob ring outline circle color full mixer
-Open Settings > Theme > Traditional FL-style mixer view > Customize insert knobs. Choose **Full Mixer** to use the Full Mixer dry/wet knob, including the active finish and Mixer Skin Designer artwork. Traditional, Dial and Ring are also available. Inherit restores the theme's original choice.
+Open Settings > Appearance > Traditional FL-style mixer view > Customize insert knobs. Choose **Full Mixer** to use the Full Mixer dry/wet knob, including the active finish and Mixer Skin Designer artwork. Traditional, Dial and Ring are also available. Inherit restores the theme's original choice.
 Customize the face diameter, finish, color and edge, plus the pointer color, width and length. A custom finish, face or pointer setting uses a custom drawn face in place of the inherited artwork. Set pointer width or length to 0 to hide it.
 The **Thin value ring** shows the wet/dry amount. The **Unfilled inner track** shows the available range behind it. The **Outer circle** is the separate surround. Choose the colors, show or hide each part, and adjust the inner and outer radius and width. Ring overrides replace the inherited surrounding rings. The live examples show 0%, 50% and 100%. These settings affect the Traditional Mixer appearance only.
 
