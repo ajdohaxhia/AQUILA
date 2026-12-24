@@ -1730,3 +1730,19 @@ Zoom out far	Zoom al minimo
 ½ time	½ tempo
 ‹ Parts	‹ Parti
 − One bar	− Una battuta
+Split clips at silence	Dividi le clip nei silenzi
+Styles	Stili
+Original	Originale
+Nightcore	Nightcore
+Sped up	Sped up
+Daycore	Daycore
+Slowed + reverb	Slowed + reverb
+Super slowed + reverb	Super slowed + reverb
+8D	8D
+Styles need an audio clip	Gli stili richiedono una clip audio
+Finish recording before changing a clip's style	Termina la registrazione prima di cambiare lo stile di una clip
+Bounce this ARA clip before giving it a style	Esegui il bounce di questa clip ARA prima di darle uno stile
+Unlock or unfreeze the track before changing this clip's style	Sblocca o scongela la traccia prima di cambiare lo stile della clip
+Flatten the comp before giving one of its takes a style	Appiattisci il comp prima di dare uno stile a una sua take
+Add an empty mixer insert first: this style needs one for its effect	Aggiungi prima un insert libero nel mixer: serve all'effetto di questo stile
+This clip is already pitched too far for a style	L'intonazione di questa clip è già troppo spostata per uno stile
