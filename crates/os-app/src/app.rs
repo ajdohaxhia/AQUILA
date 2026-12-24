@@ -2705,7 +2705,7 @@ impl App {
     }
 
     /// FILE > Save (`choose` = false: to the project's file, when it has one) and Save as.
-    fn save(&mut self, choose: bool) {
+    pub(crate) fn save(&mut self, choose: bool) {
         if choose {
             self.save_dialog(None);
         } else {
@@ -3791,7 +3791,7 @@ impl App {
         let mut extensions = crate::project_files::PROJECT_EXTS.to_vec();
         extensions.push("zip");
         if crate::workspace_visibility::shown("visible_foreign-sessions") {
-            extensions.extend(["als", "ptx", "pts", "ptf"]);
+            extensions.extend(["als", "ptx", "pts", "ptf", "aaf"]);
         }
         if crate::workspace_visibility::shown(crate::foreign::LMMS_VISIBILITY) {
             extensions.extend(["mmp", "mmpz"]);
@@ -11093,7 +11093,6 @@ impl App {
         self.right_down = true;
         if self.routing.is_some(){self.routing_press(true);return;}
         self.clear_menu_key();
-        let ghost_press = self.state.piano.ghost_press.take();
         self.control_click = None;
         if crate::input_bindings::press(self, 1) { return; }
         if crate::plugin_picker::under_pointer(self) { return; }

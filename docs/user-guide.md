@@ -117,7 +117,7 @@ Guide: rack-steps
 
 ### Import an Ableton Live or Pro Tools arrangement
 Keywords: import an ableton live or pro tools arrangement
-Use File > Open or drop a Live Set (.als) or Pro Tools session (.ptx, .ptf or .pts) onto AQUILA. Keep the session’s audio folder with it. Review the import report, locate missing samples and use the instrument replacement action to assign available plugins. Save As writes a new AQUILA project. Live imports Arrangement audio, MIDI notes and static tempo. Pro Tools places supported audio and MIDI regions and starts at 120 BPM. Check tempo, routing, fades, warping, automation and plugin settings against the source session.
+Use File > Open or drop a Live Set (.als), a Pro Tools session (.ptx, .ptf or .pts) or an AAF session (.aaf) onto AQUILA. An AAF comes from film and post-production programs: its clips keep their times and their handles, and recordings kept inside the file are written to a folder next to it. Keep the session’s audio folder with it. Review the import report, locate missing samples and use the instrument replacement action to assign available plugins. Save As writes a new AQUILA project. Live imports Arrangement audio, MIDI notes and static tempo. Pro Tools places supported audio and MIDI regions and starts at 120 BPM. Check tempo, routing, fades, warping, automation and plugin settings against the source session.
 
 ### Import an LMMS project
 Keywords: import LMMS project MMP MMPZ SoundFont TripleOscillator AudioFileProcessor migration automation
@@ -791,6 +791,13 @@ Only this clip changes, even when others use the same audio, and each choice is 
 The reverb and the 8D effect are ordinary clip effects: open **Clip effects...** to adjust them. They need one empty mixer insert per clip.
 
 Related: ML Orbit | ML Hall
+
+### Fill silences with room tone and check audio clips
+Keywords: room tone, gaps, silence, dialogue, missing file, clip past the end
+
+A cut between two recordings of a voice sounds empty: the sound of the room disappears. Place a clip with only that room on the voice's track, open its menu and choose **Audio processing > Fill gaps with this clip**. AQUILA repeats it, with short crossfades, wherever the track is silent between its first and its last clip. Make a time selection first to fill only part of it. The new clips are selected, so you can turn them down together.
+
+**Arranger menu > Tools > Check audio clips** lists the clips that are missing their file or play past its end, and selects them.
 
 ### Preview Auto Vocal for a clip
 Keywords: mix assistant clip vocal processing level automation preview dedicated insert

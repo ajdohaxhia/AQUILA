@@ -8,9 +8,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
+mod aaf;
 mod lmms;
 
-pub(crate) const EXTENSIONS: &[&str] = &["als", "ptx", "pts", "ptf", "mmp", "mmpz"];
+pub(crate) const EXTENSIONS: &[&str] = &["als", "ptx", "pts", "ptf", "aaf", "mmp", "mmpz"];
 pub(crate) const LMMS_VISIBILITY: &str = "visible_lmms-import";
 
 type Result<T> = std::result::Result<T, String>;
@@ -416,6 +417,7 @@ pub(crate) fn read(path: &Path, extension: &str) -> Result<(Project, Vec<String>
     let mut s = match extension {
         "als" => ableton(path)?,
         "ptx" | "pts" | "ptf" => protools(path)?,
+        "aaf" => aaf::read(path)?,
         "mmp" | "mmpz" => lmms::read(path, extension == "mmpz")?,
         _ => return Err("Unsupported project format.".into()),
     };

@@ -1746,3 +1746,12 @@ Unlock or unfreeze the track before changing this clip's style	Sblocca o scongel
 Flatten the comp before giving one of its takes a style	Appiattisci il comp prima di dare uno stile a una sua take
 Add an empty mixer insert first: this style needs one for its effect	Aggiungi prima un insert libero nel mixer: serve all'effetto di questo stile
 This clip is already pitched too far for a style	L'intonazione di questa clip è già troppo spostata per uno stile
+Fill gaps with this clip	Riempi i vuoti con questa clip
+Check audio clips	Controlla le clip audio
+Audio clips to check	Clip audio da controllare
+All audio clips are in order	Le clip audio sono tutte a posto
+Unlock or unfreeze the track before filling its gaps	Sblocca o scongela la traccia prima di riempire i vuoti
+This track has no gap to fill	Questa traccia non ha vuoti da riempire
+Room tone must be a plain audio clip, without stretching or a changed pitch	Il suono della stanza deve essere una clip audio normale, senza stretch né intonazione cambiata
+The tempo changes in this passage: fill it one tempo at a time	In questo passaggio il tempo cambia: riempi un tratto alla volta
+This room tone is too short for the gaps: use a longer one	Questo suono della stanza è troppo corto per i vuoti: usane uno più lungo

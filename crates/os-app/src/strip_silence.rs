@@ -619,10 +619,11 @@ pub fn paint(ui: &mut Ui, r: Rect, f: &Form) {
     }
     let split_text_y = split.cy() - ui.c.line_height(Font::new(13)) / 2.;
     ui.c.text(Font::new(13), box_r.right() + 10., split_text_y, ui.t.text, "Split clips at silence");
+    let top = split.cy() - ui.c.line_height(Font::new(12)) / 2.;
     ui.c.text_right(
         Font::new(12),
         split.right() - 8.,
-        split.cy() - ui.c.line_height(Font::new(12)) / 2.,
+        top,
         if f.settings.split { ui.t.text } else { ui.t.text_dim },
         if f.settings.split { "On" } else { "Off · trim start and end only" },
     );

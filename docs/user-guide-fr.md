@@ -137,7 +137,7 @@ Guide: rack-steps
 ### Importer un arrangement Ableton Live ou Pro Tools
 <!-- article-id: Import an Ableton Live or Pro Tools arrangement -->
 Keywords: import an ableton live or pro tools arrangement
-Choisissez Fichier > Ouvrir ou déposez un fichier Ableton Live (.als) ou Pro Tools (.ptx, .ptf ou .pts) dans ML Studio. Gardez le dossier audio à côté de la session. Consultez le rapport d’importation, retrouvez les échantillons manquants et utilisez la commande de remplacement d’instrument pour attribuer un plug-in disponible. Enregistrer sous crée un projet ML Studio. L’import Live reprend l’audio et les notes de l’Arrangement ainsi que le tempo initial. L’import Pro Tools place les régions audio et MIDI prises en charge et démarre à 120 BPM. Comparez tempo, routage, fondus, déformation temporelle, automation et effets avec le projet d’origine.
+Choisissez Fichier > Ouvrir ou déposez un fichier Ableton Live (.als), Pro Tools (.ptx, .ptf ou .pts) ou AAF (.aaf) dans AQUILA. Un AAF vient d’un logiciel de film ou de postproduction : ses clips gardent leurs positions et leurs poignées, et les enregistrements contenus dans le fichier sont écrits dans un dossier à côté. Gardez le dossier audio à côté de la session. Consultez le rapport d’importation, retrouvez les échantillons manquants et utilisez la commande de remplacement d’instrument pour attribuer un plug-in disponible. Enregistrer sous crée un projet ML Studio. L’import Live reprend l’audio et les notes de l’Arrangement ainsi que le tempo initial. L’import Pro Tools place les régions audio et MIDI prises en charge et démarre à 120 BPM. Comparez tempo, routage, fondus, déformation temporelle, automation et effets avec le projet d’origine.
 
 ### Importer un projet LMMS
 <!-- article-id: Import an LMMS project -->
@@ -893,6 +893,14 @@ Seul ce clip change, même si d’autres utilisent le même fichier audio, et ch
 La réverbération et l’effet 8D sont des effets de clip ordinaires : ouvrez **Clip effects...** pour les régler. Chaque clip demande une tranche de mixage vide.
 
 Related: ML Orbit | ML Hall
+
+### Combler les silences avec le son de la pièce et vérifier les clips audio
+<!-- article-id: Fill silences with room tone and check audio clips -->
+Keywords: room tone, silences, dialogue, fichier manquant, clip trop long
+
+Une coupe entre deux prises de voix sonne vide : le son de la pièce disparaît. Placez sur la piste de la voix un clip qui ne contient que ce son, ouvrez son menu et choisissez **Audio processing > Fill gaps with this clip**. AQUILA le répète, avec de courts fondus enchaînés, partout où la piste est muette entre son premier et son dernier clip. Faites d’abord une sélection de temps pour n’en combler qu’une partie. Les nouveaux clips sont sélectionnés : vous pouvez les baisser ensemble.
+
+**Arranger menu > Tools > Check audio clips** liste les clips dont le fichier manque ou qui dépassent sa fin, et les sélectionne.
 
 ### Aperçu Vocal automatique pour un clip
 <!-- article-id: Preview Auto Vocal for a clip -->
