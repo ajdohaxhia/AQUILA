@@ -23012,7 +23012,7 @@ mod tests {
             click(&mut app, &mut canvas, rect);
         }
         let modern_on = pixels(&mut app, &mut canvas);
-        assert_ne!(modern_on[0], modern_on[2]);
+        assert_eq!(modern_on[0], modern_on[2], "AQUILA Standard uses one lit step colour");
         assert_ne!(modern_off[0], modern_on[0]);
         assert_ne!(modern_off[2], modern_on[2]);
 
@@ -26745,7 +26745,10 @@ mod tests {
         for _ in 0..160 {
             frame(app, c, None);
             if let Some(hit) = app.hits.iter().rev().find(|h| h.action == action) {
-                return hit.rect;
+                let r = hit.rect;
+                if app.top_hit(r.cx(), r.cy()).is_some_and(|top| top.action == action) {
+                    return r;
+                }
             }
             app.state.settings.scroll += 60.0;
             app.invalidate();
@@ -29182,18 +29185,17 @@ app.state.cables.borrow_mut().animate(false);
         use crate::toolbar::{Panel,BarDrag,Moving,Target,Layout};
         let mut c=Canvas::new(1920,1080,1.).unwrap();
         let mut app=App::new(None);
-        let old=Layout::parse("row=menu transport feedback windows; logo=0").unwrap();
-        assert!(!old.text().contains("feedback"));
-        let custom = Layout::parse("version=2; row=menu feedback transport; row=windows; logo=1").unwrap();
+        let old=Layout::parse("row=menu transport windows; logo=0").unwrap();
+        let custom = Layout::parse("version=2; row=menu wobble transport; row=windows; logo=1").unwrap();
         assert_eq!(custom.rows, vec![vec![Panel::Menu,Panel::Transport],vec![Panel::Windows]]);
         assert!(custom.logo);
-        for panel in [Panel::Cpu,Panel::Ai,Panel::Update] {assert!(old.has(panel));}
+        for panel in [Panel::Cpu,Panel::Ai,Panel::Update,Panel::Feedback] {assert!(old.has(panel));}
         for vintage in [false,true] {
             app.state.vintage_2005=vintage;
             app.set_toolbar_layout(old.clone());
             app.toolbar_edit(true);
             let mut l=app.state.bar.layout.clone();l.set_rows(2);
-            for panel in [Panel::Cpu,Panel::Ai,Panel::Update] {
+            for panel in [Panel::Cpu,Panel::Ai,Panel::Update,Panel::Feedback] {
                 let i=l.rows[0].iter().position(|p|*p==panel).unwrap();
                 assert!(crate::toolbar::apply(&mut l,&BarDrag{moving:Moving::Item(0,i),grab:(0.,0.)},Target::Insert{row:1,idx:0}));
             }
@@ -31970,6 +31972,7 @@ app.state.cables.borrow_mut().animate(false);
             ..Default::default()
         }];
         let mut file = os_flp::project::create(&project).unwrap();
+        file.chunks.retain(|c| !matches!(&c.tag.0, b"LPCH" | b"LSCL" | b"LSKB"));
         for chunk in &mut file.chunks {
             let ChunkBody::Events(events) = &mut chunk.body else { continue };
             events.retain(|e| e.id != 51);
@@ -34507,10 +34510,7 @@ app.state.cables.borrow_mut().animate(false);
         app.mouse_down_right();
         app.mouse_up();
         frame(&mut app, &mut canvas, None);
-        let row = app.state.playlist.popup.as_ref().unwrap().items.iter()
-            .position(|item| item.cmd == crate::playlist::Cmd::Mixer(MCmd::InsertMultiple(2))).unwrap();
-        let item = hit_rect(&app, &Action::PlPopup(row));
-        click(&mut app, &mut canvas, item);
+        click_popup_item(&mut app, &mut canvas, |item| item.cmd == crate::playlist::Cmd::Mixer(MCmd::InsertMultiple(2)));
         assert!(app.modal_open());
         app.key(&Key::Character("4".into()), false, false);
         frame(&mut app, &mut canvas, None);
@@ -36704,7 +36704,7 @@ app.state.cables.borrow_mut().animate(false);
         app.state.plugdb.rebuild(&app.state.session.plugins);
         app.state.z = vec![Win::Mixer];
         app.state.browser_tab = 2;
-        app.state.browser_open.extend(["2:Plugin library/Effects".into(), "2:Plugin library/Effects/Other".into()]);
+        app.state.browser_open.extend(["2:Plugin database/Effects".into(), "2:Plugin database/Effects/Other".into()]);
         frame(&mut app, &mut c, None);
         let i = rows(&app.state).iter().position(|r| r.item == Item::Effect(0)).expect("effect row");
         let src = hit_rect(&app, &Action::BrowserRow(i));
@@ -38289,11 +38289,12 @@ app.state.cables.borrow_mut().animate(false);
         let (bx, by) = (bar.cx(), bar.cy());
         step(&mut app, &mut a, &|ap| { ap.mouse_move(bx, by); });
         step(&mut app, &mut a, &|ap| ap.mouse_down());
-        // Keep the top-left grip inside the workspace, clear of the docked Browser.
-        step(&mut app, &mut a, &|ap| { ap.mouse_move(bx + 60.0, by - 80.0); });
+        // Keep the top-left grip inside the workspace, clear of the docked Browser,
+        // and far enough from the Playlist bottom that neither move nor resize snaps.
+        step(&mut app, &mut a, &|ap| { ap.mouse_move(bx + 60.0, by - 40.0); });
         step(&mut app, &mut a, &|ap| ap.mouse_up());
         let r1 = app.state.win_rect(Win::Mixer);
-        assert_eq!((r1.x, r1.y, r1.w, r1.h), (r0.x + 60.0, r0.y - 80.0, r0.w, r0.h));
+        assert_eq!((r1.x, r1.y, r1.w, r1.h), (r0.x + 60.0, r0.y - 40.0, r0.w, r0.h));
 
         // Double-click the title bar: maximize, then double-click again: back to r1.
         for want_max in [true, false] {
@@ -39237,7 +39238,6 @@ app.state.cables.borrow_mut().animate(false);
         app.transport.pretend_at(36., false);
         let check_loop = |app: &App| {
             assert!(app.transport.playing());
-            eprintln!("loop debug: z={:?} song={} range={:?} shown={}", app.state.z, app.state.song_mode, app.state.piano.range, app.state.shown(Win::PianoRoll));
             assert_eq!(app.sync_loop_range(), Some((0, 96)));
         };
         check_loop(&app);

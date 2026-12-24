@@ -64,10 +64,10 @@ pub(super) fn paint(ui: &mut Ui, s: &State, frame: &FrameInfo) {
         .map_or(&[][..], |p| p.notes.as_slice());
     let bars = if show_steps { rk::pattern_bars(s, length * per_step) } else { Vec::new() };
 
-    if s.studio {
+    if s.studio && Chrome::RackInset.get(ui.t).is_none() {
         super::super::kit::lemon::window(ui.c, ui.t, window);
     } else {
-        let panel = if s.graphite { ui.t.rack_inset } else { ui.t.s(BODY) };
+        let panel = if s.graphite || s.studio { ui.t.rack_inset } else { ui.t.s(BODY) };
         ui.c.fill_rrect(window, STUDIO_FRAME_RADIUS, Chrome::RackInset.or(ui.t, panel));
         if s.neon_3036 {
             ui.c.stroke_rrect(window.inset(1.5), STUDIO_FRAME_RADIUS, 3., ui.t.playlist_waveform.with_alpha(ui.c.neon_glow_alpha(42)));

@@ -1224,18 +1224,21 @@ fn attached_header_button(ui: &mut Ui, r: Rect, label: &str, action: MHit, on: b
     };
     let hover = ui.hit(r, command, hint.to_owned());
     let t = ui.t;
-    let base = t.track_header.mix(t.inspector_panel, 0.5);
-    let face = base.mix(t.text_dim, if pressed { 0.12 } else if hover { 0.07 } else { 0.0 });
+    let base = os_theme::chrome::Chrome::MixerAction.or(t, t.track_header.mix(t.inspector_panel, 0.5));
+    let hover_face = os_theme::chrome::Chrome::MixerActionHover.or(t, base.mix(t.text_dim, 0.07));
+    let pressed_face = os_theme::chrome::Chrome::MixerActionPressed.or(t, base.mix(t.text_dim, 0.12));
+    let face = if pressed { pressed_face } else if hover { hover_face } else { base };
+    let edge_color = os_theme::chrome::Chrome::MixerActionEdge.or(t, base.mix(t.text, 0.29));
     if outlined && t.style.graphite {
-        os_ui::kit::bordered(ui.c, r, 0., t.button_border, face);
+        os_ui::kit::bordered(ui.c, r, 0., edge_color, face);
     } else if outlined {
         let edge = 1.0 / scale;
-        ui.c.fill_rrect_matched(r, 3.2, base.mix(t.text, 0.29));
+        ui.c.fill_rrect_matched(r, 3.2, edge_color);
         ui.c.fill_rrect_matched(r.inset(edge), (3.2 - edge).max(0.0), face);
     } else {
         ui.c.fill_rrect(r, 2.0, face);
     }
-    let ink = if on && action == MHit::AnalogConsole { t.accent } else { t.text };
+    let ink = if on && action == MHit::AnalogConsole { t.accent } else { os_theme::chrome::Chrome::MixerActionInk.or(t, t.text) };
     let ink = os_ui::kit::button_ink_on(face, ink);
     if header_uses_icon(action) {
         header_action_icon(ui.c, r, action, on, ink, face);
@@ -3967,10 +3970,11 @@ fn channel_controls_style(ui:&mut Ui,s:&State,n:u16,active:Option<KnobId>,r:Rect
             let ink = label_ink;
             fitted_center(ui.c, console_font(ui,s,8), Rect::new(left.x, y, left.w - 6.0, 10.0), ink, "DRIVE");
             let kind = mx::track(s, n).map_or(0, |track| track.strip[6].min(3) as usize);
-            // The hit area keeps the dropdown aligned with its knob row (the AQUILA layout).
+            // The dropdown arrow sits between the Drive knob and the right half, aligned with the knob row.
             let cy = y + 10.0 + (row - 12.0) * 0.45;
             let bh = (row - 16.0).clamp(10.0, 20.0);
-            let hit = Rect::new(left.x, cy - bh * 0.5, left.w, bh);
+            let arrow_left = (r.x + r.w * 0.27 + radius + 3.0 * control_scale + 0.5).min(left.right() - 4.0);
+            let hit = Rect::new(arrow_left, cy - bh * 0.5, (left.right() - arrow_left).max(4.0), bh);
             let hover = ui.hit(hit, Action::Mix(MHit::DriveType(n)), format!("Drive type: {}", os_dsp::channel_strip::DRIVE_TYPES[kind]));
             ui.c.fill_polygon(&[(left.right()-5.0,y+3.0),(left.right()-1.0,y+3.0),(left.right()-3.0,y+6.0)], if hover { hover_ink } else { ink });
             let right = Rect::new(left.right(), y, r.w * 0.46, 10.0);

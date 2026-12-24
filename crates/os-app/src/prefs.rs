@@ -1226,6 +1226,7 @@ main_gui_scaling = 200%
     #[test]
     fn declarations_match_the_settings_pages() {
         let mut app = App::new(None);
+        app.state.ml_smooth = true;
         app.state.midi.advanced = true;
         crate::settings_file::set_flag(settings::AUDIO_ADVANCED_KEY, true);
         crate::prefs::set_choice(&crate::playlist_grid::STYLE, 1);

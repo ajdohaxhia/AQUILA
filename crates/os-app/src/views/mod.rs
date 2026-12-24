@@ -315,7 +315,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
         // Floating editors may extend beyond the workspace. Their paint and
         // pointer regions must not cover the docked Browser on either side. The pointer's reaches past the window by
         // its resize zones (`resize_zones`, 3 px outside its edges).
-        let pointer = paint_area(s, win).outset(3.0).intersect(&work);
+        let pointer = paint_area(s, win).outset(3.0).intersect(&clip);
         ui.clip_window_controls(pointer, clip, |ui| match win {
             Win::Playlist => ui.part(Seg::Win(win), a, |ui| playlist::paint(ui, s, r, f)),
             Win::Mixer => ui.part(Seg::Win(win), a, |ui| {

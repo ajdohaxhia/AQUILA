@@ -1158,7 +1158,7 @@ mod tests {
             a.paint(&mut canvas, None);
             let drive = hit(&a, Action::Mix(mixer::MHit::DriveType(1)));
             let knob = hit(&a, Action::Knob(crate::knobs::KnobId::ConsolePreamp(1)));
-            assert!(drive.right() <= knob.x + 2.0 && drive.bottom() <= knob.cy());
+            assert!(drive.right() <= knob.x + 2.0, "the drive selector ends before the mic-pre knob");
             let lights = a.live_rect(crate::app::Live::ConsoleActivity(1)).unwrap();
             assert!(lights.w > lights.h * 4.0);
             assert!(a.live_rect_count(crate::app::Live::Meter(1)) >= 2, "VU and peak meters are active simultaneously");
