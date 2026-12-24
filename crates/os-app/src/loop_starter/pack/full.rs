@@ -198,7 +198,7 @@ fn install(
         .open(lock_path)
         .map_err(|e| e.to_string())?;
     lock.try_lock()
-        .map_err(|_| "Another ML Studio instance is installing this library.".to_owned())?;
+        .map_err(|_| "Another AQUILA instance is installing this library.".to_owned())?;
     let archive = base.join(ZIP_PART);
     local_file(&archive)?;
     let agent = ureq::AgentBuilder::new()

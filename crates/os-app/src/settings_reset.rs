@@ -51,7 +51,7 @@ pub(crate) fn confirm(app: &mut crate::app::App) {
     app.show_msg(Msg::new(
         Kind::Question,
         LABEL,
-        spans(&["Restore the default appearance, audio and MIDI settings, shortcuts, menus, and workspace?\n\nML Studio will close and apply the reset the next time it opens. Close any other ML Studio windows using this profile before reopening.\n\nProjects, presets, samples, and activation stay in place. A backup of your current settings is saved in your user data folder."]),
+        spans(&["Restore the default appearance, audio and MIDI settings, shortcuts, menus, and workspace?\n\nAQUILA will close and apply the reset the next time it opens. Close any other ML Studio windows using this profile before reopening.\n\nProjects, presets, samples, and activation stay in place. A backup of your current settings is saved in your user data folder."]),
         &[Answer::Yes, Answer::Cancel],
         Then::ResetSettings,
     ).labelled(&["Reset settings", "Cancel"]));
@@ -59,7 +59,7 @@ pub(crate) fn confirm(app: &mut crate::app::App) {
 
 pub(crate) fn queue() -> io::Result<()> {
     let profile = os_paths::user_dir()
-        .ok_or_else(|| io::Error::other("The ML Studio user data folder is unavailable."))?;
+        .ok_or_else(|| io::Error::other("The AQUILA user data folder is unavailable."))?;
     queue_in(&profile)
 }
 
@@ -106,7 +106,7 @@ fn begin_in(profile: &Path) -> io::Result<(File, Notice)> {
                 ))),
                 Ok(None) => None,
                 Err(error) => Some((Kind::Error, format!(
-                    "Could not finish the settings reset: {error}\n\nClose ML Studio and reopen it to try again."
+                    "Could not finish the settings reset: {error}\n\nClose AQUILA and reopen it to try again."
                 ))),
             }
         }
@@ -115,7 +115,7 @@ fn begin_in(profile: &Path) -> io::Result<(File, Notice)> {
     };
     lease.lock_shared()?;
     let notice = notice.or_else(|| profile.join(PENDING).exists().then(|| (Kind::Info,
-        "Settings reset is waiting. Close all ML Studio windows using this profile, then reopen ML Studio.".into())));
+        "Settings reset is waiting. Close all AQUILA windows using this profile, then reopen AQUILA.".into())));
     Ok((lease, notice))
 }
 

@@ -290,7 +290,7 @@ pub const SAFE_PLUGIN_CHECK: &str = "Open projects with external plug-ins disabl
 pub const NATIVE_HOST_CHECK: &str = "Load installed FL Studio plugins (experimental)";
 /// Shown only while the native host is on: an opened project's native plugins are played by the installed plugins,
 /// never by the built-in ML Studio recreations (spec plugins/fruity-abi.md "Opened projects").
-pub const NATIVE_FIRST_CHECK: &str = "Experimental: real native plugins instead of ML Studio recreations";
+pub const NATIVE_FIRST_CHECK: &str = "Experimental: real native plugins instead of AQUILA recreations";
 /// Plugin manager checks (spec: ui/plugin-manager.md §2).
 pub const STARTUP_CHECK: &str = "Scan for new plugins at startup";
 pub const ERRORS_CHECK: &str = "Rescan plugins with errors";

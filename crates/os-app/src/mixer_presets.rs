@@ -34,7 +34,7 @@ impl Scope {
     }
 
     fn folder(self) -> Result<PathBuf, String> {
-        let root = os_paths::user_file("Mixer Presets").ok_or("The ML Studio profile folder is unavailable")?;
+        let root = os_paths::user_file("Mixer Presets").ok_or("The AQUILA profile folder is unavailable")?;
         Ok(root.join(match self { Self::Mixer => "Mixer States", Self::Track(_) => "Track States" }))
     }
 

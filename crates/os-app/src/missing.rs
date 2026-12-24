@@ -143,11 +143,11 @@ pub fn loaded(app: &mut App) {
 fn missing_box(samples: &[String], plugins: &[String]) -> Msg {
     let count = |v: &[String]| v.iter().collect::<HashSet<_>>().len();
     let (title, intro) = if plugins.is_empty() {
-        ("Missing project files", "ML Studio could not locate these samples. Their file references are preserved.")
+        ("Missing project files", "AQUILA could not locate these samples. Their file references are preserved.")
     } else if samples.is_empty() {
-        ("Plug-ins could not load", "ML Studio kept the saved plug-in settings in this project.")
+        ("Plug-ins could not load", "AQUILA kept the saved plug-in settings in this project.")
     } else {
-        ("Project loading issues", "ML Studio kept the missing sample references and the saved settings for plug-ins that could not load.")
+        ("Project loading issues", "AQUILA kept the missing sample references and the saved settings for plug-ins that could not load.")
     };
     let mut parts: Vec<String> = vec![format!("{intro}\n")];
     if !samples.is_empty() {

@@ -3498,14 +3498,6 @@ pub(crate) fn slot_menu_catalog(s: &State) -> Vec<PItem> {
     default_slot_menu(s, None, slot, 0., 0.).items
 }
 
-/// The menu of slot `slot` of track `track` at `(x, y)`: the plugin's when it holds one, else the effects to add.
-fn slot_plugin_menu(app: &App, track: u16, slot: u8, (x, y): (f32, f32)) -> Popup {
-    if slot_name(&app.state, track, slot).is_none() {
-        return effect_menu(&app.state, slot, x, y);
-    }
-    slot_menu(app, slot, x, y)
-}
-
 /// Filled slot ▸ (§7.2).
 pub fn slot_menu(app: &App, slot: u8, x: f32, y: f32) -> Popup {
     crate::menu_layout::Menu::MixerSlot.popup(default_slot_menu(&app.state, Some(app), slot, x, y))

@@ -18393,6 +18393,10 @@ mod tests {
         }
         std::fs::remove_file(path).unwrap();
     }
+
+    /// A project's Edison slots are opened as Tesla with their sample and recording settings, show Tesla's name and
+    /// keep the file's Edison, whose state Tesla writes back (spec: plugins/tesla/README.md "Opening Edison slots").
+    #[test]
     fn edison_slots_open_as_tesla() {
         use crate::plugins::{fx_key, EDISON_FILE_NAME, TESLA};
         use tesla::sample::{Format, Sample};
@@ -18526,6 +18530,10 @@ mod tests {
         std::fs::remove_file(&path).unwrap();
         std::fs::remove_dir(dir).unwrap();
     }
+
+    /// A project's Love Philter slots are opened as Pulp Filter with their state, show Pulp Filter's name and keep the
+    /// file's Love Philter, whose state Pulp Filter writes back (spec: plugins/lemon-pulp-filter.md §6).
+    #[test]
     fn love_philter_slots_open_as_pulp_filter() {
         use crate::plugins::{LOVE_PHILTER_FILE_NAME, PULP_FILTER, fx_key};
         use os_engine::effects::love_philter::state::{MASTER, State};
@@ -18615,6 +18623,10 @@ mod tests {
             assert!(app.hits.iter().any(|hit| hit.action == Action::PianoTarget), "channel picker stays reachable at {width}");
         }
     }
+
+    /// A project's Maximus slots are opened as Press with their state, show Press's name and keep the file's Maximus,
+    /// whose state Press writes back (spec: plugins/lemon-press.md §6).
+    #[test]
     fn maximus_slots_open_as_press() {
         use crate::plugins::{MAXIMUS_FILE_NAME, PRESS, fx_key};
         use os_engine::effects::maximus::state::{P_LMH_MIX, State};

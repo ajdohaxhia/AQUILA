@@ -1634,7 +1634,7 @@ pub fn edit(app: &mut App, action: Edit) {
                 let active = crate::settings_file::flag(ABLETON_KEYMAP, false);
                 use crate::playlist::Mark::Radio;
                 items.insert(0, PItem::sub("Keyboard layout", vec![
-                    pick("ML Studio Default", Edit::Keymap(false)).mark(Radio(!active)),
+                    pick("AQUILA Default", Edit::Keymap(false)).mark(Radio(!active)),
                     pick("Ableton Live", Edit::Keymap(true)).mark(Radio(active)),
                 ]));
             }
@@ -1645,7 +1645,7 @@ pub fn edit(app: &mut App, action: Edit) {
             app.state.settings.input_editor.notice = if enabled {
                 "Ableton Live keymap selected. Custom shortcuts take priority."
             } else {
-                "ML Studio Default keymap selected."
+                "AQUILA Default keymap selected."
             }.into();
         }
         Edit::LegacyShortcuts => {

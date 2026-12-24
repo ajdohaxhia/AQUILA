@@ -248,7 +248,7 @@ impl App {
                     && !crate::templates::is_startup_template(&pick)
                 {
                     let mut prompt = Msg::new(Kind::Question, "Use as startup template?",
-                        spans(&["Start ML Studio and new projects with ", &name, "?"]),
+                        spans(&["Start AQUILA and new projects with ", &name, "?"]),
                         &[Answer::Yes, Answer::No], Then::UseStartupTemplate(pick));
                     prompt.focus = 1;
                     self.show_msg(prompt);

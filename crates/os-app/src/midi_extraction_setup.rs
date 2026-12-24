@@ -150,7 +150,7 @@ pub(crate) fn prepare(
         .open(root.join("runtime.lock"))
         .map_err(error)?;
     lock.try_lock().map_err(|_| {
-        "MIDI extraction is already running in another ML Studio window.".to_string()
+        "MIDI extraction is already running in another AQUILA window.".to_string()
     })?;
     fs::write(root.join("extract.py"), RUNNER).map_err(error)?;
     if ready(root) {

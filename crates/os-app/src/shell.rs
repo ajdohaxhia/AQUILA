@@ -2585,7 +2585,7 @@ pub fn run() {
         std::process::exit(plugins::window_check::run(&args[1..]));
     }
     if let Err(error) = os_paths::migrate_public_profile() {
-        eprintln!("ML Studio profile migration: {error}");
+        eprintln!("AQUILA profile migration: {error}");
     }
     app::move_old_settings();
     // Hold the profile lease until shutdown has finished writing the workspace.

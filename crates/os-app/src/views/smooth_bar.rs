@@ -118,7 +118,7 @@ pub(super) fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
     ui.hit(title, Action::DragWindow, "Drag the project window");
     ui.c.fill_cell(title, t.window_body);
     for (i, (action, hint, color, icon)) in [
-        (Action::Close, "Close ML Studio", 0xe46962, Icon::Close),
+        (Action::Close, "Close AQUILA", 0xe46962, Icon::Close),
         (Action::Minimize, "Minimize", 0xe9b850, Icon::Minimize),
         (Action::Maximize, "Restore / maximize", 0x6bb968, Icon::Restore),
     ]

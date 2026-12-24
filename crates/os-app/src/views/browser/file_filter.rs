@@ -29,7 +29,7 @@ impl Kind {
         (Self::Audio, "Audio"),
         (Self::Video, "Video"),
         (Self::Midi, "MIDI"),
-        (Self::NativePreset, "ML Studio presets"),
+        (Self::NativePreset, "AQUILA presets"),
         (Self::Vst3Preset, "VST3 presets"),
         (Self::Vst2Preset, "VST2 presets and banks"),
         (Self::Project, "Projects"),

@@ -35,7 +35,7 @@ pub(super) fn frame(ui: &mut Ui, r: Rect) {
     ui.c.fill_rrect(r.outset(6.), 15., Color::rgb(0).with_alpha(62));
     ui.c.fill_rect_gradient(r, Color::rgb(0x1a232e), Color::rgb(0x141b23), 11.);
     ui.c.stroke_rrect(r, 11., 1., Color::rgb(0x536172));
-    ui.c.text(font(13).bold(), r.x + 22., r.y + 16., MUTED, "ML Studio");
+    ui.c.text(font(13).bold(), r.x + 22., r.y + 16., MUTED, "AQUILA");
     ui.c.text(font(34).bold(), r.x + 22., r.y + 33., TEXT, tr("Mix Assistant"));
     ui.hit(
         Rect::new(r.x, r.y, r.w - 46., 76.),

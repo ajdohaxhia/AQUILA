@@ -241,7 +241,7 @@ pub(crate) fn preview(c: &mut Canvas, t: &Palette, section: &str, row: Rect) {
         }
         let font = title(t, kit::title_font(t, Font::new(17)));
         let y = strip.cy() - c.line_height(font) / 2.;
-        c.text_clip(font, strip.x + 7., y, strip.w - 80., t.text, "ML Studio");
+        c.text_clip(font, strip.x + 7., y, strip.w - 80., t.text, "AQUILA");
         buttons(c, t, strip.right() - 63., strip.y, None, None);
         for (i, name) in ["Playlist", "Piano Roll", "Mixer"].into_iter().enumerate() {
             let b = Rect::new(r.x + 12. + i as f32 * 105., r.y + 34., 99., 25.);

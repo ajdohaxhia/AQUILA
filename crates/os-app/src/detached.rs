@@ -272,7 +272,7 @@ impl Pane {
     }
 }
 fn key(w:Win)-> &'static str {match w {Win::Guide=>"native_user_guide",Win::Visualizer=>"native_visualizer",Win::Score=>"native_score_editor",Win::Browser=>"native_browser",Win::Mixer=>"native_mixer",Win::ChannelRack=>"native_channel_rack",Win::PianoRoll=>"native_piano",_=>"native_playlist"}}
-fn title(w:Win)-> &'static str {match w {Win::Guide=>"AQUILA - User Guide",Win::Visualizer=>"AQUILA - Visualizer",Win::Score=>"AQUILA - Score Editor",Win::Browser=>"AQUILA - Browser",Win::Mixer=>"AQUILA - Mixer",Win::ChannelRack=>"ML Studio - Channel Rack",Win::PianoRoll=>"AQUILA - Piano roll",_=>"AQUILA - Playlist"}}
+fn title(w:Win)-> &'static str {match w {Win::Guide=>"AQUILA - User Guide",Win::Visualizer=>"AQUILA - Visualizer",Win::Score=>"AQUILA - Score Editor",Win::Browser=>"AQUILA - Browser",Win::Mixer=>"AQUILA - Mixer",Win::ChannelRack=>"AQUILA - Channel Rack",Win::PianoRoll=>"AQUILA - Piano roll",_=>"AQUILA - Playlist"}}
 impl Windows {
     pub fn relative_motion(&mut self, app: &App, delta: (f64, f64)) -> bool {
         if !mixer_control(app) { return false; }

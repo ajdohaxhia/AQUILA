@@ -166,7 +166,7 @@ pub(crate) fn check_quit_item() -> bool {
     let Some(mtm) = MainThreadMarker::new() else { return false };
     let target: Retained<Target> = unsafe { msg_send![super(mtm.alloc::<Target>().set_ivars(())), init] };
     let menu = app_menu(mtm, &target);
-    let index = menu.indexOfItemWithTitle(ns_string!("Quit ML Studio"));
+    let index = menu.indexOfItemWithTitle(ns_string!("Quit AQUILA"));
     if index < 0 { return false; }
     let Some(item) = menu.itemAtIndex(index) else { return false };
     if item.action() != Some(sel!(pick:)) || item.keyEquivalent().to_string() != "q"

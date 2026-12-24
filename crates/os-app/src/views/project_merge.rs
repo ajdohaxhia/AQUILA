@@ -343,7 +343,7 @@ pub(super) fn paint(ui: &mut Ui, s: &State, modal: &Modal, f: &Form) {
         .source
         .as_ref()
         .map(|s| crate::project_merge::basename(&s.path))
-        .unwrap_or_else(|| "Choose an ML Studio or FL Studio project".into());
+        .unwrap_or_else(|| "Choose an AQUILA or FL Studio project".into());
     ui.c.fill_rrect(field, 4., ui.t.sunken);
     label(
         ui,

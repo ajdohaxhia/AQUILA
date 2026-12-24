@@ -853,7 +853,7 @@ pub(super) fn read(file: &Path, compressed: bool) -> Result<Session> {
             ..Default::default()
         });
     }
-    session.report.insert(0, "Imported LMMS song tracks and supported automation. Save As creates an ML Studio project. Keep the original LMMS project and its media.".into());
+    session.report.insert(0, "Imported LMMS song tracks and supported automation. Save As creates an AQUILA project. Keep the original LMMS project and its media.".into());
     Ok(session)
 }
 
