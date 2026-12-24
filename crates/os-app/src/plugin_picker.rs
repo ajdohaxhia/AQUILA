@@ -537,9 +537,14 @@ pub fn paint(ui:&mut Ui,s:&State){
             let pic=Rect::new(inspector.x+8.,inspector.y+5.,112.,56.);
             if let Some(p)=v.images.get(&e.uid){crate::plugin_artwork::draw(ui,pic,p);}else{fallback(ui,pic,fx);}
             let x=inspector.x+134.;let w=(inspector.w-390.).max(80.);
-            ui.c.text_clip(Font::light(15,0).natural().bold(),x,inspector.y+8.,w,ui.t.text,&e.label);
-            ui.c.text_clip(Font::new(11),x,inspector.y+29.,w,ui.t.text_dim,&format!("{}: {}   |   {}: {}",language.text("Category"),e.category,language.text("Developer"),if e.builtin && e.vendor == crate::plugin_db::BUILTIN_VENDOR { "AQUILA" } else { &e.vendor }));
-            ui.c.text_clip(Font::new(10),x,inspector.y+47.,w,ui.t.text_dim,if v.filter==5{"Hidden from picker - select and Restore below"}else if progress.summary.is_empty(){"Ctrl/Cmd-click: toggle - Shift-click: range"}else{&progress.summary});
+            let note = if v.filter==5{"Hidden from picker - select and Restore below"}else{&progress.summary};
+            let title_y = if note.is_empty() { inspector.y + 14. } else { inspector.y + 8. };
+            let meta_y = if note.is_empty() { inspector.y + 35. } else { inspector.y + 29. };
+            ui.c.text_clip(Font::light(15,0).natural().bold(),x,title_y,w,ui.t.text,&e.label);
+            ui.c.text_clip(Font::new(11),x,meta_y,w,ui.t.text_dim,&format!("{}: {}   |   {}: {}",language.text("Category"),e.category,language.text("Developer"),if e.builtin && e.vendor == crate::plugin_db::BUILTIN_VENDOR { "AQUILA" } else { &e.vendor }));
+            if !note.is_empty() {
+                ui.c.text_clip(Font::new(10),x,inspector.y+47.,w,ui.t.text_dim,note);
+            }
             if v.filter!=5{btn(ui,Rect::new(inspector.right()-186.,inspector.y+17.,100.,32.),"Choose",Hit::Choose,true);}
     }
     btn(ui,Rect::new(inspector.right()-78.,inspector.y+17.,69.,32.),"Close",Hit::Close,false);
@@ -551,15 +556,19 @@ pub fn paint(ui:&mut Ui,s:&State){
     if save_chain { btn(ui,Rect::new(r.x+330.,bulk,110.,24.),"Save as chain",Hit::ChainCreate,false); }
     let summary = if save_chain { 449. } else { 335. };
     ui.c.text_clip(Font::new(10),r.x+summary,bulk+6.,(r.w-summary-20.).max(0.),ui.t.text_dim,&format!("{} selected · Ctrl/Cmd toggle · Shift range · Ctrl+A all",v.multi.len()));
+    let mut tool_x = r.x + 18.;
     if cfg!(windows) {
-        btn(ui,Rect::new(r.x+18.,y,133.,24.),if progress.running{"Cancel generation"}else{"Generate previews"},if progress.running{Hit::CancelGeneration}else{Hit::Generate},false);
+        btn(ui,Rect::new(tool_x,y,133.,24.),if progress.running{"Cancel generation"}else{"Generate previews"},if progress.running{Hit::CancelGeneration}else{Hit::Generate},false);
+        tool_x += 138.;
     }
-    btn(ui,Rect::new(r.x+156.,y,112.,24.),"Manage plugins",Hit::Manage,false);
+    btn(ui,Rect::new(tool_x,y,112.,24.),"Manage plugins",Hit::Manage,false);
+    tool_x += 117.;
     if let Some((fx,e))=current {
-        btn(ui,Rect::new(r.x+273.,y,110.,24.),"Choose picture",Hit::Picture(fx,e.index),false);
+        btn(ui,Rect::new(tool_x,y,110.,24.),"Choose picture",Hit::Picture(fx,e.index),false);
+        tool_x += 115.;
     }
     if progress.failed > 0 {
-        btn(ui,Rect::new(r.x+388.,y,110.,24.),"Preview report",Hit::PreviewReport,false);
+        btn(ui,Rect::new(tool_x,y,110.,24.),"Preview report",Hit::PreviewReport,false);
     }
     btn(ui,Rect::new(r.right()-142.,y,26.,24.),"<",Hit::Page(-1),false);
     ui.c.text_center(Font::new(11),Rect::new(r.right()-112.,y,56.,24.),ui.t.text_dim,&format!("{}/{}",first/rows+1,max.div_ceil(rows)+1));
