@@ -3,6 +3,7 @@
 // Source: SoundCraft 4d1055b5b12f2ccbf3a59d27b3394f2c2350ae79
 // Converted interchange edits to AQUILA clips using the destination tempo map.
 pub mod vendor;
+
 mod reader;
 pub use reader::*;
 use os_model::{Clip, ClipSource, Project};
@@ -85,7 +86,7 @@ mod tests {
             frames: 60000,
             sample_rate: 48000,
         };
-        let plan = Plan {
+        let mut plan = Plan {
             schema_version: 1,
             name: "session".into(),
             sample_rate: 48000,
@@ -101,6 +102,9 @@ mod tests {
             (96, 192, 3, ClipSource::Channel(7), Some((250., 1250.)))
         );
         assert_eq!(plan.placements(&project, 100., 3, 7).unwrap()[0].position, 80);
+        plan.tracks[0].clips[0].start = Rational(501, 1000);
+        let shifted = plan.placements(&project, 120., 0, 0).unwrap();
+        assert_eq!(shifted[0].window, Some((249., 1249.)));
         assert!(Plan { sources: vec![], ..plan }.placements(&project, 120., 0, 0).is_err());
     }
 }
@@ -154,7 +158,10 @@ impl Plan {
                 let end = edit.end.seconds()?;
                 let offset = edit.offset.seconds()?;
                 let limit = offset + (end - start);
-                let position = tick(start)?;
+                let mut position = tick(start)?;
+                if offset + (map.seconds(f64::from(position)) - start) < 0. {
+                    position = position.checked_add(1).ok_or_else(|| ImportError("Edit outside playlist".into()))?;
+                }
                 let finish = tick(end)?;
                 if finish <= position
                     || media.sample_rate == 0
@@ -162,10 +169,17 @@ impl Plan {
                 {
                     return Err(ImportError(format!("Invalid edit duration: {}", edit.name)));
                 }
+                // Keep source and timeline clocks aligned at both rounded cuts.
+                let origin = offset - start;
+                let from = (origin + map.seconds(f64::from(position))).max(0.);
+                let to = (origin + map.seconds(f64::from(finish))).min(media.frames as f64 / media.sample_rate as f64);
+                if to <= from {
+                    return Err(ImportError("Empty source window".into()));
+                }
                 let clip = Clip::new(position, finish - position, row, ClipSource::Channel(channel));
                 clips.push(Clip {
                     name: Some(edit.name.as_str().into()),
-                    window: Some((offset * 1000., limit * 1000.)),
+                    window: Some((from * 1000., to * 1000.)),
                     ..clip
                 });
             }
