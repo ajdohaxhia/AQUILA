@@ -110,6 +110,9 @@ pub(crate) fn kept(s: &State, slot: usize) -> WinState {
 /// How tall the editor's pane is in a workspace `h` tall.
 fn height(s: &State, h: f32) -> f32 {
     let wanted = if s.dock.height > 0.0 { s.dock.height } else { (h * 0.46).round() };
+    // The chord panel comes on top of what the notes had.
+    let chords = s.piano.harmony.open && editor(s) == Some(Win::PianoRoll);
+    let wanted = if chords { wanted.max(s.piano.harmony.dock_height + 320.0) } else { wanted };
     wanted.min(h - LEAST.0).max(LEAST.1.min(h * 0.6)).round()
 }
 

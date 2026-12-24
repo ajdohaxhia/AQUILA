@@ -5738,6 +5738,8 @@ pub(crate) mod tests {
 
     #[test]
     fn playback_bursts_preserve_every_sample_and_position() {
+        // The feeder asks the one input monitor how to work: no other test may have it on.
+        let _lock=crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e|e.into_inner());
         struct Ramp(u64);
         impl os_engine::engine::MixerInput for Ramp {
             fn render(&mut self, _: u32, tracks: &mut [Vec<f32>]) {

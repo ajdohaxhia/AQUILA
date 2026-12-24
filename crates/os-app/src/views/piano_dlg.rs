@@ -58,27 +58,35 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let d = &s.piano_dlg;
     let (w, h) = size(d, d.tool);
     let (bg, line, panel) = (t.s(0x2f3335), t.s(0x16191a), t.s(0x272b2d));
-    if lemon {
-        lk::outlined(ui.c, win, lk::r_panel(t), line, bg);
-    } else {
-        ui.c.fill_rect(win, line);
-        ui.c.fill_rect(win.inset(1.0), bg);
-    }
-    ui.hit(win, Action::Swallow, "");
-    ui.hit(at(1.0, 1.0, w - 30.0, 26.0), Action::WinDrag(Win::PianoDlg), "");
-    // FL's narrow dialogs: the title condensed to end before ×.
     let language = Language::current();
     let name = language.text(if d.on_events { d.tool.events_title() } else { d.tool.title_on(s.piano.lane) });
-    let title = ui.c.fit_font(Font::new(17), name, w - 31.0);
-    label(ui, title, x0 + 7.0, y0 + 15.0, -1, t.text, name);
-    let close = at(w - 20.0, 10.0, 10.0, 10.0);
-    let hov = ui.hit(close.outset(4.0), Action::CloseWin(Win::PianoDlg), "Close (puts the notes back)");
-    icons::draw(ui.c, Icon::Close, close.outset(1.0), if hov { t.tx(0xffffff) } else { t.glyph });
+    // Where the window stands says that it is the piano roll's.
+    let short = name.rsplit_once(" - ").map_or(name, |(_, name)| name);
+    let mut letters = short.chars();
+    let short = letters.next().map_or(String::new(), |first| first.to_uppercase().chain(letters).collect());
+    if !super::strum::tool_sheet(ui, win, &short, Win::PianoDlg) {
+        if lemon {
+            lk::outlined(ui.c, win, lk::r_panel(t), line, bg);
+        } else {
+            ui.c.fill_rect(win, line);
+            ui.c.fill_rect(win.inset(1.0), bg);
+        }
+        ui.hit(win, Action::Swallow, "");
+        ui.hit(at(1.0, 1.0, w - 30.0, 26.0), Action::WinDrag(Win::PianoDlg), "");
+        // FL's narrow dialogs: the title condensed to end before ×.
+        let title = ui.c.fit_font(Font::new(17), name, w - 31.0);
+        label(ui, title, x0 + 7.0, y0 + 15.0, -1, t.text, name);
+        let close = at(w - 20.0, 10.0, 10.0, 10.0);
+        let hov = ui.hit(close.outset(4.0), Action::CloseWin(Win::PianoDlg), "Close (puts the notes back)");
+        icons::draw(ui.c, Icon::Close, close.outset(1.0), if hov { t.tx(0xffffff) } else { t.glyph });
+    }
 
     // Limit, LFO, Quantize, Chop and Randomize draw their own panels.
     let body = at(7.0, 28.0, w - 14.0, h - 71.0);
     if !matches!(d.tool, Tool::Limit | Tool::Lfo | Tool::Quantize | Tool::Chop | Tool::Randomize) {
-        if lemon {
+        if super::strum::tool_panel(ui, body) {
+            // Its card is drawn.
+        } else if lemon {
             ui.c.stroke_rrect(body, lk::r_small(t), 1.0, line);
         } else {
             ui.c.fill_rect(body, line);
@@ -100,7 +108,9 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     // Reset, Accept.
     let lf = Font::new(15);
     for (r, act, name, hint) in [(at(7.0, h - 35.0, 60.0, 28.0), Act::Reset, "Reset", "Reset every control"), (at(w - 67.0, h - 35.0, 60.0, 28.0), Act::Accept, "Accept", "Accept the change")] {
+        let main = act == Act::Accept;
         let hov = ui.hit(r, Action::PianoDlg(act), language.text(hint));
+        if super::strum::tool_button(ui, r, name, main, hov) { continue; }
         super::button_face(ui, r, if hov { Look::Hover } else { Look::Off });
         let name = language.text(name);
         let font = ui.c.fit_font(lf, name, r.w - 8.0);
@@ -252,7 +262,9 @@ fn lfo(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
     let (line, panel) = (t.s(0x16191a), t.s(0x272b2d));
     for (x, y, w, h) in [(8.0, 29.0, 93.0, 167.0), (110.0, 29.0, 93.0, 167.0), (8.0, 205.0, 195.0, 74.0)] {
         let r = Rect::new(x0 + x, y0 + y, w, h);
-        if lemon {
+        if super::strum::tool_panel(ui, r) {
+            // Its card is drawn.
+        } else if lemon {
             ui.c.fill_rrect(r, lk::r_small(t), panel);
             ui.c.stroke_rrect(r, lk::r_small(t), 1.0, line);
         } else {
@@ -297,7 +309,9 @@ fn quant(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
     let d = &s.piano_dlg;
     for (x, y, w, h) in [(7.0, 28.0, 267.0, 28.0), (7.0, 63.0, 266.0, 204.0)] {
         let r = Rect::new(x0 + x, y0 + y, w, h);
-        if lemon {
+        if super::strum::tool_panel(ui, r) {
+            // Its card is drawn.
+        } else if lemon {
             ui.c.stroke_rrect(r, lk::r_small(t), 1.0, line);
         } else {
             ui.c.fill_rect(r, line);
@@ -377,7 +391,9 @@ fn chop(ui: &mut Ui, s: &State, x0: f32, y0: f32) {
     let (line, panel) = (t.s(0x16191a), t.s(0x272b2d));
     for (x, y, w, h) in [(7.0, 28.0, 267.0, 28.0), (7.0, 63.0, 267.0, 191.0)] {
         let r = Rect::new(x0 + x, y0 + y, w, h);
-        if lemon {
+        if super::strum::tool_panel(ui, r) {
+            // Its card is drawn.
+        } else if lemon {
             ui.c.stroke_rrect(r, lk::r_small(t), 1.0, line);
         } else {
             ui.c.fill_rect(r, line);
@@ -463,7 +479,9 @@ fn rand_section(ui: &mut Ui, s: &State, x0: f32, y0: f32, y: f32, h: f32, act: A
     let t = ui.t;
     let full = Rect::new(x0 + 7.0, y0 + y, 267.0, h);
     let head = Rect::new(full.x, full.y, full.w, 20.0);
-    if super::lemon(ui) {
+    if super::strum::tool_panel(ui, full) {
+        // Its card is drawn.
+    } else if super::lemon(ui) {
         ui.c.fill_rrect(full, lk::r_small(t), t.s(0x272b2d));
         ui.c.fill_rrect(head, lk::r_small(t), t.s(0x232628));
     } else {
@@ -645,7 +663,9 @@ fn section(ui: &mut Ui, s: &State, x0: f32, y0: f32, y: f32, i: u8, name: &str) 
     let shut = s.piano_dlg.collapsed[usize::from(i)];
     let head = Rect::new(x0 + 7.0, y0 + y, 418.0, 20.0);
     let full = Rect::new(head.x, head.y, head.w, head.h + if shut { 0.0 } else { PANELS[usize::from(i)] });
-    if super::lemon(ui) {
+    if super::strum::tool_panel(ui, full) {
+        // Its card is drawn.
+    } else if super::lemon(ui) {
         ui.c.fill_rrect(full, lk::r_small(t), t.s(0x272b2d));
         ui.c.fill_rrect(head, lk::r_small(t), t.s(0x232628));
     } else {

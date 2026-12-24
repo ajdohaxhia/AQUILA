@@ -1330,6 +1330,8 @@ pub const DOCK_MAX: f32 = 510.;
 pub fn dock(s: &State, r: Rect) -> (Rect, Option<Rect>) {
     // Keep the Piano Roll's title, ruler and enough of the note grid visible.
     let height = s.piano.harmony.dock_height.min((r.h - 143.).max(0.));
+    // The Studio skin's lane of values stands under the notes: they keep a room of their own over both.
+    let height = if s.studio { height.min((r.h - 300.).max(130.)) } else { height };
     if !s.piano.harmony.open || height < 112. || r.w < 265. {
         return (r, None);
     }
@@ -1397,7 +1399,7 @@ pub fn paint_ghosts(ui: &mut Ui, s: &State, geom: &piano::Geom) {
             continue;
         }
         let active = (start..end).contains(&note.position);
-        let ink = workspace::DRAFT;
+        let ink = if s.studio { ui.t.main().mix(os_ui::Color::rgb(0xffffff), 0.2) } else { workspace::DRAFT };
         ui.c.fill_rrect(rect, 2., ink.with_alpha(if active { 34 } else { 10 }));
         ui.c.stroke_rrect(rect, 2., if active { 1.5 } else { 1. }, ink.with_alpha(if active { 250 } else { 160 }));
     }

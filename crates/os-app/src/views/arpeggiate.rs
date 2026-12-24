@@ -49,23 +49,28 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let lemon = super::lemon(ui);
     let set = &s.arp.set;
     let (bg, line, panel) = (t.s(0x2f3335), t.s(0x16191a), t.s(0x272b2d));
-    if lemon {
-        lk::outlined(ui.c, win, lk::r_panel(t), line, bg);
-    } else {
-        ui.c.fill_rect(win, line);
-        ui.c.fill_rect(win.inset(1.0), bg);
+    let language = crate::prefs::language::Language::current();
+    if !super::strum::tool_sheet(ui, win, language.text("Arpeggiate"), Win::Arp) {
+        if lemon {
+            lk::outlined(ui.c, win, lk::r_panel(t), line, bg);
+        } else {
+            ui.c.fill_rect(win, line);
+            ui.c.fill_rect(win.inset(1.0), bg);
+        }
+        ui.hit(win, Action::Swallow, "");
+        ui.hit(at(1.0, 1.0, SIZE.0 - 30.0, 26.0), Action::WinDrag(Win::Arp), "");
+        label(ui, Font::new(17), x0 + 7.0, y0 + 14.0, -1, t.text, "Piano roll - arpeggiator");
+        let close = at(284.0, 10.0, 10.0, 10.0);
+        let hov = ui.hit(close.outset(4.0), Action::CloseWin(Win::Arp), "Close (puts the notes back)");
+        icons::draw(ui.c, Icon::Close, close.outset(1.0), if hov { t.tx(0xffffff) } else { t.glyph });
     }
-    ui.hit(win, Action::Swallow, "");
-    ui.hit(at(1.0, 1.0, SIZE.0 - 30.0, 26.0), Action::WinDrag(Win::Arp), "");
-    label(ui, Font::new(17), x0 + 7.0, y0 + 14.0, -1, t.text, "Piano roll - arpeggiator");
-    let close = at(284.0, 10.0, 10.0, 10.0);
-    let hov = ui.hit(close.outset(4.0), Action::CloseWin(Win::Arp), "Close (puts the notes back)");
-    icons::draw(ui.c, Icon::Close, close.outset(1.0), if hov { t.tx(0xffffff) } else { t.glyph });
 
     let lf = Font::new(15);
     let small = Font::new(9);
     let boxed = |ui: &mut Ui, r: Rect| {
-        if lemon {
+        if super::strum::tool_panel(ui, r) {
+            // Its card is drawn.
+        } else if lemon {
             ui.c.stroke_rrect(r, lk::r_small(t), 1.0, line);
         } else {
             ui.c.fill_rect(r, line);
@@ -141,6 +146,7 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     // Reset, Accept.
     for (r, act, name, hint) in [(at(6.0, 295.0, 59.0, 28.0), Act::Reset, "Reset", "Reset every control"), (at(235.0, 295.0, 59.0, 28.0), Act::Accept, "Accept", "Accept the arpeggio")] {
         let hov = ui.hit(r, Action::Arp(act), hint);
+        if super::strum::tool_button(ui, r, name, act == Act::Accept, hov) { continue; }
         super::button_face(ui, r, if hov { Look::Hover } else { Look::Off });
         label(ui, lf, r.cx(), r.cy(), 0, if hov { t.tx(0xffffff) } else { t.text }, name);
     }

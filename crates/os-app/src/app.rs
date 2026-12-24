@@ -27289,7 +27289,8 @@ mod tests {
         let original_selection = app.state.selected_mixer;
         let inherited = points.map(|(x, y)| sample(&canvas, x, y));
         let meter_pixels = |c: &Canvas| {
-            let (x, y, w, h) = c.device_rect(meter.inset(1.0));
+            // The strip's face shows at the corners of its rounded frame.
+            let (x, y, w, h) = c.device_rect(meter.inset(4.0));
             let stride = c.pixmap.width() as usize;
             (y..y + h).flat_map(|row| c.pixmap.pixels()[row * stride + x..row * stride + x + w].iter().copied())
                 .collect::<Vec<_>>()

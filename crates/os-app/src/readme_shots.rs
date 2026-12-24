@@ -380,6 +380,15 @@ fn scene(name: &str, wav: &Path, size: (f32, f32)) -> Option<App> {
             crate::patterns::select(s, 1);
             s.raise(Win::ChannelRack);
         }
+        // The chord workspace beside the piano roll, and one of the roll's tools.
+        "chords" | "strum" | "quantize" => {
+            s.raise(Win::PianoRoll);
+            if name == "chords" { app.act(crate::app::Action::Harmony(crate::harmony::HCmd::Open)); }
+            else {
+                use crate::piano_tools::NCmd;
+                crate::piano_tools::run(&mut app, if name == "strum" { NCmd::Strum } else { NCmd::Dialog(crate::piano_dlg::Tool::Quantize) });
+            }
+        }
         // What an empty slot of a channel offers.
         "effects" => {
             app.state.plugdb.rebuild(&app.state.session.plugins);

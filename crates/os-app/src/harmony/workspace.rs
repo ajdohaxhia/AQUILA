@@ -21,6 +21,33 @@ const RULE: Color = Color::rgb(0x3b4651);
 const TEXT: Color = Color::rgb(0xf3f5f7);
 const DIM: Color = Color::rgb(0xaab5c0);
 const DARK: Color = Color::rgb(0x101920);
+/// The panel's colours: its own, or the Studio skin's.
+#[derive(Clone, Copy)]
+struct Hues {
+    draft: Color,
+    panel: Color,
+    well: Color,
+    control: Color,
+    hover: Color,
+    border: Color,
+    rule: Color,
+    text: Color,
+    dim: Color,
+    dark: Color,
+    notes: Color,
+}
+
+fn hues(ui: &Ui) -> Hues {
+    let t = ui.t;
+    if !t.style.studio() {
+        return Hues { draft: DRAFT, panel: PANEL, well: WELL, control: CONTROL, hover: HOVER, border: BORDER, rule: RULE, text: TEXT, dim: DIM, dark: DARK, notes: NOTES };
+    }
+    Hues {
+        draft: t.main(), panel: t.window_body, well: t.window_body.shade(0.03), control: t.button, hover: t.button_hi, border: t.window_border,
+        rule: t.window_border, text: t.text, dim: t.text_dim, dark: os_theme::design::ink_on(t.main()), notes: t.main().mix(Color::rgb(0xffffff), 0.3),
+    }
+}
+
 const GAP: f32 = 8.;
 
 fn workspace_font(size: u16) -> Font {
@@ -36,6 +63,7 @@ enum Face {
 }
 
 fn text(ui: &mut Ui, r: Rect, font: Font, ink: Color, value: &str) {
+    let value = crate::prefs::language::Language::current().text(value);
     let y = r.cy() - ui.c.line_height(font) / 2.;
     ui.c.text_clip(font, r.x, y, r.w.max(1.), ink, value);
 }
@@ -53,18 +81,20 @@ fn button_hint(
     face: Face,
     hint: &str,
 ) {
+    let hues = hues(ui);
+    let label = crate::prefs::language::Language::current().text(label);
     let enabled = !matches!(face, Face::Disabled);
     let hot = enabled && ui.hit(r, Action::Harmony(cmd), hint.to_owned());
     let menu = matches!(cmd, HCmd::Menu(_)) && !label.is_empty();
     let (fill, rim, ink) = match face {
-        Face::Quiet if !hot => (None, None, DIM),
+        Face::Quiet if !hot => (None, None, hues.dim),
         Face::Accent => (
-            Some(if hot { Color::rgb(0x86f5fc) } else { DRAFT }),
+            Some(if hot { hues.draft.mix(Color::rgb(0xffffff), 0.3) } else { hues.draft }),
             None,
-            DARK,
+            hues.dark,
         ),
-        Face::Disabled => (Some(PANEL), Some(RULE), DIM.with_alpha(150)),
-        _ => (Some(if hot { HOVER } else { CONTROL }), Some(BORDER), TEXT),
+        Face::Disabled => (Some(hues.panel), Some(hues.rule), hues.dim.with_alpha(150)),
+        _ => (Some(if hot { hues.hover } else { hues.control }), Some(hues.border), hues.text),
     };
     if let Some(fill) = fill {
         ui.c.fill_rrect(r, 5., fill);
@@ -100,7 +130,7 @@ fn button_hint(
         );
     }
     if menu {
-        kit::triangle(ui.c, r.right() - 8., r.cy(), 2.6, kit::Dir::Down, DIM);
+        kit::triangle(ui.c, r.right() - 8., r.cy(), 2.6, kit::Dir::Down, hues.dim);
     }
 }
 
@@ -118,6 +148,7 @@ fn key_label(h: &Harmony) -> String {
 }
 
 fn header(ui: &mut Ui, h: &Harmony, r: Rect) {
+    let hues = hues(ui);
     let wide = r.w >= 670.;
     let (play, play_icon, play_title) = if h.playing() {
         (HCmd::Stop, Icon::Stop, "Stop draft")
@@ -189,9 +220,10 @@ fn header(ui: &mut Ui, h: &Harmony, r: Rect) {
     } else {
         "Chords"
     };
-    let font = workspace_font(if r.h >= 32. { 21 } else { 17 }).bold();
+    let label = crate::prefs::language::Language::current().text(label);
+    let font = if ui.t.style.studio() { Font::new(17).bold() } else { workspace_font(if r.h >= 32. { 21 } else { 17 }).bold() };
     let title = ui.c.text_width(font, label).min((right - r.x).max(0.));
-    text(ui, Rect::new(r.x, r.y, title + 1., r.h), font, TEXT, label);
+    text(ui, Rect::new(r.x, r.y, title + 1., r.h), font, hues.text, label);
     if wide {
         let x = r.x + title + 16.;
         let key = key_label(h);
@@ -211,6 +243,7 @@ fn header(ui: &mut Ui, h: &Harmony, r: Rect) {
 }
 
 fn progression_header(ui: &mut Ui, h: &Harmony, r: Rect, collapsed: bool) {
+    let hues = hues(ui);
     let wide = r.w >= 670.;
     let labels = r.w >= 496.;
     let mut right = r.right();
@@ -278,7 +311,7 @@ fn progression_header(ui: &mut Ui, h: &Harmony, r: Rect, collapsed: bool) {
             ui,
             Rect::new(r.x, r.y, (right - r.x).max(0.), r.h),
             workspace_font(17).bold(),
-            TEXT,
+            hues.text,
             "Progression",
         );
     } else {
@@ -316,6 +349,7 @@ fn degree_name(h: &Harmony, degree: usize) -> String {
 }
 
 fn card(ui: &mut Ui, h: &Harmony, r: Rect, index: usize, length: &str, keys: &[u16]) {
+    let hues = hues(ui);
     let c = &h.slots[index];
     let name = h.chord_name(c, false);
     let function = roman(h, c);
@@ -333,11 +367,11 @@ fn card(ui: &mut Ui, h: &Harmony, r: Rect, index: usize, length: &str, keys: &[u
         "Select chord. Drag to reorder or right-click for chord actions",
     );
     let fill = if selected || sounding {
-        Color::rgb(0x1b3842)
+        if ui.t.style.studio() { hues.control.mix(hues.draft, 0.32) } else { Color::rgb(0x1b3842) }
     } else if hot {
-        HOVER
+        hues.hover
     } else {
-        CONTROL
+        hues.control
     };
     ui.c.fill_rrect(r, 7., fill);
     ui.c.stroke_rrect(
@@ -345,9 +379,9 @@ fn card(ui: &mut Ui, h: &Harmony, r: Rect, index: usize, length: &str, keys: &[u
         7.,
         if selected || moving { 1.7 } else { 1. },
         if selected || sounding || moving {
-            DRAFT
+            hues.draft
         } else {
-            BORDER
+            hues.border
         },
     );
     let handle_x = r.x + 12.;
@@ -356,7 +390,7 @@ fn card(ui: &mut Ui, h: &Harmony, r: Rect, index: usize, length: &str, keys: &[u
             handle_x,
             r.cy() + offset,
             1.35,
-            if hot { TEXT } else { DIM },
+            if hot { hues.text } else { hues.dim },
         );
     }
     let thumbnail = r.w >= 111. && !keys.is_empty();
@@ -374,7 +408,7 @@ fn card(ui: &mut Ui, h: &Harmony, r: Rect, index: usize, length: &str, keys: &[u
             18
         })
         .bold(),
-        TEXT,
+        hues.text,
         &name,
     );
     if r.h >= 63. {
@@ -382,7 +416,7 @@ fn card(ui: &mut Ui, h: &Harmony, r: Rect, index: usize, length: &str, keys: &[u
             ui,
             text_row(31., 15.),
             workspace_font(12).bold(),
-            DIM,
+            hues.dim,
             &function,
         );
     }
@@ -390,19 +424,19 @@ fn card(ui: &mut Ui, h: &Harmony, r: Rect, index: usize, length: &str, keys: &[u
         ui,
         text_row(r.h - 19., 15.),
         workspace_font(12),
-        DIM,
+        hues.dim,
         length,
     );
     if c.locked {
-        ui.c.fill_circle(r.right() - 10., r.y + 9., 2., NOTES);
+        ui.c.fill_circle(r.right() - 10., r.y + 9., 2., hues.notes);
     }
     if thumbnail {
         let x = r.x + r.w * 0.60;
         let thumb = Rect::new(x, r.y + 10., (r.right() - x - 10.).max(8.), r.h - 20.);
-        ui.c.fill_rrect(thumb, 3., PANEL.with_alpha(115));
+        ui.c.fill_rrect(thumb, 3., hues.panel.with_alpha(115));
         for i in 0..=4 {
             let y = thumb.y + i as f32 * thumb.h / 4.;
-            ui.c.line(thumb.x, y, thumb.right(), y, 0.6, BORDER.with_alpha(105));
+            ui.c.line(thumb.x, y, thumb.right(), y, 0.6, hues.border.with_alpha(105));
         }
         let lo = *keys.iter().min().unwrap();
         let hi = *keys.iter().max().unwrap();
@@ -412,7 +446,7 @@ fn card(ui: &mut Ui, h: &Harmony, r: Rect, index: usize, length: &str, keys: &[u
             ui.c.fill_rrect(
                 Rect::new(thumb.x + 3., y - 1.5, thumb.w - 6., 3.),
                 1.4,
-                NOTES,
+                hues.notes,
             );
         }
     }
@@ -492,9 +526,10 @@ fn cards(ui: &mut Ui, h: &Harmony, r: Rect, voiced: &[Vec<u16>], lengths: &[Stri
 }
 
 fn text_entry(ui: &mut Ui, h: &Harmony, r: Rect, field: &dialog_text::Field) {
+    let hues = hues(ui);
     let field_height = (r.h - 18.).clamp(22., 34.);
     let box_ = Rect::new(r.x, r.y + 2., r.w - 77., field_height);
-    ui.c.fill_rrect(box_, 5., CONTROL);
+    ui.c.fill_rrect(box_, 5., hues.control);
     ui.c.stroke_rrect(
         box_.inset(0.5),
         5.,
@@ -502,7 +537,7 @@ fn text_entry(ui: &mut Ui, h: &Harmony, r: Rect, field: &dialog_text::Field) {
         if h.error.is_some() {
             Color::rgb(0xff8980)
         } else {
-            BORDER
+            hues.border
         },
     );
     let inner = box_.inset(7.);
@@ -512,8 +547,8 @@ fn text_entry(ui: &mut Ui, h: &Harmony, r: Rect, field: &dialog_text::Field) {
         field,
         h.focused,
         workspace_font(13),
-        TEXT,
-        DRAFT.with_alpha(75),
+        hues.text,
+        hues.draft.with_alpha(75),
         if h.naming_preset { "Category | Preset name" } else { "Cmaj7 Am7:1/8 Dm7 G7" },
     );
     dialog_text::carets(
@@ -545,13 +580,14 @@ fn text_entry(ui: &mut Ui, h: &Harmony, r: Rect, field: &dialog_text::Field) {
 }
 
 fn tabs(ui: &mut Ui, h: &Harmony, r: Rect) {
+    let hues = hues(ui);
     let entries = [
         (WorkspaceTab::Chord, "Chord", 80.),
         (WorkspaceTab::Performance, "Performance", 117.),
         (WorkspaceTab::ScaleInput, "Scale & Input", 115.),
     ];
     let ratio = (r.w / 330.).min(1.);
-    ui.c.line(r.x, r.bottom(), r.right(), r.bottom(), 1., RULE);
+    ui.c.line(r.x, r.bottom(), r.right(), r.bottom(), 1., hues.rule);
     let mut x = r.x;
     for (tab, label, width) in entries {
         let w = width * ratio;
@@ -572,11 +608,12 @@ fn tabs(ui: &mut Ui, h: &Harmony, r: Rect) {
 }
 
 fn field(ui: &mut Ui, r: Rect, name: &str, value: &str, cmd: HCmd) {
+    let hues = hues(ui);
     text(
         ui,
         Rect::new(r.x + 1., r.y, r.w - 1., 17.),
         workspace_font(12),
-        DIM,
+        hues.dim,
         name,
     );
     button(
@@ -609,6 +646,7 @@ fn quality(h: &Harmony, c: &Chord) -> &'static str {
 }
 
 fn keybed(ui: &mut Ui, r: Rect, keys: &[u16]) {
+    let hues = hues(ui);
     if keys.is_empty() || r.w < 90. || r.h < 25. {
         return;
     }
@@ -630,7 +668,7 @@ fn keybed(ui: &mut Ui, r: Rect, keys: &[u16]) {
                 key_rect,
                 2.,
                 if keys.contains(&key) {
-                    DRAFT
+                    hues.draft
                 } else {
                     Color::rgb(0xdce2e8)
                 },
@@ -650,9 +688,9 @@ fn keybed(ui: &mut Ui, r: Rect, keys: &[u16]) {
             rect,
             2.,
             if keys.contains(&key) {
-                Color::rgb(0x21b9da)
+                if ui.t.style.studio() { hues.draft } else { Color::rgb(0x21b9da) }
             } else {
-                DARK
+                hues.dark
             },
         );
     }
@@ -665,12 +703,13 @@ fn keybed(ui: &mut Ui, r: Rect, keys: &[u16]) {
         ui,
         Rect::new(r.x, r.y + key_h + 4., r.w, 16.),
         workspace_font(12),
-        DIM,
+        hues.dim,
         &names,
     );
 }
 
 fn chord_editor(ui: &mut Ui, h: &Harmony, r: Rect, keys: &[u16], length: &str) {
+    let hues = hues(ui);
     let c = &h.slots[h.selected];
     let wide = r.w >= 740.;
     let left = if wide { (r.w * 0.56).max(470.) } else { r.w };
@@ -684,7 +723,7 @@ fn chord_editor(ui: &mut Ui, h: &Harmony, r: Rect, keys: &[u16], length: &str) {
         ui,
         Rect::new(r.x, r.y, title_width, 33.),
         font,
-        TEXT,
+        hues.text,
         &symbol,
     );
     let ns = h.scale_notes();
@@ -702,7 +741,7 @@ fn chord_editor(ui: &mut Ui, h: &Harmony, r: Rect, keys: &[u16], length: &str) {
                 ui,
                 Rect::new(choices.x, choices.y, label_width, choices.h),
                 workspace_font(12),
-                DIM,
+                hues.dim,
                 "Scale degree",
             );
         }
@@ -756,7 +795,7 @@ fn chord_editor(ui: &mut Ui, h: &Harmony, r: Rect, keys: &[u16], length: &str) {
         ("Inversion", inversion.as_str(), HCmd::Menu(13), 0.24),
         (
             "Voicing",
-            ["Close", "Open", "Octave", "Stacked"][c.voicing as usize],
+            ["Close voicing", "Open voicing", "Octave", "Stacked"][c.voicing as usize],
             HCmd::Menu(8),
             0.21,
         ),
@@ -792,7 +831,7 @@ fn chord_editor(ui: &mut Ui, h: &Harmony, r: Rect, keys: &[u16], length: &str) {
             r.x + left + 12.,
             r.bottom() - 6.,
             1.,
-            RULE,
+            hues.rule,
         );
         Rect::new(r.x + left + 26., r.y + 6., r.w - left - 140., r.h - 12.)
     } else {
@@ -850,35 +889,37 @@ fn chord_editor(ui: &mut Ui, h: &Harmony, r: Rect, keys: &[u16], length: &str) {
             ui,
             Rect::new(r.x + 1., audition_y, (r.w - 221.).max(1.), 27.),
             workspace_font(12),
-            DIM,
+            hues.dim,
             &pitches,
         );
     }
 }
 
 fn toggle(ui: &mut Ui, r: Rect, label: &str, cmd: HCmd, on: bool) {
+    let hues = hues(ui);
     let hot = ui.hit(r, Action::Harmony(cmd), label.to_owned());
     if hot {
-        ui.c.fill_rrect(r, 4., HOVER);
+        ui.c.fill_rrect(r, 4., hues.hover);
     }
     text(
         ui,
         Rect::new(r.x + 4., r.y, r.w - 40., r.h),
         workspace_font(13),
-        TEXT,
+        hues.text,
         label,
     );
     let switch = Rect::new(r.right() - 32., r.cy() - 7., 28., 14.);
-    ui.c.fill_rrect(switch, 7., if on { DRAFT } else { BORDER });
+    ui.c.fill_rrect(switch, 7., if on { hues.draft } else { hues.border });
     let x = if on {
         switch.right() - 7.
     } else {
         switch.x + 7.
     };
-    ui.c.fill_circle(x, switch.cy(), 4.3, if on { DARK } else { TEXT });
+    ui.c.fill_circle(x, switch.cy(), 4.3, if on { hues.dark } else { hues.text });
 }
 
 fn performance(ui: &mut Ui, h: &Harmony, r: Rect) {
+    let hues = hues(ui);
     let c = &h.slots[h.selected];
     let cols = if r.w < 610. { 3 } else { 6 };
     let width = (r.w - GAP * (cols - 1) as f32) / cols as f32;
@@ -952,7 +993,7 @@ fn performance(ui: &mut Ui, h: &Harmony, r: Rect) {
         ui,
         Rect::new(octave.x + 32., octave.y, 63., octave.h),
         workspace_font(13),
-        TEXT,
+        hues.text,
         &format!("Octave {}", h.octave),
     );
     button(
@@ -1021,11 +1062,12 @@ fn scale_input(ui: &mut Ui, h: &Harmony, r: Rect) {
 }
 
 pub(crate) fn paint(ui: &mut Ui, s: &State, r: Rect) {
+    let hues = hues(ui);
     let h = &s.piano.harmony;
     ui.hit(r, Action::Harmony(HCmd::Focus), "Chord Workspace");
     ui.c.push_clip(r);
-    ui.c.fill_rect(r, PANEL);
-    ui.c.stroke_rrect(r.inset(1.), 6., 1., RULE);
+    ui.c.fill_rect(r, hues.panel);
+    ui.c.stroke_rrect(r.inset(1.), 6., 1., hues.rule);
     let grip = Rect::new(
         r.x + 1.,
         if h.dock_top {
@@ -1041,7 +1083,7 @@ pub(crate) fn paint(ui: &mut Ui, s: &State, r: Rect) {
         Action::Harmony(HCmd::Resize),
         "Drag the divider to resize Chord Workspace",
     );
-    ui.c.fill_rect(grip, if hot { HOVER } else { RULE });
+    ui.c.fill_rect(grip, if hot { hues.hover } else { hues.rule });
     for dy in [-1.5, 1.5] {
         ui.c.line(
             grip.cx() - 11.,
@@ -1049,7 +1091,7 @@ pub(crate) fn paint(ui: &mut Ui, s: &State, r: Rect) {
             grip.cx() + 11.,
             grip.cy() + dy,
             0.8,
-            if hot { DRAFT } else { DIM },
+            if hot { hues.draft } else { hues.dim },
         );
     }
 
@@ -1089,8 +1131,8 @@ pub(crate) fn paint(ui: &mut Ui, s: &State, r: Rect) {
         r.w - pad,
         strip_title + cards_h + if tiny { 5. } else { 13. },
     );
-    ui.c.fill_rrect(strip_rect, 7., WELL);
-    ui.c.stroke_rrect(strip_rect.inset(0.5), 7., 1., RULE);
+    ui.c.fill_rrect(strip_rect, 7., hues.well);
+    ui.c.stroke_rrect(strip_rect.inset(0.5), 7., 1., hues.rule);
     progression_header(
         ui,
         h,
@@ -1135,14 +1177,15 @@ pub(crate) fn paint(ui: &mut Ui, s: &State, r: Rect) {
 }
 
 pub(crate) fn paint_legend(ui: &mut Ui, r: Rect, notes: Color) {
+    let hues = hues(ui);
     if r.w < 520. || r.h < 53. {
         return;
     }
     let panel = Rect::new(r.right() - 179., r.y + 4., 175., 22.);
-    ui.c.fill_rrect(panel, 4., PANEL.with_alpha(235));
+    ui.c.fill_rrect(panel, 4., hues.panel.with_alpha(235));
     for (x, label, color, outline) in [
         (panel.x + 7., "Existing notes", notes, false),
-        (panel.x + 93., "Chord draft", DRAFT, true),
+        (panel.x + 93., "Chord draft", hues.draft, true),
     ] {
         let mark = Rect::new(x, panel.cy() - 3.5, 10., 7.);
         if outline {
@@ -1154,7 +1197,7 @@ pub(crate) fn paint_legend(ui: &mut Ui, r: Rect, notes: Color) {
             ui,
             Rect::new(x + 14., panel.y, 72., panel.h),
             workspace_font(10),
-            TEXT,
+            hues.text,
             label,
         );
     }

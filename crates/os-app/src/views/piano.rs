@@ -214,7 +214,7 @@ fn note_colors(
     let (top, bottom, rim, text) = if let Some(c) = shared {
         (c.shade(0.08), c.shade(-0.08), c.shade(-0.30), lk::ink_on(c))
     } else if n.group & 15 == 0 && t.appearance.note_groups & 1 == 0 {
-        if harmony {
+        if harmony && !t.style.studio() {
             let note = crate::harmony::WORKSPACE_NOTE;
             (note, note.shade(-0.07), note.shade(-0.32), lk::ink_on(note))
         } else if t.style.ml_clear {
@@ -712,7 +712,9 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         }
     }
     if harmony_pane.is_some() {
-        let ink = if t.appearance.note_groups & 1 == 0 { crate::harmony::WORKSPACE_NOTE }
+        let ink = if s.studio {
+            channel.and_then(|c| crate::views::rack::studio::row_color(s, c)).unwrap_or(t.text_dim)
+        } else if t.appearance.note_groups & 1 == 0 { crate::harmony::WORKSPACE_NOTE }
             else { crate::piano_note_mode::color(t, 0) };
         crate::harmony::paint_legend(ui, l.grid, ink);
     }

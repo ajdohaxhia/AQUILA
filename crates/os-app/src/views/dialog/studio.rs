@@ -55,7 +55,7 @@ pub(super) fn section(ui: &mut Ui, r: Rect, title: &str) {
     ui.c.text(Font::new(13).bold(), r.x + 11.0, r.y + 6.0, ui.t.text, title);
 }
 
-pub(super) fn button(ui: &mut Ui, b: Rect, label: &str, main: bool, hov: bool, down: bool) {
+pub(in crate::views) fn button(ui: &mut Ui, b: Rect, label: &str, main: bool, hov: bool, down: bool) {
     let t = ui.t;
     let color = if main { t.main() } else { t.button };
     let color = if down { color.shade(-0.06) } else if hov { color.shade(0.05) } else { color };

@@ -285,7 +285,10 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
         ui.part(Seg::Inspector, r, |ui| inspector::paint(ui, s, f, r));
     }
     let stack = crate::dock::stack(s);
+    // The line between the arrangement and the editor: over both, under what floats.
+    let mut seam = crate::dock::grip(s);
     for (i, &win) in stack.iter().enumerate() {
+        if seam.is_some() && !crate::dock::holds(s, win) && let Some(grip) = seam.take() { dock_seam(ui, grip); }
         // A detached window paints in its own native window (`paint_detached`).
         if s.native_view.map_or(s.native_detached.contains(&win),|v|v!=win) {continue;}
         if s.native_view.is_none() && docked_at.is_some_and(|d| i < d) || s.is_detached(win) {
@@ -379,11 +382,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) -> usize {
         ui.c.pop_clip();
         ui.win = None;
     }
-    if let Some(grip) = crate::dock::grip(s) {
-        let line = Rect::new(grip.x, grip.cy() - crate::dock::LINE / 2.0, grip.w, crate::dock::LINE);
-        ui.c.fill_cell(line, ui.t.window_border);
-        if ui.hit(grip, Action::DockSplitter, "") { ui.c.fill_cell(line, ui.t.accent); }
-    }
+    if let Some(grip) = seam { dock_seam(ui, grip); }
     let toolbar_visible = toolbar::visible(s);
     if toolbar_visible {
         // At Toolbars scaling (spec: ui/ui-scaling.md §1): the band works in its own px, `k` of the window's each, so
@@ -956,6 +955,12 @@ pub(crate) fn pane_corner(ui: &mut Ui, s: &State, right: f32, cy: f32) -> f32 {
         x = r.x - 2.0;
     }
     x + 2.0
+}
+
+fn dock_seam(ui: &mut Ui, grip: Rect) {
+    let line = Rect::new(grip.x, grip.cy() - crate::dock::LINE / 2.0, grip.w, crate::dock::LINE);
+    ui.c.fill_cell(line, ui.t.window_border);
+    if ui.hit(grip, Action::DockSplitter, "") { ui.c.fill_cell(line, ui.t.accent); }
 }
 
 /// A sheet or a box that lies over the window: its shadow, a hairline of light and its face.
