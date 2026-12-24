@@ -1927,7 +1927,7 @@ fn make_channel(
     let mut state = (json.len() as u64).to_le_bytes().to_vec();
     state.extend_from_slice(json.as_bytes());
     let r = crate::project_plugins::plugin_ref(&d.desc, state);
-    Ok(Channel {
+    Ok(Channel { id: os_model::Id::NONE, lemon_icon: None,
         index,
         kind: ChannelKind::Plugin,
         name: Some(format!("{} · {title}", ROLES[role])),
@@ -3244,7 +3244,7 @@ pub(crate) fn tick(app: &mut App) {
     if let Some(start) = f.preview_from {
         let (active, elapsed) = app.transport.preview_status();
         if active {
-            let map = app.state.project.tempo_map(app.state.tempo);
+            let map = app.state.session.project.tempo_map(app.state.tempo);
             let mut seconds = map.seconds(f64::from(start)) + elapsed;
             if f.loop_section {
                 let (a, b) = if f.styles.auditioning {

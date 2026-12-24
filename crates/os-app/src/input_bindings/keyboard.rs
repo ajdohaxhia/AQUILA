@@ -565,7 +565,7 @@ mod tests {
     #[test]
     fn browse_search_bind_and_dispatch_recording_command() {
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.open_settings(CONTROLS);
         assert_eq!(app.state.settings.input_editor.panel, Panel::Shortcuts);
         let editor = &mut app.state.settings.input_editor;

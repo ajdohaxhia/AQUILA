@@ -676,7 +676,7 @@ pub fn split(s: &mut State, group: Option<bool>) -> Option<String> {
                     && matches!(source_lane.mode, PlaylistTrackMode::Legacy | PlaylistTrackMode::Instrument)
                     && source_lane.attached_mixer.is_none_or(|insert| insert == part_tracks[0].2)
                     && arr.clips.iter().filter(|clip| clip.track == row).count() == original.len()
-                    && s.project.instrument_lanes.iter().all(|&(channel, a, lane, _)| {
+                    && pj.instrument_lanes.iter().all(|&(channel, a, lane, _)| {
                         a != number || lane != row || channel == *first
                     });
                 for (i, (id, name, track, color)) in part_tracks.iter().enumerate() {
@@ -787,8 +787,8 @@ pub fn accept(s: &mut State) {
         BoxTarget::Rack(crate::rack::RBox::ColorSel) => "Channel color",
         BoxTarget::Rack(_) => "Channel group",
         BoxTarget::AudioClip(_) => "Audio clip name",
-        // The mixer track's rename records its own undo step (`mixer::rename_track`, ML Studio).
-        BoxTarget::MixerTrack(_) => return accept_now(s),
+        // These record their own undo steps (`mixer::rename_track`, `playlist::rename_track`, ML Studio).
+        BoxTarget::MixerTrack(_) | BoxTarget::PlaylistTrack(_) | BoxTarget::PianoPartColor(_) => return accept_now(s),
     };
     crate::control::edit(s, name, crate::control::command::Region::Project, accept_now);
 }

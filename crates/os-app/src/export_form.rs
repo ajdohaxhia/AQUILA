@@ -711,7 +711,7 @@ mod tests {
     fn region_export_one_from_context_menu(){
         use crate::playlist::{self as pl,regions};
         let mut app=App::new(None);
-        app.state.project=crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         pl::arr_mut(&mut app.state).clips.push(os_model::Clip::new(0,480,0,os_model::ClipSource::Pattern(1)));
         regions::commit(&mut app.state,None,96,288,"Verse");
         let cmd=regions::menu(&app.state,Some(0)).into_iter().find(|i|i.label=="Export this region...").unwrap().cmd;
@@ -731,7 +731,7 @@ mod tests {
         use std::time::{Duration,Instant};
         let dir=tempfile::tempdir().unwrap();
         let mut app=App::new(None);
-        app.state.project=crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.tempo=120.;
         app.state.project.tempo=Some(120.);
         let wave=dir.path().join("Live.wav");
@@ -801,7 +801,7 @@ mod tests {
         use std::time::{Duration,Instant};
         let dir=tempfile::tempdir().unwrap();
         let mut app=App::new(None);
-        app.state.project=crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.song_mode=true;
         let wave=dir.path().join("Tone.wav");
         let audio:Vec<f32>=(0..4800).flat_map(|i| {
@@ -818,7 +818,7 @@ mod tests {
         app.plugins=crate::plugins::Plugins::builtins();
         let mut eq=lemon_parametric_eq_2::params::default_state();
         lemon_parametric_eq_2::params::set_field(&mut eq,1,-600);
-        app.state.project.mixer[3].slots[0]=Some(os_model::SlotPlugin{midi: Default::default(),name:crate::plugins::EQ_FILE_NAME.into(),state:eq});
+        app.state.project.mixer[3].slots[0]=Some(os_model::SlotPlugin{ id: os_model::Id::NONE,midi: Default::default(),name:crate::plugins::EQ_FILE_NAME.into(),state:eq});
         app.sync_effects();
         app.transport.set_effects(app.plugins.effects());
         assert!(app.plugins.hosted.contains_key(&crate::plugins::fx_key(3,0)));
@@ -920,9 +920,6 @@ mod tests {
                 std::thread::sleep(Duration::from_millis(5));
             }
             assert!(app.export.is_none(), "export timed out");
-            if matches!(app.state.dialogs.last().map(|modal| &modal.body), Some(Body::Msg(m)) if m.then == Then::SupporterPrompt) {
-                app.answer(Reply::Button(Answer::Cancel));
-            }
         };
         click(&mut app, FHit::Main);
         wait(&mut app);

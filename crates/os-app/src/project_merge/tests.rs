@@ -10,7 +10,7 @@ fn source_project() -> Project {
     p.mixer[1].name = Some("Source strip".into());
     p.mixer[1].routes = vec![0, 2];
     p.mixer[1].send_levels = vec![(2, 0.)];
-    p.mixer[1].slots[0] = Some(SlotPlugin {
+    p.mixer[1].slots[0] = Some(SlotPlugin { id: os_model::Id::NONE,
         midi: Default::default(),
         name: "Test effect".into(),
         state: vec![1, 2, 3],
@@ -30,6 +30,7 @@ fn source_project() -> Project {
         points: vec![AutoPoint::new(0., 0.3), AutoPoint::new(1., 0.7)],
         header: Vec::new(),
         tail: Vec::new(),
+        lfo: Default::default(),
     });
     let mut arr = os_flp::project::default_arrangement();
     arr.name = Some("Source arrangement".into());
@@ -44,7 +45,7 @@ fn source_project() -> Project {
 
 fn destination() -> App {
     let mut app = App::new(None);
-    app.state.project = crate::app::test_project();
+    *app.state.project = crate::app::test_project();
     app.state.project.current_arrangement = Some(0);
     let mut arr = os_flp::project::default_arrangement();
     let mut clip = Clip::new(96, 384, 0, ClipSource::Pattern(1));

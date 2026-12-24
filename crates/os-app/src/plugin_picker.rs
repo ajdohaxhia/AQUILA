@@ -506,8 +506,8 @@ pub fn paint(ui:&mut Ui,s:&State){
             let filter = Rect::new(x + width - category_width, r.y + 94., category_width, 23.);
             let name = category.unwrap_or_else(|| language.text(if filter.w < 100. { "All" } else { "All categories" }));
             let hover = ui.hit(filter, Action::PluginPicker(Hit::CategoryMenu(fx)), language.text("Filter by plugin category"));
-            let fill = if category.is_some() { lemon } else if hover { Color::rgb(0x393a3e) } else { Color::rgb(0x2a2b2e) };
-            let ink = if category.is_some() { Color::rgb(0x191910) } else { ui.t.text };
+            let fill = if category.is_some() { ui.t.main() } else if hover { Color::rgb(0x393a3e) } else { Color::rgb(0x2a2b2e) };
+            let ink = if category.is_some() { ui.t.on_main() } else { ui.t.text };
             ui.c.fill_rrect(filter, 5., fill);
             ui.c.text_clip(Font::new(12), filter.x + 7., filter.y + 4., (filter.w - 24.).max(0.), ink, name);
             let arrow_x = filter.right() - 10.;

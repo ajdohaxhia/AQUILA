@@ -9,7 +9,7 @@ use winit::keyboard::{Key, KeyCode, NamedKey};
 fn vpaar_app() -> App {
     crate::transport::headless();
     let mut app = App::new(None);
-    app.state.project = test_project();
+    *app.state.project = test_project();
     crate::playlist::arr_mut(&mut app.state);
     app.plugins = crate::plugins::Plugins::builtins();
     app

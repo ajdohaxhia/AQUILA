@@ -52,7 +52,7 @@ mod tests {
     fn recovery_skips_already_recorded_frames_and_preserves_intentional_loops() {
         let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         start(&app.state, &[1,2], 0.);
         let block = |owner, track, first, len| {
             let samples: Vec<_> = (first..first+len).flat_map(|i| [i as f32; 2]).collect();

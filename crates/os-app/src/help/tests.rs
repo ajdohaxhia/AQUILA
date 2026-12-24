@@ -361,7 +361,7 @@ fn spotlight_reveals_control_and_returns_to_the_correct_window() {
 #[test]
 fn mixer_state_article_reveals_mixer_options() {
     let mut app = App::new(None);
-    app.state.project = crate::app::test_project();
+    *app.state.project = crate::app::test_project();
     let mut canvas = Canvas::new(1280, 800, 1.0).unwrap();
     let article = topics().iter().position(|topic| topic.title == "Save and load Mixer states").unwrap();
     open(&mut app);

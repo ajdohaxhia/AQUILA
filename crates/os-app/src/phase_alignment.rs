@@ -607,7 +607,7 @@ fn apply(app: &mut App) -> Result<(), String> {
         let snapshot = mixer::channel_copy(&app.state, target.track)
             .ok_or("A selected track is unavailable.")?;
         let state = plugin_state(result, ready.reference.rate);
-        let hosted = app.plugins.prepare_effect(index, Some(&state), true)?;
+        let hosted = app.state.session.plugins.prepare_effect(index, Some(&state), true)?;
         let saved =
             os_flp::wrapper::encode(None, &crate::project_plugins::plugin_ref(&desc, state));
         changes.push((
@@ -634,7 +634,7 @@ fn apply(app: &mut App) -> Result<(), String> {
         let track = mixer::track_mut(&mut app.state, track_id)
             .expect("tracks were validated before committing");
         let slot = usize::from(slot);
-        track.slots[slot] = Some(SlotPlugin {
+        track.slots[slot] = Some(SlotPlugin { id: os_model::Id::NONE,
             name: os_flp::wrapper::WRAPPER.into(),
             state,
             midi: Default::default(),
@@ -672,7 +672,7 @@ mod tests {
         let mut app = App::new(None);
         app.load_plugins();
         let dir = tempfile::tempdir().unwrap();
-        app.state.project = crate::app::empty_project();
+        *app.state.project = crate::app::empty_project();
         app.state.project.data_folder = Some(os_model::DataFolder {
             choice: os_model::DataFolder::SPECIFIED,
             folder: dir.path().to_string_lossy().into_owned(),
@@ -797,12 +797,12 @@ mod tests {
         assert_eq!(setting(&ml_phase::SPEC, &reopened, 1), 1);
         let mut opened = App::new(None);
         opened.load_plugins();
-        opened.state.project = loaded;
+        *opened.state.project = loaded;
         opened.sync_wrapped();
         assert_hosted(&opened);
-        assert_eq!(history::undo(&mut app.state), Some(HISTORY));
+        assert_eq!(history::undo(&mut app.state).as_deref(), Some(HISTORY));
         assert_eq!(app.state.project, before);
-        assert_eq!(history::redo(&mut app.state), Some(HISTORY));
+        assert_eq!(history::redo(&mut app.state).as_deref(), Some(HISTORY));
         assert_eq!(app.state.project, saved);
     }
 }

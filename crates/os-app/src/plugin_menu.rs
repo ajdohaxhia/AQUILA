@@ -768,7 +768,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let mut app = App::new(None);
         app.plugins = crate::plugins::Plugins::builtins();
-        app.state.plugdb.rebuild(&app.plugins);
+        app.state.plugdb.rebuild(&app.state.session.plugins);
         for (effect, list, expected) in [
             (false, &app.state.plugdb.lists.gens, &[
                 ("ML Drums", "Drums and Percussion"), ("ML Ambient", "Synths"),

@@ -989,6 +989,8 @@ impl App {
             Src::Midi(k) => L::Midi(k),
             Src::Omni(k) => L::Omni(k),
             Src::Touch(k) => L::Touch(k),
+            // A key on one of the MIDI routes: any number no MPE note has.
+            Src::Routed(route, channel, key) => L::Mpe(1 << 63 | (route as u64) << 16 | u64::from(channel) << 8 | u64::from(key)),
         }
     }
 

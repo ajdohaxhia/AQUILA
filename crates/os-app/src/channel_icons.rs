@@ -117,7 +117,7 @@ mod tests {
 
  fn app()->App {
   crate::transport::headless();
-  let mut a=App::new(None);a.state.project=crate::app::test_project();a
+  let mut a=App::new(None);*a.state.project = crate::app::test_project();a
  }
  fn submenu(items:&[PItem])->Option<&PItem>{
   items.iter().find(|i|i.label=="Change icon...").or_else(||items.iter().find_map(|i|submenu(&i.children)))
@@ -134,7 +134,7 @@ mod tests {
   assert_eq!(get(&a.state,Target::Channel(0)),Some(FIRST));
   // An identical choice is not another history transaction.
   set(&mut a.state,Target::Channel(0),Some(FIRST));
-  assert_eq!(history::undo(&mut a.state),Some("Change channel icon"));
+  assert_eq!(history::undo(&mut a.state).as_deref(),Some("Change channel icon"));
   assert_eq!(a.state.project,before);
   assert_eq!(history::undo(&mut a.state),None);
   history::redo(&mut a.state).unwrap();
@@ -188,7 +188,7 @@ mod tests {
    assert_eq!((get(&a.state,target),shown(&a.state,target)),(None,Some(Shown::Symbol(Icon::Star))));
    set(&mut a.state,target,Some(FIRST+1));
    assert_eq!((playlist::window_icon(&a.state.project,key),shown(&a.state,target)),(None,Some(Shown::Picture(FIRST+1))));
-   assert_eq!(history::undo(&mut a.state),Some(CHANGE));
+   assert_eq!(history::undo(&mut a.state).as_deref(),Some(CHANGE));
    assert_eq!(shown(&a.state,target),Some(Shown::Symbol(Icon::Star)));
    set(&mut a.state,target,None);
    assert_eq!(shown(&a.state,target),None);

@@ -622,10 +622,10 @@ impl OutputDevice {
                 _stream: Stream::Simulated(std::cell::RefCell::new(mix)), inbox, outbox,
                 info: DeviceInfo {
                     host: "Test", name: "Synthetic output".into(), rate: 48000, fixed: Some(480),
-                    buffers: None, channels: 2, inputs: 0, input_latency: None,
+                    buffers: None, channels: 2, inputs: 0, out_names: vec![], in_names: vec![], input_latency: None,
                     rates: vec![], sizes: vec![], latency: None, instead: None,
                 },
-                note: None, failed: errors.failed, fault: errors.fault,
+                note: None, failed: errors.failed, fault: errors.fault, input: None, input_failed: false,
             });
         }
         if self.open.is_none() {

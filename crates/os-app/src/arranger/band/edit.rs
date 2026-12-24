@@ -475,7 +475,7 @@ pub(super) fn candidate(app: &App, f: &Form, v: &View) -> Result<Project, String
     if v.op == Op::Energy && v.energy.is_empty() {
         return Err("Draw energy in the strip above the players.".into());
     }
-    let mut project = original.clone();
+    let mut project: Project = Project::clone(original);
     let mut arr = project.arrangement().ok_or("Missing arrangement")?.clone();
     let drafts = drafts::read(original);
     let mut next = project.patterns.iter().map(|p| p.number).max().unwrap_or(0);

@@ -324,7 +324,7 @@ impl App {
             }
         };
         let start_tick = self.state.playlist.pos;
-        let p = &self.state.project;
+        let p = &self.state.session.project;
         let tempo = p.tick_tempo(self.state.tempo.max(1.0));
         let start_secs = os_engine::laws::tick_to_frame(f64::from(start_tick), p.ppq.max(1), tempo, 48000) as f64 / 48000.0;
         self.state.rec.audio = true;
@@ -619,7 +619,7 @@ mod tests {
         for (delay, first, skipped) in [(-1000, 48, false), (10_000, 0, true)] {
             let source = capture();
             source.start(0, false);
-            let writer = Recorder::start_from(dir.join(format!("{delay}.wav")), 48000, source).unwrap();
+            let writer = Recorder::start_from_capture(dir.join(format!("{delay}.wav")), 48000, source).unwrap();
             source.push(200, |_, _| 0.5);
             source.stop();
             assert_eq!(finish_take(&writer, source, 48000, 0, delay), skipped);

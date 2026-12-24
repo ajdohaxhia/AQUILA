@@ -651,11 +651,12 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
         let label = crate::loop_starter::rack_role_label(ch).map(str::to_owned)
             .or_else(|| ch.name.clone()).unwrap_or_else(|| format!("Channel {}", ch.index + 1));
         let nf = if s.vintage_2005 { Font::vintage(11) } else { Font::new(14) };
-        let has_icon=crate::channel_icons::shown(ch.rack.icon).is_some();
+        let icon=crate::channel_icons::shown(s,crate::channel_icons::Target::Channel(i));
+        let has_icon=icon.is_some();
         let mut name_rect=nb;
         // The vintage routing box keeps its existing right-hand area.
         if has_icon && s.vintage_2005 {name_rect.w=(name_rect.w-18.).max(0.);}
-        let label_rect=if has_icon {crate::channel_icons::picture_label(ui.c,ch.rack.icon,name_rect.inset(3.),col)}else{nb};
+        let label_rect=if has_icon {crate::channel_icons::picture_label(ui.c,icon,name_rect.inset(3.),col)}else{nb};
         let label = shorten(ui, nf, &label, label_rect.w - if has_icon {2.}else{8.});
         ui.c.push_clip(nb.inset(1.0));
         if s.rack.align_left.unwrap_or(false) {

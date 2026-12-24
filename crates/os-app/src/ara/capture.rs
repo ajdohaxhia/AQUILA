@@ -278,7 +278,7 @@ mod tests {
     #[test]
     fn mixer_ara_range_follows_insert_feeders_and_does_not_mute_the_backing_track() {
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         pl::arr_mut(&mut app.state);
         let project = &mut app.state.project;
         project.mixer = (0..4).map(os_model::MixerTrack::new).collect();

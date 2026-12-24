@@ -765,7 +765,7 @@ pub(super) fn merge(
         }
         let group = src
             .groups
-            .get(channel.rack.group as usize)
+            .get(channel.rack.group.map_or(usize::MAX, |group| group as usize))
             .map(String::as_str)
             .unwrap_or(os_model::UNSORTED_GROUP);
         let index = *groups.entry(channel.rack.group).or_insert_with(|| {
@@ -776,7 +776,7 @@ pub(super) fn merge(
                 i
             }) as u32
         });
-        channel.rack.group = index;
+        channel.rack.group = Some(index);
         let controls = src
             .automations
             .iter()

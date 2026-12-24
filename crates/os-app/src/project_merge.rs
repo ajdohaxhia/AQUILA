@@ -411,7 +411,7 @@ impl Snapshot {
     }
 
     pub(crate) fn put(self, s: &mut State) {
-        for track in &s.project.mixer {
+        for track in &s.session.project.mixer {
             let next = self.project.mixer.iter().find(|m| m.index == track.index);
             for (slot, plugin) in track.slots.iter().enumerate() {
                 if plugin.is_some() && next.is_none_or(|m| m.slots[slot].is_none()) {
@@ -423,12 +423,13 @@ impl Snapshot {
             }
         }
         let arrangement_changed = s.project.current_arrangement != self.project.current_arrangement;
-        s.project = self.project;
+        *s.project = self.project;
         s.tempo = self.tempo;
         s.selected_channel = s
             .selected_channel
             .min(s.project.channels.len().saturating_sub(1));
-        s.rack.sel.retain(|&row| row < s.project.channels.len());
+        let rows = s.project.channels.len();
+        s.rack.sel.retain(|&row| row < rows);
         if s.project.pattern(s.pattern).is_none() {
             s.pattern = s.project.current_pattern.unwrap_or(1);
         }

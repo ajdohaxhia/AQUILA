@@ -709,9 +709,9 @@ fn programs(app: &App, key: usize) -> Vec<(u32, u32, String)> {
 
 fn load_program(app: &mut App, key: usize, program: (u32, u32, String)) -> Option<String> {
     if crate::mixer::locked_effect(&app.state, key) { return Some(crate::mixer::LOCK_MESSAGE.into()); }
-    let hosted = app.state.session.plugins.hosted.get_mut(&key)?;
+    let instance = app.state.session.plugins.hosted.get(&key)?.plugin.clone();
     let bases={
-        let mut plugin=hosted.plugin.lock().ok()?;
+        let mut plugin=instance.lock().ok()?;
         if !plugin.select_program(program.0,program.1){return Some("Plugin declined the program".into());}
         crate::plugin_modulation::base::read_plugin(&app.state,key,&*plugin)
     };
@@ -720,7 +720,7 @@ fn load_program(app: &mut App, key: usize, program: (u32, u32, String)) -> Optio
     if let Some(window) = app.editors.editors.get(&key).and_then(|e| e.window.as_ref()) {
         window.set_preset(Some(program.2.clone()));
     }
-    hosted.preset_program = Some(program);
+    if let Some(hosted) = app.state.session.plugins.hosted.get_mut(&key) { hosted.preset_program = Some(program); }
     app.state.session.plugins.presets.remove(&key);
     app.plugins.mark_edited(key);
     crate::plugin_modulation::base::restore(&mut app.state,key,&bases);
@@ -1498,7 +1498,7 @@ mod tests {
     fn installed_reverb_presets_are_listed_stepped_and_checked_against_the_plugin() {
         use os_flp::{Chunk, ChunkBody, Event, FlpFile, Tag, Value};
         let (mut app, root, _env) = hosted_sampler("installed-reverb");
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         let key = crate::plugins::fx_key(1, 0);
         app.plugins.effects = crate::plugins::builtin_effects();
         let index = app.plugins.effect_index("ML Reverb").unwrap();
@@ -1819,7 +1819,7 @@ mod tests {
             let mut plugin=app.plugins.hosted[&0].plugin.lock().unwrap();
             assert!(plugin.set_param(id,0.25));plugin.idle();plugin.save_state().unwrap()
         };
-        assert!(crate::params::set_param_value(&app.state,0,index,0.95));
+        assert!(crate::params::set_param_value(&mut app.state,0,index,0.95));
         restore_state(&mut app,0,&state).unwrap();
         let base=crate::params::edit_value(&app.state,0,index).unwrap();
         assert!((base-0.25).abs()<1e-6,"prepared preset supplies the new unmodulated value");

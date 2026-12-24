@@ -67,7 +67,7 @@ pub(super) fn send(app: &mut App, index: usize) -> Result<String, String> {
     s.rack.select_only(row);
     crate::rack::added_channel(s, row);
     s.piano.dirty = true;
-    app.plugins.added(row);
+    s.session.plugins.added(&crate::settings_file::store(), row);
     s.hosted_rows.push(row);
     s.pending_open = Some(row);
     app.transport.set_instruments(app.plugins.instruments());
@@ -90,7 +90,7 @@ mod tests {
         )
         .unwrap();
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.plugins = crate::plugins::Plugins::builtins();
         let index = pl::add_audio_clip_as(
             &mut app.state,
@@ -140,11 +140,11 @@ mod tests {
         let wrapper = project_plugins::wrapped_channel(&app.state.project.channels[row]).unwrap();
         assert_eq!(wrapper.name, CHOP);
         app.state.pending_open = None;
-        assert_eq!(history::undo(&mut app.state), Some(LABEL));
+        assert_eq!(history::undo(&mut app.state).as_deref(), Some(LABEL));
         app.plugin_tick();
         assert!(!app.plugins.hosted.contains_key(&row));
         assert_eq!(app.state.project, before);
-        assert_eq!(history::redo(&mut app.state), Some(LABEL));
+        assert_eq!(history::redo(&mut app.state).as_deref(), Some(LABEL));
         app.plugin_tick();
         assert_eq!(app.plugins.sampler_path(row).as_deref(), sample.to_str());
         assert_eq!(

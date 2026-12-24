@@ -1435,7 +1435,7 @@ pub(crate) fn verify_routing_strip() {
     verify_sampler_modulation_layout(channel.clone());
     verify_generic_frame_routing(channel.clone());
     let mut project = app.state.project.clone();
-    project.mixer[0].slots[0] = Some(os_model::SlotPlugin {
+    project.mixer[0].slots[0] = Some(os_model::SlotPlugin { id: os_model::Id::NONE,
         name: "Routing check".into(), state: Vec::new(), midi: Default::default(),
     });
     let effect = crate::mixer::fx_info(&project, &app.state.mixer, crate::plugins::fx_key(0, 0))
@@ -2761,7 +2761,7 @@ mod tests {
         };
 
         let instrument = crate::app::channel_info(&app.state.project, 0).unwrap();
-        app.state.project.mixer[0].slots[0] = Some(os_model::SlotPlugin {
+        app.state.project.mixer[0].slots[0] = Some(os_model::SlotPlugin { id: os_model::Id::NONE,
             name: "Routing check".into(), state: Vec::new(), midi: Default::default(),
         });
         let effect = crate::mixer::fx_info(&app.state.project, &app.state.mixer, crate::plugins::fx_key(0, 0)).unwrap();

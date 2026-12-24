@@ -171,6 +171,7 @@ pub enum Action {
     Ai,
     Voice(crate::voice_assistant::Button),
     Updates,
+    ReportBug,
     Donate,
     /// Settings window (spec: ui/settings.md).
     Settings(views::settings::SAct),
@@ -1405,7 +1406,7 @@ pub struct State {
     pub(crate) hint_scroll: std::cell::RefCell<[crate::vintage::TitleScroll; crate::toolbar::HintLine::COUNT]>,
     /// The plugin database: choices, last scan, the plugin menus' lists, the plugin manager's table (spec:
     /// ui/plugin-manager.md, ui/plugin-menu.md).
-    pub plugdb: crate::plugin_db::Db,
+    pub plugdb: crate::plugin_db::Db<crate::dialog::Field>,
     /// The rack's view an undo step puts back, by step (`crate::follow`).
     pub rack_views: std::collections::HashMap<u64, crate::follow::RackView>,
     /// The toolbar's CPU panel (read in `App::tick`).
@@ -6742,6 +6743,10 @@ impl App {
                 flat: app.state.toolbar.flat,
                 motion: &app.state.motion,
                 k: 1.0,
+                mixer_separator_color: None,
+                regular_palette: &app.theme.colors,
+                keyboard_menu: false,
+                active_knob: None,
             };
             let overlays = views::paint_detached(&mut ui, &app.state, &info, w);
             app.keep.next.clear();
@@ -8641,7 +8646,7 @@ impl App {
         }).collect()
     }
     fn refresh_mixer_feedback(&mut self, now: std::time::Instant) {
-        if self.mixer_feedback_at.is_some_and(|last| now - last < crate::FRAME) {
+        if self.mixer_feedback_at.is_some_and(|last| now - last < crate::shell::FRAME) {
             return;
         }
         self.mixer_feedback_at = Some(now);
@@ -11470,7 +11475,7 @@ impl App {
             // tools delete while the right button is held (spec: ui/piano-roll.md §9). In any tool, Ctrl zooms to a box and
             // Alt plays what is under the mouse, as the Playback tool does (§8).
             if self.ctrl {
-                self.drag = Some(Drag::ZoomBox { x0: x, y0: y });
+                self.drag = Some(Drag::ZoomBox { x0: x, y0: y, right: true });
                 return;
             }
             if self.alt {
@@ -14961,6 +14966,12 @@ impl App {
             crate::voice_assistant::open(self);
             return;
         }
+        if a == Action::ReportBug {
+            if let Err(error) = crate::feedback::open() {
+                self.say(error);
+            }
+            return;
+        }
         if a == Action::Donate {
             if let Err(error) = crate::donate::open() { self.state.message = Some(error); self.invalidate(); }
             return;
@@ -15722,7 +15733,7 @@ impl App {
             Action::CloseWin(w) => s.hide(w),
             Action::BrowserLibrary(_) | Action::BrowserPreview(_) | Action::BrowserPreviewVolume(_) | Action::StarterPack(_) | Action::SharedTheme(_) | Action::PluginDownload(_, _) | Action::BrowserRow(_) | Action::BrowserTab(_) | Action::BrowserList | Action::BrowserScroll | Action::BrowserCollapse | Action::BrowserSupportedFiles | Action::BrowserReread | Action::BrowserMenu | Action::BrowserSearch | Action::BrowserClear | Action::BrowserSplitter => {}
             Action::TypeIn(t) => crate::typein::click(s, t),
-            Action::Voice(_) | Action::Ai | Action::Donate | Action::Updates | Action::PlaylistArea | Action::MixerArea | Action::RackArea | Action::RackStepGap | Action::InlineText(_) | Action::Swallow => {}
+            Action::Voice(_) | Action::Ai | Action::Donate | Action::ReportBug | Action::Updates | Action::PlaylistArea | Action::MixerArea | Action::RackArea | Action::RackStepGap | Action::InlineText(_) | Action::Swallow => {}
             Action::PlTool(_)
             | Action::PlSnap
             | Action::PlOptions
@@ -16251,7 +16262,7 @@ impl App {
                     self.state.message = crate::plugin_menu::add_generator(self, index, None);
                 }
             }
-            (ADD_MENU, i) if item_at(ADD_MENU, i).is_some_and(|it| it.label == crate::midi_out_instrument::NAME) => {
+            MenuCmd::MlMidiOut => {
                 if let Some(index) = self.plugins.index_of(crate::midi_out_instrument::NAME) {
                     self.state.message = crate::plugin_menu::add_generator(self, index, None);
                 }
@@ -16980,9 +16991,9 @@ fn verify_playlist_track_lock(app: &mut App, canvas: &mut Canvas) {
     app.mouse_up();
     assert!(pl::track_info(&app.state, 0).unwrap().locked);
     assert!(!pl::track_info(&app.state, 1).unwrap().locked);
-    assert_eq!(crate::history::undo(&mut app.state), Some("Lock Playlist track"));
+    assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Lock Playlist track"));
     assert!(!pl::track_info(&app.state, 0).unwrap().locked);
-    assert_eq!(crate::history::redo(&mut app.state), Some("Lock Playlist track"));
+    assert_eq!(crate::history::redo(&mut app.state).as_deref(), Some("Lock Playlist track"));
     let index = pl::clips(&app.state).len();
     pl::arr_mut(&mut app.state).clips.push(Clip::new(0, 192, 0, ClipSource::Pattern(1)));
     crate::settings_file::set_flag(visibility, false);
@@ -17113,6 +17124,22 @@ fn verify_recent_community_workflows(mut app: App, canvas: &mut Canvas, folder: 
     let triple = app.state.project.channels.iter().find(|ch| ch.name.as_deref() == Some("Triple")).unwrap();
     assert_eq!(triple.plugin.as_deref(), Some(crate::osc3::FILE_NAME));
     println!("LMMS project Open and TripleOscillator mapping verified");
+}
+
+/// Tests: a mixing template, named inserts routed to a mix bus and free ones after it, as ML Studio's own (which its
+/// sources do not hold) is laid out.
+#[cfg(test)]
+pub(crate) fn mix_template_project() -> Project {
+    const BUS: u16 = 20;
+    let mut p = default_project();
+    p.mixer = (0..=64).map(os_model::MixerTrack::new).collect();
+    let names = ["Kick", "Snare", "Hats", "Bass 1", "Keys/Piano", "Acoustic Git", "E-Git", "Main Vox", "Backing Vox"];
+    for (track, name) in p.mixer[1..].iter_mut().zip(names) {
+        track.name = Some(name.into());
+        track.routes = vec![BUS];
+    }
+    p.mixer[usize::from(BUS)].name = Some("MIX BUS".into());
+    p
 }
 
 /// The old five-channel template (tests that need several channels).
@@ -18509,7 +18536,7 @@ mod tests {
         let mut st = State::new_default();
         st.globals[MASTER] = 77;
         let fl = st.to_bytes();
-        a.state.session.project.mixer[1].slots[2] = Some(os_model::SlotPlugin {
+        a.state.session.project.mixer[1].slots[2] = Some(os_model::SlotPlugin { midi: Default::default(),
             id: os_model::Id::NONE,
             name: LOVE_PHILTER_FILE_NAME.into(),
             state: fl.clone(),
@@ -19011,7 +19038,7 @@ mod tests {
         app.dialog_done(crate::dialog::Then::DeleteAllPlaylistTracks(0), crate::dialog::Reply::Button(crate::dialog::Answer::Yes));
         assert_eq!(pl::track_count(&app.state), 0);
         assert_eq!(crate::mixer::inserts(&app.state), inserts);
-        assert_eq!(crate::history::undo(&mut app.state), Some("Delete Playlist tracks"));
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Delete Playlist tracks"));
         assert_eq!(pl::track_count(&app.state), pl::TRACKS);
         let _ = std::fs::remove_file(path);
     }
@@ -19675,7 +19702,7 @@ mod tests {
             track.routes = vec![0];
             track.slots.fill(None);
             for (slot, name) in ["Channel EQ", "Compressor", "Tape"].iter().take(i % 3 + 1).enumerate() {
-                track.slots[slot] = Some(os_model::SlotPlugin { name: name.to_string(), state: vec![], midi: Default::default() });
+                track.slots[slot] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: name.to_string(), state: vec![], midi: Default::default() });
             }
             let db = -3. - (i * 7 % 13) as f32;
             let meter = &mut app.state.mixer.meters[n];
@@ -20742,7 +20769,7 @@ mod tests {
         assert_eq!(piano::notes(&app.state)[below], before[below]);
         assert_eq!(app.state.piano.selection(app.state.pattern, Some(channel)), vec![target]);
 
-        assert_eq!(crate::history::undo(&mut app.state), Some("Slice and remove shorter side"));
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Slice and remove shorter side"));
         assert_eq!(piano::notes(&app.state), before);
         click(&mut app, &mut canvas, 48.5, true);
         let kept_right = piano::notes(&app.state)[target];
@@ -21469,7 +21496,7 @@ mod tests {
         let path = temp.path().join("legacy.flp");
         a.save_to(path.clone());
         let mut file = os_flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap();
-        let mut metadata = crate::layout::project_snapshot(&a.state, &a.plugins);
+        let mut metadata = crate::layout::project_snapshot(&a.state, &a.plugins, &a.editors);
         metadata.as_object_mut().unwrap().remove("mixer");
         crate::layout::write_project_layout(&mut file, metadata);
         std::fs::write(&path, file.to_bytes().unwrap()).unwrap();
@@ -22463,7 +22490,7 @@ mod tests {
         THEME_DIR.with(|d| *d.borrow_mut() = Some(dir.clone()));
         let mut app = App::new(None);
         let path = dir.join("picked.png");
-        std::fs::write(&path, include_bytes!("../assets/ml-studio.png")).unwrap();
+        std::fs::write(&path, include_bytes!("../assets/lemonstudio.png")).unwrap();
         app.theme_editor_wallpaper(Some(&path));
         let stored = saved_fl_text().unwrap();
         assert_eq!(os_theme::fl::get_key(&stored, "BackPicFilename"), path.to_str());
@@ -27375,7 +27402,7 @@ app.state.cables.borrow_mut().animate(false);
             app.state.project.mixer[41].separator = true;
             app.state.project.mixer[49].separator = true;
             for track in &mut app.state.project.mixer[41..49] {
-                track.dock = Some(side);
+                track.set_docked(Some(side));
             }
             let original = app.state.project.mixer.clone();
             let mut canvas = Canvas::new(1600, 1024, 1.0).unwrap();
@@ -27827,10 +27854,10 @@ app.state.cables.borrow_mut().animate(false);
         assert_eq!(mx::section_label(&app.state, 3), "Drums • Schlagzeug");
         assert_eq!(mx::name(&app.state, 3), "Kick");
         assert!(mx::track(&app.state, 3).unwrap().separator);
-        assert_eq!(crate::history::undo(&mut app.state), Some("Rename mixer separator"));
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Rename mixer separator"));
         assert!(!mx::track(&app.state, 3).unwrap().separator);
         assert!(mx::section_label(&app.state, 3).is_empty());
-        assert_eq!(crate::history::redo(&mut app.state), Some("Rename mixer separator"));
+        assert_eq!(crate::history::redo(&mut app.state).as_deref(), Some("Rename mixer separator"));
         crate::prefs::set_text("mixer_separators", "[]");
         frame(&mut app, &mut canvas, None);
         let fold = hit_rect(&app, &Action::Mix(MHit::SectionCollapse(3)));
@@ -28170,7 +28197,7 @@ app.state.cables.borrow_mut().animate(false);
         app.state.z = vec![Win::Mixer];
         app.state.show_browser = false;
         app.state.selected_mixer = 1;
-        app.state.project.mixer[1].slots[0] = Some(os_model::SlotPlugin {
+        app.state.project.mixer[1].slots[0] = Some(os_model::SlotPlugin { id: os_model::Id::NONE,
             midi: Default::default(),
             name: "Studio Compressor".into(), state: Vec::new(),
         });
@@ -29169,7 +29196,7 @@ app.state.cables.borrow_mut().animate(false);
                 assert!(crate::toolbar::apply(&mut l,&BarDrag{moving:Moving::Item(0,i),grab:(0.,0.)},Target::Insert{row:1,idx:0}));
             }
             app.set_toolbar_layout(l.clone());app.toolbar_edit(false);frame(&mut app,&mut c,None);
-            for action in [Action::Ai,Action::Updates,Action::CpuPanel] {
+            for action in [Action::Ai,Action::Updates,Action::ReportBug,Action::CpuPanel] {
                 let r=hit_rect(&app,&action);assert!(r.y>=40.,"{action:?} follows its moved panel");
             }
             assert_eq!(Layout::load(),l);
@@ -31625,7 +31652,7 @@ app.state.cables.borrow_mut().animate(false);
                 assert!(source.is_some(), "missing original neon cursor {cursor:?} at {scale}");
             }
         }
-        assert!(matches!(views::mixer::Finish::current(palette.appearance), views::mixer::Finish::CleanModern));
+        assert!(matches!(views::mixer::Finish::current(palette), views::mixer::Finish::CleanModern));
         app.settings_act(SAct::Close);
         *app.state.session.project = test_project();
         app.state.startup_layout_pending = false;
@@ -31644,8 +31671,9 @@ app.state.cables.borrow_mut().animate(false);
         app.state.project.mixer[1].slots_enabled = true;
         app.state.project.mixer[1].swap = true;
         app.state.project.mixer[1].edit_locked = true;
-        for (track, channel) in app.state.project.mixer.iter_mut().skip(1).zip(&app.state.project.channels) {
-            track.color = channel.color;
+        let colors: Vec<_> = app.state.project.channels.iter().map(|channel| channel.color).collect();
+        for (track, color) in app.state.project.mixer.iter_mut().skip(1).zip(colors) {
+            track.color = color;
         }
         let mut clips = Vec::new();
         for (lane, name) in ["Drums", "Sub bass", "Chords", "Lead", "Percussion"].iter().enumerate() {
@@ -32011,7 +32039,7 @@ app.state.cables.borrow_mut().animate(false);
             crate::dialog::Body::TimeSig(_) => panic!("the time signature dialog is on top"),
             crate::dialog::Body::Markers(_) => panic!("Marker settings is on top"),
             crate::dialog::Body::Project(_) => panic!("a project form is on top"),
-            crate::dialog::Body::Collaboration(_) | crate::dialog::Body::Normalize(_) | crate::dialog::Body::StripSilence(_) | crate::dialog::Body::Patch(_) | crate::dialog::Body::ClipFx(..) | crate::dialog::Body::VocalAlign(_) | crate::dialog::Body::Ai | crate::dialog::Body::VoiceAssistant | crate::dialog::Body::Headphones(_) | crate::dialog::Body::RoutePicker(_) | crate::dialog::Body::MixAssistant(_) | crate::dialog::Body::MixLens(_) | crate::dialog::Body::MixerInsert(_) => panic!("selection form is on top"),
+            _ => panic!("another dialog is on top"),
         }
     }
 
@@ -33293,7 +33321,7 @@ app.state.cables.borrow_mut().animate(false);
             // Normal unit tests isolate the profile. This hardware test opts in to a specific scan.
             let bytes = std::fs::read(path).expect("read the supplied plugin scan");
             app.state.plugdb.cache = serde_json::from_slice(&bytes).expect("valid plugin scan");
-            app.plugins.merge(&app.state.plugdb.cache);
+            app.state.session.plugins.merge(&app.state.plugdb.cache);
             app.state.plugdb.rebuild(&app.state.session.plugins);
         } else if var("LEMON_PLUGINS").is_some() {
             app.load_plugins();
@@ -33610,7 +33638,8 @@ app.state.cables.borrow_mut().animate(false);
         let note = Note { key:60, length:192, ..Note::step(0,0) };
         app.state.project.patterns[0].notes = vec![note];
         app.state.project.patterns.push(Pattern { number:2, notes:vec![Note { key:64, ..note }], ..Default::default() });
-        app.state.project.patterns.push(Pattern { number:3, notes:vec![Note { channel:app.state.project.channels[1].index,key:67,..note }], ..Default::default() });
+        let second = app.state.project.channels[1].index;
+        app.state.project.patterns.push(Pattern { number:3, notes:vec![Note { channel:second,key:67,..note }], ..Default::default() });
         crate::playlist::arr_mut(&mut app.state).clips = (0..3).map(|i| Clip::new(0,384,i,ClipSource::Pattern(i+1))).collect();
         app.state.playlist.sel = vec![0,1,2];
         crate::settings_file::set_flag(views::piano::SOLID_SHARED_NOTES,false);
@@ -34560,14 +34589,14 @@ app.state.cables.borrow_mut().animate(false);
             mx::run(&mut app, MCmd::AddEffect(slot, 0));
         }
         // The reserved EQ is invisible and never offered as an empty slot.
-        app.state.project.mixer[1].slots[10] = Some(os_model::SlotPlugin { midi: Default::default(), name: "Reserved EQ".into(), state: vec![] });
+        app.state.project.mixer[1].slots[10] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: "Reserved EQ".into(), state: vec![] });
         press(&mut app, &mut c, MHit::InsertList(1));
         assert_eq!(app.state.playlist.popup.take().unwrap().items.len(), 48);
         press(&mut app, &mut c, MHit::TrackSlot(1, keys[48]));
         assert!(app.state.playlist.popup.take().is_some());
         // A completely filled chain still exposes all effects. Removing one restores its add button.
         for slot in mx::user_slots(&app.state, 1) {
-            app.state.project.mixer[1].slots[slot as usize] = Some(os_model::SlotPlugin { midi: Default::default(), name: "FX".into(), state: vec![] });
+            app.state.project.mixer[1].slots[slot as usize] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: "FX".into(), state: vec![] });
         }
         press(&mut app, &mut c, MHit::InsertList(1));
         assert_eq!(app.state.playlist.popup.take().unwrap().items.len(), 63);
@@ -35636,7 +35665,7 @@ app.state.cables.borrow_mut().animate(false);
         ch.kind = os_model::ChannelKind::Plugin;
         ch.plugin = Some(wrapper::WRAPPER.into());
         ch.plugin_state = Some(saved.clone());
-        let slot = |name: &str, state| os_model::SlotPlugin {
+        let slot = |name: &str, state| os_model::SlotPlugin { id: os_model::Id::NONE,
             name: name.into(), state, midi: Default::default(),
         };
         let slots = &mut app.state.project.mixer[3].slots;
@@ -35676,7 +35705,7 @@ app.state.cables.borrow_mut().animate(false);
         let mut app = loading_deadline_fixture();
         app.state.project.channels.clear();
         for slot in 0..3 {
-            app.state.project.mixer.iter_mut().find(|m|m.index==3).unwrap().slots[slot] = Some(os_model::SlotPlugin {
+            app.state.project.mixer.iter_mut().find(|m|m.index==3).unwrap().slots[slot] = Some(os_model::SlotPlugin { id: os_model::Id::NONE,
                 name:"Fruity Balance".into(), state:Vec::new(), midi:Default::default(),
             });
         }
@@ -35698,7 +35727,7 @@ app.state.cables.borrow_mut().animate(false);
         let missing=crate::plugins::recreation_of("Fruity Balance").unwrap();
         app.plugins.effects.retain(|p|p.desc.name!=missing);
         for (slot,name) in [(0,"Fruity Balance"),(1,"Fruity Soft Clipper")] {
-            app.state.project.mixer.iter_mut().find(|m|m.index==3).unwrap().slots[slot]=Some(os_model::SlotPlugin {
+            app.state.project.mixer.iter_mut().find(|m|m.index==3).unwrap().slots[slot]=Some(os_model::SlotPlugin { id: os_model::Id::NONE,
                 name:name.into(),state:Vec::new(),midi:Default::default(),
             });
         }
@@ -36614,7 +36643,7 @@ app.state.cables.borrow_mut().animate(false);
         app.state.z = vec![Win::Mixer];
         app.state.project.mixer[1].name = Some("Source".into());
         app.state.project.mixer[1].volume = Some(0.65);
-        app.state.project.mixer[1].slots[0] = Some(os_model::SlotPlugin {
+        app.state.project.mixer[1].slots[0] = Some(os_model::SlotPlugin { id: os_model::Id::NONE,
             midi: Default::default(),
             name: crate::plugins::EQ_FILE_NAME.into(),
             state: lemon_parametric_eq_2::params::default_state(),
@@ -36766,10 +36795,10 @@ app.state.cables.borrow_mut().animate(false);
         app.key(&Key::Named(NamedKey::Enter), false, false);
         assert_eq!(mx::slot_name(&app.state, 1, 0).as_deref(), Some("Vocal shape"));
         assert!(app.unsaved());
-        assert_eq!(crate::history::undo(&mut app.state), Some("Rename effect"));
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Rename effect"));
         assert_eq!(mx::slot_name(&app.state, 1, 0).unwrap(), original);
         assert!(!app.unsaved());
-        assert_eq!(crate::history::redo(&mut app.state), Some("Rename effect"));
+        assert_eq!(crate::history::redo(&mut app.state).as_deref(), Some("Rename effect"));
 
         let menu = |app: &mut App, canvas: &mut Canvas| {
             app.state.playlist.popup = Some(mx::slot_menu(app, 0, w - 1.0, h - 1.0));
@@ -36783,10 +36812,10 @@ app.state.cables.borrow_mut().animate(false);
         let key = crate::plugins::fx_key(1, 0);
         click_popup_item(&mut app, &mut canvas, |item| item.cmd == Cmd::SetIcon(key, wave));
         assert_eq!(mx::slot_icon(&app.state, 1, 0), Some(crate::icons::Icon::Wave));
-        assert_eq!(crate::history::undo(&mut app.state), Some(crate::channel_icons::CHANGE));
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some(crate::channel_icons::CHANGE));
         assert_eq!(mx::slot_icon(&app.state, 1, 0), None);
         assert_eq!(mx::slot_color(&app.state, 1, 0), Some(color));
-        assert_eq!(crate::history::redo(&mut app.state), Some(crate::channel_icons::CHANGE));
+        assert_eq!(crate::history::redo(&mut app.state).as_deref(), Some(crate::channel_icons::CHANGE));
 
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("Mixer labels.lmn");
@@ -40431,7 +40460,7 @@ app.state.cables.borrow_mut().animate(false);
             Note { length: 10, ..Note::step(ch, 48) },
         ];
         let ctrl_letter = |app: &mut App, position, text: &str| {
-            let key = crate::shortcut_letter(&Key::Character(text.into()), PhysicalKey::Code(position), true, false)
+            let key = crate::shell::shortcut_letter(&Key::Character(text.into()), PhysicalKey::Code(position), true, false)
                 .expect("Ukrainian shortcut key");
             app.key(&key, true, false);
         };
@@ -41915,15 +41944,15 @@ app.state.cables.borrow_mut().animate(false);
             id == app.state.project.channels[channel].index && track == row && pattern == 3));
         frame(&mut app, &mut canvas, None);
         assert!(app.hits.iter().any(|hit| hit.action == Action::Mix(crate::mixer::MHit::PlaylistInstrument(row))));
-        assert_eq!(crate::history::undo(&mut app.state), Some("Add Playlist instrument"));
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Add Playlist instrument"));
         assert_eq!(app.state.project.channels.len(), before);
         assert!(app.state.project.pattern(3).is_none());
         assert_eq!(app.state.playlist.source, Some(ClipSource::Pattern(1)));
-        assert_eq!(crate::history::redo(&mut app.state), Some("Add Playlist instrument"));
+        assert_eq!(crate::history::redo(&mut app.state).as_deref(), Some("Add Playlist instrument"));
         assert_eq!(crate::playlist_tracks::header_instrument(&app.state, row), Some(channel));
         assert_eq!(app.state.project.instrument_lanes.last().unwrap().3, 3);
 
-        assert_eq!(crate::history::undo(&mut app.state), Some("Add Playlist instrument"));
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Add Playlist instrument"));
         frame(&mut app, &mut canvas, None);
         open_menu(&mut app, &mut canvas);
         let menu = app.state.playlist.popup.as_ref().unwrap();
@@ -41953,7 +41982,7 @@ app.state.cables.borrow_mut().animate(false);
         assert_eq!(reopened.instrument_lanes, app.state.project.instrument_lanes);
         assert_eq!(reopened.pattern(4).unwrap().name.as_deref(), Some("Pattern 4"));
         assert_eq!(reopened.pattern(5).unwrap().name.as_deref(), Some("Pattern 5"));
-        assert_eq!(crate::history::undo(&mut app.state), Some("New pattern"));
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("New pattern"));
         assert!(app.state.project.pattern(5).is_none());
         assert_eq!(app.state.playlist.source, Some(ClipSource::Pattern(4)));
 
@@ -41970,7 +41999,7 @@ app.state.cables.borrow_mut().animate(false);
         assert_eq!(app.state.project.channels[second].mixer_track, route);
         assert_eq!(app.state.pattern, 5);
         assert_eq!(crate::playlist_tracks::header_instrument(&app.state, row), Some(second));
-        assert_eq!(crate::history::undo(&mut app.state), Some("Add Playlist instrument"));
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Add Playlist instrument"));
         assert_eq!(crate::playlist_tracks::header_instrument(&app.state, row), Some(channel));
 
         app.state.z = vec![Win::ChannelRack];
@@ -47682,8 +47711,7 @@ MLStudioColor.detail_edge=#778899");
         use std::time::Instant;
         for layout in [crate::mixer::WIDE, crate::mixer::TRADITIONAL + 1, crate::rack_mixer::VIEW] {
             let mut app = App::new(None);
-            *app.state.session.project = os_flp::project::load(&os_flp::FlpFile::parse(
-                include_bytes!("../assets/templates/ML Mix Template.flp")).unwrap()).unwrap();
+            *app.state.session.project = mix_template_project();
             app.state.z = vec![Win::Mixer];
             app.state.show_browser = false;
             app.state.vintage_2005 = false;
@@ -48133,9 +48161,9 @@ MLStudioColor.detail_edge=#778899");
         assert_eq!(attached::owner(&app.state, folder + 2), Some(3));
         assert_eq!(app.state.project.mixer, before.mixer);
         assert_eq!(app.state.project.channels, before.channels);
-        assert_eq!(crate::history::undo(&mut app.state), Some("Create playlist folder"));
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Create playlist folder"));
         assert_eq!(app.state.project.arrangement(), before.arrangement());
-        assert_eq!(crate::history::redo(&mut app.state), Some("Create playlist folder"));
+        assert_eq!(crate::history::redo(&mut app.state).as_deref(), Some("Create playlist folder"));
         let saved = os_flp::project::create(&app.state.project).unwrap();
         *app.state.session.project = os_flp::project::load(&saved).unwrap();
         app.invalidate();
@@ -52339,9 +52367,9 @@ MLStudioColor.detail_edge=#778899");
             assert_eq!(arrangement.clips.iter().map(|clip| clip.source).collect::<Vec<_>>(), [Pattern(1), Channel(5)]);
         }
         let changed = app.state.project.clone();
-        assert_eq!(crate::history::undo(&mut app.state), Some("Delete selected clips"));
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Delete selected clips"));
         assert_eq!(app.state.project, original);
-        assert_eq!(crate::history::redo(&mut app.state), Some("Delete selected clips"));
+        assert_eq!(crate::history::redo(&mut app.state).as_deref(), Some("Delete selected clips"));
         assert_eq!(app.state.project, changed);
     }
 

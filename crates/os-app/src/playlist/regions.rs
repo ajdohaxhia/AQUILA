@@ -54,7 +54,7 @@ pub enum Command {
 }
 
 pub fn menu(s: &State, index: Option<usize>) -> Vec<PItem> {
-    use Command::*;
+    use self::Command::*;
     let item = |title: &'static str, cmd| PItem::new(title, Cmd::Region(cmd));
     let mut items = Vec::new();
     if let Some(i) = index
@@ -162,7 +162,7 @@ pub(super) fn time_edit(s: &mut State, a: u32, b: u32, insert: bool) {
 }
 
 pub fn run(app: &mut App, cmd: Command) -> Option<String> {
-    use Command::*;
+    use self::Command::*;
     let at = app.mouse;
     app.invalidate();
     let s = &mut app.state;

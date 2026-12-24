@@ -287,10 +287,10 @@ mod tests {
         let m = Monitor::new();
         m.start(1, &input(false));
         m.push(true, 48000, 1024, |_, _| 0.1);
-        m.render_owned(48000, &mut [vec![], vec![0.; 922 * 2]], 1);
+        m.render_owned_for_tests(48000, &mut [vec![], vec![0.; 922 * 2]], 1);
         for _ in 0..2 { m.push(true, 48000, 1024, |_, _| 0.3); }
         let mut buses = [vec![], vec![0.; 58 * 2]];
-        m.render_owned(48000, &mut buses, 1);
+        m.render_owned_for_tests(48000, &mut buses, 1);
         assert!(buses[1].iter().all(|v| (*v - 0.1).abs() < 1e-6));
         assert_eq!(m.dropouts.load(Ordering::Relaxed), 0);
     }
@@ -302,7 +302,7 @@ mod tests {
             m.start(1, &input(false));
             let mut buses = vec![vec![0.;128];2];
             m.push(true,48000,packet,|_,_|0.2);
-            m.render_owned(48000,&mut buses,1);
+            m.render_owned_for_tests(48000,&mut buses,1);
             for _ in 0..8 { m.push(true,48000,packet,|_,_|0.1); }
             for _ in 0..4 { m.push(true,48000,packet,|_,_|0.2); }
             for slices in (1..=packet*3/64).rev() {

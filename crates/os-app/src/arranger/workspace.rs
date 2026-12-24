@@ -83,7 +83,7 @@ pub(super) fn part<'a>(
     let (p, links) = if let Some(p) = &f.draft {
         (p, &f.draft_links)
     } else {
-        (&s.project, &f.cfg.links)
+        (&*s.project, &f.cfg.links)
     };
     let l = links
         .iter()

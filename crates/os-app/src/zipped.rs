@@ -514,7 +514,7 @@ mod tests {
         let top = app.state.work_rect().y.ceil() + 8.;
         let height = app.state.screen.1 - top - 4.;
         let mut file = os_flp::project::create(&project).unwrap();
-        let mut layout = crate::layout::project_snapshot(&app.state, &app.plugins);
+        let mut layout = crate::layout::project_snapshot(&app.state, &app.plugins, &app.editors);
         layout["rack"] = serde_json::json!([317., top, 825., height, true]);
         crate::layout::write_project_layout(&mut file, layout);
         make_zip(&zip, &[("Rack.mls", &file.to_bytes().unwrap())]);

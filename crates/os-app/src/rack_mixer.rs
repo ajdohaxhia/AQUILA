@@ -375,11 +375,11 @@ mod tests {
         assert_eq!(mapped::get(&app.state,2).unwrap().ids[0],Some(id));
         run(&mut app,cmd(Op::Recall));
         assert_eq!(mapped::get(&app.state,1).unwrap().ids[0],Some(id));
-        crate::project_plugins::store_hosted(&mut app.state.project,&app.plugins).unwrap();
+        {let session=&mut app.state.session;crate::project_plugins::store_hosted(&mut session.project,&session.plugins).unwrap();}
         let file=os_flp::project::create(&app.state.project).unwrap();
         let back=os_flp::project::load(&os_flp::FlpFile::parse(&file.to_bytes().unwrap()).unwrap()).unwrap();
         assert_eq!(back.mixer[1].rack_strip,app.state.project.mixer[1].rack_strip);
-        let (mut reopened,_)=setup();reopened.state.project=back;reopened.sync_wrapped();reopened.params_tick();
+        let (mut reopened,_)=setup();*reopened.state.project = back;reopened.sync_wrapped();reopened.params_tick();
         assert!((crate::params::param_value(&reopened.state,key,idx).unwrap()-value).abs()<0.0001);
         crate::settings_file::set_flag(mapped::VISIBILITY,false);
         app.paint(&mut c,None);

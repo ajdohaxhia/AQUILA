@@ -114,7 +114,7 @@ mod tests {
     #[test]
     fn note_destination_survives_history_reorder_and_deletion() {
         let mut app=App::new(None);
-        app.state.project=crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         let mut ch=app.state.project.channels[0].clone();
         ch.kind=os_model::ChannelKind::Plugin;
         app.state.project.channels=(0..3).map(|id| {let mut c=ch.clone();c.index=id;c}).collect();

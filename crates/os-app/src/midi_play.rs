@@ -1079,7 +1079,7 @@ mod tests {
     fn driver_wake_dispatches_midi_before_the_regular_tick_and_respects_pending_changes() {
         crate::transport::headless();
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         let source = |msg| Ev { dev: "Test keyboard".into(), msg };
 
         app.state.retimed = true;
@@ -1118,7 +1118,7 @@ mod tests {
         use crate::record::Opt;
         use os_model::ControlPoint;
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.selected_channel = 0;
         let pattern = app.state.pattern;
         let bar = app.state.project.bar_ticks();
@@ -1162,7 +1162,7 @@ mod tests {
     fn keyboard_performance_controller_only_pass_keeps_destination_and_length() {
         use crate::record::Opt;
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.selected_channel = 1;
         let bar = app.state.project.bar_ticks();
         app.state.rec.armed = true;
@@ -1397,7 +1397,7 @@ impl App {
                     let (v,mut extra)=linked(b);
                     extra.channel=Some(id);
                     let play=if self.state.piano.harmony.midi_snap {self.state.piano.harmony.snap(i32::from(a),127)}else{u16::from(a)};
-                    self.midi_start(src,raw[1],row,play,v,extra);
+                    self.midi_start(src,raw[1],row,play,v,extra,0);
                 }
                 0x80|0x90=>{
                     if let Some(j)=self.midi_play.held.iter().position(|h|h.src==src){

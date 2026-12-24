@@ -608,7 +608,7 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let mut form = Form::new(directory.path().join("Library"));
         let mut app = App::new(None);
-        app.state.project = crate::app::empty_project();
+        *app.state.project = crate::app::empty_project();
         for genre in PACK_GENRE_COUNT..GENRES.len() {
             let first = local::choose(&mut form, genre, 120.).unwrap();
             assert_eq!(first.len(),4);
@@ -652,7 +652,7 @@ mod tests {
         assert_eq!(candidates, [484625, 484626]);
         let Some(form) = fixture() else { return; };
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.raise(Win::ChannelRack);
         app.state.loop_starter = Some(Box::new(form));
         select_genre(&mut app, genre);
@@ -678,7 +678,7 @@ mod tests {
     fn loop_starter_adds_native_sampler_rows_at_the_existing_rack_geometry() {
         let Some(form) = fixture() else { return; };
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         let pattern = app.state.pattern.max(1);
         crate::patterns::pat_mut(&mut app.state, pattern).notes.push(Note::step(0, 0));
         app.state.rack.auto_resize = crate::rack::AutoResize::Off;
@@ -857,7 +857,7 @@ mod tests {
     fn loop_starter_sampler_insert_can_undo_into_an_empty_project() {
         let Some(form) = fixture() else { return; };
         let mut app = App::new(None);
-        app.state.project = crate::app::empty_project();
+        *app.state.project = crate::app::empty_project();
         app.state.loop_starter = Some(Box::new(form));
         let before = app.state.project.clone();
         select_genre(&mut app, 5);

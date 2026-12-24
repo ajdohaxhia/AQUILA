@@ -994,7 +994,7 @@ mod tests {
         use crate::{container, record::Opt};
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(crate::app::test_project());
-        app.state.project.mixer[2].slots[0] = Some(os_model::SlotPlugin {
+        app.state.project.mixer[2].slots[0] = Some(os_model::SlotPlugin { midi: Default::default(),
             id: os_model::Id::NONE, name: container::CONTAINER.into(),
             state: container::encode(&[container::Member {
                 id: 1, name: "Effect".into(), wet: 1., ..Default::default()

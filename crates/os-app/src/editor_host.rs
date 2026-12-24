@@ -235,7 +235,7 @@ pub fn earliest_over(open: impl Iterator<Item = (usize, u64)>, max: usize) -> Op
 /// Opens `plugin`'s editor in `parent` (its size in device px); `None` for a plugin without one, whose frame shows its
 /// parameters' controls instead.
 #[cfg(plugin_windows)]
-fn open_editor_body(plugin: &SharedPlugin, parent: *mut std::ffi::c_void, scale: f32) -> Result<Option<(u32, u32)>, String> {
+pub(crate) fn open_editor_body(plugin: &SharedPlugin, parent: *mut std::ffi::c_void, scale: f32) -> Result<Option<(u32, u32)>, String> {
     if !plugin.lock().map_err(|_| "plugin stopped")?.has_editor() {
         return Ok(None);
     }
@@ -565,7 +565,7 @@ impl EditorHost {
         if self.editors.get(&row).and_then(Editor::hwnd).is_some_and(|f| post_drop(x, y, path, f)) {
             return true;
         }
-        pl.channel_file_drop(row, path).unwrap_or_else(|| pl.load_chop_sample(row, path) || (sampler && pl.load_sample(row, path)))
+        pl.channel_file_drop(row, path).unwrap_or_else(|| pl.load_slicing_sample(row, path) || (sampler && pl.load_sample(row, path)))
     }
 
     /// The hosted row whose plugin window is at screen point (x, y).
@@ -596,7 +596,7 @@ impl EditorHost {
     #[cfg_attr(not(windows), allow(dead_code))]
     pub fn browser_sample_to_plugin(&mut self, pl: &mut Plugins, row: usize, path: &str) -> bool {
         if let Some(accepted) = pl.channel_file_drop(row, path) { return accepted; }
-        if pl.load_chop_sample(row, path) { return true; }
+        if pl.load_slicing_sample(row, path) { return true; }
         #[cfg(windows)]
         if let Some((hwnd, _)) = self.window_of(row) {
             use windows_sys::Win32::Foundation::RECT;

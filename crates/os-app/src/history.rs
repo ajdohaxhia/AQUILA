@@ -64,6 +64,8 @@ pub const CUSTOM_ACTION: &str = "Custom action sequence";
 #[derive(Debug, Clone, PartialEq)]
 pub enum Snap {
     Session(Box<session_history::Snap>),
+    /// The whole project before a merge of another one into it.
+    ProjectMerge(Box<crate::project_merge::Snapshot>),
     MixerDelete(Box<crate::mixer::DeleteSnapshot>),
     MixerState(Box<crate::mixer_presets::Snapshot>),
     AttachedInstrument { generator:Box<Snap>, playlist:Box<crate::playlist::Snapshot>, mixer:Option<Box<crate::mixer::ChannelCopy>>, n:u16, selected:u16 },

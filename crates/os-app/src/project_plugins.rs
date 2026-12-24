@@ -670,15 +670,17 @@ impl crate::app::App {
             let ch = &self.state.project.channels[row];
             if ch.kind != ChannelKind::Plugin || ch.plugin.as_deref() != Some(WRAPPER) { continue; }
             if self.past_deadline() { break; }
-            let Some((r, saved)) = self.state.project.channels[row].plugin_state.as_deref()
+            let session = &mut self.state.session;
+            let plugins = &mut session.plugins;
+            let Some((r, saved)) = session.project.channels[row].plugin_state.as_deref()
                 .and_then(wrapper::read_reference) else { continue };
-            let made = find_installed(&self.plugins.available, &r, &self.plugins.missing).and_then(|i| {
-                let other = substitute_notice(&self.plugins.available[i].desc, &r);
+            let made = find_installed(&plugins.available, &r, &plugins.missing).and_then(|i| {
+                let other = substitute_notice(&plugins.available[i].desc, &r);
                 if app_requires_substitute_approval(&self.import_report,&other){
                     self.import_report.substitutes.insert(row,other.clone().unwrap());return None;
                 }
                 let state = other.is_none().then_some(saved);
-                Some((other, self.plugins.create_with(row, i, state)))
+                Some((other, plugins.create_with(row, i, state)))
             });
             match made {
                 Some((other, Ok(_))) => {
@@ -714,18 +716,20 @@ impl crate::app::App {
             .collect();
         for (row, t, k) in slots {
             if self.past_deadline() { break; }
-            let Some(slot) = &self.state.project.mixer[row].slots[usize::from(k)] else { continue };
+            let session = &mut self.state.session;
+            let plugins = &mut session.plugins;
+            let Some(slot) = &session.project.mixer[row].slots[usize::from(k)] else { continue };
             let Some((r, saved)) = wrapper::read_reference(&slot.state) else { continue };
-            let made = find_installed(&self.plugins.effects, &r, &self.plugins.missing).and_then(|i| {
-                let other = substitute_notice(&self.plugins.effects[i].desc, &r);
+            let made = find_installed(&plugins.effects, &r, &plugins.missing).and_then(|i| {
+                let other = substitute_notice(&plugins.effects[i].desc, &r);
                 if app_requires_substitute_approval(&self.import_report,&other){self.import_report.substitutes.insert(fx_key(t,k),other.clone().unwrap());return None;}
                 let state = other.is_none().then_some(saved);
                 let isolated = wrapper::isolated(&slot.state);
                 let made=if isolated {
-                    self.plugins.prepare_effect_mode(i,state.filter(|s|!s.is_empty()),true,true).map(|h|{
-                        let name=h.name.clone(); self.plugins.hosted.insert(fx_key(t,k),h); name
+                    plugins.prepare_effect_mode(i,state.filter(|s|!s.is_empty()),true,true).map(|h|{
+                        let name=h.name.clone(); plugins.hosted.insert(fx_key(t,k),h); name
                     })
-                } else { self.plugins.create_effect(t,k,i,state) };
+                } else { plugins.create_effect(t,k,i,state) };
                 Some((other,made))
             });
             match made {
@@ -1022,7 +1026,7 @@ mod tests {
         let dir = std::env::temp_dir().join("spectral-eq-recall");
         std::fs::create_dir_all(&dir).unwrap();
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.plugins.effects = crate::plugins::builtin_effects();
         let audio_path = dir.join("eq-input.wav");
         let input: Vec<f32> = (0..44100).flat_map(|i| {
@@ -1043,7 +1047,7 @@ mod tests {
         dynamics.save(&mut state, false);
         let mut settings = lemon_parametric_eq_2::params::settings_at(&state, 1);
         settings.bands[3].freq = os_engine::effects::eq::freq_pos(4100.);
-        app.state.project.mixer[1].slots[0] = Some(SlotPlugin {
+        app.state.project.mixer[1].slots[0] = Some(SlotPlugin { id: os_model::Id::NONE,
             midi: Default::default(),
             name: EQ_FILE_NAME.into(),
             state: lemon_parametric_eq_2::params::to_fl(&settings, &state),
@@ -1127,7 +1131,7 @@ mod tests {
     #[test]
     fn concert_hall_defaults_for_new_inserts_and_reopens_without_changing_legacy_plate() {
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.plugins.effects = crate::plugins::builtin_effects();
         app.plugins.set_rate(48000);
         let slot_index = 0;
@@ -1147,12 +1151,12 @@ mod tests {
         let state = app.plugins.state(key).unwrap();
         let builtin = app.plugins.descriptor(key).unwrap();
         let track = app.state.project.mixer.iter_mut().find(|m| m.index == insert).unwrap();
-        track.slots[0] = Some(SlotPlugin {
+        track.slots[0] = Some(SlotPlugin { id: os_model::Id::NONE,
             midi: Default::default(),
             name: WRAPPER.into(),
             state: wrapper::encode(None, &plugin_ref(&builtin, state)),
         });
-        track.slots[1] = Some(SlotPlugin {
+        track.slots[1] = Some(SlotPlugin { id: os_model::Id::NONE,
             midi: Default::default(),
             name: "Fruity Reeverb 2".into(),
             state: lemon_reverb::params::default_state(),
@@ -1161,7 +1165,7 @@ mod tests {
         app.save_copy(path.clone()).expect("save request").expect("write project");
         let saved = os_flp::project::load(&os_flp::FlpFile::parse(&std::fs::read(&path).unwrap()).unwrap()).unwrap();
         let mut reopened = App::new(None);
-        reopened.state.project = saved;
+        *reopened.state.project = saved;
         reopened.plugins.effects = crate::plugins::builtin_effects();
         reopened.plugins.set_rate(48000);
         reopened.sync_wrapped();
@@ -1314,7 +1318,7 @@ mod tests {
             while a.loading() { a.plugin_tick(); }
             assert!(a.state.path.is_some(), "open stress project");
         } else {
-            a.state.project = crate::app::test_project();
+            *a.state.project = crate::app::test_project();
         }
         a.plugins.set_rate(48000);
         let index = a.plugins.effect_index(&name).unwrap();
@@ -1690,7 +1694,7 @@ mod tests {
             (ml_utility_core::ott::NAME, ml_utility_core::ott::VISIBILITY),
         ] {
             let mut app = App::new(None);
-            app.state.project = crate::app::test_project();
+            *app.state.project = crate::app::test_project();
             app.state.project.arrangements = vec![os_flp::project::default_arrangement()];
             app.state.project.current_arrangement = Some(0);
             app.state.selected_mixer = 0;
@@ -1699,14 +1703,14 @@ mod tests {
             if name != "Dry" {
                 let index = app.plugins.effect_index(name).unwrap();
                 crate::settings_file::set_flag(visibility, true);
-                app.state.plugdb.rebuild(&app.plugins);
+                app.state.plugdb.rebuild(&app.state.session.plugins);
                 assert!(app.state.plugdb.lists.fx.iter().any(|e| e.name == name));
                 crate::plugin_menu::add_effect(&mut app, index, Some(0));
                 app.mixer_tick();
                 assert!(app.plugins.descriptor(fx_key(0, 0)).is_some_and(|d| d.name == name));
                 assert_eq!(crate::mixer::slot_name(&app.state, 0, 0).as_deref(), Some(name));
                 crate::settings_file::set_flag(visibility, false);
-                app.state.plugdb.rebuild(&app.plugins);
+                app.state.plugdb.rebuild(&app.state.session.plugins);
                 assert!(!app.state.plugdb.lists.fx.iter().any(|e| e.name == name));
             }
             let key = fx_key(0, 0);
@@ -1745,7 +1749,7 @@ mod tests {
             .unwrap_or_else(|| std::env::temp_dir().join(format!("ml-spacer-{}", std::process::id())));
         std::fs::create_dir_all(&dir).unwrap();
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.project.arrangements = vec![os_flp::project::default_arrangement()];
         app.state.project.current_arrangement = Some(0);
         app.plugins = crate::plugins::Plugins::builtins();
@@ -1775,7 +1779,7 @@ mod tests {
         mixer::select(&mut app.state, 2, false);
         let index = app.plugins.effect_index(ml_spacer::NAME).expect("linked factory");
         crate::settings_file::set_flag(ml_spacer::VISIBILITY, true);
-        app.state.plugdb.rebuild(&app.plugins);
+        app.state.plugdb.rebuild(&app.state.session.plugins);
         assert!(app.state.plugdb.lists.fx.iter().any(|entry| entry.name == ml_spacer::NAME));
         crate::plugin_menu::add_effect(&mut app, index, Some(0));
         app.mixer_tick();
@@ -1811,7 +1815,7 @@ mod tests {
         assert!(mixer::run(&mut app, MCmd::SlotSidechain(2, 0, 1)).is_none());
         assert_eq!(slot_ports(&app.state.project, 2, 0).1, 1);
         crate::settings_file::set_flag(ml_spacer::VISIBILITY, false);
-        app.state.plugdb.rebuild(&app.plugins);
+        app.state.plugdb.rebuild(&app.state.session.plugins);
         assert!(!app.state.plugdb.lists.fx.iter().any(|entry| entry.name == ml_spacer::NAME));
         let keyed = dir.join("Sidechain enabled.lmn");
         save(&mut app, keyed.clone());
@@ -1831,7 +1835,7 @@ mod tests {
         mixer::hit(&mut app, mixer::MHit::SlotLed(0));
         assert!(!mixer::track(&app.state, 2).unwrap().slot_on[0]);
         save(&mut app, dir.join("Spacer bypassed.lmn"));
-        assert_eq!(crate::history::undo(&mut app.state), Some("Effect bypass"));
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Effect bypass"));
         assert!(mixer::track(&app.state, 2).unwrap().slot_on[0]);
 
         let generate = || std::array::from_fn::<_, 512, _>(|i| {
@@ -2339,10 +2343,10 @@ mod tests {
         let mut app = App::new(None);
         app.plugins = Plugins::builtins();
         app.plugins.set_rate(48_000);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.project.channels.clear();
         crate::settings_file::set_flag(ml_ambient::VISIBILITY, true);
-        app.state.plugdb.rebuild(&app.plugins);
+        app.state.plugdb.rebuild(&app.state.session.plugins);
         let list = |plugins: &Plugins| crate::plugin_db::lists(
             &plugins.available, &plugins.effects, &crate::plugin_db::Prefs::default(), &plugins.missing,
         );
@@ -2439,7 +2443,7 @@ mod tests {
         app.plugins = Plugins::builtins();
         app.plugins.set_rate(48000);
         let index = app.plugins.available.iter().position(|a| a.desc.id == ml_drums::ID).unwrap();
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.project.channels.clear();
         let row = crate::app::add_plugin_channel(&mut app.state.project, ml_drums::NAME);
         app.plugins.create(row, index).unwrap();

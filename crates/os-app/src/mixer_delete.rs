@@ -61,7 +61,7 @@ mod delete_insert_tests {
     #[test]
     fn deleting_neighbor_keeps_mixer_selection_and_scroll() {
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.selected_mixer = 9;
         app.state.mixer.sel = vec![9];
         app.state.mixer_scroll = 440.0;

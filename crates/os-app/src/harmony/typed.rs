@@ -381,7 +381,7 @@ mod tests {
         use crate::workspace_visibility as visibility;
         use winit::keyboard::KeyCode;
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.pattern = 1;
         app.state.raise(Win::PianoRoll);
         app.state.song_mode = false;

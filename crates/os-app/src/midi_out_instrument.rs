@@ -164,7 +164,7 @@ mod tests {
         crate::transport::headless();
         let mut app = App::new(None);
         app.load_plugins();
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         let row = app.state.project.channels.len();
         let add =
             crate::plugin_menu::items(&app.state, crate::plugin_menu::Target::Gen(None), false);
@@ -249,7 +249,7 @@ mod tests {
         );
 
         project.channels[0].misc.midi.input = Some(17);
-        project.mixer[1].slots[0] = Some(SlotPlugin {
+        project.mixer[1].slots[0] = Some(SlotPlugin { id: os_model::Id::NONE,
             name: "MIDI-capable test effect".into(),
             state: Vec::new(),
             midi: PluginMidiPorts {
@@ -261,7 +261,7 @@ mod tests {
         project.mixer[1].slot_on[0] = true;
         let mut reopened = App::new(None);
         reopened.load_plugins();
-        reopened.state.project = project;
+        *reopened.state.project = project;
         reopened.host_native();
         let source = reopened
             .plugins
@@ -313,7 +313,7 @@ mod tests {
         crate::transport::headless();
         let mut app = App::new(None);
         app.load_plugins();
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         let add = |s: &State| {
             organized_items(s, ADD_MENU)
                 .into_iter()
@@ -338,7 +338,7 @@ mod tests {
         crate::transport::headless();
         let mut app = App::new(None);
         app.load_plugins();
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.project.tempo = Some(120.0);
         let row = app.state.project.channels.len();
         let add = crate::views::menus::organized_items(&app.state, crate::views::menus::ADD_MENU)
@@ -376,7 +376,7 @@ mod tests {
         project.channels[0].misc.midi.input = Some(11);
         let mut opened = App::new(None);
         opened.load_plugins();
-        opened.state.project = project;
+        *opened.state.project = project;
         opened.host_native();
         let sender = opened.plugins.instruments().into_iter().find(|(i, _)| *i == row).unwrap().1;
         let receiver = Arc::new(Mutex::new(Receiver::default()));

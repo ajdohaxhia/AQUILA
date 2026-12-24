@@ -8,7 +8,7 @@ use winit::keyboard::{Key, NamedKey};
 
 fn setup() -> App {
     let mut app = App::new(None);
-    app.state.project = crate::app::test_project();
+    *app.state.project = crate::app::test_project();
     app.state.project.tempo = Some(120.);
     app.state.tempo = 120.;
     app.state.playlist_bar_w = 384.;
@@ -106,7 +106,7 @@ fn region_drag_history_and_native_reopen() {
     );
     assert_eq!(edited.timeline.regions[1].name, "Intro");
     assert_eq!(app.state.project.playlist_loop, Some((288, 384)));
-    assert_eq!(history::undo(&mut app.state), Some("Move playlist region"));
+    assert_eq!(history::undo(&mut app.state).as_deref(), Some("Move playlist region"));
     assert_eq!(app.state.project.arrangement(), Some(&original));
     assert_eq!(app.state.project.playlist_loop, Some((192, 384)));
     history::redo(&mut app.state);

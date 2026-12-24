@@ -23,7 +23,7 @@ fn text_fields_share_selection_clipboard_and_shortcut_focus() {
     use crate::app::Cursor;
     use crate::dialog::text::Target;
     let mut app = App::new(None);
-    app.state.project = crate::app::test_project();
+    *app.state.project = crate::app::test_project();
     app.state.show_browser = true;
     let mut canvas = Canvas::new(1600, 1000, 1.25).unwrap();
     app.paint(&mut canvas, None);

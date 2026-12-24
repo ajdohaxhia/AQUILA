@@ -15,7 +15,7 @@ mod tests {
     fn named_grid_and_swing_presets_share_the_menu_and_preserve_project_timing() {
         crate::prefs::set_text(PRESETS_SETTING, "[]");
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         let preset = |action| Cmd::Grid(Control::Preset(action));
         let save = |app: &mut App, value, name: &str| {
             pl::run(app, preset(PresetAction::Save(value)));
@@ -29,7 +29,7 @@ mod tests {
         app.state.project.swing = Some(64);
         save(&mut app, PresetValue::ChannelSwing(64), "Half swing");
         let mut reopened = App::new(None);
-        reopened.state.project = app.state.project.clone();
+        *reopened.state.project = app.state.project.clone();
         let original = reopened.state.project.clone();
         for popup in [snap::menu(&reopened.state, 0., 0.), pl::snap_menu(&reopened.state, 0., 0.),
             piano_snap::snap_menu(&reopened.state, 0., 0.)] {
@@ -65,7 +65,7 @@ mod tests {
     fn swung_lines_match_both_editors() {
         use crate::app::Win;
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.startup_layout_pending = false;
         app.state.show_browser = false;
         app.state.playlist_bar_w = 384.;
@@ -109,7 +109,7 @@ mod tests {
     #[test]
     fn detailed_grid_fraction_swing_and_absolute() {
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.playlist_bar_w = 384.;
         app.state.playlist.snap = EditorSnap::Main;
         app.state.piano.snap = EditorSnap::Main;

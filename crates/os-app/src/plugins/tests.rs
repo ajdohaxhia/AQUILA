@@ -113,7 +113,7 @@ fn compressorlab_stock_effects_roundtrip() {
     app.state.file = None;
     app.state.path = None;
     app.plugins = Plugins::builtins();
-    app.state.plugdb.rebuild(&app.plugins);
+    app.state.plugdb.rebuild(&app.state.session.plugins);
     crate::mixer::select(&mut app.state, 0, false);
     let source = dir.join("compressorlab input.wav");
     let sine: Vec<_> = (0..48000).flat_map(|i| {
@@ -141,11 +141,11 @@ fn compressorlab_stock_effects_roundtrip() {
     assert!(enabled(&app));
     crate::mixer::hit(&mut app, crate::mixer::MHit::SlotLed(1));
     assert!(!enabled(&app));
-    assert_eq!(crate::history::undo(&mut app.state), Some("Effect bypass"));
+    assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Effect bypass"));
     assert!(enabled(&app));
-    assert_eq!(crate::history::redo(&mut app.state), Some("Effect bypass"));
+    assert_eq!(crate::history::redo(&mut app.state).as_deref(), Some("Effect bypass"));
     assert!(!enabled(&app));
-    assert_eq!(crate::history::undo(&mut app.state), Some("Effect bypass"));
+    assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Effect bypass"));
     app.tick();
 
     let mut states = Vec::new();
@@ -173,7 +173,7 @@ fn compressorlab_stock_effects_roundtrip() {
         }
         states.push(app.plugins.state(id).unwrap());
         crate::settings_file::set_flag(key, false);
-        app.state.plugdb.rebuild(&app.plugins);
+        app.state.plugdb.rebuild(&app.state.session.plugins);
         let index = app.plugins.effect_index(name).unwrap();
         let cmd = Cmd::Plugin(PlugCmd::Effect { index, slot: Some(slot) });
         assert!(!find(&plugin_menu::items(&app.state, Target::Fx(Some(slot)), false), &cmd));
@@ -364,12 +364,9 @@ fn recovery_mode_blocks_external_library_before_loading() {
     assert!(crate::views::settings::plugin_check(crate::views::settings::SAFE_PLUGIN_CHECK));
     assert!(crate::views::settings::LIVE.contains(&crate::views::settings::SAFE_PLUGIN_CHECK));
     app.plugin_check(crate::views::settings::SAFE_PLUGIN_CHECK);
-    let library = std::sync::Arc::new(super::LazyLibrary {
-        path: std::path::PathBuf::from("missing-recovery-fixture.vst3"),
-        format: os_host::Format::Vst3,
-        plugins: Vec::new(), real: Default::default(), load: Default::default(),
-    });
-    let Err(message) = os_host::Library::create(library, "fixture") else { panic!("external library loaded"); };
+    let desc = os_host::Descriptor { path: "missing-recovery-fixture.vst3".into(), format: os_host::Format::Vst3, ..builtin_effects()[0].desc.clone() };
+    let library = os_session::plugins::lazy_available(&crate::settings_file::store(), desc).lib;
+    let Err(message) = library.create("fixture") else { panic!("external library loaded"); };
     assert!(message.contains("disabled for recovery"));
     app.plugin_check(crate::views::settings::SAFE_PLUGIN_CHECK);
     assert!(!crate::settings_file::flag("external_plugins_disabled", false));
@@ -665,7 +662,7 @@ fn swing_reaches_hosted_sampler() {
         p.channels.truncate(1);
         p.patterns = vec![os_model::Pattern { number: 1, notes: vec![os_model::Note::step(0, 0), os_model::Note::step(0, 24)], ..Default::default() }];
         p.swing = Some(swing);
-        pl.create_with(0, index, Some(&sampler_state(&crate::settings_file::store(), &p.channels[0]))).unwrap();
+        pl.create_with(0, index, Some(&sampler_state(&p.channels[0]))).unwrap();
         assert!(pl.load_sample(0, &wav.to_string_lossy()));
         let inst = pl.hosted[&0].plugin.clone() as SharedInstrument;
         let mut lib = os_engine::SampleLibrary::default();
@@ -850,7 +847,7 @@ fn builtin_lemon_sampler_takes_a_sample() {
     let mut ch = crate::projects::test_project().channels.remove(0);
     ch.envelopes[1].enabled = true;
     ch.envelopes[1].attack = 65536 / 2;
-    pl.create_with(0, index, Some(&sampler_state(&crate::settings_file::store(), &ch))).unwrap();
+    pl.create_with(0, index, Some(&sampler_state(&ch))).unwrap();
     assert_eq!(pl.sampler_path(0).as_deref(), Some(""));
     let mp3 = fixture_mp3();
     assert!(pl.load_sample(0, &mp3));
@@ -1053,7 +1050,7 @@ fn builtin_lemon_sampler_takes_the_stretch_settings() {
     let mut ch = crate::projects::test_project().channels.remove(0);
     // Stretch (a realtime method), twice as long, 300 cents up.
     ch.sound.stretch = [0, 300, 10000, (-1i32) as u32];
-    pl.create_with(0, index, Some(&sampler_state(&crate::settings_file::store(), &ch))).unwrap();
+    pl.create_with(0, index, Some(&sampler_state(&ch))).unwrap();
     assert!(pl.load_sample(0, &wav.to_string_lossy()));
     let params = |pl: &Plugins| {
         let st = pl.hosted[&0].plugin.lock().unwrap().save_state().unwrap();
@@ -1119,7 +1116,7 @@ fn builtin_lemon_sampler_takes_the_sample_settings() {
     };
     ch.sound.fx = fx;
     (ch.sound.cutoff, ch.sound.resonance, ch.sound.filter_type, ch.sound.declick, ch.sound.sampler_flags) = (128, 64, 3, 2, Some(2));
-    pl.create_with(0, index, Some(&sampler_state(&crate::settings_file::store(), &ch))).unwrap();
+    pl.create_with(0, index, Some(&sampler_state(&ch))).unwrap();
     let v = saved(&pl, 0);
     let p = &v["params"];
     assert_eq!((&p["fx_reverse"], &p["fx_swap"], &p["fx_normalize"]), (&serde_json::json!({"bool": true}), &serde_json::json!({"bool": true}), &serde_json::json!({"bool": true})));
@@ -1139,7 +1136,7 @@ fn builtin_lemon_sampler_takes_the_sample_settings() {
     os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48000, &frames).unwrap();
     let mut ch = crate::projects::test_project().channels.remove(0);
     ch.sound.fx = SampleFx { flags: SampleFx::REVERSE | SampleFx::SWAP, ..SampleFx::default() };
-    pl.create_with(1, index, Some(&sampler_state(&crate::settings_file::store(), &ch))).unwrap();
+    pl.create_with(1, index, Some(&sampler_state(&ch))).unwrap();
     assert!(pl.load_sample(1, &wav.to_string_lossy()));
     let inst = pl.hosted[&1].plugin.clone() as SharedInstrument;
     let mut i = inst.lock().unwrap();
@@ -1239,7 +1236,7 @@ fn lemon_sampler_stretch_parameters_give_the_channel_settings() {
     };
     // Stretch, x2, +300 cents.
     ch.sound.stretch = [0, 300, 10000, (-1i32) as u32];
-    pl.create_with(0, index, Some(&sampler_state(&crate::settings_file::store(), &ch))).unwrap();
+    pl.create_with(0, index, Some(&sampler_state(&ch))).unwrap();
     assert_eq!(read(&pl), ch.sound.stretch);
     // A time of 4 beats (768 / 192), the multiplier back at 1; e2 speech, -1200 cents.
     ch.sound.stretch = [768f32.to_bits(), (-1200i32) as u32, 0, 9];
@@ -1506,7 +1503,7 @@ impl os_host::Plugin for Tracked {
 #[cfg(plugin_windows)]
 fn editorless_plugin_uses_host_body_without_any_vendor_open_action(){
     let plugin:SharedPlugin=Arc::new(Mutex::new(Tracked(builtin_effects()[0].desc.clone(),Arc::new(Mutex::new(None)))));
-    assert_eq!(open_editor_body(&plugin,std::ptr::null_mut(),1.).unwrap(),None);
+    assert_eq!(crate::editor_host::open_editor_body(&plugin,std::ptr::null_mut(),1.).unwrap(),None);
 }
 
 #[test]
@@ -1631,7 +1628,7 @@ fn instances_are_looked_at_when_they_ask() {
     let next = h.due(first, false).expect("it asked");
     assert!(next.count > first.count);
     assert!(h.due(next, false).is_none());
-    assert!(h.due(Look { at: next.at - PLUGIN_LOOK_EVERY, ..next }, false).is_some(), "looked at after a while anyway");
+    assert!(h.due(Look { at: next.at - std::time::Duration::from_millis(250), ..next }, false).is_some(), "looked at after a while anyway");
     let untracked = Hosted::new(Arc::new(Mutex::new(Tracked(fx.desc.clone(), Arc::new(Mutex::new(None))))));
     assert!(untracked.attention.is_none());
     let seen = untracked.due(Look::never(), false).unwrap();
@@ -2033,7 +2030,8 @@ fn chop_browser_and_frame_drops_load_audio_without_sampler_channel() {
     let mut app=crate::app::App::new(None);
     app.plugins=Plugins::builtins();
     let row=crate::app::add_plugin_channel(&mut app.state.project,"ML Chop");
-    app.plugins.create(row,app.plugins.index_of("ML Chop").unwrap()).unwrap();
+    let chop=app.plugins.index_of("ML Chop").unwrap();
+    app.plugins.create(row,chop).unwrap();
     app.state.hosted_rows.push(row);
     assert!(!app.state.project.channels[row].kind.is_sampler());
     // The browser handler uses this exact entry point; no native window or mouse access needed.
@@ -2066,7 +2064,8 @@ fn chop_browser_and_frame_drops_load_audio_without_sampler_channel() {
     let payload = serde_json::to_vec(&state).unwrap();
     let mut bytes = (payload.len() as u64).to_le_bytes().to_vec();
     bytes.extend(payload);
-    app.plugins.create_with(row, app.plugins.index_of("ML Chop").unwrap(), Some(&bytes)).unwrap();
+    let chop = app.plugins.index_of("ML Chop").unwrap();
+    app.plugins.create_with(row, chop, Some(&bytes)).unwrap();
     let instrument=app.plugins.hosted[&row].plugin.clone();let until=std::time::Instant::now()+std::time::Duration::from_secs(5);let mut peak=0f32;
     while std::time::Instant::now()<until {std::thread::sleep(std::time::Duration::from_millis(40));let mut i=instrument.lock().unwrap();i.note_on(0,36,1.);let(mut l,mut r)=([0.;512],[0.;512]);i.process(48000,&mut l,&mut r);peak=l.iter().fold(peak,|a,b|a.max(b.abs()));if peak>0.01{break;}}
     assert!(peak>0.01,"dropped source is decoded and audible, not just saved as a path");
@@ -2121,10 +2120,15 @@ fn audio_pass_sampler_formant_is_preserved_in_native_projects() {
 #[test]
 fn ml_ott_is_stock_and_in_dynamics() {
     let available = builtin_effects();
-    let plugin = available.iter().find(|p| p.desc.id == ott::ID).expect("linked effect");
-    assert_eq!(plugin.desc.name, ott::NAME);
+    let plugin = available.iter().find(|p| p.desc.id == ml_utility_core::ott::ID).expect("linked effect");
+    assert_eq!(plugin.desc.name, ml_utility_core::ott::NAME);
     assert!(crate::project_plugins::is_builtin(&plugin.desc));
     let groups: std::collections::BTreeMap<String, Vec<String>> =
-        serde_json::from_str(include_str!("../assets/native-effects-groups.json")).unwrap();
-    assert!(groups["Dynamics"].iter().any(|name| name == ott::NAME));
+        serde_json::from_str(include_str!("../../assets/native-effects-groups.json")).unwrap();
+    assert!(groups["Dynamics"].iter().any(|name| name == ml_utility_core::ott::NAME));
+}
+
+/// A JSON string literal of `s` (as the session writes plugin fields).
+fn json_text(s: &str) -> String {
+    serde_json::to_string(s).unwrap()
 }

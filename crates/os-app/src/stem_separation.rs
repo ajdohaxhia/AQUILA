@@ -1254,7 +1254,7 @@ pub(crate) fn verify_packaged() {
     }).collect();
     os_engine::wav::write_f32_stereo(&mut fs::File::create(&input).unwrap(), 44100, &audio).unwrap();
     let mut app = App::new(None);
-    app.state.project = crate::app::default_project();
+    *app.state.project = crate::app::default_project();
     let i = pl::add_audio_clip(&mut app.state, input.to_str().unwrap(), 8, 384).unwrap();
     let menu = pl::clip_menu(&app.state, i, 0., 0.);
     let command = menu.items.iter().flat_map(|p| p.children.iter())

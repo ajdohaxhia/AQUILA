@@ -350,7 +350,7 @@ mod tests {
 
     fn session(dir: &Path) -> App {
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.tempo = 120.;
         app.state.z = vec![crate::app::Win::Playlist];
         app.state.project.data_folder = Some(os_model::DataFolder {
@@ -469,9 +469,9 @@ mod tests {
         );
         assert_eq!(source.mixer_track, 0);
         let after = app.state.project.clone();
-        assert_eq!(crate::history::undo(&mut app.state), Some(NAME));
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some(NAME));
         assert_eq!(app.state.project, before);
-        assert_eq!(crate::history::redo(&mut app.state), Some(NAME));
+        assert_eq!(crate::history::redo(&mut app.state).as_deref(), Some(NAME));
         assert_eq!(app.state.project, after);
 
         let file = dir.join("consolidated.lmn");
@@ -522,7 +522,7 @@ mod tests {
         app.state.project.arrangement_mut().unwrap().tracks[0].name = Some("New track name".into());
         assert!(place(&mut app.state, pending, &file).is_err());
         assert_eq!(app.state.history.done(), history);
-        app.state.project = before.clone();
+        *app.state.project = before.clone();
         let (_, pending) = prepare(&app.state).unwrap();
         place(&mut app.state, pending, &file).unwrap();
         let mut patterns: Vec<_> = pl::clips(&app.state)

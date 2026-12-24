@@ -53,7 +53,8 @@ pub(super) fn run(
                 && let Some(input) = mixer::inputs(&app.state, track).iter().position(|&src| src == starting_insert)
                 && let Some(before) = mixer::channel_copy(&app.state, track)
             {
-                if crate::project_plugins::set_slot_sidechain(&mut app.state.project, &app.plugins, track, slot, input + 1) {
+                let session = &mut app.state.session;
+                if crate::project_plugins::set_slot_sidechain(&mut session.project, &session.plugins, track, slot, input + 1) {
                     crate::history::record(&mut app.state, "Set effect sidechain input",
                         crate::history::Snap::MixerChannel(Box::new(before)));
                 } else {

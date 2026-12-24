@@ -142,7 +142,7 @@ mod tests {
     fn app() -> App {
         let mut app = App::new(None);
         app.transport.shutdown();
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         crate::playlist::arr_mut(&mut app.state);
         app.state.z = vec![Win::Mixer];
         app.state.show_browser = false;
@@ -287,7 +287,7 @@ mod tests {
                 crate::history::redo(&mut app.state);
                 assert_eq!(app.state.project, after);
                 let file = os_flp::project::create(&after).unwrap();
-                app.state.project = os_flp::project::load(&file).unwrap();
+                *app.state.project = os_flp::project::load(&file).unwrap();
                 assert_eq!(mixer::name(&app.state, 2), "Source insert");
                 assert_eq!(app.state.project.mixer[2].slot_mix[0], 0.42);
             }

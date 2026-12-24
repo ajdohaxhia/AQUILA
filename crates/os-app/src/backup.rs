@@ -513,7 +513,7 @@ mod tests {
     fn measure_autosave_capture() {
         let _dir = scratch("capture-time");
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         let pattern = app.state.project.patterns[0].clone();
         for index in 1..=32 {
             let mut p = pattern.clone();

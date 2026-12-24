@@ -4694,7 +4694,7 @@ pub fn feed_meters(
     if m.len() < feedback.len() {
         m.resize(feedback.len(), Default::default());
     }
-    let console = s.project.analog_console;
+    let console = s.session.project.analog_console;
     let show_console = crate::workspace_visibility::shown(CONSOLE_ACTIVITY_VISIBILITY)
         && crate::workspace_visibility::shown("visible_mixer-meters");
     let fade = if show_console { (-elapsed / 0.11).exp() } else { 0.0 };
@@ -4708,7 +4708,7 @@ pub fn feed_meters(
         let before = (v.db, v.hold, v.vu, v.maximum);
         let frame = feedback.get(i).copied().unwrap_or_default();
         moving |= crate::meters::step(v, frame.peaks, dt, &s.mixer.meter_cfg);
-        let console_active = show_console && s.project.mixer.get(i).is_some_and(|track| {
+        let console_active = show_console && s.session.project.mixer.get(i).is_some_and(|track| {
             (track.console_capture.is_some() && (i != 0 || console.summing))
                 || (console.active_on(track) && console.mix_for(track) > 0)
         });
@@ -4748,9 +4748,9 @@ pub fn feed_meters(
     // View ▸ Waveforms: one reading per meter step; the waveforms keep scrolling until they have gone quiet.
     if s.mixer.waveforms {
         let w = &mut s.mixer.waves;
-        w.resize_with(peaks.len().max(w.len()), Default::default);
+        w.resize_with(feedback.len().max(w.len()), Default::default);
         for (i, wave) in w.iter_mut().enumerate() {
-            let p = peaks.get(i).copied().unwrap_or([0.0; 2]);
+            let p = feedback.get(i).map_or([0.0; 2], |frame| frame.peaks);
             wave.push_back(p.map(f32::abs));
             if wave.len() > WAVE_LEN {
                 wave.pop_front();
@@ -5233,10 +5233,10 @@ mod tests {
         crate::analog_console::hit(&mut a, Hit::Apply);
         assert!(a.state.project.analog_console.enabled);
         assert_eq!(track(&a.state, 1).unwrap().console_drive, Some(55));
-        assert_eq!(crate::history::undo(&mut a.state), Some("Analog Console"));
+        assert_eq!(crate::history::undo(&mut a.state).as_deref(), Some("Analog Console"));
         assert!(!a.state.project.analog_console.enabled);
         assert_eq!(track(&a.state, 1).unwrap().console_drive, None);
-        assert_eq!(crate::history::redo(&mut a.state), Some("Analog Console"));
+        assert_eq!(crate::history::redo(&mut a.state).as_deref(), Some("Analog Console"));
         assert_eq!(track(&a.state, 1).unwrap().console_drive, Some(55));
     }
 
@@ -5285,7 +5285,7 @@ mod tests {
         crate::analog_console::hit(&mut a, Hit::Apply);
         assert_eq!(a.state.project.console_desk.as_ref().unwrap().name, "ML E Desk 400E");
         assert_eq!(track(&a.state, 0).unwrap().console_capture.as_ref().unwrap().name, "ML Tape 821");
-        assert_eq!(crate::history::undo(&mut a.state), Some("Analog Console"));
+        assert_eq!(crate::history::undo(&mut a.state).as_deref(), Some("Analog Console"));
         assert_eq!(a.state.project, before);
         run(&mut a, MCmd::AnalogConsole(Command::Settings(1)));
         let mut small = os_ui::Canvas::new(800, 600, 1.0).unwrap();
@@ -5519,14 +5519,14 @@ mod tests {
     fn mixer_copy_modes_preserve_every_unselected_part() {
         for mode in TrackCopyMode::ALL {
             let mut app = App::new(None);
-            app.state.project = crate::app::test_project();
+            *app.state.project = crate::app::test_project();
             let source = track_mut(&mut app.state, 1).unwrap();
             source.name = Some("Source".into());
             source.color = Some(Rgb::new(1, 2, 3));
             source.volume = Some(0.55);
             source.routes = vec![6];
             source.send_levels = vec![(6, 0.6)];
-            source.slots[2] = Some(os_model::SlotPlugin { midi: Default::default(), name: "Test Effect".into(), state: vec![1, 2] });
+            source.slots[2] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: "Test Effect".into(), state: vec![1, 2] });
             source.slot_on[2] = false;
             source.slot_mix[2] = 0.71;
             track_mut(&mut app.state, 4).unwrap().routes = vec![1];
@@ -5565,7 +5565,7 @@ mod tests {
             source.volume = Some(0.55);
             source.routes = vec![6];
             source.send_levels = vec![(6, 0.6)];
-            source.slots[2] = Some(os_model::SlotPlugin { midi: Default::default(), name: "Test Effect".into(), state: vec![1, 2] });
+            source.slots[2] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: "Test Effect".into(), state: vec![1, 2] });
             app.state.project.mixer[4].routes = vec![1];
             app.state.selected_mixer = 1;
             if mode == TrackCopyMode::All {
@@ -6174,7 +6174,7 @@ mod tests {
         let routed = a.state.project.channels.clone();
         let named = a.state.project.mixer.clone();
         assert_eq!(a.state.history.len(), before + 1);
-        assert_eq!(crate::history::undo(&mut a.state), Some("Assign free mixer tracks"));
+        assert_eq!(crate::history::undo(&mut a.state).as_deref(), Some("Assign free mixer tracks"));
         assert_eq!(a.state.project.channels, channels);
         assert_eq!(a.state.project.mixer, mixer);
         assert!(crate::history::redo(&mut a.state).is_some());
@@ -6766,6 +6766,10 @@ mod tests {
     /// track and slot and goes with a deleted track; the slot menu's Link all parameters... opens the link box.
     #[test]
     fn icons_follow_tracks_and_slots() {
+        /// The entry `label`, in the menu or one of its submenus.
+        fn find_item<'a>(items: &'a [PItem], label: &str) -> Option<&'a PItem> {
+            items.iter().find_map(|i| if i.label == label { Some(i) } else { find_item(&i.children, label) })
+        }
         use crate::icons::Icon;
         use crate::playlist::TRACK_ICON_KEY;
         let mut a = app();

@@ -157,6 +157,8 @@ impl Layout {
 
     pub(crate) fn put(self, s: &mut State) {
         mixer::set_regular_layout(s, self.regular);
+        let collapsed = s.project.mixer.iter().filter(|track| self.collapsed.contains(&track.index))
+            .map(|track| track.runtime_id).collect();
         let m = &mut s.mixer;
         m.traditional_layout = mixer::restored_traditional(self.traditional);
         m.full_size = self.full_size.min(mixer::FULL_SIZES.len() as u8 - 1);
@@ -164,8 +166,7 @@ impl Layout {
         m.rack_width = self.rack_width.clamp(96., 320.);
         m.rack_comfortable = self.rack_comfortable;
         m.rack_min_height = self.rack_min_height;
-        m.collapsed_sections = s.project.mixer.iter().filter(|track| self.collapsed.contains(&track.index))
-            .map(|track| track.runtime_id).collect();
+        m.collapsed_sections = collapsed;
         m.section_motion = Default::default();
         m.rack_auto_width.clear();
     }
@@ -329,7 +330,7 @@ impl Snapshot {
     }
 
     pub(crate) fn put(self, s: &mut State) {
-        for old in &s.project.mixer {
+        for old in &s.session.project.mixer {
             let next = self.tracks.get(usize::from(old.index)).filter(|n| n.index == old.index);
             for (slot, effect) in old.slots.iter().enumerate() {
                 if effect.as_ref() != next.and_then(|n| n.slots[slot].as_ref()) {
@@ -650,7 +651,7 @@ mod tests {
 
     fn app() -> App {
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.plugins = crate::plugins::Plugins::builtins();
         app
     }
@@ -666,7 +667,7 @@ mod tests {
     fn live_eq(app: &mut App, n: u16, k: u8) -> Vec<u8> {
         use lemon_parametric_eq_2::params;
         let mut flat = params::default_state();
-        edit(app, n).slots[usize::from(k)] = Some(SlotPlugin { midi: Default::default(), name: crate::plugins::EQ_FILE_NAME.into(), state: flat.clone() });
+        edit(app, n).slots[usize::from(k)] = Some(SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: crate::plugins::EQ_FILE_NAME.into(), state: flat.clone() });
         app.sync_effects();
         params::set_field(&mut flat, 1, -630);
         let key = crate::plugins::fx_key(n, k);
@@ -701,7 +702,7 @@ mod tests {
         app.state.project.analog_console.enabled = true;
         app.state.project.channels[0].mixer_track = 4;
         let before_fx = edit(&mut app, 4);
-        before_fx.slots[0] = Some(SlotPlugin { midi: Default::default(), name: crate::plugins::EQ_FILE_NAME.into(), state: eq.clone() });
+        before_fx.slots[0] = Some(SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: crate::plugins::EQ_FILE_NAME.into(), state: eq.clone() });
         os_engine::effects::eq::routed::set_sidechain_port(&mut before_fx.slots[0].as_mut().unwrap().state, 1);
         app.sync_effects();
         let saved = capture(&mut app, Scope::Mixer, Faders::Current, true).unwrap();

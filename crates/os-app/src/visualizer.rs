@@ -571,7 +571,7 @@ mod tests {
         let plugin = entry.lib.clone().create(ID).unwrap();
         let state = plugin.lock().unwrap().save_state().filter(|state| !state.is_empty()).unwrap();
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.plugins.effects.retain(|effect| effect.desc.id != ID);
         app.plugins.effects.push(entry);
         for (name, id) in [(UPSTREAM_NAME, ID), (UPSTREAM_NAME, ""), (LABEL, ID)] {
@@ -579,7 +579,7 @@ mod tests {
             let mut reference = crate::project_plugins::plugin_ref(desc, state.clone());
             reference.name = name.into();
             reference.id = id.into();
-            let slot = os_model::SlotPlugin {
+            let slot = os_model::SlotPlugin { id: os_model::Id::NONE,
                 midi: Default::default(),
                 name: os_flp::wrapper::WRAPPER.into(),
                 state: os_flp::wrapper::encode(None, &reference),

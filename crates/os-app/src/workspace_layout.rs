@@ -242,7 +242,7 @@ mod tests {
     fn new_project_keeps_windows_at_the_right_edge_across_restart_and_browser_auto_hide() {
         let temp = tempfile::tempdir().unwrap();
         let template = temp.path().join("ML Mix Template.lmn");
-        std::fs::write(&template, include_bytes!("../assets/templates/ML Mix Template.flp")).unwrap();
+        std::fs::write(&template, include_bytes!("../assets/templates/Lemon Starter.flp")).unwrap();
         let mut canvas = os_ui::Canvas::new(2560, 1380, 1.25).unwrap();
         for (auto_hide, legacy_overhang, dock_right) in [
             (false, true, false), (true, true, false), (false, false, false),
@@ -378,7 +378,7 @@ mod tests {
     #[test]
     fn stock_layout_resets_and_undo_restores_the_workspace() {
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         let mut canvas = os_ui::Canvas::new(1920,1080,1.0).unwrap();
         app.paint(&mut canvas,None);
         app.state.show_browser = false;

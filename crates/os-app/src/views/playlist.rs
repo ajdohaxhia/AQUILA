@@ -1055,7 +1055,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
             ui.clip_live_controls(clip, |ui| header(ui, s, f, &g, row, heads, levels.get(i).copied().flatten()));
             ui.c.pop_clip();
         } else {
-            ui.clip_hit_rect(heads, |ui| header(ui, s, f, &g, row, head_x, head_w));
+            ui.clip_hit_rect(heads, |ui| header(ui, s, f, &g, row, heads, levels.get(i).copied().flatten()));
         }
     }
     if s.graphite && let Some(fine) = fine {
@@ -3745,7 +3745,7 @@ mod tests {
     fn playlist_time_signature_aligns_ruler_grid_snap_and_reopens() {
         use crate::timesig::{self, SongSig};
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.project.bar = Some((4, 4));
         timesig::set_song(&mut app.state, SongSig::At(384), 3, 4);
         timesig::set_song(&mut app.state, SongSig::At(672), 5, 8);
@@ -3758,7 +3758,7 @@ mod tests {
         assert_eq!(pl::snap_place(&app.state, &g, 955.0, false), 912);
         assert_eq!(pl::snap_round(&app.state, &g, 630.0, false), 672);
         let saved = os_flp::project::create(&app.state.project).unwrap();
-        app.state.project = os_flp::project::load(&saved).unwrap();
+        *app.state.project = os_flp::project::load(&saved).unwrap();
         let reopened = PGeom::new(&app.state, grid);
         assert_eq!(metered_lines(&reopened, grid.x, grid.right(), 24.0), first);
     }
@@ -3766,7 +3766,7 @@ mod tests {
     #[test]
     fn playlist_track_names_clear_header_icons() {
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.z = vec![Win::Playlist];
         app.state.show_browser = false;
         app.state.wins[Win::Playlist.slot().unwrap()].maxed = true;

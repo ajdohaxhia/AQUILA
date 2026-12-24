@@ -624,7 +624,7 @@ mod tests {
             playing: true, tempo: 120.0, frame: 0, beats: 0.0, bar_start: 0.0,
             bar: 0, numerator: 4, denominator: 4, looping: None,
         };
-        p.voice_start(0, 60, 100. / 128., 0.5, Default::default(), 1);
+        p.voice_start(0, 60, 100. / 128., 0.5, 0., Default::default(), 1);
         p.voice_gain(0, 1, 0.5);
         p.transport(&playing);
         p.process(rate, &mut l, &mut rr);
@@ -635,8 +635,8 @@ mod tests {
         p.process(rate, &mut l, &mut rr);
         assert!(l[128..].iter().all(|v| v.abs() < 1e-6));
         p.reset();
-        p.voice_start(0, 60, 100. / 128., 0.0, Default::default(), 2);
-        p.voice_start(0, 60, 100. / 128., 0.5, Default::default(), 3);
+        p.voice_start(0, 60, 100. / 128., 0.0, 0., Default::default(), 2);
+        p.voice_start(0, 60, 100. / 128., 0.5, 0., Default::default(), 3);
         p.transport(&playing);
         p.process(rate, &mut l, &mut rr);
         let peak = l.iter().fold(0f32, |m, v| m.max(v.abs()));
@@ -693,7 +693,7 @@ mod tests {
         {
             let mut p = b.plugins.hosted[&r].plugin.lock().unwrap();
             p.reset();
-            p.voice_start(0, 60, 100. / 128., 0.5, Default::default(), 1);
+            p.voice_start(0, 60, 100. / 128., 0.5, 0., Default::default(), 1);
             p.transport(&playing);
             p.process(48000, &mut l, &mut rr);
             assert!((l.iter().fold(0f32, |m, v| m.max(v.abs())) - 0.2).abs() < 0.01);
@@ -761,7 +761,7 @@ mod tests {
         assert!(remove(&mut a, i).unwrap().contains("original"));
         assert!(!is(&a.state.project.channels[r]));
         assert_eq!(
-            crate::history::undo(&mut a.state),
+            crate::history::undo(&mut a.state).as_deref(),
             Some("Remove ARA editor")
         );
         restore(&mut a, r).unwrap();

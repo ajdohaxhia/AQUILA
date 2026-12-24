@@ -602,14 +602,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, f: &FrameInfo) {
         }
     }
     // Notes still held while recording, growing to the playhead (spec: ui/recording.md §2 "Shown while held").
-    for n in crate::record::held_notes(s, f.tick).iter().filter(|n| f.playing && Some(n.channel) == ch) {
-        let Some(nr) = g.note_rect(n) else { continue };
-        let body = Rect::new(nr.x + 1.0, nr.y + 1.0, (nr.w - 2.0).max(1.0), nr.h - 2.0);
-        let rad = if lemon { 3.5f32.min(nr.w / 2.0).min(nr.h / 2.0) } else { 2.0 };
-        ui.c.fill_rrect(nr, rad, t.note_rim);
-        ui.c.fill_rect_gradient(body, t.note_top, t.note_bottom, (rad - 1.0).max(0.0));
-    }
-    let pending = if f.playing && !f.paused { crate::record::held_preview(s, f.tick) } else { Vec::new() };
+    let pending = if f.playing && !f.paused { crate::record::held_notes(s, f.tick) } else { Vec::new() };
     for note in pending {
         if Some(note.channel) != ch && !ghosts { continue; }
         let Some(nr) = g.note_rect(&note).filter(|r| !r.intersect(&l.grid).is_empty()) else { continue };
@@ -1918,7 +1911,7 @@ mod overview_clip_tests{
     #[test]
     fn ghost_notes_paint_faded_read_only_velocity_bars() {
         let mut app = crate::app::App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.selected_channel = 0;
         app.state.z = vec![Win::PianoRoll];
         app.state.piano.lane = Lane::Velocity;

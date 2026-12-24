@@ -795,6 +795,7 @@ mod tests {
             points: vec![],
             header: vec![],
             tail: vec![],
+            lfo: Default::default(),
         });
         command(&mut a, Command::Move(0, 1));
         assert_eq!(

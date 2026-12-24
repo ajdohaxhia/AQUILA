@@ -362,7 +362,7 @@ mod tests {
         use crate::snap::EditorSnap;
         use winit::keyboard::Key;
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.startup_layout_pending = false;
         let i = COMMANDS.iter().position(|(id, _, _)| *id == "snap_third_step").expect("direct snap choice in Controls");
         prefs::set_text("command_key_snap_third_step", "Ctrl+Alt+3");

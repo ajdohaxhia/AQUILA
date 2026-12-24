@@ -375,7 +375,7 @@ pub(crate) fn verify_packaged() {
     let folder = PathBuf::from(profile);
     std::fs::create_dir_all(&folder).unwrap();
     let mut app = App::new(None);
-    app.state.project = crate::app::default_project();
+    *app.state.project = crate::app::default_project();
     app.state.project.tempo = Some(120.);
     app.state.tempo = 120.;
     let previous = AudioMode::current();

@@ -497,14 +497,14 @@ mod tests {
         crate::prefs::set_text("catalog_filter","1");
         crate::prefs::set_text(DISCOVERY_VISIBILITY,"0");
         // Hidden controls ignore the favourites filter: a plugin of this platform shows though it is no favourite.
-        app.state.browser_search=catalog()[here()].name.to_lowercase();
+        app.state.browser_search=catalog()[here()].name.to_lowercase().as_str().into();
         assert!(rows(&app.state).iter().any(|r|row_index(&r.key).is_some()));
         assert_eq!(filter(),1,"hiding controls must preserve preference");
         discovery_row(&mut app,"5:discover/reset");
         crate::prefs::set_text(DISCOVERY_VISIBILITY,"1");
         app.state.show_browser=true;app.browser_act(&Action::BrowserTab(TAB));
         // A plugin with a download for this platform (Valhalla has none on Linux).
-        app.state.browser_search=catalog()[here()].name.to_lowercase();
+        app.state.browser_search=catalog()[here()].name.to_lowercase().as_str().into();
         for (width,height) in [(1280,900),(800,600)] {
             app.state.screen=(width as f32,height as f32);
             let mut c=os_ui::Canvas::new(width,height,1.).unwrap();app.paint(&mut c,None);
@@ -551,7 +551,7 @@ mod tests {
         app.browser_act(&Action::BrowserRow(1));assert!(app.drag.is_none());assert_eq!(selected(&app.state),Some(0));
         // A plugin this platform has a download of: its category and it.
         let found=catalog().iter().find(|p|download(p).is_some() && catalog().iter().filter(|q|q.name.to_lowercase().contains(&p.name.to_lowercase())).count()==1).unwrap();
-        app.state.browser_search=found.name.to_lowercase();assert_eq!(rows(&app.state).len(),2);assert_eq!(rows(&app.state)[1].label,found.name);
+        app.state.browser_search=found.name.to_lowercase().as_str().into();assert_eq!(rows(&app.state).len(),2);assert_eq!(rows(&app.state)[1].label,found.name);
         app.state.browser_search = "oxygen".into();
         let oxygen = catalog().iter().find(|plugin| plugin.name == "oXygen").unwrap();
         assert_eq!(rows(&app.state).iter().any(|row| row.label == oxygen.name), download(oxygen).is_some());
@@ -642,7 +642,7 @@ mod tests {
     fn hover_information_is_delayed_and_never_downloads(){
         crate::prefs::set_text(DISCOVERY_VISIBILITY,"0");
         let mut app=App::new(None);app.state.show_browser=true;app.browser_act(&Action::BrowserTab(TAB));
-        let i=here();app.state.browser_search=catalog()[i].name.to_lowercase();
+        let i=here();app.state.browser_search=catalog()[i].name.to_lowercase().as_str().into();
         let mut c=os_ui::Canvas::new(1000,600,1.).unwrap();app.state.screen=(1000.,600.);app.paint(&mut c,None);
         let r=app.hits.iter().find(|h|h.action==Action::BrowserRow(1)).unwrap().rect;
         app.mouse_move(r.x+60.,r.cy());hover_tick(&mut app);

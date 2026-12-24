@@ -115,21 +115,17 @@ pub(crate) fn pattern(s: &State, selected: &[usize]) -> Result<Pattern, &'static
     }
     let end = position.checked_add(end).ok_or("Merged pattern exceeds the song timeline.")?;
     // The scheduler restores the sustain pedal at trims and releases it at clip boundaries.
-    for (tick, channel, param, mut value) in
+    for (tick, kind, mut value) in
         os_engine::engine::selected_clip_controls(&project, &indices)
     {
         if tick >= u64::from(end) {
             continue;
         }
-        if ControlPoint::curve_cc(param) {
+        let point = ControlPoint { kind, ..ControlPoint::new((tick - start) as u32, 0, ControlPoint::PAN, 0) };
+        if ControlPoint::curve_cc(point.param()) {
             value &= !ControlPoint::RAMP;
         }
-        pattern.controls.push(ControlPoint::new(
-            (tick - start) as u32,
-            channel as u16,
-            param,
-            value,
-        ));
+        pattern.controls.push(ControlPoint { value, ..point });
     }
     pattern.notes.sort_by_key(|n| (n.position, n.channel, n.key));
     pattern.controls.sort_by_key(|c| c.position);
@@ -203,9 +199,9 @@ mod tests {
         assert!(audio.iter().any(|v| v.abs() > 0.001));
         assert!(audio == render(&app.state.project), "merge changed playback");
         let after = (*app.state.session.project).clone();
-        assert_eq!(crate::history::undo(&mut app.state), Some("Merge pattern clips"));
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Merge pattern clips"));
         assert_eq!(*app.state.session.project, before);
-        assert_eq!(crate::history::redo(&mut app.state), Some("Merge pattern clips"));
+        assert_eq!(crate::history::redo(&mut app.state).as_deref(), Some("Merge pattern clips"));
         assert_eq!(*app.state.session.project, after);
         app.state.session.project.channels[0].sample_path = None;
         let dir = tempfile::tempdir().unwrap();

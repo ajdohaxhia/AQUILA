@@ -1415,8 +1415,7 @@ mod tests {
     #[test]
     fn stem_prep_uses_loaded_template_and_manual_inputs_without_changing_chains() {
         let mut app = App::new(None);
-        app.state.project = os_flp::project::load(&os_flp::FlpFile::parse(
-            include_bytes!("../assets/templates/ML Mix Template.flp")).unwrap()).unwrap();
+        *app.state.project = crate::app::mix_template_project();
         let dir = tempfile::tempdir().unwrap();
         let ids = prepare(&mut app, dir.path(), &["Kick", "Lead Vocal", "Piano", "Acoustic Guitar", "Track 026", "Bass"]);
         let before = app.state.project.clone();
@@ -1443,9 +1442,9 @@ mod tests {
         command(&mut app, Hit::Apply);
         assert_eq!(app.state.project.mixer, before.mixer);
         assert_eq!(app.state.project.channel(ids[4]).unwrap().mixer_track, insert("E-Git"));
-        assert_eq!(history::undo(&mut app.state), Some("Mix Prep"));
+        assert_eq!(history::undo(&mut app.state).as_deref(), Some("Mix Prep"));
         assert_eq!(app.state.project.channels, before.channels);
-        assert_eq!(history::redo(&mut app.state), Some("Mix Prep"));
+        assert_eq!(history::redo(&mut app.state).as_deref(), Some("Mix Prep"));
         assert_eq!(app.state.project.mixer, before.mixer);
         assert_eq!(app.state.project.channel(ids[1]).unwrap().mixer_track, insert("Main Vox"));
     }
@@ -1453,7 +1452,7 @@ mod tests {
     #[test]
     fn mix_prep_picker_search_cancel_manual_and_undo() {
         let mut app = App::new(None);
-        app.state.project = crate::app::default_project();
+        *app.state.project = crate::app::default_project();
         app.state.project.mixer = (0..102).map(os_model::MixerTrack::new).collect();
         app.state.project.mixer[70].name = Some("Harmony Sub".into());
         app.state.project.mixer[70].routes = vec![71];
@@ -1526,10 +1525,10 @@ mod tests {
         assert_eq!(after.channel(ids[0]).unwrap().mixer_track, 70);
         assert_eq!(after.mixer[70], before.mixer[70]);
         assert_eq!(app.state.history.len(), depth + 1);
-        assert_eq!(history::undo(&mut app.state), Some("Mix Prep"));
+        assert_eq!(history::undo(&mut app.state).as_deref(), Some("Mix Prep"));
         assert_eq!(app.state.project.channels, before.channels);
         assert_eq!(app.state.project.mixer, before.mixer);
-        assert_eq!(history::redo(&mut app.state), Some("Mix Prep"));
+        assert_eq!(history::redo(&mut app.state).as_deref(), Some("Mix Prep"));
         assert_eq!(app.state.project.channels, after.channels);
         assert_eq!(app.state.project.mixer, after.mixer);
 
@@ -1551,7 +1550,7 @@ mod tests {
     #[test]
     fn stem_prep_reassignment_is_opt_in_and_respects_recording_and_capacity() {
         let mut app = App::new(None);
-        app.state.project = crate::app::default_project();
+        *app.state.project = crate::app::default_project();
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("Lead Vocal.wav");
         sample(&path);
@@ -1584,7 +1583,7 @@ mod tests {
         command(&mut app, Hit::Apply);
         assert_eq!(app.state.project.channel(ch).unwrap().mixer_track, 7);
         assert_eq!(app.state.project.mixer, before.mixer);
-        assert_eq!(history::undo(&mut app.state), Some("Mix Prep"));
+        assert_eq!(history::undo(&mut app.state).as_deref(), Some("Mix Prep"));
         assert_eq!(app.state.project.channels, before.channels);
         app.state.project.mixer = (0..=os_model::target::MAX_MIXER_INSERT + 1)
             .map(|n| { let mut m = os_model::MixerTrack::new(n); m.name = Some("Used".into()); m }).collect();
@@ -1602,7 +1601,7 @@ mod tests {
     #[test]
     fn stem_prep_new_tracks_group_buses_master_roundtrip_and_visibility() {
         let mut app = App::new(None);
-        app.state.project = crate::app::default_project();
+        *app.state.project = crate::app::default_project();
         app.state.project.mixer = (0..2).map(os_model::MixerTrack::new).collect();
         let dir = tempfile::tempdir().unwrap();
         let ids = prepare(&mut app, dir.path(), &["Kick", "Lead Vox", "Bass", "Guitar", "Track 026"]);
@@ -1655,10 +1654,10 @@ mod tests {
         };
         check(&app.state);
         let after = app.state.project.clone();
-        assert_eq!(history::undo(&mut app.state), Some("Mix Prep"));
+        assert_eq!(history::undo(&mut app.state).as_deref(), Some("Mix Prep"));
         assert_eq!(app.state.project.mixer, before.mixer);
         assert_eq!(app.state.project.channels, before.channels);
-        assert_eq!(history::redo(&mut app.state), Some("Mix Prep"));
+        assert_eq!(history::redo(&mut app.state).as_deref(), Some("Mix Prep"));
         assert_eq!(app.state.project.mixer, after.mixer);
         check(&app.state);
         let file = dir.path().join("buses.lmn");
@@ -1671,7 +1670,7 @@ mod tests {
     #[test]
     fn playlist_review_preserves_files_and_existing_routes_and_is_one_undo() {
         let mut app = App::new(None);
-        app.state.project = crate::app::default_project();
+        *app.state.project = crate::app::default_project();
         app.state.project.mixer = (0..2).map(os_model::MixerTrack::new).collect();
         let dir = tempfile::tempdir().unwrap();
         let source = dir.path().join("Audio 001.wav");
@@ -1792,11 +1791,11 @@ mod tests {
         );
         assert_eq!(after.arrangements[1], before.arrangements[1]);
         assert_eq!(std::fs::read(&source).unwrap(), source_bytes);
-        assert_eq!(history::undo(&mut app.state), Some("Mix Prep"));
+        assert_eq!(history::undo(&mut app.state).as_deref(), Some("Mix Prep"));
         assert_eq!(app.state.project.mixer, before.mixer);
         assert_eq!(app.state.project.channels, before.channels);
         assert_eq!(app.state.project.arrangements, before.arrangements);
-        assert_eq!(history::redo(&mut app.state), Some("Mix Prep"));
+        assert_eq!(history::redo(&mut app.state).as_deref(), Some("Mix Prep"));
         assert_eq!(app.state.project.mixer, after.mixer);
         assert_eq!(app.state.project.channels, after.channels);
         assert_eq!(app.state.project.arrangements, after.arrangements);

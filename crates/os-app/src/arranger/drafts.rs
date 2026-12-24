@@ -146,7 +146,7 @@ pub(crate) fn playing(project: &Project) -> bool {
 }
 
 pub(crate) fn project_for_song(app: &App) -> Project {
-    let original = &app.state.project;
+    let original: &Project = &app.state.project;
     let mut project = original.clone();
     if !playing(original) {
         if let Some(arr) = project.arrangement_mut() { arr.timeline.arranger_clips.clear(); }

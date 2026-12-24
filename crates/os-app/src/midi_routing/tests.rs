@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 fn fixture() -> App {
     crate::transport::headless();
     let mut a = App::new(None);
-    a.state.project = crate::app::test_project();
+    *a.state.project = crate::app::test_project();
     a.state.selected_channel = 0;
     a.state.rack.select_only(0);
     crate::midi_cfg::Switch::Remote.set(true);
@@ -166,7 +166,7 @@ fn midi_routing_parts_undo_reopen_and_render() {
             .unwrap();
     assert_eq!(p.midi_links, a.state.project.midi_links);
     assert_eq!(p.instrument_lanes.len(), 3);
-    p.mixer[1].slots[0] = Some(os_model::SlotPlugin {
+    p.mixer[1].slots[0] = Some(os_model::SlotPlugin { id: os_model::Id::NONE,
         name: "FX".into(),
         state: vec![],
         midi: Default::default(),
@@ -180,7 +180,7 @@ fn midi_routing_parts_undo_reopen_and_render() {
     });
     let mut b = fixture();
     b.load_plugins();
-    b.state.project = p;
+    *b.state.project = p;
     b.sync_native();
     let mut e = Engine::new(
         &b.state.project,
@@ -262,7 +262,7 @@ fn midi_routing_keyboard_to_effect_and_preset_channel() {
     let mut a = fixture();
     a.load_plugins();
     let n = a.state.project.channels.len();
-    a.state.project.mixer[1].slots[0] = Some(os_model::SlotPlugin {
+    a.state.project.mixer[1].slots[0] = Some(os_model::SlotPlugin { id: os_model::Id::NONE,
         name: "Gate".into(),
         state: vec![],
         midi: Default::default(),

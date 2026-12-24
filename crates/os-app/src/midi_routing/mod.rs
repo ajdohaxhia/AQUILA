@@ -448,11 +448,12 @@ fn parts(app: &mut App, to: Owner, count: u8, first: u8, lanes: bool) -> Result<
             to,
             filter: Filter::default(),
         });
-        app.plugins.added(r);
+        s.session.plugins.added(&crate::settings_file::store(), r);
         s.hosted_rows.push(r);
         crate::rack::added_channel(s, r);
         if lanes {
             let track = free[i];
+            let pattern = s.pattern.max(1);
             let arr = pl::arr_mut(s);
             let n = arr.number;
             let t = &mut arr.tracks[track as usize];
@@ -460,7 +461,7 @@ fn parts(app: &mut App, to: Owner, count: u8, first: u8, lanes: bool) -> Result<
             t.mode = os_model::PlaylistTrackMode::Instrument;
             s.project
                 .instrument_lanes
-                .push((id, n, track, s.pattern.max(1)));
+                .push((id, n, track, pattern));
         }
     }
     s.selected_channel = start;

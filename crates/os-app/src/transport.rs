@@ -3858,7 +3858,7 @@ pub(crate) mod tests {
             tx, latest: Default::default(), instruments: Default::default(),
             shared: Default::default(), thread: None,
         };
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.project.channels.clear();
         crate::playlist::arr_mut(&mut app.state);
         app.state.project.mixer = (0..127).map(os_model::MixerTrack::new).collect();
@@ -3960,7 +3960,7 @@ pub(crate) mod tests {
         let mut app = App::new(None);
         app.transport = Transport { tx, latest: Default::default(), instruments: Default::default(),
             shared: Default::default(), thread: None };
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.project.channels.clear();
         crate::playlist::arr_mut(&mut app.state);
         app.state.project.mixer = (0..127).map(os_model::MixerTrack::new).collect();

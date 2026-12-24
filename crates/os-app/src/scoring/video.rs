@@ -597,6 +597,7 @@ fn refresh_picture(app: &mut App, monitor: bool) {
     let seconds = if visible { position(app) } else { 0.0 };
     let s = &mut app.state;
     let clips = s
+        .session
         .project
         .arrangement()
         .map_or(&[][..], |a| &a.timeline.videos[..]);
@@ -723,7 +724,7 @@ fn refresh_picture(app: &mut App, monitor: bool) {
             volume: active.filter(|_| crate::workspace_visibility::shown(SOUND_VISIBILITY)
                     && crate::workspace_visibility::shown(LEVEL_VISIBILITY))
                 .map(|(video, _)| ClipVolume {
-                    clip: level_key(s.project.arrangement_index(), video),
+                    clip: level_key(s.session.project.arrangement_index(), video),
                     db: video.audio_db,
                     minimum: Video::MIN_AUDIO_DB,
                     maximum: Video::MAX_AUDIO_DB,
@@ -855,7 +856,7 @@ mod tests {
         assert!(reopened.arrangements[0].timeline.videos[0].audio);
         assert_eq!(reopened.arrangements[0].timeline.videos[0].audio_db, 0);
         let mut app = App::new(None);
-        app.state.project = reopened;
+        *app.state.project = reopened;
         let clip = level_key(0, &data(&app.state).videos[0]);
         set_clip_level(&mut app.state, clip, -6);
         assert_eq!(data(&app.state).videos[0].audio_db, -6);
@@ -902,7 +903,7 @@ mod tests {
         let tail = video.duration - 2.;
         video.audio = true;
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.project.tempo = Some(120.);
         finish_import(&mut app.state, video, None).expect("reference clip");
         let project = &app.state.project;
@@ -963,7 +964,7 @@ mod tests {
             }
         }
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.tempo = 120.;
         video.source_in = 0.25;
         video.duration = 1.5;

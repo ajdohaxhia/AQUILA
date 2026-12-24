@@ -475,11 +475,12 @@ fn import(app: &mut App, job: &Job, parts: Vec<Part>) -> Result<Option<usize>> {
     if max_channel + count > usize::from(u16::MAX) {
         return Err("MIDI extraction needs additional Channel Rack slots.".into());
     }
-    let player = app
+    let player = s
         .plugins
         .available
         .iter()
         .find(|p| p.desc.name == PLAYER && crate::project_plugins::is_builtin(&p.desc))
+        .map(|p| p.desc.clone())
         .ok_or("ML Pure Player is unavailable.")?;
     let clip_name = pl::clip_name(s, &source.clip).into_owned();
     let first = s.project.channels.len();
@@ -511,7 +512,7 @@ fn import(app: &mut App, job: &Job, parts: Vec<Part>) -> Result<Option<usize>> {
         let channel = &mut s.project.channels[channel_row];
         crate::midi_file::assign_gm_patch(
             channel,
-            &player.desc,
+            &player,
             if drums { 128 } else { 0 },
             program,
         );
@@ -574,7 +575,7 @@ mod tests {
             .unwrap();
         let mut app = App::new(None);
         app.plugins = crate::plugins::Plugins::builtins();
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.project.ppq = 96;
         app.state.tempo = 120.0;
         let i = pl::add_audio_clip(&mut app.state, wav.to_str().unwrap(), 8, 384).unwrap();
@@ -657,11 +658,11 @@ mod tests {
         let state: serde_json::Value = serde_json::from_slice(&instrument.state[8..]).unwrap();
         assert_eq!(state["params"]["bank"]["i32"], 128);
         let after = app.state.project.clone();
-        assert_eq!(crate::history::undo(&mut app.state), Some(TITLE));
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some(TITLE));
         assert_eq!(app.state.project.channels, before.channels);
         assert_eq!(app.state.project.arrangements, before.arrangements);
         assert_eq!(app.state.project.patterns, before.patterns);
-        assert_eq!(crate::history::redo(&mut app.state), Some(TITLE));
+        assert_eq!(crate::history::redo(&mut app.state).as_deref(), Some(TITLE));
         assert_eq!(app.state.project.channels, after.channels);
         assert_eq!(app.state.project.arrangements, after.arrangements);
         assert_eq!(app.state.project.patterns, after.patterns);

@@ -255,7 +255,7 @@ mod tests {
     #[test]
     fn audio_pass_hardware_synth_owns_a_mixer_route_and_reopens() {
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         assert_eq!(run(&mut app, Command::Add), None);
         let row = app.state.selected_channel;
         assert!(is(&app.state.project.channels[row]));

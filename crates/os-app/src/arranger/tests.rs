@@ -9,7 +9,7 @@ fn app() -> App {
     crate::transport::headless();
     let mut app = App::new(None);
     app.plugins = crate::plugins::Plugins::builtins();
-    app.state.project = crate::app::test_project();
+    *app.state.project = crate::app::test_project();
     app.state.project.tempo = Some(120.);
     app.state.tempo = 120.;
     pl::arr_mut(&mut app.state);
@@ -721,9 +721,9 @@ fn band_performances_follow_cues_and_export_pedal() {
             }
             if auditions {
                 let file = output().join(format!("band-{genre}-{preset}.lmn"));
-                let original = std::mem::replace(&mut app.state.project, draft);
+                let original = std::mem::replace(&mut *app.state.project, draft);
                 app.save_to(file.clone());
-                app.state.project = original;
+                *app.state.project = original;
                 assert!(render(&file, &file.with_extension("wav"), 8.) > 0.005);
             }
         }
@@ -1086,7 +1086,10 @@ fn installed_vst3_rack_instrument_plays_internal_arrangement() {
     let channel = a.state.project.channels[row].index;
     a.plugins.create(row, i).unwrap();
     a.state.hosted_rows.push(row);
-    crate::project_plugins::store_hosted(&mut a.state.project, &a.plugins).unwrap();
+    {
+        let session = &mut a.state.session;
+        crate::project_plugins::store_hosted(&mut session.project, &session.plugins).unwrap();
+    }
     open(&mut a, None, 7);
     for r in [0, 1, 2, 3] {
         command(&mut a, Hit::Player(r));
@@ -2641,7 +2644,7 @@ fn player_mix_survives_drafts_preview_and_apply() {
         assert_eq!((ch.volume,ch.mixer_track), expected);
         let export_player = |a: &App, name: &str| {
             let mut isolated = app();
-            isolated.state.project = a.state.project.clone();
+            *isolated.state.project = a.state.project.clone();
             for ch in &mut isolated.state.project.channels { ch.enabled = ch.index == id; }
             let file = output().join(format!("mix-{name}.lmn"));
             isolated.save_to(file.clone());
@@ -3460,11 +3463,7 @@ fn band_custom_preset_audio_and_atomic_failure() {
 fn band_template_picker_preserves_mixer_and_profile_visibility() {
     use band::Action as B;
     let mut a = app();
-    a.state.project = os_flp::project::load(
-        &os_flp::FlpFile::parse(include_bytes!("../../assets/templates/ML Mix Template.flp"))
-            .unwrap(),
-    )
-    .unwrap();
+    *a.state.project = crate::app::mix_template_project();
     let wav = output().join("acoustic.wav");
     guitar(&wav);
     pl::import_audio_clip(&mut a.state, wav.to_str().unwrap(), 0, 0).unwrap();

@@ -23,7 +23,7 @@ fn synthetic_monitor_on_asio() {
     let desc = module.plugins().first().unwrap();
     let plugin = module.clone().create(&desc.id).unwrap();
     assert!(plugin.lock().unwrap().activate(rate));
-    let file = os_flp::FlpFile::parse(include_bytes!("../assets/templates/ML Mix Template.flp")).unwrap();
+    let file = os_flp::FlpFile::parse(include_bytes!("../assets/templates/Lemon Starter.flp")).unwrap();
     let mut project = os_flp::project::load(&file).unwrap();
     project.mixer[1].slots_enabled = true;
     let mut effects = vec![(1, 0, plugin.clone() as SharedEffect)];
@@ -202,7 +202,7 @@ fn monitored_transport_transitions_on_asio() {
     headless();
     crate::audio_cfg::AudioCfg { asio: true, device: Some(driver.clone()), rate: Some(48000),
         buffer: Some(block), exclusive: false }.apply();
-    let file = os_flp::FlpFile::parse(include_bytes!("../assets/templates/ML Mix Template.flp")).unwrap();
+    let file = os_flp::FlpFile::parse(include_bytes!("../assets/templates/Lemon Starter.flp")).unwrap();
     let mut project = os_flp::project::load(&file).unwrap();
     project.main_volume = Some(0);
     let monitor = crate::input_monitor::monitor();

@@ -84,7 +84,7 @@ mod tests {
     fn original_vu_keeps_one_centered_dial_and_continuous_glass_at_every_strip_size() {
         use crate::mixer::{self, FULL_SIZES, MCmd};
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.project = test_project();
         app.state.project.mixer[1].channel_layout = 1;
         app.state.mixer.meters.resize(2, Default::default());
         app.state.z = vec![Win::Mixer];
@@ -137,7 +137,7 @@ mod tests {
     #[test]
     fn original_hardware_indicators_move_over_fixed_artwork() {
         let mut app = App::new(None);
-        app.state.project = test_project();
+        *app.state.project = test_project();
         app.state.project.mixer[1].channel_layout = 1;
         app.state.mixer.meters.resize(2, Default::default());
         app.state.z = vec![Win::Mixer];

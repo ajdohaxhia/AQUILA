@@ -4218,7 +4218,7 @@ mod tests {
     fn auto_vocal_opens_mix_assistant_for_the_dedicated_insert_and_clip_span() {
         let (project, _) = song();
         let mut app = App::new(None);
-        app.state.project = project;
+        *app.state.project = project;
         let index = 3;
         let clip = crate::playlist::clips(&app.state)[index].clone();
         let channel = app.state.project.channels[index].index;
@@ -4243,7 +4243,7 @@ mod tests {
         use crate::{app::Action, dialog::DHit, prefs};
         let (project, _) = song();
         let mut app = App::new(None);
-        app.state.project = project;
+        *app.state.project = project;
         let original = app.state.project.clone();
         let mut canvas = os_ui::Canvas::new(920, 690, 1.0).unwrap();
         prefs::set_choice(&prefs::INTERFACE_LANGUAGE, 1);
@@ -4294,7 +4294,7 @@ mod tests {
         }
 
         let mut app = App::new(None);
-        app.state.project = project.clone();
+        *app.state.project = project.clone();
         app.state.selected_mixer = 3;
         app.state.mixer.sel = vec![1, 3];
         for (i, (path, sample)) in samples.iter_mut().take(4).enumerate() {
@@ -4703,7 +4703,7 @@ mod tests {
         let (mut project, _) = song();
         project.playlist_loop = Some((96, 288));
         let mut app = App::new(None);
-        app.state.project = project;
+        *app.state.project = project;
         app.state.selected_mixer = 1;
         app.state.mixer.sel = vec![1];
         open(&mut app);
@@ -4735,7 +4735,7 @@ mod tests {
         use crate::{app::Action, dialog::DHit, mix_prep, playlist as pl};
         let dir = tempfile::tempdir().unwrap();
         let mut app = App::new(None);
-        app.state.project = crate::app::default_project();
+        *app.state.project = crate::app::default_project();
         app.state.tempo = 120.;
         app.plugins.effects = crate::plugins::builtin_effects();
         let (_, samples) = song();
@@ -4808,7 +4808,7 @@ mod tests {
         }
         let mut app = App::new(None);
         app.plugins.effects = crate::plugins::builtin_effects();
-        app.state.project = project.clone();
+        *app.state.project = project.clone();
         open(&mut app);
         process(&mut app);
         command(&mut app, Hit::ConfirmRoles);
@@ -4903,7 +4903,7 @@ mod tests {
         }
         let mut app = App::new(None);
         app.state.tempo = 120.;
-        app.state.project = project.clone();
+        *app.state.project = project.clone();
         app.plugins.effects = crate::plugins::builtin_effects();
         open(&mut app);
         process(&mut app);
@@ -4985,7 +4985,7 @@ mod tests {
             project.channels[i].sample_path = Some(path.to_string_lossy().into_owned());
         }
         let mut app = App::new(None);
-        app.state.project = project.clone();
+        *app.state.project = project.clone();
         app.state.tempo = 120.;
         app.plugins.effects = crate::plugins::builtin_effects();
         open(&mut app);
@@ -5044,7 +5044,7 @@ mod tests {
                 );
             }
             let mut app = App::new(None);
-            app.state.project = project.clone();
+            *app.state.project = project.clone();
             app.state.tempo = 120.;
             app.plugins.effects = crate::plugins::builtin_effects();
             open(&mut app);
@@ -5113,7 +5113,7 @@ mod tests {
         project.channels[0].sample_path = Some(path.to_string_lossy().into_owned());
         let mut app = App::new(None);
         app.plugins.effects = crate::plugins::builtin_effects();
-        app.state.project = project.clone();
+        *app.state.project = project.clone();
         open(&mut app);
         process(&mut app);
         let mut canvas = os_ui::Canvas::new(900, 640, 1.).unwrap();
@@ -5164,7 +5164,7 @@ mod tests {
 
         let mut space = App::new(None);
         space.plugins.effects = crate::plugins::builtin_effects();
-        space.state.project = project;
+        *space.state.project = project;
         open(&mut space);
         process(&mut space);
         command(&mut space, Hit::LevelPass(LevelPass::Keep));
@@ -5197,7 +5197,7 @@ mod tests {
         let (project, samples) = song();
         let levels = capture_project(&project, &samples, None, vec![1, 2, 3, 4]);
         let mut app = App::new(None);
-        app.state.project = project.clone();
+        *app.state.project = project.clone();
         open(&mut app);
         process(&mut app);
         command(&mut app, Hit::ConfirmRoles);
@@ -5290,7 +5290,7 @@ mod tests {
             project.channels[i].sample_path = Some(path.to_string_lossy().into_owned());
         }
         let mut app = App::new(None);
-        app.state.project = project.clone();
+        *app.state.project = project.clone();
         app.state.tempo = 120.;
         app.plugins.effects = crate::plugins::builtin_effects();
         open(&mut app);
@@ -5520,10 +5520,12 @@ mod tests {
                 engine_at(&project, &[], rate),
                 rate,
                 RenderRequest {
+                    report_levels: false,
                     span: None,
                     tracks: vec![4],
                     excerpt_at: None,
                     effects: Vec::new(),
+                    wave: None,
                 },
                 || false,
                 |_| {},
@@ -5919,7 +5921,7 @@ mod tests {
         let (project, _) = song();
         let mut app = App::new(None);
         app.plugins.effects = crate::plugins::builtin_effects();
-        app.state.project = project.clone();
+        *app.state.project = project.clone();
         open(&mut app);
         let mut track = Track {
             id: 1,
@@ -6063,7 +6065,7 @@ mod tests {
     fn mix_assistant_full_respects_balanced_levels_and_alternating_kick_bass() {
         let mut app = App::new(None);
         let (project, samples) = song();
-        app.state.project = project.clone();
+        *app.state.project = project.clone();
         open(&mut app);
         process(&mut app);
         let f = form(&mut app).unwrap();

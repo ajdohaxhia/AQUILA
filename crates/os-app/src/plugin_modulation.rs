@@ -55,8 +55,8 @@ pub fn refresh(app:&mut App){
  for (&key,editor)in &app.editors.editors {if let Some(window)=&editor.window {window.set_modulation(view(&app.state,key));}}
 }
 
-pub fn restore_removed(s:&State,next:&[Plugin]){
- for old in &s.project.plugin_modulation {
+pub fn restore_removed(s:&mut State,next:&[Plugin]){
+ for old in s.project.plugin_modulation.clone() {
   let Some(key)=key(s,old.owner)else{continue};
   for route in &old.routes {
    let active=next.iter().find(|p|p.owner==old.owner).is_some_and(|p|p.routes.iter().any(|r|r.parameter==route.parameter&&p.sources.get(r.source).is_some_and(|v|v.enabled)));
@@ -183,7 +183,7 @@ pub(crate) fn clone_owner(project:&mut os_model::Project,from:Owner,to:Owner){
 pub(crate) fn verify_workflow(){
  let mut app=App::new(None);app.plugins=crate::plugins::Plugins::builtins();
  let t=app.state.project.mixer.iter().find(|t|t.index==1).expect("factory insert").index;
- crate::mixer::track_mut(&mut app.state,t).unwrap().slots[0]=Some(os_model::SlotPlugin{midi:Default::default(),name:crate::plugins::EQ_FILE_NAME.into(),state:lemon_parametric_eq_2::params::default_state()});
+ crate::mixer::track_mut(&mut app.state,t).unwrap().slots[0]=Some(os_model::SlotPlugin{ id: os_model::Id::NONE,midi:Default::default(),name:crate::plugins::EQ_FILE_NAME.into(),state:lemon_parametric_eq_2::params::default_state()});
  app.sync_effects();app.params_tick();let key=fx_key(t,0);
  crate::playlist::run(&mut app,Cmd::PluginModulation(key,Command::Show(true)));run(&mut app,key,Command::Add(Kind::Random));crate::playlist::run(&mut app,Cmd::PluginModulation(key,Command::Link(0,0)));
  let original=app.state.project.plugin_modulation.clone();assert!(original.iter().any(|p|p.owner==Owner::Effect(t,0)&&p.shown&&p.routes.len()==1));
@@ -207,8 +207,8 @@ pub(crate) fn verify_workflow(){
  use super::*;
  fn config(owner:Owner)->Plugin {Plugin{owner,shown:false,sources:vec![Source::default()],routes:vec![Route{source:0,parameter:0,base:0.5,amount:0.25}],..Plugin::default()}}
  fn eq_app()->(App,usize){
-  let mut app=App::new(None);app.state.project=crate::app::test_project();app.reset_hosted();app.plugins=crate::plugins::Plugins::builtins();
-  app.state.project.mixer[2].slots[1]=Some(os_model::SlotPlugin{midi:Default::default(),name:crate::plugins::EQ_FILE_NAME.into(),state:lemon_parametric_eq_2::params::default_state()});
+  let mut app=App::new(None);*app.state.project = crate::app::test_project();app.reset_hosted();app.plugins=crate::plugins::Plugins::builtins();
+  app.state.project.mixer[2].slots[1]=Some(os_model::SlotPlugin{ id: os_model::Id::NONE,midi:Default::default(),name:crate::plugins::EQ_FILE_NAME.into(),state:lemon_parametric_eq_2::params::default_state()});
   app.sync_effects();app.params_tick();(app,fx_key(2,1))
  }
  #[test]fn packaged_modulation_verifier_releases_native_instances_before_tls_exit(){
@@ -216,7 +216,7 @@ pub(crate) fn verify_workflow(){
   verify_workflow();assert_eq!(crate::plugins::retired_count(),0,"native plugins must be destroyed before process TLS teardown");
  }
  #[test]fn cloning_at_global_capacity_is_atomic_and_replacements_keep_their_budget(){
-  let mut app=App::new(None);app.state.project=crate::app::test_project();
+  let mut app=App::new(None);*app.state.project = crate::app::test_project();
   while app.state.project.channels.len()<8 {crate::app::add_plugin_channel(&mut app.state.project,"Budget fixture");}
   for i in 0..8 {let mut p=config(Owner::Channel(i));p.routes=(0..16).map(|parameter|Route{source:0,parameter,base:0.5,amount:0.25}).collect();app.state.project.plugin_modulation.push(p);}
   let before=app.state.project.clone();let history=app.state.history.len();crate::rack::clone_rows(&mut app,&[0]);assert_eq!(app.state.project,before);assert_eq!(app.state.history.len(),history);assert!(app.state.message.as_ref().unwrap().contains("modulation limit"));
@@ -297,7 +297,7 @@ pub(crate) fn verify_workflow(){
   run(&mut app,key,Command::Show(false));assert!(!app.state.project.plugin_modulation[0].shown);assert_eq!(app.state.project.plugin_modulation[0].routes,saved[0].routes);
   let temp=tempfile::tempdir().unwrap();let path=temp.path().join("Modulation workflow.lmn");app.save_to(path.clone());assert!(path.is_file(),"{:?}",app.state.message);
   let loaded=os_flp::project::load(&os_flp::FlpFile::parse(&std::fs::read(path).unwrap()).unwrap()).unwrap();assert_eq!(loaded.plugin_modulation,app.state.project.plugin_modulation);
-  assert!(crate::params::set_param_value(&app.state,key,0,0.9));run(&mut app,key,Command::Enabled(0));assert_eq!(crate::params::param_value(&app.state,key,0),Some(0.5));
+  assert!(crate::params::set_param_value(&mut app.state,key,0,0.9));run(&mut app,key,Command::Enabled(0));assert_eq!(crate::params::param_value(&app.state,key,0),Some(0.5));
   crate::history::undo(&mut app.state);assert!(app.state.project.plugin_modulation[0].sources[0].enabled);
   run(&mut app,key,Command::Unlink(0,0));assert!(app.state.project.plugin_modulation[0].routes.is_empty());crate::history::undo(&mut app.state);assert_eq!(app.state.project.plugin_modulation[0].routes,saved[0].routes);crate::history::redo(&mut app.state);assert!(app.state.project.plugin_modulation[0].routes.is_empty());
   let before=app.state.project.plugin_modulation.clone();crate::mixer::track_mut(&mut app.state,2).unwrap().edit_locked=true;run(&mut app,key,Command::Add(Kind::Sine));assert_eq!(app.state.project.plugin_modulation,before);
@@ -326,11 +326,11 @@ pub(crate) fn verify_workflow(){
  }
 
  #[test]fn structural_lifecycle_keeps_routes_with_instances_and_undo_restores_them(){
-  let mut app=App::new(None);app.state.project=crate::app::test_project();app.state.project.plugin_modulation=vec![config(Owner::Channel(2))];
+  let mut app=App::new(None);*app.state.project = crate::app::test_project();app.state.project.plugin_modulation=vec![config(Owner::Channel(2))];
   crate::rack::clone_rows(&mut app,&[2]);assert_eq!(app.state.project.plugin_modulation.iter().map(|p|p.owner).collect::<Vec<_>>(),[Owner::Channel(2),Owner::Channel(3)]);
   crate::history::undo(&mut app.state);assert_eq!(app.state.project.plugin_modulation,[config(Owner::Channel(2))]);crate::history::redo(&mut app.state);assert_eq!(app.state.project.plugin_modulation.len(),2);
   crate::rack::delete_step(&mut app,&[2]);assert_eq!(app.state.project.plugin_modulation,[config(Owner::Channel(2))]);crate::history::undo(&mut app.state);assert_eq!(app.state.project.plugin_modulation.len(),2);
-  let slot=||Some(os_model::SlotPlugin{midi:Default::default(),name:crate::plugins::EQ_FILE_NAME.into(),state:lemon_parametric_eq_2::params::default_state()});
+  let slot=||Some(os_model::SlotPlugin{ id: os_model::Id::NONE,midi:Default::default(),name:crate::plugins::EQ_FILE_NAME.into(),state:lemon_parametric_eq_2::params::default_state()});
   app.state.project.mixer[2].slots[1]=slot();app.state.project.plugin_modulation.push(config(Owner::Effect(2,1)));app.state.selected_mixer=2;
   crate::mixer::run(&mut app,crate::mixer::MCmd::SlotMove(1,1));assert!(app.state.project.plugin_modulation.iter().any(|p|p.owner==Owner::Effect(2,2)));
   crate::history::undo(&mut app.state);assert!(app.state.project.plugin_modulation.iter().any(|p|p.owner==Owner::Effect(2,1)));

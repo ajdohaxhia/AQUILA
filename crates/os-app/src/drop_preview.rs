@@ -111,9 +111,9 @@ mod tests {
         assert_eq!(app.state.project.channels.len(), before.channels.len() + 1);
         assert_eq!(pl::clips(&app.state).len(), before.arrangements[0].clips.len() + 1);
         let after = app.state.project.clone();
-        assert_eq!(crate::history::undo(&mut app.state), Some("Playlist edit"));
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Playlist edit"));
         assert_eq!(app.state.project, before);
-        assert_eq!(crate::history::redo(&mut app.state), Some("Playlist edit"));
+        assert_eq!(crate::history::redo(&mut app.state).as_deref(), Some("Playlist edit"));
         assert_eq!(app.state.project, after);
         cleanup(root);
     }

@@ -187,7 +187,7 @@ impl DockedBanks {
         // to the center until the window grows again.
         let mut space = (area.w - channel_width(s, 0).max(36.)).max(0.);
         for track in s.project.mixer.iter().filter(|track| track.index > 0 && track.index <= mx::inserts(s)) {
-            let Some(side) = track.dock else { continue };
+            let Some(side) = track.docked() else { continue };
             let w = channel_width(s, track.index);
             if w > space { continue; }
             space -= w;
@@ -258,7 +258,7 @@ impl DockedBanks {
 }
 
 pub(super) fn docks_for_window(s: &State) -> DockedBanks {
-    if !mx::supports_docking(s) || !s.project.mixer.iter().any(|track| track.dock.is_some()) {
+    if !mx::supports_docking(s) || !s.project.mixer.iter().any(|track| track.docked().is_some()) {
         return DockedBanks::empty(Rect::new(0., 0., 0., 0.));
     }
     let (r, client) = crate::views::frame_rects(s, Win::Mixer, s.win_rect(Win::Mixer));
@@ -313,8 +313,8 @@ pub(crate) fn verify_full_docking() {
     let right = hit(&app, 3);
     let center = hit(&app, 1);
     assert!(left.right() <= center.x && center.right() <= right.x);
-    assert_eq!(app.state.project.mixer[2].dock, Some(MixerDock::Left));
-    assert_eq!(app.state.project.mixer[3].dock, Some(MixerDock::Right));
+    assert_eq!(app.state.project.mixer[2].docked(), Some(MixerDock::Left));
+    assert_eq!(app.state.project.mixer[3].docked(), Some(MixerDock::Right));
 
     let maximum = app.bar(Scroll::MixerX).expect("Mixer scrollbar").max;
     assert!(maximum > 0.);
@@ -325,7 +325,7 @@ pub(crate) fn verify_full_docking() {
     assert!(app.hits.iter().all(|hit| hit.action != Action::Mix(MHit::Strip(1))));
 
     choose(&mut app, 3, 2);
-    assert!(app.state.project.mixer[3].dock.is_none());
+    assert!(app.state.project.mixer[3].docked().is_none());
     crate::history::undo(&mut app.state).expect("Undo Undocked");
     app.paint(&mut canvas, None);
     assert_eq!(hit(&app, 3), right);
@@ -369,7 +369,7 @@ fn check_selected_docks(layout: u8) {
     use crate::app::App;
     use os_model::MixerDock::{Left, Right};
     let mut app = App::new(None);
-    app.state.project = crate::app::test_project();
+    *app.state.project = crate::app::test_project();
     app.state.vintage_2005 = false;
     mx::set_regular_layout(&mut app.state, layout);
     let dock = |app: &mut App, n, index: usize| {
@@ -384,7 +384,7 @@ fn check_selected_docks(layout: u8) {
     mx::select(&mut app.state, 5, true);
     mx::select(&mut app.state, 8, true);
     let selection = mx::selected(&app.state);
-    let sides = |a: &App| [0, 2, 3, 5, 8].map(|n| a.state.project.mixer[n].dock);
+    let sides = |a: &App| [0, 2, 3, 5, 8].map(|n| a.state.project.mixer[n].docked());
     let before = sides(&app);
     dock(&mut app, 5, 1);
     let right = [None, Some(Right), None, Some(Right), Some(Right)];
@@ -422,7 +422,7 @@ fn check_dock_geometry_and_recall(layout: u8) {
     use crate::app::{App, Scroll};
     use os_model::MixerDock;
     let mut app = App::new(None);
-    app.state.project = crate::app::test_project();
+    *app.state.project = crate::app::test_project();
     app.state.z = vec![Win::Mixer];
     app.state.vintage_2005 = false;
     app.state.show_browser = false;
@@ -436,8 +436,8 @@ fn check_dock_geometry_and_recall(layout: u8) {
     crate::playlist::run(&mut app, dock.children[0].cmd.clone());
     mx::run(&mut app, mx::MCmd::Dock(16, Some(MixerDock::Right)));
     let mut comparable = app.state.project.mixer.clone();
-    comparable[2].dock = None;
-    comparable[16].dock = None;
+    comparable[2].set_docked(None);
+    comparable[16].set_docked(None);
     assert_eq!(comparable, before);
     let mut canvas = os_ui::Canvas::new(1280, 900, 1.).unwrap();
     app.paint(&mut canvas, None);
@@ -474,24 +474,24 @@ fn check_dock_geometry_and_recall(layout: u8) {
     crate::workspace_visibility::toggle(mx::MIXER_DOCK_VISIBILITY);
     let too_narrow = DockedBanks::new(&app.state, Rect::new(0., 0., 45., 550.), &InsertBank::new(&app.state));
     assert!(too_narrow.fixed.is_empty());
-    assert_eq!(app.state.project.mixer[2].dock, Some(MixerDock::Left));
+    assert_eq!(app.state.project.mixer[2].docked(), Some(MixerDock::Left));
 
     let id = app.state.project.mixer[2].runtime_id;
     mx::reorder(&mut app.state, 2, 5, true);
     assert_eq!(app.state.project.mixer[5].runtime_id, id);
-    assert_eq!(app.state.project.mixer[5].dock, Some(MixerDock::Left));
+    assert_eq!(app.state.project.mixer[5].docked(), Some(MixerDock::Left));
     crate::history::undo(&mut app.state).unwrap();
-    assert_eq!(app.state.project.mixer[2].dock, Some(MixerDock::Left));
+    assert_eq!(app.state.project.mixer[2].docked(), Some(MixerDock::Left));
     crate::history::undo(&mut app.state).unwrap();
-    assert_eq!(app.state.project.mixer[16].dock, None);
+    assert_eq!(app.state.project.mixer[16].docked(), None);
     crate::history::redo(&mut app.state).unwrap();
     let saved = tempfile::tempdir().unwrap();
     let path = saved.path().join("Docked buses.lmn");
     app.save_to(path.clone());
     let data = std::fs::read(path).unwrap();
     let reopened = os_flp::project::load(&os_flp::FlpFile::parse(&data).unwrap()).unwrap();
-    assert_eq!(reopened.mixer[2].dock, Some(MixerDock::Left));
-    assert_eq!(reopened.mixer[16].dock, Some(MixerDock::Right));
+    assert_eq!(reopened.mixer[2].docked(), Some(MixerDock::Left));
+    assert_eq!(reopened.mixer[16].docked(), Some(MixerDock::Right));
     assert_eq!(reopened.mixer[2].routes, before[2].routes);
 }
 

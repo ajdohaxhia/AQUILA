@@ -1561,7 +1561,7 @@ mod tests {
     fn midi_routing_map_drag_matrix_filters_and_visibility() {
         crate::transport::headless();
         let mut a = App::new(None);
-        a.state.project = crate::app::test_project();
+        *a.state.project = crate::app::test_project();
         a.state.midi.inputs.push(crate::midi_in::InPort {
             name: "Keys".into(),
             open: true,
@@ -1630,7 +1630,7 @@ mod workspace_tests {
     fn setup() -> (App, Canvas) {
         crate::transport::headless();
         let mut a = App::new(None);
-        a.state.project = crate::app::test_project();
+        *a.state.project = crate::app::test_project();
         a.state.midi.inputs.push(crate::midi_in::InPort {
             name: "Graph keys".into(),
             open: true,

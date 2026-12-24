@@ -1003,7 +1003,7 @@ pub(crate) fn blocks<'a>(s: &'a State, geom: &PGeom) -> Vec<Block<'a>> {
 fn compound_playlist_brush_linked_layout_unique_undo_and_save() {
     use os_model::{AutoPoint, Automation, ChannelKind};
     let mut app = App::new(None);
-    app.state.project = crate::app::test_project();
+    *app.state.project = crate::app::test_project();
     app.state.project.channels[0].kind = ChannelKind::AudioClip;
     app.state.project.channels[2].kind = ChannelKind::Automation;
     let target = os_model::target::channel(0, os_model::ControlPoint::VOLUME);
@@ -1013,6 +1013,7 @@ fn compound_playlist_brush_linked_layout_unique_undo_and_save() {
         points: vec![AutoPoint::new(0.0, 0.6), AutoPoint::new(2.0, 0.8)],
         header: Vec::new(),
         tail: Vec::new(),
+        lfo: Default::default(),
     });
     let mut audio = Clip::new(96, 48, 1, ClipSource::Channel(0));
     audio.window = Some((250.0, 500.0));
@@ -1032,13 +1033,13 @@ fn compound_playlist_brush_linked_layout_unique_undo_and_save() {
     super::commit_edit(&mut app.state);
     assert_eq!(templates(&app.state)[0].name, "Chorus layers");
     assert_eq!(
-        crate::history::undo(&mut app.state),
+        crate::history::undo(&mut app.state).as_deref(),
         Some("Create compound clip")
     );
     assert!(templates(&app.state).is_empty());
     assert!(clips(&app.state).iter().all(|clip| clip.compound.is_none()));
     assert_eq!(
-        crate::history::redo(&mut app.state),
+        crate::history::redo(&mut app.state).as_deref(),
         Some("Create compound clip")
     );
     assert!(super::run(&mut app, Cmd::Compound(Command::Pick(Some(1)))).is_none());
@@ -1067,12 +1068,12 @@ fn compound_playlist_brush_linked_layout_unique_undo_and_save() {
         clips(&app.state)[0].gain_regions
     );
     assert_eq!(
-        crate::history::undo(&mut app.state),
+        crate::history::undo(&mut app.state).as_deref(),
         Some("Paint compound clip")
     );
     assert_eq!(clips(&app.state).len(), 3);
     assert_eq!(
-        crate::history::redo(&mut app.state),
+        crate::history::redo(&mut app.state).as_deref(),
         Some("Paint compound clip")
     );
     assert_eq!(clips(&app.state).len(), 9);
@@ -1083,12 +1084,12 @@ fn compound_playlist_brush_linked_layout_unique_undo_and_save() {
     assert!(super::run(&mut app, Cmd::Compound(Command::Apply)).is_none());
     assert_eq!(clips(&app.state)[4].position, start + 40);
     assert_eq!(
-        crate::history::undo(&mut app.state),
+        crate::history::undo(&mut app.state).as_deref(),
         Some("Apply compound clip layout")
     );
     assert_eq!(clips(&app.state)[4].position, start + 24);
     assert_eq!(
-        crate::history::redo(&mut app.state),
+        crate::history::redo(&mut app.state).as_deref(),
         Some("Apply compound clip layout")
     );
     assert_eq!(clips(&app.state)[4].position, start + 40);
@@ -1115,12 +1116,12 @@ fn compound_playlist_brush_linked_layout_unique_undo_and_save() {
         ))
     );
     assert_eq!(
-        crate::history::undo(&mut app.state),
+        crate::history::undo(&mut app.state).as_deref(),
         Some("Make compound clip unique")
     );
     assert_eq!(clips(&app.state)[3].source, clips(&app.state)[0].source);
     assert_eq!(
-        crate::history::redo(&mut app.state),
+        crate::history::redo(&mut app.state).as_deref(),
         Some("Make compound clip unique")
     );
     let saved = os_flp::project::create(&app.state.project).unwrap();

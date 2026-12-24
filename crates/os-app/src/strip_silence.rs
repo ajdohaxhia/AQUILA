@@ -758,7 +758,7 @@ mod tests {
         os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&file).unwrap(), rate, &samples)
             .unwrap();
         let mut app = App::new(None);
-        app.state.project = crate::app::default_project();
+        *app.state.project = crate::app::default_project();
         let [plain, ara, locked, frozen, missing] = [0, 1, 2, 3, 4]
             .map(|track| pl::add_audio_clip(&mut app.state, file.to_str().unwrap(), track, 0).unwrap());
         let source_row = |app: &App, index: usize| {

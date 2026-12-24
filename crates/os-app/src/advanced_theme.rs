@@ -1778,7 +1778,7 @@ impl App {
     pub(crate) fn edits_clean_modern_surface(&self, token: &str) -> bool {
         use crate::views::mixer::Finish;
         token == "mixer_strip" && self.state.featured_palette().is_none()
-            && Finish::current(self.theme.colors.appearance) == Finish::CleanModern
+            && Finish::current(&self.theme.colors) == Finish::CleanModern
     }
 
     pub(crate) fn theme_editor_act(&mut self, hit: Hit) {

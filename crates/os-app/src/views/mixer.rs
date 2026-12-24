@@ -1735,7 +1735,7 @@ fn strip_body(ui:&mut Ui,s:&State,n:u16,left:f32,bottom:f32,active:Option<KnobId
             let row = Rect::new(left + 4.0, head + 4.0, picture.x - left - 6.0, 15.0);
             let font = console_font(ui, s, 10);
             let ink = if selected { t.main() } else if also || hov { t.text } else { t.text_faint };
-            ui.c.text_center(font, row, channel_number_ink(t, selected, ink, None), &n.to_string());
+            ui.c.text_center(font, row, channel_number_ink(t, ink, None), &n.to_string());
         }
     } else if n != 0 && !attached {
         let hr = Rect::new(left, top, width, ly.y(HEAD_Y1) + 1.0 - top);
@@ -2832,7 +2832,7 @@ fn full_mixer_controls_survive_meter_only_repaints() {
     use os_ui::Canvas;
     crate::transport::headless();
     let mut app = App::new(None);
-    app.state.project = crate::app::test_project();
+    *app.state.project = crate::app::test_project();
     app.state.project.mixer[1].channel_layout = 1;
     app.state.project.mixer[2].channel_layout = 2;
     app.state.project.mixer[3].channel_layout = 0;
@@ -2881,7 +2881,7 @@ fn traditional_strip_controls_survive_meter_only_repaints() {
     use os_ui::Canvas;
     crate::transport::headless();
     let mut app = App::new(None);
-    app.state.project = crate::app::test_project();
+    *app.state.project = crate::app::test_project();
     app.state.mixer.meters.resize(4, Default::default());
     app.state.z = vec![Win::Mixer];
     app.state.native_view = Some(Win::Mixer);

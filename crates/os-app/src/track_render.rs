@@ -426,7 +426,7 @@ mod tests {
                 for (index, volume) in [(0, 224), (1, 200), (2, 180)] {
                     mixer[index].slots_enabled = true;
                     mixer[index].slot_on[0] = true;
-                    mixer[index].slots[0] = Some(os_model::SlotPlugin {
+                    mixer[index].slots[0] = Some(os_model::SlotPlugin { id: os_model::Id::NONE,
                         midi: Default::default(),
                         name: "Fruity Balance".into(),
                         state: os_engine::effects::balance::Settings { v: [0, volume] }.to_state(),
@@ -538,7 +538,7 @@ mod tests {
         assert_eq!(app.state.project.channels.len(), initial_count);
         app.state.project.mixer[1].slots_enabled = true;
         app.state.project.mixer[1].slot_on[0] = true;
-        app.state.project.mixer[1].slots[0] = Some(os_model::SlotPlugin {
+        app.state.project.mixer[1].slots[0] = Some(os_model::SlotPlugin { id: os_model::Id::NONE,
             midi: Default::default(),
             name: "Fruity Balance".into(), state: os_engine::effects::balance::Settings {v:[0,80]}.to_state()
         });

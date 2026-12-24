@@ -1678,7 +1678,7 @@ mod tests {
     #[test]
     fn soul_presets_transpose_voicings_and_bass_and_apply_in_one_undo() {
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         let presets = menu(&app.state, 3, 0., 0.);
         assert!(presets.items.iter().any(|entry| entry.label == "Neo-soul / R&B"
             && entry.children.iter().any(|p| p.cmd == Cmd::Harmony(HCmd::SoulPreset(0)))));
@@ -1714,7 +1714,7 @@ mod tests {
         use crate::app::Win;
         let mut app = App::new(None);
         let s = &mut app.state;
-        s.project = crate::app::test_project();
+        *s.project = crate::app::test_project();
         s.show_browser = false;
         s.z = vec![Win::PianoRoll];
         let win = &mut s.wins[Win::PianoRoll.slot().unwrap()];
@@ -1770,7 +1770,7 @@ mod tests {
         assert!(legacy.get("length").is_none());
         assert_eq!(serde_json::from_value::<Chord>(legacy).unwrap().duration(0, 96, &bars), 288);
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         let mut h = h;
         h.rhythm = 1;
         h.start = 47;

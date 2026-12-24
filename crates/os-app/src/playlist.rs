@@ -2987,7 +2987,7 @@ fn slice_remove_shorter(s: &mut State, i: usize, tick: u32) {
 #[test]
 fn playlist_slice_right_click_keeps_the_longer_piece_at_its_original_time() {
     let mut app = App::new(None);
-    app.state.project = crate::app::test_project();
+    *app.state.project = crate::app::test_project();
     app.state.playlist.tool = PlTool::Slice;
     app.alt = true;
     let grid = Rect::new(0.0, 0.0, 1200.0, 350.0);
@@ -3019,7 +3019,7 @@ fn playlist_slice_right_click_keeps_the_longer_piece_at_its_original_time() {
 #[test]
 fn playlist_clip_position_lock_menu_editing_and_roundtrip() {
     let mut app = App::new(None);
-    app.state.project = crate::app::test_project();
+    *app.state.project = crate::app::test_project();
     app.state.project.channels[0].kind = ChannelKind::AudioClip;
     app.state.playlist.tool = PlTool::Draw;
     let source = ClipSource::Channel(app.state.project.channels[0].index);
@@ -3042,9 +3042,9 @@ fn playlist_clip_position_lock_menu_editing_and_roundtrip() {
     assert!(clips(&app.state)[0].position_locked);
     assert_eq!(clips(&app.state)[1], linked);
 
-    assert_eq!(crate::history::undo(&mut app.state), Some("Lock clip position"));
+    assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Lock clip position"));
     assert_eq!(clips(&app.state)[0], first);
-    assert_eq!(crate::history::redo(&mut app.state), Some("Lock clip position"));
+    assert_eq!(crate::history::redo(&mut app.state).as_deref(), Some("Lock clip position"));
     let locked = clips(&app.state)[0].clone();
     app.state.playlist.sel = vec![0];
     app.alt = true;
@@ -3072,7 +3072,7 @@ fn playlist_clip_position_lock_menu_editing_and_roundtrip() {
 
     let stored = os_flp::project::create(&app.state.project).unwrap().to_bytes().unwrap();
     let mut reopened = App::new(None);
-    reopened.state.project = os_flp::project::load(&os_flp::FlpFile::parse(&stored).unwrap()).unwrap();
+    *reopened.state.project = os_flp::project::load(&os_flp::FlpFile::parse(&stored).unwrap()).unwrap();
     assert!(clips(&reopened.state)[0].position_locked);
     assert!(!clips(&reopened.state)[1].position_locked);
     assert!(clip_menu(&reopened.state, 0, 0.0, 0.0).items.iter()
@@ -3992,7 +3992,7 @@ pub fn automation_channel(s: &mut State, target: u32, name: &str, points: Vec<os
     snapshot_with(s, crate::events::TURN_INTO_CLIP, before);
     let name = unique_channel_name(s, name);
     let index = s.project.channels.iter().map(|c| c.index + 1).max().unwrap_or(0);
-    s.session.project.channels.push(Channel {
+    s.session.project.channels.push(Channel { midi_out_cc_map: None,
         id: os_model::Id::NONE,
         index,
         kind: ChannelKind::Automation,
@@ -4186,7 +4186,7 @@ fn timeline_audio_drop_assigns_and_names_empty_lanes_without_stealing_routes() {
     let clap = clap.to_str().unwrap();
     for attached in [false, true] {
         let mut app = crate::app::App::new(None);
-        app.state.project = crate::app::default_project();
+        *app.state.project = crate::app::default_project();
         crate::prefs::set_check(&crate::prefs::ROUTE_RACK_SAMPLES, true);
         arr_mut(&mut app.state);
         if attached { crate::attached_mixer::toggle(&mut app); }
@@ -4316,7 +4316,7 @@ fn workflow_pass_playlist_places_consecutive_audio_with_one_undo() {
         assert_eq!(parts[1].position, parts[0].end());
         assert_eq!(parts[0].track != parts[1].track, separate);
         let after = state.project.clone();
-        assert_eq!(crate::history::undo(state), Some("Place audio sequence"));
+        assert_eq!(crate::history::undo(state).as_deref(), Some("Place audio sequence"));
         assert_eq!(clips(state).len(), count);
         assert_eq!(state.project.channels.len(), channels);
         crate::history::redo(state).unwrap();
@@ -4391,7 +4391,7 @@ pub(crate) fn push_audio_source(s: &mut State, path: &str, index: u16, name: Str
 
 /// An audio clip's channel as one is made: no sample, name or colour yet, on the master, FL's sampler flags.
 fn audio_clip_channel() -> Channel {
-    Channel {
+    Channel { midi_out_cc_map: None,
         id: os_model::Id::NONE,
         index: 0,
         kind: ChannelKind::AudioClip,
@@ -10722,7 +10722,7 @@ mod tests {
         assert_eq!(window_icon(&app.state.project, 0), None);
         run(&mut app, Cmd::SetIcon(1, None));
         assert!(icons(&app.state.project).is_empty());
-        assert_eq!(crate::history::undo(&mut app.state), Some(crate::channel_icons::CHANGE));
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some(crate::channel_icons::CHANGE));
         assert_eq!(window_icon(&app.state.project, 1), Some(crate::icons::Icon::PianoRoll), "one undo step");
     }
 

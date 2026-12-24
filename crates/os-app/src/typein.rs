@@ -678,9 +678,9 @@ mod tests {
         accept(&mut app.state, target, true, "0.625");
         assert_eq!(app.state.project.varispeed_cents, 300);
         assert_eq!(app.state.project.varispeed_tuning_millihz, None);
-        assert_eq!(crate::history::undo(&mut app.state), Some("Varispeed"));
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Varispeed"));
         assert_eq!(app.state.project.varispeed_tuning_millihz, Some(432125));
-        assert_eq!(crate::history::redo(&mut app.state), Some("Varispeed"));
+        assert_eq!(crate::history::redo(&mut app.state).as_deref(), Some("Varispeed"));
         assert_eq!(app.state.project.varispeed_cents, 300);
         assert_eq!(app.state.project.varispeed_tuning_millihz, None);
     }

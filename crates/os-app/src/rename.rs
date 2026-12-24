@@ -163,7 +163,7 @@ mod tests {
     fn app() -> App {
         let mut app = App::new(None);
         app.transport.shutdown();
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         crate::playlist::arr_mut(&mut app.state);
         app.state.show_browser = false;
         app.state.startup_layout_pending = false;
@@ -226,7 +226,7 @@ mod tests {
             crate::history::redo(&mut app.state);
             assert_eq!(app.state.project.clone(), renamed);
             let file = os_flp::project::create(&renamed).unwrap();
-            app.state.project = os_flp::project::load(&file).unwrap();
+            *app.state.project = os_flp::project::load(&file).unwrap();
             patterns::open_name_box(&mut app.state, target, (200., 200.));
             let b = app.state.pat_ui.name_box.as_ref().unwrap();
             assert_eq!(b.text, "Renamed");
@@ -411,7 +411,7 @@ mod tests {
         crate::history::redo(&mut app.state);
         assert_eq!(app.state.project.clone(), renamed);
         let file = os_flp::project::create(&renamed).unwrap();
-        app.state.project = os_flp::project::load(&file).unwrap();
+        *app.state.project = os_flp::project::load(&file).unwrap();
         assert_eq!(pl::track_name(&app.state, 3), "Recorded vocal");
         let before = app.state.project.clone();
         pl::arr_mut(&mut app.state).tracks[2].locked = true;

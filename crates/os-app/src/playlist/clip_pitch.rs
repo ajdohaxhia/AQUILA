@@ -73,7 +73,7 @@ mod tests {
         os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), rate, &stereo).unwrap();
 
         let mut app = crate::app::App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.tempo = 120.;
         super::super::add_audio_clip(&mut app.state, &wav.to_string_lossy(), 0, 0).unwrap();
         let plen = u32::from(app.state.project.ppq) * 2;

@@ -210,7 +210,7 @@ fn place(s: &mut State, clip: &Video, wav: tempfile::NamedTempFile) -> Result<()
 #[test]
 fn extracted_video_soundtrack_keeps_trimmed_duration_placement_and_undo() {
     let mut app = App::new(None);
-    app.state.project = crate::app::test_project();
+    *app.state.project = crate::app::test_project();
     app.state.tempo = 120.0;
     app.state.project.tempo = Some(120.0);
     let dir = tempfile::tempdir().unwrap();
@@ -257,13 +257,13 @@ fn extracted_video_soundtrack_keeps_trimmed_duration_placement_and_undo() {
     assert_eq!(&written[44..48], &[0, 64, 0, 192]);
     assert_eq!(written.len(), 44 + size as usize);
     assert_eq!(
-        crate::history::undo(&mut app.state),
+        crate::history::undo(&mut app.state).as_deref(),
         Some("Extract video soundtrack")
     );
     assert!(pl::clips(&app.state).is_empty());
     assert_eq!(data(&app.state).videos, [video]);
     assert_eq!(
-        crate::history::redo(&mut app.state),
+        crate::history::redo(&mut app.state).as_deref(),
         Some("Extract video soundtrack")
     );
     assert_eq!(pl::clips(&app.state).len(), 1);
@@ -307,7 +307,7 @@ fn video_soundtrack_command_extracts_the_source_window_with_ffmpeg() {
     );
 
     let mut app = App::new(None);
-    app.state.project = crate::app::test_project();
+    *app.state.project = crate::app::test_project();
     app.state.tempo = 120.0;
     app.state.project.tempo = Some(120.0);
     app.state.project.data_folder = Some(os_model::DataFolder {

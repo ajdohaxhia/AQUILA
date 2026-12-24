@@ -71,7 +71,7 @@ fn look(host: &EditorHost, row: usize) -> Option<Look> {
 }
 
 /// Probe the actual AppKit hierarchy without ordering the window on screen.
-fn input_check(el: &mut EventLoop<()>, host: &EditorHost, pl: &mut Plugins, row: usize, name: &str) -> Result<(), String> {
+fn input_check(el: &mut EventLoop<()>, host: &mut EditorHost, pl: &mut Plugins, row: usize, name: &str) -> Result<(), String> {
     let w = host.editors.get(&row).and_then(|e| e.window.as_ref()).ok_or("missing frame")?;
     let frame = unsafe { &*(w.hwnd() as *const NSView) };
     let area = unsafe { &*(w.area() as *const NSView) };
@@ -136,7 +136,7 @@ fn input_check(el: &mut EventLoop<()>, host: &EditorHost, pl: &mut Plugins, row:
     let deadline = Instant::now() + Duration::from_secs(2);
     let mut after = pl.param_value(row, id);
     while after == before && Instant::now() < deadline {
-        pump(el, pl, 30);
+        pump(el, host, pl, 30);
         after = pl.param_value(row, id);
     }
     if before.is_none() || after.is_none() || before==after {
@@ -270,7 +270,7 @@ pub fn run(args: &[String]) -> i32 {
         }
         pump(&mut el, &mut host, &mut pl, 900);
         if input {
-            match input_check(&mut el, &host, &mut pl, row, &name) {
+            match input_check(&mut el, &mut host, &mut pl, row, &name) {
                 Ok(()) => println!("{name}: native editor accepts hits"),
                 Err(error) => {
                     eprintln!("{name}: {error}");

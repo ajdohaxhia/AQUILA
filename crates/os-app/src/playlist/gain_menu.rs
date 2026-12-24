@@ -134,7 +134,7 @@ fn playlist_clip_gain_menu_edits_one_occurrence_and_preserves_fades() {
     use os_model::{ChannelKind, ClipSource};
 
     let mut app = App::new(None);
-    app.state.project = crate::app::test_project();
+    *app.state.project = crate::app::test_project();
     app.state.project.channels[0].kind = ChannelKind::AudioClip;
     app.state.playlist_bar_w = 180.0;
     app.state.playlist.row_h = 60.0;
@@ -186,9 +186,9 @@ fn playlist_clip_gain_menu_edits_one_occurrence_and_preserves_fades() {
         first.stored_fade_in()
     );
     assert_eq!(clips(&app.state)[1], second);
-    assert_eq!(crate::history::undo(&mut app.state), Some("Set clip gain"));
+    assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Set clip gain"));
     assert_eq!(clips(&app.state)[0], first);
-    assert_eq!(crate::history::redo(&mut app.state), Some("Set clip gain"));
+    assert_eq!(crate::history::redo(&mut app.state).as_deref(), Some("Set clip gain"));
     assert_eq!(clips(&app.state)[0].gain(), gain);
 
     choose(&mut app, 0, Command::Copy);

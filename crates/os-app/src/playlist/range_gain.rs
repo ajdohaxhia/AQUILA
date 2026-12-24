@@ -139,7 +139,7 @@ pub(super) fn commit(s: &mut State, index: Option<usize>, span: Span, text: &str
 fn playlist_range_clip_gain_preserves_fades_links_and_flp_reload() {
     use os_model::{ChannelKind, ClipSource};
     let mut app = App::new(None);
-    app.state.project = crate::app::test_project();
+    *app.state.project = crate::app::test_project();
     app.state.tempo = 120.0;
     app.state.project.tempo = Some(120.0);
     app.state.project.channels[0].kind = ChannelKind::AudioClip;
@@ -162,12 +162,12 @@ fn playlist_range_clip_gain_preserves_fades_links_and_flp_reload() {
     }];
     assert_eq!(super::clips(&app.state), &[expected.clone(), other.clone()]);
     assert_eq!(
-        crate::history::undo(&mut app.state),
+        crate::history::undo(&mut app.state).as_deref(),
         Some("Adjust clip gain in time selection")
     );
     assert_eq!(super::clips(&app.state), &[source, other]);
     assert_eq!(
-        crate::history::redo(&mut app.state),
+        crate::history::redo(&mut app.state).as_deref(),
         Some("Adjust clip gain in time selection")
     );
     let stored = os_flp::project::create(&app.state.project)

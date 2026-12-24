@@ -548,7 +548,7 @@ pub(super) fn rides(
 pub(super) fn insert(project: &mut Project, rides: &[Ride]) {
     for r in rides {
         let value = r.points[0].value;
-        project.channels.push(Channel {
+        project.channels.push(Channel { id: os_model::Id::NONE, lemon_icon: None,
             index: r.channel,
             kind: ChannelKind::Automation,
             name: Some(r.name.clone()),

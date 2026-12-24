@@ -475,7 +475,7 @@ mod tests {
     #[test]
     fn pattern_picker_keeps_pattern_color_when_first_instance_moves() {
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         let source = ClipSource::Pattern(1);
         let pattern_color = Rgb { r: 160, g: 90, b: 210 };
         app.state.project.patterns[0].color = Some(pattern_color);

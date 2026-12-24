@@ -252,7 +252,7 @@ mod tests {
 
         let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.project.tempo = Some(120.);
         app.state.tempo = 120.;
         let arrangement = pl::arr_mut(&mut app.state);
@@ -369,7 +369,7 @@ mod tests {
         use crate::{mixer::{self, MCmd}, prefs};
         let input = |first| Input { device: "Test ASIO".into(), asio: true, first, stereo: false };
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         pl::arr_mut(&mut app.state).clips.clear();
         app.state.project.tempo = Some(120.0);
         app.state.tempo = 120.0;
@@ -486,7 +486,7 @@ mod tests {
     }
 
     fn record_three_loop_passes(mode: crate::record::AudioMode, attached: bool) -> App {
-        let mut app=App::new(None);app.state.project=crate::app::test_project();app.state.project.tempo=Some(120.);app.state.tempo=120.;
+        let mut app=App::new(None);*app.state.project = crate::app::test_project();app.state.project.tempo=Some(120.);app.state.tempo=120.;
         if attached {
             crate::attached_mixer::toggle(&mut app);
             pl::arr_mut(&mut app.state).attached_order = vec![2, 0, 1];
@@ -547,7 +547,7 @@ mod tests {
         use crate::views::menus;
         let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.tempo = 120.;
         app.state.project.tempo = Some(120.);
         flag(Opt::Loop, false);
@@ -608,7 +608,7 @@ mod tests {
         use crate::record::{AudioMode, RecCmd};
         let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.tempo = 120.;
         app.state.project.tempo = Some(120.);
         flag(Opt::Loop, false);

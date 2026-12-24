@@ -573,7 +573,7 @@ mod tests {
         std::fs::write(&path, r#"{"piano_roll":true}"#).unwrap();
         let mut app = App::new(None);
         app.state.graphite = true;
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.selected_channel = 0;
         app.start_clean_preview(path.clone());
         let mut canvas = os_ui::Canvas::new(1920, 1100, 1.25).unwrap();

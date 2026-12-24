@@ -35,8 +35,9 @@ pub fn sync(app: &mut App) {
         if app.past_deadline() {
             break;
         }
-        let state = app.state.project.channels[row].plugin_state.as_deref();
-        match app.plugins.create_with(row, index, state) {
+        let session = &mut app.state.session;
+        let state = session.project.channels[row].plugin_state.as_deref();
+        match session.plugins.create_with(row, index, state) {
             Ok(_) => {
                 app.state.hosted_rows.push(row);
                 changed = true;
@@ -545,7 +546,7 @@ mod tests {
         }
 
         assert_eq!(
-            crate::history::undo(&mut app.state),
+            crate::history::undo(&mut app.state).as_deref(),
             Some("Change Arcade synth")
         );
         app.plugin_tick();

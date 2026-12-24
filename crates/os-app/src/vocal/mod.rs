@@ -393,7 +393,7 @@ fn manual_tuner_uses_saved_project_scale_without_changing_existing_vocal_edits()
 
     let file = os_flp::project::create(&app.state.project).unwrap();
     let mut reopened = App::new(None);
-    reopened.state.project = os_flp::project::load(&file).unwrap();
+    *reopened.state.project = os_flp::project::load(&file).unwrap();
     harmony::restore(&mut reopened.state);
     assert_eq!(tuning_key(&reopened.state).nearest(off_scale as f32), corrected);
 }

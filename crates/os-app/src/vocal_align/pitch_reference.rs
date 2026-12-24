@@ -209,7 +209,7 @@ mod tests {
         let guide = make("Guide.wav", 0.);
         let take = make("Take.wav", -70.);
         let mut app = App::new(None);
-        app.state.project = crate::app::default_project();
+        *app.state.project = crate::app::default_project();
         app.state.tempo = 120.;
         app.state.project.data_folder = Some(os_model::DataFolder { choice: 2, folder: root.path().to_string_lossy().into_owned() });
         let g = pl::add_audio_clip(&mut app.state, guide.to_str().unwrap(), 0, 24).unwrap();

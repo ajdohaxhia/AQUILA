@@ -1443,7 +1443,7 @@ mod tests {
     fn imported_controller_lane_edits_only_its_own_midi_events() {
         use os_model::ControlPoint;
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.selected_channel = 0;
         let ch = piano::channel(&app.state).unwrap();
         let untouched = ControlPoint::performance(24, ch, [0xb2, 75, 38]);
@@ -1477,7 +1477,7 @@ mod tests {
         use winit::keyboard::Key;
 
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.z = vec![crate::app::Win::PianoRoll];
         let lane = piano::Lane::PitchBend;
         run(&mut app, NCmd::Lane(piano::Lane::ALL.iter().position(|&l| l == lane).unwrap()));
@@ -1522,7 +1522,7 @@ mod tests {
         use winit::keyboard::Key;
 
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.z = vec![crate::app::Win::PianoRoll];
         app.state.piano.lane = piano::Lane::Modulation;
         app.state.piano.event_focus = true;

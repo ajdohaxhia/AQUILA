@@ -198,7 +198,7 @@ pub fn finish(
         values[1] = value;
         values[2] = 0;
         clipper::store(&mut state, true, values);
-        m.slots[slot] = Some(os_model::SlotPlugin {
+        m.slots[slot] = Some(os_model::SlotPlugin { id: os_model::Id::NONE,
             midi: Default::default(),
             name: "Fruity Limiter".into(),
             state,

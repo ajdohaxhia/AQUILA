@@ -201,7 +201,7 @@ mod tests {
     #[test]
     fn midi_out_cc_map_menu_saves_recalls_labels_and_persists_the_pattern_value() {
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         let first = crate::app::add_plugin_channel(&mut app.state.project, super::super::NAME);
         let second = crate::app::add_plugin_channel(&mut app.state.project, super::super::NAME);
         let saved_preferences = crate::prefs::text(PRESETS).unwrap_or_else(|| "[]".into());

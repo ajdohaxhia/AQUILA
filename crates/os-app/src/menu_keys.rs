@@ -137,7 +137,7 @@ mod tests {
     fn app(items: Vec<PItem>) -> App {
         let mut app = App::new(None);
         app.transport.shutdown();
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.z = vec![Win::Playlist];
         app.state.show_browser = false;
         app.state.startup_layout_pending = false;
@@ -262,7 +262,7 @@ mod tests {
     fn plugin_menu_letter_selection_owns_input_over_a_focused_picker_search() {
         let mut app = app(vec![]);
         app.plugins.effects.push(crate::plugin_db::fake("Gross beat", os_host::Kind::Effect));
-        app.state.plugdb.rebuild(&app.plugins);
+        app.state.plugdb.rebuild(&app.state.session.plugins);
         crate::prefs::set_text("fl_effect_groups", r#"{"Vendor / Effects":["Gross beat"]}"#);
         app.state.plugin_picker.open = true;
         crate::plugin_picker::focus_search(&mut app.state.plugin_picker).unwrap();

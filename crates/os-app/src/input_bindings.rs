@@ -2094,7 +2094,7 @@ mod tests {
     #[test]
     fn ableton_keymap_follows_context_and_preserves_custom_controls() {
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.open_settings(CONTROLS);
         edit(&mut app, Edit::Profile);
         assert!(app.state.playlist.popup.as_ref().unwrap().items.iter().any(|item|
@@ -2176,7 +2176,7 @@ mod tests {
     fn playhead_jumps_run_from_controls_without_editing_the_project() {
         use os_model::{Clip, ClipSource, TimeMarker};
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.z = vec![Win::Playlist];
         app.state.song_mode = true;
         app.state.playlist.track = 2;
@@ -2241,7 +2241,7 @@ mod tests {
     #[test]
     fn type_chords_is_bindable_from_piano_roll_controls() {
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.raise(Win::PianoRoll);
         let command = Cmd::Harmony(crate::harmony::HCmd::TypeChords);
         let item = menu_catalog(&app.state, 1, true).into_iter().find(|(_, _, cmd)| *cmd == command).unwrap();
@@ -2570,7 +2570,7 @@ mod tests {
     #[test]
     fn controls_note_edge_protects_native_resize_from_broad_drag_assignment() {
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.z = vec![Win::PianoRoll];
         app.state.piano.choose_tool(piano::Tool::Draw);
         let channel = piano::channel(&app.state).unwrap();
@@ -2597,7 +2597,7 @@ mod tests {
     #[test]
     fn controls_wait_and_repeat_resume_without_capturing_other_edits() {
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.z = vec![Win::PianoRoll];
         let ch = piano::channel(&app.state).unwrap();
         let i = piano::add_note(&mut app.state, ch, 192, 60);
@@ -2612,7 +2612,7 @@ mod tests {
         tick_sequence(&mut app, due);
         assert_eq!(piano::notes(&app.state)[i].key, before.key + 4);
         assert!(sequence_deadline(&app).is_none());
-        assert_eq!(crate::history::undo(&mut app.state), Some("Custom action sequence"));
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Custom action sequence"));
         assert_eq!(piano::notes(&app.state)[i].key, before.key + 1);
         app.key(&Key::Named(NamedKey::F4), false, false);
         let due = sequence_deadline(&app).unwrap();
@@ -2627,7 +2627,7 @@ mod tests {
     #[test]
     fn controls_pages_edit_a_saved_sequence_and_confirm_replacement() {
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         bind(1, "Key F3", &["piano.up", "wait:250", "piano.right"]);
         app.open_settings(CONTROLS);
         let mut canvas = Canvas::new(1280, 900, 1.).unwrap();
@@ -2676,7 +2676,7 @@ mod tests {
     fn controls_mixer_sequence_inserts_effect_fader_and_sidechain_with_undo_redo() {
         use crate::mixer;
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.plugins = crate::plugins::Plugins::builtins();
         if mixer::track(&app.state, 1).is_none() {
             mixer::add_track(&mut app.state, None);
@@ -2694,9 +2694,9 @@ mod tests {
         assert!(mixer::track(&app.state, 1).unwrap().send_levels.contains(&(2, 0.0)));
         assert_eq!(crate::project_plugins::slot_ports(&app.state.project, 2, 0).1, 1);
         let edited = app.state.project.mixer.clone();
-        assert_eq!(crate::history::undo(&mut app.state), Some("Custom action sequence"));
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Custom action sequence"));
         assert_eq!(app.state.project.mixer, original);
-        assert_eq!(crate::history::redo(&mut app.state), Some("Custom action sequence"));
+        assert_eq!(crate::history::redo(&mut app.state).as_deref(), Some("Custom action sequence"));
         assert_eq!(app.state.project.mixer, edited);
     }
 }

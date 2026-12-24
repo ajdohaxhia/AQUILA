@@ -609,7 +609,7 @@ mod tests {
         crate::transport::headless();
         let (_temp, path) = sample();
         let mut app = App::new(None);
-        app.state.project = crate::app::default_project();
+        *app.state.project = crate::app::default_project();
         let index = pl::add_audio_clip(&mut app.state, path.to_str().unwrap(), 1, 23).unwrap();
         let source = pl::clips(&app.state)[index].source;
         let ms_per_tick = pl::to_src(&app.state, source, 1.);
@@ -705,7 +705,7 @@ mod tests {
         crate::transport::headless();
         let (_temp, path) = sample();
         let mut app = App::new(None);
-        app.state.project = crate::app::default_project();
+        *app.state.project = crate::app::default_project();
         let a = pl::add_audio_clip(&mut app.state, path.to_str().unwrap(), 2, 24).unwrap();
         let b = pl::split_at(&mut app.state, a, 120);
         let ClipSource::Channel(channel) = pl::clips(&app.state)[a].source else {

@@ -4,7 +4,7 @@
 use os_theme::{Color, Palette, custom::Look};
 use os_ui::{Canvas, Font, Rect, kit};
 
-pub(super) fn buttons(c: &mut Canvas, t: &Palette, x0: f32, y: f32, hovered: Option<usize>) {
+pub(super) fn buttons(c: &mut Canvas, t: &Palette, x0: f32, y: f32, hovered: Option<usize>, down: Option<usize>) {
     let controls = t.appearance.custom.controls;
     if t.style.ml_clear || controls == Look::Clear {
         for (i, icon) in [
@@ -96,7 +96,7 @@ pub(super) fn buttons(c: &mut Canvas, t: &Palette, x0: f32, y: f32, hovered: Opt
             crate::icons::draw(c, icon, b.inset(3.), ink);
         }
     } else {
-        kit::window_buttons(c, t, x0, y, hovered);
+        kit::window_buttons(c, t, x0, y, hovered, down);
     }
 }
 
@@ -242,7 +242,7 @@ pub(crate) fn preview(c: &mut Canvas, t: &Palette, section: &str, row: Rect) {
         let font = title(t, kit::title_font(t, Font::new(17)));
         let y = strip.cy() - c.line_height(font) / 2.;
         c.text_clip(font, strip.x + 7., y, strip.w - 80., t.text, "ML Studio");
-        buttons(c, t, strip.right() - 63., strip.y, None);
+        buttons(c, t, strip.right() - 63., strip.y, None, None);
         for (i, name) in ["Playlist", "Piano Roll", "Mixer"].into_iter().enumerate() {
             let b = Rect::new(r.x + 12. + i as f32 * 105., r.y + 34., 99., 25.);
             let state = kit::State::NORMAL.with_on(i == 0);

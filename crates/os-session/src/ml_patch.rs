@@ -206,7 +206,7 @@ impl Default for Document {
 }
 impl Document {
     /// Lay out signal stages left to right with parallel branches in one column.
-    pub(super) fn arrange(&mut self) -> (f32, f32) {
+    pub fn arrange(&mut self) -> (f32, f32) {
         use std::collections::BTreeMap;
         let mut depth = BTreeMap::from([(0, 0usize)]);
         let mut columns: BTreeMap<usize, Vec<u32>> = BTreeMap::new();

@@ -1236,7 +1236,7 @@ mod tests {
     #[test]
     fn ml_smooth_toolbar_toggles_independent_editors_with_the_mixer_attached() {
         let mut a = app();
-        a.state.project = crate::app::test_project();
+        *a.state.project = crate::app::test_project();
         a.state.project.info.title = Some("After Hours".into());
         a.state.startup_layout_pending = false;
         a.state.show_browser = false;
@@ -1257,7 +1257,7 @@ mod tests {
             strip.color = Some(color);
             strip.slots_enabled = true;
             strip.slot_on[0] = true;
-            strip.slots[0] = Some(os_model::SlotPlugin { midi: Default::default(), name: "Channel EQ".into(), state: vec![] });
+            strip.slots[0] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: "Channel EQ".into(), state: vec![] });
             let mut pattern =
                 os_model::Pattern { number, name: Some(name.into()), color: Some(color), ..Default::default() };
             for beat in 0..16 {
@@ -2367,7 +2367,7 @@ mod tests {
         assert_eq!(a.state.project, recorded);
         assert_below(&a.state);
         let file = os_flp::project::create(&recorded).unwrap();
-        a.state.project = os_flp::project::load(&file).unwrap();
+        *a.state.project = os_flp::project::load(&file).unwrap();
         clear(&a.state);
         assert_below(&a.state);
     }

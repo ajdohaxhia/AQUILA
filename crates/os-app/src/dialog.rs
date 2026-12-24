@@ -833,7 +833,7 @@ impl App {
                 }
             }
             DHit::Arranger(crate::arranger::Hit::VolumeKnob) => {
-                if let Body::Arranger(f)=&m.body { self.drag=Some(Drag::ArrangerVolume{y,start:f.player_volume(&self.state.project),changed:false}); }
+                if let Body::Arranger(f)=&m.body { self.drag=Some(Drag::ArrangerVolume{y,start:f.player_volume(&self.state.session.project),changed:false}); }
             }
             DHit::Arranger(crate::arranger::Hit::Menu(Some(crate::arranger::Picker::Mixer))) => {
                 self.drag=Some(Drag::ArrangerRoute{origin:(x,y)});
@@ -982,7 +982,8 @@ impl App {
             DHit::SigValue(den) => self.sig_list(den),
             DHit::Accept if matches!(&m.body, Body::MixerInsert(form) if form.count().is_some()) =>
                 self.answer(Reply::Button(Answer::Ok)),
-            DHit::Accept if matches!(&m.body, Body::TimeSig(f) if f.numerator().is_some() | Body::Markers(_)) => self.answer(Reply::Button(Answer::Ok)),
+            DHit::Accept if matches!(&m.body, Body::TimeSig(f) if f.numerator().is_some()) || matches!(&m.body, Body::Markers(_)) =>
+                self.answer(Reply::Button(Answer::Ok)),
             // Prepare for performance mode's Marker settings (spec: ui/performance-mode.md §1).
             DHit::MarkerValue(spacing) => self.marker_list(spacing),
             // Rename project, Save as and New project: a part that closes the form answers it.
@@ -1299,7 +1300,13 @@ impl App {
                 }
             }
             // Esc closes an open value list first, then the dialog (as its ×); Enter presses Accept, its only button.
-            Body::TimeSig(f) | Body::Markers(_) => {
+            Body::Markers(_) => match key {
+                Key::Named(NamedKey::Escape) if self.state.playlist.popup.is_some() => self.state.playlist.popup = None,
+                Key::Named(NamedKey::Escape) => self.answer(Reply::Button(Answer::Cancel)),
+                Key::Named(NamedKey::Enter) if self.state.playlist.popup.is_none() => self.answer(Reply::Button(Answer::Ok)),
+                _ => {}
+            },
+            Body::TimeSig(f) => {
                 let list = self.state.playlist.popup.is_some();
                 match key {
                     Key::Named(NamedKey::Escape) if list => self.state.playlist.popup = None,

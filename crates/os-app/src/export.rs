@@ -364,7 +364,7 @@ pub struct Job {
     pub stems: Vec<String>,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PrimaryTrack {
     pub index: usize,
     pub trim_before: u64,
@@ -597,7 +597,7 @@ fn write_tracks(job: &Job, rate: u32, mut tracks: Vec<Vec<f32>>, song: u64) -> R
         };
         for f in o.ticked() {
             let path = job.folder.join(format!("{stem}.{}", EXTENSIONS[f]));
-            encode(o, f, &path, &audio, out_rate, &Meta::default(), None)?;
+            encode(job, f, &path, &audio, out_rate, &Meta::default(), None)?;
             written.push(path);
         }
     }

@@ -791,7 +791,7 @@ mod tests {
         let mut app = App::new(None);
         app.plugins.available = vec![entry];
         app.plugins.effects.clear();
-        app.state.plugdb.rebuild(&app.plugins);
+        app.state.plugdb.rebuild(&app.state.session.plugins);
         let uid = app.state.plugdb.lists.gens[0].uid.clone();
         let saved = crate::plugin_artwork::custom_path(&uid).unwrap();
         assert!(!saved.exists(), "Use a fresh profile");
@@ -825,7 +825,7 @@ mod tests {
 
         let mut app = App::new(None);
         app.plugins = crate::plugins::Plugins::builtins();
-        app.state.plugdb.rebuild(&app.plugins);
+        app.state.plugdb.rebuild(&app.state.session.plugins);
         crate::plugin_picker::open(&mut app, crate::plugin_menu::Target::All);
         let mut canvas = os_ui::Canvas::new(800, 600, 1.).unwrap();
         let previous = std::mem::replace(&mut job().lock().unwrap().progress,

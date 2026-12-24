@@ -638,7 +638,7 @@ mod tests {
     #[test]
     fn sends_chart_to_editable_notes_in_the_selected_range() {
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.selected_channel = 0;
         let chart = vec![
             Chord { tick: 96, symbol: "C/E".into() },

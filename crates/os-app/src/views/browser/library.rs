@@ -1399,7 +1399,7 @@ mod tests {
         let mut app = App::new(None);
         app.state.browser_w = 505.;
         app.plugins = crate::plugins::Plugins::builtins();
-        app.state.plugdb.rebuild(&app.plugins);
+        app.state.plugdb.rebuild(&app.state.session.plugins);
         let mut c = Canvas::new(1360, 850, 1.).unwrap();
         app.paint(&mut c, None);
         assert!(

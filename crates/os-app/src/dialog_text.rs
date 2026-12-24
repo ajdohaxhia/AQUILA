@@ -108,6 +108,12 @@ pub struct Field {
     scroll: std::cell::Cell<f32>,
 }
 
+impl AsRef<str> for Field {
+    fn as_ref(&self) -> &str {
+        &self.text
+    }
+}
+
 impl Field {
     pub fn selected(text: &str) -> Self {
         let mut field = Self::from(text);

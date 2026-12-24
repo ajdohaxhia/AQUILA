@@ -212,7 +212,7 @@ fn mixer_frame(
 }
 
 fn monitor_interval(window: &Window) -> Duration {
-    crate::frame_interval(window.current_monitor().and_then(|m| m.refresh_rate_millihertz()))
+    crate::shell::frame_interval(window.current_monitor().and_then(|m| m.refresh_rate_millihertz()))
 }
 
 fn copy_damage(canvas: &Canvas, buf: &mut [u32], rects: &[os_ui::Rect]) -> Vec<softbuffer::Rect> {
@@ -232,7 +232,7 @@ impl Pane {
     fn deadline(&self, animating: bool) -> Instant {
         if self.kind == Win::Guide { return self.painted + Duration::from_millis(250); }
         if !animating && self.motion.is_none() { return self.painted + Duration::from_millis(100); }
-        (self.frame_start + crate::paced(self.frame_interval, animating)).max(self.painted + crate::IDLE)
+        (self.frame_start + crate::shell::paced(self.frame_interval, animating)).max(self.painted + crate::shell::IDLE)
     }
 
     fn hold_knob(&mut self) {
@@ -769,7 +769,7 @@ impl Windows {
             }
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
                 app.shift = pane.mods.shift_key();
-                let key = crate::normalize_shortcut_key(app, event.logical_key, event.physical_key, pane.mods);
+                let key = crate::shell::normalize_shortcut_key(app, event.logical_key, event.physical_key, pane.mods);
                 help::guide_key(app, &key, crate::ctrl(pane.mods), pane.mods.alt_key(), true, height);
             }
             WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => {
@@ -870,7 +870,7 @@ fn needs_layout(event:&WindowEvent,drag:bool)->bool {
         crate::transport::headless();
         let mut app = App::new(None);
         app.state.startup_layout_pending = false;
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.project.mixer = (0..127).map(os_model::MixerTrack::new).collect();
         app.state.z = vec![Win::Mixer];
         app.state.vintage_2005 = false;

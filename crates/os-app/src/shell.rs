@@ -121,12 +121,12 @@ impl FrameLog {
 
 /// Longest frame interval: frames asked for by ticks and mouse input (a drag moves the mouse hundreds of times a second)
 /// come at least about 60 times a second, and at the monitor's rate on a faster one (`frame_interval`).
-const FRAME: Duration = Duration::from_millis(16);
+pub(crate) const FRAME: Duration = Duration::from_millis(16);
 
 /// Shortest time from one frame's start to the next on a monitor refreshing at `mhz` millihertz: a little under one
 /// refresh, as the timer wakes a little late. A window dragged at 60 frames a second trails the cursor on a faster
 /// screen (the cursor moves at the screen's rate), and paints during a drag are short (about a millisecond).
-fn frame_interval(mhz: Option<u32>) -> Duration {
+pub(crate) fn frame_interval(mhz: Option<u32>) -> Duration {
     match mhz.filter(|&m| m > 0) {
         Some(m) => Duration::from_secs_f64(960.0 / f64::from(m)).clamp(IDLE, FRAME),
         None => FRAME,
@@ -136,7 +136,7 @@ fn frame_interval(mhz: Option<u32>) -> Duration {
 /// The time from one frame's start to the next: `frame` (a little under the display's refresh), and while something
 /// animates no less than General ▸ Display ▸ Animation refresh rate allows (`smooth::frame_cap`; spec:
 /// ui/settings-choices.md "Display: Smoothing, Animation refresh rate, Transparent menus and windows (2026-10-16)").
-fn paced(frame: Duration, animating: bool) -> Duration {
+pub(crate) fn paced(frame: Duration, animating: bool) -> Duration {
     if animating { frame.max(smooth::frame_cap()) } else { frame }
 }
 
@@ -144,7 +144,7 @@ fn paced(frame: Duration, animating: bool) -> Duration {
 /// every WM_TIMER, so a main window that always has a frame pending starves the plugin windows (docked children and
 /// detached ones alike) and the timers their editors animate with. The gap lets the loop go idle and serve them.
 /// (Counting `FRAME` from the end of a frame instead held everything to 16 ms plus the paint: 30-45 fps.)
-const IDLE: Duration = Duration::from_millis(4);
+pub(crate) const IDLE: Duration = Duration::from_millis(4);
 
 #[cfg(any(windows, test))]
 fn live_frame_work(active: bool, since_tick: Duration, since_paint: Duration, max_gap: Duration) -> (bool, bool) {
@@ -168,7 +168,7 @@ pub(crate) fn ctrl(m: ModifiersState) -> bool {
 }
 
 /// Keep supported letter shortcuts available when the current layout produces another alphabet.
-fn shortcut_letter(key: &winit::keyboard::Key, physical: winit::keyboard::PhysicalKey, command: bool, alt: bool) -> Option<winit::keyboard::Key> {
+pub(crate) fn shortcut_letter(key: &winit::keyboard::Key, physical: winit::keyboard::PhysicalKey, command: bool, alt: bool) -> Option<winit::keyboard::Key> {
     use winit::keyboard::{Key, KeyCode::*, PhysicalKey};
     if !command || alt {
         return None;
@@ -211,7 +211,7 @@ fn shortcut_letter(key: &winit::keyboard::Key, physical: winit::keyboard::Physic
     Some(Key::Character(letter.into()))
 }
 
-fn normalize_shortcut_key(app: &app::App, key: winit::keyboard::Key, physical: winit::keyboard::PhysicalKey, mods: ModifiersState) -> winit::keyboard::Key {
+pub(crate) fn normalize_shortcut_key(app: &app::App, key: winit::keyboard::Key, physical: winit::keyboard::PhysicalKey, mods: ModifiersState) -> winit::keyboard::Key {
     let (command, alt) = (ctrl(mods), mods.alt_key());
     match shortcut_letter(&key, physical, command, alt) {
         Some(letter) if !crate::input_bindings::has_keyboard_binding(app, &key, command, alt, mods.shift_key()) => letter,
@@ -318,7 +318,7 @@ fn returning_focus_with_space_held_does_not_restart_the_transport() {
     use winit::keyboard::{Key, KeyCode, NamedKey};
     let mut app = app::App::new(None);
     app.transport.shutdown();
-    app.state.project = app::test_project();
+    *app.state.project = app::test_project();
     let space = Key::Named(NamedKey::Space);
     let mods = ModifiersState::empty();
     native_key_press(&mut app, &space, Some(KeyCode::Space), mods, false, false);

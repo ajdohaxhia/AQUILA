@@ -2,12 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Where the sounds that are not part of the song (the browser's previews, the metronome) enter the mixer: the menus
-//! that choose their track. Which track a number means is `os_session::preview_track`'s side.
+//! Resolve the Browser preview input to the selected insert, with Master as the default.
 // spec: ui/settings-choices.md "Mixer: Browser preview track"
 
-pub use os_session::preview_track::*;
+pub use os_session::preview_track::destination;
 
+/// A preview whose mixer track is chosen in a menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source { Browser, Metronome }
 
@@ -19,7 +19,6 @@ impl Source {
         }
     }
 
-    /// The menu of the master and the open project's inserts, the chosen one marked.
     pub fn choices(self, s: &crate::app::State) -> Vec<crate::playlist::PItem> {
         use crate::playlist::{Cmd, Mark, PItem};
         let current = destination(&s.project, crate::prefs::number(self.preference()));

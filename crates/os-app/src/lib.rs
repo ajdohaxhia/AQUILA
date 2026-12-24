@@ -275,7 +275,7 @@ mod synthwave;
 mod plugins;
 mod ppi;
 mod prefs;
-pub use os_session::preview_track;
+mod preview_track;
 mod project_files;
 mod project_forms;
 mod project_info;
@@ -314,7 +314,11 @@ mod smooth;
 mod elastic_scroll;
 mod snap;
 mod detailed_grid;
-pub use os_session::song_pos;
+/// The song position: the session's side and the interface's (`song_pos_ui`).
+pub mod song_pos {
+    pub use os_session::song_pos::*;
+    pub(crate) use crate::song_pos_ui::{JUMP_VISIBILITY, JUMPS, jump_action};
+}
 mod toolbar;
 mod splash;
 mod startup_sound;

@@ -658,7 +658,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         use crate::dialog::text;
         let font = Font::new(15);
         let inner = Rect::new(name.x + 10.0, name.y, (name.w - 20.0).max(1.0), name.h);
-        let origin = text::paint(ui, inner, &c.draft_name, c.focused, font, ui.t.text, ACCENT.with_alpha(90), "Chain name");
+        let origin = text::paint(ui, inner, &c.draft_name, c.focused, font, ui.t.text, ui.t.main().with_alpha(90), "Chain name");
         text::carets(ui, name, &c.draft_name, font, origin, |i| Action::TextCaret(text::Target::PickerName, i), "Chain name");
         button(ui, Rect::new(x + w - 119., y + 23., 119., 32.), GROUPS[draft.group], Hit::ChainCategory, false);
         for (i, stage) in draft.stages.iter().enumerate().skip(c.first) {
