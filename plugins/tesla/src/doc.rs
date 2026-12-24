@@ -157,9 +157,16 @@ impl Doc {
         self.redo.clear();
     }
 
-    pub fn apply_cleanup(&mut self,sample:Sample) {
-        let old=self.view.undo_large;self.view.undo_large=true;
-        *self.edit("Clean up audio")=sample;self.view.undo_large=old;
+    /// What Repair made takes the sample's place, turned down to `gain`; however large, it can be undone.
+    pub fn apply_repair(&mut self, made: &Arc<Sample>, gain: f32) {
+        let large = std::mem::replace(&mut self.view.undo_large, true);
+        self.push_step("Repair");
+        self.view.undo_large = large;
+        self.version += 1;
+        self.sample = made.clone();
+        if gain != 1.0 {
+            Arc::make_mut(&mut self.sample).ch.iter_mut().flatten().for_each(|v| *v *= gain);
+        }
     }
     pub fn apply_stretch(&mut self, sample:Sample, selection:(usize,usize)) {
         // Explicit rendering remains undoable even for samples beyond the ordinary tool threshold.

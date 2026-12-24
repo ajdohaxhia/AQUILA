@@ -406,7 +406,6 @@ pub enum Cmd {
     CollapseAll(bool),
     ClipUnique(usize),
     CleanupAudio(usize),
-    DeverbAudio(usize),
     ClipSession(usize),
     /// An audio clip as heard (trims, fades, gain, the channel's settings) rendered to a new sample, which it then plays.
     ClipUniqueSample(usize),
@@ -4076,12 +4075,15 @@ pub(crate) fn clip_menu_items(
         if crate::workspace_visibility::shown(crate::scoring::CHORDS) {
             items.insert(2, PItem::new("Extract Chords", Cmd::Scoring(crate::scoring::Command::Extract(i))));
         }
+        if crate::workspace_visibility::shown(tesla::repair::VISIBILITY) {
+            items.push(PItem::new("Repair...", Cmd::CleanupAudio(i)));
+        }
         if align {
             items.push(PItem::new("Vocal Align to this clip…", Cmd::VocalAlign(i)));
         }
         items.extend([
             PItem::sub("Time / stretching", time),
-            PItem::sub("Audio processing", {let mut items=vec![
+            PItem::sub("Audio processing", vec![
                 PItem::new("Strip silence...", Cmd::StripSilence(i)),
                 PItem::sub("Normalize audio clips", crate::clip_normalize::Mode::ALL.into_iter()
                     .map(|mode| PItem::new(mode.label(), Cmd::Normalize(i, mode))).collect()),
@@ -4090,8 +4092,7 @@ pub(crate) fn clip_menu_items(
                 PItem::sep(),
                 PItem::new("Pitch one semitone down", Cmd::ClipPitch(i, -1)),
                 PItem::new("Pitch one semitone up", Cmd::ClipPitch(i, 1)),
-            ];if crate::workspace_visibility::shown(tesla::cleanup::VISIBILITY){items.insert(0,PItem::new("Clean up audio in Tesla...",Cmd::CleanupAudio(i)));}
-            if crate::workspace_visibility::shown(tesla::cleanup::DEVERB_VISIBILITY){items.insert(0,PItem::new("Deverb in Tesla...",Cmd::DeverbAudio(i)));}items}),
+            ]),
             PItem::sub("Select & organize", {
                 let mut organize = vec![PItem::new("Select all similar clips", Cmd::ClipSelectSimilar(i))];
                 organize.push(PItem::new("Random color", Cmd::ClipRandomColor(i)));
@@ -6730,7 +6731,6 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         }
         Cmd::ClipUnique(_) => {if let Err(e)=crate::ara::store(app){return Some(e);}},
         Cmd::CleanupAudio(i)=>{crate::clip_cleanup::request(app,i);return None;},
-        Cmd::DeverbAudio(i)=>{crate::clip_cleanup::request_mode(app,i,true);return None;},
         Cmd::AraMenu(i) => return crate::ara::menu(app,i),
         Cmd::AraChoose(i,k) => return crate::ara::choose(app,i,k),
         Cmd::AraRemove(i) => return crate::ara::remove(app,i),
@@ -7580,7 +7580,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::Quant(_) => None,
         Cmd::ChopPattern(_) => None,
         Cmd::Messages(_) => None,
-        Cmd::DataFolder(_) | Cmd::CleanupAudio(_) | Cmd::DeverbAudio(_) => None,
+        Cmd::DataFolder(_) | Cmd::CleanupAudio(_) => None,
         // Handled above (they return before this match).
         _ => None,
     };

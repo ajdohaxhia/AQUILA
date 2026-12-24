@@ -1315,3 +1315,80 @@ Dopo §27 sono arrivati 4 commit su `upstream/main`, fino a `6fae274b` (merge PR
 ### Commit
 
 Merge su `michael-lane` con i genitori `9bff40c8` (AQUILA) e `6fae274b` (upstream/main), messaggio "Merge Lemon Studio main into AQUILA".
+
+## 33. Repair: declipper vero, aperto dalla clip — 2026-12-24, branch `claude/angry-lumiere-c18909`, commit locale, non pubblicato
+
+Le sezioni 29–32 stanno negli altri rami: §29 e §30 nel checkout principale (`ui/apple-style`), §31 in `claude/stem-onnx`, §32 in `claude/command-search`.
+
+Richiesta dell'owner (§30): un declipper che ripristini davvero l'audio clippato, raggiungibile dalla clip. L'app non scarica nulla e non ha librerie nuove: `realfft` era già in `Cargo.lock`.
+
+### Cosa c'è ora
+
+- **Una finestra sola, "Repair"**: una striscia sotto la forma d'onda di Tesla con Declip, Declick, Denoise e Deverb, da usare insieme o da soli. Si apre dal menu della clip, cioè dall'icona nel suo titolo ▸ **Repair...** (primo livello), con il pennello di Tesla, con Tools ▸ Repair... o Ctrl+U.
+- **Tolte**: "Clean up audio in Tesla..." e "Deverb in Tesla..." dal menu della clip; "Clean up (denoise)..." e i due "Deverb..." da Tesla; `cleanup.rs` e `cleanup_editor.rs`.
+- **Livello di clipping**: si trova da solo, lato per lato e canale per canale, ed è una linea sulla forma d'onda. La manopola lo cambia, Auto lo ritrova, un trattino vuol dire che non c'è clipping.
+- **Ascolto**: Original, Repaired, Difference, tutti allo stesso volume. Cancel ferma il lavoro; niente cambia prima di Apply (un passo di undo) o di Apply to track.
+- **Le punte ricostruite superano il vecchio tetto.** Restano intere in float a 32 bit e si abbassa il volume: dentro Tesla quello del campione, nel Playlist il gain della clip, nello stesso passo di undo. Il messaggio dice di quanti dB.
+- **Denoise e Deverb** sono quelli di `spectral.rs` e `restore.rs`: misurati contro quelli della vecchia finestra della clip, vincono in tutti i 12 casi. Il rumore si stima da solo dai momenti più quieti, oppure si impara da una selezione (Learn, Alt+U).
+
+### Metodo (`plugins/tesla/src/declip.rs`)
+
+- Social sparsity (Siedenburg, Kowalski, Dörfler, ICASSP 2014). Il porting è stato confrontato con il prototipo Python: stesso risultato al millesimo di dB.
+- **Due stime per ogni punta**, con finestre di 1024 e 4096 campioni (a 44,1 e 48 kHz): la corta per gli attacchi, la lunga per le note tenute. Si prende la media, spostata verso la vecchia cubica quando le due non concordano, al massimo per metà.
+- **Si lavora solo dove serve**: tratti con campioni clippati, più 4096 campioni di contesto per lato, divisi su tutti i core meno uno. Si scrivono solo i campioni clippati; gli altri restano identici bit per bit.
+- **Ricerca del livello** (`find`): cerca i tratti piatti dove il segnale stava ancora salendo. Regge dither, ricampionamento, AAC e MP3.
+
+### Misure
+
+Rapporto segnale/errore in dB, più alto è meglio: vecchia cubica (con il livello migliore per lei) → metodo nuovo (livello trovato da solo). Segnali di 4 s mono; le voci del Mac e le suonerie di macOS sono servite solo in locale e non stanno nel repo.
+
+| Segnale | Taglio a -3 dB | a -6 dB | a -10 dB |
+| --- | --- | --- | --- |
+| Voce generata | 30,4 → **38,1** | 22,1 → **32,4** | 19,3 → **24,6** |
+| Musica generata | 30,0 → **37,1** | 18,6 → **27,9** | 8,1 → **19,7** |
+| Voce del Mac, italiana (Alice) | 40,8 → **53,6** | 29,5 → **41,2** | 15,1 → **25,8** |
+| Voce del Mac, inglese (Samantha) | 40,8 → **48,3** | 24,1 → **32,1** | 14,4 → **20,4** |
+| Suoneria Blues | 46,4 → **65,1** | 34,1 → **44,9** | 24,7 → **32,2** |
+| Suoneria Strum | 33,8 → **38,1** | 19,8 → **27,9** | 12,3 → **20,8** |
+| Suoneria Timba | 32,8 → **34,2** | 22,7 → **24,3** | 16,5 → **18,6** |
+| Suoneria Piano Riff | 28,5 → **39,0** | 17,2 → **25,5** | 9,6 → **18,1** |
+| Suoneria Milky Way | 46,6 → **63,8** | 38,3 → **42,9** | 27,3 → **28,4** |
+| Suoneria Circuit | 42,2 → **46,3** | 27,7 → **35,9** | 16,5 → **26,9** |
+
+- Il nuovo vince in **30 casi su 30**; il guadagno minimo è 1,15 dB (Milky Way a -10 dB).
+- **File clippati e poi convertiti** (-4 e -8 dB, 4 segnali): a 16 bit, con e senza dither, +8…+17 dB su prima; AAC e ricampionati +7…+19 dB; MP3 a 128 kbit/s +5…+18 dB, ma in un segnale su quattro il livello non si trova. Con un filtro passa-alto dopo il taglio il livello si trova in 5 casi su 8. Dove non si trova, l'audio resta com'è e si può mettere il livello a mano.
+- **Falsi allarmi**: 0 su 91 segnali non clippati (seni, onde quadre, rumore, voci, musica, saturazione morbida).
+- **Master schiacciati da un limiter: non recuperano nulla.** Otto segnali spinti di 12 dB in un limiter (`alimiter` di ffmpeg): in sette il livello non si trova; forzandolo al 95% del picco il risultato non cambia di un decimo di dB. Non ci sono punte tagliate da ricostruire, il limiter ha abbassato tutto il segnale. Serve il mix di prima del limiter. Lo dice anche la guida.
+
+### Tempi
+
+Canzone generata di **3 minuti stereo** a 44,1 kHz, clippata a -6 dB, su questo Mac (M4, 10 core, 16 GB, 9 thread). Tre misure senza compilatori in corso:
+
+| Declip | Declick | Denoise | Deverb |
+| --- | --- | --- | --- |
+| **7–8 s** | meno di 0,1 s | 0,5–0,6 s | 0,4 s |
+
+Con il Mac occupato dalle compilazioni il declip è arrivato a 26 s. Il lavoro cresce con quanto audio è clippato, non con la durata del file. Per rifare la misura: `cargo test -p tesla --lib three_minutes -- --ignored --nocapture`.
+
+### File
+
+- **Nuovi in `plugins/tesla/src`**: `declip.rs` (metodo e ricerca del livello), `repair.rs` (motore e stato della striscia), `repair_editor.rs` (clic, ascolto, Apply), `signals.rs` (segnali di prova).
+- **`os-app`**: `clip_cleanup.rs` (gain della clip, nomi, cartella `Rendered/Repaired`), `playlist.rs` (una voce al posto di due), `workspace_visibility.rs` (una riga al posto di due, stessa chiave `visible_tesla-cleanup`), `rack.rs` (il menu della clip può avere 21 voci).
+- **`views/playlist.rs`**: la forma d'onda tagliava a 0 dB **prima** di applicare il gain, quindi una clip riparata sarebbe sembrata ancora clippata. Ora il gain viene prima.
+- **Documenti**: `docs/user-guide.md` (un articolo al posto di due), `docs/status.md`, `docs/alpha-checklist.md`, `README.md`, `tools/ml-studio-helper/test_guide.py` (tre domande nuove).
+
+### Verifiche
+
+- **Tesla, `cargo test -p tesla --lib`**: 116 passati, 0 falliti, 2 ignorati (uno è la misura dei tempi).
+- **`os-app`, `cargo test -p os-app --lib`**: 1836 passati, 0 falliti, 114 ignorati.
+- **I test nuovi coprono**: il metodo nuovo contro la vecchia cubica a -3, -6 e -10 dB; i campioni non clippati identici bit per bit; l'audio pulito che torna uguale; Cancel a metà lavoro; il giro completo clip → Tesla → Apply → undo, con il file a 32 bit identico; la clip abbassata disegnata intera nel Playlist.
+- **Guida**: `tools/ml-studio-helper/test_guide.py`, 11 su 11.
+- **App vera, senza finestra e su un profilo di prova** (`--serve`, `--render`, `--screenshot`): "Repair..." compare al primo livello del menu della clip; un file con punte a +5,1 dB, abbassato di volume, si esporta intero (errore 149 dB sotto il segnale, anche sui 2862 campioni oltre 0 dB).
+- **Non provato**: la finestra vera di Tesla aperta dalla clip con il mouse. Il giro completo è coperto dai test, l'aspetto della striscia da immagini disegnate senza finestra.
+
+### Da sapere
+
+- **Unione con gli altri rami:** i punti che si toccano sono in `declipper.md`, nella cartella di note del gruppo. Il limite del menu della clip va a 22 quando c'è anche `claude/stem-onnx`. `claude/command-search` modifica `cleanup_editor.rs`, che qui non c'è più.
+- **ML Studio 1.2:** unione provata in una copia. La 1.2 cambia in Tesla solo `editor.rs` e `view.rs`; Repair aggiunge un conflitto, su una riga della griglia degli strumenti di `view.rs` (come risolverlo è in `declipper.md`). La striscia usa i colori `plug::` e non conosce il tema `aero` della 1.2.
+- **Cache di cargo:** il 24/12 `~/.cargo/git` e gli archivi di `~/.cargo/registry/cache` erano vuoti. Con l'OK dell'owner, `cargo fetch --locked --target aarch64-apple-darwin` li ha ripresi (34 MB, solo Mac).
+- **Parte generata della guida:** era già rimasta indietro a `68afacf5` (951 righe). Qui sono cambiate solo le voci di Repair; una passata di `packaging/expand-guide-reference.py` dopo le unioni la rimette in pari.

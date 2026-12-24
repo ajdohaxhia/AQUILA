@@ -79,8 +79,7 @@ pub(crate) const GROUPS: &[(&str, &[(&str, &str)])] = &[
         ("Lemon Hall in plugin menus", "visible_plugin-hall"),
         ("ML Plasma in plugin menus", ml_plasma::VISIBILITY),
         ("Tesla time stretch and pitch shift", "visible_tesla-stretch"),
-        ("Tesla audio cleanup / Playlist cleanup action", "visible_tesla-cleanup"),
-        ("Tesla Deverb / Playlist Deverb action", tesla::cleanup::DEVERB_VISIBILITY),
+        ("Tesla Repair / Playlist Repair action", tesla::repair::VISIBILITY),
         ("Create ARA shortcuts in Mixer", crate::ara::MIXER_LINK_VISIBILITY),
         #[cfg(all(windows, target_arch = "x86_64"))]
         ("32-bit VST2 bridge setup", crate::legacy_vst::VISIBILITY),

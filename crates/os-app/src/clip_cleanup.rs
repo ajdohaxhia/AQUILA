@@ -42,6 +42,8 @@ pub struct Session {
     loading: Option<mpsc::Receiver<Result<tesla::sample::Sample, String>>>,
     writing: Option<mpsc::Receiver<Result<PathBuf, String>>>,
     shape: Option<(u32, usize)>,
+    /// The loaded audio's peak, and that of what came back.
+    peaks: (f32, f32),
 }
 impl Drop for Session {
     fn drop(&mut self) {
@@ -53,14 +55,9 @@ impl Drop for Session {
     }
 }
 pub fn request(app: &mut App, index: usize) {
-    request_mode(app, index, false);
-}
-
-pub fn request_mode(app: &mut App, index: usize, deverb: bool) {
     let result = (|| -> Result<Session, String> {
-        let visibility = if deverb { tesla::cleanup::DEVERB_VISIBILITY } else { tesla::cleanup::VISIBILITY };
-        if !crate::workspace_visibility::shown(visibility) {
-            return Err("Enable Tesla audio cleanup in Workspace Visibility.".into());
+        if !crate::workspace_visibility::shown(tesla::repair::VISIBILITY) {
+            return Err("Turn on Repair in Settings > Visibility.".into());
         }
         let clip = pl::clips(&app.state)
             .get(index)
@@ -77,14 +74,14 @@ pub fn request_mode(app: &mut App, index: usize, deverb: bool) {
             .ok_or("Choose an audio clip first")?
             .clone();
         if crate::ara::is(&channel) {
-            return Err("Render the ARA edits to an audio clip before opening Cleanup.".into());
+            return Err("Render the ARA edits to an audio clip before repairing it.".into());
         }
         if crate::mixer::locked(&app.state, channel.mixer_track) {
-            return Err("Unlock this clip's Mixer channel before cleaning it.".into());
+            return Err("Unlock this clip's Mixer channel before repairing it.".into());
         }
         if app.clip_cleanups.len() >= 8 {
             return Err(
-                "Apply a cleanup or remove an unused Tesla instance before opening another.".into(),
+                "Apply a repair or remove an unused Tesla instance before opening another.".into(),
             );
         }
         let path = crate::plugins::resolve_sample(
@@ -95,7 +92,7 @@ pub fn request_mode(app: &mut App, index: usize, deverb: bool) {
         );
         let metadata = std::fs::metadata(&path).map_err(|e| e.to_string())?;
         if metadata.len() > 1_000_000_000 {
-            return Err("This audio file is too large for Cleanup.".into());
+            return Err("This audio file is too large to repair.".into());
         }
         let target = Target {
             index,
@@ -106,11 +103,10 @@ pub fn request_mode(app: &mut App, index: usize, deverb: bool) {
             stamp: (metadata.len(), metadata.modified().ok()),
         };
         let (id, link) = tesla::cleanup_link::create();
-        link.deverb.store(deverb, Ordering::Release);
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
             let result = std::panic::catch_unwind(|| tesla::editor::load_file(&path))
-                .unwrap_or_else(|_| Err("Could not load audio for Cleanup.".into()));
+                .unwrap_or_else(|_| Err("Could not load this clip's audio.".into()));
             let _ = tx.send(result);
         });
         Ok(Session {
@@ -120,21 +116,23 @@ pub fn request_mode(app: &mut App, index: usize, deverb: bool) {
             loading: Some(rx),
             writing: None,
             shape: None,
+            peaks: (0.0, 0.0),
         })
     })();
     match result {
         Ok(session) => {
             app.clip_cleanups.push(session);
-            app.state.message = Some(if deverb { "Opening clip in Tesla Deverb…" } else { "Opening clip in Tesla Cleanup…" }.into());
+            app.state.message = Some("Opening the clip in Tesla…".into());
         }
         Err(e) => app.state.message = Some(e),
     }
     app.invalidate();
 }
-fn apply(s: &mut State, target: &Target, path: &std::path::Path) -> Result<(), String> {
+/// Has the clip play the file `path`, and tells what it was turned down by. `peaks`: its audio's before, and the file's.
+fn apply(s: &mut State, target: &Target, path: &std::path::Path, peaks: (f32, f32)) -> Result<f32, String> {
     if !target.current(s) {
         return Err(
-            "The Playlist or source changed. Reopen Cleanup from the clip; nothing was replaced."
+            "The Playlist or source changed. Open Repair from the clip again; nothing was replaced."
                 .into(),
         );
     }
@@ -152,23 +150,26 @@ fn apply(s: &mut State, target: &Target, path: &std::path::Path) -> Result<(), S
         .ok_or("No channel IDs available")?;
     let row = s.project.channels.len();
     let before = crate::history::Snap::Tail(Box::new(crate::history::Tail::now(s, row)));
-    pl::snapshot_with(s, "Clean up audio clip", before);
+    pl::snapshot_with(s, "Repair audio clip", before);
     let mut channel = target.channel.clone();
     channel.index = id;
     channel.sample_path = Some(path.to_string_lossy().into_owned());
-    channel.name = Some(format!(
-        "{} (cleaned)",
-        channel.name.as_deref().unwrap_or("Audio")
-    ));
+    let name = channel.name.as_deref().unwrap_or("Audio");
+    channel.name = Some(format!("{} (repaired)", name.trim_end_matches(" (repaired)")));
     // Only the selected occurrence changes. Same frame count/rate preserves every trim, fade and stretch setting.
     // Current source may already contain rendered tuning/warp: retain that sound, without reattaching stale editors.
     s.project.channels.push(channel);
-    pl::arr_mut(s).clips[target.index].source = ClipSource::Channel(id);
+    let clip = &mut pl::arr_mut(s).clips[target.index];
+    clip.source = ClipSource::Channel(id);
+    // Restored tops pass the ceiling they were cut at: the clip is turned down for them instead of cutting them again.
+    let gain = clip.gain();
+    let turned = tesla::repair::gain(peaks.0 * gain, peaks.1 * gain);
+    clip.set_gain(gain * turned);
     s.selected_channel = row;
     s.playlist.sel = vec![target.index];
     s.piano.dirty = true;
     crate::rack::autosize(s);
-    Ok(())
+    Ok(turned)
 }
 pub fn tick(app: &mut App) {
     let mut keep = Vec::new();
@@ -187,12 +188,13 @@ pub fn tick(app: &mut App) {
                 match result {
                     Ok(sample) if session.target.current(&app.state) => {
                         session.shape = Some((sample.rate, sample.frames()));
+                        session.peaks.0 = tesla::repair::peak(&sample);
                         if sample.is_empty()
                             || sample.frames() > sample.rate as usize * 60 * 20
                             || sample.frames() * sample.channels() > 120_000_000
                         {
                             session.link.active.store(false, Ordering::Release);
-                            app.state.message=Some("Cleanup supports nonempty audio up to 20 minutes / 120 million samples.".into());
+                            app.state.message=Some("Repair takes audio of up to 20 minutes / 120 million samples.".into());
                             app.invalidate();
                             continue;
                         }
@@ -205,13 +207,13 @@ pub fn tick(app: &mut App) {
                         ) {
                             session.link.active.store(false, Ordering::Release);
                         } else {
-                            app.state.message=Some("Clean in Tesla, then Apply to track. Current rendered tuning/timing is baked into the source.".into());
+                            app.state.message=Some("Repair it in Tesla, then Apply to track. Rendered tuning and timing are part of the audio.".into());
                         }
                     }
                     Ok(_) => {
                         session.link.active.store(false, Ordering::Release);
                         app.state.message =
-                            Some("The clip changed while loading. Reopen Cleanup.".into());
+                            Some("The clip changed while loading. Open Repair again.".into());
                     }
                     Err(e) => {
                         session.link.active.store(false, Ordering::Release);
@@ -226,14 +228,15 @@ pub fn tick(app: &mut App) {
             if !session.target.current(&app.state) {
                 session
                     .link
-                    .finish("The Playlist changed. Reopen Cleanup from the source clip.");
+                    .finish("The Playlist changed. Open Repair from the clip again.");
                 session.link.active.store(false, Ordering::Release);
             } else if session.shape != Some((sample.rate, sample.frames())) {
                 session.link.finish(
                     "Sample length or rate changed. Undo those edits before Apply to track.",
                 );
             } else {
-                let dir = crate::pattern_render::folder(&app.state).join("Cleaned");
+                session.peaks.1 = tesla::repair::peak(&sample);
+                let dir = crate::pattern_render::folder(&app.state).join("Repaired");
                 let (tx, rx) = mpsc::channel();
                 session.writing = Some(rx);
                 let id = session.id;
@@ -246,7 +249,7 @@ pub fn tick(app: &mut App) {
                             .unwrap_or_default()
                             .as_nanos();
                         let path =
-                            dir.join(format!("Cleanup-{}-{id}-{stamp}.wav", std::process::id()));
+                            dir.join(format!("Repaired-{}-{id}-{stamp}.wav", std::process::id()));
                         let mut f = std::fs::OpenOptions::new()
                             .write(true)
                             .create_new(true)
@@ -269,13 +272,16 @@ pub fn tick(app: &mut App) {
             };
             if let Some(result) = result {
                 session.writing = None;
-                match result.and_then(|path| apply(&mut app.state, &session.target, &path)) {
-                    Ok(()) => {
+                match result.and_then(|path| apply(&mut app.state, &session.target, &path, session.peaks)) {
+                    Ok(turned) => {
                         session.link.applied.store(true, Ordering::Release);
                         session.link.active.store(false, Ordering::Release);
-                        session
-                            .link
-                            .finish("Applied to the original clip. Playlist Undo restores it.");
+                        let mut done = "Applied to the original clip".to_string();
+                        if turned < 1.0 {
+                            let db = -20.0 * turned.log10();
+                            done += &format!(", {db:.1} dB lower to make room for the peaks");
+                        }
+                        session.link.finish(&(done + ". Playlist Undo restores it."));
                     }
                     Err(e) => session.link.finish(&e),
                 }
@@ -293,6 +299,80 @@ pub fn tick(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tesla::sample::{Format, Sample};
+    fn wait(a: &mut App, done: impl Fn(&App) -> bool) {
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while !done(a) {
+            assert!(std::time::Instant::now() < end);
+            tick(a);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+    /// A clip of a clipped 16-bit file, the whole way through Tesla's repair and back.
+    #[test]
+    fn repaired_tops_come_back_whole_and_the_clip_is_turned_down() {
+        let path = std::env::temp_dir().join(format!("aquila-repair-{}.wav", std::process::id()));
+        let clean = |i: i32| 0.9 * (i as f32 * 0.029).sin() + 0.6 * (i as f32 * 0.0433).sin();
+        let clipped = (0..24000).map(|i| clean(i).clamp(-1., 1.)).collect();
+        let sample = Sample::from_channels(48000, vec![clipped], Format::Int16);
+        std::fs::write(&path, tesla::wav::write(&sample, tesla::wav::Depth::Own)).unwrap();
+        let mut a = App::new(None);
+        a.state.session.project = crate::locked::Locked::new(crate::app::default_project());
+        a.plugins.effects = crate::plugins::builtin_effects();
+        let i = pl::add_audio_clip(&mut a.state, path.to_str().unwrap(), 0, 0).unwrap();
+        let original = pl::clips(&a.state)[i].clone();
+        request(&mut a, i);
+        wait(&mut a, |a| a.clip_cleanups.iter().all(|s| s.loading.is_none()));
+        let link = a.clip_cleanups[0].link.clone();
+        let (sample, _) = link.source.lock().unwrap().take().unwrap();
+        let (sample, range) = (Arc::new(sample), (0, 23999));
+        let made = tesla::repair::render(&sample, range, &Default::default(), None, None, &Default::default()).unwrap();
+        assert!(tesla::repair::peak(&made.sample) > 1.3);
+        assert!(link.submit(made.sample.clone()));
+        wait(&mut a, |_| link.applied.load(Ordering::Acquire));
+        // The new file holds the tops over full scale; the clip's gain makes room for them.
+        let clip = pl::clips(&a.state)[i].clone();
+        let channel = a.state.project.channels.last().unwrap().clone();
+        assert_eq!(clip.source, ClipSource::Channel(channel.index));
+        assert!(channel.name.unwrap().ends_with(" (repaired)"));
+        let file = PathBuf::from(channel.sample_path.unwrap());
+        let loaded = os_engine::sample::load(&file).unwrap();
+        assert!(loaded.left == made.sample.ch[0]);
+        assert_eq!(clip.gain(), made.gain);
+        assert!(link.message().contains(&format!(", {:.1} dB lower", -20. * made.gain.log10())), "{}", link.message());
+        crate::history::undo(&mut a.state);
+        assert_eq!(pl::clips(&a.state)[i], original);
+        for path in [path, file] {
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+    /// Cut at the level first and turned down after, they would look clipped still.
+    #[test]
+    fn the_playlist_draws_tops_over_full_scale_whole() {
+        let draw = |peak: f32, gain: f32| {
+            let name = format!("aquila-tops-{}-{peak}.wav", std::process::id());
+            let path = std::env::temp_dir().join(name);
+            let tone = (0..96000).map(|i| peak * (i as f32 * 0.0005).sin()).collect();
+            let sample = Sample::from_channels(48000, vec![tone], Format::Float32);
+            std::fs::write(&path, tesla::wav::write(&sample, tesla::wav::Depth::Own)).unwrap();
+            let mut a = App::new(None);
+            a.state.session.project = crate::locked::Locked::new(crate::app::default_project());
+            a.state.z = vec![crate::app::Win::Playlist];
+            let i = pl::add_audio_clip(&mut a.state, path.to_str().unwrap(), 0, 0).unwrap();
+            pl::arr_mut(&mut a.state).clips[i].set_gain(gain);
+            assert!(a.state.playlist.request_wave(path.to_str().unwrap()).is_some());
+            let mut c = os_ui::Canvas::new(1280, 800, 1.).unwrap();
+            a.paint(&mut c, None);
+            std::fs::remove_file(path).unwrap();
+            let body = pl::PGeom::new(&a.state, a.pl_grid().unwrap()).body(&pl::clips(&a.state)[i]);
+            let (xs, ys) = (body.x as u32..body.right() as u32, body.y as u32..body.bottom() as u32);
+            let dots: Vec<_> = ys.flat_map(|y| xs.clone().map(move |x| (x, y))).map(|(x, y)| c.pixmap.pixel(x, y)).collect();
+            dots
+        };
+        let full = draw(0.9, 1.);
+        assert!(full == draw(1.8, 0.5));
+        assert!(full != draw(1., 0.5));
+    }
     #[test]
     fn cleanup_clip_return_isolated_undo_stale_and_saved() {
         let dir = std::env::temp_dir().join(format!("lemon-cleanup-test-{}", std::process::id()));
@@ -339,7 +419,8 @@ mod tests {
             stamp: (meta.len(), meta.modified().ok()),
         };
         let before = a.state.project.clone();
-        apply(&mut a.state, &target, &cleaned).unwrap();
+        // No louder than before: the clip's gain stays.
+        assert_eq!(apply(&mut a.state, &target, &cleaned, (0.2, 0.05)), Ok(1.0));
         let after = a.state.project.clone();
         assert_eq!(pl::clips(&a.state)[0], clip);
         let mut expected = clip;
@@ -357,7 +438,7 @@ mod tests {
         crate::history::redo(&mut a.state);
         assert_eq!(a.state.project.channels, after.channels);
         assert_eq!(a.state.project.arrangements, after.arrangements);
-        assert!(apply(&mut a.state, &target, &cleaned).is_err());
+        assert!(apply(&mut a.state, &target, &cleaned, (0.2, 0.05)).is_err());
         let bytes = os_flp::project::create(&a.state.project)
             .unwrap()
             .to_bytes()
@@ -368,9 +449,17 @@ mod tests {
             a.state.project.channels.last().unwrap().sample_path
         );
         crate::history::undo(&mut a.state);
+        // Louder than full scale with the clip's gain of 0.7: turned down to it. Over full scale before: down to that.
+        for (peaks, gain) in [((1., 1.6), 1. / 1.6), ((2., 4.), 0.35), ((1., 1.4), 0.7)] {
+            let turned = apply(&mut a.state, &target, &cleaned, peaks).unwrap();
+            let clip = &pl::clips(&a.state)[1];
+            assert!((clip.gain() - gain).abs() < 1e-6 && (turned - gain / 0.7).abs() < 1e-6, "{peaks:?}");
+            crate::history::undo(&mut a.state);
+            assert_eq!(pl::clips(&a.state)[1].gain(), 0.7);
+        }
         pl::arr_mut(&mut a.state).clips.remove(0);
         assert!(
-            apply(&mut a.state, &target, &cleaned).is_err(),
+            apply(&mut a.state, &target, &cleaned, (0.2, 0.05)).is_err(),
             "identical remaining clip must not be mistaken for the target"
         );
         for path in [original, cleaned] {
@@ -392,28 +481,15 @@ mod tests {
         a.state.session.project = crate::locked::Locked::new(crate::app::default_project());
         a.plugins.effects = crate::plugins::builtin_effects();
         let i = pl::add_audio_clip(&mut a.state, path.to_str().unwrap(), 0, 0).unwrap();
-        crate::settings_file::set_flag(tesla::cleanup::VISIBILITY, false);
-        let menu = pl::clip_menu(&a.state, i, 0., 0.);
-        assert!(!menu
-            .items
-            .iter()
-            .flat_map(|x| &x.children)
-            .any(|x| x.cmd == pl::Cmd::CleanupAudio(i)));
-        crate::settings_file::set_flag(tesla::cleanup::VISIBILITY, true);
-        let menu = pl::clip_menu(&a.state, i, 0., 0.);
-        assert!(menu
-            .items
-            .iter()
-            .flat_map(|x| &x.children)
-            .any(|x| x.cmd == pl::Cmd::CleanupAudio(i)));
-        request(&mut a, i);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while a.clip_cleanups.iter().any(|s| s.loading.is_some())
-            && std::time::Instant::now() < deadline
-        {
-            tick(&mut a);
-            std::thread::sleep(std::time::Duration::from_millis(2));
+        // One entry, right in the clip's menu.
+        for shown in [false, true] {
+            crate::settings_file::set_flag(tesla::repair::VISIBILITY, shown);
+            let menu = pl::clip_menu(&a.state, i, 0., 0.);
+            let own = menu.items.iter().filter(|x| x.cmd == pl::Cmd::CleanupAudio(i)).count();
+            assert_eq!(own, usize::from(shown));
         }
+        request(&mut a, i);
+        wait(&mut a, |a| a.clip_cleanups.iter().all(|s| s.loading.is_none()));
         assert_eq!(a.clip_cleanups.len(), 1);
         assert_eq!(a.clip_cleanups[0].shape, Some((48000, 4800)));
         assert!(a.clip_cleanups[0].link.source.lock().unwrap().is_some());

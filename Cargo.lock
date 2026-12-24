@@ -5286,6 +5286,7 @@ dependencies = [
  "os-plugkit",
  "os-theme",
  "os-ui",
+ "realfft",
  "rfd",
  "serde",
  "serde_json",

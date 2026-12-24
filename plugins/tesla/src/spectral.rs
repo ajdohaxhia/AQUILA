@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! The spectral tools: Equalize, Blur and Clean up (denoise), on one short-time Fourier transform.
+//! The spectral tools: Equalize, Blur and Repair's denoiser and declicker, on one short-time Fourier transform.
 //!
 //! Edison's dialogs are listed in `plugins/edison/tools.md` ("Tools with a dialog"), but their DSP was not measured:
 //! everything here is **Lemon Studio's design**.
@@ -16,12 +16,11 @@
 //! - **Blur**: each frequency bin's magnitude smeared over time by the impulse curve (a bell by default) stretched over
 //!   the Amount (10 ms to 2 s), placed by the Offset (−1: all before, 0: centred, 1: all after); each frame keeps its
 //!   phases. Mix as above.
-//! - **Clean up (denoise)**: a noise profile (each bin's mean magnitude over the range it was acquired from); each bin
-//!   then keeps (SNR − 1) / SNR of its power (read over the bin and its two neighbours) above the profile raised by the
-//!   Threshold (0 to 24 dB) and goes down by the Amount (0 to 60 dB) below it, the gain falling back over 60 ms rather
-//!   than at once (less "musical noise"). Output noise only gives what was taken away instead.
-//! - **Declipper** (in Clean up): runs of two or more samples at or over a share of the range's peak, redrawn as cubics
-//!   (see [`declip`]).
+//! - **Denoise**: a noise profile (each bin's mean magnitude over the range it was acquired from); each bin then keeps
+//!   (SNR − 1) / SNR of its power (read over the bin and its two neighbours, in all the channels) above the profile
+//!   raised by the Threshold (0 to 24 dB) and goes down by the Amount (0 to 60 dB) below it, the gain falling back over
+//!   60 ms rather than at once (less "musical noise").
+//! - **Declick**: clicks redrawn as cubics (see [`declick`]).
 //! - All of them hear a frame of audio on both sides of the range (Edison's "Use data outside selection", always on)
 //!   and change only the range.
 //!
@@ -208,18 +207,17 @@ impl Blur {
     }
 }
 
-/// Clean up (denoise)... settings: Threshold 0 to 1 (0 to 24 dB over the profile, 6 dB by default), Amount 0 to 1 (0
-/// to 60 dB of reduction, 30 dB by default), Output noise only.
+/// The denoiser's settings: Threshold 0 to 1 (0 to 24 dB over the profile, 6 dB by default), Amount 0 to 1 (0 to 60 dB
+/// of reduction, 30 dB by default).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Denoise {
     pub threshold: f32,
     pub amount: f32,
-    pub noise_only: bool,
 }
 
 impl Default for Denoise {
     fn default() -> Self {
-        Denoise { threshold: 0.25, amount: 0.5, noise_only: false }
+        Denoise { threshold: 0.25, amount: 0.5 }
     }
 }
 
@@ -333,41 +331,47 @@ pub fn blur(x: &[f32], rate: u32, curve: &[Point], b: &Blur) -> Vec<f32> {
     s.synthesize()
 }
 
-/// Denoise one channel against its profile `prof` (bins of the same frame size).
-pub fn denoise(x: &[f32], rate: u32, prof: &[f32], d: &Denoise) -> Vec<f32> {
+/// Denoise the channels `ch` against their profile. They get one gain per bin, so the stereo image stays put.
+pub fn denoise(ch: &[&[f32]], rate: u32, prof: &Profile, d: &Denoise) -> Vec<Vec<f32>> {
     let n = frame_size(rate);
-    let mut s = Stft::analyze(x, n);
-    let b = s.bins();
-    if prof.len() != b {
-        return x.to_vec();
+    if prof.n != n || prof.mag.is_empty() {
+        return ch.iter().map(|x| x.to_vec()).collect();
     }
+    let mut s: Vec<Stft> = ch.iter().map(|x| Stft::analyze(x, n)).collect();
+    let b = n / 2 + 1;
     let thr = 10f32.powf(d.threshold_db() as f32 / 20.0);
     let floor = 10f32.powf(-d.reduction_db() as f32 / 20.0);
     // The gain falls back by this much per hop: 60 dB in 60 ms.
     let hop_s = (n / 4) as f32 / rate.max(1) as f32;
     let release = 10f32.powf(-3.0 * hop_s / 0.06);
-    let mut prev = vec![floor; b];
+    // The noise's power in all the channels (one more than the profile has reads its last one).
+    let of = |c: usize, k: usize| (prof.mag[c.min(prof.mag.len() - 1)][k] * thr).powi(2);
+    let noise: Vec<f32> = (0..b).map(|k| (0..ch.len()).map(|c| of(c, k)).sum()).collect();
+    let mut gain = vec![floor; b];
     let mut pw = vec![0f32; b];
-    for t in 0..s.frames {
-        let (re, im) = s.frame(t);
-        for k in 0..b {
-            pw[k] = re[k] * re[k] + im[k] * im[k];
+    for t in 0..s.first().map_or(0, |s| s.frames) {
+        pw.fill(0.0);
+        for s in &mut s {
+            let (re, im) = s.frame(t);
+            pw.iter_mut().zip(re).zip(im).for_each(|((p, r), i)| *p += *r * *r + *i * *i);
         }
         for k in 0..b {
             // The power is judged over the bin and its neighbours (a noise bin's own reading swings widely).
             let (lo, hi) = (k.saturating_sub(1), (k + 1).min(b - 1));
             let p = pw[lo..=hi].iter().sum::<f32>() / (hi + 1 - lo) as f32;
-            let noise = (prof[k] * thr).powi(2);
-            let snr = p / noise.max(1e-30);
+            let snr = p / noise[k].max(1e-30);
             let g = if snr > 1.0 { ((snr - 1.0) / snr).sqrt().max(floor) } else { floor };
-            let g = g.max(prev[k] * release).min(1.0);
-            prev[k] = g;
-            let g = if d.noise_only { 1.0 - g } else { g };
-            re[k] *= g;
-            im[k] *= g;
+            gain[k] = g.max(gain[k] * release).min(1.0);
+        }
+        for s in &mut s {
+            let (re, im) = s.frame(t);
+            for ((r, i), g) in re.iter_mut().zip(im).zip(&gain) {
+                *r *= g;
+                *i *= g;
+            }
         }
     }
-    s.synthesize()
+    s.iter().map(Stft::synthesize).collect()
 }
 
 /// A panel's editable curve (Equalize's gain, Blur's impulse): up to `MAX` points over x 0 to 1, the first at 0 and the
@@ -447,66 +451,9 @@ impl Curve {
     }
 }
 
-/// Clean up (denoise)... as a whole: the denoiser (runs when there is a noise profile) and the declipper.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Clean {
-    pub denoise: Denoise,
-    pub declip: bool,
-    /// The declipper's threshold, 0 to 1: samples at or over (0.5 + level / 2) of the range's peak count as clipped
-    /// (0.95 by default).
-    pub level: f32,
-    /// The declipper's mode, and Safe mode (Lemon Studio's design).
-    pub mode: ClipMode,
-    pub safe: bool,
-    /// The declicker and its sensitivity, 0 to 1 (½ by default).
-    pub declick: bool,
-    pub sensitivity: f32,
-}
-
-impl Default for Clean {
-    fn default() -> Self {
-        Clean { denoise: Denoise::default(), declip: false, level: 0.9, mode: ClipMode::General, safe: false, declick: false, sensitivity: 0.5 }
-    }
-}
-
-/// The declipper's modes (Lemon Studio's set; the original's list past its default "General" was not opened):
-/// which runs count as clipped and how far around them the redraw reaches.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum ClipMode {
-    /// Two or more samples of one sign at or over the clip level.
-    #[default]
-    General,
-    /// Digital clipping only: two or more samples at or over the clip level and equal (within 0.01 %), flat tops.
-    Digital,
-    /// Soft (analog) clipping: one sample or more at or over the level, redrawn from one sample further out on each
-    /// side, for rounder tops.
-    Soft,
-}
-
-impl ClipMode {
-    pub const ALL: [ClipMode; 3] = [ClipMode::General, ClipMode::Digital, ClipMode::Soft];
-
-    pub fn name(self) -> &'static str {
-        match self {
-            ClipMode::General => "General",
-            ClipMode::Digital => "Digital",
-            ClipMode::Soft => "Soft",
-        }
-    }
-
-    pub fn next(self) -> ClipMode {
-        ClipMode::ALL[(ClipMode::ALL.iter().position(|&m| m == self).unwrap_or(0) + 1) % ClipMode::ALL.len()]
-    }
-}
-
-/// Safe mode: a run longer than this is left alone (a held note, not a clip), ...
-const SAFE_RUN_MS: f64 = 5.0;
-/// ... and a redrawn top is kept within this factor of the clip level (+3 dB) and full scale.
-const SAFE_OVER: f32 = std::f32::consts::SQRT_2;
-
 /// Redraws `x[i..j]` as a cubic from `x[i - 1]` to `x[j]`, its slopes those of the sample pairs just outside (`x[i -
 /// 2]` and `x[j + 1]` must exist).
-fn redraw(x: &[f32], i: usize, j: usize) -> Vec<(usize, f32)> {
+pub(crate) fn redraw(x: &[f32], i: usize, j: usize) -> Vec<(usize, f32)> {
     let (p0, p1) = (x[i - 1] as f64, x[j] as f64);
     let len = (j - (i - 1)) as f64;
     let (m0, m1) = ((x[i - 1] - x[i - 2]) as f64 * len, (x[j + 1] - x[j]) as f64 * len);
@@ -519,66 +466,13 @@ fn redraw(x: &[f32], i: usize, j: usize) -> Vec<(usize, f32)> {
     .collect()
 }
 
-impl Clean {
-    pub fn clip_ratio(&self) -> f32 {
-        0.5 + self.level.clamp(0.0, 1.0) / 2.0
-    }
-}
-
-/// The declipper (Lemon Studio's design): every run of two or more samples at or over `limit` (in size, one sign) is
-/// redrawn as a cubic through the samples on both sides, its slopes those of the two samples before and after, so the
-/// flattened tops come back rounded (and may go over the old peak: normalize after).
-pub fn declip(x: &mut [f32], limit: f32) -> usize {
-    declip_with(x, limit, ClipMode::General, None)
-}
-
-/// The declipper in mode `mode`; `safe`: Safe mode at this rate (runs over 5 ms left alone, tops kept to +3 dB over
-/// the clip level and full scale). The number of runs redrawn.
-pub fn declip_with(x: &mut [f32], limit: f32, mode: ClipMode, safe: Option<u32>) -> usize {
-    let n = x.len();
-    let mut runs = 0;
-    let mut i = 0;
-    let longest = safe.map(|r| ((f64::from(r) * SAFE_RUN_MS / 1000.0).round() as usize).max(2));
-    while i < n {
-        if x[i].abs() < limit || limit <= 0.0 {
-            i += 1;
-            continue;
-        }
-        let sign = x[i].signum();
-        let first = x[i];
-        let mut j = i;
-        let same = |v: f32| mode != ClipMode::Digital || (v - first).abs() <= first.abs() * 1e-4;
-        while j < n && x[j].abs() >= limit && x[j].signum() == sign && same(x[j]) {
-            j += 1;
-        }
-        let (min, reach) = if mode == ClipMode::Soft { (1, 1) } else { (2, 0) };
-        let ok = j - i >= min && longest.is_none_or(|m| j - i <= m);
-        // Samples i..j are clipped: redraw them (and `reach` more on each side) when both sides are there.
-        let (a, b) = (i.saturating_sub(reach), j + reach);
-        if ok && i >= reach && a >= 2 && b + 1 < n {
-            let new = redraw(x, a, b);
-            for (k, h) in new {
-                let mut h = if h.abs() < limit && (i..j).contains(&k) { limit * sign } else { h };
-                if safe.is_some() {
-                    let cap = (limit * SAFE_OVER).min(1.0).max(limit);
-                    h = h.clamp(-cap, cap);
-                }
-                x[k] = h;
-            }
-            runs += 1;
-        }
-        i = j.max(i + 1);
-    }
-    runs
-}
-
 /// The declicker's frame for its local level (s), and the longest click it repairs (s).
 const CLICK_WINDOW_S: f64 = 0.01;
 const CLICK_MAX_S: f64 = 0.002;
 
 /// The declicker (Lemon Studio's design): a sample is part of a click where the signal's second difference is
 /// `k` times its mean size over the 10 ms around it, k from 40 (sensitivity 0) to 5 (1), 14 at ½; each click, widened
-/// by two samples on both sides and at most 2 ms long, is redrawn as the declipper redraws a run. The number of clicks.
+/// by two samples on both sides and at most 2 ms long, is redrawn as a cubic ([`redraw`]). The number of clicks.
 pub fn declick(x: &mut [f32], rate: u32, sensitivity: f32) -> usize {
     let n = x.len();
     if n < 8 {
@@ -646,26 +540,6 @@ pub fn equalize_range(s: &mut crate::sample::Sample, a: usize, b: usize, curve: 
 pub fn blur_range(s: &mut crate::sample::Sample, a: usize, b: usize, curve: &Curve, bl: &Blur) {
     let rate = s.rate;
     in_context(s, a, b, |_, x| blur(x, rate, curve.points(), bl));
-}
-
-/// Clean up (denoise)... over frames `a..=b`: the denoiser when `prof` is given, then the declipper and the declicker
-/// when they are on.
-pub fn clean_range(s: &mut crate::sample::Sample, a: usize, b: usize, prof: Option<&Profile>, c: &Clean) {
-    let rate = s.rate;
-    if let Some(p) = prof.filter(|p| p.rate == rate && p.n == frame_size(rate) && !p.mag.is_empty()) {
-        in_context(s, a, b, |k, x| denoise(x, rate, &p.mag[k.min(p.mag.len() - 1)], &c.denoise));
-    }
-    if c.declip {
-        let limit = s.peak(a, b) * c.clip_ratio();
-        for ch in &mut s.ch {
-            declip_with(&mut ch[a..=b], limit, c.mode, c.safe.then_some(rate));
-        }
-    }
-    if c.declick {
-        for ch in &mut s.ch {
-            declick(&mut ch[a..=b], rate, c.sensitivity);
-        }
-    }
 }
 
 /// The mean magnitude spectrum `mag` (bins of a frame of `n` at `rate`) as `cols` heights over the equalizer's axis:
@@ -787,20 +661,21 @@ mod tests {
         let tone = sine(44100, 1000.0, rate);
         let x: Vec<f32> = hiss.iter().zip(&tone).map(|(a, b)| a + b).collect();
         let fresh = noise(44100, 77);
-        let d = Denoise { threshold: 0.25, amount: 1.0, noise_only: false };
+        let d = Denoise { threshold: 0.25, amount: 1.0 };
         // Noise alone, of the same kind: down by over 18 dB (some of its bins always peak over the threshold).
-        let y = denoise(&fresh, rate, &prof.mag[0], &d);
+        let y = denoise(&[&fresh], rate, &prof, &d).remove(0);
         let down = 20.0 * (rms(&y[4000..40000]) / rms(&fresh[4000..40000])).log10();
         assert!(down < -18.0, "{down}");
         // The tone in the noise: kept within 1 dB, and the residual is far below the noise.
-        let y = denoise(&x, rate, &prof.mag[0], &d);
+        let y = denoise(&[&x], rate, &prof, &d).remove(0);
         let tone_db = 20.0 * (rms(&y[4000..40000]) / rms(&tone[4000..40000])).log10();
         assert!(tone_db.abs() < 1.0, "{tone_db}");
         let resid: Vec<f32> = y.iter().zip(&tone).map(|(a, b)| a - b).collect();
         assert!(rms(&resid[4000..40000]) < 0.3 * rms(&hiss[4000..40000]));
-        // Output noise only: what was removed, so the two add back up to the input.
-        let n_only = denoise(&x, rate, &prof.mag[0], &Denoise { noise_only: true, ..d });
-        assert!(x.iter().zip(y.iter().zip(&n_only)).skip(100).take(40000).all(|(a, (b, c))| (a - b - c).abs() < 1e-4));
+        // Two channels keep their balance and their polarity, whatever the gain does.
+        let half: Vec<f32> = x.iter().map(|v| v * -0.5).collect();
+        let two = denoise(&[&x, &half], rate, &prof, &d);
+        assert!(two[0].iter().zip(&two[1]).all(|(l, r)| (l * -0.5 - r).abs() < 1e-5));
     }
 
     #[test]
@@ -818,54 +693,6 @@ mod tests {
         assert_eq!(c.points().len(), 3);
         while c.insert(0.7, 0.5).is_some() {}
         assert_eq!(c.points().len(), Curve::MAX);
-    }
-
-    #[test]
-    fn declip_rounds_off_flattened_tops() {
-        let rate = 44100;
-        let clean = sine(4410, 441.0, rate);
-        let mut x: Vec<f32> = clean.iter().map(|v| v.clamp(-0.35, 0.35)).collect();
-        let before = rms(&x.iter().zip(&clean).map(|(a, b)| a - b).collect::<Vec<_>>());
-        let runs = declip(&mut x, 0.35 * 0.999);
-        assert!(runs >= 19, "{runs} runs");
-        let after = rms(&x.iter().zip(&clean).map(|(a, b)| a - b).collect::<Vec<_>>());
-        assert!(after < 0.25 * before, "{after} vs {before}");
-        assert!(x.iter().cloned().fold(0f32, f32::max) > 0.45);
-        // Nothing clipped: nothing changes.
-        let mut y = clean.clone();
-        assert_eq!(declip(&mut y, 0.6), 0);
-        assert_eq!(y, clean);
-    }
-
-    #[test]
-    fn declipper_modes_and_safe_mode() {
-        let rate = 44100;
-        let clean = sine(4410, 441.0, rate);
-        let clipped: Vec<f32> = clean.iter().map(|v| v.clamp(-0.35, 0.35)).collect();
-        // Digital: the flat tops are found as in General.
-        let (mut g, mut d) = (clipped.clone(), clipped.clone());
-        let runs = declip_with(&mut g, 0.35 * 0.999, ClipMode::General, None);
-        assert_eq!(declip_with(&mut d, 0.35 * 0.999, ClipMode::Digital, None), runs);
-        assert_eq!(g, d);
-        // A sine's own (round) tops over the level: General redraws them, Digital leaves them.
-        let mut y = clean.clone();
-        assert_eq!(declip_with(&mut y, 0.45, ClipMode::Digital, None), 0);
-        assert_eq!(y, clean);
-        assert!(declip_with(&mut y, 0.45, ClipMode::General, None) > 0);
-        // Soft: single samples count too, and the redraw reaches one sample further.
-        let mut s = clipped.clone();
-        assert!(declip_with(&mut s, 0.35 * 0.999, ClipMode::Soft, None) >= runs);
-        assert_ne!(s, g);
-        // Safe: the tops stay within +3 dB of the clip level; a run over 5 ms is left alone.
-        let mut f = clipped.clone();
-        declip_with(&mut f, 0.35 * 0.999, ClipMode::General, Some(rate));
-        assert!(f.iter().all(|v| v.abs() <= 0.35 * 0.999 * std::f32::consts::SQRT_2 + 1e-6));
-        let mut held = vec![0.0f32; 1000];
-        held.extend(vec![0.5f32; 441]);
-        held.extend(vec![0.0f32; 1000]);
-        let before = held.clone();
-        assert_eq!(declip_with(&mut held, 0.45, ClipMode::General, Some(rate)), 0);
-        assert_eq!(held, before);
     }
 
     #[test]

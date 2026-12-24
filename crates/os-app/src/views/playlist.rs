@@ -1380,7 +1380,10 @@ fn waveform(ui: &mut Ui, s: &State, g: &PGeom, c: &Clip, ch: u16, body: Body, co
         let d = j * px;
         let Some((lo, hi)) = range(d, d + px) else { break };
         let k = shape(d + px * 0.5) * amp;
-        let (mut yt, mut yb) = (mid - f64::from(hi.clamp(-1.0, 1.0)) * k, mid - f64::from(lo.clamp(-1.0, 1.0)) * k);
+        // The clip's gain goes first: what the file holds over full scale is whole again in a clip turned down for it.
+        let far = f64::from(br.h.max(0.0));
+        let y = |v: f32| mid - (f64::from(v) * k).clamp(-far, far);
+        let (mut yt, mut yb) = (y(hi), y(lo));
         // Keep a hairline where the column is flat (a DC sample, silence).
         if yb - yt < 0.7 {
             let m = (yt + yb) / 2.0;

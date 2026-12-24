@@ -162,14 +162,14 @@ Greyed-out controls and partial features. These can land alongside the blockers.
 - [x] **Tesla's later tools** (group 5 of Tesla's roadmap in the specs). Time stretch / pitch shift with formant
   preservation (2026-10-29); the envelope modes with Mixdown amp envelopes, heard while playing, the envelope tools
   (with their dialogs: Scale levels, Decimate points, Filter, Smooth up, Create sequence; Turn all points smooth and
-  per-point curves), Paste mix (envelope) and Scratch (envelope), Convolution reverb, Equalize, Blur, Clean up
-  (denoise with an acquired noise profile, the declipper with its modes and Safe mode, the declicker), auto-slicing /
+  per-point curves), Paste mix (envelope) and Scratch (envelope), Convolution reverb, Equalize, Blur, Repair
+  (declipper, declicker, denoiser with an acquired noise profile, deverb: one strip since 2026-12-24), auto-slicing /
   grid-slicing, Detect beats, Detect pitch regions, Set first downbeat, Convert to score and dump to piano roll and
   the zero-cross check, Send to new Lemon Slicer channel, drum(loop) stretch and noise gating (Acquire noise
   threshold, Gate noise, Trim side noise, Trim all noise & slice up, the threshold mark) work (2026-10-30). Most of
   it is Lemon Studio's design, with measurement requests open in the specs. Vocal denoise / isolator and Deverb have
   their own item below
-- [x] **Tesla's Vocal denoise / isolator and Deverb.** Tools > Spectral's last two entries (group 5 of Tesla's
+- [x] **Tesla's Vocal denoise / isolator and Deverb** (now in Repair). Tools > Spectral's last entry (group 5 of Tesla's
   roadmap in the specs) work (2026-10-30): Vocal denoise / isolator's MIX goes from the noise alone through the
   original to the voice alone, Deverb takes the late reverb out (General or Vocal, with a MIX) at a reverb time it
   reads from the selection. Both are Lemon Studio's spectral design, not the original's trained model; what the

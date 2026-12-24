@@ -55,6 +55,9 @@ CASES = [
  ('Does Save As change flp to lmn?', 'project formats'),
  ('How do I recover a missing plugin?', 'Recover a missing plugin'),
  ('How do I change master assistant ceiling?', 'Master Assistant'),
+ ('How do I fix clipped audio?', 'Repair clipped, noisy and echoing audio'),
+ ('How do I remove background noise from a recording?', 'Repair clipped, noisy and echoing audio'),
+ ('How do I take room reverb out of a vocal clip?', 'Repair clipped, noisy and echoing audio'),
 ]
 
 class GuideTests(unittest.TestCase):
