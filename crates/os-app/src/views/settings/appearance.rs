@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 use super::{Group, Row, SAct, TileList, combo, g, gf, txt};
 use crate::advanced_theme::{self as theme, Area, Row as Edit};
 use crate::app::{Action, State, Ui};

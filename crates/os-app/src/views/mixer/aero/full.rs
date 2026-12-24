@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Tall FL Aero Full Mixer and Details mode. Share the standard mixer hit
 //! targets, control bank, meter/fader balance and routing deck.
 use super::*;

@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! UI-thread ABI shared with the bundled native editors. A null buffer only queries the look.
 // An OpenGL child does not implement Windows PrintWindow. Only the isolated stock
 // preview helper opts in to receiving the editor's own output before the buffer swap.

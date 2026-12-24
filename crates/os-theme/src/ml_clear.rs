@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! ML Clear. Neutral panels, warm switches and cool selections. Project colors
 //! are never written back by the view.
 use crate::{

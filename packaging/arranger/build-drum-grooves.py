@@ -1,3 +1,7 @@
+# Copyright (C) 2026 Michael Lane
+# SPDX-License-Identifier: GPL-3.0-or-later
+# This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 """Extend the original four grooves per genre with eight more drum performances.
 Authoring only. Usage: python build-drum-grooves.py groove-midi.zip output.json
 GMD 1.0 by Google LLC, CC BY 4.0. Each excerpt retains its source filename.

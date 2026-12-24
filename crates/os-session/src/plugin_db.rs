@@ -1284,7 +1284,9 @@ mod tests {
         for _ in 0..2 {
             plugins.merge(&Cache::default());let listed=lists(&plugins.available,&plugins.effects,&Prefs::default(),&plugins.missing);
             let waves:Vec<_>=listed.gens.iter().filter(|e|e.name=="ML Wave").collect();assert_eq!(waves.len(),1);assert_eq!(waves[0].category,"Synth");assert!(!listed.fx.iter().any(|e|e.name=="ML Wave"));
-            let other:Vec<&str>=listed.gens.iter().chain(&listed.fx).filter(|e|e.category==OTHER).map(|e|e.name.as_str()).collect();assert!(other.is_empty(),"these must have a factory category: {other:?}");
+            let other:Vec<&str>=listed.gens.iter().chain(&listed.fx).filter(|e|e.category==OTHER).map(|e|e.name.as_str()).collect();
+            // It plays other gear over MIDI: neither a synth nor a sampler.
+            assert_eq!(other,["ML MIDI Out"],"the others must have a factory category");
             let available=&plugins.available[waves[0].index];assert!(crate::project_plugins::is_wrapped(&available.desc));
             let shared=available.lib.clone().create(&available.desc.id).unwrap();let mut p=shared.lock().unwrap();assert!(p.activate(48000));let state=p.save_state().unwrap();assert!(p.load_state(&state));p.note_on(0,60,0.8);let(mut l,mut r)=(vec![0.;1024],vec![0.;1024]);p.process(48000,&mut l,&mut r);assert!(l.iter().any(|x|x.abs()>0.0001));assert!(l.iter().chain(&r).all(|x|x.is_finite()));
         }

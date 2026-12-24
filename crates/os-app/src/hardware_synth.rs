@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! One instrument channel sending MIDI to external hardware and monitoring its Mixer input.
 use crate::{app::{App, State}, capture::Input, history::{self, Snap}, mixer, playlist::{Cmd, Mark, PItem, Popup}};
 use os_engine::instrument::{Instrument, SharedInstrument};

@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 AQUILA contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+# This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 """Elenca i testi visibili dell'interfaccia e la loro copertura italiana.
 
 Uso (dalla radice del repository, oppure da qualunque directory):

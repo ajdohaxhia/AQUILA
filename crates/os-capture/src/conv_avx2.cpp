@@ -1,4 +1,9 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * Copyright (C) 2026 Michael Lane
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+ */
+
 // Distinct symbols for this translation unit's CPU-specific Eigen instantiations.
 #define Eigen MlNamAvx2Eigen
 #include <Eigen/Dense>

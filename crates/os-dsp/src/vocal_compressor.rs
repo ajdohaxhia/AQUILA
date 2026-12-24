@@ -1,4 +1,6 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Stereo-linked vocal compressor with a progressively rising ratio and program-dependent release.
 const CEILING: f32 = 0.98969; // -0.09 dBFS, sample peak.

@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! A clip's own pitch typed as a number (`crate::clip_props` has its keys and the rest of its properties).
 
 use super::{Clip, ClipSource, Cmd, EditTarget, PItem, State};

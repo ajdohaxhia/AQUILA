@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Optional, versioned local Dettato runtime. The app never installs packages into system Python.
 use crate::stem_separation::{bootstrap_python, check, command, download_asset, python, run};
 use sha2::{Digest, Sha256};

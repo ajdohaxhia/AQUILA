@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Renders a Mixer insert output into a stable source for a hosted ARA editor.
 use super::{choices, choose_with_link};
 use os_model::{ChannelKind, Clip, ClipSource, Project, target::{self, Target}};

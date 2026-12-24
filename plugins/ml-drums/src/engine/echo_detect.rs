@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Michael Lane
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 /// Ring buffer size — 32 entries covers worst case of 8 pads firing per step
 /// with several steps' worth of overlap.
 const BUFFER_SIZE: usize = 32;

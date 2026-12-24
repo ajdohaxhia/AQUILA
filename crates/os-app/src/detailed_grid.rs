@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! One indexed grid for painting and editing. Round each absolute line once, never a repeated delta.
 use crate::app::State;
 use crate::piano_tools::NCmd;

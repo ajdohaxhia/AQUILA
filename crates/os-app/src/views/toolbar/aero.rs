@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! FL Aero artwork in toolbar coordinates. Panel placement and input remain in the host.
 use super::{Color, Font, Icon, Rect, Ui};
 use os_ui::{

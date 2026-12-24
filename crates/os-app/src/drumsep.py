@@ -1,4 +1,7 @@
+# Copyright (C) 2024 Roman Solovyev (ZFTurbo)
 # SPDX-License-Identifier: MIT
+# This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 # MDX23C TFC-TDF v3 inference adapted for the aufr33/jarredou DrumSep checkpoint.
 # https://github.com/ZFTurbo/Music-Source-Separation-Training/blob/main/models/mdx23c_tfc_tdf_v3.py
 # The license below covers code only. Model weights are a separate optional download.

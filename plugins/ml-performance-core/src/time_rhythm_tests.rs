@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 use super::{time_rhythm::*, time_rhythm_dsp::Engine, time_rhythm_files as files, *};
 use os_engine::sample::Sample;
 use os_smf::Kind;

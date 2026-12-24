@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Michael Lane
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Settings > Controls. Browse keyboard actions or edit bindings by input.
 use super::{
     ActionBrowser, Binding, CONTEXTS, Edit, Editor, EVENTS, KEYBOARD, MACRO_VISIBILITY, Panel,

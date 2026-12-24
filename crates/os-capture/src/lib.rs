@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Shared native NAM and SimpleRNN model preparation and processing.
 mod model_json;
 use std::{borrow::Cow, ffi::{CStr, c_void}};

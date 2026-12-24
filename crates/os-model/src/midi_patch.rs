@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Independent, project-local MIDI connections. Device names are the same keys used by MIDI settings.
 use crate::{Project, modulation::Owner};
 use serde::{Deserialize, Serialize};

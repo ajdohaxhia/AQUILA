@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Screen-space light from the visible 3036 artwork. The backing canvas stays unlit so
 //! damage repaint, overlapping windows and scrolling never feed yesterday's light back in.
 use crate::{text_layer::LetterPixel, Canvas, Color};

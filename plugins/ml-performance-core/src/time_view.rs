@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 use crate::{specs, time::*};
 use lemon_small_fx::view::{Hit, Model, Target, ViewState};
 use os_ui::{Canvas, Color, Font, Rect};

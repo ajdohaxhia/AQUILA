@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Device-size samples of immutable straight-alpha control artwork.
 use super::{Canvas, Fx, Lru, Rect, taps};
 use std::cell::RefCell;

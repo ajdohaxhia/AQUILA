@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! FL Aero Playlist glass and timeline. Layout is in logical pixels.
 use super::*;
 use os_ui::aero::{ICE, SKY, WHITE, glass};

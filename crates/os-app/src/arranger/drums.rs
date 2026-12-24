@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Drum direction is stored with the part. Resolve transitions against the current
 //! neighbours each time so that a copied verse never carries a baked-in ending.
 use super::{Section, Settings, midi, performance};

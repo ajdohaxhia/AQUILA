@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Standard theme tools. Favorites and slots are local preview preferences.
 //! Pins live in theme text. The clipboard and comparison last only for this edit.
 use super::*;

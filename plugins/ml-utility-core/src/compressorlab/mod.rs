@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Native stock adapters for Ely Erin Fox's CompressorLab engines.
 
 use crate::dsp::{fet, opto, vu};

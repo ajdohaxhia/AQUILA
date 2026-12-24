@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Expose six physical strings to a single-channel SFZ renderer. Private keys
 //! select a sample zone. Project notes and the Piano Roll retain concert pitch.
 use std::{fs, io, path::Path};

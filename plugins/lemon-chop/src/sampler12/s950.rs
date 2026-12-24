@@ -1,4 +1,8 @@
+// Copyright (C) 2026 audiohacking
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: AGPL-3.0-only
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Rust port of nine50's S950 user LPF by audiohacking (AGPLv3).
 //! Reference: https://github.com/audiohacking/nine50/blob/46117e6a630babb52bea260e0b369d7fad4725be/Source/BitCrushEmulation.cpp
 //! The cutoff law, bypass and three Butterworth Q factors follow updateUserFilters.

@@ -1,4 +1,8 @@
+// Copyright (C) 2020 Morgan Mitchell
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Real-time adaptation of Pitcher (MIT), Morgan Mitchell, copyright 2020.
 //! The tuning table, nearest-address replay, midtread quantizer and DAC hold
 //! are derived from pitcher/core.py. See the bundled third-party notices.

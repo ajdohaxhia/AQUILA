@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Standard theme decoration. The editor sample uses the same painters without
 //! registering any window commands or changing the active workspace.
 use os_theme::{Color, Palette, custom::Look};

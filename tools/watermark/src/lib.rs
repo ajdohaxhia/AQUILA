@@ -68,10 +68,20 @@ mod tests {
         "tools/vocal-engine/vendor/",
         "vendor/cpal/",
         "vendor/mp3lame-sys/",
+        "plugins/ml-ambient/vendor/",
+        "plugins/ml-pure-player/vendor/",
+        "plugins/ml-utility-core/upstream/",
+        "plugins/ml-utility-core/vendor/",
     ];
 
     /// AQUILA's files under a licence of their own (the work they derive from keeps it), and that licence.
-    const OWN_LICENCE: [(&str, &str); 12] = [
+    const OWN_LICENCE: [(&str, &str); 18] = [
+        ("crates/os-app/src/drumsep.py", "MIT"),
+        ("crates/os-dsp/src/halfband.rs", "MIT"),
+        ("plugins/lemon-chop/src/sampler12/rj950.rs", "GPL-3.0-only"),
+        ("plugins/lemon-chop/src/sampler12/s950.rs", "AGPL-3.0-only"),
+        ("plugins/lemon-wave/src/acid/filter.rs", "MIT"),
+        ("plugins/ml-ambient/src/view.rs", "MPL-2.0"),
         ("crates/os-aaf/src/embedded.rs", "MIT"),
         ("crates/os-aaf/src/lib.rs", "MIT"),
         ("crates/os-aaf/src/reader.rs", "MIT"),

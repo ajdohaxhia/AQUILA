@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! A silent in-process instrument that sends notes and controllers to numbered project ports. Its menus are the
 //! interface's (`os_app::midi_out_instrument`). Lemon's own MIDI Out, which plays FL's plugin of that name to a device
 //! port, is `crate::lemon_midi_out`.

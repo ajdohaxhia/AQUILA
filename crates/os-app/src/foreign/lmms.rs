@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! LMMS song exchange. File structure and units follow the GPL-2.0-or-later LMMS sources:
 //! DataFile, Track, MidiClip/Pattern, SampleClip, AutomationClip/AutomationPattern, and
 //! the TripleOscillator, AudioFileProcessor and sf2_player instrument state writers.

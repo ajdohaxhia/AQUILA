@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Michael Lane
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 use nih_plug_egui::egui;
 use egui::{Color32, Rect, Pos2, Vec2, Stroke, FontId, Align2};
 use crate::engine::kit::SampleCategory;

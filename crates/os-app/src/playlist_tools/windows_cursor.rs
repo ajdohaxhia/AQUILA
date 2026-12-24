@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Use the installed Windows cursor silhouette and its real hotspot for the original family.
 use super::{Canvas, Cursor};
 use std::{mem, ptr, slice};

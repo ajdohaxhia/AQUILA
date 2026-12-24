@@ -1,3 +1,8 @@
+// Copyright (C) 2026 Christos Koulaxizis
+// Copyright (C) 2026 Michael Lane
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 // Rust adaptation of NULL Riser, Copyright (c) 2026 Christos Koulaxizis, MIT.
 // Pinned original DSP, presets and licence: ../upstream/null-riser/.
 use crate::*;

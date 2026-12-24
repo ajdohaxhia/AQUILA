@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Michael Lane
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Master FX bus DSP: DJ filter, tempo-synced feedback delay, Schroeder reverb.
 //!
 //! All state is pre-allocated in `prepare()`. `process_sample()` does zero heap

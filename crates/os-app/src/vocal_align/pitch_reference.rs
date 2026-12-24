@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Transfer note centres using the timing match, while rendering on the take's own timeline.
 use super::*;
 use crate::vocal::{self, engine::Engine};

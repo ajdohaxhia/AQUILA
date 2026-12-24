@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Michael Lane
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Stereo output pairs captured for consecutive mixer inserts, or folded into the main insert.
 #[derive(Default)]
 pub struct InstrumentOutputs {

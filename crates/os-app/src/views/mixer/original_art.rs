@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Independently movable parts sampled from the approved Original mixer artwork.
 //! Store decoded sprites and their size variants on the UI thread.
 use os_ui::{Canvas, Color, Rect, Sprite};

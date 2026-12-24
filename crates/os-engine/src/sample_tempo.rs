@@ -1,5 +1,6 @@
 // Copyright (C) 2026 ItsAlphaNeon
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 /// Finds a tempo beside an explicit BPM label in a sample filename.
 pub fn tagged_tempo(path: &str) -> Option<f64> {

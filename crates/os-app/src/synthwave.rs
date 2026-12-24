@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Playback lighting is UI state. The project and the audio callback never own these envelopes.
 use crate::app::{App, Live, Shown, State, Ui, Win};
 use os_ui::{Canvas, Color, Rect};

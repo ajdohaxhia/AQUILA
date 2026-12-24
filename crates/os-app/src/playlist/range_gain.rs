@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Michael Lane
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Adjust part of a clip while preserving its source, placement, and fade clock.
 
 use super::{App, Clip, Cmd, EditTarget, PItem, PickKind, State};

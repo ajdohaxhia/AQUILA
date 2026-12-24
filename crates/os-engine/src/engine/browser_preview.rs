@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Independent sample audition injected into a live Mixer track.
 use std::{sync::Arc, time::Duration};
 use std::sync::atomic::{AtomicU32, Ordering};

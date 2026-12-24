@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Native workspace finish. Project track and region colors remain authoritative.
 use crate::{Color, Palette, Style};
 use std::sync::LazyLock;

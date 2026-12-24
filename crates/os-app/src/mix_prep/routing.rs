@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Plan the entire routing graph before touching mixer tracks or channel assignments.
 use super::*;
 use crate::mix_assistant::{edges, reach_master};

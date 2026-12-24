@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 use super::{ROLES, Form, Hit, packs, workspace::button};
 use crate::app::Ui;
 use os_ui::{Font, Rect};

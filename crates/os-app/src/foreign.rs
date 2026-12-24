@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Import arrangement clips into an editable project while retaining the source session.
 use os_model::{ChannelKind, Clip, ClipSource, Note, Pattern, Project};
 use roxmltree::Node;

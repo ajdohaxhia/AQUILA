@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Michael Lane
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Factory pads are embedded in the instrument and recalled by stable sample IDs.
 //! Sounds were rendered with slammer by the Autokit author. See resources/default_samples/README.md.
 

@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Host-side modulation sources. The panel never opens or changes a vendor editor itself.
 use crate::{app::{App,State},playlist::{Cmd,PItem},plugins::{fx_key,fx_of}};
 use os_model::modulation::{self as model,Dock,Kind,Owner,Plugin,Route,Source};

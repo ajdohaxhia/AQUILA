@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Adapt foreign editor pixel layouts to the same display transform as a stock Canvas.
 use std::cell::RefCell;
 use os_theme::design::StockEditorLook;

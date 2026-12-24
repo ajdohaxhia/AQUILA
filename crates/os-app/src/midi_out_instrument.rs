@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! ML MIDI Out's menus. The instrument is the session's (`os_session::midi_out_instrument`): silent, in process, sending
 //! notes and controllers to numbered project ports.
 use crate::app::{App, State, Win};

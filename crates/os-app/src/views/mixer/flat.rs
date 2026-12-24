@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! The flat controls of the featured looks (3036, Graphite, Smooth, Clear, Aero), which bring their own mixer.
 use crate::app::Ui;
 use os_ui::{Color, Rect};

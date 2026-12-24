@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 /// Map authored editor artwork into the same neutral tonal range as the host.
 /// Neutral shadows, panel midtones and white lettering retain their ordering.
 /// Saturated meter bands, warnings and analyzer traces retain their hue.

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Michael Lane
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Frequency-domain resonance detection shared by ML EQ and the causal mixer Tame filters.
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

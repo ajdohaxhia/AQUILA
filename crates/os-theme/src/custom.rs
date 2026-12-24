@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Opt-in styling for the Standard theme. Copy colors only, never workspace
 //! modes, project content, assets, toolbar layouts or transport preferences.
 use crate::{Color, Palette, design, regions};

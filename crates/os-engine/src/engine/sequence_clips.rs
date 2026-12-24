@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Run a hosted step sequencer only inside its editable Playlist clips.
 use super::{PlayMode, TransportInfo, clip_audible};
 use os_model::{ClipSource, ControlPoint, Project};

@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! The ML 12 Bit converter and output stages as a stereo insert effect.
 use super::{Engine, Tone, dsp, editor, rj950, s950};
 use nih_plug::prelude::*;

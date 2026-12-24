@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! TIME-12 by Tilr (GPL-3.0-or-later, `os-app/assets/time12`), carried so that projects saved with it still open. It is
 //! not listed for new projects (`super::legacy_only_effect`): ML Time Shaper took its place.
 use super::{Available, Descriptor, Library};

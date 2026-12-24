@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Voicings shared by ML Wave and ML Vocoder.
 const SCALES: [[i16; 7]; 5] = [
     [0, 2, 4, 5, 7, 9, 11],

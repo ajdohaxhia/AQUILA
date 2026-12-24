@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Independent, logarithmically spaced analysis and synthesis bands.
 //! The envelope stays with its analysis band when the synthesis frequencies move.
 use super::{Readings, Settings};

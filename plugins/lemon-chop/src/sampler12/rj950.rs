@@ -1,4 +1,8 @@
+// Copyright (C) 2026 DCX Audio and contributors
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-only
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! RJ-950 and DCX Core playback and acquisition, adapted for ML Studio on 2026-11-30.
 //! Upstream copyright DCX Audio and contributors. Native port replaces Web Audio
 //! nodes and reuses the plugin's sample loading, host parameter ranges and pad controls.

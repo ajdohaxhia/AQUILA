@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! ML Arcade in the session: the built-in instrument, its bank of synths (the ones a release carries, or the user's own
 //! installed copies) and new instances. Its browser is the interface's (`os_app::arcade`).
 use crate::plugins::{Available, Plugins};

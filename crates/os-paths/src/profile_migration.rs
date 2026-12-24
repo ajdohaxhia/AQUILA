@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Rename the standard profile while preserving the absolute paths already stored in songs and settings.
 
 use crate::{APP_NAME, LEGACY_APP};

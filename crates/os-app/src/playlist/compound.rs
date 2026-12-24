@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Michael Lane
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Reusable Playlist layouts. Ordinary placements feed the playback engine in every project version.
 
 use super::{App, Clip, ClipSource, Cmd, EditTarget, PGeom, PItem, PlTool, Rows, State, clips};

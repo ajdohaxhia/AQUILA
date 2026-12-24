@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Michael Lane
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Picture fitting and source-frame stepping adapted from DAWvid by Jon Waterschoot
 //! (1ba1c57c1f1fc4fef327060966580af424bbb6bd). See DAWvid-LICENSE.txt.
 mod appearance;

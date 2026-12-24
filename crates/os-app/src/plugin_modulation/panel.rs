@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 use super::{Command, PARAMS_PER_PAGE, View};
 use os_model::modulation::{Dock, Kind, MAX_SOURCES, Source};
 use os_theme::Palette;

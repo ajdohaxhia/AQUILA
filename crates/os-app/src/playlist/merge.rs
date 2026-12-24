@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! What a selection of pattern clips plays, written down as one pattern for the merge commands
 //! (`crate::playlist_merge`): the engine's own reading of Channel Rack loops, of trimmed and stretched placements and
 //! of the controls held at a clip's start.

@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Compact ML Clean tool and gesture cursors. Geometry and hotspots use the same 24-unit artwork grid.
 use super::{COPYING, Cursor, GAIN, GRAB, GRABBING, RESIZE, cursor_role};
 use crate::{playlist::PlTool, vocal};

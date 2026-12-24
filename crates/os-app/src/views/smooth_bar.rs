@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Two independent bands: project menus and window controls above the playback surface.
 use super::{FrameInfo, menus, toolbar};
 use crate::app::{Action, Live, State, Ui, Win};

@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Michael Lane
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Three-band upward and downward compression. The detector and gain curves
 //! are adapted from Rui-727/OTT (MIT). See THIRD-PARTY-NOTICES.txt.
 

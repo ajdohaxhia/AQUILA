@@ -1,4 +1,8 @@
+// Copyright (C) 2026 swtdr34mz
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: MPL-2.0
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 // Panel layout adapted from SOLARIUM-23A by swtdr34mz (2026).
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;

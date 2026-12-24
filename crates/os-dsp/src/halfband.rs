@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Ely Erin Fox
 // SPDX-License-Identifier: MIT
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 // Copyright (c) 2026 Ely Erin Fox. See plugins/ml-utility-core/vendor/compressorlab/LICENSE-MIT.
 //! 2x oversampling with a half-band FIR, as `research/1176.md` 7.7 recommends
 //! for the gain multiplication (20 µs attacks) and the waveshapers.

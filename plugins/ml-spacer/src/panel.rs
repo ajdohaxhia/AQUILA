@@ -1,4 +1,6 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 use crate::dsp::{
     BANDS, KEY_FLOOR, MAX_CUT_DB, Processor, Settings, band_frequency, band_position,

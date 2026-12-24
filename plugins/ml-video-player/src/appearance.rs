@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Michael Lane
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 use nih_plug_egui::egui::{self, Color32, Rect, Response, Stroke, StrokeKind};
 use os_theme::{design::StockEditorLook, Color, Palette};
 

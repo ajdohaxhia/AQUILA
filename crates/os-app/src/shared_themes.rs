@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Community theme library. The network only sees portable visual settings and
 //! the two public labels. Applying is an explicit action, independent of browsing.
 use crate::{

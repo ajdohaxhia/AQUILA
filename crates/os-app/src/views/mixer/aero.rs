@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! FL Aero console. Taller windows have room for the original
 //! channel processors. Details keeps those processors accessible at any height.
 pub(super) mod full;

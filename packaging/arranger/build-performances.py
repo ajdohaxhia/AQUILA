@@ -1,3 +1,7 @@
+# Copyright (C) 2026 Michael Lane
+# SPDX-License-Identifier: GPL-3.0-or-later
+# This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 """Build the offline performance catalog from GMD 1.0 and MMA 25.05.0 (authoring dependency: mido)."""
 import argparse
 import csv

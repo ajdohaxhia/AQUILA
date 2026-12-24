@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Clip-local gain for pattern voices, with an output envelope for instruments
 //! that mix their voices internally and do not expose per-note volume.
 use super::{ChannelState, ClipFx, ClipShape, PlayMode, Trigger, pattern_plays};

@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Portable kit-piece overrides. Sample extraction and SFZ assembly run on the
 //! instrument loader, never in the audio callback.
 use base64::{Engine, engine::general_purpose::STANDARD};

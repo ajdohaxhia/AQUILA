@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Michael Lane
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 /// Zero-alloc linear ramp to a target value over a fixed number of samples.
 ///
 /// Used by the FX bus to ease to a new target (e.g. reverb mix) over 1/8 of

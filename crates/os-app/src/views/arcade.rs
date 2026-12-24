@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! The ML Arcade gallery uses full, uncropped screenshots of the original editors.
 use super::dialog::{button, field, frame, hit, place};
 use crate::{

@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! 75% overlap STFT. Two Hann windows sum to 1.5 after overlap-add.
 //! Transfer the smoothed vocal spectrum while retaining carrier phase and stereo balance.
 use super::{Readings, Settings};

@@ -1,4 +1,7 @@
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 //! Instrument pictures shared by Channel Rack and Mixer. Selection is project data; visibility is profile data.
 use crate::{app::State, control::command::Region, icons::Icon, playlist::{self, Cmd, IconOwner, Mark, PItem}};
 use os_ui::{Canvas, Color, Rect};

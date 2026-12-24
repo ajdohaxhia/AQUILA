@@ -3262,7 +3262,8 @@ mod tests {
         };
         let midi = |time: u32, data: [u8; 3]| clap_event_midi { header: head(time, CLAP_EVENT_MIDI, std::mem::size_of::<clap_event_midi>()), port_index: 0, data };
         let push = |p: &mut Plugin| {
-            let outs = clap_output_events { ctx: &mut p.param_out as *mut Vec<OutEv> as *mut c_void, try_push: Some(push_out) };
+            let mut output = OutputContext { parameters: &mut p.param_out, midi: None };
+            let outs = clap_output_events { ctx: (&mut output as *mut OutputContext<'_>).cast(), try_push: Some(push_out) };
             let (on, off) = (note(3, CLAP_EVENT_NOTE_ON, 60, 0.5), note(9, CLAP_EVENT_NOTE_OFF, 60, 0.0));
             let (mon, moff) = (midi(4, [0x91, 64, 127]), midi(7, [0x91, 64, 0]));
             for h in [&on.header, &mon.header, &moff.header, &off.header] {

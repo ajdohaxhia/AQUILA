@@ -1,4 +1,8 @@
+// Copyright (C) 2009 Robin Schmidt
+// Copyright (C) 2026 Michael Lane
 // SPDX-License-Identifier: MIT
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 // Adapted from the TB_303 branch of Open303's rosic_TeeBeeFilter, by Robin Schmidt,
 // with the diode-ladder work credited there to mystran and kunn.
 // https://github.com/maddanio/open303/blob/master/Source/DSPCode/rosic_TeeBeeFilter.h
