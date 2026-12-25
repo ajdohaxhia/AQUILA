@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=ML Bus Comp	id=clap:org.aquila.ml-bus-comp	format=clap	body=params
+Threshold = 200
+Ratio = 1
+Attack ms = 4
+Makeup = 90
+Low cut = 286
+Range = 60

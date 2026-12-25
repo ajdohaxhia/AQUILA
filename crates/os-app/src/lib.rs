@@ -75,6 +75,7 @@ mod browser_preview;
 mod plugin_downloads;
 mod shared_themes;
 mod plugin_picker;
+mod plugin_words;
 mod plugin_artwork;
 mod plugin_previews;
 mod starter_pack;

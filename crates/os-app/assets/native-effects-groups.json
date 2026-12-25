@@ -5,6 +5,8 @@
     "ML Drum Mix"
   ],
   "Dynamics": [
+    "ML Gate",
+    "ML Bus Comp",
     "ML 11766",
     "ML LA2AA",
     "ML De-Esser",
@@ -24,6 +26,7 @@
     "ML Spacer",
     "ML Filter",
     "ML Split",
+    "ML Low End",
     "Lemon Filter",
     "Lemon Parametric EQ",
     "Pulp Filter"
@@ -40,6 +43,7 @@
   "Modulation": [
     "ML Riser",
     "ML Chorus",
+    "ML Rotor",
     "ML Time Shaper",
     "ML Vocoder",
     "Lemon Flanger",
@@ -57,6 +61,7 @@
     "Lemon Fast Distortion"
   ],
   "Stereo and Utility": [
+    "ML Width",
     "ML Orbit",
     "ML Patch",
     "ML Phase",

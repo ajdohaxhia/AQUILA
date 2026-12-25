@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=ML Gate	id=clap:org.aquila.ml-gate	format=clap	body=params
+Threshold = 250
+Hysteresis = 80
+Range = 0
+Attack = 191
+Hold = 400
+Release = 392

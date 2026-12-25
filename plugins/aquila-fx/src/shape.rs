@@ -1,0 +1,80 @@
+// Copyright (C) 2026 AQUILA contributors
+// SPDX-License-Identifier: GPL-3.0-or-later
+// This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
+//! Curves that bend a sound, each with its integral: a sample is bent as the average of the curve between it and the
+//! one before, which takes most of the tones that do not belong off (Parker, Zavalishin and Le Bivic, "Reducing the
+//! Aliasing of Nonlinear Waveshaping Using Continuous-Time Convolution", DAFx-16).
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shape {
+    /// Round and even, as tape.
+    Soft,
+    /// Straight for longer, then a firm edge.
+    Crisp,
+    /// Its two sides differ, as a diode's.
+    Diode,
+    /// Turns back over itself.
+    Fold,
+    /// Untouched to three quarters of the way, then never over -0.5 dB.
+    Ceiling,
+}
+
+const TOP: f64 = 0.944_060_876_285_923;
+const KNEE: f64 = 0.75 * TOP;
+
+impl Shape {
+    /// The curve, whose slope is 1 where nothing comes in.
+    pub fn at(self, x: f64) -> f64 {
+        match self {
+            Shape::Soft => x.tanh(),
+            Shape::Crisp => if x.abs() < 1.5 { x - 4.0 * x.powi(3) / 27.0 } else { x.signum() },
+            Shape::Diode => if x >= 0.0 { 1.0 - (-x).exp() } else { ((2.0 * x).exp() - 1.0) / 2.0 },
+            Shape::Fold => x.sin(),
+            Shape::Ceiling => if x.abs() <= KNEE { x } else { x.signum() * (KNEE + (TOP - KNEE) * ((x.abs() - KNEE) / (TOP - KNEE)).tanh()) },
+        }
+    }
+
+    fn slope(self, x: f64) -> f64 {
+        let e = 1e-4;
+        (self.at(x + e) - self.at(x - e)) / (2.0 * e)
+    }
+
+    /// The integral of the curve from nothing to `x`.
+    fn sum(self, x: f64) -> f64 {
+        let log_cosh = |v: f64| v.abs() + (-2.0 * v.abs()).exp().ln_1p() - std::f64::consts::LN_2;
+        let a = x.abs();
+        match self {
+            Shape::Soft => log_cosh(x),
+            Shape::Crisp => if a < 1.5 { x * x / 2.0 - x.powi(4) / 27.0 } else { a - 9.0 / 16.0 },
+            Shape::Diode => if x >= 0.0 { x + (-x).exp() - 1.0 } else { (2.0 * x).exp() / 4.0 - x / 2.0 - 0.25 },
+            Shape::Fold => 1.0 - x.cos(),
+            Shape::Ceiling => if a <= KNEE { x * x / 2.0 } else { KNEE * KNEE / 2.0 + KNEE * (a - KNEE) + (TOP - KNEE).powi(2) * log_cosh((a - KNEE) / (TOP - KNEE)) },
+        }
+    }
+
+    /// The curve off its middle by `off`, which gives a sound its even harmonics; still nothing for nothing, and of
+    /// slope 1 there.
+    pub fn leaning(self, x: f64, off: f64) -> f64 { if off == 0.0 { self.at(x) } else { (self.at(x + off) - self.at(off)) / self.slope(off) } }
+}
+
+/// One voice through a curve.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Bend { x: f64, sum: f64, shape: Option<Shape> }
+
+impl Bend {
+    pub fn run(&mut self, shape: Shape, x: f64) -> f64 {
+        if self.shape != Some(shape) { *self = Bend { x: self.x, sum: shape.sum(self.x), shape: Some(shape) }; }
+        let sum = shape.sum(x);
+        let far = x - self.x;
+        let y = if far.abs() > 1e-5 { (sum - self.sum) / far } else { shape.at((x + self.x) / 2.0) };
+        (self.x, self.sum) = (x, sum);
+        y
+    }
+
+    /// `Shape::leaning`, bent the same way.
+    pub fn lean(&mut self, shape: Shape, x: f64, off: f64) -> f64 {
+        let y = self.run(shape, x + off);
+        if off == 0.0 { y } else { (y - shape.at(off)) / shape.slope(off) }
+    }
+}

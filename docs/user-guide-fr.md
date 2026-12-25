@@ -2658,6 +2658,84 @@ Utilisez le slot d'effet **Sidechain input** menu pour choisir un déclencheur s
 
 Utilisation **Paramètres > Visibilité > Stock plugins** pour masquer ML Spacer des menus plugins. Les projets existants conservent leurs instances sauvegardées et leur routage.
 
+### ML Gate
+<!-- article-id: ML Gate -->
+Keywords: noise gate, porte de bruit, gate, expandeur, ducker, sidechain, chaîne latérale, silence, repisse, ronflement entre les notes
+
+Ajoutez **ML Gate** depuis **Dynamics** pour faire taire ce qui se trouve entre les notes : le ronflement d’un ampli, le charley dans le micro de la caisse claire, la pièce entre deux mots.
+
+Réglez **Threshold** juste au-dessus de ce qui doit partir. L’image montre le niveau de la clé qui défile, clair là où le gate laisse passer le son ; la ligne blanche ouvre le gate, la ligne fine en dessous le referme. **Hysteresis** est la distance entre les deux et empêche une note qui hésite autour du seuil de faire battre le gate. **Range** est l’atténuation du gate fermé, jusqu’à **Silent**. **Attack**, **Hold** et **Release** sont les temps d’ouverture, de maintien et de fermeture.
+
+**Look-ahead** ouvre le gate 1 ou 5 ms avant l’arrivée du son, aucune attaque n’est perdue. AQUILA retarde les autres pistes d’autant.
+
+Une autre piste peut ouvrir le gate. Sélectionnez cette piste, faites un clic droit sur la flèche de routage de la tranche qui porte le gate et choisissez **Sidechain to this track** ; le menu **Sidechain input** de la fente d’effet en choisit une quand il y en a plusieurs. Une grosse caisse qui ouvre le gate d’une basse tenue est l’emploi classique. Sans sidechain, le gate écoute sa propre tranche, et avec **Side chain** éteint il le fait toujours. **Low cut** et **High cut** écartent une partie de la clé, et **Listen** la fait entendre pendant le réglage ; un export ne la contient jamais.
+
+**Duck** retourne le gate : le son baisse de la valeur de Range tant que la clé dépasse le seuil.
+
+Related: ML Spacer | ML Bus Comp
+
+### ML Bus Comp
+<!-- article-id: ML Bus Comp -->
+Keywords: compresseur de bus, bus compressor, glue, bus de mixage, bus batterie, VCA, compresseur stéréo, aiguille, auto release, compression parallèle
+
+Ajoutez **ML Bus Comp** depuis **Dynamics** sur la tranche où passe un groupe de pistes, comme la batterie ou tout le mixage. Il baisse un peu l’ensemble en même temps, et le groupe sonne comme un seul son.
+
+Baissez **Threshold** jusqu’à ce que l’aiguille bouge de 2 à 4 dB dans les passages les plus forts, puis rendez le niveau avec **Makeup**. Un **Ratio** de 2:1 agit en douceur et tôt, 10:1 tient fermement. Une **Attack** lente (10 ou 30 ms) laisse passer le début de chaque coup ; une rapide l’aplatit. **Release** sur **Auto** relâche tout de suite un coup isolé et lentement un passage fort, ce qui convient à la plupart des musiques.
+
+**Low cut** empêche les basses de faire pomper le reste : le compresseur n’entend pas ce qui est en dessous. **Range** est la réduction maximale. **Mix** remélange le son intact, pour une compression parallèle dans une seule tranche. **Clip** arrondit ce qui dépasserait −0,5 dB. Avec **Side chain** allumé, une piste envoyée en sidechain commande la réduction.
+
+Related: ML 11766 and ML LA2AA | ML Limiter
+
+### ML Saturator
+<!-- article-id: ML Saturator -->
+Keywords: saturation, saturateur, distorsion, chaleur, harmoniques, lampe, bande, overdrive, wavefolder, distorsion multibande, exciter
+
+Ajoutez **ML Saturator** depuis **Distortion** pour colorer un son, d’un peu de chaleur à la vraie saleté. L’image de gauche est la courbe que traverse le son ; celle de droite montre les harmoniques qu’elle donne à une note, les paires en jaune et les impaires en rouge.
+
+Choisissez un caractère. **Soft** arrondit comme une bande, **Crisp** reste propre plus longtemps puis casse net, **Diode** traite différemment les deux moitiés de l’onde, et **Fold** replie l’onde sur elle-même pour des sons métalliques. **Drive** pousse le son à l’entrée. **Even** ajoute des harmoniques paires, plus pleines. **Focus** à droite agit davantage sur les aigus, à gauche davantage sur les graves.
+
+**Auto level** rend le son à peu près aussi fort qu’il est entré : vous jugez la couleur, pas le volume. **3 bands** coupe le son à **Low split** et **High split** et donne à chaque bande son drive et son niveau : par exemple, réchauffez les médiums d’un mixage et laissez ses basses intactes.
+
+Il travaille à quatre fois la fréquence du projet, ce qui écarte les sons étrangers et durs. Cela prend 32 échantillons, qu’AQUILA compense sur les autres pistes.
+
+Related: ML Waveshaper | ML Tape | ML Fast Distortion
+
+### ML Low End
+<!-- article-id: ML Low End -->
+Keywords: infrabasse, sub bass, subharmonique, octave, 808, grosse caisse, renfort de basse, fondamentale manquante, haut-parleurs de téléphone, petits haut-parleurs
+
+Ajoutez **ML Low End** depuis **EQ and Filters** sur une basse, une 808 ou une grosse caisse : un son qui joue une note à la fois.
+
+**Octave below** ajoute une note une octave plus bas, pour le poids sur de grands haut-parleurs. **Harmonics** ajoute des harmoniques tirées de la basse : un téléphone ou un ordinateur portable, qui ne peut pas jouer la basse elle-même, fait quand même entendre la note. **Even to odd** change leur couleur. Les deux suivent le niveau de la basse, une note douce reçoit donc aussi sa part.
+
+**Range** est l’endroit où finit la basse, la ligne blanche de l’image : placez-la un peu au-dessus de la note la plus haute. **Lows** monte ou baisse la basse d’origine sous ce qui est ajouté. **Low cut** retire ce qui est sous l’audible. **Added only** fait entendre seulement ce que l’effet ajoute, pour le régler à l’oreille ; un export ne l’utilise jamais.
+
+Related: ML EQ controls and processing modes | ML Saturator
+
+### ML Width
+<!-- article-id: ML Width -->
+Keywords: largeur stéréo, élargir, élargisseur, compatible mono, mono vers stéréo, imager, corrélation, goniomètre
+
+Ajoutez **ML Width** depuis **Stereo and Utility** pour étaler un son mono entre les haut-parleurs : un synthé, une guitare, des chœurs. Ce qu’il ajoute d’un côté, il le retire de l’autre, et la somme des deux côtés reste la même : sur un téléphone ou une sono de club en mono, rien ne maigrit ni ne disparaît.
+
+**Width** règle l’ampleur. **Mono below** garde les basses au milieu. **Punch** retient les attaques au milieu, pour que la batterie et les sons pincés gardent leur impact. **Tight** est clair et proche, **Wide** plus grand et plus doux. **Sides** règle la stéréo que le son possède déjà.
+
+Le nuage montre le son entre la gauche et la droite. La barre en dessous dit à quel point les deux côtés se ressemblent : +1 est mono, 0 est la largeur à ne pas dépasser, et l’orange signifie que les côtés s’opposent.
+
+Related: ML Stereo Enhancer | ML Orbit
+
+### ML Rotor
+<!-- article-id: ML Rotor -->
+Keywords: haut-parleur tournant, rotary speaker, orgue, pavillon, tambour, trémolo, vibrato, doppler, cabine
+
+Ajoutez **ML Rotor** depuis **Modulation** pour le son du haut-parleur tournant d’un orgue, aussi sur des guitares, des pianos électriques et des voix. Un pavillon pour les aigus et un tambour pour les graves tournent devant deux micros ; l’image les montre d’en haut, comme vous les entendez.
+
+**Slow** donne un mouvement calme et **Fast** un trémolo vif. Passez de l’un à l’autre en jouant, ou automatisez **Speed** : le pavillon y est vite et le lourd tambour suit. **Weight** raccourcit ou allonge ce passage, et **Stop** les laisse s’arrêter.
+
+**Drive** réchauffe le son dans l’ampli de la cabine. **Drum to horn** règle leur équilibre, **Depth** la force du mouvement, et **Microphones** leur écart, donc la largeur du son.
+
+Related: ML Chorus | ML Time Shaper
+
 ### ML Vocals, guitares ML et mélange de tambour ML
 <!-- article-id: ML Vocals, ML Guitars and ML Drum Mix -->
 Keywords: vocal channel strip guitars reamp di drums mix kick snare cowbell gate polarity delay doubling a b compare

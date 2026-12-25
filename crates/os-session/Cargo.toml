@@ -78,6 +78,12 @@ os-vst2 = { workspace = true, optional = true }
 os-paths.workspace = true
 lemon-hall = { path = "../../plugins/lemon-hall", features = ["linked"] }
 ml-orbit = { path = "../../plugins/ml-orbit", features = ["linked"] }
+ml-gate = { path = "../../plugins/ml-gate", features = ["linked"] }
+ml-bus-comp = { path = "../../plugins/ml-bus-comp", features = ["linked"] }
+ml-saturator = { path = "../../plugins/ml-saturator", features = ["linked"] }
+ml-low-end = { path = "../../plugins/ml-low-end", features = ["linked"] }
+ml-width = { path = "../../plugins/ml-width", features = ["linked"] }
+ml-rotor = { path = "../../plugins/ml-rotor", features = ["linked"] }
 lemon-tape = { path = "../../plugins/lemon-tape", features = ["linked"] }
 libloading = "0.8"
 ml-drums = { path = "../../plugins/ml-drums" }

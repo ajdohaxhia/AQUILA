@@ -162,13 +162,13 @@ Every AQUILA install includes these, with no extra downloads.
 | Category | Plug-ins |
 | --- | --- |
 | Channel strips | ML Vocals, ML Guitars, ML Drum Mix |
-| EQ and filters | ML EQ (with dynamic EQ and analyzer), ML Filter, Lemon Filter, ML Spacer, ML Split (multiband crossover) |
-| Dynamics | ML 11766 (FET), ML LA2AA (optical), ML Press, ML Limiter, ML OTT, ML Transient Processor, ML Soft Clipper, ML De-Esser, Spectral Duck |
+| EQ and filters | ML EQ (with dynamic EQ and analyzer), ML Filter, Lemon Filter, ML Spacer, ML Low End (octave and harmonics for basses), ML Split (multiband crossover) |
+| Dynamics | ML Gate (with side chain), ML Bus Comp, ML 11766 (FET), ML LA2AA (optical), ML Press, ML Limiter, ML OTT, ML Transient Processor, ML Soft Clipper, ML De-Esser, Spectral Duck |
 | Space | ML Reverb, ML Hall, ML Space (impulse responses), ML Delay, ML Multiband Delay, ML Orbit (8D) |
-| Modulation | ML Chorus, Lemon Flanger, Lemon Phaser, ML Vocoder, Lemon Vocoder, ML Time Shaper, ML Riser |
+| Modulation | ML Chorus, ML Rotor (turning speaker), Lemon Flanger, Lemon Phaser, ML Vocoder, Lemon Vocoder, ML Time Shaper, ML Riser |
 | Distortion | ML Tape, ML Saturator, ML Fast Distortion, ML Amp, ML Waveshaper, ML 12 Bit FX |
 | Pitch | ML Vocal Tune, ML Pitch Shift, ML Frequency Shift |
-| Stereo and utility | ML Patch (effects joined freely), ML Stereo Enhancer, ML Stereo Shaper, ML Balance, ML Gain, ML Phase, Lemon Peak Controller, Lemon Formula Controller |
+| Stereo and utility | ML Patch (effects joined freely), ML Width (wide, and the same in mono), ML Stereo Enhancer, ML Stereo Shaper, ML Balance, ML Gain, ML Phase, Lemon Peak Controller, Lemon Formula Controller |
 | Listening and editing | ML Meter, ML Reference (A/B against a reference song), Lemon Drop (spectrum and waveform view), ML Tesla (audio editor), ML Video Player |
 | Mastering | Master Assistant |
 

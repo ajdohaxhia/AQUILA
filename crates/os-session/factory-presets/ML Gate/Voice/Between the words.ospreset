@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=ML Gate	id=clap:org.aquila.ml-gate	format=clap	body=params
+Threshold = 400
+Hysteresis = 50
+Range = 560
+Attack = 276
+Hold = 416
+Release = 369
+Look-ahead = 1
+Low cut = 182

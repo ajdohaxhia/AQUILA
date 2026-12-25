@@ -80,20 +80,21 @@ pub(super) fn accent(name: &str, p: &Palette) -> Color {
         return p.accent;
     }
     let rgb = match name {
-        "ML Reverb" | "ML Hall" | "ML Orbit" | "ML Space" | "ML Delay" | "ML Multiband Delay" => 0x54b8f5,
+        "ML Reverb" | "ML Hall" | "ML Orbit" | "ML Width" | "ML Space" | "ML Delay" | "ML Multiband Delay" => 0x54b8f5,
         "ML Limiter"
         | "ML Press"
         | "ML 11766"
         | "ML LA2AA"
         | "ML De-Esser"
         | "ML Transient Processor"
+        | "ML Bus Comp"
         | ml_utility_core::ott::NAME => 0xf1ad71,
-        "ML Soft Clipper" | "ML Fast Distortion" | "ML Waveshaper" | "ML Tape" | "ML Amp" => {
+        "ML Soft Clipper" | "ML Fast Distortion" | "ML Waveshaper" | "ML Tape" | "ML Amp" | "ML Saturator" => {
             0xf58d79
         }
-        "ML EQ" | "ML Filter" | "ML Split" | "ML Spacer" => 0x67d9c0,
+        "ML EQ" | "ML Filter" | "ML Split" | "ML Spacer" | "ML Gate" => 0x67d9c0,
         "ML Chorus" | "ML Time Shaper" | "TIME-12" | "ML Phase" | "ML Frequency Shift"
-        | "ML Riser" => 0xb9a3f6,
+        | "ML Riser" | "ML Low End" => 0xb9a3f6,
         "ML Vocal Tune" | "ML Tuner" | "ML Pitch Shift" | "ML Vocoder" | "ML Vocals" => 0xf39ec7,
         "ML Sampler" | "ML Pure Player" | "ML Drums" | "ML Chop" => 0x7dd5b5,
         "ML Wave" | "ML Plasma" | "ML Trio" | "ML Citrus" => 0x8cbeff,

@@ -1586,3 +1586,65 @@ Fatta il 25 dicembre nella pull request 1: file di `michael-lane`, poi solo gli 
 - **Provata nell'app vera il 25 dicembre** con clic veri (`tocca.sh`), su 30 secondi di canzone: 4 stem in 11 s, 6 in 10 s, tracce nuove e originale in muto, somma degli stem meno originale sotto −91 dB, annullamento a metà senza resti, modello mancante e modello rovinato. Non provato lì: il download vero (lo prova un server locale nei test) e undo da tastiera (passa dai test).
 - **Lanciare i test di `os-app` a mano** richiede `DEVELOPER_DIR=/Library/Developer/CommandLineTools` anche mentre girano (compilano il motore vocale) e `OPENSTUDIO_USER_DIR` su una cartella vuota, altrimenti vedono il profilo vero.
 - Per rifare le misure: `a_real_song_becomes_four_and_six_stems` (ignorato, vuole `AQUILA_STEMS_ROOT` e `AQUILA_STEMS_SONG`).
+
+---
+
+## 35. Sei effetti nuovi (`plugins/aquila-fx`) — 25 dicembre 2026
+
+Richiesta dell'owner: "fai una ricerca e crea altri plugin". La ricerca ha confrontato gli effetti di serie con quelli di Logic, Live, Bitwig, Cubase e Fender Studio Pro, e ha tolto dall'elenco ciò che c'era già sotto un altro nome (tremolo e auto-pan in ML Balance, wah in ML Filter, beat repeat e shimmer in ML Time Shaper, doubler in ML Chorus). Restavano questi.
+
+| Effetto | Che cosa mancava |
+| --- | --- |
+| **ML Gate** | Un gate aperto da un'altra traccia, con chiave filtrata, isteresi, look-ahead e Duck |
+| **ML Bus Comp** | Un compressore da bus: rilascio automatico, ginocchio che segue il rapporto, lancetta, Clip a −0,5 dB |
+| **ML Saturator** | Era nel README, nel menu e nei gruppi, ma non esisteva. Quattro caratteri, armoniche pari, una o tre bande, livello pareggiato |
+| **ML Low End** | L'ottava sotto e le armoniche per i piccoli altoparlanti, alla stessa parte del suono a ogni volume |
+| **ML Width** | Allargare un suono mono senza che la somma cambi |
+| **ML Rotor** | L'altoparlante rotante degli organi |
+
+### Come sono fatti
+
+- **`lib.rs`**: `trait Effect` (impostazioni, suono, finestra) e `Fx<E>`, il plug-in attorno: ingresso della chiave, latenza che può cambiare mentre suona, valori impossibili fermati all'ingresso, `set_exporting` per ciò che si ascolta soltanto.
+- **`control.rs`**: che cosa vuol dire ogni passo di una manopola, il suo testo e la lettura di un testo scritto a mano; `describe!` ne fa la `Spec` che il telaio di `lemon-small-fx` conosce. Gli `id` dei parametri stanno nei progetti salvati: non cambiarli, e aggiungere i nuovi in fondo.
+- **`filter.rs`**: filtro a variabili di stato, incroci a 24 dB/ottava, massimo mobile, sovracampionamento per quattro (129 prese, 32 campioni di ritardo). **`shape.rs`**: le curve con il loro integrale (ADAA). **`panel.rs`**: i pezzi delle finestre.
+- **`plugins/ml-gate`** e gli altri cinque: solo l'esportazione CLAP e VST3.
+- La chiave senza side chain è il suono della traccia stessa: è il motore che la passa così (`run_slot`). In un altro programma un ingresso scollegato è silenzio: lì va spento **Side chain**.
+
+### Aggiungerne un altro
+
+Un file in `aquila-fx`, una riga `pub type` in `lib.rs`, il pacchetto di dieci righe in `plugins/`, poi: `Cargo.toml` (members), `crates/os-session/Cargo.toml` e `plugins.rs` (`LINKED_EFFECTS` e la lista degli ingressi, nello stesso ordine), `tools/bundle-plugins`, `native-effects-groups.json`, `plugin_window/stock.rs` (colore), `plugin_artwork.rs` (immagine), `plugin_words.rs` (parole per trovarlo), le due guide, README, CREDITS.
+
+### Verifiche
+
+- `cargo test -p aquila-fx`: tempi del gate a mezzo millisecondo, curva del compressore a 0,02 dB, toni estranei del saturatore sotto −80 dB (Soft, 24 dB di Drive, 5 kHz), ottava di ML Low End costante entro 0,1 dB da 0 a −40 dBFS, somma mono di ML Width identica entro un milionesimo, velocità del rotore. Tutti: stesso suono con blocchi di 1, 193 e 512 campioni, da 8 a 384 kHz, ogni manopola ai due estremi, ogni impostazione una volta sola nella finestra.
+- Le immagini del selettore: `OS_SHOT_DIR=<cartella> cargo test -p aquila-fx pictures -- --ignored`.
+
+### Cosa resta (dalla stessa ricerca)
+
+Suoni pronti e gate per ML Amp (oggi si apre vuoto), accordi da un tasto come effetto sulle note, una batteria sintetica, delay a pattern, risonatori accordati, un EQ che copia il suono di un'altra traccia. Il progetto di ognuno, con le formule e le prove, è in `catene-vocali/appunti/progetto-plugin.md` sul disco dell'owner. Non copiare da `plugins/ml-plasma/vendor/gridline`: è GPL-3.0-only.
+
+---
+
+## 36. Caccia ai difetti — 25 dicembre 2026
+
+Trovati leggendo il codice percorso per percorso e con una scimmia che preme a caso; ognuno è stato ricontrollato e ha una prova sua.
+
+**Lavoro o suono che si perdeva**
+
+- Una canzone nuova senza tracce, come la apre l'aspetto Studio, **non si salvava** ("no channels") finché non aveva un canale. Ora il file senza canali è valido, e i canali aggiunti dopo trovano il loro posto (`os-flp`, `Layout::rack`).
+- Curve di intonazione, segni della partitura e velocità delle clip pattern finivano **su un'altra nota o clip** dopo il salvataggio, se erano state create in un ordine diverso dal tempo.
+- Le copie automatiche e quelle di recupero erano senza lo stato di AQUILA (clip al contrario, compensazione, icone, posti immersivi).
+- "Clean up and save" poteva **cancellare campioni** usati solo dai pad della batteria o dallo slicer; il progetto compresso non li portava. Ora conta tutto ciò che il file del progetto nomina, e `own_samples.rs` li copia, li sposta e li cerca.
+- Togliere il nome a un canale bloccava ogni salvataggio.
+- New, Open e chiusura durante una registrazione mettevano la registrazione **nella canzone nuova** o la perdevano. Ora finisce nella sua, e solo dopo si va avanti (`after_take`).
+- Con il disco pieno la registrazione continuava a vuoto fino a Stop. Ora si ferma subito e tiene ciò che è scritto, anche senza spazio per una seconda copia (`wav_in_place`). Le registrazioni oltre i 4 GB scendono a 24 o 16 bit invece di fallire.
+- Con punti di tempo nella canzone, le registrazioni partivano nel posto sbagliato.
+- "Copy used samples" scambiava due suoni con lo stesso nome e la stessa grandezza.
+- Un clip al contrario tornava al contrario dopo averlo raddrizzato; nelle tracce congelate l'impostazione si perdeva.
+- Un valore impossibile da un plug-in ammutoliva la traccia per sempre.
+- L'esportazione immersiva lasciava fuori ciò che suona dritto nel Master e ignorava i livelli delle mandate; in cuffia un suono collocato era più forte.
+- Con la qualità alta spenta, l'esportazione poteva contenere la canzone di ML Reference.
+
+**Il resto**: Delete dal menu di una nota cancellava l'automazione sotto; la separazione scriveva sopra la domanda "Salvare?"; un crash con la riga Region dopo annulla e ripeti; ripeti di un passo composto riportava solo il primo di più canali; esportare più tracce sopra file esistenti falliva alla fine; "Arm recording" dal menu della traccia non registrava nulla; gli stili delle clip perdevano lo stretch proprio e si sommavano; "Fill gaps" accettava un fondo accelerato; una traccia nuova da un file MIDI finiva dove stava il puntatore; annullare una traccia da registrare lasciava il suo insert; "un'altra traccia come questa" non faceva nessuna traccia per uno strumento; un AAF con una registrazione mancante perdeva i suoi tagli; il ciclo di una canzone compariva in quella dopo; "Record from" e "Monitor external input" di una traccia non erano nel file; una canzone già salvata con nome veniva riproposta come recupero all'avvio seguente.
+
+**La scimmia** (`monkey.rs`, ignorata): `AQUILA_MONKEY=<primo seme>,<semi>,<passi> cargo test -p os-app --lib monkey -- --ignored --nocapture`, su un profilo vuoto e in una gabbia senza rete. Ogni 7 passi annulla e ripete, ogni 40 salva e rilegge, e la canzone deve restare uguale.

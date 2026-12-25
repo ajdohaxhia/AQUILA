@@ -218,7 +218,8 @@ pub fn rows(s: &State) -> Vec<Row> {
                 continue;
             }
             for (at, e) in list.iter().enumerate() {
-                let other = [&e.vendor, category_text(e, effect), format_text(e)].map(crate::command_search::fold).join(" ");
+                let known = if e.builtin { crate::plugin_words::of(&e.name) } else { String::new() };
+                let other = [&e.vendor, category_text(e, effect), format_text(e), known.as_str()].map(crate::command_search::fold).join(" ");
                 if let Some(r) = rank(&crate::command_search::fold(&e.label), &other, &words) {
                     hits.push((r, !e.favorite, e.label.to_lowercase(), Row::Plugin { effect, at }));
                 }

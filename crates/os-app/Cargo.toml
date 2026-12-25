@@ -71,6 +71,7 @@ ml-vocal-tune = { path = "../../plugins/ml-vocal-tune", features = ["linked"] }
 ml-amp = { path = "../../plugins/ml-amp", features = ["linked"] }
 ml-channel-mix = { path = "../../plugins/ml-channel-mix", features = ["linked"] }
 ml-spacer = { path = "../../plugins/ml-spacer" }
+aquila-fx = { path = "../../plugins/aquila-fx" }
 ml-reference = { path = "../../plugins/ml-reference", features = ["linked"] }
 ml-split = { path = "../../plugins/ml-split", features = ["linked"] }
 ml-waveshaper = { path = "../../plugins/ml-waveshaper", features = ["linked"] }

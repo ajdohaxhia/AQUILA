@@ -1,0 +1,6 @@
+OSPRESET 1
+plugin=ML Low End	id=clap:org.aquila.ml-low-end	format=clap	body=params
+Range = 438
+Octave below = 0
+Harmonics = 80
+Even to odd = 60

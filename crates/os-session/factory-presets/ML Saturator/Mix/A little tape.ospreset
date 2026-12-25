@@ -1,0 +1,5 @@
+OSPRESET 1
+plugin=ML Saturator	id=clap:org.aquila.ml-saturator	format=clap	body=params
+Drive = 40
+Even = 10
+Focus = 90

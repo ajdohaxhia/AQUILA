@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=ML Saturator	id=clap:org.aquila.ml-saturator	format=clap	body=params
+Bands = 1
+Character = 2
+Drive = 160
+Low drive = 0
+Mid drive = 200
+High drive = 120
+High level = 80
+Low split = 205

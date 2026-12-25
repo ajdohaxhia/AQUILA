@@ -64,6 +64,8 @@ These came with ML Studio 1.2. The files we received do not say who made them or
 
 The turning sound of ML Orbit and the headphone version of the immersive mix use the head model of C. P. Brown and R. O. Duda, *A Structural Model for Binaural Sound Synthesis*, IEEE Transactions on Speech and Audio Processing 6 (1998). Loudness and the immersive master follow the open recommendations ITU-R BS.1770, BS.2076 and BS.2088.
 
+These effects were written for AQUILA after published work: ML Bus Comp after D. Giannoulis, M. Massberg and J. D. Reiss, *Digital Dynamic Range Compressor Design*, JAES 60 (2012); the curves of ML Saturator after J. D. Parker, V. Zavalishin and E. Le Bivic, *Reducing the Aliasing of Nonlinear Waveshaping Using Continuous-Time Convolution*, DAFx-16; ML Low End after E. Larsen and R. M. Aarts, *Audio Bandwidth Extension* (2004); ML Width after R. Orban, *A Rational Technique for Synthesizing Pseudo-Stereo from Monophonic Sources*, JAES 18 (1970); ML Rotor after J. O. Smith, S. Serafin, J. Abel and D. Berners, *Doppler Simulation and the Leslie*, DAFx-02. No code was taken from anyone for them.
+
 ## Code libraries
 
 Every library compiled into AQUILA is in the [third-party notices](THIRD-PARTY-NOTICES.txt) with its license.

@@ -88,7 +88,7 @@ fn entries(s:&State,effect:bool)->Vec<&Entry>{
     let v=&s.plugin_picker;
     if (effect && matches!(v.target,Target::AttachedInstrument|Target::PlaylistInstrument(_)|Target::LaneInstrument(..)|Target::Gen(_)|Target::Replace(_)|Target::Stack(_))) || (!effect && matches!(v.target,Target::Fx(_)|Target::ClipFx(..)))
         || (v.filter==1 && effect) || (v.filter==2 && !effect) {return Vec::new();}
-    let q=v.query.as_str().to_lowercase();
+    let q=crate::command_search::fold(v.query.as_str());
     let words: Vec<_> = q.split_whitespace().collect();
     let lists=if v.filter==5{&s.plugdb.blacklisted}else{&s.plugdb.lists};let list=if effect{&lists.fx}else{&lists.gens};
     let category = category_filter(s, effect);
@@ -96,12 +96,16 @@ fn entries(s:&State,effect:bool)->Vec<&Entry>{
         if category.is_some_and(|category| category != e.category) { return false; }
         if v.filter == 3 && !e.favorite { return false; }
         if words.is_empty() { return true; }
-        let text = format!("{} {} {} {}",e.label,e.vendor,e.category,crate::plugin_db::format_label(e.format)).to_lowercase();
+        let known = if e.builtin { crate::plugin_words::of(&e.name) } else { String::new() };
+        let text = crate::command_search::fold(&format!("{} {} {} {} {known}",e.label,e.vendor,e.category,crate::plugin_db::format_label(e.format)));
         words.iter().all(|word| text.contains(word))
     }).collect();
     rows.sort_by_cached_key(|e| (match v.sort {1=>e.vendor.to_lowercase(),2=>e.category.to_lowercase(),_=>String::new()},e.label.to_lowercase()));
     rows
 }
+/// The names of the plug-ins that the search finds now.
+#[cfg(test)]
+pub(crate) fn found(s: &State, effect: bool) -> Vec<String> { entries(s, effect).iter().map(|e| e.name.clone()).collect() }
 fn choices(s:&State)->Vec<(bool,usize)>{[true,false].into_iter().flat_map(|fx|entries(s,fx).into_iter().map(move|e|(fx,e.index))).collect()}
 fn panes(s:&State)->Vec<bool>{
     match s.plugin_picker.target {

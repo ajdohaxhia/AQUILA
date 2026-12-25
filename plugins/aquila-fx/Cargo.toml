@@ -1,0 +1,12 @@
+[package]
+name = "aquila-fx"
+description = "AQUILA's own effects: the sound and the windows of ML Gate, ML Bus Comp, ML Saturator, ML Low End, ML Width and ML Rotor"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+lemon-small-fx = { path = "../lemon-small-fx" }
+os-plugkit = { path = "../../crates/os-plugkit" }
+os-ui = { path = "../../crates/os-ui" }

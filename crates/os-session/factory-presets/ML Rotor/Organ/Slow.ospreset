@@ -1,0 +1,3 @@
+OSPRESET 1
+plugin=ML Rotor	id=clap:org.aquila.ml-rotor	format=clap	body=params
+Drive = 50

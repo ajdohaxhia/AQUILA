@@ -2393,6 +2393,78 @@ Use the effect slot's **Sidechain input** menu to choose a specific trigger when
 
 Use **Settings > Visibility > Stock plugins** to hide ML Spacer from plugin menus. Existing projects keep their saved instances and routing.
 
+### ML Gate
+Keywords: noise gate, gate, expander, ducker, sidechain, side chain, silence, bleed, hum between notes, trance gate
+
+Add **ML Gate** from **Dynamics** to silence what lies between the notes: the hum of an amplifier, the hi-hat in a snare's microphone, the room between two words.
+
+Set **Threshold** just over what should go. The picture shows the key's loudness as it goes by, bright where the gate lets the sound through; the white line opens the gate, the thin line under it closes it again. **Hysteresis** is the distance between the two and keeps a note that hovers around the threshold from chattering. **Range** is how far the closed gate turns the sound down, all the way to **Silent**. **Attack**, **Hold** and **Release** are the times it takes to open, stays open and closes.
+
+**Look-ahead** opens the gate 1 or 5 ms before the sound arrives, so no attack is lost. AQUILA delays the other tracks by the same amount.
+
+Another track can open the gate. Select that track, right-click the routing arrow of the insert with the gate and choose **Sidechain to this track**; the effect slot's **Sidechain input** menu picks one when there are several. A kick that opens the gate of a held bass note is the classic use. Without a sidechain the gate listens to its own insert, and with **Side chain** off it always does. **Low cut** and **High cut** leave parts of the key out, and **Listen** lets you hear the key while you set them; an export never contains it.
+
+**Duck** turns the gate round: the sound goes down by the Range while the key is over the threshold.
+
+Related: ML Spacer | ML Bus Comp
+
+### ML Bus Comp
+Keywords: bus compressor, glue, mix bus, drum bus, VCA, stereo compressor, needle, auto release, parallel compression
+
+Add **ML Bus Comp** from **Dynamics** to the insert that a group of tracks goes through, such as the drums or the whole mix. It takes a little off all of them together, which makes them sound like one.
+
+Lower **Threshold** until the needle moves by 2 to 4 dB in the loudest parts, then bring the level back with **Makeup**. **Ratio** 2:1 works gently and starts early, 10:1 holds firmly. A slow **Attack** (10 or 30 ms) lets the start of each hit through; a fast one flattens it. **Release** on **Auto** lets go of a single hit at once and of a loud passage slowly, which suits most music.
+
+**Low cut** keeps the bass from pumping the rest: the compressor does not hear what lies under it. **Range** is the most it ever takes off. **Mix** blends the untouched sound back in, for parallel compression in one insert. **Clip** rounds off what would go over −0.5 dB. With **Side chain** on, a track sent to it as a sidechain sets the reduction instead.
+
+Related: ML 11766 and ML LA2AA | ML Limiter
+
+### ML Saturator
+Keywords: saturation, saturator, distortion, warmth, harmonics, tube, tape, overdrive, wavefolder, multiband distortion, exciter
+
+Add **ML Saturator** from **Distortion** for colour, from a little warmth to plain dirt. The left picture is the curve the sound goes through; the right one shows the harmonics it gives a tone, even ones in yellow and odd ones in red.
+
+Choose a character. **Soft** rounds off like tape, **Crisp** stays clean for longer and then breaks firmly, **Diode** treats the two halves of the wave differently, and **Fold** turns the wave back on itself for metallic sounds. **Drive** pushes the sound in. **Even** adds even harmonics, which sound fuller. **Focus** to the right works more on the highs, to the left more on the lows.
+
+**Auto level** gives the sound back about as loud as it came, so you judge the colour and not the volume. **3 bands** splits the sound at **Low split** and **High split** and gives each band a drive and a level of its own: warm up the mids of a mix and leave its bass clean, for example.
+
+It works at four times the project's sample rate, which keeps harsh foreign tones out. That takes 32 samples, which AQUILA makes up for on the other tracks.
+
+Related: ML Waveshaper | ML Tape | ML Fast Distortion
+
+### ML Low End
+Keywords: sub bass, subharmonic, octave, 808, kick, bass enhancer, missing fundamental, phone speakers, small speakers, low end
+
+Add **ML Low End** from **EQ and Filters** to a bass, an 808 or a kick: a sound that plays one note at a time.
+
+**Octave below** adds a note one octave lower, for weight on large speakers. **Harmonics** adds overtones made from the bass, so that a phone or a laptop, which cannot play the bass itself, still lets you hear the note. **Even to odd** changes their colour. Both follow the loudness of the bass, so a quiet note gets its share as well.
+
+**Range** is where the bass ends, the white line in the picture: set it a little over the highest note. **Lows** turns the original bass up or down under what is added. **Low cut** takes out what lies under the audible range. **Added only** plays what the effect adds, to set it by ear; an export never uses it.
+
+Related: ML EQ controls and processing modes | ML Saturator
+
+### ML Width
+Keywords: stereo width, widen, widener, mono compatible, mono to stereo, imager, spread, correlation, goniometer
+
+Add **ML Width** from **Stereo and Utility** to spread a mono sound between the speakers, such as a synth, a guitar or backing vocals. What it adds to one side it takes from the other, so the sum of both sides stays as it was: on a phone or a club system that plays in mono nothing gets thin or disappears.
+
+**Width** is how far it goes. **Mono below** keeps the bass in the middle. **Punch** holds the attacks in the middle, so that drums and plucked sounds keep their hit. **Tight** is clear and close, **Wide** is larger and softer. **Sides** sets the stereo that the sound already has.
+
+The cloud shows the sound between left and right. The bar under it shows how alike the two sides are: +1 is mono, 0 is as wide as it should get, and orange means that the sides work against each other.
+
+Related: ML Stereo Enhancer | ML Orbit
+
+### ML Rotor
+Keywords: rotary speaker, rotating speaker, organ, horn, drum, tremolo, vibrato, doppler, cabinet
+
+Add **ML Rotor** from **Modulation** for the sound of an organ's turning speaker, also on guitars, electric pianos and voices. A horn for the highs and a drum for the lows turn in front of two microphones; the picture shows them from above, as you hear them.
+
+**Slow** gives a calm movement and **Fast** a lively tremolo. Change between them while you play, or automate **Speed**: the horn is there quickly and the heavy drum follows. **Weight** makes that change shorter or longer, and **Stop** lets them come to rest.
+
+**Drive** warms the sound up in the cabinet's amplifier. **Drum to horn** sets their balance, **Depth** how strong the movement is, and **Microphones** how far apart they stand, which is how wide it sounds.
+
+Related: ML Chorus | ML Time Shaper
+
 ### ML Vocals, ML Guitars and ML Drum Mix
 Keywords: vocal channel strip guitars reamp di drums mix kick snare cowbell gate polarity delay doubling a b compare
 

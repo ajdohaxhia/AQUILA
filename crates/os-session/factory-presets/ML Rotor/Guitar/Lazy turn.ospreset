@@ -1,0 +1,6 @@
+OSPRESET 1
+plugin=ML Rotor	id=clap:org.aquila.ml-rotor	format=clap	body=params
+Drive = 20
+Depth = 80
+Microphones = 100
+Mix = 70

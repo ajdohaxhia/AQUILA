@@ -149,6 +149,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "aquila-fx"
+version = "0.0.1"
+dependencies = [
+ "lemon-small-fx",
+ "nih_plug",
+ "os-plugkit",
+ "os-ui",
+]
+
+[[package]]
 name = "arboard"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3065,6 +3075,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ml-bus-comp"
+version = "0.0.1"
+dependencies = [
+ "aquila-fx",
+ "nih_plug",
+ "os-plugkit",
+]
+
+[[package]]
 name = "ml-channel-mix"
 version = "0.0.1"
 dependencies = [
@@ -3129,6 +3148,24 @@ name = "ml-frequency-shift"
 version = "0.0.1"
 dependencies = [
  "ml-utility-core",
+ "nih_plug",
+ "os-plugkit",
+]
+
+[[package]]
+name = "ml-gate"
+version = "0.0.1"
+dependencies = [
+ "aquila-fx",
+ "nih_plug",
+ "os-plugkit",
+]
+
+[[package]]
+name = "ml-low-end"
+version = "0.0.1"
+dependencies = [
+ "aquila-fx",
  "nih_plug",
  "os-plugkit",
 ]
@@ -3286,6 +3323,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "ml-rotor"
+version = "0.0.1"
+dependencies = [
+ "aquila-fx",
+ "nih_plug",
+ "os-plugkit",
+]
+
+[[package]]
+name = "ml-saturator"
+version = "0.0.1"
+dependencies = [
+ "aquila-fx",
+ "nih_plug",
+ "os-plugkit",
+]
+
+[[package]]
 name = "ml-space-core"
 version = "0.0.1"
 dependencies = [
@@ -3423,6 +3478,15 @@ name = "ml-waveshaper"
 version = "0.0.1"
 dependencies = [
  "ml-mix-core",
+ "nih_plug",
+ "os-plugkit",
+]
+
+[[package]]
+name = "ml-width"
+version = "0.0.1"
+dependencies = [
+ "aquila-fx",
  "nih_plug",
  "os-plugkit",
 ]
@@ -4099,6 +4163,7 @@ dependencies = [
 name = "os-app"
 version = "0.0.1"
 dependencies = [
+ "aquila-fx",
  "arboard",
  "ashpd",
  "asio-sys",
@@ -4457,11 +4522,14 @@ dependencies = [
  "ml-ambient",
  "ml-amp",
  "ml-arcade",
+ "ml-bus-comp",
  "ml-channel-mix",
  "ml-convolver",
  "ml-de-esser",
  "ml-drums",
  "ml-frequency-shift",
+ "ml-gate",
+ "ml-low-end",
  "ml-meter",
  "ml-multiband-delay",
  "ml-orbit",
@@ -4471,6 +4539,8 @@ dependencies = [
  "ml-pure-player",
  "ml-reference",
  "ml-riser",
+ "ml-rotor",
+ "ml-saturator",
  "ml-spacer",
  "ml-spectral-duck",
  "ml-split",
@@ -4481,6 +4551,7 @@ dependencies = [
  "ml-vocal-tune",
  "ml-vocoder",
  "ml-waveshaper",
+ "ml-width",
  "mp3lame-encoder",
  "os-clap",
  "os-dsp",

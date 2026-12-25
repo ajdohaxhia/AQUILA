@@ -2874,6 +2874,7 @@ impl App {
         lemon_sampler::stream::export_started();
         lemon_parametric_eq_2::set_exporting(true);
         ml_spacer::set_exporting(true);
+        aquila_fx::set_exporting(true);
         if let Some(cancel) = crate::visualizer_video::audio_cancel(self) {
             self.transport.export_cancellable(&p, mode, rate, job, Some(cancel));
         } else {
@@ -2911,6 +2912,7 @@ impl App {
                 lemon_sampler::stream::export_finished();
                 lemon_parametric_eq_2::set_exporting(false);
                 ml_spacer::set_exporting(false);
+                aquila_fx::set_exporting(false);
                 if crate::visualizer_video::owns_audio(self) {
                     return crate::visualizer_video::audio_finished(self, r);
                 }
