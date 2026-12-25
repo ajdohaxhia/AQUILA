@@ -17,7 +17,7 @@ use crate::Effect;
 use crate::control::{Param, decibels, hertz, names, percent, switch};
 use crate::filter::{Centre, Crossover, LATE, Oversampler, Smooth, Tuning};
 use crate::panel::{EDGE, MUTED, Panel};
-use crate::shape::{Bend, Shape};
+use crate::shape::{Bend, Lean, Shape};
 
 const SHAPES: [Shape; 4] = [Shape::Soft, Shape::Crisp, Shape::Diode, Shape::Fold];
 /// Where Focus tips the sound over, in Hz.
@@ -126,6 +126,7 @@ pub struct Saturator {
     /// Drive and level of each band, the lean, the tilt, the gain that evens the loudness out with the output, the mix.
     glide: [Smooth; 10],
     goal: [f64; 10],
+    lean: Lean,
 }
 
 impl Saturator {
@@ -151,7 +152,7 @@ impl Effect for Saturator {
         let rate = f64::from(rate);
         let steps: Vec<i32> = PARAMS.iter().map(|p| p.start).collect();
         let mut made = Saturator {
-            rate, curve: Curve::of(&steps), steps, split: [Tuning::flat(200.0, 4.0 * rate); 2], sides: [Side::new(), Side::new()], at: 0,
+            rate, lean: Lean::new(Shape::Soft, 0.0), curve: Curve::of(&steps), steps, split: [Tuning::flat(200.0, 4.0 * rate); 2], sides: [Side::new(), Side::new()], at: 0,
             glide: [Smooth::new(1.0, 20.0, rate); 10], goal: [1.0; 10],
         };
         made.tune();
@@ -180,18 +181,20 @@ impl Effect for Saturator {
             for ((now, glide), goal) in now.iter_mut().zip(&mut self.glide).zip(self.goal) { *now = glide.to(goal); }
             let [d0, d1, d2, l0, l1, l2, off, tilt, out, mix] = now;
             self.at = (self.at + 1) % (LATE + 1);
+            self.lean.to(self.curve.shape, off);
             for (v, side) in [&mut left[i], &mut right[i]].into_iter().zip(&mut self.sides) {
                 loudest = loudest.max(v.abs());
                 side.dry[self.at] = *v;
                 let dry = f64::from(side.dry[(self.at + 1) % (LATE + 1)]);
                 let x = side.tilt[0].run(f64::from(*v), tilt, pivot);
-                let (split, bend, curve, cuts) = (&mut side.split, &mut side.bend, &self.curve, &self.split);
+                let (split, bend, lean, cuts) = (&mut side.split, &mut side.bend, &self.lean, &self.split);
+                let bands = self.curve.bands;
                 let y = side.over.run(x, |x| {
-                    if curve.bands == 1 { return bend[0].lean(curve.shape, x * d0, off) * l0; }
+                    if bands == 1 { return bend[0].lean(lean, x * d0) * l0; }
                     let [low, rest] = split[0].split(&cuts[0], x);
                     let [mid, high] = split[1].split(&cuts[1], rest);
                     let low = split[2].whole(&cuts[1], low);
-                    bend[0].lean(curve.shape, low * d0, off) * l0 + bend[1].lean(curve.shape, mid * d1, off) * l1 + bend[2].lean(curve.shape, high * d2, off) * l2
+                    bend[0].lean(lean, low * d0) * l0 + bend[1].lean(lean, mid * d1) * l1 + bend[2].lean(lean, high * d2) * l2
                 });
                 let y = side.centre.run(side.tilt[1].run(y, 1.0 / tilt, pivot), self.rate);
                 *v = (dry + mix * (y * out - dry)) as f32;

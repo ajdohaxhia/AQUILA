@@ -192,6 +192,8 @@ impl Walk {
 /// left open as it is then taken.
 fn in_the_files_order(mut song: os_model::Project) -> os_model::Project {
     song.main_volume.get_or_insert(12800);
+    let unsorted = song.unsorted_group();
+    for ch in &mut song.channels { ch.rack.group = ch.rack.group.filter(|g| *g != unsorted); }
     song.patterns.retain(|p| os_model::Pattern { number: 0, id: p.id, ..p.clone() } != os_model::Pattern { number: 0, ..Default::default() });
     song.patterns.sort_by_key(|p| p.number);
     for pattern in &mut song.patterns {
@@ -209,12 +211,15 @@ fn different(a: &os_model::Project, b: &os_model::Project) -> Option<String> {
     fn at(a: &Value, b: &Value, path: &str, found: &mut Vec<(String, String)>) {
         match (a, b) {
             (Object(x), Object(y)) => for (k, v) in x {
-                // Who a thing is, given anew each time a song opens, and the record it was read from.
-                if k == "id" && v.is_number() || k == "raw" { continue; }
+                // Who a thing is, given anew each time a song opens; the record it was read from; the program that saved
+                // it; a colour that is the usual one.
+                if k == "id" && v.is_number() || ["raw", "saved_by", "stored_color"].contains(&k.as_str()) { continue; }
                 at(v, y.get(k).unwrap_or(&Null), &format!("{path}.{k}"), found);
             },
             (Array(x), Array(y)) if x.len() == y.len() => x.iter().zip(y).for_each(|(x, y)| at(x, y, &format!("{path}[]"), found)),
             _ if a == b => {}
+            // Levels are kept in whole steps.
+            _ if a.as_f64().zip(b.as_f64()).is_some_and(|(a, b)| (a - b).abs() < 1e-4) => {}
             _ if found.iter().any(|(p, _)| p == path) => {}
             (Array(x), Array(y)) => found.push((path.into(), format!("{} and {} long", x.len(), y.len()))),
             _ => found.push((path.into(), format!("{} became {}", short(a), short(b)))),

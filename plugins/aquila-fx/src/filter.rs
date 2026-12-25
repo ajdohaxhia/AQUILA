@@ -159,39 +159,60 @@ fn taps() -> &'static [f64; TAPS] {
     })
 }
 
-/// The last `N` values, the newest first.
+/// The last values, the newest first, twice over: they lie in one piece wherever the newest is.
 #[derive(Clone, Debug)]
-struct Line<const N: usize> { v: [f64; N], at: usize }
+struct Line { v: Vec<f64>, at: usize }
 
-impl<const N: usize> Default for Line<N> {
-    fn default() -> Self { Line { v: [0.0; N], at: 0 } }
-}
+impl Line {
+    fn new(len: usize) -> Line { Line { v: vec![0.0; 2 * len], at: 0 } }
 
-impl<const N: usize> Line<N> {
     fn push(&mut self, x: f64) {
-        self.at = if self.at == 0 { N - 1 } else { self.at - 1 };
+        let len = self.v.len() / 2;
+        self.at = if self.at == 0 { len - 1 } else { self.at - 1 };
         self.v[self.at] = x;
+        self.v[self.at + len] = x;
     }
-    fn weigh<'a>(&self, by: impl Iterator<Item = &'a f64>) -> f64 {
-        let (head, tail) = self.v.split_at(self.at);
-        tail.iter().chain(head).zip(by).map(|(v, w)| v * w).sum()
+
+    /// The sum of the values, each times its weight.
+    fn weigh(&self, by: &[f64]) -> f64 {
+        let v = &self.v[self.at..self.at + by.len()];
+        // Four sums side by side, for the processor to take at once.
+        let mut sums = [0.0; 4];
+        let (v, w) = (v.chunks_exact(4), by.chunks_exact(4));
+        let rest: f64 = v.remainder().iter().zip(w.remainder()).map(|(v, w)| v * w).sum();
+        for (v, w) in v.zip(w) {
+            for k in 0..4 { sums[k] += v[k] * w[k]; }
+        }
+        sums[0] + sums[1] + sums[2] + sums[3] + rest
     }
 }
 
-#[derive(Clone, Debug, Default)]
-pub struct Oversampler { up: Line<{ TAPS / 4 + 1 }>, down: Line<TAPS> }
+/// The line in the four parts that a value and the three made between it and the next one take.
+fn parts() -> &'static [Vec<f64>; 4] {
+    static PARTS: std::sync::OnceLock<[Vec<f64>; 4]> = std::sync::OnceLock::new();
+    PARTS.get_or_init(|| std::array::from_fn(|phase| taps()[phase..].iter().step_by(4).map(|tap| 4.0 * tap).collect()))
+}
+
+#[derive(Clone, Debug)]
+pub struct Oversampler { up: Line, down: [Line; 4], taps: &'static [Vec<f64>; 4] }
+
+impl Default for Oversampler {
+    fn default() -> Self { Oversampler { up: Line::new(TAPS / 4 + 1), down: std::array::from_fn(|_| Line::new(TAPS / 4 + 1)), taps: parts() } }
+}
 
 impl Oversampler {
     /// One sample through `bend`, which gets the four in its place one after the other.
     pub fn run(&mut self, x: f64, mut bend: impl FnMut(f64) -> f64) -> f64 {
-        let taps = taps();
         self.up.push(x);
-        let mut out = 0.0;
-        for phase in 0..4 {
-            self.down.push(bend(4.0 * self.up.weigh(taps[phase..].iter().step_by(4))));
-            // The first of the four is the one in the original's place.
-            if phase == 0 { out = self.down.weigh(taps.iter()); }
+        // In the original's own places the line is nothing but its middle.
+        self.down[0].push(bend(self.up.v[self.up.at + MIDDLE / 4] * self.taps[0][MIDDLE / 4]));
+        // On the way down each of the four has weights of its own; those of the other three are one sample back.
+        let out = self.down[0].v[self.down[0].at + MIDDLE / 4] * self.taps[0][MIDDLE / 4]
+            + self.down[1].weigh(&self.taps[3]) + self.down[2].weigh(&self.taps[2]) + self.down[3].weigh(&self.taps[1]);
+        for phase in 1..4 {
+            let v = self.up.weigh(&self.taps[phase]);
+            self.down[phase].push(bend(v));
         }
-        out
+        out / 4.0
     }
 }

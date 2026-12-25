@@ -73,8 +73,23 @@ impl Bend {
     }
 
     /// `Shape::leaning`, bent the same way.
-    pub fn lean(&mut self, shape: Shape, x: f64, off: f64) -> f64 {
-        let y = self.run(shape, x + off);
-        if off == 0.0 { y } else { (y - shape.at(off)) / shape.slope(off) }
+    pub fn lean(&mut self, lean: &Lean, x: f64) -> f64 {
+        let y = self.run(lean.shape, x + lean.off);
+        (y - lean.rest) * lean.gain
+    }
+}
+
+/// A curve off its middle: how far, and what brings it back to nothing for nothing and a slope of 1.
+#[derive(Clone, Copy, Debug)]
+pub struct Lean { shape: Shape, off: f64, rest: f64, gain: f64 }
+
+impl Lean {
+    pub fn new(shape: Shape, off: f64) -> Lean {
+        if off == 0.0 { Lean { shape, off, rest: 0.0, gain: 1.0 } } else { Lean { shape, off, rest: shape.at(off), gain: 1.0 / shape.slope(off) } }
+    }
+
+    /// The same one, moved to another curve or distance.
+    pub fn to(&mut self, shape: Shape, off: f64) {
+        if (self.shape, self.off) != (shape, off) { *self = Lean::new(shape, off); }
     }
 }
