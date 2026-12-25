@@ -17,6 +17,10 @@ on:
         description: Exact commit approved by CI, supplied by the release gate
         type: string
         default: ''
+      after_ci:
+        description: A CI run of the same commit to wait for; nothing is published unless it passes
+        type: string
+        default: ''
       publish:
         description: Publish a GitHub release (off = keep the files as the run's artifacts only)
         type: boolean
@@ -24,6 +28,7 @@ on:
 
 permissions:
   contents: write
+  actions: read
 
 concurrency:
   group: aquila-release
@@ -188,6 +193,27 @@ jobs:
       TAG: ${{ needs.plan.outputs.tag }}
       EXPECTED_SHA: ${{ inputs.expected_sha }}
     steps:
+      # The packages are built while the tests run, and wait here for them.
+      - name: Wait for the tests
+        if: inputs.after_ci != ''
+        env:
+          RUN: ${{ inputs.after_ci }}
+        run: |
+          set -euo pipefail
+          tested=$(gh run view "$RUN" -R "$GITHUB_REPOSITORY" --json headSha,workflowName --jq '"\(.workflowName) \(.headSha)"')
+          if [[ "$tested" != "CI $GITHUB_SHA" ]]; then
+            echo "::error::Run $RUN did not test this commit: $tested"
+            exit 1
+          fi
+          state=''
+          until [[ "$state" == completed* ]]; do
+            sleep 30
+            # A network hiccup must not end the wait.
+            state=$(gh run view "$RUN" -R "$GITHUB_REPOSITORY" --json status,conclusion --jq '"\(.status) \(.conclusion)"' || true)
+          done
+          echo "CI run $RUN: $state"
+          [[ "$state" == "completed success" ]]
+
       # A re-run carries only the platforms it built: start from the files the release already holds, so the
       # checksums and the table below describe the release as a whole. This attempt's artifacts overwrite them.
       - name: Collect the release's current files

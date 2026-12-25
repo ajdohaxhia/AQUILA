@@ -508,7 +508,8 @@ pub fn rate() -> Option<u32> {
     {
         let cfg = AudioCfg::current();
         let opened = LAST.lock().ok().and_then(|l| l.as_ref().filter(|(c, _)| *c == cfg).map(|(_, i)| i.rate));
-        opened.or_else(audio_cfg::rate)
+        // Tests hear one card on every computer, until they open one.
+        opened.or_else(|| if cfg!(any(test, feature = "test-util")) { Some(sim::STANDARD.rate) } else { audio_cfg::rate() })
     }
 }
 
@@ -645,7 +646,12 @@ impl OutputDevice {
         if self.open.is_none() {
             crate::audio_log::init();
             let cfg = AudioCfg::current();
-            let o = open(&cfg, &self.xruns, self.wait)?;
+            // The interface's tests play on the simulated device, as its own output does then (`os-app`'s `device`).
+            #[cfg(all(feature = "test-util", not(test)))]
+            let simulated = !self.wait && sim::config().is_none() && std::env::var_os("OS_REAL_DEVICE").is_none();
+            #[cfg(not(all(feature = "test-util", not(test))))]
+            let simulated = false;
+            let o = if simulated { sim::open(sim::STANDARD, &self.xruns)? } else { open(&cfg, &self.xruns, self.wait)? };
             if let Ok(mut l) = LAST.lock() {
                 *l = Some((cfg, o.info.clone()));
             }

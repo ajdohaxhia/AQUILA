@@ -97,10 +97,6 @@ jobs:
       - name: Bundle plugins
         run: cargo run -p bundle-plugins --locked
 
-      - name: Bundle the app
-        if: runner.os == 'macOS'
-        run: cargo run -p bundle-app --locked
-
       # Every platform's crates: the notices test lists them with an offline `cargo tree --target all`.
       - name: Fetch
         run: cargo fetch --locked
@@ -112,6 +108,12 @@ jobs:
       # --no-fail-fast: every crate reports its own result instead of stopping at the first one.
       - name: Test
         run: cargo test --workspace --lib --bins --tests --locked --no-fail-fast
+
+      # After the tests, which do not need it: on the Intel runner it takes most of an hour. A release's own workflow
+      # bundles the same commit, for both kinds of Mac.
+      - name: Bundle the app
+        if: runner.os == 'macOS' && !inputs.release_version
+        run: cargo run -p bundle-app --locked
 
       # What only the release workflow builds: a nightly's and a tagged release's settings still compile.
       - name: Check a nightly
