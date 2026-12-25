@@ -98,9 +98,8 @@ pub fn events(s: &State, plugins: &Plugins) -> Vec<Event> {
     #[cfg(any(windows, target_os = "macos"))]
     v.push(Event::new(lemon::KEY_FOCUS, Value::var([LAYOUT, u8::from(editor_keys())])));
     v.push(track_locks(s));
-    if os_session::clip_reverse::used(&s.session.project) {
-        v.push(os_session::clip_reverse::event(&s.session.project));
-    }
+    // With none left as well: an event that is not written stays as the file had it.
+    v.push(os_session::clip_reverse::event(&s.session.project));
     v.push(note_locks(s));
     v.push(features(s));
     v.push(rooms(&s.session));
@@ -400,6 +399,38 @@ mod tests {
         app
     }
 
+    /// A clip's own reverse goes from the file with it, and one that a frozen track keeps aside comes back.
+    #[test]
+    fn a_clips_reverse_leaves_the_file_and_waits_in_a_frozen_track() {
+        let d = dir("reverse");
+        let path = d.join("Reverse.lemon");
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(crate::app::test_project());
+        let source = os_model::ClipSource::Channel(app.state.project.channels[0].index);
+        let mut clip = os_model::Clip::new(0, 96, 0, source);
+        clip.set_reversed(true);
+        let arr = crate::playlist::arr_mut(&mut app.state);
+        arr.clips = vec![clip.clone()];
+        while arr.tracks.len() < 3 { arr.tracks.push(os_model::PlaylistTrack::new(arr.tracks.len() as u32 + 1)); }
+        clip.track = 2;
+        clip.set_clip_pan(-0.5);
+        arr.tracks[2].frozen = Some(vec![os_model::Clip::new(0, 96, 2, source), clip]);
+        app.save_to(path.clone());
+        let opened = |path: &std::path::Path| { let mut a = App::new(None); a.open(path.to_owned()); a };
+        let back = opened(&path);
+        let arr = back.state.project.arrangement().unwrap();
+        assert!(arr.clips[0].reversed());
+        let kept: Vec<_> = arr.tracks[2].frozen.as_ref().unwrap().iter().map(|c| (c.reversed(), c.props.pan)).collect();
+        assert_eq!(kept, [(false, 0), (true, -50)]);
+        // Turned back, with no other clip that has settings.
+        let arr = crate::playlist::arr_mut(&mut app.state);
+        arr.clips[0].set_reversed(false);
+        arr.tracks[2].frozen = None;
+        app.save_to(path.clone());
+        assert!(!opened(&path).state.project.arrangement().unwrap().clips[0].reversed());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
     /// Saved to a .lemon file and opened again, each kind of state comes back: the channel's icon on the channel at
     /// the same rack position (ids are new), the track's and the slot's, the slot's name and colour, the Performance
     /// settings. Changing one of them is an unsaved change.
@@ -416,7 +447,7 @@ mod tests {
         want.extend([lemon::SCALING, lemon::CHANNEL_CHECKS]);
         #[cfg(any(windows, target_os = "macos"))]
         want.push(lemon::KEY_FOCUS);
-        want.extend([lemon::TRACK_LOCKS, lemon::NOTE_LOCKS, lemon::FEATURES, lemon::ROOMS]);
+        want.extend([lemon::TRACK_LOCKS, lemon::CLIP_PROPS, lemon::NOTE_LOCKS, lemon::FEATURES, lemon::ROOMS]);
         assert_eq!(ids, want);
         let mut back = App::new(None);
         back.open(path.clone());

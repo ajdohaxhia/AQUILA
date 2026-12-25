@@ -338,11 +338,7 @@ pub fn relink(app: &mut App, row: usize, old: &str, path: &Path) {
             }
         }
     }
-    for warp in &mut app.state.project.audio_warps {
-        if warp.rendered == old {
-            warp.rendered = new.clone();
-        }
-    }
+    crate::audio_edits::moved(app.state.project.get_mut(), &mut |stored| (stored == old).then(|| new.clone()));
     app.state.piano.dirty = true;
     app.invalidate();
 }

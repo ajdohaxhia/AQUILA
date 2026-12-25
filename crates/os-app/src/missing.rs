@@ -100,7 +100,7 @@ pub fn missing_samples(s: &State) -> Vec<(usize, String)> {
         .channels
         .iter()
         .enumerate()
-        .filter_map(|(row, ch)| Some((row, ch.sample_path.clone().filter(|p| !p.trim().is_empty())?)))
+        .flat_map(|(row, ch)| ch.sample_path.clone().filter(|p| !p.trim().is_empty()).into_iter().chain(crate::own_samples::stored(ch)).map(move |p| (row, p)))
         .chain(s.project.vocal_edits.iter().filter_map(|d|s.project.channels.iter().position(|c|c.index==d.channel).map(|row|(row,d.source.clone()))))
         .filter(|(_, p)| !Path::new(&crate::plugins::resolve_sample(p)).is_file())
         .collect()
@@ -267,10 +267,13 @@ fn relink(app: &mut App, before: &[(usize, String)]) -> usize {
             continue;
         }
         found += 1;
+        let mut there = |stored: &str| (stored == old).then(|| now.clone());
+        app.rename_own_samples(*row, &mut there);
         let project = &mut *app.state.session.project;
-        let Some(ch) = project.channels.get_mut(*row) else { continue };
+        crate::audio_edits::moved(project, &mut there);
+        // An edited vocal's own recording may be the missing one while the channel plays what was made of it.
+        let Some(ch) = project.channels.get_mut(*row).filter(|ch| ch.sample_path.as_deref() == Some(old)) else { continue };
         ch.sample_path = Some(now.clone());
-        for warp in &mut project.audio_warps {if warp.rendered==*old {warp.rendered=now.clone();}}
         if ch.kind.is_sampler() {
             app.state.session.sample_loads.push((*row, now));
         }

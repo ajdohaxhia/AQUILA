@@ -176,6 +176,7 @@ impl Engine {
         let state = &mut self.parallel;
         if self.worker_limit == 1
             || !state.enabled
+            || self.capture_placed.is_some()
             || !mix_workers::available()
             || state.cost.iter().sum::<Duration>() < Duration::from_micros(300)
         {

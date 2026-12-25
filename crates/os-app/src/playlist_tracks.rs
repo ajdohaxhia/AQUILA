@@ -64,6 +64,15 @@ pub(crate) fn instrument_context_menu(app: &mut App, item: usize) -> bool {
 }
 
 pub(crate) fn edit_instrument(app: &mut App, row: u16, id: u16, action: InstrumentAction) -> Option<String> {
+    instrument_action(app, row, id, action, row)
+}
+
+/// Another instrument like `id` of track `row`, on track `to` with a pattern of its own.
+pub(crate) fn clone_instrument(app: &mut App, row: u16, id: u16, to: u16) -> Option<String> {
+    instrument_action(app, row, id, InstrumentAction::Clone, to)
+}
+
+fn instrument_action(app: &mut App, row: u16, id: u16, action: InstrumentAction, to: u16) -> Option<String> {
     use crate::history::{Rows, Snap};
     let s = &app.state;
     if !writable(s, row) {
@@ -102,14 +111,19 @@ pub(crate) fn edit_instrument(app: &mut App, row: u16, id: u16, action: Instrume
     let arrangement = pl::arr_mut(s).number;
     let pattern = s.project.instrument_lanes.iter().find(|lane| (lane.0, lane.1, lane.2) == (id, arrangement, row))
         .map_or(s.pattern.max(1), |lane| lane.3);
-    s.project.instrument_lanes.push((index as u16, arrangement, row, pattern));
-    pl::arr_mut(s).tracks[row as usize].mode = os_model::PlaylistTrackMode::Instrument;
+    let vacant = (to != row).then(|| crate::patterns::vacant_slot(s)).flatten();
+    if let Some(number) = vacant {
+        let name = crate::rack::channel_name(s, index);
+        crate::patterns::create_at(s, number, name);
+    }
+    s.project.instrument_lanes.push((index as u16, arrangement, to, vacant.unwrap_or(pattern)));
+    pl::arr_mut(s).tracks[usize::from(to)].mode = os_model::PlaylistTrackMode::Instrument;
     if let Some((_, config)) = s.project.mpe.channels.iter().find(|lane| lane.0 == id).cloned() {
         s.project.mpe.channels.push((index as u16, config));
     }
     s.selected_channel = index;
     s.rack.select_only(index);
-    s.playlist.track = row;
+    s.playlist.track = to;
     s.piano.clear_selection();
     s.piano.dirty = true;
     if hosted {

@@ -15,7 +15,9 @@ use crate::lemon_state::{start, Reader};
 /// [`lemon::CLIP_PROPS`]: a u32 count, then per clip with settings its arrangement (u16, 0-based), the id its clip
 /// record is written with (u32, `os_flp::project::clip_file_order`: the file's order is not the project's),
 /// semitones, cents and pan (i8 each) and flags (u8: 1 reverse). Written on every save, with count 0 when no clip has
-/// settings, so the file's old event is not kept (spec: flp/lemon-format.md, event 204).
+/// settings, so the file's old event is not kept (spec: flp/lemon-format.md, event 204). AQUILA adds the clips that a
+/// frozen track keeps aside: a u32 count, then the arrangement, the track's number (u32), the clip's place there (u32)
+/// and the same settings.
 pub fn event(project: &Project) -> Event {
     let mut v = Vec::new();
     for (a, arr) in project.arrangements.iter().enumerate() {
@@ -30,9 +32,28 @@ pub fn event(project: &Project) -> Event {
     for (a, i, p) in v {
         b.extend_from_slice(&a.to_le_bytes());
         b.extend_from_slice(&i.to_le_bytes());
-        b.extend_from_slice(&[p.semitones as u8, p.cents as u8, p.pan as u8, u8::from(p.reverse)]);
+        b.extend_from_slice(&settings(p));
+    }
+    let frozen: Vec<_> = frozen(project).filter(|(.., c)| c.props != ClipProps::default()).collect();
+    if !frozen.is_empty() {
+        b.extend_from_slice(&(frozen.len() as u32).to_le_bytes());
+        for (a, track, i, c) in frozen {
+            b.extend_from_slice(&(a as u16).to_le_bytes());
+            b.extend_from_slice(&track.to_le_bytes());
+            b.extend_from_slice(&(i as u32).to_le_bytes());
+            b.extend_from_slice(&settings(c.props));
+        }
     }
     Event::new(lemon::CLIP_PROPS, Value::var(b))
+}
+
+fn settings(p: ClipProps) -> [u8; 4] { [p.semitones as u8, p.cents as u8, p.pan as u8, u8::from(p.reverse)] }
+
+/// The clips that frozen tracks keep aside: arrangement, track number, place.
+fn frozen(project: &Project) -> impl Iterator<Item = (usize, u32, usize, &os_model::Clip)> {
+    project.arrangements.iter().enumerate().flat_map(|(a, arr)| {
+        arr.tracks.iter().flat_map(move |t| t.frozen.iter().flatten().enumerate().map(move |(i, c)| (a, t.number, i, c)))
+    })
 }
 
 /// Reads [`event`]'s payload (after its layout byte) back into the clips.
@@ -44,17 +65,32 @@ pub fn read(project: &mut Project, d: &[u8]) {
             break;
         };
         if let Some(clip) = project.arrangements.get_mut(usize::from(a)).and_then(|a| a.clips.iter_mut().find(|c| c.id() == i)) {
-            clip.set_pitch_semitones(i32::from(s as i8));
-            clip.set_fine_cents(i32::from(c as i8));
-            clip.set_clip_pan(f32::from(p as i8) / 100.0);
-            clip.set_reversed(f & 1 != 0);
+            put(clip, [s, c, p, f]);
+        }
+    }
+    for _ in 0..r.u32().unwrap_or(0) {
+        let (Some(a), Some(t), Some(i), Some(s), Some(c), Some(p), Some(f)) =
+            (r.u16(), r.u32(), r.u32(), r.u8(), r.u8(), r.u8(), r.u8())
+        else {
+            break;
+        };
+        let track = project.arrangements.get_mut(usize::from(a)).and_then(|a| a.tracks.iter_mut().find(|x| x.number == t));
+        if let Some(clip) = track.and_then(|t| t.frozen.as_mut()?.get_mut(i as usize)) {
+            put(clip, [s, c, p, f]);
         }
     }
 }
 
+fn put(clip: &mut os_model::Clip, [s, c, p, f]: [u8; 4]) {
+    clip.set_pitch_semitones(i32::from(s as i8));
+    clip.set_fine_cents(i32::from(c as i8));
+    clip.set_clip_pan(f32::from(p as i8) / 100.0);
+    clip.set_reversed(f & 1 != 0);
+}
+
 /// Whether a clip of `project` has its own pitch, pan or reverse (the `.lemon` file's feature [`FEATURE`]).
 pub fn used(project: &Project) -> bool {
-    project.arrangements.iter().flat_map(|a| a.clips.iter()).any(|c| c.props != ClipProps::default())
+    project.arrangements.iter().flat_map(|a| a.clips.iter()).chain(frozen(project).map(|(.., c)| c)).any(|c| c.props != ClipProps::default())
 }
 
 /// The feature name a `.lemon` file gives the clips' own settings (`lemon_state::FEATURES`).

@@ -156,7 +156,7 @@ pub fn copy_target(src: &Path, samples: &Path) -> Option<(PathBuf, bool)> {
     for n in 1u32.. {
         let to = if n == 1 { samples.join(src.file_name()?) } else { samples.join(format!("{stem} ({n}){ext}")) };
         match std::fs::metadata(&to) {
-            Ok(m) if m.is_file() && m.len() == size => return Some((to, false)),
+            Ok(m) if m.is_file() && m.len() == size && os_session::data_folder::same_content(src, &to) => return Some((to, false)),
             Ok(_) => continue,
             Err(_) => return Some((to, true)),
         }
@@ -265,6 +265,19 @@ impl App {
                 }
                 Err(_) => failed += 1,
             }
+        }
+        for row in 0..self.state.project.channels.len() {
+            // A drum sampler's pads and a slicer's loop.
+            self.rename_own_samples(row, &mut |stored| match copy_sample(Path::new(&crate::plugins::resolve_sample(stored)), dir) {
+                Ok(to) => {
+                    copied += 1;
+                    Some(to.to_string_lossy().into_owned())
+                }
+                Err(_) => {
+                    failed += 1;
+                    None
+                }
+            });
         }
         for vocal in &mut self.state.project.vocal_edits {
             let current=vocal.render_key==crate::vocal::key(vocal);
@@ -389,6 +402,14 @@ impl App {
                     self.plugins.load_sample(row, &moved);
                 }
             }
+            let mut there = |stored: &str| {
+                let rel = Path::new(stored).strip_prefix(old).ok()?;
+                Some(new.join(rel).to_string_lossy().into_owned())
+            };
+            for row in 0..self.state.project.channels.len() {
+                self.rename_own_samples(row, &mut there);
+            }
+            crate::audio_edits::moved(self.state.project.get_mut(), &mut there);
             if let Some(df) = self.state.project.data_folder.as_mut().filter(|d| d.choice == DataFolder::SPECIFIED) {
                 df.folder = folder_text(new);
             }
@@ -654,6 +675,14 @@ mod tests {
         assert_eq!(copy_target(&third, &samples), Some((samples.join("kick (3).wav"), true)));
         assert_eq!(copy_target(&other, &samples), Some((samples.join("kick (2).wav"), false)));
         assert_eq!(copy_target(&dir.join("missing.wav"), &samples), None);
+        // Another sound of the same name and size is another file.
+        std::fs::create_dir_all(dir.join("else")).unwrap();
+        let same_size = dir.join("else").join("kick.wav");
+        let mut bytes = std::fs::read(&kick).unwrap();
+        *bytes.last_mut().unwrap() ^= 1;
+        std::fs::write(&same_size, bytes).unwrap();
+        let place = copy_target(&same_size, &samples).unwrap();
+        assert!(place.1 && !place.0.exists(), "{place:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

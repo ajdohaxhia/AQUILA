@@ -207,6 +207,11 @@ impl App {
     /// Keep the autosave on disk, but honour a decision to exit without restoring these edits.
     pub(crate) fn dismiss_recovery_on_exit(&mut self) {
         self.backup.discarded_on_exit = true;
+        self.settle_recovery();
+    }
+
+    /// The song is under a name of its own, or not wanted: what was kept of it until now is not offered at the next start.
+    pub(crate) fn settle_recovery(&mut self) {
         if let Some((registered, epoch)) = &self.backup.registered_recovery
             && std::sync::Arc::ptr_eq(epoch, &self.state.playlist.vocal.epoch)
             && let Some((path, revision)) = recovery_candidate()
@@ -450,6 +455,21 @@ mod tests {
     }
 
     #[test]
+    fn a_song_saved_under_a_name_is_not_offered_again() {
+        let dir = scratch("named");
+        let mut app = App::new(None);
+        app.state.tempo = 111.0;
+        app.write_backup(at(11, 15, 16, 0)).unwrap().unwrap();
+        assert!(recovery_candidate().is_some());
+        // A copy of it is not the song itself.
+        app.save_copy(dir.join("Copy.lmn")).unwrap().unwrap();
+        assert!(recovery_candidate().is_some());
+        app.save_to(dir.join("Named.lmn"));
+        assert!(recovery_candidate().is_none());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn background_failure_and_project_switch_do_not_acknowledge_edits() {
         let mut app = App::new(None);
         let before = app.state.project.clone();
@@ -495,6 +515,32 @@ mod tests {
         assert_eq!(app.state.tempo, 123.);
         let _ = std::fs::remove_dir_all(dir);
     }
+    /// The copy written in the background holds all that a save does, AQUILA's own state included.
+    #[test]
+    fn a_background_copy_holds_what_a_save_does() {
+        let dir = scratch("whole");
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(crate::app::test_project());
+        let source = os_model::ClipSource::Channel(app.state.project.channels[0].index);
+        let mut clip = os_model::Clip::new(0, 96, 0, source);
+        clip.set_reversed(true);
+        crate::playlist::arr_mut(&mut app.state).clips = vec![clip];
+        app.state.project.pdc_off = true;
+        app.backup.preparing = true;
+        let copy = app.write_backup(at(11, 12, 14, 0)).unwrap().unwrap();
+        app.backup.preparing = false;
+        let until = Instant::now() + Duration::from_secs(10);
+        while app.backup.pending.is_some() {
+            app.backup_tick(Instant::now());
+            assert!(Instant::now() < until);
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let mut back = App::new(None);
+        back.open(copy);
+        assert!(back.state.project.pdc_off && back.state.project.arrangement().unwrap().clips[0].reversed());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn playing_project_gets_a_recovery_snapshot_and_refreshes_when_idle() {
         let dir = scratch("playing");

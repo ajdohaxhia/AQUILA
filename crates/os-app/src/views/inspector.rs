@@ -41,7 +41,7 @@ pub(super) fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, r: Rect) {
         _ => (String::new(), None),
     };
     let row = Rect::new(inner.x, inner.y, inner.w, ROW);
-    line(ui, row, language.text("Region"), &region, color, (selected.len() == 1).then(|| Action::InspectRegion(selected[0])));
+    line(ui, row, language.text("Region"), &region, color, clip.filter(|_| selected.len() == 1).map(|_| Action::InspectRegion(selected[0])));
     let track = s.playlist.track;
     let named = track < pl::track_count(s);
     let name = if named { pl::track_name(s, track) } else { String::new() };

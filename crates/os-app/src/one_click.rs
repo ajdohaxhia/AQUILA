@@ -160,12 +160,15 @@ pub(crate) fn devices() -> Vec<(String, bool, u16)> {
     }
 }
 
+/// Where tick `tick` of the song is in seconds, as playback counts them: its tempo points are in it.
+fn song_secs(s: &State, tick: u32) -> f64 { s.project.tempo_map(s.tempo.max(1.0)).seconds(f64::from(tick)) }
+
 impl App {
     /// Keep the take at its punch-in point while playback starts earlier for pre-roll.
     pub(crate) fn retarget_audio_take(&mut self,target:u32){
         if let Some(r)=self.audio_rec.as_mut(){
             r.start_tick=target;r.last_tick=f64::from(target);
-            r.start_secs=os_engine::laws::tick_to_frame(f64::from(target),self.state.project.ppq.max(1),self.state.project.tick_tempo(self.state.tempo),48000) as f64/48000.;
+            r.start_secs=song_secs(&self.state,target);
             if r.engine {crate::recording_pickup::retarget(r.start_secs);}
             if let Some(d)=r.destination.as_mut(){d.start=target;}
             for e in &mut r.others{e.destination.start=target;}
@@ -173,7 +176,7 @@ impl App {
         }
     }
     pub(crate) fn set_audio_destination(&mut self,d:crate::mixer_recording::Destination) {
-        if let Some(r)=self.audio_rec.as_mut(){r.start_tick=d.start; r.last_tick=d.start as f64; r.loop_wrapped=false; r.preview_pass_frames=0.; r.start_secs=os_engine::laws::tick_to_frame(f64::from(d.start),self.state.project.ppq.max(1),self.state.project.tick_tempo(self.state.tempo),48000) as f64/48000.;r.destination=Some(d);}
+        if let Some(r)=self.audio_rec.as_mut(){r.start_tick=d.start; r.last_tick=d.start as f64; r.loop_wrapped=false; r.preview_pass_frames=0.; r.start_secs=song_secs(&self.state,d.start);r.destination=Some(d);}
     }
     pub(crate) fn begin_mixer_group(&mut self, tracks: Vec<(Input,crate::mixer_recording::Destination)>, stream: Option<InputStream>) -> Result<(),String> {
         if tracks.is_empty() || tracks.len() > 64 { return Err("Select between 1 and 64 recording tracks".into()); }
@@ -182,7 +185,7 @@ impl App {
             track.mono_input || track.recording.point != os_model::RecordingPoint::External));
         let armed:Vec<_>=tracks.iter().map(|(_,d)|d.mixer).collect();
         if engine {
-            let secs=os_engine::laws::tick_to_frame(tracks[0].1.start as f64,self.state.project.ppq.max(1),self.state.project.tick_tempo(self.state.tempo),48000) as f64/48000.;
+            let secs=song_secs(&self.state,tracks[0].1.start);
             crate::recording_pickup::start(&self.state,&armed,secs);
         }
         let dir = crate::data_folder::folder(&self.state).or_else(crate::app::theme_dir).unwrap_or_else(std::env::temp_dir).join("Recorded");
@@ -325,8 +328,7 @@ impl App {
         };
         let start_tick = self.state.playlist.pos;
         let p = &self.state.session.project;
-        let tempo = p.tick_tempo(self.state.tempo.max(1.0));
-        let start_secs = os_engine::laws::tick_to_frame(f64::from(start_tick), p.ppq.max(1), tempo, 48000) as f64 / 48000.0;
+        let start_secs = song_secs(&self.state, start_tick);
         self.state.rec.audio = true;
         let loop_span = if crate::record::Opt::Loop.on() { self.selection_loop() } else { None };
         let input_delay_us = if editor { 0 } else {
@@ -356,6 +358,10 @@ impl App {
             let device = t.opened();
             if r.input.asio && device.as_ref().is_some_and(|d|d.host==crate::device::ASIO&&d.name==r.input.device&&(r.input.first+u16::from(r.input.stereo)>=d.inputs || r.others.iter().any(|e| e.input.first+u16::from(e.input.stereo)>=d.inputs))) {
                 r.failure=Some("The ASIO driver did not open the selected input. Check Settings > Audio and the interface input configuration".into());
+                t.stop();
+            }
+            // The disk is full or gone: the take ends here, not at a Stop minutes later.
+            if t.playing() && r.recorder.iter().chain(r.others.iter().map(|e| &e.recorder)).any(|w| w.trouble().is_some()) {
                 t.stop();
             }
             let rate = if r.engine {crate::recording_pickup::rate()}else{r.rate.or(device.as_ref().map(|d| d.rate)).unwrap_or(48000)};
@@ -451,6 +457,10 @@ impl App {
         let Some(r) = self.audio_rec.take() else { return };
         self.state.mixer.recording.live.clear();
         self.state.mixer.recording.waves.clear();
+        if let Some(why) = r.recorder.iter().chain(r.others.iter().map(|e| &e.recorder)).find_map(Recorder::trouble) {
+            use crate::dialog::{spans, Kind};
+            self.tell(Kind::Warning, "Audio recording", spans(&["The recording ended early. What was recorded until then is kept.\n", &why]));
+        }
         let rate = r.rate.unwrap_or(48000).max(1);
         if !r.editor && r.mode == crate::record::AudioMode::ReplaceRecording {
             self.state.message = Some(finish_replacement(&mut self.state, r, rate));
@@ -492,13 +502,28 @@ impl App {
         self.invalidate();
     }
 
+    /// Another song takes this one's place while a take is on: the take ends, and stays a file in the Recorded folder.
+    pub(crate) fn leave_take(&mut self) {
+        if self.audio_rec.is_none() { return; }
+        self.transport.stop();
+        self.one_click_tick();
+        let Some(r) = self.audio_rec.take() else { return };
+        self.state.rec.audio = false;
+        self.state.mixer.recording.live.clear();
+        self.state.mixer.recording.waves.clear();
+        for take in r.recorder.into_iter().chain(r.others.into_iter().map(|e| e.recorder)) {
+            take.finish();
+            if let Err(e) = take.join() { eprintln!("audio recording: {e}"); }
+        }
+    }
+
     /// The take's audio clip channel and clip at `start`, on the first track free over it, which becomes an audio track
     /// on the take's mixer track: one undo step.
     fn place_take(&mut self, path: &std::path::Path, frames: u64, rate: u32, start: u32,destination:Option<&crate::mixer_recording::Destination>,loop_span:Option<(u32,u32)>, mode: crate::record::AudioMode) -> String {
         let s = &mut self.state;
         let p = &s.project;
-        let tempo = p.tick_tempo(s.tempo.max(1.0));
-        let len = (frames as f64 / f64::from(rate) * tempo / 60.0 * f64::from(p.ppq.max(1))).ceil() as u32;
+        let map = p.tempo_map(s.tempo.max(1.0));
+        let len = (map.tick(map.seconds(f64::from(start)) + frames as f64 / f64::from(rate)) - f64::from(start)).ceil().max(0.0) as u32;
         let end=loop_span.filter(|&(a,b)|b>a&&start>=a&&start<b).map_or(start.saturating_add(len.max(1)),|r|r.1);
         let track = destination.and_then(|d|crate::comping::recording_target(s,d.mixer,start,end).or_else(||
             (d.attached&&!crate::playlist::clips(s).iter().any(|c|c.track==d.row)&&crate::playlist::track_info(s,d.row).is_none_or(|t|!t.locked&&!t.grouped&&t.frozen.is_none())).then_some(d.row)).or_else(||
@@ -751,6 +776,65 @@ mod tests {
         let opened = os_flp::project::load(&os_flp::FlpFile::parse(&file).unwrap()).unwrap();
         assert_eq!(opened.channels.last().unwrap().sample_path.as_deref(), Some(path.as_str()));
         let _ = std::fs::remove_file(path);
+    }
+
+    /// New, Open and closing while a take is on: it goes into the song it was played in, and only then the next one opens.
+    #[test]
+    fn another_song_waits_for_the_take() {
+        let _one = RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        let wait = |app: &mut App| {
+            for _ in 0..500 {
+                app.record_tick();
+                if app.audio_rec.is_none() { return; }
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            panic!("the take never ended");
+        };
+        let mut app = app();
+        app.state.tempo = 120.;
+        let start = |app: &mut App| {
+            app.one_click_begin(Input { device: "Test ASIO".into(), asio: true, first: 0, stereo: true }, None, false).unwrap();
+            app.state.rec.armed = true;
+            app.transport.pretend_at(0., true);
+            app.transport.pretend_seconds(0.);
+            app.one_click_tick();
+            capture().push(24_000, |_, _| 0.5);
+        };
+        start(&mut app);
+        let (channels, song) = (app.state.project.channels.len(), app.state.project.clone());
+        app.ask_discard("making a new project", crate::dialog::Next::NewProject);
+        assert!(app.after_take.is_some() && app.audio_rec.is_some(), "the take is being written");
+        while app.audio_rec.is_some() { app.one_click_tick(); std::thread::sleep(std::time::Duration::from_millis(5)); }
+        assert_eq!(app.state.project.channels.len(), channels + 1, "{:?}", app.state.message);
+        let first = app.state.project.channels.last().unwrap().sample_path.clone().unwrap();
+        app.record_tick();
+        assert!(app.after_take.is_none() && *app.state.project != song);
+        assert!(app.state.project.channels.iter().all(|c| c.sample_path.as_deref() != Some(&first)), "a new song without the take");
+        // A song that opens without asking leaves the file alone in the Recorded folder.
+        start(&mut app);
+        app.empty_project();
+        let channels = app.state.project.channels.len();
+        wait(&mut app);
+        assert_eq!((app.state.project.channels.len(), crate::playlist::clips(&app.state).len()), (channels, 0));
+        assert!(!app.state.rec.audio && app.state.mixer.recording.live.is_empty());
+        let _ = std::fs::remove_file(first);
+    }
+
+    /// Playback counts the seconds by the song's tempo points, and so does where a take starts.
+    #[test]
+    fn a_take_starts_by_the_tempo_points() {
+        let _one = RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        let mut app = app();
+        app.state.tempo = 120.;
+        app.state.project.tempo = Some(120.);
+        let bar = app.state.project.bar_ticks();
+        crate::playlist::arr_mut(&mut app.state).timeline.tempo = vec![os_model::timeline::TempoPoint { tick: 4 * bar, bpm: 60., ramp: false, ramp_end: None }];
+        app.one_click_begin(Input { device: "Test ASIO".into(), asio: true, first: 0, stereo: true }, None, false).unwrap();
+        app.retarget_audio_take(8 * bar);
+        let expected = app.state.project.tempo_map(120.).seconds(f64::from(8 * bar));
+        assert!(expected > 16.5, "{expected}");
+        assert!((app.audio_rec.as_ref().unwrap().start_secs - expected).abs() < 1e-6);
+        app.leave_take();
     }
 
     #[test]

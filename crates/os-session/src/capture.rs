@@ -485,6 +485,8 @@ pub struct Recorder {
     bits: Arc<AtomicU32>,
     /// The WAV made at the end (`set_file`).
     file: Arc<std::sync::Mutex<PathBuf>>,
+    /// Why the writing stopped before `finish` (`trouble`).
+    trouble: Arc<std::sync::Mutex<Option<String>>>,
     thread: Option<std::thread::JoinHandle<Result<(PathBuf, u64), String>>>,
 }
 
@@ -539,6 +541,8 @@ impl Recorder {
         let target = Arc::new(std::sync::Mutex::new(file));
         let peaks = crate::recording_wave::SharedPeaks::default();
         let writer_peaks = peaks.clone();
+        let trouble = Arc::new(std::sync::Mutex::new(None));
+        let writer_trouble = trouble.clone();
         let (s, h, r, wr, p, k, b, f) = (
             stop.clone(),
             head.clone(),
@@ -552,45 +556,40 @@ impl Recorder {
         let thread = std::thread::Builder::new()
             .name("audio recorder".into())
             .spawn(move || {
-                let mut w = BufWriter::new(raw);
-                let mut buf = Vec::with_capacity(1 << 16);
-                let mut samples = 0u64;
-                loop {
-                    let last = s.load(Ordering::Acquire);
-                    buf.clear();
-                    drain(&mut buf);
-                    for x in &buf {
-                        w.write_all(&x.to_le_bytes()).map_err(|e| e.to_string())?;
+                let (frames, failed) = take_down(raw, &mut drain, &s, &wr, |buf| {
+                    writer_peaks.lock().unwrap_or_else(|e| e.into_inner()).append(buf);
+                });
+                if let Some(e) = failed {
+                    *writer_trouble.lock().unwrap_or_else(|e| e.into_inner()) = Some(e.to_string());
+                    // What is written is a take all the same. Where it starts is known once it is ended.
+                    while !s.load(Ordering::Acquire) {
+                        std::thread::sleep(std::time::Duration::from_millis(5));
                     }
-                    if !buf.is_empty() {
-                        writer_peaks.lock().unwrap_or_else(|e| e.into_inner()).append(&buf);
-                    }
-                    samples += buf.len() as u64;
-                    if !buf.is_empty() {
-                        // Readable by `segment_wav` while the take goes on (a loop record pass).
-                        w.flush().map_err(|e| e.to_string())?;
-                        wr.store(samples / 2, Ordering::Release);
-                    }
-                    if last {
-                        break;
-                    }
-                    std::thread::sleep(std::time::Duration::from_millis(5));
                 }
-                let raw = w.into_inner().map_err(|e| e.to_string())?;
-                drop(raw);
-                let frames = samples / 2;
-                let head = h.load(Ordering::Acquire);
+                let (rate, head) = (r.load(Ordering::Acquire), h.load(Ordering::Acquire));
+                let keep = k.load(Ordering::Acquire);
                 let file = f.lock().map_or_else(|e| e.into_inner().clone(), |f| f.clone());
+                let n = segment_wav(&part, &file, rate, b.load(Ordering::Acquire), head, frames).or_else(|e| {
+                    let _ = std::fs::remove_file(&file);
+                    if keep { return Err(e); }
+                    // No room for a second copy: the raw file becomes the WAV itself.
+                    wav_in_place(&part, rate, head, frames).and_then(|n| std::fs::rename(&part, &file).map(|()| n)).map_err(|_| e)
+                });
                 // Without a WAV the raw file is all there is of the take: it stays.
-                let n = segment_wav(&part, &file, r.load(Ordering::Acquire), b.load(Ordering::Acquire), head, frames)
-                    .map_err(|e| format!("{e}; captured audio kept at {}", part.display()))?;
-                if !k.load(Ordering::Acquire) {
+                let n = n.map_err(|e| format!("{e}; captured audio kept at {}", part.display()))?;
+                if !keep {
                     let _ = std::fs::remove_file(&part);
                 }
                 Ok((file, n))
             })
             .map_err(|e| e.to_string())?;
-        Ok(Recorder { peaks, source: capture(), stop, head, rate, written, part: p, keep, bits, file: target, thread: Some(thread) })
+        Ok(Recorder { peaks, source: capture(), stop, head, rate, written, part: p, keep, bits, file: target, trouble, thread: Some(thread) })
+    }
+
+    /// Why nothing more is written though the take goes on: the disk is full, or gone. What was written until then is
+    /// the take, once it is ended with `finish`.
+    pub fn trouble(&self) -> Option<String> {
+        self.trouble.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
     /// Frames on disk so far (in the raw file, before the head is left out).
@@ -657,6 +656,73 @@ impl Drop for Recorder {
     }
 }
 
+/// Writes what `drain` hands over into `raw` until `stop`, or until it takes no more: the frames in it, and why it ended
+/// early. `written` counts them as they arrive; `seen` gets the samples.
+fn take_down(raw: impl Write, drain: &mut impl FnMut(&mut Vec<f32>), stop: &AtomicBool, written: &AtomicU64, mut seen: impl FnMut(&[f32])) -> (u64, Option<std::io::Error>) {
+    let mut w = BufWriter::new(raw);
+    let mut buf = Vec::with_capacity(1 << 16);
+    let mut samples = 0u64;
+    let failed = loop {
+        let last = stop.load(Ordering::Acquire);
+        buf.clear();
+        drain(&mut buf);
+        if !buf.is_empty() {
+            // Flushed each time: readable by `segment_wav` while the take goes on (a loop record pass).
+            if let Err(e) = buf.iter().try_for_each(|x| w.write_all(&x.to_le_bytes())).and_then(|()| w.flush()) {
+                break Some(e);
+            }
+            seen(&buf);
+            samples += buf.len() as u64;
+            written.store(samples / 2, Ordering::Release);
+        }
+        if last {
+            break None;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    // Without another try at what did not go in.
+    drop(w.into_parts());
+    (samples / 2, failed)
+}
+
+/// Makes `part`, raw frames, a 32-bit float WAV at `rate` where it is, from frame `head` on: for a disk without room for
+/// a copy. The header takes the place of seven frames; silence before a take is left out. Returns its frames.
+fn wav_in_place(part: &Path, rate: u32, head: i64, frames: u64) -> std::io::Result<u64> {
+    const HEADER: u64 = 56;
+    let from = (head.max(0) as u64 * 8).max(HEADER);
+    let data = (frames * 8).saturating_sub(from);
+    let size = u32::try_from(data + HEADER - 8).map_err(|_| std::io::Error::other("too long for WAV"))?;
+    let mut f = std::fs::OpenOptions::new().read(true).write(true).open(part)?;
+    if from > HEADER {
+        let mut buf = vec![0u8; 1 << 16];
+        let mut at = 0;
+        while at < data {
+            let n = (data - at).min(buf.len() as u64) as usize;
+            f.seek(SeekFrom::Start(from + at))?;
+            f.read_exact(&mut buf[..n])?;
+            f.seek(SeekFrom::Start(HEADER + at))?;
+            f.write_all(&buf[..n])?;
+            at += n as u64;
+        }
+    }
+    let mut h = Vec::with_capacity(HEADER as usize);
+    h.extend_from_slice(b"RIFF");
+    h.extend_from_slice(&size.to_le_bytes());
+    h.extend_from_slice(b"WAVEfmt ");
+    h.extend_from_slice(&16u32.to_le_bytes());
+    for v in [3u16, 2] { h.extend_from_slice(&v.to_le_bytes()); }
+    for v in [rate, rate * 8] { h.extend_from_slice(&v.to_le_bytes()); }
+    for v in [8u16, 32] { h.extend_from_slice(&v.to_le_bytes()); }
+    h.extend_from_slice(b"fact");
+    for v in [4, (data / 8) as u32] { h.extend_from_slice(&v.to_le_bytes()); }
+    h.extend_from_slice(b"data");
+    h.extend_from_slice(&(data as u32).to_le_bytes());
+    f.seek(SeekFrom::Start(0))?;
+    f.write_all(&h)?;
+    f.set_len(HEADER + data)?;
+    Ok(data / 8)
+}
+
 /// Makes WAV `wav` (32-bit float stereo at `rate`) of the raw frames in `part` from frame `head` on; returns its frames.
 #[cfg(test)]
 fn to_wav(part: &Path, wav: &Path, rate: u32, head: i64, frames: u64) -> std::io::Result<u64> {
@@ -671,6 +737,10 @@ pub fn segment_wav(part: &Path, wav: &Path, rate: u32, bits: u32, start: i64, en
     let skip = head.max(0) as u64;
     let pad = (-head).max(0) as u64;
     let n = frames.saturating_sub(skip) + pad;
+    // A WAV ends at 4 GB: a longer take gets fewer bits.
+    let fits = |bits: u64| n * bits / 4 <= u64::from(u32::MAX) - 100;
+    let bits = if bits != 16 && bits != 24 && !fits(32) { 24 } else { bits };
+    let bits = if bits == 24 && !fits(24) { 16 } else { bits };
     let mut out = BufWriter::new(std::fs::File::create(wav)?);
     let mut r = std::fs::File::open(part)?;
     r.seek(SeekFrom::Start(skip.min(frames) * 8))?;
@@ -745,6 +815,45 @@ mod tests {
         let (new,frames)=writer.join().unwrap();
         assert_ne!(path,new);assert_eq!(frames,64);assert_eq!(std::fs::read(path).unwrap(),b"existing take");
         let _=std::fs::remove_dir_all(dir);
+    }
+
+    /// A disk that takes so many bytes and no more.
+    struct Full(Vec<u8>, usize);
+
+    impl Write for Full {
+        fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+            let n = buf.len().min(self.1 - self.0.len());
+            if n == 0 { return Err(std::io::Error::from(std::io::ErrorKind::StorageFull)); }
+            self.0.extend_from_slice(&buf[..n]);
+            Ok(n)
+        }
+        fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+    }
+
+    #[test]
+    fn a_full_disk_ends_the_writing_and_what_was_written_is_a_take() {
+        let mut disk = Full(Vec::new(), 100 * 8 + 3);
+        let (stop, written) = (AtomicBool::new(false), AtomicU64::new(0));
+        let mut next = 0;
+        let mut seen = 0;
+        let (frames, failed) = take_down(&mut disk, &mut |out: &mut Vec<f32>| { out.extend((next..next + 80).map(|v| v as f32)); next += 80; }, &stop, &written, |b| seen += b.len());
+        assert_eq!((frames, written.load(Ordering::Acquire), seen), (80, 80, 160), "whole parts only");
+        assert_eq!(failed.unwrap().kind(), std::io::ErrorKind::StorageFull);
+        // No room for a copy either: the raw file becomes the WAV itself, from the frame the take starts at.
+        let dir = std::env::temp_dir().join(format!("lemon_full_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for (head, first) in [(-5i64, 7), (0, 7), (3, 7), (20, 20)] {
+            let part = dir.join(format!("take {head}.wav.part"));
+            std::fs::write(&part, &disk.0).unwrap();
+            let n = wav_in_place(&part, 48000, head, frames).unwrap();
+            assert_eq!(n, 80 - first);
+            let wav = part.with_extension("");
+            std::fs::rename(&part, &wav).unwrap();
+            let sound = os_engine::sample::load(&wav).unwrap();
+            assert_eq!((sound.rate, sound.frames(), sound.left[0], sound.right[0]), (48000, n as usize, first as f32 * 2., first as f32 * 2. + 1.), "{head}");
+            assert_eq!(sound.left[n as usize - 1], 158.);
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

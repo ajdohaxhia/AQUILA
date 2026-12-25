@@ -2292,6 +2292,9 @@ fn export_one(project: &Project, mode: PlayMode, rate: u32, job: &crate::export:
     }
     if job.primary_track.is_some_and(|track| track.master_input) { e.capture_master_input(); }
     e.set_capture_tracks(job.capture_tracks.clone());
+    if let Some(plan) = &job.immersive {
+        e.capture_placed(usize::from(plan.bus), plan.places.iter().filter(|(_, room)| room.is_some()).map(|(insert, _)| usize::from(*insert)).collect());
+    }
     e.set_track_capture(o.split || job.primary_track.is_some());
     let len = ((e.frames_left() as f64 / e.speed_ratio()).round() as u64).max(1);
     // Cut needs nothing past the song's end.

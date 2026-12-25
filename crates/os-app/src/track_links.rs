@@ -259,14 +259,11 @@ pub fn mode_items(s: &State, t: u16, cmd: impl Fn(Mode) -> crate::playlist::Cmd)
     if let Some(m) = l.audio_mixer() {
         use crate::mixer::MCmd;
         use crate::playlist::Cmd;
-        let inputs = crate::mixer::input_items(s, m, true);
-        let armed = crate::mixer::track(s, m).is_some_and(|x| x.armed);
+        let inputs = crate::mixer_recording::input_menu(s, m, 0.0, 0.0).items;
+        let armed = s.mixer.recording.armed.contains(&m);
         items.extend([
             PItem::head("Audio track options"),
-            match inputs {
-                Some(i) => PItem::sub("Select audio input", i),
-                None => PItem::new("Select audio input", Cmd::Nothing).off(),
-            },
+            PItem::sub("Select audio input", inputs),
             PItem::new("Arm recording", Cmd::Mixer(MCmd::ArmTrack(m, true))).mark(Mark::Check(armed)),
             PItem::new("Disarm recording", Cmd::Mixer(MCmd::ArmTrack(m, false))),
         ]);
@@ -459,9 +456,13 @@ mod tests {
         app.state.mixer.sel = [3, 4].into();
         let arm = entry(&mode_items(&app.state, 2, |m| Cmd::TrackMode(2, m)), "Arm recording");
         assert_eq!((arm.cmd.clone(), arm.mark), (Cmd::Mixer(MCmd::ArmTrack(3, true)), crate::playlist::Mark::Check(false)));
+        // Without an input it asks for one; with it, the track is one of those that Record and Play record.
+        let armed = |app: &App, m: u16| app.state.mixer.recording.armed.contains(&m);
         crate::mixer::run(&mut app, MCmd::ArmTrack(3, true));
-        let armed = |app: &App, m| crate::mixer::track(&app.state, m).is_some_and(|x| x.armed);
-        assert!(armed(&app, 3) && !armed(&app, 4));
+        assert!(!armed(&app, 3) && app.state.playlist.popup.take().is_some());
+        app.state.mixer.recording.inputs.insert(3, crate::capture::Input { device: "Test ASIO".into(), asio: true, first: 0, stereo: true });
+        crate::mixer::run(&mut app, MCmd::ArmTrack(3, true));
+        assert!(armed(&app, 3) && !armed(&app, 4), "{:?}", app.state.message);
         assert_eq!(entry(&mode_items(&app.state, 2, |m| Cmd::TrackMode(2, m)), "Arm recording").mark, crate::playlist::Mark::Check(true));
         crate::mixer::run(&mut app, MCmd::ArmTrack(3, false));
         assert!(!armed(&app, 3));

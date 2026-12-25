@@ -199,23 +199,10 @@ impl Pack {
     /// name in the project file too, so it is found by name once unzipped.
     fn gather(&mut self, p: &mut os_model::Project) {
         for ch in &mut p.channels {
+            // A drum sampler's pads and a slicer's loop are in the instrument's own state.
+            crate::own_samples::rename(ch, &mut |stored| self.take(stored));
             let Some(stored) = ch.sample_path.clone().filter(|s| !s.trim().is_empty()) else { continue };
-            let real = PathBuf::from(crate::plugins::resolve_sample(&stored));
-            if !real.is_file() {
-                self.missing.push(file_name(&stored).to_string());
-                continue;
-            }
-            let name = match self.files.iter().find(|(f, _)| *f == real) {
-                Some((_, n)) => n.clone(),
-                None => {
-                    let n = self.free_name(&real.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()));
-                    self.files.push((real, n.clone()));
-                    n
-                }
-            };
-            let old = file_name(&stored);
-            if old != name {
-                let path=format!("{}{name}", &stored[..stored.len() - old.len()]);
+            if let Some(path) = self.take(&stored) {
                 for w in &mut p.audio_warps{if w.rendered==stored{w.rendered=path.clone();}}
                 ch.sample_path = Some(path);
             }
@@ -244,6 +231,26 @@ impl Pack {
         }
     }
 
+    /// Takes the sample that the project stores as `stored`; the path to store instead, where its name in the zip is
+    /// another one.
+    fn take(&mut self, stored: &str) -> Option<String> {
+        let real = PathBuf::from(crate::plugins::resolve_sample(stored));
+        if !real.is_file() {
+            self.missing.push(file_name(stored).to_string());
+            return None;
+        }
+        let name = match self.files.iter().find(|(f, _)| *f == real) {
+            Some((_, n)) => n.clone(),
+            None => {
+                let n = self.free_name(&real.file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned()));
+                self.files.push((real, n.clone()));
+                n
+            }
+        };
+        let old = file_name(stored);
+        (old != name).then(|| format!("{}{name}", &stored[..stored.len() - old.len()]))
+    }
+
     /// `name`, else `<stem>_2.<ext>` and on, so no two files in the zip share a name (case does not count).
     fn free_name(&self, name: &str) -> String {
         let taken = |n: &str| n.eq_ignore_ascii_case(&self.project) || self.files.iter().any(|(_, f)| f.eq_ignore_ascii_case(n));
@@ -268,15 +275,22 @@ fn prepare(app: &mut App, zip: &Path) -> Result<(Vec<u8>, Pack), String> {
         |n| format!("{}.{ext}", n.to_string_lossy()),
     );
     let mut pack = Pack { project, ..Default::default() };
+    let bytes = as_saved(app, &mut |p| pack.gather(p))?;
+    Ok((bytes, pack))
+}
+
+/// The project file's bytes as Save writes them, `edit` changing what is written. The project itself, its file and its
+/// unsaved changes stay as they are.
+pub(crate) fn as_saved(app: &mut App, edit: &mut dyn FnMut(&mut os_model::Project)) -> Result<Vec<u8>, String> {
     let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-    let temp = std::env::temp_dir().join(format!("lemon-zip-{}-{nanos}.{ext}", std::process::id()));
-    let saved = app.save_copy_with(temp.clone(), &mut |p| pack.gather(p));
+    let temp = std::env::temp_dir().join(format!("lemon-zip-{}-{nanos}.{}", std::process::id(), crate::project_files::EXT));
+    let saved = app.save_copy_with(temp.clone(), edit);
     let bytes = std::fs::read(&temp);
     let _ = std::fs::remove_file(&temp);
     match saved {
         None => Err("wait until the project has loaded".into()),
         Some(Err(e)) => Err(e),
-        Some(Ok(())) => Ok((bytes.map_err(|e| e.to_string())?, pack)),
+        Some(Ok(())) => bytes.map_err(|e| e.to_string()),
     }
 }
 
@@ -553,6 +567,14 @@ mod tests {
         app.state.project.channels[rows[1]].sample_path = Some(two.clone());
         app.state.project.channels[rows[2]].sample_path = Some(one.clone());
         app.state.project.channels[rows[3]].sample_path = Some(d.join("Gone.wav").to_string_lossy().into_owned());
+        // A pad of a drum sampler plays a third file of that name.
+        std::fs::create_dir_all(d.join("three")).unwrap();
+        std::fs::write(d.join("three/Kick.wav"), &wav[..wav.len() - 4]).unwrap();
+        let pads = crate::app::add_channel(&mut app.state.project);
+        let mut kit = lemon_drum_sampler::state::State::default();
+        kit.set_sample(0, &d.join("three/Kick.wav").to_string_lossy());
+        let ch = &mut app.state.project.channels[pads];
+        (ch.kind, ch.plugin, ch.plugin_state) = (os_model::ChannelKind::Plugin, Some(crate::drums::FILE_NAME.into()), Some(kit.to_bytes()));
         app.state.project.audio_warps.push(os_model::AudioWarp{source:one.clone(),rendered:two.clone(),points:vec![(0.,0.),(0.005,1.)]});
         app.state.file = None;
         app.save_to(d.join("Song.flp"));
@@ -565,7 +587,7 @@ mod tests {
         assert_eq!(pack.missing, vec!["Gone.wav".to_string()]);
         let (done, total) = (AtomicU64::new(0), AtomicU64::new(0));
         write_zip(&zip, &flp, &pack, &done, &total).unwrap();
-        assert_eq!(names(&zip), vec!["Song.lmn", "Kick.wav", "Kick_2.wav"], "the project goes in as a .lmn file");
+        assert_eq!(names(&zip), vec!["Song.lmn", "Kick.wav", "Kick_2.wav", "Kick_3.wav"], "the project goes in as a .lmn file");
         assert!(!d.join("out").join("Song.zip.part").exists());
         // On another computer: the original folders are gone.
         std::fs::remove_dir_all(d.join("one")).unwrap();
@@ -580,6 +602,8 @@ mod tests {
         assert_eq!(resolved(rows[0]), unzipped.join("Kick.wav").to_string_lossy());
         assert_eq!(resolved(rows[1]), unzipped.join("Kick_2.wav").to_string_lossy());
         assert_eq!(resolved(rows[2]), unzipped.join("Kick.wav").to_string_lossy());
+        let pad = crate::own_samples::stored(&app.state.project.channels[pads]);
+        assert_eq!(crate::plugins::resolve_sample(&pad[0]), unzipped.join("Kick_3.wav").to_string_lossy());
         let w=&app.state.project.audio_warps[0];
         assert_eq!(crate::plugins::resolve_sample(&w.source),resolved(rows[0]));
         assert_eq!(crate::plugins::resolve_sample(&w.rendered),resolved(rows[1]));

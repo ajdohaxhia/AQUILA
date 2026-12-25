@@ -201,6 +201,9 @@ impl Dock {
     pub(crate) fn cycle(&self) -> Option<(u32, u32)> {
         self.cycle
     }
+
+    /// Another song has parts of its own.
+    pub(crate) fn forget_cycle(&mut self) { self.cycle = None; }
 }
 
 /// The cycle key: the marked part of the song repeats, or plays on; the part marked last comes back, else the bars from
@@ -228,6 +231,16 @@ mod tests {
         let mut c = Canvas::new(1600, 1000, 1.0).unwrap();
         app.paint(&mut c, None);
         (app, c)
+    }
+
+    #[test]
+    fn a_new_song_does_not_know_the_last_ones_cycle() {
+        let (mut app, _) = studio();
+        app.state.project.playlist_loop = Some((96, 480));
+        toggle_cycle(&mut app.state);
+        assert_eq!((app.state.project.playlist_loop, app.state.dock.cycle()), (None, Some((96, 480))));
+        app.empty_project();
+        assert_eq!(app.state.dock.cycle(), None);
     }
 
     #[test]

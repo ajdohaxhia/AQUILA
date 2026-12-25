@@ -78,28 +78,44 @@ fn plain(sound: &ChannelSound) -> bool {
     mode == stretch_mode::RESAMPLE || (idle && !stretch_mode::realtime(mode))
 }
 
+/// Whether nothing but its speed says how the clip plays: a style sets that anew, from the recording as it was.
+fn free(sound: &ChannelSound) -> bool { plain(sound) && sound.stretch_time().is_none() }
+
 /// The speed style a channel plays; `None` for a speed or a stretch of the user's own.
 fn style_of(sound: &ChannelSound) -> Option<Style> {
+    if !free(sound) && sound.style != 0 {
+        // Its length and pitch are the user's own as well: what was picked is what tells.
+        return Style::SPEEDS.get(usize::from(sound.style)).copied();
+    }
     Style::SPEEDS.into_iter().find(|style| {
-        if plain(sound) {
+        if free(sound) {
             let mut wanted = *sound;
             wanted.set_stretch_multiplier(1. / style.speed());
-            sound.stretch_time().is_none() && sound.stretch[2] == wanted.stretch[2]
+            sound.stretch[2] == wanted.stretch[2]
         } else {
             sound.stretch_cents().round() == cents(style.speed())
         }
     })
 }
 
-/// Plays `sound` at `style`'s speed. A clip stretched with its pitch held keeps that and its fit to the tempo: length
-/// and pitch move by the same amount.
+/// Plays `sound` at `style`'s speed. A clip with a stretch of its own keeps that and its fit to the tempo: length and
+/// pitch move by the same amount.
 fn set_speed(sound: &mut ChannelSound, style: Style) -> Result<(), &'static str> {
-    if plain(sound) {
+    let now = style_of(sound);
+    let number = Style::SPEEDS.iter().position(|s| *s == style).unwrap_or(0) as u8;
+    if free(sound) {
         sound.set_stretch_multiplier(1. / style.speed());
+        sound.style = number;
         return Ok(());
     }
-    let faster = style.speed() / style_of(sound).map_or(1., Style::speed);
-    let pitch = sound.stretch_cents() + cents(style.speed()) - style_of(sound).map_or(0., |now| cents(now.speed()));
+    let faster = style.speed() / now.map_or(1., Style::speed);
+    if let Some(beats) = sound.stretch_time().filter(|_| plain(sound)) {
+        // As on a record: its pitch comes with its length.
+        sound.set_stretch_time((beats / faster).clamp(1. / 192., 4096.));
+        sound.style = number;
+        return Ok(());
+    }
+    let pitch = sound.stretch_cents() + cents(style.speed()) - now.map_or(0., |now| cents(now.speed()));
     if !(-1200. ..=1200.).contains(&pitch) {
         return Err("This clip is already pitched too far for a style");
     }
@@ -108,6 +124,7 @@ fn set_speed(sound: &mut ChannelSound, style: Style) -> Result<(), &'static str>
         None => sound.stretch[2] = ((sound.stretch_multiplier() / faster).log2() * 10000.).round() as i32 as u32,
     }
     sound.stretch[1] = pitch as i32 as u32;
+    sound.style = number;
     Ok(())
 }
 
@@ -316,6 +333,37 @@ mod tests {
         assert_eq!((app.state.project.channels.len(), lengths(&app)), (first.channels.len(), lengths_of(&first)));
         for _ in 0..4 { history::redo(&mut app.state).unwrap(); }
         assert_eq!(app.state.project.channels.last().unwrap().sound, kept.channels.last().unwrap().sound);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    /// A clip that the user stretched or transposed keeps that under every style, and a style comes once.
+    #[test]
+    fn a_style_keeps_a_stretch_and_a_pitch_of_the_clips_own() {
+        let (mut app, path) = song("own");
+        let sound = |app: &App| app.state.project.channels[row_of(&app.state, 0).unwrap()].sound;
+        let set = |app: &mut App, edit: &dyn Fn(&mut ChannelSound)| {
+            let row = row_of(&app.state, 0).unwrap();
+            edit(&mut (*app.state.session.project).channels[row].sound);
+        };
+        // Fitted to 16 beats, as on a record.
+        set(&mut app, &|s| s.set_stretch_time(16.));
+        assert_eq!(sound(&app).stretch_mode(), stretch_mode::RESAMPLE);
+        for (style, beats) in [(Nightcore, 12.8), (Nightcore, 12.8), (Daycore, 20.), (Original, 16.)] {
+            apply(&mut app, 0, style).unwrap();
+            assert!((sound(&app).stretch_time().unwrap() - beats).abs() < 0.01, "{style:?}: {:?}", sound(&app).stretch_time());
+            assert_eq!(marks(&app, 0), [style.label()]);
+        }
+        // Two semitones up with its length held.
+        set(&mut app, &|s| { s.stretch = [0, 200, 0, stretch_mode::STRETCH_PRO as u32]; s.style = 0; });
+        for (style, pitch) in [(Nightcore, 586.), (Nightcore, 586.), (Slowed, 200. + cents(0.85)), (Original, 200.)] {
+            apply(&mut app, 0, style).unwrap();
+            assert_eq!(sound(&app).stretch_cents().round(), pitch, "{style:?}");
+        }
+        // The file remembers what was picked.
+        apply(&mut app, 0, Nightcore).unwrap();
+        let file = os_flp::project::create(&app.state.project).unwrap().to_bytes().unwrap();
+        let back = os_flp::project::load(&os_flp::FlpFile::parse(&file).unwrap()).unwrap();
+        assert_eq!(back.channels.iter().map(|c| c.sound.style).collect::<Vec<_>>(), app.state.project.channels.iter().map(|c| c.sound.style).collect::<Vec<_>>());
         std::fs::remove_file(path).unwrap();
     }
 

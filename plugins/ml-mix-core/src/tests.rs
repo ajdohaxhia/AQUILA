@@ -370,6 +370,13 @@ fn actual_host_state_latency_and_reference_offline_export() {
             p.process_fx(48000, &mut l, &mut r);
             assert_eq!(l, input, "offline render must never contain reference");
             p.set_offline(false);
+            // A render in real time neither.
+            crate::reference::set_exporting(true);
+            let mut l = input.clone();
+            let mut r = l.clone();
+            p.process_fx(48000, &mut l, &mut r);
+            assert_eq!(l, input);
+            crate::reference::set_exporting(false);
         } else {
             let id = p.param_info(0).unwrap().id;
             p.set_param(id, 0.7);

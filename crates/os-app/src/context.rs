@@ -79,6 +79,8 @@ pub(crate) fn notes(app: &mut App, hit: &Action) -> bool {
         return true;
     }
     let s = &mut app.state;
+    // The rows of this menu are keys of the piano roll, which the lane below takes while its events have the focus.
+    s.piano.event_focus = false;
     let menu = if let Action::PianoNote(i) = *hit {
         let channel = piano::channel(s);
         if !s.piano.selection(s.pattern, channel).contains(&i) && let Some(channel) = channel {
@@ -203,6 +205,34 @@ mod tests {
     }
 
     const FIRST: [&str; 4] = ["Cut", "Copy", "Duplicate", "Delete"];
+
+    /// The rows of a note's menu are about the notes, also when the lane below was the last thing worked on.
+    #[test]
+    fn a_notes_menu_leaves_the_lane_below_alone() {
+        let (mut app, _) = part(Design::Lemon);
+        let channel = piano::channel(&app.state).unwrap();
+        let point = os_model::ControlPoint::new(0, channel, os_model::ControlPoint::MODULATION, 100);
+        piano::pattern_mut(&mut app.state).controls.push(point);
+        app.state.piano.event_focus = true;
+        let at = middle(&app, 0);
+        right(&mut app, at, at);
+        choose(&mut app, "Delete");
+        assert_eq!(piano::notes(&app.state).len(), 1);
+        assert_eq!(piano::pattern_mut(&mut app.state).controls.len(), 1);
+    }
+
+    /// In the arrangement an empty place's menu leaves the marked part of the song as it is.
+    #[test]
+    fn an_empty_places_menu_keeps_the_marked_part() {
+        let (mut app, _) = song(Design::Lemon);
+        let bar = app.state.project.bar_ticks();
+        app.state.project.playlist_loop = Some((0, bar));
+        let g = pl::PGeom::new(&app.state, app.pl_grid().unwrap());
+        let at = (g.x_of(bar as f32 * 1.5), body(&app, 0).1);
+        right(&mut app, at, at);
+        assert!(app.state.playlist.popup.is_some());
+        assert_eq!(app.state.project.playlist_loop, Some((0, bar)));
+    }
 
     /// With every tool the right button on a clip opens its menu, and dragged over others deletes none.
     #[test]

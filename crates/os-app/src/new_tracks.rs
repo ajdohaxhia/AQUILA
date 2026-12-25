@@ -71,8 +71,8 @@ pub(crate) fn choose(app: &mut App, kind: Kind) {
         }
         Kind::Record => {
             let s = &mut app.state;
-            pl::snapshot_as(s, "New audio track");
             let before = s.history.begin_sequence();
+            let (tracks, selected) = (pl::capture(s), s.selected_mixer);
             let n = crate::mixer::add_track(s, None);
             let name = format!("Audio {}", row + 1);
             let color = tint(s, row);
@@ -84,6 +84,8 @@ pub(crate) fn choose(app: &mut App, kind: Kind) {
             s.playlist.track = row;
             s.selected_mixer = n;
             s.song_mode = true;
+            // One step with its mixer insert.
+            crate::history::wrap_attached_instrument(s, tracks, n, selected);
             crate::history::end_sequence(s, before, "New audio track");
             app.state.message = crate::playlist_tracks::input_menu(app, row);
         }
@@ -97,13 +99,17 @@ pub(crate) fn choose(app: &mut App, kind: Kind) {
     app.invalidate();
 }
 
-/// The file chosen for a new track: audio at the song position, a MIDI file through its own import.
+/// The file chosen for a new track, at the song position: audio, or a MIDI file's notes on instruments of their own.
 pub(crate) fn file(app: &mut App, path: std::path::PathBuf) {
     let midi = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("mid") || e.eq_ignore_ascii_case("midi"));
-    if midi { return app.drop_file(path); }
     let Some(row) = next_row(app) else { return };
     let at = app.state.playlist.pos;
     app.state.song_mode = true;
+    if midi {
+        app.midi_drop(path, false, Some((row, at)));
+        pl::reveal_track(&mut app.state, row);
+        return app.invalidate();
+    }
     if let Err(reason) = pl::drop_audio_clip(&mut app.state, &path.to_string_lossy(), row, at) {
         app.state.message = Some(format!("{}: {reason}", path.display()));
     }
@@ -129,24 +135,30 @@ pub(crate) fn instrument_added(app: &mut App, row: u16, pattern: u16) {
     crate::piano::center_keys(&mut app.state, height);
 }
 
-/// Another track with the selected one's instrument, or an empty one like it.
+/// Another track like the selected one: its name, colour and height, and an instrument of its own that sounds the same.
 pub(crate) fn duplicate(app: &mut App) {
     let row = app.state.playlist.track;
     let instrument = crate::playlist_tracks::header_instrument(&app.state, row).map(|ch| app.state.project.channels[ch].index);
-    if let Some(id) = instrument {
-        let action = crate::playlist_tracks::InstrumentAction::Clone;
-        app.state.message = crate::playlist_tracks::edit_instrument(app, row, id, action);
-        return;
-    }
     let Some(new) = next_row(app) else { return };
     let info = pl::track_info(&app.state, row).cloned();
+    let before = app.state.history.begin_sequence();
     app.state.message = pl::run(app, pl::Cmd::TrackInsert(new));
     let s = &mut app.state;
     pl::reveal_track(s, new);
     if let (Some(info), Some(track)) = (info, pl::arr_mut(s).tracks.get_mut(usize::from(new))) {
         (track.name, track.color, track.height) = (info.name, info.color, info.height);
     }
+    let channels = app.state.project.channels.len();
+    if let Some(id) = instrument { app.state.message = crate::playlist_tracks::clone_instrument(app, row, id, new); }
+    let made = instrument.is_none() || app.state.project.channels.len() > channels;
+    let s = &mut app.state;
     s.playlist.track = new;
+    crate::history::end_sequence(s, before, "Duplicate track");
+    if !made {
+        // Without its instrument it would not be like the other one.
+        crate::history::undo(s);
+        s.playlist.track = row;
+    }
     app.invalidate();
 }
 
@@ -266,5 +278,61 @@ mod tests {
         let n = crate::playlist_tracks::owner(&app.state, 0).expect("a channel");
         assert_eq!(crate::mixer::name(&app.state, n), "Audio 1");
         assert!(app.state.playlist.popup.is_some(), "its input is asked for");
+        // One step back takes all of it away again.
+        crate::history::undo(&mut app.state).unwrap();
+        assert_eq!((crate::mixer::inserts(&app.state), pl::track_count(&app.state)), (before, 0));
+        crate::history::redo(&mut app.state).unwrap();
+        assert_eq!((crate::mixer::inserts(&app.state), pl::track_name(&app.state, 0).as_str()), (before + 1, "Audio 1"));
+    }
+
+    #[test]
+    fn a_track_like_an_instruments_has_an_instrument_of_its_own() {
+        let (mut app, _) = studio();
+        app.act(Action::NewTrack(Kind::Drums));
+        let first = crate::playlist_tracks::header_instrument(&app.state, 0).unwrap();
+        let clips = pl::clips(&app.state).len();
+        // Before the instrument is there it cannot be copied, and no empty track is left behind.
+        app.act(Action::PlDuplicateTrack);
+        assert_eq!((pl::track_count(&app.state), app.state.playlist.track), (1, 0));
+        let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while !app.plugins.hosted.contains_key(&first) {
+            app.tick();
+            app.plugin_tick();
+            assert!(std::time::Instant::now() < until, "{:?}", app.state.message);
+        }
+        app.act(Action::PlDuplicateTrack);
+        assert_eq!(pl::track_count(&app.state), 2, "{:?}", app.state.message);
+        let second = crate::playlist_tracks::header_instrument(&app.state, 1).unwrap_or_else(|| panic!("{:?} {:?}", app.state.message, app.state.project.instrument_lanes));
+        assert!(second != first && crate::playlist_tracks::header_instrument(&app.state, 0) == Some(first));
+        let lanes = &app.state.project.instrument_lanes;
+        assert!(lanes.iter().any(|l| l.2 == 1 && !lanes.iter().any(|o| o.2 == 0 && o.3 == l.3)), "with a pattern of its own: {lanes:?}");
+        assert_eq!((pl::clips(&app.state).len(), app.state.playlist.track), (clips, 1));
+        crate::history::undo(&mut app.state).unwrap();
+        assert_eq!(pl::track_count(&app.state), 1);
+    }
+
+    #[test]
+    fn a_midi_file_makes_a_track_wherever_the_pointer_is() {
+        let (mut app, mut c) = studio();
+        app.act(Action::NewTrack(Kind::Drums));
+        app.paint(&mut c, None);
+        let bar = app.state.project.bar_ticks();
+        app.state.playlist.pos = 2 * bar;
+        let before = pl::clips(&app.state).to_vec();
+        // Over the first track's clip.
+        let r = pl::PGeom::new(&app.state, app.pl_grid().unwrap()).clip_rect(&before[0]);
+        app.mouse = (r.cx(), r.cy());
+        let mut track = vec![0, 0x90, 60, 100, 96, 0x80, 60, 0, 0, 0xff, 0x2f, 0];
+        let mut midi = b"MThd\0\0\0\x06\0\0\0\x01\0\x60MTrk".to_vec();
+        midi.extend((track.len() as u32).to_be_bytes());
+        midi.append(&mut track);
+        let path = std::env::temp_dir().join(format!("aquila-track-{}.mid", std::process::id()));
+        std::fs::write(&path, midi).unwrap();
+        file(&mut app, path.clone());
+        let clips = pl::clips(&app.state);
+        assert_eq!(clips.len(), before.len() + 1, "{:?}", app.state.message);
+        let new = clips.last().unwrap();
+        assert_eq!((new.track, new.position, &clips[..before.len()] == &before[..]), (1, 2 * bar, true));
+        std::fs::remove_file(path).unwrap();
     }
 }

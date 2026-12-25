@@ -376,6 +376,20 @@ pub fn alive(p: &os_model::Project, ch: u16) -> bool {
         })
     })
 }
+/// Files the song uses are at another place, the one `to` tells: the pitch and timing edits made of them go with them.
+pub(crate) fn moved(p: &mut os_model::Project, to: &mut dyn FnMut(&str) -> Option<String>) {
+    let mut follow = |path: &mut String| if let Some(new) = (!path.is_empty()).then(|| to(path)).flatten() { *path = new; };
+    for edit in &mut p.vocal_edits {
+        let current = edit.render_key == crate::vocal::key(edit);
+        follow(&mut edit.source);
+        follow(&mut edit.rendered);
+        if current { edit.render_key = crate::vocal::key(edit); }
+    }
+    for warp in &mut p.audio_warps {
+        follow(&mut warp.source);
+        follow(&mut warp.rendered);
+    }
+}
 pub fn owns(p: &os_model::Project, d: &Edit) -> bool {
     p.channel(d.channel)
         .and_then(|c| c.sample_path.as_deref())

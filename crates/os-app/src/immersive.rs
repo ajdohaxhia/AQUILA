@@ -39,6 +39,9 @@ const BED: usize = 10;
 pub struct Plan {
     /// The master file; else the version for headphones.
     pub master: bool,
+    /// Where everything comes together: the Master, or the one bus before it. What arrives there from anywhere but a
+    /// placed insert is the stereo front.
+    pub bus: u16,
     /// The inserts that feed the Master and where each sits (`None`: in the stereo front).
     pub places: Vec<(u16, Option<Room>)>,
 }
@@ -48,6 +51,9 @@ struct Voice {
     samples: Vec<f32>,
     place: Position,
     size: f32,
+    /// Its level at the ears of the version for headphones, where each voice reaches both: placed in front, an insert is
+    /// as loud as it was in the stereo mix.
+    ears: f32,
 }
 
 /// Everything at 48 kHz: the stereo front and what is placed.
@@ -59,7 +65,7 @@ struct Mix {
 
 fn gather(plan: &Plan, rate: u32, mut tracks: Vec<Vec<f32>>, cancel: Cancel<'_>) -> Result<Mix, String> {
     let mut mix = Mix { front: [Vec::new(), Vec::new()], voices: Vec::new(), frames: 0 };
-    for &(insert, room) in &plan.places {
+    for (insert, room) in std::iter::once((plan.bus, None)).chain(plan.places.iter().filter(|(_, room)| room.is_some()).copied()) {
         checkpoint(cancel)?;
         let Some(audio) = tracks.get_mut(usize::from(insert)).map(std::mem::take) else { continue };
         if audio.iter().all(|v| v.abs() < SILENT) {
@@ -79,16 +85,23 @@ fn gather(plan: &Plan, rate: u32, mut tracks: Vec<Vec<f32>>, cancel: Cancel<'_>)
         let size = room.size.clamp(0., 1.);
         if audio.chunks_exact(2).all(|f| (f[0] - f[1]).abs() < SILENT) {
             // The same sound on both sides is one source, as loud as the two were together.
-            mix.voices.push(Voice { samples: side(0).map(|v| v * std::f32::consts::SQRT_2).collect(), place: place(room.x), size });
+            let ears = std::f32::consts::FRAC_1_SQRT_2;
+            mix.voices.push(Voice { samples: side(0).map(|v| v * std::f32::consts::SQRT_2).collect(), place: place(room.x), size, ears });
         } else {
             let apart = 0.1 + 0.4 * size;
+            // What the two sides have in common adds up at each ear.
+            let (own, both) = audio.chunks_exact(2).fold((0f64, 0f64), |(own, both), f| {
+                let (l, r) = (f64::from(f[0]), f64::from(f[1]));
+                (own + (l * l + r * r) / 2., both + (l + r) * (l + r))
+            });
+            let ears = (own / both.max(f64::MIN_POSITIVE)).sqrt().clamp(0.5, std::f64::consts::FRAC_1_SQRT_2) as f32;
             for (k, x) in [(0, room.x - apart), (1, room.x + apart)] {
-                mix.voices.push(Voice { samples: side(k).collect(), place: place(x), size });
+                mix.voices.push(Voice { samples: side(k).collect(), place: place(x), size, ears });
             }
         }
     }
     if mix.frames == 0 {
-        return Err("Nothing to export: no mixer insert that feeds the Master makes a sound".into());
+        return Err("Nothing to export: nothing that reaches the Master makes a sound".into());
     }
     let frames = mix.frames;
     mix.front.iter_mut().chain(mix.voices.iter_mut().map(|voice| &mut voice.samples)).for_each(|v| v.resize(frames, 0.));
@@ -160,7 +173,7 @@ impl Mix {
                 checkpoint(cancel)?;
                 let ears = &mut ears[..samples.len()];
                 head.process(samples, ears, voice.place, BinauralMode::Near).map_err(|_| "Unequal audio blocks")?;
-                out.iter_mut().zip(ears.iter().flatten()).for_each(|(sum, v)| *sum += v);
+                out.iter_mut().zip(ears.iter().flatten()).for_each(|(sum, v)| *sum += v * voice.ears);
             }
         }
         let peak = out.iter().fold(0f32, |peak, v| peak.max(v.abs()));
@@ -189,21 +202,24 @@ pub fn write(plan: &Plan, job: &Job, rate: u32, tracks: Vec<Vec<f32>>, cancel: C
 
 /// The inserts that make up the mix, in mixer order: those whose sound goes straight to the Master. Where all of it goes
 /// through one bus first, as in the template's MIX BUS, those that feed that bus, unless the bus itself has a place.
-pub fn sources(s: &State) -> Vec<u16> {
+pub fn sources(s: &State) -> Vec<u16> { parts_of(s).1 }
+
+/// Where the mix comes together (the Master or that one bus) and the `sources` that feed it.
+fn parts_of(s: &State) -> (u16, Vec<u16>) {
     let played = |n: u16| s.project.channels.iter().any(|ch| ch.mixer_track == n);
     let fed = |n: u16| played(n) || s.project.mixer.iter().any(|m| m.index != n && m.routes.contains(&n));
     let feeding = |to: u16| -> Vec<u16> {
         s.project.mixer.iter().filter(|m| m.index > 0 && m.index != to && !m.clip_fx && m.routes.contains(&to) && fed(m.index)).map(|m| m.index).collect()
     };
-    let mut found = feeding(0);
+    let (mut to, mut found) = (0, feeding(0));
     // Each bus is passed once: a mixer has no more of them than inserts.
     for _ in 0..s.project.mixer.len() {
         let [bus] = found[..] else { break };
         let before = feeding(bus);
         if played(bus) || before.is_empty() || room(s, bus).is_some() { break; }
-        found = before;
+        (to, found) = (bus, before);
     }
-    found
+    (to, found)
 }
 
 fn room(s: &State, insert: u16) -> Option<Room> { mixer::track(s, insert)?.room }
@@ -353,7 +369,8 @@ pub fn wheel(app: &mut App, dy: f32) -> bool {
 
 fn export(app: &mut App, master: bool) {
     let s = &app.state;
-    let places: Vec<_> = sources(s).into_iter().map(|insert| (insert, room(s, insert))).collect();
+    let (bus, found) = parts_of(s);
+    let places: Vec<_> = found.into_iter().map(|insert| (insert, room(s, insert))).collect();
     let folder = crate::playlist::render_dir(s);
     let song = s.path.as_ref().and_then(|p| p.file_stem()).map_or_else(|| "Untitled".into(), |name| name.to_string_lossy().into_owned());
     let base = format!("{song} {}", if master { "immersive master" } else { "for headphones" });
@@ -369,8 +386,7 @@ fn export(app: &mut App, master: bool) {
     job.options.split = true;
     job.options.split_master = false;
     job.options.reveal = !cfg!(test);
-    job.capture_tracks = Some(places.iter().map(|(insert, _)| usize::from(*insert)).collect());
-    job.immersive = Some(Plan { master, places });
+    job.immersive = Some(Plan { master, bus, places });
     app.state.dialogs.pop();
     app.drag = None;
     app.start_export(job, true);
@@ -471,9 +487,9 @@ mod tests {
     fn the_master_holds_the_front_and_each_placed_sound() {
         let dir = tempfile::tempdir().unwrap();
         let behind = Room { x: -0.8, y: -1., z: 0.5, size: 0. };
-        let plan = Plan { master: true, places: vec![(1, None), (2, Some(behind)), (3, Some(Room { x: 1., y: 0., z: 1., size: 1. })), (4, None)] };
-        // Insert 3 is stereo, 4 is silent and 5 does not feed the Master.
-        let tracks = vec![vec![], tone(440., 2., 0.5, 0.5), tone(300., 1., 0.25, 0.25), tone(700., 2., 0.2, 0.1), vec![0.; 100], tone(99., 3., 1., 1.)];
+        let plan = Plan { master: true, bus: 0, places: vec![(1, None), (2, Some(behind)), (3, Some(Room { x: 1., y: 0., z: 1., size: 1. })), (4, None)] };
+        // What arrives at the Master from elsewhere, then insert 2, insert 3 in stereo, and two that are not asked for.
+        let tracks = vec![tone(440., 2., 0.5, 0.5), vec![], tone(300., 1., 0.25, 0.25), tone(700., 2., 0.2, 0.1), vec![0.; 100], tone(99., 3., 1., 1.)];
         let files = write(&plan, &job(dir.path()), RATE, tracks, None).unwrap();
         assert_eq!(files, [dir.path().join("Song immersive master.wav")]);
         let (scene, mut reader) = os_immersive::adm::open(std::fs::File::open(&files[0]).unwrap()).unwrap();
@@ -510,14 +526,33 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let right = Room { x: 1., y: 0., z: 0., size: 0. };
         for (places, louder) in [(vec![(1, Some(right))], true), (vec![(1, None)], false)] {
-            let files = write(&Plan { master: false, places }, &job(dir.path()), RATE, vec![vec![], tone(2000., 1., 0.9, 0.9)], None).unwrap();
+            let mut tracks = vec![vec![], tone(2000., 1., 0.9, 0.9)];
+            if !louder { tracks.swap(0, 1); }
+            let files = write(&Plan { master: false, bus: 0, places }, &job(dir.path()), RATE, tracks, None).unwrap();
             let sound = os_engine::sample::load(&files[0]).unwrap();
             let energy = |v: &[f32]| v.iter().map(|v| v * v).sum::<f32>();
             let sides = (energy(&sound.left), energy(&sound.right));
             assert_eq!(sides.1 > 1.5 * sides.0, louder, "{sides:?}");
             assert!(sound.left.iter().chain(sound.right.iter()).all(|v| v.abs() <= 0.892));
         }
-        assert!(write(&Plan { master: false, places: vec![(1, None)] }, &job(dir.path()), RATE, vec![vec![], vec![0.; 9]], None).is_err());
+        assert!(write(&Plan { master: false, bus: 0, places: vec![(1, None)] }, &job(dir.path()), RATE, vec![vec![0.; 9], vec![]], None).is_err());
+    }
+
+    #[test]
+    fn a_sound_placed_in_front_keeps_its_level_in_headphones() {
+        let dir = tempfile::tempdir().unwrap();
+        let front = Room { x: 0., y: 1., z: 0., size: 0.2 };
+        for (left, right) in [(0.3, 0.3), (0.3, 0.27), (0.3, 0.)] {
+            let level = |place: Option<Room>| {
+                let mut tracks = vec![vec![], tone(100., 1., left, right)];
+                if place.is_none() { tracks.swap(0, 1); }
+                let files = write(&Plan { master: false, bus: 0, places: vec![(1, place)] }, &job(dir.path()), RATE, tracks, None).unwrap();
+                let sound = os_engine::sample::load(&files[0]).unwrap();
+                10. * (sound.left.iter().chain(sound.right.iter()).map(|v| v * v).sum::<f32>() / sound.left.len() as f32).log10()
+            };
+            let (plain, placed) = (level(None), level(Some(front)));
+            assert!((plain - placed).abs() < 1., "{left} {right}: {plain} and {placed} dB");
+        }
     }
 
     #[test]
@@ -566,6 +601,44 @@ mod tests {
         let sound = os_engine::sample::load(&made.join("Film for headphones.wav")).unwrap();
         let energy = |v: &[f32]| v[48000..96000].iter().map(|v| v * v).sum::<f32>();
         assert!(energy(&sound.left) > 1.5 * energy(&sound.right), "heard on the left");
+    }
+
+    /// A sound that no insert carries, a new track's file, is in the front; one sent at nothing is not heard at all.
+    #[test]
+    fn the_front_holds_all_that_reaches_the_master() {
+        use os_model::{ChannelKind, Clip, ClipSource};
+        let dir = tempfile::tempdir().unwrap();
+        let wav = dir.path().join("Source.wav");
+        let wave: Vec<f32> = (0..44100).flat_map(|i| { let v = (i as f32 * 0.073).sin() * 0.3; [v, v] }).collect();
+        os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 44100, &wave).unwrap();
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(crate::app::test_project());
+        app.state.tempo = 120.;
+        app.state.path = Some(dir.path().join("Film.lmn"));
+        crate::playlist::arr_mut(&mut app.state).clips.clear();
+        // One second each: into the Master, a placed insert, an insert whose send is a sidechain only.
+        for (i, insert) in [(0u16, 0u16), (1, 2), (2, 3)] {
+            let ch = &mut app.state.project.channels[usize::from(i)];
+            (ch.kind, ch.mixer_track, ch.sample_path) = (ChannelKind::AudioClip, insert, Some(wav.to_string_lossy().into_owned()));
+            ch.sound.sampler_flags = Some(os_model::ChannelSound::AUDIO_CLIP_FLAGS);
+            let source = ClipSource::Channel(ch.index);
+            crate::playlist::arr_mut(&mut app.state).clips.push(Clip::new(192 * u32::from(i), 192, i, source));
+        }
+        set(&mut app.state, 2, Some(Room { x: 0., y: 1., z: 0., size: 0. }));
+        mixer::track_mut(&mut app.state, 3).unwrap().send_levels = vec![(0, 0.)];
+        open(&mut app);
+        press(&mut app, Hit::Headphones, 0., 0.);
+        let started = std::time::Instant::now();
+        while app.export.is_some() {
+            assert!(started.elapsed().as_secs() < 60);
+            app.export_tick();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let sound = os_engine::sample::load(&dir.path().join("Rendered/Film for headphones.wav")).unwrap();
+        let level = |second: usize| (sound.left.iter().skip(48000 * second + 2400).take(43200).map(|v| v * v).sum::<f32>() / 43200.).sqrt();
+        let (master, placed, sidechain) = (level(0), level(1), level(2));
+        assert!(master > 0.05 && sidechain < 1e-4, "{master} {placed} {sidechain}");
+        assert!((20. * (placed / master).log10()).abs() < 1.5, "in front it is as loud as in the stereo mix: {master} {placed}");
     }
 
     #[test]

@@ -22,8 +22,15 @@ pub(super) fn fill(s: &mut State, i: usize) -> Option<String> {
     let row: Vec<_> = clips(s).iter().filter(|clip| clip.track == tone.track).collect();
     let whole = row.iter().map(|clip| clip.position).min()?..row.iter().map(|clip| clip.end()).max()?;
     let range = s.project.playlist_loop.map_or(whole, |(from, to)| from..to);
-    match fill_gaps(&s.project, &tone, clips(s), tone.track, range, s.tempo, FillOptions::default()) {
+    let found = if plays_plain(s, &tone) {
+        fill_gaps(&s.project, &tone, clips(s), tone.track, range, s.tempo, FillOptions::default())
+    } else {
+        Err(FillError::InvalidTone)
+    };
+    match found {
         Ok(tiles) => {
+            // A clip with effects needs an insert for each of its copies.
+            if let Err(e) = crate::clip_effects::check_placements(s, tiles.iter().map(|clip| clip.source)) { return Some(e.into()); }
             snapshot_as(s, "Fill gaps with room tone");
             let first = clips(s).len();
             let added = tiles.len();
@@ -39,6 +46,15 @@ pub(super) fn fill(s: &mut State, i: usize) -> Option<String> {
             FillError::TooManyClips => "This room tone is too short for the gaps: use a longer one",
         }.into()),
     }
+}
+
+/// Whether an audio clip plays as it was recorded: at its own speed and pitch, forwards.
+fn plays_plain(s: &State, clip: &os_model::Clip) -> bool {
+    let os_model::ClipSource::Channel(id) = clip.source else { return false };
+    let Some(ch) = s.project.channel(id) else { return false };
+    let (sound, own) = (&ch.sound, clip.props);
+    sound.stretch_time().is_none() && sound.stretch[1] == 0 && sound.stretch[2] == 0 && ch.pitch_cents == 0
+        && (own.semitones, own.cents, own.reverse) == (0, 0, false)
 }
 
 /// Lists the audio clips that are missing their sound or play past its end, and selects them.
@@ -118,6 +134,30 @@ mod tests {
         assert!(s.playlist.sel.iter().all(|&i| i >= 3) && s.session.history.done() == steps + 1);
         crate::history::undo(s).unwrap();
         assert_eq!(clips(s).len(), 3);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    /// A tone that plays faster, or one whose effects have no insert left for its copies, fills nothing.
+    #[test]
+    fn a_tone_that_cannot_be_laid_side_by_side_is_refused() {
+        let (mut app, path) = song("refused");
+        let s = &mut app.state;
+        let tone = clips(s)[0].clone();
+        arr_mut(s).clips.push(Clip { position: 1536, ..tone });
+        let ClipSource::Channel(id) = clips(s)[0].source else { panic!() };
+        let row = s.project.channels.iter().position(|ch| ch.index == id).unwrap();
+        let plain = s.project.channels[row].sound;
+        (*s.session.project).channels[row].sound.set_stretch_multiplier(0.8);
+        assert!(fill(s, 0).unwrap().starts_with("Room tone must be a plain audio clip"));
+        (*s.session.project).channels[row].sound = plain;
+        arr_mut(s).clips[0].set_reversed(true);
+        assert!(fill(s, 0).unwrap().starts_with("Room tone must be a plain audio clip"));
+        arr_mut(s).clips[0].set_reversed(false);
+        s.project.clip_fx_channels.push(id);
+        for m in s.project.mixer.iter_mut() { m.name = Some("Taken".into()); }
+        let steps = s.session.history.done();
+        assert_eq!(fill(s, 0).as_deref(), Some("Clip Effects: add empty mixer inserts before duplicating more processed clips"));
+        assert_eq!((clips(s).len(), s.session.history.done()), (2, steps));
         std::fs::remove_file(path).unwrap();
     }
 

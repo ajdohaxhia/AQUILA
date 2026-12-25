@@ -925,6 +925,10 @@ pub struct ChannelSound {
     /// ML Studio Stretch Pro formant offset, in cents.
     #[serde(default)]
     pub stretch_formant: i16,
+    /// The one-click style picked for an audio clip that has a stretch or a pitch of its own besides (`clip_styles`;
+    /// 0: none).
+    #[serde(default)]
+    pub style: u8,
     /// The sample's start and length, loop options and precomputed effects (saving writes them for sampler
     /// channels).
     pub fx: SampleFx,
@@ -1171,6 +1175,7 @@ impl Default for ChannelSound {
             declick: 0,
             stretch: [0; 4],
             stretch_formant: 0,
+            style: 0,
             fx: SampleFx::default(),
             loop_points: None,
             start_offset_bits: 0,

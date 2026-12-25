@@ -6,6 +6,7 @@
 #[cfg(not(feature = "linked"))]
 use nih_plug::prelude::*;
 pub type Effect = ml_mix_core::reference::Reference;
+pub use ml_mix_core::reference::set_exporting;
 #[cfg(not(feature = "linked"))]
 nih_export_clap!(Effect);
 #[cfg(not(feature = "linked"))]

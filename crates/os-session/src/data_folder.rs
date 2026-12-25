@@ -117,6 +117,18 @@ pub fn backup_folder(s: &crate::session::Session, path: Option<&Path>) -> Option
     }
 }
 
+/// Whether two files of one size hold the same bytes.
+pub fn same_content(a: &Path, b: &Path) -> bool {
+    use std::io::Read;
+    let (Ok(mut a), Ok(mut b)) = (std::fs::File::open(a), std::fs::File::open(b)) else { return false };
+    let (mut x, mut y) = (vec![0u8; 1 << 16], vec![0u8; 1 << 16]);
+    loop {
+        let Ok(n) = a.read(&mut x) else { return false };
+        if n == 0 { return true; }
+        if b.read_exact(&mut y[..n]).is_err() || x[..n] != y[..n] { return false; }
+    }
+}
+
 /// Where sample `src` goes in folder `samples` (spec: ui/data-folder.md §4, Lemon Studio rule for name clashes): a file
 /// of its name and size there is used as it is (the sample itself, or a copy made before); a different file of that
 /// name gives `name (2).ext`, `name (3).ext`, and so on. Returns the place and whether a copy must be made there.
@@ -127,7 +139,7 @@ pub fn copy_target(src: &Path, samples: &Path) -> Option<(PathBuf, bool)> {
     for n in 1u32.. {
         let to = if n == 1 { samples.join(src.file_name()?) } else { samples.join(format!("{stem} ({n}){ext}")) };
         match std::fs::metadata(&to) {
-            Ok(m) if m.is_file() && m.len() == size => return Some((to, false)),
+            Ok(m) if m.is_file() && m.len() == size && same_content(src, &to) => return Some((to, false)),
             Ok(_) => continue,
             Err(_) => return Some((to, true)),
         }

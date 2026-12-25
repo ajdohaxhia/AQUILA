@@ -484,6 +484,13 @@ fn events_of_mut(file: &mut FlpFile) -> Result<&mut Vec<Event>, ProjectError> {
         .ok_or(ProjectError::NoEvents)
 }
 
+impl Layout {
+    /// Where the channel blocks start, or would: an empty Channel Rack goes straight from the prelude into the Playlist.
+    fn rack(&self, events: usize) -> usize {
+        self.channels.first().map(|c| c.start).or(self.arrangements.first().map(|a| a.start)).unwrap_or(events)
+    }
+}
+
 /// The region the scanner is in. The file is: prelude (project info, note blocks) →
 /// channel blocks (with pattern metadata between them) → arrangements → globals → mixer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -959,6 +966,7 @@ fn load_current(file: &FlpFile) -> Result<Project, ProjectError> {
     read_midi_out_cc_maps(file, &mut p);
     read_audio_warps(file,&mut p);
     read_sampler_formants(file, &mut p);
+    read_clip_styles(file, &mut p);
     read_vocals(file,&mut p);
     read_audio_edits(file,&mut p);
     read_rack_strips(file,&mut p);
@@ -967,6 +975,7 @@ fn load_current(file: &FlpFile) -> Result<Project, ProjectError> {
     read_analog_console(file, &mut p);
     read_console_captures(file, &mut p);
     read_input_formats(file, &mut p);
+    read_recording_points(file, &mut p);
     read_standard_preamps(file, &mut p);
     read_console_desk(file, &mut p);
     read_instrument_lanes(file,&mut p);
@@ -3013,14 +3022,8 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
     // Inserts at one place end up in reverse order of pushing: settings added at one place keep FL's order, ahead of
     // project information added there.
     inserts.extend(settings.into_iter().rev());
-    let groups_at = l
-        .groups
-        .first()
-        .copied()
-        .or(l.current_group)
-        .or(l.links.first().copied())
-        .or(l.channels.first().map(|c| c.start))
-        .unwrap_or(0);
+    let rack = l.rack(events.len());
+    let groups_at = l.groups.first().copied().or(l.current_group).or(l.links.first().copied()).unwrap_or(rack);
     // The initial values (event 216; spec: ui/settings-choices.md "Advanced: Initialize controls automatically"): the
     // records written as the model has them, the ones Lemon Studio doesn't understand included, which the model keeps
     // as read. A file without the event gets it once there is a value, after 146 (or the group names) as FL's prelude
@@ -3091,9 +3094,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
                     let at = loc.plugin_rec.map_or(loc.start + 3, |i| i + 1);
                     inserts.push((at, Event::new(id::DISPLAY_NAME, Value::var(encode_text(n, enc)))));
                 }
-                (Some(_), None) => {
-                    return Err(ProjectError::Mismatch("removing a channel name".into()));
-                }
+                (Some(i), None) => removals.push(i),
                 (None, None) => {}
             }
         }
@@ -3201,14 +3202,16 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
     }
 
     // New channels go after the last channel block (spec: flp/events/channels.md; automation.md for type 5).
+    let before_channels = inserts.len();
     if project.channels.len() > current.channels.len() {
-        let at = l.channels.last().map(|c| c.end + 1).ok_or_else(|| ProjectError::Structure("no channels".into()))?;
+        let at = l.channels.last().map_or(rack, |c| c.end + 1);
         let mut block = Vec::new();
         for ch in &project.channels[current.channels.len()..] {
             block.extend(channel_block_events(ch, project.automation(ch.index), project.unsorted_group(), enc)?);
         }
         inserts.extend(block.into_iter().rev().map(|e| (at, e)));
     }
+    let after_channels = inserts.len();
 
     // Controller links (spec: flp/events/automation.md "Controller links"): the k-th link event takes the model's k-th
     // link and its formula (event 230 right after it), links beyond the file's go after its last one (before the first
@@ -3224,7 +3227,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
                 (None, None) => {}
             }
         }
-        let at = l.ctl_links.last().map_or_else(|| l.channels.first().map_or(0, |c| c.start), |&(i, f)| f.unwrap_or(i) + 1);
+        let at = l.ctl_links.last().map_or(rack, |&(i, f)| f.unwrap_or(i) + 1);
         for c in project.controller_links.iter().skip(l.ctl_links.len()).rev() {
             if let Some(s) = &c.formula {
                 inserts.push((at, formula(s)));
@@ -3255,7 +3258,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         for (&i, t) in links.iter().zip(&a.targets) {
             patch_bytes(&mut events[i], 8, &t.to_le_bytes());
         }
-        let at = links.last().map_or_else(|| l.channels.first().map_or(0, |c| c.start), |&i| i + 1);
+        let at = links.last().map_or(rack, |&i| i + 1);
         inserts.extend(a.targets.iter().skip(links.len()).rev().map(|&t| (at, link_event(a.channel, t))));
         removals.extend(links.iter().skip(a.targets.len()));
     }
@@ -3351,7 +3354,8 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
         if old.map(|o| &o.name) != Some(&pat.name) {
             match (loc.and_then(|l| l.name), &pat.name) {
                 (Some(i), Some(n)) => set_data(&mut events[i], encode_text(n, enc)),
-                (_, None) => {}
+                (Some(i), None) => removals.push(i),
+                (None, None) => {}
                 (None, Some(n)) => {
                     // The name follows the pattern number.
                     let at = meta_start.map_or(0, |s| s + 1);
@@ -3375,20 +3379,30 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
     }
     // Insert new blocks. Inserts at one index apply highest number first, each block's events in reverse,
     // so the stream ends up ascending.
-    let first_channel = l.channels.first().ok_or_else(|| ProjectError::Structure("no channels".into()))?;
-    let after_first_channel = l.meta_end.unwrap_or(first_channel.end + 1);
+    let after_first_channel = l.meta_end.unwrap_or(l.channels.first().map_or(rack, |c| c.end + 1));
     let above = |number: u16, pick: fn(&PatternLoc) -> Option<usize>| {
         l.patterns.iter().filter(|(n, _)| **n > number).filter_map(|(n, p)| pick(p).map(|i| (*n, i))).min().map(|(_, i)| i)
     };
     new_note_blocks.sort_by_key(|&(n, _)| std::cmp::Reverse(n));
     new_meta_blocks.sort_by_key(|&(n, _)| std::cmp::Reverse(n));
+    let (mut notes, mut metadata) = (Vec::new(), Vec::new());
     for (n, block) in new_note_blocks {
-        let at = above(n, |p| p.start).unwrap_or(first_channel.start);
-        inserts.extend(block.into_iter().rev().map(|e| (at, e)));
+        let at = above(n, |p| p.start).unwrap_or(rack);
+        notes.extend(block.into_iter().rev().map(|e| (at, e)));
     }
     for (n, block) in new_meta_blocks {
         let at = above(n, |p| p.meta_start).unwrap_or(after_first_channel);
-        inserts.extend(block.into_iter().rev().map(|e| (at, e)));
+        metadata.extend(block.into_iter().rev().map(|e| (at, e)));
+    }
+    if l.channels.is_empty() {
+        // Everything goes to one place, where what is put in last comes first, and a metadata block reads on until a
+        // pattern, a channel or the Playlist starts: the project's own events and the links, the notes, the metadata,
+        // then the channels.
+        let links = inserts.split_off(after_channels);
+        let channels = inserts.split_off(before_channels);
+        inserts = channels.into_iter().chain(metadata).chain(notes).chain(links).chain(inserts).collect();
+    } else {
+        inserts.extend(notes.into_iter().chain(metadata));
     }
 
     // Arrangements, matched by number: removed ones lose their whole block, added ones are written after the last
@@ -3834,6 +3848,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
     write_midi_out_cc_maps(project, file);
     write_audio_warps(project,file);
     write_sampler_formants(project, file);
+    write_clip_styles(project, file);
     write_vocals(project,file);
     write_audio_edits(project,file);
     write_rack_strips(project,file);
@@ -3843,6 +3858,7 @@ pub fn apply(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError> 
     write_console_captures(project, file);
     write_standard_preamps(project, file);
     write_input_formats(project, file);
+    write_recording_points(project, file);
     write_console_desk(project, file);
     write_instrument_lanes(project,file);
     write_pattern_speeds(project,file);
@@ -4085,9 +4101,14 @@ fn restructure(project: &Project, file: &mut FlpFile) -> Result<(), ProjectError
 
 /// Notes as 24-byte records, sorted by position.
 fn encode_notes(notes: &[Note]) -> Vec<u8> {
-    let mut sorted = notes.to_vec();
+    notes_as_written(notes).flat_map(encode_note).collect()
+}
+
+/// The notes in the order the file holds them: what a chunk of AQUILA's own says of a note names it by its place here.
+fn notes_as_written(notes: &[Note]) -> impl Iterator<Item = &Note> {
+    let mut sorted: Vec<&Note> = notes.iter().collect();
     sorted.sort_by_key(|n| n.position);
-    sorted.iter().flat_map(encode_note).collect()
+    sorted.into_iter()
 }
 
 /// A pattern's note block: `65 [223] [224]` (spec: flp/events/patterns.md).
@@ -4417,6 +4438,7 @@ pub fn create(project: &Project) -> Result<FlpFile, ProjectError> {
     write_midi_out_cc_maps(project, &mut file);
     write_audio_warps(project,&mut file);
     write_sampler_formants(project, &mut file);
+    write_clip_styles(project, &mut file);
     write_vocals(project,&mut file);
     write_audio_edits(project,&mut file);
     write_rack_strips(project,&mut file);
@@ -4426,6 +4448,7 @@ pub fn create(project: &Project) -> Result<FlpFile, ProjectError> {
     write_console_captures(project, &mut file);
     write_standard_preamps(project, &mut file);
     write_input_formats(project, &mut file);
+    write_recording_points(project, &mut file);
     write_console_desk(project, &mut file);
     write_instrument_lanes(project,&mut file);
     write_pattern_speeds(project,&mut file);
@@ -4691,6 +4714,97 @@ mod tests {
             envelopes: Default::default(), rack: Default::default(), misc: Default::default(), sound: Default::default(),
             lemon_icon: None,
         }
+    }
+
+    fn reopened(file: &FlpFile) -> Project {
+        load(&FlpFile::parse(&file.to_bytes().unwrap()).unwrap()).unwrap()
+    }
+
+    /// What AQUILA keeps beside the notes and clips is theirs, whatever order they were made in: the file has them by
+    /// position.
+    #[test]
+    fn curves_marks_and_speeds_stay_with_their_own_note_and_clip() {
+        let mut p = new_project();
+        let bent = p.mpe.add(os_model::mpe::Expression { pitch_curve: os_model::mpe::Curve::Smooth, ..Default::default() });
+        let mut late = Note::step(0, 192);
+        (late.expression, late.notation.letter, late.drive) = (bent, 3, 40);
+        p.patterns[0].notes = vec![late, Note::step(0, 96)];
+        let mut arrangement = default_arrangement();
+        let mut slow = Clip::new(768, 384, 0, ClipSource::Pattern(1));
+        slow.pattern_speed = 0.5;
+        arrangement.clips = vec![slow, Clip::new(0, 384, 1, ClipSource::Pattern(1))];
+        p.arrangements.push(arrangement);
+        let back = reopened(&create(&p).unwrap());
+        let notes = &back.patterns.iter().find(|x| x.number == p.patterns[0].number).unwrap().notes;
+        let told: Vec<_> = notes.iter().map(|n| (n.position, back.mpe.get(n.expression).is_some(), n.notation.letter, n.drive)).collect();
+        assert_eq!(told, [(96, false, 0, 0), (192, true, 3, 40)]);
+        let speeds: Vec<_> = back.arrangements[0].clips.iter().map(|c| (c.position, c.pattern_speed)).collect();
+        assert_eq!(speeds, [(0, 1.), (768, 0.5)]);
+    }
+
+    /// A song without a single channel yet, as a new one starts: it saves, and what is added later finds its place.
+    #[test]
+    fn a_song_without_channels_saves_and_grows() {
+        let mut p = new_project();
+        // As the file has them.
+        p.patterns.sort_by_key(|x| x.number);
+        let channels = std::mem::take(&mut p.channels);
+        p.arrangements.push(default_arrangement());
+        p.controller_links.push(os_model::ControllerLink::new(1, 2, 3));
+        let mut file = create(&p).unwrap();
+        apply(&p, &mut file).unwrap();
+        let bare = reopened(&file);
+        assert!(bare.channels.is_empty() && bare.patterns == p.patterns && bare.controller_links == p.controller_links, "{bare:#?}");
+        // The file as it was opened again: a pattern, then channels.
+        let mut file = FlpFile::parse(&file.to_bytes().unwrap()).unwrap();
+        let mut p = bare;
+        p.patterns.insert(0, Pattern { number: 5, name: Some("Chorus".into()), notes: vec![Note::step(1, 24)], ..Pattern::default() });
+        apply(&p, &mut file).unwrap();
+        p.channels = channels;
+        for ch in &mut p.channels { ch.rack.origin = None; }
+        p.patterns.push(Pattern { number: 7, name: Some("End".into()), color: Some(Rgb::new(1, 2, 3)), ..Pattern::default() });
+        apply(&p, &mut file).unwrap();
+        let grown = reopened(&file);
+        let names = |p: &Project| (p.channels.iter().map(|c| c.name.clone()).collect::<Vec<_>>(), {
+            let mut v: Vec<_> = p.patterns.iter().map(|x| (x.number, x.name.clone(), x.notes.len())).collect();
+            v.sort();
+            v
+        });
+        assert_eq!(names(&grown), names(&p));
+        assert_eq!(grown.controller_links, p.controller_links);
+        // And every channel goes again.
+        let mut p = grown;
+        p.channels.clear();
+        apply(&p, &mut file).unwrap();
+        assert!(reopened(&file).channels.is_empty());
+    }
+
+    #[test]
+    fn a_track_keeps_where_it_is_recorded_from() {
+        use os_model::{InputMonitoring, MixerRecording, RecordingPoint};
+        let mut p = new_project();
+        p.arrangements.push(default_arrangement());
+        p.mixer = (0..4).map(MixerTrack::new).collect();
+        p.mixer[2].recording = MixerRecording { point: RecordingPoint::Track, monitor: InputMonitoring::Off };
+        let mut file = create(&p).unwrap();
+        assert_eq!(reopened(&file).mixer.iter().map(|m| m.recording).collect::<Vec<_>>(), p.mixer.iter().map(|m| m.recording).collect::<Vec<_>>());
+        p.mixer[2].recording = MixerRecording::default();
+        apply(&p, &mut file).unwrap();
+        assert!(!file.chunks.iter().any(|c| c.tag == RECORDING_TAG));
+    }
+
+    #[test]
+    fn a_name_can_be_taken_away_again() {
+        let mut p = new_project();
+        p.arrangements.push(default_arrangement());
+        let mut file = create(&p).unwrap();
+        for (i, ch) in p.channels.iter_mut().enumerate() { ch.rack.origin = Some(i as u16); }
+        p.channels[0].name = None;
+        p.patterns[0].name = None;
+        apply(&p, &mut file).unwrap();
+        let back = reopened(&file);
+        assert_eq!((back.channels[0].name.as_deref(), back.channels[1].name.as_deref()), (None, Some("Bass")));
+        assert!(back.patterns.iter().all(|p| p.name.is_none()));
     }
 
     #[test]
@@ -8414,6 +8528,24 @@ fn write_input_formats(project: &Project, file: &mut FlpFile) {
     if data.len() > 1 { file.chunks.push(Chunk { tag: INPUT_FORMAT_TAG, body: ChunkBody::Raw(data) }); }
 }
 
+const RECORDING_TAG: Tag = Tag(*b"LMRP");
+
+/// AQUILA: where a track is recorded from, and when its input is heard.
+fn write_recording_points(project: &Project, file: &mut FlpFile) {
+    file.chunks.retain(|c| c.tag != RECORDING_TAG);
+    let set: Vec<_> = project.mixer.iter().filter(|m| m.recording != Default::default()).map(|m| (m.index, m.recording)).collect();
+    if !set.is_empty() && let Ok(data) = serde_json::to_vec(&set) {
+        file.chunks.push(Chunk { tag: RECORDING_TAG, body: ChunkBody::Raw(data) });
+    }
+}
+
+fn read_recording_points(file: &FlpFile, project: &mut Project) {
+    let Some(ChunkBody::Raw(data)) = file.chunks.iter().rev().find(|c| c.tag == RECORDING_TAG).map(|c| &c.body) else { return };
+    for (index, recording) in serde_json::from_slice::<Vec<(u16, os_model::MixerRecording)>>(data).unwrap_or_default() {
+        if let Some(track) = project.mixer.iter_mut().find(|m| m.index == index) { track.recording = recording; }
+    }
+}
+
 const STANDARD_PREAMP_TAG: Tag = Tag(*b"LMPG");
 
 fn read_standard_preamps(file: &FlpFile, project: &mut Project) {
@@ -8872,6 +9004,26 @@ fn read_sampler_formants(file: &FlpFile, project: &mut Project) {
     }
 }
 
+const CLIP_STYLES: Tag = Tag(*b"LSCY");
+
+/// AQUILA: the styles picked for audio clips, by channel.
+fn write_clip_styles(project: &Project, file: &mut FlpFile) {
+    file.chunks.retain(|c| c.tag != CLIP_STYLES);
+    let styles: Vec<u8> = project.channels.iter().filter(|c| c.sound.style != 0)
+        .flat_map(|c| [c.index.to_le_bytes()[0], c.index.to_le_bytes()[1], c.sound.style]).collect();
+    if !styles.is_empty() {
+        file.chunks.push(Chunk { tag: CLIP_STYLES, body: ChunkBody::Raw(styles) });
+    }
+}
+
+fn read_clip_styles(file: &FlpFile, project: &mut Project) {
+    let Some(ChunkBody::Raw(styles)) = file.chunks.iter().rev().find(|c| c.tag == CLIP_STYLES).map(|c| &c.body) else { return };
+    for style in styles.chunks_exact(3) {
+        let index = u16::from_le_bytes([style[0], style[1]]);
+        if let Some(channel) = project.channels.iter_mut().find(|c| c.index == index) { channel.sound.style = style[2]; }
+    }
+}
+
 fn write_audio_warps(p:&Project,file:&mut FlpFile){
     file.chunks.retain(|c|c.tag!=Tag(*b"LSWP"));
     if p.audio_warps.is_empty(){return;}
@@ -8897,8 +9049,10 @@ const PATTERN_SPEEDS:Tag=Tag(*b"LSPS");
 fn write_pattern_speeds(p:&Project,file:&mut FlpFile){
     file.chunks.retain(|c|c.tag!=PATTERN_SPEEDS);let mut data=vec![1];
     for a in &p.arrangements {
-        let lists=std::iter::once((u32::MAX,a.clips.as_slice())).chain(a.tracks.iter().filter_map(|t|t.frozen.as_deref().map(|clips|(t.number,clips))));
-        for (track,clips) in lists {for (index,c) in clips.iter().enumerate(){if matches!(c.source,ClipSource::Pattern(_)) && c.pattern_rate()!=1. {
+        // By place in the file: the Playlist's clips are written by position, a frozen track's as they are.
+        let mut placed:Vec<_>=a.clips.iter().collect();placed.sort_by_key(|c|c.position);
+        let lists=std::iter::once((u32::MAX,placed)).chain(a.tracks.iter().filter_map(|t|t.frozen.as_deref().map(|clips|(t.number,clips.iter().collect()))));
+        for (track,clips) in lists {for (index,c) in clips.into_iter().enumerate(){if matches!(c.source,ClipSource::Pattern(_)) && c.pattern_rate()!=1. {
             data.extend(a.number.to_le_bytes());data.extend(track.to_le_bytes());data.extend((index as u32).to_le_bytes());data.extend(c.pattern_rate().to_le_bytes());
         }}}
     }
@@ -9226,9 +9380,7 @@ fn write_note_drive(p: &Project, file: &mut FlpFile) {
         .iter()
         .filter(|pat| pat.notes.iter().any(|n| n.drive > 0))
     {
-        let mut sorted: Vec<_> = pat.notes.iter().collect();
-        sorted.sort_by_key(|n| n.position);
-        for (i, n) in sorted.into_iter().enumerate().filter(|(_, n)| n.drive > 0) {
+        for (i, n) in notes_as_written(&pat.notes).enumerate().filter(|(_, n)| n.drive > 0) {
             data.extend(pat.number.to_le_bytes());
             data.extend((i as u32).to_le_bytes());
             data.push(n.drive);
@@ -9270,7 +9422,7 @@ type WrittenStaves = Vec<(u16, Vec<os_model::notation::StaffChange>)>;
 fn write_staff_notation(project: &Project, file: &mut FlpFile) {
     file.chunks.retain(|chunk| chunk.tag != STAFF_NOTATION);
     let notes: WrittenNotes = project.patterns.iter().flat_map(|p| {
-            p.notes.iter().enumerate().filter_map(|(i, n)| {
+            notes_as_written(&p.notes).enumerate().filter_map(|(i, n)| {
                 (n.notation != Default::default()).then_some((p.number, i, n.notation))
             })
         }).collect();
@@ -9307,7 +9459,7 @@ fn write_mpe(p:&Project,file:&mut FlpFile){
  if p.mpe.channels.is_empty()&&p.patterns.iter().all(|p|p.notes.iter().all(|n|n.expression==0)){return;}
  let mut d=vec![1];d.extend((p.mpe.channels.len()as u16).to_le_bytes());
  for &(id,c)in &p.mpe.channels{let c=c.valid();d.extend(id.to_le_bytes());d.extend([c.enabled as u8,c.upper as u8,c.members,c.bend]);for v in [c.sensitivity,c.pressure,c.slide]{d.extend(v.to_le_bytes());}}
- let notes:Vec<_>=p.patterns.iter().flat_map(|pat|pat.notes.iter().enumerate().filter_map(|(i,n)|p.mpe.get(n.expression).map(|e|(pat.number,i,e)))).collect();
+ let notes:Vec<_>=p.patterns.iter().flat_map(|pat|notes_as_written(&pat.notes).enumerate().filter_map(|(i,n)|p.mpe.get(n.expression).map(|e|(pat.number,i,e)))).collect();
  let shapes: Vec<u8> = notes.iter().map(|(_, _, expression)| match expression.pitch_curve {
     os_model::mpe::Curve::Linear => 0,
     os_model::mpe::Curve::EaseIn => 1,

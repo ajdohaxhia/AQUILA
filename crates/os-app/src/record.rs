@@ -1233,6 +1233,7 @@ impl App {
         }
         self.one_click_tick();
         if self.audio_rec.is_none()&&std::mem::take(&mut self.state.rec.close_after_audio){self.close_requested();}
+        if self.audio_rec.is_none() && let Some((doing, next)) = self.after_take.take() { self.ask_discard(&doing, next); }
         self.smart_record_tick();
         self.track_rec_tick();
         self.update_count_in();

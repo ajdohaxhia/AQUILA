@@ -341,6 +341,24 @@ impl State {
         }
     }
 
+    /// Every layer's stored path that `to` has another one for takes it. Whether any did.
+    pub fn rename_samples(&mut self, to: &mut dyn FnMut(&str) -> Option<String>) -> bool {
+        let mut changed = false;
+        for kids in self.pad_nodes_mut() {
+            for node in kids {
+                let Node::Tree(P_LAYER, layer) = node else { continue };
+                let Some(path) = leaf_mut(layer, L_PATH) else { continue };
+                let stored = text(path);
+                if stored.is_empty() { continue; }
+                if let Some(new) = to(&stored) {
+                    *path = utf16(&new);
+                    changed = true;
+                }
+            }
+        }
+        changed
+    }
+
     /// Puts sample `path` on pad `i`: into its first layer, which then plays every velocity; the other layers go. A
     /// pad named after nothing takes the file's name.
     pub fn set_sample(&mut self, i: usize, path: &str) {

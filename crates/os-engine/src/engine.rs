@@ -1640,6 +1640,9 @@ fn finish_mix_audio(track: &mut MixTrack, buf: &mut [f32], frames: usize, rate: 
     false
 }
 
+/// A hosted plug-in's sample, or silence where it is no number.
+fn finite(v: f32) -> f32 { if v.is_finite() { v } else { 0.0 } }
+
 fn send_mix_audio(track: &mut MixTrack, buf: &[f32], silent: bool, frames: usize, rate: u32,
     padded: &mut Vec<f32>, add: &mut dyn FnMut(usize, &[f32])) {
     let limit = os_dsp::glide::engine_limit(rate);
@@ -1968,6 +1971,8 @@ pub struct Engine {
     /// Disk recording: what the armed tracks take while the song plays goes here (`set_record_tap`).
     record: Option<std::sync::Arc<dyn RecordTap>>,
     capture_master_input: bool,
+    /// The inserts whose sends to a track are kept apart from that track's own input: (the track, the inserts).
+    capture_placed: Option<(usize, Vec<usize>)>,
     capture_insert_output: bool,
     /// Plugin delay compensation: the pads not kept with the tracks, the head of the stream skipped, the values
     /// waiting for late audio (spec: audio/delay-compensation.md).
@@ -2791,6 +2796,7 @@ impl Engine {
             capture_tracks: None,
             record: None,
             capture_master_input: false,
+            capture_placed: None,
             capture_insert_output: false,
             pdc,
             main_unity: main_volume == os_model::Project::MAIN_VOLUME_DEFAULT,
@@ -3145,6 +3151,13 @@ impl Engine {
     /// The regular render still emits the processed Master output.
     pub fn capture_master_input(&mut self) {
         self.capture_master_input = true;
+    }
+
+    /// During an export, takes what the inserts `placed` send to track `bus` out of the mix: each is captured as it would
+    /// arrive there, its send's level and delay in it, and `bus` is captured as what else arrives.
+    pub fn capture_placed(&mut self, bus: usize, placed: Vec<usize>) {
+        self.capture_tracks = Some(placed.iter().copied().chain([bus]).collect());
+        self.capture_placed = Some((bus, placed));
     }
 
     /// Capture insert audio after effects, before the fader and stereo matrix.
@@ -6412,7 +6425,7 @@ impl Engine {
                 self.params.deliver_slots(t, &self.tracks[t].effects);
             }
             let mut buf = std::mem::take(&mut self.bus[t]);
-            if self.capture_master_input && t == 0 {
+            if self.capture_master_input && t == 0 || self.capture_placed.as_ref().is_some_and(|(bus, _)| *bus == t) {
                 self.capture_mix_track(t, frames, &buf);
             }
             let rate = self.rate;
@@ -6465,13 +6478,21 @@ impl Engine {
                 k.clear();
                 k.extend_from_slice(&buf);
             }
-            if (t == 0 && !self.capture_master_input) || (t != 0 && !self.capture_insert_output) {
+            if self.capture_placed.is_none() && ((t == 0 && !self.capture_master_input) || (t != 0 && !self.capture_insert_output)) {
                 self.capture_mix_track(t, frames, &buf);
             }
+            // A placed insert's send does not reach the bus: it is kept for the place it has.
+            let apart = self.capture_placed.as_ref().filter(|(_, placed)| placed.contains(&t)).map(|(bus, _)| *bus);
+            let mut placed = Vec::new();
             let mut add = |dest: usize, signal: &[f32]| {
+                if apart == Some(dest) { placed.extend_from_slice(signal); return; }
                 for (d, s) in self.bus[dest].iter_mut().zip(signal) { *d += *s; }
             };
             send_mix_audio(&mut self.tracks[t], &buf, silent, frames, self.rate, &mut self.pad_buf, &mut add);
+            if apart.is_some() {
+                placed.resize(frames * 2, 0.0);
+                self.capture_mix_track(t, frames, &placed);
+            }
             self.parallel.cost[t] = fx_started.elapsed();
             self.bus[t] = buf;
         }
@@ -7031,9 +7052,10 @@ fn run_slot(
             if let Some((routes, start)) = midi_routes.filter(|_| emits) {
                 h.take_midi_output_fx(&mut |event| routes.push(endpoint, event, start, n));
             }
+            // An impossible value would stay in every filter after this slot for good.
             for (i, f) in buf.chunks_exact_mut(2).enumerate() {
-                f[0] = l[i];
-                f[1] = r[i];
+                f[0] = finite(l[i]);
+                f[1] = finite(r[i]);
             }
             h.reported_delay_fx()
         }
@@ -12944,6 +12966,57 @@ mod tests {
         p.channels[0].mixer_track = 1;
         p.mixer = (0..3).map(os_model::MixerTrack::new).collect();
         p
+    }
+
+    /// A plug-in that gives a value that is no number does not silence its track for good: the filters after it never
+    /// get it.
+    #[test]
+    fn a_plugins_impossible_value_goes_no_further() {
+        struct Broken(usize);
+        impl crate::instrument::HostedEffect for Broken {
+            fn process_fx(&mut self, _: u32, left: &mut [f32], right: &mut [f32]) {
+                self.0 += 1;
+                if self.0 == 3 { (left[0], right[1]) = (f32::NAN, f32::INFINITY); }
+            }
+        }
+        let mut p = insert_project();
+        p.patterns[0].notes[0].length = 3840;
+        p.mixer[1].strip[0] = 30000;
+        let mut lib = SampleLibrary::default();
+        let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
+        e.set_effect(1, 0, std::sync::Arc::new(std::sync::Mutex::new(Broken(0))));
+        let mut out = vec![0.; 48000];
+        e.process(&mut out);
+        assert!(out.iter().all(|v| v.is_finite()));
+        assert!(out[40000..].iter().any(|v| v.abs() > 1e-3), "the note still sounds");
+    }
+
+    /// The immersive exports: what reaches the Master, a placed insert's part of it apart and as loud as it is sent.
+    #[test]
+    fn a_placed_inserts_send_is_kept_apart_from_what_else_reaches_the_bus() {
+        let render = |level: Option<f64>, placed: bool| {
+            let mut p = insert_project();
+            p.channels.push({ let mut c = p.channels[0].clone(); (c.index, c.mixer_track) = (1, 0); c });
+            let mut other = p.patterns[0].notes[0].clone();
+            other.channel = 1;
+            p.patterns[0].notes.push(other);
+            if let Some(level) = level { p.mixer[1].send_levels = vec![(0, level)]; }
+            let mut lib = SampleLibrary::default();
+            let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
+            if placed { e.capture_placed(0, vec![1]); }
+            e.set_track_capture(true);
+            for _ in 0..40 { e.next_tick(); }
+            let mut tracks = e.take_track_audio();
+            let peak = |v: &Vec<f32>| v.iter().fold(0f32, |p, v| p.max(v.abs()));
+            (peak(&tracks[0]), peak(&tracks[1]), std::mem::take(&mut tracks[0]))
+        };
+        let (front, own, alone) = render(None, true);
+        assert!(front > 0.01 && own > 0.01, "the channel that plays right into the Master is the front: {front} {own}");
+        let (.., both) = render(None, false);
+        assert!(both.iter().zip(&alone).any(|(a, b)| (a - b).abs() > 0.01), "the placed insert is not in it");
+        let (silent_front, silent, _) = render(Some(0.), true);
+        assert!(silent < 1e-6 && (silent_front - front).abs() < 1e-6, "a send at nothing is a sidechain only");
+        assert!(render(Some(0.4), true).1 < 0.8 * own);
     }
 
     #[test]

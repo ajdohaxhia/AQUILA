@@ -476,6 +476,7 @@ impl Job {
     }
 
     fn output_paths(&self) -> Vec<PathBuf> {
+        if !self.tracks.is_empty() { return self.targets(); }
         if !self.regions.is_empty(){
             let folder=self.regions_folder();
             return self.regions.iter().enumerate().flat_map(|(i,r)|{
@@ -514,6 +515,10 @@ impl Job {
                 probe.name = name.to_owned();
                 if let Some(dir) = probe.extra_folder() && occupied(&dir)? {
                     return Ok(true);
+                }
+                if !probe.tracks.is_empty() {
+                    for path in probe.targets() { if occupied(&path)? { return Ok(true); } }
+                    return Ok(false);
                 }
                 for f in probe.options.ticked().filter(|_| !probe.options.playlist_solo && probe.regions.is_empty()) {
                     if occupied(&probe.file(f))? { return Ok(true); }
@@ -1257,6 +1262,14 @@ mod tests {
         let files = write(&job, 44100, mix, tracks, 4410).expect("render");
         assert_eq!(files, [dir.join("Song - 01 Drums.wav"), dir.join("Song - 02 Bass_Sub.wav")], "the silent track too");
         assert!(!dir.join("Song.wav").exists() && !dir.join("Song stems").exists(), "no mix, no stems folder");
+        // The files it asks about are the ones it writes, and a free number is free for all of them.
+        assert_eq!(job.conflicts().unwrap(), files);
+        assert!(job.prepare_destination().is_err());
+        job.approved_replacements = files;
+        job.prepare_destination().unwrap();
+        job.auto_number = true;
+        job.prepare_destination().unwrap();
+        assert_eq!(job.name, "Song (2)");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

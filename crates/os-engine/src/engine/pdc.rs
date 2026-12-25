@@ -567,6 +567,13 @@ impl Engine {
                     *skip = (input.max(0) as u64).min(l.start);
                 }
             }
+            if let Some((bus, placed)) = &self.capture_placed {
+                // All of it as late as what arrives at the bus: the sends' own delays are in it.
+                let arriving = l.arriving.get(*bus).map_or(0, |&v| (v.max(0) as u64).min(l.start));
+                for t in placed.iter().chain([bus]) {
+                    if let Some(skip) = self.pdc.cap_skip.get_mut(*t) { *skip = arriving; }
+                }
+            }
         }
         self.pdc.leaving = l.leaving;
         self.pdc.active_slots = active_slots;

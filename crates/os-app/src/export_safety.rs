@@ -70,10 +70,11 @@ impl App {
         let Some(crate::dialog::Modal { body: Body::Project(Form::Export(_)), .. }) = self.state.dialogs.last() else {
             return;
         };
-        let Some(crate::dialog::Modal { body: Body::Project(Form::Export(f)), .. }) = self.state.dialogs.pop() else {
+        let Some(crate::dialog::Modal { body: Body::Project(Form::Export(mut f)), .. }) = self.state.dialogs.pop() else {
             return;
         };
         self.modal_changed();
+        f.approved_replacements = self.export_job(&f).targets().into_iter().filter(|p| p.is_file()).collect();
         self.export_go(*f);
     }
 }
@@ -131,6 +132,7 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         assert!(std::fs::metadata(&file).unwrap().len() > 44, "replaced");
+        assert!(app.state.message.as_deref().is_none_or(|m| !m.contains("already exists")), "{:?}", app.state.message);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -4090,9 +4090,9 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
         }
         MCmd::Arm(n, on) => {
             let tg = targets(s, n);
-            app.arm_tracks(&tg, on)
+            app.arm_to_record(&tg, on)
         }
-        MCmd::ArmTrack(t, on) => app.arm_tracks(&[t], on),
+        MCmd::ArmTrack(t, on) => app.arm_to_record(&[t], on),
         MCmd::Latency(t, input, None) => {
             set_latency(s, t, input, 0.0);
             None

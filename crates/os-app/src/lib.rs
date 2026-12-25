@@ -62,6 +62,8 @@ mod checks;
 #[cfg(any(test, feature = "shots"))]
 pub mod readme_shots;
 #[cfg(test)]
+mod monkey;
+#[cfg(test)]
 mod equiv;
 #[cfg(test)]
 mod open_bench;
@@ -137,6 +139,7 @@ mod lemon_state;
 mod workspace_layout;
 mod loading;
 mod missing;
+mod own_samples;
 mod import_report;
 mod drop_preview;
 mod playlist_motion;

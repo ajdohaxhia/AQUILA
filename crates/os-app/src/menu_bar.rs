@@ -151,6 +151,7 @@ pub fn take_choices() -> Vec<Choice> {
 
 /// Does what a submenu's entry says, if it still stands where it was.
 pub(crate) fn choose(app: &mut crate::app::App, choice: &Choice) {
+    if app.modal_open() { return; }
     let Some(build) = menus::sub_at(choice.from.0, choice.from.1) else { return };
     let mut items = build(&app.state);
     let Some((&last, way)) = choice.way.split_last() else { return };
@@ -221,6 +222,8 @@ fn app_menu(mtm: MainThreadMarker, target: &Target) -> Retained<NSMenu> {
 }
 
 pub(crate) fn dispatch(app: &mut crate::app::App, menu: usize, item: usize) {
+    // As with the menus of the window: a dialog is answered first.
+    if app.modal_open() { return; }
     app.act(menus::pick(menu, item));
     app.handle_close_request();
 }

@@ -155,6 +155,22 @@ pub fn unused_files(dir: &Path, used: &[PathBuf]) -> Vec<PathBuf> {
     found
 }
 
+/// Whether `project`, a project file's bytes, names file `f` anywhere, a plug-in's own state included: as UTF-8 or as
+/// UTF-16.
+fn named_in(project: &[u8], f: &Path) -> bool {
+    let Some(name) = f.file_name().map(|n| n.to_string_lossy().into_owned()) else { return true };
+    let wide: Vec<u8> = name.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let holds = |text: &[u8]| {
+        let mut rest = project;
+        while let Some(at) = rest.iter().position(|b| *b == text[0]) {
+            if rest[at..].starts_with(text) { return true; }
+            rest = &rest[at + 1..];
+        }
+        false
+    };
+    holds(name.as_bytes()) || holds(&wide)
+}
+
 /// Whether data folder `dir` holds a project file other than `own`: then it is not this project's alone, and Delete
 /// unused files leaves it alone.
 pub fn shared_folder(dir: &Path, own: &Path) -> bool {
@@ -336,7 +352,15 @@ impl App {
             let text = spans(&["The data folder ", &d.display().to_string(), " holds other projects too: no files were deleted."]);
             return self.tell(Kind::Warning, TITLE, text);
         }
-        let files = dir.as_deref().map(|d| unused_files(d, &self.used_files())).unwrap_or_default();
+        let mut files = dir.as_deref().map(|d| unused_files(d, &self.used_files())).unwrap_or_default();
+        if !files.is_empty() {
+            // What the project names anywhere is in use: a drum sampler's pads, a slicer and other plug-ins keep their
+            // samples in their own state.
+            match crate::zipped::as_saved(self, &mut |_| {}) {
+                Ok(project) => files.retain(|f| !named_in(&project, f)),
+                Err(e) => return self.tell(Kind::Error, TITLE, spans(&["No files were deleted.\n", &e])),
+            }
+        }
         if files.is_empty() {
             self.save_to(path);
             self.prefix_message("No unused files");

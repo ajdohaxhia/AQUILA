@@ -24,7 +24,8 @@ impl MediaResolver for Beside<'_> {
         let name = locator.file_name().ok_or_else(|| MediaError::Invalid("a recording without a name".into()))?;
         let candidates = std::iter::once(locator.to_path_buf()).chain(FOLDERS.iter().map(|folder| self.0.join(folder).join(name)));
         let Some(path) = candidates.into_iter().find(|path| path.is_file()) else {
-            return Err(MediaError::Missing(name.to_string_lossy().into_owned()));
+            // Where it would be: its cuts wait for it there, and Find samples looks for its name.
+            return Err(MediaError::Missing(self.0.join(name).to_string_lossy().into_owned()));
         };
         let file = File::open(&path).map_err(|e| MediaError::Invalid(e.to_string()))?;
         let info = wav_info(BufReader::new(file)).map_err(MediaError::Invalid)?;
@@ -138,15 +139,31 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), SAMPLE);
     }
 
+    /// Without its recordings the cuts are all there, and each file that is not found is asked for once.
     #[test]
-    fn a_damaged_aaf_or_one_without_its_recordings_is_refused_with_a_reason() {
+    fn an_aaf_without_its_recordings_waits_for_them() {
         let dir = tempfile::tempdir().unwrap();
-        for (name, bytes) in [("cut.aaf", &SAMPLE[..9000]), ("text.aaf", &b"not an aaf"[..]), ("alone.aaf", SAMPLE)] {
+        let path = dir.path().join("Film.aaf");
+        std::fs::write(&path, SAMPLE).unwrap();
+        let mut app = crate::app::App::new(None);
+        app.open(path);
+        let clips: Vec<_> = app.state.project.arrangement().unwrap().clips.iter().map(|c| (c.track, c.position, c.length)).collect();
+        assert_eq!(clips, [(1, 0, 960), (0, 192, 384), (0, 768, 192)], "{:?}", app.state.message);
+        let mut missing: Vec<_> = crate::missing::missing_samples(&app.state).into_iter().map(|(_, path)| path).collect();
+        missing.sort();
+        assert_eq!(missing, ["Ambiente estéreo.wav", "Diálogo á #1.wav"].map(|name| dir.path().join(name).to_string_lossy().into_owned()));
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1, "no folder left behind");
+    }
+
+    #[test]
+    fn a_damaged_aaf_is_refused_with_a_reason() {
+        let dir = tempfile::tempdir().unwrap();
+        for (name, bytes) in [("cut.aaf", &SAMPLE[..9000]), ("text.aaf", &b"not an aaf"[..])] {
             let path = dir.path().join(name);
             std::fs::write(&path, bytes).unwrap();
             let why = read(&path).err().unwrap_or_else(|| panic!("{name} was accepted"));
             assert!(!why.is_empty());
         }
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 3, "no folder left behind");
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2, "no folder left behind");
     }
 }

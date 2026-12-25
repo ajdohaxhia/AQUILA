@@ -156,8 +156,8 @@ pub enum Snap {
     NativeState(crate::plugin_state_undo::Snapshot),
     /// What a sample load changes on channel `row`: its sample, its name ("Name channels after their sample or plugin"), its root note and its
     /// stretch ("Read sample root note" and "Read sample tempo information", `rack::read_tags`) and its sampler flags
-    /// (Keep on disk, "Auto keep long audio on disk").
-    Sample { row: usize, path: Option<String>, name: Option<String>, root: u8, stretch: [u32; 4], flags: Option<u32> },
+    /// (Keep on disk, "Auto keep long audio on disk"), and the clip style picked with it.
+    Sample { row: usize, path: Option<String>, name: Option<String>, root: u8, stretch: [u32; 4], flags: Option<u32>, style: u8 },
     /// Channel `row` as a sample dropped below the rack's rows made it (`App::sample_to_rack`); `None` while it
     /// doesn't exist. Only the last row comes and goes.
     Channel { row: usize, ch: Option<Box<os_model::Channel>> },
@@ -173,6 +173,9 @@ pub enum Snap {
     /// Several of these in one step, put back last first ("Create automation clip": the playlist and the initial
     /// value).
     Several(Vec<Snap>),
+    /// Edits made one after the other, joined in one step (`end_sequence`): undone from the last to the first, and done
+    /// again (`true`) from the first to the last.
+    Steps(Vec<Snap>, bool),
     /// The control plane's commands that take a step back (`control::run`'s undo); applying them gives the commands
     /// for the other way (`swap`).
     Commands(Vec<crate::control::Command>),
@@ -436,7 +439,7 @@ impl Snap {
     pub fn sample(s: &State, row: usize) -> Option<Snap> {
         let ch = s.project.channels.get(row)?;
         let (path, name) = (ch.sample_path.clone(), ch.name.clone());
-        Some(Snap::Sample { row, path, name, root: ch.misc.root, stretch: ch.sound.stretch, flags: ch.sound.sampler_flags })
+        Some(Snap::Sample { row, path, name, root: ch.misc.root, stretch: ch.sound.stretch, flags: ch.sound.sampler_flags, style: ch.sound.style })
     }
 
     pub(crate) fn pattern_slot(s: &State, number: u16) -> Self {
@@ -576,6 +579,7 @@ impl Snap {
             Snap::SplitOutputs(row,_) => Snap::SplitOutputs(*row,s.project.channels.get(*row).is_some_and(|c|c.misc.split_outputs)),
             Snap::ChannelRoute(row,_) => Snap::ChannelRoute(*row,s.project.channels.get(*row).map_or(0,|c|c.mixer_track)),
             Snap::Several(v) => Snap::Several(v.iter().map(|x| x.now(s)).collect()),
+            Snap::Steps(v, forward) => Snap::Steps(v.iter().map(|x| x.now(s)).collect(), !forward),
             // What each command would put back, as it is now (`swap` applies them).
             Snap::Commands(v) => Snap::Commands(v.iter().map(|c| c.now(s)).collect()),
         }
@@ -586,7 +590,7 @@ impl Snap {
         match self {
             Snap::Session(s) => s.has_playlist(),
             Snap::Playlist(_) | Snap::AttachedInstrument{..} | Snap::MixerDelete(_) => true,
-            Snap::Several(v) => v.iter().any(Snap::has_playlist),
+            Snap::Several(v) | Snap::Steps(v, _) => v.iter().any(Snap::has_playlist),
             Snap::WithMixerInsert{edit,..}=>edit.has_playlist(),
             Snap::SampleRoute { sample, .. } => sample.has_playlist(),
             _ => false,
@@ -639,7 +643,7 @@ impl Snap {
             Snap::RegionSelection(range) => *range = range.map(|(a,b)| (os_model::rescale_tick(a,from,to),os_model::rescale_tick(b,from,to))),
             Snap::Scoring(_, timeline) => timeline.rescale(from, to),
             Snap::StaffNotation(_, changes) => changes.iter_mut().for_each(|c| c.rescale(from, to)),
-            Snap::Several(v) => v.iter_mut().for_each(|x| x.rescale(from, to)),
+            Snap::Several(v) | Snap::Steps(v, _) => v.iter_mut().for_each(|x| x.rescale(from, to)),
             Snap::Commands(v) => v.iter_mut().for_each(|c| c.rescale(from, to)),
             Snap::WithMixerInsert{edit,..}=>edit.rescale(from,to),
             Snap::SampleRoute { sample, .. } => sample.rescale(from, to),
@@ -927,10 +931,11 @@ impl Snap {
                 s.mixer.all_fx_bypassed = global;
                 if let Some(m) = crate::mixer::track_mut(s, t) { m.slots_enabled = enabled; }
             }
-            Snap::Sample { row, path, name, root, stretch, flags } => {
+            Snap::Sample { row, path, name, root, stretch, flags, style } => {
                 if let Some(ch) = s.project.channels.get_mut(row) {
                     (ch.sample_path, ch.name, ch.misc.root, ch.sound.stretch) = (path.clone(), name, root, stretch);
                     ch.sound.sampler_flags = flags;
+                    ch.sound.style = style;
                     // Its Lemon Sampler follows on the next tick: the sample (none: cleared), root note, stretch and
                     // Keep on disk.
                     s.sample_loads.push((row, path.unwrap_or_default()));
@@ -948,9 +953,13 @@ impl Snap {
                 _ => {}
             },
             Snap::Init(t, e) => crate::init::put(s, t, e),
-            Snap::PatternArrangements(arrangements) => s.project.arrangements = arrangements,
+            Snap::PatternArrangements(arrangements) => {
+                s.project.arrangements = arrangements;
+                crate::playlist::forget_clips(s);
+            }
             Snap::ScoreArrangement(arrangements, active, song_mode) => {
                 s.project.arrangements = arrangements;
+                crate::playlist::forget_clips(s);
                 s.project.current_arrangement = active;
                 s.song_mode = song_mode;
                 crate::playlist::load_view(s);
@@ -977,7 +986,8 @@ impl Snap {
                 s.piano.clear_selection();
             }
             Snap::Rack(r) => put_rack(s, *r),
-            Snap::Several(v) => v.into_iter().rev().for_each(|x| x.put(s)),
+            Snap::Several(v) | Snap::Steps(v, false) => v.into_iter().rev().for_each(|x| x.put(s)),
+            Snap::Steps(v, true) => v.into_iter().for_each(|x| x.put(s)),
             Snap::Commands(v) => {
                 crate::control::take_back(s, v);
             }
@@ -1164,9 +1174,9 @@ pub fn end_sequence(s: &mut State, previous: History, name: &'static str) {
     let mut snaps = s.history.take_sequence(previous).into_iter().map(from_session);
     let Some(first) = snaps.next() else { return };
     let snap = if name == CUSTOM_ACTION && matches!(first, Snap::MixerInsert { .. }) {
-        Snap::WithMixerInsert { insert: Box::new(first), edit: Box::new(Snap::Several(snaps.collect())) }
+        Snap::WithMixerInsert { insert: Box::new(first), edit: Box::new(Snap::Steps(snaps.collect(), false)) }
     } else {
-        Snap::Several(std::iter::once(first).chain(snaps).collect())
+        Snap::Steps(std::iter::once(first).chain(snaps).collect(), false)
     };
     record(s, name, snap);
 }
@@ -1174,7 +1184,7 @@ pub fn end_sequence(s: &mut State, previous: History, name: &'static str) {
 pub fn wrap_attached_instrument(s: &mut State, playlist: crate::playlist::Snapshot, n: u16, selected: u16) {
     let snapshots = s.history.steps.drain(..).map(|step| from_session(step.snap)).collect();
     record(s, "Insert instrument track", Snap::AttachedInstrument {
-        generator: Box::new(Snap::Several(snapshots)),
+        generator: Box::new(Snap::Steps(snapshots, false)),
         playlist: Box::new(playlist),
         mixer: None,
         n,
@@ -1593,6 +1603,31 @@ mod tests {
 
     fn note_count(s: &State) -> usize {
         s.project.pattern(s.pattern).map_or(0, |p| p.notes.len())
+    }
+
+    /// A step made of several goes back from the last to the first, and comes again from the first to the last.
+    #[test]
+    fn a_joined_step_brings_back_every_channel_it_made() {
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(crate::app::test_project());
+        let s = &mut app.state;
+        let start = s.project.channels.len();
+        let before = s.history.begin_sequence();
+        for name in ["One", "Two", "Three"] {
+            let row = s.project.channels.len();
+            record(s, "Add channel", Snap::Rack(Box::new(RackSide::now(s, row))));
+            let mut ch = s.project.channels[0].clone();
+            (ch.index, ch.name) = (row as u16, Some(name.into()));
+            crate::rack::push_channel(s, ch);
+        }
+        end_sequence(s, before, "Three channels");
+        for _ in 0..2 {
+            assert_eq!(undo(s).as_deref(), Some("Three channels"));
+            assert_eq!(s.project.channels.len(), start);
+            redo(s).unwrap();
+            let names: Vec<_> = s.project.channels[start..].iter().map(|c| c.name.as_deref().unwrap()).collect();
+            assert_eq!(names, ["One", "Two", "Three"]);
+        }
     }
 
     /// Two recorded edits: undo and redo swap them back and forth; a new action drops the undone branch; past

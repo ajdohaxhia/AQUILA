@@ -2097,6 +2097,8 @@ pub struct App {
     pub warp: Option<(f32, f32)>,
     /// One-click audio recording under way (spec: ui/one-click-recording.md §2).
     pub(crate) audio_rec: Option<crate::one_click::AudioRec>,
+    /// What waits for the running take to be placed in its song: another project, or closing (`ask_discard`).
+    pub(crate) after_take: Option<(String, crate::dialog::Next)>,
     pub(crate) input_monitor: crate::input_monitor::Runtime,
     /// Disk recording into the armed mixer tracks under way (spec: audio/track-io.md §2.5).
     pub(crate) track_rec: Option<crate::track_rec::TrackRec>,
@@ -2536,6 +2538,7 @@ impl App {
             elastic: Default::default(),
             warp: None,
             audio_rec: None,
+            after_take: None,
             input_monitor: crate::input_monitor::Runtime::default(),
             track_rec: None,
             audio_log: Default::default(),
@@ -2864,6 +2867,9 @@ impl App {
         let mode = if song { PlayMode::Song } else { PlayMode::Pattern(self.state.pattern) };
         self.export_reveal = job.options.reveal;
         self.state.session.plugins.set_offline(job.options.hq);
+        // High quality or not, nothing is sent to MIDI devices and a reference song is no part of the mix.
+        crate::lemon_midi_out::set_offline(true);
+        ml_reference::set_exporting(true);
         // Lemon Sampler voices playing from disk wait for their frames in every export, high quality or not.
         lemon_sampler::stream::export_started();
         lemon_parametric_eq_2::set_exporting(true);
@@ -2901,6 +2907,7 @@ impl App {
                 self.state.session.export = None;
                 self.midi_after_export();
                 self.state.session.plugins.set_offline(false);
+                ml_reference::set_exporting(false);
                 lemon_sampler::stream::export_finished();
                 lemon_parametric_eq_2::set_exporting(false);
                 ml_spacer::set_exporting(false);
@@ -2958,6 +2965,7 @@ impl App {
     pub(crate) fn save_to(&mut self, target: PathBuf) {
         self.smart_checkpoint();
         if let Some(bytes) = self.write_project(target, &mut |_| {}, None) {
+            self.settle_recovery();
             self.size_notice(bytes);
             if let Some(message) = self.state.message.clone().filter(|m|m.starts_with("Saved project. Plugin settings warning:")) {
                 self.tell(crate::dialog::Kind::Warning, "Project saved with plugin settings warning", vec![(message,false)]);
@@ -3096,6 +3104,7 @@ impl App {
                 os_flp::project::apply(&proj, &mut file).map_err(|e| e.to_string())?;
                 crate::layout::write_project_layout(&mut file, project_layout);
                 report.store(&mut file);
+                lemon_or_flp(&mut file, &target, extra)?;
                 let bytes = file.to_bytes().map_err(|e| e.to_string())?;
                 crate::safe_save::write(&target, &bytes).map_err(|e| e.to_string())?;
                 crate::backup::prune(&dir, &name, maximum);
@@ -3234,6 +3243,13 @@ impl App {
     /// Before the project is replaced or the app closes (`doing`: "closing", ...): with unsaved changes, asks to save
     /// them (spec: ui/dialogs.md §1f), and `next` follows once they are saved or not wanted; otherwise right away.
     pub fn ask_discard(&mut self, doing: &str, next: crate::dialog::Next) {
+        if self.audio_rec.is_some() {
+            // The take ends and goes into the song it was played in; the question comes after.
+            self.transport.stop();
+            self.one_click_tick();
+            self.after_take = Some((doing.to_owned(), next));
+            return self.invalidate();
+        }
         self.smart_record_tick();self.smart_finish();
         self.params_tick();
         use crate::dialog::{spans, Answer, Kind, Msg, Then};
@@ -3807,6 +3823,7 @@ impl App {
     /// Another project replaces this one (open, New, a MIDI file opened as a project): playback and the hosted plugins
     /// stop, and what the interface remembers of the old project goes, so none of it points into the new one.
     pub(crate) fn leave_project(&mut self) {
+        self.leave_take();
         crate::input_bindings::cancel_sequence(self);
         self.close_arranger_for_project_change();
         crate::mix_lens::leave_project(self);
@@ -3832,6 +3849,7 @@ impl App {
         s.events_back = None;
         s.piano.reset();
         s.playlist.reset();
+        s.dock.forget_cycle();
         s.session.history.reset();
         s.session.control.reset();
     }

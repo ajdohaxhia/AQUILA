@@ -168,6 +168,13 @@ impl App {
             }
         }
     }
+    /// Arms or disarms `tracks` to record; one without an input asks for it.
+    pub(crate) fn arm_to_record(&mut self, tracks: &[u16], on: bool) -> Option<String> {
+        // The tracks that "Render armed tracks" writes are the same ones.
+        self.arm_tracks(tracks, on);
+        tracks.iter().filter(|t| crate::mixer::track(&self.state, **t).is_some()).copied().collect::<Vec<_>>().into_iter()
+            .fold(None, |said, t| if self.state.mixer.recording.armed.contains(&t) == on { said } else { self.arm_mixer_disk(t).or(said) })
+    }
     pub(crate) fn arm_mixer_disk(&mut self,t:u16)->Option<String> {
         if crate::mixer::locked(&self.state, t) { return Some(crate::mixer::LOCK_MESSAGE.into()); }
         if self.audio_rec.is_some(){return Some("Stop the current take before changing its recording arm".into());}

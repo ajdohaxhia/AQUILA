@@ -42,7 +42,8 @@
 //!   Object lookups are iterative except that source chain, so recursion depth is bounded by it;
 //! - locator URLs are data: only local `file:` or scheme-less paths, never `..`, and a relative
 //!   locator resolves under the AAF's folder (see `locator_path`). A file that cannot be found
-//!   is reported and its edits skipped; it does not abort the import.
+//!   is reported and does not abort the import: [`read_turnover_from`] keeps its edits, whose source names the
+//!   place where it was looked for, and [`read_aaf`] leaves them out.
 //!
 //! These caps are [`read_aaf`]'s. [`read_turnover_from`] parses with craft-libs' own bounds:
 //! at most 400,000 directory entries, 32 MiB per stream and 100,000 audio components, with the
@@ -1112,7 +1113,7 @@ fn turnover_plan(cut: turnover::Turnover, options: &AafOptions, media: &mut dyn 
     let mut warnings = cut.warnings;
     warnings.push("AAF imports audio edits. Plugins, routing and automation are not transferred.".into());
     let mut sources: Vec<Media> = Vec::new();
-    // Each turnover file's place in `sources`; `None` for a WAV that is missing.
+    // Each turnover file's place in `sources`.
     let mut placed = Vec::new();
     let mut missing = Vec::new();
     for (i, src) in cut.sources.iter().enumerate() {
@@ -1146,8 +1147,19 @@ fn turnover_plan(cut: turnover::Turnover, options: &AafOptions, media: &mut dyn 
             let info = match media.resolve(&locator) {
                 Ok(info) => info,
                 Err(MediaError::Missing(path)) => {
-                    missing.push((i, path, src.locator.clone().unwrap_or_default()));
-                    placed.push(None);
+                    // Its cuts keep their places, silent until the file is found: the turnover says how long it is.
+                    let channels = src.channels.filter(|n| matches!(n, 1 | 2)).map_or(1, |n| n as u16);
+                    missing.push((i, path.clone(), src.locator.clone().unwrap_or_default()));
+                    placed.push(sources.len());
+                    sources.push(Media {
+                        file_reference: None,
+                        key: i.to_string(),
+                        name: if src.name.is_empty() { Path::new(&path).file_stem().map_or_else(|| "Audio".into(), |s| s.to_string_lossy().into_owned()) } else { src.name.clone() },
+                        path,
+                        channels,
+                        frames: src.frames,
+                        sample_rate: src.sample_rate,
+                    });
                     continue;
                 }
                 Err(MediaError::Invalid(msg)) => return Err(fail(msg)),
@@ -1177,7 +1189,7 @@ fn turnover_plan(cut: turnover::Turnover, options: &AafOptions, media: &mut dyn 
         };
         let stem = || Path::new(&path).file_stem().and_then(|v| v.to_str()).unwrap_or("Audio").to_owned();
         let name = if src.name.is_empty() { stem() } else { src.name.clone() };
-        placed.push(Some(sources.len()));
+        placed.push(sources.len());
         sources.push(Media {
             file_reference,
             key: i.to_string(),
@@ -1193,18 +1205,14 @@ fn turnover_plan(cut: turnover::Turnover, options: &AafOptions, media: &mut dyn 
     };
 
     let rational = |r: turnover::Ratio| Rational(r.0, r.1);
-    let mut skipped = vec![0usize; cut.sources.len()];
+    let mut cuts = vec![0usize; cut.sources.len()];
     let mut tracks = Vec::new();
     for t in cut.tracks {
         let mut clips = Vec::new();
         let mut channels = None;
         for c in t.cuts {
-            let Some(src) = placed.get(c.source).copied().flatten().and_then(|i| sources.get(i)) else {
-                if let Some(n) = skipped.get_mut(c.source) {
-                    *n += 1;
-                }
-                continue;
-            };
+            let Some(src) = placed.get(c.source).and_then(|&i| sources.get(i)) else { continue };
+            cuts[c.source] += 1;
             channels.get_or_insert(src.channels);
             let name = if c.name.is_empty() { src.name.clone() } else { c.name };
             clips.push(ImportClip {
@@ -1219,8 +1227,8 @@ fn turnover_plan(cut: turnover::Turnover, options: &AafOptions, media: &mut dyn 
     }
     for (i, path, url) in missing {
         warnings.push(format!(
-            "Missing media: {path}; locator={url}; {} edit(s) skipped",
-            skipped.get(i).copied().unwrap_or(0)
+            "Missing media: {path}; locator={url}; {} edit(s) silent until it is found",
+            cuts.get(i).copied().unwrap_or(0)
         ));
     }
     let (timecode_start, frame_rate) = match cut.timecode {

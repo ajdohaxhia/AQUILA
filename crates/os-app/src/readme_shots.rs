@@ -179,7 +179,7 @@ fn names_color(track: u16) -> Rgb {
 }
 
 /// A sung-looking phrase: a vowel-like tone with vibrato under syllable envelopes, two bars on, half a bar off.
-fn vocal_wav(path: &Path, bpm: f64) {
+pub(crate) fn vocal_wav(path: &Path, bpm: f64) {
     let rate = 48_000.0;
     let bar = 4.0 * 60.0 / bpm;
     let secs = 8.0 * bar;
@@ -213,7 +213,7 @@ fn slot(app: &App, name: &str) -> Option<SlotPlugin> {
 }
 
 /// The demo song in `app`: patterns, arrangement, the vocal, effects on the buses.
-fn fill(app: &mut App, wav: &Path) {
+pub(crate) fn fill(app: &mut App, wav: &Path) {
     let mut p = starter();
     song(&mut p);
     *app.state.session.project = p;

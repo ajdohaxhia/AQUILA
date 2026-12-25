@@ -2307,6 +2307,13 @@ pub(crate) fn capture(s: &State) -> Snapshot {
 }
 
 /// Puts an undo state back (undo and redo, `crate::history`).
+/// The song's clips are others now: none of them is selected or under the pointer.
+pub(crate) fn forget_clips(s: &mut State) {
+    s.playlist.sel.clear();
+    s.playlist.hover_clip = None;
+    s.playlist.selected_points = None;
+}
+
 pub(crate) fn restore(s: &mut State, (c, m, t, a, st, references, lanes, links): Snapshot) {
     s.playlist.folder_motion.clear();
     s.playlist_motion.borrow_mut().clear();
@@ -6031,7 +6038,8 @@ pub fn press_grid(app: &mut App, grid: Rect, right: bool) {
 
     if right && hit.is_none() && matches!(tool,PlTool::Draw|PlTool::Paint) {
         s.playlist.sel.clear();s.playlist.header_selection.clear();s.playlist.header_anchor=None;
-        if !range_contains_x(s, grid, x) {
+        // In the Studio skin the right button only opens a menu there.
+        if !s.studio && !range_contains_x(s, grid, x) {
             s.project.playlist_loop = None;
         }
         s.playlist.overlay=None;s.playlist.last_header=None;

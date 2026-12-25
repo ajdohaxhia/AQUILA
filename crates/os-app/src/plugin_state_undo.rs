@@ -149,7 +149,7 @@ pub fn bytes(snap: &crate::history::Snap) -> usize {
         Snap::NativeState(s) => s.patch.len()+s.bases.len()*std::mem::size_of::<(u16,f64)>(),
         Snap::MixerDelete(s) => s.bytes(),
         Snap::Rows(rows) => rows.mixer_bytes(),
-        Snap::Several(items) => items.iter().map(bytes).sum(),
+        Snap::Several(items) | Snap::Steps(items, _) => items.iter().map(bytes).sum(),
         _ => 0,
     }
 }

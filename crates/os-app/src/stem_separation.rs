@@ -568,8 +568,9 @@ fn show(app: &mut App) {
     };
     if job.shown != now {
         job.shown.clone_from(&now);
-        if let Some(modal) = app.state.dialogs.last_mut() {
-            if let Body::Msg(m) = &mut modal.body {
+        // Its own box, wherever it is: another question may stand over it.
+        for modal in &mut app.state.dialogs {
+            if let Body::Msg(m) = &mut modal.body && m.then == Then::StemCancel {
                 m.text = spans(&[&now.0]);
                 m.progress = now.1;
             }
@@ -1606,6 +1607,29 @@ mod tests {
         assert!(place(&app, DHit::Button(1)).is_some());
         fs::remove_dir_all(dir).unwrap();
     }
+    /// What the separation says goes into its own box, not into a question that opened over it.
+    #[test]
+    fn a_question_over_the_box_keeps_its_words() {
+        let (mut a, dir, i) = fixture();
+        let (tx, rx) = mpsc::channel();
+        let clip = pl::clips(&a.state)[i].clone();
+        let os_model::ClipSource::Channel(ch) = clip.source else { panic!() };
+        let channel = a.state.project.channel(ch).unwrap().clone();
+        a.stem_job = Some(Job {
+            rx, cancel: Arc::new(AtomicBool::new(false)), clip: i, original: clip, channel, started: Instant::now(),
+            phase: String::new(), bar: None, shown: Default::default(), options: Options::default(),
+        });
+        a.show_msg(Msg::new(Kind::Info, "Stem separation", spans(&["Working..."]), &[Answer::Cancel], Then::StemCancel));
+        a.show_msg(Msg::new(Kind::Question, "Confirm", spans(&["Save the changes?"]), &[Answer::Yes, Answer::No], Then::Nothing));
+        tx.send(Event::At(stem_engine::Progress::Separating(0.5))).unwrap();
+        tick(&mut a);
+        let said = |a: &App, k: usize| match &a.state.dialogs[k].body { Body::Msg(m) => (m.plain(), m.progress.is_some()), _ => panic!() };
+        assert_eq!(said(&a, 1), ("Save the changes?".into(), false));
+        assert!(said(&a, 0).1, "{:?}", said(&a, 0));
+        a.stem_job = None;
+        fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn the_box_shows_how_far_the_separation_is() {
         let (mut app, dir, i) = fixture();

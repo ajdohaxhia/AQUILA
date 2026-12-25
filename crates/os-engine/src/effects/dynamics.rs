@@ -502,6 +502,8 @@ impl Dynamics {
         self.gate_state = 1.0;
         self.delay.clear();
         self.peak_guard.clear();
+        self.rms_ring.clear();
+        self.rms_sum = 0.0;
     }
 
     /// Processes one block in place. `key` = the sidechain input (left, right) the compressor reads instead of the

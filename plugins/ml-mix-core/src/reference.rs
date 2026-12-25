@@ -14,6 +14,26 @@ use std::{
     thread::{self, JoinHandle},
     time::Duration,
 };
+/// A render is running, in real time or not: the reference song is for listening only.
+#[cfg(not(test))]
+static EXPORTING: AtomicBool = AtomicBool::new(false);
+
+#[cfg(not(test))]
+pub fn set_exporting(exporting: bool) {
+    EXPORTING.store(exporting, Ordering::Relaxed);
+}
+
+#[cfg(not(test))]
+fn exporting() -> bool { EXPORTING.load(Ordering::Relaxed) }
+
+/// Tests side by side don't hear of each other's renders.
+#[cfg(test)]
+thread_local! {static EXPORTING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };}
+#[cfg(test)]
+pub fn set_exporting(exporting: bool) { EXPORTING.set(exporting); }
+#[cfg(test)]
+fn exporting() -> bool { EXPORTING.get() }
+
 struct Track {
     sample: Option<Arc<os_engine::sample::Sample>>,
     peak: f32,
@@ -369,7 +389,7 @@ impl Reference {
         self.params.shared.ready.store(false, Ordering::Release);
     }
     pub(crate) fn audio(&mut self, l: &mut [f32], r: &mut [f32], playing: bool, pos: Option<i64>) {
-        if self.offline {
+        if self.offline || exporting() {
             return;
         }
         if self.blend < 1e-6 && self.params.shared.retired.load(Ordering::Acquire).is_null() {
