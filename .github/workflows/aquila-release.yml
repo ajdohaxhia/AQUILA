@@ -201,9 +201,13 @@ jobs:
           set -euo pipefail
           ls -l dist
           (cd dist && rm -f SHA256SUMS.txt && sha256sum * >SHA256SUMS.txt)
+          # What is new, from this commit's change log; without it the release goes out with its files alone.
+          gh api "repos/$GITHUB_REPOSITORY/contents/packaging/changelog.json?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw' >changelog.json || true
+          python3 -c 'import json; s = json.load(open("changelog.json"))["sections"][0]; print("".join(f"- {c}\n" for c in s["changes"]) if s["title"].startswith("AQUILA") else "")' >new.md || : >new.md
           {
             echo "AQUILA $VERSION, built from ${GITHUB_SHA:0:8}."
             echo
+            cat new.md
             echo "| Platform | File |"
             echo "|---|---|"
             for p in windows-x86_64 linux-x86_64 macos-arm64 macos-x86_64; do
