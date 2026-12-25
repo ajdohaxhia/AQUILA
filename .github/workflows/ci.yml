@@ -58,7 +58,10 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      # Kept after a red test too: the next run starts from what this one compiled.
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
 
       # Not --all-targets: plugins/lemon-wave/examples/verify_host.rs does not compile and is not shipped.
       - name: Build
