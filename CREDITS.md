@@ -43,6 +43,15 @@ Nothing here comes with the program. A feature downloads its own files, from the
 | ML Audio Visualizer | [AudioVisualizer](https://github.com/mtyas/AudioVisualizer) by mtyas | AGPL-3.0-or-later |
 | Video | [FFmpeg](https://ffmpeg.org) | GPL |
 
+## Plug-ins by others
+
+They come with every download, just as their authors released them, and are loaded when you use them. Each has its own licence, and the link leads to its source. Thank you to everybody who made them.
+
+<!-- plug-ins by others: written by packaging/plugins/collect.py -->
+| Plug-in | What it is | By | Licence |
+| --- | --- | --- | --- |
+<!-- end of the plug-ins by others -->
+
 ## Materials without a documented origin
 
 These came with ML Studio 1.2. The files we received do not say who made them or under which license. We keep them, we say so here, and we take out any of them if its owner asks.

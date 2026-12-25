@@ -21,11 +21,14 @@ pub struct Pack {
     pub name: String,
     /// Who made it.
     pub by: String,
+    /// What it is, in a line: it is found by that as well.
+    #[serde(default)]
+    pub about: String,
     pub licence: String,
     /// Where the source of exactly this version is.
     pub source: String,
     pub version: String,
-    /// The folder of the plug-in menu it belongs in.
+    /// What its plug-ins are, as one of the words that `plugin_db::category` knows; empty where they say it themselves.
     pub kind: String,
     file: String,
     sha256: String,
@@ -59,6 +62,12 @@ pub fn packs() -> &'static [Pack] {
     PACKS.get_or_init(|| folder().map(|f| read(&f)).unwrap_or_default())
 }
 
+/// The project that the plug-in `uid` came with, if it did.
+pub fn of(uid: &str) -> Option<&'static Pack> {
+    static BY_UID: OnceLock<std::collections::HashMap<String, &'static Pack>> = OnceLock::new();
+    BY_UID.get_or_init(|| packs().iter().flat_map(|pack| pack.files().into_iter().flat_map(|(_, _, held)| held).map(move |d| (d.uid(), pack))).collect()).get(uid).copied()
+}
+
 impl Pack {
     /// Its place in the profile. Another version gets another one, so that a song that is open keeps its own.
     fn home(&self) -> Option<PathBuf> { os_paths::user_file(&format!("Included plug-ins/{}-{}", self.id, self.sha256.get(..12)?)) }
@@ -69,7 +78,8 @@ impl Pack {
         self.bundles.iter().filter_map(|bundle| {
             let (format, path) = (Format::parse(&bundle.format)?, home.join(&bundle.path));
             let descriptor = |held: &Held| Descriptor {
-                format, id: held.id.clone(), name: held.name.clone(), version: held.version.clone(), features: held.features.clone(), path: path.clone(),
+                format, id: held.id.clone(), name: held.name.clone(), version: held.version.clone(), path: path.clone(),
+                features: held.features.iter().chain((!self.kind.is_empty()).then_some(&self.kind)).cloned().collect(),
                 vendor: if held.vendor.is_empty() { self.by.clone() } else { held.vendor.clone() },
                 kind: if held.kind == "instrument" { Kind::Instrument } else { Kind::Effect },
             };
@@ -151,7 +161,7 @@ mod tests {
 
     fn pack(bytes: &[u8]) -> Pack {
         let sum: String = Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect();
-        serde_json::from_str(&format!(r#"{{"id":"try","name":"Try","by":"Somebody","licence":"MIT","source":"https://example.org/try","version":"1","kind":"Synths","file":"try.zip","sha256":"{sum}",
+        serde_json::from_str(&format!(r#"{{"id":"try","name":"Try","by":"Somebody","licence":"MIT","source":"https://example.org/try","version":"1","kind":"synthesizer","file":"try.zip","sha256":"{sum}",
             "bundles":[{{"path":"Try.clap","format":"clap","plugins":[{{"id":"org.example.try","name":"Try","kind":"instrument","features":["synthesizer"]}},{{"id":"org.example.fx","name":"Try FX","vendor":"Else","kind":"effect"}}]}}]}}"#)).unwrap()
     }
 
@@ -199,5 +209,6 @@ mod tests {
         assert!(path.ends_with("Try.clap") && *format == Format::Clap);
         assert_eq!((held[0].kind, held[0].vendor.as_str(), held[1].kind, held[1].vendor.as_str()), (Kind::Instrument, "Somebody", Kind::Effect, "Else"));
         assert!(!path.exists());
+        assert_eq!(crate::plugin_db::category(&held[0]), "Synth");
     }
 }

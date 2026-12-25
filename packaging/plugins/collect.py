@@ -12,6 +12,9 @@ asked one is kept, which has to be signed again, and symbols for debuggers are d
   collect.py pack <folder> <out> [checked.json]
                                         packs those that passed, each by itself, with an index for the program
 
+  collect.py credits                    writes the table of them into CREDITS.md
+  collect.py check                      the list is complete and the table is up to date
+
 Platforms: macos-arm64, macos-x86_64, windows-x86_64, linux-x86_64. Tools used where a release needs them: hdiutil and
 pkgutil on a Mac, 7z and innoextract on Windows, dpkg-deb on Linux.
 """
@@ -105,6 +108,12 @@ def wanted(root, names):
     return found
 
 
+def licence_text(plugin):
+    """Its own, where it names the people who hold the rights; else the common text."""
+    own = HERE / "licences" / f"{plugin['id']}.txt"
+    return own if own.is_file() else HERE / "licences" / (plugin["licence"].removesuffix("-only").removesuffix("-or-later") + ".txt")
+
+
 def lay_out(plugin, file, platform, cache, folder):
     path = fetch(file, cache)
     into = folder / plugin["id"]
@@ -133,8 +142,7 @@ def lay_out(plugin, file, platform, cache, folder):
                 shutil.copy2(place, into / name)
     for name in taken:
         lighten(into / name, platform)
-    licence = HERE / "licences" / f"{plugin['id']}.txt"
-    shutil.copy(licence, into / "LICENCE.txt")
+    shutil.copy(licence_text(plugin), into / "LICENCE.txt")
     (into / "SOURCE.txt").write_text(f"{plugin['name']} {plugin['version']} by {plugin['by']}\nLicence: {plugin['licence']}\nSource: {plugin['source']}\nThis file: {file['url']}\n", encoding="utf-8")
     return [{"path": name, "format": name.rsplit(".", 1)[1]} for name in sorted(taken) if name.endswith((".clap", ".vst3"))]
 
@@ -173,7 +181,7 @@ def get(platform, folder, only):
             continue
         print(f"{plugin['id']}: {file['size'] / 1e6:.1f} MB", flush=True)
         bundles = lay_out(plugin, file, platform, cache, folder)
-        packs.append({k: plugin[k] for k in ("id", "name", "by", "licence", "source", "version", "kind")} | {"bundles": bundles})
+        packs.append({k: plugin[k] for k in ("id", "name", "by", "about", "licence", "source", "version", "kind")} | {"bundles": bundles})
     (folder / "packs.json").write_text(json.dumps(packs, indent=1, ensure_ascii=False), encoding="utf-8")
     size = sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
     print(f"{len(packs)} packs, {size / 1e6:.0f} MB laid out")
@@ -211,11 +219,50 @@ def pack(folder, out, checked=None):
     print(f"{len(index)} packs with {held} plug-ins, {total / 1e6:.0f} MB")
 
 
+CREDITS = HERE.parents[1] / "CREDITS.md"
+FROM, TO = "<!-- plug-ins by others: written by packaging/plugins/collect.py -->\n", "<!-- end of the plug-ins by others -->"
+
+
+def table():
+    rows = ["| Plug-in | What it is | By | Licence |", "| --- | --- | --- | --- |"]
+    for p in sorted(PLUGINS, key=lambda p: p["name"].lower()):
+        rows.append(f"| [{p['name']}]({p['source']}) {p['version'].removeprefix('v')} | {p['about']} | {p['by']} | {p['licence']} |")
+    return "\n".join(rows) + "\n"
+
+
+def credits(write):
+    text = CREDITS.read_text(encoding="utf-8")
+    head, rest = text.split(FROM)
+    new = head + FROM + table() + TO + rest.split(TO, 1)[1]
+    if write:
+        CREDITS.write_text(new, encoding="utf-8")
+    elif new != text:
+        raise SystemExit("CREDITS.md is not up to date: python3 packaging/plugins/collect.py credits")
+
+
+def check():
+    ids = [p["id"] for p in PLUGINS]
+    assert len(set(ids)) == len(ids), "an id twice"
+    for p in PLUGINS:
+        name = p["id"]
+        assert not set(p) ^ {"id", "name", "by", "about", "licence", "source", "version", "kind", "files"}, f"{name}: {sorted(p)}"
+        assert licence_text(p).is_file(), f"{name}: no text of its licence, {p['licence']}"
+        assert {"windows-x86_64", "linux-x86_64"} <= set(p["files"]) and any(k.startswith("macos") for k in p["files"]), f"{name}: not for all systems"
+        for file in p["files"].values():
+            assert set(file) == {"url", "size", "sha256", "take"} and len(file["sha256"]) == 64 and file["url"].startswith("https://") and file["take"], f"{name}: {file}"
+    credits(False)
+    print(f"{len(PLUGINS)} projects, {sum(p['files']['windows-x86_64']['size'] for p in PLUGINS) / 1e6:.0f} MB of files for Windows")
+
+
 if __name__ == "__main__":
     match sys.argv[1:]:
         case ["get", platform, folder, *only]:
             get(platform, folder, only)
         case ["pack", folder, out, *checked]:
             pack(folder, out, *checked)
+        case ["credits"]:
+            credits(True)
+        case ["check"]:
+            check()
         case _:
             raise SystemExit(__doc__)

@@ -71,6 +71,7 @@ jobs:
         run: |
           set -euo pipefail
           python=python3; [ "$RUNNER_OS" = Windows ] && python=python
+          $python packaging/plugins/collect.py check
           cargo build --release --locked -p plugin-check
           for p in $PLATFORMS; do $python packaging/plugins/collect.py get "$p" "laid/$p"; done
           # A Mac tries those for its own processor; the others hold the same.

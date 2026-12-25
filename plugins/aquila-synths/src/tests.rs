@@ -139,3 +139,151 @@ fn the_mouse_plays_the_keys() {
     keys.show([1 << 60, 1]);
     assert!(keys.lit(60) && keys.lit(64) && !keys.lit(61));
 }
+
+// ---- Who plays ------------------------------------------------------------------------------------------------------
+
+use crate::player::{Mode, Note, Player, Start, Voice};
+use nih_plug::prelude::NoteEvent;
+
+/// A voice that gives its pitch as a level, and rings for a tenth of a second once let go of.
+struct Steady { left: Option<u32>, starts: Vec<Start>, rate: f32 }
+
+impl Voice for Steady {
+    type Patch = ();
+    fn silences(new: u8, old: u8) -> bool { (new, old) == (42, 46) }
+    fn new(rate: f32) -> Steady { Steady { left: None, starts: Vec::with_capacity(16), rate } }
+    fn start(&mut self, _: &Note, _: &(), how: Start) { self.left = None; if how == Start::New { self.starts.clear(); } self.starts.push(how); }
+    fn stop(&mut self, _: &Note, _: &()) { self.left = Some((self.rate / 10.0) as u32); }
+    fn render(&mut self, note: &Note, _: &(), left: &mut [f32], right: &mut [f32]) -> bool {
+        left.fill(note.pitch / 100.0);
+        right.fill(note.pitch / 100.0);
+        if let Some(more) = &mut self.left { *more = more.saturating_sub(left.len() as u32); }
+        self.left != Some(0)
+    }
+}
+
+struct Hands { player: Player<Steady>, ended: Vec<(u8, u8, Option<i32>)> }
+
+impl Hands {
+    fn new(voices: usize) -> Hands { let mut player = Player::new(RATE, 16); player.voices = voices; Hands { player, ended: Vec::new() } }
+    fn on(&mut self, key: u8) { self.player.note_on(key, 0, Some(i32::from(key)), 0.8, &()); }
+    fn off(&mut self, key: u8) { self.player.note_off(key, 0, Some(i32::from(key)), &()); }
+    fn say(&mut self, event: NoteEvent<()>) { self.player.event(&event, &()); }
+    /// Milliseconds on; the last level.
+    fn go(&mut self, ms: usize) -> f32 {
+        let mut last = 0.0;
+        for _ in 0..ms * 48 / 16 {
+            let (mut l, mut r) = ([0.0; 16], [0.0; 16]);
+            self.player.render(&(), &mut l, &mut r);
+            last = l[15];
+        }
+        self.ended.extend(self.player.ended());
+        last
+    }
+}
+
+fn pedal(value: f32) -> NoteEvent<()> { NoteEvent::MidiCC { timing: 0, channel: 0, cc: 64, value } }
+
+#[test]
+fn the_pedal_holds_what_the_keys_let_go() {
+    let mut h = Hands::new(8);
+    h.on(50);
+    h.say(pedal(1.0));
+    h.off(50);
+    assert!((h.go(500) - 0.5).abs() < 1e-6 && h.player.lit()[0] == 1 << 50);
+    // Struck again under the pedal, the old one goes and the new one stays.
+    h.on(50);
+    h.go(300);
+    assert_eq!(h.ended, [(50, 0, Some(50))]);
+    h.say(pedal(0.0));
+    assert!((h.go(200) - 0.5).abs() < 1e-6, "the key is still down");
+    h.off(50);
+    h.go(150);
+    assert!(!h.player.playing() && h.ended.len() == 2);
+}
+
+#[test]
+fn a_voice_too_many_takes_the_oldest_that_is_up_then_the_oldest() {
+    let mut h = Hands::new(3);
+    for key in [40, 41, 42] { h.on(key); h.go(5); }
+    h.off(41);
+    h.on(43);
+    h.go(10);
+    assert_eq!(h.ended, [(41, 0, Some(41))]);
+    h.on(44);
+    h.go(10);
+    assert_eq!(h.ended[1], (40, 0, Some(40)));
+    assert!((h.go(1) - (0.42 + 0.43 + 0.44)).abs() < 1e-6);
+}
+
+#[test]
+fn one_key_silences_another_and_a_choke_all_of_it() {
+    let mut h = Hands::new(8);
+    h.on(46);
+    h.go(5);
+    h.on(42);
+    assert!((h.go(10) - 0.42).abs() < 1e-6);
+    h.say(NoteEvent::Choke { timing: 0, voice_id: None, channel: 0, note: 42 });
+    assert_eq!((h.go(10), h.player.playing()), (0.0, false));
+    // One of two voices of the same key, by the host's name for it.
+    h.player.note_on(60, 0, Some(1), 0.8, &());
+    h.player.note_on(60, 0, Some(2), 0.8, &());
+    h.player.note_off(60, 0, Some(1), &());
+    assert!((h.go(150) - 0.6).abs() < 1e-6);
+}
+
+#[test]
+fn one_voice_goes_from_key_to_key_and_back() {
+    for (mode, again) in [(Mode::Mono, Start::Again), (Mode::Legato, Start::Tied)] {
+        let mut h = Hands::new(8);
+        h.player.mode = mode;
+        h.on(50);
+        h.go(5);
+        h.on(55);
+        assert!((h.go(5) - 0.55).abs() < 1e-6);
+        assert_eq!(h.player.newest().unwrap().starts, [Start::New, again]);
+        h.off(55);
+        assert!((h.go(5) - 0.5).abs() < 1e-6, "the key that is still down");
+        h.off(50);
+        h.go(150);
+        assert!(!h.player.playing());
+        assert_eq!(h.ended.len(), 3, "each key ends once: {:?}", h.ended);
+    }
+}
+
+#[test]
+fn a_glide_and_a_bend_move_the_pitch() {
+    let mut h = Hands::new(8);
+    h.player.glide = 0.1;
+    h.on(40);
+    h.go(5);
+    h.off(40);
+    h.go(200);
+    h.on(60);
+    assert!((h.go(50) - 0.5).abs() < 0.002, "halfway after half the time");
+    assert!((h.go(60) - 0.6).abs() < 1e-6);
+    h.player.bends = 12.0;
+    h.say(NoteEvent::MidiPitchBend { timing: 0, channel: 0, value: 0.25 });
+    assert!((h.go(1) - 0.54).abs() < 1e-6);
+    h.say(NoteEvent::PolyTuning { timing: 0, voice_id: Some(60), channel: 0, note: 60, tuning: 3.0 });
+    assert!((h.go(1) - 0.57).abs() < 1e-6);
+    h.say(NoteEvent::PolyVolume { timing: 0, voice_id: None, channel: 0, note: 60, gain: 0.5 });
+    assert!((h.go(2) - 0.285).abs() < 1e-6);
+}
+
+#[test]
+fn several_voices_of_a_key_are_one_note_to_the_host() {
+    let mut h = Hands::new(16);
+    h.player.each = 4;
+    h.on(50);
+    assert!((h.go(2) - 2.0).abs() < 1e-5);
+    h.off(50);
+    h.go(150);
+    assert_eq!(h.ended, [(50, 0, Some(50))]);
+    // Everything off at once.
+    h.on(51);
+    h.on(52);
+    h.say(NoteEvent::MidiCC { timing: 0, channel: 0, cc: 120, value: 0.0 });
+    h.go(10);
+    assert!(!h.player.playing() && h.ended.len() == 3);
+}
