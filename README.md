@@ -59,9 +59,10 @@ AQUILA does not update itself. **Help ▸ Updates** opens the releases page, whe
 - **ML Studio 1.2 is in**, with the Arranger and its five players, MIDI routing by name, a 12-bit sampler, a SoundFont player, a score editor and LMMS import.
 - **The Italian interface** is now almost complete.
 
-| | |
-| --- | --- |
-| ![Vocal chains in the effect picker](docs/assets/aquila/vocal-chains.png) | ![The immersive mix: buses placed around the listener](docs/assets/aquila/immersive-mix.png) |
+<p>
+  <img src="docs/assets/aquila/vocal-chains.png" width="49%" alt="Vocal chains in the effect picker">
+  <img src="docs/assets/aquila/immersive-mix.png" width="49%" alt="The immersive mix: buses placed around the listener">
+</p>
 
 ## Features
 
@@ -74,9 +75,10 @@ AQUILA does not update itself. **Help ▸ Updates** opens the releases page, whe
 - **MPE** for expressive controllers: per-note pitch, pressure and timbre reach plug-ins that support it.
 - **Typing keyboard** (Ctrl+T) to play instruments from the computer keyboard.
 
-| | |
-| --- | --- |
-| ![The piano roll with a chord progression and its velocities](docs/assets/aquila/piano-roll.png) | ![The step sequencer playing a drum pattern](docs/assets/aquila/step-sequencer.png) |
+<p>
+  <img src="docs/assets/aquila/piano-roll.png" width="49%" alt="The piano roll with a chord progression and its velocities">
+  <img src="docs/assets/aquila/step-sequencer.png" width="49%" alt="The step sequencer playing a drum pattern">
+</p>
 
 ### Arrange
 

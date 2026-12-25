@@ -5816,6 +5816,8 @@ pub(crate) mod tests {
     /// notes wait for it).
     #[test]
     fn the_device_finds_a_block_and_the_margin_queued() {
+        // Input monitoring in another test would ask for a different queue.
+        let _monitor = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
         // 130 BPM at PPQ 96 and 48 kHz: ticks of 230 or 231 frames.
         let tick = 231;
         for n in [64usize, 128, 256, 1024] {
