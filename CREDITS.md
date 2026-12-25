@@ -38,7 +38,7 @@ Nothing here comes with the program. A feature downloads its own files, from the
 | --- | --- | --- |
 | Starter Pack | [Stargate](https://github.com/stargatedaw/stargate-sample-pack) and [VCSL](https://github.com/sgossner/VCSL) | CC0 |
 | Loop Starter | [Freesound Loop Dataset](https://doi.org/10.5281/zenodo.3967852); a text file in the pack names the author of every loop | CC0 and CC BY 3.0 |
-| Stem separation | [Demucs](https://github.com/adefossez/demucs) by Meta, and a drum model through [mdxnet-infer](https://github.com/openmirlab/mdxnet-infer) | See their pages |
+| Stem separation | [Demucs](https://github.com/adefossez/demucs) by Meta, exported to ONNX by [StemSplit](https://github.com/StemSplit/demucs-onnx) and run by [rten](https://github.com/robertknight/rten); and a drum model through [mdxnet-infer](https://github.com/openmirlab/mdxnet-infer) | See their pages |
 | Audio to MIDI | Dettato by [KobiMusic](https://huggingface.co/kobimusic) | Apache-2.0 |
 | ML Audio Visualizer | [AudioVisualizer](https://github.com/mtyas/AudioVisualizer) by mtyas | AGPL-3.0-or-later |
 | Video | [FFmpeg](https://ffmpeg.org) | GPL |

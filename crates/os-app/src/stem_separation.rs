@@ -7,6 +7,7 @@ use crate::{
     app::{App, State},
     dialog::{spans, Answer, Body, Kind, Msg, Then},
     playlist as pl,
+    stem_engine, stem_old_engine,
 };
 use os_model::{Channel, Clip, ClipSource, PlaylistTrack};
 use sha2::{Digest, Sha256};
@@ -349,14 +350,40 @@ fn error(app: &mut App, text: &str) {
     app.tell(Kind::Error, "Stem separation", spans(&[text]));
     app.invalidate();
 }
+/// The model that separates inside AQUILA, or `None` if only the Python engine can.
+fn network(model: Model) -> Option<stem_engine::Model> {
+    match model {
+        Model::Four => Some(stem_engine::Model::Four),
+        Model::Six => Some(stem_engine::Model::Six),
+        Model::Drums | Model::FullMixDrums => None,
+    }
+}
+/// Whether separating needs no download.
+fn installed(root: &Path, model: Model) -> bool {
+    network(model).map_or_else(|| ready(root, model), |model| model.installed())
+}
+fn separate(
+    root: &Path,
+    input: &Path,
+    allow_install: bool,
+    stop: &AtomicBool,
+    tx: &mpsc::Sender<Event>,
+    options: Options,
+) -> Result<tempfile::TempDir> {
+    let Some(model) = network(options.model) else {
+        return work(root, input, allow_install, stop, tx, options);
+    };
+    let stems: Vec<_> = indices(options.selected).map(|n| STEMS[n]).collect();
+    let threads = if options.safe { 1 } else if options.limit_cpu { 2 } else { 4 };
+    let out = stem_engine::separate(input, model, &stems, threads, allow_install, stop, |p| phase(tx, &p.to_string()))?;
+    stem_old_engine::look(root);
+    Ok(out)
+}
 pub fn request(app: &mut App, i: usize) {
     if app.stem_job.is_some() {
         return;
     }
     if let Err(e) = source(&app.state, i) {
-        return error(app, &e);
-    }
-    if let Err(e) = uv_asset() {
         return error(app, &e);
     }
     choose(app, i, Options::default());
@@ -391,8 +418,14 @@ pub fn selected(app: &mut App, i: usize, options: Options) {
         Ok(r) => r,
         Err(e) => return error(app, &e),
     };
-    if ready(&r, options.model) {
+    if installed(&r, options.model) {
         start(app, i, false, options);
+    } else if let Some(model) = network(options.model) {
+        let text = format!("Download the separation model ({} MB)?", model.megabytes());
+        app.show_msg(Msg::new(Kind::Question, "Stem separation", spans(&[&text]), &[Answer::Yes, Answer::No], Then::StemDownload(i, options)));
+        app.invalidate();
+    } else if let Err(e) = uv_asset() {
+        error(app, &e);
     } else {
         let text = download_prompt(&r, options.model);
         app.show_msg(Msg::new(
@@ -443,7 +476,7 @@ pub fn start(app: &mut App, i: usize, install: bool, options: Options) {
     ));
     std::thread::spawn(move || {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            work(&r, &input, install, &stop, &tx, options)
+            separate(&r, &input, install, &stop, &tx, options)
         }))
         .unwrap_or_else(|_| {
             Err("The separation worker stopped unexpectedly. Please try again.".into())
@@ -498,7 +531,11 @@ pub fn tick(app: &mut App) {
                 let _ = out.keep();
                 Ok(())
             }) {
-            Ok(())=>app.state.message=Some(format!("Stems ready: {}.", names(job.options))),
+            Ok(())=>{
+                app.state.message=Some(format!("Stems ready: {}.", names(job.options)));
+                stem_old_engine::offer(app);
+            }
+            Err(e) if network(job.options.model).is_some()=>error(app,&format!("{e}\n\nYour original sample is unchanged.")),
             Err(e)=>error(app,&format!("{e}\n\nYour original sample is unchanged. Choose Stem separation again to retry. Details are in the Stem separation folder's setup.log.")),
         }
         }
@@ -1257,7 +1294,7 @@ pub(crate) fn verify_packaged() {
     *app.state.project = crate::app::default_project();
     let i = pl::add_audio_clip(&mut app.state, input.to_str().unwrap(), 8, 384).unwrap();
     let menu = pl::clip_menu(&app.state, i, 0., 0.);
-    let command = menu.items.iter().flat_map(|p| p.children.iter())
+    let command = menu.items.iter()
         .find(|p| matches!(p.cmd, pl::Cmd::SeparateStems(k) if k == i))
         .expect("Playlist stem separation command");
     let before = app.state.project.clone();
@@ -1308,7 +1345,6 @@ mod tests {
         assert!(pl::clip_menu(&a.state, i, 0., 0.)
             .items
             .iter()
-            .flat_map(|x| std::iter::once(x).chain(x.children.iter()))
             .any(|x| x.label == "Stem separation..." && x.cmd == pl::Cmd::SeparateStems(i)));
         let before = a.state.project.clone();
         a.dialog_done(
@@ -1358,6 +1394,7 @@ mod tests {
         let stop = AtomicBool::new(true);
         let (tx, _) = mpsc::channel();
         assert!(work(&dir, &dir.join("input.wav"), false, &stop, &tx, Options::default()).is_err());
+        assert_eq!(separate(&dir, &dir.join("input.wav"), false, &stop, &tx, Options::default()).unwrap_err(), "Cancelled");
         let (original, ch) = source(&a.state, i).unwrap();
         let before = a.state.project.clone();
         assert!(import(&mut a.state, i, original, &ch, &dir, Options::default()).is_err());
@@ -1833,9 +1870,9 @@ impl Drop for ProcessGroup {
 /// Called only by the instrument's background worker; never opens hardware or downloads.
 pub(crate) fn separate_for_chop(input: &str, stop: &AtomicBool) -> Result<[String; 4]> {
     let root = root()?;
-    if !ready(&root, Model::Four) { return Err("Set up four-stem separation from a Playlist audio clip first, then retry here.".into()); }
+    if !installed(&root, Model::Four) { return Err("Set up four-stem separation from a Playlist audio clip first, then retry here.".into()); }
     let (tx, _rx) = mpsc::channel();
-    let out = work(&root, Path::new(input), false, stop, &tx, Options::default())?;
+    let out = separate(&root, Path::new(input), false, stop, &tx, Options::default())?;
     io(crate::job_scratch::unmark(&out))?;
     let out = out.keep();
     Ok(std::array::from_fn(|n| out.join(format!("{}.wav", STEMS[n])).to_string_lossy().into_owned()))

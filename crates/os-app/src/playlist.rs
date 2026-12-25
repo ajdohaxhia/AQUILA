@@ -5117,6 +5117,9 @@ pub(crate) fn clip_menu_items(
             PItem::sub(crate::clip_styles::MENU, crate::clip_styles::items(i)),
             quick_fit,
         ];
+        if crate::workspace_visibility::shown(crate::stem_separation::VISIBILITY) {
+            items.push(PItem::new("Stem separation...", Cmd::SeparateStems(i)));
+        }
         if crate::workspace_visibility::shown("visible_playlist-custom-swatches") {
             items.insert(4, PItem::new("Change color...", Cmd::ClipColor(i)));
         }
@@ -5151,9 +5154,6 @@ pub(crate) fn clip_menu_items(
             }
             if crate::workspace_visibility::shown(crate::signal_tools::DELTA) {
                 items.push(PItem::new("Bounce FX delta only",Cmd::ClipSignal(i,crate::signal_tools::Mode::Delta)));
-            }
-            if crate::workspace_visibility::shown(crate::stem_separation::VISIBILITY) {
-                items.push(PItem::new("Stem separation...", Cmd::SeparateStems(i)));
             }
             if crate::workspace_visibility::shown(crate::midi_extraction::VISIBILITY) {
                 items.push(PItem::new("Extract MIDI...", Cmd::ExtractMidi(i)));

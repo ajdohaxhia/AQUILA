@@ -37,6 +37,7 @@ os-vst3.workspace = true
 os-vst2.workspace = true
 os-paths.workspace = true
 os-smf.workspace = true
+os-stems.workspace = true
 ml-drums = { path = "../../plugins/ml-drums" }
 ml-ambient = { path = "../../plugins/ml-ambient" }
 ml-plasma = { path = "../../plugins/ml-plasma" }

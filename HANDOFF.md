@@ -1402,4 +1402,62 @@ Sui master schiacciati da un limiter i test di BetterDeclipper mostrano un recup
 
 **Da provare a mano:** spostare la finestra dal titolo, ridimensionarla dai bordi, schermo intero, pannello di sistema per salvare, domanda di salvataggio alla chiusura, un AAF vero, la lettura del master ADM con un altro programma.
 
-**Da fare:** circa 110 scritte dell'editor dei temi ancora in inglese; le lettere su Windows e Linux; il movimento nel tempo nel mix immersivo; il resto di SoundCraft. Rami ancora separati: `claude/stem-onnx` (stem senza Python), `claude/command-search` (ricerca delle funzioni), `claude/angry-lumiere-c18909` (declipper).
+**Da fare:** circa 110 scritte dell'editor dei temi ancora in inglese; le lettere su Windows e Linux; il movimento nel tempo nel mix immersivo; il resto di SoundCraft. Gli stem senza Python sono in §34. Rami ancora separati: `claude/command-search` (ricerca delle funzioni), `claude/angry-lumiere-c18909` (declipper).
+
+## 34. Stem senza Python — 2026-12-24, branch `claude/stem-onnx`, pull request verso `michael-lane`
+
+La separazione degli stem gira **dentro il programma** da un modello ONNX. Il primo uso scarica 166 MB (136 MB per i sei stem) invece di diversi GB, poi funziona senza rete. Dettagli in `crates/os-stems/README.md`.
+
+### Cosa cambia per chi la usa
+
+- **Clip audio ▸ Stem separation...** è al primo livello del menu, non più sotto Audio processing.
+- Una sola domanda, solo al primo uso: "Download the separation model (166 MB)?". Poi il download, il lavoro in percentuale e Cancel, che ha effetto alla fine del segmento in corso.
+- Gli stem ora **risommano alla clip**: "other" è la clip meno gli altri stem, non la risposta della rete.
+- Come prima: scelta degli stem, tracce nuove con un solo passo di undo, clip originale silenziata, nessun import se la clip è cambiata, ML Chop.
+- **4 o 6 stem** dal dialogo della 1.2. "Limit CPU usage" dà al motore 2 thread, "Safe mode" 1. **I pezzi di batteria (Drum separation) usano ancora Python:** non c'è un loro modello ONNX.
+
+### Tempo e memoria
+
+Canzone di 180 s, MacBook Air M4 (16 GB), 4 thread come il motore di prima, Mac quasi libero, dal test dell'app con i modelli veri e da un programma a parte:
+
+| | tempo | memoria di picco | somma degli stem |
+|---|---|---|---|
+| 4 stem | 65 e 77 s | 1,85 GB | entro 3e-8 |
+| 6 stem | 50 e 58 s | 1,82 GB | entro 3e-8 |
+
+Con altre compilazioni in corso un segmento passa da 2 a 15 s: misurare solo a Mac libero.
+
+### Come è fatta
+
+- **`crates/os-stems`** (nuovo, non conosce l'app): `join.rs` taglia e unisce i segmenti di 7,8 s come `apply_model` di Demucs; `resample.rs` porta la clip a 44,1 kHz e gli stem indietro; `separate.rs` consegna l'audio man mano, quindi gli stem non stanno mai interi in memoria.
+- **`htdemucs.rs`** esegue il modello con **`rten`** 0.28 (Rust puro, 13 crate nuovi, niente da spedire a parte). `tract`, la prima scelta, funziona ed è un sesto più veloce (2,5 s a segmento contro 3,05, stesso carico), ma arriva a 4,7 GB di memoria contro 1,6, ci mette 3 s ad aprire il modello e porta un centinaio di crate. `ort` non è servito.
+- **`fourier.rs`**: le trasformate di Fourier con FFT. Nei file ONNX sono convoluzioni con nuclei da 4096 campioni, circa un quarto dei calcoli con 4 stem e un terzo con 6: si taglia il grafo e si fanno fuori dalla rete.
+- **`stem_engine.rs`** (nuovo): file audio, modello, stem e thread in ingresso; cartella di WAV, avanzamento e annullamento in uscita. Scarica i modelli, fissati per revisione e SHA-256; il file prende il suo posto solo se è intero e giusto, e l'SHA-256 si ricontrolla a ogni uso.
+- **`stem_separation.rs`**: cambia solo dove chiama il motore. `network()` dice quale modello serve una scelta; `None` (batteria) vuol dire motore Python, che resta com'era.
+- **`stem_old_engine.rs`** (nuovo): il motore Python già installato non viene toccato. Dopo una separazione riuscita l'app chiede una volta sola se toglierlo; restano comunque la sua cartella `Separated` (i progetti la usano) e ogni file che non è suo. Se ci sono i modelli della batteria non chiede nulla.
+
+### Trappole
+
+- **Dove si taglia il grafo**: entra lo spettro in `/Reshape_2_output_0`, non in `/Cast_1_output_0` che viene subito dopo. Quel Cast non cambia il tipo, `rten` lo toglie mentre carica e ignora in silenzio il valore dato alla sua uscita: il risultato è giusto, ma la rete rifà lo spettro da sola. Lo prova `tests/data/shares.onnx`, un modello minuscolo con gli stessi nomi.
+- **`cargo ... --offline` dopo un crate nuovo** può spostare anche altre versioni nel `Cargo.lock`. Qui ha solo aggiunte: usare `--locked`.
+- `cargo-about` non è installato: le voci di `THIRD-PARTY-NOTICES.txt` sono state aggiunte a mano nel suo formato. Il test `notices` controlla che ci siano tutte.
+
+### Unione con la 1.2 (§31)
+
+Fatta il 25 dicembre nella pull request 1: file di `michael-lane`, poi solo gli agganci al motore (`stem_separation.rs`, una voce in `playlist.rs`, una riga in `app.rs`, due in `dialog.rs` e `lib.rs`).
+
+### Verifiche
+
+- `os-stems`: 11 passati, anche compilato per Mac Intel (con Rosetta). I segmenti si uniscono come in Demucs (scarto 1e-6, 13 lunghezze); gli stem risommano alla clip entro 1e-6 a 8, 22,05, 44,1, 48 e 96 kHz; annullamento, clip vuote, mute o rotte, disco pieno, modello sbagliato.
+- `os-app --lib` dopo l'unione con §31, su questo Mac: 2699 passati, 0 falliti. `monitoring_tiny_callbacks...` misura buchi audio in tempo reale e ogni tanto fallisce qui: una volta su due passate, anche senza il motore.
+- **Test che leggono la coda audio** devono prendere `crate::capture::TEST_RECORDING`: un altro test può accendere il monitoraggio ASIO, che accorcia la coda. `overloaded_feeder_releases_engine...` non lo faceva: accanto ai test sul monitoraggio falliva 36 volte su 51, da solo mai.
+- `notices`: 3 passati.
+- **Canzone intera contro Demucs originale** (PyTorch, pesi ufficiali a 6 stem): batteria, basso, voce, chitarra e piano uguali entro 1,6e-4 (almeno 74 dB). "other" è diverso di proposito: gli stem di Demucs non risommano alla canzone (qui fino a 0,37), il resto lo prende "other".
+- Contro gli stem veri della canzone di prova (sintetica), SDR con 4 stem: voce 17,9 dB, basso 16,4, batteria 16,1, "other" 13,6. Con 6 la chitarra sintetica finisce quasi tutta in "other", anche con Demucs originale.
+- Le FFT danno gli stessi numeri di Demucs in PyTorch: spettro entro 1,2e-7, ritorno entro 3,6e-7.
+- Risposta della rete, su un segmento con valori fino a 4,89: `rten` tagliato più FFT contro il file intero in ONNX Runtime, scarto massimo 9,1e-4 (77 dB). Viene dai nuclei a 16 bit delle trasformate nei file, non da `rten`: ONNX Runtime con lo stesso taglio ha lo stesso scarto.
+- **Altre piattaforme** (CI della pull request 1). Windows e Linux: verde. Mac Intel: l'app intera compila e i test degli stem passano; al primo giro 7 test di altre parti erano rossi, 5 anche in `michael-lane`. Venivano dalla frequenza della scheda audio vera (ora simulata in tutti i test) e da una soglia di velocità.
+- **Nuovo file sorgente, anche uno script di prova**: serve l'intestazione di copyright, la controlla `cargo test -p watermark`. La prima CI è stata rossa solo per questo.
+- **Mai provata aprendo l'app a mano**: menu, dialogo, tracce nuove e undo passano dai test, il motore vero dal test sulla canzone.
+- **Lanciare i test di `os-app` a mano** richiede `DEVELOPER_DIR=/Library/Developer/CommandLineTools` anche mentre girano (compilano il motore vocale) e `OPENSTUDIO_USER_DIR` su una cartella vuota, altrimenti vedono il profilo vero.
+- Per rifare le misure: `a_real_song_becomes_four_and_six_stems` (ignorato, vuole `AQUILA_STEMS_ROOT` e `AQUILA_STEMS_SONG`).

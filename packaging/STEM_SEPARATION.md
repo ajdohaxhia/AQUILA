@@ -1,10 +1,12 @@
 # Local stem separation
 
-Right-click a Playlist audio clip and choose **Audio processing > Stem separation**. Choose **4 stems** or **6 stems** and select the outputs to keep. Six-stem separation adds guitar and piano. First use asks permission to download the local Python and CPU PyTorch/Demucs runtime and the chosen model. Adding the other model to an existing installation only downloads its weights.
+Right-click a Playlist audio clip and choose **Stem separation...**. Choose **4 stems** or **6 stems** and select the outputs to keep. Six-stem separation adds guitar and piano. Both run inside AQUILA from an ONNX model: see `crates/os-stems/README.md`. First use asks before downloading the model.
+
+Drum separation has no ONNX model and still uses the Python engine, which the rest of this page is about. `network()` in `stem_separation.rs` says which engine serves a choice.
 
 Separation writes the selected outputs as aligned WAVs and creates Playlist clips with the original clip's timing. **When done** can mute the source clip, mute the source Playlist track, or leave both as they are. **Group Playlist tracks** puts the stems below the source in its group. **Assign to new Mixer tracks** gives each stem an unused insert, adding inserts if needed. One Undo or Redo covers the import and these edits.
 
-**Limit CPU usage** reduces the worker to two threads. **Safe mode** uses one thread, shorter inference segments, and disables the accelerated CPU backend. Your audio stays on the computer.
+**Limit CPU usage** gives either engine two threads and **Safe mode** one. For the Python engine, Safe mode also shortens the inference segments and disables the accelerated CPU backend. Your audio stays on the computer.
 
 The progress dialog shows the current download/setup/separation stage and elapsed time, with Cancel. Editing is temporarily blocked while that dialog is open; processing runs off the UI and audio threads. Cancellation never imports partial results. Other existing clips and tracks are not overwritten. Subsequent uses run locally without a setup download.
 

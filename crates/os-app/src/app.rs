@@ -3343,6 +3343,7 @@ impl App {
             Then::StemDownload(i, selected) => { if reply == Reply::Button(Answer::Yes) { crate::stem_separation::start(self, i, true, selected); } }
             Then::StemChoose(i, selected) => { if reply == Reply::Button(Answer::Ok) { crate::stem_separation::selected(self, i, selected); } }
             Then::StemCancel => crate::stem_separation::cancel(self),
+            Then::StemOldEngine(folder) => crate::stem_old_engine::answer(self, folder, reply == Reply::Button(Answer::Yes)),
             Then::ExtractMidiDownload(i) => { if reply == Reply::Button(Answer::Yes) { crate::midi_extraction::start(self, i, true); } }
             Then::ExtractMidiCancel => crate::midi_extraction::cancel(self),
             Then::RecoverProject(path, revision) => self.recover_project(path, revision, reply == Reply::Button(Answer::Yes)),

@@ -63,6 +63,8 @@ pub enum Then {
     InputBindings(bool),
     SplitPattern(u16),
     MidiControllerPreset(String, bool),
+    /// Whether the separation engine of earlier versions, in this folder, may go.
+    StemOldEngine(PathBuf),
     VocalDownload(u16),
     VisualizerInstall(crate::visualizer::Target),
     VisualizerProgress,

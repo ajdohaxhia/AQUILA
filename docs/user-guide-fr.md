@@ -821,7 +821,7 @@ Pour garder le tempo du projet et l'adapter au clip, utilisez les options Stretc
 ### Séparé provient d'un clip
 <!-- article-id: Separate stems from a clip -->
 Keywords: stem separation vocals drums bass other model download retry drum separation kick snare hi-hat toms ride crash
-Ouvrez le menu d'un clip audio Playlist et choisissez **Traitement audio > Stem separation**. **4 stems** sépare les voix, les tambours, les basses et les instruments. **6 stems** sépare aussi guitare et piano. Sélectionnez les pistes à conserver. Cliquez sur **Separate** pour voir les téléchargements nécessaires. Choisissez **No** pour annuler. Les modèles installés fonctionnent hors ligne. Votre audio reste sur l’ordinateur.
+Ouvrez le menu d'un clip audio Playlist et choisissez **Stem separation...**. **4 stems** sépare les voix, les tambours, les basses et les instruments. **6 stems** sépare aussi guitare et piano. Sélectionnez les pistes à conserver. À la première utilisation, confirmez le téléchargement du modèle : 166 Mo pour 4 stems, 136 Mo pour 6. Ensuite, la séparation fonctionne sans connexion Internet. Ensemble, les stems redonnent le clip d’origine. Votre audio reste sur l’ordinateur.
 
 Choisissez **Drum separation** pour une boucle ou une piste de batterie. Sélectionnez **Kick** (grosse caisse), **Snare** (caisse claire), **Hi-hat** (charleston), **Toms**, **Ride** ou **Crash**. Pour un morceau complet, cochez aussi **Full mix (isolate drums)** afin d’isoler d’abord la batterie avec le modèle à quatre pistes. Seuls les éléments choisis apparaissent dans la Playlist. Les cymbales et les frappes simultanées peuvent rester audibles sur d’autres pistes.
 

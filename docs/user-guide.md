@@ -725,16 +725,16 @@ To keep the project tempo and fit the clip to it, use the Stretch / fit options.
 
 ### Separate stems from a clip
 Keywords: stem separation vocals drums bass other model download retry drum separation kick snare hi-hat toms ride crash
-Open a Playlist audio clip's menu and choose **Audio processing > Stem separation**. **4 stems** separates vocals, drums, bass and instruments. **6 stems** also separates guitar and piano. Select the stems to keep. Choose **Separate** to review any missing downloads. Choose **No** to leave the clip unchanged. Installed models work offline. Your audio stays on the computer.
+Open a Playlist audio clip's menu and choose **Stem separation...**. **4 stems** separates vocals, drums, bass and instruments. **6 stems** also separates guitar and piano. Select the stems to keep. On first use, confirm the download of the model: 166 MB for 4 stems, 136 MB for 6. After that it works without an internet connection. Together the stems add up to the original clip. Your audio stays on the computer.
 
 Choose **Drum separation** for a drum loop or an isolated drum track. Pick **Kick**, **Snare**, **Hi-hat**, **Toms**, **Ride** or **Crash** in any combination. For a song, also check **Full mix (isolate drums)** to extract the drum track first with the 4-stem model. Only the selected drum parts appear in the Playlist. Cymbals and overlapping hits may bleed into other parts.
 
-The optional DrumSep model by aufr33 and jarredou is a separate 438 MB download. Its commercial use terms are unconfirmed. AQUILA asks before downloading the model or the shared engine. Hide this option under **Settings > Visibility > Playlist > Drum separation** without changing existing tracks.
+The optional DrumSep model by aufr33 and jarredou is a separate 438 MB download. Its commercial use terms are unconfirmed. It needs a separate Python engine that takes several gigabytes of space. AQUILA asks before downloading either. Hide this option under **Settings > Visibility > Playlist > Drum separation** without changing existing tracks.
 
-Under **When done**, choose whether to mute the source clip, mute its whole Playlist track, or leave it as it is. **Group Playlist tracks** puts the stems in the source track's group. **Assign to new Mixer tracks** routes each stem to its own unused insert. **Limit CPU usage** reduces the worker's thread count. **Safe mode** uses one thread and disables the accelerated CPU backend. It also shortens the 4-stem and 6-stem processing segments.
+Under **When done**, choose whether to mute the source clip, mute its whole Playlist track, or leave it as it is. **Group Playlist tracks** puts the stems in the source track's group. **Assign to new Mixer tracks** routes each stem to its own unused insert. **Limit CPU usage** reduces the worker's thread count. **Safe mode** uses one thread and disables the accelerated CPU backend. Both make separation slower.
 
 To show or hide **Stem separation clip command**, open **Settings > Visibility > Playlist > Stem separation clip command**. It is shown by default and the setting is saved per profile.
-The finished stems are separate audio files and Playlist tracks. Keep the project data folder with the session when sharing it. If setup fails, choose Stem separation again to retry. Details are written to setup.log in the Stem separation folder.
+The finished stems are separate audio files and Playlist tracks. Keep the project data folder with the session when sharing it. If a download fails, choose Stem separation again to retry. For drum separation, details are written to setup.log in the Stem separation folder.
 
 ### Extract MIDI from a Playlist audio clip
 Keywords: dettato convert transcription notes full mix drums instrument audio piano roll download install model

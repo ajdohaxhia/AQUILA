@@ -93,7 +93,7 @@ AQUILA does not update itself. **Help ▸ Updates** opens the releases page, whe
 - **Mixer input recording** into the arrangement, with take lanes and **comping** to build the best take from several passes.
 - **Time stretching and audio warping** to fit loops and recordings to the project tempo.
 - **Tesla audio editor** for detailed editing: fades, gain, noise cleanup, time stretch and pitch shift.
-- **Vocal tools**: vocal tuning, vocal alignment, and **stem separation** (an optional download) to split a mix into parts.
+- **Vocal tools**: vocal tuning, vocal alignment, and **stem separation** on your computer, without Python (the model is a download of 136 or 166 MB).
 - **ARA** support for plugins such as Melodyne that edit audio directly in the project.
 
 ### Mix and master
