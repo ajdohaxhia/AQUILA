@@ -88,3 +88,10 @@ il verdetto è indicato per ciascuna parte. Non è un parere legale.
 - **Aggiunte fatte in `THIRD-PARTY-NOTICES.txt`:** la voce Vintage Dreams
   Waves e la rettifica TIME-12 Windows. Le mancanze non verificate non sono
   state messe nelle notice.
+
+## Aggiunti dopo: stem senza Python (24 dicembre 2026)
+
+| Materiale | Da dove viene | Licenza | Prova | Distribuito con AQUILA? |
+|---|---|---|---|---|
+| Modelli `htdemucs_fp16weights.onnx` e `htdemucs_6s_fp16weights.onnx` | StemSplit, esportati dai pesi HTDemucs di Meta: `StemSplitio/htdemucs-onnx` e `StemSplitio/htdemucs-6s-onnx` su Hugging Face | MIT | `license: mit` nelle pagine dei due modelli, letto il 25 dicembre 2026; testo in `THIRD-PARTY-NOTICES.txt` | No: li scarica chi usa la funzione |
+| `rten` 0.28 e le sue librerie | Robert Knight, crates.io | MIT o Apache-2.0 | `THIRD-PARTY-NOTICES.txt`, sezione 12 | Sì |
