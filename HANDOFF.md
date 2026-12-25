@@ -9,7 +9,9 @@ Status as of 2026-12-25. This document covers what this project is, what was don
 - **Repo:** branch `michael-lane`, pubblicato su `ade` (github.com/ajdohaxhia/AQUILA) sia come `michael-lane` sia come `main`, sempre in avanzamento veloce. Il 25 dicembre 2026 sono entrati ML Studio 1.2, l'interfaccia nuova, le catene vocali, il mix immersivo e il meglio di SoundCraft (§31).
 - **Fonti:** Lemon Studio (`upstream`) è unito fino a `6fae274b`. Il repo Dorfhaus di ML Studio non esiste più; i suoi progressi arrivano all'owner come zip e si uniscono. Nei conflitti si tengono le funzioni di entrambi; dove hanno costruito la stessa cosa resta quella di AQUILA.
 - **Aspetto (owner):** livello Logic Pro, tutto in una finestra, disegno originale. Lo stile Studio è il predefinito; Console e gli aspetti di ML restano scelte in Settings > Appearance.
-- **Prima di una release:** CI verde su Windows, Linux e macOS (lo step Test blocca la run), poi `gh workflow run aquila-release.yml -R ajdohaxhia/AQUILA --ref michael-lane -f version=AAAA.MM.GG.N -f publish=true` (§25.9). La CI parte da sola con i push su `main`.
+- **Ultima versione:** `2026.12.25.1`, 25 dicembre 2026, commit `b6302746`, quattro pacchetti. Prove verdi su Windows, Linux e macOS.
+- **Prima di una release:** CI verde su Windows, Linux e macOS (lo step Test blocca la run), poi `gh workflow run aquila-release.yml -R ajdohaxhia/AQUILA --ref michael-lane -f version=AAAA.MM.GG.N -f publish=true` (§25.9). La CI parte da sola con i push su `main`. Per risparmiare un'ora i pacchetti si costruiscono mentre girano le prove: `gh workflow run ci.yml --ref <ramo> -f release_version=…`, poi `aquila-release.yml` con `-f expected_sha=<commit intero> -f after_ci=<numero delle prove>`; escono solo se quelle prove sono verdi.
+- **Mac di GitHub:** spesso non ce ne sono di liberi. Dopo 15 minuti di attesa GitHub annulla il lavoro e la run risulta fallita, con tanto di avviso, anche se le prove non sono partite. Si richiede con `gh run rerun <numero> --failed`, oppure si chiede un altro tipo di Mac con `-f mac_runner=macos-15` (o `macos-26`).
 - **Regole:** nessun contatto con michaellanemusic.de; crediti, licenze e il link PayPal di `donate.rs` restano; niente chiavi di firma. Commit, push e release solo con l'ok dell'owner. Ogni materiale usato va in `CREDITS.md`, anche quando l'origine non è documentata; si toglie solo se chi ne ha i diritti lo chiede. Nei nomi e nei testi si dice "immersivo" e "ADM BWF", mai i marchi.
 
 ---
@@ -1394,7 +1396,7 @@ Sui master schiacciati da un limiter i test di BetterDeclipper mostrano un recup
 
 **Compilare in locale:** variabili, profilo e pacchetti scelti devono restare sempre uguali, altrimenti Cargo ricompila tutto una seconda volta. Servono `PYTHON=python3`, `DEVELOPER_DIR=/Library/Developer/CommandLineTools` e, per non ricompilare ML Plasma, `ML_PLASMA_BUNDLE_MACOS_AARCH64` con lo zip già pronto. `notices every_crate_shipped_is_listed` ha bisogno della rete.
 
-**Prove il 25 dicembre (Mac con Apple silicon):** `os-app` 2690 passate, 0 fallite; gli altri pacchetti 2545 passate, 0 fallite oltre a quella che vuole la rete.
+**Prove il 25 dicembre:** tutte verdi su GitHub (Windows, Linux, macOS Intel) e sul Mac con Apple silicon: `os-app` 2692 passate. Le prove dell'interfaccia suonano su una scheda simulata a 48 kHz: con quella vera la sua frequenza cambiava l'esito da un computer all'altro. `OS_REAL_DEVICE=1` apre quella vera, per le prove che la vogliono.
 
 **Batteria interna ed esportazione** (`plugins/ml-pure-player/src/sfz.rs`): in un'esportazione `sfizz` aspetta i campioni che sta leggendo, non quelli ancora in coda. A computer carico un colpo perdeva la coda, circa una volta ogni 200 esportazioni di prova. Il kit incluso ora viene letto intero; per i pacchetti scaricati c'è una pausa di 1 ms dopo le note. Trovato dalle prove su Windows, che confrontano due esportazioni byte per byte.
 

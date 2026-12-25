@@ -1,7 +1,7 @@
 # Builds AQUILA for Windows, Linux and macOS (Apple silicon and Intel) on GitHub's runners and publishes the files as a
 # GitHub release. Started by hand (Actions > AQUILA release > Run workflow) or by pushing a tag `aquila-v*`.
 #
-# The files are unsigned: macOS asks to confirm the first launch (right-click > Open), Windows SmartScreen too.
+# The files are unsigned: macOS asks to confirm the first launch (Open Anyway), Windows SmartScreen too.
 name: AQUILA release
 
 on:
@@ -257,7 +257,7 @@ jobs:
               echo "| $p | ${f:-not in the release} |"
             done
             echo
-            echo "The files are not signed. On macOS, right-click AQUILA and choose Open the first time. On Windows, choose More info > Run anyway."
+            echo "The files are not signed. On macOS, open AQUILA once, then choose Open Anyway in System Settings > Privacy & Security. On Windows, choose More info > Run anyway."
           } >notes.md
           cat notes.md
           if gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
