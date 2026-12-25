@@ -83,11 +83,12 @@ jobs:
           - name: Linux x86_64
             os: ubuntu-24.04
             platform: linux-x86_64
-          # macOS 15, as the Intel leg: GitHub's newest image (macOS 26) is the one whose arm64 runners a job
-          # could not be acquired from, and a job that waits 15 minutes for one is cancelled.
+          # The Intel image builds for both kinds of Mac: an Apple silicon runner is often not to be had, and a job that
+          # waits 15 minutes for one is cancelled.
           - name: macOS Apple silicon
-            os: macos-15
+            os: macos-15-intel
             platform: macos-arm64
+            target: aarch64-apple-darwin
           - name: macOS Intel
             os: macos-15-intel
             platform: macos-x86_64
@@ -96,6 +97,7 @@ jobs:
       LEMON_VERSION: ${{ needs.plan.outputs.version }}
       LEMON_STORAGE_CONFIG: ${{ github.workspace }}/packaging/aquila/ci-storage.json
       PLATFORM: ${{ matrix.platform }}
+      TARGET: ${{ matrix.target }}
       VERSION: ${{ needs.plan.outputs.version }}
     defaults:
       run:
@@ -131,7 +133,15 @@ jobs:
           # The build scripts start Python by this name.
           [ "$RUNNER_OS" = Windows ] || export PYTHON=python3
           if [ "$RUNNER_OS" = macOS ]; then
+            if [ -n "$TARGET" ]; then
+              rustup target add "$TARGET"
+              # ML Plasma's native engine for that processor first; the other parts follow the target by themselves.
+              CMAKE_OSX_ARCHITECTURES=arm64 python3 plugins/ml-plasma/build_native.py --output "$RUNNER_TEMP/plasma.zip" \
+                --build-dir "$RUNNER_TEMP/plasma" --target-os macos --target-arch aarch64
+              export ML_PLASMA_BUNDLE_MACOS_AARCH64="$RUNNER_TEMP/plasma.zip" LEMON_APP_TARGET="$TARGET"
+            fi
             cargo run --release --locked -p bundle-app
+            [ "$(lipo -archs target/bundled/AQUILA.app/Contents/MacOS/lemonstudio)" = "${PLATFORM#macos-}" ]
           else
             cargo build --release --locked -p lemonstudio
           fi
@@ -201,9 +211,13 @@ jobs:
           set -euo pipefail
           ls -l dist
           (cd dist && rm -f SHA256SUMS.txt && sha256sum * >SHA256SUMS.txt)
+          # What is new, from this commit's change log; without it the release goes out with its files alone.
+          gh api "repos/$GITHUB_REPOSITORY/contents/packaging/changelog.json?ref=$GITHUB_SHA" -H 'Accept: application/vnd.github.raw' >changelog.json || true
+          python3 -c 'import json; s = json.load(open("changelog.json"))["sections"][0]; print("".join(f"- {c}\n" for c in s["changes"]) if s["title"].startswith("AQUILA") else "")' >new.md || : >new.md
           {
             echo "AQUILA $VERSION, built from ${GITHUB_SHA:0:8}."
             echo
+            cat new.md
             echo "| Platform | File |"
             echo "|---|---|"
             for p in windows-x86_64 linux-x86_64 macos-arm64 macos-x86_64; do
