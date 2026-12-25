@@ -7021,6 +7021,8 @@ pub(crate) mod tests {
 
     #[test]
     fn stop_and_restart_releases_held_notes_before_the_same_key_returns() {
+        // Its device would hear the input another test monitors, and take it from there.
+        let _monitor = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
         #[derive(Default)]
         struct Notes {
             active: usize,
