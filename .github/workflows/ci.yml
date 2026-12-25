@@ -13,6 +13,10 @@ on:
         description: AQUILA release version after successful CI (leave blank for tests only)
         type: string
         default: ''
+      mac_runner:
+        description: The macOS runner image, when GitHub has none of the usual ones free
+        type: string
+        default: macos-15-intel
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -38,8 +42,8 @@ jobs:
             os: ubuntu-24.04
           - name: macOS
             # The Intel image: the Apple silicon ones often have no free runner, and a job that waits 15 minutes for one
-            # is cancelled. The release workflow builds for both.
-            os: macos-15-intel
+            # is cancelled (`mac_runner` asks for another). The release workflow builds for both.
+            os: ${{ inputs.mac_runner || 'macos-15-intel' }}
     steps:
       - uses: actions/checkout@v4
 

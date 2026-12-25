@@ -21,6 +21,10 @@ on:
         description: A CI run of the same commit to wait for; nothing is published unless it passes
         type: string
         default: ''
+      mac_runner:
+        description: The runner image that builds both macOS packages, Intel or Apple silicon (whichever is to be had)
+        type: string
+        default: macos-15-intel
       publish:
         description: Publish a GitHub release (off = keep the files as the run's artifacts only)
         type: boolean
@@ -88,15 +92,16 @@ jobs:
           - name: Linux x86_64
             os: ubuntu-24.04
             platform: linux-x86_64
-          # The Intel image builds for both kinds of Mac: an Apple silicon runner is often not to be had, and a job that
-          # waits 15 minutes for one is cancelled.
+          # One image builds for both kinds of Mac: at times GitHub has no Apple silicon runner free, at times no Intel
+          # one, and a job that waits 15 minutes for one is cancelled (`mac_runner`).
           - name: macOS Apple silicon
-            os: macos-15-intel
+            os: ${{ inputs.mac_runner || 'macos-15-intel' }}
             platform: macos-arm64
             target: aarch64-apple-darwin
           - name: macOS Intel
-            os: macos-15-intel
+            os: ${{ inputs.mac_runner || 'macos-15-intel' }}
             platform: macos-x86_64
+            target: x86_64-apple-darwin
     env:
       LEMON_CHANNEL: stable
       LEMON_VERSION: ${{ needs.plan.outputs.version }}
@@ -138,12 +143,13 @@ jobs:
           # The build scripts start Python by this name.
           [ "$RUNNER_OS" = Windows ] || export PYTHON=python3
           if [ "$RUNNER_OS" = macOS ]; then
-            if [ -n "$TARGET" ]; then
+            if [ "$(uname -m)" != "${PLATFORM#macos-}" ]; then
               rustup target add "$TARGET"
               # ML Plasma's native engine for that processor first; the other parts follow the target by themselves.
-              CMAKE_OSX_ARCHITECTURES=arm64 python3 plugins/ml-plasma/build_native.py --output "$RUNNER_TEMP/plasma.zip" \
-                --build-dir "$RUNNER_TEMP/plasma" --target-os macos --target-arch aarch64
-              export ML_PLASMA_BUNDLE_MACOS_AARCH64="$RUNNER_TEMP/plasma.zip" LEMON_APP_TARGET="$TARGET"
+              arch="${TARGET%%-*}"
+              CMAKE_OSX_ARCHITECTURES="${PLATFORM#macos-}" python3 plugins/ml-plasma/build_native.py --output "$RUNNER_TEMP/plasma.zip" \
+                --build-dir "$RUNNER_TEMP/plasma" --target-os macos --target-arch "$arch"
+              export "ML_PLASMA_BUNDLE_MACOS_$(tr a-z A-Z <<<"$arch")=$RUNNER_TEMP/plasma.zip" LEMON_APP_TARGET="$TARGET"
             fi
             cargo run --release --locked -p bundle-app
             [ "$(lipo -archs target/bundled/AQUILA.app/Contents/MacOS/lemonstudio)" = "${PLATFORM#macos-}" ]
