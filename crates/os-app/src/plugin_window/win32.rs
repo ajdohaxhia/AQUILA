@@ -156,7 +156,11 @@ fn native_editor_space_toggles_transport_once_even_if_the_editor_forwards_it() {
     for song in [false, true] {
         let mut app = crate::app::App::new(None);
         app.transport.shutdown();
-        *app.state.project = crate::app::test_project();
+        let mut project = crate::app::test_project();
+        // An empty song has nothing to play.
+        let clip = os_model::Clip::new(0, 384, 0, os_model::ClipSource::Pattern(1));
+        project.arrangements = vec![os_model::Arrangement { clips: vec![clip], ..Default::default() }];
+        *app.state.project = project;
         app.state.song_mode = song;
         take_keys();
         for playing in [true, false, true, false] {
