@@ -285,14 +285,14 @@ fn dial_footer(c: &mut Canvas, glass: Rect) -> (Font, Rect) {
     let font = Font::new((glass.h * 0.15).min(glass.w * 0.15).round().clamp(7., 13.) as u16).bold();
     // Leave room for the clip lamp on either side to keep the inscription centered.
     let width = glass.w - 16.;
-    let font = c.fit_font(font, "ML STUDIO", width - 2.);
+    let font = c.fit_font(font, "AQUILA", width - 2.);
     let height = c.line_height(font).ceil();
     (font, Rect::new(glass.cx() - width * 0.5, glass.bottom() - height - 1.5, width, height))
 }
 
 fn draw_dial(c: &mut Canvas, glass: Rect, travel: f32) {
     let (brand_font, footer) = dial_footer(c, glass);
-    c.text_center(brand_font, footer, DIAL_INK, "ML STUDIO");
+    c.text_center(brand_font, footer, DIAL_INK, "AQUILA");
 
     let font = Font::new((glass.h * 0.14).round().clamp(7., 11.) as u16);
     let label_height = c.line_height(font).ceil();
@@ -361,9 +361,9 @@ fn original_vu_footer_renders_the_complete_brand_at_each_aspect_ratio() {
         for (w, h) in [(62., 37.), (65., 62.), (121., 62.), (248., 38.), (248., 64.), (72., 205.)] {
             let glass = Rect::new(5.5, 6.5, w, h);
             let (font, footer) = dial_footer(&mut expected, glass);
-            assert!(expected.text_width(font, "ML STUDIO") + 2. <= footer.w);
+            assert!(expected.text_width(font, "AQUILA") + 2. <= footer.w);
             expected.pixmap.fill(tiny_skia::Color::WHITE);
-            expected.text_center(font, footer, DIAL_INK, "ML STUDIO");
+            expected.text_center(font, footer, DIAL_INK, "AQUILA");
             let area = tiny_skia::IntRect::from_ltrb((footer.x * dpi).floor() as i32,
                 (footer.y * dpi).floor() as i32, (footer.right() * dpi).ceil() as i32,
                 (glass.bottom() * dpi).ceil() as i32).unwrap();

@@ -1,0 +1,15 @@
+OSPRESET 1
+plugin=ML Analog	id=clap:org.aquila.ml-analog	format=clap	body=params
+Level 1 = 0
+Level 2 = 90
+Sync = 1
+Tune 2 = 31
+Sweep = 76
+Cutoff = 495
+Envelope = 110
+Filter decay = 357
+Filter sustain = 20
+Sustain = 95
+Mode = 2
+Glide = 229
+Release = 267

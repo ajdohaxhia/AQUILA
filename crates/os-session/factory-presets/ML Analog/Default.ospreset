@@ -1,0 +1,2 @@
+OSPRESET 1
+plugin=ML Analog	id=clap:org.aquila.ml-analog	format=clap	body=params

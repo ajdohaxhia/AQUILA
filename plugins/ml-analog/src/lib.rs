@@ -8,6 +8,8 @@
 
 mod ladder;
 #[cfg(test)]
+mod presets;
+#[cfg(test)]
 mod tests;
 
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};

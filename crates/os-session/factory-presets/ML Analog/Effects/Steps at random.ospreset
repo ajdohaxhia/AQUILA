@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=ML Analog	id=clap:org.aquila.ml-analog	format=clap	body=params
+Cutoff = 249
+Resonance = 62
+Envelope = 100
+Slow wave = 4
+Song time = 12
+To filter = 82
+Sustain = 100
+Release = 296
+Output = 260

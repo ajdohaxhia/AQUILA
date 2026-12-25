@@ -121,9 +121,11 @@ pub(super) fn paint(c: &mut Canvas, st: &State, cell: Rect) {
         c.stroke_rrect(cell.inset(0.5), 4.5, 1.0, p.s(0x35414b));
     }
     let wide = cell.w >= 362.0;
-    let logo = "ML STUDIO";
-    let mark_x = cell.x + 14.0;
-    if p.style.fl_aero {
+    let logo = "AQUILA";
+    // The word stands alone in the Studio look.
+    let mark_x = cell.x + if p.style.studio() && wide { 2.0 } else { 14.0 };
+    if p.style.studio() && wide {
+    } else if p.style.fl_aero {
         let tint = if st.info.enabled { os_ui::aero::lime(c) } else { os_ui::aero::SKY };
         os_ui::aero::orb(c, mark_x, cell.cy(), 5.5, tint);
     } else if p.style.ml_clear {
@@ -143,7 +145,7 @@ pub(super) fn paint(c: &mut Canvas, st: &State, cell: Rect) {
             0.7,
         );
     }
-    let start = mark_x + if wide { 94.0 } else { 14.0 };
+    let start = mark_x + if wide { 80.0 } else { 14.0 };
     let right = cell.right() - if st.resizable() { 17.0 } else { 8.0 };
     if let Some(status) = if !st.info.enabled {
         Some("Bypassed")

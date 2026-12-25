@@ -62,6 +62,8 @@ pub struct BusComp {
     auto: Option<(f64, f64)>,
     makeup: Smooth,
     mix: Smooth,
+    /// How far Clip is in, so that switching it does not click.
+    clipped: Smooth,
     bend: [Bend; 2],
     column: (usize, f32, f64),
 }
@@ -113,7 +115,7 @@ impl Effect for BusComp {
         let mut made = BusComp {
             rate, steps: PARAMS.iter().map(|p| p.start).collect(), threshold: 0.0, ratio: 0, range: 0.0, low_cut: None, clip: false, side_chain: true,
             key: Default::default(), held: 0.0, slow: 0.0, attack: 0.0, release: 0.0, auto: None, makeup: Smooth::new(1.0, 20.0, rate),
-            mix: Smooth::new(1.0, 20.0, rate), bend: Default::default(), column: (0, 0.0, 0.0),
+            mix: Smooth::new(1.0, 20.0, rate), clipped: Smooth::new(0.0, 10.0, rate), bend: Default::default(), column: (0, 0.0, 0.0),
         };
         made.tune();
         made
@@ -123,6 +125,7 @@ impl Effect for BusComp {
         (self.key, self.held, self.slow, self.bend) = (Default::default(), 0.0, 0.0, Default::default());
         self.makeup.jump(10f64.powf(f64::from(PARAMS[4].value(self.steps[4])) / 20.0));
         self.mix.jump(f64::from(PARAMS[7].value(self.steps[7])) / 100.0);
+        self.clipped.jump(if self.clip { 1.0 } else { 0.0 });
     }
 
     fn set(&mut self, steps: &[i32], _: bool) {
@@ -145,9 +148,12 @@ impl Effect for BusComp {
             let level = 20.0 * key[0].abs().max(key[1].abs()).max(1e-6).log10();
             let cut = self.reduce(level);
             let gain = 1.0 + self.mix.to(mix) * (self.makeup.to(makeup) * 10f64.powf(-cut / 20.0) - 1.0);
+            let clipped = self.clipped.to(if self.clip { 1.0 } else { 0.0 });
             for (v, bend) in [&mut left[i], &mut right[i]].into_iter().zip(&mut self.bend) {
                 let x = f64::from(*v) * gain;
-                *v = if self.clip { bend.clear(Shape::Ceiling, x) as f32 } else { x as f32 };
+                // It runs all the time, or its first sample would be drawn from an old one.
+                let bent = bend.clear(Shape::Ceiling, x);
+                *v = if clipped == 1.0 { bent } else { x + clipped * (bent - x) } as f32;
             }
             if let Some(window) = window {
                 let (count, loudest, most) = &mut self.column;

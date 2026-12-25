@@ -100,7 +100,12 @@ fn entries(s:&State,effect:bool)->Vec<&Entry>{
         let text = crate::command_search::fold(&format!("{} {} {} {} {known}",e.label,e.vendor,e.category,crate::plugin_db::format_label(e.format)));
         words.iter().all(|word| text.contains(word))
     }).collect();
-    rows.sort_by_cached_key(|e| (match v.sort {1=>e.vendor.to_lowercase(),2=>e.category.to_lowercase(),_=>String::new()},e.label.to_lowercase()));
+    // What is called so comes before what only does so.
+    let far = |e: &Entry| {
+        let label = crate::command_search::fold(&e.label);
+        if words.is_empty() || label == q { 0 } else if words.iter().all(|word| label.split_whitespace().any(|part| part == *word)) { 1 } else if words.iter().all(|word| label.contains(word)) { 2 } else { 3 }
+    };
+    rows.sort_by_cached_key(|e| (far(e),match v.sort {1=>e.vendor.to_lowercase(),2=>e.category.to_lowercase(),_=>String::new()},e.label.to_lowercase()));
     rows
 }
 /// The names of the plug-ins that the search finds now.

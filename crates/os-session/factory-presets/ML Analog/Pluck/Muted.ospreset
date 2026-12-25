@@ -1,0 +1,15 @@
+OSPRESET 1
+plugin=ML Analog	id=clap:org.aquila.ml-analog	format=clap	body=params
+Wave 1 = 3
+Width 1 = 15
+Level 2 = 0
+Filter = 1
+Cutoff = 280
+Envelope = 130
+Filter decay = 209
+Filter sustain = 0
+Decay = 251
+Sustain = 0
+Release = 209
+Chorus = 0
+Output = 330

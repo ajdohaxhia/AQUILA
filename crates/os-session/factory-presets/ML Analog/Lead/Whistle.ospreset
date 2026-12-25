@@ -1,0 +1,21 @@
+OSPRESET 1
+plugin=ML Analog	id=clap:org.aquila.ml-analog	format=clap	body=params
+Level 1 = 0
+Level 2 = 0
+Noise = 14
+Resonance = 100
+Drive = 0
+Cutoff = 223
+Key track = 100
+Envelope = 100
+Touch = 0
+Slow wave = 0
+Rate = 103
+Delay = 422
+To pitch = 26
+Attack = 265
+Sustain = 100
+Release = 274
+Mode = 2
+Glide = 282
+Output = 300

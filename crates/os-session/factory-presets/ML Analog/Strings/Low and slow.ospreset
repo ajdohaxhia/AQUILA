@@ -1,0 +1,14 @@
+OSPRESET 1
+plugin=ML Analog	id=clap:org.aquila.ml-analog	format=clap	body=params
+Tune 1 = 12
+Fine 2 = 61
+Cutoff = 335
+Envelope = 115
+Filter attack = 430
+Attack = 412
+Sustain = 95
+Release = 390
+Voices = 1
+Detune = 26
+Chorus = 1
+Output = 270

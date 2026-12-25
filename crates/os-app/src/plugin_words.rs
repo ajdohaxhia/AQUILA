@@ -137,5 +137,10 @@ mod tests {
             let found = crate::plugin_picker::found(&app.state, true);
             assert!(found.iter().any(|name| name == wanted), "{query}: {found:?}");
         }
+        // A name typed is the first choice, for Enter.
+        for name in ["ML Width", "ML Gate", "ML Delay", "ML Filter"] {
+            app.state.plugin_picker.query.set(name);
+            assert_eq!(crate::plugin_picker::found(&app.state, true)[0], name);
+        }
     }
 }

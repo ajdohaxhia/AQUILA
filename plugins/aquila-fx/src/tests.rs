@@ -363,6 +363,28 @@ fn an_output_turns_all_of_the_sound() {
 }
 
 #[test]
+fn switching_a_mode_does_not_click() {
+    /// The largest step between two samples around a change, against the largest one before it.
+    fn jump<E: Effect>(before: &[(&str, &str)], after: &[(&str, &str)]) -> f32 {
+        let mut effect = made::<E>(RATE, before);
+        let sound = tone(200.0, 0.4, 48_000);
+        let steep = |v: &[f32]| v.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0f32, f32::max);
+        let first = play(&mut effect, &both(sound[..24_000].to_vec()), None, 512).0;
+        effect.set(&with::<E>(after), true);
+        let then = play(&mut effect, &both(sound[24_000..].to_vec()), None, 512).0;
+        let all: Vec<f32> = first[12_000..].iter().chain(&then[..6000]).copied().collect();
+        steep(&all) / steep(&first[12_000..]).max(steep(&then[18_000..]))
+    }
+    for (name, factor) in [
+        ("clip on", jump::<BusComp>(&[("threshold", "0"), ("makeup", "3")], &[("threshold", "0"), ("makeup", "3"), ("clip", "On")])),
+        ("clip off", jump::<BusComp>(&[("threshold", "0"), ("clip", "On")], &[("threshold", "0")])),
+        ("three bands", jump::<Saturator>(&[("drive", "12")], &[("drive", "12"), ("bands", "3 bands"), ("low_drive", "6")])),
+        ("one band", jump::<Saturator>(&[("drive", "12"), ("bands", "3 bands")], &[("drive", "12")])),
+        ("wide", jump::<Width>(&[("width", "100")], &[("width", "100"), ("size", "Wide")])),
+    ] { assert!(factor < 1.25, "{name}: {factor}"); }
+}
+
+#[test]
 fn a_number_typed_for_a_choice_is_the_nearest_one() {
     let typed = |id: &str, text: &str| { let k = bus_comp::SPEC.settings.iter().position(|s| s.id == id).unwrap(); (bus_comp::SPEC.parse)(k, text).map(|step| (bus_comp::SPEC.text)(k, step)) };
     for (id, text, wanted) in [("ratio", "2", "2:1"), ("ratio", "4", "4:1"), ("ratio", "12", "10:1"), ("attack", "5", "3"), ("attack", "30", "30"), ("attack", "0,1", "0.1"), ("release", "1", "1.2"), ("release", "auto", "Auto")] {
