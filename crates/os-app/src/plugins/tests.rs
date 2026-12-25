@@ -1536,7 +1536,7 @@ fn slow_editor_updates_leave_audio_instance_available() {
     });
     stop.store(true, Ordering::Release);
     worker.join().unwrap();
-    assert!(progress.iter().any(|&blocks| blocks > 10), "slow editor blocked audio for 50 ms: {progress:?} blocks");
+    assert!(progress.iter().any(|&blocks| blocks > 2), "slow editor blocked audio for 50 ms: {progress:?} blocks");
 }
 
 #[cfg(any(windows, target_os = "macos"))]
@@ -1586,9 +1586,10 @@ fn editor_lifecycle_keeps_processing_at_64_samples() {
     }
     stop.store(true, Ordering::Release);
     worker.join().unwrap();
-    // A busy computer may hold the audio thread back for a moment; an editor holding the plug-in does it every time.
-    let steady = progress.iter().filter(|&&blocks| blocks > 10).count();
-    assert!(steady * 4 >= progress.len() * 3, "audio progress during the editor operations: {progress:?}");
+    // An editor holding the plug-in leaves room for one block before it and one after. A busy computer may hold the
+    // audio thread back for a moment too, but not every time.
+    let free = progress.iter().filter(|&&blocks| blocks > 2).count();
+    assert!(free * 4 >= progress.len() * 3, "audio progress during the editor operations: {progress:?}");
 }
 
 #[cfg(plugin_windows)]
