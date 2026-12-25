@@ -13,6 +13,7 @@
         "Open File > Immersive mix to place Mixer inserts around the listener. Export an ADM BWF master, or a stereo file for headphones.",
         "Open AAF sessions from film and post-production programs. Clips keep their times and handles, and recordings kept inside the file are written next to it.",
         "Fill the gaps of a voice track with room tone, and check the arrangement for audio clips that miss their file or play past its end.",
+        "Exports keep every drum hit whole, even when the computer is busy. AQUILA also tells you when the file you want to replace is open in another program.",
         "The Italian translation now covers almost all of the interface. Choose it in Settings > General > Language.",
         "AQUILA now includes ML Studio 1.2 and Lemon Studio's work up to 10 December 2026. Credits list everything AQUILA uses."
       ]

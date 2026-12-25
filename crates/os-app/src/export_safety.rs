@@ -134,16 +134,21 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// A file another program holds open: the Error message over the form, nothing written.
-    #[cfg(windows)]
+    /// A file another program holds open, or one that is locked: the Error message over the form, nothing written.
     #[test]
     fn a_file_in_use_is_an_error() {
-        use std::os::windows::fs::OpenOptionsExt;
         let dir = std::env::temp_dir().join(format!("lemon-export-inuse-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("guard.wav");
         std::fs::write(&file, b"old").unwrap();
-        let held = std::fs::OpenOptions::new().read(true).share_mode(0).open(&file).unwrap();
+        #[cfg(windows)]
+        let held = std::os::windows::fs::OpenOptionsExt::share_mode(std::fs::OpenOptions::new().read(true), 0).open(&file).unwrap();
+        #[cfg(unix)]
+        {
+            std::fs::set_permissions(&file, std::os::unix::fs::PermissionsExt::from_mode(0o444)).unwrap();
+            // The administrator writes to a locked file all the same.
+            if !in_use(&file) { return; }
+        }
         let mut app = app(&dir);
         app.dialog_click(DHit::Form(FHit::Main));
         let Some(Body::Msg(m)) = app.state.dialogs.last().map(|d| &d.body) else { panic!("a message") };
@@ -152,6 +157,7 @@ mod tests {
         assert!(app.state.session.export.is_none());
         app.dialog_click(DHit::Button(0));
         assert_eq!(top_title(&app).as_deref(), Some("form"), "back to the form");
+        #[cfg(windows)]
         drop(held);
         assert_eq!(std::fs::read(&file).unwrap(), b"old", "nothing written");
         let _ = std::fs::remove_dir_all(&dir);
