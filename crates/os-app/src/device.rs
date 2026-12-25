@@ -484,7 +484,7 @@ pub fn rate() -> Option<u32> {
     }
     let cfg = AudioCfg::current();
     let opened = LAST.lock().ok().and_then(|l| l.as_ref().filter(|(c, _)| *c == cfg).map(|(_, i)| i.rate));
-    // Tests hear one card on every computer, until they open the real one.
+    // Tests hear the simulated device's (`OutputDevice::open`), before it opens too.
     opened.or_else(|| if cfg!(test) { Some(48_000) } else { audio_cfg::rate() })
 }
 
@@ -631,14 +631,17 @@ impl OutputDevice {
         }
         if self.open.is_none() {
             let cfg = AudioCfg::current();
-            let o = match open(&cfg, &self.xruns, self.wait) {
-                Ok(o) => o,
-                // Tests on a machine without an audio output (a CI runner) play on the simulated device instead, as
-                // with OS_SIM_DEVICE: else a playback a test starts stops a moment later, the device's error racing
-                // what the test looks at. A device chosen to wait for (`wait`) still fails as it would.
-                #[cfg(test)]
-                Err(_) if !self.wait => sim::open(sim::Config { block: 256, rate: 48_000 }, &self.xruns)?,
-                Err(e) => return Err(e),
+            // Tests play on the simulated device, as with OS_SIM_DEVICE: one rate on every computer, with an audio
+            // output or without, and nothing heard. OS_REAL_DEVICE opens the computer's own, for the ignored tests
+            // that need it. A device chosen to wait for (`wait`) still fails as it would.
+            #[cfg(test)]
+            let simulated = !self.wait && sim::config().is_none() && std::env::var_os("OS_REAL_DEVICE").is_none();
+            #[cfg(not(test))]
+            let simulated = false;
+            let o = if simulated {
+                sim::open(sim::Config { block: 256, rate: 48_000 }, &self.xruns)?
+            } else {
+                open(&cfg, &self.xruns, self.wait)?
             };
             if let Ok(mut l) = LAST.lock() {
                 *l = Some((cfg, o.info.clone()));
