@@ -372,7 +372,8 @@ fn hit(action: Hit) -> Action {
 
 fn button(ui: &mut Ui, r: Rect, label: &str, action: Hit) {
     let hover = ui.hit(r, hit(action), label.to_owned());
-    ui.c.fill_rrect(r, 5., if hover { ui.t.button_hi } else { ui.t.button });
+    let color = if hover { ui.t.button_hi } else { ui.t.button };
+    if ui.t.style.studio() { crate::views::pane::face(ui, r, color); } else { ui.c.fill_rrect(r, 5., color); }
     ui.c.text_center(Font::new(13), r, ui.t.text, label);
 }
 

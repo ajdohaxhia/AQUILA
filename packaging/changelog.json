@@ -1,6 +1,6 @@
 {
   "title": "Change Log",
-  "intro": "The recorded history of the Michael Lane edition, from 28 October 2026. Related iterations are grouped into user-facing changes. Dates describe development; public build numbers identify published milestones. Upstream development predates this edition.",
+  "intro": "What changed in AQUILA, and the recorded history of the Michael Lane edition it builds on, from 28 October 2026. Related iterations are grouped into user-facing changes. Dates describe development; public build numbers identify published milestones. Upstream development predates this edition.",
   "sections": [
     {
       "date": "2026-12-25",

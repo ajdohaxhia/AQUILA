@@ -124,7 +124,7 @@ Overview: Installez, configurez l'audio et faites votre première chanson.
 
 ### Faites votre première chanson
 <!-- article-id: Make your first song -->
-![workspace | Espace de travail principal avec le Channel Rack, Playlist et Piano Roll](assets/guide/workspace.jpg)
+![workspace | La fenêtre principale : bibliothèque, inspecteur, arrangement et Piano Roll](assets/guide/workspace.jpg)
 Keywords: beat beginner first project getting started
 Related: Understand the main windows | Set up an audio device | Program steps and patterns | Export a finished song, stems or MIDI
 Guide: rack-steps
@@ -148,7 +148,7 @@ Le volume, le panoramique et la hauteur des pistes, ainsi que le tempo et la hau
 ### Comprendre les fenêtres principales
 <!-- article-id: Understand the main windows -->
 Keywords: workspace browser mixer channel rack piano roll playlist arrangement
-![workspace | Rack, Playlist et Piano Roll dans l'espace de travail](assets/guide/workspace.jpg)
+![workspace | La fenêtre principale : bibliothèque, inspecteur, arrangement et Piano Roll](assets/guide/workspace.jpg)
 Related: Show a window or restore your workspace | Build an arrangement | Set levels, pan and routing
 Le Channel Rack regroupe les instruments, les échantillons et les pas des motifs. Le Piano Roll permet d’éditer les notes d’un canal dans le motif actif. La Playlist sert à organiser motifs, enregistrements et clips d’automation dans le temps.
 Le mixeur règle le niveau, le panoramique, les effets et le routage audio. Le navigateur vous permet de retrouver échantillons, projets et préréglages. Ouvrez ces fenêtres depuis la barre d’outils ou le menu Affichage.
@@ -404,7 +404,7 @@ Related: Set up a keyboard or mixer controller | Record audio directly in the Pl
 ### Ajouter, remplacer et diriger un instrument
 <!-- article-id: Add, replace and route an instrument -->
 Keywords: channel rack generator vst synth sampler insert instrument
-![rack | Affectations des mixeurs de racks de canaux, commandes de pas et boutons d'étape](assets/guide/rack.jpg)
+![rack | Channel Rack avec les pistes du mixeur, le volume, le panoramique et les pas](assets/guide/rack.jpg)
 Guide: rack-route
 Utilisez Add ou le sélectionneur de plugins pour créer un canal instrumental. Pour insérer un autre instrument à partir du rack, faites un clic droit sur une ligne et choisissez Insérez l'instrument.
 Utilisez l'affectation de la piste Mixer du canal rack pour envoyer son son à un insert. Nommez le canal et insérez afin qu'ils soient faciles à retrouver.
@@ -802,7 +802,7 @@ Examiner l'arrangement qui est actif avant d'enregistrer, de rebondir ou d'expor
 
 ### Modifier le timing audio avec les marqueurs de distorsion
 <!-- article-id: Edit audio timing with warp markers -->
-![warp | Timing audio avec des transitoires détectés, une ancre éditée et le contrôle de sensibilité](assets/guide/warp.jpg)
+![warp | Timing audio avec les transitoires détectés et le contrôle de sensibilité](assets/guide/warp.jpg)
 Keywords: warp transient flex time guitar rhythm audio timing detect quantize snap
 Related: Fit a loop or use its detected tempo | Align multiple performances | Tune vocals in the Playlist
 Guide: warp
@@ -1102,7 +1102,7 @@ Related: Build an arrangement | Set up an alternate arrangement | Arrange with g
 ### ML Arrangeur
 <!-- article-id: ML Arranger -->
 Keywords: arrange accompaniment generated players start song recording guide drums bass keys synth guitar ML Arranger
-![arranger | ML arranger avec le lecteur, les sections de chansons et les notes modifiables](assets/guide/arranger.jpg)
+![arranger | ML Arranger avec le batteur, les sections du morceau et la ligne de temps](assets/guide/arranger.jpg)
 
 Ouvrir **Arranger** à côté **Comp** dans la Playlist. Faites glisser sa barre de titre pour la déplacer et sa poignée inférieure droite pour la redimensionner. Cliquez à l'extérieur de la fenêtre pour travailler dans le reste du studio ML. Choisir **Drums**, **Bass**, **Keys**, **Synth** ou **Guitar**. Chaque onglet comporte ses propres sections, instruments, guides et ébauches. Vous pouvez changer d'onglets pendant que vous travaillez et revenir à une ébauche non appliquée.
 
@@ -1325,7 +1325,7 @@ Ouvrez le menu du mixeur et choisissez Écrêtage multipiste. Par défaut, Appli
 ### Définir les niveaux, la casserole et le routage
 <!-- article-id: Set levels, pan and routing -->
 Keywords: mixer volume pan master signal flow insert route
-![mixer | Mixeur avec insert inspecteur, bandes de canaux et compteurs](assets/guide/mixer.jpg)
+![mixer | Tranches du mixeur avec effets, envois et vumètres](assets/guide/mixer.jpg)
 Guide: mixer-level
 Acheminez un instrument Channel Rack ou un clip audio vers un insert Mixer nommé. Utilisez ses commandes de fader et de poêle pour l'équilibrer, et vérifiez son compteur.
 Faites un clic droit sur une chaîne Mixer pour la renommer ou choisissez Modifier la couleur > Couleur personnalisée. Utilisez la roue de couleur et le curseur de luminosité pour créer un swatch personnalisé. Paramètres > Général > Input propose une réinitialisation en double-clic optionnelle pour les faders et les boutons et l'ouverture des menus principaux sur hover. Double-cliquez sur réinitialiser commence; Ouvrir les menus sur hover commence pour les nouveaux profils. Les choix sauvegardés sont préservés.
@@ -1452,7 +1452,7 @@ Choisir **NAM / JSON capture…** à partir de la liste déroulante Console pour
 
 ### Joindre le mixeur à la Playlist
 <!-- article-id: Attach the Mixer to the Playlist -->
-![mixer | Inspecteur du mixeur et contrôle des canaux](assets/guide/mixer.jpg)
+![mixer | Tranches du mixeur et leurs commandes](assets/guide/mixer.jpg)
 Keywords: attach detach integrated mixer inspector instrument track recording bus arrangement
 Related: Set levels, pan and routing | Create sends, buses and sidechains | Freeze or bounce a track
 Guide: mixer-layout
@@ -2836,7 +2836,7 @@ Testez la gamme complète et vérifiez si le lien doit s'appliquer au projet en 
 ### Personnaliser le comportement de la souris et du clavier
 <!-- article-id: Customize mouse and keyboard behavior -->
 Keywords: controls input bindings modifier shortcut marquee right drag wheel
-![controls | Contrôle les paramètres pour le contexte, le geste et l'action](assets/guide/controls.jpg)
+![controls | Page Controls avec la liste des raccourcis](assets/guide/controls.jpg)
 Guide: controls
 Ouvrir **Paramètres > Contrôles > Shortcuts** pour parcourir les liens et les actions du clavier actuel. Choisissez une section comme **Recording & transport**, **Éditeur de notes** ou **Mixeur**. Faites glisser la barre de défilement à droite de la liste ou cliquez sur sa piste pour passer à travers les résultats. Recherche par un nom d'action ou une clé telle que **Ctrl+B**. Utilisation **Assigned only** pour montrer des actions avec des clés actives.
 

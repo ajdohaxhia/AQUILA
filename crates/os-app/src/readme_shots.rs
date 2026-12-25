@@ -431,6 +431,9 @@ fn scene(name: &str, wav: &Path, size: (f32, f32)) -> Option<App> {
         name if name.starts_with("settings") => {
             app.act(crate::app::Action::MenuItem(crate::views::menus::OPTIONS_MENU, 0));
             app.state.settings.open = true;
+            app.state.message = None;
+            app.state.settings.device = "Studio speakers".into();
+            app.state.midi.inputs = ["Keyboard", "Pads"].map(|name| crate::midi_in::InPort { name: name.into(), open: true, failed: false }).into();
             // "settings6_900": scrolled by that much.
             let mut parts = name["settings".len()..].split('_').map(|n| n.parse::<usize>().ok());
             app.state.settings.tab = parts.next().flatten().unwrap_or(3);
@@ -463,6 +466,23 @@ fn scene(name: &str, wav: &Path, size: (f32, f32)) -> Option<App> {
             app.state.message = Some("Could not save the project: the disk is full. Free some space, or save it somewhere else.".into());
             crate::tips::demo(&mut app);
         }
+        // The Arranger with a drummer, the timing of the voice, and the piano roll's menu.
+        "players" => {
+            app.state.playlist.sel = vec![0];
+            crate::arranger::open_players(&mut app, None, 1);
+        }
+        "warp" => {
+            let voice = crate::playlist::clips(&app.state).iter().position(|c| c.track == 6)?;
+            crate::warp::open(&mut app, voice).ok()?;
+        }
+        "functions" => {
+            s.raise(Win::PianoRoll);
+            app.mouse = (590.0, size.1 * 0.6);
+            app.act(crate::app::Action::PianoToolsMenu);
+        }
+        "guide" => crate::help::open(&mut app),
+        "article" => crate::help::open_topic(&mut app, "Make your first song"),
+        "changes" => app.menu_item(crate::views::menus::HELP_MENU, crate::views::menus::HELP_CHANGE_LOG),
         "saveas" => app.save_file_dialog(None),
         "export" => app.open_export(false),
         "picker" | "chains" => {

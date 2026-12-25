@@ -105,7 +105,7 @@ the resulting instrument state, not the session's undo history.
 Overview: Install, set up audio, and make your first song.
 
 ### Make your first song
-![workspace | Main workspace with the Channel Rack, Playlist and Piano Roll](assets/guide/workspace.jpg)
+![workspace | The main window: library, inspector, arrangement and Piano Roll](assets/guide/workspace.jpg)
 Keywords: beat beginner first project getting started
 Related: Understand the main windows | Set up an audio device | Program steps and patterns | Export a finished song, stems or MIDI
 Guide: rack-steps
@@ -126,7 +126,7 @@ Track volume, pan and pitch and the song's tempo and master pitch can import as 
 
 ### Understand the main windows
 Keywords: workspace browser mixer channel rack piano roll playlist arrangement
-![workspace | Channel Rack, Playlist and Piano Roll in the workspace](assets/guide/workspace.jpg)
+![workspace | The main window: library, inspector, arrangement and Piano Roll](assets/guide/workspace.jpg)
 Related: Show a window or restore your workspace | Build an arrangement | Set levels, pan and routing
 The Channel Rack holds instruments, samples and step patterns. Piano Roll edits notes for one channel in the current pattern. The Playlist arranges patterns, recordings and automation over time.
 The Mixer controls audio level, pan, effects and routing. The Browser finds samples, projects and presets. Use the toolbar shortcuts or the View menu to show these windows.
@@ -355,7 +355,7 @@ Related: Set up a keyboard or mixer controller | Record audio directly in the Pl
 
 ### Add, replace and route an instrument
 Keywords: channel rack generator vst synth sampler insert instrument
-![rack | Channel Rack mixer assignments, pitch controls and step buttons](assets/guide/rack.jpg)
+![rack | Channel Rack with mixer assignments, volume, pan and step buttons](assets/guide/rack.jpg)
 Guide: rack-route
 Use Add or the plugin picker to create an instrument channel. To insert another instrument from the rack, right-click a row and choose Insert instrument.
 Use the rack channel's Mixer track assignment to send its sound to an insert. Name the channel and insert so they are easy to find again.
@@ -708,7 +708,7 @@ Use the Arrangement selector to manage alternate versions of the Playlist. Keep 
 Review which arrangement is active before recording, bouncing or exporting. Patterns and channels can still be shared between arrangements.
 
 ### Edit audio timing with warp markers
-![warp | Audio Timing with detected transients, an edited anchor and the Sensitivity control](assets/guide/warp.jpg)
+![warp | Audio Timing with the detected transients and the Sensitivity control](assets/guide/warp.jpg)
 Keywords: warp transient flex time guitar rhythm audio timing detect quantize snap
 Related: Fit a loop or use its detected tempo | Align multiple performances | Tune vocals in the Playlist
 Guide: warp
@@ -977,7 +977,7 @@ Related: Build an arrangement | Set up an alternate arrangement | Arrange with g
 
 ### ML Arranger
 Keywords: arrange accompaniment generated players start song recording guide drums bass keys synth guitar ML Arranger
-![arranger | ML Arranger with the player, song sections and editable notes](assets/guide/arranger.jpg)
+![arranger | ML Arranger with the drummer, the song sections and the timeline](assets/guide/arranger.jpg)
 
 Open **Arranger** beside **Comp** in the Playlist. Drag its title bar to move it and its lower-right grip to resize it. Click outside the window to work in the rest of AQUILA. Choose **Drums**, **Bass**, **Keys**, **Synth** or **Guitar**. Each tab has its own sections, instrument, guide and draft. You can switch tabs while you work and return to an unapplied draft.
 
@@ -1185,7 +1185,7 @@ Open the Mixer menu and choose Clip everything. By default, Apply hard clippers 
 
 ### Set levels, pan and routing
 Keywords: mixer volume pan master signal flow insert route
-![mixer | Mixer with insert inspector, channel strips and meters](assets/guide/mixer.jpg)
+![mixer | Mixer channel strips with effects, sends and meters](assets/guide/mixer.jpg)
 Guide: mixer-level
 Route a Channel Rack instrument or audio clip to a named Mixer insert. Use its fader and pan controls to balance it, and check its meter.
 Choose **Ultra Compact** at the top of the Traditional Mixer layout menu for the narrowest strips, with numbered headers, vertical track names, and a centered fader. Compact is the next choice. In the Mixer, drag the three dots beside the Master strip down for taller channel meters or up for longer faders. This adjusts the whole bank and is saved with your workspace preferences. **Settings > Visibility > Mixer > Mixer meter and fader resize handle** controls the handle. Use **Settings > Visibility > Mixer > Ultra Compact Mixer layout** to show or hide the menu option. Right-click a Mixer channel to rename it or choose Change color > Custom color. Use the color wheel and brightness slider to create a custom swatch. Settings > General > Input offers optional double-click reset for faders and knobs and opening main menus on hover. Double-click reset starts off; Open menus on hover starts on for new profiles. Saved choices are preserved.
@@ -1298,7 +1298,7 @@ Open **Advanced Settings** to set the default channel drive and mix, channel var
 Choose **NAM / JSON capture…** from the Console dropdown to open ML Amp on the selected insert or Master. **Load model…** chooses the capture for that slot.
 
 ### Attach the Mixer to the Playlist
-![mixer | Mixer inspector and channel controls](assets/guide/mixer.jpg)
+![mixer | Mixer channel strips and their controls](assets/guide/mixer.jpg)
 Keywords: attach detach integrated mixer inspector instrument track recording bus arrangement
 Related: Set levels, pan and routing | Create sends, buses and sidechains | Freeze or bounce a track
 Guide: mixer-layout
@@ -2554,7 +2554,7 @@ Test the full range and check whether the link should apply to the current proje
 
 ### Customize mouse and keyboard behavior
 Keywords: controls input bindings modifier shortcut marquee right drag wheel
-![controls | Controls settings for context, gesture and action](assets/guide/controls.jpg)
+![controls | Controls settings with the list of shortcuts](assets/guide/controls.jpg)
 Guide: controls
 Open **Settings > Controls > Shortcuts** to browse the current keyboard bindings and actions. Choose a section such as **Recording & transport**, **Piano Roll** or **Mixer**. Drag the scrollbar at the right of the list or click its track to move through the results. Search by an action name or a key such as **Ctrl+B**. Use **Assigned only** to show actions with active keys.
 

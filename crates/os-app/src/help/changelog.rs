@@ -21,6 +21,7 @@ fn changelog_rect(s: &State) -> Rect {
 
 pub fn changelog_body(s: &State) -> Rect {
     let r = changelog_rect(s);
+    if s.studio { return Rect::new(r.x + 40., r.y + 82., r.w - 80., r.h - 96.); }
     Rect::new(r.x + 16., r.y + 117., r.w - 38., r.h - 130.)
 }
 
@@ -32,6 +33,7 @@ pub(super) fn paint(ui: &mut Ui, s: &State) {
     let t = ui.t;
 
     ui.hit(r, Action::Settings(SAct::Body), "");
+    if t.style.studio() { return studio(ui, s, r, body); }
     ui.c.fill_rrect(r.outset(4.), 10., Color::rgb(0x000000).with_alpha(80));
     ui.c.fill_rrect(r, 8., t.window_title);
     ui.c.fill_rrect(r.inset(1.), 7., t.s(0x25282b));
@@ -86,13 +88,6 @@ pub(super) fn paint(ui: &mut Ui, s: &State) {
         Hit::Clear,
     );
 
-    let offset = st
-        .scroll
-        .clamp(0., (view.content_height.get() - body.h).max(0.));
-    ui.c.push_clip(body);
-    let total = crate::change_log::paint_rows(ui, body, offset, &view.text.text);
-    ui.c.pop_clip();
-    view.content_height.set(total);
     ui.c.text_clip(
         Font::new(12),
         body.x,
@@ -101,6 +96,18 @@ pub(super) fn paint(ui: &mut Ui, s: &State) {
         t.text_dim,
         "Newest changes first",
     );
+    rows(ui, s, body);
+}
+
+fn rows(ui: &mut Ui, s: &State, body: Rect) {
+    let view = &s.settings.help;
+    let offset = s.settings
+        .scroll
+        .clamp(0., (view.content_height.get() - body.h).max(0.));
+    ui.c.push_clip(body);
+    let total = crate::change_log::paint_rows(ui, body, offset, &view.text.text);
+    ui.c.pop_clip();
+    view.content_height.set(total);
     if total > body.h {
         crate::views::scrollbar(
             ui,
@@ -112,4 +119,49 @@ pub(super) fn paint(ui: &mut Ui, s: &State) {
             Scroll::Settings,
         );
     }
+}
+
+/// The Studio skin: the light, the name and the search on one line over the list.
+fn studio(ui: &mut Ui, s: &State, r: Rect, body: Rect) {
+    use crate::views::{dialog::studio as sheet, glyphs};
+    let t = ui.t;
+    let view = &s.settings.help;
+    let language = crate::prefs::language::Language::current();
+    crate::views::sheet(ui, r);
+    sheet::close(ui, Rect::new(r.x + 8., r.y + 8., 24., 22.), hit(Hit::Close));
+    let line = r.y + 34.;
+    let font = Font::new(20).bold();
+    let name = language.text(crate::change_log::LABEL);
+    let y = line - ui.c.line_height(font) / 2.;
+    ui.c.text(font, r.x + 40., y, t.text, name);
+    let left = r.x + 40. + ui.c.text_width(font, name) + 16.;
+    let search = Rect::span((r.right() - 18. - 280.).max(left), r.right() - 18., line - 13., line + 13.);
+    ui.hit(search, hit(Hit::Search), language.text("Search the Change Log"));
+    sheet::well(ui, search, view.focused);
+    glyphs::draw(ui, &glyphs::SEARCH, Rect::new(search.x + 5., search.y, 16., search.h), 13., t.text_dim);
+    let font = Font::new(14);
+    let high = ui.c.line_height(font);
+    let y = (search.cy() - high / 2.).round();
+    let area = Rect::span(search.x + 25., search.right() - 28., search.y, search.bottom());
+    let field = &view.text;
+    ui.c.push_clip(area);
+    if field.text.is_empty() {
+        ui.c.text_clip(font, area.x, y, area.w, t.text_faint, language.text("Search by date or change"));
+    } else {
+        let wide = ui.c.text_width(font, &field.text);
+        if view.focused && field.all { ui.c.fill_rect(Rect::new(area.x, y, wide, high), t.main().with_alpha(120)); }
+        ui.c.text(font, area.x, y, t.text, &field.text);
+    }
+    if view.focused && !field.all {
+        let caret = ui.c.text_width(font, field.before_caret());
+        ui.c.fill_rect(Rect::new(area.x + caret, y, 1., high), t.text);
+    }
+    ui.c.pop_clip();
+    if !field.text.is_empty() {
+        let clear = Rect::new(search.right() - 24., search.y, 22., search.h);
+        let hot = ui.hit(clear, hit(Hit::Clear), language.text("Clear"));
+        glyphs::draw(ui, &glyphs::CLOSE, clear, 10., if hot { t.glyph } else { t.text_dim });
+    }
+    ui.c.fill_cell(Rect::new(r.x + 1., r.y + 68., r.w - 2., 1. / ui.c.scale), Color::rgb(0).with_alpha(110));
+    rows(ui, s, body);
 }
