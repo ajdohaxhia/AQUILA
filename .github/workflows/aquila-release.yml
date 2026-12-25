@@ -141,7 +141,7 @@ jobs:
           set -euo pipefail
           name="AQUILA-$VERSION-$PLATFORM"
           mkdir -p dist "stage/$name"
-          cp LICENSE THIRD-PARTY-NOTICES.txt README.md "stage/$name/"
+          cp LICENSE THIRD-PARTY-NOTICES.txt CREDITS.md README.md "stage/$name/"
           case "$RUNNER_OS" in
             Windows)
               cp target/release/lemonstudio.exe "stage/$name/AQUILA.exe"

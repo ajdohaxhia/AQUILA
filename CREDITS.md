@@ -18,12 +18,30 @@ AQUILA is built on other people's work. This page lists what it uses, including 
 | Material | Where it is | From | License |
 | --- | --- | --- | --- |
 | Drum kit samples | `plugins/ml-drums/resources/default_samples` | Made by slammer for Autokit (REXIST) | GPL-3.0 |
-| Groove phrases | `crates/os-app/assets/arranger` (MIDI files and `rhythm-library.zip`) | [Groove MIDI Dataset](https://magenta.tensorflow.org/datasets/groove) by Google, and Starter Grooves by ML Studio | CC BY 4.0 for the dataset, excerpted and remapped |
-| Drummer and guitar sounds | `plugins/ml-pure-player/arranger` | Naked Drums (Wilkinson Audio), Virtuosity Drums (Versilian Studios and Karoryfer), Big Rusty Drums (Karoryfer), and the guitar bank named in the notices | See the notices |
+| Groove phrases | `crates/os-app/assets/arranger` (MIDI files and `rhythm-library.zip`) and the Arranger's own list | [Groove MIDI Dataset](https://magenta.tensorflow.org/datasets/groove) by Google; the library of [Musical MIDI Accompaniment](https://mellowood.ca/mma/) by Robert van der Poel and contributors; Starter Grooves by ML Studio | CC BY 4.0, excerpted and remapped; GPL; CC0 |
+| Drums of the Arranger | `plugins/ml-pure-player/arranger` | [Naked Drums](https://github.com/sfzinstruments/WilkinsonAudio.NakedDrums) by Wilkinson Audio; [Virtuosity Drums](https://versilian-studios.com/virtuosity-drums/) by Versilian Studios and Karoryfer, played by Austin McMahon; Big Rusty Drums by [Karoryfer](https://shop.karoryfer.com/pages/free-samples) | CC BY 4.0; CC0; CC0 |
+| Basses of the Arranger | The same folder | Black And Blue Basses, Meatbass and Swagbass by Karoryfer | CC0 |
+| Pianos of the Arranger | The same folder | [Salamander Grand Piano](https://sfzinstruments.github.io/pianos/salamander/) by Alexander Holm; [Upright Piano KW](https://github.com/freepats/upright-piano-KW) by FreePats; [CP80, Pianet T and Wurlitzer EP200](https://github.com/sfzinstruments/GregSullivan.E-Pianos) by Greg Sullivan | CC BY 3.0; CC0; CC BY 3.0 |
+| Guitars of the Arranger | The same folder | Two sounds from [GeneralUser GS](https://github.com/mrbumpy409/GeneralUser-GS) by S. Christian Collins | GeneralUser GS License 2.0 |
 | S950 and SP-1200 libraries | `plugins/lemon-chop/src/sampler12/editor` | Akai factory disks recovered by Rutger Verberkmoes; SP-1200 disks supplied to ML Studio | With permission, see the notices |
 | TIME-12 1.2.3 | `crates/os-app/assets/time12` | Tilr; the Windows build has ML Studio's display change | GPL-3.0 |
 | FluidSynth test files and Vintage Dreams Waves | `plugins/ml-pure-player/vendor/fluidsynth` | FluidSynth; Ian Wilson | LGPL-2.1-or-later; freeware, unmodified |
 | Noto Sans CJK | `crates/os-ui/fonts/NotoCJK` | Adobe and Google | SIL Open Font License 1.1 |
+| Icons | `crates/os-app/assets/channel-icons` and `crates/os-ui` | [Tabler Icons](https://github.com/tabler/tabler-icons), [Lucide](https://github.com/lucide-icons/lucide) and [IconOven](https://iconoven.com/licence/icons) | MIT; ISC; MIT |
+| Headphone curves | `crates/os-app/assets/headphones` | [AutoEq](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen, with presets by SeokHwan-BAE1234 and by oratory1990 through [OPRA](https://github.com/opra-project/OPRA) | MIT; CC BY-SA 4.0 for the OPRA preset |
+
+## What AQUILA can download
+
+Nothing here comes with the program. A feature downloads its own files, from the people who publish them, when you ask for it.
+
+| Download | From | License |
+| --- | --- | --- |
+| Starter Pack | [Stargate](https://github.com/stargatedaw/stargate-sample-pack) and [VCSL](https://github.com/sgossner/VCSL) | CC0 |
+| Loop Starter | [Freesound Loop Dataset](https://doi.org/10.5281/zenodo.3967852); a text file in the pack names the author of every loop | CC0 and CC BY 3.0 |
+| Stem separation | [Demucs](https://github.com/adefossez/demucs) by Meta, and a drum model through [mdxnet-infer](https://github.com/openmirlab/mdxnet-infer) | See their pages |
+| Audio to MIDI | Dettato by [KobiMusic](https://huggingface.co/kobimusic) | Apache-2.0 |
+| ML Audio Visualizer | [AudioVisualizer](https://github.com/mtyas/AudioVisualizer) by mtyas | AGPL-3.0-or-later |
+| Video | [FFmpeg](https://ffmpeg.org) | GPL |
 
 ## Materials without a documented origin
 
@@ -37,6 +55,7 @@ These came with ML Studio 1.2. The files we received do not say who made them or
 | Pictures of the players in the Arranger, the ML Vocoder panel and the ML Aero background | `players.png`, `face.png`, `fl_aero.png` | Made with an image generator, by the data inside the files; not by whom |
 | Four pictures of the 12-bit sampler | `plugins/lemon-chop/src/sampler12/editor` | Nothing |
 | Pictures of four mixing desks | `crates/os-app/assets/analog-console/desk-atlas.png` | Nothing |
+| 17 captures of mixing desks and of a tape machine | `crates/os-app/assets/console-captures` | Nothing |
 | Preview of ML Patch | `crates/os-app/assets/plugin-picker/ml-patch.png` | Probably drawn by the program itself |
 | 5,785 MIDI phrases | `crates/os-app/assets/arranger-midi.zip` | Nothing |
 | An icon that the program does not use | `plugins/ml-drums/assets/icon_64_rgba.bin` | Nothing |
