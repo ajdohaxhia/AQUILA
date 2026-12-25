@@ -1357,6 +1357,8 @@ mod tests {
         for lane in [Lane::Tempo, Lane::Chords, Lane::Video] {
             run(&mut app, Command::Show(lane, true));
         }
+        // Where FFmpeg is not installed, the video lane offers to get it.
+        app.state.dialogs.clear();
         let mut canvas = os_ui::Canvas::new(1600, 1000, 1.0).unwrap();
         app.paint(&mut canvas, None);
         let tracks = app

@@ -2037,6 +2037,8 @@ fn chop_browser_and_frame_drops_load_audio_without_sampler_channel() {
     // The browser handler uses this exact entry point; no native window or mouse access needed.
     #[cfg(any(windows,target_os="macos"))]
     assert!(app.editors.drop_file(&mut app.state.session.plugins, row, 0, 0, file.to_str().unwrap(), false));
+    #[cfg(not(any(windows,target_os="macos")))]
+    app.file_on_plugin_window(row,file.clone());
     assert_eq!(app.plugins.sampler_path(row).as_deref(),file.to_str());
     // Explorer/OLE arrives at the MAIN window, not the plugin frame. The
     // native target resolver supplies Chop even when the rack lies underneath.

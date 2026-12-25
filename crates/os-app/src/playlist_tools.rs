@@ -706,6 +706,8 @@ mod tests {
 
     #[test]
     fn native_tool_cursors_are_transparent_and_scale_correctly() {
+        // The ink follows the theme in use, which other tests change.
+        os_theme::keep_to_this_thread();
         #[cfg(target_os = "macos")]
         assert_eq!(native_cursor_scale(2.0), 0.85);
         for tool in [PlTool::Draw,PlTool::Paint,PlTool::Slice,PlTool::Select,PlTool::Delete,PlTool::Mute,PlTool::Zoom,PlTool::Slip,PlTool::Playback,PlTool::Comp] {
