@@ -252,6 +252,8 @@ pub struct SearchIndex {
     data: std::sync::Arc<std::sync::Mutex<SearchData>>,
     started: bool,
     hits: SearchHits,
+    /// The samples counted, as shown: they change with the tick that repaints the browser.
+    counted: std::cell::Cell<Option<usize>>,
 }
 
 /// Positions within the current order. While indexing, each tick checks only
@@ -316,7 +318,10 @@ pub fn search_busy(s: &State) -> bool {
     index.started && index.data.try_lock().map_or(true, |d| !d.done || d.changed)
 }
 pub fn search_changed(s: &State) -> bool {
-    s.browser_index.borrow().data.try_lock().is_ok_and(|mut d| std::mem::take(&mut d.changed))
+    let index = s.browser_index.borrow();
+    let Ok(mut d) = index.data.try_lock() else { return false };
+    if d.done { index.counted.set(Some(d.samples)); }
+    std::mem::take(&mut d.changed)
 }
 
 pub fn rows(s: &State) -> Vec<Row> {

@@ -1274,10 +1274,10 @@ main_gui_scaling = 200%
         let mut labels = Vec::new();
         for c in checks() {
             // Legacy profiles retain the brightness fallback and the retired tick-alignment flag.
-            // The ASIO callback check exists on Windows only.
+            // The ASIO callback check shows with an ASIO driver chosen (`views::settings` tests it).
             // Synthwave shows with the 3036 theme only.
             if ![BRIGHT_PLAYLIST_CLIPS.key, ALIGN_TICK_LENGTHS.key].contains(&c.key)
-                && !(c.key == ASIO_CALLBACK_MIX.key && !cfg!(windows))
+                && c.key != ASIO_CALLBACK_MIX.key
                 && c.key != SYNTHWAVE.key
             {
                 assert!(checks_shown.contains(&c.label), "{} is a check on a settings page", c.label);

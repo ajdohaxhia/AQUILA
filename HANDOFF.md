@@ -1396,6 +1396,8 @@ Sui master schiacciati da un limiter i test di BetterDeclipper mostrano un recup
 
 **Prove il 25 dicembre (Mac con Apple silicon):** `os-app` 2690 passate, 0 fallite; gli altri pacchetti 2545 passate, 0 fallite oltre a quella che vuole la rete.
 
+**Batteria interna ed esportazione** (`plugins/ml-pure-player/src/sfz.rs`): in un'esportazione `sfizz` aspetta i campioni che sta leggendo, non quelli ancora in coda. A computer carico un colpo perdeva la coda, circa una volta ogni 200 esportazioni di prova. Il kit incluso ora viene letto intero; per i pacchetti scaricati c'è una pausa di 1 ms dopo le note. Trovato dalle prove su Windows, che confrontano due esportazioni byte per byte.
+
 **Da provare a mano:** spostare la finestra dal titolo, ridimensionarla dai bordi, schermo intero, pannello di sistema per salvare, domanda di salvataggio alla chiusura, un AAF vero, la lettura del master ADM con un altro programma.
 
 **Da fare:** circa 110 scritte dell'editor dei temi ancora in inglese; le lettere su Windows e Linux; il movimento nel tempo nel mix immersivo; il resto di SoundCraft. Gli stem senza Python sono in §34. Rami ancora separati: `claude/command-search` (ricerca delle funzioni), `claude/angry-lumiere-c18909` (declipper).

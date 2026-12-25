@@ -471,7 +471,13 @@ impl App {
             return Some(Reply::Button(Answer::Ok));
         }
         let form = f.clone();
-        match self.export_job(&form).conflicts() {
+        let job = self.export_job(&form);
+        // No question about replacing a file that cannot be replaced.
+        if let Some(text) = crate::export_safety::in_use_text(&job.targets()) {
+            self.tell(Kind::Error, "Error", spans(&[&text]));
+            return None;
+        }
+        match job.conflicts() {
             Ok(files) if files.is_empty() => Some(Reply::Button(Answer::Ok)),
             Ok(files) => {
                 self.show_msg(replace_message(&form.folder, &files, Then::ReplaceAudioExport(files.clone())));

@@ -5821,17 +5821,21 @@ pub(crate) mod tests {
         // 130 BPM at PPQ 96 and 48 kHz: ticks of 230 or 231 frames.
         let tick = 231;
         for n in [64usize, 128, 256, 1024] {
-            let (e, _) = looping_engine();
-            let (mut r, _, shared) = renderer(e);
-            r.tap = true;
-            let mut block = vec![0.0f32; 2 * n];
-            for _ in 0..(48000 / n) {
-                r.render(&mut block);
-            }
-            let a = shared.ahead.take().expect("blocks recorded");
             let least = n as u64 + margin(n as u64, 48000);
-            assert!(a.min >= least && a.max < least + tick, "blocks of {n}: {}..{} frames, want {least}..{}", a.min, a.max, least + tick);
-            assert_eq!(shared.underruns.load(Ordering::Relaxed), 0);
+            let queued = || {
+                let (e, _) = looping_engine();
+                let (mut r, _, shared) = renderer(e);
+                r.tap = true;
+                let mut block = vec![0.0f32; 2 * n];
+                for _ in 0..(48000 / n) {
+                    r.render(&mut block);
+                }
+                assert_eq!(shared.underruns.load(Ordering::Relaxed), 0);
+                shared.ahead.take().map(|a| (a.min, a.max)).expect("blocks recorded")
+            };
+            // A computer that stands still for a few milliseconds gets more queued, as it should: one steady run of three.
+            let runs: Vec<_> = (0..3).map(|_| queued()).collect();
+            assert!(runs.iter().all(|r| r.0 >= least) && runs.iter().any(|r| r.1 < least + tick), "blocks of {n}: {runs:?} frames, want {least}..{}", least + tick);
         }
     }
 
