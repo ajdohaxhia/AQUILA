@@ -1,7 +1,583 @@
 {
   "title": "Change Log",
-  "intro": "The recorded history of the Michael Lane edition, from 28 October 2026. Related iterations are grouped into user-facing changes. Dates describe development; public build numbers identify published milestones. Upstream development predates this edition.",
+  "intro": "What changed in AQUILA, and the recorded history of the Michael Lane edition it builds on, from 28 October 2026. Related iterations are grouped into user-facing changes. Dates describe development; public build numbers identify published milestones. Upstream development predates this edition.",
   "sections": [
+    {
+      "date": "2026-12-25",
+      "title": "AQUILA · new interface, vocal chains and immersive mix",
+      "changes": [
+        "AQUILA has a new interface. The library, the inspector, the arrangement and the editors share one window, with one bar at the top for playback, tempo and position. Channel strips, plug-in windows, menus and dialogs follow the same look. The Console skin and ML Studio's looks are still in Settings > Appearance.",
+        "Right-click a clip or a note to open its menu. Right-click an empty place to paste or select everything.",
+        "Choose Effect Chains > Vocals in the effect picker for 29 ready-made vocal chains, from Trap and R&B to Soul and Electronic. They use only effects that come with AQUILA.",
+        "Give one audio clip a style from its menu: Nightcore, Sped up, Daycore, Slowed + reverb or 8D. Each choice is one Undo step. ML Orbit brings the 8D sound to any Mixer slot.",
+        "Open File > Immersive mix to place Mixer inserts around the listener. Export an ADM BWF master, or a stereo file for headphones.",
+        "Open AAF sessions from film and post-production programs. Clips keep their times and handles, and recordings kept inside the file are written next to it.",
+        "Fill the gaps of a voice track with room tone, and check the arrangement for audio clips that miss their file or play past its end.",
+        "The Italian translation now covers almost all of the interface. Choose it in Settings > General > Language.",
+        "AQUILA now includes ML Studio 1.2 and Lemon Studio's work up to 10 December 2026. Credits list everything AQUILA uses."
+      ]
+    },
+    {
+      "date": "2026-12-23",
+      "title": "ML Studio 1.2 \u00b7 MIDI routing and ML Vocoder \u00b7 public build 2026122301",
+      "changes": [
+        "Open Options > MIDI > MIDI routing to connect controllers and plug-ins by name. Move and arrange nodes in the graph, or use the matrix. Resize and move the routing window.",
+        "Use MIDI From and MIDI To on compatible plug-in windows. Filter or remap MIDI channels, make splits and layers, save routing presets, and create parts for multitimbral instruments.",
+        "Check MIDI shows recent messages, filter decisions, and activity on numbered ports. Use the suggested fixes to adjust blocked routes.",
+        "ML MIDI Out can save and recall controller maps. Add the optional MIDI Activity panel from the toolbar editor.",
+        "ML Vocoder adds Studio and Spectral engines, a live band display, a carrier keyboard with chords, and new factory sounds. Existing projects keep their Classic sound. The Mix ring and wheel indicators now follow their values.",
+        "Drag Pickers and tools or the Output monitor into the toolbar. Visibility reflects removed panels and can restore them to their previous position.",
+        "On Windows, improved shutdown handling for plug-ins that have already been retired."
+      ]
+    },
+    {
+      "date": "2026-12-21",
+      "title": "ML Studio 1.2 \u00b7 ML Aero colors and Arcade fixes \u00b7 public build 2026122105",
+      "changes": [
+        "Choose any accent color for ML Aero in Settings > Appearance. The color picker changes the green controls and highlights, and Reset to green restores the original look.",
+        "Fixed a case where held notes could stack when stopping and restarting playback with hosted CLAP and VST3 instruments.",
+        "Restored instrument artwork on all 39 ML Arcade cards on Windows, Linux, and macOS.",
+        "The glass theme is now listed as ML Aero in Settings > Appearance."
+      ]
+    },
+    {
+      "date": "2026-12-21",
+      "title": "ML Studio 1.2 \u00b7 ML Aero and ML Arcade \u00b7 public build 2026122102",
+      "changes": [
+        "Open Add > ML Arcade to play 39 synths from SWTD Audio on Windows x64, Linux x64 and both Mac architectures. Each synth keeps its original editor, factory presets and sound engine.",
+        "Choose ML Aero under Settings > Appearance > Featured appearance for a glass workspace, a landscape background, colored waveforms and matching stock plug-in controls. Your existing theme stays selected until you switch.",
+        "Use the compact ML Aero Mixer for tall meters and faders. Switch to Details for the full channel controls. In narrow windows, the arrow switches between the two views.",
+        "Adjust the Standard theme's accents, highlights, playheads, track colors and wallpaper. Blend featured colors into each workspace area independently.",
+        "Main menu titles are easier to read in Standard and ML Aero. The Browser refresh button rescans your folders.",
+        "Preview a Playlist clip from the pointer without moving the playhead. Press Y to select Clip Preview, or Shift+Y when the typing keyboard is active. Hold Right Alt and click a clip to mute it without switching tools.",
+        "Consolidate selected clips within a Playlist time range while preserving gaps. Drag an instrument into an existing folder in the attached Playlist.",
+        "Improved timing for tempo-synced effects on Mixer tracks and buses with plug-in delay compensation.",
+        "Added Russian to Settings > General > Language.",
+        "Bounce the Master mix to the Playlist, including Master effects. Render the whole arrangement or the selected time range. The new clip starts muted to prevent doubling.",
+        "Choose the Ableton Live keyboard layout under Settings > Controls > Profile. Your custom bindings retain priority.",
+        "Pin up to two MIDI CC lanes in the Piano Roll to edit them beside the selected property.",
+        "Browse compatible factory presets from your local FL Studio installation in supported stock plug-ins.",
+        "On Windows, improved responsiveness when starting or reopening slow VST3 instruments. Saving preserves states from responsive instruments when another is busy.",
+        "Workspace Visibility now hides pinned custom action buttons. Mixer scrolling resets when all inserts are removed, and reopening a ZIP project preserves the saved Channel Rack position."
+      ]
+    },
+    {
+      "date": "2026-12-20",
+      "title": "ML Studio 1.2 \u00b7 public build 2026122002",
+      "changes": [
+        "Right-click Mixer faders and knobs to copy and paste values using the shared clipboard.",
+        "Drag a linked modulation target's signed depth left or right. Release to apply one undoable edit.",
+        "Transpose individual Playlist audio clips with linked pitch offsets that add to the shared source pitch. The offset is saved with the project.",
+        "Fixed Mixer Options submenus failing to open on hover in detached Mixer windows."
+      ]
+    },
+    {
+      "date": "2026-12-20",
+      "title": "Playlist locks, Limiter routing and language options \u00b7 public build 2026122001",
+      "changes": [
+        "Click the sidechain number in ML Limiter\u2019s compressor page to choose from the Mixer tracks already routed into that insert. The arrows also step through the available sources.",
+        "Lock an individual clip in its Playlist menu. Enable Playlist track lock buttons in Settings > Visibility > Playlist to lock whole tracks from their headers.",
+        "Right-click a clip gain handle or an automation point for its editing menu. ML Smooth\u2019s Mixer and channel inspector now include stereo separation.",
+        "Added Korean, Japanese and Simplified Chinese and expanded translated controls across the Playlist, Piano Roll, Mixer, Browser, plug-in management, and project and export forms.",
+        "On Linux, optionally follow the desktop\u2019s light or dark appearance and accent color in Settings > Appearance.",
+        "Added M4A sample playback for AAC and ALAC, improved hardware MIDI response, and corrected the SoundFont pitch in imported LMMS projects.",
+        "Improved Mixer reorder scrolling with docked strips, Channel Rack border color previews, and Browser-to-Playlist drag behavior. Slow plug-ins now have more time to complete scanning."
+      ]
+    },
+    {
+      "date": "2026-12-19",
+      "title": "ML Studio 1.0 \u2014 LMMS import, Playlist slicing and Piano Roll editing \u00b7 public build 2026121902",
+      "changes": [
+        "Open or drop LMMS .mmp and .mmpz projects. Imports include notes, sample clips, Beat/Bassline repeats and supported automation. Supported instruments map to ML Pure Player, ML Sampler and ML Trio. Review the import report before saving a native AQUILA copy.",
+        "Preview Playlist audio transient cuts and adjust sensitivity before applying them. Move selected slices to separate Playlist tracks while preserving their timing and Mixer routing.",
+        "Choose low, mid and high frequency waveform colors in Playlist options under View.",
+        "Choose custom instrument colors from the Group Piano Roll color wheel. The default instrument colors are easier to distinguish on light themes.",
+        "Set independent top and bottom note colors for all 16 Piano Roll note groups in Appearance.",
+        "With the Piano Roll Slice tool active, right-click a note to remove its shorter side while the remaining notes stay in place. Hold Alt to bypass snap.",
+        "ML Smooth now includes Follow Playhead and New Pattern on its default toolbar. The gear opens toolbar options for editing the layout and choosing presets.",
+        "On Windows, the interface stays responsive while a newly selected VST3 instrument loads from the picker. The Channel Rack shows the plugin loading status.",
+        "Updated the bundled English and French User Guides for the new import, editing, toolbar and plugin loading workflows."
+      ]
+    },
+    {
+      "date": "2026-12-19",
+      "title": "Piano Roll, Playlist and Mixer community update \u00b7 public build 2026121901",
+      "changes": [
+        "Resize notes from the left edge in the Piano Roll without moving their ends. Turn on Resize notes from left edge under Piano Roll options > Edit. Drag an individual note or a selection.",
+        "Double-right-click a ghost note to edit its instrument. Group Piano Roll remembers a separate color for each instrument, with custom colors saved in the project.",
+        "Retime notes and controller events between adjacent MIDI Warp markers in a single pattern. Preview the changes while dragging and undo the edit in one step.",
+        "Save named snap divisions and grid swing settings across Main, Playlist and Piano Roll. Save separate playback swing presets from the Channel Rack Swing knob.",
+        "Right-click with Playlist Slice to remove the shorter piece and leave the longer piece at its original time. Hold Alt to cut off the grid.",
+        "Create reusable compound clips from audio, pattern and automation clips. Draw or paint linked copies, apply layout changes to the group, or make one copy unique.",
+        "Adjust clip gain within a selected time range without splitting the audio. Extract the trimmed soundtrack of a reference video onto an audio lane as an editable WAV.",
+        "Configure EQ, Inserts, Sends and Receives independently in the Traditional Alt 1 and Alt 2 Mixer layouts. Each layout remembers its section choices and sizes.",
+        "Name and organize headings in the Simple effects menu. The chosen plug-in still goes into the selected Mixer slot.",
+        "Review timing and polarity of related recordings against one Mixer track. Audition original and proposed alignment and apply selected corrections with ML Phase.",
+        "Master Assistant uses a blue accent.",
+        "Name MIDI Out controller assignments and save them as reusable CC maps. A tempo-synced MIDI Out LFO sends the chosen controller through the existing port, with speed, delay and depth settings.",
+        "Zoom ML Sampler's waveform around the pointer with the wheel or with supported trackpad pinch gestures on Windows and macOS.",
+        "Enter an exact reference tuning such as 432 Hz on the Varispeed control. The project saves the precise value for playback and export.",
+        "Erase the top note with one click when Piano Roll notes overlap, while drag erasing still works. Fixed held Escape closing a workspace after Windows returns focus from an overlay.",
+        "Docked Mixer sections carry their separator and can fold when every member is docked to the same side.",
+        "Windows ASIO input selection now supports up to 64 declared inputs on compatible interfaces."
+      ]
+    },
+    {
+      "date": "2026-12-16",
+      "title": "Lower ASIO input monitoring latency on Windows \u00b7 public build 2026121602",
+      "changes": [
+        "Reduced the extra buffering used when monitoring through a native ASIO driver. AQUILA adds headroom if the device starts missing buffers.",
+        "Added an optional Mix in ASIO callback switch in Settings > Audio. It processes monitored input in the driver\u2019s current buffer with Mixer routing, effects and plug-in delay compensation active. The switch is off by default."
+      ]
+    },
+    {
+      "date": "2026-12-16",
+      "title": "Arranger playback, MIDI clip editing and G522 monitoring \u00b7 public build 2026121601",
+      "changes": [
+        "Click a style name in ML Arranger to hear it with the selected instrument and mixer routing. Previews switch to the chosen pattern, and replacing a style preserves aligned Playlist cuts.",
+        "Fixed doubled hits in generated drum grooves and corrected drum timing when a guitar clip starts partway through a bar.",
+        "Arranger players can follow Playlist harmony, use a selected guide track, or start a song in a manually chosen key and scale.",
+        "MIDI clips now have Playlist fades and gain controls, with a matching clip menu and temporary guides during editing.",
+        "Added an offline Logitech G522 LIGHTSPEED headphone correction profile to the Mixer for monitoring."
+      ]
+    },
+    {
+      "date": "2026-12-15",
+      "title": "Playlist, pattern editing, and modulation improvements \u00b7 public build 2026121503",
+      "changes": [
+        "See the current project filename in the Playlist toolbar. Save As updates it immediately.",
+        "Split by channel and group the results below the first lane. Each new lane links to its Channel Rack instrument, and the original lane links when its routing and clips allow it.",
+        "Use Draw LFO in a plug-in\u2019s MOD panel to turn the current waveform into an editable curve while keeping its rate, depth, and targets.",
+        "Copy Mixer effects with their settings by dragging them to another insert. Deleting inserts keeps the selection in view, and removing a channel can reclaim its unused automatically assigned insert.",
+        "Give repeated instruments unique names, apply channel names to linked tracks, and choose Mallet, Bells, Organ, or Electric Piano icons.",
+        "Reorder patterns from the Playlist Picker or with Ctrl+Shift+Up and Ctrl+Shift+Down. The Channel Rack also refits after switching projects when auto resize is enabled.",
+        "ML Arranger\u2019s Add drummer action now builds one editable part over the selected clip. Arranger previews coordinate playback so they can share the project\u2019s instruments and effects."
+      ]
+    },
+    {
+      "date": "2026-12-15",
+      "title": "Drum separation, detailed snap and Playlist regions \u00b7 public build 2026121502",
+      "changes": [
+        "Separate kick, snare, hi-hat, toms, ride and crash from loops or full mixes. AQUILA asks before downloading the optional 438 MB drum model and processes the audio locally.",
+        "Set custom snap divisions, grid swing and relative or absolute snapping in the Playlist and Piano Roll.",
+        "Turn a loop into a named Playlist region from the ruler. Move and resize regions, export the active loop, or batch export separate region mixes.",
+        "Mix featured colors and typography by area in the Standard theme.",
+        "ML Gain now points straight up at unity and resets to 0 dB when double-clicked."
+      ]
+    },
+    {
+      "date": "2026-12-14",
+      "title": "ML Arranger bands, stem routing and themed stock plugins \u00b7 public build 2026121404",
+      "changes": [
+        "Add individual players, a rhythm section or a full band directly from a Playlist clip. ML Arranger uses the clip's rhythm and detected harmony to generate editable, linked MIDI parts without opening its window.",
+        "Edit multiple players in the Song Overview. Compare rhythm variations, regenerate selected ranges, lock edits, adjust sections and save custom bands for reuse.",
+        "Stem Prep can use existing mixer template tracks or new tracks. Pick a destination manually and optionally create group buses and a Mix Bus.",
+        "Mix Assistant can start with eligible tracks even when some roles and buses are unassigned. The analysis range controls are clearer.",
+        "Stock plugin windows, including ML Saturator, now follow the ML 3036 and ML Smooth themes. Audio clip backgrounds also align with their Playlist lanes."
+      ]
+    },
+    {
+      "date": "2026-12-14",
+      "title": "Replace recording and workflow improvements \u00b7 public build 2026121403",
+      "changes": [
+        "Added Replace recording. Record over part of an existing Playlist track, keep the audio outside the punch, and restore the previous take with one Undo.",
+        "The Audio Clip Picker groups slices from the same edited recording. Expand a group to select individual tuned or warped slices.",
+        "Export portable themes to a file and import them on another computer.",
+        "Added Traditional Alt 1 and Alt 2 mixer layouts and simplified the toolbar.",
+        "Fixed copied or duplicated trimmed MIDI clips so the trimmed notes stay in place."
+      ]
+    },
+    {
+      "date": "2026-12-13",
+      "title": "Minor bug fixes \u00b7 public build 2026121302",
+      "changes": [
+        "Minor bug fixes."
+      ]
+    },
+    {
+      "date": "2026-12-13",
+      "title": "Editable Playlist merges, the ML Clear theme and Mixer controls \u00b7 public build 2026121301",
+      "changes": [
+        "Merge selected patterns into one editable pattern, or combine automation clips with a choice of which parameter links to keep. Undo restores the original placements.",
+        "Choose ML Clear in Settings > Appearance for a new workspace theme across the Playlist, Channel Rack, Piano Roll, Mixer and stock editors.",
+        "Use the expanded twelve-module MOD rack to add and link modulation sources to plug-in parameters.",
+        "Map hosted effect parameters to knobs in the Mixer Channel Strip and save a mapping as a plug-in default.",
+        "Dock or undock selected Mixer inserts together in a single undoable edit.",
+        "Improved Channel Rack resizing and scrolling, Playlist repainting, Mixer controls and Settings typography.",
+        "Reduced copying of embedded plug-in state during deferred project loading."
+      ]
+    },
+    {
+      "date": "2026-12-12",
+      "title": "Plugin modulation, MIDI Out and editing improvements \u00b7 public build 2026121201",
+      "changes": [
+        "Add ML MIDI Out from the Channel Rack or main Add menu to send notes and controller events to compatible instruments or Mixer effects over internal MIDI ports.",
+        "Use MOD in a plug-in's settings strip to link parameters to modulation sources, including LFOs, custom shapes and a step sequencer. Dock the panel on any side of the plug-in window.",
+        "Dock Traditional Mixer buses on the left or right and show or hide the effects panel. Drag saved Mixer track states and effect presets onto a destination, and choose icons for Mixer and Channel Rack channels.",
+        "Use zoom controls in ML Sampler, see clearer waveforms for short transients, and get better contrast in light themes. Import your own headphone correction profile from the profile chooser.",
+        "Jump through menus by typing a letter, assign direct Playlist and Piano Roll snap shortcuts, and use Stop sound to release held MIDI notes.",
+        "See held notes while recording in the Piano Roll. Improved event-lane editing, edge scrolling, fine grid display, and playback of shortened patterns.",
+        "Improved shared renaming and color editing, Japanese filenames, project loading, Master Assistant recovery, Mixer recall and undo for automatic Mixer routing.",
+        "On Windows, bridged 32-bit VST2 plug-ins expose host MIDI and Mixer routing, with an Open plug-in editor button to retry the separate editor. Improved Space handling in native plug-in editors.",
+        "Reorganized stock plug-in menus and updated the English and French User Guides."
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Plug-in MIDI and sidechain routing \u00b7 public build 2026120902",
+      "changes": [
+        "Match MIDI Out and MIDI In port numbers to send MIDI between compatible instruments and mixer effects.",
+        "Drag MIDI and sidechain numbers up or down for quick routing. Click a number to open its selector.",
+        "Choose a mixer effect's sidechain source beside MIDI Out. The wrapper gear hides and restores the routing strip.",
+        "Improved Windows 32-bit VST2 editor loading when the Carla bridge is installed under a Windows profile with accented characters."
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "title": "Mixer, workspace and color workflow update \u00b7 public build 2026120901",
+      "changes": [
+        "Added Ultra Compact to the Traditional Mixer with slimmer strips, clearer FX states and consistent control spacing.",
+        "Drag the Mixer grip to trade meter height for fader travel across the channel bank.",
+        "Auto-hide the toolbar at the top edge of the window. The workspace resizes as the toolbar appears and hides.",
+        "Enter or paste exact six-digit hex colors in custom swatches and Theme Editor color wheels.",
+        "Draw and paint notes at the start of the selected Piano Roll snap cell, and reuse short note lengths accurately.",
+        "Edit MIDI pitch bend in the Piano Roll and set a project key and scale shared with compatible tuning tools.",
+        "Resize the ML Press and ML Limiter editors proportionally.",
+        "Filter Browser results by file type and clone Browser tabs with independent settings.",
+        "On Windows, Locate file and Show in Explorer select the file after the folder loads."
+      ]
+    },
+    {
+      "date": "2026-12-08",
+      "title": "MIDI recording, Piano Roll, and workspace improvements \u00b7 public build 2026120804",
+      "changes": [
+        "MIDI notes played early and held through the count-in are captured at recording start. Toggle this in the Record button menu under Note recording.",
+        "Ctrl+right-drag now zooms the selected area of the Piano Roll, and Ctrl+right-click fits the notes. Velocity and pitch handles follow their notes' colors.",
+        "In Group Piano Roll, notes from other clips on the same instrument appear as outlines by default. Choose Show same-instrument notes as solid in MIDI parts to fill them.",
+        "The Playlist defaults to the Fine grid on new profiles. The attached Mixer inspector has a tighter layout with EQ controls above the graph.",
+        "Add small and large separators when editing the toolbar. The Traditional Mixer has an Extra Compact layout that fits more channels on screen.",
+        "Edit and copy MIDI controller events in the Piano Roll and shape slide curves in Pitch Draw. ML Sampler's envelopes and LFO offer beat-synced divisions.",
+        "On Windows, Show in Explorer and Locate File use the system file selector to reveal the selected item.",
+        "ML Saturator is available in Effects > Distortion on Windows, Linux x64 and both Mac architectures."
+      ]
+    },
+    {
+      "date": "2026-12-08",
+      "title": "ML Saturator, editing and plug-in workflow updates \u00b7 public build 2026120802",
+      "changes": [
+        "ML Saturator adds multiband saturation, oversampling and modulation under Effects > Distortion on Windows.",
+        "Choose Vintage Chorus in ML Chorus for a softly driven, bandwidth-limited stereo chorus. Existing projects retain the Classic Chorus sound.",
+        "Projects saved by ML Studio 1.0 and later (.mls) open in AQUILA. New projects keep the .lmn extension.",
+        "Filter instruments and effects by category in the Plugin Picker. The Traditional Mixer stereo separation knob scales with the available space.",
+        "Type Chords starts at the Piano Roll playhead and supports Space playback after committing a chord. Pattern Score shows playback and lets you choose a starting measure.",
+        "Adjust controls for plug-ins without their own editor by dragging Browser values, and Alt-click to restore defaults.",
+        "Choose musical beat divisions for the LFO rate in ML Sampler. Mix Assistant follows the French interface setting.",
+        "Consolidate Playlist selections with hosted instruments and effects, or send an audio clip\u2019s source to ML Chop.",
+        "ML Patch has a draggable effects rack and routing graph. Plug-in editor resizing runs outside the playback lock.",
+        "MIDI editing, recording lanes, Playlist clip color and Windows plug-in loading receive workflow fixes."
+      ]
+    },
+    {
+      "date": "2026-12-05",
+      "title": "ML Smooth and editing refinements \u00b7 public build 2026120502",
+      "changes": [
+        "Choose ML Smooth in Settings > Appearance for warmer charcoal surfaces, softer separators, a sage transport display, and matching treatments across the Playlist, Piano Roll, Mixer, Browser and stock plug-in editors.",
+        "Use the ML Smooth workspace with its own toolbar, attached Mixer inspector and editor visibility controls. Full Mixer keeps its Original, Clean Modern and Analog finishes.",
+        "Drag the larger gain handle on long Playlist audio clips, including when part of the clip is offscreen. The attached inspector's Output fader adjusts the bus or master while keeping your track selected.",
+        "Adjust Browser preview and metronome levels and routing independently. Resize Mixer separator labels and use the optional channel inspector in the Traditional Mixer.",
+        "Generate more plug-in pictures on Windows using vendor snapshots and an optional editor retry. Keep existing manual pictures and set artwork yourself when a plug-in preview is unavailable.",
+        "Restore Appearance navigation from the full toolbar and keep the Playlist cursor visible when stopped. On macOS, Quit follows the normal save and cancel flow."
+      ]
+    },
+    {
+      "date": "2026-12-05",
+      "title": "Community editing, import and mixing improvements \u00b7 public build 2026120501",
+      "changes": [
+        "Import Ableton Live Arrangement and Pro Tools sessions, review the import report, relink media and save an AQUILA copy.",
+        "Use plus/minus for Playlist pattern navigation. Export multitrack MIDI from the pattern clip menu on all platforms, or drag it to another application from Windows and macOS.",
+        "Edit MIDI controller lanes and bend Piano Roll pitch segments with fixed endpoints. Switch pitch tools directly and adjust per-channel playback delay in the Channel Rack.",
+        "Save custom chord progressions in categorized collections. Organize commands under custom menu headings, assign more keyboard shortcuts, rename Mixer channels by double-click and list external effects beside stock effects.",
+        "Preview processed clip waveforms, bounce the difference made by effects, and analyze source-channel clipping with optional groups, returns and Master.",
+        "Use personal sample folders in Loop Starter. New original material covers Reggae, Dancehall Trap, Soca, R&B and Neo Soul, with a Neo Soul Mix Assistant option.",
+        "Improve Waves VST3 settings recall after reopening a project and report plug-in load failures more clearly. Send the project key and scale to compatible ARA plug-ins.",
+        "Refine the Original Full Mixer artwork, routing and lettering. Add a Standard Mic Pre gain stage across Full Mixer styles and align the left and right compact meter bars.",
+        "Read the bundled User Guide in French when the interface language is French. Show continuous automation point values through Playlist or Piano Roll settings."
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "title": "Mixer responsiveness, video soundtracks, and updater improvements \u00b7 public build 2026120402",
+      "changes": [
+        "Mixer volume, pan, and stereo separation changes reach playback more directly. Fader drags do less work during playback. Hold Ctrl or Shift for finer fader adjustment.",
+        "ML Video Player supports soundtracks on clips longer than 20 minutes. Open video and Relink video filter filenames as you type.",
+        "Double-click a Playlist pattern clip to open the Piano Roll near the notes you clicked. Ctrl+Enter over a Browser sample places it at the Playlist playhead.",
+        "Fixed Mixer and arrangement settings being skipped when reopening a saved project with an empty Channel Rack.",
+        "The optional Project hint bar shows the project name. Long hints can scroll in the toolbar.",
+        "Reset all settings restores workspace and application defaults while preserving projects, recordings and named presets."
+      ]
+    },
+    {
+      "date": "2026-12-04",
+      "title": "Mix Prep, ML OTT, and recording workflow updates \u00b7 public build 2026120401",
+      "changes": [
+        "Mix Prep reviews stem names, Mixer routing, clip gain, and optional Strip Silence in one undoable edit. Local audio detection suggests vocals, drums, guitar, bass, or piano, with editable results.",
+        "ML OTT adds three-band upward and downward compression with live meters and independent thresholds and gain.",
+        "The Playlist displays waveforms while recording and can temporarily enlarge active recording lanes.",
+        "Rename editors select the existing name so you can type over it. The Playlist waveform now reflects Sampler Normalize.",
+        "ML 12 Bit shares pad envelope and mix settings across engines and accepts keyboard input when renaming pads.",
+        "Fixed Playlist take stacking, automation assignment, and clip editing. Reduced redraws during video playback and improved control hints and wheel handling."
+      ]
+    },
+    {
+      "date": "2026-12-03",
+      "title": "Concert Hall in ML Reverb \u00b7 public build 2026120303",
+      "changes": [
+        "New ML Reverb inserts start in Concert Hall. Choose 1970s, 1980s or Now in the Color menu. Matching reverb controls use updated names.",
+        "Both reverb modes keep Off, Gentle and Hard ducking with an Amount control. Existing Plate inserts reopen with their saved sound, and Plate remains available from Mode.",
+        "Enabled Channel Rack steps retain their alternating beat-group colors. Customize both colors in Settings > Appearance > Channel Rack.",
+        "The factory ML Mix Template shows ML Sampler for its starter instrument."
+      ]
+    },
+    {
+      "date": "2026-12-03",
+      "title": "ML Clean, linked Mixer tracks and ML 12 Bit FX \u00b7 public build 2026120302",
+      "changes": [
+        "Added ML Clean, a graphite appearance with clearer editing grids, improved Piano Roll and Playlist selection, and adjustable highlight and skin colors. Enable it in Settings > Appearance.",
+        "Attached Playlist tracks and Mixer inserts can mirror additions, deletions and names. Sample drops route to the paired insert, and ML Clean pattern clips can follow its color. Settings lets you control each behavior.",
+        "Added ML 12 Bit FX, a stereo Mixer effect with SP-1200 and S950 conversion, drive, bit depth, sample-rate reduction and output filtering.",
+        "ML 12 Bit keeps the loaded samples and settings when switching engines. Pad names are editable, Attack starts at 0.0 ms, Trim removes quiet ends from the waveform and playback, and chop selection keeps the zoom.",
+        "Added six-stem separation with separate guitar and piano outputs alongside the four-stem option.",
+        "Improved visual updates for detached Windows plugin editors during a parameter drag while playback is running."
+      ]
+    },
+    {
+      "date": "2026-12-03",
+      "title": "Mixer editing and playback stability \u00b7 public build 2026120301",
+      "changes": [
+        "Mixer Paste applies the copied settings, plugin chain and routing options to all selected tracks. Undo restores the whole paste in one step.",
+        "Fixed a Windows Song mode freeze that could leave the Playlist, meters and controls stuck while audio kept playing.",
+        "Improved responsiveness when editing hosted plugins such as Ozone, and reduced background Mixer work during playback.",
+        "Improved audio continuity when changing plugin latency or routing and when the audio device resets during recording.",
+        "Windows x64 can run eligible VST3 mixer inserts in a separate process and restart them from the insert menu.",
+        "Added VST3 instrument MIDI output routing and improved plugin state recovery.",
+        "Added an optional Playlist clip snap animation and made window, note and clip edges easier to grab for resizing.",
+        "Added Settings shortcuts for Appearance, Controls and Workspace Visibility, and included conditional insert commands in the menu editor."
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "title": "Mixer and Playlist refinements, recording and ML 12 Bit \u00b7 public build 2026120202",
+      "changes": [
+        "The Traditional Mixer has aligned channel borders and faders, clearer EQ and insert controls, and a compact toolbar. The attached Mixer and Playlist share a continuous layout, and uncolored Playlist track borders stay visible when the Mixer is attached.",
+        "Choose Stack recordings from the Record menu to layer audio takes on their own Playlist tracks. Earlier takes stay audible as you record additional passes.",
+        "ML 12 Bit adds a playable Instrument mode, editable slices and expanded waveform controls. New Drumkit pads route to consecutive Mixer inserts by default.",
+        "ML EQ\u2019s Hard De-harsh mode detects resonances across the spectrum, with an updated response display and up to 30 dB of focus. The channel strip\u2019s resonance controls share the revised processing.",
+        "On Windows, plug-in controls stay more responsive during editor gestures. ML EQ window movement and 3036 redraws during Playlist interaction also use less work.",
+        "Playback uses less processing for captured Analog Console models and distributes busy Mixer work more efficiently.",
+        "The User Guide adds recording, recovery, export and troubleshooting guidance."
+      ]
+    },
+    {
+      "date": "2026-12-01",
+      "title": "User Guide fix and ML 12 Bit upgrade \u00b7 public build 2026120108",
+      "changes": [
+        "Fixed a crash when opening the User Guide and restored the link to Mixer presets.",
+        "ML 12 Bit now has 32 pads in four banks, individual Mixer outputs for one-shots, pad names, exact value entry, an Attack control, detailed waveform zoom, and slice removal.",
+        "Piano Roll ghost notes now show faded velocity bars in the Velocity lane.",
+        "Fixed Playlist recording and folder display with the Mixer attached. Global Record and Play can capture the selected MIDI instrument without the Playlist track record button.",
+        "Fixed paused transport notifications for hosted instruments and preserved their editor cursors on Windows."
+      ]
+    },
+    {
+      "date": "2026-12-01",
+      "title": "Minor bug fixes \u00b7 public build 2026120104",
+      "changes": [
+        "Minor bug fixes and stability improvements.",
+        "Press + or \u2212 while the Channel Rack has focus to move to the next or previous pattern.",
+        "Right-click an instrument in the Playlist instrument dropdown to clone it with its current settings or delete it."
+      ]
+    },
+    {
+      "date": "2026-11-30",
+      "title": "Extract MIDI and ML 12 Bit \u00b7 public build 2026113006",
+      "changes": [
+        "Extract MIDI from Playlist audio and turn the results into editable Piano Roll patterns. The first run guides you through installing the optional Dettato engine.",
+        "New instrument: ML 12 Bit, a vintage 12-bit sampler with SP-1200 and S950 modes, drum kits, slice and chop tools, and factory sound banks for both engines."
+      ]
+    },
+    {
+      "date": "2026-11-29",
+      "title": "ML Arranger, Analog Console and the recording workflow update \u00b7 public build 2026112902",
+      "changes": [
+        "ML Arranger adds five independent players for Drums, Bass, Keys, Synth and Guitar. Open Arranger beside Comp in the Playlist. Start from an empty timeline, a Playlist guide or a style clip. Each player keeps its instrument, sections and unfinished draft when you switch tabs or reopen the song.",
+        "Build sections from a beat, find matching rhythms, vary the performance and choose fills, accents or band stops. Edit individual notes and velocities across multiple bars. The Styles browser filters by genre, subgenre and song part and accepts supported MIDI phrases.",
+        "Song Overview shows all five players against one ruler. Use the shared Chord Chart for pitched parts, choose which players follow it, and move, copy, brush, slice or resize chords without moving the player clips. The Arrangement lane keeps song sections visible alongside harmony.",
+        "Audition a draft or play along with the Playlist. Choose each player's volume, instrument and Mixer destination. Apply linked clips to move between the Playlist and Arranger, or keep the part internal for Song playback and export. Older band projects can be converted to independent players with Undo.",
+        "The bundled Arranger library plays offline. Studio instrument packs already on the computer can be installed from Studio sounds, and ML Pure Player shares them. Generated string parts use each articulation\u2019s recorded register. ML Drums can browse factory and installed drum sources alongside a personal sample folder.",
+        "Loop Starter puts Drums, Kick, Tops and Percussion directly into the Channel Rack as ordinary ML Sampler rows in nine electronic genres. Waveforms show trigger positions. Cycle one sample from its row, reroll all four together, or send the layers to editable Playlist audio clips. A populated pattern is preserved.",
+        "Install the curated Loop Starter pack or optionally download the full 8.8 GB Freesound archive to a chosen folder. Progress, cancellation and resume are available from the Rack. Installed loops work offline, appear in the Browser and include per-recording license credits.",
+        "The Mixer's Analog Console adds ML E Desk 400E, ML G Desk 400G, ML Eighty B and ML 50 Desk alongside Classic Desk. The four captured desks and their factory capture bank travel with the app. Each desk has a channel model and a separate Master summing model. New projects start with the console off.",
+        "Console Advanced Settings adds desk thumbnails, channel drive and blend, summing drive and blend, Master width, channel variation, randomization and per-insert overrides. Choose a Mic Pre and input trim per channel, or use ML Tape 821 on the summing bus. Apply commits the advanced edits together. Projects store the chosen models.",
+        "Full Mixer adds console activity lights, switchable VU and stereo peak metering, optional fader peak displays and aligned knob readouts. Mixer separators have adjustable width, color and arrow style. Playlist folders and Mixer sections animate as they fold. Workspace Visibility controls the optional displays.",
+        "Mix Assistant now includes 27 original reference profiles. Choose Gain staging, Gain + leveling or Keep levels. Select a strength and genre, confirm roles and decide whether to include buses. Listen to selected sources in the whole arrangement, then compare and apply the proposed changes.",
+        "The Mix Assistant review measures proposed compression in context, checks the resulting peaks and can recover a safe fader balance when an effects proposal fails review. It can add editable vocal level rides or kick-sensitive bass EQ automation. The analysis view shows track activity, render stage and progress.",
+        "ML Vocals, ML Drum Mix and ML Guitars add dedicated channel processing with redesigned editors, stereo meters and a gain-reduction display. Vocal controls include de-essing, de-harsh and delay. The drum strip offers profiles, polarity and gate or cowbell operation. The guitar strip supports amp modes and re-amplification.",
+        "ML EQ gains a centered dynamic-range handle, improved rendering of overlapping ranges and dedicated De-harsh processing. Full Mixer Tame has Soft and Hard modes. Vocal-profile channel compression and ML Vocals share the updated low-latency compressor.",
+        "ML Vocal Tune and Full Mixer use the updated SnapTune pitch engine. ML Vocal Tune shows input and estimated corrected pitch against the target, note and cents, key, scale and Live latency. Key learning is more consistent across host buffer sizes.",
+        "ML Time Shaper opens on an eight-lane rhythm editor. Program ratchets, microtiming, repeats, reverse and grains, split processing across bands, route modulation, add effects and switch lanes during playback. Import a loop, capture processed audio and export WAV, MIDI notes and CC1. The Classic editor retains saved workflows and performance pads.",
+        "The Time Shaper Classic preset browser supports searching, auditioning and assigning patterns to pads, including compatible presets from a local Flex Beat installation. The factory menus consolidate TIME-12 into ML Time Shaper and rename ML Pulp Filter to ML Filter while retaining saved project compatibility.",
+        "ML Ambient adds a stock ambient instrument with a resizable editor. ML Spacer follows a single Mixer sidechain send automatically. ML Tape offers optional Lo-fi Character controls. Superlux HD 668B joins the monitor-only headphone correction profiles.",
+        "ML Filter and ML Press expose additional editor controls to host automation. Stock plug-ins gain clearer meters, diagrams and repaint behavior on Windows. The stock plugin meters and diagrams visibility setting controls optional plots.",
+        "The Piano Roll's Chord Workspace docks above or below the notes. Type a progression, adjust chord duration, inversion and voicing, audition the draft, then stamp chords or insert its notes in one edit. A separate one-bar Type Chords command and Neo-soul / R&B presets are available.",
+        "Pitch Points gives direct access to per-note bends with soft snapping, an Alt bypass and semitone feedback. The MPE pane can be resized. The revised Note Properties dialog includes duration and pitch dials. Multi-pattern editing keeps the active instrument distinct across repeats.",
+        "Right-click Record and enable Notes and Automation to capture pitch wheel, modulation, sustain, aftertouch, program changes and other instrument controllers alongside notes. Controller-only takes are supported. Adding an instrument while stopped can automatically arm note recording.",
+        "Drop a MIDI groove on the timeline of a linked instrument lane to create a pattern at that position using the existing instrument. New Playlist audio lanes can use named Mixer inserts. Attached lane renaming, repeated Piano Roll note edits, automation-point dragging and toolbar hits after scrolling have been corrected.",
+        "Audio monitoring and playback now handle delayed input packets, transport restarts, warmed console models and repeated edits during playback more efficiently. Hardware-return input delay compensation saves a measured recording offset for the chosen insert and input. Changes also cover hosted-editor lifecycles, Mixer repaint and specific Windows plug-in shutdown cases.",
+        "Playlist drag, brush and marquee work has been reduced during playback. Add instruments without losing the Playlist viewport. Drag a Browser sample across the Playlist or Channel Rack toolbar button to reveal its drop target. Group solo, box zoom, mini-preview heights and four-bar shading have been refined.",
+        "File > Import > Merge project brings selected patterns, channels, Mixer inserts, arrangements and automation into the open song. Review dependencies, routes and timing, choose unused rows or separate arrangements, and undo the merge as one edit.",
+        "Tune to Reference matches a take's note centers to a guide while keeping its timing and vibrato. Auto Vocal opens Mix Assistant for the selected clip and vocal insert. Send chords to Piano Roll turns the chart or selected range into editable notes. Strip Silence processes eligible clips in mixed selections and explains the skipped clips.",
+        "Customize the Playlist and Piano Roll toolbars independently. Controls adds scope-aware shortcut and gesture assignment, conflict review, action sequences and a searchable shortcut list. Sampler stretch pitch supports typed values and selectable increments. New bindings can jump to song, bar, track, clip and marker boundaries.",
+        "Recent projects can recover unnamed sketches and startup can recover after an interrupted project open. Collaboration handles reconnecting participants more reliably. ML Video Player adds per-clip soundtrack level, and ML Audio Visualizer uses its updated product name.",
+        "The bundled Help Guide includes project walkthroughs for Arranger, Console, keyboard expression, vocal repair, sample cycling, rhythm editing and upgrades. The guide search uses the updated reference material.",
+        "Plugin folders on fresh installs and upgrades place ML Drums in Drums and Percussion, ML Ambient in Synths, and ML Vocals, ML Guitars and ML Drum Mix in Channel Strips. The one-time folder update preserves personal organization.",
+        "Plugin Downloads has refreshed packages and verified checksums for Airwindows effects and Airwindows Consolidated, Shortcircuit XT, Full Bucket FB3 and the Blue Cat Freeware Pack on the affected platforms. Zebralette 3 and Triple Cheese now follow the redirect to u-he\u2019s official download host. Plugin Downloads and the picker load pictures on demand by plugin ID, so catalog changes keep each picture with the correct plugin."
+      ]
+    },
+    {
+      "date": "2026-11-25",
+      "title": "Audio stability hotfix \u00b7 public build 2026112502",
+      "changes": [
+        "Improved live input monitoring at very small ASIO buffers and reduced audio underruns when opening, closing, or editing plug-in windows.",
+        "Improved playback recovery when jumping into busy parts of a project.",
+        "Fixed a Linux stock plug-in editor startup failure on some X11 and OpenGL configurations."
+      ]
+    },
+    {
+      "date": "2026-11-24",
+      "title": "ML Studio 1.0 Playlist and Audio Engine Update \u00b7 public build 2026112404",
+      "changes": [
+        "The Playlist track header now offers four Bounce commands. Choose With FX or Without FX and keep the result on a new track or replace the source clips in place.",
+        "Choose an instrument directly from the Playlist track header or open the visual Plugin Picker. Both create a routed instrument and select a new pattern.",
+        "Playlist track names stay clear of the header icons as you resize tracks or change display scaling.",
+        "Adaptive audio buffering improves playback in dense projects while keeping the existing input monitoring behavior.",
+        "Improved stability when closing projects that use third-party plug-ins on Windows.",
+        "Improved FL Studio project import for VST3 plug-in identification and generator playback levels.",
+        "Removed the fixed startup wait in offline rendering so exports can begin when the project is ready."
+      ]
+    },
+    {
+      "date": "2026-11-24",
+      "title": "ML Studio 1.0 \u00b7 public build 2026112403",
+      "changes": [
+        "Quick Fix Update!"
+      ]
+    },
+    {
+      "date": "2026-11-24",
+      "title": "ML Studio workflow, editing and audio updates \u00b7 public build 2026112401",
+      "changes": [
+        "Save favorite folders in the project Open and Save dialogs. Opening older FL Studio projects now preserves more of their layout and shows import details.",
+        "Detach the Channel Rack as a resizable window and dock it again from the title bar or Rack menu. Fixed the Traditional Mixer record button at fractional display scales.",
+        "Drop a Browser instrument onto an existing Rack row to replace it. Place multiple Browser audio files end to end on one Playlist track or stagger them across tracks.",
+        "Import MIDI into ML Pure Player with General MIDI instrument and drum assignments. Save a preferred ML EQ editor size and copy build and system details from Help > About.",
+        "The Make Unique clip command displays its shortcut. Open selected Playlist clips together from the Piano Roll toolbar, shape velocity ramps, and choose Pitch Draw and slide curve shapes.",
+        "Set Gate and Shift for Channel Rack steps. Cut, copy and paste individual Mixer effects across inserts.",
+        "Add ML Hardware Synth to send MIDI to a physical synthesizer and monitor its audio interface return in the Mixer.",
+        "Capture a Mixer insert output for a compatible third-party ARA editor. The resulting Playlist clip starts muted.",
+        "Adjust formants in ML Sampler's Stretch Pro mode. Enable source audio for a Video clip from the Playlist or ML Video Player."
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "title": "Playlist custom colors, ML Drums, and expanded Help \u00b7 public build 2026112301",
+      "changes": [
+        "Right-click a Playlist track header to set a custom color with the same picker and reusable swatches as the Mixer. Color selected headers together and undo the change in one step.",
+        "Pattern clips fit evenly against the Fine Playlist grid, including when you change the width or color of bar lines, beat lines, and track separators.",
+        "ML Drums opens on 32 pads in two banks, with velocity layers, MIDI note learn, choke groups and pad output routing. The sample inspector uses rotary trim controls and provides Start Fade and End Fade for smoothing trimmed hits.",
+        "One-shot Browser drops into ML Drums preserve the sample's source level and stereo balance. Layer replacement keeps the settings you already assigned to that layer.",
+        "Type a time-signature numerator in Project settings, or use the Piano Roll's Time markers menu to set the current pattern's signature or the project numerator.",
+        "Mix Assistant reviews its proposed processing against the song. It uses role-aware compression and EQ and can lift quieter lead vocal phrases. Drum overheads and the drum bus get gentler compression.",
+        "Fixed a Windows resize issue that could leave the Playlist and Mixer too narrow after minimizing and restoring AQUILA.",
+        "Expanded the built-in User Guide with step-by-step help for recent controls and troubleshooting."
+      ]
+    },
+    {
+      "date": "2026-11-22",
+      "title": "ML Studio 1.0 \u00b7 public build 2026112202",
+      "changes": [
+        "Collapse mixer sections at their separators. Right-click a separator to name the section, then use its chevron to fold and reopen the tracks below it. The collapsed strip shows how many tracks it contains.",
+        "Mixer selections use an outline and keep the track number readable. Refined separator spacing and Clean Modern strip colors, with consistent upper and lower surfaces and working VU meters.",
+        "Settings > Appearance groups theme controls by workspace. Search for a control, preview changes live, reset individual values, undo or redo edits, and save a theme. Open relevant controls from Mixer, Playlist, and toolbar context menus.",
+        "Added ML Studio 3036 with adjustable glow, accent colors and optional Synthwave playback lighting. Small text and numbers stay legible in the workspace and compatible stock plug-in editors follow the theme.",
+        "Add a finer Playlist grid with separate color and thickness controls for bars, beats, and track separators. Playlist mute lights now follow mute and solo state, and tracks can be reordered by dragging their headers.",
+        "Audition Browser samples through the selected Mixer track, including its effects, sends, and meters. Drag the preview volume slider while playback continues. The waveform stays within its viewer through +18 dB.",
+        "Added ML 11766 FET and ML LA2AA optical compressors to the stock Mixer effects. Both include wet/dry, sidechain filtering, and switchable gain-reduction and output meters.",
+        "Added ML Video Player for Playlist-synchronized video, with controls for playback, timing, and the monitor appearance.",
+        "Grouped Piano Roll controls by task, improved selection and resize cursors, and kept the approved Legacy artwork sharp at different display scales.",
+        "Improved live input monitoring and Pitch Draw response on held notes. Recorded timing still follows the project's tempo and audio setup.",
+        "Improved plug-in recall, external sidechain routing, and macOS plug-in scanning and file drops.",
+        "Keep Clip Effects automation with its effect during moves and Undo. Checking Mixer capacity before copying a processed clip helps preserve its routing.",
+        "Offline export protects the input project, handles portable project ZIPs and exact render lengths, and writes WAV audio in fixed-size blocks. Autosave reuses a single comparison snapshot.",
+        "Refined toolbar placement, workspace alignment, recovery, and sample drops into Browser collections."
+      ]
+    },
+    {
+      "date": "2026-11-21",
+      "title": "Workflow, stock plugin and editing updates \u00b7 public build 2026112101",
+      "changes": [
+        "Use Ctrl or Command letter shortcuts on non-Latin keyboard layouts without switching languages.",
+        "Multi-output instruments now play all available outputs by default. You can split individual outputs to separate mixer tracks when needed.",
+        "Updated ML Drums, ML Trio and the stock delays, chorus, pitch, space and time tools. The included TIME-12 joins the stock effects.",
+        "ML Reverb has independent ducking controls and a live stereo display. Hard ducking at 100% mutes the wet signal while audio comes in. Stock plugin parameter changes respond more smoothly.",
+        "Mix Assistant uses revised processing decisions and level checks. Master Assistant and ML Plasma include updates to their native audio processing.",
+        "Select and delete multiple channels in the Channel Rack. The selector shows channel activity, and new instruments, samples and automation sort into their matching groups.",
+        "Playlist copies preserve the source on the same lane. Fast right-drag erase checks the full path, and the Playlist and Piano Roll support Ctrl-drag, right-drag and double-click-and-drag to draw loops. Shift-drag moves a loop.",
+        "Double-click or middle-click to reset mixer controls immediately after a drag. Refined mixer view icons, meter alignment, knob highlights and hover redraws.",
+        "Tap tempo from the toolbar, move the docked hint bar through its context menu, and change cursor size under Settings > General > Display. The Legacy cursor pack keeps its original artwork size.",
+        "Fixed Channel Rack step colors, a crash when applying area color adjustments, and duplicate menu row highlights."
+      ]
+    },
+    {
+      "date": "2026-11-20",
+      "title": "ML Drums, Piano Roll Pitch Draw, and plugin fixes \u00b7 public build 2026112001",
+      "changes": [
+        "Added ML Drums, an eight-pad drum machine with a built-in kit, sequencer, sample drag-and-drop, effects, and MIDI export.",
+        "Added Pitch Draw in the Piano Roll with editable bends and vibrato. Supported instruments can play independent note bends. Conventional plugins with a pitch wheel can follow a shared bend.",
+        "Fixed the disabled Download 32-bit VST2 bridge button on Windows. Installing the bridge automatically rescans for legacy plugins.",
+        "Fixed a Windows crash when dropping samples onto ML Drums pads. Undo restores the previous pad sample.",
+        "Added Auto gain to headphone correction to keep monitoring levels more consistent when switching profiles.",
+        "The Playlist Video track can set up FFmpeg on first use and reuse an existing installation, including the Visualizer\u2019s FFmpeg on Windows.",
+        "Windows ASIO buffer changes made in a driver\u2019s control panel now survive the driver restart.",
+        "Playlist loop selections now survive saving and reopening. New instrument takes can use free lanes below the active take.",
+        "Improved recording count-in feedback, Channel Strip fader response, and pattern numbering and playback indicators in the Channel Rack."
+      ]
+    },
+    {
+      "date": "2026-11-19",
+      "title": "Piano Roll loops, Mixer responsiveness, and Playlist fixes \u00b7 public build 2026111901",
+      "changes": [
+        "In Pattern mode, the Piano Roll keeps looping the selected ruler range while you draw, paint, move, resize, delete, or undo and redo note edits. Ctrl+D still clears the range.",
+        "Channel-strip knobs, EQ controls, and grouped faders redraw only the affected Mixer areas, so their controls and value readouts update more smoothly while you drag.",
+        "Playlist loop edges show a resize cursor and can be dragged with either mouse button. Right-clicking inside the loop keeps it active.",
+        "Right-click Delete in the Playlist Clip Picker can remove all selected sources across tabs and their clip placements in one undoable action. The original sample files stay on disk.",
+        "The previous Browser quick fix improved docked resizing and the Downloads layout. Collections can now contain folders and subfolders."
+      ]
+    },
+    {
+      "date": "2026-11-18",
+      "title": "Track colors, Browser library and safer exports \u00b7 public build 2026111802",
+      "changes": [
+        "Set independent track and clip color strengths in the Theme Editor, including flat exact colors for the Traditional and Full Mixer, Playlist headers and clip bodies, and Channel Rack names.",
+        "Keep the right-side Mixer inspector title clear of the size dropdown and window buttons in Full Mixer and Channel Strip views.",
+        "Keep same-name audio and Playlist exports with automatic numbering, or confirm replacements. Multi-format renders and stems share the same number.",
+        "Edit text normally in project name and path fields, Browser and Plugin Picker search, and other built-in fields, with visible carets, selection, clipboard shortcuts and Space.",
+        "Use the new hover-to-open Browser categories, collections and recent items, with a per-profile option to restore the legacy Browser.",
+        "Resize the Tune Vocals editor in the Playlist or double-click its grip to expand and restore it.",
+        "Fix the first playback and cold export of tuned vocals after reopening a project or changing tempo.",
+        "Save a user template as the default for startup and File > New, and use Empty (no tracks) to start with zero Playlist lanes and Mixer inserts.",
+        "Add ML Pure Player, a SoundFont instrument with an optional General MIDI library, and ML Riser, a stock build-up effect."
+      ]
+    },
     {
       "date": "2026-11-17",
       "title": "Selection, audio editing and plugin compatibility fixes \u00b7 public build 2026111703",
@@ -90,7 +666,7 @@
       "title": "Mix Assistant, Score Editor, custom mixer pages and creative workflow updates \u00b7 public build 2026111501",
       "changes": [
         "Added an offline Mix Assistant. Review detected sources and routing, confirm roles and focus, include or exclude buses, choose a genre, then preview and apply gain and stock processing in one undoable step.",
-        "Mix Assistant measures the song before suggesting compressor, EQ and level changes. Its review explains skipped processing. The optional Mix References pack is available on the download website.",
+        "Mix Assistant measures the song before suggesting compressor, EQ and level changes. Its review explains skipped processing.",
         "Added a detachable Score Editor and Arrangement Score for editing written parts, importing MusicXML, and exporting scores and parts. Added Playlist chord, tempo, hit-point and reference video tools for scoring to picture.",
         "Channel Strip Mixer adds SSL 360 Link pages for Filters/EQ, Dynamics and Fader. All effects lists available insert effects. Dock a compatible editor and save custom page widths per plug-in and editor shape.",
         "Plugin Downloads shows which plug-ins were found by the scanner and offers clearer Favorites controls. Updates preserve ordinary and portable plug-in files.",
@@ -142,7 +718,7 @@
       "changes": [
         "Customize the wet/dry knobs in the Traditional Mixer, including the Full Mixer knob style and separate color, width and visibility for the value ring and outer circle.",
         "Adjust hue, saturation, brightness and contrast across 14 interface areas. The Theme Editor groups styles with their colors and adds more controls for shared dials.",
-        "Plugin Downloads offers direct, checksum-verified packages for 51 additional free or open source plugins and six suites. Available packages vary by operating system and architecture.",
+        "Plugin Downloads offers direct, checksum-verified packages for 51 additional plugins and six suites. Available packages vary by operating system and architecture.",
         "Channel Strip view can dock the separately installed SSL 360 Link VST3 on Windows and macOS. Use Link's own controls and maps for compatible third-party VST3 effects. The strip menu opens the setup guide or a separate plugin window.",
         "With Open main menus on hover enabled, click a menu once and then move across the menu bar to switch dropdowns. Submenus also open on hover while a main menu is active.",
         "ML Sampler has an optional right-click setting to drag up or down on TRACK and change its Mixer route. A click still opens the chooser and the mouse wheel still steps through tracks.",

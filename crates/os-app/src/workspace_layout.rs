@@ -12,7 +12,7 @@ const EXT: &str = "lslayout";
 const WINDOWS: [Win; 8] = [Win::Playlist, Win::Mixer, Win::PianoRoll, Win::ChannelRack, Win::Browser, Win::Perf, Win::Tapper, Win::Touch];
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Command { Save, Open, Load(PathBuf), Shortcut(PathBuf), Delete(PathBuf), Previous }
+pub enum Command { Save, Open, Load(PathBuf), Shortcut(PathBuf), Delete(PathBuf), Previous, Reset }
 
 #[derive(Serialize, Deserialize)]
 struct Window {
@@ -26,11 +26,15 @@ struct Layout {
     windows: [Window; 3],
     rack: [f32; 4],
     browser: (bool, f32),
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    workspace: Option<[f32; 2]>,
     auxiliary: [(f32, f32); 3],
     open: Vec<usize>,
     detached: Vec<usize>,
     frames: Vec<Frame>,
     mixer: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    mixer_full_size: Option<u8>,
     attached: bool,
 }
 impl Layout {
@@ -40,11 +44,13 @@ impl Layout {
             windows: std::array::from_fn(|i| {let w = s.wins[i]; Window {rect: [w.rect.x,w.rect.y,w.rect.w,w.rect.h],max:w.maxed,mini:w.mini}}),
             rack: [s.rack_pos.0,s.rack_pos.1,s.rack_size.0,s.rack_size.1],
             browser: (s.show_browser,s.browser_w),
+            workspace: s.dock_work.filter(|r| r.w > 0.0).map(|r| [r.x, r.w]),
             auxiliary: [s.perf.pos,s.tapper.pos,s.touch.pos],
             open: s.z.iter().filter_map(|w| WINDOWS.iter().position(|v| v==w)).collect(),
             detached: s.native_detached.iter().filter_map(|w| WINDOWS.iter().position(|v| v==w)).collect(),
             frames: s.native_frames.iter().filter_map(|(w,f)| WINDOWS.iter().position(|v| v==w).map(|window|Frame{window,pos:f.pos,size:f.size,max:f.max})).collect(),
             mixer: crate::mixer::view(s),
+            mixer_full_size: Some(s.mixer.full_size),
             attached: s.playlist.attached.is_some(),
         }
     }
@@ -54,6 +60,7 @@ impl Layout {
         let rect = |r: &[f32;4]| r.iter().all(|n|n.is_finite() && n.abs()<100000.) && r[2]>=100. && r[3]>=50.;
         if v.version!=1 || !v.windows.iter().all(|w|rect(&w.rect)) || !rect(&v.rack)
             || !matches!(v.mixer,0..=3|10..=17|32)
+            || v.mixer_full_size.is_some_and(|size| size as usize >= crate::mixer::FULL_SIZES.len())
             || !v.browser.1.is_finite() || !(100.0..=5000.0).contains(&v.browser.1)
             || v.open.len()>WINDOWS.len() || v.open.iter().any(|&i|i>=WINDOWS.len())
             || v.detached.len()>4 || v.detached.iter().any(|i|!matches!(i,0|1|2|4))
@@ -83,8 +90,15 @@ impl Layout {
         s.native_frames=self.frames.into_iter().map(|f|(WINDOWS[f.window],crate::layout::MainWin{pos:f.pos,size:f.size,max:f.max})).collect();
         s.native_layout_generation=s.native_layout_generation.wrapping_add(1);
         crate::mixer::set_layout(s,self.mixer);
+        if let Some(size) = self.mixer_full_size {
+            s.mixer.full_size = size;
+            crate::prefs::set_text("mixer_full_size", &size.to_string());
+        }
         s.startup_layout_pending=false;
-        s.dock_work=None;
+        // The first main-window paint knows the actual canvas size and Browser width.
+        s.dock_work = self.workspace
+            .filter(|[x, width]| (0.0..100000.0).contains(x) && (0.0..100000.0).contains(width))
+            .map(|[x, width]| os_ui::Rect::new(x, 0.0, width, 0.0));
         crate::layout::save(s); crate::browser::save_width(s.browser_w);
         app.invalidate();
     }
@@ -108,7 +122,7 @@ pub fn actions() -> Vec<(String, String, Cmd)> {
 pub fn items(_: &State) -> Vec<PItem> {
     if !crate::workspace_visibility::shown(VISIBILITY) {return Vec::new();}
     let item=|label: &str,c|PItem::new(label.to_string(),Cmd::WorkspaceLayout(c));
-    let mut items=vec![item("Save custom layout as...",Command::Save),item("Load custom layout...",Command::Open)];
+    let mut items=vec![item("Save custom layout as...",Command::Save),item("Load custom layout...",Command::Open),item("Reset to stock layout",Command::Reset)];
     let previous=item("Undo last layout change",Command::Previous);
     items.push(if crate::prefs::text("workspace_previous_layout").is_some(){previous}else{previous.off()});
     let paths=presets();
@@ -132,6 +146,29 @@ pub fn run(app: &mut App, command: Command) {
         Command::Load(path) => chosen(app,&path,false),
         Command::Shortcut(path) => crate::input_bindings::layout_shortcut(app,&format!("Window layouts / {}",name(&path))),
         Command::Delete(path) => app.show_msg(Msg::new(Kind::Question,"Delete saved layout",crate::dialog::spans(&["Delete the saved layout ",&name(&path),"? The current workspace stays as it is."]),&[Answer::Yes,Answer::No],Then::DeleteWorkspaceLayout(path))),
+        Command::Reset => {
+            let previous = Layout::capture(&app.state);
+            let mut stock = Layout::capture(&app.state);
+            stock.open = vec![0, 1, 3];
+            stock.detached.clear();
+            stock.frames.clear();
+            stock.attached = false;
+            stock.browser = (true, crate::views::BROWSER_W);
+            let (w,h) = crate::views::rack::DEFAULT_SIZE;
+            stock.rack = [317.0, 195.0, w, h];
+            stock.workspace = None;
+            stock.mixer_full_size = Some(0);
+            stock.mixer = if app.state.vintage_2005 { crate::mixer::TRADITIONAL + 3 } else { crate::mixer::WIDE };
+            if let Ok(value)=serde_json::to_string(&previous) {
+                crate::prefs::set_text("workspace_previous_layout",&value);
+            }
+            stock.apply(app);
+            let s = &mut app.state;
+            let work = s.work_rect();
+            crate::layout::apply_stock_geometry(s,work,true);
+            crate::layout::save(s);
+            app.invalidate();
+        }
         Command::Previous => {
             let result=crate::prefs::text("workspace_previous_layout").ok_or("No previous layout".to_string()).and_then(|v|Layout::decode(v.as_bytes()));
             match result {Ok(v)=>apply(app,v),Err(e)=>app.state.message=Some(e)}
@@ -202,6 +239,73 @@ pub fn deleted(app: &mut App, path: &Path) {
 mod tests {
     use super::*;
     #[test]
+    fn new_project_keeps_windows_at_the_right_edge_across_restart_and_browser_auto_hide() {
+        let temp = tempfile::tempdir().unwrap();
+        let template = temp.path().join("ML Mix Template.lmn");
+        std::fs::write(&template, include_bytes!("../assets/templates/Lemon Starter.flp")).unwrap();
+        let mut canvas = os_ui::Canvas::new(2560, 1380, 1.25).unwrap();
+        for (auto_hide, legacy_overhang, dock_right) in [
+            (false, true, false), (true, true, false), (false, false, false),
+            (true, false, false), (true, false, true),
+        ] {
+            let configure = |app: &mut App| {
+                use crate::views::browser::{OPT_AUTOHIDE, OPT_RIGHT};
+                for (key, enabled) in [(OPT_AUTOHIDE, auto_hide), (OPT_RIGHT, dock_right)] {
+                    if enabled { app.state.browser_opts.insert(key); }
+                    else { app.state.browser_opts.remove(key); }
+                }
+                app.state.show_browser = true;
+            };
+            let mut app = App::new(None);
+            configure(&mut app);
+            app.state.startup_layout_pending = false;
+            app.state.browser_auto_hidden = auto_hide;
+            app.paint(&mut canvas, None);
+            let work = app.state.work_rect();
+            let width = if legacy_overhang { work.right() + 223.84 } else { 1100.0 };
+            let windows = [Win::Mixer, Win::Playlist];
+            app.state.z = windows.to_vec();
+            for (row, win) in windows.into_iter().enumerate() {
+                app.state.wins[win.slot().unwrap()] = WinState {
+                    rect: os_ui::Rect::new(work.right() - width, work.y + row as f32 * 450.0, width, 450.0),
+                    maxed: false,
+                    mini: false,
+                };
+            }
+            if legacy_overhang { app.state.dock_work = None; }
+            save_session(&app);
+
+            let mut reopened = App::new(None);
+            configure(&mut reopened);
+            assert!(reopened.new_from_file(&template, "ML Mix Template"));
+            restore_session(&mut reopened);
+            let check = |app: &mut App, canvas: &mut os_ui::Canvas| {
+                app.paint(canvas, None);
+                let work = app.state.work_rect();
+                for win in windows {
+                    let rect = app.state.win_rect(win);
+                    assert!((rect.right() - work.right()).abs() < 0.02, "{win:?} at {rect:?}, workspace {work:?}");
+                    assert!((rect.w - if legacy_overhang { work.w } else { width }).abs() < 0.02);
+                }
+                assert_eq!(
+                    app.state.win_rect(Win::Mixer).bottom(),
+                    app.state.win_rect(Win::Playlist).y,
+                );
+            };
+            check(&mut reopened, &mut canvas);
+            if auto_hide {
+                let edge = if dock_right { 2047.0 } else { 1.0 };
+                reopened.browser_auto_hide(edge, 500.0);
+                reopened.browser_auto_hide(1024.0, 500.0);
+                assert!(reopened.state.browser_auto_hidden);
+                check(&mut reopened, &mut canvas);
+            }
+            assert!(reopened.new_from_file(&template, "ML Mix Template"));
+            check(&mut reopened, &mut canvas);
+        }
+    }
+
+    #[test]
     fn last_session_closed_windows_and_sizes_override_startup_project_only() {
         let mut app=App::new(None);app.state.session.project=crate::locked::Locked::new(crate::app::test_project());
         let mut canvas=os_ui::Canvas::new(1600,1000,1.).unwrap();app.paint(&mut canvas,None);
@@ -269,6 +373,28 @@ mod tests {
         run(&mut app,Command::Previous);assert_eq!(app.state.wins[0].rect.x,320.);
         assert_eq!(app.state.project,project);
         deleted(&mut app,&path);assert!(!presets().contains(&path));
+    }
+
+    #[test]
+    fn stock_layout_resets_and_undo_restores_the_workspace() {
+        let mut app = App::new(None);
+        *app.state.project = crate::app::test_project();
+        let mut canvas = os_ui::Canvas::new(1920,1080,1.0).unwrap();
+        app.paint(&mut canvas,None);
+        app.state.show_browser = false;
+        app.state.mixer.full_size = 6;
+        app.state.native_detached = vec![Win::Mixer];
+        let before = serde_json::to_value(Layout::capture(&app.state)).unwrap();
+        let project = app.state.project.clone();
+        let command = items(&app.state).into_iter().find(|item| item.label == "Reset to stock layout").unwrap().cmd;
+        crate::playlist::run(&mut app, command);
+        assert!(app.state.show_browser && app.state.native_detached.is_empty());
+        assert_eq!(app.state.mixer.full_size, 0);
+        let work = app.state.work_rect();
+        assert_eq!(app.state.wins[0].rect.bottom(),work.bottom());
+        run(&mut app, Command::Previous);
+        assert_eq!(serde_json::to_value(Layout::capture(&app.state)).unwrap(), before);
+        assert_eq!(app.state.project, project);
     }
 
     #[test]

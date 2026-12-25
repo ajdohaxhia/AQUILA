@@ -128,6 +128,7 @@ pub fn events_in(s: &crate::session::Session, plugins: &Plugins, looks: &Looks) 
     v.push(note_locks(looks));
     v.push(features(s));
     v.push(object_ids(s));
+    v.push(rooms(s));
     v
 }
 
@@ -192,22 +193,59 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
         read_icons(s, &d[1..]);
     }
     if let Some(d) = read(lemon::SLOT_NAMES) {
-        let mut r = Reader(&d[1..]);
-        for _ in 0..r.u32().unwrap_or(0) {
-            let (Some(t), Some(k), Some(len)) = (r.u16(), r.u8(), r.u16()) else { break };
-            let Some(text) = r.take(usize::from(len)) else { break };
-            if let Some(v) = s.project.get_mut().mixer.iter_mut().find(|m| m.index == t).and_then(|m| m.slot_names.get_mut(usize::from(k))) {
-                *v = Some(String::from_utf8_lossy(text).into_owned());
-            }
-        }
+        read_slot_names(s, &d[1..]);
     }
     if let Some(d) = read(lemon::SLOT_COLORS) {
-        let mut r = Reader(&d[1..]);
-        for _ in 0..r.u32().unwrap_or(0) {
-            let (Some(t), Some(k), Some(c)) = (r.u16(), r.u8(), r.take(3)) else { break };
-            if let Some(v) = s.project.get_mut().mixer.iter_mut().find(|m| m.index == t).and_then(|m| m.slot_colors.get_mut(usize::from(k))) {
-                *v = Some(os_model::Rgb::new(c[0], c[1], c[2]));
-            }
+        read_slot_colors(s, &d[1..]);
+    }
+    if let Some(d) = read(lemon::ROOMS) {
+        read_rooms(s, &d[1..]);
+    }
+}
+
+pub fn read_rooms(s: &mut crate::session::Session, d: &[u8]) {
+    let mut r = Reader(d);
+    for _ in 0..r.u32().unwrap_or(0) {
+        let (Some(t), Some(place)) = (r.u16(), r.take(16)) else { break };
+        let at = |k: usize| f32::from_le_bytes([place[4 * k], place[4 * k + 1], place[4 * k + 2], place[4 * k + 3]]);
+        let room = os_model::Room { x: at(0), y: at(1), z: at(2), size: at(3) };
+        if [room.x, room.y].iter().all(|v| (-1. ..=1.).contains(v)) && [room.z, room.size].iter().all(|v| (0. ..=1.).contains(v))
+            && let Some(m) = s.project.get_mut().mixer.iter_mut().find(|m| m.index == t)
+        {
+            m.room = Some(room);
+        }
+    }
+}
+
+/// [`lemon::ROOMS`]: a u32 count, then per placed mixer track its number (u16) and its place (4 f32).
+pub fn rooms(s: &crate::session::Session) -> Event {
+    let mut placed: Vec<_> = s.project.mixer.iter().filter_map(|m| Some((m.index, m.room?))).collect();
+    placed.sort_by_key(|(t, _)| *t);
+    let mut b = start(placed.len());
+    for (t, room) in &placed {
+        b.extend_from_slice(&t.to_le_bytes());
+        [room.x, room.y, room.z, room.size].iter().for_each(|v| b.extend_from_slice(&v.to_le_bytes()));
+    }
+    Event::new(lemon::ROOMS, Value::var(b))
+}
+
+pub fn read_slot_names(s: &mut crate::session::Session, d: &[u8]) {
+    let mut r = Reader(d);
+    for _ in 0..r.u32().unwrap_or(0) {
+        let (Some(t), Some(k), Some(len)) = (r.u16(), r.u8(), r.u16()) else { break };
+        let Some(text) = r.take(usize::from(len)) else { break };
+        if let Some(v) = s.project.get_mut().mixer.iter_mut().find(|m| m.index == t).and_then(|m| m.slot_names.get_mut(usize::from(k))) {
+            *v = Some(String::from_utf8_lossy(text).into_owned());
+        }
+    }
+}
+
+pub fn read_slot_colors(s: &mut crate::session::Session, d: &[u8]) {
+    let mut r = Reader(d);
+    for _ in 0..r.u32().unwrap_or(0) {
+        let (Some(t), Some(k), Some(c)) = (r.u16(), r.u8(), r.take(3)) else { break };
+        if let Some(v) = s.project.get_mut().mixer.iter_mut().find(|m| m.index == t).and_then(|m| m.slot_colors.get_mut(usize::from(k))) {
+            *v = Some(os_model::Rgb::new(c[0], c[1], c[2]));
         }
     }
 }
@@ -215,7 +253,7 @@ pub fn apply_session(s: &mut crate::session::Session, file: &FlpFile) {
 /// The icons of an opened FLP: each channel's and mixer track's icon number (events 155 and 95) that has a picture in
 /// the Change icon... list ([`crate::edit::playlist::FLP_ICONS`]). A `.lemon` file's icons are its own (event 193), so a
 /// choice made in Lemon Studio, None too, wins over the numbers its FLP events keep.
-fn from_flp(s: &mut crate::session::Session) {
+pub fn from_flp(s: &mut crate::session::Session) {
     let name = |i: crate::icon::Icon| ICONS.iter().find(|(_, x)| *x == i).map(|&(n, _)| n.to_string());
     s.project.write_if(|p| {
         let mut changed = false;
@@ -239,7 +277,7 @@ fn from_flp(s: &mut crate::session::Session) {
 /// number (u16: the channel's position in the rack, or the mixer track) and slot (u8, 0 unless an effect slot), and the
 /// icon's name (u8 length, UTF-8; the names of the Change icon... menu). A channel is kept by its position, since the
 /// file holds the channels in rack order and ids are not saved.
-fn icons(s: &crate::session::Session) -> Event {
+pub fn icons(s: &crate::session::Session) -> Event {
     let p = &s.project;
     // Only names this version knows (as the menu offers them).
     fn known(n: &Option<String>) -> Option<&str> {
@@ -267,7 +305,7 @@ fn icons(s: &crate::session::Session) -> Event {
     Event::new(lemon::ICONS, Value::var(b))
 }
 
-fn read_icons(s: &mut crate::session::Session, d: &[u8]) {
+pub fn read_icons(s: &mut crate::session::Session, d: &[u8]) {
     let mut r = Reader(d);
     for _ in 0..r.u32().unwrap_or(0) {
         let (Some(kind), Some(n), Some(k), Some(len)) = (r.u8(), r.u16(), r.u8(), r.u8()) else { break };
@@ -288,7 +326,7 @@ fn read_icons(s: &mut crate::session::Session, d: &[u8]) {
 }
 
 /// [`lemon::SLOT_NAMES`]: a u32 count, then per slot its mixer track (u16), slot (u8) and name (u16 length, UTF-8).
-fn slot_names(s: &crate::session::Session) -> Event {
+pub fn slot_names(s: &crate::session::Session) -> Event {
     let mut v: Vec<((u16, u8), &String)> = Vec::new();
     for m in &s.project.mixer {
         v.extend(m.slot_names.iter().enumerate().filter_map(|(k, n)| Some(((m.index, k as u8), n.as_ref()?))));

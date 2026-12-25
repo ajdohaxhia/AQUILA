@@ -358,6 +358,26 @@ impl Engine {
         self.tail = 0;
         self.ended.clear();
     }
+    pub(crate) fn acid_effects(
+        &mut self,
+        patch: &Patch,
+        tempo: f32,
+        left: &mut [f32],
+        right: &mut [f32],
+    ) {
+        let rack = &mut self.modular[0];
+        rack.prepare(patch);
+        for (left, right) in left.iter_mut().zip(right) {
+            let pair = rack.tick([*left, *right], patch, patch, 0, tempo);
+            *left = pair[0].clamp(-0.98, 0.98);
+            *right = pair[1].clamp(-0.98, 0.98);
+        }
+    }
+
+    pub(crate) fn reset_acid_effects(&mut self) {
+        self.modular[0].reset();
+    }
+
     pub fn set(&mut self, p: Patch) {
         self.target = std::array::from_fn(|i| {
             if p[i].is_finite() {

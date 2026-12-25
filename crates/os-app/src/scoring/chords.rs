@@ -202,6 +202,77 @@ pub fn poll(app: &mut App) {
     app.invalidate();
 }
 
+pub(super) fn to_pattern(s: &mut State) -> Option<String> {
+    use crate::{harmony, history::Snap, patterns};
+    use os_model::{ChannelKind, Clip, Note};
+
+    let Some(channel) = s.project.channels.get(s.selected_channel)
+        .filter(|c| matches!(c.kind, ChannelKind::Sampler | ChannelKind::Plugin | ChannelKind::Layer))
+        .map(|c| c.index) else {
+        return Some("Select a pitched instrument in the Channel Rack first.".into());
+    };
+    let chart = &data(s).chords;
+    let (Some(first), Some(last)) = (chart.first(), chart.last()) else {
+        return Some("Add chords to the Playlist chord chart first.".into());
+    };
+    let end = if last.symbol == "N.C." { last.tick } else {
+        let bar = s.project.bar_ticks().max(1);
+        (last.tick / bar * bar).saturating_add(bar)
+    };
+    let (from, to) = s.project.playlist_loop.filter(|(a, b)| a != b)
+        .map_or((first.tick, end), |(a, b)| (a.min(b), a.max(b).min(end)));
+    let mut notes = Vec::new();
+    let mut previous = Vec::<u16>::new();
+    let mut voicing = harmony::Harmony::default();
+    voicing.octave = 5;
+    let mut last_note = from;
+    for (i, block) in chart.iter().enumerate() {
+        let a = from.max(block.tick);
+        let b = to.min(chart.get(i + 1).map_or(end, |next| next.tick));
+        if a >= b { continue; }
+        let Ok(mut parsed) = harmony::parse(&block.symbol, &voicing) else { continue };
+        if parsed.len() != 1 { continue; }
+        let mut chord = parsed.remove(0);
+        if chord.bass == -2 { chord.bass = -1; }
+        let keys = if previous.is_empty() || chord.inversion != 0 {
+            voicing.keys(&chord)
+        } else {
+            (-2i8..=3).map(|inversion| {
+                chord.inversion = inversion;
+                (voicing.keys(&chord), inversion)
+            }).filter(|(keys, _)| !keys.is_empty()).min_by_key(|(keys, inversion)| {
+                let motion = keys.iter().map(|key| previous.iter().map(|p| p.abs_diff(*key))
+                    .min().unwrap_or_default()).sum::<u16>();
+                (motion, inversion.unsigned_abs())
+            }).map_or_else(Vec::new, |(keys, _)| keys)
+        };
+        notes.extend(keys.iter().map(|&key| Note { key, length: b - a, ..Note::step(channel, a - from) }));
+        if !keys.is_empty() { last_note = b; previous = keys; }
+    }
+    if notes.is_empty() { return Some("There are no playable chords in this range.".into()); }
+    let Some(pattern) = patterns::vacant_slot(s) else {
+        return Some("There are no free patterns.".into());
+    };
+    let Some(track) = (0..pl::TRACKS).find(|&track| !pl::clips(s).iter().any(|clip| clip.track == track)
+        && pl::track_info(s, track).is_none_or(|row| *row == os_model::PlaylistTrack::new(u32::from(track) + 1))) else {
+        return Some("Free a Playlist track for the chord pattern.".into());
+    };
+
+    let undo = Snap::pattern_slot(s, pattern);
+    pl::snapshot_with(s, "Send chords to Piano Roll", undo);
+    let p = patterns::pat_mut(s, pattern);
+    p.name = Some("Chord chart".into());
+    p.notes = notes;
+    let source = ClipSource::Pattern(pattern);
+    pl::arr_mut(s).clips.push(Clip::new(from, last_note - from, track, source));
+    pl::reveal_track(s, track);
+    s.playlist.sel = vec![pl::clips(s).len() - 1];
+    patterns::select(s, pattern);
+    s.piano.clear_selection();
+    s.raise(Win::PianoRoll);
+    Some("Chord notes added using the selected instrument.".into())
+}
+
 const NAMES: [&str; 12] = [
     "C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B",
 ];
@@ -426,7 +497,7 @@ fn track(
     out
 }
 
-fn midi(
+pub(crate) fn midi(
     notes: &[(f64, f64, u16)],
     duration: f64,
     grid: &impl Fn(f64) -> f64,
@@ -468,7 +539,7 @@ fn midi(
     Ok(track(&frames, duration, true, grid))
 }
 
-fn audio(
+pub(crate) fn audio(
     sample: &Sample,
     from: f64,
     to: f64,
@@ -563,6 +634,58 @@ fn audio(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sends_chart_to_editable_notes_in_the_selected_range() {
+        let mut app = App::new(None);
+        *app.state.project = crate::app::test_project();
+        app.state.selected_channel = 0;
+        let chart = vec![
+            Chord { tick: 96, symbol: "C/E".into() },
+            Chord { tick: 288, symbol: "Gm7".into() },
+            Chord { tick: 480, symbol: "N.C.".into() },
+        ];
+        pl::arr_mut(&mut app.state).timeline.chords = chart.clone();
+        app.state.project.playlist_loop = Some((192, 384));
+        let clips = pl::clips(&app.state).len();
+        let result = super::super::run(&mut app, Command::ChordPattern).unwrap();
+        assert!(result.contains("added"), "{result}");
+        let s = &mut app.state;
+        let generated = pl::clips(s).last().unwrap().clone();
+        assert_eq!((generated.position, generated.length), (192, 192));
+        let notes = s.project.pattern(s.pattern).unwrap().notes.clone();
+        assert!(notes.iter().all(|n| n.length == 96 && (n.position == 0 || n.position == 96)));
+        assert!(notes.iter().any(|n| n.position == 0 && n.key % 12 == 4));
+        assert_eq!(data(s).chords, chart);
+        let bytes = os_flp::project::create(&s.project).unwrap().to_bytes().unwrap();
+        let reopened = os_flp::project::load(&os_flp::FlpFile::parse(&bytes).unwrap()).unwrap();
+        assert_eq!(reopened.pattern(s.pattern).unwrap().notes, notes);
+        assert!(crate::history::undo(s).is_some());
+        assert_eq!(pl::clips(s).len(), clips);
+        assert!(crate::history::redo(s).is_some());
+        assert_eq!(pl::clips(s).last().unwrap(), &generated);
+    }
+
+    #[test]
+    fn measure_existing_detector_on_guitarset() {
+        let Some(directory) = std::env::var_os("ML_CHORD_BENCH") else { return; };
+        let root = std::path::PathBuf::from(directory);
+        let mut result = std::collections::BTreeMap::new();
+        for entry in std::fs::read_dir(&root).unwrap().flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("wav") { continue; }
+            let annotations: serde_json::Value = serde_json::from_slice(&std::fs::read(path.with_extension("json")).unwrap()).unwrap();
+            let beats = annotations["beats_s"].as_array().unwrap();
+            let score = |at: f64| beats.iter().filter_map(|beat| beat.as_f64())
+                .map(|beat| (beat - at).abs()).fold(f64::INFINITY, f64::min);
+            let sample = os_engine::sample::load_shared(&path).unwrap();
+            let duration = sample.frames() as f64 / f64::from(sample.rate);
+            result.insert(path.file_stem().unwrap().to_string_lossy().into_owned(),
+                audio(&sample, 0., duration, 1., &score).unwrap());
+        }
+        assert!(!result.is_empty());
+        std::fs::write(root.join("ml-studio.json"), serde_json::to_vec_pretty(&result).unwrap()).unwrap();
+    }
 
     #[test]
     fn keeps_sustained_harmony_through_passing_notes_and_marks_silence() {

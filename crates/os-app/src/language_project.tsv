@@ -1,0 +1,63 @@
+# English	French	Spanish	German	Brazilian Portuguese	Italian	Korean	Japanese	Simplified Chinese
+Easy	Simple	Básico	Einfach	Simples	Semplice	간단	基本	基本
+Formats	Formats	Formatos	Formate	Formatos	Formati	형식	形式	格式
+Source	Source	Origen	Quelle	Origem	Sorgente	소스	ソース	来源
+Quality	Qualité	Calidad	Qualität	Qualidade	Qualità	품질	品質	质量
+Extras	Options supplémentaires	Opciones adicionales	Extras	Opções adicionais	Opzioni aggiuntive	추가 옵션	追加オプション	附加选项
+Name	Nom	Nombre	Name	Nome	Nome	이름	名前	名称
+Whole song	Morceau entier	Canción completa	Ganzer Song	Música inteira	Brano intero	곡 전체	ソング全体	整首歌曲
+Current pattern	Motif actuel	Patrón actual	Aktuelles Pattern	Padrão atual	Pattern attuale	현재 패턴	現在のパターン	当前样式
+Range	Plage	Intervalo	Bereich	Intervalo	Intervallo	범위	範囲	范围
+Whole	Tout	Todo	Gesamt	Tudo	Tutto	전체	全体	全部
+Selection	Sélection	Selección	Auswahl	Seleção	Selezione	선택 영역	選択範囲	选区
+Regions	Régions	Regiones	Regionen	Regiões	Regioni	영역	リージョン	区域
+Tail	Fin du son	Cola	Ausklang	Cauda	Coda	잔향	テール	尾音
+Ring out	Laisser résonner	Dejar resonar	Ausklingen lassen	Deixar soar	Lascia risuonare	끝까지 재생	余韻を残す	保留尾音
+Wrap	Boucler la fin	Plegar al inicio	An den Anfang legen	Repassar ao início	Riporta all’inizio	처음으로 연결	先頭に回す	折回开头
+Channels	Canaux	Canales	Kanäle	Canais	Canali	채널	チャンネル	通道
+Resampling	Rééchantillonnage	Remuestreo	Resampling	Reamostragem	Ricampionamento	리샘플링	リサンプリング	重采样
+Dither	Dithering	Difuminado	Dithering	Dither	Dithering	디더링	ディザリング	抖动
+HQ for plugins	Plugins en haute qualité	Plugins en alta calidad	Hohe Plug-in-Qualität	Plugins em alta qualidade	Plugin in alta qualità	플러그인 고음질	プラグイン高品質	插件高质量
+Split mixer tracks	Pistes de mixage séparées	Separar pistas del mezclador	Mixerspuren einzeln	Separar faixas do mixer	Separa le tracce del mixer	믹서 트랙 분리	ミキサートラックを分ける	分别导出混音器轨道
+Include the master	Inclure le master	Incluir el máster	Master einbeziehen	Incluir o master	Includi il master	마스터 포함	マスターを含める	包含主通道
+Insert effects	Effets d’insert	Efectos de inserción	Insert-Effekte	Efeitos de insert	Effetti insert	인서트 이펙트	インサートエフェクト	插入效果
+Master effects	Effets du master	Efectos del máster	Master-Effekte	Efeitos do master	Effetti master	마스터 이펙트	マスターエフェクト	主通道效果
+Playlist markers	Marqueurs de Playlist	Marcadores de Playlist	Playlist-Marker	Marcadores da Playlist	Marcatori della Playlist	플레이리스트 마커	プレイリストのマーカー	播放列表标记
+Note markers	Marqueurs de notes	Marcadores de notas	Notenmarker	Marcadores de notas	Marcatori delle note	노트 마커	ノートマーカー	音符标记
+Open the folder when done	Ouvrir le dossier à la fin	Abrir la carpeta al terminar	Ordner nach Abschluss öffnen	Abrir a pasta ao concluir	Apri la cartella al termine	완료 시 폴더 열기	完了後にフォルダーを開く	完成后打开文件夹
+Gapless	Sans coupure	Sin pausas	Lückenlos	Sem pausas	Senza interruzioni	끊김 없음	ギャップレス	无间隙
+Solo Playlist tracks	Isoler les pistes Playlist	Pistas de Playlist en solo	Playlist-Spuren solo	Isolar faixas da Playlist	Tracce Playlist in solo	플레이리스트 트랙 솔로	プレイリストのトラックをソロ	播放列表轨道独奏
+Auto-number duplicate exports	Numéroter les exports en double	Numerar exportaciones duplicadas	Doppelte Exporte nummerieren	Numerar exportações duplicadas	Numera le esportazioni duplicate	중복 내보내기 자동 번호 지정	重複する書き出しに連番を追加	为重名导出自动编号
+2-point linear	Linéaire 2 points	Lineal de 2 puntos	Linear, 2 Punkte	Linear de 2 pontos	Lineare a 2 punti	2점 선형	2 点線形	2 点线性
+27-point sinc (playback)	Sinc 27 points (lecture)	Sinc de 27 puntos (reproducción)	Sinc, 27 Punkte (Wiedergabe)	Sinc de 27 pontos (reprodução)	Sinc a 27 punti (riproduzione)	27점 싱크 (재생)	27 点 sinc（再生）	27 点 sinc（播放）
+Import MIDI	Importer du MIDI	Importar MIDI	MIDI importieren	Importar MIDI	Importa MIDI	MIDI 가져오기	MIDI をインポート	导入 MIDI
+Accept	Accepter	Aceptar	Übernehmen	Aceitar	Accetta	승인	確定	接受
+All tracks	Toutes les pistes	Todas las pistas	Alle Spuren	Todas as faixas	Tutte le tracce	모든 트랙	すべてのトラック	所有轨道
+New project	Nouveau projet	Nuevo proyecto	Neues Projekt	Novo projeto	Nuovo progetto	새 프로젝트	新規プロジェクト	新建工程
+Rename project	Renommer le projet	Cambiar nombre del proyecto	Projekt umbenennen	Renomear projeto	Rinomina progetto	프로젝트 이름 바꾸기	プロジェクト名を変更	重命名工程
+Data folder name	Nom du dossier de données	Nombre de la carpeta de datos	Name des Datenordners	Nome da pasta de dados	Nome della cartella dati	데이터 폴더 이름	データフォルダー名	数据文件夹名称
+Rename data folder	Renommer le dossier de données	Cambiar nombre de la carpeta de datos	Datenordner umbenennen	Renomear pasta de dados	Rinomina cartella dati	데이터 폴더 이름 바꾸기	データフォルダー名を変更	重命名数据文件夹
+Use the project name	Utiliser le nom du projet	Usar el nombre del proyecto	Projektnamen verwenden	Usar o nome do projeto	Usa il nome del progetto	프로젝트 이름 사용	プロジェクト名を使う	使用工程名称
+Create new project folder	Créer un dossier de projet	Crear carpeta del proyecto	Projektordner erstellen	Criar pasta do projeto	Crea cartella del progetto	새 프로젝트 폴더 만들기	プロジェクトフォルダーを作成	新建工程文件夹
+Don't show this in the future	Ne plus afficher	No volver a mostrar	Nicht mehr anzeigen	Não mostrar novamente	Non mostrare più	다시 표시하지 않기	今後表示しない	不再显示
+Don't show again	Ne plus afficher	No volver a mostrar	Nicht mehr anzeigen	Não mostrar novamente	Non mostrare più	다시 표시하지 않기	今後表示しない	不再显示
+Don't move or copy	Ne rien déplacer ni copier	No mover ni copiar	Nicht verschieben oder kopieren	Não mover nem copiar	Non spostare né copiare	이동하거나 복사하지 않기	移動もコピーもしない	不移动或复制
+files created for this project to the folder	les fichiers créés pour ce projet dans le dossier	los archivos creados para este proyecto a la carpeta	der für dieses Projekt erstellten Dateien in den Ordner	os arquivos criados para este projeto para a pasta	i file creati per questo progetto nella cartella	이 프로젝트의 파일을 폴더에	プロジェクト用のファイルをフォルダーへ	为此工程创建的文件到文件夹
+Information...	Informations...	Información...	Informationen...	Informações...	Informazioni...	정보...	情報...	信息...
+Time settings	Réglages temporels	Ajustes de tiempo	Zeiteinstellungen	Configurações de tempo	Impostazioni temporali	시간 설정	時間設定	时间设置
+Title	Titre	Título	Titel	Título	Titolo	제목	タイトル	标题
+Author	Auteur	Autor	Autor	Autor	Autore	작성자	作者	作者
+Web link	Lien web	Enlace web	Weblink	Link da web	Link web	웹 링크	ウェブリンク	网页链接
+Genre	Genre	Género	Genre	Gênero	Genere	장르	ジャンル	流派
+Timebase	Base de temps	Base de tiempo	Zeitbasis	Base de tempo	Base temporale	시간 기준	タイムベース	时间基准
+Numerator	Numérateur	Numerador	Zähler	Numerador	Numeratore	분자	分子	分子
+Denominator	Dénominateur	Denominador	Nenner	Denominador	Denominatore	분모	分母	分母
+Create	Créer	Crear	Erstellen	Criar	Crea	만들기	作成	创建
+Select or create a project folder	Choisir ou créer un dossier de projet	Seleccionar o crear una carpeta de proyecto	Projektordner auswählen oder erstellen	Selecionar ou criar uma pasta de projeto	Seleziona o crea una cartella di progetto	프로젝트 폴더 선택 또는 만들기	プロジェクトフォルダーを選択または作成	选择或创建工程文件夹
+Preparing files...	Préparation des fichiers...	Preparando archivos...	Dateien werden vorbereitet...	Preparando arquivos...	Preparazione dei file...	파일 준비 중...	ファイルを準備中...	正在准备文件...
+Close without exporting (Esc)	Fermer sans exporter (Échap)	Cerrar sin exportar (Esc)	Ohne Export schließen (Esc)	Fechar sem exportar (Esc)	Chiudi senza esportare (Esc)	내보내지 않고 닫기 (Esc)	書き出さずに閉じる（Esc）	关闭而不导出（Esc）
+Render and write the files (Enter)	Effectuer le rendu et enregistrer les fichiers (Entrée)	Renderizar y guardar los archivos (Intro)	Rendern und Dateien speichern (Enter)	Renderizar e gravar os arquivos (Enter)	Esegui il rendering e salva i file (Invio)	렌더링 및 파일 저장 (Enter)	レンダリングしてファイルを保存（Enter）	渲染并写入文件（Enter）
+Follow Linux desktop appearance	Suivre l’apparence du bureau Linux	Seguir la apariencia del escritorio Linux	Erscheinungsbild des Linux-Desktops übernehmen	Acompanhar a aparência da área de trabalho Linux	Segui l’aspetto del desktop Linux	리눅스 데스크톱 모양 따르기	Linux デスクトップの外観に合わせる	跟随 Linux 桌面外观
+Playlist track lock buttons	Boutons de verrouillage des pistes	Botones de bloqueo de pistas	Schlossschaltflächen für Playlist-Spuren	Botões de bloqueio das faixas	Pulsanti di blocco delle tracce	플레이리스트 트랙 잠금 버튼	プレイリストのトラックロックボタン	播放列表轨道锁定按钮
+Lock Playlist track	Verrouiller la piste Playlist	Bloquear pista de la lista	Playlist-Spur sperren	Bloquear faixa da Playlist	Blocca traccia della Playlist	플레이리스트 트랙 잠금	プレイリストトラックをロック	锁定播放列表轨道
+Unlock Playlist track	Déverrouiller la piste Playlist	Desbloquear pista de la lista	Playlist-Spur entsperren	Desbloquear faixa da Playlist	Sblocca traccia della Playlist	플레이리스트 트랙 잠금 해제	プレイリストトラックのロックを解除	解锁播放列表轨道

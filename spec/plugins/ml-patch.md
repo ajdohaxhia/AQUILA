@@ -25,10 +25,15 @@ This implements the effect-map workflow, not Patcher preset compatibility or ful
 feature parity. Instruments/MIDI, custom control surfaces, nested patches and
 feedback are not supported. Each macro controls one exposed child parameter.
 
+The redesigned map draws on the graph workflow and cable controls of
+[TugMultiEffect](https://tugrulakyuz.gumroad.com/l/vppufb). The five factory
+patches instantiate existing linked ML Studio processors and store ordinary
+version 1 node states.
+
 ## Processing
 
 Topologically ordered stereo main/sidechain edges, 32 effects and 96 cables.
-Parallel inputs sum without automatic normalization. Compensation is the maximum
+Parallel inputs sum without automatic normalization. Each cable supports −60 to +6 dB trim, mute and polarity inversion. Older cables default to unity gain and normal polarity. Gain changes ramp in the processing loop without resetting effects or their delay lines. Compensation is the maximum
 upstream arrival time at each main/sidechain junction. The whole patch reports its
 output latency; bypassed nodes retain delay. Dynamic child latency changes mute
 the graph until UI-thread re-planning completes. Graph edits fade in over 128
@@ -39,6 +44,13 @@ The audio callback uses prepared 1024-frame scratch blocks, fixed graph topology
 preallocated delay lines, bounded automation events and `try_lock`. File access,
 plugin instantiation, state serialization and delay allocation happen on the UI
 thread. A busy/missing child produces silence, never an unaligned dry fallback.
+
+Dry, wet and output gains are independent. The master dry signal is delayed to match
+the output path. Their neutral defaults reproduce prior projects. A drop onto a
+cable retains its gain, polarity, mute and destination port on the downstream half.
+Free placement allows users to wire a new parallel branch without changing live
+routing. The left instrument-style rack, zoomable graph and lower parameter dock
+use the host's built-in UI.
 
 ## UI and persistence
 

@@ -235,7 +235,6 @@ impl Cables {
     }
 
     /// General settings ▸ Animations as the user set it (the cables may hang still anyway, `paint_cost`).
-    #[cfg(test)]
     pub fn animations(&self) -> bool {
         !self.off
     }
@@ -422,7 +421,7 @@ impl Cables {
         }
     }
 
-    fn bounds(&self) -> Option<Rect> {
+    pub(crate) fn bounds(&self) -> Option<Rect> {
         let mut pts = self.ropes.iter().flat_map(|r| r.p.iter());
         let &(x, y) = pts.next()?;
         let (mut x0, mut y0, mut x1, mut y1) = (x, y, x, y);

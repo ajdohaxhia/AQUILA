@@ -16,7 +16,7 @@ use crate::prefs::language::Language;
 fn tr(s: &str) -> &str { Language::current().text(s) }
 use crate::app::{Action, State, Ui};
 use crate::dialog::{Body, DHit, Field, Kind, Modal, Msg};
-use crate::filedlg::{self as fd, FileDlg, Focus, Mode, PlaceKind, SortBy, HEAD_H, ROW_H};
+use crate::filedlg::{self as fd, FileDlg, Focus, Mode, PlaceKind, SortBy, HEAD_H, PLACE_H, ROW_H};
 use crate::icons::{self, Icon};
 use crate::timesig::SigForm;
 
@@ -44,31 +44,49 @@ const MAX_W: f32 = 560.0;
 pub(super) const BTN_W: f32 = 64.0;
 pub(super) const BTN_H: f32 = 31.0;
 
+pub(crate) mod studio;
+
 /// Every open dialog, bottom to top, each over a veil that covers the window (and what is under it).
 pub fn paint(ui: &mut Ui, s: &State) {
     let full = Rect::new(0.0, 0.0, s.screen.0, s.screen.1);
     for m in &s.dialogs {
+        if matches!(m.body, Body::Arranger(_)) || matches!(&m.body, Body::File(f) if f.native.is_some()) {continue;}
         ui.c.fill_rect(full, Color::rgb(0).with_alpha(80));
         let voice_orb = matches!(m.body, Body::VoiceAssistant) && matches!(s.voice_ui.screen,
             crate::voice_assistant::Screen::Listening | crate::voice_assistant::Screen::Processing |
             crate::voice_assistant::Screen::Ready | crate::voice_assistant::Screen::Result);
         ui.hit(full, if voice_orb { Action::Dlg(DHit::Voice(crate::voice_assistant::Button::Dismiss)) } else { Action::Swallow }, "");
         match &m.body {
-            Body::Patch(f)=>{let r=place(s,m,(s.screen.0-24.).clamp(760.,1120.),(s.screen.1-30.).clamp(620.,680.));frame(ui,r,"ML Patch");crate::ml_patch::paint(ui,r,f);},
+            Body::Patch(f)=>{let r=place(s,m,(s.screen.0-24.).clamp(720.,1360.),(s.screen.1-30.).clamp(510.,820.));frame(ui,r,"ML Patch");crate::ml_patch::paint(ui,r,f);},
+            Body::Arcade(browser) => super::arcade::paint(ui, s, m, browser),
             Body::ClipFx(channel,page)=>{let r=place(s,m,510.,386.);frame(ui,r,"Clip Effects");crate::clip_effects::paint(ui,s,r,*channel,*page);},
-            Body::Collaboration(f)=>{let r=place(s,m,594.,454.);frame(ui,r,"Collaborate - direct host");crate::collaboration::paint(ui,r,f);},
+            Body::Collaboration(f)=>{let r=place(s,m,594.,400.);frame(ui,r,"Collaborate - direct host");crate::collaboration::paint(ui,r,f);},
             Body::Normalize(f)=>{let r=place(s,m,440.,260.);frame(ui,r,"Normalize audio clips");crate::clip_normalize::paint(ui,r,f);},
+            Body::Immersive(view) => {
+                let (w, h) = crate::immersive::SIZE;
+                let r = place(s, m, w, h);
+                frame(ui, r, "Immersive mix");
+                crate::immersive::paint(ui, s, r, view);
+            }
+            Body::MixPrep(f) => crate::mix_prep::paint(ui, s, m, f),
             Body::StripSilence(f)=>{let r=place(s,m,550.,470.);frame(ui,r,"Strip silence");crate::strip_silence::paint(ui,r,f);},
+            Body::TransientSlice(form) => {
+                let r = place(s, m, 540., 285.);
+                frame(ui, r, "Slice at transients");
+                crate::playlist::transients::paint(ui, r, form);
+            }
             Body::VocalAlign(form) => {
                 let r = place(s, m, (s.screen.0 - 24.).clamp(500., 830.), 438.);
-                frame(ui, r, "Vocal Align");
+                frame(ui, r, form.title());
                 crate::vocal_align::paint(ui, r, form);
             }
             Body::Ai => ai_box(ui,s,m),
             Body::VoiceAssistant => voice_box(ui, s, m),
             Body::RoutePicker(f) => route_picker_box(ui,s,m,f),
+            Body::Arranger(_) => {}
             Body::MixAssistant(form) => crate::mix_assistant::paint(ui, s, m, form),
             Body::MixLens(form) => crate::mix_lens::paint(ui, s, m, form),
+            Body::AnalogConsole(form) => crate::analog_console::paint(ui, s, m, form),
             Body::MixerInsert(f) => mixer_insert_box(ui, s, m, f),
             Body::Headphones(f) => headphones_box(ui,s,m,f),
             Body::Msg(msg) => msg_box(ui, s, m, msg),
@@ -78,6 +96,24 @@ pub fn paint(ui: &mut Ui, s: &State) {
             Body::Markers(f) => markers_box(ui, s, m, f),
             Body::Project(f) => super::project_forms::paint(ui, s, m, f),
         }
+    }
+}
+
+pub(super) fn paint_arranger(ui:&mut Ui,s:&State) {
+    let Some(m) = s.dialogs.iter().find(|m| matches!(m.body, Body::Arranger(_))) else {return;};
+    let Body::Arranger(f) = &m.body else {return;};
+    let (max_w,max_h) = ((s.screen.0-8.).max(1.),(s.screen.1-8.).max(1.));
+    let (w,h) = m.arranger_size.unwrap_or((1100.,690.));
+    let r = place(s,m,w.min(max_w),h.min(max_h));
+    frame(ui,r,"ML Arranger");
+    let content = Rect::new(r.x+3.,r.y+CAP_H+2.,(r.w-6.).max(1.),(r.h-CAP_H-7.).max(1.));
+    ui.c.push_clip(content);
+    ui.clip_hit_rect(content,|ui|crate::arranger::paint(ui,content,s,f));
+    ui.c.pop_clip();
+    let grip = Rect::new(r.right()-13.,r.bottom()-13.,13.,13.);
+    let hot = hit(ui,grip,DHit::ArrangerResize,"Drag to resize ML Arranger");
+    for size in [4.,8.] {
+        ui.c.line(r.right()-size-2.,r.bottom()-2.,r.right()-2.,r.bottom()-size-2.,1.,if hot {ui.t.text} else {ui.t.text_dim});
     }
 }
 
@@ -97,6 +133,7 @@ pub(crate) fn place(s: &State, m: &Modal, w: f32, h: f32) -> Rect {
 /// Border, caption (title, ×) and the frame colour under everything else.
 pub(crate) fn frame(ui: &mut Ui, r: Rect, title: &str) {
     let title=tr(title);
+    if studio::on(ui) { return studio::frame(ui, r, title); }
     let t = ui.t;
     let lemon = lemon(ui);
     hit(ui, r, DHit::Body, "");
@@ -119,6 +156,7 @@ pub(crate) fn frame(ui: &mut Ui, r: Rect, title: &str) {
 
 /// A body panel: square with darker lines along its top and bottom (Classic), an outlined rounded panel (Lemon).
 pub(super) fn panel(ui: &mut Ui, r: Rect) {
+    if studio::on(ui) { return studio::card(ui, r); }
     let t = ui.t;
     if lemon(ui) {
         lk::outlined(ui.c, r, lk::r_panel(t) - 2.0, t.s(PANEL_LINE), t.s(PANEL));
@@ -157,25 +195,23 @@ fn mixer_insert_box(ui: &mut Ui, s: &State, m: &Modal, form: &crate::mixer::Inse
 }
 
 fn msg_box(ui: &mut Ui, s: &State, m: &Modal, msg: &Msg) {
+    if studio::on(ui) && !matches!(msg.then, crate::dialog::Then::StemChoose(..)) { return studio::alert(ui, s, m, msg); }
     let t = ui.t;
     let lemon = lemon(ui);
     let font = Font::new(14);
     let lines = wrap(ui, font, &msg.text, MAX_W - TEXT_X - TEXT_R);
     let text_w = lines.iter().map(|l| line_width(ui, font, l)).fold(0.0, f32::max);
     let bf = Font::new(13);
-    let widths: Vec<f32> = (0..msg.buttons.len()).map(|i| (ui.c.text_width(bf, msg.label(i)) + 28.0).max(BTN_W).round()).collect();
+    let widths: Vec<f32> = (0..msg.buttons.len()).map(|i| (ui.c.text_width(bf, tr(msg.label(i))) + 28.0).max(BTN_W).round()).collect();
     let buttons_w = widths.iter().sum::<f32>() + 6.0 * widths.len().saturating_sub(1) as f32;
     // Remember my choice sits left of the buttons (spec: ui/settings-choices.md "Hints and warnings: Manage messages
     // and Project data size warning (2026-10-16)").
-    let remember_label = if msg.then == crate::dialog::Then::WarpApply {
-        "Don't show again"
-    } else {
-        super::REMEMBER
-    };
+    let remember_label = studio::remember_label(msg);
     let remember_w = if msg.remember.is_some() { super::remember_width(ui, remember_label) + 24.0 } else { 0.0 };
-    let w = (text_w + TEXT_X + TEXT_R).max(buttons_w + 24.0 + remember_w).max(if msg.progress.is_some() {500.0} else {MIN_W}).ceil();
-    let choices = if let crate::dialog::Then::StemChoose(_,mask)=msg.then {Some(mask)} else {None};
-    let body_h = (27.0 + lines.len() as f32 * LINE).max(91.0) + if choices.is_some() {150.0} else {0.0} + if msg.progress.is_some() {48.0} else {0.0};
+    let mut w = (text_w + TEXT_X + TEXT_R).max(buttons_w + 24.0 + remember_w).max(if msg.progress.is_some() {500.0} else {MIN_W}).ceil();
+    let choices = if let crate::dialog::Then::StemChoose(_, options)=msg.then {Some(options)} else {None};
+    if choices.is_some() { w = w.max(480.0); }
+    let body_h = (27.0 + lines.len() as f32 * LINE).max(91.0) + if choices.is_some() {270.0} else {0.0} + if msg.progress.is_some() {48.0} else {0.0};
     let r = place(s, m, w, 28.0 + body_h + 63.0);
     frame(ui, r, &msg.title);
     let body = Rect::new(r.x + 5.0, r.y + 28.0, r.w - 10.0, body_h);
@@ -200,17 +236,59 @@ fn msg_box(ui: &mut Ui, s: &State, m: &Modal, msg: &Msg) {
         let label=if total>0 {format!("{:.1} / {:.1} MB  -  {}%",done as f64/1_000_000.0,total as f64/1_000_000.0,(fraction*100.0).floor() as u32)} else {"Preparing files...".into()};
         ui.c.text(Font::new(12),bar.x,bar.y+14.0,t.text_dim,&label);
     }
-    if let Some(mask)=choices {
-        for (n,label) in ["Vocals", "Drums", "Bass", "Instruments", "All stems"].iter().enumerate() {
-            let y=body.bottom()-145.0+n as f32*28.0;
-            let b=Rect::new(r.x+TEXT_X,y+4.0,15.0,15.0);
-            let on=if n==4 {mask==15} else {mask & (1<<n)!=0};
-            let hov=hit(ui,Rect::new(b.x-4.0,y,240.0,24.0),DHit::StemToggle(n),"Choose stems (1-4; A for all)");
-            ui.c.fill_rrect(b,2.0,t.s(0x141516));
-            ui.c.stroke_rrect(b,2.0,1.0,if hov {t.glyph_dim} else {t.text_dim});
-            if on {kit::tick(ui.c,b,t.glyph);}
-            ui.c.text(font,b.x+24.0,y+2.0,t.text,label);
+    if let Some(options) = choices {
+        use crate::stem_separation::{Choice, Model, SourceAction, DRUM_VISIBILITY};
+        let x = r.x + TEXT_X;
+        let y = body.bottom() - 306.0;
+        ui.c.text(font, x, y, t.text_dim, "Model");
+        ui.c.text(font, x, y + 50.0, t.text_dim, "Stems to extract");
+        ui.c.text(font, x, y + 166.0, t.text_dim, "When done");
+        ui.c.text(font, x, y + 242.0, t.text_dim, "Troubleshooting");
+        let mut option = |choice, label, on, x, y, width, radio| {
+            let b = Rect::new(x, y + 4.0, 15.0, 15.0);
+            let area = Rect::new(x - 4.0, y, width, 24.0);
+            let hover = hit(ui, area, DHit::StemOption(choice), label);
+            let radius = if radio { 7.5 } else { 2.0 };
+            ui.c.fill_rrect(b, radius, t.s(WELL));
+            ui.c.stroke_rrect(b, radius, 1.0, if hover { t.glyph_dim } else { t.text_dim });
+            if on {
+                if radio {
+                    ui.c.fill_rrect(Rect::new(b.x + 4.0, b.y + 4.0, 7.0, 7.0), 3.5, t.glyph);
+                } else {
+                    kit::tick(ui.c, b, t.glyph);
+                }
+            }
+            ui.c.text(font, b.x + 22.0, y + 2.0, t.text, label);
+        };
+        option(Choice::Model(Model::Four), "4 stems", options.model == Model::Four, x, y + 20.0, 104.0, true);
+        option(Choice::Model(Model::Six), "6 stems", options.model == Model::Six, x + 110.0, y + 20.0, 104.0, true);
+        if crate::workspace_visibility::shown(DRUM_VISIBILITY) {
+            let mode = if options.model.drums() { options.model } else { Model::Drums };
+            option(Choice::Model(mode), "Drum separation", options.model.drums(), x + 220.0, y + 20.0, 174.0, true);
+            if options.model.drums() {
+                let mix = options.model == Model::FullMixDrums;
+                let toggle = if mix { Model::Drums } else { Model::FullMixDrums };
+                option(Choice::Model(toggle), "Full mix (isolate drums)", mix, x + 198.0, y + 139.0, 200.0, false);
+            }
         }
+        let count = options.model.mask().count_ones() as usize;
+        for (index, label) in options.model.labels().iter().take(count).enumerate() {
+            let column = (index % 2) as f32 * 198.0;
+            let row = (index / 2) as f32 * 23.0;
+            option(Choice::Stem(index), label, options.selected & (1 << index) != 0, x + column, y + 70.0 + row, 184.0, false);
+        }
+        option(Choice::All, "All stems", options.selected == options.model.mask(), x, y + 139.0, 184.0, false);
+        for (index, (action, label)) in [
+            (SourceAction::MuteClip, "Mute source clip"),
+            (SourceAction::MuteTrack, "Mute source track"),
+            (SourceAction::Keep, "Do nothing"),
+        ].into_iter().enumerate() {
+            option(Choice::Source(action), label, options.source == action, x + index as f32 * 132.0, y + 185.0, 130.0, true);
+        }
+        option(Choice::Group, "Group Playlist tracks", options.grouped, x, y + 211.0, 188.0, false);
+        option(Choice::Route, "Assign to new Mixer tracks", options.route, x + 198.0, y + 211.0, 200.0, false);
+        option(Choice::LimitCpu, "Limit CPU usage", options.limit_cpu, x, y + 261.0, 188.0, false);
+        option(Choice::Safe, "Safe mode", options.safe, x + 198.0, y + 261.0, 188.0, false);
     }
     let by = body.bottom() + 20.0;
     if let Some((_, ticked)) = msg.remember {
@@ -225,7 +303,7 @@ fn msg_box(ui: &mut Ui, s: &State, m: &Modal, msg: &Msg) {
         let b = Rect::new(bx, by, bw, BTN_H);
         let act = Action::Dlg(DHit::Button(i));
         let down = ui.down(b, &act);
-        let enabled=!(choices==Some(0) && msg.buttons[i]==crate::dialog::Answer::Ok);
+        let enabled=!(choices.is_some_and(|options| options.selected == 0) && msg.buttons[i]==crate::dialog::Answer::Ok);
         let hov = enabled && ui.hit(b, act, msg.label(i));
         button(ui, b, msg.label(i), i == msg.focus, hov, down, enabled && show_accelerators);
         bx += bw + 6.0;
@@ -326,6 +404,7 @@ fn icon(ui: &mut Ui, kind: Kind, cx: f32, cy: f32) {
 /// letter gets the dotted underline.
 pub(crate) fn button(ui: &mut Ui, b: Rect, label: &str, main: bool, hov: bool, down: bool, accel: bool) {
     let label=tr(label);
+    if studio::on(ui) { return studio::button(ui, b, label, main, hov, down); }
     let t = ui.t;
     let ink = if lemon(ui) {
         let rad = lk::r_btn(t);
@@ -372,28 +451,42 @@ pub(crate) fn button(ui: &mut Ui, b: Rect, label: &str, main: bool, hov: bool, d
 fn sig_box(ui: &mut Ui, s: &State, m: &Modal, f: &SigForm) {
     let t = ui.t;
     let font = Font::new(13);
+    let project = f.target == crate::timesig::Target::Project;
     let labels = ["Numerator", "Denominator"];
     let label_w = labels.iter().map(|l| ui.c.text_width(font, l)).fold(0.0, f32::max).ceil();
-    let box_w = 48.0;
-    let r = place(s, m, (12.0 + label_w + 10.0 + box_w + 12.0).max(156.0), 143.0);
-    frame(ui, r, "Time signature change");
+    let box_w = 84.0;
+    let r = place(s, m, (12.0 + label_w + 10.0 + box_w + 12.0).max(230.0), 143.0);
+    frame(ui, r, if project { "Project numerator" } else { "Time signature change" });
     panel(ui, Rect::new(r.x + 5.0, r.y + 28.0, r.w - 10.0, 72.0));
     let lh = ui.c.line_height(font);
     let open = crate::timesig::list_open(s);
-    for (i, (label, value)) in labels.into_iter().zip([f.num, f.den]).enumerate() {
+    for (i, label) in labels.into_iter().enumerate() {
         let den = i == 1;
+        if project && den { break; }
         let cy = r.y + if den { 75.0 } else { 49.0 };
         ui.c.text(font, r.x + 12.0, (cy - lh / 2.0).round(), t.text, tr(label));
         let b = Rect::new(r.right() - 12.0 - box_w, (cy - 10.0).round(), box_w, 20.0);
-        let hov = hit(ui, b, DHit::SigValue(den), if den { "Denominator: click to choose" } else { "Numerator: click to choose" });
-        kit::combo(ui.c, t, b, &value.to_string(), font, kit::State::new(hov, open == Some(den), false));
+        if den {
+            let hov = hit(ui, b, DHit::SigValue(true), "Denominator: click to choose");
+            kit::combo(ui.c, t, b, &f.den.to_string(), font, kit::State::new(hov, open == Some(true), false));
+        } else {
+            let arrow = Rect::new(b.right() - 22.0, b.y, 22.0, b.h);
+            let hov = hit(ui, arrow, DHit::SigValue(false), "Choose a numerator");
+            kit::combo(ui.c, t, arrow, "", font, kit::State::new(hov, open == Some(false), false));
+            field(ui, Rect::new(b.x, b.y, b.w - arrow.w - 2.0, b.h), &f.num,
+                open.is_none(), DHit::SigNumerator, "Type the numerator (1–255)");
+        }
+    }
+    let valid = f.numerator().is_some();
+    if !valid {
+        ui.c.text(Font::new(11), r.x + 12.0, r.y + 86.0, t.text, tr("Enter a number from 1 to 255."));
     }
     let bw = (ui.c.text_width(font, "Accept") + 28.0).max(BTN_W).round();
     let b = Rect::new(r.right() - 12.0 - bw, r.y + 105.0, bw, BTN_H);
     let act = Action::Dlg(DHit::Accept);
     let down = ui.down(b, &act);
     let hov = ui.hit(b, act, "Enter");
-    button(ui, b, "Accept", true, hov, down, false);
+    button(ui, b, "Accept", valid, hov, down, false);
 }
 
 /// Prepare for performance mode's Marker settings (spec: ui/performance-mode.md §1): Marker count and Spacing (in
@@ -471,14 +564,14 @@ fn file_box(ui: &mut Ui, s: &State, m: &Modal, f: &FileDlg) {
     if let Some(n) = l.new_folder {
         tool(ui, n, Icon::FolderPlus, DHit::NewFolder, "New folder", true);
     }
-    field(ui, l.path, &f.path, f.focus == Focus::Path, DHit::PathField, "The folder shown: type a path and press Enter to go there");
+    field(ui, l.path, &f.path, f.focus == Focus::Path && !f.list_focus, DHit::PathField, "The folder shown: type a path and press Enter to go there");
     places(ui, f, l.places);
     list(ui, f, l.list);
     let font = Font::new(13);
     let lh = ui.c.line_height(font);
     let label = if f.mode == Mode::Folder { "Folder" } else { "File name" };
     ui.c.text(font, l.panel.x + 10.0, (l.name_y + 13.0 - lh / 2.0).round(), t.text, tr(label));
-    field(ui, l.name, &f.name, f.focus == Focus::Name, DHit::NameField, "");
+    field(ui, l.name, &f.name, f.focus == Focus::Name && !f.list_focus, DHit::NameField, "");
     if let Some(c) = l.combo {
         let hov = hit(ui, c, DHit::Filter, "The type of file listed");
         let label = f.chosen().map(fd::Filter::label).unwrap_or_default();
@@ -625,6 +718,7 @@ fn shortcut_list(ui: &mut Ui, f: &crate::shortcuts::Form, row: usize, b: Rect, d
 /// A section panel with its header tab (as the Settings window's groups and FL's Save as form).
 pub(super) fn section(ui: &mut Ui, p: Rect, title: &str) {
     let title=tr(title);
+    if studio::on(ui) { return studio::section(ui, p, title); }
     let t = ui.t;
     let f = Font::new(13).bold();
     if lemon(ui) {
@@ -650,6 +744,7 @@ pub(super) fn tool(ui: &mut Ui, r: Rect, icon: Icon, h: DHit, hint: &'static str
     let act = Action::Dlg(h);
     let down = on && ui.down(r, &act);
     let hov = on && ui.hit(r, act, hint);
+    if studio::on(ui) { return studio::tool(ui, r, icon, hov, down, on); }
     if lemon(ui) {
         let st = kit::State { hover: hov, pressed: down, on: false, disabled: !on };
         lk::outlined(ui.c, r, lk::r_btn(t), t.s(0x161819), lk::face(t.s(0x2a2d2f), st));
@@ -663,6 +758,7 @@ pub(super) fn tool(ui: &mut Ui, r: Rect, icon: Icon, h: DHit, hint: &'static str
 
 /// A dark field or list body.
 fn well(ui: &mut Ui, r: Rect, line: Option<Color>) {
+    if studio::on(ui) { return studio::well(ui, r, line.is_some()); }
     let t = ui.t;
     if lemon(ui) {
         lk::outlined(ui.c, r, lk::r_btn(t).min(r.h / 2.0), line.unwrap_or(t.s(WELL_LINE)), t.s(WELL));
@@ -683,50 +779,23 @@ pub(super) fn field(ui: &mut Ui, r: Rect, fl: &Field, focused: bool, h: DHit, hi
     hit(ui, r, h, hint);
     well(ui, r, focused.then_some(if lemon { t.brand_sel(brand::MAIN) } else { FOCUS_BLUE }));
     let f = Font::new(13);
-    let lh = ui.c.line_height(f);
     let inner = Rect::new(r.x + 7.0, r.y + 2.0, r.w - 14.0, r.h - 4.0);
-    let caret_x = ui.c.text_width(f, fl.before_caret());
-    let shift = (caret_x - (inner.w - 2.0)).max(0.0);
-    let (x, y) = (inner.x - shift, (r.cy() - lh / 2.0).round());
-    ui.c.push_clip(inner);
-    let ink = t.text;
-    if let Some((a,b)) = fl.selection().filter(|_|focused) {
-        let left=ui.c.text_width(f,&fl.text[..fl.at(a)]);
-        let w=ui.c.text_width(f,&fl.text[..fl.at(b)])-left;
-        ui.c.fill_rect(Rect::new(x + left - 1.0, y, w + 2.0, lh), if lemon { t.brand_sel(brand::COLORED_DARK) } else { SEL_BLUE });
-
-    }
-    ui.c.text(f, x, y, ink, &fl.text);
-    if focused {
-        ui.c.fill_rect(Rect::new((x + caret_x).round(), y, 1.0, lh), t.glyph);
-    }
-    ui.c.pop_clip();
+    let selection = if lemon { t.brand_sel(brand::COLORED_DARK) } else { SEL_BLUE };
+    let x = crate::dialog::text::paint(ui, inner, fl, focused, f, t.text, selection, "");
     use crate::dialog::TextTarget as Target;
     let target=match h { DHit::NameField=>Some(Target::Name), DHit::PathField=>Some(Target::Path),
-        DHit::Form(crate::project_forms::FHit::Field(i))=>Some(Target::Project(i)), _=>None };
+        DHit::Form(crate::project_forms::FHit::Field(i))=>Some(Target::Project(i)),
+        DHit::HeadphoneSearch=>Some(Target::HeadphoneSearch), DHit::RouteSearch=>Some(Target::RouteSearch),
+        DHit::Arcade(crate::arcade::Command::Search) => Some(Target::ArcadeSearch),
+        DHit::MixerCount=>Some(Target::MixerCount), DHit::SigNumerator=>Some(Target::SigNumerator), _=>None };
     if let Some(target)=target {
-        // Half-character cells place the caret at the closest glyph boundary.
-        let bytes:Vec<_>=fl.text.char_indices().map(|(i,_)|i).chain(std::iter::once(fl.text.len())).collect();
-        // Skip the offscreen prefix without measuring every prefix of a long pasted path.
-        let (mut lo,mut hi)=(0,bytes.len());
-        while lo<hi { let mid=(lo+hi)/2; if x+ui.c.text_width(f,&fl.text[..bytes[mid]])<r.x {lo=mid+1;} else {hi=mid;} }
-        let mut left=r.x;
-        for i in lo.saturating_sub(1)..bytes.len() {
-            let boundary=x+ui.c.text_width(f,&fl.text[..bytes[i]]);
-            let next=if i+1==bytes.len() {r.right()} else {x+ui.c.text_width(f,&fl.text[..bytes[i+1]])};
-            let right=if i+1==bytes.len() {r.right()} else {(boundary+next)*0.5};
-            if right>r.x && left<r.right() {
-                let l=left.max(r.x); let rr=right.min(r.right());
-                if rr>l { hit(ui,Rect::new(l,r.y,rr-l,r.h),DHit::TextCaret(target,i),hint); }
-            }
-            left=right;
-            if left>=r.right() {break;}
-        }
+        crate::dialog::text::carets(ui, r, fl, f, x, |i| Action::Dlg(DHit::TextCaret(target, i)), hint);
     }
 }
 
 /// A row's background: selected or hovered.
 fn row_bg(ui: &mut Ui, row: Rect, sel: bool, hov: bool) {
+    if studio::on(ui) { return studio::row_bg(ui, row, sel, hov); }
     let t = ui.t;
     if lemon(ui) {
         if sel {
@@ -743,6 +812,7 @@ fn row_bg(ui: &mut Ui, row: Rect, sel: bool, hov: bool) {
 
 /// Row text colour.
 fn row_ink(ui: &Ui, sel: bool, hov: bool) -> Color {
+    if studio::on(ui) { return studio::row_ink(ui, sel); }
     let t = ui.t;
     if sel && lemon(ui) {
         t.brand_sel(brand::HIGHLIGHT)
@@ -759,22 +829,39 @@ fn places(ui: &mut Ui, f: &FileDlg, r: Rect) {
     let font = Font::new(13);
     let lh = ui.c.line_height(font);
     let now = f.place_now();
-    let clip = r.inset(1.0);
+    let panel = r.inset(1.0);
+    let mut top = panel.y;
+    if f.show_favorites {
+        let heading = Rect::new(panel.x, top, panel.w, 27.0);
+        ui.c.text(font, heading.x + 8.0, (heading.cy() - lh / 2.0).round(), t.text, tr("Favorites"));
+        let star = Rect::new(heading.right() - 26.0, top + 2.0, 23.0, 23.0);
+        let pinned = f.favorite_here().is_some();
+        tool(ui, star, Icon::Star, DHit::ToggleFavorite,
+            if pinned { "Remove this folder from favorites" } else { "Add this folder to favorites" },
+            f.dir.is_absolute() && f.error.is_none());
+        if pinned {
+            icons::draw(ui.c, Icon::Star, star.inset(6.0), t.brand_lit(brand::MAIN));
+        }
+        top = heading.bottom();
+        ui.c.fill_rect(Rect::new(panel.x, top - 1.0, panel.w, 1.0), t.s(WELL_LINE));
+    }
+    let rows = Rect::span(panel.x, panel.right(), top, panel.bottom());
+    f.places_view.set(rows);
+    let total = f.places_height();
+    let scroll = f.places_scroll.clamp(0.0, (total - rows.h).max(0.0));
+    let bar = total > rows.h;
+    let clip = if bar { Rect::new(rows.x, rows.y, rows.w - 11.0, rows.h) } else { rows };
     ui.c.push_clip(clip);
-    let mut y = r.y + 4.0;
-    for (i, p) in f.places.iter().enumerate() {
-        if i > 0 && p.kind == PlaceKind::Drive && f.places[i - 1].kind != PlaceKind::Drive {
-            ui.c.fill_rect(Rect::new(r.x + 8.0, y + 3.0, r.w - 16.0, 1.0), t.s(0x2a2e30));
-            y += 7.0;
-        }
-        if y > clip.bottom() {
-            break;
-        }
-        let row = Rect::new(clip.x, y, clip.w, 22.0);
-        let hov = ui.hit(row.intersect(&clip), Action::Dlg(DHit::Place(i)), p.path.display().to_string());
+    let first = (scroll / PLACE_H).floor() as usize;
+    let shown = (clip.h / PLACE_H).ceil() as usize + 1;
+    for (i, p) in f.places.iter().enumerate().skip(first).take(shown) {
+        let row = Rect::new(clip.x, (clip.y + i as f32 * PLACE_H - scroll).round(), clip.w, PLACE_H);
+        let favorite = p.kind == PlaceKind::Favorite;
+        let action_w = if favorite { PLACE_H } else { 0.0 };
+        let label = Rect::new(row.x, row.y, row.w - action_w, row.h);
+        let hov = ui.hit(label.intersect(&clip), Action::Dlg(DHit::Place(i)), p.path.display().to_string());
         let sel = now == Some(i);
         row_bg(ui, row, sel, hov);
-        use crate::icons::Icon;
         let shape = match p.kind {
             PlaceKind::Home => Icon::User,
             PlaceKind::Desktop => Icon::Playlist,
@@ -782,10 +869,11 @@ fn places(ui: &mut Ui, f: &FileDlg, r: Rect) {
             PlaceKind::Downloads => Icon::Download,
             PlaceKind::Music => Icon::Note,
             PlaceKind::Start => Icon::FolderOpen,
+            PlaceKind::Favorite => Icon::Star,
             PlaceKind::Drive => Icon::Drive,
         };
         let ink = row_ink(ui, sel, hov);
-        let ic = if sel && lemon(ui) { t.brand_sel(brand::MAIN) } else if sel || hov { t.glyph } else { t.text_dim };
+        let ic = if sel && studio::on(ui) { ink } else if studio::on(ui) { t.main() } else if sel && lemon(ui) { t.brand_sel(brand::MAIN) } else if sel || hov { t.glyph } else { t.text_dim };
         let r = Rect::new(row.x + 8.0, row.y + 3.0, 16.0, 16.0);
         let original = match p.kind {
             PlaceKind::Desktop => &tabler::LAYOUT_ROWS,
@@ -794,17 +882,33 @@ fn places(ui: &mut Ui, f: &FileDlg, r: Rect) {
             _ => crate::icons::default_shape(shape),
         };
         crate::icons::draw_with_default(ui.c, shape, original, r, ic);
-        ui.c.text_clip(font, row.x + 30.0, (row.cy() - lh / 2.0).round(), row.w - 36.0, ink, if matches!(p.kind,PlaceKind::Start | PlaceKind::Drive) { &p.label } else { tr(&p.label) });
-        y += 22.0;
+        ui.c.text_clip(font, row.x + 30.0, (row.cy() - lh / 2.0).round(), label.w - 36.0, ink,
+            if matches!(p.kind, PlaceKind::Start | PlaceKind::Favorite | PlaceKind::Drive) { &p.label } else { tr(&p.label) });
+        if favorite {
+            let remove = Rect::new(label.right(), row.y, action_w, row.h);
+            let hovered = hit(ui, remove.intersect(&clip), DHit::RemoveFavorite(i), "Remove favorite");
+            icons::draw(ui.c, Icon::Close, remove.inset(6.0), if hovered { t.glyph } else { t.text_dim });
+        }
+        if i > 0 && ((p.kind == PlaceKind::Drive && f.places[i - 1].kind != PlaceKind::Drive)
+            || (!favorite && f.places[i - 1].kind == PlaceKind::Favorite)) {
+            ui.c.fill_rect(Rect::new(row.x + 7.0, row.y, row.w - 14.0, 1.0), t.s(WELL_LINE));
+        }
     }
     ui.c.pop_clip();
+    if bar {
+        let track = Rect::new(clip.right() + 1.0, rows.y + 1.0, 9.0, rows.h - 2.0);
+        let action = Action::Dlg(DHit::PlacesBar);
+        let down = ui.down(track, &action);
+        let hover = ui.hit(track, action, "");
+        kit::scrollbar(ui.c, t, track, true, scroll, rows.h, total, kit::State::new(hover, down, false));
+    }
 }
 
 /// The icon a file row shows.
 fn file_icon(name: &str) -> Icon {
     let ext = std::path::Path::new(name).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
     match ext.as_str() {
-        "lmn" | "flp" | "lemon" => Icon::FileProject,
+        "mls" | "lmn" | "flp" | "lemon" => Icon::FileProject,
         "wav" | "mp3" | "flac" | "ogg" | "aif" | "aiff" | "m4a" | "wv" | "rx2" | "rex" | "rcy" => Icon::FileAudio,
         "zip" => Icon::FileZip,
         "txt" | "flstheme" => Icon::FileText,
@@ -830,7 +934,9 @@ fn list(ui: &mut Ui, f: &FileDlg, r: Rect) {
     let x_mod = body.right() - 128.0;
     let x_size = x_mod - 76.0;
     // Header: the sort column shows its direction.
-    if lemon {
+    if studio::on(ui) {
+        // The names stand on the list itself.
+    } else if lemon {
         ui.c.fill_rrect(head, lk::r_btn(t) - 1.0, t.s(0x222527));
         ui.c.fill_rect(Rect::new(head.x, head.bottom() - 4.0, head.w, 4.0), t.s(0x222527));
     } else {
@@ -864,7 +970,7 @@ fn list(ui: &mut Ui, f: &FileDlg, r: Rect) {
         let sel = f.sel == Some(i);
         row_bg(ui, row, sel, hov);
         let ink = row_ink(ui, sel, hov);
-        let (ic, icol) = if e.dir { (Icon::Folder, if lemon { t.brand_lit(brand::MAIN) } else { t.browser_folder }) } else { (file_icon(&e.name), if sel || hov { t.glyph } else { t.text_dim }) };
+        let (ic, icol) = if e.dir { (Icon::Folder, if sel && studio::on(ui) { ink } else if lemon { t.brand_lit(brand::MAIN) } else { t.browser_folder }) } else { (file_icon(&e.name), if sel || hov { t.glyph } else { t.text_dim }) };
         icons::draw(ui.c, ic, Rect::new(row.x + 8.0, row.y + 2.0, 16.0, 16.0), icol);
         let ty = (row.cy() - lh / 2.0).round();
         ui.c.text_clip(font, row.x + 30.0, ty, x_size - row.x - 36.0, ink, &e.name);
@@ -938,11 +1044,10 @@ fn headphones_box(ui:&mut Ui,s:&State,m:&Modal,f:&crate::headphones::Form){
  let row_h=((r.h-245.)/10.).clamp(15.,26.);
  let list=Rect::new(r.x+18.,r.y+126.,r.w-36.,row_h*10.);
  ui.c.fill_rrect(list,5.,ui.t.s(0x151c20));
- let cat=crate::headphones::catalog();
  for (n,&i) in f.results.iter().enumerate().skip(f.scroll).take(10){
   let row=Rect::new(list.x+3.,list.y+(n-f.scroll) as f32*row_h,list.w-6.,row_h);
-  let (name,path)=cat[i];let source=path.split('/').next().unwrap_or("AutoEq").replace("%20"," ");
-  let load_hint=if crate::headphones::is_bundled(path){"Available offline. Click to enable."}else{"Click to download and enable."};
+  let Some((name,path))=f.entry(i)else{continue};let source=path.split('/').next().unwrap_or("AutoEq").replace("%20"," ");
+  let load_hint=if path=="Personal" || crate::headphones::is_bundled(path){"Available offline. Click to enable."}else{"Click to download and enable."};
   let hover=ui.hit(row,Action::Dlg(DHit::Headphone(i)),format!("{name} | Measurement: {source} | {load_hint} Match your exact headphone variant."));
   if hover || n==f.selected {ui.c.fill_rrect(row,3.,if hover{ui.t.button_hi}else{ui.t.s(0x263b40)});}
   ui.c.text_clip(Font::new(12),row.x+8.,row.y+5.,row.w-145.,if s.headphones.name==name{ui.t.accent}else{ink},name);
@@ -950,12 +1055,26 @@ fn headphones_box(ui:&mut Ui,s:&State,m:&Modal,f:&crate::headphones::Form){
  }
  if f.results.is_empty(){ui.c.text_clip(Font::new(12),list.x+12.,list.y+18.,list.w-24.,dim,"No measured profile found. Try the brand or model number.");}
  let y=list.bottom()+8.;
- ui.c.text_clip(Font::new(10),r.x+18.,y+6.,r.w-180.,dim,&format!("{} matches | Scroll or use arrow keys",f.results.len()));
+ let import=crate::workspace_visibility::shown(crate::headphones::IMPORT_VISIBILITY);
+ ui.c.text_clip(Font::new(10),r.x+18.,y+6.,r.w-if import{300.}else{180.},dim,&format!("{} matches | Scroll or use arrow keys",f.results.len()));
+ if import {
+  let b=Rect::new(r.right()-278.,y,122.,23.);let hover=hit(ui,b,DHit::HeadphoneImport,"Import an individual XPS calibration or AutoEq TXT profile. Saved privately in this profile; monitor only.");
+  ui.c.fill_rrect(b,4.,if hover{ui.t.button_hi}else{ui.t.s(0x303b40)});ui.c.text_center(Font::new(10),b,ink,"Import profile...");
+ }
  for (next,x,label) in [(false,r.right()-148.,"Previous"),(true,r.right()-80.,"Next")]{let b=Rect::new(x,y,62.,23.);let hover=hit(ui,b,DHit::HeadphonePage(next),"Browse headphone profiles");ui.c.fill_rrect(b,4.,if hover{ui.t.button_hi}else{ui.t.s(0x303b40)});ui.c.text_center(Font::new(10),b,ink,label);}
  let on=s.headphones.on;let b=Rect::new(r.x+18.,y+37.,76.,26.);
  let hover=hit(ui,b,DHit::HeadphoneToggle,"Enable / bypass the selected headphone correction");
  ui.c.fill_rrect(b,4.,if on{ui.t.s(0x416c52)}else if hover{ui.t.button_hi}else{ui.t.s(0x303b40)});ui.c.text_center(Font::new(11).bold(),b,ink,if on{"ON"}else{"OFF"});
- ui.c.text_clip(Font::new(12),r.x+106.,y+42.,r.w-124.,ink,if s.headphones.name.is_empty(){"No headphones selected"}else{&s.headphones.name});
+ let show_auto_gain=crate::workspace_visibility::shown(crate::headphones::AUTO_GAIN_VISIBILITY);
+ let name_width=r.w-124.-if show_auto_gain{126.}else{0.};
+ ui.c.text_clip(Font::new(12),r.x+106.,y+42.,name_width,ink,if s.headphones.name.is_empty(){"No headphones selected"}else{&s.headphones.name});
+ if show_auto_gain {
+     let button=Rect::new(r.right()-132.,y+37.,114.,26.);
+     let hovered=hit(ui,button,DHit::HeadphoneAutoGain,"Match headphone correction to the bypass level. Off uses the original profile headroom.");
+     let active=s.headphones.auto_gain;
+     ui.c.fill_rrect(button,4.,if hovered{ui.t.button_hi}else if active{ui.t.s(0x416c52)}else{ui.t.s(0x303b40)});
+     ui.c.text_center(Font::new(11).bold(),button,ink,if active{"Auto gain: On"}else{"Auto gain: Off"});
+ }
  let status=if s.headphones.status.is_empty(){"Downloaded and bundled profiles work offline."}else{&s.headphones.status};
  let sr=Rect::new(r.x+18.,y+69.,r.w-36.,20.);ui.hit(sr,Action::Swallow,status.to_string());
  ui.c.text_clip(Font::new(10),sr.x,sr.y,sr.w,dim,status);
@@ -967,9 +1086,18 @@ fn headphones_box(ui:&mut Ui,s:&State,m:&Modal,f:&crate::headphones::Form){
 fn route_picker_box(ui:&mut Ui,s:&State,m:&Modal,f:&crate::route_picker::Form){
  use crate::route_picker::{COLS,ROWS};
  let r=place(s,m,840f32.min(s.screen.0-12.),462f32.min(s.screen.1-12.));
- frame(ui,r,"Send to mixer track");
+ frame(ui,r,if f.band.is_some(){"ML Arranger · Choose mixer track"}else if f.prep.is_some() { "Mix Prep · Choose mixer track" } else { "Send to mixer track" });
  ui.c.text_clip(Font::new(12).bold(),r.x+14.,r.y+36.,r.w-28.,ui.t.text,&format!("Choose a destination for {}",f.channel));
+ if f.band.is_some() {
+     ui.c.text_clip(Font::new(11),r.x+14.,r.y+55.,r.w-28.,ui.t.text_dim,"Auto matches the mixer template, then tries a free insert. Changes apply to new players.");
+ } else if f.prep.is_some() {
+     let current = f.tracks.iter().find(|t| t.index == f.current)
+         .map_or_else(|| format!("New track {}", f.current), |t| format!("{} · {}", t.index, t.name));
+     ui.c.text_clip(Font::new(11), r.x + 14., r.y + 55., r.w - 28., ui.t.text_dim,
+         &format!("Planned destination   {current}    ·    Changes take effect when you apply Mix Prep."));
+ } else {
  ui.c.text_clip(Font::new(10),r.x+14.,r.y+55.,r.w-28.,ui.t.text_dim,if let Some((_,spread))=&f.rack {if *spread {"Choose the first mixer insert. Channels follow in Channel Rack order."} else {"All selected channels will use this mixer destination."}} else {"Shared sample clips use the same routing. Use Make Unique first for independent routing."});
+ }
  field(ui,Rect::new(r.x+14.,r.y+75.,r.w-28.,26.),&f.search,true,DHit::RouteSearch,"Filter by track name or number");
  if f.search.text.is_empty(){ui.c.text_clip(Font::new(11),r.x+23.,r.y+81.,r.w-46.,ui.t.text_dim,"Find a track by name or number...");}
  let grid=Rect::new(r.x+14.,r.y+110.,r.w-28.,r.h-151.);
@@ -977,7 +1105,13 @@ fn route_picker_box(ui:&mut Ui,s:&State,m:&Modal,f:&crate::route_picker::Form){
  for (pos,&i) in f.shown.iter().skip(f.first).take(COLS*ROWS).enumerate(){
   let t=&f.tracks[i];let cell=Rect::new(grid.x+(pos%COLS) as f32*cw+2.,grid.y+(pos/COLS) as f32*ch+2.,cw-4.,ch-4.);
   let current=t.index==f.current;let color=t.color.map(super::rgb).unwrap_or(ui.t.accent);
-  let hover=ui.hit(cell,Action::Dlg(DHit::RoutePick(t.index)),format!("{} — {}{} | Click to route",t.index,t.name,if current{" (current)"}else{""}));
+  let hover = if let Some(reason) = t.unavailable {
+      ui.hit(cell, Action::Dlg(DHit::Body), format!("{} — {} · {reason}", t.index, t.name));
+      false
+  } else {
+      let hint = if f.prep.is_some() { "Select for Mix Prep" } else { "Click to route" };
+      ui.hit(cell,Action::Dlg(DHit::RoutePick(t.index)),format!("{} — {}{} | {hint}",t.index,t.name,if current{" (current)"}else{""}))
+  };
   ui.c.fill_rrect(cell,4.,if hover{ui.t.button_hi}else{ui.t.s(0x252d30)});
   ui.c.stroke_rrect(cell,4.,1.,if current||hover{ui.t.accent}else{ui.t.s(0x3b464b)});
   ui.c.text_center(Font::new(11).bold(),Rect::new(cell.x,cell.y+1.,cell.w,14.),if current{ui.t.accent}else{ui.t.text},&t.index.to_string());
@@ -989,10 +1123,40 @@ fn route_picker_box(ui:&mut Ui,s:&State,m:&Modal,f:&crate::route_picker::Form){
   let font=Font::new(10);let mut lines=vec![String::new()];
   for word in t.name.split_whitespace(){let last=lines.last().unwrap();let next=if last.is_empty(){word.into()}else{format!("{last} {word}")};if !last.is_empty()&&ui.c.text_width(font,&next)>cell.w-6.&&lines.len()<2{lines.push(word.into());}else{*lines.last_mut().unwrap()=next;}}
   for (n,line) in lines.iter().take(2).enumerate(){ui.c.text_clip(font,cell.x+3.,strip.bottom()+4.+n as f32*11.,cell.w-6.,ui.t.text,line);}
+  if t.unavailable.is_some() { ui.c.fill_rrect(cell, 4., Color::rgb(0).with_alpha(126)); }
  }
  if f.shown.is_empty(){ui.c.text_clip(Font::new(12),grid.x+10.,grid.y+20.,grid.w-20.,ui.t.text_dim,"No tracks match. Try another name or number.");}
  let footer=Rect::new(r.x+14.,r.bottom()-30.,r.w-28.,22.);
- ui.c.text_clip(Font::new(10),footer.x,footer.y+5.,footer.w-156.,ui.t.text_dim,&format!("{} tracks | Current: {} | Scroll to browse",f.shown.len(),f.current));
+ if f.band.is_some() {
+     for (i,(label,action)) in [("Auto",DHit::BandAuto),("Cancel",DHit::Cancel)].into_iter().enumerate(){
+        let b=Rect::new(footer.x+85.*i as f32,footer.y,80.,footer.h);
+        let hover=hit(ui,b,action,label);
+        ui.c.fill_rrect(b,3.,if hover{ui.t.button_hi}else{ui.t.button});
+        ui.c.text_center(Font::new(11),b,ui.t.text,label);
+     }
+ } else if let Some((_, choice)) = f.prep {
+     use crate::mix_prep::Destination;
+     let compact = footer.w < 480.;
+     let width = if compact { 57. } else { 80. };
+     for (i, (label, action, selected, hint)) in [
+         ("Auto", DHit::PrepDestination(Destination::Auto), choice == Destination::Auto, "Follow the Mix Prep routing mode"),
+         (if compact { "New" } else { "New track" }, DHit::PrepDestination(Destination::New), choice == Destination::New, "Reserve a new mixer input for this source"),
+         ("Cancel", DHit::Cancel, false, "Return to Mix Prep without changing this destination"),
+     ].into_iter().enumerate() {
+         let b = Rect::new(footer.x + (width + 5.) * i as f32, footer.y, width, footer.h);
+         let hover = hit(ui, b, action, hint);
+         let fill = if hover { ui.t.button_hi } else if selected { ui.t.button.mix(ui.t.accent, 0.30) } else { ui.t.button };
+         ui.c.fill_rrect(b, 3., fill);
+         if selected { ui.c.stroke_rrect(b, 3., 1., ui.t.accent); }
+         ui.c.text_center(Font::new(11), b, ui.t.text, label);
+     }
+     if footer.w > 570. {
+         ui.c.text_clip(Font::new(11), footer.x + 267., footer.y + 4., footer.w - 420.,
+             ui.t.text_dim, &format!("{} tracks · Scroll to browse", f.shown.len()));
+     }
+ } else {
+     ui.c.text_clip(Font::new(10),footer.x,footer.y+5.,footer.w-156.,ui.t.text_dim,&format!("{} tracks | Current: {} | Scroll to browse",f.shown.len(),f.current));
+ }
  for (next,x,label) in [(false,r.right()-153.,"Previous"),(true,r.right()-82.,"Next")]{let b=Rect::new(x,footer.y,66.,22.);let hover=hit(ui,b,DHit::RoutePage(next),"Browse mixer tracks");ui.c.fill_rrect(b,3.,if hover{ui.t.button_hi}else{ui.t.s(0x303b40)});ui.c.text_center(Font::new(10),b,ui.t.text,label);}
 }
 

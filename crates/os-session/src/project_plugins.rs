@@ -72,7 +72,10 @@ pub fn is_wrapped(d: &Descriptor) -> bool {
 /// (`plugins::LINKED_EFFECTS`) names its CLAP bundle in the per-user CLAP folder, where `bundle-plugins --install` puts
 /// it: the wrapper takes the format from the file's extension, and another host can find the bundle there.
 pub fn plugin_ref(d: &Descriptor, state: Vec<u8>) -> PluginRef {
-    let path = if is_builtin(d) && (matches!(d.name.as_str(),"ML Chop"|"ML Wave"|"ML Plasma") || crate::plugins::LINKED_EFFECTS.contains(&d.name.as_str())) {
+    // TIME-12 is unpacked from the program when it is first used: its name says enough, wherever the program is.
+    let path = if is_builtin(d) && d.name == "TIME-12" {
+        std::path::PathBuf::from("TIME-12.vst3")
+    } else if is_builtin(d) && (matches!(d.name.as_str(),"ML Chop"|"ML Wave"|"ML Plasma") || crate::plugins::LINKED_EFFECTS.contains(&d.name.as_str())) {
         let file = format!("{}.clap", d.name);
         os_clap::standard_dirs().into_iter().next().map_or_else(|| file.clone().into(), |dir| dir.join(&file))
     } else {
@@ -819,8 +822,8 @@ mod tests {
     fn every_lemon_effect_is_built_in() {
         let fx = crate::plugins::builtin_effects();
         let names: Vec<&str> = fx.iter().map(|a| a.desc.name.as_str()).collect();
-        // ML Patch comes last, after the linked ones (`builtin_effects`).
-        let want: Vec<&str> = crate::plugins::FILE_MAPPED.into_iter().chain(crate::plugins::LINKED_EFFECTS).chain([crate::ml_patch::NAME]).collect();
+        // TIME-12 and ML Patch come last, after the linked ones (`builtin_effects`).
+        let want: Vec<&str> = crate::plugins::FILE_MAPPED.into_iter().chain(crate::plugins::LINKED_EFFECTS).chain(["TIME-12", crate::ml_patch::NAME]).collect();
         assert_eq!(names, want);
         for a in &fx {
             assert!(is_builtin(&a.desc), "{}", a.desc.name);

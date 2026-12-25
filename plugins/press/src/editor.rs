@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use nih_plug::prelude::*;
 use os_engine::effects::maximus::state::*;
-use os_plugkit::MenuDef;
+use os_plugkit::{MenuDef, ProportionalEditorSize};
 use os_ui::kit::menu::{Mark, MenuItem, MenuStyle};
 
 use crate::ctl;
@@ -27,6 +27,7 @@ pub struct PressEditor {
     pub params: Arc<PressParams>,
     /// DPI scale as f32 bits.
     pub scale: AtomicU32,
+    editor_size: Arc<ProportionalEditorSize>,
     /// The open editor window (0 = closed).
     #[cfg_attr(not(windows), allow(dead_code))]
     hwnd: Arc<AtomicIsize>,
@@ -39,6 +40,7 @@ impl PressEditor {
         PressEditor {
             params,
             scale: AtomicU32::new(1f32.to_bits()),
+            editor_size: Arc::new(ProportionalEditorSize::new((view::W, view::H))),
             hwnd: Arc::new(AtomicIsize::new(0)),
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             slot: Default::default(),
@@ -52,13 +54,13 @@ impl Editor for PressEditor {
         let params = self.params.clone();
         match parent {
             #[cfg(windows)]
-            ParentWindowHandle::Win32Hwnd(hwnd) => Box::new(win32::open(hwnd, scale, params, context, self.hwnd.clone())),
+            ParentWindowHandle::Win32Hwnd(hwnd) => Box::new(win32::open(hwnd, scale, params, context, self.hwnd.clone(), self.editor_size.clone())),
             #[cfg(target_os = "linux")]
-            ParentWindowHandle::X11Window(window) => Box::new(gui::open(window, scale, params, context, &self.slot)),
+            ParentWindowHandle::X11Window(window) => Box::new(gui::open(window, scale, params, context, &self.slot, self.editor_size.clone())),
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(v) => {
                 let scale = os_plugkit::gui::backing_scale(v as usize);
-                Box::new(gui::open(v as usize, scale, params, context, &self.slot))
+                Box::new(gui::open(v as usize, scale, params, context, &self.slot, self.editor_size.clone()))
             }
             _ => {
                 let _ = (context, scale, params);
@@ -68,7 +70,7 @@ impl Editor for PressEditor {
     }
 
     fn size(&self) -> (u32, u32) {
-        (view::W, view::H)
+        self.editor_size.logical()
     }
 
     fn set_scale_factor(&self, factor: f32) -> bool {
@@ -106,6 +108,7 @@ const HISTORY: usize = 400;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Cmd {
     None,
+    Automate(usize),
     Reset(usize),
     CopyValue(usize),
     PasteValue(usize),
@@ -151,6 +154,7 @@ pub enum MenuReq {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
     Repaint,
+    Automate(usize),
     /// Hide the cursor and hold it in place (knob and spinner drags).
     Lock,
     /// Keep the mouse while the button is down (points, edges).
@@ -200,9 +204,12 @@ pub struct Logic {
     pub st: State,
     /// The state version `st` was read at.
     version: u64,
+    controls: os_plugkit::state_controls::Editor,
+    control_revision: u64,
     pub view: ViewState,
     pub hits: Vec<view::Hit>,
     drag: Option<Drag>,
+    wheel_steps: os_plugkit::control_input::WheelSteps<usize>,
     /// Hint text (a tab before the value).
     pub hint: String,
     copied: Option<i32>,
@@ -227,9 +234,12 @@ impl Logic {
             params,
             st: State::new_default(),
             version: 0,
+            controls: Default::default(),
+            control_revision: 0,
             view: ViewState::default(),
             hits: Vec::new(),
             drag: None,
+            wheel_steps: Default::default(),
             hint: String::new(),
             copied: None,
             map_clip: None,
@@ -250,6 +260,29 @@ impl Logic {
         self.version = self.params.state_version.load(Ordering::Acquire);
         let bytes = self.params.state.read().map(|s| s.0.clone()).unwrap_or_default();
         self.st = crate::state_of(&bytes);
+        self.control_revision = 0;
+        self.refresh_controls();
+        self.controls.sync(self.params.controls.len(), |index| ctl::control_value(&self.st, index));
+    }
+
+    fn refresh_controls(&mut self) -> bool {
+        let revision = self.params.controls.revision();
+        if self.control_revision == revision { return false; }
+        self.control_revision = revision;
+        let changed = {
+            let mut changed = false;
+            for index in 0..ctl::COUNT {
+                if let Some(v) = self.params.controls.override_of(index, ctl::control_value(&self.st, index)) {
+                    ctl::set_control(&mut self.st, index, v);
+                    changed = true;
+                }
+            }
+            changed
+        };
+        if changed {
+            self.controls.sync(self.params.controls.len(), |index| ctl::control_value(&self.st, index));
+        }
+        changed
     }
 
     /// Timer: a state replaced from outside is read again; the meters move on. True when the editor has to repaint
@@ -258,6 +291,7 @@ impl Logic {
         if self.params.state_version.load(Ordering::Acquire) != self.version {
             self.reload();
         }
+        self.refresh_controls();
         if self.history.len() >= HISTORY {
             self.history.remove(0);
         }
@@ -269,6 +303,7 @@ impl Logic {
     fn commit(&mut self) {
         if self.params.edited(self.version, self.st.clone()) {
             self.edits += 1;
+            self.controls.edited(&self.params.controls, self.drag.is_some(), |index| ctl::control_value(&self.st, index));
         } else {
             self.reload();
         }
@@ -397,6 +432,7 @@ impl Logic {
             (Target::Mode(md), Btn::Left) => self.set(band(b, B_MODE), *md),
             (Target::Rms(on), Btn::Left) => self.set(band(b, B_RMS), i32::from(*on)),
             (Target::Slope(k), Btn::Left) => self.set(*k, 1 - ctl::shown(&self.st, *k)),
+            (Target::Solo, Btn::Right) => acts.push(Act::Menu(MenuReq::Param(ctl::SOLO), x, y)),
             (Target::Solo, Btn::Left) => {
                 let on = !self.st.solo();
                 self.st.set_solo(on);
@@ -459,7 +495,10 @@ impl Logic {
                 self.view.pressed = Some(t.clone());
                 acts.push(Act::Lock);
             }
-            (Target::Knob(k) | Target::Steps(k), Btn::Right) => acts.push(Act::Menu(MenuReq::Param(*k), x, y)),
+            (Target::Mode(_), Btn::Right) => acts.push(Act::Menu(MenuReq::Param(band(b, B_MODE)), x, y)),
+            (Target::Rms(_), Btn::Right) => acts.push(Act::Menu(MenuReq::Param(band(b, B_RMS)), x, y)),
+            (Target::Edge(i), Btn::Right) => acts.push(Act::Menu(MenuReq::Param(self.edge_param(*i)), x, y)),
+            (Target::Knob(k) | Target::Steps(k) | Target::Slope(k), Btn::Right) => acts.push(Act::Menu(MenuReq::Param(*k), x, y)),
             _ => {}
         }
         self.hint = self.hint_for(Some(&t));
@@ -472,7 +511,7 @@ impl Logic {
             Some(Drag::Value(k, v)) => {
                 let (lo, hi) = range(k);
                 let f = if m.ctrl { FINE } else { 1.0 };
-                let v = (v - dy * f * (hi - lo) as f32 / KNOB_PX).clamp(lo as f32, hi as f32);
+                let v = (v - os_plugkit::control_input::drag(dy) * f * (hi - lo) as f32 / KNOB_PX).clamp(lo as f32, hi as f32);
                 self.drag = Some(Drag::Value(k, v));
                 self.set(k, v.round() as i32);
             }
@@ -495,6 +534,7 @@ impl Logic {
     }
 
     pub fn up(&mut self, _btn: Btn) -> Vec<Act> {
+        self.controls.end(&self.params.controls);
         if self.drag.take().is_none() {
             return vec![];
         }
@@ -540,7 +580,8 @@ impl Logic {
             Target::Knob(k) => {
                 let (lo, hi) = range(*k);
                 let step = (((hi - lo) as f32 * WHEEL_PART).round() as i32).max(1);
-                self.set(*k, ctl::shown(&self.st, *k) + d * step);
+                let delta = self.wheel_steps.take(*k, (d * step) as f32) as i32;
+                if delta != 0 { self.set(*k, ctl::shown(&self.st, *k) + delta); }
             }
             Target::Steps(k) => self.set(*k, ctl::shown(&self.st, *k) + d),
             Target::Slope(k) => self.set(*k, i32::from(d > 0)),
@@ -557,12 +598,15 @@ impl Logic {
         match req {
             MenuReq::Param(k) => {
                 let mut m = MenuDef::new(MenuStyle::Context);
-                m.head(ctl::name(*k), Cmd::None);
-                m.add(MenuItem::item("Reset"), Cmd::Reset(*k));
-                m.sep(Cmd::None);
-                m.add(MenuItem::item("Copy value"), Cmd::CopyValue(*k));
-                m.add(MenuItem::item("Paste value").enabled(self.copied.is_some()), Cmd::PasteValue(*k));
-                m.add(MenuItem::item("Enter value..."), Cmd::TypeIn(*k));
+                m.head(&ctl::control_name(*k), Cmd::None);
+                m.add(MenuItem::item("Create automation clip").enabled(self.hosted), Cmd::Automate(*k));
+                if *k < PARAMS {
+                    m.add(MenuItem::item("Reset"), Cmd::Reset(*k));
+                    m.sep(Cmd::None);
+                    m.add(MenuItem::item("Copy value"), Cmd::CopyValue(*k));
+                    m.add(MenuItem::item("Paste value").enabled(self.copied.is_some()), Cmd::PasteValue(*k));
+                    m.add(MenuItem::item("Enter value..."), Cmd::TypeIn(*k));
+                }
                 m
             }
             MenuReq::Options => {
@@ -579,6 +623,14 @@ impl Logic {
                     m.add(item, Cmd::Option(opt));
                 }
                 m.sep(Cmd::None);
+                if self.hosted {
+                    let mut automation = MenuDef::new(MenuStyle::Context);
+                    for index in [ctl::OVERSAMPLING, ctl::MID_TRIGGER, ctl::FIR, ctl::SAFETY] {
+                        let available = index != ctl::SAFETY || self.st.ext.is_some();
+                        automation.add(MenuItem::item(&ctl::control_name(index)).enabled(available), Cmd::Automate(index));
+                    }
+                    m.submenu("Create automation clip", automation, Cmd::None);
+                }
                 m.add(MenuItem::item("Reset all settings"), Cmd::ResetState);
                 m
             }
@@ -640,6 +692,7 @@ impl Logic {
 
     pub fn pick(&mut self, _req: &MenuReq, cmd: Cmd, x: f32, y: f32) -> Vec<Act> {
         match cmd {
+            Cmd::Automate(index) => return vec![Act::Automate(index)],
             Cmd::None => {}
             Cmd::Reset(k) => self.reset(k),
             Cmd::CopyValue(k) => self.copied = Some(self.st.params[k]),
@@ -733,7 +786,7 @@ mod win32 {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-    use super::{Act, Btn, Logic, Mods};
+    use super::{Act, Btn, Logic, Mods, ProportionalEditorSize};
     use crate::view;
     use crate::PressParams;
 
@@ -743,7 +796,10 @@ mod win32 {
         hwnd: HWND,
         canvas: Canvas,
         buf: Vec<u32>,
+        dpi: f32,
         scale: f32,
+        editor_size: Arc<ProportionalEditorSize>,
+        ctx: Arc<dyn GuiContext>,
         /// Painted size in device px.
         size: (u32, u32),
         logic: Logic,
@@ -772,18 +828,21 @@ mod win32 {
         Mods { ctrl, shift, alt }
     }
 
-    pub fn open(parent: *mut c_void, scale: f32, params: Arc<PressParams>, _ctx: Arc<dyn GuiContext>, slot: Arc<AtomicIsize>) -> Handle {
-        let scale = if scale > 0.0 { scale } else { 1.0 };
-        let logic = Logic::new(params);
-        let px = |v: u32| (v as f32 * scale).round() as u32;
-        let size = (px(view::W), px(view::H));
+    pub fn open(parent: *mut c_void, scale: f32, params: Arc<PressParams>, ctx: Arc<dyn GuiContext>, slot: Arc<AtomicIsize>, editor_size: Arc<ProportionalEditorSize>) -> Handle {
+        let dpi = if scale > 0.0 { scale } else { 1.0 };
+        let mut logic = Logic::new(params);
+        logic.controls.connect(ctx.clone());
+        let (size, scale) = editor_size.pixels(dpi);
         unsafe {
             let class = pw::register("PressView", Some(wndproc));
             let win = Box::new(Win {
                 hwnd: std::ptr::null_mut(),
                 canvas: Canvas::new(size.0, size.1, scale).expect("canvas"),
                 buf: vec![0; (size.0 * size.1) as usize],
+                dpi,
                 scale,
+                editor_size,
+                ctx,
                 size,
                 logic,
                 palette: os_plugkit::palette(),
@@ -940,6 +999,7 @@ mod win32 {
 
         /// Timer: a state replaced from outside, the hint for the host.
         fn poll(&mut self) {
+            if self.canvas.sync_stock_editor_theme() { self.invalidate(); }
             if self.logic.poll() {
                 self.invalidate();
             }
@@ -959,6 +1019,9 @@ mod win32 {
             for a in acts {
                 match a {
                     Act::Repaint => repaint = true,
+                    Act::Automate(index) => {
+                        os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Automate, index as isize);
+                    }
                     Act::Lock => self.lock.lock(self.hwnd),
                     Act::Capture => unsafe {
                         SetCapture(self.hwnd);
@@ -1000,7 +1063,28 @@ mod win32 {
                 Cmd::PageCount => 1,
                 Cmd::PageIcon => PageIcon::Plugin as LRESULT,
                 Cmd::GetPage | Cmd::SetPage => 0,
-                Cmd::Metrics => os_hostlink::pack_size(view::W, view::H),
+                Cmd::Metrics => {
+                    let (w, h) = self.editor_size.logical();
+                    os_hostlink::pack_size(w, h)
+                }
+                Cmd::Resizable => os_hostlink::pack_size(view::W, view::H),
+                Cmd::SetSize => {
+                    let (width, _) = os_hostlink::unpack_size(lp);
+                    self.editor_size.resize(width);
+                    let (size, scale) = self.editor_size.pixels(self.dpi);
+                    if size != self.size {
+                        self.size = size;
+                        self.scale = scale;
+                        self.canvas.resize(size.0, size.1, scale);
+                        unsafe {
+                            SetWindowPos(self.hwnd, std::ptr::null_mut(), 0, 0,
+                                size.0 as i32, size.1 as i32, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+                        }
+                        self.ctx.request_resize();
+                        self.invalidate();
+                    }
+                    1
+                }
                 Cmd::Hint => {
                     if lp != 0 {
                         // SAFETY: the host passes a `HintBuf` of its own process (spec: host-link.md).
@@ -1008,11 +1092,12 @@ mod win32 {
                     }
                     1
                 }
-                Cmd::Edited | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes => 0,
+                Cmd::Edited | Cmd::SidechainMenu | Cmd::SidechainStep | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Notes => 0,
             }
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
             let (hdc, ps) = pw::begin_paint(self.hwnd);
             self.logic.paint(&mut self.canvas);
             self.buf.resize((self.size.0 * self.size.1) as usize, 0);
@@ -1033,7 +1118,7 @@ mod gui {
     use os_theme::Palette;
     use os_ui::Canvas;
 
-    use super::{Act, Btn, Logic, Mods};
+    use super::{Act, Btn, Logic, Mods, ProportionalEditorSize};
     use crate::view;
     use crate::PressParams;
 
@@ -1042,7 +1127,10 @@ mod gui {
         win: Window,
         canvas: Canvas,
         buf: Vec<u32>,
+        dpi: f32,
         scale: f32,
+        editor_size: Arc<ProportionalEditorSize>,
+        ctx: Arc<dyn GuiContext>,
         size: (u32, u32),
         logic: Logic,
         palette: Palette,
@@ -1061,16 +1149,18 @@ mod gui {
     /// Owns the editor thread; dropping it closes the editor.
     pub struct Handle(#[allow(dead_code)] Option<px::EditorThread>);
 
-    pub fn open(parent: px::Parent, scale: f32, params: Arc<PressParams>, _ctx: Arc<dyn GuiContext>, slot: &px::Slot) -> Handle {
-        let scale = if scale > 0.0 { scale } else { 1.0 };
-        let logic = Logic::new(params);
-        let size = ((view::W as f32 * scale).round() as u32, (view::H as f32 * scale).round() as u32);
+    pub fn open(parent: px::Parent, scale: f32, params: Arc<PressParams>, ctx: Arc<dyn GuiContext>, slot: &px::Slot, editor_size: Arc<ProportionalEditorSize>) -> Handle {
+        let dpi = if scale > 0.0 { scale } else { 1.0 };
+        let mut logic = Logic::new(params);
+        logic.controls.connect(ctx.clone());
+        let (size, scale) = editor_size.pixels(dpi);
         let wake = slot.clone();
-        let link = Peer::register(parent as u64, vec![PageIcon::Plugin], (view::W, view::H), move || px::notify(&wake));
+        let link = Peer::register(parent as u64, vec![PageIcon::Plugin], editor_size.logical(), move || px::notify(&wake));
+        link.set_resizable((view::W, view::H));
         let peer = link.clone();
         let thread = px::spawn(parent, size, slot, move |win| {
             let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
-            let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: os_plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
+            let ed = Ed { win, canvas, buf: Vec::new(), dpi, scale, editor_size, ctx, size, logic, palette: os_plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
             ed.run();
         });
         if thread.is_none() {
@@ -1139,6 +1229,21 @@ mod gui {
         }
 
         fn poll(&mut self) {
+            if let Some((width, _)) = self.link.take_size_request() {
+                self.editor_size.resize(width);
+                let (size, scale) = self.editor_size.pixels(self.dpi);
+                if size != self.size {
+                    self.size = size;
+                    self.scale = scale;
+                    self.canvas.resize(size.0, size.1, scale);
+                    self.win.resize(size.0, size.1);
+                    let (w, h) = self.editor_size.logical();
+                    self.link.set_size(w, h);
+                    self.ctx.request_resize();
+                    self.dirty = true;
+                }
+            }
+            if self.canvas.sync_stock_editor_theme() { self.dirty = true; }
             if self.logic.poll() {
                 self.dirty = true;
             }
@@ -1158,6 +1263,7 @@ mod gui {
             for a in acts {
                 match a {
                     Act::Repaint => self.dirty = true,
+                    Act::Automate(index) => { self.link.to_host(os_hostlink::Cmd::Automate, index as isize); }
                     Act::Lock => self.win.lock(),
                     Act::Capture => {}
                     Act::Menu(req, x, y) => {
@@ -1182,6 +1288,7 @@ mod gui {
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
             self.dirty = false;
             self.logic.paint(&mut self.canvas);
             self.buf.resize((self.size.0 * self.size.1) as usize, 0);

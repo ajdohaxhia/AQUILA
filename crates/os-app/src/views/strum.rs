@@ -18,11 +18,11 @@ use crate::strum::{Act, Knob};
 pub const SIZE: (f32, f32) = (312.0, 219.0);
 
 pub fn rect(s: &State) -> Rect {
-    Rect::new(s.strum.pos.0, s.strum.pos.1, SIZE.0, SIZE.1)
+    Rect::new(s.strum.pos.0, super::workspace_window_y(s, s.strum.pos.1), SIZE.0, SIZE.1)
 }
 
 pub fn bounds(s: &State) -> Rect {
-    rect(s).outset(1.0)
+    tool_bounds(s, rect(s))
 }
 
 /// A round switch (FL: dark, red-orange when on; Lemon: the kit's LED, an outline when greyed out).
@@ -30,9 +30,56 @@ pub(super) fn led(ui: &mut Ui, cx: f32, cy: f32, on: bool, hover: bool, off: boo
     led_r(ui, cx, cy, 7.0, on, hover, off);
 }
 
+/// The small windows of the editors' tools in the Studio skin: a sheet with its title in the middle of the top, where
+/// it is dragged, and the light that closes it. `false` in the other skins, which draw their own.
+pub(super) fn tool_sheet(ui: &mut Ui, r: Rect, title: &str, win: Win) -> bool {
+    if !ui.t.style.studio() { return false; }
+    super::sheet(ui, r);
+    ui.hit(r, Action::Swallow, "");
+    ui.hit(Rect::new(r.x + 30.0, r.y + 1.0, r.w - 31.0, 26.0), Action::WinDrag(win), "");
+    let room = r.w - 64.0;
+    let font = ui.c.fit_font(Font::new(13).bold(), title, room);
+    let y = (r.y + 14.5 - ui.c.line_height(font) / 2.0).round();
+    let w = ui.c.text_width(font, title).min(room);
+    ui.c.text_clip(font, r.cx() - w / 2.0, y, w + 1.0, ui.t.text, title);
+    super::dialog::studio::close(ui, Rect::new(r.x + 6.0, r.y + 3.0, 24.0, 22.0), Action::CloseWin(win));
+    true
+}
+
+/// What such a window paints, its frame at `r`: its shadow too.
+pub(super) fn tool_bounds(s: &State, r: Rect) -> Rect {
+    if s.studio { Rect::new(r.x - 19.0, r.y - 7.0, r.w + 38.0, r.h + 38.0) } else { r.outset(1.0) }
+}
+
+/// The font of its words.
+pub(super) fn tool_font(ui: &Ui) -> Font { Font::new(if ui.t.style.studio() { 13 } else { 15 }) }
+
+/// A part of such a window.
+pub(super) fn tool_panel(ui: &mut Ui, r: Rect) -> bool {
+    let studio = ui.t.style.studio();
+    if studio { super::dialog::studio::card(ui, r); }
+    studio
+}
+
+/// One of its answers; `main`: the one that keeps the change.
+pub(super) fn tool_button(ui: &mut Ui, r: Rect, name: &str, main: bool, hover: bool) -> bool {
+    let studio = ui.t.style.studio();
+    if studio {
+        let r = Rect::new(r.x, r.cy() - 11.0, r.w, 22.0);
+        super::dialog::studio::button(ui, r, crate::prefs::language::Language::current().text(name), main, hover, false);
+    }
+    studio
+}
+
 /// `led` of radius `r` (7 for the usual size).
 pub(super) fn led_r(ui: &mut Ui, cx: f32, cy: f32, r: f32, on: bool, hover: bool, off: bool) {
     let t = ui.t;
+    if t.style.studio() {
+        let h = r * 6.5 / 7.0;
+        let place = Rect::new(cx - h, cy - h, 2.0 * h, 2.0 * h);
+        if off { ui.c.stroke_rrect(place, 3.5, 1.0, t.text_faint.with_alpha(90)); } else { super::pane::tick(ui, place, on, hover); }
+        return;
+    }
     let k = r / 7.0;
     if super::lemon(ui) {
         if off {
@@ -74,32 +121,38 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let lemon = super::lemon(ui);
     let set = &s.strum.set;
     let (bg, line, panel) = (t.s(0x2f3335), t.s(0x16191a), t.s(0x272b2d));
-    if lemon {
-        lk::outlined(ui.c, win, lk::r_panel(t), line, bg);
-    } else {
-        ui.c.fill_rect(win, line);
-        ui.c.fill_rect(win.inset(1.0), bg);
+    let language = crate::prefs::language::Language::current();
+    if !tool_sheet(ui, win, language.text("Strum"), Win::Strum) {
+        if lemon {
+            lk::outlined(ui.c, win, lk::r_panel(t), line, bg);
+        } else {
+            ui.c.fill_rect(win, line);
+            ui.c.fill_rect(win.inset(1.0), bg);
+        }
+        ui.hit(win, Action::Swallow, "");
+        ui.hit(at(1.0, 1.0, SIZE.0 - 30.0, 26.0), Action::WinDrag(Win::Strum), "");
+        label(ui, Font::new(17), x0 + 7.0, y0 + 15.0, -1, t.text, "Piano roll - strumizer");
+        let close = at(292.0, 10.0, 10.0, 10.0);
+        let hov = ui.hit(close.outset(4.0), Action::CloseWin(Win::Strum), "Close (puts the notes back)");
+        icons::draw(ui.c, Icon::Close, close.outset(1.0), if hov { t.tx(0xffffff) } else { t.glyph });
     }
-    ui.hit(win, Action::Swallow, "");
-    ui.hit(at(1.0, 1.0, SIZE.0 - 30.0, 26.0), Action::WinDrag(Win::Strum), "");
-    label(ui, Font::new(17), x0 + 7.0, y0 + 15.0, -1, t.text, "Piano roll - strumizer");
-    let close = at(292.0, 10.0, 10.0, 10.0);
-    let hov = ui.hit(close.outset(4.0), Action::CloseWin(Win::Strum), "Close (puts the notes back)");
-    icons::draw(ui.c, Icon::Close, close.outset(1.0), if hov { t.tx(0xffffff) } else { t.glyph });
 
     let small = Font::new(9);
-    let lf = Font::new(15);
+    let lf = tool_font(ui);
     // A section: its panel and the LED that turns it on.
     let section = |ui: &mut Ui, r: Rect, on: bool, act: Act, name: &str, hint: &'static str| {
-        if lemon {
-            ui.c.stroke_rrect(r, lk::r_small(t), 1.0, line);
-        } else {
-            ui.c.fill_rect(r, line);
-            ui.c.fill_rect(r.inset(1.0), panel);
-        }
-        let hov = ui.hit(Rect::new(r.x + 2.0, r.y + 1.0, 60.0, 16.0), Action::Strum(act), hint);
-        led(ui, r.x + 10.0, r.y + 8.0, on, hov, false);
-        label(ui, lf, r.x + 20.0, r.y + 8.0, -1, if hov { t.tx(0xffffff) } else { t.text }, name);
+        let inset = if tool_panel(ui, r) { 4.0 } else {
+            if lemon {
+                ui.c.stroke_rrect(r, lk::r_small(t), 1.0, line);
+            } else {
+                ui.c.fill_rect(r, line);
+                ui.c.fill_rect(r.inset(1.0), panel);
+            }
+            0.0
+        };
+        let hov = ui.hit(Rect::new(r.x + 2.0, r.y + 1.0, 70.0, 16.0 + inset), Action::Strum(act), hint);
+        led(ui, r.x + 10.0 + inset, r.y + 8.0 + inset, on, hov, false);
+        label(ui, lf, r.x + 20.0 + 1.5 * inset, r.y + 8.0 + inset, -1, if hov { t.tx(0xffffff) } else { t.text }, language.text(name));
     };
     section(ui, at(8.0, 30.0, 146.0, 184.0), set.start, Act::Start, "Start", "Start: strum the note starts and velocities");
     section(ui, at(160.0, 30.0, 146.0, 92.0), set.end, Act::End, "End", "End: strum the note ends");
@@ -117,15 +170,15 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         }
     };
     let (soff, eoff) = (!set.start, !set.end);
-    let head = |ui: &mut Ui, x: f32, txt: &str, off: bool| label(ui, small, x0 + x, y0 + 57.0, 0, if off { t.text_faint } else { t.text_dim }, txt);
+    let head = |ui: &mut Ui, x: f32, txt: &str, off: bool| label(ui, small, x0 + x, y0 + 57.0, 0, if off { t.text_faint } else { t.text_dim }, language.text(txt));
     head(ui, 81.0, "STRENGTH", soff);
     head(ui, 121.0, "TENSION", soff);
     head(ui, 233.0, "STRENGTH", eoff);
     head(ui, 274.0, "TENSION", eoff);
     let side = |off: bool| if off { t.text_faint } else { t.text };
-    label(ui, lf, x0 + 59.0, y0 + 87.0, 1, side(soff), "Time");
-    label(ui, lf, x0 + 59.0, y0 + 132.0, 1, side(soff), "Velocity");
-    label(ui, lf, x0 + 211.0, y0 + 87.0, 1, side(eoff), "Time");
+    label(ui, lf, x0 + 59.0, y0 + 87.0, 1, side(soff), language.text("Time"));
+    label(ui, lf, x0 + 59.0, y0 + 132.0, 1, side(soff), language.text("Velocity"));
+    label(ui, lf, x0 + 211.0, y0 + 87.0, 1, side(eoff), language.text("Time"));
     knob(ui, 81.0, 87.0, Knob::Time, soff);
     knob(ui, 121.0, 87.0, Knob::TimeTension, soff);
     knob(ui, 81.0, 132.0, Knob::Vel, soff);
@@ -137,7 +190,7 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let check = |ui: &mut Ui, x: f32, cy: f32, on: bool, act: Act, name: &str, hint: &'static str, off: bool| {
         let hov = !off && ui.hit(at(x - 9.0, cy - 9.0, 130.0, 18.0), Action::Strum(act), hint);
         led(ui, x0 + x, y0 + cy, on, hov, off);
-        label(ui, lf, x0 + x + 11.0, y0 + cy, -1, if off { t.text_faint } else if hov { t.tx(0xffffff) } else { t.text }, name);
+        label(ui, lf, x0 + x + 11.0, y0 + cy, -1, if off { t.text_faint } else if hov { t.tx(0xffffff) } else { t.text }, language.text(name));
     };
     check(ui, 21.0, 174.0, set.preserve_end, Act::PreserveEnd, "Preserve end", "Preserve end: keep the note ends where they are", soff);
     check(ui, 21.0, 193.0, set.ahead, Act::Ahead, "Trigger ahead", "Trigger ahead: the strum ends on the chord's start", soff);
@@ -147,6 +200,7 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     // Reset, Accept.
     for (r, act, name, hint) in [(at(160.0, 180.0, 58.0, 33.0), Act::Reset, "Reset", "Reset every control"), (at(247.0, 180.0, 58.0, 33.0), Act::Accept, "Accept", "Accept the strum")] {
         let hov = ui.hit(r, Action::Strum(act), hint);
+        if tool_button(ui, r, name, act == Act::Accept, hov) { continue; }
         super::button_face(ui, r, if hov { Look::Hover } else { Look::Off });
         label(ui, lf, r.cx(), r.cy(), 0, if hov { t.tx(0xffffff) } else { t.text }, name);
     }

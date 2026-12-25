@@ -12,7 +12,7 @@ use citrus::edit;
 use os_dsp::curve::{Curve, LfoShape, LFO, MAP};
 use os_theme::design::lemon as brand;
 use os_ui::kit::lemon::{self, plug};
-use os_ui::kit::State as Look;
+use os_ui::kit::{eq as keq, State as Look};
 use os_ui::tabler as tb;
 use os_ui::{Canvas, Color, Font, Rect};
 
@@ -355,10 +355,7 @@ fn fader(ui: &mut Ui, f: Field, x: f32, top: f32, bot: f32, look: FaderLook) {
             ui.c.fill_rrect(edges(x - 1.0, x + 1.0, hy.min(zero), hy.max(zero)), 1.0, col);
         }
     }
-    ui.c.fill_rrect(Rect::new(x - 7.0, hy - 6.0, 14.0, 12.0), 4.0, Color::rgb(0x151515));
-    let (a, b) = if st.hover || st.pressed { (0x7a7a7a, 0x555555) } else { (0x6c6c6c, 0x4b4b4b) };
-    ui.c.fill_rect_gradient(Rect::new(x - 6.0, hy - 5.0, 12.0, 10.0), Color::rgb(a), Color::rgb(b), 3.0);
-    ui.c.fill_rrect(Rect::new(x - 4.5, hy - 0.75, 9.0, 1.5), 0.75, ACCENT);
+    keq::handle(ui.c, x, hy, ACCENT, st);
     ui.hit(hr, t);
 }
 

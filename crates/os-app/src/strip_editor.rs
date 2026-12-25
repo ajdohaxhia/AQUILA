@@ -100,29 +100,16 @@ impl crate::editor_host::EditorHost {
         let h=pl.hosted.get_mut(&key).ok_or("Plugin unavailable")?;
         if self.editors.get(&key).is_some_and(|e| e.window.is_some()){return Err("Close the plugin window before docking this strip.".into());}
         let mut e=Editor::new(owner,scale)?;e.rect=area;
-        let mut p=h.plugin.lock().map_err(|_|"Plugin busy")?;
+        let p=h.plugin.lock().map_err(|_|"Plugin busy")?;
         if !p.has_editor() { return Err("This effect has no native editor to dock.".into()); }
         let d=p.desc().clone();
-        prepare(&d,scale,area,|scale|{let result=p.open_editor(e.area(),scale);p.close_editor();result})?;
+        let mut actions=crate::plugins::RackEditorActions::new(&h.plugin, p);
+        prepare(&d,scale,area,|scale|actions.probe(e.area(),scale))?;
         Ok(())
-    }
-    pub fn close_rack(&mut self, pl: &mut crate::plugins::Plugins, key: usize) {
-        if let Some(editor) = self.editors.get_mut(&key) {
-            if editor.rack_editor.take().is_some() {
-                if let Some(host) = pl.hosted.get(&key) {
-                    if let Ok(mut plugin) = host.plugin.lock() { plugin.close_editor(); }
-                }
-            }
-            editor.rack_error = None;
-        }
-    }
-    pub fn close_racks(&mut self, pl: &mut crate::plugins::Plugins) {
-        let keys: Vec<_> = self.editors.keys().copied().collect();
-        for key in keys { self.close_rack(pl, key); }
     }
     pub fn show_rack(&mut self, pl: &mut crate::plugins::Plugins, key:usize,owner:isize,scale:f32,r:[i32;4],clip:[i32;4],covers:&[[i32;4]],preview: Option<&Preview>){
         let page=self.editors.get(&key).and_then(|h|h.rack_editor.as_ref()).map_or(0,|e|e.page);
-        if self.editors.get_mut(&key).and_then(|h|h.rack_editor.as_mut()).is_some_and(|e|e.owner!=owner||e.scale!=scale||e.rescale_due(r[3]-r[1])){self.close_rack(pl, key);}
+        if self.editors.get_mut(&key).and_then(|h|h.rack_editor.as_mut()).is_some_and(|e|e.owner!=owner||e.scale!=scale||e.rescale_due(r[3]-r[1])){self.close_rack(key);}
         let Some(h)=pl.hosted.get_mut(&key)else{return};
         let editor = self.editors.entry(key).or_default();
         // A plugin owns one editor. Leave an explicitly opened floating editor alone.
@@ -130,22 +117,24 @@ impl crate::editor_host::EditorHost {
         if editor.rack_editor.is_none(){
             // Drawing must not wait for the audio/worker thread to release an instance.
             // Retry on the next frame, without marking a busy plugin as broken.
-            let Ok(mut p)=h.plugin.try_lock() else{return};
+            let Ok(p)=h.plugin.try_lock() else{return};
+            let descriptor=p.desc().clone();
+            let mut actions=crate::plugins::RackEditorActions::new(&h.plugin, p);
             let result=(||{
                 let mut e=Editor::new(owner,scale)?;e.rect=r;
                 unsafe{SetPropW(e.hwnd,wide("LemonStripTrack").as_ptr(),(crate::plugins::fx_of(key).unwrap().0 as usize+1) as _);}
-                let d=p.desc().clone();e.paging.assign(&d);e.paging.preview(preview);e.open_height=r[3]-r[1];
-                let fit=prepare(&d,scale,r,|scale|{let result=p.open_editor(e.area(),scale);p.close_editor();result})?;
-                let size=match p.open_editor(e.area(),fit){Ok(size)=>size,Err(error)=>{p.close_editor();return Err(error);}};
-                if !crate::rack_mixer::vertical_shape(size){p.close_editor();return Err("This plugin reported an invalid editor size.".into());}
+                e.paging.assign(&descriptor);e.paging.preview(preview);e.open_height=r[3]-r[1];
+                let fit=prepare(&descriptor,scale,r,|scale|actions.probe(e.area(),scale))?;
+                let size=match actions.open(e.area(),fit){Ok(size)=>size,Err(error)=>{actions.close();return Err(error);}};
+                if !crate::rack_mixer::vertical_shape(size){actions.close();return Err("This plugin reported an invalid editor size.".into());}
                 // Native positioning can dispatch window messages; never do it under
                 // the same lock the processing thread needs (as in Plugins::idle).
-                drop(p);
+                drop(actions);
                 e.accept_size(size);
                 e.page=page.min(e.pages.len()-1);e.data.x=e.pages[e.page].left;e.data.page_width=e.pages[e.page].width();
                 e.rect=[0;4];Ok::<_,String>(e)
             })();
-            match result {Ok(e)=>editor.rack_editor=Some(e),Err(e)=>{editor.rack_error=Some(e);return;}}
+            match result {Ok(e)=>editor.dock(&h.plugin, e),Err(e)=>{editor.rack_error=Some(e);return;}}
         }
         if let Some(e)=&mut editor.rack_editor{
             e.paging.preview(preview);

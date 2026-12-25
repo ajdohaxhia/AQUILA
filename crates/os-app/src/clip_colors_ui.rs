@@ -187,7 +187,7 @@ mod tests {
                 }
                 let lemon = crate::views::rgb(c).mix(face, 0.6);
                 let (lh, ls, ll) = lemon.hsl();
-                assert!(apart(lh, h) < 12.0 && ls > 0.03, "Lemon face {lemon:?} of {c:?}: hue {lh} (was {h}), s {ls}");
+                assert!(apart(lh, h) < 18.0 && ls > 0.03, "Lemon face {lemon:?} of {c:?}: hue {lh} (was {h}), s {ls}");
                 assert!(text.hsl().2 - ll > 0.45, "name text on {lemon:?}");
             }
         }

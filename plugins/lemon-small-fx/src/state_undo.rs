@@ -8,6 +8,17 @@ use std::sync::{Arc, Mutex};
 pub struct Edits(Mutex<Vec<String>>);
 impl Edits {
     pub fn take(&self) -> Vec<String> { self.0.lock().map(|mut q| std::mem::take(&mut *q)).unwrap_or_default() }
+
+    pub fn record(&self, before: &PluginState, after: &PluginState) {
+        if let Some(patch) = difference(before, after) {
+            if let Ok(mut queue) = self.0.lock() {
+                if patch.len() <= os_hostlink::STATE_EDIT_BUDGET {
+                    while !queue.is_empty() && (queue.len() >= 128 || queue.iter().map(String::len).sum::<usize>() + patch.len() > os_hostlink::STATE_EDIT_BUDGET) { queue.remove(0); }
+                    queue.push(patch);
+                }
+            }
+        }
+    }
 }
 struct Context { inner: Arc<dyn GuiContext>, edits: Arc<Edits> }
 pub fn wrap(inner: Arc<dyn GuiContext>, edits: Arc<Edits>) -> Arc<dyn GuiContext> { Arc::new(Context { inner, edits }) }
@@ -37,16 +48,9 @@ impl GuiContext for Context {
     unsafe fn raw_end_set_parameter(&self, p: ParamPtr) { unsafe { self.inner.raw_end_set_parameter(p) } }
     fn get_state(&self) -> PluginState { self.inner.get_state() }
     fn set_state(&self, state: PluginState) {
-        let patch = difference(&self.inner.get_state(), &state);
+        let before = self.inner.get_state();
+        self.edits.record(&before, &state);
         self.inner.set_state(state);
-        if let Some(patch) = patch {
-            if let Ok(mut queue) = self.edits.0.lock() {
-                if patch.len() <= os_hostlink::STATE_EDIT_BUDGET {
-                    while !queue.is_empty() && (queue.len() >= 128 || queue.iter().map(String::len).sum::<usize>() + patch.len() > os_hostlink::STATE_EDIT_BUDGET) { queue.remove(0); }
-                    queue.push(patch);
-                }
-            }
-        }
     }
 }
 

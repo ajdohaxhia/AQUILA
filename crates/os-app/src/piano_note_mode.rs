@@ -19,6 +19,31 @@ pub fn color(t: &os_theme::Palette, group: u8) -> Color {
         else { Color::rgb(COLORS[usize::from(group & 15)]) }
     })
 }
+pub(crate) const GRADIENT_VISIBILITY: &str = "visible_piano-note-group-gradient";
+
+pub(crate) fn gradient_overrides(t: &os_theme::Palette, group: u8) -> [Option<Color>; 2] {
+    let group = usize::from(group & 15);
+    std::array::from_fn(|side| {
+        if t.appearance.note_group_edges[side] & (1 << group) == 0 { return None; }
+        t.get(os_theme::appearance::NOTE_GROUP_EDGES[group][side])
+    })
+}
+
+pub(crate) fn gradient_color(t: &os_theme::Palette, token: &str) -> Option<Color> {
+    let (group, side) = os_theme::appearance::note_group_edge(token)?;
+    let group = group as u8;
+    if let Some(color) = gradient_overrides(t, group)[side] {
+        return Some(color);
+    }
+    let base = if group == 0 && custom_color(t, group).is_none() {
+        [t.note_top, t.note_bottom]
+    } else {
+        let color = color(t, group);
+        [color.shade(0.08), color.shade(-0.08)]
+    };
+    Some(base[side])
+}
+
 pub fn menu(s:&State,x:f32,y:f32)->Popup{
     let mut items=vec![PItem::head("Note color group")];
     for n in 0..16 {items.push(PItem::new(format!("●  Color {:02}",n+1),Cmd::Piano(NCmd::NoteColor(n))).mark(Mark::Radio(current(s)==n)));}
@@ -36,7 +61,59 @@ pub fn apply_selection(s:&mut State,ty:Option<u8>){
         if let Some(ty)=ty{crate::hold::NoteType::after(u32::from(ty)).apply(n);}else{n.group=(n.group&0xf0)|c;}
     }}s.piano.dirty=true;
 }
+fn paint_clean(ui: &mut Ui, s: &State, tab: Rect) {
+    use crate::views::piano::preview_box;
+    let t = ui.t;
+    ui.c.fill_cell(tab, t.window_title);
+    let margin = 3.0;
+    let gap = 2.0;
+    let right = (tab.w * 0.27).clamp(12.0, 20.0);
+    let left = (tab.w - 2.0 * margin - gap - right).clamp(14.0, 41.0);
+    let (x, y, h) = (tab.x + margin, tab.y + margin, 16.5);
+    let swatch = Rect::new(x, y, left, h);
+    let group = color(t, current(s));
+    let ink = os_ui::kit::lemon::ink_on(group);
+    let color_cmd = Action::PianoCommand(NCmd::NoteColorMenu);
+    ui.hit(swatch, color_cmd, "Note color: choose a color group; apply color/type to selected notes");
+    preview_box(ui, swatch, t.splitter_dark, group);
+    let arrow = if left >= 24.0 { 9.0 } else { 0.0 };
+    let label = Rect::new(swatch.x, swatch.y, swatch.w - arrow, swatch.h);
+    ui.c.text_center(Font::new(11), label, ink, &format!("{:02}", current(s) + 1));
+    if arrow > 0.0 {
+        os_ui::kit::triangle(ui.c, swatch.right() - 5.5, swatch.cy(), 2.0, os_ui::kit::Dir::Down, ink);
+    }
+
+    let scale = Rect::new(x, y + h + gap, left, h);
+    let on = s.piano.harmony.scale_only;
+    let hot = ui.hit(scale, Action::Harmony(crate::harmony::HCmd::ScaleOnly), "Scale Notes Only: hide out-of-scale keys");
+    preview_box(ui, scale, t.splitter_dark, if on { t.accent } else if hot { t.button_hi } else { t.sunken });
+    let text = if left < 25.0 { "S" } else { "Scale" };
+    ui.c.text_center(Font::new(9), scale, if on { os_ui::kit::lemon::ink_on_lit(t) } else { t.text_dim }, text);
+
+    for (row, on, command, hint) in [
+        (0.0, s.piano.draw_porta, NCmd::DrawPorta, "Portamento notes: toggle glide into newly drawn notes"),
+        (1.0, s.piano.draw_slide, NCmd::DrawSlide, "Slide / glide notes: the note length sets the slide duration"),
+    ] {
+        let button = Rect::new(x + left + gap, y + row * (h + gap), right, h);
+        let hot = ui.hit(button, Action::PianoCommand(command), hint);
+        preview_box(ui, button, t.splitter_dark, if on { t.accent } else if hot { t.button_hi } else { t.sunken });
+        let (cx, cy) = (button.cx(), button.cy());
+        let w = (button.w * 0.28).min(5.5);
+        let ink = if on { os_ui::kit::lemon::ink_on_lit(t) } else { t.glyph };
+        if row == 1.0 {
+            ui.c.fill_polygon(&[(cx - w, cy + 3.0), (cx + w, cy - 3.0), (cx + w, cy + 3.0)], ink);
+        } else {
+            ui.c.polyline(&[(cx - w, cy + 2.5), (cx - w * 0.45, cy + 2.5),
+                (cx + w * 0.45, cy - 2.5), (cx + w, cy - 2.5)], 1.0, ink);
+        }
+    }
+}
+
 pub fn paint(ui:&mut Ui,s:&State,tab:Rect){
+    if crate::clean_preview::design(s).is_some() {
+        paint_clean(ui, s, tab);
+        return;
+    }
     let t=ui.t;ui.c.fill_rect(tab,t.window_title);
     let c=Rect::new(tab.x+3.,tab.y+3.,41.,19.);
     let group=color(t,current(s));ui.c.fill_rrect(c,3.,group);ui.c.stroke_rrect(c,3.,1.,group.shade(-0.25));

@@ -77,7 +77,7 @@ pub(crate) fn open(app: &mut App) {
     let mut selected = mixer::selected(&app.state).into_iter().filter(|id| ids.contains(id));
     let source = selected.next().unwrap_or_else(|| ids.first().copied().unwrap_or(0));
     let target = selected.next().filter(|&id| id != source).unwrap_or(0);
-    let span = app.state.playlist.range.map_or((0, 0), |(a, b)| (u64::from(a.min(b)), u64::from(a.max(b))));
+    let span = app.state.session.project.playlist_loop.map_or((0, 0), |(a, b)| (u64::from(a.min(b)), u64::from(a.max(b))));
     app.state.playlist.popup = None;
     app.show_form(Body::MixLens(Box::new(Form::new(Input { source, target, span }, None))));
 }

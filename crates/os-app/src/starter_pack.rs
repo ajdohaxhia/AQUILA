@@ -11,6 +11,13 @@ use crate::app::{Action, App, Ui};
 
 const NAME: &str = "AQUILA Starter Pack";
 const LEGACY_NAME: &str = "Lemon Studio Starter Pack";
+const VERSION_FILE: &str = "AQUILA pack version.txt";
+const LEGACY_VERSION_FILE: &str = "Lemon pack version.txt";
+
+/// Use one label for both folder names without changing stored sample paths.
+pub(crate) fn display_name(name: &str) -> &str {
+    if name == LEGACY_NAME { NAME } else { name }
+}
 const CREDITS: &str = include_str!("../assets/starter-pack/Credits.txt");
 const MANIFEST: &str = include_str!("../assets/starter-pack/catalog.json");
 #[derive(Debug, Deserialize)]
@@ -64,7 +71,7 @@ fn fetch(agent: &ureq::Agent, s: &Sample, cache: &Path, base: u64) -> Result<Pat
     // Independent temp names permit two app processes to download without sharing unfinished writes.
     let temp=cache.join(format!("{}.part",unique()));
     let result=(|| {
-        let response=agent.get(&s.url).set("User-Agent","LemonStudio-StarterPack/1").call().map_err(|_|"Could not download samples. Check your connection and click Download to retry.".to_string())?;
+        let response=agent.get(&s.url).set("User-Agent","AQUILA-StarterPack/1").call().map_err(|_|"Could not download samples. Check your connection and click Download to retry.".to_string())?;
         if response.status()!=200 {return Err("The sample server is unavailable. Please retry later.".into())}
         let mut out=fs::OpenOptions::new().write(true).create_new(true).open(&temp).map_err(|e|e.to_string())?;
         let mut last=u64::MAX;
@@ -86,7 +93,9 @@ fn fetch(agent: &ureq::Agent, s: &Sample, cache: &Path, base: u64) -> Result<Pat
 }
 fn installed(dest: &Path) -> bool {
     fs::symlink_metadata(dest).is_ok_and(|m|m.is_dir() && !m.file_type().is_symlink())
-        && fs::read_to_string(dest.join("Lemon pack version.txt")).is_ok_and(|s|s==hash(MANIFEST.as_bytes()))
+        && [VERSION_FILE, LEGACY_VERSION_FILE].iter().any(|name| {
+            fs::read_to_string(dest.join(name)).is_ok_and(|s| s == hash(MANIFEST.as_bytes()))
+        })
         && catalog().iter().all(|s|dest.join(&s.path).is_file())
 }
 fn install(root: &Path) -> Result<PathBuf,String> {
@@ -101,7 +110,7 @@ fn install(root: &Path) -> Result<PathBuf,String> {
         return Err("A Starter Pack folder already exists. Keep or rename it before downloading again; your files were not changed.".into())
     }
     let cache=root.join("Sample Downloads").join("Starter Pack v1"); plain_dir(&cache)?;
-    let stage=samples.join(format!(".lemon-starter-{}",unique()));
+    let stage=samples.join(format!(".aquila-starter-{}",unique()));
     fs::create_dir(&stage).map_err(|e|e.to_string())?;
     let result=(|| {
         let agent=ureq::AgentBuilder::new().redirects(0).timeout_connect(Duration::from_secs(15)).timeout_read(Duration::from_secs(15)).build();
@@ -118,7 +127,7 @@ fn install(root: &Path) -> Result<PathBuf,String> {
         }
         cancelled()?; report("Adding sounds to your library...".into(),total());
         fs::write(stage.join("Credits and License.txt"),CREDITS).map_err(|e|e.to_string())?;
-        fs::write(stage.join("Lemon pack version.txt"),hash(MANIFEST.as_bytes())).map_err(|e|e.to_string())?;
+        fs::write(stage.join(VERSION_FILE),hash(MANIFEST.as_bytes())).map_err(|e|e.to_string())?;
         if dest.exists() { if installed(&dest) {return Ok(dest.clone())} return Err("Destination appeared during download. Existing files were preserved.".into()) }
         fs::rename(&stage,&dest).map_err(|e|e.to_string())?;
         Ok(dest.clone())
@@ -152,7 +161,8 @@ pub fn tick(app: &mut App) {
         app.state.browser_dirs.borrow_mut().clear(); *app.state.browser_index.borrow_mut()=Default::default();
         // Extra root only when the user's chosen library is elsewhere; avoid duplicate trees.
         if path.parent()!=Some(crate::views::browser::samples_root().as_path()) {app.add_browser_folder(path.clone());}
-        app.state.browser_tab=0;app.state.browser_search.clear();app.state.browser_scroll=0.;
+        crate::views::browser::tab_clones::select_base(&mut app.state, 0);
+        app.state.browser_search.clear();app.state.browser_scroll=0.;
         let root=crate::views::browser::samples_root();
         let key=match path.file_name().filter(|_| path.parent()==Some(root.as_path())) {
             Some(name) => format!("{}/{}",crate::views::browser::disk_key(&root),name.to_string_lossy()),
@@ -165,7 +175,7 @@ pub fn tick(app: &mut App) {
 fn button(ui:&mut Ui,r:Rect,label:&str,sub:&str,cmd:u8) {
     let hov=ui.hit(r,Action::StarterPack(cmd),format!("{label} {sub}"));
     ui.c.fill_rrect(r,5.,if hov {ui.t.browser_row_hi}else{ui.t.sunken});
-    ui.c.stroke_rrect(r,5.,1.,ui.t.browser_tab_outline);
+    if (!crate::views::lemon(ui) && !ui.t.style.graphite) || hov {ui.c.stroke_rrect(r,5.,1.,ui.t.browser_tab_outline);}
     ui.c.text_clip(Font::new(13),r.x+8.,r.y+8.,r.w-16.,ui.t.text,label);
     if !sub.is_empty() {ui.c.text_clip(Font::new(12),r.x+8.,r.y+27.,r.w-16.,ui.t.text_dim,sub);}
 }
@@ -179,16 +189,49 @@ fn wrapped(ui:&mut Ui,text:&str,r:Rect) {
     }
     if y+15.<=r.bottom(){ui.c.text_clip(f,r.x,y,r.w,ui.t.text_dim,&line);}
 }
+/// The Studio skin's empty library: one thing to do first, one alternative.
+fn paint_empty_studio(ui:&mut Ui,r:Rect) {
+    use os_ui::kit::lemon as lk;
+    let x=r.x-3.;let w=(r.w-7.).max(0.);let y=r.y+18.;
+    let s=status().lock().unwrap().clone();
+    ui.c.text_center(Font::new(14).bold(),Rect::new(x,y,w,18.),ui.t.text,crate::prefs::language::Language::current().text("Your sample library"));
+    let add=Rect::new(x,y+32.,w,32.);
+    let hov=ui.hit(add,Action::StarterPack(0),"Add my sample folder");
+    let main=ui.t.main();
+    lk::raised_face(ui.c,add,7.,if hov {main.shade(0.12)}else{main});
+    ui.c.text_center(Font::new(13),add,ui.t.on_main(),crate::prefs::language::Language::current().text("Add my sample folder"));
+    let get=Rect::new(x,y+72.,w,if s.busy {32.}else{46.});
+    let hov=ui.hit(get,Action::StarterPack(if s.busy {2}else{1}),if s.busy {"Cancel download"}else{"Download AQUILA Starter Pack"});
+    lk::raised_face(ui.c,get,7.,if hov {ui.t.button_hi}else{ui.t.button});
+    if s.busy {ui.c.text_center(Font::new(13),get,ui.t.text,"Cancel download");}
+    else {
+        ui.c.text_center(Font::new(13),Rect::new(get.x,get.y+6.,get.w,17.),ui.t.text,crate::prefs::language::Language::current().text("Download Starter Pack"));
+        let detail=format!("{} {}, {:.0} MB, CC0",catalog().len(),crate::prefs::language::Language::current().text("sounds"),total() as f64/1048576.);
+        ui.c.text_center(Font::new(11),Rect::new(get.x,get.y+24.,get.w,15.),ui.t.text_dim,&detail);
+    }
+    ui.c.text_center(Font::new(12),Rect::new(x,get.bottom()+12.,w,16.),ui.t.text_faint,crate::prefs::language::Language::current().text("or drag samples here"));
+    if !s.message.is_empty() {
+        let top=get.bottom()+44.;
+        if s.busy {
+            let done=(s.done as f32/total() as f32).clamp(0.,1.);
+            ui.c.fill_rrect(Rect::new(x,top,w,4.),2.,ui.t.sunken);
+            ui.c.fill_rrect(Rect::new(x,top,(w*done).max(4.),4.),2.,main);
+        }
+        let note=Rect::new(x,top+12.,w,95.);
+        ui.hit(note,Action::Swallow,s.message.clone());wrapped(ui,&s.message,note);
+    }
+}
 pub fn paint_empty(ui:&mut Ui,r:Rect) {
+    if crate::views::lemon(ui) {return paint_empty_studio(ui,r);}
     let x=r.x+8.;let w=(r.w-16.).max(0.);let y=r.y+16.;
-    ui.c.text_clip(Font::new(15),x,y,w,ui.t.text,"Your sample library");
+    ui.c.text_clip(Font::new(15),x,y,w,ui.t.text,crate::prefs::language::Language::current().text("Your sample library"));
     button(ui,Rect::new(x,y+32.,w,36.),"Add my sample folder","",0);
     let drop=Rect::new(x,y+80.,w,53.);
     ui.c.stroke_rrect(drop,5.,1.,ui.t.browser_tab_outline);
     wrapped(ui,"Drag samples or folders here",Rect::new(x+10.,y+90.,w-20.,40.));
     let s=status().lock().unwrap().clone();
     if s.busy {button(ui,Rect::new(x,y+146.,w,36.),"Cancel download","",2);}
-    else {button(ui,Rect::new(x,y+146.,w,52.),"Download","AQUILA Starter Pack",1);}
+    else {button(ui,Rect::new(x,y+146.,w,52.),"Download",NAME,1);}
     wrapped(ui,&format!("{} sounds / {:.0} MB / Free CC0",catalog().len(),total() as f64/1048576.),Rect::new(x,y+210.,w,35.));
     wrapped(ui,"Drums, loops, keys, mallets, vocals and effects.",Rect::new(x,y+248.,w,48.));
     if !s.message.is_empty() {

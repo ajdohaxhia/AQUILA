@@ -303,6 +303,32 @@ pub fn has_frame(name: &str, frame: usize) -> bool {
 
 pub fn draw(c: &mut Canvas, name: &str, frame: usize, r: Rect) -> bool {
     let Some(s)=skin().sprites.get(name).and_then(|v|v.get(frame)) else {return false};
+    if frame == 0 && matches!(name, "FXMeterIdle" | "FXMeterColumn") {
+        if !c.visible(r) { return true; }
+        // Every strip draws the same two immutable columns. Only the clip
+        // changes with the signal. Keep one size per column on the UI thread.
+        // Fractional origins and dimensions require the original filter phase.
+        let [x, y, w, h] = [r.x, r.y, r.w, r.h].map(|v| v * c.scale);
+        if (1.0..=32.0).contains(&w) && (1.0..=2048.0).contains(&h)
+            && [x, y, w, h].iter().all(|v| v.fract() == 0.0)
+            && (w as usize, h as usize) != (s.w, s.h)
+        {
+            #[derive(Default)]
+            struct Column { w: usize, h: usize, pixels: Vec<u32> }
+            thread_local! {
+                static COLUMNS: std::cell::RefCell<[Column; 2]> = Default::default();
+            }
+            COLUMNS.with_borrow_mut(|columns| {
+                let col = &mut columns[usize::from(name == "FXMeterColumn")];
+                let (w, h) = (w as usize, h as usize);
+                if (col.w, col.h) != (w, h) {
+                    *col = Column { w, h, pixels: os_ui::resample(s.w, s.h, &s.pixels, w, h) };
+                }
+                c.image(r, w, h, &col.pixels);
+            });
+            return true;
+        }
+    }
     c.image(r,s.w,s.h,&s.pixels);
     true
 }
@@ -315,6 +341,28 @@ pub fn native(c: &mut Canvas, name: &str, frame: usize, x:f32, y:f32) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn vintage_meter_columns_preserve_filtering_and_clip_after_resizing() {
+        for scale in [1., 1.25, 1.5, 2., 3.] {
+            let init = || Canvas::new(192, 920, scale).unwrap();
+            let (mut reference, mut cached) = (init(), init());
+            for (x, h) in [(7., 249.), (14., 249.), (22.5, 249.), (29., 124.), (35.25, 91.25), (41., 249.)] {
+                let column = Rect::new(x, 12., 4., h);
+                for (name, fraction) in [("FXMeterIdle", 1.), ("FXMeterColumn", 0.43)] {
+                    let s = &skin().sprites[name][0];
+                    let clip = Rect::new(x, column.bottom() - h * fraction, 4., h * fraction);
+                    reference.push_clip(clip);
+                    reference.image(column, s.w, s.h, &s.pixels);
+                    reference.pop_clip();
+                    cached.push_clip(clip);
+                    assert!(draw(&mut cached, name, 0, column));
+                    cached.pop_clip();
+                }
+            }
+            assert!(reference.pixmap.data() == cached.pixmap.data(), "meter at {scale}x");
+        }
+    }
+
     #[test]
     fn vintage_embedded_artwork_is_complete_without_profile_files() {
         let loaded = Skin::load_with(|name| bundled_asset(name).map(<[u8]>::to_vec));

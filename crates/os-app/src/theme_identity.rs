@@ -9,16 +9,19 @@ use os_theme::fl;
 use std::{io::Read, path::Path, sync::Arc};
 
 pub const OPEN: &str = "Icons & Fonts...";
-pub const FONT: &str = "LemonStudioStyle.ui-font";
-pub const ICON: &str = "LemonStudioStyle.icon-family";
-pub const DATA: &str = "LemonStudioFontData";
-pub const NAME: &str = "LemonStudioFontName";
-pub const FONTS: [&str; 5] = [
+pub const FONT: &str = "MLStudioStyle.ui-font";
+pub const ICON: &str = "MLStudioStyle.icon-family";
+pub const DATA: &str = "MLStudioFontData";
+pub const NAME: &str = "MLStudioFontName";
+pub const FONTS: [&str; 8] = [
     "System default",
     "Cuprum",
     "Barlow",
     "Barlow Condensed",
     "Imported",
+    "Inter",
+    "JetBrains Mono",
+    "Inter Semibold",
 ];
 const MAX_FONT: usize = 512 * 1024;
 

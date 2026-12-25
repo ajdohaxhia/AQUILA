@@ -3,11 +3,12 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 use crate::*;
+use os_capture::{Native, LATENCY, MAX_MODEL};
 use ml_space_core::{convolver::Native as Convolution, impulse::Impulse};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
-    ffi::{CStr, c_void},
+    borrow::Cow,
     io::Read,
     path::{Path, PathBuf},
     sync::{
@@ -17,54 +18,6 @@ use std::{
     thread::{self, JoinHandle},
     time::Duration,
 };
-const LATENCY: usize = 256;
-const MAX_MODEL: usize = 8 * 1024 * 1024;
-unsafe extern "C" {
-    fn ml_amp_new(
-        data: *const u8,
-        size: usize,
-        rate: f64,
-        error: *mut i8,
-        capacity: usize,
-    ) -> *mut c_void;
-    fn ml_amp_process(p: *mut c_void, input: *const f32, out: *mut f32, n: i32) -> bool;
-    fn ml_amp_clear(p: *mut c_void);
-    fn ml_amp_free(p: *mut c_void);
-}
-struct Native(*mut c_void);
-unsafe impl Send for Native {}
-impl Native {
-    fn new(data: &str, rate: u32) -> Result<Self, String> {
-        let mut error = [0i8; 1024];
-        let p = unsafe {
-            ml_amp_new(
-                data.as_ptr(),
-                data.len(),
-                rate as f64,
-                error.as_mut_ptr(),
-                error.len(),
-            )
-        };
-        if p.is_null() {
-            Err(unsafe { CStr::from_ptr(error.as_ptr()) }
-                .to_string_lossy()
-                .into_owned())
-        } else {
-            Ok(Self(p))
-        }
-    }
-    fn clear(&mut self) {
-        unsafe { ml_amp_clear(self.0) }
-    }
-    fn process(&mut self, input: &[f32], out: &mut [f32]) -> bool {
-        unsafe { ml_amp_process(self.0, input.as_ptr(), out.as_mut_ptr(), input.len() as i32) }
-    }
-}
-impl Drop for Native {
-    fn drop(&mut self) {
-        unsafe { ml_amp_free(self.0) }
-    }
-}
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub(crate) struct Asset {
     pub name: String,
@@ -75,27 +28,18 @@ pub(crate) struct Asset {
 }
 impl Asset {
     fn validate(&self) -> Result<(), String> {
+        self.validate_assets()?;
+        self.prepared_model()?;
+        Ok(())
+    }
+
+    fn validate_assets(&self) -> Result<(), String> {
         if self.name.len() > 256
             || self.cab_name.len() > 256
             || self.model.len() > MAX_MODEL
             || self.cab.len() > 4 * 1024 * 1024
         {
             return Err("Amp asset exceeds the supported size".into());
-        }
-        if !self.model.is_empty() {
-            let j: serde_json::Value =
-                serde_json::from_str(&self.model).map_err(|_| "Invalid NAM JSON")?;
-            let w = j
-                .get("weights")
-                .and_then(|v| v.as_array())
-                .ok_or("NAM model has no weights")?;
-            if w.is_empty()
-                || w.len() > 1_000_000
-                || w.iter()
-                    .any(|v| v.as_f64().is_none_or(|n| !n.is_finite() || n.abs() > 1e6))
-            {
-                return Err("Invalid or oversized NAM weights".into());
-            }
         }
         if !self.cab.is_empty() {
             let c = Impulse::load(&self.cab)?;
@@ -105,6 +49,9 @@ impl Asset {
         }
         Ok(())
     }
+    fn prepared_model(&self) -> Result<Option<(Cow<'_, str>, bool)>, String> {
+        os_capture::prepare_model(&self.model)
+    }
     fn load_model(&mut self, path: &Path) -> Result<(), String> {
         let mut bytes = Vec::new();
         std::fs::File::open(path)
@@ -112,7 +59,7 @@ impl Asset {
             .take((MAX_MODEL + 1) as u64)
             .read_to_end(&mut bytes)
             .map_err(|e| e.to_string())?;
-        self.model = String::from_utf8(bytes).map_err(|_| "NAM must be UTF-8 JSON")?;
+        self.model = String::from_utf8(bytes).map_err(|_| "Capture must be UTF-8 JSON")?;
         self.name = path
             .file_name()
             .unwrap_or_default()
@@ -139,11 +86,11 @@ pub(crate) struct Prepared {
 }
 impl Prepared {
     fn new(a: &Asset, rate: u32, revision: u64) -> Result<Self, String> {
-        a.validate()?;
-        let native = if a.model.is_empty() {
-            None
+        a.validate_assets()?;
+        let native = if let Some((model, residual)) = a.prepared_model()? {
+            Some([Native::new(&model, rate, residual)?, Native::new(&model, rate, residual)?])
         } else {
-            Some([Native::new(&a.model, rate)?, Native::new(&a.model, rate)?])
+            None
         };
         let cab = if a.cab.is_empty() {
             None
@@ -237,7 +184,7 @@ impl Exchange {
             retired: AtomicPtr::new(std::ptr::null_mut()),
             stop: AtomicBool::new(false),
             status: Mutex::new(
-                "Load a .nam amp model. No model loaded: audio passes through with compensation."
+                "Load a NAM or SimpleRNN JSON capture. Audio passes through until a model is ready."
                     .into(),
             ),
             edits: Mutex::new(Vec::new()),
@@ -337,7 +284,7 @@ impl Extension for Panel {
         if !os_plugkit::visibility::stock_dsp_controls() {
             return;
         }
-        for (i, label) in ["Load .nam…", "Clear amp", "Load cabinet…", "Clear cabinet"]
+        for (i, label) in ["Load model…", "Clear amp", "Load cabinet…", "Clear cabinet"]
             .iter()
             .enumerate()
         {
@@ -378,7 +325,7 @@ impl Extension for Panel {
             c,
             16.,
             324.,
-            "Drop .nam or cabinet WAV here • assets saved in project • cabinet IR maximum 500 ms",
+            "Drop NAM, SimpleRNN JSON or cabinet WAV here • assets saved in project",
         );
         text(
             c,
@@ -396,7 +343,7 @@ impl Extension for Panel {
                 match i {
                     0 => {
                         if let Some(p) = rfd::FileDialog::new()
-                            .add_filter("NAM amp model", &["nam"])
+                            .add_filter("Neural captures", &["nam", "json"])
                             .pick_file()
                         {
                             self.shared.request(Request::Model(p));
@@ -716,10 +663,12 @@ impl Plugin for Amp {
 }
 impl ClapPlugin for Amp {
     const CLAP_ID: &'static str = "com.mlstudio.amp";
-    const CLAP_DESCRIPTION: Option<&'static str> = Some("NAM amp models and cabinet convolution");
+    const CLAP_DESCRIPTION: Option<&'static str> = Some("NAM and SimpleRNN JSON captures with cabinet convolution");
     const CLAP_MANUAL_URL: Option<&'static str> = None;
     const CLAP_SUPPORT_URL: Option<&'static str> = None;
-    const CLAP_FEATURES: &'static [ClapFeature] = &[ClapFeature::AudioEffect, ClapFeature::Stereo];
+    const CLAP_FEATURES: &'static [ClapFeature] = &[
+        ClapFeature::AudioEffect, ClapFeature::Distortion, ClapFeature::Stereo,
+    ];
 }
 impl Vst3Plugin for Amp {
     const VST3_CLASS_ID: [u8; 16] = *b"MLAmpModeler0001";
@@ -730,6 +679,40 @@ impl Vst3Plugin for Amp {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn simple_rnn_json_uses_the_same_prepared_mixer_processor() {
+        let json = |inputs: usize, skip: u8| serde_json::json!({
+            "model_data": {
+                "model": "SimpleRNN", "unit_type": "LSTM", "input_size": inputs,
+                "output_size": 1, "num_layers": 1, "hidden_size": 1, "bias_fl": true, "skip": skip,
+            },
+            "state_dict": {
+                "rec.weight_ih_l0": vec![vec![0.0; inputs]; 4],
+                "rec.weight_hh_l0": vec![[0.0]; 4],
+                "rec.bias_ih_l0": vec![0.0; 4],
+                "rec.bias_hh_l0": vec![0.0; 4],
+                "lin.weight": [[0.0]],
+                "lin.bias": [0.0],
+            },
+        });
+        for inputs in [1, 2] {
+            for skip in [0, 1] {
+                let asset = Asset { model: json(inputs, skip).to_string(), ..Asset::default() };
+                let mut prepared = Prepared::new(&asset, 44100, 0).unwrap();
+                let input = [[0.25; 256], [-0.125; 256]];
+                let mut output = [[0.0; 256]; 2];
+                assert!(prepared.process(&input, &mut output, 256, &[0.0; 256]));
+                assert_eq!(output, [[0.0; 256]; 2]);
+                assert!(prepared.process(&input, &mut output, 256, &[0.0; 256]));
+                assert_eq!(output, if skip == 1 { input } else { [[0.0; 256]; 2] });
+                assert!(Prepared::new(&asset, 48000, 0).is_ok());
+            }
+        }
+        let mut malformed = json(2, 1);
+        malformed["state_dict"]["rec.weight_ih_l0"] = serde_json::json!([[0.0]]);
+        assert!(Prepared::new(&Asset { model: malformed.to_string(), ..Asset::default() }, 44100, 0).is_err());
+    }
+
     #[test]
     fn real_nam_architectures_and_rejected_loads() {
         let mut models=vec![("Synthetic LSTM".to_owned(),serde_json::json!({"version":"0.5.4","architecture":"LSTM","config":{"num_layers":1,"input_size":1,"hidden_size":1},"weights":vec![0.1f32;16],"sample_rate":48000}).to_string())];
@@ -742,7 +725,7 @@ mod tests {
             }
         }
         for (file, model) in models {
-            let mut n = Native::new(&model, 48000).unwrap_or_else(|e| panic!("{file}: {e}"));
+            let mut n = Native::new(&model, 48000, false).unwrap_or_else(|e| panic!("{file}: {e}"));
             let input: [f32; 256] = std::array::from_fn(|i| (i as f32 * 0.1).sin() * 0.1);
             let mut out = [0.; 256];
             n.clear();
@@ -768,12 +751,12 @@ mod tests {
             let mut bad: serde_json::Value = serde_json::from_str(&model).unwrap();
             bad["weights"] = serde_json::json!([0.]);
             assert!(
-                Native::new(&bad.to_string(), 48000).is_err(),
+                Native::new(&bad.to_string(), 48000, false).is_err(),
                 "truncated {file}"
             );
         }
         let conv=serde_json::json!({"version":"0.5.4","architecture":"ConvNet","config":{"channels":1,"dilations":[1],"batchnorm":false,"activation":"Tanh"},"weights":[0.,1.,0.,1.,0.],"sample_rate":48000}).to_string();
-        let mut n = Native::new(&conv, 48000).unwrap();
+        let mut n = Native::new(&conv, 48000, false).unwrap();
         let mut out = [0.; 256];
         for size in [256, 1, 137, 256] {
             assert!(n.process(&[0.1; 256][..size], &mut out[..size]));
@@ -785,7 +768,7 @@ mod tests {
     #[test]
     fn rate_conversion_rejects_out_of_band_aliases() {
         let a = crate::tests::linear(32000, 1.);
-        let mut n = Native::new(&a.model, 48000).unwrap();
+        let mut n = Native::new(&a.model, 48000, false).unwrap();
         let mut out = [0.; 256];
         let mut energy = 0.;
         let mut count = 0;

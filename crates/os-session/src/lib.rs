@@ -9,6 +9,7 @@
 // Test helpers go unused in one of the two test builds (this crate's, or `test-util` for the interface's).
 #![cfg_attr(any(test, feature = "test-util"), allow(dead_code))]
 
+pub mod arcade;
 pub mod audio_cfg;
 pub mod audio_log;
 pub mod autoscroll;
@@ -48,6 +49,7 @@ pub mod meters;
 pub mod metronome;
 pub mod midi_cfg;
 pub mod midi_in;
+pub mod midi_out_instrument;
 pub mod midi_notes;
 pub mod midi_ports;
 pub mod midi_out;
@@ -108,3 +110,5 @@ pub mod vocal_key;
 pub mod input_monitor;
 
 pub mod recording_pickup;
+
+pub mod recording_wave;

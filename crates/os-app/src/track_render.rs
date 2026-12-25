@@ -19,8 +19,24 @@ pub const VISIBILITY: &str = "visible_playlist-bounce-audio";
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     Freeze,
-    BounceNew,
-    BounceReplace,
+    BounceNew { with_fx: bool },
+    BounceReplace { with_fx: bool },
+}
+
+impl Mode {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Freeze => "Freeze track (save CPU)",
+            Self::BounceNew { with_fx: false } => "Without FX",
+            Self::BounceNew { with_fx: true } => "With FX",
+            Self::BounceReplace { with_fx: true } => "Replace With FX",
+            Self::BounceReplace { with_fx: false } => "Replace Without FX",
+        }
+    }
+
+    fn new_track(self) -> bool {
+        matches!(self, Self::BounceNew { .. })
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -59,7 +75,7 @@ fn neutral(index: u16) -> MixerTrack {
     m.deess = Some(0);
     m
 }
-fn destination(s: &State, row: u16) -> Result<u16, String> {
+pub(crate) fn destination(s: &State, row: u16) -> Result<u16, String> {
     let mut at = row + 1;
     // Never split a comp/group leader from its children.
     while at < pl::TRACKS && pl::track_info(s, at).is_some_and(|t| t.grouped) {
@@ -80,8 +96,11 @@ fn destination(s: &State, row: u16) -> Result<u16, String> {
 fn prepare(s: &State, row: u16, mode: Mode) -> Result<(Project, crate::export::Job, Pending), String> {
     let t = pl::track_info(s, row).ok_or("Track no longer exists")?;
     let freeze = mode == Mode::Freeze;
-    let live_mixer = freeze || !crate::bounce_route::next_free();
-    if mode != Mode::BounceNew {
+    let live_mixer = match mode {
+        Mode::Freeze => true,
+        Mode::BounceNew { with_fx } | Mode::BounceReplace { with_fx } => !with_fx,
+    };
+    if !mode.new_track() {
         if t.frozen.is_some() {
             return Err("This track is frozen. Choose Unfreeze track first.".into());
         }
@@ -92,10 +111,15 @@ fn prepare(s: &State, row: u16, mode: Mode) -> Result<(Project, crate::export::J
     if crate::comping::parent(s, row).is_some_and(|p| p != row) {
         return Err("Choose the main comp track to freeze or bounce the selected takes.".into());
     }
-    if mode == Mode::BounceNew {
+    if mode.new_track() {
         destination(s, row)?;
     }
     let original: Vec<_> = pl::clips(s).iter().filter(|c| c.track == row).cloned().collect();
+    if matches!(mode, Mode::BounceReplace { .. })
+        && original.iter().any(|clip| pl::clip_position_locked(s, clip))
+    {
+        return Err(pl::CLIP_LOCK_MESSAGE.into());
+    }
     let audible: Vec<_> = original
         .iter()
         .filter(|c| !c.muted && !automation(&s.project, c))
@@ -178,8 +202,8 @@ fn prepare(s: &State, row: u16, mode: Mode) -> Result<(Project, crate::export::J
             inputs.sort_unstable();
             for (slot,fx) in m.slots.iter().enumerate().filter_map(|(i,f)|f.as_ref().map(|f|(i,f))) {
                 if !m.slot_on[slot] || m.slot_mix[slot]<=0.0 {continue;}
-                let ports=if fx.name==os_flp::wrapper::WRAPPER {
-                    os_flp::wrapper::input_ports(&fx.state).into_iter().filter(|p|*p>0).map(|p|p as usize).collect::<Vec<_>>()
+                let ports=if fx.name==os_flp::wrapper::WRAPPER || crate::project_plugins::is_spacer_slot(fx) {
+                    crate::project_plugins::hosted_input_ports(&p,m.index,fx)
                 } else {
                     os_engine::effects::from_slot(&fx.name,&fx.state,44100).map(|f|vec![f.key_input()]).unwrap_or_default()
                 };
@@ -301,18 +325,18 @@ fn place(s: &mut State, p: &Pending, files: &[PathBuf]) -> Result<String, String
     if stems.is_empty() {
         return Err("The render was silent; original clips were preserved.".into());
     }
-    let row = if p.mode == Mode::BounceNew { destination(s, p.row)? } else { p.row };
+    let row = if p.mode.new_track() { destination(s, p.row)? } else { p.row };
     let before = crate::history::Snap::Rack(Box::new(crate::history::RackSide::now(s, s.project.channels.len())));
     let before = crate::history::Snap::Several(vec![before,crate::history::Snap::Tail(Box::new(crate::history::Tail::now(s,s.project.channels.len())))]);
     let before=crate::bounce_route::with_insert(s,free,before);
     let action = match p.mode {
         Mode::Freeze => "Freeze track",
-        Mode::BounceNew => "Bounce audio in new track",
-        Mode::BounceReplace => "Bounce and replace track",
+        Mode::BounceNew { .. } => "Bounce audio in new track",
+        Mode::BounceReplace { .. } => "Bounce and replace track",
     };
     pl::snapshot_with(s, action, before);
     if let Some(n) = free { crate::bounce_route::ensure(s,n); }
-    if p.mode == Mode::BounceNew {
+    if p.mode.new_track() {
         pl::insert_track(s, row);
         // As when muting a track by hand, end solo without toggling the other track states.
         s.playlist.solo = None;
@@ -346,8 +370,8 @@ fn place(s: &mut State, p: &Pending, files: &[PathBuf]) -> Result<String, String
     s.piano.dirty = true;
     Ok(match p.mode {
         Mode::Freeze => "Track frozen. Mixer processing stays live.",
-        Mode::BounceNew => "Bounced audio added below the source. The source track is muted.",
-        Mode::BounceReplace => "Track clips replaced with bounced audio. Undo restores the original clips.",
+        Mode::BounceNew { .. } => "Bounced audio added below the source. The source track is muted.",
+        Mode::BounceReplace { .. } => "Track clips replaced with bounced audio. Undo restores the original clips.",
     }.into())
 }
 impl App {
@@ -386,23 +410,67 @@ mod tests {
     use super::*;
     #[test]
     fn workflow_features_bounce_routing_and_audio() {
-        for free in [false,true] {
-            crate::prefs::set_check(&crate::prefs::BOUNCE_FREE,free);
-            let (mut app,dir)=fixture(if free {"free-route"}else{"original-route"});
-            if free {for m in &mut app.state.project.mixer {m.name=Some(format!("Reserved {}",m.index));}}
-            app.state.project.mixer[1].volume=Some(0.61);
-            app.state.project.mixer[1].pan=Some(0.21);
-            let before=app.state.project.clone();let expected=audio(&crate::rack::play_project(&app.state));
-            app.render_track(0,Mode::BounceReplace);finish(&mut app);
-            let route=app.state.project.channels.last().unwrap().mixer_track;
-            if free {assert!(route>0 && route!=1);}else{assert_eq!(route,1);}
-            let got=audio(&crate::rack::play_project(&app.state));
-            assert!(expected.iter().zip(got).all(|(a,b)|(a-b).abs()<0.0001),"effects must be applied once");
-            crate::history::undo(&mut app.state).unwrap();assert_eq!(app.state.project.channels,before.channels);assert_eq!(app.state.project.mixer,before.mixer);assert_eq!(app.state.project.arrangements,before.arrangements);
-            crate::history::redo(&mut app.state).unwrap();assert_eq!(app.state.project.channels.last().unwrap().mixer_track,route);
-            let _=std::fs::remove_dir_all(dir);
+        for replace in [false, true] {
+            let mut peaks = Vec::new();
+            for with_fx in [false, true] {
+                // Explicit menu choices take precedence over the Channel Rack bounce setting.
+                crate::prefs::set_check(&crate::prefs::BOUNCE_FREE, !with_fx);
+                let (mut app, dir) = fixture("explicit-bounce");
+                let mixer = &mut app.state.project.mixer;
+                for track in mixer.iter_mut() {
+                    track.name = Some(format!("Reserved {}", track.index));
+                }
+                mixer[1].routes = vec![2];
+                mixer[1].volume = Some(0.61);
+                mixer[1].pan = Some(0.21);
+                for (index, volume) in [(0, 224), (1, 200), (2, 180)] {
+                    mixer[index].slots_enabled = true;
+                    mixer[index].slot_on[0] = true;
+                    mixer[index].slots[0] = Some(os_model::SlotPlugin { id: os_model::Id::NONE,
+                        midi: Default::default(),
+                        name: "Fruity Balance".into(),
+                        state: os_engine::effects::balance::Settings { v: [0, volume] }.to_state(),
+                    });
+                }
+                let before = app.state.project.clone();
+                let expected = audio(&crate::rack::play_project(&app.state));
+                let menu = pl::track_menu(&app.state, 0, 0., 0.);
+                let bounce = menu.items.iter().find(|item| item.label == "Bounce").unwrap();
+                assert_eq!(
+                    bounce.children.iter().map(|item| item.label.as_ref()).collect::<Vec<_>>(),
+                    ["Without FX", "With FX", "Replace With FX", "Replace Without FX"],
+                );
+                let index = match (replace, with_fx) {
+                    (false, false) => 0,
+                    (false, true) => 1,
+                    (true, true) => 2,
+                    (true, false) => 3,
+                };
+                pl::run(&mut app, bounce.children[index].cmd.clone());
+                finish(&mut app);
+                let channel = app.state.project.channels.last().unwrap();
+                let route = channel.mixer_track;
+                if with_fx { assert!(route > 2); } else { assert_eq!(route, 1); }
+                let sound = os_engine::sample::load(std::path::Path::new(channel.sample_path.as_ref().unwrap())).unwrap();
+                peaks.push(sound.left.iter().map(|value| value.abs()).fold(0.0, f32::max));
+                assert!(pl::clips(&app.state).iter().any(|clip|
+                    clip.track == u16::from(!replace) && clip.source == ClipSource::Channel(channel.index)));
+                assert_eq!(pl::track_on(&app.state, 0), replace);
+                let got = audio(&crate::rack::play_project(&app.state));
+                assert!(expected.iter().zip(got).all(|(a, b)| (a - b).abs() < 0.0001),
+                    "insert, bus and Master effects must each be heard once");
+                crate::history::undo(&mut app.state).unwrap();
+                assert_eq!(app.state.project.channels, before.channels);
+                assert_eq!(app.state.project.mixer, before.mixer);
+                assert_eq!(app.state.project.arrangements, before.arrangements);
+                crate::history::redo(&mut app.state).unwrap();
+                assert_eq!(app.state.project.channels.last().unwrap().mixer_track, route);
+                let _ = std::fs::remove_dir_all(dir);
+            }
+            assert!(peaks[1] > 0.0001 && peaks[1] < peaks[0] * 0.5,
+                "insert and bus attenuation must be present in the wet WAV: {peaks:?}");
         }
-        crate::prefs::set_check(&crate::prefs::BOUNCE_FREE,false);
+        crate::prefs::set_check(&crate::prefs::BOUNCE_FREE, false);
     }
     fn fixture(tag: &str) -> (App, PathBuf) {
         let mut app = App::new(None);
@@ -431,6 +499,71 @@ mod tests {
         pl::arr_mut(s).clips.push(Clip::new(96, 96, 0, ClipSource::Channel(0)));
         (app, dir)
     }
+    #[test]
+    fn community_signal_commands_render_preview_delta_and_undo() {
+        use crate::signal_tools::Mode as Signal;
+        let (mut app, dir) = fixture("community-signal");
+        app.state.song_mode = true;
+        let index = pl::clips(&app.state).len() - 1;
+        let source = pl::clips(&app.state)[index].clone();
+        let initial_count = app.state.project.channels.len();
+        let command = |app: &mut App, mode| {
+            let menu = pl::clip_menu(&app.state, index, 0., 0.);
+            let cmd = menu.items.iter().flat_map(|i| &i.children)
+                .find(|i| i.cmd == pl::Cmd::ClipSignal(index, mode)).expect("audio processing menu").cmd.clone();
+            assert!(pl::run(app, cmd).is_none());
+            finish(app);
+            assert!(app.signal_job.is_none(), "{:?}", app.state.message);
+        };
+        command(&mut app, Signal::After);
+        let solo = app.state.playlist.after_wave.as_ref().expect("preview").wave.source_peak;
+        assert!(solo > 0.001);
+        let mut second = source.clone();
+        second.track += 1;
+        pl::arr_mut(&mut app.state).clips.push(second);
+        command(&mut app, Signal::After);
+        let shared = app.state.playlist.after_wave.as_ref().unwrap().wave.source_peak;
+        assert!((shared / solo - 2.).abs() < 0.03, "{solo} versus {shared}");
+        command(&mut app, Signal::Before);
+        assert!(app.state.playlist.after_wave.is_none());
+        let delta_peak = |app: &App| {
+            let file = app.state.project.channels.last().unwrap().sample_path.as_deref().unwrap();
+            let wav = os_engine::sample::load(std::path::Path::new(file)).unwrap();
+            wav.left.iter().map(|x| x.abs()).fold(0., f32::max)
+        };
+        command(&mut app, Signal::Delta);
+        assert_eq!(app.state.project.channels.len(), initial_count + 1, "{:?}", app.state.message);
+        assert!(delta_peak(&app) < 0.00005, "An unchanged path must cancel");
+        crate::history::undo(&mut app.state).unwrap();
+        assert_eq!(app.state.project.channels.len(), initial_count);
+        app.state.project.mixer[1].slots_enabled = true;
+        app.state.project.mixer[1].slot_on[0] = true;
+        app.state.project.mixer[1].slots[0] = Some(os_model::SlotPlugin { id: os_model::Id::NONE,
+            midi: Default::default(),
+            name: "Fruity Balance".into(), state: os_engine::effects::balance::Settings {v:[0,80]}.to_state()
+        });
+        command(&mut app, Signal::Delta);
+        assert!(delta_peak(&app) > 0.001);
+        assert_eq!(pl::clips(&app.state)[index], source);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn community_hard_clip_analyzes_sources_and_undoes_one_pass() {
+        let (mut app, dir) = fixture("community-clippers");
+        app.state.song_mode = true;
+        let before = app.state.project.mixer.clone();
+        crate::hard_clip::run(&mut app, crate::hard_clip::Command::Apply).unwrap();
+        finish(&mut app);
+        let find = |m: &os_model::MixerTrack| m.slots.iter().flatten().any(|fx|
+            os_engine::effects::clipper::settings(&fx.state).is_some_and(|(active,_)|active));
+        assert!(find(&app.state.project.mixer[1]), "{:?}", app.state.message);
+        assert!(!find(&app.state.project.mixer[0]));
+        crate::history::undo(&mut app.state).unwrap();
+        assert_eq!(before, app.state.project.mixer);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     fn finish(app: &mut App) {
         let now = std::time::Instant::now();
         while app.export.is_some() {
@@ -459,11 +592,11 @@ mod tests {
         app.state.project.mixer=os_flp::project::load(&os_flp::FlpFile::parse(bytes).unwrap()).unwrap().mixer;
         for route in [0,8,21,32] {
             app.state.project.channels[0].mixer_track=route;
-            assert!(prepare(&app.state, 0, Mode::BounceNew).is_ok(), "route {route}");
+            assert!(prepare(&app.state, 0, Mode::BounceNew { with_fx: false }).is_ok(), "route {route}");
         }
         app.state.project.channels[0].mixer_track=8;
         let original=pl::clips(&app.state).to_vec();
-        app.render_track(0, Mode::BounceNew);finish(&mut app);
+        app.render_track(0, Mode::BounceNew { with_fx: false });finish(&mut app);
         assert_eq!(pl::clips(&app.state)[0], original[0]);
         assert!(!pl::track_on(&app.state, 0));
         assert!(pl::track_on(&app.state, 1));
@@ -559,7 +692,7 @@ mod tests {
         a.clips.push(Clip::new(192, 96, 2, ClipSource::Channel(0)));
         let original = pl::clips(s)[0].clone();
         let count = s.project.channels.len();
-        app.render_track(0, Mode::BounceNew);
+        app.render_track(0, Mode::BounceNew { with_fx: false });
         finish(&mut app);
         assert_eq!(pl::clips(&app.state)[0], original, "original clip untouched");
         assert!(!pl::track_on(&app.state, 0), "source row muted");
@@ -593,15 +726,15 @@ mod tests {
         let original = a.clips.clone();
         let count = app.state.project.channels.len();
 
-        let (_, _, pending) = prepare(&app.state, 0, Mode::BounceReplace).unwrap();
+        let (_, _, pending) = prepare(&app.state, 0, Mode::BounceReplace { with_fx: false }).unwrap();
         assert!(place(&mut app.state, &pending, &[dir.join("missing.wav")]).is_err());
         assert_eq!(pl::clips(&app.state), original);
         assert_eq!(app.state.project.channels.len(), count);
 
         let menu = pl::track_menu(&app.state, 0, 0., 0.);
-        let bounce = menu.items.iter().find(|item| item.label == "Bounce audio").unwrap();
-        assert_eq!(bounce.children.len(), 2);
-        pl::run(&mut app, bounce.children[1].cmd.clone());
+        let edits = menu.items.iter().find(|item| item.label == "Bounce").unwrap();
+        let bounce = edits.children.iter().find(|item| item.cmd == pl::Cmd::RenderTrack(0, Mode::BounceReplace { with_fx: false })).unwrap();
+        pl::run(&mut app, bounce.cmd.clone());
         finish(&mut app);
         let clips = pl::clips(&app.state);
         assert_eq!(&clips[..2], &[automation, other]);
@@ -616,7 +749,8 @@ mod tests {
         crate::history::redo(&mut app.state).unwrap();
         assert_eq!(pl::clips(&app.state), rendered);
         crate::workspace_visibility::toggle(VISIBILITY);
-        assert!(!pl::track_menu(&app.state, 0, 0., 0.).items.iter().any(|item| item.label == "Bounce audio"));
+        assert!(!pl::track_menu(&app.state, 0, 0., 0.).items.iter().any(|item| item.label == "Bounce"));
+        crate::workspace_visibility::toggle(VISIBILITY);
         assert_eq!(pl::clips(&app.state), rendered);
         let _=std::fs::remove_dir_all(dir);
     }
@@ -637,8 +771,8 @@ mod tests {
         assert_eq!(app.state.project.channels.last().unwrap().mixer_track, 0);
         unfreeze(&mut app.state, 0);
         pl::arr_mut(&mut app.state).tracks[(pl::TRACKS - 1) as usize].name = Some("Keep".into());
-        assert!(prepare(&app.state, 0, Mode::BounceNew).is_err());
-        assert!(prepare(&app.state, 0, Mode::BounceReplace).is_ok());
+        assert!(prepare(&app.state, 0, Mode::BounceNew { with_fx: false }).is_err());
+        assert!(prepare(&app.state, 0, Mode::BounceReplace { with_fx: false }).is_ok());
         assert!(prepare(&app.state, 12, Mode::Freeze).is_err());
         let _ = std::fs::remove_dir_all(dir);
     }

@@ -14,6 +14,7 @@
 #include <Eigen/Dense>
 
 #include "json.hpp"
+#include "ml_capture_simd.h"
 
 namespace nam
 {
@@ -184,10 +185,16 @@ class ActivationTanh : public Activation
 public:
   void apply(float* data, long size) override
   {
-    for (long pos = 0; pos < size; pos++)
+#ifdef ML_NAM_AVX2_CONV
+    if (size >= 32 && nam::ml_capture_simd::available)
     {
-      data[pos] = std::tanh(data[pos]);
+      ml_nam_tanh_avx2(data, size);
+      return;
     }
+#endif
+    // Let Eigen evaluate the float activation in SIMD packets on supported CPUs.
+    Eigen::Map<Eigen::ArrayXf> values(data, size);
+    values = values.tanh();
   }
 };
 

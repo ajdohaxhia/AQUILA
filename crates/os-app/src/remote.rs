@@ -155,6 +155,8 @@ fn target_text(t: Target) -> String {
             KnobId::ChanPan(r) => format!("chanpan:{r}"),
             KnobId::Swing => "swing".into(),
             KnobId::Strip(m,k) => format!("strip:{m}:{k}"),
+            KnobId::StandardPreamp(t) => format!("standardpreamp:{t}"),
+            KnobId::ConsolePreamp(t) => format!("consolepreamp:{t}"),
             KnobId::Eq(m, b, f) => format!("eq:{m}:{b}:{f}"),
             KnobId::Strum(_) | KnobId::Arp(_) | KnobId::PianoDlg(_) | KnobId::AutoLfo(..) | KnobId::MidiOut(..) | KnobId::Member(..) | KnobId::NoteProp(_) => "none".into(),
         },
@@ -188,6 +190,8 @@ fn parse_target(s: &str) -> Option<Target> {
         "chanvol" => Target::Knob(KnobId::ChanVol(n()?)),
         "chanpan" => Target::Knob(KnobId::ChanPan(n()?)),
         "strip" => Target::Knob(KnobId::Strip(n()? as u16,n()? as u8)),
+        "standardpreamp" => Target::Knob(KnobId::StandardPreamp(n()? as u16)),
+        "consolepreamp" => Target::Knob(KnobId::ConsolePreamp(n()? as u16)),
         "eq" => Target::Knob(KnobId::Eq(n()? as u16, n()? as u8, n()? as u8)),
         "fader" => Target::Fader(n()? as u16),
         "param" => Target::Param(n()?, n()?),
@@ -350,11 +354,15 @@ pub enum RCmd {
     LinkAll(usize),
     /// Mixer options ▸ Link all parameters...: the mixer track's own controls (`track_targets`).
     LinkTrack(u16),
+    /// A row of the Internal controller's list: an automation clip (its channel index), or none.
+    ChooseSource(Option<u16>),
 }
 
 /// The Remote control settings box (spec §2, §3), while open.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LinkBox {
+    /// An automation clip can drive the control (`crate::auto_targets::auto_id`).
+    pub can_choose_source: bool,
     pub target: Target,
     /// Its top left.
     pub at: (f32, f32),
@@ -369,13 +377,16 @@ pub struct LinkBox {
     pub smooth: bool,
     pub time: u16,
     pub conflicts: bool,
-    /// An automation clip chosen as the control's internal controller (spec: ui/automation-targets.md §4), by its
-    /// channel index.
+    /// The control's internal controller (spec: ui/automation-targets.md §4): the automation clip that drives it, or
+    /// the one chosen in the box, by its channel index.
     pub internal: Option<u16>,
     /// Link all parameters... (spec §6): the instance's parameters, or a mixer track's controls (the mixer's Link all
     /// parameters..., Lemon Studio's design), to link in order to the controller set and the ones after it (`target`
     /// is the first); empty for a single link.
     pub all: Vec<Target>,
+    /// The clip that drove the control when the box opened, and whether another was chosen since.
+    driving: Option<u16>,
+    source_changed: bool,
 }
 
 impl LinkBox {
@@ -395,6 +406,9 @@ impl LinkBox {
             conflicts: true,
             internal: None,
             all: Vec::new(),
+            driving: None,
+            source_changed: false,
+            can_choose_source: false,
         };
         // An existing link opens with its settings.
         if let Some(l) = link_of(target) {
@@ -412,7 +426,7 @@ impl LinkBox {
 
     /// Reset: every field back to its default (spec §3).
     pub fn reset(&mut self) {
-        *self = LinkBox { target: self.target, at: self.at, all: std::mem::take(&mut self.all), ..LinkBox::new_blank(self.target) };
+        *self = LinkBox { target: self.target, at: self.at, all: std::mem::take(&mut self.all), can_choose_source: self.can_choose_source, internal: self.driving, driving: self.driving, ..LinkBox::new_blank(self.target) };
     }
 
     fn new_blank(target: Target) -> LinkBox {
@@ -431,6 +445,9 @@ impl LinkBox {
             conflicts: true,
             internal: None,
             all: Vec::new(),
+            driving: None,
+            source_changed: false,
+            can_choose_source: false,
         }
     }
 
@@ -488,7 +505,8 @@ pub enum RAct {
     Omni,
     Mode,
     Formula,
-    /// The Internal controller box: the next automation clip, then none again (spec: ui/automation-targets.md §4).
+    /// The Internal controller box: the list of the project's automation clips, and none (spec:
+    /// ui/automation-targets.md §4).
     Internal,
     Smooth,
     Time,
@@ -567,7 +585,10 @@ impl App {
     /// drives take it. Returns whether something took it (otherwise it goes to the instrument).
     pub(crate) fn remote_cc(&mut self, dev: &str, ch: u8, cc: u8, v: u8) -> bool {
         let port = crate::midi_cfg::input(dev).port;
-        if let Some(b) = self.state.link_box.as_mut().filter(|b| b.auto) {
+        let choosing_source = self.state.playlist.popup.is_some();
+        if let Some(b) = self.state.link_box.as_mut().filter(|b| b.auto && !choosing_source) {
+            b.source_changed = false;
+            b.internal = b.driving;
             b.port = port;
             b.ch = ch;
             b.cc = Some(cc);
@@ -701,7 +722,9 @@ impl App {
                 self.record_control(&crate::app::Action::Fader(m));
             }
             Target::Param(key, index) => {
-                crate::params::set_param_value(&mut self.state, key, index, f64::from(v));
+                if crate::params::set_param_value(&mut self.state, key, index, f64::from(v)) {
+                    crate::plugin_modulation::base::set(&mut self.state, key, index, f64::from(v));
+                }
                 self.record_plugin_param(key, index, f64::from(v));
             }
             // An effect inside a container: its instance while it is loaded.
@@ -751,8 +774,22 @@ impl App {
                 let h = h + if crate::auto_targets::clips(&self.state).is_empty() { 0.0 } else { crate::views::remote_box::INTERNAL_H };
                 let (sw, sh) = self.state.screen;
                 let at = ((self.mouse.0 - 20.0).clamp(0.0, (sw - w).max(0.0)), (self.mouse.1 - 20.0).clamp(0.0, (sh - h).max(0.0)));
-                self.state.link_box = Some(LinkBox::new(t, at));
+                let mut dialog = LinkBox::new(t, at);
+                if let Some(raw) = crate::auto_targets::auto_id(self, t) {
+                    dialog.can_choose_source = true;
+                    dialog.driving = crate::params::driving_clip(&self.state, raw);
+                    dialog.internal = dialog.driving;
+                }
+                self.state.link_box = Some(dialog);
                 self.state.message = Some("Just move your MIDI controller".into());
+            }
+            RCmd::ChooseSource(source) => {
+                if let Some(b) = self.state.link_box.as_mut() {
+                    b.internal = source;
+                    b.source_changed = true;
+                    b.auto = false;
+                }
+                self.state.playlist.popup = None;
             }
             RCmd::Unlink(t) => {
                 remove(t);
@@ -791,9 +828,13 @@ impl App {
     /// Accept: makes the link and closes the box (spec §3).
     pub(crate) fn link_accept(&mut self) {
         let Some(b) = self.state.link_box.take() else { return };
-        // An automation clip chosen as internal controller (spec: ui/automation-targets.md §4).
-        if let Some(ch) = b.internal.filter(|_| b.all.is_empty()) {
-            self.state.message = Some(crate::auto_targets::accept_internal(self, b.target, ch, b.conflicts));
+        self.state.playlist.popup = None;
+        // An automation clip chosen as internal controller, or none (spec: ui/automation-targets.md §4).
+        if b.source_changed {
+            self.state.message = Some(match b.internal {
+                Some(ch) => crate::auto_targets::accept_internal(self, b.target, ch, b.conflicts),
+                None => crate::auto_targets::leave_clips(self, b.target),
+            });
             return self.invalidate();
         }
         if !b.all.is_empty() {
@@ -827,23 +868,33 @@ impl App {
 
     /// A click on the box.
     pub(crate) fn link_box_act(&mut self, a: RAct) {
-        if a == RAct::Internal {
-            let cur = self.state.link_box.as_ref().and_then(|b| b.internal);
-            let next = crate::auto_targets::next_internal(&self.state, cur);
-            if let Some(b) = self.state.link_box.as_mut() {
-                b.internal = next;
-            }
-            return self.invalidate();
-        }
         let Some(b) = self.state.link_box.as_mut() else { return };
         match a {
             RAct::Body | RAct::Port | RAct::Channel | RAct::Ctrl | RAct::Time => {}
             RAct::Close => self.state.link_box = None,
-            RAct::Auto => b.auto = !b.auto,
+            RAct::Internal => {
+                let (now, at) = (b.internal, b.at);
+                let s = &self.state;
+                let items = std::iter::once(None).chain(crate::auto_targets::clips(s).into_iter().map(Some))
+                    .map(|clip| PItem::new(crate::auto_targets::internal_name(s, clip), Cmd::Remote(RCmd::ChooseSource(clip)))
+                        .mark(crate::playlist::Mark::Radio(now == clip)))
+                    .collect();
+                let (x, y, _, h) = crate::views::remote_box::INTERNAL_BOX;
+                self.state.playlist.popup = Some(crate::playlist::Popup {
+                    x: at.0 + x, y: at.1 + y + h, items,
+                    sub: None, scroll: [0; 2], cascade: Vec::new(),
+                });
+            }
+            RAct::Auto => {
+                b.auto = !b.auto;
+                if b.auto {
+                    b.source_changed = false;
+                    b.internal = b.driving;
+                }
+            }
             RAct::Omni => b.omni = !b.omni,
             RAct::Smooth => b.smooth = !b.smooth,
             RAct::Conflicts => b.conflicts = !b.conflicts,
-            RAct::Internal => {}
             RAct::Reset => b.reset(),
             RAct::Accept => return self.link_accept(),
             RAct::Mode => {
@@ -943,7 +994,7 @@ mod tests {
         use crate::{container, record::Opt};
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(crate::app::test_project());
-        app.state.project.mixer[2].slots[0] = Some(os_model::SlotPlugin {
+        app.state.project.mixer[2].slots[0] = Some(os_model::SlotPlugin { midi: Default::default(),
             id: os_model::Id::NONE, name: container::CONTAINER.into(),
             state: container::encode(&[container::Member {
                 id: 1, name: "Effect".into(), wet: 1., ..Default::default()
@@ -985,6 +1036,44 @@ mod tests {
             assert!(!app.state.rec.waiting && app.transport.playing(),
                 "remote automation must release Start on input");
         }
+    }
+
+    #[test]
+    fn existing_clip_assignment_is_undoable_and_cancel_preserves_targets() {
+        let mut app = crate::app::App::new(None);
+        let target = Target::Knob(crate::knobs::KnobId::SlotMix(1, 0));
+        let raw = crate::auto_targets::auto_id(&app, target).unwrap();
+        let other = os_model::target::mixer(1, os_model::target::MIXER_PAN);
+        let channel = crate::playlist::create_automation(&mut app.state, other, "Existing curve", 0.5);
+        app.remote_cmd(RCmd::Link(target));
+        app.link_box_act(RAct::Internal);
+        let item = app.state.playlist.popup.as_ref().unwrap().items.iter()
+            .position(|i| i.cmd == Cmd::Remote(RCmd::ChooseSource(Some(channel)))).unwrap();
+        app.act(crate::app::Action::PlPopup(item));
+        app.link_box_act(RAct::Close);
+        assert_eq!(app.state.project.automation(channel).unwrap().targets, [other]);
+        app.remote_cmd(RCmd::Link(target));
+        app.link_box_act(RAct::Internal);
+        let item = app.state.playlist.popup.as_ref().unwrap().items.iter()
+            .position(|i| i.cmd == Cmd::Remote(RCmd::ChooseSource(Some(channel)))).unwrap();
+        app.act(crate::app::Action::PlPopup(item));
+        app.link_accept();
+        assert_eq!(app.state.project.automation(channel).unwrap().targets, [other, raw]);
+        let file = os_flp::project::create(&app.state.project).unwrap().to_bytes().unwrap();
+        let reopened = os_flp::project::load(&os_flp::FlpFile::parse(&file).unwrap()).unwrap();
+        assert_eq!(reopened.automation(channel).unwrap().targets, [other, raw]);
+        crate::history::undo(&mut app.state).unwrap();
+        assert_eq!(app.state.project.automation(channel).unwrap().targets, [other]);
+        crate::history::redo(&mut app.state).unwrap();
+        assert_eq!(app.state.project.automation(channel).unwrap().targets, [other, raw]);
+        // The box opens on the clip that drives the control; none takes the control out of it.
+        app.remote_cmd(RCmd::Link(target));
+        assert_eq!(app.state.link_box.as_ref().unwrap().internal, Some(channel));
+        app.remote_cmd(RCmd::ChooseSource(None));
+        app.link_accept();
+        assert_eq!(app.state.project.automation(channel).unwrap().targets, [other]);
+        crate::history::undo(&mut app.state).unwrap();
+        assert_eq!(app.state.project.automation(channel).unwrap().targets, [other, raw]);
     }
 
     #[test]

@@ -20,11 +20,11 @@ const AREA: Rect = Rect::new(8.0, 64.0, 404.0, 228.0);
 const GAP: f32 = 6.0;
 
 pub fn rect(s: &State) -> Rect {
-    Rect::new(s.touch.pos.0, s.touch.pos.1, SIZE.0, SIZE.1)
+    Rect::new(s.touch.pos.0, super::workspace_window_y(s, s.touch.pos.1), SIZE.0, SIZE.1)
 }
 
 pub fn bounds(s: &State) -> Rect {
-    rect(s).outset(1.0)
+    super::strum::tool_bounds(s, rect(s))
 }
 
 /// Text vertically centred on `cy` from `x` (or centred on `x` when `center`).
@@ -56,28 +56,45 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let lemon = super::lemon(ui);
     let tc = &s.touch;
     let (bg, line) = (t.s(0x202324), t.s(0x16191a));
-    if lemon {
-        lk::outlined(ui.c, win, lk::r_panel(t), line, bg);
+    let studio = t.style.studio();
+    let language = crate::prefs::language::Language::current();
+    if studio {
+        use super::{glyphs, pane};
+        super::strum::tool_sheet(ui, win, language.text("Touch controller"), Win::Touch);
+        pane::words_in(ui, at(8.0, 35.0, 132.0, 22.0), vec![
+            pane::Word { name: language.text("Keys"), action: Action::Touch(TouchAct::Mode(false)), hint: "", on: !tc.pads },
+            pane::Word { name: language.text("Pads"), action: Action::Touch(TouchAct::Mode(true)), hint: "", on: tc.pads },
+        ]);
+        pane::sign(ui, at(274.0, 35.0, 26.0, 22.0), &glyphs::LEFT, Action::Touch(TouchAct::Octave(-1)), language.text("Octave down"), false);
+        pane::sign(ui, at(386.0, 35.0, 26.0, 22.0), &glyphs::RIGHT, Action::Touch(TouchAct::Octave(1)), language.text("Octave up"), false);
     } else {
-        ui.c.fill_rect(win, line);
-        ui.c.fill_rect(win.inset(1.0), bg);
-    }
-    ui.hit(win, Action::Swallow, "");
-    ui.hit(at(1.0, 1.0, SIZE.0 - 2.0, 29.0), Action::WinDrag(Win::Touch), "");
-    label(ui, Font::new(17), x0 + 9.0, y0 + 15.0, false, t.text, "Touch controller");
-    button(ui, at(250.0, 5.0, 60.0, 21.0), Action::Touch(TouchAct::Mode(false)), "Keyboard", Ok("Keys"), !tc.pads);
-    button(ui, at(314.0, 5.0, 60.0, 21.0), Action::Touch(TouchAct::Mode(true)), "Pads", Ok("Pads"), tc.pads);
-    let close = at(400.0, 10.0, 10.0, 10.0);
-    let hov = super::close_button(ui, close.outset(3.0), close.outset(3.0), Action::CloseWin(Win::Touch), "Close");
-    icons::draw(ui.c, Icon::Close, close.outset(1.0), if hov { t.tx(0xffffff) } else { t.glyph });
+        if lemon {
+            lk::outlined(ui.c, win, lk::r_panel(t), line, bg);
+        } else {
+            ui.c.fill_rect(win, line);
+            ui.c.fill_rect(win.inset(1.0), bg);
+        }
+        ui.hit(win, Action::Swallow, "");
+        ui.hit(at(1.0, 1.0, SIZE.0 - 2.0, 29.0), Action::WinDrag(Win::Touch), "");
+        label(ui, Font::new(17), x0 + 9.0, y0 + 15.0, false, t.text, "Touch controller");
+        button(ui, at(250.0, 5.0, 60.0, 21.0), Action::Touch(TouchAct::Mode(false)), "Keyboard", Ok("Keys"), !tc.pads);
+        button(ui, at(314.0, 5.0, 60.0, 21.0), Action::Touch(TouchAct::Mode(true)), "Pads", Ok("Pads"), tc.pads);
+        let close = at(400.0, 10.0, 10.0, 10.0);
+        let hov = super::close_button(ui, close.outset(3.0), close.outset(3.0), Action::CloseWin(Win::Touch), "Close");
+        icons::draw(ui.c, Icon::Close, close.outset(1.0), if hov { t.tx(0xffffff) } else { t.glyph });
 
-    // The octave bar: ◀ range ▶.
-    button(ui, at(8.0, 34.0, 32.0, 24.0), Action::Touch(TouchAct::Octave(-1)), "Octave down", Err(Icon::ArrowLeft), false);
-    button(ui, at(380.0, 34.0, 32.0, 24.0), Action::Touch(TouchAct::Octave(1)), "Octave up", Err(Icon::ArrowRight), false);
+        // The octave bar: ◀ range ▶.
+        button(ui, at(8.0, 34.0, 32.0, 24.0), Action::Touch(TouchAct::Octave(-1)), "Octave down", Err(Icon::ArrowLeft), false);
+        button(ui, at(380.0, 34.0, 32.0, 24.0), Action::Touch(TouchAct::Octave(1)), "Octave up", Err(Icon::ArrowRight), false);
+    }
     let (low, n) = tc.range();
     let name = |k: u8| crate::note_names::note_name(&s.session.settings, i32::from(k));
     let range = format!("{} \u{2013} {}", name(low), name(low + n - 1));
-    label(ui, Font::new(15), x0 + SIZE.0 / 2.0, y0 + 46.0, true, t.text_dim, &range);
+    if studio {
+        label(ui, Font::new(13), x0 + 343.0, y0 + 46.0, true, t.text, &range);
+    } else {
+        label(ui, Font::new(15), x0 + SIZE.0 / 2.0, y0 + 46.0, true, t.text_dim, &range);
+    }
 
     let held = tc.held.map(|h| h.0);
     let lit = if lemon { t.brand_lit(brand::MAIN) } else { t.s(0xbdbdbd) };
@@ -94,7 +111,7 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
                 // Violet at the bottom to cyan at the top, as FL's pads (Lemon: the brand colour when held).
                 let base = Color::rgb(0x55508f).mix(Color::rgb(0x3b8a99), f32::from(row) / (n - 1.0));
                 let face = if on { lit } else { base };
-                lk::outlined(ui.c, r, lk::r_btn(t), line, face);
+                if studio { super::pane::face(ui, r, face); } else { lk::outlined(ui.c, r, lk::r_btn(t), line, face); }
                 let ink = if on { lk::ink_on_lit(t) } else { t.tx(0xdfe6ea) };
                 let text = name(k);
                 let tw = ui.c.text_width(Font::new(14), &text);

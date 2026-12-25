@@ -18,11 +18,20 @@
 use std::fmt;
 
 pub mod design;
+pub mod graphite;
+pub mod stock_materials;
+#[cfg(all(windows, feature = "egui"))]
+pub mod editor_preview;
+pub mod ml_smooth;
+pub mod fl_aero;
+pub mod ml_clear;
 pub mod fl;
 pub mod presets;
 pub mod waves;
 pub use design::{Design, Style};
 pub mod appearance;
+pub mod custom;
+pub mod details;
 pub mod chrome;
 pub mod regions;
 pub use fl::FlTheme;
@@ -126,6 +135,27 @@ impl Color {
         let s = (s * (1.0 + adj.saturation)).clamp(0.0, 1.0);
         let l = (l + adj.lightness).clamp(0.0, 1.0);
         Color::from_hsl(h + adj.hue, s, l, self.a)
+    }
+}
+
+impl Palette {
+    /// The colour of a lit step. Studio and Console light every step in one colour; the added workspaces keep it in the
+    /// colour family of its group of four's unlit steps.
+    pub fn enabled_step(&self, odd: bool) -> Color {
+        let s = &self.style;
+        if !(s.graphite || s.neon_3036 || s.ml_smooth || s.ml_clear || s.fl_aero) {
+            return if s.lemon() { self.brand_sel(design::lemon::MAIN) } else { self.step_on };
+        }
+        let off = if odd { self.step_b } else { self.step_a };
+        let (hue, saturation, lightness) = off.hsl();
+        let lit = if lightness > 0.66 {
+            if odd { 0.36 } else { 0.45 }
+        } else if odd {
+            0.67
+        } else {
+            0.80
+        };
+        Color::from_hsl(hue, saturation, lit, off.a)
     }
 }
 
@@ -400,6 +430,7 @@ tokens! {
     mixer_channel_number_selected = 0x101820, "Selected Mixer channel number.";
     mixer_channel_header = 0x2b2e30, "Mixer channel number background.";
     mixer_channel_header_selected = 0x2096f3, "Selected Mixer channel background behind the number.";
+    mixer_separator = 0x2e2e2e, "Mixer separator color in both expanded and folded sections.";
     mixer_action_face = 0x2096f3, "Attach to Playlist and Mix Assistant button background.";
     mixer_action_hover = 0x45a3eb, "Attach to Playlist and Mix Assistant hover background.";
     mixer_action_pressed = 0x1885da, "Attach to Playlist and Mix Assistant pressed background.";
@@ -465,6 +496,18 @@ tokens! {
     skin_meter_clip = 0xf05040, "Mixer Skin Designer meter clip indication.";
     skin_panel_face = 0x35382f, "Mixer Skin Designer panel surface.";
     skin_panel_selected = 0xc9b878, "Mixer Skin Designer selected panel trim.";
+    detail_primary = 0xa8e44a, "Master accent.";
+    detail_secondary = 0xf7a94c, "Secondary accent.";
+    detail_focus_title = 0x447da5, "Active title tint.";
+    detail_focus_edge = 0x7ac4ff, "Active window outline.";
+    detail_playlist_head = 0x9fe05a, "Playlist playhead.";
+    detail_piano_head = 0x9fe05a, "Piano Roll playhead.";
+    detail_ghost = 0x8ba1b3, "Ghost notes.";
+    detail_ghost_velocity = 0x8ba1b3, "Ghost velocity bars.";
+    detail_wallpaper = 0x202833, "Wallpaper tint.";
+    detail_row = 0xffffff, "Alternate Playlist rows.";
+    detail_marquee = 0xff9255, "Selection fill.";
+    detail_edge = 0xff9255, "Selection border.";
     note_group_01 = 0x9fcf8d, "Piano Roll note group 01.";
     note_group_02 = 0xdca4b6, "Piano Roll note group 02.";
     note_group_03 = 0xc5a7dd, "Piano Roll note group 03.";
@@ -481,6 +524,38 @@ tokens! {
     note_group_14 = 0xb2b5c6, "Piano Roll note group 14.";
     note_group_15 = 0x9bbeb7, "Piano Roll note group 15.";
     note_group_16 = 0xc8c5a0, "Piano Roll note group 16.";
+    note_group_01_top = 0xa7d396, "Piano Roll note group 01 top color.";
+    note_group_01_bottom = 0x92be82, "Piano Roll note group 01 bottom color.";
+    note_group_02_top = 0xdfabbc, "Piano Roll note group 02 top color.";
+    note_group_02_bottom = 0xca97a7, "Piano Roll note group 02 bottom color.";
+    note_group_03_top = 0xcaaee0, "Piano Roll note group 03 top color.";
+    note_group_03_bottom = 0xb59acb, "Piano Roll note group 03 bottom color.";
+    note_group_04_top = 0xb2afe2, "Piano Roll note group 04 top color.";
+    note_group_04_bottom = 0x9d9bcd, "Piano Roll note group 04 bottom color.";
+    note_group_05_top = 0x9db9e0, "Piano Roll note group 05 top color.";
+    note_group_05_bottom = 0x89a5cb, "Piano Roll note group 05 bottom color.";
+    note_group_06_top = 0x94ccd8, "Piano Roll note group 06 top color.";
+    note_group_06_bottom = 0x80b8c4, "Piano Roll note group 06 bottom color.";
+    note_group_07_top = 0x94d5c0, "Piano Roll note group 07 top color.";
+    note_group_07_bottom = 0x80c0ac, "Piano Roll note group 07 bottom color.";
+    note_group_08_top = 0xc3d496, "Piano Roll note group 08 top color.";
+    note_group_08_bottom = 0xafbf82, "Piano Roll note group 08 bottom color.";
+    note_group_09_top = 0xd7cf92, "Piano Roll note group 09 top color.";
+    note_group_09_bottom = 0xc3bb7d, "Piano Roll note group 09 bottom color.";
+    note_group_10_top = 0xdbb68a, "Piano Roll note group 10 top color.";
+    note_group_10_bottom = 0xc7a276, "Piano Roll note group 10 bottom color.";
+    note_group_11_top = 0xdca392, "Piano Roll note group 11 top color.";
+    note_group_11_bottom = 0xc88f7d, "Piano Roll note group 11 bottom color.";
+    note_group_12_top = 0xdca3a5, "Piano Roll note group 12 top color.";
+    note_group_12_bottom = 0xc88f90, "Piano Roll note group 12 bottom color.";
+    note_group_13_top = 0xcab1c0, "Piano Roll note group 13 top color.";
+    note_group_13_bottom = 0xb59cab, "Piano Roll note group 13 bottom color.";
+    note_group_14_top = 0xb8bbcb, "Piano Roll note group 14 top color.";
+    note_group_14_bottom = 0xa4a7b6, "Piano Roll note group 14 bottom color.";
+    note_group_15_top = 0xa3c3bd, "Piano Roll note group 15 top color.";
+    note_group_15_bottom = 0x8fafa8, "Piano Roll note group 15 bottom color.";
+    note_group_16_top = 0xcccaa8, "Piano Roll note group 16 top color.";
+    note_group_16_bottom = 0xb8b593, "Piano Roll note group 16 bottom color.";
 
 }
 
@@ -512,16 +587,28 @@ impl Palette {
 /// brand text to its text (`brand_ink`); under the skin's own colours each is returned as given (spec:
 /// ui/theme-presets.md "Skins").
 impl Palette {
+    /// The app's accent, in the applied theme's highlight: what is on, chosen or being placed.
+    pub fn main(&self) -> Color {
+        self.brand_lit(design::lemon::MAIN)
+    }
+    /// Text and glyphs on `main`.
+    pub fn on_main(&self) -> Color {
+        design::ink_on(self.main())
+    }
     pub fn brand_lit(&self, c: Color) -> Color {
+        if (self.style.neon_3036 || self.style.graphite) && let Some(map) = &self.xf.design { return map.highlight_of(c); }
         self.xf.retint.as_ref().map_or(c, |r| r.highlight(c))
     }
     pub fn brand_sel(&self, c: Color) -> Color {
+        if (self.style.neon_3036 || self.style.graphite) && let Some(map) = &self.xf.design { return map.accent_of(c); }
         self.xf.retint.as_ref().map_or(c, |r| r.accent(c))
     }
     pub fn brand_led(&self, c: Color) -> Color {
+        if (self.style.neon_3036 || self.style.graphite) && let Some(map) = &self.xf.design { return map.mute_of(c); }
         self.xf.retint.as_ref().map_or(c, |r| r.mute(c))
     }
     pub fn brand_grey(&self, c: Color) -> Color {
+        if (self.style.neon_3036 || self.style.graphite) && let Some(map) = &self.xf.design { return map.surface(c); }
         self.xf.retint.as_ref().map_or(c, |r| r.surface(c))
     }
     pub fn brand_ink(&self, c: Color) -> Color {
@@ -531,16 +618,84 @@ impl Palette {
 
 static CURRENT: std::sync::RwLock<Option<std::sync::Arc<Palette>>> = std::sync::RwLock::new(None);
 
+thread_local! {
+    /// The palette of this thread alone (`keep_to_this_thread`); the outer `None`: it shares the process's.
+    static OWN: std::cell::RefCell<Option<Option<std::sync::Arc<Palette>>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// From here on this thread has a palette in use of its own, which starts unset. For tests: those that run side by side
+/// each paint an app with its theme.
+pub fn keep_to_this_thread() {
+    OWN.with(|own| *own.borrow_mut() = Some(None));
+}
+
+fn in_use() -> Option<std::sync::Arc<Palette>> {
+    if let Some(own) = OWN.with(|own| own.borrow().clone()) { return own; }
+    CURRENT.read().ok().and_then(|g| g.clone())
+}
+
 /// The palette in use by this process (set by the host when a theme loads; default palette until then).
 /// Lets separately painted windows (plugin frames, plugin editors in-process) follow the app theme.
 pub fn current() -> std::sync::Arc<Palette> {
-    if let Some(p) = CURRENT.read().ok().and_then(|g| g.clone()) {
-        return p;
+    in_use().unwrap_or_else(default_shared_palette)
+}
+
+fn default_shared_palette() -> std::sync::Arc<Palette> {
+    static DEFAULT: std::sync::LazyLock<std::sync::Arc<Palette>> =
+        std::sync::LazyLock::new(|| std::sync::Arc::new(Palette::default()));
+    DEFAULT.clone()
+}
+
+/// Read on editor UI threads. A plugin loaded in a separate host gets its original appearance.
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub enum StockEditorTheme {
+    #[default]
+    Original,
+    Smooth,
+    Clear,
+    FlAero,
+    Graphite,
+    Neon(design::StockEditorLook),
+}
+
+pub fn stock_editor_theme() -> StockEditorTheme {
+    in_use().map_or(StockEditorTheme::Original, |p| p.stock_editor_theme())
+}
+
+impl Palette {
+    pub fn stock_editor_theme(&self) -> StockEditorTheme {
+        if self.style.fl_aero { StockEditorTheme::FlAero }
+        else if self.style.ml_clear { StockEditorTheme::Clear }
+        else if self.style.ml_smooth {
+            if self.style.smooth_editors { StockEditorTheme::Smooth } else { StockEditorTheme::Original }
+        } else if self.style.graphite { StockEditorTheme::Graphite }
+        else { self.style.stock_editor.map_or(StockEditorTheme::Original, StockEditorTheme::Neon) }
     }
-    std::sync::Arc::new(Palette::default())
+}
+
+/// For editors that draw directly with host tokens, such as the video monitor.
+pub fn editor_palette() -> std::sync::Arc<Palette> {
+    let p = current();
+    if p.style.ml_smooth && !p.style.smooth_editors {
+        default_shared_palette()
+    } else { p }
+}
+
+/// Compatibility accessor for clients rendering the 3036 lighting pass.
+pub fn stock_editor_look() -> Option<design::StockEditorLook> {
+    match stock_editor_theme() {
+        StockEditorTheme::Neon(look) => Some(look),
+        _ => None,
+    }
 }
 
 pub fn set_current(p: &Palette) {
+    let own = OWN.with(|own| {
+        let mut own = own.borrow_mut();
+        if let Some(own) = own.as_mut() { *own = Some(std::sync::Arc::new(p.clone())); }
+        own.is_some()
+    });
+    if own { return; }
     if let Ok(mut g) = CURRENT.write() {
         *g = Some(std::sync::Arc::new(p.clone()));
     }
@@ -597,19 +752,27 @@ impl Theme {
                 _ => {
                     let slot = base.get_mut(k).ok_or(format!("line {}: unknown token {k}", n + 1))?;
                     *slot = Color::parse(v).ok_or(format!("line {}: bad color {v}", n + 1))?;
+                    if let Some((group, side)) = appearance::note_group_edge(k) {
+                        base.appearance.note_group_edges[side] |= 1 << group;
+                    }
                 }
             }
         }
         Ok(Theme::new(name, base, adjust))
     }
 
-    /// Serialize as a theme file listing every token.
+    /// Serialize theme colors, omitting inherited note-group gradient overrides.
     pub fn to_text(&self) -> String {
         let mut s = format!(
             "# Theme: {}\nhue = {}\nsaturation = {}\nlightness = {}\n",
             self.name, self.adjust.hue, self.adjust.saturation, self.adjust.lightness
         );
         for name in Palette::NAMES {
+            if appearance::note_group_edge(name).is_some_and(|(group, side)| {
+                self.base.appearance.note_group_edges[side] & (1 << group) == 0
+            }) {
+                continue;
+            }
             s += &format!("{name} = {}\n", self.base.get(name).expect("token"));
         }
         s

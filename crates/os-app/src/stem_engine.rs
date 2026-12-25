@@ -23,7 +23,6 @@ pub(crate) enum Model {
     /// "vocals", "drums", "bass" and "other".
     Four,
     /// The same with "guitar" and "piano".
-    #[allow(dead_code, reason = "ML Studio 1.2 brings the chooser that offers it")]
     Six,
 }
 

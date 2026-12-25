@@ -73,6 +73,7 @@ impl RoutedEq {
  }
  pub fn set_dynamic(&mut self,c:super::dynamic::Config){self.dynamics.configure(c);}
  pub fn spectral_response(&self)->[f32;256]{self.dynamics.spectral_response()}
+ pub fn harsh_response(&self)->[f32;256]{self.dynamics.harsh_response()}
  pub fn detector_meters(&self)->([f32;7],[f32;7]){(self.dynamics.trigger,self.dynamics.threshold)}
  pub fn dynamic_meters(&self)->[f32;8]{self.dynamics.meters}
  pub fn mode(&self)->Mode{self.eq[0].mode()}

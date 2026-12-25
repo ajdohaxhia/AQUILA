@@ -407,49 +407,37 @@ impl crate::editor_host::EditorHost {
         let h=pl.hosted.get_mut(&key).ok_or("Plugin unavailable")?;
         if self.editors.get(&key).is_some_and(|e| e.window.is_some()){return Err("Close the plugin window before docking this strip.".into());}
         let e=Editor::new(owner,scale)?;
-        let mut p=h.plugin.lock().map_err(|_|"Plugin busy")?;
+        let p=h.plugin.lock().map_err(|_|"Plugin busy")?;
         if !p.has_editor() { return Err("This effect has no native editor to dock.".into()); }
-        let result=p.open_editor(e.area(),e.backing as f32);p.close_editor();
-        let size=result?;
+        let mut actions=crate::plugins::RackEditorActions::new(&h.plugin, p);
+        let size=actions.probe(e.area(),e.backing as f32)?;
         if !crate::rack_mixer::vertical_shape(size){return Err("This plugin reported an invalid editor size.".into());}
         Ok(())
-    }
-    pub fn close_rack(&mut self, pl: &mut crate::plugins::Plugins, key: usize) {
-        if let Some(editor) = self.editors.get_mut(&key) {
-            if editor.rack_editor.take().is_some() {
-                if let Some(host) = pl.hosted.get(&key) {
-                    if let Ok(mut plugin) = host.plugin.lock() { plugin.close_editor(); }
-                }
-            }
-            editor.rack_error = None;
-        }
-    }
-    pub fn close_racks(&mut self, pl: &mut crate::plugins::Plugins) {
-        let keys: Vec<_> = self.editors.keys().copied().collect();
-        for key in keys { self.close_rack(pl, key); }
     }
     pub fn show_rack(&mut self, pl: &mut crate::plugins::Plugins, key:usize,owner:isize,scale:f32,r:[i32;4],clip:[i32;4],covers:&[[i32;4]],preview: Option<&Preview>){
         let page=self.editors.get(&key).and_then(|h|h.rack_editor.as_ref()).map_or(0,|e|e.page);
         let backing=unsafe {(owner as *const NSView).as_ref()}.and_then(|v|v.window()).map_or(1.,|w|w.backingScaleFactor());
-        if self.editors.get(&key).and_then(|h|h.rack_editor.as_ref()).is_some_and(|e|e.owner!=owner||e.scale!=scale||e.backing!=backing){self.close_rack(pl, key);}
+        if self.editors.get(&key).and_then(|h|h.rack_editor.as_ref()).is_some_and(|e|e.owner!=owner||e.scale!=scale||e.backing!=backing){self.close_rack(key);}
         let Some(h)=pl.hosted.get_mut(&key)else{return};
         let editor = self.editors.entry(key).or_default();
         if editor.window.is_some()||editor.rack_error.is_some(){return;}
         if editor.rack_editor.is_none(){
-            let Ok(mut p)=h.plugin.try_lock() else{return};
+            let Ok(p)=h.plugin.try_lock() else{return};
+            let descriptor=p.desc().clone();
+            let mut actions=crate::plugins::RackEditorActions::new(&h.plugin, p);
             let result=(||{
                 let mut e=Editor::new(owner,scale)?;e.rect=r;
                 let track=crate::plugins::fx_of(key).map(|(t,_)|t);e.outer.ivars().track.set(track);e.document.ivars().track.set(track);
-                e.paging.assign(p.desc());e.paging.preview(preview);
-                let result=p.open_editor(e.area(),e.backing as f32);
-                let size=match result {Ok(size)=>size,Err(err)=>{p.close_editor();return Err(err);}};
-                if !crate::rack_mixer::vertical_shape(size){p.close_editor();return Err("This plugin reported an invalid editor size.".into());}
-                drop(p);
+                e.paging.assign(&descriptor);e.paging.preview(preview);
+                let result=actions.open(e.area(),e.backing as f32);
+                let size=match result {Ok(size)=>size,Err(err)=>{actions.close();return Err(err);}};
+                if !crate::rack_mixer::vertical_shape(size){actions.close();return Err("This plugin reported an invalid editor size.".into());}
+                drop(actions);
                 e.accept_size(size);
                 e.page=page.min(e.pages.len()-1);e.page_left=e.pages[e.page].left;e.page_width=e.pages[e.page].width();
                 Ok(e)
             })();
-            match result {Ok(e)=>editor.rack_editor=Some(e),Err(e)=>{editor.rack_error=Some(e);return;}}
+            match result {Ok(e)=>editor.dock(&h.plugin, e),Err(e)=>{editor.rack_error=Some(e);return;}}
         }
         if let Some(e)=&mut editor.rack_editor{
             e.paging.preview(preview);

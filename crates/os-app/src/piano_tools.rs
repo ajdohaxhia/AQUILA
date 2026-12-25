@@ -18,6 +18,9 @@ use crate::playlist::{Cmd, Mark, PItem, Popup};
 pub enum NCmd {
     NoteColorMenu,NoteColor(u8),ApplyNoteColor,DrawSlide,DrawPorta,SelectedNoteType(u8),
     SessionPart(usize,u16),
+    PartColor(usize, Option<os_model::Rgb>),
+    CustomPartColor(usize),
+    MidiWarp,
     EndSession,
     Layer(u16,u16,bool),
     MenuKey(&'static str,bool,bool,bool),
@@ -25,9 +28,11 @@ pub enum NCmd {
     View(&'static str),
     KeyboardStyle(bool),
     KeyboardWidth(u16),
+    PreviewHeight(u8),
     Zoom(f32),
     PlacePattern,
     Lane(usize),
+    ControllerLane(u8),
     /// Move starts (and lengths unless `starts_only`) `strength` percent of the way to the snap grid.
     Quantize { strength: u8, starts_only: bool },
     Legato,
@@ -36,6 +41,8 @@ pub enum NCmd {
     QuickChop,
     /// Mute (true) or unmute the notes (Alt+M / Alt+Shift+M).
     Mute(bool),
+    /// The window of a note's values, as a double click on it opens.
+    Properties(usize),
     Glue,
     DiscardLengths,
     Duplicate,
@@ -56,6 +63,12 @@ pub enum NCmd {
     /// A Scale highlighting mode: a place in `os_model::SCALES` or a `ScaleHighlight` constant (−1, −2, −3).
     Scale(i32),
     AddMarker,
+    AddSignature,
+    RenameMarker(u16, usize),
+    DeleteMarker(u16, usize),
+    MoveMarker(u16, usize, i8),
+    PatternSignature,
+    ProjectNumerator,
     /// The magnet button's menus (spec: ui/piano-snap.md): the snap setting, a stock length for new notes.
     Snap(crate::snap::EditorSnap),
     StockLength(crate::playlist::Snap),
@@ -105,6 +118,7 @@ fn all_menu(s: &State, x: f32, y: f32) -> Popup {
         PItem::sub("Group", vec![item("Group", Group).key("Shift+G"), item("Ungroup", Ungroup).key("Alt+G")]),
         PItem::head("Tools"),
         PItem::new("Chord workspace...",Cmd::Harmony(crate::harmony::HCmd::Open)).key("Alt+P"),
+        PItem::new("Type chords...", Cmd::Harmony(crate::harmony::HCmd::TypeChords)),
         PItem::new("Key and scale...",Cmd::Harmony(crate::harmony::HCmd::Menu(10))),
         item("Quick quantize", Quantize { strength: 100, starts_only: false }).key("Ctrl+Q"),
         item("Quick quantize start times", Quantize { strength: 100, starts_only: true }).key("Shift+Q"),
@@ -161,9 +175,44 @@ pub(crate) fn default_options_menu(s:&State,x:f32,y:f32)->Popup {
     edit.push(PItem::sub("Send Selected Notes To...",vec![PItem::sub("Move to channel",destinations(false)),PItem::sub("Copy to channel",destinations(true))]));
     edit.extend([PItem::sep(),k("Shift left","Left",false,true,false,"Shift+Left"),k("Shift right","Right",false,true,false,"Shift+Right"),k("Transpose up","Up",false,true,false,"Shift+Up"),k("Transpose down","Down",false,true,false,"Shift+Down"),k("Octave up","Up",true,false,false,"Ctrl+Up"),k("Octave down","Down",true,false,false,"Ctrl+Down"),item("Mute",NCmd::Mute(true)).key("Alt+M"),item("Unmute",NCmd::Mute(false)).key("Alt+Shift+M")]);
     let check=|label,key,default|item(label,NCmd::View(key)).mark(Mark::Check(view_on(key,default)));
+    edit.push(check("Resize notes from left edge", piano::LEFT_EDGE_RESIZE, false));
     edit.push(check("D duplicates notes (typing keyboard off)","piano_d_duplicate",true));
     let mut helpers=group("View");helpers.retain(|i|!matches!(i.cmd,Cmd::Piano(NCmd::AddMarker)));
-    helpers.extend([PItem::new("Key, scale and highlighting...",Cmd::Harmony(crate::harmony::HCmd::Menu(10))),check("Note grid highlights","piano_grid_highlights",true)]);
+    helpers.extend([PItem::new("Key, scale and highlighting...",Cmd::Harmony(crate::harmony::HCmd::Menu(10)))]);
+    let mut view = vec![keyboard_width_menu(), PItem::sub("Keyboard style", vec![
+        item("FL 11 style", NCmd::KeyboardStyle(true)).mark(Mark::Radio(classic_keyboard())),
+        item("Piano-shaped", NCmd::KeyboardStyle(false)).mark(Mark::Radio(!classic_keyboard())),
+    ]), item("Zoom in", NCmd::Zoom(1.)).key(zoom_shortcut(true)),
+        item("Zoom out", NCmd::Zoom(-1.)).key(zoom_shortcut(false)),
+        check("Mini piano roll preview", "piano_mini_preview", true)];
+    if crate::clean_preview::design(s).is_some() {
+        view.push(check("Pitch labels inside notes", crate::views::piano::PITCH_LABELS_VISIBILITY, false));
+    }
+    if crate::workspace_visibility::shown(PREVIEW_HEIGHT_VISIBILITY) {
+        view.push(PItem::sub("Mini preview height", [(1, "Standard"), (2, "Double height"), (3, "Triple height")]
+            .into_iter().map(|(height, label)| item(label, NCmd::PreviewHeight(height))
+                .mark(Mark::Radio(preview_height() == height))).collect()));
+    }
+    let mut lanes: Vec<_> = piano::Lane::ALL.iter().enumerate()
+        .filter(|(_, lane)| !lane.midi_cc() || crate::workspace_visibility::shown("visible_piano-midi-cc"))
+        .map(|(i, lane)| item(lane.menu_name(), NCmd::Lane(i)).mark(Mark::Radio(s.piano.lane == *lane))).collect();
+    let controllers = controller_items(s);
+    if !controllers.is_empty() { lanes.push(PItem::sub("Other MIDI controllers", controllers)); }
+    view.push(PItem::sub("Control lane", lanes));
+    if crate::workspace_visibility::shown("visible_piano-midi-cc") {
+        view.push(PItem::new("Always display point values", Cmd::Control(crate::playlist_controls::Control::Values))
+            .mark(Mark::Check(crate::workspace_visibility::shown(crate::playlist_controls::VALUE_LABELS))));
+    }
+    let mut time_markers = vec![
+        item("Add time marker", NCmd::AddMarker).key("Alt+T"),
+        item("Add time signature change...", NCmd::AddSignature).key("Shift+Alt+T"),
+        item("Set pattern time signature...", NCmd::PatternSignature),
+        item("Project numerator...", NCmd::ProjectNumerator),
+    ];
+    if crate::workspace_visibility::shown(crate::piano_warp::VISIBILITY) {
+        let warp = item("MIDI warp markers", NCmd::MidiWarp).mark(Mark::Check(crate::piano_warp::shown(s)));
+        time_markers.push(if crate::piano_warp::available(s) { warp } else { warp.off() });
+    }
     let items=vec![
         PItem::sub("File",group("File")),PItem::sub("Edit",edit),
         PItem::sub("Tools",group("Tools")),
@@ -175,11 +224,11 @@ pub(crate) fn default_options_menu(s:&State,x:f32,y:f32)->Popup {
         item("Slide / glide notes",NCmd::DrawSlide).mark(Mark::Check(s.piano.draw_slide)),
         item("Portamento notes",NCmd::DrawPorta).mark(Mark::Check(s.piano.draw_porta)),
         PItem::sub("Draw mode",[(piano::Tool::Draw,"Pencil","P"),(piano::Tool::Paint,"Brush","B"),(piano::Tool::Slice,"Slice","C"),(piano::Tool::Select,"Select","E"),(piano::Tool::Stretch,"Stretch",""),(piano::Tool::Delete,"Delete",if view_on("piano_d_duplicate",true){""}else{"D"}),(piano::Tool::Mute,"Mute","T"),(piano::Tool::Zoom,"Zoom","Z"),(piano::Tool::Playback,"Playback","Y")].into_iter().map(|(tool,label,key)|item(label,NCmd::Tool(tool)).key(key).mark(if tool==piano::Tool::Stretch {Mark::Check(s.piano.stretch)}else{Mark::Radio(s.piano.tool==tool)})).collect()),
-        PItem::sub("View",vec![keyboard_width_menu(),PItem::sub("Keyboard style",vec![item("FL 11 style",NCmd::KeyboardStyle(true)).mark(Mark::Radio(classic_keyboard())),item("Piano-shaped",NCmd::KeyboardStyle(false)).mark(Mark::Radio(!classic_keyboard()))]),item("Zoom in",NCmd::Zoom(1.)).key(zoom_shortcut(true)),item("Zoom out",NCmd::Zoom(-1.)).key(zoom_shortcut(false)),check("Mini piano roll preview","piano_mini_preview",true),PItem::sub("Control lane",piano::Lane::ALL.iter().enumerate().map(|(i,l)|item(l.menu_name(),NCmd::Lane(i)).mark(Mark::Radio(s.piano.lane==*l))).collect())]),
+        PItem::sub("View", view),
         PItem::sub("Helpers",helpers),
-        PItem::sub("Time markers",vec![item("Add time marker",NCmd::AddMarker).key("Alt+T")]),
+        PItem::sub("Time markers", time_markers),
         PItem::sub("MIDI parts",if let Some(session)=s.piano.clip_session.as_ref().filter(|_|piano::active_clip(s).is_some()){
-            let mut rows=Vec::new();
+            let mut rows = vec![check("Show same-instrument notes as solid", crate::views::piano::SOLID_SHARED_NOTES, false), PItem::sep()];
             for i in 0..session.parts.len(){
                 let Some(c)=session.clip(s,i) else{continue;};
                 let os_model::ClipSource::Pattern(n)=c.source else{continue;};
@@ -190,6 +239,9 @@ pub(crate) fn default_options_menu(s:&State,x:f32,y:f32)->Popup {
                         rows.push(PItem::new(label,Cmd::Piano(NCmd::SessionPart(i,ch))).mark(Mark::Radio(session.active==i && s.selected_channel==row)));
                     }
                 }
+            }
+            if crate::workspace_visibility::shown(crate::views::piano::PART_STYLING_VISIBILITY) {
+                rows.insert(1, part_colors_menu(s, session));
             }
             rows.push(item("Return to pattern editing",NCmd::EndSession));rows
         }else{s.project.patterns.iter().flat_map(|p|{
@@ -206,12 +258,82 @@ pub(crate) fn default_options_menu(s:&State,x:f32,y:f32)->Popup {
     ];
     Popup{x,y,items,sub:None,scroll:[0;2],cascade:Vec::new()}
 }
+/// What the lane under the notes can show, as a menu of its own (the Studio skin's).
+pub(crate) fn lane_menu(s: &State, x: f32, y: f32) -> Popup {
+    let mut items = Vec::new();
+    for (i, lane) in piano::Lane::ALL.iter().enumerate() {
+        if i == 0 { items.push(PItem::head("Note properties")); }
+        if i == piano::Lane::NOTE_LANES { items.push(PItem::head("Channel controls")); }
+        if lane.visible() != *lane || (lane.midi_cc() && !crate::workspace_visibility::shown("visible_piano-midi-cc")) { continue; }
+        items.push(item(lane.menu_name(), NCmd::Lane(i)).mark(Mark::Radio(s.piano.lane == *lane)));
+    }
+    let controllers = controller_items(s);
+    if !controllers.is_empty() { items.push(PItem::sub("Other MIDI controllers", controllers)); }
+    Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() }
+}
+
+fn controller_items(s: &State) -> Vec<PItem> {
+    if !crate::workspace_visibility::shown("visible_piano-midi-cc") { return Vec::new(); }
+    piano::controller_lanes(s).into_iter().map(|number| {
+        let label = crate::midi_out_instrument::mapped_label(s, s.selected_channel, number)
+            .unwrap_or_else(|| format!("CC{number}"));
+        PItem::new(label, Cmd::Piano(NCmd::ControllerLane(number)))
+            .mark(Mark::Radio(s.piano.lane == piano::Lane::MidiCc(number)))
+    }).collect()
+}
+
+pub(crate) fn controller_popup(s: &State, x: f32, y: f32) -> Popup {
+    Popup { x, y, items: controller_items(s), sub: None, scroll: [0; 2], cascade: Vec::new() }
+}
+
+pub const PREVIEW_HEIGHT_VISIBILITY: &str = "visible_piano-preview-height";
+const PREVIEW_HEIGHT_PREF: &str = "piano_preview_height";
+
+pub fn preview_height() -> u8 {
+    crate::prefs::text(PREVIEW_HEIGHT_PREF).and_then(|v| v.parse::<u8>().ok()).unwrap_or(1).clamp(1, 3)
+}
+
 pub fn keyboard_width() -> u16 { crate::prefs::text("piano_keyboard_width").and_then(|v|v.parse::<u16>().ok()).unwrap_or(71).clamp(71,180) }
 fn keyboard_width_menu() -> PItem {
     if !crate::workspace_visibility::shown("visible_piano-keyboard-width") { return PItem::sep(); }
     PItem::sub("Keyboard width",[(71,"Standard"),(100,"Wide"),(140,"Wider"),(180,"Maximum")].into_iter().map(|(w,label)|item(label,NCmd::KeyboardWidth(w)).mark(Mark::Radio(keyboard_width()==w))).collect())
 }
-pub fn classic_keyboard()->bool {crate::prefs::text("piano_keyboard_style").as_deref()!=Some("piano")}
+pub fn classic_keyboard()->bool {classic_keyboard_in(crate::app::saved_design()==os_theme::Design::Lemon)}
+/// Without a choice of the user's own the Studio skin shows real piano keys, the Console skin the classic rows.
+pub fn classic_keyboard_in(studio:bool)->bool {match crate::prefs::text("piano_keyboard_style").as_deref() {Some("piano")=>false,Some(_)=>true,None=>!studio}}
+fn part_colors_menu(s: &State, session: &piano::ClipSession) -> PItem {
+    let channels: std::collections::BTreeSet<_> = (0..session.parts.len())
+        .filter_map(|index| session.clip(s, index))
+        .filter_map(|clip| match clip.source {
+            os_model::ClipSource::Pattern(number) => s.project.pattern(number),
+            _ => None,
+        })
+        .flat_map(|pattern| pattern.notes.iter().map(|note| note.channel)).collect();
+    let rows = s.project.channels.iter().enumerate()
+        .filter(|(_, channel)| channels.contains(&channel.index))
+        .map(|(row, channel)| {
+            let mut palette = vec![item("Default color", NCmd::PartColor(row, None))
+                .mark(Mark::Radio(channel.rack.piano_part_color.is_none()))];
+            palette.extend(piano::PART_COLORS.iter().map(|&(label, hex)| {
+                let color = os_model::Rgb::new((hex >> 16) as u8, (hex >> 8) as u8, hex as u8);
+                item(label, NCmd::PartColor(row, Some(color)))
+                    .mark(Mark::Radio(channel.rack.piano_part_color == Some(color)))
+            }));
+            palette.push(item("Custom color...", NCmd::CustomPartColor(row)));
+            PItem::sub(channel_name(s, row), palette)
+        }).collect();
+    PItem::sub("Part colors", rows)
+}
+
+pub(crate) fn set_part_color(s: &mut State, row: usize, color: Option<os_model::Rgb>) {
+    let Some(channel) = s.project.channels.get(row) else { return };
+    let current = channel.rack.piano_part_color;
+    if current != color {
+        crate::history::record(s, "Group Piano Roll instrument color", crate::history::Snap::PianoPartColor(row, current));
+        s.project.channels[row].rack.piano_part_color = color;
+    }
+}
+
 pub fn view_on(key:&str,default:bool)->bool {crate::prefs::text(key).map_or(default,|v|v=="1")}
 pub fn tools_menu(s:&State,x:f32,y:f32)->Popup {
     crate::menu_layout::Menu::PianoTools.popup(default_tools_menu(s, x, y))
@@ -222,6 +344,16 @@ pub(crate) fn default_tools_menu(s:&State,x:f32,y:f32)->Popup {
     let all=all_menu(s,x,y).items;
     let group=|name:&str| {let a=all.iter().position(|i|i.label==name).unwrap()+1;let b=all[a..].iter().position(|i|i.head).map_or(all.len(),|i|a+i);all[a..b].to_vec()};
     let mut items=group("Tools");
+    if s.studio {
+        // What has a key of its own in the other skins' bars.
+        use crate::piano_pitch::Command;
+        items.splice(0..0,[
+            PItem::new("Place pattern in the song",Cmd::Piano(NCmd::PlacePattern)).key("Ctrl+Shift+Enter"),
+            PItem::new("Draw pitch curves",Cmd::PitchDraw(Command::Toggle)).mark(Mark::Check(s.pitch_draw.open)),
+            PItem::new("Pitch Points",Cmd::PitchDraw(Command::OpenPoints)),
+            PItem::sep(),
+        ]);
+    }
     items.extend(group("View"));
     Popup{x,y,items,sub:None,scroll:[0;2],cascade:Vec::new()}
 }
@@ -346,16 +478,8 @@ pub fn key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> 
         app.state.message = run(app, NCmd::PlacePattern);
         return true;
     }
-    if let Key::Named(NamedKey::PageUp | NamedKey::PageDown) = key {
-        let modifiers = match crate::prefs::index(&crate::prefs::PIANO_ZOOM_KEYS) {
-            1 => (true, false, false),
-            2 => (false, true, false),
-            3 => (false, false, true),
-            _ => (false, false, false),
-        };
-        if (ctrl, alt, shift) == modifiers {
-            return zoom_key(app, if matches!(key, Key::Named(NamedKey::PageUp)) { 1. } else { -1. });
-        }
+    if let Some(dir) = zoom_direction(key,ctrl,alt,shift) {
+        return zoom_key(app,f32::from(dir));
     }
     let is = |c: &str, l: &str| c.eq_ignore_ascii_case(l);
     if alt&&!ctrl&&matches!(key,Key::Character(c) if is(c,"p")){crate::harmony::run(app,crate::harmony::HCmd::Open);return true;}
@@ -388,6 +512,7 @@ pub fn key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> 
         Key::Character(c) if shift && !ctrl && !alt && is(c, "n") => NCmd::Stamp(crate::chord_stamp::Pick::None),
         Key::Character(c) if !ctrl && !alt && !shift && !app.typing_on() && is(c, "s") => NCmd::NewSlide,
         Key::Character(c) if !ctrl && !alt && !shift && !app.typing_on() && is(c, "o") => NCmd::NewPorta,
+        Key::Character(c) if alt && !ctrl && shift && is(c, "t") => NCmd::AddSignature,
         Key::Character(c) if ctrl && !alt && is(c, "d") => {
             app.state.piano.clear_selection();
             app.invalidate();
@@ -426,6 +551,13 @@ pub fn key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> 
             let dir = if l == "g" || l == "h" { -1 } else { 1 };
             return cycle_channel(app, dir, l == "h" || l == "j");
         }
+        // On a Mac the Studio skin deletes the selected notes with it, and without any does nothing.
+        Key::Named(NamedKey::Backspace) if !ctrl && !alt && crate::context::backspace_deletes(&app.state) => {
+            if !app.state.piano.selection_ref(app.state.pattern, crate::piano::channel(&app.state)).is_empty() {
+                app.key(&Key::Named(NamedKey::Delete), false, false);
+            }
+            return true;
+        }
         // The global snap on / off (spec: ui/global-snap.md §1).
         Key::Named(NamedKey::Backspace) if !ctrl && !alt => {
             app.state.message = Some(crate::snap::toggle(&mut app.state));
@@ -441,31 +573,55 @@ pub fn key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> 
     true
 }
 
-/// Clipboard/delete keys in channel event lanes must never silently edit notes.
+/// In a MIDI CC lane, copying a ruler selection captures notes and CC events together.
 fn event_key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> bool {
     use winit::keyboard::{Key, NamedKey};
     let s=&mut app.state;
-    if !s.piano.event_focus || !s.piano.lane.is_channel() || alt { return false; }
+    let lane = s.piano.event_lane();
+    if !s.piano.event_focus || !lane.is_channel() || alt { return false; }
     let command=match key {
         Key::Character(c) if ctrl => c.to_ascii_lowercase(),
         Key::Named(NamedKey::Delete) if !ctrl => "delete".into(),
         _ => return false,
     };
     if !matches!(command.as_str(), "a"|"c"|"x"|"v"|"delete") { return false; }
-    let (Some(ch),Some(param))=(piano::channel(s),s.piano.lane.param()) else { return true; };
+    let (Some(ch),Some(param))=(piano::channel(s),lane.param()) else { return true; };
     let range=s.piano.range.map(|(a,b)|(a.min(b),a.max(b)));
-    let points:Vec<_>=piano::controls(s).iter().filter(|c|c.channel()==ch && c.param()==param
+    let points:Vec<_>=piano::controls(s).iter().filter(|c|c.channel()==ch && piano::control_matches(c, param)
         && (command=="a" || range.is_none_or(|(a,b)|a<=c.position && c.position<b))).copied().collect();
     match command.as_str() {
         "a" => {
-            s.piano.clear_selection();
-            if let (Some(a),Some(b))=(points.iter().map(|c|c.position).min(),points.iter().map(|c|c.position).max()) {
-                s.piano.range=Some((a,b.saturating_add(1)));
+            if lane.midi_cc() {
+                let last = piano::notes(s).iter().filter(|n| n.channel == ch)
+                    .map(|n| n.position.saturating_add(piano::shown_len(s, n)))
+                    .chain(points.iter().map(|c| c.position.saturating_add(1)))
+                    .max().unwrap_or(0);
+                let end = s.project.pattern_bar_end(s.pattern, last);
+                piano::select_range(s, 0, end);
+            } else {
+                s.piano.clear_selection();
+                if let (Some(a), Some(b)) = (points.iter().map(|c| c.position).min(), points.iter().map(|c| c.position).max()) {
+                    s.piano.range = Some((a, b.saturating_add(1)));
+                }
             }
         }
         "c"|"x" => {
-            if !points.is_empty() { s.piano.event_clipboard=points.clone(); }
-            s.message=Some(format!("Copied {} {} events",points.len(),s.piano.lane.name()));
+            let copy_range = range.filter(|(start, end)| lane.midi_cc() && command == "c" && end > start);
+            let notes: Vec<_> = copy_range.map_or_else(Vec::new, |(start, end)| {
+                piano::notes(s).iter().copied()
+                    .filter(|n| n.channel == ch && (start..end).contains(&n.position))
+                    .collect()
+            });
+            s.message = Some(if notes.is_empty() {
+                format!("Copied {} {} events", points.len(), lane.name())
+            } else {
+                format!("Copied {} notes and {} {} events", notes.len(), points.len(), lane.name())
+            });
+            if lane.event_curve() || !points.is_empty() {
+                s.piano.event_clipboard = points.clone();
+                s.piano.event_clipboard_notes = notes;
+                s.piano.event_clipboard_range = copy_range;
+            }
             if command=="x" && !points.is_empty() {
                 piano::snapshot_as(s,"Cut piano roll events");
                 piano::pattern_mut(s).controls.retain(|c|!points.contains(c));
@@ -478,21 +634,47 @@ fn event_key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -
             }
         }
         "v" => {
-            let clip=s.piano.event_clipboard.clone();
-            if clip.first().is_some_and(|c|c.param()!=param) {
-                s.message=Some("Choose the same channel control lane to paste its events".into());
-            } else if let Some(first)=clip.iter().map(|c|c.position).min() {
-                let at=if s.piano.marker_placed {s.piano.marker} else {range.map_or(first-piano::bar_start(s,first),|(a,_)|a)};
-                piano::snapshot_as(s,"Paste piano roll events");
-                for c in &clip {piano::set_control(s,ch,param,at.saturating_add(c.position-first),c.value);}
-                let end=clip.iter().map(|c|at.saturating_add(c.position-first).saturating_add(1)).max().unwrap_or(at);
-                s.piano.range=Some((at,end));
+            let clip = s.piano.event_clipboard.clone();
+            if clip.first().is_some_and(|c| !piano::control_matches(c, param)) {
+                s.message = Some("Choose the same channel control lane to paste its events".into());
+            } else if let Some((origin, end)) = s.piano.event_clipboard_range {
+                let notes = s.piano.event_clipboard_notes.clone();
+                if !clip.is_empty() || !notes.is_empty() {
+                    let at = if s.piano.marker_placed { s.piano.marker }
+                        else { range.map_or(origin - piano::bar_start(s, origin), |(start, _)| start) };
+                    piano::snapshot_as(s, "Paste piano roll selection");
+                    if !notes.is_empty() {
+                        piano::paste_notes(s, &notes, ch, origin, at);
+                    }
+                    for c in &clip {
+                        piano::set_control_from(s, ch, param, at.saturating_add(c.position.saturating_sub(origin)), piano::control_value(c), Some(*c));
+                    }
+                    s.piano.range = Some((at, at.saturating_add(end.saturating_sub(origin))));
+                }
+            } else if let Some(first) = clip.iter().map(|c| c.position).min() {
+                let at = if s.piano.marker_placed { s.piano.marker }
+                    else { range.map_or(first - piano::bar_start(s, first), |(start, _)| start) };
+                piano::snapshot_as(s, "Paste piano roll events");
+                for c in &clip {
+                    piano::set_control_from(s, ch, param, at.saturating_add(c.position - first), piano::control_value(c), Some(*c));
+                }
+                let end = clip.iter().map(|c| at.saturating_add(c.position - first).saturating_add(1)).max().unwrap_or(at);
+                s.piano.range = Some((at, end));
             }
         }
         _=>{}
     }
     app.invalidate();
     true
+}
+
+pub(crate) fn zoom_direction(key:&winit::keyboard::Key,ctrl:bool,alt:bool,shift:bool) -> Option<i8> {
+    use winit::keyboard::{Key,NamedKey};
+    let dir = match key { Key::Named(NamedKey::PageUp) => 1, Key::Named(NamedKey::PageDown) => -1, _ => return None };
+    let modifiers = match crate::prefs::index(&crate::prefs::PIANO_ZOOM_KEYS) {
+        1 => (true,false,false), 2 => (false,true,false), 3 => (false,false,true), _ => (false,false,false),
+    };
+    ((ctrl,alt,shift) == modifiers).then_some(dir)
 }
 
 pub(crate) fn zoom_shortcut(inward: bool) -> &'static str {
@@ -537,7 +719,7 @@ fn pick(app: &mut App, letter: &str) -> bool {
         _ => mine.iter().copied().filter(|&i| colour(&all[i]) == now).collect(),
     };
     s.piano.rng = rng;
-    s.piano.select(s.pattern, ch, new);
+    s.piano.select_notes(s.pattern, ch, new);
     app.invalidate();
     true
 }
@@ -578,7 +760,7 @@ fn has_notes(s: &State, row: usize) -> bool {
     piano::notes(s).iter().any(|nt| nt.channel == ch)
 }
 
-fn channel_name(s: &State, row: usize) -> String {
+pub(crate) fn channel_name(s: &State, row: usize) -> String {
     s.project.channels[row].name.clone().unwrap_or_else(|| format!("Channel {}", row + 1))
 }
 
@@ -664,7 +846,30 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
     let unit = crate::piano_snap::unit(s);
     let done = |changed: bool, what: &str| if changed { format!("Piano roll: {what}") } else { format!("Piano roll: {what}: nothing to change") };
     let msg = match cmd {
+        NCmd::MidiWarp => {
+            if crate::piano_warp::available(s) {
+                s.piano.midi_warp = !s.piano.midi_warp;
+                s.piano.warp_preview = None;
+                app.invalidate();
+            }
+            return None;
+        }
+        NCmd::PartColor(row, color) => {
+            set_part_color(s, row, color);
+            app.invalidate();
+            return None;
+        }
+        NCmd::CustomPartColor(row) => {
+            if let Some(channel) = s.project.channels.get(row) {
+                let palette = s.featured_palette().unwrap_or(&app.theme.colors);
+                let color = piano::part_color_for_palette(palette, channel.index, channel.rack.piano_part_color);
+                crate::patterns::open_piano_part_color(s, row, app.mouse, color);
+                app.invalidate();
+            }
+            return None;
+        }
         NCmd::MenuKey(..)=>unreachable!(),
+        NCmd::Properties(i)=>{app.open_note_props(i);return None;},
         NCmd::NoteColorMenu=>{s.playlist.popup=Some(crate::piano_note_mode::menu(s,app.mouse.0,app.mouse.1));app.invalidate();return None;},
         NCmd::NoteColor(n)=>{crate::piano_note_mode::choose_color(s,n);app.invalidate();return None;},
         NCmd::ApplyNoteColor=>{crate::piano_note_mode::apply_selection(s,None);app.invalidate();return None;},
@@ -694,16 +899,43 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
         NCmd::ChannelSolo=>{let row=s.selected_channel;crate::rack::solo(s,row);return None;},
         NCmd::Transfer(row,copy)=>return Some(transfer(s,row,copy)),
         NCmd::Tool(tool)=>{s.piano.choose_tool(tool);return None;},
+        NCmd::PreviewHeight(height) => {
+            crate::prefs::set_text(PREVIEW_HEIGHT_PREF, &height.clamp(1, 3).to_string());
+            app.invalidate();
+            return None;
+        }
         NCmd::KeyboardWidth(width)=>{crate::prefs::set_text("piano_keyboard_width", &width.clamp(71,180).to_string());app.invalidate();return None;},
         NCmd::KeyboardStyle(classic)=>{crate::prefs::set_text("piano_keyboard_style",if classic{"classic"}else{"piano"});app.invalidate();return None;},
-        NCmd::View(key)=>{crate::prefs::set_text(key,if view_on(key,true){"0"}else{"1"});return None;},
+        NCmd::View(key) => {
+            let default = crate::workspace_visibility::default_shown(key);
+            crate::prefs::set_text(key, if view_on(key, default) { "0" } else { "1" });
+            return None;
+        }
         NCmd::Zoom(n)=>{zoom_key(app,n);return None;},
         NCmd::PlacePattern => return Some(crate::playlist::place_current_pattern(app)),
-        NCmd::Lane(i)=>{s.piano.lane=piano::Lane::ALL[i.min(piano::Lane::ALL.len()-1)];s.piano.event_focus=true;return None;},
+        NCmd::ControllerLane(number) => {
+            if piano::controller_lanes(s).contains(&number) {
+                s.piano.select_lane(piano::Lane::MidiCc(number));
+                s.piano.event_focus = true;
+            }
+            return None;
+        }
+        NCmd::Lane(i)=>{s.piano.select_lane(piano::Lane::ALL[i.min(piano::Lane::ALL.len()-1)]);s.piano.event_focus=true;return None;},
         NCmd::Quantize { strength, starts_only } => {
             let k = f32::from(strength.min(100)) / 100.0;
             // Without a unit ((none), Events, Markers) nothing changes.
-            let ch = unit.is_some_and(|u| apply(s, |_, ns| ns.into_iter().map(|n| quantize(n, u, k, starts_only)).collect()));
+            let grid=crate::piano_snap::detail(s);
+            let ch = unit.is_some_and(|u| apply(s, |_, ns| ns.into_iter().map(|mut n| {
+                let Some(grid)=grid else{return quantize(n,u,k,starts_only)};
+                let start=grid.snap(n.position.into(),false);
+                let interpolate=|v:u32,to:u32|(v as f64+(to as f64-v as f64)*f64::from(k)).round() as u32;
+                n.position=interpolate(n.position,start);
+                if !starts_only && n.length>0{
+                    let end=grid.snap(f64::from(start)+f64::from(n.length),false).max(grid.next(start));
+                    n.length=interpolate(n.length,end-start).max(1);
+                }
+                n
+            }).collect()));
             done(ch, if starts_only { "quantized start times" } else { "quantized" })
         }
         NCmd::Legato => {
@@ -756,9 +988,54 @@ pub fn run(app: &mut App, cmd: NCmd) -> Option<String> {
             crate::edit::notes::put_scale_highlight(&mut s.session, os_model::ScaleHighlight { mode, root });
             format!("Scale highlighting: {}", scale_name(mode, root))
         }
+        NCmd::PatternSignature => {
+            app.edit_roll_signature();
+            return None;
+        }
+        NCmd::AddSignature => {
+            app.add_roll_signature();
+            return None;
+        }
+        NCmd::RenameMarker(pattern, index) => {
+            crate::playlist::start_edit(s, crate::playlist::EditTarget::PianoMarkerName(pattern, index), app.mouse);
+            return None;
+        }
+        NCmd::DeleteMarker(pattern, index) => {
+            change_marker(s, pattern, index, None);
+            return None;
+        }
+        NCmd::MoveMarker(pattern, index, direction) => {
+            if pattern == s.pattern
+                && let Some(marker) = s.project.pattern(pattern).and_then(|p| p.markers.get(index))
+            {
+                let tick = marker.position;
+                let bar = piano::bar_start(s, tick);
+                let next_bar = |tick: u32| s.project.pattern_bar_end(pattern, tick.saturating_add(1));
+                let destination = if direction < 0 {
+                    if bar == 0 { return None; }
+                    piano::bar_start(s, bar - 1)
+                } else {
+                    next_bar(tick)
+                };
+                let last = next_bar(destination).saturating_sub(1);
+                let moved = destination.saturating_add(tick - bar).min(last);
+                change_marker(s, pattern, index, Some(moved));
+            }
+            return None;
+        }
+        NCmd::ProjectNumerator => {
+            app.edit_project_numerator();
+            return None;
+        }
         NCmd::AddMarker => {
             let tick = if app.transport.playing() && !app.transport.song() { app.transport.tick() as u32 } else { app.state.piano.marker };
-            return Some(add_marker(&mut app.state, tick));
+            let pattern = app.state.pattern;
+            crate::playlist::start_edit(
+                &mut app.state,
+                crate::playlist::EditTarget::NewPianoMarker(pattern, tick),
+                app.mouse,
+            );
+            return None;
         }
         NCmd::Snap(p) => return Some(crate::piano_snap::set(s, p)),
         NCmd::StockLength(sn) => return Some(crate::piano_snap::set_length(s, sn)),
@@ -856,18 +1133,41 @@ pub fn scale_name(mode: i32, root: i32) -> String {
     }
 }
 
-/// Add a time marker to the current pattern at `tick` snapped down to a step (§10a). Saved with the pattern
+/// The name a new time marker of `pattern` starts with.
+pub fn marker_name(s: &State, pattern: u16) -> String {
+    let count = s.project.pattern(pattern).map_or(0, |p| {
+        p.markers.iter().filter(|m| m.kind == 0).count()
+    });
+    format!("Marker {}", count + 1)
+}
+
+/// Add time marker `name` to `pattern` at `tick` snapped down to a step (§10a). Saved with the pattern
 /// (flp/events/patterns.md, metadata block), kept sorted by position.
-pub fn add_marker(s: &mut State, tick: u32) -> String {
+pub fn add_marker(s: &mut State, pattern: u16, tick: u32, name: &str) {
     let step = u32::from(s.project.ppq.max(4)) / 4;
     let tick = tick - tick % step;
-    let markers = &mut piano::pattern_mut(s).markers;
-    let n = markers.iter().filter(|m| m.kind == 0).count() + 1;
-    let name = format!("Marker {n}");
+    crate::history::record(s, "Add piano roll marker", crate::history::Snap::pattern_slot(s, pattern));
+    let markers = &mut crate::patterns::pat_mut(s, pattern).markers;
     let at = markers.partition_point(|m| m.position <= tick);
-    markers.insert(at, os_model::TimeMarker::new(tick, &name));
-    let bar = tick / (step * 16) + 1;
-    format!("Piano roll: added \"{name}\" at bar {bar}")
+    markers.insert(at, os_model::TimeMarker::new(tick, name));
+    s.piano.dirty = true;
+}
+
+fn change_marker(s: &mut State, pattern: u16, index: usize, position: Option<u32>) {
+    let Some(marker) = s.project.pattern(pattern).and_then(|p| p.markers.get(index)) else { return };
+    if marker.kind != 0 || position == Some(marker.position) {
+        return;
+    }
+    let label = if position.is_some() { "Move piano roll marker" } else { "Delete piano roll marker" };
+    crate::history::record(s, label, crate::history::Snap::pattern_slot(s, pattern));
+    let markers = &mut crate::patterns::pat_mut(s, pattern).markers;
+    let mut marker = markers.remove(index);
+    if let Some(tick) = position {
+        marker.position = tick;
+        let at = markers.partition_point(|m| m.position <= tick);
+        markers.insert(at, marker);
+    }
+    s.piano.dirty = true;
 }
 
 /// Ctrl+B (§9): copy the selection (or every note of the channel) right after its end. With a time selection (§10) the
@@ -926,9 +1226,9 @@ pub(crate) fn apply_as(s: &mut State, f: impl FnOnce(&State, Vec<Note>) -> Vec<N
     let end = notes.len();
     p.notes = notes;
     if had_sel {
-        s.piano.select(s.pattern, ch, (start..end).collect());
+        s.piano.select_notes(s.pattern, ch, (start..end).collect());
     } else {
-        s.piano.clear_selection();
+        s.piano.clear_notes_selection();
     }
     piano::finish_edit(s);
     s.piano.dirty = true;
@@ -1174,6 +1474,139 @@ mod tests {
         assert_eq!(spans(&l), vec![(0, 384, 60), (96, 24, 64), (384, 416, 72), (800, 352, 60)]);
     }
     #[test]
+    fn imported_controller_lane_edits_only_its_own_midi_events() {
+        use os_model::ControlPoint;
+        let mut app = App::new(None);
+        *app.state.project = crate::app::test_project();
+        app.state.selected_channel = 0;
+        let ch = piano::channel(&app.state).unwrap();
+        let untouched = ControlPoint::performance(24, ch, [0xb2, 75, 38]);
+        let original = ControlPoint::performance(24, ch, [0xb2, 74, 62]);
+        let pitch = ControlPoint::performance(24, ch, [0xe2, 0, 64]);
+        piano::pattern_mut(&mut app.state).controls = vec![untouched, original, pitch];
+        assert_eq!(piano::controller_lanes(&app.state), [74, 75]);
+        let popup = controller_popup(&app.state, 0., 0.);
+        assert_eq!(popup.items.iter().map(|item| item.label.as_ref()).collect::<Vec<_>>(), ["CC74", "CC75"]);
+        run(&mut app, NCmd::ControllerLane(74));
+        let lane = app.state.piano.lane;
+        assert_eq!(lane, piano::Lane::MidiCc(74));
+        let param = lane.param().unwrap();
+        piano::snapshot(&mut app.state);
+        piano::set_control(&mut app.state, ch, param, 24, 97);
+        let changed = ControlPoint::performance(24, ch, [0xb2, 74, 97]);
+        assert_eq!(piano::controls(&app.state), [untouched, changed, pitch]);
+        let file = os_flp::project::create(&app.state.project).unwrap();
+        let reloaded = os_flp::project::load(&file).unwrap();
+        assert!(reloaded.pattern(app.state.pattern).unwrap().controls.contains(&changed));
+        crate::history::undo(&mut app.state).unwrap();
+        assert_eq!(piano::controls(&app.state), [untouched, original, pitch]);
+        crate::history::redo(&mut app.state).unwrap();
+        assert_eq!(piano::erase_controls(&mut app.state, ch, param, 24, 24), 1);
+        assert_eq!(piano::controls(&app.state), [untouched, pitch]);
+    }
+
+    #[test]
+    fn pitch_bend_lane_keeps_14_bit_values_channels_and_cc1_across_edits() {
+        use os_model::ControlPoint as C;
+        use winit::keyboard::Key;
+
+        let mut app = App::new(None);
+        *app.state.project = crate::app::test_project();
+        app.state.z = vec![crate::app::Win::PianoRoll];
+        let lane = piano::Lane::PitchBend;
+        run(&mut app, NCmd::Lane(piano::Lane::ALL.iter().position(|&l| l == lane).unwrap()));
+        assert_eq!(app.state.piano.lane, lane);
+        let param = lane.param().unwrap();
+        let ch = piano::channel(&app.state).unwrap();
+        let bend = C::performance(15, ch, [0xe3, 37, 76]);
+        let second = C::performance(15, ch, [0xe7, 0, 64]);
+        let cc1 = C::performance(15, ch, [0xb3, 1, 62]);
+        piano::pattern_mut(&mut app.state).controls = vec![bend, second, cc1];
+        assert_eq!(piano::control_value(&bend), 9765);
+        let panel = os_ui::Rect::new(0., 0., 100., 128.);
+        assert_eq!(lane.control_at(panel, panel.cy(), 0), 8192);
+        assert_eq!(lane.control_at(panel, panel.y, 0), 16383);
+        assert_eq!(lane.control_at(panel, panel.bottom(), 0), 0);
+        piano::set_control_from(&mut app.state, ch, param, 15, 1234, Some(bend));
+        let changed = C::performance(15, ch, [0xe3, 82, 9]);
+        assert_eq!(piano::controls(&app.state), [changed, second, cc1]);
+
+        app.state.piano.range = Some((15, 16));
+        app.key(&Key::Character("c".into()), true, false);
+        app.state.piano.marker = 120;
+        app.state.piano.marker_placed = true;
+        app.key(&Key::Character("v".into()), true, false);
+        let copy = C::performance(120, ch, [0xe3, 82, 9]);
+        let copy2 = C::performance(120, ch, [0xe7, 0, 64]);
+        assert_eq!(piano::controls(&app.state), [changed, second, cc1, copy, copy2]);
+        crate::history::undo(&mut app.state).unwrap();
+        assert_eq!(piano::controls(&app.state), [changed, second, cc1]);
+        crate::history::redo(&mut app.state).unwrap();
+
+        let file = os_flp::project::create(&app.state.project).unwrap().to_bytes().unwrap();
+        let back = os_flp::project::load(&os_flp::FlpFile::parse(&file).unwrap()).unwrap();
+        assert_eq!(back.pattern(app.state.pattern).unwrap().controls, piano::controls(&app.state));
+        assert_eq!(piano::erase_controls(&mut app.state, ch, param, 15, 120), 4);
+        assert_eq!(piano::controls(&app.state), [cc1]);
+    }
+
+    #[test]
+    fn piano_cc_range_copies_notes_and_silence_and_pastes_in_one_undo() {
+        use os_model::ControlPoint as C;
+        use winit::keyboard::Key;
+
+        let mut app = App::new(None);
+        *app.state.project = crate::app::test_project();
+        app.state.z = vec![crate::app::Win::PianoRoll];
+        app.state.piano.lane = piano::Lane::Modulation;
+        app.state.piano.event_focus = true;
+        let param = piano::Lane::Modulation.param().unwrap();
+        let other_param = piano::Lane::Breath.param().unwrap();
+        let bar = app.state.project.bar_ticks();
+        let source_note = Note { length: 42, velocity: 62, ..Note::step(0, 24) };
+        let notes = vec![source_note, Note::step(1, 2 * bar)];
+        let controls = vec![C::new(72, 0, param, C::RAMP | 32), C::new(96, 0, other_param, 40), C::new(120, 1, param, 10)];
+        let pattern = piano::pattern_mut(&mut app.state);
+        pattern.notes = notes.clone();
+        pattern.controls = controls.clone();
+        let press = |app: &mut App, key: &str| app.key(&Key::Character(key.into()), true, false);
+
+        press(&mut app, "a");
+        assert_eq!(app.state.piano.range, Some((0, bar)));
+        assert_eq!(app.state.piano.selection(app.state.pattern, Some(0)), vec![0]);
+        press(&mut app, "c");
+        app.state.piano.marker = bar;
+        app.state.piano.marker_placed = true;
+        press(&mut app, "v");
+        assert_eq!(app.state.piano.range, Some((bar, bar * 2)));
+        let copied_note = Note { position: bar + 24, ..source_note };
+        let copied_point = C::new(bar + 72, 0, param, C::RAMP | 32);
+        assert!(piano::notes(&app.state).contains(&copied_note));
+        assert!(piano::controls(&app.state).contains(&copied_point));
+        assert_eq!(piano::notes(&app.state).len(), 3);
+        assert_eq!(piano::controls(&app.state).len(), 4);
+        crate::history::undo(&mut app.state).unwrap();
+        assert_eq!(piano::notes(&app.state), notes);
+        assert_eq!(piano::controls(&app.state), controls);
+        crate::history::redo(&mut app.state).unwrap();
+        assert!(piano::notes(&app.state).contains(&copied_note));
+        assert!(piano::controls(&app.state).contains(&copied_point));
+
+        let saved = os_flp::project::create(&app.state.project).unwrap().to_bytes().unwrap();
+        let reopened = os_flp::project::load(&os_flp::FlpFile::parse(&saved).unwrap()).unwrap();
+        let pattern = reopened.pattern(app.state.pattern).unwrap();
+        assert!(pattern.notes.iter().any(|n| (n.position, n.key, n.channel) == (copied_note.position, copied_note.key, copied_note.channel)));
+        assert!(pattern.controls.contains(&copied_point));
+
+        app.state.piano.range = Some((12, 144));
+        press(&mut app, "c");
+        piano::rescale(&mut app.state, 96, 192);
+        assert_eq!(app.state.piano.event_clipboard_range, Some((24, 288)));
+        assert_eq!(app.state.piano.event_clipboard_notes[0].position, 48);
+        assert_eq!(app.state.piano.event_clipboard[0].position, 144);
+    }
+
+    #[test]
     fn piano_channel_event_clipboard_isolated_undo_and_ppq() {
         use winit::keyboard::{Key,NamedKey};
         use os_model::ControlPoint as C;
@@ -1227,6 +1660,6 @@ fn transfer(s:&mut State,row:usize,copy:bool)->String {
     let pattern=piano::pattern_mut(s);
     if !copy {pattern.notes=pattern.notes.iter().enumerate().filter(|(i,_)|!indices.contains(i)).map(|(_,n)|*n).collect();}
     pattern.notes.extend(picked);
-    s.piano.clear_selection();piano::finish_edit(s);s.piano.dirty=true;
+    s.piano.clear_notes_selection();piano::finish_edit(s);s.piano.dirty=true;
     format!("{} {count} notes to {}",if copy{"Copied"}else{"Moved"},channel_name(s,row))
 }

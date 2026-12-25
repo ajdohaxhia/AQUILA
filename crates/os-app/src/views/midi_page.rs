@@ -471,6 +471,7 @@ fn text_button(ui: &mut Ui, b: Rect, action: MAct, text: &str, hint: &'static st
 
 fn button_face(ui: &mut Ui, b: Rect, hov: bool) {
     let t = ui.t;
+    if super::settings::studio::on(ui) { return super::pane::face(ui, b, if hov { t.button_hi } else { t.button }); }
     if super::lemon(ui) {
         lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x161819), lk::face(t.s(0x2a2d2f), kit::State::hover(hov)));
     } else {

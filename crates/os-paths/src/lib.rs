@@ -15,9 +15,15 @@
 
 use std::path::PathBuf;
 
-/// Current names for new profiles. Existing paths are kept so absolute sample and preset links still work.
+pub mod control_input;
+
+#[cfg(any(windows, unix))]
+mod profile_migration;
+
+/// Current names for profiles. The old name remains a fallback and compatibility path.
 pub const APP_NAME: &str = "AQUILA";
 pub const PREVIEW_NAME: &str = "AQUILA Public Preview";
+const DEVELOPMENT_EXE: &str = "ML Studio Development";
 const LEGACY_APP: &str = "Lemon Studio";
 const LEGACY_PREVIEW: &str = "Lemon Studio Public Preview";
 
@@ -27,7 +33,7 @@ pub fn user_dir() -> Option<PathBuf> {
         return Some(dir);
     }
     let root = platform_dir()?;
-    Some(profile_dir(&root, development_exe(std::env::current_exe().ok().as_deref())))
+    Some(profile_dir(&root, is_development_build()))
 }
 
 fn profile_dir(root: &std::path::Path, development: bool) -> PathBuf {
@@ -37,9 +43,20 @@ fn profile_dir(root: &std::path::Path, development: bool) -> PathBuf {
     if current.exists() || !legacy.is_dir() { current } else { legacy }
 }
 
+/// Run before the desktop app reads its settings, including on its first launch after an update.
+pub fn migrate_public_profile() -> std::io::Result<()> {
+    #[cfg(any(windows, unix))]
+    if var("OPENSTUDIO_USER_DIR").is_none() && !is_development_build()
+        && let Some(root) = platform_dir()
+    {
+        profile_migration::migrate(&root)?;
+    }
+    Ok(())
+}
+
 /// The original OpenStudio profile, migrated by the main app on first launch.
 pub fn legacy_dir() -> Option<PathBuf> {
-    if var("OPENSTUDIO_USER_DIR").is_some() || development_exe(std::env::current_exe().ok().as_deref()) {
+    if var("OPENSTUDIO_USER_DIR").is_some() || is_development_build() {
         return None;
     }
     platform_dir().map(|dir| dir.join("OpenStudio"))
@@ -49,14 +66,30 @@ pub fn is_preview_profile(path: &std::path::Path) -> bool {
     path.file_name().and_then(|name| name.to_str()).is_some_and(|name| matches!(name, PREVIEW_NAME | LEGACY_PREVIEW))
 }
 
-fn development_exe(exe: Option<&std::path::Path>) -> bool {
+/// Identifies personal builds even when their launcher supplies a different profile.
+pub fn is_development_build() -> bool {
+    development_exe(std::env::current_exe().ok().as_deref())
+}
+
+pub fn development_exe(exe: Option<&std::path::Path>) -> bool {
     exe.and_then(std::path::Path::file_stem).and_then(|name| name.to_str())
-        .is_some_and(|name| name.eq_ignore_ascii_case("lemonstudio-development"))
+        .is_some_and(|name| {
+            name.eq_ignore_ascii_case(DEVELOPMENT_EXE)
+                || name.eq_ignore_ascii_case("lemonstudio-development")
+        })
 }
 
 /// A file or folder inside [`user_dir`].
 pub fn user_file(name: &str) -> Option<PathBuf> {
     user_dir().map(|d| d.join(name))
+}
+
+/// Drive roots that can currently be browsed on Windows.
+#[cfg(windows)]
+pub fn windows_drive_roots() -> impl Iterator<Item = PathBuf> {
+    (b'A'..=b'Z')
+        .map(|letter| PathBuf::from(format!("{}:\\", char::from(letter))))
+        .filter(|path| path.is_dir())
 }
 
 /// A set, absolute environment variable (empty and relative values are ignored, as XDG asks).
@@ -115,6 +148,9 @@ mod tests {
 
     #[test]
     fn development_profile_is_isolated_for_direct_launch() {
+        assert!(development_exe(Some(Path::new("ML Studio Development"))));
+        assert!(development_exe(Some(Path::new("ml studio development.exe"))));
+        assert!(!development_exe(Some(Path::new("ML Studio.exe"))));
         assert!(development_exe(Some(Path::new("lemonstudio-development.exe"))));
         assert!(development_exe(Some(Path::new("LEMONSTUDIO-DEVELOPMENT.exe"))));
         assert!(!development_exe(Some(Path::new("lemonstudio.exe"))));

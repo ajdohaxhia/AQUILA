@@ -126,6 +126,10 @@ impl Target {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Block {
     pub osc: [Osc; 3],
+    /// Osc 1's volume, 0..1.
+    pub m1: f64,
+    /// Each oscillator's own envelope: attack and decay in seconds, sustain 0..1, release in seconds.
+    pub adsr: [[f64; 4]; 3],
     /// Osc 2 / osc 3 mix level, 0..1.
     pub m2: f64,
     pub m3: f64,
@@ -148,6 +152,8 @@ impl Default for Block {
         let osc = |semis: f64| Osc { semis, ..Osc::default() };
         Block {
             osc: [osc(0.0), osc(-12.0), osc(-24.0)],
+            m1: 1.0,
+            adsr: [[0.0, 0.0, 1.0, 0.0]; 3],
             m2: 0.5,
             m3: 0.25,
             am: false,
@@ -166,6 +172,17 @@ impl Block {
     /// No filter: cutoff 256, resonance 0 and nothing modulating them (spec §2.7).
     pub fn filter_off(&self) -> bool {
         self.cutoff >= 256.0 && self.resonance <= 0.0 && !self.targets[T_CUT].modulates() && !self.targets[T_RES].modulates()
+    }
+
+    /// Whether an oscillator has a release of its own: a released voice then rings out on those, without the closing
+    /// fade.
+    fn releases(&self) -> bool {
+        self.adsr.iter().any(|e| e[3] > 0.0)
+    }
+
+    /// How long a released voice sounds on the oscillators' releases, in seconds.
+    fn tail(&self, sr: f64) -> Option<f64> {
+        self.releases().then(|| self.adsr.iter().map(|e| e[3]).fold(FADE_SAMPLES as f64 / sr, f64::max))
     }
 }
 
@@ -551,6 +568,12 @@ fn fade(j: u64) -> f64 {
 }
 
 pub struct Engine {
+    /// The mix levels as heard, where they go, and the samples left on the way.
+    mix: Option<[f64; 3]>,
+    mix_target: [f64; 3],
+    mix_left: usize,
+    /// The sustain levels as heard: the oscillators' and the volume envelope's.
+    sustain: Option<[f64; 4]>,
     rate: f64,
     voices: Vec<Voice>,
     rng: u64,
@@ -566,6 +589,7 @@ impl Engine {
     pub fn new(rate: f32) -> Self {
         Engine {
             rate: f64::from(rate),
+            mix: None, mix_target: [0.; 3], mix_left: 0, sustain: None,
             voices: Vec::with_capacity(MAX_VOICES),
             rng: 0x9e37_79b9_7f4a_7c15,
             ended: Vec::with_capacity(MAX_VOICES * 2),
@@ -583,12 +607,16 @@ impl Engine {
 
     pub fn set_rate(&mut self, rate: f32) {
         self.rate = f64::from(rate);
+        self.mix = None;
+        self.sustain = None;
         self.voices.clear();
         self.ended.clear();
     }
 
     /// Drops every voice. Not reported: a host resetting the instrument forgets its voices itself.
     pub fn reset(&mut self) {
+        self.mix = None;
+        self.sustain = None;
         self.voices.clear();
         self.ended.clear();
     }
@@ -731,25 +759,30 @@ impl Engine {
         }
     }
 
-    /// The sample on which a voice's closing fade starts: its note's end without a volume envelope, or a cut.
+    /// The sample on which a voice's closing fade starts: its note's end without a volume envelope or an oscillator's
+    /// own release, or a cut.
     fn closing(v: &Voice, b: &Block) -> Option<u64> {
-        let off = if b.targets[T_VOL].env.is_none() { v.off } else { None };
+        let off = if b.targets[T_VOL].env.is_none() && !b.releases() { v.off } else { None };
         match (off, v.cut) {
             (Some(o), Some(c)) => Some(o.min(c)),
             (o, c) => o.or(c),
         }
     }
 
-    /// Voice gain at sample `n` (velocity, volume envelope and LFO; the closing fade is applied per sample);
-    /// `None` once the volume envelope is over.
-    fn gain_at(&self, v: &Voice, b: &Block, n: u64) -> Option<f64> {
+    /// Voice gain at sample `n` (velocity, the volume envelope `env` and LFO; the closing fade is applied per sample);
+    /// `None` once the volume envelope, or without one the oscillators' releases, are over.
+    fn gain_at(&self, v: &Voice, b: &Block, n: u64, env: Option<envelope::Params>) -> Option<f64> {
         let sr = self.rate;
         let t = n as f64 / sr;
         let off = v.off.map(|o| o as f64 / sr);
         let vol = &b.targets[T_VOL];
         let mut g = v.vel;
-        if let Some(e) = vol.env {
+        if let Some(e) = env {
             g *= e.level(t, off)?;
+        } else if let Some(tail) = b.tail(sr)
+            && off.is_some_and(|o| t - o >= tail)
+        {
+            return None;
         }
         // Volume LFO: gain × (1 + a·w), a = amount / 128.
         g *= 1.0 + vol.lfo.value(t) / 128.0;
@@ -759,6 +792,10 @@ impl Engine {
     /// Adds the voices into `l` / `r`.
     pub fn render(&mut self, l: &mut [f32], r: &mut [f32], b: &Block) {
         let len = l.len().min(r.len());
+        if self.voices.is_empty() {
+            self.sustain = None;
+            return;
+        }
         let mut at = 0;
         while at < len {
             let end = (at + CTL).min(len);
@@ -783,9 +820,29 @@ impl Engine {
             [a.cos(), a.sin()]
         });
         // Mix weights: osc 1, osc 2, osc 3 (AM: osc 3 modulates instead).
-        let w = [1.0 - b.m2, b.m2];
-        let (use1, use2) = (w[0] != 0.0, w[1] != 0.0);
-        let use3 = b.m3 != 0.0;
+        let target = [(1. - b.m2) * b.m1, b.m2, b.m3];
+        let mut current = self.mix.unwrap_or(target);
+        if self.mix_target != target {
+            self.mix_target = target;
+            self.mix_left = (sr * 0.004).round().max(1.) as usize;
+        }
+        let [use1, use2, use3] = std::array::from_fn(|i| target[i] != 0. || current[i] != 0.);
+        let mut weights = [target; CTL];
+        for frame in &mut weights[..len.min(self.mix_left)] {
+            *frame = current;
+            for n in 0..3 { current[n] += (target[n] - current[n]) / self.mix_left as f64; }
+            self.mix_left -= 1;
+        }
+        self.mix = Some(if self.mix_left == 0 { target } else { current });
+        // Ramp control edits in sample time without restarting a voice's envelope.
+        let target = [b.adsr[0][2], b.adsr[1][2], b.adsr[2][2],
+            b.targets[T_VOL].env.map_or(1., |e| e.sustain())];
+        let start = self.sustain.unwrap_or(target);
+        let step = len as f64 / (sr * 0.004).max(1.);
+        let end: [f64; 4] = std::array::from_fn(|i| start[i] + (target[i] - start[i]).clamp(-step, step));
+        self.sustain = Some(end);
+        let vol_env = b.targets[T_VOL].env;
+        let fade_s = FADE_SAMPLES as f64 / sr;
         let filter_off = b.filter_off();
         let custom = self.custom.take();
         let (volume, lpan) = self.levels;
@@ -794,12 +851,12 @@ impl Engine {
             let t0 = v.n as f64 / sr;
             let off = v.off.map(|o| o as f64 / sr);
             let close = Self::closing(v, b);
-            let Some(g0) = self.gain_at(v, b, v.n).filter(|_| close.is_none_or(|c| v.n < c + FADE_SAMPLES)) else {
+            let Some(g0) = self.gain_at(v, b, v.n, vol_env.map(|e| e.with_sustain(start[3]))).filter(|_| close.is_none_or(|c| v.n < c + FADE_SAMPLES)) else {
                 v.done = true;
                 continue;
             };
             // A voice that ends inside this span fades to nothing in it.
-            let g1 = self.gain_at(v, b, v.n + len as u64).unwrap_or_else(|| {
+            let g1 = self.gain_at(v, b, v.n + len as u64, vol_env.map(|e| e.with_sustain(end[3]))).unwrap_or_else(|| {
                 v.done = true;
                 0.0
             });
@@ -817,6 +874,26 @@ impl Engine {
                 let q = b.resonance + v.mods[1] * 256.0 + b.targets[T_RES].mod_at(t0, off) / 128.0 * 256.0;
                 coefs(b.filter, c, q, sr)
             };
+            // The oscillators' own envelopes: straight lines, over the span from its start to its end.
+            let osc_env = |n: usize, t: f64, sustain: f64| {
+                let [attack, decay, _, release] = b.adsr[n];
+                let key_time = off.map_or(t, |o| t.min(o));
+                let held = if key_time < attack {
+                    key_time / attack
+                } else if key_time < attack + decay {
+                    1.0 + (sustain - 1.0) * (key_time - attack) / decay
+                } else {
+                    sustain
+                };
+                match off.filter(|_| b.releases()) {
+                    Some(o) => held * (1.0 - (t - o) / release.max(fade_s)).clamp(0.0, 1.0),
+                    None => held,
+                }
+            };
+            let env: [(f64, f64); 3] = std::array::from_fn(|n| {
+                let from = osc_env(n, t0, start[n]);
+                (from, (osc_env(n, t0 + len as f64 / sr, end[n]) - from) / len as f64)
+            });
             let dg = (g1 - g0) / len as f64;
             // The final levels: the note's pan plus the channel's, split with the channel's volume (the note's volume is
             // the velocity in `g`); a change glides over the span.
@@ -847,13 +924,14 @@ impl Engine {
                                 sh if b.hq => hq(sh, u, dt),
                                 sh => boxed(sh, u, dt),
                             };
-                            osc[n] = if os.invert { -x } else { x } * pan[n][s];
+                            osc[n] = if os.invert { -x } else { x } * pan[n][s] * (env[n].0 + env[n].1 * i as f64);
                         }
                         let p = u + dt;
                         v.ph[n][s] = p - p.floor();
                     }
+                    let w = weights[i];
                     let mix12 = w[0] * osc[0] + w[1] * osc[1];
-                    let y = if b.am { mix12 * (1.0 - b.m3 * osc[2]) } else { (1.0 - b.m3) * mix12 + b.m3 * osc[2] };
+                    let y = if b.am { mix12 * (1.0 - w[2] * osc[2]) } else { (1.0 - w[2]) * mix12 + w[2] * osc[2] };
                     *o = v.filt[s].tick(&co, y) * g * side[s];
                 }
                 l[i] += out[0] as f32;
@@ -909,6 +987,36 @@ mod tests {
             .map(|i| (i - 1) as f64 + f64::from(-x[i - 1] / (x[i] - x[i - 1])))
             .collect();
         f64::from(SR) * (ups.len() - 1) as f64 / (ups[ups.len() - 1] - ups[0])
+    }
+
+    #[test]
+    fn held_sustain_edit_is_continuous_at_tiny_buffer_boundaries() {
+        for size in [16, 64, 256] {
+            for master in [false, true] {
+                let mut b = solo(SINE);
+                let mut record = os_model::Envelope { enabled: true, sustain: 128, decay: 0, attack: 0, hold: 0, delay: 0, ..Default::default() };
+                if master { b.targets[T_VOL].env = envelope::Params::new(&record); }
+                let mut engine = Engine::new(48000.);
+                engine.note_on(36, 1., None, &b);
+                let mut out = vec![0.; 18000];
+                engine.render(&mut out, &mut vec![0.;18000], &b);
+                if master {
+                    record.sustain = 0;
+                    b.targets[T_VOL].env = envelope::Params::new(&record);
+                } else { b.adsr[0][2] = 0.; }
+                let mut last = *out.last().unwrap();
+                assert!(last.abs()>0.1,"exercise a nonzero waveform");
+                for _ in 0..(512 / size) {
+                    let mut l = vec![0.;size];
+                    engine.render(&mut l, &mut vec![0.;size], &b);
+                    for sample in l {
+                        assert!((sample-last).abs()<0.05,"{size} {master}: {last} -> {sample}");
+                        last = sample;
+                    }
+                }
+                assert!(last.abs()<0.0001);
+            }
+        }
     }
 
     #[test]

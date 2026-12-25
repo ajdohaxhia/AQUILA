@@ -3,7 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Heard automation values are a display overlay, never project edits or recording input.
-use crate::{app::{Action,App,State},knobs::KnobId};
+use crate::{app::{Action,App,Drag,State},knobs::KnobId};
 use os_model::target::Target;
 
 pub(crate) fn knob_target(s:&State,id:KnobId)->Option<Target> {
@@ -21,7 +21,15 @@ pub(crate) fn knob_target(s:&State,id:KnobId)->Option<Target> {
 pub(crate) fn action_target(s:&State,a:&Action)->Option<Target> {
     match *a {
         Action::Knob(k)=>knob_target(s,k),Action::Fader(t)=>Some(Target::MixerVolume(t)),
+        Action::PlLevel(level)=>match level.volume_control()? {
+            crate::knobs::Control::Fader(t)=>Some(Target::MixerVolume(t)),
+            crate::knobs::Control::Knob(k)=>knob_target(s,k),
+            _=>None,
+        },
+        Action::PlPan(level)=>match level.pan_control()? {crate::knobs::Control::Knob(k)=>knob_target(s,k),_=>None},
         Action::Tempo=>Some(Target::Tempo),
+        Action::RackStrip(_)=>crate::rack_mixer::mapped::target(s,a)
+            .and_then(|(key,index)|crate::params::target_of(s,key,index)).map(os_model::target::decode),
         Action::GenericValue(key,index)=>crate::params::target_of(s,key,index).map(os_model::target::decode),
         Action::Mix(crate::mixer::MHit::SlotLed(k))=>Some(Target::SlotOn(s.selected_mixer,k)),
         _=>None,
@@ -42,9 +50,35 @@ impl App {
         if let Some(values)=self.transport.automation_values(){self.show_automation_values(values);}
     }
     pub(crate) fn show_automation_values(&mut self,values:Vec<(Target,f64)>) {
+        let playback = &self.state.params.playback;
+        if values.is_empty() && playback.is_empty() { return; }
         let mut next:std::collections::HashMap<_,_>=values.into_iter().filter(|(_,v)|v.is_finite()).collect();
+        // Keep the audible starting value until the first manual edit removes
+        // it. Subsequent engine frames must not undo the drag on screen. Once
+        // released the next frame follows playback again, even without recording.
+        if !next.is_empty() {
+            let mut hold = |target: Target| {
+                if let Some(value) = playback.get(&target) {
+                    next.insert(target, *value);
+                } else {
+                    next.remove(&target);
+                }
+            };
+            match &self.drag {
+                Some(Drag::Fader { group, .. }) => {
+                    for &(track, _) in group { hold(Target::MixerVolume(track)); }
+                }
+                Some(Drag::Knob { id, group, .. }) => {
+                    for knob in std::iter::once(*id).chain(group.iter().map(|&(k, _)| k)) {
+                        if let Some(target) = knob_target(&self.state, knob) { hold(target); }
+                    }
+                }
+                _ => {}
+            }
+        }
         // The mouse wins while writing; render-ahead feedback must not pull the held knob backwards.
         for &target in self.state.rec.smart.active.keys(){next.remove(&os_model::target::decode(target));}
+        if next == self.state.params.playback { return; }
         let previous=std::mem::replace(&mut self.state.params.playback,next);
         let current=&self.state.params.playback;
         let changed:std::collections::HashSet<_>=previous.keys().chain(current.keys()).copied()

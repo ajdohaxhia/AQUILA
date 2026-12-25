@@ -243,7 +243,7 @@ pub mod supports {
 }
 
 /// Feature names a plugin asks the host about (`host_op::SUPPORTS`; vst2sdk `vst_host_supports_t`) and Lemon Studio has.
-pub const HOST_SUPPORTS: &[&[u8]] = &[b"sendVstEvents", b"sendVstMidiEvent", b"sendVstTimeInfo", b"sizeWindow", b"startStopProcess", b"shellCategory", b"acceptIOChanges"];
+pub const HOST_SUPPORTS: &[&[u8]] = &[b"sendVstEvents", b"sendVstMidiEvent", b"receiveVstEvents", b"receiveVstMidiEvent", b"sendVstTimeInfo", b"sizeWindow", b"startStopProcess", b"shellCategory", b"acceptIOChanges"];
 
 /// An editor's rectangle (vst2sdk `vst_rect_t`).
 #[repr(C)]

@@ -316,7 +316,7 @@ impl App {
                 self.show_msg(m.labelled(&CHANGED_LABELS));
             }
             (DThen::Picked, _) => {}
-            // Save to the folder: the project goes to `<folder>/<name>.flp`, its samples to `<folder>/Samples` while Copy
+            // Save to the folder: the project goes to `<folder>/<name>.lmn`, its samples to `<folder>/Samples` while Copy
             // is ticked; the old folder and file stay. Don't save to the folder: the folder only (AQUILA rule).
             (DThen::Changed(dir), _) => {
                 self.set_data_folder(&dir);
@@ -342,7 +342,7 @@ impl App {
     }
 
     /// Rename (spec: ui/data-folder.md §6), confirmed: with `folder_name`, the data folder is renamed to it, the project
-    /// file inside it to `<name>.flp`, and the samples inside it are found in the renamed folder; without, only the
+    /// file inside it with its existing extension, and the samples inside it are found in the renamed folder; without, only the
     /// project file is renamed, in its folder (AQUILA rule). Then the project is saved (the file it replaces goes
     /// to the backups, as on any save). A name that is taken is refused with a message, and nothing changes.
     pub(crate) fn rename_project(&mut self, name: &str, folder_name: Option<&str>) {

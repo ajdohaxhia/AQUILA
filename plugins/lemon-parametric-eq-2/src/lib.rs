@@ -35,6 +35,7 @@ pub struct Shared {
     pub rate: AtomicU32,
     pub dynamics:[AtomicU32;8],
     pub spectral:[AtomicU32;256],
+    pub harsh_curve: [AtomicU32; 256],
     pub trigger:[AtomicU32;7],
     pub threshold:[AtomicU32;7],
     pub solo:AtomicI32,
@@ -57,15 +58,20 @@ pub struct Scope {
 
 impl Default for Shared {
     fn default() -> Self {
+        #[cfg(feature = "editor")]
+        let (width, height) = editor::saved_editor_size();
+        #[cfg(not(feature = "editor"))]
+        let (width, height) = (view::W, view::H);
         Shared {
             scope: Mutex::new(Scope { buf: vec![0.0; SCOPE_LEN], pos: 0, written: 0 }),
             rate: AtomicU32::new(44100),
-            editor_w:AtomicU32::new(view::W),
-            editor_h:AtomicU32::new(view::H),
+            editor_w:AtomicU32::new(width),
+            editor_h:AtomicU32::new(height),
             solo:AtomicI32::new(-1),
             gain_match:AtomicBool::new(false),
             repaint_pending:AtomicBool::new(false),
             spectral:std::array::from_fn(|_|AtomicU32::new(0f32.to_bits())),
+            harsh_curve: std::array::from_fn(|_| AtomicU32::new(0)),
             trigger:std::array::from_fn(|_|AtomicU32::new((-120f32).to_bits())),
             threshold:std::array::from_fn(|_|AtomicU32::new((-30f32).to_bits())),
             dynamics:std::array::from_fn(|_|AtomicU32::new(0f32.to_bits())),
@@ -110,9 +116,27 @@ pub struct LemonEq {
     feed: Vec<f32>,
 }
 
+// A linked mixer creates the CLAP instance synchronously and shares its controls
+// with the compact display. External plugin hosts use the ordinary constructor.
+thread_local! {
+    static MIXER_PARAMS: std::cell::Cell<Option<Arc<EqParams>>> = const { std::cell::Cell::new(None) };
+}
+
+pub fn with_mixer_params<T>(create: impl FnOnce() -> T) -> (T, Option<Arc<EqParams>>) {
+    struct Restore(Option<Arc<EqParams>>);
+    impl Drop for Restore {
+        fn drop(&mut self) { MIXER_PARAMS.set(self.0.take()); }
+    }
+    let params = Arc::new(EqParams::default());
+    let _restore = Restore(MIXER_PARAMS.replace(Some(params.clone())));
+    let result = create();
+    let consumed = MIXER_PARAMS.take().is_none();
+    (result, consumed.then_some(params))
+}
+
 impl Default for LemonEq {
     fn default() -> Self {
-        let params = Arc::new(EqParams::default());
+        let params = MIXER_PARAMS.take().unwrap_or_default();
         let opts = Options::from_image(&params::default_state());
         let applied = params.settings(opts.mask).params();
         LemonEq {
@@ -155,7 +179,7 @@ impl LemonEq {
     fn apply(&mut self) {
         self.read_extra();
         self.eq.set_options(self.opts);
-        let mut dyns=os_engine::effects::eq::dynamic::Config::default();for i in 0..47{dyns.set(i,self.params.live.value(&self.params.dynamic[i]));}self.eq.set_dynamic(dyns);
+        let mut dyns=os_engine::effects::eq::dynamic::Config::default();for i in 0..os_engine::effects::eq::dynamic::CONTROL_COUNT{dyns.set(i,self.params.live.value(&self.params.dynamic[i]));}self.eq.set_dynamic(dyns);
         let p = self.params.settings(self.opts.mask).params();
         for (i, (&new, old)) in p.iter().zip(self.applied.iter_mut()).enumerate() {
             if new != *old {
@@ -281,6 +305,9 @@ impl Plugin for LemonEq {
         if self.shared.editor_open.load(Ordering::Relaxed){
         for (meter,v) in self.shared.dynamics.iter().zip(self.eq.dynamic_meters()){meter.store(v.to_bits(),Ordering::Relaxed);}
         for (meter,v) in self.shared.spectral.iter().zip(self.eq.spectral_response()){meter.store(v.to_bits(),Ordering::Relaxed);}
+        for (meter, db) in self.shared.harsh_curve.iter().zip(self.eq.harsh_response()) {
+            meter.store(db.to_bits(), Ordering::Relaxed);
+        }
         let (trigger,threshold)=self.eq.detector_meters();for i in 0..7{self.shared.trigger[i].store(trigger[i].to_bits(),Ordering::Relaxed);self.shared.threshold[i].store(threshold[i].to_bits(),Ordering::Relaxed);}}
 
         if watch && self.monitor.0 == 2 {

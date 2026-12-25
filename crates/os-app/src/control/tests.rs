@@ -818,9 +818,9 @@ fn the_mixer_s_edits_are_undoable() {
         run(a, MCmd::InsertOne(2));
     });
     ui_round_trip(&mut a, "Rename mixer track", |a| {
-        crate::playlist::start_edit(&mut a.state, crate::playlist::EditTarget::MixerName(1), (0.0, 0.0));
-        a.state.playlist.edit.as_mut().unwrap().text = "Drums".into();
-        crate::playlist::commit_edit(&mut a.state);
+        crate::patterns::open_name_box(&mut a.state, crate::patterns::BoxTarget::MixerTrack(1), (0.0, 0.0));
+        a.state.pat_ui.name_box.as_mut().unwrap().text = "Drums".into();
+        crate::patterns::accept(&mut a.state);
     });
     ui_round_trip(&mut a, "Reset Mixer tracks to default", |a| {
         run(a, MCmd::Reset(1));
@@ -1316,9 +1316,9 @@ fn interface_edits_are_undo_steps() {
         a.state.playlist.edit = None;
     });
     ui_round_trip(&mut a, "Pattern name", |a| {
-        crate::playlist::start_edit(&mut a.state, crate::playlist::EditTarget::PatternName(1), (0.0, 0.0));
-        a.state.playlist.edit.as_mut().unwrap().text = "Lead".into();
-        crate::playlist::commit_edit(&mut a.state);
+        crate::patterns::open_name_box(&mut a.state, crate::patterns::BoxTarget::Name(1), (0.0, 0.0));
+        a.state.pat_ui.name_box.as_mut().unwrap().text = "Lead".into();
+        crate::patterns::accept(&mut a.state);
     });
 }
 

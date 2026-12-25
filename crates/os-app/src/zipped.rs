@@ -47,9 +47,6 @@ fn file_name(p: &str) -> &str {
     p.rsplit(['\\', '/']).next().unwrap_or(p)
 }
 
-fn is_project(p: &Path) -> bool {
-    crate::project_files::is_project(p)
-}
 
 /// Starts `job` on a thread of its own, behind the panel.
 fn run(app: &mut App, title: &'static str, file: &Path, job: impl FnOnce(&AtomicU64, &AtomicU64) -> Result<Done, String> + Send + 'static) {
@@ -99,10 +96,10 @@ pub fn unzip(zip: &Path, fallback: Option<&Path>, done: &AtomicU64, total: &Atom
     }
     let project = entries
         .iter()
-        .filter(|e| is_project(&e.1))
+        .filter(|e| crate::project_files::is_project(&e.1))
         .min_by_key(|e| (e.1.components().count(), e.1.to_string_lossy().to_lowercase()))
         .map(|e| e.1.clone())
-        .ok_or_else(|| "it holds no AQUILA or legacy FLP project".to_string())?;
+        .ok_or_else(|| "it holds no project".to_string())?;
     total.store(entries.iter().map(|e| e.2).sum(), Ordering::Relaxed);
     let stem = zip.file_stem().map_or_else(|| "Project".to_string(), |s| s.to_string_lossy().into_owned());
     let beside = zip.parent().map(|d| if d.as_os_str().is_empty() { Path::new(".") } else { d });
@@ -302,7 +299,7 @@ pub(crate) fn collaboration_unpack(zip:&Path)->Result<PathBuf,String>{
         let name=f.name().map_err(|e|e.to_string())?;
         let ext=Path::new(name.as_ref()).extension().and_then(|e|e.to_str()).unwrap_or("").to_ascii_lowercase();
         if name.contains(['/', '\\', ':'])||name.len()>240||!names.insert(name.to_ascii_lowercase())||
-            !["lmn","flp","wav","aif","aiff","flac","mp3","ogg","m4a","aac","opus","rx2","rex","rcy"].contains(&ext.as_str())||
+            !crate::project_files::is_project(Path::new(name.as_ref())) && !["wav","aif","aiff","flac","mp3","ogg","m4a","aac","opus","rx2","rex","rcy"].contains(&ext.as_str())||
             f.unix_mode().is_some_and(|m|m & 0o170000==0o120000){
             return Err("Unsupported or unsafe file in shared project".into());
         }
@@ -502,6 +499,39 @@ mod tests {
         assert_eq!(p.free_name("kick.WAV"), "kick_2.WAV");
         assert_eq!(p.free_name("Song.flp"), "Song_2.flp");
         assert_eq!(p.free_name("Snare.wav"), "Snare.wav");
+    }
+
+    #[test]
+    fn zip_open_after_first_paint_keeps_fitted_rack_at_saved_top() {
+        let dir = tempfile::tempdir().unwrap();
+        let zip = dir.path().join("Rack.zip");
+        let mut app = App::new(None);
+        let mut canvas = os_ui::Canvas::new(1920, 1080, 1.).unwrap();
+        app.paint(&mut canvas, None);
+        app.state.rack.auto_resize = crate::rack::AutoResize::Min;
+        let mut project = crate::app::default_project();
+        for _ in 0..64 { crate::app::add_channel(&mut project); }
+        let top = app.state.work_rect().y.ceil() + 8.;
+        let height = app.state.screen.1 - top - 4.;
+        let mut file = os_flp::project::create(&project).unwrap();
+        let mut layout = crate::layout::project_snapshot(&app.state, &app.plugins, &app.editors);
+        layout["rack"] = serde_json::json!([317., top, 825., height, true]);
+        crate::layout::write_project_layout(&mut file, layout);
+        make_zip(&zip, &[("Rack.mls", &file.to_bytes().unwrap())]);
+        app.open(zip);
+        let start = std::time::Instant::now();
+        while app.zipping.is_some() {
+            tick(&mut app);
+            assert!(start.elapsed().as_secs() < 10);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        app.paint(&mut canvas, None);
+        assert_eq!(app.state.project.channels.len(), project.channels.len());
+        assert_eq!((app.state.rack_pos.1, app.state.rack_size.1), (top, height));
+        // A later channel change must still trigger the normal automatic fit.
+        crate::app::add_channel(&mut app.state.project);
+        app.paint(&mut canvas, None);
+        assert!(app.state.rack_pos.1 < top);
     }
 
     /// Export, then open the zip: every sample is in it, the project is unchanged, and the unzipped project finds its

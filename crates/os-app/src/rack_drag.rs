@@ -35,7 +35,7 @@ impl RowDrag {
             return None;
         }
         let row = match *action {
-            Action::ChannelSelect(row) | Action::RackSelect(row) | Action::RackRoll(row) => Some(row),
+            Action::ChannelSelect(row) | Action::RackSelect(row) | Action::RackSelection(row) | Action::RackRoll(row) => Some(row),
             Action::Step(row, _) if app.ctrl => Some(row),
             Action::RackArea | Action::RackStepGap => views::rack::row_at(s, y),
             _ => return None,
@@ -63,8 +63,7 @@ impl RowDrag {
         let start = self.start_y(s);
         let end = mouse.1.clamp(view.y, view.bottom());
         let (top, bottom) = (start.min(end), start.max(end));
-        s.rack.sel = views::rack::layout(s).into_iter().filter_map(|row| {
-            let y = views::rack::row_y(s, &row);
+        s.rack.sel = views::rack::screen_rows(s).filter_map(|(row, y)| {
             (y <= bottom && y + row.pitch() > top).then_some(row.row)
         }).collect();
     }
@@ -119,8 +118,7 @@ fn insertion(s: &State, (x, y): (f32, f32)) -> Option<(usize, bool, f32)> {
     let view = views::rack::row_view(s);
     if !view.contains(x, y) { return None; }
     let mut last = None;
-    for row in views::rack::layout(s) {
-        let top = views::rack::row_y(s, &row);
+    for (row, top) in views::rack::screen_rows(s) {
         let bottom = top + row.pitch();
         if bottom <= view.y || top >= view.bottom() { continue; }
         let center = (top.max(view.y) + bottom.min(view.bottom())) * 0.5;

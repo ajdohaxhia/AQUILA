@@ -9,6 +9,8 @@ use os_ui::{Color, Font, Rect};
 use serde::{Deserialize, Serialize};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use std::path::Path;
+#[path = "plugin_picker_vocals.rs"]
+pub(crate) mod vocals;
 
 pub const FILTER: u8 = 6;
 pub const BATCH_VISIBILITY: &str = "visible_effect-chain-batch";
@@ -20,13 +22,18 @@ fn enabled() -> bool { true }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Stage {
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    modulation: Option<os_model::modulation::Plugin>,
     name: String,
     uid: Option<String>,
     preset: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     state: Option<String>,
-    #[serde(default)]
-    label: Option<String>,
+    /// Knobs by name, in the plugin's own values, as a parameter-list preset holds them; the others keep their defaults.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    knobs: Vec<(String, f64)>,
+    #[serde(flatten)]
+    appearance: mixer::SlotAppearance,
     #[serde(default = "enabled")]
     on: bool,
     #[serde(default = "wet")]
@@ -40,6 +47,9 @@ pub struct Chain {
     stages: Vec<Stage>,
     #[serde(default)]
     favorite: bool,
+    /// More words the search finds it by.
+    #[serde(skip)]
+    words: &'static str,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -52,6 +62,7 @@ pub struct View {
     anchor: Option<usize>,
     pub first: usize,
     draft: Option<(Option<usize>, Chain)>,
+    pub(super) draft_name: crate::dialog::Field,
     pub rect: Option<Rect>,
     pub focused: bool,
     pub drag_start: Option<Rect>,
@@ -76,10 +87,22 @@ impl View {
             group: *group,
             stages: stages.iter().map(|&(name, preset)| Stage {
                 name: name.into(), uid: None, preset: (!preset.is_empty()).then(|| preset.into()),
-                state: None, label: None, on: true, mix: 1.,
+                state: None, knobs: Vec::new(), modulation:None, appearance: Default::default(), on: true, mix: 1.,
             }).collect(),
             favorite: favorites.contains(&i),
+            words: "",
         }).collect();
+        // After the others: a favorite is remembered by its place in the list.
+        for recipe in &vocals::RECIPES {
+            chains.push(Chain {
+                name: recipe.name.into(), group: 1, favorite: favorites.contains(&chains.len()), words: recipe.words,
+                stages: recipe.sets().into_iter().map(|set| Stage {
+                    name: set.effect.into(), uid: None, preset: None, state: None,
+                    knobs: set.knobs.into_iter().map(|(name, value)| (name.into(), value)).collect(),
+                    modulation: None, appearance: Default::default(), on: true, mix: set.mix,
+                }).collect(),
+            });
+        }
         let factory_count = chains.len();
         let personal: Vec<Chain> = crate::plugin_db::read_json("effect_chains.json").unwrap_or_default();
         chains.extend(personal.into_iter().filter(valid));
@@ -98,14 +121,15 @@ impl View {
 
     pub fn matches(&self, query: &str, sort: u8) -> Vec<usize> {
         let query = query.to_lowercase();
-        let mut rows: Vec<_> = self.chains.iter().enumerate().filter_map(|(i, c)| {
-            let text = format!("{} {} {}", c.name, GROUPS[c.group],
-                c.stages.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join(" ")).to_lowercase();
-            (self.in_group(i, self.group) && query.split_whitespace().all(|q| text.contains(q))).then_some(i)
-        }).collect();
+        let shown = |c: &Chain| format!("{} {} {}", c.name, GROUPS[c.group],
+            c.stages.iter().map(|s| s.name.as_str()).collect::<Vec<_>>().join(" ")).to_lowercase();
+        let has = |text: &str| query.split_whitespace().all(|q| text.contains(q));
+        let mut rows: Vec<_> = self.chains.iter().enumerate()
+            .filter(|&(i, c)| self.in_group(i, self.group) && has(&format!("{} {}", shown(c), c.words))).map(|(i, _)| i).collect();
         rows.sort_by_cached_key(|&i| {
             let c = &self.chains[i];
-            (match sort { 1 => usize::from(!c.favorite), 2 => c.group, _ => 0 }, c.name.to_lowercase())
+            // What only the hidden words found comes last: "pop" is a style before it is part of a name.
+            (!has(&shown(c)), match sort { 1 => usize::from(!c.favorite), 2 => c.group, _ => 0 }, c.name.to_lowercase())
         });
         rows
     }
@@ -162,8 +186,9 @@ fn valid(chain: &Chain) -> bool {
         && chain.stages.iter().all(|s| !s.name.trim().is_empty() && s.name.len() <= 512
             && s.uid.as_ref().is_none_or(|id| !id.is_empty() && id.len() <= 1024)
             && s.preset.as_ref().is_none_or(|name| name.len() <= 256)
+            && s.knobs.len() <= 4096 && s.knobs.iter().all(|(name, value)| name.len() <= 256 && value.is_finite())
             && s.mix.is_finite() && (0. ..=1.).contains(&s.mix)
-            && s.label.as_ref().is_none_or(|name| name.len() <= 512))
+            && s.appearance.label.as_ref().is_none_or(|name| name.len() <= 512))
         && chain.stages.iter().filter_map(|s| s.state.as_ref()).map(String::len).sum::<usize>() <= MAX_CHAIN_BYTES - 128 * 1024
 }
 
@@ -231,20 +256,37 @@ fn resolve(app: &App, stage: &Stage) -> Option<usize> {
 }
 
 fn insert(app: &mut App, chains: &[Chain], track: u16, requested: Option<u8>) -> Result<(), String> {
-    if mixer::locked(&app.state, track) { return Err(mixer::LOCK_MESSAGE.into()); }
+    insert_many(app, chains, &[(track, requested)], false)
+}
+
+pub(crate) fn copy_slot_to(app: &mut App, from: u16, slot: u8, destinations: &[(u16, Option<u8>)]) -> Result<(), String> {
+    if destinations.is_empty() { return Ok(()); }
+    let chain = capture_slot(app, from, slot)?;
+    insert_many(app, &[chain], destinations, true)
+}
+
+fn insert_many(app: &mut App, chains: &[Chain], destinations: &[(u16, Option<u8>)], replace: bool) -> Result<(), String> {
     let stages: Vec<_> = chains.iter().flat_map(|chain| &chain.stages).collect();
     if stages.is_empty() { return Err("The chain is empty".into()); }
     app.mixer_tick();
+    let mut prepared = Vec::new();
+    let mut replacing = Vec::new();
+    for &(track, requested) in destinations {
+    if mixer::locked(&app.state, track) { return Err(mixer::LOCK_MESSAGE.into()); }
     let mixer_track = mixer::track(&app.state, track).ok_or("Select a mixer insert")?;
     let order: Vec<_> = (0..mixer::user_slot_capacity(&app.state, track))
         .map(|i| mixer::visible_user_slot(&app.state, track, i))
         .filter(|&slot| slot >= requested.unwrap_or(0))
         .collect();
-    let slots = order.windows(stages.len())
+    let slots = if replace && stages.len() == 1 && requested.is_some() {
+        let slot = requested.unwrap();
+        if !order.contains(&slot) { return Err("Choose an available user effect slot".into()); }
+        if mixer_track.slots[usize::from(slot)].is_some() { replacing.push((track, slot)); }
+        vec![slot]
+    } else { order.windows(stages.len())
         .find(|slots| slots.iter().all(|&slot| mixer_track.slots[usize::from(slot)].is_none()))
-        .ok_or_else(|| format!("Need {} consecutive free effect slots at or after the selected slot", stages.len()))?;
-    let mut prepared = Vec::with_capacity(slots.len());
-    for &stage in &stages {
+        .ok_or_else(|| format!("Need {} consecutive free effect slots at or after the selected slot", stages.len()))?.to_vec() };
+    for (&slot, &stage) in slots.iter().zip(&stages) {
         let index = resolve(app, stage).ok_or_else(|| format!("{} is unavailable", stage.name))?;
         let desc = app.plugins.effects[index].desc.clone();
         let preset = stage.preset.as_ref().map(|name| {
@@ -265,23 +307,46 @@ fn insert(app: &mut App, chains: &[Chain], track: u16, requested: Option<u8>) ->
                 return Err(format!("{} is missing preset parameters: {}", stage.name, missing.join(", ")));
             }
         }
+        if !stage.knobs.is_empty() {
+            let mut knobs = stage.knobs.clone();
+            if desc.id == TUNER && !knobs.iter().any(|(name, _)| name == "Key" || name == "Scale") {
+                let (key, scale) = song_key(&app.state);
+                knobs.extend([("Key".to_owned(), f64::from(key)), ("Scale".to_owned(), scale as f64)]);
+            }
+            let missing = Plugins::apply_plugin_params(&mut *plugin, &knobs);
+            if !missing.is_empty() { return Err(format!("{} is missing these knobs: {}", stage.name, missing.join(", "))); }
+        }
+        // Knob changes wait in a queue until the next block or tick: the project must not store the plugin without them.
+        plugin.idle();
         let state = plugin.save_state().ok_or_else(|| format!("{} could not save its state", stage.name))?;
         drop(plugin);
         let effect = if desc.format == os_host::Format::Native {
-            os_model::SlotPlugin { id: os_model::Id::NONE, name: desc.id, state }
+            os_model::SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: desc.id, state }
         } else {
             let reference = crate::project_plugins::plugin_ref(&desc, state);
-            os_model::SlotPlugin { id: os_model::Id::NONE, name: os_flp::wrapper::WRAPPER.into(), state: os_flp::wrapper::encode(None, &reference) }
+            os_model::SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: os_flp::wrapper::WRAPPER.into(), state: os_flp::wrapper::encode(None, &reference) }
         };
-        prepared.push((hosted, effect));
+        prepared.push((track, slot, stage, hosted, effect));
+    }
     }
 
+    if !crate::plugin_modulation::replacements_fit(&app.state.project,prepared.iter().map(|(track,slot,stage,_,_)|(os_model::modulation::Owner::Effect(*track,*slot),stage.modulation.clone()))){return Err(crate::plugin_modulation::CAPACITY_MESSAGE.into());}
     app.store_builtin_states();
     crate::project_plugins::store_hosted(&mut app.state.session.project, &app.state.session.plugins)?;
-    let before = mixer::channel_copy(&app.state, track).ok_or("Mixer insert is unavailable")?;
+    let tracks: std::collections::BTreeSet<_> = destinations.iter().map(|d| d.0).collect();
+    let mut before = tracks.into_iter().map(|track| mixer::channel_copy(&app.state, track)
+        .map(|c| crate::history::Snap::MixerChannel(Box::new(c))).ok_or("Mixer insert is unavailable"))
+        .collect::<Result<Vec<_>, _>>()?;
+    if !replacing.is_empty() {
+        before.push(crate::history::Snap::ClipFxTargets(app.state.project.automations.clone(),
+            app.state.project.init_controls.clone(), app.state.project.peak_links.clone()));
+    }
     let action = if chains.len() == 1 { "Insert effect chain" } else { "Insert effect chains" };
-    crate::history::record(&mut app.state, action, crate::history::Snap::MixerChannel(Box::new(before)));
-    for ((&slot, (hosted, effect)), stage) in slots.iter().zip(prepared).zip(stages) {
+    crate::history::record(&mut app.state, action, crate::history::Snap::Several(before));
+    for (track, slot) in replacing { mixer::clear_slot(&mut app.state, track, slot); }
+    // Retire replaced instances before installing the fully prepared copies.
+    app.mixer_tick();
+    for (track, slot, stage, hosted, effect) in prepared {
         let key = plugins::fx_key(track, slot);
         app.plugins.hosted.insert(key, hosted);
         app.state.session.plugins.added(&app.state.session.settings, key);
@@ -290,15 +355,48 @@ fn insert(app: &mut App, chains: &[Chain], track: u16, requested: Option<u8>) ->
         target.slot_on[usize::from(slot)] = stage.on;
         target.slot_mix[usize::from(slot)] = stage.mix;
         target.slots_enabled = true;
-        if let Some(label) = &stage.label {
-            app.state.mixer.slot_names.insert((track, slot), label.clone());
-        } else {
-            app.state.mixer.slot_names.remove(&(track, slot));
-        }
+        app.state.project.plugin_modulation.retain(|p|p.owner!=os_model::modulation::Owner::Effect(track,slot));
+        if let Some(mut p)=stage.modulation.clone(){p.owner=os_model::modulation::Owner::Effect(track,slot);p.sanitize();app.state.project.plugin_modulation.push(p);}
+        mixer::set_slot_appearance(&mut app.state, track, slot, stage.appearance.clone());
     }
     app.transport.set_effects(app.plugins.effects());
+    app.sync_live();
     app.state.piano.dirty = true;
     Ok(())
+}
+
+/// Puts one built-in effect with these knobs in the next free slot of an insert, named `label`.
+pub(crate) fn place_effect(app: &mut App, track: u16, effect: &str, label: &str, knobs: &[(&'static str, f64)]) -> Result<(), String> {
+    let stage = Stage {
+        modulation: None, name: effect.into(), uid: None, preset: None, state: None,
+        knobs: knobs.iter().map(|&(name, value)| (name.to_owned(), value)).collect(),
+        appearance: mixer::SlotAppearance { label: Some(label.to_owned()), ..Default::default() }, on: true, mix: 1.,
+    };
+    insert_many(app, &[Chain { name: label.into(), group: 0, stages: vec![stage], favorite: false, words: "" }], &[(track, None)], false)
+}
+
+/// Puts a hall in the next free slot of an insert, its level in percent of the sound's own.
+pub(crate) fn place_hall(app: &mut App, track: u16, label: &str, seconds: f64, gap: f64, level: f64) -> Result<(), String> {
+    let hall = vocals::set(&vocals::Step::Space { kind: vocals::Room::Hall, seconds, gap, mix: level });
+    place_effect(app, track, hall.effect, label, &hall.knobs)
+}
+
+/// ML Vocal Tune.
+const TUNER: &str = "com.mlstudio.vocaltune";
+/// The steps of its scales, in the order it lists them (`os_dsp::snaptune::SCALES`), as bits over the key.
+const TUNER_SCALES: [u16; 13] = [
+    0b1111_1111_1111, 0b1010_1011_0101, 0b0101_1010_1101, 0b1001_1010_1101, 0b1010_1010_1101, 0b0010_1001_0101, 0b0100_1010_1001,
+    0b0100_1110_1001, 0b0110_1010_1101, 0b0101_1010_1011, 0b1010_1101_0101, 0b0110_1011_0101, 0b0101_0110_1011,
+];
+
+/// The song's key and scale as the tuner numbers them: every note when the song has none, or a scale the tuner lacks.
+/// A project also stores the untouched C major once a scale option of the piano roll is used, so C major reads as none.
+fn song_key(s: &State) -> (u8, usize) {
+    let Some((root, scale, _)) = s.project.harmony else { return (0, 0) };
+    if (root, usize::from(scale)) == (0, os_model::chords::FIRST_SCALE) { return (0, 0); }
+    let notes = os_model::chords::classes(scale.into(), root);
+    let steps = (0..12).fold(0, |steps, step| steps | u16::from(notes[(usize::from(root) + step) % 12]) << step);
+    TUNER_SCALES.iter().position(|&known| known == steps).map_or((0, 0), |scale| (root, scale))
 }
 
 pub fn load_into(app: &mut App, chains: &[Chain], track: u16, slot: Option<u8>) {
@@ -309,9 +407,32 @@ pub fn load_into(app: &mut App, chains: &[Chain], track: u16, slot: Option<u8>) 
     });
 }
 
+pub(crate) fn insert_effect(app: &mut App, uid: &str, track: u16) -> Result<u8, String> {
+    let index = app.plugins.effect_index_of_uid(uid).ok_or("The effect is unavailable")?;
+    let desc = &app.plugins.effects[index].desc;
+    if crate::plugins::legacy_only_effect(desc) {
+        return Err("This effect is available only in saved projects.".into());
+    }
+    let name = desc.name.clone();
+    let slots = &mixer::track(&app.state, track).ok_or("Select a Mixer insert")?.slots;
+    let slot = (0..mixer::user_slot_capacity(&app.state, track))
+        .map(|i| mixer::visible_user_slot(&app.state, track, i))
+        .find(|&slot| slots[usize::from(slot)].is_none())
+        .ok_or("Free a Mixer effect slot")?;
+    let recipe = Chain {
+        name: name.clone(),
+        group: 7,
+        favorite: false,
+        words: "",
+        stages: vec![Stage { name, uid: Some(uid.into()), preset: None, state: None, knobs: Vec::new(), modulation:None, appearance: Default::default(), on: true, mix: 1. }],
+    };
+    insert(app, &[recipe], track, Some(slot))?;
+    Ok(slot)
+}
+
 pub fn choose(app: &mut App) {
     let v = &app.state.plugin_picker;
-    let matches = v.chains.matches(&v.query, v.sort);
+    let matches = v.chains.matches(v.query.as_str(), v.sort);
     let chains: Vec<_> = v.chains.picked(&matches).into_iter().map(|i| v.chains.chains[i].clone()).collect();
     if chains.is_empty() { return; }
     let track = app.state.selected_mixer;
@@ -320,7 +441,7 @@ pub fn choose(app: &mut App) {
 }
 
 pub fn dragged(v: &super::View, row: usize) -> Vec<Chain> {
-    let matches = v.chains.matches(&v.query, v.sort);
+    let matches = v.chains.matches(v.query.as_str(), v.sort);
     let Some(&id) = matches.get(row) else { return Vec::new() };
     let picked = v.chains.picked(&matches);
     let ids = if picked.contains(&id) { picked } else { vec![id] };
@@ -333,14 +454,14 @@ pub fn drag_label(chains: &[Chain]) -> String {
 
 pub fn select_all(v: &mut super::View) {
     if crate::workspace_visibility::shown(BATCH_VISIBILITY) {
-        v.chains.selection = Some(v.chains.matches(&v.query, v.sort));
+        v.chains.selection = Some(v.chains.matches(v.query.as_str(), v.sort));
     }
 }
 
 pub fn create(app: &mut App, indices: Vec<usize>) {
     let stages: Vec<_> = indices.into_iter().filter_map(|i| app.plugins.effects.get(i)).map(|a| Stage {
         name: a.desc.name.clone(), uid: Some(a.desc.uid()), preset: None,
-        state: None, label: None, on: true, mix: 1.,
+        state: None, knobs: Vec::new(), modulation:None, appearance: Default::default(), on: true, mix: 1.,
     }).collect();
     if stages.is_empty() {
         app.state.message = Some("Select one or more effects in the plugin list, then choose Save as chain".into());
@@ -351,7 +472,14 @@ pub fn create(app: &mut App, indices: Vec<usize>) {
     v.query.clear();
     v.chains.first = 0;
     v.chains.focused = true;
-    v.chains.draft = Some((None, Chain { name: "New Chain".into(), group: 7, stages, favorite: false }));
+    v.chains.begin_edit(None, Chain { name: "New Chain".into(), group: 7, stages, favorite: false, words: "" });
+}
+
+impl View {
+    fn begin_edit(&mut self, index: Option<usize>, draft: Chain) {
+        self.draft_name = crate::dialog::Field::selected(&draft.name);
+        self.draft = Some((index, draft));
+    }
 }
 
 pub fn capture(app: &mut App, track: u16) -> Option<String> {
@@ -363,28 +491,11 @@ pub fn capture(app: &mut App, track: u16) -> Option<String> {
         for i in 0..mixer::user_slot_capacity(&app.state, track) {
             let slot = mixer::visible_user_slot(&app.state, track, i);
             let k = usize::from(slot);
-            let Some(effect) = &channel.slots[k] else { continue };
-            let key = plugins::fx_key(track, slot);
-            let (desc, bytes) = if let Some(desc) = app.plugins.descriptor(key) {
-                let bytes = app.plugins.state(key).ok_or_else(|| format!("{} could not save its settings", desc.name))?;
-                (desc, bytes)
-            } else if let Some(saved) = crate::project_plugins::wrapped_slot(effect) {
-                let plugin = app.plugins.effects.iter().find(|p| {
-                    p.desc.name == saved.name && p.desc.format.as_str() == saved.format
-                        && (saved.id.is_empty() || p.desc.id.eq_ignore_ascii_case(&saved.id))
-                }).ok_or_else(|| format!("{} is unavailable", saved.name))?;
-                (plugin.desc.clone(), saved.state)
-            } else if let Some(index) = crate::project_plugins::find_native(&app.plugins.effects, &effect.name) {
-                (app.plugins.effects[index].desc.clone(), effect.state.clone())
-            } else {
-                return Err(format!("{} must finish loading before its settings can be saved", effect.name));
-            };
-            stages.push(Stage { uid: Some(desc.uid()), name: desc.name, preset: None, state: Some(STANDARD.encode(bytes)),
-                label: app.state.mixer.slot_names.get(&(track, slot)).cloned(), on: channel.slot_on[k], mix: channel.slot_mix[k] });
+            if channel.slots[k].is_some() { stages.push(capture_stage(app, track, slot)?); }
         }
         if stages.is_empty() { return Err("This channel has no effects in its plugin slots".into()); }
         let name = mixer::name(&app.state, track).chars().take(80).collect();
-        let chain = Chain { name, group: 7, stages, favorite: false };
+        let chain = Chain { name, group: 7, stages, favorite: false, words: "" };
         if !valid(&chain) { return Err("The effect chain is too large or contains invalid settings".into()); }
         Ok(chain)
     })();
@@ -400,7 +511,7 @@ pub fn capture(app: &mut App, track: u16) -> Option<String> {
             v.query.clear();
             v.chains.first = 0;
             v.chains.focused = true;
-            v.chains.draft = Some((None, chain));
+            v.chains.begin_edit(None, chain);
             app.invalidate();
             None
         }
@@ -408,10 +519,42 @@ pub fn capture(app: &mut App, track: u16) -> Option<String> {
     }
 }
 
+fn capture_stage(app: &App, track: u16, slot: u8) -> Result<Stage, String> {
+    let k = usize::from(slot);
+    let channel = mixer::track(&app.state, track).ok_or("Mixer channel is unavailable")?;
+    let effect = channel.slots.get(k).and_then(Option::as_ref).ok_or("No effect in this slot")?;
+    let key = plugins::fx_key(track, slot);
+    let (desc, bytes) = if let Some(desc) = app.plugins.descriptor(key) {
+        let bytes = app.plugins.state(key).ok_or_else(|| format!("{} could not save its settings", desc.name))?;
+        (desc, bytes)
+    } else if let Some(saved) = crate::project_plugins::wrapped_slot(effect) {
+        let plugin = app.plugins.effects.iter().find(|p| {
+            p.desc.name == saved.name && p.desc.format.as_str() == saved.format
+                && (saved.id.is_empty() || p.desc.id.eq_ignore_ascii_case(&saved.id))
+        }).ok_or_else(|| format!("{} is unavailable", saved.name))?;
+        (plugin.desc.clone(), saved.state)
+    } else if let Some(index) = crate::project_plugins::find_native(&app.plugins.effects, &effect.name) {
+        (app.plugins.effects[index].desc.clone(), effect.state.clone())
+    } else {
+        return Err(format!("{} must finish loading before its settings can be saved", effect.name));
+    };
+    Ok(Stage { modulation:app.state.project.plugin_modulation.iter().find(|p|p.owner==os_model::modulation::Owner::Effect(track,slot)).cloned(),uid: Some(desc.uid()), name: desc.name, preset: None, state: Some(STANDARD.encode(bytes)), knobs: Vec::new(),
+        appearance: mixer::slot_appearance(&app.state, track, slot), on: channel.slot_on[k], mix: channel.slot_mix[k] })
+}
+
+pub(crate) fn capture_slot(app: &mut App, track: u16, slot: u8) -> Result<Chain, String> {
+    app.mixer_tick();
+    app.sync_effects();
+    let stage = capture_stage(app, track, slot)?;
+    let chain = Chain { name: stage.name.chars().take(80).collect(), group: 7, stages: vec![stage], favorite: false, words: "" };
+    if !valid(&chain) { return Err("The effect settings are too large to copy".into()); }
+    Ok(chain)
+}
+
 pub fn act(app: &mut App, hit: Hit) {
     let v = &mut app.state.plugin_picker;
     let c = &mut v.chains;
-    let matches = c.matches(&v.query, v.sort);
+    let matches = c.matches(v.query.as_str(), v.sort);
     let picked = c.picked(&matches);
     let current = (picked.len() == 1).then(|| picked[0]);
     match hit {
@@ -421,7 +564,7 @@ pub fn act(app: &mut App, hit: Hit) {
             c.reset_selection();
             c.chains[i].favorite = !c.chains[i].favorite;
             c.save();
-            c.selected = c.matches(&v.query, v.sort).iter().position(|&id| id == i).unwrap_or(0);
+            c.selected = c.matches(v.query.as_str(), v.sort).iter().position(|&id| id == i).unwrap_or(0);
         }
         Hit::ChainNew => {
             v.filter = 0;
@@ -437,8 +580,9 @@ pub fn act(app: &mut App, hit: Hit) {
             if original.is_none() {
                 draft.name = format!("{} Copy", draft.name).chars().take(80).collect();
                 draft.favorite = false;
+                draft.words = "";
             }
-            c.draft = Some((original, draft));
+            c.begin_edit(original, draft);
             c.first = 0;
         }
         Hit::ChainCategory => {
@@ -466,7 +610,8 @@ pub fn act(app: &mut App, hit: Hit) {
         }
         Hit::ChainCancel => { c.draft = None; }
         Hit::ChainSave => {
-            let Some((index, chain)) = c.draft.take() else { return };
+            let Some((index, mut chain)) = c.draft.take() else { return };
+            chain.name.clone_from(&c.draft_name.text);
             if !valid(&chain) {
                 c.draft = Some((index, chain));
                 app.state.message = Some("Enter a chain name and keep at least one effect".into());
@@ -498,23 +643,19 @@ pub fn act(app: &mut App, hit: Hit) {
 
 pub fn editing(v: &super::View) -> bool { v.chains.draft.is_some() }
 
-pub fn clear_name(v: &mut super::View) {
-    if let Some((_, draft)) = &mut v.chains.draft { draft.name.clear(); }
-}
-
 pub fn scroll(v: &mut super::View, delta: isize, cols: usize, rows: usize) {
     let c = &mut v.chains;
     let limit = if let Some((_, draft)) = &c.draft {
         draft.stages.len().saturating_sub(1)
     } else {
-        c.matches(&v.query, v.sort).len().div_ceil(cols).saturating_sub(rows)
+        c.matches(v.query.as_str(), v.sort).len().div_ceil(cols).saturating_sub(rows)
     };
     c.first = c.first.saturating_add_signed(delta).min(limit);
 }
 
 pub fn navigate(v: &mut super::View, delta: isize, cols: usize, rows: usize) {
     let c = &mut v.chains;
-    let matches = c.matches(&v.query, v.sort);
+    let matches = c.matches(v.query.as_str(), v.sort);
     c.select(&matches, c.selected.saturating_add_signed(delta).min(matches.len().saturating_sub(1)), false, false);
     let row = c.selected / cols;
     c.first = c.first.clamp(row.saturating_sub(rows - 1), row);
@@ -531,13 +672,11 @@ pub fn name_input(v: &mut super::View, text: Option<&str>) {
     }
 }
 
-const ACCENT: Color = Color::rgb(0x2096f3);
-
 fn button(ui: &mut Ui, r: Rect, label: &str, hit: Hit, active: bool) {
     let hover = ui.hit(r, Action::PluginPicker(hit), label.to_owned());
-    let background = if active { ACCENT } else if hover { Color::rgb(0x383a3e) } else { Color::rgb(0x292b2e) };
+    let background = if active { ui.t.main() } else if hover { Color::rgb(0x383a3e) } else { Color::rgb(0x292b2e) };
     ui.c.fill_rrect(r, r.h * 0.42, background);
-    ui.c.text_center(Font::light(12, 0).natural(), r, if active { Color::rgb(0x171817) } else { ui.t.text }, label);
+    ui.c.text_center(Font::light(12, 0).natural(), r, if active { ui.t.on_main() } else { ui.t.text }, label);
 }
 
 pub fn layout(r: Rect) -> (f32, usize, usize) {
@@ -564,7 +703,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     let w = (r.right() - 18. - x).max(1.);
     let y = r.y + 105.;
     let bottom = r.bottom() - 83.;
-    let matches = c.matches(&v.query, v.sort);
+    let matches = c.matches(v.query.as_str(), v.sort);
     let picked = c.picked(&matches);
     let selected = (picked.len() == 1).then(|| picked[0]);
     ui.c.push_clip(Rect::new(r.x + 16., y, r.w - 32., (bottom - y).max(0.)));
@@ -576,16 +715,20 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         if group == c.group || hover {
             ui.c.fill_rrect(row, 7., if group == c.group { Color::rgb(0x3a3520) } else { Color::rgb(0x28292c) });
         }
-        if group == c.group { ui.c.stroke_rrect(row, 7., 1., ACCENT.with_alpha(140)); }
+        if group == c.group { ui.c.stroke_rrect(row, 7., 1., ui.t.main().with_alpha(140)); }
         ui.c.text_clip(Font::light(13, 0).natural(), row.x + 10., row.y + 6., row.w - 35., ui.t.text, label);
         ui.c.text_center(Font::light(11, 0).natural(), Rect::new(row.right() - 28., row.y, 25., row.h),
             ui.t.text_dim, &count.to_string());
     }
     if let Some((_, draft)) = &c.draft {
-        ui.c.text_clip(Font::new(13).bold(), x, y, w, ui.t.text_dim, "CHAIN NAME · TYPE TO EDIT");
+        ui.c.text_clip(Font::new(13).bold(), x, y, w, ui.t.text_dim, "CHAIN NAME");
         let name = Rect::new(x, y + 23., (w - 125.).max(1.), 32.);
-        ui.c.stroke_rrect(name, 6., 1., ACCENT);
-        ui.c.text_clip(Font::new(15), x + 10., y + 31., name.w - 20., ui.t.text, &draft.name);
+        ui.c.stroke_rrect(name, 6., 1., ui.t.main());
+        use crate::dialog::text;
+        let font = Font::new(15);
+        let inner = Rect::new(name.x + 10.0, name.y, (name.w - 20.0).max(1.0), name.h);
+        let origin = text::paint(ui, inner, &c.draft_name, c.focused, font, ui.t.text, ui.t.main().with_alpha(90), "Chain name");
+        text::carets(ui, name, &c.draft_name, font, origin, |i| Action::TextCaret(text::Target::PickerName, i), "Chain name");
         button(ui, Rect::new(x + w - 119., y + 23., 119., 32.), GROUPS[draft.group], Hit::ChainCategory, false);
         for (i, stage) in draft.stages.iter().enumerate().skip(c.first) {
             let sy = y + 62. + (i - c.first) as f32 * 30.;
@@ -611,15 +754,18 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
                     format!("{} · Ctrl/Cmd-click to toggle, Shift-click for a range, drag to Mixer", chain.name)
                 } else { chain.name.clone() });
             ui.c.fill_rect_gradient(card, Color::rgb(0x252629), Color::rgb(0x1b1c1e), 9.);
-            if hover || chosen { ui.c.stroke_rrect(card, 9., if chosen { 2. } else { 1. }, ACCENT); }
+            if hover || chosen { ui.c.stroke_rrect(card, 9., if chosen { 2. } else { 1. }, ui.t.main()); }
             ui.c.text_clip(Font::light(16, 0).natural().bold(), card.x + 12., card.y + 10., width - 58., ui.t.text, &chain.name);
             button(ui, Rect::new(card.right() - 38., card.y + 5., 28., 26.),
                 if chain.favorite { "★" } else { "☆" }, Hit::ChainStar(index), chain.favorite);
-            let count = chain.stages.len().min(4);
+            // Over four effects, the pictures shrink to show the whole chain and their names share one line.
+            let long = chain.stages.len() > 4;
+            let count = chain.stages.len().min(((width - 24.) / 36.).max(4.) as usize);
             let tile = (width - 24.) / count as f32;
+            let gap = if long { 6. } else { 16. };
             for (i, stage) in chain.stages.iter().take(count).enumerate() {
                 let px = card.x + 12. + i as f32 * tile;
-                let preview = Rect::new(px, card.y + 34., tile - 16., 58.);
+                let preview = Rect::new(px, card.y + 34., tile - gap, 58.);
                 let entry = s.plugdb.lists.fx.iter().find(|e| match &stage.uid {
                     Some(uid) => &e.uid == uid, None => e.name == stage.name,
                 });
@@ -628,6 +774,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
                     crate::plugin_artwork::draw(ui, preview, image);
                 } else { fallback(ui, preview, true); }
                 ui.c.pop_clip();
+                if long { continue; }
                 if i + 1 < count {
                     ui.c.text_center(Font::new(15), Rect::new(preview.right(), preview.y, 16., preview.h), ui.t.text_dim, "›");
                 }
@@ -635,6 +782,10 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
                 ui.c.fill_rrect(pill, 9., Color::rgb(0x303135));
                 ui.c.text_clip(Font::light(10, 0).natural(), pill.x + 7., pill.y + 3., pill.w - 12.,
                     ui.t.text, stage.name.trim_start_matches("Lemon "));
+            }
+            if long {
+                let names: Vec<_> = chain.stages.iter().map(|s| s.name.trim_start_matches("Lemon ").trim_start_matches("ML ")).collect();
+                ui.c.text_clip(Font::light(11, 0).natural(), card.x + 12., card.y + 101., width - 24., ui.t.text_dim, &names.join(" › "));
             }
         }
     }
@@ -674,6 +825,118 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             }
         }
     }
+}
+
+/// The chains' groups with how many are in each, and which is open.
+pub(super) fn groups(v: &View) -> Vec<(&'static str, usize, bool)> {
+    GROUPS.into_iter().enumerate()
+        .map(|(group, name)| (name, (0..v.chains.len()).filter(|&i| v.in_group(i, group)).count(), group == v.group)).collect()
+}
+
+/// Whether exactly one chain is picked, and whether it is the user's own.
+pub(super) fn picked_one(v: &super::View) -> Option<bool> {
+    let c = &v.chains;
+    match c.picked(&c.matches(v.query.as_str(), v.sort)).as_slice() {
+        &[index] => Some(index >= c.factory_count),
+        _ => None,
+    }
+}
+
+/// The chains as cards in `b`, or the one that is being made, and what goes with the picked one in `foot`.
+pub(super) fn paint_studio(ui: &mut Ui, s: &State, b: Rect, foot: Rect) {
+    use crate::prefs::language::Language;
+    use crate::views::{dialog::studio as sheet, glyphs, pane};
+    use super::studio::{face, symbol};
+    let v = &s.plugin_picker;
+    let c = &v.chains;
+    let t = ui.t;
+    let language = Language::current();
+    let (_, cols, rows) = super::geometry(s);
+    let cy = foot.cy();
+    let key = |ui: &mut Ui, right: f32, label: &'static str, act: Hit, main: bool| {
+        let label = language.text(label);
+        let w = pane::button_width(ui, label).max(76.0);
+        pane::wide(ui, Rect::new(right - w, cy - 13.0, w, 26.0), label, Action::PluginPicker(act), "", main);
+        right - w - 8.0
+    };
+    if let Some((_, draft)) = &c.draft {
+        use crate::dialog::text;
+        let name = Rect::new(b.x, b.y, b.w - 150.0, 26.0);
+        sheet::well(ui, name, c.focused);
+        let font = Font::new(15);
+        let inner = Rect::new(name.x + 9.0, name.y, (name.w - 18.0).max(1.0), name.h);
+        let hint = language.text("Chain name");
+        let origin = text::paint(ui, inner, &c.draft_name, c.focused, font, t.text, t.main().with_alpha(120), hint);
+        text::carets(ui, name, &c.draft_name, font, origin, |i| Action::TextCaret(text::Target::PickerName, i), hint);
+        pane::field(ui, Rect::new(name.right() + 10.0, name.y, 140.0, name.h), None, None, language.text(GROUPS[draft.group]),
+            Action::PluginPicker(Hit::ChainCategory), language.text("Category"));
+        for (i, stage) in draft.stages.iter().enumerate().skip(c.first) {
+            let row = Rect::new(b.x, b.y + 38.0 + (i - c.first) as f32 * 32.0, b.w, 30.0);
+            if row.bottom() > b.bottom() { break; }
+            sheet::card(ui, row);
+            let y = row.cy() - ui.c.line_height(font) / 2.0;
+            let small = row.cy() - ui.c.line_height(Font::new(13)) / 2.0;
+            ui.c.text(Font::new(13), row.x + 12.0, small, t.text_dim, &(i + 1).to_string());
+            ui.c.text_clip(font, row.x + 34.0, y, row.w - 140.0, t.text, &stage.name);
+            let mut x = row.right() - 6.0;
+            for (icon, act) in [(&glyphs::CLOSE, Hit::ChainRemove(i)), (&glyphs::DOWN, Hit::ChainMove(i, 1)), (&glyphs::UP, Hit::ChainMove(i, -1))] {
+                let place = Rect::new(x - 24.0, row.cy() - 11.0, 24.0, 22.0);
+                let hot = ui.hit(place, Action::PluginPicker(act), "");
+                if hot { ui.c.fill_rrect(place, 5.0, t.button); }
+                glyphs::draw(ui, icon, place, 12.0, if hot { t.glyph } else { t.text_dim });
+                x = place.x - 2.0;
+            }
+        }
+        let right = key(ui, foot.right(), "Save", Hit::ChainSave, true);
+        key(ui, right, "Cancel", Hit::ChainCancel, false);
+        return;
+    }
+
+    let matches = c.matches(v.query.as_str(), v.sort);
+    let picked = c.picked(&matches);
+    if matches.is_empty() { ui.c.text_clip(Font::new(14), b.x, b.y + 8.0, b.w, t.text_dim, language.text("No matching chains")); }
+    let gap = 10.0;
+    let width = (b.w - gap * (cols - 1) as f32) / cols as f32;
+    let first = c.first.min(matches.len().div_ceil(cols).saturating_sub(rows));
+    for (n, &index) in matches.iter().skip(first * cols).take(rows * cols).enumerate() {
+        let chain = &c.chains[index];
+        let card = Rect::new(b.x + (n % cols) as f32 * (width + gap), b.y + (n / cols) as f32 * 122.0, width, 112.0);
+        let hot = ui.hit(card, Action::PluginPicker(Hit::ChainTile(first * cols + n)), "");
+        face(ui, card, picked.contains(&index), hot);
+        ui.c.text_clip(Font::new(15).bold(), card.x + 12.0, card.y + 10.0, width - 50.0, t.text, &chain.name);
+        let star = Rect::new(card.right() - 32.0, card.y + 6.0, 24.0, 24.0);
+        let over = ui.hit(star, Action::PluginPicker(Hit::ChainStar(index)), language.text("Favorites"));
+        glyphs::draw(ui, &glyphs::STAR, star, 14.0, if chain.favorite { Color::rgb(0xf5c542) } else if over { t.glyph } else { t.text_faint });
+        // The effects in their order, joined by the signal's line.
+        let count = chain.stages.len().max(1);
+        let pitch = ((width - 24.0) / count as f32).min(66.0);
+        let side = (pitch - 12.0).clamp(18.0, 38.0);
+        let y = card.y + 56.0;
+        ui.c.fill_rect(Rect::new(card.x + 12.0 + side / 2.0, y - 0.75, pitch * (count - 1) as f32, 1.5), t.text_faint);
+        for (i, stage) in chain.stages.iter().enumerate() {
+            let tile = Rect::new(card.x + 12.0 + pitch * i as f32, y - side / 2.0, side, side);
+            let kind = s.plugdb.lists.fx.iter().find(|e| e.name == stage.name).map_or("", |e| e.category);
+            symbol(ui, tile, true, &stage.name, kind);
+        }
+        let names: Vec<_> = chain.stages.iter().map(|s| s.name.trim_start_matches("Lemon ").trim_start_matches("ML ")).collect();
+        ui.c.text_clip(Font::new(12), card.x + 12.0, card.bottom() - 24.0, width - 24.0, t.text_dim, &names.join("  ›  "));
+    }
+
+    let mut right = foot.right();
+    if !picked.is_empty() { right = key(ui, right, "Choose", Hit::Choose, true); }
+    let name = match picked.as_slice() {
+        &[index] => {
+            right = key(ui, right, if index >= c.factory_count { "Edit" } else { "Customize" }, Hit::ChainEdit, false);
+            c.chains[index].name.clone()
+        }
+        [] => String::new(),
+        many => format!("{} chains selected", many.len()),
+    };
+    let more = Rect::new(right - 30.0, cy - 13.0, 30.0, 26.0);
+    pane::sign(ui, more, &glyphs::MORE, Action::PluginPicker(Hit::More), language.text("More"), false);
+    right = more.x - 14.0;
+    let y = cy - ui.c.line_height(Font::new(15)) / 2.0;
+    ui.c.text_clip(Font::new(15).bold(), foot.x, y, (right - foot.x).max(0.0), t.text, &name);
 }
 
 #[cfg(test)]
@@ -717,7 +980,7 @@ mod tests {
         click(&mut app, Hit::ChainTile(1));
         app.ctrl = false;
         let v = &app.state.plugin_picker;
-        let matches = v.chains.matches(&v.query, v.sort);
+        let matches = v.chains.matches(v.query.as_str(), v.sort);
         assert_eq!(v.chains.picked(&matches), vec![matches[0], matches[2]]);
         let names: Vec<_> = [matches[0], matches[2]].into_iter()
             .flat_map(|i| v.chains.chains[i].stages.iter().map(|s| s.name.clone())).collect();
@@ -805,10 +1068,13 @@ mod tests {
         let original = app.plugins.state(source).unwrap();
         app.state.project.mixer[2].slot_on[0] = false;
         app.state.project.mixer[2].slot_mix[0] = 0.37;
-        app.state.mixer.slot_names.insert((2, 0), "Lead EQ".into());
+        let appearance = mixer::SlotAppearance {
+            label: Some("Lead EQ".into()), color: Some(os_model::Rgb::new(40, 120, 180)), icon: Some("Wave".into()),
+        };
+        mixer::set_slot_appearance(&mut app.state, 2, 0, appearance.clone());
         assert_eq!(mixer::run(&mut app, mixer::MCmd::SaveEffectChain(2)), None);
         assert!(editing(&app.state.plugin_picker));
-        clear_name(&mut app.state.plugin_picker);
+        assert!(app.state.plugin_picker.chains.draft_name.all);
         use winit::keyboard::{Key, NamedKey};
         app.key(&Key::Character("Lead".into()), false, false);
         app.key(&Key::Named(NamedKey::Space), false, false);
@@ -828,7 +1094,7 @@ mod tests {
         assert_eq!(app.plugins.state(plugins::fx_key(3, 0)), Some(original));
         assert!(!app.state.project.mixer[3].slot_on[0]);
         assert_eq!(app.state.project.mixer[3].slot_mix[0], 0.37);
-        assert_eq!(app.state.mixer.slot_names.get(&(3, 0)).map(String::as_str), Some("Lead EQ"));
+        assert_eq!(mixer::slot_appearance(&app.state, 3, 0), appearance);
 
         let mut canvas = os_ui::Canvas::new(1200, 800, 1.).unwrap();
         app.state.plugin_picker.chains.rect = Some(Rect::new(70., 70., 810., 620.));
@@ -851,5 +1117,204 @@ mod tests {
         assert!(!picker::mouse_down(&mut app));
         assert!(!picker::mouse_up(&mut app));
         assert!(!app.state.plugin_picker.chains.focused);
+    }
+
+    fn vocal_app() -> App {
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(crate::app::test_project());
+        app.plugins = Plugins::builtins();
+        app.state.plugdb.rebuild(&app.state.session.plugins);
+        app.state.selected_mixer = 2;
+        app
+    }
+
+    /// The text of knob `name` of the effect in `slot` of insert 2.
+    fn shown(app: &App, slot: u8, name: &str) -> String {
+        let plugin = app.plugins.hosted[&plugins::fx_key(2, slot)].plugin.lock().unwrap();
+        let knob = (0..plugin.param_count()).filter_map(|i| plugin.param_info(i)).find(|i| i.name == name).unwrap_or_else(|| panic!("no knob {name}"));
+        plugin.param_text(knob.id, plugin.param_value(knob.id).unwrap()).unwrap()
+    }
+
+    /// Three sung notes, loud, quiet and loud, each after an "s" (48 kHz, peak at -6 dB).
+    fn voice() -> Vec<f32> {
+        let (rate, each) = (48000f64, 0.6);
+        let (mut phase, mut seed, mut low) = (0f64, 0x1234_5678u32, 0f64);
+        let out: Vec<f64> = (0..(3. * each * rate) as usize).map(|i| {
+            let t = i as f64 / rate;
+            let note = (t / each) as usize;
+            let (u, hz, loud) = (t - note as f64 * each, [220., 261.63, 329.63][note], [0.8, 0.4, 1.][note]);
+            phase += hz / rate;
+            let body = ((u - 0.1) / 0.03).clamp(0., 1.) * ((0.52 - u) / 0.06).clamp(0., 1.);
+            let sung = (1..=30).map(f64::from).map(|h| {
+                let near = |formant: f64, gain: f64| gain / (1. + ((h * hz - formant) / 110.).powi(2));
+                (near(700., 1.) + near(1200., 0.5) + near(2600., 0.25) + 0.02) * (std::f64::consts::TAU * phase * h).sin()
+            }).sum::<f64>();
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            let noise = f64::from(seed) / f64::from(u32::MAX) * 2. - 1.;
+            low += 0.5 * (noise - low);
+            let hiss = ((u - 0.01) / 0.02).clamp(0., 1.) * ((0.11 - u) / 0.03).clamp(0., 1.);
+            (sung * body + (noise - low) * hiss * 0.3) * loud
+        }).collect();
+        let peak = out.iter().fold(0f64, |a, x| a.max(x.abs()));
+        out.iter().map(|x| (x / peak * 0.5) as f32).collect()
+    }
+
+    #[test]
+    fn vocal_chains_answer_to_a_style_or_a_singer() {
+        let chains = View::load();
+        let factory = &chains.chains[..chains.factory_count];
+        assert_eq!(factory.len(), 7 + vocals::RECIPES.len());
+        assert_eq!(factory[6].name, "Mastering Chain – Balanced", "the chains that were there keep their places: favorites are saved by place");
+        for recipe in &vocals::RECIPES {
+            let found = chains.matches(recipe.words, 0);
+            assert_eq!(found.iter().map(|&i| chains.chains[i].name.as_str()).collect::<Vec<_>>(), [recipe.name], "{}", recipe.words);
+            assert_eq!(chains.matches(recipe.name, 0), found);
+            assert!(recipe.words.split(' ').all(|word| !recipe.name.to_lowercase().contains(word)), "a name says how it sounds: {}", recipe.name);
+            let chain = &chains.chains[found[0]];
+            assert!(valid(chain) && chain.group == 1, "{}", recipe.name);
+        }
+        assert!(chains.matches("trap", 0).len() >= 2 && chains.matches("r&b plate", 0).len() >= 2);
+        // "pop" is a style before it is part of a singer's name: the drill chain comes last, whatever the order.
+        for sort in 0..3 {
+            let pop: Vec<_> = chains.matches("pop", sort).into_iter().map(|i| chains.chains[i].name.as_str()).collect();
+            let (last, first) = pop.split_last().unwrap();
+            assert!(first.len() >= 5 && first.iter().all(|name| name.contains("Pop")) && *last == "Drill – Deep Tape", "{pop:?}");
+        }
+    }
+
+    #[test]
+    fn a_voice_comes_out_of_every_vocal_chain() {
+        let mut app = vocal_app();
+        let dry = voice();
+        let loudness = |x: &[f32]| 10. * (x.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / x.len() as f64).log10();
+        for chain in View::load().chains.iter().filter(|c| !c.words.is_empty()) {
+            insert(&mut app, std::slice::from_ref(chain), 2, Some(0)).unwrap_or_else(|e| panic!("{}: {e}", chain.name));
+            let mut sound = [dry.clone(), dry.clone()];
+            for (slot, stage) in (0..).zip(&chain.stages) {
+                let mut plugin = app.plugins.hosted[&plugins::fx_key(2, slot)].plugin.lock().unwrap();
+                assert!(plugin.activate(48000));
+                let before = sound.clone();
+                let [left, right] = &mut sound;
+                for (left, right) in left.chunks_mut(512).zip(right.chunks_mut(512)) { plugin.process_fx(48000, left, right); }
+                let late = plugin.latency() as usize;
+                for (wet, dry) in sound.iter_mut().zip(&before) {
+                    for (i, wet) in wet.iter_mut().enumerate() {
+                        assert!(wet.is_finite(), "{}: {}", chain.name, stage.name);
+                        let dry = i.checked_sub(late).map_or(0., |i| dry[i]);
+                        *wet = dry + (*wet - dry) * stage.mix as f32;
+                    }
+                }
+            }
+            let peak = sound.iter().flatten().fold(0f32, |a, x| a.max(x.abs()));
+            assert!(peak < 1., "{} clips: {peak}", chain.name);
+            let change = loudness(&sound.concat()) - loudness(&dry);
+            assert!(change.abs() < 5., "{}: {change:+.1} dB", chain.name);
+            assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Insert effect chain"));
+            app.mixer_tick();
+        }
+    }
+
+    #[test]
+    fn a_vocal_chain_takes_the_song_s_key() {
+        let chains = View::load();
+        let chain = chains.chains.iter().find(|c| c.words == "travis scott").unwrap();
+        let mut app = vocal_app();
+        insert(&mut app, std::slice::from_ref(chain), 2, Some(0)).unwrap();
+        assert_eq!([shown(&app, 0, "Amount"), shown(&app, 0, "Scale")], ["100.0%", "Chromatic"], "a song without a key");
+        crate::history::undo(&mut app.state);
+        app.mixer_tick();
+        let named = |name: &str| (os_model::chords::FIRST_SCALE..=88).find(|&k| os_model::chords::label(k) == name).unwrap();
+        // Only the project's own key counts: the piano roll's copy can lag behind it.
+        for (scale, name) in [("Major", "Major"), ("Dorian", "Dorian"), ("Blues", "Blues"), ("Whole tone", "Chromatic")] {
+            app.state.project.harmony = Some((9, named(scale) as u8, 0));
+            insert(&mut app, std::slice::from_ref(chain), 2, Some(0)).unwrap();
+            assert_eq!([shown(&app, 0, "Key"), shown(&app, 0, "Scale")], [if name == "Chromatic" { "C" } else { "A" }, name]);
+            crate::history::undo(&mut app.state);
+            app.mixer_tick();
+        }
+        // A scale option of the piano roll stores the C major nobody picked: it must not pull the voice there.
+        app.state.project.harmony = None;
+        crate::harmony::run(&mut app, crate::harmony::HCmd::ScaleOnly);
+        assert!(app.state.project.harmony.is_some());
+        insert(&mut app, std::slice::from_ref(chain), 2, Some(0)).unwrap();
+        assert_eq!(shown(&app, 0, "Scale"), "Chromatic");
+    }
+
+    /// A chain is written in decibels, hertz and beats: this is what the effects' own displays make of it.
+    #[test]
+    fn a_vocal_chain_sets_the_knobs_it_names() {
+        let mut app = vocal_app();
+        let chains = View::load();
+        insert(&mut app, std::slice::from_ref(chains.chains.iter().find(|c| c.words == "travis scott").unwrap()), 2, Some(0)).unwrap();
+        for (slot, name, text) in [
+            (1, "Band 1 type", "High pass"), (1, "Band 1 freq", "85Hz"), (1, "Band 1 width", "55%"), (1, "Band 1 order", "2"), (1, "Band 7 type", "High shelf"), (1, "Band 7 freq", "6000Hz"), (1, "Band 7 level", "4.5dB"),
+            (2, "Ratio", "8:1"), (2, "Attack", "20 µs"), (2, "Release", "50 ms"),
+            (3, "Comp ratio", "4.0:1"), (3, "Comp threshold", "-19.0dB  0.11"), (3, "Comp attack time", "3.00ms"),
+            (4, "Amount", "75.0%"), (5, "Wet only", "On"),
+            (6, "Delay type", "Ping Pong"), (6, "Time", "1:16"), (6, "Feedback level", "30.0%"),
+            (7, "Decay", "3.20 s"), (7, "Pre-delay", "20.0 ms"), (7, "Low cut", "200 Hz"),
+        ] { assert_eq!(shown(&app, slot, name), text, "slot {slot}: {name}"); }
+        // The project holds what the effects play, not what they were before their knobs moved.
+        for slot in 0..8u8 {
+            let stored = app.state.project.mixer[2].slots[usize::from(slot)].as_ref().and_then(crate::project_plugins::wrapped_slot).unwrap();
+            assert_eq!(Some(stored.state), app.plugins.state(plugins::fx_key(2, slot)), "{}", stored.name);
+        }
+        // Every slot plays whole but the doubled voices, which stand beside the voice.
+        let mix = &app.state.project.mixer[2].slot_mix;
+        assert!((mix[5] - 0.2424).abs() < 0.001 && [0, 1, 2, 3, 4, 6, 7].iter().all(|&slot| mix[slot] == 1.));
+    }
+
+    #[test]
+    fn the_steps_of_a_vocal_chain_do_what_they_say() {
+        use vocals::Step;
+        // The FET compressor is at unity with both knobs at -24 dB: 48 + input + output is what it gives back, for what
+        // it held and for the room after it. 15 dB and more is a voice crushed by accident.
+        for recipe in &vocals::RECIPES {
+            for step in recipe.steps {
+                if let Step::Fet { ratio, output, .. } = *step {
+                    let back = 48. + vocals::fet_input(ratio) + output;
+                    assert!((3. ..=13.).contains(&back), "{} gives back {back:.1} dB", recipe.name);
+                }
+            }
+        }
+        // The exciter makes harmonics: a 5 kHz tone comes out with some of its third, at 15 kHz.
+        let mut app = vocal_app();
+        let chains = View::load();
+        let chain = chains.chains.iter().find(|c| c.words == "young thug").unwrap();
+        insert(&mut app, std::slice::from_ref(chain), 2, Some(0)).unwrap();
+        let slot = chain.stages.iter().position(|s| s.name == "ML Press").unwrap() as u8;
+        let mut plugin = app.plugins.hosted[&plugins::fx_key(2, slot)].plugin.lock().unwrap();
+        assert!(plugin.activate(48000));
+        let wave = |hz: f64, i: usize| (std::f64::consts::TAU * hz * i as f64 / 48000.).sin_cos();
+        let mut left: Vec<f32> = (0..24000).map(|i| (0.125 * wave(5000., i).0) as f32).collect();
+        let mut right = left.clone();
+        for (left, right) in left.chunks_mut(512).zip(right.chunks_mut(512)) { plugin.process_fx(48000, left, right); }
+        let tone = |hz: f64| {
+            let (s, c) = left.iter().enumerate().skip(4800).fold((0., 0.), |(s, c), (i, v)| (s + f64::from(*v) * wave(hz, i).0, c + f64::from(*v) * wave(hz, i).1));
+            s.hypot(c)
+        };
+        let third = 20. * (tone(15000.) / tone(5000.)).log10();
+        assert!((-45. ..-15.).contains(&third), "third harmonic at {third:.1} dB");
+    }
+
+    #[test]
+    fn a_copy_of_a_vocal_chain_keeps_its_knobs() {
+        let mut app = vocal_app();
+        super::super::open(&mut app, Target::Fx(None));
+        super::super::act(&mut app, Hit::Filter(FILTER));
+        app.state.plugin_picker.query.set("daft punk");
+        super::super::act(&mut app, Hit::ChainDuplicate);
+        super::super::act(&mut app, Hit::ChainSave);
+        let chains = &app.state.plugin_picker.chains.chains;
+        let (copy, original) = (chains.last().unwrap(), chains.iter().find(|c| c.words == "daft punk").unwrap());
+        assert_eq!((copy.name.as_str(), copy.group, copy.words), ("Electronic – Robot Copy", 1, ""));
+        assert_eq!(copy.stages, original.stages);
+        let saved: Chain = serde_json::from_str(&serde_json::to_string(copy).unwrap()).unwrap();
+        assert_eq!(&saved, copy);
+        let mut broken = saved;
+        broken.stages[0].knobs[0].1 = f64::NAN;
+        assert!(!valid(&broken));
     }
 }

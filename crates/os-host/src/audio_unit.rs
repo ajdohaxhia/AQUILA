@@ -9,6 +9,7 @@ use std::ffi::{CStr, c_char, c_void};
 use std::path::{Path, PathBuf};
 use std::ptr::{self, NonNull};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use os_engine::TransportInfo;
 
 pub const REGISTRY_PATH: &str = "macOS Audio Units";
@@ -69,7 +70,8 @@ unsafe extern "C" {
     fn lm_au_destroy(instance: *mut c_void);
     fn lm_au_activate(instance: *mut c_void, rate: f64) -> i32;
     fn lm_au_reset(instance: *mut c_void);
-    fn lm_au_render(instance: *mut c_void, frames: u32, left: *mut f32, right: *mut f32) -> i32;
+    fn lm_au_bus_count(instance:*mut c_void)->u32;
+    fn lm_au_render(instance: *mut c_void, bus:u32, frames: u32, left: *mut f32, right: *mut f32) -> i32;
     fn lm_au_transport(instance: *mut c_void, time: *const Transport);
     fn lm_au_midi(instance: *mut c_void, offset: u32, status: u32, data1: u32, data2: u32);
     fn lm_au_param_ids(instance: *mut c_void, ids: *mut u32, capacity: u32) -> u32;
@@ -140,7 +142,7 @@ impl Library for Registry {
         let native = unsafe { lm_au_new(number(0), number(8), number(16), &mut status) };
         let native = NonNull::new(native).ok_or_else(|| format!("Could not open {} (Audio Unit error {status})", desc.name))?;
         let mut instance = Unit {
-            native, desc: desc.clone(), rate: 0, requested: 0, failed_rate: 0, delay: 0, editor: false,
+            native: Arc::new(UnitInstance { handle: native, editor_open: AtomicBool::new(false) }), aux:Default::default(), buses:1, desc: desc.clone(), rate: 0, requested: 0, failed_rate: 0, delay: 0,
             notes: [false; 128], sounding: false, overflow: false,
             queue: Vec::with_capacity(EVENT_LIMIT), params: Vec::new(), observed: Vec::new(),
             transport: None,
@@ -156,14 +158,44 @@ enum Event {
     Param(u32, f32),
 }
 
+// Cocoa editor calls run on the main thread. The C shim uses separate
+// editor/view and rendering fields. Keep its AudioUnit alive through each job.
+struct UnitInstance {
+    handle: NonNull<c_void>,
+    editor_open: AtomicBool,
+}
+
+impl UnitInstance {
+    fn perform(&self, action: crate::EditorAction) -> Result<(u32, u32), String> {
+        match action {
+            crate::EditorAction::Open { parent, scale } => {
+                let (mut width, mut height) = (0, 0);
+                let open = unsafe { lm_au_open_editor(self.handle.as_ptr(), parent, scale, &mut width, &mut height) };
+                self.editor_open.store(open, Ordering::Release);
+                if open { Ok((width, height)) } else { Err("This Audio Unit could not open a Cocoa editor".into()) }
+            }
+            crate::EditorAction::Close => {
+                self.editor_open.store(false, Ordering::Release);
+                unsafe { lm_au_close_editor(self.handle.as_ptr()) };
+                Ok((0, 0))
+            }
+        }
+    }
+}
+
+impl Drop for UnitInstance {
+    fn drop(&mut self) { unsafe { lm_au_destroy(self.handle.as_ptr()) }; }
+}
+
 struct Unit {
-    native: NonNull<c_void>,
+    native: Arc<UnitInstance>,
+    aux:crate::instrument_outputs::InstrumentOutputs,
+    buses:usize,
     desc: Descriptor,
     rate: u32,
     requested: u32,
     failed_rate: u32,
     delay: u32,
-    editor: bool,
     notes: [bool; 128],
     sounding: bool,
     overflow: bool,
@@ -176,14 +208,8 @@ struct Unit {
 // The host serializes calls with its existing plugin lock. Editor operations run on the UI thread.
 unsafe impl Send for Unit {}
 
-impl Drop for Unit {
-    fn drop(&mut self) {
-        unsafe { lm_au_destroy(self.ptr()) };
-    }
-}
-
 impl Unit {
-    fn ptr(&self) -> *mut c_void { self.native.as_ptr() }
+    fn ptr(&self) -> *mut c_void { self.native.handle.as_ptr() }
 
     fn init_parameters(&mut self) {
         let p = self.ptr();
@@ -257,7 +283,7 @@ impl Unit {
     }
 
     fn render(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], instrument: bool) {
-        if instrument { left.fill(0.); right.fill(0.); }
+        if instrument { self.aux.begin(left.len()); left.fill(0.); right.fill(0.); }
         if rate != self.rate || rate == 0 {
             if rate != self.failed_rate { self.requested = rate; }
             self.queue.clear();
@@ -271,6 +297,7 @@ impl Unit {
             playing: false, tempo: 120., frame: 0, beats: 0., bar_start: 0., bar: 0,
             numerator: 4, denominator: 4, looping: None,
         });
+        let mut auxiliary_sounding=false;
         for start in (0..n).step_by(FRAMES) {
             let end = (start + FRAMES).min(n);
             let time = if time.playing { time.advanced(start as u64, rate) } else { time };
@@ -293,17 +320,32 @@ impl Unit {
                 }
             }
             unsafe {
-                lm_au_render(p, (end - start) as u32, left[start..end].as_mut_ptr(), right[start..end].as_mut_ptr());
+                lm_au_render(p, 0,(end - start) as u32, left[start..end].as_mut_ptr(), right[start..end].as_mut_ptr());
+            }
+            if instrument && self.buses>1 {
+                let mut l=[0.;FRAMES];let mut r=[0.;FRAMES];
+                for bus in 1..self.buses {
+                    let n=end-start;
+                    if unsafe{lm_au_render(p,bus as u32,n as u32,l.as_mut_ptr(),r.as_mut_ptr())}==0 {
+                        auxiliary_sounding |= self.aux.route(bus-1,start,(&l[..n],&r[..n]),(&mut left[start..end],&mut right[start..end]));
+                    }
+                }
             }
         }
         self.queue.clear();
         if instrument {
-            self.sounding = left.iter().chain(right.iter()).any(|sample| sample.abs() > 1e-6);
+            self.sounding = auxiliary_sounding || left.iter().chain(right.iter()).any(|sample| sample.abs() > 1e-6);
         }
     }
 }
 
 impl Instrument for Unit {
+    fn route_midi(&mut self, event: os_engine::instrument::MidiEvent) {
+        self.midi(event.offset, event.bytes);
+    }
+    fn set_split_outputs(&mut self,split:bool){self.aux.split=split;}
+    fn extra_outputs(&self)->usize{self.aux.count()}
+    fn extra_output(&mut self,port:usize,l:&mut[f32],r:&mut[f32])->bool{self.aux.read(port,l,r)}
     fn note_on(&mut self, offset: u32, key: u8, velocity: f32) {
         if key < 128 {
             self.notes[key as usize] = true;
@@ -326,6 +368,9 @@ impl Instrument for Unit {
 }
 
 impl HostedEffect for Unit {
+    fn route_midi_fx(&mut self, event: os_engine::instrument::MidiEvent) {
+        self.midi(event.offset, event.bytes);
+    }
     fn process_fx(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) { self.render(rate, left, right, false); }
     fn reset_fx(&mut self) { self.clear(); }
     fn param_fx(&mut self, offset: u32, index: u32, value: f64) { self.automate(offset, index, value); }
@@ -341,6 +386,8 @@ impl Plugin for Unit {
         self.requested = 0;
         let status = unsafe { lm_au_activate(self.ptr(), f64::from(rate)) };
         self.rate = if status == 0 { rate } else { 0 };
+        self.buses=if status==0{(unsafe{lm_au_bus_count(self.ptr())}) as usize}else{0};
+        self.aux.configure(self.buses.saturating_sub(1),FRAMES);
         self.failed_rate = if status == 0 { 0 } else { rate };
         self.delay = (unsafe { lm_au_latency(self.ptr()) } * f64::from(self.rate)).round().max(0.) as u32;
         if self.params.is_empty() { self.init_parameters(); }
@@ -372,19 +419,22 @@ impl Plugin for Unit {
 
     fn set_offline(&mut self, offline: bool) { unsafe { lm_au_offline(self.ptr(), u32::from(offline)) }; }
     fn has_editor(&self) -> bool { unsafe { lm_au_has_editor(self.ptr()) } }
-    fn editor_open(&self) -> bool { self.editor }
+    fn editor_open(&self) -> bool { self.native.editor_open.load(Ordering::Acquire) }
+    fn editor_session(&mut self) -> Option<crate::EditorSession> {
+        let native = Arc::downgrade(&self.native);
+        Some(Box::new(move |action| {
+            native.upgrade().ok_or("Audio Unit was removed")?.perform(action)
+        }))
+    }
     fn open_editor(&mut self, parent: *mut c_void, scale: f32) -> Result<(u32, u32), String> {
-        let (mut width, mut height) = (0, 0);
-        self.editor = unsafe { lm_au_open_editor(self.ptr(), parent, scale, &mut width, &mut height) };
-        if self.editor { Ok((width, height)) } else { Err("This Audio Unit could not open a Cocoa editor".into()) }
+        self.native.perform(crate::EditorAction::Open { parent, scale })
     }
     fn editor_size(&self) -> Option<(u32, u32)> {
         let (mut width, mut height) = (0, 0);
         unsafe { lm_au_editor_size(self.ptr(), &mut width, &mut height) }.then_some((width, height))
     }
     fn close_editor(&mut self) {
-        self.editor = false;
-        unsafe { lm_au_close_editor(self.ptr()) };
+        let _ = self.native.perform(crate::EditorAction::Close);
     }
     fn param_count(&self) -> usize { self.params.len() }
     fn param_info(&self, index: usize) -> Option<ParamInfo> { self.params.get(index).cloned() }
@@ -399,7 +449,7 @@ impl Plugin for Unit {
     }
 
     fn take_param_events(&mut self) -> Vec<ParamEvent> {
-        if !self.editor { return Vec::new(); }
+        if !self.editor_open() { return Vec::new(); }
         let mut events = Vec::new();
         for (i, param) in self.params.iter().enumerate().filter(|(_, p)| p.automatable) {
             let value = self.read(param);

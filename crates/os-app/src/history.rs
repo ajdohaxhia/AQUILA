@@ -57,16 +57,24 @@ pub const REPLACE_CHANNEL: &str = "Replace channel";
 /// A mixer track's audio input, output, record source or monitor mode changed (`track_io`).
 pub const MIXER_TRACK_IO: &str = "Mixer track audio input / output";
 
+/// The steps of one custom action, as one (`end_sequence`).
+pub const CUSTOM_ACTION: &str = "Custom action sequence";
+
 /// What a step changes, as it is on the other side of the step.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Snap {
     Session(Box<session_history::Snap>),
+    /// The whole project before a merge of another one into it.
+    ProjectMerge(Box<crate::project_merge::Snapshot>),
     MixerDelete(Box<crate::mixer::DeleteSnapshot>),
+    MixerState(Box<crate::mixer_presets::Snapshot>),
     AttachedInstrument { generator:Box<Snap>, playlist:Box<crate::playlist::Snapshot>, mixer:Option<Box<crate::mixer::ChannelCopy>>, n:u16, selected:u16 },
     ChannelEnabled(usize,bool),
     /// Permutation to apply, with a channel snapshot only when protecting a shared edit.
     RackOrder(Vec<usize>, Option<Vec<os_model::Channel>>),
     PitchFollow(usize,bool,i32),
+    PlaybackDelay(usize, i16),
+    MidiOutCcMap(usize, Option<os_model::MidiCcMap>),
     AudioWarps(Vec<os_model::AudioWarp>),
     AudioEdits(Vec<os_model::audio_edit::Document>),
     Vocals(Vec<os_model::vocal::Edit>),
@@ -76,6 +84,7 @@ pub enum Snap {
     ClipFxTargets(Vec<os_model::Automation>,Vec<os_model::InitControl>,Vec<os_model::PeakLink>),
     StackInstrument(Box<RackSide>,usize,Vec<u8>),
     Tempo(f64),
+    RegionSelection(Option<(u32,u32)>),
     Scoring(usize, os_model::timeline::Timeline),
     Ara(usize, Option<String>, Option<Vec<u8>>),
     MixerInsert { n:u16,count:u16,remove:bool,previous:u16,selection:Vec<u16> },
@@ -83,41 +92,61 @@ pub enum Snap {
     WithMixerInsert { insert:Box<Snap>, edit:Box<Snap> },
     MixerMoves { moves:Vec<(u16,u16)>,arrangements:Vec<os_model::Arrangement>,lanes:Vec<(u16,u16,u16,u16)> },
     MixerMove { from:u16,to:u16,arrangements:Vec<os_model::Arrangement>,lanes:Vec<(u16,u16,u16,u16)> },
+    SplitOutputs(usize,bool),
+    NoteDestination(usize,Option<u16>),
+    PluginMidi(usize,os_model::PluginMidiPorts),
     ChannelRoute(usize,u16),
-    SampleRoute { sample: Box<Snap>, route: u16, name: Option<String>, insert: Option<bool> },
+    SampleRoute { sample: Box<Snap>, route: u16, name: Option<String>, auto_instrument: Option<u16>, insert: Option<bool> },
     InstrumentLanes(Vec<(u16,u16,u16,u16)>),
     /// Pattern `number`'s notes, control points and length (the piano roll, the step sequencer).
-    Pattern { number: u16, notes: Vec<Note>, controls: Vec<ControlPoint>, length: Option<u32>, loops: (Vec<(u16, u32)>, Option<u32>) },
+    Pattern { number: u16, notes: Vec<Note>, controls: Vec<ControlPoint>, length: Option<u32>, loops: (Vec<(u16, u32)>, Option<u32>), midi_warp: Vec<u32> },
+    /// One explicitly created pattern and the selection before its creation.
+    PatternSlot(u16, Option<Box<os_model::Pattern>>, u16, Option<os_model::ClipSource>),
     /// The playlist (`playlist::capture`).
     Playlist(Box<crate::playlist::Snapshot>),
     ClipPickerOrder(Vec<os_model::ClipSource>),
     /// A knob's value: the model's own for the channel knobs, else the knob's 0..1; `None` for a send with no level
     /// record (at unity), so undo leaves none behind.
     Knob(KnobId, Option<f64>),
+    Varispeed(i16, Option<u32>),
     /// Mixer track `.0`'s volume fader (0..1, the fader law; `None`: the track's default).
     Fader(u16, Option<f64>),
+    MixerRoutes(u16, Vec<u16>, Vec<(u16, f64)>),
     TrackColor(u16,Option<os_model::Rgb>),
+    PianoPartColor(usize, Option<os_model::Rgb>),
+    MidiLinks(Vec<os_model::midi_patch::Link>),
+    PluginModulation(Vec<os_model::modulation::Plugin>),
     TrackName(u16, Option<String>),
     SourceColor(os_model::ClipSource, Option<os_model::Rgb>, Option<os_model::Rgb>),
+    SourceName(os_model::ClipSource, Option<String>),
     CutGroups(u16,u32,u32),
     Effects(u16, bool, bool),
     SlotEnabled(u16, u8, bool),
     EffectOrder(u16, Vec<u8>),
     AllEffects(bool),
     StripProfile(u16,u16),
+    TameMode(u16, bool),
     StripBypass(u16,bool),
     DriveType(u16,u16),
     EqPosition(u16,bool),
+    MixerInputFormat(u16, bool),
     MixerRecording(u16, os_model::MixerRecording),
+    InputDelay(u16, String, Option<i32>),
     HardwareOutput(u16, Option<os_model::HardwareOutput>),
     EqEnabled(u16, bool),
     MixerLock(u16, bool),
     MixerGroupLock(u16, bool),
+    MixerSeparator(u16, bool, Option<String>),
     ChannelLayout(u16,u8),
     Tune(u16,[u16;4]),
     TuneEnabled(u16,bool),
     PeakLinks(Vec<os_model::PeakLink>),
     MixerChannel(Box<crate::mixer::ChannelCopy>),
+    AnalogConsole(os_model::AnalogConsole),
+    ConsoleDesk(Option<os_model::ConsoleDesk>),
+    ConsoleCapture(u16, Option<os_model::ConsoleCapture>),
+    ConsoleDrive(u16, Option<u8>),
+    StripMap(u16, Option<os_model::StripMapping>),
     RackStrips(Vec<crate::mixer::ChannelCopy>),
     /// Parameter `.1` of hosted plugin instance `.0` (normalized), set by Lemon Studio itself (`crate::params`).
     Param(usize, usize, f64),
@@ -192,6 +221,7 @@ impl Timebase {
 /// and the playlist's clip source.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RackSide {
+    pub modulation: Vec<os_model::modulation::Plugin>,
     pub row: usize,
     pub ch: Option<os_model::Channel>,
     pub groups: Vec<crate::rack::Group>,
@@ -204,10 +234,17 @@ pub struct RackSide {
 }
 
 impl Rows {
+    pub(crate) fn mixer_bytes(&self) -> usize { self.mixer.as_ref().map_or(0, |snapshot| snapshot.bytes()) }
+
     /// The rack as it is now, `full` or not.
     pub fn now(s: &State, full: bool, gone: Vec<usize>, back: Vec<(usize, usize, Vec<u8>)>) -> Rows {
         let (p, r) = (&s.session.project, &s.rack);
         Rows {
+            mixer: None,
+            auto_inserts: p.mixer.iter().filter_map(|m| m.auto_instrument.map(|owner| (m.index, owner))).collect(),
+            midi_links:p.midi_links.clone(),
+            modulation:p.plugin_modulation.clone(),
+            instrument_lanes: p.instrument_lanes.clone(),
             ara_links: p.mixer.iter().flat_map(|track| {
                 track.slots.iter().enumerate().filter_map(|(index, slot)| {
                     let slot = slot.as_ref()?;
@@ -267,9 +304,12 @@ impl Rows {
                 track.slots[slot] = Some(link);
             }
         }
+        p.midi_links=self.midi_links;
+        p.plugin_modulation=self.modulation;
         p.vocal_edits=self.vocal_edits;
         p.audio_edits=self.audio_edits;
         p.mpe.channels=self.mpe_channels;
+        p.instrument_lanes = self.instrument_lanes;
         p.clip_fx_channels=self.clip_fx_channels;
         p.clip_picker_order = self.clip_picker_order;
         s.playlist.picker_ui.selected.clear();
@@ -292,6 +332,14 @@ impl Rows {
         s.playlist.hover_clip = None;
         let back = if self.full { self.back } else { Vec::new() };
         s.rows_moved.push((map, back));
+        if let Some(mixer) = self.mixer {
+            mixer.put(s);
+        } else {
+            for track in &mut s.project.mixer {
+                track.auto_instrument = self.auto_inserts.iter()
+                    .find_map(|&(insert, owner)| (insert == track.index).then_some(owner));
+            }
+        }
         crate::rack::autosize(s);
     }
 }
@@ -315,6 +363,7 @@ impl Tail {
     pub fn now(s: &State, from: usize) -> Tail {
         let r = &s.rack;
         Tail {
+            modulation:s.project.plugin_modulation.clone(),
             from,
             chans: s.project.channels.get(from..).map(<[os_model::Channel]>::to_vec).unwrap_or_default(),
             groups: r.groups.clone(),
@@ -331,6 +380,7 @@ impl RackSide {
     pub fn now(s: &State, row: usize) -> RackSide {
         let r = &s.rack;
         RackSide {
+            modulation:s.project.plugin_modulation.clone(),
             row,
             ch: s.project.channels.get(row).cloned(),
             groups: r.groups.clone(),
@@ -344,7 +394,20 @@ impl RackSide {
     }
 }
 
+fn rescale_pattern(p: &mut os_model::Pattern, from: u16, to: u16) {
+    os_model::rescale_midi_warp(&mut p.midi_warp, from, to);
+    p.notes.iter_mut().for_each(|n| n.rescale(from, to));
+    p.controls.iter_mut().for_each(|c| c.rescale(from, to));
+    p.markers.iter_mut().for_each(|m| m.rescale(from, to));
+    p.length = p.length.map(|l| os_model::rescale_length(l, from, to));
+}
+
 impl Snap {
+    pub(crate) fn mixer_routes(s: &State, track: u16) -> Option<Self> {
+        let channel = crate::mixer::track(s, track)?;
+        Some(Self::MixerRoutes(track, channel.routes.clone(), channel.send_levels.clone()))
+    }
+
     pub fn ara(s:&State,row:usize)->Option<Self>{let c=s.project.channels.get(row)?;Some(Self::Ara(row,c.plugin.clone(),c.plugin_state.clone()))}
 
     pub fn source_color(s: &State, source: os_model::ClipSource) -> Snap {
@@ -365,6 +428,7 @@ impl Snap {
             length: p.and_then(|p| p.length),
             // Its loops and loop mode (FL's loop edits are steps of this kind).
             loops: p.map_or((Vec::new(), None), |p| (p.loops.clone(), p.loop_mode)),
+            midi_warp: p.map(|p| p.midi_warp.clone()).unwrap_or_default(),
         }
     }
 
@@ -375,11 +439,21 @@ impl Snap {
         Some(Snap::Sample { row, path, name, root: ch.misc.root, stretch: ch.sound.stretch, flags: ch.sound.sampler_flags })
     }
 
+    pub(crate) fn pattern_slot(s: &State, number: u16) -> Self {
+        Self::PatternSlot(
+            number,
+            s.project.pattern(number).cloned().map(Box::new),
+            s.pattern,
+            s.playlist.source,
+        )
+    }
+
     /// What this covers, as the project has it now.
     fn now(&self, s: &State) -> Snap {
         match self {
             Snap::Session(snapshot) => Snap::Session(Box::new(snapshot.now(&s.session))),
             Snap::MixerDelete(_)=>Snap::MixerDelete(Box::new(crate::mixer::DeleteSnapshot::now(s))),
+            Snap::MixerState(_) => Snap::MixerState(Box::new(crate::mixer_presets::Snapshot::now(s))),
             Snap::AttachedInstrument{generator,mixer,n,..}=>Snap::AttachedInstrument{generator:Box::new(generator.now(s)),playlist:Box::new(crate::playlist::capture(s)),mixer:if mixer.is_none(){crate::mixer::channel_copy(s,*n).map(Box::new)}else{None},n:*n,selected:s.selected_mixer},
             Snap::ClipFxTargets(..)=>Snap::ClipFxTargets(s.project.automations.clone(),s.project.init_controls.clone(),s.project.peak_links.clone()),
             Snap::MpeConfig(_)=>Snap::MpeConfig(s.project.mpe.channels.clone()),
@@ -392,6 +466,7 @@ impl Snap {
             Snap::AudioEdits(_)=>Snap::AudioEdits(s.project.audio_edits.clone()),
             Snap::Vocals(_)=>Snap::Vocals(s.project.vocal_edits.clone()),
             Snap::AudioWarps(_)=>Snap::AudioWarps(s.project.audio_warps.clone()),
+            Snap::RegionSelection(_) => Snap::RegionSelection(s.project.playlist_loop),
             Snap::Scoring(i, _) => Snap::Scoring(*i, s.project.arrangements.get(*i).map(|a| a.timeline.clone()).unwrap_or_default()),
             Snap::Tempo(_) => Snap::Tempo(s.tempo),
             Snap::MixerInsert{n,count,remove,..}=>Snap::MixerInsert{n:*n,count:*count,remove:!*remove,previous:s.selected_mixer,selection:s.mixer.sel.clone()},
@@ -401,39 +476,64 @@ impl Snap {
             Snap::InstrumentLanes(_)=>Snap::InstrumentLanes(s.project.instrument_lanes.clone()),
             Snap::Ara(row,..) => Self::ara(s,*row).unwrap_or_else(||self.clone()),
             Snap::SourceColor(source, ..) => Snap::source_color(s, *source),
+            Snap::SourceName(source, _) => Snap::SourceName(*source, match source {
+                os_model::ClipSource::Pattern(n) => s.project.pattern(*n).and_then(|p| p.name.clone()),
+                os_model::ClipSource::Channel(n) => s.project.channel(*n).and_then(|c| c.name.clone()),
+            }),
             Snap::Pattern { number, .. } => Snap::pattern(s, *number),
+            Snap::PatternSlot(number, ..) => Snap::pattern_slot(s, *number),
             Snap::ClipPickerOrder(_) => Snap::ClipPickerOrder(s.project.clip_picker_order.clone()),
             Snap::Playlist(_) => Snap::Playlist(Box::new(crate::playlist::capture(s))),
             Snap::Knob(id, _) => Snap::Knob(*id, knob_value(s, *id)),
+            Snap::Varispeed(..) => Snap::Varispeed(s.project.varispeed_cents, s.project.varispeed_tuning_millihz),
             // A track or an instance gone since is left as the step has it (`put` does nothing then).
             Snap::CutGroups(id,_,_) => s.project.channel(*id).map_or_else(||self.clone(),|c| Snap::CutGroups(*id,c.misc.cut,c.misc.cut_by)),
             Snap::TrackColor(t,_) => Snap::TrackColor(*t,crate::mixer::track(s,*t).and_then(|m|m.color)),
+            Snap::PianoPartColor(row, _) => Snap::PianoPartColor(*row, s.project.channels.get(*row).and_then(|c| c.rack.piano_part_color)),
+            Snap::MidiLinks(_)=>Snap::MidiLinks(s.project.midi_links.clone()),
+            Snap::PluginModulation(_)=>Snap::PluginModulation(s.project.plugin_modulation.clone()),
             Snap::TrackName(t, _) => Snap::TrackName(*t, crate::mixer::track(s, *t).and_then(|m| m.name.clone())),
             Snap::Fader(t, _) => crate::mixer::track(s, *t).map_or_else(|| self.clone(), |m| Snap::Fader(*t, m.volume)),
+            Snap::StripMap(n,_) => Snap::StripMap(*n,crate::rack_mixer::mapped::get(s,*n).cloned()),
             Snap::RackStrips(v) => Snap::RackStrips(v.iter().filter_map(|c|crate::mixer::channel_copy(s,c.track.index)).collect()),
             Snap::EffectOrder(t, slots) => Snap::EffectOrder(*t, slots.iter().rev().copied().collect()),
             Snap::MixerChannel(c) => crate::mixer::channel_copy(s,c.track.index).map(|c|Snap::MixerChannel(Box::new(c))).unwrap_or_else(||self.clone()),
+            Snap::AnalogConsole(_) => Snap::AnalogConsole(s.project.analog_console),
+            Snap::ConsoleDesk(_) => Snap::ConsoleDesk(s.project.console_desk.clone()),
+            Snap::ConsoleCapture(index, _) => Snap::ConsoleCapture(*index, crate::mixer::track(s, *index).and_then(|m| m.console_capture.clone())),
+            Snap::ConsoleDrive(index, _) => Snap::ConsoleDrive(*index, crate::mixer::track(s, *index).and_then(|m| m.console_drive)),
+            Snap::MixerRoutes(track, ..) => Self::mixer_routes(s, *track).unwrap_or_else(|| self.clone()),
             Snap::ChannelLayout(t,_) => crate::mixer::track(s,*t).map_or_else(||self.clone(),|m|Snap::ChannelLayout(*t,m.channel_layout)),
             Snap::PeakLinks(_)=>Snap::PeakLinks(s.project.peak_links.clone()),
             Snap::TuneEnabled(t,_) => crate::mixer::track(s,*t).map_or_else(||self.clone(),|m|Snap::TuneEnabled(*t,m.tune_enabled)),
             Snap::Tune(t,_) => crate::mixer::track(s,*t).map_or_else(||self.clone(),|m|Snap::Tune(*t,m.tune)),
             Snap::MixerLock(t, _) => Snap::MixerLock(*t, crate::mixer::individually_locked(s, *t)),
             Snap::MixerGroupLock(t, _) => Snap::MixerGroupLock(*t, crate::mixer::group_locked(s, *t)),
+            Snap::MixerSeparator(t, ..) => crate::mixer::track(s, *t)
+                .map(|m| Snap::MixerSeparator(*t, m.separator, m.separator_name.clone()))
+                .unwrap_or_else(|| self.clone()),
             Snap::EqEnabled(t, _) => crate::mixer::track(s, *t).map_or_else(|| self.clone(), |m| Snap::EqEnabled(*t, m.slot_on[usize::from(crate::mini_eq::SLOT)])),
+            Snap::MixerInputFormat(t,_) => Snap::MixerInputFormat(*t, crate::mixer::track(s,*t).is_some_and(|m| m.mono_input)),
             Snap::MixerRecording(t,_) => Snap::MixerRecording(*t,crate::recording_pickup::settings(s,*t)),
+            Snap::InputDelay(t, key, _) => Snap::InputDelay(
+                *t, key.clone(), crate::mixer::track(s, *t).and_then(|m| m.input_delays.get(key).copied()),
+            ),
             Snap::HardwareOutput(t, _) => Snap::HardwareOutput(*t, crate::mixer::track(s, *t).and_then(|m| m.hardware_output.clone())),
             Snap::EqPosition(t,_) => crate::mixer::track(s,*t).map_or_else(||self.clone(),|m|Snap::EqPosition(*t,m.parametric_pre)),
             Snap::DriveType(t,_) => crate::mixer::track(s,*t).map_or_else(||self.clone(),|m|Snap::DriveType(*t,m.strip[6])),
             Snap::StripBypass(t,_) => crate::mixer::track(s,*t).map_or_else(||self.clone(),|m|Snap::StripBypass(*t,m.strip_bypassed)),
+            Snap::TameMode(t, _) => crate::mixer::track(s, *t).map_or_else(|| self.clone(), |m| Snap::TameMode(*t, m.tame_hard)),
             Snap::StripProfile(t,_) => crate::mixer::track(s,*t).map_or_else(||self.clone(),|m|Snap::StripProfile(*t,m.strip[5])),
             Snap::AllEffects(_) => Snap::AllEffects(s.mixer.all_fx_bypassed),
             Snap::SlotEnabled(t, k, _) => crate::mixer::track(s, *t).and_then(|m| m.slot_on.get(usize::from(*k))).map_or_else(|| self.clone(), |v| Snap::SlotEnabled(*t, *k, *v)),
             Snap::Effects(t, _, _) => crate::mixer::track(s, *t).map_or_else(|| self.clone(), |m| Snap::Effects(*t, m.slots_enabled, s.mixer.all_fx_bypassed)),
             Snap::ChannelEnabled(row,_) => s.project.channels.get(*row).map_or_else(||self.clone(),|c|Snap::ChannelEnabled(*row,c.enabled)),
             Snap::RackOrder(order, _) => Snap::RackOrder(crate::rack::inverse_order(order), s.collaborating.then(|| s.project.channels.clone())),
+            Snap::MidiOutCcMap(row, _) => Snap::MidiOutCcMap(*row, s.project.channels.get(*row).and_then(|c| c.midi_out_cc_map.clone())),
+            Snap::PlaybackDelay(row, _) => s.project.channels.get(*row).map_or_else(||self.clone(), |c| Snap::PlaybackDelay(*row, c.misc.playback_delay_ms)),
             Snap::PitchFollow(row,..) => s.project.channels.get(*row).map_or_else(||self.clone(),|c|Snap::PitchFollow(*row,c.misc.main_pitch,c.misc.pitch_follow_offset)),
             Snap::NativeState(snapshot) => Snap::NativeState(snapshot.now(s).unwrap_or_else(|| snapshot.clone())),
-            Snap::Param(key, i, _) => crate::params::param_value(s, *key, *i).map_or_else(|| self.clone(), |v| Snap::Param(*key, *i, v)),
+            Snap::Param(key, i, _) => crate::params::edit_value(s, *key, *i).map_or_else(|| self.clone(), |v| Snap::Param(*key, *i, v)),
             Snap::TrackIo(t, _) => crate::mixer::track(s, *t).map_or_else(|| self.clone(), |m| Snap::TrackIo(*t, track_io_of(m))),
             // A channel gone since is left as the step has it (`put` does nothing then).
             Snap::Sample { row, .. } => Snap::sample(s, *row).unwrap_or_else(|| self.clone()),
@@ -449,20 +549,31 @@ impl Snap {
             Snap::Generator(r, g) => Snap::Generator(Box::new(RackSide::now(s, r.row)), *g),
             Snap::Settings(_) => Snap::Settings(Settings::now(s)),
             // The other side of the delete, with the instruments kept for the next undo.
-            Snap::Rows(r) => Snap::Rows(Box::new(Rows::now(s, !r.full, r.gone.clone(), r.back.clone()))),
+            Snap::Rows(r) => {
+                let mut next = Rows::now(s, !r.full, r.gone.clone(), r.back.clone());
+                if r.mixer.is_some() {
+                    next.mixer = Some(Box::new(crate::mixer::DeleteSnapshot::now(s)));
+                }
+                Snap::Rows(Box::new(next))
+            },
             Snap::Insert(r, g) => Snap::Insert(Box::new(Rows::now(s, !r.full, r.gone.clone(), Vec::new())), *g),
             // A channel gone since is left as the step has it (`put` does nothing then).
             Snap::Replace(r) => match s.project.channels.get(r.row) {
-                Some(ch) => Snap::Replace(Box::new(Replaced { row: r.row, ch: ch.clone(), host: r.other.clone(), other: r.host.clone() })),
+                Some(ch) => Snap::Replace(Box::new(Replaced { row: r.row, ch: ch.clone(), host: r.other.clone(), other: r.host.clone(), modulation:s.project.plugin_modulation.clone() })),
                 None => self.clone(),
             },
             Snap::Timebase(_) => Snap::Timebase(Box::new(Timebase::now(s))),
             Snap::Info(_) => Snap::Info(Box::new(s.project.info.clone())),
+            Snap::ProjectMerge(_) => Snap::ProjectMerge(Box::new(crate::project_merge::Snapshot::now(s))),
             Snap::SampleRoute { sample, route, insert, .. } => Snap::SampleRoute {
                 sample: Box::new(sample.now(s)), route: *route,
                 name: crate::mixer::track(s, *route).and_then(|m| m.name.clone()),
+                auto_instrument: crate::mixer::track(s, *route).and_then(|m| m.auto_instrument),
                 insert: insert.map(|remove| !remove),
             },
+            Snap::NoteDestination(row,_) => Snap::NoteDestination(*row, s.project.channels.get(*row).and_then(|c| c.misc.note_destination)),
+            Snap::PluginMidi(key, ports) => Snap::PluginMidi(*key, crate::plugin_midi::ports(&s.project, *key).unwrap_or(*ports)),
+            Snap::SplitOutputs(row,_) => Snap::SplitOutputs(*row,s.project.channels.get(*row).is_some_and(|c|c.misc.split_outputs)),
             Snap::ChannelRoute(row,_) => Snap::ChannelRoute(*row,s.project.channels.get(*row).map_or(0,|c|c.mixer_track)),
             Snap::Several(v) => Snap::Several(v.iter().map(|x| x.now(s)).collect()),
             // What each command would put back, as it is now (`swap` applies them).
@@ -487,7 +598,8 @@ impl Snap {
         match self {
             Snap::Session(s) => s.rescale(from, to),
             Snap::MixerDelete(v)=>v.rescale(from,to),
-            Snap::Pattern { notes, controls, length, .. } => {
+            Snap::Pattern { notes, controls, length, midi_warp, .. } => {
+                os_model::rescale_midi_warp(midi_warp, from, to);
                 notes.iter_mut().for_each(|n| n.rescale(from, to));
                 controls.iter_mut().for_each(|c| c.rescale(from, to));
                 *length = length.map(|l| os_model::rescale_length(l, from, to));
@@ -516,12 +628,15 @@ impl Snap {
             }
             Snap::Patterns { patterns, .. } => {
                 for p in patterns {
-                    p.notes.iter_mut().for_each(|n| n.rescale(from, to));
-                    p.controls.iter_mut().for_each(|c| c.rescale(from, to));
-                    p.markers.iter_mut().for_each(|m| m.rescale(from, to));
-                    p.length = p.length.map(|l| os_model::rescale_length(l, from, to));
+                    rescale_pattern(p, from, to);
                 }
             }
+            Snap::PatternSlot(_, pattern, ..) => {
+                if let Some(pattern) = pattern {
+                    rescale_pattern(pattern, from, to);
+                }
+            }
+            Snap::RegionSelection(range) => *range = range.map(|(a,b)| (os_model::rescale_tick(a,from,to),os_model::rescale_tick(b,from,to))),
             Snap::Scoring(_, timeline) => timeline.rescale(from, to),
             Snap::StaffNotation(_, changes) => changes.iter_mut().for_each(|c| c.rescale(from, to)),
             Snap::Several(v) => v.iter_mut().for_each(|x| x.rescale(from, to)),
@@ -531,6 +646,7 @@ impl Snap {
             // A channel or an initial value holds no ticks; a timebase step's are at its own timebase.
             Snap::Knob(..)
             | Snap::TrackIo(..)
+            | Snap::Varispeed(..)
             | Snap::ClipFxTargets(..)
             | Snap::MpeConfig(..)
             | Snap::ClipFxOwners(..)
@@ -545,34 +661,54 @@ impl Snap {
             | Snap::MixerMoves{..}
             | Snap::MixerMove{..}
             | Snap::InstrumentLanes(..)
+            | Snap::NoteDestination(..)
+            | Snap::PluginMidi(..)
+            | Snap::SplitOutputs(..)
             | Snap::ChannelRoute(..)
             | Snap::CutGroups(..)
             | Snap::TrackColor(..)
+            | Snap::MidiLinks(..)
+            | Snap::PluginModulation(..)
             | Snap::TrackName(..)
             | Snap::SourceColor(..)
+            | Snap::PianoPartColor(..)
+            | Snap::SourceName(..)
             | Snap::Fader(..)
+            | Snap::MixerRoutes(..)
             | Snap::Ara(..)
+            | Snap::StripMap(..)
             | Snap::RackStrips(..)
             | Snap::EffectOrder(..)
             | Snap::MixerChannel(..)
+            | Snap::MixerState(..)
+            | Snap::AnalogConsole(..)
+            | Snap::ConsoleDesk(..)
+            | Snap::ConsoleCapture(..)
+            | Snap::ConsoleDrive(..)
             | Snap::StripBypass(..)
             | Snap::StripProfile(..)
+            | Snap::TameMode(..)
             | Snap::ChannelLayout(..)
             | Snap::Tune(..)
             | Snap::TuneEnabled(..)
             | Snap::PeakLinks(..)
             | Snap::EqPosition(..)
+            | Snap::MixerInputFormat(..)
             | Snap::MixerRecording(..)
+            | Snap::InputDelay(..)
             | Snap::HardwareOutput(..)
             | Snap::EqEnabled(..)
             | Snap::MixerLock(..)
             | Snap::MixerGroupLock(..)
+            | Snap::MixerSeparator(..)
             | Snap::DriveType(..)
             | Snap::AllEffects(..)
             | Snap::Effects(..)
             | Snap::SlotEnabled(..)
             | Snap::ChannelEnabled(..)
             | Snap::RackOrder(..)
+            | Snap::PlaybackDelay(..)
+            | Snap::MidiOutCcMap(..)
             | Snap::PitchFollow(..)
             | Snap::NativeState(..)
             | Snap::Param(..)
@@ -586,7 +722,9 @@ impl Snap {
             | Snap::Replace(_)
             | Snap::Timebase(_)
             | Snap::Info(_) => {}
+            Snap::ProjectMerge(snapshot) => snapshot.rescale(to),
             Snap::Rows(r) | Snap::Insert(r, _) => {
+                if let Some(mixer) = &mut r.mixer { mixer.rescale(from, to); }
                 for p in &mut r.patterns {
                     p.notes.iter_mut().for_each(|n| n.rescale(from, to));
                     p.controls.iter_mut().for_each(|c| c.rescale(from, to));
@@ -631,6 +769,7 @@ impl Snap {
             }
             Snap::Replace(r) => put_replaced(s, *r),
             Snap::MixerDelete(v)=>v.put(s),
+            Snap::MixerState(v) => v.put(s),
             Snap::AttachedInstrument{generator,playlist,mixer,n,selected}=>{
                 if let Some(m)=mixer{
                     crate::mixer::insert_tracks(s,Some(n),1);
@@ -653,22 +792,33 @@ impl Snap {
             Snap::Vocals(v)=>s.project.vocal_edits=v,
             Snap::AudioWarps(v)=>s.project.audio_warps=v,
             Snap::Tempo(v) => s.tempo=v,
+            Snap::RegionSelection(range) => s.project.playlist_loop=range,
             Snap::Scoring(i, timeline) => { if let Some(a) = s.project.arrangements.get_mut(i) { a.timeline = timeline; } }
-            Snap::Pattern { number, notes, controls, length, loops } => {
+            Snap::Pattern { number, notes, controls, length, loops, midi_warp } => {
                 let old=s.project.pattern_length(number);
                 s.piano.edit_length=None;
                 let p = crate::patterns::pat_mut(s, number);
-                (p.notes, p.controls, p.length) = (notes, controls, length);
+                (p.notes, p.controls, p.length, p.midi_warp) = (notes, controls, length, midi_warp);
                 (p.loops, p.loop_mode) = loops;
                 crate::playlist::refit_pattern_clips(s,number,old);
-                s.piano.clear_selection();
+                s.piano.clear_notes_selection();
             }
             Snap::Ara(row,plugin,state) => {if let Some(ch)=s.project.channels.get_mut(row){ch.plugin=plugin;ch.plugin_state=state;}},
             Snap::Playlist(p) => crate::playlist::restore(s, *p),
             Snap::ClipPickerOrder(order) => s.project.clip_picker_order = order,
             Snap::Knob(id, v) => set_knob_value(s, id, v),
+            Snap::Varispeed(cents, tuning) => {
+                s.project.set_varispeed_cents(cents);
+                if let Some(value) = tuning { s.project.set_varispeed_tuning(value); }
+                s.piano.dirty = true;
+            }
             Snap::CutGroups(id,cut,by) => if let Some(c)=s.project.channels.iter_mut().find(|c|c.index==id) {c.misc.cut=cut;c.misc.cut_by=by;},
             Snap::TrackColor(t,col) => {if let Some(m)=crate::mixer::track_mut(s,t){m.color=col;}},
+            Snap::PianoPartColor(row, color) => {
+                if let Some(channel) = s.project.channels.get_mut(row) { channel.rack.piano_part_color = color; }
+            }
+            Snap::MidiLinks(next)=>{s.project.midi_links=next;s.piano.dirty=true;},
+            Snap::PluginModulation(next)=>{crate::plugin_modulation::restore_removed(s,&next);s.project.plugin_modulation=next;s.piano.dirty=true;},
             Snap::TrackName(t, name) => { if let Some(track) = crate::mixer::track_mut(s, t) { track.name = name; } },
             Snap::SourceColor(source, color, stored) => match source {
                 os_model::ClipSource::Pattern(n) => crate::patterns::pat_mut(s, n).color = color,
@@ -677,6 +827,14 @@ impl Snap {
                         ch.color = color;
                         ch.rack.stored_color = stored;
                     }
+                }
+            },
+            Snap::SourceName(source, name) => match source {
+                os_model::ClipSource::Pattern(n) => {
+                    if let Some(pattern) = s.project.patterns.iter_mut().find(|p| p.number == n) { pattern.name = name; }
+                }
+                os_model::ClipSource::Channel(n) => {
+                    if let Some(channel) = s.project.channels.iter_mut().find(|c| c.index == n) { channel.name = name; }
                 }
             },
             Snap::TrackIo(t, [i, o, r, m]) => {
@@ -691,17 +849,38 @@ impl Snap {
                     s.rows_moved.push((map, Vec::new()));
                 }
             }
+            Snap::MidiOutCcMap(row, map) => {
+                if let Some(channel) = s.project.channels.get_mut(row) { channel.midi_out_cc_map = map; }
+            }
+            Snap::PlaybackDelay(row, value) => { if let Some(ch) = s.project.channels.get_mut(row) { ch.misc.playback_delay_ms = value; } }
             Snap::PitchFollow(row,on,offset) => {
                 if let Some(c)=s.project.channels.get_mut(row){c.misc.main_pitch=on;c.misc.pitch_follow_offset=offset;}
                 if let Some(i)=s.params.lists.get(&row).and_then(|l|l.params.iter().position(|p|p.name=="Affected by the main pitch")){crate::params::set_param_value(s,row,i,f64::from(on));}
             }
             Snap::NativeState(snapshot) => { snapshot.put(s); },
             Snap::Param(key, i, v) => {
-                crate::params::set_param_value(s, key, i, v);
+                if crate::params::set_param_value(s,key,i,v){crate::plugin_modulation::base::set(s,key,i,v);}
+            }
+            Snap::StripMap(n,map) => {
+                if let Some(h)=crate::mixer::track_mut(s,n).and_then(|m|m.rack_strip.as_mut()){h.mapping=map;}
             }
             Snap::RackStrips(v) => {for c in v {crate::mixer::put_channel(s,c);}},
             Snap::EffectOrder(t, slots) => crate::mixer::rotate_effect_slots(s, t, &slots),
             Snap::MixerChannel(c) => crate::mixer::put_channel(s,*c),
+            Snap::AnalogConsole(settings) => s.project.analog_console = settings,
+            Snap::ConsoleDesk(desk) => s.project.console_desk = desk,
+            Snap::ConsoleCapture(index, capture) => {
+                if let Some(track) = crate::mixer::track_mut(s, index) { track.console_capture = capture; }
+            }
+            Snap::ConsoleDrive(index, drive) => {
+                if let Some(m) = crate::mixer::track_mut(s, index) { m.console_drive = drive; }
+            }
+            Snap::MixerRoutes(track, routes, levels) => {
+                if let Some(channel) = crate::mixer::track_mut(s, track) {
+                    channel.routes = routes;
+                    channel.send_levels = levels;
+                }
+            }
             Snap::MixerInsert{n,count,remove,previous,selection}=>{if remove {crate::mixer::undo_insert(s,n,count);}else{crate::mixer::insert_tracks(s,Some(n),count);}s.selected_mixer=previous;s.mixer.sel=selection;},
             Snap::WithMixerInsert{insert,edit}=>{
                 if matches!(insert.as_ref(),Snap::MixerInsert{remove:true,..}) {edit.put(s);insert.put(s);}
@@ -717,19 +896,28 @@ impl Snap {
             Snap::MixerGroupLock(t, locked) => {
                 if let Some(m) = crate::mixer::track_mut(s, t) { m.group_locked = locked; }
             }
+            Snap::MixerSeparator(t, enabled, name) => {
+                if let Some(track) = crate::mixer::track_mut(s, t) {
+                    track.separator = enabled;
+                    track.separator_name = name;
+                }
+            }
             Snap::MixerLock(t, locked) => {
                 if let Some(m) = crate::mixer::track_mut(s, t) { m.edit_locked = locked; }
             },
             Snap::EqEnabled(t, enabled) => {
                 if let Some(m) = crate::mixer::track_mut(s, t) { m.slot_on[usize::from(crate::mini_eq::SLOT)] = enabled; }
             },
+            Snap::MixerInputFormat(t,mono) => { if let Some(m) = crate::mixer::track_mut(s,t) { m.mono_input = mono; } },
             Snap::MixerRecording(t,r) => {if let Some(m)=crate::mixer::track_mut(s,t){m.recording=r;}},
+            Snap::InputDelay(t, key, value) => crate::mixer_recording::write_input_delay(s, t, key, value),
             Snap::HardwareOutput(t, output) => {
                 if let Some(track) = crate::mixer::track_mut(s, t) { track.hardware_output = output; }
             }
             Snap::EqPosition(t,p) => {if let Some(m)=crate::mixer::track_mut(s,t){m.parametric_pre=p;}},
             Snap::DriveType(t,p) => {if let Some(m)=s.project.mixer.iter_mut().find(|m|m.index==t){m.strip[6]=p;}},
             Snap::StripBypass(t,b) => {if let Some(m)=s.project.mixer.iter_mut().find(|m|m.index==t){m.strip_bypassed=b;}},
+            Snap::TameMode(t, hard) => { if let Some(m) = crate::mixer::track_mut(s, t) { m.tame_hard = hard; } },
             Snap::StripProfile(t,p) => {if let Some(m)=s.project.mixer.iter_mut().find(|m|m.index==t){m.strip[5]=p;}},
             Snap::AllEffects(bypassed) => s.mixer.all_fx_bypassed = bypassed,
             Snap::SlotEnabled(t, k, enabled) => {
@@ -773,6 +961,16 @@ impl Snap {
                     a.staff_notation = marks;
                 }
             }
+            Snap::PatternSlot(number, pattern, current, source) => {
+                if let Some(pattern) = pattern {
+                    *crate::patterns::pat_mut(s, number) = *pattern;
+                } else {
+                    s.project.patterns.retain(|p| p.number != number);
+                }
+                crate::patterns::select(s, current);
+                s.playlist.source = source;
+                s.piano.clear_notes_selection();
+            }
             Snap::Patterns { patterns, current } => {
                 s.project.patterns = patterns;
                 s.pattern = current;
@@ -783,6 +981,7 @@ impl Snap {
             Snap::Commands(v) => {
                 crate::control::take_back(s, v);
             }
+            Snap::ProjectMerge(snapshot) => snapshot.put(s),
             Snap::Timebase(t) => {
                 let Timebase { ppq, patterns, arrangements } = *t;
                 let from = s.project.ppq.max(1);
@@ -806,24 +1005,31 @@ impl Snap {
             }
             // Rows past `from` go, then the step's own rows come back (the rack never goes empty).
             Snap::Tail(t) => {
-                let Tail { from, chans, groups, filter, unsorted_at, sel, selected } = *t;
+                let Tail { from, chans, groups, filter, unsorted_at, sel, selected, modulation } = *t;
                 while s.project.channels.len() > from.max(1) {
                     crate::rack::remove_last(s);
                 }
                 if s.project.channels.len() == from {
                     chans.into_iter().for_each(|c| crate::rack::push_channel(s, c));
                 }
+                s.project.plugin_modulation=modulation;
                 (s.rack.groups, s.rack.filter, s.rack.unsorted_at) = (groups, filter, unsorted_at);
                 (s.rack.sel, s.selected_channel) = (sel, selected);
             }
-            Snap::SampleRoute { sample, route, name, insert } => {
+            Snap::SampleRoute { sample, route, name, auto_instrument, insert } => {
                 let selection = (s.selected_mixer, s.mixer.sel.clone());
                 if insert == Some(false) { crate::mixer::add_track(s, Some(route)); }
                 sample.put(s);
                 if insert == Some(true) { crate::mixer::undo_insert(s, route, 1); }
-                else if let Some(track) = crate::mixer::track_mut(s, route) { track.name = name; }
+                else if let Some(track) = crate::mixer::track_mut(s, route) {
+                    track.name = name;
+                    track.auto_instrument = auto_instrument;
+                }
                 (s.selected_mixer,s.mixer.sel) = selection;
             }
+            Snap::NoteDestination(row, destination) => { if let Some(c) = s.project.channels.get_mut(row) { c.misc.note_destination = destination; } },
+            Snap::PluginMidi(key, ports) => crate::plugin_midi::put(&mut s.project, key, ports),
+            Snap::SplitOutputs(row,split) => {if let Some(c)=s.project.channels.get_mut(row){c.misc.split_outputs=split;}},
             Snap::ChannelRoute(row,t) => {if let Some(c)=s.project.channels.get_mut(row){c.mixer_track=t;}},
         }
         s.piano.dirty = true;
@@ -838,7 +1044,7 @@ pub fn timebase(s: &mut State) {
 
 /// Puts the rack's side `r` back (`Snap::Rack`).
 fn put_rack(s: &mut State, r: RackSide) {
-    let RackSide { row, ch, groups, filter, unsorted_at, sel, selected, source, picker } = r;
+    let RackSide { row, ch, groups, filter, unsorted_at, sel, selected, source, picker, modulation } = r;
     match ch {
         None if row + 1 == s.project.channels.len() => crate::rack::remove_last(s),
         Some(c) if row == s.project.channels.len() => crate::rack::push_channel(s, c),
@@ -848,6 +1054,7 @@ fn put_rack(s: &mut State, r: RackSide) {
     (s.rack.sel, s.selected_channel) = (sel, selected);
     // The restored filter goes with the restored selection: Auto switch display filter must not move it again.
     s.rack.filter_seen = Some(selected);
+    s.project.plugin_modulation=modulation;
     (s.playlist.source, s.playlist.picker) = (source, picker);
 }
 
@@ -910,6 +1117,8 @@ fn knob_name(id: KnobId) -> &'static str {
         KnobId::Send(..) => "Send level",
         KnobId::Swing => "Main swing",
         KnobId::Strip(..) => "Channel strip processing",
+        KnobId::StandardPreamp(_) => "Standard mic pre gain",
+        KnobId::ConsolePreamp(_) => "Console preamp level",
         KnobId::Eq(..) => "Mixer track equalizer",
         KnobId::Strum(_) => "Piano roll strum",
         KnobId::Arp(_) => "Piano roll arpeggiate",
@@ -927,7 +1136,7 @@ fn to_session(snap: Snap) -> session_history::Snap {
         Snap::Commands(commands) => session_history::Snap::Commands(commands),
         // A pattern edit goes in as the session's own kind, so the control plane's `settle` can turn it into
         // `set_notes` and `set_pattern` commands (`os_session::history::pattern_to_commands`).
-        Snap::Pattern { number, notes, controls, length, loops } => session_history::Snap::Pattern { number, notes, controls, length, loops },
+        Snap::Pattern { number, notes, controls, length, loops, midi_warp } => session_history::Snap::Pattern { number, notes, controls, length, loops, midi_warp },
         snap => {
             let playlist = snap.has_playlist();
             let bytes = crate::plugin_state_undo::bytes(&snap);
@@ -952,10 +1161,14 @@ fn from_session(snap: session_history::Snap) -> Snap {
 }
 
 pub fn end_sequence(s: &mut State, previous: History, name: &'static str) {
-    let snapshots: Vec<_> = s.history.take_sequence(previous).into_iter().map(from_session).collect();
-    if !snapshots.is_empty() {
-        record(s, name, Snap::Several(snapshots));
-    }
+    let mut snaps = s.history.take_sequence(previous).into_iter().map(from_session);
+    let Some(first) = snaps.next() else { return };
+    let snap = if name == CUSTOM_ACTION && matches!(first, Snap::MixerInsert { .. }) {
+        Snap::WithMixerInsert { insert: Box::new(first), edit: Box::new(Snap::Several(snaps.collect())) }
+    } else {
+        Snap::Several(std::iter::once(first).chain(snaps).collect())
+    };
+    record(s, name, snap);
 }
 
 pub fn wrap_attached_instrument(s: &mut State, playlist: crate::playlist::Snapshot, n: u16, selected: u16) {
@@ -1075,7 +1288,22 @@ pub fn insert_channel(s: &mut State, row: usize, plugin: Option<usize>, route: O
 pub fn replace_channel(s: &mut State, row: usize, old: Option<(usize, Vec<u8>)>, plugin: Option<usize>) {
     let Some(ch) = s.project.channels.get(row).cloned() else { return };
     let (host, other) = (old.map(|(i, blob)| (i, Some(blob))), plugin.map(|i| (i, None)));
-    record(s, REPLACE_CHANNEL, Snap::Replace(Box::new(Replaced { row, ch, host, other })));
+    let id=ch.index;
+    record(s, REPLACE_CHANNEL, Snap::Replace(Box::new(Replaced { row, ch, host, other, modulation:s.project.plugin_modulation.clone() })));
+    s.project.plugin_modulation.retain(|p|p.owner!=os_model::modulation::Owner::Channel(id));
+}
+
+/// Record a synth switch without removing the automation and modulation assigned
+/// to the other synths' parameter banks.
+pub(crate) fn arcade_synth(s: &mut State, row: usize, old: Option<(usize, Vec<u8>)>) {
+    let Some(ch) = s.project.channels.get(row).cloned() else { return };
+    record(s, "Change Arcade synth", Snap::Replace(Box::new(Replaced {
+        row,
+        ch,
+        host: old.map(|(i, data)| (i, Some(data))),
+        other: None,
+        modulation: s.project.plugin_modulation.clone(),
+    })));
 }
 
 /// After Settings > Info's text changed from `before` (a box's accepted edit, the genre menu, a new project's Save as
@@ -1147,7 +1375,11 @@ pub fn knob(s: &mut State, id: KnobId, wheel: bool) {
     if wheel && h.joins(Run::AppWheel(crate::motion::key(id))) {
         return;
     }
-    let snap = Snap::Knob(id, knob_value(s, id));
+    let snap = if id == KnobId::Varispeed {
+        Snap::Varispeed(s.project.varispeed_cents, s.project.varispeed_tuning_millihz)
+    } else {
+        Snap::Knob(id, knob_value(s, id))
+    };
     record(s, knob_name(id), snap);
     if wheel {
         s.history.set_run(Run::AppWheel(crate::motion::key(id)));
@@ -2428,6 +2660,7 @@ pub const PROJECT_INFO: &str = "Project info";
 /// file adds to the open project (spec: ui/midi-files.md §10.7). Rows only come and go at the end.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Tail {
+    pub modulation: Vec<os_model::modulation::Plugin>,
     pub from: usize,
     pub chans: Vec<os_model::Channel>,
     pub groups: Vec<crate::rack::Group>,
@@ -2443,6 +2676,7 @@ pub struct Tail {
 /// instance's state at the swap is out of the history's reach.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Replaced {
+    pub modulation: Vec<os_model::modulation::Plugin>,
     pub row: usize,
     pub ch: os_model::Channel,
     pub host: Option<(usize, Option<Vec<u8>>)>,
@@ -2467,6 +2701,11 @@ pub struct Settings {
 /// instruments as the delete found them (row, `Plugins::available` index, saved state), hosted again by an undo.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Rows {
+    mixer: Option<Box<crate::mixer::DeleteSnapshot>>,
+    auto_inserts: Vec<(u16, u16)>,
+    pub modulation: Vec<os_model::modulation::Plugin>,
+    pub midi_links: Vec<os_model::midi_patch::Link>,
+    pub instrument_lanes: Vec<(u16, u16, u16, u16)>,
     pub ara_links: Vec<(u16, usize, os_model::SlotPlugin)>,
     pub vocal_edits:Vec<os_model::vocal::Edit>,
     pub audio_edits:Vec<os_model::audio_edit::Document>,
@@ -2492,9 +2731,10 @@ pub struct Rows {
 /// Puts Replace's side `r` back (`Snap::Replace`): the channel, and on the next tick its instrument (`State::rows_moved`
 /// drops the row's instance and hosts a saved one; `State::pending_plugin` one from its defaults).
 fn put_replaced(s: &mut State, r: Replaced) {
-    let Replaced { row, ch, host, .. } = r;
+    let Replaced { row, ch, host, modulation, .. } = r;
     let Some(c) = s.project.channels.get_mut(row) else { return };
     *c = ch;
+    s.project.plugin_modulation=modulation;
     s.hosted_rows.retain(|&x| x != row);
     s.sample_loads.retain(|&(x, _)| x != row);
     if s.pending_plugin.is_some_and(|(x, _)| x == row) {
@@ -2516,9 +2756,15 @@ fn put_replaced(s: &mut State, r: Replaced) {
 /// Before channel rows `gone` are deleted (the channel menu's Delete..., Delete on the rack, Purge unused audio
 /// clips): one step, "Delete channel", holding the rack and `back`, the rows' instruments (row, `Plugins::available`
 /// index, saved state); undone, the channels, their notes and clips and their instruments come back.
-pub fn delete_channels(s: &mut State, mut gone: Vec<usize>, back: Vec<(usize, usize, Vec<u8>)>) {
+pub fn delete_channels(s: &mut State, gone: Vec<usize>, back: Vec<(usize, usize, Vec<u8>)>) {
+    delete_channels_and_inserts(s, gone, back, None);
+}
+
+/// [`delete_channels`], with the mixer as it was when the channels' own inserts go with them.
+pub(crate) fn delete_channels_and_inserts(s: &mut State, mut gone: Vec<usize>, back: Vec<(usize, usize, Vec<u8>)>, mixer: Option<Box<crate::mixer::DeleteSnapshot>>) {
     gone.sort_unstable();
     gone.dedup();
-    let snap = Snap::Rows(Box::new(Rows::now(s, true, gone, back)));
-    record(s, DELETE_CHANNEL, snap);
+    let mut rows = Rows::now(s, true, gone, back);
+    rows.mixer = mixer;
+    record(s, DELETE_CHANNEL, Snap::Rows(Box::new(rows)));
 }

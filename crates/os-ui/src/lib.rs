@@ -8,11 +8,17 @@
 //! Text uses the bundled Cuprum face (see `text`).
 // spec: ui/main-window.md §10 (typography)
 
+mod bloom;
+pub mod material;
+pub mod aero;
+pub use stock_pixels::{aero_native, clear_native, graphite_native, smooth_native, stock_pixels};
+mod stock_pixels;
 mod cache;
 mod glyph;
 pub mod kit;
 pub mod tabler;
 mod text;
+mod text_layer;
 
 use std::hash::Hasher;
 use std::rc::Rc;
@@ -20,7 +26,7 @@ use std::rc::Rc;
 use cache::{Fx, Lru};
 pub use os_theme::Color;
 pub use glyph::{path_data, Glyph};
-pub use text::{font_count, Face, Font};
+pub use text::{font_count, Face, Font, SYSTEM_FONT, GRAPHITE_FONT};
 pub mod icon_packs;
 use tiny_skia::{FillRule, LineCap, Paint, PathBuilder, Pixmap, PremultipliedColorU8, Stroke, Transform};
 
@@ -32,6 +38,10 @@ pub struct Sprite {
 
 impl Sprite {
     const PIXELS: usize = 1_048_576;
+
+    pub fn dimensions(&self) -> (u32, u32) {
+        (self.source.width(), self.source.height())
+    }
 
     pub fn png(bytes: &[u8]) -> Option<Self> {
         let header = bytes.get(..24)?;
@@ -137,6 +147,23 @@ pub struct Canvas {
     icon_pack: u8,
     icon_color: Option<Color>,
     icon_variants: [[u8; 16]; 5],
+    graphite_editor: bool,
+    graphite_editor_colors: Option<(Color, Color)>,
+    stock_editor: Option<os_theme::design::StockEditorLook>,
+    neon_text: text_layer::TextLayer,
+    /// Square-edged host chrome for the Graphite workspace.
+    pub graphite: bool,
+    pub ml_smooth: bool,
+    pub ml_clear: bool,
+    pub fl_aero: bool,
+    pub aero_accent: Color,
+    pub neon_3036: bool,
+    /// Percentage of the original 3036 edge light and bloom.
+    pub neon_glow_percent: u8,
+    /// Diffusion around the core. Zero leaves the surrounding pixels clear.
+    pub neon_spread: u8,
+    pub neon_structure: Option<Color>,
+    pub neon_background: os_theme::design::NeonBackground,
     icon_mixing: bool,
     icon_colors: [[Option<Color>; 16]; 5],
     cursor_glyphs: bool,
@@ -149,6 +176,9 @@ pub struct Canvas {
     /// Anti-aliased coverage of filled / stroked paths, by path (relative to its pixel origin) and scale: most frames
     /// repaint the same shapes, and a scrolled view the same shapes moved by whole pixels.
     shapes: Lru<Rc<Coverage>>,
+    // Recurring controls can look up an existing mask before building a path.
+    // Entries contain only positions and keys into the bounded shape cache.
+    primitives: Lru<Primitive>,
     /// Subpixel coverage of icon glyphs, by glyph (or icon and box) and scale.
     glyphs: Lru<Rc<GlyphCoverage>>,
     /// Device bounds of everything drawn since the last `take_drawn` (x0, y0, x1, y1).
@@ -173,6 +203,18 @@ struct Placed {
     x0: i32,
     y0: i32,
     cov: Rc<Coverage>,
+    key: Option<u64>,
+}
+
+#[derive(Clone, Copy)]
+enum PrimitiveKind { Rounded, Circle, Arc }
+
+#[derive(Clone, Copy)]
+struct Primitive {
+    bounds: tiny_skia::Rect,
+    x0: i32,
+    y0: i32,
+    shape: u64,
 }
 
 /// Per-channel subpixel coverage of a glyph over the device rect at (x0, y0), `w` x `h`.
@@ -214,6 +256,20 @@ impl Canvas {
             icon_pack: 0,
             icon_color: None,
             icon_variants: [[0; 16]; 5],
+            graphite_editor: false,
+            graphite_editor_colors: None,
+            stock_editor: None,
+            neon_text: text_layer::TextLayer::default(),
+            graphite: false,
+            ml_smooth: false,
+            ml_clear: false,
+            fl_aero: false,
+            aero_accent: os_theme::fl_aero::SWITCH,
+            neon_3036: false,
+            neon_glow_percent: 125,
+            neon_spread: 0,
+            neon_structure: None,
+            neon_background: Default::default(),
             icon_mixing: false,
             icon_colors: [[None; 16]; 5],
             cursor_glyphs: false,
@@ -222,6 +278,7 @@ impl Canvas {
             region: Vec::new(),
             cover: None,
             shapes: Lru::new(32 << 20),
+            primitives: Lru::new(256 << 10),
             glyphs: Lru::new(16 << 20),
             drawn: None,
         })
@@ -231,10 +288,12 @@ impl Canvas {
     pub fn resize(&mut self, width: u32, height: u32, scale: f32) {
         if let Some(p) = Pixmap::new(width.max(1), height.max(1)) {
             self.pixmap = p;
+            self.neon_text.pixels.clear();
         }
         if scale != self.scale {
             // Cached coverage is per scale: entries for the old one would only wait to be evicted.
             self.shapes.clear();
+            self.primitives.clear();
             self.glyphs.clear();
         }
         self.scale = scale;
@@ -286,6 +345,11 @@ impl Canvas {
 
     pub fn pop_clip(&mut self) {
         self.clips.pop();
+    }
+
+    /// Whether every pixel is opaque: nothing was left unpainted.
+    pub fn opaque(&self) -> bool {
+        self.pixmap.data().chunks_exact(4).all(|p| p[3] == 255)
     }
 
     /// Device-pixel bounds of the innermost clip: (x0, y0, x1, y1), end-exclusive.
@@ -356,7 +420,9 @@ impl Canvas {
         // same shape moved by whole pixels (a scrolled view) reuses its coverage, and the pixels depend only on the
         // key, so every repaint draws a shape the same way. Shapes too big to cache are drawn for the visible part.
         let q = |v: f32, o: i32| ((v * k - o as f32) * 64.0).round() as i32;
-        let pts: Vec<(i32, i32)> = path.points().iter().map(|pt| (q(pt.x, x0), q(pt.y, y0))).collect();
+        // A cache hit needs only the key. Stream the snapped points into the hash
+        // and replay the iterator on a miss instead of allocating for every path.
+        let pts = path.points().iter().map(|pt| (q(pt.x, x0), q(pt.y, y0)));
         let key = (!big).then(|| {
             let mut hs = Fx::default();
             hs.f32(k);
@@ -376,16 +442,16 @@ impl Canvas {
             for v in path.verbs() {
                 hs.write_u8(*v as u8);
             }
-            for &(x, y) in &pts {
+            for (x, y) in pts.clone() {
                 hs.write_i32(x);
                 hs.write_i32(y);
             }
             hs.finish()
         });
         if let Some(c) = key.and_then(|key| self.shapes.get(key)) {
-            return Some(Placed { x0, y0, cov: c.clone() });
+            return Some(Placed { x0, y0, cov: c.clone(), key });
         }
-        let snapped = rebuild_path(path, &pts)?;
+        let snapped = rebuild_path(path, pts)?;
         let mut pm = Pixmap::new(w as u32, h as u32)?;
         let p = paint(Color::rgb(0xffffff));
         match stroke {
@@ -401,12 +467,52 @@ impl Canvas {
         if let Some(key) = key {
             self.shapes.insert(key, c.clone(), c.a.len() + 64);
         }
-        Some(Placed { x0, y0, cov: c })
+        Some(Placed { x0, y0, cov: c, key })
+    }
+
+    /// Cache exact arguments including position, stroke and scale. Color and
+    /// clipping still apply on every draw, and the mask may be evicted separately.
+    fn primitive<const N: usize>(&mut self, kind: PrimitiveKind, args: [f32; N], stroke: Option<&Stroke>,
+        build: impl FnOnce() -> Option<tiny_skia::Path>) -> Option<Placed> {
+        let mut hash = Fx::default();
+        hash.write_u8(kind as u8);
+        hash.f32(self.scale);
+        for v in args { hash.f32(v); }
+        hash.write_u8(u8::from(stroke.is_some()));
+        if let Some(s) = stroke {
+            hash.f32(s.width);
+            hash.f32(s.miter_limit);
+            hash.write_u8(s.line_cap as u8);
+            hash.write_u8(s.line_join as u8);
+        }
+        let id = hash.finish();
+        let pad = stroke.map_or(1., |s| s.width + 1.);
+        if let Some(&Primitive { bounds, x0, y0, shape }) = self.primitives.get(id) {
+            if self.outside(bounds, pad) { return None; }
+            if let Some(cov) = self.shapes.get(shape) {
+                return Some(Placed { x0, y0, cov: cov.clone(), key: Some(shape) });
+            }
+        }
+        let path = build()?;
+        let bounds = path.bounds();
+        if self.outside(bounds, pad) { return None; }
+        let placed = self.coverage(&path, stroke)?;
+        // Oversized shapes are rasterized only for the current clip.
+        if let Some(shape) = placed.key {
+            self.primitives.insert(id, Primitive { bounds, x0: placed.x0, y0: placed.y0, shape }, 64);
+        }
+        Some(placed)
+    }
+
+    fn rounded(&mut self, r: Rect, radius: f32, stroke: Option<&Stroke>) -> Option<Placed> {
+        self.primitive(PrimitiveKind::Rounded, [r.x, r.y, r.w, r.h, radius], stroke, || rrect_path(r, radius))
     }
 
     /// Blend `top` through `cov` inside the clip; with `grad` = (bottom, y_top, y_bottom) in device pixels the
     /// colour runs from `top` to `bottom` down that span (a vertical linear gradient sampled at pixel centres).
     fn blend(&mut self, cov: &Placed, top: Color, grad: Option<(Color, f32, f32)>) {
+        let top = self.editor_paint(top);
+        let grad = grad.map(|(color, y0, y1)| (self.editor_paint(color), y0, y1));
         for i in 0..self.clip_count() {
             let clip = self.clip_at(i);
             self.blend_in(clip, cov, top, grad);
@@ -457,21 +563,19 @@ impl Canvas {
         let pw = self.pixmap.width() as usize;
         let n = (x1 - x0) as usize;
         let cols = &cols[(x0 - p.x0) as usize..][..n];
-        let data = self.pixmap.data_mut();
-        for y in y0..y1 {
-            let src = &cov.a[((y - p.y0) * cov.w + (x0 - p.x0)) as usize..][..n];
-            let dst = &mut data[(y as usize * pw + x0 as usize) * 4..][..n * 4];
-            let dst = dst.as_chunks_mut::<4>().0;
-            // Runs of one colour blend together.
-            let mut i = 0;
-            while i < n {
-                let c = cols[i];
-                let j = (i + 1..n).find(|&j| cols[j] != c).unwrap_or(n);
-                if c.a != 0 {
-                    blend_cov_row(&mut dst[i..j], &src[i..j], c);
+        let data = self.pixmap.data_mut().as_chunks_mut::<4>().0;
+        // The column colors are constant across all rows. Find each run once.
+        let mut i = 0;
+        for run in cols.chunk_by(|a, b| a == b) {
+            let c = run[0];
+            if c.a != 0 {
+                for y in y0..y1 {
+                    let src = ((y - p.y0) * cov.w + (x0 - p.x0)) as usize + i;
+                    let dst = y as usize * pw + x0 as usize + i;
+                    blend_cov_row(&mut data[dst..dst + run.len()], &cov.a[src..src + run.len()], c);
                 }
-                i = j;
             }
+            i += run.len();
         }
     }
 
@@ -540,6 +644,7 @@ impl Canvas {
                 self.clips.clear();
                 self.region.clear();
                 self.cover = None;
+                self.neon_text.pixels.clear();
             }
         }
     }
@@ -611,6 +716,9 @@ impl Canvas {
         let area = shift_area(r, self.scale, size);
         let keep: Vec<_> = keep.iter().map(|k| keep_area(*k, self.scale, size)).collect();
         shift_pixels(self.pixmap.pixels_mut(), size.0 as usize, area, dx, dy, &keep);
+        if !self.neon_text.pixels.is_empty() {
+            shift_pixels(&mut self.neon_text.pixels, size.0 as usize, area, dx, dy, &keep);
+        }
     }
 
     /// Logical bounds of what drawing can reach now (the clip cut by the frame's region), or None: views cull work
@@ -623,6 +731,13 @@ impl Canvas {
 
     pub fn clear(&mut self, c: Color) {
         let (w, h) = self.size();
+        if self.aero_editor() && c.a == 255 && c.r.abs_diff(c.b) < 20 && c.g.abs_diff(c.b) < 20 && c.b < 86 {
+            let r = Rect::new(0., 0., w, h);
+            self.fill_rect_gradient(r, aero::ICE, Color::rgb(0x67bced), 0.);
+            let band = Rect::new(0., 0., w, h.min(44.));
+            self.fill_rect_gradient(band, aero::WHITE.with_alpha(151), aero::WHITE.with_alpha(0), 0.);
+            return;
+        }
         self.fill_rect(Rect::new(0.0, 0.0, w, h), c);
     }
 
@@ -663,6 +778,8 @@ impl Canvas {
 
     /// Fill the device-pixel span `[rx0, rx1) x [ry0, ry1)` inside the clip, `top` to `bottom` down the span.
     fn fill_px(&mut self, rx: (i32, i32), ry: (i32, i32), top: Color, bottom: Color) {
+        let top = self.editor_paint(top);
+        let bottom = self.editor_paint(bottom);
         for i in 0..self.clip_count() {
             let clip = self.clip_at(i);
             self.fill_px_in(clip, rx, ry, top, bottom);
@@ -698,6 +815,11 @@ impl Canvas {
         let span = (ry1 - ry0).max(1) as f32;
         let flat = top == bottom;
         let (x0, x1) = (x0 as usize, x1 as usize);
+        if top.a == 255 && bottom.a == 255 && !self.neon_text.pixels.is_empty() {
+            for y in y0 as usize..y1 as usize {
+                self.neon_text.pixels[y * pw + x0..y * pw + x1].fill(Default::default());
+            }
+        }
         let data = self.pixmap.data_mut();
         // SAFETY: a u32 view of whole RGBA pixels; `align_to_mut` hands back any unaligned head, and the pixmap's
         // allocation is aligned in practice (the byte path below covers it otherwise).
@@ -781,37 +903,47 @@ impl Canvas {
         self.fill_rect(Rect::new(x, y, 1.0, 1.0), c);
     }
 
+    // Hardware editors also use rounded rectangles for circular dial caps.
+    fn graphite_radius(&self, r: Rect, radius: f32) -> f32 {
+        if self.graphite && !self.fl_aero && !self.ml_smooth && !(self.graphite_editor && (r.w - r.h).abs() <= 1.0 && radius >= r.w * 0.48) {
+            0.0
+        } else { radius }
+    }
+
     /// Vertical gradient fill (rounded when `radius > 0`).
     pub fn fill_rect_gradient(&mut self, r: Rect, top: Color, bottom: Color, radius: f32) {
+        let radius = self.graphite_radius(r, radius);
+        if (self.ml_clear || self.graphite_editor) && !self.ml_smooth && radius == 0.0
+            && top.a == bottom.a && top.r.abs_diff(bottom.r).max(top.g.abs_diff(bottom.g)).max(top.b.abs_diff(bottom.b)) <= 40
+        {
+            return self.fill_rect(r, top.mix(bottom, 0.5));
+        }
         if radius <= 0.0 {
             self.fill_rect_vgrad(r, top, bottom);
             return;
         }
-        let Some(path) = rrect_path(r, radius) else { return };
-        if self.outside(path.bounds(), 1.0) {
-            return;
-        }
-        if let Some(cov) = self.coverage(&path, None) {
+        if let Some(cov) = self.rounded(r, radius, None) {
             let k = self.scale;
-            self.blend(&cov, top, Some((bottom, r.y * k, r.bottom() * k)));
+            self.blend(&cov, top, (top != bottom).then_some((bottom, r.y * k, r.bottom() * k)));
         }
     }
 
     pub fn fill_rrect(&mut self, r: Rect, radius: f32, c: Color) {
+        if self.graphite && self.graphite_radius(r, radius) == 0.0 { return self.fill_rect(r, c); }
         // Large opaque shapes: a native middle plus two small corner caps (anti-aliased paths are
         // proportional to area, which makes tall strips expensive).
         let rad = radius.min(r.w / 2.0).min(r.h / 2.0);
         if c.a == 255 && rad > 0.0 && r.w * r.h > 1500.0 && r.h > 4.0 * rad + 2.0 {
             self.fill_rect(Rect::new(r.x, r.y + rad, r.w, r.h - 2.0 * rad), c);
             for cap in [Rect::new(r.x, r.y, r.w, 2.0 * rad), Rect::new(r.x, r.bottom() - 2.0 * rad, r.w, 2.0 * rad)] {
-                if let Some(path) = rrect_path(cap, rad) {
-                    self.fill(&path, c);
+                if let Some(cov) = self.rounded(cap, rad, None) {
+                    self.blend(&cov, c, None);
                 }
             }
             return;
         }
-        if let Some(path) = rrect_path(r, radius) {
-            self.fill(&path, c);
+        if let Some(cov) = self.rounded(r, radius, None) {
+            self.blend(&cov, c, None);
         }
     }
 
@@ -843,10 +975,11 @@ impl Canvas {
             }}
             let cov=Rc::new(Coverage{w,h,a});self.shapes.insert(key,cov.clone(),cov.a.len()+64);cov
         };
-        self.blend(&Placed{x0,y0,cov},c,None);
+        self.blend(&Placed{x0,y0,cov,key:None},c,None);
     }
 
     pub fn stroke_rrect(&mut self, r: Rect, radius: f32, width: f32, c: Color) {
+        let radius = self.graphite_radius(r, radius);
         if radius <= 0.0 && c.a == 255 && (r.w > 40.0 || r.h > 40.0) {
             // Square-cornered outline from four native rects.
             self.fill_rect(Rect::new(r.x, r.y, r.w, width), c);
@@ -856,8 +989,9 @@ impl Canvas {
             return;
         }
         let r = r.inset(width / 2.0);
-        if let Some(path) = rrect_path(r, (radius - width / 2.0).max(0.0)) {
-            self.stroke(&path, width, c);
+        let stroke = Stroke { width, ..Stroke::default() };
+        if let Some(cov) = self.rounded(r, (radius - width / 2.0).max(0.0), Some(&stroke)) {
+            self.blend(&cov, c, None);
         }
     }
 
@@ -874,6 +1008,17 @@ impl Canvas {
     pub fn polyline(&mut self, pts: &[(f32, f32)], width: f32, c: Color) {
         if let Some(path) = poly_path(pts, false) {
             self.stroke(&path, width, c);
+        }
+    }
+
+    /// A continuous line with rounded ends and joins, including at steep bends.
+    pub fn rounded_polyline(&mut self, pts: &[(f32, f32)], width: f32, c: Color) {
+        if let Some(path) = poly_path(pts, false) {
+            let stroke = Stroke {
+                width, line_cap: tiny_skia::LineCap::Round, line_join: tiny_skia::LineJoin::Round,
+                ..Stroke::default()
+            };
+            self.stroke_with(&path, &stroke, c);
         }
     }
 
@@ -900,35 +1045,32 @@ impl Canvas {
     }
 
     pub fn fill_circle(&mut self, cx: f32, cy: f32, r: f32, c: Color) {
-        if let Some(path) = PathBuilder::from_circle(cx, cy, r) {
-            self.fill(&path, c);
+        if let Some(cov) = self.primitive(PrimitiveKind::Circle, [cx, cy, r], None, || PathBuilder::from_circle(cx, cy, r)) {
+            self.blend(&cov, c, None);
         }
     }
 
     pub fn stroke_circle(&mut self, cx: f32, cy: f32, r: f32, width: f32, c: Color) {
-        if let Some(path) = PathBuilder::from_circle(cx, cy, r) {
-            self.stroke(&path, width, c);
+        let stroke = Stroke { width, ..Stroke::default() };
+        if let Some(cov) = self.primitive(PrimitiveKind::Circle, [cx, cy, r], Some(&stroke), || PathBuilder::from_circle(cx, cy, r)) {
+            self.blend(&cov, c, None);
         }
     }
 
     /// Arc from `start` sweeping `sweep` radians (0 = 3 o'clock, positive = clockwise on screen).
     pub fn arc(&mut self, cx: f32, cy: f32, r: f32, start: f32, sweep: f32, width: f32, c: Color) {
-        let steps = ((sweep.abs() * r / 2.0).ceil() as usize).clamp(4, 128);
-        let pts: Vec<(f32, f32)> = (0..=steps)
-            .map(|i| {
+        let stroke = Stroke { width, line_cap: LineCap::Round, ..Stroke::default() };
+        let cov = self.primitive(PrimitiveKind::Arc, [cx, cy, r, start, sweep], Some(&stroke), || {
+            let steps = ((sweep.abs() * r / 2.0).ceil() as usize).clamp(4, 128);
+            let mut path = PathBuilder::new();
+            for i in 0..=steps {
                 let a = start + sweep * i as f32 / steps as f32;
-                (cx + r * a.cos(), cy + r * a.sin())
-            })
-            .collect();
-        if let Some(path) = poly_path(&pts, false) {
-            if self.outside(path.bounds(), width + 1.0) {
-                return;
+                let (x, y) = (cx + r * a.cos(), cy + r * a.sin());
+                if i == 0 { path.move_to(x, y); } else { path.line_to(x, y); }
             }
-            let s = Stroke { width, line_cap: LineCap::Round, ..Stroke::default() };
-            if let Some(cov) = self.coverage(&path, Some(&s)) {
-                self.blend(&cov, c, None);
-            }
-        }
+            path.finish()
+        });
+        if let Some(cov) = cov { self.blend(&cov, c, None); }
     }
 
     pub fn fill(&mut self, path: &tiny_skia::Path, c: Color) {
@@ -941,11 +1083,14 @@ impl Canvas {
     }
 
     pub fn stroke(&mut self, path: &tiny_skia::Path, width: f32, c: Color) {
-        if self.outside(path.bounds(), width + 1.0) {
+        self.stroke_with(path, &Stroke { width, ..Stroke::default() }, c);
+    }
+
+    fn stroke_with(&mut self, path: &tiny_skia::Path, stroke: &Stroke, c: Color) {
+        if self.outside(path.bounds(), stroke.width + 1.0) {
             return;
         }
-        let s = Stroke { width, ..Stroke::default() };
-        if let Some(cov) = self.coverage(path, Some(&s)) {
+        if let Some(cov) = self.coverage(path, Some(stroke)) {
             self.blend(&cov, c, None);
         }
     }
@@ -965,6 +1110,42 @@ impl Canvas {
         self.text.metrics(f, self.scale).1 as f32 / self.scale
     }
 
+    #[allow(clippy::too_many_arguments)]
+    fn draw_text(&mut self, clip: text::ClipPx, f: Font, x: i32, y: i32, w: i32, h: i32, c: Color, s: &str, vertical: bool) {
+        let c = if self.aero_editor() {
+            // Some editors place the same caption on both a pale card and a
+            // dark graph. Use the actual surface under this run of type.
+            let (cx, cy) = if vertical { (x - h / 2, y - w / 2) } else { (x + w / 2, y + h / 2) };
+            let ink = os_theme::fl_aero::editor_ink(c);
+            let bg = (cx >= 0 && cy >= 0 && (cx as u32) < self.pixmap.width() && (cy as u32) < self.pixmap.height())
+                .then(|| self.pixmap.pixel(cx as u32, cy as u32)).flatten();
+            if let Some(bg) = bg {
+                let luma = |r: u8, g: u8, b: u8| (54 * r as i32 + 183 * g as i32 + 19 * b as i32) / 256;
+                let background = luma(bg.red(), bg.green(), bg.blue());
+                let foreground = luma(ink.r, ink.g, ink.b);
+                if (foreground - background).abs() >= 105 { ink }
+                else if background < 125 { ink.mix(aero::WHITE, 0.84).with_alpha(c.a) }
+                else { ink.mix(os_theme::fl_aero::INK, 0.83).with_alpha(c.a) }
+            } else { ink }
+        } else { c };
+        let (x0, y0, x1, y1) = if vertical { (x - h, y - w - h, x + 2 * h, y + h) }
+            else { (x - h, y - h, x + w + h, y + 2 * h) };
+        let bounds = (x0.max(clip.0), y0.max(clip.1), x1.min(clip.2), y1.min(clip.3));
+        self.mark(bounds.0, bounds.1, bounds.2, bounds.3);
+        let track = self.neon_3036 && self.stock_editor.is_none() && !s.is_empty() && c.a != 0
+            && bounds.0 < bounds.2 && bounds.1 < bounds.3;
+        let stride = self.pixmap.width() as usize;
+        if track {
+            self.neon_text.capture(self.pixmap.data().as_chunks::<4>().0, stride, bounds);
+        }
+        #[cfg(windows)]
+        self.text.set_grayscale(self.neon_3036 || self.graphite_editor || self.ml_smooth || self.ml_clear);
+        self.text.draw(&mut self.pixmap, clip, f, self.scale, x, y, c, s, vertical);
+        if track {
+            self.neon_text.record(self.pixmap.data().as_chunks::<4>().0, stride, bounds, c);
+        }
+    }
+
     /// Draw `s` with its text cell's top-left at (x, y). Returns the advance width.
     pub fn text(&mut self, f: Font, x: f32, y: f32, c: Color, s: &str) -> f32 {
         let k = self.scale;
@@ -975,16 +1156,51 @@ impl Canvas {
             if clip.0 >= clip.2 || clip.1 >= clip.3 || xi > clip.2 || yi > clip.3 || xi + w + 8 < clip.0 || yi + h + 4 < clip.1 {
                 continue;
             }
-            // Glyphs overhang their cell (italics, descenders, ClearType fringes): mark generously.
-            self.mark((xi - h).max(clip.0), (yi - h).max(clip.1), (xi + w + h).min(clip.2), (yi + 2 * h).min(clip.3));
-            self.text.draw(&mut self.pixmap, clip, f, k, xi, yi, c, s, false);
+            self.draw_text(clip, f, xi, yi, w, h, c, s, false);
         }
         w as f32 / k
     }
 
     /// Text centered in `r` (both axes, by the cell box).
     pub fn text_center(&mut self, f: Font, r: Rect, c: Color, s: &str) {
-        let w = self.text_width(f, s);
+        let mut f = f;
+        let mut width = self.text_width(f, s);
+        if self.text.own_proportions() && width > r.w + 0.5 {
+            f = self.fit_font(f, s, r.w);
+            let label = self.shorten(f, s, r.w);
+            width = self.text_width(f, &label);
+            let y = r.cy() - self.line_height(f) / 2.0;
+            self.text(f, (r.cx() - width / 2.0).round(), y.round(), c, &label);
+            return;
+        }
+        let custom = self.text.custom_labels();
+        if custom {
+            // Fixed controls retain their original bounds and hit targets.
+            while f.size > 8 && (width > r.w || self.line_height(f) > r.h + 2.) {
+                f.size -= 1;
+                width = self.text_width(f, s);
+            }
+        }
+        if (self.graphite_editor || self.stock_editor.is_some()) && width > r.w {
+            f = self.fit_font(f, s, r.w);
+            width = self.text_width(f, s);
+        }
+        if self.graphite && !self.graphite_editor && width > r.w {
+            let minimum = f.size.saturating_sub(2).max(8);
+            while width > r.w && f.size > minimum {
+                f.size -= 1;
+                width = self.text_width(f, s);
+            }
+        }
+        if (custom || self.graphite || self.stock_editor.is_some()) && width > r.w {
+            // Keep narrow channel strips and fixed-width stock editor readouts bounded.
+            let label = self.ellipsize_graphite(f, s, r.w);
+            let w = self.text_width(f, &label);
+            let h = self.line_height(f);
+            self.text(f, r.cx() - w / 2.0, r.cy() - h / 2.0, c, &label);
+            return;
+        }
+        let w = width;
         let h = self.line_height(f);
         self.text(f, (r.cx() - w / 2.0).round(), (r.cy() - h / 2.0).round(), c, s);
     }
@@ -1006,8 +1222,20 @@ impl Canvas {
 
     /// `f`, horizontally condensed step by step (then shrunk) until `s` fits in `max_w`.
     pub fn fit_font(&mut self, f: Font, s: &str, max_w: f32) -> Font {
-        if self.text_width(f, s) <= max_w {
+        if self.graphite_editor || self.stock_editor.is_some() {
+            // Fixed-size editor panels need smaller type to fit long labels without stretching glyphs.
+            let mut font = Font { width: 0, natural: true, ..f };
+            while font.size > 8 && self.text_width(font, s) > max_w { font.size -= 1; }
+            return font;
+        }
+        if self.graphite || self.text_width(f, s) <= max_w {
             return f;
+        }
+        if self.text.own_proportions() {
+            let mut font = f;
+            let least = (f.size * 3 / 4).max(9).min(f.size);
+            while font.size > least && self.text_width(font, s) > max_w { font.size -= 1; }
+            return font;
         }
         let mut g = f;
         let natural = (self.text_width(f, s) / s.chars().count().max(1) as f32).round() as u16;
@@ -1022,9 +1250,44 @@ impl Canvas {
         g
     }
 
+    /// `s`, or as much of its beginning as fits in `width` with an ellipsis.
+    pub fn shorten<'a>(&mut self, f: Font, s: &'a str, width: f32) -> std::borrow::Cow<'a, str> {
+        if self.text_width(f, s) <= width + 0.5 { return s.into(); }
+        self.ellipsize_graphite(f, s, width).into()
+    }
+
+    fn ellipsize_graphite(&mut self, f: Font, value: &str, width: f32) -> String {
+        let available = width - self.text_width(f, "…");
+        if available < 0.0 { return String::new(); }
+        let mut used = 0.0;
+        let mut end = 0;
+        for (index, ch) in value.char_indices() {
+            let next = index + ch.len_utf8();
+            used += self.text_width(f, &value[index..next]);
+            if used > available { break; }
+            end = next;
+        }
+        let mut result = String::from(&value[..end]);
+        result.push('…');
+        // Extents of individually rounded advances can undershoot a whole string.
+        while self.text_width(f, &result) > width {
+            result.pop();
+            if result.pop().is_none() { return String::new(); }
+            result.push('…');
+        }
+        result
+    }
+
     /// Text clipped to `max_w` (FL cuts long labels at the box edge).
     pub fn text_clip(&mut self, f: Font, x: f32, y: f32, max_w: f32, c: Color, s: &str) {
         let h = self.line_height(f);
+        if self.text.own_proportions() {
+            if max_w > 0.0 {
+                let label = self.shorten(f, s, max_w);
+                self.text(f, x, y, c, &label);
+            }
+            return;
+        }
         self.push_clip(Rect::new(x - 2.0, y - 4.0, max_w + 2.0, h + 8.0));
         self.text(f, x, y, c, s);
         self.pop_clip();
@@ -1047,8 +1310,7 @@ impl Canvas {
             if clip.0 >= clip.2 || clip.1 >= clip.3 || xi > clip.2 || xi + h + 4 < clip.0 || yi + 4 < clip.1 || yi - w - 4 > clip.3 {
                 continue;
             }
-            self.mark((xi - h).max(clip.0), (yi - w - h).max(clip.1), (xi + 2 * h).min(clip.2), (yi + h).min(clip.3));
-            self.text.draw(&mut self.pixmap, clip, f, k, xi, yi, c, s, true);
+            self.draw_text(clip, f, xi, yi, w, h, c, s, true);
         }
         w as f32 / k
     }
@@ -1097,10 +1359,19 @@ impl Canvas {
         self.cursor_glyphs = cursor;
     }
 
+    pub fn set_label_style(&mut self, style: os_theme::custom::Labels) -> os_theme::custom::Labels {
+        std::mem::replace(&mut self.text.labels, style)
+    }
+
     pub fn mute_theme_font(&mut self, muted: bool) { self.text.mute_theme_font(muted); }
 
     pub fn set_theme_font(&mut self, id: u8, data: Option<std::sync::Arc<[u8]>>) {
         self.text.set_theme_font(id, data);
+    }
+
+    /// Set the clean text scale and return its previous state for scoped painting.
+    pub fn set_clean_typography(&mut self, enabled: bool) -> bool {
+        self.text.set_clean_typography(enabled)
     }
 
     pub fn valid_theme_font(bytes: &[u8]) -> bool { text::TextEngine::valid_theme_font(bytes) }
@@ -1162,11 +1433,32 @@ impl Canvas {
         self.tabler(icon, glyph, ink, stroke);
     }
 
+    /// Additional light painted around individual controls follows the diffusion setting too.
+    pub fn neon_glow_alpha(&self, alpha:u8) -> u8 {
+        let strength = u32::from(self.neon_glow_percent.min(125));
+        let spread = u32::from(self.neon_spread.min(100));
+        (u32::from(alpha) * strength * spread / 25_000) as u8
+    }
+
     /// A Tabler icon fitted into `r`; its coverage is cached by icon, box, stroke and scale (parsing and
     /// rasterizing it again every frame was most of the cost of drawing an icon).
     fn tabler(&mut self, icon: &tabler::TablerIcon, r: Rect, c: Color, stroke: Option<f32>) {
+        if self.neon_3036 && self.neon_spread > 0 && !self.cursor_glyphs && self.visible(r.outset(3.0)) {
+            let width = stroke.unwrap_or(1.);
+            self.tabler_layer(icon, r, c.with_alpha(self.neon_glow_alpha(c.a / 11)), Some(width + 3.));
+            self.tabler_layer(icon, r, c.with_alpha(self.neon_glow_alpha(c.a / 5)), Some(width + 1.4));
+        }
+        self.tabler_layer(icon, r, c, stroke);
+    }
+
+    fn tabler_layer(&mut self, icon: &tabler::TablerIcon, r: Rect, c: Color, stroke: Option<f32>) {
+        // Keep small details open at low DPI, especially links, brushes and scissors.
+        let stroke = if self.aero_editor() {
+            stroke.map(|w| w.min((r.w.min(r.h) / 11.).clamp(1.15, 2.)))
+        } else { stroke };
         let mut h = Fx::default();
         h.write_u8(4);
+        h.write_u8(u8::from(self.fl_aero));
         h.write_u8(self.icon_pack);
         h.write_usize(icon.d.as_ptr() as usize);
         h.write_usize(icon.d.len());
@@ -1185,7 +1477,7 @@ impl Canvas {
         let k = r.w.min(r.h) / 24.0;
         let (ox, oy) = (r.cx() - 12.0 * k, r.cy() - 12.0 * k);
         let mut g = Glyph::new();
-        g.round_caps = icon_packs::get(self.icon_pack).round;
+        g.round_caps = self.fl_aero || icon_packs::get(self.icon_pack).round;
         g.commands(icon.d, ox, oy, k, stroke);
         if let Some(cov) = self.glyph_coverage(&g) {
             self.glyphs.insert(key, cov.clone(), cov.cov.len() * 3 + 64);
@@ -1198,6 +1490,7 @@ impl Canvas {
         let c = if self.cursor_glyphs { c } else { icon_packs::ink(self.icon_pack, c) };
         let mut h = Fx::default();
         h.write_u8(3);
+        h.write_u8(u8::from(self.fl_aero));
         h.f32(self.scale);
         for (p, erase) in &g.shapes {
             h.write_u8(u8::from(*erase));
@@ -1230,11 +1523,12 @@ impl Canvas {
         if w <= 0 || h <= 0 {
             return None;
         }
-        let cov = glyph::coverage(g, k, x0, y0, w, h)?;
+        let cov = glyph::coverage(g, k, x0, y0, w, h, self.fl_aero)?;
         Some(Rc::new(GlyphCoverage { x0, y0, w, h, cov }))
     }
 
     fn blend_glyph(&mut self, g: &GlyphCoverage, c: Color) {
+        let c = if self.aero_editor() { os_theme::fl_aero::editor_ink(c) } else { c };
         for i in 0..self.clip_count() {
             let clip = self.clip_at(i);
             self.blend_glyph_in(clip, g, c);
@@ -1260,8 +1554,15 @@ impl Canvas {
                 if *cv == [0, 0, 0] {
                     continue;
                 }
+                // Give small icon glyphs the same single coverage mask as stock editor text.
+                let coverage = if self.stock_editor.is_some() {
+                    let gray = (u16::from(cv[0]) + 2 * u16::from(cv[1]) + u16::from(cv[2]) + 2) / 4;
+                    [gray as u8; 3]
+                } else {
+                    *cv
+                };
                 for ch in 0..3 {
-                    let al = u32::from(cv[ch]) * a / 255;
+                    let al = u32::from(coverage[ch]) * a / 255;
                     d[ch] = ((fg[ch] * al + u32::from(d[ch]) * (255 - al)) / 255) as u8;
                 }
             }
@@ -1459,6 +1760,28 @@ impl Canvas {
     /// Copy a device-pixel region into a larger `0x00RRGGBB` buffer (row length `out_stride`),
     /// with the canvas placed at `(ox, oy)` in it (the main window's border surrounds the canvas).
     pub fn copy_region_to_xrgb_at(&self, out: &mut [u32], out_stride: usize, (x, y, w, h): (usize, usize, usize, usize), (ox, oy): (usize, usize)) {
+        if let Some((accent, toolbar)) = self.graphite_editor_colors.filter(|_| !self.fl_aero) {
+            let src_stride = self.pixmap.width() as usize;
+            let src = self.pixmap.data().as_chunks::<4>().0;
+            let mut color = stock_pixels::cached_rgb(|p| {
+                if self.ml_clear { os_theme::ml_clear::editor_pixel(p) }
+                else if self.ml_smooth { os_theme::ml_smooth::editor_pixel(p) }
+                else { os_theme::graphite::pixel(p, accent, toolbar) }
+            });
+            for row in y..y+h {
+                let start = (row+oy)*out_stride + x+ox;
+                let Some(dst) = out.get_mut(start..start+w) else { return };
+                for (p, dest) in src[row*src_stride+x..row*src_stride+x+w].iter().zip(dst) {
+                    let [r,g,b] = color(*p);
+                    *dest = u32::from_be_bytes([0,r,g,b]);
+                }
+            }
+            return;
+        }
+        if self.neon_3036 {
+            bloom::present(self,out,out_stride,(x,y,w,h),(ox,oy));
+            return;
+        }
         let stride = self.pixmap.width() as usize;
         let data = self.pixmap.data();
         // SAFETY: a u32 view of whole RGBA pixels; an unaligned head (not expected) takes the per-byte path.
@@ -1479,11 +1802,90 @@ impl Canvas {
         }
     }
 
+    pub fn light_damage(&self, area:(usize,usize,usize,usize)) -> (usize,usize,usize,usize) {
+        bloom::influence(self,area)
+    }
+
+    /// The displayed color of a solid UI surface, for choosing a readable foreground.
+    /// Lighting from nearby controls depends on position and is excluded.
+    pub fn presented_flat_surface(&self, color: Color) -> Color {
+        if self.neon_3036 && self.stock_editor.is_none() {
+            bloom::flat_surface(self, color)
+        } else {
+            color
+        }
+    }
+
+    /// Capture the same displayed pixels as a native window.
+    pub fn save_presented_png(&self,path:impl AsRef<std::path::Path>) -> std::io::Result<()> {
+        if !self.neon_3036 && !self.graphite_editor {return self.pixmap.save_png(path).map_err(std::io::Error::other);}
+        let mut image=self.pixmap.clone();
+        let mut rgb=vec![0;image.pixels().len()];
+        self.copy_to_xrgb(&mut rgb);
+        for (p,v) in image.data_mut().as_chunks_mut::<4>().0.iter_mut().zip(rgb) {
+            *p=[(v>>16) as u8,(v>>8) as u8,v as u8,255];
+        }
+        image.save_png(path).map_err(std::io::Error::other)
+    }
+
+    pub(crate) fn smooth_editor(&self) -> bool {
+        self.graphite_editor && self.ml_smooth
+    }
+
+    /// Only a stock editor surface, never the main workspace or imported image data.
+    pub fn aero_editor(&self) -> bool {
+        self.fl_aero && self.graphite_editor
+    }
+
+    // Convert the source paint before antialiasing. Recolouring the blended
+    // pixels turns soft edges back into high-contrast specks on glass.
+    #[inline]
+    fn editor_paint(&self, c: Color) -> Color {
+        if self.aero_editor() { os_theme::fl_aero::editor_paint(c) } else { c }
+    }
+
+    /// Called only by stock editor windows, including their menus. Return true when an idle
+    /// or cached editor must repaint. The authored pixels and hit rectangles stay intact.
+    pub fn sync_stock_editor_theme(&mut self) -> bool {
+        use os_theme::StockEditorTheme;
+        let p = os_theme::current();
+        let theme = p.stock_editor_theme();
+        let smooth = theme == StockEditorTheme::Smooth;
+        let clear = theme == StockEditorTheme::Clear;
+        let aero = theme == StockEditorTheme::FlAero;
+        let graphite = aero || clear || smooth || theme == StockEditorTheme::Graphite;
+        let colors = graphite.then_some((p.accent, p.toolbar));
+        let changed = self.graphite_editor_colors != colors || self.ml_smooth != smooth || self.ml_clear != clear || self.fl_aero != aero;
+        self.graphite_editor_colors = colors;
+        self.graphite_editor = graphite;
+        self.graphite = graphite;
+        self.ml_smooth = smooth;
+        self.ml_clear = clear;
+        self.fl_aero = aero;
+        self.aero_accent = if aero { p.accent } else { os_theme::fl_aero::SWITCH };
+        let neon = if let StockEditorTheme::Neon(look) = theme { Some(look) } else { None };
+        self.set_stock_editor_look(neon) || changed
+    }
+
+    fn set_stock_editor_look(&mut self, look: Option<os_theme::design::StockEditorLook>) -> bool {
+        if self.stock_editor == look {
+            return false;
+        }
+        self.stock_editor = look;
+        self.neon_3036 = look.is_some();
+        if let Some(look) = look {
+            self.neon_glow_percent = look.glow;
+            self.neon_spread = look.spread;
+            self.neon_structure = Some(look.inks[1]);
+            self.neon_background = look.background;
+        }
+        true
+    }
+
+
     /// Copy the frame into a `0x00RRGGBB` buffer (softbuffer's format).
     pub fn copy_to_xrgb(&self, out: &mut [u32]) {
-        for (o, p) in out.iter_mut().zip(self.pixmap.data().chunks_exact(4)) {
-            *o = (u32::from(p[0]) << 16) | (u32::from(p[1]) << 8) | u32::from(p[2]);
-        }
+        self.copy_region_to_xrgb(out,(0,0,self.pixmap.width() as usize,self.pixmap.height() as usize));
     }
 
     /// Starts a layer over `r` (logical): the pixels under it are kept, so what is painted over `r` next can be shown
@@ -1694,9 +2096,9 @@ fn blend_row(row: &mut [u32], c: Color) {
 }
 
 /// `path`'s verbs with new points given in 1/64 device pixels.
-fn rebuild_path(path: &tiny_skia::Path, pts: &[(i32, i32)]) -> Option<tiny_skia::Path> {
+fn rebuild_path(path: &tiny_skia::Path, pts: impl Iterator<Item = (i32, i32)>) -> Option<tiny_skia::Path> {
     use tiny_skia::PathSegment;
-    let mut it = pts.iter().map(|&(x, y)| (x as f32 / 64.0, y as f32 / 64.0));
+    let mut it = pts.map(|(x, y)| (x as f32 / 64.0, y as f32 / 64.0));
     let mut pb = PathBuilder::new();
     // Segments come in point order: one point per move / line, two per quad, three per cubic.
     for seg in path.segments() {
@@ -1739,6 +2141,7 @@ fn blend_cov_row(row: &mut [[u8; 4]], cov: &[u8], c: Color) {
         unsafe {
             let (r, g, b) = (i16::from(c.r), i16::from(c.g), i16::from(c.b));
             let src = _mm_setr_epi16(r, g, b, 255, r, g, b, 255);
+            let solid = _mm_set1_epi32(i32::from_ne_bytes([c.r, c.g, c.b, 255]));
             let ca_v = _mm_set1_epi16(c.a.into());
             let full = _mm_set1_epi16(255);
             let half = _mm_set1_epi16(127);
@@ -1749,12 +2152,17 @@ fn blend_cov_row(row: &mut [[u8; 4]], cov: &[u8], c: Color) {
                 if cw == 0 {
                     continue;
                 }
+                let p = ch.as_mut_ptr().cast::<__m128i>();
+                if cw == u32::MAX && c.a == 255 {
+                    // Inside an opaque face the destination contributes nothing.
+                    _mm_storeu_si128(p, solid);
+                    continue;
+                }
                 // Coverage to alpha (16-bit lanes), then each pixel's alpha spread over its four channels.
                 let cv16 = _mm_unpacklo_epi8(_mm_cvtsi32_si128(cw as i32), zero);
                 let al = _mm_srli_epi16(_mm_mulhi_epu16(_mm_add_epi16(_mm_mullo_epi16(cv16, ca_v), half), magic), 7);
                 let al2 = _mm_unpacklo_epi16(al, al);
                 let (alo, ahi) = (_mm_unpacklo_epi32(al2, al2), _mm_unpackhi_epi32(al2, al2));
-                let p = ch.as_mut_ptr().cast::<__m128i>();
                 let d = _mm_loadu_si128(p);
                 let mix = |d16: __m128i, a: __m128i| {
                     let x = _mm_add_epi16(_mm_add_epi16(_mm_mullo_epi16(src, a), _mm_mullo_epi16(d16, _mm_sub_epi16(full, a))), half);
@@ -2012,6 +2420,66 @@ mod tests {
     }
 
     #[test]
+    fn repeated_control_masks_match_fresh_paints_after_clipping_and_eviction() {
+        let mut warm = Canvas::new(220, 136, 1.).unwrap();
+        for scale in [1., 1.25, 1.5, 1.75, 2.] {
+            warm.resize(220, 136, scale);
+            for pass in 0..4 {
+                let mut fresh = Canvas::new(220, 136, scale).unwrap();
+                if pass == 2 { warm.shapes.clear(); }
+                for c in [&mut warm, &mut fresh] {
+                    c.begin_frame(None);
+                    c.clear(Color::rgb(0x171811));
+                    if pass % 2 == 0 {
+                        c.begin_region(&[Rect::new(6., 1., 27., 36.), Rect::new(39., 5., 35., 54.)]);
+                    }
+                    let color = Color::rgb(0x57bcee).with_alpha(if pass == 0 { 155 } else { 255 });
+                    let tile = Rect::new(5.5, 3.25, 79., 56.);
+                    c.fill_rect_gradient(tile, color, Color::rgb(0x401820), 4.5);
+                    c.stroke_rrect(tile, 4.5, 1.25, Color::rgb(0x8ffee3));
+                    c.fill_circle(28.25, 29., 11.5, color);
+                    c.stroke_circle(28.25, 29., 11.5, 2., color);
+                    c.arc(28.25, 29., 16., 0.13, 4.5, 2.5, color);
+                    c.arc(28.25, 29., 16., 0.13, pass as f32 * 0.77, 1.25, Color::rgb(0xb10f27));
+                }
+                assert!(warm.primitives.len() > 0);
+                assert!(warm.pixmap.data() == fresh.pixmap.data(), "scale {scale}, pass {pass}");
+            }
+        }
+    }
+
+    #[test]
+    fn stock_editor_conversions_match_uncached_colors_and_preserve_padding() {
+        let mut canvas = Canvas::new(727, 5, 1.).unwrap();
+        for (i, p) in canvas.pixmap.data_mut().as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            let rgb = if i % 7 < 4 { 0x36afdc } else { (i as u32).wrapping_mul(0x001f4b65) };
+            *p = [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8, 255];
+        }
+        for mode in 0..4 {
+            let accent = Color::rgb(if mode == 0 { 0x21c199 } else { 0xc16019 });
+            let panel = Color::rgb(0x2d2b37);
+            canvas.graphite_editor_colors = Some((accent, panel));
+            canvas.ml_clear = mode == 1;
+            canvas.ml_smooth = mode == 2;
+            let mut out = vec![u32::MAX; 739 * 8];
+            let mut want = out.clone();
+            canvas.copy_region_to_xrgb_at(&mut out, 739, (2, 1, 717, 4), (7, 2));
+            for y in 1..5 {
+                for x in 2..719 {
+                    let p = canvas.pixmap.data().as_chunks::<4>().0[y * 727 + x];
+                    let [r, g, b] = match mode {
+                        1 => os_theme::ml_clear::editor_pixel(p),
+                        2 => os_theme::ml_smooth::editor_pixel(p),
+                        _ => os_theme::graphite::pixel(p, accent, panel),
+                    };
+                    want[(y + 2) * 739 + x + 7] = u32::from_be_bytes([0, r, g, b]);
+                }
+            }
+            assert!(out == want, "mode {mode}");
+        }
+    }
+
+    #[test]
     fn present_copy_is_xrgb() {
         let Ok(mut c) = Canvas::new(7, 3, 1.0) else { return };
         c.fill_rect(Rect::new(0.0, 0.0, 7.0, 3.0), Color::rgb(0x123456));
@@ -2118,10 +2586,14 @@ mod tests {
             (seed >> 16) as u8
         };
         for a in [0u8, 1, 64, 127, 128, 200, 254, 255] {
-            for n in 0..14 {
+            for n in 0..32 {
                 let c = Color { r: next(), g: next(), b: next(), a };
                 // Coverage with zeros, full and partial values.
-                let cov: Vec<u8> = (0..n).map(|i| match i % 5 { 0 => 0, 1 => 255, _ => next() }).collect();
+                let cov: Vec<u8> = (0..n).map(|i| match i {
+                    16..=19 => 0,
+                    20..=27 => 255,
+                    _ => match i % 5 { 0 => 0, 1 => 255, _ => next() },
+                }).collect();
                 let row: Vec<[u8; 4]> = (0..n).map(|_| [next(), next(), next(), 255]).collect();
                 let mut got = row.clone();
                 blend_cov_row(&mut got, &cov, c);
@@ -2456,5 +2928,78 @@ mod tests {
         assert!(w > 0.0);
         assert_eq!(w, c.text_width(Font::new(14), "AQUILA"));
         assert!(c.pixmap.data().chunks_exact(4).any(|p| p[0] > 200 && p[1] > 200));
+    }
+
+    #[test]
+    fn neon_lettering_keeps_coverage_and_never_emits_light() {
+        let w = 420;
+        let h = 104;
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            let mut canvas = Canvas::new(w, h, scale).unwrap();
+            canvas.neon_3036 = true;
+            canvas.set_theme_font(2, None);
+            canvas.clear(Color::rgb(0x190a21));
+            let track = Rect::new(102.0, 6.0, 87.0, 39.0);
+            canvas.fill_rect(track, Color::rgb(0xbb615e));
+            canvas.fill_rect(Rect::new(7.0, 5.0, 83.0, 1.0), Color::rgb(0x37ffea));
+            let gray = Color::rgb(0x787878);
+            canvas.fill_rect(Rect::new(99.0, 47.0, 22.0, 17.0), gray);
+            let present = |c: &Canvas| {
+                let mut out = vec![0; (w * h) as usize];
+                c.copy_to_xrgb(&mut out);
+                out
+            };
+            let plain = canvas.pixmap.clone();
+            let unlit_background = present(&canvas);
+            let [x, y] = [110.0f32, 49.0].map(|p| (p * scale).round() as usize);
+            let displayed = canvas.presented_flat_surface(gray);
+            assert_ne!(displayed, gray);
+            assert_eq!(unlit_background[y * w as usize + x], u32::from_be_bytes([0, displayed.r, displayed.g, displayed.b]));
+            canvas.neon_spread = 46;
+            let lit_background = present(&canvas);
+
+            let labels = |c: &mut Canvas| {
+                c.text(Font::new(11), 9.0, 12.0, Color::rgb(0x37ffea), "Attach to Playlist");
+                c.text(Font::new(10), 9.0, 27.0, Color::rgb(0x37ffea), "PAT SONG");
+                c.text(Font::new(16), 110.0, 13.0, Color::rgb(0), "12 Snap/Clap");
+                c.text_vertical(Font::new(13), 74.0, 45.0, Color::rgb(0xfac8ff), "21");
+            };
+            labels(&mut canvas);
+            let full = present(&canvas);
+            canvas.neon_spread = 0;
+            let unlit = present(&canvas);
+            canvas.neon_spread = 46;
+            let mut glyphs = 0;
+            for (i, (plain, drawn)) in plain.pixels().iter().zip(canvas.pixmap.pixels()).enumerate() {
+                if plain == drawn {
+                    assert_eq!(full[i], lit_background[i], "text lit its surroundings at {scale}, {i}");
+                } else {
+                    glyphs += 1;
+                    if unlit_background[i] == u32::from_be_bytes([0, plain.red(), plain.green(), plain.blue()]) {
+                        assert_eq!(unlit[i], u32::from_be_bytes([0, drawn.red(), drawn.green(), drawn.blue()]),
+                            "edge light altered ink at {scale}, {i}");
+                    }
+                }
+            }
+            assert!(glyphs > 250, "missing labels at {scale}");
+            assert_ne!(unlit, full, "the decorative line should still light the background");
+
+            let damage = Rect::new(30.0, 17.0, 110.0, 16.0);
+            canvas.begin_frame(Some(damage));
+            canvas.clear(Color::rgb(0x190a21));
+            canvas.fill_rect(track, Color::rgb(0xbb615e));
+            labels(&mut canvas);
+            let mut partial = full.clone();
+            canvas.copy_region_to_xrgb(&mut partial, canvas.light_damage(canvas.device_rect(damage)));
+            assert_eq!(partial, full, "partial redraw changed the glyphs at {scale}");
+
+            canvas.begin_frame(None);
+            canvas.clear(Color::rgb(0x190a21));
+            canvas.text(Font::new(13), 9.0, 12.0, Color::rgb(0x37ffea), "PAT SONG");
+            canvas.fill_rect(Rect::new(0.0, 0.0, 100.0, 50.0), Color::rgb(0x37ffea));
+            let covered = present(&canvas);
+            canvas.neon_text.pixels.clear();
+            assert_eq!(covered, present(&canvas), "covered glyphs lit through an opaque fill");
+        }
     }
 }

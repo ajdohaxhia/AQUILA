@@ -256,6 +256,10 @@ impl Logic {
     }
 
     pub fn down(&mut self, x: f32, y: f32, btn: Btn, m: Mods, _dbl: bool) -> Vec<Act> {
+        if btn == Btn::Left && view::MODE_TAB.contains(x, y) {
+            self.view.simple = x < view::MODE_TAB.cx();
+            return vec![Act::Repaint];
+        }
         self.view.mouse = Some((x, y));
         let Some((t, _)) = self.hit(x, y) else { return vec![] };
         let id = t.id().to_string();
@@ -273,6 +277,10 @@ impl Logic {
                 let on = self.vals.plain(&id) > 0.5;
                 self.edit(&id, if on { 0.0 } else { 1.0 });
             }
+            (Target::Note(ticks), Btn::Left) => {
+                self.edit("sync", 1.0);
+                self.edit("time", self.vals.plain_to_norm("time", *ticks as f32));
+            }
             (Target::Choice(_, v), Btn::Left) => {
                 let n = self.vals.plain_to_norm(&id, *v as f32);
                 self.edit(&id, n);
@@ -287,7 +295,7 @@ impl Logic {
         let Some(Drag { id, v, px, across }) = self.drag.clone() else { return vec![] };
         let f = if m.ctrl { FINE } else { 1.0 };
         let moved = if across { dx } else { -dy };
-        let v = (v + moved * f / px).clamp(0.0, 1.0);
+        let v = (v + os_plugkit::control_input::drag(moved) * f / px).clamp(0.0, 1.0);
         // The drag keeps its own position; the setting lands on a snap (Shift drags freely).
         let shown = if m.shift { v } else { self.snapped(&id, v) };
         self.vals.set(&id, shown);
@@ -322,7 +330,7 @@ impl Logic {
     /// Wheel: one step per notch (1/128 of the range for the settings with many steps); fractions of a notch add up.
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, m: Mods) -> Vec<Act> {
         let Some((t, _)) = self.hit(x, y).filter(|(t, _)| *t != Target::Logo) else { return vec![] };
-        let acc = self.notch.take().filter(|(n, _)| *n == t).map_or(0.0, |(_, a)| a) + notches;
+        let acc = self.notch.take().filter(|(n, _)| *n == t).map_or(0.0, |(_, a)| a) + os_plugkit::control_input::wheel(notches);
         let n = acc.trunc();
         self.notch = Some((t.clone(), acc - n));
         if n == 0.0 {
@@ -664,6 +672,7 @@ mod win32 {
 
         /// Timer / parameter change: expire confirmed overlay values and repaint.
         fn poll(&mut self) {
+            if self.canvas.sync_stock_editor_theme() { self.invalidate(); }
             self.logic.vals.expire();
             self.invalidate();
             if self.logic.hint != self.last_hint {
@@ -728,11 +737,12 @@ mod win32 {
                     }
                     1
                 }
-                Cmd::Edited | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes => 0,
+                Cmd::Edited | Cmd::SidechainMenu | Cmd::SidechainStep | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes => 0,
             }
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
             let (hdc, ps) = pw::begin_paint(self.hwnd);
             self.logic.paint(&mut self.canvas, &self.palette);
             self.buf.resize((self.size.0 * self.size.1) as usize, 0);
@@ -873,6 +883,7 @@ mod gui {
 
         /// Timer / parameter change: expire confirmed overlay values and repaint.
         fn poll(&mut self) {
+            if self.canvas.sync_stock_editor_theme() { self.dirty = true; }
             self.logic.vals.expire();
             self.dirty = true;
             if self.logic.hint != self.last_hint {
@@ -916,6 +927,7 @@ mod gui {
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
             self.dirty = false;
             self.logic.paint(&mut self.canvas, &self.palette);
             self.buf.resize((self.size.0 * self.size.1) as usize, 0);
@@ -944,6 +956,24 @@ mod tests {
     fn centre(l: &Logic, t: &Target) -> (f32, f32) {
         let h = l.hits.iter().rev().find(|h| &h.t == t).unwrap_or_else(|| panic!("no hit {t:?}"));
         (h.r.cx(), h.r.cy())
+    }
+
+    #[test]
+    fn simple_mode_picks_exact_note_lengths_and_toggles_ping_pong() {
+        let mut logic = logic();
+        assert!(!logic.view.simple, "the editor opens with every control");
+        logic.down(view::MODE_TAB.x + 10.0, view::MODE_TAB.cy(), Btn::Left, Mods::default(), false);
+        assert!(logic.view.simple);
+        paint(&mut logic);
+        let (x, y) = centre(&logic, &Target::Note(96));
+        logic.down(x, y, Btn::Left, Mods::default(), false);
+        assert_eq!(logic.vals.plain("sync"), 1.0);
+        assert_eq!(logic.vals.plain("time"), 96.0);
+        assert_eq!(params::note_fraction(96), "1/8");
+        paint(&mut logic);
+        let (x, y) = centre(&logic, &Target::Choice("type".into(), dsp::PING_PONG));
+        logic.down(x, y, Btn::Left, Mods::default(), false);
+        assert_eq!(logic.vals.plain("type"), dsp::PING_PONG as f32);
     }
 
     #[test]

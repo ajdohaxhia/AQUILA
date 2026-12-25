@@ -4,12 +4,19 @@
 
 //! Native piano-roll harmony workspace. Drafts do not modify notes until Apply.
 use crate::{
-    app::{Action, App, State, Ui},
+    app::{Action, App, Drag, State, Ui},
+    dialog::text::{self as dialog_text, Field},
     chords, piano,
     playlist::{Cmd, Mark, PItem, Popup},
 };
+pub(crate) mod typed;
+mod workspace;
+
+pub(crate) use workspace::{NOTES as WORKSPACE_NOTE, paint, paint_legend};
+
 use os_model::Note;
-use os_ui::{Color, Font, Rect};
+use os_ui::Rect;
+use std::time::{Duration, Instant};
 
 pub const ROOTS: [&str; 12] = [
     "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
@@ -24,13 +31,32 @@ const PRESETS: [(&str, &[u8]); 8] = [
     ("Dreamy", &[0, 2, 3, 1]),
     ("Minor journey", &[0, 5, 2, 6]),
 ];
+pub(crate) const SOUL_PRESETS_VISIBILITY: &str = "visible_harmony-soul-presets";
+// Spellings are relative to C. Both chord roots and explicit basses transpose.
+const SOUL_PRESETS: &[(&str, &str)] = &[
+    ("Late Night Turnaround", "Cmaj9/E Am9 Dm9/F G13"),
+    ("Warm Pocket", "Fmaj9/A Em7/G Dm9 G13/F"),
+    ("Minor Soul Loop", "Am9/C Dm9/F Fmaj7/E E7/G#"),
+    ("Gospel Lift", "Cmaj7/G Em7/B Fmaj9/A G13/F"),
+];
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub enum ChordLength {
+    Bar,
+    Eighth,
+    Sixteenth,
+}
+
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Chord {
     pub root: u8,
     pub kind: usize,
     pub degree: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diatonic_root: Option<u8>,
     pub inversion: i8,
     pub beats: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub length: Option<ChordLength>,
     pub bass: i8,
     pub main: bool,
     pub locked: bool,
@@ -43,8 +69,10 @@ impl Default for Chord {
             root: 0,
             kind: 0,
             degree: 0,
+            diatonic_root: None,
             inversion: 0,
             beats: 4,
+            length: None,
             bass: -2,
             main: true,
             locked: false,
@@ -53,11 +81,48 @@ impl Default for Chord {
         }
     }
 }
+impl Chord {
+    fn duration(&self, at: u32, ppq: u32, bars: &[(u32, u32, (u16, u16))]) -> u32 {
+        match self.length {
+            Some(ChordLength::Bar) => bars.iter().rev().find(|bar| bar.0 <= at).map_or(ppq * 4, |bar| bar.1),
+            Some(ChordLength::Eighth) => ppq / 2,
+            Some(ChordLength::Sixteenth) => ppq / 4,
+            None => u32::from(self.beats) * ppq,
+        }.max(1)
+    }
+
+    fn length_label(&self) -> String {
+        match (self.length, self.beats) {
+            (Some(ChordLength::Bar), _) => "1 bar".into(),
+            (Some(ChordLength::Eighth), _) => "Eighth (1/8)".into(),
+            (Some(ChordLength::Sixteenth), _) => "Sixteenth (1/16)".into(),
+            (None, 1) => "Quarter (1/4)".into(),
+            (None, 2) => "Half (1/2)".into(),
+            (None, beats) => format!("{beats} beats"),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct Audition {
+    start: Instant,
+    first: usize,
+    ends: Vec<Duration>,
+    slot: usize,
+}
+
 #[derive(Clone, Debug)]
 pub struct Harmony {
+    /// The song's scale as it was last taken over (`restore`).
+    pub followed: Option<(u8, u8, u8)>,
     pub open: bool,
-    pub complex: bool,
-    pub tab: u8,
+    pub focused: bool,
+    pub dock_top: bool,
+    pub dock_height: f32,
+    tab: WorkspaceTab,
+    card_offset: usize,
+    drop_card: Option<usize>,
+    audition: Option<Audition>,
     pub root: u8,
     pub scale: usize,
     pub edit_snap: bool,
@@ -83,15 +148,22 @@ pub struct Harmony {
     pub copied: Option<Chord>,
     pub saved: Vec<Chord>,
     pub roman: bool,
-    pub input: Option<String>,
+    pub input: Option<Field>,
+    naming_preset: bool,
     pub error: Option<String>,
 }
 impl Default for Harmony {
     fn default() -> Self {
         Self {
+            followed: None,
             open: false,
-            complex: crate::settings_file::flag("harmony_complex", false),
-            tab: 0,
+            focused: false,
+            dock_top: false,
+            dock_height: 340.,
+            tab: WorkspaceTab::Chord,
+            card_offset: 0,
+            drop_card: None,
+            audition: None,
             root: 0,
             scale: 67,
             edit_snap: false,
@@ -118,6 +190,7 @@ impl Default for Harmony {
             saved: vec![],
             roman: false,
             input: None,
+            naming_preset: false,
             error: None,
         }
     }
@@ -125,6 +198,14 @@ impl Default for Harmony {
 impl Harmony {
     pub fn allows(&self, key: i32) -> bool {
         chords::classes(self.scale, self.root)[key.rem_euclid(12) as usize]
+    }
+    pub(crate) fn interval_mask(&self) -> u16 {
+        (0..12).fold(0, |mask, interval| {
+            mask | (u16::from(self.allows(i32::from(self.root) + interval)) << interval)
+        })
+    }
+    pub(crate) fn scale_name(&self) -> &'static str {
+        chords::label(self.scale)
     }
     pub fn snap(&self, key: i32, max: i32) -> u16 {
         let k = key.clamp(0, max);
@@ -141,7 +222,8 @@ impl Harmony {
     pub fn root_of(&self, c: &Chord) -> i32 {
         if c.kind == 0 {
             let ns = self.scale_notes();
-            i32::from(self.root) + ns[c.degree as usize % ns.len()]
+            let root = i32::from(self.root) + ns[c.degree as usize % ns.len()];
+            c.diatonic_root.map_or(root, |pitch| root.div_euclid(12) * 12 + i32::from(pitch))
         } else {
             i32::from(c.root)
         }
@@ -157,9 +239,7 @@ impl Harmony {
                 for j in 0..count {
                     let i = d + j * 2;
                     keys.push(
-                        self.octave * 12
-                            + i32::from(self.root)
-                            + ns[i % ns.len()]
+                        root - ns[d] + ns[i % ns.len()]
                             + 12 * (i / ns.len()) as i32,
                     );
                 }
@@ -210,17 +290,20 @@ impl Harmony {
         keys.dedup();
         keys.into_iter().map(|n| n as u16).collect()
     }
-    pub fn name(&self, c: &Chord) -> String {
+    fn chord_name(&self, c: &Chord, roman: bool) -> String {
         let root = self.root_of(c).rem_euclid(12);
         if c.kind != 0 {
-            return format!("{} {}", ROOTS[root as usize], chords::label(c.kind));
+            let quality = if c.kind == 1 { "" } else { chords::entry(c.kind).unwrap().short };
+            let bass = if c.bass >= 0 { format!("/{}", ROOTS[c.bass as usize]) } else { String::new() };
+            return format!("{}{quality}{bass}", ROOTS[root as usize]);
         }
         let ns = self.scale_notes();
         let d = c.degree as usize % ns.len();
         let interval = |j: usize| ns[(d + j) % ns.len()] + 12 * ((d + j) / ns.len()) as i32 - ns[d];
         let minor = interval(2) == 3;
+        let show_roman = roman && c.diatonic_root.is_none();
         let dim = interval(4) == 6;
-        let prefix = if self.roman {
+        let prefix = if show_roman {
             let roman = [
                 "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII",
             ][d];
@@ -237,7 +320,7 @@ impl Harmony {
                 "{prefix}{}",
                 if dim {
                     "dim"
-                } else if minor && !self.roman {
+                } else if minor && !show_roman {
                     "m"
                 } else if interval(4) == 8 {
                     "aug"
@@ -257,7 +340,7 @@ impl Harmony {
             "dim"
         } else if minor && interval(6) == 11 {
             "mMaj"
-        } else if minor && !self.roman {
+        } else if minor && !show_roman {
             "m"
         } else if !minor && interval(6) == 11 {
             "maj"
@@ -284,21 +367,68 @@ impl Harmony {
             if !c.locked {
                 c.kind = 0;
                 c.degree = seq[i % seq.len()] % n as u8;
+                c.diatonic_root = None;
                 c.inversion = 0;
                 c.extension = Some(self.extensions.max(self.adventure));
             }
         }
     }
-    pub fn notes(&self, channel: u16, ppq: u16) -> Vec<Note> {
-        let mut out = vec![];
-        let mut at = self.start;
-        let mut prev: Vec<u16> = vec![];
-        for (slot, c) in self.slots.iter().enumerate() {
-            let duration = u32::from(c.beats) * u32::from(ppq);
-            let mut keys = self.keys(c);
-            if self.leading && c.inversion == 0 && !c.locked && !prev.is_empty() {
-                keys = voice_lead(&keys, &prev, c.bass != -1);
+    fn soul_preset(&mut self, index: usize) {
+        let Some(&(_, progression)) = SOUL_PRESETS.get(index) else { return };
+        let Ok(chords) = parse(progression, self) else { return };
+        let count = self.slots.iter().rposition(|c| c.locked)
+            .map_or(chords.len(), |i| chords.len().max(i + 1));
+        let key = self.root % 12;
+        let slots = (0..count).map(|i| {
+            if let Some(locked) = self.slots.get(i).filter(|c| c.locked) {
+                return locked.clone();
             }
+            let mut chord = chords[i % chords.len()].clone();
+            chord.root = (chord.root + key) % 12;
+            if chord.bass >= 0 {
+                chord.bass = (chord.bass + key as i8) % 12;
+            }
+            chord
+        }).collect();
+        self.checkpoint();
+        self.slots = slots;
+        self.selected = 0;
+    }
+    fn spans(&self, s: &State) -> Vec<(u32, u32)> {
+        let bars = s.project.pattern_bars(s.pattern);
+        let ppq = u32::from(s.project.ppq);
+        let mut at = self.start;
+        self.slots.iter().map(|chord| {
+            let end = at.saturating_add(chord.duration(at, ppq, &bars));
+            let span = (at, end);
+            at = end;
+            span
+        }).collect()
+    }
+
+    pub fn playing(&self) -> bool {
+        self.audition.is_some()
+    }
+
+    pub fn blur(&mut self) {
+        self.focused = false;
+    }
+
+    fn voice(&self, chord: &Chord, previous: &[u16]) -> Vec<u16> {
+        let keys = self.keys(chord);
+        if self.leading && chord.inversion == 0 && !chord.locked && !previous.is_empty() {
+            voice_lead(&keys, previous, chord.bass != -1)
+        } else {
+            keys
+        }
+    }
+
+    fn notes(&self, channel: u16, ppq: u16, spans: &[(u32, u32)]) -> Vec<Note> {
+        let mut out = vec![];
+        let mut prev: Vec<u16> = vec![];
+        for (slot, (c, &(at, end))) in self.slots.iter().zip(spans).enumerate() {
+            let duration = end - at;
+            let keys = self.voice(c, &prev);
             let step = match self.rhythm {
                 1 => u32::from(ppq),
                 2 => u32::from(ppq) / 2,
@@ -306,6 +436,7 @@ impl Harmony {
             }
             .max(1);
             for offset in (0..duration).step_by(step as usize) {
+                let step = step.min(duration - offset);
                 for (j, &key) in keys.iter().enumerate() {
                     let delay = (u32::from(self.strum) * j as u32 * u32::from(ppq) / 96)
                         .min(step.saturating_sub(1));
@@ -325,16 +456,26 @@ impl Harmony {
                 }
             }
             prev = keys;
-            at += duration;
         }
         out
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
+pub enum WorkspaceTab {
+    Chord,
+    Performance,
+    ScaleInput,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum HCmd {
-    Mode(bool),
-    Tab(u8),
-    None,
+    TypeChords,
+    Dock,
+    Resize,
+    Page(i8),
+    Card(usize),
+    Tab(WorkspaceTab),
+    Focus,
     Open,
     Close,
     Menu(u8),
@@ -352,16 +493,22 @@ pub enum HCmd {
     Generate,
     Analyze,
     Preset(usize),
+    SoulPreset(usize),
+    SavePreset,
+    UserPreset(usize),
     Kind(usize),
     Degree(u8),
     ChordRoot(u8),
     Invert(i8),
+    ResetInversion,
     Beats(u8),
+    Length(ChordLength),
     Bass(i8),
     Main,
     Lock,
     Voicing(u8),
     Add,
+    Append,
     Delete,
     Swap(i8),
     Copy,
@@ -384,8 +531,32 @@ pub enum HCmd {
     Save,
     Load,
     Text,
+    TextAt(usize),
+    AcceptText,
+    CancelText,
     Regenerate,
 }
+#[derive(serde::Serialize, serde::Deserialize)]
+struct UserProgression {
+    category: String,
+    name: String,
+    chords: Vec<Chord>,
+}
+
+fn user_progressions() -> Vec<UserProgression> {
+    crate::settings_file::get("harmony_progression_library")
+        .and_then(|json| serde_json::from_str::<Vec<UserProgression>>(&json).ok())
+        .unwrap_or_default().into_iter().filter(|p| valid_draft(&p.chords)).collect()
+}
+
+fn valid_draft(v: &[Chord]) -> bool {
+    !v.is_empty() && v.len() <= 32 && v.iter().all(|c|
+        c.extension.is_none_or(|n| n <= 4) && c.kind < 67 && c.root < 12
+        && c.diatonic_root.is_none_or(|root| root < 12) && c.degree < 12
+        && (1..=16).contains(&c.beats) && (-2..12).contains(&c.bass)
+        && c.voicing < 4 && (-4..=4).contains(&c.inversion))
+}
+
 fn item(label: impl Into<String>, cmd: HCmd) -> PItem {
     PItem::new(label.into(), Cmd::Harmony(cmd))
 }
@@ -422,11 +593,32 @@ pub fn menu(s: &State, which: u8, x: f32, y: f32) -> Popup {
             }
             v
         }
-        3 => PRESETS
-            .iter()
-            .enumerate()
-            .map(|(i, (name, _))| item(*name, HCmd::Preset(i)))
-            .collect(),
+        3 => {
+            let mut presets: Vec<_> = PRESETS.iter().enumerate()
+                .map(|(i, (name, _))| item(*name, HCmd::Preset(i)))
+                .collect();
+            if crate::workspace_visibility::shown(SOUL_PRESETS_VISIBILITY) {
+                presets.push(PItem::sub(
+                    "Neo-soul / R&B",
+                    SOUL_PRESETS.iter().enumerate()
+                        .map(|(i, (name, _))| item(*name, HCmd::SoulPreset(i)))
+                        .collect(),
+                ));
+            }
+            if crate::workspace_visibility::shown("visible_harmony-preset-library") {
+                presets.push(PItem::sep());
+                presets.push(item("Save named progression...", HCmd::SavePreset));
+                let mut groups = std::collections::BTreeMap::<String, Vec<PItem>>::new();
+                for (i, p) in user_progressions().into_iter().enumerate() {
+                    groups.entry(p.category).or_default().push(item(p.name, HCmd::UserPreset(i)));
+                }
+                for (heading, entries) in groups {
+                    presets.push(PItem::head(heading));
+                    presets.extend(entries);
+                }
+            }
+            presets
+        }
         4 => {
             let mut v = vec![
                 item("Off", HCmd::Bass(-1)),
@@ -443,15 +635,23 @@ pub fn menu(s: &State, which: u8, x: f32, y: f32) -> Popup {
         5 => ROOTS
             .iter()
             .enumerate()
-            .map(|(i, n)| item(*n, HCmd::ChordRoot(i as u8)))
+            .map(|(i, n)| item(*n, HCmd::ChordRoot(i as u8)).mark(Mark::Check(h.root_of(c).rem_euclid(12) as usize == i)))
             .collect(),
         6 => (0..h.scale_notes().len())
             .map(|i| item(format!("Degree {}", i + 1), HCmd::Degree(i as u8)))
             .collect(),
-        7 => [1, 2, 3, 4, 6, 8, 12, 16]
-            .into_iter()
-            .map(|n| item(format!("{n} beats"), HCmd::Beats(n)))
-            .collect(),
+        7 => {
+            let mut rows = Vec::new();
+            for length in [ChordLength::Bar, ChordLength::Sixteenth, ChordLength::Eighth] {
+                let label = Chord { length: Some(length), ..Default::default() }.length_label();
+                rows.push(item(label, HCmd::Length(length)).mark(Mark::Check(c.length == Some(length))));
+            }
+            rows.extend([1, 2, 3, 4, 6, 8, 12, 16].into_iter().map(|beats| {
+                let label = Chord { beats, ..Default::default() }.length_label();
+                item(label, HCmd::Beats(beats)).mark(Mark::Check(c.length.is_none() && c.beats == beats))
+            }));
+            rows
+        },
         8 => ["Close", "Open", "Octave", "Stacked"]
             .iter()
             .enumerate()
@@ -467,6 +667,72 @@ pub fn menu(s: &State, which: u8, x: f32, y: f32) -> Popup {
         .enumerate()
         .map(|(i, n)| item(*n, HCmd::Existing(i as u8)))
         .collect(),
+        14 => vec![
+            PItem::sub("Key", menu(s, 0, 0., 0.).items),
+            PItem::sub("Scale", menu(s, 1, 0., 0.).items),
+        ],
+        15 => vec![
+            item("Insert chord after this one", HCmd::Add),
+            item("Copy chord", HCmd::Copy),
+            item("Paste chord", HCmd::Paste),
+            item("Move chord earlier", HCmd::Swap(-1)),
+            item("Move chord later", HCmd::Swap(1)),
+            item("Vary selected chord", HCmd::Regenerate),
+            item("Insert passing chord", HCmd::Passing),
+            item("Lock chord", HCmd::Lock).mark(Mark::Check(c.locked)),
+            item("Delete chord", HCmd::Delete),
+        ],
+        16 => vec![
+            PItem::sub("Chord root", menu(s, 5, 0., 0.).items),
+            PItem::sub("Chord quality", menu(s, 2, 0., 0.).items),
+            PItem::sub("Scale degree", menu(s, 6, 0., 0.).items),
+            PItem::sub("Length", menu(s, 7, 0., 0.).items),
+            PItem::sub("Inversion", menu(s, 13, 0., 0.).items),
+            PItem::sub("Voicing", menu(s, 8, 0., 0.).items),
+            item("Hear chord", HCmd::Preview(true)),
+            PItem::sub("Performance and scale options", menu(s, 12, 0., 0.).items),
+        ],
+        13 => vec![
+            item("Lower inversion", HCmd::Invert(-1)),
+            item("Reset inversion", HCmd::ResetInversion),
+            item("Raise inversion", HCmd::Invert(1)),
+        ],
+        12 => {
+            use HCmd::*;
+            let submenu = |label, id| PItem::sub(label, menu(s, id, 0., 0.).items);
+            let extension = c.extension.unwrap_or(h.extensions);
+            vec![
+                submenu("Progression presets", 3),
+                item("Generate progression", Generate),
+                item("Match existing melody", Analyze),
+                item("Vary selected chord", Regenerate),
+                item("Insert passing chord", Passing),
+                PItem::sub("Edit selected chord", vec![
+                    submenu("Scale degree", 6),
+                    item("Copy chord", Copy),
+                    item("Paste chord", Paste),
+                    item("Move chord earlier", Swap(-1)),
+                    item("Move chord later", Swap(1)),
+                    item("Delete chord", Delete),
+                    item("Lock chord", Lock).mark(Mark::Check(c.locked)),
+                ]),
+                PItem::sub("Sound and performance", vec![
+                    submenu("Bass note", 4),
+                    item("Include upper chord notes", Main).mark(Mark::Check(c.main)),
+                    item("Voice leading", Leading).mark(Mark::Check(h.leading)),
+                    item(format!("Raise octave ({})", h.octave), Octave(1)),
+                    item(format!("Lower octave ({})", h.octave), Octave(-1)),
+                    item(format!("Extra chord tones ({extension})"), Extensions((extension + 1) % 5)),
+                    item(format!("Rhythm ({})", ["Held", "Quarter notes", "Eighth notes"][h.rhythm as usize]), Rhythm((h.rhythm + 1) % 3)),
+                    item(format!("Humanize ({})", h.human), Human((h.human + 1) % 4)),
+                    item(format!("Strum ({})", h.strum), Strum((h.strum + 3) % 15)),
+                    item(format!("Generation variation ({})", h.adventure), Adventure((h.adventure + 1) % 5)),
+                ]),
+                submenu("Scale and input settings", 10),
+                submenu("When inserting into existing notes", 9),
+                item("Stamp chord on grid", Stamp),
+            ]
+        },
         11 => vec![
             item("Undo chord edit", HCmd::Undo),
             item("Redo chord edit", HCmd::Redo),
@@ -496,14 +762,46 @@ pub fn menu(s: &State, which: u8, x: f32, y: f32) -> Popup {
         scroll: [0; 2], cascade: Vec::new(),
     }
 }
+pub(crate) const PROJECT_KEY_VISIBLE: &str = "visible_project-key-scale";
+
+pub(crate) fn project_key_menu(s: &State) -> Vec<PItem> {
+    let harmony = &s.piano.harmony;
+    vec![
+        PItem::sub(format!("Key: {}", ROOTS[harmony.root as usize]), menu(s, 0, 0., 0.).items),
+        PItem::sub(format!("Scale: {}", harmony.scale_name()), menu(s, 1, 0., 0.).items),
+    ]
+}
+
 pub fn run(app: &mut App, cmd: HCmd) {
+    if cmd == HCmd::TypeChords {
+        if app.state.piano.harmony.playing() {
+            run(app, HCmd::Stop);
+        }
+        return typed::toggle(app);
+    }
+    let opening = cmd == HCmd::Open && !app.state.piano.harmony.open;
+    if cmd == HCmd::Open {
+        typed::close(&mut app.state);
+    }
     use HCmd::*;
+    if app.state.piano.harmony.open {
+        app.state.piano.harmony.focused = true;
+    }
+    if cmd == Focus {
+        app.damage_piano();
+        return;
+    }
     if let Menu(which) = cmd {
         let anchor=app.hits.iter().rev().find(|h| h.action==Action::Harmony(cmd) && h.rect.contains(app.mouse.0,app.mouse.1))
             .map_or(app.mouse,|h|(h.rect.x,h.rect.bottom()+1.));
         app.state.playlist.popup = Some(menu(&app.state, which, anchor.0, anchor.1));
         app.invalidate();
         return;
+    }
+    if !matches!(cmd, Preview(_) | Select(_) | Card(_) | Page(_) | Tab(_) | Resize | Dock)
+        && app.state.piano.harmony.audition.take().is_some()
+    {
+        app.transport.stop_preview();
     }
     if matches!(cmd, Preview(_) | Apply | SnapExisting) {
         if cmd == SnapExisting {
@@ -520,17 +818,31 @@ pub fn run(app: &mut App, cmd: HCmd) {
             let Some(ch) = piano::channel(&app.state) else {
                 return;
             };
-            let mut h = app.state.piano.harmony.clone();
-            if cmd == Preview(true) {
-                h.slots = vec![h.slots[h.selected].clone()];
-            }
-            let notes = h.notes(ch, app.state.project.ppq);
-            if matches!(cmd, Preview(_)) {
-                let mut p = crate::rack::play_project(&app.state);
-                let mut notes = notes;
-                for n in &mut notes {
-                    n.position -= h.start;
+            let h = &app.state.piano.harmony;
+            let spans = h.spans(&app.state);
+            let mut notes = h.notes(ch, app.state.project.ppq, &spans);
+            if let Preview(selected) = cmd {
+                let first = if selected { h.selected } else { 0 };
+                let last = if selected { first + 1 } else { spans.len() };
+                let origin = spans[first].0;
+                if selected {
+                    notes.retain(|n| n.position >= origin && n.position < spans[first].1);
                 }
+                for n in &mut notes {
+                    n.position -= origin;
+                }
+                if notes.is_empty() {
+                    run(app, Stop);
+                    return;
+                }
+                let mut p = crate::rack::play_project(&app.state);
+                let seconds_per_tick = 60. / p.tick_tempo(p.tempo.unwrap_or(120.)) / f64::from(p.ppq.max(1));
+                let ends = spans[first..last].iter().map(|&(_, end)| {
+                    Duration::from_secs_f64(f64::from(end - origin) * seconds_per_tick)
+                }).collect();
+                app.state.piano.harmony.audition = Some(Audition {
+                    start: Instant::now(), first, ends, slot: first,
+                });
                 p.patterns = vec![os_model::Pattern {
                     number: 1,
                     notes,
@@ -540,20 +852,22 @@ pub fn run(app: &mut App, cmd: HCmd) {
                 app.sync_live();
                 app.transport.audition(p);
             } else {
-                piano::snapshot_as(&mut app.state, "Generate chord progression");
+                if notes.is_empty() { return; }
                 let start = h.start;
+                let existing = h.existing;
+                piano::snapshot_as(&mut app.state, "Generate chord progression");
                 let end = notes
                     .iter()
                     .map(|n| n.position + n.length)
                     .max()
                     .unwrap_or(start);
                 let p = piano::pattern_mut(&mut app.state);
-                if h.existing == 1 {
+                if existing == 1 {
                     p.notes.retain(|n| {
                         n.channel != ch || n.position >= end || n.position + n.length <= start
                     });
                 }
-                if h.existing == 2 {
+                if existing == 2 {
                     p.notes.retain(|n| {
                         n.channel != ch
                             || !notes.iter().any(|g| {
@@ -563,7 +877,7 @@ pub fn run(app: &mut App, cmd: HCmd) {
                             })
                     });
                 }
-                if h.existing == 3 {
+                if existing == 3 {
                     for n in p
                         .notes
                         .iter_mut()
@@ -584,6 +898,8 @@ pub fn run(app: &mut App, cmd: HCmd) {
                 p.notes.extend(notes);
                 piano::finish_edit(&mut app.state);
                 app.state.piano.harmony.open = false;
+                app.state.piano.harmony.focused = false;
+                app.state.piano.harmony.input = None;
                 app.transport.stop_preview();
             }
         }
@@ -594,23 +910,22 @@ pub fn run(app: &mut App, cmd: HCmd) {
         let h = &app.state.piano.harmony;
         let ch = piano::channel(&app.state);
         let ns = piano::notes(&app.state).to_vec();
-        let ppq = u32::from(app.state.project.ppq);
-        let mut at = h.start;
+        let spans = h.spans(&app.state);
         let mut draft = h.clone();
         draft.checkpoint();
-        for i in 0..draft.slots.len() {
-            let len = u32::from(draft.slots[i].beats) * ppq;
+        for (i, &(at, end)) in spans.iter().enumerate() {
             if !draft.slots[i].locked {
                 let best = (0..draft.scale_notes().len())
                     .max_by_key(|d| {
                         let mut c = draft.slots[i].clone();
                         c.kind = 0;
+                        c.diatonic_root = None;
                         c.degree = *d as u8;
                         let keys = draft.keys(&c);
                         ns.iter()
                             .filter(|n| {
                                 Some(n.channel) == ch
-                                    && n.position < at + len
+                                    && n.position < end
                                     && n.position + n.length > at
                             })
                             .map(|n| {
@@ -624,9 +939,9 @@ pub fn run(app: &mut App, cmd: HCmd) {
                     })
                     .unwrap_or(0);
                 draft.slots[i].kind = 0;
+                draft.slots[i].diatonic_root = None;
                 draft.slots[i].degree = best as u8;
             }
-            at += len;
         }
         app.state.piano.harmony = draft;
         app.invalidate();
@@ -638,6 +953,9 @@ pub fn run(app: &mut App, cmd: HCmd) {
         .range
         .map(|r| r.0)
         .unwrap_or(app.state.piano.marker);
+    let visible_cards = workspace::capacity(crate::views::frame_rects(
+        &app.state, crate::app::Win::PianoRoll, app.state.win_rect(crate::app::Win::PianoRoll)
+    ).0.w);
     let h = &mut app.state.piano.harmony;
     let i = h.selected.min(h.slots.len() - 1);
     if matches!(
@@ -646,12 +964,15 @@ pub fn run(app: &mut App, cmd: HCmd) {
             | Degree(_)
             | ChordRoot(_)
             | Invert(_)
+            | ResetInversion
             | Beats(_)
+            | Length(_)
             | Bass(_)
             | Main
             | Lock
             | Voicing(_)
             | Add
+            | Append
             | Delete
             | Swap(_)
             | Paste
@@ -660,12 +981,35 @@ pub fn run(app: &mut App, cmd: HCmd) {
         h.checkpoint();
     }
     match cmd {
-        Mode(on) => {
-            h.complex = on;
-            crate::settings_file::set_flag("harmony_complex", on);
+        Dock => h.dock_top = !h.dock_top,
+        Resize => {
+            let (rect, _) = crate::views::frame_rects(&app.state, crate::app::Win::PianoRoll, app.state.win_rect(crate::app::Win::PianoRoll));
+            if let Some(pane) = dock(&app.state, rect).1 {
+                app.drag = Some(Drag::HarmonyResize {
+                    y: app.mouse.1,
+                    height: pane.h,
+                    grid_height: crate::views::piano::grid_rect(&app.state).h,
+                    scroll: app.state.piano.scroll_y,
+                });
+            }
+            return;
         }
-        Tab(n) => h.tab = n.min(2),
+        Page(direction) => {
+            h.card_offset = h.card_offset.saturating_add_signed(isize::from(direction))
+                .min(h.slots.len().saturating_sub(visible_cards));
+        }
+        Tab(tab) => h.tab = tab,
+        Card(index) => {
+            let index = index.min(h.slots.len() - 1);
+            h.selected = index;
+            app.drag = Some(Drag::HarmonyCard { index, origin: app.mouse });
+        }
         Open => {
+            h.focused = true;
+            if h.open {
+                app.damage_piano();
+                return;
+            }
             if h.undo.is_empty() && h.slots.iter().all(|c| *c == Chord::default()) {
                 h.generate(0);
             }
@@ -674,7 +1018,8 @@ pub fn run(app: &mut App, cmd: HCmd) {
         }
         Close => {
             h.open = false;
-            app.transport.stop_preview();
+            h.blur();
+            h.input = None;
         }
         Root(r) => {
             h.root = r;
@@ -695,30 +1040,100 @@ pub fn run(app: &mut App, cmd: HCmd) {
         Stamp => {
             h.stamp = Some(h.slots[i].clone());
             h.open = false;
+            h.blur();
+            h.input = None;
             app.state.piano.tool = piano::Tool::Draw;
         }
-        ClearStamp => h.stamp = Option::None,
-        Text => {
-            h.input = Some(String::new());
-            h.error = Option::None;
+        ClearStamp => h.stamp = None,
+        SavePreset => {
+            h.naming_preset = true;
+            h.focused = true;
+            h.input = Some(Field::default());
+            h.error = None;
         }
-        Stop => app.transport.stop_preview(),
+        UserPreset(index) => {
+            if let Some(p) = user_progressions().into_iter().nth(index) {
+                h.checkpoint();
+                h.slots = p.chords;
+                h.selected = 0;
+            }
+        }
+        Text => {
+            h.naming_preset = false;
+            h.input.get_or_insert_with(Field::default);
+            h.error = None;
+        }
+        TextAt(pos) => {
+            if let Some(field) = &mut h.input { field.place(pos, app.shift); }
+        }
+        ResetInversion => h.slots[i].inversion = 0,
+        AcceptText if h.naming_preset => {
+            let input = h.input.as_ref().map(|f| f.as_str()).unwrap_or("");
+            let (category, name) = input.split_once('|').unwrap_or(("My progressions", input));
+            let (category, name) = (category.trim(), name.trim());
+            if category.is_empty() || name.is_empty() || category.len() > 96 || name.len() > 96 {
+                h.error = Some("Enter a category and preset name, separated by |".into());
+            } else {
+                let mut library = user_progressions();
+                let preset = UserProgression { category: category.into(), name: name.into(), chords: h.slots.clone() };
+                if let Some(old) = library.iter_mut().find(|p| p.category == category && p.name == name) {
+                    *old = preset;
+                } else {
+                    library.push(preset);
+                }
+                if let Ok(json) = serde_json::to_string(&library) {
+                    crate::settings_file::write("harmony_progression_library", &json);
+                    h.input = None;
+                    h.naming_preset = false;
+                    h.error = None;
+                }
+            }
+        }
+        AcceptText => {
+            if let Some(input) = &h.input {
+                match parse(input.as_str(), h) {
+                    Ok(slots) => {
+                        h.checkpoint();
+                        h.slots = slots;
+                        h.selected = 0;
+                        h.input = None;
+                        h.error = None;
+                    }
+                    Err(error) => h.error = Some(error),
+                }
+            }
+        }
+        CancelText => {
+            h.input = None;
+            h.error = None;
+        }
+        Stop => {}
         Regenerate => {
             h.checkpoint();
             if !h.slots[i].locked {
                 h.slots[i].degree = (h.slots[i].degree + 1) % h.scale_notes().len() as u8;
                 h.slots[i].kind = 0;
+                h.slots[i].diatonic_root = None;
             }
         }
-        Select(n) => h.selected = n.min(h.slots.len() - 1),
+        Select(n) => {
+            h.selected = n.min(h.slots.len() - 1);
+            if h.selected < h.card_offset {
+                h.card_offset = h.selected;
+            } else if h.selected >= h.card_offset + visible_cards {
+                h.card_offset = h.selected + 1 - visible_cards;
+            }
+        }
         Generate => {
             h.seed = h.seed.wrapping_mul(6364136223846793005).wrapping_add(1);
             let p = (h.seed >> 32) as usize;
             h.generate(p);
         }
         Preset(p) => h.generate(p),
+        SoulPreset(p) => h.soul_preset(p),
         Kind(k) => {
             h.slots[i].kind = k;
+            h.slots[i].diatonic_root = None;
             if !h.open {
                 h.stamp = Some(h.slots[i].clone());
                 app.state.piano.tool = piano::Tool::Draw;
@@ -727,23 +1142,34 @@ pub fn run(app: &mut App, cmd: HCmd) {
         Degree(d) => {
             h.slots[i].degree = d;
             h.slots[i].kind = 0;
+            h.slots[i].diatonic_root = None;
         }
         ChordRoot(r) => {
-            h.slots[i].root = r;
-            if h.slots[i].kind == 0 {
-                h.slots[i].kind = 1;
+            let chord = &mut h.slots[i];
+            if chord.kind == 0 {
+                chord.diatonic_root = Some(r);
+            } else {
+                chord.root = r;
             }
         }
         Invert(d) => h.slots[i].inversion = (h.slots[i].inversion + d).clamp(-4, 4),
-        Beats(b) => h.slots[i].beats = b,
+        Beats(b) => {
+            h.slots[i].beats = b;
+            h.slots[i].length = None;
+        }
+        Length(length) => h.slots[i].length = Some(length),
         Bass(b) => h.slots[i].bass = b,
         Main => h.slots[i].main = !h.slots[i].main,
         Lock => h.slots[i].locked = !h.slots[i].locked,
         Voicing(v) => h.slots[i].voicing = v,
-        Add => {
+        Add | Append => {
             if h.slots.len() < 32 {
-                h.slots.insert(i + 1, Chord::default());
-                h.selected = i + 1;
+                let index = if cmd == Append { h.slots.len() } else { i + 1 };
+                h.slots.insert(index, Chord::default());
+                h.selected = index;
+                if index >= h.card_offset + visible_cards {
+                    h.card_offset = index + 1 - visible_cards;
+                }
             }
         }
         Delete => {
@@ -764,12 +1190,13 @@ pub fn run(app: &mut App, cmd: HCmd) {
             }
         }
         Passing => {
-            if h.slots.len() < 32 && h.slots[i].beats >= 2 {
+            if h.slots.len() < 32 && h.slots[i].length.is_none() && h.slots[i].beats >= 2 {
                 let mut c = h.slots[i].clone();
                 c.beats /= 2;
                 h.slots[i].beats -= c.beats;
                 c.degree = (c.degree + 4) % h.scale_notes().len() as u8;
                 c.kind = 0;
+                c.diatonic_root = None;
                 c.locked = false;
                 h.slots.insert(i, c);
             }
@@ -792,7 +1219,7 @@ pub fn run(app: &mut App, cmd: HCmd) {
         Extensions(n) => {
             h.extensions = n;
             for c in &mut h.slots {
-                c.extension = Option::None;
+                c.extension = None;
             }
         }
         Leading => h.leading = !h.leading,
@@ -813,27 +1240,16 @@ pub fn run(app: &mut App, cmd: HCmd) {
                 s.get("harmony_saved_progression")
                     .and_then(|v| serde_json::from_str::<Vec<Chord>>(v).ok())
             });
-            if let Some(saved) = saved.filter(|v| {
-                !v.is_empty()
-                    && v.len() <= 32
-                    && v.iter().all(|c| {
-                        c.extension.is_none_or(|n| n <= 4)
-                            && c.kind < 67
-                            && c.root < 12
-                            && c.degree < 12
-                            && c.beats > 0
-                            && c.beats <= 16
-                            && (-2..12).contains(&c.bass)
-                            && c.voicing < 4
-                            && (-4..=4).contains(&c.inversion)
-                    })
-            }) {
+            if let Some(saved) = saved.filter(|v| valid_draft(v)) {
                 h.checkpoint();
                 h.slots = saved;
                 h.selected = 0;
             }
         }
         _ => {}
+    }
+    if matches!(cmd, Preset(_) | SoulPreset(_) | UserPreset(_) | Load | AcceptText) {
+        app.state.piano.harmony.card_offset = 0;
     }
     let h = &app.state.piano.harmony;
     let config = (
@@ -844,7 +1260,9 @@ pub fn run(app: &mut App, cmd: HCmd) {
             | ((h.typing_snap as u8) << 2)
             | ((h.shade as u8) << 3) | ((h.scale_only as u8) << 4),
     );
-    if app.state.project.harmony != Some(config) {
+    if matches!(cmd, Root(_) | Scale(_) | EditSnap | MidiSnap | TypingSnap | Shade | ScaleOnly)
+        && app.state.project.harmony != Some(config)
+    {
         app.state.project.harmony = Some(config);
         app.state.piano.dirty = true;
     }
@@ -852,674 +1270,163 @@ pub fn run(app: &mut App, cmd: HCmd) {
         let height = crate::views::piano::grid_rect(&app.state).h;
         piano::center_keys(&mut app.state, height);
     }
+    if opening {
+        reveal_draft(&mut app.state);
+    }
     app.invalidate();
 }
-fn button(ui: &mut Ui, r: Rect, label: &str, cmd: HCmd, on: bool) {
-    let hover = ui.hit(r, Action::Harmony(cmd), label.to_owned());
-    ui.c.fill_rrect(
-        r,
-        4.,
-        if on {
-            Color::rgb(0x665b2f)
-        } else if hover {
-            ui.t.button_hi
-        } else {
-            Color::rgb(0x353b40)
-        },
-    );
-    ui.c.stroke_rrect(r, 4., 1., Color::rgb(0x59636b));
-    ui.c.text_center(Font::new(13), r, ui.t.text, label);
-}
-pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
-    let area = Rect::new(r.x + 8., r.y + 26., r.w - 16., r.h - 34.);
-    let k = (area.w / 920.).min(area.h / 650.).min(1.).max(0.1);
-    ui.scaled(ui.c.scale * k, |ui, _| {
-        panel(ui, s, Rect::new(area.x / k, area.y / k, 920., 650.))
-    });
-}
-fn label(ui: &mut Ui, x: f32, y: f32, text: &str) {
-    ui.c.text(Font::new(12), x, y, Color::rgb(0x9daeb8), text);
-}
-fn section(ui: &mut Ui, r: Rect, title: &str, subtitle: &str) {
-    ui.c.fill_rrect(r, 9., Color::rgb(0x272f35));
-    ui.c.stroke_rrect(r, 9., 1., Color::rgb(0x3c4850));
-    ui.c.text(
-        Font::new(17),
-        r.x + 16.,
-        r.y + 12.,
-        Color::rgb(0xe5ebee),
-        title,
-    );
-    label(ui, r.x + 16., r.y + 36., subtitle);
-}
-fn field(ui: &mut Ui, r: Rect, title: &str, value: &str, cmd: HCmd, on: bool) {
-    label(ui, r.x, r.y, title);
-    button(
-        ui,
-        Rect::new(r.x, r.y + 19., r.w, r.h - 19.),
-        value,
-        cmd,
-        on,
-    );
-}
-fn keyboard(ui: &mut Ui, r: Rect, keys: &[u16]) {
-    let first = keys.first().copied().unwrap_or(48) / 12 * 12;
-    let whites = [0, 2, 4, 5, 7, 9, 11];
-    let w = r.w / 14.;
-    for i in 0..14 {
-        let pitch = first + i / 7 * 12 + whites[(i % 7) as usize];
-        let on = keys.contains(&pitch);
-        let b = Rect::new(r.x + f32::from(i) * w, r.y, w - 1., r.h);
-        ui.c.fill_rrect(
-            b,
-            2.,
-            if on {
-                Color::rgb(0xd7c080)
-            } else {
-                Color::rgb(0xc7ced0)
-            },
-        );
-    }
-    for octave in 0..2 {
-        for (pc, after) in [(1, 0), (3, 1), (6, 3), (8, 4), (10, 5)] {
-            let pitch = first + octave * 12 + pc;
-            let b = Rect::new(
-                r.x + (f32::from(octave * 7 + after) + 0.68) * w,
-                r.y,
-                w * 0.62,
-                r.h * 0.62,
-            );
-            ui.c.fill_rrect(
-                b,
-                2.,
-                if keys.contains(&pitch) {
-                    Color::rgb(0xa68d4c)
-                } else {
-                    Color::rgb(0x10181d)
-                },
-            );
-        }
-    }
-}
-fn panel(ui: &mut Ui, s: &State, r: Rect) {
-    use HCmd::*;
+
+fn reveal_draft(s: &mut State) {
+    let grid = crate::views::piano::grid_rect(s);
+    if grid.is_empty() { return; }
     let h = &s.piano.harmony;
-    let c = &h.slots[h.selected];
-    let x = r.x;
-    let y = r.y;
-    ui.hit(r, Action::Harmony(None), "Chord workspace");
-    ui.c.fill_rrect(r, 12., Color::rgb(0x1c242a));
-    ui.c.text(
-        Font::new(23),
-        x + 20.,
-        y + 16.,
-        Color::rgb(0xe8d59e),
-        "Chord workspace",
-    );
-    label(
-        ui,
-        x + 20.,
-        y + 44.,
-        "Choose a key. Shape a progression. Hear it, then add it.",
-    );
-    button(
-        ui,
-        Rect::new(x + 575., y + 20., 96., 32.),
-        "Simple",
-        Mode(false),
-        !h.complex,
-    );
-    button(
-        ui,
-        Rect::new(x + 673., y + 20., 96., 32.),
-        "Complex",
-        Mode(true),
-        h.complex,
-    );
-    button(
-        ui,
-        Rect::new(x + 794., y + 20., 106., 32.),
-        "Close",
-        Close,
-        false,
-    );
-    let key_r = Rect::new(x + 16., y + 78., 220., 262.);
-    section(
-        ui,
-        key_r,
-        "1   Key & scale",
-        "The musical home for your chords",
-    );
-    field(
-        ui,
-        Rect::new(x + 32., y + 141., 188., 49.),
-        "KEY",
-        ROOTS[h.root as usize],
-        Menu(0),
-        false,
-    );
-    field(
-        ui,
-        Rect::new(x + 32., y + 202., 188., 49.),
-        "SCALE",
-        chords::label(h.scale),
-        Menu(1),
-        false,
-    );
-    button(
-        ui,
-        Rect::new(x + 32., y + 271., 188., 34.),
-        if h.midi_snap {
-            "Keyboard in key: ON"
-        } else {
-            "Keyboard in key: OFF"
-        },
-        MidiSnap,
-        h.midi_snap,
-    );
-    label(ui, x + 32., y + 313., "Maps incoming MIDI to this scale");
-    let pr = Rect::new(x + 250., y + 78., 654., 262.);
-    section(
-        ui,
-        pr,
-        "2   Your progression",
-        "Click a chord to edit it below",
-    );
-    button(
-        ui,
-        Rect::new(x + 808., y + 92., 80., 27.),
-        "Draft...",
-        Menu(11),
-        false,
-    );
-    let page = h.selected / 8;
-    for j in 0..8 {
-        let i = page * 8 + j;
-        if i >= h.slots.len() {
-            break;
-        }
-        let c = &h.slots[i];
-        let b = Rect::new(
-            x + 266. + (j % 4) as f32 * 157.,
-            y + 142. + (j / 4) as f32 * 63.,
-            148.,
-            55.,
-        );
-        let hover = ui.hit(b, Action::Harmony(Select(i)), "Select this chord");
-        ui.c.fill_rrect(
-            b,
-            6.,
-            if i == h.selected {
-                Color::rgb(0x554c32)
-            } else if hover {
-                Color::rgb(0x404b54)
-            } else {
-                Color::rgb(0x303b43)
-            },
-        );
-        ui.c.stroke_rrect(
-            b,
-            6.,
-            if i == h.selected { 2. } else { 1. },
-            if i == h.selected {
-                Color::rgb(0xd7bc70)
-            } else {
-                Color::rgb(0x4b5963)
-            },
-        );
-        ui.c.text_clip(
-            Font::new(20),
-            b.x + 12.,
-            b.y + 5.,
-            126.,
-            ui.t.text,
-            &h.name(c),
-        );
-        label(
-            ui,
-            b.x + 12.,
-            b.y + 33.,
-            &format!(
-                "{} beats{}",
-                c.beats,
-                if c.locked { "  /  locked" } else { "" }
-            ),
-        );
+    let geom = piano::Geom::new(s, grid);
+    let spans = h.spans(s);
+    let Some(&(start, _)) = spans.first() else { return };
+    let Some(&(_, end)) = spans.last() else { return };
+    let Some(ch) = piano::channel(s) else { return };
+    let draft = h.notes(ch, s.project.ppq, &spans);
+    // Keep the current view if it already shows the progression and its outlined notes.
+    let left = geom.x_of(start as f32);
+    let right = geom.x_of(end as f32);
+    let pitches_fit = draft.iter().filter(|n| geom.keys.contains(&i32::from(n.key))).all(|n| {
+        let y = geom.y_of(i32::from(n.key));
+        y >= grid.y && y + geom.row <= grid.bottom()
+    });
+    if pitches_fit && left >= grid.x && right <= grid.right() {
+        return;
     }
-    button(
-        ui,
-        Rect::new(x + 266., y + 279., 111., 32.),
-        "New idea",
-        Generate,
-        false,
-    );
-    button(
-        ui,
-        Rect::new(x + 385., y + 279., 125., 32.),
-        "Choose preset...",
-        Menu(3),
-        false,
-    );
-    button(
-        ui,
-        Rect::new(x + 518., y + 279., 96., 32.),
-        "+ Chord",
-        Add,
-        false,
-    );
-    button(
-        ui,
-        Rect::new(x + 622., y + 279., 88., 32.),
-        "Remove",
-        Delete,
-        false,
-    );
-    button(
-        ui,
-        Rect::new(x + 764., y + 279., 55., 32.),
-        "<",
-        Select(h.selected.saturating_sub(8)),
-        false,
-    );
-    button(
-        ui,
-        Rect::new(x + 827., y + 279., 55., 32.),
-        ">",
-        Select((h.selected + 8).min(h.slots.len() - 1)),
-        false,
-    );
-    label(
-        ui,
-        x + 266.,
-        y + 316.,
-        &format!(
-            "{} chords  /  {} beats total",
-            h.slots.len(),
-            h.slots.iter().map(|c| u32::from(c.beats)).sum::<u32>()
-        ),
-    );
-    let detail = Rect::new(x + 16., y + 354., 888., 196.);
-    section(ui, detail, "3   Selected chord", "");
-    ui.c.text_clip(
-        Font::new(28),
-        x + 32.,
-        y + 400.,
-        195.,
-        ui.t.text,
-        &h.name(c),
-    );
-    keyboard(ui, Rect::new(x + 32., y + 441., 190., 54.), &h.keys(c));
-    button(
-        ui,
-        Rect::new(x + 32., y + 506., 190., 29.),
-        "Hear this chord",
-        Preview(true),
-        false,
-    );
-    if !h.complex {
-        label(
-            ui,
-            x + 254.,
-            y + 375.,
-            "Change the sound without needing music theory",
-        );
-        field(
-            ui,
-            Rect::new(x + 254., y + 405., 235., 51.),
-            "CHORD TYPE",
-            if c.kind == 0 {
-                "Follow the scale"
-            } else {
-                chords::label(c.kind)
-            },
-            Menu(2),
-            false,
-        );
-        field(
-            ui,
-            Rect::new(x + 507., y + 405., 160., 51.),
-            "LENGTH",
-            &format!("{} beats", c.beats),
-            Menu(7),
-            false,
-        );
-        button(
-            ui,
-            Rect::new(x + 684., y + 424., 199., 32.),
-            if c.locked {
-                "Keep this chord: ON"
-            } else {
-                "Keep this chord: OFF"
-            },
-            Lock,
-            c.locked,
-        );
-        button(
-            ui,
-            Rect::new(x + 254., y + 484., 160., 35.),
-            "Try an alternative",
-            Regenerate,
-            false,
-        );
-        button(
-            ui,
-            Rect::new(x + 430., y + 484., 144., 35.),
-            "Move earlier",
-            Swap(-1),
-            false,
-        );
-        button(
-            ui,
-            Rect::new(x + 590., y + 484., 144., 35.),
-            "Move later",
-            Swap(1),
-            false,
-        );
-        button(
-            ui,
-            Rect::new(x + 750., y + 484., 133., 35.),
-            "Draw this chord",
-            Stamp,
-            false,
-        );
+
+    // Frame the draft and any nearby notes that fit at a readable row height.
+    let existing = piano::notes(s).iter().filter(|n| {
+        n.channel == ch && n.position < end && n.position.saturating_add(n.length) > start
+    });
+    let row_for = |n: &Note| geom.keys.iter().position(|&key| key == i32::from(n.key));
+    let add_row = |(lo, hi): (usize, usize), index: usize| (lo.min(index), hi.max(index));
+    let mut draft_rows = draft.iter().filter_map(row_for);
+    let Some(at) = draft_rows.next() else { return };
+    let draft_range = draft_rows.fold((at, at), add_row);
+    let with_existing = existing.filter_map(row_for).fold(draft_range, add_row);
+    let (lo, hi) = if (with_existing.1 - with_existing.0 + 3) as f32 * piano::MIN_ROW <= grid.h {
+        with_existing
     } else {
-        for (i, name) in ["Chord detail", "Performance", "Input & notes"]
-            .iter()
-            .enumerate()
-        {
-            button(
-                ui,
-                Rect::new(x + 254. + i as f32 * 212., y + 366., 204., 27.),
-                name,
-                Tab(i as u8),
-                h.tab == i as u8,
-            );
-        }
-        let f = |ui: &mut Ui, col: usize, row: usize, title: &str, value: &str, cmd, on| {
-            field(
-                ui,
-                Rect::new(
-                    x + 254. + col as f32 * 159.,
-                    y + 404. + row as f32 * 69.,
-                    150.,
-                    51.,
-                ),
-                title,
-                value,
-                cmd,
-                on,
-            )
-        };
-        match h.tab {
-            0 => {
-                f(
-                    ui,
-                    0,
-                    0,
-                    "TYPE",
-                    if c.kind == 0 {
-                        "Diatonic"
-                    } else {
-                        chords::label(c.kind)
-                    },
-                    Menu(2),
-                    false,
-                );
-                f(
-                    ui,
-                    1,
-                    0,
-                    "ROOT / DEGREE",
-                    &format!(
-                        "{} / degree {}",
-                        ROOTS[h.root_of(c).rem_euclid(12) as usize],
-                        c.degree + 1
-                    ),
-                    if c.kind == 0 { Menu(6) } else { Menu(5) },
-                    false,
-                );
-                f(
-                    ui,
-                    2,
-                    0,
-                    "LENGTH",
-                    &format!("{} beats", c.beats),
-                    Menu(7),
-                    false,
-                );
-                f(
-                    ui,
-                    3,
-                    0,
-                    "VOICING",
-                    ["Close", "Open", "Octave", "Stacked"][c.voicing as usize],
-                    Menu(8),
-                    false,
-                );
-                f(
-                    ui,
-                    0,
-                    1,
-                    "INVERSION",
-                    &format!("{:+}  /  next", c.inversion),
-                    Invert(if c.inversion >= 3 { -6 } else { 1 }),
-                    false,
-                );
-                f(
-                    ui,
-                    1,
-                    1,
-                    "BASS",
-                    if c.bass == -1 {
-                        "Off"
-                    } else if c.bass == -2 {
-                        "Chord root"
-                    } else {
-                        ROOTS[c.bass as usize]
-                    },
-                    Menu(4),
-                    false,
-                );
-                f(
-                    ui,
-                    2,
-                    1,
-                    "MAIN NOTES",
-                    if c.main { "On" } else { "Off" },
-                    Main,
-                    c.main,
-                );
-                f(
-                    ui,
-                    3,
-                    1,
-                    "LOCK CHORD",
-                    if c.locked { "Locked" } else { "Unlocked" },
-                    Lock,
-                    c.locked,
-                );
-            }
-            1 => {
-                f(
-                    ui,
-                    0,
-                    0,
-                    "EXTENSIONS",
-                    &format!("{} extra tones", c.extension.unwrap_or(h.extensions)),
-                    Extensions((c.extension.unwrap_or(h.extensions) + 1) % 5),
-                    false,
-                );
-                f(
-                    ui,
-                    1,
-                    0,
-                    "RHYTHM",
-                    ["Sustain", "Quarter notes", "Eighth notes"][h.rhythm as usize],
-                    Rhythm((h.rhythm + 1) % 3),
-                    false,
-                );
-                f(
-                    ui,
-                    2,
-                    0,
-                    "HUMANIZE",
-                    ["Off", "Subtle", "Medium", "Strong"][h.human as usize],
-                    Human((h.human + 1) % 4),
-                    false,
-                );
-                f(
-                    ui,
-                    3,
-                    0,
-                    "STRUM",
-                    &format!("{}", h.strum),
-                    Strum((h.strum + 3) % 15),
-                    false,
-                );
-                f(
-                    ui,
-                    0,
-                    1,
-                    "OCTAVE",
-                    &format!("{} / next", h.octave),
-                    Octave(if h.octave == 7 { -5 } else { 1 }),
-                    false,
-                );
-                f(
-                    ui,
-                    1,
-                    1,
-                    "SMOOTH VOICING",
-                    if h.leading { "On" } else { "Off" },
-                    Leading,
-                    h.leading,
-                );
-                f(
-                    ui,
-                    2,
-                    1,
-                    "GENERATION",
-                    ["Simple", "7ths", "9ths", "11ths", "13ths"][h.adventure as usize],
-                    Adventure((h.adventure + 1) % 5),
-                    false,
-                );
-                f(ui, 3, 1, "MATCH MELODY", "Analyze notes", Analyze, false);
-            }
-            _ => {
-                f(
-                    ui,
-                    0,
-                    0,
-                    "DRAWING IN KEY",
-                    if h.edit_snap { "On" } else { "Off" },
-                    EditSnap,
-                    h.edit_snap,
-                );
-                f(
-                    ui,
-                    1,
-                    0,
-                    "TYPING IN KEY",
-                    if h.typing_snap { "On" } else { "Off" },
-                    TypingSnap,
-                    h.typing_snap,
-                );
-                f(
-                    ui,
-                    2,
-                    0,
-                    "SCALE SHADING",
-                    if h.shade { "On" } else { "Off" },
-                    Shade,
-                    h.shade,
-                );
-                f(
-                    ui,
-                    3,
-                    0,
-                    "FIX EXISTING NOTES",
-                    "Snap to scale",
-                    SnapExisting,
-                    false,
-                );
-                f(
-                    ui,
-                    0,
-                    1,
-                    "WHEN INSERTING",
-                    [
-                        "Keep notes",
-                        "Replace range",
-                        "Replace clashes",
-                        "Snap to chords",
-                    ][h.existing as usize],
-                    Menu(9),
-                    false,
-                );
-                f(ui, 1, 1, "PASSING CHORD", "Add before", Passing, false);
-                f(ui, 2, 1, "CHORD CLIPBOARD", "Copy chord", Copy, false);
-                f(ui, 3, 1, "CHORD CLIPBOARD", "Paste chord", Paste, false);
-            }
+        draft_range
+    };
+    let row = (grid.h / (hi - lo + 3) as f32).floor().clamp(piano::MIN_ROW, piano::MAX_ROW);
+    s.piano.row_h = s.piano.row_h.min(row);
+    s.piano.scroll_y = ((lo + hi + 1) as f32 * s.piano.row_h - grid.h) / 2.;
+    if piano::active_clip(s).is_none() {
+        let fit = ((grid.w - 12.).max(1.) * f32::from(s.project.ppq) / end.saturating_sub(start).max(1) as f32).max(1.);
+        let old = s.piano.px_per_beat;
+        s.piano.px_per_beat = old.min(fit);
+        let x = geom.x_of(start as f32);
+        if old > fit || x < grid.x || x >= grid.right() {
+            s.piano.scroll_x = start as f32;
         }
     }
-    let footer = Rect::new(x + 16., y + 564., 888., 70.);
-    ui.c.fill_rrect(footer, 8., Color::rgb(0x121b21));
-    button(
-        ui,
-        Rect::new(x + 32., y + 580., 190., 37.),
-        "Play progression",
-        Preview(false),
-        true,
-    );
-    button(
-        ui,
-        Rect::new(x + 232., y + 580., 75., 37.),
-        "Stop",
-        Stop,
-        false,
-    );
-    let channel = s
-        .project
-        .channels
-        .get(s.selected_channel)
-        .and_then(|c| c.name.as_deref())
-        .unwrap_or("Selected instrument");
-    label(ui, x + 326., y + 577., "PREVIEW INSTRUMENT");
-    ui.c.text_clip(Font::new(15), x + 326., y + 598., 305., ui.t.text, channel);
-    button(
-        ui,
-        Rect::new(x + 658., y + 580., 226., 37.),
-        "Insert into piano roll",
-        Apply,
-        true,
-    );
-    if let Some(text) = &h.input {
-        ui.hit(r, Action::Harmony(None), "Enter accepts; Escape cancels");
-        let box_r = Rect::new(x + 50., y + 200., 820., 200.);
-        section(
-            ui,
-            box_r,
-            "Type your progression",
-            "Enter to use it. Escape to cancel.",
-        );
-        ui.c.text_clip(
-            Font::new(18),
-            x + 70.,
-            y + 280.,
-            780.,
-            ui.t.text,
-            &format!("{text}|"),
-        );
-        ui.c.text_clip(
-            Font::new(13),
-            x + 70.,
-            y + 350.,
-            780.,
-            ui.t.text_dim,
-            h.error.as_deref().unwrap_or(
-                "Try Cmaj7 Am7 Dm7 G7, or I vi IV V. Use Am/E:8 for a bass note and length.",
-            ),
-        );
+    piano::clamp_scroll(s, grid.h);
+}
+
+pub const DOCK_MIN: f32 = 130.;
+pub const DOCK_MAX: f32 = 510.;
+
+pub fn dock(s: &State, r: Rect) -> (Rect, Option<Rect>) {
+    // Keep the Piano Roll's title, ruler and enough of the note grid visible.
+    let height = s.piano.harmony.dock_height.min((r.h - 143.).max(0.));
+    // The Studio skin's lane of values stands under the notes: they keep a room of their own over both.
+    let height = if s.studio { height.min((r.h - 300.).max(130.)) } else { height };
+    if !s.piano.harmony.open || height < 112. || r.w < 265. {
+        return (r, None);
+    }
+    let top = s.piano.harmony.dock_top;
+    let bar = if s.studio { crate::views::pane::BAR } else { 23. };
+    let pane = Rect::new(r.x, if top { r.y + bar } else { r.bottom() - height }, r.w, height);
+    let editor = Rect::new(r.x, if top { r.y + height } else { r.y }, r.w, r.h - height);
+    (editor, Some(pane))
+}
+
+fn card_under_pointer(app: &App) -> Option<usize> {
+    app.top_hit(app.mouse.0, app.mouse.1).and_then(|hit| match hit.action {
+        Action::Harmony(HCmd::Card(index)) => Some(index),
+        _ => None,
+    })
+}
+
+pub(crate) fn drag_card(app: &mut App, index: usize, origin: (f32, f32)) {
+    let moved = (app.mouse.0 - origin.0).hypot(app.mouse.1 - origin.1) > 5.;
+    let target = moved.then(|| card_under_pointer(app)).flatten().filter(|target| *target != index);
+    let h = &mut app.state.piano.harmony;
+    if h.drop_card != target {
+        h.drop_card = target;
+        app.damage_piano();
+    }
+}
+
+pub(crate) fn release_card(app: &mut App, index: usize, origin: (f32, f32)) {
+    drag_card(app, index, origin);
+    let h = &mut app.state.piano.harmony;
+    if let Some(target) = h.drop_card.take().filter(|target| *target < h.slots.len() && index < h.slots.len()) {
+        h.checkpoint();
+        let chord = h.slots.remove(index);
+        h.slots.insert(target, chord);
+        h.selected = target;
+        if h.audition.take().is_some() {
+            app.transport.stop_preview();
+        }
+    }
+    app.damage_piano();
+}
+
+pub(crate) fn card_menu(app: &mut App, index: usize) {
+    let h = &mut app.state.piano.harmony;
+    h.selected = index.min(h.slots.len() - 1);
+    h.focused = true;
+    app.state.playlist.popup = Some(menu(&app.state, 15, app.mouse.0, app.mouse.1));
+    app.invalidate();
+}
+
+pub fn paint_ghosts(ui: &mut Ui, s: &State, geom: &piano::Geom) {
+    let h = &s.piano.harmony;
+    if !h.open { return; }
+    let Some(ch) = piano::channel(s) else { return; };
+    let spans = h.spans(s);
+    let active = h.audition.as_ref().map_or(h.selected, |preview| preview.slot);
+    let (start, end) = spans[active];
+    for note in h.notes(ch, s.project.ppq, &spans) {
+        let key = i32::from(note.key);
+        if !geom.keys.contains(&key) { continue; }
+        let x = geom.x_of(note.position as f32);
+        let width = (geom.x_of(note.position.saturating_add(note.length) as f32) - x).max(1.);
+        let rect = Rect::new(x, geom.y_of(key) + 1., width, (geom.row - 2.).max(1.));
+        if rect.right() < geom.grid.x || rect.x > geom.grid.right() || rect.bottom() < geom.grid.y || rect.y > geom.grid.bottom() {
+            continue;
+        }
+        let active = (start..end).contains(&note.position);
+        let ink = if s.studio { ui.t.main().mix(os_ui::Color::rgb(0xffffff), 0.2) } else { workspace::DRAFT };
+        ui.c.fill_rrect(rect, 2., ink.with_alpha(if active { 34 } else { 10 }));
+        ui.c.stroke_rrect(rect, 2., if active { 1.5 } else { 1. }, ink.with_alpha(if active { 250 } else { 160 }));
+    }
+}
+
+pub fn tick(app: &mut App, now: Instant) {
+    // The song's scale may change without this panel: by an undo, or in a shared session.
+    let saved = app.state.project.harmony;
+    if app.state.piano.harmony.followed != saved {
+        restore(&mut app.state);
+        app.state.piano.harmony.followed = saved;
+    }
+    let h = &mut app.state.piano.harmony;
+    if let Some(preview) = &mut h.audition {
+        let elapsed = now.saturating_duration_since(preview.start);
+        let offset = preview.ends.partition_point(|end| *end <= elapsed);
+        if offset == preview.ends.len() {
+            h.audition = None;
+        } else if preview.slot != preview.first + offset {
+            preview.slot = preview.first + offset;
+        } else {
+            return;
+        }
+        app.damage_piano();
     }
 }
 
@@ -1533,7 +1440,9 @@ pub fn stamp(s: &mut State, ch: u16, tick: u32, key: i32) {
     };
     h.octave = key / 12;
     c.root = (key % 12) as u8;
-    if c.kind == 0 {
+    if c.kind == 0 && c.diatonic_root.is_some() {
+        c.diatonic_root = Some(c.root);
+    } else if c.kind == 0 {
         let ns = h.scale_notes();
         c.degree = ns
             .iter()
@@ -1561,11 +1470,12 @@ pub fn stamp(s: &mut State, ch: u16, tick: u32, key: i32) {
             ..Note::step(ch, tick)
         });
     }
-    s.piano.select(s.pattern, ch, indices);
+    s.piano.select_notes(s.pattern, ch, indices);
     s.piano.dirty = true;
 }
 pub fn parse(text: &str, h: &Harmony) -> Result<Vec<Chord>, String> {
     let mut out: Vec<Chord> = vec![];
+    let text = text.replace("m-Maj", "mMaj").replace("m9-Maj7", "m9Maj7");
     for word in text
         .split(|c: char| c.is_whitespace() || c == ',' || c == '|' || c == '-')
         .filter(|s| !s.is_empty())
@@ -1581,16 +1491,17 @@ pub fn parse(text: &str, h: &Harmony) -> Result<Vec<Chord>, String> {
             );
             continue;
         }
-        let (word, beats) = word
-            .split_once(':')
-            .map_or((word, 4), |(w, b)| (w, b.parse::<u8>().unwrap_or(0)));
-        if beats == 0 || beats > 16 {
-            return Err("Length must be 1 to 16 beats, e.g. Am:4".into());
+        let (word, length) = word.split_once(':').unwrap_or((word, "4"));
+        let mut c = Chord::default();
+        match length.to_ascii_lowercase().as_str() {
+            "bar" => c.length = Some(ChordLength::Bar),
+            "1/16" => c.length = Some(ChordLength::Sixteenth),
+            "1/8" => c.length = Some(ChordLength::Eighth),
+            "1/4" => c.beats = 1,
+            "1/2" => c.beats = 2,
+            n => c.beats = n.parse::<u8>().ok().filter(|n| (1..=16).contains(n))
+                .ok_or("Use 1-16 beats, 1/2, 1/4, 1/8, 1/16, or bar for the length")?,
         }
-        let mut c = Chord {
-            beats,
-            ..Default::default()
-        };
         let roman = ["I", "II", "III", "IV", "V", "VI", "VII"]
             .iter()
             .position(|r| word.eq_ignore_ascii_case(r));
@@ -1629,6 +1540,7 @@ pub fn parse(text: &str, h: &Harmony) -> Result<Vec<Chord>, String> {
                 "sus2" => 2,
                 "sus4" => 3,
                 "maj7" | "M7" => 27,
+                alias if alias.eq_ignore_ascii_case("maj7(add#11)") => 30,
                 "m7" => 32,
                 "7" => 15,
                 "9" => 40,
@@ -1647,7 +1559,7 @@ pub fn parse(text: &str, h: &Harmony) -> Result<Vec<Chord>, String> {
                 "m13" => 65,
                 _ => chords::ENTRIES[..66]
                     .iter()
-                    .position(|e| e.short.eq_ignore_ascii_case(suffix))
+                    .position(|e| e.short.eq_ignore_ascii_case(suffix) || (e.short.contains('-') && e.short.replace('-', "").eq_ignore_ascii_case(suffix)))
                     .map(|i| i + 1)
                     .ok_or_else(|| format!("Unknown chord quality: {suffix}"))?,
             };
@@ -1667,51 +1579,53 @@ pub fn parse(text: &str, h: &Harmony) -> Result<Vec<Chord>, String> {
         Ok(out)
     }
 }
-pub fn key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, _alt: bool) {
+pub fn key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> bool {
     use HCmd::*;
     use winit::keyboard::{Key, NamedKey};
-    if app.state.piano.harmony.input.is_some() {
-        match key {
-            Key::Named(NamedKey::Escape) => app.state.piano.harmony.input = Option::None,
-            Key::Named(NamedKey::Backspace) => {
-                app.state.piano.harmony.input.as_mut().unwrap().pop();
+    if matches!(key, Key::Named(NamedKey::Escape)) && matches!(app.drag, Some(Drag::HarmonyCard { .. })) {
+        app.drag = None;
+        app.state.piano.harmony.drop_card = None;
+        app.damage_piano();
+        return true;
+    }
+    let h = &mut app.state.piano.harmony;
+    if h.focused {
+        if let Some(field) = &mut h.input {
+            if app.repeat && matches!(key, Key::Named(NamedKey::Escape | NamedKey::Enter)) {
+                return true;
             }
-            Key::Named(NamedKey::Enter) => {
-                let h = &mut app.state.piano.harmony;
-                match parse(h.input.as_ref().unwrap(), h) {
-                    Ok(slots) => {
-                        h.checkpoint();
-                        h.slots = slots;
-                        h.selected = 0;
-                        h.input = Option::None;
-                        h.error = Option::None;
+            match key {
+                Key::Named(NamedKey::Escape) => run(app, CancelText),
+                Key::Named(NamedKey::Enter) => run(app, AcceptText),
+                _ => {
+                    if field.key_limited(key, ctrl, alt, app.shift, 512) {
+                        h.error = None;
+                        app.damage_piano();
                     }
-                    Err(e) => h.error = Some(e),
                 }
             }
-            Key::Character(c) if !ctrl => {
-                let text = app.state.piano.harmony.input.as_mut().unwrap();
-                if text.len() < 512 {
-                    text.push_str(c);
-                }
-            }
-            Key::Named(NamedKey::Space) => {
-                app.state.piano.harmony.input.as_mut().unwrap().push(' ')
-            }
-            _ => {}
+            return true;
         }
-        app.invalidate();
-        return;
+    }
+    if app.repeat && matches!(key, Key::Named(NamedKey::Escape | NamedKey::Enter | NamedKey::Space)) {
+        return true;
     }
     let cmd = match key {
         Key::Named(NamedKey::Escape) => Close,
-        Key::Named(NamedKey::Enter) => Apply,
-        Key::Named(NamedKey::Space) => Stop,
-        Key::Character(c) if ctrl && c.eq_ignore_ascii_case("z") => Undo,
-        Key::Character(c) if ctrl && c.eq_ignore_ascii_case("y") => Redo,
-        _ => None,
+        Key::Named(NamedKey::Enter) if h.focused && !ctrl && !alt => Apply,
+        Key::Named(NamedKey::ArrowLeft) if h.focused && !ctrl && !alt && !app.shift => Select(h.selected.saturating_sub(1)),
+        Key::Named(NamedKey::ArrowRight) if h.focused && !ctrl && !alt && !app.shift => Select(h.selected + 1),
+        Key::Named(NamedKey::Space) if h.focused && !ctrl && !alt => {
+            if h.playing() { Stop } else { Preview(false) }
+        }
+        Key::Character(c) if h.focused && ctrl && !alt && c.eq_ignore_ascii_case("z") => {
+            if app.shift { Redo } else { Undo }
+        }
+        Key::Character(c) if h.focused && ctrl && !alt && c.eq_ignore_ascii_case("y") => Redo,
+        _ => return false,
     };
     run(app, cmd);
+    true
 }
 
 pub fn restore(s: &mut State) {
@@ -1774,6 +1688,115 @@ fn voice_lead(keys: &[u16], prev: &[u16], bass: bool) -> Vec<u16> {
 mod tests {
     use super::*;
     #[test]
+    fn soul_presets_transpose_voicings_and_bass_and_apply_in_one_undo() {
+        let mut app = App::new(None);
+        *app.state.project = crate::app::test_project();
+        let presets = menu(&app.state, 3, 0., 0.);
+        assert!(presets.items.iter().any(|entry| entry.label == "Neo-soul / R&B"
+            && entry.children.iter().any(|p| p.cmd == Cmd::Harmony(HCmd::SoulPreset(0)))));
+        run(&mut app, HCmd::Root(2));
+        let original = app.state.piano.harmony.slots.clone();
+        for i in 0..SOUL_PRESETS.len() {
+            run(&mut app, HCmd::SoulPreset(i));
+            let h = &app.state.piano.harmony;
+            assert_eq!(h.slots.len(), 4);
+            assert!(h.slots.iter().any(|c| c.bass >= 0));
+            assert!(h.notes(0, app.state.project.ppq, &h.spans(&app.state)).len() > 16);
+        }
+        run(&mut app, HCmd::SoulPreset(0));
+        let h = &app.state.piano.harmony;
+        assert_eq!((h.slots[0].root, h.slots[0].bass), (2, 6));
+        assert_eq!(h.slots[0].kind, 47);
+        assert_eq!(h.slots[3].kind, 60);
+        let first = h.slots[0].clone();
+        run(&mut app, HCmd::Lock);
+        run(&mut app, HCmd::SoulPreset(2));
+        assert_eq!(app.state.piano.harmony.slots[0].root, first.root);
+        assert!(app.state.piano.harmony.slots[0].locked);
+        assert_ne!(app.state.piano.harmony.slots, original);
+        let before = piano::notes(&app.state).to_vec();
+        run(&mut app, HCmd::Apply);
+        assert!(piano::notes(&app.state).len() > before.len());
+        crate::history::undo(&mut app.state);
+        assert_eq!(piano::notes(&app.state), before);
+    }
+
+    #[test]
+    fn harmony_reframes_a_progression_when_only_one_pitch_row_is_visible() {
+        use crate::app::Win;
+        let mut app = App::new(None);
+        let s = &mut app.state;
+        *s.project = crate::app::test_project();
+        s.show_browser = false;
+        s.z = vec![Win::PianoRoll];
+        let win = &mut s.wins[Win::PianoRoll.slot().unwrap()];
+        win.maxed = false;
+        win.rect = Rect::new(40., 90., 1060., 650.);
+        run(&mut app, HCmd::Open);
+        let s = &mut app.state;
+        let grid = crate::views::piano::grid_rect(s);
+        let h = &s.piano.harmony;
+        let ch = piano::channel(s).unwrap();
+        let draft = h.notes(ch, s.project.ppq, &h.spans(s));
+        let geom = piano::Geom::new(s, grid);
+        let highest = draft.iter().map(|n| n.key).max().unwrap();
+        let first = geom.keys.iter().position(|&key| key == i32::from(highest)).unwrap();
+        s.piano.row_h = 18.;
+        s.piano.scroll_y = (first as f32 + 1.) * s.piano.row_h - grid.h;
+        let clipped = piano::Geom::new(s, grid);
+        assert!(draft.iter().any(|n| clipped.y_of(i32::from(n.key)) >= grid.y && clipped.y_of(i32::from(n.key)) < grid.bottom()));
+        assert!(draft.iter().any(|n| clipped.y_of(i32::from(n.key)) >= grid.bottom()));
+        reveal_draft(s);
+        let framed = piano::Geom::new(s, grid);
+        assert!(draft.iter().all(|n| {
+            let y = framed.y_of(i32::from(n.key));
+            y >= grid.y && y + framed.row <= grid.bottom()
+        }));
+    }
+
+    #[test]
+    fn harmony_chord_spellings_and_subbeat_lengths() {
+        let h = Harmony::default();
+        let slots = parse("C9:1/16 Cmaj9:1/8 Cmaj7(add#11):1/4 Cmaj9#11:1/2 Cm-Maj7:bar", &h).unwrap();
+        let pitches = |chord: &Chord| {
+            h.keys(&Chord { bass: -1, ..chord.clone() }).into_iter().map(|key| key - 48).collect::<Vec<_>>()
+        };
+        assert_eq!(pitches(&slots[0]), [0, 4, 7, 10, 14]);
+        assert_eq!(pitches(&slots[1]), [0, 4, 7, 11, 14]);
+        assert_eq!(pitches(&slots[2]), [0, 4, 7, 11, 18]);
+        assert_eq!(pitches(&slots[3]), [0, 4, 7, 11, 14, 18]);
+        assert_eq!(pitches(&slots[4]), [0, 3, 7, 11]);
+        assert_eq!(parse(&h.chord_name(&slots[4], h.roman), &h).unwrap()[0].kind, slots[4].kind);
+        assert_eq!(parse("Cmaj7#11", &h).unwrap()[0].kind, slots[2].kind);
+        let bars = [(0, 384, (4, 4)), (384, 144, (3, 8))];
+        let lengths: Vec<_> = slots.iter().map(|c| c.duration(384, 96, &bars)).collect();
+        assert_eq!(lengths, [24, 48, 96, 192, 144]);
+        assert!(parse("C:1/32", &h).is_err());
+        let diatonic = Chord { degree: 1, bass: -1, ..Default::default() };
+        let moved = Chord { diatonic_root: Some(5), ..diatonic.clone() };
+        assert_eq!(h.chord_name(&diatonic, false), "Dm");
+        assert_eq!(h.chord_name(&moved, false), "Fm");
+        assert_eq!(h.keys(&moved), h.keys(&diatonic).iter().map(|key| *key + 3).collect::<Vec<_>>());
+
+        let legacy = serde_json::to_value(Chord { beats: 3, ..Default::default() }).unwrap();
+        assert!(legacy.get("length").is_none());
+        assert_eq!(serde_json::from_value::<Chord>(legacy).unwrap().duration(0, 96, &bars), 288);
+        let mut app = App::new(None);
+        *app.state.project = crate::app::test_project();
+        let mut h = h;
+        h.rhythm = 1;
+        h.start = 47;
+        h.slots = slots;
+        let spans = h.spans(&app.state);
+        let notes = h.notes(0, app.state.project.ppq, &spans);
+        assert!(spans.iter().all(|&(start, end)| {
+            notes.iter().any(|n| n.position == start)
+                && notes.iter().filter(|n| (start..end).contains(&n.position))
+                    .all(|n| n.position + n.length <= end)
+        }));
+    }
+
+    #[test]
     fn harmony_generation_scale_stamp_and_undo() {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(crate::app::test_project());
@@ -1825,6 +1848,19 @@ mod tests {
         run(&mut app, HCmd::Load);
         assert_eq!(app.state.piano.harmony.slots.len(), 4);
     }
+    /// The panel's scale is the song's: it follows what an undo or a shared session puts there.
+    #[test]
+    fn the_scale_follows_the_song() {
+        let mut app = App::new(None);
+        app.state.project.harmony = Some((2, 68, 1 | 8));
+        tick(&mut app, Instant::now());
+        let h = &app.state.piano.harmony;
+        assert_eq!((h.root, h.scale, h.edit_snap, h.shade), (2, 68, true, true));
+        app.state.project.harmony = Some((9, 70, 0));
+        tick(&mut app, Instant::now());
+        let h = &app.state.piano.harmony;
+        assert_eq!((h.root, h.scale, h.edit_snap, h.shade), (9, 70, false, false));
+    }
     #[test]
     fn harmony_all_chords_scales_and_note_bounds() {
         for scale in 67..=88 {
@@ -1859,8 +1895,9 @@ mod tests {
         locked.generate(3);
         assert_eq!(locked.keys(&locked.slots[0]), keys);
         assert!(locked.keys(&locked.slots[1]).len() > keys.len());
-        let h = Harmony::default();
-        let ns = h.notes(0, 96);
+        let app = App::new(None);
+        let h = &app.state.piano.harmony;
+        let ns = h.notes(0, app.state.project.ppq, &h.spans(&app.state));
         assert!(ns.iter().all(|n| n.length > 0 && n.key <= 127));
         assert_eq!(
             voice_lead(&[36, 48, 52, 55], &[36, 48, 52, 55], true),

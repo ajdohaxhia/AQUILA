@@ -16,7 +16,7 @@ use std::sync::Arc;
 use nih_plug::prelude::*;
 use os_engine::effects::dynamics::{FLAG_EXACT_CEILING, PARAMS};
 use os_plugkit::vals::Vals;
-use os_plugkit::MenuDef;
+use os_plugkit::{MenuDef, ProportionalEditorSize};
 use os_ui::kit::menu::{Mark, MenuItem, MenuStyle};
 
 use crate::params::{self, LimiterParams, DEFS};
@@ -28,6 +28,7 @@ pub struct LimiterEditor {
     pub shared: Arc<Shared>,
     /// DPI scale as f32 bits.
     pub scale: AtomicU32,
+    editor_size: Arc<ProportionalEditorSize>,
     /// The open editor window (0 = closed): parameter changes post a repaint to it.
     #[cfg_attr(not(windows), allow(dead_code))]
     hwnd: Arc<AtomicIsize>,
@@ -42,6 +43,7 @@ impl LimiterEditor {
             params,
             shared,
             scale: AtomicU32::new(1f32.to_bits()),
+            editor_size: Arc::new(ProportionalEditorSize::new((view::W, view::H))),
             hwnd: Arc::new(AtomicIsize::new(0)),
             #[cfg(any(target_os = "linux", target_os = "macos"))]
             slot: Default::default(),
@@ -62,15 +64,15 @@ impl Editor for LimiterEditor {
         match parent {
             #[cfg(windows)]
             ParentWindowHandle::Win32Hwnd(hwnd) => {
-                Box::new(win32::open(hwnd, scale, self.params.clone(), self.shared.clone(), context, self.hwnd.clone()))
+                Box::new(win32::open(hwnd, scale, self.params.clone(), self.shared.clone(), context, self.hwnd.clone(), self.editor_size.clone()))
             }
             #[cfg(target_os = "linux")]
-            ParentWindowHandle::X11Window(window) => Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), context, &self.slot)),
+            ParentWindowHandle::X11Window(window) => Box::new(gui::open(window, scale, self.params.clone(), self.shared.clone(), context, &self.slot, self.editor_size.clone())),
             // macOS hosts set no scale (sizes are points): the editor paints at its window's backing scale.
             #[cfg(target_os = "macos")]
             ParentWindowHandle::AppKitNsView(view) => {
                 let scale = os_plugkit::gui::backing_scale(view as usize);
-                Box::new(gui::open(view as usize, scale, self.params.clone(), self.shared.clone(), context, &self.slot))
+                Box::new(gui::open(view as usize, scale, self.params.clone(), self.shared.clone(), context, &self.slot, self.editor_size.clone()))
             }
             // Elsewhere no editor opens yet.
             _ => {
@@ -81,7 +83,7 @@ impl Editor for LimiterEditor {
     }
 
     fn size(&self) -> (u32, u32) {
-        (view::W, view::H)
+        self.editor_size.logical()
     }
 
     fn set_scale_factor(&self, factor: f32) -> bool {
@@ -154,6 +156,8 @@ pub enum Act {
     TypeIn(String, f32, f32),
     /// Ask the host for an automation clip of parameter `index` (host link).
     Automate(usize),
+    SidechainMenu(f32, f32),
+    SidechainStep(i32),
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -210,14 +214,14 @@ pub fn view_from(raw: &[u8]) -> ViewState {
         0 => 0.5,
         b => f32::from(b - 1) / 254.0,
     };
-    ViewState { page: params::byte(raw, params::PAGE_BYTE).min(1), layers: std::array::from_fn(|k| hidden & (1 << k) == 0), speed, ..ViewState::default() }
+    ViewState { page: if os_engine::effects::clipper::settings(raw).is_some_and(|s|s.0) {2} else {params::byte(raw, params::PAGE_BYTE).min(1)}, layers: std::array::from_fn(|k| hidden & (1 << k) == 0), speed, ..ViewState::default() }
 }
 
 /// Writes the editor settings into the editor bytes.
 pub fn store_view(raw: &mut [u8], v: &ViewState) {
     let hidden = (0..LAYERS).filter(|&k| !v.layers[k]).fold(0u8, |m, k| m | (1 << k));
     let speed = if (v.speed - 0.5).abs() < 1e-6 { 0 } else { 1 + (v.speed.clamp(0.0, 1.0) * 254.0).round() as u8 };
-    for (at, b) in [(params::PAGE_BYTE, v.page), (params::LAYERS_BYTE, hidden), (params::SPEED_BYTE, speed)] {
+    for (at, b) in [(params::PAGE_BYTE, if v.page==2 {0} else {v.page}), (params::LAYERS_BYTE, hidden), (params::SPEED_BYTE, speed)] {
         if let Some(x) = raw.get_mut(at) {
             *x = b;
         }
@@ -258,7 +262,7 @@ impl Logic {
     }
 
     fn name(id: &str) -> String {
-        params::index(id).map_or_else(|| id.to_string(), |k| DEFS[k].name.to_string())
+        params::index(id).map_or_else(|| id.to_string(), |k| params::defs().nth(k).unwrap().name.to_string())
     }
 
     fn hint_for(&self, t: Option<&Target>) -> String {
@@ -266,7 +270,7 @@ impl Logic {
     }
 
     fn range(id: &str) -> (i32, i32) {
-        params::index(id).map_or((0, 1), |k| os_engine::effects::dynamics::RANGES[k])
+        params::index(id).map_or((0, 1), params::range)
     }
 
     fn reset(&mut self, id: &str) {
@@ -348,6 +352,13 @@ impl Logic {
                 acts.push(Act::Lock);
             }
             (Target::Knob(id) | Target::Spin(id), Btn::Right) => acts.push(Act::Menu(MenuReq::Param(id.clone()), x, y)),
+            (Target::Sidechain, Btn::Left | Btn::Right) if self.hosted => {
+                if btn == Btn::Left && x >= r.right() - ARROWS_W {
+                    acts.push(Act::SidechainStep(if y < r.cy() { 1 } else { -1 }));
+                } else {
+                    acts.push(Act::SidechainMenu(r.x, r.bottom()));
+                }
+            }
             (Target::Spin(_) | Target::Sidechain, Btn::Left) => {
                 if x >= r.right() - ARROWS_W {
                     // The arrows: one step up or down.
@@ -361,8 +372,11 @@ impl Logic {
                     acts.push(Act::Lock);
                 }
             }
+            (Target::AeroDetails, Btn::Left) => self.view.aero_details=!self.view.aero_details,
             (Target::Page(i), Btn::Left) => {
                 self.view.page = *i;
+                let values=self.params.clip_values();
+                self.params.edit_raw(|raw| os_engine::effects::clipper::store(raw,*i==2,values));
                 self.save_view();
             }
             (Target::Layer(k), Btn::Left) => {
@@ -388,7 +402,7 @@ impl Logic {
         let f = if m.ctrl { FINE } else { 1.0 };
         match self.drag.clone() {
             Some(Drag::Knob { id, v }) => {
-                let v = (v - dy * f / KNOB_PX).clamp(0.0, 1.0);
+                let v = (v - os_plugkit::control_input::drag(dy) * f / KNOB_PX).clamp(0.0, 1.0);
                 self.vals.set(&id, v);
                 self.drag = Some(Drag::Knob { id, v });
             }
@@ -410,7 +424,7 @@ impl Logic {
                 self.drag = Some(Drag::Spin { t, acc });
             }
             Some(Drag::Speed) => {
-                self.view.speed = (self.view.speed - dy * f / (view::SPEED_BOT - view::SPEED_TOP)).clamp(0.0, 1.0);
+                self.view.speed = (self.view.speed - os_plugkit::control_input::drag(dy) * f / (view::SPEED_BOT - view::SPEED_TOP)).clamp(0.0, 1.0);
                 self.apply_speed();
             }
             None => return vec![],
@@ -456,7 +470,7 @@ impl Logic {
     /// up.
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, _m: Mods) -> Vec<Act> {
         let Some((t, _)) = self.hit(x, y) else { return vec![] };
-        let acc = self.notch.take().filter(|(n, _)| *n == t).map_or(0.0, |(_, a)| a) + notches;
+        let acc = self.notch.take().filter(|(n, _)| *n == t).map_or(0.0, |(_, a)| a) + os_plugkit::control_input::wheel(notches);
         let d = acc.trunc();
         self.notch = Some((t.clone(), acc - d));
         match &t {
@@ -467,10 +481,11 @@ impl Logic {
                 let plain = (self.vals.plain(id) + d * step).clamp(lo as f32, hi as f32);
                 self.vals.edit_plain(id, plain);
             }
+            Target::Sidechain if d != 0.0 && self.hosted => return vec![Act::SidechainStep(d as i32)],
             Target::Sidechain if d != 0.0 => self.step(&t, d as i32),
             // The fader has no steps: a fraction of a notch moves it part of a notch's way.
             Target::Speed => {
-                self.view.speed = (self.view.speed + notches / 32.0).clamp(0.0, 1.0);
+                self.view.speed = (self.view.speed + os_plugkit::control_input::wheel(notches) / 32.0).clamp(0.0, 1.0);
                 self.save_view();
             }
             _ => return vec![],
@@ -562,8 +577,10 @@ impl Logic {
 
     /// Paints the editor; `hint` is drawn when the host does not show it.
     pub fn paint(&mut self, c: &mut os_ui::Canvas, palette: &os_theme::Palette) {
+        let raw = self.params.raw_copy();
+        self.view.page = view_from(&raw).page;
         let history = self.shared.history.lock().map(|h| h.latest(view::DISPLAY.w as usize)).unwrap_or_default();
-        let look = view::Look { sidechain: self.sidechain(), history: &history };
+        let look = view::Look { sidechain: params::byte(&raw, params::SIDECHAIN_BYTE), history: &history };
         let hint = if self.hosted { String::new() } else { self.hint.clone() };
         self.hits = view::paint(c, palette, &self.vals, &self.view, &look, &hint);
     }
@@ -594,7 +611,7 @@ mod win32 {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture, SetFocus, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT};
     use windows_sys::Win32::UI::WindowsAndMessaging::*;
 
-    use super::{Act, Btn, Logic, Mods};
+    use super::{Act, Btn, Logic, Mods, ProportionalEditorSize};
     use crate::params::LimiterParams;
     use crate::view::{self, ViewState};
     use crate::Shared;
@@ -606,7 +623,10 @@ mod win32 {
         hwnd: HWND,
         canvas: Canvas,
         buf: Vec<u32>,
+        dpi: f32,
         scale: f32,
+        editor_size: Arc<ProportionalEditorSize>,
+        ctx: Arc<dyn GuiContext>,
         /// Painted size in device px.
         size: (u32, u32),
         params: Arc<LimiterParams>,
@@ -648,10 +668,9 @@ mod win32 {
         Mods { ctrl, shift, alt }
     }
 
-    pub fn open(parent: *mut c_void, scale: f32, params: Arc<LimiterParams>, shared: Arc<Shared>, ctx: Arc<dyn GuiContext>, slot: Arc<AtomicIsize>) -> Handle {
-        let scale = if scale > 0.0 { scale } else { 1.0 };
-        let px = |v: u32| (v as f32 * scale).round() as u32;
-        let size = (px(view::W), px(view::H));
+    pub fn open(parent: *mut c_void, scale: f32, params: Arc<LimiterParams>, shared: Arc<Shared>, ctx: Arc<dyn GuiContext>, slot: Arc<AtomicIsize>, editor_size: Arc<ProportionalEditorSize>) -> Handle {
+        let dpi = if scale > 0.0 { scale } else { 1.0 };
+        let (size, scale) = editor_size.pixels(dpi);
         shared.editor_open.store(true, Ordering::Relaxed);
         unsafe {
             let class = pw::register("LemonLimiterView", Some(wndproc));
@@ -659,7 +678,10 @@ mod win32 {
                 hwnd: std::ptr::null_mut(),
                 canvas: Canvas::new(size.0, size.1, scale).expect("canvas"),
                 buf: vec![0; (size.0 * size.1) as usize],
+                dpi,
                 scale,
+                editor_size,
+                ctx: ctx.clone(),
                 size,
                 logic: Logic::new(params.clone(), shared.clone(), Some(ctx)),
                 params,
@@ -826,6 +848,7 @@ mod win32 {
         /// Timer / parameter change: expire confirmed overlay values, repaint when anything shown changed (the display
         /// scrolls with each new column).
         fn poll(&mut self) {
+            if self.canvas.sync_stock_editor_theme() { self.invalidate(); }
             let dirty = self.logic.vals.expire();
             let sig = self.logic.vals.signature();
             let rv = self.params.raw_version.load(Ordering::Acquire);
@@ -850,6 +873,14 @@ mod win32 {
                 match a {
                     Act::Repaint => repaint = true,
                     Act::Lock => self.lock.lock(self.hwnd),
+                    Act::SidechainMenu(x, y) => {
+                        let (x, y) = self.screen(x, y);
+                        os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::SidechainMenu,
+                            os_hostlink::pack_screen_point(x, y));
+                    }
+                    Act::SidechainStep(delta) => {
+                        os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::SidechainStep, delta as isize);
+                    }
                     Act::Menu(req, x, y) => {
                         let def = self.logic.menu(&req);
                         let (sx, sy) = self.screen(x, y);
@@ -890,7 +921,28 @@ mod win32 {
                 Cmd::PageCount => 1,
                 Cmd::PageIcon => PageIcon::Plugin as LRESULT,
                 Cmd::GetPage | Cmd::SetPage => 0,
-                Cmd::Metrics => os_hostlink::pack_size(view::W, view::H),
+                Cmd::Metrics => {
+                    let (w, h) = self.editor_size.logical();
+                    os_hostlink::pack_size(w, h)
+                }
+                Cmd::Resizable => os_hostlink::pack_size(view::W, view::H),
+                Cmd::SetSize => {
+                    let (width, _) = os_hostlink::unpack_size(lp);
+                    self.editor_size.resize(width);
+                    let (size, scale) = self.editor_size.pixels(self.dpi);
+                    if size != self.size {
+                        self.size = size;
+                        self.scale = scale;
+                        self.canvas.resize(size.0, size.1, scale);
+                        unsafe {
+                            SetWindowPos(self.hwnd, std::ptr::null_mut(), 0, 0,
+                                size.0 as i32, size.1 as i32, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+                        }
+                        self.ctx.request_resize();
+                        self.invalidate();
+                    }
+                    1
+                }
                 Cmd::Hint => {
                     if lp != 0 {
                         // SAFETY: the host passes a `HintBuf` of its own process (spec: host-link.md).
@@ -898,11 +950,12 @@ mod win32 {
                     }
                     1
                 }
-                Cmd::Edited | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes => 0,
+                Cmd::Edited | Cmd::SidechainMenu | Cmd::SidechainStep | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Notes => 0,
             }
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
             let (hdc, ps) = pw::begin_paint(self.hwnd);
             self.last_written = self.logic.written();
             self.logic.paint(&mut self.canvas, &self.palette);
@@ -928,7 +981,7 @@ mod gui {
     use os_theme::Palette;
     use os_ui::Canvas;
 
-    use super::{Act, Btn, Logic, Mods};
+    use super::{Act, Btn, Logic, Mods, ProportionalEditorSize};
     use crate::params::LimiterParams;
     use crate::view::{self, ViewState};
     use crate::Shared;
@@ -938,7 +991,10 @@ mod gui {
         win: Window,
         canvas: Canvas,
         buf: Vec<u32>,
+        dpi: f32,
         scale: f32,
+        editor_size: Arc<ProportionalEditorSize>,
+        ctx: Arc<dyn GuiContext>,
         size: (u32, u32),
         params: Arc<LimiterParams>,
         logic: Logic,
@@ -971,22 +1027,26 @@ mod gui {
         }
     }
 
-    pub fn open(parent: px::Parent, scale: f32, params: Arc<LimiterParams>, shared: Arc<Shared>, ctx: Arc<dyn GuiContext>, slot: &px::Slot) -> Handle {
-        let scale = if scale > 0.0 { scale } else { 1.0 };
-        let size = ((view::W as f32 * scale).round() as u32, (view::H as f32 * scale).round() as u32);
+    pub fn open(parent: px::Parent, scale: f32, params: Arc<LimiterParams>, shared: Arc<Shared>, ctx: Arc<dyn GuiContext>, slot: &px::Slot, editor_size: Arc<ProportionalEditorSize>) -> Handle {
+        let dpi = if scale > 0.0 { scale } else { 1.0 };
+        let (size, scale) = editor_size.pixels(dpi);
         let sh = shared.clone();
         // One page; joined, the editor keeps its size (it has no strip row of its own).
         let wake = slot.clone();
-        let link = Peer::register(parent as u64, vec![PageIcon::Plugin], (view::W, view::H), move || px::notify(&wake));
+        let link = Peer::register(parent as u64, vec![PageIcon::Plugin], editor_size.logical(), move || px::notify(&wake));
+        link.set_resizable((view::W, view::H));
         let peer = link.clone();
         let thread = px::spawn(parent, size, slot, move |win| {
             let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
-            let logic = Logic::new(params.clone(), shared, Some(ctx));
+            let logic = Logic::new(params.clone(), shared, Some(ctx.clone()));
             let ed = Ed {
                 win,
                 canvas,
                 buf: Vec::new(),
+                dpi,
                 scale,
+                editor_size,
+                ctx: ctx.clone(),
                 size,
                 params,
                 logic,
@@ -1069,6 +1129,21 @@ mod gui {
 
         /// Timer / parameter change: expire confirmed overlay values, repaint when anything shown changed.
         fn poll(&mut self) {
+            if let Some((width, _)) = self.link.take_size_request() {
+                self.editor_size.resize(width);
+                let (size, scale) = self.editor_size.pixels(self.dpi);
+                if size != self.size {
+                    self.size = size;
+                    self.scale = scale;
+                    self.canvas.resize(size.0, size.1, scale);
+                    self.win.resize(size.0, size.1);
+                    let (w, h) = self.editor_size.logical();
+                    self.link.set_size(w, h);
+                    self.ctx.request_resize();
+                    self.dirty = true;
+                }
+            }
+            if self.canvas.sync_stock_editor_theme() { self.dirty = true; }
             let dirty = self.logic.vals.expire();
             let sig = self.logic.vals.signature();
             let rv = self.params.raw_version.load(Ordering::Acquire);
@@ -1094,6 +1169,13 @@ mod gui {
                 match a {
                     Act::Repaint => self.dirty = true,
                     Act::Lock => self.win.lock(),
+                    Act::SidechainMenu(x, y) => {
+                        let (x, y) = self.screen(x, y);
+                        self.link.to_host(Cmd::SidechainMenu, os_hostlink::pack_screen_point(x, y));
+                    }
+                    Act::SidechainStep(delta) => {
+                        self.link.to_host(Cmd::SidechainStep, delta as isize);
+                    }
                     Act::Menu(req, x, y) => {
                         let def = self.logic.menu(&req);
                         let (sx, sy) = self.screen(x, y);
@@ -1120,6 +1202,7 @@ mod gui {
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
             self.dirty = false;
             self.last_written = self.logic.written();
             self.logic.paint(&mut self.canvas, &self.palette);
@@ -1199,7 +1282,8 @@ mod tests {
         assert_eq!(l.vals.plain("att_curve"), 5.0);
         assert_eq!(l.hint, "Limiter attack curve: 5");
         // The sidechain box: "--" = none, stored in the state image.
-        l.view.page = 1;
+        let (x,y) = centre(&l,&Target::Page(1));
+        l.down(x,y,Btn::Left,Mods::default(),false);
         paint(&mut l);
         let (x, y) = centre(&l, &Target::Sidechain);
         l.wheel(x, y, 1.0, Mods::default());
@@ -1208,6 +1292,46 @@ mod tests {
         l.wheel(x, y, -1.0, Mods::default());
         l.wheel(x, y, -1.0, Mods::default());
         assert_eq!(l.sidechain(), 0);
+    }
+
+    #[test]
+    fn hosted_sidechain_click_and_arrows_request_host_routing() {
+        let mut l = logic();
+        l.hosted = true;
+        let (x, y) = centre(&l, &Target::Page(1));
+        l.down(x, y, Btn::Left, Mods::default(), false);
+        paint(&mut l);
+        let (x, y) = centre(&l, &Target::Sidechain);
+        let r = l.hits.iter().find(|h| h.t == Target::Sidechain).unwrap().r;
+        assert!(l.down(x, y, Btn::Left, Mods::default(), false)
+            .contains(&Act::SidechainMenu(r.x, r.bottom())));
+        assert!(l.down(r.right() - 2., r.y + 2., Btn::Left, Mods::default(), false)
+            .contains(&Act::SidechainStep(1)));
+        assert!(l.wheel(x, y, -1., Mods::default()).contains(&Act::SidechainStep(-1)));
+        assert_eq!(l.sidechain(), 0, "the host owns the routing for this editor");
+    }
+
+    #[test]
+    fn clip_page_controls_and_project_recall() {
+        use os_engine::effects::clipper;
+        let mut l = logic();
+        let (x, y) = centre(&l, &Target::Page(2));
+        l.down(x, y, Btn::Left, Mods::default(), false);
+        paint(&mut l);
+        for def in &params::CLIP_DEFS[..5] {
+            centre(&l, &Target::Knob(def.id.into()));
+        }
+        centre(&l, &Target::Spin("clip_os".into()));
+        let mut raw = l.params.raw_copy();
+        assert_eq!(view_from(&raw).page, 2);
+        raw.extend_from_slice(os_engine::effects::dynamics::PEAK_GUARD_TAG);
+        let vals = [90, -40, 65, -10, -8, 2];
+        clipper::store(&mut raw, true, vals);
+        let blob = params::plugin_state_from_fl(&raw);
+        assert_eq!(params::fl_from_plugin_state(&blob), Some(raw));
+        let (x, y) = centre(&l, &Target::Page(0));
+        l.down(x, y, Btn::Left, Mods::default(), false);
+        assert_eq!(view_from(&l.params.raw_copy()).page, 0);
     }
 
     #[test]
@@ -1303,10 +1427,11 @@ mod tests {
         let without = pixels(&mut l);
         let row = |px: &[u32], y: u32| px[(y * view::W) as usize + 300];
         assert!((2..4).all(|y| row(&with, y) != row(&without, y)));
-        // LIMIT and COMP split the drawn group (x 118..196, y 274..292) at their cells.
+        // LIMIT, COMP and CLIP split the drawn group (x 118..239, y 274..292) at their cells.
         let r = |l: &Logic, i: u8| l.hits.iter().find(|h| h.t == Target::Page(i)).unwrap().r;
         assert_eq!(r(&l, 0), os_ui::Rect::span(118.0, 156.0, 274.0, 292.0));
-        assert_eq!(r(&l, 1), os_ui::Rect::span(157.0, 196.0, 274.0, 292.0));
+        assert_eq!(r(&l, 1), os_ui::Rect::span(157.0, 195.0, 274.0, 292.0));
+        assert_eq!(r(&l, 2), os_ui::Rect::span(196.0, 239.0, 274.0, 292.0));
     }
 
     /// The display's scale reads the measured hints (spec §3, FL window y − 28), and its bottom row is not −∞.
@@ -1333,7 +1458,47 @@ mod tests {
         assert!(db(&mut l, 1.0) < 12.0);
     }
 
-    /// `LIMITER_PNG=<dir> cargo test -p lemon-limiter -- --ignored`: both pages with some display history, as PNGs.
+    #[test]
+    fn clip_reduction_meter_fills_its_scale_at_each_dpi() {
+        let mut l = logic();
+        let (x, y) = centre(&l, &Target::Page(2));
+        l.down(x, y, Btn::Left, Mods::default(), false);
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            for (name, db, expected) in [
+                ("idle", 0.0, [false, false]),
+                ("active", 12.0, [true, false]),
+                ("over-range", 36.0, [true, true]),
+            ] {
+                {
+                    let mut h = l.shared.history.lock().unwrap();
+                    h.cols[0] = os_engine::effects::dynamics::Column {
+                        gain: 10f32.powf(-db / 20.0),
+                        ..Default::default()
+                    };
+                    h.written = 1;
+                    h.pos = 1;
+                }
+                let width = (view::W as f32 * scale).round() as u32;
+                let height = (view::H as f32 * scale).round() as u32;
+                let mut c = os_ui::Canvas::new(width, height, scale).unwrap();
+                l.paint(&mut c, &os_plugkit::palette());
+                let mut pixels = vec![0; (width * height) as usize];
+                c.copy_to_xrgb(&mut pixels);
+                for (x, filled) in [548.0, 592.0].into_iter().zip(expected) {
+                    let column = (x * scale).round() as usize;
+                    let row = (86.0 * scale).round() as usize;
+                    let pixel = pixels[row * width as usize + column] & 0x00ff_ffff;
+                    assert_eq!(pixel == 0xff6756, filled, "{name} at {scale} scale");
+                }
+                if scale == 1.0 && let Some(dir) = std::env::var_os("LIMITER_PNG") {
+                    let path = std::path::Path::new(&dir).join(format!("Reduction {name}.png"));
+                    c.pixmap.save_png(path).unwrap();
+                }
+            }
+        }
+    }
+
+    /// `LIMITER_PNG=<dir> cargo test -p lemon-limiter -- --ignored`: all pages with display history, as PNGs.
     #[test]
     #[ignore]
     fn render_pages() {
@@ -1355,8 +1520,29 @@ mod tests {
             }
         }
         l.vals.edit_plain("c_thres", 700.0);
-        for page in 0..2 {
-            l.view.page = page;
+        for page in 0..3 {
+            let (x,y)=centre(&l,&Target::Page(page));
+            l.down(x,y,Btn::Left,Mods::default(),false);
+            if page == 2 {
+                let values = [50,-36,50,-10,-3,1];
+                for (def,v) in params::CLIP_DEFS.iter().zip(values) {
+                    l.vals.edit_plain(def.id,v as f32);
+                }
+                let mut clip=os_engine::effects::clipper::Clipper::default();
+                let mut h=l.shared.history.lock().unwrap();
+                for j in 0..crate::HISTORY {
+                    let input: Vec<_>=(0..352).map(|i| {
+                        let time=(j*352+i) as f32 / 44100.;
+                        let beat=(time*2.3).fract();
+                        let env=(-beat*6.).exp() + 0.25*(-((beat-0.56)/0.13).powi(2)).exp();
+                        env*(time*410.).sin()
+                    }).collect();
+                    let mut left=input.clone();let mut right=input;
+                    let col=clip.process(&mut left,&mut right,values,44100.);
+                    let pos=h.pos;
+                    h.cols[pos]=col; h.pos=(pos+1)%h.cols.len(); h.written+=1;
+                }
+            }
             l.hint = "Gain: 0.0dB  1.00".into();
             let mut c = os_ui::Canvas::new(view::W, view::H, 1.0).unwrap();
             l.paint(&mut c, &os_plugkit::palette());

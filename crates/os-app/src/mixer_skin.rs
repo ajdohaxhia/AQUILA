@@ -13,9 +13,10 @@ use std::path::Path;
 pub const OPEN: &str = "Mixer Skin Designer...";
 pub const BACK: &str = "Back to theme editor";
 pub const CLOSE: &str = "× Close designer";
-const ENABLED: &str = "LemonStudioMixerSkin";
-pub const FINISH: &str = "LemonStudioStyle.mixer";
-const PREVIOUS: &str = "LemonStudioMixerPreviousFinish";
+const ENABLED: &str = "MLStudioMixerSkin";
+pub const FINISH: &str = "MLStudioStyle.mixer";
+pub const PANEL_SURFACE: &str = "skin_panel_face";
+const PREVIOUS: &str = "MLStudioMixerPreviousFinish";
 const MAX_ART: usize = 64 * 1024;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -81,7 +82,7 @@ impl Part {
                 ("Clip", "skin_meter_clip"),
             ],
             Self::Panel => &[
-                ("Surface", "skin_panel_face"),
+                ("Surface", PANEL_SURFACE),
                 ("Trim", "skin_panel_trim"),
                 ("Selected", "skin_panel_selected"),
             ],
@@ -89,7 +90,7 @@ impl Part {
     }
 
     fn key(self, field: &str) -> String {
-        format!("LemonStudioMixer.{}.{field}", self.label())
+        format!("MLStudioMixer.{}.{field}", self.label())
     }
 }
 
@@ -155,9 +156,9 @@ impl Scope {
             return key.to_owned();
         }
         format!(
-            "LemonStudioMixer.{}.{}",
+            "MLStudioMixer.{}.{}",
             self.label().replace(' ', ""),
-            key.strip_prefix("LemonStudioMixer.").unwrap_or(key)
+            key.strip_prefix("MLStudioMixer.").unwrap_or(key)
         )
     }
 
@@ -368,7 +369,7 @@ impl Skin {
 }
 
 pub fn same_design(a: &str, b: &str) -> bool {
-    if !(a.contains("LemonStudioMixer") || b.contains("LemonStudioMixer")) {
+    if !(a.contains("MLStudioMixer") || b.contains("MLStudioMixer")) {
         return true;
     }
     let same = |key: &str| fl::get_key(a, key) == fl::get_key(b, key);
@@ -452,6 +453,15 @@ pub fn reset(text: &str, scope: Scope, part: Part) -> String {
         next = fl::remove_key(&next, &scope.color_key(token));
     }
     fl::set_key(&next, &scope.key(&part.key("Inherit")), "1")
+}
+
+pub fn reset_clean_modern_surface(text: &str) -> String {
+    let (scope, part) = (Scope::CleanModern, Part::Panel);
+    let next = fl::remove_key(text, &scope.color_key(PANEL_SURFACE));
+    let has_other_edits = ["Style", "Detail", "Edge", "PNG"].into_iter()
+        .any(|field| fl::get_key(&next, &scope.key(&part.key(field))).is_some())
+        || part.colors().iter().any(|&(_, token)| color(&next, scope, token).is_some());
+    if has_other_edits { next } else { reset(&next, scope, part) }
 }
 
 pub fn remove_art(text: &str, scope: Scope, part: Part) -> String {

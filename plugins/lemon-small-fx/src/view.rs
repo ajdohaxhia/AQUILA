@@ -57,6 +57,8 @@ pub enum Target {
     Knob(String),
     /// As a knob, the drag over the fader's travel (px).
     Fader(String, f32),
+    /// Horizontal relative drag or wheel on an editor-drawn parameter.
+    Horizontal(String, f32),
     /// One position of a selector (click picks it).
     Choice(String, i32),
     /// A text field (a click types in its text).
@@ -69,7 +71,7 @@ impl Target {
     /// The setting's id ("" for the wordmark).
     pub fn id(&self) -> &str {
         match self {
-            Target::Knob(id) | Target::Fader(id, _) | Target::Choice(id, _) | Target::Text(id) => id,
+            Target::Knob(id) | Target::Fader(id, _) | Target::Horizontal(id, _) | Target::Choice(id, _) | Target::Text(id) => id,
             Target::Logo => "",
         }
     }
@@ -84,6 +86,8 @@ pub struct Hit {
 /// The pointer and the pressed control.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ViewState {
+    /// The Simple page of an effect that has one ([`mode_tab`]).
+    pub simple: bool,
     pub mouse: Option<(f32, f32)>,
     pub pressed: Option<Target>,
     /// The saved state the text fields show ([`Control::Text`]).
@@ -112,6 +116,125 @@ impl Ui<'_> {
     }
 }
 
+/// Where the effects that also have a Simple page show the switch between the two.
+pub fn mode_tab(spec: &Spec) -> Option<Rect> {
+    match spec.name {
+        "ML Chorus" => Some(Rect::new(338.0, 255.0, 148.0, 22.0)),
+        "ML Multiband Delay" => Some(Rect::new(8.0, 665.0, 148.0, 22.0)),
+        _ => None,
+    }
+}
+
+pub fn draw_mode(c: &mut Canvas, tab: Rect, simple: bool) {
+    let w = tab.w / 2.0;
+    for (i, name) in ["Simple", "Advanced"].into_iter().enumerate() {
+        lemon::editor_mode_tab(c, Rect::new(tab.x + i as f32 * w, tab.y, w, tab.h), name, (i == 0) == simple);
+    }
+}
+
+/// The Simple page of an effect with a [`mode_tab`]: only the settings that shape the sound most, in larger dials.
+pub fn simple(spec: &Spec, c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewState) -> Vec<Hit> {
+    let mut ui = Ui { c, t, m, st, hits: Vec::new() };
+    ui.c.begin_frame(None);
+    ui.c.clear(plug::BG);
+    if spec.name == "ML Chorus" {
+        dials(&mut ui, Rect::new(8.0, 8.0, 487.0, 178.0), &[("depth", "DEPTH"), ("speed1", "RATE"), ("stereo", "STEREO"), ("delay", "DELAY")]);
+        if os_plugkit::visibility::stock_signal_visuals() {
+            chorus_sweep(ui.c, m);
+        }
+        lemon::plug_panel(ui.c, Rect::new(8.0, 245.0, 487.0, 43.0));
+        logo_at(&mut ui, spec, &Mark { x: 18.0, y: 266.0, anchor: 0.0, stacked: false });
+        if os_plugkit::visibility::stock_dsp_controls() {
+            choices(&mut ui, "mode", 220.0, 250.0, 0, crate::chorus::MODES);
+        }
+        return ui.hits;
+    }
+    let (x0, x1) = (8.0, 750.0);
+    let rows: [(f32, &str, &[(&str, &str)]); 2] = [
+        (28.0, "LEVEL", &[("low_level", "LOW"), ("mid_level", "MID"), ("high_level", "HIGH"), ("mix", "MIX")]),
+        (250.0, "FEEDBACK", &[("low_feedback", "LOW"), ("mid_feedback", "MID"), ("high_feedback", "HIGH")]),
+    ];
+    for (y, name, knobs) in rows {
+        heading(&mut ui, x0, x1, y - 12.0, name);
+        dials(&mut ui, Rect::span(x0, x1, y, y + 189.0), knobs);
+    }
+    // The bands' times: in beats while the delay follows the tempo.
+    heading(&mut ui, x0, x1, 460.0, "TIME");
+    lemon::plug_panel(ui.c, Rect::span(x0, x1, 472.0, 619.0));
+    let ids = if m.plain("sync") > 0.5 { ["low_beat", "mid_beat", "high_beat"] } else { ["low_time", "mid_time", "high_time"] };
+    for (i, (id, name)) in ids.into_iter().zip(["LOW", "MID", "HIGH"]).enumerate() {
+        slider(&mut ui, id, name, Rect::new(90.0, 504.0 + 42.0 * i as f32, 560.0, 0.0));
+    }
+    logo(&mut ui, spec);
+    ui.hits
+}
+
+/// A panel with a row of large dials, each over its caption and value.
+fn dials(ui: &mut Ui, r: Rect, knobs: &[(&str, &str)]) {
+    const R: f32 = 30.0;
+    lemon::plug_panel(ui.c, r);
+    let cy = (r.cy() - 19.0).round();
+    for (i, (id, name)) in knobs.iter().enumerate() {
+        let cx = (r.x + r.w * (i as f32 + 0.5) / knobs.len() as f32).round();
+        let (position, text) = (ui.m.norm(id), ui.m.text(id));
+        knob(ui, id, cx, cy, R, name, false, position);
+        ui.c.text_center(VALUE, Rect::new(cx - 52.0, cy + R + 25.0, 104.0, 16.0), brand::TEXT, &text);
+    }
+}
+
+/// A horizontal slider over `at` (its middle line): the slot, the fill up to the handle, `name` at its left and the
+/// value at its right.
+fn slider(ui: &mut Ui, id: &str, name: &str, at: Rect) {
+    let target = Target::Horizontal(id.into(), at.w);
+    let hr = Rect::new(at.x - 6.0, at.y - 9.0, at.w + 12.0, 18.0);
+    let st = ui.state(hr, &target);
+    keq::slot(ui.c, Rect::new(at.x - 4.0, at.y - 3.0, at.w + 8.0, 6.0), st);
+    let x = (at.x + at.w * ui.m.norm(id).clamp(0.0, 1.0)).round();
+    if x - at.x > 1.0 {
+        ui.c.fill_rrect(Rect::new(at.x, at.y - 1.0, x - at.x, 2.0), 1.0, brand::MAIN.with_alpha(170));
+    }
+    keq::cap(ui.c, Rect::new(x - 4.5, at.y - 6.0, 9.0, 12.0), st);
+    ui.c.fill_rect(Rect::new(x - 0.6, at.y - 3.5, 1.4, 7.0), brand::MAIN.shade(-0.18));
+    let lh = ui.c.line_height(LABEL);
+    ui.c.text(LABEL, at.x - 66.0, (at.y - lh / 2.0).round(), plug::DIM, name);
+    let (vh, text) = (ui.c.line_height(VALUE), ui.m.text(id));
+    ui.c.text_center(VALUE, Rect::new(at.right() + 10.0, (at.y - vh / 2.0).round(), 76.0, vh), brand::TEXT, &text);
+    ui.hit(hr, target);
+}
+
+/// The delay's sweep by LFO 1 over one turn: the left side's in the accent, the right side's in violet.
+fn chorus_sweep(c: &mut Canvas, m: &dyn Model) {
+    use os_engine::effects::chorus::{self, STEREO, WAVE};
+    const VIOLET: Color = Color::rgb(0xd9a7ef);
+    let well = Rect::new(8.0, 193.0, 487.0, 45.0);
+    lemon::plug_well(c, well, 6.0);
+    let plot = Rect::new(well.x + 12.0, well.y + 6.0, well.w - 44.0, well.h - 12.0);
+    let depth = m.norm("depth") * plot.h * 0.5;
+    let vintage = m.plain("mode") > 0.5;
+    let table = &chorus::tables()[chorus::shape(chorus::position(WAVE[0], m.plain("wave1") as i32))];
+    let ahead = if vintage {
+        (m.norm("stereo") * table.len() as f32 / 2.0) as usize
+    } else {
+        chorus::stereo(chorus::position(STEREO, m.plain("stereo") as i32)) as usize
+    };
+    for (shift, ink) in [(ahead, VIOLET), (0, brand::MAIN)] {
+        let line: [_; 97] = std::array::from_fn(|i| {
+            let index = (i * table.len() / 96).wrapping_add(shift) % table.len();
+            let value = if vintage {
+                1.0 - (index as f32 * 4.0 / table.len() as f32 - 2.0).abs()
+            } else {
+                table[index] as f32 / 16383.0 - 1.0
+            };
+            (plot.x + plot.w * i as f32 / 96.0, plot.cy() - depth * value)
+        });
+        c.polyline(&line, 1.25, ink);
+    }
+    let lh = c.line_height(LABEL);
+    for (dy, name, ink) in [(-9.0, "L", brand::MAIN), (9.0, "R", VIOLET)] {
+        c.text_center(LABEL, Rect::new(plot.right() + 8.0, (well.cy() + dy - lh / 2.0).round(), 16.0, lh), ink, name);
+    }
+}
+
 /// The settings shown (the first `n` of `MAX`).
 pub fn values(spec: &Spec, m: &dyn Model) -> [i32; MAX] {
     std::array::from_fn(|k| spec.settings.get(k).map_or(0, |s| m.plain(s.id).round() as i32))
@@ -135,7 +258,16 @@ pub fn paint(spec: &Spec, c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewS
             continue;
         }
         match *control {
-            Control::Knob { id, cx, cy, r, caption, bipolar } => knob(&mut ui, id, cx, cy, r, caption, bipolar),
+            Control::Knob { id, cx, cy, r, caption, bipolar } => {
+                knob(&mut ui, id, cx, cy, r, caption, bipolar, m.norm(id));
+            }
+            Control::CenteredKnob { id, cx, cy, r, caption } => {
+                let position = spec.index(id).map_or_else(|| m.norm(id), |k| {
+                    let setting = &spec.settings[k];
+                    centered_knob_position(setting.range, setting.start, m.plain(id))
+                });
+                knob(&mut ui, id, cx, cy, r, caption, true, position);
+            }
             Control::Choice { id, x, top, names } => {
                 let min = spec.index(id).map_or(0, |k| spec.settings[k].range.0);
                 choices(&mut ui, id, x, top, min, names);
@@ -204,12 +336,30 @@ fn heading(ui: &mut Ui, x0: f32, x1: f32, y: f32, s: &str) {
     }
 }
 
-/// A pith dial of radius `r` (hit area 3 px around it), caption (or the value text) under it.
-fn knob(ui: &mut Ui, id: &str, cx: f32, cy: f32, r: f32, cap: &str, bipolar: bool) {
+/// Where a dial that has its start value at twelve o'clock points: each half of the range over half of the turn. Only
+/// the picture changes; the host and the sound keep the linear setting.
+fn centered_knob_position(range: (i32, i32), center: i32, value: f32) -> f32 {
+    let (min, max) = (range.0 as f32, range.1 as f32);
+    let center = center as f32;
+    if !(min < center && center < max) {
+        return if min < max { ((value - min) / (max - min)).clamp(0.0, 1.0) } else { 0.5 };
+    }
+    let value = value.clamp(min, max);
+    if value <= center {
+        0.5 * (value - min) / (center - min)
+    } else {
+        0.5 + 0.5 * (value - center) / (max - center)
+    }
+}
+
+/// A pith dial of radius `r` (hit area 3 px around it) pointing at `position` (0..1), caption (or the value text) under
+/// it.
+#[allow(clippy::too_many_arguments)]
+fn knob(ui: &mut Ui, id: &str, cx: f32, cy: f32, r: f32, cap: &str, bipolar: bool, position: f32) {
     let target = Target::Knob(id.into());
     let hr = Rect::new(cx - r - 3.0, cy - r - 3.0, 2.0 * r + 6.0, 2.0 * r + 6.0);
     let st = ui.state(hr, &target);
-    lemon::dial(ui.c, cx, cy, r, if r > SMALL { 3.2 } else { 2.8 }, ui.m.norm(id), bipolar, brand::MAIN, st);
+    lemon::dial(ui.c, cx, cy, r, if r > SMALL { 3.2 } else { 2.8 }, position, bipolar, brand::MAIN, st);
     if cap.is_empty() {
         let lh = ui.c.line_height(LABEL);
         let text = ui.m.text(id);
@@ -345,7 +495,11 @@ pub(crate) fn fitted(c: &mut Canvas, f: Font, s: &str, max_w: f32) -> String {
 /// The wordmark (as Lemon Delay's): the lemon mark and "ML" in lemon beside the effect's name in large grey
 /// capitals, or LEMON over the name (`stacked`), placed by the spec's [`Mark`]; returns where it is.
 fn logo(ui: &mut Ui, spec: &Spec) -> Rect {
-    let Mark { x, y, anchor, stacked } = spec.mark;
+    logo_at(ui, spec, &spec.mark)
+}
+
+/// The wordmark at another place than the full page's.
+fn logo_at(ui: &mut Ui, spec: &Spec, &Mark { x, y, anchor, stacked }: &Mark) -> Rect {
     let ws = lemon::spaced_width(ui.c, MARK_SMALL, "ML", 2.5);
     let (lh_b, lh_s) = (ui.c.line_height(MARK_BIG), ui.c.line_height(MARK_SMALL));
     if stacked {

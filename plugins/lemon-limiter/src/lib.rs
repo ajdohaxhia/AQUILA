@@ -70,6 +70,10 @@ pub struct LemonLimiter {
     params: Arc<LimiterParams>,
     shared: Arc<Shared>,
     dsp: Dynamics,
+    clip: os_engine::effects::clipper::Clipper,
+    clip_active: bool,
+    clip_column: Column,
+    clip_frames: usize,
     raw_seen: u64,
     flags: u8,
     peak_guard: bool,
@@ -84,6 +88,8 @@ impl Default for LemonLimiter {
         LemonLimiter {
             params: Arc::new(LimiterParams::default()),
             shared: Arc::new(Shared::default()),
+            clip: Default::default(), clip_active:false,
+            clip_column: Column { gain:1., ..Default::default() }, clip_frames:0,
             dsp: Dynamics::new(44100.0, DEFAULTS, 0),
             raw_seen: u64::MAX,
             flags: 0,
@@ -103,6 +109,14 @@ impl LemonLimiter {
             return;
         }
         if let Ok(b) = self.params.raw.try_read() {
+            let active = os_engine::effects::clipper::settings(&b).is_some_and(|s| s.0);
+            if active != self.clip_active {
+                self.clip.reset();
+                self.dsp.reset();
+                self.clip_frames=0;
+                self.clip_active=active;
+                if let Ok(mut h)=self.shared.history.try_lock() { h.pos=0; h.written=0; }
+            }
             self.flags = params::byte(&b, params::FLAGS_BYTE);
             self.peak_guard = b.ends_with(os_engine::effects::dynamics::PEAK_GUARD_TAG);
             self.sidechain = params::byte(&b, params::SIDECHAIN_BYTE);
@@ -177,17 +191,69 @@ impl Plugin for LemonLimiter {
         let p = self.values();
         self.dsp = Dynamics::new(f64::from(config.sample_rate), p, self.flags);
         self.dsp.set_peak_guard(self.peak_guard);
-        self.latency = self.dsp.latency() as u32;
+        self.clip.reset();
+        self.latency = if self.clip_active {os_engine::effects::clipper::latency(self.params.clip_values()[5])} else {self.dsp.latency()} as u32;
         ctx.set_latency_samples(self.latency);
         true
     }
 
     fn reset(&mut self) {
+        self.clip.reset();
         self.dsp.reset();
     }
 
-    fn process(&mut self, buffer: &mut Buffer, aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
+    fn process(
+        &mut self,
+        buffer: &mut Buffer,
+        aux: &mut AuxiliaryBuffers,
+        ctx: &mut impl ProcessContext<Self>,
+    ) -> ProcessStatus {
         self.read_raw();
+        if self.clip_active {
+            let values = self.params.clip_values();
+            let latency = os_engine::effects::clipper::latency(values[5]) as u32;
+            if self.latency != latency {
+                self.latency = latency;
+                ctx.set_latency_samples(latency);
+            }
+            if let [left, right, ..] = buffer.as_slice() {
+                let rate = self.shared.rate.load(Ordering::Relaxed) as f32;
+                if self.shared.editor_open.load(Ordering::Relaxed) {
+                    let width = self.shared.column_len.load(Ordering::Relaxed).max(1) as usize;
+                    let mut at = 0;
+                    while at < left.len() {
+                        let end =
+                            (at + width.saturating_sub(self.clip_frames).max(1)).min(left.len());
+                        let col = self.clip.process(
+                            &mut left[at..end],
+                            &mut right[at..end],
+                            values,
+                            rate,
+                        );
+                        if self.clip_frames == 0 {
+                            self.clip_column = col;
+                        } else {
+                            os_engine::effects::clipper::merge_history(&mut self.clip_column,col);
+                        }
+                        self.clip_frames += end - at;
+                        if self.clip_frames >= width {
+                            if let Ok(mut h) = self.shared.history.try_lock() {
+                                let pos = h.pos;
+                                h.cols[pos] = self.clip_column;
+                                h.pos = (pos + 1) % h.cols.len();
+                                h.written += 1;
+                            }
+                            self.clip_frames = 0;
+                        }
+                        at = end;
+                    }
+                } else {
+                    self.clip_frames = 0;
+                    self.clip.process(left, right, values, rate);
+                }
+            }
+            return ProcessStatus::KeepAlive;
+        }
         let p = self.values();
         self.dsp.set_params(&p);
         self.dsp.set_flags(self.flags);
@@ -198,7 +264,11 @@ impl Plugin for LemonLimiter {
             ctx.set_latency_samples(lat);
         }
         let meter = self.shared.editor_open.load(Ordering::Relaxed);
-        self.dsp.set_meter(if meter { self.shared.column_len.load(Ordering::Relaxed).max(1) as usize } else { 0 });
+        self.dsp.set_meter(if meter {
+            self.shared.column_len.load(Ordering::Relaxed).max(1) as usize
+        } else {
+            0
+        });
 
         let out = buffer.as_slice();
         if out.len() < 2 {
@@ -216,8 +286,13 @@ impl Plugin for LemonLimiter {
             self.publish();
         }
         // Asleep: the host may stop calling until sound comes in again (spec §7).
-        if self.dsp.asleep() { ProcessStatus::Normal } else { ProcessStatus::KeepAlive }
+        if self.dsp.asleep() {
+            ProcessStatus::Normal
+        } else {
+            ProcessStatus::KeepAlive
+        }
     }
+
 }
 
 impl ClapPlugin for LemonLimiter {

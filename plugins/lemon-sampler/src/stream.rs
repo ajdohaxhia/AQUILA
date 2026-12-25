@@ -782,13 +782,14 @@ impl Played {
 // What the editor draws
 
 /// What the editor draws of a sample kept on disk, read once in the background: every `step`-th frame (at most
-/// [`Summary::POINTS`] of them), whether the sides differ, and the tones of colourful waveforms.
+/// [`Summary::POINTS`] of them), complete peak ranges, whether the sides differ, and the tones of colourful waveforms.
 pub struct Summary {
     pub step: usize,
     pub left: Vec<f32>,
     pub right: Vec<f32>,
     pub stereo: bool,
     pub tones: Tones,
+    pub peaks: crate::view::Peaks,
 }
 
 impl Summary {
@@ -802,13 +803,14 @@ impl Summary {
         // A whole number of tone blocks per chunk: the tones come out as those of the whole.
         const PART: usize = 64 * os_dsp::tone::BLOCK;
         let (mut l, mut r, mut bytes) = (vec![0.0f32; PART], vec![0.0f32; PART], Vec::new());
-        let mut s = Summary { step, left: Vec::with_capacity(n / step + 1), right: Vec::with_capacity(n / step + 1), stereo: false, tones: Tones { rate: layout.rate, blocks: Vec::new() } };
+        let mut s = Summary { step, left: Vec::with_capacity(n / step + 1), right: Vec::with_capacity(n / step + 1), stereo: false, tones: Tones { rate: layout.rate, blocks: Vec::new() }, peaks: crate::view::Peaks::new(step) };
         let mut at = 0;
         while at < n {
             let k = PART.min(n - at);
             layout.read(&mut file, at, &mut l[..k], &mut r[..k], &mut bytes);
             s.stereo |= l[..k] != r[..k];
             s.tones.blocks.extend(Tones::analyse_stereo(&l[..k], &r[..k], layout.rate).blocks);
+            for j in 0..k { s.peaks.push(at + j, l[j], r[j]); }
             let mut j = (at.div_ceil(step) * step) - at;
             while j < k {
                 s.left.push(l[j]);
@@ -825,6 +827,29 @@ impl Summary {
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn disk_summary_keeps_transients_between_representative_frames() {
+        let d = dir();
+        let path = d.join("drum-transients.wav");
+        let n = Summary::POINTS * 3 - 7;
+        let mut audio = vec![0.; n * 2];
+        audio[2] = 1.;
+        audio[3] = -0.5;
+        let boundary = 64 * os_dsp::tone::BLOCK;
+        audio[(boundary - 1) * 2] = 0.75;
+        audio[(boundary - 1) * 2 + 1] = 0.25;
+        audio[(n - 1) * 2] = -0.9;
+        os_engine::wav::write_f32_stereo(&mut File::create(&path).unwrap(), 48000, &audio).unwrap();
+        let summary = Summary::read(&path, &Layout::of(&path).unwrap()).unwrap();
+        assert_eq!(summary.step, 3);
+        assert_eq!(summary.peaks.bins.len(), n.div_ceil(3));
+        assert_eq!(summary.left[0], 0., "the old single representative misses this transient");
+        assert_eq!(summary.peaks.bins[0], [(0., 1.), (-0.5, 0.), (0., 0.25)]);
+        assert!(summary.peaks.bins[(boundary - 1) / 3][2].1 >= 0.5);
+        assert_eq!(summary.peaks.bins.last().unwrap()[0].0, -0.9);
+        std::fs::remove_dir_all(d).unwrap();
+    }
 
     fn dir() -> PathBuf {
         static NEXT: AtomicUsize = AtomicUsize::new(0);

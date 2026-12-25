@@ -7,6 +7,8 @@
 
 #[path = "language_extra.rs"]
 mod extra;
+#[path = "language_catalog.rs"]
+mod catalog;
 
 pub const VISIBILITY: &str = "visible_interface-language";
 
@@ -18,6 +20,8 @@ impl Language {
         Self(super::index(&super::INTERFACE_LANGUAGE))
     }
 
+    pub fn french(self) -> bool { self.0 == 1 }
+
     pub fn english(self) -> bool {
         self.0 == 0
     }
@@ -25,6 +29,10 @@ impl Language {
     pub fn text<'a>(self, source: &'a str) -> &'a str {
         if self.english() {
             return source;
+        }
+        let catalog_text = catalog::text(self.0, source);
+        if catalog_text != source || self.0 >= 6 {
+            return catalog_text;
         }
         // French, Spanish, German, Brazilian Portuguese, Italian.
         let translations = match source {
@@ -70,7 +78,7 @@ impl Language {
             "Menu customization" => ["Personnalisation des menus", "Personalización de menús", "Menüs anpassen", "Personalização de menus", "Personalizzazione dei menu"],
             "Mouse and keyboard bindings" => ["Raccourcis souris et clavier", "Atajos de ratón y teclado", "Maus- und Tastaturbelegung", "Atalhos de mouse e teclado", "Scorciatoie di mouse e tastiera"],
             "Display" => ["Affichage", "Pantalla", "Anzeige", "Tela", "Schermo"],
-            "Input" => ["Entrée", "Entrada", "Eingabe", "Entrada", "Input"],
+            "Input" => ["Entrée", "Entrada", "Eingabe", "Entrada", "Ingresso"],
             "Undo history" => ["Historique d’annulation", "Historial de cambios", "Rückgängig-Verlauf", "Histórico de alterações", "Cronologia modifiche"],
             "Hints and warnings" => ["Conseils et avertissements", "Consejos y avisos", "Hinweise und Warnungen", "Dicas e avisos", "Suggerimenti e avvisi"],
             "System" => ["Système", "Sistema", "System", "Sistema", "Sistema"],
@@ -187,9 +195,29 @@ impl Language {
             "Use both mouse buttons in step sequencer" => ["Utiliser les deux boutons dans le séquenceur pas à pas", "Usar ambos botones en el secuenciador por pasos", "Beide Maustasten im Step-Sequencer verwenden", "Usar ambos os botões no sequenciador de passos", "Usa entrambi i pulsanti nel sequencer a passi"],
             "Invert pencil buttons" => ["Inverser les boutons du crayon", "Invertir botones del lápiz", "Stifttasten umkehren", "Inverter botões do lápis", "Inverti pulsanti della matita"],
             "Define 1 inch / 2.54 cm or set display's PPI" => ["Définir 2,54 cm ou régler la densité de l’écran", "Definir 2,54 cm o ajustar la densidad de pantalla", "2,54 cm festlegen oder Bildschirm-PPI einstellen", "Definir 2,54 cm ou ajustar a densidade da tela", "Definisci 2,54 cm o imposta i PPI dello schermo"],
-            _ => return extra::text(self.0,source),
+            _ => {
+                let old = extra::text(self.0, source);
+                if old != source || self.0 != catalog::ITALIAN {
+                    return old;
+                }
+                let found = catalog::italian(source);
+                #[cfg(feature = "shots")]
+                if found == source { missing(source); }
+                return found;
+            }
         };
         translations.get(self.0 - 1).copied().unwrap_or(source)
+    }
+}
+
+/// For the developers (`--features shots`): with `AQUILA_WORDS` set, each phrase that has no Italian yet, once.
+#[cfg(feature = "shots")]
+fn missing(source: &str) {
+    use std::sync::{Mutex, OnceLock};
+    static SEEN: OnceLock<Option<Mutex<std::collections::BTreeSet<String>>>> = OnceLock::new();
+    let Some(seen) = SEEN.get_or_init(|| std::env::var_os("AQUILA_WORDS").map(|_| Mutex::default())) else { return };
+    if source.chars().filter(|c| c.is_alphabetic()).count() > 2 && seen.lock().unwrap().insert(source.to_owned()) {
+        eprintln!("NO ITALIAN\t{}", source.replace('\n', "\\n"));
     }
 }
 
@@ -201,7 +229,7 @@ mod deeper_tests {
         use crate::playlist::{PItem,Cmd};
         let item=PItem::new("Rename and color...",Cmd::Nothing);
         let custom=PItem::new(String::from("Rename and color..."),Cmd::Nothing);
-        for i in 1..6 {
+        for i in 1..super::super::INTERFACE_LANGUAGE.choices.len() {
             let language=Language(i);
             assert_ne!(item.display_label(language),"Rename and color...");
             assert_eq!(custom.display_label(language),"Rename and color...");
@@ -212,5 +240,23 @@ mod deeper_tests {
         }
         assert_eq!(Language(0).text("File name"),"File name");
         assert_eq!(Language(99).text("File name"),"File name");
+    }
+
+    #[test]
+    fn italian_keeps_old_tables_first_then_uses_the_new_fallback_and_names_stay_literal() {
+        let italian = Language(5);
+        // Dalle tabelle che c'erano già.
+        assert_eq!(italian.text("Tracks"), "Tracce");
+        assert_eq!(italian.text("Track instruments"), "Strumenti della traccia");
+        // Dalla nuova tabella, solo quando le vecchie non hanno la voce.
+        assert_eq!(italian.text("Remove collection"), "Rimuovi raccolta");
+        assert_eq!(italian.text("Tempo-synced LFO"), "LFO legato al tempo");
+        assert_eq!(italian.text("Cannot open preview report: {e}"), "Impossibile aprire il report anteprime: {e}");
+        assert_eq!(italian.text("Playlist regions cannot overlap."), "Le regioni Playlist non possono sovrapporsi.");
+        // I nomi e i valori scritti dall'utente restano come sono.
+        for literal in ["My Project 01", "My Theme.flstheme", "My Song.lmn"] {
+            assert_eq!(italian.text(literal), literal);
+        }
+        assert_eq!(Language(0).text("Remove collection"), "Remove collection");
     }
 }

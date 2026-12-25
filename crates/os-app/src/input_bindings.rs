@@ -7,7 +7,7 @@ use crate::{
     app::{Action, App, State, Ui, Win},
     menu_layout::Menu,
     playlist::{Cmd, PItem, Popup},
-    views::settings::{CONTROLS, SAct},
+    views::settings::CONTROLS,
 };
 use os_ui::{Font, Rect};
 use serde::{Deserialize, Serialize};
@@ -17,11 +17,25 @@ use std::{
     rc::Rc,
 };
 use winit::keyboard::{Key, NamedKey};
+use std::time::{Duration, Instant};
+mod workflow;
+mod editor_ui;
+mod keyboard;
+
+pub(crate) use editor_ui::{editor_height, paint};
 
 pub const VISIBILITY: &str = "visible_input_bindings";
 const STORE: &str = "input_bindings_v1";
-const PAGE_SIZE: usize = 4;
+pub(crate) const MACRO_VISIBILITY: &str = "visible_control_sequences";
+pub(crate) const SHORTCUT_BROWSER_VISIBILITY: &str = "visible_shortcut_browser";
+pub(crate) const KEYMAP_VISIBILITY: &str = "visible_controls-factory-keymaps";
+const ABLETON_KEYMAP: &str = "controls_ableton_keymap";
 const KEYBOARD: usize = 8;
+const NOTE_EDGE: usize = 8;
+const PLAYLIST_GRID: usize = 9;
+const PLAYLIST_CLIP: usize = 10;
+const PLAYLIST_HANDLE: usize = 11;
+const MIXER_CONTROL: usize = 12;
 const CONTEXTS: &[&str] = &[
     "Global",
     "Piano Roll",
@@ -31,6 +45,11 @@ const CONTEXTS: &[&str] = &[
     "Browser",
     "Piano Roll: empty grid",
     "Piano Roll: notes",
+    "Piano Roll: note edge",
+    "Playlist: empty grid",
+    "Playlist: clips",
+    "Playlist: clip handles",
+    "Mixer: faders and knobs",
 ];
 const EVENTS: &[&str] = &[
     "Left click",
@@ -73,8 +92,19 @@ pub struct Editor {
     previous: Vec<String>,
     name: crate::dialog::Field,
     naming: bool,
-    pub(crate) advanced: bool,
+    panel: Panel,
+    adding_step: bool,
     browser: RefCell<Option<ActionBrowser>>,
+    shortcuts: keyboard::Editor,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Panel {
+    #[default]
+    Shortcuts,
+    Assign,
+    Sequence,
+    Saved,
 }
 impl Default for Editor {
     fn default() -> Self {
@@ -91,16 +121,33 @@ impl Default for Editor {
             previous: Vec::new(),
             name: Default::default(),
             naming: false,
-            advanced: false,
+            panel: Panel::Shortcuts,
+            adding_step: false,
             browser: RefCell::new(None),
+            shortcuts: Default::default(),
         }
     }
 }
 impl Editor {
+    pub(crate) fn shortcut_scroll(&self) -> usize {
+        self.page
+    }
+
+    pub(crate) fn set_shortcut_scroll(&mut self, first: usize) {
+        if self.panel == Panel::Shortcuts {
+            self.page = first;
+        }
+    }
+
     pub(crate) fn open(&mut self) {
         self.capture = false;
         self.searching = false;
         self.naming = false;
+        self.adding_step = false;
+        self.shortcuts.cancel();
+        if self.panel == Panel::Shortcuts && !crate::workspace_visibility::shown(SHORTCUT_BROWSER_VISIBILITY) {
+            self.panel = Panel::Assign;
+        }
         self.browser.get_mut().take();
         sync_name(self);
     }
@@ -121,26 +168,36 @@ struct ActionBrowser {
     items: Vec<Choice>,
     query: String,
     pointers: bool,
+    appending: bool,
     filtered: Vec<usize>,
 }
 #[derive(Clone, Debug, PartialEq)]
 pub enum Edit {
+    Shortcut(keyboard::Edit),
+    LegacyShortcuts,
     Context,
     Event,
     Modifiers,
     Capture,
-    Advanced,
+    Show(Panel),
+    BrowseSteps,
+    Profile,
+    Keymap(bool),
+    ChooseAction(String),
     Assign(String),
     Append(String),
+    AddWait,
+    AddRepeat,
+    AddEffect,
+    MoveStep(usize, isize),
+    RemoveStep(usize),
     Remove,
-    ClearChain,
     SelectContext(usize),
     SelectEvent(usize),
     SelectModifiers(u8),
     Search,
     ClearSearch,
     Page(i32),
-    Saved,
     Load(usize),
     Undo,
     Import,
@@ -173,6 +230,39 @@ pub struct Runtime {
     click: Option<Click>,
     hover: Option<(usize, Action, (f32, f32), std::time::Instant, bool)>,
     focused: Option<Win>,
+    sequence: Option<RunningSequence>,
+}
+
+struct RunningSequence {
+    actions: std::collections::VecDeque<String>,
+    context: usize,
+    start_insert: u16,
+    last_effect: Option<(u16, u8)>,
+    selected_insert: u16,
+    origin: (f32, f32),
+    window: Option<Win>,
+    due: Instant,
+    grouped: bool,
+}
+
+fn parent(scope: usize) -> Option<usize> {
+    match scope {
+        6 | 7 => Some(1),
+        NOTE_EDGE => Some(7),
+        PLAYLIST_GRID | PLAYLIST_CLIP => Some(2),
+        PLAYLIST_HANDLE => Some(PLAYLIST_CLIP),
+        MIXER_CONTROL => Some(3),
+        0 => None,
+        _ => Some(0),
+    }
+}
+
+fn matching_scope(mut context: usize, scope: usize) -> bool {
+    loop {
+        if context == scope { return true; }
+        let Some(next) = parent(context) else { return false };
+        context = next;
+    }
 }
 
 #[derive(Default)]
@@ -234,10 +324,23 @@ fn saved_binding<'a>(all: &'a [Binding], id: &str) -> Option<&'a Binding> {
 }
 
 pub fn has_pinned() -> bool {
-    bindings().iter().any(|b| b.pinned && !b.name.is_empty())
+    pinned_count() != 0
+}
+
+pub fn pinned_count() -> usize {
+    pinned_bindings(&bindings()).count()
+}
+
+fn pinned_bindings(bindings: &[Binding]) -> impl Iterator<Item = &Binding> {
+    bindings.iter().filter(|b| b.pinned && !b.name.is_empty()).take(4)
 }
 fn expand(actions: &[String], c: usize, visiting: &mut Vec<String>) -> Result<Vec<String>, String> {
-    expand_from(&bindings(), actions, c, visiting)
+    let actions = expand_from(&bindings(), actions, c, visiting)?;
+    let wait = actions.iter().filter_map(|id| wait_ms(id)).sum::<u64>();
+    if wait > 60_000 {
+        return Err("A sequence can wait up to 60 seconds in total.".into());
+    }
+    Ok(actions)
 }
 fn expand_from(
     all: &[Binding],
@@ -252,12 +355,21 @@ fn expand_from(
                 return Err("Saved action contains a circular reference.".into());
             }
             let b = saved_binding(all, id).ok_or("Saved action no longer exists.")?;
-            if b.context != 0 && b.context != c && !(matches!(c, 6 | 7) && b.context == 1) {
+            if !matching_scope(c, b.context) {
                 return Err("Saved action requires its original editor context.".into());
             }
             visiting.push(id.clone());
             out.extend(expand_from(all, &b.actions, c, visiting)?);
             visiting.pop();
+        } else if let Some(value) = id.strip_prefix("repeat:") {
+            let count = value.parse::<usize>().ok().filter(|n| (2..=32).contains(n))
+                .ok_or("Repeat count must be between 2 and 32.")?;
+            let previous = out.last().filter(|id: &&String| !is_pointer(id) && wait_ms(id).is_none())
+                .ok_or("Add an action before repeating it.")?.clone();
+            if out.len() + count - 1 > 32 {
+                return Err("A sequence can contain at most 32 actions.".into());
+            }
+            out.extend(std::iter::repeat_n(previous, count - 1));
         } else {
             out.push(id.clone());
         }
@@ -271,8 +383,9 @@ pub fn run_saved(app: &mut App, id: &str) {
     if !available(app) || app.drag.is_some() {
         return;
     }
-    if saved_binding(&bindings(), id).is_some() {
-        let c = context(app.state.z.last().copied());
+    if let Some(binding) = saved_binding(&bindings(), id) {
+        let active = keyboard_context(app);
+        let c = if active != 0 && matching_scope(binding.context, active) { binding.context } else { active };
         match expand(&[id.into()], c, &mut Vec::new()) {
             Ok(actions) if !actions.iter().any(|id| is_pointer(id)) => execute(app, actions, c),
             Ok(_) => {
@@ -283,12 +396,7 @@ pub fn run_saved(app: &mut App, id: &str) {
     }
 }
 pub fn toolbar(ui: &mut Ui, r: Rect, edge: f32) -> bool {
-    for (i, b) in bindings()
-        .iter()
-        .filter(|b| b.pinned && !b.name.is_empty())
-        .take(4)
-        .enumerate()
-    {
+    for (i, b) in pinned_bindings(&bindings()).enumerate() {
         let rect = Rect::new(r.x + i as f32 * 36., r.y, 32., 29.);
         if rect.right() > edge {
             return false;
@@ -326,7 +434,24 @@ fn context(win: Option<Win>) -> usize {
         _ => 0,
     }
 }
-fn available(app: &App) -> bool {
+fn keyboard_context(app: &App) -> usize {
+    let active = context(app.state.native_view.or_else(|| app.state.z.last().copied()));
+    let under_pointer = hovered(app);
+    if app.over_browser() || matching_scope(under_pointer, active) && active != 0 {
+        under_pointer
+    } else {
+        active
+    }
+}
+
+pub(crate) fn has_keyboard_binding(app: &App, key: &Key, ctrl: bool, alt: bool, shift: bool) -> bool {
+    available(app)
+        && key_name(key).is_some_and(|name| {
+            lookup(keyboard_context(app), &format!("Key {name}"), modifiers(ctrl, alt, shift)).is_some()
+        })
+}
+
+pub(crate) fn available(app: &App) -> bool {
     !app.input_bindings.replay
         && !app.modal_open()
         && !app.state.settings.open
@@ -346,7 +471,7 @@ fn available(app: &App) -> bool {
 }
 fn effective_binding<'a>(
     all: &'a [Binding],
-    context: usize,
+    mut context: usize,
     event: &str,
     mods: u8,
 ) -> Option<&'a Binding> {
@@ -354,34 +479,98 @@ fn effective_binding<'a>(
         all.iter()
             .find(|b| b.context == scope && b.event == event && b.modifiers == mods)
     };
-    find(context)
-        .or_else(|| {
-            if matches!(context, 6 | 7) {
-                find(1)
-            } else {
-                None
-            }
-        })
-        .or_else(|| if context != 0 { find(0) } else { None })
+    loop {
+        if let Some(binding) = find(context) { return Some(binding); }
+        // Keep native editing handles usable under broader left-drag assignments.
+        if event == "Left drag" && matches!(context, NOTE_EDGE | PLAYLIST_HANDLE | MIXER_CONTROL) {
+            return None;
+        }
+        context = parent(context)?;
+    }
 }
 
 fn lookup(context: usize, event: &str, mods: u8) -> Option<Vec<String>> {
     effective_binding(&bindings(), context, event, mods).map(|b| b.actions.clone())
+        .or_else(|| {
+            ableton_action(context, event, mods)
+                .filter(|_| crate::settings_file::flag(ABLETON_KEYMAP, false))
+                .map(|id| vec![id.to_owned()])
+        })
 }
+
+fn ableton_action(context: usize, event: &str, mods: u8) -> Option<&'static str> {
+    Some(match (event, mods) {
+        ("Key R", 5) => "FILE/Import / export/Export audio...",
+        ("Key E", 5) => "FILE/Import / export/Export MIDI...",
+        ("Key B" | "Key 5", 3) => "VIEW/Browser",
+        ("Key M", 3) => "VIEW/Mixer",
+        ("Key ,", 1) => "OPTIONS/Settings/General settings",
+        ("Key F9", 0) => keyboard::RECORD,
+        ("Key Space", 4) => "keyboard.command:pause",
+        ("Key D", 1) if matching_scope(context, 1) => "Piano Roll settings/Edit/Duplicate",
+        ("Key D", 1) if matching_scope(context, 2) => "Playlist settings/Edit/Duplicate",
+        ("Key J", 1) if matching_scope(context, 1) => "Piano Roll · Tools/Glue",
+        ("Key J", 1) if matching_scope(context, 2) => "Playlist settings/Tools/Consolidate arranger selection",
+        ("Key U", 1) if matching_scope(context, 1) => "Piano Roll · Tools/Quick quantize",
+        ("Key A", 5) if matching_scope(context, 1) => "Piano Roll settings/Select/Invert selection",
+        ("Key A", 5) if matching_scope(context, 2) => "Playlist settings/Select/Invert selection",
+        ("Key Y", 1) if !cfg!(target_os = "macos") => "keyboard.command:redo",
+        _ => return None,
+    })
+}
+pub(crate) fn arranger_keys(s: &State, key: &Key, ctrl: bool, alt: bool, shift: bool) -> Option<Vec<Cmd>> {
+    let actions = lookup(2,&format!("Key {}",key_name(key)?),modifiers(ctrl,alt,shift))?;
+    // Menu availability in the underlying Playlist is independent of the Arranger selection.
+    let menu = menu_catalog(s, 2, true);
+    Some(actions.iter().filter_map(|id| menu.iter().find(|(name,_,_)|name==id)
+        .map(|(_,_,cmd)|cmd.clone()).or_else(||command(s,0,id))).collect())
+}
+
+pub(crate) fn arranger_marquee(clip: bool, edge: bool, ctrl: bool, alt: bool, shift: bool) -> bool {
+    let scope = if edge { PLAYLIST_HANDLE } else if clip { PLAYLIST_CLIP } else { PLAYLIST_GRID };
+    lookup(scope,"Left drag",modifiers(ctrl,alt,shift)).is_some_and(|a|a.as_slice()==["select"])
+}
+
 fn hovered(app: &App) -> usize {
-    match app.top_hit(app.mouse.0, app.mouse.1) {
-        Some(h) if matches!(h.action, Action::PianoGrid) => 6,
-        Some(h) if matches!(h.action, Action::PianoNote(_)) => 7,
-        h => {
-            if app.over_browser() {
-                5
+    let (x, y) = app.mouse;
+    let hit = app.top_hit(x, y);
+    if app.over_browser() { return 5; }
+    let Some(hit) = hit else { return 0; };
+    match hit.action {
+        Action::PianoGrid => 6,
+        Action::PianoNote(i) => {
+            let rect = app.piano_geom().and_then(|geom| geom.note_rect(crate::piano::notes(&app.state).get(i)?));
+            if matches!(app.state.piano.tool, crate::piano::Tool::Draw | crate::piano::Tool::Paint | crate::piano::Tool::Select)
+                && rect.is_some_and(|rect| x >= rect.right() - crate::app::resize_zone(rect.w))
+            {
+                NOTE_EDGE
             } else {
-                context(h.and_then(|h| h.win))
+                7
             }
         }
+        Action::PlaylistArea => {
+            let Some(grid) = app.pl_grid() else { return 2; };
+            let geom = crate::playlist::PGeom::new(&app.state, grid);
+            let Some(clip) = crate::playlist::clip_at(&app.state, &geom, x, y) else { return PLAYLIST_GRID; };
+            if crate::playlist::bindable_clip_handle(&app.state, &geom, clip, x, y) {
+                PLAYLIST_HANDLE
+            } else {
+                PLAYLIST_CLIP
+            }
+        }
+        Action::Fader(_) | Action::Knob(_) if hit.win == Some(Win::Mixer) => MIXER_CONTROL,
+        _ => context(hit.win),
     }
 }
 fn catalog(s: &State, c: usize, all: &[Binding]) -> Vec<(String, String, Option<Cmd>)> {
+    let mut out = extra_catalog(c, all);
+    out.extend(menu_catalog(s, c, false).into_iter().map(|(name, _, cmd)| {
+        (name.clone(), name, Some(cmd))
+    }));
+    out
+}
+
+fn extra_catalog(c: usize, all: &[Binding]) -> Vec<(String, String, Option<Cmd>)> {
     let mut out = vec![
         ("ignore".into(), "Do nothing".into(), None),
         (
@@ -403,21 +592,31 @@ fn catalog(s: &State, c: usize, all: &[Binding]) -> Vec<(String, String, Option<
     if c == 0 {
         out.extend(crate::workspace_layout::actions().into_iter().map(|(id,label,cmd)|(id,label,Some(cmd))));
     }
+    if crate::workspace_visibility::shown(MACRO_VISIBILITY) {
+        out.extend(workflow::ACTIONS.iter().map(|&(id, label)| (id.into(), label.into(), None)));
+    }
     for &(id, label, scope) in BUILTINS {
-        if c == scope || (scope == 1 && matches!(c, 6 | 7)) {
+        if matching_scope(c, scope) {
             out.push((id.into(), label.into(), None));
         }
     }
+    if crate::workspace_visibility::shown(crate::song_pos::JUMP_VISIBILITY) {
+        out.extend(crate::song_pos::JUMPS.iter().map(|&(id, label, _)| (id.into(), label.into(), None)));
+    }
     for b in all.iter().filter(|b| {
-        !b.name.is_empty()
-            && (b.context == c || b.context == 0 || matches!(c, 6 | 7) && b.context == 1)
+        !b.name.is_empty() && matching_scope(c, b.context)
     }) {
         if !b.actions.iter().any(|id| is_pointer(id)) {
             out.push((binding_id(b), format!("Saved actions / {}", b.name), None));
         }
     }
+    out
+}
+
+fn menu_catalog(s: &State, c: usize, include_inactive: bool) -> Vec<(String, String, Cmd)> {
+    let c = (1..=5).find(|&scope| matching_scope(c, scope)).unwrap_or(0);
     let menus = match c {
-        1 | 6 | 7 => vec![Menu::Piano, Menu::PianoTools, Menu::PianoSelection],
+        1 => vec![Menu::Piano, Menu::PianoTools, Menu::PianoSelection],
         2 => vec![Menu::Playlist],
         3 => vec![Menu::Mixer, Menu::MixerTrack],
         4 => vec![Menu::Rack, Menu::RackChannel],
@@ -426,21 +625,22 @@ fn catalog(s: &State, c: usize, all: &[Binding]) -> Vec<(String, String, Option<
             .map(Menu::Main)
             .collect(),
     };
-    fn walk(items: Vec<PItem>, path: String, out: &mut Vec<(String, String, Option<Cmd>)>) {
+    fn walk(items: Vec<PItem>, path: String, include_inactive: bool, out: &mut Vec<(String, String, Cmd)>) {
         for item in items {
             if item.sep || item.head || item.col {
                 continue;
             }
             let name = format!("{path}/{}", item.label);
             if !item.children.is_empty() {
-                walk(item.children, name, out);
-            } else if item.enabled && !matches!(item.cmd, Cmd::Nothing | Cmd::NotYet(_) | Cmd::WorkspaceLayout(crate::workspace_layout::Command::Load(_))) {
-                out.push((name.clone(), name, Some(item.cmd)));
+                walk(item.children, name, include_inactive, out);
+            } else if (item.enabled || include_inactive) && !matches!(item.cmd, Cmd::Nothing | Cmd::NotYet(_) | Cmd::WorkspaceLayout(crate::workspace_layout::Command::Load(_))) {
+                out.push((name, item.key.to_string(), item.cmd));
             }
         }
     }
+    let mut out = Vec::new();
     for menu in menus {
-        walk(menu.catalog(s), menu.label().into(), &mut out);
+        walk(menu.catalog(s), menu.label().into(), include_inactive, &mut out);
     }
     out
 }
@@ -466,19 +666,22 @@ const BUILTINS: &[(&str, &str, usize)] = &[
     (
         "mixer.volume-up",
         "Mixer / Raise selected channel volume",
-        3,
+        0,
     ),
     (
         "mixer.volume-down",
         "Mixer / Lower selected channel volume",
-        3,
+        0,
     ),
 ];
 fn builtin(app: &mut App, id: &str, c: usize) -> bool {
+    if crate::song_pos::jump_action(app, id) {
+        return true;
+    }
     let Some(&(_, _, scope)) = BUILTINS.iter().find(|(key, _, _)| *key == id) else {
         return false;
     };
-    if c != scope && !(scope == 1 && matches!(c, 6 | 7)) {
+    if !matching_scope(c, scope) {
         app.state.message = Some("This action requires its editor context.".into());
         return true;
     }
@@ -491,7 +694,7 @@ fn builtin(app: &mut App, id: &str, c: usize) -> bool {
     } else {
         1
     };
-    if scope == 3 {
+    if id.starts_with("mixer.") {
         let t = app.state.selected_mixer;
         if crate::mixer::locked(&app.state, t) {
             app.state.message = Some(crate::mixer::LOCK_MESSAGE.into());
@@ -505,7 +708,6 @@ fn builtin(app: &mut App, id: &str, c: usize) -> bool {
             if delta != 0. && !group.is_empty() {
                 crate::mixer::snapshot_faders(&mut app.state, &group);
                 crate::mixer::move_faders(&mut app.state, &group, t, start, delta);
-                app.state.piano.dirty = true;
             }
         }
         return true;
@@ -521,7 +723,7 @@ fn builtin(app: &mut App, id: &str, c: usize) -> bool {
                     if let Some(ch) = piano::channel(&app.state) {
                         piano::snapshot(&mut app.state);
                         let i = piano::add_note(&mut app.state, ch, tick, key);
-                        app.state.piano.select(app.state.pattern, ch, vec![i]);
+                        app.state.piano.select_notes(app.state.pattern, ch, vec![i]);
                         piano::finish_edit(&mut app.state);
                     }
                 } else {
@@ -583,8 +785,10 @@ pub fn layout_shortcut(app: &mut App, label: &str) {
     app.open_settings(CONTROLS);
     let e = &mut app.state.settings.input_editor;
     e.context = 0; e.event = KEYBOARD; e.page = 0;
+    e.panel = Panel::Assign;
+    e.adding_step = false;
     e.search.set(label); e.searching = false; e.browser.get_mut().take();
-    e.notice = "Capture a shortcut, review its current assignment, then choose Assign for this layout.".into();
+    e.notice = "Record a shortcut, then assign this layout.".into();
     app.invalidate();
 }
 
@@ -601,9 +805,13 @@ fn command(s: &State, c: usize, id: &str) -> Option<Cmd> {
 
 fn direct_action(c: usize, id: &str) -> bool {
     id == "ignore"
+        || crate::song_pos::JUMPS.iter().any(|&(key, _, _)| key == id)
+        || wait_ms(id).is_some()
+        || id.strip_prefix("repeat:").and_then(|n| n.parse::<u8>().ok()).is_some_and(|n| (2..=32).contains(&n))
+        || workflow::available(id)
         || BUILTINS
             .iter()
-            .any(|(key, _, scope)| *key == id && (c == *scope || *scope == 1 && matches!(c, 6 | 7)))
+            .any(|(key, _, scope)| *key == id && matching_scope(c, *scope))
 }
 
 fn direct_command(cmd: Option<&Cmd>) -> bool {
@@ -632,6 +840,23 @@ fn sequence_safe(s: &State, c: usize, id: &str) -> bool {
     }
     direct_action(c, id) || direct_command(command(s, c, id).as_ref())
 }
+fn wait_ms(id: &str) -> Option<u64> {
+    id.strip_prefix("wait:")?.parse().ok().filter(|n| (1..=30_000).contains(n))
+}
+
+fn action_label(id: &str) -> Option<String> {
+    if let Some(ms) = wait_ms(id) {
+        Some(format!("Wait {ms} ms"))
+    } else if let Some(count) = id.strip_prefix("repeat:") {
+        Some(format!("Repeat previous action ×{count}"))
+    } else {
+        crate::song_pos::JUMPS.iter().find(|&&(key, _, _)| key == id)
+            .map(|&(_, label, _)| label.into())
+            .or_else(|| keyboard::label_for_id(id))
+            .or_else(|| workflow::label(id))
+    }
+}
+
 fn execute(app: &mut App, actions: Vec<String>, c: usize) {
     let actions = match expand(&actions, c, &mut Vec::new()) {
         Ok(a) => a,
@@ -647,14 +872,52 @@ fn execute(app: &mut App, actions: Vec<String>, c: usize) {
             Some("Mouse actions require a standalone click or drag binding.".into());
         return;
     }
-    // Never group undo/redo, project replacement, dialogs or asynchronous work into a synchronous edit sequence.
-    if actions.len() > 1 && !actions.iter().all(|id| sequence_safe(&app.state, c, id)) {
-        app.state.message = Some("Sequence not run: use direct editing actions; dialogs and project commands must run alone.".into());
+    let grouped = actions.len() > 1 || actions.iter().any(|id| wait_ms(id).is_some());
+    if grouped && !actions.iter().enumerate().all(|(i, id)| {
+        sequence_safe(&app.state, c, id) && (!workflow::terminal(id) || i + 1 == actions.len())
+    }) {
+        app.state.message = Some("Use direct editing steps. Open Mix Assistant must be the last step.".into());
         return;
     }
-    let history = (actions.len() > 1).then(|| app.state.history.begin_sequence());
+    if let Some(message) = actions.iter().find_map(|id| workflow::missing_effect(app, id)) {
+        app.state.message = Some(message);
+        app.invalidate();
+        return;
+    }
+    let now = Instant::now();
+    let selected_insert = app.state.selected_mixer;
+    let sequence = RunningSequence {
+        actions: actions.into(),
+        context: c,
+        start_insert: selected_insert,
+        last_effect: None,
+        selected_insert,
+        origin: app.mouse,
+        window: app.state.z.last().copied(),
+        due: now,
+        grouped,
+    };
+    app.input_bindings.sequence = None;
+    advance(app, sequence, now);
+}
+
+fn advance(app: &mut App, mut sequence: RunningSequence, now: Instant) {
+    let mut history = sequence.grouped.then(|| app.state.history.begin_sequence());
+    let mut started = false;
+    let mouse = app.mouse;
+    app.mouse = sequence.origin;
     app.input_bindings.replay = true;
-    for id in actions {
+    let mut pause = None;
+    while let Some(id) = sequence.actions.pop_front() {
+        if let Some(ms) = wait_ms(&id) {
+            pause = Some(now + Duration::from_millis(ms));
+            break;
+        }
+        if started && id == workflow::ADD_INSERT && let Some(previous) = history.take() {
+            crate::history::end_sequence(&mut app.state, previous, crate::history::CUSTOM_ACTION);
+            history = Some(app.state.history.begin_sequence());
+        }
+        started = true;
         match id.as_str() {
             "ignore" => {}
             "native-left" => native_press(app, 0),
@@ -666,10 +929,14 @@ fn execute(app: &mut App, actions: Vec<String>, c: usize) {
                 app.ctrl = ctrl;
             }
             _ => {
-                if builtin(app, &id, c) {
+                if workflow::available(&id) {
+                    if let Err(message) = workflow::run(app, &id, sequence.start_insert, &mut sequence.last_effect) {
+                        app.state.message = Some(message);
+                        break;
+                    }
+                } else if keyboard::run_command(app, &id) || builtin(app, &id, sequence.context) {
                     continue;
-                }
-                if let Some(cmd) = command(&app.state, c, &id) {
+                } else if let Some(cmd) = command(&app.state, sequence.context, &id) {
                     let msg = crate::playlist::run(app, cmd);
                     if msg.is_some() {
                         app.state.message = msg;
@@ -689,12 +956,48 @@ fn execute(app: &mut App, actions: Vec<String>, c: usize) {
         }
     }
     if let Some(previous) = history {
-        crate::history::end_sequence(&mut app.state, previous, "Custom action sequence");
+        crate::history::end_sequence(&mut app.state, previous, crate::history::CUSTOM_ACTION);
     }
     app.input_bindings.replay = false;
+    app.mouse = mouse;
+    if let Some(due) = pause.filter(|_| !sequence.actions.is_empty()) {
+        sequence.due = due;
+        sequence.window = app.state.z.last().copied();
+        sequence.selected_insert = app.state.selected_mixer;
+        app.input_bindings.sequence = Some(sequence);
+    }
     app.invalidate();
 }
+
+pub(crate) fn sequence_deadline(app: &App) -> Option<Instant> {
+    app.input_bindings.sequence.as_ref().map(|sequence| sequence.due)
+}
+
+pub(crate) fn cancel_sequence(app: &mut App) -> bool {
+    let cancelled = app.input_bindings.sequence.take().is_some();
+    if cancelled {
+        app.state.message = Some("Action sequence cancelled.".into());
+        app.invalidate();
+    }
+    cancelled
+}
+
+fn tick_sequence(app: &mut App, now: Instant) {
+    let Some(sequence) = app.input_bindings.sequence.as_ref() else { return };
+    if !available(app) || app.state.no_focus || app.drag.is_some() || app.want_exit
+        || sequence.window != app.state.z.last().copied()
+        || sequence.selected_insert != app.state.selected_mixer
+    {
+        cancel_sequence(app);
+    } else if sequence.due <= now {
+        let sequence = app.input_bindings.sequence.take().unwrap();
+        advance(app, sequence, now);
+    }
+}
 pub fn press(app: &mut App, button: usize) -> bool {
+    if !app.input_bindings.replay {
+        cancel_sequence(app);
+    }
     if !app.input_bindings.replay && app.input_bindings.owner.is_some() {
         return true;
     }
@@ -716,6 +1019,7 @@ pub fn press(app: &mut App, button: usize) -> bool {
                 | Action::RackStepGap
                 | Action::Step(..)
                 | Action::RackSelect(_)
+                | Action::RackSelection(_)
                 | Action::BrowserRow(_)
                 | Action::BrowserList
                 | Action::Fader(_)
@@ -874,12 +1178,13 @@ fn flush_click(app: &mut App) {
     finish_click(app, click.pending);
 }
 pub fn tick(app: &mut App) {
+    let now = Instant::now();
+    tick_sequence(app, now);
     if !available(app) {
         app.input_bindings.click = None;
         app.input_bindings.hover = None;
         return;
     }
-    let now = std::time::Instant::now();
     if app
         .input_bindings
         .click
@@ -889,7 +1194,9 @@ pub fn tick(app: &mut App) {
     {
         flush_click(app);
     }
-    if app.input_bindings.owner.is_some() || app.drag.is_some() || app.state.no_focus {
+    if app.input_bindings.owner.is_some() || app.drag.is_some() || app.state.no_focus
+        || app.input_bindings.sequence.is_some()
+    {
         return;
     }
     let focus = if app.over_browser() {
@@ -958,6 +1265,20 @@ fn is_pointer(id: &str) -> bool {
     matches!(id, "native-left" | "native-right" | "select")
 }
 pub fn wheel(app: &mut App, _dx: f32, dy: f32, shift: bool, ctrl: bool) -> bool {
+    if dy != 0. && app.state.settings.open && app.state.settings.tab == CONTROLS
+        && app.state.settings.input_editor.panel == Panel::Shortcuts
+        && app.top_hit(app.mouse.0, app.mouse.1).is_some_and(|hit| {
+            matches!(&hit.action, Action::Scrollbar(crate::app::Scroll::ControlShortcuts)
+                | Action::Settings(crate::views::settings::SAct::InputBindings(
+                    Edit::Shortcut(keyboard::Edit::Capture(_) | keyboard::Edit::Remove(_)))))
+        })
+    {
+        keyboard::edit(app, keyboard::Edit::Scroll(if dy < 0. { 1 } else { -1 }));
+        return true;
+    }
+    if !app.input_bindings.replay && dy != 0. {
+        cancel_sequence(app);
+    }
     if !available(app) || app.input_bindings.owner.is_some() || dy == 0. {
         return false;
     }
@@ -990,12 +1311,16 @@ pub fn capture(app: &mut App, key: &Key, ctrl: bool, alt: bool) -> bool {
     if !app.state.settings.open || app.state.settings.tab != CONTROLS {
         return false;
     }
+    if editor.panel == Panel::Shortcuts && keyboard::capture(app, key, ctrl, alt) {
+        return true;
+    }
+    let editor = &mut app.state.settings.input_editor;
     if editor.naming {
         match key {
             Key::Named(NamedKey::Escape) => editor.naming = false,
             Key::Named(NamedKey::Enter | NamedKey::Tab) => edit(app, Edit::SaveName),
             _ => {
-                editor.name.key(key, ctrl, alt);
+                editor.name.key_mod(key, ctrl, alt, app.shift);
             }
         }
         app.invalidate();
@@ -1007,7 +1332,7 @@ pub fn capture(app: &mut App, key: &Key, ctrl: bool, alt: bool) -> bool {
                 editor.searching = false
             }
             _ => {
-                editor.search.key(key, ctrl, alt);
+                editor.search.key_mod(key, ctrl, alt, app.shift);
                 editor.page = 0;
             }
         }
@@ -1031,6 +1356,9 @@ pub fn capture(app: &mut App, key: &Key, ctrl: bool, alt: bool) -> bool {
     true
 }
 pub fn key(app: &mut App, key: &Key, ctrl: bool, alt: bool) -> bool {
+    if !app.input_bindings.replay && !app.repeat {
+        cancel_sequence(app);
+    }
     if matches!(key, Key::Named(NamedKey::Escape)) && app.input_bindings.pending.take().is_some() {
         return true;
     }
@@ -1050,11 +1378,7 @@ pub fn key(app: &mut App, key: &Key, ctrl: bool, alt: bool) -> bool {
     if !ctrl && !alt && matches!(key, Key::Character(_)) && app.browser_takes_typing() {
         return false;
     }
-    let c = if app.over_browser() {
-        5
-    } else {
-        context(app.state.z.last().copied())
-    };
+    let c = keyboard_context(app);
     let Some(actions) = lookup(c, &format!("Key {name}"), modifiers(ctrl, alt, app.shift)) else {
         return false;
     };
@@ -1099,6 +1423,7 @@ fn valid_actions(event: &str, actions: &[String]) -> bool {
     !actions.is_empty()
         && actions.len() <= 32
         && actions.iter().all(|id| !id.is_empty() && id.len() < 1024)
+        && actions.iter().all(|id| !id.starts_with("wait:") || wait_ms(id).is_some())
         && (!actions.iter().any(|id| is_pointer(id))
             || (pointer_event(event) && actions.len() == 1))
 }
@@ -1138,11 +1463,11 @@ impl ActionBrowser {
                             context,
                             &mut Vec::new(),
                         )
-                        .is_ok_and(|ids| ids.iter().all(|id| direct.contains(id.as_str())));
+                        .is_ok_and(|ids| ids.iter().all(|id| direct_action(context, id) || direct.contains(id.as_str())));
                 Choice {
                     id: id.clone(),
                     label: label.clone(),
-                    search: label.to_lowercase(),
+                    search: format!("{label} {id}").to_lowercase(),
                     sequence,
                 }
             })
@@ -1153,6 +1478,7 @@ impl ActionBrowser {
             items,
             query: String::new(),
             pointers: false,
+            appending: false,
             filtered: Vec::new(),
         }
     }
@@ -1170,14 +1496,15 @@ fn action_browser(s: &State) -> RefMut<'_, ActionBrowser> {
     }
     let b = slot.as_mut().unwrap();
     let pointers = e.event != KEYBOARD && pointer_event(EVENTS[e.event]);
-    if rebuild || b.query != e.search.text || b.pointers != pointers {
+    if rebuild || b.query != e.search.text || b.pointers != pointers || b.appending != e.adding_step {
         b.query.clone_from(&e.search.text);
         b.pointers = pointers;
+        b.appending = e.adding_step;
         let query = b.query.to_lowercase();
         b.filtered.clear();
         b.filtered
             .extend(b.items.iter().enumerate().filter_map(|(i, choice)| {
-                ((pointers || !is_pointer(&choice.id))
+                ((!b.appending || choice.sequence) && (pointers || !is_pointer(&choice.id))
                     && query
                         .split_whitespace()
                         .all(|term| choice.search.contains(term)))
@@ -1187,10 +1514,67 @@ fn action_browser(s: &State) -> RefMut<'_, ActionBrowser> {
     RefMut::map(slot, |slot| slot.as_mut().unwrap())
 }
 
+fn can_append(s: &State, binding: Option<&Binding>) -> bool {
+    binding.is_none_or(|binding| binding.actions.len() < 32
+        && binding.actions.iter().all(|id| !workflow::terminal(id)
+            && sequence_safe(s, binding.context, id)))
+}
+
+fn trigger_label(context: usize, event: &str, mods: u8) -> String {
+    let input = event.strip_prefix("Key ").unwrap_or(event);
+    let input = if mods == 0 { input.to_owned() } else { format!("{} + {input}", mod_label(mods)) };
+    format!("{input} · {}", CONTEXTS[context])
+}
+
+fn saved_matches(all: &[Binding], query: &str) -> Vec<usize> {
+    let query = query.trim().to_lowercase();
+    if query.is_empty() { return (0..all.len()).collect(); }
+    all.iter().enumerate().filter_map(|(i, binding)| {
+        let trigger = trigger_label(binding.context, &binding.event, binding.modifiers);
+        let actions = binding.actions.iter().map(|id| editor_ui::title(id, all, None)).collect::<Vec<_>>().join(" ");
+        let text = format!("{} {trigger} {actions}", binding.name).to_lowercase();
+        query.split_whitespace().all(|word| text.contains(word)).then_some(i)
+    }).collect()
+}
+
+fn page_size(s: &State) -> usize {
+    if s.screen.1 < 720. { 4 } else if s.settings.input_editor.panel == Panel::Assign { 5 } else { 6 }
+}
+
 pub fn edit(app: &mut App, action: Edit) {
     if !app.state.settings.open || app.state.settings.tab != CONTROLS {
         return;
     }
+    let action = match action {
+        Edit::Shortcut(action) => { keyboard::edit(app, action); return; }
+        action => action,
+    };
+    let action = if let Edit::ChooseAction(id) = action {
+        let e = &app.state.settings.input_editor;
+        if e.adding_step {
+            Edit::Append(id)
+        } else if current(e, &bindings()).is_some_and(|binding| binding.actions.len() > 1) {
+            let mut items = vec![pick("Replace the sequence with this action", Edit::Assign(id.clone()))];
+            if can_append(&app.state, current(e, &bindings())) && sequence_safe(&app.state, e.context, &id) {
+                items.insert(0, pick("Add this action to the sequence", Edit::Append(id)));
+            }
+            popup(app, items);
+            return;
+        } else {
+            if e.event == KEYBOARD {
+                let conflicts = keyboard::assigned_conflicts(&app.state, e.context, &e.key, e.modifiers, &id);
+                if !conflicts.is_empty() {
+                    use crate::playlist::PItem;
+                    let mut items: Vec<_> = conflicts.into_iter().map(|name| PItem::new(name, Cmd::Nothing).off()).collect();
+                    items.push(pick("Assign in this scope", Edit::Assign(id)));
+                    items.push(PItem::new("Cancel", Cmd::Nothing));
+                    popup(app, items);
+                    return;
+                }
+            }
+            Edit::Assign(id)
+        }
+    } else { action };
     let pinning = matches!(action, Edit::Pin);
     if let Edit::Append(id) = &action {
         let e = &app.state.settings.input_editor;
@@ -1200,11 +1584,11 @@ pub fn edit(app: &mut App, action: Edit) {
             || old.is_some_and(|b| {
                 b.actions
                     .iter()
-                    .any(|id| !sequence_safe(&app.state, e.context, id))
+                    .any(|id| !sequence_safe(&app.state, e.context, id) || workflow::terminal(id))
             })
         {
             app.state.settings.input_editor.notice =
-                "Sequences accept direct editing actions. Other actions run alone.".into();
+                "Add direct editing steps before any step that opens a window.".into();
             app.invalidate();
             return;
         }
@@ -1228,6 +1612,65 @@ pub fn edit(app: &mut App, action: Edit) {
             | Edit::Remove
     );
     match action {
+        Edit::Show(_) | Edit::BrowseSteps => {
+            let e = &mut app.state.settings.input_editor;
+            e.adding_step = matches!(action, Edit::BrowseSteps);
+            e.panel = match action { Edit::Show(panel) => panel, _ => Panel::Assign };
+            e.page = 0;
+            e.notice.clear();
+            e.shortcuts.cancel();
+            e.search.set("");
+            e.searching = e.adding_step;
+        }
+        Edit::Profile => {
+            let undo = pick("Undo last binding change", Edit::Undo);
+            let mut items = vec![
+                pick("Browser and input shortcuts…", Edit::LegacyShortcuts),
+                pick("Import controls or action script…", Edit::Import),
+                pick("Export controls…", Edit::Export),
+                if app.state.settings.input_editor.previous.is_empty() { undo.off() } else { undo },
+            ];
+            if crate::workspace_visibility::shown(KEYMAP_VISIBILITY) {
+                let active = crate::settings_file::flag(ABLETON_KEYMAP, false);
+                use crate::playlist::Mark::Radio;
+                items.insert(0, PItem::sub("Keyboard layout", vec![
+                    pick("AQUILA Default", Edit::Keymap(false)).mark(Radio(!active)),
+                    pick("Ableton Live", Edit::Keymap(true)).mark(Radio(active)),
+                ]));
+            }
+            popup(app, items);
+        }
+        Edit::Keymap(enabled) => {
+            crate::settings_file::set_flag(ABLETON_KEYMAP, enabled);
+            app.state.settings.input_editor.notice = if enabled {
+                "Ableton Live keymap selected. Custom shortcuts take priority."
+            } else {
+                "AQUILA Default keymap selected."
+            }.into();
+        }
+        Edit::LegacyShortcuts => {
+            app.state.playlist.popup = None;
+            app.open_shortcuts();
+            return;
+        }
+        Edit::AddWait => popup(app, [100, 250, 500, 1000, 2000, 5000]
+            .into_iter().map(|ms| pick(format!("Wait {ms} ms"), Edit::Append(format!("wait:{ms}")))).collect()),
+        Edit::AddRepeat => popup(app, [2, 3, 4, 8, 16, 32]
+            .into_iter().map(|count| pick(format!("Repeat previous action ×{count}"), Edit::Append(format!("repeat:{count}")))).collect()),
+        Edit::AddEffect => {
+            let e = &app.state.settings.input_editor;
+            let append = current(e, &bindings()).is_some();
+            let mut effects: Vec<_> = app.plugins.effects.iter().map(|plugin| &plugin.desc)
+                .filter(|desc| !crate::plugins::legacy_only_effect(desc) && !app.state.plugdb.prefs.is_hidden(&desc.uid()))
+                .collect();
+            effects.sort_by_key(|desc| desc.name.to_lowercase());
+            let items = effects.into_iter().map(|desc| {
+                let id = workflow::effect_action(&desc.uid(), &desc.name);
+                let label = format!("{} · {}", desc.name, crate::plugins::format_name(desc.format));
+                pick(label, if append { Edit::Append(id) } else { Edit::Assign(id) })
+            }).collect();
+            popup(app, items);
+        }
         Edit::Name => {
             let e = &mut app.state.settings.input_editor;
             e.naming = true;
@@ -1261,30 +1704,44 @@ pub fn edit(app: &mut App, action: Edit) {
                         b.pinned = false;
                     }
                 }
+                let pinned = b.pinned;
                 remember(e);
                 crate::prefs::set_text(STORE, &serde_json::to_string(&all).unwrap());
-                e.notice =
-                    "Saved. Toolbar buttons can be arranged in the toolbar layout editor.".into();
+                e.notice = if pinning && pinned { "Pinned to the toolbar." }
+                    else if pinning { "Removed from the toolbar." } else { "Name saved." }.into();
             } else {
                 e.notice = "Assign an action before naming it.".into();
             }
         }
-        Edit::Context => popup(
-            app,
-            CONTEXTS
-                .iter()
-                .enumerate()
-                .map(|(i, s)| pick(*s, Edit::SelectContext(i)))
-                .collect(),
-        ),
-        Edit::Event => popup(
-            app,
-            EVENTS
-                .iter()
-                .enumerate()
-                .map(|(i, s)| pick(*s, Edit::SelectEvent(i)))
-                .collect(),
-        ),
+        Edit::Context => {
+            let scopes = |items: &[usize]| items.iter().map(|&i| {
+                let label = CONTEXTS[i];
+                let title = label.split_once(": ").map_or_else(|| format!("All of {label}"), |(_, part)| part.into());
+                pick(title, Edit::SelectContext(i))
+            }).collect();
+            let items = vec![
+                pick("Everywhere", Edit::SelectContext(0)),
+                PItem::sub("Piano Roll", scopes(&[1, 6, 7, NOTE_EDGE])),
+                PItem::sub("Playlist", scopes(&[2, PLAYLIST_GRID, PLAYLIST_CLIP, PLAYLIST_HANDLE])),
+                PItem::sub("Mixer", scopes(&[3, MIXER_CONTROL])),
+                pick("Channel Rack", Edit::SelectContext(4)),
+                pick("Browser", Edit::SelectContext(5)),
+            ];
+            popup(app, items);
+        }
+        Edit::Event => {
+            let inputs = |items: &[usize]| items.iter().map(|&i| pick(EVENTS[i], Edit::SelectEvent(i))).collect();
+            let items = vec![
+                pick("Keyboard shortcut", Edit::SelectEvent(KEYBOARD)),
+                PItem::sub("Left button", inputs(&[0, 1, 9, 10])),
+                PItem::sub("Right button", inputs(&[2, 3])),
+                PItem::sub("Middle button", inputs(&[4, 5])),
+                PItem::sub("Mouse wheel", inputs(&[6, 7])),
+                pick("Pointer hovers", Edit::SelectEvent(11)),
+                pick("Editor becomes active", Edit::SelectEvent(12)),
+            ];
+            popup(app, items);
+        }
         Edit::Modifiers => popup(
             app,
             (0..8)
@@ -1319,39 +1776,22 @@ pub fn edit(app: &mut App, action: Edit) {
             e.page = 0;
             e.searching = true;
         }
-        Edit::Advanced => app.state.settings.input_editor.advanced ^= true,
         Edit::Page(step) => {
-            let max = action_browser(&app.state).filtered.len().saturating_sub(1) / PAGE_SIZE;
+            if app.state.settings.input_editor.panel == Panel::Shortcuts {
+                keyboard::edit(app, keyboard::Edit::Page(step));
+                return;
+            }
+            let e = &app.state.settings.input_editor;
+            let all = bindings();
+            let count = match e.panel {
+                Panel::Shortcuts => unreachable!(),
+                Panel::Assign => action_browser(&app.state).filtered.len(),
+                Panel::Sequence => current(e, &all).map_or(0, |b| b.actions.len()),
+                Panel::Saved => saved_matches(&all, &e.search.text).len(),
+            };
+            let max = count.saturating_sub(1) / page_size(&app.state);
             let e = &mut app.state.settings.input_editor;
             e.page = (e.page.min(max) as i32 + step).clamp(0, max as i32) as usize;
-        }
-        Edit::Saved => {
-            let mut items: Vec<_> = bindings()
-                .iter()
-                .enumerate()
-                .map(|(i, b)| {
-                    pick(
-                        {
-                            let trigger = format!(
-                                "{} · {} · {}",
-                                CONTEXTS[b.context],
-                                b.event,
-                                mod_label(b.modifiers)
-                            );
-                            if b.name.is_empty() {
-                                trigger
-                            } else {
-                                format!("{} · {trigger}", b.name)
-                            }
-                        },
-                        Edit::Load(i),
-                    )
-                })
-                .collect();
-            if items.is_empty() {
-                items.push(PItem::head("No custom bindings saved"));
-            }
-            popup(app, items);
         }
         Edit::Load(i) => {
             if let Some(b) = bindings().get(i) {
@@ -1359,6 +1799,9 @@ pub fn edit(app: &mut App, action: Edit) {
                 e.context = b.context;
                 e.modifiers = b.modifiers;
                 e.page = 0;
+                e.panel = if b.actions.len() > 1 { Panel::Sequence } else { Panel::Assign };
+                e.adding_step = false;
+                e.notice.clear();
                 e.search.set("");
                 e.name.set(&b.name);
                 if let Some(key) = b.event.strip_prefix("Key ") {
@@ -1400,11 +1843,13 @@ pub fn edit(app: &mut App, action: Edit) {
                 ""
             });
             if !export {
-                dlg = dlg.filter("Lemon action script", &["lsa"]);
+                dlg = dlg.filter("ML Studio action script", &["lsa"]);
             }
             app.file_dialog(dlg);
         }
         change => {
+            let appended = matches!(change, Edit::Append(_));
+            let page_size = page_size(&app.state);
             let editor = &mut app.state.settings.input_editor;
             if editor.event == KEYBOARD && editor.key.is_empty() {
                 editor.notice = "Capture a keyboard key first.".into();
@@ -1424,8 +1869,11 @@ pub fn edit(app: &mut App, action: Edit) {
             match change {
                 Edit::Assign(id) => actions = vec![id],
                 Edit::Append(id) => actions.push(id),
-                Edit::ClearChain => {
-                    actions.pop();
+                Edit::RemoveStep(i) if i < actions.len() => { actions.remove(i); }
+                Edit::MoveStep(i, direction) if i < actions.len() => {
+                    if let Some(other) = i.checked_add_signed(direction).filter(|&other| other < actions.len()) {
+                        actions.swap(i, other);
+                    }
                 }
                 Edit::Remove => actions.clear(),
                 _ => return,
@@ -1451,16 +1899,24 @@ pub fn edit(app: &mut App, action: Edit) {
                     editor.context,
                     &mut vec![binding_id(all.last().unwrap())],
                 )
-                .is_ok_and(|a| valid_actions(&name, &a))
+                    .is_ok_and(|a| valid_actions(&name, &a)
+                        && a.iter().filter_map(|id| wait_ms(id)).sum::<u64>() <= 60_000
+                        && a.iter().take(a.len().saturating_sub(1)).all(|id| !workflow::terminal(id)))
                 {
-                    editor.notice="Saved action references must exist, match this context and have no cycles.".into();
+                    editor.notice="Check the sequence length, repeat count and saved-action references.".into();
                     app.invalidate();
                     return;
                 }
             }
+            if appended {
+                editor.panel = Panel::Sequence;
+                editor.adding_step = false;
+                editor.search.set("");
+                editor.page = all.last().map_or(0, |binding| binding.actions.len().saturating_sub(1) / page_size);
+            }
             remember(editor);
             crate::prefs::set_text(STORE, &serde_json::to_string(&all).unwrap());
-            editor.notice = "Saved for this profile. Restore default removes this override.".into();
+            editor.notice = "Binding saved.".into();
         }
     }
     if refresh_name {
@@ -1494,327 +1950,6 @@ fn label(ui: &mut Ui, rect: Rect, text: &str) {
         ui.t.text,
         text,
     );
-}
-
-fn button(ui: &mut Ui, r: Rect, text: &str, action: Edit) {
-    control(ui, r, text, action, true, false);
-}
-
-fn control(ui: &mut Ui, r: Rect, text: &str, action: Edit, enabled: bool, focused: bool) {
-    let hover = enabled
-        && ui.hit(
-            r,
-            Action::Settings(SAct::InputBindings(action)),
-            text.to_string(),
-        );
-    os_ui::kit::bordered(
-        ui.c,
-        r,
-        1.,
-        if focused {
-            ui.t.accent
-        } else {
-            ui.t.toolbar_edge
-        },
-        os_ui::kit::face(ui.t.toolbar, os_ui::kit::State::hover(hover)),
-    );
-    let font = Font::new(13);
-    let ink = if enabled { ui.t.text } else { ui.t.text_dim };
-    ui.c.text_clip(font, r.x + 8., r.y + 7., (r.w - 16.).max(0.), ink, text);
-}
-
-pub(crate) fn editor_height(advanced: bool) -> f32 {
-    if advanced { 514. } else { 404. }
-}
-
-pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
-    let e = &s.settings.input_editor;
-    let gap = 8.;
-    let w = r.w;
-    let half = (w - gap) / 2.;
-    let rect = |col: f32, row: f32, width: f32| Rect::new(r.x + col, r.y + row, width, 29.);
-    let right = half + gap;
-    let ready = e.event != KEYBOARD || !e.key.is_empty();
-    let browser = action_browser(s);
-    let active = current(e, &browser.bindings);
-
-    label(
-        ui,
-        rect(0., 0., w - 146.),
-        "1. Choose a shortcut or gesture",
-    );
-    button(ui, rect(w - 138., 0., 138.), "Saved bindings…", Edit::Saved);
-    button(
-        ui,
-        rect(0., 33., half),
-        &format!("Scope: {}  ▾", CONTEXTS[e.context]),
-        Edit::Context,
-    );
-    button(
-        ui,
-        rect(right, 33., half),
-        &format!("Input: {}  ▾", EVENTS[e.event]),
-        Edit::Event,
-    );
-    button(
-        ui,
-        rect(0., 66., half),
-        &format!("Modifiers: {}  ▾", mod_label(e.modifiers)),
-        Edit::Modifiers,
-    );
-    let capture_label = if e.capture {
-        "Press a key… (Esc cancels)".into()
-    } else if e.event == KEYBOARD && !e.key.is_empty() {
-        format!("Key: {}  ·  Change…", e.key)
-    } else {
-        "Capture keyboard shortcut…".into()
-    };
-    control(
-        ui,
-        rect(right, 66., half),
-        &capture_label,
-        Edit::Capture,
-        true,
-        e.capture,
-    );
-
-    let effective =
-        active.or_else(|| effective_binding(&browser.bindings, e.context, &event(e), e.modifiers));
-    let assigned = effective.map_or_else(
-        || "Default behavior".into(),
-        |b| {
-            let friendly = |id: &str| {
-                browser
-                    .items
-                    .iter()
-                    .find(|item| item.id == id)
-                    .map(|item| {
-                        item.label
-                            .as_str()
-                            .rsplit('/')
-                            .next()
-                            .unwrap_or(&item.label)
-                            .trim()
-                    })
-                    .unwrap_or_else(|| id.rsplit('/').next().unwrap_or(id))
-                    .to_owned()
-            };
-            let mut summary = b
-                .actions
-                .iter()
-                .take(2)
-                .map(|id| friendly(id))
-                .collect::<Vec<_>>()
-                .join(" → ");
-            if b.actions.len() > 2 {
-                summary.push_str(&format!("  +{} steps", b.actions.len() - 2));
-            }
-            if b.name.is_empty() {
-                summary
-            } else {
-                format!("{} · {summary}", b.name)
-            }
-        },
-    );
-    let summary = if ready {
-        if let Some(inherited) = effective.filter(|b| b.context != e.context) {
-            format!("Inherited from {}: {assigned}", CONTEXTS[inherited.context])
-        } else {
-            format!("Current assignment: {assigned}")
-        }
-    } else {
-        "Current assignment: Choose a key first".into()
-    };
-    label(ui, rect(0., 104., w - 142.), &summary);
-    control(
-        ui,
-        rect(w - 134., 104., 134.),
-        "Restore default",
-        Edit::Remove,
-        active.is_some(),
-        false,
-    );
-
-    let clear = !e.search.text.is_empty();
-    let search_w = w - if clear { 64. } else { 0. };
-    let search = if e.search.text.is_empty() {
-        "2. Search actions…".into()
-    } else {
-        format!("Search: {}", e.search.text)
-    };
-    control(
-        ui,
-        rect(0., 139., search_w),
-        &search,
-        Edit::Search,
-        true,
-        e.searching,
-    );
-    if clear {
-        button(ui, rect(w - 56., 139., 56.), "Clear", Edit::ClearSearch);
-    }
-
-    let count = browser.filtered.len();
-    let pages = count.div_ceil(PAGE_SIZE).max(1);
-    let page = e.page.min(pages - 1);
-    let can_append = e.advanced
-        && active.is_some_and(|b| {
-            b.actions.len() < 32
-                && b.actions.iter().all(|id| {
-                    direct_action(e.context, id)
-                        || browser
-                            .items
-                            .iter()
-                            .any(|item| &item.id == id && item.sequence)
-                })
-        });
-    for (row, &i) in browser
-        .filtered
-        .iter()
-        .skip(page * PAGE_SIZE)
-        .take(PAGE_SIZE)
-        .enumerate()
-    {
-        let choice = &browser.items[i];
-        let y = 172. + row as f32 * 33.;
-        let append = choice.sequence && can_append;
-        let verb = if active.is_some() {
-            "Replace"
-        } else {
-            "Assign"
-        };
-        control(
-            ui,
-            rect(0., y, w - if append { 94. } else { 0. }),
-            &format!("{verb} · {}", choice.label),
-            Edit::Assign(choice.id.clone()),
-            ready,
-            false,
-        );
-        if append {
-            control(
-                ui,
-                rect(w - 86., y, 86.),
-                "Add step",
-                Edit::Append(choice.id.clone()),
-                ready,
-                false,
-            );
-        }
-    }
-    if count == 0 {
-        label(
-            ui,
-            rect(0., 172., w),
-            "No matching actions. Try a different search or scope.",
-        );
-    }
-    control(
-        ui,
-        rect(0., 306., 85.),
-        "Previous",
-        Edit::Page(-1),
-        page > 0,
-        false,
-    );
-    label(
-        ui,
-        rect(93., 306., w - 186.),
-        &format!("Page {} of {pages}  ·  {count} actions", page + 1),
-    );
-    control(
-        ui,
-        rect(w - 85., 306., 85.),
-        "Next",
-        Edit::Page(1),
-        page + 1 < pages,
-        false,
-    );
-
-    button(
-        ui,
-        rect(0., 339., half),
-        if e.advanced {
-            "Hide sequence & profile tools"
-        } else {
-            "Sequence & profile tools  ▸"
-        },
-        Edit::Advanced,
-    );
-    control(
-        ui,
-        rect(right, 339., half),
-        "Undo last binding change",
-        Edit::Undo,
-        !e.previous.is_empty(),
-        false,
-    );
-    label(
-        ui,
-        rect(0., 371., w),
-        if e.notice.is_empty() {
-            "Changes save to this profile. Use Undo or Restore default to revert."
-        } else {
-            &e.notice
-        },
-    );
-
-    if e.advanced {
-        let named = if e.name.text.is_empty() {
-            "Name this saved action…".into()
-        } else {
-            format!("Action name: {}", e.name.text)
-        };
-        control(
-            ui,
-            rect(0., 406., w - 100.),
-            &named,
-            Edit::Name,
-            active.is_some(),
-            e.naming,
-        );
-        control(
-            ui,
-            rect(w - 92., 406., 92.),
-            "Save name",
-            Edit::SaveName,
-            active.is_some(),
-            false,
-        );
-        control(
-            ui,
-            rect(0., 439., half),
-            if active.is_some_and(|b| b.pinned) {
-                "Unpin toolbar button"
-            } else {
-                "Pin as toolbar button"
-            },
-            Edit::Pin,
-            active
-                .is_some_and(|b| !b.name.is_empty() && !b.actions.iter().any(|id| is_pointer(id))),
-            false,
-        );
-        control(
-            ui,
-            rect(right, 439., half),
-            "Remove last step",
-            Edit::ClearChain,
-            active.is_some_and(|b| b.actions.len() > 1),
-            false,
-        );
-        button(
-            ui,
-            rect(0., 472., half),
-            "Import controls or action script…",
-            Edit::Import,
-        );
-        button(
-            ui,
-            rect(right, 472., half),
-            "Export controls…",
-            Edit::Export,
-        );
-    }
 }
 
 pub fn file_done(app: &mut App, path: &std::path::Path, export: bool) {
@@ -1910,6 +2045,14 @@ fn parse_script(text: &str) -> Result<(String, Vec<String>), String> {
             name = value.trim().chars().take(80).collect();
             continue;
         }
+        if let Some(delay) = line.strip_prefix("wait ") {
+            let id = format!("wait:{}", delay.trim().trim_end_matches("ms").trim());
+            if wait_ms(&id).is_none() || actions.len() == 32 {
+                return Err(format!("Line {}: use wait 1–30000 ms and up to 32 steps.", line_no + 1));
+            }
+            actions.push(id);
+            continue;
+        }
         let (count, id) = if let Some(rest) = line.strip_prefix("repeat ") {
             let (count, id) = rest
                 .split_once(' ')
@@ -1946,7 +2089,35 @@ fn parse_script(text: &str) -> Result<(String, Vec<String>), String> {
 mod tests {
     use super::*;
     use crate::piano;
+    use crate::views::settings::SAct;
     use os_ui::Canvas;
+    #[test]
+    fn ableton_keymap_follows_context_and_preserves_custom_controls() {
+        let mut app = App::new(None);
+        *app.state.project = crate::app::test_project();
+        app.open_settings(CONTROLS);
+        edit(&mut app, Edit::Profile);
+        assert!(app.state.playlist.popup.as_ref().unwrap().items.iter().any(|item|
+            item.children.iter().any(|child| child.cmd == Cmd::InputBinding(Edit::Keymap(true)))));
+        edit(&mut app, Edit::Keymap(true));
+        for (context, event, mods) in [(0, "Key R", 5), (0, "Key E", 5),
+            (0, "Key B", 3), (0, "Key M", 3), (0, "Key ,", 1),
+            (1, "Key D", 1), (2, "Key D", 1), (1, "Key J", 1),
+            (2, "Key J", 1), (1, "Key U", 1), (1, "Key A", 5), (2, "Key A", 5)]
+        {
+            let id = &lookup(context, event, mods).unwrap()[0];
+            assert!(command(&app.state, context, id).is_some(), "{id}");
+        }
+        assert_eq!(lookup(0, "Key F9", 0), Some(vec![keyboard::RECORD.into()]));
+        assert_eq!(lookup(0, "Key Space", 4), Some(vec!["keyboard.command:pause".into()]));
+        crate::prefs::set_text(STORE, r#"[{"context":0,"event":"Key B","modifiers":3,"actions":["ignore"]}]"#);
+        assert_eq!(lookup(0, "Key B", 3), Some(vec!["ignore".into()]));
+        let custom = crate::prefs::text(STORE);
+        edit(&mut app, Edit::Keymap(false));
+        assert_eq!(custom, crate::prefs::text(STORE));
+        assert_eq!(lookup(0, "Key B", 3), Some(vec!["ignore".into()]));
+        assert!(lookup(0, "Key R", 5).is_none());
+    }
     #[test]
     fn custom_layout_hotkey_assign_reopen_conflict_remove_and_hidden_menu() {
         let mut app=App::new(None);app.state.session.project=crate::locked::Locked::new(crate::app::test_project());
@@ -1987,6 +2158,54 @@ mod tests {
         crate::prefs::set_text(STORE, &serde_json::to_string(&all).unwrap());
     }
     #[test]
+    fn arranger_inherits_playlist_clip_keys_and_respects_resize_handles() {
+        let app=App::new(None);
+        let original=bindings();
+        let copy=menu_catalog(&app.state,2,true).into_iter().find(|(_,_,cmd)|*cmd==Cmd::Copy).unwrap().0;
+        bind(2,"Key F8",&[&copy]);
+        bind(2,"Left drag",&["select"]);
+        let mapped=arranger_keys(&app.state,&Key::Named(NamedKey::F8),false,false,false);
+        let grid=arranger_marquee(false,false,false,false,false);
+        let edge=arranger_marquee(true,true,false,false,false);
+        crate::prefs::set_text(STORE,&serde_json::to_string(original.as_ref()).unwrap());
+        assert_eq!(mapped,Some(vec![Cmd::Copy]));
+        assert!(grid);
+        assert!(!edge);
+    }
+    #[test]
+    fn playhead_jumps_run_from_controls_without_editing_the_project() {
+        use os_model::{Clip, ClipSource, TimeMarker};
+        let mut app = App::new(None);
+        *app.state.project = crate::app::test_project();
+        app.state.z = vec![Win::Playlist];
+        app.state.song_mode = true;
+        app.state.playlist.track = 2;
+        let bar = crate::playlist::bar(&app.state);
+        let arr = crate::playlist::arr_mut(&mut app.state);
+        arr.clips = vec![
+            Clip::new(bar, bar / 2, 2, ClipSource::Pattern(1)),
+            Clip::new(bar * 3, bar, 2, ClipSource::Pattern(1)),
+            Clip::new(0, bar * 6, 3, ClipSource::Pattern(1)),
+        ];
+        arr.markers = vec![TimeMarker::new(bar * 2, "Verse"), TimeMarker::new(bar * 4, "Chorus")];
+        let project = app.state.project.clone();
+        bind(0, "Key F8", &["playhead.track-start", "playhead.next-clip-edge", "playhead.next-marker"]);
+        app.key(&Key::Named(NamedKey::F8), false, false);
+        assert_eq!(app.state.playlist.pos, 2 * bar);
+        assert_eq!(app.state.project, project);
+        assert!(!app.transport.playing());
+        bind(0, "Key F9", &["playhead.song-end"]);
+        app.key(&Key::Named(NamedKey::F9), false, false);
+        assert_eq!(app.state.playlist.pos, 6 * bar - 1);
+        app.state.song_mode = false;
+        let pattern_marker = app.state.piano.marker;
+        app.key(&Key::Named(NamedKey::F8), false, false);
+        assert_eq!(app.state.playlist.pos, 2 * bar);
+        assert!(!app.state.song_mode);
+        assert_eq!(app.state.piano.marker, pattern_marker);
+    }
+
+    #[test]
     fn binding_click_drag_cancel_and_undo() {
         let mut app = App::new(None);
         app.state.session.project = crate::locked::Locked::new(crate::app::test_project());
@@ -2019,6 +2238,29 @@ mod tests {
         crate::history::undo(&mut app.state).unwrap();
         assert_eq!(piano::notes(&app.state), notes);
     }
+    #[test]
+    fn type_chords_is_bindable_from_piano_roll_controls() {
+        let mut app = App::new(None);
+        *app.state.project = crate::app::test_project();
+        app.state.raise(Win::PianoRoll);
+        let command = Cmd::Harmony(crate::harmony::HCmd::TypeChords);
+        let item = menu_catalog(&app.state, 1, true).into_iter().find(|(_, _, cmd)| *cmd == command).unwrap();
+        assert!(item.0.contains("Type chords"));
+        let actions = bindings();
+        let id = catalog(&app.state, 1, &actions).into_iter()
+            .find(|(_, _, cmd)| cmd.as_ref() == Some(&command)).unwrap().0;
+        bind(1, "Key F3", &[&id]);
+        app.key(&Key::Named(NamedKey::F3), false, false);
+        assert!(crate::harmony::typed::active(&app.state));
+        app.key(&Key::Named(NamedKey::F3), true, false);
+        assert!(crate::harmony::typed::active(&app.state));
+        app.key(&Key::Named(NamedKey::Escape), false, false);
+        assert!(!crate::harmony::typed::active(&app.state));
+        app.state.raise(Win::Playlist);
+        app.key(&Key::Named(NamedKey::F3), false, false);
+        assert!(!crate::harmony::typed::active(&app.state));
+    }
+
     #[test]
     fn binding_context_and_settings_workflow() {
         let mut app = App::new(None);
@@ -2164,9 +2406,8 @@ mod tests {
         edit(&mut app, Edit::ClearSearch);
         assert!(app.state.settings.input_editor.search.text.is_empty());
         assert_eq!(action_browser(&app.state).items.as_ptr(), items);
-        edit(&mut app, Edit::Advanced);
-        assert!(app.state.settings.input_editor.advanced);
-        assert!(editor_height(true) > editor_height(false));
+        edit(&mut app, Edit::Show(Panel::Sequence));
+        assert_eq!(app.state.settings.input_editor.panel, Panel::Sequence);
         assert!(!app.typing_key(winit::keyboard::KeyCode::KeyA, true, false, false));
         edit(&mut app, Edit::Load(0));
         assert_eq!(app.state.settings.input_editor.key, "Enter");
@@ -2244,21 +2485,19 @@ mod tests {
         assert_ne!(piano::notes(&app.state), before);
         crate::history::undo(&mut app.state).unwrap();
         assert_eq!(piano::notes(&app.state), before);
-        crate::settings_file::set_flag("visible_custom-actions", false);
-        app.state.bar.layout.rows[0].push(crate::toolbar::Panel::CustomActions);
-        assert!(
-            !crate::views::toolbar::visible_layout(&app.state)
-                .rows
-                .iter()
-                .flatten()
-                .any(|p| *p == crate::toolbar::Panel::CustomActions)
-        );
+        let actions = crate::toolbar::Panel::CustomActions;
+        assert!(crate::views::toolbar::visible_layout(&app.state).has(actions));
+        crate::workspace_visibility::toggle("visible_custom-actions");
+        assert!(!crate::views::toolbar::visible_layout(&app.state).has(actions));
+        assert!(app.state.bar.layout.has(actions), "the panel stays pinned");
         run_saved(&mut app, &id);
         assert_ne!(
             piano::notes(&app.state),
             before,
             "hiding buttons preserves actions"
         );
+        crate::workspace_visibility::toggle("visible_custom-actions");
+        assert!(crate::views::toolbar::visible_layout(&app.state).has(actions));
         let script = "# Transpose a fifth\nname: Fifth\nrepeat 7 piano.up\npiano.velocity-down\n";
         let (name, actions) = parse_script(script).unwrap();
         assert_eq!(name, "Fifth");
@@ -2307,7 +2546,7 @@ mod tests {
             bind(c, "Left click", &["ignore"]);
             bind(c, "Key F6", &["ignore"]);
             app.mouse_move(hit.cx(), hit.cy());
-            assert_eq!(hovered(&app), c);
+            assert!(matching_scope(hovered(&app), c));
             assert!(press(&mut app, 0));
             assert!(release(&mut app));
             assert!(key(&mut app, &Key::Named(NamedKey::F6), false, false));
@@ -2327,9 +2566,143 @@ mod tests {
                 .unwrap();
         }
     }
+
+    #[test]
+    fn controls_note_edge_protects_native_resize_from_broad_drag_assignment() {
+        let mut app = App::new(None);
+        *app.state.project = crate::app::test_project();
+        app.state.z = vec![Win::PianoRoll];
+        app.state.piano.choose_tool(piano::Tool::Draw);
+        let channel = piano::channel(&app.state).unwrap();
+        let index = piano::add_note(&mut app.state, channel, 192, 60);
+        let before = piano::notes(&app.state)[index];
+        let mut canvas = Canvas::new(1600, 900, 1.).unwrap();
+        app.paint(&mut canvas, None);
+        let note = app.piano_geom().unwrap().note_rect(&before).unwrap();
+        bind(1, "Left drag", &["select"]);
+        app.mouse_move(note.right() - 1., note.cy());
+        assert_eq!(hovered(&app), NOTE_EDGE);
+        assert!(lookup(NOTE_EDGE, "Left drag", 0).is_none());
+        app.mouse_down();
+        app.mouse_move(note.right() + 55., note.cy());
+        app.mouse_up();
+        assert!(piano::notes(&app.state)[index].length > before.length);
+        crate::history::undo(&mut app.state).unwrap();
+        assert_eq!(piano::notes(&app.state)[index], before);
+        assert_eq!(lookup(6, "Left drag", 0), Some(vec!["select".into()]));
+        bind(NOTE_EDGE, "Left drag", &["ignore"]);
+        assert_eq!(lookup(NOTE_EDGE, "Left drag", 0), Some(vec!["ignore".into()]));
+    }
+
+    #[test]
+    fn controls_wait_and_repeat_resume_without_capturing_other_edits() {
+        let mut app = App::new(None);
+        *app.state.project = crate::app::test_project();
+        app.state.z = vec![Win::PianoRoll];
+        let ch = piano::channel(&app.state).unwrap();
+        let i = piano::add_note(&mut app.state, ch, 192, 60);
+        app.state.piano.select(app.state.pattern, ch, vec![i]);
+        let before = piano::notes(&app.state)[i];
+        bind(1, "Key F4", &["piano.up", "wait:500", "piano.up", "repeat:3"]);
+        app.key(&Key::Named(NamedKey::F4), false, false);
+        let due = sequence_deadline(&app).unwrap();
+        assert_eq!(piano::notes(&app.state)[i].key, before.key + 1);
+        tick_sequence(&mut app, due - Duration::from_millis(1));
+        assert_eq!(piano::notes(&app.state)[i].key, before.key + 1);
+        tick_sequence(&mut app, due);
+        assert_eq!(piano::notes(&app.state)[i].key, before.key + 4);
+        assert!(sequence_deadline(&app).is_none());
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Custom action sequence"));
+        assert_eq!(piano::notes(&app.state)[i].key, before.key + 1);
+        app.key(&Key::Named(NamedKey::F4), false, false);
+        let due = sequence_deadline(&app).unwrap();
+        app.key(&Key::Named(NamedKey::Escape), false, false);
+        tick_sequence(&mut app, due);
+        assert_eq!(piano::notes(&app.state)[i].key, before.key + 2);
+        assert!(expand(&["repeat:3".into()], 1, &mut Vec::new()).is_err());
+        assert!(parse_script("wait 0\npiano.up").is_err());
+        assert!(parse_script("wait 750ms\nrepeat 3 piano.up").is_ok());
+    }
+
+    #[test]
+    fn controls_pages_edit_a_saved_sequence_and_confirm_replacement() {
+        let mut app = App::new(None);
+        *app.state.project = crate::app::test_project();
+        bind(1, "Key F3", &["piano.up", "wait:250", "piano.right"]);
+        app.open_settings(CONTROLS);
+        let mut canvas = Canvas::new(1280, 900, 1.).unwrap();
+        let click = |app: &mut App, canvas: &mut Canvas, edit| {
+            app.paint(canvas, None);
+            let action = Action::Settings(SAct::InputBindings(edit));
+            let rect = app.hits.iter().find(|hit| hit.action == action).expect("Controls button").rect;
+            app.mouse_move(rect.cx(), rect.cy());
+            app.mouse_down();
+            app.mouse_up();
+        };
+        let save_image = |app: &mut App, canvas: &mut Canvas, name: &str| {
+            if let Some(dir) = std::env::var_os("OS_SHOT_DIR") {
+                app.paint(canvas, None);
+                canvas.pixmap.save_png(std::path::PathBuf::from(dir).join(name)).unwrap();
+            }
+        };
+        click(&mut app, &mut canvas, Edit::Show(Panel::Saved));
+        click(&mut app, &mut canvas, Edit::Search);
+        capture(&mut app, &Key::Character("F3".into()), false, false);
+        assert_eq!(saved_matches(&bindings(), &app.state.settings.input_editor.search.text), [0]);
+        save_image(&mut app, &mut canvas, "controls-saved.png");
+        click(&mut app, &mut canvas, Edit::Load(0));
+        assert_eq!(app.state.settings.input_editor.panel, Panel::Sequence);
+        save_image(&mut app, &mut canvas, "controls-sequence.png");
+        click(&mut app, &mut canvas, Edit::MoveStep(2, -1));
+        click(&mut app, &mut canvas, Edit::RemoveStep(2));
+        click(&mut app, &mut canvas, Edit::BrowseSteps);
+        assert!(app.state.settings.input_editor.adding_step);
+        capture(&mut app, &Key::Character("decrease velocity".into()), false, false);
+        click(&mut app, &mut canvas, Edit::ChooseAction("piano.velocity-down".into()));
+        assert_eq!(app.state.settings.input_editor.panel, Panel::Sequence);
+        let expected = ["piano.up", "piano.right", "piano.velocity-down"];
+        assert_eq!(bindings()[0].actions, expected);
+        click(&mut app, &mut canvas, Edit::Show(Panel::Assign));
+        click(&mut app, &mut canvas, Edit::Search);
+        capture(&mut app, &Key::Character("decrease velocity".into()), false, false);
+        save_image(&mut app, &mut canvas, "controls-assign.png");
+        click(&mut app, &mut canvas, Edit::ChooseAction("piano.velocity-down".into()));
+        assert_eq!(bindings()[0].actions, expected);
+        assert!(app.state.playlist.popup.as_ref().unwrap().items.iter().any(|item|
+            item.cmd == Cmd::InputBinding(Edit::Assign("piano.velocity-down".into()))));
+    }
+
+    #[test]
+    fn controls_mixer_sequence_inserts_effect_fader_and_sidechain_with_undo_redo() {
+        use crate::mixer;
+        let mut app = App::new(None);
+        *app.state.project = crate::app::test_project();
+        app.plugins = crate::plugins::Plugins::builtins();
+        if mixer::track(&app.state, 1).is_none() {
+            mixer::add_track(&mut app.state, None);
+        }
+        mixer::select(&mut app.state, 1, false);
+        app.state.z = vec![Win::Mixer];
+        let original = app.state.project.mixer.clone();
+        let effect = app.plugins.effects.iter().find(|plug| plug.desc.name == "ML Limiter").unwrap();
+        let action = workflow::effect_action(&effect.desc.uid(), &effect.desc.name);
+        bind(3, "Key F4", &[workflow::ADD_INSERT, &action, "mixer.volume-down", "mixer.sidechain-start"]);
+        app.key(&Key::Named(NamedKey::F4), false, false);
+        assert_eq!(app.state.selected_mixer, 2, "{:?}", app.state.message);
+        assert!(mixer::track(&app.state, 2).unwrap().slots[0].is_some(), "{:?}", app.state.message);
+        assert!(mixer::track(&app.state, 2).unwrap().volume.unwrap() < 0.8);
+        assert!(mixer::track(&app.state, 1).unwrap().send_levels.contains(&(2, 0.0)));
+        assert_eq!(crate::project_plugins::slot_ports(&app.state.project, 2, 0).1, 1);
+        let edited = app.state.project.mixer.clone();
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Custom action sequence"));
+        assert_eq!(app.state.project.mixer, original);
+        assert_eq!(crate::history::redo(&mut app.state).as_deref(), Some("Custom action sequence"));
+        assert_eq!(app.state.project.mixer, edited);
+    }
 }
 
 pub fn cancel(app: &mut App) -> bool {
+    let sequence = cancel_sequence(app);
     let pending =
         app.input_bindings.pending.take().is_some() | app.input_bindings.click.take().is_some();
     app.input_bindings.hover = None;
@@ -2339,5 +2712,5 @@ pub fn cancel(app: &mut App) -> bool {
         app.mouse_up();
         app.input_bindings.replay = false;
     }
-    pending || active
+    pending || active || sequence
 }

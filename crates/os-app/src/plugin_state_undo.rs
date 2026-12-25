@@ -13,10 +13,11 @@ pub struct Snapshot {
     key: usize,
     instance: Weak<Mutex<dyn os_host::Plugin>>,
     patch: String,
+    bases:Vec<(u16,f64)>,
 }
 impl PartialEq for Snapshot {
     fn eq(&self, other: &Self) -> bool {
-        self.key == other.key && Weak::ptr_eq(&self.instance, &other.instance) && self.patch == other.patch
+        self.key == other.key && Weak::ptr_eq(&self.instance, &other.instance) && self.patch == other.patch && self.bases==other.bases
     }
 }
 fn decode(blob: &[u8]) -> Option<Value> {
@@ -52,7 +53,7 @@ impl Snapshot {
                 (key.clone(), state.get(section).and_then(|s| s.get(key)).cloned().unwrap_or(Value::Null))).collect();
             patch.insert(section.clone(), Value::Object(values));
         }
-        Some(Self { key: self.key, instance: self.instance.clone(), patch: Value::Object(patch).to_string() })
+        Some(Self { key: self.key, instance: self.instance.clone(), patch: Value::Object(patch).to_string(), bases:crate::plugin_modulation::base::snapshot(s,self.key) })
     }
     pub fn put(self, s: &mut State) {
         let Some(plugin) = self.plugin(s) else { return };
@@ -79,32 +80,75 @@ impl Snapshot {
                 if let Some(value) = p.param_value(param.id) { list.values.insert(param.id, value); }
             }
         }
+        drop(p);
+        crate::plugin_modulation::base::restore(s,self.key,&self.bases);
     }
 }
 impl App {
-    pub(crate) fn pending_plugin_state_edits(&mut self) {
+    pub(crate) fn pending_plugin_state_edits(&mut self, mut edits:Vec<(usize,String)>) {
         #[cfg(plugin_windows)]
         for (area, token) in crate::plugin_window::take_state_links() {
             let edit = os_hostlink::take_state_edit(token);
             let row = self.editors.editors.iter().find(|(_, e)| e.window.as_ref().is_some_and(|w| w.area() as isize == area)).map(|(&r, _)| r);
-            if let (Some(row), Some(edit)) = (row, edit) { self.record_plugin_state_edit(row, &edit); }
+            if let (Some(row), Some(edit)) = (row, edit) { edits.push((row,edit)); }
         }
+        self.record_plugin_state_edits(edits);
+    }
+
+    /// State patches and parameter events have separate queues. Treat an instance's
+    /// sub-frame burst as one transaction, retaining each key's first before-value.
+    /// Its baseline metadata is captured before this poll applies manual events.
+    pub(crate) fn record_plugin_state_edits(&mut self, edits:Vec<(usize,String)>) {
+        self.record_plugin_state_edits_with_bases(edits,None);
+    }
+
+    #[cfg(plugin_windows)]
+    pub(crate) fn record_plugin_state_requests(&mut self,requests:&mut Vec<crate::plugins::Request>,before:&std::collections::BTreeMap<(usize,usize),f64>) {
+        let mut edits=Vec::new();
+        requests.retain(|request| {
+            if let crate::plugins::Request::StateEdit(key,edit)=request {edits.push((*key,edit.clone()));false}else{true}
+        });
+        self.record_plugin_state_edits_with_bases(edits,Some(before));
+    }
+
+    fn record_plugin_state_edits_with_bases(&mut self, edits:Vec<(usize,String)>,before:Option<&std::collections::BTreeMap<(usize,usize),f64>>) {
+        let mut batches:Vec<(usize,Map<String,Value>)>=Vec::new();
+        for (key,patch) in edits {
+            if patch.len()>os_hostlink::STATE_EDIT_BUDGET {continue;}
+            let Ok(value)=serde_json::from_str::<Value>(&patch)else{continue};
+            if !valid_patch(&value){continue;}
+            let index=batches.iter().position(|(k,_)|*k==key).unwrap_or_else(||{
+                batches.push((key,Map::new()));batches.len()-1
+            });
+            for (section,keys) in value.as_object().unwrap() {
+                let old=batches[index].1.entry(section.clone()).or_insert_with(||Value::Object(Map::new())).as_object_mut().unwrap();
+                for (name,value) in keys.as_object().unwrap() {old.entry(name.clone()).or_insert_with(||value.clone());}
+            }
+        }
+        for (key,patch)in batches {self.record_plugin_state_edit_with_bases(key,&Value::Object(patch).to_string(),before);}
     }
 
     pub(crate) fn record_plugin_state_edit(&mut self, key: usize, patch: &str) {
+        self.record_plugin_state_edit_with_bases(key,patch,None);
+    }
+
+    fn record_plugin_state_edit_with_bases(&mut self,key:usize,patch:&str,before:Option<&std::collections::BTreeMap<(usize,usize),f64>>) {
         let Ok(value) = serde_json::from_str::<Value>(patch) else { return };
         if !valid_patch(&value) || patch.len() > os_hostlink::STATE_EDIT_BUDGET { return; }
         let Some(hosted) = self.plugins.hosted.get(&key) else { return };
         let instance = Arc::downgrade(&hosted.plugin);
-        crate::history::native_state(&mut self.state, Snapshot { key, instance, patch: patch.to_owned() });
+        let mut bases=crate::plugin_modulation::base::snapshot(&self.state,key);
+        if let Some(before)=before {for (index,value)in &mut bases {if let Some(old)=before.get(&(key,usize::from(*index))){*value=*old;}}}
+        crate::history::native_state(&mut self.state, Snapshot { key, instance, patch: patch.to_owned(),bases });
         self.plugins.mark_edited(key);
     }
 }
 pub fn bytes(snap: &crate::history::Snap) -> usize {
     use crate::history::Snap;
     match snap {
-        Snap::NativeState(s) => s.patch.len(),
+        Snap::NativeState(s) => s.patch.len()+s.bases.len()*std::mem::size_of::<(u16,f64)>(),
         Snap::MixerDelete(s) => s.bytes(),
+        Snap::Rows(rows) => rows.mixer_bytes(),
         Snap::Several(items) => items.iter().map(bytes).sum(),
         _ => 0,
     }

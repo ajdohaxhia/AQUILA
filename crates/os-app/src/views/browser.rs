@@ -5,6 +5,7 @@
 //! Sample browser: Pro Samples library and persistent file/folder favorites.
 // spec: ui/main-window.md §4, ui/browser.md (§4 options menu, §5 search, §6 dropped folders)
 
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
@@ -12,14 +13,36 @@ use os_ui::{Color, Rect};
 
 use crate::app::{Action, State, Ui};
 use crate::icons::{self, Icon};
+use crate::prefs::language::Language;
 
 /// Row pitch and indent per depth level (spec: ui/browser.md §2).
 pub const ROW_H: f32 = 23.0;
+mod aero;
+pub(crate) mod file_filter;
+pub(crate) mod library;
+pub(crate) mod studio;
+pub(crate) mod tab_clones;
+pub(crate) const REFRESH_VISIBILITY: &str = "visible_browser-refresh";
+const REFRESH_HINT: &str = "Refresh Browser (Ctrl+R)";
+
+fn refresh_icon(canvas: &mut os_ui::Canvas, rect: Rect, color: Color) {
+    let (x, y) = (rect.cx(), rect.cy());
+    let radius = rect.w.min(rect.h) * 0.32;
+    let angle = std::f32::consts::FRAC_PI_4;
+    canvas.arc(x, y, radius, 0., std::f32::consts::TAU - angle, 1.25, color);
+    let tip = (x + radius * angle.cos(), y - radius * angle.sin());
+    canvas.line(tip.0 - 3., tip.1, tip.0, tip.1, 1.25, color);
+    canvas.line(tip.0, tip.1 - 3., tip.0, tip.1, 1.25, color);
+}
 const INDENT: f32 = 13.0;
 /// Top of the list area.
 pub const LIST_Y: f32 = 142.0;
 /// Footer height below the list.
 pub const FOOTER_H: f32 = 28.0;
+/// The Studio skin's lists go down to the preview: what they are stands over them.
+pub fn footer_h(s: &State) -> f32 {
+    if s.studio && library::enabled() { 0.0 } else { FOOTER_H }
+}
 
 /// Category colour indices (`cat_color`); 255 = folder.
 const FOLDER: u8 = 255;
@@ -125,7 +148,7 @@ pub struct Row {
 
 /// Keys of the rows that start opened (the project tab shows Patterns, like the screenshot).
 pub fn default_open() -> std::collections::HashSet<String> {
-    ["1:Current project", "1:Current project/Patterns", "2:Plugin database"].iter().map(|k| k.to_string()).collect()
+    ["11:source/0", "12:source/0", "1:Current project", "1:Current project/Patterns", "2:Plugin database"].iter().map(|k| k.to_string()).collect()
 }
 
 /// Options-menu toggles (spec §4); `DEFAULT_OPTS` are on in a fresh browser.
@@ -177,6 +200,12 @@ pub fn tabs(s:&State)->Vec<(usize,Icon,&'static str)> {
     for (key,id,icon,label) in [(OPT_PROJECT,1,Icon::Page,"Current project"),(OPT_PLUGINS,2,Icon::Plug,"Plugin database"),(OPT_PRESETS,4,Icon::FilePreset,"Plugin presets"),(OPT_PARAMETERS,PARAMETERS_TAB,Icon::Slide,"Parameters")] {
         if opt(s,key) || s.browser_tab==id {tabs.push((id,icon,label));}
     }
+    if crate::shared_themes::visible() {
+        let current = tabs.iter().position(|t| t.0 == 1).map(|p| tabs.remove(p));
+        let i = tabs.iter().position(|t| t.0 == 5).unwrap_or(tabs.len());
+        if let Some(tab) = current { tabs.insert(i, tab); }
+        tabs.insert(i + usize::from(current.is_some()), (crate::shared_themes::TAB, Icon::Brush, "Themes"));
+    }
     tabs
 }
 /// Sort files by Type, by Date (neither: by Name), and Group off (`crate::browser_pick`).
@@ -200,7 +229,7 @@ pub fn opt(s: &State, k: &str) -> bool {
 
 /// Whether `row` matches the search text `q` (lower case), spec §5.
 pub fn matches(s: &State, row: &Row, q: &str) -> bool {
-    if q.is_empty() || (!opt(s, OPT_FOLDERS) && row.open.is_some()) { return false; }
+    if q.is_empty() || (!opt(s, OPT_FOLDERS) && row.open.is_some() && matches!(row.item,Item::None)) { return false; }
     if row.label.to_lowercase().contains(q) { return true; }
     let Item::Sample(path) = &row.item else { return false };
     if s.browser_tags.is_empty() { return false; }
@@ -222,35 +251,109 @@ pub struct SearchIndex {
     roots: Vec<PathBuf>,
     data: std::sync::Arc<std::sync::Mutex<SearchData>>,
     started: bool,
+    hits: SearchHits,
 }
+
+/// Positions within the current order. While indexing, each tick checks only
+/// newly appended rows. A narrower query only needs to check previous hits.
 #[derive(Default)]
-struct SearchData { rows: Vec<Row>, done: bool, changed: bool }
+struct SearchHits {
+    query: String,
+    folders: bool,
+    sorted: bool,
+    scanned: usize,
+    positions: Vec<usize>,
+}
+
+impl SearchIndex {
+    pub(crate) fn clear_hits(&mut self) {
+        self.hits = SearchHits::default();
+    }
+
+    fn matching(&mut self, s: &State, query: &str) -> Vec<Row> {
+        let data = self.data.lock().unwrap();
+        let hits = &mut self.hits;
+        let folders = opt(s, OPT_FOLDERS);
+        let keep = |&i: &usize| matches(s, data.rows.at(i), query);
+        if hits.sorted != data.done || hits.folders != folders || !query.starts_with(&hits.query) {
+            hits.positions.clear();
+            hits.scanned = 0;
+        } else if hits.query != query {
+            hits.positions.retain(keep);
+        }
+        hits.folders = folders;
+        hits.sorted = data.done;
+        if hits.query != query { hits.query = query.to_owned(); }
+        hits.positions.extend((hits.scanned..data.rows.entries.len()).filter(keep));
+        hits.scanned = data.rows.entries.len();
+        hits.positions.iter().map(|&i| data.rows.at(i).clone()).collect()
+    }
+}
+
+#[derive(Default)]
+struct SearchData { rows: SearchRows, samples:usize, done: bool, changed: bool }
+
+/// Keep partial results readable while the worker sorts. Publishing the final
+/// permutation only moves a Vec, even for a library with hundreds of thousands of files.
+#[derive(Default)]
+struct SearchRows {
+    entries: Vec<Row>,
+    order: Vec<usize>,
+}
+
+impl SearchRows {
+    fn at(&self, i: usize) -> &Row {
+        &self.entries[self.order.get(i).copied().unwrap_or(i)]
+    }
+
+    fn iter(&self) -> impl Iterator<Item = &Row> {
+        (0..self.entries.len()).map(|i| self.at(i))
+    }
+}
 
 pub fn search_busy(s: &State) -> bool {
     let index = s.browser_index.borrow();
-    index.started && index.data.lock().is_ok_and(|d| !d.done || d.changed)
+    index.started && index.data.try_lock().map_or(true, |d| !d.done || d.changed)
 }
 pub fn search_changed(s: &State) -> bool {
-    s.browser_index.borrow().data.lock().is_ok_and(|mut d| std::mem::take(&mut d.changed))
+    s.browser_index.borrow().data.try_lock().is_ok_and(|mut d| std::mem::take(&mut d.changed))
 }
 
 pub fn rows(s: &State) -> Vec<Row> {
+    if s.browser_tab==crate::shared_themes::TAB {return crate::shared_themes::rows(s)}
     if s.browser_tab==5 {return crate::plugin_downloads::rows(s)}
-    if matches!(s.browser_tab,0|3) && opt(s,OPT_SINGLE_FOLDER) {
-        if let Some(folder)=&s.browser_single_folder {
+    let mut rows = unfiltered_rows(s);
+    if s.browser_file_filter.active() {
+        rows.retain(|row| s.browser_file_filter.allows_row(row));
+    }
+    rows
+}
+
+fn unfiltered_rows(s: &State) -> Vec<Row> {
+    if library::library_tab(s.browser_tab) {return library::rows(s);}
+    if let Some(slot) = single_folder_slot(s) {
+        let roots = if slot == 0 { library_roots(s) } else { crate::browser::favorites() };
+        let in_roots = |path: &Path| roots.iter().any(|root| path.starts_with(root));
+        if let Some(folder) = s.browser_single_folders[slot].as_deref().filter(|p| in_roots(p)) {
             let mut shallow=Vec::new();
             disk_rows(s,folder,&disk_key(folder),0,&mut shallow);
             shallow.retain(|r|r.depth==0);
             for r in &mut shallow {if r.open.is_some(){r.open=Some(false);}}
-            let q=s.browser_search.to_lowercase();
+            let q=s.browser_search.as_str().to_lowercase();
             if !q.is_empty(){shallow.retain(|r|r.label.to_lowercase().contains(&q));}
-            if let Some(parent)=folder.parent(){shallow.insert(0,Row{key:format!("single:up:{}",parent.display()),depth:0,label:".. (Parent folder)".into(),icon:Icon::Folder,cat:FOLDER,open:Some(false),bright:true,item:Item::None,path:Some(parent.into())});}
+            let parent = folder.parent().filter(|path| in_roots(path));
+            let (key, label) = parent.map_or_else(
+                || ("single:roots".into(), "Back to folders"),
+                |path| (format!("single:up:{}", path.display()), ".. (Parent folder)"),
+            );
+            shallow.insert(0, Row { key, depth: 0, label: label.into(), icon: Icon::Folder, cat: FOLDER,
+                open: Some(false), bright: true, item: Item::None, path: parent.map(PathBuf::from) });
             return shallow;
         }
     }
     if s.browser_search.is_empty() { return tree(s); }
     if [1,2,4,PARAMETERS_TAB].contains(&s.browser_tab) {
-        let q=s.browser_search.to_lowercase();
+        let q=s.browser_search.as_str().to_lowercase();
         let all=tree(s);
         let hit:Vec<_>=all.iter().map(|r|matches(s,r,&q)).collect();
         if !opt(s,OPT_PARENTS) {return all.into_iter().zip(hit).filter(|(_,keep)|*keep).map(|(mut r,_)|{r.depth=0;r}).collect();}
@@ -265,12 +368,37 @@ pub fn rows(s: &State) -> Vec<Row> {
     }
     let roots = if s.browser_tab == 3 { crate::browser::favorites() } else { library_roots(s) };
     let mut index = s.browser_index.borrow_mut();
+    ensure_index(&mut index, roots);
+    let query = s.browser_search.as_str().to_lowercase();
+    let mut result = index.matching(s, &query);
+    drop(index);
+    if s.browser_tab==3 {result.extend(library::saved_rows(s,true));}
+    if s.browser_tab==0 && opt(s,OPT_TREE_PLUGINS) {
+        let mut plugins=Vec::new();plugin_rows(s,"0:Plugin database",1,&mut plugins);
+        result.extend(plugins.into_iter().filter(|r|matches!(r.item,Item::Generator(_)|Item::Effect(_))&&r.label.to_lowercase().contains(&query)).map(|mut r|{r.depth=0;r}));
+    }
+    result
+}
+
+pub(crate) fn single_folder_slot(s: &State) -> Option<usize> {
+    opt(s, OPT_SINGLE_FOLDER).then_some(match s.browser_tab { 0 => 0, 3 => 1, _ => return None })
+}
+
+fn ensure_index(index:&mut SearchIndex, roots:Vec<PathBuf>) {
     if !index.started || index.roots != roots {
         *index = SearchIndex { roots: roots.clone(), started: true, ..SearchIndex::default() };
         let data = index.data.clone();
         std::thread::spawn(move || {
             let mut pending = roots;
             let mut visited = std::collections::HashSet::new();
+            let mut keys = Vec::new();
+            let mut publish = |row: Row| {
+                keys.push((row.label.to_lowercase(), row.key.clone(), keys.len()));
+                let mut d = data.lock().unwrap();
+                d.samples += usize::from(matches!(row.item, Item::Sample(_)));
+                d.rows.entries.push(row);
+                d.changed = true;
+            };
             while let Some(path) = pending.pop() {
                 if std::sync::Arc::strong_count(&data) == 1 { return; }
                 let Ok(canonical) = path.canonicalize() else { continue };
@@ -279,7 +407,7 @@ pub fn rows(s: &State) -> Vec<Row> {
                     let name=folder_name(&path);
                     let text=path.to_string_lossy().into_owned();
                     let row=Row{key:format!("search:@{text}"),depth:0,label:name,icon:Icon::Folder,cat:FOLDER,open:Some(false),bright:false,item:Item::None,path:Some(path.clone())};
-                    {let mut d=data.lock().unwrap();d.rows.push(row);d.changed=true;}
+                    publish(row);
                     if let Ok(entries) = std::fs::read_dir(&path) {
                         pending.extend(entries.flatten().filter(|e| !e.file_name().to_string_lossy().starts_with('.')).map(|e| e.path()));
                     }
@@ -290,22 +418,16 @@ pub fn rows(s: &State) -> Vec<Row> {
                     let text = path.to_string_lossy().into_owned();
                     let row = Row { key: format!("search:@{text}"), depth: 0, label, icon, cat: FILE, open: None, bright: false,
                         item: if icon == Icon::FileAudio { Item::Sample(text) } else if crate::presets::is_preset_file(&path) {Item::Preset(text)} else { Item::File(text) }, path: Some(path) };
-                    let mut d = data.lock().unwrap(); d.rows.push(row); d.changed = true;
+                    publish(row);
                 }
             }
+            keys.sort_unstable();
+            let order = keys.into_iter().map(|(_, _, i)| i).collect();
             let mut d = data.lock().unwrap();
-            d.rows.sort_by_cached_key(|r| (r.label.to_lowercase(), r.key.clone()));
+            d.rows.order = order;
             d.done = true; d.changed = true;
         });
     }
-    let query = s.browser_search.to_lowercase();
-    let data = index.data.lock().unwrap();
-    let mut result:Vec<_>=data.rows.iter().filter(|r|matches(s,r,&query)).cloned().collect();
-    if s.browser_tab==0 && opt(s,OPT_TREE_PLUGINS) {
-        let mut plugins=Vec::new();plugin_rows(s,"0:Plugin database",1,&mut plugins);
-        result.extend(plugins.into_iter().filter(|r|matches!(r.item,Item::Generator(_)|Item::Effect(_))&&r.label.to_lowercase().contains(&query)).map(|mut r|{r.depth=0;r}));
-    }
-    result
 }
 
 fn tree(s: &State) -> Vec<Row> {
@@ -322,6 +444,7 @@ fn tree(s: &State) -> Vec<Row> {
         return out;
     }
     if tab == 3 {
+        out.extend(library::saved_rows(s,true));
         for path in crate::browser::favorites() {
             let key = format!("3:@{}", path.display());
             let label = folder_name(&path);
@@ -336,7 +459,7 @@ fn tree(s: &State) -> Vec<Row> {
         }
         return out;
     }
-    if opt(s,OPT_TREE_PLUGINS) {
+    if tab==0 && opt(s,OPT_TREE_PLUGINS) {
         let key="0:Plugin database";
         let open=is_open(s,key);
         out.push(Row{key:key.into(),depth:0,label:"Plugin database".into(),icon:Icon::Plug,cat:1,open:Some(open),bright:open,item:Item::None,path:None});
@@ -403,13 +526,16 @@ pub fn disk_key(path: &Path) -> String {
 
 /// A dropped folder's label: its name (the whole path for a drive root).
 pub fn folder_name(path: &Path) -> String {
-    path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string())
+    path.file_name().map(|n| crate::starter_pack::display_name(&n.to_string_lossy()).to_owned())
+        .unwrap_or_else(|| path.display().to_string())
 }
 
 /// A dropped folder root's label: its Browser name (File ▸ Browser extra search folders, `crate::search_folders`),
 /// else the folder's name.
 pub fn root_label(s: &State, path: &Path) -> String {
-    s.browser_names.get(path).filter(|n| !n.is_empty()).cloned().unwrap_or_else(|| folder_name(path))
+    s.browser_names.get(path).filter(|n| !n.is_empty())
+        .map(|name| crate::starter_pack::display_name(name).to_owned())
+        .unwrap_or_else(|| folder_name(path))
 }
 
 /// One directory entry of a dropped folder (spec §6).
@@ -463,9 +589,9 @@ pub fn list_dir(s: &State, dir: &Path) -> Rc<Vec<Entry>> {
 pub fn file_icon(name: &str) -> Icon {
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()).unwrap_or_default();
     match ext.as_str() {
-        "wav" | "mp3" | "ogg" | "flac" | "aif" | "aiff" | "wv" | "rx2" | "rex" | "rcy" => Icon::FileAudio,
+        ext if file_filter::AUDIO_EXTENSIONS.contains(&ext) => Icon::FileAudio,
         "mid" | "midi" => Icon::PianoRoll,
-        "lmn" | "flp" => Icon::FileProject,
+        "lmn" | "lemon" | "mls" | "flp" => Icon::FileProject,
         "txt" | "url" | "pdf" | "nfo" | "rtf" | "htm" | "html" | "md" => Icon::FileText,
         "fxp" | "fxb" | "fst" | "vstpreset" | "nmsv" | "spf" | "h2p" | "clap-preset" | "ospreset" => Icon::FilePreset,
         "zip" | "rar" | "7z" => Icon::FileZip,
@@ -480,7 +606,7 @@ fn disk_rows(s: &State, dir: &Path, key: &str, depth: u8, out: &mut Vec<Row>) {
         if e.dir {
             let open = is_open(s, &k);
             let icon = if open { Icon::FolderOpen } else { Icon::Folder };
-            out.push(Row { key: k.clone(), depth, label: e.name.clone(), icon, cat: FOLDER, open: Some(open), bright: open, item: Item::None, path: Some(e.path.clone()) });
+            out.push(Row { key: k.clone(), depth, label: crate::starter_pack::display_name(&e.name).to_owned(), icon, cat: FOLDER, open: Some(open), bright: open, item: Item::None, path: Some(e.path.clone()) });
             if open {
                 disk_rows(s, &e.path, &k, depth.saturating_add(1), out);
             }
@@ -578,7 +704,8 @@ fn data_folder_rows(s: &State, root: &str, dir: &Path, cat: u8, out: &mut Vec<Ro
     let open = is_open(s, &key);
     let icon = if open { Icon::FolderOpen } else { Icon::Folder };
     out.push(Row { key: key.clone(), depth: 1, label: PROJECT_DATA.into(), icon, cat, open: Some(open), bright: open, item: Item::None, path: Some(dir.to_path_buf()) });
-    if open {
+    // All indexes the project folder with the sample libraries on its search worker.
+    if open && !(s.browser_tab==library::ALL && !s.browser_search.is_empty()) {
         disk_rows(s, dir, &key, 2, out);
     }
 }
@@ -687,8 +814,13 @@ fn plugin_rows(s: &State, root: &str, cat: u8, out: &mut Vec<Row>) {
 
 /// Height of the list viewport for a browser of height `h` (from `WORK_Y`).
 pub fn list_h(s: &State) -> f32 {
-    if s.browser_tab==5 {return (s.screen.1-list_top(s)-FOOTER_H-crate::plugin_downloads::detail_height(s)).max(0.);}
-    (s.screen.1 - list_top(s) - FOOTER_H - info_h(&rows(s), s)).max(0.0)
+    if s.browser_tab == 5 || s.browser_sel.is_none() { return list_h_for(s, &[]); }
+    list_h_for(s, &rows(s))
+}
+
+fn list_h_for(s: &State, rows: &[Row]) -> f32 {
+    let panel = if s.browser_tab == crate::shared_themes::TAB { crate::shared_themes::HEADER } else if s.browser_tab == 5 { crate::plugin_downloads::detail_height(s) } else { info_h(rows, s) };
+    (s.screen.1 - list_top(s) - footer_h(s) - panel).max(0.0)
 }
 
 /// The selected disk entry, shown in the info panel (spec §6).
@@ -699,7 +831,7 @@ fn info_path(rows: &[Row], s: &State) -> Option<PathBuf> {
 }
 
 fn info_h(rows: &[Row], s: &State) -> f32 {
-    if crate::browser_preview::visible(s) {crate::browser_preview::HEIGHT} else if info_path(rows, s).is_some() { INFO_H } else { 0.0 }
+    if crate::browser_preview::visible(s) {crate::browser_preview::height(s)} else if info_path(rows, s).is_some() { INFO_H } else { 0.0 }
 }
 
 /// `35 B`, `12.4 KB`, `2.29 MB` (spec §6).
@@ -746,16 +878,20 @@ fn paint_info(ui: &mut Ui, s: &State, path: &Path, r: Rect) {
     let size = if dir { list_dir(s, path).iter().filter(|e| !e.dir).map(|e| e.size).sum() } else { md.as_ref().map_or(0, |m| m.len()) };
     let date = md.and_then(|m| m.modified().ok()).map(date_text).unwrap_or_default();
     let f = os_ui::Font::new(13);
-    let (lx, vx, lh) = (r.x + 5.0, r.x + 40.0, 15.0);
+    let language = Language::current();
+    let labels = ["Title", "Date", "Size", "Path"].map(|label| language.text(label));
+    let label_width = labels.iter().map(|label| ui.c.text_width(f, label))
+        .fold(30.0, f32::max).min(r.w * 0.4);
+    let (lx, vx, lh) = (r.x + 5.0, r.x + label_width + 10.0, 15.0);
     let vw = r.right() - vx - 4.0;
     let mut y = r.y + 3.0;
     let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| path.display().to_string());
-    for (k, v) in [("Title", title), ("Date", date), ("Size", size_text(size))] {
-        ui.c.text(f, lx, y, t.text_dim, k);
-        ui.c.text_clip(f, vx, y, vw, t.text, &v);
+    for (label, value) in labels.into_iter().zip([title, date, size_text(size)]) {
+        ui.c.text_clip(f, lx, y, label_width, t.text_dim, label);
+        ui.c.text_clip(f, vx, y, vw, t.text, &value);
         y += lh;
     }
-    ui.c.text(f, lx, y, t.text_dim, "Path");
+    ui.c.text_clip(f, lx, y, label_width, t.text_dim, labels[3]);
     // Wrap the path at any character (FL breaks mid-word too).
     let mut line = String::new();
     for ch in path.display().to_string().chars() {
@@ -775,6 +911,8 @@ fn paint_info(ui: &mut Ui, s: &State, path: &Path, r: Rect) {
 
 /// Top of the rows: below the search box when "Search box on top" is on (spec §4).
 pub fn list_top(s: &State) -> f32 {
+    if s.studio && library::enabled() { return super::work_y(s) + studio::HEAD; }
+    if library::enabled() { return super::work_y(s) + if s.fl_aero { aero::header_height(s) } else { 59. }; }
     let lift = super::work_y(s) - super::WORK_Y;
     lift + if s.vintage_2005 {128.0}else{LIST_Y} + if opt(s,OPT_TOP) {SEARCH_ROW} else {0.}
 }
@@ -782,22 +920,32 @@ pub fn list_top(s: &State) -> f32 {
 /// Height of the search row above the list ("Search box on top").
 const SEARCH_ROW: f32 = 27.0;
 
-pub fn row_h(s:&State)->f32 {if s.browser_tab==5 {crate::plugin_downloads::ROW_H}else if s.vintage_2005 {if s.params.generic_editor.is_some(){17.0}else{13.0}}else{ROW_H}}
+pub fn row_h(s:&State)->f32 {if s.browser_tab==crate::shared_themes::TAB {crate::shared_themes::HEIGHT}else if s.browser_tab==5 {crate::plugin_downloads::ROW_H}else if s.vintage_2005 {if s.params.generic_editor.is_some(){17.0}else{13.0}}else if s.fl_aero && s.browser_tab==0 {36.}else{ROW_H}}
 
-/// Largest useful scroll offset.
 /// Scroll geometry shared by painting and pointer handling.
 pub fn scrollbar(s: &State) -> Option<(Rect, Rect)> {
-    let h = list_h(s).max(0.);
-    let max = max_scroll(s);
+    scroll_geometry(s).map(|(track, thumb, _)| (track, thumb))
+}
+
+pub(crate) fn scroll_geometry(s: &State) -> Option<(Rect, Rect, f32)> {
+    let rows = rows(s);
+    let h = list_h_for(s, &rows);
+    let (track, thumb) = scrollbar_for(s, h, rows.len())?;
+    Some((track, thumb, rows.len() as f32 * row_h(s) - h))
+}
+
+fn scrollbar_for(s:&State,h:f32,count:usize)->Option<(Rect,Rect)> {
+    let max=(count as f32*row_h(s)-h).max(0.);
     if max <= 0. || h <= 0. { return None; }
-    let track = Rect::new(super::browser_content(s).right() - 11., list_top(s), 11., h);
+    let track = Rect::new(super::browser_content(s).right() - 11., list_top(s) + if s.browser_tab == crate::shared_themes::TAB { crate::shared_themes::HEADER } else { 0. }, 11., h);
     let thumb_h = (h * h / (h + max)).max(24.).min(h);
     let y = track.y + s.browser_scroll.clamp(0., max) / max * (h - thumb_h);
     Some((track, Rect::new(track.x + 2., y, 7., thumb_h)))
 }
 
 pub fn max_scroll(s: &State) -> f32 {
-    (rows(s).len() as f32 * row_h(s) - list_h(s)).max(0.0)
+    let rows = rows(s);
+    (rows.len() as f32 * row_h(s) - list_h_for(s, &rows)).max(0.0)
 }
 
 /// A hovered row whose label does not fit scrolls it slowly to its end and back (spec §9): the row, when the hover
@@ -828,8 +976,14 @@ pub fn marquee_offset(t: f32, over: f32) -> f32 {
     ((out - back) * MARQUEE_SPEED).round()
 }
 
+/// Whether `row` is one of those selected.
+fn picked(s: &State, row: &Row) -> bool {
+    s.browser_sel.as_deref() == Some(row.key.as_str()) || s.browser_samples.contains(&row.key) || crate::browser_pick::selected(s, &row.key)
+}
+
 pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     let t = ui.t;
+    let language = Language::current();
     if s.browser_auto_hidden && s.native_view != Some(crate::app::Win::Browser) {
         ui.c.fill_rect(r,t.browser_title);
         ui.hit(r,Action::Swallow,"Move here to show the browser");
@@ -839,96 +993,204 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
     // Measured with the browser top at `WORK_Y`; it moves up with a hidden toolbar (spec: ui/toolbar-menu.md §5).
     let dy = r.y - super::WORK_Y;
     // The panel left of the splitter: 201 px measured, wider as the splitter is dragged (§9).
-    let bw = r.w - SPLITTER;
-    let bx = r.x + if super::browser_right(s) { SPLITTER } else { 0. };
+    let content = super::browser_content(s);
+    let (bx, bw) = (content.x, content.w);
     ui.hit(r, Action::Swallow, "");
+    let library = library::enabled();
+    let glass_dock = s.fl_aero && library;
+    let filter_button = crate::workspace_visibility::shown(file_filter::VISIBILITY) && !matches!(s.browser_tab, 5 | crate::shared_themes::TAB);
+    let studio_head = s.studio && library;
+    if studio_head {
+        ui.c.fill_cell(content, t.browser_list);
+        studio::head(ui, s, Rect::new(bx, r.y, bw, studio::HEAD));
+    } else if glass_dock {
+        aero::backdrop(ui, s, r);
+        aero::header(ui,s,filter_button);
+    } else {
     // Title bar.
-    ui.c.fill_rect(Rect::span(bx, bx + bw - 1.0, 83.0 + dy, 105.0 + dy), t.browser_title);
+    let title=Rect::span(bx, bx + bw - 1.0, 83.0 + dy, 105.0 + dy);
+    if s.fl_aero {os_ui::aero::glass(ui.c,title,t.browser_title,7.);}
+    else {ui.c.fill_rect(title,t.browser_title);}
     if s.vintage_2005 {crate::vintage_rack_art::header_middle(ui.c,Rect::new(bx,83.+dy,bw,23.));}
     let at = menu_at(s);
     let menu_open = s.playlist.popup.as_ref().is_some_and(|p| p.x == at.0 && p.y == at.1);
-    let mhov = ui.hit(Rect::new(bx + 2.0, 85.0 + dy, 16.0, 18.0), Action::BrowserMenu, "Browser options");
+    let mhov = ui.hit(Rect::new(bx + 2.0, 85.0 + dy, 16.0, 18.0), Action::BrowserMenu, language.text("Browser options"));
     if mhov || menu_open {
         ui.c.stroke_rrect(Rect::new(bx + 3.0, 86.0 + dy, 15.0, 16.0), 2.0, 1.2, t.browser_tab_outline);
     }
     icons::draw(ui.c, Icon::ArrowRight, Rect::new(bx + 5.0, 87.0 + dy, 12.0, 14.0), if mhov || menu_open { t.glyph } else { t.text_dim });
-    // Collapse structure and Reread structure (spec §4, "Title-bar icons"): outlined like the ▸ while hovered.
+    let tools_x=if s.ml_smooth || s.ml_clear || s.fl_aero {(bx+bw-44.).max(bx+17.)}else{bx+17.};
+    // Both folder actions use the same hover treatment as the Browser menu.
     for (r, icon, action, hint) in [
-        (Rect::new(bx + 17.0, 85.0 + dy, 16.0, 18.0), Icon::ArrowUp, Action::BrowserCollapse, "Collapse structure (Ctrl+Up)"),
-        (Rect::new(bx + 33.0, 85.0 + dy, 15.0, 18.0), Icon::Back, Action::BrowserReread, "Reread structure (Ctrl+R)"),
+        (Rect::new(tools_x, 85.0 + dy, 16.0, 18.0), Some(Icon::ArrowUp), Action::BrowserCollapse, "Collapse structure (Ctrl+Up)"),
+        (Rect::new(tools_x+16., 85.0 + dy, 15.0, 18.0), None, Action::BrowserReread, REFRESH_HINT),
     ] {
-        let hov = ui.hit(r, action, hint);
+        if icon.is_none() && !crate::workspace_visibility::shown(REFRESH_VISIBILITY) {
+            continue;
+        }
+        let hov = ui.hit(r, action, language.text(hint));
         if hov {
             ui.c.stroke_rrect(Rect::new(r.x + 1.0, 86.0 + dy, r.w - 1.0, 16.0), 2.0, 1.2, t.browser_tab_outline);
         }
-        icons::draw(ui.c, icon, Rect::new(r.x + 1.0, 87.0 + dy, 12.0, 14.0), if hov { t.glyph } else { t.text_dim });
+        let icon_rect = Rect::new(r.x + 1.0, 87.0 + dy, 12.0, 14.0);
+        let ink = if hov { t.glyph } else { t.text_dim };
+        if let Some(icon) = icon {
+            icons::draw(ui.c, icon, icon_rect, ink);
+        } else {
+            refresh_icon(ui.c, icon_rect, ink);
+        }
     }
-    ui.c.text_clip(os_ui::Font::new(14), bx + 52.0, 85.0 + dy, (bw - 56.0).max(0.0),
-        t.text_dim, crate::prefs::language::Language::current().text("Browser"));
+    let filter_x = if s.ml_smooth || s.ml_clear || s.fl_aero { tools_x - 68. } else { bx + bw - 68. };
+    if filter_button {
+        let rect = Rect::new(filter_x, 85. + dy, 64., 18.);
+        let active = s.browser_file_filter.supported_only;
+        let hovered = ui.hit(rect, Action::BrowserSupportedFiles, language.text("Supported files only"));
+        if active || hovered {
+            ui.c.stroke_rrect(rect, 3., 1., t.browser_tab_outline);
+        }
+        let label = language.text("Supported");
+        let font = ui.c.fit_font(os_ui::Font::new(11), label, rect.w - 6.0);
+        ui.c.text_center(font, rect, if active { t.accent } else { t.text }, label);
+    }
+    if s.ml_smooth || s.ml_clear || s.fl_aero {
+        let label = crate::prefs::language::Language::current().text(if s.ml_clear || s.fl_aero { "Browser" } else { "Library" });
+        let end = if filter_button { filter_x } else { tools_x };
+        let room = (end - bx - 25.).max(0.);
+        let font = if s.fl_aero {
+            (10..=17).rev().map(|size|os_ui::Font::new(size).bold())
+                .find(|&font|ui.c.text_width(font,label)<=room).unwrap_or(os_ui::Font::new(10))
+        } else { ui.c.fit_font(os_ui::Font::new(13).bold(), label, room - 1.) };
+        let top = 94. + dy - ui.c.line_height(font) / 2.;
+        if s.fl_aero {
+            ui.c.text_clip(font,bx+22.,top,room,t.text,label);
+        } else if ui.c.text_width(font, label) <= room {
+            ui.c.text(font, bx + 22., top, t.text, label);
+        }
+    } else {
+        let end = if filter_button { filter_x } else { bx + bw };
+        ui.c.text_clip(os_ui::Font::new(if s.graphite {12}else{14}),bx+52.,85.+dy,(end-bx-56.).max(0.),t.text_dim,crate::prefs::language::Language::current().text("Browser"));
+    }
+    if library {
+        let bar=Rect::new(bx,106.+dy,bw,36.);
+        ui.c.fill_rect(bar,t.browser_tabs);
+        let field=Rect::new(bx+5.,bar.y+4.,(bw-10.).max(1.),28.);
+        search_box(ui,s,field);
+        icons::draw(ui.c,Icon::Search,Rect::new(field.x+6.,field.cy()-7.,14.,14.),t.text_dim);
+    } else {
     // Tabs (spec ui/browser.md §1): FL's five without Online content, sharing the strip.
     ui.c.fill_rect(Rect::span(bx, bx + bw - 1.0, 106.0 + dy, (if s.vintage_2005 {127.0}else{141.0}) + dy), t.browser_tabs);
-    let tabs=tabs(s);
-    let step=((bw-6.)/tabs.len() as f32).min(50.);
-    for (slot,(i,icon,tip)) in tabs.into_iter().enumerate() {
+    let builtins = tabs(s);
+    let copies: Vec<_> = s.browser_tab_clones.visible().collect();
+    let step = ((bw - 6.) / (builtins.len() + copies.len()) as f32).min(50.);
+    let active_tab = s.browser_tab_clones.active_id().unwrap_or(s.browser_tab);
+    let items = builtins.into_iter().map(|(i, icon, name)| (i, icon, name, None))
+        .chain(copies.into_iter().enumerate().map(|(slot, (i, name))| (i, Icon::Page, name, Some(slot + 1))));
+    for (slot, (i, icon, tip, copy)) in items.enumerate() {
         let cx = bx + 3. + step*(slot as f32+0.5);
         let tab_w=(step-2.).min(36.);
         let rr = Rect::new(cx - tab_w/2., 108.0 + dy, tab_w, if s.vintage_2005 {18.0}else{30.0});
-        let hov = ui.hit(rr, Action::BrowserTab(i), tip);
-        let active = s.browser_tab == i;
-        if active { ui.c.stroke_rrect(rr, 4.0, 1.5, t.browser_tab_outline); }
-        let c = if hov || active { t.glyph } else { t.glyph.shade(-0.1) };
-        icons::draw(ui.c, icon, if s.vintage_2005 {Rect::new(cx-6.,111.+dy,12.,12.)}else{Rect::new(cx - 9.0, 114.0 + dy, 18.0, 18.0)}, c);
+        let hov = ui.hit(rr, Action::BrowserTab(i), if copy.is_some() { tip } else { language.text(tip) }.to_owned());
+        let active = active_tab == i;
+        let studio = super::lemon(ui);
+        if active && studio { os_ui::kit::lemon::raised_face(ui.c, rr, 6.0, t.button); }
+        else if active { ui.c.stroke_rrect(rr, 4.0, 1.5, t.browser_tab_outline); }
+        let c = if active && studio { t.main() } else if hov || active { t.glyph } else if studio { t.text_dim } else { t.glyph.shade(-0.1) };
+        let size = (if s.vintage_2005 { 12. } else { 18_f32 }).min(tab_w - 2.).max(1.);
+        if let Some(number) = copy {
+            ui.c.text_center(os_ui::Font::new(11), rr, c, &number.to_string());
+        } else {
+            icons::draw(ui.c, icon, Rect::new(cx - size / 2., rr.cy() - size / 2., size, size), c);
+        }
+    }
+    }
     }
     // List.
     let top = list_top(s);
     let search_on_top = opt(s,OPT_TOP);
-    if search_on_top {
+    if search_on_top && !library {
         ui.c.fill_rect(Rect::new(bx, (if s.vintage_2005 {128.0}else{LIST_Y}) + dy, bw, SEARCH_ROW), t.browser_footer);
         search_box(ui, s, Rect::new(bx + 13.0, (if s.vintage_2005 {128.0}else{LIST_Y}) + dy + 4.0, bw - 38.0, 20.0));
     }
-    if s.browser_tab==5 {
-        crate::plugin_downloads::paint(ui,s,Rect::new(bx,top,bw,(r.bottom()-FOOTER_H-top).max(0.)));
+    let body_inset=if library {library::content_inset(s)}else{0.};
+    {
+    let (bx,bw)=(bx+body_inset,bw-body_inset);
+    if s.browser_tab == crate::shared_themes::TAB {
+        let list = Rect::new(bx, top, bw, (r.bottom() - footer_h(s) - top).max(0.));
+        ui.c.push_clip(list);
+        ui.clip_hit_rect(list, |ui| crate::shared_themes::paint(ui, s, list));
+        ui.c.pop_clip();
+    } else if s.browser_tab==5 {
+        let list = Rect::new(bx, top, (bw - 4.).max(0.), (r.bottom() - footer_h(s) - top).max(0.));
+        ui.c.fill_rect(Rect { w: bw, ..list }, t.browser_list);
+        ui.c.push_clip(list);
+        ui.clip_hit_rect(list, |ui| crate::plugin_downloads::paint(ui, s, list));
+        ui.c.pop_clip();
     } else {
     let rows = rows(s);
     let info = info_path(&rows, s);
     let ih = info_h(&rows,s);
-    let list = Rect::span(bx + 13.0, bx + bw - 1.0, top, r.bottom() - FOOTER_H - ih);
-    ui.c.fill_rect(Rect::new(bx, top, 13.0, list.h), t.browser_tabs.shade(0.02));
-    ui.c.fill_rect(list, t.browser_list);
+    let list = Rect::span(bx + 13.0, bx + bw - 1.0, top, r.bottom() - footer_h(s) - ih);
+    if !glass_dock {
+    ui.c.fill_rect(Rect::new(bx, top, 13.0, list.h), if super::lemon(ui) { t.browser_list } else { t.browser_tabs.shade(0.02) });
+    if s.fl_aero {
+        ui.c.push_clip(list);
+        crate::wallpaper::aero(ui);
+        os_ui::aero::panel(ui.c,list,os_ui::aero::ICE.with_alpha(132),8.);
+        ui.c.pop_clip();
+    } else { ui.c.fill_rect(list, t.browser_list); }
+    }
     ui.hit(Rect::new(bx, top, bw, list.h), Action::BrowserList, "");
     ui.c.push_clip(Rect::new(bx, top, bw, list.h));
     let cats: [Color; 2] = [t.cat_project, t.cat_plugin_db];
     let rh=row_h(s);
     let scroll = s.browser_scroll.min((rows.len() as f32 * rh - list.h).max(0.0)).max(0.0);
     let sel = s.browser_sel.as_deref();
+    let favorite_files=if library {crate::browser::favorites()}else{Vec::new()};
     let mut marquee = None;
-    for (i, row) in rows.iter().enumerate() {
+    let first = (scroll / rh).floor() as usize;
+    for (i, row) in rows.iter().enumerate().skip(first.saturating_sub(1)) {
         let y = top + rh * i as f32 - scroll;
-        if y + rh < list.y || y > list.bottom() {
-            continue;
-        }
-        let x = bx + 13.0 + INDENT * f32::from(row.depth);
+        if y > list.bottom() { break; }
+        if y + rh < list.y { continue; }
+        let x = bx + 13.0 + INDENT * f32::from(row.depth)
+            + if glass_dock && s.browser_tab==0 {16.} else {0.};
         let rect = Rect::new(bx + 13.0, y, bw - 13.0, rh);
+        // Translate only rows whose identity comes from a built-in section.
+        let key = row.key.as_str();
+        let static_row = matches!(key, "1:Current project" | "0:Plugin database" | "2:Plugin database"
+            | "4:Plugin presets" | "single:roots" | "collection:parent")
+            || key.ends_with("/<factory>")
+            || key.strip_prefix("1:Current project/").is_some_and(|part| PROJECT.iter().any(|(name, _)| part == *name))
+            || matches!(key, "2:Plugin database/Generators" | "2:Plugin database/Effects"
+                | "0:Plugin database/Generators" | "0:Plugin database/Effects");
+        let caption = if static_row { language.text(&row.label) } else { row.label.as_str() };
         // A parameter row's hint carries its value (spec: plugins/plugin-parameters.md §6); read for the hovered row only.
         let hint = match row.item {
             Item::Param(key, index) if ui.hovering(rect) => crate::params::row_hint(s, key, index),
-            _ => row.label.clone(),
+            _ => caption.to_owned(),
         };
         if t.style.vintage_2005 {
             ui.c.fill_rect(Rect::new(rect.x, rect.y, rect.w - 3.0, 1.0), Color::rgb(0x4b565c));
             ui.c.fill_rect(Rect::new(rect.x, rect.bottom()-1., rect.w - 3.0, 1.0), Color::rgb(0x242e34));
             ui.c.fill_rect(Rect::new(rect.right()-4.0, rect.y, 1.0, rect.h), Color::rgb(0x4b565c));
         }
-        let hov = ui.hit(rect, Action::BrowserRow(i), hint);
+        let hov = ui.hit(rect.intersect(&list), Action::BrowserRow(i), hint);
         if sel == Some(row.key.as_str()) || s.browser_samples.contains(&row.key) || hov || crate::browser_pick::selected(s, &row.key) {
-            ui.c.fill_rect(rect, t.browser_row_hi);
+            if glass_dock {
+                let hi=Rect::new(rect.x+1.,rect.y+1.,(rect.w-9.).max(0.),rect.h-2.);
+                os_ui::aero::glass(ui.c,hi,if hov {os_ui::aero::ICE} else {os_ui::aero::SKY},7.);
+            } else if s.studio {
+                let face = if picked(s, row) { t.main() } else { t.browser_row_hi };
+                ui.c.fill_rrect(Rect::new(rect.x - 6.0, rect.y + 0.5, rect.w - 2.0, rect.h - 1.0), 5.0, face);
+            } else if super::lemon(ui) { ui.c.fill_rrect(Rect::new(rect.x - 7.0, rect.y, rect.w + 3.0, rect.h), 5.0, t.browser_row_hi); }
+            else { ui.c.fill_rect(rect, t.browser_row_hi); }
         }
         let base = match row.cat {
             FOLDER => t.browser_folder,
             FILE => t.text.shade(-0.08),
             c => cats[usize::from(c).min(1)],
         };
-        let base = if s.vintage_2005 && row.depth == 0 && row.open.is_some() {
+        let base = if s.fl_aero { t.text } else if s.vintage_2005 && row.depth == 0 && row.open.is_some() {
             match row.label.as_str() {
                 "Automation" | "Channel presets" | "Mixer presets" | "Packs" | "Scores" | "Plugin presets" => Color::rgb(0xaa879c),
                 "Current project" | "Projects" | "Projects bones" => Color::rgb(0xb38c77),
@@ -938,13 +1200,22 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         let c = if row.bright { base.shade(0.12) } else if row.depth > 0 { base.shade(-0.06) } else { base };
         let c = if opt(s,OPT_CONTRAST) {t.text} else {c};
         let c = if matches!(row.item, Item::History(e) if s.history.undone(e)) { t.text_faint } else { c };
+        let on = s.studio && picked(s, row);
+        let c = if on { t.on_main() } else { c };
         // Expander: only an opened node shows its ▾ in the gutter (FL screenshots, spec §2).
-        if row.open == Some(true) && s.browser_search.is_empty() {
+        if s.studio && row.open.is_some() && s.browser_search.is_empty() {
+            let dir = if row.open == Some(true) { os_ui::kit::Dir::Down } else { os_ui::kit::Dir::Right };
+            os_ui::kit::chevron(ui.c, x - 4.0, y + rh / 2.0, 3.2, dir, if on { c } else { t.text_dim });
+        } else if !s.fl_aero && row.open == Some(true) && s.browser_search.is_empty() {
             let (ax, cy) = (x - 9.0, y + rh / 2.0);
             for k in 0..4 {
                 let k = k as f32;
                 ui.c.fill_rect(Rect::new(ax + k, cy - 2.0 + k, 7.0 - 2.0 * k, 1.0), t.text_dim);
             }
+        }
+        if library && !s.studio && library::library_tab(s.browser_tab) && row.depth>0 && s.browser_search.is_empty() {
+            ui.c.fill_rect(Rect::new(x-10.,y,1.,rh),t.splitter);
+            ui.c.fill_rect(Rect::new(x-10.,y+rh*0.5,5.,1.),t.splitter);
         }
         // File-type tints (spec §6): audio / project orange, MIDI blue.
         let ic = match row.icon {
@@ -952,13 +1223,27 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             Icon::PianoRoll if row.cat == FILE => t.cat_plugin_db,
             _ => c,
         };
-        let label_x=x+if s.vintage_2005 {17.}else{25.};
+        let label_x=x+if s.vintage_2005 {17.}else if s.fl_aero && row.open.is_some() {36.}else{25.};
         let original_tree = s.vintage_2005 && row.open.is_some() &&
             crate::vintage_skin::native(ui.c, "SBItem", usize::from(row.open == Some(true)), x, y);
-        if !original_tree {
-            icons::draw(ui.c,row.icon,if s.vintage_2005 {Rect::new(x+3.,y+1.,10.,10.)}else{Rect::new(x+6.,y+3.,17.,17.)},ic);
+        if s.fl_aero && row.open.is_some() {
+            aero::folder(ui,x,y+rh*0.5,row,!s.browser_search.is_empty());
+        } else if s.studio {
+            let place = Rect::new(x + 5.0, y, 17.0, rh);
+            if matches!(row.icon, Icon::Folder | Icon::FolderOpen | Icon::FolderPlus) {
+                super::glyphs::draw(ui, &super::glyphs::FOLDER, place, 15.0, if on { c } else { Color::rgb(0x6aa9ec) });
+            } else {
+                icons::draw(ui.c, row.icon, Rect::new(place.x + 1.0, place.cy() - 7.5, 15.0, 15.0), if on { c } else { t.text_dim });
+            }
+        } else if !original_tree {
+            icons::draw(ui.c,row.icon,if s.vintage_2005 {Rect::new(x+3.,y+1.,10.,10.)}else{Rect::new(x+6.,y+(rh-17.)*0.5,17.,17.)},ic);
         }
-        let (f,w)=(if s.vintage_2005 {os_ui::Font::vintage(11)}else{os_ui::Font::new(17)},bx+bw-15.-label_x);
+        let (f,w)=(if s.vintage_2005 {os_ui::Font::vintage(11)}else{os_ui::Font::new(if s.fl_aero || s.studio { 14 } else if s.graphite { 12 } else { 17 })},bx+bw-15.-label_x);
+        let f=if s.fl_aero && row.open.is_some() {os_ui::Font::new(if s.browser_tab==0 {16} else {15}).bold()} else {f};
+        let label_y=if s.fl_aero || s.studio {y+(rh-ui.c.line_height(f))*0.5} else {y+if s.vintage_2005 {1.}else{0.}};
+        let star_rect=Rect::new(rect.right()-32.,y,19.,rh);
+        let w=if library && rect.bottom()<=list.bottom()+0.1 && rect.y>=list.y &&
+            library::paint_star(ui,s,row,i,star_rect,&favorite_files){(w-20.).max(1.)}else{w};
         let w=if let Item::Param(key,index)=row.item {
             if s.params.generic_editor==Some(key) {
                 let width=(w*0.42).clamp(25.,65.);
@@ -967,17 +1252,39 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
                     let v=list.values.get(&entry.id).copied().unwrap_or(entry.default);
                     ui.c.fill_rrect(value,3.,t.sunken);
                     ui.c.text_center(os_ui::Font::new(11),value,t.text,&format!("{:.1}%",100.*v));
-                    if !entry.read_only{ui.hit(value,Action::GenericValue(key,index),"Edit parameter value");}
+                    if !entry.read_only {
+                        let hint = if crate::workspace_visibility::shown(crate::params::GENERIC_GESTURES_VISIBILITY) {
+                            "Click to type • Drag to adjust • Alt-click to reset"
+                        } else {
+                            "Edit parameter value"
+                        };
+                        ui.hit(value, Action::GenericValue(key, index), hint);
+                    }
                 }
                 (w-width-12.).max(0.)
             }else{w}
         }else if s.params.generic_editor.is_some_and(|key|row.key==parameter_node_key(key) || crate::params::node_key(s,key).as_ref()==Some(&row.key)) {
             let button=Rect::new(rect.right()-71.,y+2.,58.,rh-4.);
-            ui.c.fill_rrect(button,3.,t.button_hi);ui.c.text_center(os_ui::Font::new(11),button,t.text,"Presets");
-            ui.hit(button,Action::GenericPresets(s.params.generic_editor.unwrap()),"Plugin presets");
-            (w-72.).max(0.)
+            ui.c.fill_rrect(button,3.,t.button_hi);
+            let presets = language.text("Presets");
+            let font = ui.c.fit_font(os_ui::Font::new(11), presets, button.w - 4.0);
+            ui.c.text_center(font, button, t.text, presets);
+            ui.hit(button, Action::GenericPresets(s.params.generic_editor.unwrap()), language.text("Plugin presets"));
+            let key = s.params.generic_editor.unwrap();
+            if crate::plugin_midi::ports(&s.project, key).is_some()
+                && crate::workspace_visibility::shown(crate::plugin_midi::VISIBILITY) && w >= 134.0
+            {
+                let routing = Rect::new(button.x-58.,y+2.,54.,rh-4.);
+                ui.c.fill_rrect(routing,3.,t.button_hi);
+                let label = language.text("Routing");
+                let font = ui.c.fit_font(os_ui::Font::new(11), label, routing.w - 4.0);
+                ui.c.text_center(font, routing, t.text, label);
+                ui.hit(routing, Action::GenericRouting(key), language.text("MIDI routing"));
+                (w-132.).max(0.)
+            } else { (w-72.).max(0.) }
         }else{w};
-        let over = ui.c.text_width(f, &row.label) - w;
+        let w=w.max(0.);
+        let over = ui.c.text_width(f, caption) - w;
         // Hovered, a label that does not fit scrolls (§9) rather than being cut.
         if hov && over > 0.0 {
             let now = crate::anim::now();
@@ -985,23 +1292,26 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
             let off = marquee_offset(now.duration_since(since).as_secs_f32(), over);
             let lr = Rect::new(label_x, y, w, rh);
             ui.c.push_clip(lr);
-            ui.c.text(f, lr.x - off, y, c, &row.label);
+            ui.c.text(f, lr.x - off, if s.fl_aero || s.studio {label_y}else{y}, c, caption);
             ui.c.pop_clip();
             marquee = Some(Marquee { key: row.key.clone(), since, rect: lr, over, off });
             continue;
         }
-        let label = if row.path.is_some() { middle_cut(ui, f, &row.label, w) } else { row.label.clone() };
-        ui.c.text_clip(f, label_x, y+if s.vintage_2005 {1.}else{0.}, w, c, &label);
+        let label = if row.path.is_some() { Cow::Owned(middle_cut(ui, f, caption, w)) } else { Cow::Borrowed(caption) };
+        if glass_dock && row.open.is_some() {
+            ui.c.text_clip(f,label_x,label_y+1.,w,os_ui::aero::WHITE.with_alpha(187),&label);
+        }
+        ui.c.text_clip(f, label_x, label_y, w, c, &label);
     }
     *s.browser_marquee.borrow_mut() = marquee;
-    let empty = if !s.browser_search.is_empty() { if search_busy(s) { "Searching samples..." } else { "No matches" } } else if s.browser_tab == PARAMETERS_TAB { "Load a plugin to browse parameters" } else if s.browser_tab == 3 { "No favorites yet" } else { "No samples yet" };
+    let empty = if !s.browser_search.is_empty() { if search_busy(s) { "Searching samples..." } else { "No matches" } } else if s.browser_tab == PARAMETERS_TAB { "Load a plugin to browse parameters" } else if s.browser_tab == 3 { "No favorites yet" } else if s.browser_tab>=100 {"Right-click an item to add it here"} else if library::library_tab(s.browser_tab) {"No items yet"} else { "No samples yet" };
     if rows.is_empty() {
         if s.browser_tab == 0 && s.browser_search.is_empty() {
             crate::starter_pack::paint_empty(ui, list);
-        } else { ui.c.text(os_ui::Font::new(14).italic(), bx + 22.0, top + 6.0, t.text_faint, empty); }
+        } else { ui.c.text(os_ui::Font::new(14).italic(), bx + 22.0, top + 6.0, t.text_faint, language.text(empty)); }
     } else if s.browser_tab == 0 { crate::starter_pack::paint_status(ui, list); }
     ui.c.pop_clip();
-    if let Some((track, thumb)) = scrollbar(s) {
+    if let Some((track, thumb)) = scrollbar_for(s,list.h,rows.len()) {
         ui.c.fill_rect(track, t.browser_list);
         let hover = ui.hit(track, Action::BrowserScroll, "Drag to scroll samples");
         ui.c.fill_rrect(thumb, 3., if hover { t.text_dim } else { t.splitter.shade(0.15) });
@@ -1011,30 +1321,58 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect) {
         paint_info(ui, s, p, Rect::new(bx, list.bottom(), bw, ih));
     }
     }
+    }
+    if studio_head {
+        if s.native_view == Some(crate::app::Win::Browser) { return; }
+        let x = if super::browser_right(s) { r.x } else { bx + bw };
+        ui.c.fill_cell(Rect::new(x, r.y, 1.0, r.h), t.window_border);
+        ui.hit(Rect::new(x - 3.0, r.y, 7.0, r.h), Action::BrowserSplitter, "");
+        return;
+    }
     // Footer: the search field takes the width the splitter adds.
     let fy = r.bottom() - 27.0;
-    ui.c.fill_rect(Rect::new(bx, fy, bw, 27.0), t.browser_footer);
-    let field = Rect::new(bx + 13.0, fy + 4.0, bw - 38.0, 20.0);
+    if glass_dock {
+        os_ui::aero::panel(ui.c,Rect::new(bx+5.,fy,(bw-9.).max(0.),25.),os_ui::aero::ICE.with_alpha(191),8.);
+    } else { ui.c.fill_rect(Rect::new(bx, fy, bw, 27.0), t.browser_footer); }
+    let studio = super::lemon(ui);
+    let field = if studio && !search_on_top { Rect::new(bx + 6.0, fy + 3.0, bw - 13.0, 21.0) } else { Rect::new(bx + 13.0, fy + 4.0, bw - 38.0, 20.0) };
+    if library {
+        let footer = Rect::new(bx, fy, bw, 27.);
+        let action_width = library::folder_button(ui, s, footer);
+        ui.c.text_clip(os_ui::Font::new(13),bx+18.,fy+5.,(bw-26.-action_width).max(0.),t.text_dim,&library::title(s));
+    } else {
     if !search_on_top {
         search_box(ui, s, field);
     } else {
         ui.c.fill_rrect(field, 3.0, t.sunken);
     }
-    icons::draw(ui.c, Icon::Folder, Rect::new(field.right() - 18.0, fy + 7.0, 14.0, 14.0), t.text_faint);
-    let glass = Rect::new(bx + bw - 23.0, fy + 3.0, 21.0, 21.0);
+    if !studio { icons::draw(ui.c, Icon::Folder, Rect::new(field.right() - 18.0, fy + 7.0, 14.0, 14.0), t.text_faint); }
+    let glass = if studio && !search_on_top { Rect::new(field.x + 2.0, fy + 3.0, 21.0, 21.0) } else { Rect::new(bx + bw - 23.0, fy + 3.0, 21.0, 21.0) };
     let hov = ui.hit(glass, Action::BrowserSearch, "Search the browser (Enter = find next, Esc = clear)");
-    icons::draw(ui.c, Icon::Search, Rect::new(glass.x + 2.0, fy + 5.0, 17.0, 17.0), if hov { t.browser_search.shade(0.2) } else { t.browser_search });
+    if studio {
+        icons::draw(ui.c, Icon::Search, Rect::new(glass.x + 3.5, fy + 7.0, 13.0, 13.0), if hov { t.text } else { t.text_dim });
+    } else {
+        icons::draw(ui.c, Icon::Search, Rect::new(glass.x + 2.0, fy + 5.0, 17.0, 17.0), if hov { t.browser_search.shade(0.2) } else { t.browser_search });
+    }
+    }
+    if library {library::paint(ui,s);}
     if t.style.vintage_2005 {
         let frame = Rect::new(bx + 1., r.y+1., bw-2., r.h-2.);
         ui.c.stroke_rrect(frame,0.,1.,t.window_border);
         ui.c.stroke_rrect(frame.inset(1.),0.,1.,t.toolbar_edge);
         ui.c.stroke_rrect(frame.inset(3.),0.,1.,t.window_border);
     }
+    if s.native_view == Some(crate::app::Win::Browser) { return; }
     let split_x = if super::browser_right(s) { r.x } else { bx + bw };
     // Splitter: drags the browser's width (§9).
-    ui.c.fill_rect(Rect::new(split_x, r.y, 6.0, r.h), t.splitter);
-    ui.c.fill_rect(Rect::new(split_x + 6.0, r.y, 2.0, r.h), t.splitter_dark);
-    if s.native_view == Some(crate::app::Win::Browser) { return; }
+    if glass_dock {
+        // The Aero dock draws its own edge.
+    } else if studio {
+        ui.c.fill_rect(Rect::new(split_x, r.y, SPLITTER, r.h), t.splitter_dark);
+    } else {
+        ui.c.fill_rect(Rect::new(split_x, r.y, 6.0, r.h), t.splitter);
+        ui.c.fill_rect(Rect::new(split_x + 6.0, r.y, 2.0, r.h), t.splitter_dark);
+    }
     ui.hit(Rect::new(split_x, r.y, SPLITTER, r.h), Action::BrowserSplitter, "Browser: drag to resize, double-click for the default width");
 }
 
@@ -1060,6 +1398,9 @@ fn middle_cut(ui: &mut Ui, f: os_ui::Font, text: &str, w: f32) -> String {
 /// The primary library plus all user-added folders; shared by browsing and recursive search.
 pub(crate) fn library_roots(s: &State) -> Vec<PathBuf> {
     let mut roots=vec![samples_root()];
+    if let Some(folder) = crate::loop_starter::library_folder().filter(|p| p.is_dir() && !roots[0].eq(*p)) {
+        roots.push(folder.to_path_buf());
+    }
     for path in &s.browser_folders {if !roots.contains(path) {roots.push(path.clone());}}
     roots[1..].sort_by_key(|p|root_label(s,p).to_lowercase());
     roots
@@ -1073,38 +1414,73 @@ pub fn samples_root() -> PathBuf {
 
 /// Where the options menu opens (just below the title bar's ▸, spec §4).
 pub fn menu_at(s: &State) -> (f32, f32) {
+    if s.fl_aero && library::enabled() {
+        let title=aero::title(s);
+        return (title.x,title.bottom());
+    }
     (super::browser_content(s).x + 1.0, 105.0 + super::work_y(s) - super::WORK_Y)
 }
 
 /// The search field (spec §5): typed text, a caret while focused; click focuses.
 fn search_box(ui: &mut Ui, s: &State, r: Rect) {
     let t = ui.t;
-    ui.hit(r, Action::BrowserSearch, "Search the browser (Enter = find next, Esc = clear)");
-    ui.c.fill_rrect(r, 3.0, t.sunken);
-    if s.browser_search_focus {
-        ui.c.stroke_rrect(r, 3.0, 1.0, t.browser_search);
-    }
-    let f = os_ui::Font::new(14);
-    let edit_tags=s.browser_tag_edit.is_some();
-    let label_w=if edit_tags { 34. } else { 0. };
-    if edit_tags { ui.c.text_clip(f,r.x+5.,r.y+1.,label_w,t.accent,"Tags:"); }
-    let text_w = (r.w - 26.0-label_w).max(1.);
-    // Show the end of a long query.
-    let mut shown: &str = s.browser_tag_edit.as_ref().map_or(s.browser_search.as_str(),|(_,text)|text.as_str());
-    if s.browser_tag_edit.is_some(){ui.c.stroke_rrect(r,3.,1.,t.accent);}
-    while ui.c.text_width(f, shown) > text_w && !shown.is_empty() {
-        let cut = shown.char_indices().nth(1).map_or(shown.len(), |(i, _)| i);
-        shown = &shown[cut..];
-    }
-    if shown.is_empty() && !s.browser_search_focus {
-        ui.c.text_clip(f, r.x + 5.0, r.y + 1.0, text_w, t.text_faint, if s.browser_tab==5 {"Search plugins..."}else if s.browser_tab==PARAMETERS_TAB {"Search parameters..."}else{"Search samples..."});
+    let language = Language::current();
+    let editing_extensions = s.browser_extension_edit.as_ref().map(|(target, _)| *target);
+    let hint = if editing_extensions.is_some() {
+        "Enter file extensions separated by commas (Enter to apply, Esc to cancel)"
+    } else { "Search the browser (Enter = find next, Esc = clear)" };
+    ui.hit(r, Action::BrowserSearch, hint);
+    let modern = library::enabled();
+    let studio = super::lemon(ui);
+    if s.fl_aero {
+        aero::search(ui,r,s.browser_search_focus);
     } else {
-        ui.c.text_clip(f, r.x + 5.0+label_w, r.y + 1.0, text_w, t.glyph, shown);
-    }
+    let radius = if studio { r.h / 2.0 } else { 3.0 };
+    ui.c.fill_rrect(r, radius, t.sunken);
     if s.browser_search_focus {
-        let cx = r.x + 6.0 + label_w+ui.c.text_width(f, shown);
-        ui.c.fill_rect(Rect::new(cx, r.y + 4.0, 1.0, r.h - 8.0), t.glyph);
+        ui.c.stroke_rrect(r, radius, 1.0, t.browser_search);
     }
+    }
+    // The Studio skin's magnifier sits inside the field; the library's has its own place.
+    let r = if studio && !modern && !opt(s, OPT_TOP) { Rect::new(r.x + 18.0, r.y, r.w - 18.0, r.h) } else { r };
+    search_field_in(ui, s, r, modern, hint);
+}
+
+/// The search field's text in `r`, for a head that draws the field itself.
+fn search_field(ui: &mut Ui, s: &State, r: Rect) {
+    let hint = if s.browser_extension_edit.is_some() {
+        "Enter file extensions separated by commas (Enter to apply, Esc to cancel)"
+    } else { "Search the browser (Enter = find next, Esc = clear)" };
+    ui.hit(r, Action::BrowserSearch, hint);
+    search_field_in(ui, s, Rect::new(r.x - 5.0, r.y + 2.0, r.w + 26.0, r.h - 4.0), false, hint);
+}
+
+fn search_field_in(ui: &mut Ui, s: &State, r: Rect, modern: bool, hint: &'static str) {
+    let t = ui.t;
+    let language = Language::current();
+    let editing_extensions = s.browser_extension_edit.as_ref().map(|(target, _)| *target);
+    let f = os_ui::Font::new(if s.graphite { 11 } else { 14 });
+    let edit_tags=s.browser_tag_edit.is_some();
+    let inset=if modern{24.}else{0.};
+    let r=Rect::new(r.x+inset,r.y+if modern{4.}else{0.},r.w-inset,r.h-if modern{8.}else{0.});
+    let collection=s.browser_library.edit.as_ref();
+    let label_w=if collection.is_some(){40.}else if edit_tags || editing_extensions.is_some() {34.} else {0.};
+    if let Some(target) = editing_extensions {
+        let label = match target { file_filter::Extensions::Show => "Show", file_filter::Extensions::Hide => "Hide" };
+        ui.c.text_clip(f, r.x + 5., r.y + 1., label_w, t.accent, language.text(label));
+    }
+    if collection.is_some(){ui.c.text_clip(f,r.x+5.,r.y+1.,label_w,t.accent,language.text("Name"));}
+    if edit_tags { ui.c.text_clip(f,r.x+5.,r.y+1.,label_w,t.accent,"Tags:"); }
+    if s.browser_tag_edit.is_some(){ui.c.stroke_rrect(r,3.,1.,t.accent);}
+    let inner = Rect::new(r.x + 5.0 + label_w, r.y, (r.w - 26.0 - label_w).max(1.0), r.h);
+    let placeholder = if editing_extensions.is_some() { "e.g. wav, flac" } else if s.browser_tab == crate::shared_themes::TAB { "Search themes or authors..." } else if s.browser_tab == 5 { "Search plugins..." } else if s.browser_tab == PARAMETERS_TAB {
+        "Search parameters..."
+    } else if modern { "Search..." } else { "Search samples..." };
+    use crate::dialog::text;
+    let field = s.browser_field();
+    let origin = text::paint(ui, inner, field, s.browser_search_focus, f, t.glyph, t.accent.with_alpha(90), language.text(placeholder));
+    text::carets(ui, r, field, f, origin, |i| Action::TextCaret(text::Target::Browser, i),
+        hint);
 }
 
 /// Rect of the drag label at mouse position (x, y).
@@ -1128,6 +1504,60 @@ pub fn paint_ghost(ui: &mut Ui, s: &State) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn browser_search_updates_partial_hits_after_sort_typing_and_tag_edits() {
+        let mut app = crate::app::App::new(None);
+        let s = &mut app.state;
+        let mut index = SearchIndex::default();
+        let sample = |name: &str| Row {
+            key: name.to_owned(), depth: 0, label: name.to_owned(), icon: Icon::FileAudio,
+            cat: FILE, open: None, bright: false, item: Item::Sample(name.to_owned()), path: None,
+        };
+        let labels = |index: &mut SearchIndex, s: &State, query: &str| {
+            index.matching(s, query).into_iter().map(|r| r.label).collect::<Vec<_>>()
+        };
+        index.data.lock().unwrap().rows.entries.push(sample("Kick B"));
+        assert_eq!(labels(&mut index, s, "ki"), ["Kick B"]);
+        index.data.lock().unwrap().rows.entries.push(sample("Kick A"));
+        assert_eq!(labels(&mut index, s, "ki"), ["Kick B", "Kick A"]);
+        {
+            let mut data = index.data.lock().unwrap();
+            data.rows.order = vec![1, 0];
+            data.done = true;
+        }
+        assert_eq!(labels(&mut index, s, "ki"), ["Kick A", "Kick B"]);
+        assert_eq!(labels(&mut index, s, "kick b"), ["Kick B"]);
+        assert_eq!(labels(&mut index, s, "ki"), ["Kick A", "Kick B"]);
+        assert!(labels(&mut index, s, "drum").is_empty());
+        s.browser_tags.insert("Kick B".into(), vec!["Drum".into()]);
+        index.clear_hits();
+        assert_eq!(labels(&mut index, s, "drum"), ["Kick B"]);
+    }
+
+    #[test]
+    fn search_index_publishes_all_rows_in_case_insensitive_order() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["Zulu.wav", "alpha.wav", "Beta.txt"] {
+            std::fs::write(dir.path().join(name), []).unwrap();
+        }
+        let mut index = SearchIndex::default();
+        ensure_index(&mut index, vec![dir.path().to_owned()]);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            let data = index.data.lock().unwrap();
+            if data.done {
+                assert_eq!(data.samples, 2);
+                assert_eq!(data.rows.order.len(), 4);
+                let files: Vec<_> = data.rows.iter().filter(|r| r.open.is_none()).map(|r| r.label.as_str()).collect();
+                assert_eq!(files, ["alpha", "Beta", "Zulu"]);
+                break;
+            }
+            drop(data);
+            assert!(std::time::Instant::now() < deadline, "index did not finish");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
 
     #[test]
     fn sample_library_defaults_to_active_profile_and_keeps_explicit_choice() {

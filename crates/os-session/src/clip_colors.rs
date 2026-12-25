@@ -75,6 +75,19 @@ pub fn hsl(h: f32, s: f32, l: f32) -> [f32; 3] {
     [(r + m) * 255.0, (g + m) * 255.0, (b + m) * 255.0]
 }
 
+/// Whether `color` is one a new clip channel gets with the setting off (`OFF`, any hue): the extremes of the six hue
+/// sectors. A project has no note of its own that a channel's colour was never chosen.
+pub fn default_audio_color(color: Rgb) -> bool {
+    static RANGE: std::sync::LazyLock<([u8; 3], [u8; 3])> = std::sync::LazyLock::new(|| {
+        let c = stored(hsl(0., OFF.0, OFF.1));
+        let d = stored(hsl(180., OFF.0, OFF.1));
+        ([d.r, c.g, c.b], [c.r, d.g, d.b])
+    });
+    let rgb = [color.r, color.g, color.b];
+    let (lo, hi) = *RANGE;
+    (0..3).all(|i| (lo[i]..=hi[i]).contains(&rgb[i])) && (0..3).any(|i| rgb[i] == lo[i]) && (0..3).any(|i| rgb[i] == hi[i])
+}
+
 impl ClipColors {
 
     /// The colour for random `seed`.

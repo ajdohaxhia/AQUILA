@@ -6,7 +6,7 @@
 use os_model::{RecordingPoint as Point,InputMonitoring};
 use crate::{app::{App,State},mixer::{MCmd,MHit},playlist::{Cmd,PItem,Mark,Popup}};
 pub const VISIBILITY:&str="visible_mixer-recording-pickup";
-pub use os_session::recording_pickup::{engine, rate, stop, retarget, point, push, delay};
+pub use os_session::recording_pickup::{delay, engine, has_audio, point, push_from, rate, resume_device, retarget, stop};
 pub fn start(s: &State, tracks: &[u16], secs: f64) {
     let tracks: Vec<_> = tracks.iter().map(|&track| (track, settings(s, track).point)).collect();
     os_session::recording_pickup::start(&tracks, secs);
@@ -47,6 +47,31 @@ mod tests {
     fn source(i: usize) -> &'static os_session::capture::Capture {
         if i == 0 { os_session::capture::capture() } else { os_session::capture::extra_capture(i - 1) }
     }
+    fn push(track:usize,rate:u32,frame:u64,delay:u32,audio:&[f32]) { push_from(1,track,rate,frame,delay,audio); }
+    #[test]
+    fn recovery_skips_already_recorded_frames_and_preserves_intentional_loops() {
+        let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        let mut app = App::new(None);
+        *app.state.project = crate::app::test_project();
+        start(&app.state, &[1,2], 0.);
+        let block = |owner, track, first, len| {
+            let samples: Vec<_> = (first..first+len).flat_map(|i| [i as f32; 2]).collect();
+            push_from(owner, track, 48000, first, 0, &samples);
+        };
+        block(1,1,100,64); block(1,2,100,48);
+        resume_device(2);
+        for track in [1,2] {
+            block(2,track,120,24); block(2,track,144,40);
+            assert_eq!(source(track-1).frames(),84);
+            block(2,track,100,32);
+            assert_eq!(source(track-1).frames(),116);
+        }
+        resume_device(3);
+        block(3,1,172,12); block(3,1,100,40);
+        assert_eq!(source(0).frames(),124);
+        stop(); crate::capture::stop_group();
+    }
+
     #[test]
     fn recording_pickup_preroll_loop_and_multiple_sources() {
         let _lock=crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e|e.into_inner());

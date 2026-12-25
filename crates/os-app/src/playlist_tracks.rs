@@ -4,12 +4,18 @@
 
 //! Optional track controls in the ordinary Playlist. Binding happens on an edit,
 //! never while drawing headers or opening a picker.
-use crate::{app::{Action,App,State},attached_mixer as attached,mixer,playlist as pl};
+use std::collections::{BTreeSet,HashMap};
+
+use crate::{app::{Action,App,State},attached_mixer as attached,knobs::{Control,KnobId},mixer,playlist as pl};
 use os_model::{ChannelKind,ClipSource};
 pub mod drops;
 
 pub const VISIBILITY:&str="visible_playlist-direct-record-instrument";
 pub(crate) const INSTRUMENT_FEEDBACK:&str="visible_playlist-instrument-feedback";
+pub(crate) const INSTRUMENT_ACTIONS: &str = "visible_playlist-instrument-actions";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum InstrumentAction { Clone, Delete }
 
 /// Header feedback uses saved lane bindings/routing, never a scan through pattern notes.
 pub(crate) fn header_instrument(s:&State,row:u16)->Option<usize>{
@@ -41,6 +47,77 @@ pub(crate) fn instrument_menu(app:&mut App,row:u16)->Option<String>{
     }));
     app.state.playlist.popup=Some(pl::Popup{x:app.mouse.0,y:app.mouse.1+10.,items,sub:None,scroll:[0;2],cascade:vec![]});
     app.invalidate();None
+}
+
+pub(crate) fn instrument_context_menu(app: &mut App, item: usize) -> bool {
+    if !crate::workspace_visibility::shown(INSTRUMENT_ACTIONS) { return false; }
+    let Some(choice) = app.state.playlist.popup.as_ref().and_then(|menu| menu.items.get(item)) else { return false; };
+    let pl::Cmd::Mixer(mixer::MCmd::PlaylistInstrument(row, id)) = choice.cmd else { return false; };
+    let actions = [("Clone instrument", InstrumentAction::Clone), ("Delete instrument…", InstrumentAction::Delete)];
+    let items = actions.into_iter().map(|(label, action)|
+        pl::PItem::new(label, pl::Cmd::Mixer(mixer::MCmd::PlaylistInstrumentAction(row, id, action)))).collect();
+    app.state.playlist.popup = Some(pl::Popup {
+        x: app.mouse.0, y: app.mouse.1, items, sub: None, scroll: [0; 2], cascade: Vec::new(),
+    });
+    app.invalidate();
+    true
+}
+
+pub(crate) fn edit_instrument(app: &mut App, row: u16, id: u16, action: InstrumentAction) -> Option<String> {
+    use crate::history::{Rows, Snap};
+    let s = &app.state;
+    if !writable(s, row) {
+        return Some("Unlock or unfreeze this track before editing instruments".into());
+    }
+    if s.rec.recording() || app.audio_rec.is_some() {
+        return Some("Finish recording before changing track instruments".into());
+    }
+    let source = instruments(s, row).into_iter().find(|&ch| s.project.channels[ch].index == id)?;
+    let channel = &s.project.channels[source];
+    if mixer::locked(s, channel.mixer_track) || owner(s, row).is_some_and(|n| mixer::locked(s, n)) {
+        return Some(mixer::LOCK_MESSAGE.into());
+    }
+    if action == InstrumentAction::Delete {
+        return crate::rack::run(app, crate::rack::RCmd::Delete(source));
+    }
+    let index = s.project.channels.len();
+    if index >= 0x4000 { return Some("Channel limit reached".into()); }
+    let mut clone = channel.clone();
+    clone.name = Some(crate::rack::clone_name(s, source));
+    let copy = app.plugin_copy(source);
+    if copy.is_none() && (channel.kind == ChannelKind::Plugin || app.plugins.hosted.contains_key(&source)) {
+        return Some("The instrument could not provide settings for an independent clone".into());
+    }
+    let back = copy.map(|(plugin, state)| (index, plugin, state)).into_iter().collect::<Vec<_>>();
+    if let Some((_, plugin, state)) = back.first()
+        && let Err(error) = app.plugins.create_with(index, *plugin, Some(state))
+    {
+        return Some(format!("Could not clone instrument: {error}"));
+    }
+    let s = &mut app.state;
+    let hosted = !back.is_empty();
+    let before = Rows::now(s, false, vec![index], back);
+    crate::history::record(s, "Clone Playlist instrument", Snap::Rows(Box::new(before)));
+    crate::rack::push_channel(s, clone);
+    let arrangement = pl::arr_mut(s).number;
+    let pattern = s.project.instrument_lanes.iter().find(|lane| (lane.0, lane.1, lane.2) == (id, arrangement, row))
+        .map_or(s.pattern.max(1), |lane| lane.3);
+    s.project.instrument_lanes.push((index as u16, arrangement, row, pattern));
+    pl::arr_mut(s).tracks[row as usize].mode = os_model::PlaylistTrackMode::Instrument;
+    if let Some((_, config)) = s.project.mpe.channels.iter().find(|lane| lane.0 == id).cloned() {
+        s.project.mpe.channels.push((index as u16, config));
+    }
+    s.selected_channel = index;
+    s.rack.select_only(index);
+    s.playlist.track = row;
+    s.piano.clear_selection();
+    s.piano.dirty = true;
+    if hosted {
+        s.hosted_rows.push(index);
+        app.transport.set_instruments(app.plugins.instruments());
+    }
+    app.invalidate();
+    Some(format!("Cloned as {}", crate::rack::channel_name(&app.state, index)))
 }
 pub(crate) fn choose_instrument(app:&mut App,row:u16,id:u16)->Option<String>{
     if !writable(&app.state,row){return Some("Unlock or unfreeze this track before editing instruments".into());}
@@ -90,6 +167,90 @@ pub(crate) fn open_instrument_menu(app: &mut App, target: crate::plugin_menu::Ta
     }
 }
 
+/// What a Playlist track's own volume and pan move (the Studio skin's headers).
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+pub enum Level{
+    /// A mixer insert.
+    Insert(u16),
+    /// The Channel Rack channel at this position: it plays straight into the master.
+    Channel(usize),
+    /// Everything the track at this row plays, moved together.
+    Row(u16),
+    /// The song's main level (the control bar's).
+    Main,
+}
+impl Level{
+    /// The faders and channels it moves; the first one leads.
+    pub(crate) fn members(self,s:&State)->Vec<Level>{match self{
+        Level::Row(row)=>sounds(s,&[row]).pop().map_or_else(Vec::new,|sounds|members(s,&sounds)),
+        one=>vec![one],
+    }}
+    fn lead(self,s:&State)->Level{match self{Level::Row(_)=>self.members(s).first().copied().unwrap_or(Level::Insert(0)),one=>one}}
+    pub(crate) fn volume(self,s:&State)->f32{match self.lead(s){
+        Level::Channel(ch)=>s.knob(KnobId::ChanVol(ch)),
+        Level::Main=>s.knob(KnobId::MasterVol),
+        Level::Insert(n)|Level::Row(n)=>s.displayed_volume(n) as f32,
+    }}
+    pub(crate) fn pan(self,s:&State)->KnobId{match self.lead(s){
+        Level::Channel(ch)=>KnobId::ChanPan(ch),
+        Level::Main=>KnobId::MasterPitch,
+        Level::Insert(n)|Level::Row(n)=>KnobId::MixPan(n),
+    }}
+    /// The same control where it lives, in the mixer or the Channel Rack; None for several at once.
+    pub(crate) fn volume_control(self)->Option<Control>{match self{
+        Level::Insert(n)=>Some(Control::Fader(n)),Level::Channel(ch)=>Some(Control::Knob(KnobId::ChanVol(ch))),Level::Row(_)=>None,
+        Level::Main=>Some(Control::Knob(KnobId::MasterVol)),
+    }}
+    pub(crate) fn pan_control(self)->Option<Control>{match self{
+        Level::Insert(n)=>Some(Control::Knob(KnobId::MixPan(n))),Level::Channel(ch)=>Some(Control::Knob(KnobId::ChanPan(ch))),Level::Row(_)|Level::Main=>None,
+    }}
+    pub(crate) fn locked(self,s:&State)->bool{
+        self.members(s).into_iter().any(|one|matches!(one,Level::Insert(n) if mixer::locked(s,n)))
+    }
+}
+/// The channels heard on each of `rows`, by index.
+fn sounds(s:&State,rows:&[u16])->Vec<BTreeSet<u16>>{
+    let mut patterns:HashMap<u16,BTreeSet<u16>>=HashMap::new();
+    let mut sounds=vec![BTreeSet::new();rows.len()];
+    for clip in pl::clips(s){
+        let Some(at)=rows.iter().position(|&row|row==clip.track)else{continue;};
+        match clip.source{
+            ClipSource::Channel(ch)=>{sounds[at].insert(ch);}
+            ClipSource::Pattern(n)=>{
+                let used=patterns.entry(n).or_insert_with(||{
+                    let mut used=BTreeSet::new();let mut last=None;
+                    for note in s.project.pattern(n).map_or(&[][..],|p|&p.notes[..]){
+                        if last!=Some(note.channel){used.insert(note.channel);last=Some(note.channel);}
+                    }
+                    used
+                });
+                sounds[at].extend(used.iter().copied());
+            }
+        }
+    }
+    sounds
+}
+/// The inserts that these channels play into; a channel without one is its own.
+fn members(s:&State,sounds:&BTreeSet<u16>)->Vec<Level>{
+    let mut members=Vec::new();
+    for (i,channel) in s.project.channels.iter().enumerate().filter(|(_,c)|c.kind!=ChannelKind::Automation&&sounds.contains(&c.index)){
+        let one=if channel.mixer_track==0{Level::Channel(i)}else{Level::Insert(channel.mixer_track)};
+        if !members.contains(&one){members.push(one);}
+    }
+    members
+}
+/// The level of each of `rows`; None for a track that holds nothing that sounds.
+pub(crate) fn levels(s:&State,rows:&[u16])->Vec<Option<Level>>{
+    rows.iter().zip(sounds(s,rows)).map(|(&row,sounds)|{
+        if let Some(n)=owner(s,row){return Some(Level::Insert(n));}
+        match members(s,&sounds)[..]{
+            []=>None,
+            [one]=>Some(one),
+            _=>Some(Level::Row(row)),
+        }
+    }).collect()
+}
+
 pub fn enabled()->bool{crate::workspace_visibility::shown(VISIBILITY)}
 pub fn buttons(s:&State,row:u16)->bool{
     if attached::active(s){return attached::owner(s,row).is_some();}
@@ -105,7 +266,7 @@ pub fn bound_lane(s:&State,n:u16)->Option<u16>{
     let valid=|row|pl::track_info(s,row).is_some_and(|t|t.attached_mixer==Some(n)&&!t.folder&&!t.locked&&t.frozen.is_none());
     if valid(s.playlist.track){Some(s.playlist.track)}else{(0..pl::TRACKS).find(|r|valid(*r))}
 }
-fn writable(s:&State,row:u16)->bool{row<pl::TRACKS&&!pl::track_info(s,row).is_some_and(|t|t.locked||t.frozen.is_some()||t.folder)}
+pub(crate) fn writable(s:&State,row:u16)->bool{row<pl::TRACKS&&!pl::track_info(s,row).is_some_and(|t|t.locked||t.frozen.is_some()||t.folder)}
 fn instrument(s:&State,row:u16)->Option<usize>{
     let eligible=|ch:u16|s.project.channels.iter().position(|c|c.index==ch&&matches!(c.kind,ChannelKind::Plugin|ChannelKind::Sampler));
     let arr=s.project.arrangement()?.number;
@@ -135,6 +296,30 @@ pub fn insert(app:&mut App,index:usize,row:u16)->Option<String>{
     if let Some(n)=owner(&app.state,row){attached::insert_on_lane(app,index,n,row)}
     else{attached::add_instrument_at(app,index,row)}
 }
+pub(crate) fn insert_with_pattern(app: &mut App, index: usize, row: u16) -> Option<String> {
+    let Some(number) = crate::patterns::vacant_slot(&app.state) else {
+        return Some("No pattern number is available".into());
+    };
+    let channels_before = app.state.project.channels.len();
+    let previous = app.state.history.begin_sequence();
+    let message = insert(app, index, row);
+    let s = &mut app.state;
+    if s.project.channels.len() > channels_before {
+        let name = crate::rack::channel_name(s, s.selected_channel);
+        crate::patterns::create_at(s, number, name);
+        // The insertion helpers append the new lane binding with the previously selected pattern.
+        if let Some(binding) = s.project.instrument_lanes.last_mut() {
+            binding.3 = number;
+        }
+        let track = &mut pl::arr_mut(s).tracks[usize::from(row)];
+        track.mode = os_model::PlaylistTrackMode::Instrument;
+        s.playlist.track = row;
+        crate::new_tracks::instrument_added(app, row, number);
+    }
+    crate::history::end_sequence(&mut app.state, previous, "Add Playlist instrument");
+    message
+}
+
 pub fn input_menu(app:&mut App,row:u16)->Option<String>{
     if !writable(&app.state,row){return Some("Unlock or unfreeze this track before recording".into());}
     let n=owner(&app.state,row).unwrap_or(u16::MAX);

@@ -160,6 +160,7 @@ fn channel(index: u16, name: &str, mixer_track: u16) -> Channel {
         name: Some(name.into()),
         plugin: None,
         plugin_state: None,
+        midi_out_cc_map: None,
         color: None,
         enabled: true,
         volume: 0.78,
@@ -189,7 +190,7 @@ fn fixtures() -> Vec<Vec<Event>> {
     let mut mixer: Vec<MixerTrack> = (0..4).map(MixerTrack::new).collect();
     mixer[1].name = Some("Drums".into());
     mixer[1].slots[0] =
-        Some(SlotPlugin { id: os_model::Id::NONE, name: "Fruity Limiter".into(), state: vec![1, 2, 3, 4] });
+        Some(SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: "Fruity Limiter".into(), state: vec![1, 2, 3, 4] });
     mixer[2].routes = vec![0, 3];
     mixer[2].send_levels = vec![(3, 0.5)];
     let project = Project {

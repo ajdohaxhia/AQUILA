@@ -1,0 +1,29 @@
+ML Arranger Studio sound library, version 1
+Compact mono, velocity-layered SoundFont adaptations of the following recorded instruments. Conversion preserves a selection of mapped pitches and dynamics; full microphone mixes, continuous controls and keyswitches belong to the original SFZ editions.
+
+Wilkinson Audio — Naked Drums, SFZ mapping by kinwie. Creative Commons Attribution 4.0.
+https://github.com/sfzinstruments/WilkinsonAudio.NakedDrums
+https://creativecommons.org/licenses/by/4.0/
+
+Versilian Studios and Karoryfer — Virtuosity Drums. Performed by Austin McMahon. CC0.
+https://versilian-studios.com/virtuosity-drums/
+
+Karoryfer Samples — Big Rusty Drums, Black And Blue Basses, Meatbass and Swagbass. CC0.
+https://shop.karoryfer.com/pages/free-samples
+https://creativecommons.org/publicdomain/zero/1.0/
+
+Alexander Holm — Salamander Grand Piano v3. Mapping by kinwie. Creative Commons Attribution 3.0.
+https://sfzinstruments.github.io/pianos/salamander/
+https://creativecommons.org/licenses/by/3.0/
+
+FreePats — Upright Piano KW, recorded by Gonzalo and Roberto at Inma Martínez de Miguel's home. CC0.
+https://github.com/freepats/upright-piano-KW
+
+Greg Sullivan — CP80, Pianet T and Wurlitzer EP200. Mapping by kinwie. Creative Commons Attribution 3.0.
+https://github.com/sfzinstruments/GregSullivan.E-Pianos
+https://creativecommons.org/licenses/by/3.0/
+
+Playable Drummer v1 uses three velocity layers across nine articulations from the credited Naked Drums, Virtuosity Drums and Big Rusty Drums recordings. Adaptations include sample selection, trimming and level matching. Electronic kit, analog bass and poly keys generated for ML Arranger.
+
+
+Performance edition 2 uses human drum performances from the Groove MIDI Dataset (Google, CC BY 4.0) and adapted Musical MIDI Accompaniment standard library patterns. Full author credits, individual groove sources and native sfizz licenses are in THIRD-PARTY-NOTICES.txt. Twelve electronic band performances were composed for ML Arranger. The expanded drummer library includes 40 additional adapted Groove MIDI Dataset performances and 24 original electronic grooves. Individual recording filenames accompany the shipped drum-grooves catalog. Groove MIDI Dataset by Google LLC, Creative Commons Attribution 4.0: https://magenta.tensorflow.org/datasets/groove

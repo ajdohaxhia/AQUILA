@@ -14,7 +14,43 @@ pub mod fx;
 pub mod params;
 pub mod stream;
 pub mod sample_drop;
+#[cfg(feature = "linked")]
+pub mod playback;
 pub mod view;
+
+pub const FORMANT_VISIBILITY: &str = "visible_sampler-formant";
+pub const WAVE_CONTROLS_VISIBILITY: &str = "visible_sampler-waveform-controls";
+pub(crate) fn show_wave_controls() -> bool {
+    use std::{cell::Cell,time::{Duration,Instant}};
+    thread_local! { static CACHE:Cell<Option<(Instant,bool)>>=const{Cell::new(None)}; }
+    CACHE.with(|cache| {
+        if let Some((_,shown))=cache.get().filter(|(at,_)|at.elapsed()<Duration::from_millis(300)){return shown;}
+        let hidden=os_paths::user_file("settings.txt").and_then(|p|std::fs::read_to_string(p).ok())
+            .and_then(|s|s.lines().rev().filter_map(|line|line.split_once('='))
+                .find(|(key,_)|key.trim()==WAVE_CONTROLS_VISIBILITY).map(|(_,value)|value.trim()=="0"))
+            .unwrap_or(false);
+        cache.set(Some((Instant::now(),!hidden)));!hidden
+    })
+}
+pub use os_plugkit::visibility::{SAMPLER_ENV_BEAT_DIVISIONS, SAMPLER_LFO_BEAT_DIVISIONS, SAMPLER_STRETCH_PITCH_SNAP};
+pub(crate) fn show_formant() -> bool {
+    use std::{cell::Cell, time::{Duration, Instant}};
+    thread_local! {
+        static CACHE: Cell<Option<(Instant, bool)>> = const { Cell::new(None) };
+    }
+    CACHE.with(|cache| {
+        if let Some((_, shown)) = cache.get().filter(|(at, _)| at.elapsed() < Duration::from_millis(300)) {
+            return shown;
+        }
+        let hidden = os_paths::user_file("settings.txt")
+            .and_then(|path| std::fs::read_to_string(path).ok())
+            .and_then(|text| text.lines().rev().filter_map(|line| line.split_once('='))
+                .find(|(key, _)| key.trim() == FORMANT_VISIBILITY).map(|(_, value)| value.trim() == "0"))
+            .unwrap_or(false);
+        cache.set(Some((Instant::now(), !hidden)));
+        !hidden
+    })
+}
 
 use std::num::NonZeroU32;
 use std::io::{Read, Seek, SeekFrom};
@@ -662,9 +698,13 @@ pub struct LemonSampler {
 
 impl Default for LemonSampler {
     fn default() -> Self {
+        let params = Arc::new(SamplerParams::default());
+        let shared = Arc::new(Shared::default());
+        #[cfg(feature = "linked")]
+        playback::register(&shared, &params);
         LemonSampler {
-            params: Arc::new(SamplerParams::default()),
-            shared: Arc::new(Shared::default()),
+            params,
+            shared,
             engine: dsp::Engine::new(44100.0),
             requested: None,
             current: None,
@@ -686,6 +726,7 @@ pub fn block(p: &SamplerParams, tempo: f64, bend: f64) -> dsp::Block {
         root: p.root.live(),
         cents: f64::from(p.fine.live()) + if p.main_pitch.live() { bend } else { 0.0 },
         ts_cents: if realtime { params::ts_cents(p.ts_pitch.live()) } else { 0.0 },
+        formant: if mode == params::STRETCH_PRO { (p.ts_formant.live().clamp(-12., 12.) * 100.).round() as i16 } else { 0 },
         ts_ratio: if resample || realtime { params::mul_of(p.ts_mul.live()) } else { 1.0 },
         ts_time: if resample || realtime { p.ts_seconds(tempo) } else { None },
         realtime,

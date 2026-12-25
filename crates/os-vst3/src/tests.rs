@@ -83,6 +83,40 @@ fn finds_bundles_and_single_file_modules() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Manual integration fixture using the vendor's Windows dBComp VST3.
+#[test]
+#[ignore]
+fn dbcomp_external_key_changes_gain_on_the_same_main_signal() {
+    use os_engine::HostedEffect;
+    use os_host::Plugin as _;
+    let module = Module::load(&PathBuf::from(std::env::var_os("ML_TEST_DBCOMP").unwrap())).unwrap();
+    let measure = |key_level: f32, switch: Option<u32>| {
+        let mut p = Plugin::new(&module, &module.plugins()[0].id).unwrap();
+        assert!(p.activate(48000));
+        // In dBComp 2.0 the sidechain switches have IDs but empty display names.
+        for (id, value) in [(0, 0.05), (1, 1.0), (4, 1.0)] {
+            assert!(p.set_param(id, value));
+        }
+        if let Some(id) = switch { assert!(p.set_param(id, 1.0)); }
+        let mut energy = 0.;
+        for block in 0..100 {
+            let tone: [f32; 512] = std::array::from_fn(|i| ((block * 512 + i) as f32 * 0.09).sin());
+            let key = tone.map(|s| s * key_level);
+            let mut left = tone.map(|s| s * 0.015);
+            let mut right = left;
+            p.process_fx_keyed(48000, &mut left, &mut right, (&key, &key));
+            if block >= 80 { energy += left.iter().map(|x| x*x).sum::<f32>(); }
+        }
+        (energy / (20. * 512.)).sqrt()
+    };
+    let internal = (measure(0., None), measure(0.9, None));
+    let (quiet, loud) = (measure(0., Some(6)), measure(0.9, Some(6)));
+    assert!(internal.0 > 0.0001 && (internal.0 - internal.1).abs() < 0.00001);
+    eprintln!("dBComp output RMS with EXT-SC: quiet key {quiet}, loud key {loud}");
+    assert!(quiet > 0.0001 && loud < quiet * 0.8);
+
+}
+
 #[test]
 fn lists_instrument_and_effect_classes() {
     let Some(m) = module("Lemon Sampler") else { return };
@@ -333,7 +367,7 @@ fn engine_plays_a_pattern() {
     }
     let ch = os_model::Channel {
         id: os_model::Id::NONE,
-        index: 0, kind: os_model::ChannelKind::Plugin, name: None, plugin: Some("Lemon Sampler".into()), plugin_state: None, color: None,
+        index: 0, kind: os_model::ChannelKind::Plugin, name: None, plugin: Some("Lemon Sampler".into()), midi_out_cc_map: None, plugin_state: None, color: None,
         enabled: true, volume: 0.78125, pan: 0.0, pitch_cents: 0, mixer_track: 0, sample_path: None,
         layer_children: vec![], envelopes: Default::default(), rack: Default::default(), misc: Default::default(), sound: Default::default(),
         lemon_icon: None,
@@ -369,7 +403,7 @@ fn mono_portamento_glides_through_the_tuning_expression() {
     let misc = os_model::ChannelMisc { mono: true, porta: true, slide: 1.0, ..Default::default() };
     let ch = os_model::Channel {
         id: os_model::Id::NONE,
-        index: 0, kind: os_model::ChannelKind::Plugin, name: None, plugin: Some("Lemon Sampler".into()), plugin_state: None, color: None,
+        index: 0, kind: os_model::ChannelKind::Plugin, name: None, plugin: Some("Lemon Sampler".into()), midi_out_cc_map: None, plugin_state: None, color: None,
         enabled: true, volume: 0.78125, pan: 0.0, pitch_cents: 0, mixer_track: 0, sample_path: None,
         layer_children: vec![], envelopes: Default::default(), rack: Default::default(), misc, sound: Default::default(),
         lemon_icon: None,
@@ -542,6 +576,49 @@ mod separate {
     }
 
     #[test]
+    fn ara_uses_one_mode_for_setup_and_render_and_clears_failed_blocks() {
+        let probe = Arc::new(Probe::default());
+        let (_module, mut plugin) = instance(&probe);
+        probe.refuse_offline.store(true, Ordering::Relaxed);
+        let mut desc = plugin.desc.clone();
+        assert_eq!(process_mode(&desc, true), OFFLINE);
+        assert_eq!(process_mode(&desc, false), REALTIME);
+        desc.features.push("OnlyRealTime".into());
+        assert_eq!(process_mode(&desc, true), REALTIME);
+
+        for mode in [OFFLINE, REALTIME] {
+            plugin.deactivate();
+            plugin.process_mode = mode;
+            assert!(plugin.activate(48000));
+            plugin.start_processing();
+            let (mut left, mut right) = ([1.; 64], [1.; 64]);
+            let result = plugin.process_ara_chunk(None, &mut left, &mut right);
+            assert_eq!(probe.setup_mode.load(Ordering::Relaxed), mode);
+            assert_eq!(probe.block_mode.load(Ordering::Relaxed), mode);
+            assert_eq!((left, right), ([0.; 64], [0.; 64]));
+            if mode == OFFLINE {
+                assert!(matches!(result, Err(AraRenderError::Process(code)) if code == vst3_sys::base::kResultFalse));
+            } else {
+                assert!(result.is_ok());
+            }
+        }
+    }
+
+    #[test]
+    fn routes_external_key_to_initially_disabled_mono_aux_after_two_main_buses() {
+        let probe = Arc::new(Probe::default());
+        probe.has_mono_key.store(true, Ordering::Relaxed);
+        let (_module, mut plugin) = instance(&probe);
+        assert!(plugin.activate(48000));
+        assert!(!probe.logged("comp.activate_bus 0 0 2 1").is_empty());
+        let (mut left, mut right) = ([0.; 64], [0.; 64]);
+        plugin.effect(48000, &mut left, &mut right, Some((&[0.2; 64], &[0.8; 64])));
+        assert_eq!((left, right), ([0.5; 64], [0.5; 64]));
+        plugin.effect(48000, &mut left, &mut right, None);
+        assert_eq!((left, right), ([0.; 64], [0.; 64]));
+    }
+
+    #[test]
     fn smart_disable_checks_pending_work_and_keeps_vst3_host_time() {
         let probe = Arc::new(Probe::default()); let (_m, mut p) = instance(&probe);
         assert!(p.activate(48000));
@@ -666,7 +743,9 @@ mod separate {
         let (_m, mut p) = instance(&probe);
         assert!(p.set_param(GAIN, 0.75));
         let job = p.param_values_job().expect("independent controller snapshot");
+        let label = p.param_text_job(GAIN, 0.75).expect("independent controller formatter");
         assert!(p.set_param(GAIN, 0.25));
+        assert_eq!(label().as_deref(), Some("12.0"), "format the reported gesture value");
         let values = job();
         assert_eq!(values.iter().find(|p| p.0 == GAIN).map(|p| p.1), Some(0.25));
         assert_eq!(values.len(), p.param_count());
@@ -791,6 +870,56 @@ mod separate {
     }
 
     #[test]
+    fn midi_generator_event_bus_offsets_survive_sub_blocks() {
+        let probe=Arc::new(Probe::default());
+        probe.output_notes.store(true,Ordering::Relaxed);
+        let (_module,mut p)=instance(&probe);
+        assert!(p.activate(48000));
+        os_engine::Instrument::set_note_output(&mut p,true);
+        os_engine::Instrument::set_midi_output(&mut p,true);
+        let max=p.max_frames as usize;
+        let (mut l,mut r)=ones(max+11);
+        os_engine::Instrument::process(&mut p,48000,&mut l,&mut r);
+        let mut got=Vec::new();
+        os_engine::Instrument::take_generated_notes(&mut p,&mut |e|got.push((e.offset,e.key,e.velocity)));
+        assert_eq!(got,[(3,64,Some(0.5)),(max as u32-1,64,None),(max as u32+3,64,Some(0.5)),(max as u32+10,64,None)]);
+        os_engine::Instrument::take_generated_notes(&mut p,&mut |_|panic!("old event replayed"));
+        let mut routed = Vec::new();
+        os_engine::Instrument::take_midi_output(&mut p, &mut |event| routed.push((event.offset, event.bytes)));
+        assert_eq!(routed, [
+            (3, [0x93, 64, 64]), (max as u32 - 1, [0x83, 64, 0]),
+            (max as u32 + 3, [0x93, 64, 64]), (max as u32 + 10, [0x83, 64, 0]),
+        ]);
+    }
+
+    /// The note capture (Burn MIDI to) and the notes and MIDI the engine routes come from one event list.
+    #[test]
+    fn captured_notes_and_routed_notes_arrive_together() {
+        let probe = Arc::new(Probe::default());
+        probe.output_notes.store(true, Ordering::Relaxed);
+        let (_module, mut p) = instance(&probe);
+        assert!(p.activate(48000));
+        let (mut l, mut r) = ones(64);
+        os_host::Plugin::capture_notes(&mut p, true);
+        os_engine::Instrument::process(&mut p, 48000, &mut l, &mut r);
+        let captured = |p: &mut Plugin| -> Vec<_> { os_host::Plugin::take_notes_out(p).iter().map(|n| (n.offset, n.key, n.channel, n.on)).collect() };
+        let want = [(3, 64, 3, true), (63, 64, 3, false)];
+        assert_eq!(captured(&mut p), want, "captured alone");
+        os_engine::Instrument::set_note_output(&mut p, true);
+        os_engine::Instrument::set_midi_output(&mut p, true);
+        os_engine::Instrument::process(&mut p, 48000, &mut l, &mut r);
+        assert_eq!(captured(&mut p), want, "captured while routed");
+        let (mut notes, mut midi) = (Vec::new(), Vec::new());
+        os_engine::Instrument::take_generated_notes(&mut p, &mut |e| notes.push((e.offset, e.key, e.velocity)));
+        os_engine::Instrument::take_midi_output(&mut p, &mut |e| midi.push((e.offset, e.bytes)));
+        assert_eq!(notes, [(3, 64, Some(0.5)), (63, 64, None)]);
+        assert_eq!(midi, [(3, [0x93, 64, 64]), (63, [0x83, 64, 0])]);
+        os_host::Plugin::capture_notes(&mut p, false);
+        os_engine::Instrument::process(&mut p, 48000, &mut l, &mut r);
+        assert!(captured(&mut p).is_empty(), "off drops them");
+    }
+
+    #[test]
     fn restart_requests_are_handled_on_idle() {
         let probe = Arc::new(Probe::default());
         let (_m, mut p) = instance(&probe);
@@ -815,6 +944,21 @@ mod separate {
         p.process_fx(48000, &mut l, &mut r);
         p.idle();
         assert_eq!(probe.controller().value(EXTRA), 0.7);
+        let revision = p.param_revision;
+        probe.controller().restart(PARAM_VALUES_CHANGED);
+        p.idle();
+        assert_ne!(p.param_revision, revision);
+        let alive = probe.live.load(Ordering::Acquire);
+        for expected in 1..=2 {
+            let before = probe.controller.load(Ordering::Acquire);
+            probe.controller().restart(RELOAD_COMPONENT);
+            p.idle();
+            assert_ne!(before, probe.controller.load(Ordering::Acquire));
+            assert_eq!(probe.live.load(Ordering::Acquire), alive);
+            assert_eq!(probe.logged("comp.terminate").len(), expected);
+            assert_eq!(p.latency(),128);
+            assert_eq!(p.param_count(),4);
+        }
         // Stop: processing restarts before the next block.
         p.reset();
         p.process_fx(48000, &mut l, &mut r);
@@ -924,6 +1068,26 @@ mod separate {
         let queue = std::mem::take(&mut p.queue);
         let sent: Vec<i32> = queue.into_iter().map(|n| unsafe { p.note_ids.event(n).unwrap().event.note_off.note_id }).collect();
         assert_eq!(sent, ids);
+    }
+
+    #[test]
+    fn stop_then_play_delivers_vst3_mpe_note_off() {
+        use os_engine::mpe::Event as MpeEvent;
+        let probe = Arc::new(Probe::default());
+        let (_m, mut p) = instance(&probe);
+        assert!(p.activate(48000));
+        let (mut l, mut r) = ones(64);
+        p.mpe_event(0, MpeEvent::On { channel: 3, key: 60, id: 21, velocity: 0.8 });
+        Instrument::process(&mut p, 48000, &mut l, &mut r);
+        Instrument::reset(&mut p);
+        Instrument::reset(&mut p);
+        let releases: Vec<_> = p.mpe_queue.iter().filter(|e| e.type_ == NOTE_OFF_EVENT).collect();
+        assert_eq!(releases.len(), 1);
+        let note = unsafe { releases[0].event.note_off };
+        assert_eq!((note.channel, note.pitch, note.note_id, releases[0].sample_offset), (3, 60, 21, 0));
+        p.mpe_event(0, MpeEvent::On { channel: 3, key: 60, id: 22, velocity: 0.8 });
+        Instrument::process(&mut p, 48000, &mut l, &mut r);
+        assert!(p.mpe_queue.is_empty());
     }
 
     /// Context menus (spec §9): the plug-in's side of `IComponentHandler3` and `IContextMenu`, as the test plug-in's
@@ -1642,7 +1806,7 @@ fn mpe_installed_instrument_pitch_and_release() {
         if let Some(id)=bend_range {assert!(p.set_param(id,1.));p.process(48000,&mut l,&mut r);}
         let mut playback=os_engine::mpe::Playback::new(Default::default(),vec![os_engine::mpe::Scheduled {
             start:0,end:96,key:60,color:2,velocity:100,release:64,expression:Default::default(),fine:0.
-        }]).with_pitch_slides(if bend==8192 {vec![]} else {vec![os_engine::mpe::PitchSlide {start:4,len:3,key:72,color:2}]});
+        }]).with_pitch_slides(if bend==8192 {vec![]} else {vec![os_engine::mpe::PitchSlide {start:4,len:3,key:72,color:2,curve:Default::default()}]});
         for tick in 0..8 {for b in playback.tick(tick,true){p.midi(0,b);}p.process(48000,&mut l,&mut r);}
         let mut samples=vec![];for block in 0..100{p.process(48000,&mut l,&mut r);if block>=50{samples.extend_from_slice(&l);}}
         assert!(samples.iter().all(|v|v.is_finite()));assert!(peak(&samples)>0.001);
@@ -1666,7 +1830,7 @@ fn mpe_installed_instrument_pitch_and_release() {
     p.process(48000,&mut l,&mut r);
     let mut playback=os_engine::mpe::Playback::new(Default::default(),[2,3].into_iter().map(|color|os_engine::mpe::Scheduled {
         start:0,end:96,key:60,color,velocity:100,release:64,expression:Default::default(),fine:0.
-    }).collect()).with_pitch_slides(vec![os_engine::mpe::PitchSlide{start:4,len:3,key:72,color:2}]);
+    }).collect()).with_pitch_slides(vec![os_engine::mpe::PitchSlide{start:4,len:3,key:72,color:2,curve:Default::default()}]);
     for tick in 0..8 {for b in playback.tick(tick,true){p.midi(0,b);}p.process(48000,&mut l,&mut r);}
     let mut samples=vec![];for block in 0..100{p.process(48000,&mut l,&mut r);if block>=50{samples.extend_from_slice(&l);}}
     let power=|hz:f64| {
@@ -1713,9 +1877,11 @@ fn notes_among_output_events() {
     for e in [on(2, 60, 0.5), other, on(6, 64, 0.0), off] {
         list.get().push(e);
     }
-    let got: Vec<_> = notes_of(&list.get().take()).map(|n| (n.offset, n.key, n.channel, n.on, n.velocity)).collect();
+    let mut got = Vec::new();
+    list.get().read(|events| got.extend(notes_of(events).map(|n| (n.offset, n.key, n.channel, n.on, n.velocity))));
     assert_eq!(got, [(2, 60, 3, true, 0.5), (6, 64, 3, false, 0.0), (9, 60, 3, false, 0.0)]);
-    assert!(list.get().take().is_empty());
+    list.get().clear();
+    list.get().read(|events| assert!(events.is_empty()));
 }
 
 /// Issue #494: a note off carries the note id of its note on, so the plug-in ends that voice (Kontakt matches releases

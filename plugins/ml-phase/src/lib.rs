@@ -20,6 +20,25 @@ use std::{
 };
 mod analysis;
 mod dsp;
+pub use analysis::{analyze_detailed, AnalysisResult, RejectReason};
+
+/// Apply a settled ML Phase correction for audition, compensating the fixed plug-in latency.
+pub fn audition(rate: u32, left: &mut Vec<f32>, right: &mut Vec<f32>, offset_us: i32, inverted: bool) {
+    let frames = left.len();
+    let span = (f64::from(rate) * 0.05).ceil() as usize;
+    let latency = span + FIR_CENTER;
+    let offset = f64::from(offset_us.clamp(-50000, 50000)) * f64::from(rate) / 1e6;
+    let mut delay = AlignDelay::new(2, latency + span, 1);
+    delay.retarget(TapSpec { delay_samples: latency as f64 + offset, inverted });
+    delay.reset();
+    left.resize(frames + latency, 0.0);
+    right.resize(frames + latency, 0.0);
+    delay.process(&mut [left.as_mut_slice(), right.as_mut_slice()]);
+    left.copy_within(latency.., 0);
+    right.copy_within(latency.., 0);
+    left.truncate(frames);
+    right.truncate(frames);
+}
 use dsp::{
     delay::{AlignDelay, TapSpec},
     fractional::FIR_CENTER,

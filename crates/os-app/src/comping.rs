@@ -142,7 +142,7 @@ pub fn used(s:&State,c:&Clip)->Vec<(u32,u32)> {
 }
 pub fn choose(s:&mut State,i:usize,selection:bool)->String {
     let Some(c)=pl::clips(s).get(i).cloned() else{return "Take no longer exists".into();};
-    let range=if selection {let Some(r)=s.playlist.range else{return "Select a time range in the Playlist ruler first".into();};r}else{(c.position,c.end())};
+    let range=if selection {let Some(r)=s.project.playlist_loop else{return "Select a time range in the Playlist ruler first".into();};r}else{(c.position,c.end())};
     choose_range(s,i,range)
 }
 pub fn choose_range(s:&mut State,i:usize,(a,b):(u32,u32))->String {
@@ -156,10 +156,8 @@ pub fn choose_range(s:&mut State,i:usize,(a,b):(u32,u32))->String {
     s.playlist.sel.clear();
     "Comp updated; original take preserved".into()
 }
-/// Turn the newly recorded clip into source lanes, optionally unwrapping a fixed-tempo loop.
-/// The recorder retains one complete WAV; each lane addresses its own source window.
-pub fn recorded(s:&mut State,i:usize,mixer:u16,loop_span:Option<(u32,u32)>)->Result<(),String> {
-    let c=pl::clips(s)[i].clone();
+/// The recorder retains one WAV. Each loop pass uses its own window into that file.
+pub(crate) fn recorded_passes(s: &State, c: &Clip, loop_span: Option<(u32, u32)>) -> Result<Vec<Clip>, String> {
     let mut takes=Vec::new();
     if let Some((a,b))=loop_span.filter(|&(a,b)|b>a&&c.position>=a&&c.position<b) {
         let mut used=0;
@@ -170,6 +168,13 @@ pub fn recorded(s:&mut State,i:usize,mixer:u16,loop_span:Option<(u32,u32)>)->Res
             if takes.len()>=pl::TRACKS as usize {return Err("Recording retained as one clip: too many loop takes for the Playlist".into());}
         }
     }else{takes.push(c.clone());}
+    Ok(takes)
+}
+
+/// Turn the newly recorded clip into source lanes, optionally unwrapping a fixed-tempo loop.
+pub fn recorded(s:&mut State,i:usize,mixer:u16,loop_span:Option<(u32,u32)>)->Result<(),String> {
+    let c=&pl::clips(s)[i];
+    let mut takes=recorded_passes(s,c,loop_span)?;
     let p=c.track;
     let overlaps=pl::clips(s).iter().enumerate().any(|(j,old)|j!=i && old.track==p && pl::source_kind(s,old.source)==PickKind::Audio && takes.iter().any(|t|old.position<t.end()&&old.end()>t.position));
     // A first pass is the ordinary audible clip, not a comp plus a duplicate source lane.
@@ -239,7 +244,7 @@ mod tests {
         let originals:Vec<_>=pl::clips(s).iter().filter(|c|c.track>0).cloned().collect();
         assert!(originals.iter().all(|c|c.muted&&c.length==384));
         let i=pl::clips(s).iter().position(|c|c.track==1).unwrap();
-        s.playlist.range=Some((96,192));
+        s.project.playlist_loop=Some((96,192));
         assert!(pl::clip_menu(s, i, 0., 0.).items.iter().filter(|p| p.label == "Comping")
             .flat_map(|p| &p.children).any(|p| p.cmd == pl::Cmd::CompUse(i, true) && p.enabled));
         assert!(choose(s,i,true).starts_with("Comp updated"));
@@ -342,7 +347,7 @@ mod tests {
         pl::arr_mut(s).tracks[499].name=Some("Keep me".into());pl::arr_mut(s).clips.push(clip(1,384));let old=pl::clips(s).to_vec();
         assert!(recorded(s,1,1,None).is_err());assert_eq!(pl::clips(s),old);
         pl::arr_mut(s).tracks[499].name=None;enable(s,0);let old=pl::clips(s).to_vec();
-        let i=pl::clips(s).iter().position(|c|c.track==1).unwrap();s.playlist.range=Some((400,500));
+        let i=pl::clips(s).iter().position(|c|c.track==1).unwrap();s.project.playlist_loop=Some((400,500));
         assert!(choose(s,i,true).contains("does not overlap"));assert_eq!(pl::clips(s),old);
     }
 }

@@ -12,7 +12,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from local_chat import Chat, bounded_history, open_chat, MAX_HISTORY_CHARS
+from local_chat import Chat, bounded_history, open_chat, MAX_HISTORY_CHARS, MAX_QUERY_CHARS
 from process_guard import Job
 
 class HelperTests(unittest.TestCase):
@@ -30,7 +30,7 @@ class HelperTests(unittest.TestCase):
         self.assertIsNone(chat.route('Hi!', []))
         self.assertIn('hover', str(chat.sources('open menus on hover')).lower())
         with self.assertRaises(ValueError):
-            chat.answer('x'*701)
+            chat.answer('x' * (MAX_QUERY_CHARS + 1))
 
     def test_job_terminates_owned_process(self):
         job = Job()

@@ -77,7 +77,7 @@ pub(crate) fn render(
         engine.set_effect_ports(usize::from(track), usize::from(slot), 0, port);
     }
     let tracks = input.pair.map_or_else(Vec::new, |pair| pair.map(usize::from).into());
-    let request = RenderRequest { span: Some(input.span), tracks, excerpt_at: Some(0), effects: Vec::new() };
+    let request = RenderRequest { report_levels: false, span: Some(input.span), tracks, excerpt_at: Some(0), effects: Vec::new(), wave: None };
     let Some(pair) = input.pair else {
         let master = mix_assistant::render_observed(
             engine,

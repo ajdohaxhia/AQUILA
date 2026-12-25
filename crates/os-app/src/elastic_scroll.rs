@@ -7,10 +7,23 @@ use crate::app::Scroll;
 use std::time::{Duration, Instant};
 pub const ADAPTIVE: &str = "visible_adaptive-horizontal-scrollbars";
 pub fn adaptive(t:Scroll)->bool {matches!(t,Scroll::PlaylistX|Scroll::PianoX) && crate::workspace_visibility::shown(ADAPTIVE)}
+
+fn minimum_horizontal_thumb(len: f32) -> f32 {
+    // Leave one pixel of travel when a narrow rail cannot fit the normal minimum.
+    48.0_f32.min((len - 1.0).max(1.0))
+}
+
+/// The span an adaptive rail needs to reach a particular scroll position.
+pub(crate) fn span_for_scroll(len: f32, position: f32) -> f32 {
+    let len = len.max(1.0);
+    let fraction = 1.0 - minimum_horizontal_thumb(len) / len;
+    if fraction > 0.0 { position / fraction } else { 0.0 }
+}
+
 /// A viewport clipped against the content range, with an accessible minimum grab width.
 pub fn horizontal(len:f32,pos:f32,view:f32,total:f32)->(f32,f32,f32) {
     let len=len.max(1.);let total=total.max(view).max(1.);
-    let minimum=48.0_f32.min(len);
+    let minimum=minimum_horizontal_thumb(len);
     let max=total*(1.-minimum/len);
     let at=pos.clamp(0.,max)/total*len;
     let width=(view/total*len).max(minimum).min(len-at);

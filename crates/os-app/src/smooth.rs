@@ -7,8 +7,8 @@
 //!
 //! A scroll by the mouse wheel or a scroll bar's arrow doesn't jump. `App::eased` runs the handler, puts the view
 //! back where it is drawn and leaves an `Ease` for each axis it moved; `App::tick` moves the eases on every frame, two
-//! chained stages, in whole pixels (the playlist in the whole steps its drawn pixels can move by, so that it moves
-//! them instead of repainting: 1 px at 100 %, 2 at 150 %).
+//! chained stages, in whole pixels. The playlist reuses its drawn pixels for exact moves and repaints when the
+//! smallest exact move would swallow fine input at fractional scale.
 //!
 //! A time zoom by the wheel in the playlist or the piano roll eases the same way, unless Animations is Off: it leaves
 //! a `ZoomEase`, whose two stages move in log(zoom) so that a notch in and a notch out look alike; on every frame the
@@ -23,7 +23,7 @@
 // spec: ui/settings-choices.md "Display: Smoothing, Animation refresh rate, Transparent menus and windows (2026-10-16)"
 // spec: ui/animations.md §4.4
 
-use std::time::{Duration, Instant};
+use std::{collections::BTreeMap, time::{Duration, Instant}};
 
 use crate::anim::{self, Level};
 use crate::app::{App, Scroll, Win};
@@ -49,6 +49,61 @@ pub fn frame_cap() -> Duration {
         0 => Duration::from_millis(25),
         1 => Duration::from_secs_f64(1.0 / 60.0),
         _ => Duration::ZERO,
+    }
+}
+
+const FOLD_TIME: Duration = Duration::from_millis(300);
+
+/// Visibility of a folder's or section's contents, sampled once per frame.
+#[derive(Debug)]
+pub(crate) struct Folds<K>(BTreeMap<K, Fold>);
+
+#[derive(Debug)]
+struct Fold {
+    from: f32,
+    shown: f32,
+    open: bool,
+    at: Instant,
+}
+
+impl<K> Default for Folds<K> {
+    fn default() -> Self {
+        Self(BTreeMap::new())
+    }
+}
+
+impl<K: Ord> Folds<K> {
+    pub fn running(&self) -> bool { !self.0.is_empty() }
+
+    pub fn start(&mut self, key: K, open: bool, animate: bool, now: Instant) {
+        let from = self.openness(&key, !open);
+        self.0.remove(&key);
+        if animate && from != f32::from(u8::from(open)) {
+            self.0.insert(key, Fold { from, shown: from, open, at: now });
+        }
+    }
+
+    pub fn openness(&self, key: &K, open: bool) -> f32 {
+        self.0.get(key).filter(|fold| fold.open == open).map_or(f32::from(u8::from(open)), |fold| fold.shown)
+    }
+
+    pub fn remove(&mut self, key: &K) {
+        self.0.remove(key);
+    }
+
+    pub fn clear(&mut self) {
+        self.0.clear();
+    }
+
+    pub fn advance(&mut self, now: Instant, animate: bool) {
+        self.0.retain(|_, fold| {
+            let time = now.saturating_duration_since(fold.at);
+            if !animate || time >= FOLD_TIME { return false; }
+            let t = time.as_secs_f32() / FOLD_TIME.as_secs_f32();
+            let eased = t * t * (3. - 2. * t);
+            fold.shown = fold.from + (f32::from(u8::from(fold.open)) - fold.from) * eased;
+            true
+        });
     }
 }
 
@@ -84,6 +139,8 @@ pub struct Ease {
     origin: f64,
     /// What it showed last: anything else moving the axis ends the ease.
     shown: f32,
+    /// Based on the latest input. A sequence of fine trackpad steps can travel far.
+    fine: bool,
     mixer_drag: bool,
 }
 
@@ -92,7 +149,8 @@ impl Ease {
         let f = f64::from(from);
         // Give the mixer glide a little starting velocity so small wheel steps respond sooner.
         let first = if axis == Axis::Bar(Scroll::MixerX) { f + 0.35 * (target - f) } else { f };
-        Ease { axis, target, first, second: f, origin: f, shown: from, mixer_drag: false }
+        let fine = (target - f).abs() <= 12.0;
+        Ease { axis, target, first, second: f, origin: f, shown: from, fine, mixer_drag: false }
     }
 
     /// One frame of `dt_ms` at Smoothing `value`: the first stage moves `share` of the way to the target, the second
@@ -104,29 +162,43 @@ impl Ease {
             // Exact critically damped response: identical motion at different frame rates.
             // Give the wide mixer strips more weight. Repeated wheel steps retain the current
             // velocity, and the longer decay lets the bank coast after the last step.
-            // A grabbed thumb follows the pointer with 30% less glide time.
-            let decay_time = 0.36 * if self.mixer_drag { 0.7 } else { 1.0 };
+            // A grabbed thumb follows the pointer much sooner, with a short glide on release.
+            let decay_time = if self.mixer_drag { 0.08 } else { 0.36 };
             let u = dt_ms.max(0.0) * std::f64::consts::LN_2 / (value * decay_time);
             let decay = (-u).exp();
             let first = self.first - self.target;
             self.second = self.target + (self.second - self.target + first * u) * decay;
             self.first = self.target + first * decay;
         } else {
-            let k = share(dt_ms, value);
-            self.first += (self.target - self.first) * k;
+            // A small trackpad delta already describes a fine movement. Follow it in one
+            // stage, keeping the longer two-stage glide for full wheel notches.
+            let k = share(dt_ms, if self.fine { value * 0.5 } else { value });
+            if self.fine {
+                self.first = self.target;
+            } else {
+                self.first += (self.target - self.first) * k;
+            }
             self.second += (self.first - self.second) * k;
         }
         let snap = if mixer { q * 0.5 } else { 0.5 };
         if (self.second - self.target).abs() < snap {
             return (self.target, true);
         }
-        let position = self.origin + ((self.second - self.origin) / q).round() * q;
-        let position = if mixer {
-            position.clamp(self.origin.min(self.target), self.origin.max(self.target))
-        } else {
-            position
-        };
-        (position, false)
+        let shown = f64::from(self.shown);
+        // 125% and 175% need four logical pixels for an exact blit. Use that
+        // quantum throughout a normal notch, including its first step and tail.
+        // Fine input can be smaller than one such step, so let it repaint.
+        let playlist = matches!(self.axis, Axis::Bar(Scroll::PlaylistX | Scroll::PlaylistY));
+        let unit = if playlist && self.fine { 1.0 } else { q };
+        let mut position = shown + ((self.second - shown) / unit).round() * unit;
+        if dt_ms > 0.0 && shown == self.origin && position == shown {
+            // The input can arrive just before a frame. Give immediate feedback
+            // even if the elapsed time only accounts for a fraction of a pixel.
+            position += (self.target - shown).signum() * unit;
+        }
+        // Never bounce back from rounding past the target, or undo that first pixel.
+        let position = position.clamp(shown.min(self.target), shown.max(self.target));
+        (position, position == self.target && !mixer)
     }
 }
 
@@ -189,6 +261,9 @@ pub struct Eases {
     list: Vec<Ease>,
     zooms: Vec<ZoomEase>,
     at: Option<Instant>,
+    /// Bounds measured by the wheel handler. Rebuilding the file tree again for
+    /// each intermediate step is redundant since both endpoints are in bounds.
+    pub(crate) browser_limit: Option<f32>,
 }
 
 impl Eases {
@@ -241,7 +316,8 @@ impl App {
             Axis::Bar(t) => self.scroll_set(t, v),
             Axis::Browser => {
                 let s = &mut self.state;
-                s.browser_scroll = v.clamp(0.0, crate::views::browser::max_scroll(s));
+                let max = self.smooth.browser_limit.unwrap_or_else(|| crate::views::browser::max_scroll(s));
+                s.browser_scroll = v.clamp(0.0, max);
             }
         }
     }
@@ -365,7 +441,7 @@ impl App {
                 continue;
             }
             let delta = f64::from(v1 - v0);
-            let reverse = a == Axis::Bar(Scroll::MixerX) && self.smooth.list.iter()
+            let reverse = matches!(a, Axis::Bar(Scroll::MixerX | Scroll::PlaylistX | Scroll::PlaylistY)) && self.smooth.list.iter()
                 .any(|e| e.axis == a && (e.target - f64::from(v0)) * delta < 0.0);
             // Reversing the wheel discards pending travel in the old direction.
             // Start from the visible strip so hit-testing and the new motion agree.
@@ -379,6 +455,7 @@ impl App {
             match self.smooth.list.iter_mut().find(|e| e.axis == a) {
                 Some(e) => {
                     e.target = target;
+                    e.fine = delta.abs() <= 12.0;
                     e.mixer_drag = false;
                 }
                 None => self.smooth.list.push(Ease::new(a, shown, target)),
@@ -489,7 +566,7 @@ impl App {
             match a {
                 Axis::Bar(Scroll::PlaylistX | Scroll::PlaylistY) => {}
                 Axis::Bar(t) => self.damage_scroll(t),
-                Axis::Browser => self.invalidate(),
+                Axis::Browser => self.damage_browser_scroll(),
             }
         }
         // A zoom repaints its window: the playlist's pixels can't move.
@@ -524,6 +601,79 @@ mod tests {
     use crate::playlist::PGeom;
     use crate::prefs::{set_slider, SMOOTHING};
     use os_ui::Canvas;
+
+    #[test]
+    fn fractional_playlist_gestures_start_promptly_and_never_overshoot() {
+        for scale in [1.25, 1.5, 1.75] {
+            let mut canvas = Canvas::new((1280. * scale) as u32, (800. * scale) as u32, scale).unwrap();
+            let mut app = playlist_app(&mut canvas);
+            set_slider(&SMOOTHING, 128);
+            let axis = Axis::Bar(Scroll::PlaylistX);
+            for dx in [3., -3.] {
+                let from = app.state.playlist_scroll.0;
+                let to = from + dx;
+                app.eased(|app| app.scroll_set(Scroll::PlaylistX, to));
+                let values = shown(&mut app, axis, 1000. / 144.);
+                assert_eq!(values.first().copied(), Some(f64::from(from + dx.signum())));
+                assert_eq!(values.last().copied(), Some(f64::from(to)));
+                assert!(values.windows(2).all(|pair| (pair[1] - pair[0]) * f64::from(dx) > 0.));
+            }
+        }
+    }
+
+    #[test]
+    fn fractional_playlist_notches_only_need_a_repaint_at_the_endpoint() {
+        for scale in [1.25, 1.5, 1.75] {
+            let mut canvas = Canvas::new((1280. * scale) as u32, (800. * scale) as u32, scale).unwrap();
+            let mut app = playlist_app(&mut canvas);
+            set_slider(&SMOOTHING, 128);
+            let q = f64::from(app.playlist_blit_step().unwrap());
+            for dx in [60., 61., -61., -60.] {
+                let from = app.state.playlist_scroll.0;
+                let to = from + dx;
+                app.eased(|app| app.scroll_set(Scroll::PlaylistX, to));
+                let values = shown(&mut app, Axis::Bar(Scroll::PlaylistX), 1000. / 144.);
+                let mut last = f64::from(from);
+                assert_eq!(values[0], last + q * f64::from(dx.signum()));
+                let mut repaints = 0;
+                for v in values {
+                    let step = v - last;
+                    assert!(step * f64::from(dx) > 0.);
+                    if (step * f64::from(scale)).fract() != 0. {
+                        assert_eq!(v, f64::from(to));
+                        repaints += 1;
+                    }
+                    last = v;
+                }
+                assert_eq!(last, f64::from(to));
+                assert_eq!(repaints, usize::from(dx.abs() == 61.));
+            }
+        }
+    }
+
+    #[test]
+    fn fractional_playlist_thumb_follows_small_pointer_movements() {
+        let mut canvas = Canvas::new(1600, 1000, 1.25).unwrap();
+        let mut app = playlist_app(&mut canvas);
+        let bar = app.bar(Scroll::PlaylistY).unwrap();
+        let from = app.state.playlist_scroll.1;
+        let y = bar.track.y + bar.thumb_at(from) + bar.thumb * 0.5;
+        app.mouse_move(bar.track.cx(), y);
+        app.mouse_down();
+        app.mouse_move(bar.track.cx(), y + 1.5 / bar.ratio());
+        assert!((app.state.playlist_scroll.1 - from - 1.5).abs() < 0.05);
+        app.mouse_up();
+    }
+
+    #[test]
+    fn mixer_thumb_tracks_the_pointer_sooner_than_the_wheel() {
+        let mut wheel = Ease::new(Axis::Bar(Scroll::MixerX), 0., 200.);
+        let mut thumb = Ease { mixer_drag: true, ..wheel.clone() };
+        let (dragged, done) = thumb.step(50., 128., 1.);
+        let (coasting, _) = wheel.step(50., 128., 1.);
+        assert!(!done && (160.0..200.0).contains(&dragged));
+        assert!(coasting < dragged);
+    }
 
     #[test]
     fn mixer_easing_is_frame_rate_independent_and_settles_without_overshoot() {
@@ -742,6 +892,21 @@ mod tests {
     /// Ctrl+wheel in the playlist: at Smoothing 0 the zoom and the scroll jump; at 128 the view starts where it is and
     /// eases, the time under the mouse staying under it at every frame, to exactly where 0 jumps. A notch out takes as
     /// long as a notch in (the stages move in log(zoom)).
+    #[test]
+    fn playlist_reverses_from_the_visible_position() {
+        let mut c = Canvas::new(1280, 800, 1.0).unwrap();
+        let mut app = playlist_app(&mut c);
+        set_slider(&SMOOTHING, 128);
+        app.state.playlist_scroll.0 = 400.;
+        app.paint(&mut c, None);
+        for _ in 0..4 { app.wheel(-1., 0., false, false); }
+        app.ease_step(16.);
+        let before = app.state.playlist_scroll.0;
+        app.wheel(1., 0., false, false);
+        app.ease_step(24.);
+        assert!(app.state.playlist_scroll.0 < before);
+    }
+
     #[test]
     fn a_time_zoom_eases() {
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };

@@ -65,7 +65,7 @@ pub(crate) fn press(keyboard: &Keyboard, x: f32, y: f32) -> bool {
     }
     false
 }
-pub(super) fn paint(u: &mut Ui, p: &WaveParams) {
+pub(super) fn paint(u: &mut Ui, p: &WaveParams, acid: bool) {
     let keyboard = &p.keyboard;
     u.c.fill_rect_gradient(
         Rect::new(8., 951., 1568., 102.),
@@ -74,6 +74,9 @@ pub(super) fn paint(u: &mut Ui, p: &WaveParams) {
         8.,
     );
     u.c.fill_rect(Rect::new(18., 952., 1548., 1.), theme_b().with_alpha(80));
+    if acid {
+        u.c.text(font(12), 26., 966., theme_dim(), "Hold a key to play the Acid pattern");
+    } else {
     u.toggle(
         CHORD_ON,
         Rect::new(20., 964., 80., 26.),
@@ -100,6 +103,7 @@ pub(super) fn paint(u: &mut Ui, p: &WaveParams) {
     ] {
         u.c.text(font(8), x + 4., 953., theme_dim(), label);
         u.select(k, Rect::new(x, 966., w, 24.), theme_ink());
+    }
     }
     let base = keyboard.octave.load(Relaxed);
     u.c.text_center(font(14), PREV, theme_b(), "‹");

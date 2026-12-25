@@ -1,0 +1,8 @@
+[package]
+name = "os-aaf"
+version.workspace = true
+edition.workspace = true
+license = "MIT"
+
+[dependencies]
+os-model.workspace = true

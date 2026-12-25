@@ -20,7 +20,7 @@ fn prepare(s: &State, row: usize, wet: bool) -> Result<(Project, crate::export::
     if ch.kind == ChannelKind::Automation { return Err("Choose an instrument or sample channel.".into()); }
     let id = ch.index;
     let mut p = crate::rack::play_project(s);
-    p.varispeed_cents = 0; // The resulting audio follows the project's live varispeed once.
+    p.set_varispeed_cents(0); // The resulting audio follows the project's live varispeed once.
     let song = s.song_mode;
     let end = if song { pl::clips(s).iter().filter(|c| !c.muted).map(Clip::end).max().unwrap_or(0) } else { crate::piano::pattern_length(s,s.pattern) };
     if end == 0 { return Err("There is no music to consolidate in this playback mode.".into()); }
@@ -42,7 +42,7 @@ fn prepare(s: &State, row: usize, wet: bool) -> Result<(Project, crate::export::
             let mut inputs:Vec<_>=p.mixer.iter().filter(|src|src.index!=m.index && src.routes.contains(&m.index)).map(|src|src.index).collect();inputs.sort_unstable();
             for (slot,fx) in m.slots.iter().enumerate().filter_map(|(i,f)|f.as_ref().map(|f|(i,f))) {
                 if !m.slot_on[slot] || m.slot_mix[slot]<=0.0 {continue;}
-                let ports=if fx.name==os_flp::wrapper::WRAPPER {os_flp::wrapper::input_ports(&fx.state).into_iter().filter(|p|*p>0).map(|p|p as usize).collect::<Vec<_>>()}else{os_engine::effects::from_slot(&fx.name,&fx.state,44100).map(|f|vec![f.key_input()]).unwrap_or_default()};
+                let ports=if fx.name==os_flp::wrapper::WRAPPER || crate::project_plugins::is_spacer_slot(fx) {crate::project_plugins::hosted_input_ports(&p,m.index,fx)}else{os_engine::effects::from_slot(&fx.name,&fx.state,44100).map(|f|vec![f.key_input()]).unwrap_or_default()};
                 if ports.into_iter().filter_map(|port|port.checked_sub(1).and_then(|i|inputs.get(i))).any(|src|!used.contains(src)) {return Err("This channel uses an external sidechain. Choose Consolidate (keep mixer live) to preserve it.".into());}
             }
         }
@@ -104,7 +104,7 @@ impl App {
             let length=(wave.secs()*self.state.project.tick_tempo(self.state.tempo)*self.state.project.ppq as f64/60.).ceil() as u32;
             let s=&mut self.state;
             let free=if p.wet {Some(crate::bounce_route::free_insert(s)?)} else {None};
-            let mut changes=vec![Snap::Replace(Box::new(Replaced{row:p.row,ch:s.project.channels[p.row].clone(),host:p.host.map(|(i,b)|(i,Some(b))),other:None})),Snap::Patterns{patterns:s.project.patterns.clone(),current:s.pattern}, Snap::Tail(Box::new(history::Tail::now(s,s.project.channels.len())))];
+            let mut changes=vec![Snap::Replace(Box::new(Replaced{row:p.row,ch:s.project.channels[p.row].clone(),host:p.host.map(|(i,b)|(i,Some(b))),other:None,modulation:s.project.plugin_modulation.clone()})),Snap::Patterns{patterns:s.project.patterns.clone(),current:s.pattern}, Snap::Tail(Box::new(history::Tail::now(s,s.project.channels.len())))];
             let id=s.project.channels[p.row].index;
             let archived_id=s.project.channels.iter().map(|c|c.index).max().unwrap_or(0).checked_add(1).ok_or("Channel limit reached")?;
             for v in &s.project.init_controls {
@@ -121,6 +121,7 @@ impl App {
             archived.index=archived_id;archived.enabled=false;
             archived.name=Some(format!("{} - Original (muted)",archived.name.as_deref().unwrap_or("Channel")));
             s.project.channels.push(archived);
+            for p in &mut s.project.plugin_modulation {if p.owner==os_model::modulation::Owner::Channel(id){p.owner=os_model::modulation::Owner::Channel(archived_id);}}
             let c=&mut s.project.channels[p.row];
             let id=c.index;
             c.kind=ChannelKind::AudioClip;c.plugin=None;c.plugin_state=None;c.sample_path=Some(text);

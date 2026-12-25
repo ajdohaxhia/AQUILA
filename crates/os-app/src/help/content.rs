@@ -12,6 +12,7 @@ pub(super) struct Chapter {
 }
 
 pub(super) struct Topic {
+    canonical: &'static str,
     pub chapter: usize,
     pub title: &'static str,
     pub keywords: &'static str,
@@ -35,11 +36,24 @@ struct Guide {
     topics: Vec<Topic>,
 }
 
-fn guide() -> &'static Guide {
+const ENGLISH: &str = include_str!("../../../../docs/user-guide.md");
+const FRENCH: &str = include_str!("../../../../docs/user-guide-fr.md");
+fn english() -> &'static Guide {
     static GUIDE: OnceLock<Guide> = OnceLock::new();
-    GUIDE.get_or_init(|| {
+    GUIDE.get_or_init(|| parse(ENGLISH))
+}
+fn guide() -> &'static Guide {
+    static FR: OnceLock<Guide> = OnceLock::new();
+    if crate::prefs::language::Language::current().french() { FR.get_or_init(|| parse(FRENCH)) }
+    else { english() }
+}
+// App commands and related-article links use the stable English article order.
+pub(super) fn topic_index(title: &str) -> Option<usize> {
+    guide().topics.iter().position(|topic| topic.canonical == title)
+}
+fn parse(source: &'static str) -> Guide {
         let mut guide = Guide::default();
-        for line in include_str!("../../../../docs/user-guide.md")
+        for line in source
             .lines()
             .map(str::trim)
         {
@@ -62,6 +76,7 @@ fn guide() -> &'static Guide {
             if let Some(title) = line.strip_prefix("### ") {
                 chapter.topics.end += 1;
                 guide.topics.push(Topic {
+                    canonical: title,
                     chapter: guide.chapters.len() - 1,
                     title,
                     keywords: "",
@@ -79,11 +94,12 @@ fn guide() -> &'static Guide {
             if line.is_empty() {
                 continue;
             }
-            if let Some(words) = line.strip_prefix("Keywords: ") {
+            if let Some(id) = line.strip_prefix("<!-- article-id: ").and_then(|s| s.strip_suffix(" -->")) {
+                topic.canonical = id;
+            } else if let Some(words) = line.strip_prefix("Keywords: ") {
                 topic.keywords = words;
             } else if let Some(target) = line.strip_prefix("Guide: ") {
-                topic.destination =
-                    Some(spotlight::Target::from_key(target).expect("bundled guide destination"));
+                topic.destination = spotlight::Target::from_key(target);
             } else if let Some(alt) = line
                 .strip_prefix("![")
                 .and_then(|line| line.split_once("]("))
@@ -145,14 +161,14 @@ fn guide() -> &'static Guide {
             topic.index = index.to_lowercase();
         }
         guide
-    })
 }
 
 /// Materialize the same build's menu reference for the offline Helper. The
 /// reader draws these registries dynamically; raw Markdown alone omits them.
 pub(crate) fn helper_text() -> String {
     let mut result = String::new();
-    for line in include_str!("../../../../docs/user-guide.md").lines() {
+    let source = if crate::prefs::language::Language::current().french() { FRENCH } else { ENGLISH };
+    for line in source.lines() {
         if let Some(menu) = line.trim().strip_prefix("<!-- menu-reference").and_then(|v| v.strip_suffix("-->")) {
             for (_, title, items) in menu_groups().filter(|(_, title, _)| menu.trim().is_empty() || menu.trim() == *title) {
                 for item in items {
@@ -198,16 +214,20 @@ pub(super) fn topics() -> &'static [Topic] {
 
 pub(super) fn results(query: &str) -> Vec<usize> {
     let query = query.to_lowercase();
-    let terms: Vec<_> = query
+    let mut terms: Vec<_> = query
         .split(|ch: char| !ch.is_alphanumeric())
         .filter(|word| {
             !word.is_empty()
                 && !matches!(
                     *word,
                     "how" | "do" | "i" | "can" | "to" | "the" | "a" | "an" | "my" | "in" | "and"
+                    | "why" | "is" | "are" | "it" | "but" | "when" | "does" | "of" | "with" | "still"
+                    | "please" | "me" | "le" | "la" | "les" | "un" | "une" | "de" | "des" | "du" | "à" | "et" | "je" | "dans"
                 )
         })
         .collect();
+    terms.sort_unstable();
+    terms.dedup();
     if terms.is_empty() {
         return Vec::new();
     }
@@ -215,12 +235,10 @@ pub(super) fn results(query: &str) -> Vec<usize> {
         .iter()
         .enumerate()
         .filter_map(|(index, topic)| {
-            if !terms.iter().all(|term| topic.index.contains(term)) {
-                return None;
-            }
+            let hits = terms.iter().filter(|term| topic.index.contains(**term)).count();
             let title = topic.title.to_lowercase();
             let keywords = topic.keywords.to_lowercase();
-            let rank: u32 = terms
+            let rank: usize = terms
                 .iter()
                 .map(|term| {
                     if title.contains(term) {
@@ -232,9 +250,39 @@ pub(super) fn results(query: &str) -> Vec<usize> {
                     }
                 })
                 .sum();
-            Some((index, rank))
+            let exact = hits == terms.len();
+            // Fall back to the main terms of a symptom or long question. Require
+            // some title/keyword evidence so body-only coincidences stay out.
+            if exact || (hits >= 2 && hits * 3 >= terms.len() * 2 && rank >= 6) {
+                Some((index, exact, hits, rank))
+            } else {
+                None
+            }
         })
         .collect();
-    matches.sort_by_key(|&(index, rank)| (std::cmp::Reverse(rank), index));
-    matches.into_iter().map(|(index, _)| index).collect()
+    let exact = matches.iter().any(|entry| entry.1);
+    matches.retain(|entry| !exact || entry.1);
+    matches.sort_by_key(|&(index, _, hits, rank)| {
+        (std::cmp::Reverse(hits), std::cmp::Reverse(rank), index)
+    });
+    matches.into_iter().map(|(index, ..)| index).collect()
+}
+
+#[cfg(test)]
+#[test]
+fn community_french_guide_preserves_all_topics_links_and_destinations() {
+    let source = english();
+    let french = parse(FRENCH);
+    assert_eq!(source.chapters.len(),french.chapters.len());
+    assert_eq!(source.topics.len(),french.topics.len());
+    for (a,b) in source.topics.iter().zip(&french.topics) {
+        assert_eq!(a.canonical,b.canonical);
+        assert_eq!(a.chapter,b.chapter);
+        assert_eq!(a.related,b.related);
+        assert_eq!(a.picture.map(|s| s.split(" | ").next()),b.picture.map(|s| s.split(" | ").next()));
+        assert_eq!(a.destination.as_ref().map(std::mem::discriminant),b.destination.as_ref().map(std::mem::discriminant));
+        assert_eq!(a.blocks.len(),b.blocks.len(),"{}",a.title);
+    }
+    let i=topic_index("Draw MIDI dynamics and expression").unwrap();
+    assert_eq!(french.topics[i].title,"Dessiner les courbes de dynamique et d’expression MIDI");
 }

@@ -18,6 +18,7 @@ pub struct Vals {
     /// Parameters in sorted id order (built once in [`Vals::new`]) so [`Vals::signature`] never allocates or sorts.
     sorted: Vec<(String, ParamPtr)>,
     overlay: HashMap<String, (f32, Instant)>,
+    wheel_steps: crate::control_input::WheelSteps<String>,
     /// The plugin instance's edits the sound hears (owned by its params object).
     live: Arc<LiveEdits>,
     ctx: Option<Arc<dyn GuiContext>>,
@@ -29,7 +30,11 @@ impl Vals {
         let ptrs: HashMap<String, ParamPtr> = params.param_map().into_iter().map(|(id, p, _)| (id, p)).collect();
         let mut sorted: Vec<(String, ParamPtr)> = ptrs.iter().map(|(id, &p)| (id.clone(), p)).collect();
         sorted.sort_by(|a, b| a.0.cmp(&b.0));
-        Vals { ptrs, sorted, overlay: HashMap::new(), live, ctx }
+        Vals { ptrs, sorted, overlay: HashMap::new(), wheel_steps: Default::default(), live, ctx }
+    }
+
+    pub fn wheel_steps(&mut self, id: &str, notches: f32) -> f32 {
+        self.wheel_steps.take(id.to_owned(), notches)
     }
 
     /// The host's value (normalised).

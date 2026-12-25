@@ -289,6 +289,13 @@ unsafe extern "C" fn process(e: *mut Effect, inputs: *const *const f32, outputs:
     // The synth: a held note sounds at the level parameter times its velocity, from its event on.
     let mut events = std::mem::take(&mut m.events);
     events.sort_by_key(|e| e.0);
+    for &(offset, status, a, b) in &events {
+        let mut midi = MidiEvent::new(offset as u32, [status, a, b]);
+        let mut list = Events { count: 1, reserved: 0, events: [&mut midi as *mut MidiEvent] };
+        unsafe {
+            (m.host)(e, host_op::PROCESS_EVENTS, 0, 0, (&mut list as *mut Events<1>).cast(), 0.0);
+        }
+    }
     let mut level = m.level;
     let mut next = events.iter().peekable();
     let mut buf = vec![0.0f32; n];

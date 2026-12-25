@@ -51,7 +51,9 @@ pub fn paint(ui:&mut Ui,s:&State,f:&FrameInfo) {
     }
     if super::toolbar::inline_hint(s) {
         ui.hit(Rect::new(9., 53., 287., 20.), Action::DragWindow, "Hint bar");
-        ui.c.text_clip(Font::vintage(11),13.,58.,280.,Color::rgb(0xb0c0c8),if f.hint.is_empty(){s.message.as_deref().unwrap_or("FL Studio 2005")}else{&f.hint});
+        let message = if f.hint.is_empty() { s.message.as_deref().unwrap_or("FL Studio 2005") } else { &f.hint };
+        super::toolbar::scrolling_hint_line(ui, s, crate::toolbar::HintLine::Compact, Font::vintage(11),
+            Rect::new(13., 58., 280., 14.), Color::rgb(0xb0c0c8), message);
     }
     master_lever(ui, s, 342.0, KnobId::MasterVol, "visible_volume");
     master_lever(ui, s, 361.0, KnobId::MasterPitch, "visible_pitch");
@@ -256,7 +258,7 @@ fn time_panel(ui: &mut Ui, s: &State, f: &FrameInfo, x: f32, y: f32) {
     let secs = f.tick / ppq * 60.0 / s.project.tick_tempo(s.tempo.max(1.0));
     let (bar, step, tick) = s.clock.reading(secs, f.tick * 96.0 / ppq, sig);
     crate::vintage::clock(ui.c, clock, bar, step, tick);
-    if let Some(count) = s.rec.count.filter(|c| c.left() > 0) {
+    if let Some(count) = s.rec.count.as_ref().filter(|c| c.left() > 0) {
         ui.c.fill_rect(clock, Color::rgb(0x344c4f));
         ui.c.text_center(Font::vintage(12), clock, ui.t.text, &format!("COUNT IN {}", count.left()));
     }
@@ -423,7 +425,8 @@ pub(super) fn compact_info(ui: &mut Ui, s: &State, f: &FrameInfo, panel: Rect) {
     let hint = Rect::new(panel.x, panel.y + 17.0, panel.w, 15.0);
     crate::vintage::recess(ui.c, hint, Color::rgb(0x2f4647));
     let message = if f.hint.is_empty() { s.message.as_deref().unwrap_or("Ready") } else { &f.hint };
-    ui.c.text_clip(Font::vintage(9), hint.x + 4.0, hint.y + 2.0, hint.w - 8.0, ui.t.text_dim, message);
+    super::toolbar::scrolling_hint_line(ui, s, crate::toolbar::HintLine::Compact, Font::vintage(9),
+        Rect::new(hint.x + 4.0, hint.y + 2.0, hint.w - 8.0, 12.0), ui.t.text_dim, message);
 }
 
 pub(super) fn compact_snap(ui: &mut Ui, s: &State, x: f32, y: f32) {
@@ -436,7 +439,7 @@ pub(super) fn compact_snap(ui: &mut Ui, s: &State, x: f32, y: f32) {
 fn snap_readout(ui: &mut Ui, s: &State, rect: Rect) {
     let hot = ui.hit(rect, Action::GlobalSnap, crate::snap::HINT);
     ui.c.text_clip(Font::vintage(10).bold(), rect.x + 3.0, rect.cy() - 6.0,
-        rect.w - 13.0, ui.t.text, s.global_snap.now.label());
+        rect.w - 13.0, ui.t.text, &crate::detailed_grid::label(s.global_snap.now));
     os_ui::kit::triangle(ui.c, rect.right() - 6.0, rect.cy(), 2.5, os_ui::kit::Dir::Down,
         if hot { ui.t.glyph } else { ui.t.text_dim });
 }
@@ -528,4 +531,5 @@ pub(super) fn transport(ui: &mut Ui, s: &State, f: &FrameInfo, x: f32, y: f32) {
     let tempo = Rect::new(x + 130.0, y + 5.0, 55.0, 19.0);
     ui.hit(tempo, Action::Tempo, "Tempo: drag whole number or decimal digit; right-click for options");
     super::toolbar::tempo_readout(ui, s, tempo, f.tempo, Color::rgb(0x263e40), false);
+    super::toolbar::tap_button(ui, s, Rect::new(x + 135.0, y + 25.0, 45.0, 13.0));
 }

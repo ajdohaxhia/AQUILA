@@ -20,6 +20,9 @@ use os_ui::{Color, Font, Rect};
 use crate::app::{Action, State, Ui};
 use crate::plugin_db::{self as db, Col, Prefer};
 
+pub(crate) mod appearance;
+pub(crate) mod studio;
+
 /// What a click in the settings window does (`Action::Settings`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum SAct {
@@ -32,6 +35,15 @@ pub enum SAct {
     MenuLayout(crate::menu_layout::Action),
     InputBindings(crate::input_bindings::Edit),
     ThemeEditor(crate::advanced_theme::Hit),
+    AppearanceArea(crate::advanced_theme::Area),
+    AppearanceSearch,
+    ResetAppearanceSlider(&'static str),
+    GridLineColor(crate::playlist_grid::Kind),
+    ResetGridLineColors,
+    ConsoleActivityColor(crate::mixer::meter_appearance::Surface),
+    ResetConsoleActivityColors,
+    EnabledStepColor(usize),
+    ResetEnabledStepColors,
     Close,
     Tab(usize),
     AudioView(bool),
@@ -51,6 +63,14 @@ pub enum SAct {
     /// Colour circle `.0` (`crate::theme_adjust::SWATCHES`), its colour `.1` (Steps: the left half is 0, the right 1):
     /// opens the colour picker under it.
     Swatch(u8, u8),
+    AeroAccent,
+    ResetAeroAccent,
+    CleanColor(usize),
+    ResetCleanColors,
+    NeonInk(usize),
+    ResetNeonInks,
+    BackgroundTint,
+    BackgroundPreset(usize),
     /// The colour picker (`crate::theme_adjust::Picker`): its panel (swallows clicks), close button, colour chips,
     /// saturation / brightness square, hue strip, and Revert (also a click on the old colour).
     PickBody,
@@ -58,15 +78,18 @@ pub enum SAct {
     PickPart(u8),
     PickWheel,
     PickValue,
+    PickHexApply,
     PickRevert,
     /// The name panel (`crate::theme_library::NameEdit`): its body (swallows clicks), OK and Cancel.
     NameBody,
+    ShareField(bool),
     NameOk,
     NameCancel,
     /// The plugin manager's controls (spec: ui/plugin-manager.md §2).
     Plug(Plug),
     /// A working combo (`LIVE_COMBOS`) by its label, with its box's bottom left (where its menu opens).
     Combo(&'static str, f32, f32),
+    ProjectNumerator,
     /// An Info page text box: click to edit (`App::info_act`).
     Info(InfoField),
     /// The Info page's genre button, with its bottom left (where the genre menu opens; `App::genre_menu`).
@@ -177,6 +200,7 @@ pub struct SettingsUi {
     pub menu_editor: crate::menu_layout::Editor,
     pub input_editor: crate::input_bindings::Editor,
     pub advanced_theme: Option<crate::advanced_theme::Session>,
+    pub appearance_area: crate::advanced_theme::Area,
     /// Groups whose open state differs from their default.
     pub folded: HashSet<&'static str>,
     pub(crate) folded_pages: HashMap<usize, HashSet<&'static str>>,
@@ -243,7 +267,7 @@ pub const TABS: [(&str, &str, u8); 14] = [
     ("General", "Workspace and program settings", 0),
     ("File", "Files & folders", 0),
     ("Plugins", "Plugin manager", 0),
-    ("Theme", "Look and feel", 0),
+    ("Appearance", "Appearance", 0),
     ("Project", "Current project", 1),
     ("Info", "Project credits", 2),
     ("Debug", "Debugging log", 2),
@@ -266,8 +290,8 @@ pub const SAFE_PLUGIN_CHECK: &str = "Open projects with external plug-ins disabl
 /// acts on them.
 pub const NATIVE_HOST_CHECK: &str = "Load installed FL Studio plugins (experimental)";
 /// Shown only while the native host is on: an opened project's native plugins are played by the installed plugins,
-/// never by the built-in Lemon recreations (spec plugins/fruity-abi.md "Opened projects").
-pub const NATIVE_FIRST_CHECK: &str = "Experimental: real native plugins instead of Lemon recreations";
+/// never by the built-in ML Studio recreations (spec plugins/fruity-abi.md "Opened projects").
+pub const NATIVE_FIRST_CHECK: &str = "Experimental: real native plugins instead of AQUILA recreations";
 /// Plugin manager checks (spec: ui/plugin-manager.md §2).
 pub const STARTUP_CHECK: &str = "Scan for new plugins at startup";
 pub const ERRORS_CHECK: &str = "Rescan plugins with errors";
@@ -292,6 +316,7 @@ const ASSOCIATE_ELSEWHERE: &str = "The system's Open with settings decide which 
 /// program settings declared in `crate::prefs`, every other check, combo, value box, slider and button is not available
 /// yet: drawn greyed out, its hint and click say so.
 pub const LIVE: &[&str] = &[
+    crate::feedback::COPY_DETAILS,
     SAFE_PLUGIN_CHECK,
     NATIVE_HOST_CHECK,
     NATIVE_FIRST_CHECK,
@@ -302,6 +327,9 @@ pub const LIVE: &[&str] = &[
     SHOW_INFO_CHECK,
     NOTE_COLORS_CHECK,
     SAVE_PRESET,
+    crate::advanced_theme::SAVE_NEW,
+    crate::advanced_theme::SAVE_BASE,
+    appearance::STANDARD,
     THEME_UNDO,
     THEME_REDO,
     FIX_TEXT,
@@ -322,6 +350,7 @@ pub const LIVE: &[&str] = &[
     WEBSITE,
     WIKI,
     SOURCE_CODE,
+    crate::settings_reset::LABEL,
 ];
 
 /// About: checks the build's channel for a newer build (`App::check_updates_now`, as HELP ▸ Check for updates).
@@ -350,8 +379,11 @@ pub const PERFORMANCE_CHANNEL: &str = "Performance mode MIDI channel";
 
 /// `LIVE`, and the checks declared in `crate::prefs`.
 fn live(key: &str) -> bool {
-    LIVE.contains(&key) || crate::prefs::find_check(key).is_some()
-        || matches!(key, crate::vintage::LABEL | OPEN_VISIBILITY | crate::workspace_visibility::RESET | crate::menu_layout::OPEN
+    #[cfg(target_os = "linux")]
+    if key == crate::desktop_appearance::LABEL { return true; }
+    LIVE.contains(&key) || crate::advanced_theme::CUSTOM_SECTIONS.contains(&key) || crate::prefs::find_check(key).is_some()
+        || crate::views::smooth_bar::switch(key).is_some()
+        || matches!(key, crate::vintage::LABEL | crate::vintage::NEON_LABEL | crate::vintage::SMOOTH_LABEL | crate::vintage::AERO_LABEL | crate::vintage::CLEAR_LABEL | crate::vintage::GRAPHITE_LABEL | crate::vintage::RESET_BACKGROUNDS | OPEN_VISIBILITY | OPEN_CONTROLS | OPEN_APPEARANCE | crate::workspace_visibility::RESET | crate::menu_layout::OPEN
             | crate::advanced_theme::INSERT_OPEN | crate::advanced_theme::METER_OPEN | crate::advanced_theme::OPEN
             | crate::advanced_theme::PLAYLIST_RECORD_OPEN | crate::advanced_theme::MIXER_RECORD_OPEN
             | crate::advanced_theme::MIXER_COLORS_OPEN | crate::advanced_theme::PLAYLIST_COLORS_OPEN | crate::advanced_theme::SETTINGS_COLORS_OPEN | crate::advanced_theme::APPLY | crate::advanced_theme::CANCEL
@@ -376,6 +408,41 @@ pub const AUDIO_ADVANCED_KEY: &str = "audio_advanced";
 fn audio_advanced() -> bool {
     crate::workspace_visibility::shown(AUDIO_ADVANCED_VISIBILITY)
         && crate::settings_file::flag(AUDIO_ADVANCED_KEY, false)
+}
+
+#[test]
+fn callback_mix_option_is_asio_only_and_visibility_preserves_the_preference() {
+    verify_asio_callback_setting();
+}
+
+pub(crate) fn verify_asio_callback_setting() {
+    use crate::{app::App, audio_cfg::Set, prefs, settings_file, workspace_visibility};
+    use prefs::{ASIO_CALLBACK_MIX, ASIO_CALLBACK_MIX_VISIBILITY};
+
+    let mut app = App::new(None);
+    let shows_toggle = |app: &App| page(AUDIO, &app.state).iter().any(|group|
+        group.rows.iter().any(|row| matches!(row, Row::Check(label, _) if *label == ASIO_CALLBACK_MIX.label)));
+    assert!(!prefs::check(&ASIO_CALLBACK_MIX));
+    assert!(!shows_toggle(&app));
+    app.state.settings.audio = crate::audio_cfg::AudioCfg::default().with(Set::Asio("Test interface".into()));
+    if !cfg!(windows) {
+        assert!(!shows_toggle(&app));
+        println!("ASIO callback setting correctly unavailable on this platform");
+        return;
+    }
+    assert!(shows_toggle(&app));
+    assert!(live(ASIO_CALLBACK_MIX.label));
+    app.pref_toggle(ASIO_CALLBACK_MIX.label);
+    assert!(prefs::check(&ASIO_CALLBACK_MIX));
+    settings_file::set_flag(AUDIO_ADVANCED_KEY, true);
+    assert!(shows_toggle(&app));
+    workspace_visibility::toggle(ASIO_CALLBACK_MIX_VISIBILITY);
+    assert!(!shows_toggle(&app));
+    assert!(prefs::check(&ASIO_CALLBACK_MIX));
+    workspace_visibility::toggle(ASIO_CALLBACK_MIX_VISIBILITY);
+    app.pref_toggle(ASIO_CALLBACK_MIX.label);
+    settings_file::set_flag(AUDIO_ADVANCED_KEY, false);
+    println!("ASIO callback setting verified in the Windows Audio settings");
 }
 
 impl SettingsUi {
@@ -530,6 +597,8 @@ pub const CONTROLS: usize = 13;
 const TAB_ORDER: [usize; TABS.len()] = [
     GENERAL, AUDIO, RECORDING, FILE, MIDI, PLUGINS, THEME, DEBUG, PROJECT, VISIBILITY, MENUS, CONTROLS, INFO, ABOUT,
 ];
+pub const OPEN_CONTROLS: &str = "Mouse and keyboard controls...";
+pub const OPEN_APPEARANCE: &str = "Appearance settings...";
 pub const OPEN_VISIBILITY: &str = "Workspace Visibility...";
 
 pub(crate) fn tab_shown(tab: usize) -> bool {
@@ -560,16 +629,29 @@ const TABS_B: f32 = 64.0;
 const GX: f32 = 30.0;
 const GW: f32 = 608.0;
 
+fn sidebar_width(s: &State) -> f32 {
+    if s.studio && !crate::help::is_open(s) { return studio::SIDEBAR; }
+    if s.ml_smooth && !crate::help::is_open(s) && s.screen.0>=850. && s.screen.1>=480. {148.} else {0.}
+}
+/// Where the page begins under the window's top.
+fn top(s: &State) -> f32 { if s.studio { studio::TOP } else { TABS_B } }
+
+fn page_frame(s: &State, r: Rect) -> Rect {
+    let rail=sidebar_width(s);
+    Rect::new(r.x+rail,r.y,r.w-rail,r.h)
+}
+
 /// The window rect: 668 x 900 at (626, 70) on a 1920x1080 screen, centred and shrunk to fit smaller screens. Dragged by
 /// its title bar (`SettingsUi::position`), it stays on the screen (issue #481).
 pub fn rect(s: &State) -> Rect {
     let (sw, sh) = s.screen;
-    let h = 900.0_f32.min(sh - 20.0).max(200.0);
+    let width = W+sidebar_width(s);
+    let h = if s.studio { 720.0_f32 } else { 900.0_f32 }.min(sh - 20.0).max(200.0);
     let (x, y) = s.settings.position.unwrap_or((
-        ((sw - W) / 2.0).round(),
+        ((sw - width) / 2.0).round(),
         70.0_f32.min(sh - h - 10.0),
     ));
-    Rect::new(x.clamp(0.0, (sw - W).max(0.0)), y.clamp(0.0, (sh - h).max(0.0)), W, h)
+    Rect::new(x.clamp(0.0, (sw - width).max(0.0)), y.clamp(0.0, (sh - h).max(0.0)), width, h)
 }
 
 /// One control row. Labels double as keys (unique per page).
@@ -578,6 +660,7 @@ pub enum Row {
     Check(&'static str, bool),
     VisibilityToggle(&'static str, &'static str),
     VisibilitySearch,
+    ProgramUpdate,
     MenuControls(bool),
     MenuName,
     MenuEntry(crate::menu_layout::Entry),
@@ -607,7 +690,15 @@ pub enum Row {
     Tiles(TileList, Vec<String>, usize),
     /// Theme adjustment knobs and colour circles.
     ThemeKnobs,
+    ThemeSteps,
     PlaylistBrightness,
+    AeroAccent,
+    CleanColors,
+    NeonInks,
+    BackgroundTints,
+    GridLineColors,
+    ConsoleActivityColors,
+    EnabledStepColors,
     ThemeEditor(crate::advanced_theme::Row),
     /// Theme: the applied theme's text is hard to read; a Fix text button (`crate::theme_library`).
     ThemeWarn,
@@ -697,7 +788,14 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
     use Row::*;
     let st = &s.settings;
     match tab {
-        CONTROLS => vec![g("Mouse and keyboard", vec![InputBindings(crate::input_bindings::editor_height(s.settings.input_editor.advanced))])],
+        CONTROLS => {
+            let mut groups = vec![g("Mouse and keyboard", vec![InputBindings(crate::input_bindings::editor_height(s))])];
+            if crate::workspace_visibility::shown(crate::prefs::CONTROL_SPEED_VISIBILITY) {
+                groups.push(g("Control sensitivity", vec![Slider(crate::prefs::CONTROL_DRAG.label, 0.),
+                    Slider(crate::prefs::CONTROL_WHEEL.label, 0.)]));
+            }
+            groups
+        }
         MENUS => {
             let (entries, changed) = crate::menu_layout::entries(s);
             vec![
@@ -706,6 +804,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                     txt("Some commands only appear when they apply to the current selection."),
                     MenuControls(changed),
                     MenuName,
+                    Buttons(vec![(OPEN_VISIBILITY, 182.)]),
                 ]),
                 g("Menu structure", entries.into_iter().map(MenuEntry).collect()),
             ]
@@ -721,7 +820,10 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                 Buttons(vec![(v::RESET, 180.0)]),
             ])];
             for &(section, options) in v::GROUPS {
-                let rows = options.iter().filter(|&&(label, _)| {
+                let rows = options.iter().filter(|&&(label, key)| {
+                    if key == crate::views::piano::PITCH_LABELS_VISIBILITY && !os_paths::is_development_build() {
+                        return false;
+                    }
                     let searchable = format!("{} {} {} {}", section, label, language.text(section), language.text(label)).to_lowercase();
                     query.split_whitespace().all(|word| searchable.contains(word))
                 }).map(|&(label, key)| VisibilityToggle(label, key)).collect::<Vec<_>>();
@@ -781,9 +883,14 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
             ]
         }
         AUDIO => {
+            use crate::prefs::{ASIO_CALLBACK_MIX, ASIO_CALLBACK_MIX_VISIBILITY};
             // Device, rate and buffer length work (spec: ui/settings.md "Audio"); a choice of "the device's own" shows
             // what that is.
             // Under an ASIO driver its own rate and buffer length are the "Driver" ones (spec: audio/devices.md).
+            let callback_mix = || {
+                (st.audio.asio_driver().is_some() && crate::workspace_visibility::shown(ASIO_CALLBACK_MIX_VISIBILITY))
+                    .then_some(Check(ASIO_CALLBACK_MIX.label, ASIO_CALLBACK_MIX.default))
+            };
             if !audio_advanced() {
                 let presets = st.latency_presets();
                 let preset = presets.iter().find(|(_, b)| *b == st.audio.buffer).map_or("Custom", |(label, _)| *label);
@@ -791,13 +898,12 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                 if presets.len() > 1 {
                     rows.push(combo(preset, 190.0, LATENCY_PRESET));
                     rows.push(txt("Shorter buffers respond faster. Larger buffers help with clicks during playback."));
-                    if let (Some(wanted), Some(actual)) = (st.audio.buffer, st.driver.as_ref().and_then(|d| d.fixed))
-                        && st.asio_open && wanted != actual
-                    {
-                        rows.push(Text(format!("Your driver is using {} frames.", actual), true));
-                    }
+                }
+                if st.asio_open && let Some(actual) = st.driver.as_ref().and_then(|d| d.fixed) {
+                    rows.push(Text(format!("Your driver is using {actual} frames."), true));
                 }
                 if st.audio.asio_driver().is_some() {
+                    rows.extend(callback_mix());
                     rows.push(Buttons(vec![(SHOW_ASIO_PANEL, 136.0)]));
                     rows.push(txt("Adjust latency in your audio driver's panel."));
                 }
@@ -868,6 +974,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                         } else { combo(&buffer, 190.0, BUFFER_LENGTH) },
                         Check("Auto close", false),
                     ],
+                    callback_mix().into_iter().collect(),
                     st.instead.iter().map(|i| Text(i.clone(), true)).collect(),
                     vec![Text(st.status[0].clone(), true), Text(st.status[1].clone(), true), Buttons(vec![(RESET_UNDERRUNS, 136.0)])],
                     // Below Status, as FL has it; there are ASIO drivers on Windows only. The ASIO logo goes with them
@@ -946,13 +1053,30 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
         }
         GENERAL => {
             let mut groups = vec![
-                gf("Workspace", true, vec![Buttons({
+                gf("Workspace", true, {
                     let mut buttons = vec![(OPEN_VISIBILITY, 182.0)];
                     if tab_shown(MENUS) {
                         buttons.push((crate::menu_layout::OPEN, 156.0));
                     }
-                    buttons
-                })]),
+                    let mut rows = vec![Buttons(buttons)];
+                    let mut preferences = Vec::new();
+                    if tab_shown(THEME) { preferences.push((OPEN_APPEARANCE, 160.)); }
+                    if tab_shown(CONTROLS) { preferences.push((OPEN_CONTROLS, 205.)); }
+                    if !preferences.is_empty() { rows.push(Buttons(preferences)); }
+                    if crate::workspace_visibility::shown(crate::settings_reset::VISIBILITY) {
+                        rows.push(Buttons(vec![(crate::settings_reset::LABEL, 160.0)]));
+                    }
+                    if crate::workspace_visibility::shown(crate::views::browser::library::VISIBILITY) {
+                        rows.push(Check(crate::prefs::LEGACY_BROWSER.label, false));
+                    }
+                    if s.studio {
+                        for check in [&crate::dock::ONE_WINDOW, &crate::inspector::OPEN, &crate::views::piano::studio::INSPECTOR, &crate::tips::SHOWN] {
+                            rows.push(Check(check.label, check.default));
+                        }
+                        rows.push(Check(crate::views::control_bar::CUSTOM, crate::views::control_bar::custom()));
+                    }
+                    rows
+                }),
                 // Display and Language apply at once, so they leave off FL's "(requires a restart to take effect)" (spec:
                 // ui/settings.md "General").
                 gf("Display", true, vec![
@@ -972,7 +1096,9 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                     Check("Thick lines", false),
                     Check("High visibility", false),
                     Check("Small scrollbars in editors", false),
-                    combo("System", 64.0, "Cursors scaling"),
+                    if crate::workspace_visibility::shown("visible_cursor-size") {
+                        combo(crate::prefs::choice(&crate::prefs::CURSORS_SCALING), 90.0, crate::prefs::CURSORS_SCALING.label)
+                    } else { Gap(0.0) },
                     combo("Main", 64.0, "Legacy scaling"),
                     combo("Off", 146.0, "Colorful waveforms"),
                 ]),
@@ -1062,7 +1188,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                     Check("Open detached plugins with the main window", false),
                     Check("Don't limit windows to screen", false),
                     Check("Limit the number of open plugin editors", true),
-                    Check("Hide plugin window strip by default", true),
+                    Check(crate::prefs::HIDE_PLUGIN_TOOLBAR.label, crate::prefs::HIDE_PLUGIN_TOOLBAR.default),
                     Check("Disable computer keyboard priority by default", false),
                 ]),
                 gf("Startup and templates", true, vec![
@@ -1077,9 +1203,17 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                     combo("Show help in a web browser", 160.0, ""),
                 ]),
             ];
+            if crate::workspace_visibility::shown("visible_playlist-mixer-link-settings") {
+                let choices = [&crate::prefs::ATTACHED_NAMES, &crate::prefs::ATTACHED_DROPS,
+                    &crate::prefs::ATTACHED_STRUCTURE, &crate::prefs::ATTACHED_COLORS,
+                    &crate::prefs::DETACHED_NAMES, &crate::prefs::DETACHED_DROPS];
+                groups.push(gf("Playlist and Mixer linking", true,
+                    choices.iter().map(|pref| Check(pref.label, pref.default)).collect()));
+            }
             if crate::workspace_visibility::shown(crate::updates::SETTINGS_VISIBILITY) {
                 use crate::prefs::{AUTO_CHECK_UPDATES, AUTO_DOWNLOAD_UPDATES};
                 groups.insert(1, gf("Updates", true, vec![
+                    Row::ProgramUpdate,
                     Check(AUTO_CHECK_UPDATES.label, AUTO_CHECK_UPDATES.default),
                     Check(AUTO_DOWNLOAD_UPDATES.label, AUTO_DOWNLOAD_UPDATES.default),
                 ]));
@@ -1095,7 +1229,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                 ]),
                 g("Plugins", vec![
                     Buttons(vec![("Manage plugins", 124.0)]),
-                    Text(format!("{} instruments, {} effects", s.plugdb.lists.gens.len(), s.plugdb.lists.fx.len()), true),
+                    Text(crate::prefs::language::Language::current().text("{i} instruments, {e} effects").replace("{i}", &s.plugdb.lists.gens.len().to_string()).replace("{e}", &s.plugdb.lists.fx.len().to_string()), true),
                 ]),
                 g("User data folder", vec![txt(user)]),
                 g(crate::factory_folder::GROUP, vec![FactoryFolder]),
@@ -1127,29 +1261,18 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
             }
             scanning.push(Buttons(vec![("Scan for new plugins", 130.0), ("Rescan all", 100.0)]));
             scanning.push(Text(d.status_line(), true));
-            let mut groups = vec![
+            vec![
                 g("Search folders", vec![Folders(folders), Buttons(vec![("Add folder...", 110.0)])]),
                 g("Scanning", scanning),
-            ];
-            #[cfg(all(windows, target_arch = "x86_64"))]
-            if crate::workspace_visibility::shown(crate::legacy_vst::VISIBILITY) {
-                use crate::legacy_vst as bridge;
-                let mut controls = vec![txt(bridge::status())];
-                if !bridge::available() {
-                    controls.push(Buttons(vec![(bridge::INSTALL, 236.0)]));
-                }
-                groups.push(g("Legacy VST2", controls));
-            }
-            groups.push(g("Plugins", vec![Table]));
-            groups
+                g("Plugins", vec![Table]),
+            ]
         }
         THEME if st.advanced_theme.as_ref().is_some_and(|s| s.identity) => {
-            use crate::advanced_theme::{self as a, IdentityRow as I, Row as E};
+            use crate::advanced_theme::{IdentityRow as I, Row as E};
             let row = |r| ThemeEditor(E::Identity(r));
             vec![
                 g("Icons & Fonts", vec![
                     Buttons(vec![(crate::mixer_skin::BACK, 180.0), (crate::mixer_skin::CLOSE, 150.0)]),
-                Buttons(vec![(a::APPLY, 88.0), (a::CANCEL, 85.0), (THEME_UNDO, 58.0), (THEME_REDO, 58.0), (a::EXPORT, 100.0)]),
                     row(I::Preview),
                 ]),
                 g("Icon pack — controls and toolbar symbols", std::iter::once(
@@ -1159,7 +1282,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                     .chain((0..crate::playlist_tools::CURSOR_PACK_COUNT).step_by(5).map(|i| row(I::CursorPacks(i)))).collect()),
                 g("Custom icon and cursor appearance", vec![
                     txt("Choose colors for icons and cursors with the color wheel. Cursor size is 50–200%."),
-                    txt("Default keeps original cursors and system size. Individual choices override the selected pack."),
+                    txt("Settings > General > Display can override the theme's cursor size. Individual choices override the selected pack."),
                     row(I::Appearance),
                 ]),
                 gf("Individual icons — family and color", true,
@@ -1171,18 +1294,17 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                 gf("Individual cursors — mix tool, hand and resize designs", true,
                     std::iter::once(txt("Choose each cursor independently. Default restores the original; Pack follows the cursor selector."))
                         .chain((0..crate::playlist_tools::CURSOR_CHOICES.len()).map(|i| row(I::Cursor(i)))).collect()),
-                g("Interface font", vec![row(I::Fonts), row(I::Files),
+                g("Interface font", vec![row(I::Fonts), row(I::MoreFonts), row(I::Files),
                     txt("Import fonts you have permission to share. Export includes the font file."),
                 ]),
             ]
         }
         THEME if st.advanced_theme.as_ref().is_some_and(|s| s.mixer_designer.is_some()) => {
-            use crate::advanced_theme::{self as a, MixerRow as M, Row as E};
+            use crate::advanced_theme::{MixerRow as M, Row as E};
             let part = st.advanced_theme.as_ref().unwrap().mixer_designer.as_ref().unwrap().part;
             let row = |r| ThemeEditor(E::Mixer(r));
             let mut rows = vec![
                 Buttons(vec![(crate::mixer_skin::BACK, 180.0), (crate::mixer_skin::CLOSE, 150.0)]),
-                Buttons(vec![(a::APPLY, 88.0), (a::CANCEL, 85.0), (THEME_UNDO, 58.0), (THEME_REDO, 58.0), (a::EXPORT, 100.0)]),
                 txt("Design Full Mixer / Channel Strip controls, also used by Traditional insert knobs when selected."),
                 row(M::Target), row(M::Components), row(M::Preview),
             ];
@@ -1193,90 +1315,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
             rows.extend([row(M::Style), row(M::Detail), row(M::Edge), row(M::Colors), row(M::Artwork)]);
             vec![g("Mixer Skin Designer", rows)]
         }
-        THEME if st.advanced_theme.is_some() => {
-            use crate::advanced_theme as a;
-            let editor = st.advanced_theme.as_ref().unwrap();
-            let mut sections = vec![g("Theme Editor", vec![
-                txt("Preview live. Enter saves a field. Apply keeps the changes. Cancel restores your starting theme."),
-                txt("Each area has hue, saturation, brightness and contrast. Area adjustments tint its custom colors too."),
-                Buttons(vec![(a::APPLY, 94.0), (a::CANCEL, 92.0), (THEME_UNDO, 62.0), (THEME_REDO, 62.0), (a::EXPORT, 110.0)]),
-                ThemeEditor(a::Row::Search),
-                ThemeEditor(a::Row::Preview),
-                Buttons(vec![(a::WALLPAPER, 132.0), (a::CLEAR_WALLPAPER, 120.0), (crate::mixer_skin::OPEN, 166.0), (crate::theme_identity::OPEN, 120.0)]),
-            ])];
-            if st.unreadable.is_some() {
-                sections.push(g("", vec![txt("Some text has low contrast against its background.")]));
-            }
-            if editor.groups.is_empty() {
-                sections.push(g("", vec![txt("No colors or styles match your search.")]));
-            }
-            sections.extend(editor.groups.iter().map(|(title, rows)| {
-                let rows = rows.iter().copied().map(ThemeEditor).collect();
-                if editor.query.text.trim().is_empty() { gf(title, *title != "Shape & finish", rows) } else { g(title, rows) }
-            }));
-            sections
-        }
-        THEME => {
-            let vintage = s.vintage_2005;
-            let featured = g("Featured appearance", vec![
-                Check(crate::vintage::LABEL, vintage),
-                txt(if vintage {
-                    "Vintage appearance is active. Switch it off to return to your theme."
-                } else {
-                    "Switch the workspace to the steel-gray, beveled look of 2005."
-                }),
-            ]);
-            let scrollbar = crate::workspace_visibility::shown(crate::prefs::PLAYLIST_SCROLLBAR_STYLE_VISIBILITY).then(|| {
-                let style = &crate::prefs::PLAYLIST_SCROLLBAR_STYLE;
-                g("Playlist", vec![combo(crate::prefs::choice(style), 154.0, style.label)])
-            });
-            let brightness = crate::workspace_visibility::shown(crate::theme_adjust::PLAYLIST_BRIGHTNESS_VISIBILITY)
-                .then_some(PlaylistBrightness);
-            if vintage {
-                return std::iter::once(featured)
-                    .chain(scrollbar)
-                    .chain(brightness.map(|row| g("Options", vec![row])))
-                    .collect();
-            }
-            // Skins (shapes and base colours) and themes (`.flstheme` colours for either skin), spec:
-            // ui/theme-presets.md "Settings".
-            let skins = os_theme::Design::ALL.iter().map(|d| d.name().to_string()).collect();
-            let themes = st.themes.iter().map(|(n, _)| n.clone()).collect();
-            std::iter::once(featured)
-            .chain(scrollbar)
-            .chain(crate::workspace_visibility::shown(crate::advanced_theme::INSERT_VISIBILITY).then(|| g(crate::advanced_theme::INSERT_SECTION, vec![
-                txt("Use Full Mixer dry/wet knobs or customize the face, pointer, inner ring and outer circle."),
-                Buttons(vec![(crate::advanced_theme::INSERT_OPEN, 186.0)]),
-            ])))
-            .chain(crate::workspace_visibility::shown(crate::advanced_theme::METER_VISIBILITY).then(|| g(crate::advanced_theme::METER_SECTION, vec![
-                Buttons(vec![(crate::advanced_theme::METER_OPEN, 186.0)]),
-            ])))
-            .chain(crate::workspace_visibility::shown(crate::advanced_theme::RECORD_LIGHT_VISIBILITY).then(|| g("Record lights", vec![
-                Buttons(vec![(crate::advanced_theme::PLAYLIST_RECORD_OPEN, 219.0), (crate::advanced_theme::MIXER_RECORD_OPEN, 266.0)]),
-            ])))
-            .chain(crate::workspace_visibility::shown(crate::advanced_theme::QUICK_COLORS_VISIBILITY).then(|| g("Quick color settings", vec![
-                Buttons(vec![(crate::advanced_theme::MIXER_COLORS_OPEN, 176.0),
-                    (crate::advanced_theme::PLAYLIST_COLORS_OPEN, 150.0), (crate::advanced_theme::SETTINGS_COLORS_OPEN, 134.0)]),
-            ])))
-            .chain([
-                g("Customize", vec![Buttons(vec![(crate::advanced_theme::OPEN, 160.0), (crate::mixer_skin::OPEN, 166.0), (crate::theme_identity::OPEN, 120.0), (crate::advanced_theme::EXPORT, 110.0)])]),
-                g("Mixer", vec![combo(s.fl_text.as_deref().and_then(|text| os_theme::fl::get_key(text, crate::mixer_skin::FINISH))
-                    .filter(|v| crate::mixer_skin::Scope::ALL.iter().any(|style| style.label() == *v))
-                    .unwrap_or_else(|| crate::prefs::choice(&crate::prefs::MIXER_STYLE)), 170.0, crate::prefs::MIXER_STYLE.label)]),
-                g("Skins", vec![Tiles(TileList::Skins, skins, st.skin)]),
-                g("Themes", vec![Tiles(TileList::Themes, themes, st.preset)]),
-            ])
-            .chain(st.unreadable.map(|_| g("", vec![ThemeWarn])))
-            .chain([
-                gf("Adjustments", false, vec![ThemeKnobs]),
-                g("Options", std::iter::once(Check(NOTE_COLORS_CHECK, s.fl_theme().override_clips)).chain(brightness).collect()),
-                g(
-                    "",
-                    vec![Buttons(vec![("Load theme...", 110.0), ("Reset", 64.0), (SAVE_PRESET, 100.0), (THEME_UNDO, 64.0), (THEME_REDO, 64.0)])],
-                ),
-            ])
-            .collect()
-        }
+        THEME => appearance::page(s),
         PROJECT => vec![
             // The project's data folder (events 167 and 202) and two program settings (spec: ui/data-folder.md §1);
             // drawn by `super::data_folder`.
@@ -1296,7 +1335,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                     combo(if sig { SET_AS_SIGNATURE } else { SET_AS_DIVISION }, 196.0, SET_AS),
                 ];
                 if sig {
-                    rows.push(combo(&beats.to_string(), 44.0, NUMERATOR));
+                    rows.push(combo(&beats.to_string(), 60.0, NUMERATOR));
                     rows.push(combo(&denominator_text(steps), 44.0, DENOMINATOR));
                 } else {
                     rows.push(Value(beats.to_string(), BEATS_PER_BAR));
@@ -1366,12 +1405,16 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                     Gap(20.0),
                     Big("AQUILA".into()),
                     txt(&format!("Version {} · build {}", crate::version::staged(), crate::updates::VERSION)),
+                ].into_iter().chain(crate::workspace_visibility::shown(crate::updates::SETTINGS_VISIBILITY).then_some(Row::ProgramUpdate)).chain(
+                    crate::workspace_visibility::shown(crate::feedback::COPY_DETAILS_VISIBILITY)
+                        .then(|| Buttons(vec![(crate::feedback::COPY_DETAILS, 220.0)]))
+                ).chain([
                     txt("Based on ML Studio by Michael Lane and Lemon Studio by its contributors."),
                     txt("A digital audio workstation written in Rust."),
                     txt("Copyright (C) 2026 ItsAlphaNeon and the upstream contributors."),
                     Buttons(vec![(WEBSITE, 80.0), (WIKI, 64.0), (SOURCE_CODE, 100.0)]),
                     Gap(10.0),
-                ],
+                ]).collect::<Vec<_>>(),
                 update_lines(),
                 vec![Gap(6.0)],
                 if cfg!(windows) {
@@ -1380,7 +1423,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                     vec![txt("Licence: GNU General Public License, version 3 or later.")]
                 },
                 vec![txt("Fonts: Cuprum, Barlow and Noto Sans Symbols (SIL Open Font License)."),
-                    txt("Icons: Tabler Icons (MIT).")],
+                    txt("Icons: Tabler Icons (MIT), Lucide (ISC) and IconOven Stroke (MIT).")],
                 if cfg!(windows) {
                     vec![txt("ASIO® output: the ASIO SDK by Steinberg Media Technologies GmbH (GPL version 3)."), Row::AsioLogo]
                 } else {
@@ -1391,6 +1434,9 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
             .flatten()
             .collect()),
             g("Noto Symbols font licence", include_str!("../../../os-ui/fonts/NotoSymbols/OFL.txt").lines().map(txt).collect()),
+            g("Tabler Icons licence", licence_rows(include_str!("../../assets/channel-icons/TABLER-LICENSE.txt"))),
+            g("Lucide guitar icon licence", licence_rows(include_str!("../../assets/channel-icons/LUCIDE-LICENSE.txt"))),
+            g("IconOven instrument icons licence", licence_rows(include_str!("../../assets/channel-icons/ICONOVEN-LICENSE.txt"))),
             g("Licence", vec![
                 Big("AQUILA needs no account.".into()),
                 txt("It is free software: you can redistribute it and/or modify it under the terms"),
@@ -1403,24 +1449,44 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
     }
 }
 
-fn row_h(r: &Row) -> f32 {
+// Preserve every word of the bundled legal notices while keeping long upstream
+// paragraphs readable in the existing scrollable About groups.
+fn licence_rows(text: &str) -> Vec<Row> {
+    let mut rows = Vec::new();
+    for paragraph in text.lines() {
+        let mut line = String::new();
+        for word in paragraph.split_whitespace() {
+            if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > 78 {
+                rows.push(txt(std::mem::take(&mut line)));
+            }
+            if !line.is_empty() { line.push(' '); }
+            line.push_str(word);
+        }
+        rows.push(txt(line));
+    }
+    rows
+}
+
+fn row_h(r: &Row, studio: bool) -> f32 {
+    if studio && let Some(h) = studio::row_h(r) { return h; }
     match r {
         Row::Check(..) | Row::VisibilityToggle(..) | Row::Check2(..) | Row::Off(..) => 21.0,
         Row::Combo(..) | Row::Value(..) | Row::ValueR(..) => 27.0,
-        Row::Buttons(..) | Row::VisibilitySearch | Row::MenuControls(..) | Row::MenuName => 36.0,
+        Row::Buttons(..) | Row::ProgramUpdate | Row::VisibilitySearch | Row::MenuControls(..) | Row::MenuName => 36.0,
         Row::MenuEntry(..) => 30.0,
         Row::InputBindings(h) => *h,
-        Row::Slider(..) | Row::PlaylistBrightness | Row::Ppi => 28.0,
+        Row::Slider(..) | Row::PlaylistBrightness | Row::NeonInks | Row::CleanColors | Row::AeroAccent | Row::BackgroundTints | Row::GridLineColors | Row::ConsoleActivityColors | Row::EnabledStepColors | Row::Ppi => 28.0,
         Row::List(c, _, n) => (if c.iter().any(|c| !c.0.is_empty()) { 18.0 } else { 0.0 }) + 17.0 * *n as f32 + 10.0,
         Row::Text(_, dim) => if *dim { 16.0 } else { 20.0 },
         Row::Big(_) => 28.0,
         Row::Tiles(_, t, _) => t.len().div_ceil(TILES_PER_ROW) as f32 * TILE_PITCH_Y + 4.0,
         Row::ThemeKnobs => 140.0,
+        Row::ThemeSteps => 60.0,
         Row::ThemeEditor(row) => row.height(),
         Row::ThemeWarn => 36.0,
         Row::Gap(h) => *h,
-        Row::Pair(a, b) => row_h(a).max(row_h(b)),
-        Row::Dim(_, r) => row_h(r),
+        Row::Pair(a, b) => row_h(a, studio).max(row_h(b, studio)),
+        Row::Dim(_, r) => row_h(r, studio),
         Row::Folders(f) => 21.0 * f.len().max(1) as f32 + 10.0,
         Row::SearchFolders(n) => 18.0 + SF_ROW_H * *n as f32 + 10.0,
         Row::Prefer(_) => 27.0,
@@ -1434,12 +1500,12 @@ fn row_h(r: &Row) -> f32 {
     }
 }
 
-fn group_h(gr: &Group, open: bool) -> f32 {
+fn group_h(gr: &Group, open: bool, studio: bool) -> f32 {
     let head = if gr.title.is_empty() { 8.0 } else { 30.0 };
     if !open {
-        return head;
+        return if studio { studio::CLOSED } else { head };
     }
-    head + gr.rows.iter().map(row_h).sum::<f32>() + 8.0
+    head + gr.rows.iter().map(|row| row_h(row, studio)).sum::<f32>() + if studio { 4.0 } else { 8.0 }
 }
 
 impl SettingsUi {
@@ -1462,33 +1528,47 @@ pub fn content_h(s: &State) -> f32 {
     if crate::help::is_open(s) {
         return if s.settings.tab == crate::help::PAGE { s.guide.content_height() } else { s.settings.help.content_height.get() };
     }
-    page(s.settings.tab, s).iter().map(|gr| group_h(gr, group_open(&s.settings, gr)) + 6.0).sum::<f32>() + 16.0
+    page(s.settings.tab, s).iter().map(|gr| group_h(gr, group_open(&s.settings, gr), s.studio) + gap(s, group_open(&s.settings, gr))).sum::<f32>() + 16.0
 }
+
+/// What parts a group from the next one.
+fn gap(s: &State, open: bool) -> f32 { if s.studio && open { 16.0 } else { 6.0 } }
 
 /// Visible page height.
 pub fn page_h(s: &State) -> f32 {
     if crate::help::is_open(s) { return crate::help::body(s).h; }
-    rect(s).h - TABS_B - 4.0
+    content_rect(s).h
+}
+
+fn content_rect(s: &State) -> Rect {
+    let r = page_frame(s,rect(s));
+    let (header, footer) = if s.settings.tab == THEME { (appearance::HEADER, appearance::FOOTER) } else { (0.0, 0.0) };
+    Rect::new(r.x + 1.0, r.y + top(s) + 1.0 + header, r.w - 2.0, (r.h - top(s) - 3.0 - header - footer).max(0.0))
 }
 
 pub fn paint(ui: &mut Ui, s: &State) {
     if crate::help::is_open(s) { return crate::help::paint(ui, s); }
-    if s.settings.advanced_theme.is_some() {
-        // Keep Apply, Cancel, and color entry readable even in an extreme preview.
+    // Measure and draw every Settings tab with the editor font from the first
+    // frame. Otherwise opening Appearance or beginning an edit moves the tabs.
+    ui.c.mute_theme_font(!s.studio);
+    if s.settings.tab == THEME && !s.ml_clear && !s.fl_aero {
+        // Keep the controls readable even in an extreme preview.
         static CHROME: std::sync::OnceLock<os_theme::Palette> = std::sync::OnceLock::new();
+        static PLAIN: std::sync::OnceLock<os_theme::Palette> = std::sync::OnceLock::new();
         let theme = ui.t;
         ui.theme_preview = Some(theme);
-        ui.c.mute_theme_font(true);
         ui.c.set_icon_pack(0, false);
-        ui.t = CHROME.get_or_init(|| os_theme::design::palette(os_theme::Design::Lemon, None));
+        // The Studio skin's shapes come with its measures: the other skins keep their own.
+        ui.t = if s.studio { CHROME.get_or_init(|| os_theme::design::palette(os_theme::Design::Lemon, None)) }
+            else { PLAIN.get_or_init(|| os_theme::design::palette(os_theme::Design::Citrus, None)) };
         paint_window(ui, s);
-        ui.c.mute_theme_font(false);
         ui.c.set_icon_pack(theme.appearance.icon_pack, false);
         ui.t = theme;
         ui.theme_preview = None;
     } else {
         paint_window(ui, s);
     }
+    ui.c.mute_theme_font(false);
 }
 
 fn paint_window(ui: &mut Ui, s: &State) {
@@ -1498,6 +1578,26 @@ fn paint_window(ui: &mut Ui, s: &State) {
     ui.hit(r, Action::Settings(SAct::Body), "");
     ui.hit(Rect::new(r.x, r.y, r.w, 28.0), Action::Settings(SAct::DragTitle), "Drag Settings");
     // Shadow, frame, title bar.
+    if studio::on(ui) { studio::frame(ui, s, r); } else { tabbed_frame(ui, s, r); }
+    if studio::on(ui) {
+        let views = |simple: SAct, full: SAct, now: bool| [("Normal", !now, simple), ("Advanced", now, full)];
+        let (right, cy) = (r.right() - GX, r.y + studio::TOP / 2.0 + 2.0);
+        if st.tab == MIDI {
+            let act = |mode| SAct::Midi(super::midi_page::MAct::View(mode));
+            studio::segments(ui, right, cy, &views(act(false), act(true), s.midi.advanced));
+        } else if st.tab == AUDIO && crate::workspace_visibility::shown(AUDIO_ADVANCED_VISIBILITY) {
+            studio::segments(ui, right, cy, &views(SAct::AudioView(false), SAct::AudioView(true), audio_advanced()));
+        }
+    }
+    let r = page_frame(s, r);
+    // The Appearance search, area shortcuts and editing actions stay visible while the controls scroll.
+    page_body(ui, s, r);
+}
+
+/// The other skins' window: its title bar and the pages' tabs.
+fn tabbed_frame(ui: &mut Ui, s: &State, r: Rect) {
+    let st = &s.settings;
+    let t = ui.t;
     let lemon = super::lemon(ui);
     if lemon {
         // Lemon (spec: ui/lemon-design.md §10): rounded window, pill tabs, rounded groups and square checks.
@@ -1526,11 +1626,27 @@ fn paint_window(ui: &mut Ui, s: &State) {
     }
     // Tabs (spec §2): active text coloured by group.
     let font = Font::new(13);
-    for (i, tr) in tab_rects(ui, r) {
+    let rail=sidebar_width(s);
+    if rail>0. {
+        ui.c.fill_cell(Rect::new(r.x+1.,r.y+28.,rail-1.,r.h-30.),t.inspector_panel);
+        ui.c.fill_cell(Rect::new(r.x+rail-1.,r.y+28.,1.,r.h-30.),t.window_border);
+        ui.c.text(Font::new(17).bold(),r.x+rail+GX,r.y+36.,t.text,language.text(title));
+    }
+    let sections=if rail>0. {
+        TAB_ORDER.into_iter().filter(|&i|tab_shown(i)).enumerate().map(|(row,i)|
+            (i,Rect::new(r.x+6.,r.y+38.+row as f32*29.,rail-12.,26.))).collect()
+    }else{tab_rects(ui,r)};
+    for (i, tr) in sections {
         let (label, title, grp) = TABS[i];
         let label = language.text(label);
         let hov = ui.hit(tr, Action::Settings(SAct::Tab(i)), language.text(title));
         let on = i == st.tab;
+        if rail>0. {
+            if on || hov {ui.c.fill_rrect(tr,4.,if on {t.menu_drop_hi}else{t.button});}
+            if on {ui.c.fill_rrect(Rect::new(tr.x+3.,tr.y+6.,2.,tr.h-12.),1.,t.text);}
+            ui.c.text_clip(Font::new(12),tr.x+12.,tr.y+5.,tr.w-17.,if on {t.text}else{t.menu_text},label);
+            continue;
+        }
         use os_theme::chrome::Chrome;
         let selected_face = Chrome::SettingsTabSelectedFace.get(t);
         let tab_face = Chrome::SettingsTabFace.get(t);
@@ -1573,21 +1689,32 @@ fn paint_window(ui: &mut Ui, s: &State) {
         let text_x = tr.x + ((tr.w - ui.c.text_width(font, label)) / 2.0).max(2.0);
         ui.c.text_clip(font, text_x, (ty - lh / 2.0).round(), tr.right() - text_x - 2.0, col, label);
     }
+    let r=page_frame(s,r);
     ui.c.fill_rect(Rect::new(r.x + 1.0, r.y + TABS_B, r.w - 2.0, 1.0), t.s(0x1c1e21));
-    // Page.
-    let area = Rect::new(r.x + 1.0, r.y + TABS_B + 1.0, r.w - 2.0, r.h - TABS_B - 3.0);
+}
+
+/// The open page in `r`, the window without the pages' list.
+fn page_body(ui: &mut Ui, s: &State, r: Rect) {
+    let st = &s.settings;
+    let area = content_rect(s);
+    if st.tab == THEME {
+        let header = Rect::new(r.x + GX, r.y + top(s) + 1.0, GW, appearance::HEADER);
+        appearance::header(ui, s, header);
+        let footer = Rect::new(r.x + GX, area.bottom(), GW, appearance::FOOTER);
+        appearance::footer(ui, s, footer);
+    }
     let groups = page(st.tab, s);
-    let total = groups.iter().map(|gr| group_h(gr, group_open(st, gr)) + 6.0).sum::<f32>() + 16.0;
+    let total = groups.iter().map(|gr| group_h(gr, group_open(st, gr), s.studio) + gap(s, group_open(st, gr))).sum::<f32>() + 16.0;
     let scroll = st.scroll.min((total - area.h).max(0.0)).max(0.0);
     ui.c.push_clip(area);
     let mut y = area.y + 7.0 - scroll;
     for gr in groups {
         let open = group_open(st, &gr);
-        let h = group_h(&gr, open);
+        let h = group_h(&gr, open, s.studio);
         if y + h > area.y && y < area.bottom() {
             paint_group(ui, s, &gr, Rect::new(r.x + GX, y, GW, h), open, area);
         }
-        y += h + 6.0;
+        y += h + gap(s, open);
     }
     ui.c.pop_clip();
     if total > area.h {
@@ -1616,25 +1743,46 @@ fn name_panel(ui: &mut Ui, s: &State, e: &crate::theme_library::NameEdit, win: R
     ui.c.fill_rrect(panel, rad, t.s(0x1c1e21));
     ui.c.fill_rrect(panel.inset(1.0), (rad - 1.0).max(0.0), t.s(0x2b2d30));
     ui.c.text_clip(Font::new(13).bold(), panel.x + 10.0, panel.y + 9.0, panel.w - 20.0, t.text, &e.target.title(s));
+    let sharing = e.target == crate::theme_library::NameTarget::Share;
+    if sharing {
+        crate::shared_themes::icon(ui, Rect::new(panel.right() - 61., panel.y + 8., 48., 32.), e.icon);
+        ui.c.text(Font::new(12), panel.x + 11., panel.y + 54., t.text_dim, "Theme name");
+        ui.c.text(Font::new(12), panel.x + 11., panel.y + 87., t.text_dim, "Author");
+        ui.c.text(Font::new(12), panel.x + 11., panel.y + 115., t.text, "Both names and your theme will be public.");
+        let note = if s.shared_themes.sharing() { "Sharing…" } else {
+            e.error.unwrap_or("Includes colors and styles. No images or font files.")
+        };
+        ui.c.text_clip(Font::new(12), panel.x + 11., panel.y + 134., panel.w - 22., if e.error.is_some() { t.accent } else { t.text_dim }, note);
+    }
     if e.target.typed() {
-        kit::sunken(ui.c, t, field, t.s(0x141516));
-        let f = LABEL;
-        let lh = ui.c.line_height(f);
-        let text = e.text.text.as_str();
-        let inner = Rect::new(field.x + 6.0, field.y + 2.0, field.w - 12.0, field.h - 4.0);
-        let caret_x = ui.c.text_width(f, &text[..byte_at(text, e.text.caret)]);
-        let x = inner.x - (caret_x - (inner.w - 2.0)).max(0.0);
-        let y = (field.cy() - lh / 2.0).round();
-        ui.c.push_clip(inner);
-        if e.text.all && !text.is_empty() {
-            let sel = if lemon { t.brand_sel(os_theme::design::lemon::COLORED_DARK) } else { t.a(0x2d5a8c) };
-            let tw = ui.c.text_width(f, text);
-            ui.c.fill_rect(Rect::new(x - 1.0, y, tw + 2.0, lh), sel);
-        } else {
-            ui.c.fill_rect(Rect::new((x + caret_x).round(), y, 1.0, lh), t.text);
+        for author in [false, true] {
+            if author && !sharing { break; }
+            let field = if author { Rect { y: field.y + 33., ..field } } else { field };
+            let input = if author { &e.author } else { &e.text };
+            let focused = author == e.author_focus;
+            if sharing {
+                ui.hit(field, Action::Settings(SAct::ShareField(author)), if author { "Author · up to 32 characters" } else { "Theme name · up to 48 characters" });
+                if focused { ui.c.stroke_rrect(field.outset(1.), 3., 1., t.accent); }
+            }
+            kit::sunken(ui.c, t, field, t.s(0x141516));
+            let f = LABEL;
+            let lh = ui.c.line_height(f);
+            let text = input.text.as_str();
+            let inner = Rect::new(field.x + 6.0, field.y + 2.0, field.w - 12.0, field.h - 4.0);
+            let caret_x = ui.c.text_width(f, &text[..byte_at(text, input.caret)]);
+            let x = inner.x - (caret_x - (inner.w - 2.0)).max(0.0);
+            let y = (field.cy() - lh / 2.0).round();
+            ui.c.push_clip(inner);
+            if focused && input.all && !text.is_empty() {
+                let sel = if lemon { t.brand_sel(os_theme::design::lemon::COLORED_DARK) } else { t.a(0x2d5a8c) };
+                let tw = ui.c.text_width(f, text);
+                ui.c.fill_rect(Rect::new(x - 1.0, y, tw + 2.0, lh), sel);
+            } else if focused {
+                ui.c.fill_rect(Rect::new((x + caret_x).round(), y, 1.0, lh), t.text);
+            }
+            ui.c.text(f, x, y, t.text, text);
+            ui.c.pop_clip();
         }
-        ui.c.text(f, x, y, t.text, text);
-        ui.c.pop_clip();
     } else {
         ui.c.text_clip(Font::new(13), field.x, field.y + 4.0, field.w, t.text_dim, "The file goes from your themes folder.");
     }
@@ -1642,6 +1790,7 @@ fn name_panel(ui: &mut Ui, s: &State, e: &crate::theme_library::NameEdit, win: R
         (ok, SAct::NameOk, e.target.ok(), "Enter"),
         (cancel, SAct::NameCancel, "Cancel", "Esc"),
     ] {
+        if sharing && s.shared_themes.sharing() { continue; }
         let hov = ui.hit(b, Action::Settings(act), hint);
         if lemon {
             lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x161819), lk::face(t.s(0x2a2d2f), kit::State::hover(hov)));
@@ -1671,12 +1820,12 @@ fn pie(c: &mut os_ui::Canvas, cx: f32, cy: f32, r: f32, colours: &[Color]) {
     }
 }
 
-/// Theme ▸ Adjustments' colour picker (`crate::theme_adjust`), over the page: a saturation / brightness square, a hue
-/// strip, the new colour over the old one with its hex value, Revert, and chips for circles with several colours.
+/// The color wheel, brightness, hex input, old and new colors, and any chips for a multi-part swatch.
 fn picker(ui: &mut Ui, s: &State, p: &crate::theme_adjust::Picker, win: Rect) {
     use crate::theme_adjust::{self as adj, from_hsv, SWATCHES};
     let t = ui.t;
-    let text = adj::applied_text(s, t.style.design);
+    let design = ui.regular_palette.style.design;
+    let text = adj::applied_text(s, design);
     let parts = if p.custom.is_some() { Vec::new() } else { adj::parts(&text, p.swatch) };
     let rr = adj::picker_rects(p, parts.len(), win);
     let lemon = super::lemon(ui);
@@ -1686,7 +1835,9 @@ fn picker(ui: &mut Ui, s: &State, p: &crate::theme_adjust::Picker, win: Rect) {
     ui.c.fill_rrect(rr.panel, rad, t.s(0x1c1e21));
     ui.c.fill_rrect(rr.panel.inset(1.0), (rad - 1.0).max(0.0), t.s(0x2b2d30));
     let title = if let Some((token, _)) = p.custom {
-        if token == "LemonStudioStyle.cursor-color" { "Cursor color".into() } else { token.replace('_', " ") }
+        if let Some(group) = crate::rack_step_colors::KEYS.iter().position(|&key| key == token) {
+            format!("{} · enabled steps", crate::rack_step_colors::LABELS[group])
+        } else if token == "MLStudioStyle.cursor-color" { "Cursor color".into() } else { token.replace('_', " ") }
     } else { match parts.get(p.part) {
         Some(part) if parts.len() > 1 => format!("{} colour {}", SWATCHES[p.swatch], part.label.to_lowercase()),
         _ => format!("{} colour", SWATCHES[p.swatch]),
@@ -1710,18 +1861,19 @@ fn picker(ui: &mut Ui, s: &State, p: &crate::theme_adjust::Picker, win: Rect) {
     }
     ui.hit(rr.wheel, Action::Settings(SAct::PickWheel), "Color wheel: choose hue and saturation");
     ui.hit(rr.value, Action::Settings(SAct::PickValue), "Brightness: full color at the top, black at the bottom");
-    adj::paint_color_wheel(ui.c, rr.wheel, rr.value, p.hsv);
+    let preview = p.hex.preview(p.hsv);
+    adj::paint_color_wheel(ui.c, rr.wheel, rr.value, preview);
     // New color above the previous one.
-    let new = from_hsv(p.hsv);
+    let new = from_hsv(preview);
     let old = if let Some((_, color)) = p.custom { color } else {
-        let before = p.before.clone().unwrap_or_else(|| os_theme::design::default_text(t.style.design));
+        let before = p.before.clone().unwrap_or_else(|| os_theme::design::default_text(design));
         adj::parts(&before, p.swatch).get(p.part).map_or(new, |q| q.colour)
     };
     ui.c.fill_rect(rr.new, new);
     ui.hit(rr.old, Action::Settings(SAct::PickRevert), "The colour before: click to go back to it");
     ui.c.fill_rect(rr.old, old);
     ui.c.stroke_rrect(Rect::new(rr.new.x, rr.new.y, rr.new.w, rr.old.bottom() - rr.new.y), 0.0, 1.0, t.s(0x161819));
-    let brightness = format!("{:.0}% light", p.hsv[2] * 100.0);
+    let brightness = format!("{:.0}% light", preview[2] * 100.0);
     ui.c.text_center(Font::new(11), Rect::new(rr.new.x, rr.old.bottom() + 4.0, rr.new.w, 20.0), t.text, &brightness);
     let b = rr.revert;
     let hov = ui.hit(b, Action::Settings(SAct::PickRevert), "Back to the colours from before the picker opened");
@@ -1731,6 +1883,14 @@ fn picker(ui: &mut Ui, s: &State, p: &crate::theme_adjust::Picker, win: Rect) {
         kit::bordered(ui.c, b, 2.0, t.s(0x161819), kit::face(t.s(0x212425), kit::State::hover(hov)));
     }
     ui.c.text_center(Font::new(13), b, if hov { t.glyph } else { t.text }, "Revert");
+    if let Some(hex) = rr.hex {
+        adj::paint_hex_input(ui, hex, &p.hex, p.hsv, crate::dialog::text::Target::ThemeHex);
+        let apply = Rect::new(hex.right() + 8.0, hex.y, 52.0, hex.h);
+        let active = p.hex.draft.is_some();
+        let hot = ui.hit(apply, Action::Settings(SAct::PickHexApply), "Apply the hex color");
+        ui.c.fill_rrect(apply, 3.0, if hot && active { t.menu_pop_hi } else { t.button });
+        ui.c.text_center(Font::new(12), apply, if active { t.text } else { t.text_dim }, Language::current().text("Apply"));
+    }
 }
 
 /// Tab rects in window `r`: text width + 10 px each side, 11 px apart, 15 px more between groups. When that is wider
@@ -1773,14 +1933,17 @@ fn paint_group(ui: &mut Ui, s: &State, gr: &Group, r: Rect, open: bool, clip: Re
     let lemon = super::lemon(ui);
     let face = Chrome::SettingsGroup.or(t, t.s(0x25272a));
     let border = Chrome::SettingsGroupEdge.or(t, t.s(0x1c1e21));
-    if lemon {
+    let new = studio::on(ui);
+    if new {
+        studio::group(ui, gr, r, open, clip);
+    } else if lemon {
         lk::outlined(ui.c, r, lk::r_panel(t) - 2.0, border, face);
     } else {
         ui.c.fill_rect(r, border);
         ui.c.fill_rect(r.inset(1.0), face);
     }
     let mut y = r.y + 8.0;
-    if !gr.title.is_empty() {
+    if new && !gr.title.is_empty() { y = r.y + 28.0; } else if !new && !gr.title.is_empty() {
         let f = Font::new(13).bold();
         let title = Language::current().text(gr.title);
         let tw = ui.c.text_width(f, title);
@@ -1788,7 +1951,7 @@ fn paint_group(ui: &mut Ui, s: &State, gr: &Group, r: Rect, open: bool, clip: Re
             let hdr = Rect::new(r.x + 1.0, r.y + 1.0, r.w - 2.0, 24.0);
             ui.c.fill_rect(hdr, Chrome::SettingsGroup.or(t, t.s(0x222427)));
         }
-        let ink = Chrome::SettingsHeading.or(t, Chrome::Text.or(t, if lemon { t.accent } else { t.text }));
+        let ink = Chrome::SettingsHeading.or(t, Chrome::Text.or(t, t.text));
         let note = Chrome::SettingsNote.or(t, t.text_dim);
         ui.c.text(f, r.x + if lemon { 8.0 } else { 4.0 }, r.y + 4.0, ink, title);
         if !gr.note.is_empty() {
@@ -1806,8 +1969,12 @@ fn paint_group(ui: &mut Ui, s: &State, gr: &Group, r: Rect, open: bool, clip: Re
     if !open {
         return;
     }
+    let mut before = false;
     for row in &gr.rows {
-        let h = row_h(row);
+        let h = row_h(row, new);
+        let line = new && studio::parted(row);
+        if line && before && y > clip.y && y < clip.bottom() { studio::divider(ui, r, y); }
+        before = line;
         if y + h > clip.y && y < clip.bottom() {
             // Scrolled controls must not cover the tabs or title bar with invisible hits.
             ui.clip_hit_rows(clip, |ui| paint_row(ui, s, gr.title, row, r, y, h));
@@ -1829,10 +1996,13 @@ fn check_control(ui: &mut Ui, key: &'static str, on: bool, (x, cy): (f32, f32), 
     let max_width=(right-x-11.).max(24.);
     let font=ui.c.fit_font(Font::new(13),label,max_width);
     let tw = ui.c.text_width(font, label).min(max_width);
-    if key == crate::vintage::LABEL {
+    if matches!(key, crate::vintage::LABEL | crate::vintage::NEON_LABEL | crate::vintage::SMOOTH_LABEL | crate::vintage::AERO_LABEL | crate::vintage::CLEAR_LABEL | crate::vintage::GRAPHITE_LABEL) || key == crate::prefs::SYNTHWAVE.label {
         let track = Rect::new(x - 6.0, cy - 7.0, 29.0, 14.0);
         let hit = Rect::new(x - 8.0, cy - 10.0, tw + 46.0, 20.0);
-        let hover = ui.hit(hit, Action::Settings(SAct::Check(key)), "Switch the workspace appearance");
+        let hint = if key == crate::prefs::SYNTHWAVE.label {
+            "Light notes, keys, meters and window edges during playback"
+        } else { "Switch the workspace appearance" };
+        let hover = ui.hit(hit, Action::Settings(SAct::Check(key)), hint);
         let fill = if on { t.accent_dim } else { t.sunken_dark };
         kit::bordered(ui.c, track, 7.0, t.window_border, fill);
         ui.c.fill_circle(if on { track.right() - 7.0 } else { track.x + 7.0 }, cy, 4.5,
@@ -1844,7 +2014,12 @@ fn check_control(ui: &mut Ui, key: &'static str, on: bool, (x, cy): (f32, f32), 
     }
     let hr = Rect::new(x - 8.0, cy - 9.0, tw + 26.0, 18.0);
     let enabled = action.is_some();
-    let hov = action.is_some_and(|action| ui.hit(hr, Action::Settings(action), label.to_owned()));
+    let hint = if key == crate::prefs::ASIO_CALLBACK_MIX.label {
+        Language::current().text("Lower ASIO monitoring latency. If you hear crackles, turn this off or increase the buffer.")
+    } else {
+        label
+    };
+    let hov = action.is_some_and(|action| ui.hit(hr, Action::Settings(action), hint.to_owned()));
     if !enabled {
         ui.off(hr, key);
     }
@@ -1907,6 +2082,7 @@ pub(super) fn led(ui: &mut Ui, x: f32, cy: f32, on: bool, hov: bool) {
 
 /// Greys out what was just drawn in `r` on a group body.
 pub(super) fn grey(ui: &mut Ui, r: Rect) {
+    if studio::on(ui) { return studio::dim(ui, r); }
     let bg = ui.t.s(0x25272a);
     ui.veil(r, bg);
 }
@@ -1934,7 +2110,7 @@ fn menu_button(ui: &mut Ui, r: Rect, label: &str, action: Option<crate::menu_lay
     let ink = if hover { t.glyph } else if active { t.text } else { t.text_dim };
     match label {
         "↑" | "↓" => crate::icons::draw(ui.c, if label == "↑" { crate::icons::Icon::ArrowUp } else { crate::icons::Icon::ArrowDown }, r.inset(6.), ink),
-        _ => ui.c.text_center(LABEL, r, ink, label),
+        _ => ui.c.text_center(LABEL, r, ink, crate::prefs::language::Language::current().text(label)),
     }
 }
 
@@ -1944,6 +2120,7 @@ fn paint_row(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect, y:
 
 #[allow(clippy::too_many_arguments)]
 fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect, y: f32, h: f32, dx: f32) {
+    if studio::on(ui) && !super::data_folder::shows(group) && studio::row(ui, s, group, row, g, y, h, dx) { return; }
     let t = ui.t;
     let f = LABEL;
     let x0 = g.x + 12.0 + dx;
@@ -1965,11 +2142,12 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
         // A check that is not available yet shows its default, greyed out.
         Row::Check(k, d) => check(ui, k, *d, x0 + 10.0, cy, live(k),g.right()-12.),
         Row::VisibilityToggle(label, key) => check_control(
-            ui, label, crate::workspace_visibility::shown(key), (x0 + 10.0, cy),
+            ui, label, super::toolbar::visibility_checked(s, key), (x0 + 10.0, cy),
             Some(SAct::VisibilityToggle(key)),g.right()-12.,
         ),
         Row::Off(k, d) => check(ui, k, *d, x0 + 10.0, cy, false,g.right()-12.),
         Row::Check2(a, da, b, db) => {
+            if group == "Featured appearance" { ui.c.line(g.x+303.,cy-8.,g.x+303.,cy+8.,1.,ui.t.button_border); }
             check(ui, a, *da, g.x + 22.0, cy, live(a),g.x+306.);
             check(ui, b, *db, g.x + 324.0, cy, live(b),g.right()-12.);
         }
@@ -1986,13 +2164,21 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             // A combo declared in `crate::prefs` shows its choice.
             let v = match crate::prefs::find_combo(label) {
                 Some(c) if c.key == crate::prefs::CONTROLLER_TYPE.key => v.as_str(),
+                // The Studio skin has a default of its own (`mixer::style_index`).
+                Some(c) if c.key == crate::prefs::MIXER_STYLE.key && s.studio => language.text(v),
                 Some(c) if c.key != crate::prefs::INTERFACE_LANGUAGE.key => language.text(crate::prefs::choice(c)),
                 Some(c) => crate::prefs::choice(c),
                 None if *label == OUTPUT_DEVICE => v,
                 None => language.text(v),
             };
             let b = Rect::new(x0, y + 3.0, *w, 21.0);
-            let hov = ui.hit(b, Action::Settings(SAct::Combo(label, b.x, b.bottom())), "");
+            let combo = if *label == NUMERATOR {
+                ui.hit(Rect::new(b.x, b.y, b.w - 20.0, b.h), Action::Settings(SAct::ProjectNumerator), "Type the numerator");
+                Rect::new(b.right() - 20.0, b.y, 20.0, b.h)
+            } else {
+                b
+            };
+            let hov = ui.hit(combo, Action::Settings(SAct::Combo(label, b.x, b.bottom())), "");
             let value_font = if language.english() { f } else { ui.c.fit_font(f, v, b.w - 22.0) };
             kit::combo(ui.c, t, b, v, value_font, kit::State::hover(hov));
             // Project's "Set as" combo has no label beside it.
@@ -2054,12 +2240,16 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             use crate::menu_layout::Action as M;
             let r = Rect::new(x0, y + 4., 274., 28.);
             let editor = &s.settings.menu_editor;
-            let hover = ui.hit(r, Action::Settings(SAct::MenuLayout(M::Name)), "Name your new submenu");
+            ui.hit(r, Action::Settings(SAct::MenuLayout(M::Name)), "Name your new submenu");
             super::sunken(ui, r, t.sunken);
-            let label = if editor.name.text.is_empty() { "New submenu name…" } else { &editor.name.text };
-            cell_text(ui, r, label, editor.name_focused.then_some(&editor.name), hover);
+            search_field(ui, r, &editor.name, editor.name_focused, crate::dialog::text::Target::MenuName, "Submenu or heading name…");
             menu_button(ui, Rect::new(r.right() + 8., r.y, 126., r.h), "Add submenu",
                 (!editor.name.text.trim().is_empty()).then_some(M::Add), "Create a submenu in the first menu");
+            if crate::workspace_visibility::shown("visible_menu-headings") {
+                menu_button(ui, Rect::new(r.right() + 142., r.y, 150., r.h), "Add heading",
+                    (!editor.name.text.trim().is_empty()).then_some(M::AddHeading),
+                    "Show a named group of commands together in this menu");
+            }
         }
         Row::MenuEntry(entry) => {
             use crate::menu_layout::Action as M;
@@ -2106,11 +2296,11 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             let box_rect = Rect::new(x0, y + 4.0, 270.0, 28.0);
             let focused = s.settings.visibility_search_focused;
             let field = &s.settings.visibility_search;
-            let hover = ui.hit(box_rect, Action::Settings(SAct::VisibilitySearch), "Search visibility controls");
+            ui.hit(box_rect, Action::Settings(SAct::VisibilitySearch), "Search visibility controls");
             super::sunken(ui, box_rect, t.sunken);
-            let label = if field.text.is_empty() { "Search visibility controls..." } else { &field.text };
-            cell_text(ui, box_rect, label, focused.then_some(field), hover);
+            search_field(ui, box_rect, field, focused, crate::dialog::text::Target::Visibility, "Search visibility controls...");
         }
+        Row::ProgramUpdate => super::toolbar::update_button(ui, Rect::new(x0, cy - 14.0, 160.0, 28.0)),
         Row::Buttons(bs) => {
             let mut x = x0;
             for &(label, w) in bs {
@@ -2142,6 +2332,108 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
         }
         // A slider declared in `crate::prefs` (General ▸ Display's Smoothing, Input's scrolling speeds): its handle is
         // at its value (no number shows); a click or a drag sets it (`App::pref_slider_press`), the wheel steps it.
+        Row::GridLineColors => {
+            use crate::playlist_grid::Kind;
+            let width = ((g.right() - x0 - 12.0) / 4.0).min(132.0);
+            let palette = ui.theme_preview.unwrap_or(t);
+            for (i, (kind, label)) in Kind::ALL.into_iter().zip(["Bar color", "Beat color", "Track color"]).enumerate() {
+                let chip = Rect::new(x0 + i as f32 * width, cy - 10.0, width - 5.0, 20.0);
+                let hover = ui.hit(chip, Action::Settings(SAct::GridLineColor(kind)), kind.label());
+                ui.c.fill_rrect(chip, 3.0, t.mixer_panel);
+                ui.c.stroke_rrect(chip.inset(0.5), 3.0, 1.0, if hover { t.accent } else { t.button_border });
+                ui.c.fill_circle(chip.x + 11.0, cy, 5.0, kind.displayed_color(palette));
+                ui.c.text_clip(f, chip.x + 21.0, ty, chip.w - 24.0, t.text, label);
+            }
+            if Kind::ALL.into_iter().any(Kind::has_color) {
+                let reset = Rect::new(x0 + 3.0 * width, cy - 10.0, width - 5.0, 20.0);
+                let hover = ui.hit(reset, Action::Settings(SAct::ResetGridLineColors), "Use the theme’s grid colors");
+                ui.c.text_center(f, reset, if hover { t.accent } else { t.text }, "Reset colors");
+            }
+        }
+        Row::EnabledStepColors => {
+            use crate::rack_step_colors as steps;
+            let overrides = steps::overrides();
+            let palette = s.featured_palette().unwrap_or(ui.theme_preview.unwrap_or(t));
+            let colors = steps::enabled(palette, overrides);
+            let width = ((g.right() - x0 - 12.0) / 3.0).min(135.0);
+            for (group, (label, color)) in steps::LABELS.into_iter().zip(colors).enumerate() {
+                let chip = Rect::new(x0 + group as f32 * width, cy - 10.0, width - 5.0, 20.0);
+                let hover = ui.hit(chip, Action::Settings(SAct::EnabledStepColor(group)), label);
+                ui.c.fill_rrect(chip, 3.0, t.mixer_panel);
+                ui.c.stroke_rrect(chip.inset(0.5), 3.0, 1.0, if hover { t.accent } else { t.button_border });
+                ui.c.fill_circle(chip.x + 11.0, cy, 5.0, color);
+                ui.c.text_clip(f, chip.x + 21.0, ty, chip.w - 24.0, t.text, label);
+            }
+            if overrides.iter().any(Option::is_some) {
+                let reset = Rect::new(x0 + 2.0 * width, cy - 10.0, width - 5.0, 20.0);
+                let hover = ui.hit(reset, Action::Settings(SAct::ResetEnabledStepColors), "Restore the colors derived from the theme");
+                ui.c.text_center(f, reset, if hover { t.accent } else { t.text }, "Reset colors");
+            }
+        }
+        Row::ConsoleActivityColors => {
+            use crate::mixer::meter_appearance::Surface;
+            let width = ((g.right() - x0 - 12.0) / 3.0).min(160.0);
+            for (i, surface) in Surface::ALL.into_iter().enumerate() {
+                let chip = Rect::new(x0 + i as f32 * width, cy - 10.0, width - 5.0, 20.0);
+                let hover = ui.hit(chip, Action::Settings(SAct::ConsoleActivityColor(surface)), surface.color_label());
+                ui.c.fill_rrect(chip, 3.0, t.mixer_panel);
+                ui.c.stroke_rrect(chip.inset(0.5), 3.0, 1.0, if hover { t.accent } else { t.button_border });
+                ui.c.fill_circle(chip.x + 11.0, cy, 5.0, surface.look().1);
+                ui.c.text_clip(f, chip.x + 21.0, ty, chip.w - 24.0, t.text, surface.color_label());
+            }
+            if Surface::ALL.into_iter().any(|surface| surface.custom_color().is_some()) {
+                let reset = Rect::new(x0 + 2.0 * width, cy - 10.0, width - 5.0, 20.0);
+                let hover = ui.hit(reset, Action::Settings(SAct::ResetConsoleActivityColors), "Restore amber console activity indicators");
+                ui.c.text_center(f, reset, if hover { t.accent } else { t.text }, "Reset colors");
+            }
+        }
+        Row::BackgroundTints => {
+            let tint = s.neon_colors.palette.style.background.tint;
+            let width = ((g.right()-x0-12.0)/5.0).min(106.0);
+            let custom = std::iter::once(("Custom tint", tint.unwrap_or(crate::vintage::BACKGROUND_PRESETS[0].1)));
+            for (i, (label, color)) in custom.chain(crate::vintage::BACKGROUND_PRESETS).enumerate() {
+                let rect = Rect::new(x0+i as f32*width, cy-10.0, width-4.0, 20.0);
+                let action = if i == 0 { SAct::BackgroundTint } else { SAct::BackgroundPreset(i-1) };
+                let hover = ui.hit(rect, Action::Settings(action), if i == 0 { "Pick a global background tint" } else { label });
+                let selected = i > 0 && tint == Some(color);
+                ui.c.fill_rrect(rect, 3.0, t.mixer_panel);
+                ui.c.stroke_rrect(rect.inset(0.5), 3.0, 1.0, if hover || selected {t.accent} else {t.button_border});
+                ui.c.fill_circle(rect.x+9.0, cy, 4.5, color);
+                let font = ui.c.fit_font(f, label, (rect.w-19.0).max(1.0));
+                ui.c.text_clip(font,rect.x+17.0,ty,(rect.w-18.0).max(1.0),t.text,label);
+            }
+        }
+        Row::AeroAccent => {
+            let chip = Rect::new(x0, cy - 10., 144., 20.);
+            let hover = ui.hit(chip, Action::Settings(SAct::AeroAccent), "Choose a custom accent color for ML Aero");
+            ui.c.fill_rrect(chip, 3., t.mixer_panel);
+            ui.c.stroke_rrect(chip.inset(0.5), 3., 1., if hover { t.accent } else { t.button_border });
+            ui.c.fill_circle(chip.x + 11., cy, 5., s.aero_colors.accent);
+            ui.c.text_clip(f, chip.x + 21., ty, chip.w - 24., t.text, "Accent color");
+            let reset = Rect::new(chip.right() + 6., chip.y, 94., chip.h);
+            let hover = ui.hit(reset, Action::Settings(SAct::ResetAeroAccent), "Restore the original green accent");
+            ui.c.text_center(f, reset, if hover { t.accent } else { t.text }, "Reset to green");
+        }
+        Row::NeonInks | Row::CleanColors => {
+            let clean = matches!(row, Row::CleanColors);
+            let labels: &[&str] = if clean { &crate::clean_preview::COLOR_LABELS } else { &crate::vintage::INK_LABELS };
+            let width=((g.right()-x0-12.)/(labels.len()+1) as f32).min(132.);
+            for (i,&label) in labels.iter().enumerate() {
+                let chip=Rect::new(x0+i as f32*width,cy-10.,width-5.,20.);
+                let (action,color) = if clean {
+                    (SAct::CleanColor(i), if i == 0 { s.clean_colors.accent } else { s.clean_colors.toolbar })
+                } else { (SAct::NeonInk(i), s.neon_colors.inks[i]) };
+                let hover=ui.hit(chip,Action::Settings(action),format!("Change {label}"));
+                ui.c.fill_rrect(chip,3.,t.mixer_panel);
+                ui.c.stroke_rrect(chip.inset(0.5),3.,1.,if hover {t.accent} else {t.button_border});
+                ui.c.fill_circle(chip.x+11.,cy,5.,color);
+                ui.c.text_clip(f,chip.x+21.,ty,(chip.w-23.).max(1.),t.text,label);
+            }
+            let reset=Rect::new(x0+labels.len() as f32*width,cy-10.,width-5.,20.);
+            let action=if clean {SAct::ResetCleanColors} else {SAct::ResetNeonInks};
+            let hover=ui.hit(reset,Action::Settings(action),"Restore the factory colors for this appearance");
+            ui.c.text_center(f,reset,if hover{t.accent}else{t.text},"Reset colors");
+        }
         Row::PlaylistBrightness => {
             let value = s.playlist_brightness();
             let tr = Rect::new(x0, cy - 2.0, 150.0, 4.0);
@@ -2156,9 +2448,24 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             let Some(sl) = crate::prefs::find_slider(label) else { return };
             let v = f32::from(crate::prefs::slider(sl)) / f32::from(sl.max.max(1));
             let tr = Rect::new(x0, cy - 2.0, 150.0, 4.0);
-            let hov = ui.hit(Rect::span(tr.x - 9.0, tr.right() + 9.0, cy - 9.0, cy + 9.0), Action::Settings(SAct::Slider(label, tr.x, tr.w)), "");
+            let hov = ui.hit(Rect::span(tr.x - 9.0, tr.right() + 9.0, cy - 9.0, cy + 9.0), Action::Settings(SAct::Slider(label, tr.x, tr.w)),
+                if *sl == crate::prefs::SYNTHWAVE_SENSITIVITY { "Turn right to make softer audio light the workspace" } else if *sl == crate::prefs::NEON_GLOW { "Set the brightness of the neon edges. A faint edge remains at minimum." } else if *sl == crate::prefs::NEON_SPREAD { "Zero keeps light on the edges. Turn right to add a soft halo." } else if *sl == crate::prefs::BACKGROUND_LIGHT { "Lift dark surfaces throughout the 3036 workspace" } else if *sl == crate::prefs::HEADER_LIGHT { "Add brightness to headers and timeline rulers" } else { "" });
             slider_track(ui, tr, cy, v);
-            ui.c.text(f, tr.right() + 12.0, ty, if hov { t.glyph } else { t.text }, language.text(label));
+            let glow_label;
+            let caption = if *sl == crate::prefs::SEPARATOR_EXTRA {
+                glow_label = format!("{}  +{} px", language.text(label), crate::prefs::slider(sl));
+                &glow_label
+            } else if crate::prefs::is_control_speed(sl) {
+                glow_label = format!("{}  {}%", language.text(label), crate::prefs::slider(sl));
+                &glow_label
+            } else if [crate::prefs::SYNTHWAVE_SENSITIVITY, crate::prefs::NEON_GLOW, crate::prefs::NEON_SPREAD, crate::prefs::BACKGROUND_LIGHT, crate::prefs::HEADER_LIGHT].contains(sl) {
+                glow_label = format!("{}  {:.0}%", language.text(label), v*100.);
+                &glow_label
+            } else { language.text(label) };
+            ui.c.text(f, tr.right() + 12.0, ty, if hov { t.glyph } else { t.text }, caption);
+            if s.settings.tab == THEME && (crate::prefs::is_appearance_slider(sl) || crate::prefs::is_control_speed(sl)) && crate::prefs::slider(sl) != sl.default {
+                appearance::reset_slider(ui, Rect::new(g.right() - 70.0, cy - 10.0, 56.0, 20.0), label);
+            }
         }
         Row::Slider(label, v) => {
             let tr = Rect::new(x0, cy - 2.0, 150.0, 4.0);
@@ -2262,11 +2569,12 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
             ui.c.text_clip(f, cx + 14.0, ty, g.right() - 12.0 - (cx + 14.0), t.text, "Text is hard to read on some surfaces with these colours.");
         }
         // The applied theme's values and colours, edited live (spec: ui/theme-presets.md §C, `crate::theme_adjust`).
-        Row::ThemeKnobs => {
+        Row::ThemeKnobs | Row::ThemeSteps => {
             use crate::theme_adjust::{self as adj, KNOBS, SWATCHES};
-            let text = adj::applied_text(s, t.style.design);
+            let text = adj::applied_text(s, ui.regular_palette.style.design);
             let th = os_theme::FlTheme::parse(&text);
-            for (i, k) in KNOBS.iter().enumerate() {
+            let steps_only = matches!(row, Row::ThemeSteps);
+            for (i, k) in KNOBS.iter().enumerate().filter(|_| !steps_only) {
                 let cx = x0 + 28.0 + i as f32 * 61.0;
                 let v = adj::knob_value(&th, i);
                 let act = Action::Settings(SAct::ThemeKnob(i as u8));
@@ -2276,10 +2584,19 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 kit::knob(ui.c, t, cx, y + 24.0, 14.0, k.pos(v), true, kit::KnobLook::Ring, kit::State::hover(hov || held));
                 ui.c.text_center(Font::new(13), Rect::new(cx - 30.0, y + 42.0, 60.0, 18.0), t.text, k.label);
             }
-            let open = s.settings.picker.as_ref().map(|p| p.swatch);
+            let open = s.settings.picker.as_ref()
+                .filter(|p| p.custom.is_none_or(|(token, _)| crate::vintage::step_key(token).is_some()))
+                .map(|p| p.swatch);
             for (i, k) in SWATCHES.iter().enumerate() {
-                let (cx, cy) = (x0 + 28.0 + i as f32 * 61.0, y + 92.0);
-                let parts = adj::parts(&text, i);
+                if steps_only && i != adj::STEPS { continue; }
+                let (cx, cy) = if steps_only { (x0 + 28.0, y + 20.0) }
+                    else { (x0 + 28.0 + i as f32 * 61.0, y + 92.0) };
+                let mut parts = adj::parts(&text, i);
+                if s.neon_3036 && i == adj::STEPS {
+                    let palette = ui.theme_preview.unwrap_or(t);
+                    parts[0].colour = palette.step_a;
+                    parts[1].colour = palette.step_b;
+                }
                 let cr = Rect::new(cx - 16.0, cy - 16.0, 32.0, 32.0);
                 let hint = format!("{k} colour: click to pick");
                 let hov = if i == adj::STEPS {
@@ -2298,7 +2615,7 @@ fn paint_row_at(ui: &mut Ui, s: &State, group: &'static str, row: &Row, g: Rect,
                 };
                 ui.c.fill_circle(cx, cy, 16.0, ring);
                 pie(ui.c, cx, cy, 14.5, &parts.iter().map(|p| p.colour).collect::<Vec<_>>());
-                ui.c.text_center(Font::new(13), Rect::new(cx - 30.0, y + 110.0, 60.0, 18.0), t.text, k);
+                ui.c.text_center(Font::new(13), Rect::new(cx - 30.0, cy + 18.0, 60.0, 18.0), t.text, k);
             }
         }
         Row::Gap(_) => {}
@@ -2398,26 +2715,22 @@ fn info_box(ui: &mut Ui, s: &State, field: InfoField, b: Rect) {
     let well = if edit.is_some() { t.s(0x141516) } else if hov { t.s(0x1d1f21) } else { t.s(0x191b1c) };
     kit::sunken(ui.c, t, b, well);
     let shown = field.get(&s.project.info).as_deref().unwrap_or("");
-    let (text, caret, all) = match edit {
-        Some(e) => (e.text.as_str(), Some(e.caret), e.all && !e.text.is_empty()),
-        None => (shown, None, false),
-    };
     let sel = if super::lemon(ui) { t.brand_sel(os_theme::design::lemon::COLORED_DARK) } else { t.a(0x2d5a8c) };
     let inner = Rect::new(b.x + 6.0, b.y + 3.0, b.w - 12.0, b.h - 6.0);
-    ui.c.push_clip(inner);
     if !field.multiline() {
-        let caret_x = caret.map_or(0.0, |c| ui.c.text_width(f, &text[..byte_at(text, c)]));
-        let x = inner.x - (caret_x - (inner.w - 2.0)).max(0.0);
-        let y = (b.cy() - lh / 2.0).round();
-        if all {
-            let w = ui.c.text_width(f, text);
-            ui.c.fill_rect(Rect::new(x - 1.0, y, w + 2.0, lh), sel);
-        }
-        ui.c.text(f, x, y, t.text, text);
-        if caret.is_some() && !all {
-            ui.c.fill_rect(Rect::new((x + caret_x).round(), y, 1.0, lh), t.text);
-        }
+        use crate::dialog::text;
+        let unedited;
+        let entry = if let Some(entry) = edit { entry } else {
+            unedited = crate::dialog::Field::from(shown);
+            &unedited
+        };
+        let origin = text::paint(ui, inner, entry, edit.is_some(), f, t.text, sel, "");
+        text::carets(ui, b, entry, f, origin, |i| Action::TextCaret(text::Target::Info(field), i), hint);
     } else {
+        let text = edit.map_or(shown, |entry| entry.as_str());
+        let caret = edit.map(|entry| entry.caret);
+        let selection = edit.and_then(crate::dialog::Field::selection);
+        ui.c.push_clip(inner);
         let lines = wrap(ui, f, text, inner.w - 2.0);
         // The caret's line: the last one starting at or before it.
         let at = caret.map(|c| lines.iter().rposition(|&(start, _)| start <= c).unwrap_or(0));
@@ -2425,20 +2738,25 @@ fn info_box(ui: &mut Ui, s: &State, field: InfoField, b: Rect) {
         for (i, &(start, n)) in lines.iter().enumerate().skip(top).take(COMMENT_LINES) {
             let y = inner.y + 1.0 + (i - top) as f32 * COMMENT_LINE_H + ((COMMENT_LINE_H - lh) / 2.0).round();
             let line = &text[byte_at(text, start)..byte_at(text, start + n)];
-            if all {
-                let w = ui.c.text_width(f, line);
-                ui.c.fill_rect(Rect::new(inner.x - 1.0, y, w + 2.0, lh), sel);
+            if let Some((a, b)) = selection {
+                let left = a.clamp(start, start + n);
+                let right = b.clamp(start, start + n);
+                if left < right {
+                    let from = ui.c.text_width(f, &text[byte_at(text, start)..byte_at(text, left)]);
+                    let to = ui.c.text_width(f, &text[byte_at(text, start)..byte_at(text, right)]);
+                    ui.c.fill_rect(Rect::new(inner.x + from, y, to - from, lh), sel);
+                }
             }
             ui.c.text(f, inner.x, y, t.text, line);
             if let (Some(c), Some(l)) = (caret, at) {
-                if l == i && !all {
+                if l == i {
                     let cx = ui.c.text_width(f, &text[byte_at(text, start)..byte_at(text, c)]);
                     ui.c.fill_rect(Rect::new((inner.x + cx).round(), y, 1.0, lh), t.text);
                 }
             }
         }
+        ui.c.pop_clip();
     }
-    ui.c.pop_clip();
 }
 
 /// Byte offset of character `i` in `s` (its length past the end).
@@ -2449,6 +2767,10 @@ fn byte_at(s: &str, i: usize) -> usize {
 /// The lines `text` shows in `w` px: (first character, characters) of each, in characters. A line longer than `w`
 /// breaks after its last space that fits, else where it is full; the line break itself belongs to no line.
 pub(crate) fn wrap(ui: &mut Ui, f: Font, text: &str, w: f32) -> Vec<(usize, usize)> {
+    wrap_limited(ui, f, text, w, usize::MAX)
+}
+
+pub(super) fn wrap_limited(ui: &mut Ui, f: Font, text: &str, w: f32, limit: usize) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut base = 0;
     for para in text.split('\n') {
@@ -2471,6 +2793,9 @@ pub(crate) fn wrap(ui: &mut Ui, f: Font, text: &str, w: f32) -> Vec<(usize, usiz
                 end = space.unwrap_or(end);
             }
             out.push((base + start, end - start));
+            if out.len() == limit {
+                return out;
+            }
             if end >= chars.len() {
                 break;
             }
@@ -2483,6 +2808,7 @@ pub(crate) fn wrap(ui: &mut Ui, f: Font, text: &str, w: f32) -> Vec<(usize, usiz
 
 /// A list frame (lists, the folder list, the plugin table).
 fn list_frame(ui: &mut Ui, b: Rect) {
+    if studio::on(ui) { return super::dialog::studio::well(ui, b, false); }
     let t = ui.t;
     if super::lemon(ui) {
         lk::outlined(ui.c, b, lk::r_btn(t), t.s(0x161819), t.s(0x222527));
@@ -2507,7 +2833,7 @@ fn search_folders(ui: &mut Ui, s: &State, b: Rect) {
     list_frame(ui, b);
     let f = Font::new(13);
     for (c, cx) in [("Folder", SF_FOLDER_X), ("Browser name", SF_NAME_X)] {
-        ui.c.text(f, b.x + 6.0 + cx, b.y + 2.0, t.text_dim, c);
+        ui.c.text(f, b.x + 6.0 + cx, b.y + 2.0, t.text_dim, crate::prefs::language::Language::current().text(c));
     }
     let filled = rows(s);
     let edit = s.settings.folder_edit.as_ref();
@@ -2529,14 +2855,19 @@ fn search_folders(ui: &mut Ui, s: &State, b: Rect) {
         for (col, cr, text, hint) in cells {
             let typing = edit.filter(|e| e.row == i && e.col == col).map(|e| &e.text);
             let hov = ui.hit(cr, Action::Settings(SAct::FolderCell(i, col)), if typing.is_some() { "Enter accepts, Esc cancels" } else { hint });
-            cell_text(ui, cr, text, typing, hov);
+            let origin = cell_text(ui, cr, text, typing, hov);
+            if let Some(entry) = typing {
+                use crate::dialog::text;
+                text::carets(ui, cr, entry, Font::new(13), origin,
+                    |index| Action::TextCaret(text::Target::Folder(i, col), index), "Enter accepts, Esc cancels");
+            }
         }
     }
 }
 
 /// A list cell's text, or the text being typed into it: a darker well, the text scrolled sideways to keep the caret in
 /// view, the caret or the selection.
-pub(crate) fn cell_text(ui: &mut Ui, r: Rect, text: &str, typing: Option<&crate::dialog::Field>, hov: bool) {
+pub(crate) fn cell_text(ui: &mut Ui, r: Rect, text: &str, typing: Option<&crate::dialog::Field>, hov: bool) -> f32 {
     let t = ui.t;
     let f = Font::new(13);
     let lh = ui.c.line_height(f);
@@ -2544,23 +2875,11 @@ pub(crate) fn cell_text(ui: &mut Ui, r: Rect, text: &str, typing: Option<&crate:
     let inner = Rect::new(r.x + 4.0, r.y, r.w - 8.0, r.h);
     let Some(e) = typing else {
         ui.c.text_clip(f, inner.x, y, inner.w, if hov { t.glyph } else { t.text }, text);
-        return;
+        return inner.x;
     };
     ui.c.fill_rect(r, t.s(0x141516));
     let sel = if super::lemon(ui) { t.brand_sel(os_theme::design::lemon::COLORED_DARK) } else { t.a(0x2d5a8c) };
-    ui.c.push_clip(inner);
-    let caret_x = ui.c.text_width(f, e.before_caret());
-    let x = inner.x - (caret_x - (inner.w - 2.0)).max(0.0);
-    let all = e.all && !e.text.is_empty();
-    if all {
-        let w = ui.c.text_width(f, &e.text);
-        ui.c.fill_rect(Rect::new(x - 1.0, y, w + 2.0, lh), sel);
-    }
-    ui.c.text(f, x, y, t.text, &e.text);
-    if !all {
-        ui.c.fill_rect(Rect::new((x + caret_x).round(), y, 1.0, lh), t.text);
-    }
-    ui.c.pop_clip();
+    crate::dialog::text::paint(ui, inner, e, true, f, t.text, sel, "")
 }
 
 /// Search folders (spec: ui/plugin-manager.md §2): a check, the path, the tag; added folders end with a remove button.
@@ -2632,6 +2951,7 @@ const STAR_ON: os_ui::tabler::TablerIcon = os_ui::tabler::TablerIcon { filled: t
 /// The plugin table (spec: ui/plugin-manager.md §2): sortable column titles, ★ / Show toggles, the count and the Find box.
 fn table(ui: &mut Ui, s: &State, area: Rect) {
     let t = ui.t;
+    let language = Language::current();
     let d = &s.plugdb;
     let f = Font::new(13);
     let lh = ui.c.line_height(f);
@@ -2644,8 +2964,13 @@ fn table(ui: &mut Ui, s: &State, area: Rect) {
     for (col, &(cx, cw)) in Col::ALL.iter().zip(&COLS) {
         let hr = Rect::new(x0 + cx, hy, cw, 18.0);
         let hov = ui.hit(hr, Action::Settings(SAct::Plug(Plug::Sort(*col))), "Sort by this column");
-        let tw = ui.c.text(f, hr.x + 4.0, (hr.cy() - lh / 2.0).round(), if hov { t.glyph } else { t.text_dim }, col.title());
-        if d.sort.0 == *col {
+        let label = language.text(col.title());
+        let sorted = d.sort.0 == *col;
+        let width = (hr.w - if sorted { 17.0 } else { 6.0 }).max(0.0);
+        ui.c.text_clip(f, hr.x + 4.0, (hr.cy() - lh / 2.0).round(), width,
+            if hov { t.glyph } else { t.text_dim }, label);
+        if sorted {
+            let tw = ui.c.text_width(f, label).min(width);
             kit::chevron(ui.c, hr.x + 4.0 + tw + 6.0, hr.cy(), 3.0, if d.sort.1 { Dir::Up } else { Dir::Down }, t.text_dim);
         }
     }
@@ -2657,7 +2982,7 @@ fn table(ui: &mut Ui, s: &State, area: Rect) {
     let rw = b.w - 4.0 - if scroll { 10.0 } else { 0.0 };
     if n == 0 {
         let msg = if d.find.is_empty() { "(no plugins)" } else { "(no plugin matches)" };
-        ui.c.text(f, x0 + 8.0, ry0 + 1.0, t.text_dim, msg);
+        ui.c.text(f, x0 + 8.0, ry0 + 1.0, t.text_dim, language.text(msg));
     }
     for (vi, row) in d.rows.iter().enumerate().skip(d.top).take(TABLE_ROWS) {
         let rr = Rect::new(x0, ry0 + (vi - d.top) as f32 * TABLE_ROW_H, rw, TABLE_ROW_H);
@@ -2720,17 +3045,19 @@ fn table(ui: &mut Ui, s: &State, area: Rect) {
     let well = if d.finding { t.s(0x141516) } else if hov { t.s(0x1d1f21) } else { t.s(0x191b1c) };
     kit::sunken(ui.c, t, fr, well);
     crate::icons::draw(ui.c, crate::icons::Icon::Search, Rect::new(fr.x + 5.0, fr.cy() - 6.5, 13.0, 13.0), t.text_dim);
-    let tx = fr.x + 23.0;
-    let ty = (fr.cy() - lh / 2.0).round();
-    if d.find.is_empty() && !d.finding {
-        ui.c.text(f, tx, ty, t.text_dim, "Find");
-    } else {
-        ui.c.text_clip(f, tx, ty, fr.w - 30.0, t.text, &d.find);
-        if d.finding {
-            let cx = (tx + ui.c.text_width(f, &d.find)).min(fr.right() - 6.0);
-            ui.c.fill_rect(Rect::new(cx.round() + 1.0, fr.y + 4.0, 1.0, fr.h - 8.0), t.text);
-        }
-    }
+    let search = Rect::new(fr.x + 19.0, fr.y, fr.w - 19.0, fr.h);
+    search_field(ui, search, &d.find, d.finding, crate::dialog::text::Target::PluginManager, language.text("Find"));
+}
+
+fn search_field(
+    ui: &mut Ui, bounds: Rect, field: &crate::dialog::Field, focused: bool,
+    target: crate::dialog::text::Target, placeholder: &'static str,
+) {
+    use crate::dialog::text;
+    let font = Font::new(13);
+    let inner = Rect::new(bounds.x + 6.0, bounds.y, (bounds.w - 12.0).max(0.0), bounds.h);
+    let origin = text::paint(ui, inner, field, focused, font, ui.t.text, ui.t.accent.with_alpha(90), placeholder);
+    text::carets(ui, bounds, field, font, origin, |index| Action::TextCaret(target, index), placeholder);
 }
 
 /// General ▸ Display's PPI ruler from `x` (the page's left margin), centred a little above `cy` (spec:
@@ -2761,8 +3088,16 @@ fn ppi_ruler(ui: &mut Ui, s: &State, x: f32, cy: f32) {
 }
 
 /// A slider's track `tr` filled up to `v` (0..=1) and its handle there, centred on `cy`.
-fn slider_track(ui: &mut Ui, tr: Rect, cy: f32, v: f32) {
+pub(crate) fn slider_track(ui: &mut Ui, tr: Rect, cy: f32, v: f32) {
     let t = ui.t;
+    if studio::on(ui) {
+        ui.c.fill_rrect(tr, 2.0, t.sunken_dark);
+        let x = tr.x + tr.w * v.clamp(0.0, 1.0);
+        ui.c.fill_rrect(Rect::span(tr.x, x.max(tr.x + 4.0), tr.y, tr.bottom()), 2.0, t.main());
+        ui.c.fill_circle(x, cy + 0.75, 7.5, Color::rgb(0).with_alpha(80));
+        ui.c.fill_circle(x, cy, 7.0, Color::rgb(0xd8d8dc));
+        return;
+    }
     if super::lemon(ui) {
         ui.c.fill_rrect(tr, 2.0, t.s(0x161819));
         ui.c.fill_rrect(Rect::new(tr.x, tr.y, tr.w * v, tr.h), 2.0, t.accent);
@@ -2779,11 +3114,8 @@ fn slider_track(ui: &mut Ui, tr: Rect, cy: f32, v: f32) {
 pub(super) fn value_red(ui: &mut Ui, b: Rect, v: &str) {
     let t = ui.t;
     if super::lemon(ui) {
-        // Lemon: number fields are the coloured dark with lemon digits.
-        use os_theme::design::lemon as brand;
-        let well = t.brand_lit(brand::COLORED_DARK);
-        lk::outlined(ui.c, b, lk::r_small(t), well.shade(-0.25), well);
-        ui.c.text_center(Font::new(15), b, t.brand_lit(brand::HIGHLIGHT), v);
+        lk::outlined(ui.c, b, lk::r_btn(t), t.sunken.mix(Color::rgb(0xffffff), 0.1), t.sunken);
+        ui.c.text_center(Font::new(15), b, t.text, v);
         return;
     }
     kit::bordered(ui.c, b, 3.0, t.h(0x5a2229), t.h(0x863c44));

@@ -6,7 +6,7 @@
 //!
 //! The Default template is what FILE ▸ New gives (the FILE menu's first item names it, "New (<name>)"): the built-in
 //! "Empty" (`app::default_project`), or a template found in the `Templates` folder of Lemon Studio's user folder, laid
-//! out as FL's: a folder per category, holding a folder per template with `<name>.flp` in it. A template is opened as a
+//! out as FL's: a folder per category, holding a folder per template with a matching project file in it. A template is opened as a
 //! project and the result is untitled; a picked template whose file has gone gives Empty. The pick is a program setting
 //! kept as free text (`prefs::text`): "Empty" or "<category>/<template>".
 //!
@@ -22,8 +22,11 @@ use crate::prefs;
 
 /// The built-in template: Lemon Studio's own new project (one Lemon Sampler channel, 130 BPM).
 pub const EMPTY: &str = "Empty";
+pub const NO_TRACKS: &str = "Empty (no tracks)";
 /// The settings file's keys: the picked template and the project file last opened or saved.
 const TEMPLATE_KEY: &str = "default_template";
+/// Set once the user has picked a template, as the first start picks the factory one by itself.
+const CHOSEN_KEY: &str = "default_template_chosen";
 const LAST_KEY: &str = "last_project";
 const FACTORY_CATEGORY: &str = "AQUILA";
 const LEGACY_FACTORY_CATEGORY: &str = "Lemon Studio";
@@ -43,12 +46,20 @@ fn factory_contents(path: &Path) -> bool {
 
 fn legacy_factory_contents(path: &Path) -> bool {
     use sha2::{Digest, Sha256};
-    const ORIGINAL_SIZE: u64 = 110108;
-    const ORIGINAL_SHA256: &str = "f995e02794b9ff84237f1b296e72e255a41e9091e9bdc56db7164538a42db3f6";
-    factory_contents(path)
-        || (path.metadata().is_ok_and(|m| m.len() == ORIGINAL_SIZE)
-            && std::fs::read(path)
-                .is_ok_and(|bytes| format!("{:x}", Sha256::digest(bytes)) == ORIGINAL_SHA256))
+    // Recognize shipped snapshots by content so edited user templates are preserved.
+    const FACTORY_HASHES: &[(u64, &str)] = &[
+        (109718, "05435a70730f45322b25e6000ff5877841cc9813a1eaea478ee3c0f4a4e7e0d5"),
+        (110108, "b443ea470532390a18cc1a5ce9e75d985ab48d71c32c067c50e2d78ca4b1d68a"),
+        (110108, "76ad5051a27eb3a02758b813a6e64392a85eae99f94a36c1ccb165100b91bf65"),
+        (110108, "426221593d8717a713e362b7c6e903a944bb9928119bb0cb2e523292c1faa10e"),
+        (110108, "f995e02794b9ff84237f1b296e72e255a41e9091e9bdc56db7164538a42db3f6"),
+    ];
+    if factory_contents(path) { return true; }
+    let Ok(meta) = path.metadata() else { return false; };
+    if !FACTORY_HASHES.iter().any(|(size, _)| *size == meta.len()) { return false; }
+    let Ok(bytes) = std::fs::read(path) else { return false; };
+    let hash = format!("{:x}", Sha256::digest(bytes));
+    FACTORY_HASHES.iter().any(|(_, expected)| *expected == hash)
 }
 
 /// Install this custom build's factory template into the native user library once.
@@ -76,8 +87,10 @@ pub(crate) fn install_factory_template() -> std::io::Result<()> {
             }
         }
     } else {
-        prefs::set_text(TEMPLATE_KEY, &factory_pick);
-        crate::settings_file::write("startup_show_mixer", "1");
+        crate::settings_file::write_all(&[
+            (TEMPLATE_KEY.into(), factory_pick),
+            ("startup_show_mixer".into(), "1".into()),
+        ]);
     }
     Ok(())
 }
@@ -108,13 +121,12 @@ impl Category {
     }
 }
 
-/// Template `name`'s file in category `cat`: `<name>.lemon`, else an existing `<name>.flp` (spec: flp/lemon-format.md
-/// "Templates").
+/// Template `name`'s file in category `cat`: `<name>.lmn`, else an existing `<name>.lemon`, `<name>.mls` or
+/// `<name>.flp` (spec: flp/lemon-format.md "Templates").
 pub(crate) fn file_in(root: &Path, cat: &str, name: &str) -> PathBuf {
-    let dir = root.join(cat).join(name);
-    let lemon = dir.join(format!("{name}.{}", crate::project_files::EXT));
-    let flp = dir.join(format!("{name}.flp"));
-    if !lemon.is_file() && flp.is_file() { flp } else { lemon }
+    use crate::project_files::{existing_project_path, EXT};
+    let native = root.join(cat).join(name).join(format!("{name}.{EXT}"));
+    existing_project_path(&native).unwrap_or(native)
 }
 
 /// The folders in `dir`, by name, sorted without regard to case.
@@ -126,7 +138,7 @@ fn folders(dir: &Path) -> Vec<String> {
     v
 }
 
-/// The templates in `root`: its category folders with the template folders that hold their `<name>.lemon` or `.flp`. Categories
+/// The templates in `root`: its category folders with the template folders that hold a matching project file. Categories
 /// without one are left out.
 pub fn scan(root: &Path) -> Vec<Category> {
     let has_factory = factory_contents(&file_in(root, FACTORY_CATEGORY, FACTORY_NAME));
@@ -152,16 +164,31 @@ fn picked() -> String {
     prefs::text(TEMPLATE_KEY).unwrap_or_else(|| EMPTY.into())
 }
 
-/// The picked template's file; `None` for Empty, and for a template whose file has gone (FILE ▸ New gives Empty then).
-pub fn file() -> Option<PathBuf> {
-    let pick = picked();
+fn find_template(pick: &str) -> Option<PathBuf> {
     let (cat, name) = pick.split_once('/')?;
     Some(file_in(&root()?, cat, name)).filter(|f| f.is_file())
+}
+
+/// The picked template's file. Empty and missing templates use the built-in project.
+pub fn file() -> Option<PathBuf> {
+    find_template(&picked())
+}
+
+pub(crate) fn is_startup_template(pick: &str) -> bool {
+    prefs::index(&prefs::STARTUP_PROJECT) == 1 && picked() == pick
+}
+
+fn is_factory_template(path: &Path) -> bool {
+    match path.file_stem().and_then(|name| name.to_str()) {
+        Some(FACTORY_NAME | "Learning Starter") => legacy_factory_contents(path),
+        _ => false,
+    }
 }
 
 /// The Default template as the FILE menu ("New (<name>)") and the settings page show it: the template's name, or
 /// "Empty".
 pub fn name() -> String {
+    if picked() == NO_TRACKS { return NO_TRACKS.into(); }
     match file() {
         Some(_) => picked().split_once('/').map_or_else(|| EMPTY.into(), |(_, n)| n.to_string()),
         None => EMPTY.into(),
@@ -193,8 +220,9 @@ impl App {
     /// submenu per category, the current pick marked.
     pub(crate) fn template_menu(&mut self, x: f32, y: f32) {
         use crate::playlist::{Cmd, Mark, PItem, Popup};
-        let now = if file().is_some() { picked() } else { EMPTY.into() };
+        let now = if picked() == NO_TRACKS || file().is_some() { picked() } else { EMPTY.into() };
         let mut items = vec![PItem::new(EMPTY, Cmd::Template(EMPTY.into())).mark(Mark::Radio(now == EMPTY))];
+        items.push(PItem::new(NO_TRACKS, Cmd::Template(NO_TRACKS.into())).mark(Mark::Radio(now == NO_TRACKS)));
         for c in root().map(|r| scan(&r)).unwrap_or_default() {
             let children = c
                 .templates
@@ -214,13 +242,38 @@ impl App {
     /// A row of the Default template tree was picked (`Cmd::Template`): kept. Returns the message.
     pub(crate) fn set_template(&mut self, pick: &str) -> Option<String> {
         prefs::set_text(TEMPLATE_KEY, pick);
+        prefs::set_text(CHOSEN_KEY, "1");
         self.invalidate();
         Some(format!("Default template: {}", name()))
+    }
+
+    pub(crate) fn make_startup_template(&mut self, pick: &str) {
+        self.state.message = Some(if find_template(pick).is_some() {
+            crate::settings_file::write_all(&[
+                (TEMPLATE_KEY.into(), pick.into()),
+                (CHOSEN_KEY.into(), "1".into()),
+                (prefs::STARTUP_PROJECT.key.into(), prefs::STARTUP_PROJECT.choices[1].into()),
+            ]);
+            format!("Startup template: {}", name())
+        } else {
+            "The saved template is no longer available".into()
+        });
+        self.invalidate();
+    }
+
+    /// A new song has no tracks yet: so chosen, or in the Studio skin, which asks how to go on, until the user picks a
+    /// template (the first start picks the factory one by itself).
+    fn starts_bare(&self) -> bool {
+        picked() == NO_TRACKS || (self.studio_skin() && prefs::text(CHOSEN_KEY).is_none() && picked() == format!("{FACTORY_CATEGORY}/{FACTORY_NAME}"))
     }
 
     /// FILE ▸ New with a template picked: the template opened as an untitled project (Save asks where), started now.
     /// False for Empty and when the template does not load: the caller makes the built-in project then.
     pub(crate) fn new_from_template(&mut self) -> bool {
+        if self.starts_bare() {
+            self.start_no_tracks();
+            return true;
+        }
         let Some(path) = file() else { return false };
         self.new_from_file(&path, &name())
     }
@@ -240,14 +293,16 @@ impl App {
         }
         let s = &mut self.state;
         s.path = None;
-        // Apply the factory mix defaults only to the original starter, never to a saved user mix.
-        let factory_mix = match path.file_stem().and_then(|name| name.to_str()) {
-            Some(FACTORY_NAME) => factory_contents(&path),
-            Some("Lemon Starter" | "Learning Starter") => legacy_factory_contents(&path),
-            _ => false,
-        };
-        if factory_mix {
+        // Apply factory defaults only to the recognized, unedited templates.
+        if is_factory_template(&path) {
             for m in &mut s.project.mixer { m.slots_enabled = m.is_fx_return(); }
+            for channel in &mut s.project.channels {
+                if channel.kind == os_model::ChannelKind::Sampler
+                    && channel.name.as_deref() == Some("Lemon Sampler")
+                {
+                    channel.name = Some(crate::plugins::LEMON_SAMPLER.to_owned());
+                }
+            }
         }
         crate::project_info::created(s);
         if s.project.info.title.as_deref().is_none_or(str::is_empty) {
@@ -255,6 +310,19 @@ impl App {
         }
         s.message = Some(format!("New project from the template {name}"));
         self.mark_saved();
+        true
+    }
+
+    /// Reach the workspace after an interrupted load without starting the same project again.
+    pub(crate) fn recover_interrupted_open(&mut self) -> bool {
+        if !self.load_attempt_path.as_deref().is_some_and(crate::loading::OpenAttempt::take_interrupted) {
+            return false;
+        }
+        use crate::dialog::{Kind, spans};
+        self.tell(Kind::Warning, "Project loading was interrupted", spans(&[
+            "AQUILA started with an empty project because the last project did not finish loading.\n\n",
+            "To try it again without external plug-ins, turn on Open projects with external plug-ins disabled in Settings > Plugins, then open the project or a backup.",
+        ]));
         true
     }
 
@@ -275,14 +343,23 @@ impl App {
                 }
             }
         }
-        if self.new_from_template() {
-            // A fresh startup mix starts at unity, including templates from older builds.
-            // Opening an existing project above returns before this default is applied.
-            for m in &mut self.state.project.mixer { m.volume = Some(0.8); }
-            for c in &mut self.state.project.init_controls {
-                if matches!(os_model::target::decode(c.target), os_model::target::Target::MixerVolume(_)) { c.value = 12800; }
+        if self.starts_bare() {
+            self.start_no_tracks();
+            if !self.studio_skin() && crate::settings_file::get("startup_show_mixer").as_deref() == Some("1") { self.state.raise(crate::app::Win::Mixer); }
+            return;
+        }
+        if let Some(path) = file()
+            && self.new_from_file(&path, &name())
+        {
+            // Preserve the existing startup mix for the factory and legacy FLP templates.
+            // Native user templates keep the saved faders and their initial automation values.
+            if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("flp")) || is_factory_template(&path) {
+                for m in &mut self.state.project.mixer { m.volume = Some(0.8); }
+                for c in &mut self.state.project.init_controls {
+                    if matches!(os_model::target::decode(c.target), os_model::target::Target::MixerVolume(_)) { c.value = 12800; }
+                }
+                self.mark_saved();
             }
-            self.mark_saved();
             if crate::settings_file::get("startup_show_mixer").as_deref() == Some("1") {
                 self.state.raise(crate::app::Win::Mixer);
             }
@@ -298,9 +375,56 @@ mod tests {
     use crate::views::settings::{self, SAct};
 
     #[test]
+    fn interrupted_project_open_allows_empty_startup_and_missing_sample_recovery() {
+        let dir = tempfile::tempdir().unwrap();
+        let marker = dir.path().join(crate::loading::OpenAttempt::FILE_NAME);
+        let project = dir.path().join("Mix.lmn");
+        let copy = dir.path().join("Recovered Mix.lmn");
+        let media = dir.path().join("Recorded Take.wav");
+        let mut app = App::new(None);
+        let row = crate::app::add_channel(&mut app.state.project);
+        app.state.project.channels[row].sample_path = Some(media.to_string_lossy().into_owned());
+        std::fs::write(&media, crate::missing::tests::wav(441)).unwrap();
+        app.save_to(project.clone());
+        let project_bytes = std::fs::read(&project).unwrap();
+        std::fs::remove_file(&media).unwrap();
+
+        // Simulate process termination while hosting the startup template. The OS releases its lock
+        // and leaves the marker behind.
+        std::fs::write(&marker, [0]).unwrap();
+        let mut app = App::new(None);
+        app.load_attempt_path = Some(marker.clone());
+        assert!(app.recover_interrupted_open());
+        assert!(app.state.path.is_none() && !app.loading() && !app.unsaved());
+        let crate::dialog::Body::Msg(message) = &app.state.dialogs.pop().unwrap().body else {
+            panic!("expected startup recovery warning");
+        };
+        assert!(message.plain().contains("Open projects with external plug-ins disabled"));
+        assert!(!app.recover_interrupted_open(), "empty startup is a one-time skip");
+
+        app.open(project.clone());
+        assert!(app.loading());
+        assert_eq!(std::fs::metadata(&marker).unwrap().len(), 1);
+        assert!(!crate::loading::OpenAttempt::take_interrupted(&marker), "a live load is not abandoned");
+        let limit = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while app.loading() && std::time::Instant::now() < limit {
+            app.plugin_tick();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(!app.loading());
+        assert_eq!(std::fs::metadata(&marker).unwrap().len(), 0);
+        let missing = crate::missing::missing_samples(&app.state);
+        assert_eq!(missing, vec![(row, media.to_string_lossy().into_owned())]);
+        app.save_to(copy.clone());
+        app.open(copy);
+        assert_eq!(crate::missing::missing_samples(&app.state), missing);
+        assert_eq!(std::fs::read(project).unwrap(), project_bytes);
+    }
+
+    #[test]
     fn startup_mix_buses_are_unity() {
         let dir=std::env::temp_dir().join(format!("lemon-unity-{}",std::process::id()));
-        let path=file_in(&dir,"Michael Lane","TECHNO MAIN");
+        let path=file_in(&dir,"Michael Lane","TECHNO MAIN").with_extension("flp");
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         let source=std::env::var_os("LEMON_UNITY_TEMPLATE").map(PathBuf::from);
         let bytes=source.map(|p|std::fs::read(p).unwrap()).unwrap_or_else(||include_bytes!("../assets/templates/Lemon Starter.flp").to_vec());
@@ -348,8 +472,20 @@ mod tests {
         assert_eq!(app.title(), "[Lemon Starter]");
         assert_eq!(app.state.tempo, 120.0);
         assert_eq!(app.state.project.mixer.len(), 127);
+        assert_eq!(app.state.project.mixer[1].channel_layout, 1);
+        assert_eq!(app.state.project.mixer[32].channel_layout, 2);
         assert!(app.state.shown(crate::app::Win::Mixer));
         let path = file().unwrap();
+        assert_eq!(crate::rack::channel_name(&app.state, 0), "ML Sampler");
+        assert!(!app.unsaved());
+
+        // The same old name can be intentional in a project or a user's own template.
+        let personal = dir.join("Personal Mix.lmn");
+        std::fs::copy(&path, &personal).unwrap();
+        assert!(app.new_from_file(&personal, "Personal Mix"));
+        assert_eq!(crate::rack::channel_name(&app.state, 0), "Lemon Sampler");
+        assert_eq!(std::fs::read(&path).unwrap(), FACTORY_BYTES);
+
         let legacy = file_in(&dir, LEGACY_FACTORY_CATEGORY, "Lemon Starter");
         std::fs::create_dir_all(legacy.parent().unwrap()).unwrap();
         std::fs::write(&legacy, FACTORY_BYTES).unwrap();
@@ -424,9 +560,9 @@ mod tests {
         app.act(Action::Settings(SAct::Combo(settings::DEFAULT_TEMPLATE, 10.0, 20.0)));
         let p = app.state.playlist.popup.as_ref().expect("the tree");
         let labels: Vec<&str> = p.items.iter().map(|i| i.label.as_ref()).collect();
-        assert_eq!(labels, ["Empty", "Minimal", "Utility"]);
-        assert_eq!((p.items[0].mark, p.items[1].children.len()), (Mark::Radio(true), 1));
-        let pick = p.items[1].children[0].clone();
+        assert_eq!(labels, ["Empty", "Empty (no tracks)", "Minimal", "Utility"]);
+        assert_eq!((p.items[0].mark, p.items[2].children.len()), (Mark::Radio(true), 1));
+        let pick = p.items[2].children[0].clone();
         assert_eq!((pick.label.as_ref(), &pick.cmd), ("Basic with limiter", &Cmd::Template("Minimal/Basic with limiter".into())));
         let msg = crate::playlist::run(&mut app, pick.cmd);
         assert_eq!(msg.as_deref(), Some("Default template: Basic with limiter"));
@@ -434,7 +570,7 @@ mod tests {
         assert_eq!(file_new_label(), "New (Basic with limiter)");
         app.act(Action::Settings(SAct::Combo(settings::DEFAULT_TEMPLATE, 10.0, 20.0)));
         let p = app.state.playlist.popup.as_ref().unwrap();
-        assert_eq!((p.items[0].mark, p.items[1].children[0].mark), (Mark::Radio(false), Mark::Radio(true)));
+        assert_eq!((p.items[0].mark, p.items[2].children[0].mark), (Mark::Radio(false), Mark::Radio(true)));
         // The settings page's combo shows the pick and opens the tree.
         if let Ok(mut c) = os_ui::Canvas::new(1920, 1080, 1.0) {
             app.state.playlist.popup = None;
@@ -643,7 +779,7 @@ mod send_setup_tests {
                     assert!(p.load_state(&state));
                     for (id,value) in expected {assert_eq!(p.param_text(id,p.param_value(id).unwrap()).unwrap(),value,"state recall {name} {id}");}
                     let reference=crate::project_plugins::plugin_ref(p.desc(),state);
-                    track.slots[0]=Some(os_model::SlotPlugin{id:os_model::Id::NONE,name:os_flp::wrapper::WRAPPER.into(),state:os_flp::wrapper::encode(None,&reference)});
+                    track.slots[0]=Some(os_model::SlotPlugin{id:os_model::Id::NONE,midi: Default::default(),name:os_flp::wrapper::WRAPPER.into(),state:os_flp::wrapper::encode(None,&reference)});
                     track.slots_enabled=true;track.slot_on[0]=true;track.slot_mix[0]=1.0;
                 }
             }
@@ -686,7 +822,7 @@ mod public_tests {
     use os_engine::effects::{delay as d,reverb as r,dynamics as c};
     fn slot(name:&str,state:Vec<u8>)->os_model::SlotPlugin {
         let reference=os_model::PluginRef{format:"clap".into(),name:name.into(),vendor:"AQUILA".into(),path:format!("{name}.clap"),state,..Default::default()};
-        os_model::SlotPlugin{id:os_model::Id::NONE,name:os_flp::wrapper::WRAPPER.into(),state:os_flp::wrapper::encode(None,&reference)}
+        os_model::SlotPlugin{id:os_model::Id::NONE,midi: Default::default(),name:os_flp::wrapper::WRAPPER.into(),state:os_flp::wrapper::encode(None,&reference)}
     }
     #[test]
     #[ignore]

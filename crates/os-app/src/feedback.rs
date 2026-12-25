@@ -12,6 +12,22 @@ pub fn address()->String {
     format!("{URL}?body={encoded}")
 }
 pub fn open()->Result<(),String>{crate::donate::open_url(&address())}
+
+/// User-requested copy of the build and platform details in About.
+pub const COPY_DETAILS: &str = "Copy build and system details";
+pub const COPY_DETAILS_VISIBILITY: &str = "visible_about-copy-system-details";
+
+pub fn copy_details() -> bool {
+    let details = format!(
+        "AQUILA {} (build {})\nPlatform: {} ({})",
+        crate::updates::display_version(),
+        crate::updates::VERSION,
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+    );
+    crate::dialog::text::clipboard_set(&details)
+}
+
 #[cfg(test)]mod tests{
     #[test]fn feedback_diagnostics_are_reviewable_fragment_and_button_is_visible(){
         let address=super::address();assert!(address.starts_with(super::URL));assert!(address.contains("?body="));assert!(!address.contains("michaellanemusic"));

@@ -1,0 +1,125 @@
+English source	French	Spanish	German	Brazilian Portuguese	Italian	Korean	Japanese	Simplified Chinese
+Title	Titre	Título	Titel	Título	Titolo	제목	タイトル	标题
+Date	Date	Fecha	Datum	Data	Data	날짜	日付	日期
+Size	Taille	Tamaño	Größe	Tamanho	Dimensione	크기	サイズ	大小
+Path	Chemin	Ruta	Pfad	Caminho	Percorso	경로	パス	路径
+Supported	Compatibles	Compatibles	Unterstützt	Compatíveis	Compatibili	지원 형식	対応形式	受支持
+Supported files only	Fichiers compatibles uniquement	Solo archivos compatibles	Nur unterstützte Dateien	Somente arquivos compatíveis	Solo file compatibili	지원되는 파일만	対応ファイルのみ	仅显示支持的文件
+Browser options	Options du navigateur	Opciones del explorador	Browser-Optionen	Opções do navegador	Opzioni del browser	브라우저 옵션	ブラウザーのオプション	浏览器选项
+Plugin database	Base de données des plugins	Base de datos de plugins	Plug-in-Datenbank	Banco de dados de plugins	Database dei plugin	플러그인 데이터베이스	プラグインデータベース	插件数据库
+Plugin presets	Préréglages de plugins	Preajustes de plugins	Plug-in-Presets	Predefinições de plugins	Preset dei plugin	플러그인 프리셋	プラグインプリセット	插件预设
+Plugin Downloads	Téléchargement de plugins	Descargas de plugins	Plug-in-Downloads	Downloads de plugins	Download dei plugin	플러그인 다운로드	プラグインのダウンロード	插件下载
+Project data	Données du projet	Datos del proyecto	Projektdaten	Dados do projeto	Dati del progetto	프로젝트 데이터	プロジェクトデータ	工程数据
+Initialized controls	Contrôles initialisés	Controles inicializados	Initialisierte Regler	Controles inicializados	Controlli inizializzati	초기화된 컨트롤	初期化済みコントロール	已初始化的控件
+Factory	D’usine	De fábrica	Werkspresets	De fábrica	Di fabbrica	팩토리	ファクトリー	出厂预设
+Back to folders	Retour aux dossiers	Volver a las carpetas	Zurück zu den Ordnern	Voltar às pastas	Torna alle cartelle	폴더로 돌아가기	フォルダーに戻る	返回文件夹
+Back to parent folder	Dossier parent	Volver a la carpeta superior	Übergeordneten Ordner öffnen	Voltar à pasta superior	Torna alla cartella superiore	상위 폴더로 돌아가기	親フォルダーに戻る	返回上一级文件夹
+Searching samples...	Recherche d’échantillons…	Buscando muestras…	Samples werden gesucht…	Buscando amostras…	Ricerca dei campioni…	샘플 검색 중…	サンプルを検索中…	正在搜索采样…
+No matches	Aucun résultat	No hay coincidencias	Keine Treffer	Nenhum resultado	Nessun risultato	검색 결과 없음	一致する項目がありません	没有匹配项
+Load a plugin to browse parameters	Chargez un plugin pour afficher ses paramètres	Carga un plugin para ver sus parámetros	Plug-in laden, um seine Parameter anzuzeigen	Carregue um plugin para ver seus parâmetros	Carica un plugin per visualizzarne i parametri	파라미터를 보려면 플러그인을 불러오세요	パラメーターを表示するにはプラグインを読み込んでください	加载插件以浏览参数
+No favorites yet	Aucun favori pour le moment	Todavía no hay favoritos	Noch keine Favoriten	Nenhum favorito ainda	Ancora nessun preferito	즐겨찾기가 비어 있습니다	お気に入りはまだありません	暂无收藏
+Right-click an item to add it here	Faites un clic droit sur un élément pour l’ajouter ici	Haz clic derecho en un elemento para añadirlo aquí	Per Rechtsklick einen Eintrag hier hinzufügen	Clique com o botão direito em um item para adicioná-lo aqui	Fai clic destro su un elemento per aggiungerlo qui	항목을 우클릭하여 여기에 추가하세요	項目を右クリックしてここに追加します	右键单击项目即可添加到此处
+No items yet	Aucun élément pour le moment	Todavía no hay elementos	Noch keine Einträge	Nenhum item ainda	Ancora nessun elemento	항목이 없습니다	項目はまだありません	暂无项目
+No samples yet	Aucun échantillon pour le moment	Todavía no hay muestras	Noch keine Samples	Nenhuma amostra ainda	Ancora nessun campione	샘플이 없습니다	サンプルはまだありません	暂无采样
+Search samples...	Rechercher des échantillons…	Buscar muestras…	Samples suchen…	Buscar amostras…	Cerca campioni…	샘플 검색…	サンプルを検索…	搜索采样…
+Search parameters...	Rechercher des paramètres…	Buscar parámetros…	Parameter suchen…	Buscar parâmetros…	Cerca parametri…	파라미터 검색…	パラメーターを検索…	搜索参数…
+Search themes or authors...	Rechercher des thèmes ou des auteurs…	Buscar temas o autores…	Designs oder Autoren suchen…	Buscar temas ou autores…	Cerca temi o autori…	테마 또는 제작자 검색…	テーマや作者を検索…	搜索主题或作者…
+Search plugins...	Rechercher des plugins…	Buscar plugins…	Plug-ins suchen…	Buscar plugins…	Cerca plugin…	플러그인 검색…	プラグインを検索…	搜索插件…
+Search chains...	Rechercher des chaînes…	Buscar cadenas…	Effektketten suchen…	Buscar cadeias…	Cerca catene…	체인 검색…	チェーンを検索…	搜索效果链…
+Choose an instrument	Choisir un instrument	Elegir un instrumento	Instrument auswählen	Escolher um instrumento	Scegli uno strumento	악기 선택	音源を選択	选择乐器
+Choose an effect	Choisir un effet	Elegir un efecto	Effekt auswählen	Escolher um efeito	Scegli un effetto	이펙트 선택	エフェクトを選択	选择效果器
+Choose a plugin	Choisir un plugin	Elegir un plugin	Plug-in auswählen	Escolher um plugin	Scegli un plugin	플러그인 선택	プラグインを選択	选择插件
+Restore plugin picker	Rétablir le sélecteur de plugins	Restaurar el selector de plugins	Plug-in-Auswahl wiederherstellen	Restaurar o seletor de plugins	Ripristina il selettore dei plugin	플러그인 선택기 복원	プラグイン選択画面を復元	还原插件选择器
+Instruments	Instruments	Instrumentos	Instrumente	Instrumentos	Strumenti	악기	音源	乐器
+Effects	Effets	Efectos	Effekte	Efeitos	Effetti	이펙트	エフェクト	效果
+Generators	Générateurs	Generadores	Instrumente	Geradores	Generatori	제너레이터	ジェネレーター	生成器
+Blacklist	Liste de blocage	Lista de bloqueo	Sperrliste	Lista de bloqueio	Elenco di blocco	차단 목록	ブロックリスト	阻止列表
+Effect Chains	Chaînes d’effets	Cadenas de efectos	Effektketten	Cadeias de efeitos	Catene di effetti	이펙트 체인	エフェクトチェーン	效果链
+All categories	Toutes les catégories	Todas las categorías	Alle Kategorien	Todas as categorias	Tutte le categorie	모든 카테고리	すべてのカテゴリー	所有类别
+Filter by plugin category	Filtrer par catégorie de plugin	Filtrar por categoría de plugin	Nach Plug-in-Kategorie filtern	Filtrar por categoria de plugin	Filtra per categoria del plugin	플러그인 카테고리로 필터링	プラグインのカテゴリーで絞り込む	按插件类别筛选
+No matching plugins	Aucun plugin correspondant	No hay plugins que coincidan	Keine passenden Plug-ins	Nenhum plugin correspondente	Nessun plugin corrispondente	일치하는 플러그인 없음	一致するプラグインがありません	没有匹配的插件
+Choose	Choisir	Elegir	Auswählen	Escolher	Scegli	선택	選択	选择
+Restore	Rétablir	Restaurar	Wiederherstellen	Restaurar	Ripristina	복원	復元	还原
+Vendor	Éditeur	Proveedor	Hersteller	Fornecedor	Produttore	공급업체	メーカー	厂商
+Category	Catégorie	Categoría	Kategorie	Categoria	Categoria	카테고리	カテゴリー	类别
+Developer	Développeur	Desarrollador	Entwickler	Desenvolvedor	Sviluppatore	개발사	開発元	开发者
+Favorite +	Ajouter aux favoris	Añadir a favoritos	Zu Favoriten	Adicionar aos favoritos	Aggiungi ai preferiti	즐겨찾기 추가	お気に入りに追加	添加收藏
+Favorite −	Retirer des favoris	Quitar de favoritos	Aus Favoriten	Remover dos favoritos	Rimuovi dai preferiti	즐겨찾기 해제	お気に入りから削除	取消收藏
+Save as chain	Enregistrer comme chaîne	Guardar como cadena	Als Kette speichern	Salvar como cadeia	Salva come catena	체인으로 저장	チェーンとして保存	保存为效果链
+Cancel generation	Annuler la génération	Cancelar generación	Erstellung abbrechen	Cancelar geração	Annulla generazione	생성 취소	生成を中止	取消生成
+Generate previews	Générer les aperçus	Generar vistas previas	Vorschauen erstellen	Gerar prévias	Genera anteprime	미리 보기 생성	プレビューを生成	生成预览
+Manage plugins	Gérer les plugins	Gestionar plugins	Plug-ins verwalten	Gerenciar plugins	Gestisci plugin	플러그인 관리	プラグインの管理	管理插件
+Choose picture	Choisir une image	Elegir imagen	Bild auswählen	Escolher imagem	Scegli immagine	이미지 선택	画像を選択	选择图片
+Preview report	Rapport des aperçus	Informe de vistas previas	Vorschaubericht	Relatório de prévias	Rapporto delle anteprime	미리 보기 보고서	プレビューレポート	预览报告
+Sort: Name ▾	Tri : nom ▾	Orden: nombre ▾	Sortierung: Name ▾	Ordem: nome ▾	Ordina: nome ▾	정렬: 이름 ▾	並べ替え: 名前 ▾	排序：名称 ▾
+Sort: Favorites ▾	Tri : favoris ▾	Orden: favoritos ▾	Sortierung: Favoriten ▾	Ordem: favoritos ▾	Ordina: preferiti ▾	정렬: 즐겨찾기 ▾	並べ替え: お気に入り ▾	排序：收藏 ▾
+Sort: Vendor ▾	Tri : éditeur ▾	Orden: proveedor ▾	Sortierung: Hersteller ▾	Ordem: fornecedor ▾	Ordina: produttore ▾	정렬: 공급업체 ▾	並べ替え: メーカー ▾	排序：厂商 ▾
+Sort: Category ▾	Tri : catégorie ▾	Orden: categoría ▾	Sortierung: Kategorie ▾	Ordem: categoria ▾	Ordina: categoria ▾	정렬: 카테고리 ▾	並べ替え: カテゴリー ▾	排序：类别 ▾
+Find new plugins	Rechercher de nouveaux plugins	Buscar plugins nuevos	Neue Plug-ins suchen	Buscar novos plugins	Cerca nuovi plugin	새 플러그인 찾기	新しいプラグインを検索	查找新插件
+Find new plugins (scanning...)	Recherche de nouveaux plugins…	Buscando plugins nuevos…	Neue Plug-ins werden gesucht…	Buscando novos plugins…	Ricerca di nuovi plugin…	새 플러그인 검색 중…	新しいプラグインを検索中…	正在查找新插件…
+Manage plugins...	Gérer les plugins…	Gestionar plugins…	Plug-ins verwalten…	Gerenciar plugins…	Gestisci plugin…	플러그인 관리…	プラグインの管理…	管理插件…
+Open plugin picker	Ouvrir le sélecteur de plugins	Abrir el selector de plugins	Plug-in-Auswahl öffnen	Abrir o seletor de plugins	Apri il selettore dei plugin	플러그인 선택기 열기	プラグイン選択画面を開く	打开插件选择器
+Organize plugin folders	Organiser les dossiers de plugins	Organizar carpetas de plugins	Plug-in-Ordner organisieren	Organizar pastas de plugins	Organizza le cartelle dei plugin	플러그인 폴더 정리	プラグインフォルダーを整理	整理插件文件夹
+Load into selected channel	Charger dans le canal sélectionné	Cargar en el canal seleccionado	In ausgewählten Kanal laden	Carregar no canal selecionado	Carica nel canale selezionato	선택한 채널에 불러오기	選択したチャンネルに読み込む	加载到所选通道
+Saved mixer states	États du mixeur enregistrés	Estados guardados del mezclador	Gespeicherte Mixerzustände	Estados salvos do mixer	Stati del mixer salvati	저장된 믹서 상태	保存済みミキサー状態	已保存的混音器状态
+Saved mixer track states	États de piste du mixeur enregistrés	Estados guardados de pista del mezclador	Gespeicherte Mixerkanalzustände	Estados salvos de faixa do mixer	Stati del canale mixer salvati	저장된 믹서 트랙 상태	保存済みミキサートラック状態	已保存的混音器轨道状态
+Routing	Routage	Enrutamiento	Routing	Roteamento	Instradamento	라우팅	ルーティング	路由
+MIDI routing	Routage MIDI	Enrutamiento MIDI	MIDI-Routing	Roteamento MIDI	Instradamento MIDI	MIDI 라우팅	MIDIルーティング	MIDI 路由
+Sends	Départs	Envíos	Sends	Envios	Mandate	센드	センド	发送
+SENDS	DÉPARTS	ENVÍOS	SENDS	ENVIOS	MANDATE	센드	センド	发送
+INSERT EFFECTS	EFFETS D’INSERT	EFECTOS DE INSERCIÓN	INSERT-EFFEKTE	EFEITOS DE INSERÇÃO	EFFETTI INSERT	인서트 이펙트	インサートエフェクト	插入效果
+Audio FX	Effets audio	Efectos de audio	Audioeffekte	Efeitos de áudio	Effetti audio	오디오 이펙트	オーディオエフェクト	音频效果
+No sends	Aucun départ	Sin envíos	Keine Sends	Sem envios	Nessuna mandata	센드 없음	センドなし	无发送
+Edit sends and routing	Modifier les départs et le routage	Editar envíos y enrutamiento	Sends und Routing bearbeiten	Editar envios e roteamento	Modifica mandate e instradamento	센드 및 라우팅 편집	センドとルーティングを編集	编辑发送和路由
+Route to this channel only	Router vers ce canal uniquement	Enrutar solo a este canal	Nur zu diesem Kanal routen	Rotear somente para este canal	Instrada solo a questo canale	이 채널로만 라우팅	このチャンネルのみにルーティング	仅路由到此通道
+Sidechain to this channel	Envoyer en sidechain vers ce canal	Enviar a la cadena lateral de este canal	Sidechain zu diesem Kanal	Enviar para o sidechain deste canal	Invia al sidechain di questo canale	이 채널에 사이드체인 연결	このチャンネルにサイドチェインを送る	侧链发送到此通道
+Route to this track	Router vers cette piste	Enrutar a esta pista	Zu dieser Spur routen	Rotear para esta faixa	Instrada a questa traccia	이 트랙으로 라우팅	このトラックにルーティング	路由到此轨道
+Route to this track only	Router vers cette piste uniquement	Enrutar solo a esta pista	Nur zu dieser Spur routen	Rotear somente para esta faixa	Instrada solo a questa traccia	이 트랙으로만 라우팅	このトラックのみにルーティング	仅路由到此轨道
+Sidechain to this track	Envoyer en sidechain vers cette piste	Enviar a la cadena lateral de esta pista	Sidechain zu dieser Spur	Enviar para o sidechain desta faixa	Invia al sidechain di questa traccia	이 트랙에 사이드체인 연결	このトラックにサイドチェインを送る	侧链发送到此轨道
+Sidechain to this track only	Envoyer en sidechain vers cette piste uniquement	Enviar la cadena lateral solo a esta pista	Sidechain nur zu dieser Spur	Enviar ao sidechain somente desta faixa	Invia il sidechain solo a questa traccia	이 트랙에만 사이드체인 연결	このトラックのみにサイドチェインを送る	仅侧链发送到此轨道
+Sidechain input	Entrée sidechain	Entrada de cadena lateral	Sidechain-Eingang	Entrada de sidechain	Ingresso sidechain	사이드체인 입력	サイドチェイン入力	侧链输入
+Reset selected track(s) routing	Réinitialiser le routage des pistes sélectionnées	Restablecer el enrutamiento de las pistas seleccionadas	Routing der ausgewählten Spuren zurücksetzen	Redefinir o roteamento das faixas selecionadas	Reimposta l’instradamento delle tracce selezionate	선택한 트랙의 라우팅 초기화	選択したトラックのルーティングをリセット	重置所选轨道的路由
+Hardware out	Sortie matérielle	Salida de hardware	Hardware-Ausgang	Saída de hardware	Uscita hardware	하드웨어 출력	ハードウェア出力	硬件输出
+Choose input	Choisir une entrée	Elegir entrada	Eingang auswählen	Escolher entrada	Scegli ingresso	입력 선택	入力を選択	选择输入
+All	Tout	Todo	Alle	Tudo	Tutti	전체	すべて	全部
+Favorites	Favoris	Favoritos	Favoriten	Favoritos	Preferiti	즐겨찾기	お気に入り	收藏
+Download	Télécharger	Descargar	Download	Baixar	Scarica	다운로드	ダウンロード	下载
+Recent	Récents	Recientes	Zuletzt verwendet	Recentes	Recenti	최근 항목	最近使った項目	最近使用
+Collections	Collections	Colecciones	Sammlungen	Coleções	Raccolte	컬렉션	コレクション	集合
+Create a collection	Créer une collection	Crear una colección	Sammlung erstellen	Criar uma coleção	Crea una raccolta	컬렉션 만들기	コレクションを作成	创建集合
+Samples	Échantillons	Muestras	Samples	Amostras	Campioni	샘플	サンプル	采样
+Parameters	Paramètres	Parámetros	Parameter	Parâmetros	Parametri	파라미터	パラメーター	参数
+Themes	Thèmes	Temas	Designs	Temas	Temi	테마	テーマ	主题
+Search folders	Dossiers de recherche	Carpetas de búsqueda	Suchordner	Pastas de busca	Cartelle di ricerca	검색 폴더	検索フォルダー	搜索文件夹
+Scanning	Analyse	Escaneo	Scan	Verificação	Scansione	스캔	スキャン	扫描
+Rescan all	Tout réanalyser	Volver a escanear todo	Alles erneut scannen	Verificar tudo novamente	Ripeti la scansione completa	모두 다시 스캔	すべて再スキャン	重新扫描全部
+Rescan plugins with errors	Réanalyser les plugins en erreur	Volver a escanear los plugins con errores	Fehlerhafte Plug-ins erneut scannen	Verificar novamente os plugins com erros	Ripeti la scansione dei plugin con errori	오류가 발생한 플러그인 다시 스캔	エラーのあるプラグインを再スキャン	重新扫描出错的插件
+Combine formats of the same plugin	Regrouper les formats d’un même plugin	Combinar formatos del mismo plugin	Formate desselben Plug-ins zusammenfassen	Combinar formatos do mesmo plugin	Raggruppa i formati dello stesso plugin	같은 플러그인의 형식 결합	同じプラグインの形式をまとめる	合并同一插件的不同格式
+Add folder...	Ajouter un dossier…	Añadir carpeta…	Ordner hinzufügen…	Adicionar pasta…	Aggiungi cartella…	폴더 추가…	フォルダーを追加…	添加文件夹…
+Show	Afficher	Mostrar	Anzeigen	Exibir	Mostra	표시	表示	显示
+Hide	Masquer	Ocultar	Ausblenden	Ocultar	Nascondi	숨기기	非表示	隐藏
+Format	Format	Formato	Format	Formato	Formato	형식	形式	格式
+Type	Type	Tipo	Typ	Tipo	Tipo	유형	種類	类型
+Status	État	Estado	Status	Status	Stato	상태	状態	状态
+Find	Rechercher	Buscar	Suchen	Buscar	Cerca	찾기	検索	查找
+(no plugins)	(aucun plugin)	(no hay plugins)	(keine Plug-ins)	(sem plugins)	(nessun plugin)	(플러그인 없음)	（プラグインなし）	（无插件）
+(no plugin matches)	(aucun plugin correspondant)	(no hay plugins que coincidan)	(keine passenden Plug-ins)	(nenhum plugin correspondente)	(nessun plugin corrispondente)	(일치하는 플러그인 없음)	（一致するプラグインなし）	（没有匹配的插件）
+User	Utilisateur	Usuario	Benutzer	Usuário	Utente	사용자	ユーザー	用户
+Plugin programs	Programmes du plugin	Programas del plugin	Plug-in-Programme	Programas do plugin	Programmi del plugin	플러그인 프로그램	プラグインプログラム	插件程序
+(no presets)	(aucun préréglage)	(no hay preajustes)	(keine Presets)	(sem predefinições)	(nessun preset)	(프리셋 없음)	（プリセットなし）	（无预设）
+Browse presets	Parcourir les préréglages	Explorar preajustes	Presets durchsuchen	Procurar predefinições	Sfoglia preset	프리셋 찾아보기	プリセットを参照	浏览预设
+Save preset as...	Enregistrer le préréglage sous…	Guardar preajuste como…	Preset speichern unter…	Salvar predefinição como…	Salva preset come…	다른 이름으로 프리셋 저장…	プリセットに名前を付けて保存…	预设另存为…
+Import preset...	Importer un préréglage…	Importar preajuste…	Preset importieren…	Importar predefinição…	Importa preset…	프리셋 가져오기…	プリセットを読み込む…	导入预设…
+Rename preset...	Renommer le préréglage…	Cambiar nombre del preajuste…	Preset umbenennen…	Renomear predefinição…	Rinomina preset…	프리셋 이름 변경…	プリセットの名前を変更…	重命名预设…
+Delete preset...	Supprimer le préréglage…	Eliminar preajuste…	Preset löschen…	Excluir predefinição…	Elimina preset…	프리셋 삭제…	プリセットを削除…	删除预设…
+Save mixer state	Enregistrer l’état du mixeur	Guardar estado del mezclador	Mixerzustand speichern	Salvar estado do mixer	Salva stato del mixer	믹서 상태 저장	ミキサー状態を保存	保存混音器状态
+Save mixer track state	Enregistrer l’état de la piste du mixeur	Guardar estado de la pista del mezclador	Mixerkanalzustand speichern	Salvar estado da faixa do mixer	Salva stato del canale mixer	믹서 트랙 상태 저장	ミキサートラック状態を保存	保存混音器轨道状态
+Load mixer state from file…	Charger l’état du mixeur depuis un fichier…	Cargar estado del mezclador desde archivo…	Mixerzustand aus Datei laden…	Carregar estado do mixer de um arquivo…	Carica stato del mixer da file…	파일에서 믹서 상태 불러오기…	ファイルからミキサー状態を読み込む…	从文件加载混音器状态…
+Load mixer track state from file…	Charger l’état de la piste du mixeur depuis un fichier…	Cargar estado de la pista del mezclador desde archivo…	Mixerkanalzustand aus Datei laden…	Carregar estado da faixa do mixer de um arquivo…	Carica stato del canale mixer da file…	파일에서 믹서 트랙 상태 불러오기…	ファイルからミキサートラック状態を読み込む…	从文件加载混音器轨道状态…
+No saved states	Aucun état enregistré	No hay estados guardados	Keine gespeicherten Zustände	Nenhum estado salvo	Nessuno stato salvato	저장된 상태 없음	保存済みの状態がありません	没有已保存的状态
+Current fader levels	Niveaux actuels des faders	Niveles actuales de los faders	Aktuelle Faderpegel	Níveis atuais dos faders	Livelli attuali dei fader	현재 페이더 레벨	現在のフェーダーレベル	当前推子电平
+Faders at unity (0 dB)	Faders à gain unitaire (0 dB)	Faders en ganancia unitaria (0 dB)	Fader auf 0 dB	Faders em ganho unitário (0 dB)	Fader a guadagno unitario (0 dB)	페이더 유니티 게인 (0 dB)	フェーダーをユニティゲインに設定 (0 dB)	推子设为单位增益 (0 dB)
+Faders at zero (minimum)	Faders au minimum	Faders al mínimo	Fader auf Minimum	Faders no mínimo	Fader al minimo	페이더 최솟값	フェーダーを最小値に設定	推子设为最小值
+Leave destination faders unchanged	Conserver les faders de destination	Mantener los faders de destino	Zielfader unverändert lassen	Manter os faders de destino	Mantieni i fader di destinazione	대상 페이더 값 유지	適用先のフェーダーを維持	保留目标推子的设置
+Include plugins and settings…	Inclure les plugins et les réglages…	Incluir plugins y ajustes…	Plug-ins und Einstellungen einschließen…	Incluir plugins e configurações…	Includi plugin e impostazioni…	플러그인 및 설정 포함…	プラグインと設定を含める…	包含插件和设置…
+Without plugins…	Sans plugins…	Sin plugins…	Ohne Plug-ins…	Sem plugins…	Senza plugin…	플러그인 제외…	プラグインを除外…	不包含插件…

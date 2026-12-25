@@ -55,7 +55,11 @@ fn accel(label: &str) -> char {
 /// The work that waits for a dialog's answer (`App::dialog_done`).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Then {
+    HeadphoneImport,
+    LoopStarterLibraryFolder,
+    LoopStarterPersonalFolder,
     RecoverProject(PathBuf, String),
+    UpdateConnectionHelp,
     InputBindings(bool),
     SplitPattern(u16),
     MidiControllerPreset(String, bool),
@@ -73,24 +77,38 @@ pub enum Then {
     MelliRemove,
     WarpApply,
     ReferenceVideo(f64),
+    ReferenceVideoSetup(Option<crate::scoring::video::setup::ImportFile>),
+    ReferenceVideoProgress,
     RelinkVideo(os_model::timeline::Video),
     SetDetectedProjectTempo(f64),
     ResetMixerTracks(Vec<u16>),
+    ResetSettings,
+    MixerPreset(crate::mixer_presets::Scope, Option<(crate::mixer_presets::Faders, bool)>),
+    DeleteAllPlaylistTracks(u16),
+    DeletePickerSelection(Vec<os_model::ClipSource>),
     VocalReanalyse(u16),
     TrashBrowserSample(PathBuf),
+    RemoveBrowserCollection(usize),
+    RemoveBrowserCollectionFolder(crate::views::browser::library::CollectionLocation),
     /// Nothing (an information box).
     Nothing,
-    StemDownload(usize, u8),
-    StemChoose(usize, u8),
+    StemDownload(usize, crate::stem_separation::Options),
+    StemChoose(usize, crate::stem_separation::Options),
     StemCancel,
+    ExtractMidiDownload(usize),
+    ExtractMidiCancel,
     /// The save-changes question before `Next`: Yes saves first, No goes on, Cancel stays.
     Discard(Next),
     /// Where to save the project (Save as, or Save of a project without a file), then `Next` once it is saved.
     SaveProject(Option<Next>),
     /// The Export form's folder button (`App::export_folder_chosen`).
     ExportFolder,
+    ReplaceAudioExport(Vec<PathBuf>),
+    ReplacePlaylistExport(Vec<PathBuf>),
     OpenProject,
     LoadTheme,
+    /// An audio or MIDI file for a new track (`crate::new_tracks`).
+    TrackFile,
     ExportTheme,
     ThemeWallpaper,
     MixerSkinArt(crate::mixer_skin::Part),
@@ -148,7 +166,7 @@ pub enum Then {
     /// (spec: ui/pattern-time-signature.md §3).
     ReplaceSignature(u16),
     /// The time signature dialog: Accept (Ok) puts numerator / denominator at the start of this pattern (§2).
-    Signature(u16, u8, u8),
+    Signature(u16, u32, u8, u8),
     /// The same for a song time marker (spec: ui/playlist.md §7a).
     SongSignature(crate::timesig::SongSig, u8, u8),
     /// The project's data folder: its questions and folder pickers (`crate::data_folder`).
@@ -159,8 +177,12 @@ pub enum Then {
     ClientSave(PathBuf),
     /// The MIDI file to import (`crate::midi_file`); true: from the piano roll.
     MidiImport(bool),
+    MergeProject,
+    ArrangerMidi,
+    ArrangerBassAudio,
     /// Where to export a MIDI file; true: the piano roll's channel.
     MidiExport(bool),
+    PatternMidi(u16),
     ScoreEdit,
     ScoreExport(bool),
     ScoreImport,
@@ -178,6 +200,8 @@ pub enum Then {
     FactoryFolder,
     /// FILE ▸ Save as template...: the template's name, from the save dialog (`crate::project_files`).
     SaveTemplate,
+    ReplaceTemplate(PathBuf),
+    UseStartupTemplate(String),
     /// FILE ▸ Save to new project folder...: the folder the new project folder goes in.
     NewProjectFolder,
     /// The Delete unused files question: Yes deletes these files, then saves the project.
@@ -201,6 +225,7 @@ pub enum Then {
 /// What waits for the save-changes question.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Next {
+    ResetSettings,
     CollaborationJoin(String,String),
     /// Close the window (and the program).
     Close,
@@ -213,12 +238,14 @@ pub enum Next {
     OpenDialog,
     /// A project dropped on the window.
     Open(PathBuf),
+    Draft(PathBuf),
     /// FILE ▸ Import ▸ MIDI file with Start new project: the import of this file (`crate::midi_file`).
     ImportMidi(PathBuf),
     /// FILE ▸ Revert to last backup: this backup opened as the project (`crate::project_files`).
     Revert(PathBuf),
     /// FILE ▸ New from template ▸: a new project from this template file (None: Empty).
     Template(Option<PathBuf>),
+    NoTracksTemplate,
 }
 
 /// A dialog's answer.
@@ -289,16 +316,22 @@ pub fn spans(parts: &[&str]) -> Vec<(String, bool)> {
 pub enum Body {
     Collaboration(crate::collaboration::Form),
     ClipFx(u16,usize),
+    Immersive(crate::immersive::View),
     Patch(crate::ml_patch::Form),
+    Arcade(Box<crate::arcade::Browser>),
     Normalize(crate::clip_normalize::Form),
     StripSilence(crate::strip_silence::Form),
+    TransientSlice(crate::playlist::transients::Form),
+    MixPrep(Box<crate::mix_prep::Form>),
     VocalAlign(crate::vocal_align::Form),
     Ai,
     VoiceAssistant,
     Headphones(crate::headphones::Form),
     RoutePicker(crate::route_picker::Form),
+    Arranger(Box<crate::arranger::Form>),
     MixAssistant(Box<crate::mix_assistant::Form>),
     MixLens(Box<crate::mix_lens::Form>),
+    AnalogConsole(crate::analog_console::Form),
     MixerInsert(crate::mixer::InsertTracks),
     Msg(Msg),
     File(Box<FileDlg>),
@@ -317,18 +350,21 @@ pub struct Modal {
     pub body: Body,
     /// Top-left once dragged by its caption (None: centred in the window).
     pub at: Option<(f32, f32)>,
+    pub(crate) arranger_size: Option<(f32,f32)>,
+    pub(crate) arranger_focused: bool,
     /// Where it was painted last.
     pub rect: Cell<Rect>,
 }
 
 impl Modal {
     pub(crate) fn new(body: Body) -> Modal {
-        Modal { body, at: None, rect: Cell::new(Rect::new(0.0, 0.0, 0.0, 0.0)) }
+        let arranger_focused = matches!(body,Body::Arranger(_));
+        Modal { body, at: None, arranger_size: None, arranger_focused, rect: Cell::new(Rect::new(0.0, 0.0, 0.0, 0.0)) }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub enum TextTarget { Name, Path, Project(u8) }
+pub enum TextTarget { Name, Path, Project(u8), HeadphoneSearch, RouteSearch, MixerCount, Normalize, SigNumerator, Collaboration(usize), ArcadeSearch }
 
 fn text_field(body: &mut Body, target: TextTarget) -> Option<&mut Field> {
     match (body, target) {
@@ -340,6 +376,14 @@ fn text_field(body: &mut Body, target: TextTarget) -> Option<&mut Field> {
         (Body::Project(crate::project_forms::Form::Rename(f)), TextTarget::Project(i)) if i==0 || (i==1 && f.folder_editable()) => {
             f.focus=i; Some(if i==0 { &mut f.name } else { &mut f.folder })
         },
+        (Body::Project(crate::project_forms::Form::Export(f)), TextTarget::Project(0)) => Some(&mut f.name),
+        (Body::Headphones(f), TextTarget::HeadphoneSearch) => Some(&mut f.search),
+        (Body::RoutePicker(f), TextTarget::RouteSearch) => Some(&mut f.search),
+        (Body::Arcade(f), TextTarget::ArcadeSearch) => { f.search_focus = true; Some(&mut f.search) },
+        (Body::MixerInsert(f), TextTarget::MixerCount) => Some(&mut f.field),
+        (Body::TimeSig(f), TextTarget::SigNumerator) => Some(&mut f.num),
+        (Body::Normalize(f), TextTarget::Normalize) => Some(&mut f.target),
+        (Body::Collaboration(f), TextTarget::Collaboration(i)) => f.focus_field(i),
         _ => None,
     }
 }
@@ -350,9 +394,13 @@ pub enum DHit {
     TextCaret(TextTarget, usize),
     Collaboration(crate::collaboration::Command),
     ClipFx(crate::clip_effects::Command),
+    Immersive(crate::immersive::Hit),
     Patch(crate::ml_patch::Command),
+    Arcade(crate::arcade::Command),
     Normalize(crate::clip_normalize::Command),
     StripSilence(crate::strip_silence::Command),
+    TransientSlice(crate::playlist::transients::Command),
+    MixPrep(crate::mix_prep::Hit),
     VocalAlign(crate::vocal_align::Command),
     AiEnable,
     AiApprove(bool),
@@ -362,24 +410,32 @@ pub enum DHit {
     Voice(crate::voice_assistant::Button),
     Headphone(usize),
     HeadphoneToggle,
+    HeadphoneAutoGain,
     HeadphonePage(bool),
     HeadphoneSearch,
     HeadphoneCredits,
+    HeadphoneImport,
     RoutePick(u16),
+    PrepDestination(crate::mix_prep::Destination),
+    BandAuto,
+    Arranger(crate::arranger::Hit),
     MixAssistant(crate::mix_assistant::Hit),
     MixLens(crate::mix_lens::Hit),
+    AnalogConsole(crate::analog_console::Hit),
+    AnalogConsoleDial(crate::analog_console::Dial),
     RouteSearch,
     MixerCount,
     RoutePage(bool),
     /// The dialog itself (clicks on nothing in particular), its caption (drag), the caption's ×.
     Body,
     Caption,
+    ArrangerResize,
     Close,
     /// A message box button (index).
     Button(usize),
     /// A message box's Remember my choice check.
     Remember,
-    StemToggle(usize),
+    StemOption(crate::stem_separation::Choice),
     /// File dialog: Back, Up, New folder, the path and name fields, a place, a row, a column header, the list's empty
     /// part, its scroll bar, the type combo and its entries, the main button and Cancel.
     Back,
@@ -388,6 +444,9 @@ pub enum DHit {
     PathField,
     NameField,
     Place(usize),
+    ToggleFavorite,
+    RemoveFavorite(usize),
+    PlacesBar,
     Row(usize),
     Header(SortBy),
     List,
@@ -408,12 +467,13 @@ pub enum DHit {
     SigValue(bool),
     /// Marker settings: the Spacing box (true) or the Marker count box.
     MarkerValue(bool),
+    SigNumerator,
     /// Rename project, Save as and New project: their parts (`crate::project_forms`).
     Form(crate::project_forms::FHit),
 }
 
 #[path = "dialog_text.rs"]
-mod text;
+pub(crate) mod text;
 pub use text::Field;
 
 /// What a key did in the file dialog.
@@ -479,7 +539,7 @@ fn file_key(f: &mut FileDlg, key: &Key, ctrl: bool, alt: bool, shift: bool) -> F
         Key::Named(N::End) if f.list_focus => f.step(1 << 40),
         Key::Named(N::F5) => f.reread(),
         // Backspace in an empty name field: the parent folder.
-        Key::Named(N::Backspace) if f.focus == Focus::Name && f.name.text.is_empty() => f.up(),
+        Key::Named(N::Backspace) if f.list_focus => f.up(),
         _ => {
             let name = f.focus == Focus::Name;
             let field = if name { &mut f.name } else { &mut f.path };
@@ -487,6 +547,7 @@ fn file_key(f: &mut FileDlg, key: &Key, ctrl: bool, alt: bool, shift: bool) -> F
                 f.status = None;
                 if name {
                     f.list_focus = false;
+                    f.name_changed();
                 }
             }
         }
@@ -512,7 +573,43 @@ impl App {
     }
     /// A dialog is open: it takes every click, key, wheel turn and drop.
     pub fn modal_open(&self) -> bool {
-        !self.state.dialogs.is_empty()
+        self.state.dialogs.iter().any(|m| !matches!(m.body,Body::Arranger(_)))
+    }
+
+    pub(crate) fn arranger_open(&self) -> bool {
+        matches!(self.state.dialogs.last().map(|m|&m.body),Some(Body::Arranger(_)))
+    }
+
+    pub(crate) fn arranger_focused(&self) -> bool {
+        self.arranger_open() && self.state.dialogs.last().is_some_and(|m| m.arranger_focused)
+    }
+
+    pub(crate) fn focus_arranger(&mut self, focused:bool) {
+        if let Some(m) = self.state.dialogs.last_mut().filter(|m| matches!(m.body,Body::Arranger(_))) {
+            m.arranger_focused = focused;
+            if !focused && let Body::Arranger(f) = &mut m.body { f.leave_controls(); }
+        }
+    }
+
+    pub(crate) fn close_arranger_for_project_change(&mut self) {
+        self.state.playlist.arranger_pending = None;
+        let had_arranger = self.state.dialogs.iter().any(|m| matches!(m.body,Body::Arranger(_)));
+        if had_arranger {
+            self.state.dialogs.retain(|m|!matches!(m.body,Body::Arranger(_)));
+            self.transport.stop_preview();
+            self.modal_changed();
+        }
+    }
+
+    pub(crate) fn resize_arranger(&mut self, origin:Rect, dx:f32, dy:f32) {
+        let (sw,sh) = self.state.screen;
+        if let Some(m) = self.state.dialogs.last_mut().filter(|m| matches!(m.body,Body::Arranger(_))) {
+            let w = (sw-origin.x-3.).max(1.);
+            let h = (sh-origin.y-3.).max(1.);
+            m.at = Some((origin.x,origin.y));
+            m.arranger_size = Some(((origin.w+dx).clamp(670_f32.min(w),w),(origin.h+dy).clamp(530_f32.min(h),h)));
+            self.invalidate();
+        }
     }
 
     /// Shows a message box over everything.
@@ -539,23 +636,57 @@ impl App {
             let answer = fake::take(dlg.mode == crate::filedlg::Mode::Save);
             return self.dialog_done(dlg.then, Reply::File(answer));
         }
-        self.state.dialogs.push(Modal::new(Body::File(Box::new(dlg.opened()))));
+        let mut dlg = dlg.opened();
+        // Samples are chosen by ear, which only the dialog drawn here offers.
+        if self.native_files && self.studio_skin() && !matches!(dlg.then, Then::RackSample(_) | Then::BrowserSample) { dlg.native = Some(false); }
+        self.state.dialogs.push(Modal::new(Body::File(Box::new(dlg))));
         self.modal_changed();
+    }
+
+    /// The file dialog that waits for the system's panel, once.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn wanted_file(&mut self) -> Option<crate::macos::Ask> {
+        let language = crate::prefs::language::Language::current();
+        let f = self.state.dialogs.iter_mut().find_map(|m| match &mut m.body {
+            Body::File(f) if f.native == Some(false) => Some(f),
+            _ => None,
+        })?;
+        f.native = Some(true);
+        let kinds = f.filters.iter().filter(|kind| !kind.exts.is_empty()).map(|kind| (language.text(&kind.name).to_owned(), kind.exts.clone())).collect();
+        Some(crate::macos::Ask { mode: f.mode, title: language.text(&f.title).to_owned(), dir: f.dir.clone(), name: f.name.text.clone(), kinds, kind: f.filter })
+    }
+
+    /// The system's panel closed with `path`; without a panel (`None` when it could not open) the dialog is drawn here.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn file_chosen(&mut self, path: Option<Option<PathBuf>>) {
+        let shown = self.state.dialogs.iter().position(|m| matches!(&m.body, Body::File(f) if f.native == Some(true)));
+        let Some(at) = shown else { return };
+        let Some(path) = path else {
+            if let Body::File(f) = &mut self.state.dialogs[at].body { f.native = None; }
+            return self.invalidate();
+        };
+        // Whatever opened over it meanwhile stays.
+        let modal = self.state.dialogs.remove(at);
+        self.state.dialogs.push(modal);
+        self.answer(Reply::File(path));
+        self.invalidate();
     }
 
     /// Closes the top dialog with `reply` and carries out what waited for it.
     pub(crate) fn answer(&mut self, reply: Reply) {
         let Some(m) = self.state.dialogs.pop() else { return };
-        if matches!(self.drag, Some(Drag::Dialog { .. } | Drag::DialogBar { .. } | Drag::DialogText(_))) {
+        if matches!(self.drag, Some(Drag::ArrangerStrength{..} | Drag::Dialog { .. } | Drag::DialogBar { .. } | Drag::DialogText(_) | Drag::MergeScroll { .. } | Drag::AnalogConsoleDial(..))) {
             self.drag = None;
         }
         self.modal_changed();
         let then = match m.body {
             Body::VoiceAssistant => { crate::voice_assistant::close(self); return; }
+            Body::Arranger(mut f) => {crate::arranger::drafts::save(self,&mut f);self.transport.stop_preview();self.invalidate();return;}
             Body::MixAssistant(_) => { crate::mix_assistant::closed(self); return; }
             Body::MixLens(form) => { crate::mix_lens::closed(self, &form); return; }
+            Body::AnalogConsole(_) => return,
             Body::VocalAlign(_) => { crate::vocal_align::closed(self); return; }
-            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..)=>{self.drag=None;return;},
+            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::TransientSlice(_) | Body::MixPrep(_) | Body::Patch(_) | Body::Arcade(_) | Body::ClipFx(..) | Body::Immersive(_)=>{self.drag=None;return;},
             Body::Msg(m) => {
                 // The External input question remembers either answer (`prefs::EXTERNAL_INPUT`, Settings ▸ Recording).
                 if let (Then::ExtInput(_), Some((_, true)), Reply::Button(a @ (Answer::Yes | Answer::No))) =
@@ -590,9 +721,17 @@ impl App {
             Body::TimeSig(f) => {
                 // Its value list goes with it.
                 self.state.playlist.popup = None;
-                match f.song {
-                    Some(at) => Then::SongSignature(at, f.num, f.den),
-                    None => Then::Signature(f.pattern, f.num, f.den),
+                let Some(num) = f.numerator().filter(|_| reply == Reply::Button(Answer::Ok)) else { return };
+                match f.target {
+                    crate::timesig::Target::Song(at) => Then::SongSignature(at, num, f.den),
+                    crate::timesig::Target::Pattern(n) => Then::Signature(n, 0, num, f.den),
+                    crate::timesig::Target::PatternAt(n, tick) => Then::Signature(n, tick, num, f.den),
+                    crate::timesig::Target::Project => {
+                        let (_, steps) = self.state.project.bar();
+                        self.state.message = self.set_bar(u16::from(num), steps);
+                        self.sync_live();
+                        return;
+                    }
                 }
             }
             Body::Markers(f) => {
@@ -615,16 +754,16 @@ impl App {
         Some(match &self.state.dialogs.last()?.body {
             Body::Msg(m) => Reply::Button(m.escape()),
             Body::File(_) => Reply::File(None),
-            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::Shortcuts(_) => Reply::Button(Answer::Cancel),
+            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::TransientSlice(_) | Body::MixPrep(_) | Body::Patch(_) | Body::Arcade(_) | Body::ClipFx(..) | Body::Immersive(_) | Body::VocalAlign(_) | Body::Shortcuts(_) => Reply::Button(Answer::Cancel),
             Body::TimeSig(_) | Body::Markers(_) => Reply::Button(Answer::Cancel),
-            Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => Reply::Button(Answer::Cancel),
+            Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::Arranger(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::AnalogConsole(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => Reply::Button(Answer::Cancel),
         })
     }
 
     fn top_file(&mut self) -> Option<&mut FileDlg> {
         match &mut self.state.dialogs.last_mut()?.body {
             Body::File(f) => Some(f),
-            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::Msg(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
+            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::TransientSlice(_) | Body::MixPrep(_) | Body::Patch(_) | Body::Arcade(_) | Body::ClipFx(..) | Body::Immersive(_) | Body::VocalAlign(_) | Body::Msg(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::Arranger(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::AnalogConsole(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
         }
     }
 
@@ -649,9 +788,9 @@ impl App {
     }
 
     pub(crate) fn dialog_text_drag(&mut self, target: TextTarget, x: f32) {
-        let nearest=self.hits.iter().filter_map(|h| match h.action {
-            Action::Dlg(DHit::TextCaret(t,p)) if t==target => Some((p,(h.rect.cx()-x).abs())), _=>None,
-        }).min_by(|a,b| a.1.total_cmp(&b.1)).map(|v|v.0);
+        let nearest = text::nearest(self, x, |action| match *action {
+            Action::Dlg(DHit::TextCaret(t, p)) if t == target => Some(p), _ => None,
+        });
         if let (Some(pos),Some(m))=(nearest,self.state.dialogs.last_mut()) {
             if let Some(f)=text_field(&mut m.body,target) { f.place(pos,true); }
         }
@@ -661,8 +800,30 @@ impl App {
     pub(crate) fn dialog_click(&mut self, h: DHit) {
         self.invalidate();
         let (x, y) = self.mouse;
+        if let DHit::Arranger(hit @ crate::arranger::Hit::Band(crate::arranger::band::Action::Energy(..)))=h {
+            self.drag=Some(Drag::ArrangerEdit{hit,x,y,bars:0});
+            crate::arranger::command(self,hit);
+            return;
+        }
+        if let DHit::Arranger(hit @ crate::arranger::Hit::Band(crate::arranger::band::Action::Point(..)))=h {
+            self.drag=Some(Drag::ArrangerEdit{hit,x,y,bars:0});
+            return;
+        }
+        if let DHit::Arranger(crate::arranger::Hit::Chart(hit)) = h
+            && crate::arranger::chord_chart::press(self,hit,x,y) { return; }
+        if let DHit::Arranger(hit) = h && crate::arranger::clip_edit::press(self,hit,x,y) { return; }
+        let clip_tick = if matches!(h, DHit::Arranger(crate::arranger::Hit::PickSection(_) | crate::arranger::Hit::Resize(..))) {
+            self.arranger_timeline_tick(x, y)
+        } else { None };
+        let chord_tick = if matches!(h, DHit::Arranger(crate::arranger::Hit::Chart(crate::arranger::chord_chart::Hit::Span(..)))) {
+            self.arranger_chord_tick(x, y)
+        } else { None };
         let Some(m) = self.state.dialogs.last_mut() else { return };
         let r = m.rect.get();
+        if let Body::Arcade(browser) = &mut m.body
+            && !matches!(h, DHit::Arcade(crate::arcade::Command::Tile(_))) {
+            browser.cancel_click();
+        }
         // The type list closes on a click anywhere else.
         if let Body::File(f) = &mut m.body {
             if f.filter_open && !matches!(h, DHit::FilterItem(_) | DHit::Filter) {
@@ -688,9 +849,79 @@ impl App {
             DHit::AiForget=>crate::ai_control::forget(self),
             DHit::AiSetup=>crate::ai_control::setup(self),
             DHit::Voice(button) => crate::voice_assistant::button(self, button),
+            DHit::Arranger(crate::arranger::Hit::Notes(hit @ (
+                crate::arranger::note_editor::Hit::Grid(..) | crate::arranger::note_editor::Hit::Note(..)
+                | crate::arranger::note_editor::Hit::Velocity(_) | crate::arranger::note_editor::Hit::Pan(..)
+            ))) => crate::arranger::note_editor::press(self,hit),
+            DHit::Arranger(crate::arranger::Hit::ListThumb(grid, offset, scale, limit)) => {
+                self.drag = Some(Drag::ArrangerList {grid,offset,scale,limit,y});
+            }
+            DHit::Arranger(hit @ crate::arranger::Hit::Styles(crate::arranger::styles::Hit::Choose(index))) => {
+                crate::arranger::command(self,hit);
+                self.drag = Some(Drag::ArrangerStyle {index,x,y});
+            }
+            DHit::Arranger(hit @ crate::arranger::Hit::Chart(crate::arranger::chord_chart::Hit::Source(source))) => {
+                let pointer=if matches!(source,crate::arranger::chord_chart::Source::Block(_)) {self.arranger_chord_tick(x,y)} else {None};
+                crate::arranger::command(self, hit);
+                self.drag = Some(Drag::ArrangerChord { source, pointer, x, y });
+            }
+            DHit::Arranger(crate::arranger::Hit::Chart(crate::arranger::chord_chart::Hit::Span(..))) => {
+                if let Some(tick) = chord_tick {
+                    crate::arranger::command(self,crate::arranger::Hit::Chart(crate::arranger::chord_chart::Hit::Select(tick)));
+                }
+            }
+            DHit::Arranger(crate::arranger::Hit::VolumeKnob) => {
+                if let Body::Arranger(f)=&m.body { self.drag=Some(Drag::ArrangerVolume{y,start:f.player_volume(&self.state.session.project),changed:false}); }
+            }
+            DHit::Arranger(crate::arranger::Hit::Menu(Some(crate::arranger::Picker::Mixer))) => {
+                self.drag=Some(Drag::ArrangerRoute{origin:(x,y)});
+            }
+            DHit::Arranger(crate::arranger::Hit::StrengthKnob) => {
+                if let Body::Arranger(f)=&m.body {self.drag=Some(Drag::ArrangerStrength{y,start:f.strength()});}
+            }
+            DHit::Arranger(hit @ crate::arranger::Hit::PickSection(_)) => {
+                let workspace=matches!(&m.body,Body::Arranger(f) if f.section_drag());
+                let legacy_slice = matches!(&m.body,Body::Arranger(f) if f.slicing() && !f.edits_clips());
+                crate::arranger::command(self,hit);
+                if legacy_slice {
+                    if let Some(tick) = clip_tick { crate::arranger::command(self,crate::arranger::Hit::SliceClip(self.arranger_slice_tick(tick))); }
+                } else if workspace {
+                    self.drag=Some(Drag::ArrangerEdit{hit,x,y,bars:clip_tick.unwrap_or(0)});
+                }
+            }
+            DHit::Arranger(hit @ crate::arranger::Hit::SongZoomEdge { .. }) => {
+                self.drag = Some(Drag::ArrangerEdit { hit, x, y, bars: 0 });
+            }
+            DHit::Arranger(hit @ crate::arranger::Hit::PanSong(_, offset)) => {
+                self.drag = Some(Drag::ArrangerEdit { hit, x, y, bars: offset });
+            }
+            DHit::Arranger(hit @ crate::arranger::Hit::Resize(i,_)) => {
+                let bars=if let Body::Arranger(f)=&m.body{f.section_bars(i)}else{return};
+                let slice = matches!(&m.body,Body::Arranger(f) if f.slicing());
+                crate::arranger::command(self,crate::arranger::Hit::PickSection(i));
+                if slice {
+                    if let Some(tick) = clip_tick { crate::arranger::command(self,crate::arranger::Hit::SliceClip(self.arranger_slice_tick(tick))); }
+                } else {
+                    self.drag=Some(Drag::ArrangerEdit{hit,x,y,bars});
+                }
+            }
+            DHit::Arranger(hit @ crate::arranger::Hit::GridCell(_,_,_,false)) => {self.drag=Some(Drag::ArrangerEdit{hit,x,y,bars:0});}
+            DHit::Arranger(hit) => crate::arranger::command(self,hit),
             DHit::MixAssistant(hit) => crate::mix_assistant::command(self, hit),
             DHit::MixLens(hit) => crate::mix_lens::command(self, hit),
+            DHit::AnalogConsole(hit) => crate::analog_console::hit(self, hit),
+            DHit::AnalogConsoleDial(dial) => {
+                self.drag = Some(Drag::AnalogConsoleDial(dial, y));
+            }
+            DHit::PrepDestination(choice) => crate::mix_prep::pick_destination(self, choice),
+            DHit::BandAuto=>crate::arranger::band::picked(self,None),
             DHit::RoutePick(t)=>{
+                if matches!(&m.body, Body::RoutePicker(f) if f.band.is_some()) {
+                    return crate::arranger::band::picked(self,Some(t));
+                }
+                if matches!(&m.body, Body::RoutePicker(f) if f.prep.is_some()) {
+                    return crate::mix_prep::pick_destination(self, crate::mix_prep::Destination::Track(t));
+                }
                 let target=if let Body::RoutePicker(f)=&m.body {Some((f.row, f.rack.clone()))} else {None};
                 if let Some((row, rack))=target {
                     self.answer(Reply::Button(Answer::Ok));
@@ -713,11 +944,16 @@ impl App {
                 include_str!("../assets/headphones/AutoEq-LICENSE.txt"),
             ])),
             DHit::Headphone(i) => crate::headphones::select(self,i),
+            DHit::HeadphoneImport => crate::headphones::import_dialog(self),
             DHit::HeadphoneToggle => crate::headphones::toggle(self),
+            DHit::HeadphoneAutoGain => crate::headphones::toggle_auto_gain(self),
             DHit::HeadphoneSearch => {if let Body::Headphones(f)=&mut m.body {f.search.select_all();}},
             DHit::HeadphonePage(next) => {if let Body::Headphones(f)=&mut m.body {f.scroll(if next {10}else{-10});}},
             DHit::Body | DHit::List if !matches!(m.body, Body::File(_)) => {}
+            DHit::ArrangerResize => self.drag = Some(Drag::ArrangerResize { rect:r, x, y }),
             DHit::Caption => self.drag = Some(Drag::Dialog { dx: x - r.x, dy: y - r.y }),
+            DHit::Close | DHit::Cancel if matches!(m.body,Body::Arranger(_)) =>
+                crate::arranger::command(self,crate::arranger::Hit::Close),
             DHit::Close | DHit::Cancel => {
                 if crate::mix_assistant::is_open(self) {
                     return crate::mix_assistant::command(self, crate::mix_assistant::Hit::Close);
@@ -726,8 +962,12 @@ impl App {
                     self.answer(reply);
                 }
             }
-            DHit::StemToggle(n) => {
-                if let Body::Msg(msg)=&mut m.body { if let Then::StemChoose(_,selected)=&mut msg.then { crate::stem_separation::toggle(selected,n); } }
+            DHit::StemOption(choice) => {
+                if let Body::Msg(msg) = &mut m.body {
+                    if let Then::StemChoose(_, options) = &mut msg.then {
+                        choice.apply(options);
+                    }
+                }
             }
             DHit::Remember => {
                 if let Body::Msg(Msg { remember: Some((_, ticked)), .. }) = &mut m.body {
@@ -736,8 +976,8 @@ impl App {
             }
             DHit::Button(i) => {
                 let a = match &m.body {
-                    Body::Msg(msg) => msg.buttons.get(i).copied().filter(|a| !(*a==Answer::Ok && matches!(msg.then,Then::StemChoose(_,0)))),
-                    Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
+                    Body::Msg(msg) => msg.buttons.get(i).copied().filter(|a| !(*a==Answer::Ok && matches!(msg.then, Then::StemChoose(_, options) if options.selected == 0))),
+                    Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::TransientSlice(_) | Body::MixPrep(_) | Body::Patch(_) | Body::Arcade(_) | Body::ClipFx(..) | Body::Immersive(_) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::Arranger(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::AnalogConsole(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
                 };
                 if let Some(a) = a {
                     self.answer(Reply::Button(a));
@@ -747,9 +987,13 @@ impl App {
             // (a swap within its group, `Form::pick`); Reset all fills in the defaults.
             DHit::Apply => self.answer(Reply::Button(Answer::Ok)),
             DHit::ClipFx(c)=>crate::clip_effects::command(self,c),
+            DHit::Immersive(hit)=>crate::immersive::press(self,hit,x,y),
             DHit::Patch(c)=>crate::ml_patch::command(self,c),
+            DHit::Arcade(c)=>crate::arcade::command(self,c),
             DHit::Normalize(c)=>crate::clip_normalize::command(self,c),
+            DHit::MixPrep(c) => crate::mix_prep::command(self, c),
             DHit::StripSilence(c)=>crate::strip_silence::command(self,c),
+            DHit::TransientSlice(c) => crate::playlist::transients::command(self, c),
             DHit::VocalAlign(c) => crate::vocal_align::command(self, c),
             DHit::CommandShortcut(i)=>{if let Body::Shortcuts(f)=&mut m.body{f.capture=Some(i);f.open=None;f.notice="Press a shortcut. Backspace clears; Esc cancels.".into();}}
             DHit::CommandPage=>{if let Body::Shortcuts(f)=&mut m.body{f.page=(f.page+1)%crate::shortcuts::COMMANDS.len().div_ceil(crate::shortcuts::COMMAND_PAGE);f.capture=None;}}
@@ -769,10 +1013,16 @@ impl App {
                 }
             }
             // The time signature dialog (spec: ui/pattern-time-signature.md §1-2).
+            DHit::SigNumerator => {
+                if let Body::TimeSig(f) = &mut m.body {
+                    f.num.select_all();
+                }
+            }
             DHit::SigValue(den) => self.sig_list(den),
             DHit::Accept if matches!(&m.body, Body::MixerInsert(form) if form.count().is_some()) =>
                 self.answer(Reply::Button(Answer::Ok)),
-            DHit::Accept if matches!(m.body, Body::TimeSig(_) | Body::Markers(_)) => self.answer(Reply::Button(Answer::Ok)),
+            DHit::Accept if matches!(&m.body, Body::TimeSig(f) if f.numerator().is_some()) || matches!(&m.body, Body::Markers(_)) =>
+                self.answer(Reply::Button(Answer::Ok)),
             // Prepare for performance mode's Marker settings (spec: ui/performance-mode.md §1).
             DHit::MarkerValue(spacing) => self.marker_list(spacing),
             // Rename project, Save as and New project: a part that closes the form answers it.
@@ -814,6 +1064,14 @@ impl App {
                         }
                         Outcome::Stay
                     }
+                    DHit::ToggleFavorite => {
+                        f.toggle_favorite();
+                        Outcome::Stay
+                    }
+                    DHit::RemoveFavorite(i) => {
+                        f.remove_favorite(i);
+                        Outcome::Stay
+                    }
                     DHit::Row(i) => f.click_row(i),
                     DHit::Header(by) => {
                         f.sort_by(by);
@@ -824,12 +1082,15 @@ impl App {
                         f.list_focus = false;
                         Outcome::Stay
                     }
-                    DHit::Bar => {
-                        let v = f.view.get();
-                        let total = f.entries.len() as f32 * ROW_H;
+                    DHit::Bar | DHit::PlacesBar => {
+                        let places = h == DHit::PlacesBar;
+                        let (v, total, s0) = if places {
+                            (f.places_view.get(), f.places_height(), f.places_scroll)
+                        } else {
+                            (f.view.get(), f.entries.len() as f32 * ROW_H, f.scroll)
+                        };
                         let ratio = if v.h > 0.0 { total / v.h } else { 0.0 };
-                        let s0 = f.scroll;
-                        self.drag = Some(Drag::DialogBar { y0: y, s0, ratio });
+                        self.drag = Some(Drag::DialogBar { y0: y, s0, ratio, places });
                         Outcome::Stay
                     }
                     DHit::Filter => {
@@ -856,14 +1117,21 @@ impl App {
     pub(crate) fn dialog_key(&mut self, key: &Key, ctrl: bool, alt: bool) {
         self.invalidate();
         let shift = self.shift;
+        let arranger_tool = self.arranger_open().then(||
+            crate::arranger::clip_edit::default_tool_key(key, ctrl, alt, shift)
+                .filter(|_| crate::input_bindings::arranger_keys(&self.state, key, ctrl, alt, shift).is_none())
+        ).flatten();
         let Some(m) = self.state.dialogs.last_mut() else { return };
         match &mut m.body {
             Body::Collaboration(_)=>crate::collaboration::key(self,key,ctrl,alt),
             Body::Normalize(_)=>{crate::clip_normalize::key(self,key,ctrl,alt);}
+            Body::MixPrep(_) => crate::mix_prep::key(self, key, ctrl, alt, self.shift),
             Body::StripSilence(_)=>{crate::strip_silence::key(self,key,ctrl,alt);}
+            Body::TransientSlice(_) => crate::playlist::transients::key(self, key),
             Body::VocalAlign(_) => { if matches!(key, Key::Named(NamedKey::Escape)) { self.answer(Reply::Button(Answer::Cancel)); } }
             Body::Patch(_)=>crate::ml_patch::key(self,key,ctrl,alt),
-            Body::ClipFx(..) | Body::Ai | Body::VoiceAssistant | Body::MixLens(_) => {
+            Body::Arcade(_)=>crate::arcade::key(self,key,ctrl,alt),
+            Body::ClipFx(..) | Body::Immersive(_) | Body::Ai | Body::VoiceAssistant | Body::MixLens(_) => {
                 if matches!(key, Key::Named(NamedKey::Escape)) { self.answer(Reply::Button(Answer::Cancel)); }
             }
             Body::MixerInsert(form) => match key {
@@ -871,7 +1139,103 @@ impl App {
                 Key::Named(NamedKey::Enter) if form.count().is_some() => self.answer(Reply::Button(Answer::Ok)),
                 Key::Character(c) if !ctrl && !c.bytes().all(|b| b.is_ascii_digit()) => {}
                 Key::Named(NamedKey::Space) => {}
-                _ => { form.field.key(key, ctrl, alt); }
+                _ => { form.field.key_mod(key, ctrl, alt, shift); }
+            },
+            Body::Arranger(f) if f.band.is_some() => {
+                if let Some(action)=f.band.as_mut().unwrap().key(key,ctrl,alt,shift) {
+                    crate::arranger::command(self,crate::arranger::Hit::Band(action));
+                }
+            }
+            Body::Arranger(f) if f.rename.is_some() => match key {
+                Key::Named(NamedKey::Escape|NamedKey::Enter)=>crate::arranger::command(self,crate::arranger::Hit::FinishRename(matches!(key,Key::Named(NamedKey::Enter)))),
+                _=>{f.rename.as_mut().unwrap().key_limited(key,ctrl,alt,shift,64);}
+            },
+            Body::Arranger(f) if f.styles_open() => {
+                if matches!(key, Key::Named(NamedKey::Escape)) {
+                    crate::arranger::styles_back(self);
+                } else {
+                    f.rhythm_search_key(key, ctrl, alt, shift);
+                }
+            }
+            Body::Arranger(f) if f.rhythm_search_open() => {
+                if matches!(key, Key::Named(NamedKey::Escape)) {
+                    crate::arranger::command(self, crate::arranger::Hit::Menu(None));
+                } else {
+                    f.rhythm_search_key(key, ctrl, alt, shift);
+                }
+            }
+            Body::Arranger(f) if f.edits_clips()
+                && let Some(tool) = arranger_tool
+                && (!f.note_editor_focused() || matches!(tool, crate::playlist::PlTool::Paint | crate::playlist::PlTool::Slice)) =>
+            {
+                if let Some(hit)=crate::arranger::clip_edit::tool_hit(tool) {
+                    crate::arranger::command(self,hit);
+                }
+            }
+            Body::Arranger(f) if f.menu_open() => {
+                if matches!(key, Key::Named(NamedKey::Escape)) {
+                    crate::arranger::command(self, crate::arranger::Hit::Menu(None));
+                }
+            }
+            Body::Arranger(f) if f.tools_open() => match key {
+                Key::Named(NamedKey::Escape) => crate::arranger::tools_back(self),
+                Key::Named(NamedKey::Enter) => crate::arranger::tools_preview(self),
+                _ => {}
+            },
+            Body::Arranger(_) if matches!(key,Key::Named(NamedKey::Escape)) && matches!(self.drag,Some(Drag::ArrangerChordMarquee)) => {
+                crate::arranger::chord_chart::finish_marquee(self,true);
+            }
+            Body::Arranger(_) if matches!(key,Key::Named(NamedKey::Escape)) && matches!(self.drag,Some(Drag::ArrangerMarquee{..})) => {
+                crate::arranger::clip_edit::finish(self,true);
+            }
+            Body::Arranger(_) if matches!(key,Key::Named(NamedKey::Escape)) && matches!(self.drag,Some(Drag::ArrangerNotes)) => {
+                crate::arranger::note_editor::cancel(self);
+            }
+            Body::Arranger(f) if matches!(key, Key::Named(NamedKey::Escape))
+                && matches!(self.drag, Some(Drag::ArrangerEdit { .. } | Drag::ArrangerStyle { .. } | Drag::ArrangerChord { .. } | Drag::ArrangerResizeEdge { .. } | Drag::ArrangerChordBrush{..})) => {
+                self.drag = None;
+                f.drag_label = None;
+                f.set_drag_preview(None, None);
+                f.edge_preview=None;
+                f.chord_drag(None);
+                self.invalidate();
+            }
+            Body::Arranger(f) if f.note_editor_focused() => {
+                if !crate::arranger::note_editor::keyboard(self,key,ctrl,alt) {
+                    use crate::arranger::Hit;
+                    match key {
+                        Key::Named(NamedKey::Escape) if !crate::arranger::note_editor::cancel(self) =>
+                            crate::arranger::command(self,Hit::Close),
+                        Key::Named(NamedKey::Space) if self.transport.preview_status().0 =>
+                            crate::arranger::command(self,Hit::Stop),
+                        Key::Named(NamedKey::Enter | NamedKey::Space) =>
+                            crate::arranger::command(self,Hit::PreviewBar),
+                        _ => {}
+                    }
+                }
+            }
+            Body::Arranger(f) if f.chord_editor_focused() => {
+                crate::arranger::chord_chart::key(self,key,ctrl,alt,shift);
+            }
+            Body::Arranger(f) if ctrl && !f.edits_clips() && f.section_drag() && matches!(key,Key::Character(k) if matches!(k.to_lowercase().as_str(),"c"|"x"|"v"|"z"|"y")) => {
+                if let Key::Character(k) = key {
+                    use crate::arranger::Hit;
+                    crate::arranger::command(self, match k.to_lowercase().as_str() { "z" if !shift => Hit::UndoSection, "z"|"y" => Hit::RedoSection, "x" => Hit::CutSection, "v" => Hit::PasteSection, _ => Hit::CopySection });
+                }
+            }
+            Body::Arranger(f) if f.edits_clips() => {
+                crate::arranger::clip_edit::keyboard(self,key,ctrl,alt,shift);
+            }
+            Body::Arranger(_) => match key {
+                Key::Named(NamedKey::Escape) => crate::arranger::command(self, crate::arranger::Hit::Close),
+                Key::Named(NamedKey::Enter) if shift => crate::arranger::command(self, crate::arranger::Hit::PreviewBar),
+                Key::Named(NamedKey::Enter) => crate::arranger::command(self, crate::arranger::Hit::Preview),
+                _ => {}
+            },
+            Body::AnalogConsole(_) => match key {
+                Key::Named(NamedKey::Escape) => crate::analog_console::hit(self, crate::analog_console::Hit::Close),
+                Key::Named(NamedKey::Enter) => crate::analog_console::hit(self, crate::analog_console::Hit::Apply),
+                _ => {}
             },
             Body::MixAssistant(_) => {
                 use crate::mix_assistant::Hit;
@@ -885,7 +1249,27 @@ impl App {
             }
             Body::RoutePicker(f)=>{
                 if matches!(key,Key::Named(NamedKey::Escape)){self.answer(Reply::Button(Answer::Cancel));}
-                else if f.search.key(key,ctrl,alt){f.filter();}
+                else if matches!(key, Key::Named(NamedKey::Enter)) && (f.prep.is_some() || f.band.is_some()) {
+                    let query = f.search.text.trim();
+                    let choice = if query.eq_ignore_ascii_case("auto") {
+                        Some(crate::mix_prep::Destination::Auto)
+                    } else if query.eq_ignore_ascii_case("new") {
+                        Some(crate::mix_prep::Destination::New)
+                    } else {
+                        query.parse::<u16>().ok().or_else(|| match f.shown.as_slice() {
+                            [i] => Some(f.tracks[*i].index),
+                            _ => None,
+                        }).map(crate::mix_prep::Destination::Track)
+                    };
+                    if f.band.is_some(){
+                        match choice{
+                            Some(crate::mix_prep::Destination::Auto)=>crate::arranger::band::picked(self,None),
+                            Some(crate::mix_prep::Destination::Track(id))=>crate::arranger::band::picked(self,Some(id)),
+                            _=>{}
+                        }
+                    } else if let Some(choice) = choice { crate::mix_prep::pick_destination(self, choice); }
+                }
+                else if f.search.key_mod(key,ctrl,alt,shift){f.filter();}
             }
             Body::Headphones(f) => {
                 match key {
@@ -896,15 +1280,25 @@ impl App {
                         f.selected=f.selected.saturating_add_signed(d).min(f.results.len().saturating_sub(1));
                         if f.selected<f.scroll {f.scroll=f.selected;} else if f.selected>=f.scroll+10 {f.scroll=f.selected-9;}
                     },
-                    _=>{if f.search.key(key,ctrl,alt) {f.filter();}}
+                    _=>{if f.search.key_mod(key,ctrl,alt,shift) {f.filter();}}
                 }
             }
             Body::Msg(msg) => {
-                if let Then::StemChoose(_,selected)=&mut msg.then {
-                    if let Key::Character(c)=key { if !ctrl && !alt {
-                        let n=match c.to_ascii_lowercase().as_str() {"1"=>Some(0),"2"=>Some(1),"3"=>Some(2),"4"=>Some(3),"a"=>Some(4),_=>None};
-                        if let Some(n)=n {crate::stem_separation::toggle(selected,n);return;}
-                    }}
+                if let Then::StemChoose(_, options) = &mut msg.then {
+                    if let Key::Character(c) = key {
+                        if !ctrl && !alt {
+                            use crate::stem_separation::Choice;
+                            let choice = match c.to_ascii_lowercase().as_str() {
+                                "a" => Some(Choice::All),
+                                digit => digit.parse::<usize>().ok().filter(|n| (1..=6).contains(n))
+                                    .map(|n| Choice::Stem(n - 1)),
+                            };
+                            if let Some(choice) = choice {
+                                choice.apply(options);
+                                return;
+                            }
+                        }
+                    }
                 }
                 let n = msg.buttons.len().max(1);
                 let press = match key {
@@ -928,7 +1322,7 @@ impl App {
                     }
                     _ => None,
                 };
-                if let Some(a) = press.filter(|a| !(*a==Answer::Ok && matches!(msg.then,Then::StemChoose(_,0)))) {
+                if let Some(a) = press.filter(|a| !(*a==Answer::Ok && matches!(msg.then, Then::StemChoose(_, options) if options.selected == 0))) {
                     self.answer(Reply::Button(a));
                 }
             }
@@ -945,12 +1339,22 @@ impl App {
                 }
             }
             // Esc closes an open value list first, then the dialog (as its ×); Enter presses Accept, its only button.
-            Body::TimeSig(_) | Body::Markers(_) => {
+            Body::Markers(_) => match key {
+                Key::Named(NamedKey::Escape) if self.state.playlist.popup.is_some() => self.state.playlist.popup = None,
+                Key::Named(NamedKey::Escape) => self.answer(Reply::Button(Answer::Cancel)),
+                Key::Named(NamedKey::Enter) if self.state.playlist.popup.is_none() => self.answer(Reply::Button(Answer::Ok)),
+                _ => {}
+            },
+            Body::TimeSig(f) => {
                 let list = self.state.playlist.popup.is_some();
                 match key {
                     Key::Named(NamedKey::Escape) if list => self.state.playlist.popup = None,
                     Key::Named(NamedKey::Escape) => self.answer(Reply::Button(Answer::Cancel)),
-                    Key::Named(NamedKey::Enter) if !list => self.answer(Reply::Button(Answer::Ok)),
+                    Key::Named(NamedKey::Enter) if !list && f.numerator().is_some() =>
+                        self.answer(Reply::Button(Answer::Ok)),
+                    Key::Character(c) if !ctrl && !c.bytes().all(|b| b.is_ascii_digit()) => {}
+                    Key::Named(NamedKey::Space) => {}
+                    _ if !list => { f.num.key_limited(key, ctrl, alt, shift, 8); }
                     _ => {}
                 }
             }
@@ -973,8 +1377,17 @@ impl App {
         }else{crate::browser_preview::dismiss(self);}
     }
 
-    /// The wheel over a dialog: scrolls the file list.
+    /// The wheel over a dialog scrolls the folder shortcuts or the file list.
     pub(crate) fn dialog_wheel(&mut self, dy: f32) {
+        if crate::project_merge::wheel(self, dy) { return; }
+        if crate::immersive::wheel(self, dy) { return; }
+        if matches!(self.state.dialogs.last().map(|m| &m.body), Some(Body::Arcade(_))) {
+            return crate::arcade::wheel(self, dy);
+        }
+        if matches!(self.state.dialogs.last().map(|d| &d.body), Some(Body::MixPrep(_))) {
+            crate::mix_prep::wheel(self, dy);
+            return;
+        }
         if let Some(Modal { body: Body::MixAssistant(form), .. }) = self.state.dialogs.last_mut() {
             form.scroll((-dy * 3.0).round() as isize);
             self.invalidate();
@@ -984,9 +1397,14 @@ impl App {
 
         if let Some(Modal{body:Body::Headphones(f),..})=self.state.dialogs.last_mut(){f.scroll((-dy*3.).round() as isize);self.invalidate();return;}
 
+        let (x, y) = self.mouse;
         if let Some(f) = self.top_file() {
-            f.scroll -= dy * 3.0 * ROW_H;
-            f.clamp_scroll();
+            if f.places_view.get().contains(x, y) {
+                f.scroll_places(f.places_scroll - dy * 3.0 * crate::filedlg::PLACE_H);
+            } else {
+                f.scroll -= dy * 3.0 * ROW_H;
+                f.clamp_scroll();
+            }
             self.invalidate();
         }
     }
@@ -1009,11 +1427,15 @@ impl App {
         }
     }
 
-    /// Drags the file list's scroll bar.
-    pub(crate) fn dialog_scroll(&mut self, scroll: f32) {
+    /// Drags one of the file dialog scroll bars.
+    pub(crate) fn dialog_scroll(&mut self, scroll: f32, places: bool) {
         if let Some(f) = self.top_file() {
-            f.scroll = scroll;
-            f.clamp_scroll();
+            if places {
+                f.scroll_places(scroll);
+            } else {
+                f.scroll = scroll;
+                f.clamp_scroll();
+            }
             self.invalidate();
         }
     }
@@ -1023,7 +1445,7 @@ impl App {
     pub fn top_message(&self) -> Option<(String, String)> {
         match &self.state.dialogs.last()?.body {
             Body::Msg(m) => Some((m.title.clone(), m.plain())),
-            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::Patch(_) | Body::ClipFx(..) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
+            Body::Collaboration(_) | Body::Normalize(_) | Body::StripSilence(_) | Body::TransientSlice(_) | Body::MixPrep(_) | Body::Patch(_) | Body::Arcade(_) | Body::ClipFx(..) | Body::Immersive(_) | Body::VocalAlign(_) | Body::File(_) | Body::Shortcuts(_) | Body::TimeSig(_) | Body::Markers(_) | Body::Project(_) | Body::Headphones(_) | Body::RoutePicker(_) | Body::Arranger(_) | Body::MixAssistant(_) | Body::MixLens(_) | Body::AnalogConsole(_) | Body::MixerInsert(_) | Body::Ai | Body::VoiceAssistant => None,
         }
     }
 }
@@ -1079,6 +1501,51 @@ pub mod fake {
 
 #[cfg(test)] mod community_preview_tests {
     use super::*;
+    #[test]
+    fn video_picker_narrows_names_and_accepts_a_unique_match() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path();
+        std::fs::create_dir(base.join("Scenes")).unwrap();
+        for name in ["North Scene.mp4", "South Scene.mov", "North Scene.txt"] {
+            std::fs::write(base.join(name), []).unwrap();
+        }
+        let mut app = App::new(None);
+        fake::live(true);
+        crate::scoring::run(&mut app, crate::scoring::Command::ImportVideoAt(0.));
+        let Body::File(f) = &mut app.state.dialogs.last_mut().unwrap().body else { panic!("expected Open video dialog") };
+        f.go(base.to_owned());
+        let shown = |f: &FileDlg| f.entries.iter().map(|e| e.name.clone()).collect::<Vec<_>>();
+        let enter = Key::Named(winit::keyboard::NamedKey::Enter);
+        let all = Key::Character("a".into());
+        file_key(f, &Key::Character("ScEnE".into()), false, false, false);
+        assert_eq!(shown(f), ["Scenes", "North Scene.mp4", "South Scene.mov"]);
+        assert!(matches!(file_key(f, &enter, false, false, false), FileKey::Outcome(crate::filedlg::Outcome::Stay)));
+        file_key(f, &Key::Character(" north".into()), false, false, false);
+        assert_eq!(shown(f), ["Scenes", "North Scene.mp4"]);
+        let FileKey::Outcome(crate::filedlg::Outcome::Done(path)) = file_key(f, &enter, false, false, false) else { panic!("expected unique match") };
+        assert_eq!(path, base.join("North Scene.mp4"));
+        file_key(f, &all, true, false, false);
+        file_key(f, &Key::Named(winit::keyboard::NamedKey::Backspace), false, false, false);
+        assert_eq!(shown(f), ["Scenes", "North Scene.mp4", "South Scene.mov"]);
+        file_key(f, &Key::Character("missing".into()), false, false, false);
+        assert_eq!(shown(f), ["Scenes"]);
+        f.go(base.join("Scenes"));
+        assert_eq!(f.name.text, "");
+        f.go_back();
+        f.name.set(&base.join("South Scene.mov").to_string_lossy());
+        f.name_changed();
+        assert_eq!(shown(f), ["Scenes", "North Scene.mp4", "South Scene.mov"]);
+        assert!(matches!(file_key(f, &enter, false, false, false), FileKey::Outcome(crate::filedlg::Outcome::Done(path)) if path == base.join("South Scene.mov")));
+        app.answer(Reply::File(None));
+        crate::settings_file::set_flag(crate::scoring::video::FILE_NAME_FILTER, false);
+        crate::scoring::run(&mut app, crate::scoring::Command::ImportVideoAt(0.));
+        let Body::File(f) = &mut app.state.dialogs.last_mut().unwrap().body else { panic!("expected Open video dialog") };
+        f.go(base.to_owned());
+        file_key(f, &Key::Character("north".into()), false, false, false);
+        assert_eq!(shown(f), ["Scenes", "North Scene.mp4", "South Scene.mov"]);
+        fake::live(false);
+    }
+
     #[test] fn community_sampler_preview_cancel_keeps_channel() {
         let mut app=App::new(None);app.state.session.project=crate::locked::Locked::new(crate::app::test_project());
         let before=app.state.project.clone();

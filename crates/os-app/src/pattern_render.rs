@@ -84,12 +84,19 @@ pub fn job(s: &State, dir: &Path, stem: &str) -> ex::Job {
     let tempo = s.project.tick_tempo(s.tempo);
     let ticks = crate::piano::pattern_length(s, s.pattern);
     ex::Job {
+        regions: Vec::new(),
+        playlist_solos: Vec::new(),
         instrument_rows: None,
         capture_tracks: None,
+        immersive: None,
+        primary_track: None,
         options,
         folder: dir.to_path_buf(),
         name: stem.to_string(),
+        auto_number: false,
+        approved_replacements: Vec::new(),
         span: None,
+        warm_up_selection: false,
         markers: Vec::new(),
         loop_frames: None,
         tempo: (tempo, f64::from(ticks) / f64::from(s.project.ppq.max(1))),
@@ -114,6 +121,7 @@ pub fn add_channel(s: &mut State, path: &str, pattern: u16) -> u16 {
         name: Some(name),
         plugin: None,
         plugin_state: None,
+        midi_out_cc_map: None,
         color,
         enabled: true,
         volume: 0.78125,

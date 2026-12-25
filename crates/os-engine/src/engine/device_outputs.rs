@@ -12,11 +12,13 @@ pub(super) struct DeviceOutputs {
     routes: Vec<Option<(usize, Pad)>>,
     pairs: Vec<(Vec<f32>, Varispeed)>,
     scratch: Vec<f32>,
+    rendered: bool,
     pub(super) interleaved: Vec<f32>,
 }
 
 impl DeviceOutputs {
     pub(super) fn configure(&mut self, device: String, pairs: usize, tracks: &[MixerTrack]) {
+        self.rendered = false;
         self.device = device;
         self.pairs.resize_with(pairs, Default::default);
         self.routes.clear();
@@ -39,8 +41,14 @@ impl DeviceOutputs {
         }
     }
 
+    pub(super) fn restart(&mut self) {
+        self.rendered = false;
+        for (_,pad) in self.routes.iter_mut().flatten() { pad.clear(); }
+    }
+
     pub(super) fn continue_from(&mut self, old: &mut Self) {
         if self.device != old.device || self.pairs.len() != old.pairs.len() { return; }
+        self.rendered = old.rendered;
         std::mem::swap(&mut self.pairs, &mut old.pairs);
         std::mem::swap(&mut self.interleaved, &mut old.interleaved);
         std::mem::swap(&mut self.scratch, &mut old.scratch);
@@ -76,7 +84,7 @@ impl DeviceOutputs {
             let Some((pair, pad)) = route else { continue };
             let Some(bus) = buses.get(index).filter(|bus| window.end <= bus.len()) else { continue };
             let latency = leaving.get(index).copied().unwrap_or_default();
-            pad.set_len((master_delay as i64).saturating_sub(latency.max(0)).max(0) as usize);
+            pad.configure((master_delay as i64).saturating_sub(latency.max(0)).max(0) as usize, self.rendered);
             self.scratch.clear();
             self.scratch.extend_from_slice(bus);
             pad.run(&mut self.scratch);
@@ -84,6 +92,7 @@ impl DeviceOutputs {
                 *out += sample;
             }
         }
+        self.rendered = true;
         let mut samples = 0;
         for (audio, speed) in &mut self.pairs {
             speed.sync_clock(clock);

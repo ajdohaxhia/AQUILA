@@ -217,6 +217,8 @@ pub const DECLICK: &[&str] = &[
 pub const STRETCH: &[&str] =
     &["Resample", "Stretch", "Stretch Pro", "e3 generic", "e3 mono", "Slice stretch", "Slice map", "Auto", "e2 generic", "e2 transient", "e2 mono", "e2 speech"];
 pub const STRETCH_AUTO: i32 = 7;
+/// The method with a formant shift.
+pub const STRETCH_PRO: i32 = 2;
 /// The stretch method each mode menu entry stores (event 215 int 27; spec: audio/time-stretch.md "Fields").
 pub const STRETCH_FILE: [i32; 12] = [0, -1, -2, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 
@@ -412,6 +414,9 @@ pub struct SamplerParams {
     /// a knob's range are kept (spec: audio/precomputed-effects.md "Settings").
     #[persist = "file-settings"]
     pub file_settings: Arc<RwLock<String>>,
+    /// Editor snap increment in cents. Saved separately from the automatable pitch.
+    #[persist = "stretch-pitch-snap"]
+    pub pitch_snap: AtomicU32,
     /// Frames of the loaded sample (loop knob texts are in samples).
     pub frames: Arc<AtomicU32>,
 
@@ -446,6 +451,8 @@ pub struct SamplerParams {
     pub loop_pingpong: BoolParam,
     #[id = "ts_pitch"]
     pub ts_pitch: FloatParam,
+    #[id = "ts_formant"]
+    pub ts_formant: FloatParam,
     #[id = "ts_mul"]
     pub ts_mul: FloatParam,
     #[id = "ts_time"]
@@ -558,6 +565,7 @@ impl Default for SamplerParams {
         SamplerParams {
             sample_path: Arc::new(RwLock::new(String::new())),
             file_settings: Arc::new(RwLock::new(String::new())),
+            pitch_snap: AtomicU32::new(1),
             keep_disk: BoolParam::new("Keep on disk", false),
             resample: BoolParam::new("Resample", true),
             load_regions: BoolParam::new("Load regions", true),
@@ -582,6 +590,9 @@ impl Default for SamplerParams {
                     let c = ts_cents(v);
                     if c == 0.0 { "0 cents".into() } else { format!("{c:+.0} cents") }
                 })),
+            ts_formant: FloatParam::new("Formant shift", 0.0, FloatRange::Linear { min: -12.0, max: 12.0 })
+                .with_step_size(0.01)
+                .with_value_to_string(Arc::new(|v| format!("{v:+.2} semitones"))),
             ts_mul: FloatParam::new("Time stretch (multiplicator)", 0.5, FloatRange::Linear { min: 0.0, max: 1.0 })
                 .with_value_to_string(Arc::new(|v| format!("{:.2}%", mul_of(v) * 100.0))),
             ts_time: FloatParam::new("Time stretch (time)", 0.0, FloatRange::Linear { min: 0.0, max: 1.0 })

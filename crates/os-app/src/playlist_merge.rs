@@ -11,7 +11,7 @@ use os_model::{AutoMode, AutoPoint, ChannelKind, Clip, ClipSource};
 
 use crate::app::State;
 use crate::control::command::{ClipIn, Command, ControlIn, LockIn, NoteIn};
-use crate::playlist::{ARRANGER_EDIT};
+use crate::playlist::{ARRANGER_EDIT, merge::refusal};
 use crate::edit::playlist::{clips, track_info};
 
 /// What a merge works out before it applies: the clips it replaces, each group's start, end and track.
@@ -39,70 +39,16 @@ fn pattern_clips(s: &State, idx: &[usize]) -> Vec<usize> {
     v
 }
 
-/// The window a pattern clip plays of its pattern, in pattern ticks.
-fn window(c: &Clip) -> (f64, f64) {
-    c.window.filter(|w| w.0 >= 0.0).unwrap_or((0.0, f64::from(c.length)))
-}
-
-/// The notes clips `group` play, as one pattern starting at the first clip's position (§1): each clip's notes inside
-/// its window, cut at the window's end.
-fn merged_notes(s: &State, group: &[usize]) -> Vec<NoteIn> {
-    let p = &s.session.project;
-    let all = clips(&s.session);
-    let p0 = group.iter().map(|&i| all[i].position).min().unwrap_or(0);
-    let mut out = Vec::new();
-    for &i in group {
-        let c = &all[i];
-        let ClipSource::Pattern(n) = c.source else { continue };
-        let Some(pat) = p.pattern(n) else { continue };
-        let (w0, _) = window(c);
-        let (from, to) = (w0.max(0.0) as u32, w0.max(0.0) as u32 + c.length);
-        for note in pat.notes.iter().filter(|x| x.position >= from && x.position < to) {
-            let Some(ch) = p.channels.iter().find(|x| x.index == note.channel) else { continue };
-            let mut n = NoteIn::of(note, ch.id.0);
-            n.id = None;
-            n.position = c.position - p0 + note.position - from;
-            if n.length > 0 {
-                n.length = n.length.min(to - note.position);
-            }
-            out.push(n);
-        }
-    }
-    out.sort_by_key(|n| (n.position, n.channel, n.key));
-    out
-}
-
-/// The channel control points clips `group` play, placed as `merged_notes` places the notes: each clip's points inside
-/// its window, from the first clip's position.
-fn merged_controls(s: &State, group: &[usize]) -> Vec<ControlIn> {
-    let p = &s.session.project;
-    let all = clips(&s.session);
-    let p0 = group.iter().map(|&i| all[i].position).min().unwrap_or(0);
-    let mut out = Vec::new();
-    for &i in group {
-        let c = &all[i];
-        let ClipSource::Pattern(n) = c.source else { continue };
-        let Some(pat) = p.pattern(n) else { continue };
-        let from = window(c).0.max(0.0) as u32;
-        let to = from + c.length;
-        for x in pat.controls.iter().filter(|x| x.position >= from && x.position < to) {
-            let position = c.position - p0 + x.position - from;
-            out.push(ControlIn { position, value: x.value, channel: None, param: None, kind: Some(x.kind), id: None });
-        }
-    }
-    out.sort_by_key(|x| (x.position, x.kind.unwrap_or(0)));
-    out
-}
-
-/// How clip `c` sits in its group: pattern, position and track from the group's first clip, length, window and
+/// How clip `c` sits in its group: pattern, position and track from the group's first clip, length, window, speed and
 /// whether it is muted.
-fn shape(c: &Clip, first: &Clip) -> (ClipSource, i64, i32, u32, Option<(f64, f64)>, bool) {
+fn shape(c: &Clip, first: &Clip) -> (ClipSource, i64, i32, u32, Option<(f64, f64)>, f64, bool) {
     (
         c.source,
         i64::from(c.position) - i64::from(first.position),
         i32::from(c.track) - i32::from(first.track),
         c.length,
         c.window,
+        c.pattern_rate(),
         c.muted,
     )
 }
@@ -139,17 +85,34 @@ fn similar(s: &State, group: &[usize]) -> Vec<Vec<usize>> {
     found
 }
 
-fn plan(s: &State, group: Vec<usize>, everywhere: bool) -> Option<Plan> {
+/// The clips that play `source` become the selection: a merge leaves its result selected.
+fn select_source(s: &mut State, source: ClipSource) {
+    let on = clips(&s.session).iter().enumerate().filter(|(_, c)| c.source == source).map(|(i, _)| i).collect();
+    s.playlist.sel = on;
+}
+
+/// What merging `group` makes, or why it cannot be merged.
+fn plan(s: &State, group: Vec<usize>, everywhere: bool) -> Result<Plan, String> {
     if group.len() < 2 {
-        return None;
+        return Err("Merge pattern clips: select two or more pattern clips".into());
     }
     let all = clips(&s.session);
-    let notes = merged_notes(s, &group);
-    let controls = merged_controls(s, &group);
     let mut groups = vec![group];
     if everywhere {
         groups.extend(similar(s, &groups[0]));
     }
+    if let Some(why) = groups.iter().find_map(|g| refusal(s, g)) {
+        return Err(why.into());
+    }
+    let played = crate::playlist::merge::pattern(s, &groups[0])?;
+    let p = &s.session.project;
+    let notes = played.notes.iter().filter_map(|note| {
+        let channel = p.channels.iter().find(|x| x.index == note.channel)?;
+        Some(NoteIn { id: None, ..NoteIn::of(note, channel.id.0) })
+    }).collect();
+    let controls = played.controls.iter()
+        .map(|x| ControlIn { position: x.position, value: x.value, channel: None, param: None, kind: Some(x.kind), id: None })
+        .collect();
     let spans = groups
         .iter()
         .map(|g| {
@@ -159,7 +122,7 @@ fn plan(s: &State, group: Vec<usize>, everywhere: bool) -> Option<Plan> {
             (a, b, all[g[0]].track)
         })
         .collect();
-    Some(Plan { groups, notes, controls, spans })
+    Ok(Plan { groups, notes, controls, spans })
 }
 
 /// Applies a merge: a new pattern numbered after the last holds the notes, and each group's clips give way to one
@@ -201,8 +164,8 @@ fn apply(s: &mut State, plan: Plan) -> Result<u16, String> {
         out
     };
     let first = vec![Command::AddPattern { name: None, color: None, number: Some(number) }];
-    crate::control_ui::command_then(s, ARRANGER_EDIT, first, then)?;
-    s.playlist.sel.clear();
+    crate::control_ui::command_then(s, "Merge pattern clips", first, then)?;
+    select_source(s, ClipSource::Pattern(number));
     Ok(number)
 }
 
@@ -211,8 +174,9 @@ fn apply(s: &mut State, plan: Plan) -> Result<u16, String> {
 /// the same way becomes a clip of that pattern too. The message to show.
 pub fn merge_selected(s: &mut State, everywhere: bool) -> Option<String> {
     let group = pattern_clips(s, &s.playlist.sel.clone());
-    let Some(plan) = plan(s, group, everywhere) else {
-        return Some("Merge pattern clips: select two or more pattern clips".into());
+    let plan = match plan(s, group, everywhere) {
+        Ok(plan) => plan,
+        Err(why) => return Some(why),
     };
     let n = plan.groups.len();
     let number = match apply(s, plan) {
@@ -358,11 +322,14 @@ fn apply_automation(s: &mut State, group: &[usize], links: Links) -> Option<Stri
             Command::SetClips { clips: list },
         ]
     };
-    let made = crate::control_ui::command_then(s, ARRANGER_EDIT, vec![Command::CloneChannel { channel, at_end: true }], then);
+    let before: Vec<u16> = s.session.project.channels.iter().map(|c| c.index).collect();
+    let made = crate::control_ui::command_then(s, "Merge automation clips", vec![Command::CloneChannel { channel, at_end: true }], then);
     if let Err(e) = made {
         return Some(e);
     }
-    s.playlist.sel.clear();
+    if let Some(new) = s.session.project.channels.iter().map(|c| c.index).find(|i| !before.contains(i)) {
+        select_source(s, ClipSource::Channel(new));
+    }
     Some(format!("Merged {} automation clips", group.len()))
 }
 
@@ -375,6 +342,9 @@ pub fn merge_automation(app: &mut crate::app::App) -> Option<String> {
     let group = automation_clips(s, &s.playlist.sel);
     if group.len() < 2 {
         return Some("Merge automation clips: select two or more automation clips".into());
+    }
+    if let Some(why) = refusal(s, &group) {
+        return Some(why.into());
     }
     let all = clips(&s.session);
     let one_track = group.iter().all(|&i| all[i].track == all[group[0]].track);
@@ -410,7 +380,13 @@ pub fn links_chosen(s: &mut State, group: &[usize], reply: &crate::dialog::Reply
 pub fn merge_track(s: &mut State, t: u16) -> Option<String> {
     let on: Vec<usize> = clips(&s.session).iter().enumerate().filter(|(_, c)| c.track == t).map(|(i, _)| i).collect();
     let group = pattern_clips(s, &on);
-    let plan = plan(s, group, false)?;
+    if group.len() < 2 {
+        return None;
+    }
+    let plan = match plan(s, group, false) {
+        Ok(plan) => plan,
+        Err(why) => return Some(why),
+    };
     Some(match apply(s, plan) {
         Ok(number) => format!("Merged into pattern {number}"),
         Err(e) => e,
@@ -520,7 +496,7 @@ pub fn collapse_all(s: &mut State, collapse: bool) -> bool {
 mod tests {
     use super::*;
     use crate::app::App;
-    use crate::playlist::{options_menu, run, track_menu};
+    use crate::playlist::{options_menu, run, track_menu, PItem};
 use crate::edit::playlist::{arr_mut};
     use os_model::{Note, Pattern};
 
@@ -614,6 +590,10 @@ use crate::edit::playlist::{arr_mut};
         );
     }
 
+    fn find_item<'a>(items: &'a [PItem], label: &str) -> Option<&'a PItem> {
+        items.iter().find_map(|i| if i.label == label { Some(i) } else { find_item(&i.children, label) })
+    }
+
     /// The Edit menu lists both merges with FL's keys; the track menu merges the track's pattern clips.
     #[test]
     fn menus() {
@@ -631,7 +611,7 @@ use crate::edit::playlist::{arr_mut};
             ]
         );
         let m = track_menu(&app.state, 3, 0.0, 0.0);
-        let merge = m.items.iter().find(|i| i.label == "Merge pattern clips").expect("track entry").cmd.clone();
+        let merge = find_item(&m.items, "Merge pattern clips").expect("track entry").cmd.clone();
         run(&mut app, merge);
         assert!(layout(&app).contains(&(1536, 768, 3, ClipSource::Pattern(3))));
     }
@@ -749,7 +729,7 @@ use crate::edit::playlist::{arr_mut};
         assert_eq!(track_info(&app.state.session, 1).and_then(|t| t.name.clone()).as_deref(), Some("Drums"));
         crate::history_ui::undo(&mut app.state);
         assert_eq!(layout(&app).len(), 5);
-        assert!(track_menu(&app.state, 0, 0.0, 0.0).items.iter().any(|i| i.label == "Clone..."));
+        assert!(find_item(&track_menu(&app.state, 0, 0.0, 0.0).items, "Clone...").is_some());
     }
 
     /// A clone keeps the track's state (on or off, performance settings, clip lock) and its group: a clone of a member

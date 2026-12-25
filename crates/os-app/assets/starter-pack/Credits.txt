@@ -1,7 +1,7 @@
 ML STUDIO STARTER PACK v1
 Curated CC0 sounds. Free to use in commercial music. Original samples retained unchanged.
 Sources: https://github.com/stargatedaw/stargate-sample-pack and https://github.com/sgossner/VCSL
-The Lemon name identifies this selection, not authorship of the recordings.
+The ML Studio name identifies this selection, not authorship of the recordings.
 Loop tempo/key and instrument pitch are retained where supplied; no guessed labels. Instrument hits are individual samples, not complete mapped instruments.
 
 LICENSE

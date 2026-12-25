@@ -5,7 +5,7 @@
 //! Non-destructive Playlist silence removal using the same source playback as normalization.
 use crate::{
     app::{Action, App, Ui},
-    dialog::{Body, DHit, Modal},
+    dialog::{Answer, Body, DHit, Kind, Modal, Msg, Then},
     playlist as pl,
 };
 use os_model::{Channel, Clip, ClipSource};
@@ -13,7 +13,7 @@ use os_ui::{Color, Font, Rect};
 use std::sync::mpsc;
 use winit::keyboard::{Key, NamedKey};
 
-const BLOCK_MS: f64 = 5.;
+pub(crate) const BLOCK_MS: f64 = 5.;
 const LABELS: [&str; 6] = [
     "Open level",
     "Close level",
@@ -39,15 +39,17 @@ struct Source {
     path: String,
 }
 #[derive(Clone, Copy)]
-struct Settings {
-    values: [f64; 6],
-    split: bool,
+pub(crate) struct Settings {
+    pub(crate) values: [f64; 6],
+    pub(crate) split: bool,
+    pub(crate) edge_fades: Option<[f64; 2]>,
 }
 impl Default for Settings {
     fn default() -> Self {
         Self {
             values: [-40., -46., 2., 80., 40., 10.],
             split: true,
+            edge_fades: None,
         }
     }
 }
@@ -65,6 +67,7 @@ pub struct Form {
     tempo: f64,
     ppq: u16,
     message: String,
+    skipped: Option<String>,
 }
 
 fn ranges(peaks: &[f32], settings: Settings) -> Vec<(usize, usize)> {
@@ -109,7 +112,7 @@ fn ranges(peaks: &[f32], settings: Settings) -> Vec<(usize, usize)> {
     }
     result
 }
-fn automatic(peaks: &[f32], split: bool) -> Settings {
+pub(crate) fn automatic(peaks: &[f32], split: bool) -> Settings {
     let mut db: Vec<f64> = peaks
         .iter()
         .map(|&p| 20. * f64::from(p.max(1e-6)).log10())
@@ -123,6 +126,7 @@ fn automatic(peaks: &[f32], split: bool) -> Settings {
     Settings {
         values: [open, open - 6., 2., 80., 40., 10.],
         split,
+        edge_fades: None,
     }
 }
 impl Form {
@@ -140,13 +144,13 @@ impl Form {
             .map(|a| ranges(&a.peaks, self.settings_for(a)).len())
             .sum();
         format!(
-            "{} audio clips selected · {count} resulting clips",
+            "Clips to process: {} · Resulting clips: {count}",
             self.sources.len()
         )
     }
 }
 
-pub fn open(app: &mut App, anchor: usize) -> Result<(), String> {
+pub fn open(app: &mut App, anchor: usize) {
     let s = &app.state;
     let indices = if s.playlist.sel.contains(&anchor) {
         s.playlist.sel.clone()
@@ -154,6 +158,7 @@ pub fn open(app: &mut App, anchor: usize) -> Result<(), String> {
         vec![anchor]
     };
     let mut sources = Vec::new();
+    let (mut protected, mut ara, mut missing) = (0, 0, 0);
     for index in indices {
         let Some(clip) = pl::clips(s).get(index).cloned() else {
             continue;
@@ -169,25 +174,51 @@ pub fn open(app: &mut App, anchor: usize) -> Result<(), String> {
             continue;
         };
         if pl::track_info(s, clip.track).is_some_and(|t| t.locked || t.frozen.is_some()) {
-            return Err(
-                "Unlock or unfreeze the selected audio tracks before stripping silence".into(),
-            );
+            protected += 1;
+            continue;
         }
         if crate::ara::is(channel) {
-            return Err("Render ARA edits to audio before stripping silence".into());
+            ara += 1;
+            continue;
         }
-        let path =
-            crate::plugins::resolve_sample(channel.sample_path.as_deref().ok_or("Missing sample")?);
+        let Some(path) = channel.sample_path.as_deref().filter(|path| !path.is_empty()) else {
+            missing += 1;
+            continue;
+        };
         sources.push(Source {
             index,
             clip,
             channel: channel.clone(),
-            path,
+            path: crate::plugins::resolve_sample(path),
         });
     }
+    let reasons = [
+        (ara, "with ARA", "Render ARA edits to audio."),
+        (protected, "on locked or frozen tracks", "Unlock or unfreeze the audio tracks."),
+        (missing, "without a sample", "Relink the missing samples."),
+    ];
     if sources.is_empty() {
-        return Err("Select audio clips to strip silence".into());
+        let mut message = "Select an audio clip that can be processed.".to_string();
+        for (count, _, instruction) in reasons {
+            if count > 0 {
+                message.push_str("\n");
+                message.push_str(instruction);
+            }
+        }
+        app.show_msg(Msg::new(
+            Kind::Info,
+            "Strip silence",
+            vec![(message, false)],
+            &[Answer::Ok],
+            Then::Nothing,
+        ));
+        return;
     }
+    let skipped = reasons.into_iter()
+        .filter(|(count, _, _)| *count > 0)
+        .map(|(count, label, _)| format!("{count} {label}"))
+        .collect::<Vec<_>>();
+    let skipped = (!skipped.is_empty()).then(|| format!("Skipping clips · {}", skipped.join(" · ")));
     let tempo = s.tempo;
     let ppq = s.project.ppq;
     let work = sources.clone();
@@ -244,9 +275,9 @@ pub fn open(app: &mut App, anchor: usize) -> Result<(), String> {
         tempo,
         ppq,
         message: "Analyzing selected audio...".into(),
+        skipped,
     })));
     app.invalidate();
-    Ok(())
 }
 pub fn poll(app: &mut App) {
     let Some(Modal {
@@ -397,6 +428,58 @@ pub fn key(app: &mut App, key: &Key, ctrl: bool, alt: bool) {
     }
     app.invalidate();
 }
+pub(crate) fn pieces(
+    s: &crate::app::State, original: &Clip, peaks: &[f32], settings: Settings,
+    tempo: f64, ppq: u16,
+) -> Vec<Clip> {
+    let ticks_per_block = BLOCK_MS / 1000. * tempo / 60. * f64::from(ppq);
+    let (w0, _) = pl::window(s, original);
+    let mut pieces = Vec::new();
+    for (start, end) in ranges(peaks, settings) {
+        let start = (start as f64 * ticks_per_block).floor().max(0.) as u32;
+        let end = (end as f64 * ticks_per_block)
+            .ceil()
+            .min(f64::from(original.length)) as u32;
+        if end <= start {
+            continue;
+        }
+        if start == 0 && end == original.length {
+            pieces.push(original.clone());
+            continue;
+        }
+        let mut clip = original.clone();
+        clip.position += start;
+        clip.length = end - start;
+        let ms = |ticks| pl::to_src(s, original.source, f64::from(ticks));
+        clip.window = Some((w0 + ms(start), w0 + ms(end)));
+        if !pieces.is_empty() {
+            clip.set_id(0);
+        }
+        let duration = ms(end - start) as f32;
+        let [fade_in, fade_out] = settings.edge_fades.unwrap_or([settings.values[2], settings.values[4]]);
+        let in_ms = if start == 0 {
+            original.stored_fade_in().map_or(0., |v| v.0)
+        } else {
+            (fade_in * ms(1) / (60000. / tempo / f64::from(ppq))) as f32
+        };
+        let out_ms = if end == original.length {
+            original.stored_fade_out().map_or(0., |v| v.0)
+        } else {
+            (fade_out * ms(1) / (60000. / tempo / f64::from(ppq))) as f32
+        };
+        clip.set_fade_in(Some((
+            in_ms.min(duration / 2.),
+            original.fade_in_tension(),
+        )));
+        clip.set_fade_out(Some((
+            out_ms.min(duration / 2.),
+            original.fade_out_tension(),
+        )));
+        pieces.push(clip);
+    }
+    pieces
+}
+
 fn apply(app: &mut App) {
     let Some(Modal {
         body: Body::StripSilence(f),
@@ -418,50 +501,7 @@ fn apply(app: &mut App) {
     let mut replacements = Vec::new();
     for (source, a) in f.sources.iter().zip(&f.analysis) {
         let settings = f.settings_for(a);
-        let ticks_per_block = BLOCK_MS / 1000. * f.tempo / 60. * f64::from(f.ppq);
-        let (w0, _) = pl::window(&app.state, &source.clip);
-        let mut pieces = Vec::new();
-        for (start, end) in ranges(&a.peaks, settings) {
-            let start = (start as f64 * ticks_per_block).floor().max(0.) as u32;
-            let end = (end as f64 * ticks_per_block)
-                .ceil()
-                .min(f64::from(source.clip.length)) as u32;
-            if end <= start {
-                continue;
-            }
-            if start == 0 && end == source.clip.length {
-                pieces.push(source.clip.clone());
-                continue;
-            }
-            let mut clip = source.clip.clone();
-            clip.position += start;
-            clip.length = end - start;
-            let ms = |ticks| pl::to_src(&app.state, source.clip.source, f64::from(ticks));
-            clip.window = Some((w0 + ms(start), w0 + ms(end)));
-            if !pieces.is_empty() {
-                clip.set_id(0);
-            }
-            let duration = ms(end - start) as f32;
-            let in_ms = if start == 0 {
-                source.clip.stored_fade_in().map_or(0., |v| v.0)
-            } else {
-                (settings.values[2] * ms(1) / (60000. / f.tempo / f64::from(f.ppq))) as f32
-            };
-            let out_ms = if end == source.clip.length {
-                source.clip.stored_fade_out().map_or(0., |v| v.0)
-            } else {
-                (settings.values[4] * ms(1) / (60000. / f.tempo / f64::from(f.ppq))) as f32
-            };
-            clip.set_fade_in(Some((
-                in_ms.min(duration / 2.),
-                source.clip.fade_in_tension(),
-            )));
-            clip.set_fade_out(Some((
-                out_ms.min(duration / 2.),
-                source.clip.fade_out_tension(),
-            )));
-            pieces.push(clip);
-        }
+        let pieces = pieces(&app.state, &source.clip, &a.peaks, settings, f.tempo, f.ppq);
         replacements.push((source.index, pieces));
     }
     app.state.dialogs.pop();
@@ -488,13 +528,13 @@ fn apply(app: &mut App) {
     app.invalidate();
 }
 pub fn paint(ui: &mut Ui, r: Rect, f: &Form) {
-    let yellow = Color::rgb(0x2096f3);
+    let accent = ui.t.main();
     let button = |ui: &mut Ui, rect: Rect, label: &str, c: Command, on: bool| {
-        ui.c.fill_rrect(rect, 4., if on { yellow } else { ui.t.button });
+        ui.c.fill_rrect(rect, 4., if on { accent } else { ui.t.button });
         ui.c.text_center(
             Font::new(13),
             rect,
-            if on { Color::rgb(0x171914) } else { ui.t.text },
+            if on { ui.t.on_main() } else { ui.t.text },
             label,
         );
         ui.hit(rect, Action::Dlg(DHit::StripSilence(c)), label.to_string());
@@ -543,7 +583,7 @@ pub fn paint(ui: &mut Ui, r: Rect, f: &Form) {
         ui.c.text_center(
             Font::new(13),
             value,
-            if f.automatic { ui.t.text_dim } else { yellow },
+            if f.automatic { ui.t.text_dim } else { accent },
             &label,
         );
         if !f.automatic {
@@ -554,16 +594,38 @@ pub fn paint(ui: &mut Ui, r: Rect, f: &Form) {
             );
         }
     }
-    button(
-        ui,
-        Rect::new(r.x + 20., r.y + 341., 505., 30.),
+    let split = Rect::new(r.x + 20., r.y + 341., 505., 30.);
+    let split_hot = ui.hit(
+        split,
+        Action::Dlg(DHit::StripSilence(Command::Split)),
         if f.settings.split {
             "Split clips at silence: On"
         } else {
             "Split clips: Off · trim start and end only"
         },
-        Command::Split,
-        f.settings.split,
+    );
+    if split_hot {
+        ui.c.fill_rrect(split, 4., ui.t.button_hi.with_alpha(90));
+    }
+    let box_r = Rect::new(split.x + 4., split.cy() - 8., 16., 16.);
+    if f.settings.split {
+        ui.c.fill_rrect(box_r, 4., accent);
+        let mark = ui.t.on_main();
+        ui.c.line(box_r.x + 3.5, box_r.cy(), box_r.x + 6.5, box_r.cy() + 3.0, 1.8, mark);
+        ui.c.line(box_r.x + 6.5, box_r.cy() + 3.0, box_r.x + 12.5, box_r.cy() - 3.5, 1.8, mark);
+    } else {
+        ui.c.fill_rrect(box_r, 4., ui.t.menu_panel);
+        ui.c.stroke_rrect(box_r, 4., 1., ui.t.text_dim);
+    }
+    let split_text_y = split.cy() - ui.c.line_height(Font::new(13)) / 2.;
+    ui.c.text(Font::new(13), box_r.right() + 10., split_text_y, ui.t.text, "Split clips at silence");
+    let top = split.cy() - ui.c.line_height(Font::new(12)) / 2.;
+    ui.c.text_right(
+        Font::new(12),
+        split.right() - 8.,
+        top,
+        if f.settings.split { ui.t.text } else { ui.t.text_dim },
+        if f.settings.split { "On" } else { "Off · trim start and end only" },
     );
     ui.c.text_clip(
         Font::new(12),
@@ -573,6 +635,9 @@ pub fn paint(ui: &mut Ui, r: Rect, f: &Form) {
         ui.t.text,
         &f.message,
     );
+    if let Some(skipped) = &f.skipped {
+        ui.c.text_clip(Font::new(11), r.x + 20., r.y + 403., r.w - 40., ui.t.text, skipped);
+    }
     button(
         ui,
         Rect::new(r.x + 20., r.bottom() - 49., 140., 30.),
@@ -593,11 +658,30 @@ pub fn paint(ui: &mut Ui, r: Rect, f: &Form) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn wait_for_analysis(app: &mut App) {
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        loop {
+            poll(app);
+            let Some(Body::StripSilence(form)) = app.state.dialogs.last().map(|modal| &modal.body)
+            else {
+                panic!("Strip Silence should be open");
+            };
+            if form.rx.is_none() {
+                assert_eq!(form.analysis.len(), form.sources.len(), "{}", form.message);
+                return;
+            }
+            assert!(std::time::Instant::now() < end, "Strip Silence analysis timed out");
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+
     #[test]
     fn gate_hysteresis_hold_release_and_lookahead() {
         let s = Settings {
             values: [-20., -30., 2., 10., 5., 5.],
             split: true,
+            edge_fades: None,
         };
         let peaks = [
             0., 0., 0.2, 0.05, 0., 0.05, 0., 0., 0., 0., 0., 0.2, 0.2, 0., 0., 0., 0., 0.,
@@ -631,31 +715,13 @@ mod tests {
         let mut other = pl::clips(&app.state)[i].clone();
         other.track = 3;
         pl::arr_mut(&mut app.state).clips.push(other);
-        let wait = |app: &mut App| {
-            let end = std::time::Instant::now() + std::time::Duration::from_secs(10);
-            loop {
-                poll(app);
-                if let Some(Modal {
-                    body: Body::StripSilence(f),
-                    ..
-                }) = app.state.dialogs.last()
-                {
-                    if f.rx.is_none() {
-                        assert_eq!(f.analysis.len(), f.sources.len(), "{}", f.message);
-                        break;
-                    }
-                }
-                assert!(std::time::Instant::now() < end);
-                std::thread::sleep(std::time::Duration::from_millis(5));
-            }
-        };
         app.state.playlist.sel = vec![i, i + 1];
         let original = pl::clips(&app.state).to_vec();
         let menu = pl::clip_menu(&app.state, i, 0., 0.);
         assert!(menu.items.iter().filter(|p| p.label == "Audio processing")
             .flat_map(|p| &p.children).any(|v| v.cmd == pl::Cmd::StripSilence(i) && v.enabled));
         pl::run(&mut app, pl::Cmd::StripSilence(i)).unwrap_or_default();
-        wait(&mut app);
+        wait_for_analysis(&mut app);
         let mut canvas = os_ui::Canvas::new(1280, 900, 1.).unwrap();
         app.paint(&mut canvas, None);
         if let Some(dir) = std::env::var_os("OS_SHOT_DIR") {
@@ -681,8 +747,8 @@ mod tests {
         crate::history::undo(&mut app.state).unwrap();
         assert_eq!(pl::clips(&app.state), original);
         app.state.playlist.sel = vec![i];
-        open(&mut app, i).unwrap();
-        wait(&mut app);
+        open(&mut app, i);
+        wait_for_analysis(&mut app);
         command(&mut app, Command::Manual);
         command(&mut app, Command::Field(2));
         key(&mut app, &Key::Character("8".into()), false, false);
@@ -698,9 +764,92 @@ mod tests {
         assert_eq!(app.state.playlist.sel.len(), 1);
         crate::history::undo(&mut app.state).unwrap();
         let original = pl::clips(&app.state).to_vec();
-        open(&mut app, i).unwrap();
+        open(&mut app, i);
         command(&mut app, Command::Cancel);
         assert_eq!(pl::clips(&app.state), original);
+        std::fs::remove_file(file).unwrap();
+    }
+
+    #[test]
+    fn strip_silence_menu_processes_eligible_clips_in_a_mixed_selection() {
+        let file = std::env::temp_dir().join(format!("strip-silence-mixed-{}.wav", std::process::id()));
+        let rate = 8000;
+        let mut samples = vec![0.; rate as usize * 8];
+        samples[rate as usize..rate as usize * 2].fill(0.3);
+        samples[rate as usize * 4..rate as usize * 5].fill(0.3);
+        os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&file).unwrap(), rate, &samples)
+            .unwrap();
+        let mut app = App::new(None);
+        *app.state.project = crate::app::default_project();
+        let [plain, ara, locked, frozen, missing] = [0, 1, 2, 3, 4]
+            .map(|track| pl::add_audio_clip(&mut app.state, file.to_str().unwrap(), track, 0).unwrap());
+        let source_row = |app: &App, index: usize| {
+            let ClipSource::Channel(id) = pl::clips(&app.state)[index].source else {
+                panic!("Expected an audio clip");
+            };
+            app.state.project.channels.iter().position(|ch| ch.index == id).unwrap()
+        };
+        let ara_row = source_row(&app, ara);
+        app.state.project.channels[ara_row].plugin = Some(crate::ara::MARKER.into());
+        let missing_row = source_row(&app, missing);
+        app.state.project.channels[missing_row].sample_path = None;
+        let tracks = &mut pl::arr_mut(&mut app.state).tracks;
+        assert!(tracks.len() >= 4);
+        tracks[2].locked = true;
+        tracks[3].frozen = Some(vec![]);
+
+        let pick_strip_silence = |app: &mut App, anchor| {
+            let mut menu = pl::clip_menu(&app.state, anchor, 100., 100.);
+            let is_strip_silence = |item: &pl::PItem| item.cmd == pl::Cmd::StripSilence(anchor);
+            let action = if let Some(row) = menu.items.iter().position(is_strip_silence) {
+                Action::PlPopup(row)
+            } else {
+                let (parent, row) = menu.items.iter().enumerate().find_map(|(i, item)| {
+                    item.children.iter().position(is_strip_silence).map(|row| (i, row))
+                }).expect("Clip menu should offer Strip Silence");
+                menu.sub = Some(parent);
+                Action::PlPopupSub(row)
+            };
+            app.state.playlist.popup = Some(menu);
+            app.act(action);
+        };
+        let original_clips = pl::clips(&app.state).to_vec();
+        let original_channels = app.state.project.channels.clone();
+
+        app.state.playlist.sel = vec![ara, locked, frozen, missing];
+        pick_strip_silence(&mut app, ara);
+        let (title, message) = app.top_message().expect("An entirely blocked selection explains why");
+        assert_eq!(title, "Strip silence");
+        for instruction in ["Render ARA", "Unlock or unfreeze", "Relink"] {
+            assert!(message.contains(instruction), "{message}");
+        }
+        app.key(&Key::Named(NamedKey::Escape), false, false);
+        assert!(app.state.dialogs.is_empty());
+        assert_eq!(pl::clips(&app.state), original_clips);
+
+        app.state.playlist.sel.insert(0, plain);
+        pick_strip_silence(&mut app, plain);
+        wait_for_analysis(&mut app);
+        let Some(Body::StripSilence(form)) = app.state.dialogs.last().map(|modal| &modal.body)
+        else {
+            panic!("Mixed selection should open Strip Silence");
+        };
+        assert_eq!(form.sources.iter().map(|source| source.index).collect::<Vec<_>>(), [plain]);
+        assert_eq!(form.skipped.as_deref(), Some("Skipping clips · 1 with ARA · 2 on locked or frozen tracks · 1 without a sample"));
+        let mut canvas = os_ui::Canvas::new(1280, 900, 1.).unwrap();
+        app.paint(&mut canvas, None);
+        command(&mut app, Command::Apply);
+
+        let clips = pl::clips(&app.state).to_vec();
+        assert_eq!(clips.len(), original_clips.len() + 1);
+        for index in [ara, locked, frozen, missing] {
+            assert!(clips.contains(&original_clips[index]), "Skipped clip changed");
+        }
+        assert_eq!(app.state.project.channels, original_channels);
+        crate::history::undo(&mut app.state).unwrap();
+        assert_eq!(pl::clips(&app.state), original_clips);
+        crate::history::redo(&mut app.state).unwrap();
+        assert_eq!(pl::clips(&app.state), clips);
         std::fs::remove_file(file).unwrap();
     }
 }

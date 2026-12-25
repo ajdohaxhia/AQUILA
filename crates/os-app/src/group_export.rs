@@ -103,7 +103,7 @@ fn start(app: &mut App, dir: PathBuf, over: bool) -> String {
     if let Err(e) = std::fs::create_dir_all(&dir) {
         return format!("Export track groups: {e}");
     }
-    crate::playlist::start_parts(app, todo, audible, dir)
+    crate::playlist::start_parts(app, todo, audible, dir, if over { targets } else { Vec::new() })
 }
 
 #[cfg(test)]

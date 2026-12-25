@@ -26,33 +26,38 @@ pub fn rect(s: &State) -> Rect {
     // An automation clip's window adds its Target links (spec: ui/automation-targets.md §3).
     let auto = s.session.project.channels.get(s.plugin_channel).is_some_and(|c| c.kind == ChannelKind::Automation);
     let h = if auto { h + crate::auto_targets::LINKS_H } else { h };
-    Rect::new(s.plugin_pos.0, s.plugin_pos.1, w, h)
+    Rect::new(s.plugin_pos.0, super::workspace_window_y(s, s.plugin_pos.1), w, h)
 }
 
 pub fn bounds(s: &State) -> Rect {
-    rect(s).outset(1.0)
+    super::strum::tool_bounds(s, rect(s))
 }
+
+fn tr(text: &str) -> &str { crate::prefs::language::Language::current().text(text) }
 
 pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let t = ui.t;
     let win = rect(s);
     let Some(ch) = s.project.channels.get(s.plugin_channel) else { return };
-    ui.c.fill_rect(win, t.window_border);
-    ui.c.fill_rect(win.inset(1.0), t.window_body);
-    ui.hit(win, Action::Swallow, "");
-    ui.c.fill_rect(Rect::new(win.x + 1.0, win.y + 1.0, win.w - 2.0, 1.0), t.window_title_hi);
-    let bar = Rect::span(win.x + 1.0, win.right() - 1.0, win.y + 1.0, win.y + 29.0);
-    ui.hit(bar, Action::WinDrag(Win::Plugin), "Drag to move");
     let name = ch.name.clone().unwrap_or_else(|| format!("Channel {}", ch.index + 1));
-    icons::draw(ui.c, Icon::Plug, Rect::new(win.x + 9.0, win.y + 7.0, 15.0, 15.0), t.glyph);
-    ui.c.text_clip(Font::new(17), win.x + 30.0, win.y + 5.0, win.w - 60.0, t.text, &name);
-    let close = Rect::new(win.right() - 22.0, win.y + 6.0, 16.0, 16.0);
-    let hov = super::close_button(ui, close, close, Action::CloseWin(Win::Plugin), "Close");
-    icons::draw(ui.c, Icon::Close, close.inset(1.5), if hov { ui.t.tx(0xffffff) } else { t.glyph });
-
     let body = Rect::span(win.x + 5.0, win.right() - 6.0, win.y + 30.0, win.bottom() - 6.0);
-    ui.c.fill_rect(body.outset(1.0), t.rack_inset_border);
-    ui.c.fill_rect(body, t.rack_inset);
+    if super::strum::tool_sheet(ui, win, &name, Win::Plugin) {
+        super::strum::tool_panel(ui, Rect::span(win.x + 7.0, win.right() - 7.0, win.y + 30.0, win.bottom() - 7.0));
+    } else {
+        ui.c.fill_rect(win, t.window_border);
+        ui.c.fill_rect(win.inset(1.0), t.window_body);
+        ui.hit(win, Action::Swallow, "");
+        ui.c.fill_rect(Rect::new(win.x + 1.0, win.y + 1.0, win.w - 2.0, 1.0), t.window_title_hi);
+        let bar = Rect::span(win.x + 1.0, win.right() - 1.0, win.y + 1.0, win.y + 29.0);
+        ui.hit(bar, Action::WinDrag(Win::Plugin), "Drag to move");
+        icons::draw(ui.c, Icon::Plug, Rect::new(win.x + 9.0, win.y + 7.0, 15.0, 15.0), t.glyph);
+        ui.c.text_clip(Font::new(17), win.x + 30.0, win.y + 5.0, win.w - 60.0, t.text, &name);
+        let close = Rect::new(win.right() - 22.0, win.y + 6.0, 16.0, 16.0);
+        let hov = super::close_button(ui, close, close, Action::CloseWin(Win::Plugin), "Close");
+        icons::draw(ui.c, Icon::Close, close.inset(1.5), if hov { ui.t.tx(0xffffff) } else { t.glyph });
+        ui.c.fill_rect(body.outset(1.0), t.rack_inset_border);
+        ui.c.fill_rect(body, t.rack_inset);
+    }
     let kind = match ch.kind {
         ChannelKind::Sampler => "Sampler".to_string(),
         ChannelKind::Plugin => crate::project_plugins::plugin_title(ch).unwrap_or_else(|| "Plugin".into()),
@@ -80,10 +85,10 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         ("Panning", format!("{:+.0}", ch.pan * 100.0)),
         ("Pitch", format!("{:+} cents", ch.pitch_cents)),
     ];
-    let f = Font::new(15);
+    let f = super::strum::tool_font(ui);
     for (i, (k, v)) in lines.iter().enumerate() {
         let ly = body.y + 10.0 + 22.0 * i as f32;
-        ui.c.text(f, body.x + 12.0, ly, t.text_dim, k);
+        ui.c.text(f, body.x + 12.0, ly, t.text_dim, tr(k));
         ui.c.text_clip(f, body.x + 100.0, ly, body.w - 180.0, t.text, v);
     }
     let (vol, pan) = (KnobId::ChanVol(s.plugin_channel), KnobId::ChanPan(s.plugin_channel));
@@ -100,14 +105,20 @@ fn knob(ui: &mut Ui, s: &State, id: KnobId, cx: f32, cy: f32, caption: &str) {
     let t = ui.t;
     ui.hit(Rect::new(cx - 14.0, cy - 14.0, 28.0, 28.0), Action::Knob(id), s.knob_text(id));
     ball_knob(ui, cx, cy, 12.0, s.knob_at(id, cx, cy, 14.0));
-    ui.c.text_center(Font::new(13), Rect::new(cx - 30.0, cy + 14.0, 60.0, 14.0), t.text_dim, caption);
+    ui.c.text_center(Font::new(13), Rect::new(cx - 30.0, cy + 14.0, 60.0, 14.0), t.text_dim, tr(caption));
 }
 
 /// A switch drawn as an LED with its label; a click flips it (`Action::Knob` on a two-position LFO or MIDI Out control).
 fn switch(ui: &mut Ui, s: &State, id: KnobId, x: f32, cy: f32, label: &str) {
     let t = ui.t;
+    let label = tr(label);
     let w = 20.0 + ui.c.text_width(Font::new(13), label);
-    ui.hit(Rect::new(x, cy - 9.0, w, 18.0), Action::Knob(id), s.knob_text(id));
+    let hover = ui.hit(Rect::new(x, cy - 9.0, w, 18.0), Action::Knob(id), s.knob_text(id));
+    if t.style.studio() {
+        super::pane::tick(ui, Rect::new(x, cy - 6.5, 13.0, 13.0), s.knob(id) >= 0.5, hover);
+        ui.c.text_mid(Font::new(13), x + 20.0, cy, t.text, label);
+        return;
+    }
     led(ui, x + 6.0, cy, s.knob(id) >= 0.5);
     ui.c.text(Font::new(13), x + 16.0, cy - 8.0, t.text, label);
 }
@@ -120,11 +131,11 @@ fn paint_midi_out(ui: &mut Ui, s: &State, body: Rect) {
     let t = ui.t;
     let row = s.plugin_channel;
     let st = row_settings(&s.project, row).unwrap_or_default();
-    let f = Font::new(15);
+    let f = super::strum::tool_font(ui);
     let lines: [(&str, &[MoKnob]); 5] = [("Generator", &[]), ("Channel", &[MoKnob::Channel]), ("Port", &[MoKnob::Port]), ("Patch", &[MoKnob::Patch]), ("Bank", &[MoKnob::Bank, MoKnob::Bank2])];
     for (i, (k, knobs)) in lines.iter().enumerate() {
         let ly = body.y + 10.0 + 24.0 * i as f32;
-        ui.c.text(f, body.x + 12.0, ly, t.text_dim, k);
+        ui.c.text(f, body.x + 12.0, ly, t.text_dim, tr(k));
         if knobs.is_empty() {
             ui.c.text(f, body.x + 100.0, ly, t.text, "Lemon MIDI Out");
             continue;
@@ -161,10 +172,10 @@ fn paint_clip(ui: &mut Ui, s: &State, body: Rect, kind: String) {
     let points = s.project.automation(ch.index).map_or(0, |a| a.points.len());
     let (min, max) = (s.knob(KnobId::ChanPan(row)), s.knob(KnobId::ChanVol(row)));
     let lines = [("Generator", kind), ("Points", points.to_string()), ("Range", format!("{:.0}% to {:.0}%", min * 100.0, max * 100.0))];
-    let f = Font::new(15);
+    let f = super::strum::tool_font(ui);
     for (i, (k, v)) in lines.iter().enumerate() {
         let ly = body.y + 10.0 + 22.0 * i as f32;
-        ui.c.text(f, body.x + 12.0, ly, t.text_dim, k);
+        ui.c.text(f, body.x + 12.0, ly, t.text_dim, tr(k));
         ui.c.text_clip(f, body.x + 100.0, ly, body.w - 200.0, t.text, v);
     }
     knob(ui, s, KnobId::ChanPan(row), body.right() - 104.0, body.y + 34.0, "MIN");

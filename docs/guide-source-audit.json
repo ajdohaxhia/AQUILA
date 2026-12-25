@@ -1,9 +1,57 @@
 {
-  "generated_articles": 426,
-  "guide_articles": 708,
+  "generated_articles": 678,
+  "guide_articles": 1110,
   "records": [
     {
+      "title": "Visibility: Offer to use saved templates at startup (Project templates)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Project folder favorites (Project file dialogs)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Recent unnamed drafts (Project file dialogs)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Merge project (Project import)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Host and join sessions (Collaboration)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Custom category headings (Menu customization)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Keyboard menu navigation (Menu customization)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Channel playback delay (Channel timing)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Hex color entry (Color pickers)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Drag from Save menus (Mixer presets)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Effect preset menu (Mixer presets)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Colors in rename dialogs (Track naming)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Playlist Auto name from contents (Track naming)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -16,6 +64,10 @@
     },
     {
       "title": "Visibility: Arrangement Score mode (Pattern tools)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Pattern Score playhead and measure seeking (Pattern tools)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -35,11 +87,31 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Auto-hide toolbar (Toolbar panels)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Toolbar separators (Toolbar panels)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Hint panel (Toolbar panels)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Project hint bar (Toolbar panels)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Scroll long hint text (Toolbar panels)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Hint panel MIDI light (Toolbar panels)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: MIDI Activity (Toolbar panels)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -52,6 +124,18 @@
     },
     {
       "title": "Visibility: Recording options (Toolbar panels)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Capture notes held at count-in end (Toolbar panels)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Audio recording mode (Toolbar panels)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Instrument auto-arm menu option (Toolbar panels)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -139,7 +223,71 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Group third-party effects by type (Plugin browser)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Patch in plugin menus (Stock plugins)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Patch effect rack (Stock plugins)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Patch factory patch browser (Stock plugins)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Gain in plugin menus (Stock plugins)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML 11766 in plugin menus (Stock plugins)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML LA2AA in plugin menus (Stock plugins)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Spacer in plugin menus (Stock plugins)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Vocal Tune pitch display (Stock plugins)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Time Shaper waveform and playhead (Stock plugins)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Time Shaper preset library (Stock plugins)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Time Shaper Rhythm editor (Stock plugins)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Reverb mode selector (Stock plugins)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Advanced DSP controls (Stock plugins)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Sampler waveform zoom controls (Editor feedback)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Channel Rack and Mixer instrument icons (Editor feedback)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Live recording notes in Piano Roll (Editor feedback)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -167,6 +315,54 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Control sensitivity settings (Theme customization)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Appearance context shortcuts (Theme customization)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Studio 3036 (Theme customization)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Clean (Theme customization)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Smooth (Theme customization)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Global glow (Theme customization)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Glow spread (Theme customization)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Clean highlight and skin colors (Theme customization)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: 3036 main colors (Theme customization)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: 3036 backgrounds (Theme customization)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Synthwave toggle (Theme customization)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: 3036 stock plugin appearance (Theme customization)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Traditional insert knob settings (Theme customization)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
@@ -179,11 +375,15 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
-      "title": "Visibility: Quick color settings (Theme customization)",
+      "title": "Visibility: Common color controls (Theme customization)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
       "title": "Visibility: Area color adjustments (Theme customization)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Track & clip colors (Theme customization)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -231,6 +431,10 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Advanced AI editing and mix analysis tools (Toolbar extras)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Local Voice Assistant (Toolbar extras)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
@@ -239,11 +443,59 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
-      "title": "Visibility: Lemon Tape in plugin menus (Toolbar extras)",
+      "title": "Visibility: ML Tape in plugin menus (Toolbar extras)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
-      "title": "Visibility: Lemon Hall in plugin menus (Toolbar extras)",
+      "title": "Visibility: ML Hall in plugin menus (Toolbar extras)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Video Player in plugin menus (Toolbar extras)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Video soundtrack controls (Toolbar extras)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Video clip level control (Toolbar extras)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Drums in plugin menus (Toolbar extras)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML 12 Bit in plugin menus (Toolbar extras)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML 12 Bit FX in plugin menus (Toolbar extras)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML OTT in plugin menus (Toolbar extras)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Vocals in plugin menus (Toolbar extras)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Guitars in plugin menus (Toolbar extras)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Drum Mix in plugin menus (Toolbar extras)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Drums pad editor (Toolbar extras)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Saturator in plugin menus (Toolbar extras)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -275,7 +527,31 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
-      "title": "Visibility: Report a Bug button (Toolbar extras)",
+      "title": "Visibility: Alt 1 Mixer layout (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: File filter controls (Browser)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Clone Browser tabs (Browser)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Drag and reset generic plug-in values (Browser)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Switch views while dragging samples (Browser)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Place in Playlist sequence (Browser)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Browser layout setting (Browser)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -292,6 +568,14 @@
     },
     {
       "title": "Visibility: Favorites tab (Browser)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Collection folder controls (Browser)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Browser preview routing control (Browser)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -335,11 +619,35 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Switch patterns with plus and minus (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Export and drag pattern MIDI files (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Processed waveform preview (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Bounce FX delta only (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Always display automation point values (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Tempo track and Time Warp (Playlist)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
       "title": "Visibility: Chord chart and extraction (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Send chords to Piano Roll (Playlist)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -375,6 +683,10 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Add button below Playlist tracks (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Track drag destination (Playlist)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
@@ -384,6 +696,10 @@
     },
     {
       "title": "Visibility: Vocal tuning button (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Vocal editor resize grip (Playlist)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -431,6 +747,30 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Playlist grid line controls (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Stopped song position line (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Metronome routing shortcut (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Playlist playhead actions in Controls (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Snap trimmed edges to the grid (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Clip snap animation (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Follow new clips at the timeline end (Playlist)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
@@ -447,6 +787,10 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Playlist and Mixer link settings (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Fit dropped samples preference (Playlist)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
@@ -455,7 +799,59 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Enlarge lanes while recording (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Toolbar layout editing (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Stretch button (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Arranger (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Arranger Styles browser and MIDI import (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Arranger multi-bar note editor (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Arranger performance tools (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Arranger clip tools and reset (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Arranger Playlist playback switch (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Arranger player volume and routing (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Arranger shared chord chart (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Versilian strings library (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Arrangement lane in ML Arranger (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Arranger Song Overview (Playlist)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -487,6 +883,10 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Solo selected tracks button (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Add instrument button (Playlist)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
@@ -495,11 +895,59 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Add instrument in the track menu (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Playlist instrument clone and delete menu (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Custom track header color command (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Vocal Align command (Playlist)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Mix Prep (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Stem separation clip command (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Extract MIDI clip command (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Send source to ML Chop (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Vocal Align review markers (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Tune to Reference (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Auto Vocal clip command (Playlist)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Open pattern at double-click position (Piano Roll)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Open selected Playlist clips from the Piano Roll button (Piano Roll)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Event panel ramps and note-property tilt gestures (Piano Roll)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -519,7 +967,31 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Mini preview height choices (Piano Roll)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Match note colors in Piano Roll controls (Piano Roll)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Show same-instrument notes as solid in Group Piano Roll (Piano Roll)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Shared Piano Roll part colors and note names (Piano Roll)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Pitch labels inside notes (ML Clean) (Piano Roll)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Ghost notes from other channels (Piano Roll)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Toolbar layout editing (Piano Roll)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -527,7 +999,47 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Pitch Draw button (Piano Roll)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: MIDI CC lanes (Piano Roll)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: MIDI pitch bend lane (Piano Roll)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Project key and scale controls (Piano Roll)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Alt-drag pitch curves (Piano Roll)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Saved progression categories (Piano Roll)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Pitch Points button (Piano Roll)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Note Properties dials (Piano Roll)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Chord Workspace shortcut (Piano Roll)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Type chords button (Piano Roll)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Neo-soul / R&B chord presets (Piano Roll)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -539,7 +1051,27 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: ML Pure Player option in MIDI import (Channel Rack)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Replace instruments dropped on a Rack row (Channel Rack)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Step grid (Channel Rack)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Enabled step color settings (Channel Rack)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Hardware Synth in Add menus (Channel Rack)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML MIDI Out in Add menus and Edit MIDI shortcuts (Channel Rack)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -555,7 +1087,27 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Loop Starter (Channel Rack)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Personal loop folders (Channel Rack)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Add pattern button (Channel Rack)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Graph editor shortcut (Channel Rack)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Detach button (Channel Rack)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Channel selection slot (Channel Rack)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -563,7 +1115,35 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Plugin modulation sources (Plugin windows)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Ambient in plugin menus (Plugin windows)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Stock plugin meters and diagrams (Plugin windows)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Rounded plugin window corners (Plugin windows)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Effect bypass button (Plugin windows)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Resize ML Press and ML Limiter (Plugin windows)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: MIDI routing (Plugin windows)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Plug-in MIDI ports (Plugin windows)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -571,7 +1151,27 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
-      "title": "Visibility: Sampler note effects (Plugin windows)",
+      "title": "Visibility: Instrument note effects (Plugin windows)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Step Gate and Shift controls (Plugin windows)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Stretch Pro formant knob (Plugin windows)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Sampler stretch pitch snap menu (Plugin windows)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Sampler envelope beat divisions (Plugin windows)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Sampler LFO beat divisions (Plugin windows)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -579,7 +1179,51 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Plugin category filters (Plugin Picker)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Show editor windows to retry blank previews (Plugin Picker)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Effect Chain multi-selection and dragging (Plugin Picker)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Clip everything (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Double-click channel names to rename (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Fine fader drags and Ctrl-drag on knobs (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Solo selected tracks button (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Mixer effect clipboard commands (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Mixer track copy menu (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Mixer state presets (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Analyze Mixer output in ARA (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Replace source playback in Mixer ARA (Mixer)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -595,7 +1239,7 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
-      "title": "Visibility: ML Visualizer in Mixer effect menus (Mixer)",
+      "title": "Visibility: ML Audio Visualizer in Mixer effect menus (Mixer)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -603,11 +1247,15 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
-      "title": "Visibility: ML Visualizer workspace (Mixer)",
+      "title": "Visibility: ML Audio Visualizer workspace (Mixer)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
       "title": "Visibility: Mixer recording pickup button (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Input delay compensation (Mixer)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -623,7 +1271,47 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Tame mode menu (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Mix Assistant (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Analog Console (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Console preamp controls (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Console activity lights (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Mixer button appearance options (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Mix Assistant pass controls (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Mix Assistant waveform animation (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Headphone correction Auto gain switch (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Mixer effects-panel toggle (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Import personal headphone profiles (Mixer)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -635,6 +1323,10 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: VST3 insert process isolation (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Delete extra effect slots button (Mixer)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
@@ -643,11 +1335,47 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Mixer section collapse controls (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Mixer separator color (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Traditional Mixer channel inspector (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Traditional Mixer docking menu and indicators (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Mixer separator width setting (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Mixer separator arrow style (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Drag to reorder effects (Mixer)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
       "title": "Visibility: Stereo separation on Full Mixer strips (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Mixer meter and fader resize handle (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Ultra Compact Mixer layout (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Alt 2 Mixer layout (Mixer)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -675,7 +1403,23 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: ML Smooth channel input format (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Smooth insert slots (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: ML Smooth gain and peak displays (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Channel meters (Mixer)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Full Mixer fader peak meters (Mixer)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -691,11 +1435,27 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Reset all settings (Workspace)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Update preferences (Workspace)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Usage statistics setting (Workspace)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Ableton Live and Pro Tools in Open project (Workspace)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: File management actions (Workspace)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Filter video files while typing a name (Workspace)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -711,7 +1471,19 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Cursor size (Workspace)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Solo Playlist tracks export (Workspace)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Advanced Export tab (Workspace)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Auto-number duplicate exports (Workspace)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -767,11 +1539,31 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Copy build and system details (Settings tabs)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Automation source in Link to controller (Settings tabs)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Menus tab and customization shortcut (Settings tabs)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
       "title": "Visibility: Controls tab (Settings tabs)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Controls shortcut browser (Settings tabs)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Controls sequence editing tools (Settings tabs)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Save editor size command (ML EQ)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
@@ -783,6 +1575,22 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Low Cut and High Cut hover previews (ML EQ)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: De-harsh editor (ML EQ)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Waveform, Trim and output controls (ML 12 Bit)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
+      "title": "Visibility: Instrument mode (ML 12 Bit)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Right-click modulation controls (ML Wave)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
@@ -791,11 +1599,15 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
+      "title": "Visibility: Acid mode tab (ML Wave)",
+      "source": "crates/os-app/src/workspace_visibility.rs"
+    },
+    {
       "title": "Visibility: Plasma wavetable library (ML Wave)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
-      "title": "Setting: Auto-route Channel Rack samples and instruments",
+      "title": "Setting: Auto-route new instruments and samples",
       "source": "crates/os-app/src/prefs.rs"
     },
     {
@@ -815,7 +1627,35 @@
       "source": "crates/os-app/src/prefs.rs"
     },
     {
+      "title": "Setting: Attach to Playlist button",
+      "source": "crates/os-app/src/prefs.rs"
+    },
+    {
+      "title": "Setting: Mix Assistant button",
+      "source": "crates/os-app/src/prefs.rs"
+    },
+    {
+      "title": "Setting: Console button",
+      "source": "crates/os-app/src/prefs.rs"
+    },
+    {
+      "title": "Setting: Full Mixer channel strip",
+      "source": "crates/os-app/src/prefs.rs"
+    },
+    {
+      "title": "Setting: Piano Roll grid contrast",
+      "source": "crates/os-app/src/prefs.rs"
+    },
+    {
       "title": "Setting: Mixer style",
+      "source": "crates/os-app/src/prefs.rs"
+    },
+    {
+      "title": "Setting: Separator width",
+      "source": "crates/os-app/src/prefs.rs"
+    },
+    {
+      "title": "Setting: Additional separator width",
       "source": "crates/os-app/src/prefs.rs"
     },
     {
@@ -1003,7 +1843,7 @@
       "source": "crates/os-app/src/prefs.rs"
     },
     {
-      "title": "Setting: Cursors scaling",
+      "title": "Setting: Cursor size",
       "source": "crates/os-app/src/prefs.rs"
     },
     {
@@ -1143,11 +1983,39 @@
       "source": "crates/os-app/src/prefs.rs"
     },
     {
+      "title": "Setting: Use legacy browser",
+      "source": "crates/os-app/src/prefs.rs"
+    },
+    {
       "title": "Setting: Open menus on hover",
       "source": "crates/os-app/src/prefs.rs"
     },
     {
       "title": "Setting: Bounce to next free Mixer insert",
+      "source": "crates/os-app/src/prefs.rs"
+    },
+    {
+      "title": "Setting: Link track names while attached",
+      "source": "crates/os-app/src/prefs.rs"
+    },
+    {
+      "title": "Setting: Route dropped samples to the attached insert",
+      "source": "crates/os-app/src/prefs.rs"
+    },
+    {
+      "title": "Setting: Mirror added and deleted tracks while attached",
+      "source": "crates/os-app/src/prefs.rs"
+    },
+    {
+      "title": "Setting: Use attached insert colors for pattern clips",
+      "source": "crates/os-app/src/prefs.rs"
+    },
+    {
+      "title": "Setting: Link unassigned track names by number while detached",
+      "source": "crates/os-app/src/prefs.rs"
+    },
+    {
+      "title": "Setting: Route samples by track number while detached",
       "source": "crates/os-app/src/prefs.rs"
     },
     {
@@ -1163,6 +2031,10 @@
       "source": "crates/os-app/src/prefs.rs"
     },
     {
+      "title": "Setting: Synthwave",
+      "source": "crates/os-app/src/prefs.rs"
+    },
+    {
       "title": "Setting: Piano Roll zoom keys",
       "source": "crates/os-app/src/prefs.rs"
     },
@@ -1172,6 +2044,26 @@
     },
     {
       "title": "Setting: Horizontal scrolling speed",
+      "source": "crates/os-app/src/prefs.rs"
+    },
+    {
+      "title": "Setting: Global glow",
+      "source": "crates/os-app/src/prefs.rs"
+    },
+    {
+      "title": "Setting: Synthwave sensitivity",
+      "source": "crates/os-app/src/prefs.rs"
+    },
+    {
+      "title": "Setting: Glow spread",
+      "source": "crates/os-app/src/prefs.rs"
+    },
+    {
+      "title": "Setting: Background brightness",
+      "source": "crates/os-app/src/prefs.rs"
+    },
+    {
+      "title": "Setting: Extra header brightness",
       "source": "crates/os-app/src/prefs.rs"
     },
     {
@@ -1223,15 +2115,43 @@
       "source": "crates/os-app/src/shortcuts.rs"
     },
     {
+      "title": "Advanced Theme - control hints 1",
+      "source": "crates/os-app/src/advanced_theme.rs"
+    },
+    {
+      "title": "Advanced - control hints 1",
+      "source": "crates/os-app/src/analog_console/advanced.rs"
+    },
+    {
+      "title": "Analog Console - menu labels 1",
+      "source": "crates/os-app/src/analog_console.rs"
+    },
+    {
       "title": "App - menu labels 1",
       "source": "crates/os-app/src/app.rs"
+    },
+    {
+      "title": "App - menu labels 2",
+      "source": "crates/os-app/src/app.rs"
+    },
+    {
+      "title": "Capture - menu labels 1",
+      "source": "crates/os-app/src/ara/capture.rs"
     },
     {
       "title": "Ara - menu labels 1",
       "source": "crates/os-app/src/ara.rs"
     },
     {
+      "title": "Note Editor - control hints 1",
+      "source": "crates/os-app/src/arranger/note_editor.rs"
+    },
+    {
       "title": "Browser - menu labels 1",
+      "source": "crates/os-app/src/browser.rs"
+    },
+    {
+      "title": "Browser - menu labels 2",
       "source": "crates/os-app/src/browser.rs"
     },
     {
@@ -1239,11 +2159,27 @@
       "source": "crates/os-app/src/browser_preview.rs"
     },
     {
+      "title": "Channel Icons - menu labels 1",
+      "source": "crates/os-app/src/channel_icons.rs"
+    },
+    {
       "title": "Community Regressions - menu labels 1",
       "source": "crates/os-app/src/community_regressions.rs"
     },
     {
-      "title": "Harmony - control hints 1",
+      "title": "Hard Clip - menu labels 1",
+      "source": "crates/os-app/src/hard_clip.rs"
+    },
+    {
+      "title": "Hardware Synth - menu labels 1",
+      "source": "crates/os-app/src/hardware_synth.rs"
+    },
+    {
+      "title": "Workspace - control hints 1",
+      "source": "crates/os-app/src/harmony/workspace.rs"
+    },
+    {
+      "title": "Harmony - menu labels 1",
       "source": "crates/os-app/src/harmony.rs"
     },
     {
@@ -1259,6 +2195,10 @@
       "source": "crates/os-app/src/import_report.rs"
     },
     {
+      "title": "Input Bindings - menu labels 1",
+      "source": "crates/os-app/src/input_bindings.rs"
+    },
+    {
       "title": "Instrument Stack - menu labels 1",
       "source": "crates/os-app/src/instrument_stack.rs"
     },
@@ -1271,12 +2211,20 @@
       "source": "crates/os-app/src/loop_fit.rs"
     },
     {
+      "title": "Loop Starter - control hints 1",
+      "source": "crates/os-app/src/loop_starter.rs"
+    },
+    {
       "title": "Menu Layout - menu labels 1",
       "source": "crates/os-app/src/menu_layout.rs"
     },
     {
       "title": "Messages - menu labels 1",
       "source": "crates/os-app/src/messages.rs"
+    },
+    {
+      "title": "ML MIDI Out - menu labels 1",
+      "source": "crates/os-app/src/midi_out_instrument.rs"
     },
     {
       "title": "Midi Play - menu labels 1",
@@ -1307,12 +2255,16 @@
       "source": "crates/os-app/src/mixer.rs"
     },
     {
+      "title": "Mixer - menu labels 5",
+      "source": "crates/os-app/src/mixer.rs"
+    },
+    {
       "title": "Mixer - unavailable menu placeholders 1",
       "source": "crates/os-app/src/mixer.rs"
     },
     {
-      "title": "Mixer - unavailable menu placeholders 2",
-      "source": "crates/os-app/src/mixer.rs"
+      "title": "Mixer Presets - unavailable menu placeholders 1",
+      "source": "crates/os-app/src/mixer_presets.rs"
     },
     {
       "title": "Mixer Recording - menu labels 1",
@@ -1353,6 +2305,14 @@
     {
       "title": "Piano Note Mode - menu labels 1",
       "source": "crates/os-app/src/piano_note_mode.rs"
+    },
+    {
+      "title": "Piano Note Properties - control hints 1",
+      "source": "crates/os-app/src/piano_note_properties.rs"
+    },
+    {
+      "title": "Piano Pitch - control hints 1",
+      "source": "crates/os-app/src/piano_pitch.rs"
     },
     {
       "title": "Piano Tools - menu labels 1",
@@ -1403,6 +2363,10 @@
       "source": "crates/os-app/src/playlist.rs"
     },
     {
+      "title": "Playlist - menu labels 10",
+      "source": "crates/os-app/src/playlist.rs"
+    },
+    {
       "title": "Playlist - unavailable menu placeholders 1",
       "source": "crates/os-app/src/playlist.rs"
     },
@@ -1433,6 +2397,14 @@
     {
       "title": "Plugin Menu - menu labels 1",
       "source": "crates/os-app/src/plugin_menu.rs"
+    },
+    {
+      "title": "Plugin MIDI - menu labels 1",
+      "source": "crates/os-app/src/plugin_midi.rs"
+    },
+    {
+      "title": "Plugin Modulation - menu labels 1",
+      "source": "crates/os-app/src/plugin_modulation.rs"
     },
     {
       "title": "Plugin Picker - control hints 1",
@@ -1479,6 +2451,10 @@
       "source": "crates/os-app/src/record.rs"
     },
     {
+      "title": "Record - menu labels 2",
+      "source": "crates/os-app/src/record.rs"
+    },
+    {
       "title": "Record Lead - menu labels 1",
       "source": "crates/os-app/src/record_lead.rs"
     },
@@ -1511,6 +2487,14 @@
       "source": "crates/os-app/src/views/arpeggiate.rs"
     },
     {
+      "title": "Library view - control hints 1",
+      "source": "crates/os-app/src/views/browser/library.rs"
+    },
+    {
+      "title": "Library view - menu labels 1",
+      "source": "crates/os-app/src/views/browser/library.rs"
+    },
+    {
       "title": "Browser view - control hints 1",
       "source": "crates/os-app/src/views/browser.rs"
     },
@@ -1541,6 +2525,10 @@
     {
       "title": "Midi Page view - control hints 1",
       "source": "crates/os-app/src/views/midi_page.rs"
+    },
+    {
+      "title": "Smooth view - control hints 1",
+      "source": "crates/os-app/src/views/mixer/smooth.rs"
     },
     {
       "title": "Traditional view - control hints 1",
@@ -1579,10 +2567,6 @@
       "source": "crates/os-app/src/views/piano.rs"
     },
     {
-      "title": "Piano Roll view - control hints 2",
-      "source": "crates/os-app/src/views/piano.rs"
-    },
-    {
       "title": "Piano Dlg view - control hints 1",
       "source": "crates/os-app/src/views/piano_dlg.rs"
     },
@@ -1617,6 +2601,10 @@
     {
       "title": "Settings view - control hints 2",
       "source": "crates/os-app/src/views/settings.rs"
+    },
+    {
+      "title": "Smooth Bar view - control hints 1",
+      "source": "crates/os-app/src/views/smooth_bar.rs"
     },
     {
       "title": "Strum view - control hints 1",
@@ -1683,6 +2671,10 @@
       "source": "plugins/lemon-limiter"
     },
     {
+      "title": "ML Limiter - parameter names 2",
+      "source": "plugins/lemon-limiter"
+    },
+    {
       "title": "ML Reverb - parameter names 1",
       "source": "plugins/lemon-reverb"
     },
@@ -1703,14 +2695,30 @@
       "source": "plugins/lemon-small-fx"
     },
     {
+      "title": "ML Wave - parameter names 1",
+      "source": "plugins/lemon-wave"
+    },
+    {
+      "title": "Ml Drums - parameter names 1",
+      "source": "plugins/ml-drums"
+    },
+    {
+      "title": "Ml Spacer - parameter names 1",
+      "source": "plugins/ml-spacer"
+    },
+    {
+      "title": "Ml Utility Core - parameter names 1",
+      "source": "plugins/ml-utility-core"
+    },
+    {
       "title": "ML Tesla - parameter names 1",
       "source": "plugins/tesla"
     }
   ],
   "explicit_exclusions": {
-    "settings_comments_needing_reverification": 16,
-    "dynamic_or_nonliteral_hints": 568,
-    "dynamic_menu_labels": 212
+    "settings_comments_needing_reverification": 15,
+    "dynamic_or_nonliteral_hints": 670,
+    "dynamic_menu_labels": 284
   },
   "scope": "Static preference declarations, direct editor hints, literal menu labels, configurable command shortcuts and constructor parameter names. Dynamic controls and behavioral completeness require manual review; catalog presence is not a claim that every feature is fully documented."
 }

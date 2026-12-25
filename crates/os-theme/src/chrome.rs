@@ -69,4 +69,8 @@ roles! {
     PlaylistRail => playlist_overview_track,
     PlaylistThumb => playlist_overview_thumb,
     PlaylistThumbEdge => playlist_overview_thumb_edge,
+    MixerSeparator => mixer_separator,
+    RackInset => rack_inset,
+    RackRowBox => rack_row_box,
+    RackControlBorder => rack_control_border,
 }

@@ -172,6 +172,10 @@ mod tests {
         assert!((77..=89).contains(&crossings), "{crossings} rising crossings in 4320 samples");
         i.note_off(0, 69);
         drop(i);
+        // The sample is known while the instance is busy, too.
+        let processing = inst.lock().unwrap();
+        assert_eq!(a.state.session.plugins.osc3_sample(row, false), Some(crate::plugins::resolve_sample(&crate::settings_file::store(), &square)));
+        drop(processing);
         // Nothing to follow while the channel names the plugin's sample.
         a.follow_osc3_samples();
         assert_eq!(a.state.session.project.channels[row].name.as_deref(), Some(LEMON_TRIO));

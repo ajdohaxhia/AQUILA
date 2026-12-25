@@ -9,7 +9,7 @@
 // spec: plugins/patcher/README.md §4 slice 1, §4.3, §4.4
 
 use os_ui::kit::lemon as lk;
-use os_ui::{Font, Rect};
+use os_ui::{Color, Font, Rect};
 
 use super::{FrameInfo, Look};
 use crate::app::{Action, State, Ui, Win};
@@ -41,7 +41,7 @@ pub fn rect(s: &State) -> Rect {
 }
 
 pub fn bounds(s: &State) -> Rect {
-    rect(s).outset(1.0)
+    super::strum::tool_bounds(s, rect(s))
 }
 
 pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
@@ -50,34 +50,43 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
     let (x0, y0) = (win.x, win.y);
     let lemon = super::lemon(ui);
     let (bg, line) = (t.s(0x2f3335), t.s(0x16191a));
-    if lemon {
-        lk::outlined(ui.c, win, lk::r_panel(t), line, bg);
-    } else {
-        ui.c.fill_rect(win, line);
-        ui.c.fill_rect(win.inset(1.0), bg);
-    }
-    ui.hit(win, Action::Swallow, "");
+    let studio = t.style.studio();
+    let language = crate::prefs::language::Language::current();
     let (track, slot) = s.container.at;
-    let title = crate::container::title(s, track, slot).unwrap_or_else(|| "Container".into());
-    ui.hit(Rect::new(x0 + 1.0, y0 + 1.0, W - 30.0, TITLE_H - 4.0), Action::WinDrag(Win::Container), "");
-    super::strum::label(ui, Font::new(17), x0 + 9.0, y0 + 15.0, -1, t.text, &title);
-    let close = Rect::new(x0 + W - 20.0, y0 + 10.0, 10.0, 10.0);
-    let hov = super::close_button(ui, close.outset(4.0), close.outset(3.0), Action::CloseWin(Win::Container), "Close");
-    icons::draw(ui.c, Icon::Close, close.outset(1.0), if hov { t.tx(0xffffff) } else { t.glyph });
+    let title = crate::container::title(s, track, slot).unwrap_or_else(|| language.text("Container").into());
+    if studio {
+        super::strum::tool_sheet(ui, win, &title, Win::Container);
+        let rows = ROW_H * member_count(s, track, slot).unwrap_or(0).max(1) as f32;
+        super::dialog::studio::card(ui, Rect::new(x0 + 7.0, y0 + TOP - 1.0, W - 14.0, rows + 2.0));
+    } else {
+        if lemon {
+            lk::outlined(ui.c, win, lk::r_panel(t), line, bg);
+        } else {
+            ui.c.fill_rect(win, line);
+            ui.c.fill_rect(win.inset(1.0), bg);
+        }
+        ui.hit(win, Action::Swallow, "");
+        ui.hit(Rect::new(x0 + 1.0, y0 + 1.0, W - 30.0, TITLE_H - 4.0), Action::WinDrag(Win::Container), "");
+        super::strum::label(ui, Font::new(17), x0 + 9.0, y0 + 15.0, -1, t.text, &title);
+        let close = Rect::new(x0 + W - 20.0, y0 + 10.0, 10.0, 10.0);
+        let hov = super::close_button(ui, close.outset(4.0), close.outset(3.0), Action::CloseWin(Win::Container), "Close");
+        icons::draw(ui.c, Icon::Close, close.outset(1.0), if hov { t.tx(0xffffff) } else { t.glyph });
+    }
 
     let small = Font::new(9);
-    let lf = Font::new(15);
+    let lf = super::strum::tool_font(ui);
     let (wx, dx, mx) = (x0 + W - WET_X, x0 + W - DRY_X, x0 + W - MENU_X);
     super::strum::label(ui, small, wx, y0 + TOP - 8.0, 0, t.text_dim, "WET");
     super::strum::label(ui, small, dx, y0 + TOP - 8.0, 0, t.text_dim, "DRY");
     let list = members(s, track, slot).unwrap_or_default();
     if list.is_empty() {
-        super::strum::label(ui, lf, x0 + 12.0, y0 + TOP + ROW_H / 2.0, -1, t.text_faint, "(empty)");
+        super::strum::label(ui, lf, x0 + 12.0, y0 + TOP + ROW_H / 2.0, -1, t.text_faint, language.text("(empty)"));
     }
     for (i, m) in list.iter().enumerate() {
         let row = Rect::new(x0 + 4.0, y0 + TOP + ROW_H * i as f32, W - 8.0, ROW_H);
         if i > 0 {
-            ui.c.fill_rect(Rect::new(row.x, row.y, row.w, 1.0), t.s(0x272a2c));
+            if studio { ui.c.fill_cell(Rect::new(row.x + 12.0, row.y, row.w - 24.0, 1.0 / ui.c.scale), Color::rgb(0xffffff).with_alpha(24)); }
+            else { ui.c.fill_rect(Rect::new(row.x, row.y, row.w, 1.0), t.s(0x272a2c)); }
         }
         // The name (the one typed for it, else its plugin's), after its colour and icon: a click opens the effect's
         // window; a member whose plugin was not found is greyed.
@@ -121,9 +130,14 @@ pub fn paint(ui: &mut Ui, s: &State, _f: &FrameInfo) {
         (false, true) => "Add an instrument or an effect at the end of the chain",
         (false, false) => "Add an effect at the end of the chain",
     };
+    let add_name = language.text(if channel { "Add plugin" } else { "Add effect" });
+    if studio {
+        if !full { super::pane::button(ui, add.x - 3.0, add.cy(), add_name, Action::Container(CAct::Add), language.text(hint), false); }
+        return;
+    }
     let hov = ui.hit(add, Action::Container(CAct::Add), hint);
     super::button_face(ui, add, if hov { Look::Hover } else { Look::Off });
     let ink = if full { t.text_faint } else if hov { t.tx(0xffffff) } else { t.text };
     icons::draw(ui.c, Icon::Plus, Rect::new(add.x + 6.0, add.cy() - 6.0, 12.0, 12.0), ink);
-    super::strum::label(ui, lf, add.x + 22.0, add.cy(), -1, ink, if channel { "Add plugin" } else { "Add effect" });
+    super::strum::label(ui, lf, add.x + 22.0, add.cy(), -1, ink, add_name);
 }

@@ -45,7 +45,7 @@ def literal(s):
  return decode(s) if re.fullmatch(STR,s) else None
 
 def readable(name):
- aliases={'3x osc':'ML Trio','parametric eq 2':'ML EQ','sampler':'ML Sampler','delay':'ML Delay','reverb':'ML Reverb','limiter':'ML Limiter','wave':'ML Wave','chop':'ML Chop','tesla':'ML Tesla','rack mixer':'Channel Strip mixer','mixer':'Mixer','piano':'Piano Roll','channel':'Channel settings','channel rack':'Channel Rack'}
+ aliases={'midi out instrument':'ML MIDI Out','plugin midi':'Plugin MIDI','3x osc':'ML Trio','parametric eq 2':'ML EQ','sampler':'ML Sampler','delay':'ML Delay','reverb':'ML Reverb','limiter':'ML Limiter','wave':'ML Wave','chop':'ML Chop','tesla':'ML Tesla','rack mixer':'Channel Strip mixer','mixer':'Mixer','piano':'Piano Roll','channel':'Channel settings','channel rack':'Channel Rack'}
  name=name.replace('lemon-','').replace('_',' ').replace('-',' ')
  return aliases.get(name,name.title())
 
@@ -61,9 +61,12 @@ def visibility_rows():
   if direct is not None:return direct
   parts=expr.removesuffix('.label').split('::')
   if parts[0]!='crate':raise ValueError('Unresolved visibility label: '+expr)
-  file=ROOT/'crates/os-app/src'/('/'.join(parts[1:-1])+'.rs')
-  text=file.read_text(encoding='utf-8')
-  definition=re.search(r'\bconst\s+'+re.escape(parts[-1])+r'\s*:[^=]+?=\s*(.*?);',text,re.S)
+  # A constant can be in the interface's crate or in the session's, under the same module name.
+  definition=None
+  for crate in ('os-app','os-session'):
+   file=ROOT/'crates'/crate/'src'/('/'.join(parts[1:-1])+'.rs')
+   if file.is_file():
+    definition=definition or re.search(r'\bconst\s+'+re.escape(parts[-1])+r'\s*:[^=]+?=\s*(.*?);',file.read_text(encoding='utf-8'),re.S)
   if not definition:raise ValueError('Unresolved visibility label: '+expr)
   value=definition[1]
   if expr.endswith('.label'):
@@ -92,11 +95,16 @@ def visibility_rows():
 
 def generate():
  original=GUIDE.read_text(encoding='utf-8-sig').split(MARK)[0].rstrip()
+ notes=json.loads((ROOT/'docs/guide-reference-notes.json').read_text(encoding='utf-8'))
  pages=[];records=[];skipped=collections.Counter()
  def article(title,body,src):
   if not body:return
   body='\n'.join(line.rstrip() for line in body.splitlines() if line.strip()!='-')
-  pages.append('### '+title+'\nKeywords: '+title.lower()+' reference controls options settings\n'+body+'\n')
+  entry=notes.get(title,{})
+  keywords=entry.get('keywords',title.lower()+' reference controls options settings')
+  if entry.get('paragraphs'):
+   body+='\n\n'+'\n'.join(entry['paragraphs'])
+  pages.append('### '+title+'\nKeywords: '+keywords+'\n'+body+'\n')
   records.append({'title':title,'source':src})
  # Visibility is a prerequisite, distinct from turning a feature on.
  for group,label,default in visibility_rows():
@@ -149,7 +157,9 @@ def generate():
   hints=[];menus=[];unavailable=[]
   for m in re.finditer(r'\bui\.hit\(',s):
    args=call_args(s,m.end())
-   text=literal(args[-1]) if args else None
+   arg=args[-1].strip() if args else ''
+   if arg.startswith('tr(') and arg.endswith(')'):arg=arg[3:-1]
+   text=literal(arg) if arg else None
    if text and len(text)>8 and '{' not in text:hints.append(text)
    else:skipped['dynamic_or_nonliteral_hints']+=1
   for m in re.finditer(r'\bPItem::(new|sub|not_yet)\(',s):
@@ -178,7 +188,7 @@ def generate():
  s=(ROOT/'crates/os-app/src/shortcuts.rs').read_text(encoding='utf-8')
  section=s.split('pub const COMMANDS:')[1].split('];')[0]
  rows=re.findall(r'\('+STR+r'\s*,\s*('+STR+r')\s*,\s*('+STR+r')\)',section)
- article('Configurable command shortcuts - exact defaults','Settings > General > Input > Manage shortcuts changes these defaults. Apply keeps the changes; clearing a command disables its binding. A reassigned default does not trigger the old action. Ctrl means Command on macOS.\n\n'+'\n'.join('- '+decode(a)+': '+decode(b) for a,b in rows),'crates/os-app/src/shortcuts.rs')
+ article('Configurable command shortcuts - exact defaults','Settings > General > Input > Manage shortcuts changes these defaults. Apply keeps the changes; clearing a command disables its binding. A reassigned default does not trigger the old action. Ctrl means Command on macOS.\n\n'+'\n'.join('- '+decode(a)+': '+(decode(b) or 'Unassigned') for a,b in rows),'crates/os-app/src/shortcuts.rs')
  # Plugin parameter labels actually declared in plugin constructors/setting registries.
  for directory in sorted((ROOT/'plugins').iterdir()):
   if not directory.is_dir():continue

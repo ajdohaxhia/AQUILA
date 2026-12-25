@@ -94,7 +94,10 @@ thread_local! {
 
 /// The first `Project_N` (N from 1) that names nothing in `root`, as a folder or as a project file.
 pub fn free_name(root: &Path) -> String {
-    let taken = |n: &str| !root.as_os_str().is_empty() && (root.join(n).exists() || root.join(format!("{n}.lmn")).exists() || root.join(format!("{n}.flp")).exists() || root.join(format!("{n}.{}", crate::project_files::EXT)).exists());
+    let taken = |n: &str| {
+        !root.as_os_str().is_empty() && (root.join(n).exists()
+            || crate::project_files::existing_project_path(&root.join(format!("{n}.{}", crate::project_files::EXT))).is_some())
+    };
     (1u32..).map(|n| format!("Project_{n}")).find(|n| !taken(n)).expect("a free name")
 }
 
@@ -313,6 +316,7 @@ impl App {
             FHit::Folder => self.form_root_pick(),
             FHit::Skip => return (!f.new).then_some(Reply::Button(Answer::No)),
             FHit::Main => return self.save_form_accept(),
+            FHit::Merge(_) => {}
         }
         self.invalidate();
         None

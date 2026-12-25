@@ -1,0 +1,242 @@
+[
+  {
+    "id": "ml-arranger:studio-versilian-cello-pizzicato-v1",
+    "name": "Cello Section Pizzicato",
+    "role": "keys",
+    "core": false,
+    "pin": "versilian-strings-v1",
+    "file": "versilian-strings-v1.zip",
+    "entry": "cello-pizzicato.sfz",
+    "size": 312368805,
+    "sha": "b84c88389b6d0c0112976bcc3f13708209b3872e5752bcf627c61cd0761c7850",
+    "key_range": [
+      34,
+      53
+    ]
+  },
+  {
+    "id": "ml-arranger:studio-versilian-cello-spiccato-v1",
+    "name": "Cello Section Spiccato",
+    "role": "keys",
+    "core": false,
+    "pin": "versilian-strings-v1",
+    "file": "versilian-strings-v1.zip",
+    "entry": "cello-spiccato.sfz",
+    "size": 312368805,
+    "sha": "b84c88389b6d0c0112976bcc3f13708209b3872e5752bcf627c61cd0761c7850",
+    "key_range": [
+      34,
+      53
+    ]
+  },
+  {
+    "id": "ml-arranger:studio-versilian-cello-sustain-v1",
+    "name": "Cello Section Sustain",
+    "role": "keys",
+    "core": false,
+    "pin": "versilian-strings-v1",
+    "file": "versilian-strings-v1.zip",
+    "entry": "cello-sustain.sfz",
+    "size": 312368805,
+    "sha": "b84c88389b6d0c0112976bcc3f13708209b3872e5752bcf627c61cd0761c7850",
+    "key_range": [
+      34,
+      53
+    ]
+  },
+  {
+    "id": "ml-arranger:studio-versilian-cello-tremolo-v1",
+    "name": "Cello Section Tremolo",
+    "role": "keys",
+    "core": false,
+    "pin": "versilian-strings-v1",
+    "file": "versilian-strings-v1.zip",
+    "entry": "cello-tremolo.sfz",
+    "size": 312368805,
+    "sha": "b84c88389b6d0c0112976bcc3f13708209b3872e5752bcf627c61cd0761c7850",
+    "key_range": [
+      34,
+      53
+    ]
+  },
+  {
+    "id": "ml-arranger:studio-versilian-solo-violin-pizzicato-v1",
+    "name": "Solo Violin Pizzicato",
+    "role": "keys",
+    "core": false,
+    "pin": "versilian-strings-v1",
+    "file": "versilian-strings-v1.zip",
+    "entry": "solo-violin-pizzicato.sfz",
+    "size": 312368805,
+    "sha": "b84c88389b6d0c0112976bcc3f13708209b3872e5752bcf627c61cd0761c7850",
+    "key_range": [
+      53,
+      99
+    ]
+  },
+  {
+    "id": "ml-arranger:studio-versilian-solo-violin-spiccato-v1",
+    "name": "Solo Violin Spiccato",
+    "role": "keys",
+    "core": false,
+    "pin": "versilian-strings-v1",
+    "file": "versilian-strings-v1.zip",
+    "entry": "solo-violin-spiccato.sfz",
+    "size": 312368805,
+    "sha": "b84c88389b6d0c0112976bcc3f13708209b3872e5752bcf627c61cd0761c7850",
+    "key_range": [
+      53,
+      99
+    ]
+  },
+  {
+    "id": "ml-arranger:studio-versilian-solo-violin-sustain-v1",
+    "name": "Solo Violin Sustain",
+    "role": "keys",
+    "core": false,
+    "pin": "versilian-strings-v1",
+    "file": "versilian-strings-v1.zip",
+    "entry": "solo-violin-sustain.sfz",
+    "size": 312368805,
+    "sha": "b84c88389b6d0c0112976bcc3f13708209b3872e5752bcf627c61cd0761c7850",
+    "key_range": [
+      53,
+      99
+    ]
+  },
+  {
+    "id": "ml-arranger:studio-versilian-solo-violin-tremolo-v1",
+    "name": "Solo Violin Tremolo",
+    "role": "keys",
+    "core": false,
+    "pin": "versilian-strings-v1",
+    "file": "versilian-strings-v1.zip",
+    "entry": "solo-violin-tremolo.sfz",
+    "size": 312368805,
+    "sha": "b84c88389b6d0c0112976bcc3f13708209b3872e5752bcf627c61cd0761c7850",
+    "key_range": [
+      53,
+      99
+    ]
+  },
+  {
+    "id": "ml-arranger:studio-versilian-viola-pizzicato-v1",
+    "name": "Viola Section Pizzicato",
+    "role": "keys",
+    "core": false,
+    "pin": "versilian-strings-v1",
+    "file": "versilian-strings-v1.zip",
+    "entry": "viola-pizzicato.sfz",
+    "size": 312368805,
+    "sha": "b84c88389b6d0c0112976bcc3f13708209b3872e5752bcf627c61cd0761c7850",
+    "key_range": [
+      50,
+      62
+    ]
+  },
+  {
+    "id": "ml-arranger:studio-versilian-viola-spiccato-v1",
+    "name": "Viola Section Spiccato",
+    "role": "keys",
+    "core": false,
+    "pin": "versilian-strings-v1",
+    "file": "versilian-strings-v1.zip",
+    "entry": "viola-spiccato.sfz",
+    "size": 312368805,
+    "sha": "b84c88389b6d0c0112976bcc3f13708209b3872e5752bcf627c61cd0761c7850",
+    "key_range": [
+      50,
+      62
+    ]
+  },
+  {
+    "id": "ml-arranger:studio-versilian-viola-sustain-v1",
+    "name": "Viola Section Sustain",
+    "role": "keys",
+    "core": false,
+    "pin": "versilian-strings-v1",
+    "file": "versilian-strings-v1.zip",
+    "entry": "viola-sustain.sfz",
+    "size": 312368805,
+    "sha": "b84c88389b6d0c0112976bcc3f13708209b3872e5752bcf627c61cd0761c7850",
+    "key_range": [
+      48,
+      62
+    ]
+  },
+  {
+    "id": "ml-arranger:studio-versilian-viola-tremolo-v1",
+    "name": "Viola Section Tremolo",
+    "role": "keys",
+    "core": false,
+    "pin": "versilian-strings-v1",
+    "file": "versilian-strings-v1.zip",
+    "entry": "viola-tremolo.sfz",
+    "size": 312368805,
+    "sha": "b84c88389b6d0c0112976bcc3f13708209b3872e5752bcf627c61cd0761c7850",
+    "key_range": [
+      50,
+      62
+    ]
+  },
+  {
+    "id": "ml-arranger:studio-versilian-violin-pizzicato-v1",
+    "name": "Violin Section Pizzicato",
+    "role": "keys",
+    "core": false,
+    "pin": "versilian-strings-v1",
+    "file": "versilian-strings-v1.zip",
+    "entry": "violin-pizzicato.sfz",
+    "size": 312368805,
+    "sha": "b84c88389b6d0c0112976bcc3f13708209b3872e5752bcf627c61cd0761c7850",
+    "key_range": [
+      57,
+      89
+    ]
+  },
+  {
+    "id": "ml-arranger:studio-versilian-violin-spiccato-v1",
+    "name": "Violin Section Spiccato",
+    "role": "keys",
+    "core": false,
+    "pin": "versilian-strings-v1",
+    "file": "versilian-strings-v1.zip",
+    "entry": "violin-spiccato.sfz",
+    "size": 312368805,
+    "sha": "b84c88389b6d0c0112976bcc3f13708209b3872e5752bcf627c61cd0761c7850",
+    "key_range": [
+      57,
+      89
+    ]
+  },
+  {
+    "id": "ml-arranger:studio-versilian-violin-sustain-v1",
+    "name": "Violin Section Sustain",
+    "role": "keys",
+    "core": false,
+    "pin": "versilian-strings-v1",
+    "file": "versilian-strings-v1.zip",
+    "entry": "violin-sustain.sfz",
+    "size": 312368805,
+    "sha": "b84c88389b6d0c0112976bcc3f13708209b3872e5752bcf627c61cd0761c7850",
+    "key_range": [
+      57,
+      89
+    ]
+  },
+  {
+    "id": "ml-arranger:studio-versilian-violin-tremolo-v1",
+    "name": "Violin Section Tremolo",
+    "role": "keys",
+    "core": false,
+    "pin": "versilian-strings-v1",
+    "file": "versilian-strings-v1.zip",
+    "entry": "violin-tremolo.sfz",
+    "size": 312368805,
+    "sha": "b84c88389b6d0c0112976bcc3f13708209b3872e5752bcf627c61cd0761c7850",
+    "key_range": [
+      57,
+      89
+    ]
+  }
+]

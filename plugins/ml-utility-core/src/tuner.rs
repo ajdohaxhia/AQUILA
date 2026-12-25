@@ -81,17 +81,26 @@ impl Readings {
 /// Native normalized-difference (YIN) estimator. All arrays belong to the worker.
 pub(crate) fn estimate(z: &[f32; FRAME], at: usize, rate: f64, gate: f64) -> (f32, f32) {
     let samples: [f64; FRAME] = std::array::from_fn(|i| z[(at + FRAME - 1 - i) % FRAME] as f64);
-    let rms = (samples[..WINDOW].iter().map(|x| x * x).sum::<f64>() / WINDOW as f64).sqrt();
+    estimate_window(&samples, WINDOW, rate, gate)
+}
+
+/// Estimate the fundamental in the first `window` samples, with extra samples for the longest lag.
+pub fn estimate_window(samples: &[f64], window: usize, rate: f64, gate: f64) -> (f32, f32) {
+    if window == 0 || samples.len() <= window + 3 || !rate.is_finite() || rate <= 0. {
+        return (f32::NAN, 0.);
+    }
+    let rms = (samples[..window].iter().map(|x| x * x).sum::<f64>() / window as f64).sqrt();
     if rms < gate || !rms.is_finite() {
         return (f32::NAN, 0.);
     }
-    let max = (rate / 27.5).ceil().min(1022.) as usize;
+    let max = ((rate / 27.5).ceil() as usize).min(1022).min(samples.len() - window - 1);
     let min = (rate / 2000.).floor().max(2.) as usize;
+    if max < min { return (f32::NAN, 0.); }
     let mut raw = [0.; 1025];
     let mut norm = [1.; 1025];
     let mut sum = 0.;
     for lag in 1..=max + 1 {
-        let d = (0..WINDOW)
+        let d = (0..window)
             .map(|i| {
                 let x = samples[i] - samples[i + lag];
                 x * x

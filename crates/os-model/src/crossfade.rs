@@ -258,6 +258,7 @@ mod tests {
             name: None,
             plugin: None,
             plugin_state: None,
+            midi_out_cc_map: None,
             color: None,
             enabled: true,
             volume: 0.78125,

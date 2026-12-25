@@ -14,7 +14,8 @@
 //!
 //! A character the UI face does not have (Chinese, Japanese, Korean, Greek, ...) is drawn in a face of the system that
 //! has it, on the same baseline: GDI tries Windows' own UI faces; the outline engine tries Cuprum, the bundled symbols,
-//! and the system's fonts (`fallback.rs`). A string the UI face covers is drawn exactly as before.
+//! the system's fonts (`fallback.rs`) and the bundled Noto Sans CJK. A string the UI face covers is drawn exactly as
+//! before.
 // spec: ui/main-window.md §10 (typography)
 
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -32,6 +33,14 @@ pub fn font_count() -> usize {
 
 /// The UI face, embedded so every machine renders the same glyphs.
 pub static CUPRUM: &[u8] = include_bytes!("../fonts/Cuprum/Cuprum.ttf");
+
+/// Internal bundled face for the Graphite appearance, separate from user font choices.
+pub const GRAPHITE_FONT: u8 = 5;
+const INTER: &[u8] = include_bytes!("../../../plugins/ml-plasma/vendor/gridline/assets/fonts/Inter-Regular.ttf");
+const INTER_SEMIBOLD: &[u8] = include_bytes!("../../../plugins/ml-plasma/vendor/gridline/assets/fonts/Inter-SemiBold.ttf");
+/// Chinese, Japanese and Korean for a face drawn by the portable engine and for systems with no such font: a static, so
+/// the program holds it once (16 MB). SIL OFL 1.1, see fonts/NotoCJK.
+static CJK: &[u8] = include_bytes!("../fonts/NotoCJK/NotoSansCJKjp-Regular.otf");
 
 /// Which typeface a `Font` uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -107,6 +116,8 @@ pub struct TextEngine {
     theme_font: Option<portable::Fd>,
     theme_bold: Option<portable::Fd>,
     mute_theme: bool,
+    pub(crate) labels: os_theme::custom::Labels,
+    clean_typography: bool,
     theme_font_id: u8,
     theme_font_data: Option<std::sync::Arc<[u8]>>,
     /// GDI (Windows), unless the portable engine was asked for.
@@ -116,7 +127,16 @@ pub struct TextEngine {
     /// Linux and macOS: the outline engine with the Barlow family (`text_sw.rs`), unless Cuprum was asked for.
     #[cfg(unix)]
     sw: Option<sw::Sw>,
+    /// macOS' own face (`SYSTEM_FONT`), read the first time a frame asks for it.
+    #[cfg(target_os = "macos")]
+    system: Option<sw::Sw>,
+    #[cfg(target_os = "macos")]
+    system_read: bool,
 }
+
+/// `TextEngine::set_theme_font`: the system's own interface face on macOS, Studio's bundled family elsewhere. Past the
+/// numbers of the bundled faces (up to 8), never stored.
+pub const SYSTEM_FONT: u8 = 9;
 
 impl TextEngine {
     pub fn new() -> Result<TextEngine, String> {
@@ -129,6 +149,8 @@ impl TextEngine {
             theme_font: None,
             theme_bold: None,
             mute_theme: false,
+            labels: Default::default(),
+            clean_typography: false,
             theme_font_id: 0,
             theme_font_data: None,
             #[cfg(windows)]
@@ -139,14 +161,30 @@ impl TextEngine {
                 Ok("cuprum") => None,
                 _ => Some(sw::Sw::new()?),
             },
+            #[cfg(target_os = "macos")]
+            system: None,
+            #[cfg(target_os = "macos")]
+            system_read: false,
         })
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn set_grayscale(&mut self, enabled: bool) {
+        if let Some(gdi) = &mut self.gdi {
+            gdi.set_grayscale(enabled);
+        }
     }
 
     pub fn mute_theme_font(&mut self, muted: bool) { self.mute_theme = muted; }
 
+    pub(crate) fn set_clean_typography(&mut self, enabled: bool) -> bool {
+        std::mem::replace(&mut self.clean_typography, enabled)
+    }
+
     pub fn valid_theme_font(bytes: &[u8]) -> bool { portable::Fd::from_bytes(bytes).is_ok() }
 
     pub fn set_theme_font(&mut self, id: u8, data: Option<std::sync::Arc<[u8]>>) {
+        let id = if id == SYSTEM_FONT { self.system_font() } else { id };
         let same_data = match (&self.theme_font_data, &data) {
             (None, None) => true,
             (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a,b),
@@ -160,18 +198,92 @@ impl TextEngine {
             2 => Some(include_bytes!("../fonts/Barlow/BarlowSemiCondensed-Regular.ttf")),
             3 => Some(include_bytes!("../fonts/Barlow/BarlowCondensed-Medium.ttf")),
             4 => self.theme_font_data.as_deref(),
+            GRAPHITE_FONT | 6 => Some(INTER),
+            7 => Some(include_bytes!("../../../plugins/ml-plasma/vendor/gridline/assets/fonts/JetBrainsMono-Regular.ttf")),
+            8 => Some(INTER_SEMIBOLD),
             _ => None,
         };
         self.theme_font = bytes.and_then(|bytes| portable::Fd::from_bytes(bytes).ok());
         // Studio's bundled family has a real semibold face. Pixel dilation closes
         // the counters of small labels and adds an artificial pixel to every advance.
-        self.theme_bold = if id == 2 {
+        self.theme_bold = if id == 7 {
+            portable::Fd::from_bytes(include_bytes!("../../../plugins/ml-plasma/vendor/gridline/assets/fonts/JetBrainsMono-Bold.ttf")).ok()
+        } else if id == 8 {
+            portable::Fd::from_bytes(include_bytes!("../../../plugins/ml-plasma/vendor/gridline/assets/fonts/Inter-Bold.ttf")).ok()
+        } else if id == GRAPHITE_FONT || id == 6 {
+            portable::Fd::from_bytes(INTER_SEMIBOLD).ok()
+        } else if id == 2 {
             portable::Fd::from_bytes(include_bytes!("../fonts/Barlow/BarlowSemiCondensed-SemiBold.ttf")).ok()
         } else { None };
     }
 
+    /// `SYSTEM_FONT` where the system's face can be read, else Studio's bundled family.
+    fn system_font(&mut self) -> u8 {
+        const STUDIO: u8 = 2;
+        #[cfg(target_os = "macos")]
+        {
+            // Not where the portable engine was asked for (`OPENSTUDIO_TEXT`).
+            if !std::mem::replace(&mut self.system_read, true) && self.sw.is_some() {
+                self.system = sw::Sw::system();
+            }
+            if self.system.is_some() { return SYSTEM_FONT; }
+        }
+        STUDIO
+    }
+
+    /// The system's face, while it is the one in use.
+    #[cfg(target_os = "macos")]
+    fn system_face(&mut self) -> Option<&mut sw::Sw> {
+        if self.theme_font_id != SYSTEM_FONT || self.mute_theme { return None; }
+        self.system.as_mut()
+    }
+
+    /// The letters are drawn at their own proportions: a label too long for its box takes a smaller size, then an
+    /// ellipsis, and is never squeezed.
+    pub(crate) fn own_proportions(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        return self.theme_font_id == SYSTEM_FONT && !self.mute_theme;
+        #[cfg(not(target_os = "macos"))]
+        false
+    }
+
+    pub(crate) fn custom_labels(&self) -> bool {
+        !self.mute_theme && (self.labels != Default::default() || matches!(self.theme_font_id, 6..=8))
+    }
+
+    // One transformation for advance, baseline and rasterization. Keep the
+    // fixed transport display, tiny scale marks and large display faces intact.
+    fn label(&self, mut f: Font) -> Font {
+        if f.face == Face::Light && f.width == 0 && self.custom_labels() && (9..=18).contains(&f.size) {
+            f.face = Face::Ui;
+        }
+        if !self.mute_theme && f.face == Face::Ui && (9..=18).contains(&f.size) {
+            f.size = f.size.saturating_add_signed(self.labels.delta as i16).clamp(8, 20);
+            f.bold |= self.labels.bold;
+            f.italic |= self.labels.italic;
+        }
+        f
+    }
+
     fn theme_face(&mut self, f: Font) -> Option<(&mut portable::Fd, Font)> {
-        if self.mute_theme || f.face != Face::Ui { return None; }
+        if self.mute_theme { return None; }
+        let f = if self.theme_font_id == GRAPHITE_FONT {
+            // The older toolbar requests narrow average widths. Measure and draw Inter at
+            // the same natural proportions for horizontal labels and rotated strip names.
+            let size = if self.clean_typography {
+                match f.size {
+                    9..=10 => 10,
+                    11..=13 => 12,
+                    14..=16 => 14,
+                    17..=19 => 18,
+                    size => size,
+                }
+            } else {
+                f.size
+            };
+            let size = if f.width == 0 { size } else { size.min(f.width.saturating_mul(2).saturating_add(3)) };
+            Font { face: Face::Ui, width: 0, natural: true, size, ..f }
+        } else if f.face == Face::Ui { f } else { return None };
         if f.bold && let Some(font) = &mut self.theme_bold {
             return Some((font, Font { bold: false, ..f }));
         }
@@ -180,6 +292,9 @@ impl TextEngine {
 
     /// (width, cell height) of `s` in device pixels.
     pub fn extent(&mut self, f: Font, scale: f32, s: &str) -> (i32, i32) {
+        let f = self.label(f);
+        #[cfg(target_os = "macos")]
+        if let Some(e) = self.system_face() { return e.extent(f, scale, s); }
         if let Some((font, f)) = self.theme_face(f) { return font.extent(f, scale, s); }
         #[cfg(windows)]
         if self.portable.needs_fallback(s) { return self.portable.extent(f, scale, s); }
@@ -196,6 +311,9 @@ impl TextEngine {
 
     /// Cell height and ascent (device pixels).
     pub fn metrics(&mut self, f: Font, scale: f32) -> (i32, i32) {
+        let f = self.label(f);
+        #[cfg(target_os = "macos")]
+        if let Some(e) = self.system_face() { return e.metrics(f, scale); }
         if let Some((font, f)) = self.theme_face(f) { return font.metrics(f, scale); }
         #[cfg(windows)]
         if let Some(g) = &mut self.gdi {
@@ -215,6 +333,9 @@ impl TextEngine {
         if s.is_empty() || c.a == 0 {
             return;
         }
+        let f = self.label(f);
+        #[cfg(target_os = "macos")]
+        if let Some(e) = self.system_face() { return e.draw(pix, clip, f, scale, x, y, c, s, vertical); }
         if let Some((font, f)) = self.theme_face(f) {
             return font.draw(pix, clip, f, scale, x, y, c, s, vertical);
         }
@@ -229,6 +350,31 @@ impl TextEngine {
             return e.draw(pix, clip, f, scale, x, y, c, s, vertical);
         }
         self.portable.draw(pix, clip, f, scale, x, y, c, s, vertical);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clean_typography_uses_the_same_metrics_for_each_size_group() {
+        let mut engine = TextEngine::new().unwrap();
+        engine.set_theme_font(GRAPHITE_FONT, None);
+        let label = "Arrangement";
+        for scale in [1.0, 1.5] {
+            engine.set_clean_typography(false);
+            let normal_display = engine.extent(Font::new(24), scale, label);
+            assert_ne!(engine.extent(Font::new(11), scale, label), engine.extent(Font::new(13), scale, label));
+
+            engine.set_clean_typography(true);
+            for (requested, standard) in [(9, 10), (11, 12), (13, 12), (16, 14), (19, 18)] {
+                let (requested, standard) = (Font::new(requested), Font::new(standard));
+                assert_eq!(engine.extent(requested, scale, label), engine.extent(standard, scale, label));
+                assert_eq!(engine.metrics(requested, scale), engine.metrics(standard, scale));
+            }
+            assert_eq!(engine.extent(Font::new(24), scale, label), normal_display);
+        }
     }
 }
 
@@ -302,6 +448,8 @@ mod gdi {
         old_bmp: HGDIOBJ,
         bits: *mut u8,
         cap: (i32, i32),
+        /// One coverage value per pixel instead of ClearType's three (`set_grayscale`).
+        grayscale: bool,
         fonts: HashMap<(Font, u32, bool, Fb), HFONT>,
         /// The faces' names: the requested faces, then `FALLBACK` and `ASTRAL`.
         names: Vec<Vec<u16>>,
@@ -338,6 +486,7 @@ mod gdi {
                 bits: std::ptr::null_mut(),
                 cap: (0, 0),
                 fonts: HashMap::new(),
+                grayscale: false,
                 names: REQUESTED_FACES
                     .into_iter()
                     .map(Face::gdi_name)
@@ -391,6 +540,13 @@ mod gdi {
             self.bits = bits.cast();
             self.cap = (w, h);
             Ok(())
+        }
+
+        pub(super) fn set_grayscale(&mut self, enabled: bool) {
+            if self.grayscale != enabled {
+                self.grayscale = enabled;
+                self.drawn.clear();
+            }
         }
 
         fn font(&mut self, f: Font, scale: f32, vertical: bool) -> HFONT {
@@ -637,6 +793,10 @@ mod gdi {
             for row in 0..h as usize {
                 let src = &data[(y0 as usize + row) * pstride + x0 as usize * 4..][..w as usize * 4];
                 let dst = &mut dib[row * stride..][..w as usize * 4];
+                if self.grayscale {
+                    dst.fill(0);
+                    continue;
+                }
                 for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
                     d[0] = s[2];
                     d[1] = s[1];
@@ -644,8 +804,9 @@ mod gdi {
                     d[3] = 0;
                 }
             }
+            let ink = if self.grayscale { 0xffffff } else { u32::from(c.r) | (u32::from(c.g) << 8) | (u32::from(c.b) << 16) };
             // SAFETY: valid dc.
-            unsafe { SetTextColor(self.dc, u32::from(c.r) | (u32::from(c.g) << 8) | (u32::from(c.b) << 16)) };
+            unsafe { SetTextColor(self.dc, ink) };
             match self.runs(f.face, s) {
                 None => {
                     let font = self.font(f, scale, vertical);
@@ -686,7 +847,15 @@ mod gdi {
                 let dst = &mut data[(y0 as usize + row) * pstride + x0 as usize * 4..][..w as usize * 4];
                 let src = &dib[row * stride..][..w as usize * 4];
                 for (d, s) in dst.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
-                    if a == 255 {
+                    if self.grayscale {
+                        // Collapse the hinted white-on-black glyph to one coverage value.
+                        // GDI's grayscale font quality can drop antialiasing at small sizes.
+                        let coverage = (u32::from(s[2]) + 2 * u32::from(s[1]) + u32::from(s[0]) + 2) / 4;
+                        let opacity = (coverage * a + 127) / 255;
+                        for (dst, ink) in d[..3].iter_mut().zip([c.r, c.g, c.b]) {
+                            *dst = ((u32::from(ink) * opacity + u32::from(*dst) * (255 - opacity) + 127) / 255) as u8;
+                        }
+                    } else if a == 255 {
                         d[0] = s[2];
                         d[1] = s[1];
                         d[2] = s[0];
@@ -815,6 +984,21 @@ mod portable {
         ])
     }
 
+    fn fallback_font(ch: char) -> Option<&'static fontdue::Font> {
+        if let Some(font) = symbols().iter().find(|font| font.lookup_glyph_index(ch) != 0) {
+            return Some(font);
+        }
+        // Keep the larger CJK face lazy so ordinary labels and symbols do not load it.
+        if !matches!(ch, '\u{1100}'..='\u{11ff}' | '\u{2e80}'..='\u{9fff}' |
+            '\u{a960}'..='\u{d7ff}' | '\u{f900}'..='\u{faff}' |
+            '\u{ff00}'..='\u{ffef}' | '\u{20000}'..='\u{3134f}') {
+            return None;
+        }
+        static FONT: std::sync::OnceLock<fontdue::Font> = std::sync::OnceLock::new();
+        let font = FONT.get_or_init(|| fontdue::Font::from_bytes(super::CJK, fontdue::FontSettings::default()).expect("bundled CJK font"));
+        (font.lookup_glyph_index(ch) != 0).then_some(font)
+    }
+
     /// Vertical metrics in em: (ascent, descent) as GDI takes them (the OS/2 table's win ascent / descent).
     type Vm = (f32, f32);
 
@@ -865,6 +1049,8 @@ mod portable {
     }
 
     impl Fd {
+        /// Whether `text` has a symbol only the bundled symbol faces are sure to have. GDI draws other scripts in the
+        /// system's own faces.
         #[cfg(any(windows, test))]
         pub fn needs_fallback(&self, text: &str) -> bool {
             text.chars().any(|c| !c.is_ascii() && self.font.lookup_glyph_index(c) == 0
@@ -914,7 +1100,7 @@ mod portable {
             let (px, k) = (Self::px(f, scale), self.squeeze(f, scale));
             let key = (c, px.to_bits(), k.to_bits(), f.bold, f.italic);
             let font = if self.font.lookup_glyph_index(c) != 0 || c.is_ascii() { &self.font }
-                else { symbols().iter().find(|font| font.lookup_glyph_index(c) != 0).unwrap_or(&self.font) };
+                else { fallback_font(c).unwrap_or(&self.font) };
             self.cache.entry(key).or_insert_with(|| {
                 let (m, cov) = font.rasterize(c, px);
                 // Condense.
@@ -1060,6 +1246,27 @@ mod portable {
                 }
             }
             assert!(!fd.needs_fallback("File?"));
+        }
+
+        #[test]
+        fn cjk_filenames_have_distinct_cached_glyphs_in_bundled_ui_fonts() {
+            for bytes in [CUPRUM, super::super::INTER,
+                include_bytes!("../fonts/Barlow/BarlowSemiCondensed-Regular.ttf") as &[u8]] {
+                let mut fd = Fd::from_bytes(bytes).unwrap();
+                let mut shapes = std::collections::HashSet::new();
+                for ch in "日本語あア漢한".chars() {
+                    assert!(fd.font.lookup_glyph_index(ch) != 0
+                        || fallback_font(ch).is_some(),
+                        "{ch} must have a real glyph");
+                    for scale in [1., 1.25, 1.5, 2.] {
+                        let glyph = fd.glyph(ch, Font::new(16), scale);
+                        assert!(glyph.w > 0 && glyph.h > 0 && glyph.cov.iter().any(|&v| v > 0));
+                        if scale == 1. { shapes.insert(glyph.cov.clone()); }
+                    }
+                }
+                assert_eq!(shapes.len(), 7, "names must not collapse to repeated missing-glyph boxes");
+                assert!(!fd.needs_fallback("日本語のドラム.wav"), "GDI draws these in the system's own faces");
+            }
         }
 
         #[test]

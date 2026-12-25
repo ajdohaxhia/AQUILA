@@ -1080,6 +1080,7 @@ pub fn audio_clip_channel() -> Channel {
         kind: ChannelKind::AudioClip,
         name: None,
         plugin: None,
+        midi_out_cc_map: None,
         plugin_state: None,
         color: None,
         enabled: true,

@@ -6,6 +6,7 @@
 #[cfg(not(feature = "linked"))]
 use nih_plug::prelude::*;
 pub type Effect = ml_performance_core::vocal::VocalTune;
+pub use os_plugkit::visibility::VOCAL_TUNE_VISUALS as VISIBILITY;
 #[cfg(not(feature = "linked"))]
 nih_export_clap!(Effect);
 #[cfg(not(feature = "linked"))]

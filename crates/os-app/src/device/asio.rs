@@ -13,7 +13,7 @@
 //! reads the registry and loads none.
 // spec: audio/devices.md
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, OnceLock};
 
 use asio_sys as sys;
@@ -36,6 +36,32 @@ pub(crate) struct AsioOut {
     driver: sys::Driver,
     callback: sys::BufferCallbackId,
     events: sys::DriverEventCallbackId,
+    preferred_buffer: u32,
+    buffer_event: Arc<AtomicU32>,
+}
+
+impl AsioOut {
+    /// An explicit size from a notification takes effect even if the driver has not updated its preferred size yet.
+    pub(crate) fn buffer_change(&self, reset_in_panel: bool) -> Option<Option<u32>> {
+        let event = self.buffer_event.swap(0, Ordering::AcqRel);
+        let preferred = self.driver.buffersize_range().ok().map(|range| preferred_size(range.preferred));
+        driver_buffer_change(self.preferred_buffer, preferred, event, reset_in_panel)
+    }
+}
+
+fn preferred_size(preference: sys::BufferPreference) -> u32 {
+    match preference {
+        sys::BufferPreference::Only(size) | sys::BufferPreference::Preferred(size)
+        | sys::BufferPreference::Stepped { preferred: size, .. } => size,
+    }
+}
+
+fn driver_buffer_change(before: u32, preferred: Option<u32>, event: u32, reset_in_panel: bool) -> Option<Option<u32>> {
+    // Zero means no notification; one means the driver signaled a change without naming a size.
+    if let Some(size) = event.checked_sub(1) {
+        return Some((size > 0 && preferred != Some(size)).then_some(size));
+    }
+    (preferred.is_some_and(|size| size != before) || reset_in_panel).then_some(None)
 }
 
 impl Drop for AsioOut {
@@ -71,10 +97,14 @@ pub(crate) struct Opened {
     pub(crate) input_latency: Option<u32>,
 }
 
-/// The inputs opened at most: the ones the menus list.
-const MAX_INPUTS: i32 = 8;
-/// The outputs opened at most, in pairs (spec: audio/track-io.md §2.1).
-const MAX_OUTPUTS: i32 = 16;
+/// Bound the driver buffer allocation while allowing multichannel interfaces and MADI banks.
+const MAX_INPUTS: i32 = 64;
+
+fn input_channel_attempts(reported: i32) -> [usize; 3] {
+    let channels = reported.clamp(0, MAX_INPUTS) as usize;
+    // Keep the previous eight-channel configuration as a fallback for older drivers.
+    [channels, channels.min(8), 0]
+}
 
 /// Loads driver `name` and plays `mix` on it: at `rate` when the driver takes it (else its own), at `buffer` frames
 /// when it takes that (else its own, the length set in its panel). Overloads and requests to be reset (a buffer length
@@ -116,9 +146,8 @@ pub(crate) fn open(name: &str, rate: Option<u32>, buffer: Option<u32>, mut mix: 
     let range = driver.buffersize_range().map_err(|e| e.to_string())?;
     let sizes = sizes(&range);
     // A length it refuses after all: its own.
-    let ask = buffer.filter(|b| sizes.contains(b)).map(|b| b as i32);
+    let ask = buffer.filter(|&b| accepts_override(&range, b)).map(|b| b as i32);
     // Its inputs with its outputs, else its outputs alone (a driver that refuses its inputs, or has none, plays on).
-    let ins = counts.ins.clamp(0, MAX_INPUTS) as usize;
     let in_format = driver.input_data_type().ok().and_then(|t| Format::of(&t));
     let prepare = |channels: usize, ins: usize, ask: Option<i32>| {
         if ins == 0 {
@@ -127,12 +156,12 @@ pub(crate) fn open(name: &str, rate: Option<u32>, buffer: Option<u32>, mut mix: 
         let s = driver.prepare_input_stream(None, ins, ask)?;
         driver.prepare_output_stream(s.input, channels, ask)
     };
-    let inputs = [if in_format.is_some() { ins } else { 0 }, 0];
+    let inputs = input_channel_attempts(if in_format.is_some() { counts.ins } else { 0 });
     let outputs = [wanted, wanted.min(2)];
     let mut streams = Err(sys::AsioError::NoDrivers);
     // Keep existing recording inputs if the driver only accepts them with a stereo output.
     'open: for (i, ins) in inputs.into_iter().enumerate() {
-        if i > 0 && ins == inputs[0] { break; }
+        if inputs[..i].contains(&ins) { continue; }
         for (j, channels) in outputs.into_iter().enumerate() {
             if j > 0 && channels == outputs[0] { break; }
             streams = prepare(channels, ins, ask);
@@ -167,11 +196,8 @@ pub(crate) fn open(name: &str, rate: Option<u32>, buffer: Option<u32>, mut mix: 
                 decode(b, in_format, in_big)
             };
             input_ring().push(frames, at);
+            crate::capture::push_inputs(true, frames, at);
             crate::input_monitor::push_all(true, now.round() as u32, frames, at);
-            let cap = crate::capture::capture();
-            if cap.on() {
-                cap.push(frames, at);
-            }
         }
         let sum = mix.block_at(frames, channels, None);
         // One output: both sides (`Side::Both`).
@@ -185,15 +211,22 @@ pub(crate) fn open(name: &str, rate: Option<u32>, buffer: Option<u32>, mut mix: 
     });
     // Drivers may ask to be reset while they start; that is not a reason to open them anew.
     let started = Arc::new(AtomicBool::new(false));
+    let buffer_event = Arc::new(AtomicU32::new(0));
     let events = driver.add_event_callback({
         let started = started.clone();
+        let buffer_event = buffer_event.clone();
         move |e| {
             use sys::AsioMessageSelectors::*;
             let on = started.load(Ordering::Acquire);
             match e {
                 // The messages this host takes besides the ones asio-sys answers for itself.
                 sys::AsioDriverEvent::Message { selector: kAsioSelectorSupported, value } => value == kAsioOverload as i32 || value == kAsioBufferSizeChange as i32,
-                sys::AsioDriverEvent::Message { selector: kAsioResetRequest | kAsioBufferSizeChange, .. } if on => {
+                sys::AsioDriverEvent::Message { selector: kAsioBufferSizeChange, value } if on => {
+                    buffer_event.store(value.max(0) as u32 + 1, Ordering::Release);
+                    errors.fail("the driver changed its buffer length".into());
+                    true
+                }
+                sys::AsioDriverEvent::Message { selector: kAsioResetRequest, .. } if on => {
                     errors.fail("the driver asked to be reset".into());
                     true
                 }
@@ -213,8 +246,11 @@ pub(crate) fn open(name: &str, rate: Option<u32>, buffer: Option<u32>, mut mix: 
             }
         }
     });
-    let out = AsioOut { driver, callback, events };
+    let mut out = AsioOut { driver, callback, events, preferred_buffer: preferred_size(range.preferred), buffer_event };
     out.driver.start().map_err(|e| e.to_string())?;
+    if let Ok(range) = out.driver.buffersize_range() {
+        out.preferred_buffer = preferred_size(range.preferred);
+    }
     started.store(true, Ordering::Release);
     let buffers = (range.min.max(1) as u32, range.max.max(1) as u32);
     let lat = out.driver.latencies().ok();
@@ -225,16 +261,20 @@ pub(crate) fn open(name: &str, rate: Option<u32>, buffer: Option<u32>, mut mix: 
     Ok(Opened { out, rate: now.round() as u32, frames: frames as u32, buffers, channels: channels as u16, inputs, out_names, in_names, rates, sizes, latency, input_latency })
 }
 
+fn accepts_override(range: &sys::BufferSizeRange, frames: u32) -> bool {
+    let (min, max) = (range.min.max(1) as u32, range.max.max(1) as u32);
+    (min..=max).contains(&frames) && match range.preferred {
+        sys::BufferPreference::Only(_) => frames.is_power_of_two(),
+        sys::BufferPreference::Preferred(_) => false,
+        sys::BufferPreference::Stepped { step, .. } => (frames - min) % step.max(1) == 0,
+    }
+}
+
 /// The supported sizes to offer: within its range, and a power of two or a whole number of steps
 /// past its smallest as it says (`ASIOGetBufferSize`'s granularity; asio-sys gives -1, powers of two, as `Only`). A
 /// driver with one length (its smallest is its largest, or no granularity): none, its own being the one.
 fn sizes(r: &sys::BufferSizeRange) -> Vec<u32> {
     let (min, max) = (r.min.max(1) as u32, r.max.max(1) as u32);
-    let takes = |b: u32| match r.preferred {
-        sys::BufferPreference::Only(_) => b.is_power_of_two(),
-        sys::BufferPreference::Preferred(_) => false,
-        sys::BufferPreference::Stepped { step, .. } => (b - min) % step.max(1) == 0,
-    };
     if min >= max {
         return Vec::new();
     }
@@ -242,7 +282,10 @@ fn sizes(r: &sys::BufferSizeRange) -> Vec<u32> {
         sys::BufferPreference::Stepped { step, .. } if (max - min) / step.max(1) <= 64 => {
             (min..=max).step_by(step.max(1) as usize).collect()
         }
-        _ => crate::audio_cfg::BUFFERS.into_iter().filter(|&b| (min..=max).contains(&b) && takes(b)).collect(),
+        // The generic device list starts at 64. Include shorter ASIO periods
+        // only when the driver reports a compatible range and granularity.
+        _ => [16, 32].into_iter().chain(crate::audio_cfg::BUFFERS)
+            .filter(|&b| accepts_override(r, b)).collect(),
     }
 }
 
@@ -408,6 +451,22 @@ unsafe fn write(dst: *mut u8, mix: &super::DeviceBlock<'_>, side: Side, frames: 
 mod tests {
     use super::*;
 
+    #[test]
+    fn asio_multichannel_interfaces_keep_every_input_up_to_the_buffer_limit() {
+        let [first, fallback, output_only] = input_channel_attempts(18);
+        assert_eq!([first, fallback, output_only], [18, 8, 0]);
+        assert_eq!(input_channel_attempts(2), [2, 2, 0]);
+        assert_eq!(input_channel_attempts(-1), [0, 0, 0]);
+        assert_eq!(input_channel_attempts(i32::MAX), [64, 8, 0]);
+
+        let inputs = crate::capture::Input::of("Test ASIO", true, first as u16);
+        assert_eq!(inputs.len(), 27);
+        assert!(inputs.iter().any(|input| input.stereo && input.label() == "In 17 - In 18"));
+        let mono = inputs.last().unwrap();
+        assert_eq!(mono.label(), "In 18");
+        assert_eq!(crate::capture::Input::parse(&mono.key()).as_ref(), Some(mono));
+    }
+
     fn bytes(x: f32, t: sys::AsioSampleType) -> Vec<u8> {
         let (f, big) = Format::of(&t).expect("a format we write");
         let mut out = vec![0; f.bytes()];
@@ -467,6 +526,22 @@ mod tests {
         assert_eq!(buf[4..], 0.5f32.to_le_bytes());
     }
 
+    #[test]
+    fn asio_panel_buffer_change_uses_the_drivers_new_choice() {
+        assert_eq!(driver_buffer_change(128, Some(128), 0, false), None, "viewing the panel keeps the preset");
+        assert_eq!(driver_buffer_change(128, Some(64), 0, false), Some(None), "modal edit with no notification");
+        assert_eq!(driver_buffer_change(128, Some(64), 65, false), Some(None), "follow the saved driver preference");
+        assert_eq!(driver_buffer_change(128, Some(128), 65, false), Some(Some(64)), "keep the notified choice");
+        assert_eq!(driver_buffer_change(128, None, 1, false), Some(None), "a change with no size");
+        assert_eq!(driver_buffer_change(128, Some(128), 0, true), Some(None), "a reset signaled while the panel was open");
+        let range = sys::BufferSizeRange {
+            min: 32, max: 2048, preferred: sys::BufferPreference::Stepped { preferred: 128, step: 8 },
+        };
+        assert!(accepts_override(&range, 48));
+        assert!(!accepts_override(&range, 49));
+        assert!(!accepts_override(&range, 8));
+    }
+
     /// The buffer lengths offered for a driver: those of the usual list it takes.
     #[test]
     fn a_driver_offers_the_lengths_it_takes() {
@@ -474,6 +549,10 @@ mod tests {
         let range = |min, max, preferred| sys::BufferSizeRange { min, max, preferred };
         assert_eq!(sizes(&range(64, 2048, Stepped { preferred: 512, step: 8 })), [64, 128, 256, 512, 1024, 2048]);
         assert_eq!(sizes(&range(96, 2048, Stepped { preferred: 512, step: 32 })), (96..=2048).step_by(32).collect::<Vec<_>>());
+        assert_eq!(sizes(&range(16, 128, Only(64))), [16, 32, 64, 128]);
+        assert_eq!(sizes(&range(32, 128, Only(64))), [32, 64, 128]);
+        assert_eq!(sizes(&range(16, 4096, Stepped { preferred: 256, step: 16 })), [16, 32, 64, 128, 256, 512, 1024, 2048, 4096]);
+        assert_eq!(sizes(&range(32, 32, Only(32))), [] as [u32; 0]);
         assert_eq!(sizes(&range(100, 1000, Only(256))), [128, 256, 512], "powers of two");
         assert_eq!(sizes(&range(512, 512, Preferred(512))), [] as [u32; 0], "its own only");
         assert_eq!(sizes(&range(256, 2048, Preferred(512))), [] as [u32; 0], "no granularity: its own only");

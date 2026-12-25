@@ -34,8 +34,27 @@ pub mod rec {
     pub const VST_VERSION: u32 = 57;
     /// ML Studio extension, outside the Fruity Wrapper record range.
     pub const VST2_ARCH: u32 = u32::from_le_bytes(*b"MLPA");
+    /// Stable CLAP descriptor ID for project recall across file and display-name changes.
+    pub const CLAP_ID: u32 = u32::from_le_bytes(*b"MLCI");
     /// ML Studio Audio Unit identity: component type, subtype and manufacturer.
     pub const AUDIO_UNIT: u32 = u32::from_le_bytes(*b"MLAU");
+}
+
+const ISOLATED: u32 = u32::from_le_bytes(*b"MLIS");
+
+pub fn isolated(data: &[u8]) -> bool {
+    let Some(mut bytes) = data.get(4..) else { return false; };
+    while let Some((id,body)) = next_record(&mut bytes) {
+        if id == ISOLATED { return body == [1]; }
+    }
+    false
+}
+pub fn set_isolated(data:&mut Vec<u8>, enabled:bool) {
+    if isolated(data) == enabled { return; }
+    if let Some(mut records)=Records::parse(data) {
+        if enabled { records.set(ISOLATED,vec![1]); } else { records.remove(ISOLATED); }
+        *data=records.to_bytes();
+    }
 }
 
 /// What Lemon Studio writes as a new VST2 wrapper state's VST version.
@@ -51,19 +70,46 @@ pub struct Records {
     pub records: Vec<(u32, Vec<u8>)>,
 }
 
+fn next_record<'a>(data: &mut &'a [u8]) -> Option<(u32, &'a [u8])> {
+    let id = u32::from_le_bytes(data.get(..4)?.try_into().ok()?);
+    let size = usize::try_from(u64::from_le_bytes(data.get(4..12)?.try_into().ok()?)).ok()?;
+    let (body, remaining) = data.get(12..)?.split_at_checked(size)?;
+    *data = remaining;
+    Some((id, body))
+}
+
+/// FL's VST3 instrument wrapper (INFO 8) delivers twice the linear generator level
+/// at the channel mixer. Native ML wrappers and effect wrappers use their own levels.
+pub fn set_generator_level(ch: &mut os_model::Channel) {
+    ch.sound.fl_vst3_generator = ch.kind == os_model::ChannelKind::Plugin
+        && ch.plugin.as_deref() == Some(WRAPPER)
+        && ch.plugin_state.as_deref().is_some_and(is_fl_generator);
+}
+
+fn is_fl_generator(data: &[u8]) -> bool {
+    let Some(mut records) = data.get(4..) else { return false };
+    let (mut instrument, mut guid) = (false, false);
+    while !records.is_empty() {
+        let Some((id, body)) = next_record(&mut records) else { return false };
+        match id {
+            rec::INFO => instrument = body.get(..4) == Some(&8u32.to_le_bytes()),
+            rec::GUID => guid = body.len() == 16,
+            rec::FOURCC | rec::CLAP_ID | rec::AUDIO_UNIT => return false,
+            _ => {}
+        }
+    }
+    instrument && guid
+}
+
 impl Records {
     /// Parses a whole wrapper state; `None` when the bytes are not exactly a type word and records.
     pub fn parse(data: &[u8]) -> Option<Records> {
         let kind = u32::from_le_bytes(data.get(0..4)?.try_into().ok()?);
         let mut records = Vec::new();
-        let mut p = 4;
-        while p < data.len() {
-            let id = u32::from_le_bytes(data.get(p..p + 4)?.try_into().ok()?);
-            let size = u64::from_le_bytes(data.get(p + 4..p + 12)?.try_into().ok()?);
-            let size = usize::try_from(size).ok()?;
-            let body = data.get(p + 12..p.checked_add(12)?.checked_add(size)?)?;
-            records.push((id, body.to_vec()));
-            p += 12 + size;
+        let mut remaining = &data[4..];
+        while !remaining.is_empty() {
+            let (id, bytes) = next_record(&mut remaining)?;
+            records.push((id, bytes.to_vec()));
         }
         Some(Records { kind, records })
     }
@@ -113,20 +159,34 @@ fn unhex(s: &str) -> Option<Vec<u8>> {
     (0..s.len()).step_by(2).map(|i| u8::from_str_radix(s.get(i..i + 2)?, 16).ok()).collect()
 }
 
+// FL serializes the first three fields of its VST3 GUID in little-endian order.
+fn guid_order(bytes: &mut [u8]) {
+    bytes[..4].reverse();
+    bytes[4..6].reverse();
+    bytes[6..8].reverse();
+}
+
+/// Also recognizes projects saved before ML used the FL wrapper GUID byte order.
+pub fn legacy_vst3_id(id: &str) -> Option<String> {
+    let mut bytes = unhex(id).filter(|b| b.len() == 16)?;
+    guid_order(&mut bytes);
+    Some(hex(&bytes))
+}
+
 /// The format of a wrapped plugin: by the file extension, else a VST2 id record = VST2, else a class-id record = VST3,
 /// else VST2. FL Studio 2026 keeps a 16-byte class-id record next to some VST2 plugins' id, so the id decides first
 /// (spec: plugins.md §4).
-fn format_of(r: &Records, path: &str) -> &'static str {
+fn format_of<'a>(get: impl Fn(u32) -> Option<&'a [u8]>, path: &str) -> &'static str {
     let lower = path.to_ascii_lowercase();
-    if r.get(rec::AUDIO_UNIT).is_some_and(|id| id.len() == 12) {
+    if get(rec::AUDIO_UNIT).is_some_and(|id| id.len() == 12) {
         "au"
     } else if lower.ends_with(".vst3") {
         "vst3"
-    } else if lower.ends_with(".clap") {
+    } else if get(rec::CLAP_ID).is_some() || lower.ends_with(".clap") {
         "clap"
-    } else if r.get(rec::FOURCC).is_some() {
+    } else if get(rec::FOURCC).is_some() {
         "vst2"
-    } else if r.get(rec::GUID).is_some_and(|g| g.len() == 16) {
+    } else if get(rec::GUID).is_some_and(|g| g.len() == 16) {
         "vst3"
     } else {
         "vst2"
@@ -141,32 +201,50 @@ fn vst2_id(b: &[u8]) -> Option<String> {
 /// The pitch-bend range (semitones) a wrapper state keeps for its plugin (record 1, the third field). `None` when
 /// `data` is not a wrapper state or has no such record.
 pub fn bend_range(data: &[u8]) -> Option<u32> {
-    let r = Records::parse(data)?;
-    Some(u32::from_le_bytes(r.get(rec::MIDI)?.get(8..12)?.try_into().ok()?))
+    Some(u32::from_le_bytes(record_body(data, rec::MIDI)?.get(8..12)?.try_into().ok()?))
 }
 
 /// The plugin a wrapper state names. `None` when `data` is not a wrapper state.
 pub fn decode(data: &[u8]) -> Option<PluginRef> {
-    let r = Records::parse(data)?;
-    let path = text(r.get(rec::PATH));
-    let format = format_of(&r, &path);
+    let (mut reference, state) = read_reference(data)?;
+    reference.state = state.to_vec();
+    Some(reference)
+}
+
+/// Read identification fields for labels and instance matching, leaving the saved DSP state in place.
+pub fn identity(data: &[u8]) -> Option<PluginRef> {
+    read_reference(data).map(|(reference, _)| reference)
+}
+
+/// Decode the identity and borrow the saved state directly from the validated
+/// wrapper. The returned identity's own state vector stays empty.
+pub fn read_reference(data: &[u8]) -> Option<(PluginRef, &[u8])> {
+    let mut remaining = data.get(4..)?;
+    let mut fields = Vec::new();
+    while !remaining.is_empty() {
+        fields.push(next_record(&mut remaining)?);
+    }
+    let get = |id| fields.iter().find(|(key, _)| *key == id).map(|&(_, body)| body);
+    let path = text(get(rec::PATH));
+    let format = format_of(get, &path);
     let mut id = match format {
-        "vst3" => r.get(rec::GUID).filter(|g| g.len() == 16).map(hex).unwrap_or_default(),
-        "vst2" => r.get(rec::FOURCC).and_then(vst2_id).unwrap_or_default(),
-        "au" => r.get(rec::AUDIO_UNIT).map(hex).unwrap_or_default(),
+        "vst3" => get(rec::GUID).filter(|g| g.len() == 16).map(|g| { let mut id = g.to_vec(); guid_order(&mut id); hex(&id) }).unwrap_or_default(),
+        "vst2" => get(rec::FOURCC).and_then(vst2_id).unwrap_or_default(),
+        "clap" => text(get(rec::CLAP_ID)),
+        "au" => get(rec::AUDIO_UNIT).map(hex).unwrap_or_default(),
         _ => String::new(),
     };
-    if format == "vst2" && !id.is_empty() && r.get(rec::VST2_ARCH) == Some(b"x86") {
+    if format == "vst2" && !id.is_empty() && get(rec::VST2_ARCH) == Some(b"x86".as_slice()) {
         id.push_str(":x86");
     }
-    Some(PluginRef {
+    Some((PluginRef {
         format: format.into(),
         id,
-        name: text(r.get(rec::NAME)),
-        vendor: text(r.get(rec::VENDOR)),
+        name: text(get(rec::NAME)),
+        vendor: text(get(rec::VENDOR)),
         path,
-        state: r.get(rec::STATE).unwrap_or(&[]).to_vec(),
-    })
+        state: Vec::new(),
+    }, get(rec::STATE).unwrap_or(&[])))
 }
 
 /// A wrapper state for plugin `p`. With a `base` wrapper state (the one the file held), only the identity and state
@@ -176,8 +254,14 @@ pub fn encode(base: Option<&[u8]>, p: &PluginRef) -> Vec<u8> {
         kind: NEW_TYPE,
         records: vec![(rec::INFO, vec![0; 16])],
     });
+    if p.format == "clap" && !p.id.is_empty() {
+        r.set(rec::CLAP_ID, p.id.as_bytes().to_vec());
+    } else {
+        r.remove(rec::CLAP_ID);
+    }
     if p.format == "vst3" {
-        if let Some(g) = unhex(&p.id).filter(|g| g.len() == 16) {
+        if let Some(mut g) = unhex(&p.id).filter(|g| g.len() == 16) {
+            guid_order(&mut g);
             r.set(rec::GUID, g);
         }
     } else {
@@ -220,21 +304,48 @@ pub fn encode(base: Option<&[u8]>, p: &PluginRef) -> Vec<u8> {
     }
 }
 
+/// Read a wrapper field without copying a plugin's saved state into a temporary record list.
+fn record_body(data: &[u8], record: u32) -> Option<&[u8]> {
+    let mut remaining = data.get(4..)?;
+    let mut found = None;
+    while !remaining.is_empty() {
+        let (id, body) = next_record(&mut remaining)?;
+        if id == record && found.is_none() {
+            found = Some(body);
+        }
+    }
+    found
+}
+
+/// The linked CLAP class carried by a wrapper, if present.
+pub fn clap_id(data: &[u8]) -> Option<&str> {
+    std::str::from_utf8(record_body(data, rec::CLAP_ID)?).ok()
+}
+
 /// The port of each input bus (record 31) in the plugin's bus order: the number of a track's input counted from 1, 0
 /// for none (spec: flp/events/plugins.md "FL 26's own VST3 wrapper"). Empty when the state has no audio ports.
 pub fn input_ports(data: &[u8]) -> Vec<i32> {
-    let Some(r) = Records::parse(data) else { return Vec::new() };
-    r.get(rec::INPUTS).unwrap_or(&[]).chunks_exact(12).map(|e| i32::from_le_bytes([e[0], e[1], e[2], e[3]])).collect()
+    record_body(data, rec::INPUTS).unwrap_or(&[]).chunks_exact(12)
+        .map(|e| i32::from_le_bytes([e[0], e[1], e[2], e[3]])).collect()
 }
 
 /// `data` with input bus `bus`'s port set to `port`; `None` when `data` is not a wrapper state. A state without audio
 /// ports gets them as FL lays them out (the bus counts, then each bus with port 0 and active 1; Lemon Studio writes
 /// `bus + 1` input buses and one output bus), unless the port is 0, which every bus has already.
 pub fn set_input_port(data: &[u8], bus: usize, port: i32) -> Option<Vec<u8>> {
+    write_input_port(data, bus, port, false)
+}
+
+/// Record an explicit input choice even when the bus's port is zero.
+pub fn set_explicit_input_port(data: &[u8], bus: usize, port: i32) -> Option<Vec<u8>> {
+    write_input_port(data, bus, port, true)
+}
+
+fn write_input_port(data: &[u8], bus: usize, port: i32, explicit: bool) -> Option<Vec<u8>> {
     let mut r = Records::parse(data)?;
     let entry = |port: i32| [port.to_le_bytes(), 1u32.to_le_bytes(), [0; 4]].concat();
     let Some(ins) = r.get(rec::INPUTS) else {
-        if port == 0 {
+        if port == 0 && !explicit {
             return Some(data.to_vec());
         }
         let ins = bus as u32 + 1;
@@ -260,12 +371,52 @@ pub fn set_input_port(data: &[u8], bus: usize, port: i32) -> Option<Vec<u8>> {
 
 /// The name a wrapper state shows for its plugin (record 54), if `data` is one.
 pub fn plugin_name(data: &[u8]) -> Option<String> {
-    Records::parse(data).map(|r| text(r.get(rec::NAME))).filter(|n| !n.is_empty())
+    let name = text(Some(record_body(data, rec::NAME)?));
+    (!name.is_empty()).then_some(name)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn identity_skips_state_and_validates_the_whole_wrapper() {
+        let records = Records { kind: NEW_TYPE, records: vec![
+            (rec::STATE, vec![17; 65536]), (rec::NAME, b"Master EQ\0".to_vec()),
+            (rec::NAME, b"Duplicate".to_vec()), (rec::PATH, b"EQ.vst3".to_vec()),
+            (rec::GUID, vec![9; 16]), (rec::VENDOR, b"Vendor".to_vec()),
+        ] };
+        let mut bytes = records.to_bytes();
+        let mut full = decode(&bytes).unwrap();
+        assert_eq!(std::mem::take(&mut full.state), records.records[0].1);
+        assert_eq!(identity(&bytes).unwrap(), full);
+        let (reference, state) = read_reference(&bytes).unwrap();
+        assert_eq!(reference, full);
+        assert_eq!(state, records.records[0].1);
+        assert!(bytes.as_ptr_range().contains(&state.as_ptr()), "state stays in the project buffer");
+        assert_eq!(plugin_name(&bytes).as_deref(), Some("Master EQ"));
+        bytes.push(0);
+        assert!(identity(&bytes).is_none() && plugin_name(&bytes).is_none());
+    }
+
+    #[test]
+    fn only_fl_vst3_instrument_wrappers_use_fl_output_level() {
+        let mut r = Records { kind: 8, records: vec![(rec::INFO, 8u32.to_le_bytes().to_vec()), (rec::GUID, vec![0; 16])] };
+        let original = r.to_bytes();
+        assert!(is_fl_generator(&original));
+        let mut edited = decode(&original).unwrap();
+        edited.state = vec![1, 2, 3];
+        let saved = encode(Some(&original), &edited);
+        assert!(is_fl_generator(&saved));
+        assert_eq!(decode(&saved).unwrap(), edited);
+        r.set(rec::INFO, 7u32.to_le_bytes().to_vec());
+        assert!(!is_fl_generator(&r.to_bytes()), "effect");
+        r.set(rec::INFO, vec![0; 16]);
+        assert!(!is_fl_generator(&r.to_bytes()), "ML-native");
+        r.set(rec::INFO, 8u32.to_le_bytes().to_vec());
+        r.set(rec::FOURCC, vec![1; 4]);
+        assert!(!is_fl_generator(&r.to_bytes()), "VST2 can also have a GUID");
+    }
 
     fn clap() -> PluginRef {
         PluginRef {
@@ -289,7 +440,7 @@ mod tests {
         v.path = "C:\\Plugins\\Synth.vst3".into();
         v.id = "000102030405060708090A0B0C0D0E0F".into();
         let b = encode(None, &v);
-        assert_eq!(Records::parse(&b).unwrap().get(rec::GUID), Some(&(0u8..16).collect::<Vec<_>>()[..]));
+        assert_eq!(Records::parse(&b).unwrap().get(rec::GUID), Some(&[3,2,1,0,5,4,7,6,8,9,10,11,12,13,14,15][..]));
         assert_eq!(decode(&b), Some(v));
     }
 

@@ -1,11 +1,19 @@
 {
+  "Channel Strips": [
+    "ML Vocals",
+    "ML Guitars",
+    "ML Drum Mix"
+  ],
   "Dynamics": [
+    "ML 11766",
+    "ML LA2AA",
     "ML De-Esser",
-    "Spectral Duck",
     "ML Limiter",
     "ML Soft Clipper",
     "ML Transient Processor",
     "ML Press",
+    "ML OTT",
+    "Spectral Duck",
     "Lemon Limiter",
     "Lemon Soft Clipper",
     "Lemon Transient Processor",
@@ -13,40 +21,46 @@
   ],
   "EQ and Filters": [
     "ML EQ",
-    "ML Pulp Filter",
+    "ML Spacer",
+    "ML Filter",
+    "ML Split",
     "Lemon Filter",
     "Lemon Parametric EQ",
-    "Pulp Filter",
-    "ML Split"
+    "Pulp Filter"
   ],
   "Reverb and Delay": [
     "ML Reverb",
-    "ML Hall",
     "ML Delay",
+    "ML Hall",
+    "ML Space",
+    "ML Multiband Delay",
     "Lemon Reverb",
-    "Lemon Delay",
-    "ML Convolver",
-    "ML Multiband Delay"
+    "Lemon Delay"
   ],
   "Modulation": [
+    "ML Riser",
     "ML Chorus",
+    "ML Time Shaper",
+    "ML Vocoder",
     "Lemon Flanger",
     "Lemon Phaser",
     "Lemon Vocoder",
-    "Lemon Chorus",
-    "ML Time Shaper",
-    "ML Vocoder"
+    "Lemon Chorus"
   ],
   "Distortion": [
     "ML Fast Distortion",
+    "ML 12 Bit FX",
     "ML Tape",
-    "Lemon Fast Distortion",
+    "ML Saturator",
     "ML Amp",
-    "ML Waveshaper"
+    "ML Waveshaper",
+    "Lemon Fast Distortion"
   ],
   "Stereo and Utility": [
+    "ML Orbit",
     "ML Patch",
     "ML Phase",
+    "ML Gain",
     "ML Balance",
     "ML Stereo Enhancer",
     "ML Stereo Shaper",
@@ -56,7 +70,8 @@
     "Lemon Balance",
     "Lemon Stereo Enhancer",
     "Lemon Stereo Shaper",
-    "AudioVisualizer"
+    "AudioVisualizer",
+    "ML Audio Visualizer"
   ],
   "Audio Editing": [
     "ML Tesla",
@@ -65,12 +80,12 @@
   "Pitch and Tuning": [
     "ML Pitch Shift",
     "ML Frequency Shift",
-    "ML Vocal Tune",
-    "ML Tuner"
+    "ML Vocal Tune"
   ],
   "Metering and Reference": [
     "ML Meter",
-    "ML Reference"
+    "ML Reference",
+    "ML Video Player"
   ],
   "Mastering": [
     "ML Master Assistant",

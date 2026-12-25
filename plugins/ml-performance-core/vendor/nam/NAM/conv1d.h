@@ -126,6 +126,14 @@ public:
   /// \brief Cache the most recently written input sample as the steady prewarm state
   void CacheStateAsPrewarmed();
 
+  /// Copy the initial history of an identical, fully prepared convolution.
+  void MLCopyPreparedHistory(const Conv1D& source)
+  {
+    _input_buffer = source._input_buffer;
+    _cached_prewarm_state = source._cached_prewarm_state;
+    _has_cached_prewarm_state = source._has_cached_prewarm_state;
+  }
+
 protected:
   // conv[kernel](cout, cin) - used for non-depthwise convolutions
   std::vector<Eigen::MatrixXf> _weight;

@@ -991,9 +991,9 @@ impl App {
             m.cpu = track.slot_cpu[usize::from(k)];
             // An emptied slot's name, colour and icon go with its effect; the container's slot keeps its own.
             if k != slot {
-                m.label = self.state.mixer.slot_names.get(&(t, k)).cloned();
-                m.color = self.state.mixer.slot_colors.get(&(t, k)).copied();
-                m.icon = self.state.playlist.icons.get(&crate::playlist::IconOwner::Slot(t, k)).copied();
+                m.label = crate::edit::mixer::slot_label(&self.state.session, t, k);
+                m.color = crate::edit::mixer::slot_color(&self.state.session, t, k);
+                m.icon = crate::playlist::icon_of(&self.state.session.project, crate::playlist::IconOwner::Slot(t, k));
             }
             moves.push(Move { from: (t, k), ids: Ids::Plugin(list.len() as u32 + 1) });
             list.push(m);
@@ -1010,29 +1010,29 @@ impl App {
         }
         let n = list.len();
         // The slot's name, colour and icon go with the container (`clear_slot` forgets them).
-        let name = self.state.mixer.slot_names.get(&(t, slot)).cloned();
-        let color = self.state.mixer.slot_colors.get(&(t, slot)).copied();
-        let icon = self.state.playlist.icons.get(&crate::playlist::IconOwner::Slot(t, slot)).copied();
+        let name = crate::edit::mixer::slot_label(&self.state.session, t, slot);
+        let color = crate::edit::mixer::slot_color(&self.state.session, t, slot);
+        let icon = crate::playlist::icon_of(&self.state.session.project, crate::playlist::IconOwner::Slot(t, slot));
         for &k in &taken {
             // The hosted instances go with an undo kept (`FxReq::Delete`), the slots' names, colours and icons too.
             crate::mixer::clear_slot(&mut self.state, t, k);
         }
         if let Some(m) = crate::mixer::track_mut(&mut self.state, t) {
-            m.slots[usize::from(slot)] = Some(SlotPlugin { id: Id::NONE, name: CONTAINER.into(), state: encode(&list) });
+            m.slots[usize::from(slot)] = Some(SlotPlugin { id: Id::NONE, name: CONTAINER.into(), state: encode(&list), midi: Default::default() });
             if keep_mix {
                 (m.slot_mix[usize::from(slot)], m.slot_on[usize::from(slot)]) = kept;
             }
         }
         let moved = Moved { to: (t, slot), index: 0, moves };
         let stuck = moved.retarget(&mut self.state);
-        if let Some(v) = name {
-            self.state.mixer.slot_names.insert((t, slot), v);
+        if name.is_some() {
+            crate::edit::mixer::set_slot_label(&mut self.state.session, t, slot, name);
         }
-        if let Some(v) = color {
-            self.state.mixer.slot_colors.insert((t, slot), v);
+        if color.is_some() {
+            crate::edit::mixer::set_slot_color(&mut self.state.session, t, slot, color);
         }
-        if let Some(v) = icon {
-            self.state.playlist.icons.insert(crate::playlist::IconOwner::Slot(t, slot), v);
+        if icon.is_some() {
+            crate::playlist::put_icon(&mut self.state, crate::playlist::IconOwner::Slot(t, slot), icon);
         }
         self.state.piano.dirty = true;
         let mut msg = format!("{} effect{} in a container", n, if n == 1 { "" } else { "s" });
@@ -1553,8 +1553,8 @@ mod tests {
             m.slot_mix[1] = 0.5;
         }
         // The slot's name and colour go with the container; the emptied slot's go.
-        a.state.mixer.slot_names.insert((2, 1), "Echo".into());
-        a.state.mixer.slot_colors.insert((2, 0), os_model::Rgb { r: 1, g: 2, b: 3 });
+        crate::edit::mixer::set_slot_label(&mut a.state.session, 2, 1, Some("Echo".into()));
+        crate::edit::mixer::set_slot_color(&mut a.state.session, 2, 0, Some(os_model::Rgb { r: 1, g: 2, b: 3 }));
         let menu = crate::mixer::slot_menu(&a, 1, 0.0, 0.0);
         let item = |label: &str| menu.items.iter().find(|i| i.label == label).unwrap().clone();
         assert!(item(WRAP).enabled && item(WRAP_ALL).enabled);
@@ -1565,8 +1565,8 @@ mod tests {
         assert!(t.slots[0].is_none(), "the other slot is emptied");
         assert_eq!(t.slots[1].as_ref().map(|p| p.name.as_str()), Some(CONTAINER));
         assert_eq!((t.slot_mix[1], t.slot_on[1]), (1.0, true));
-        assert_eq!(a.state.mixer.slot_names.get(&(2, 1)).map(String::as_str), Some("Echo"));
-        assert!(a.state.mixer.slot_colors.is_empty());
+        assert_eq!(crate::edit::mixer::slot_label(&a.state.session, 2, 1).as_deref(), Some("Echo"));
+        assert!(crate::mixer::slot_colors_of(&a.state.session.project).is_empty());
         let list = members(&a.state, 2, 1).unwrap();
         assert_eq!(names(&a, 1), [first.clone(), second.clone()]);
         assert_eq!((list[0].id, list[1].id), (1, 2));
@@ -1947,7 +1947,7 @@ mod tests {
         // the preset); no name is touched.
         let shown = std::path::PathBuf::from("C:/x/Before.fst");
         let side = PluginSide { state: a.plugins.state(key).unwrap(), preset: Some(shown.clone()), name: None, fill: 0 };
-        let names = a.state.mixer.slot_names.clone();
+        let names = crate::mixer::slot_names_of(&a.state.session.project);
         crate::control::state_edit(&mut a.state, key, PLUGIN_PRESET, side);
         assert_eq!(a.state.history.newest_done(), Some(PLUGIN_PRESET));
         assert_eq!(a.plugins.presets.get(&key), None);
@@ -1957,7 +1957,7 @@ mod tests {
         crate::history::redo(&mut a.state);
         a.host_commands();
         assert_eq!(a.plugins.presets.get(&key), None, "and the redo takes the preset away again");
-        assert_eq!(a.state.mixer.slot_names, names);
+        assert_eq!(crate::mixer::slot_names_of(&a.state.session.project), names);
     }
     /// An app with Lemon Studio's instruments and effects, rack row 0 played by Lemon Trio; its ticks.
     fn trio_channel() -> App {
@@ -2269,8 +2269,8 @@ mod tests {
         use crate::playlist::{fill_plugin_window_menu, plugin_window_menu};
         let (mut a, first, second) = two_effects();
         let red = os_model::Rgb::new(0xc8, 0x50, 0x4a);
-        a.state.mixer.slot_names.insert((2, 0), "Glue".into());
-        a.state.mixer.slot_colors.insert((2, 0), red);
+        crate::edit::mixer::set_slot_label(&mut a.state.session, 2, 0, Some("Glue".into()));
+        crate::edit::mixer::set_slot_color(&mut a.state.session, 2, 0, Some(red));
         if let Some(m) = crate::mixer::track_mut(&mut a.state, 2) {
             m.slot_cpu[0].smart_disable = true;
         }
@@ -2451,7 +2451,7 @@ mod tests {
         let nodes: [(&str, &str, &[u8]); 3] = [("Fruity Limiter", "Compressor", &fl_lim), ("Fruity Squeeze", "Fruity Squeeze", &[5, 5]), (os_flp::wrapper::WRAPPER, "Echo", &wrapped)];
         let serial = patcher_state(&nodes, &chain_links(3, 1.0));
         let leveled = patcher_state(&nodes[..1], &chain_links(1, 0.5));
-        let patcher = |state: &[u8]| Some(SlotPlugin { id: Id::NONE, name: os_flp::patcher::PATCHER.into(), state: state.to_vec() });
+        let patcher = |state: &[u8]| Some(SlotPlugin { id: Id::NONE, name: os_flp::patcher::PATCHER.into(), state: state.to_vec(), midi: Default::default() });
         let t = crate::mixer::track_mut(&mut a.state, 2).unwrap();
         (t.slots[0], t.slots[1]) = (patcher(&serial), patcher(&leveled));
         a.state.project.channels[0].plugin = Some(os_flp::patcher::PATCHER.into());

@@ -1,0 +1,57 @@
+{
+  "revision_date": "2026-12-12",
+  "normalization": "Absolute M/L/Q/C/Z commands in one SVG path; existing ML Studio stroke width 1.7, round joins/caps; artwork geometry otherwise unchanged.",
+  "icons": {
+    "guitar": {
+      "source": "Lucide guitar",
+      "license": "ISC",
+      "url": "https://raw.githubusercontent.com/lucide-icons/lucide/bc3f40176b3c9a1a1a926652a1c4de414d8d6356/icons/guitar.svg",
+      "source_file": "sources/guitar.svg",
+      "source_sha256": "ca2026598763ff4c8991912524f8050326e24307ea241ea2a0735af529f7e67f",
+      "output_sha256": "97c51a58ee846686027e6141bf124194a8ad30843e0403245b7e15a91659064c"
+    },
+    "keys": {
+      "source": "Tabler Icons piano",
+      "license": "MIT",
+      "url": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.31.0/icons/outline/piano.svg",
+      "source_file": "sources/keys.svg",
+      "source_sha256": "9a8ccea3eb80b410940ff88d9b4ed0fd5381094a84eb9a175a157ace020b1e6d",
+      "output_sha256": "73288717a23e5b4a6dac148f5f236c6cc0ec1f0534cb159108259733e1b22d5b"
+    },
+    "fx": {
+      "source": "Tabler Icons adjustments-horizontal",
+      "license": "MIT",
+      "url": "https://raw.githubusercontent.com/tabler/tabler-icons/v3.31.0/icons/outline/adjustments-horizontal.svg",
+      "source_file": "sources/fx.svg",
+      "source_sha256": "bf18075fdfb84e6ac616fe512e13f7aae4c3f4b5a1e523408a66c8eb6ee0c79a",
+      "output_sha256": "fe77581d33b227948ce5ddd0a8c884f3efcc9e91a2359ab68536e4905969c326"
+    },
+    "bass": {
+      "source": "IconOven bass-guitar",
+      "license": "MIT",
+      "url": "https://registry.npmjs.org/@iconoven/icons/-/icons-1.0.1.tgz",
+      "package_sha256": "f2182611286b2afd180e65cfc774954ad355d28b9031aecdff1dca20798bbd8a",
+      "source_file": "sources/bass.json",
+      "source_sha256": "1dfd2fb3e7fc4402f82edc8b0ba59f76d8960d5c67a3665f277de755b821a5f4",
+      "output_sha256": "c3ea1d3b1384dc1f202270f0a1b5875c61b2f8bfea8c0b4afe15626719d5d526"
+    },
+    "strings": {
+      "source": "IconOven violin",
+      "license": "MIT",
+      "url": "https://registry.npmjs.org/@iconoven/icons/-/icons-1.0.1.tgz",
+      "package_sha256": "f2182611286b2afd180e65cfc774954ad355d28b9031aecdff1dca20798bbd8a",
+      "source_file": "sources/strings.json",
+      "source_sha256": "79a5239103439acbcc5a16ed7ad83dd87f38686196d9510b5337065c32f6c592",
+      "output_sha256": "58068357eea0e3826b79b49ca2dd56a392632b7f9bea46a35b65bbd93c97d85d"
+    }
+  },
+  "preserved_original_sha256": {
+    "vocals": "0989c4967d5e19e2c16ea87135061e7524388270186575afaacc9883d7cb3e30",
+    "drums": "1a5b4cde4ecbf44a175e1dfbeee5b4e57c3ff99d04ea021bd65badfc2b5541ab",
+    "kick": "d20d3b209954cd02da59271fc94ee94be58c5e1fcbf57a737e681df8a16a45a2",
+    "snare": "f960ecb6c6c838d2a5054fc539e570ef00303693d570b0b5b3ca272c0c818820",
+    "hihat": "d54bbdf1caee14028cec293b1e211c60fd3e68890b5974205c1a03256fca7a0c",
+    "synth": "68c513701a37ed5d2624e4e98dd39d99b6c10019200ffc815e2d502f4823aebf",
+    "microphone": "edbdcd82ac363fefc2a9fcdccadc2a3638a7267ef1bf3243ef3718d6d5379986"
+  }
+}

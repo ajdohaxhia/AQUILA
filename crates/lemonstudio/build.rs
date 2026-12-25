@@ -84,7 +84,34 @@ END
     )
 }
 
+/// Native stock editors (ML Plasma, the Master Assistant) look these functions up in the running program: a palette, or
+/// a picture of their editor (`os_app::stock_editor_bridge`). They live in the library, so the program exports them here.
+fn stock_editor_exports() {
+    let exports = ["ml_stock_editor_pixels_v1", "ml_stock_editor_palette_v1"];
+    let arg = |arg: String| println!("cargo:rustc-link-arg-bin=lemonstudio={arg}");
+    match std::env::var("CARGO_CFG_TARGET_OS").as_deref() {
+        Ok("windows") if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") => {
+            for name in exports { arg(format!("/EXPORT:{name}")); }
+        }
+        Ok("windows") => {
+            let def = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("stock-editor.def");
+            std::fs::write(&def, format!("EXPORTS\n{}\n", exports.join("\n"))).expect("stock editor export");
+            arg(def.display().to_string());
+        }
+        Ok("macos") => {
+            for name in exports { arg(format!("-Wl,-exported_symbol,_{name}")); }
+        }
+        // The Windows release's Zig linker supports the general export flag.
+        Ok("linux") if std::env::var("HOST").is_ok_and(|host| host.contains("-windows-")) => arg("-Wl,--export-dynamic".into()),
+        Ok("linux") => {
+            for name in exports { arg(format!("-Wl,--export-dynamic-symbol={name}")); }
+        }
+        _ => {}
+    }
+}
+
 fn main() {
+    stock_editor_exports();
     let version = version();
     let nightly = nightly();
     println!("cargo:rerun-if-changed=../os-app/assets/lemonstudio.rc");

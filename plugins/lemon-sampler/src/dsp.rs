@@ -55,6 +55,8 @@ pub struct Block {
     /// Resample and the realtime stretch methods: the stretch ratio (MUL) and TIME's target length in seconds (which
     /// overrides the ratio); the realtime methods also the PITCH shift in cents (spec §5.6).
     pub ts_cents: f64,
+    /// Stretch Pro's formant shift in cents.
+    pub formant: i16,
     pub ts_ratio: f64,
     pub ts_time: Option<f64>,
     /// A realtime stretch method: voices stretch while they play.
@@ -80,6 +82,7 @@ impl Default for Block {
             root: 60,
             cents: 0.0,
             ts_cents: 0.0,
+            formant: 0,
             ts_ratio: 1.0,
             ts_time: None,
             realtime: false,
@@ -535,7 +538,7 @@ impl Rt {
     /// stretched note starts like the same sample stretched first). A voice further in (a start offset, a trimmed
     /// clip, a voice that starts stretching while it plays) first gives the stretcher the frames before `pos` and runs
     /// it one analysis interval ahead, so the note is heard at once and at full level.
-    fn start(&mut self, s: &Sample, pos: f64, transpose: f64, speed: f64, lp: (f64, Option<f64>)) {
+    fn start(&mut self, s: &Sample, pos: f64, transpose: f64, speed: f64, lp: (f64, Option<f64>), formant: i16) {
         let fresh = pos < 1.0;
         let (hist, ahead) = if fresh { (0, 0) } else { (self.st.history(), self.st.interval()) };
         let back = (ahead as f64 * speed).round() as i64;
@@ -546,6 +549,7 @@ impl Rt {
             self.feed(s, lp);
         }
         self.st.set_transpose(transpose);
+        self.st.set_formant(formant);
         self.st.start(&self.input, speed);
         self.skip = self.st.delay() + ahead;
         self.fold_n = if fresh { self.st.delay() } else { 0 };
@@ -555,7 +559,7 @@ impl Rt {
     }
 
     /// The next output frame: `transpose` = the pitch factor, `speed` = input frames per output frame.
-    fn frame(&mut self, s: &Sample, transpose: f64, speed: f64, lp: (f64, Option<f64>)) -> (f32, f32) {
+    fn frame(&mut self, s: &Sample, transpose: f64, speed: f64, lp: (f64, Option<f64>), formant: i16) -> (f32, f32) {
         loop {
             if self.at < RT_BLOCK {
                 let (mut a, mut b) = (self.l[self.at], self.r[self.at]);
@@ -582,6 +586,7 @@ impl Rt {
                 self.feed(s, lp);
             }
             self.st.set_transpose(transpose);
+            self.st.set_formant(formant);
             self.st.process(&self.input, &mut self.l, &mut self.r);
             self.at = 0;
         }
@@ -1027,7 +1032,7 @@ impl Engine {
 
     pub fn echo_pitch(&mut self, id: i32, semitones: f32) {
         for v in self.of_note(Some(id), 0) {
-            v.echo_pitch = f64::from(semitones.clamp(-48.0, 48.0));
+            v.echo_pitch = f64::from(semitones.clamp(-96.0, 96.0));
         }
     }
 
@@ -1271,8 +1276,8 @@ fn start_tick(v: &mut Voice, mut rt: Option<&mut Rt>, src: &Src, b: &Block, cx: 
     // A realtime voice plays the sample by resampling while there is nothing to stretch (the root key, no PITCH, MUL 1
     // or TIME the sample's own duration); its stretcher starts the first time there is, and stays. **(OS)**
     if let (Some(x), Src::Ram(s)) = (rt.as_mut(), src) {
-        if !x.started && !nothing_to_stretch(src.frames() as f64, ratio, cx.speed, cx.rate) {
-            x.start(s, v.pos, ratio, cx.speed, voice_lp(v, cx));
+        if !x.started && (b.formant != 0 || !nothing_to_stretch(src.frames() as f64, ratio, cx.speed, cx.rate)) {
+            x.start(s, v.pos, ratio, cx.speed, voice_lp(v, cx), b.formant);
             v.xf = if v.age > 0 { SWITCH } else { 0 };
         }
     }
@@ -1365,7 +1370,7 @@ fn render_voice(v: &mut Voice, mut rt: Option<&mut Rt>, src: &Src, b: &Block, cx
         }
         let (mut l, mut r) = match (rt.as_mut(), src) {
             (Some(x), Src::Ram(s)) if stretching => {
-                let (a, b) = x.frame(s, ratio, cx.speed, voice_lp(v, cx));
+                let (a, b) = x.frame(s, ratio, cx.speed, voice_lp(v, cx), b.formant);
                 if v.xf > 0 {
                     let (pa, pb) = resample::read(&s.left, &s.right, pos, cx.speed, cx.quality);
                     let u = v.xf as f32 / SWITCH as f32;

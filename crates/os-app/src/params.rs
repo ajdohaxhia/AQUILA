@@ -26,6 +26,7 @@ fn read_values(p: &dyn os_host::Plugin, params: &[Entry]) -> BTreeMap<u32, f64> 
 }
 
 /// Browser tab of the project tree, and the sections plugin nodes live in (spec: ui/browser.md §2).
+pub(crate) const GENERIC_GESTURES_VISIBILITY: &str = "visible_browser_generic_gestures";
 const PROJECT_TAB: usize = 1;
 pub const ROOT: &str = "1:Current project";
 
@@ -36,15 +37,27 @@ pub struct Entry {
     pub name: String,
     /// Hidden parameters keep their index but are not listed (spec §1).
     pub hidden: bool,
-    pub read_only:bool,
+    pub read_only: bool,
+    pub automatable: bool,
     /// The default value (normalized) and the number of steps (0 = continuous), for "Set..." (§5.2).
     pub default: f64,
     pub steps: u32,
 }
 
+impl Entry {
+    fn can_automate(&self) -> bool {
+        self.automatable && !self.hidden && !self.read_only
+    }
+}
+
 /// A hosted instance's parameter list in plugin order (position = automation index k).
 #[derive(Debug, Clone)]
 pub struct List {
+    pub uid: String,
+    /// The plugin's `param_revision` this list was read at.
+    revision: u64,
+    /// Where the next batch of a large bank starts (`POLL_BATCH`).
+    poll_index: usize,
     /// Whether an active editor gesture already owns an undo step.
     pub gestures: BTreeMap<u32,bool>,
     pub plugin: Weak<Mutex<dyn os_host::Plugin>>,
@@ -65,6 +78,11 @@ pub struct List {
 /// `values` are read again at most this often when the plugin reports something other than its editor's edits (an
 /// automation clip moving a parameter does on every tick).
 const REREAD_EVERY: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// A bank of more than 64 parameters is read this many at a time, and all instances' reads share this time per tick:
+/// a slow plugin never holds the interface up, and the others get their turn (`ParamUi::poll_after`).
+const POLL_BATCH: usize = 32;
+const POLL_BUDGET: std::time::Duration = std::time::Duration::from_millis(2);
 
 /// Something the user moved last (spec §5).
 #[derive(Debug, Clone, PartialEq)]
@@ -102,6 +120,8 @@ pub struct ParamUi {
     pub generic_editor:Option<usize>,
     pub capture_armed: bool,
     capture_pending: std::collections::BTreeSet<usize>,
+    /// The instance whose values were read last: the next tick starts from the one after it.
+    poll_after: Option<usize>,
     /// By hosted key (`plugins::Plugins::hosted`).
     pub lists: BTreeMap<usize, List>,
     /// Newest first: "Most recent", "Second most recent".
@@ -244,6 +264,11 @@ pub(crate) fn param_value(s: &State, key: usize, index: usize) -> Option<f64> {
     value_of(s, key, index)
 }
 
+/// Manual tools start at the stored base, rather than baking a moving modulation readback into it.
+pub(crate) fn edit_value(s:&State,key:usize,index:usize)->Option<f64> {
+    crate::plugin_modulation::base::value(s,key,index).or_else(||param_value(s,key,index))
+}
+
 pub(crate) fn set_param_value(s: &mut State, key: usize, index: usize, v: f64) -> bool {
     let Some(id) = s.params.lists.get(&key).and_then(|l| l.params.get(index)).map(|e| e.id) else { return false };
     let set = s.params.plugin(key).is_some_and(|p| p.lock().is_ok_and(|mut p| p.set_param(id, v)));
@@ -258,7 +283,13 @@ pub(crate) fn set_param_value(s: &mut State, key: usize, index: usize, v: f64) -
 
 /// "Create automation clip" for parameter `index` of instance `key`: target, clip name, current value.
 pub fn automation(s: &State, key: usize, index: usize) -> Option<(u32, String, f64)> {
-    Some((target_of(s, key, index)?, clip_name(s, key, index), value_of(s, key, index).unwrap_or(0.5)))
+    let list = s.params.lists.get(&key)?;
+    let entry = list.params.get(index)?;
+    if !entry.can_automate() || list.plugin.strong_count() == 0 {
+        return None;
+    }
+    let value = list.values.get(&entry.id).copied().unwrap_or(entry.default);
+    Some((target_of(s, key, index)?, clip_name(s, key, index), edit_value(s, key, index).unwrap_or(value)))
 }
 
 /// The plugin's text for normalized `v` on a plugin-parameter target ("6.0dB"), when the instance is hosted.
@@ -367,6 +398,7 @@ fn parameter_items(s: &State, param: Option<(usize, usize)>, create: Option<(u32
         link.mark = Mark::Check(linked);
     }
     if let Some(peak)=peak {v.insert(0,peak);}
+    if let Some((key,index))=param && let Some(item)=crate::plugin_modulation::parameter_item(s,key,index){v.insert(0,item);}
     v.extend(remote);
     v.extend([
         PItem::head("Value"),
@@ -387,8 +419,59 @@ fn parameter_items(s: &State, param: Option<(usize, usize)>, create: Option<(u32
 
 /// The menu of a parameter row (browser right-click, spec §6).
 pub fn param_menu(s: &State, key: usize, index: usize, x: f32, y: f32) -> Option<Popup> {
-    let create = automation(s, key, index)?;
-    Some(Popup { x, y, items: parameter_items(s, Some((key, index)), Some(create), Some(link_target(s, key, index))), sub: None, scroll: [0; 2], cascade: Vec::new() })
+    let create = automation(s, key, index);
+    if create.is_none() && s.params.generic_editor != Some(key) {
+        return None;
+    }
+    Some(Popup { x, y, items: parameter_items(s, Some((key, index)), create, Some(link_target(s, key, index))), sub: None, scroll: [0; 2], cascade: Vec::new() })
+}
+
+/// A drag on a parameter's value in the generic editor or a mapped mixer strip.
+#[derive(Debug, Clone)]
+pub struct ParamDrag {
+    pub key: usize,
+    pub index: usize,
+    id: u32,
+    plugin: Weak<Mutex<dyn os_host::Plugin>>,
+    steps: u32,
+    y: f32,
+    value: f64,
+    applied: f64,
+    undo_from: Option<f64>,
+    pub moved: bool,
+}
+
+impl ParamDrag {
+    pub fn update(&mut self, app: &mut App, y: f32) {
+        let delta = self.y - y;
+        if !self.moved && delta.abs() < 3.0 {
+            return;
+        }
+        self.moved = true;
+        self.y = y;
+        let fine = if app.shift { 0.1 } else { 1.0 };
+        self.value = (self.value + f64::from(delta * crate::prefs::control_drag() * fine) / 160.0).clamp(0.0, 1.0);
+        let steps = f64::from(self.steps);
+        let value = if steps > 0.0 { (self.value * steps).round() / steps } else { self.value };
+        let s = &mut app.state;
+        let matches = s.params.lists.get(&self.key).is_some_and(|list| {
+            list.plugin.ptr_eq(&self.plugin)
+                && list.params.get(self.index).is_some_and(|entry| entry.id == self.id && !entry.read_only && !entry.hidden)
+        });
+        if value == self.applied || !matches || crate::mixer::locked_effect(s, self.key) {
+            return;
+        }
+        if !set_param_value(s, self.key, self.index, value) {
+            return;
+        }
+        crate::plugin_modulation::base::set(s,self.key,self.index,value);
+        // The first value moved is the step; the later ones only move what a redo sets.
+        crate::control::param_set(s, self.key, self.index, self.undo_from.take(), value);
+        self.applied = value;
+        app.plugins.mark_edited(self.key);
+        app.record_plugin_parameter(self.key, self.index, value);
+        app.invalidate();
+    }
 }
 
 /// The browser node key of instance `key` (spec §6): Generators ▸ channel, Effects ▸ "<track> - <slot>".
@@ -415,6 +498,19 @@ pub enum MenuEntry {
     /// TOOLS > Most recent ▸ / Second most recent ▸: the parameter's menu, at the mouse.
     Last,
     NextToLast,
+}
+
+/// The undo step of what a plugin's window changed (`control::param_edit`): its owner, each parameter that moved with
+/// its value before, and whether values came outside a gesture. None when nothing moved or the instance has no owner yet.
+fn step(owner: os_model::Id, changed: &mut BTreeMap<u32, (f64, f64)>, loose: &mut bool) -> Option<(u32, Vec<(u32, f64)>, bool)> {
+    let before: Vec<(u32, f64)> = std::mem::take(changed).into_iter().filter(|(_, (from, now))| from != now).map(|(id, (from, _))| (id, from)).collect();
+    let loose = std::mem::take(loose);
+    (!before.is_empty() && !owner.is_none()).then_some((owner.0, before, loose))
+}
+
+/// Lemon Sampler's two switches that change its channel's drawn waveform.
+fn sampler_wave_switch(name: &str) -> bool {
+    matches!(name, "Reverse" | "Normalize")
 }
 
 impl App {
@@ -456,11 +552,32 @@ impl App {
             Err(_)=>{self.state.params.record_edits.push(crate::typein::Target::Param(key,index));return;}
         };
         if eligible && let Some(target)=target_of(&self.state,key,index) {
+            crate::plugin_modulation::base::set(&mut self.state,key,index,value);
+            self.state.params.note(Tweak::Plugin { key, index });
             let name=clip_name(&self.state,key,index);
             if !self.capture_control(target,&name,value){self.smart_record_value(target,name,value);}
         }
     }
     pub(crate) fn params_tick(&mut self) {
+        self.update_params(false, false);
+    }
+
+    pub(crate) fn params_frame_tick(&mut self) {
+        #[cfg(windows)]
+        let editor_input = crate::plugin_window::active_editor_input().is_some();
+        #[cfg(not(windows))]
+        let editor_input = false;
+        self.update_params(cfg!(windows), editor_input);
+    }
+
+    fn update_params(&mut self, frame: bool, editor_input: bool) {
+        // The values set by hand of the parameters a modulation source moves (`plugin_modulation::base`): what an edit
+        // moves from, not the moving value read back.
+        let mut manual_bases = crate::plugin_modulation::base::all(&self.state);
+        #[cfg(any(windows, target_os = "macos"))]
+        let rack_during_fader_drag = (matches!(self.drag, Some(crate::app::Drag::Fader { .. }))
+            && crate::mixer::view(&self.state) == crate::rack_mixer::VIEW)
+            .then_some(&self.state.session.project.mixer);
         let ui = &mut self.state.params;
         ui.lists.retain(|k, _| self.state.session.plugins.hosted.contains_key(k));
         let mut moved = None;
@@ -472,12 +589,14 @@ impl App {
         // Window gestures for ML Studio's smart automation recording: (key, index, event, value before, fresh, eligible).
         let mut gestures = Vec::new();
         let mut stretch = Vec::new();
-        let mut undo=Vec::new();
         let (mut seen, mut steps) = (Vec::new(), Vec::new());
-        // Value snapshots a plugin's controller can take without the audio lock (ML Studio's `param_values_job`): run
-        // once the instance is unlocked, so a large bank never holds the audio thread up.
-        let mut snapshots: Vec<(usize, os_host::ParamValuesJob)> = Vec::new();
-        for (&key, h) in &self.state.session.plugins.hosted {
+        let mut poll_time = std::time::Duration::ZERO;
+        let mut hosted: Vec<_> = self.state.session.plugins.hosted.iter().collect();
+        if let Some(after) = ui.poll_after && !hosted.is_empty() {
+            let next = hosted.partition_point(|(key, _)| **key <= after) % hosted.len();
+            hosted.rotate_left(next);
+        }
+        for (&key, h) in hosted {
             // Only an instance with something new is locked, and never waited for: one the audio thread is rendering
             // is read again next tick (its events stay queued).
             let Some(look) = h.due(ui.lists.get(&key).map_or(crate::plugins::Look::never(), |l| l.seen), false) else { continue };
@@ -490,116 +609,179 @@ impl App {
             let t0 = std::time::Instant::now();
             let weak = Arc::downgrade(&h.plugin);
             let count = p.param_count();
-            let stale = ui.lists.get(&key).is_none_or(|l| l.params.len() != count || !Weak::ptr_eq(&l.plugin, &weak));
+            let revision = p.param_revision();
+            let native_controller = (p.desc().format == os_host::Format::Vst3 || crate::arcade::is_builtin(p.desc()))
+                && !self.state.session.project.channels.get(key).is_some_and(crate::ara::is);
+            let defer_native_poll = frame && native_controller && editor_input;
+            let stale = ui.lists.get(&key).is_none_or(|l| l.revision != revision || l.params.len() != count || !Weak::ptr_eq(&l.plugin, &weak));
+            // A docked controller may make a slow native call while reading its
+            // parameter bank. A host fader gesture only needs the cached values
+            // and queued plugin events. Resume polling as soon as it ends.
+            #[cfg(any(windows, target_os = "macos"))]
+            let defer_docked_poll = self.editors.editors.get(&key).is_none_or(|e| e.window.is_none()) && rack_during_fader_drag.is_some_and(|mixer| {
+                crate::plugins::fx_of(key).is_some_and(|(track, slot)| mixer.iter().any(|m| {
+                    m.index == track && m.rack_strip.as_ref().is_some_and(|strip| strip.slot == slot)
+                }))
+            });
+            #[cfg(not(any(windows, target_os = "macos")))]
+            let defer_docked_poll = false;
+            // The values to read once the instance is unlocked: a large bank never holds the audio thread up.
+            let mut job = None;
             if stale {
+                // Keep discovery's complete baseline for Undo and explicit
+                // parameter tools. On a frame tick, give other plugin instances
+                // a turn after one slow discovery has spent the poll budget.
+                if defer_docked_poll || defer_native_poll
+                    || (frame && native_controller && poll_time >= POLL_BUDGET)
+                {
+                    continue;
+                }
+                let at = std::time::Instant::now();
                 let params: Vec<Entry> = (0..count)
                     .map(|i| match p.param_info(i) {
-                        Some(info) => Entry { id: info.id, name: info.name, hidden: info.hidden, read_only:info.read_only, default: info.default, steps: info.steps },
-                        None => Entry { id: u32::MAX, name: String::new(), hidden: true, read_only:true, default: 0.0, steps: 0 },
+                        Some(info) => Entry { id: info.id, name: info.name, hidden: info.hidden, read_only:info.read_only, automatable:info.automatable, default: info.default, steps: info.steps },
+                        None => Entry { id: u32::MAX, name: String::new(), hidden: true, read_only:true, automatable:false, default: 0.0, steps: 0 },
                     })
                     .collect();
-                let job = p.param_values_job();
+                job = p.param_values_job();
                 let values = if job.is_none() { read_values(&*p, &params) } else { BTreeMap::new() };
-                snapshots.extend(job.map(|j| (key, j)));
-                let now = std::time::Instant::now();
-                ui.lists.insert(key, List { plugin: weak, params, seen: look, values, open: BTreeMap::new(), read_at: now, reread: false, gestures: BTreeMap::new() });
-            }
-            let events = p.take_param_events();
-            if let Some(l) = ui.lists.get_mut(&key) {
-                let moved_count = l.seen.count != look.count;
-                l.seen = look;
-                let owner = h.owner;
-                // What this tick's edits in the window change, by parameter: the value each moved from and to, and
-                // whether a value came without a gesture.
-                let mut changed: BTreeMap<u32, (f64, f64)> = BTreeMap::new();
-                let mut loose = false;
-                for e in &events {
-                    match *e {
-                        os_host::ParamEvent::Begin(id) => {
-                            let from = l.values.get(&id).copied().or_else(|| p.param_value(id));
-                            if let Some(from) = from {
-                                l.open.entry(id).or_insert(from);
-                            }
-                        }
-                        os_host::ParamEvent::Value(id, v) => {
-                            let from = l.values.insert(id, v);
-                            seen.push((owner, id, v));
-                            if let (false, Some(from)) = (l.open.contains_key(&id), from) {
-                                changed.entry(id).or_insert((from, v)).1 = v;
-                                loose = true;
-                            }
-                        }
-                        // A value mirrored from playback or the host: the next edit's starting value, never a step.
-                        os_host::ParamEvent::Sync(id, v) => {
-                            if v.is_finite() && !l.open.contains_key(&id) {
-                                l.values.insert(id, v);
-                            }
-                        }
-                        os_host::ParamEvent::End(id) => {
-                            if let Some(from) = l.open.remove(&id) {
-                                let now = l.values.get(&id).copied().unwrap_or(from);
-                                changed.entry(id).or_insert((from, now)).1 = now;
-                            }
-                        }
-                    }
-                }
-                let changed: Vec<(u32, f64)> = changed.into_iter().filter(|(_, (from, now))| from != now).map(|(id, (from, _))| (id, from)).collect();
-                if !changed.is_empty() && !owner.is_none() {
-                    steps.push((owner.0, changed, loose));
-                }
-                // The plugin reported something other than its editor's edits (a preset it loaded, a restart,
-                // automation), or the host set what it doesn't know: the values are read again, so an undo moves
-                // back to what was there. Never during a gesture, whose start is kept.
-                let due = l.reread || (events.is_empty() && moved_count && l.read_at.elapsed() >= REREAD_EVERY);
-                if !stale && due && l.open.is_empty() {
-                    match p.param_values_job() {
-                        Some(job) => snapshots.push((key, job)),
-                        None => l.values = read_values(&*p, &l.params),
-                    }
-                    (l.read_at, l.reread) = (std::time::Instant::now(), false);
+                ui.lists.insert(key, List {
+                    uid: p.desc().uid(), revision, poll_index: 0, plugin: weak, params, seen: look, values, open: BTreeMap::new(),
+                    read_at: std::time::Instant::now(), reread: false, gestures: BTreeMap::new(),
+                });
+                if frame && native_controller {
+                    poll_time += at.elapsed();
+                    ui.poll_after = Some(key);
                 }
             }
+            let list = ui.lists.get_mut(&key).expect("listed above");
+            let moved_count = list.seen.count != look.count;
+            list.seen = look;
+            let owner = h.owner;
             let sampler = key < crate::plugins::FX_KEY && p.desc().name == crate::plugins::LEMON_SAMPLER;
             if p.take_state_changed(){edited.push(key);if self.state.session.project.channels.get(key).is_some_and(crate::ara::is){ara_changes.push((key,p.save_state()));}}
+            // A plugin that sends its edits as state steps of its own gets no second step for the parameters in them.
             let state_undo = p.state_undo_supported();
             native_edits.extend(p.take_state_edits().into_iter().map(|edit| (key, edit)));
             let pending=ui.capture_pending.remove(&key);
-            for e in events {
+            let events = p.take_param_events();
+            // What this tick's edits in the window change, by parameter: the value each moved from and to, and
+            // whether a value came without a gesture.
+            let mut changed: BTreeMap<u32, (f64, f64)> = BTreeMap::new();
+            let mut loose = false;
+            for &e in &events {
+                let id = match e {
+                    os_host::ParamEvent::Begin(id) | os_host::ParamEvent::Value(id, _) | os_host::ParamEvent::Sync(id, _) | os_host::ParamEvent::End(id) => id,
+                };
+                let index = list.params.iter().position(|x| x.id == id);
+                let automatable = index.is_some_and(|i| list.params[i].can_automate());
+                let before = index.and_then(|i| manual_bases.get(&(key, i)).copied()).or_else(|| list.values.get(&id).copied());
                 // Preserve gesture order even when Begin/Value/End arrive in one poll.
-                let id=match e {os_host::ParamEvent::Begin(id)|os_host::ParamEvent::End(id)|os_host::ParamEvent::Value(id,_)=>Some(id),_=>None};
-                if let Some(id)=id && let Some(l)=ui.lists.get(&key)
-                    && let Some(index)=l.params.iter().position(|x|x.id==id) {
-                    let eligible=p.param_info(index).is_some_and(|i|i.automatable&&!i.read_only&&!i.hidden);
-                    gestures.push((key,index,e,l.values.get(&id).copied(),!pending,eligible));
+                if let Some(index) = index && !matches!(e, os_host::ParamEvent::Sync(..)) {
+                    gestures.push((key, index, e, before, !pending, automatable));
                 }
-                if let Some(l)=ui.lists.get_mut(&key) {
-                    match e {
-                        os_host::ParamEvent::Begin(id)=>{l.gestures.insert(id,false);}
-                        os_host::ParamEvent::End(id)=>{l.gestures.remove(&id);}
-                        // Undo steps for the window's edits are made above (one per gesture, at its end).
-                        _=>{}
+                match e {
+                    os_host::ParamEvent::Begin(_) => {
+                        // A second gesture on the same parameter within the tick is a step of its own.
+                        if changed.contains_key(&id) {
+                            steps.extend(step(owner, &mut changed, &mut loose).filter(|_| !state_undo));
+                        }
+                        list.gestures.insert(id, false);
+                        if let Some(from) = before.or_else(|| p.param_value(id)) {
+                            list.open.entry(id).or_insert(from);
+                        }
                     }
-                }
-                if let (true, os_host::ParamEvent::Value(id, v)) = (sampler, &e) {
-                    if let Some(x) = ui.lists.get(&key).and_then(|l| l.params.iter().find(|x| x.id == *id)) {
-                        stretch.push((key, x.name.clone(), *v));
+                    os_host::ParamEvent::Value(_, v) if v.is_finite() => {
+                        list.values.insert(id, v);
+                        seen.push((owner, id, v));
+                        if let Some(from) = before.filter(|_| !list.open.contains_key(&id)) {
+                            changed.entry(id).or_insert((from, v)).1 = v;
+                            loose = true;
+                        }
+                        if automatable && let Some(base) = index.and_then(|i| manual_bases.get_mut(&(key, i))) {
+                            *base = v.clamp(0.0, 1.0);
+                        }
                     }
+                    // A value mirrored from playback or the host: the next edit's starting value, never a step.
+                    os_host::ParamEvent::Sync(_, v) => {
+                        if v.is_finite() && !list.open.contains_key(&id) {
+                            list.values.insert(id, v);
+                        }
+                    }
+                    os_host::ParamEvent::End(_) => {
+                        list.gestures.remove(&id);
+                        if let Some(from) = list.open.remove(&id) {
+                            let now = before.unwrap_or(from);
+                            changed.entry(id).or_insert((from, now)).1 = now;
+                        }
+                    }
+                    os_host::ParamEvent::Value(..) => {}
                 }
-                let (os_host::ParamEvent::Begin(id) | os_host::ParamEvent::Value(id, _)) = e else { continue };
+                if let (true, os_host::ParamEvent::Value(_, v), Some(index)) = (sampler, e, index) {
+                    stretch.push((key, list.params[index].name.clone(), v));
+                }
+                if !matches!(e, os_host::ParamEvent::Begin(_) | os_host::ParamEvent::Value(..)) {
+                    continue;
+                }
                 edited.push(key);
-                if let Some(index) = ui.lists.get(&key).and_then(|l| l.params.iter().position(|x| x.id == id)) {
-                    moved = Some(Tweak::Plugin { key, index });
-                    // What automation recording takes: the value with the parameter's stated range.
-                    if let (os_host::ParamEvent::Value(_, v), Some(info)) = (e, p.param_info(index)) {
-                        recorded.push((key, index, (info.min, info.max), v));
+                if let Some(index) = index.filter(|_| automatable) {
+                    moved = Some((key, index, list.values.get(&id).copied()));
+                }
+                // What automation recording takes: the value with the parameter's stated range.
+                if let (os_host::ParamEvent::Value(_, v), Some(index)) = (e, index)
+                    && let Some(info) = p.param_info(index)
+                {
+                    recorded.push((key, index, (info.min, info.max), v));
+                }
+            }
+            steps.extend(step(owner, &mut changed, &mut loose).filter(|_| !state_undo));
+            // The other values, for the browser and the next gesture's start: automation, presets and the host move them
+            // without an edit. A list just read above has them, or gets them from its job.
+            let defer_poll = stale || defer_docked_poll || defer_native_poll || poll_time >= POLL_BUDGET;
+            // Refresh the two waveform switches even while the rest of the bank is polled in batches.
+            // A preset, a host change or Undo can update these without an editor gesture.
+            if sampler {
+                for entry in list.params.iter().filter(|entry| sampler_wave_switch(&entry.name)) {
+                    if !list.gestures.contains_key(&entry.id)
+                        && let Some(value) = p.param_value(entry.id).filter(|v| v.is_finite())
+                    {
+                        list.values.insert(entry.id, value);
+                        stretch.push((key, entry.name.clone(), value));
                     }
                 }
             }
-            // Automation and host changes establish the next gesture's starting value without making history.
-            if let Some(l)=ui.lists.get_mut(&key){for entry in &l.params {if !l.gestures.contains_key(&entry.id){if let Some(v)=p.param_value(entry.id){l.values.insert(entry.id,v);if sampler&&entry.name=="Reverse"{stretch.push((key,entry.name.clone(),v));}}}}}
+            if !defer_poll {
+                let at = std::time::Instant::now();
+                // The plugin reported something other than its editor's edits (a preset it loaded, a restart,
+                // automation), or the host set what it doesn't know: the whole bank is read again, so an undo moves
+                // back to what was there. Otherwise a large one goes batch by batch.
+                let whole = list.open.is_empty()
+                    && (list.reread || (events.is_empty() && moved_count && list.read_at.elapsed() >= REREAD_EVERY));
+                let (start, end) = match whole || count <= 64 {
+                    true => (0, count),
+                    false => {
+                        let start = list.poll_index.min(count - 1);
+                        (start, (start + POLL_BATCH).min(count))
+                    }
+                };
+                if whole {
+                    (list.read_at, list.reread) = (at, false);
+                }
+                list.poll_index = if end == count { 0 } else { end };
+                job = if (start, end) == (0, count) { p.param_values_job() } else { p.param_values_job_range(start..end) };
+                if job.is_none() {
+                    for (id, v) in read_values(&*p, &list.params[start..end]) {
+                        if v.is_finite() && !list.open.contains_key(&id) && !list.gestures.contains_key(&id) {
+                            list.values.insert(id, v);
+                        }
+                    }
+                }
+                poll_time += at.elapsed();
+                ui.poll_after = Some(key);
+            }
             // "Create automation clip" picked in the plugin's own menu (CLAP context menu).
             for id in p.take_automation_requests() {
-                if let Some(index) = ui.lists.get(&key).and_then(|l| l.params.iter().position(|x| x.id == id)) {
+                if let Some(index) = list.params.iter().position(|x| x.id == id) {
                     automate.push((key, index));
                 }
             }
@@ -608,14 +790,23 @@ impl App {
             }
             #[cfg(target_os = "linux")]
             crate::dropout_log::held(&p.desc().name, "reading its parameters", t0);
-        }
-        for (key, job) in snapshots {
-            let values = job();
-            if let Some(l) = ui.lists.get_mut(&key) {
-                for (id, v) in values {
-                    if v.is_finite() && !l.open.contains_key(&id) {
-                        l.values.insert(id, v);
+            drop(p);
+            // Automation and host changes establish the next gesture's starting value without making history or
+            // replacing an active gesture's. No UI messages are pumped by the host here.
+            if let Some(job) = job {
+                let at = std::time::Instant::now();
+                for (id, value) in job() {
+                    if !value.is_finite() || list.open.contains_key(&id) || list.gestures.contains_key(&id) {
+                        continue;
                     }
+                    // A value the window sent this tick is newer than a discovery's snapshot.
+                    if stale && list.values.contains_key(&id) {
+                        continue;
+                    }
+                    list.values.insert(id, value);
+                }
+                if !stale || (frame && native_controller) {
+                    poll_time += at.elapsed();
                 }
             }
         }
@@ -629,9 +820,7 @@ impl App {
         for (owner, changed, run) in steps {
             crate::control::param_edit(&mut self.state, owner, &changed, run);
         }
-        for (key,index,before,v) in undo {crate::history::param(&mut self.state,key,index,before,v);}
-        for (key, edit) in native_edits { self.record_plugin_state_edit(key, &edit); }
-        self.pending_plugin_state_edits();
+        self.pending_plugin_state_edits(native_edits);
         for (key,blob) in ara_changes {crate::ara::edited(self,key,blob);}
         // A knob moved in a plugin's own window is the user's edit (`Plugins::mark_edited`).
         for key in edited {
@@ -644,6 +833,14 @@ impl App {
         for (row, name, v) in stretch {
             let Some(ch) = self.state.project.channels.get_mut(row) else { continue };
             if name=="Reverse"{let bit=os_model::SampleFx::REVERSE;let flags=if v>=0.5{ch.sound.fx.flags|bit}else{ch.sound.fx.flags&!bit};if flags!=ch.sound.fx.flags{ch.sound.fx.flags=flags;self.state.piano.dirty=true;sample_wave_changed=true;}continue;}
+            if name == "Normalize" {
+                let enabled = v >= 0.5;
+                if ch.sound.fx.normalize != enabled {
+                    ch.sound.fx.normalize = enabled;
+                    sample_wave_changed = true;
+                }
+                continue;
+            }
             let mut st = ch.sound.stretch;
             let mut misc = ch.misc;
             if crate::plugins::stretch_param(&name, v, &mut st) && st != ch.sound.stretch {
@@ -655,9 +852,14 @@ impl App {
             }
         }
         if sample_wave_changed{self.invalidate();}
-        if let Some(t) = moved {
-            self.state.params.note(t);
-            self.tweak_hint();
+        if let Some((key, index, value)) = moved {
+            self.state.params.note(Tweak::Plugin { key, index });
+            if let Some(value) = value { self.tweak_hint(key, index, value); }
+            if crate::mixer::view(&self.state) == crate::rack_mixer::VIEW
+                && let Some((n,k)) = crate::plugins::fx_of(key)
+                && crate::rack_mixer::slot(&self.state,n) == Some(k)
+                && crate::rack_mixer::mapped::get(&self.state,n).is_some()
+            { self.invalidate(); }
         }
         for &(key, index, range, v) in &recorded {
             if let Some(target) = target_of(&self.state, key, index) {
@@ -665,7 +867,7 @@ impl App {
             }
         }
         for (key, index) in automate {
-            self.state.message = self.params_automate(key, index);
+            self.state.message = self.create_parameter_automation(key, index);
             self.invalidate();
         }
         for (key,index,event,before,fresh,eligible) in gestures {
@@ -673,6 +875,9 @@ impl App {
                 if let Some(id)=self.state.params.lists.get(&key).and_then(|l|l.params.get(index)).map(|p|p.id){self.state.params.collaboration.borrow_mut().insert((key,id),v);}
             }
             if !eligible {continue;}
+            if let os_host::ParamEvent::Value(_,value)=event {
+                crate::plugin_modulation::base::set(&mut self.state,key,index,value);
+            }
             if let Some(target)=target_of(&self.state,key,index) {
                 match event {
                     os_host::ParamEvent::Begin(_)=>self.smart_begin_parameter(target,before.unwrap_or(0.5),true),
@@ -690,20 +895,21 @@ impl App {
             match edit {
                 crate::typein::Target::Knob(k)=>self.smart_record_host(&Action::Knob(k)),
                 crate::typein::Target::Fader(t)=>self.smart_record_host(&Action::Fader(t)),
-                crate::typein::Target::Param(k,i)=>if let Some(v)=raw_value_of(&self.state,k,i){self.record_plugin_parameter(k,i,v);},
+                crate::typein::Target::Param(k,i)=>if let Some(v)=edit_value(&self.state,k,i){self.record_plugin_parameter(k,i,v);},
                 _=>{}
             }
         }
         for (target,name,value) in std::mem::take(&mut self.state.params.record_values){self.smart_record_value(target,name,value);}
     }
 
-    /// A plugin parameter set from outside its window (a remote control) to `level`, for automation recording.
+    /// A plugin parameter set from outside its window (a remote control) to `level`, for automation recording. With smart
+    /// recording off it is written into the pattern, like a knob of the window.
     pub(crate) fn record_plugin_param(&mut self, key: usize, index: usize, level: f64) {
-        let Some(target) = target_of(&self.state, key, index) else { return };
-        if crate::record::Opt::Smart.on() {
-            self.smart_record_value(target, clip_name(&self.state, key, index), level);
+        if crate::record::Opt::Smart.on() || self.state.params.capture_armed {
+            self.record_plugin_parameter(key, index, level);
             return;
         }
+        let Some(target) = target_of(&self.state, key, index) else { return };
         let range = self.state.params.plugin(key).and_then(|p| p.lock().ok()?.param_info(index)).map(|i| (i.min, i.max));
         if let Some(range) = range {
             self.record_param(target, range, level);
@@ -728,18 +934,27 @@ impl App {
     }
 
     /// The hint bar shows the plugin parameter that just moved: "<owner> - <parameter>: <value>" (spec §5).
-    fn tweak_hint(&mut self) {
-        let Some(Tweak::Plugin { key, index }) = self.state.params.last.first().cloned() else { return };
+    fn tweak_hint(&mut self, key: usize, index: usize, v: f64) {
         let s = &self.state;
-        let Some(v) = value_of(s, key, index) else { return };
         let Some(id) = s.params.lists.get(&key).and_then(|l| l.params.get(index)).map(|e| e.id) else { return };
-        let text = s.params.plugin(key).and_then(|p| p.lock().ok()?.param_text(id, v)).unwrap_or_else(|| format!("{:.0}%", v * 100.0));
+        let text = s.params.plugin(key).and_then(|plugin| {
+            let guard = plugin.try_lock().ok()?;
+            if let Some(job) = guard.param_text_job(id, v) {
+                drop(guard);
+                job()
+            } else if guard.desc().format == os_host::Format::Vst3 {
+                None
+            } else {
+                guard.param_text(id, v)
+            }
+        }).unwrap_or_else(|| format!("{:.0}%", v * 100.0));
         self.hint = std::borrow::Cow::Owned(format!("{}: {text}", clip_name(s, key, index)));
         self.damage_band(crate::app::HINT_RECT);
     }
 
     /// ADD / TOOLS menu entries for the last tweaked parameters (spec §5); returns a message.
     pub(crate) fn params_menu(&mut self, entry: MenuEntry) -> Option<String> {
+        self.params_tick();
         let nth = usize::from(entry == MenuEntry::NextToLast);
         let tweak = self.state.params.last.get(nth).cloned();
         let create = tweak.as_ref().and_then(|t| self.tweak_automation(t));
@@ -770,6 +985,10 @@ impl App {
     /// `key`. Returns a message.
     pub(crate) fn params_automate(&mut self, key: usize, index: usize) -> Option<String> {
         self.params_tick();
+        self.create_parameter_automation(key, index)
+    }
+
+    fn create_parameter_automation(&mut self, key: usize, index: usize) -> Option<String> {
         let Some((tgt, name, v)) = automation(&self.state, key, index) else {
             return Some("This parameter cannot be automated".into());
         };
@@ -803,14 +1022,44 @@ impl App {
     /// when the plugin did not take it.
     fn params_set(&mut self, key: usize, index: usize, v: f64) -> Option<String> {
         if crate::mixer::locked_effect(&self.state, key) { return Some(crate::mixer::LOCK_MESSAGE.into()); }
-        let before = param_value(&self.state, key, index);
+        let before = edit_value(&self.state, key, index);
         let ok = set_param_value(&mut self.state, key, index, v);
         if ok {
+            crate::plugin_modulation::base::set(&mut self.state,key,index,v);
             crate::control::param_set(&mut self.state, key, index, before, v);
             self.plugins.mark_edited(key);
             self.record_plugin_parameter(key,index,v);
         }
         (!ok).then(|| "The plugin did not take the value".to_string())
+    }
+
+    pub(crate) fn press_generic_value(&mut self, key: usize, index: usize) {
+        self.press_parameter(key, index, crate::workspace_visibility::shown(GENERIC_GESTURES_VISIBILITY));
+    }
+
+    pub(crate) fn press_mapped_value(&mut self, key: usize, index: usize) {
+        self.press_parameter(key, index, true);
+    }
+
+    fn press_parameter(&mut self, key: usize, index: usize, gestures: bool) {
+        use crate::app::Drag;
+        let s = &self.state;
+        let Some(list) = s.params.lists.get(&key) else { return };
+        let Some(entry) = list.params.get(index).filter(|e| !e.read_only && !e.hidden) else { return };
+        if crate::mixer::locked_effect(s, key) {
+            return;
+        }
+        if !gestures {
+            crate::typein::open(&mut self.state, crate::typein::Target::Param(key, index), self.mouse);
+        } else if self.alt {
+            self.state.message = self.params_set(key, index, entry.default);
+            self.invalidate();
+        } else if let Some(value) = edit_value(s, key, index) {
+            self.drag = Some(Drag::GenericParam(ParamDrag {
+                key, index, id: entry.id, plugin: list.plugin.clone(), steps: entry.steps,
+                y: self.mouse.1, value, applied: value, undo_from: Some(value), moved: false,
+            }));
+        }
     }
 
     pub(crate) fn open_generic_editor(&mut self,key:usize)->bool{
@@ -819,6 +1068,7 @@ impl App {
         if !no_editor{return false;}
         self.state.params.generic_editor=Some(key);
         self.state.message=self.browse_params(key);
+        crate::plugin_modulation::open_generic_frame(self,key);
         self.invalidate();
         true
     }
@@ -830,11 +1080,12 @@ impl App {
         if !s.params.has_params(key) {
             return Some("This plugin has no parameters to browse".into());
         }
+        s.show_browser = true;
+        s.browser_auto_hidden = false;
+        s.browser_hovered = false;
         if crate::views::browser::opt(s, crate::views::browser::OPT_PARAMETERS) {
             let node = crate::views::browser::parameter_node_key(key);
-            s.show_browser = true;
-            s.browser_auto_hidden = false;
-            s.browser_tab = crate::views::browser::PARAMETERS_TAB;
+            crate::views::browser::tab_clones::select_base(s, crate::views::browser::PARAMETERS_TAB);
             s.browser_search.clear();
             s.browser_open.insert(node.clone());
             s.browser_sel = Some(node);
@@ -844,7 +1095,7 @@ impl App {
         }
         let node = node_key(s, key)?;
         s.show_browser = true;
-        s.browser_tab = PROJECT_TAB;
+        crate::views::browser::tab_clones::select_base(s, PROJECT_TAB);
         s.browser_search.clear();
         let section = node.rsplit_once('/').map_or(ROOT.to_string(), |(a, _)| a.to_string());
         for k in [ROOT.to_string(), section, node.clone()] {
@@ -854,6 +1105,11 @@ impl App {
         crate::browser::reveal(s);
         self.invalidate();
         None
+    }
+
+    pub(crate) fn generic_param_menu(&mut self, key: usize, index: usize, x: f32, y: f32) {
+        self.state.playlist.popup = param_menu(&self.state, key, index, x, y);
+        self.invalidate();
     }
 
     /// Right-click on a browser row: a parameter row opens its automation menu (spec §6). True when handled.
@@ -882,8 +1138,8 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    /// ML EQ's parameters: Parametric EQ 2's 36 (Main level is the 36th), then its dynamic bands, De-harsh and the rest.
-    const EQ_PARAMS: usize = 83;
+    /// ML EQ's parameters: Parametric EQ 2's 36 (Main level is the 36th), then its 65 dynamics, De-harsh and the rest.
+    const EQ_PARAMS: usize = 101;
     use super::*;
 
     #[test]
@@ -896,8 +1152,8 @@ mod tests {
         assert_eq!(target_of(s, fx_key(2, 3), 35), Some(target::slot_param(2, 3, 35)));
         assert_eq!(key_of(s, Target::ChannelParam(ch, 7)), Some((0, 7)));
         assert_eq!(key_of(s, Target::SlotParam(2, 3, 35)), Some((fx_key(2, 3), 35)));
-        let cutoff = Entry { id: 9, name: "Cutoff".into(), hidden: false, read_only: false, default: 1.0, steps: 0 };
-        s.params.lists.insert(0, List { plugin: Weak::<Mutex<Dummy>>::new(), params: vec![cutoff], seen: crate::plugins::Look::never(), values: BTreeMap::new(), open: BTreeMap::new(), read_at: std::time::Instant::now(), reread: false, gestures: Default::default() });
+        let cutoff = Entry { id: 9, name: "Cutoff".into(), hidden: false, read_only: false, automatable: true, default: 1.0, steps: 0 };
+        s.params.lists.insert(0, List { uid: String::new(), revision: 0, poll_index: 0, plugin: Weak::<Mutex<Dummy>>::new(), params: vec![cutoff], seen: crate::plugins::Look::never(), values: BTreeMap::new(), open: BTreeMap::new(), read_at: std::time::Instant::now(), reread: false, gestures: Default::default() });
         assert_eq!(clip_name(s, 0, 0), "Lead - Cutoff");
         // Last tweaked keeps the two newest, newest first, without repeats.
         let p = &mut s.params;
@@ -937,13 +1193,15 @@ mod tests {
         a.reset_hosted();
         a.plugins.effects = crate::plugins::builtin_effects();
         for slot in [1, 2] {
-            a.state.project.mixer[2].slots[slot] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: crate::plugins::EQ_FILE_NAME.into(), state: lemon_parametric_eq_2::params::default_state() });
+            a.state.project.mixer[2].slots[slot] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: crate::plugins::EQ_FILE_NAME.into(), state: lemon_parametric_eq_2::params::default_state() });
         }
         a.sync_effects();
         a.browser_act(&Action::BrowserTab(view::PARAMETERS_TAB));
         let mut canvas = os_ui::Canvas::new(1280, 800, 1.).unwrap();
         a.state.show_browser = true;
         a.paint(&mut canvas, None);
+        a.mouse_move(4.,view::list_top(&a.state)+8.);
+        a.paint(&mut canvas,None);
         assert!(a.hits.iter().any(|h| h.action == Action::BrowserTab(view::PARAMETERS_TAB)));
         let keys = [fx_key(2, 1), fx_key(2, 2)];
         for key in keys { a.state.browser_open.insert(view::parameter_node_key(key)); }
@@ -976,7 +1234,7 @@ mod tests {
         a.state.session.project = crate::locked::Locked::new(crate::app::test_project());
         a.reset_hosted();
         a.plugins.effects = crate::plugins::builtin_effects();
-        let eq = os_model::SlotPlugin { id: os_model::Id::NONE, name: crate::plugins::EQ_FILE_NAME.into(), state: lemon_parametric_eq_2::params::default_state() };
+        let eq = os_model::SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: crate::plugins::EQ_FILE_NAME.into(), state: lemon_parametric_eq_2::params::default_state() };
         a.state.project.mixer[2].slots[1] = Some(eq);
         a.sync_effects();
         let key = fx_key(2, 1);
@@ -988,6 +1246,12 @@ mod tests {
         let names: Vec<&str> = list.iter().filter(|r| matches!(r.item, Item::Param(k, _) if k == key)).map(|r| r.label.as_str()).collect();
         assert_eq!((names.len(), names[0], names[35]), (EQ_PARAMS, "Band 1 level", "Main level"));
         assert_eq!(row_hint(&a.state, key, 0), "Band 1 level: 0.0dB");
+
+        assert!(a.params_menu(MenuEntry::Automation).is_some_and(|m| m.starts_with("No parameter")));
+        assert_eq!(a.params_menu(MenuEntry::Last), None);
+        let menu = a.state.playlist.popup.take().unwrap();
+        assert_eq!((menu.items[0].label.as_ref(), menu.items[0].head), ("No parameter", true));
+        assert!(menu.items.iter().any(|i| i.label == "Create automation clip" && !i.enabled));
 
         // Right-click a parameter row: its automation menu.
         let row = list.iter().position(|r| r.item == Item::Param(key, 35)).unwrap();
@@ -1015,15 +1279,10 @@ mod tests {
         assert_eq!(a.state.project.automations.last().map(|x| (x.channel, x.target())), Some((ch, Some(tgt))));
         let clip = crate::playlist::arr_mut(&mut a.state).clips.last().cloned().unwrap();
         assert_eq!((clip.position, clip.track, clip.source), (384, 3, os_model::ClipSource::Channel(ch)));
-        assert_eq!(value_text(&a.state, Target::SlotParam(2, 1, 0), 1.0).as_deref(), Some("18.0dB"));
+        assert_eq!(value_text(&a.state, Target::SlotParam(2, 1, 0), 1.0).as_deref(), Some("30.0dB"));
 
-        // Last tweaked: nothing yet ("No parameter", disabled entries), then a plugin parameter; a second clip on it
-        // gets a numbered name.
-        assert!(a.params_menu(MenuEntry::Automation).is_some_and(|m| m.starts_with("No parameter")));
-        assert_eq!(a.params_menu(MenuEntry::Last), None);
-        let menu = a.state.playlist.popup.take().unwrap();
-        assert_eq!((menu.items[0].label.as_ref(), menu.items[0].head), ("No parameter", true));
-        assert!(menu.items.iter().any(|i| i.label == "Create automation clip" && !i.enabled));
+        // Pasting is a host edit. A second clip for an existing target gets a numbered name.
+        assert_eq!(a.state.params.last.first(), Some(&Tweak::Plugin { key, index: 0 }));
         a.state.params.note(Tweak::Plugin { key, index: 35 });
         a.params_menu(MenuEntry::Automation);
         let last = a.state.project.channels.last().unwrap();
@@ -1045,12 +1304,205 @@ mod tests {
         a.state.session.project = crate::locked::Locked::new(crate::app::test_project());
         a.reset_hosted();
         a.plugins.effects = crate::plugins::builtin_effects();
-        let eq = os_model::SlotPlugin { id: os_model::Id::NONE, name: crate::plugins::EQ_FILE_NAME.into(), state: lemon_parametric_eq_2::params::default_state() };
+        let eq = os_model::SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: crate::plugins::EQ_FILE_NAME.into(), state: lemon_parametric_eq_2::params::default_state() };
         a.state.project.mixer[2].slots[1] = Some(eq);
         a.sync_effects();
         let key = fx_key(2, 1);
         assert_eq!(a.browse_params(key), None);
         (a, key)
+    }
+
+    /// `plugin` hosted in slot `key` as the app hosts one: undo steps name it by the slot's id.
+    fn host_as(a: &mut App, key: usize, plugin: Arc<Mutex<dyn os_host::Plugin>>) {
+        let (track, slot) = fx_of(key).unwrap();
+        crate::control::settle_in(&mut a.state.session);
+        let owner = crate::mixer::track(&a.state, track).unwrap().slots[usize::from(slot)].as_ref().unwrap().id;
+        assert!(!owner.is_none());
+        let mut h = crate::plugins::Hosted::new(plugin);
+        h.owner = owner;
+        a.plugins.hosted.insert(key, h);
+    }
+
+    /// Undo and redo, with the values they put back handed to the instances as the next tick does.
+    fn undo(a: &mut App) {
+        assert!(crate::history::undo(&mut a.state).is_some());
+        a.host_commands();
+    }
+
+    fn redo(a: &mut App) {
+        assert!(crate::history::redo(&mut a.state).is_some());
+        a.host_commands();
+    }
+
+    fn modulated_app() -> (App, usize, Arc<Mutex<Vec<os_host::ParamEvent>>>) {
+        use os_model::modulation::{Owner,Plugin,Route,Source};
+        let (mut app,key)=eq_app();
+        let desc=app.plugins.hosted[&key].plugin.lock().unwrap().desc().clone();
+        let events=Arc::new(Mutex::new(Vec::new()));
+        let plugin=CapturePlugin{delay:std::time::Duration::ZERO,bank:1,desc,events:events.clone(),value:0.9,snapshot:None,reads:Default::default()};
+        host_as(&mut app,key,Arc::new(Mutex::new(plugin)));
+        let mut modulation=Plugin::new(Owner::Effect(2,1));
+        modulation.sources=vec![Source::default();2];
+        modulation.routes=vec![Route{source:0,parameter:0,base:0.4,amount:0.25},Route{source:1,parameter:0,base:0.4,amount:0.1}];
+        app.state.project.plugin_modulation=vec![modulation];
+        app.params_tick();app.state.history.reset();
+        app.state.params.playback.insert(Target::SlotParam(2,1,0),0.9);
+        (app,key,events)
+    }
+
+    fn assert_base(app:&App,key:usize,want:f64) {
+        assert_eq!(edit_value(&app.state,key,0),Some(want));
+        assert!(app.state.project.plugin_modulation[0].routes.iter().all(|route|route.base==want),"all sources share one unmodulated parameter value");
+    }
+
+    #[test]
+    fn modulated_manual_menu_typein_and_drag_edit_the_base_and_undo() {
+        let (mut app,key,_)=modulated_app();
+        assert_eq!(param_value(&app.state,key,0),Some(0.9));
+        assert_base(&app,key,0.4);
+        assert_eq!(automation(&app.state,key,0).unwrap().2,0.4,"a new clip starts at the base");
+        app.params_cmd(PCmd::Set(key,0,0.6));assert_base(&app,key,0.6);
+        undo(&mut app);assert_base(&app,key,0.4);
+        redo(&mut app);assert_base(&app,key,0.6);
+
+        // A later effective readback must not become the before-value of a manual type-in.
+        app.state.params.playback.insert(Target::SlotParam(2,1,0),0.95);
+        crate::typein::accept(&mut app.state,crate::typein::Target::Param(key,0),true,"0.3");
+        assert_base(&app,key,0.3);
+        app.params_tick();assert_base(&app,key,0.3);
+        undo(&mut app);assert_base(&app,key,0.6);
+        redo(&mut app);assert_base(&app,key,0.3);
+
+        app.state.params.playback.insert(Target::SlotParam(2,1,0),0.95);
+        app.mouse=(100.,100.);app.press_generic_value(key,0);
+        app.mouse_move(100.,84.);app.mouse_up();
+        let dragged=edit_value(&app.state,key,0).unwrap();
+        assert!(dragged>0.3 && dragged<0.9,"drag starts at the stored base, not moving output");
+        undo(&mut app);assert_base(&app,key,0.3);
+        redo(&mut app);assert_base(&app,key,dragged);
+    }
+
+    #[test]
+    fn modulated_editor_sync_is_readback_and_gestures_keep_base_history() {
+        use os_host::ParamEvent::{Begin,Value,End,Sync};
+        let (mut app,key,events)=modulated_app();
+        events.lock().unwrap().extend([Sync(7,0.95)]);app.params_tick();
+        assert_base(&app,key,0.4);assert_eq!(app.state.history.len(),0);
+        events.lock().unwrap().extend([Begin(7),Value(7,0.6),End(7),Begin(7),Value(7,0.7),End(7)]);
+        app.params_tick();assert_base(&app,key,0.7);assert_eq!(app.state.history.len(),2);
+        undo(&mut app);assert_base(&app,key,0.6);
+        undo(&mut app);assert_base(&app,key,0.4);
+        redo(&mut app);assert_base(&app,key,0.6);
+        redo(&mut app);assert_base(&app,key,0.7);
+
+        // Capture's stale-event guard governs clip creation, not the underlying user edit.
+        app.state.params.capture_pending.insert(key);
+        events.lock().unwrap().extend([Begin(7),Value(7,0.2),End(7)]);app.params_tick();
+        assert_base(&app,key,0.2);
+    }
+
+    #[test]
+    fn modulated_remote_relative_input_uses_and_updates_the_base() {
+        use crate::remote::{Link,Mode};
+        let (mut app,key,_)=modulated_app();
+        let target=crate::typein::Target::Param(key,0);
+        let mut link=Link::new(0,21,target);link.mode=Mode::RelativeTwosComplement;
+        crate::remote::add(link,true);
+        assert!(app.remote_cc("Synthetic modulation controller",0,21,1));
+        let up=edit_value(&app.state,key,0).unwrap();
+        assert!(up>0.4 && up<0.5,"relative input starts at the base, not effective output");
+        assert!(app.remote_cc("Synthetic modulation controller",0,21,127));
+        assert!((edit_value(&app.state,key,0).unwrap()-0.4).abs()<1e-6);
+        crate::remote::remove(target);
+    }
+
+    #[test]
+    fn modulated_opaque_editor_burst_is_one_native_and_base_undo_transaction() {
+        opaque_editor_burst(false);
+    }
+    #[test]
+    #[cfg(plugin_windows)]
+    fn modulated_late_native_requests_keep_pre_event_bases_and_batch_history() {
+        opaque_editor_burst(true);
+    }
+    fn opaque_editor_burst(late:bool) {
+        use os_host::ParamEvent::{Begin,Value,End};
+        let (mut app,key,events)=modulated_app();
+        let desc=app.plugins.hosted[&key].plugin.lock().unwrap().desc().clone();
+        let inner=CapturePlugin{delay:std::time::Duration::ZERO,bank:1,desc,events:events.clone(),value:0.4,snapshot:None,reads:Default::default()};
+        let concrete=Arc::new(Mutex::new(OpaqueCapturePlugin{inner,state:serde_json::json!({"params":{"value":0.4},"fields":{"repeat":"before","keep":9}}),edits:Vec::new(),loads:0}));
+        host_as(&mut app,key,concrete.clone());
+        app.params_tick();app.state.history.reset();
+        let before=crate::plugin_modulation::base::all(&app.state);
+        let patches=vec![
+            serde_json::json!({"params":{"value":0.4},"fields":{"repeat":"before","added":null}}).to_string(),
+            serde_json::json!({"params":{"value":0.6},"fields":{"repeat":"middle","added":"middle"}}).to_string(),
+        ];
+        {
+            let mut plugin=concrete.lock().unwrap();
+            plugin.state["fields"]["repeat"]=serde_json::json!("final");
+            plugin.state["fields"]["added"]=serde_json::json!("final");
+            if !late {plugin.edits=patches.clone();}
+        }
+        events.lock().unwrap().extend([Begin(7),Value(7,0.6),End(7),Begin(7),Value(7,0.7),End(7)]);
+        app.params_tick();assert_base(&app,key,0.7);
+        if late {
+            #[cfg(plugin_windows)]
+            {
+                let mut requests:Vec<_>=patches.into_iter().map(|edit|crate::plugins::Request::StateEdit(key,edit)).collect();
+                requests.push(crate::plugins::Request::Close(key));
+                app.record_plugin_state_requests(&mut requests,&before);
+                assert!(matches!(requests.as_slice(),[crate::plugins::Request::Close(k)] if *k==key),"unrelated requests keep their order and content");
+            }
+        }
+        assert_eq!(app.state.history.len(),1);
+        undo(&mut app);assert_base(&app,key,0.4);
+        {
+            let plugin=concrete.lock().unwrap();
+            assert_eq!(plugin.inner.value,0.4);
+            assert_eq!(plugin.state["fields"],serde_json::json!({"repeat":"before","keep":9}));
+        }
+        redo(&mut app);assert_base(&app,key,0.7);
+        {
+            let plugin=concrete.lock().unwrap();
+            assert_eq!(plugin.inner.value,0.7);
+            assert_eq!(plugin.state["fields"],serde_json::json!({"repeat":"final","added":"final","keep":9}));
+        }
+        app.params_tick();assert_eq!(app.state.history.len(),1,"restoration does not echo native edits");
+
+        // Saving may observe the engine's effective value. It must keep the
+        // separate base authority and never load/mutate opaque vendor state.
+        concrete.lock().unwrap().inner.value=0.95;
+        let before_loads=concrete.lock().unwrap().loads;
+        let path=std::env::temp_dir().join(format!("ml-modulation-base-{}-{late}.mlp",std::process::id()));
+        app.save_copy(path.clone()).expect("save allowed").expect("save copy");
+        assert_eq!(concrete.lock().unwrap().loads,before_loads,"save does not temporarily restore vendor parameters");
+        assert_eq!(concrete.lock().unwrap().inner.value,0.95);
+        let bytes=std::fs::read(&path).unwrap();let _=std::fs::remove_file(&path);
+        let file=os_flp::FlpFile::parse(&bytes).unwrap();
+        let reopened=os_flp::project::load(&file).unwrap();
+        assert_eq!(reopened.plugin_modulation[0].routes[0].base,0.7,"reopened baseline is independent of the saved effective vendor value");
+    }
+
+    #[test]
+    fn modulated_host_program_and_parameter_preset_rebase_following_manual_undo() {
+        let (mut app,key,_)=modulated_app();
+        let message=crate::presets::run(&mut app,crate::presets::PCmd::Native(key,0,1));
+        assert_eq!(message.as_deref(),Some("Preset: Bright"));
+        app.params_tick();assert_base(&app,key,0.8);
+        crate::typein::accept(&mut app.state,crate::typein::Target::Param(key,0),true,"0.3");
+        undo(&mut app);assert_base(&app,key,0.8);
+
+        let desc=app.plugins.descriptor(key).unwrap();
+        let header=crate::presets::Header{plugin:desc.name.clone(),id:desc.uid(),format:desc.format.as_str().into(),body:String::new()};
+        let path=std::env::temp_dir().join(format!("ml-modulation-preset-{}.ospreset",std::process::id()));
+        std::fs::write(&path,crate::presets::encode_params(&header,&[("Peak Reduction".into(),0.25)])).unwrap();
+        let message=crate::presets::run(&mut app,crate::presets::PCmd::Load(key,path.clone()));
+        let _=std::fs::remove_file(path);
+        assert!(message.as_deref().is_some_and(|m|m.starts_with("Preset:")));
+        assert_base(&app,key,0.25);
+        crate::typein::accept(&mut app.state,crate::typein::Target::Param(key,0),true,"0.6");
+        undo(&mut app);assert_base(&app,key,0.25);
     }
 
     /// The parameter menu of a browser parameter row (right-click).
@@ -1288,9 +1740,7 @@ mod tests {
         let (mut app, key) = eq_app();
         let desc = app.plugins.hosted[&key].plugin.lock().unwrap().desc().clone();
         let events = Arc::new(Mutex::new(Vec::new()));
-        let plugin: Arc<Mutex<dyn os_host::Plugin>> = Arc::new(Mutex::new(CapturePlugin {
-            desc, events: events.clone(), value: 0.2,
-        }));
+        let plugin: Arc<Mutex<dyn os_host::Plugin>> = Arc::new(Mutex::new(CapturePlugin::new(desc, events.clone(), 0.2)));
         app.plugins.hosted.insert(key, crate::plugins::Hosted::new(plugin));
         app.params_tick();
         app.state.history.reset();
@@ -1330,18 +1780,118 @@ mod tests {
     }
 
     #[test]
+    fn stock_filter_and_press_automation_from_the_host_workflow() {
+        use os_engine::effects::love_philter::state::{self as filter, State};
+        use crate::plugins::{self, LOVE_PHILTER_FILE_NAME, PULP_FILTER, PRESS};
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(crate::app::test_project());
+        app.reset_hosted();
+        app.plugins.effects = plugins::builtin_effects();
+        let cutoff = filter::control_index(0, filter::C_CUT).unwrap();
+        let mut old = State::new_default();
+        old.set_param(cutoff, 64);
+        app.state.project.mixer[2].slots[1] = Some(os_model::SlotPlugin {
+            id: os_model::Id::NONE,
+            midi: Default::default(),
+            name: LOVE_PHILTER_FILE_NAME.into(), state: old.to_bytes(),
+        });
+        app.state.project.mixer[2].slots[2] = Some(plugins::new_slot(PRESS));
+        app.sync_effects();
+        app.params_tick();
+        let key = fx_key(2, 1);
+        let press = fx_key(2, 2);
+        assert_eq!(app.plugins.descriptor(key).unwrap().name, PULP_FILTER);
+        assert_eq!(app.plugins.descriptor(press).unwrap().name, PRESS);
+        assert_eq!(app.state.params.lists[&key].params[cutoff].name, "Filter 1 Cutoff frequency");
+        assert_eq!(automation(&app.state, key, cutoff).unwrap().2, 0.25);
+        assert!(app.state.params.lists[&key].params.iter().all(Entry::can_automate));
+        assert!(app.state.params.lists[&press].params.iter().all(Entry::can_automate));
+        let target = target::slot_param(2, 1, cutoff as u16);
+        app.params_automate(key, cutoff); // editor host-link action
+        assert_eq!(app.state.project.automations.last().unwrap().target(), Some(target));
+        assert!(crate::history::undo(&mut app.state).is_some());
+        assert!(app.state.project.automations.is_empty());
+
+        assert_eq!(app.params_cmd(PCmd::Set(key, cutoff, 0.75)), None);
+        app.plugins.hosted[&key].plugin.lock().unwrap().idle();
+        app.params_menu(MenuEntry::Automation);
+        assert_eq!(app.state.project.automations.last().unwrap().target(), Some(target));
+        assert_eq!(app.state.project.automations.last().unwrap().points[0].value, 0.75);
+        let restored = app.plugins.love_philter_file_state(key).unwrap();
+        assert_eq!(State::from_bytes(&restored).unwrap().param(cutoff), Some(192));
+
+        app.toggle_automation_capture();
+        let post = os_engine::effects::maximus::state::band(3, os_engine::effects::maximus::state::B_POST);
+        assert_eq!(app.params_cmd(PCmd::Set(press, post, 0.4)), None);
+        assert!(!app.state.params.capture_armed);
+        assert_eq!(app.state.project.automations.last().unwrap().target(), Some(target::slot_param(2, 2, post as u16)));
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("Stock plugin automation.lmn");
+        app.save_copy(path.clone()).unwrap().unwrap();
+        let mut reopened = App::new(None);
+        reopened.plugins.effects = plugins::builtin_effects();
+        reopened.open(path);
+        reopened.sync_effects();
+        reopened.params_tick();
+        assert_eq!(automation(&reopened.state, key, cutoff).unwrap().2, 0.75);
+        assert!(reopened.state.project.automations.iter().any(|a| a.target() == Some(target)));
+        assert!(automation(&reopened.state, key, usize::MAX).is_none());
+
+        // Exercise the linked CLAP DSP: host writes must reach the filter on the next audio block.
+        let plugin = reopened.plugins.hosted[&key].plugin.clone();
+        let mut plugin = plugin.lock().unwrap();
+        let master = plugin.param_info(filter::MASTER).unwrap().id;
+        let mut run = |level| {
+            assert!(plugin.set_param(master, level));
+            let mut peak = 0.0f32;
+            for block in 0..8 {
+                let mut left: [f32; 256] = std::array::from_fn(|i| {
+                    ((block * 256 + i) as f32 * 0.08).sin() * 0.2
+                });
+                let mut right = left;
+                plugin.process_fx(48000, &mut left, &mut right);
+                peak = left.into_iter().chain(right).map(f32::abs).fold(0.0f32, f32::max);
+            }
+            peak
+        };
+        assert!(run(0.8) > 0.01);
+        assert!(run(0.0) < 0.0001);
+    }
+
+    #[test]
+    fn stock_plugin_automation_catalog() {
+        use crate::plugins;
+        for list in [plugins::builtin(), plugins::builtin_effects()] {
+            for available in list {
+                let id = available.desc.id.clone();
+                let instance = available.lib.create(&id).unwrap_or_else(|e| panic!("{}: {e}", available.desc.name));
+                let p = instance.lock().unwrap();
+                let mut seen = std::collections::BTreeSet::new();
+                let count = (0..p.param_count()).filter_map(|i| p.param_info(i))
+                    .filter(|info| info.automatable && !info.read_only && !info.hidden)
+                    .inspect(|info| assert!(seen.insert(info.id), "Duplicate parameter ID in {}", available.desc.name)).count();
+                eprintln!("{}: {count} automatable controls", available.desc.name);
+                if matches!(available.desc.name.as_str(), "ML Filter" | "ML Press" | "ML Gain" | "ML Time Shaper" | "ML Citrus") {
+                    assert!(count > 0, "{}", available.desc.name);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn automation_capture_overlays_routed_clip_and_restores_deleted_instance() {
         use os_host::ParamEvent::{Begin,Value};
         use crate::playlist as pl;
         let (mut app,key)=eq_app();
         let desc=app.plugins.hosted[&key].plugin.lock().unwrap().desc().clone();
         let events=Arc::new(Mutex::new(vec![Value(7,0.2)]));
-        let plugin:Arc<Mutex<dyn os_host::Plugin>>=Arc::new(Mutex::new(CapturePlugin{desc,events:events.clone(),value:0.7}));
+        let plugin:Arc<Mutex<dyn os_host::Plugin>>=Arc::new(Mutex::new(CapturePlugin::new(desc,events.clone(),0.7)));
         app.plugins.hosted.insert(key,crate::plugins::Hosted::new(plugin));
         pl::arr_mut(&mut app.state).clips.clear();
         app.state.project.patterns[0].notes.push(os_model::Note::step(1, 0));
         pl::arr_mut(&mut app.state).clips.push(os_model::Clip::new(384,768,2,os_model::ClipSource::Pattern(1)));
-        app.state.playlist.range=Some((96,480));
+        app.state.project.playlist_loop=Some((96,480));
         let before=app.state.project.clone();
         app.toggle_automation_capture();
         assert!(app.state.params.capture_armed);
@@ -1397,7 +1947,7 @@ mod tests {
         use os_host::ParamEvent::{Begin,Value,End,Sync};
         let (mut a,key)=eq_app();let desc=a.plugins.hosted[&key].plugin.lock().unwrap().desc().clone();
         let events=Arc::new(Mutex::new(Vec::new()));
-        let p:Arc<Mutex<dyn os_host::Plugin>>=Arc::new(Mutex::new(CapturePlugin{desc,events:events.clone(),value:0.2}));
+        let p:Arc<Mutex<dyn os_host::Plugin>>=Arc::new(Mutex::new(CapturePlugin::new(desc,events.clone(),0.2)));
         a.plugins.hosted.insert(key,crate::plugins::Hosted::new(p));a.params_tick();a.state.history.reset();
         crate::settings_file::set_flag("rec_automation",true);a.state.rec.armed=true;a.transport.pretend_at(96.,true);
         events.lock().unwrap().extend([Sync(7,0.1)]);a.params_tick();assert!(!a.smart_pending());
@@ -1416,24 +1966,337 @@ mod tests {
         assert_eq!(a.state.project.automations.last().unwrap().targets,vec![target_of(&a.state,key,0).unwrap()]);
     }
     #[test]
-    #[ignore = "ML Studio's per-value plugin undo was replaced by Lemon Studio's per-gesture steps; covered by control::tests::edits_in_a_plugin_s_window_are_undo_steps"]
     fn forum_editor_gesture_undo_redo() {
         use os_host::ParamEvent::{Begin,Value,End};
         let (mut a,key)=eq_app();let desc=a.plugins.hosted[&key].plugin.lock().unwrap().desc().clone();
         let events=Arc::new(Mutex::new(Vec::new()));
-        let p:Arc<Mutex<dyn os_host::Plugin>>=Arc::new(Mutex::new(CapturePlugin{desc,events:events.clone(),value:0.2}));
-        let owner=os_model::Id(0x4242);a.state.project.mixer[2].slots[1].as_mut().unwrap().id=owner;let mut h=crate::plugins::Hosted::new(p);h.owner=owner;
-        a.plugins.hosted.insert(key,h);a.params_tick();a.state.history.reset();
+        let p:Arc<Mutex<dyn os_host::Plugin>>=Arc::new(Mutex::new(CapturePlugin::new(desc,events.clone(),0.2)));
+        host_as(&mut a,key,p);a.params_tick();a.state.history.reset();
         events.lock().unwrap().extend([Begin(7),Value(7,0.4)]);a.params_tick();
         events.lock().unwrap().extend([Value(7,0.8),End(7)]);a.params_tick();
         assert_eq!(a.state.history.len(),1);
-        crate::history::undo(&mut a.state);assert_eq!(param_value(&a.state,key,0),Some(0.2));
-        crate::history::redo(&mut a.state);assert_eq!(param_value(&a.state,key,0),Some(0.8));
+        undo(&mut a);assert_eq!(param_value(&a.state,key,0),Some(0.2));
+        redo(&mut a);assert_eq!(param_value(&a.state,key,0),Some(0.8));
         events.lock().unwrap().extend([Begin(7),Value(7,0.6),End(7)]);a.params_tick();
-        assert_eq!(a.state.history.len(),2);crate::history::undo(&mut a.state);assert_eq!(param_value(&a.state,key,0),Some(0.8));
+        assert_eq!(a.state.history.len(),2);undo(&mut a);assert_eq!(param_value(&a.state,key,0),Some(0.8));
         a.params_tick();assert_eq!(a.state.history.len(),2,"host undo must not produce editor history");
     }
-    struct CapturePlugin { desc: os_host::Descriptor, events: Arc<Mutex<Vec<os_host::ParamEvent>>>, value:f64 }
+    #[test]
+    fn controller_snapshot_releases_audio_lock_and_preserves_gesture_undo() {
+        use os_host::ParamEvent::{Begin,Value,End};
+        let (mut a,key)=eq_app();
+        let desc=a.plugins.hosted[&key].plugin.lock().unwrap().desc().clone();
+        let events=Arc::new(Mutex::new(Vec::new()));
+        let concrete=Arc::new(Mutex::new(CapturePlugin{delay:std::time::Duration::ZERO,bank:1,desc,events:events.clone(),value:0.2,snapshot:None,reads:Default::default()}));
+        let shared:os_host::SharedPlugin=concrete.clone();
+        concrete.lock().unwrap().snapshot=Some(Arc::downgrade(&shared));
+        host_as(&mut a,key,shared);
+        a.params_tick();a.state.history.reset();
+        assert_eq!(concrete.lock().unwrap().reads.load(std::sync::atomic::Ordering::Relaxed),0,"first discovery uses the unlocked snapshot");
+        a.state.params.lists.remove(&key);a.params_tick();
+        assert_eq!(concrete.lock().unwrap().reads.load(std::sync::atomic::Ordering::Relaxed),0,"rebuilding also avoids serialized bank reads");
+        events.lock().unwrap().extend([Begin(7),Value(7,0.4)]);a.params_tick();
+        // Host/automation values must not replace the editor's in-flight gesture.
+        assert_eq!(concrete.lock().unwrap().reads.load(std::sync::atomic::Ordering::Relaxed), 0,
+            "an editor value event already contains the new value; the hint must not re-read it under the audio lock");
+        {
+            let _processing = concrete.lock().unwrap();
+            a.tweak_hint(key, 0, 0.4);
+            assert!(a.hint.ends_with("40%"), "audio may own the instance while the editor paints its value");
+        }
+        concrete.lock().unwrap().value=0.9;a.params_tick();
+        assert_eq!(a.state.params.lists[&key].values[&7],0.4);
+        events.lock().unwrap().extend([Value(7,0.8),End(7)]);a.params_tick();
+        assert_eq!(a.state.history.len(),1);
+        undo(&mut a);assert_eq!(param_value(&a.state,key,0),Some(0.2));
+        redo(&mut a);assert_eq!(param_value(&a.state,key,0),Some(0.8));
+        // A host update establishes the next before-value without adding history.
+        concrete.lock().unwrap().value=0.3;a.params_tick();
+        assert_eq!(a.state.params.lists[&key].values[&7],0.3);
+        assert_eq!(a.state.history.len(),1);
+        events.lock().unwrap().extend([Begin(7),Value(7,0.6),End(7)]);a.params_tick();
+        assert_eq!(a.state.history.len(),2);
+        undo(&mut a);assert_eq!(param_value(&a.state,key,0),Some(0.3));
+    }
+    #[test]
+    fn controller_snapshot_preserves_sampler_reverse_sync() {
+        let (mut a,key)=eq_app();
+        let mut desc=a.plugins.hosted[&key].plugin.lock().unwrap().desc().clone();
+        desc.name=crate::plugins::LEMON_SAMPLER.into();
+        let concrete=Arc::new(Mutex::new(CapturePlugin{delay:std::time::Duration::ZERO,bank:1,desc,events:Default::default(),value:0.,snapshot:None,reads:Default::default()}));
+        let shared:os_host::SharedPlugin=concrete.clone();
+        concrete.lock().unwrap().snapshot=Some(Arc::downgrade(&shared));
+        a.plugins.hosted.insert(0,crate::plugins::Hosted::new(shared));a.params_tick();
+        let bit=os_model::SampleFx::REVERSE;
+        concrete.lock().unwrap().value=1.;a.params_tick();
+        assert_ne!(a.state.project.channels[0].sound.fx.flags&bit,0);
+        concrete.lock().unwrap().value=0.;a.params_tick();
+        assert_eq!(a.state.project.channels[0].sound.fx.flags&bit,0);
+    }
+    #[test]
+    fn generic_editor_exposes_values_and_plugin_programs() {
+        let (mut app,key)=eq_app();
+        let mut desc=app.plugins.hosted[&key].plugin.lock().unwrap().desc().clone();
+        desc.name = "Test plugin with native programs only".into();
+        let plugin=CapturePlugin{delay:std::time::Duration::ZERO,bank:1,desc,events:Default::default(),value:0.2,snapshot:None,reads:Default::default()};
+        host_as(&mut app,key,Arc::new(Mutex::new(plugin)));
+        assert!(app.open_generic_editor(key));
+        crate::playlist::run(&mut app, Cmd::PluginModulation(key, crate::plugin_modulation::Command::Show(true)));
+        assert!(crate::plugin_modulation::view(&app.state,key).unwrap().data.shown);
+        crate::playlist::run(&mut app,Cmd::PluginModulation(key,crate::plugin_modulation::Command::LinkNew(0)));
+        assert_eq!(crate::plugin_modulation::view(&app.state,key).unwrap().data.routes[0].parameter,0);
+        assert!(app.state.show_browser && app.state.params.has_params(key));
+        assert_eq!(param_value(&app.state,key,0),Some(0.2));
+        assert!(set_param_value(&mut app.state,key,0,0.4));
+        assert_eq!(param_value(&app.state,key,0),Some(0.4));
+        let items=crate::presets::items(&app,key,true);
+        let program=crate::presets::PCmd::Native(key,0,1);
+        assert!(items.iter().any(|row| row.cmd==crate::playlist::Cmd::Preset(program.clone()) && row.label=="Bright"));
+        crate::presets::run(&mut app,program);
+        app.params_tick();
+        assert_eq!(param_value(&app.state,key,0),Some(0.8));
+        assert_eq!(app.plugins.preset_name(key).as_deref(), Some("Bright"));
+        crate::presets::run(&mut app, crate::presets::PCmd::Step(key, 1));
+        app.params_tick();
+        assert_eq!(param_value(&app.state, key, 0), Some(0.2));
+        assert_eq!(app.plugins.preset_name(key).as_deref(), Some("Soft"));
+        crate::presets::run(&mut app, crate::presets::PCmd::Step(key, -1));
+        app.params_tick();
+        assert_eq!(param_value(&app.state, key, 0), Some(0.8));
+        assert_eq!(app.plugins.preset_name(key).as_deref(), Some("Bright"));
+        let mut canvas = os_ui::Canvas::new(1500, 900, 1.).unwrap();
+        app.paint(&mut canvas, None);
+        let hit = app.hits.iter().find(|h| h.action == Action::GenericValue(key, 0)).unwrap().rect;
+        app.mouse_move(hit.cx(), hit.cy());
+        app.mouse_down();
+        app.mouse_move(hit.cx(), hit.cy() + 40.0);
+        app.mouse_move(hit.cx(), hit.cy() + 64.0);
+        app.mouse_up();
+        let dragged = param_value(&app.state, key, 0).unwrap();
+        assert!(dragged < 0.8);
+        assert!(!crate::typein::is_open(&app.state));
+        undo(&mut app);
+        assert_eq!(param_value(&app.state, key, 0), Some(0.8));
+        redo(&mut app);
+        assert_eq!(param_value(&app.state, key, 0), Some(dragged));
+
+        app.mouse_move(hit.cx(), hit.cy());
+        app.mouse_down_right();
+        app.mouse_up();
+        assert!(app.state.playlist.popup.take().is_some());
+        app.alt = true;
+        app.mouse_down();
+        app.mouse_up();
+        app.alt = false;
+        assert_eq!(param_value(&app.state, key, 0), Some(app.state.params.lists[&key].params[0].default));
+        app.mouse_down();
+        app.mouse_up();
+        assert!(crate::typein::is_open(&app.state));
+    }
+    #[test]
+    fn large_controller_refresh_is_incremental_and_events_stay_immediate() {
+        use os_host::ParamEvent::{Begin, Value, End};
+        use std::sync::atomic::Ordering;
+        let (mut app,key)=eq_app();
+        let desc=app.plugins.hosted[&key].plugin.lock().unwrap().desc().clone();
+        let events=Arc::new(Mutex::new(Vec::new()));
+        let concrete=Arc::new(Mutex::new(CapturePlugin{delay:std::time::Duration::ZERO,bank:873,desc,events:events.clone(),value:0.2,snapshot:None,reads:Default::default()}));
+        let plugin: Arc<Mutex<dyn os_host::Plugin>>=concrete.clone();
+        concrete.lock().unwrap().snapshot=Some(Arc::downgrade(&plugin));
+        host_as(&mut app,key,plugin);
+        app.params_tick();
+        app.state.history.reset();
+        let reads=concrete.lock().unwrap().reads.clone();
+        reads.store(0,Ordering::Relaxed);
+        concrete.lock().unwrap().value=0.3;
+        app.params_tick();
+        assert_eq!(reads.load(Ordering::Relaxed),POLL_BATCH);
+        // A gesture near the end of the bank must bypass the passive refresh cursor.
+        let id=7+872;
+        events.lock().unwrap().extend([os_host::ParamEvent::Sync(id,0.3),Begin(id),Value(id,0.8),End(id)]);
+        app.params_tick();
+        assert_eq!(app.state.params.lists[&key].values[&id],0.8);
+        assert_eq!(app.state.history.len(),1);
+        app.key(&winit::keyboard::Key::Character("z".into()),true,false);app.host_commands();
+        assert_eq!(concrete.lock().unwrap().value,0.3,"Undo uses the immediate playback baseline, not the older polled value");
+        app.key(&winit::keyboard::Key::Character("y".into()),true,false);app.host_commands();
+        assert_eq!(concrete.lock().unwrap().value,0.8);
+        let before = reads.load(Ordering::Relaxed);
+        for _ in 0..30 { app.params_tick(); }
+        assert!(app.state.params.lists[&key].values.values().all(|&v| v==0.8));
+        assert_eq!(app.state.history.len(),1,"background refresh creates no undo action");
+        assert!(reads.load(Ordering::Relaxed)-before<=30*POLL_BATCH);
+        app.state.params.lists.remove(&key);
+        app.params_tick();
+        assert_eq!(app.state.params.lists[&key].params.len(),873);
+        assert_eq!(app.state.params.lists[&key].values[&id],0.8);
+    }
+
+    #[test]
+    fn controller_poll_budget_is_fair_and_never_defers_edit_events() {
+        use std::sync::atomic::Ordering;
+        let (mut app,key)=eq_app();
+        let desc=app.plugins.hosted[&key].plugin.lock().unwrap().desc().clone();
+        app.plugins.hosted.clear();
+        let mut probes=Vec::new();
+        for n in 0..3 {
+            let events=Arc::new(Mutex::new(Vec::new()));
+            let concrete=Arc::new(Mutex::new(CapturePlugin{delay:std::time::Duration::from_millis(3),bank:873,desc:desc.clone(),events:events.clone(),value:0.2,snapshot:None,reads:Default::default()}));
+            let plugin:Arc<Mutex<dyn os_host::Plugin>>=concrete.clone();
+            concrete.lock().unwrap().snapshot=Some(Arc::downgrade(&plugin));
+            let reads=concrete.lock().unwrap().reads.clone();
+            app.plugins.hosted.insert(key+n,crate::plugins::Hosted::new(plugin));
+            probes.push((events,reads));
+        }
+        app.params_tick();
+        for (_,reads) in &probes { reads.store(0,Ordering::Relaxed); }
+        for tick in 0..9 {
+            for (events,_) in &probes { events.lock().unwrap().push(os_host::ParamEvent::Value(879,0.5+tick as f64/100.)); }
+            let before:usize=probes.iter().map(|(_,r)|r.load(Ordering::Relaxed)).sum();
+            app.params_tick();
+            let after:usize=probes.iter().map(|(_,r)|r.load(Ordering::Relaxed)).sum();
+            assert_eq!(after-before,POLL_BATCH,"one slow batch exhausts the shared budget");
+            for n in 0..3 { assert_eq!(app.state.params.lists[&(key+n)].values[&879],0.5+tick as f64/100.); }
+        }
+        for (_,reads) in &probes { assert_eq!(reads.load(Ordering::Relaxed),3*POLL_BATCH,"no plugin starved"); }
+    }
+
+    #[test]
+    fn editor_input_defers_vst3_polling_but_keeps_live_edits_and_undo() {
+        use os_host::ParamEvent::{Begin, End, Value};
+        use std::sync::atomic::Ordering::Relaxed;
+
+        let (mut app, key) = eq_app();
+        let mut desc = app.plugins.hosted[&key].plugin.lock().unwrap().desc().clone();
+        desc.format = os_host::Format::Vst3;
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let reads = Arc::new(std::sync::atomic::AtomicUsize::default());
+        let concrete = Arc::new(Mutex::new(CapturePlugin {
+            delay: std::time::Duration::ZERO, bank: 873, desc,
+            events: events.clone(), value: 0.2, snapshot: None, reads: reads.clone(),
+        }));
+        let plugin: Arc<Mutex<dyn os_host::Plugin>> = concrete.clone();
+        concrete.lock().unwrap().snapshot = Some(Arc::downgrade(&plugin));
+        host_as(&mut app, key, plugin);
+        app.params_tick();
+        app.state.history.reset();
+        reads.store(0, Relaxed);
+
+        let id = 879;
+        events.lock().unwrap().extend([Begin(id), Value(id, 0.8), End(id)]);
+        app.update_params(true, true);
+        assert_eq!(reads.load(Relaxed), 0);
+        assert_eq!(app.state.params.lists[&key].values[&id], 0.8);
+        assert_eq!(app.state.history.len(), 1);
+        assert_eq!(app.state.params.last[0], Tweak::Plugin { key, index: 872 });
+
+        app.update_params(true, false);
+        assert_eq!(reads.load(Relaxed), POLL_BATCH);
+        app.key(&winit::keyboard::Key::Character("z".into()), true, false);app.host_commands();
+        assert_eq!(concrete.lock().unwrap().value, 0.2);
+    }
+
+    #[test]
+    fn frame_spreads_slow_vst3_parameter_discovery_across_instances() {
+        let (mut app, first) = eq_app();
+        let mut desc = app.plugins.hosted[&first].plugin.lock().unwrap().desc().clone();
+        desc.format = os_host::Format::Vst3;
+        app.plugins.hosted.clear();
+        app.state.params = ParamUi::default();
+        for key in first..first + 3 {
+            let concrete = Arc::new(Mutex::new(CapturePlugin {
+                delay: std::time::Duration::from_millis(3), bank: 873, desc: desc.clone(),
+                events: Default::default(), value: 0.2, snapshot: None, reads: Default::default(),
+            }));
+            let plugin: Arc<Mutex<dyn os_host::Plugin>> = concrete.clone();
+            concrete.lock().unwrap().snapshot = Some(Arc::downgrade(&plugin));
+            app.plugins.hosted.insert(key, crate::plugins::Hosted::new(plugin));
+        }
+        for initialized in 1..=3 {
+            app.update_params(true, false);
+            assert_eq!(app.state.params.lists.len(), initialized);
+            let list = &app.state.params.lists[&(first + initialized - 1)];
+            assert_eq!(list.values.len(), 873, "Undo's full baseline is retained");
+        }
+    }
+
+    #[cfg(any(windows, target_os = "macos"))]
+    #[test]
+    fn host_fader_drag_defers_strip_controller_reads_and_preserves_plugin_events() {
+        use std::sync::atomic::Ordering::Relaxed;
+        let (mut app, key) = eq_app();
+        let desc = app.plugins.hosted[&key].plugin.lock().unwrap().desc().clone();
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let reads = Arc::new(std::sync::atomic::AtomicUsize::default());
+        let controller = Arc::new(Mutex::new(CapturePlugin {
+            delay: std::time::Duration::ZERO, bank: 873, desc,
+            events: events.clone(), value: 0.2, snapshot: None, reads: reads.clone(),
+        }));
+        let plugin: Arc<Mutex<dyn os_host::Plugin>> = controller.clone();
+        controller.lock().unwrap().snapshot = Some(Arc::downgrade(&plugin));
+        app.plugins.hosted.insert(key, crate::plugins::Hosted::new(plugin));
+        crate::mixer::set_regular_layout(&mut app.state, crate::rack_mixer::VIEW);
+        app.state.vintage_2005 = false;
+        app.state.project.mixer[2].rack_strip = Some(os_model::RackStrip {
+            mapping: None, slot: 1, native_bypassed: false, eq_on: true,
+        });
+
+        app.params_tick();
+        let before = reads.load(Relaxed);
+        assert!(before > 0);
+        app.drag = Some(crate::app::Drag::Fader { track: 2, y0: 100., v0: 0.8, delta: 0.,
+            group: vec![(2, 0.8)], per_px: 0.01 });
+        events.lock().unwrap().push(os_host::ParamEvent::Value(879, 0.7));
+        app.params_tick();
+        assert_eq!(reads.load(Relaxed), before);
+        assert_eq!(app.state.params.lists[&key].values[&879], 0.7);
+
+        app.drag = None;
+        app.params_tick();
+        assert!(reads.load(Relaxed) > before);
+    }
+
+    /// A plugin of `bank` parameters with one value, whose window's events the test queues. With `snapshot` its values are
+    /// read by jobs, each taking `delay` and never under the audio lock; `reads` counts the values read.
+    struct CapturePlugin { delay:std::time::Duration, bank:usize, desc: os_host::Descriptor, events: Arc<Mutex<Vec<os_host::ParamEvent>>>, value:f64, snapshot:Option<Weak<Mutex<dyn os_host::Plugin>>>, reads:Arc<std::sync::atomic::AtomicUsize> }
+    impl CapturePlugin {
+        fn new(desc: os_host::Descriptor, events: Arc<Mutex<Vec<os_host::ParamEvent>>>, value: f64) -> Self {
+            Self { delay: std::time::Duration::ZERO, bank: 1, desc, events, value, snapshot: None, reads: Default::default() }
+        }
+    }
+
+    /// Opaque state and parameter events deliberately use separate queues, as
+    /// native editors do. The host cannot infer normalized bases from state keys.
+    struct OpaqueCapturePlugin {inner:CapturePlugin,state:serde_json::Value,edits:Vec<String>,loads:usize}
+    impl os_engine::Instrument for OpaqueCapturePlugin {
+        fn note_on(&mut self,_:u32,_:u8,_:f32){} fn note_off(&mut self,_:u32,_:u8){}
+        fn process(&mut self,_:u32,_:&mut[f32],_:&mut[f32]){}
+    }
+    impl os_engine::HostedEffect for OpaqueCapturePlugin {fn process_fx(&mut self,_:u32,_:&mut[f32],_:&mut[f32]){}}
+    impl os_host::Plugin for OpaqueCapturePlugin {
+        fn desc(&self)->&os_host::Descriptor{&self.inner.desc}
+        fn param_count(&self)->usize{self.inner.bank}
+        fn param_info(&self,index:usize)->Option<os_host::ParamInfo>{os_host::Plugin::param_info(&self.inner,index)}
+        fn param_value(&self,id:u32)->Option<f64>{os_host::Plugin::param_value(&self.inner,id)}
+        fn set_param(&mut self,id:u32,v:f64)->bool{os_host::Plugin::set_param(&mut self.inner,id,v)}
+        fn take_param_events(&mut self)->Vec<os_host::ParamEvent>{os_host::Plugin::take_param_events(&mut self.inner)}
+        fn state_undo_supported(&self)->bool{true}
+        fn take_state_edits(&mut self)->Vec<String>{std::mem::take(&mut self.edits)}
+        fn activate(&mut self,_:u32)->bool{true} fn idle(&mut self){}
+        fn has_editor(&self)->bool{false} fn editor_open(&self)->bool{false}
+        fn open_editor(&mut self,_:*mut std::ffi::c_void,_:f32)->Result<(u32,u32),String>{Err(String::new())}
+        fn editor_size(&self)->Option<(u32,u32)>{None} fn close_editor(&mut self){}
+        fn save_state(&self)->Option<Vec<u8>>{
+            let mut state=self.state.clone();state["params"]["value"]=serde_json::json!(self.inner.value);
+            serde_json::to_vec(&state).ok()
+        }
+        fn load_state(&mut self,bytes:&[u8])->bool{
+            let bytes=if bytes.first()==Some(&b'{'){bytes}else{let Some(bytes)=bytes.get(8..)else{return false};bytes};
+            let Ok(state)=serde_json::from_slice::<serde_json::Value>(bytes)else{return false};
+            let Some(value)=state["params"]["value"].as_f64()else{return false};
+            self.inner.value=value;self.state=state;self.loads+=1;true
+        }
+    }
     impl os_engine::Instrument for CapturePlugin {
         fn note_on(&mut self, _: u32, _: u8, _: f32) {}
         fn note_off(&mut self, _: u32, _: u8) {}
@@ -1443,6 +2306,23 @@ mod tests {
         fn process_fx(&mut self, _: u32, _: &mut [f32], _: &mut [f32]) {}
     }
     impl os_host::Plugin for CapturePlugin {
+        fn param_values_job(&self)->Option<os_host::ParamValuesJob> {
+            self.param_values_job_range(0..self.bank)
+        }
+        fn param_values_job_range(&self, range: std::ops::Range<usize>)->Option<os_host::ParamValuesJob> {
+            let weak=self.snapshot.clone()?;
+            let value=self.value;
+            let reads=self.reads.clone();
+            let large=self.bank>64;
+            let delay=self.delay;
+            Some(Box::new(move || {
+                let plugin=weak.upgrade().unwrap();
+                assert!(plugin.try_lock().is_ok(),"controller snapshot must not own the audio lock");
+                if large { reads.fetch_add(range.len(), std::sync::atomic::Ordering::Relaxed); }
+                if !delay.is_zero() { std::thread::sleep(delay); }
+                range.map(|index| (7+index as u32,value)).collect()
+            }))
+        }
         fn programs(&self) -> Vec<(u32, u32, String)> {
             vec![(0, 0, "Soft".into()), (0, 1, "Bright".into())]
         }
@@ -1457,11 +2337,11 @@ mod tests {
         fn desc(&self) -> &os_host::Descriptor {
             &self.desc
         }
-        fn param_count(&self)->usize {1}
-        fn param_info(&self,_:usize)->Option<os_host::ParamInfo> {
-            Some(os_host::ParamInfo {id:7,name:"Peak Reduction".into(),unit:String::new(),group:String::new(),min:0.,max:1.,default:0.5,steps:0,automatable:true,read_only:false,hidden:false,bypass:false,enumerated:false})
+        fn param_count(&self)->usize {self.bank}
+        fn param_info(&self,index:usize)->Option<os_host::ParamInfo> {
+            Some(os_host::ParamInfo {id:7+index as u32,name:if self.desc.name==crate::plugins::LEMON_SAMPLER {"Reverse"} else {"Peak Reduction"}.into(),unit:String::new(),group:String::new(),min:0.,max:1.,default:0.5,steps:0,automatable:true,read_only:false,hidden:false,bypass:false,enumerated:false})
         }
-        fn param_value(&self,_:u32)->Option<f64> {Some(self.value)}
+        fn param_value(&self,_:u32)->Option<f64> {if self.bank<=64 {self.reads.fetch_add(1,std::sync::atomic::Ordering::Relaxed);}Some(self.value)}
         fn set_param(&mut self,_:u32,v:f64)->bool {self.value=v;true}
         fn take_param_events(&mut self)->Vec<os_host::ParamEvent> {let events=std::mem::take(&mut *self.events.lock().unwrap());for e in &events{if let os_host::ParamEvent::Value(_,v)=e{self.value=*v;}}events}
         fn activate(&mut self, _: u32) -> bool {

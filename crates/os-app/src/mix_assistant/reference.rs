@@ -2,17 +2,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Optional mix reference data. A loaded file supplies measurements, never DSP or code.
+//! Built-in, role-specific starting points for measured tonal and dynamics decisions.
 use super::{Level, Project, Role, Track, quality};
-use serde::Deserialize;
-use std::{collections::BTreeMap, io::Read, path::Path};
+#[cfg(test)]
+use {serde::Deserialize, std::collections::BTreeMap};
 
-pub(crate) const FILE: &str = "ML Studio Mix References.mlmixref";
-const HEADER: &[u8] = b"MLMIXREF/1\n";
-const MAX_BYTES: usize = 64 * 1024;
+mod built_in;
 
-#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[cfg_attr(test, derive(Deserialize), serde(rename_all = "snake_case"))]
 pub(super) enum Kind {
     AcousticGuitar,
     ElectricGuitar,
@@ -81,6 +79,11 @@ impl Kind {
         let words: Vec<_> = lower.split(|c: char| !c.is_alphanumeric()).collect();
         let has = |choices: &[&str]| choices.iter().any(|word| words.contains(word));
         match role {
+            Role::AcousticGuitar => Some(Self::AcousticGuitar),
+            Role::ElectricGuitar => Some(Self::ElectricGuitar),
+            Role::DistortedGuitar => Some(Self::DistortedGuitar),
+            Role::Snare | Role::SnareTop | Role::SnareBottom => Some(Self::Snare),
+            Role::Overheads => Some(Self::Drums),
             Role::Bass if has(&["808", "sub", "subbass"]) => Some(Self::SubBass),
             Role::Bass if has(&["deep", "synth"]) => Some(Self::DeepBass),
             Role::Drums if has(&["snare", "clap"]) => Some(Self::Snare),
@@ -133,7 +136,11 @@ impl Kind {
         Some(match role {
             Role::Bass => Self::Bass,
             Role::Kick => Self::Kick,
-            Role::Drums => Self::Drums,
+            Role::Snare | Role::SnareTop | Role::SnareBottom => Self::Snare,
+            Role::AcousticGuitar => Self::AcousticGuitar,
+            Role::ElectricGuitar => Self::ElectricGuitar,
+            Role::DistortedGuitar => Self::DistortedGuitar,
+            Role::Drums | Role::Overheads => Self::Drums,
             Role::LeadVocal | Role::BackingVocal => Self::Vocals,
             Role::Pad => Self::SynthPad,
             Role::Music | Role::Lead => Self::Instrument,
@@ -147,28 +154,27 @@ impl Kind {
     }
 }
 
-#[derive(Clone, Copy, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Copy)]
+#[cfg_attr(test, derive(Deserialize), serde(deny_unknown_fields))]
 pub(super) struct Dynamics {
     pub ratio: f64,
     pub attack_ms: f64,
     pub release_ms: f64,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[cfg_attr(test, derive(Deserialize), serde(deny_unknown_fields))]
 struct Tonal {
     centre: [f64; quality::HZ.len()],
     upper: [f64; quality::HZ.len()],
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[cfg_attr(test, derive(Deserialize), serde(deny_unknown_fields))]
 pub(super) struct Profile {
     tonal: Option<Tonal>,
     pub dynamics: Option<Dynamics>,
 }
 
+#[cfg(test)]
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Pack {
@@ -178,46 +184,32 @@ pub(super) struct Pack {
 #[derive(Default)]
 pub(super) enum Library {
     #[default]
+    BuiltIn,
+    #[cfg(test)]
     Absent,
-    Invalid,
+    #[cfg(test)]
     Loaded(Pack),
 }
-
 impl Library {
-    pub fn load() -> Self {
-        let beside_app = std::env::current_exe()
-            .ok()
-            .map(|path| path.with_file_name(FILE));
-        let profile = os_paths::user_dir().map(|p| p.join(FILE));
-        for path in beside_app.into_iter().chain(profile) {
-            match Pack::read(&path) {
-                Ok(Some(pack)) => return Self::Loaded(pack),
-                Ok(None) => (),
-                Err(()) => return Self::Invalid,
-            }
-        }
-        Self::Absent
-    }
-
     pub fn status(&self) -> &'static str {
         match self {
-            Self::Absent => "Built-in profiles",
-            Self::Invalid => "Reference pack unreadable · Using built-in profiles",
-            Self::Loaded(_) => "Reference profiles loaded",
+            Self::BuiltIn => "27 built-in references",
+            #[cfg(test)]
+            Self::Absent | Self::Loaded(_) => "",
         }
     }
 
     pub fn count(&self) -> usize {
         match self {
+            Self::BuiltIn => built_in::PROFILES.len(),
+            #[cfg(test)]
+            Self::Absent => 0,
+            #[cfg(test)]
             Self::Loaded(pack) => pack.profiles.len(),
-            _ => 0,
         }
     }
 
     pub fn get(&self, track: &Track, project: &Project) -> Option<(Kind, &Profile)> {
-        let Self::Loaded(pack) = self else {
-            return None;
-        };
         let role = track.role;
         let kind = Kind::named(role, &track.name)
             .or_else(|| {
@@ -235,30 +227,20 @@ impl Library {
                 suggestions.all(|kind| kind == first).then_some(first)
             })
             .or_else(|| Kind::fallback(role))?;
-        pack.profiles.get(&kind).map(|profile| (kind, profile))
+        match self {
+            Self::BuiltIn => Some((kind, &built_in::PROFILES[kind as usize])),
+            #[cfg(test)]
+            Self::Absent => None,
+            #[cfg(test)]
+            Self::Loaded(pack) => pack.profiles.get(&kind).map(|profile| (kind, profile)),
+        }
     }
 }
 
+#[cfg(test)]
 impl Pack {
-    fn read(path: &Path) -> Result<Option<Self>, ()> {
-        let file = match std::fs::File::open(path) {
-            Ok(file) => file,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(_) => return Err(()),
-        };
-        let mut data = Vec::new();
-        file.take(MAX_BYTES as u64 + 1)
-            .read_to_end(&mut data)
-            .map_err(|_| ())?;
-        Self::parse(&data).map(Some)
-    }
-
     pub(super) fn parse(data: &[u8]) -> Result<Self, ()> {
-        if data.len() > MAX_BYTES {
-            return Err(());
-        }
-        let pack: Self =
-            serde_json::from_slice(data.strip_prefix(HEADER).ok_or(())?).map_err(|_| ())?;
+        let pack: Self = serde_json::from_slice(data).map_err(|_| ())?;
         if pack.profiles.is_empty()
             || !pack.profiles.values().all(|p| {
                 (p.tonal.is_some() || p.dynamics.is_some())
@@ -320,5 +302,5 @@ pub(super) fn label(kind: Kind) -> &'static str {
 }
 
 pub(crate) fn startup_profile_count() -> usize {
-    Library::load().count()
+    Library::default().count()
 }

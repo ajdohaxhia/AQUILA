@@ -15,7 +15,22 @@ use crate::knobs::KnobId;
 use crate::vintage_rack_art as art;
 use crate::rack::{self as rk, FillHit, FillType, Tab};
 
-mod studio;
+mod sequencer;
+pub(crate) mod studio;
+pub(crate) const PATTERN_ADD_VISIBILITY: &str = "visible_rack-pattern-add";
+
+pub(crate) const DETACH_VISIBILITY: &str = "visible_rack-detach";
+
+fn detach_visible() -> bool {
+    crate::workspace_visibility::shown(DETACH_VISIBILITY)
+}
+
+fn detach_button(ui: &mut Ui, close_x: f32, center_y: f32) {
+    if detach_visible() {
+        super::detach_button(ui, Win::ChannelRack, Rect::new(close_x - 23.0, center_y - 8.5, 19.0, 17.0));
+    }
+}
+
 pub(crate) const STUDIO_FRAME_RADIUS: f32 = 10.0;
 
 pub const ROW_H: f32 = 36.0;
@@ -25,6 +40,7 @@ const STUDIO_TITLE_H: f32 = 56.0;
 const STUDIO_RULER_H: f32 = 30.0;
 const STUDIO_FOOTER_H: f32 = 44.0;
 const STUDIO_MARGIN: f32 = 14.0;
+const SMOOTH_ROW_INSET: f32 = 2.0;
 const STUDIO_NAME_X: f32 = 104.0;
 const STUDIO_NAME_W: f32 = 128.0;
 const STUDIO_CONTROLS_W: f32 = 151.0;
@@ -32,7 +48,20 @@ const STUDIO_SCROLL_GUTTER: f32 = 12.0;
 const STUDIO_GRAPH_H: f32 = 43.0;
 
 pub fn title_height(s: &State) -> f32 {
-    if s.vintage_2005 { 30.0 } else { STUDIO_TITLE_H }
+    if s.vintage_2005 { 30.0 } else if s.studio { super::pane::BAR } else { STUDIO_TITLE_H }
+}
+
+/// The numbers over the steps, what is under the rows, and what is left free around them.
+fn ruler_height(s: &State) -> f32 {
+    if s.studio { sequencer::RULER } else { STUDIO_RULER_H }
+}
+
+fn footer_height(s: &State) -> f32 {
+    if s.studio { sequencer::SCROLL } else { STUDIO_FOOTER_H }
+}
+
+fn margin(s: &State) -> f32 {
+    if s.studio { 0.0 } else { STUDIO_MARGIN }
 }
 
 pub fn row_pitch(s: &State) -> f32 {
@@ -44,7 +73,11 @@ pub fn base_name_width(s: &State) -> f32 {
 }
 
 pub fn step_width(s: &State) -> f32 {
-    if s.vintage_2005 { 16.0 } else { STEP_W }
+    if s.vintage_2005 { return 16.0; }
+    match crate::dock::rect(s, Win::ChannelRack) {
+        Some(pane) if s.studio => sequencer::step_width(s, pane.w),
+        _ => STEP_W,
+    }
 }
 
 /// The default frame shows one 16-step bar and fits smaller workspaces.
@@ -54,7 +87,7 @@ pub const DEFAULT_SIZE: (f32, f32) = (
 );
 
 pub fn height_overhead(s: &State) -> f32 {
-    if s.vintage_2005 { 96.0 } else { STUDIO_TITLE_H + STUDIO_RULER_H + STUDIO_FOOTER_H }
+    if s.vintage_2005 { 96.0 } else { title_height(s) + ruler_height(s) + footer_height(s) }
 }
 
 pub fn min_h(s: &State) -> f32 {
@@ -94,6 +127,10 @@ pub struct Cols {
 }
 
 pub fn cols(s: &State) -> Cols {
+    if s.ml_smooth && rk::show_steps() {
+        let w=(116.*s.rack.name_pct as f32/100.).round().max(42.);
+        return Cols { name_x:35., name_w:w, dx:w-116., slot_x:16., step_x:35.+w+152., loop_w:if s.rack.loop_mode {rk::LOOP_W}else{0.} };
+    }
     if s.vintage_2005 {
         // Compact vintage controls with real-sized labels and independent hit geometry.
         let name_w = (64.0 * s.rack.name_pct as f32 / 100.0).round().max(40.0);
@@ -102,6 +139,7 @@ pub fn cols(s: &State) -> Cols {
             slot_x: 125.0 + delta, step_x: 137.0 + delta,
             loop_w: if s.rack.loop_mode { rk::LOOP_W } else { 0.0 } };
     }
+    if s.studio { return sequencer::cols(s); }
     let name_w = (STUDIO_NAME_W * s.rack.name_pct as f32 / 100.0).round().max(40.0);
     Cols {
         name_x: STUDIO_NAME_X,
@@ -116,7 +154,7 @@ pub fn cols(s: &State) -> Cols {
 /// Width of a window showing one step (§5: W = 259 + 16·(n − 1) in the default layout).
 pub fn base_w(s: &State) -> f32 {
     let c = cols(s);
-    if s.vintage_2005 { c.step_x + step_width(s) + 16.0 + c.loop_w } else { c.step_x + STEP_W + STUDIO_MARGIN + STUDIO_SCROLL_GUTTER + c.loop_w }
+    if s.vintage_2005 { c.step_x + step_width(s) + 16.0 + c.loop_w } else { c.step_x + STEP_W + margin(s) + STUDIO_SCROLL_GUTTER + c.loop_w }
 }
 
 /// Smallest width (Lemon Studio's; FL's is 4 steps, §5): four beats of the project's signature, and never under the
@@ -143,7 +181,7 @@ fn compact_width(s: &State) -> f32 {
     if s.vintage_2005 {
         (columns.step_x + 28.0).max(180.0)
     } else {
-        (columns.step_x + STUDIO_MARGIN + STUDIO_SCROLL_GUTTER).max(414.0)
+        (columns.step_x + margin(s) + STUDIO_SCROLL_GUTTER).max(414.0)
     }
 }
 
@@ -169,8 +207,22 @@ fn plain_steps(notes: &[os_model::Note], ch: u16) -> bool {
 
 /// The window's outer rectangle.
 pub fn rect(s: &State) -> Rect {
+    if s.native_view == Some(Win::ChannelRack) {
+        return s.work_rect();
+    }
+    if let Some(r) = crate::dock::rect(s, Win::ChannelRack) { return r; }
     let width = if rk::show_steps() { s.rack_size.0.max(min_w(s)) } else { compact_width(s) };
-    Rect::new(s.rack_pos.0, s.rack_pos.1, width, s.rack_size.1.max(min_h(s)))
+    let y = super::workspace_window_y(s, s.rack_pos.1);
+    let height = (s.rack_size.1 - (y - s.rack_pos.1)).max(min_h(s));
+    if s.ml_clear && s.screen.0 > 0. && s.screen.1 > 0. {
+        // A saved layout can exceed the remaining workspace after a DPI,
+        // toolbar or Browser change. Keep the resize edges in the paint clip.
+        let work = s.work_rect();
+        let x = s.rack_pos.0.clamp(work.x, (work.right() - min_w(s)).max(work.x));
+        let y = y.min((work.bottom() - min_h(s)).max(work.y));
+        return Rect::new(x, y, width.min(work.right() - x), height.min(work.bottom() - y));
+    }
+    Rect::new(s.rack_pos.0, y, width, height)
 }
 
 /// Where the window paints: its rect and the graph editor, which hangs below it (§14).
@@ -199,8 +251,8 @@ pub fn panel(s: &State) -> Rect {
     if s.vintage_2005 {
         Rect::span(win.x + 5.0, win.right() - 6.0, win.y + 30.0, win.bottom() - 30.0)
     } else {
-        Rect::span(win.x + STUDIO_MARGIN, win.right() - STUDIO_MARGIN,
-            win.y + STUDIO_TITLE_H + STUDIO_RULER_H, win.bottom() - STUDIO_FOOTER_H)
+        Rect::span(win.x + margin(s), win.right() - margin(s),
+            win.y + title_height(s) + ruler_height(s), win.bottom() - footer_height(s))
     }
 }
 
@@ -209,12 +261,19 @@ pub(crate) fn row_view(s: &State) -> Rect {
     let panel = panel(s);
     let gutter = if !s.vintage_2005 { STUDIO_SCROLL_GUTTER }
         else if content_h(s) > panel.h + 0.5 { 11.0 } else { 0.0 };
-    Rect::new(panel.x, panel.y, (panel.w - gutter).max(0.0), panel.h)
+    // Smooth row headers begin inside the window border, to the left of the standard panel margin.
+    let left = if s.ml_smooth && rk::show_steps() { rect(s).x + SMOOTH_ROW_INSET } else { panel.x };
+    Rect::new(left, panel.y, (panel.right() - gutter - left).max(0.0), panel.h)
 }
 
 /// Steps that fit the window width (§3: 16 at the default width, 36 at 819 px).
 pub fn visible_steps(s: &State) -> u32 {
     if !rk::show_steps() { return 0; }
+    if s.studio {
+        let c = cols(s);
+        let room = rect(s).w - c.step_x - STUDIO_SCROLL_GUTTER - c.loop_w;
+        return ((room / step_width(s) + 0.01).floor() as i32).max(1) as u32;
+    }
     (((rect(s).w - base_w(s)) / step_width(s)).floor() as i32 + 1).max(1) as u32
 }
 
@@ -235,11 +294,12 @@ impl RowPos {
 
 pub fn layout(s: &State) -> Vec<RowPos> {
     let mut y = row_padding(s) + 2.0;
+    let pitch = row_pitch(s);
     rk::shown(s)
         .into_iter()
         .map(|row| {
             let zipped = s.rack.zipped.contains(&row);
-            let p = RowPos { row, top: y, zipped, pitch: row_pitch(s) };
+            let p = RowPos { row, top: y, zipped, pitch };
             y += p.pitch() + graph_lane(s, &p);
             p
         })
@@ -256,7 +316,11 @@ fn graph_lane(s: &State, row: &RowPos) -> f32 {
 
 /// Height of the shown rows and inline graph editor.
 pub fn rows_h(s: &State) -> f32 {
-    layout(s).iter().map(|row| row.pitch() + graph_lane(s, row)).sum()
+    rows_height(s, &layout(s))
+}
+
+fn rows_height(s: &State, rows: &[RowPos]) -> f32 {
+    rows.iter().map(|row| row.pitch() + graph_lane(s, row)).sum()
 }
 
 /// Height of all rows plus the padding (content pixels for the vertical scroll bar).
@@ -274,16 +338,24 @@ pub(crate) fn row_y(s: &State, p: &RowPos) -> f32 {
     panel(s).y + p.top - scroll(s) - 2.0
 }
 
+pub(crate) fn screen_rows(s: &State) -> impl Iterator<Item = (RowPos, f32)> + use<> {
+    let rows = layout(s);
+    let panel = panel(s);
+    let height = rows_height(s, &rows) + 2.0 * row_padding(s);
+    let scroll = s.rack_scroll.clamp(0.0, (height - panel.h).max(0.0));
+    rows.into_iter().map(move |row| (row, panel.y + row.top - scroll - 2.0))
+}
+
 /// The channel row at screen y `y` (inside the rows panel), if any.
 pub fn row_at(s: &State, y: f32) -> Option<usize> {
     let inner = panel(s);
     if y < inner.y || y >= inner.bottom() {
         return None;
     }
-    layout(s).into_iter().find(|p| {
-        let band = row_y(s, p);
+    screen_rows(s).find(|(p, band)| {
+        let band = *band;
         y >= band && y < band + p.pitch()
-    }).map(|p| p.row)
+    }).map(|(p, _)| p.row)
 }
 
 fn draw_row_drag(ui: &mut Ui, view: Rect, frame: &FrameInfo) {
@@ -307,15 +379,15 @@ pub fn name_rect(s: &State, r: usize) -> Option<Rect> {
     let p = layout(s).into_iter().find(|p| p.row == r)?;
     let c = cols(s);
     let ry = row_y(s, &p);
-    Some(Rect::new(s.rack_pos.0 + c.name_x, ry, c.name_w, if s.vintage_2005 { 28.0 } else { ROW_H - 2.0 }))
+    Some(Rect::new(rect(s).x + c.name_x, ry, c.name_w, if s.vintage_2005 { 28.0 } else { ROW_H - 2.0 }))
 }
 
 /// The step column under screen x `x` (any row), if inside the step area.
 pub fn step_at(s: &State, x: f32) -> Option<u32> {
     if !rk::show_steps() { return None; }
     let c = cols(s);
-    let left = s.rack_pos.0 + c.step_x;
-    if !s.vintage_2005 && (x < left || x >= left + visible_steps(s) as f32 * STEP_W) {
+    let left = rect(s).x + c.step_x;
+    if !s.vintage_2005 && (x < left || x >= left + visible_steps(s) as f32 * step_width(s)) {
         return None;
     }
     let f = (x - left + sx(s)) / step_width(s);
@@ -347,27 +419,60 @@ pub fn graph_rect(s: &State) -> Option<Rect> {
         return Some(Rect::new(panel.x, row_y(s, &p) + p.pitch(), panel.w - STUDIO_SCROLL_GUTTER, STUDIO_GRAPH_H - 4.0));
     }
     let c = cols(s);
-    let x = s.rack_pos.0 + c.step_x - 2.0;
+    let window = rect(s);
+    let x = window.x + c.step_x - 2.0;
     let w = visible_steps(s) as f32 * step_width(s) + 3.0;
-    Some(Rect::new(x, row_y(s, &p) + if s.vintage_2005 {28.0} else {27.0}, w, GRAPH_H))
+    let y = row_y(s, &p) + VINTAGE_ROW_H;
+    let y = if s.native_view == Some(Win::ChannelRack) {
+        y.min(window.bottom() - GRAPH_H - 8.0).max(window.y + title_height(s))
+    } else {
+        y
+    };
+    Some(Rect::new(x, y, w, GRAPH_H))
 }
 
-/// The columns of the steps playing at ticks `a` and `b` in pattern mode, when they differ: lit steps down the
-/// column and the footer marker (§16) are all that a new step changes.
-pub fn step_columns(s: &State, a: f64, b: f64) -> Vec<Rect> {
-    if !rk::show_steps() { return Vec::new(); }
-    let per_step = f64::from(rk::per_step(s).max(1));
+pub(crate) fn play_step(s: &State, tick: f64, song: bool) -> Option<u32> {
     let len = rk::pattern_steps(s).max(1);
-    let step = |t: f64| (t / per_step).floor().max(0.0) as u32 % len;
-    let (ka, kb) = (step(a), step(b));
-    if ka == kb {
-        return Vec::new();
+    let per_step = f64::from(rk::per_step(s).max(1));
+    if song {
+        let tick = os_engine::engine::arrangement_pattern_tick(&s.project, s.pattern, tick)?;
+        let step = (tick / per_step) as u32;
+        return (step < len).then_some(step);
     }
+    Some((tick / per_step) as u32 % len)
+}
+
+fn mini_playhead_x(area: Rect, step: u32, len: u32) -> f32 {
+    (area.x + area.w * (step as f32 / len.max(1) as f32)).round()
+}
+
+/// Repair the rows at the old and new playback positions.
+pub fn step_columns(s: &State, before: Option<u32>, after: Option<u32>) -> Vec<Rect> {
+    if !rk::show_steps() || before == after { return Vec::new(); }
     let win = rect(s);
     let inner = panel(s);
-    let x0 = win.x + cols(s).step_x - sx(s);
+    let area = row_view(s);
+    let left = win.x + cols(s).step_x;
+    let w = step_width(s);
+    let step_grid = Rect::new(left, inner.y, visible_steps(s) as f32 * w, inner.h);
+    let scroll = sx(s);
+    let len = rk::pattern_steps(s);
     let bottom = win.bottom() - 22.0;
-    [ka, kb].into_iter().map(|k| Rect::new(x0 + step_width(s) * k as f32 - 2.0, inner.y, step_width(s) + 1.0, bottom - inner.y)).collect()
+    let mut damage = Vec::with_capacity(4);
+    for step in [before, after].into_iter().flatten() {
+        let x = left + w * step as f32 - scroll;
+        if s.studio {
+            // The step's number lights up over it.
+            damage.push(Rect::span(x - 2.0, x + w + 2.0, inner.y - ruler_height(s), win.bottom()));
+            continue;
+        }
+        damage.push(Rect::new(x - 2.0, inner.y, w + 2.0, bottom - inner.y));
+        if !s.vintage_2005 {
+            let x = mini_playhead_x(step_grid, step, len);
+            damage.push(Rect::new(x - 1.0, area.y, 3.0, area.h).intersect(&area));
+        }
+    }
+    damage
 }
 
 /// The bars area of the graph editor (above its tab row).
@@ -377,7 +482,7 @@ pub fn graph_bars(s: &State) -> Option<Rect> {
             Rect::new(g.x, g.y + 2.0, g.w, g.h - GRAPH_TABS_H - 4.0)
         } else {
             let x = rect(s).x + cols(s).step_x;
-            Rect::new(x, g.y + 4.0, visible_steps(s) as f32 * STEP_W, g.h - 8.0)
+            Rect::new(x, g.y + 4.0, visible_steps(s) as f32 * step_width(s), g.h - 8.0)
         }
     })
 }
@@ -403,7 +508,7 @@ fn shorten(ui: &mut Ui, f: Font, text: &str, w: f32) -> String {
 
 pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
     if !s.vintage_2005 {
-        return studio::paint(ui, s, f);
+        return if s.studio { sequencer::paint(ui, s, f) } else { studio::paint(ui, s, f) };
     }
     let t = ui.t;
     let show_steps = rk::show_steps();
@@ -430,6 +535,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
     let bar = Rect::span(x + 1.0, x + w - 1.0, y + 1.0, y + 29.0);
     ui.hit(bar, Action::WinDrag(Win::ChannelRack), "Channel rack - drag to move");
     title_bar(ui, s, win, c, f);
+    crate::loop_starter::paint_controls(ui, s, win);
 
     // Rows panel (§1, §3).
     let inner = panel(s);
@@ -457,15 +563,13 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
     let bars = if show_steps { rk::pattern_bars(s, len * per_step) } else { Vec::new() };
     let pat = s.project.pattern(s.pattern);
     let notes: &[os_model::Note] = pat.map_or(&[], |p| &p.notes);
-    // Playback position (pattern mode): the current step (§16).
-    let cur_step = (f.playing && !f.song).then(|| (f.tick / f64::from(per_step)).floor() as u32);
+    let cur_step = f.rack_play_step;
     let step_x0 = x + c.step_x;
     let steps_right = (step_x0 + steps_shown as f32 * step_width(s) - 2.0).min(rows_clip.right());
 
     ui.c.push_clip(rows_clip);
-    for p in layout(s) {
+    for (p, ry) in screen_rows(s) {
         let i = p.row;
-        let ry = row_y(s, &p);
         if ry + p.pitch() < rows_clip.y - 4.0 || ry - 4.0 > rows_clip.bottom() {
             continue;
         }
@@ -478,7 +582,12 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
             let zr = Rect::new(nb.x, ry + 1.0, nb.w, 7.0);
             ui.hit(Rect::new(zr.x, zr.y - 2.0, zr.w, rk::ZIP_H), Action::ChannelSelect(i), "Zipped channel - Alt+U unzips all");
             let col = ch.color.map(rgb).unwrap_or(t.name_button);
-            ui.c.fill_rrect(zr, 2.0, if focused { col.shade(0.2) } else { col });
+            if t.style.neon_3036 {
+                let ink = os_ui::kit::neon_track_ink(ch.color.map(rgb), t.note_top);
+                os_ui::kit::neon_face(ui.c, t, zr, 2.0, ink, os_ui::kit::State::NORMAL.with_on(focused || selected));
+            } else {
+                ui.c.fill_rrect(zr, 2.0, if focused { col.shade(0.2) } else { col });
+            }
             if selected {
                 ui.c.fill_rect(Rect::new(x + c.slot_x - 1.0, zr.y, 8.0, zr.h), t.accent);
             }
@@ -508,7 +617,10 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
                 (true, Some(col)) => rgb(col).mix(t.rack_row_box, 0.5),
                 _ => t.rack_row_box,
             };
-            if lemon {
+            if t.style.neon_3036 {
+                let ink = os_ui::kit::neon_track_ink(ch.color.filter(|_| s.rack.colorful).map(rgb), t.note_top);
+                os_ui::kit::neon_face(ui.c, t, mb, 3.0, ink, os_ui::kit::State::hover(mhov));
+            } else if lemon {
                 lk::small_box(ui.c, t, mb, face, mhov);
             } else {
                 ui.c.fill_rrect(mb, 3.0, t.rack_control_border);
@@ -528,7 +640,12 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
         row_knob(ui, px + 9.0, ry + 13.0, s.knob(KnobId::ChanPitch(i)), false);
         let follow = Rect::new(px + 20.0, ry + 5.0, 16.0, 17.0);
         let hov=ui.hit(follow, Action::RackPitchFollow(i), "Global Pitch Follow: toggle without changing the current pitch");
-        if t.style.vintage_2005 {
+        if t.style.neon_3036 {
+            let state = os_ui::kit::State::hover(hov).with_on(ch.misc.main_pitch);
+            let ink = os_ui::kit::ink(t, state);
+            os_ui::kit::neon_face(ui.c, t, follow, 3.0, ink, state);
+            ui.c.text_center(Font::new(10), follow, ink, "G");
+        } else if t.style.vintage_2005 {
             os_ui::kit::bordered(ui.c, follow, 0.0, t.window_border, t.sunken);
             ui.c.text_center(Font::new(10), follow, if ch.misc.main_pitch { t.accent } else { t.text_dim }, "G");
         } else {
@@ -544,7 +661,10 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
         let face = if nhov { face.shade(0.06) } else { face };
         // The name text is brighter under High visibility (`crate::high_visibility::rack_name`).
         let name_c = crate::high_visibility::rack_name(t, lemon, hv);
-        let col = if t.style.vintage_2005 {
+        let col = if t.style.neon_3036 {
+            let ink = os_ui::kit::neon_track_ink(ch.color.map(rgb), t.note_top);
+            os_ui::kit::neon_face(ui.c, t, nb, 3.0, ink, os_ui::kit::State::hover(nhov).with_on(focused || selected))
+        } else if t.style.vintage_2005 {
             art::name(ui.c,nb,ch.color.map(rgb),nhov);
             t.text
         } else if lemon {
@@ -558,15 +678,22 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
             if focused { col.shade(0.25) } else { col }
         };
         midi_glow(ui, s, ch, nb);
-        let label = ch.name.clone().unwrap_or_else(|| format!("Channel {}", ch.index + 1));
+        let label = crate::loop_starter::rack_role_label(ch).map(str::to_owned)
+            .or_else(|| ch.name.clone()).unwrap_or_else(|| format!("Channel {}", ch.index + 1));
         let nf = if s.vintage_2005 { Font::vintage(11) } else { Font::new(14) };
-        let label = shorten(ui, nf, &label, nb.w - 8.0);
+        let icon=crate::channel_icons::shown(s,crate::channel_icons::Target::Channel(i));
+        let has_icon=icon.is_some();
+        let mut name_rect=nb;
+        // The vintage routing box keeps its existing right-hand area.
+        if has_icon && s.vintage_2005 {name_rect.w=(name_rect.w-18.).max(0.);}
+        let label_rect=if has_icon {crate::channel_icons::picture_label(ui.c,icon,name_rect.inset(3.),col)}else{nb};
+        let label = shorten(ui, nf, &label, label_rect.w - if has_icon {2.}else{8.});
         ui.c.push_clip(nb.inset(1.0));
         if s.rack.align_left.unwrap_or(false) {
             let lh = ui.c.line_height(nf);
-            ui.c.text(nf, nb.x + if lemon { 9.0 } else { 5.0 }, (nb.cy() - lh / 2.0).round(), col, &label);
+            let left=if has_icon {label_rect.x+2.}else{nb.x+if lemon{9.}else{5.}};
+            ui.c.text(nf,left,(nb.cy() - lh / 2.0).round(),col,&label);
         } else {
-            let label_rect=nb;
             if s.vintage_2005 {
                 ui.c.text_center(nf,Rect::new(label_rect.x+1.,label_rect.y+1.,label_rect.w,label_rect.h),Color::rgb(0x333d42),&label);
             }
@@ -614,19 +741,16 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
             let block=Rect::span(step_x0,steps_right,ry+2.0,ry+25.0);
             ui.c.fill_rrect(block,3.0,t.sunken);
             if let Some(w)=ch.sample_path.as_deref().and_then(|p|s.playlist.wave(p)) {
-                let width=block.w.max(1.0) as usize;
-                for k in 0..width {
-                    let a=k*w.peaks.len()/width;
-                    let b=((k+1)*w.peaks.len()/width).max(a+1).min(w.peaks.len());
-                    let (lo,hi)=w.peaks[a.min(w.peaks.len())..b].iter().fold((0f32,0f32),|(lo,hi),(l,h)|(lo.min(*l),hi.max(*h)));
-                    ui.c.line(block.x+k as f32,block.cy()-hi*block.h*0.45,block.x+k as f32,block.cy()-lo*block.h*0.45,1.0,t.accent);
-                }
+                waveform(ui, block, &w.peaks, t.accent);
             }
             ui.hit(block.intersect(&rows_clip),Action::ChannelSelect(i),"Audio waveform: click for sample settings; right-click for channel menu");
         } else if s.rack_roll_view || !plain_steps(notes, ch.index) {
             let block = Rect::span(step_x0 - 2.0, steps_right + 2.0, ry - 2.0, ry + if s.vintage_2005 {26.0} else {28.0});
-            mini_roll(ui, block, notes, ch.index, per_step, &bars, focused);
-            ui.hit(block.intersect(&rows_clip), Action::RackRoll(i), "Piano roll preview - click to open the Piano roll");
+            let wave = mini_roll(ui, s, block, notes, i, per_step, &bars);
+            let hint = if wave { "Loop waveform - click to open the Piano roll" }
+                else { "Piano roll preview - click to open the Piano roll" };
+            ui.hit(block.intersect(&rows_clip), Action::RackRoll(i), hint);
+            loop_cycle_button(ui, s, i, block.intersect(&rows_clip));
         } else {
             let row_len = rk::row_len(s, i);
             ui.hit(Rect::span(step_x0-1.,steps_right,ry,ry+p.pitch()).intersect(&rows_clip),Action::RackStepGap,"Drag between steps to select channels");
@@ -635,7 +759,7 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
                 let sr = Rect::new(step_x0 + step_width(s) * k as f32 - sx, ry + if s.vintage_2005 {0.0} else {4.0}, step_width(s) - if s.vintage_2005 { 0.0 } else { 3.0 }, if s.vintage_2005 { 28.0 } else { 19.0 });
                 let on = rk::step_on(notes, ch.index, k, per_step);
                 let hov = ui.hit(sr.intersect(&step_area), Action::Step(i, k), "Step - click or drag to paint (left / right)");
-                step_button(ui, sr, (k / group) % 2 == 1, on, k >= row_len, hov, on && cur_step.is_some_and(|c| c % len.max(1) == k));
+                step_button(ui, sr, (k / group) % 2 == 1, on, k >= row_len, hov, on && cur_step == Some(k));
             }
             ui.c.pop_clip();
         }
@@ -697,7 +821,6 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
     resize_handles(ui, s, win, show_steps);
     if !show_steps { return; }
     if let Some(k) = cur_step {
-        let k = k % len.max(1);
         let px = step_x0 + step_width(s) * k as f32 - sx;
         if px >= step_x0 - 1.0 && px + 13.0 <= steps_right + 2.0 {
             if lemon {
@@ -732,16 +855,32 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo) {
 }
 
 fn resize_handles(ui: &mut Ui, s: &State, win: Rect, show_steps: bool) {
+    if s.native_view == Some(Win::ChannelRack) {
+        return;
+    }
+    use super::{RESIZE_CORNER, RESIZE_INSIDE, RESIZE_OUTSIDE};
     let (right, bottom) = (win.right(), win.bottom());
-    let bottom_end = if show_steps { right - 8.0 } else { right + 4.0 };
-    ui.hit(Rect::span(win.x, bottom_end, bottom - 3.0, bottom + 4.0),
+    let inside = if s.ml_clear { 8. } else { RESIZE_INSIDE };
+    let corner = if s.ml_clear { 16. } else { RESIZE_CORNER };
+    let bottom_end = if show_steps { right - corner } else { right + RESIZE_OUTSIDE };
+    let hot = ui.hit(Rect::span(win.x, bottom_end, bottom - inside, bottom + RESIZE_OUTSIDE),
         Action::RackResize(EDGE_BOTTOM), "Drag to resize");
+    if s.ml_clear {
+        let color = if hot { ui.t.accent_dim } else { ui.t.text_faint };
+        ui.c.fill_cell(Rect::new(win.cx() - 19., bottom - 5., 38., 2.), color);
+    }
     if show_steps {
-        let top = win.y + if s.vintage_2005 { 29.0 } else { STUDIO_TITLE_H };
-        ui.hit(Rect::span(right - 3.0, right + 4.0, top, bottom - 8.0),
+        let top = win.y + if s.vintage_2005 { 29.0 } else { title_height(s) };
+        ui.hit(Rect::span(right - inside, right + RESIZE_OUTSIDE, top, bottom - corner),
             Action::RackResize(EDGE_RIGHT), "Drag to resize");
-        ui.hit(Rect::span(right - 10.0, right + 4.0, bottom - 10.0, bottom + 4.0),
+        let hot = ui.hit(Rect::span(right - corner, right + RESIZE_OUTSIDE, bottom - corner, bottom + RESIZE_OUTSIDE),
             Action::RackResize(EDGE_RIGHT | EDGE_BOTTOM), "Drag to resize");
+        if s.ml_clear {
+            let color = if hot { ui.t.accent_dim } else { ui.t.text_faint };
+            for d in [8., 12.] {
+                ui.c.line(right - d, bottom - 4., right - 4., bottom - d, 1., color);
+            }
+        }
     }
 }
 
@@ -762,11 +901,13 @@ fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInfo) {
         let q=0.75;
         let old=ui.c.rescale(ui.c.scale*q);
         let (hx,hy,hr)=(x/q,y/q,r/q);
+        let shift = if detach_visible() { 30.0 } else { 0.0 };
+        let buttons = hr - shift;
         art::header_middle(ui.c,Rect::new(hx,hy,win.w/q,32.));
         art::header_left(ui.c,Rect::new(hx,hy,132.,32.));
-        art::header_swing(ui.c,Rect::new(hr-198.,hy,96.,32.),s.knob(KnobId::Swing));
-        art::header_graph(ui.c,Rect::new(hr-100.,hy,32.,32.));
-        art::header_roll(ui.c,Rect::new(hr-68.,hy,32.,32.));
+        art::header_swing(ui.c,Rect::new(buttons-198.,hy,96.,32.),s.knob(KnobId::Swing));
+        art::header_graph(ui.c,Rect::new(buttons-100.,hy,32.,32.));
+        art::header_roll(ui.c,Rect::new(buttons-68.,hy,32.,32.));
         ui.c.unscale(old);
         let left=|dx,dy,w,h|Rect::new(x+dx*q,y+dy*q,w*q,h*q);
         let right=|dx,dy,w,h|Rect::new(r-dx*q,y+dy*q,w*q,h*q);
@@ -774,8 +915,8 @@ fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInfo) {
             (left(10.,4.,22.,24.),Action::RackOptions,"Channel options",false),
             (left(72.,6.,20.,20.),Action::RackSpeaker,"Play pattern",f.playing && !f.song),
             (left(94.,8.,14.,16.),Action::RackLoop,"Loop mode",s.rack.loop_mode),
-            (right(100.,2.,32.,28.),Action::RackGraph,"Graph editor",s.rack.graph_open),
-            (right(68.,2.,32.,28.),Action::RackRollView,"Step / piano roll view",s.rack_roll_view),
+            (right(100.+shift,2.,32.,28.),Action::RackGraph,"Graph editor",s.rack.graph_open),
+            (right(68.+shift,2.,32.,28.),Action::RackRollView,"Step / piano roll view",s.rack_roll_view),
         ] {
             let hot=ui.hit(b,action,hint);
             if on {ui.c.stroke_rrect(b.inset(1.),1.,1.,Color::rgb(0xd5ae76));}
@@ -787,8 +928,9 @@ fn title_bar(ui: &mut Ui, s: &State, win: Rect, c: Cols, f: &FrameInfo) {
             ui.c.fill_rect(length.inset(2.),Color::rgb(0x6e9395));
             ui.c.text_center(Font::vintage(10),length,Color::rgb(0x233a3c),&n.to_string());
         }
-        ui.hit(right(198.,3.,92.,26.),Action::Knob(KnobId::Swing),s.knob_text(KnobId::Swing));
+        ui.hit(right(198.+shift,3.,92.,26.),Action::Knob(KnobId::Swing),s.knob_text(KnobId::Swing));
         let close=right(31.,3.,24.,24.);
+        detach_button(ui, close.x, close.cy());
         let hot=ui.hit(close,Action::CloseWin(Win::ChannelRack),"Close");
         icons::draw(ui.c,Icon::Close,close.inset(4.),if hot {t.glyph}else{t.text_dim});
         return;
@@ -979,8 +1121,11 @@ fn vintage_compact_title(ui: &mut Ui, s: &State, win: Rect, f: &FrameInfo) {
         }
         icons::draw(ui.c, icon, rect.inset(3.0), if active { ui.t.accent } else { ui.t.glyph });
     }
+    detach_button(ui, win.right() - 23.0, win.y + 11.0);
     let caption = crate::prefs::language::Language::current().text("Channel rack");
-    ui.c.text_clip(Font::vintage(11), win.x + 72.0, win.y + 5.0, win.w - 101.0, ui.t.text, caption);
+    let reserve = if detach_visible() { 124.0 } else { 101.0 };
+    let offset = if crate::workspace_visibility::shown(crate::loop_starter::VISIBILITY) { 43.0 } else { 0.0 };
+    ui.c.text_clip(Font::vintage(11), win.x + 72.0 + offset, win.y + 5.0, win.w - reserve - offset, ui.t.text, caption);
 }
 
 /// One step button (§3): bordered, lighter at the top, a dark dash below the top edge (red at the play position).
@@ -992,14 +1137,32 @@ fn midi_glow(ui: &mut Ui, s: &State, channel: &os_model::Channel, tile: Rect) {
     ui.live(Live::MidiRack(channel.index), tile);
     let level = s.midi_activity.row(channel.index);
     if level > 0.0 {
-        let blue = Color::rgb(0x84d2ff);
+        let blue = ui.t.brand_lit(os_theme::design::lemon::HIGHLIGHT);
         ui.c.fill_rrect(tile.inset(1.0), 3.0, blue.with_alpha((53.0 * level) as u8));
         ui.c.stroke_rrect(tile.inset(0.8), 3.0, 1.4, blue.with_alpha((225.0 * level) as u8));
     }
 }
 
+fn neon_step(ui: &mut Ui, r: Rect, odd: bool, on: bool, past_len: bool, hovered: bool, playing: bool, enabled: Color) {
+    let t = ui.t;
+    let dormant = if odd { t.step_b } else { t.step_a };
+    let rim = if playing { t.accent } else if on { enabled } else if hovered {
+        t.note_top
+    } else if past_len { dormant } else { dormant.mix(t.button_border,0.32) };
+    let face = if on { t.grid.mix(enabled,0.45) } else { t.grid.mix(dormant,0.46) };
+    ui.c.fill_rrect(r,2.5,t.grid);
+    ui.c.fill_rect_gradient(r.inset(1.), face, t.grid.mix(face,0.48),2.);
+    ui.c.stroke_rrect(r.inset(0.6),2.3,1.1,rim);
+    if on || playing {
+        let width=(r.w*0.54).clamp(1.,12.);
+        ui.c.fill_rrect(Rect::new(r.cx()-width/2.,r.y+3.,width,1.6),0.8,rim.shade(0.62));
+    }
+}
+
 fn step_button(ui: &mut Ui, r: Rect, odd: bool, on: bool, past_len: bool, hov: bool, playing: bool) {
     let t = ui.t;
+    let enabled = t.enabled_step(odd);
+    if t.style.neon_3036 { return neon_step(ui, r, odd, on, past_len, hov, playing, enabled); }
     if t.style.vintage_2005 {
         match (odd,on) {
             (false,false)=>art::step_gray(ui.c,r), (true,false)=>art::step_red(ui.c,r),
@@ -1012,7 +1175,7 @@ fn step_button(ui: &mut Ui, r: Rect, odd: bool, on: bool, past_len: bool, hov: b
     }
     let finish = t.appearance.rack_steps.or(t.appearance.buttons);
     if finish.is_some() || t.appearance.small_radius.is_some() {
-        let color = if on { t.step_on } else {
+        let color = if on { enabled } else {
             match (past_len, odd) {
                 (false, false) => t.step_a,
                 (false, true) => t.step_b,
@@ -1029,7 +1192,7 @@ fn step_button(ui: &mut Ui, r: Rect, odd: bool, on: bool, past_len: bool, hov: b
         return;
     }
     if super::lemon(ui) {
-        return lk::step(ui.c, t, r, on, odd, past_len, hov, playing);
+        return lk::step(ui.c, t, r, on, odd, past_len, hov, playing, enabled);
     }
     let (border, face) = match (past_len, odd) {
         (false, false) => (t.rack_control_border.shade(-0.1), t.step_a),
@@ -1037,7 +1200,7 @@ fn step_button(ui: &mut Ui, r: Rect, odd: bool, on: bool, past_len: bool, hov: b
         (true, false) => (t.step_dim_border, t.step_dim_a),
         (true, true) => (t.step_dim_border, t.step_dim_b),
     };
-    let face = if on { t.step_on } else { face };
+    let face = if on { enabled } else { face };
     let face = if hov { face.shade(0.1) } else { face };
     ui.c.fill_rrect(r, 2.5, border);
     let f = r.inset(1.0);
@@ -1066,7 +1229,7 @@ fn graph_editor(ui: &mut Ui, s: &State, sx: f32, first: u32, shown: u32) {
     let ch = s.project.channels.get(s.selected_channel).map(|c| c.index);
     let notes = rk::row_notes(s, s.selected_channel);
     ui.c.push_clip(bars);
-    let x0 = s.rack_pos.0 + cols(s).step_x;
+    let x0 = rect(s).x + cols(s).step_x;
     let group = rk::beat_steps(s);
     for k in first..first + shown + 1 {
         let cx = x0 + step_width(s) * k as f32 - sx;
@@ -1113,9 +1276,75 @@ fn graph_editor(ui: &mut Ui, s: &State, sx: f32, first: u32, shown: u32) {
 
 /// Mini piano roll of one channel (§6) in `block` (one 30 px row): the pattern's whole length spans the block,
 /// whatever the step scroll (§23). `bars`: the pattern's bars in ticks, the last ending at its length.
-fn mini_roll(ui: &mut Ui, block: Rect, notes: &[os_model::Note], ch: u16, per_step: u32, bars: &[(u32, u32)], focused: bool) {
+/// Draw an audio envelope in the available part of an existing sequence lane.
+fn waveform(ui: &mut Ui, block: Rect, peaks: &[(f32, f32)], ink: Color) {
+    let width = block.w.max(1.) as usize;
+    for pixel in 0..width {
+        let from = pixel * peaks.len() / width;
+        let end = ((pixel + 1) * peaks.len() / width).max(from + 1).min(peaks.len());
+        let (low, high) = peaks[from..end].iter().fold((0.0f32, 0.0f32), |(lo, hi), &(a, b)| {
+            (lo.min(a), hi.max(b))
+        });
+        let x = block.x + pixel as f32;
+        ui.c.line(x, block.cy() - high * block.h * 0.45, x, block.cy() - low * block.h * 0.45, 1., ink);
+    }
+}
+
+fn loop_cycle_button(ui: &mut Ui, s: &State, row: usize, lane: Rect) {
+    if !crate::loop_starter::can_cycle(s, row) {
+        return;
+    }
+    let (width, height) = ui.c.size();
+    let visible = lane.intersect(&Rect::new(0., 0., width, height));
+    if visible.w < 40. || visible.h < 20. {
+        return;
+    }
+    let r = Rect::new(visible.right() - 22., visible.cy() - 9., 18., 18.);
+    let hot = ui.hit(r, Action::LoopStarter(crate::loop_starter::Command::Cycle(row, true)), "Next loop in this channel");
+    let color = if hot { ui.t.button_hi } else { ui.t.sunken };
+    ui.c.fill_rrect(r, 4., color);
+    icons::draw(ui.c, Icon::Repeat, r.inset(3.), if hot { ui.t.accent } else { ui.t.glyph });
+}
+
+/// A sampler loop still uses its normal Piano Roll notes. Show the source audio
+/// at the notes' existing positions, using the same scale as the row preview.
+fn loop_waveform(ui: &mut Ui, s: &State, row: usize, block: Rect, notes: &[os_model::Note], end: u32) -> bool {
+    if !crate::loop_starter::can_cycle(s, row) || block.is_empty() {
+        return false;
+    }
+    let channel = &s.project.channels[row];
+    let triggers = || notes.iter().filter(|note| {
+        note.channel == channel.index && note.length > 0 && note.position < end
+    });
+    if triggers().next().is_none() {
+        return false;
+    }
+    let Some(wave) = channel.sample_path.as_deref().and_then(|path| s.playlist.wave(path)) else {
+        return false;
+    };
+    if wave.peaks.is_empty() {
+        return false;
+    }
+    let beats = channel.sound.stretch_time().unwrap_or_else(|| {
+        wave.secs() * s.project.tick_tempo(s.tempo) / 60.
+    });
+    let sample_ticks = (beats * f64::from(s.project.ppq.max(4))).round().max(1.) as u32;
+    let scale = block.w / end.max(1) as f32;
+    let ink = if channel.enabled { ui.t.accent } else { ui.t.text_dim };
+    for note in triggers() {
+        let ticks = note.length.min(end - note.position).min(sample_ticks);
+        let count = ((wave.peaks.len() as u64 * u64::from(ticks)).div_ceil(u64::from(sample_ticks))) as usize;
+        let x = block.x + note.position as f32 * scale;
+        let extent = Rect::new(x, block.y + 1., ticks as f32 * scale, (block.h - 2.).max(0.));
+        waveform(ui, extent, &wave.peaks[..count], ink);
+    }
+    true
+}
+
+fn mini_roll(ui: &mut Ui, s: &State, block: Rect, notes: &[os_model::Note], row: usize, per_step: u32, bars: &[(u32, u32)]) -> bool {
+    let ch = s.project.channels[row].index;
     // (separator, fill) for odd and even bars.
-    let shades = if focused {
+    let shades = if row == s.selected_channel {
         [(ui.t.s(0x040709), ui.t.s(0x111416)), (ui.t.s(0x000002), ui.t.s(0x0a0d0f))]
     } else {
         [(ui.t.s(0x0a0d0f), ui.t.s(0x171a1c)), (ui.t.s(0x030608), ui.t.s(0x101315))]
@@ -1138,11 +1367,15 @@ fn mini_roll(ui: &mut Ui, block: Rect, notes: &[os_model::Note], ch: u16, per_st
             ui.c.fill_rect(Rect::new(x,block.y+2.,1.,block.h-4.),Color::rgb(0x93ada7).with_alpha(22));
         }
     }
+    ui.c.push_clip(block);
+    if loop_waveform(ui, s, row, block, notes, end) {
+        ui.c.pop_clip();
+        return true;
+    }
     let mine: Vec<&os_model::Note> = notes.iter().filter(|n| n.channel == ch).collect();
     let lo = mine.iter().map(|n| n.key).min().unwrap_or(60);
     let hi = mine.iter().map(|n| n.key).max().unwrap_or(60);
     let range = f32::from((hi - lo).max(1));
-    ui.c.push_clip(block);
     for n in mine {
         let nx = x_of(n.position);
         let len = if n.length == 0 { per_step } else { n.length };
@@ -1160,6 +1393,7 @@ fn mini_roll(ui: &mut Ui, block: Rect, notes: &[os_model::Note], ch: u16, per_st
         }
     }
     ui.c.pop_clip();
+    false
 }
 
 /// Row knob (§3): dark ball, r 7, light pointer from the centre to the rim.
@@ -1341,14 +1575,15 @@ fn native_title(ui:&mut Ui,s:&State,win:Rect,f:&FrameInfo) {
     let (x,y,r)=(win.x,win.y,win.right());
     skin::draw(ui.c,"RackMiddle",0,Rect::new(x,y,win.w,22.));
     skin::native(ui.c,"RackLeft",0,x,y);
-    skin::native(ui.c,"RackSwing",0,r-154.,y);
+    let buttons = r - if detach_visible() { 22.0 } else { 0.0 };
+    skin::native(ui.c,"RackSwing",0,buttons-154.,y);
     skin::native(ui.c,"RackEnd",0,r-27.,y);
-    let swing=Rect::new(r-125.,y+2.,44.,16.);
+    let swing=Rect::new(buttons-125.,y+2.,44.,16.);
     ui.hit(swing,Action::Knob(KnobId::Swing),s.knob_text(KnobId::Swing));
     let thumb=Rect::new(swing.x+s.knob(KnobId::Swing)*vintage_swing_travel(),y+1.,21.,13.);
     if !skin::alpha_native(ui.c,"HSlider",0,thumb.x,thumb.y) {crate::vintage::metal(ui.c,thumb,Color::rgb(0x899297));}
-    let graph=Rect::new(r-78.,y,25.,22.);
-    let roll=Rect::new(r-53.,y,25.,22.);
+    let graph=Rect::new(buttons-78.,y,25.,22.);
+    let roll=Rect::new(buttons-53.,y,25.,22.);
     skin::draw(ui.c,"SSFXBtns",usize::from(s.rack.graph_open),graph);
     skin::draw(ui.c,"SSFXBtns",2+usize::from(s.rack_roll_view),roll);
     for (rect,action,hint,on) in [
@@ -1366,6 +1601,7 @@ fn native_title(ui:&mut Ui,s:&State,win:Rect,f:&FrameInfo) {
     ui.hit(length,Action::RackLen,"Pattern length: drag or right-click");
     ui.c.text_center(Font::vintage(10),length,Color::rgb(0x233a3c),&rk::explicit_len(s).map_or("--".into(),|n|n.to_string()));
     let close=Rect::new(r-20.,y+3.,14.,15.);
+    detach_button(ui, close.x, close.cy());
     ui.hit(close,Action::CloseWin(Win::ChannelRack),"Close");
     skin::native(ui.c,"MinClose",4,close.x,close.y);
 }

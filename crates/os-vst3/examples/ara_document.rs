@@ -2,16 +2,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Synthetic, headless ARA lifecycle test. No device, editor, microphone or user project.
+//! Headless ARA lifecycle test. No device, editor, microphone or user project.
+use os_engine::Instrument;
+
+fn play(plugin: &mut os_vst3::Plugin) {
+    plugin.transport(&os_engine::TransportInfo {
+        playing: true, tempo: 120., frame: 0, beats: 0., bar_start: 0., bar: 0,
+        numerator: 4, denominator: 4, looping: None,
+    });
+}
 fn main() -> Result<(), String> {
     let path = std::env::args_os().nth(1).ok_or("plugin path required")?;
     let module = os_vst3::Module::load(std::path::Path::new(&path))?;
-    let id = &module
+    let desc = module
         .plugins()
         .iter()
         .find(|p| module.ara_factory_id(&p.id).is_some())
-        .ok_or("no ARA plugin")?
-        .id;
+        .ok_or("no ARA plugin")?;
+    let id = &desc.id;
+    println!("Testing {} {} ({})", desc.name, desc.version, desc.vendor);
     let temp = std::env::temp_dir().join(format!("lemon-ara-synthetic-{}.wav", std::process::id()));
     struct TemporaryAudio(std::path::PathBuf);
     impl Drop for TemporaryAudio {
@@ -58,6 +67,7 @@ fn main() -> Result<(), String> {
     }
     let mut left = vec![0.; rate as usize];
     let mut right = left.clone();
+    play(&mut plugin);
     plugin.render_ara_at(rate, 0, &mut left, &mut right)?;
     let peak = left.iter().chain(&right).fold(0f32, |v, x| v.max(x.abs()));
     println!("Rendered peak {peak}");
@@ -72,6 +82,7 @@ fn main() -> Result<(), String> {
     if !restored.activate(rate) {
         return Err("Could not activate restored ARA renderer".into());
     }
+    play(&mut restored);
     restored.render_ara_at(rate, 0, &mut left, &mut right)?;
     let restored_peak = left.iter().chain(&right).fold(0f32, |v, x| v.max(x.abs()));
     println!("Restored peak {restored_peak}");

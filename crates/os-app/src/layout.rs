@@ -27,7 +27,9 @@ use crate::views;
 
 /// The framed editor windows (`State::wins`) and their keys.
 const WINS: [(Win, &str); 5] = [(Win::Playlist, "window_playlist"), (Win::Mixer, "window_mixer"), (Win::PianoRoll, "window_piano_roll"), (Win::Visualizer, "window_visualizer"), (Win::Score, "window_score_editor")];
-const DETACHABLE: [(Win, &str); 6] = [WINS[0], WINS[1], WINS[2], (Win::Browser,"window_browser"), WINS[3], WINS[4]];
+const DETACHABLE: [(Win, &str); 7] = [
+    WINS[0], (Win::Mixer, "window_mixer_float"), WINS[2], (Win::Browser, "window_browser"), WINS[3], WINS[4], (Win::ChannelRack, "window_channel_rack_float"),
+];
 const RACK: &str = "window_channel_rack";
 const PERF: &str = "window_plugin_performance";
 const TAPPER: &str = "window_tempo_tapper";
@@ -66,7 +68,7 @@ fn switch(on: bool) -> f32 {
 pub fn restore(s: &mut State) {
     s.startup_layout_pending = get("window_playlist").is_none() && get("window_mixer").is_none()
         && !["window_playlist_detached", "window_mixer_detached"].iter().any(|k|get(k).as_deref()==Some("1"));
-    s.mixer.traditional_layout=get("mixer_traditional_layout").and_then(|v|v.parse::<u8>().ok()).filter(|v|*v<8).unwrap_or(3);
+    s.mixer.traditional_layout=get("mixer_traditional_layout").and_then(|v|v.parse::<u8>().ok()).map(crate::mixer::restored_traditional).unwrap_or(3);
     // The vintage view is already restored from its own profile setting by MixerUi.
     crate::mixer::set_regular_layout(s,match get("mixer_view").as_deref() {
         Some("channel-strip")=>crate::rack_mixer::VIEW,
@@ -125,11 +127,19 @@ pub fn apply_startup_layout(s: &mut State) {
     if !s.startup_layout_pending || s.native_view.is_some() { return; }
     let work=s.work_rect();
     if work.w<=0. || work.h<=0. { return; }
+    apply_stock_geometry(s, work, get("window_channel_rack_open").as_deref()!=Some("0"));
+}
+
+pub(crate) fn apply_stock_geometry(s: &mut State, work: Rect, open_rack: bool) {
+    apply_mixer_playlist_geometry(s, work, open_rack, 0.62);
+}
+
+pub(crate) fn apply_mixer_playlist_geometry(s: &mut State, work: Rect, open_rack: bool, mixer_fraction: f32) {
     s.startup_layout_pending=false;
     let min_mix=Win::Mixer.min_size().1;
     let min_playlist=Win::Playlist.min_size().1;
     let height=work.h.max(min_mix+min_playlist);
-    let mix_h=(height*0.62).round().clamp(min_mix,height-min_playlist);
+    let mix_h=(height * mixer_fraction).round().clamp(min_mix, height - min_playlist);
     s.wins[Win::Mixer.slot().unwrap()]=WinState {rect:Rect::new(work.x,work.y,work.w,mix_h),maxed:false,mini:false};
     // A wrapped toolbar can leave less space than the two minimum heights.
     // Keep the Playlist footer on screen and overlap the frames by the shortage.
@@ -138,19 +148,19 @@ pub fn apply_startup_layout(s: &mut State) {
     s.wins[Win::Playlist.slot().unwrap()]=WinState {rect:Rect::new(work.x,playlist_y,work.w,playlist_h),maxed:false,mini:false};
     s.hide(Win::PianoRoll);
     s.raise(Win::Playlist);s.raise(Win::Mixer);
-    if get("window_channel_rack_open").as_deref()!=Some("0") { s.raise(Win::ChannelRack); }
+    if open_rack { s.raise(Win::ChannelRack); }
     s.dock_work=Some(work);
 }
 
 /// Keeps where the windows inside the main window are, for the next start. The monitor, tapper and touch controller only
 /// once they have a place (opened in this run or an earlier one).
 pub fn save(s: &State) {
-    write("mixer_view",if s.mixer.layout==crate::rack_mixer::VIEW {"channel-strip"}else if (crate::mixer::TRADITIONAL..crate::mixer::TRADITIONAL + 8).contains(&s.mixer.layout) {"traditional"} else if s.mixer.layout==crate::mixer::COMPACT {"compact"} else {"full"});
+    write("mixer_view",if s.mixer.layout==crate::rack_mixer::VIEW {"channel-strip"}else if crate::mixer::traditional_mode(s.mixer.layout) {"traditional"} else if s.mixer.layout==crate::mixer::COMPACT {"compact"} else {"full"});
     write("mixer_traditional_layout",&s.mixer.traditional_layout.to_string());
     for (w,k) in DETACHABLE {write(&format!("{k}_detached"),if s.native_detached.contains(&w){"1"}else{"0"});write(&format!("{k}_detached_open"),if s.shown(w){"1"}else{"0"});}
     for (w, key) in WINS {
         if let Some(i) = w.slot() {
-            let ws = s.wins[i];
+            let ws = crate::dock::kept(s, i);
             keep(key, &[ws.rect.x, ws.rect.y, ws.rect.w, ws.rect.h, switch(ws.maxed), switch(ws.mini)]);
         }
     }
@@ -363,7 +373,10 @@ fn without_window_layout(text:&str)->String {
     text.lines().filter(|line|!matches!(line.split('=').next().unwrap_or("").trim(),
         "window_playlist"|"window_mixer"|"window_piano_roll"|"window_channel_rack"|
         "window_playlist_detached"|"window_mixer_detached"|"window_piano_roll_detached"|
-        "window_playlist_detached_open"|"window_mixer_detached_open"|"window_piano_roll_detached_open"))
+        "window_playlist_detached_open"|"window_mixer_detached_open"|"window_piano_roll_detached_open"|
+        "window_channel_rack_detached"|"window_channel_rack_detached_open"|"native_channel_rack"|
+        "window_mixer_float_detached"|"window_mixer_float_detached_open"|
+        "window_channel_rack_float_detached"|"window_channel_rack_float_detached_open"))
         .map(|line|format!("{line}\n")).collect()
 }
 #[cfg(test)]
@@ -377,7 +390,7 @@ mod preview_reset_tests {
 // Project-specific window positions. An optional private chunk leaves legacy projects unchanged.
 const PROJECT_LAYOUT_TAG:os_flp::Tag=os_flp::Tag(*b"LMUI");
 pub fn project_snapshot(s:&State,plugins:&crate::plugins::Plugins,host:&crate::editor_host::EditorHost)->serde_json::Value {
-    let wins:Vec<_>=WINS.iter().take(4).map(|(w,_)|{let v=s.wins[w.slot().unwrap()];serde_json::json!([v.rect.x,v.rect.y,v.rect.w,v.rect.h,v.maxed,v.mini,s.shown(*w)])}).collect();
+    let wins:Vec<_>=WINS.iter().take(4).map(|(w,_)|{let v=crate::dock::kept(s,w.slot().unwrap());serde_json::json!([v.rect.x,v.rect.y,v.rect.w,v.rect.h,v.maxed,v.mini,s.shown(*w)])}).collect();
     let mut editors:Vec<serde_json::Value>=Vec::new();
     #[cfg(windows)] for (&key,e) in &host.editors {
         let pos=e.window.as_ref().and_then(|w|w.position()).or(e.placed);
@@ -386,7 +399,11 @@ pub fn project_snapshot(s:&State,plugins:&crate::plugins::Plugins,host:&crate::e
     #[cfg(not(windows))] let _=(plugins,host);
     let detached:Vec<_>=DETACHABLE.iter().take(5).map(|(w,_)|s.native_detached.contains(w)).collect();
     let frames:Vec<_>=DETACHABLE.iter().take(5).map(|(w,_)|s.native_frames.iter().find(|(k,_)|k==w).map(|(_,f)|serde_json::json!([f.pos.0,f.pos.1,f.size.0,f.size.1,f.max]))).collect();
-    serde_json::json!({"version":1,"attached_mixer":s.playlist.attached,"windows":wins,"rack":[s.rack_pos.0,s.rack_pos.1,s.rack_size.0,s.rack_size.1,s.shown(Win::ChannelRack)],"editors":editors,"detached":detached,"frames":frames})
+    let rack_frame = s.native_frames.iter().find(|(win, _)| *win == Win::ChannelRack)
+        .map(|(_, f)| serde_json::json!([f.pos.0, f.pos.1, f.size.0, f.size.1, f.max]));
+    serde_json::json!({"version":1,"mixer":crate::mixer_presets::Layout::now(s),"attached_mixer":s.playlist.attached,"windows":wins,"rack":[s.rack_pos.0,s.rack_pos.1,s.rack_size.0,s.rack_size.1,s.shown(Win::ChannelRack)],"editors":editors,"detached":detached,"frames":frames,
+        "rack_detached":s.native_detached.contains(&Win::ChannelRack), "rack_native_frame":rack_frame})
+
 }
 pub fn write_project_layout(file:&mut os_flp::FlpFile,value:serde_json::Value){
     file.chunks.retain(|c|c.tag!=PROJECT_LAYOUT_TAG);
@@ -399,26 +416,54 @@ fn project_layout(s:&State)->Option<serde_json::Value>{
     let v:serde_json::Value=serde_json::from_slice(bytes).ok()?;
     (v["version"]==1).then_some(v)
 }
-pub fn restore_project_layout(s:&mut State){
+/// Returns whether the project supplied a valid Channel Rack rectangle.
+pub fn restore_project_layout(s:&mut State) -> bool {
     s.playlist.attached=None;
-    let Some(v)=project_layout(s)else{return};
+    let Some(v)=project_layout(s)else{return false};
+    if let Ok(layout) = serde_json::from_value::<crate::mixer_presets::Layout>(v["mixer"].clone()) {
+        layout.put(s);
+    }
     s.playlist.attached=serde_json::from_value(v["attached_mixer"].clone()).ok();
-    if let Some(flags)=v["detached"].as_array().filter(|a|(3..=DETACHABLE.len()).contains(&a.len())) {
+    // ML Studio keeps its effect slots' names, colours and icons here; AQUILA's are the project's own.
+    if let Ok(styles) = serde_json::from_value::<Vec<(u16, u8, crate::mixer::SlotAppearance)>>(v["effect_appearance"].clone()) {
+        for (track, slot, style) in styles {
+            if crate::mixer::slot_name(s, track, slot).is_some() && crate::mixer::slot_appearance(s, track, slot).is_empty() {
+                crate::mixer::set_slot_appearance(s, track, slot, style);
+            }
+        }
+    }
+    let read_frame = |a: &serde_json::Value| -> Option<MainWin> {
+        let pos = |n: usize| a[n].as_i64().and_then(|v| i32::try_from(v).ok()).filter(|v| v.unsigned_abs() < 100000);
+        let size = |n: usize| a[n].as_u64().filter(|v| *v > 0 && *v <= 32768).map(|v| v as u32);
+        Some(MainWin { pos: (pos(0)?, pos(1)?), size: (size(2)?, size(3)?), max: a[4].as_bool().unwrap_or(false) })
+    };
+    if let Some(flags)=v["detached"].as_array().filter(|a|(3..=6).contains(&a.len())) {
         s.native_layout_generation=s.native_layout_generation.wrapping_add(1);
         let score = s.native_detached.contains(&Win::Score);
         s.native_detached=DETACHABLE.iter().zip(flags).filter(|(_,on)|on.as_bool()==Some(true)).map(|((w,_),_)|*w).collect();
         if score && !s.native_detached.contains(&Win::Score) { s.native_detached.push(Win::Score); }
         s.native_frames.retain(|(win, _)| *win == Win::Score);
-        for (i,(w,_)) in DETACHABLE.iter().enumerate(){let a=&v["frames"][i];
-            let pos=|n:usize|a[n].as_i64().and_then(|v|i32::try_from(v).ok()).filter(|v|v.unsigned_abs()<100000);
-            let size=|n:usize|a[n].as_u64().filter(|v|*v>0&&*v<=32768).map(|v|v as u32);
-            if let (Some(x),Some(y),Some(width),Some(height))=(pos(0),pos(1),size(2),size(3)){s.native_frames.push((*w,MainWin{pos:(x,y),size:(width,height),max:a[4].as_bool().unwrap_or(false)}));}
+        for (i, (win, _)) in DETACHABLE.iter().take(6).enumerate() {
+            if let Some(frame) = read_frame(&v["frames"][i]) {
+                s.native_frames.push((*win, frame));
+            }
         }
+    }
+    s.native_detached.retain(|win| *win != Win::ChannelRack);
+    s.native_frames.retain(|(win, _)| *win != Win::ChannelRack);
+    if v["rack_detached"].as_bool() == Some(true) {
+        s.native_layout_generation = s.native_layout_generation.wrapping_add(1);
+        s.native_detached.push(Win::ChannelRack);
+    }
+    if let Some(frame) = read_frame(&v["rack_native_frame"]) {
+        s.native_frames.push((Win::ChannelRack, frame));
     }
     let rect=|a:&serde_json::Value|->Option<Rect>{let a=a.as_array()?;let f=|i:usize|a.get(i)?.as_f64().filter(|n|n.is_finite()&&n.abs()<100000.).map(|n|n as f32);let r=Rect::new(f(0)?,f(1)?,f(2)?,f(3)?);(r.w>=100.&&r.h>=50.).then_some(r)};
     for (i,(w,_)) in WINS.iter().enumerate(){let a=&v["windows"][i];if let Some(r)=rect(a){s.wins[w.slot().unwrap()]=WinState{rect:r,maxed:a[4].as_bool().unwrap_or(false),mini:a[5].as_bool().unwrap_or(false)};if a[6].as_bool()==Some(true){s.raise(*w);}else{s.hide(*w);}}}
-    if let Some(r)=rect(&v["rack"]){s.rack_pos=(r.x,r.y);s.rack_size=(r.w,r.h);if v["rack"][4].as_bool()==Some(true){s.raise(Win::ChannelRack);}else{s.hide(Win::ChannelRack);}}
+    let rack = rect(&v["rack"]);
+    if let Some(r)=rack {s.rack_pos=(r.x,r.y);s.rack_size=(r.w,r.h);if v["rack"][4].as_bool()==Some(true){s.raise(Win::ChannelRack);}else{s.hide(Win::ChannelRack);}}
     s.startup_layout_pending=false;
+    rack.is_some()
 }
 pub fn restore_project_plugins(app:&mut crate::app::App){
     #[cfg(windows)] {

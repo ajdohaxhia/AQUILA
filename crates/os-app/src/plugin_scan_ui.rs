@@ -29,8 +29,7 @@ impl App {
     pub fn load_plugins(&mut self) {
         crate::plugin_menu::import_installed_database();
         let (owner, scale) = (self.state.session.plugins.owner, self.state.session.plugins.scale);
-        self.state.session.plugins = crate::plugins::Plugins::builtins();
-        self.state.session.plugins.settings = self.state.session.settings.clone();
+        self.state.session.plugins = crate::plugins::Plugins::builtins_for(self.state.session.settings.clone());
         for effect in crate::master_assistant::available().into_iter().chain(crate::visualizer::available()) {
             self.state.session.plugins.add_managed_effect(effect);
         }

@@ -192,7 +192,14 @@ pub const A_FM_RATIO: usize = 371;
 pub const B_PHASE_FM: usize = 372;
 pub const B_FM_RATIO: usize = 373;
 pub const B_RING: usize = 374;
-pub const COUNT:usize=375;
+pub const ACID_CUTOFF: usize = 375;
+pub const ACID_RESONANCE: usize = 376;
+pub const ACID_ENV: usize = 377;
+pub const ACID_DECAY: usize = 378;
+pub const ACID_ACCENT: usize = 379;
+pub const ACID_SLIDE: usize = 380;
+pub const ACID_DRIVE: usize = 381;
+pub const COUNT: usize = 382;
 pub const FILTER_INPUTS:[[usize;4];2]=[[F1_A,F1_B,F1_S,F1_N],[F2_A,F2_B,F2_S,F2_N]];
 pub const FX_ROUTES: [[usize; 2]; 5] = [[DIST_A,DIST_B],[OTT_A,OTT_B],[CHORUS_A,CHORUS_B],[DELAY_A,DELAY_B],[REVERB_A,REVERB_B]];
 pub const MOD_SOURCES: [&str; 5] = ["Off", "LFO 1", "Envelope 2", "Velocity", "Key track"];
@@ -1311,6 +1318,13 @@ pub const SETTINGS: [Setting; COUNT] = [
     Setting {id:"b_phase_fm",name:"B Phase FM",range:(0,1000),start:0,magnet:None},
     Setting {id:"b_fm_ratio",name:"B FM ratio",range:(1,8),start:1,magnet:None},
     Setting {id:"b_ring",name:"B Ring modulation",range:(0,1000),start:0,magnet:None},
+    Setting { id: "acid-cutoff", name: "Acid Cutoff", range: (0, 1000), start: 620, magnet: None },
+    Setting { id: "acid-resonance", name: "Acid Resonance", range: (0, 1000), start: 780, magnet: None },
+    Setting { id: "acid-env", name: "Acid Env Mod", range: (0, 1000), start: 670, magnet: None },
+    Setting { id: "acid-decay", name: "Acid Decay", range: (35, 980), start: 280, magnet: None },
+    Setting { id: "acid-accent", name: "Acid Accent", range: (0, 1000), start: 700, magnet: None },
+    Setting { id: "acid-slide", name: "Acid Slide", range: (0, 1000), start: 320, magnet: None },
+    Setting { id: "acid-drive", name: "Acid Drive", range: (0, 1000), start: 460, magnet: None },
 ];
 pub const CONTROLS: [Control; 50] = [
     Control::Knob {
@@ -1870,7 +1884,8 @@ pub fn text(k: usize, v: i32) -> String {
         A_UNISON | B_UNISON => format!("{v} voices"),
         A_FM_RATIO | B_FM_RATIO => format!("{v}:1"),
         A_DETUNE | B_DETUNE => format!("{v} cents"),
-        CUTOFF => format!("{:.0} Hz", cutoff(v as f32)),
+        CUTOFF | ACID_CUTOFF => format!("{:.0} Hz", cutoff(v as f32)),
+        ACID_DECAY => format!("{v} ms"),
         ATTACK | DECAY | RELEASE | ENV_ATTACK | ENV_DECAY | ENV_RELEASE => {
             format!("{:.0} ms", seconds(v as f32) * 1000.)
         }
@@ -1928,7 +1943,8 @@ fn parse(k: usize, s: &str) -> Option<i32> {
         ATTACK | DECAY | RELEASE | ENV_ATTACK | ENV_DECAY | ENV_RELEASE => {
             x.max(1.).log10() / 4. * 1000.
         }
-        CUTOFF | F2_CUTOFF => (x.max(20.) / 20.).log10() / 3. * 1000.,
+        CUTOFF | F2_CUTOFF | ACID_CUTOFF => (x.max(20.) / 20.).log10() / 3. * 1000.,
+        ACID_DECAY => x,
         LFO_RATE | LFO2_RATE | LFO3_RATE | LFO4_RATE => {
             (x.max(0.05) / 0.05).ln() / 400.0_f32.ln() * 1000.
         }

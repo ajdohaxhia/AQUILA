@@ -47,25 +47,23 @@ Artwork is the approved generated adult cyberpunk companion. Four poses are
 rendered from assets/companion-polished.png; Barlow font is bundled under OFL.
 License files for CPython, Qt/PySide/Shiboken, llama.cpp and Qwen are included.
 
-Guide coverage and answer grounding (14 November 2026)
-The application exports its embedded guide plus the live main-menu registry at
-Helper launch. Rebuild/install Development for guide changes; copying only the
-loose Markdown is temporary because launch replaces it with the build's guide.
+Guide coverage and answer grounding (2 December 2026)
+The application exports its embedded guide and live main-menu reference at
+launch. It also supplies the matching Python companion and chat modules. The
+downloaded Qt and inference runtime, local model and saved notes are reused.
 
-The index includes every article chunk instead of truncating articles at 3800
-characters. Inflected search terms share aliases. Retrieval remains bounded to
-three chunks / 7600 characters. Explicit editor questions consult the guide.
-For guide answers the app ranks task-specific articles and returns the leading
-guide chunk verbatim, with its title and prerequisites. The conversational model
-does not select or rewrite instructions. Basic editor/recording questions and
-short follow-ups stay on the guide path. Low-overlap searches produce a missing-
-answer message. Exact guide passages remain English;
-Missing-control and failed-step follow-ups retain the DAW context even without
-an editor name. Repeated unsuccessful instructions lead to clarification rather
-than another copy of the same passage. The bundled guide includes every registered
-Workspace Visibility label, settings path and default, plus diagnostic workflows.
-ordinary conversation/theory still uses the conversational model. This prevents
-invented additions, not selecting an irrelevant or outdated documented passage.
+The offline index searches every article chunk. Direct task and symptom
+matches can supply documented procedures. Melli can compose an answer from
+up to five passages within 7600 characters, with additional sources for
+multi-part questions. She checks cited references, exact controls, shortcuts,
+values and scope. If a draft fails those checks, she can quote the relevant
+steps or ask for an observation. Select Guide source to read the passages.
+
+A troubleshooting reply can follow the result the user reports, such as a
+moving insert meter and a flat Master meter. A basic question can get a short
+answer, while a complex workflow can use several steps. A user can ask to work
+one step at a time. Input accepts up to 2400 characters. Product answers are
+limited by the guide's coverage and the model's interpretation of the question.
 
 Run packaging/expand-guide-reference.py after changing settings, control hints,
 menus or declared plugin parameters; --check detects stale generated references.

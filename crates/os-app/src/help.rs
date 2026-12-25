@@ -153,7 +153,7 @@ pub fn close_detached(app: &mut App) {
 
 pub(crate) fn open_topic(app: &mut App, title: &str) {
     if !crate::workspace_visibility::shown(VISIBILITY) { return; }
-    if let Some(index) = topics().iter().position(|topic| topic.title == title) {
+    if let Some(index) = content::topic_index(title) {
         open(app);
         app.state.guide.navigate(Page::Topic(index));
         app.invalidate();
@@ -270,7 +270,7 @@ pub fn guide_key(app: &mut App, key: &Key, ctrl: bool, alt: bool, detached: bool
         }
         _ if view.search.focused => {
             let before = view.search.text.text.clone();
-            if view.search.text.key(key, ctrl, alt) && view.search.text.text != before {
+            if view.search.text.key_mod(key, ctrl, alt, app.shift) && view.search.text.text != before {
                 view.page = Page::Home;
                 view.back.clear();
                 view.picture = false;
@@ -315,7 +315,7 @@ pub fn key(app: &mut App, key: &Key, ctrl: bool, alt: bool) -> bool {
         }
         _ if search.focused => {
             let before = search.text.text.clone();
-            if search.text.key(key, ctrl, alt) && search.text.text != before {
+            if search.text.key_mod(key, ctrl, alt, app.shift) && search.text.text != before {
                 st.scroll = 0.;
             }
         }
@@ -372,7 +372,8 @@ fn hit(action: Hit) -> Action {
 
 fn button(ui: &mut Ui, r: Rect, label: &str, action: Hit) {
     let hover = ui.hit(r, hit(action), label.to_owned());
-    ui.c.fill_rrect(r, 5., if hover { ui.t.button_hi } else { ui.t.button });
+    let color = if hover { ui.t.button_hi } else { ui.t.button };
+    if ui.t.style.studio() { crate::views::pane::face(ui, r, color); } else { ui.c.fill_rrect(r, 5., color); }
     ui.c.text_center(Font::new(13), r, ui.t.text, label);
 }
 

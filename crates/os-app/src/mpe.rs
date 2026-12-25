@@ -18,6 +18,7 @@ pub enum Command {
     Upper(bool),
     Members(u8),
     Bend(u8),
+    WheelBend(u8),
     Sensitivity(f32),
     Pressure(f32),
     Slide(f32),
@@ -104,6 +105,13 @@ pub fn menu(s: &State) -> PItem {
                     .collect(),
             ),
             PItem::sub(
+                "Pitch Draw wheel range",
+                [2, 12, 24, 48, 96].into_iter().map(|n| {
+                    item(format!("±{n} semitones"), Command::WheelBend(n))
+                        .mark(Mark::Radio(c.wheel_bend == n))
+                }).collect(),
+            ),
+            PItem::sub(
                 "Pitch sensitivity",
                 [0.25, 0.5, 1., 1.5, 2.]
                     .into_iter()
@@ -179,6 +187,7 @@ pub fn command(app: &mut App, cmd: Command) {
                 Command::Upper(v) => c.upper = v,
                 Command::Members(v) => c.members = v,
                 Command::Bend(v) => c.bend = v,
+                Command::WheelBend(v) => c.wheel_bend = v,
                 Command::Sensitivity(v) => c.sensitivity = v,
                 Command::Pressure(v) => c.pressure = v,
                 Command::Slide(v) => c.slide = v,
@@ -210,7 +219,7 @@ pub fn paint(ui: &mut Ui, s: &State, r: Rect, notes: &[os_model::Note], sel: &[u
             r.y + 6.,
             r.w - 10.,
             th.text_dim,
-            "Expand the event panel to edit MPE",
+            "Drag the divider up to give MPE more room",
         );
         return;
     }
@@ -431,7 +440,7 @@ impl App {
         }
         used
     }
-    fn mpe_input_row(&mut self, dev: &str, msg: crate::midi_in::Msg, selected_row: usize) -> bool {
+    pub(crate) fn mpe_input_row(&mut self, dev: &str, msg: crate::midi_in::Msg, selected_row: usize) -> bool {
         use crate::midi_in::Msg as M;
         let b = match msg {
             M::On { ch, key, vel } => [0x90 | ch, key, vel],
@@ -440,6 +449,7 @@ impl App {
             M::Cc { ch, n, v } => [0xb0 | ch, n, v],
             M::Pressure { ch, v } => [0xd0 | ch, v, 0],
             M::Poly { ch, key, v } => [0xa0 | ch, key, v],
+            M::Program { ch, p } => [0xc0 | ch, p, 0],
             _ => return false,
         };
         let input = b[0] & 15;
@@ -475,6 +485,7 @@ impl App {
                 let mut bytes = bytes;
                 bytes[0] = (bytes[0] & 0xf0) | cfg.manager();
                 self.transport.midi(row, bytes, 0.);
+                self.record_performance(row, bytes);
             }
             return true;
         };

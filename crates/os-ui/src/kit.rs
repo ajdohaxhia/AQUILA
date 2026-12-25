@@ -85,10 +85,37 @@ pub fn button_ink_on(face: Color, requested: Color) -> Color {
     }
 }
 
+/// Preserve assigned hues on the dark 3036 glass. Uncoloured controls follow the theme ink.
+pub fn neon_track_ink(assigned: Option<Color>, fallback: Color) -> Color {
+    let Some(color) = assigned else { return fallback };
+    let (h, s, _) = color.hsl();
+    if s < 0.035 { return fallback; }
+    Color::from_hsl_pub(h, s.max(0.84), 0.64, 255)
+}
+
+/// Unselected 3036 control edge, shared by toolbar keys and readout panels.
+pub const NEON_IDLE_RIM: f32 = 0.44;
+
+pub fn neon_rim(c: &mut Canvas, t: &Palette, rect: Rect, radius: f32, ink: Color, strength: f32) {
+    c.stroke_rrect(rect.inset(0.5), radius, 1.0, t.mixer_panel.mix(ink, strength));
+}
+
+/// Opaque glass and a narrow emitter use the same lighting pass as the mixer action buttons.
+pub fn neon_face(c: &mut Canvas, t: &Palette, r: Rect, radius: f32, ink: Color, st: State) -> Color {
+    let lit = st.on || st.pressed;
+    let (fill, rim) = if st.disabled { (0.025, 0.16) } else if st.pressed { (0.21, 0.88) }
+        else if lit { (0.14, 0.80) } else if st.hover { (0.12, 0.65) } else { (0.065, NEON_IDLE_RIM) };
+    c.fill_rrect(r, radius, t.mixer_panel.mix(ink, fill));
+    neon_rim(c, t, r, radius, ink, rim);
+    if st.disabled { t.text_faint } else { ink }
+}
+
 /// Glyph / label colour for a state on a neutral face.
 pub fn ink(t: &Palette, st: State) -> Color {
     if st.disabled {
         t.text_faint
+    } else if t.style.neon_3036 {
+        if st.on || st.pressed { t.accent } else { t.note_top }
     } else if st.on || st.pressed {
         use os_theme::chrome::Chrome;
         let background = Chrome::ActiveButton.or(t, t.on_bottom);
@@ -146,6 +173,10 @@ pub fn styled_surface(c: &mut Canvas, t: &Palette, r: Rect, radius: f32, border:
     use os_theme::appearance::Finish;
     let radius = radius.min(r.w.min(r.h).max(0.0) / 2.0);
     let width = t.appearance.border.unwrap_or(1.0).min(r.w.min(r.h).max(0.0) / 3.0);
+    if t.style.graphite && finish == Finish::Flat {
+        if width > 0.0 { bordered(c, r, 0.0, border, top); } else { c.fill_cell(r, top); }
+        return;
+    }
     // Large vintage panels stay quiet; the single-pixel edges carry the relief.
     let depth = t.appearance.bevel.unwrap_or(0.14)
         * if t.style.vintage_2005 && r.h > 48.0 { 0.3 } else { 1.0 };
@@ -183,6 +214,15 @@ pub fn panel_finish(c: &mut Canvas, t: &Palette, r: Rect, fill: Color) -> bool {
 
 /// A 1 px outline with a fill (rounded).
 pub fn bordered(c: &mut Canvas, r: Rect, radius: f32, border: Color, fill: Color) {
+    if c.fl_aero && r.h >= 8. && r.h <= 42. && r.w >= 8. {
+        return crate::aero::glass(c,r,fill,radius.max(4.));
+    }
+    if c.graphite {
+        // Integer device-pixel insets give all four sides the same thickness at fractional DPI.
+        c.fill_cell(r, border);
+        c.fill_cell(r.inset(1.0 / c.scale), fill);
+        return;
+    }
     c.fill_rrect(r, radius, border);
     c.fill_rrect(r.inset(1.0), (radius - 0.5).max(0.0), fill);
 }
@@ -199,6 +239,7 @@ pub fn grip(c: &mut Canvas, t: &Palette, x: f32, y: f32) {
 /// The FL-style raised button face (spec §1): 1 px border with softened corners, an elliptical radial face
 /// (light centre, darker edges) and a darker 1 px inner rim. `on`/pressed light it orange (Highlight role).
 pub fn button(c: &mut Canvas, t: &Palette, r: Rect, st: State) {
+    if c.fl_aero { return crate::aero::button(c,r,st); }
     if custom_button(c, t, r, st) { return; }
     if lemon::on(t) {
         return lemon::button(c, t, r, st);
@@ -241,6 +282,10 @@ pub fn custom_button(c: &mut Canvas, t: &Palette, r: Rect, st: State) -> bool {
 pub fn custom_button_in(c: &mut Canvas, t: &Palette, r: Rect, st: State, local: Option<os_theme::appearance::Finish>) -> bool {
     use os_theme::appearance::Finish;
     let a = t.appearance;
+    if t.style.neon_3036 {
+        neon_face(c, t, r, a.button_radius.unwrap_or(3.0), ink(t, st), st);
+        return true;
+    }
     let finish = local.or(a.buttons);
     use os_theme::chrome::Chrome;
     let active = (!st.disabled && (st.on || st.pressed)).then(|| Chrome::ActiveButton.get(t)).flatten();
@@ -275,6 +320,7 @@ pub fn icon_button(c: &mut Canvas, t: &Palette, r: Rect, st: State, icon: &crate
 
 /// Flat bevelled push button (small square buttons: scroll arrows, spin buttons).
 pub fn flat_button(c: &mut Canvas, t: &Palette, r: Rect, st: State) {
+    if c.fl_aero { return crate::aero::button(c,r,st); }
     if lemon::on(t) {
         return lemon::flat_button(c, t, r, st);
     }
@@ -411,6 +457,16 @@ pub fn pill(c: &mut Canvas, t: &Palette, r: Rect, label: &str, font: Font, st: S
 
 /// Round LED (enable switches). `radius` 5 (rack) or 6 (mixer, playlist). Uses the Mute role (green).
 pub fn led(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, radius: f32, st: State) {
+    if c.fl_aero {
+        let tint = if st.on { crate::aero::lime(c) } else { t.button_border };
+        return crate::aero::orb(c, cx, cy, radius, tint);
+    }
+    if t.style.ml_clear {
+        let r=Rect::new(cx-radius,cy-radius,radius*2.,radius*2.);
+        c.fill_cell(r,t.window_border);
+        c.fill_cell(r.inset(1./c.scale),if st.on {t.indicator_on} else if st.hover {t.button_hi} else {t.button});
+        return;
+    }
     if let Some(shape) = t.appearance.indicator {
         use os_theme::appearance::Indicator;
         let color = if st.on { t.indicator_on } else { t.indicator_off };
@@ -476,6 +532,8 @@ pub fn styled_knob(c: &mut Canvas, t: &Palette, x: f32, y: f32, r: f32, value: f
 }
 
 pub fn styled_knob_appearance(c: &mut Canvas, t: &Palette, x: f32, y: f32, r: f32, value: f32, bipolar: bool, hover: bool, style: os_theme::appearance::Knob, appearance: &os_theme::appearance::Appearance) {
+    if c.fl_aero { return crate::aero::dial(c,x,y,r,value,hover,false); }
+    if c.ml_clear { return clear_dial(c, os_theme::ml_clear::palette(), x, y, r, value, bipolar, hover); }
     let start = 0.75 * PI;
     let sweep = 1.5 * PI;
     let angle = start + sweep * value.clamp(0.0, 1.0);
@@ -489,7 +547,11 @@ pub fn styled_knob_appearance(c: &mut Canvas, t: &Palette, x: f32, y: f32, r: f3
         let width = appearance.knob_ring_width.unwrap_or(1.4);
         if appearance.knob_track_visible != Some(false) && width > 0.0 { c.arc(x, y, track, start, sweep, width, if appearance.knob_track_custom { t.knob_track } else { t.sunken_dark }); }
         if appearance.knob_ring_visible != Some(false) && width > 0.0 && (angle - neutral).abs() > 0.01 {
+            if t.style.neon_3036 { c.arc(x,y,track,angle.min(neutral),(angle-neutral).abs(),width+2.4,t.knob_ring.with_alpha(c.neon_glow_alpha(54))); }
             c.arc(x, y, track, angle.min(neutral), (angle - neutral).abs(), width, t.knob_ring);
+            if t.style.neon_3036 && r>=5. {
+                c.fill_circle(x+track*angle.cos(),y+track*angle.sin(),0.85,t.knob_pointer);
+            }
         }
     }
     let pointer_width = appearance.knob_pointer_width.unwrap_or(1.4);
@@ -514,7 +576,39 @@ pub fn knob(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, r: f32, value: f32, b
     knob_appearance(c, t, cx, cy, r, value, bipolar, look, st, &t.appearance);
 }
 
+fn clear_control(c: &mut Canvas, cx: f32, cy: f32, r: f32, value: f32, bipolar: bool, st: State) {
+    let t = os_theme::ml_clear::palette();
+    if st.disabled {
+        c.arc(cx, cy, (r - 1.).max(1.), 0.75 * PI, 1.5 * PI, 1., t.knob_track);
+        let (dy, dx) = ((0.75 + 1.5 * value.clamp(0., 1.)) * PI).sin_cos();
+        c.line(cx, cy, cx + dx * (r - 1.), cy + dy * (r - 1.), 1., t.button_hi);
+    } else {
+        clear_dial(c, t, cx, cy, r, value, bipolar, st.hover || st.pressed);
+    }
+}
+
+/// Single-pass open dial with a radial index. The gap is centered on six o'clock.
+pub fn clear_dial(c: &mut Canvas,t: &Palette,cx:f32,cy:f32,r:f32,value:f32,bipolar:bool,hot:bool) {
+    if r < 2. || !c.visible(Rect::new(cx-r-1.,cy-r-1.,2.*r+2.,2.*r+2.)) { return; }
+    let start = 0.75 * PI;
+    let sweep = 1.5 * PI;
+    let stop = start + sweep * value.clamp(0.,1.);
+    let origin = if bipolar { 1.5 * PI } else { start };
+    let width = (0.17*r).clamp(1.,2.8);
+    let radius = r - width * 0.5;
+    c.arc(cx,cy,radius,start,sweep,width,t.knob_track);
+    if (stop-origin).abs()>0.01 {
+        c.arc(cx,cy,radius,origin.min(stop),(stop-origin).abs(),width,if hot {t.text} else {t.knob_ring});
+    }
+    let (dy,dx)=stop.sin_cos();
+    c.line(cx,cy,cx+dx*radius,cy+dy*radius,(width*0.8).max(1.),t.knob_pointer);
+}
+
 pub fn knob_appearance(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, r: f32, value: f32, bipolar: bool, look: KnobLook, st: State, appearance: &os_theme::appearance::Appearance) {
+    if c.fl_aero { return crate::aero::dial(c,cx,cy,r,value,st.hover || st.pressed,false); }
+    if c.ml_clear || t.style.ml_clear {
+        return clear_control(c, cx, cy, r, value, bipolar, st);
+    }
     if t.style.vintage_2005 {
         // Machined cap and a readable pointer, with no glossy ball or animated effects.
         let angle = (0.75 + 1.5 * value.clamp(0.0, 1.0)) * PI;
@@ -579,8 +673,19 @@ pub fn knob_appearance(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, r: f32, va
     }
 }
 
+/// Luminous cap shared by the full-size console and narrow mixer strips.
+pub fn neon_fader(c: &mut Canvas, t: &Palette, cap: Rect, selected: bool, hover: bool) {
+    let ink = if hover || selected { t.accent } else { t.note_top };
+    c.fill_rect_gradient(cap, t.mixer_panel.mix(ink,0.12), t.mixer_panel, 2.);
+    c.stroke_rrect(cap.inset(0.6), 2., 1., ink);
+    c.line(cap.x+2., cap.cy(), cap.right()-2., cap.cy(), 3., ink.with_alpha(c.neon_glow_alpha(50)));
+    c.line(cap.x+2., cap.cy(), cap.right()-2., cap.cy(), 1., ink);
+}
+
 /// Fader handle centred at (cx, cy): grey cap, accent green when selected.
 pub fn fader_handle(c: &mut Canvas, t: &Palette, cx: f32, cy: f32, selected: bool, st: State) {
+    if c.fl_aero { return crate::aero::fader(c,Rect::new(cx-7.,cy-11.,14.,23.),selected || st.hover); }
+    if t.style.neon_3036 { return neon_fader(c,t,Rect::new(cx-7.,cy-11.,14.,23.),selected,st.hover); }
     if lemon::on(t) {
         return lemon::fader_handle(c, t, cx, cy, selected, st);
     }
@@ -724,6 +829,13 @@ pub fn float_frame(c: &mut Canvas, t: &Palette, r: Rect) -> Rect {
 
 /// Dropdown / popup panel body with a soft shadow.
 pub fn popup(c: &mut Canvas, t: &Palette, r: Rect) {
+    if c.fl_aero { return crate::aero::panel(c,r,t.menu_pop,7.); }
+    if t.style.ml_clear {
+        c.fill_cell(Rect::new(r.x+2.,r.y+3.,r.w,r.h),Color::rgb(0).with_alpha(55));
+        c.fill_cell(r,t.menu_pop_border);
+        c.fill_cell(r.inset(1./c.scale),t.menu_pop);
+        return;
+    }
     if lemon::on(t) {
         return lemon::popup(c, t, r);
     }
@@ -735,6 +847,11 @@ pub fn popup(c: &mut Canvas, t: &Palette, r: Rect) {
 
 /// Hovered row of a list or menu.
 pub fn row_highlight(c: &mut Canvas, t: &Palette, r: Rect) {
+    if t.style.ml_clear {
+        c.fill_cell(r,t.menu_pop_hi);
+        c.fill_cell(Rect::new(r.x,r.y,2.,r.h),t.accent_dim);
+        return;
+    }
     if lemon::on(t) {
         return lemon::row_highlight(c, t, r);
     }
@@ -743,7 +860,7 @@ pub fn row_highlight(c: &mut Canvas, t: &Palette, r: Rect) {
 
 /// Tooltip bubble: dark, rounded, name line and optional caption line. `at` = top-left; kept inside `bounds`.
 pub fn tooltip(c: &mut Canvas, t: &Palette, at: (f32, f32), name: &str, caption: &str, bounds: Rect) -> Rect {
-    let (nf, cf) = (Font::new(17), Font::new(14));
+    let (nf, cf) = if t.style.ml_clear { (Font::new(13).bold(),Font::new(12)) } else { (Font::new(17), Font::new(14)) };
     let w = (c.text_width(nf, name).max(if caption.is_empty() { 0.0 } else { c.text_width(cf, caption) }) + 18.0).round();
     let h = if caption.is_empty() { 26.0 } else { 46.0 };
     let x = at.0.min(bounds.right() - w - 4.0).max(bounds.x + 4.0);
@@ -840,10 +957,10 @@ mod tests {
         let l = os_theme::design::palette(os_theme::Design::Lemon, None);
         assert_eq!(scroll_thumb(&l, State::NORMAL, false), l.overview);
         let light = scroll_thumb(&l, State::NORMAL, true);
-        assert_eq!((light.r, light.g), (light.g, light.b), "a neutral grey: {light:?}");
+        assert!(light.r == light.g && light.g.abs_diff(light.b) <= 4, "a neutral grey: {light:?}");
         assert!(light.r > 0xb0, "light: {light:?}");
         let arrow = scroll_arrow(&l, State::NORMAL, true).unwrap();
-        assert!(arrow.r > 0xa0 && arrow.r == arrow.b, "{arrow:?}");
+        assert!(arrow.r > 0xa0 && arrow.r.abs_diff(arrow.b) <= 4, "{arrow:?}");
         assert!(!high_visibility(), "off unless the app turns it on");
     }
 

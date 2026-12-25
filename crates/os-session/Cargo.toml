@@ -77,9 +77,14 @@ os-vst3 = { workspace = true, optional = true }
 os-vst2 = { workspace = true, optional = true }
 os-paths.workspace = true
 lemon-hall = { path = "../../plugins/lemon-hall", features = ["linked"] }
+ml-orbit = { path = "../../plugins/ml-orbit", features = ["linked"] }
 lemon-tape = { path = "../../plugins/lemon-tape", features = ["linked"] }
 libloading = "0.8"
+ml-drums = { path = "../../plugins/ml-drums" }
+ml-ambient = { path = "../../plugins/ml-ambient" }
 ml-plasma = { path = "../../plugins/ml-plasma" }
+ml-pure-player = { path = "../../plugins/ml-pure-player", features = ["linked"] }
+ml-arcade = { path = "../../plugins/ml-arcade" }
 lemon-wave = { path = "../../plugins/lemon-wave", features = ["linked"] }
 lemon-chop = { path = "../../plugins/lemon-chop", features = ["linked"] }
 ml-de-esser = { path = "../../plugins/ml-de-esser", features = ["linked"] }
@@ -91,6 +96,11 @@ ml-multiband-delay = { path = "../../plugins/ml-multiband-delay", features = ["l
 ml-time-shaper = { path = "../../plugins/ml-time-shaper", features = ["linked"] }
 ml-vocal-tune = { path = "../../plugins/ml-vocal-tune", features = ["linked"] }
 ml-amp = { path = "../../plugins/ml-amp", features = ["linked"] }
+ml-riser = { path = "../../plugins/ml-riser", features = ["linked"] }
+ml-video-player = { path = "../../plugins/ml-video-player" }
+ml-utility-core = { path = "../../plugins/ml-utility-core", features = ["compressorlab"] }
+ml-channel-mix = { path = "../../plugins/ml-channel-mix", features = ["linked"] }
+ml-spacer = { path = "../../plugins/ml-spacer" }
 ml-reference = { path = "../../plugins/ml-reference", features = ["linked"] }
 ml-split = { path = "../../plugins/ml-split", features = ["linked"] }
 ml-waveshaper = { path = "../../plugins/ml-waveshaper", features = ["linked"] }
@@ -141,6 +151,8 @@ flacenc = { version = "0.5", optional = true }
 mp3lame-encoder = { version = "0.3", optional = true }
 vorbis_rs = { version = "0.5", optional = true }
 zip = { version = "9.1.2", default-features = false, features = ["deflate"] }
+# A file that must appear whole or not at all: the bank of `arcade`, the module of `plugins::time12`.
+tempfile = "3.27"
 
 [target.'cfg(windows)'.dependencies]
 # ASIO output (`device::asio`), built from the ASIO SDK's host files in `asiosdk` (`.cargo/config.toml`).

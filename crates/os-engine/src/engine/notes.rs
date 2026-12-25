@@ -153,11 +153,12 @@ pub(super) struct Event {
     /// An echo has its own envelope and never changes the dry note's cut group or glide.
     pub echo: bool,
     pub slide_levels: Option<(f32, crate::NoteLevels)>,
+    pub slide_curve: os_model::mpe::Curve,
 }
 
 impl Event {
     pub fn on(ch: usize, off: u32, key: u8, vel: f32) -> Event {
-        Event { ch, off, key, vel, start: 0.0, end: 0.0, fine: 0.0, long: true, glide: 0, levels: crate::NoteLevels::default(), cuts: None, layer: None, porta: false, voice: None, colour: 0, echo: false, slide_levels: None }
+        Event { ch, off, key, vel, start: 0.0, end: 0.0, fine: 0.0, long: true, glide: 0, levels: crate::NoteLevels::default(), cuts: None, layer: None, porta: false, voice: None, colour: 0, echo: false, slide_levels: None, slide_curve: Default::default() }
     }
     /// A layer note's own cut group (spec: audio/note-rules.md "Layer channels": it acts before the note is handed on).
     pub fn cut(ch: usize, off: u32, group: u32) -> Event {
@@ -227,8 +228,10 @@ struct LevelGlide {
     color: u8,
     now: [f32; 3], // pitch, velocity, pan
     step: [f32; 3],
+    length: u32,
     left: u32,
     at: u32,
+    curve: os_model::mpe::Curve,
 }
 
 /// One channel's voices and note state.
@@ -393,7 +396,8 @@ pub(super) fn apply(events: &[Event], rules: &[Rules], voices: &mut [Voices], n:
         }
         for g in &mut v.level_glides {
             if g.left > 0 {
-                for i in 0..3 { g.now[i] += g.step[i]; }
+                g.now[0] += g.step[0] * g.curve.tick_weight(g.length, g.left);
+                for i in 1..3 { g.now[i] += g.step[i]; }
                 g.left -= 1;
                 out.push((c, g.at, Note::Slide { key: g.key, color: g.color, tuning: g.now[0], velocity: g.now[1], pan: g.now[2] }));
             }
@@ -467,7 +471,7 @@ fn slide(v: &mut Voices, r: &Rules, e: &Event) {
             let target = [now[0] + by, velocity, levels.pan];
             let step = std::array::from_fn(|i| (target[i] - now[i]) / (e.glide + 1) as f32);
             v.level_glides.retain(|g| g.key != p.sent || g.color != levels.color);
-            v.level_glides.push(LevelGlide { key: p.sent, color: levels.color, now, step, left: e.glide + 1, at: e.off });
+            v.level_glides.push(LevelGlide { key: p.sent, color: levels.color, now, step, length: e.glide + 1, left: e.glide + 1, at: e.off, curve: e.slide_curve });
         }
         return;
     }

@@ -10,10 +10,14 @@ pub struct Config {
     pub upper: bool,
     pub members: u8,
     pub bend: u8,
+    #[serde(default = "default_wheel_bend")]
+    pub wheel_bend: u8,
     pub sensitivity: f32,
     pub pressure: f32,
     pub slide: f32,
 }
+fn default_wheel_bend() -> u8 { 2 }
+
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -21,6 +25,7 @@ impl Default for Config {
             upper: false,
             members: 15,
             bend: 48,
+            wheel_bend: default_wheel_bend(),
             sensitivity: 1.,
             pressure: 1.,
             slide: 1.,
@@ -32,6 +37,7 @@ impl Config {
         Self {
             members: self.members.clamp(1, 15),
             bend: self.bend.clamp(1, 96),
+            wheel_bend: self.wheel_bend.clamp(1, 96),
             sensitivity: finite(self.sensitivity, 1.).clamp(0.25, 2.),
             pressure: finite(self.pressure, 1.).clamp(0.25, 4.),
             slide: finite(self.slide, 1.).clamp(0.25, 4.),
@@ -80,9 +86,44 @@ pub struct Point {
     pub value: f32,
     pub smooth: bool,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+pub enum Curve {
+    #[default]
+    Linear,
+    EaseIn,
+    EaseOut,
+    Smooth,
+    Stepped,
+}
+impl Curve {
+    pub fn is_linear(&self) -> bool {
+        *self == Self::Linear
+    }
+    pub fn progress(self, t: f32) -> f32 {
+        match self {
+            Self::Linear => t,
+            Self::EaseIn => t * t,
+            Self::EaseOut => t * (2. - t),
+            Self::Smooth => t * t * (3. - 2. * t),
+            Self::Stepped => if t >= 1. { 1. } else { 0. },
+        }
+    }
+
+    /// The multiplier for one tick of an existing linear glide increment.
+    pub fn tick_weight(self, length: u32, left: u32) -> f32 {
+        if self.is_linear() { return 1.; }
+        let length = length.max(1) as f32;
+        let t = 1. - (left - 1) as f32 / length;
+        let previous = 1. - left as f32 / length;
+        (self.progress(t) - self.progress(previous)) * length
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Expression {
     pub lanes: [Vec<Point>; 3],
+    #[serde(default, skip_serializing_if = "Curve::is_linear")]
+    pub pitch_curve: Curve,
 }
 impl Expression {
     pub fn value(&self, lane: usize, at: f32) -> f32 {
@@ -104,7 +145,9 @@ impl Expression {
         if !a.smooth || b.at <= a.at {
             return a.value;
         }
-        a.value + (b.value - a.value) * ((at - a.at) / (b.at - a.at)).clamp(0., 1.)
+        let t = ((at - a.at) / (b.at - a.at)).clamp(0., 1.);
+        let t = if lane == 0 { self.pitch_curve.progress(t) } else { t };
+        a.value + (b.value - a.value) * t
     }
     pub fn set(&mut self, lane: usize, at: f32, value: f32, smooth: bool) {
         if lane >= 3 || !at.is_finite() || !value.is_finite() {
@@ -191,6 +234,7 @@ impl Expression {
         let from = from.clamp(0., 1.);
         let to = to.clamp(from, 1.);
         let span = (to - from).max(f32::EPSILON);
+        if from == 0. && to == 1. { return self.clone(); }
         let mut e = Self::default();
         for lane in 0..3 {
             if self.lanes[lane].is_empty() {
@@ -201,11 +245,29 @@ impl Expression {
                 .rev()
                 .find(|p| p.at <= from)
                 .is_some_and(|p| p.smooth);
-            e.set(lane, 0., self.value(lane, from), smooth);
-            for p in self.lanes[lane].iter().filter(|p| p.at > from && p.at < to) {
-                e.set(lane, (p.at - from) / span, p.value, p.smooth);
+            let stepped = lane == 0 && self.pitch_curve == Curve::Stepped;
+            let easing = lane == 0 && !stepped && !self.pitch_curve.is_linear();
+            let insert = |points: &mut Vec<Point>, at: f32, value: f32, smooth: bool| {
+                points.push(Point { at: ((at - from) / span).clamp(0., 1.), value, smooth });
+            };
+            let points = &mut e.lanes[lane];
+            insert(points, from, self.value(lane, from), smooth && !stepped);
+            let mut start = from;
+            let mut previous_smooth = smooth;
+            for (end, end_smooth) in self.lanes[lane].iter().filter(|p| p.at > from && p.at < to)
+                .map(|p| (p.at, p.smooth)).chain(std::iter::once((to, false)))
+            {
+                if easing && previous_smooth {
+                    for i in 1..16 {
+                        let at = start + (end - start) * i as f32 / 16.;
+                        insert(points, at, self.value(lane, at), true);
+                    }
+                }
+                insert(points, end, self.value(lane, end), end_smooth && !stepped);
+                start = end;
+                previous_smooth = end_smooth;
             }
-            e.set(lane, 1., self.value(lane, to), false);
+            if let Some(last) = points.last_mut() { last.at = 1.; }
         }
         e
     }

@@ -1,18 +1,16 @@
 # AQUILA — Handoff
 
-Status as of 2026-11-29. This document covers what this project is, what was done, where everything lives, how to build and test it, and what is left. Sections 1–19 are the history in English; from section 20 on the notes are in Italian. **Start from section 0**, then section 25 for the latest work.
+Status as of 2026-12-25. This document covers what this project is, what was done, where everything lives, how to build and test it, and what is left. Sections 1–19 are the history in English; from section 20 on the notes are in Italian. **Start from section 0**, then section 31 for the latest work.
 
 ---
 
-## 0. Da dove partire (stato al 2026-11-29)
+## 0. Da dove partire (stato al 2026-12-25)
 
-- **Repo:** questa cartella (SSD esterno), branch `michael-lane`, pulito. HEAD `a246cd1c`, pushato su `ade` (github.com/ajdohaxhia/AQUILA) sia come `michael-lane` sia come `main`. Lemon `upstream/main` (`0aa419ce`) è tutto integrato: al 2026-11-29 non ci sono commit Lemon da unire.
-- **CI verde davvero su Windows, Linux e macOS** (run `46190292521` su `a246cd1c`): 0 test rossi; 88 binari di test su Linux e macOS, 89 su Windows; os-app 1716 test su Linux, 1748 su Windows, 1725 su macOS. Attenzione: a quella run lo step Test era ancora `continue-on-error: true`, quindi la sua "success" da sola non dice che i test passano; dall'8 dicembre 2026 lo step blocca la run (§25.8.1). Leggere i log dello step (comando in §25.7).
-- **Release:** `aquila-v2026.11.29.1` avviata da `a246cd1c` (run `46198894186`, §25.9). La precedente è `aquila-v2026.11.17.3`, con tutti e quattro i pacchetti.
-- **Direzione (owner, 2026-11-27):** AQUILA segue Lemon Studio (`upstream`) e tiene le sue funzioni. ML Studio non è più un riferimento (il repo Dorfhaus non esiste più), ma tutto ciò che è già arrivato da ML resta. Nei conflitti si tengono entrambi, oppure il comportamento ML adattando il test Lemon; i test Lemon di un'interfaccia sostituita vanno `#[ignore = "motivo"]`.
-- **Prossimi passi, in ordine:** (1) verificare la release `aquila-v2026.11.29.1`; (2) togliere `continue-on-error` dallo step Test: fatto l'8 dicembre 2026, ora lo step blocca (§25.8.1); (3) sincronizzare Lemon quando arrivano nuovi commit (§25.6); (4) le funzioni chieste dall'owner per rendere AQUILA unica: un vocal rack che mixa la voce da solo, il mix assistant, un server MCP completo (§25.8).
-- **Build e test in locale:** `/Users/ade/aqbuild/t.sh <pacchetto> <log> [filtri]` (§25.7). Il setup `/Volumes/aquilabuild` di §4 è storico.
-- **Regole:** nessun contatto con michaellanemusic.de; crediti, licenze e il link PayPal di `donate.rs` restano; niente chiavi di firma. Commit, push e release solo con l'ok dell'owner. Per il lavoro sui test l'owner ha chiesto di continuare fino alla CI verde, con commit, push e rilancio della CI; il 2026-11-29 ha chiesto anche di pubblicare le nuove release.
+- **Repo:** branch `michael-lane`, pubblicato su `ade` (github.com/ajdohaxhia/AQUILA) sia come `michael-lane` sia come `main`, sempre in avanzamento veloce. Il 25 dicembre 2026 sono entrati ML Studio 1.2, l'interfaccia nuova, le catene vocali, il mix immersivo e il meglio di SoundCraft (§31).
+- **Fonti:** Lemon Studio (`upstream`) è unito fino a `6fae274b`. Il repo Dorfhaus di ML Studio non esiste più; i suoi progressi arrivano all'owner come zip e si uniscono. Nei conflitti si tengono le funzioni di entrambi; dove hanno costruito la stessa cosa resta quella di AQUILA.
+- **Aspetto (owner):** livello Logic Pro, tutto in una finestra, disegno originale. Lo stile Studio è il predefinito; Console e gli aspetti di ML restano scelte in Settings > Appearance.
+- **Prima di una release:** CI verde su Windows, Linux e macOS (lo step Test blocca la run), poi `gh workflow run aquila-release.yml -R ajdohaxhia/AQUILA --ref michael-lane -f version=AAAA.MM.GG.N -f publish=true` (§25.9). La CI parte da sola con i push su `main`.
+- **Regole:** nessun contatto con michaellanemusic.de; crediti, licenze e il link PayPal di `donate.rs` restano; niente chiavi di firma. Commit, push e release solo con l'ok dell'owner. Ogni materiale usato va in `CREDITS.md`, anche quando l'origine non è documentata; si toglie solo se chi ne ha i diritti lo chiede. Nei nomi e nei testi si dice "immersivo" e "ADM BWF", mai i marchi.
 
 ---
 
@@ -81,7 +79,7 @@ git push ade HEAD:michael-lane HEAD:main
 | `crates/os-host`, `os-clap`, `os-vst2`, `os-vst3` | Third-party plugin hosting |
 | `plugins/*` | Built-in instruments and effects (sampler, ML Plasma, Tesla, EQ…) |
 | `tools/bundle-app` | macOS `.app` bundler |
-| `tools/logo` | Icon generation from `crates/os-app/assets/logo/aquila.png` |
+| `tools/logo` | Icon generation: `aquila.py` draws `crates/os-app/assets/logo/aquila.png` from `aquila-mark.png` |
 | `docs/assets/aquila/` | README logo and screenshots |
 | `README.md` | Rewritten for AQUILA (features, building, shortcuts, credits) |
 
@@ -1316,6 +1314,92 @@ Dopo §27 sono arrivati 4 commit su `upstream/main`, fino a `6fae274b` (merge PR
 
 Merge su `michael-lane` con i genitori `9bff40c8` (AQUILA) e `6fae274b` (upstream/main), messaggio "Merge Lemon Studio main into AQUILA".
 
+## 29. Interfaccia ridisegnata al livello di Logic Pro (skin Studio) — 2026-12-23, primo passo (continua in §31)
+
+Richiesta dell'owner: interfaccia più bella, intuitiva e premium, "come Logic Pro, a quel livello visivo". Tutto il disegno è originale: nessun asset, simbolo o font di Apple è copiato nel repo (il font di sistema del Mac viene solo letto a run time).
+
+### Cosa vale per quale skin
+
+- **Studio** (`Design::Lemon`, default di fabbrica): è la skin ridisegnata. Le modifiche passano da `views::lemon(ui)` o da `State.studio` (Studio e non vintage).
+- **Console** (`Design::Citrus`): resta com'era (test `classic_is_unchanged`), tranne due cose: la barra in alto usa icone al posto dei pulsanti di testo Update/Report/AI/Donate, quindi sta su una riga e il resto sale di 32 px; il blu d'accento è `0a84ff`.
+- **Passare da Console a Studio** cambia solo la skin: tema, stile del mixer e barra salvata restano quelli dell'utente (comportamento di prima, coperto dai test). Per l'aspetto completo: Settings > Theme > Skins **Studio**, Themes **Studio**, Mixer style **Clean Modern**.
+- I 23 temi ricolorano la skin Studio, chiari compresi.
+
+### Cosa è cambiato
+
+- **Base:** palette e superfici, font di sistema, pulsanti, interruttori, menu, Impostazioni > Theme, browser. **Icona** nuova in tutte le misure (`tools/logo/aquila.py`).
+- **Tracce** (`views/playlist.rs::studio_header`, larghezza 246): tessera colorata con il disegno dello strumento, nome, M/S/R, **volume con livello dal vivo** e **pan**. Una traccia bassa sta su una riga.
+- **`views/track.rs`** (nuovo): disegni originali (`Picture`), scelti dal nome della traccia in inglese o italiano; `tile`, `level`, `pan`. Li usano Playlist, mixer e Channel Rack.
+- **`playlist_tracks::Level`**: che cosa muovono volume e pan di una traccia. `Insert` = un insert; `Channel` = un canale senza insert; `Row` = tutto ciò che suona sulla traccia, mosso insieme. Un trascinamento è un passo di undo; Alt+clic azzera; il clic destro apre il menu del controllo vero.
+- **Regioni:** titolo colorato, corpo sfumato, forma d'onda e note chiare; un pattern di batteria (più canali su un solo tasto) ha una riga per canale.
+- **Righello:** i marker semplici sono sezioni colorate dell'arrangiamento, lunghe fino alla sezione dopo; il nome resta visibile mentre si scorre, perciò la corsia si ridisegna a ogni scorrimento orizzontale invece di spostare i pixel.
+- **Barra in alto:** trasporto al centro e un solo display per tempo e posizione.
+- **Mixer** Clean Modern (`views/mixer.rs`, `views/mixer/clean.rs`): tessera, curva EQ, insert (un nome lungo perde le ultime parole, non mezza lettera), pan, valori in dB di fader e picco, cursore metallico, meter sfumati, targhetta colorata in basso.
+- **Channel Rack:** tessera e colore del canale, o del suo insert.
+- **Piano roll:** tasti di pianoforte veri (se l'utente non ha scelto uno stile) e note nel colore del pattern.
+
+### Verifiche
+
+- `os-app --lib` (build ottimizzata, sorgenti finali): **1836 passati, 0 falliti, 114 ignorati**. `os-theme` 29/0, `os-ui` 45/0.
+- Resto del workspace, 88 gruppi: 2054 passati, 1 fallito, 54 ignorati. Il fallito (`the_newer_pages_wordmarks_end_6_px_from_the_right_edge`) cercava lo sfondo con il vecchio grigio: ora legge `plug::BG`. Con lui è uscito un residuo vero, lo spettro di Lemon Drop disegnato sul vecchio grigio. Dopo le correzioni: `lemon-small-fx` 63/0, `lemon-drop` 29/0.
+- Cursori dei plugin: un solo disegno, `kit::eq::cap`, usato ora anche da Limiter (15 test), Smith (61), 3x Osc (39), Delay (14) e SoundFont (22), oltre a Lemon Drop: 0 falliti.
+- Test nuovi: `studio_track_headers_set_volume_and_pan` (volume e pan di un insert, di un canale e di più insert insieme, undo, ridisegno parziale uguale al completo) e `names_choose_their_picture`.
+- Test adattati: `global_snap` (tolleranza di 0,01 px sull'allineamento) e `theme_expansion_insert_rendering_and_mixer_input_stay_independent` (carica un plugin: nella skin Studio uno slot vuoto non ha la manopola del mix).
+- Immagini fuori schermo guardate a occhio: Studio, Cobalt e Moss Light per Playlist, mixer, rack e piano roll; menu e Impostazioni; Console su una copia del profilo dell'owner.
+- **Non fatto:** prova in una finestra vera con audio (meter dal vivo, sensazione dei trascinamenti); installazione della nuova versione.
+
+## 30. Ricerca: cosa migliorare dopo il redesign — 2026-12-23 (solo ricerca, nessun codice)
+
+Richiesta dell'owner: "la migliore DAW usabile e gratuita"; ha citato separatore di stem e declipper. **Esistono già tutti e due**, ma sono nascosti: ogni voce qui sotto è stata controllata leggendo il codice, non cercando solo parole. Licenze lette su GitHub e Hugging Face il 2026-12-23. AQUILA è GPL-3.0-or-later: può includere codice MIT, BSD, Apache-2.0, LGPL e GPL-3.
+
+**C'è già, e si trova a fatica:** stem (clip ▸ Audio processing), declipper e declicker (dentro Tesla: Tools ▸ Clean up (denoise), Ctrl+U), Audio Unit sul Mac (`os-host/src/audio_unit.rs`), Extract Chords, Detect sample tempo, partitura, video, Performance mode, comping, ARA, amplificatore NAM.
+
+La voce della clip "Clean up audio in Tesla" apre un'altra finestra quasi omonima, "Clean up audio (denoise)", che il declipper non ce l'ha: due finestre da riunire in una sola, "Ripara".
+
+| Da fare | Oggi in AQUILA | Base | Licenza |
+| --- | --- | --- | --- |
+| Ricerca globale dei comandi | Manca; la ricerca c'è solo per plugin e guida | In casa: `menu_layout::Menu::catalog`, `input_bindings::catalog`, `plugin_palette` | — |
+| Stem leggeri | Demucs 4 su Python e PyTorch: diversi GB, solo CPU, 4 stem, non sui Mac Intel | HT-Demucs in ONNX: `StemSplitio/htdemucs-onnx` (166 MB), `htdemucs-6s-onnx` (136 MB, anche chitarra e piano); `pykeio/ort` | MIT; Apache-2.0 |
+| Declipper migliore | `spectral::declip_with`: ridisegna le cime con una cubica | Metodo "social sparsity" (Siedenburg 2014); `Qupci/BetterDeclipper` | MIT |
+| Audio in MIDI polifonico | Solo una nota alla volta: "Convert to score" in Tesla | `AThevon/basic-pitch-rs` 0.2.1 (puro Rust, modello incluso, MSRV 1.91) | Apache-2.0 |
+| Pulizia della voce con rete neurale | Denoise e deverb spettrali | `Rikorose/DeepFilterNet` | MIT o Apache-2.0 |
+| Strumenti campionati SFZ | Manca (c'è SoundFont 2) | `sfztools/sfizz`; suoni CC0: `sgossner/VSCO-2-CE`, `sfzinstruments/virtuosity_drums`, `freepats/*` | BSD-2; CC0 |
+| Scambio con altre DAW | Solo FL Studio e MIDI | `bitwig/dawproject` | MIT |
+
+**Da non includere, pesi solo per uso non commerciale (CC BY-NC 4.0):** `facebookresearch/DeFormer` (12 stem) e `muscriptor/muscriptor` (codice MIT, pesi no).
+
+**Declipper misurato** (rapporto segnale/errore in dB, più alto è meglio; voce di sintesi e musica generata, taglio netto; il metodo di oggi riscritto in Python riga per riga, prototipo fuori dal repo):
+
+| Taglio | Ingresso | Oggi | Prototipo |
+| --- | --- | --- | --- |
+| Voce -3 / -6 / -10 dB | 27,4 / 18,8 / 11,6 | 39,9 / 26,1 / 12,2 | 50,2 / 41,9 / 23,9 |
+| Musica -3 / -6 / -10 dB | 31,2 / 21,0 / 12,7 | 41,2 / 25,4 / 18,1 | 41,2 / 33,6 / 24,3 |
+
+Sui master schiacciati da un limiter i test di BetterDeclipper mostrano un recupero minimo.
+
+**Corretto nel README:** mancavano gli Audio Unit; e per aprire l'app sul Mac diceva clic destro ▸ Open, strada che da macOS 15 Apple ha tolto per le app non autenticate: ora indica Impostazioni ▸ Privacy e sicurezza ▸ Apri comunque, come già fanno `tools/package/release-notes.md` e il `.dmg`. Per togliere del tutto l'avviso serve un account sviluppatore Apple a pagamento: scelta dell'owner.
+
+## 31. ML Studio 1.2, interfaccia nuova, catene vocali, mix immersivo — 2026-12-23 / 2026-12-25
+
+**Che cosa è entrato**
+
+- **ML Studio 1.2** (build pubblica 2026122301), unito a tre vie con la 2026.11.17.3 come base. Conflitti chiusi tenendo le funzioni di entrambi; niente telemetria, niente server di ML.
+- **Interfaccia nuova** dello stile Studio: una finestra sola (`dock.rs`), finestre piccole sopra (`floating.rs`), barra in alto (`views/control_bar.rs`), ispettore (`views/inspector.rs`), strisce del mixer (`views/mixer/studio.rs`), libreria, menu, dialoghi, finestre dei plug-in (`plugin_window/studio.rs`), menu del tasto destro (`context.rs`). Gli altri stili sono come prima. Le prove partono con Console; quelle di Studio chiamano `app.set_design(Design::Lemon, false)`.
+- **29 catene vocali** (`plugin_picker_vocals.rs`): solo effetti inclusi, nomi che descrivono il suono, gli artisti solo come parole di ricerca.
+- **Stili delle clip** (`clip_styles.rs`) e **ML Orbit** (8D).
+- **Da SoundCraft** (MIT o Apache-2.0): import AAF (`os-aaf`), room tone, controllo delle clip audio, disposizioni degli altoparlanti. **Mix immersivo** (`immersive.rs`, crate `os-immersive`): master ADM BWF e versione per cuffie. Mostra gli insert che escono sul Master o, se passa tutto da un solo bus (il MIX BUS del modello), quelli che entrano in quel bus.
+- **Italiano:** prima le tabelle vecchie in `language*.rs`, poi `language_italian.tsv`.
+
+**Immagini del README:** `OPENSTUDIO_USER_DIR=$(mktemp -d) AQUILA_SHOTS=shots cargo run -p os-app --example shots --features shots`; poi si portano a 1800 punti di larghezza in `docs/assets/aquila/`. Altre scene con `AQUILA_SCENES`.
+
+**Compilare in locale:** variabili, profilo e pacchetti scelti devono restare sempre uguali, altrimenti Cargo ricompila tutto una seconda volta. Servono `PYTHON=python3`, `DEVELOPER_DIR=/Library/Developer/CommandLineTools` e, per non ricompilare ML Plasma, `ML_PLASMA_BUNDLE_MACOS_AARCH64` con lo zip già pronto. `notices every_crate_shipped_is_listed` ha bisogno della rete.
+
+**Prove il 25 dicembre (Mac con Apple silicon):** `os-app` 2690 passate, 0 fallite; gli altri pacchetti 2545 passate, 0 fallite oltre a quella che vuole la rete.
+
+**Da provare a mano:** spostare la finestra dal titolo, ridimensionarla dai bordi, schermo intero, pannello di sistema per salvare, domanda di salvataggio alla chiusura, un AAF vero, la lettura del master ADM con un altro programma.
+
+**Da fare:** circa 110 scritte dell'editor dei temi ancora in inglese; le lettere su Windows e Linux; il movimento nel tempo nel mix immersivo; il resto di SoundCraft. Gli stem senza Python sono in §34. Rami ancora separati: `claude/command-search` (ricerca delle funzioni), `claude/angry-lumiere-c18909` (declipper).
+
 ## 34. Stem senza Python — 2026-12-24, branch `claude/stem-onnx`, pull request verso `michael-lane`
 
 La separazione degli stem gira **dentro il programma** da un modello ONNX. Il primo uso scarica 166 MB (136 MB per i sei stem) invece di diversi GB, poi funziona senza rete. Dettagli in `crates/os-stems/README.md`.
@@ -1326,7 +1410,7 @@ La separazione degli stem gira **dentro il programma** da un modello ONNX. Il pr
 - Una sola domanda, solo al primo uso: "Download the separation model (166 MB)?". Poi il download, il lavoro in percentuale e Cancel, che ha effetto alla fine del segmento in corso.
 - Gli stem ora **risommano alla clip**: "other" è la clip meno gli altri stem, non la risposta della rete.
 - Come prima: scelta degli stem, tracce nuove con un solo passo di undo, clip originale silenziata, nessun import se la clip è cambiata, ML Chop.
-- I sei stem funzionano nel motore ma non sono nel dialogo: la scelta arriva con ML Studio 1.2 (§31), che ha già il suo.
+- **4 o 6 stem** dal dialogo della 1.2. "Limit CPU usage" dà al motore 2 thread, "Safe mode" 1. **I pezzi di batteria (Drum separation) usano ancora Python:** non c'è un loro modello ONNX.
 
 ### Tempo e memoria
 
@@ -1345,8 +1429,8 @@ Con altre compilazioni in corso un segmento passa da 2 a 15 s: misurare solo a M
 - **`htdemucs.rs`** esegue il modello con **`rten`** 0.28 (Rust puro, 13 crate nuovi, niente da spedire a parte). `tract`, la prima scelta, funziona ed è un sesto più veloce (2,5 s a segmento contro 3,05, stesso carico), ma arriva a 4,7 GB di memoria contro 1,6, ci mette 3 s ad aprire il modello e porta un centinaio di crate. `ort` non è servito.
 - **`fourier.rs`**: le trasformate di Fourier con FFT. Nei file ONNX sono convoluzioni con nuclei da 4096 campioni, circa un quarto dei calcoli con 4 stem e un terzo con 6: si taglia il grafo e si fanno fuori dalla rete.
 - **`stem_engine.rs`** (nuovo): file audio, modello, stem e thread in ingresso; cartella di WAV, avanzamento e annullamento in uscita. Scarica i modelli, fissati per revisione e SHA-256; il file prende il suo posto solo se è intero e giusto, e l'SHA-256 si ricontrolla a ogni uso.
-- **`stem_separation.rs`**: cambia solo dove chiama il motore. `network()` dice quale modello serve una scelta; `None` vuol dire motore Python. Il codice Python resta perché la 1.2 lo usa per i pezzi di batteria, il riconoscimento degli strumenti e l'estrazione MIDI; oggi nessuna scelta ci arriva.
-- **`stem_old_engine.rs`** (nuovo): il motore Python già installato non viene toccato. Dopo una separazione riuscita l'app chiede una volta sola se toglierlo; restano comunque la sua cartella `Separated` (i progetti la usano) e ogni file che non è suo. Se ci sono modelli della 1.2 non chiede nulla.
+- **`stem_separation.rs`**: cambia solo dove chiama il motore. `network()` dice quale modello serve una scelta; `None` (batteria) vuol dire motore Python, che resta com'era.
+- **`stem_old_engine.rs`** (nuovo): il motore Python già installato non viene toccato. Dopo una separazione riuscita l'app chiede una volta sola se toglierlo; restano comunque la sua cartella `Separated` (i progetti la usano) e ogni file che non è suo. Se ci sono i modelli della batteria non chiede nulla.
 
 ### Trappole
 
@@ -1354,14 +1438,14 @@ Con altre compilazioni in corso un segmento passa da 2 a 15 s: misurare solo a M
 - **`cargo ... --offline` dopo un crate nuovo** può spostare anche altre versioni nel `Cargo.lock`. Qui ha solo aggiunte: usare `--locked`.
 - `cargo-about` non è installato: le voci di `THIRD-PARTY-NOTICES.txt` sono state aggiunte a mano nel suo formato. Il test `notices` controlla che ci siano tutte.
 
-### Fusione con ML Studio 1.2 (§31)
+### Unione con la 1.2 (§31)
 
-Provata su una copia del suo sorgente: compila con il motore nuovo, e i test su stem, dialoghi e menu danno 171 passati e 12 falliti. I 12 parlano di MIDI, mixer, preset, cartelle dei plugin e "Lock clip position", non degli stem; la 1.2 originale non è stata compilata per confronto. La patch e le note sono in `/Users/ade/Library/Application Support/Claude/side-session-notes/local_1ea6cc19-f30e-4845-858c-5e6b2582e6ce` (`stem-onnx.md`, `stem-onnx-on-1.2.patch`).
+Fatta il 25 dicembre nella pull request 1: file di `michael-lane`, poi solo gli agganci al motore (`stem_separation.rs`, una voce in `playlist.rs`, una riga in `app.rs`, due in `dialog.rs` e `lib.rs`).
 
 ### Verifiche
 
 - `os-stems`: 11 passati, anche compilato per Mac Intel (con Rosetta). I segmenti si uniscono come in Demucs (scarto 1e-6, 13 lunghezze); gli stem risommano alla clip entro 1e-6 a 8, 22,05, 44,1, 48 e 96 kHz; annullamento, clip vuote, mute o rotte, disco pieno, modello sbagliato.
-- `os-app --lib`: 1842 passati, 0 falliti, 115 ignorati.
+- `os-app --lib` dopo l'unione con §31: 2694 passati, 4 falliti. I 4 (`native_tool_cursors...`, `interrupted_project_open...`, `monitoring_small_callbacks...`, `monitoring_tiny_callbacks...`) passano lanciati da soli e falliscono allo stesso modo in `michael-lane` senza il motore, con il programma di test lanciato a mano e un profilo vuoto.
 - `notices`: 3 passati.
 - **Canzone intera contro Demucs originale** (PyTorch, pesi ufficiali a 6 stem): batteria, basso, voce, chitarra e piano uguali entro 1,6e-4 (almeno 74 dB). "other" è diverso di proposito: gli stem di Demucs non risommano alla canzone (qui fino a 0,37), il resto lo prende "other".
 - Contro gli stem veri della canzone di prova (sintetica), SDR con 4 stem: voce 17,9 dB, basso 16,4, batteria 16,1, "other" 13,6. Con 6 la chitarra sintetica finisce quasi tutta in "other", anche con Demucs originale.

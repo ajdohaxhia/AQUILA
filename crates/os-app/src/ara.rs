@@ -8,9 +8,24 @@ use crate::{
     playlist::{self as pl, Cmd, PItem, Popup},
 };
 use os_model::ClipSource;
-pub const MARKER: &str = "Lemon ARA";
+pub(crate) mod capture;
+
+pub(crate) fn sync_song_key(app: &App) {
+    let harmony = &app.state.piano.harmony;
+    let mut documents = app.plugins.hosted.values().filter(|h| h.ara_saved.is_some()).peekable();
+    if documents.peek().is_none() {
+        return;
+    }
+    let mask = harmony.interval_mask();
+    for document in documents {
+        if let Ok(mut plugin) = document.plugin.try_lock() {
+            plugin.set_song_key(harmony.root, mask);
+        }
+    }
+}
+pub const MARKER: &str = "ML Studio ARA";
 pub fn is(ch: &os_model::Channel) -> bool {
-    ch.plugin.as_deref() == Some(MARKER)
+    matches!(ch.plugin.as_deref(), Some(MARKER | "Lemon ARA"))
         || ch
             .plugin_state
             .as_deref()
@@ -46,7 +61,7 @@ fn add_link(app: &mut App, track: u16, slot: u8, source: u16, title: &str) {
     let mut state = source.to_le_bytes().to_vec();
     state.extend_from_slice(title.as_bytes());
     if let Some(mixer) = crate::mixer::track_mut(&mut app.state, track) {
-        mixer.slots[usize::from(slot)] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, name: MIXER_LINK.into(), state });
+        mixer.slots[usize::from(slot)] = Some(os_model::SlotPlugin { id: os_model::Id::NONE, midi: Default::default(), name: MIXER_LINK.into(), state });
     }
 }
 
@@ -154,7 +169,27 @@ pub fn menu(app: &mut App, i: usize) -> Option<String> {
     });
     None
 }
+pub(crate) fn selected_melodyne(app: &mut App) -> Option<String> {
+    let &[clip] = app.state.playlist.sel.as_slice() else { return Some("Select one Playlist audio clip.".into()); };
+    let Some(r) = row(app, clip) else { return Some("Select one Playlist audio clip.".into()); };
+    let channel = &app.state.project.channels[r];
+    if is(channel) && let Some(state) = channel.plugin_state.as_deref().and_then(|b| os_vst3::ara::State::decode(b).ok()) {
+        if state.plugin_path.to_string_lossy().to_lowercase().contains("melodyne") {
+            return choose(app, clip, OPEN_EXISTING);
+        }
+        return Some("This clip already uses another ARA editor. Use its ARA menu to start an independent edit.".into());
+    }
+    let Some(k) = choices(app).iter().position(|d| d.name.to_lowercase().contains("melodyne")) else {
+        return Some("Scan the installed Melodyne VST3 in the ARA editor menu first.".into());
+    };
+    choose(app, clip, k)
+}
+
 pub fn choose(app: &mut App, i: usize, k: usize) -> Option<String> {
+    choose_with_link(app, i, k, None)
+}
+
+fn choose_with_link(app: &mut App, i: usize, k: usize, link_track: Option<u16>) -> Option<String> {
     let r = row(app, i)?;
     if k == OPEN_EXISTING && current_document(&app.state.project, &pl::clips(&app.state)[i], &app.state.project.channels[r]) {
         let channel = &app.state.project.channels[r];
@@ -200,7 +235,7 @@ pub fn choose(app: &mut App, i: usize, k: usize) -> Option<String> {
     {
         return Some("Reset this clip's time stretch and pitch first, then edit its timing and pitch in the ARA editor".into());
     }
-    let (id, track) = (ch.index, ch.mixer_track);
+    let (id, track) = (ch.index, link_track.unwrap_or(ch.mixer_track));
     let independent = is(ch) || app.state.project.arrangements.iter().flat_map(|a| &a.clips)
         .filter(|clip| clip.source == ClipSource::Channel(id)).take(2).count() > 1;
     let target_row = if independent { app.state.project.channels.len() } else { r };
@@ -415,11 +450,15 @@ pub fn reconcile(app: &mut App) {
 pub fn playback_request(app:&mut App,row:usize,request:os_host::PlaybackRequest) {
     use os_host::PlaybackRequest as R;
     let Some(channel)=app.state.project.channels.get(row).filter(|c|is(c)) else {return};
-    let matches=|c:&&os_model::Clip| c.source==ClipSource::Channel(channel.index)&&!c.muted;
     let all=pl::clips(&app.state);
     let at=if app.transport.playing()&&app.transport.song(){app.transport.tick().max(0.) as u32}else{app.state.playlist.pos};
-    let selected=app.state.playlist.sel.iter().filter_map(|&i|all.get(i)).find(matches);
-    let Some(clip)=selected.or_else(||all.iter().filter(matches).find(|c|c.position<=at&&at<c.end())).or_else(||all.iter().find(matches)).cloned() else {return};
+    let occurrence = |muted| {
+        let matches = |c: &&os_model::Clip| c.source == ClipSource::Channel(channel.index) && c.muted == muted;
+        app.state.playlist.sel.iter().filter_map(|&i| all.get(i)).find(matches)
+            .or_else(|| all.iter().filter(matches).find(|c| c.position <= at && at < c.end()))
+            .or_else(|| all.iter().find(matches))
+    };
+    let Some(clip) = occurrence(false).or_else(|| occurrence(true)).cloned() else { return };
     let tempo=app.state.project.tick_tempo(app.state.tempo);
     let tick=|seconds| source_tick(&clip,seconds,app.state.project.ppq,tempo);
     // Resolve before mutating app to avoid holding references across a restart.
@@ -437,7 +476,7 @@ pub fn playback_request(app:&mut App,row:usize,request:os_host::PlaybackRequest)
         R::Seek(_)=>if let Some(t)=seek {app.state.song_mode=true;app.set_song_pos(t,true);},
         R::Cycle(range)=>{
             if range.is_none()||cycle.is_some(){
-                app.state.song_mode=true;app.state.playlist.range=cycle;
+                app.state.song_mode=true;app.state.project.playlist_loop=cycle;
                 if app.transport.playing()&&!app.transport.paused(){app.play_song_from(cycle.map_or(at,|r|r.0));}
             }
         }
@@ -518,5 +557,247 @@ mod tests {
         assert_eq!(source_tick(&clip,-10.,96,90.),Some(960));
         assert_eq!(source_tick(&clip,100.,96,90.),Some(1344));
         assert_eq!(source_tick(&clip,f64::NAN,96,90.),None);
+    }
+    /// Runs only against an explicitly supplied installed plugin, with synthetic audio and no editor/device.
+    #[test]
+    #[ignore = "requires LEMON_ARA_TEST_PLUGIN; no GUI or audio device is opened"]
+    fn ara_melodyne_project_playback_restore_undo() {
+        let path = std::path::PathBuf::from(
+            std::env::var_os("LEMON_ARA_TEST_PLUGIN").expect("test plugin path"),
+        );
+        let keep = std::env::var_os("LEMON_ARA_TEST_FIXTURE_DIR").map(std::path::PathBuf::from);
+        let temp = keep.clone().unwrap_or_else(||
+            std::env::temp_dir().join(format!("lemon-ara-project-{}", std::process::id())));
+        std::fs::create_dir_all(&temp).unwrap();
+        let wav = temp.join("synthetic.wav");
+        let rate = 44100;
+        let audio: Vec<f32> = (0..rate * 2)
+            .flat_map(|i| {
+                let v = (i as f32 * 440. * std::f32::consts::TAU / rate as f32).sin()
+                    * if i < rate { 0.1 } else { 0.2 };
+                [v, v]
+            })
+            .collect();
+        os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), rate, &audio)
+            .unwrap();
+        let module = os_vst3::Module::load(&path).unwrap();
+        let desc = module
+            .plugins()
+            .iter()
+            .find(|d| d.features.iter().any(|f| f == "ARA"))
+            .unwrap()
+            .clone();
+        let mut a = App::new(None);
+        a.plugins.set_rate(rate);
+        a.plugins.effects.push(crate::plugins::Available {
+            lib: module.clone(),
+            desc,
+        });
+        let i = pl::add_audio_clip(&mut a.state, wav.to_str().unwrap(), 0, 0).unwrap();
+        let r = row(&a, i).unwrap();
+        assert!(pl::clip_menu(&a.state, i, 0., 0.)
+            .items
+            .iter()
+            .flat_map(|item| &item.children)
+            .any(|item| item.cmd == Cmd::AraMenu(i)));
+        let msg = choose(&mut a, i, 0);
+        assert!(a.plugins.hosted[&r].ara_saved.is_some(), "{msg:?}");
+        a.state.pending_open = None;
+        let plugin = a.plugins.hosted[&r].plugin.clone();
+        // Exercise two real harmonic-context updates before saving the ARA document.
+        use crate::harmony::{self, HCmd};
+        harmony::run(&mut a, HCmd::Root(2));
+        harmony::run(&mut a, HCmd::Scale(73));
+        sync_song_key(&a);
+        harmony::run(&mut a, HCmd::Root(9));
+        harmony::run(&mut a, HCmd::Scale(76));
+        sync_song_key(&a);
+        for _ in 0..20 {
+            plugin.lock().unwrap().idle();
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        // The actual Playlist voice path, including trimmed start and independent overlap/fades.
+        let mut p = plugin.lock().unwrap();
+        let mut l = vec![0.; 1024];
+        let mut rr = l.clone();
+        let playing = os_engine::TransportInfo {
+            playing: true, tempo: 120.0, frame: 0, beats: 0.0, bar_start: 0.0,
+            bar: 0, numerator: 4, denominator: 4, looping: None,
+        };
+        p.voice_start(0, 60, 100. / 128., 0.5, 0., Default::default(), 1);
+        p.voice_gain(0, 1, 0.5);
+        p.transport(&playing);
+        p.process(rate, &mut l, &mut rr);
+        let peak = l.iter().fold(0f32, |m, v| m.max(v.abs()));
+        assert!((peak - 0.1).abs() < 0.005, "trim/gain peak {peak}");
+        p.voice_choke(128, 60, 1);
+        p.transport(&playing);
+        p.process(rate, &mut l, &mut rr);
+        assert!(l[128..].iter().all(|v| v.abs() < 1e-6));
+        p.reset();
+        p.voice_start(0, 60, 100. / 128., 0.0, 0., Default::default(), 2);
+        p.voice_start(0, 60, 100. / 128., 0.5, 0., Default::default(), 3);
+        p.transport(&playing);
+        p.process(rate, &mut l, &mut rr);
+        let peak = l.iter().fold(0f32, |m, v| m.max(v.abs()));
+        assert!((peak - 0.3).abs() < 0.005, "overlap peak {peak}");
+        p.reset();
+        drop(p);
+        // Saving uses the app save path; FLP read preserves AudioClip kind, source, and complete ARA archive.
+        let flp = temp.join("ara.flp");
+        a.save_to(flp.clone());
+        assert!(flp.is_file(), "{:?}", a.state.message);
+        if keep.is_some() {
+            std::fs::copy(&flp, temp.join("attached.flp")).unwrap();
+        }
+        let original = a.state.project.channels[r].plugin_state.clone().unwrap();
+        let mut library = os_engine::sample::SampleLibrary::new(None);
+        let project = crate::rack::play_project(&a.state);
+        let mut engine = os_engine::Engine::with_instruments(
+            &project,
+            &mut library,
+            rate,
+            os_engine::PlayMode::Song,
+            &a.plugins.instruments(),
+        );
+        let output = engine.render_all(256);
+        assert!(
+            output.iter().any(|v| v.abs() > 0.01),
+            "ARA was silent in song export"
+        );
+        drop(engine);
+        let mut reference =
+            os_engine::Engine::new(&project, &mut library, rate, os_engine::PlayMode::Song);
+        let raw = reference.render_all(256);
+        let peak = |v: &[f32]| v.iter().fold(0f32, |m, v| m.max(v.abs()));
+        assert!(
+            (peak(&output) - peak(&raw)).abs() < 0.005,
+            "ARA gain/double routing: {} vs {}",
+            peak(&output),
+            peak(&raw)
+        );
+        drop(reference);
+        let file = os_flp::FlpFile::parse(&std::fs::read(&flp).unwrap()).unwrap();
+        let project = os_flp::project::load(&file).unwrap();
+        assert_eq!(project.channels[r].kind, os_model::ChannelKind::AudioClip);
+        assert!(
+            project.channels[r].plugin_state.as_ref() == Some(&original),
+            "ARA archive missing/changed after save"
+        );
+        let mut b = App::new(None);
+        b.plugins.set_rate(rate);
+        *b.state.session.project = project;
+        restore(&mut b, r).unwrap();
+        assert!(b.plugins.hosted[&r].ara_saved.is_some());
+        b.plugins.set_rate(48000);
+        {
+            let mut p = b.plugins.hosted[&r].plugin.lock().unwrap();
+            p.reset();
+            p.voice_start(0, 60, 100. / 128., 0.5, 0., Default::default(), 1);
+            p.transport(&playing);
+            p.process(48000, &mut l, &mut rr);
+            assert!((l.iter().fold(0f32, |m, v| m.max(v.abs())) - 0.2).abs() < 0.01);
+            p.reset();
+        }
+
+        let track = b.state.project.channels[r].mixer_track;
+        let id = b.state.project.channels[r].index;
+        let slot = link_slot(&b, track, id).unwrap();
+        b.open_fx(track, slot);
+        assert_eq!(b.state.pending_open.take(), Some(r));
+        let mut copied = pl::clips(&b.state)[i].clone();
+        copied.set_id(0);
+        copied.position += 384;
+        let new_clip = pl::clips(&b.state).len();
+        pl::arr_mut(&mut b.state).clips.push(copied);
+        let msg = choose(&mut b, new_clip, OPEN_INDEPENDENT);
+        let independent = row(&b, new_clip).unwrap();
+        assert_ne!(independent, r, "{msg:?}");
+        let independent_id = b.state.project.channels[independent].index;
+        assert!(!std::sync::Arc::ptr_eq(&b.plugins.hosted[&r].plugin, &b.plugins.hosted[&independent].plugin));
+        assert_eq!(b.state.project.channels[r].plugin_state.as_ref(), Some(&original));
+        assert_ne!(b.state.project.channels[independent].plugin_state.as_ref(), Some(&original));
+        b.open_fx(track, link_slot(&b, track, independent_id).unwrap());
+        assert_eq!(b.state.pending_open.take(), Some(independent));
+
+        let new_id = pl::make_unique(&mut b.state, i).unwrap();
+        let unique = b
+            .state
+            .project
+            .channels
+            .iter()
+            .position(|c| c.index == new_id)
+            .unwrap();
+        restore(&mut b, unique).unwrap();
+        assert!(!std::sync::Arc::ptr_eq(
+            &b.plugins.hosted[&r].plugin,
+            &b.plugins.hosted[&unique].plugin
+        ));
+        assert!(
+            b.state.project.channels[unique].plugin_state
+                == b.state.project.channels[r].plugin_state
+        );
+        b.plugins.drop_key(unique);
+        b.state.hosted_rows.retain(|&x| x != unique);
+        let mut missing = os_vst3::ara::State::decode(
+            b.state.project.channels[unique]
+                .plugin_state
+                .as_deref()
+                .unwrap(),
+        )
+        .unwrap();
+        missing.plugin_path = temp.join("not-installed.vst3");
+        let missing = missing.encode().unwrap();
+        b.state.project.channels[unique].plugin_state = Some(missing.clone());
+        assert!(restore(&mut b, unique).is_err());
+        assert!(b.state.project.channels[unique].plugin_state.as_ref() == Some(&missing));
+
+        // Applying to an existing file also preserves archives; removing it deletes the archive event.
+        a.save_to(flp.clone());
+        let reopened =
+            os_flp::project::load(&os_flp::FlpFile::parse(&std::fs::read(&flp).unwrap()).unwrap())
+                .unwrap();
+        assert!(reopened.channels[r].plugin_state.is_some());
+        assert!(remove(&mut a, i).unwrap().contains("original"));
+        assert!(!is(&a.state.project.channels[r]));
+        assert_eq!(
+            crate::history::undo(&mut a.state).as_deref(),
+            Some("Remove ARA editor")
+        );
+        restore(&mut a, r).unwrap();
+        assert!(
+            a.state.project.channels[r].plugin_state.as_ref() == Some(&original),
+            "Undo lost ARA archive"
+        );
+        crate::history::redo(&mut a.state);
+        a.save_to(flp.clone()); // before the next UI tick: the stale document must not overwrite Redo.
+        assert!(!a.plugins.hosted.contains_key(&r));
+        let cleared =
+            os_flp::project::load(&os_flp::FlpFile::parse(&std::fs::read(&flp).unwrap()).unwrap())
+                .unwrap();
+        assert!(cleared.channels[r].plugin_state.is_none());
+        assert!(cleared.channels[r].plugin.is_none());
+        // An incompatible archive and a changed source are explicit failures, leaving saved bytes intact.
+        let mut saved = os_vst3::ara::State::decode(&original).unwrap();
+        saved.archive_id = "incompatible".into();
+        assert!(module
+            .create_ara(&saved.class_id, &wav, Some(&saved), None)
+            .is_err());
+        saved = os_vst3::ara::State::decode(&original).unwrap();
+        saved.fingerprint ^= 1;
+        assert!(module
+            .create_ara(&saved.class_id, &wav, Some(&saved), None)
+            .is_err());
+        drop(plugin);
+        drop(a);
+        drop(b);
+        crate::plugins::sweep_retired();
+        drop(module);
+        if keep.is_none() {
+            for f in [flp, wav] {
+                std::fs::remove_file(f).unwrap();
+            }
+            let _ = std::fs::remove_dir(temp);
+        }
     }
 }

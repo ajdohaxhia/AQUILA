@@ -1,0 +1,13 @@
+# ML Arcade
+
+ML Arcade is an instrument collection for ML Studio. It uses ML display names for the existing SWTD Audio synthesizers. The original plug-in remains responsible for sound, patches, controls and its editor. For example, ML Skyline hosts YR-1998 by swtdr34mz. ML Arcade's own browser uses the DAW's theme.
+
+The catalogue records all 39 desktop entries marked Synths in SWTD Audio's catalogue on 21 December 2026. Entries retain their original title and repository for attribution and identification. The sample-based instruments, drums, effects, utilities and alternate firmware are outside the synth collection. The pinned repositories contain 38 MPL 2.0 licenses and one GPL 3 license, for BA-55. Confirm terms for source, binaries and separate assets during packaging. The binding uses the VST3 component ID computed from the pinned JUCE manufacturer and plug-in codes, checked against the released module manifests for YR-1998 and PROBLEM 6. The original vendor and instrument category are required.
+
+The Windows Skyline test uses the upstream YR-1998 v1.3 VST3 from GitHub Releases. The ZIP SHA-256 is `85af690832dc6cdc76b2b8a880df6f4b166cd3a6cadb2444aa4169b9a88e44f1`. Its identifier comes from the original module manifest. YR-1998 publishes the original source under MPL 2.0 and includes separate terms for the compiled plug-in. No third-party binaries, editors, artwork or presets are included in this branch. Before packaging the collection, retain the applicable licenses, credits and matching sources for the specific revisions used.
+
+The second Windows test uses the upstream PROBLEM 6 v2.2 VST3 for ML Foundry. Its ZIP SHA-256 is `6d3307ee2c91557669a19f23a9674b7dd67ffb53696d0f042334b545bee1425e`. Both examples run using the original binaries.
+
+The host preserves each instrument's opaque patch state and restores it only to its own plug-in class. Open **Add > ML Arcade** and choose a synth in the browser. The channel name follows the selected synth unless you have customized it. Click **Open synth editor** to use the original controls and presets. Click the Channel Rack name again to switch synths. Automation stays associated with the synth that created it.
+
+The host can use recognized VST3s already found by the plug-in scan. A Development build can also read one original VST3 bundle per catalogue ID from `Builtin Plugins/ML Arcade/<catalogue-id>/` next to the executable, or under Resources on macOS. Retain the original bundle filename, its contents, and matching license and source notices. The host verifies the VST3 component ID and vendor when the user loads it.

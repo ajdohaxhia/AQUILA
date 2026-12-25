@@ -18,6 +18,7 @@ pub mod filter;
 pub mod flanger;
 pub mod formula_ctrl;
 pub mod limiter;
+pub mod orbit;
 pub mod love_philter;
 pub mod maximus;
 pub mod peak_ctrl;
@@ -80,7 +81,9 @@ pub fn from_slot(name: &str, state: &[u8], sample_rate: u32) -> Option<Box<dyn E
     match name {
         "Fruity Parametric EQ 2" => eq::ParametricEq::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>),
         "Fruity Limiter" => limiter::Limiter::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>),
-        "Fruity Reeverb 2" => reverb::Reverb::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>),
+        "Fruity Reeverb 2" => concert_hall::SavedHall::from_state(state, sample_rate)
+            .map(|e| Box::new(e) as Box<dyn Effect>)
+            .or_else(|| reverb::Reverb::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>)),
         "Fruity Delay 3" => delay::Delay::from_state(state, sample_rate).map(|e| Box::new(e) as Box<dyn Effect>),
         "Fruity Soft Clipper" => soft_clipper::SoftClipper::from_state(state).map(|e| Box::new(e) as Box<dyn Effect>),
         "Fruity Fast Dist" => fast_dist::FastDist::from_state(state).map(|e| Box::new(e) as Box<dyn Effect>),
@@ -124,3 +127,6 @@ pub(crate) fn state_of(v: &[i32]) -> Vec<u8> {
     v.iter().flat_map(|x| x.to_le_bytes()).collect()
 }
 
+
+pub mod clipper;
+pub mod concert_hall;

@@ -24,7 +24,7 @@ const PREROLL_BLOCK: usize = 2048;
 /// Each parameter's range.
 pub fn range(i: usize) -> (i32, i32) {
     match (i / BANDS, i) {
-        (_, MAIN) | (0, _) => (-1800, 1800),
+        (_, MAIN) | (0, _) => (-super::MAX_STORED_LEVEL, super::MAX_STORED_LEVEL),
         (1 | 2, _) => (0, 65536),
         (3, _) => (0, 7),
         _ => (-3, 3),

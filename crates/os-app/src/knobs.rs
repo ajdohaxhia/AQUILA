@@ -40,6 +40,8 @@ pub enum KnobId {
     /// band's fader; 1 frequency; 2 width) (model `MixerTrack::eq`; spec: ui/mixer.md §8, audio/mixer.md "Equaliser").
     Eq(u16, u8, u8),
     Strip(u16, u8),
+    ConsolePreamp(u16),
+    StandardPreamp(u16),
     /// A knob of the piano roll's Strum dialog (dialog state, not project data; spec: ui/piano-strum.md §1).
     Strum(crate::strum::Knob),
     /// A knob (or the Range box) of the piano roll's Arpeggiate dialog (dialog state; spec: ui/piano-arpeggiate.md §1).
@@ -192,7 +194,7 @@ impl KnobId {
     }
 
     pub fn mixer_control(self) -> bool {
-        matches!(self, Self::MixPan(_) | Self::MixSep(_) | Self::Send(..) | Self::SlotMix(..) | Self::Strip(..) | Self::Eq(..))
+        matches!(self, Self::MixPan(_) | Self::MixSep(_) | Self::Send(..) | Self::SlotMix(..) | Self::Strip(..) | Self::ConsolePreamp(_) | Self::StandardPreamp(_) | Self::Eq(..))
     }
 
     /// Value restored by a middle click.
@@ -238,6 +240,8 @@ impl Control {
         match *a {
             Action::Knob(id) => Some(Control::Knob(id)),
             Action::Fader(t) => Some(Control::Fader(t)),
+            Action::PlLevel(level) => level.volume_control(),
+            Action::PlPan(level) => level.pan_control(),
             Action::Settings(SAct::Slider(label, ..)) => Some(Control::Slider(label)),
             Action::Settings(SAct::ThemeKnob(i)) => Some(Control::Theme(i)),
             _ => None,
@@ -292,6 +296,10 @@ impl State {
                 let sep = self.project.mixer.iter().find(|m| m.index == t).and_then(|m| m.stereo_separation).unwrap_or(0.0);
                 (0.5 + sep as f32 / 2.0).clamp(0.0, 1.0)
             }
+            KnobId::StandardPreamp(t) => crate::mixer::track(self, t)
+                .map_or(0.5, |track| 0.5 + f32::from(track.standard_preamp_tenth_db.clamp(-240, 240)) / 480.0),
+            KnobId::ConsolePreamp(t) => crate::mixer::track(self, t).and_then(|track| track.console_capture.as_ref())
+                .map_or(0.5, |capture| 0.5 + capture.input_db() / 48.0),
             KnobId::SlotMix(t, k) => self.project.mixer.iter().find(|m| m.index == t).map_or(1.0, |m| m.slot_mix[usize::from(k).min(63)] as f32),
             KnobId::Send(a, b) => crate::mixer::send(self, a, b).unwrap_or(0.8) as f32,
             KnobId::ChanVol(i) => self.project.channels.get(i).map_or(0.8, |c| c.volume as f32).clamp(0.0, 1.0),
@@ -299,7 +307,7 @@ impl State {
             // Main swing is project data, 0..=128 (spec: flp/events/project-info.md, event 11).
             KnobId::Swing => f32::from(self.project.swing.unwrap_or(0).min(128)) / 128.0,
             KnobId::MasterVol => f32::from(self.project.main_volume.unwrap_or(os_model::Project::MAIN_VOLUME_DEFAULT).min(16000)) / 16000.0,
-            KnobId::Varispeed => 0.5 + f32::from(self.project.varispeed_cents) / 2400.0,
+            KnobId::Varispeed => 0.5 + self.project.varispeed_ratio().log2() as f32 * 0.5,
             KnobId::ChanPitch(i) => self.project.channels.get(i).map_or(0.5, |c| (0.5 + c.pitch_cents as f32 / (200.0 * c.misc.pitch_range.max(1) as f32)).clamp(0.0, 1.0)),
             KnobId::MasterPitch => (0.5 + f32::from(self.project.main_pitch.unwrap_or(0)) / 2400.0).clamp(0.0, 1.0),
             KnobId::Strip(t,k) => self.project.mixer.iter().find(|m|m.index==t).map_or(0.0,|m|f32::from(if k==8 {if m.is_vocal(){m.tune[0]}else{0}}else if k==7 {m.deess_amount()}else{m.strip[usize::from(k.min(4))]})/65535.0),
@@ -352,7 +360,7 @@ impl State {
             }
         }
         match id {
-            KnobId::Varispeed => { self.project.varispeed_cents = ((v - 0.5) * 2400.0).round() as i16; self.piano.dirty = true; }
+            KnobId::Varispeed => { self.project.set_varispeed_cents(((v - 0.5) * 2400.0).round() as i16); self.piano.dirty = true; }
             KnobId::ChanPitch(i) => {
                 if let Some(c) = self.project.channels.get_mut(i) { c.pitch_cents = ((v - 0.5) * 200.0 * c.misc.pitch_range.max(1) as f32).round() as i32; }
                 self.piano.dirty = true;
@@ -360,14 +368,14 @@ impl State {
             KnobId::MixPan(t) => {
                 if let Some(m) = self.project.mixer.iter_mut().find(|m| m.index == t) {
                     m.pan = Some(f64::from((v - 0.5) * 2.0));
-                    self.piano.dirty = true;
+                    self.mixer.level_edits.insert(t);
                 }
             }
             KnobId::MixSep(t) => {
                 if let Some(m) = self.project.mixer.iter_mut().find(|m| m.index == t) {
                     // In 64ths, as the file keeps it and FL's knob sets it (12% merged is 8, a typed 1% is 1).
                     m.stereo_separation = Some((f64::from((v - 0.5) * 2.0) * 64.0).round() / 64.0);
-                    self.piano.dirty = true;
+                    self.mixer.level_edits.insert(t);
                 }
             }
             KnobId::SlotMix(t, k) => {
@@ -383,7 +391,15 @@ impl State {
                     m.send_levels.retain(|&(d, _)| d != b);
                     m.send_levels.push((b, f64::from(v)));
                     m.send_levels.sort_by_key(|&(d, _)| d);
-                    self.piano.dirty = true;
+                    // Entering/leaving sidechain-only mode changes automatic plugin inputs.
+                    // Keep those transitions, route edits and recording on the project path.
+                    if previous == 0.0 || v == 0.0 || !m.routes.contains(&b)
+                        || self.rec.armed || self.params.capture_armed
+                    {
+                        self.piano.dirty = true;
+                    } else {
+                        self.mixer.level_edits.insert(a);
+                    }
                 }
             }
             KnobId::ChanVol(i) => {
@@ -409,6 +425,18 @@ impl State {
             KnobId::MasterPitch => {
                 self.project.main_pitch = Some(((v - 0.5) * 2400.0).round() as i16);
                 self.piano.dirty = true;
+            }
+            KnobId::StandardPreamp(t) => {
+                if let Some(track) = crate::mixer::track_mut(self, t).filter(|m| m.index != 0 && !m.clip_fx) {
+                    let value = ((v - 0.5) * 480.0).round() as i16;
+                    self.piano.dirty |= std::mem::replace(&mut track.standard_preamp_tenth_db, value) != value;
+                }
+            }
+            KnobId::ConsolePreamp(t) => {
+                if let Some(capture) = crate::mixer::track_mut(self, t).and_then(|track| track.console_capture.as_mut()) {
+                    let value = ((v - 0.5) * 480.0).round() as i16;
+                    self.piano.dirty |= std::mem::replace(&mut capture.input_tenth_db, value) != value;
+                }
             }
             KnobId::Strip(t,k) => {
                 if let Some(m)=self.project.mixer.iter_mut().find(|m|m.index==t) {
@@ -492,7 +520,10 @@ impl State {
     pub fn knob_text_at(&self, id: KnobId, n: f32) -> Option<String> {
         let bipolar = (n - 0.5) * 2.0;
         Some(match id {
-            KnobId::Varispeed => format!("Varispeed: {:+.2} st / {:.1}%", self.project.varispeed_cents as f64 / 100.0, 100.0 * 2f64.powf(self.project.varispeed_cents as f64 / 1200.0)),
+            KnobId::Varispeed => {
+                let ratio = self.project.varispeed_ratio();
+                format!("Varispeed: {:+.2} st / {:.1}% / {:.3} Hz", 12.0 * ratio.log2(), 100.0 * ratio, 440.0 * ratio)
+            }
             KnobId::ChanPitch(i) => format!("Channel pitch: {:+.2} st (Ctrl+wheel: octave; Shift-drag: fine; Alt-click: reset)", self.project.channels.get(i).map_or(0, |c| c.pitch_cents) as f64 / 100.0),
             KnobId::MasterVol => {
                 // The gain is the level curve of stored / 12800 (spec: audio/mixer.md "Main volume").
@@ -526,6 +557,8 @@ impl State {
                 crate::container::level_text(&name, wet, n)
             }
             // "EQ band 1 (low shelf) level: 0.0dB", "... freq: 90Hz", "... width: 0.27" (spec: ui/mixer.md §8).
+            KnobId::StandardPreamp(_) => format!("Standard Mic Pre: {:+.1} dB", (n - 0.5) * 48.0),
+            KnobId::ConsolePreamp(_) => format!("Console input level: {:+.1} dB", (n - 0.5) * 48.0),
             KnobId::Strip(_,0) => if n==0.0 { "Low cut: OUT".into() } else { format!("Low cut: {:.0} Hz",os_dsp::channel_strip::cut_hz(n)) },
             KnobId::Strip(_,8) => if n==0.0 {"Tune (SnapTune): OUT — right-click for Male / Female".into()}else{format!("Tune: {:.0}% — retune {:.0} ms — right-click for Male / Female",n*100.,200.*(1.-n).powi(2))},
             KnobId::Strip(_,7) => if n==0.0 {"DS (DeBess): OUT".into()}else{format!("DS (DeBess): {:.0}%",n*100.)},
@@ -548,7 +581,7 @@ impl State {
     }
 
     pub fn knob_hint(&self, id: KnobId) -> String {
-        let text=self.knob_text(id);
+        let text = self.knob_text(id);
         if id.mixer_control() {format!("{text} | Shift-drag: fine | Right-click: type value / reset")} else {text}
     }
 }
@@ -580,9 +613,9 @@ impl crate::app::App {
                 for &n in &tracks {
                     if let Some(m) = crate::mixer::track_mut(s, n) {
                         m.volume = Some(v);
+                        s.mixer.level_edits.insert(n);
                     }
                 }
-                s.piano.dirty = true;
                 self.hint = Cow::Owned(crate::mixer::level_text("Volume", v));
             }
             Control::ChanPitch(row) => {
@@ -595,7 +628,8 @@ impl crate::app::App {
             }
             Control::Slider(label) => {
                 if let Some(sl) = crate::prefs::find_slider(label) {
-                    crate::prefs::set_slider(sl, sl.default);
+                    self.begin_appearance_slider(label);
+                    self.change_pref_slider(sl, sl.default);
                 }
             }
             Control::Theme(i) => return self.theme_knob_reset(usize::from(i)),

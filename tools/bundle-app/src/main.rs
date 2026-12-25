@@ -48,16 +48,18 @@ fn main() {
     let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| root.join("target"));
     let target = if target.is_relative() { root.join(target) } else { target };
     let app_target = std::env::var("LEMON_APP_TARGET").ok();
-    let target_args: Vec<&str> = app_target.as_deref().map(|t|vec!["--target",t]).unwrap_or_default();
-    let ok = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
-        .args(["build", "--locked", "--release", "--bin", EXE, "-p", "lemonstudio"])
-        .args(&target_args)
-        .current_dir(&root)
-        .env("CARGO_TARGET_DIR", &target)
-        .status()
-        .expect("cargo")
-        .success();
-    assert!(ok, "build of the AQUILA executable failed");
+    if !std::env::args().any(|arg| arg == "--prebuilt") {
+        let target_args: Vec<&str> = app_target.as_deref().map(|t|vec!["--target",t]).unwrap_or_default();
+        let ok = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()))
+            .args(["build", "--locked", "--release", "--bin", EXE, "-p", "lemonstudio"])
+            .args(&target_args)
+            .current_dir(&root)
+            .env("CARGO_TARGET_DIR", &target)
+            .status()
+            .expect("cargo")
+            .success();
+        assert!(ok, "build of the AQUILA executable failed");
+    }
 
     let app = target.join("bundled").join(format!("{}.app", id.name));
     if app.exists() {
@@ -146,6 +148,7 @@ fn info_plist(id: &Identity) -> String {
 			<string>Alternate</string>
 			<key>CFBundleTypeExtensions</key>
 			<array>
+				<string>mls</string>
 				<string>lmn</string>
 				<string>flp</string>
 			</array>

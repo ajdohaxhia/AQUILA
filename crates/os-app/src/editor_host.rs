@@ -30,9 +30,13 @@ pub struct Editor {
     /// Set while the open editor belongs to a Lemon plugin that joined the strip (host link).
     #[cfg(plugin_windows)]
     pub link: Option<os_hostlink::Link>,
-    /// The instance whose editor is open in `window` (closed through it when the editor goes, `Drop`).
+    /// The instance whose editor is open in `window` or docked in `rack_editor` (closed through it when the editor
+    /// goes, `Drop`).
     #[cfg(plugin_windows)]
     plugin: Option<SharedPlugin>,
+    /// The editor size the frame's edges asked for (logical px), for the plugin at the next tick.
+    #[cfg(plugin_windows)]
+    pending_resize: Option<(u32, u32)>,
     /// Its window opens detached: set when the user adds it while "Open new plugin windows floating" is on (`Plugins::added`),
     /// or chosen for it (window menu > Detached, Switch all plugin editors to ▸), then the mode its window had when it
     /// last closed (spec: ui/settings-choices.md "Miscellaneous: naming, detached plugins and startup").
@@ -75,12 +79,40 @@ impl Editor {
         None
     }
 
-    /// Its window is open.
+    /// Its editor is on screen, in its window or docked in a mixer strip.
     pub fn open(&self) -> bool {
         #[cfg(plugin_windows)]
-        return self.window.is_some();
+        return self.window.is_some() || self.docked();
         #[cfg(not(plugin_windows))]
         false
+    }
+
+    /// Its editor is docked in a mixer strip.
+    #[cfg(plugin_windows)]
+    fn docked(&self) -> bool {
+        #[cfg(any(windows, target_os = "macos"))]
+        return self.rack_editor.is_some();
+        #[cfg(not(any(windows, target_os = "macos")))]
+        false
+    }
+
+    /// `editor` shows `plugin`'s editor in a mixer strip.
+    #[cfg(any(windows, target_os = "macos"))]
+    pub(crate) fn dock(&mut self, plugin: &SharedPlugin, editor: crate::strip_editor::Editor) {
+        self.plugin = Some(plugin.clone());
+        self.rack_editor = Some(editor);
+    }
+
+    /// Takes the editor out of its mixer strip: the plugin leaves its native parent before that view goes.
+    #[cfg(any(windows, target_os = "macos"))]
+    pub(crate) fn undock(&mut self) {
+        if self.rack_editor.is_some() {
+            if let Some(plugin) = self.plugin.take() {
+                let _ = editor_action(&plugin, os_host::EditorAction::Close);
+            }
+            self.rack_editor = None;
+        }
+        self.rack_error = None;
     }
 
     /// The open editor is a Lemon plugin's that joined the strip through the host link.
@@ -94,12 +126,15 @@ impl Editor {
     fn close(&mut self) {
         #[cfg(plugin_windows)]
         {
+            #[cfg(any(windows, target_os = "macos"))]
+            self.undock();
             if let (Some(plugin), true) = (self.plugin.take(), self.window.is_some()) {
                 let _ = editor_action(&plugin, os_host::EditorAction::Close);
             }
             self.window = None;
             self.link = None;
             self.known = None;
+            self.pending_resize = None;
         }
     }
 }
@@ -114,6 +149,7 @@ impl Drop for Editor {
 /// What a plugin window asks of the app.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Request {
+    Modulation(usize,crate::plugin_modulation::Command),
     RunEnd,
     StateEdit(usize, String),
     SampleFit(usize,isize),
@@ -160,6 +196,7 @@ pub enum Request {
     Menu(usize, i32, i32),
     ExportMp4(usize, i32, i32),
     SidechainMenu(usize,i32,i32),
+    SidechainStep(usize, i32),
     /// The title-bar Presets box was clicked: open the preset list at this screen point (spec: plugins/presets.md).
     Presets(usize, i32, i32),
     /// The Presets box arrows: next (+1) / previous (-1) preset.
@@ -172,6 +209,10 @@ pub enum Request {
     CutSelf(usize),
     /// A Misc tab list asks for its menu at this screen point.
     MiscMenu(usize, crate::misc_page::M, i32, i32),
+    NamedMidi(usize, bool, i32, i32),
+    MidiPort(usize, bool, i32, i32),
+    SetMidiPort(usize, bool, Option<u8>),
+    SetSidechainPort(usize, usize),
     /// A strip knob of channel row `.0` asks for its menu at this screen point.
     KnobMenu(usize, crate::knobs::Control, i32, i32),
     /// A greyed-out control of the window was clicked: the app says it is not available yet.
@@ -189,6 +230,16 @@ pub enum Request {
 pub fn earliest_over(open: impl Iterator<Item = (usize, u64)>, max: usize) -> Option<usize> {
     let open: Vec<(usize, u64)> = open.collect();
     open.iter().min_by_key(|o| o.1).filter(|_| open.len() >= max).map(|o| o.0)
+}
+
+/// Opens `plugin`'s editor in `parent` (its size in device px); `None` for a plugin without one, whose frame shows its
+/// parameters' controls instead.
+#[cfg(plugin_windows)]
+pub(crate) fn open_editor_body(plugin: &SharedPlugin, parent: *mut std::ffi::c_void, scale: f32) -> Result<Option<(u32, u32)>, String> {
+    if !plugin.lock().map_err(|_| "plugin stopped")?.has_editor() {
+        return Ok(None);
+    }
+    editor_action(plugin, os_host::EditorAction::Open { parent, scale }).map(Some)
 }
 
 /// Sizes window `w` to its freshly opened editor (`size` in device px at `scale`). A Lemon plugin answers the host
@@ -265,6 +316,56 @@ pub type ChannelInfoT = ChannelInfo;
 #[cfg(not(plugin_windows))]
 pub type ChannelInfoT = ();
 
+#[cfg(all(windows, test))]
+#[path = "plugins/playlist_timer_test.rs"]
+mod playlist_timer_test;
+
+/// The size of a plugin's editor, or its answer to the size `request` the user asked for at `scale` (logical px), as work
+/// to run once the instance is unlocked: a native call may take its time, and the audio thread skips a locked instance. An
+/// editor of a fixed size only says the size it has.
+#[cfg(plugin_windows)]
+pub(crate) fn prepare_editor_layout(plugin: &mut dyn os_host::Plugin, request: Option<(u32, u32)>, scale: f32) -> Option<os_host::EditorLayoutJob> {
+    let request = request.map(|(w, h)| ((w as f32 * scale).round() as u32, (h as f32 * scale).round() as u32));
+    if let Some(job) = plugin.editor_layout_job(request) {
+        return Some(job);
+    }
+    let size = plugin.editor_size()?;
+    Some(Box::new(move || Some(os_host::EditorLayout { size, resizable: false })))
+}
+
+/// Opens, tries and closes a plugin's editor for a mixer strip without holding the instance between the calls.
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) struct RackEditorActions(os_host::EditorSession);
+
+#[cfg(any(windows, target_os = "macos"))]
+impl RackEditorActions {
+    pub fn new(plugin: &SharedPlugin, mut instance: std::sync::MutexGuard<'_, dyn os_host::Plugin + 'static>) -> Self {
+        if let Some(session) = instance.editor_session() {
+            return Self(session);
+        }
+        // An adapter without a session may need the instance for its native call: it is locked for each call alone, not
+        // while the strip is sized around the editor.
+        let plugin = plugin.clone();
+        Self(Box::new(move |action| editor_action(&plugin, action)))
+    }
+
+    pub fn open(&mut self, parent: *mut std::ffi::c_void, scale: f32) -> Result<(u32, u32), String> {
+        (self.0)(os_host::EditorAction::Open { parent, scale })
+    }
+
+    pub fn close(&mut self) {
+        let _ = (self.0)(os_host::EditorAction::Close);
+    }
+
+    pub fn probe(&mut self, parent: *mut std::ffi::c_void, scale: f32) -> Result<(u32, u32), String> {
+        let size = self.open(parent, scale);
+        self.close();
+        size
+    }
+}
+
+/// Opens or closes a plugin's editor: prepared under the instance's lock, run once it is unlocked where the format
+/// allows it.
 pub(crate) fn editor_action(plugin: &SharedPlugin, action: os_host::EditorAction) -> Result<(u32, u32), String> {
     let job = {
         let mut instance = plugin.lock().map_err(|_| "plugin stopped")?;
@@ -279,6 +380,14 @@ pub(crate) fn editor_action(plugin: &SharedPlugin, action: os_host::EditorAction
     job()
 }
 
+/// The built-in dynamics effects, whose editors keep their proportions and are resized only when that is shown
+/// (`DYNAMICS_RESIZE_VISIBLE`).
+#[cfg(plugin_windows)]
+fn dynamics_editor(name: &str) -> bool {
+    matches!(name, PRESS | "ML Limiter")
+}
+
+/// The size ML Wave's editor is drawn at, of its full size.
 pub(crate) fn wave_zoom() -> f32 {
     crate::prefs::text("wave_editor_percent").and_then(|s| s.parse::<u16>().ok()).unwrap_or(75).clamp(40, 125) as f32 / 100.
 }
@@ -292,6 +401,10 @@ pub struct EditorHost {
     /// Plugin windows opened so far (stamps `Editor::opened`).
     #[cfg(plugin_windows)]
     opens: u64,
+    /// Windows to draw again at another scale, by key: at the next tick, or once playback stops
+    /// (`Plugins::defer_editor_scale`), as an editor closes and opens for it.
+    #[cfg(all(plugin_windows, any(windows, target_os = "macos")))]
+    pending_scales: BTreeMap<usize, f32>,
     /// Presets dropped where a new instance is being made: they load once it is hosted (`presets::pending_tick`).
     pub preview_jobs: Vec<crate::presets::PreviewJob>,
     /// Windows: the workspace the Lemon Chop window was last fitted to (`update_chop_workspace`).
@@ -308,6 +421,8 @@ impl Default for EditorHost {
             frames: Box::new(crate::plugin_window::NoFrames),
             #[cfg(plugin_windows)]
             opens: 0,
+            #[cfg(all(plugin_windows, any(windows, target_os = "macos")))]
+            pending_scales: BTreeMap::new(),
             preview_jobs: Vec::new(),
             #[cfg(windows)]
             chop_workspace: None,
@@ -403,7 +518,7 @@ impl EditorHost {
         }
     }
 
-    /// The keys whose window is open (`Plugins::editors_open`).
+    /// The keys whose editor is open (`Plugins::editors_open`).
     pub fn open_keys(&self) -> std::collections::BTreeSet<usize> {
         self.editors.iter().filter(|(_, e)| e.open()).map(|(&k, _)| k).collect()
     }
@@ -411,13 +526,14 @@ impl EditorHost {
     /// `close_window` without a sync (the replay's own).
     #[cfg(plugin_windows)]
     fn close_window_now(&mut self, row: usize) {
+        #[cfg(any(windows, target_os = "macos"))]
+        self.pending_scales.remove(&row);
         if let Some(e) = self.editors.get_mut(&row) {
+            // The mode and place it reopens in (spec: ui/settings-choices.md "Miscellaneous: naming, detached plugins
+            // and startup"); a docked window goes back to its place too.
             if let Some(w) = &e.window {
                 e.detached = w.detached();
-                #[cfg(windows)]
-                if e.detached {
-                    e.placed = w.position().or(e.placed);
-                }
+                e.placed = w.position().or(e.placed);
             }
             e.close();
         }
@@ -449,7 +565,7 @@ impl EditorHost {
         if self.editors.get(&row).and_then(Editor::hwnd).is_some_and(|f| post_drop(x, y, path, f)) {
             return true;
         }
-        pl.channel_file_drop(row, path).unwrap_or_else(|| pl.load_chop_sample(row, path) || (sampler && pl.load_sample(row, path)))
+        pl.channel_file_drop(row, path).unwrap_or_else(|| pl.load_slicing_sample(row, path) || (sampler && pl.load_sample(row, path)))
     }
 
     /// The hosted row whose plugin window is at screen point (x, y).
@@ -468,11 +584,11 @@ impl EditorHost {
     }
 
     /// Drops file `path` on row `row`'s plugin window: macOS plugins take files only from a drag session of their own,
-    /// so only Lemon Sampler rows load it (through their state). Returns whether the plugin got the file.
+    /// so ML Chop and Lemon Sampler rows load it (through their state). Returns whether the plugin got the file.
     #[cfg(target_os = "macos")]
     pub fn drop_file(&mut self, pl: &mut Plugins, row: usize, _x: i32, _y: i32, path: &str, sampler: bool) -> bool {
         self.sync(pl);
-        sampler && pl.load_sample(row, path)
+        pl.load_slicing_sample(row, path) || (sampler && pl.load_sample(row, path))
     }
 
     /// A sample file from the browser, dropped on row `row`: the plugin takes it as a drop on its window would (the
@@ -480,7 +596,7 @@ impl EditorHost {
     #[cfg_attr(not(windows), allow(dead_code))]
     pub fn browser_sample_to_plugin(&mut self, pl: &mut Plugins, row: usize, path: &str) -> bool {
         if let Some(accepted) = pl.channel_file_drop(row, path) { return accepted; }
-        if pl.load_chop_sample(row, path) { return true; }
+        if pl.load_slicing_sample(row, path) { return true; }
         #[cfg(windows)]
         if let Some((hwnd, _)) = self.window_of(row) {
             use windows_sys::Win32::Foundation::RECT;
@@ -493,9 +609,7 @@ impl EditorHost {
         false
     }
 
-    /// Whether a plugin's editor is open, so the transport keeps the plugins processed while nothing plays
-    /// (`Transport::listen`): an instrument's own keyboard plays it without the host, and an effect may make sound of
-    /// its own (Tesla plays its sample) or show what it hears.
+    /// Lets go of a TRACK box step under way in a sampler's window; whether there was one.
     pub fn cancel_sampler_track_step(&self) -> bool {
         #[cfg(plugin_windows)]
         return self.editors.values().filter_map(|e| e.window.as_ref()).any(|w| w.cancel_sampler_track_step());
@@ -503,17 +617,19 @@ impl EditorHost {
         false
     }
 
+    /// Whether a plugin's editor is open, so the transport keeps the plugins processed while nothing plays
+    /// (`Transport::listen`): an instrument's own keyboard plays it without the host, and an effect may make sound of
+    /// its own (Tesla plays its sample) or show what it hears.
     pub fn editor_open(&self) -> bool {
-        #[cfg(plugin_windows)]
-        return self.editors.values().any(|e| e.window.is_some());
-        #[cfg(not(plugin_windows))]
-        false
+        self.editors.values().any(Editor::open)
     }
 
-    /// Opens (or raises) row `row`'s plugin window.
+    /// Opens (or raises) row `row`'s plugin window. An editor docked in a mixer strip moves into it.
     #[cfg(plugin_windows)]
     pub fn open_window(&mut self, pl: &mut Plugins, row: usize, info: ChannelInfo) -> Result<(), String> {
         self.sync(pl);
+        #[cfg(any(windows, target_os = "macos"))]
+        self.close_rack(row);
         let (owner, scale) = (pl.owner, pl.scale_for(row, pl.scale));
         if !pl.hosted.contains_key(&row) {
             return Err("not a plugin channel".into());
@@ -531,22 +647,29 @@ impl EditorHost {
         }
         let Some(h) = pl.hosted.get(&row) else { return Err("not a plugin channel".into()) };
         let e = self.editors.entry(row).or_default();
-        // A detached window reopens where it was; the first time, on a monitor as the settings say (spec: as above).
+        // A window reopens where it was; a detached one opens the first time on a monitor as the settings say (spec: as
+        // above).
         let pos = match (e.detached, e.placed) {
-            (true, Some(at)) => at,
+            (_, Some(at)) => at,
             (true, None) => self.frames.first_position(owner, scale, crate::prefs::check(&crate::prefs::DETACHED_WITH_MAIN)),
-            (false, _) => self.frames.default_position(owner, scale),
+            (false, None) => self.frames.default_position(owner, scale),
         };
+        let descriptor = h.plugin.lock().map_err(|_| "plugin stopped")?.desc().clone();
+        let builtin = crate::project_plugins::is_builtin(&descriptor);
         // Create the frame at a provisional size, embed the editor, then fit the frame to the editor's real size.
         #[cfg(target_os = "linux")]
         let scale = if h.name == "ML Wave" { wave_zoom() } else { 1. };
         #[cfg(windows)]
         let scale = if h.name == "ML Wave" { scale * wave_zoom() } else { scale };
+        #[cfg(windows)]
+        let (scale, pos) = if builtin && descriptor.name == "ML Chop" {
+            crate::plugin_window::chop_placement(owner, pos, scale, e.detached, self.chop_workspace)
+        } else {
+            (scale, pos)
+        };
         let w = self.frames.open(owner, info, (560.0, 437.0), scale, pos, e.detached)?;
-        // Mixer effects have no channel strip (spec: ui/mixer.md §7).
         let sampler = row < FX_KEY && h.name == LEMON_SAMPLER;
         w.set_sampler_track(sampler);
-        w.set_strip(sampler);
         if h.name == "ML Wave" {
             w.set_editor_zoom(wave_zoom());
             w.enable_wave_zoom();
@@ -556,16 +679,33 @@ impl EditorHost {
         // The instance is locked only while its editor opens: the audio thread skips an instance it cannot lock, so
         // everything done under the lock is silence for that channel. Held through the frame's creation, layout,
         // painting and raise as well, opening a plugin window made a playing song drop out on that channel.
-        let size = editor_action(&h.plugin, os_host::EditorAction::Open { parent: w.area(), scale: k })?;
-        if let Ok(plugin) = h.plugin.lock() {
-            let descriptor = plugin.desc();
-            #[cfg(windows)]
-            if fx_of(row).is_some() && crate::visualizer::is_managed(descriptor) && crate::visualizer_video::available() {
-                w.enable_visual_export();
+        match open_editor_body(&h.plugin, w.area(), k)? {
+            Some(size) => {
+                #[cfg(target_os = "linux")]
+                if builtin && descriptor.id == ml_drums::ID && !w.has_editor_child() {
+                    let _ = editor_action(&h.plugin, os_host::EditorAction::Close);
+                    return Err("ML Drums could not open its editor. Check OpenGL support on this X11 or XWayland display.".into());
+                }
+                crate::rack_mixer::observe_editor(&descriptor, size, k);
+                e.link = fit_editor(&w, size, k);
             }
-            crate::rack_mixer::observe_editor(descriptor, size, k);
+            // No editor of its own: the frame stands in for it, with the parameters in the browser.
+            None => {
+                w.set_generic_parameters(true);
+                w.set_editor_size((560., 72.));
+                e.link = None;
+            }
         }
-        e.link = fit_editor(&w, size, k);
+        #[cfg(windows)]
+        if fx_of(row).is_some() && crate::visualizer::is_managed(&descriptor) && crate::visualizer_video::available() {
+            w.enable_visual_export();
+        }
+        if builtin || crate::master_assistant::is_bundled(&descriptor) || crate::visualizer::is_managed(&descriptor) {
+            w.set_stock_style(h.meter.clone(), fx_of(row).is_some());
+        }
+        if builtin && dynamics_editor(&descriptor.name) {
+            w.enable_proportional_resize();
+        }
         // On top: the app stacks it above its other windows (`State::raise`), and a new child window starts below
         // the open ones.
         w.raise();
@@ -603,51 +743,107 @@ impl EditorHost {
         }
         pl.scale = scale;
         #[cfg(all(plugin_windows, any(windows, target_os = "macos")))]
-        for row in self.docked() {
-            self.rescale_window(pl, row, pl.scale_for(row, scale));
+        {
+            for row in self.docked() {
+                self.pending_scales.insert(row, scale);
+            }
+            self.apply_scales(pl);
+        }
+    }
+
+    /// Draws the windows of `pending_scales` at their new scale, unless they wait for playback to stop.
+    #[cfg(all(plugin_windows, any(windows, target_os = "macos")))]
+    fn apply_scales(&mut self, pl: &mut Plugins) {
+        if !pl.defer_editor_scale {
+            for (row, k) in std::mem::take(&mut self.pending_scales) {
+                self.rescale_window(pl, row, pl.scale_for(row, k));
+            }
         }
     }
 
     /// Redraws row `row`'s window at `scale`: the frame resizes and the editor is reopened, since plugins take their
-    /// scale when the editor opens (on macOS its sizes are measured at it). The plugin's page is kept.
+    /// scale when the editor opens (on macOS its sizes are measured at it). The plugin's page is kept. A plugin busy
+    /// now is tried again at the next tick.
     #[cfg(all(plugin_windows, any(windows, target_os = "macos")))]
     pub fn rescale_window(&mut self, pl: &mut Plugins, row: usize, scale: f32) {
         self.sync(pl);
-        let (Some(Hosted { plugin, .. }), Some(Editor { window: Some(w), link, .. })) = (pl.hosted.get(&row), self.editors.get_mut(&row)) else { return };
+        self.pending_scales.remove(&row);
+        let (Some(Hosted { plugin, name, .. }), Some(Editor { window: Some(w), link, .. })) = (pl.hosted.get(&row), self.editors.get_mut(&row)) else { return };
+        let Ok(p) = plugin.try_lock() else {
+            self.pending_scales.insert(row, scale);
+            return;
+        };
+        let has_editor = p.has_editor();
+        let chop = p.desc().name == "ML Chop" && crate::project_plugins::is_builtin(p.desc());
+        drop(p);
+        #[cfg(windows)]
+        let scale = if name == "ML Wave" { scale * wave_zoom() } else { scale };
+        #[cfg(windows)]
+        let scale = if chop {
+            crate::plugin_window::chop_placement(pl.owner, w.position().unwrap_or_default(), scale, w.detached(), self.chop_workspace).0
+        } else {
+            scale
+        };
+        #[cfg(not(windows))]
+        let _ = (name, chop);
         if w.scale() == scale {
             return;
         }
-        let Ok(mut p) = plugin.lock() else { return };
+        if !has_editor {
+            w.set_scale(scale);
+            return;
+        }
         let page = link.as_ref().map(|l| l.page_now());
-        p.close_editor();
+        let _ = editor_action(plugin, os_host::EditorAction::Close);
         w.set_scale(scale);
-        *link = match p.open_editor(w.area(), scale) {
+        *link = match editor_action(plugin, os_host::EditorAction::Open { parent: w.area(), scale }) {
             Ok(size) => fit_editor(w, size, scale),
             Err(e) => {
-                eprintln!("lemonstudio: plugin editor at the new scale: {e}");
+                eprintln!("AQUILA: plugin editor at the new scale: {e}");
                 None
             }
         };
+        #[cfg(windows)]
+        if chop {
+            w.move_into_workspace();
+        }
         if let (Some(l), Some(page)) = (link.as_mut(), page) {
             l.set_page(page);
             w.set_page(l.page_now());
         }
     }
 
+    /// Closes row `row`'s plugin window, or takes its editor out of the mixer strip it is docked in.
     #[cfg(plugin_windows)]
     pub(crate) fn close_window(&mut self, pl: &mut Plugins, row: usize) {
         self.sync(pl);
-        if let Some(e) = self.editors.get_mut(&row) {
-            // The mode and place it reopens in (spec: ui/settings-choices.md "Miscellaneous: naming, detached plugins
-            // and startup").
-            if let Some(w) = &e.window {
-                e.detached = w.detached();
-                #[cfg(windows)]
-                if e.detached {
-                    e.placed = w.position().or(e.placed);
-                }
+        self.close_window_now(row);
+    }
+
+    /// Takes the editor under `key` out of the mixer strip it is docked in.
+    #[cfg(any(windows, target_os = "macos"))]
+    pub fn close_rack(&mut self, key: usize) {
+        if let Some(e) = self.editors.get_mut(&key) {
+            e.undock();
+        }
+    }
+
+    /// Takes every editor out of its mixer strip.
+    #[cfg(any(windows, target_os = "macos"))]
+    pub fn close_racks(&mut self) {
+        for e in self.editors.values_mut() {
+            e.undock();
+        }
+    }
+
+    /// Before scheduling another host frame, let Windows enqueue due editor timers.
+    #[cfg(windows)]
+    pub(crate) fn promote_editor_timers(&self) {
+        for editor in self.editors.values() {
+            let root = editor.hwnd().or_else(|| editor.rack_editor.as_ref().map(|e| e.area() as isize));
+            if let Some(hwnd) = root {
+                crate::plugin_window::promote_editor_timer(hwnd);
             }
-            e.close();
         }
     }
 
@@ -714,16 +910,11 @@ impl EditorHost {
         }
         let rows: Vec<usize> = self.editors.iter().filter(|(_, e)| e.window.as_ref().is_some_and(|w| !w.detached())).map(|(&r, _)| r).collect();
         for row in rows {
-            let chop = pl.hosted.get(&row).is_some_and(|h| {
-                h.name == "ML Chop" && h.plugin.try_lock().is_ok_and(|p| crate::project_plugins::is_builtin(p.desc()))
-            });
-            if !chop {
-                continue;
+            if pl.descriptor(row).is_some_and(|d| d.name == "ML Chop" && crate::project_plugins::is_builtin(&d)) {
+                self.pending_scales.insert(row, pl.scale);
             }
-            let Some((pos, detached)) = self.editors.get(&row).and_then(|e| e.window.as_ref()).map(|w| (w.position().unwrap_or_default(), w.detached())) else { continue };
-            let (scale, _) = crate::plugin_window::chop_placement(pl.owner, pos, pl.scale_for(row, pl.scale), detached, self.chop_workspace);
-            self.rescale_window(pl, row, scale);
         }
+        self.apply_scales(pl);
     }
 
     /// Moves row `row`'s docked window to `(x, y)` (main-window client px; VIEW > Align all channel editors).
@@ -768,8 +959,6 @@ impl EditorHost {
         }
         let mut out = Vec::new();
         let mut close: Vec<usize> = Vec::new();
-        #[cfg(all(plugin_windows, any(windows, target_os = "macos")))]
-        let mut rescale: Vec<(usize, f32)> = Vec::new();
         // Plugin -> host link messages (a woken tick polls the link below anyway; notes become requests).
         #[cfg(plugin_windows)]
         for (area, m) in self.frames.take_link() {
@@ -785,6 +974,8 @@ impl EditorHost {
                 (Some(row), crate::plugin_window::LinkMsg::BrowseSample) => out.push(Request::BrowseSample(row)),
                 (Some(row), crate::plugin_window::LinkMsg::Note(k, v, on)) => out.push(Request::Note(row, k, v, on)),
                 (Some(row), crate::plugin_window::LinkMsg::Automate(i)) => out.push(Request::Automate(row, i)),
+                (Some(row), crate::plugin_window::LinkMsg::SidechainMenu(x, y)) => out.push(Request::SidechainMenu(row, x, y)),
+                (Some(row), crate::plugin_window::LinkMsg::SidechainStep(delta)) => out.push(Request::SidechainStep(row, delta)),
                 (_, crate::plugin_window::LinkMsg::Audio(_)) => out.extend(os_hostlink::take_audio().into_iter().map(|(p, ch)| Request::Audio(p, ch))),
                 (Some(row), crate::plugin_window::LinkMsg::Notes(token)) => out.push(Request::Notes(row, os_hostlink::take_notes(token))),
                 (None, crate::plugin_window::LinkMsg::Notes(token)) => drop(os_hostlink::take_notes(token)),
@@ -797,26 +988,63 @@ impl EditorHost {
             let mut ed = self.editors.get_mut(&row);
             let open = ed.as_ref().is_some_and(|e| e.open());
             #[cfg(plugin_windows)]
-            let window = ed.as_deref().and_then(|e| e.window.as_ref().map(|w| (w, e.linked())));
+            let editor = ed.as_deref();
+            #[cfg(plugin_windows)]
+            let window = editor.and_then(|e| e.window.as_ref());
             #[cfg(plugin_windows)]
             let menu_at = |m: &os_host::Menu| {
-                window.map(|(w, _)| {
+                let at = window.map(|w| {
                     let k = w.scale();
                     w.editor_to_screen(m.at.0 as f32 / k, m.at.1 as f32 / k)
-                })
+                });
+                #[cfg(any(windows, target_os = "macos"))]
+                let at = at.or_else(|| editor?.rack_editor.as_ref().map(|e| e.screen_point(m.at)));
+                at
             };
             #[cfg(not(plugin_windows))]
             let menu_at = |_: &os_host::Menu| -> Option<(i32, i32)> { None };
+            // What the host asks an editor it sizes itself (the plugin's own window, or docked in a mixer strip): the
+            // size it wants now, or its answer to the user's drag of the frame's edges. An effect's window size is
+            // remembered for the strips it can dock in.
             #[cfg(plugin_windows)]
-            let size = |(ew, eh): (u32, u32)| {
-                if let Some((w, false)) = window {
-                    let k = w.scale();
-                    w.set_editor_size((ew as f32 / k, eh as f32 / k));
+            let prepare = |p: &mut dyn os_host::Plugin| {
+                let own = window.filter(|_| !editor.is_some_and(|e| e.linked()));
+                if own.is_none() && !editor.is_some_and(|e| e.docked()) {
+                    return None;
                 }
+                let k = own.map_or(1., |w| w.scale());
+                let job = prepare_editor_layout(p, own.and(editor).and_then(|e| e.pending_resize), k);
+                Some((job, k, own.filter(|_| p.desc().is_effect()).map(|_| p.desc().clone())))
             };
             #[cfg(not(plugin_windows))]
-            let size = |_: (u32, u32)| {};
-            let (stopped, menu) = Plugins::tick_row(h, row, open, menu_at, size);
+            let prepare = |_: &mut dyn os_host::Plugin| ();
+            #[cfg_attr(not(plugin_windows), allow(unused_variables))]
+            let (stopped, menu, layout) = Plugins::tick_row(h, row, open, menu_at, prepare);
+            #[cfg(plugin_windows)]
+            if let (Some(Some((job, k, effect))), Some(e)) = (layout, ed.as_deref_mut()) {
+                e.pending_resize = None;
+                if let Some(layout) = job.and_then(|job| job()) {
+                    let shaped = crate::rack_mixer::vertical_shape(layout.size);
+                    if let (Some(desc), true) = (&effect, shaped) {
+                        crate::rack_mixer::observe_editor(desc, layout.size, k);
+                    }
+                    if let Some(w) = &e.window {
+                        w.set_resizable(layout.resizable.then_some((1., 1.)));
+                        w.set_editor_size((layout.size.0 as f32 / k, layout.size.1 as f32 / k));
+                    }
+                    #[cfg(any(windows, target_os = "macos"))]
+                    if !shaped && e.docked() {
+                        e.undock();
+                        e.rack_error = Some("This plugin reported an invalid editor size.".into());
+                    } else if let Some(strip) = &mut e.rack_editor {
+                        strip.accept_size(layout.size);
+                    }
+                }
+            }
+            #[cfg(any(windows, target_os = "macos"))]
+            if let Some(strip) = ed.as_deref_mut().and_then(|e| e.rack_editor.as_mut()) {
+                strip.animate();
+            }
             if h.ara_source.is_some() {
                 if let Ok(mut plugin) = h.plugin.try_lock() {
                     if plugin.take_state_changed() { h.ara_dirty = true; }
@@ -830,10 +1058,11 @@ impl EditorHost {
                 close.push(row);
             }
             #[cfg(plugin_windows)]
-            if let Some(Editor { window: Some(w), link, .. }) = ed.as_deref_mut() {
+            if let Some(Editor { window: Some(w), link, pending_resize, .. }) = ed.as_deref_mut() {
                 if let Some(i) = info(row) {
                     w.set_info(i);
                 }
+                w.refresh_stock_signal();
                 if let Some(l) = link.as_mut() {
                     w.set_page(l.page());
                     w.set_hint(l.hint());
@@ -841,21 +1070,30 @@ impl EditorHost {
                         w.set_editor_size((lw as f32, lh as f32));
                     }
                     // A resizable Lemon plugin (Tesla): the frame's edges resize it.
-                    w.set_resizable(l.resizable().map(|(mw, mh)| (mw as f32, mh as f32)));
+                    let can_resize = !dynamics_editor(&h.name) || crate::workspace_visibility::shown(DYNAMICS_RESIZE_VISIBLE);
+                    w.set_resizable(l.resizable().filter(|_| can_resize).map(|(mw, mh)| (mw as f32, mh as f32)));
                 }
                 for e in w.take_events() {
                     match (&e, &mut *link) {
+                        // ML Wave is drawn again at another zoom once the drag ends (`ResizeFinished`).
+                        (FrameEvent::Resize(..), _) if h.name == "ML Wave" => continue,
                         (FrameEvent::Page(n), Some(l)) => {
                             l.set_page(*n);
                             continue;
                         }
-                        (FrameEvent::Resize(ew, eh), Some(l)) if h.name != "ML Wave" => {
+                        (FrameEvent::Resize(ew, eh), Some(l)) if l.resizable().is_some() => {
                             l.set_size(*ew, *eh);
+                            continue;
+                        }
+                        (FrameEvent::Resize(ew, eh), _) => {
+                            *pending_resize = Some((*ew, *eh));
+                            os_host::wake();
                             continue;
                         }
                         _ => {}
                     }
                     out.push(match e {
+                        FrameEvent::Modulation(command) => Request::Modulation(row, command),
                         FrameEvent::Page(_) | FrameEvent::Resize(..) => continue,
                         FrameEvent::ResizeFinished(ratio) => {
                             if h.name == "ML Wave" {
@@ -885,6 +1123,12 @@ impl EditorHost {
                         FrameEvent::Raise => Request::Raise(row),
                         FrameEvent::Detach(on) => Request::Detach(row, on),
                         FrameEvent::SidechainMenu(x,y)=>Request::SidechainMenu(row,x,y),
+                        FrameEvent::NamedMidi(output,x,y)=>Request::NamedMidi(row,output,x,y),
+                        FrameEvent::MidiPort(output,x,y)=>Request::MidiPort(row,output,x,y),
+                        FrameEvent::RoutingValue(crate::plugin_window::RoutingControl::Midi(output), value) =>
+                            Request::SetMidiPort(row, output, u8::try_from(value).ok()),
+                        FrameEvent::RoutingValue(crate::plugin_window::RoutingControl::Sidechain, value) =>
+                            Request::SetSidechainPort(row, value as usize),
                         FrameEvent::Menu(x, y) => Request::Menu(row, x, y),
                         FrameEvent::ExportMp4(x, y) => Request::ExportMp4(row, x, y),
                         FrameEvent::Presets(x, y) => Request::Presets(row, x, y),
@@ -909,7 +1153,7 @@ impl EditorHost {
                         FrameEvent::Dpi(k) => {
                             // A Main GUI scaling percentage replaces the monitor's scale (spec: ui/ui-scaling.md §1).
                             #[cfg(any(windows, target_os = "macos"))]
-                            rescale.push((row, crate::gui_scale(f64::from(k)) as f32));
+                            self.pending_scales.insert(row, crate::gui_scale(f64::from(k)) as f32);
                             #[cfg(not(any(windows, target_os = "macos")))]
                             let _ = k;
                             continue;
@@ -928,9 +1172,7 @@ impl EditorHost {
             self.close_window(pl, row);
         }
         #[cfg(all(plugin_windows, any(windows, target_os = "macos")))]
-        for (row, k) in rescale {
-            self.rescale_window(pl, row, pl.scale_for(row, k));
-        }
+        self.apply_scales(pl);
         #[cfg(all(target_os = "linux", plugin_windows))]
         self.frames.paint_dirty();
         out
@@ -1091,7 +1333,10 @@ mod frame_tests {
     }
 
     fn info(name: &str) -> ChannelInfo {
-        ChannelInfo { name: name.into(), icon: None, target: "Bus 1".into(), sidechain: None, enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125, misc: None }
+        ChannelInfo {
+            name: name.into(), target: "Bus 1".into(), enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2, track: 1, max_track: 125,
+            icon: None, sidechain: None, quick_sidechain: None, midi: None, named_midi: None, misc: None,
+        }
     }
 
     /// The editor host opens a plugin's window through the frames it was given, puts the editor in it at the editor's
@@ -1122,6 +1367,26 @@ mod frame_tests {
         assert!(!p.lock().unwrap().open, "the editor closed with its window");
         assert!(log.borrow().iter().any(|l| l == "close 1"), "{:?}", log.borrow());
         assert!(!host.editor_open());
+    }
+
+    /// Windows that move to a monitor of another scale while the song plays are drawn again once it stops, once each.
+    #[cfg(any(windows, target_os = "macos"))]
+    #[test]
+    fn monitor_switch_defers_and_coalesces_editor_reopens() {
+        let mut host = EditorHost::default();
+        let mut pl = Plugins::default();
+        pl.defer_editor_scale = true;
+        host.pending_scales.insert(0, 1.5);
+        host.pending_scales.insert(0, 2.0);
+        host.idle(&mut pl, |_| None);
+        assert_eq!(host.pending_scales.get(&0), Some(&2.0));
+        pl.defer_editor_scale = false;
+        host.idle(&mut pl, |_| None);
+        assert!(host.pending_scales.is_empty());
+        host.pending_scales.insert(0, 1.5);
+        pl.drop_key(0);
+        host.sync(&mut pl);
+        assert!(host.pending_scales.is_empty(), "a removed plugin has nothing to draw again");
     }
 
     /// Without the program's frames (`NoFrames`) a window does not open, and the host says so.

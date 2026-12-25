@@ -131,7 +131,7 @@ mod tests {
     /// the links given; nothing plays.
     fn project(settings: Settings, links: Vec<ControllerLink>) -> Project {
         let mut mixer: Vec<MixerTrack> = (0..4).map(MixerTrack::new).collect();
-        mixer[1].slots[0] = Some(SlotPlugin { id: Id::NONE, name: "Fruity Peak Controller".into(), state: settings.to_state() });
+        mixer[1].slots[0] = Some(SlotPlugin { id: Id::NONE, midi: Default::default(), name: "Fruity Peak Controller".into(), state: settings.to_state() });
         Project { ppq: 96, tempo: Some(130.0), mixer, controller_links: links, ..Project::default() }
     }
 
@@ -189,7 +189,7 @@ mod tests {
     #[test]
     fn hosted_controllers_drive_plugin_parameters() {
         let mut p = project(Settings::default(), vec![pc_link(2, slot_param(1, 1, 7))]);
-        p.mixer[1].slots[1] = Some(SlotPlugin { id: Id::NONE, name: "Something".into(), state: vec![] });
+        p.mixer[1].slots[1] = Some(SlotPlugin { id: Id::NONE, midi: Default::default(), name: "Something".into(), state: vec![] });
         let mut e = Engine::new(&p, &mut SampleLibrary::new(None), 44100, PlayMode::Song);
         e.set_looping(true);
         let stub = Arc::new(Mutex::new(Stub::default()));
@@ -234,7 +234,7 @@ mod tests {
         let with = |formula: &str| {
             let mut p = project(Settings::default(), vec![pc_link(0, mixer(2, MIXER_VOLUME))]);
             let s = Fc { formula: formula.into(), ..Fc::default() };
-            p.mixer[1].slots[0] = Some(SlotPlugin { id: Id::NONE, name: "Fruity Formula Controller".into(), state: s.to_state() });
+            p.mixer[1].slots[0] = Some(SlotPlugin { id: Id::NONE, midi: Default::default(), name: "Fruity Formula Controller".into(), state: s.to_state() });
             p
         };
         let mut e = Engine::new(&with("SongTime/48"), &mut SampleLibrary::new(None), 44100, PlayMode::Song);

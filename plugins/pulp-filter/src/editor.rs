@@ -106,11 +106,13 @@ const SNAP_L: f32 = 16.0;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Cmd {
     None,
+    Automate(usize),
     Reset(usize),
     CopyValue(usize),
     PasteValue(usize),
     TypeIn(usize),
     Kind(i32),
+    Solo(usize),
     Oversampling(i32),
     /// The Options menu: sync pattern changes, note input, HQ waveshaper.
     Option(usize),
@@ -137,6 +139,8 @@ pub enum CurveCmd {
 #[derive(Clone, Debug, PartialEq)]
 pub enum MenuReq {
     Param(usize),
+    Enable(usize),
+    Pad,
     Type,
     Oversampling,
     Options,
@@ -151,6 +155,7 @@ pub enum MenuReq {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Act {
     Repaint,
+    Automate(usize),
     /// Hide the cursor and hold it in place (knob, slider and box drags).
     Lock,
     /// Keep the mouse while the button is down (the X / Y pad, points).
@@ -199,9 +204,12 @@ pub struct Logic {
     pub st: State,
     /// The state version `st` was read at.
     version: u64,
+    controls: os_plugkit::state_controls::Editor,
+    control_revision: u64,
     pub view: ViewState,
     pub hits: Vec<view::Hit>,
     drag: Option<Drag>,
+    wheel_steps: os_plugkit::control_input::WheelSteps<usize>,
     /// Hint text (a tab before the value).
     pub hint: String,
     copied: Option<i32>,
@@ -219,9 +227,12 @@ impl Logic {
             params,
             st: State::new_default(),
             version: 0,
+            controls: Default::default(),
+            control_revision: 0,
             view: ViewState::default(),
             hits: Vec::new(),
             drag: None,
+            wheel_steps: Default::default(),
             hint: String::new(),
             copied: None,
             level_clip: None,
@@ -242,6 +253,20 @@ impl Logic {
         self.version = self.params.state_version.load(Ordering::Acquire);
         let bytes = self.params.state.read().map(|s| s.0.clone()).unwrap_or_default();
         self.st = crate::state_of(&bytes);
+        self.control_revision = 0;
+        self.refresh_controls();
+        self.controls.sync(self.params.controls.len(), |index| crate::automation::value(&self.st, index));
+    }
+
+    fn refresh_controls(&mut self) -> bool {
+        let revision = self.params.controls.revision();
+        if self.control_revision == revision { return false; }
+        self.control_revision = revision;
+        let changed = crate::automation::merge(&mut self.st, &self.params.controls);
+        if changed {
+            self.controls.sync(self.params.controls.len(), |index| crate::automation::value(&self.st, index));
+        }
+        changed
     }
 
     /// Timer: a state replaced from outside is read again; the pad's and maps' positions move. True when the editor
@@ -252,10 +277,9 @@ impl Logic {
             return true;
         }
         // The map positions are drawn on the map shown.
-        matches!(view::shown(&self.view), Shown::Part(_, 2..=4))
+        self.refresh_controls() || matches!(view::shown(&self.view), Shown::Part(_, 2..=4))
     }
 
-    /// An edit: the edited state becomes the plugin's at once and the audio thread plays it.
     /// Whether the host is to be told of edits made since the last call (host link `Edited`): once a drag is let go,
     /// so a drag is one edit.
     pub fn take_edit(&mut self) -> bool {
@@ -266,9 +290,11 @@ impl Logic {
         true
     }
 
+    /// An edit: the edited state becomes the plugin's at once and the audio thread plays it.
     fn commit(&mut self) {
         if self.params.edited(self.version, self.st.clone()) {
             self.made += 1;
+            self.controls.edited(&self.params.controls, self.drag.is_some(), |index| crate::automation::value(&self.st, index));
         } else {
             self.reload();
         }
@@ -304,6 +330,24 @@ impl Logic {
             Sw::PartOn => self.curve().is_some_and(|c| c.enabled),
             Sw::Tempo => self.curve().is_some_and(|c| c.flags & SYNCED != 0),
         }
+    }
+
+    fn switch_index(&self, s: Sw) -> Option<usize> {
+        use crate::automation::{self as a, FilterControl as F};
+        let f = self.f();
+        Some(match s {
+            Sw::Alt => a::filter_index(f, F::Alt),
+            Sw::Ws => a::filter_index(f, F::Waveshaper),
+            Sw::WsBipolar => a::filter_index(f, F::Bipolar),
+            Sw::Smooth => a::SMOOTH,
+            Sw::Center => a::DC,
+            Sw::HqEnvelopes => a::HQ_ENVELOPES,
+            Sw::Use1 => a::FOLLOW_FILTER,
+            Sw::PartOn | Sw::Tempo => {
+                let Shown::Part(t, part) = view::shown(&self.view) else { return None; };
+                a::curve_index(f, t, part, view::pattern_index(&self.st), s == Sw::Tempo)?
+            }
+        })
     }
 
     fn set_switch(&mut self, s: Sw, on: bool) {
@@ -433,7 +477,7 @@ impl Logic {
         let f = self.f();
         match t {
             None => String::new(),
-            Some(Target::Enable(_)) => "Enable unit (Right-click to solo)".into(),
+            Some(Target::Enable(_)) => "Enable unit (Shift-right-click to solo)".into(),
             Some(Target::FilterTab(_)) => "Filter unit".into(),
             Some(Target::Switch(s)) => match s {
                 Sw::Alt => "Alternate resonance / bandwidth".into(),
@@ -518,10 +562,19 @@ impl Logic {
         match (&t, btn) {
             (Target::Cover, _) => self.view.info = false,
             (Target::Enable(f), Btn::Left) => self.toggle_filter(*f),
-            (Target::Enable(f), Btn::Right) => self.solo(*f),
+            (Target::Enable(f), Btn::Right) if m.shift || !self.hosted => self.solo(*f),
+            (Target::Enable(f), Btn::Right) => acts.push(Act::Menu(MenuReq::Enable(*f), x, y)),
             (Target::FilterTab(f), Btn::Left | Btn::Right) => self.view.filter = *f,
             (Target::TargetTab(i), Btn::Left | Btn::Right) => self.view.target = *i,
             (Target::PartTab(i), Btn::Left | Btn::Right) => self.view.part = *i,
+            (Target::Switch(s), Btn::Right) => {
+                if let Some(index) = self.switch_index(*s) {
+                    acts.push(Act::Menu(MenuReq::Param(index), x, y));
+                }
+            }
+            (Target::Order(_), Btn::Right) => acts.push(Act::Menu(
+                MenuReq::Param(crate::automation::filter_index(self.f(), crate::automation::FilterControl::Order)), x, y)),
+            (Target::Pad, Btn::Right) => acts.push(Act::Menu(MenuReq::Pad, x, y)),
             (Target::Switch(s), Btn::Left) => {
                 let on = self.switch(*s);
                 self.set_switch(*s, !on);
@@ -608,7 +661,7 @@ impl Logic {
             Some(Drag::Value(k, v)) => {
                 let (lo, hi) = range(k);
                 let f = if m.ctrl { FINE } else { 1.0 };
-                let v = (v - dy * f * (hi - lo) as f32 / KNOB_PX).clamp(lo as f32, hi as f32);
+                let v = (v - os_plugkit::control_input::drag(dy) * f * (hi - lo) as f32 / KNOB_PX).clamp(lo as f32, hi as f32);
                 self.drag = Some(Drag::Value(k, v));
                 self.set(k, v.round() as i32);
             }
@@ -631,6 +684,7 @@ impl Logic {
     }
 
     pub fn up(&mut self, _btn: Btn) -> Vec<Act> {
+        self.controls.end(&self.params.controls);
         if self.drag.take().is_none() {
             return vec![];
         }
@@ -678,7 +732,8 @@ impl Logic {
             Target::Knob(k) | Target::Slider(k) => {
                 let (lo, hi) = range(*k);
                 let step = (((hi - lo) as f32 * WHEEL_PART).round() as i32).max(1);
-                self.set(*k, ctl::shown(&self.st, *k) + d * step);
+                let delta = self.wheel_steps.take(*k, (d * step) as f32) as i32;
+                if delta != 0 { self.set(*k, ctl::shown(&self.st, *k) + delta); }
             }
             Target::Pattern => self.set(PATTERN, ctl::shown(&self.st, PATTERN) + d),
             Target::Type => {
@@ -705,17 +760,39 @@ impl Logic {
         match req {
             MenuReq::Param(k) => {
                 let mut m = MenuDef::new(MenuStyle::Context);
-                m.head(&ctl::name(&self.st, *k), Cmd::None);
-                m.add(MenuItem::item("Reset"), Cmd::Reset(*k));
-                m.sep(Cmd::None);
-                m.add(MenuItem::item("Copy value"), Cmd::CopyValue(*k));
-                m.add(MenuItem::item("Paste value").enabled(self.copied.is_some()), Cmd::PasteValue(*k));
-                m.add(MenuItem::item("Enter value..."), Cmd::TypeIn(*k));
+                m.head(&crate::automation::name(&self.st, *k), Cmd::None);
+                m.add(MenuItem::item("Create automation clip").enabled(self.hosted), Cmd::Automate(*k));
+                if *k < PARAMS {
+                    m.add(MenuItem::item("Reset"), Cmd::Reset(*k));
+                    m.sep(Cmd::None);
+                    m.add(MenuItem::item("Copy value"), Cmd::CopyValue(*k));
+                    m.add(MenuItem::item("Paste value").enabled(self.copied.is_some()), Cmd::PasteValue(*k));
+                    m.add(MenuItem::item("Enter value..."), Cmd::TypeIn(*k));
+                }
+                m
+            }
+            MenuReq::Enable(f) => {
+                let mut m = MenuDef::new(MenuStyle::Context);
+                let index = crate::automation::filter_index(*f, crate::automation::FilterControl::Enable);
+                m.add(MenuItem::item("Create automation clip"), Cmd::Automate(index));
+                m.add(MenuItem::item("Solo / unsolo"), Cmd::Solo(*f));
+                m.add(MenuItem::item("Automate solo selector"), Cmd::Automate(crate::automation::SOLO));
+                m
+            }
+            MenuReq::Pad => {
+                let mut m = MenuDef::new(MenuStyle::Context);
+                m.add(MenuItem::item("Automate Modulation X").enabled(self.hosted), Cmd::Automate(6));
+                m.add(MenuItem::item("Automate Modulation Y").enabled(self.hosted), Cmd::Automate(7));
                 m
             }
             MenuReq::Type => {
                 let kind = self.st.filters[self.f()].kind;
                 let mut m = MenuDef::new(MenuStyle::List);
+                if self.hosted {
+                    let index = crate::automation::filter_index(self.f(), crate::automation::FilterControl::Kind);
+                    m.add(MenuItem::item("Create automation clip"), Cmd::Automate(index));
+                    m.sep(Cmd::None);
+                }
                 for (k, name) in view::TYPE_NAMES.into_iter().enumerate() {
                     m.add(MenuItem::item(name).mark(Mark::Radio(kind == k as i32)), Cmd::Kind(k as i32));
                 }
@@ -724,6 +801,10 @@ impl Logic {
             MenuReq::Oversampling => {
                 let o = self.st.oversampling() as i32;
                 let mut m = MenuDef::new(MenuStyle::List);
+                if self.hosted {
+                    m.add(MenuItem::item("Create automation clip"), Cmd::Automate(crate::automation::OVERSAMPLING));
+                    m.sep(Cmd::None);
+                }
                 for (k, l) in view::OVERSAMPLING_LABELS.into_iter().enumerate() {
                     m.add(MenuItem::item(l).mark(Mark::Radio(o == k as i32)), Cmd::Oversampling(k as i32));
                 }
@@ -739,6 +820,13 @@ impl Logic {
                     m.add(MenuItem::item(l).mark(Mark::Check(on)), Cmd::Option(n));
                 }
                 m.sep(Cmd::None);
+                if self.hosted {
+                    let mut automation = MenuDef::new(MenuStyle::Context);
+                    for index in [crate::automation::SYNC, crate::automation::MIDI, crate::automation::HQ_WAVESHAPER] {
+                        automation.add(MenuItem::item(&crate::automation::name(&self.st, index)), Cmd::Automate(index));
+                    }
+                    m.submenu("Create automation clip", automation, Cmd::None);
+                }
                 m.add(MenuItem::item("Reset all settings"), Cmd::ResetState);
                 m
             }
@@ -840,6 +928,7 @@ impl Logic {
 
     pub fn pick(&mut self, _req: &MenuReq, cmd: Cmd, x: f32, y: f32) -> Vec<Act> {
         match cmd {
+            Cmd::Automate(index) => return vec![Act::Automate(index)],
             Cmd::None => {}
             Cmd::Reset(k) => self.reset(k),
             Cmd::CopyValue(k) => self.copied = self.st.param(k),
@@ -850,6 +939,7 @@ impl Logic {
             }
             Cmd::TypeIn(k) => return vec![Act::TypeIn(TypeTarget::Param(k), x, y)],
             Cmd::Kind(k) => self.set_kind(k),
+            Cmd::Solo(f) => self.solo(f),
             Cmd::Oversampling(o) => {
                 if self.st.switch_int(SW_OVERSAMPLING) != o {
                     self.st.set_switch_int(SW_OVERSAMPLING, o);
@@ -998,9 +1088,10 @@ mod win32 {
         Mods { ctrl, shift, alt }
     }
 
-    pub fn open(parent: *mut c_void, scale: f32, params: Arc<PulpParams>, _ctx: Arc<dyn GuiContext>, slot: Arc<AtomicIsize>) -> Handle {
+    pub fn open(parent: *mut c_void, scale: f32, params: Arc<PulpParams>, ctx: Arc<dyn GuiContext>, slot: Arc<AtomicIsize>) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
-        let logic = Logic::new(params);
+        let mut logic = Logic::new(params);
+        logic.controls.connect(ctx);
         let px = |v: u32| (v as f32 * scale).round() as u32;
         let size = (px(view::W), px(view::H));
         unsafe {
@@ -1018,7 +1109,7 @@ mod win32 {
                 tracking: false,
                 slot: slot.clone(),
             });
-            let title = pw::wide("ML Pulp Filter");
+            let title = pw::wide("ML Filter");
             let hwnd = CreateWindowExW(
                 0,
                 class.as_ptr(),
@@ -1166,6 +1257,7 @@ mod win32 {
 
         /// Timer: a state replaced from outside, the hint for the host.
         fn poll(&mut self) {
+            if self.canvas.sync_stock_editor_theme() { self.invalidate(); }
             if self.logic.poll() {
                 self.invalidate();
             }
@@ -1185,6 +1277,9 @@ mod win32 {
             for a in acts {
                 match a {
                     Act::Repaint => repaint = true,
+                    Act::Automate(index) => {
+                        os_hostlink::to_host(self.hwnd as isize, os_hostlink::Cmd::Automate, index as isize);
+                    }
                     Act::Lock => self.lock.lock(self.hwnd),
                     Act::Capture => unsafe {
                         SetCapture(self.hwnd);
@@ -1234,11 +1329,12 @@ mod win32 {
                     }
                     1
                 }
-                Cmd::Edited | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes => 0,
+                Cmd::Edited | Cmd::SidechainMenu | Cmd::SidechainStep | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes => 0,
             }
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
             let (hdc, ps) = pw::begin_paint(self.hwnd);
             self.logic.paint(&mut self.canvas);
             self.buf.resize((self.size.0 * self.size.1) as usize, 0);
@@ -1287,9 +1383,10 @@ mod gui {
     /// Owns the editor thread; dropping it closes the editor.
     pub struct Handle(#[allow(dead_code)] Option<px::EditorThread>);
 
-    pub fn open(parent: px::Parent, scale: f32, params: Arc<PulpParams>, _ctx: Arc<dyn GuiContext>, slot: &px::Slot) -> Handle {
+    pub fn open(parent: px::Parent, scale: f32, params: Arc<PulpParams>, ctx: Arc<dyn GuiContext>, slot: &px::Slot) -> Handle {
         let scale = if scale > 0.0 { scale } else { 1.0 };
-        let logic = Logic::new(params);
+        let mut logic = Logic::new(params);
+        logic.controls.connect(ctx);
         let size = ((view::W as f32 * scale).round() as u32, (view::H as f32 * scale).round() as u32);
         let wake = slot.clone();
         let link = Peer::register(parent as u64, vec![PageIcon::Plugin], (view::W, view::H), move || px::notify(&wake));
@@ -1365,6 +1462,7 @@ mod gui {
         }
 
         fn poll(&mut self) {
+            if self.canvas.sync_stock_editor_theme() { self.dirty = true; }
             if self.logic.poll() {
                 self.dirty = true;
             }
@@ -1384,6 +1482,7 @@ mod gui {
             for a in acts {
                 match a {
                     Act::Repaint => self.dirty = true,
+                    Act::Automate(index) => { self.link.to_host(os_hostlink::Cmd::Automate, index as isize); }
                     Act::Lock => self.win.lock(),
                     Act::Capture => {}
                     Act::Menu(req, x, y) => {
@@ -1408,6 +1507,7 @@ mod gui {
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
             self.dirty = false;
             self.logic.paint(&mut self.canvas);
             self.buf.resize((self.size.0 * self.size.1) as usize, 0);
@@ -1473,6 +1573,41 @@ mod tests {
     }
 
     /// The SVF shows its L / B / H sliders; the shelves and peaking a GAIN knob; Mango a DRIVE knob.
+    #[test]
+    fn filter_editor_requests_clips_and_emits_one_touch_gesture() {
+        use nih_plug::prelude::{GuiContext, ParamPtr, PluginApi, PluginState};
+        use std::sync::Mutex;
+        #[derive(Default)]
+        struct Capture(Mutex<Vec<(&'static str, f32)>>);
+        impl GuiContext for Capture {
+            fn plugin_api(&self) -> PluginApi { PluginApi::Clap }
+            fn request_resize(&self) -> bool { true }
+            unsafe fn raw_begin_set_parameter(&self, _: ParamPtr) { self.0.lock().unwrap().push(("begin", 0.0)); }
+            unsafe fn raw_set_parameter_normalized(&self, _: ParamPtr, v: f32) { self.0.lock().unwrap().push(("value", v)); }
+            unsafe fn raw_end_set_parameter(&self, _: ParamPtr) { self.0.lock().unwrap().push(("end", 0.0)); }
+            fn get_state(&self) -> PluginState { unreachable!() }
+            fn set_state(&self, _: PluginState) { unreachable!() }
+        }
+        let mut editor = logic();
+        editor.hosted = true;
+        let context = Arc::new(Capture::default());
+        editor.controls.connect(context.clone());
+        let cutoff = control_index(0, C_CUT).unwrap();
+        let (x, y) = centre(&editor, &Target::Knob(cutoff));
+        let acts = editor.down(x, y, Btn::Right, Mods::default(), false);
+        assert!(acts.iter().any(|a| matches!(a, Act::Menu(MenuReq::Param(k), ..) if *k == cutoff)));
+        let req = MenuReq::Param(cutoff);
+        let create = editor.menu(&req).find("Create automation clip").unwrap();
+        assert_eq!(editor.pick(&req, create, x, y), vec![Act::Automate(cutoff)]);
+        editor.down(x, y, Btn::Left, Mods::default(), false);
+        editor.delta(0.0, -20.0, Mods::default());
+        editor.delta(0.0, -20.0, Mods::default());
+        editor.up(Btn::Left);
+        let events = context.0.lock().unwrap();
+        assert_eq!(events.iter().map(|(kind, _)| *kind).collect::<Vec<_>>(), ["begin", "value", "value", "end"]);
+        assert!(events[2].1 > events[1].1 && events[1].1 > 0.5);
+    }
+
     #[test]
     fn type_controls() {
         let mut l = logic();

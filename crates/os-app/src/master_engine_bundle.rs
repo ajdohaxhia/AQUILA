@@ -63,6 +63,11 @@ fn unpack(bytes: &[u8], root: &Path) -> Result<PathBuf, String> {
     let dest = root.join(&hash);
     if verified(&dest, &manifest.files) { return Ok(dest.join(bundle)) }
     fs::create_dir_all(root).map_err(|e| e.to_string())?;
+    // Serialize extraction and recovery, including calls from separate app processes.
+    let extraction = fs::OpenOptions::new().read(true).write(true).create(true).truncate(false)
+        .open(root.join(format!("{hash}.extract.lock"))).map_err(|e| e.to_string())?;
+    extraction.lock().map_err(|e| e.to_string())?;
+    if verified(&dest, &manifest.files) { return Ok(dest.join(bundle)) }
     // Each process writes its own staging directory. A complete validated directory is renamed atomically.
     let stage = root.join(format!("{hash}-{}.tmp", std::process::id()));
     if stage.exists(){let mut names:Vec<_>=manifest.files.iter().map(|e|e.path.clone()).collect();names.push("cache-files.json".into());crate::updates::retention::remove_owned(&stage,root,&names).map_err(|e|e.to_string())?;}
@@ -88,8 +93,19 @@ fn unpack(bytes: &[u8], root: &Path) -> Result<PathBuf, String> {
             fs::set_permissions(&path, fs::Permissions::from_mode(f.unix_mode().unwrap_or(0o644) & 0o777)).map_err(|e| e.to_string())?;
         }
     }
+    // An interrupted earlier extraction can leave an invalid destination. Preserve
+    // it for recovery rather than deleting files that may not belong to the bundle.
+    let previous = if dest.exists() {
+        let recovery = tempfile::Builder::new().prefix(&format!("{hash}-recovery-"))
+            .tempdir_in(root).map_err(|e| e.to_string())?;
+        let old = recovery.path().join("previous");
+        fs::rename(&dest, &old).map_err(|e| e.to_string())?;
+        let _ = recovery.keep();
+        Some(old)
+    } else { None };
     if let Err(e) = fs::rename(&stage, &dest) {
-        if !verified(&dest, &manifest.files) { return Err(e.to_string()) }
+        if let Some(old) = previous { let _ = fs::rename(old, &dest); }
+        return Err(e.to_string());
     }
     Ok(dest.join(bundle))
 }
@@ -158,5 +174,67 @@ mod tests {
         assert!(first.is_dir());
         assert_eq!(unpack(BYTES, &root).unwrap(), first);
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn embedded_release_recovers_incomplete_cache_and_preserves_unknown_files() {
+        if BYTES.is_empty() { return; }
+        let temp = tempfile::tempdir().unwrap();
+        let bundle = unpack(BYTES, temp.path()).unwrap();
+        let binary = os_vst3::module_file(&bundle);
+        let expected = fs::read(&binary).unwrap();
+        fs::write(&binary, b"interrupted engine extraction").unwrap();
+        let dest = bundle.parent().unwrap();
+        fs::write(dest.join("personal-note.txt"), b"preserve this file").unwrap();
+        assert_eq!(unpack(BYTES, temp.path()).unwrap(), bundle);
+        assert_eq!(fs::read(&binary).unwrap(), expected);
+        let saved = fs::read_dir(temp.path()).unwrap().flatten()
+            .map(|entry| entry.path().join("previous/personal-note.txt"))
+            .find(|path| path.is_file()).expect("unknown cached files preserved");
+        assert_eq!(fs::read(saved).unwrap(), b"preserve this file");
+        let module = os_vst3::Module::load(&bundle).expect("load the recovered engine");
+        assert!(module.plugins().iter().any(|plugin| plugin.name == "ML Master Assistant"));
+    }
+
+    #[test]
+    fn embedded_release_recovers_an_empty_cache_concurrently() {
+        if BYTES.is_empty() { return; }
+        let temp = tempfile::tempdir().unwrap();
+        let hash = format!("{:x}", Sha256::digest(BYTES));
+        fs::create_dir(temp.path().join(hash)).unwrap();
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| unpack(BYTES, temp.path()).unwrap());
+            let second = scope.spawn(|| unpack(BYTES, temp.path()).unwrap());
+            assert_eq!(first.join().unwrap(), second.join().unwrap());
+        });
+        assert!(unpack(BYTES, temp.path()).unwrap().is_dir());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn bundled_master_loads_from_a_long_windows_profile_path() {
+        if BYTES.is_empty() { return; }
+        let temp = tempfile::tempdir().unwrap();
+        let mut root = temp.path().to_path_buf();
+        while root.as_os_str().len() < 260 {
+            root.push("Production projects and profile settings");
+        }
+        let bundle = unpack(BYTES, &root).unwrap();
+        // Some Win32 loaders reserve extra space while resolving a module.
+        // Exercise the 254-character failure as well as a path beyond MAX_PATH.
+        use std::os::windows::ffi::OsStrExt;
+        let file = os_vst3::module_file(&bundle);
+        let name = file.file_name().unwrap();
+        let short = temp.path().join("x").join(name);
+        if let Some(extra) = 254usize.checked_sub(short.as_os_str().encode_wide().count()) {
+            let dir = temp.path().join("x".repeat(extra + 1));
+            fs::create_dir(&dir).unwrap();
+            let near_limit = dir.join(name);
+            fs::copy(&file, &near_limit).unwrap();
+            let module = os_vst3::Module::load(&near_limit).expect("load at 254 characters");
+            assert!(module.plugins().iter().any(|plugin| plugin.name == "ML Master Assistant"));
+        }
+        let module = os_vst3::Module::load(&bundle).expect("load the extracted VST3");
+        assert!(module.plugins().iter().any(|plugin| plugin.name == "ML Master Assistant"));
     }
 }

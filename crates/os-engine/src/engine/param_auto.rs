@@ -41,6 +41,8 @@ pub(super) struct ParamEvent {
 /// Engine state for parameter automation.
 #[derive(Debug, Default)]
 pub(super) struct ParamAuto {
+    /// Tick-relative frame interval being mixed into the device queue.
+    pub slot_window: Option<(usize, usize)>,
     /// This block's events, in frame order.
     pub events: Vec<ParamEvent>,
     /// Last value sent per target (a value is only sent again when it changes).
@@ -63,6 +65,7 @@ pub(super) struct ParamAuto {
 impl ParamAuto {
     pub fn new(any: bool) -> Self {
         ParamAuto {
+            slot_window: None,
             events: Vec::with_capacity(256),
             last: HashMap::with_capacity(256),
             done: HashSet::with_capacity(256),
@@ -152,11 +155,13 @@ impl ParamAuto {
                 self.last_tick.retain(|tg, _| !mine(tg));
                 continue;
             };
-            // Each parameter from the list its plugin takes (a container's members may differ: `tick_params_at`).
+            // Each parameter from the list its plugin takes (a container's members may differ: `tick_params_at`), the
+            // values of the part of the tick being mixed.
+            let (start, end) = self.slot_window.unwrap_or((0, usize::MAX));
             for (list, ticks) in [(&self.events, false), (&self.ticks, true)] {
-                for e in list.iter().filter(|e| e.dest == dest) {
+                for e in list.iter().filter(|e| e.dest == dest && (start..end).contains(&(e.offset as usize))) {
                     if h.tick_params_at(e.index) == ticks {
-                        h.param_fx(e.offset, e.index, e.value);
+                        h.param_fx(e.offset - start as u32, e.index, e.value);
                     }
                 }
             }
@@ -369,6 +374,7 @@ mod tests {
             envelopes: Default::default(),
             rack: Default::default(),
             plugin_state: None,
+            midi_out_cc_map: None,
             misc: Default::default(), sound: Default::default(),
             lemon_icon: None,
         }

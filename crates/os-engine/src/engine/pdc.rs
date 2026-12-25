@@ -12,50 +12,108 @@ use std::collections::VecDeque;
 
 use os_model::target::Target;
 
-use super::{lock_busy, Engine, Fx};
+use super::{lock_busy, Engine, Fx, MixTrack, TransportInfo};
 
 /// A plain delay line of whole stereo frames, empty at the start; one of length 0 is none (spec: "Pads").
 #[derive(Debug, Default, Clone)]
 pub(super) struct Pad {
     line: Vec<[f32; 2]>,
     at: usize,
+    filled: usize,
+    delay: usize,
+    target: usize,
+    // Finish an in-flight transition before starting a subsequent request.
+    fading_to: usize,
+    fade: u8,
 }
 
 impl Pad {
-    pub fn len(&self) -> usize {
-        self.line.len()
+    pub fn len(&self) -> usize { self.target }
+
+    pub fn pending_frames(&self) -> usize {
+        if self.filled == 0 { return 0; }
+        self.delay.max(if self.fade != 0 { self.fading_to } else { 0 })
     }
 
-    /// A pad whose length changes starts empty; one that keeps its length keeps what it holds.
+    pub fn processing(&self) -> bool {
+        self.delay != 0 || self.target != 0 || self.fade != 0
+    }
+
     pub fn set_len(&mut self, n: usize) {
-        if n != self.line.len() {
-            self.line = vec![[0.0; 2]; n];
-            self.at = 0;
+        if self.target != n || self.delay != n || self.fade != 0 {
+            self.line.resize(n, [0.; 2]);
+            self.target = n;
+            self.clear();
         }
+    }
+
+    pub(super) fn configure(&mut self, n: usize, live: bool) {
+        if !live { self.set_len(n); return; }
+        if n == self.target { return; }
+        if n > self.line.len() {
+            // Oldest to newest at the front of the larger history buffer.
+            self.line.rotate_left(self.at);
+            self.at = self.line.len();
+            self.line.resize(n, [0.; 2]);
+        }
+        self.target = n;
+        if !self.processing() { self.filled = 0; }
     }
 
     pub fn clear(&mut self) {
-        self.line.fill([0.0; 2]);
+        self.line.fill([0.; 2]);
         self.at = 0;
+        self.filled = 0;
+        self.delay = self.target;
+        self.fading_to = self.target;
+        self.fade = 0;
     }
 
-    /// Delays interleaved stereo `buf` in place by the pad's length.
+    fn tap(&self, n: usize, input: [f32; 2]) -> [f32; 2] {
+        if n == 0 { return input; }
+        let index = if self.at >= n { self.at - n } else { self.line.len() - (n - self.at) };
+        self.line[index]
+    }
+
     pub fn run(&mut self, buf: &mut [f32]) {
-        let n = self.line.len();
-        if n == 0 {
+        if !self.processing() { self.filled = 0; return; }
+        if self.delay == self.target && self.fade == 0 {
+            let len = self.line.len();
+            let mut read = (self.at + len - self.delay) % len;
+            self.filled = (self.filled + buf.len() / 2).min(len);
+            for f in buf.chunks_exact_mut(2) {
+                let input = [f[0], f[1]];
+                f.copy_from_slice(&self.line[read]);
+                self.line[self.at] = input;
+                self.at += 1;
+                read += 1;
+                if self.at == len { self.at = 0; }
+                if read == len { read = 0; }
+            }
             return;
         }
         for f in buf.chunks_exact_mut(2) {
-            let d = &mut self.line[self.at];
-            let out = *d;
-            *d = [f[0], f[1]];
-            f[0] = out[0];
-            f[1] = out[1];
-            self.at += 1;
-            if self.at == n {
-                self.at = 0;
+            let input = [f[0], f[1]];
+            let mut out = self.tap(self.delay, input);
+            // Keep the old signal while a longer delay warms up. Never crossfade to unfilled history.
+            if self.fade == 0 && self.target != self.delay && self.filled >= self.target {
+                self.fading_to = self.target;
+                self.fade = 64;
             }
+            if self.fade != 0 {
+                let next = self.tap(self.fading_to, input);
+                let wet = f32::from(65 - self.fade) / 64.;
+                for c in 0..2 { out[c] += (next[c] - out[c]) * wet; }
+                self.fade -= 1;
+                if self.fade == 0 { self.delay = self.fading_to; }
+            }
+            self.line[self.at] = input;
+            self.at += 1;
+            if self.at == self.line.len() { self.at = 0; }
+            self.filled = (self.filled + 1).min(self.line.len());
+            f.copy_from_slice(&out);
         }
+        if !self.processing() { self.filled = 0; }
     }
 }
 
@@ -152,7 +210,8 @@ struct Mark {
     /// The tick's first frame in the stream, and its length.
     at: u64,
     len: u64,
-    tick: u64,
+    tick: f64,
+    tick_frames: u64,
     frame: u64,
     held: bool,
 }
@@ -168,6 +227,9 @@ pub(super) struct Pdc {
     /// plus the delays of the slots above it that ran; and the running slot mask of each track.
     leaving: Vec<i64>,
     slot_late: Vec<[i64; 64]>,
+    /// Transport positions at the start of mixer blocks, on the continuous audio stream clock.
+    effect_transport: VecDeque<(u64, TransportInfo)>,
+    max_effect_transport_delay: u64,
     active_slots: Vec<u64>,
     /// Slots that were off when the project was loaded: values for them never wait.
     off_at_load: Vec<[bool; 64]>,
@@ -209,6 +271,35 @@ pub(super) struct Pdc {
 }
 
 impl Pdc {
+    pub(super) fn sync_effect_transport(&mut self, tracks: &mut [MixTrack], song: &TransportInfo, rate: u32) {
+        if self.max_effect_transport_delay == 0 {
+            self.effect_transport.clear();
+            return;
+        }
+        if let Some((at, previous)) = self.effect_transport.back_mut().filter(|(at, _)| *at == self.stream) {
+            *previous = *song;
+            debug_assert_eq!(*at, self.stream);
+        } else {
+            self.effect_transport.push_back((self.stream, *song));
+        }
+        let earliest = self.stream.saturating_sub(self.max_effect_transport_delay);
+        while self.effect_transport.get(1).is_some_and(|(at, _)| *at <= earliest) {
+            self.effect_transport.pop_front();
+        }
+        if !song.playing { return; }
+        for fx in tracks.iter_mut().flat_map(|track| &mut track.effects).filter(|fx| fx.transport_delay != 0) {
+            let frame = self.stream.saturating_sub(fx.transport_delay);
+            let index = self.effect_transport.partition_point(|(at, _)| *at <= frame).saturating_sub(1);
+            let (at, source) = self.effect_transport[index];
+            fx.input_transport = Some(if source.playing {
+                TransportInfo { playing: true, ..source.advanced(frame.saturating_sub(at), rate) }
+            } else {
+                // Audio recorded while the playhead was held has no moving song position.
+                TransportInfo { playing: true, ..source }
+            });
+        }
+    }
+
     /// For an engine with `channels` channels whose tracks have `slot_on` switches as loaded.
     pub fn new(channels: usize, slot_on: impl Iterator<Item = [bool; 64]>) -> Pdc {
         Pdc {
@@ -251,6 +342,7 @@ impl Pdc {
         for p in self.aux_pad.iter_mut().flatten() {p.clear();}
         self.waiting.clear();
         self.marks.clear();
+        self.effect_transport.clear();
         (self.first, self.fresh, self.due, self.follows) = (true, true, false, false);
         (self.lag, self.head, self.flush, self.stream) = (0, 0, None, 0);
     }
@@ -268,6 +360,7 @@ impl Pdc {
         }
         (self.lag, self.head, self.flush, self.stream, self.drain) = (old.lag, old.head, old.flush, old.stream, old.drain);
         self.marks = std::mem::take(&mut old.marks);
+        self.effect_transport = std::mem::take(&mut old.effect_transport);
         (self.handed, self.taken) = (old.handed, old.taken);
         (self.first, self.fresh) = (true, false);
     }
@@ -328,9 +421,10 @@ impl Engine {
         let (until, wait, export) = (&mut self.busy_until, self.busy_wait, self.exporting);
         for (c, ch) in self.channels.iter().enumerate() {
             let Some(inst) = ch.instrument.0.as_ref().filter(|i| !i.is_poisoned()) else { continue };
-            if let (Some(i), Some(d)) = (lock_busy(inst, until, wait, export), self.pdc.chan_delay.get_mut(c)) {
+            if let (Some(mut i), Some(d)) = (lock_busy(inst, until, wait, export), self.pdc.chan_delay.get_mut(c)) {
+                i.set_split_outputs(ch.split_outputs);
                 *d = i.reported_delay();
-                self.pdc.aux_pad[c].resize_with(i.extra_outputs().min(15),Pad::default);
+                self.pdc.aux_pad[c].resize_with(i.extra_outputs().min(crate::instrument::MAX_INSTRUMENT_AUX_OUTPUTS),Pad::default);
             }
         }
         for fx in self.tracks.iter_mut().flat_map(|t| t.effects.iter_mut()) {
@@ -352,7 +446,7 @@ impl Engine {
             .map(|t| {
                 let m = &self.tracks[t];
                 let slots = if self.pdc.manual { 0 } else { m.effects.iter().filter(|f| f.on && (f.slot == 10 || Some(f.slot)==m.strip_slot || self.slots_run(t))).map(|f| u64::from(f.delay)).sum::<u64>() };
-                TrackIn { out: m.latency.0, inp: m.latency.1, sends: m.routes.iter().map(|r| r.dest).collect(), chan: 0, slots: slots + if m.custom_strip && !m.strip_bypassed {m.tune.as_ref().map_or(0,|t|u64::from(t.latency()))}else{0} }
+                TrackIn { out: m.latency.0, inp: m.latency.1, sends: m.routes.iter().map(|r| r.dest).collect(), chan: 0, slots: slots + u64::from(m.console_latency()) + if m.custom_strip && !m.strip_bypassed {m.tune.as_ref().map_or(0,|t|u64::from(t.latency()))}else{0} }
             })
             .collect();
         // Engine voices report none; a plugin channel counts also while it is switched off.
@@ -371,14 +465,26 @@ impl Engine {
         }
         let l = lateness(&ins, &self.order, self.rate);
         let runs: Vec<bool> = (0..n).map(|t| self.slots_run(t) && !self.pdc.manual).collect();
-        let active_slots = (0..n).map(|t| self.active_slots(t)).collect();
+        let active_slots: Vec<_> = (0..n).map(|t| self.active_slots(t)).collect();
+        // An explicit chain bypass switches the wet path at this exact frame.
+        // Match it immediately. A processor changing its own lookahead can warm the new tap.
+        let running = !self.exporting && !self.pdc.first && !self.pdc.fresh;
+        let switched = active_slots != self.pdc.active_slots;
+        let configure = |pad: &mut Pad, len: usize| {
+            if running && switched && len <= pad.filled {
+                pad.target = len;
+                pad.delay = len;
+                pad.fade = 0;
+                if len == 0 { pad.filled = 0; }
+            } else { pad.configure(len, running && !switched); }
+        };
         self.pdc.slot_late = vec![[0; 64]; n];
         for (t, m) in self.tracks.iter_mut().enumerate() {
             // What the engine plays into the track itself (sampler voices, the metronome) reports no delay.
-            m.pad.set_len(l.channel_pad(t, 0));
-            m.input_pad.set_len(l.channel_pad(t, 0));
+            configure(&mut m.pad, l.channel_pad(t, 0));
+            configure(&mut m.input_pad, l.channel_pad(t, 0));
             for r in &mut m.routes {
-                r.pad.set_len(l.send_pad(t, r.dest));
+                configure(&mut r.pad, l.send_pad(t, r.dest));
             }
             // Delay audio output: a direct device output waits to be as late as the master's (spec: flp/layouts.md
             // flag 0x4000, "delay the output by the total mixer latency").
@@ -387,9 +493,9 @@ impl Engine {
             m.rec_late = if m.rec.is_some_and(|a| a.point.after_slots()) { u32::try_from(ins[t].slots).unwrap_or(u32::MAX) } else { 0 };
             // A slot's dry part waits for its effect.
             for fx in &mut m.effects {
-                fx.dry_pad.set_len(fx.delay as usize);
+                configure(&mut fx.dry_pad, fx.delay as usize);
             }
-            let mut late = l.arriving[t] + if m.custom_strip && !m.strip_bypassed {m.tune.as_ref().map_or(0,|t|i64::from(t.latency()))}else{0};
+            let mut late = l.arriving[t] + i64::from(m.console_latency()) + if m.custom_strip && !m.strip_bypassed {m.tune.as_ref().map_or(0,|t|i64::from(t.latency()))}else{0};
             let mut order:Vec<usize>=(0..64).collect();
             order.sort_by_key(|&k| if m.strip_slot==Some(k){0}else if k==10 {if m.parametric_pre {1}else{66}} else {k+2});
             for k in order {
@@ -402,6 +508,7 @@ impl Engine {
         // Sidechain inputs: the track each slot listens to, its output delayed to be as late as the audio at the slot
         // (spec: audio/sidechain.md "Sidechain input").
         let mut keyed = vec![false; n];
+        self.pdc.max_effect_transport_delay = 0;
         for t in 0..n {
             for i in 0..self.tracks[t].effects.len() {
                 let fx = &self.tracks[t].effects[i];
@@ -416,11 +523,15 @@ impl Engine {
                 let (src, main) = (pick(fx.key_input()), pick(if hosted { fx.ports[0] } else { 0 }));
                 let late = |s: Option<usize>| s.map_or(0, |s| (self.pdc.slot_late[t][fx.slot] - l.leaving[s]).max(0) as usize);
                 let (len, main_len) = if compensate { (late(src), late(main)) } else { (0, 0) };
+                let slot_late = self.pdc.slot_late[t][fx.slot];
+                let input_late = main.map_or(slot_late, |source| l.leaving[source] + main_len as i64);
                 let fx = &mut self.tracks[t].effects[i];
+                fx.transport_delay = if compensate && hosted { input_late.max(0) as u64 } else { 0 };
+                self.pdc.max_effect_transport_delay = self.pdc.max_effect_transport_delay.max(fx.transport_delay);
                 fx.key = src;
-                fx.key_pad.set_len(len);
+                configure(&mut fx.key_pad, len);
                 fx.main = main;
-                fx.main_pad.set_len(main_len);
+                configure(&mut fx.main_pad, main_len);
                 for s in [src, main].into_iter().flatten() {
                     keyed[s] = true;
                 }
@@ -436,15 +547,20 @@ impl Engine {
             let delay = if self.pdc.manual { 0 } else { self.pdc.chan_delay.get(c).copied().unwrap_or(0) };
             let len = if compensate && ch.instrument.0.is_some() { l.channel_pad(ch.insert, delay) } else { 0 };
             if let Some(p) = self.pdc.chan_pad.get_mut(c) {
-                p.set_len(len);
+                configure(p, len);
             }
-            for (port,p) in self.pdc.aux_pad[c].iter_mut().enumerate() {let t=ch.insert+port+1;p.set_len(if compensate && t<n {l.channel_pad(t,self.pdc.chan_delay[c])}else{0});}
+            for (port,p) in self.pdc.aux_pad[c].iter_mut().enumerate() {let t=ch.insert+port+1;configure(p, if compensate && t<n {l.channel_pad(t,self.pdc.chan_delay[c])}else{0});}
         }
         self.pdc.reach = (0..n).map(|t| l.leaving[t].max(l.arriving[t]) + l.extra[t]).max().unwrap_or(0).max(0) as u64;
         if self.pdc.fresh {
             // The head of the stream: the export starts this many samples in; so does live playback. Each track's output
             // for Split mixer tracks skips its own lateness, so it lines up with the song (a Lemon Studio choice).
-            (self.pdc.lag, self.pdc.head) = (l.start, if self.pdc.follows { 0 } else { l.start });
+            // Buffered playback and export can render past the delay before delivering the first frame. The device
+            // callback has only one period of input, so it plays the delay lines from their start; so does an engine
+            // that follows another one's tails (`Engine::carry_on`).
+            self.pdc.lag = l.start;
+            self.pdc.head = if self.device_callback_mix || self.pdc.follows { 0 } else { l.start };
+            if let Some(input) = &mut self.mixer_input { input.prime_latency(l.start); }
             self.pdc.cap_skip = l.leaving.iter().map(|&v| (v.max(0) as u64).min(l.start)).collect();
             if self.capture_master_input {
                 if let (Some(skip), Some(&input)) = (self.pdc.cap_skip.first_mut(), l.arriving.first()) {
@@ -461,6 +577,10 @@ impl Engine {
     /// what is left of the skipped frames follows (`flushing`), and the position handed out with it is where the song
     /// was when what is heard first was made: `lag` frames earlier in the stream (spec: "AQUILA").
     pub(super) fn hand_out(&mut self, tick: u64, frame: u64, held: bool, flushing: bool) {
+        self.hand_out_part(tick as f64, frame, held, flushing, (self.out.len() / 2) as u64);
+    }
+
+    pub(super) fn hand_out_part(&mut self, tick: f64, frame: u64, held: bool, flushing: bool, tick_frames: u64) {
         let w = self.width();
         let n = (self.out.len() / w) as u64;
         let at = self.pdc.stream;
@@ -490,21 +610,21 @@ impl Engine {
         }
         self.out_pos = 0;
         if self.pdc.lag == 0 {
-            (self.out_tick, self.out_frame, self.out_held, self.out_len) = (tick as f64, frame, held, n);
+            (self.out_tick, self.out_frame, self.out_held, self.out_len) = (tick, frame, held, tick_frames);
             self.apply_varispeed();
             return;
         }
         let marks = &mut self.pdc.marks;
-        marks.push_back(Mark { at, len: n, tick, frame, held });
+        marks.push_back(Mark { at, len: n, tick, tick_frames, frame, held });
         let heard = (at + skip).saturating_sub(self.pdc.lag);
         while marks.len() > 1 && marks[1].at <= heard {
             marks.pop_front();
         }
         let m = marks[0];
         let into = heard.saturating_sub(m.at).min(m.len);
-        self.out_len = m.len.max(1);
+        self.out_len = m.tick_frames.max(1);
         (self.out_tick, self.out_frame, self.out_held) =
-            if m.held { (m.tick as f64, m.frame, true) } else { (m.tick as f64 + into as f64 / self.out_len as f64, m.frame + into, false) };
+            if m.held || (self.device_callback_mix && at + n <= self.pdc.lag) { (m.tick, m.frame, true) } else { (m.tick + into as f64 / self.out_len as f64, m.frame + into, false) };
         self.apply_varispeed();
     }
     fn apply_varispeed(&mut self) {
@@ -548,6 +668,23 @@ mod tests {
         let mut d = vec![9.0, 9.0, 0.0, 0.0];
         p.run(&mut d);
         assert_eq!(d, vec![0.0, 0.0, 9.0, 9.0], "a new length starts empty");
+    }
+
+    #[test]
+    fn live_delay_retimes_stereo_without_an_empty_interval() {
+        let mut pad = Pad::default();
+        for n in [128, 1024, 17, 0, 2048] {
+            pad.configure(n, true);
+            let mut steady = [0.25; 4608];
+            pad.run(&mut steady);
+            assert!(steady.iter().all(|v| *v == 0.25));
+            let mut impulse = vec![0.; (n + 2) * 2];
+            impulse[..2].copy_from_slice(&[1., -1.]);
+            pad.run(&mut impulse);
+            assert_eq!(&impulse[2*n..2*n+2], &[1., -1.]);
+            let mut refill = vec![0.25; (n + 1) * 2];
+            pad.run(&mut refill);
+        }
     }
 
     /// The spec's settings table ("Checked against FL"): impulses from a channel on insert 1 through it into the
@@ -699,6 +836,7 @@ mod tests {
             name: None,
             plugin: None,
             plugin_state: None,
+            midi_out_cc_map: None,
             color: None,
             enabled: true,
             volume: 0.78125,
@@ -750,6 +888,78 @@ mod tests {
     /// The first frame that is not silent.
     fn onset(s: &[f32]) -> usize {
         s.iter().position(|&v| v != 0.0).unwrap_or(s.len()) / 2
+    }
+
+    #[test]
+    fn bounded_mixer_blocks_preserve_audio_and_compensated_position() {
+        let mut p = project(&[1], 2);
+        p.ppq = 24;
+        p.tempo = Some(120.);
+        for delay in [0, 173, 1409] {
+            let render = |limit| {
+                let mut e = engine(&p, vec![(1, 0, Late::new(delay))], false);
+                let mut output = Vec::new();
+                while output.len() < 12_000 {
+                    let (audio, _, tick, frame, held, tick_frames) = e.next_device_block(0, limit).unwrap();
+                    assert!(!held);
+                    assert_eq!(frame, (output.len() / 2) as u64);
+                    assert_eq!(tick_frames, 1000);
+                    assert!((tick * 1000. - frame as f64).abs() < 0.00001);
+                    output.extend_from_slice(audio);
+                }
+                output.truncate(12_000);
+                output
+            };
+            assert_eq!(render(64), render(usize::MAX), "delay {delay}");
+        }
+    }
+
+    #[test]
+    fn count_in_keeps_its_last_beat_with_plugin_latency() {
+        let mut p = project(&[], 3);
+        p.tempo = Some(100.0);
+        let rate = 48_000;
+        let beat_frames = rate * 60 / 100;
+        let count_frames = 4 * beat_frames;
+
+        for (start, click_track, effect_track) in [(0, 0, 0), (96, 1, 2)] {
+            let render = |delay| {
+                let mut e = engine(&p, vec![(effect_track, 0, Late::new(delay))], false);
+                e.set_looping(true);
+                if start > 0 {
+                    e.seek_tick(start);
+                }
+                let click = Arc::new(crate::metronome::Switch::default());
+                click.set_on(true);
+                click.set_track(click_track);
+                e.set_metronome(click);
+                e.set_count_in(1);
+
+                let mut out = Vec::new();
+                let mut first_playing = None;
+                while out.len() < (count_frames + beat_frames / 2) * 2 {
+                    let (audio, tick, _, held, _) = e.next_tick().unwrap();
+                    if !held && first_playing.is_none() {
+                        first_playing = Some((out.len() / 2, tick));
+                    }
+                    out.extend_from_slice(audio);
+                }
+                let (frame, tick) = first_playing.unwrap();
+                // Delay can make a returned block straddle the transition by part of a tick.
+                assert!((count_frames..count_frames + beat_frames / 96).contains(&frame));
+                assert!((start as f64..start as f64 + 1.0).contains(&tick));
+                for beat in 0..=4 {
+                    let offset = beat * beat_frames * 2;
+                    assert!(out[offset..offset + 480].iter().any(|&sample| sample.abs() > 1e-6),
+                        "expected beat {beat} with a delay of {delay} frames");
+                }
+                out.truncate((count_frames + beat_frames / 2) * 2);
+                out
+            };
+            let direct = render(0);
+            let compensated = render(5_760);
+            assert!(direct == compensated, "count-in and playback use one delay timeline");
+        }
     }
 
     #[test]
@@ -835,6 +1045,37 @@ mod tests {
         let set = export(&p, vec![]);
         assert_eq!(set.len(), reference.len());
         assert!(set[..set.len() - 2 * TICK] == reference[2 * TICK..]);
+    }
+
+    #[test]
+    fn transport_synced_effect_matches_audio_after_slot_and_bus_delays() {
+        #[derive(Default)]
+        struct SequencedGate(u64);
+        impl crate::instrument::HostedEffect for SequencedGate {
+            fn transport_fx(&mut self, time: &TransportInfo) { self.0 = time.frame; }
+            fn process_fx(&mut self, _: u32, left: &mut [f32], right: &mut [f32]) {
+                for (offset, (l, r)) in left.iter_mut().zip(right).enumerate() {
+                    if (self.0 + offset as u64) % 960 >= 480 { *l = 0.; *r = 0.; }
+                }
+            }
+        }
+        for gate_track in [1, 2] {
+            let mut p = project(&[1], 3);
+            p.mixer[1].routes = vec![2];
+            let render = |delay| {
+                let effects = if delay == 0 { vec![] } else { vec![(1, 0, Late::new(delay))] };
+                let mut e = engine(&p, effects, false);
+                e.set_effect(gate_track, 1, Arc::new(Mutex::new(SequencedGate::default())));
+                e.render_all(0)
+            };
+            let reference = render(0);
+            assert_ne!(reference[2], 0.);
+            assert_eq!(reference[480 * 2], 0.);
+            let compensated = render(173);
+            assert_eq!(compensated.len(), reference.len());
+            let error = reference.iter().zip(&compensated).map(|(a, b)| (a - b).abs()).fold(0., f32::max);
+            assert!(error < 1e-5, "insert {gate_track} has a different rhythm after compensation: {error}");
+        }
     }
 
     #[test]
@@ -943,6 +1184,26 @@ mod tests {
         let mut e = engine(&p, vec![(1, 0, Late::new(30)), (2, 0, Late::new(40))], false);
         e.next_tick();
         assert_eq!((e.tracks[1].rec_late, e.tracks[2].rec_late), (30, 0), "post FX takes pass the slot; with mixer does not");
+    }
+
+    #[test]
+    fn monitored_input_knows_the_compensated_head_before_rendering() {
+        struct Input(Arc<Mutex<Vec<u64>>>);
+        impl crate::engine::MixerInput for Input {
+            fn prime_latency(&mut self, frames: u64) { self.0.lock().unwrap().push(frames); }
+            fn render(&mut self, _: u32, _: &mut [Vec<f32>]) {
+                assert!(!self.0.lock().unwrap().is_empty());
+            }
+        }
+        for (enabled, expected) in [(true, 100), (false, 0)] {
+            let p = project(&[1, 2], 3);
+            let mut e = engine(&p, vec![(1, 0, Late::new(100))], false);
+            e.set_playback_delay_compensation(enabled);
+            let calls = Arc::new(Mutex::new(Vec::new()));
+            e.set_mixer_input(Box::new(Input(calls.clone())));
+            for _ in 0..8 { e.next_device_block(0, 64).unwrap(); }
+            assert_eq!(*calls.lock().unwrap(), [expected]);
+        }
     }
 
     #[test]

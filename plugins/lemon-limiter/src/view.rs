@@ -9,6 +9,9 @@
 //!
 // spec: plugins/lemon-limiter.md (§1 window, §2 controls, §3 display, §4 hints, "Look"), ui/lemon-design.md §11.1
 
+mod aero;
+pub use os_plugkit::visibility::AERO_LIMITER;
+
 use os_engine::effects::dynamics::{self as dsp, Column};
 use os_theme::design::lemon as brand;
 use os_theme::Palette;
@@ -80,6 +83,9 @@ pub enum Target {
     Spin(String),
     /// The sidechain number box.
     Sidechain,
+    /// Only changes this editor's layout, never the parameter state.
+    AeroDetails,
+    AeroDisplay,
     /// LIMIT / COMP.
     Page(u8),
     Layer(usize),
@@ -102,6 +108,8 @@ pub struct Hit {
 pub struct ViewState {
     /// 0 LIMIT, 1 COMP.
     pub page: u8,
+    /// Transient. The host state image keeps only page, layers and speed.
+    pub aero_details: bool,
     pub layers: [bool; LAYERS],
     /// Scrolling speed 0..1.
     pub speed: f32,
@@ -111,7 +119,7 @@ pub struct ViewState {
 
 impl Default for ViewState {
     fn default() -> Self {
-        ViewState { page: 0, layers: [true; LAYERS], speed: 0.5, mouse: None, pressed: None }
+        ViewState { page: 0, aero_details:false, layers: [true; LAYERS], speed: 0.5, mouse: None, pressed: None }
     }
 }
 
@@ -176,7 +184,20 @@ pub fn paint(c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewState, look: &
     let mut ui = Ui { c, t, m, st, hits: Vec::new() };
     ui.c.begin_frame(None);
     ui.c.clear(plug::BG);
+    if ui.c.fl_aero {
+        os_ui::aero::panel(ui.c,Rect::new(0.,0.,W as f32,H as f32),os_ui::aero::ICE,9.);
+    }
+    if st.page == 2 {
+        clip_page(&mut ui,look);
+        page_tabs(&mut ui);
+        return ui.hits;
+    }
     view_strip(&mut ui);
+    let compact_option = ui.c.fl_aero && st.page==0 && os_plugkit::visibility::aero_limiter();
+    if compact_option && !st.aero_details {
+        aero::compact(&mut ui,look,hint);
+        return ui.hits;
+    }
     display(&mut ui, look);
     if !hint.is_empty() {
         let (left, right) = hint.split_once('\t').unwrap_or((hint, ""));
@@ -197,7 +218,10 @@ pub fn paint(c: &mut Canvas, t: &Palette, m: &dyn Model, st: &ViewState, look: &
     knob(&mut ui, "g_gain", 542.0, 208.0, brand::MAIN, "GAIN");
     knob(&mut ui, "g_thres", 597.0, 208.0, brand::MAIN, "THRES");
     compare_buttons(&mut ui);
-    if st.page == 0 { limit_page(&mut ui) } else { comp_page(&mut ui, look) }
+    if st.page == 0 {
+        limit_page(&mut ui);
+        if compact_option { aero::button(&mut ui,Rect::new(184.,201.,89.,25.),"Compact",Target::AeroDetails,false); }
+    } else { comp_page(&mut ui, look) }
     page_tabs(&mut ui);
     ui.hits
 }
@@ -221,7 +245,8 @@ const REDUCTION_HOLD: usize = 32;
 /// readout, nothing to click). `--` while the display has no history.
 fn reduction_chip(ui: &mut Ui, look: &Look) {
     let r = Rect::span(11.0, 101.0, 273.0, 291.0);
-    lemon::outlined(ui.c, r, 6.0, plug::FIELD_LINE, plug::FIELD);
+    if ui.c.fl_aero { os_ui::aero::glass(ui.c,r,os_ui::aero::ICE,6.); }
+    else { lemon::outlined(ui.c, r, 6.0, plug::FIELD_LINE, plug::FIELD); }
     let lh = ui.c.line_height(HEAD);
     let ty = (r.cy() - lh / 2.0).round();
     ui.c.text(HEAD, r.x + 8.0, ty, plug::DIM, "GR");
@@ -232,7 +257,7 @@ fn reduction_chip(ui: &mut Ui, look: &Look) {
         Some(g) if g <= 0.0 => ("-INF dB".to_string(), brand::HIGHLIGHT),
         Some(g) => (format!("{:.1} dB", 20.0 * g.log10()), brand::HIGHLIGHT),
     };
-    ui.c.text_right(SMALL, r.right() - 8.0, ty, col, &s);
+    ui.c.text_right(SMALL, r.right() - 8.0, ty, if ui.c.fl_aero {os_theme::fl_aero::INK} else {col}, &s);
 }
 
 /// A knob (hit area 44 px across), caption under its centre; `arc` = the value arc's colour.
@@ -241,8 +266,21 @@ fn knob(ui: &mut Ui, id: &str, cx: f32, cy: f32, arc: Color, caption: &str) {
     let hr = Rect::new(cx - 22.0, cy - 22.0, 44.0, 44.0);
     let st = ui.state(hr, &target);
     let bipolar = matches!(id, "c_ratio" | "c_knee");
-    lemon::dial(ui.c, cx, cy, 19.0, 2.8, ui.m.norm(id), bipolar, arc, st);
-    inst::caption(ui.c, ui.t, cx, cy + 26.0, caption, false);
+    if ui.c.fl_aero {
+        os_ui::aero::dial(ui.c,cx,cy,20.,ui.m.norm(id),st.hover || st.pressed,id=="sat");
+    } else {
+        lemon::dial(ui.c, cx, cy, 19.0, 2.8, ui.m.norm(id), bipolar, arc, st);
+    }
+    if ui.c.fl_aero {
+        let color=os_theme::fl_aero::INK;
+        ui.centred(HEAD,cx,cy+25.,color,caption);
+        let value=ui.m.text(id);
+        let mut f=Font::new(10);
+        if ui.c.text_width(f,&value)>50. {f=Font::new(9);}
+        if ui.c.text_width(f,&value)<=50. {ui.centred(f,cx,cy+36.,color,&value);}
+    } else {
+        inst::caption(ui.c, ui.t, cx, cy + 26.0, caption, false);
+    }
     ui.hit(hr, target);
 }
 
@@ -250,8 +288,9 @@ fn knob(ui: &mut Ui, id: &str, cx: f32, cy: f32, arc: Color, caption: &str) {
 fn spinner(ui: &mut Ui, cx: f32, cy: f32, w: f32, text: &str, target: Target) {
     let r = Rect::new(cx - w / 2.0, cy - 9.0, w, 18.0);
     let st = ui.state(r, &target);
-    lemon::field(ui.c, r, st);
-    let ink = if st.hover || st.pressed { Color::rgb(0xffffff) } else { brand::TEXT };
+    if ui.c.fl_aero { os_ui::aero::button(ui.c,r,st); }
+    else { lemon::field(ui.c, r, st); }
+    let ink = if ui.c.fl_aero {os_theme::fl_aero::INK} else if st.hover || st.pressed { Color::rgb(0xffffff) } else { brand::TEXT };
     ui.centred(SMALL, cx - 3.0, cy, ink, text);
     let ax = r.right() - 5.5;
     let arrows = if st.hover || st.pressed { brand::MAIN } else { plug::DIM };
@@ -267,6 +306,10 @@ fn curve_spinner(ui: &mut Ui, id: &str, cx: f32) {
 
 /// ATT / REL captions joined to the CURVE caption at `x0` by short lines (a bracket when they share one).
 fn curve_caption(ui: &mut Ui, x0: f32, x1: f32) {
+    if ui.c.fl_aero {
+        ui.centred(HEAD,x0,261.,os_theme::fl_aero::INK,"CURVE");
+        return;
+    }
     let col = plug::TICK;
     let low = if x0 == x1 { 255.0 } else { 250.0 };
     for x in [x0, x1] {
@@ -302,16 +345,120 @@ fn comp_page(ui: &mut Ui, look: &Look) {
     curve_caption(ui, 313.0, 369.0);
     curve_spinner(ui, "c_curve", 313.0);
     inst::caption(ui.c, ui.t, 369.0, 258.0, "SIDECHAIN", false);
-    let s = if look.sidechain == 0 { "--".to_string() } else { look.sidechain.to_string() };
-    spinner(ui, 369.0, 282.0, 34.0, &s, Target::Sidechain);
+    let s = if look.sidechain == 0 { if ui.c.fl_aero {"None"} else {"--"}.to_string() } else { look.sidechain.to_string() };
+    spinner(ui, 369.0, 282.0, if ui.c.fl_aero {54.} else {34.}, &s, Target::Sidechain);
+}
+
+/// CLIP uses the top half for signal history, its transfer curve and gain reduction.
+fn clip_page(ui: &mut Ui, look: &Look) {
+    use os_engine::effects::clipper::{amplitude, shape};
+    let threshold = amplitude(ui.m.plain("clip_level") as i32);
+    let soft = ui.m.plain("clip_soft") / 100.;
+    let wave = Rect::new(5., 6., 403., 145.);
+    let curve = Rect::new(413., 6., 101., 145.);
+    let meter = Rect::new(519., 6., 102., 145.);
+    for rect in [wave, curve, meter] {
+        lemon::outlined(ui.c, rect, 5., plug::FIELD_LINE, plug::FIELD);
+    }
+    let clipped=Color::rgb(0xff6756);
+    ui.c.text(HEAD,14.,14.,brand::MAIN,"OUTPUT");
+    ui.c.text(HEAD,78.,14.,clipped,"CLIPPED PEAKS");
+    ui.c.text(HEAD,423.,14.,plug::DIM,"TRANSFER");
+    let columns=look.history.iter().rev().take(366);
+    let peak=columns.clone().map(|c|c.input.max(c.output)).fold(1f32,f32::max);
+    let top_db=(20.*peak.log10()/6.).ceil().max(1.)*6.;
+    let y=|a:f32|139.-((20.*a.max(0.0001).log10()+48.)/(top_db+48.)).clamp(0.,1.)*104.;
+    for db in [-36,-24,-12,0] {
+        let yy=y(10f32.powf(db as f32/20.));
+        ui.c.line(34.,yy,400.,yy,1.,RULE);
+        ui.c.text(SCALE,10.,yy-5.,plug::DIM,&db.to_string());
+    }
+    for (i,col) in columns.enumerate() {
+        let x=399.-i as f32;
+        if col.output>0. { ui.c.line(x,y(col.output),x,139.,1.,brand::MAIN); }
+        if col.input>col.level && y(col.input)<139. {
+            let tip=y(col.input);
+            ui.c.line(x,tip,x,y(col.level).max(tip+1.),1.,clipped);
+        }
+    }
+    let axis=|a:f32|(463.+a*42.,87.-a*52.);
+    ui.c.line(419.,87.,507.,87.,1.,RULE);
+    ui.c.line(463.,34.,463.,140.,1.,RULE);
+    let pts: Vec<_> = (0..=150)
+        .map(|i| {
+            let x = (i as f32 - 75.) / 75.;
+            (axis(x).0, axis(shape(2. * x, threshold, soft) * 0.5).1)
+        })
+        .collect();
+    ui.c.polyline(&pts, 2., brand::MAIN);
+    clip_reduction(ui, meter, look, clipped);
+    lemon::plug_panel(ui.c, Rect::span(4., 621., 161., 261.));
+    for (id, label, x, col) in [
+        ("clip_input", "INPUT", 64., LAVENDER),
+        ("clip_level", "CLIP LEVEL", 184., SKY),
+        ("clip_soft", "SOFT SATURATOR", 312., brand::MAIN),
+        ("clip_output", "OUTPUT", 440., brand::MAIN),
+        ("clip_ceiling", "CEILING", 558., brand::HIGHLIGHT),
+    ] {
+        knob(ui, id, x, 195., col, "");
+        ui.centred(HEAD,x,226.,plug::DIM,label);
+        let text = if id == "clip_soft" && soft == 0. {
+            "Hard clip".into()
+        } else {
+            ui.m.text(id)
+        };
+        ui.centred(Font::new(13), x, 246., brand::TEXT, &text);
+    }
+    ui.c.text(HEAD, 410., 276., plug::DIM, "OVERSAMPLING");
+    let factor = ui.m.text("clip_os");
+    spinner(ui, 567., 282., 67., &factor, Target::Spin("clip_os".into()));
+}
+
+fn clip_reduction(ui: &mut Ui, card: Rect, look: &Look, clipped: Color) {
+    const VALUE: Font = Font::new(22).bold();
+    const MAX_DB: f32 = 24.;
+
+    let recent = &look.history[look.history.len().saturating_sub(REDUCTION_HOLD)..];
+    let ratio = recent.iter().map(|column| column.gain).fold(1f32, f32::min);
+    let db = if ratio >= 0.999 { 0. } else { -20. * ratio.max(0.00001).log10() };
+
+    let c = &mut ui.c;
+    c.text(HEAD, card.x + 9., 14., plug::DIM, "REDUCTION");
+    let value = format!("{db:.1}");
+    let value_width = c.text_width(VALUE, &value);
+    let width = value_width + 4. + c.text_width(HEAD, "dB");
+    let x = (card.cx() - width / 2.).round();
+    let unit_y = 44. + c.line_height(VALUE) - c.line_height(HEAD) - 2.;
+    c.text(VALUE, x, 44., brand::TEXT, &value);
+    c.text(HEAD, x + value_width + 4., unit_y, plug::DIM, "dB");
+
+    let track = Rect::new(card.x + 9., 82., card.w - 18., 9.);
+    lemon::outlined(c, track, 4., plug::FIELD_LINE, plug::WELL);
+    let mut fill = track.inset(1.);
+    fill.w *= (db / MAX_DB).clamp(0., 1.);
+    if fill.w > 0. {
+        c.fill_rrect(fill, (fill.w / 2.).min(3.), clipped);
+    }
+
+    for i in 0..=4 {
+        let x = (track.x + (track.w - 1.) * i as f32 / 4.).round();
+        let height = if i % 2 == 0 { 5. } else { 3. };
+        c.fill_rect(Rect::new(x, 97., 1., height), plug::TICK);
+    }
+    c.text(SCALE, track.x, 106., plug::DIM, "0");
+    let middle_width = c.text_width(SCALE, "12");
+    c.text(SCALE, (track.cx() - middle_width / 2.).round(), 106., plug::DIM, "12");
+    c.text_right(SCALE, track.right(), 106., plug::DIM, "24");
 }
 
 /// LIMIT / COMP: a button group in the mode card's bottom-left corner ("Look": x 118..196, y 274..292), the shown page
 /// lit. Each tab takes the click over its cell and its side of the group.
 fn page_tabs(ui: &mut Ui) {
-    lemon::outlined(ui.c, Rect::span(118.0, 196.0, 274.0, 292.0), 6.0, plug::FIELD_LINE, plug::FIELD);
-    let cells = [Rect::span(120.0, 155.0, 276.0, 290.0), Rect::span(157.0, 194.0, 276.0, 290.0)];
-    for (i, (x0, x1, s)) in [(118.0, 156.0, "LIMIT"), (157.0, 196.0, "COMP")].into_iter().enumerate() {
+    let show_clip = ui.st.page == 2 || os_plugkit::visibility::stock_dsp_controls();
+    lemon::outlined(ui.c, Rect::span(118.0, if show_clip {239.} else {196.}, 274.0, 292.0), 6.0, plug::FIELD_LINE, plug::FIELD);
+    let cells = [Rect::span(120.0, 155.0, 276.0, 290.0), Rect::span(157.0, 194.0, 276.0, 290.0), Rect::span(196.,237.,276.,290.)];
+    for (i, (x0, x1, s)) in [(118.0, 156.0, "LIMIT"), (157.0, 195.0, "COMP"), (196.,239.,"CLIP")].into_iter().enumerate() {
+        if i == 2 && !show_clip { continue; }
         let r = Rect::span(x0, x1, 274.0, 292.0);
         let cell = cells[i];
         let target = Target::Page(i as u8);
@@ -354,7 +501,9 @@ fn compare_buttons(ui: &mut Ui) {
 
 /// The display menu, the four layer switches and the scrolling-speed fader on an outlined column.
 fn view_strip(ui: &mut Ui) {
-    lemon::outlined(ui.c, Rect::span(2.0, 26.0, 1.0, 158.0), 6.0, plug::PANEL_LINE, plug::PANEL);
+    let strip=Rect::span(2.0, 26.0, 1.0, 158.0);
+    if ui.c.fl_aero { os_ui::aero::panel(ui.c,strip,os_ui::aero::SKY,6.); }
+    else { lemon::outlined(ui.c, strip, 6.0, plug::PANEL_LINE, plug::PANEL); }
     let cx = 14.0;
     let r = Rect::new(cx - 9.0, 8.0, 18.0, 16.0);
     let st = ui.state(r, &Target::Menu);
@@ -369,11 +518,14 @@ fn view_strip(ui: &mut Ui) {
         let target = Target::Layer(k);
         let st = ui.state(r, &target);
         let cell = Rect::new(cx - 8.0, y - 5.5, 16.0, 11.0);
-        let col = lemon::choice_button(ui.c, cell, ui.st.layers[k], layer_colour(k), st);
+        let col = if ui.c.fl_aero {
+            os_ui::aero::button(ui.c,cell,st.with_on(ui.st.layers[k]));
+            os_theme::fl_aero::INK
+        } else {lemon::choice_button(ui.c, cell, ui.st.layers[k], layer_colour(k), st)};
         layer_icon(ui.c, k, cx, y, col);
         ui.hit(r, target);
     }
-    // Scrolling speed: ticks, a dark groove and a rounded grey cap with a lemon line.
+    // Scrolling speed: ticks, a dark groove and a light cap with a lemon line.
     let r = Rect::new(cx - 9.0, SPEED_TOP - 6.0, 18.0, SPEED_BOT - SPEED_TOP + 12.0);
     let st = ui.state(r, &Target::Speed);
     for k in 0..5 {
@@ -383,10 +535,13 @@ fn view_strip(ui: &mut Ui) {
     }
     ui.c.fill_rrect(Rect::new(cx - 2.0, SPEED_TOP - 1.0, 4.0, SPEED_BOT - SPEED_TOP + 2.0), 2.0, Color::rgb(0x1a1a1a));
     let hy = (SPEED_BOT - (SPEED_BOT - SPEED_TOP) * ui.st.speed).round();
-    ui.c.fill_rrect(Rect::new(cx - 8.0, hy - 5.0, 16.0, 10.0), 3.5, Color::rgb(0x151515));
-    let (a, b) = if st.hover || st.pressed { (0x7a7a7a, 0x555555) } else { (0x6c6c6c, 0x4b4b4b) };
-    ui.c.fill_rect_gradient(Rect::new(cx - 7.0, hy - 4.0, 14.0, 8.0), Color::rgb(a), Color::rgb(b), 2.5);
-    ui.c.fill_rrect(Rect::new(cx - 5.0, hy - 0.75, 10.0, 1.5), 0.75, brand::MAIN);
+    if ui.c.fl_aero {
+        os_ui::aero::fader(ui.c, Rect::new(cx - 9.0, hy - 6.0, 18.0, 12.0), st.hover || st.pressed);
+        ui.hit(r, Target::Speed);
+        return;
+    }
+    keq::cap(ui.c, Rect::new(cx - 7.0, hy - 4.5, 14.0, 9.0), st);
+    ui.c.fill_rect(Rect::new(cx - 4.0, hy - 0.6, 8.0, 1.4), brand::MAIN.shade(-0.18));
     ui.hit(r, Target::Speed);
 }
 
@@ -418,11 +573,12 @@ fn layer_icon(c: &mut Canvas, k: usize, cx: f32, y: f32, col: Color) {
 /// the plugin takes off), the envelopes and the level markers.
 fn display(ui: &mut Ui, look: &Look) {
     let d = DISPLAY;
-    lemon::plug_well(ui.c, d, 6.0);
+    let aero = ui.c.fl_aero;
+    if aero { os_ui::aero::well(ui.c,d); } else { lemon::plug_well(ui.c, d, 6.0); }
     ui.c.push_clip(d.inset(1.0));
     for db in [6.0f32, 0.0, -6.0, -12.0] {
         let y = level_y(10f32.powf(db / 20.0)).round();
-        ui.c.fill_rect(Rect::new(d.x + 1.0, y, d.w - 2.0, 1.0), if db == 0.0 { Color::rgb(0x2e2e2e) } else { plug::GRID });
+        ui.c.fill_rect(Rect::new(d.x + 1.0, y, d.w - 2.0, 1.0), if aero { Color::rgb(0x3887a1) } else if db == 0.0 { Color::rgb(0x2e2e2e) } else { plug::GRID });
     }
     wordmark(ui.c, d.right() - 12.0, d.y + 17.0);
     let [show_in, show_out, show_env, show_marks] = ui.st.layers;
@@ -434,11 +590,11 @@ fn display(ui: &mut Ui, look: &Look) {
         let x = x_of(i);
         if show_in {
             let y = level_y(col.input);
-            ui.c.fill_rect(Rect::new(x, y, 1.0, bot - y), LAVENDER.with_alpha(150));
+            ui.c.fill_rect(Rect::new(x, y, 1.0, bot - y), if aero { Color::rgb(0x008fca) } else { LAVENDER.with_alpha(150) });
         }
         if show_out {
             let y = level_y(col.output);
-            ui.c.fill_rect(Rect::new(x, y, 1.0, bot - y), brand::MAIN.with_alpha(220));
+            ui.c.fill_rect(Rect::new(x, y, 1.0, bot - y), if aero { Color::rgb(0x00f6ff) } else { brand::MAIN.with_alpha(220) });
         }
     }
     if show_env && n > 1 {
@@ -446,13 +602,13 @@ fn display(ui: &mut Ui, look: &Look) {
         let level: Vec<(f32, f32)> = (0..n).map(|i| (x_of(i), level_y(cols[start + i].level))).collect();
         let gain: Vec<(f32, f32)> = (0..n).map(|i| (x_of(i), level_y(cols[start + i].gain.min(4.0)))).collect();
         ui.c.polyline(&level, 1.2, SKY);
-        ui.c.polyline(&gain, 1.2, brand::HIGHLIGHT.with_alpha(210));
+        ui.c.polyline(&gain, 1.2, if aero { Color::rgb(0x72ff24) } else { brand::HIGHLIGHT.with_alpha(210) });
     }
     if show_marks {
         // Kept inside the well's edge, so the marker still shows at the top (+12 dB) and the bottom.
         let ceil = dsp::level(ui.m.plain("ceil").round() as i32, 3.0);
         let y = (level_y(ceil).round() - 1.0).clamp(d.y + 1.0, d.bottom() - 3.0);
-        ui.c.fill_rect(Rect::new(d.x, y, d.w, 2.0), brand::TEXT.with_alpha(190));
+        ui.c.fill_rect(Rect::new(d.x, y, d.w, 2.0), if aero { Color::rgb(0xffed00) } else {brand::TEXT.with_alpha(190)});
         if comp_on(ui.m) {
             let thr = dsp::level(ui.m.plain("c_thres").round() as i32, 7.0);
             ui.c.fill_rect(Rect::new(d.x, level_y(thr).round(), d.w, 1.0), SKY);
@@ -461,7 +617,7 @@ fn display(ui: &mut Ui, look: &Look) {
     // The scale's labels, over the levels so they stay readable.
     for (db, s) in [(6.0f32, "+6"), (0.0, "0"), (-6.0, "-6"), (-12.0, "-12")] {
         let y = level_y(10f32.powf(db / 20.0)).round();
-        ui.c.text(SCALE, d.x + 6.0, y - 11.0, plug::FAINT, s);
+        ui.c.text(SCALE, d.x + 6.0, y - 11.0, if aero {os_ui::aero::ICE} else {plug::FAINT}, s);
     }
     ui.c.pop_clip();
     ui.hit(d, Target::Display);
@@ -470,6 +626,10 @@ fn display(ui: &mut Ui, look: &Look) {
 /// The lemon mark and "ML" in lemon beside a large faint "LIMITER", right-aligned at `right` and centred on `cy`
 /// (as Lemon Sampler's in its waveform well).
 fn wordmark(c: &mut Canvas, right: f32, cy: f32) {
+    if c.fl_aero {
+        c.text_right(Font::new(16).bold(),right,cy-10.,os_ui::aero::ICE,"ML Limiter");
+        return;
+    }
     let (big, small) = (Font::condensed(22, 0).bold(), Font::condensed(10, 0).bold());
     let wb = lemon::spaced_width(c, big, "LIMITER", 2.0);
     let ws = lemon::spaced_width(c, small, "ML", 2.5);
@@ -491,6 +651,8 @@ pub fn hint(t: &Target, m: &dyn Model, names: &dyn Fn(&str) -> String, mouse: Op
             let s = format!("{}: {}", names(id), m.text(id));
             if id == "att" { format!("{s}\tupdated on release") } else { s }
         }
+        Target::AeroDetails => "Switch between the five main controls and the full limiter".into(),
+        Target::AeroDisplay => aero::display_hint(mouse),
         Target::Sidechain => "Sidechain input number".into(),
         Target::Page(_) => String::new(),
         Target::Layer(k) => LAYER_HINTS[(*k).min(LAYERS - 1)].into(),

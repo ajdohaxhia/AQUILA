@@ -207,7 +207,7 @@ mod tests {
             let clips = crate::edit::playlist::clips(&app.state.session);
             (0..crate::edit::playlist::TRACKS).filter(|t| !clips.iter().any(|c| c.track == *t)).take(2).collect()
         };
-        app.state.playlist.range = Some((96, 96 * 5));
+        app.state.session.project.playlist_loop = Some((96, 96 * 5));
         app.arm_tracks(&[2, 3], true);
         let bus = [2, 3].map(|t| crate::edit::mixer::name(&app.state.session, t));
         assert_eq!(render_armed(&mut app), None);

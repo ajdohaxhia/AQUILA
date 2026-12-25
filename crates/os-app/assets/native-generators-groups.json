@@ -4,15 +4,25 @@
     "ML Trio",
     "ML Wave",
     "ML Plasma",
+    "ML Ambient",
     "Smith",
     "Citrus",
     "Lemon Trio",
     "Lemon 3x Osc",
-    "Lemon Wave"
+    "Lemon Wave",
+    "ML Arcade"
+  ],
+  "Drums and Percussion": [
+    "ML Drums"
+  ],
+  "MIDI": [
+    "ML MIDI Out"
   ],
   "Sampling": [
+    "ML Pure Player",
     "ML Sampler",
     "ML Chop",
+    "ML 12 Bit",
     "Lemon Slicer",
     "Lemon Drum Sampler",
     "Lemon Sampler",

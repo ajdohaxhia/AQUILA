@@ -11,6 +11,67 @@
 // spec: plugins/fruity-limiter-dsp.md, audio/conventions.md (single, double, Round)
 
 use super::{delay_line::DelayLine, peak_guard::PeakGuard};
+
+/// Keep the input history even at zero lookahead. An attack edit crossfades two
+/// read positions without interrupting the limiter detector or resetting a delay.
+struct Lookahead {
+    history: Vec<[f32; 2]>,
+    cursor: usize,
+    filled: usize,
+    from: usize,
+    to: usize,
+    requested: usize,
+    left: usize,
+    fade: usize,
+}
+
+impl Lookahead {
+    fn new(max: usize) -> Self {
+        Self { history: vec![[0.; 2]; max + 1], cursor: 0, filled: 0, from: 0, to: 0,
+            requested: 0, left: 0, fade: 1 }
+    }
+    fn prepare(&mut self, max: usize) {
+        if self.history.len() < max + 1 { self.history.resize(max + 1, [0.; 2]); }
+        self.clear();
+    }
+    fn clear(&mut self) {
+        self.filled = 0;
+        self.cursor = 0;
+        self.to = self.requested;
+        self.from = self.to;
+        self.left = 0;
+    }
+    fn set(&mut self, frames: usize, immediate: bool, fade: usize) {
+        self.requested = frames.min(self.history.len() - 1);
+        self.fade = fade;
+        if immediate { self.to = self.requested; self.from = self.to; self.left = 0; }
+    }
+    fn tap(&self, delay: usize) -> [f32; 2] {
+        if delay > self.filled { return [0.; 2]; }
+        let i = if delay <= self.cursor { self.cursor-delay } else { self.history.len()-(delay-self.cursor) };
+        self.history[i]
+    }
+    fn push(&mut self, input: [f32; 2]) -> [f32; 2] {
+        self.history[self.cursor] = input;
+        if self.left == 0 && self.to != self.requested {
+            self.from = self.to;
+            self.to = self.requested;
+            self.left = self.fade;
+        }
+        let mut out = self.tap(self.to);
+        if self.left != 0 {
+            let old = self.tap(self.from);
+            let blend = self.left as f32 / self.fade as f32;
+            for ch in 0..2 { out[ch] += blend * (old[ch] - out[ch]); }
+            self.left -= 1;
+        }
+        self.filled = (self.filled + 1).min(self.history.len() - 1);
+        self.cursor += 1;
+        if self.cursor == self.history.len() { self.cursor = 0; }
+        out
+    }
+}
+
 use std::collections::VecDeque;
 
 /// Parameters, in the original's order (state field k + 1).
@@ -192,7 +253,7 @@ pub struct Dynamics {
     rms_ring: DelayLine<f32>,
     rms_sum: f64,
     /// Look-ahead delay (stereo).
-    delay: DelayLine<[f32; 2]>,
+    delay: Lookahead,
     peak_guard: PeakGuard,
     guard_enabled: bool,
     counter: i64,
@@ -200,7 +261,7 @@ pub struct Dynamics {
     peak: Vec<f32>,
     rms: Vec<f32>,
     g: Vec<f32>,
-    inp: Vec<f32>,
+    meter_input: Vec<[f32; 2]>,
     /// Display metering (editor): samples per column (0 = off), the column being summed, finished columns.
     meter_len: usize,
     meter_n: usize,
@@ -215,6 +276,10 @@ pub struct Column {
     pub output: f32,
     pub level: f32,
     pub gain: f32,
+    /// Stereo extrema [min, max] for the limiter's signed waveform. These
+    /// are display data only, independent of the sidechain and detector.
+    pub input_span: [f32; 2],
+    pub output_span: [f32; 2],
 }
 
 /// Finished columns kept until the plugin takes them (older ones are dropped).
@@ -236,7 +301,7 @@ impl Dynamics {
             pos: 0,
             rms_ring: DelayLine::new(rate.ceil() as usize),
             rms_sum: 0.0,
-            delay: DelayLine::new(rate.ceil() as usize),
+            delay: Lookahead::new(rate.ceil() as usize),
             peak_guard: PeakGuard::new(rate),
             guard_enabled: false,
             counter: 0,
@@ -244,7 +309,7 @@ impl Dynamics {
             peak: vec![0.0; CHUNK],
             rms: vec![0.0; CHUNK],
             g: vec![0.0; CHUNK],
-            inp: vec![0.0; CHUNK],
+            meter_input: vec![[0.; 2]; CHUNK],
             meter_len: 0,
             meter_n: 0,
             meter_acc: Column { gain: f32::MAX, ..Column::default() },
@@ -263,10 +328,17 @@ impl Dynamics {
         }
     }
 
-    fn meter(&mut self, input: f32, output: f32, level: f32, gain: f32) {
+    fn meter(&mut self, input: [f32; 2], output: [f32; 2], level: f32, gain: f32) {
         let a = &mut self.meter_acc;
-        a.input = a.input.max(input);
-        a.output = a.output.max(output);
+        // Seed from actual samples, not zero. A unipolar signal must not
+        // acquire a spurious excursion to the centre line in every column.
+        let accumulate = |span: &mut [f32; 2], [l, r]: [f32; 2]| {
+            let (low, high) = (l.min(r), l.max(r));
+            *span = if self.meter_n == 0 { [low, high] }
+                else { [span[0].min(low), span[1].max(high)] };
+        };
+        accumulate(&mut a.input_span, input);
+        accumulate(&mut a.output_span, output);
         a.level = a.level.max(level);
         a.gain = a.gain.min(gain);
         self.meter_n += 1;
@@ -274,6 +346,9 @@ impl Dynamics {
             if self.columns.len() >= MAX_COLUMNS {
                 self.columns.remove(0);
             }
+            let peak = |[low, high]: [f32; 2]| low.abs().max(high.abs());
+            a.input = peak(a.input_span);
+            a.output = peak(a.output_span);
             self.columns.push(*a);
             self.meter_n = 0;
             *a = Column { gain: f32::MAX, ..Column::default() };
@@ -408,7 +483,7 @@ impl Dynamics {
         let old = std::mem::replace(&mut self.w, w);
         // A changed look-ahead clears the delay line; a changed window clears that window.
         if fresh || old.look != look {
-            self.delay.set_length(look);
+            self.delay.set(look, fresh || self.asleep, (self.rate * 0.004).max(1.) as usize);
         }
         if fresh || old.peak_n != self.w.peak_n {
             self.peaks.clear();
@@ -465,7 +540,9 @@ impl Dynamics {
         // 1. Peak of the undelayed input, held over the peak window.
         for i in 0..n {
             let pk = left[i].abs().max(right[i].abs());
-            self.inp[i] = pk;
+            if self.meter_len > 0 {
+                self.meter_input[i] = [left[i], right[i]];
+            }
             let at = self.pos;
             while self.peaks.back().is_some_and(|&(_, v)| v <= pk) {
                 self.peaks.pop_back();
@@ -517,10 +594,8 @@ impl Dynamics {
         }
 
         // 3. Delay the audio by the look-ahead.
-        if w.look > 0 {
-            for i in 0..n {
-                [left[i], right[i]] = self.delay.push([left[i], right[i]]);
-            }
+        for i in 0..n {
+            [left[i], right[i]] = self.delay.push([left[i], right[i]]);
         }
 
         // 4. Limiter and gate on the release-smoothed held peak.
@@ -565,8 +640,7 @@ impl Dynamics {
         }
         if self.meter_len > 0 {
             for i in 0..n {
-                let (inp, lv, g) = (self.inp[i], self.peak[i], self.g[i]);
-                self.meter(inp, left[i].abs().max(right[i].abs()), lv, g);
+                self.meter(self.meter_input[i], [left[i], right[i]], self.peak[i], self.g[i]);
             }
         }
     }
@@ -578,6 +652,61 @@ mod tests {
 
     fn sine(n: usize, amp: f32, rate: f64) -> Vec<f32> {
         (0..n).map(|i| amp * (i as f64 * 2.0 * std::f64::consts::PI * 220.0 / rate).sin() as f32).collect()
+    }
+
+    #[test]
+    fn signed_columns_match_stereo_audio_and_metering_never_changes_the_sound() {
+        let mut params = DEFAULTS;
+        params[COMP_THRES] = 600;
+        params[COMP_RATIO] = 1000;
+        for rate in [44100., 48000., 96000.] {
+            for guard in [false, true] {
+                let mut live = Dynamics::new(rate, params, 0);
+                let mut reference = Dynamics::new(rate, params, 0);
+                live.set_peak_guard(guard);
+                reference.set_peak_guard(guard);
+                let width = 73;
+                live.set_meter(width);
+                let n = 129 * width;
+                let mut left = sine(n, 1.4, rate);
+                let mut right = sine(n, 0.3, rate);
+                left[..width].fill(0.7);
+                right[..width].fill(0.2);
+                left[width..2*width].fill(-0.1);
+                right[width..2*width].fill(-0.9);
+                let input = (left.clone(), right.clone());
+                let (mut dry_l, mut dry_r) = input.clone();
+                let key = sine(n, 0.8, rate);
+                for i in (0..n).step_by(1117) {
+                    let end = (i+1117).min(n);
+                    let side = Some((&key[i..end], &key[i..end]));
+                    live.process(&mut left[i..end], &mut right[i..end], side);
+                    reference.process(&mut dry_l[i..end], &mut dry_r[i..end], side);
+                }
+                assert_eq!(live.latency(), reference.latency());
+                assert!(reference.columns.is_empty());
+                for (a,b) in left.iter().chain(&right).zip(dry_l.iter().chain(&dry_r)) {
+                    assert_eq!(a.to_bits(),b.to_bits());
+                }
+                assert_eq!(live.columns.len(), n/width);
+                for (i,col) in live.columns.iter().enumerate() {
+                    let span = |l: &[f32], r: &[f32]| {
+                        let range = i*width..(i+1)*width;
+                        l[range.clone()].iter().chain(&r[range]).fold([f32::MAX,f32::MIN],
+                            |[lo,hi],&v| [lo.min(v),hi.max(v)])
+                    };
+                    assert_eq!(col.input_span, span(&input.0,&input.1));
+                    assert_eq!(col.output_span, span(&left,&right));
+                    assert_eq!(col.input, col.input_span[0].abs().max(col.input_span[1].abs()));
+                    assert_eq!(col.output, col.output_span[0].abs().max(col.output_span[1].abs()));
+                }
+                live.columns.clear();
+                live.process(&mut [0.7; 10], &mut [0.1; 10], None);
+                live.set_meter(1);
+                live.process(&mut [-0.3], &mut [-0.5], None);
+                assert_eq!(live.columns[0].input_span, [-0.5,-0.3]);
+            }
+        }
     }
 
     #[test]

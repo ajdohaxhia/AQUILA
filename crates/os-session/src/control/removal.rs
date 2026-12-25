@@ -80,6 +80,9 @@ pub struct TrackGone {
     controls: Vec<(u32, Places<ControlPoint>)>,
     init: Places<InitControl>,
     controller_links: Places<ControllerLink>,
+    /// The MIDI links from and to its effects, and their modulation.
+    midi_links: Places<os_model::midi_patch::Link>,
+    modulation: Places<os_model::modulation::Plugin>,
 }
 
 fn take<T: Clone>(v: &[T], f: impl Fn(&T) -> bool) -> Places<T> {
@@ -323,11 +326,14 @@ fn track(p: &Project, n: u16) -> TrackGone {
     let controls = p.patterns.iter().map(|q| (q.id.0, take(&q.controls, |c| on_track(c.kind, n)))).filter(|(_, v)| !v.is_empty()).collect();
     let init = take(&p.init_controls, |c| on_track(c.target, n));
     let controller_links = take(&p.controller_links, |l| on_track(l.target(), n) || l.source_slot().is_some_and(|(t, _)| t == n));
-    TrackGone { track, routes, sends, channels, links, targets, controls, init, controller_links }
+    let on = |o: &os_model::modulation::Owner| matches!(o, os_model::modulation::Owner::Effect(t, _) if *t == n);
+    let midi_links = take(&p.midi_links, |l| on(&l.to) || matches!(&l.from, os_model::midi_patch::Source::Plugin(o) if on(o)));
+    let modulation = take(&p.plugin_modulation, |m| on(&m.owner));
+    TrackGone { track, routes, sends, channels, links, targets, controls, init, controller_links, midi_links, modulation }
 }
 
 fn put_track(s: &mut crate::session::Session, g: TrackGone) {
-    let TrackGone { track, routes, sends, channels, links, targets, controls, init, controller_links } = g;
+    let TrackGone { track, routes, sends, channels, links, targets, controls, init, controller_links, midi_links, modulation } = g;
     let n = track.index;
     let hidden = s.project.mixer.len() as u16 - 1;
     // The other way from `edit::mixer::delete_track_in`: the tracks after it move one up again over the empty one it
@@ -388,6 +394,8 @@ fn put_track(s: &mut crate::session::Session, g: TrackGone) {
     }
     put(&mut p.init_controls, init);
     put(&mut p.controller_links, controller_links);
+    put(&mut p.midi_links, midi_links);
+    put(&mut p.plugin_modulation, modulation);
     s.touched.views.push(view);
     s.touched.views.push(crate::session::View::MixerSelect(n));
     s.touched.tracks = true;

@@ -227,6 +227,7 @@ public:
   bool HasCachedPrewarmState() const { return _conv.HasCachedPrewarmState(); }
   void PrewarmFromCache() { _conv.PrewarmFromCache(); }
   void CacheStateAsPrewarmed() { _conv.CacheStateAsPrewarmed(); }
+  void MLCopyPreparedHistory(const Layer& source) { _conv.MLCopyPreparedHistory(source._conv); }
 
 private:
   // The dilated convolution at the front of the block
@@ -342,6 +343,12 @@ public:
   bool HasCachedPrewarmState() const;
   void PrewarmFromCache();
   void CacheStateAsPrewarmed();
+  void MLCopyPreparedHistory(const LayerArray& source)
+  {
+    for (size_t i = 0; i < _layers.size(); ++i)
+      _layers[i].MLCopyPreparedHistory(source._layers[i]);
+    _head_rechannel.MLCopyPreparedHistory(source._head_rechannel);
+  }
 
 private:
   // The rechannel before the layers
@@ -387,6 +394,11 @@ public:
   bool HasCachedPrewarmState() const;
   void PrewarmFromCache();
   void CacheStateAsPrewarmed();
+  void MLCopyPreparedHistory(const Head& source)
+  {
+    for (size_t i = 0; i < _convs.size(); ++i)
+      _convs[i].MLCopyPreparedHistory(source._convs[i]);
+  }
 
 private:
   std::vector<nam::Conv1D> _convs;

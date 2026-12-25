@@ -3,11 +3,16 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Keyboard-first playlist tools, native cursor feedback, and the compact source menu.
+#[cfg(windows)]
+mod windows_cursor;
+pub(crate) mod clean_cursor;
+
 use crate::app::{Action, App, Cursor, State};
 use crate::icons::{self, Icon};
 use crate::playlist::{self as pl, Cmd, Mark, PItem, PickKind, PlTool, Popup};
 use os_model::{ChannelKind, ClipSource};
 use os_ui::{Canvas, Color, Rect};
+use std::{collections::HashSet, hash::Hash};
 
 pub const GRAB: u8 = 5;
 pub const GRABBING: u8 = 6;
@@ -73,16 +78,22 @@ pub fn resolved_cursor_pack(appearance: os_theme::appearance::Appearance, cursor
 pub const CURSOR_PACK_COUNT: u8 = crate::vintage_cursors::PACK + 1;
 
 pub fn cursor_pack_name(pack: u8) -> &'static str {
-    if pack == crate::vintage_cursors::PACK { "FL Studio 2005" } else { os_ui::icon_packs::get(pack).name }
+    if pack == crate::vintage_cursors::PACK { "Legacy" } else { os_ui::icon_packs::get(pack).name }
+}
+
+pub fn cursor_pack_color(pack: u8) -> Color {
+    let rgb = if pack == crate::vintage_cursors::PACK { 0xffffff } else { os_ui::icon_packs::get(pack).tint };
+    Color::rgb(rgb)
 }
 
 fn cursor_art_pack(pack: u8) -> u8 {
-    if pack == crate::vintage_cursors::PACK { os_theme::appearance::VINTAGE_ICON_PACK } else { pack }
+    if pack == crate::vintage_cursors::PACK { 0 } else { pack }
 }
 
 
 /// Lightweight preview: uses the same semantic artwork without generating a native bitmap.
-pub fn paint_cursor_sample(cv: &mut Canvas, cursor: Cursor, pack: u8, rect: Rect, color: Color) {
+pub fn paint_cursor_sample(cv: &mut Canvas, cursor: Cursor, pack: u8, clean: bool, rect: Rect, color: Color) {
+    if clean && clean_cursor::sample(cv, cursor, rect, color) { return; }
     if pack == crate::vintage_cursors::PACK && crate::vintage_cursors::preview(cv, cursor, rect) { return; }
     let pack = cursor_art_pack(pack);
     use icons::Gesture;
@@ -105,6 +116,7 @@ pub fn paint_cursor_sample(cv: &mut Canvas, cursor: Cursor, pack: u8, rect: Rect
             None
         }
         Cursor::Default => Some(icons::gesture(Gesture::Pointer, pack)),
+        Cursor::Text => None,
         Cursor::EwResize => Some(icons::artwork(Icon::Slip, pack)),
         Cursor::NsResize => Some(icons::gesture(Gesture::ResizeVertical, pack)),
         Cursor::NwseResize => Some(icons::gesture(Gesture::ResizeDiagonal, pack)),
@@ -130,16 +142,40 @@ pub fn phase(s: &State) -> u8 {
 }
 /// Apply a marquee against the selection captured on press. Reversing the drag
 /// restores items that leave the rectangle. Repeated hits share one identity.
-pub(crate) fn selection_hits<T: Copy + PartialEq>(base: &[T], hits: &[T], keep_outside: bool) -> Vec<T> {
-    let mut selected: Vec<T> = if keep_outside {
-        base.iter().copied().filter(|item| !hits.contains(item)).collect()
-    } else { Vec::new() };
-    for item in hits {
-        if !base.contains(item) && !selected.contains(item) {
-            selected.push(*item);
+pub(crate) fn selection_hits<T: Copy + Eq + Hash>(base: &[T], hits: &[T], keep_outside: bool) -> Vec<T> {
+    let mut seen: HashSet<_> = base.iter().copied().collect();
+    let mut selected = Vec::with_capacity(hits.len());
+    if keep_outside && !base.is_empty() {
+        let inside: HashSet<_> = hits.iter().copied().collect();
+        selected.extend(base.iter().copied().filter(|item| !inside.contains(item)));
+    }
+    selected.extend(hits.iter().copied().filter(|item| seen.insert(*item)));
+    selected
+}
+
+/// Repaint the changed overlay and its stroke. The shared interior has the same fill
+/// in both frames, even when the box spans most of the editor.
+pub(crate) fn damage_marquee(app: &mut App, before: Option<Rect>, after: Rect, grid: Rect) {
+    if before == Some(after) {
+        return;
+    }
+    let after = after.outset(2.0).intersect(&grid);
+    let before = before.map(|rect| rect.outset(2.0).intersect(&grid));
+    let common = before.map(|rect| rect.intersect(&after).inset(4.0)).unwrap_or_default();
+    for rect in before.into_iter().chain([after]) {
+        if common.is_empty() {
+            app.damage_rect(rect);
+            continue;
+        }
+        for strip in [
+            Rect::new(rect.x, rect.y, rect.w, common.y - rect.y),
+            Rect::new(rect.x, common.bottom(), rect.w, rect.bottom() - common.bottom()),
+            Rect::new(rect.x, common.y, common.x - rect.x, common.h),
+            Rect::new(common.right(), common.y, rect.right() - common.right(), common.h),
+        ] {
+            app.damage_rect(strip);
         }
     }
-    selected
 }
 
 pub(crate) const RANGE_SELECTION_VISIBILITY: &str = "visible_ctrl-shift-range-selection";
@@ -174,6 +210,12 @@ pub(crate) fn range_cursor(app: &App) -> Option<Cursor> {
 
 pub fn cursor(app: &App) -> Option<Cursor> {
     if app.modal_open() || app.state.settings.open || app.state.playlist.popup.is_some() || app.state.menu_open.is_some() { return None; }
+    if matches!(app.drag, Some(crate::app::Drag::Pl(pl::PlDrag::TimeSel { resizing: true, .. })))
+        || (app.drag.is_none() && !app.shift && !app.ctrl && app.hover == Some(Action::PlRuler)
+            && app.pl_grid().is_some_and(|grid| pl::ruler_resize_anchor(&app.state, grid, app.mouse.0).is_some()))
+    {
+        return Some(Cursor::EwResize);
+    }
     if matches!(app.drag, Some(crate::app::Drag::WarpMarker { .. })) {
         return Some(Cursor::Playlist(PlTool::Draw, GRABBING));
     }
@@ -197,6 +239,9 @@ pub fn cursor(app: &App) -> Option<Cursor> {
     }
     if matches!(app.drag,Some(crate::app::Drag::NotePaint { .. })) {
         return Some(Cursor::Playlist(PlTool::Paint,3));
+    }
+    if matches!(app.drag, Some(crate::app::Drag::Marquee { .. })) {
+        return Some(Cursor::Playlist(PlTool::Select, 3));
     }
     if app.placed_cursor_at.is_some() {
         if matches!(app.hover,Some(Action::PianoGrid|Action::PianoNote(_))) || matches!(app.drag,Some(crate::app::Drag::NoteMove { .. })) {
@@ -222,18 +267,18 @@ pub fn cursor(app: &App) -> Option<Cursor> {
     }
     if matches!(app.hover,Some(Action::PianoGrid|Action::PianoNote(_))) {
         use crate::piano::Tool;
-        let tool=if matches!(app.drag,Some(crate::app::Drag::NoteErase)) {PlTool::Delete}
+        let tool=if matches!(app.drag,Some(crate::app::Drag::NoteErase { .. })) {PlTool::Delete}
             else if app.ctrl {PlTool::Select}
             else {match app.state.piano.tool {
                 Tool::Draw=>PlTool::Draw, Tool::Paint=>PlTool::Paint, Tool::Delete=>PlTool::Delete,
                 Tool::Mute=>PlTool::Mute, Tool::Slice=>PlTool::Slice, Tool::Select=>PlTool::Select,
                 Tool::Stretch=>PlTool::Slip, Tool::Zoom=>PlTool::Zoom, Tool::Playback=>PlTool::Playback,
             }};
-        if app.resize_cursor && matches!(tool,PlTool::Draw|PlTool::Paint|PlTool::Select) && !app.ctrl {
+        if app.resize_cursor && matches!(tool, PlTool::Draw | PlTool::Paint | PlTool::Select) && !app.ctrl {
             let phase=if app.state.piano.stretch && matches!(app.state.piano.tool,Tool::Draw|Tool::Paint) {STRETCH}else{RESIZE};
             return Some(Cursor::Playlist(tool,phase));
         }
-        if !app.ctrl && matches!(app.hover,Some(Action::PianoNote(_))) && matches!(tool,PlTool::Draw|PlTool::Paint|PlTool::Select) {
+        if !app.ctrl && matches!(app.hover, Some(Action::PianoNote(_))) && matches!(tool, PlTool::Draw | PlTool::Paint | PlTool::Select) {
             return Some(Cursor::Playlist(tool,GRAB));
         }
         let copying=app.shift && matches!(app.drag,Some(crate::app::Drag::NoteMove{..}));
@@ -242,53 +287,38 @@ pub fn cursor(app: &App) -> Option<Cursor> {
     if app.hover != Some(Action::PlaylistArea) { return None; }
     if matches!(app.drag,Some(crate::app::Drag::Pl(pl::PlDrag::SweepErase{..}))){return Some(Cursor::Playlist(PlTool::Delete,3));}
     let tool = if app.ctrl { PlTool::Select } else { app.state.playlist.tool };
-    if !app.ctrl && let Some(grid)=app.pl_grid() {
-        let g=pl::PGeom::new(&app.state,grid);
-        if let Some(i)=pl::clip_at(&app.state,&g,app.mouse.0,app.mouse.1)
-            && pl::handle_at(&app.state,&g,i,app.mouse.0,app.mouse.1).is_some() {
-            return Some(Cursor::Playlist(tool,GAIN));
-        }
-        if app.drag.is_none() && !matches!(tool,PlTool::Select|PlTool::Comp)
-            && let Some(i)=pl::clip_at(&app.state,&g,app.mouse.0,app.mouse.1) {
-            let clip=pl::clips(&app.state)[i].clone();let r=g.clip_rect(&clip);
-            let menu=app.mouse.0<r.x+14. && app.mouse.1<r.y+pl::TITLE_H && r.w>20.;
-            if menu && pl::source_kind(&app.state,clip.source)==PickKind::Audio
-                && !(app.resize_cursor && matches!(tool,PlTool::Draw|PlTool::Paint)) {
-                return Some(Cursor::Playlist(tool,GAIN));
-            }
-        }
-    }
-    if !app.ctrl && matches!(tool, PlTool::Draw | PlTool::Paint | PlTool::Select)
-        && let Some(grid) = app.pl_grid()
-    {
+    let drawing = matches!(tool, PlTool::Draw | PlTool::Paint);
+    let resizing = drawing && app.resize_cursor;
+    if !app.ctrl && let Some(grid) = app.pl_grid() {
+        // The shell asks for the cursor on playback ticks even with the mouse still.
+        // Resolve its lane geometry and topmost clip once for all handles and tools.
         let g = pl::PGeom::new(&app.state, grid);
         let (x, y) = app.mouse;
         if let Some(i) = pl::clip_at(&app.state, &g, x, y) {
             let clip = &pl::clips(&app.state)[i];
-            if pl::source_kind(&app.state, clip.source) == PickKind::Automation
+            let rect = g.clip_rect(clip);
+            let kind = pl::source_kind(&app.state, clip.source);
+            let menu = pl::clip_menu_hit(rect, kind, x, y);
+            if pl::handle_at(&app.state, &g, i, x, y).is_some()
+                || (menu && kind != PickKind::Automation && app.drag.is_none()
+                    && !matches!(tool, PlTool::Select | PlTool::Comp) && !resizing)
+            {
+                return Some(Cursor::Playlist(tool, GAIN));
+            }
+            if (drawing || tool == PlTool::Select) && kind == PickKind::Automation
                 && (pl::point_near(&app.state, &g, i, x, y).is_some()
                     || (!app.resize_cursor && tool != PlTool::Select && y < g.body(clip).y))
             {
                 return Some(Cursor::Playlist(tool, GAIN));
             }
-        }
-    }
-    if !app.ctrl && app.resize_cursor && matches!(tool, PlTool::Draw | PlTool::Paint) { return Some(Cursor::Playlist(tool,RESIZE)); }
-
-    if matches!(tool,PlTool::Draw|PlTool::Paint) && app.drag.is_none() {
-        if let Some(grid)=app.pl_grid() {
-            let g=pl::PGeom::new(&app.state,grid);
-            if let Some(i)=pl::clip_at(&app.state,&g,app.mouse.0,app.mouse.1) {
-                let clip=pl::clips(&app.state)[i].clone();
-                let automation=matches!(clip.source,ClipSource::Channel(id) if app.state.project.automation(id).is_some());
-                let rect=g.clip_rect(&clip);
-                let menu=app.mouse.0<rect.x+14. && app.mouse.1<rect.y+pl::TITLE_H && rect.w>20.;
-                if !automation && !menu && pl::handle_at(&app.state,&g,i,app.mouse.0,app.mouse.1).is_none() {
-                    return Some(Cursor::Playlist(tool,GRAB));
-                }
+            if drawing && !resizing && !menu && app.drag.is_none()
+                && !matches!(clip.source, ClipSource::Channel(id) if app.state.project.automation(id).is_some())
+            {
+                return Some(Cursor::Playlist(tool, GRAB));
             }
         }
     }
+    if resizing { return Some(Cursor::Playlist(tool, RESIZE)); }
     Some(Cursor::Playlist(tool, phase(&app.state)))
 }
 
@@ -335,7 +365,7 @@ pub fn cursor_canvas(tool: PlTool, phase: u8, scale: f32) -> Option<Canvas> {
     packed_cursor_canvas(tool, phase, scale, 0)
 }
 
-fn default_cursor_canvas(tool: PlTool, phase: u8, scale: f32) -> Option<Canvas> {
+fn default_cursor_canvas(tool: PlTool, phase: u8, scale: f32, pack: u8) -> Option<Canvas> {
     let scale = scale.clamp(0.5,4.0);
     let px = (32.0*scale).ceil() as u32;
     let mut mask = Canvas::new(px,px,scale).ok()?;
@@ -380,12 +410,12 @@ fn default_cursor_canvas(tool: PlTool, phase: u8, scale: f32) -> Option<Canvas> 
         mask.fill_rrect(Rect::new(19.,17.,12.,13.),2.,Color::rgb(0));
         mask.fill_polygon(&[(25.,18.),(30.,23.),(27.,23.),(27.,28.),(23.,28.),(23.,23.),(20.,23.)],Color::rgb(0xffffff));
     }
-    cursor_rgba(mask, 0)
+    cursor_rgba(mask, pack, None)
 }
 
 pub fn packed_cursor_canvas(tool: PlTool, phase: u8, scale: f32, pack: u8) -> Option<Canvas> {
-    if pack == 0 {
-        return default_cursor_canvas(tool, phase, scale);
+    if cursor_art_pack(pack) == 0 {
+        return default_cursor_canvas(tool, phase, scale, pack);
     }
     use icons::Gesture;
     let cursor_pack = pack;
@@ -438,21 +468,53 @@ pub fn packed_cursor_canvas(tool: PlTool, phase: u8, scale: f32, pack: u8) -> Op
         mask.fill_rrect(Rect::new(21.0, 19.0, 10.0, 11.0), 2.0, Color::rgb(0));
         draw(&mut mask, icons::artwork(Icon::Plus, pack), Rect::new(21.0, 19.0, 10.0, 11.0));
     }
-    cursor_rgba(mask, cursor_pack)
+    cursor_rgba(mask, cursor_pack, None)
 }
 
-fn cursor_rgba(mask: Canvas, pack: u8) -> Option<Canvas> {
+fn cursor_rgba(mask: Canvas, pack: u8, tint_override: Option<Color>) -> Option<Canvas> {
+    cursor_rgba_outlined(mask, pack, tint_override, None)
+}
+
+fn cursor_rgba_outlined(mask: Canvas, pack: u8, tint_override: Option<Color>, edge: Option<Color>) -> Option<Canvas> {
     let scale = mask.scale;
     let px = mask.pixmap.width();
     let style = os_ui::icon_packs::get(cursor_art_pack(pack));
-    let stock = Color::rgb(if pack == crate::vintage_cursors::PACK { 0xf5f5f5 } else { style.tint });
-    let tint = if pack == 0 || crate::vintage::enabled() { stock } else {
+    let legacy = pack == crate::vintage_cursors::PACK;
+    let stock = cursor_pack_color(pack);
+    let neon = !legacy && os_theme::current().style.neon_3036;
+    let tint = if let Some(ink) = tint_override { ink }
+    else if legacy { crate::vintage_cursors::tint().unwrap_or(stock) }
+    else if (pack == 0 && !neon) || crate::vintage::enabled() { stock } else {
         os_theme::current().appearance.cursor_color.unwrap_or(stock)
     };
     let coverage:Vec<u8>=mask.pixmap.pixels().iter().map(|p| p.red().max(p.green()).max(p.blue())).collect();
     let mut c=Canvas::new(px,px,scale).ok()?;
     let radius=(scale * if style.shadow { 1.5 } else { 1.0 }).round().max(1.) as i32;
-    let shadow = if pack == crate::vintage_cursors::PACK { [0; 3] } else { [16, 19, 22] };
+    // Cursor bitmaps are composited by the OS, outside the window's bloom pass.
+    let light=crate::prefs::NeonLight::for_theme(neon);
+    let halo = if light.strength>0 {
+        let width = scale * (0.25 + 0.0065 * f32::from(light.spread));
+        let reach = (width * 5.).ceil() as i32;
+        let weights: Vec<_> = (-reach..=reach).map(|i| (-(i as f32 / (2.4*width)).powi(2)).exp()).collect();
+        let spread = |src: &[f32], vertical: bool| -> Vec<f32> {
+            let mut dst = vec![0.;src.len()];
+            for y in 0..px as i32 { for x in 0..px as i32 {
+                let mut light = 0.0_f32;
+                for (d, weight) in (-reach..=reach).zip(&weights) {
+                    let (sx,sy)=if vertical {(x,y+d)} else {(x+d,y)};
+                    if (0..px as i32).contains(&sx) && (0..px as i32).contains(&sy) {
+                        light=light.max(src[(sy*px as i32+sx) as usize]*weight);
+                    }
+                }
+                dst[(y*px as i32+x) as usize]=light;
+            }}
+            dst
+        };
+        let mask: Vec<_>=coverage.iter().map(|&v|f32::from(v)).collect();
+        Some(spread(&spread(&mask,false),true))
+    } else { None };
+    let shadow = if let Some(edge) = edge { [u32::from(edge.r), u32::from(edge.g), u32::from(edge.b)] } else if neon { [15, 23, 31] } else if legacy { [0; 3] } else { [16, 19, 22] };
+    let halo_ink=if tint!=Color::rgb(0x84fffc) { [tint.r,tint.g,tint.b].map(u32::from) } else {[12,222,255]};
     let w=px as i32;
     for y in 0..w { for x in 0..w {
         let fg=u32::from(coverage[(y*w+x) as usize]);
@@ -463,11 +525,13 @@ fn cursor_rgba(mask: Canvas, pack: u8) -> Option<Canvas> {
             if nx>=0 && ny>=0 && nx<w && ny<w { outline=outline.max(u32::from(coverage[(ny*w+nx) as usize])); }
         }}
         let back=outline*(255-fg)/255;
-        let alpha=fg+back;
         let i=(y*w+x) as usize*4;
+        // Keep the readable outline separate from the soft illumination.
+        let glow = halo.as_ref().map_or(0, |h| (((h[i/4] * 0.25) as u32) * (255-fg-back) / 255) * u32::from(light.strength) / 100);
+        let alpha=fg+back+glow;
         let pixel=&mut c.pixmap.data_mut()[i..i+4];
         for (ch,(tint,shadow)) in [tint.r, tint.g, tint.b].map(u32::from).into_iter().zip(shadow).enumerate() {
-            pixel[ch]=((tint*fg+shadow*back)/255) as u8;
+            pixel[ch]=((tint*fg+shadow*back+halo_ink[ch]*glow)/255) as u8;
         }
         pixel[3]=alpha as u8;
     }}
@@ -486,12 +550,11 @@ pub fn cursor_source(tool: PlTool, phase: u8, scale: f32) -> Option<winit::windo
 }
 
 pub fn packed_cursor_source(tool: PlTool, phase: u8, scale: f32, pack: u8) -> Option<winit::window::CustomCursorSource> {
-    let scale = native_cursor_scale(scale);
     if pack == crate::vintage_cursors::PACK {
         if let Some(source) = crate::vintage_cursors::source(Cursor::Playlist(tool, phase), scale) { return Some(source); }
     }
+    let scale = if pack == crate::vintage_cursors::PACK { scale.clamp(0.5, 4.0) } else { native_cursor_scale(scale) };
     let c=packed_cursor_canvas(tool,phase,scale,pack)?;
-    let bytes: Vec<u8> = c.pixmap.pixels().iter().flat_map(|p| { let p=p.demultiply(); [p.red(),p.green(),p.blue(),p.alpha()] }).collect();
     let (hx, hy) = if phase == GAIN {
         ((15. * scale).round() as u16, (5. * scale).round() as u16)
     } else if phase >= GRAB {
@@ -500,15 +563,23 @@ pub fn packed_cursor_source(tool: PlTool, phase: u8, scale: f32, pack: u8) -> Op
     } else {
         ((TOOL_TIP.0 * scale).round() as u16, (TOOL_TIP.1 * scale).round() as u16)
     };
-    winit::window::CustomCursor::from_rgba(bytes,c.pixmap.width() as u16,c.pixmap.height() as u16,hx,hy).ok()
+    cursor_source_from_image(c, hx, hy)
 }
 
-pub fn window_cursor_source(cursor: Cursor, scale: f32, pack: u8) -> Option<winit::window::CustomCursorSource> {
-    if pack == 0 { return None; }
-    use icons::Gesture;
-    let scale = native_cursor_scale(scale);
-    if pack == crate::vintage_cursors::PACK {
+pub fn window_cursor_source(cursor: Cursor, scale: f32, pack: u8, force_size: bool) -> Option<winit::window::CustomCursorSource> {
+    let neon = os_theme::current().style.neon_3036;
+    let legacy = pack == crate::vintage_cursors::PACK;
+    if legacy {
         if let Some(source) = crate::vintage_cursors::source(cursor, scale) { return Some(source); }
+        if !force_size { return None; }
+    }
+    if (pack == 0 || cursor == Cursor::Text) && !neon && !force_size { return None; }
+    use icons::Gesture;
+    let scale = if legacy { scale.clamp(0.5, 4.0) } else { native_cursor_scale(scale) };
+    #[cfg(windows)]
+    if pack == 0 || legacy {
+        let (mask, hx, hy) = windows_cursor::mask(cursor, scale)?;
+        return window_cursor_bitmap(mask, pack, hx, hy);
     }
     let cursor_pack = pack;
     let pack = cursor_art_pack(pack);
@@ -516,32 +587,43 @@ pub fn window_cursor_source(cursor: Cursor, scale: f32, pack: u8) -> Option<wini
     let mut mask = Canvas::new(px, px, scale).ok()?;
     mask.set_icon_pack(pack, true);
     mask.clear(Color::rgb(0));
-    let art = match cursor {
-        Cursor::Default => icons::gesture(Gesture::Pointer, pack),
-        Cursor::EwResize => icons::artwork(Icon::Slip, pack),
-        Cursor::NsResize => icons::gesture(Gesture::ResizeVertical, pack),
-        Cursor::NwseResize => icons::gesture(Gesture::ResizeDiagonal, pack),
-        Cursor::NeswResize => icons::gesture(Gesture::ResizeBackDiagonal, pack),
-        Cursor::Playlist(..) => return None,
+    let hot = if cursor == Cursor::Text {
+        let ink = Color::rgb(0xffffff);
+        mask.line(16.,6.,16.,26.,1.5,ink);
+        mask.line(12.,6.,20.,6.,1.5,ink);
+        mask.line(12.,26.,20.,26.,1.5,ink);
+        (16.,16.)
+    } else {
+        let art = match cursor {
+            Cursor::Default => icons::gesture(Gesture::Pointer, pack),
+            Cursor::EwResize => icons::artwork(Icon::Slip, pack),
+            Cursor::NsResize => icons::gesture(Gesture::ResizeVertical, pack),
+            Cursor::NwseResize => icons::gesture(Gesture::ResizeDiagonal, pack),
+            Cursor::NeswResize => icons::gesture(Gesture::ResizeBackDiagonal, pack),
+            Cursor::Playlist(..) | Cursor::Text => return None,
+        };
+        let hot = art.hotspot.map_or((16.0, 16.0), |(x, y)| (x + 4.0, y + 4.0));
+        mask.art_icon(&art.shape, Rect::new(4.0, 4.0, 24.0, 24.0), Color::rgb(0xffffff));
+        hot
     };
-    let hot = art.hotspot.map_or((16.0, 16.0), |(x, y)| (x + 4.0, y + 4.0));
-    mask.art_icon(&art.shape, Rect::new(4.0, 4.0, 24.0, 24.0), Color::rgb(0xffffff));
-    let image = cursor_rgba(mask, cursor_pack)?;
+    window_cursor_bitmap(mask, cursor_pack, (hot.0 * scale).round() as u16, (hot.1 * scale).round() as u16)
+}
+
+fn window_cursor_bitmap(mask: Canvas, pack: u8, hx: u16, hy: u16) -> Option<winit::window::CustomCursorSource> {
+    cursor_source_from_image(cursor_rgba(mask, pack, None)?, hx, hy)
+}
+
+fn cursor_source_from_image(image: Canvas, hx: u16, hy: u16) -> Option<winit::window::CustomCursorSource> {
     let bytes: Vec<u8> = image.pixmap.pixels().iter().flat_map(|p| {
         let p = p.demultiply();
         [p.red(), p.green(), p.blue(), p.alpha()]
     }).collect();
-    winit::window::CustomCursor::from_rgba(bytes, px as u16, px as u16,
-        (hot.0 * scale).round() as u16, (hot.1 * scale).round() as u16).ok()
+    winit::window::CustomCursor::from_rgba(bytes, image.pixmap.width() as u16, image.pixmap.height() as u16, hx, hy).ok()
 }
 
 pub fn sources(s: &State, kind: PickKind) -> Vec<ClipSource> {
     match kind {
-        PickKind::Pattern => {
-            let mut nums=crate::patterns::listed(s);
-            if !nums.contains(&s.pattern.max(1)) { nums.push(s.pattern.max(1)); }
-            nums.sort_unstable(); nums.dedup(); nums.into_iter().map(ClipSource::Pattern).collect()
-        }
+        PickKind::Pattern => crate::patterns::listed(s).into_iter().map(ClipSource::Pattern).collect(),
         PickKind::Audio => s.project.channels.iter().filter(|c| c.kind==ChannelKind::AudioClip).map(|c| ClipSource::Channel(c.index)).collect(),
         PickKind::Automation => s.project.automations.iter().map(|a| ClipSource::Channel(a.channel)).collect(),
     }
@@ -584,6 +666,42 @@ mod tests {
         a.cursor_variants[0][1] = 23;
         assert_eq!(resolved_cursor_pack(a, Cursor::Playlist(PlTool::Draw, 3)), 22);
         assert_eq!(resolved_cursor_pack(a, Cursor::Default), 0);
+    }
+
+    #[test]
+    fn neon_cursors_keep_the_tool_outline_visible_at_maximum_glow() {
+        let original = os_theme::current();
+        os_theme::set_current(os_theme::design::neon_3036());
+        crate::prefs::set_slider(&crate::prefs::NEON_SPREAD, 100);
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            for tool in [PlTool::Draw, PlTool::Paint, PlTool::Slice, PlTool::Slip] {
+                crate::prefs::set_slider(&crate::prefs::NEON_GLOW, 0);
+                let unlit = cursor_canvas(tool, 3, scale).unwrap();
+                crate::prefs::set_slider(&crate::prefs::NEON_GLOW, 125);
+                let lit = cursor_canvas(tool, 3, scale).unwrap();
+                let mut halo = false;
+                for (raw, glow) in unlit.pixmap.pixels().iter().zip(lit.pixmap.pixels()) {
+                    if raw.alpha() == 255 { assert_eq!(glow, raw); }
+                    if raw.alpha() == 0 {
+                        assert!(glow.alpha() <= 80, "{tool:?} at {scale}: halo obscures the cursor shape");
+                        halo |= glow.alpha() > 0;
+                    }
+                }
+                assert!(halo);
+                if let Ok(dir) = std::env::var("LEMON_CURSOR_PREVIEW_DIR") {
+                    lit.pixmap.save_png(std::path::Path::new(&dir).join(format!("3036-{tool:?}-{scale}.png"))).unwrap();
+                }
+            }
+        }
+        for cursor in [Cursor::Default, Cursor::Text, Cursor::NwseResize, Cursor::NeswResize] {
+            assert!(window_cursor_source(cursor, 1.25, crate::vintage_cursors::PACK, false).is_none());
+            assert!(window_cursor_source(cursor, 1.25, crate::vintage_cursors::PACK, true).is_some());
+        }
+        for tool in [PlTool::Playback, PlTool::Comp] {
+            let fallback = packed_cursor_canvas(tool, 3, 1.25, crate::vintage_cursors::PACK).unwrap();
+            assert!(fallback.pixmap.pixels().iter().all(|p| p.red() == p.green() && p.red() == p.blue()));
+        }
+        os_theme::set_current(&original);
     }
 
     #[test]

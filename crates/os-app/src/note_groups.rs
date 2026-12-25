@@ -110,7 +110,7 @@ pub fn group(s: &mut State) -> usize {
             n.unk14 = g;
         }
     }
-    s.piano.select(s.pattern(), ch, idx.clone());
+    s.piano.select_notes(s.pattern(), ch, idx.clone());
     s.session.dirty = true;
     idx.len()
 }

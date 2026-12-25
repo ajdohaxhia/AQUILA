@@ -101,6 +101,24 @@ mod tests {
         std::fs::remove_dir_all(root).unwrap();
     }
     #[test]
+    fn browser_audio_drop_undo_and_redo_restore_the_clip_and_channel_together() {
+        let (mut app, _canvas, root, files) = setup("browser-undo");
+        let grid = app.pl_grid().unwrap();
+        let g = pl::PGeom::new(&app.state, grid);
+        app.mouse_move(g.x_of(pl::bar(&app.state) as f32) + 2., g.y_of(2) + 10.);
+        let before = app.state.project.clone();
+        app.browser_drop(crate::views::browser::Item::Sample(files[0].to_string_lossy().into_owned()), true);
+        assert_eq!(app.state.project.channels.len(), before.channels.len() + 1);
+        assert_eq!(pl::clips(&app.state).len(), before.arrangements[0].clips.len() + 1);
+        let after = app.state.project.clone();
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Arranger edit"));
+        assert_eq!(app.state.project, before);
+        assert_eq!(crate::history::redo(&mut app.state).as_deref(), Some("Arranger edit"));
+        assert_eq!(app.state.project, after);
+        cleanup(root);
+    }
+
+    #[test]
     fn ghost_native_batch_matches_drop_and_cancels_without_edits() {
         let (mut app, mut canvas, root, files) = setup("native");
         let tick = pl::bar(&app.state);
@@ -362,27 +380,7 @@ pub fn poll(app: &mut App) {
                                     window = Some((a as f64 * k, b as f64 * k));
                                 }
                             }
-                            let per = 64;
-                            let peaks = sample
-                                .left
-                                .chunks(per)
-                                .zip(sample.right.chunks(per))
-                                .map(|(l, r)| {
-                                    l.iter()
-                                        .zip(r)
-                                        .map(|(a, b)| (a + b) * 0.5)
-                                        .fold((f32::MAX, f32::MIN), |(lo, hi), v| {
-                                            (lo.min(v), hi.max(v))
-                                        })
-                                })
-                                .collect();
-                            pl::Wave {
-                                fine: std::cell::RefCell::new(None),
-                                rate: sample.rate,
-                                frames: sample.frames(),
-                                per,
-                                peaks,
-                            }
+                            pl::Wave::from_sample(&sample)
                         });
                     if stop.load(Ordering::Relaxed) || tx.send((path, wave, window)).is_err() {
                         break;
@@ -485,7 +483,7 @@ pub fn paint(ui: &mut crate::app::Ui, s: &State, g: &pl::PGeom) {
     if s.sample_drop.surface != s.native_view {
         return;
     }
-    let lemon = Color::rgb(0x2096f3);
+    let main = ui.t.main();
     for (n, p) in s.sample_drop.plan.iter().enumerate() {
         let x = g.x_of(p.tick as f32);
         let right = g.x_of(p.tick.saturating_add(p.length) as f32);
@@ -511,7 +509,7 @@ pub fn paint(ui: &mut crate::app::Ui, s: &State, g: &pl::PGeom) {
         let color =
             Color::rgb((u32::from(color.r) << 16) | (u32::from(color.g) << 8) | u32::from(color.b));
         ui.c.fill_rrect(r.inset(0.5), 3., color.with_alpha(105));
-        ui.c.fill_rect(Rect::new(r.x, r.y, r.w, 17.), lemon.with_alpha(55));
+        ui.c.fill_rect(Rect::new(r.x, r.y, r.w, 17.), main.with_alpha(55));
         if let Some(w) = s.playlist.waves.borrow().get(&p.path).cloned().flatten() {
             let body = Rect::new(r.x, r.y + 18., r.w, (r.h - 20.).max(0.));
             let (a, b) = s
@@ -545,7 +543,7 @@ pub fn paint(ui: &mut crate::app::Ui, s: &State, g: &pl::PGeom) {
                         px,
                         body.cy() - lo.clamp(-1., 1.) * body.h * 0.42,
                         1.,
-                        Color::rgb(0x7ac4ff).with_alpha(175),
+                        ui.t.brand_lit(os_theme::design::lemon::HIGHLIGHT).with_alpha(175),
                     );
                 }
             }
@@ -560,8 +558,8 @@ pub fn paint(ui: &mut crate::app::Ui, s: &State, g: &pl::PGeom) {
             name,
         );
         ui.c.pop_clip();
-        ui.c.stroke_rrect(r.inset(0.7), 3., 1.4, lemon.with_alpha(235));
-        ui.c.fill_rect(Rect::new(r.x, r.y + 2., 2., (r.h - 4.).max(0.)), lemon);
+        ui.c.stroke_rrect(r.inset(0.7), 3., 1.4, main.with_alpha(235));
+        ui.c.fill_rect(Rect::new(r.x, r.y + 2., 2., (r.h - 4.).max(0.)), main);
     }
     if let Some((x, y, text)) = &s.sample_drop.notice {
         let r = Rect::new(
@@ -571,7 +569,7 @@ pub fn paint(ui: &mut crate::app::Ui, s: &State, g: &pl::PGeom) {
             26.,
         );
         ui.c.fill_rrect(r, 5., Color::rgb(0x222923));
-        ui.c.stroke_rrect(r, 5., 1., lemon.with_alpha(160));
-        ui.c.text_clip(Font::new(12), r.x + 8., r.y + 5., r.w - 16., lemon, text);
+        ui.c.stroke_rrect(r, 5., 1., main.with_alpha(160));
+        ui.c.text_clip(Font::new(12), r.x + 8., r.y + 5., r.w - 16., main, text);
     }
 }

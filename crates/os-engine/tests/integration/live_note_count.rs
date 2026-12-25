@@ -35,6 +35,7 @@ fn channel() -> os_model::Channel {
         name: None,
         plugin: Some("Lemon Sampler".into()),
         plugin_state: None,
+        midi_out_cc_map: None,
         color: None,
         enabled: true,
         volume: 0.78125,

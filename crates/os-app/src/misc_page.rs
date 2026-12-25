@@ -169,6 +169,7 @@ impl M {
 /// Entries of FL 24.1's chords file, which the stored arpeggio chord `k >= 1` names (spec: audio/channel-misc.md
 /// "Settings", "The chords file").
 pub const CHORD_ENTRIES: i32 = os_model::chords::ENTRIES.len() as i32;
+pub const STEP_TIMING_VISIBILITY: &str = "visible_rack-step-timing";
 pub const NOTE_EFFECTS_VISIBILITY: &str = "visible_sampler-note-effects";
 
 fn note_effect_panel(m: M) -> bool {
@@ -200,6 +201,7 @@ pub struct MiscVals {
     pub v: [f32; M::COUNT],
     /// A sampler channel: "Add to key" reaches the sound (Lemon Sampler plays it; the engine has no such setting).
     pub sampler: bool,
+    pub note_effects: bool,
 }
 
 impl Default for MiscVals {
@@ -209,7 +211,7 @@ impl Default for MiscVals {
         for m in M::ALL {
             v[m as usize] = default_of(m);
         }
-        MiscVals { v, sampler: true }
+        MiscVals { v, sampler: true, note_effects: true }
     }
 }
 
@@ -224,14 +226,14 @@ impl MiscVals {
 
 /// Whether value `m` reaches the sound today: the level adjustments; polyphony, slide, porta / mono, swing and cut
 /// groups (the engine's note rules); root note, fine tuning and main pitch (the channel's pitch); "Add to key" when
-/// `v.sampler`. Tracking, arpeggiation and echoes are sampler note effects.
+/// `v.sampler`. The hosted instrument receives the note effects.
 pub fn works(m: M, v: &MiscVals) -> bool {
     if note_effect_panel(m) {
-        return v.sampler;
+        return v.note_effects;
     }
     match m {
         M::LevelPan | M::LevelVol | M::LevelModX | M::LevelModY => true,
-        M::PolyMax | M::PolySlide | M::Porta | M::Mono | M::TimeSwing | M::Cut | M::CutBy => true,
+        M::PolyMax | M::PolySlide | M::Porta | M::Mono | M::TimeGate | M::TimeShift | M::TimeSwing | M::Cut | M::CutBy => true,
         M::Root | M::Fine | M::MainPitch => true,
         M::AddKey => v.sampler,
         _ => false,
@@ -243,8 +245,8 @@ pub fn works(m: M, v: &MiscVals) -> bool {
 pub fn off_name(h: Hit, v: &MiscVals) -> Option<&'static str> {
     match h {
         Hit::Value(m) | Hit::Step(m, _) => (!works(m, v)).then(|| m.label()),
-        Hit::ArpDir(_) => (!v.sampler).then_some("Arpeggiator"),
-        Hit::TrackTab(_) => (!v.sampler).then_some("Tracking"),
+        Hit::ArpDir(_) => (!v.note_effects).then_some("Arpeggiator"),
+        Hit::TrackTab(_) => (!v.note_effects).then_some("Tracking"),
         Hit::Touch => Some("Multi-touch keyboard"),
         Hit::CutSelf | Hit::Reset | Hit::Key(_) | Hit::Keyboard | Hit::ScrollBar => None,
     }
@@ -296,6 +298,12 @@ pub fn note_name(key: i32) -> String {
 pub fn value_text(m: M, v: f32) -> String {
     if m == M::ArpTime && v >= 1.0 {
         return "Hold".into();
+    }
+    if m == M::TimeGate {
+        return if v >= 1.0 { "Full sample / default note length".into() } else { format!("{:.3} beats", v * 2.0) };
+    }
+    if m == M::TimeShift {
+        return format!("{:.0}% of one step", v * 100.0);
     }
     match kind(m) {
         Kind::Knob { bipolar: true, .. } => format!("{:+.0}%", (v - 0.5) * 200.0),
@@ -526,7 +534,9 @@ pub fn hit(ui: &MiscUi, x: f32, y: f32) -> Option<Hit> {
     }) {
         return None;
     }
+    let show_step_timing = crate::workspace_visibility::shown(STEP_TIMING_VISIBILITY);
     for &(m, cx, cy, _, ring, _, _, _) in &KNOBS {
+        if !show_step_timing && matches!(m, M::TimeGate | M::TimeShift) { continue; }
         if ring > 0.0 && (fx - cx).powi(2) + (fy - cy).powi(2) <= (ring + 2.0).powi(2) {
             return Some(Hit::Value(track_m(m, ui.track_key)));
         }
@@ -616,7 +626,7 @@ const SPIN_PX: f32 = 8.0;
 /// A drag moved to page point (x, y): the new value of the dragged control (`fine` = Ctrl, ¼ speed).
 pub fn drag_value(ui: &MiscUi, x: f32, y: f32, fine: bool) -> Option<(M, f32)> {
     let (m, start, v0) = ui.drag?;
-    let f = if fine { 0.25 } else { 1.0 };
+    let f = os_paths::control_input::drag(if fine { 0.25 } else { 1.0 });
     let (lo, hi) = range_of(m);
     Some(match kind(m) {
         Kind::Knob { .. } => (m, (v0 + (start - y) / KNOB_PX * f).clamp(0.0, 1.0)),
@@ -650,7 +660,7 @@ pub fn click_value(m: M, v: f32) -> Option<f32> {
 pub fn wheel_value(m: M, v: f32, notches: f32) -> Option<f32> {
     let (lo, hi) = range_of(m);
     match kind(m) {
-        Kind::Knob { .. } => Some((v + notches * 8.0 / KNOB_PX).clamp(0.0, 1.0)),
+        Kind::Knob { .. } => Some((v + os_paths::control_input::wheel(notches) * 8.0 / KNOB_PX).clamp(0.0, 1.0)),
         Kind::Spin { .. } | Kind::Slider | Kind::List => Some((v + notches.signum()).clamp(lo, hi)),
         _ => None,
     }
@@ -708,7 +718,7 @@ fn veil_off(c: &mut Canvas, t: &Palette, v: &MiscVals) {
     let veil = t.s(0x222525).with_alpha(crate::app::OFF_VEIL);
     let lemon = t.style.lemon();
     // Tracking, arpeggiator, echo delay.
-    if !v.sampler && crate::workspace_visibility::shown(NOTE_EFFECTS_VISIBILITY) {
+    if !v.note_effects && crate::workspace_visibility::shown(NOTE_EFFECTS_VISIBILITY) {
         for i in [3, 5, 6] {
             let (x0, x1, y0, y1, _, _) = PANELS[i];
             if lemon {
@@ -743,11 +753,13 @@ pub fn paint(c: &mut Canvas, t: &Palette, ax: f32, ay: f32, v: &MiscVals, ui: &M
         if !show_note_effects && [3, 5, 6].contains(&i) { continue; }
         let r = rect(x0, x1, y0, y1);
         inst::panel(c, t, r);
-        inst::panel_tab(c, t, r, tw, title);
+        inst::panel_tab(c, t, r, tw, tr(title));
     }
     if show_note_effects { headers(c, t, v, ui); }
     let accent = hi(t, 0xffa830);
+    let show_step_timing = crate::workspace_visibility::shown(STEP_TIMING_VISIBILITY);
     for &(m, cx, cy, r, ring, dot, cap, capy) in &KNOBS {
+        if !show_step_timing && matches!(m, M::TimeGate | M::TimeShift) { continue; }
         if r <= 0.0 || (!show_note_effects && note_effect_panel(m)) {
             continue;
         }
@@ -776,17 +788,18 @@ pub fn paint(c: &mut Canvas, t: &Palette, ax: f32, ay: f32, v: &MiscVals, ui: &M
         let st = state_of(ui, v, Hit::Value(m));
         inst::radio(c, t, x, y, v.get(m) >= 0.5, st);
         if left {
-            let w = c.text_width(inst::LABEL, label);
-            inst::label(c, t, x - 11.0 - w, y, label, st.disabled);
+            let w = c.text_width(inst::LABEL, tr(label));
+            inst::label(c, t, x - 11.0 - w, y, tr(label), st.disabled);
         } else {
-            inst::label(c, t, x + 11.0, y, label, st.disabled);
+            let room = match m { M::AddKey => 64.0, M::MainPitch => 104.0, M::FullPorta => 84.0, M::Porta => 40.0, _ => 60.0 };
+            label_in(c, t, x + 11.0, y, tr(label), room, st.disabled);
         }
     }
     for &(m, x0, x1, y0, y1, label, lx) in &SPINS {
         if !show_note_effects && note_effect_panel(m) { continue; }
         let r = rect(x0, x1, y0, y1);
         let st = state_of(ui, v, Hit::Value(m));
-        inst::label(c, t, lx + dx(), r.cy(), label, st.disabled);
+        label_in(c, t, lx + dx(), r.cy(), tr(label), r.x - lx - dx() - 4.0, st.disabled);
         let dash = matches!(kind(m), Kind::Spin { dash: true });
         let val = v.get(m).round() as i32;
         let text = if dash && val == 0 { None } else { Some(val.to_string()) };
@@ -796,15 +809,15 @@ pub fn paint(c: &mut Canvas, t: &Palette, ax: f32, ay: f32, v: &MiscVals, ui: &M
         let (x0, x1, y0, y1) = CHORD_BOX;
         let cr = rect(x0, x1, y0, y1);
         let st = state_of(ui, v, Hit::Value(M::ArpChord));
-        inst::label(c, t, 166.0 + dx(), cr.cy(), "Chord", st.disabled);
+        label_in(c, t, 166.0 + dx(), cr.cy(), tr("Chord"), cr.x - 166.0 - dx() - 4.0, st.disabled);
         let chord = chord_name(v.get(M::ArpChord).round() as i32);
-        inst::list_box(c, t, cr, &chord, st);
+        inst::list_box(c, t, cr, tr(&chord), st);
     }
     // Buttons.
     let (x0, x1, y0, y1) = CUT_SELF;
-    dark_button(c, t, rect(x0, x1, y0, y1), "Cut self", state_of(ui, v, Hit::CutSelf));
+    dark_button(c, t, rect(x0, x1, y0, y1), tr("Cut self"), state_of(ui, v, Hit::CutSelf));
     let (x0, x1, y0, y1) = RESET;
-    dark_button(c, t, rect(x0, x1, y0, y1), "Reset", state_of(ui, v, Hit::Reset));
+    dark_button(c, t, rect(x0, x1, y0, y1), tr("Reset"), state_of(ui, v, Hit::Reset));
     if show_note_effects {
         let mid = track_m(M::VolMid, ui.track_key);
         let (mx0, mx1, mcy) = MID_SLIDER;
@@ -818,7 +831,7 @@ pub fn paint(c: &mut Canvas, t: &Palette, ax: f32, ay: f32, v: &MiscVals, ui: &M
     }
     // Root note row: the title is the panel's in the Lemon design (Lemon Sampler's root note panel).
     let root = v.get(M::Root).round() as i32;
-    let title = format!("Root note: {}", note_name(root));
+    let title = format!("{}: {}", tr("Root note"), note_name(root));
     if lemon {
         let (x0, x1, y0, y1, _, _) = PANELS[7];
         inst::panel_tab(c, t, rect(x0, x1, y0, y1), 0.0, &title);
@@ -826,7 +839,7 @@ pub fn paint(c: &mut Canvas, t: &Palette, ax: f32, ay: f32, v: &MiscVals, ui: &M
         let lh = c.line_height(inst::LABEL);
         c.text(inst::LABEL, 15.0 + dx(), (326.0 + dy() - lh / 2.0).round(), t.tx(0xd2d8dc), &title);
     }
-    inst::label(c, t, 279.0 + dx(), 350.0 + dy(), "Fine tune", false);
+    label_in(c, t, 279.0 + dx(), 350.0 + dy(), tr("Fine tune"), 48.0, false);
     let (fx0, fx1, fcy) = FINE_SLIDER;
     inst::hslider(c, t, fx0 + dx(), fx1 + dx(), fcy + dy(), (v.get(M::Fine) + 100.0) / 200.0, state_of(ui, v, Hit::Value(M::Fine)));
     let (hx, hy) = p(TOUCH.0, TOUCH.1);
@@ -848,6 +861,16 @@ pub fn paint(c: &mut Canvas, t: &Palette, ax: f32, ay: f32, v: &MiscVals, ui: &M
     veil_off(c, t, v);
     c.pop_clip();
 }
+
+/// A label that keeps to the room before what follows it, in every language.
+fn label_in(c: &mut Canvas, t: &Palette, x: f32, cy: f32, s: &str, room: f32, disabled: bool) {
+    if !t.style.lemon() || c.text_width(inst::LABEL, s) <= room { inst::label(c, t, x, cy, s, disabled); return; }
+    let f = c.fit_font(inst::LABEL, s, room);
+    let y = (cy - c.line_height(f) / 2.0).round();
+    c.text_clip(f, x, y, room + 1.0, if disabled { plug::FAINT } else { brand::TEXT }, s);
+}
+
+fn tr(text: &str) -> &str { crate::prefs::language::Language::current().text(text) }
 
 /// Tracking tabs, arpeggiator directions and the echo section title.
 fn headers(c: &mut Canvas, t: &Palette, v: &MiscVals, ui: &MiscUi) {
@@ -873,7 +896,7 @@ fn headers(c: &mut Canvas, t: &Palette, v: &MiscVals, ui: &MiscUi) {
         let col = if on { t.a(0xffa830) } else if st.hover { t.tx(0xffffff) } else { t.tx(0xd2d8dc) };
         c.text(inst::LABEL, x, ty, col, s);
     }
-    c.text(tf, 497.0 + dx(), ty, title_col, "Tracking");
+    c.text(tf, 497.0 + dx(), ty, title_col, tr("Tracking"));
     // Arpeggiator: direction marks, the active one on a darker cell (Lemon: Lemon Sampler's LFO shape buttons).
     let dir = v.get(M::ArpDir).round() as usize;
     let my = 196.5 + dy();
@@ -923,9 +946,9 @@ fn headers(c: &mut Canvas, t: &Palette, v: &MiscVals, ui: &MiscUi) {
             }
         }
     }
-    c.text(tf, 205.0 + dx(), ty2, title_col, "Arpeggiator");
+    c.text(tf, 205.0 + dx(), ty2, title_col, tr("Arpeggiator"));
 
-    c.text(tf, 338.0 + dx(), ty2, title_col, "Echo delay / fat mode");
+    c.text(tf, 338.0 + dx(), ty2, title_col, tr("Echo delay / fat mode"));
 }
 
 /// FL's number box: a rounded grey block, brightest across its middle, with the value right-aligned (or `---`) and
@@ -1252,7 +1275,8 @@ mod tests {
         assert_eq!(off_name(Hit::Value(M::MainPitch), &v), None, "the main pitch switch moves the channel's pitch");
         assert_eq!(off_name(Hit::Value(M::AddKey), &v), None);
         assert_eq!(off_name(Hit::Value(M::EchoFeed), &v), None);
-        assert_eq!(off_name(Hit::Value(M::TimeGate), &v), Some("Note gate"));
+        assert_eq!(off_name(Hit::Value(M::TimeGate), &v), None);
+        assert_eq!(off_name(Hit::Value(M::TimeShift), &v), None);
         assert_eq!(off_name(Hit::Value(M::FullPorta), &v), Some("Always glide"));
         assert_eq!(off_name(Hit::ArpDir(2), &v), None);
         assert_eq!(off_name(Hit::Touch, &v), Some("Multi-touch keyboard"));
@@ -1261,6 +1285,10 @@ mod tests {
         assert_eq!(off_name(Hit::Value(M::Fine), &v), None);
         assert_eq!(off_name(Hit::Reset, &v), None);
         assert_eq!(off_name(Hit::Value(M::AddKey), &v), Some("Add root note to the key"));
+        assert_eq!(off_name(Hit::ArpDir(2), &v), None);
+        assert_eq!(off_name(Hit::Value(M::FatMode), &v), None);
+        assert_eq!(off_name(Hit::TrackTab(false), &v), None);
+        assert_eq!(off_name(Hit::TrackTab(true), &v), None);
         assert_eq!(off_name(Hit::CutSelf, &v), None);
     }
 

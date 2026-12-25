@@ -88,26 +88,22 @@ pub const EXTRA: f32 = crate::vocal::EXTRA;
 const GRIDS: [f64; 6] = [1.0, 0.5, 0.25, 0.125, 1.0 / 3.0, 1.0 / 6.0];
 const GRID_NAMES: [&str; 6] = ["1/4", "1/8", "1/16", "1/32", "1/8 triplet", "1/16 triplet"];
 pub const SENSITIVITY_VISIBILITY: &str = "visible_warp-sensitivity";
-fn sensitivity() -> u8 {
+pub(crate) fn sensitivity() -> u8 {
     crate::settings_file::get("warp_transient_sensitivity").and_then(|v|v.parse().ok()).filter(|&v|v<=100).unwrap_or(50)
 }
+pub(crate) fn transient_threshold(sensitivity: u8) -> f32 {
+    0.09 * 10_f32.powf((50. - f32::from(sensitivity)) / 50.)
+}
+
 fn filter_transients(f: &mut Form) {
-    let threshold=0.09*10f32.powf((50.-f.sensitivity as f32)/50.);
+    let threshold = transient_threshold(f.sensitivity);
     f.transients=f.candidates.iter().filter(|(_,strength)|*strength>=threshold).take(1022).map(|&(t,_)|t).collect();
     f.selection.retain(|t|f.transients.contains(t)||f.edit.points.iter().any(|p|p.0==*t));
 }
 pub fn expanded(s: &State, row: u16) -> bool {
-    if !crate::workspace_visibility::shown("visible_playlist-warp") {
-        return false;
-    }
-    s.playlist
-        .warp
-        .as_ref()
-        .is_some_and(|f| f.original.track == row)
-        || s.playlist
-            .warp_loading
-            .as_ref()
-            .is_some_and(|f| f.original.track == row)
+    let active = s.playlist.warp.as_ref().is_some_and(|f| f.original.track == row)
+        || s.playlist.warp_loading.as_ref().is_some_and(|f| f.original.track == row);
+    active && crate::workspace_visibility::shown("visible_playlist-warp")
 }
 fn interpolate(points: &[(f64, f64)], x: f64, inverse: bool) -> f64 {
     let axis = |p: (f64, f64)| if inverse { (p.1, p.0) } else { p };
@@ -199,7 +195,16 @@ impl Form {
                 hits.push(src);
             }
         }
-        self.selection = crate::playlist_tools::selection_hits(&self.selection_base, &hits, self.keep_outside);
+        // Warp selection is keyed by floating-point source times.
+        self.selection.clear();
+        if self.keep_outside {
+            self.selection.extend(self.selection_base.iter().copied().filter(|point| !hits.contains(point)));
+        }
+        for point in hits {
+            if !self.selection_base.contains(&point) && !self.selection.contains(&point) {
+                self.selection.push(point);
+            }
+        }
         self.message = format!(
             "{} points selected  -  Quantize applies only to these points. Shift-drag toggles more.",
             self.selection.len()
@@ -296,6 +301,7 @@ pub fn open(app: &mut App, i: usize) -> Result<(), String> {
     let ppq = app.state.project.ppq;
     let arrangement = app.state.project.arrangement_index();
     let done = Arc::new(Mutex::new(None));
+    crate::vocal::resize::restore(&mut app.state);
     app.state.playlist.vocal.row = None;
     clear_form(app);
     app.state.playlist.warp_loading = Some(Loading {
@@ -899,8 +905,8 @@ pub fn head(ui: &mut Ui, s: &State, row: u16, r: Rect) {
         Action::Warp(Command::Toggle(row)),
         "Audio timing: detect transients and warp this track",
     );
-    editor_style::track_button_face(ui, r, on, hot);
-    let color = crate::attached_mixer::lane_icon(s,row,hot).unwrap_or(if on { ui.t.glyph } else { ui.t.text_faint });
+    let color = crate::attached_mixer::lane_icon(s,row,hot).filter(|_| !s.studio)
+        .unwrap_or(if on || (hot && s.studio) || hot { ui.t.glyph } else { ui.t.text_faint });
     let r = if ui.t.style.vintage_2005 {
         r.inset(2.)
     } else {
@@ -938,7 +944,8 @@ pub fn inline(ui: &mut Ui, s: &State, g: &pl::PGeom) {
     let y = g.y_of(row) + g.rows.base_height(row);
     let panel = Rect::new(g.grid.x, y, g.grid.w, EXTRA);
     let area = Rect::new(panel.x, panel.y, panel.w, panel.h - 3.);
-    let visible = panel.intersect(&g.grid);
+    let row = Rect::new(g.grid.x, g.y_of(row), g.grid.w, g.rows.height(row));
+    let visible = panel.intersect(&g.grid).intersect(&row);
     // A partial Playlist paint still rebuilds its hit map, even outside the damaged pixels.
     if visible.is_empty() {
         return;
@@ -1181,7 +1188,7 @@ fn inline_editor(ui: &mut Ui, s: &State, g: &pl::PGeom, area: Rect, f: &Form) {
         let color = if f.selection.contains(&src) {
             Color::rgb(0x70dfff)
         } else if f.selected == Some(i) {
-            Color::rgb(0x7ac4ff)
+            ui.t.brand_lit(os_theme::design::lemon::HIGHLIGHT)
         } else {
             Color::rgb(0xdfac50)
         };

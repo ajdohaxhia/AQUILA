@@ -20,6 +20,7 @@
 
 pub mod tape;
 pub mod hall;
+pub mod orbit;
 pub mod balance;
 pub mod chorus;
 #[cfg(feature = "editor")]
@@ -40,7 +41,7 @@ pub mod transient_processor;
 pub mod view;
 pub mod vocoder;
 mod quality;
-pub use os_plugkit::visibility::STOCK_DSP_CONTROLS;
+pub use os_plugkit::visibility::{STOCK_DSP_CONTROLS, STOCK_SIGNAL_VISUALS};
 
 use std::marker::PhantomData;
 use std::num::NonZeroU32;
@@ -57,6 +58,7 @@ pub const MAX: usize = 384;
 
 /// One setting: the original's saved state holds it as int `k` (its place in [`Spec::settings`], unless
 /// [`Spec::fields`] maps it).
+#[derive(Clone, Copy)]
 pub struct Setting {
     /// The parameter's id (host automation and saved sessions).
     pub id: &'static str,
@@ -75,6 +77,8 @@ pub enum Control {
     /// A Pith dial of radius `r` centred at (`cx`, `cy`), its caption under it (the value text, in lemon, when the
     /// caption is empty).
     Knob { id: &'static str, cx: f32, cy: f32, r: f32, caption: &'static str, bipolar: bool },
+    /// A bipolar dial with its default value at twelve o'clock and double-click to reset.
+    CenteredKnob { id: &'static str, cx: f32, cy: f32, r: f32, caption: &'static str },
     /// A radio list: one row per value from the range's minimum, 16 px apart from `top`, a toggle at `x` and the name
     /// beside it.
     Choice { id: &'static str, x: f32, top: f32, names: &'static [&'static str] },
@@ -96,6 +100,7 @@ impl Control {
     pub fn id(&self) -> &'static str {
         match self {
             Control::Knob { id, .. }
+            | Control::CenteredKnob { id, .. }
             | Control::Choice { id, .. }
             | Control::Fader { id, .. }
             | Control::Shape { id, .. }
@@ -129,6 +134,27 @@ pub struct Display {
     pub draw: fn(&mut Canvas, Rect, &[i32]),
 }
 
+/// Where the song is at the start of a block.
+#[derive(Clone, Copy, Debug)]
+pub struct Song {
+    pub playing: bool,
+    pub seconds: Option<f64>,
+    /// In quarter notes, as `bar`, the length of a bar.
+    pub beats: Option<f64>,
+    pub tempo: f64,
+    pub bar: f64,
+}
+
+impl Song {
+    fn of(t: &Transport) -> Self {
+        let bar = match (t.time_sig_numerator, t.time_sig_denominator) {
+            (Some(over), Some(under)) if over > 0 && under > 0 => f64::from(over) * 4. / f64::from(under),
+            _ => 4.,
+        };
+        Song { playing: t.playing, seconds: t.pos_seconds(), beats: t.pos_beats(), tempo: t.tempo.unwrap_or(120.), bar }
+    }
+}
+
 /// The sound of an effect, made for a sample rate from the settings in the original's order.
 pub trait Sound: Send {
     /// New settings: they act from this block on (gains glide where the original's do).
@@ -136,6 +162,8 @@ pub trait Sound: Send {
     fn set_sample_rate(&mut self, rate: u32);
     /// Forgets what the sound holds (a delay line), as at the start of a song.
     fn reset(&mut self);
+    /// The song's place before each block, for a sound that follows it.
+    fn song(&mut self, _: &Song) {}
     fn process(&mut self, left: &mut [f32], right: &mut [f32]);
 }
 
@@ -318,10 +346,11 @@ impl<K: Kind> Plugin for SmallFx<K> {
         }
     }
 
-    fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, _ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
+    fn process(&mut self, buffer: &mut Buffer, _aux: &mut AuxiliaryBuffers, ctx: &mut impl ProcessContext<Self>) -> ProcessStatus {
         let s = self.settings();
         let Some(dsp) = &mut self.dsp else { return ProcessStatus::Normal };
         dsp.set(&s[..K::SPEC.settings.len()]);
+        dsp.song(&Song::of(ctx.transport()));
         let out = buffer.as_slice();
         if out.len() < 2 {
             return ProcessStatus::Normal;
@@ -349,7 +378,7 @@ impl<K: Kind> Vst3Plugin for SmallFx<K> {
 mod tests {
     use super::*;
 
-    pub const SPECS: [&Spec; 15] = [
+    pub const SPECS: [&Spec; 16] = [
         soft_clipper::SPEC,
         fast_distortion::SPEC,
         balance::SPEC,
@@ -359,6 +388,7 @@ mod tests {
         stereo_shaper::SPEC,
         tape::SPEC,
         hall::SPEC,
+        orbit::SPEC,
         filter::SPEC,
         flanger::SPEC,
         phaser::SPEC,
@@ -391,6 +421,7 @@ mod tests {
         }
         let ids = [
             <hall::LemonHall as ClapPlugin>::CLAP_ID,
+            <orbit::MlOrbit as ClapPlugin>::CLAP_ID,
             <tape::LemonTape as ClapPlugin>::CLAP_ID,
             <soft_clipper::LemonSoftClipper as ClapPlugin>::CLAP_ID,
             <fast_distortion::LemonFastDistortion as ClapPlugin>::CLAP_ID,
@@ -405,6 +436,7 @@ mod tests {
         ];
         let classes = [
             <hall::LemonHall as Vst3Plugin>::VST3_CLASS_ID,
+            <orbit::MlOrbit as Vst3Plugin>::VST3_CLASS_ID,
             <tape::LemonTape as Vst3Plugin>::VST3_CLASS_ID,
             <soft_clipper::LemonSoftClipper as Vst3Plugin>::VST3_CLASS_ID,
             <fast_distortion::LemonFastDistortion as Vst3Plugin>::VST3_CLASS_ID,
@@ -427,7 +459,8 @@ mod tests {
     }
 
     /// The older pages' cards (their ranges end before the last number): 6 px apart, 8 px from the editor's sides and
-    /// over the hint well; the displays as far inside their cards on every side.
+    /// over the hint well; the displays as far inside their cards on every side, but the Stereo Enhancer's and the
+    /// Transient Processor's, which are cards of their own.
     #[test]
     fn the_older_pages_cards_are_6_px_apart_and_8_from_the_edges() {
         let older = [soft_clipper::SPEC, fast_distortion::SPEC, balance::SPEC, stereo_enhancer::SPEC, transient_processor::SPEC, chorus::SPEC, stereo_shaper::SPEC];
@@ -452,7 +485,9 @@ mod tests {
             assert!(cards.iter().all(|r| r.bottom() <= s.size.1 as f32), "{}", s.name);
             if let Some(d) = &s.display {
                 let k = cards.iter().find(|k| k.x <= d.r.x && d.r.right() <= k.right()).unwrap();
-                assert_eq!([d.r.x - k.x, k.right() - d.r.right(), d.r.y - k.y, k.bottom() - d.r.bottom()], [8.0; 4], "{}", s.name);
+                let own = [stereo_enhancer::SPEC.name, transient_processor::SPEC.name].contains(&s.name);
+                let inset = if own { 0.0 } else { 8.0 };
+                assert_eq!([d.r.x - k.x, k.right() - d.r.right(), d.r.y - k.y, k.bottom() - d.r.bottom()], [inset; 4], "{}", s.name);
             }
         }
     }
@@ -539,8 +574,8 @@ mod tests {
         assert_eq!(read(transient_processor::SPEC, "Overdriven"), [120, 110, 160, 53, 2, 1, 50, 80, 1, 0]);
         assert_eq!(read(transient_processor::SPEC, "Subtle attack"), [132, 0, 80, 80, 0, 1, 0, 80, 1, 0]);
         assert_eq!(std::fs::read_dir(folder(transient_processor::SPEC)).unwrap().count(), 10);
-        assert_eq!(read(chorus::SPEC, "Detune"), [40, 4375, 149, 3229, 0, 781, 587, 0, 1024, 65, 4531, 491, 0, 0]);
-        assert_eq!(read(chorus::SPEC, "Ensemble"), [115, 3669, 0, 1458, 0, 0, 0, 0, 0, 0, 1719, 0, 0, 0]);
+        assert_eq!(read(chorus::SPEC, "Detune"), [40, 4375, 149, 3229, 0, 781, 587, 0, 1024, 65, 4531, 491, 0, 0, 0]);
+        assert_eq!(read(chorus::SPEC, "Ensemble"), [115, 3669, 0, 1458, 0, 0, 0, 0, 0, 0, 1719, 0, 0, 0, 0]);
         assert_eq!(all(chorus::SPEC).len(), 8);
         // The Stereo Shaper's presets without the difference output (it has no parameter): FL's 21 of 25.
         assert_eq!(read(stereo_shaper::SPEC, "Mixing/LR to MS"), [8076, 8076, -8076, 8076, 0, 0, 1]);

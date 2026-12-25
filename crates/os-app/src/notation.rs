@@ -29,6 +29,7 @@ use std::{
 use winit::keyboard::{Key, NamedKey};
 
 pub const VISIBILITY: &str = "visible_score_editor";
+pub const PATTERN_PLAYHEAD_VISIBILITY: &str = "visible_score_pattern_playhead";
 pub const ENTRY_VISIBILITY: &str = "visible_score_note_entry";
 pub const EXPORT_VISIBILITY: &str = "visible_score_export";
 pub const MARKS_VISIBILITY: &str = "visible_score_notation_tools";
@@ -48,6 +49,7 @@ pub(crate) fn available() -> bool {
 pub(crate) fn project_changed(app: &mut App) {
     let editor = &mut app.state.notation;
     editor.import = None;
+    editor.pattern_playhead = None;
     editor.song = None;
     editor.started = None;
     editor.latest = None;
@@ -61,6 +63,7 @@ const GRIDS: [u32; 4] = [2, 1, 4, 0];
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Command {
     Page(i32),
+    SeekMeasure(u32),
     Quantize,
     Note(usize),
     Blank,
@@ -132,6 +135,7 @@ impl Request {
 #[derive(Default)]
 pub struct Editor {
     page: usize,
+    pattern_playhead: Option<u32>,
     resolution: usize,
     context: Option<(u16, u16)>,
     latest: Option<Request>,
@@ -233,6 +237,26 @@ pub fn tick(app: &mut App) {
         return;
     }
     arrangement::tick(app);
+    if app.state.notation.song.is_none() {
+        let s = &app.state;
+        let tick = if !app.transport.playing() {
+            Some(s.piano.marker)
+        } else if app.transport.song() {
+            piano::playing_pattern_clips(s, app.transport.tick())
+                .max_by_key(|(clip, _, _)| clip.position)
+                .map(|(_, tick, _)| tick as u32)
+        } else {
+            Some(app.transport.tick() as u32)
+        };
+        if s.notation.pattern_playhead.map(|t| t / 2) != tick.map(|t| t / 2) {
+            app.state.notation.pattern_playhead = tick;
+            if crate::workspace_visibility::shown(PATTERN_PLAYHEAD_VISIBILITY)
+                && !app.state.native_detached.contains(&Win::Score)
+            {
+                app.damage_win(Win::Score);
+            }
+        }
+    }
     let context = app
         .state
         .notation
@@ -319,6 +343,7 @@ fn selected(s: &State, req: &Request) -> Vec<usize> {
 
 pub fn run(app: &mut App, cmd: Command) {
     match cmd {
+        Command::SeekMeasure(number) => return seek_measure(app, number),
         Command::Import => return import::dialog(app),
         Command::Marks => return marks::menu(app, None),
         Command::Staff(..) => return run(app, Command::Blank),
@@ -373,6 +398,34 @@ pub fn run(app: &mut App, cmd: Command) {
         edit => apply(s, &req, edit),
     }
     app.invalidate();
+}
+
+fn seek_measure(app: &mut App, number: u32) {
+    let s = &app.state;
+    if s.notation.song.is_some() || !crate::workspace_visibility::shown(PATTERN_PLAYHEAD_VISIBILITY) {
+        return;
+    }
+    let Some(tick) = snapshot(s)
+        .filter(|req| s.notation.started.as_ref() == Some(req))
+        .and_then(|req| req.bars.into_iter().find(|bar| bar.number == number))
+        .map(|bar| bar.start)
+        .filter(|&tick| tick < s.project.pattern_length(s.pattern))
+    else {
+        return;
+    };
+    if s.song_mode {
+        if let Some(song_tick) = piano::song_tick_of(s, tick, s.playlist.pos) {
+            app.set_song_pos(song_tick, true);
+        }
+        app.state.piano.marker = tick;
+        app.state.piano.marker_placed = true;
+        app.invalidate();
+    } else {
+        app.set_song_pos(tick, true);
+    }
+    if !app.transport.playing() {
+        app.state.notation.pattern_playhead = Some(tick);
+    }
 }
 
 fn apply(s: &mut State, req: &Request, edit: Command) {
@@ -650,7 +703,25 @@ pub fn paint(ui: &mut Ui, s: &State, outer: Rect) {
         frame.h as f32 * ratio,
     );
     ui.c.image_rgba(sheet, frame.w, frame.h, &frame.pixels);
-    arrangement::paint_playhead(ui, s, req, frame, sheet, ratio);
+    if req.song.is_some() {
+        arrangement::paint_playhead(ui, req, frame, sheet, ratio, arrangement::playhead(s));
+    } else if crate::workspace_visibility::shown(PATTERN_PLAYHEAD_VISIBILITY) {
+        arrangement::paint_playhead(ui, req, frame, sheet, ratio, editor.pattern_playhead);
+        let length = s.project.pattern_length(req.pattern);
+        for &(number, bounds) in &frame.bars {
+            if req.bars.iter().any(|bar| bar.number == number && bar.start < length) {
+                let measure = Rect::new(
+                    sheet.x + bounds.x * ratio,
+                    sheet.y + bounds.y * ratio,
+                    bounds.w * ratio,
+                    bounds.h * ratio,
+                ).intersect(&paper);
+                if ui.hit(measure, Action::Score(Command::SeekMeasure(number)), "Set playback start to this measure") {
+                    ui.c.fill_rect(Rect::new(measure.x, measure.y, 2., measure.h), ui.t.accent);
+                }
+            }
+        }
+    }
     let entry = arrangement::entry_active(s);
     arrangement::entry_hits(ui, req, frame, sheet, ratio, entry);
     for &(i, bounds) in &frame.notes {
@@ -793,6 +864,41 @@ mod tests {
             "notes crossing a measure use ties"
         );
         assert!(after.contains("<chord dur="));
+    }
+
+    #[test]
+    #[ignore = "Verovio was not included in this build."]
+    fn pattern_score_measure_seeks_and_tracks_playback() {
+        let mut app = fixture();
+        app.state.song_mode = false;
+        app.transport.shutdown();
+        let request = snapshot(&app.state).unwrap();
+        let measure = request.bars[1].start;
+        let frame = engrave::render(&request).expect("bundled notation engine renders measures");
+        app.state.notation.frame = Some(frame);
+        app.state.notation.started = Some(request.clone());
+        app.state.notation.latest = Some(request);
+        app.act(Action::ToggleWin(Win::Score));
+        app.state.native_view = Some(Win::Score);
+        let mut canvas = os_ui::Canvas::new(1100, 650, 1.).unwrap();
+        app.paint(&mut canvas, None);
+        let area = app.hits.iter().find(|hit| hit.action == Action::Score(Command::SeekMeasure(2)))
+            .expect("measure has a seek hit").rect;
+        app.mouse_move(area.x + 1.0, area.bottom() - 2.0);
+        app.mouse_down();
+        app.mouse_up();
+        assert_eq!(app.state.piano.marker, measure);
+        assert!(app.state.piano.marker_placed);
+        app.key(&Key::Named(NamedKey::Space), false, false);
+        assert_eq!(app.transport.tick() as u32, measure);
+        tick(&mut app);
+        assert_eq!(app.state.notation.pattern_playhead, Some(measure));
+        app.act(Action::Stop);
+        crate::workspace_visibility::toggle(PATTERN_PLAYHEAD_VISIBILITY);
+        app.paint(&mut canvas, None);
+        assert!(!app.hits.iter().any(|hit| matches!(hit.action, Action::Score(Command::SeekMeasure(_)))));
+        assert_eq!(app.state.piano.marker, measure);
+        crate::workspace_visibility::toggle(PATTERN_PLAYHEAD_VISIBILITY);
     }
 
     #[test]

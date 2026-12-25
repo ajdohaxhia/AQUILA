@@ -70,12 +70,47 @@ impl Design {
     }
 }
 
+/// Profile-wide 3036 shadow grading and the extra lift on header surfaces.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct NeonBackground {
+    pub tint: Option<Color>,
+    pub brightness: u8,
+    pub headers: u8,
+}
+
+impl NeonBackground {
+    pub const ORIGINAL: Self = Self { tint: None, brightness: 0, headers: 0 };
+
+    pub fn header(self, face: Color) -> Color {
+        let lift = u16::from(self.headers.min(100)) * 44 / 100;
+        let add = |v: u8| v.saturating_add(lift as u8);
+        Color { r: add(face.r), g: add(face.g), b: add(face.b), ..face }
+    }
+}
+
+/// Display-only settings passed to the bundled editor renderers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StockEditorLook {
+    pub inks: [Color; 3],
+    pub glow: u8,
+    pub spread: u8,
+    pub background: NeonBackground,
+}
+
 /// Shape language of a design. Sizes that affect layout are not here: the layout never changes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Style {
     pub design: Design,
     /// Fixed vintage appearance overlay.
     pub vintage_2005: bool,
+    pub neon_3036: bool,
+    pub graphite: bool,
+    pub ml_smooth: bool,
+    pub ml_clear: bool,
+    pub fl_aero: bool,
+    pub smooth_editors: bool,
+    pub background: NeonBackground,
+    pub stock_editor: Option<StockEditorLook>,
     /// Corner radius of buttons, boxes and combos.
     pub radius: f32,
     /// Corner radius of small parts (steps, slots, LEDs, notes).
@@ -85,8 +120,8 @@ pub struct Style {
 }
 
 impl Style {
-    pub const CITRUS: Style = Style { design: Design::Citrus, vintage_2005: false, radius: 3.0, radius_small: 2.5, radius_panel: 4.0 };
-    pub const LEMON: Style = Style { design: Design::Lemon, vintage_2005: false, radius: 5.0, radius_small: 3.5, radius_panel: 8.0 };
+    pub const CITRUS: Style = Style { design: Design::Citrus, vintage_2005: false, neon_3036: false, graphite: false, ml_smooth: false, ml_clear: false, fl_aero: false, smooth_editors: false, background: NeonBackground::ORIGINAL, stock_editor: None, radius: 3.0, radius_small: 2.5, radius_panel: 4.0 };
+    pub const LEMON: Style = Style { design: Design::Lemon, vintage_2005: false, neon_3036: false, graphite: false, ml_smooth: false, ml_clear: false, fl_aero: false, smooth_editors: false, background: NeonBackground::ORIGINAL, stock_editor: None, radius: 6.0, radius_small: 4.0, radius_panel: 10.0 };
 
     pub fn is(&self, d: Design) -> bool {
         self.design == d
@@ -94,6 +129,11 @@ impl Style {
 
     pub fn lemon(&self) -> bool {
         self.design == Design::Lemon
+    }
+
+    /// Whether the Studio skin draws: its design, with none of the featured looks laid over it.
+    pub fn studio(&self) -> bool {
+        self.lemon() && !(self.vintage_2005 || self.neon_3036 || self.graphite || self.ml_smooth || self.ml_clear || self.fl_aero)
     }
 }
 
@@ -183,49 +223,65 @@ pub struct Keys {
 }
 
 pub fn classic_keys() -> Keys {
-    let d = FlTheme::dark();
-    Keys {
-        selected: d.selected.unwrap_or(Color::rgb(0xa8e44a)),
-        highlight: d.highlight.unwrap_or(Color::rgb(0xfb9244)),
-        text: d.text_color.unwrap_or(Color::rgb(0xc9d0d3)),
-        mute: d.mute.unwrap_or(Color::rgb(0x78d008)),
-    }
+    // Key remapping runs per indicator, including the Playlist's track LEDs.
+    // These are the fixed reference keys, independent of the selected skin.
+    static KEYS: std::sync::LazyLock<Keys> = std::sync::LazyLock::new(|| {
+        let d = FlTheme::dark();
+        Keys {
+            selected: d.selected.unwrap_or(Color::rgb(0xa8e44a)),
+            highlight: d.highlight.unwrap_or(Color::rgb(0xfb9244)),
+            text: d.text_color.unwrap_or(Color::rgb(0xc9d0d3)),
+            mute: d.mute.unwrap_or(Color::rgb(0x78d008)),
+        }
+    });
+    *KEYS
 }
 
-/// The Lemon brand palette (owner's base colours, 2026-10-12) and the in-between shades derived from it.
+/// The Studio skin's palette (keyed `lemon`): macOS' dark appearance, one blue for what is on, and the in-between
+/// shades derived from it.
 pub mod lemon {
     use crate::Color;
     /// Main colour (blue): "on" controls, selection, the playhead, lit steps.
-    pub const MAIN: Color = Color::rgb(0x2096f3);
-    /// Highlight: the bright top of lit controls, hover on lit controls, selected notes.
-    pub const HIGHLIGHT: Color = Color::rgb(0x7ac4ff);
+    pub const MAIN: Color = Color::rgb(0x3b82f0);
+    /// Highlight: hover on lit controls, curves, selected notes.
+    pub const HIGHLIGHT: Color = Color::rgb(0x7fb3fa);
     /// Dark: the main surface (toolbar).
-    pub const DARK: Color = Color::rgb(0x414141);
+    pub const DARK: Color = Color::rgb(0x3a3a3d);
     /// Dark highlight: raised faces on hover, hairlines, knob tracks.
-    pub const DARK_HIGHLIGHT: Color = Color::rgb(0x6a6a6a);
-    /// Coloured dark: glyphs and text on lemon, unlit LEDs, hovered menu rows.
-    pub const COLORED_DARK: Color = Color::rgb(0x0a2238);
+    pub const DARK_HIGHLIGHT: Color = Color::rgb(0x6e6e73);
+    /// Coloured dark: unlit LEDs, selected rows and text selections, ink on bright faces.
+    pub const COLORED_DARK: Color = Color::rgb(0x1b3657);
     /// In-between: a deeper blue for edges of lit controls and meter bodies.
-    pub const DEEP: Color = Color::rgb(0x186ab0);
+    pub const DEEP: Color = Color::rgb(0x2563c0);
     /// Text on the greys.
-    pub const TEXT: Color = Color::rgb(0xececec);
+    pub const TEXT: Color = Color::rgb(0xf2f2f4);
+    /// Text and glyphs on the main colour.
+    pub const ON_MAIN: Color = Color::rgb(0xffffff);
+
+    // What a lit control means, the same under every theme: playing, recording, cycling, clicking, muted, soloed.
+    pub const PLAY: Color = Color::rgb(0x2fb14c);
+    pub const RECORD: Color = Color::rgb(0xe5433a);
+    pub const CYCLE: Color = Color::rgb(0xe3b11c);
+    pub const CLICK: Color = Color::rgb(0x8e5ce0);
+    pub const MUTE: Color = Color::rgb(0x2ea6c9);
+    pub const SOLO: Color = Color::rgb(0xe8c229);
 }
 
-/// Lemon: Classic lightness -> Lemon lightness. Classic's toolbar (0.19) lands on DARK (#3b3b3b, 0.231) and the
-/// 0.33 raised greys on DARK_HIGHLIGHT (#666666, 0.40); the near-black lists and rulers lift to about #151515.
+/// Lemon: Classic lightness -> Studio lightness. Classic's toolbar (0.19) lands on DARK and the 0.33 raised greys on
+/// about #55555a; the near-black lists and rulers on about #1e1e20.
 const LEMON_RAMP: &[(f32, f32)] = &[
-    (0.0, 0.089),
-    (0.03, 0.104),
-    (0.06, 0.119),
-    (0.10, 0.144),
-    (0.13, 0.169),
-    (0.155, 0.199),
-    (0.19, 0.250),
-    (0.23, 0.304),
-    (0.27, 0.349),
-    (0.33, 0.419),
-    (0.5, 0.579),
-    (0.8, 0.859),
+    (0.0, 0.070),
+    (0.03, 0.082),
+    (0.06, 0.098),
+    (0.10, 0.122),
+    (0.13, 0.145),
+    (0.155, 0.170),
+    (0.19, 0.232),
+    (0.23, 0.262),
+    (0.27, 0.290),
+    (0.33, 0.340),
+    (0.5, 0.505),
+    (0.8, 0.840),
     (1.0, 1.000),
 ];
 
@@ -234,7 +290,7 @@ fn map_of(d: Design) -> Option<DesignMap> {// This code is a part of L e m o n S
         Design::Citrus => None,
         Design::Lemon => Some(DesignMap {
             ramp: LEMON_RAMP,
-            tint: (48.0, 0.0),
+            tint: (240.0, 0.02),
             accent: lemon::MAIN,
             highlight: lemon::MAIN,
             mute: lemon::MAIN,
@@ -252,129 +308,129 @@ fn overrides(d: Design) -> Vec<(&'static str, Color)> {
         Design::Citrus => vec![],
         Design::Lemon => vec![
             ("toolbar", DARK),
-            ("toolbar_line", c(0x2f2f2f)),
-            ("toolbar_edge", c(0x4f4f4f)),
-            ("sunken", c(0x303030)),
-            ("sunken_dark", c(0x282828)),
-            ("time_panel", c(0x282828)),
-            ("menu_panel", c(0x383838)),
+            ("toolbar_line", c(0x1b1b1d)),
+            ("toolbar_edge", c(0x4a4a4e)),
+            ("sunken", c(0x242427)),
+            ("sunken_dark", c(0x1a1a1c)),
+            ("time_panel", c(0x18181a)),
+            ("menu_panel", c(0x323236)),
             ("menu_text", TEXT),
-            ("news_panel", c(0x383838)),
-            ("button", c(0x4c4c4c)),
-            ("button_hi", c(0x5a5a5a)),
-            ("glyph", c(0xe6e6e6)),
-            ("glyph_dim", c(0x8c8c8c)),
+            ("news_panel", c(0x323236)),
+            ("button", c(0x505055)),
+            ("button_hi", c(0x5e5e64)),
+            ("glyph", c(0xe6e6ea)),
+            ("glyph_dim", c(0x9a9aa0)),
             ("text", TEXT),
-            ("text_dim", c(0xa3a3a3)),
-            ("text_faint", c(0x7f7f7f)),
-            ("on_top", HIGHLIGHT),
+            ("text_dim", c(0xaaaab0)),
+            ("text_faint", c(0x7e7e85)),
+            ("on_top", MAIN),
             ("on_bottom", MAIN),
-            ("on_glyph", COLORED_DARK),
+            ("on_glyph", ON_MAIN),
             ("pill", MAIN),
-            ("pill_text", COLORED_DARK),
-            ("record", c(0xff6159)),
-            ("tempo_box", c(0x303030)),
+            ("pill_text", ON_MAIN),
+            ("record", c(0xf0483e)),
+            ("tempo_box", c(0x18181a)),
             ("accent", MAIN),
             ("accent_dim", COLORED_DARK),
-            ("workspace", c(0x2c2c2c)),
-            ("watermark", c(0x343434)),
-            ("version_text", c(0x5a5a5a)),
-            ("browser_title", c(0x383838)),
-            ("browser_tabs", c(0x303030)),
+            ("workspace", c(0x202023)),
+            ("watermark", c(0x2a2a2d)),
+            ("version_text", c(0x5c5c62)),
+            ("browser_title", c(0x323235)),
+            ("browser_tabs", c(0x323235)),
             ("browser_tab_outline", MAIN),
-            ("browser_list", c(0x1f1f1f)),
-            ("browser_row_hi", c(0x383838)),
-            ("browser_folder", c(0xd9d9d9)),
-            ("browser_footer", c(0x303030)),
+            ("browser_list", c(0x2b2b2e)),
+            ("browser_row_hi", c(0x414146)),
+            ("browser_folder", c(0xe5e5ea)),
+            ("browser_footer", c(0x323235)),
             ("browser_search", MAIN),
             ("cat_project", MAIN),
-            ("cat_recent", c(0xc8e3a6)),
-            ("cat_plugin_db", c(0xa9cbe6)),
-            ("cat_plugin_presets", c(0xe6b3cf)),
-            ("cat_channel_presets", c(0xd4bce8)),
-            ("cat_mixer_presets", c(0xbcc2ec)),
-            ("splitter", c(0x2c2c2c)),
-            ("splitter_dark", c(0x1c1c1c)),
-            ("window_title", c(0x383838)),
-            ("window_title_float", c(0x383838)),
-            ("window_title_hi", c(0x3d3d3d)),
-            ("window_body", c(0x343434)),
-            ("window_border", c(0x1a1a1a)),
-            ("picker", c(0x303030)),
-            ("track_header", c(0x383838)),
-            ("overview", c(0x5a5a5a)),
-            ("ruler", c(0x282828)),
-            ("ruler_text", c(0x9e9e9e)),
-            ("grid", c(0x282828)),
-            ("grid_alt", c(0x2d2d2d)),
-            ("grid_gap", c(0x202020)),
-            ("grid_bar", c(0x161616)),
-            ("scrollbar", c(0x303030)),
+            ("cat_recent", c(0x86d993)),
+            ("cat_plugin_db", c(0x8fc7f5)),
+            ("cat_plugin_presets", c(0xf5a3c7)),
+            ("cat_channel_presets", c(0xcfa5f2)),
+            ("cat_mixer_presets", c(0xa9a8f7)),
+            ("splitter", c(0x1b1b1d)),
+            ("splitter_dark", c(0x19191b)),
+            ("window_title", c(0x36363a)),
+            ("window_title_float", c(0x36363a)),
+            ("window_title_hi", c(0x3e3e42)),
+            ("window_body", c(0x2e2e31)),
+            ("window_border", c(0x19191b)),
+            ("picker", c(0x2b2b2e)),
+            ("track_header", c(0x3e3e42)),
+            ("overview", c(0x55555a)),
+            ("ruler", c(0x2c2c2f)),
+            ("ruler_text", c(0xb4b4ba)),
+            ("grid", c(0x242427)),
+            ("grid_alt", c(0x28282b)),
+            ("grid_gap", c(0x19191b)),
+            ("grid_bar", c(0x37373b)),
+            ("scrollbar", c(0x29292c)),
             ("playhead", MAIN),
-            ("mixer_bg", c(0x2c2c2c)),
-            ("mixer_strip", c(0x303030)),
-            ("mixer_strip_dark", c(0x242424)),
-            ("mixer_panel", c(0x383838)),
-            ("slot", c(0x303030)),
-            ("slot_text", c(0x707070)),
-            ("slot_text_used", c(0xdedede)),
-            ("fader_handle", c(0x5c5c5c)),
-            ("meter_low", DEEP),
-            ("meter_high", HIGHLIGHT),
-            ("meter_clip", c(0xff6159)),
-            ("rack_row_box", c(0x3a3a3a)),
-            ("name_button", c(0x4c4c4c)),
-            ("name_button_sel", c(0x5e5e5e)),
-            ("name_text", c(0xe2e2e2)),
-            ("rack_inset", c(0x383838)),
-            ("rack_inset_border", c(0x2c2c2c)),
-            ("rack_control_border", c(0x222222)),
-            ("step_a", c(0x4d4d4d)),
-            ("step_b", c(0x304965)),
-            ("step_dim_a", c(0x3a3a3a)),
-            ("step_dim_b", c(0x273746)),
-            ("step_dim_border", c(0x343434)),
+            ("mixer_bg", c(0x1c1c1e)),
+            ("mixer_strip", c(0x39393d)),
+            ("mixer_strip_dark", c(0x2c2c2f)),
+            ("mixer_panel", c(0x333337)),
+            ("slot", c(0x29292c)),
+            ("slot_text", c(0x85858b)),
+            ("slot_text_used", c(0xeeeef2)),
+            ("fader_handle", c(0x6a6a70)),
+            ("meter_low", c(0x4cc35c)),
+            ("meter_high", c(0xf3c93d)),
+            ("meter_clip", c(0xf0483e)),
+            ("rack_row_box", c(0x3e3e42)),
+            ("name_button", c(0x46464b)),
+            ("name_button_sel", c(0x5a5a61)),
+            ("name_text", c(0xe9e9ee)),
+            ("rack_inset", c(0x2e2e31)),
+            ("rack_inset_border", c(0x1f1f21)),
+            ("rack_control_border", c(0x19191b)),
+            ("step_a", c(0x55555b)),
+            ("step_b", c(0x424247)),
+            ("step_dim_a", c(0x36363a)),
+            ("step_dim_b", c(0x2f2f32)),
+            ("step_dim_border", c(0x29292c)),
             ("step_on", MAIN),
             ("add_hover", MAIN),
-            ("menu_drop", c(0x383838)),
-            ("menu_drop_hi", c(0x4d4d4d)),
+            ("menu_drop", c(0x323236)),
+            ("menu_drop_hi", c(0x4a4a4f)),
             ("menu_drop_text", TEXT),
-            ("menu_drop_disabled", c(0x7f7f7f)),
-            ("menu_pop", c(0x383838)),
-            ("menu_pop_border", c(0x1f1f1f)),
-            ("menu_pop_hi", c(0x17466d)),
+            ("menu_drop_disabled", c(0x7e7e85)),
+            ("menu_pop", c(0x323236)),
+            ("menu_pop_border", c(0x5a5a60)),
+            ("menu_pop_hi", MAIN),
             ("menu_pop_text", TEXT),
-            ("menu_pop_shortcut", c(0xb7c0c9)),
-            ("menu_pop_dim", c(0x7f7f7f)),
-            ("menu_pop_head", c(0x303030)),
-            ("menu_pop_head_text", c(0x8c8c8c)),
-            ("clip", c(0x35618a)),
-            ("pr_row", c(0x303030)),
-            ("pr_row_black", c(0x242424)),
-            ("pr_row_sel", c(0x27333e)),
-            ("pr_row_black_sel", c(0x222e3a)),
-            ("pr_bar", c(0x141414)),
+            ("menu_pop_shortcut", c(0xa0a0a7)),
+            ("menu_pop_dim", c(0x7e7e85)),
+            ("menu_pop_head", c(0x2b2b2e)),
+            ("menu_pop_head_text", c(0xa0a0a7)),
+            ("clip", c(0x3d6fa5)),
+            ("pr_row", c(0x2f2f32)),
+            ("pr_row_black", c(0x262629)),
+            ("pr_row_sel", c(0x2c3a4b)),
+            ("pr_row_black_sel", c(0x243142)),
+            ("pr_bar", c(0x48484d)),
             ("note_top", MAIN),
-            ("note_bottom", c(0x1685dc)),
-            ("note_rim", c(0x1a507c)),
-            ("note_text", COLORED_DARK),
+            ("note_bottom", c(0x3676dc)),
+            ("note_rim", c(0x1d4a8f)),
+            ("note_text", ON_MAIN),
             ("note_sel_top", c(0xffffff)),
             ("note_sel_bottom", HIGHLIGHT),
-            ("note_sel_rim", COLORED_DARK),
+            ("note_sel_rim", c(0x1d4a8f)),
             ("note_sel_text", COLORED_DARK),
-            ("key_white", c(0xededed)),
-            ("key_white_left", c(0xd2d2d2)),
-            ("key_black", c(0x414141)),
-            ("key_black_left", c(0x2c2c2c)),
-            ("key_c", c(0xdddddd)),
-            ("key_label", c(0x1a507c)),
+            ("key_white", c(0xf2f2f4)),
+            ("key_white_left", c(0xdcdce0)),
+            ("key_black", c(0x2c2c2e)),
+            ("key_black_left", c(0x1c1c1e)),
+            ("key_c", c(0xe3e3e8)),
+            ("key_label", c(0x55555a)),
             ("key_lit", HIGHLIGHT),
             ("key_lit_left", MAIN),
             ("key_lit_edge", DEEP),
             ("key_black_lit", MAIN),
-            ("key_black_lit_left", c(0xa88f25)),
+            ("key_black_lit_left", DEEP),
             ("velocity", MAIN),
-            ("velocity_dot", COLORED_DARK),
+            ("velocity_dot", ON_MAIN),
         ],
     }
 }
@@ -390,6 +446,7 @@ pub fn palette(design: Design, theme: Option<&FlTheme>) -> Palette {
     if let Some(theme) = theme {
         theme.appearance.apply(&mut p, &theme.color_overrides);
         crate::regions::apply(&mut p, &theme.area_tones);
+        crate::details::finish(&mut p, theme);
     }
     p
 }
@@ -459,6 +516,7 @@ fn skin_palette(design: Design, theme: Option<&FlTheme>) -> Palette {
         let own_colours = th.same_colours(&FlTheme {
             appearance: th.appearance,
             area_tones: th.area_tones,
+            locked: th.locked.clone(),
             color_overrides: th.color_overrides.clone(),
             ..base.clone()
         });
@@ -469,7 +527,7 @@ fn skin_palette(design: Design, theme: Option<&FlTheme>) -> Palette {
     p
 }
 
-fn mapped_palette(map: DesignMap) -> Palette {
+pub(crate) fn mapped_palette(map: DesignMap) -> Palette {
     let classic = Palette::default();
     let mut p = classic.clone();
     for name in Palette::NAMES {
@@ -485,6 +543,351 @@ fn mapped_palette(map: DesignMap) -> Palette {
     }
     p.xf = fl::Xform { design: Some(map), ..fl::Xform::default() };
     p
+}
+
+/// Apply the two profile colors over the approved palette or the current live preview.
+pub fn graphite_colors(base: &Palette, highlight: Option<Color>, skin: Option<Color>) -> Palette {
+    let mut p = base.clone();
+    let blue = lemon::MAIN;
+    for &name in Palette::NAMES {
+        let c = p.get_mut(name).expect("palette token");
+        if let Some(ink) = highlight {
+            if *c == blue { *c = ink; continue; }
+            if *c == blue.shade(0.20) { *c = ink.shade(0.20); continue; }
+            if matches!(fl::role(name), fl::Role::Accent | fl::Role::Highlight) && c.b > c.r && c.b > c.g {
+                *c = fl::rekey(*c, blue, ink);
+                continue;
+            }
+        }
+        // Tint neutral panel and control surfaces while retaining their brightness hierarchy.
+        if let Some(tint) = skin
+            && c.r.max(c.g).max(c.b) - c.r.min(c.g).min(c.b) <= 8 && c.r.max(c.g).max(c.b) <= 120
+            && !matches!(fl::role(name), fl::Role::Text)
+            && !name.starts_with("key_") {
+            let (h, s, l) = tint.hsl();
+            let level = c.hsl().2;
+            let gain = (l / (73.0 / 255.0)).clamp(0.52, 1.48);
+            *c = Color::from_hsl_pub(h, s.min(0.82), (level * gain).min(0.46), c.a);
+        }
+    }
+    if let Some(map) = &mut p.xf.design {
+        if let Some(ink) = highlight { map.accent = ink; map.highlight = ink; }
+        if let Some(tint) = skin {
+            let (h,s,_) = tint.hsl();
+            map.tint = (h,s.min(0.82));
+        }
+    }
+    p
+}
+
+/// Flat workspace chrome with project colors reserved for clips and track markers.
+pub fn graphite() -> &'static Palette {
+    use crate::appearance::{Finish, Indicator, Knob, Mixer, PeakMeterFill};
+    static PALETTE: std::sync::OnceLock<Palette> = std::sync::OnceLock::new();
+    PALETTE.get_or_init(|| {
+        let rgb = Color::rgb;
+        let mut p = mapped_palette(DesignMap {
+            ramp: &[(0.0, 0.075), (0.10, 0.13), (0.20, 0.26), (0.36, 0.39), (0.75, 0.77), (1.0, 0.97)],
+            tint: (0.0, 0.0), accent: lemon::MAIN, highlight: lemon::MAIN,
+            mute: rgb(0x83ba76), text: rgb(0xe8e8e8), text_bg: rgb(0x424242),
+        });
+        p.style = Style { graphite: true, radius: 0.0, radius_small: 0.0, radius_panel: 0.0, ..Style::CITRUS };
+        p.toolbar = rgb(0x494949);
+        p.menu_panel = rgb(0x494949);
+        p.window_title = rgb(0x494949);
+        p.window_title_float = rgb(0x494949);
+        p.playlist_bar_face = rgb(0x494949);
+        p.mixer_channel_header = rgb(0x494949);
+        p.window_body = rgb(0x424242);
+        p.rack_inset = rgb(0x424242);
+        p.mixer_strip = rgb(0x494949);
+        p.settings_group_face = rgb(0x424242);
+        p.news_panel = rgb(0x424242);
+        p.track_header = rgb(0x494949);
+        p.name_button = rgb(0x4c4c4c);
+        p.browser_list = rgb(0x3b3b3b);
+        p.picker = rgb(0x3b3b3b);
+        p.mixer_panel = rgb(0x3b3b3b);
+        p.inspector_panel = rgb(0x3b3b3b);
+        p.menu_drop = rgb(0x3b3b3b);
+        p.menu_pop = rgb(0x3b3b3b);
+        p.mixer_bg = rgb(0x3b3b3b);
+        p.browser_tabs = rgb(0x323232);
+        p.browser_footer = rgb(0x323232);
+        p.ruler = rgb(0x323232);
+        p.sunken = rgb(0x323232);
+        p.time_panel = rgb(0x323232);
+        p.rack_row_box = rgb(0x323232);
+        p.mixer_strip_dark = rgb(0x323232);
+        p.slot = rgb(0x323232);
+        p.workspace = rgb(0x202020);
+        p.grid = rgb(0x262626);
+        p.window_border = rgb(0x202020);
+        p.button_border = rgb(0x292929);
+        p.rack_control_border = rgb(0x202020);
+        p.playlist_bar_divider = rgb(0x202020);
+        p.menu_pop_border = rgb(0x202020);
+        p.splitter_dark = rgb(0x202020);
+        p.knob_track = rgb(0x202020);
+        p.grid_alt = rgb(0x2e2e2e);
+        p.pr_row_black = rgb(0x343434);
+        p.grid_gap = rgb(0x212121);
+        p.pr_row = rgb(0x393939);
+        p.scrollbar = rgb(0x2c2c2c);
+        p.grid_bar = rgb(0x191919);
+        p.pr_bar = rgb(0x555555);
+        p.overview = rgb(0x444444);
+        p.key_white = rgb(0xbdbdbd);
+        p.key_white_left = rgb(0xa6a6a6);
+        p.key_black = rgb(0x484848);
+        p.key_black_left = p.key_black;
+        p.key_c = rgb(0xcacaca);
+        p.key_label = rgb(0x363636);
+        p.key_black_lit = lemon::MAIN;
+        p.mixer_plate = rgb(0x454545);
+        p.trad_meter_frame = rgb(0x303030);
+        p.trad_meter_well = rgb(0x282828);
+        p.trad_meter_ticks = rgb(0x3c3c3c);
+        p.pr_row_sel = rgb(0x2d353c);
+        p.pr_row_black_sel = rgb(0x2d353c);
+        p.button = rgb(0x5c5c5c);
+        p.playlist_bar_button = rgb(0x5c5c5c);
+        p.browser_row_hi = rgb(0x5c5c5c);
+        p.step_b = rgb(0x59494a);
+        p.menu_drop_hi = rgb(0x5c5c5c);
+        p.button_hi = rgb(0x696969);
+        p.playlist_bar_hover = rgb(0x696969);
+        p.step_a = rgb(0x515a60);
+        p.name_button_sel = rgb(0x696969);
+        p.step_dim_a = rgb(0x373737);
+        p.step_dim_b = rgb(0x373737);
+        p.step_dim_border = rgb(0x292929);
+        p.splitter = rgb(0x292929);
+        p.toolbar_line = rgb(0x292929);
+        p.rack_inset_border = rgb(0x292929);
+        p.mixer_separator = rgb(0x292929);
+        p.accent = lemon::MAIN;
+        p.pill = lemon::MAIN;
+        p.playhead = lemon::MAIN;
+        p.on_top = lemon::MAIN;
+        p.on_bottom = lemon::MAIN;
+        p.indicator_on = lemon::MAIN;
+        p.active_button_face = lemon::MAIN;
+        p.playlist_bar_selected = lemon::MAIN;
+        p.settings_tab_selected_face = lemon::MAIN;
+        p.mixer_channel_header_selected = lemon::MAIN;
+        p.mixer_action_face = rgb(0x535353);
+        p.mixer_action_hover = rgb(0x626262);
+        p.step_on = lemon::MAIN;
+        p.browser_tab_outline = lemon::MAIN;
+        p.knob_ring = lemon::MAIN;
+        p.playlist_key_white_active = lemon::MAIN;
+        p.playlist_key_black_active = lemon::MAIN;
+        p.playlist_waveform_active = lemon::MAIN;
+        p.key_lit = lemon::MAIN;
+        p.velocity = lemon::MAIN;
+        p.note_top = lemon::MAIN;
+        p.note_bottom = lemon::MAIN;
+        p.note_sel_bottom = lemon::MAIN.shade(0.20);
+        p.note_sel_top = lemon::MAIN.shade(0.20);
+        p.mixer_action_pressed = lemon::MAIN.shade(0.20);
+        p.active_button_text = rgb(0x101923);
+        p.on_glyph = rgb(0x101923);
+        p.pill_text = rgb(0x101923);
+        p.settings_tab_selected_text = rgb(0x101923);
+        p.playlist_bar_selected_text = rgb(0x101923);
+        p.mixer_channel_number_selected = rgb(0x101923);
+        p.mixer_action_text = rgb(0xededed);
+        p.note_text = rgb(0x101923);
+        p.note_sel_text = rgb(0x101923);
+        p.text = rgb(0xe8e8e8);
+        p.menu_text = rgb(0xe8e8e8);
+        p.glyph = rgb(0xe8e8e8);
+        p.menu_drop_text = rgb(0xe8e8e8);
+        p.menu_pop_text = rgb(0xe8e8e8);
+        p.settings_tab_text = rgb(0xe8e8e8);
+        p.settings_group_title = rgb(0xe8e8e8);
+        p.playlist_bar_text = rgb(0xe8e8e8);
+        p.mixer_channel_name = rgb(0xe8e8e8);
+        p.name_text = rgb(0xe8e8e8);
+        p.slot_text_used = rgb(0xe8e8e8);
+        p.text_dim = rgb(0xbcbcbc);
+        p.text_faint = rgb(0xbcbcbc);
+        p.glyph_dim = rgb(0xbcbcbc);
+        p.browser_folder = rgb(0xbcbcbc);
+        p.ruler_text = rgb(0xbcbcbc);
+        p.mixer_channel_number = rgb(0xbcbcbc);
+        p.slot_text = rgb(0xa1a1a1);
+        p.toolbar_edge = rgb(0x555555);
+        p.window_title_hi = rgb(0x555555);
+        p.browser_title = rgb(0x555555);
+        p.settings_tab_face = rgb(0x313131);
+        p.playlist_overview_track = rgb(0x313131);
+        p.playlist_overview_thumb = rgb(0xa3a3a3);
+        p.playlist_overview_thumb_edge = rgb(0xa3a3a3);
+        p.fader_handle = rgb(0xa3a3a3);
+        p.meter_low = rgb(0x6dbb63);
+        p.trad_meter_low_bottom = rgb(0x6dbb63);
+        p.trad_meter_low_top = rgb(0x6dbb63);
+        p.meter_high = rgb(0xe8ae47);
+        p.trad_meter_hot_bottom = rgb(0xe8ae47);
+        p.trad_meter_hot_top = rgb(0xe8ae47);
+        let a = &mut p.appearance;
+        a.buttons = Some(Finish::Flat);
+        a.panels = Some(Finish::Flat);
+        a.rack_steps = Some(Finish::Flat);
+        a.playlist_buttons = Some(Finish::Flat);
+        a.piano_buttons = Some(Finish::Flat);
+        a.mixer_buttons = Some(Finish::Flat);
+        a.mixer = Some(Mixer::Theme);
+        a.knob = Some(Knob::Ring);
+        a.indicator = Some(Indicator::Square);
+        a.traditional_meter.fill = Some(PeakMeterFill::Solid);
+        a.traditional_meter.radius = Some(0.0);
+        a.themed_buttons = true;
+        a.chrome_overrides = !crate::chrome::Chrome::Text.bit();
+        p
+    })
+}
+
+/// Main colour families of the 3036 surface, controls and signal artwork.
+pub const NEON_INKS: [Color;3] = [Color::rgb(0x37ffea), Color::rgb(0xa839fb), Color::rgb(0xfa41d8)];
+
+pub fn neon_with_inks(inks:[Color;3]) -> Palette {
+    let base=neon_3036();
+    if inks==NEON_INKS { return base.clone(); }
+    let recolor=|c:Color| {
+        let (h,s,l)=c.hsl();
+        if s < 0.035 {return c;}
+        // Dark violet glass, bright pink outlines and cyan controls have separate owners.
+        let family=if (150.0..225.0).contains(&h) {0}
+            else if (225.0..295.0).contains(&h) || (l<0.19 && (285.0..330.0).contains(&h)) {1}
+            else if (295.0..347.0).contains(&h) {2} else {return c;};
+        if inks[family]==NEON_INKS[family] {return c;}
+        let (bh,bs,bl)=NEON_INKS[family].hsl();
+        let (nh,ns,nl)=inks[family].hsl();
+        Color::from_hsl_pub(h+nh-bh,(s*ns/bs).clamp(0.,1.),(l+(nl-bl)*2.*l.min(1.-l)*0.80).clamp(0.,1.),c.a)
+    };
+    let mut p=base.map(recolor);
+    p.waves.iter_mut().for_each(|(_,c)| *c=recolor(*c));
+    p.appearance.icon_color=p.appearance.icon_color.map(recolor);
+    p.appearance.cursor_color=p.appearance.cursor_color.map(recolor);
+    if let Some(m)=&mut p.xf.design {
+        let neutral=recolor(Color::from_hsl_pub(m.tint.0,m.tint.1,0.12,255)).hsl();
+        m.tint=(neutral.0,neutral.1);
+        m.accent=recolor(m.accent); m.highlight=recolor(m.highlight);
+        m.text=recolor(m.text); m.text_bg=recolor(m.text_bg);
+    }
+    p
+}
+
+/// Fixed featured appearance. All dimensions remain in the normal logical coordinate space.
+pub fn neon_3036() -> &'static Palette {
+    use crate::appearance::{Knob, Mixer, PeakMeterFill};
+    static PALETTE: std::sync::OnceLock<Palette> = std::sync::OnceLock::new();
+    PALETTE.get_or_init(|| {
+        let rgb = Color::rgb;
+        let mut p = mapped_palette(DesignMap {
+            ramp: &[(0.0, 0.01), (0.10, 0.032), (0.24, 0.095), (0.48, 0.28), (0.75, 0.72), (1.0, 0.98)],
+            tint: (302.0, 0.52), accent: rgb(0x31f2ee), highlight: rgb(0xff48da),
+            mute: rgb(0x58ffba), text: rgb(0xf5defa), text_bg: rgb(0x180a20),
+        });
+        p.style = Style { neon_3036: true, radius: 5.0, radius_small: 3.5, radius_panel: 8.0, ..Style::LEMON };
+        p.appearance.mixer = Some(Mixer::CleanModern);
+        p.appearance.knob = Some(Knob::Ring);
+        p.appearance.cursor_family = Some(0);
+        p.appearance.icon_pack = 0;
+        p.appearance.icon_color = Some(rgb(0xff91eb));
+        p.appearance.cursor_color = Some(rgb(0x84fffc));
+        p.appearance.chrome_overrides = u64::MAX;
+        p.appearance.traditional_meter.fill = Some(PeakMeterFill::Segments);
+        p.appearance.themed_buttons = true;
+        p.waves = vec![(0.,rgb(0xdc28cc)), (0.5,rgb(0xff54e5)), (1.,rgb(0xffb6ff))];
+        p.workspace = rgb(0x100815);
+        p.grid = rgb(0x100815);
+        p.mixer_bg = rgb(0x100815);
+        p.grid_alt = rgb(0x190b20);
+        p.window_body = rgb(0x190b20);
+        p.mixer_strip = rgb(0x190b20);
+        p.track_header = rgb(0x190b20);
+        p.toolbar = rgb(0x280d2c);
+        p.window_title = rgb(0x280d2c);
+        p.window_title_float = rgb(0x280d2c);
+        p.mixer_panel = rgb(0x280d2c);
+        p.grid_bar = rgb(0x542252);
+        p.rack_control_border = rgb(0x542252);
+        p.grid_gap = rgb(0x27102c);
+        p.mixer_strip_dark = rgb(0x27102c);
+        p.button_border = rgb(0xa13794);
+        p.window_border = rgb(0xa13794);
+        p.toolbar_edge = rgb(0xa13794);
+        p.playhead = rgb(0x37ffea);
+        p.pill = rgb(0x39efef);
+        p.pill_text = rgb(0x0a1721);
+        p.time_panel = rgb(0x14091b);
+        p.on_top = rgb(0x71fff0);
+        p.on_bottom = rgb(0x27c7ca);
+        p.on_glyph = rgb(0x11252a);
+        p.record = rgb(0xff387b);
+        p.mixer_action_face = rgb(0x2fcacb);
+        p.mixer_action_hover = rgb(0x65f2e2);
+        p.mixer_action_text = rgb(0x0b1d23);
+        p.settings_group_title = rgb(0xf9c4ef);
+        p.settings_tab_selected_face = rgb(0x37e5d8);
+        p.settings_tab_selected_text = rgb(0x221022);
+        p.accent = rgb(0x37ffea);
+        p.playlist_key_white_active = rgb(0x37ffea);
+        p.playlist_activity_halo = rgb(0x37ffea);
+        p.active_button_face = rgb(0x37ffea);
+        p.step_on = rgb(0x58ffb5);
+        p.meter_low = rgb(0x58ffb5);
+        p.playlist_waveform_active = rgb(0x58ffb5);
+        p.meter_high = rgb(0xd980ff);
+        p.note_top = rgb(0xd980ff);
+        p.appearance.note_groups = u16::MAX;
+        let group_colors = [0xda83ff,0xff62cb,0xc090ff,0x8b9cff,0x59c8ff,0x4ce8f3,0x53f5bd,0x99f187,
+            0xe4e67d,0xffb271,0xff8e82,0xff809b,0xf89ce9,0xabaeff,0x82e2dc,0xe7d4a0];
+        for (role, hex) in crate::appearance::NOTE_GROUPS.iter().zip(group_colors) {
+            *p.get_mut(role).expect("note group token") = rgb(hex);
+        }
+        p.meter_clip = rgb(0xff3884);
+        p.playlist_waveform = rgb(0xfa41d8);
+        p.clip = rgb(0xfa41d8);
+        p.note_bottom = rgb(0xa839fb);
+        p.note_rim = rgb(0x8033ab);
+        p.step_a = rgb(0x341135);
+        p.button = rgb(0x341135);
+        p.step_b = rgb(0x482049);
+        p.ruler_text = rgb(0xe6afe7);
+        p.trad_meter_low_bottom = rgb(0x21a590);
+        p.trad_meter_low_top = rgb(0x58ffba);
+        p.trad_meter_hot_bottom = rgb(0x72dfff);
+        p.trad_meter_hot_top = rgb(0xe38cff);
+        p.trad_meter_clip_bottom = rgb(0xf5409c);
+        p.trad_meter_clip_top = rgb(0xff647d);
+        p.trad_meter_well = rgb(0x13091c);
+        p.trad_meter_frame = rgb(0x63346b);
+        p.trad_meter_ticks = rgb(0x673669);
+        p.trad_meter_hold = rgb(0xbbf9ff);
+        p.trad_meter_cap = rgb(0x8cffe0);
+        p.knob_cap = rgb(0x26142d);
+        p.knob_ring = rgb(0x29f3e7);
+        p.knob_pointer = rgb(0xfcd5ff);
+        p.knob_track = rgb(0x4c284e);
+        p.knob_rim = rgb(0x994c99);
+        p.mixer_channel_header = rgb(0x311337);
+        p.mixer_channel_header_selected = rgb(0x38e5db);
+        p.mixer_channel_number_selected = rgb(0x190e24);
+        p.playlist_overview_thumb_edge = rgb(0x72f9ed);
+        p.fader_handle = rgb(0xc694dc);
+        p.active_button_text = rgb(0x240d29);
+        p.text = rgb(0xfce5ff);
+        p.glyph = rgb(0xfce5ff);
+        p.slot_text_used = rgb(0xfce5ff);
+        p.text_dim = rgb(0xcfa8d6);
+        p.slot_text = rgb(0xcfa8d6);
+        p
+    })
 }
 
 /// The fixed workspace palette. This is independent of imported themes and skin preferences.
@@ -625,8 +1028,11 @@ impl Retint {
         let (fl_, bl) = (ft.hsl().2, fb.hsl().2);
         let t = if (fl_ - bl).abs() > 1e-3 { ((l - bl) / (fl_ - bl)).clamp(-0.2, 1.25) } else { 1.0 };
         let (th, ts, tl) = tt.hsl();
-        let l2 = tb.hsl().2 + (tl - tb.hsl().2) * t;
-        Color::from_hsl_pub(th, if s > 0.25 { s * 0.6 } else { ts }, l2.clamp(0.0, 1.0), c.a)
+        let l2 = (tb.hsl().2 + (tl - tb.hsl().2) * t).clamp(0.0, 1.0);
+        // The text's own amount of colour, not its HSL saturation: that turns a pale blue's darker shades vivid.
+        let room = |l: f32| (1.0 - (2.0 * l - 1.0).abs()).max(0.01);
+        let s2 = (ts * room(tl) / room(l2)).min(ts);
+        Color::from_hsl_pub(th, if s > 0.25 { s * 0.6 } else { s2 }, l2, c.a)
     }
 }
 
@@ -686,7 +1092,21 @@ fn retint(p: &mut Palette, th: &FlTheme) {
         *p.get_mut(name).expect("token") = v;
     }
     fl::finish(p, th, skin.note_top, true);
+    // White ink belongs to the skin's own blue: a theme's lit faces take the ink that reads on them.
+    p.on_glyph = ink_on(p.on_bottom);
+    p.pill_text = ink_on(p.pill);
+    p.note_text = ink_on(p.note_top);
+    p.note_sel_text = ink_on(p.note_sel_bottom);
+    p.velocity_dot = ink_on(p.velocity);
     p.xf.retint = Some(r);
+}
+
+/// Text and glyphs on a coloured face: white while it stands out (relative luminance), else dark.
+pub fn ink_on(face: Color) -> Color {
+    let linear = |v: u8| (f32::from(v) / 255.0).powf(2.2);
+    let light = 0.2126 * linear(face.r) + 0.7152 * linear(face.g) + 0.0722 * linear(face.b);
+    // White at 2.6 : 1 or better, as macOS letters its own blue, red and purple buttons.
+    if 1.05 / (light + 0.05) >= 2.6 { lemon::ON_MAIN } else { Color::rgb(0x10151b) }
 }
 
 #[cfg(test)]
@@ -724,6 +1144,14 @@ mod tests {
         assert_eq!(palette(Design::Citrus, None), Palette::default());
         let th = FlTheme::parse("Hue=120\nSaturation=60\nLightness=-90\nContrast=0\nSelected=16744576\n");
         assert_eq!(palette(Design::Citrus, Some(&th)), fl::palette(&th));
+        // The final pass derives the Traditional meter colors and honors explicit meter overrides.
+        let p = palette(Design::Citrus, Some(&th));
+        assert_eq!(p.trad_meter_low_bottom, p.a(0xb6db4d));
+        assert_eq!(p.trad_meter_hot_top, Color::rgb(0xeec757));
+        assert_eq!(p.trad_meter_clip_top, p.meter_clip);
+        let mut custom = th.clone();
+        custom.meters = vec![Color::rgb(0x123456)];
+        assert_eq!(palette(Design::Citrus, Some(&custom)).trad_meter_low_bottom, custom.meters[0]);
     }
 
     #[test]
@@ -732,11 +1160,11 @@ mod tests {
         assert!(p.style.lemon());
         assert_eq!(p.toolbar, lemon::DARK);
         assert_eq!(p.pill, lemon::MAIN);
-        assert_eq!(p.on_glyph, lemon::COLORED_DARK);
-        // Role-mapped literals follow the design: Classic's raised grey lands on the dark highlight,
-        // orange highlights on lemon.
+        assert_eq!(p.on_glyph, lemon::ON_MAIN);
+        // Role-mapped literals follow the design: Classic's raised grey lands between the button's and the raised
+        // button's (its blue a touch stronger), orange highlights on Main.
         let g = p.s(0x505355);
-        assert!(g.r.abs_diff(0x66) <= 6 && g.r == g.g && g.g == g.b, "{g}");
+        assert!((p.button.r..=p.button_hi.r).contains(&g.r) && g.r == g.g && g.b.abs_diff(g.g) <= 4, "{g} vs {} and {}", p.button, p.button_hi);
         let (h, s, _) = p.h(0xfb9244).hsl();
         assert!((h - lemon::MAIN.hsl().0).abs() < 4.0 && s > 0.8, "{}", p.h(0xfb9244));
         assert_eq!(p.a(0xa8e44a), lemon::MAIN);
@@ -753,7 +1181,9 @@ mod tests {
             (p.browser_folder, p.browser_list),
             (p.pill_text, p.pill),
             (p.on_glyph, p.on_bottom),
-            (p.menu_pop_text, p.menu_pop_hi),
+            // A menu's text, and the row under the pointer, which is written in what reads on it.
+            (p.menu_pop_text, p.menu_pop),
+            (ink_on(p.menu_pop_hi), p.menu_pop_hi),
             (p.name_text, p.name_button),
             (p.ruler_text, p.ruler),
             (p.slot_text_used, p.slot),
@@ -779,6 +1209,19 @@ mod tests {
             assert!(!(cl > 0.6 && l <= 0.5) && !(cl < 0.4 && l >= 0.5), "{name}: light like Citrus ({l} vs {cl})");
             for (fg, bg) in [(p.text, p.window_title), (p.glyph, p.toolbar), (p.menu_text, p.menu_panel), (p.name_text, p.name_button)] {
                 assert!(contrast(fg, bg) >= 0.3, "{name}: {fg} on {bg}");
+            }
+        }
+    }
+
+    /// A theme's pale text colour stays as pale in the darker shades used for secondary text (Cobalt's turned vivid blue).
+    #[test]
+    fn secondary_text_is_no_more_vivid_than_the_themes_text() {
+        let chroma = |c: Color| c.r.max(c.g).max(c.b) - c.r.min(c.g).min(c.b);
+        for (name, text) in crate::presets::PRESETS {
+            let p = palette(Design::Lemon, Some(&FlTheme::parse(text)));
+            let most = f32::from(chroma(p.text)).max(12.0) * 1.25;
+            for c in [p.text_dim, p.text_faint] {
+                assert!(f32::from(chroma(c)) <= most, "{name}: {c} against {}", p.text);
             }
         }
     }

@@ -7,7 +7,7 @@
 //! the app; the sweep runs on a background thread and hands its results to the UI thread.
 // spec: ui/plugin-manager.md
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -21,7 +21,7 @@ pub const ARG: &str = "--scan-plugin";
 /// The scanner's one line on standard output starts with this.
 const TAG: &str = "OSSCAN ";
 /// A scanner still running after this is ended (status `timed out`).
-const TIMEOUT: Duration = Duration::from_secs(30);
+const TIMEOUT: Duration = Duration::from_secs(60);
 /// Scanners running at the same time.
 pub const WORKERS: usize = 4;
 
@@ -64,6 +64,13 @@ fn end_now(code: u32) -> ! {
         use windows_sys::Win32::System::Threading::{GetCurrentProcess, TerminateProcess};
         TerminateProcess(GetCurrentProcess(), code);
     }
+    #[cfg(target_os = "macos")]
+    unsafe {
+        // The tagged reply has been flushed. Loaded modules may register exit
+        // handlers that crash or block a completed scan during normal exit.
+        libc::_exit(code as i32)
+    }
+    #[cfg(not(target_os = "macos"))]
     std::process::exit(code as i32)
 }
 
@@ -78,9 +85,35 @@ fn parse(line: &str) -> Scanned {
     Scanned::failed(if v["crashed"].as_bool() == Some(true) { Status::Crashed } else { Status::Error }, error)
 }
 
+/// Drain arbitrary plug-in logging without buffering unbounded lines in the DAW.
+fn scanner_reply(mut output: impl BufRead, max_reply: u64) -> Option<String> {
+    let mut prefix = Vec::with_capacity(TAG.len());
+    loop {
+        prefix.clear();
+        let read = (&mut output).take(TAG.len() as u64).read_until(b'\n', &mut prefix).ok()?;
+        if read == 0 { return None; }
+        if prefix == TAG.as_bytes() {
+            let mut bytes = Vec::new();
+            (&mut output).take(max_reply + 1).read_until(b'\n', &mut bytes).ok()?;
+            if bytes.len() as u64 > max_reply {
+                return Some(r#"{"ok":false,"error":"The scanner reply was too large"}"#.into());
+            }
+            return String::from_utf8(bytes).ok();
+        }
+        if !prefix.ends_with(b"\n") {
+            output.skip_until(b'\n').ok()?;
+        }
+    }
+}
+
 /// Scans file `path` in a scanner process (§4).
 pub fn scan_in_child(path: &Path, format: Format) -> Scanned {
     let Ok(exe) = std::env::current_exe() else { return Scanned::failed(Status::Error, "no scanner program") };
+    scan_with_program(&exe, path, format)
+}
+
+/// `scan_in_child` with program `exe` as the scanner.
+fn scan_with_program(exe: &Path, path: &Path, format: Format) -> Scanned {
     let mut cmd = std::process::Command::new(exe);
     cmd.arg(ARG).arg(format.as_str()).arg(path).stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
     #[cfg(windows)]
@@ -97,11 +130,8 @@ pub fn scan_in_child(path: &Path, format: Format) -> Scanned {
     if let Some(out) = child.stdout.take() {
         // Plugins may print anything while they load: only the tagged line counts.
         std::thread::spawn(move || {
-            for line in BufReader::new(out).split(b'\n').map_while(Result::ok) {
-                if let Some(rest) = line.strip_prefix(TAG.as_bytes()).and_then(|bytes|std::str::from_utf8(bytes).ok()) {
-                    let _ = tx.send(rest.trim_end_matches('\r').to_string());
-                    break;
-                }
+            if let Some(reply) = scanner_reply(BufReader::new(out), 16 * 1024 * 1024) {
+                let _ = tx.send(reply);
             }
         });
     }
@@ -129,6 +159,10 @@ pub fn scan_in_child(path: &Path, format: Format) -> Scanned {
     match line {
         Some(l) => parse(&l),
         None => {
+            #[cfg(unix)]
+            if let Some(signal) = status.as_ref().and_then(std::os::unix::process::ExitStatusExt::signal) {
+                return Scanned::failed(Status::Crashed, format!("the scanner received signal {signal} while loading {}", path.display()));
+            }
             let code = status.and_then(|s| s.code()).map_or(0, |c| c as u32);
             Scanned::failed(Status::Crashed, format!("the scanner ended with {} while loading it", os_host::guard::describe(code)))
         }
@@ -227,6 +261,48 @@ pub fn start(prefs: &db::Prefs, old: Cache, mode: Mode) -> Sweep {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scanner_ignores_long_unterminated_log_lines_and_bounds_its_reply() {
+        let mut log = vec![b'x'; 100_000];
+        assert!(scanner_reply(log.as_slice(), 64).is_none());
+        log.extend_from_slice(b"\nhi\nOSSCAN {\"ok\":true,\"plugins\":[]}\n");
+        assert_eq!(parse(&scanner_reply(log.as_slice(), 64).unwrap()).status, Status::Ok);
+        assert_eq!(parse(&scanner_reply(log.as_slice(), 8).unwrap()).status, Status::Error);
+    }
+
+    #[test]
+    #[ignore = "requires an external plug-in fixture that registers after the old scan limit"]
+    fn isolated_scanner_accepts_a_plugin_loading_after_thirty_seconds() {
+        let exe = PathBuf::from(std::env::var_os("ML_TEST_SCANNER").expect("production scanner"));
+        let plugin = PathBuf::from(std::env::var_os("ML_TEST_SLOW_CLAP").expect("slow CLAP fixture"));
+        let started = Instant::now();
+        let result = scan_with_program(&exe, &plugin, Format::Clap);
+        assert_eq!(result.status, Status::Ok, "{}", result.error);
+        assert_eq!(result.plugins[0].name, "Slow Scan Fixture");
+        assert!(started.elapsed() > Duration::from_secs(30));
+    }
+
+    /// Exercises discovery, isolated scanners, both cache replacements and the plugin lists.
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore]
+    fn mac_repeated_full_scans_refresh_the_installed_catalog() {
+        let exe = PathBuf::from(std::env::var_os("ML_TEST_SCANNER").expect("production scanner"));
+        let mut plugins = crate::plugins::Plugins::builtins();
+        let mut list: db::Db = db::Db::default();
+        let dirs = db::search_dirs(&db::Prefs::default());
+        for _ in 0..2 {
+            let found = db::discover(&dirs, Vec::new());
+            let scan = |path: &Path, format| scan_with_program(&exe, path, format);
+            list.cache = db::sweep(&found, &list.cache, Mode::All, false, WORKERS, &scan, &|_, _, _| {});
+            assert_eq!(list.cache.files.len(), found.len());
+            assert!(list.cache.files.iter().any(|f| f.status == Status::Ok && f.format == "vst3"));
+            eprintln!("Full scan: {} entries, {} errors", list.cache.files.len(), list.cache.files.iter().filter(|f| f.status.failed()).count());
+            plugins.merge(&list.cache);
+            list.rebuild(&plugins);
+        }
+    }
 
     #[test]
     fn scanner_lines_parse() {

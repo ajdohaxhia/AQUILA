@@ -11,10 +11,14 @@ default = ["master-assistant"]
 master-assistant = []
 # Compatibility alias for existing personal build commands.
 private-master-assistant = ["master-assistant"]
+# Paints every screen to PNG files (`examples/shots.rs`).
+shots = []
 
 [dependencies]
 arboard = { version = "3", default-features = false }
 os-collab = { path = "../os-collab" }
+os-aaf = { path = "../os-aaf" }
+os-immersive = { path = "../os-immersive" }
 lemon-hall = { path = "../../plugins/lemon-hall", features = ["linked"] }
 lemon-tape = { path = "../../plugins/lemon-tape", features = ["linked"] }
 libloading = "0.8"
@@ -34,6 +38,8 @@ os-vst2.workspace = true
 os-paths.workspace = true
 os-smf.workspace = true
 os-stems.workspace = true
+ml-drums = { path = "../../plugins/ml-drums" }
+ml-ambient = { path = "../../plugins/ml-ambient" }
 ml-plasma = { path = "../../plugins/ml-plasma" }
 lemon-wave = { path = "../../plugins/lemon-wave", features = ["linked"] }
 lemon-chop = { path = "../../plugins/lemon-chop", features = ["linked"] }
@@ -53,11 +59,18 @@ ml-de-esser = { path = "../../plugins/ml-de-esser", features = ["linked"] }
 ml-spectral-duck = { path = "../../plugins/ml-spectral-duck", features = ["linked"] }
 ml-meter = { path = "../../plugins/ml-meter", features = ["linked"] }
 ml-tuner = { path = "../../plugins/ml-tuner", features = ["linked"] }
+ml-pure-player = { path = "../../plugins/ml-pure-player", features = ["linked"] }
+ml-arcade = { path = "../../plugins/ml-arcade" }
+ml-video-player = { path = "../../plugins/ml-video-player" }
+ml-utility-core = { path = "../../plugins/ml-utility-core", features = ["compressorlab"] }
+ml-riser = { path = "../../plugins/ml-riser", features = ["linked"] }
 ml-frequency-shift = { path = "../../plugins/ml-frequency-shift", features = ["linked"] }
 ml-multiband-delay = { path = "../../plugins/ml-multiband-delay", features = ["linked"] }
 ml-time-shaper = { path = "../../plugins/ml-time-shaper", features = ["linked"] }
 ml-vocal-tune = { path = "../../plugins/ml-vocal-tune", features = ["linked"] }
 ml-amp = { path = "../../plugins/ml-amp", features = ["linked"] }
+ml-channel-mix = { path = "../../plugins/ml-channel-mix", features = ["linked"] }
+ml-spacer = { path = "../../plugins/ml-spacer" }
 ml-reference = { path = "../../plugins/ml-reference", features = ["linked"] }
 ml-split = { path = "../../plugins/ml-split", features = ["linked"] }
 ml-waveshaper = { path = "../../plugins/ml-waveshaper", features = ["linked"] }
@@ -91,6 +104,8 @@ tiny-skia = "0.11"
 resvg = { version = "0.45.1", default-features = false, features = ["text", "system-fonts"] }
 roxmltree = "0.20"
 tempfile = "3.27"
+memmap2 = "0.9"
+same-file = "1"
 # JPEG workspace pictures of theme files (`wallpaper`; PNG goes through tiny-skia). Pure Rust, no threads.
 jpeg-decoder = { version = "0.3", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
@@ -98,6 +113,7 @@ serde_json = "1"
 getrandom = "0.3.4"
 base64 = "0.22"
 ureq = "2.12"
+flate2 = "1"
 ed25519-dalek = "2"
 sha2 = "0.10"
 serde = { version = "1", features = ["derive"] }
@@ -113,10 +129,16 @@ ebur128 = { version = "0.1.11", default-features = false }
 # ASIO output (`device::asio`), built from the ASIO SDK's host files in `asiosdk` (`.cargo/config.toml`).
 asio-sys = "0.4"
 # WASAPI exclusive and low-latency shared output (`device::wasapi`): the version cpal is built with.
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_Media_KernelStreaming", "Win32_Media_Multimedia", "Win32_Devices_Properties", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Threading", "Win32_System_Variant", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Media_Audio", "Win32_Media_KernelStreaming", "Win32_Media_Multimedia", "Win32_Devices_Properties", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Threading", "Win32_System_Variant", "Graphics_Capture", "Graphics_DirectX_Direct3D11", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Direct3D", "Win32_System_WinRT_Direct3D11", "Win32_System_WinRT_Graphics_Capture", "Win32_UI_Shell_PropertiesSystem", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging"] }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_LibraryLoader", "Win32_Storage_Xps", "Win32_System_Threading", "Win32_System_Memory", "Win32_System_ProcessStatus", "Win32_System_Diagnostics_ToolHelp", "Win32_System_DataExchange", "Win32_UI_Shell", "Win32_System_Com", "Win32_System_Diagnostics_Debug", "Win32_System_Console", "Win32_UI_HiDpi", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_UI_Controls", "Win32_System_JobObjects", "Win32_Security", "Win32_UI_Controls_Dialogs", "Win32_Storage_FileSystem", "Win32_System_Ole"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
+ashpd = { version = "0.11.1", default-features = false, features = ["async-std"] }
+async-channel = "2.5"
+async-io = "2.6"
+futures-lite = "2.6"
+lzma-rust2 = { version = "0.25", default-features = false, features = ["std", "xz"] }
+tar = { version = "0.4", default-features = false }
 # Shared mode plays through the sound server (PulseAudio, or PipeWire's pipewire-pulse) as other programs do; the
 # PulseAudio host speaks the protocol in Rust, so no system library is linked. Exclusive mode opens ALSA directly.
 cpal = { version = "0.18", features = ["pulseaudio", "jack"] }
@@ -136,8 +158,8 @@ zbus = "5"
 libc = "0.2"
 objc2 = "0.6"
 block2 = "0.6"
-objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSData", "NSGeometry", "NSObjCRuntime", "NSString", "NSURL", "objc2-core-foundation"] }
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "objc2-quartz-core", "NSApplication", "NSColor", "NSCursor", "NSEvent", "NSCell", "NSGraphics", "NSMenu", "NSMenuItem", "NSPanel", "NSPasteboard", "NSResponder", "NSScreen", "NSTrackingArea", "NSView", "NSWindow", "NSScrollView", "NSClipView", "NSScroller"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSCoder", "NSData", "NSError", "NSGeometry", "NSObjCRuntime", "NSObject", "NSString", "NSURL", "objc2-core-foundation"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-core-foundation", "objc2-quartz-core", "NSApplication", "NSButton", "NSCell", "NSColor", "NSControl", "NSCursor", "NSEvent", "NSGraphics", "NSMenu", "NSMenuItem", "NSOpenPanel", "NSPanel", "NSPopUpButton", "NSSavePanel", "NSText", "NSTextField", "NSPasteboard", "NSResponder", "NSScreen", "NSTrackingArea", "NSView", "NSWindow", "NSScrollView", "NSClipView", "NSScroller"] }
 objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFCGTypes", "CFDate", "CFRunLoop"] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "objc2", "CGColorSpace", "CGDataProvider", "CGImage", "CGPath"] }
 objc2-quartz-core = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "objc2-core-graphics", "CALayer", "CAShapeLayer", "CATransform3D", "CATransaction"] }
@@ -149,3 +171,7 @@ os-session = { workspace = true, features = ["test-util"] }
 
 [build-dependencies]
 cc = "1"
+
+[[example]]
+name = "shots"
+required-features = ["shots"]

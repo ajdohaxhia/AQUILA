@@ -768,6 +768,10 @@ mod tests {
     use crate::prefs;
     use os_model::ClipSource;
 
+    fn find_item<'a>(items: &'a [crate::playlist::PItem], label: &str) -> Option<&'a crate::playlist::PItem> {
+        items.iter().find_map(|i| if i.label == label { Some(i) } else { find_item(&i.children, label) })
+    }
+
     #[test]
     fn sync_points() {
         // 4 beats at PPQ 96 from a Start marker at bar 65.
@@ -1128,11 +1132,11 @@ mod tests {
         use crate::playlist::{run, Cmd, Mark};
         let mut app = app();
         let pop = crate::playlist::options_menu(&app.state, 0.0, 0.0);
-        let item = pop.items.iter().find(|i| i.label == "Performance mode").unwrap();
+        let item = find_item(&pop.items, "Performance mode").unwrap();
         assert!(item.key == "Ctrl+P" && matches!(item.mark, Mark::Check(true)));
-        assert!(pop.items.iter().any(|i| i.label == "Prepare for performance mode"));
+        assert!(find_item(&pop.items, "Prepare for performance mode").is_some());
         let menu = crate::playlist::track_menu(&app.state, 2, 0.0, 0.0);
-        let sub = &menu.items.iter().find(|i| i.label == "Performance settings").unwrap().children;
+        let sub = &find_item(&menu.items, "Performance settings").unwrap().children;
         let heads: Vec<&str> = sub.iter().filter(|i| i.head).map(|i| i.label.as_ref()).collect();
         assert_eq!(heads, ["Press", "Motion", "Trigger sync", "Position sync"]);
         assert_eq!(sub.iter().filter(|i| i.col).count(), 3, "four columns");

@@ -58,6 +58,10 @@ fn updater() {
 }
 
 fn main() {
+    println!("cargo:rerun-if-changed=vendor/ptformat");
+    println!("cargo:rerun-if-changed=src/foreign/pt_bridge.cc");
+    cc::Build::new().cpp(true).std("c++17").warnings(false).include("vendor/ptformat")
+        .file("vendor/ptformat/ptformat.cc").file("src/foreign/pt_bridge.cc").compile("ml_protools_reader");
     println!("cargo:rerun-if-changed=vendor/minibpm");
     cc::Build::new().cpp(true).std("c++11")
         .file("vendor/minibpm/MiniBpm.cpp")
@@ -97,9 +101,10 @@ fn main() {
     }
     match std::env::var("CARGO_CFG_TARGET_OS").as_deref() {
         Ok("windows") => {
-            println!("cargo:rerun-if-changed=src/sample_drag_windows.cpp");
-            cc::Build::new().cpp(true).file("src/sample_drag_windows.cpp").compile("sample_drag");
-            for lib in ["shell32", "ole32", "uuid"] { println!("cargo:rustc-link-lib={lib}"); }
+            println!("cargo:rerun-if-changed=src/plugin_graphics_windows.cpp");
+            cc::Build::new().cpp(true).file("src/plugin_graphics_windows.cpp").compile("plugin_graphics");
+            println!("cargo:rustc-link-lib=d3d11");
+
         }
         Ok("macos") => {
             println!("cargo:rerun-if-changed=src/sample_drag_macos.m");

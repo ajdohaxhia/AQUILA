@@ -412,7 +412,7 @@ enum Drag {
     Scrub,
     Resize { x: f32, y: f32, w: u32, h: u32 },
     Knob { ctl: AmpCtl, y: f32, v: f32 },
-    Fader(AmpCtl),
+    Fader { ctl: AmpCtl, origin: f32 },
     /// Envelope `k`'s point `i`; `moved` once its undo step is recorded.
     Point { k: usize, i: usize, moved: bool },
     /// A spectral panel's curve point.
@@ -1041,7 +1041,7 @@ impl Logic {
                 }
             }
             Some(Drag::Knob { ctl, y: y0, v }) => {
-                let nv = (v + (y0 - y) / 100.0).clamp(-1.0, 1.0);
+                let nv = (v + os_plugkit::control_input::drag(y0 - y) / 100.0).clamp(-1.0, 1.0);
                 self.set_amp_value(ctl, nv);
                 self.hint = self.amp_hint(ctl);
             }
@@ -1070,7 +1070,8 @@ impl Logic {
                 }
                 self.hint = self.curve_hint();
             }
-            Some(Drag::Fader(ctl)) => {
+            Some(Drag::Fader { ctl, origin }) => {
+                let y = origin + os_plugkit::control_input::drag(y - origin);
                 let (_, parts) = view::amp_parts(&lay);
                 if let Some((_, r)) = parts.iter().find(|(c, _)| *c == ctl) {
                     let (top, bot) = view::fader_travel(*r);
@@ -1092,7 +1093,7 @@ impl Logic {
         match d {
             Some(Drag::Scrub) => self.shared.send(Play::Scrub(None)),
             Some(Drag::Select { .. } | Drag::Flag { moved: false, .. }) => self.cursor_clicked(),
-            Some(Drag::Knob { .. } | Drag::Fader(_) | Drag::CurvePoint(_)) => self.amp_changed(),
+            Some(Drag::Knob { .. } | Drag::Fader { .. } | Drag::CurvePoint(_)) => self.amp_changed(),
             _ => {}
         }
         vec![Act::Repaint]
@@ -1109,7 +1110,7 @@ impl Logic {
             Some(Target::Amp(c @ (AmpCtl::Pan | AmpCtl::Sep | AmpCtl::Left | AmpCtl::Volume | AmpCtl::Right | AmpCtl::Pitch | AmpCtl::Time | AmpCtl::Formant | AmpCtl::Slope | AmpCtl::Dry | AmpCtl::Wet | AmpCtl::Decay | AmpCtl::Mix | AmpCtl::Amount | AmpCtl::Offset | AmpCtl::Threshold | AmpCtl::Reduction | AmpCtl::ClipLevel | AmpCtl::Sensitivity | AmpCtl::EnvA | AmpCtl::EnvB | AmpCtl::VoiceMix | AmpCtl::DeverbMix))) => {
                 // A notch moves a knob or fader 1/32 of the way from its centre to an end (spec:
                 // plugins/edison/tools.md "Amp, measured").
-                let v = self.amp_value(c) + notches / 32.0;
+                let v = self.amp_value(c) + os_plugkit::control_input::wheel(notches) / 32.0;
                 self.set_amp_value(c, v.clamp(-1.0, 1.0));
                 self.hint = self.amp_hint(c);
                 self.amp_changed();
@@ -1921,7 +1922,7 @@ impl Logic {
                 }
             }
             AmpCtl::Left | AmpCtl::Volume | AmpCtl::Right => {
-                self.drag = Some(Drag::Fader(c));
+                self.drag = Some(Drag::Fader { ctl: c, origin: y });
                 let (x, _) = self.view.mouse.unwrap_or((0.0, y));
                 return self.moved(x, y, Mods::default());
             }
@@ -3090,6 +3091,7 @@ mod win32 {
         }
 
         fn poll(&mut self) {
+            if self.canvas.sync_stock_editor_theme() { self.invalidate(); }
             if self.logic.poll() {
                 self.invalidate();
             }
@@ -3226,11 +3228,12 @@ mod win32 {
                     self.run(acts);
                     1
                 }
-                Cmd::Edited | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Notes => 0,
+                Cmd::Edited | Cmd::SidechainMenu | Cmd::SidechainStep | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Notes => 0,
             }
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
             let (hdc, ps) = pw::begin_paint(self.hwnd);
             self.logic.paint(&mut self.canvas);
             self.buf.resize((self.size.0 * self.size.1) as usize, 0);
@@ -3489,6 +3492,7 @@ mod gui {
         }
 
         fn poll(&mut self) {
+            if self.canvas.sync_stock_editor_theme() { self.dirty = true; }
             if self.logic.poll() {
                 self.dirty = true;
             }
@@ -3598,6 +3602,7 @@ mod gui {
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
             self.dirty = false;
             self.logic.paint(&mut self.canvas);
             self.buf.resize((self.size.0 * self.size.1) as usize, 0);

@@ -17,6 +17,7 @@ pub fn sampler_channel(i: u16, name: &str, mixer_track: u16) -> Channel {
         kind: ChannelKind::Sampler,
         name: Some(name.into()),
         plugin: None,
+        midi_out_cc_map: None,
         plugin_state: None,
         color: None,
         enabled: true,

@@ -1,0 +1,55 @@
+{
+  "Visibility: Project hint bar (Toolbar panels)": {
+    "paragraphs": [
+      "Open **Settings > Visibility > Toolbar panels > Project hint bar** to hide or show the larger bar. It appears once you add it using the toolbar editor, and hiding it preserves its position."
+    ],
+    "keywords": "project title larger hint bar toolbar panels visibility"
+  },
+  "Visibility: Scroll long hint text (Toolbar panels)": {
+    "paragraphs": [
+      "Long text in either hint bar pauses briefly before scrolling and repeats while it stays visible. Open **Settings > Visibility > Toolbar panels > Scroll long hint text** to turn scrolling off."
+    ],
+    "keywords": "scrolling hint text project title compact bar toolbar panels visibility"
+  },
+  "Visibility: ML Smooth (Theme customization)": {
+    "paragraphs": [
+      "Choose **Settings > Appearance > Overview > ML Smooth** for the Tracks workspace. The upper bar groups project menus, view buttons, playback controls, position and tempo. Its Inspector shows the current track, channel or note selection, and a hint when you point to a control. Use the info button to hide or show it. The download-arrow button opens the updater and shows download progress. Settings > Appearance > Overview > ML Smooth workspace lets you show button labels, set Piano Roll grid contrast, and choose a Full Mixer channel strip. Stock instrument and effect editors follow ML Smooth as soon as you select it, including open editors. Turn off **Use ML Smooth in stock plugin editors** to restore their original artwork. Third-party plugins use the ML Smooth window frame around their own editor. Full Mixer opens with the normal theme’s Clean Modern mixer by default. Its pan indicator lights from center toward the side you choose and clears when you return to center. Choose ML Smooth for the insert-first strips. Traditional Mixer keeps its own layout. Click **Tracks**, **Mixer**, **Piano**, or **Steps** to open the editor or bring it forward. Click the frontmost editor’s button again to hide it. Several editors can stay open together. Choose **Use the customizable toolbar in ML Smooth** on the same Appearance page to use your saved toolbar panels and pinned shortcuts. Choose **Attach to Playlist** in the Mixer to place the Playlist above the Mixer with a channel inspector at the left. The split uses the main workspace when both editors fit. The Piano Roll and Step Sequencer keep their own window positions while Tracks and Mixer are attached. The Piano Roll inspector has instrument, snap, quantize and event-lane controls. In the Step Sequencer the row header selects the instrument and its routing, pan, level, pitch, mute and solo. Detach restores the previous window positions. The attached channel inspector follows the selected channel and its routed output. Choose Apply to keep your appearance edits or Cancel to restore the previous settings. Blue inserts are enabled. In the ML Smooth channel strip, click the overlapping circles beside Input to switch between stereo and a mono sum before the effects. Each added effect reveals another insert. In short windows, the FX count opens the entire chain and the adjacent + adds another effect. The left field above the fader shows gain in dB and accepts a typed value. The right field holds the highest measured peak in dBFS. Click it to clear the peak readings. Bypassed inserts turn gray. Uncolored MIDI and audio regions use green and blue. In the Piano Roll, ungrouped notes change color with velocity. Channel colors identify the rows. Step buttons alternate color by beat group, including enabled steps. The Step Sequencer grows to fit added instruments with Auto resize set to Minimum height. Choose Off to keep its current height.",
+      "Click **ML Smooth** again to restore your standard theme. **Settings > Visibility > Theme customization > ML Smooth** controls the appearance switch. Its default visibility is **on**."
+    ],
+    "keywords": "ML Smooth Logic Pro appearance tracks playlist attached mixer piano roll step sequencer theme cursors"
+  },
+  "Visibility: ML Clean (Theme customization)": {
+    "paragraphs": [
+      "Choose **Settings > Appearance > Overview > ML Clean** to use the skin. **Highlight color** changes selected controls, the playhead and other accents. **Skin color** tints the panels while keeping lighter and darker surfaces distinct. Use the original swatch in the picker to revert an edit, or **Reset colors** to restore both factory colors.",
+      "Selected Piano Roll notes and Playlist clips change fill color. Pitch labels inside Piano Roll notes start off in ML Clean. Turn them on in the **Piano Roll menu > View > Pitch labels inside notes** or **Settings > Visibility > Piano Roll > Pitch labels inside notes (ML Clean)**."
+    ]
+  },
+  "Visibility: ML Clean highlight and skin colors (Theme customization)": {
+    "paragraphs": [
+      "**Settings > Visibility > Theme customization > ML Clean highlight and skin colors** shows or hides the two pickers. The default visibility is **on**. Each profile remembers its colors when the pickers are hidden or another appearance is selected."
+    ],
+    "keywords": "ML Clean accent highlights panel skin color tint workspace visibility"
+  },
+  "Visibility: Playlist and Mixer link settings (Playlist)": {
+    "paragraphs": [
+      "The default visibility is **on**. Open **Settings > Visibility > Playlist > Playlist and Mixer link settings** to show or hide the controls in **Settings > General > Playlist and Mixer linking**. Hiding them preserves the choices for your profile.",
+      "With the Mixer attached, ordinary Playlist tracks pair with same-numbered inserts. Existing explicit audio and instrument links take priority. Four options start on.",
+      "- **Link track names while attached** updates the paired name from either editor.",
+      "- **Route dropped samples to the attached insert** sends timeline drops from the Browser or File Explorer to the destination lane's insert. An explicitly assigned audio track keeps its assigned output.",
+      "- **Mirror added and deleted tracks while attached** pairs insertions and deletions in the active arrangement. Undo restores both sides. A Playlist row sharing an output with another lane can be removed individually while keeping that output. Master and private clip-effect inserts stay outside the pairing.",
+      "- **Use attached insert colors for pattern clips** displays the attached insert color in ML Clean. Individual clip color overrides take priority. The same pattern can take different colors on different tracks.",
+      "With the Mixer detached, unassigned tracks keep independent names and timeline drops go to Master. **Link unassigned track names by number while detached** and **Route samples by track number while detached** are independent opt-ins. Explicit audio and instrument track assignments and the separate **Drop audio on track headers** menu remain available."
+    ]
+  },
+  "Visibility: Pitch labels inside notes (ML Clean) (Piano Roll)": {
+    "paragraphs": [
+      "Open **Settings > Visibility > Piano Roll > Pitch labels inside notes (ML Clean)** to show or hide pitch names inside notes. The default visibility is **off**. Each profile remembers its choice."
+    ],
+    "keywords": "ML Clean Piano Roll note labels pitch G4 F4 B4"
+  },
+  "Visibility: Enabled step color settings (Channel Rack)": {
+    "paragraphs": [
+      "Enabled steps keep the color family of their beat group in modern Channel Rack layouts. Open **Settings > Appearance > Channel Rack > Enabled step colors** to pick an **Even group** or **Odd group** color. **Reset colors** returns both groups to the current theme's default. Custom colors save per profile. **Settings > Visibility > Channel Rack > Enabled step color settings** hides the controls while preserving your choices."
+    ]
+  }
+}

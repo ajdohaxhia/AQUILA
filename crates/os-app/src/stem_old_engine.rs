@@ -56,7 +56,7 @@ pub(crate) fn answer(app: &mut App, folder: PathBuf, remove: bool) {
 }
 
 /// AQUILA only ever installed the engine with this model. With any other in the folder, something newer uses the engine,
-/// as the drum pieces of ML Studio 1.2 do.
+/// as the drum pieces do.
 const MODEL: &str = "955717e8-8726e21a";
 
 fn needed(folder: &Path) -> bool {

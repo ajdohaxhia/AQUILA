@@ -79,7 +79,8 @@ pub(super) fn inventory(state: &crate::app::State, project: &Project) -> Vec<Tra
         let id = mixer_track.index;
         let name = mixer::name(state, id);
         let is_bus = receivers.contains(&id) && !sources.contains(&id);
-        let mut role = Role::guess(&name, is_bus);
+        // Only a name somebody gave: an insert nobody named is shown as "Bus 3", which says nothing about its role.
+        let mut role = Role::guess(mixer_track.name.as_deref().unwrap_or(""), is_bus);
         if role == Role::Unknown {
             let mut suggestions = channels
                 .iter()

@@ -32,7 +32,7 @@ fn rect_of(e: &EventsUi) -> Rect {
 /// What the window draws: the editor in front and the one behind it, if any.
 pub fn bounds(s: &State) -> Rect {
     let r = rect(s);
-    s.events_back.as_ref().map_or(r, |b| r.union(&rect_of(b))).outset(1.0)
+    super::strum::tool_bounds(s, s.events_back.as_ref().map_or(r, |b| r.union(&rect_of(b))))
 }
 
 /// The front editor's graph on screen.
@@ -127,14 +127,28 @@ fn paint_one(ui: &mut Ui, s: &State, e: &EventsUi, front: bool) {
     let at = |x: f32, y: f32, w: f32, h: f32| Rect::new(x0 + x, y0 + y, w, h);
     let lemon = super::lemon(ui);
     let (bg, line) = (t.s(0x202324), t.s(0x16191a));
-    if lemon {
+    let studio = t.style.studio();
+    let language = crate::prefs::language::Language::current();
+    if studio {
+        if front {
+            super::strum::tool_sheet(ui, win, &e.name, Win::Events);
+        } else {
+            super::sheet(ui, win);
+            let font = Font::new(13).bold();
+            let w = ui.c.text_width(font, &e.name).min(win.w - 64.0);
+            let y = (win.y + 14.5 - ui.c.line_height(font) / 2.0).round();
+            ui.c.text_clip(font, win.cx() - w / 2.0, y, w + 1.0, t.text_dim, &e.name);
+        }
+    } else if lemon {
         lk::outlined(ui.c, win, lk::r_panel(t), line, bg);
     } else {
         ui.c.fill_rect(win, line);
         ui.c.fill_rect(win.inset(1.0), bg);
     }
     let close = at(SIZE.0 - 20.0, 10.0, 10.0, 10.0);
-    let hov = if front {
+    let hov = if studio && front {
+        false
+    } else if front {
         ui.hit(win, Action::Swallow, "");
         ui.hit(at(1.0, 1.0, SIZE.0 - 2.0, 29.0), Action::WinDrag(Win::Events), "");
         super::close_button(ui, close.outset(3.0), close.outset(3.0), Action::CloseWin(Win::Events), "Close")
@@ -142,11 +156,17 @@ fn paint_one(ui: &mut Ui, s: &State, e: &EventsUi, front: bool) {
         ui.hit(win, Action::Events(EvAct::Front), "Event editor: click to bring it in front");
         false
     };
-    label(ui, Font::new(17), x0 + 9.0, y0 + 15.0, false, if front { t.text } else { t.text_dim }, &title_of(e));
-    icons::draw(ui.c, Icon::Close, close.outset(1.0), if hov { t.tx(0xffffff) } else { t.glyph });
+    if !studio {
+        label(ui, Font::new(17), x0 + 9.0, y0 + 15.0, false, if front { t.text } else { t.text_dim }, &title_of(e));
+        icons::draw(ui.c, Icon::Close, close.outset(1.0), if hov { t.tx(0xffffff) } else { t.glyph });
+    }
 
     // The toolbar: the menu, then the tools.
-    button(ui, front, at(8.0, 34.0, 60.0, 24.0), Action::Events(EvAct::Menu), "Event editor menu", Ok("Edit"), false);
+    if studio {
+        if front { super::pane::menu(ui, x0 + 8.0, y0 + 46.0, language.text("Edit"), Action::Events(EvAct::Menu), ""); }
+    } else {
+        button(ui, front, at(8.0, 34.0, 60.0, 24.0), Action::Events(EvAct::Menu), "Event editor menu", Ok("Edit"), false);
+    }
     let tools = [
         (Tool::Draw, "Draw", "Draw (left: freehand, right: line)"),
         (Tool::Paint, "Paint", "Paint (draw ignoring the snap)"),
@@ -155,7 +175,20 @@ fn paint_one(ui: &mut Ui, s: &State, e: &EventsUi, front: bool) {
         (Tool::Select, "Select", "Select a stretch of time"),
         (Tool::Zoom, "Zoom", "Zoom (Z; click: in, drag: on the stretch, right-click: out)"),
     ];
-    for (i, (tool, text, hint)) in tools.into_iter().enumerate() {
+    if studio && front {
+        use super::{glyphs, pane};
+        let sign = |tool: Tool| match tool {
+            Tool::Draw => &glyphs::PENCIL,
+            Tool::Paint => &glyphs::BRUSH,
+            Tool::Erase => &glyphs::ERASER,
+            Tool::Interpolate => &glyphs::WAVE,
+            Tool::Select => &glyphs::MARQUEE,
+            Tool::Zoom => &glyphs::ZOOM,
+        };
+        let keys = tools.iter().map(|&(tool, _, hint)| pane::Tool { icon: sign(tool), action: Action::Events(EvAct::Tool(tool)), hint: language.text(hint).to_owned(), on: e.tool == tool }).collect();
+        pane::tools(ui, x0 + 108.0, y0 + 46.0, keys);
+    }
+    for (i, (tool, text, hint)) in tools.into_iter().enumerate().filter(|_| !studio) {
         button(ui, front, at(80.0 + 64.0 * i as f32, 34.0, 60.0, 24.0), Action::Events(EvAct::Tool(tool)), hint, Ok(text), e.tool == tool);
     }
 
@@ -164,13 +197,19 @@ fn paint_one(ui: &mut Ui, s: &State, e: &EventsUi, front: bool) {
     let ppq = ppq(s);
     let bar = ppq * 4.0;
     let len = f64::from(s.project.pattern_length(s.pattern));
-    let accent = if lemon { t.brand_lit(brand::MAIN) } else { Color::rgb(0x8fb35c) };
+    let accent = if studio { t.main() } else if lemon { t.brand_lit(brand::MAIN) } else { Color::rgb(0x8fb35c) };
+    // The Studio skin's: the piano roll's field.
+    let (ruler_bg, field, past, strong, weak) = if studio {
+        (t.window_title, t.pr_row, t.pr_row_black, t.pr_bar, t.pr_bar.with_alpha(110))
+    } else {
+        (t.s(0x2a2e30), t.s(0x34393b), t.s(0x2b2f31), t.s(0x4a5053), t.s(0x3c4144))
+    };
 
     // The ruler: bar numbers.
     if front {
         ui.hit(r, Action::Events(EvAct::Ruler), "Event editor: drag to select a stretch of time");
     }
-    ui.c.fill_rect(r, t.s(0x2a2e30));
+    ui.c.fill_rect(r, ruler_bg);
     ui.c.push_clip(r);
     let first_bar = (e.scroll / bar).floor().max(0.0) as u32;
     let mut b = first_bar;
@@ -189,11 +228,11 @@ fn paint_one(ui: &mut Ui, s: &State, e: &EventsUi, front: bool) {
     if front {
         ui.hit(g, Action::Events(EvAct::Graph), "Event editor: left drag draws, right drag draws a line");
     }
-    ui.c.fill_rect(g, t.s(0x34393b));
+    ui.c.fill_rect(g, field);
     ui.c.push_clip(g);
     let end_x = x_in(s, e, len);
     if end_x < g.right() {
-        ui.c.fill_rect(Rect::new(end_x.max(g.x), g.y, g.right() - end_x.max(g.x), g.h), t.s(0x2b2f31));
+        ui.c.fill_rect(Rect::new(end_x.max(g.x), g.y, g.right() - end_x.max(g.x), g.h), past);
     }
     let px_beat = f64::from(e.px_per_beat);
     let beat_step = if px_beat >= 12.0 { ppq } else { bar };
@@ -204,7 +243,7 @@ fn paint_one(ui: &mut Ui, s: &State, e: &EventsUi, front: bool) {
         if x > g.right() {
             break;
         }
-        let col = if (tick / bar).fract() == 0.0 { t.s(0x4a5053) } else { t.s(0x3c4144) };
+        let col = if (tick / bar).fract() == 0.0 { strong } else { weak };
         ui.c.fill_rect(Rect::new(x, g.y, 1.0, g.h), col);
         k += 1.0;
     }
@@ -212,17 +251,17 @@ fn paint_one(ui: &mut Ui, s: &State, e: &EventsUi, front: bool) {
     let bipolar = os_model::target::bipolar(e.target);
     let base = if bipolar { y_of(g, 0.5) } else { g.bottom() };
     if bipolar {
-        ui.c.fill_rect(Rect::new(g.x, base.round(), g.w, 1.0), t.s(0x4a5053));
+        ui.c.fill_rect(Rect::new(g.x, base.round(), g.w, 1.0), strong);
     }
     if let Some((a, b)) = e.sel {
         let (xa, xb) = (x_in(s, e, f64::from(a)), x_in(s, e, f64::from(b)));
-        ui.c.fill_rect(Rect::new(xa, g.y, (xb - xa).max(1.0), g.h), t.s(0x46525a));
-        ui.c.fill_rect(Rect::new(xa, r.y, (xb - xa).max(1.0), r.h), accent.mix(t.s(0x2a2e30), 0.5));
+        ui.c.fill_rect(Rect::new(xa, g.y, (xb - xa).max(1.0), g.h), if studio { accent.with_alpha(50) } else { t.s(0x46525a) });
+        ui.c.fill_rect(Rect::new(xa, r.y, (xb - xa).max(1.0), r.h), accent.mix(ruler_bg, 0.5));
     }
 
     // The events: each one's level held until the next.
     let points = events::points_of(s, e.target);
-    let fill = accent.mix(t.s(0x34393b), 0.55);
+    let fill = accent.mix(field, 0.55);
     for (i, &(tick, v)) in points.iter().enumerate() {
         let xa = x_in(s, e, f64::from(tick)).floor();
         let xb = points.get(i + 1).map_or(g.right(), |n| x_in(s, e, f64::from(n.0)).floor());
@@ -248,7 +287,7 @@ fn paint_one(ui: &mut Ui, s: &State, e: &EventsUi, front: bool) {
         label(ui, Font::new(12), g.x - 6.0, y_of(g, lv).clamp(g.y + 6.0, g.bottom() - 6.0), true, t.text_dim, &text);
     }
     if points.is_empty() {
-        let msg = "No events for this control in this pattern: draw some";
+        let msg = language.text(if studio { "Draw here" } else { "No events for this control in this pattern: draw some" });
         let w = ui.c.text_width(Font::new(14), msg);
         label(ui, Font::new(14), (g.cx() - w / 2.0).round(), g.cy(), false, t.text_dim, msg);
     }

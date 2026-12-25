@@ -34,7 +34,7 @@ fn lines(ui: &mut Ui, query: &str, width: f32) -> Vec<(String, bool)> {
     let mut add = |text: &str, heading: bool| {
         // Measure every line with the exact same font used for painting.
         out.extend(
-            crate::help::wrap_lines(ui, font(heading), text, width)
+            crate::help::wrap_lines(ui, font(ui, heading), text, width)
                 .into_iter()
                 .map(|l| (l, heading)),
         );
@@ -75,29 +75,28 @@ fn lines(ui: &mut Ui, query: &str, width: f32) -> Vec<(String, bool)> {
     }
     out
 }
-fn font(heading: bool) -> Font {
-    if heading {
-        Font::new(12).bold()
-    } else {
-        Font::new(12)
-    }
+fn font(ui: &Ui, heading: bool) -> Font {
+    let font = Font::new(if ui.t.style.studio() { 14 } else { 12 });
+    if heading { font.bold() } else { font }
 }
 
 pub fn paint_rows(ui: &mut Ui, body: Rect, offset: f32, query: &str) -> f32 {
-    const LINE: f32 = 18.;
+    let studio = ui.t.style.studio();
+    let high = if studio { 20. } else { 18. };
     let rows = lines(ui, query, body.w);
     for (i, (line, heading)) in rows.iter().enumerate() {
-        let y = body.y + i as f32 * LINE - offset;
-        if y + LINE >= body.y && y < body.bottom() {
-            let ink = if *heading {
+        let y = body.y + i as f32 * high - offset;
+        if y + high >= body.y && y < body.bottom() {
+            let ink = if *heading && !studio {
                 ui.t.h(0xb5d98b)
             } else {
                 ui.t.text
             };
-            ui.c.text_clip(font(*heading), body.x, y, body.w, ink, line);
+            let font = font(ui, *heading);
+            ui.c.text_clip(font, body.x, y, body.w, ink, line);
         }
     }
-    rows.len() as f32 * LINE
+    rows.len() as f32 * high
 }
 
 #[cfg(test)]

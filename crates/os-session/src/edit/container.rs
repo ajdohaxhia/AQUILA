@@ -304,7 +304,7 @@ pub fn wrap_slot_in(s: &mut crate::session::Session, t: u16, slot: u8, all: bool
         crate::edit::mixer::clear_slot(s, t, k);
     }
     if let Some(m) = crate::edit::mixer::track_mut(s, t) {
-        m.slots[usize::from(slot)] = Some(SlotPlugin { id: Id::NONE, name: CONTAINER.into(), state: encode(&list) });
+        m.slots[usize::from(slot)] = Some(SlotPlugin { id: Id::NONE, name: CONTAINER.into(), state: encode(&list), midi: Default::default() });
         if keep_mix {
             (m.slot_mix[usize::from(slot)], m.slot_on[usize::from(slot)]) = kept;
         }

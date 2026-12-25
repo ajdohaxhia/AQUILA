@@ -26,6 +26,18 @@ use crate::stream::{Played, Summary};
 use crate::view::{self, Frames, Hit, Model, SampleView, Target, ViewState, Wave};
 use crate::Shared;
 
+// Select at paint/menu-open time so an already open sampler follows later host theme changes.
+fn menu_palette(host: &os_theme::Palette) -> os_theme::Palette {
+    if matches!(host.stock_editor_theme(), os_theme::StockEditorTheme::Original)
+        && host.menu_pop.hsl().2 > 0.5
+    {
+        host.clone()
+    } else {
+        // Dedicated stock-editor looks already recolor the authored menu at presentation.
+        os_plugkit::palette()
+    }
+}
+
 pub struct SamplerEditor {
     pub params: Arc<SamplerParams>,
     pub shared: Arc<Shared>,
@@ -221,11 +233,17 @@ pub fn knob_px(id: &str) -> f32 {
         "fx_start" | "fx_length" => 1000.0,
         "fx_eq" | "fx_rm_freq" => 128.0,
         "ts_mul" => 400.0,
-        "ts_pitch" => 640.0,
+        "ts_pitch" | "ts_formant" => 640.0,
         "ts_time" => params::TIME_PX,
         "f_cut" | "f_res" => 500.0,
         _ => 256.0,
     }
+}
+
+const PITCH_STEPS: [u32; 5] = [1, 5, 10, 50, 100];
+
+fn pitch_norm(cents: f64) -> f32 {
+    ((cents + 1200.0) / 2400.0).clamp(0.0, 1.0) as f32
 }
 
 /// Fine (Ctrl) slow-down of a knob.
@@ -237,18 +255,36 @@ pub fn fine_factor(id: &str) -> f32 {
     }
 }
 
+/// The note lengths of the "Beat division" menus: 1/n of a whole note.
+const BEAT_DENOMINATORS: [u8; 7] = [1, 2, 4, 8, 16, 32, 64];
+
+/// Knob position of a time knob (an envelope stage, an LFO's period) for a 1/`denominator` note while its times follow
+/// the tempo: they are kept at 120 BPM, two seconds to the whole note.
+fn division_norm(denominator: u8) -> f32 {
+    time_knob_norm(2.0 / f64::from(denominator))
+}
+
+/// The envelope a stage's time knob belongs to.
+fn envelope_stage(id: &str) -> Option<&str> {
+    let (prefix, stage) = id.split_once('_')?;
+    (view::ENV_PREFIX[1..].contains(&prefix) && matches!(stage, "delay" | "att" | "hold" | "dec" | "rel")).then_some(prefix)
+}
+
 /// Envelope time knobs (the ones with the Set ▸ steps submenu).
 fn is_time_knob(id: &str) -> bool {
     id.starts_with("env") && ["_delay", "_att", "_hold", "_dec", "_rel", "_lfo_delay", "_lfo_att"].iter().any(|s| id.ends_with(s))
 }
 
-/// Knob position of an envelope time knob for `secs` seconds (inverse of the envelope time law).
-pub fn time_knob_norm(secs: f64, falling: bool) -> f32 {
-    let s = if falling { (secs - 0.009).max(0.0) } else { secs.max(0.0) };
-    let g100 = 2f64.powf(100.0 / 6553.6);
-    let g = s / 0.063922 + g100;
-    let field = 6553.6 * g.log2();
-    (field / 65536.0).clamp(0.0, 1.0) as f32
+/// Seconds of a time knob at position `norm`, at 120 BPM while its times follow the tempo (the law of
+/// `os_dsp::articulator::knob_ticks`, before it takes whole ticks).
+fn time_knob_secs(norm: f32) -> f64 {
+    let field = params::time_field(norm);
+    if field < 101 { 0.0 } else { 0.064 * ((f64::from(field) / 65536.0 * 1001f64.ln()).exp() - 1.0) }
+}
+
+/// Knob position of a time knob for `secs` seconds (the inverse of `time_knob_secs`).
+pub fn time_knob_norm(secs: f64) -> f32 {
+    ((secs.max(0.0) / 0.064 + 1.0).ln() / 1001f64.ln()).clamp(0.0, 1.0) as f32
 }
 
 /// Parses a typed value into a knob position (spec §2.2 "Type in value").
@@ -260,6 +296,7 @@ pub fn parse_value(vals: &Vals, id: &str, text: &str) -> Option<f32> {
     let suffix = id.split_once('_').map_or(id, |(a, b)| if a.starts_with("env") { b } else { id });
     let v = match suffix {
         "ts_pitch" => (n + 1200.0) / 2400.0,
+        "ts_formant" => (n + 12.0) / 24.0,
         "ts_mul" => (((n / 100.0).max(1e-3)).log2() / 4.0) + 0.5,
         "ts_time" => {
             // "bars:steps:ticks" or a number of beats.
@@ -322,6 +359,9 @@ pub enum Cmd {
     Reset,
     /// Envelope time knob: the stage lasts `n` steps (16ths of a bar) at the host tempo.
     Steps(i32),
+    LfoDivision(u8),
+    EnvDivision(u8),
+    PitchSnap(u32),
     CopyValue,
     PasteValue,
     TypeIn,
@@ -338,6 +378,7 @@ pub enum Cmd {
     Properties,
     Spectrum,
     Multichannel,
+    Zoom(i8),
     Recent(String),
     Browse,
     /// "Create automation clip" (host link).
@@ -444,7 +485,7 @@ pub enum Btn {
 #[derive(Clone, Debug)]
 enum Drag {
     Knob { id: String },
-    Slider { id: String, track: Rect },
+    Slider { id: String, track: Rect, origin: f32 },
     KeyScroll { x0: f32, s0: f32, ratio: f32 },
     Keys,
     /// The sample sounding at its root note while the waveform is held (`held`).
@@ -472,8 +513,9 @@ pub struct Logic {
     /// Writes to the state from the editor, and how many of them the host was told of (`take_edit`).
     made: std::cell::Cell<u64>,
     told: u64,
-    /// TIME knob drags: the position before snapping to whole steps.
-    time_drag: f32,
+    /// Unquantized position for snapped knob drags.
+    raw_knob_drag: f32,
+    wheel_steps: os_plugkit::control_input::WheelSteps<String>,
 }
 
 impl Logic {
@@ -508,8 +550,14 @@ impl Logic {
             hosted: false,
             made: std::cell::Cell::new(0),
             told: 0,
-            time_drag: 0.0,
+            raw_knob_drag: 0.0,
+            wheel_steps: Default::default(),
         }
+    }
+
+    fn pitch_step(&self) -> u32 {
+        let cents = self.params.pitch_snap.load(Ordering::Relaxed);
+        if PITCH_STEPS.contains(&cents) { cents } else { 1 }
     }
 
     fn at(&self, x: f32, y: f32) -> Option<Target> {
@@ -640,7 +688,7 @@ impl Logic {
                 self.stretch_touch(&id);
                 self.begin(&id);
                 self.hint_for(&id);
-                self.time_drag = self.vals.norm(&id);
+                self.raw_knob_drag = self.vals.norm(&id);
                 self.view.pressed = Some(Target::Knob(id.clone()));
                 self.drag = Some(Drag::Knob { id });
                 return vec![Act::Lock, Act::Repaint];
@@ -651,14 +699,19 @@ impl Logic {
                 self.set(&id, (x - track.x) / track.w);
                 self.hint_for(&id);
                 self.view.pressed = Some(Target::Slider(id.clone(), track));
-                self.drag = Some(Drag::Slider { id, track });
+                self.drag = Some(Drag::Slider { id, track, origin: x });
             }
             Target::Toggle(id) => {
                 let v = self.vals.norm(&id);
                 self.edit(&id, if v > 0.5 { 0.0 } else { 1.0 });
                 self.hint = self.hover_hint(x, y);
             }
-            Target::Set(id, plain) => self.edit_plain(&id, plain),
+            Target::Set(id, plain) => {
+                self.edit_plain(&id, plain);
+                if id == "ts_mode" && params::stretch_realtime(plain as i32) {
+                    self.realtime_picked();
+                }
+            }
             Target::List(id) => {
                 let r = self.hits.iter().rev().find(|h| h.t == Target::List(id.clone())).map(|h| h.r).unwrap_or_default();
                 return vec![Act::Menu(MenuReq::List(id), r.x, r.bottom())];
@@ -721,6 +774,7 @@ impl Logic {
                 self.move_overview(track, grab, x);
             }
             Target::WaveArrow(d) => self.scroll_wave(f64::from(d) * self.view.wave_len / 4.0),
+            Target::WaveZoom(command)=>self.zoom_wave(command),
             Target::WaveInfo => {
                 self.view.multichannel = !self.view.multichannel;
             }
@@ -764,7 +818,7 @@ impl Logic {
                 self.hint = format!("Root note: {}", params::note_name(k));
                 vec![Act::Repaint]
             }
-            Target::Wave(_) | Target::Overview(_) | Target::WaveInfo => vec![Act::Menu(MenuReq::Wave, x, y)],
+            Target::Wave(_) | Target::Overview(_) | Target::WaveInfo | Target::WaveZoom(_) => vec![Act::Menu(MenuReq::Wave, x, y)],
             Target::FileOpen | Target::FileName => vec![Act::Menu(MenuReq::History, x, y)],
             Target::EnvMenu => vec![Act::Menu(MenuReq::EnvPresets, x, y)],
             _ => vec![],
@@ -787,6 +841,29 @@ impl Logic {
         self.view.wave_start = (self.view.wave_start + d).clamp(0.0, (1.0 - self.view.wave_len).max(0.0));
     }
 
+    /// An idle preference change requests a repaint without resetting the viewed range or sound.
+    fn sync_view_preferences(&mut self,wave_controls:bool)->bool {
+        if self.view.wave_controls==wave_controls{return false;}
+        self.view.wave_controls=wave_controls;
+        true
+    }
+
+    fn zoom_floor(&self)->f64 {
+        let frames=self.params.frames.load(Ordering::Relaxed).max(1) as f64;
+        (16./frames).min(1e-4).max(1e-12)
+    }
+    fn zoom_wave(&mut self,command:i8) {
+        if command==0 {self.view.wave_start=0.;self.view.wave_len=1.;return;}
+        let centre=self.view.wave_start+self.view.wave_len/2.;
+        let len=match command {
+            -1=>self.view.wave_len*2.,1=>self.view.wave_len/2.,
+            2=>f64::from(view::wave_area().w)/self.params.frames.load(Ordering::Relaxed).max(1) as f64,
+            _=>return,
+        }.clamp(self.zoom_floor(),1.);
+        self.view.wave_len=len;
+        self.view.wave_start=(centre-len/2.).clamp(0.,1.-len);
+    }
+
     fn move_overview(&mut self, track: Rect, grab: f64, x: f32) {
         let f = f64::from((x - track.x) / track.w);
         self.view.wave_start = (f - grab).clamp(0.0, (1.0 - self.view.wave_len).max(0.0));
@@ -799,7 +876,8 @@ impl Logic {
             *moved = (x-origin.0).abs().max((y-origin.1).abs()) > 5.0 && (x < 0.0 || y < 0.0 || x >= view::W as f32 || y >= view::H as f32);
         }
         match self.drag.clone() {
-            Some(Drag::Slider { id, track }) => {
+            Some(Drag::Slider { id, track, origin }) => {
+                let x = origin + os_plugkit::control_input::drag(x - origin);
                 self.set(&id, (x - track.x) / track.w);
                 self.hint_for(&id);
                 vec![Act::Repaint]
@@ -883,14 +961,23 @@ impl Logic {
     /// Locked knob drag: `dy` logical px (down positive).
     pub fn delta(&mut self, _dx: f32, dy: f32, m: Mods) -> Vec<Act> {
         let Some(Drag::Knob { id }) = self.drag.clone() else { return vec![] };
-        let mut rate = 1.0 / knob_px(&id);
+        let mut rate = os_plugkit::control_input::drag(1.0 / knob_px(&id));
         if m.ctrl {
             rate *= fine_factor(&id);
         }
         let v = if id == "ts_time" {
             // TIME lands on whole steps; the drag itself keeps its fractions.
-            self.time_drag = (self.time_drag - dy * rate).clamp(0.0, 1.0);
-            params::time_snap(self.time_drag)
+            self.raw_knob_drag = (self.raw_knob_drag - dy * rate).clamp(0.0, 1.0);
+            params::time_snap(self.raw_knob_drag)
+        } else if id == "ts_pitch" {
+            self.raw_knob_drag = (self.raw_knob_drag - dy * rate).clamp(0.0, 1.0);
+            let step = f64::from(self.pitch_step());
+            if m.ctrl || step == 1.0 {
+                self.raw_knob_drag
+            } else {
+                let cents = f64::from(self.raw_knob_drag) * 2400.0 - 1200.0;
+                pitch_norm((cents / step).round() * step)
+            }
         } else {
             self.vals.norm(&id) - dy * rate
         };
@@ -965,6 +1052,14 @@ impl Logic {
                     } else {
                         0.0
                     }
+                } else if id == "ts_pitch" && !m.ctrl && self.pitch_step() > 1 && notches != 0.0 {
+                    let step = f64::from(self.pitch_step());
+                    let units = params::ts_cents(cur) / step;
+                    let edge = if notches > 0.0 { units.floor() } else { units.ceil() };
+                    let ticks = notches.signum() * notches.abs().round().max(1.0);
+                    let count = f64::from(self.wheel_steps.take(id.clone(), ticks));
+                    if count == 0.0 { return vec![]; }
+                    pitch_norm((edge + count) * step)
                 } else {
                     let px = if m.ctrl {
                         4.0
@@ -974,7 +1069,7 @@ impl Logic {
                         8.0
                     };
                     let px_range = if id == "fine" { 200.0 } else { knob_px(&id) };
-                    cur + notches * px / px_range
+                    cur + os_plugkit::control_input::wheel(notches) * px / px_range
                 };
                 let v = if id == "ts_time" { params::time_snap(v.clamp(0.0, 1.0)) } else { v };
                 self.stretch_touch(&id);
@@ -1002,16 +1097,45 @@ impl Logic {
                 if m.ctrl || m.shift {
                     self.scroll_wave(-f64::from(notches) * self.view.wave_len / 8.0);
                 } else {
-                    // Zoom around the mouse, ×1.167 per notch (measured).
-                    let f = self.view.wave_start + f64::from((x - area.x) / area.w) * self.view.wave_len;
-                    let len = (self.view.wave_len / 1.167f64.powf(f64::from(notches))).clamp(1e-4, 1.0);
-                    let u = f64::from((x - area.x) / area.w).clamp(0.0, 1.0);
-                    self.view.wave_len = len;
-                    self.view.wave_start = (f - u * len).clamp(0.0, (1.0 - len).max(0.0));
+                    self.zoom_at(x, area, 1.167f64.powf(f64::from(notches)));
                 }
                 vec![Act::Repaint]
             }
             _ => vec![],
+        }
+    }
+
+    fn zoom_at(&mut self, x: f32, area: Rect, factor: f64) {
+        let u = f64::from((x - area.x) / area.w).clamp(0.0, 1.0);
+        let frame = self.view.wave_start + u * self.view.wave_len;
+        let len = (self.view.wave_len / factor).clamp(self.zoom_floor(), 1.0);
+        self.view.wave_len = len;
+        self.view.wave_start = (frame - u * len).clamp(0.0, 1.0 - len);
+    }
+
+    #[cfg(any(windows, target_os = "macos", test))]
+    fn magnify(&mut self, x: f32, y: f32, factor: f64) -> Vec<Act> {
+        if self.dragging() || !factor.is_finite() || factor <= 0.0 || factor == 1.0 {
+            return vec![];
+        }
+        match self.at(x, y) {
+            Some(Target::Wave(area) | Target::Overview(area)) => {
+                self.zoom_at(x, area, factor);
+                vec![Act::Repaint]
+            }
+            _ => vec![],
+        }
+    }
+
+    #[cfg(any(windows, test))]
+    fn windows_wheel(&mut self, x: f32, y: f32, word: usize, keys: Mods) -> Vec<Act> {
+        let notches = ((word >> 16) as u16 as i16) as f32 / 120.0;
+        // Windows encodes the fallback pinch as WM_MOUSEWHEEL with MK_CONTROL set in the message.
+        const MK_CONTROL: usize = 0x0008;
+        if word & MK_CONTROL != 0 && !keys.ctrl {
+            self.magnify(x, y, 1.167f64.powf(f64::from(notches)))
+        } else {
+            self.wheel(x, y, notches, keys)
         }
     }
 
@@ -1087,6 +1211,12 @@ impl Logic {
                 m.sep();
                 m.add(MenuItem::item("Spectrum view").mark(Mark::Check(self.view.spectrum)), Cmd::Spectrum);
                 m.add(MenuItem::item("Multichannel waveform view").mark(Mark::Check(self.view.multichannel)), Cmd::Multichannel);
+                if self.view.wave_controls {
+                    m.sep();
+                    for (label,command)in [("Zoom in",1),("Zoom out",-1),("Fit whole sample",0),("Sample detail (1:1)",2)] {
+                        m.add(MenuItem::item(label).enabled(has),Cmd::Zoom(command));
+                    }
+                }
                 m
             }
             MenuReq::EnvPresets => {
@@ -1134,6 +1264,41 @@ impl Logic {
             m.add(MenuItem::Column, Cmd::None);
         }
         m.add(MenuItem::item("Reset"), Cmd::Reset);
+        if id == "ts_pitch" && os_plugkit::visibility::sampler_stretch_pitch_snap() {
+            let row = m.add(MenuItem::item("Pitch snap").sub(), Cmd::None);
+            let mut steps = MenuDef::new(MenuStyle::Context);
+            for cents in PITCH_STEPS {
+                let label = if cents == 1 { "1 cent".into() } else { format!("{cents} cents") };
+                steps.add(MenuItem::item(&label).mark(Mark::Radio(cents == self.pitch_step())), Cmd::PitchSnap(cents));
+            }
+            m.subs.push((row, steps));
+        }
+        if let Some(prefix) = id.strip_suffix("_lfo_speed")
+            && os_plugkit::visibility::sampler_lfo_beat_divisions()
+        {
+            let row = m.add(MenuItem::item("Beat division").sub(), Cmd::None);
+            let mut divisions = MenuDef::new(MenuStyle::Context);
+            let sync_on = self.vals.plain(&format!("{prefix}_lfo_tempo")) > 0.5;
+            for denominator in BEAT_DENOMINATORS {
+                let current = sync_on && (self.vals.norm(id) - division_norm(denominator)).abs() < 0.0001;
+                divisions.add(MenuItem::item(&format!("1/{denominator}")).mark(Mark::Radio(current)),
+                    Cmd::LfoDivision(denominator));
+            }
+            m.subs.push((row, divisions));
+        }
+        if let Some(prefix) = envelope_stage(id)
+            && os_plugkit::visibility::sampler_env_beat_divisions()
+        {
+            let row = m.add(MenuItem::item("Beat division").sub(), Cmd::None);
+            let mut divisions = MenuDef::new(MenuStyle::Context);
+            let synced = self.vals.plain(&format!("{prefix}_tempo")) > 0.5;
+            for denominator in BEAT_DENOMINATORS {
+                let current = synced && (self.vals.norm(id) - division_norm(denominator)).abs() < 0.0001;
+                divisions.add(MenuItem::item(&format!("1/{denominator}")).mark(Mark::Radio(current)),
+                    Cmd::EnvDivision(denominator));
+            }
+            m.subs.push((row, divisions));
+        }
         if is_time_knob(id) {
             let i = m.add(MenuItem::item("Set").sub(), Cmd::None);
             let mut s = MenuDef::new(MenuStyle::Context);
@@ -1173,11 +1338,47 @@ impl Logic {
             Cmd::None => return vec![],
             Cmd::Automate => return vec![Act::Automate(id)],
             Cmd::Reset => self.reset(&id),
+            Cmd::PitchSnap(cents) => {
+                self.raw().pitch_snap.store(cents, Ordering::Relaxed);
+                self.hint = format!("Stretch pitch snap: {cents} cents");
+            }
+            Cmd::LfoDivision(denominator) => {
+                let Some(prefix) = id.strip_suffix("_lfo_speed") else { return vec![] };
+                if !BEAT_DENOMINATORS.contains(&denominator) {
+                    return vec![];
+                }
+                let sync = format!("{prefix}_lfo_tempo");
+                if self.vals.plain(&sync) < 0.5 {
+                    self.edit_plain(&sync, 1.0);
+                }
+                self.edit(&id, division_norm(denominator));
+                self.hint = format!("LFO rate: 1/{denominator} note");
+            }
+            Cmd::EnvDivision(denominator) => {
+                let Some(prefix) = envelope_stage(&id) else { return vec![] };
+                if !BEAT_DENOMINATORS.contains(&denominator) { return vec![]; }
+                let sync = format!("{prefix}_tempo");
+                // Enabling the envelope's existing tempo mode must preserve the other stages
+                // at the current tempo. Their times then follow subsequent tempo changes.
+                if self.vals.plain(&sync) < 0.5 {
+                    let tempo_scale = self.shared.tempo().max(1.0) / 120.0;
+                    for stage in ["delay", "att", "hold", "dec", "rel"] {
+                        let other = format!("{prefix}_{stage}");
+                        let secs = time_knob_secs(self.vals.norm(&other));
+                        if other == id || secs <= 0.0 { continue; }
+                        self.edit(&other, time_knob_norm(secs * tempo_scale));
+                    }
+                    self.edit_plain(&sync, 1.0);
+                }
+                self.edit(&id, division_norm(denominator));
+                self.hint = format!("Envelope time: 1/{denominator} note");
+            }
             Cmd::Steps(n) => {
                 // A step is a 16th of a bar (4 per beat).
-                let secs = f64::from(n) * 60.0 / self.shared.tempo() / 4.0;
-                let falling = id.ends_with("_dec") || id.ends_with("_rel");
-                self.edit(&id, time_knob_norm(secs, falling));
+                let tempo = envelope_stage(&id).filter(|prefix| self.vals.plain(&format!("{prefix}_tempo")) > 0.5)
+                    .map_or_else(|| self.shared.tempo(), |_| 120.0);
+                let secs = f64::from(n) * 60.0 / tempo / 4.0;
+                self.edit(&id, time_knob_norm(secs));
                 self.hint_for(&id);
             }
             Cmd::CopyValue => self.copied = Some(self.vals.norm(&id)),
@@ -1220,6 +1421,7 @@ impl Logic {
             }
             Cmd::Spectrum => self.view.spectrum = !self.view.spectrum,
             Cmd::Multichannel => self.view.multichannel = !self.view.multichannel,
+            Cmd::Zoom(command)=>self.zoom_wave(command),
             Cmd::Recent(p) => return vec![Act::Load(p)],
             Cmd::Browse => return vec![Act::OpenDialog],
         }
@@ -1371,7 +1573,7 @@ pub fn paste_path() -> Option<PathBuf> {
 /// played sample on disk (Keep on disk) with the editor's summary of it and the frames of a zoomed-in view.
 pub enum Shown {
     None,
-    Ram(Arc<os_engine::Sample>),
+    Ram(Arc<os_engine::Sample>, Option<Arc<view::Peaks>>),
     Disk { played: Arc<Played>, summary: Option<Arc<Summary>>, near: Option<Arc<Near>> },
 }
 
@@ -1386,18 +1588,30 @@ impl Shown {
         }
         let s = shared.processed.lock().ok().and_then(|p| p.as_ref().and_then(|p| p.sample.clone()));
         match s.or_else(|| shared.raw.lock().ok().and_then(|r| r.clone())) {
-            Some(s) => Shown::Ram(s),
-            None => Shown::None,
+            Some(s) => {
+                let peaks = near.map(|cache| cache.ram_peaks(&s));
+                Shown::Ram(s, peaks)
+            },
+            None => {
+                if let Some(cache) = near { *cache = NearCache::default(); }
+                Shown::None
+            },
         }
     }
 
     pub fn wave(&self) -> Option<Wave<'_>> {
         match self {
             Shown::None => None,
-            Shown::Ram(s) => Some(Wave::of(s)),
+            Shown::Ram(s, peaks) => {
+                let mut wave = Wave::of(s);
+                wave.stereo = peaks.as_ref().map(|p| p.stereo);
+                wave.near.peaks = peaks.as_deref();
+                wave.whole.peaks = peaks.as_deref();
+                Some(wave)
+            },
             Shown::Disk { played, summary, near } => {
-                let whole = summary.as_ref().map_or(Frames::NONE, |s| Frames { left: &s.left, right: &s.right, first: 0, step: s.step });
-                let near = near.as_ref().map_or(whole, |n| Frames { left: &n.left, right: &n.right, first: n.first, step: 1 });
+                let whole = summary.as_ref().map_or(Frames::NONE, |s| Frames { left: &s.left, right: &s.right, first: 0, step: s.step, peaks: Some(&s.peaks) });
+                let near = near.as_ref().map_or(whole, |n| Frames { left: &n.left, right: &n.right, first: n.first, step: 1, peaks: None });
                 let stereo = summary.as_ref().map_or(played.disk().layout().channels > 1, |s| s.stereo);
                 Some(Wave { frames: played.frames(), rate: played.rate(), stereo: Some(stereo), on_disk: true, near, whole })
             }
@@ -1408,7 +1622,7 @@ impl Shown {
     pub fn spectrum<'c>(&self, cache: &'c mut SpectrumCache, version: u64, st: &ViewState) -> Option<(usize, usize, &'c [u32])> {
         match self {
             Shown::None => None,
-            Shown::Ram(s) => Some(cache.get(version, st, s)),
+            Shown::Ram(s, _) => Some(cache.get(version, st, s)),
             Shown::Disk { played, .. } => {
                 let (n, rate) = (played.frames(), played.rate());
                 Some(cache.get_with(version, st, n, |v0, vl, w, h| view::spectrogram_by(n, rate, v0, vl, w, h, |start, mid| disk_mid(played, start, mid))))
@@ -1420,7 +1634,7 @@ impl Shown {
     pub fn tones<'c>(&'c self, cache: &'c mut ToneCache, version: u64) -> Option<&'c os_dsp::tone::Tones> {
         match self {
             Shown::None => None,
-            Shown::Ram(s) => Some(cache.get(version, s)),
+            Shown::Ram(s, _) => Some(cache.get(version, s)),
             Shown::Disk { summary, .. } => summary.as_ref().map(|s| &s.tones),
         }
     }
@@ -1449,13 +1663,26 @@ pub struct Near {
 pub struct NearCache {
     key: Option<(u64, usize, usize)>,
     near: Option<Arc<Near>>,
+    // Keep identity without retaining the audio when Keep on disk releases it.
+    ram: Option<(std::sync::Weak<os_engine::Sample>, Arc<view::Peaks>)>,
 }
 
 impl NearCache {
+    fn ram_peaks(&mut self, sample: &Arc<os_engine::Sample>) -> Arc<view::Peaks> {
+        self.near = None;
+        self.key = None;
+        if let Some((cached, peaks)) = &self.ram {
+            if std::ptr::eq(cached.as_ptr(), Arc::as_ptr(sample)) { return peaks.clone(); }
+        }
+        let peaks = Arc::new(view::Peaks::of(sample));
+        self.ram = Some((Arc::downgrade(sample), peaks.clone()));
+        peaks
+    }
     /// The widest view whose frames are read: wider views draw the summary.
     pub const MAX: usize = 1 << 16;
 
     fn get(&mut self, version: u64, st: &ViewState, played: &Played) -> Option<Arc<Near>> {
+        self.ram = None;
         let n = played.frames();
         let (v0, vl) = view::wave_range(st, n);
         if vl > Self::MAX as f64 {
@@ -1802,8 +2029,7 @@ mod win32 {
                     GetWindowRect(hwnd, &mut r);
                     let (sx, sy) = xy(lp);
                     let (x, y) = w.to_view((sx - r.left) as f32, (sy - r.top) as f32);
-                    let notches = ((wp >> 16) & 0xffff) as u16 as i16 as f32 / 120.0;
-                    let acts = w.logic.wheel(x, y, notches, mods());
+                    let acts = w.logic.windows_wheel(x, y, wp, mods());
                     w.run(acts);
                     0
                 }
@@ -1880,7 +2106,11 @@ mod win32 {
         /// Timer / parameter change: expire confirmed overlay values, refresh the lit keys, keep the processed sample
         /// current, repaint when anything shown changed.
         fn poll(&mut self) {
-            let mut dirty = self.logic.vals.expire();
+            if self.canvas.sync_stock_editor_theme() { self.invalidate(); }
+            let palette=super::menu_palette(&os_theme::current());
+            if self.palette!=palette {self.palette=palette;self.invalidate();}
+            let mut dirty=self.logic.sync_view_preferences(crate::show_wave_controls());
+            dirty |= self.logic.vals.expire();
             dirty |= self.logic.refresh_lit();
             if self.shared.stale(&self.params) {
                 self.shared.precompute_async(&self.params);
@@ -1948,7 +2178,7 @@ mod win32 {
                     Act::Menu(req, x, y) => {
                         let def = self.logic.menu(&req);
                         let (sx, sy) = self.screen(x, y);
-                        if let Some(cmd) = popup(self.hwnd, sx, sy, &def, &self.palette, self.scale) {
+                        if let Some(cmd) = popup(self.hwnd, sx, sy, &def, &super::menu_palette(&os_theme::current()), self.scale) {
                             let acts = self.logic.pick(&req, cmd, x, y);
                             self.run(acts);
                         }
@@ -2101,11 +2331,13 @@ mod win32 {
                     }
                     1
                 }
-                Cmd::Edited | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes => 0,
+                Cmd::Edited | Cmd::SidechainMenu | Cmd::SidechainStep | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes => 0,
             }
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
+            self.palette=super::menu_palette(&os_theme::current());
             unsafe {
                 let mut ps: PAINTSTRUCT = std::mem::zeroed();
                 let hdc = BeginPaint(self.hwnd, &mut ps);
@@ -2187,6 +2419,7 @@ mod win32 {
                     kmenu::paint(&mut pop.canvas, &pop.palette, &pop.items, &pop.layout, pop.style, 0.0, 0.0, pop.hover, pop.current);
                     let (w, h) = ((pop.layout.w * pop.scale).ceil() as u32, (pop.layout.h * pop.scale).ceil() as u32);
                     pop.buf.resize((w * h) as usize, 0);
+                    pop.canvas.sync_stock_editor_theme();
                     pop.canvas.copy_to_xrgb(&mut pop.buf);
                     let mut bmi: BITMAPINFO = std::mem::zeroed();
                     bmi.bmiHeader = BITMAPINFOHEADER {
@@ -2640,7 +2873,11 @@ mod gui {
 
     impl Ed {
         fn run(mut self) {
-            while let Some(input) = self.win.next() {
+            loop {
+                #[cfg(not(target_os = "macos"))]
+                let Some(input) = self.win.next() else { break };
+                #[cfg(target_os = "macos")]
+                let Some(input) = self.next_macos_input() else { break };
                 match input {
                     Input::Expose => self.dirty = true,
                     Input::Tick => self.poll(),
@@ -2689,6 +2926,21 @@ mod gui {
             }
         }
 
+        #[cfg(target_os = "macos")]
+        fn next_macos_input(&mut self) -> Option<Input> {
+            loop {
+                match self.win.next_with_magnification()? {
+                    px::GestureInput::Standard(input) => return Some(input),
+                    px::GestureInput::Magnify { x, y, scale } => {
+                        let (x, y) = self.to_view(x, y);
+                        let acts = self.logic.magnify(x, y, scale);
+                        self.act(acts);
+                        if self.dirty && self.win.idle() { self.paint(); }
+                    }
+                }
+            }
+        }
+
         fn mods(&self) -> Mods {
             let (ctrl, shift, alt) = self.win.mods();
             Mods { ctrl, shift, alt }
@@ -2717,7 +2969,11 @@ mod gui {
         /// Timer / parameter change: expire confirmed overlay values, refresh the lit keys, keep the processed sample
         /// current, repaint when anything shown changed.
         fn poll(&mut self) {
-            let mut dirty = self.logic.vals.expire();
+            if self.canvas.sync_stock_editor_theme() { self.dirty = true; }
+            let palette=super::menu_palette(&os_theme::current());
+            if self.palette!=palette {self.palette=palette;self.dirty=true;}
+            let mut dirty=self.logic.sync_view_preferences(crate::show_wave_controls());
+            dirty |= self.logic.vals.expire();
             dirty |= self.logic.refresh_lit();
             if self.shared.stale(&self.params) {
                 self.shared.precompute_async(&self.params);
@@ -2789,7 +3045,7 @@ mod gui {
                     Act::Menu(req, x, y) => {
                         let def = self.logic.menu(&req);
                         let (sx, sy) = self.screen(x, y);
-                        if let Some(cmd) = self.win.popup(sx, sy, &def.kit(), &self.palette, self.scale) {
+                        if let Some(cmd) = self.win.popup(sx, sy, &def.kit(), &super::menu_palette(&os_theme::current()), self.scale) {
                             let acts = self.logic.pick(&req, cmd, x, y);
                             self.act(acts);
                         }
@@ -2909,6 +3165,8 @@ mod gui {
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
+            self.palette=super::menu_palette(&os_theme::current());
             self.dirty = false;
             let path = self.params.sample_path.read().map(|p| p.clone()).unwrap_or_default();
             let shown = Shown::of(&self.shared, &self.logic.view, Some(&mut self.near));
@@ -2962,6 +3220,203 @@ mod gui {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sampler_light_panels_follow_host_and_keep_controls_and_parameters() {
+        let mut l=logic(0);
+        let signature=l.vals.signature();
+        for design in os_theme::Design::ALL {
+            for name in ["Moss Light","Umber Light","Peridot"] {
+                let text=os_theme::presets::PRESETS.iter().find(|(n,_)|*n==name).unwrap().1;
+                let host=os_theme::design::palette(design,Some(&os_theme::FlTheme::parse(text)));
+                let palette=menu_palette(&host);
+                assert_eq!(palette.window_body,host.window_body);
+                for scale in [1.,1.5,2.] {
+                    for tab in [0,1] {
+                        for fx in [0,1] {
+                            l.view.tab=tab;l.view.fx_page=fx;
+                            let mut c=os_ui::Canvas::new((view::W as f32*scale)as u32,(view::H as f32*scale)as u32,scale).unwrap();
+                            let sv=SampleView{sample:None,path:"synthetic.wav",bits:16,spectrum:None,tones:None};
+                            let hits=view::paint(&mut c,&palette,&l.vals,&l.view,&sv,"",false);
+                            let pixel=c.pixmap.pixel((2.*scale)as u32,(2.*scale)as u32).unwrap();
+                            assert_eq!((pixel.red(),pixel.green(),pixel.blue()),(host.window_body.r,host.window_body.g,host.window_body.b),"{name} {design:?} {tab} {scale}");
+                            assert!(hits.iter().any(|h|matches!(&h.t,Target::Knob(id)if id==if tab==0{"loop_start"}else{"f_cut"})));
+                            if tab==0 {
+                                let pixel=c.pixmap.pixel((17.*scale)as u32,(203.*scale)as u32).unwrap();
+                                assert_eq!((pixel.red(),pixel.green(),pixel.blue()),(host.toolbar.r,host.toolbar.g,host.toolbar.b),"Content panel follows {name}");
+                                assert!(hits.iter().any(|h|matches!(h.t,Target::FileOpen)));
+                            } else {
+                                assert!(hits.iter().any(|h|matches!(h.t,Target::RootReset)));
+                                assert!(hits.iter().any(|h|matches!(h.t,Target::Key(_))),"keyboard remains available");
+                            }
+                            assert_eq!(l.vals.signature(),signature,"appearance must not edit the sound");
+                        }
+                    }
+                }
+            }
+        }
+        let base=os_plugkit::palette();
+        assert_eq!(menu_palette(&base),base,"dark editor appearance is retained");
+    }
+
+    #[test]
+    fn waveform_visible_zoom_and_sample_detail_are_view_only_and_hide_safely() {
+        let mut l=logic(0);
+        let sample=Arc::new(os_engine::Sample{rate:48000,left:vec![0.1;48000],right:vec![0.1;48000]});
+        *l.shared.raw.lock().unwrap()=Some(sample.clone());
+        l.params.frames.store(48000,Ordering::Relaxed);
+        let signature=l.vals.signature();
+        let paint=|l:&mut Logic| {
+            let mut c=os_ui::Canvas::new(view::W,view::H,1.).unwrap();
+            let sv=SampleView{sample:Some(Wave::of(&sample)),path:"synthetic.wav",bits:16,spectrum:None,tones:None};
+            l.hits=view::paint(&mut c,&os_plugkit::palette(),&l.vals,&l.view,&sv,"",false);
+        };
+        paint(&mut l);
+        for command in [1,-1,2,0] {
+            let (x,y)=centre(&l,&Target::WaveZoom(command));
+            let actions=l.down(x,y,Btn::Left,Mods::default(),false);l.up(Btn::Left);
+            assert_eq!(actions,vec![Act::Repaint]);
+            match command {1=>assert_eq!(l.view.wave_len,0.5),-1|0=>assert_eq!(l.view.wave_len,1.),2=>assert!((l.view.wave_len*48000.-f64::from(view::wave_area().w)).abs()<1e-6),_=>unreachable!()}
+            assert_eq!(l.vals.signature(),signature);
+            assert!(l.held.is_none(),"view controls do not audition or hold a note");
+            paint(&mut l);
+        }
+        let def=l.menu(&MenuReq::Wave);
+        assert!(def.cmds.iter().any(|cmd|matches!(cmd,Cmd::Zoom(2))));
+        l.pick(&MenuReq::Wave,Cmd::Zoom(2),0.,0.);
+        let range=(l.view.wave_start,l.view.wave_len);
+        assert!(l.sync_view_preferences(false));paint(&mut l);
+        assert!(l.hits.iter().all(|h|!matches!(h.t,Target::WaveZoom(_))));
+        assert!(l.menu(&MenuReq::Wave).cmds.iter().all(|cmd|!matches!(cmd,Cmd::Zoom(_))));
+        assert_eq!((l.view.wave_start,l.view.wave_len),range,"hiding controls preserves the view");
+        assert_eq!(l.vals.signature(),signature);
+        l.params.frames.store(4_000_000_000,Ordering::Relaxed);
+        l.pick(&MenuReq::Wave,Cmd::Zoom(2),0.,0.);
+        assert!((view::wave_range(&l.view,4_000_000_000).1-f64::from(view::wave_area().w)).abs()<1e-6,"long samples can reach genuine sample detail below the former 1e-6 rendering floor");
+        assert!(l.view.wave_start>=0.&&l.view.wave_start+l.view.wave_len<=1.);
+    }
+
+    #[test]
+    fn sampler_idle_preference_refresh_preserves_the_view_and_sound() {
+        let mut l=logic(1);
+        l.view.wave_start=0.25;l.view.wave_len=0.125;l.view.wave_controls=true;
+        l.held=Some((60,100));
+        let before=l.view.clone();let signature=l.vals.signature();
+        assert!(l.sync_view_preferences(false),"the idle poll receives a repaint signal");
+        assert!(!l.sync_view_preferences(false),"unchanged settings do not keep repainting");
+        let mut expected=before.clone();expected.wave_controls=false;
+        assert_eq!(l.view,expected);assert_eq!(l.held,Some((60,100)));
+        assert_eq!(l.vals.signature(),signature);
+        assert!(l.sync_view_preferences(true));assert_eq!(l.view,before);
+        assert_eq!(l.vals.signature(),signature);
+    }
+
+    #[test]
+    fn light_host_themes_reach_sampler_context_and_choice_menus() {
+        use os_ui::kit::menu;
+        let l = logic(0);
+        let signature = l.vals.signature();
+        for design in os_theme::Design::ALL {
+            for name in ["Moss Light", "Umber Light", "Peridot"] {
+                let text = os_theme::presets::PRESETS.iter().find(|(n,_)| *n == name).unwrap().1;
+                let host = os_theme::design::palette(design, Some(&os_theme::FlTheme::parse(text)));
+                assert!(host.menu_pop.hsl().2 > 0.5, "{name}");
+                let chosen = menu_palette(&host);
+                assert_eq!(chosen.menu_pop, host.menu_pop, "{name}: context menu must follow the light host");
+                for request in [MenuReq::List("ts_mode".into()), MenuReq::Knob("ts_pitch".into()), MenuReq::Wave] {
+                    let def = l.menu(&request);
+                    for scale in [1., 1.5, 2.] {
+                        let mut canvas = os_ui::Canvas::new(1200, 1200, scale).unwrap();
+                        let layout = menu::layout(&mut canvas, &def.items, def.style);
+                        menu::paint(&mut canvas, &chosen, &def.items, &layout, def.style, 0., 0., None, None);
+                        let color = match def.style { MenuStyle::Context => host.menu_pop, MenuStyle::List => host.s(0x1d1e1f) };
+                        let pixel = canvas.pixmap.pixel(((layout.w-4.)*scale) as u32, (3.*scale) as u32).unwrap();
+                        assert_eq!((pixel.red(),pixel.green(),pixel.blue()), (color.r,color.g,color.b), "{name}: {:?} at {scale}", def.style);
+                    }
+                }
+            }
+        }
+        assert_eq!(l.vals.signature(), signature, "menu appearance cannot edit the sound");
+        assert_eq!(menu_palette(&os_plugkit::palette()), os_plugkit::palette(), "returning to dark restores the existing menu");
+    }
+
+    #[test]
+    fn waveform_zoom_pan_overview_and_reset_are_view_only() {
+        let mut l = logic(0);
+        let signature = l.vals.signature();
+        let area = view::wave_area();
+        let (x,y) = (area.x + area.w*0.7, area.cy());
+        let anchor = 0.7;
+        assert_eq!(l.wheel(x,y,10.,Mods::default()), vec![Act::Repaint]);
+        assert!(l.view.wave_len < 0.25);
+        assert!((l.view.wave_start+anchor*l.view.wave_len-anchor).abs() < 1e-6, "zoom stays anchored at the pointer");
+        let len=l.view.wave_len;let start=l.view.wave_start;
+        l.wheel(x,y,1.,Mods { ctrl:true,..Mods::default() });
+        assert_eq!(l.view.wave_len,len);
+        assert!(l.view.wave_start<start);
+        let ov=view::overview_track();
+        l.down(ov.x+ov.w*0.3,ov.cy(),Btn::Left,Mods::default(),false);
+        l.moved(ov.x+ov.w*0.5,ov.cy(),Mods::default());l.up(Btn::Left);
+        assert!(l.view.wave_start>0.3 && l.view.wave_start<0.6);
+        assert_eq!(l.view.wave_len,len);
+        let (ax,ay)=centre(&l,&Target::WaveArrow(1));let start=l.view.wave_start;
+        l.down(ax,ay,Btn::Left,Mods::default(),false);l.up(Btn::Left);
+        assert!(l.view.wave_start>start);
+        l.wheel(x,y,1000.,Mods::default());
+        assert_eq!(l.view.wave_len,1e-4);
+        assert!(l.view.wave_start>=0. && l.view.wave_start+l.view.wave_len<=1.);
+        l.down(x,y,Btn::Left,Mods::default(),true);l.up(Btn::Left);
+        assert_eq!((l.view.wave_start,l.view.wave_len),(0.,1.));
+        assert_eq!(l.vals.signature(),signature,"zoom never changes sample trimming, loop points or DSP values");
+        assert!(!l.dragging());
+        let def=l.menu(&MenuReq::Wave);
+        assert!(!def.items.is_empty(),"waveform right-click remains available");
+    }
+
+    #[test]
+    fn waveform_pinch_anchors_the_pointer_and_excludes_other_controls() {
+        let mut editor = logic(0);
+        let settings = editor.vals.signature();
+        let wave = view::wave_area();
+        let x = wave.x + wave.w * 0.25;
+        let y = wave.cy();
+        assert_eq!(editor.magnify(x, y, 2.0), vec![Act::Repaint]);
+        assert_eq!(editor.view.wave_len, 0.5);
+        assert!((editor.view.wave_start - 0.125).abs() < 1e-6);
+        assert_eq!(editor.magnify(x, y, 0.5), vec![Act::Repaint]);
+        assert_eq!((editor.view.wave_start, editor.view.wave_len), (0., 1.));
+        assert!(editor.magnify(x, y, f64::NAN).is_empty());
+
+        let pinch = (120usize << 16) | 0x0008;
+        assert_eq!(editor.windows_wheel(x, y, pinch, Mods::default()), vec![Act::Repaint]);
+        let (start, zoom) = (editor.view.wave_start, editor.view.wave_len);
+        assert!((start + zoom * 0.25 - 0.25).abs() < 1e-6);
+        assert!(zoom < 1.0);
+        editor.windows_wheel(x, y, pinch, Mods { ctrl: true, ..Mods::default() });
+        assert_eq!(editor.view.wave_len, zoom);
+        assert!(editor.view.wave_start < start, "physical Ctrl+wheel still pans");
+        let (knob_x, knob_y) = centre(&editor, &Target::Knob("ts_pitch".into()));
+        assert!(editor.windows_wheel(knob_x, knob_y, pinch, Mods::default()).is_empty());
+        assert_eq!(editor.vals.signature(), settings);
+    }
+
+    #[test]
+    fn waveform_peak_cache_reuses_unchanged_audio_and_drops_replaced_samples() {
+        let sample = Arc::new(os_engine::Sample { rate: 48000, left: vec![0.1; 1000], right: vec![0.2; 1000] });
+        let mut cache = NearCache::default();
+        let first = cache.ram_peaks(&sample);
+        assert_eq!(Arc::strong_count(&sample), 1, "the preview must not retain audio released by Keep on disk");
+        assert!(Arc::ptr_eq(&first, &cache.ram_peaks(&sample)));
+        let replacement = Arc::new(os_engine::Sample { rate: 48000, left: vec![0.8; 1000], right: vec![0.4; 1000] });
+        let next = cache.ram_peaks(&replacement);
+        assert!(!Arc::ptr_eq(&first, &next));
+        assert_eq!(Arc::strong_count(&sample), 1, "old audio must not stay retained by the cache");
+        assert_eq!(next.bins[0][0], (0.8, 0.8));
+        let empty = Arc::new(Shared::default());
+        assert!(matches!(Shown::of(&empty, &ViewState::default(), Some(&mut cache)), Shown::None));
+        assert!(cache.ram.is_none());
+        assert_eq!(Arc::strong_count(&replacement), 1, "clearing the file also releases its preview cache");
+    }
 
     fn logic(tab: u8) -> Logic {
         let params = Arc::new(SamplerParams::default());
@@ -3072,6 +3527,32 @@ mod tests {
     }
 
     #[test]
+    fn stretch_pitch_snap_supports_drag_wheel_and_exact_input() {
+        let mut l = logic(0);
+        let target = Target::Knob("ts_pitch".into());
+        let request = MenuReq::Knob("ts_pitch".into());
+        let (x, y) = centre(&l, &target);
+        let menu = l.menu(&request);
+        assert!(menu.subs.iter().any(|(_, submenu)| submenu.cmds.iter()
+            .any(|c| matches!(c, Cmd::PitchSnap(100)))));
+        l.pick(&request, Cmd::PitchSnap(100), x, y);
+        let cents = |l: &Logic| params::ts_cents(l.vals.norm("ts_pitch"));
+        assert_eq!(l.pitch_step(), 100);
+        l.down(x, y, Btn::Left, Mods::default(), false);
+        for _ in 0..29 { l.delta(0., -1., Mods::default()); }
+        l.up(Btn::Left);
+        assert_eq!(cents(&l), 100.);
+        l.typed("ts_pitch", "-123");
+        assert_eq!(cents(&l), -123.);
+        l.wheel(x, y, -1.0, Mods::default());
+        assert_eq!(cents(&l), -200.);
+        l.wheel(x, y, 4.0, Mods::default());
+        assert_eq!(cents(&l), 200.);
+        let reopened = Logic::new(l.params.clone(), l.shared.clone(), None);
+        assert_eq!(reopened.pitch_step(), 100);
+    }
+
+    #[test]
     fn pitch_switches_resample_to_auto() {
         let mut l = logic(0);
         assert_eq!(l.vals.plain("ts_mode") as i32, 0);
@@ -3104,6 +3585,23 @@ mod tests {
         l.pick(&MenuReq::Knob("ts_time".into()), Cmd::Time(16), 0.0, 0.0);
         l.pick(&req, Cmd::Choice(2), 0.0, 0.0);
         assert!((time(&l) - 768.0).abs() < 0.05, "{}", time(&l));
+    }
+
+    #[test]
+    fn sampler_formant_shortcut_switches_to_stretch_pro_and_exposes_the_knob() {
+        let mut l = logic(0);
+        let target = Target::Set("ts_mode".into(), params::STRETCH_PRO as f32);
+        for mode in [0, params::STRETCH_AUTO] {
+            l.edit_plain("ts_mode", mode as f32);
+            paint(&mut l);
+            let (x, y) = centre(&l, &target);
+            l.down(x, y, Btn::Left, Mods::default(), false);
+            assert_eq!(l.vals.plain("ts_mode") as i32, params::STRETCH_PRO);
+            paint(&mut l);
+            centre(&l, &Target::Knob("ts_formant".into()));
+        }
+        l.edit_plain("ts_formant", -4.5);
+        assert_eq!(l.vals.plain("ts_formant"), -4.5);
     }
 
     // spec §2.1, §2.2, §4: TIME counts bars:steps:ticks, its menu leaves the method alone, drags land on whole steps.
@@ -3151,6 +3649,52 @@ mod tests {
         assert_eq!(l.pick(&req,Cmd::Time(32),0.,0.),vec![Act::Fit(1002)]);
         assert_eq!(l.pick(&MenuReq::Wave,Cmd::DetectTempo,0.,0.),vec![Act::Fit(0)]);
         assert_eq!(l.vals.norm("ts_time"),before);
+    }
+
+    #[test]
+    fn sampler_envelope_division_scales_with_tempo_and_preserves_other_times() {
+        use crate::params::Live;
+        use os_dsp::articulator::knob_ticks;
+        let mut l = logic(1);
+        l.shared.set_tempo(90.0);
+        let decay = time_knob_norm(0.33);
+        l.edit("envvol_dec", decay);
+        let request = MenuReq::Knob("envvol_att".into());
+        let menu = l.menu(&request);
+        let row = menu.items.iter().position(|item| matches!(item, MenuItem::Item { label, .. } if label == "Beat division")).unwrap();
+        assert_eq!(menu.sub(row).unwrap().cmds.len(), BEAT_DENOMINATORS.len());
+        l.pick(&request, Cmd::EnvDivision(4), 0.0, 0.0);
+        assert!(l.params.env(1).tempo.live());
+        let record = l.params.env(1).record(1);
+        for tempo in [90.0, 120.0, 162.0] {
+            assert_eq!(knob_ticks(record.attack, 96, tempo, true), 96, "a quarter note at {tempo}");
+        }
+        let held = f64::from(knob_ticks(record.decay, 960, 90.0, true)) * 60.0 / 90.0 / 960.0;
+        assert!((held - 0.33).abs() < 0.001, "{held}");
+        assert!(!l.params.env(2).tempo.live());
+    }
+
+    #[test]
+    fn sampler_lfo_beat_divisions_set_exact_relative_periods() {
+        use crate::params::Live;
+        let mut l = logic(1);
+        let req = MenuReq::Knob("envvol_lfo_speed".into());
+        let menu = l.menu(&req);
+        let row = menu.items.iter().position(|item| matches!(item, MenuItem::Item { label, .. } if label == "Beat division")).unwrap();
+        let commands = menu.sub(row).unwrap().cmds.clone();
+        assert_eq!(commands.len(), BEAT_DENOMINATORS.len());
+        for cmd in commands {
+            let Cmd::LfoDivision(denominator) = cmd else { panic!("unexpected beat division") };
+            l.pick(&req, Cmd::LfoDivision(denominator), 0.0, 0.0);
+            assert!(l.params.env(1).lfo_tempo.live());
+            let record = l.params.env(1).record(1);
+            for (bpm, ppq) in [(80.0, 96), (120.0, 192), (162.0, 960)] {
+                let period = os_dsp::articulator::knob_ticks(record.lfo_speed, ppq, bpm, true);
+                assert_eq!(period, u32::from(ppq) * 4 / u32::from(denominator), "1/{denominator} at {bpm}");
+            }
+        }
+        let menu = l.menu(&MenuReq::Knob("gain".into()));
+        assert!(!menu.items.iter().any(|item| matches!(item, MenuItem::Item { label, .. } if label == "Beat division")));
     }
 
     #[test]

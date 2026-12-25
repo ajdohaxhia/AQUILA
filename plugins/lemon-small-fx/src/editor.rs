@@ -24,10 +24,23 @@ use crate::params::{self, FxParams};
 use crate::view::{self, Target, ViewState};
 use crate::{Shared, Spec};
 
+/// Start a Shell file drag on the window's message thread.
+#[cfg(windows)]
+pub fn drag_files(window: isize, files: &[std::path::PathBuf]) -> i32 {
+    use std::os::windows::ffi::OsStrExt;
+    unsafe extern "C" {
+        fn ml_drag_sample_files(hwnd: isize, paths: *const *const u16, n: u32) -> i32;
+    }
+    let paths: Vec<Vec<_>> = files.iter().map(|p| p.as_os_str().encode_wide().chain([0]).collect()).collect();
+    let pointers: Vec<_> = paths.iter().map(|p| p.as_ptr()).collect();
+    unsafe { ml_drag_sample_files(window, pointers.as_ptr(), pointers.len() as u32) }
+}
+
 /// Optional non-parameter instrument controls, called only on the editor thread.
 pub trait Extension: Send + Sync {
     /// Animation polling is separate from immediate mouse/keyboard/parameter updates.
     fn animation_interval(&self) -> std::time::Duration { std::time::Duration::from_millis(30) }
+    fn animation_pending(&self) -> bool { true }
     fn take_state_edits(&self) -> Vec<String> { Vec::new() }
     /// (Route id, source label, automatable depth parameter id).
     fn modulation_routes(&self, _id: &str) -> Vec<(usize, &'static str, &'static str)> { Vec::new() }
@@ -35,16 +48,26 @@ pub trait Extension: Send + Sync {
     fn editor_closed(&self) {}
     fn accepts_files(&self)->bool { false }
     fn file_dropped(&self,_path:&std::path::Path) {}
+    #[cfg(windows)]
+    fn take_file_drag(&self) -> Option<std::path::PathBuf> { None }
     /// Optional complete instrument view. Existing effect editors retain their default view.
     fn render(&self, _canvas: &mut os_ui::Canvas, _model: &dyn view::Model,
         _state: &ViewState, _hint: &str) -> Option<Vec<view::Hit>> { None }
     fn wheel(&self, _x:f32, _y:f32, _notches:f32) -> bool { false }
     fn character(&self, _character:char) -> bool { false }
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn text_input(&self, _x: f32, _y: f32) -> Option<(String, f32, f32)> { None }
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    fn text_entered(&self, _text: &str) {}
     fn dragging(&self) -> bool { false }
     fn moved(&self, _x:f32, _y:f32) -> bool { false }
     fn release(&self, _context:Option<&Arc<dyn GuiContext>>) -> bool { false }
+    fn pointer_down(&self, x: f32, y: f32, button: Btn, _mods: Mods, _double: bool, context: Option<&Arc<dyn GuiContext>>) -> bool {
+        button == Btn::Left && self.click(x, y, context)
+    }
     fn paint(&self, canvas: &mut os_ui::Canvas, model: &dyn view::Model);
     fn click(&self, x: f32, y: f32, context: Option<&Arc<dyn GuiContext>>) -> bool;
+    fn parameter_hits(&self, _hits: &mut Vec<view::Hit>) {}
 }
 
 pub struct FxEditor {
@@ -174,6 +197,8 @@ pub enum Act {
     Lock,
     Menu(MenuReq, f32, f32),
     TypeIn(String, f32, f32),
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    ExtensionText(String, f32, f32),
     /// Ask the host for an automation clip of parameter `index` (host link).
     Automate(usize),
 }
@@ -314,9 +339,17 @@ impl Logic {
         vec![Act::Repaint, Act::Lock]
     }
 
-    pub fn down(&mut self, x: f32, y: f32, btn: Btn, m: Mods, _dbl: bool) -> Vec<Act> {
+    pub fn down(&mut self, x: f32, y: f32, btn: Btn, m: Mods, dbl: bool) -> Vec<Act> {
         self.view.mouse = Some((x, y));
-        if btn == Btn::Left && self.shared.extension.as_ref().is_some_and(|e| e.click(x, y, self.context.as_ref())) {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if btn == Btn::Left && let Some((text, x, y)) = self.shared.extension.as_ref().and_then(|e| e.text_input(x, y)) {
+            return vec![Act::ExtensionText(text, x, y)];
+        }
+        if btn == Btn::Left && let Some(tab) = view::mode_tab(self.spec).filter(|r| r.contains(x, y)) {
+            self.view.simple = x < tab.cx();
+            return vec![Act::Repaint];
+        }
+        if self.shared.extension.as_ref().is_some_and(|e| e.pointer_down(x, y, btn, m, dbl, self.context.as_ref())) {
             return vec![Act::Repaint];
         }
         let Some((t, _)) = self.hit(x, y) else { return vec![] };
@@ -331,8 +364,14 @@ impl Logic {
             (_, Btn::Left) if m.alt => self.reset(&id),
             (_, Btn::Middle) => self.reset(&id),
             (_, Btn::Right) => acts.push(Act::Menu(MenuReq::Param(id), x, y)),
+            (Target::Knob(_), Btn::Left) if dbl && self.spec.controls.iter().any(|control| {
+                matches!(control, crate::Control::CenteredKnob { id: control_id, .. } if *control_id == id)
+            }) => self.reset(&id),
             (Target::Knob(_), Btn::Left) => acts = self.begin_drag(&id, KNOB_PX, t.clone()),
-            (Target::Fader(_, px), Btn::Left) => acts = self.begin_drag(&id, *px, t.clone()),
+            (Target::Horizontal(_, _), Btn::Left) if dbl => acts.push(Act::TypeIn(id, x, y)),
+            (Target::Fader(_, px) | Target::Horizontal(_, px), Btn::Left) => {
+                acts = self.begin_drag(&id, *px, t.clone());
+            }
             (Target::Choice(_, v), Btn::Left) => {
                 let n = self.vals.plain_to_norm(&id, *v as f32);
                 self.edit(&id, n);
@@ -343,10 +382,11 @@ impl Logic {
     }
 
     /// Mouse movement during a locked drag (logical px since the last event).
-    pub fn delta(&mut self, _dx: f32, dy: f32, m: Mods) -> Vec<Act> {
+    pub fn delta(&mut self, dx: f32, dy: f32, m: Mods) -> Vec<Act> {
         let Some(Drag { id, v, px }) = self.drag.clone() else { return vec![] };
         let f = if m.ctrl { FINE } else { 1.0 };
-        let v = (v - dy * f / px).clamp(0.0, 1.0);
+        let travel = if matches!(self.view.pressed, Some(Target::Horizontal(_, _))) { dx } else { -dy };
+        let v = (v + os_plugkit::control_input::drag(travel) * f / px).clamp(0.0, 1.0);
         // The drag keeps its own position; the setting lands on a magnet (Shift drags freely).
         let shown = if m.shift { v } else { self.snapped(&id, v) };
         self.vals.set(&id, shown);
@@ -389,7 +429,9 @@ impl Logic {
         let steps = (hi - lo) as f32;
         let step = if steps > WHEEL_STEPS { (steps / WHEEL_STEPS).round() } else { 1.0 };
         let cur = self.vals.plain(&id);
-        let mut plain = (cur + notches.signum() * step).clamp(lo as f32, hi as f32);
+        let delta = self.vals.wheel_steps(&id, notches.signum());
+        if delta == 0.0 { return vec![]; }
+        let mut plain = (cur + delta * step).clamp(lo as f32, hi as f32);
         if let (Some(k), false) = (self.spec.index(&id), m.shift) {
             plain = params::snap_step(self.spec, k, cur.round() as i32, plain.round() as i32) as f32;
         }
@@ -493,6 +535,12 @@ impl Logic {
     /// Paints the editor; `hint` is drawn when the host does not show it.
     pub fn paint(&mut self, c: &mut os_ui::Canvas, palette: &os_theme::Palette) {
         let hint = if self.hosted { String::new() } else { self.hint.clone() };
+        let mode = view::mode_tab(self.spec);
+        if let Some(tab) = mode.filter(|_| self.view.simple) {
+            self.hits = view::simple(self.spec, c, palette, &self.vals, &self.view);
+            view::draw_mode(c, tab, true);
+            return;
+        }
         if let Some(hits) = self.shared.extension.as_ref().and_then(|e| e.render(c, &self.vals, &self.view, &hint)) {
             self.hits = hits;
             return;
@@ -508,6 +556,10 @@ impl Logic {
         self.hits = view::paint(self.spec, c, palette, &self.vals, &self.view, &hint);
         if let Some(extension) = &self.shared.extension {
             extension.paint(c, &self.vals);
+            extension.parameter_hits(&mut self.hits);
+        }
+        if let Some(tab) = mode {
+            view::draw_mode(c, tab, false);
         }
     }
 }
@@ -725,7 +777,12 @@ mod win32 {
                     }
                     let (x, y) = w.mouse(lp);
                     let acts = w.logic.moved(x, y, mods());
+                    let path = w.logic.shared.extension.as_ref().and_then(|ext| ext.take_file_drag());
                     w.run(acts);
+                    if let Some(path) = path {
+                        ReleaseCapture();
+                        super::drag_files(hwnd as isize, &[path]);
+                    }
                     0
                 }
                 WM_MOUSELEAVE => {
@@ -790,9 +847,12 @@ mod win32 {
 
         /// Timer / parameter change: expire confirmed overlay values and repaint.
         fn poll(&mut self, changed: bool) {
+            if self.canvas.sync_stock_editor_theme() { self.invalidate(); }
             self.send_edits();
             let expired = self.logic.vals.expire();
-            if changed || expired || std::time::Instant::now() >= self.next_animation { self.invalidate(); }
+            let animate = std::time::Instant::now() >= self.next_animation
+                && self.logic.shared.extension.as_ref().is_none_or(|e| e.animation_pending());
+            if changed || expired || animate { self.invalidate(); }
             if self.logic.hint != self.last_hint {
                 self.last_hint = self.logic.hint.clone();
                 if self.logic.hosted {
@@ -864,11 +924,12 @@ mod win32 {
                     }
                     1
                 }
-                Cmd::Edited | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes => 0,
+                Cmd::Edited | Cmd::SidechainMenu | Cmd::SidechainStep | Cmd::StateEdit | Cmd::SampleFit | Cmd::BrowseSample | Cmd::Changed | Cmd::Note | Cmd::Automate | Cmd::Audio | Cmd::Resizable | Cmd::SetSize | Cmd::Notes => 0,
             }
         }
 
         fn paint(&mut self) {
+            if self.canvas.sync_stock_editor_theme() { self.dirty.set(true); }
             let (hdc, ps) = pw::begin_paint(self.hwnd);
             // Exposing/moving a window can reuse the last complete frame.
             if self.dirty.replace(false) {
@@ -949,6 +1010,8 @@ mod gui {
         let link = Peer::register(parent as u64, vec![PageIcon::Plugin], spec.size, move || px::notify(&wake));
         let peer = link.clone();
         let thread = px::spawn(parent, size, slot, move |win| {
+            #[cfg(target_os = "macos")]
+            if shared.extension.as_ref().is_some_and(|ext| ext.accepts_files()) { win.accept_files(); }
             let Ok(canvas) = Canvas::new(size.0, size.1, scale) else { return };
             let logic = Logic::new(spec, params, shared, Some(ctx));
             let ed = Ed { win, canvas, buf: Vec::new(), scale, size, logic, palette: os_plugkit::palette(), last_hint: String::new(), dirty: true, link: peer };
@@ -1003,7 +1066,13 @@ mod gui {
                         let acts = self.logic.wheel(x / self.scale, y / self.scale, notches, self.mods());
                         self.act(acts);
                     }
-                    Input::Key { .. } | Input::Drop { .. } => {}
+                    Input::Drop { path } => {
+                        if let Some(ext) = &self.logic.shared.extension {
+                            ext.file_dropped(std::path::Path::new(&path));
+                            self.dirty = true;
+                        }
+                    }
+                    Input::Key { .. } => {}
                 }
                 if self.dirty && self.win.idle() {
                     self.paint();
@@ -1022,8 +1091,9 @@ mod gui {
 
         /// Timer / parameter change: expire confirmed overlay values and repaint.
         fn poll(&mut self) {
-            self.logic.vals.expire();
-            self.dirty = true;
+            if self.canvas.sync_stock_editor_theme() { self.dirty = true; }
+            self.dirty |= self.logic.vals.expire()
+                || self.logic.shared.extension.as_ref().is_none_or(|e| e.animation_pending());
             if self.logic.hint != self.last_hint {
                 self.last_hint.clone_from(&self.logic.hint);
                 // The host shows the hint in its title bar (hosted mode).
@@ -1059,6 +1129,15 @@ mod gui {
                         }
                         self.dirty = true;
                     }
+                    Act::ExtensionText(text, x, y) => {
+                        let (sx, sy) = self.screen(x, y);
+                        if let Some(t) = self.win.type_in(sx, sy, &text, self.scale)
+                            && let Some(extension) = &self.logic.shared.extension
+                        {
+                            extension.text_entered(&t);
+                        }
+                        self.dirty = true;
+                    }
                     // The host makes the clip; the index is the parameter's list position.
                     Act::Automate(i) => {
                         self.link.to_host(Cmd::Automate, i as isize);
@@ -1074,6 +1153,7 @@ mod gui {
         }
 
         fn paint(&mut self) {
+            self.canvas.sync_stock_editor_theme();
             self.dirty = false;
             self.logic.paint(&mut self.canvas, &self.palette);
             self.buf.resize((self.size.0 * self.size.1) as usize, 0);
@@ -1103,6 +1183,61 @@ mod tests {
     fn centre(l: &Logic, t: &Target) -> (f32, f32) {
         let h = l.hits.iter().rev().find(|h| &h.t == t).unwrap_or_else(|| panic!("no hit {t:?}"));
         (h.r.cx(), h.r.cy())
+    }
+
+    #[test]
+    fn smooth_effect_panels_repaint_with_the_same_parameter_targets() {
+        let before = os_theme::current();
+        let authored = os_plugkit::palette();
+        for spec in SPECS {
+            let mut editor = logic(spec);
+            let mut c = os_ui::Canvas::new(spec.size.0, spec.size.1, 1.).unwrap();
+            let mut render = |palette: &os_theme::Palette| {
+                os_theme::set_current(palette);
+                c.sync_stock_editor_theme();
+                editor.paint(&mut c, &authored);
+                let mut pixels = vec![0; (spec.size.0 * spec.size.1) as usize];
+                c.copy_to_xrgb(&mut pixels);
+                let controls = editor.hits.iter().map(|h| (h.t.clone(), h.r)).collect::<Vec<_>>();
+                (pixels, controls)
+            };
+            let (original, targets) = render(&authored);
+            let (smooth, active) = render(os_theme::ml_smooth::palette());
+            assert!(!targets.is_empty() && active == targets, "{}", spec.name);
+            assert!(original != smooth, "{}", spec.name);
+            let (clear, active) = render(os_theme::ml_clear::palette());
+            assert!(active == targets && clear != original && clear != smooth, "{}", spec.name);
+            let (restored, controls) = render(&authored);
+            assert!(restored == original && controls == targets, "{}", spec.name);
+        }
+        os_theme::set_current(&before);
+    }
+
+    /// An effect with a Simple page opens with every control; the page's own controls stay apart and inside, and turn
+    /// the same settings.
+    #[test]
+    fn the_simple_page_is_a_choice_and_turns_the_same_settings() {
+        let mut l = logic(chorus::SPEC);
+        let full: Vec<Target> = l.hits.iter().map(|h| h.t.clone()).collect();
+        let tab = view::mode_tab(chorus::SPEC).unwrap();
+        assert!(!l.view.simple && SPECS.iter().filter(|s| view::mode_tab(s).is_some()).count() == 1);
+        l.down(tab.x + 4.0, tab.cy(), Btn::Left, Mods::default(), false);
+        paint(&mut l);
+        assert!(l.view.simple && l.hits.len() < full.len());
+        let mut boxes: Vec<os_ui::Rect> = l.hits.iter().map(|h| h.r).collect();
+        boxes.push(tab);
+        for (i, a) in boxes.iter().enumerate() {
+            assert!(a.x >= 0.0 && a.y >= 0.0 && a.right() <= 502.0 && a.bottom() <= 292.0, "{a:?}");
+            let apart = |b: &os_ui::Rect| a.right() <= b.x || b.right() <= a.x || a.bottom() <= b.y || b.bottom() <= a.y;
+            assert!(boxes[i + 1..].iter().all(apart), "{a:?} overlaps");
+        }
+        let before = l.params.v(os_engine::effects::chorus::DEPTH);
+        let (x, y) = centre(&l, &Target::Knob("depth".into()));
+        l.wheel(x, y, 1.0, Mods::default());
+        assert!(l.params.v(os_engine::effects::chorus::DEPTH) > before);
+        l.down(tab.right() - 4.0, tab.cy(), Btn::Left, Mods::default(), false);
+        paint(&mut l);
+        assert_eq!(l.hits.iter().map(|h| h.t.clone()).collect::<Vec<_>>(), full);
     }
 
     #[test]
@@ -1416,7 +1551,9 @@ mod tests {
             let (px, w) = pixels(&mut l, 1.0);
             let logo = l.hits.iter().find(|h| h.t == Target::Logo).unwrap().r;
             // The wordmark's ink: anything but the background in its rows.
-            let ink = |x: usize| (logo.y as usize..logo.bottom() as usize).any(|y| px[y * w + x] != 0x2b2b2b);
+            let bg = os_ui::kit::lemon::plug::BG;
+            let bg = u32::from_be_bytes([0, bg.r, bg.g, bg.b]);
+            let ink = |x: usize| (logo.y as usize..logo.bottom() as usize).any(|y| px[y * w + x] != bg);
             let last = (0..w).rev().find(|&x| ink(x)).unwrap();
             assert_eq!(last, w - 7, "{}", spec.name);
         }

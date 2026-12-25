@@ -20,9 +20,14 @@ pub const SIZE: (f32, f32) = (270.0, 373.0);
 /// ui/automation-targets.md §4).
 pub const INTERNAL_H: f32 = 52.0;
 
-/// Whether the box shows the Internal controller group: one control's link, with clips in the project.
+/// The Internal controller box's top left in the settings box, and its size.
+pub const INTERNAL_BOX: (f32, f32, f32, f32) = (20.0, 336.0, 230.0, 21.0);
+
+/// Whether the box shows the Internal controller group: the link of one control an automation clip can drive, with
+/// clips in the project.
 pub fn internal_shown(s: &State, b: &LinkBox) -> bool {
-    b.all.is_empty() && !crate::auto_targets::clips(s).is_empty()
+    b.can_choose_source && !crate::auto_targets::clips(s).is_empty()
+        && crate::workspace_visibility::shown("visible_automation_source_picker")
 }
 
 fn hit(ui: &mut Ui, r: Rect, a: RAct, hint: &'static str) -> bool {
@@ -119,8 +124,8 @@ pub fn paint(ui: &mut Ui, s: &State, b: &LinkBox) {
         // Internal controller ▸ Link assignment: an automation clip.
         let gy = r.y + 322.0;
         group(ui, r, gy, 42.0, "Internal controller");
-        let cb = Rect::new(r.x + 20.0, gy + 14.0, r.w - 40.0, 21.0);
-        let hov = hit(ui, cb, RAct::Internal, "Link assignment: an automation clip that drives the control (click for the next)");
+        let cb = Rect::new(r.x + INTERNAL_BOX.0, r.y + INTERNAL_BOX.1, INTERNAL_BOX.2, INTERNAL_BOX.3);
+        let hov = hit(ui, cb, RAct::Internal, "Link assignment: an automation clip that drives the control");
         combo(ui, cb, &crate::auto_targets::internal_name(s, b.internal), hov);
     }
     check(ui, r.x + 20.0, r.y + 326.0 + extra, b.conflicts, RAct::Conflicts, "Remove conflicts", "Auto-remove other conflicting assignments");

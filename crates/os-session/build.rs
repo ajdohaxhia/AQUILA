@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Compiles the factory presets in (`crate::presets`) and rebuilds when the release workflow's version or channel
-//! changes (`crate::version`; `cfg(lemon_nightly)` when `LEMON_CHANNEL` is `nightly`).
+//! Compiles the factory presets (`crate::presets`) and a release's ML Arcade bank (`crate::arcade`) in, and rebuilds
+//! when the release workflow's version or channel changes (`crate::version`; `cfg(lemon_nightly)` when `LEMON_CHANNEL`
+//! is `nightly`).
 
 use std::path::PathBuf;
 
@@ -39,8 +40,22 @@ fn factory_presets() {
     std::fs::write(PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("factory_presets.rs"), out).unwrap();
 }
 
+/// `ML_ARCADE_BANK` names the zip of ML Arcade's synths that a release carries (`crate::arcade`). A build from source
+/// has none and plays the copies the user installed.
+fn arcade_bank() {
+    println!("cargo:rerun-if-env-changed=ML_ARCADE_BANK");
+    let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap()).join("ml-arcade-bank.zip");
+    if let Some(bank) = std::env::var_os("ML_ARCADE_BANK").filter(|p| !p.is_empty()).map(PathBuf::from) {
+        println!("cargo:rerun-if-changed={}", bank.display());
+        std::fs::copy(bank, out).expect("Cannot embed the ML Arcade instrument bank");
+    } else {
+        std::fs::write(out, []).expect("Cannot initialize the optional ML Arcade bank");
+    }
+}
+
 fn main() {
     factory_presets();
+    arcade_bank();
     println!("cargo:rerun-if-env-changed=LEMON_VERSION");
     println!("cargo::rustc-check-cfg=cfg(lemon_nightly)");
     println!("cargo:rerun-if-env-changed=LEMON_CHANNEL");
