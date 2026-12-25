@@ -462,7 +462,6 @@ pub enum Cmd {
     CollapseAll(bool),
     ClipUnique(usize),
     CleanupAudio(usize),
-    DeverbAudio(usize),
     TeslaTool(usize, tesla::cleanup_link::Tool),
     ClipSession(usize),
     /// An audio clip as heard (trims, fades, gain, the channel's settings) rendered to a new sample, which it then plays.
@@ -5139,6 +5138,9 @@ pub(crate) fn clip_menu_items(
         if crate::workspace_visibility::shown(crate::mix_prep::VISIBILITY) {
             items.push(PItem::new("Prepare stems…", Cmd::MixPrep(i)));
         }
+        if crate::workspace_visibility::shown(tesla::repair::VISIBILITY) {
+            items.push(PItem::new("Repair...", Cmd::CleanupAudio(i)));
+        }
         if align {
             items.push(PItem::new("Vocal Align to this clip…", Cmd::VocalAlign(i)));
         }
@@ -5168,8 +5170,7 @@ pub(crate) fn clip_menu_items(
             if crate::workspace_visibility::shown(crate::midi_extraction::VISIBILITY) {
                 items.push(PItem::new("Extract MIDI...", Cmd::ExtractMidi(i)));
             }
-            if crate::workspace_visibility::shown(tesla::cleanup::VISIBILITY){items.insert(0,PItem::new("Clean up audio in Tesla...",Cmd::CleanupAudio(i)));}
-            if crate::workspace_visibility::shown(tesla::cleanup::DEVERB_VISIBILITY){items.insert(0,PItem::new("Deverb in Tesla...",Cmd::DeverbAudio(i)));}items}),
+            items}),
             PItem::sub("Select & organize", {
                 let mut organize = vec![PItem::new("Select all similar clips", Cmd::ClipSelectSimilar(i))];
                 organize.push(PItem::new("Random color", Cmd::ClipRandomColor(i)));
@@ -8628,7 +8629,6 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         }
         Cmd::ClipUnique(_) => {if let Err(e)=crate::ara::store(app){return Some(e);}},
         Cmd::CleanupAudio(i)=>{crate::clip_cleanup::request(app,i);return None;},
-        Cmd::DeverbAudio(i)=>{crate::clip_cleanup::request_mode(app,i,true);return None;},
         Cmd::TeslaTool(i,tool)=>{crate::clip_cleanup::request_tool(app,i,tool);return None;},
         Cmd::AraMenu(i) => return crate::ara::menu(app,i),
         Cmd::AraChoose(i,k) => return crate::ara::choose(app,i,k),
@@ -9591,7 +9591,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::Quant(_) => None,
         Cmd::ChopPattern(_) => None,
         Cmd::Messages(_) => None,
-        Cmd::DataFolder(_) | Cmd::CleanupAudio(_) | Cmd::DeverbAudio(_) | Cmd::ClipSignal(..) => None,
+        Cmd::DataFolder(_) | Cmd::CleanupAudio(_) | Cmd::ClipSignal(..) => None,
         // Handled above (they return before this match).
         _ => None,
     };

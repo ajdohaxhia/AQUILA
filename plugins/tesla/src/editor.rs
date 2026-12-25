@@ -25,10 +25,11 @@ use os_ui::{Canvas, Rect};
 use crate::doc::{self, Doc, Paste};
 use crate::env::{self, EnvDlg, EnvTool};
 use crate::peaks::Peaks;
-use crate::restore::{self, Deverb, Isolate};
+use crate::repair::{self, Fix, Heard, Then};
+use crate::restore::{self, Isolate};
 use crate::sample::{Format, Sample};
 use crate::state;
-use crate::spectral::{self, Blur, Clean, Curve, Equalize, Profile};
+use crate::spectral::{self, Blur, Curve, Equalize, Profile};
 use crate::tools::{self, Amp, DrumStretch, Law, Reverb, Stretch};
 use crate::view::{self, AmpCtl, AmpUi, Bt, Hit, Layout, MenuId, Part, Shown, Target, Tr, ViewState};
 use crate::wav::{self, Depth};
@@ -145,14 +146,13 @@ pub enum ToolCmd {
     Stretch,
     DrumStretch,
     Reverb,
-    /// The spectral panels, and Acquire noise profile (Clean up's).
+    /// The spectral panels, Repair, and Acquire noise profile (Repair's).
     Equalize,
     Blur,
-    CleanUp,
+    Repair,
     AcquireNoise,
-    /// Tools > Spectral > Vocal denoise / isolator... and Deverb....
+    /// Tools > Spectral > Vocal denoise / isolator....
     VocalIsolate,
-    Deverb,
     /// Regions > Detection: auto-slicing (0 dull, 1 medium, 2 sharp), grid-slicing (0 small, 1 medium, 2 large),
     /// Detect beats, Zero-cross check all regions.
     AutoSlice(u8),
@@ -208,8 +208,6 @@ pub enum Cmd {
     About,
     Properties,
     Stretch,
-    Cleanup,
-    Deverb,
     ReturnTrack,
     Format(Format),
     Channels(usize),
@@ -413,6 +411,8 @@ enum Drag {
     Resize { x: f32, y: f32, w: u32, h: u32 },
     Knob { ctl: AmpCtl, y: f32, v: f32 },
     Fader { ctl: AmpCtl, origin: f32 },
+    /// A dial of Repair's, pressed at `y` where it stood at `v`; the settings then.
+    Fix { f: Fix, y: f32, v: f32, was: repair::Settings },
     /// Envelope `k`'s point `i`; `moved` once its undo step is recorded.
     Point { k: usize, i: usize, moved: bool },
     /// A spectral panel's curve point.
@@ -443,8 +443,8 @@ pub struct Logic {
     drag: Option<Drag>,
     /// The editor's own clipboard (the system's is used where there is one).
     clip: Option<Sample>,
-    /// Clean up's noise profile (Acquire noise profile), kept until another is acquired.
-    noise: Option<Profile>,
+    /// Repair's noise profile (Acquire noise profile), kept until another is acquired.
+    noise: Option<Arc<Profile>>,
     peaks: Peaks,
     peaks_ver: u64,
     take_peaks: Peaks,
@@ -452,9 +452,7 @@ pub struct Logic {
     spectrum: Vec<u32>,
     spectrum_key: Option<(u64, u64, u64, u64, usize, usize, u8, u8)>,
     loaded: u64,
-    cleanup_profile: Option<crate::cleanup::Profile>,
-    cleanup_job: Option<crate::cleanup::Job>,
-    cleanup_ready: Option<(Arc<Sample>,u64,Arc<Sample>,(usize,usize))>,
+    desk: RepairDesk,
     stretch_job: Option<(std::sync::mpsc::Receiver<Result<Sample,String>>,Arc<Sample>,u64,(usize,usize))>,
     /// What the host was last told the editor's edits had made (`take_edit`).
     told: Option<EditMark>,
@@ -469,7 +467,7 @@ impl Logic {
         let loaded = shared.loaded.load(Ordering::Acquire);
         let mut l = Logic {
             shared,
-            view: ViewState {cleanup: params.shared.cleanup_link.lock().unwrap().as_ref().map(|_|crate::cleanup::Panel{linked:true,..Default::default()}),..Default::default()},
+            view: ViewState::default(),
             hits: Vec::new(),
             hint: String::new(),
             hosted: false,
@@ -484,13 +482,11 @@ impl Logic {
             spectrum_key: None,
             loaded,
             stretch_job: None,
-            cleanup_profile:None,cleanup_job:None,cleanup_ready:None,
+            desk: RepairDesk::default(),
             told: None,
             seek: None,
         };
-        if l.linked_tool().is_some() {
-            l.cleanup_open();
-        }
+        l.repair_linked();
         l
     }
 
@@ -697,7 +693,9 @@ impl Logic {
         self.view.mouse = Some((x, y));
         let Some(t) = self.at(x, y) else { return vec![] };
         self.view.pressed = Some(t);
-        if self.view.cleanup.is_some(){if let Target::Cleanup(id)=t{if btn==Btn::Left{return self.cleanup_click(id)}}return vec![];}
+        if let Target::Repair(f) = t {
+            return self.repair_down(f, y, btn, dbl);
+        }
         if self.view.stretch.is_some() {
             if let Target::Stretch(id)=t {if btn==Btn::Left{return self.stretch_click(id,x,y)}}
             return vec![];
@@ -719,7 +717,7 @@ impl Logic {
         }
         let mut acts = vec![Act::Repaint];
         match t {
-            Target::ReturnTrack => self.cleanup_return_current(),
+            Target::ReturnTrack => self.return_to_track(None),
             Target::Transport(Tr::Slave) => Self::toggle(&self.shared.slave),
             Target::Transport(Tr::Loop) => Self::toggle(&self.shared.looping),
             Target::Transport(Tr::Play) => self.play_pause(),
@@ -789,7 +787,7 @@ impl Logic {
                 self.drag = Some(Drag::Resize { x, y, w, h });
             }
             Target::Amp(c) => acts.extend(self.amp_down(c, y, dbl)),
-            Target::AmpPanel | Target::Stretch(_) | Target::Cleanup(_) => {}
+            Target::AmpPanel | Target::Stretch(_) | Target::Repair(_) => {}
         }
         acts
     }
@@ -800,7 +798,7 @@ impl Logic {
             Target::Tool(i) => acts.extend(self.tool(i, true, x, y)),
             Target::Flag(id) => acts.push(Act::Menu(MenuReq::Flag(id), x, y)),
             Target::LoopFlag => acts.push(Act::Menu(MenuReq::LoopFlag, x, y)),
-            Target::ReturnTrack => self.cleanup_return_current(),
+            Target::ReturnTrack => self.return_to_track(None),
             Target::Transport(Tr::Slave) => acts.push(Act::Menu(MenuReq::Slave, x, y)),
             Target::Bottom(Bt::Undo) => acts.push(Act::Menu(MenuReq::Undo, x, y)),
             Target::Format => acts.push(Act::Menu(MenuReq::Main(MenuId::Format), x, y)),
@@ -850,11 +848,9 @@ impl Logic {
     /// Amp panel control `c` back to its default (its knobs and faders; the panel's buttons have none).
     fn reset_amp(&mut self, c: AmpCtl) {
         let d = Amp::default();
-        let defaults = AmpUi { eq: Some(Equalize::default()), blur: Some(Blur::default()), clean: Some(Clean::default()), ..AmpUi::default() };
+        let defaults = AmpUi { eq: Some(Equalize::default()), blur: Some(Blur::default()), ..AmpUi::default() };
         let v = match c {
-            AmpCtl::Mix | AmpCtl::Amount | AmpCtl::Offset | AmpCtl::Threshold | AmpCtl::Reduction | AmpCtl::ClipLevel | AmpCtl::Sensitivity => {
-                Self::spectral_value(&defaults, c).unwrap_or(0.0)
-            }
+            AmpCtl::Mix | AmpCtl::Amount | AmpCtl::Offset => Self::spectral_value(&defaults, c).unwrap_or(0.0),
             AmpCtl::Pan => d.pan,
             AmpCtl::Sep => d.sep,
             AmpCtl::Left => d.left,
@@ -868,7 +864,6 @@ impl Logic {
             }
             AmpCtl::Wet => tools::WET_DEFAULT,
             AmpCtl::VoiceMix => Isolate::default().mix,
-            AmpCtl::DeverbMix => Deverb::default().mix * 2.0 - 1.0,
             _ => return,
         };
         self.set_amp_value(c, v);
@@ -1044,6 +1039,12 @@ impl Logic {
                     return vec![Act::Resize(nw, nh), Act::Repaint];
                 }
             }
+            Some(Drag::Fix { f, y: y0, v, .. }) => {
+                if let Some(p) = &mut self.view.repair {
+                    p.turn(f, v + os_plugkit::control_input::drag(y0 - y) / 200.0);
+                    self.hint = p.hint(f);
+                }
+            }
             Some(Drag::Knob { ctl, y: y0, v }) => {
                 let nv = (v + os_plugkit::control_input::drag(y0 - y) / 100.0).clamp(-1.0, 1.0);
                 self.set_amp_value(ctl, nv);
@@ -1098,6 +1099,7 @@ impl Logic {
             Some(Drag::Scrub) => self.shared.send(Play::Scrub(None)),
             Some(Drag::Select { .. } | Drag::Flag { moved: false, .. }) => self.cursor_clicked(),
             Some(Drag::Knob { .. } | Drag::Fader { .. } | Drag::CurvePoint(_)) => self.amp_changed(),
+            Some(Drag::Fix { was, .. }) if self.view.repair.as_ref().is_some_and(|p| p.set != was) => self.repair_changed(),
             _ => {}
         }
         vec![Act::Repaint]
@@ -1109,9 +1111,9 @@ impl Logic {
     }
 
     pub fn wheel(&mut self, x: f32, y: f32, notches: f32, m: Mods) -> Vec<Act> {
-        if self.view.cleanup.is_some(){return vec![];}
         match self.at(x, y) {
-            Some(Target::Amp(c @ (AmpCtl::Pan | AmpCtl::Sep | AmpCtl::Left | AmpCtl::Volume | AmpCtl::Right | AmpCtl::Pitch | AmpCtl::Time | AmpCtl::Formant | AmpCtl::Slope | AmpCtl::Dry | AmpCtl::Wet | AmpCtl::Decay | AmpCtl::Mix | AmpCtl::Amount | AmpCtl::Offset | AmpCtl::Threshold | AmpCtl::Reduction | AmpCtl::ClipLevel | AmpCtl::Sensitivity | AmpCtl::EnvA | AmpCtl::EnvB | AmpCtl::VoiceMix | AmpCtl::DeverbMix))) => {
+            Some(Target::Repair(f)) => self.repair_wheel(f, notches),
+            Some(Target::Amp(c @ (AmpCtl::Pan | AmpCtl::Sep | AmpCtl::Left | AmpCtl::Volume | AmpCtl::Right | AmpCtl::Pitch | AmpCtl::Time | AmpCtl::Formant | AmpCtl::Slope | AmpCtl::Dry | AmpCtl::Wet | AmpCtl::Decay | AmpCtl::Mix | AmpCtl::Amount | AmpCtl::Offset | AmpCtl::EnvA | AmpCtl::EnvB | AmpCtl::VoiceMix))) => {
                 // A notch moves a knob or fader 1/32 of the way from its centre to an end (spec:
                 // plugins/edison/tools.md "Amp, measured").
                 let v = self.amp_value(c) + os_plugkit::control_input::wheel(notches) / 32.0;
@@ -1141,6 +1143,9 @@ impl Logic {
                 Target::Amp(c) => self.amp_hint(c),
                 _ => String::new(),
             };
+        }
+        if let (Target::Repair(f), Some(p)) = (t, &self.view.repair) {
+            return p.hint(f);
         }
         if t == Target::Wave {
             return self.doc(|d| {
@@ -1192,7 +1197,7 @@ impl Logic {
             (4, false) => Cmd::Tool(ToolCmd::Reverb),
             (5, false) => Cmd::Tool(ToolCmd::Equalize),
             (13, false) => Cmd::Tool(ToolCmd::Blur),
-            (14, false) => Cmd::Tool(ToolCmd::CleanUp),
+            (14, false) => Cmd::Tool(ToolCmd::Repair),
             (14, true) => Cmd::Tool(ToolCmd::AcquireNoise),
             (15, false) => Cmd::Tool(ToolCmd::AutoSlice(1)),
             (15, true) => return vec![Act::Menu(MenuReq::Slice, x, y)],
@@ -1208,7 +1213,6 @@ impl Logic {
             (9, false) => Cmd::Tool(ToolCmd::Reverse),
             (9, true) => Cmd::Tool(ToolCmd::Swap),
             (12, false) if crate::stretch::visible() => Cmd::Stretch,
-            (14, _) if crate::cleanup::visible() => Cmd::Cleanup,
             (11, false) => Cmd::Tool(ToolCmd::FadeOut),
             (11, true) => Cmd::Tool(ToolCmd::DeclickOut),
             (10, false) => Cmd::Tool(ToolCmd::TrimSideNoise),
@@ -1226,8 +1230,8 @@ impl Logic {
     fn run_tool(&mut self, t: ToolCmd) -> Vec<Act> {
         let thr = self.view.gate.unwrap_or(tools::GATE_DEFAULT);
         let ok = self.doc(|d| match t {
-            ToolCmd::Amp | ToolCmd::Stretch | ToolCmd::DrumStretch | ToolCmd::Reverb | ToolCmd::Equalize | ToolCmd::Blur | ToolCmd::CleanUp | ToolCmd::AcquireNoise => false,
-            ToolCmd::VocalIsolate | ToolCmd::Deverb => false,
+            ToolCmd::Amp | ToolCmd::Stretch | ToolCmd::DrumStretch | ToolCmd::Reverb | ToolCmd::Equalize | ToolCmd::Blur | ToolCmd::Repair | ToolCmd::AcquireNoise => false,
+            ToolCmd::VocalIsolate => false,
             ToolCmd::AcquireThreshold | ToolCmd::TrimAllNoise | ToolCmd::EnvDialog(_) | ToolCmd::Score => false,
             ToolCmd::SmoothPoints => d.env_tool("Turn all points smooth", |e, k, n| e.smooth_all(k, n)),
             ToolCmd::Scratch => d.scratch(),
@@ -1375,19 +1379,28 @@ impl Logic {
                 self.hint = "The envelope tools work in an envelope mode (the bottom bar)".into();
             }
         } else if t == ToolCmd::AcquireNoise {
-            self.acquire_noise();
-        } else if matches!(t, ToolCmd::Amp | ToolCmd::Stretch | ToolCmd::DrumStretch | ToolCmd::Reverb | ToolCmd::Equalize | ToolCmd::Blur | ToolCmd::CleanUp | ToolCmd::VocalIsolate | ToolCmd::Deverb) {
+            if self.view.repair.is_some() {
+                self.repair_learn();
+            } else {
+                self.acquire_noise();
+            }
+        } else if t == ToolCmd::Repair {
+            // Again, and the strip goes.
+            if self.view.repair.is_some() {
+                self.repair_close();
+            } else {
+                self.repair_open();
+            }
+        } else if matches!(t, ToolCmd::Amp | ToolCmd::Stretch | ToolCmd::DrumStretch | ToolCmd::Reverb | ToolCmd::Equalize | ToolCmd::Blur | ToolCmd::VocalIsolate) {
             if self.doc(|d| d.frames()) > 0 {
                 let stretch = (t == ToolCmd::Stretch).then(Stretch::default);
                 let drum = (t == ToolCmd::DrumStretch).then(DrumStretch::default);
                 let reverb = (t == ToolCmd::Reverb).then(Reverb::default);
                 let eq = (t == ToolCmd::Equalize).then(Equalize::default);
                 let blur = (t == ToolCmd::Blur).then(Blur::default);
-                let clean = (t == ToolCmd::CleanUp).then(Clean::default);
                 let voice = (t == ToolCmd::VocalIsolate).then(Isolate::default);
-                let deverb = (t == ToolCmd::Deverb).then(Deverb::default);
                 let curve = if blur.is_some() { Curve::bell() } else { Curve::flat() };
-                self.view.amp = Some(AmpUi { stretch, drum, reverb, eq, blur, clean, voice, deverb, curve, ..AmpUi::default() });
+                self.view.amp = Some(AmpUi { stretch, drum, reverb, eq, blur, voice, curve, ..AmpUi::default() });
                 self.backdrop();
                 self.hint = match t {
                     ToolCmd::Stretch => "Time stretch / pitch shift of the selection",
@@ -1395,19 +1408,10 @@ impl Logic {
                     ToolCmd::Reverb => "Convolution reverb of the selection",
                     ToolCmd::Equalize => "Equalize the selection: draw the curve over its spectrum",
                     ToolCmd::Blur => "Blur the selection: each frequency smeared over time by the impulse",
-                    ToolCmd::CleanUp if self.noise.is_none() => "Clean up: select noise only and acquire a noise profile first (Alt+U)",
-                    ToolCmd::CleanUp => "Clean up (denoise) the selection against the noise profile",
                     ToolCmd::VocalIsolate => "Vocal denoise / isolator: MIX -100% noise, 0 original, +100% voice",
                     _ => "Amp: pan, volume and stereo separation of the selection",
                 }
                 .into();
-                if t == ToolCmd::Deverb {
-                    let rt = self.doc(|d| d.range().and_then(|(a, b)| restore::range_rt60(&d.sample, a, b)));
-                    self.hint = match rt {
-                        Some(s) => format!("Deverb: reverb time about {s:.2} s"),
-                        None => format!("Deverb: no reverb tail found, {:.2} s assumed", restore::RT60_FALLBACK),
-                    };
-                }
             }
         } else if ok {
             self.hint = self.doc(|d| d.history().first().cloned().unwrap_or_default());
@@ -1415,39 +1419,40 @@ impl Logic {
         vec![Act::Repaint]
     }
 
-    /// Acquire noise profile: the range's mean spectrum, per channel, for Clean up.
-    fn acquire_noise(&mut self) {
+    /// Acquire noise profile: the mean spectrum of (the first 10 s of) the range, per channel, for Repair.
+    fn acquire_noise(&mut self) -> bool {
         let got = self.doc(|d| {
             let (a, b) = d.range()?;
+            let (rate, b) = (d.sample.rate as usize, b.min(a + 10 * d.sample.rate as usize));
             let ch: Vec<&[f32]> = d.sample.ch.iter().map(|c| &c[a..=b]).collect();
-            Some((spectral::acquire(&ch, d.sample.rate), view::time_text(state::TIME_MSM, (b + 1 - a) as f64, d.sample.rate, 0.0, 1.0)))
+            let len = view::time_text(state::TIME_MSM, (b + 1 - a) as f64, d.sample.rate, 0.0, 1.0);
+            Some((((b + 1 - a) * 10 >= rate).then(|| spectral::acquire(&ch, d.sample.rate)), len))
         });
-        let Some((p, len)) = got else { return };
-        self.noise = Some(p);
-        self.view.profile = true;
-        self.hint = format!("Noise profile acquired ({len})");
-        self.backdrop();
+        let Some((profile, len)) = got else { return false };
+        self.hint = match profile {
+            Some(_) => format!("Noise profile acquired ({len})"),
+            None => "Too short for a noise profile: a tenth of a second at least".into(),
+        };
+        if profile.is_none() {
+            return false;
+        }
+        self.noise = profile.map(Arc::new);
+        true
     }
 
-    /// What the open spectral panel draws behind its curve: Equalize, the spectrum of (the first 10 s of) the range;
-    /// Clean up, the noise profile.
+    /// What Equalize draws behind its curve: the spectrum of (the first 10 s of) the range.
     fn backdrop(&mut self) {
         const COLS: usize = 198;
-        let Some(ui) = self.view.amp else { return };
-        let mean = |p: &Profile| {
-            let k = p.mag.len().max(1) as f32;
-            let m: Vec<f32> = (0..p.mag.first().map_or(0, |c| c.len())).map(|i| p.mag.iter().map(|c| c[i]).sum::<f32>() / k).collect();
-            spectral::columns(&m, p.n, p.rate, COLS)
-        };
-        self.view.backdrop = if ui.eq.is_some() {
+        self.view.backdrop = if self.view.amp.is_some_and(|ui| ui.eq.is_some()) {
             self.doc(|d| {
                 let Some((a, b)) = d.range() else { return Vec::new() };
                 let b = b.min(a + 10 * d.sample.rate as usize);
                 let ch: Vec<&[f32]> = d.sample.ch.iter().map(|c| &c[a..=b]).collect();
-                mean(&spectral::acquire(&ch, d.sample.rate))
+                let p = spectral::acquire(&ch, d.sample.rate);
+                let k = p.mag.len().max(1) as f32;
+                let mean: Vec<f32> = (0..p.mag.first().map_or(0, |c| c.len())).map(|i| p.mag.iter().map(|c| c[i]).sum::<f32>() / k).collect();
+                spectral::columns(&mean, p.n, p.rate, COLS)
             })
-        } else if ui.clean.is_some() {
-            self.noise.as_ref().map(mean).unwrap_or_default()
         } else {
             Vec::new()
         };
@@ -1456,9 +1461,6 @@ impl Logic {
     /// The open panel's curve point under (x, y).
     fn curve_point_at(&self, x: f32, y: f32) -> Option<usize> {
         let ui = self.view.amp.as_ref()?;
-        if ui.clean.is_some() {
-            return None;
-        }
         let (_, bx, _) = view::spectral_parts(&self.layout(), ui);
         ui.curve
             .points()
@@ -1476,9 +1478,6 @@ impl Logic {
         let lay = self.layout();
         let hit = self.curve_point_at(x, y);
         let Some(ui) = &mut self.view.amp else { return vec![] };
-        if ui.clean.is_some() {
-            return vec![Act::Repaint];
-        }
         let (_, bx, _) = view::spectral_parts(&lay, ui);
         let (px, v) = (((x - bx.x) / bx.w).clamp(0.0, 1.0) as f64, ((bx.bottom() - y) / bx.h).clamp(0.0, 1.0));
         match hit {
@@ -1500,9 +1499,6 @@ impl Logic {
     /// The curve's reading under the pointer (at the point under it, if any).
     fn curve_hint(&self) -> String {
         let Some(ui) = self.view.amp else { return String::new() };
-        if ui.clean.is_some() {
-            return if self.noise.is_some() { "The noise profile, and the threshold over it".into() } else { "No noise profile yet".into() };
-        }
         let (_, bx, _) = view::spectral_parts(&self.layout(), &ui);
         let (mx, my) = self.view.mouse.unwrap_or((bx.cx(), bx.cy()));
         let smooth = ui.eq.is_none_or(|e| e.smooth);
@@ -1539,21 +1535,16 @@ impl Logic {
 
     /// A spectral panel knob's setting in the knobs' −1 to 1 (the 0 to 1 settings stretched over it).
     fn spectral_value(ui: &AmpUi, c: AmpCtl) -> Option<f32> {
-        let (eq, bl, cl) = (ui.eq.unwrap_or_default(), ui.blur.unwrap_or_default(), ui.clean.unwrap_or_default());
+        let (eq, bl) = (ui.eq.unwrap_or_default(), ui.blur.unwrap_or_default());
         let u = |v: f32| v * 2.0 - 1.0;
         Some(match c {
             AmpCtl::Mix if ui.eq.is_some() => u(eq.mix),
             AmpCtl::Mix => u(bl.mix),
             AmpCtl::Amount => u(bl.amount),
             AmpCtl::Offset => bl.offset,
-            AmpCtl::Threshold => u(cl.denoise.threshold),
-            AmpCtl::Reduction => u(cl.denoise.amount),
-            AmpCtl::ClipLevel => u(cl.level),
-            AmpCtl::Sensitivity => u(cl.sensitivity),
             AmpCtl::EnvA => ui.env?.a,
             AmpCtl::EnvB => ui.env?.b,
             AmpCtl::VoiceMix => ui.voice?.mix,
-            AmpCtl::DeverbMix => u(ui.deverb?.mix),
             _ => return None,
         })
     }
@@ -1604,15 +1595,6 @@ impl Logic {
                     _ => {}
                 }
             }
-            if let Some(cl) = &mut ui.clean {
-                match c {
-                    AmpCtl::Threshold => cl.denoise.threshold = h,
-                    AmpCtl::Reduction => cl.denoise.amount = h,
-                    AmpCtl::ClipLevel => cl.level = h,
-                    AmpCtl::Sensitivity => cl.sensitivity = h,
-                    _ => {}
-                }
-            }
             if let Some(r) = &mut ui.reverb {
                 match c {
                     AmpCtl::Dry => r.dry = v,
@@ -1624,11 +1606,6 @@ impl Logic {
             if let Some(i) = &mut ui.voice {
                 if c == AmpCtl::VoiceMix {
                     i.mix = v;
-                }
-            }
-            if let Some(dv) = &mut ui.deverb {
-                if c == AmpCtl::DeverbMix {
-                    dv.mix = h;
                 }
             }
             if let Some(e) = &mut ui.env {
@@ -1707,11 +1684,7 @@ impl Logic {
                 let p = (v * 100.0).round() as i32;
                 if p == 0 { "Offset: centred on the sound".into() } else { format!("Offset: {}% {}", p.abs(), if p < 0 { "before the sound" } else { "after the sound" }) }
             }
-            AmpCtl::Threshold => format!("Threshold: +{:.1} dB over the noise profile", self.view.amp.and_then(|a| a.clean).unwrap_or_default().denoise.threshold_db()),
-            AmpCtl::Reduction => format!("Amount: noise down by {:.0} dB", self.view.amp.and_then(|a| a.clean).unwrap_or_default().denoise.reduction_db()),
-            AmpCtl::ClipLevel => format!("Declipper: samples over {:.0}% of the peak count as clipped", self.view.amp.and_then(|a| a.clean).unwrap_or_default().clip_ratio() * 100.0),
             AmpCtl::Curve => self.curve_hint(),
-            AmpCtl::Sensitivity => format!("Declicker sensitivity: {:.0}%", (v + 1.0) * 50.0),
             AmpCtl::EnvA | AmpCtl::EnvB => {
                 let Some(e) = self.view.amp.and_then(|u| u.env) else { return String::new() };
                 let (ca, cb) = e.tool.captions();
@@ -1726,11 +1699,6 @@ impl Logic {
                 p if p > 0 => format!("Mix: {p}% towards the voice alone"),
                 p => format!("Mix: {}% towards the noise alone (what is not voice)", -p),
             },
-            AmpCtl::DeverbMix => format!("Mix: {:.0}% deverbed, the rest the original", (v + 1.0) * 50.0),
-            AmpCtl::Source => {
-                let dv = self.view.amp.and_then(|a| a.deverb).unwrap_or_default();
-                format!("Source: {} (General: music, drums; Vocal: a voice, spoken or sung)", dv.source())
-            }
             AmpCtl::Dry => format!("Dry: x{:.2}", Reverb::gain(v)),
             AmpCtl::Wet => format!("Wet: x{:.2}", Reverb::gain(v)),
             AmpCtl::Decay => {
@@ -1742,26 +1710,15 @@ impl Logic {
     }
 
     /// Applies the open panel's tool to the range: Amp, or Time stretch / pitch shift.
-    fn apply_panel(d: &mut Doc, ui: &AmpUi, clip: Option<&Sample>, noise: Option<&Profile>) -> bool {
+    fn apply_panel(d: &mut Doc, ui: &AmpUi, clip: Option<&Sample>) -> bool {
         if let Some(e) = ui.eq {
             return d.tool("Equalize", |s, a, b| spectral::equalize_range(s, a, b, &ui.curve, &e));
         }
         if let Some(bl) = ui.blur {
             return d.tool("Blur", |s, a, b| spectral::blur_range(s, a, b, &ui.curve, &bl));
         }
-        if let Some(c) = ui.clean {
-            if !ui.ready(noise.is_some()) {
-                return false;
-            }
-            return d.tool("Clean up", |s, a, b| spectral::clean_range(s, a, b, noise, &c));
-        }
         if let Some(v) = ui.voice {
             return d.tool("Vocal denoise / isolator", |s, a, b| restore::isolate_range(s, a, b, &v));
-        }
-        if let Some(dv) = ui.deverb {
-            return d.tool("Deverb", |s, a, b| {
-                restore::deverb_range(s, a, b, &dv);
-            });
         }
         if let Some(r) = ui.reverb {
             let impulse = match (r.clip, clip) {
@@ -1789,7 +1746,7 @@ impl Logic {
         if ui.previewing {
             self.doc(|d| {
                 d.undo();
-                Self::apply_panel(d, &ui, self.clip.as_ref(), self.noise.as_ref());
+                Self::apply_panel(d, &ui, self.clip.as_ref());
             });
         }
     }
@@ -1801,7 +1758,7 @@ impl Logic {
                 self.doc(|d| d.undo());
             }
             (false, true) => {
-                self.doc(|d| Self::apply_panel(d, &ui, self.clip.as_ref(), self.noise.as_ref()));
+                self.doc(|d| Self::apply_panel(d, &ui, self.clip.as_ref()));
             }
             _ => {}
         }
@@ -1815,67 +1772,23 @@ impl Logic {
     }
 
     fn amp_down(&mut self, c: AmpCtl, y: f32, dbl: bool) -> Vec<Act> {
-        let ready = self.view.amp.is_some_and(|u| u.ready(self.noise.is_some()));
         match c {
             AmpCtl::Curve => {
                 let (x, _) = self.view.mouse.unwrap_or((0.0, y));
                 return self.curve_down(x, y, dbl);
             }
-            AmpCtl::Smooth | AmpCtl::NoiseOnly | AmpCtl::Declip | AmpCtl::Declick | AmpCtl::Safe | AmpCtl::Mode => {
-                if let Some(ui) = &mut self.view.amp {
-                    if let Some(e) = &mut ui.eq {
-                        e.smooth = !e.smooth;
-                    }
-                    if let Some(cl) = &mut ui.clean {
-                        match c {
-                            AmpCtl::NoiseOnly => cl.denoise.noise_only = !cl.denoise.noise_only,
-                            AmpCtl::Declick => cl.declick = !cl.declick,
-                            AmpCtl::Safe => cl.safe = !cl.safe,
-                            AmpCtl::Mode => {
-                                cl.mode = cl.mode.next();
-                                self.hint = format!("Declipper mode: {}", cl.mode.name());
-                            }
-                            _ => cl.declip = !cl.declip,
-                        }
-                    }
+            AmpCtl::Smooth => {
+                if let Some(e) = self.view.amp.as_mut().and_then(|u| u.eq.as_mut()) {
+                    e.smooth = !e.smooth;
                 }
-                // The declipper alone can start a preview: a running one stops when nothing is left to do.
-                if self.view.amp.is_some_and(|u| u.previewing && !u.ready(self.noise.is_some())) {
-                    self.doc(|d| {
-                        d.undo();
-                        d.discard_redo();
-                    });
-                    self.shared.send(Play::Pause);
-                    if let Some(u) = &mut self.view.amp {
-                        u.previewing = false;
-                    }
-                } else {
-                    self.amp_changed();
-                }
+                self.amp_changed();
             }
-            AmpCtl::Acquire => {
-                if self.view.amp.is_some_and(|u| u.previewing) {
-                    self.hint = "Stop the preview before acquiring a noise profile".into();
-                } else {
-                    self.acquire_noise();
-                }
-            }
-            AmpCtl::Mix | AmpCtl::Amount | AmpCtl::Offset | AmpCtl::Threshold | AmpCtl::Reduction | AmpCtl::ClipLevel | AmpCtl::Sensitivity | AmpCtl::EnvA | AmpCtl::EnvB | AmpCtl::VoiceMix | AmpCtl::DeverbMix => {
+            AmpCtl::Mix | AmpCtl::Amount | AmpCtl::Offset | AmpCtl::EnvA | AmpCtl::EnvB | AmpCtl::VoiceMix => {
                 if dbl {
                     self.reset_amp(c);
                 } else {
                     self.drag = Some(Drag::Knob { ctl: c, y, v: self.amp_value(c) });
                 }
-            }
-            AmpCtl::Preview | AmpCtl::Accept if !ready => {
-                self.hint = "Clean up needs a noise profile: select noise only and press ACQUIRE (Alt+U), or turn on the declipper or the declicker".into();
-            }
-            AmpCtl::Source => {
-                if let Some(dv) = self.view.amp.as_mut().and_then(|u| u.deverb.as_mut()) {
-                    dv.vocal = !dv.vocal;
-                    self.hint = format!("Source: {}", dv.source());
-                }
-                self.amp_changed();
             }
             AmpCtl::Preserve => {
                 if let Some(st) = self.view.amp.as_mut().and_then(|u| u.stretch.as_mut()) {
@@ -1945,9 +1858,7 @@ impl Logic {
                     ui.reverb = ui.reverb.map(|_| Reverb::default());
                     ui.eq = ui.eq.map(|_| Equalize::default());
                     ui.blur = ui.blur.map(|_| Blur::default());
-                    ui.clean = ui.clean.map(|_| Clean::default());
                     ui.voice = ui.voice.map(|_| Isolate::default());
-                    ui.deverb = ui.deverb.map(|_| Deverb::default());
                     ui.curve = if ui.blur.is_some() { Curve::bell() } else { Curve::flat() };
                 }
                 self.amp_changed();
@@ -1959,7 +1870,7 @@ impl Logic {
                     self.shared.send(Play::Pause);
                 } else {
                     let r = self.doc(|d| {
-                        Self::apply_panel(d, &ui, self.clip.as_ref(), self.noise.as_ref());
+                        Self::apply_panel(d, &ui, self.clip.as_ref());
                         d.range()
                     });
                     if let Some((a, b)) = r {
@@ -2008,7 +1919,6 @@ impl Logic {
 
     /// A key press; empty when the editor doesn't use it (the host gets it).
     pub fn key(&mut self, k: Key, m: Mods) -> Vec<Act> {
-        if self.view.cleanup.is_some(){if k==Key::Escape{self.cleanup_close();}return vec![Act::Repaint];}
         if self.view.stretch.is_some(){if k==Key::Escape{self.view.stretch=None;}return vec![Act::Repaint];}
         if self.view.amp.is_some() {
             return match k {
@@ -2021,6 +1931,10 @@ impl Logic {
         }
         let (c, s, a) = (m.ctrl, m.shift, m.alt);
         let cmd = match k {
+            Key::Escape if self.view.repair.is_some() => {
+                self.repair_close();
+                return vec![Act::Repaint];
+            }
             Key::Space => {
                 self.play_pause();
                 return vec![Act::Repaint];
@@ -2052,7 +1966,7 @@ impl Logic {
             Key::Char('R') if c && !a => Cmd::Tool(ToolCmd::Reverb),
             Key::Char('Q') if c && !a => Cmd::Tool(ToolCmd::Equalize),
             Key::Char('B') if c && !a => Cmd::Tool(ToolCmd::Blur),
-            Key::Char('U') if c && !a => Cmd::Tool(ToolCmd::CleanUp),
+            Key::Char('U') if c && !a => Cmd::Tool(ToolCmd::Repair),
             Key::Char('U') if a && !c => Cmd::Tool(ToolCmd::AcquireNoise),
             Key::Char('A') if a => Cmd::Tool(ToolCmd::Amp),
             Key::Char('S') if a && !c => Cmd::Tool(ToolCmd::AutoSlice(1)),
@@ -2202,7 +2116,9 @@ impl Logic {
                 m.add(item("Save sample as...").shortcut("Ctrl+S").enabled(has), Cmd::Save(Depth::Own));
                 m.add(item("Save sample as 24Bit .wav file...").enabled(has), Cmd::Save(Depth::Int24));
                 m.sep(Cmd::None);
-                if self.shared.cleanup_link.lock().unwrap().as_ref().is_some_and(|s|s.active.load(Ordering::Acquire)){m.add(item("Apply to track").enabled(has),Cmd::ReturnTrack);}
+                if self.link().is_some() {
+                    m.add(item("Apply to track").enabled(has), Cmd::ReturnTrack);
+                }
                 m.add(item("About Tesla"), Cmd::About);
             }
             MenuId::Format => {
@@ -2258,8 +2174,6 @@ impl Logic {
                 t(&mut m, "Turn all points smooth", "", ToolCmd::SmoothPoints, envm);
                 t(&mut m, "Create sequence...", "", ToolCmd::EnvDialog(EnvTool::Sequence), envm);
                 m.head("Amp", Cmd::None);
-                if crate::cleanup::visible(){m.add(item("Clean up audio (denoise)...").enabled(has),Cmd::Cleanup);}
-                if crate::cleanup::deverb_visible(){m.add(item("Deverb...").enabled(has),Cmd::Deverb);}
                 if crate::stretch::visible(){m.add(item("Time stretch / pitch shift...").enabled(has),Cmd::Stretch);}
                 t(&mut m, "Mixdown amp envelopes", "Ctrl+E", ToolCmd::Mixdown, has && !d.env.amp_flat());
                 t(&mut m, "Amp...", "Alt+A", ToolCmd::Amp, has);
@@ -2294,9 +2208,10 @@ impl Logic {
                 t(&mut m, "Blur...", "Ctrl+B", ToolCmd::Blur, has);
                 t(&mut m, "Equalize...", "Ctrl+Q", ToolCmd::Equalize, has);
                 t(&mut m, "Acquire noise profile", "Alt+U", ToolCmd::AcquireNoise, has);
-                t(&mut m, "Clean up (denoise)...", "Ctrl+U", ToolCmd::CleanUp, has);
+                if repair::visible() {
+                    t(&mut m, "Repair...", "Ctrl+U", ToolCmd::Repair, has);
+                }
                 t(&mut m, "Vocal denoise / isolator...", "", ToolCmd::VocalIsolate, has);
-                t(&mut m, "Deverb...", "", ToolCmd::Deverb, has);
                 m.head("Regions", Cmd::None);
                 t(&mut m, "Normalize all regions", "", ToolCmd::NormalizeRegions, regions);
                 t(&mut m, "Declick in all regions", "", ToolCmd::DeclickInRegions, regions);
@@ -2405,16 +2320,14 @@ impl Logic {
         let w = self.layout().lane().w;
         let mut acts = vec![Act::Repaint];
         match cmd {
-            Cmd::ReturnTrack=>self.cleanup_return_current(),
-            Cmd::Cleanup => {if crate::cleanup::visible(){self.cleanup_open_as(crate::cleanup::Mode::Denoise);}},
-            Cmd::Deverb => {if crate::cleanup::deverb_visible(){self.cleanup_open_as(crate::cleanup::Mode::General);}},
+            Cmd::ReturnTrack => self.return_to_track(None),
             Cmd::Stretch => {
                 if self.stretch_job.is_none() && crate::stretch::visible() && self.doc(|d|d.frames()>0) && !self.shared.armed.load(Ordering::Acquire){self.view.stretch=Some(Default::default());}
                 else{self.hint="Load audio, stop recording and wait for pending processing.".into();}
             }
             Cmd::None => {}
             Cmd::New => {
-                self.cleanup_close();self.cleanup_profile=None;*self.shared.cleanup_link.lock().unwrap()=None;
+                self.repair_unlink();
                 self.doc(|d| d.new_sample());
             }
             Cmd::Open => acts.push(Act::Open),
@@ -2633,7 +2546,7 @@ impl Logic {
     pub fn open(&mut self, path: &str) {
         match load_file(path) {
             Ok(s) => {
-                self.cleanup_close();self.cleanup_profile=None;*self.shared.cleanup_link.lock().unwrap()=None;
+                self.repair_unlink();
                 self.doc(|d| d.load(s, path));
                 self.hint = format!("Loaded {}", Path::new(path).file_name().map_or(path.into(), |f| f.to_string_lossy()));
             }
@@ -2718,13 +2631,14 @@ impl Logic {
         let loaded = self.shared.loaded.load(Ordering::Acquire);
         if loaded != self.loaded {
             self.loaded = loaded;
-            self.stretch_job=None;self.cleanup_close();self.cleanup_profile=None;
+            self.stretch_job=None;
+            self.repair_close();
             self.view = ViewState::default();
-            if self.shared.cleanup_link.lock().unwrap().is_some(){self.cleanup_open();}
             self.drag = None;
+            self.repair_linked();
         }
         self.poll_stretch();
-        self.poll_cleanup();
+        self.poll_repair();
         let playing = self.shared.playing.load(Ordering::Relaxed);
         if playing && self.drag.is_none() {
             let pos = self.shared.position();
@@ -2743,7 +2657,8 @@ impl Logic {
     }
 
     pub fn paint(&mut self, c: &mut Canvas) {
-        self.view.return_to_track=self.shared.cleanup_link.lock().unwrap().as_ref().is_some_and(|s|s.active.load(Ordering::Acquire));
+        self.view.return_to_track = self.link().is_some();
+        self.repair_sync();
         let (w, h) = self.size();
         let lay = Layout::new(w, h);
         let lane = lay.lane();
@@ -2767,8 +2682,12 @@ impl Logic {
             self.take_ver = u64::MAX;
         }
         let rec = sh.rec();
-        let doc_part = || Part { ch: d.sample.ch.iter().map(|c| c.as_slice()).collect(), peaks: &self.peaks, at: 0 };
-        let take_part = |at| Part { ch: vec![take.l.as_slice(), take.r.as_slice()], peaks: &self.take_peaks, at };
+        // While Repair is open, what it plays: its restored tops show as well.
+        let heard = self.desk.heard.as_ref().filter(|_| !live);
+        let (sample, peaks) = heard.map_or((&*d.sample, &self.peaks), |h| (&*h.0, &h.1));
+        let gain = self.view.repair.as_ref().map_or(1.0, |p| p.scale());
+        let doc_part = || Part { ch: sample.ch.iter().map(|c| c.as_slice()).collect(), peaks, at: 0, gain };
+        let take_part = |at| Part { ch: vec![take.l.as_slice(), take.r.as_slice()], peaks: &self.take_peaks, at, gain: 1.0 };
         let shown = if live && (!rec.append || d.sample.is_empty()) {
             Shown { parts: vec![take_part(0)], rate: take.rate.max(1), channels: 2 }
         } else if live {
@@ -2780,7 +2699,8 @@ impl Logic {
             let n = shown.frames();
             let (start, per_px) = view::span(&d, n, lane.w);
             let (sw, sh_) = (lane.w.max(1.0) as usize, lane.h.max(1.0) as usize);
-            let key = (d.version, if live { tv } else { 0 }, start.to_bits(), per_px.to_bits(), sw, sh_, d.view.bands, d.view.gradient);
+            let other = heard.map_or(0, |_| u64::MAX - sh.preview_ver.load(Ordering::Acquire));
+            let key = (d.version, if live { tv } else { other }, start.to_bits(), per_px.to_bits(), sw, sh_, d.view.bands, d.view.gradient);
             if self.spectrum_key != Some(key) {
                 let chans = shown.channels;
                 let at = |i: isize| -> f32 {
@@ -4132,66 +4052,6 @@ mod tests {
         });
     }
 
-    /// Clean up (Ctrl+U): greyed Preview and Accept until a noise profile is acquired (Alt+U), then the noise goes and
-    /// the tone stays.
-    #[test]
-    fn clean_up_needs_a_profile_then_denoises() {
-        let mut l = logic();
-        let rate = 44100;
-        let mut r = tools::Rng::new(5);
-        let hiss: Vec<f32> = (0..2 * rate as usize).map(|_| r.gauss() as f32 * 0.05).collect();
-        let mut x = hiss.clone();
-        for (i, v) in x[rate as usize..].iter_mut().enumerate() {
-            *v += (std::f64::consts::TAU * 440.0 * i as f64 / rate as f64).sin() as f32 * 0.4;
-        }
-        load(&mut l, Sample::from_channels(rate, vec![x.clone(), x.clone()], Format::Float32));
-        let (bx, by) = centre(&l, Target::Tool(14));
-        l.down(bx, by, Btn::Left, Mods::default(), false);
-        l.up(Btn::Left);
-        assert!(l.view.amp.is_some_and(|a| a.clean.is_some() && !a.ready(false)));
-        paint(&mut l);
-        let (x0, y0) = centre(&l, Target::Amp(AmpCtl::Accept));
-        l.down(x0, y0, Btn::Left, Mods::default(), false);
-        assert!(l.view.amp.is_some(), "Accept does nothing without a profile");
-        assert!(l.hint.starts_with("Clean up needs a noise profile"));
-        // ACQUIRE in the panel takes the selection's noise.
-        l.doc(|d| d.select(0, rate as usize - 1));
-        let (ax, ay) = centre(&l, Target::Amp(AmpCtl::Acquire));
-        l.down(ax, ay, Btn::Left, Mods::default(), false);
-        assert!(l.hint.starts_with("Noise profile acquired"), "{}", l.hint);
-        assert!(l.view.profile && !l.view.backdrop.is_empty());
-        paint(&mut l);
-        l.doc(|d| d.sel = None);
-        l.down(x0, y0, Btn::Left, Mods::default(), false);
-        assert!(l.view.amp.is_none());
-        assert_eq!(l.doc(|d| d.history()[0].clone()), "Clean up");
-        l.doc(|d| {
-            let n = rate as usize;
-            for c in 0..2 {
-                let y = &d.sample.ch[c];
-                let down = 20.0 * (rms(&y[4000..n - 4000]) / rms(&hiss[4000..n - 4000])).log10();
-                assert!(down < -18.0, "the noise alone: {down} dB");
-                let tone: Vec<f32> = (n + 4000..2 * n - 4000).map(|i| x[i] - hiss[i]).collect();
-                let kept = 20.0 * (rms(&y[n + 4000..2 * n - 4000]) / rms(&tone)).log10();
-                assert!(kept.abs() < 1.0, "the tone: {kept} dB");
-            }
-        });
-        // The right-click of the tool button acquires too; the declipper alone makes the panel ready.
-        l.noise = None;
-        l.view.profile = false;
-        l.doc(|d| d.select(0, 999));
-        paint(&mut l);
-        l.down(bx, by, Btn::Right, Mods::default(), false);
-        assert!(l.noise.is_some());
-        l.noise = None;
-        l.view.profile = false;
-        l.key(Key::Char('U'), Mods { ctrl: true, ..Mods::default() });
-        paint(&mut l);
-        let (dx, dy) = centre(&l, Target::Amp(AmpCtl::Declip));
-        l.down(dx, dy, Btn::Left, Mods::default(), false);
-        assert!(l.view.amp.is_some_and(|a| a.ready(false)));
-    }
-
     /// Auto-slicing (the tool grid's last-but-two button, Alt+S, Regions > Auto-slice), grid-slicing, Detect beats and
     /// the zero-cross check, on a two-bar loop at 120 BPM with a hit on every beat.
     #[test]
@@ -4306,30 +4166,12 @@ mod tests {
         assert_eq!(l.key(Key::Char('V'), Mods { ctrl: true, shift: true, ..Mods::default() }).last(), Some(&Act::Paste(Paste::MixEnv)));
     }
 
-    /// Clean up's second row: the declicker alone makes Preview and Accept work; the declipper's mode cycles. The
-    /// envelope tools' dialogs (volume mode); Detect pitch regions.
+    /// The envelope tools' dialogs (volume mode); Detect pitch regions.
     #[test]
-    fn declicker_envelope_dialogs_and_pitch_regions() {
+    fn envelope_dialogs_and_pitch_regions() {
         let mut l = logic();
-        let mut x: Vec<f32> = (0..44100).map(|i| (0.4 * (std::f64::consts::TAU * 440.0 * i as f64 / 44100.0).sin()) as f32).collect();
-        x[10000] += 0.6;
+        let x: Vec<f32> = (0..44100).map(|i| (0.4 * (std::f64::consts::TAU * 440.0 * i as f64 / 44100.0).sin()) as f32).collect();
         load(&mut l, Sample::from_channels(44100, vec![x], Format::Float32));
-        l.key(Key::Char('U'), Mods { ctrl: true, ..Mods::default() });
-        paint(&mut l);
-        let (mx, my) = centre(&l, Target::Amp(AmpCtl::Mode));
-        l.down(mx, my, Btn::Left, Mods::default(), false);
-        l.up(Btn::Left);
-        assert_eq!(l.hint, "Declipper mode: Digital");
-        let (dx, dy) = centre(&l, Target::Amp(AmpCtl::Declick));
-        l.down(dx, dy, Btn::Left, Mods::default(), false);
-        l.up(Btn::Left);
-        assert!(l.view.amp.is_some_and(|u| u.clean.is_some_and(|c| c.declick) && u.ready(false)));
-        assert_eq!(l.amp_hint(AmpCtl::Sensitivity), "Declicker sensitivity: 50%");
-        let (ax, ay) = centre(&l, Target::Amp(AmpCtl::Accept));
-        l.down(ax, ay, Btn::Left, Mods::default(), false);
-        l.up(Btn::Left);
-        assert_eq!(l.doc(|d| d.history()[0].clone()), "Clean up");
-        assert!(l.doc(|d| d.sample.ch[0][10000].abs() < 0.45), "the click is gone");
         // The envelope tools: grey in waveform mode, a panel in volume mode.
         let m = l.menu(&MenuReq::Main(MenuId::Tools));
         assert_eq!(m.find("Scale levels..."), Some(Cmd::Tool(ToolCmd::EnvDialog(EnvTool::Scale))));
@@ -4528,10 +4370,9 @@ mod tests {
     }
 
     /// `TESLA_PNG=<dir> cargo test -p tesla -- --ignored`: the editor in a few states, as PNGs.
-    /// Tesla 1.8: Vocal denoise / isolator and Deverb (their panels, knobs and undo steps), and Edit > Undo mix
-    /// (envelope).
+    /// Tesla 1.8: Vocal denoise / isolator (its panel, knob and undo step), and Edit > Undo mix (envelope).
     #[test]
-    fn vocal_isolator_deverb_and_undo_mix() {
+    fn vocal_isolator_and_undo_mix() {
         let mut l = logic();
         let rate = 16000usize;
         let mut r = tools::Rng::new(3);
@@ -4540,8 +4381,6 @@ mod tests {
         load(&mut l, Sample::from_channels(rate as u32, vec![x.clone(), x.clone()], Format::Float32));
         let m = l.menu(&MenuReq::Main(MenuId::Tools));
         assert_eq!(m.find("Vocal denoise / isolator..."), Some(Cmd::Tool(ToolCmd::VocalIsolate)));
-        // The upstream cleanup feature also adds a Deverb entry earlier in this menu.
-        assert!(m.cmds.contains(&Cmd::Tool(ToolCmd::Deverb)));
         l.pick(&MenuReq::Main(MenuId::Tools), Cmd::Tool(ToolCmd::VocalIsolate), 0.0, 0.0);
         assert!(l.view.amp.is_some_and(|u| u.voice == Some(Isolate::default())));
         paint(&mut l);
@@ -4558,20 +4397,9 @@ mod tests {
         l.up(Btn::Left);
         assert_eq!(l.doc(|d| d.history()[0].clone()), "Vocal denoise / isolator");
         assert!(l.doc(|d| d.sample.ch[0] != x));
-        // Deverb: the reverb time in the hint, SOURCE switches, Accept makes one step.
-        l.pick(&MenuReq::Main(MenuId::Tools), Cmd::Tool(ToolCmd::Deverb), 0.0, 0.0);
-        assert!(l.hint.starts_with("Deverb: "), "{}", l.hint);
-        paint(&mut l);
-        let (sx, sy) = centre(&l, Target::Amp(AmpCtl::Source));
-        l.down(sx, sy, Btn::Left, Mods::default(), false);
-        l.up(Btn::Left);
-        assert_eq!(l.hint, "Source: Vocal");
-        l.set_amp_value(AmpCtl::DeverbMix, 0.0);
-        assert_eq!(l.amp_hint(AmpCtl::DeverbMix), "Mix: 50% deverbed, the rest the original");
-        let (ax, ay) = centre(&l, Target::Amp(AmpCtl::Accept));
-        l.down(ax, ay, Btn::Left, Mods::default(), false);
-        l.up(Btn::Left);
-        assert_eq!(l.doc(|d| d.history()[0].clone()), "Deverb");
+        // A second step.
+        l.pick(&MenuReq::Main(MenuId::Tools), Cmd::Tool(ToolCmd::Normalize), 0.0, 0.0);
+        assert_eq!(l.doc(|d| d.history()[0].clone()), "Normalize");
         // Undo mix (envelope): with the all-purpose envelope at the top, going back before both steps undoes them.
         let m = l.menu(&MenuReq::Main(MenuId::Edit));
         let undo_mix = |it: &MenuItem| matches!(it, MenuItem::Item { label, .. } if label == "Undo mix (envelope)");
@@ -4588,7 +4416,7 @@ mod tests {
         assert_eq!(l.hint, "Undo mix (envelope): back before \"Vocal denoise / isolator\" by the all-purpose envelope (top: undone, bottom: kept)");
         assert_eq!(l.doc(|d| d.history()[0].clone()), "Undo mix (envelope)");
         assert!(l.doc(|d| d.sample.ch[1].iter().zip(&x).all(|(a, b)| (a - b).abs() < 1e-6)));
-        // Mid height: equal parts of the deverbed sample and the one before it.
+        // Mid height: equal parts of the normalized sample and the one before it.
         l.doc(|d| d.undo());
         let (now, earlier) = l.doc(|d| {
             let now = d.sample.ch[0][8000];
@@ -4759,12 +4587,12 @@ mod tests {
         assert_eq!(l.hint, "Sent to the arranger");
     }
 
-    /// The Drum(loop) stretch and Deverb panels push each control's hit once.
+    /// The Drum(loop) stretch and Vocal denoise / isolator panels push each control's hit once.
     #[test]
     fn panels_push_each_hit_once() {
         let mut l = logic();
         load(&mut l, sine(44100));
-        for t in [ToolCmd::DrumStretch, ToolCmd::Deverb] {
+        for t in [ToolCmd::DrumStretch, ToolCmd::VocalIsolate] {
             l.view.amp = None;
             l.pick(&MenuReq::Main(MenuId::Tools), Cmd::Tool(t), 0.0, 0.0);
             paint(&mut l);
@@ -4876,16 +4704,6 @@ mod tests {
         l.pick(&MenuReq::Main(MenuId::Tools), Cmd::Tool(ToolCmd::Blur), 0.0, 0.0);
         save(&mut l, "tesla_blur", 1.0);
         l.view.amp = None;
-        l.doc(|d| d.select(0, 20000));
-        l.pick(&MenuReq::Main(MenuId::Tools), Cmd::Tool(ToolCmd::AcquireNoise), 0.0, 0.0);
-        l.doc(|d| d.sel = None);
-        l.pick(&MenuReq::Main(MenuId::Tools), Cmd::Tool(ToolCmd::CleanUp), 0.0, 0.0);
-        if let Some(c) = l.view.amp.as_mut().and_then(|u| u.clean.as_mut()) {
-            c.declip = true;
-            c.declick = true;
-        }
-        save(&mut l, "tesla_cleanup", 1.0);
-        l.view.amp = None;
         // An envelope tool's dialog over the volume envelope.
         l.doc(|d| {
             d.view.mode = 2;
@@ -4909,14 +4727,10 @@ mod tests {
             d.view.mode = 0;
             d.env = env::Envs::default();
         });
-        // Vocal denoise / isolator and Deverb.
+        // Vocal denoise / isolator.
         l.pick(&MenuReq::Main(MenuId::Tools), Cmd::Tool(ToolCmd::VocalIsolate), 0.0, 0.0);
         l.set_amp_value(AmpCtl::VoiceMix, 0.6);
         save(&mut l, "tesla_vocal_isolator", 1.0);
-        l.view.amp = None;
-        l.pick(&MenuReq::Main(MenuId::Tools), Cmd::Tool(ToolCmd::Deverb), 0.0, 0.0);
-        save(&mut l, "tesla_deverb", 1.0);
-        save(&mut l, "tesla_deverb_x2", 2.0);
         l.view.amp = None;
         l.pick(&MenuReq::Main(MenuId::Tools), Cmd::Tool(ToolCmd::Amp), 0.0, 0.0);
         save(&mut l, "tesla_amp", 1.0);
@@ -4957,4 +4771,4 @@ mod tests {
 }
 
 include!("stretch_editor.rs");
-include!("cleanup_editor.rs");
+include!("repair_editor.rs");

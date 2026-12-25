@@ -20,7 +20,8 @@ use crate::doc::Doc;
 use crate::peaks::Peaks;
 use crate::state::{self, Rec};
 use crate::env::EnvDlg;
-use crate::spectral::{self, Blur, Clean, Curve, Equalize};
+use crate::repair::{self, Fix, Heard};
+use crate::spectral::{self, Blur, Curve, Equalize};
 use crate::tools::{Amp, DrumStretch, Law, Reverb, Stretch};
 
 /// The default editor size (Edison's) and the smallest it may be resized to, in logical pixels. At the smallest width
@@ -182,30 +183,17 @@ pub enum AmpCtl {
     Decay,
     Tail,
     ClipImpulse,
-    /// The spectral panels: the curve box, then Equalize's, Blur's and Clean up's controls.
+    /// The spectral panels: the curve box, then Equalize's and Blur's controls.
     Curve,
     Mix,
     Smooth,
     Amount,
     Offset,
-    Threshold,
-    Reduction,
-    NoiseOnly,
-    Declip,
-    ClipLevel,
-    /// Clean up's second row: the declipper's mode and Safe mode, the declicker and its sensitivity.
-    Mode,
-    Safe,
-    Declick,
-    Sensitivity,
     /// An envelope tool's two knobs.
     EnvA,
     EnvB,
-    /// Vocal denoise / isolator's MIX knob; Deverb's MIX knob and SOURCE button.
+    /// Vocal denoise / isolator's MIX knob.
     VoiceMix,
-    DeverbMix,
-    Source,
-    Acquire,
     Reset,
     Preview,
     Accept,
@@ -237,7 +225,7 @@ pub enum Target {
     /// The panel behind the Amp controls (eats clicks).
     AmpPanel,
     Stretch(u8),
-    Cleanup(u8),
+    Repair(Fix),
     ReturnTrack,
 }
 
@@ -272,7 +260,7 @@ pub const TOOLS: [ToolDef; 18] = [
     ToolDef { glyph: Glyph::FadeOut, hint: "Fade out / declick out", left: true, right: true },
     ToolDef { glyph: Glyph::Stretch, hint: "Time stretch / pitch shift... / drum(loop) stretch...", left: true, right: true },
     ToolDef { glyph: Glyph::Blur, hint: "Blur...", left: true, right: false },
-    ToolDef { glyph: Glyph::Clean, hint: "Clean up (denoise)... / acquire noise profile", left: true, right: true },
+    ToolDef { glyph: Glyph::Clean, hint: "Repair... / acquire noise profile", left: true, right: true },
     ToolDef { glyph: Glyph::Slice, hint: "Medium auto-slicing / auto-slicing", left: true, right: true },
     ToolDef { glyph: Glyph::Save, hint: "Save as... / save as 24Bit .wav...", left: true, right: true },
     ToolDef { glyph: Glyph::Send, hint: "Send to arranger as audio clip / to selected channel", left: true, right: true },
@@ -325,13 +313,10 @@ pub struct ViewState {
     pub pressed: Option<Target>,
     pub amp: Option<AmpUi>,
     pub stretch: Option<crate::stretch::Panel>,
-    pub cleanup: Option<crate::cleanup::Panel>,
+    pub repair: Option<repair::Panel>,
     pub return_to_track: bool,
-    /// What the spectral panels draw behind their curve: heights 0 to 1 over the box's columns (Equalize: the range's
-    /// spectrum; Clean up: the noise profile).
+    /// What Equalize draws behind its curve, the range's spectrum: heights 0 to 1 over the box's columns.
     pub backdrop: Vec<f32>,
-    /// A noise profile has been acquired (Clean up's Preview and Accept need one, or the declipper).
-    pub profile: bool,
     /// Noise gating's threshold (linear), once acquired, and whether its mark is drawn over the waveform.
     pub gate: Option<f32>,
     pub mark: bool,
@@ -339,8 +324,7 @@ pub struct ViewState {
 
 /// The open tool panel: Amp, Time stretch / pitch shift when `stretch` is set, Drum(loop) stretch when `drum` is,
 /// Convolution reverb when `reverb` is,
-/// Equalize, Blur or Clean up (denoise) when `eq`, `blur` or `clean` is (`curve`: Equalize's and Blur's curve),
-/// Vocal denoise / isolator or Deverb when `voice` or `deverb` is.
+/// Equalize or Blur when `eq` or `blur` is (`curve`: their curve), Vocal denoise / isolator when `voice` is.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct AmpUi {
     pub amp: Amp,
@@ -350,29 +334,20 @@ pub struct AmpUi {
     pub reverb: Option<Reverb>,
     pub eq: Option<Equalize>,
     pub blur: Option<Blur>,
-    pub clean: Option<Clean>,
     pub voice: Option<crate::restore::Isolate>,
-    pub deverb: Option<crate::restore::Deverb>,
     pub curve: Curve,
     pub previewing: bool,
-}
-
-impl AmpUi {
-    /// Whether Preview and Accept would do anything (Clean up needs a noise profile, or the declipper or the
-    /// declicker on).
-    pub fn ready(&self, profile: bool) -> bool {
-        self.clean.is_none_or(|c| profile || c.declip || c.declick)
-    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // What is shown: the document's sample, and a recording in progress after it
 
-/// One stretch of audio in the wave area: its channels, their peaks, the frame it starts at.
+/// One stretch of audio in the wave area: its channels, their peaks, the frame it starts at, what it is turned down by.
 pub struct Part<'a> {
     pub ch: Vec<&'a [f32]>,
     pub peaks: &'a Peaks,
     pub at: usize,
+    pub gain: f32,
 }
 
 pub struct Shown<'a> {
@@ -391,7 +366,7 @@ impl Shown<'_> {
         for p in &self.parts {
             let n = p.ch.first().map_or(0, |c| c.len());
             if i >= p.at && i < p.at + n {
-                return p.ch[c.min(p.ch.len() - 1)][i - p.at];
+                return p.ch[c.min(p.ch.len() - 1)][i - p.at] * p.gain;
             }
         }
         0.0
@@ -406,6 +381,7 @@ impl Shown<'_> {
             if pa < pb {
                 let src = p.ch[c.min(p.ch.len() - 1)];
                 let (lo, hi) = p.peaks.minmax(src, c.min(p.ch.len() - 1), pa - p.at, pb - p.at);
+                let (lo, hi) = (lo * p.gain, hi * p.gain);
                 r = Some(r.map_or((lo, hi), |(l, h)| (l.min(lo), h.max(hi))));
             }
         }
@@ -547,10 +523,12 @@ pub fn paint(c: &mut Canvas, l: &Look, w: u32, h: u32) -> Vec<Hit> {
     wave(&mut ui, l, &lay);
     scroll(&mut ui, l, &lay);
     bottom(&mut ui, l, &lay);
+    if let Some(a) = &l.st.repair {
+        repair_strip(&mut ui, a, l.playing, &lay);
+    }
     if let Some(a) = &l.st.amp {
         amp_panel(&mut ui, a, &lay);
     }
-    if let Some(panel)=&l.st.cleanup {cleanup_panel(&mut ui,panel,&lay);}
     if let Some(panel)=&l.st.stretch {ml_stretch_panel(&mut ui,panel,&lay);}
     ui.hits
 }
@@ -682,9 +660,9 @@ fn toolbar(ui: &mut Ui, l: &Look, lay: &Layout) {
     // plugins/edison/window.md "Tool grid").
     for (i, t) in TOOLS.iter().enumerate() {
         if i==12 && !crate::stretch::visible(){continue;}
-        if i==14 && !crate::cleanup::visible(){continue;}
+        if i==14 && !repair::visible(){continue;}
         let r = Rect::new(lay.grid_x + (i % 9) as f32 * TOOL_W, 25.0 + (i / 9) as f32 * TOOL_H, TOOL_W, TOOL_H);
-        let col = ui.button(r, Target::Tool(i), false, t.left || t.right);
+        let col = ui.button(r, Target::Tool(i), i == 14 && l.st.repair.is_some(), t.left || t.right);
         let side = if aero { 20. } else { 18. };
         glyph(ui.c, t.glyph, Rect::new(r.cx() - side * 0.5, r.cy() - side * 0.5, side, side), col);
     }
@@ -937,6 +915,15 @@ fn wave(ui: &mut Ui, l: &Look, lay: &Layout) {
             ui.c.fill_rect(Rect::new(lane.x, y.round(), lane.w, 1.0), brand::MAIN.with_alpha(170));
         }
     }
+    // Repair's clipping level, over the range it works on.
+    if let Some(a) = ui.st.repair.as_ref().filter(|a| a.set.declip && l.spectrum.is_none()) {
+        let (from, to) = doc.sel.map_or((lane.x, lane.right()), |(a, b)| (fx(a as f64).max(lane.x), fx(b as f64 + 1.0).min(lane.right())));
+        if let Some(v) = a.level().filter(|_| to > from) {
+            for y in [mid - v * a.scale() * lane.h / 2.0, mid + v * a.scale() * lane.h / 2.0] {
+                ui.c.fill_rect(Rect::new(from, y.round(), to - from, 1.0), brand::MAIN.with_alpha(170));
+            }
+        }
+    }
     // Markers and regions along the top, the loop along the bottom.
     if doc.view.regions {
         for q in doc.sample.cues_by_pos() {
@@ -1087,7 +1074,7 @@ fn bottom(ui: &mut Ui, l: &Look, lay: &Layout) {
     for (i, g) in [Glyph::Wave, Glyph::Pan, Glyph::Ramp, Glyph::BowTie, Glyph::Chain].into_iter().enumerate() {
         btn(ui, 59.0 + i as f32 * 23.5, 22.0, Target::Bottom(Bt::Mode(i as u8)), g, l.doc.view.mode == i as u8, true);
     }
-    if l.st.return_to_track && crate::cleanup::visible(){let r=Rect::new(190.,y,132.,lay.bottom.h-2.);let enabled=!l.armed;let col=ui.button(r,Target::ReturnTrack,false,enabled);if enabled{ui.c.fill_rrect(r,3.,brand::MAIN);ui.c.text_center(VALUE,r,Color::rgb(0),"Apply to track");}else{ui.c.text_center(VALUE,r,col,"Apply to track");}}
+    if l.st.return_to_track && l.st.repair.is_none() && repair::visible(){let r=Rect::new(190.,y,132.,lay.bottom.h-2.);let enabled=!l.armed;let col=ui.button(r,Target::ReturnTrack,false,enabled);if enabled{ui.c.fill_rrect(r,3.,brand::MAIN);ui.c.text_center(VALUE,r,Color::rgb(0),"Apply to track");}else{ui.c.text_center(VALUE,r,col,"Apply to track");}}
     let v = &l.doc.view;
     let right = [
         (Bt::Follow, Glyph::Arrow, v.follow, true),
@@ -1310,102 +1297,59 @@ fn reverb_panel(ui: &mut Ui, a: &AmpUi, r: &Reverb, lay: &Layout) {
     panel_buttons(ui, a, p);
 }
 
-/// Vocal denoise / isolator's and Deverb's panel geometry: the MIX knob, and Deverb's SOURCE button.
-pub fn restore_parts(lay: &Layout, a: &AmpUi) -> (Rect, Vec<(AmpCtl, Rect)>) {
+/// Vocal denoise / isolator's panel geometry: its MIX knob.
+pub fn restore_parts(lay: &Layout) -> (Rect, Rect) {
     let (w, h) = (240.0, 190.0f32.min(lay.h - 8.0));
     let p = Rect::new((lay.wave.cx() - w / 2.0).round(), ((lay.h - h) / 2.0).round(), w, h);
-    let knob = |cx: f32| Rect::new(p.x + cx - 22.0, p.y + 50.0, 44.0, 44.0);
-    let parts = if a.deverb.is_some() {
-        vec![(AmpCtl::DeverbMix, knob(66.0)), (AmpCtl::Source, Rect::new(p.x + 122.0, p.y + 61.0, 102.0, 22.0))]
-    } else {
-        vec![(AmpCtl::VoiceMix, knob(120.0))]
-    };
-    (p, parts)
+    (p, Rect::new(p.x + 98.0, p.y + 50.0, 44.0, 44.0))
 }
 
-fn restore_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
-    let (p, parts) = restore_parts(lay, a);
+fn restore_panel(ui: &mut Ui, a: &AmpUi, iso: &crate::restore::Isolate, lay: &Layout) {
+    let (p, r) = restore_parts(lay);
     ui.hit(p, Target::AmpPanel);
     lemon::outlined(ui.c, p.outset(1.0), 11.0, Color::rgb(0x111111), plug::PANEL_LINE);
     lemon::plug_panel(ui.c, p);
-    let title = if a.deverb.is_some() { "Deverb" } else { "Vocal denoise / isolator" };
-    ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, title);
+    ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, "Vocal denoise / isolator");
     lemon::plug_well(ui.c, Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0), 7.0);
-    let dv = a.deverb.unwrap_or_default();
-    for (ctl, r) in parts {
-        let t = Target::Amp(ctl);
-        if ctl == AmpCtl::Source {
-            // The button pushes its own hit.
-            let col = ui.button(r, t, false, true);
-            ui.c.text_center(CAPTION, r, col, &format!("SOURCE: {}", dv.source().to_uppercase()));
-            continue;
-        }
-        ui.hit(r, t);
-        let s = ui.state(r, t, false);
-        let (v, centred, val) = match a.voice {
-            Some(iso) => {
-                let pc = (iso.mix * 100.0).round() as i32;
-                let val = match pc {
-                    0 => "original".to_string(),
-                    p if p > 0 => format!("{p}% vocal"),
-                    p => format!("{}% noise", -p),
-                };
-                (iso.mix, true, val)
-            }
-            None => (dv.mix * 2.0 - 1.0, false, format!("{:.0}%", dv.mix * 100.0)),
-        };
-        lemon::dial(ui.c, r.cx(), r.cy(), r.w / 2.0, 4.0, (v + 1.0) / 2.0, centred, brand::MAIN, s);
-        ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0), plug::DIM, "MIX");
-        ui.c.text_center(CAPTION, Rect::new(r.x - 30.0, r.bottom() + 4.0, r.w + 60.0, 12.0), brand::TEXT, &val);
-    }
+    let t = Target::Amp(AmpCtl::VoiceMix);
+    ui.hit(r, t);
+    let s = ui.state(r, t, false);
+    let val = match (iso.mix * 100.0).round() as i32 {
+        0 => "original".to_string(),
+        p if p > 0 => format!("{p}% vocal"),
+        p => format!("{}% noise", -p),
+    };
+    lemon::dial(ui.c, r.cx(), r.cy(), r.w / 2.0, 4.0, (iso.mix + 1.0) / 2.0, true, brand::MAIN, s);
+    ui.c.text_center(CAPTION, Rect::new(r.x - 20.0, r.y - 15.0, r.w + 40.0, 12.0), plug::DIM, "MIX");
+    ui.c.text_center(CAPTION, Rect::new(r.x - 30.0, r.bottom() + 4.0, r.w + 60.0, 12.0), brand::TEXT, &val);
     panel_buttons(ui, a, p);
 }
 
-/// The spectral panels' geometry (Equalize, Blur, Clean up): the panel, its curve box, and the controls under the box.
+/// The spectral panels' geometry (Equalize, Blur): the panel, its curve box, and the controls under the box.
 pub fn spectral_parts(lay: &Layout, a: &AmpUi) -> (Rect, Rect, Vec<(AmpCtl, Rect)>) {
-    // Clean up has a second row of controls.
-    let extra = if a.clean.is_some() { 74.0 } else { 0.0 };
-    let (w, h) = (432.0, (330.0f32 + extra).min(lay.h - 8.0));
+    let (w, h) = (432.0, 330.0f32.min(lay.h - 8.0));
     let p = Rect::new((lay.wave.cx() - w / 2.0).round(), ((lay.h - h) / 2.0).round(), w, h);
-    let bx = Rect::new(p.x + 18.0, p.y + 40.0, p.w - 36.0, (p.h - 174.0 - extra).max(60.0));
+    let bx = Rect::new(p.x + 18.0, p.y + 40.0, p.w - 36.0, (p.h - 174.0).max(60.0));
     let cy = bx.bottom() + 51.0;
-    let cy2 = cy + 74.0;
     let knob = |cx: f32| Rect::new(p.x + cx - 18.0, cy - 18.0, 36.0, 36.0);
     let switch = |x: f32, dy: f32| Rect::new(p.x + x, cy + dy - 9.0, 96.0, 18.0);
     let mut c = vec![(AmpCtl::Curve, bx)];
     if a.eq.is_some() {
         c.extend([(AmpCtl::Mix, knob(60.0)), (AmpCtl::Smooth, switch(104.0, 0.0))]);
-    } else if a.blur.is_some() {
-        c.extend([(AmpCtl::Amount, knob(60.0)), (AmpCtl::Offset, knob(130.0)), (AmpCtl::Mix, knob(200.0))]);
     } else {
-        c.extend([
-            (AmpCtl::Threshold, knob(60.0)),
-            (AmpCtl::Reduction, knob(130.0)),
-            (AmpCtl::NoiseOnly, switch(172.0, -11.0)),
-            (AmpCtl::Declip, switch(172.0, 11.0)),
-            (AmpCtl::ClipLevel, knob(300.0)),
-            (AmpCtl::Acquire, Rect::new(p.right() - 94.0, cy - 12.0, 76.0, 24.0)),
-            (AmpCtl::Sensitivity, Rect::new(p.x + 42.0, cy2 - 18.0, 36.0, 36.0)),
-            (AmpCtl::Declick, Rect::new(p.x + 90.0, cy2 - 9.0, 78.0, 18.0)),
-            (AmpCtl::Mode, Rect::new(p.x + 172.0, cy2 - 11.0, 100.0, 22.0)),
-            (AmpCtl::Safe, Rect::new(p.x + 282.0, cy2 - 9.0, 96.0, 18.0)),
-        ]);
+        c.extend([(AmpCtl::Amount, knob(60.0)), (AmpCtl::Offset, knob(130.0)), (AmpCtl::Mix, knob(200.0))]);
     }
     (p, bx, c)
 }
 
 /// A spectral panel's knob reading (0 to 1 or −1 to 1 settings), its caption and value text.
 fn spectral_knob(a: &AmpUi, ctl: AmpCtl) -> (f32, bool, &'static str, String) {
-    let (eq, bl, cl) = (a.eq.unwrap_or_default(), a.blur.unwrap_or_default(), a.clean.unwrap_or_default());
+    let (eq, bl) = (a.eq.unwrap_or_default(), a.blur.unwrap_or_default());
     match ctl {
         AmpCtl::Mix if a.eq.is_some() => (eq.mix, false, "MIX", format!("{:.0}%", eq.mix * 100.0)),
         AmpCtl::Mix => (bl.mix, false, "MIX", format!("{:.0}%", bl.mix * 100.0)),
         AmpCtl::Amount => (bl.amount, false, "AMOUNT", format!("{:.0} ms", bl.seconds() * 1000.0)),
-        AmpCtl::Offset => ((bl.offset + 1.0) / 2.0, true, "OFFSET", format!("{:+.0}%", bl.offset * 100.0)),
-        AmpCtl::Threshold => (cl.denoise.threshold, false, "THRESHOLD", format!("+{:.1} dB", cl.denoise.threshold_db())),
-        AmpCtl::Reduction => (cl.denoise.amount, false, "AMOUNT", format!("-{:.0} dB", cl.denoise.reduction_db())),
-        AmpCtl::Sensitivity => (cl.sensitivity, false, "SENSITIVITY", format!("{:.0}%", cl.sensitivity * 100.0)),
-        _ => (cl.level, false, "CLIP LEVEL", format!("{:.0}%", cl.clip_ratio() * 100.0)),
+        _ => ((bl.offset + 1.0) / 2.0, true, "OFFSET", format!("{:+.0}%", bl.offset * 100.0)),
     }
 }
 
@@ -1414,13 +1358,7 @@ fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
     ui.hit(p, Target::AmpPanel);
     lemon::outlined(ui.c, p.outset(1.0), 11.0, Color::rgb(0x111111), plug::PANEL_LINE);
     lemon::plug_panel(ui.c, p);
-    let title = if a.eq.is_some() {
-        "Equalize"
-    } else if a.blur.is_some() {
-        "Blur"
-    } else {
-        "Clean up (denoise)"
-    };
+    let title = if a.eq.is_some() { "Equalize" } else { "Blur" };
     ui.c.text(TITLE, p.x + 12.0, p.y + 7.0, brand::TEXT, title);
     lemon::plug_well(ui.c, Rect::new(p.x + 8.0, p.y + 30.0, p.w - 16.0, p.h - 74.0), 7.0);
     // The curve box: a dark field with its grid, what lies behind the curve, then the curve.
@@ -1453,54 +1391,26 @@ fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
         pts.extend(back.iter().enumerate().map(|(i, v)| (bx.x + (i as f32 + 0.5) * cw, bx_y(*v))));
         pts.push((bx.right(), bx.bottom()));
         ui.c.fill_polygon(&pts, LEFT_WAVE.with_alpha(50));
-        if let Some(cl) = a.clean {
-            // The threshold over the profile: what stays under it is taken away.
-            let up = cl.denoise.threshold_db() as f32 / 96.0;
-            let line: Vec<(f32, f32)> = back.iter().enumerate().map(|(i, v)| (bx.x + (i as f32 + 0.5) * cw, bx_y(v + up))).collect();
-            ui.c.polyline(&line, 1.4, FLAG);
-        }
     }
     let t = Target::Amp(AmpCtl::Curve);
     ui.hit(bx, t);
-    if a.clean.is_some() {
-        if !ui.st.profile {
-            ui.c.text_center(LABEL, bx, plug::DIM, "Noise profile required: select noise only, then ACQUIRE (Alt+U)");
-        }
-    } else {
-        let smooth = a.eq.is_none_or(|e| e.smooth);
-        let pts: Vec<(f32, f32)> =
-            (0..=bx.w as usize).map(|i| (bx.x + i as f32, bx_y(spectral::curve_at(a.curve.points(), i as f64 / bx.w as f64, smooth)))).collect();
-        ui.c.polyline(&pts, 1.6, FLAG);
-        for q in a.curve.points() {
-            let (x, y) = (bx_x(q.pos), bx_y(q.v));
-            ui.c.fill_circle(x, y, POINT_R, plug::BG);
-            ui.c.stroke_circle(x, y, POINT_R, 1.4, FLAG);
-        }
+    let smooth = a.eq.is_none_or(|e| e.smooth);
+    let pts: Vec<(f32, f32)> =
+        (0..=bx.w as usize).map(|i| (bx.x + i as f32, bx_y(spectral::curve_at(a.curve.points(), i as f64 / bx.w as f64, smooth)))).collect();
+    ui.c.polyline(&pts, 1.6, FLAG);
+    for q in a.curve.points() {
+        let (x, y) = (bx_x(q.pos), bx_y(q.v));
+        ui.c.fill_circle(x, y, POINT_R, plug::BG);
+        ui.c.stroke_circle(x, y, POINT_R, 1.4, FLAG);
     }
     for (ctl, r) in parts.into_iter().skip(1) {
         let t = Target::Amp(ctl);
         match ctl {
-            AmpCtl::Smooth | AmpCtl::NoiseOnly | AmpCtl::Declip | AmpCtl::Declick | AmpCtl::Safe => {
+            AmpCtl::Smooth => {
                 ui.hit(r, t);
                 let s = ui.state(r, t, false);
-                let (on, cap) = match ctl {
-                    AmpCtl::Smooth => (a.eq.is_some_and(|e| e.smooth), "SMOOTH"),
-                    AmpCtl::NoiseOnly => (a.clean.is_some_and(|c| c.denoise.noise_only), "NOISE ONLY"),
-                    AmpCtl::Declick => (a.clean.is_some_and(|c| c.declick), "DECLICKER"),
-                    AmpCtl::Safe => (a.clean.is_some_and(|c| c.safe), "SAFE MODE"),
-                    _ => (a.clean.is_some_and(|c| c.declip), "DECLIPPER"),
-                };
-                lemon::toggle(ui.c, r.x + 7.0, r.cy(), on, s);
-                ui.c.text(CAPTION, r.x + 18.0, r.y + 3.5, if s.hover { brand::TEXT } else { plug::DIM }, cap);
-            }
-            AmpCtl::Acquire => {
-                let col = ui.button(r, t, false, true);
-                ui.c.text_center(LABEL, r, col, "ACQUIRE");
-            }
-            AmpCtl::Mode => {
-                let cl = a.clean.unwrap_or_default();
-                let col = ui.button(r, t, false, cl.declip);
-                ui.c.text_center(CAPTION, r, col, &format!("MODE: {}", cl.mode.name().to_uppercase()));
+                lemon::toggle(ui.c, r.x + 7.0, r.cy(), a.eq.is_some_and(|e| e.smooth), s);
+                ui.c.text(CAPTION, r.x + 18.0, r.y + 3.5, if s.hover { brand::TEXT } else { plug::DIM }, "SMOOTH");
             }
             _ => {
                 ui.hit(r, t);
@@ -1518,11 +1428,10 @@ fn spectral_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
 /// Reset, Preview and Accept along a tool panel's bottom, and its close box.
 fn panel_buttons(ui: &mut Ui, a: &AmpUi, p: Rect) {
     let by = p.bottom() - 37.0;
-    let ready = a.ready(ui.st.profile);
     let buttons = [(AmpCtl::Reset, "RESET", 8.0, 58.0), (AmpCtl::Preview, "PREVIEW", 72.0, 64.0), (AmpCtl::Accept, "ACCEPT", 140.0, 60.0)];
     for (ctl, label, x, w) in buttons {
         let r = Rect::new(p.x + x, by, w, 29.0);
-        let col = ui.button(r, Target::Amp(ctl), ctl == AmpCtl::Preview && a.previewing, ctl == AmpCtl::Reset || ready);
+        let col = ui.button(r, Target::Amp(ctl), ctl == AmpCtl::Preview && a.previewing, true);
         ui.c.text_center(LABEL, r, col, label);
     }
     let cr = Rect::new(p.right() - 26.0, p.y + 5.0, 20.0, 20.0);
@@ -1544,10 +1453,10 @@ fn amp_panel(ui: &mut Ui, a: &AmpUi, lay: &Layout) {
     if let Some(r) = &a.reverb {
         return reverb_panel(ui, a, r, lay);
     }
-    if a.voice.is_some() || a.deverb.is_some() {
-        return restore_panel(ui, a, lay);
+    if let Some(iso) = &a.voice {
+        return restore_panel(ui, a, iso, lay);
     }
-    if a.eq.is_some() || a.blur.is_some() || a.clean.is_some() {
+    if a.eq.is_some() || a.blur.is_some() {
         return spectral_panel(ui, a, lay);
     }
     let (p, parts) = amp_parts(lay);
@@ -1833,26 +1742,15 @@ pub fn hint(t: &Target, l: &HintCtx) -> String {
         Target::Amp(AmpCtl::Smooth) => "Smooth the curve between its points".into(),
         Target::Amp(AmpCtl::Amount) => "Amount (the blur's length)".into(),
         Target::Amp(AmpCtl::Offset) => "Offset (the blur before or after the sound)".into(),
-        Target::Amp(AmpCtl::Threshold) => "Threshold over the noise profile".into(),
-        Target::Amp(AmpCtl::Reduction) => "Amount of noise reduction".into(),
-        Target::Amp(AmpCtl::NoiseOnly) => "Output noise only (what the denoiser takes away)".into(),
-        Target::Amp(AmpCtl::Declip) => "Declipper (redraws flattened tops)".into(),
-        Target::Amp(AmpCtl::ClipLevel) => "Declipper threshold (of the range's peak)".into(),
-        Target::Amp(AmpCtl::Mode) => "Declipper mode (click for the next)".into(),
-        Target::Amp(AmpCtl::Safe) => "Safe mode (long runs left alone, tops kept near the clip level)".into(),
-        Target::Amp(AmpCtl::Declick) => "Declicker (redraws clicks and pops)".into(),
-        Target::Amp(AmpCtl::Sensitivity) => "Declicker sensitivity".into(),
         Target::Amp(AmpCtl::EnvA) | Target::Amp(AmpCtl::EnvB) => "Drag to change, double-click to reset".into(),
-        Target::Amp(AmpCtl::VoiceMix) | Target::Amp(AmpCtl::DeverbMix) => "Mix: drag to change, double-click to reset".into(),
-        Target::Amp(AmpCtl::Source) => "Source: General (music, drums) or Vocal (a voice, spoken or sung)".into(),
-        Target::Amp(AmpCtl::Acquire) => "Acquire noise profile from the selection (Alt+U)".into(),
+        Target::Amp(AmpCtl::VoiceMix) => "Mix: drag to change, double-click to reset".into(),
         Target::Amp(AmpCtl::Reset) => "Reset".into(),
         Target::Amp(AmpCtl::Preview) => "Preview".into(),
         Target::Amp(AmpCtl::Accept) => "Accept".into(),
         Target::Amp(AmpCtl::Close) => "Close (cancel)".into(),
         Target::AmpPanel => String::new(),
         Target::ReturnTrack => "Apply edited audio to the original Playlist clip".into(),
-        Target::Cleanup(_) => "Clean up audio".into(),
+        Target::Repair(_) => "Repair".into(),
         Target::Stretch(_) => "Time stretch / pitch shift".into(),
     }
 }
@@ -1883,23 +1781,130 @@ fn ml_stretch_panel(ui:&mut Ui,a:&crate::stretch::Panel,lay:&Layout){
     }
 }
 
-fn cleanup_panel(ui:&mut Ui,a:&crate::cleanup::Panel,lay:&Layout){
- ui.c.fill_rect(Rect::new(0.,0.,lay.w,lay.h),plug::BG.with_alpha(210));
- let p=Rect::new((lay.w-620.)/2.,(lay.h-310.)/2.,620.,310.);ui.hit(p,Target::Cleanup(255));lemon::plug_panel(ui.c,p);
- ui.c.text(Font::new(18).bold(),p.x+18.,p.y+14.,brand::MAIN,if a.mode.deverb() {"Deverb"} else {"Clean up audio"});
- ui.c.text(SMALL,p.x+18.,p.y+42.,plug::DIM,if a.linked{"Apply to track replaces this clip only. Rendered tuning/timing stays baked."}else if a.mode.deverb(){"Reduce late room reflections. Compare the preview with the original."}else{"Reduce steady hiss, hum and background noise. Preview before applying."});
- let enabled=!a.busy&&!a.awaiting;
- let modes = if a.mode.deverb() {[(18.,140.,13,"General"),(166.,140.,14,"Vocal")]}
-    else {[(18.,200.,4,"Learn selected noise"),(226.,166.,11,"Automatic estimate")]};
- for (x,w,id,text) in modes{let r=Rect::new(p.x+x,p.y+65.,w,28.);let col=ui.button(r,Target::Cleanup(id),(id==13&&a.mode==crate::cleanup::Mode::General)||(id==14&&a.mode==crate::cleanup::Mode::Vocal),enabled);ui.c.text_center(VALUE,r,col,text);}
- for (y,label,value,minus,plus) in [(106.,if a.mode.deverb(){"AMOUNT"}else{"REDUCTION"},if a.mode.deverb(){format!("{:.0}%",a.reduction)}else{format!("{:.0} dB",a.reduction)},0,1),(148.,"SENSITIVITY",format!("{:.2}x",a.sensitivity),2,3)]{
-  if a.mode.deverb()&&minus==2 {continue;}
-  ui.c.text(VALUE,p.x+18.,p.y+y+8.,plug::DIM,label);
-  for (x,id,text) in [(164.,minus,"−"),(350.,plus,"+")]{let r=Rect::new(p.x+x,p.y+y,32.,28.);let col=ui.button(r,Target::Cleanup(id),false,enabled);ui.c.text_center(VALUE,r,col,text);}
-  ui.c.text_center(VALUE,Rect::new(p.x+202.,p.y+y,140.,28.),brand::TEXT,&value);
- }
- ui.c.text_clip(SMALL,p.x+18.,p.y+192.,p.w-36.,brand::TEXT,&a.message);
- if a.busy{ui.c.fill_rrect(Rect::new(p.x+18.,p.y+214.,p.w-36.,4.),2.,plug::DIM);ui.c.fill_rrect(Rect::new(p.x+18.,p.y+214.,(p.w-36.)*a.progress as f32/100.,4.),2.,brand::MAIN);}
- for (x,w,id,text) in [(18.,100.,6,"Original"),(126.,140.,7,if a.busy{"Processing…"}else{"Preview cleaned"}),(274.,64.,10,"Stop")]{let r=Rect::new(p.x+x,p.y+230.,w,28.);let col=ui.button(r,Target::Cleanup(id),false,enabled);ui.c.text_center(VALUE,r,col,text);}
- for (x,w,id,text) in [(18.,130.,8,if a.mode.deverb(){"Apply Deverb"}else{"Apply cleanup"}),(156.,154.,12,"Apply to track"),(498.,104.,9,"Close")]{if id==12&&!a.linked{continue;}let r=Rect::new(p.x+x,p.y+270.,w,28.);let on=if id==9{!a.awaiting}else{enabled&&a.ready};let col=ui.button(r,Target::Cleanup(id),false,on);if id!=9&&on{ui.c.fill_rrect(r,4.,brand::MAIN);ui.c.text_center(VALUE,r,Color::rgb(0),text);}else{ui.c.text_center(VALUE,r,col,text);}}
+/// Repair's strip along the bottom of the wave area: its panel, the well of each tool, its controls.
+pub fn repair_parts(lay: &Layout, a: &repair::Panel) -> (Rect, [Rect; 4], Vec<(Fix, Rect)>) {
+    let (w, h) = (692.0, 114.0);
+    let p = Rect::new((lay.wave.cx() - w / 2.0).round(), lay.wave.bottom() - h - 4.0, w, h);
+    let mut x = p.x + 8.0;
+    let wells = [146.0, 124.0, 212.0, 156.0].map(|w| {
+        let r = Rect::new(x, p.y + 8.0, w, 66.0);
+        x = r.right() + 6.0;
+        r
+    });
+    let [tops, clicks, noise, room] = wells;
+    // In a well: the switch with the tool's name, the dials from the right, the choices under the name.
+    let switch = |r: Rect| Rect::new(r.x + 6.0, r.y + 5.0, 66.0, 16.0);
+    let dial = |r: Rect, k: f32| Rect::new(r.right() - 49.0 - k * 56.0, r.y + 14.0, 34.0, 34.0);
+    let choice = |r: Rect, x: f32, w: f32| Rect::new(r.x + x, r.bottom() - 24.0, w, 18.0);
+    let y = p.bottom() - 32.0;
+    let play = |x: f32, w: f32, h: Heard| (Fix::Hear(h), Rect::new(p.x + x, y, w, 24.0));
+    let mut c = vec![
+        (Fix::Declip, switch(tops)),
+        (Fix::Level, dial(tops, 0.0)),
+        (Fix::AutoLevel, choice(tops, 6.0, 40.0)),
+        (Fix::Declick, switch(clicks)),
+        (Fix::Sensitivity, dial(clicks, 0.0)),
+        (Fix::Denoise, switch(noise)),
+        (Fix::Reduction, dial(noise, 1.0)),
+        (Fix::Threshold, dial(noise, 0.0)),
+        (Fix::AutoNoise, choice(noise, 6.0, 40.0)),
+        (Fix::Learn, choice(noise, 49.0, 42.0)),
+        (Fix::Deverb, switch(room)),
+        (Fix::Room, dial(room, 0.0)),
+        (Fix::General, choice(room, 6.0, 48.0)),
+        (Fix::Vocal, choice(room, 57.0, 38.0)),
+        play(8.0, 86.0, Heard::Original),
+        play(98.0, 88.0, Heard::Repaired),
+        play(190.0, 92.0, Heard::Difference),
+        (Fix::Close, Rect::new(p.right() - 24.0, p.y + 7.0, 18.0, 18.0)),
+    ];
+    let act = |right: f32, w: f32| Rect::new(p.right() - 8.0 - right - w, y, w, 24.0);
+    match (a.busy, a.linked) {
+        (Some(_), _) => c.push((Fix::Cancel, act(0.0, 72.0))),
+        (_, true) => c.extend([(Fix::Apply, act(114.0, 64.0)), (Fix::Track, act(0.0, 108.0))]),
+        _ => c.push((Fix::Apply, act(0.0, 72.0))),
+    }
+    (p, wells, c)
+}
+
+fn repair_strip(ui: &mut Ui, a: &repair::Panel, playing: bool, lay: &Layout) {
+    let (p, wells, controls) = repair_parts(lay, a);
+    ui.hit(p, Target::Repair(Fix::Panel));
+    lemon::outlined(ui.c, p.outset(1.0), 11.0, Color::rgb(0x111111), plug::PANEL_LINE);
+    lemon::plug_panel(ui.c, p);
+    for r in wells {
+        lemon::plug_well(ui.c, r, 7.0);
+    }
+    let mut end = p.right();
+    for (f, r) in controls {
+        let t = Target::Repair(f);
+        let on = a.set.on(f);
+        match f {
+            Fix::Declip | Fix::Declick | Fix::Denoise | Fix::Deverb => {
+                ui.hit(r, t);
+                let s = ui.state(r, t, on).with_disabled(a.locked);
+                lemon::toggle(ui.c, r.x + 6.0, r.cy(), on, s);
+                let y = (r.cy() - ui.c.line_height(LABEL) / 2.0).round();
+                let name = format!("{f:?}").to_uppercase();
+                ui.c.text(LABEL, r.x + 17.0, y, if on || s.hover { brand::TEXT } else { plug::DIM }, &name);
+            }
+            f if f.is_dial() => {
+                ui.hit(r, t);
+                let s = ui.state(r, t, false).with_disabled(!on || a.locked);
+                lemon::dial(ui.c, r.cx(), r.cy(), r.w / 2.0, 4.0, a.dial(f), false, brand::MAIN, s);
+                let line = |y: f32| Rect::new(r.cx() - 28.0, y, 56.0, 12.0);
+                ui.c.text_center(CAPTION, line(r.bottom() + 2.0), if on { brand::TEXT } else { plug::FAINT }, &a.text(f));
+                // Two dials want telling apart.
+                if let Some(name) = [(Fix::Reduction, "REDUCTION"), (Fix::Threshold, "THRESHOLD")].iter().find(|n| n.0 == f) {
+                    ui.c.text_center(CAPTION, line(r.y - 12.0), plug::DIM, name.1);
+                }
+            }
+            Fix::Hear(h) => {
+                let now = a.heard == Some(h);
+                let col = ui.button(r, t, now, !a.locked);
+                let g = Rect::new(r.x + 8.0, r.cy() - 6.0, 12.0, 12.0);
+                if now && playing {
+                    ui.c.fill_rect(Rect::new(g.x + 2.0, g.y + 1.0, 3.0, 10.0), col);
+                    ui.c.fill_rect(Rect::new(g.x + 7.0, g.y + 1.0, 3.0, 10.0), col);
+                } else {
+                    ui.c.icon(&tabler::PLAYER_PLAY, g, col);
+                }
+                ui.c.text_center(VALUE, Rect::new(g.right(), r.y, r.right() - g.right() - 4.0, r.h), col, &format!("{h:?}"));
+            }
+            Fix::Close => {
+                let col = ui.flat(r, t, false, true);
+                ui.c.icon_stroke(&tabler::X, r.inset(3.5), col, 2.0);
+            }
+            Fix::Apply | Fix::Track | Fix::Cancel => {
+                // The one to press stands out: back to the clip where there is one.
+                let main = f == Fix::Track || (f == Fix::Apply && !a.linked);
+                let col = ui.button(r, t, main, !a.locked || f == Fix::Cancel);
+                ui.c.text_center(VALUE, r, col, if f == Fix::Track { "Apply to track" } else if main || a.busy.is_none() { "Apply" } else { "Cancel" });
+                end = end.min(r.x);
+            }
+            _ => {
+                let chosen = match f {
+                    Fix::AutoLevel => a.set.level.is_none(),
+                    Fix::AutoNoise => !a.learned,
+                    Fix::Learn => a.learned,
+                    f => a.set.room.vocal == (f == Fix::Vocal),
+                };
+                let col = ui.button(r, t, chosen, on && !a.locked);
+                let name = match f {
+                    Fix::AutoLevel | Fix::AutoNoise => "AUTO".into(),
+                    f => format!("{f:?}").to_uppercase(),
+                };
+                ui.c.text_center(CAPTION, r, col, &name);
+            }
+        }
+    }
+    let row = Rect::new(p.x + 292.0, p.bottom() - 32.0, end - 10.0 - p.x - 292.0, 24.0);
+    if let Some(percent) = a.busy {
+        let bar = Rect::new(row.x, row.cy() - 2.0, row.w, 4.0);
+        ui.c.fill_rrect(bar, 2.0, plug::TRACK);
+        ui.c.fill_rrect(Rect { w: bar.w * percent.min(100) as f32 / 100.0, ..bar }, 2.0, brand::MAIN);
+    } else {
+        let y = (row.cy() - ui.c.line_height(SMALL) / 2.0).round();
+        ui.c.text_clip(SMALL, row.x, y, row.w, brand::TEXT, &a.message);
+    }
 }

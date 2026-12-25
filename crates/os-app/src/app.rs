@@ -29336,6 +29336,8 @@ app.state.cables.borrow_mut().animate(false);
     /// and Esc: each frame's partial repaint matches a whole one, and nothing of it stays.
     #[test]
     fn the_function_search_repaints_as_a_whole_frame_would() {
+        // A long hint is drawn moving by the clock.
+        crate::settings_file::set_flag(crate::toolbar::HINT_SCROLL_VISIBILITY, false);
         use crate::anim::Level;
         use crate::playlist as pl;
         use crate::plugin_palette::{rows, PalAct, Row};
@@ -29620,7 +29622,7 @@ app.state.cables.borrow_mut().animate(false);
         use crate::views::settings::{MENUS, SAct};
         use winit::keyboard::{Key, NamedKey};
 
-        let mut canvas = Canvas::new(1280, 900, 1.).unwrap();
+        let mut canvas = Canvas::new(1280, 1000, 1.).unwrap();
         let mut app = App::new(None);
         *app.state.session.project = test_project();
         app.state.session.project.channels[0].kind = os_model::ChannelKind::AudioClip;

@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Tools > Spectral > Vocal denoise / isolator... and Deverb...: voice restoration on the spectral tools' short-time
-//! Fourier transform ([`crate::spectral::Stft`], frames of about 46 ms, a quarter-frame hop).
+//! Tools > Spectral > Vocal denoise / isolator... and Repair's deverb: voice restoration on the spectral tools'
+//! short-time Fourier transform ([`crate::spectral::Stft`], frames of about 46 ms, a quarter-frame hop).
 //!
 //! The original's two entries were never opened (they ask to download the feature first, `plugins/edison/tools.md`);
 //! its manual gives only what they are for. Everything here is **Lemon Studio's design**:
@@ -21,9 +21,9 @@
 //!   voice taken out) through 0 (unchanged) to +100% (the voice alone, the default).
 //! - **Deverb**: late-reverb suppression. The reverb time (RT60) is estimated from the range itself: the steep end of
 //!   the slopes of its level over 150 ms windows that fall in a straight line (0.2 to 3 s; 0.8 s when none is found).
-//!   Each bin's late reverb is its power (smoothed over three bins and three frames) 50 ms earlier, decayed over
-//!   those 50 ms at that reverb time; the bin keeps what is above it (spectral subtraction, the late reverb counted
-//!   twice), down to a floor. SOURCE: General (floor −18 dB) or Vocal (40 ms, counted three times, floor −24 dB).
+//!   Each bin's late reverb is its power (in all the channels, smoothed over three bins and three frames) 50 ms
+//!   earlier, decayed over those 50 ms at that reverb time; the bin keeps what is above it (spectral subtraction, the
+//!   late reverb counted twice), down to a floor. SOURCE: General (floor −18 dB) or Vocal (40 ms, counted three times, floor −24 dB).
 //!   MIX: 0 to 100% (default 100%).
 //! - Both hear a frame of audio on both sides of the range and change only the range, as the other spectral tools.
 //!
@@ -61,10 +61,6 @@ impl Default for Deverb {
 }
 
 impl Deverb {
-    pub fn source(&self) -> &'static str {
-        if self.vocal { "Vocal" } else { "General" }
-    }
-
     /// How far back the late reverb is read (s), the over-subtraction and the gain floor.
     fn params(&self) -> (f64, f32, f32) {
         if self.vocal { (0.04, 3.0, 10f32.powf(-24.0 / 20.0)) } else { (0.05, 2.0, 10f32.powf(-18.0 / 20.0)) }
@@ -270,23 +266,24 @@ pub fn rt60(x: &[f32], rate: u32) -> Option<f64> {
     Some((-60.0 / s).clamp(0.2, 3.0))
 }
 
-/// Deverb one channel at `rate`, for a reverb time `rt60` (s).
-pub fn deverb(x: &[f32], rate: u32, rt60: f64, d: &Deverb) -> Vec<f32> {
+/// Deverb the channels `ch` at `rate`, for a reverb time `rt60` (s). They get one gain per bin, so the stereo image
+/// stays put.
+pub fn deverb(ch: &[&[f32]], rate: u32, rt60: f64, d: &Deverb) -> Vec<Vec<f32>> {
     let mix = d.mix.clamp(0.0, 1.0);
-    if mix == 0.0 || x.is_empty() {
-        return x.to_vec();
+    if mix == 0.0 || ch.iter().all(|x| x.is_empty()) {
+        return ch.iter().map(|x| x.to_vec()).collect();
     }
     let n = frame_size(rate);
     let hop = n / 4;
-    let mut s = Stft::analyze(x, n);
-    let (frames, bins) = (s.frames, s.bins());
+    let mut st: Vec<Stft> = ch.iter().map(|x| Stft::analyze(x, n)).collect();
+    let (frames, bins) = (st[0].frames, st[0].bins());
     let (late, over, floor) = d.params();
     let lag = ((late * rate as f64 / hop as f64).round() as usize).max(1);
     // The power decays by 60 dB over the reverb time: over the lag, by e^(−2δT) with δ = 3 ln 10 / RT60.
     let delta = 3.0 * std::f64::consts::LN_10 / rt60.max(0.05);
     let decay = (-2.0 * delta * (lag * hop) as f64 / rate as f64).exp() as f32;
     // Each bin's power, smoothed over the bin and its neighbours, and over the frame and its neighbours.
-    let raw: Vec<f32> = s.re.iter().zip(&s.im).map(|(r, i)| r * r + i * i).collect();
+    let raw: Vec<f32> = (0..frames * bins).map(|i| st.iter().map(|s| s.re[i] * s.re[i] + s.im[i] * s.im[i]).sum()).collect();
     let pw: Vec<f32> = (0..frames * bins)
         .map(|i| {
             let (t, k) = (i / bins, i % bins);
@@ -296,18 +293,17 @@ pub fn deverb(x: &[f32], rate: u32, rt60: f64, d: &Deverb) -> Vec<f32> {
             sum / ((b + 1 - a) * (v + 1 - u)) as f32
         })
         .collect();
-    for t in 0..frames {
-        let (re, im) = s.frame(t);
-        for k in 0..bins {
-            let p = pw[t * bins + k];
-            let tail = if t >= lag { decay * pw[(t - lag) * bins + k] } else { 0.0 };
-            let g2 = if p > 1e-30 { (1.0 - over * tail / p).max(floor * floor) } else { floor * floor };
-            let g = 1.0 - mix + mix * g2.sqrt();
-            re[k] *= g;
-            im[k] *= g;
+    for i in 0..frames * bins {
+        let p = pw[i];
+        let tail = if i >= lag * bins { decay * pw[i - lag * bins] } else { 0.0 };
+        let g2 = if p > 1e-30 { (1.0 - over * tail / p).max(floor * floor) } else { floor * floor };
+        let g = 1.0 - mix + mix * g2.sqrt();
+        for s in &mut st {
+            s.re[i] *= g;
+            s.im[i] *= g;
         }
     }
-    s.synthesize()
+    st.iter().map(Stft::synthesize).collect()
 }
 
 /// The reverb time (s) of frames `a..=b`'s mid, with the frame of context on both sides the tools hear; `None` as
@@ -322,14 +318,6 @@ pub fn range_rt60(s: &Sample, a: usize, b: usize) -> Option<f64> {
     let k = s.ch.len() as f32;
     let mid: Vec<f32> = (lo..hi).map(|i| s.ch.iter().map(|c| c[i]).sum::<f32>() / k).collect();
     rt60(&mid, s.rate)
-}
-
-/// Deverb... over frames `a..=b`, at the range's reverb time ([`range_rt60`], else [`RT60_FALLBACK`]), which it
-/// returns.
-pub fn deverb_range(s: &mut Sample, a: usize, b: usize, d: &Deverb) -> f64 {
-    let rt = range_rt60(s, a, b).unwrap_or(RT60_FALLBACK);
-    in_context_all(s, a, b, |x, rate| x.iter().map(|c| deverb(c, rate, rt, d)).collect());
-    rt
 }
 
 #[cfg(test)]
@@ -426,7 +414,7 @@ mod tests {
         let (dry, wet) = room(rate, 0.8);
         let est = rt60(&wet, rate).expect("a reverb time");
         assert!((0.5..1.3).contains(&est), "rt60 {est:.2} s");
-        let y = deverb(&wet, rate, est, &Deverb::default());
+        let y = deverb(&[&wet], rate, est, &Deverb::default()).remove(0);
         // The tails (100 to 500 ms after each click) go down far more than the clicks themselves.
         let (mut tw, mut ty, mut bw, mut by) = (0.0, 0.0, 0.0, 0.0);
         let burst = (0.02 * rate as f64) as usize;
@@ -441,23 +429,21 @@ mod tests {
         assert!(tail > 8.0, "tail down by {tail:.1} dB");
         assert!(click < 3.0, "clicks down by {click:.1} dB");
         // Vocal goes further; no mix changes nothing.
-        let yv = deverb(&wet, rate, est, &Deverb { vocal: true, ..Deverb::default() });
+        let yv = deverb(&[&wet], rate, est, &Deverb { vocal: true, ..Deverb::default() }).remove(0);
         assert!(energy(&yv) < energy(&y));
-        assert_eq!(deverb(&wet, rate, est, &Deverb { mix: 0.0, vocal: false }), wet);
+        assert_eq!(deverb(&[&wet], rate, est, &Deverb { mix: 0.0, vocal: false })[0], wet);
+        // Two channels keep their balance and their polarity, whatever the gain does.
+        let half: Vec<f32> = wet.iter().map(|v| v * -0.5).collect();
+        let two = deverb(&[&wet, &half], rate, est, &Deverb::default());
+        assert!(two[0].iter().zip(&two[1]).all(|(l, r)| (l * -0.5 - r).abs() < 1e-5));
         // Without decays to read, the fallback.
         assert_eq!(rt60(&vec![0.1; 4000], rate), None);
     }
 
     #[test]
-    fn ranges_change_only_the_range() {
+    fn the_isolator_changes_only_its_range() {
         let rate = 8000;
         let (_, wet) = room(rate, 0.8);
-        let mut s = Sample::from_channels(rate, vec![wet.clone(), wet.clone()], crate::sample::Format::Float32);
-        let used = deverb_range(&mut s, 4000, 15999, &Deverb::default());
-        assert!((0.2..=3.0).contains(&used));
-        assert_eq!(&s.ch[0][..4000], &wet[..4000]);
-        assert_eq!(&s.ch[1][16000..], &wet[16000..]);
-        assert_ne!(&s.ch[0][4000..16000], &wet[4000..16000]);
         let mut s = Sample::from_channels(rate, vec![wet.clone()], crate::sample::Format::Float32);
         isolate_range(&mut s, 100, 199, &Isolate::default());
         assert_eq!(&s.ch[0][200..], &wet[200..]);

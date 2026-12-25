@@ -507,11 +507,7 @@
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {
-      "title": "Visibility: Tesla audio cleanup / Playlist cleanup action (Toolbar extras)",
-      "source": "crates/os-app/src/workspace_visibility.rs"
-    },
-    {
-      "title": "Visibility: Tesla Deverb / Playlist Deverb action (Toolbar extras)",
+      "title": "Visibility: Tesla Repair / Playlist Repair action (Toolbar extras)",
       "source": "crates/os-app/src/workspace_visibility.rs"
     },
     {

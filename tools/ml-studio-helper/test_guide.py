@@ -73,6 +73,9 @@ CASES = [
  ('How do I trigger a Time Shaper pad at the next bar?', 'Trigger ML Time Shaper pads during a performance'),
  ('How do I reduce harsh resonances with ML EQ?', 'Reduce harsh resonances with ML EQ'),
  ('How do I preview a Mixer output in ARA?', 'Analyze a Mixer output in ARA'),
+ ('How do I fix clipped audio?', 'Repair clipped, noisy and echoing audio'),
+ ('How do I remove background noise from a recording?', 'Repair clipped, noisy and echoing audio'),
+ ('How do I take room reverb out of a vocal clip?', 'Repair clipped, noisy and echoing audio'),
 ]
 
 class GuideTests(unittest.TestCase):

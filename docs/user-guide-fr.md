@@ -188,6 +188,14 @@ Extract the full Linux archive into a folder you can write to and run `./aquila`
 The app needs glibc 2.39 or newer, ALSA and OpenGL. Plug-in editors need X11 or XWayland. If ML Drums reports an OpenGL error, check that the display can open OpenGL windows. ML Plasma also needs **libOpenGL.so.0**, supplied by **libopengl0** on Debian and **libglvnd** on Arch. Use plug-in builds for Linux and your processor when opening a project that uses external plug-ins.
 Related: Install and open AQUILA | Find installed plugins | Recover a missing plugin or preset
 
+### Trouver et lancer une fonction par son nom
+<!-- article-id: Find and run a function by its name -->
+Keywords: search functions command palette find run menu entry keyboard shortcut ctrl shift f stems chords tempo denoise
+Appuyez sur Ctrl+Shift+F, ou cliquez sur la loupe de la barre d’outils, et tapez ce que vous voulez faire. Les mots sont trouvés en anglais et dans la langue de l’interface, dans n’importe quel ordre. Les flèches choisissent une fonction et Entrée la lance.
+Les fonctions de clip agissent sur le clip sélectionné : sélectionnez-le d’abord dans la Playlist. Avec un clip audio sélectionné, essayez stem, accords, tempo ou réparer. Les entrées qui finissent par Tesla y ouvrent le clip, directement sur cet outil.
+Une fonction grisée ne peut pas être lancée maintenant. Appuyez sur Entrée pour lire ce qui lui manque. Les dernières fonctions lancées sont en haut de la liste la fois suivante.
+Related: Find a control that is missing or greyed out | How menus work | Search, favorite and manage the plugin picker
+
 ### Trouver un contrôle manquant ou grisé
 <!-- article-id: Find a control that is missing or greyed out -->
 Keywords: missing hidden disabled grayed greyed unavailable menu option setting button does not show find control
@@ -1072,7 +1080,7 @@ Ouvrir Strip Silence pour parer les départs et les bouts silencieux ou diviser 
 
 Dans une sélection mixte, Strip Silence montre combien de clips il a sauté parce qu'ils ont des modifications ARA, sont sur des pistes verrouillées ou gelées, ou n'ont aucun échantillon attribué. Render ARA édite sur audio, déverrouille ou dégele la piste, ou reliure l'échantillon pour traiter ces clips.
 Fades et crossfades automatiques transitions lisses où les clips se chevauchent. Un ajustement de gain change le niveau de lecture. Utilisez un éditeur audio ou une copie rendue lorsque vous voulez un nouveau fichier exemple.
-Related: Import, trim and fade audio | Clean up audio in Tesla
+Related: Import, trim and fade audio | Repair clipped, noisy and echoing audio
 
 ### Procéder à des clips, rendre des modifications et garder audio source
 <!-- article-id: Process clips, render edits and keep source audio -->
@@ -2192,31 +2200,33 @@ Pour un clip entier en une étape, choisissez **Styles > 8D** dans son menu.
 
 Related: Give a clip a style: nightcore, slowed + reverb, 8D | ML Hall
 
-### Nettoyer l'audio en Tesla
-<!-- article-id: Clean up audio in Tesla -->
+### Réparer un son écrêté, bruité ou plein d’écho
+<!-- article-id: Repair clipped, noisy and echoing audio -->
 ![ML Tesla | Éditeur audio Tesla](../crates/os-app/assets/plugin-picker/tesla_empty.png)
-Keywords: cleanup, clean up, denoise, noise reduction, noise profile, hiss, hum, Tesla, apply to track
+Keywords: repair, declip, declipper, clipping, clipped, distorted, overload, declick, clicks, pops, crackle, clean up, cleanup, denoise, remove background noise, noise reduction, noise profile, hiss, hum, deverb, dereverb, room echo, reverb removal, Tesla, apply to track
 
-Faites un clic droit sur un clip audio dans la Playlist et choisissez **Traitement audio > Clean up audio in Tesla**. Tesla ouvre une copie de l'audio source du clip. Il inclut le fichier source complet, de sorte qu'un clip paré peut afficher plus audio que sa section Playlist visible. La position, la longueur, la perte, le gain, les paramètres d'étirement et le routage du clip restent dans la Playlist.
+Cliquez sur l’icône du titre d’un clip audio dans la Playlist et choisissez **Repair...**. Tesla ouvre une copie de la source audio actuelle du clip, avec la bande Repair sous la forme d’onde. La copie est le fichier source complet : un clip raccourci peut donc montrer plus de son que sa partie visible dans la Playlist. Dans Tesla, Repair est le bouton pinceau, **Tools > Repair...** ou Ctrl+U.
 
-Pour le meilleur résultat, fermez le panneau de nettoyage, sélectionnez au moins 100 ms de bruit de fond sans voix ou instrument désiré, puis ouvrez **Outils > Clean up audio (denoise)** et cliquez sur **Learn selected noise**. Tesla se souvient du profil sonore de cette session d'éditeur et efface la sélection afin que l'aperçu suivant nettoie l'ensemble de l'échantillon. Pour nettoyer seulement une portion, fermez le panneau, sélectionnez cette partie et rouvrez le Nettoyage. S'il n'y a pas de section réservée au bruit, utiliser **Automatic estimate** et écoutez attentivement; c'est une estimation, surtout sur la musique continue.
+Activez ce dont le son a besoin. Tourner un bouton active son outil, un double-clic le remet à sa valeur d’origine. Les outils agissent dans cet ordre :
 
-Commencez par la réduction de 12 dB et 1.50x Sensibilité. Une réduction plus élevée permet une atténuation plus forte; une sensibilité plus élevée identifie plus de son comme du bruit. Cliquez sur **Preview cleaned** de rendre et d'écouter. Une barre de progression apparaît pendant le traitement; Close/Escape annule le traitement sans modifier l'échantillon. Utilisation **Original**, **Preview cleaned** et **Arrêter** à comparer. Prévisualiser ne change jamais le document ou le projet enregistré. Tesla supprime temporairement son audio de mixeur entrant lors de ces prévisualisations, de sorte qu'il ne double pas avec l'audition.
+- **Declip** reconstruit les crêtes coupées quand un enregistrement ou un mix était trop fort. Il trouve seul le niveau d’écrêtage et le trace sur la forme d’onde. Tournez le bouton pour régler ce niveau à la main, cliquez sur **Auto** pour le retrouver. Un tiret veut dire qu’aucun écrêtage n’a été trouvé.
+- **Declick** redessine les clics et les craquements. Une sensibilité plus élevée en trouve davantage.
+- **Denoise** baisse un bruit de fond constant : souffle, ventilateurs, bourdonnement. **Auto** prend le bruit dans les moments les plus calmes. Pour le meilleur résultat, sélectionnez au moins 100 ms de bruit sans voix ni instrument utile et cliquez sur **Learn** (Alt+U). Reduction règle de combien le bruit baisse, Threshold de combien un son doit le dépasser pour être gardé.
+- **Deverb** retire la traîne de la pièce. Utilisez **General** pour la musique et la batterie, **Vocal** pour une voix.
 
-**Apply cleanup** commit le résultat à l'intérieur de Tesla avec une étape de défaire. Si vous continuez à éditer ensuite, le jaune **Apply to track** bouton en bas de Tesla (également dans son menu Fichier) retourne l'échantillon édité sans faire tourner de nouveau denoise. **Apply to track**, disponible uniquement lorsqu'il est ouvert à partir d'un clip ML Studio, écrit un WAV séparé nettoyé et met à jour ce clip Playlist exact automatiquement. Les autres occurrences du même échantillon sont inchangées. Playlist Undo restaure le clip original en une seule étape ; le fichier audio original n'est jamais écrasé. Le WAV nettoyé reste dans le dossier rendu/nettoyé du projet (ou le dossier de rendu normal pour les projets sans dossier de données) et est référencé lors de l'enregistrement du projet. Conservez ces fichiers avec le projet lors du transfert.
+Cliquez sur **Original**, **Repaired** et **Difference** pour comparer. Les trois jouent au même volume, et un clic sur celui qui joue le met en pause. Rien ne change dans le document ni dans le projet enregistré avant le clic sur **Apply**, qui est une seule étape d’annulation. Avec une sélection, seule la sélection est réparée. **Cancel** arrête le travail, et fermer la bande avec Échap laisse l’échantillon tel qu’il était. Tesla coupe le son qui lui vient du mixeur pendant une comparaison.
 
-Le nettoyage utilise le fichier source actuel. Le réglage vocal ou le timing audio déjà rendu est déjà dans ce fichier et reste cuit dans la copie nettoyée; le clip copié ne garde pas un lien en direct avec ces sessions d'édition antérieures. Les effets du mixeur ne sont pas cuits au four. Les clips ARA doivent d'abord être rendus à l'audio ordinaire. Si vous changez la Playlist, le fichier source ou le canal source pendant que le nettoyage est ouvert, Apply refuse de remplacer quoi que ce soit : rouvrir le Nettoyage à partir du clip prévu. Changer la longueur de l'échantillon ou le taux d'échantillonnage de Tesla empêche également de le retourner à ce clip, car cela annulerait son timing. Les liens de retour se terminent lorsque le projet se ferme ou que l'opération réussit.
+Les crêtes reconstruites dépassent le niveau où elles étaient coupées. Repair les garde en 32 bits flottants et baisse le volume au lieu de les couper de nouveau : dans Tesla celui de tout l’échantillon, dans la Playlist le gain du clip. Le message affiché ensuite dit de combien de dB.
 
-Tesla travaille également séparément comme un **VST3** plugin dans FL Studio et autres hôtes VST3. Chargez ou faites glisser un fichier audio dans Tesla, utilisez les mêmes commandes de nettoyage, puis **Apply cleanup** et **Fichier > Save sample as**. L'état du plugin sauvegardé comprend l'audio édité. Automatique **Apply to track** est une connexion ML Studio; les hôtes externes utilisent le flux normal d'enregistrement ou de glisser-out de Tesla. Il s'agit d'un éditeur audio qui traite l'échantillon chargé, pas une porte de bruit en direct ou un éditeur multipiste automatique.
+La réparation de l’écrêtage marche quand les crêtes ont vraiment été coupées : un enregistrement qui a saturé son convertisseur, ou un mix exporté au-dessus de 0 dB. Moins il y a de coupures, plus le résultat est proche. Un master écrasé par un limiteur n’a pas de crêtes coupées à reconstruire : il ne récupère presque rien. Repartez du mix d’avant le limiteur.
 
-Cet outil spectral vise le bruit constant comme le sifflement, les ventilateurs et le bourdonnement. Il ne sépare pas les voix concurrentes ou supprime de façon fiable les clics individuels. Les paramètres forts peuvent endommager l'audio recherché, alors comparez avant de l'appliquer. Supporte mono/stério, 8-384 kHz, jusqu'à 20 minutes et 120 millions d'échantillons. Les profils de bruit ne sont pas enregistrés dans toutes les sessions de l'éditeur. Cacher son outil de barre d'outils et Playlist menu action à travers **Paramètres > Général > Espace de travail > Visibilité de l’espace de travail > Choisir les éléments à afficher > Toolbar extras > Tesla audio cleanup / Playlist cleanup action** ; se cacher ne change pas l'audio existant.
+**Apply to track**, disponible quand Tesla a été ouvert depuis un clip d’AQUILA, écrit un WAV séparé et le fait jouer par ce clip précis de la Playlist. Les autres occurrences du même échantillon ne changent pas. L’annulation dans la Playlist rend le clip d’origine en une étape ; le fichier audio d’origine n’est jamais écrasé. Si vous avez appliqué la réparation dans Tesla puis continué à éditer, le bouton **Apply to track** en bas de Tesla (aussi dans son menu File) renvoie l’échantillon tel qu’il est. Le WAV reste dans le dossier Rendered/Repaired du projet (ou le dossier de rendu habituel pour un projet sans dossier de données) et le projet enregistré y fait référence. Gardez ces fichiers avec le projet quand vous le déplacez.
 
-### Réduire la réverbération de la salle dans Tesla
-<!-- article-id: Reduce room reverb in Tesla -->
-Keywords: deverb, dereverb, dereverberation, room echo, reverb removal, General, Vocal, Tesla
-Faites un clic droit sur un clip audio Playlist et choisissez **Traitement audio > Deverb in Tesla**, ou ouvert **Outils > Deverb** Dans Tesla. Sélectionnez la partie à traiter avant d'ouvrir l'outil si vous voulez seulement changer une partie de l'échantillon. Utilisation **Général** pour instruments ou matières mélangées et **Vocal** pour un enregistrement vocal.
-Jeu **Amount**, cliquez **Preview cleaned** et comparer avec **Original**. Augmentez la quantité en petites étapes pour entendre comment elle affecte la queue et le son direct. Utilisation **Apply Deverb** pour engager l'édition dans Tesla ou **Apply to track** pour retourner le résultat au clip Playlist. Le fichier original reste disponible, et Playlist Undo le restaure. Deverb fonctionne localement et ne nécessite aucun téléchargement de modèle.
-Le cadre de visibilité de l'espace de travail pour **Tesla Deverb** cache ses actions Outils et Playlist.
+Repair utilise le fichier source actuel. Un accordage de voix ou un recalage déjà rendu est dans ce fichier et reste dans la copie réparée. Les effets du mixeur n’y sont pas. Un clip ARA doit d’abord être rendu en audio ordinaire. Si vous changez la Playlist, le fichier source ou le canal source pendant que Tesla est ouvert, Apply to track refuse de remplacer quoi que ce soit : ouvrez de nouveau Repair depuis le bon clip. Changer la durée ou la fréquence d’échantillonnage dans Tesla empêche aussi le retour vers ce clip, car son calage ne serait plus juste. Le lien de retour finit quand le projet se ferme ou quand l’opération réussit.
+
+Tesla marche aussi seul, comme plugin **VST3**, dans FL Studio et d’autres hôtes VST3. Chargez ou glissez un fichier audio dans Tesla, réparez-le, puis utilisez **File > Save sample as**. L’état enregistré du plugin contient le son édité. Le retour automatique **Apply to track** est une liaison d’AQUILA ; les autres hôtes utilisent l’enregistrement ou le glisser-déposer habituels de Tesla.
+
+Des réglages forts peuvent abîmer le son utile : comparez avant d’appliquer. Un clip peut durer jusqu’à 20 minutes et 120 millions d’échantillons. Le bruit appris n’est pas gardé d’une session de l’éditeur à l’autre. Masquez l’outil et l’action du menu du clip avec **Paramètres > Général > Espace de travail > Visibilité de l’espace de travail > Choisir les éléments à afficher > Toolbar extras > Tesla Repair / Playlist Repair action** ; les masquer ne change pas le son existant.
 
 ### ML EQ contrôles et modes de traitement
 <!-- article-id: ML EQ controls and processing modes -->
@@ -2462,7 +2472,7 @@ Ajouter ML Tesla à une fente Mixer pour travailler sur l'audio depuis l'insert 
 Faites glisser sur la forme d'onde pour sélectionner une plage. Utilisez les menus Édition ou Outils pour les actions de coupe, copie, recadrage, fade et traitement disponibles. Marquer une région ou une boucle pour garder ses limites pendant l'audition. Comparez l'aperçu d'un outil avant de l'appliquer et utilisez Tesla Undo pour restaurer l'échantillon.
 Enregistrez un nouvel échantillon ou faites glisser une plage éditée dans le projet. Pour une session de nettoyage liée, Appliquer pour suivre renvoie un nouveau fichier au clip d'origine. Gardez-le avec le projet lors du transfert de la session.
 ![ML Tesla | Éditeur et barre d'outils de traitement Waveform](../crates/os-app/assets/plugin-picker/tesla_empty.png)
-Related: Clean up audio in Tesla | ML Tesla time stretch and pitch shift
+Related: Repair clipped, noisy and echoing audio | ML Tesla time stretch and pitch shift
 
 ### Lemon Filter
 <!-- article-id: Lemon Filter -->
@@ -5114,16 +5124,10 @@ Keywords: visibility: tesla time stretch and pitch shift (toolbar extras) refere
 Pour afficher ou masquer **Tesla time stretch and pitch shift**, ouvrez **Paramètres > Visibilité > Toolbar extras > Tesla time stretch and pitch shift**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
-### Visibilité · Tesla audio cleanup / Playlist cleanup action (Toolbar extras)
-<!-- article-id: Visibility: Tesla audio cleanup / Playlist cleanup action (Toolbar extras) -->
-Keywords: visibility: tesla audio cleanup / playlist cleanup action (toolbar extras) reference controls options settings
-Pour afficher ou masquer **Tesla audio cleanup / Playlist cleanup action**, ouvrez **Paramètres > Visibilité > Toolbar extras > Tesla audio cleanup / Playlist cleanup action**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
-Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
-
-### Visibilité · Tesla Deverb / Playlist Deverb action (Toolbar extras)
-<!-- article-id: Visibility: Tesla Deverb / Playlist Deverb action (Toolbar extras) -->
-Keywords: visibility: tesla deverb / playlist deverb action (toolbar extras) reference controls options settings
-Pour afficher ou masquer **Tesla Deverb / Playlist Deverb action**, ouvrez **Paramètres > Visibilité > Toolbar extras > Tesla Deverb / Playlist Deverb action**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
+### Visibilité · Tesla Repair / Playlist Repair action (Toolbar extras)
+<!-- article-id: Visibility: Tesla Repair / Playlist Repair action (Toolbar extras) -->
+Keywords: visibility: tesla repair / playlist repair action (toolbar extras) reference controls options settings
+Pour afficher ou masquer **Tesla Repair / Playlist Repair action**, ouvrez **Paramètres > Visibilité > Toolbar extras > Tesla Repair / Playlist Repair action**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
 ### Visibilité · Create ARA shortcuts in Mixer (Toolbar extras)
@@ -5178,6 +5182,12 @@ Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vé
 <!-- article-id: Visibility: Browser layout setting (Browser) -->
 Keywords: visibility: browser layout setting (browser) reference controls options settings
 Pour afficher ou masquer **Browser layout setting**, ouvrez **Paramètres > Visibilité > Navigateur > Browser layout setting**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
+Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
+
+### Visibilité · Function search button (Toolbar extras)
+<!-- article-id: Visibility: Function search button (Toolbar extras) -->
+Keywords: visibility: function search button (toolbar extras) reference controls options settings
+Pour afficher ou masquer **Function search button**, ouvrez **Paramètres > Visibilité > Toolbar extras > Function search button**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
 ### Visibilité · Actions de fichiers dans l’espace vide (Navigateur)
@@ -8718,6 +8728,7 @@ Ce sont des étiquettes de menu déclarées pour cette zone, pas une séquence d
 - Changer la couleur...
 - Extraire les accords
 - Préparer les pistes séparées…
+- Repair...
 - Vocal Align to this clip…
 - Time / stretching [submenu]
 - Audio processing [submenu]
@@ -8729,14 +8740,12 @@ Ce sont des étiquettes de menu déclarées pour cette zone, pas une séquence d
 - Exporter uniquement la différence créée par les effets
 - Séparer les sources…
 - Extraire les notes MIDI…
-- Clean up audio in Tesla...
 
 ### Playlist · étiquettes de menu 7
 <!-- article-id: Playlist - menu labels 7 -->
 Keywords: playlist - menu labels 7 reference controls options settings
 Ce sont des étiquettes de menu déclarées pour cette zone, pas une séquence d'étapes. Certaines commandes apparaissent seulement dans la sélection/contexte approprié. Les entrées marquées non implémentées ne peuvent pas être utilisées. Les listes de plugin/dispositif/préset dynamiques varient avec le projet et l'installation en cours.
 
-- Deverb in Tesla...
 - Select & organize [submenu]
 - Sélectionner tous les clips similaires
 - Couleur aléatoire

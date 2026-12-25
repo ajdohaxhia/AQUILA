@@ -4689,7 +4689,7 @@ mod tests {
         let clip=crate::playlist::clip_menu(&app.state,0,0.,0.);
         // Headers and separators are presentation, not menu commands.
         let actions = clip.items.iter().filter(|item| !item.head && !item.sep && !item.col);
-        assert!(actions.count() <= 23, "keep the top-level command list compact");
+        assert!(actions.count() <= 24, "keep the top-level command list compact");
         for cmd in [Cmd::ClipEffects(0),Cmd::ClipRoute(0),Cmd::SeparateStems(0),Cmd::AraMenu(0),Cmd::Warp(0),Cmd::ClipDelete(0)] {
             assert!(contains(&clip.items,&cmd));
         }

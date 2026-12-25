@@ -166,10 +166,13 @@ impl std::ops::Deref for Functions {
     }
 }
 
-/// `text` as a search compares it: lower case, without accents, a space for all that is neither a letter nor a digit.
+/// `text` as a search compares it: lower case, without accents, a space for all that is neither a letter nor a digit nor
+/// the sign of a number.
 pub fn fold(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
-    for c in text.chars().flat_map(char::to_lowercase) {
+    let mut chars = text.chars().flat_map(char::to_lowercase).peekable();
+    while let Some(c) = chars.next() {
+        let signed = matches!(c, '+' | '-') && chars.peek().is_some_and(char::is_ascii_digit) && (out.is_empty() || out.ends_with(' '));
         let plain = match c {
             'à'..='å' | 'ā' | 'ă' | 'ą' => "a",
             'æ' => "ae",
@@ -191,7 +194,7 @@ pub fn fold(text: &str) -> String {
             'ź' | 'ż' | 'ž' => "z",
             // An accent typed on its own, after its letter.
             '\u{300}'..='\u{36f}' => "",
-            c if c.is_alphanumeric() || c == '#' => {
+            c if c.is_alphanumeric() || c == '#' || signed => {
                 out.push(c);
                 continue;
             }
@@ -348,6 +351,11 @@ const VALUES: &[&str] = &[
     "Instrument track",
 ];
 
+/// Whether submenu `label` lists the values of one setting; some names tell the value there is now.
+fn is_values(label: &str) -> bool {
+    VALUES.contains(&label) || label.starts_with("Input level ")
+}
+
 /// Whether submenu `label` only sorts its menu. A channel's Color holds functions; the mixer's Select needs its name.
 fn sorts(area: Area, label: &str) -> bool {
     match label {
@@ -477,7 +485,7 @@ impl Builder<'_> {
                 if !item.children.is_empty() {
                     let from = self.drafts.len();
                     steps.push(Label::of(&item.label, self.language));
-                    self.walk(at, &item.children, steps, off, values || VALUES.contains(&item.label.as_ref()) && !sorts(at.area, &item.label));
+                    self.walk(at, &item.children, steps, off, values || is_values(&item.label) && !sorts(at.area, &item.label));
                     steps.pop();
                     let choice = self.drafts.len() > from && self.drafts[from..].iter().all(|d| d.f.value);
                     if choice && !values && item.cmd == Cmd::Nothing {
@@ -758,7 +766,7 @@ fn sources(app: &mut App) -> Vec<Source> {
             all.extend([PItem::new("Reverse", Cmd::ClipReverse(i)).key("9"), PItem::new("Reset pitch", Cmd::ClipResetPitch(i))]);
             all.extend(crate::clip_chop::menu_items(&s.session, i));
             all.push(crate::auto_targets::automate_item(i));
-            if crate::workspace_visibility::shown(tesla::cleanup::VISIBILITY) {
+            if crate::workspace_visibility::shown(tesla::repair::VISIBILITY) {
                 all.extend(crate::clip_cleanup::TOOLS.map(|(label, tool)| PItem::new(label, Cmd::TeslaTool(i, tool))));
             }
         }
@@ -1337,14 +1345,15 @@ mod tests {
             language(lang);
             let (mut app, _, _dir) = app(true);
             let list = index(&mut app);
-            let (mut names, mut ids) = (HashMap::new(), HashMap::new());
+            let (mut names, mut ids, mut twice) = (HashMap::new(), HashMap::new(), Vec::new());
             for f in &list {
                 assert!(!f.label.is_empty());
                 if let Some(other) = names.insert(fold(&f.full), &f.id) {
-                    panic!("{} is {} and {other}", f.full, f.id);
+                    twice.push(format!("{} is {} and {other}", f.full, f.id));
                 }
                 assert!(ids.insert(&f.id, ()).is_none(), "{} twice", f.id);
             }
+            assert!(twice.is_empty(), "language {lang}: {twice:#?}");
             fn walk(s: &State, list: &[Function], area: Area, items: &[PItem]) {
                 for item in items.iter().filter(|i| !i.sep && !i.col && !i.head && !hidden(s, area, i)) {
                     let english = Label::of(&item.label, Language::current()).bare().english;

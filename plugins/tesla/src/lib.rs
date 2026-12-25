@@ -11,16 +11,19 @@
 #![allow(semicolon_in_expressions_from_non_local_macros)]
 
 pub mod stretch;
-pub mod cleanup;
 pub mod cleanup_link;
+pub mod declip;
 pub mod doc;
 #[cfg(feature = "editor")]
 pub mod editor;
 pub mod env;
 pub mod peaks;
 pub mod rec;
+pub mod repair;
 pub mod restore;
 pub mod sample;
+#[cfg(test)]
+mod signals;
 pub mod spectral;
 pub mod spectrum;
 pub mod state;
@@ -68,7 +71,8 @@ pub struct Take {
 pub struct Shared {
     pub doc: Mutex<Doc>,
     pub cleanup_link: Mutex<Option<Arc<cleanup_link::Session>>>,
-    preview: Mutex<Option<Arc<Sample>>>,
+    /// What plays instead of the document, and what it is turned down by (Repair).
+    preview: Mutex<Option<(Arc<Sample>, f32)>>,
     preview_ver: AtomicU64,
     cleanup_audition: AtomicBool,
     pub host_rate: AtomicU32,
@@ -162,8 +166,11 @@ impl Default for Shared {
 }
 
 impl Shared {
-    pub fn preview(&self,sample:Option<Arc<Sample>>) {
-        self.cleanup_audition.store(sample.is_some(),Ordering::Release);*self.preview.lock().unwrap()=sample;self.preview_ver.fetch_add(1,Ordering::Release);
+    /// Has the player hold `other` (a sample, and what to multiply it by) instead of the document.
+    pub fn preview(&self, other: Option<(Arc<Sample>, f32)>) {
+        self.cleanup_audition.store(other.is_some(), Ordering::Release);
+        *self.preview.lock().unwrap() = other;
+        self.preview_ver.fetch_add(1, Ordering::Release);
     }
     /// Runs `f` on the document, then hands a changed sample to the audio thread.
     pub fn with_doc<R>(&self, f: impl FnOnce(&mut Doc) -> R) -> R {
@@ -370,6 +377,8 @@ unsafe impl Params for TeslaParams {
 #[derive(Default)]
 struct Player {
     sample: Option<Arc<Sample>>,
+    /// What a preview is multiplied by.
+    gain: Option<f32>,
     ver: u64,
     preview_ver: u64,
     /// The envelopes heard while playing, their version, and the last heights with their matrix.
@@ -411,7 +420,8 @@ impl Player {
         }
         if let Ok(p) = s.published.try_lock() {
             let Ok(preview)=s.preview.try_lock() else{return};
-            let old = self.sample.replace(preview.as_ref().unwrap_or(&p).clone());
+            let old = self.sample.replace(preview.as_ref().map_or(&*p, |(s, _)| s).clone());
+            self.gain = preview.as_ref().map(|(_, gain)| *gain);
             self.preview_ver=pv;
             self.ver = v;
             if let (Some(old), Ok(mut r)) = (old, s.retired.try_lock()) {
@@ -464,7 +474,8 @@ impl Player {
     /// The two channels at fractional frame `x` as heard: through the panning, volume and stereo separation
     /// envelopes, as the mixdown would make them (Lemon Studio's design).
     fn frame(&mut self, s: &Sample, x: f64) -> (f32, f32) {
-        let (l, r) = (Player::read(s, 0, x), Player::read(s, 1, x));
+        let gain = self.gain.unwrap_or(1.0);
+        let (l, r) = (Player::read(s, 0, x) * gain, Player::read(s, 1, x) * gain);
         let Some(e) = self.env.as_ref().filter(|e| !e.flat) else { return (l, r) };
         let k = e.at(x);
         let m = match self.env_last {

@@ -585,10 +585,18 @@ and Touch controller. Kept with the program's settings, not the project. Which w
   Mixdown amp envelopes (Ctrl+E) applies the first three to the audio, with undo
 - Tesla's Convolution reverb... (Ctrl+R, the tool grid's reverb button) adds a reverb to the selection from a
   generated impulse (its decay set by a knob) or from what was copied, with dry and wet levels and the tail
-- Tesla's Equalize... (Ctrl+Q), Blur... (Ctrl+B) and Clean up (denoise)... (Ctrl+U) work on the selection:
-  Equalize draws a gain curve over the selection's spectrum, Blur smears each frequency over time by an impulse
-  curve, and Clean up takes away noise matching a profile acquired from a noise-only selection (Acquire noise
-  profile, Alt+U), with a declipper that redraws flattened tops; all three preview, and mix with the original
+- Tesla's Equalize... (Ctrl+Q) and Blur... (Ctrl+B) work on the selection: Equalize draws a gain curve over the
+  selection's spectrum, Blur smears each frequency over time by an impulse curve; both preview, and mix with the
+  original
+- Tesla's Repair... (Ctrl+U, the brush, and Repair... in an audio clip's menu) opens a strip under the waveform with a
+  declipper, a declicker, a denoiser and a deverb, any of them together, on the selection or the whole sample. It
+  plays the original, the repaired sample and their difference equally loud, can be cancelled, applies as one undo
+  step, and sends the result back to the clip
+- The declipper finds the clipping level by itself (or takes the one set by hand) and rebuilds the cut tops from the
+  sound around them by social sparsity, in 32-bit float; samples that were not clipped stay as they are, and the
+  audio is turned down for the restored tops instead of being cut again
+- The denoiser takes the noise from the recording's quietest moments, or from a selection (Learn, or Acquire noise
+  profile, Alt+U); the deverb (General or Vocal) goes by a reverb time it measures
 - Tesla slices: Regions > Auto-slice (dull, medium (Alt+S, the auto-slicing tool button) and sharp, with the
   transient detector Lemon Slicer uses; small, medium and large grids at the sample's tempo), Detect beats (sets the
   tempo and makes a region per beat) and Zero-cross check all regions; the slices are regions, so a saved file opens
@@ -602,8 +610,6 @@ and Touch controller. Kept with the program's settings, not the project. Which w
 - Tesla's noise gating: Acquire noise threshold (Alt+N, from a noise-only selection, else -40 dBFS), Gate noise (the
   gate button's right click), Trim side noise (its left click) and Trim all noise & slice up (each sound left a
   region); the bottom bar's threshold button shows the threshold over the waveform
-- Tesla's Clean up (Ctrl+U) has a declicker (with a sensitivity) that redraws clicks and pops, and the declipper has
-  three modes (General, Digital for flat tops only, Soft) and a Safe mode; either one alone is enough to preview
 - Tesla's envelope tools with a dialog, in an envelope mode: Scale levels..., Decimate points..., Filter..., Smooth
   up... and Create sequence... (steps over the selection), each with a preview
 - Tesla's Regions > Detect pitch regions makes a region per held note, named after it
@@ -618,8 +624,7 @@ and Touch controller. Kept with the program's settings, not the project. Which w
 - Tesla's volume envelope runs from silence to 200% (+6 dB) and its stereo separation envelope from double width at
   the bottom to mono at the top, as the original's manual gives them
 - Tesla's Tools > Vocal denoise / isolator... keeps the voice (centred, harmonic, in the voice band, over the steady
-  noise) and takes out the rest, or the other way round, by one MIX knob; Deverb... takes the late reverb out of the
-  selection (General or Vocal) at a reverb time it measures there; both preview, with undo
+  noise) and takes out the rest, or the other way round, by one MIX knob; it previews, with undo
 - Tesla's Edit > Undo mix (envelope) ▸ mixes an earlier state of the sample back in by the all-purpose envelope (the
   top undoes, the bottom keeps the change)
 - Not yet: Edit > Undo mix (spectral)
