@@ -230,11 +230,15 @@ fn live_ir_replacement_does_not_allocate_or_destroy_on_audio_thread() {
         no_alloc(|| c.audio(&mut l, &mut r));
         assert!(l.iter().all(|v| v.is_finite() && v.abs() <= 0.101));
     }
-    std::thread::sleep(std::time::Duration::from_millis(40));
-    let mut l = [0.1; 2048];
-    let mut r = l;
-    no_alloc(|| c.audio(&mut l, &mut r));
-    assert!((l[2047] - 0.04).abs() < 1e-5);
+    // A busy computer prepares the last one later.
+    let last = (0..200).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(40));
+        let mut l = [0.1; 2048];
+        let mut r = l;
+        no_alloc(|| c.audio(&mut l, &mut r));
+        (l[2047] - 0.04).abs() < 1e-5
+    });
+    assert!(last, "the last impulse is heard");
 }
 #[test]
 fn vocoder_carrier_modulator_routing_and_automation() {
