@@ -3,7 +3,7 @@
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
 //! Signed Windows, Linux and macOS updates. Network and disk work never runs on the audio thread.
-use std::{fs, io::{Read, Write}, path::{Path, PathBuf}, sync::{Mutex, OnceLock}, time::{Duration, Instant}};
+use std::{fs, io::{Read, Write}, path::{Path, PathBuf}, sync::Mutex, time::{Duration, Instant}};
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -164,8 +164,17 @@ impl Status {
             received as f64 / 1_000_000.0, total as f64 / 1_000_000.0);
     }
 }
-static STATUS: OnceLock<Mutex<Status>> = OnceLock::new();
-fn status() -> &'static Mutex<Status> { STATUS.get_or_init(Default::default) }
+#[cfg(not(test))]
+fn status() -> &'static Mutex<Status> {
+    static STATUS: std::sync::OnceLock<Mutex<Status>> = std::sync::OnceLock::new();
+    STATUS.get_or_init(Default::default)
+}
+// Tests run side by side: with one status, the window that one of them draws would announce another's update.
+#[cfg(test)]
+fn status() -> &'static Mutex<Status> {
+    thread_local! { static STATUS: &'static Mutex<Status> = Box::leak(Box::default()); }
+    STATUS.with(|status| *status)
+}
 fn hex(data: &[u8]) -> String { data.iter().map(|b| format!("{b:02x}")).collect() }
 fn unhex(s: &str) -> Result<Vec<u8>> {
     if s.len()%2 != 0 || !s.is_ascii() { return Err("Invalid hexadecimal data".into()); }
