@@ -25,6 +25,9 @@ jobs:
   build:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
+    env:
+      # The build scripts start Python by this name.
+      PYTHON: ${{ startsWith(matrix.os, 'windows') && 'python' || 'python3' }}
     strategy:
       fail-fast: false
       matrix:
@@ -34,8 +37,9 @@ jobs:
           - name: Linux
             os: ubuntu-24.04
           - name: macOS
-            # The older arm64 image: macos-latest points at a new one that often has no free runner.
-            os: macos-15
+            # The Intel image: the Apple silicon ones often have no free runner, and a job that waits 15 minutes for one
+            # is cancelled. The release workflow builds for both.
+            os: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
