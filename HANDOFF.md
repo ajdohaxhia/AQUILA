@@ -1447,14 +1447,14 @@ Fatta il 25 dicembre nella pull request 1: file di `michael-lane`, poi solo gli 
 ### Verifiche
 
 - `os-stems`: 11 passati, anche compilato per Mac Intel (con Rosetta). I segmenti si uniscono come in Demucs (scarto 1e-6, 13 lunghezze); gli stem risommano alla clip entro 1e-6 a 8, 22,05, 44,1, 48 e 96 kHz; annullamento, clip vuote, mute o rotte, disco pieno, modello sbagliato.
-- `os-app --lib` dopo l'unione con §31, su questo Mac: 2696 passati, 2 falliti (`monitoring_small_callbacks...`, `monitoring_tiny_callbacks...`). Passano da soli e in CI, e falliscono allo stesso modo in `michael-lane` senza il motore, con il programma di test lanciato a mano e un profilo vuoto.
+- `os-app --lib` dopo l'unione con §31, su questo Mac: 2699 passati, 0 falliti. `monitoring_tiny_callbacks...` misura buchi audio in tempo reale e ogni tanto fallisce qui: una volta su due passate, anche senza il motore.
 - **Test che leggono la coda audio** devono prendere `crate::capture::TEST_RECORDING`: un altro test può accendere il monitoraggio ASIO, che accorcia la coda. `overloaded_feeder_releases_engine...` non lo faceva: accanto ai test sul monitoraggio falliva 36 volte su 51, da solo mai.
 - `notices`: 3 passati.
 - **Canzone intera contro Demucs originale** (PyTorch, pesi ufficiali a 6 stem): batteria, basso, voce, chitarra e piano uguali entro 1,6e-4 (almeno 74 dB). "other" è diverso di proposito: gli stem di Demucs non risommano alla canzone (qui fino a 0,37), il resto lo prende "other".
 - Contro gli stem veri della canzone di prova (sintetica), SDR con 4 stem: voce 17,9 dB, basso 16,4, batteria 16,1, "other" 13,6. Con 6 la chitarra sintetica finisce quasi tutta in "other", anche con Demucs originale.
 - Le FFT danno gli stessi numeri di Demucs in PyTorch: spettro entro 1,2e-7, ritorno entro 3,6e-7.
 - Risposta della rete, su un segmento con valori fino a 4,89: `rten` tagliato più FFT contro il file intero in ONNX Runtime, scarto massimo 9,1e-4 (77 dB). Viene dai nuclei a 16 bit delle trasformate nei file, non da `rten`: ONNX Runtime con lo stesso taglio ha lo stesso scarto.
-- **Altre piattaforme.** L'app intera compila su **Windows e Linux** nella CI della pull request 1, e i test di `os-app` e `os-stems` passano. **Mac Intel**: `os-stems` compilato e provato con Rosetta (sopra); l'app intera la compila solo `aquila-release.yml`.
+- **Altre piattaforme** (CI della pull request 1). Windows e Linux: verde. Mac Intel: l'app intera compila e i test degli stem passano; al primo giro 7 test di altre parti erano rossi, 5 anche in `michael-lane`. Venivano dalla frequenza della scheda audio vera (ora simulata in tutti i test) e da una soglia di velocità.
 - **Nuovo file sorgente, anche uno script di prova**: serve l'intestazione di copyright, la controlla `cargo test -p watermark`. La prima CI è stata rossa solo per questo.
 - **Mai provata aprendo l'app a mano**: menu, dialogo, tracce nuove e undo passano dai test, il motore vero dal test sulla canzone.
 - **Lanciare i test di `os-app` a mano** richiede `DEVELOPER_DIR=/Library/Developer/CommandLineTools` anche mentre girano (compilano il motore vocale) e `OPENSTUDIO_USER_DIR` su una cartella vuota, altrimenti vedono il profilo vero.
