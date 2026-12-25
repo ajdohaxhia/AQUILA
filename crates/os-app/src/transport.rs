@@ -4971,6 +4971,8 @@ pub(crate) mod tests {
 
     #[test]
     fn overloaded_feeder_releases_engine_when_consumer_keeps_draining() {
+        // Input monitoring in another test would ask for a different queue.
+        let _monitor = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
         struct Drain { queue: Arc<Queue>, calls: Arc<AtomicUsize> }
         impl os_engine::engine::MixerInput for Drain {
             fn render(&mut self, _: u32, _: &mut [Vec<f32>]) {

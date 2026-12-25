@@ -1448,7 +1448,7 @@ Fatta il 25 dicembre nella pull request 1: file di `michael-lane`, poi solo gli 
 
 - `os-stems`: 11 passati, anche compilato per Mac Intel (con Rosetta). I segmenti si uniscono come in Demucs (scarto 1e-6, 13 lunghezze); gli stem risommano alla clip entro 1e-6 a 8, 22,05, 44,1, 48 e 96 kHz; annullamento, clip vuote, mute o rotte, disco pieno, modello sbagliato.
 - `os-app --lib` dopo l'unione con §31, su questo Mac: 2696 passati, 2 falliti (`monitoring_small_callbacks...`, `monitoring_tiny_callbacks...`). Passano da soli e in CI, e falliscono allo stesso modo in `michael-lane` senza il motore, con il programma di test lanciato a mano e un profilo vuoto.
-- **Test instabile, non degli stem:** `the_device_finds_a_block_and_the_margin_queued` misura una coda che si allarga con il tempo reale di calcolo. Se la macchina si blocca per qualche millisecondo fallisce: è successo una volta su Linux in CI.
+- **Test che leggono la coda audio** devono prendere `crate::capture::TEST_RECORDING`: un altro test può accendere il monitoraggio ASIO, che accorcia la coda. `overloaded_feeder_releases_engine...` non lo faceva: accanto ai test sul monitoraggio falliva 36 volte su 51, da solo mai.
 - `notices`: 3 passati.
 - **Canzone intera contro Demucs originale** (PyTorch, pesi ufficiali a 6 stem): batteria, basso, voce, chitarra e piano uguali entro 1,6e-4 (almeno 74 dB). "other" è diverso di proposito: gli stem di Demucs non risommano alla canzone (qui fino a 0,37), il resto lo prende "other".
 - Contro gli stem veri della canzone di prova (sintetica), SDR con 4 stem: voce 17,9 dB, basso 16,4, batteria 16,1, "other" 13,6. Con 6 la chitarra sintetica finisce quasi tutta in "other", anche con Demucs originale.
