@@ -72,6 +72,19 @@ impl Bend {
         y
     }
 
+    /// `run`, but what the curve does not bend passes as it is. The average alone, at the sound's own rate, would take
+    /// highs off everything.
+    pub fn clear(&mut self, shape: Shape, x: f64) -> f64 {
+        let before = self.x;
+        let y = self.run(shape, x);
+        let straight = match shape {
+            // Nothing of it near the top, so that nothing goes over.
+            Shape::Ceiling => ((TOP - x.abs().max(before.abs())) / (TOP - KNEE)).clamp(0.0, 1.0),
+            _ => shape.slope(x).clamp(0.0, 1.0),
+        };
+        y + straight * (x - before) / 2.0
+    }
+
     /// `Shape::leaning`, bent the same way.
     pub fn lean(&mut self, lean: &Lean, x: f64) -> f64 {
         let y = self.run(lean.shape, x + lean.off);

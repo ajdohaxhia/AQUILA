@@ -38,15 +38,19 @@ crate::describe!("ML Low End", "Adds the octave below a bass, and harmonics that
 const FOLLOW: (f64, f64) = (0.5, 60.0);
 const FLOOR: f64 = 1e-5;
 
+/// How much there is of each harmonic from the second to the ninth: enough of the high ones that a phone, which plays
+/// nothing under 250 Hz, tells the note of an 808.
+const HARMONICS: [f64; 8] = [0.62, 0.62, 0.5, 0.5, 0.42, 0.42, 0.34, 0.34];
+
 /// What is made of the lows of both sides together.
 #[derive(Clone, Copy, Debug, Default)]
-struct Maker { loud: f64, sign: f64, armed: bool, sub: Steep, up: Steep, down: Steep }
+struct Maker { loud: f64, sign: f64, armed: bool, /** Samples since the last wave began, and the filter for its octave. */ count: f64, under: Option<Tuning>, hz: f64, sub: Steep, up: Steep, down: Steep }
 
 pub struct LowEnd {
     rate: f64,
     steps: Vec<i32>,
     cross: Tuning,
-    under: Tuning,
+    under: f64,
     over: Tuning,
     top: Tuning,
     low_cut: Option<Tuning>,
@@ -65,7 +69,7 @@ impl LowEnd {
         let v = |k: usize| f64::from(PARAMS[k].value(self.steps[k]));
         let gain = |db: f64| 10f64.powf(db / 20.0);
         self.cross = Tuning::flat(v(0), self.rate);
-        self.under = Tuning::flat(0.6 * v(0), self.rate);
+        self.under = 0.6 * v(0);
         self.over = Tuning::flat(0.95 * v(0), self.rate);
         self.top = Tuning::flat(4.0 * v(0), self.rate);
         self.low_cut = (self.steps[5] > 0).then(|| Tuning::flat(v(5), self.rate));
@@ -82,10 +86,23 @@ impl LowEnd {
         m.loud = loud + (m.loud - loud) * if loud > m.loud { self.follow.0 } else { self.follow.1 };
         // One turn of the sign for each wave, however wavy its bottom is.
         if b < -0.25 * m.loud { m.armed = true; }
-        if m.armed && b >= 0.0 { (m.sign, m.armed) = (-m.sign, false); }
-        let sub = m.sub.low(&self.under, b * m.sign);
-        let u = (b / m.loud).clamp(-1.2, 1.2);
-        let bent = m.loud * ((1.0 - colour) * (2.0 * u * u - 1.0) + colour * (4.0 * u.powi(3) - 3.0 * u));
+        m.count += 1.0;
+        if m.armed && b >= 0.0 {
+            // Over the octave lies a fifth, at one and a half times the note: the filter goes between them, with the note.
+            let hz = self.rate / m.count;
+            m.hz = if m.hz > 0.0 && (0.7..1.4).contains(&(hz / m.hz)) { 0.6 * m.hz + 0.4 * hz } else { hz };
+            m.under = Some(Tuning::flat((0.75 * m.hz).clamp(12.0, self.under), self.rate));
+            (m.sign, m.armed, m.count) = (-m.sign, false, 0.0);
+        }
+        let sub = match &m.under { Some(t) => m.sub.low(t, b * m.sign), None => 0.0 };
+        let u = (b / m.loud).clamp(-1.0, 1.0);
+        // The harmonics of a sine one by one (Chebyshev's polynomials): the even ones, and the odd.
+        let (mut one, mut two, mut parts) = (1.0, u, [0.0; 2]);
+        for (k, share) in HARMONICS.into_iter().enumerate() {
+            (one, two) = (two, 2.0 * u * two - one);
+            parts[k % 2] += share * two;
+        }
+        let bent = m.loud * ((1.0 - colour) * parts[0] + colour * parts[1]);
         // Nothing of a silence but silence.
         let bent = if m.loud > 2.0 * FLOOR { bent } else { 0.0 };
         let up = m.up.high(&self.over, bent);
@@ -106,7 +123,7 @@ impl Effect for LowEnd {
         let t = Tuning::flat(100.0, rate);
         let follow = |ms: f64| (-1000.0 / (ms * rate)).exp();
         let mut made = LowEnd {
-            rate, steps: PARAMS.iter().map(|p| p.start).collect(), cross: t, under: t, over: t, top: t, low_cut: None,
+            rate, steps: PARAMS.iter().map(|p| p.start).collect(), cross: t, under: 60.0, over: t, top: t, low_cut: None,
             follow: (follow(FOLLOW.0), follow(FOLLOW.1)), listen: false, split: Default::default(), cut: Default::default(),
             maker: Maker { sign: 1.0, ..Maker::default() }, glide: [Smooth::new(0.0, 20.0, rate); 7], goal: [0.0; 7],
         };
@@ -142,7 +159,8 @@ impl Effect for LowEnd {
             for ((v, input), ([low, high], cut)) in [&mut left[i], &mut right[i]].into_iter().zip(input).zip(bands.into_iter().zip(&mut self.cut)) {
                 let mut y = if self.listen { added } else { lows * low + high + added };
                 if let Some(t) = &self.low_cut { y = cut.high(t, y); }
-                let wet = if self.listen { y } else { input + there * mix * (y - input) };
+                // Mixed with the plain sound turned as the split has turned the other, or the lows would cancel.
+                let wet = if self.listen { y } else { input + there * (low + high - input + mix * (y - low - high)) };
                 *v = (wet * out) as f32;
             }
         }

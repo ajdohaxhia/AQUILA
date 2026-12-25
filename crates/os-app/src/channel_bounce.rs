@@ -42,7 +42,7 @@ fn prepare(s: &State, row: usize, wet: bool) -> Result<(Project, crate::export::
             let mut inputs:Vec<_>=p.mixer.iter().filter(|src|src.index!=m.index && src.routes.contains(&m.index)).map(|src|src.index).collect();inputs.sort_unstable();
             for (slot,fx) in m.slots.iter().enumerate().filter_map(|(i,f)|f.as_ref().map(|f|(i,f))) {
                 if !m.slot_on[slot] || m.slot_mix[slot]<=0.0 {continue;}
-                let ports=if fx.name==os_flp::wrapper::WRAPPER || crate::project_plugins::is_spacer_slot(fx) {crate::project_plugins::hosted_input_ports(&p,m.index,fx)}else{os_engine::effects::from_slot(&fx.name,&fx.state,44100).map(|f|vec![f.key_input()]).unwrap_or_default()};
+                let ports=if fx.name==os_flp::wrapper::WRAPPER || crate::project_plugins::finds_its_key(fx) {crate::project_plugins::hosted_input_ports(&p,m.index,fx)}else{os_engine::effects::from_slot(&fx.name,&fx.state,44100).map(|f|vec![f.key_input()]).unwrap_or_default()};
                 if ports.into_iter().filter_map(|port|port.checked_sub(1).and_then(|i|inputs.get(i))).any(|src|!used.contains(src)) {return Err("This channel uses an external sidechain. Choose Consolidate (keep mixer live) to preserve it.".into());}
             }
         }

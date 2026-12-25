@@ -4,6 +4,6 @@ Mode = 1
 Threshold = 540
 Range = 700
 Attack = 276
-Hold = 260
+Hold = 157
 Release = 334
 High cut = 0

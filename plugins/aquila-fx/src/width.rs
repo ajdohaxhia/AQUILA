@@ -23,7 +23,7 @@ use crate::panel::{EDGE, Panel};
 const PARAMS: [Param; 5] = [
     percent("width", "Width", 0, 150, 70),
     percent("sides", "Sides", 0, 200, 100),
-    hertz("mono_below", "Mono below", 80.0, 500.0, 300),
+    hertz("mono_below", "Mono below", 80.0, 500.0, 300).low("Off"),
     percent("punch", "Punch", 0, 100, 30),
     names("size", "Size", &["Tight", "Wide"], 0),
 ];
@@ -63,7 +63,9 @@ pub struct Width {
     rate: f64,
     steps: Vec<i32>,
     below: Tuning,
-    cut: Svf,
+    /// The sides' own lows go to the middle too.
+    centred: bool,
+    cut: [Svf; 2],
     chains: [Chain; 2],
     short: Smooth,
     long: Smooth,
@@ -77,6 +79,7 @@ impl Width {
         let v = |k: usize| f64::from(PARAMS[k].value(self.steps[k]));
         self.goal = [v(0) / 100.0, v(1) / 100.0, v(3) / 100.0, v(4)];
         self.below = Tuning::flat(v(2), self.rate);
+        self.centred = self.steps[2] > 0;
     }
 }
 
@@ -91,7 +94,7 @@ impl Effect for Width {
     fn new(rate: f32) -> Width {
         let rate = f64::from(rate);
         let mut made = Width {
-            rate, steps: PARAMS.iter().map(|p| p.start).collect(), below: Tuning::flat(200.0, rate), cut: Svf::default(),
+            rate, steps: PARAMS.iter().map(|p| p.start).collect(), below: Tuning::flat(200.0, rate), centred: true, cut: Default::default(),
             chains: [Chain::new(rate), Chain::new(rate)], short: Smooth::new(0.0, ATTACK.0, rate), long: Smooth::new(0.0, ATTACK.1, rate),
             glide: [Smooth::new(0.0, 20.0, rate); 4], goal: [0.0; 4],
         };
@@ -100,7 +103,7 @@ impl Effect for Width {
     }
 
     fn reset(&mut self) {
-        self.cut = Svf::default();
+        self.cut = Default::default();
         self.chains = [Chain::new(self.rate), Chain::new(self.rate)];
         (self.short, self.long) = (Smooth::new(0.0, ATTACK.0, self.rate), Smooth::new(0.0, ATTACK.1, self.rate));
         for (glide, goal) in self.glide.iter_mut().zip(self.goal) { glide.jump(goal); }
@@ -118,7 +121,9 @@ impl Effect for Width {
             let [width, sides, punch, size] = [0, 1, 2, 3].map(|k| self.glide[k].to(self.goal[k]));
             let (l, r) = (f64::from(left[i]), f64::from(right[i]));
             let (middle, side) = ((l + r) / 2.0, (l - r) / 2.0);
-            let high = self.cut.high(&self.below, middle) as f32;
+            let high = self.cut[0].high(&self.below, middle) as f32;
+            let own = self.cut[1].high(&self.below, side);
+            let side = if self.centred { own } else { side };
             // Both sizes run, for a change without a click.
             let made = [0, 1].map(|size| f64::from(self.chains[size].run(high, size, self.rate)));
             let loud = f64::from(high.abs());

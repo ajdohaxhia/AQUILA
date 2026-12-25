@@ -202,7 +202,7 @@ fn prepare(s: &State, row: u16, mode: Mode) -> Result<(Project, crate::export::J
             inputs.sort_unstable();
             for (slot,fx) in m.slots.iter().enumerate().filter_map(|(i,f)|f.as_ref().map(|f|(i,f))) {
                 if !m.slot_on[slot] || m.slot_mix[slot]<=0.0 {continue;}
-                let ports=if fx.name==os_flp::wrapper::WRAPPER || crate::project_plugins::is_spacer_slot(fx) {
+                let ports=if fx.name==os_flp::wrapper::WRAPPER || crate::project_plugins::finds_its_key(fx) {
                     crate::project_plugins::hosted_input_ports(&p,m.index,fx)
                 } else {
                     os_engine::effects::from_slot(&fx.name,&fx.state,44100).map(|f|vec![f.key_input()]).unwrap_or_default()

@@ -2448,7 +2448,7 @@ Keywords: stereo width, widen, widener, mono compatible, mono to stereo, imager,
 
 Add **ML Width** from **Stereo and Utility** to spread a mono sound between the speakers, such as a synth, a guitar or backing vocals. What it adds to one side it takes from the other, so the sum of both sides stays as it was: on a phone or a club system that plays in mono nothing gets thin or disappears.
 
-**Width** is how far it goes. **Mono below** keeps the bass in the middle. **Punch** holds the attacks in the middle, so that drums and plucked sounds keep their hit. **Tight** is clear and close, **Wide** is larger and softer. **Sides** sets the stereo that the sound already has.
+**Width** is how far it goes. **Mono below** keeps the bass in the middle, the added one and the one the sound came with; all the way down it is **Off**. **Punch** holds the attacks in the middle, so that drums and plucked sounds keep their hit. **Tight** is clear and close, **Wide** is larger and softer. **Sides** sets the stereo that the sound already has.
 
 The cloud shows the sound between left and right. The bar under it shows how alike the two sides are: +1 is mono, 0 is as wide as it should get, and orange means that the sides work against each other.
 

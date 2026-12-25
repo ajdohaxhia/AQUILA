@@ -120,6 +120,8 @@ impl Member {
 pub struct Chain {
     pub members: Vec<Member>,
     dry: [Vec<f32>; 2],
+    /// What a member hears as its own key.
+    own: [Vec<f32>; 2],
     sounding: bool,
 }
 
@@ -128,7 +130,7 @@ const QUIET: f32 = 1e-5;
 
 impl Chain {
     pub fn new(members: Vec<Member>) -> Chain {
-        Chain { members, dry: [Vec::new(), Vec::new()], sounding: false }
+        Chain { members, dry: [Vec::new(), Vec::new()], own: [Vec::new(), Vec::new()], sounding: false }
     }
 
     /// Member `i`'s levels (a change in the container's list).
@@ -190,7 +192,15 @@ impl Chain {
                     Ok(mut fx) => {
                         match k {
                             Some(k) => fx.process_fx_keyed(rate, &mut left[..n], &mut right[..n], k),
-                            None => fx.process_fx(rate, &mut left[..n], &mut right[..n]),
+                            // A key without a source is the sound itself, as in a slot of the mixer.
+                            None => {
+                                for (own, src) in self.own.iter_mut().zip([&left[..n], &right[..n]]) {
+                                    own.clear();
+                                    own.extend_from_slice(src);
+                                }
+                                let [a, b] = &self.own;
+                                fx.process_fx_keyed(rate, &mut left[..n], &mut right[..n], (a, b));
+                            }
                         }
                         fx.reported_delay_fx()
                     }
@@ -548,6 +558,26 @@ mod tests {
         c.reset_fx();
         c.process_fx(48000, &mut l, &mut r);
         assert_eq!(c.reported_delay_fx(), 8);
+    }
+
+    /// The first member hears the container's key; the others, and a container without one, hear the sound itself, as an
+    /// effect does in a slot of the mixer: a gate or a compressor works in a container as it did outside.
+    #[test]
+    fn a_member_without_a_key_hears_the_sound_itself() {
+        struct Key;
+        impl HostedEffect for Key {
+            fn process_fx(&mut self, _: u32, left: &mut [f32], right: &mut [f32]) { left.iter_mut().chain(right).for_each(|v| *v = 0.0); }
+            fn process_fx_keyed(&mut self, _: u32, left: &mut [f32], right: &mut [f32], key: (&[f32], &[f32])) {
+                for (v, (a, b)) in left.iter_mut().zip(right.iter_mut()).zip(key.0.iter().zip(key.1)) { (*v.0, *v.1) = (*v.0 + 10.0 * a, *v.1 + 10.0 * b); }
+            }
+        }
+        let mut c = Chain::new((1..3).map(|id| Member::new(id, Arc::new(Mutex::new(Key)), 1.0, 0.0)).collect());
+        let (mut l, mut r) = (vec![1.0; 4], vec![2.0; 4]);
+        c.process_fx(48000, &mut l, &mut r);
+        assert_eq!((l[3], r[3]), (121.0, 242.0));
+        let (mut l, mut r) = (vec![1.0; 4], vec![2.0; 4]);
+        c.process_fx_keyed(48000, &mut l, &mut r, (&[0.5; 4], &[0.0; 4]));
+        assert_eq!((l[3], r[3]), (66.0, 22.0));
     }
 
     /// The container's parameters reach its members by id (wherever they are in the chain): a parameter to the effect,

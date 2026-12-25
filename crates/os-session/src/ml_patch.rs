@@ -722,7 +722,13 @@ impl Graph {
                         }
                     }
                 }
+                // A key without a cable is the sound itself, as in a slot of the mixer.
+                let keyed = self.cables.iter().any(|c| c.dest == at && c.edge.key);
                 let n = &mut self.nodes[at];
+                if !keyed {
+                    n.key_l[..count].copy_from_slice(&n.left[..count]);
+                    n.key_r[..count].copy_from_slice(&n.right[..count]);
+                }
                 if let Some(spec) = self.doc.nodes.iter().find(|s| s.id == n.id) {
                     for i in 0..count {
                         n.left[i] = finite(n.left[i]);
@@ -1066,7 +1072,15 @@ mod tests {
             self.process_fx(r, l, rr)
         }
     }
+    thread_local! {
+        /// The loudest key a test's effect has heard.
+        static KEY: std::cell::Cell<f32> = const { std::cell::Cell::new(0.0) };
+    }
     impl HostedEffect for Mock {
+        fn process_fx_keyed(&mut self, rate: u32, l: &mut [f32], r: &mut [f32], key: (&[f32], &[f32])) {
+            KEY.set(key.0.iter().chain(key.1).fold(KEY.get(), |peak, v| peak.max(v.abs())));
+            self.process_fx(rate, l, r);
+        }
         fn process_fx(&mut self, _: u32, l: &mut [f32], r: &mut [f32]) {
             let d = self.delay.load(Ordering::SeqCst) as usize;
             for i in 0..l.len() {
@@ -1209,6 +1223,23 @@ mod tests {
             assert_eq!(l[i], r[i]);
         }
     }
+    /// A gate or a compressor in a patch works on its own sound until a cable brings it another key.
+    #[test]
+    fn a_node_without_a_key_cable_hears_itself() {
+        let (mut g, _) = setup();
+        let (mut l, mut r) = (vec![0.5; 256], vec![-0.25; 256]);
+        g.process(48000, &mut l, &mut r);
+        assert_eq!(KEY.get(), 0.5);
+        KEY.set(0.0);
+        let mut doc = g.snapshot().unwrap();
+        let mut key = Edge::new(0, 2, true);
+        key.muted = true;
+        doc.edges.push(key);
+        g.replace(doc).unwrap();
+        g.process(48000, &mut l, &mut r);
+        assert_eq!(KEY.get(), 0.0, "a cable that brings nothing is a silent key");
+    }
+
     #[test]
     fn ml_patch_compensates_parallel_paths_and_live_bypass() {
         let (mut g, _) = setup();

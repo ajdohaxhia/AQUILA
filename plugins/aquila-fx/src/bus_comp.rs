@@ -147,7 +147,7 @@ impl Effect for BusComp {
             let gain = 1.0 + self.mix.to(mix) * (self.makeup.to(makeup) * 10f64.powf(-cut / 20.0) - 1.0);
             for (v, bend) in [&mut left[i], &mut right[i]].into_iter().zip(&mut self.bend) {
                 let x = f64::from(*v) * gain;
-                *v = if self.clip { bend.run(Shape::Ceiling, x) as f32 } else { x as f32 };
+                *v = if self.clip { bend.clear(Shape::Ceiling, x) as f32 } else { x as f32 };
             }
             if let Some(window) = window {
                 let (count, loudest, most) = &mut self.column;

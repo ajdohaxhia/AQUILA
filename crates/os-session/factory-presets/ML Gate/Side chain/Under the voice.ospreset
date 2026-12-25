@@ -4,5 +4,5 @@ Mode = 1
 Threshold = 440
 Range = 730
 Attack = 487
-Hold = 435
+Hold = 385
 Release = 439

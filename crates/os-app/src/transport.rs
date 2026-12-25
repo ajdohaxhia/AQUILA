@@ -2475,7 +2475,7 @@ fn apply_live_mixer_controls(engine: &mut Engine, previous: &Project, project: &
         engine.set_mixer_controls(index, new);
     }
     if routing_changed {
-        crate::project_plugins::refresh_automatic_spacer_ports(engine, project);
+        crate::project_plugins::refresh_automatic_keys(engine, project);
     }
     engine.set_live_project_controls_prepared(project, captures);
 }
@@ -4030,7 +4030,7 @@ pub(crate) mod tests {
             let Some((_, PlaybackUpdate::Project(project, _))) = app.transport.latest.lock().unwrap().take() else {
                 panic!("sidechain transition missed");
             };
-            assert_eq!(crate::project_plugins::automatic_spacer_input(&project, 2), usize::from(level == 0.));
+            assert_eq!(crate::project_plugins::automatic_key_input(&project, 2), usize::from(level == 0.));
         }
         app.state.rec.armed = true;
         app.state.set_knob(send, 0.6);

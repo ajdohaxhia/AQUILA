@@ -4,6 +4,6 @@ Threshold = 340
 Hysteresis = 60
 Range = 680
 Attack = 324
-Hold = 451
+Hold = 406
 Release = 410
 Low cut = 182

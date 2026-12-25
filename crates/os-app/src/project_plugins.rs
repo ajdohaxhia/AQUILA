@@ -283,21 +283,23 @@ pub(crate) fn slot_identity(slot: &SlotPlugin) -> Option<PluginRef> {
 
 // A negative port in this linked plugin's wrapper opts back into automatic routing.
 // Older projects without an auxiliary input record also use Automatic.
-const AUTOMATIC_SPACER_PORT: i32 = -1;
+const AUTOMATIC_KEY_PORT: i32 = -1;
 
-pub(crate) fn is_spacer_slot(slot: &SlotPlugin) -> bool {
-    slot.name == ml_spacer::NAME
-        || slot.name == WRAPPER && wrapper::clap_id(&slot.state) == Some(ml_spacer::ID)
+/// AQUILA's effects that another track can drive: name and CLAP id.
+const KEYED: [(&str, &str); 3] = [(ml_spacer::NAME, ml_spacer::ID), ("ML Gate", "org.aquila.ml-gate"), ("ML Bus Comp", "org.aquila.ml-bus-comp")];
+
+pub(crate) fn finds_its_key(slot: &SlotPlugin) -> bool {
+    KEYED.iter().any(|(name, id)| slot.name == *name || slot.name == WRAPPER && wrapper::clap_id(&slot.state) == Some(*id))
 }
 
-pub(crate) fn spacer_sidechain_automatic(slot: &SlotPlugin) -> bool {
-    is_spacer_slot(slot) && (slot.name != WRAPPER ||
-        wrapper::input_ports(&slot.state).get(1).is_none_or(|&port| port == AUTOMATIC_SPACER_PORT))
+pub(crate) fn key_is_automatic(slot: &SlotPlugin) -> bool {
+    finds_its_key(slot) && (slot.name != WRAPPER ||
+        wrapper::input_ports(&slot.state).get(1).is_none_or(|&port| port == AUTOMATIC_KEY_PORT))
 }
 
 /// A sole sidechain-only send can be used without making a second Mixer selection.
 /// Other sends still count in the bus numbering, but never become automatic keys.
-pub(crate) fn automatic_spacer_input(project: &Project, track: u16) -> usize {
+pub(crate) fn automatic_key_input(project: &Project, track: u16) -> usize {
     let sources = crate::mixer::mixer_inputs(project, track);
     let mut keys = sources.iter().enumerate().filter(|&(_, &source)| {
         project.mixer.iter().find(|m| m.index == source).is_some_and(|m|
@@ -315,9 +317,9 @@ pub(crate) fn hosted_input_ports(project: &Project, track: u16, slot: &SlotPlugi
     } else {
         Vec::new()
     };
-    if spacer_sidechain_automatic(slot) {
+    if key_is_automatic(slot) {
         ports.resize(ports.len().max(2), 0);
-        ports[1] = automatic_spacer_input(project, track);
+        ports[1] = automatic_key_input(project, track);
     }
     ports
 }
@@ -353,7 +355,7 @@ pub(crate) fn set_sidechain_selection(proj: &mut Project, plugins: &Plugins, tra
     let Some(s) = proj.mixer.iter_mut().find(|m| m.index == track).and_then(|m| m.slots.get_mut(usize::from(slot))?.as_mut()) else {
         return false;
     };
-    let spacer = is_spacer_slot(s);
+    let spacer = finds_its_key(s);
     if port.is_none() && !spacer {
         return false;
     }
@@ -371,7 +373,7 @@ pub(crate) fn set_sidechain_selection(proj: &mut Project, plugins: &Plugins, tra
         let Some(state)=plugins.state(key) else{return false;};
         wrapper::encode(None, &plugin_ref(&d, state))
     } else { s.state.clone() };
-    let port = port.map_or(AUTOMATIC_SPACER_PORT, |port| i32::try_from(port).unwrap_or(0));
+    let port = port.map_or(AUTOMATIC_KEY_PORT, |port| i32::try_from(port).unwrap_or(0));
     let state = if spacer {
         wrapper::set_explicit_input_port(&base, 1, port)
     } else {
@@ -474,11 +476,11 @@ pub fn attach_effects(e: &mut os_engine::Engine, project: &Project, fx: impl Int
 }
 
 /// Route edits can update playback in place, without reattaching hosted effects.
-pub(crate) fn refresh_automatic_spacer_ports(e: &mut os_engine::Engine, project: &Project) {
+pub(crate) fn refresh_automatic_keys(e: &mut os_engine::Engine, project: &Project) {
     for track in &project.mixer {
         let index = usize::from(track.index);
         for (slot, effect) in track.slots.iter().enumerate() {
-            if effect.as_ref().is_some_and(spacer_sidechain_automatic) {
+            if effect.as_ref().is_some_and(key_is_automatic) {
                 let (main, aux) = slot_ports(project, index, slot);
                 e.set_effect_ports(index, slot, main, aux);
             }

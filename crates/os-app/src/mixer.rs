@@ -3655,9 +3655,9 @@ pub(crate) const SIDECHAIN_SOURCE_VISIBILITY: &str = "visible_effect-sidechain-s
 pub fn sidechain_items(s: &State, t:u16, slot: u8) -> Vec<PItem> {
     let now = slot_sidechain(s, t, slot);
     let effect = track(s, t).and_then(|m| m.slots.get(usize::from(slot))?.as_ref());
-    let automatic = effect.is_some_and(crate::project_plugins::spacer_sidechain_automatic);
+    let automatic = effect.is_some_and(crate::project_plugins::key_is_automatic);
     let mut items = Vec::new();
-    if effect.is_some_and(crate::project_plugins::is_spacer_slot) {
+    if effect.is_some_and(crate::project_plugins::finds_its_key) {
         items.push(PItem::new("Automatic (single sidechain send)", Cmd::Mixer(MCmd::SlotSidechainAuto(t, slot)))
             .mark(Mark::Radio(automatic)));
     }
@@ -4454,7 +4454,7 @@ fn run_now(app: &mut App, c: MCmd) -> Option<String> {
         }
         MCmd::SlotSidechain(t, slot, _) | MCmd::SlotSidechainAuto(t, slot) => {
             let port = if let MCmd::SlotSidechain(_, _, port) = c { Some(port) } else { None };
-            let effective = port.unwrap_or_else(|| crate::project_plugins::automatic_spacer_input(&s.project, t));
+            let effective = port.unwrap_or_else(|| crate::project_plugins::automatic_key_input(&s.project, t));
             let sources = inputs(s, t);
             if [slot_sidechain(s, t, slot), effective].into_iter()
                 .filter_map(|p| sources.get(p.checked_sub(1)?))

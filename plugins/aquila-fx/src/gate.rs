@@ -21,6 +21,7 @@ use crate::filter::{Delay, Highest, Svf, Tuning};
 use crate::panel::{History, Panel, db};
 
 /// The key's loudness is its highest peak of this long: half a turn of 40 Hz fits in, so a low note does not flutter.
+/// A shorter Hold shortens it, as it holds the gate too.
 const WINDOW_MS: f32 = 12.5;
 /// The quietest a closed gate can be set to; there it is silent.
 const DEEPEST: f32 = -80.0;
@@ -30,7 +31,7 @@ const PARAMS: [Param; 12] = [
     decibels("hysteresis", "Hysteresis", 0, 20, 4),
     decibels("range", "Range", -80, 0, -40).low("Silent"),
     time("attack", "Attack", 0.02, 100.0, 227),
-    time("hold", "Hold", 1.0, 1000.0, 320),
+    time("hold", "Hold", 5.0, 1000.0, 235),
     time("release", "Release", 5.0, 2000.0, 318),
     names("look", "Look-ahead", &["Off", "1 ms", "5 ms"], 0),
     names("mode", "Mode", &["Gate", "Duck"], 0),
@@ -50,6 +51,7 @@ struct Settings {
     range: f32,
     attack: f32,
     hold: i64,
+    window: usize,
     release: f32,
     look: usize,
     duck: bool,
@@ -91,6 +93,7 @@ impl Gate {
             range: v(2),
             attack: frames(v(3)).max(1.0),
             hold: (frames(v(4)) - frames(WINDOW_MS)).max(0.0) as i64,
+            window: frames(v(4).min(WINDOW_MS)).round() as usize,
             release: frames(v(5)).max(1.0),
             look: frames([0.0, 1.0, 5.0][steps[6].clamp(0, 2) as usize]).round() as usize,
             duck: steps[7] == 1,
@@ -170,6 +173,7 @@ impl Effect for Gate {
         if self.steps != steps {
             self.steps.copy_from_slice(steps);
             self.set = Gate::settings(self.rate, steps);
+            self.highest.over(self.set.window);
         }
         self.set.listen = listen && steps[11] == 1;
     }

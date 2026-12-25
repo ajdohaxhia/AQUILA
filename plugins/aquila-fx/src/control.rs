@@ -121,7 +121,16 @@ impl Param {
     pub fn parse(&self, text: &str) -> Option<i32> {
         let text = text.trim().to_lowercase();
         if let Scale::Names(names) = self.scale {
-            return names.iter().position(|name| name.to_lowercase() == text).map(|k| k as i32).or_else(|| text.parse().ok().filter(|k| (0..names.len() as i32).contains(k)));
+            if let Some(k) = names.iter().position(|name| name.to_lowercase() == text) { return Some(k as i32); }
+            // A number means the choice nearest to it; only among choices that are no numbers, its place.
+            let number = |text: &str| -> Option<f32> { text[..text.find(|c: char| !(c.is_ascii_digit() || c == '.')).unwrap_or(text.len())].parse().ok().filter(|v| *v > 0.0) };
+            let typed = number(&text.replace(',', "."));
+            if text.trim_start_matches('0').is_empty() && !text.is_empty() { return names.iter().position(|name| *name == "Off").map(|k| k as i32); }
+            let near = |k: &(usize, f32)| typed.map_or(f32::MAX, |v| (k.1 / v).ln().abs());
+            return match names.iter().enumerate().filter_map(|(k, name)| Some((k, number(name)?))).min_by(|a, b| near(a).total_cmp(&near(b))) {
+                Some((k, _)) => typed.map(|_| k as i32),
+                None => text.parse().ok().filter(|k| (0..names.len() as i32).contains(k)),
+            };
         }
         if let Scale::Even { low, .. } | Scale::Ratio { low, .. } = self.scale && !low.is_empty() && text == low.to_lowercase() { return Some(0); }
         if let Scale::Ratio { high, .. } = self.scale && !high.is_empty() && text == high.to_lowercase() { return Some(RATIO); }

@@ -2718,7 +2718,7 @@ Keywords: largeur stéréo, élargir, élargisseur, compatible mono, mono vers s
 
 Ajoutez **ML Width** depuis **Stereo and Utility** pour étaler un son mono entre les haut-parleurs : un synthé, une guitare, des chœurs. Ce qu’il ajoute d’un côté, il le retire de l’autre, et la somme des deux côtés reste la même : sur un téléphone ou une sono de club en mono, rien ne maigrit ni ne disparaît.
 
-**Width** règle l’ampleur. **Mono below** garde les basses au milieu. **Punch** retient les attaques au milieu, pour que la batterie et les sons pincés gardent leur impact. **Tight** est clair et proche, **Wide** plus grand et plus doux. **Sides** règle la stéréo que le son possède déjà.
+**Width** règle l’ampleur. **Mono below** garde les basses au milieu, celles qu’il ajoute et celles que le son avait déjà ; tout en bas, il est sur **Off**. **Punch** retient les attaques au milieu, pour que la batterie et les sons pincés gardent leur impact. **Tight** est clair et proche, **Wide** plus grand et plus doux. **Sides** règle la stéréo que le son possède déjà.
 
 Le nuage montre le son entre la gauche et la droite. La barre en dessous dit à quel point les deux côtés se ressemblent : +1 est mono, 0 est la largeur à ne pas dépasser, et l’orange signifie que les côtés s’opposent.
 

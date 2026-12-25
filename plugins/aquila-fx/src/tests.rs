@@ -203,9 +203,23 @@ fn the_gate_opens_holds_and_closes_in_the_set_times() {
 
 /// A tone that wanders around the threshold opens the gate once: the lower level that closes it is out of reach.
 #[test]
+fn a_short_hold_is_short() {
+    for (hold, wanted) in [("5 ms", 5.0), ("8 ms", 8.0), ("30 ms", 30.0)] {
+        let mut gate = made::<Gate>(RATE, &[("hold", hold), ("release", "5 ms"), ("attack", "0.1 ms"), ("range", "Silent")]);
+        let mut sound = tone(2000.0, 0.5, 9600);
+        sound.extend(vec![0.0; 9600]);
+        // What it does to a sound too quiet to open it tells how long it stays open.
+        let quiet: Vec<f32> = sound.iter().enumerate().map(|(k, v)| if k < 9600 { *v } else { 0.001 }).collect();
+        let (out, _) = play(&mut gate, &both(quiet), None, 512);
+        let open = out[9600..].iter().take_while(|v| **v > 0.00099).count() as f64 / 48.0;
+        assert!((open - wanted).abs() < 1.0, "{hold}: {open} ms");
+    }
+}
+
+#[test]
 fn hysteresis_keeps_the_gate_from_chattering() {
     let openings = |hysteresis: &str| {
-        let mut gate = made::<Gate>(RATE, &[("threshold", "-20"), ("hysteresis", hysteresis), ("hold", "1 ms"), ("release", "5 ms"), ("attack", "0.02 ms")]);
+        let mut gate = made::<Gate>(RATE, &[("threshold", "-20"), ("hysteresis", hysteresis), ("hold", "5 ms"), ("release", "5 ms"), ("attack", "0.02 ms")]);
         let wander = noise(9, 1.0, 400);
         let key: Vec<f32> = tone(200.0, 0.1, 96_000).iter().enumerate().map(|(n, v)| v * 10f32.powf(wander[n / 240] * 1.5 / 20.0)).collect();
         let (out, _) = play(&mut gate, &both(vec![1.0; key.len()]), Some(&both(key)), 256);
@@ -311,9 +325,51 @@ fn the_bus_compressors_ceiling_is_never_crossed() {
     assert!(peak <= 0.94407 && peak > 0.9, "{peak}");
     // A quiet sound is left alone.
     let mut comp = made::<BusComp>(RATE, &[("threshold", "0"), ("clip", "On")]);
-    let sound = both(tone(200.0, 0.2, 4800));
+    let sound = both(noise(9, 0.2, 4800));
     let (out, _) = play(&mut comp, &sound, None, 512);
-    assert!(out[1..].iter().zip(sound.0.windows(2)).all(|(y, x)| (y - (x[0] + x[1]) / 2.0).abs() < 1e-5));
+    assert!(out.iter().zip(&sound.0).all(|(y, x)| (y - x).abs() < 1e-6));
+}
+
+/// How much louder `hz` is once it has been through, in dB.
+fn change<E: Effect>(changes: &[(&str, &str)], hz: f64, gain: f32) -> f64 {
+    let mut effect = made::<E>(RATE, changes);
+    let (out, _) = play(&mut effect, &both(tone(hz, gain, 72_000)), None, 512);
+    db(level(&out[24_000..], hz) / f64::from(gain))
+}
+
+#[test]
+fn half_an_effect_is_half_of_it_at_every_pitch() {
+    // The bent sound has been through a split, which turns it; the plain one beside it has to be turned as well, or
+    // they cancel around the split.
+    for mix in ["25", "50", "75"] {
+        for hz in [40.0, 82.0, 98.0, 110.0, 131.0, 200.0, 300.0, 700.0, 1500.0, 3000.0, 5000.0] {
+            let low = change::<LowEnd>(&[("mix", mix), ("sub", "Off"), ("harmonics", "1"), ("low_cut", "Off")], hz, 0.1);
+            assert!(low.abs() < 0.1, "low end, {mix} %, {hz} Hz: {low}");
+            let three = change::<Saturator>(&[("mix", mix), ("bands", "3 bands"), ("drive", "0"), ("auto", "Off")], hz, 0.001);
+            assert!(three.abs() < 0.1, "saturator, {mix} %, {hz} Hz: {three}");
+            // Without depth the cabinet is only its split and the echo off its back.
+            let still = |mix: &str| change::<Rotor>(&[("mix", mix), ("speed", "Stop"), ("depth", "0"), ("spread", "0"), ("drive", "0")], hz, 0.001);
+            assert!(still(mix) > still("100").min(0.0) - 2.6, "rotor, {mix} %, {hz} Hz: {} and {}", still(mix), still("100"));
+        }
+    }
+}
+
+#[test]
+fn an_output_turns_all_of_the_sound() {
+    for mix in ["0", "45", "100"] {
+        let at = |out: &str| [change::<Saturator>(&[("mix", mix), ("output", out)], 300.0, 0.1), change::<LowEnd>(&[("mix", mix), ("output", out)], 300.0, 0.1), change::<Rotor>(&[("mix", mix), ("output", out), ("speed", "Stop")], 300.0, 0.1)];
+        for (a, b) in at("0").into_iter().zip(at("-12")) { assert!((a - b - 12.0).abs() < 0.05, "{mix} %: {a} {b}"); }
+    }
+}
+
+#[test]
+fn a_number_typed_for_a_choice_is_the_nearest_one() {
+    let typed = |id: &str, text: &str| { let k = bus_comp::SPEC.settings.iter().position(|s| s.id == id).unwrap(); (bus_comp::SPEC.parse)(k, text).map(|step| (bus_comp::SPEC.text)(k, step)) };
+    for (id, text, wanted) in [("ratio", "2", "2:1"), ("ratio", "4", "4:1"), ("ratio", "12", "10:1"), ("attack", "5", "3"), ("attack", "30", "30"), ("attack", "0,1", "0.1"), ("release", "1", "1.2"), ("release", "auto", "Auto")] {
+        assert_eq!(typed(id, text).as_deref(), Some(wanted), "{id} {text}");
+    }
+    let look = gate::SPEC.settings.iter().position(|s| s.id == "look").unwrap();
+    assert_eq!([(gate::SPEC.parse)(look, "2"), (gate::SPEC.parse)(look, "5"), (gate::SPEC.parse)(look, "0"), (gate::SPEC.parse)(look, "x")], [Some(1), Some(2), Some(0), None]);
 }
 
 // ---- The saturator ---------------------------------------------------------------------------------------------------
@@ -384,6 +440,11 @@ fn a_quiet_sound_stays_and_a_loud_one_keeps_its_loudness() {
             assert!(louder.abs() < 0.3, "{character} at {drive} dB: {louder}");
         }
     }
+    // Three bands: each stays as loud as it came, whatever the others are driven with.
+    for hz in [60.0, 1000.0, 8000.0] {
+        let louder = through(&[("bands", "3 bands"), ("low_drive", "-12"), ("mid_drive", "6"), ("drive", "10")], hz, 0.1259);
+        assert!(louder.abs() < 1.2, "{hz} Hz: {louder}");
+    }
     // Dry, it is the sound itself, as late as it says.
     let mut sat = made::<Saturator>(RATE, &[("mix", "0"), ("drive", "20"), ("auto", "Off")]);
     let sound = noise(11, 0.5, 4800);
@@ -404,7 +465,7 @@ fn the_octave_below_keeps_its_share_at_any_loudness() {
         (at(25.0), at(12.5), at(150.0))
     }).collect();
     for (octave, two, harmonic) in &shares {
-        assert!((octave + 2.3).abs() < 0.8, "{octave}");
+        assert!((octave + 3.4).abs() < 0.8, "{octave}");
         assert!(*two < -60.0 && *harmonic > -40.0, "{two} {harmonic}");
         assert!((octave - shares[0].0).abs() < 0.1 && (harmonic - shares[0].2).abs() < 0.1, "{shares:?}");
     }
@@ -420,6 +481,25 @@ fn a_note_that_slides_has_one_octave_below_it() {
     let v = &out[72_000..];
     assert!(db(level(v, 22.5) / level(v, 45.0)) > -6.0);
     assert!(db(level(v, 11.25) / level(v, 45.0)) < -45.0);
+}
+
+#[test]
+fn the_octave_below_brings_no_fifth_along() {
+    for (hz, range) in [(27.5, "100"), (41.2, "100"), (41.2, "130"), (55.0, "160"), (98.0, "130")] {
+        let mut low = made::<LowEnd>(RATE, &[("range", range), ("sub", "0"), ("harmonics", "0"), ("low_cut", "Off"), ("listen", "On")]);
+        let (out, _) = play(&mut low, &both(tone(hz, 0.5, 144_000)), None, 512);
+        let v = &out[72_000..];
+        let (octave, fifth) = (db(level(v, hz / 2.0) / 0.5), db(level(v, hz * 1.5) / 0.5));
+        assert!(octave > -7.0 && fifth < octave - 20.0, "{hz} Hz, range {range}: {octave} and {fifth}");
+    }
+}
+
+#[test]
+fn a_phone_tells_the_note_of_an_808() {
+    let mut low = made::<LowEnd>(RATE, &[("range", "110"), ("sub", "Off"), ("harmonics", "80"), ("colour", "60")]);
+    let (out, _) = play(&mut low, &both(tone(45.0, 0.5, 96_000)), None, 512);
+    let heard = (6..=9).map(|n| level(&out[48_000..], 45.0 * f64::from(n)).powi(2)).sum::<f64>().sqrt();
+    assert!(db(heard / 0.5) > -18.0, "{}", db(heard / 0.5));
 }
 
 #[test]
@@ -449,9 +529,21 @@ fn widening_never_changes_the_sum() {
         assert!((0..l.len()).all(|n| (l[n] + r[n] - sound.0[n] - sound.1[n]).abs() < 1e-6));
     }
     // At nothing the sound is as it was.
-    let mut width = made::<Width>(RATE, &[("width", "0")]);
+    let mut width = made::<Width>(RATE, &[("width", "0"), ("mono_below", "Off")]);
     let out = play(&mut width, &sound, None, 512);
     assert!(out.0.iter().zip(&sound.0).all(|(y, x)| (y - x).abs() < 1e-6));
+}
+
+#[test]
+fn wide_basses_go_to_the_middle() {
+    let side = |below: &str, hz: f64| {
+        let mut width = made::<Width>(RATE, &[("width", "0"), ("mono_below", below)]);
+        let sound = tone(hz, 0.2, 48_000);
+        let (l, r) = play(&mut width, &(sound.clone(), sound.iter().map(|v| -v).collect()), None, 512);
+        db(rms(&l[24_000..].iter().zip(&r[24_000..]).map(|(a, b)| (a - b) / 2.0).collect::<Vec<_>>()) / rms(&sound))
+    };
+    assert!(side("300 Hz", 60.0) < -24.0 && side("300 Hz", 2000.0) > -0.3, "{} {}", side("300 Hz", 60.0), side("300 Hz", 2000.0));
+    assert!(side("Off", 60.0).abs() < 0.01);
 }
 
 #[test]

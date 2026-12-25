@@ -4,5 +4,5 @@ Threshold = 500
 Hysteresis = 20
 Range = 0
 Attack = 162
-Hold = 295
+Hold = 203
 Release = 208

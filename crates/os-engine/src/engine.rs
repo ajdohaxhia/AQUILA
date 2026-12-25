@@ -6000,6 +6000,8 @@ impl Engine {
                     if port > 0 && job.extra_active & (1 << port) == 0 { continue; }
                     let target = self.channels[c].insert + port;
                     if target >= self.bus.len() { break; }
+                    // An impossible value would stay in every filter after the instrument for good.
+                    for v in left.iter_mut().chain(right.iter_mut()) { *v = finite(*v); }
                     if port == 0 && !job.voiced && self.inst_shapes.iter().any(|s| s.channel == c && s.pattern_clip.is_none()) {
                         for f in 0..n {
                             let ended = |s: &InstClip| s.shape.position(s.age + f as u64) >= s.shape.total;
@@ -12989,6 +12991,32 @@ mod tests {
         e.process(&mut out);
         assert!(out.iter().all(|v| v.is_finite()));
         assert!(out[40000..].iter().any(|v| v.abs() > 1e-3), "the note still sounds");
+    }
+
+    /// Nor does an instrument's: the insert's own equalizer comes right after it.
+    #[test]
+    fn an_instruments_impossible_value_goes_no_further() {
+        struct Broken(usize);
+        impl Instrument for Broken {
+            fn note_on(&mut self, _: u32, _: u8, _: f32) {}
+            fn note_off(&mut self, _: u32, _: u8) {}
+            fn process(&mut self, _: u32, left: &mut [f32], right: &mut [f32]) {
+                self.0 += 1;
+                for (k, v) in left.iter_mut().chain(right).enumerate() { *v = if k % 8 < 4 { 0.25 } else { -0.25 }; }
+                if self.0 == 3 { (left[0], left[1]) = (f32::NAN, f32::NEG_INFINITY); }
+            }
+        }
+        let mut p = insert_project();
+        p.channels[0].kind = ChannelKind::Plugin;
+        p.patterns[0].notes[0].length = 3840;
+        p.mixer[1].strip[0] = 30000;
+        let mut lib = SampleLibrary::default();
+        let mut e = Engine::new(&p, &mut lib, 48000, PlayMode::Pattern(1));
+        e.set_instrument(0, std::sync::Arc::new(std::sync::Mutex::new(Broken(0))));
+        let mut out = vec![0.; 48000];
+        e.process(&mut out);
+        assert!(out.iter().all(|v| v.is_finite()));
+        assert!(out[40000..].iter().any(|v| v.abs() > 1e-3), "it still sounds");
     }
 
     /// The immersive exports: what reaches the Master, a placed insert's part of it apart and as loud as it is sent.

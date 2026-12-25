@@ -3,7 +3,7 @@ plugin=ML Gate	id=clap:org.aquila.ml-gate	format=clap	body=params
 Threshold = 480
 Range = 400
 Attack = 191
-Hold = 435
+Hold = 385
 Release = 425
 Low cut = 124
 High cut = 300

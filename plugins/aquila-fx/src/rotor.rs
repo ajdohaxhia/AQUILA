@@ -86,13 +86,15 @@ pub struct Rotor {
     rate: f64,
     steps: Vec<i32>,
     split: Crossover,
+    /// The plain sound turned as the split turns the other, to be mixed with it.
+    turned: [Crossover; 2],
     tuning: Tuning,
     bend: Bend,
     horn: Turning,
     drum: Turning,
-    /// Drive, the horn's and the drum's level, depth, the microphones' angle, mix, output.
-    glide: [Smooth; 7],
-    goal: [f64; 7],
+    /// Drive, the horn's and the drum's level, depth, the microphones' angle, mix, output, and whether there is any of it.
+    glide: [Smooth; 8],
+    goal: [f64; 8],
 }
 
 impl Rotor {
@@ -100,7 +102,7 @@ impl Rotor {
         let v = |k: usize| f64::from(PARAMS[k].value(self.steps[k]));
         let gain = |db: f64| 10f64.powf(db / 20.0);
         let balance = v(3) / 100.0;
-        self.goal = [gain(v(2)), (1.0 + balance).min(1.0), (1.0 - balance).min(1.0), v(4) / 100.0, v(5) / 100.0 * PI / 2.0, v(6) / 100.0, gain(v(7))];
+        self.goal = [gain(v(2)), (1.0 + balance).min(1.0), (1.0 - balance).min(1.0), v(4) / 100.0, v(5) / 100.0 * PI / 2.0, v(6) / 100.0, gain(v(7)), if self.steps[6] == 0 { 0.0 } else { 1.0 }];
     }
 }
 
@@ -115,15 +117,15 @@ impl Effect for Rotor {
     fn new(rate: f32) -> Rotor {
         let rate = f64::from(rate);
         let mut made = Rotor {
-            rate, steps: PARAMS.iter().map(|p| p.start).collect(), split: Crossover::default(), tuning: Tuning::flat(SPLIT, rate), bend: Bend::default(),
-            horn: Turning::new(HORN, rate), drum: Turning::new(DRUM, rate), glide: [Smooth::new(1.0, 20.0, rate); 7], goal: [1.0; 7],
+            rate, steps: PARAMS.iter().map(|p| p.start).collect(), split: Crossover::default(), turned: Default::default(), tuning: Tuning::flat(SPLIT, rate), bend: Bend::default(),
+            horn: Turning::new(HORN, rate), drum: Turning::new(DRUM, rate), glide: [Smooth::new(1.0, 20.0, rate); 8], goal: [1.0; 8],
         };
         made.tune();
         made
     }
 
     fn reset(&mut self) {
-        (self.split, self.bend) = (Crossover::default(), Bend::default());
+        (self.split, self.turned, self.bend) = (Crossover::default(), Default::default(), Bend::default());
         (self.horn, self.drum) = (Turning::new(HORN, self.rate), Turning::new(DRUM, self.rate));
         // It is at its speed when a song starts.
         for turning in [&mut self.horn, &mut self.drum] { turning.speed = turning.body.speed(self.steps[0]); }
@@ -142,18 +144,19 @@ impl Effect for Rotor {
         let goals = [HORN.speed(self.steps[0]), DRUM.speed(self.steps[0])];
         let dulled = 1.0 - (-TAU * 1800.0 / self.rate).exp();
         for i in 0..left.len() {
-            let mut now = [0.0; 7];
+            let mut now = [0.0; 8];
             for ((now, glide), goal) in now.iter_mut().zip(&mut self.glide).zip(self.goal) { *now = glide.to(goal); }
-            let [drive, horn, drum, depth, mics, mix, out] = now;
+            let [drive, horn, drum, depth, mics, mix, out, there] = now;
             let input = [f64::from(left[i]), f64::from(right[i])];
             // One valve before both of them, as loud at the usual level as it came.
-            let x = self.bend.run(Shape::Soft, (input[0] + input[1]) / 2.0 * drive) / drive.sqrt();
+            let x = self.bend.clear(Shape::Soft, (input[0] + input[1]) / 2.0 * drive) / drive.sqrt();
             let [low, high] = self.split.split(&self.tuning, x);
             self.horn.line.push(high as f32);
             self.drum.line.push(low as f32);
             self.horn.go(goals[0], weight, self.rate);
             self.drum.go(goals[1], weight, self.rate);
-            for (mic, (v, input)) in [&mut left[i], &mut right[i]].into_iter().zip(input).enumerate() {
+            for (mic, ((v, input), turned)) in [&mut left[i], &mut right[i]].into_iter().zip(input).zip(&mut self.turned).enumerate() {
+                let input = input + there * (turned.whole(&self.tuning, input) - input);
                 let at = if mic == 0 { -mics } else { mics };
                 let wet = horn * self.horn.hear(mic, at, 1.0, depth, dulled, self.rate) + drum * self.drum.hear(mic, at, -1.0, depth, dulled, self.rate);
                 *v = ((input + mix * (wet - input)) * out) as f32;

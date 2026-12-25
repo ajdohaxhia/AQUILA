@@ -128,6 +128,8 @@ pub struct Highest { width: usize, count: usize, queue: std::collections::VecDeq
 impl Highest {
     pub fn new(width: usize) -> Highest { Highest { width, count: 0, queue: std::collections::VecDeque::with_capacity(width + 2) } }
     pub fn clear(&mut self) { self.queue.clear(); }
+    /// Fewer values than it was made for.
+    pub fn over(&mut self, width: usize) { self.width = width.clamp(1, self.queue.capacity().max(3) - 2); }
     pub fn push(&mut self, v: f32) -> f32 {
         self.count = self.count.wrapping_add(1);
         while self.queue.back().is_some_and(|b| b.1 <= v) { self.queue.pop_back(); }

@@ -77,10 +77,12 @@ struct Side {
     tilt: [Tilt; 2],
     centre: Centre,
     dry: [f32; LATE + 1],
+    /// The plain sound turned as the splits turn the bent one, to be mixed with it.
+    turned: [Crossover; 2],
 }
 
 impl Side {
-    fn new() -> Side { Side { over: Oversampler::default(), split: Default::default(), bend: Default::default(), tilt: Default::default(), centre: Centre::default(), dry: [0.0; LATE + 1] } }
+    fn new() -> Side { Side { over: Oversampler::default(), split: Default::default(), bend: Default::default(), tilt: Default::default(), centre: Centre::default(), dry: [0.0; LATE + 1], turned: Default::default() } }
 }
 
 /// What the curve does to a sample, for the sound and for the picture.
@@ -103,16 +105,11 @@ impl Curve {
 
     fn at(&self, x: f64, band: usize) -> f64 { self.shape.leaning(x * self.drive[band], self.off) * self.level[band] }
 
-    /// How much louder a usual sine comes out, the bands taken together.
-    fn louder(&self) -> f64 {
-        let (mut before, mut after) = (0.0, 0.0);
-        for band in 0..self.bands {
-            let bent: Vec<f64> = (0..64).map(|k| self.at(USUAL * (std::f64::consts::TAU * f64::from(k) / 64.0).sin(), band)).collect();
-            let middle = bent.iter().sum::<f64>() / 64.0;
-            before += 32.0 * USUAL * USUAL;
-            after += bent.iter().map(|v| (v - middle).powi(2)).sum::<f64>();
-        }
-        (after / before).sqrt()
+    /// How much louder its drive makes a usual sine in a band.
+    fn louder(&self, band: usize) -> f64 {
+        let bent: [f64; 64] = std::array::from_fn(|k| self.shape.leaning(USUAL * (std::f64::consts::TAU * k as f64 / 64.0).sin() * self.drive[band], self.off));
+        let middle = bent.iter().sum::<f64>() / 64.0;
+        (bent.iter().map(|v| (v - middle).powi(2)).sum::<f64>() / 32.0).sqrt() / USUAL
     }
 }
 
@@ -121,11 +118,14 @@ pub struct Saturator {
     steps: Vec<i32>,
     curve: Curve,
     split: [Tuning; 2],
+    /// The same splits at the sound's own rate.
+    dry: [Tuning; 2],
     sides: [Side; 2],
     at: usize,
-    /// Drive and level of each band, the lean, the tilt, the gain that evens the loudness out with the output, the mix.
-    glide: [Smooth; 10],
-    goal: [f64; 10],
+    /// Drive of each band, its level with the gain that evens the drive out, the lean, the tilt, the output, the mix, and whether the plain sound is
+    /// turned.
+    glide: [Smooth; 11],
+    goal: [f64; 11],
     lean: Lean,
 }
 
@@ -134,9 +134,12 @@ impl Saturator {
         let v = |id: &str| value(&self.steps, id);
         self.curve = Curve::of(&self.steps);
         self.split = ["low_split", "high_split"].map(|id| Tuning::flat(v(id), 4.0 * self.rate));
-        let even = if self.steps[13] == 1 { 1.0 / self.curve.louder().max(1e-6) } else { 1.0 };
-        let ([a, b, c], [d, e, f]) = (self.curve.drive, self.curve.level);
-        self.goal = [a, b, c, d, e, f, self.curve.off, 2f64.powf(v("focus") / 100.0), even * gain(v("output")), v("mix") / 100.0];
+        self.dry = [Tuning::flat(v("low_split"), self.rate), Tuning::flat(v("high_split"), self.rate)];
+        let bands_turn = self.curve.bands == 3 && v("mix") > 0.0;
+        let [a, b, c] = self.curve.drive;
+        // Each band by itself, or the drive of one would turn the others down.
+        let [d, e, f] = std::array::from_fn(|band| self.curve.level[band] * if self.steps[13] == 1 { 1.0 / self.curve.louder(band).max(1e-6) } else { 1.0 });
+        self.goal = [a, b, c, d, e, f, self.curve.off, 2f64.powf(v("focus") / 100.0), gain(v("output")), v("mix") / 100.0, if bands_turn { 1.0 } else { 0.0 }];
     }
 }
 
@@ -152,8 +155,8 @@ impl Effect for Saturator {
         let rate = f64::from(rate);
         let steps: Vec<i32> = PARAMS.iter().map(|p| p.start).collect();
         let mut made = Saturator {
-            rate, lean: Lean::new(Shape::Soft, 0.0), curve: Curve::of(&steps), steps, split: [Tuning::flat(200.0, 4.0 * rate); 2], sides: [Side::new(), Side::new()], at: 0,
-            glide: [Smooth::new(1.0, 20.0, rate); 10], goal: [1.0; 10],
+            rate, lean: Lean::new(Shape::Soft, 0.0), curve: Curve::of(&steps), steps, split: [Tuning::flat(200.0, 4.0 * rate); 2], dry: [Tuning::flat(200.0, rate); 2], sides: [Side::new(), Side::new()], at: 0,
+            glide: [Smooth::new(1.0, 20.0, rate); 11], goal: [1.0; 11],
         };
         made.tune();
         made
@@ -177,15 +180,17 @@ impl Effect for Saturator {
         let pivot = (std::f64::consts::PI * PIVOT / self.rate).tan();
         let mut loudest = 0f32;
         for i in 0..left.len() {
-            let mut now = [0.0; 10];
+            let mut now = [0.0; 11];
             for ((now, glide), goal) in now.iter_mut().zip(&mut self.glide).zip(self.goal) { *now = glide.to(goal); }
-            let [d0, d1, d2, l0, l1, l2, off, tilt, out, mix] = now;
+            let [d0, d1, d2, l0, l1, l2, off, tilt, out, mix, turn] = now;
             self.at = (self.at + 1) % (LATE + 1);
             self.lean.to(self.curve.shape, off);
             for (v, side) in [&mut left[i], &mut right[i]].into_iter().zip(&mut self.sides) {
                 loudest = loudest.max(v.abs());
                 side.dry[self.at] = *v;
                 let dry = f64::from(side.dry[(self.at + 1) % (LATE + 1)]);
+                let turned = side.turned.iter_mut().zip(&self.dry).fold(dry, |v, (turned, t)| turned.whole(t, v));
+                let dry = dry + turn * (turned - dry);
                 let x = side.tilt[0].run(f64::from(*v), tilt, pivot);
                 let (split, bend, lean, cuts) = (&mut side.split, &mut side.bend, &self.lean, &self.split);
                 let bands = self.curve.bands;
@@ -197,7 +202,7 @@ impl Effect for Saturator {
                     bend[0].lean(lean, low * d0) * l0 + bend[1].lean(lean, mid * d1) * l1 + bend[2].lean(lean, high * d2) * l2
                 });
                 let y = side.centre.run(side.tilt[1].run(y, 1.0 / tilt, pivot), self.rate);
-                *v = (dry + mix * (y * out - dry)) as f32;
+                *v = ((dry + mix * (y - dry)) * out) as f32;
             }
         }
         if let Some(window) = window { window.level.push(loudest, 1.0); }
