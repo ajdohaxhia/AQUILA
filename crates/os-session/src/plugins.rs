@@ -543,6 +543,7 @@ fn pure_player() -> Vec<Available> {
 
 #[cfg(feature = "vst3")]
 mod time12;
+pub mod included;
 
 /// These effects can still restore saved projects with their original processor and state, but no menu offers them.
 pub fn legacy_only_effect(d: &Descriptor) -> bool {
@@ -694,6 +695,8 @@ struct LazyLibrary {
     real: OnceLock<Arc<dyn Library>>,
     load: std::sync::Mutex<()>,
     settings: crate::settings_file::SettingsStore,
+    /// It came with the program, and is unpacked before it is loaded.
+    pack: Option<&'static included::Pack>,
 }
 
 impl Library for LazyLibrary {
@@ -717,6 +720,7 @@ impl Library for LazyLibrary {
                 match self.real.get() {
                     Some(lib) => lib.clone(),
                     None => {
+                        if let Some(pack) = self.pack { pack.unpack()?; }
                         let lib = load_file(&self.path, self.format)?;
                         self.real.get_or_init(|| lib).clone()
                     }
@@ -739,6 +743,7 @@ pub fn lazy_available(settings: &crate::settings_file::SettingsStore, desc: Desc
         real: OnceLock::new(),
         load: Default::default(),
         settings: settings.clone(),
+        pack: None,
     });
     Available { lib, desc }
 }
@@ -799,12 +804,20 @@ impl Plugins {
         let builtin: HashSet<String> = self.available.iter().chain(&self.effects).filter(|a| crate::project_plugins::is_builtin(&a.desc) || crate::arcade::is_managed(&a.desc)).map(|a| a.desc.uid()).collect();
         let mut seen = builtin;
         seen.extend(self.managed_effects.iter().cloned());
-        for f in cache.files.iter().filter(|f| f.status == crate::plugin_db::Status::Ok) {
-            let Some(format) = os_host::Format::parse(&f.format) else { continue };
-            if format == os_host::Format::AudioUnit && !cfg!(target_os = "macos") { continue; }
+        let scanned = cache.files.iter().filter(|f| f.status == crate::plugin_db::Status::Ok).filter_map(|f| {
+            let format = os_host::Format::parse(&f.format).filter(|format| *format != os_host::Format::AudioUnit || cfg!(target_os = "macos"))?;
             let path = PathBuf::from(&f.path);
             let descs: Vec<Descriptor> = f.plugins.iter().map(|r| r.descriptor(format, &path)).collect();
-            let lib: Arc<dyn Library> = Arc::new(LazyLibrary { path: path.clone(), format, plugins: descs.clone(), real: OnceLock::new(), load: Default::default(), settings: self.settings.clone() });
+            Some((path, format, descs, (f.path.clone(), f.size, f.modified), None))
+        });
+        // What came with the program goes after what the user has installed.
+        let packs = if self.settings.flag(included::SETTING, true) { included::packs() } else { &[] };
+        let included = packs.iter().flat_map(|pack| pack.files().into_iter().map(move |(path, format, descs)| {
+            let stamp = (path.to_string_lossy().into_owned(), 0, 0);
+            (path, format, descs, stamp, Some(pack))
+        }));
+        for (path, format, descs, stamp, pack) in scanned.chain(included) {
+            let lib: Arc<dyn Library> = Arc::new(LazyLibrary { path, format, plugins: descs.clone(), real: OnceLock::new(), load: Default::default(), settings: self.settings.clone(), pack });
             for d in descs {
                 let uid = d.uid();
                 let list = match d.kind {
@@ -815,13 +828,12 @@ impl Plugins {
                 if !seen.insert(uid.clone()) {
                     continue;
                 }
-                let stamp = (f.path.clone(), f.size, f.modified);
                 match list.iter().position(|a| a.desc.uid() == uid) {
                     Some(i) if self.stamps.get(&uid) == Some(&stamp) && list[i].desc == d => {}
                     Some(i) => list[i] = Available { lib: lib.clone(), desc: d },
                     None => list.push(Available { lib: lib.clone(), desc: d }),
                 }
-                self.stamps.insert(uid, stamp);
+                self.stamps.insert(uid, stamp.clone());
             }
         }
         self.missing = self.available.iter().chain(&self.effects).map(|a| a.desc.uid()).filter(|u| !seen.contains(u)).collect();

@@ -1,0 +1,13 @@
+[package]
+name = "plugin-check"
+description = "Tries the plug-ins by others that come with AQUILA before they are packed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+os-clap = { path = "../../crates/os-clap" }
+os-engine.workspace = true
+os-host.workspace = true
+os-vst3.workspace = true
+serde_json = "1"

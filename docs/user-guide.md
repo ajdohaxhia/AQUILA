@@ -1833,6 +1833,21 @@ ML Plasma remembers its editor size in saved plugin state. Filter send levels ar
 Add ML Plasma from the instrument picker. Use its oscillator and wavetable controls to shape the source, then use the filter, envelopes, and modulation to shape the movement and tone.
 Save the project to keep the synth state. Use the instrument's preset controls when you want to reuse a sound in another project.
 
+### ML Analog
+Keywords: analog synth, analogue synthesizer, virtual analog, subtractive, polysynth, mono synth, bass, lead, pad, brass, strings, ladder filter, oscillator sync, unison, chorus, glide, acid
+
+Add **ML Analog** as an instrument for the sound of the synthesizers of around 1980: basses, leads, brass, strings and pads. Start from a preset, or from the plain sound it opens with.
+
+The two oscillators are at the left. Each has a wave, a tuning and a level; **Width** makes a pulse thin or full. With **Sync** the second one starts anew with every wave of the first, and **Sweep** lets the filter's envelope pull its pitch: that is the tearing lead sound. **Cross** lets the second one shake the first, for bells and metal. **Sub** is a square an octave below.
+
+The picture is the filter. The bright curve is where **Cutoff** and **Resonance** stand, the thin one where the envelope has it at the moment. At full resonance it sings by itself, in tune when **Key track** is at 100%. **Touch** opens it further for keys that are struck harder.
+
+Under it are the two envelopes, one for the filter and one for the loudness, and a slow wave that moves pitch, filter or width, by itself or in the time of the song. **Voices** stacks up to eight for each key, **Detune** and **Spread** pull them apart. **Drift** makes every voice a little different and lets it wander, as old circuits did. Choose **Mono** or **Legato** with some **Glide** for basses and leads.
+
+Click the keys at the foot of the window to try a sound. The modulation wheel adds vibrato.
+
+Related: ML Trio | Design sounds with ML Wave | Load and save presets
+
 ### ML Trio
 Keywords: trio synthesizer oscillator citrus sytrus fm presets
 ![ML Trio | ML Trio editor](../crates/os-app/assets/plugin-picker/trio.png)

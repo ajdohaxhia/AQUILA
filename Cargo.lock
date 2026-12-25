@@ -3140,6 +3140,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ml-drum-synth"
+version = "0.0.1"
+dependencies = [
+ "aquila-fx",
+ "aquila-synths",
+ "lemon-small-fx",
+ "nih_plug",
+ "os-plugkit",
+ "os-ui",
+]
+
+[[package]]
 name = "ml-drums"
 version = "0.5.3"
 dependencies = [
@@ -3185,12 +3197,36 @@ dependencies = [
 ]
 
 [[package]]
+name = "ml-keys"
+version = "0.0.1"
+dependencies = [
+ "aquila-fx",
+ "aquila-synths",
+ "lemon-small-fx",
+ "nih_plug",
+ "os-plugkit",
+ "os-ui",
+]
+
+[[package]]
 name = "ml-low-end"
 version = "0.0.1"
 dependencies = [
  "aquila-fx",
  "nih_plug",
  "os-plugkit",
+]
+
+[[package]]
+name = "ml-mallet"
+version = "0.0.1"
+dependencies = [
+ "aquila-fx",
+ "aquila-synths",
+ "lemon-small-fx",
+ "nih_plug",
+ "os-plugkit",
+ "os-ui",
 ]
 
 [[package]]
@@ -3236,6 +3272,18 @@ dependencies = [
  "lemon-small-fx",
  "nih_plug",
  "os-plugkit",
+]
+
+[[package]]
+name = "ml-organ"
+version = "0.0.1"
+dependencies = [
+ "aquila-fx",
+ "aquila-synths",
+ "lemon-small-fx",
+ "nih_plug",
+ "os-plugkit",
+ "os-ui",
 ]
 
 [[package]]
@@ -3299,6 +3347,18 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "zip",
+]
+
+[[package]]
+name = "ml-pluck"
+version = "0.0.1"
+dependencies = [
+ "aquila-fx",
+ "aquila-synths",
+ "lemon-small-fx",
+ "nih_plug",
+ "os-plugkit",
+ "os-ui",
 ]
 
 [[package]]
@@ -4794,6 +4854,17 @@ name = "plain"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b4596b6d070b27117e987119b4dac604f3c58cfb0b191112e24771b2faeac1a6"
+
+[[package]]
+name = "plugin-check"
+version = "0.0.1"
+dependencies = [
+ "os-clap",
+ "os-engine",
+ "os-host",
+ "os-vst3",
+ "serde_json",
+]
 
 [[package]]
 name = "png"

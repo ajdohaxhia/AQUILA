@@ -1,0 +1,221 @@
+#!/usr/bin/env python3
+# Copyright (C) 2026 AQUILA contributors
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The plug-ins by others that come with AQUILA.
+
+plugins.json names them: who made each, under which licence, where its source is, and its author's own release file for
+every system with size and SHA-256. Nothing is built or changed here but this: of a file for two kinds of Mac only the
+asked one is kept, which has to be signed again, and symbols for debuggers are dropped.
+
+  collect.py get  <platform> <folder>   gets the files, checks them and lays out what AQUILA takes of each
+  (plugin-check <folder>                tries every plug-in: tools/plugin-check)
+  collect.py pack <folder> <out> [checked.json]
+                                        packs those that passed, each by itself, with an index for the program
+
+Platforms: macos-arm64, macos-x86_64, windows-x86_64, linux-x86_64. Tools used where a release needs them: hdiutil and
+pkgutil on a Mac, 7z and innoextract on Windows, dpkg-deb on Linux.
+"""
+import fnmatch, hashlib, json, os, pathlib, shutil, stat, subprocess, sys, tarfile, tempfile, time, urllib.request, zipfile
+
+HERE = pathlib.Path(__file__).resolve().parent
+PLUGINS = json.loads((HERE / "plugins.json").read_text(encoding="utf-8"))
+ARCHIVES = (".zip", ".tar.gz", ".tgz", ".tar.xz", ".tar.bz2", ".tar.zst", ".7z", ".dmg", ".pkg", ".deb", ".exe", ".msi")
+
+
+def run(*args, **kw):
+    return subprocess.run([str(a) for a in args], check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **kw).stdout
+
+
+def fetch(file, cache):
+    """The release file, from the cache when it is there; only ever the one whose sum is known."""
+    path = cache / file["sha256"][:16] / file["url"].rsplit("/", 1)[1].replace("%20", " ")
+    if not path.is_file():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        for attempt in range(4):
+            try:
+                request = urllib.request.Request(file["url"], headers={"User-Agent": "aquila-build"})
+                with urllib.request.urlopen(request, timeout=60) as src, open(path.with_suffix(".part"), "wb") as out:
+                    shutil.copyfileobj(src, out, 1 << 20)
+                break
+            except OSError as error:
+                if attempt == 3:
+                    raise
+                print(f"  {error}, once more", flush=True)
+                time.sleep(5 * (attempt + 1))
+        path.with_suffix(".part").replace(path)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    if digest != file["sha256"]:
+        path.unlink()
+        raise SystemExit(f"{file['url']}: its sum is {digest}, not {file['sha256']}")
+    return path
+
+
+def unpack(path, into):
+    into.mkdir(parents=True, exist_ok=True)
+    name = path.name.lower()
+    if name.endswith(".zip"):
+        if sys.platform == "darwin":
+            run("ditto", "-x", "-k", path, into)
+        else:
+            with zipfile.ZipFile(path) as z:
+                for item in z.infolist():
+                    out = pathlib.Path(z.extract(item, into))
+                    mode = item.external_attr >> 16
+                    if os.name == "posix" and mode:
+                        if stat.S_ISLNK(mode):
+                            target = out.read_text()
+                            out.unlink()
+                            out.symlink_to(target)
+                        elif out.is_file():
+                            out.chmod(mode & 0o777 | 0o600)
+    elif ".tar" in name or name.endswith(".tgz"):
+        with tarfile.open(path) as t:
+            t.extractall(into, filter="data")
+    elif name.endswith(".dmg"):
+        with tempfile.TemporaryDirectory() as mount:
+            # Some ask to accept their licence first.
+            run("hdiutil", "attach", "-nobrowse", "-readonly", "-noverify", "-mountpoint", mount, path, input=b"Y\n" * 40)
+            try:
+                for item in pathlib.Path(mount).iterdir():
+                    if not item.is_symlink() and not item.name.startswith("."):
+                        run("ditto", item, into / item.name)
+            finally:
+                run("hdiutil", "detach", "-force", mount)
+    elif name.endswith(".pkg"):
+        into.rmdir()
+        run("pkgutil", "--expand-full", path, into)
+    elif name.endswith(".deb"):
+        run("dpkg-deb", "-x", path, into)
+    elif name.endswith(".exe") and shutil.which("innoextract") and not subprocess.run(["innoextract", "-l", str(path)], capture_output=True).returncode:
+        run("innoextract", "-s", "-d", into, path)
+    else:
+        run("7z", "x", "-y", f"-o{into}", path)
+
+
+def wanted(root, names):
+    """Where the bundles called so lie, whatever folders are around them."""
+    found = {}
+    for folder, dirs, files in os.walk(root):
+        for item in list(dirs) + files:
+            for name in names:
+                if fnmatch.fnmatchcase(item, name) and item not in found:
+                    found[item] = pathlib.Path(folder) / item
+        # What is inside a bundle is its own business.
+        dirs[:] = [d for d in dirs if not d.endswith((".clap", ".vst3", ".component", ".lv2", ".app"))]
+    return found
+
+
+def lay_out(plugin, file, platform, cache, folder):
+    path = fetch(file, cache)
+    into = folder / plugin["id"]
+    into.mkdir(parents=True)
+    with tempfile.TemporaryDirectory() as temp:
+        queue, depth, taken = [path], 0, {}
+        while queue and depth < 4:
+            # A disk image may hold an installer, and that one more.
+            nested = []
+            for k, archive in enumerate(queue):
+                out = pathlib.Path(temp) / f"{depth}-{k}"
+                unpack(archive, out)
+                for name, place in wanted(out, file["take"]).items():
+                    taken.setdefault(name, place)
+                nested += [p for p in out.rglob("*") if p.is_file() and p.name.lower().endswith(ARCHIVES)]
+            if all(any(fnmatch.fnmatchcase(t, name) for t in taken) for name in file["take"]):
+                break
+            queue, depth = nested, depth + 1
+        missing = [n for n in file["take"] if not any(fnmatch.fnmatchcase(t, n) for t in taken)]
+        if missing:
+            raise SystemExit(f"{plugin['id']}: no {', '.join(missing)} in {path.name}")
+        for name, place in taken.items():
+            if place.is_dir():
+                shutil.copytree(place, into / name, symlinks=True)
+            else:
+                shutil.copy2(place, into / name)
+    for name in taken:
+        lighten(into / name, platform)
+    licence = HERE / "licences" / f"{plugin['id']}.txt"
+    shutil.copy(licence, into / "LICENCE.txt")
+    (into / "SOURCE.txt").write_text(f"{plugin['name']} {plugin['version']} by {plugin['by']}\nLicence: {plugin['licence']}\nSource: {plugin['source']}\nThis file: {file['url']}\n", encoding="utf-8")
+    return [{"path": name, "format": name.rsplit(".", 1)[1]} for name in sorted(taken) if name.endswith((".clap", ".vst3"))]
+
+
+def lighten(bundle, platform):
+    files = [bundle] if bundle.is_file() else [p for p in bundle.rglob("*") if p.is_file() and not p.is_symlink()]
+    if platform.startswith("macos-"):
+        arch = platform[6:]
+        for path in files:
+            with open(path, "rb") as f:
+                magic = f.read(4)
+            if magic in (b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf"):
+                archs = run("lipo", "-archs", path).decode().split()
+                if arch not in archs:
+                    raise SystemExit(f"{path}: only {archs}")
+                if len(archs) > 1:
+                    run("lipo", path, "-thin", arch, "-output", path)
+        run("codesign", "--force", "--deep", "--sign", "-", bundle)
+    elif platform.startswith("linux-"):
+        for path in files:
+            with open(path, "rb") as f:
+                if f.read(4) == b"\x7fELF":
+                    subprocess.run(["strip", "--strip-unneeded", str(path)], check=False)
+
+
+def get(platform, folder, only):
+    folder = pathlib.Path(folder)
+    cache = pathlib.Path(os.environ.get("AQUILA_PLUGIN_CACHE", folder.parent / "plugin-cache"))
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    packs = []
+    for plugin in PLUGINS:
+        files = plugin["files"]
+        file = files.get(platform) or files.get("macos" if platform.startswith("macos-") else platform)
+        if not file or only and plugin["id"] not in only:
+            continue
+        print(f"{plugin['id']}: {file['size'] / 1e6:.1f} MB", flush=True)
+        bundles = lay_out(plugin, file, platform, cache, folder)
+        packs.append({k: plugin[k] for k in ("id", "name", "by", "licence", "source", "version", "kind")} | {"bundles": bundles})
+    (folder / "packs.json").write_text(json.dumps(packs, indent=1, ensure_ascii=False), encoding="utf-8")
+    size = sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
+    print(f"{len(packs)} packs, {size / 1e6:.0f} MB laid out")
+
+
+def pack(folder, out, checked=None):
+    """`checked`: the trial of the same plug-ins for another processor, where this one's cannot run."""
+    folder, out = pathlib.Path(folder), pathlib.Path(out)
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    index, total = [], 0
+    for entry in json.loads(pathlib.Path(checked or folder / "checked.json").read_text(encoding="utf-8")):
+        if not (folder / entry["id"]).is_dir():
+            continue
+        entry["bundles"] = [{k: b[k] for k in ("path", "format", "plugins")} for b in entry["bundles"] if b["plugins"]]
+        if not entry["bundles"]:
+            print(f"left out: {entry['id']}")
+            continue
+        name = f"{entry['id']}.zip"
+        root = folder / entry["id"]
+        with zipfile.ZipFile(out / name, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
+            for path in sorted(root.rglob("*")):
+                inside = path.relative_to(root).as_posix()
+                if path.is_symlink():
+                    link = zipfile.ZipInfo(inside)
+                    link.external_attr = (stat.S_IFLNK | 0o777) << 16
+                    z.writestr(link, os.readlink(path))
+                elif path.is_file():
+                    z.write(path, inside)
+        entry["file"], entry["sha256"] = name, hashlib.sha256((out / name).read_bytes()).hexdigest()
+        total += (out / name).stat().st_size
+        index.append(entry)
+    (out / "index.json").write_text(json.dumps(index, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    held = sum(len(b["plugins"]) for e in index for b in e["bundles"])
+    print(f"{len(index)} packs with {held} plug-ins, {total / 1e6:.0f} MB")
+
+
+if __name__ == "__main__":
+    match sys.argv[1:]:
+        case ["get", platform, folder, *only]:
+            get(platform, folder, only)
+        case ["pack", folder, out, *checked]:
+            pack(folder, out, *checked)
+        case _:
+            raise SystemExit(__doc__)

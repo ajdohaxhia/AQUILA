@@ -2043,6 +2043,22 @@ ML Plasma se souvient de sa taille d'éditeur dans l'état du plugin sauvegardé
 Ajouter ML Plasma à partir de l'instrumentaire. Utilisez son oscillateur et ses commandes ondulatoires pour façonner la source, puis utilisez le filtre, les enveloppes et la modulation pour façonner le mouvement et le ton.
 Sauvegardez le projet pour garder l'état synthé. Utilisez les commandes préréglées de l'instrument lorsque vous voulez réutiliser un son dans un autre projet.
 
+### ML Analog
+<!-- article-id: ML Analog -->
+Keywords: synthé analogique, synthétiseur, soustractif, polyphonique, monophonique, basse, lead, nappe, cuivres, cordes, filtre, synchro, unisson, chorus, glissando, analog synth, acid
+
+Ajoutez **ML Analog** comme instrument pour retrouver le son des synthétiseurs du début des années 80 : basses, leads, cuivres, cordes et nappes. Partez d’un préréglage, ou du son simple avec lequel il s’ouvre.
+
+Les deux oscillateurs sont à gauche. Chacun a une onde, un accord et un niveau ; **Width** rend une impulsion fine ou pleine. Avec **Sync**, le second repart à chaque onde du premier, et **Sweep** laisse l’enveloppe du filtre tirer sa hauteur : c’est le son de lead qui déchire. **Cross** laisse le second secouer le premier, pour des cloches et du métal. **Sub** est un carré une octave plus bas.
+
+L’image est le filtre. La courbe vive montre où se trouvent **Cutoff** et **Resonance**, la fine où l’enveloppe l’a mené à l’instant. À pleine résonance, il chante tout seul, juste quand **Key track** est à 100 %. **Touch** l’ouvre davantage pour les touches frappées plus fort.
+
+En dessous se trouvent les deux enveloppes, l’une pour le filtre et l’autre pour le volume, et une onde lente qui fait bouger la hauteur, le filtre ou la largeur, librement ou au tempo du morceau. **Voices** empile jusqu’à huit voix par touche, **Detune** et **Spread** les écartent. **Drift** rend chaque voix un peu différente et la laisse errer, comme le faisaient les vieux circuits. Choisissez **Mono** ou **Legato** avec un peu de **Glide** pour les basses et les leads.
+
+Cliquez sur les touches au bas de la fenêtre pour essayer un son. La molette de modulation ajoute du vibrato.
+
+Related: ML Trio | Design sounds with ML Wave | Load and save presets
+
 ### ML Trio
 <!-- article-id: ML Trio -->
 Keywords: trio synthesizer oscillator citrus sytrus fm presets

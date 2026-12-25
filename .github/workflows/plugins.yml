@@ -1,0 +1,90 @@
+# The plug-ins by others that come with AQUILA (packaging/plugins): gets each from its author's own release, checks its
+# sum, tries it on this system and packs it. The release takes the packs from here; started by hand it only tries them.
+# They are made anew only when the list or the tools change.
+name: Included plug-ins
+
+on:
+  workflow_dispatch:
+    inputs:
+      mac_runner:
+        description: The runner image for both kinds of Mac
+        type: string
+        default: macos-15-intel
+  workflow_call:
+    inputs:
+      mac_runner:
+        type: string
+        default: macos-15-intel
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os || inputs.mac_runner || 'macos-15-intel' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-2022, platforms: windows-x86_64 }
+          - { name: Linux, os: ubuntu-24.04, platforms: linux-x86_64 }
+          - { name: macOS, platforms: macos-arm64 macos-x86_64 }
+    env:
+      PLATFORMS: ${{ matrix.platforms }}
+      PYTHONUTF8: 1
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: made
+        uses: actions/cache@v4
+        with:
+          path: packed
+          key: packs-${{ runner.os }}-${{ hashFiles('packaging/plugins/**', 'tools/plugin-check/**') }}
+
+      # What the plug-ins themselves need to open, and a screen for those that ask for one.
+      - name: Install Linux packages
+        if: runner.os == 'Linux' && steps.made.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libclang-dev pkg-config p7zip-full xvfb libasound2t64 libgl1 libegl1 libglu1-mesa libx11-6 libx11-xcb1 \
+            libxext6 libxrandr2 libxinerama1 libxcursor1 libxi6 libxcomposite1 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-keysyms1 libxcb-util1 \
+            libxcb-icccm4 libxcb-image0 libxcb-xkb1 libxcb-randr0 libxcb-shape0 libxcb-xinput0 libfreetype6 libfontconfig1 libcairo2 libpango-1.0-0 libcurl4 libgtk-3-0t64 libwebkit2gtk-4.1-0 libjack-jackd2-0
+
+      - name: Install the unpacker of Inno Setup's installers
+        if: runner.os == 'Windows' && steps.made.outputs.cache-hit != 'true'
+        run: choco install innoextract -y --no-progress
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.made.outputs.cache-hit != 'true'
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.made.outputs.cache-hit != 'true'
+        with:
+          key: plugin-check
+
+      - name: Get, try and pack them
+        if: steps.made.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          python=python3; [ "$RUNNER_OS" = Windows ] && python=python
+          cargo build --release --locked -p plugin-check
+          for p in $PLATFORMS; do $python packaging/plugins/collect.py get "$p" "laid/$p"; done
+          # A Mac tries those for its own processor; the others hold the same.
+          own="${PLATFORMS%% *}"; [ "$RUNNER_OS" = macOS ] && own="macos-$(uname -m)"
+          try=""; [ "$RUNNER_OS" = Linux ] && try="xvfb-run -a"
+          $try target/release/plugin-check "laid/$own"
+          for p in $PLATFORMS; do $python packaging/plugins/collect.py pack "laid/$p" "packed/$p" "laid/$own/checked.json"; done
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os != 'macOS'
+        with: { name: "plugins-${{ matrix.platforms }}", path: "packed/${{ matrix.platforms }}", if-no-files-found: error, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
+        with: { name: plugins-macos-arm64, path: packed/macos-arm64, if-no-files-found: error, compression-level: 0 }
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'macOS'
+        with: { name: plugins-macos-x86_64, path: packed/macos-x86_64, if-no-files-found: error, compression-level: 0 }
