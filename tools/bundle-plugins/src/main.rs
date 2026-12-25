@@ -35,7 +35,8 @@ fn copy_dir(src: &Path, dst: &Path) -> std::io::Result<()> {
 
 fn main() {
     let install = std::env::args().any(|a| a == "--install");
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().expect("repository root");
+    // Not `canonicalize`: its `\\?\` paths on Windows would reach the build scripts, and MSBuild fails on them.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).expect("repository root").to_path_buf();
     let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| root.join("target"));
     let target = if target.is_relative() { root.join(target) } else { target };
     let out = target.join("bundled");
