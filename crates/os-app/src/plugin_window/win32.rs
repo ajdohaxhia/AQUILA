@@ -118,7 +118,8 @@ unsafe extern "system" fn key_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT
         if code == 0 {
             let focus = GetFocus();
             if !focus.is_null() {
-                if frame_of(focus).is_some() {
+                let in_frame = frame_of(focus).is_some();
+                if in_frame {
                     let down = |vk: u16| GetKeyState(i32::from(vk)) < 0;
                     let (key, consumed) = editor_key_event(wp, lp, down(VK_CONTROL), down(VK_MENU), down(windows_sys::Win32::UI::Input::KeyboardAndMouse::VK_SHIFT));
                     if let Some(key) = key {
@@ -144,7 +145,7 @@ fn native_editor_space_toggles_transport_once_even_if_the_editor_forwards_it() {
     for song in [false, true] {
         let mut app = crate::app::App::new(None);
         app.transport.shutdown();
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         app.state.song_mode = song;
         take_keys();
         for playing in [true, false, true, false] {
@@ -505,7 +506,7 @@ impl FrameWindow {
             return;
         }
         self.place(|_| (x, y));
-        unsafe { apply_clip(self.hwnd, &self.state) };
+        unsafe { apply_clip(self.hwnd, &self.state, self.scale()) };
     }
 
     /// Moves the docked window to where `to` puts it, given its rect in the parent's client area (physical px).
@@ -1688,7 +1689,7 @@ mod tests {
                 quick_sidechain: None, midi: None,
                 name: "Test VST3".into(), target: "Master".into(), enabled: true,
                 volume: 1.0, pan: 0.0, pitch_cents: 0, range: 2, track: 0,
-                max_track: 125, sidechain: None, misc: None,
+                max_track: 125, sidechain: None, misc: None, icon: None,
             };
             for detached in [false, true] {
                 let frame = FrameWindow::new(owner as isize, info.clone(), (150.0, 90.0),
@@ -1736,7 +1737,7 @@ mod tests {
                 quick_sidechain: None, midi: None,
                 name: "Test instrument".into(), target: "Insert 1".into(),
                 enabled: true, volume: 0.78, pan: 0.0, pitch_cents: 0, range: 2,
-                track: 1, max_track: 125, sidechain: None, misc: None,
+                track: 1, max_track: 125, sidechain: None, misc: None, icon: None,
             };
             let frame = FrameWindow::new(owner as isize, info, (150.0, 90.0), 1.0, (20, 20), false).unwrap();
             assert!(!frame.area.is_null());
@@ -1803,7 +1804,7 @@ mod tests {
                     quick_sidechain: None, midi: None,
                     name: entry.desc.name.clone(), target: "MIX BUS".into(), enabled: true,
                     volume: 1.0, pan: 0.0, pitch_cents: 0, range: 2, track: 0, max_track: 125,
-                    sidechain: None, misc: None,
+                    sidechain: None, misc: None, icon: None,
                 };
                 let mut state = State::new(info, (width, 235.), false);
                 state.frame_palette = os_theme::Palette::default().into();

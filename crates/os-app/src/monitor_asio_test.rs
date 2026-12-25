@@ -17,7 +17,7 @@ fn synthetic_monitor_on_asio() {
     headless();
     crate::device::init_thread();
     let mut device = OutputDevice::default();
-    crate::audio_cfg::AudioCfg { asio: true, device: Some(driver.clone()), rate: Some(48000), buffer: None, exclusive: false }.apply();
+    crate::audio_cfg::AudioCfg { asio: true, device: Some(driver.clone()), rate: Some(48000), buffer: None, exclusive: false, input: None, jack: false }.apply();
     device.wait = true;
     let info = device.open().unwrap().info.clone();
     assert_eq!(info.name, driver);
@@ -205,7 +205,7 @@ fn monitored_transport_transitions_on_asio() {
     let block: u32 = std::env::var("ML_AUDIT_FRAMES").unwrap().parse().unwrap();
     headless();
     crate::audio_cfg::AudioCfg { asio: true, device: Some(driver.clone()), rate: Some(48000),
-        buffer: Some(block), exclusive: false }.apply();
+        buffer: Some(block), exclusive: false, input: None, jack: false }.apply();
     let file = os_flp::FlpFile::parse(include_bytes!("../assets/templates/Lemon Starter.flp")).unwrap();
     let mut project = os_flp::project::load(&file).unwrap();
     project.main_volume = Some(0);
@@ -272,8 +272,8 @@ fn trio_kick_playlist_on_asio() {
     headless();
     let mut app = App::new(None);
     crate::audio_cfg::AudioCfg { asio: true, device: Some(driver.clone()), rate: Some(48000),
-        buffer: Some(block), exclusive: false }.apply();
-    app.state.project = crate::app::test_project();
+        buffer: Some(block), exclusive: false, input: None, jack: false }.apply();
+    *app.state.project = crate::app::test_project();
     app.state.project.channels.clear();
     app.plugins.available = crate::plugins::builtin();
     for name in ["ML Drums", "ML Trio"] {

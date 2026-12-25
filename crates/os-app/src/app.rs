@@ -5429,8 +5429,6 @@ impl App {
     /// VIEW > Close all windows (F12), Close all unfocused windows (Ctrl+F12), Close all plugin windows (Alt+F12)
     /// (spec: ui/close-windows.md). The browser is a panel and stays.
     pub(crate) fn close_windows(&mut self, what: CloseAll) {
-        #[cfg(all(windows, plugin_windows))]
-        self.plugins.cancel_opening_editors();
         let plugin = |w: Win| matches!(w, Win::Plugin | Win::Hosted(_));
         // The focused window is the one in front, unless the empty workspace took the last click.
         let keep = match what {

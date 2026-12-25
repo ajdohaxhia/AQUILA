@@ -214,7 +214,7 @@ mod tests {
     fn playlist_video_downloads_and_resumes_import_when_requested() {
         let Some(file) = std::env::var_os("ML_TEST_REFERENCE_VIDEO_INSTALL") else { return };
         let mut app = App::new(None);
-        app.state.project = crate::app::test_project();
+        *app.state.project = crate::app::test_project();
         assert!(tool().is_err(), "use an isolated profile without FFmpeg on PATH");
         crate::scoring::run(&mut app, crate::scoring::Command::Show(Lane::Video, true));
         assert!(matches!(app.state.dialogs.last().map(|d| &d.body),

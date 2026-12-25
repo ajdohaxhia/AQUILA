@@ -312,7 +312,7 @@ impl Windows {
     #[cfg(windows)]
     pub fn drop_browser_effect(&mut self, app: &mut App) -> bool {
         let Some(index) = self.panes.iter().position(|p| p.kind == Win::Mixer) else { return false };
-        let Some((x, y)) = crate::client_point(&self.panes[index].window) else { return false };
+        let Some((x, y)) = crate::shell::client_point(&self.panes[index].window) else { return false };
         self.save_main(app);
         let pane = &mut self.panes[index];
         let scale = crate::ui_scale(&pane.window) as f32;
@@ -395,7 +395,7 @@ impl Windows {
                 let f=layout::on_screens(*f,screens);p.window.set_maximized(false);p.window.set_outer_position(frame_position(f));let _=p.window.request_inner_size(frame_size(f));p.window.set_maximized(f.max);p.frame=f;
             }}
         }
-        self.panes.retain_mut(|p|{let keep=if p.kind==Win::Guide {help::detached_open(&app.state)} else {app.state.native_detached.contains(&p.kind)&&app.state.shown(p.kind)};if !keep {p.release_knob(false);#[cfg(windows)] if p.kind==Win::Mixer {app.editors.close_racks(&mut app.state.session.plugins);}layout::save_native(key(p.kind),p.frame);}keep});
+        self.panes.retain_mut(|p|{let keep=if p.kind==Win::Guide {help::detached_open(&app.state)} else {app.state.native_detached.contains(&p.kind)&&app.state.shown(p.kind)};if !keep {p.release_knob(false);#[cfg(windows)] if p.kind==Win::Mixer {app.editors.close_racks();}layout::save_native(key(p.kind),p.frame);}keep});
         let mut created=Vec::new();
         let mut kinds = app.state.native_detached.clone();
         if help::detached_open(&app.state) { kinds.push(Win::Guide); }

@@ -403,7 +403,7 @@ pub(crate) fn screen_state(_: &Window) -> Option<((i32, i32), (i32, i32, i32, i3
     None
 }
 
-fn client_point(window: &Window) -> Option<(f64, f64)> {
+pub(crate) fn client_point(window: &Window) -> Option<(f64, f64)> {
     let at = screen_state(window).map(|(at, _)| at);
     #[cfg(target_os = "linux")]
     let at = at.or_else(crate::plugin_window::pointer);
@@ -1077,7 +1077,7 @@ impl ApplicationHandler<ShellEvent> for Shell {
                 .with_maximized(m.max),
             None => attrs,
         };
-        // App icon: resource 1, embedded by build.rs from assets/ml-studio.ico (a nightly's: lemonstudio-nightly.ico).
+        // App icon: resource 1, embedded by build.rs from assets/lemonstudio.ico (a nightly's: lemonstudio-nightly.ico).
         #[cfg(windows)]
         let attrs = {
             use winit::dpi::PhysicalSize;
@@ -1086,7 +1086,7 @@ impl ApplicationHandler<ShellEvent> for Shell {
             let icon = |s: u32| Icon::from_resource(1, Some(PhysicalSize::new(s, s))).ok();
             attrs.with_window_icon(icon(16)).with_taskbar_icon(icon(32))
         };
-        // Linux: the app id names the desktop entry (`ml-studio.desktop`), where Wayland compositors find the icon;
+        // Linux: the app id names the desktop entry (`lemonstudio.desktop`), where Wayland compositors find the icon;
         // X11 takes the icon from the window.
         #[cfg(all(unix, not(target_os = "macos")))]
         let attrs = {
@@ -1139,9 +1139,9 @@ impl ApplicationHandler<ShellEvent> for Shell {
                 self.app.plugins.owner = h.ns_view.as_ptr() as isize;
             }
         }
-        #[cfg(target_os = "macos")]
         #[cfg(all(target_os = "macos", feature = "shots"))]
         crate::trial::begin();
+        #[cfg(target_os = "macos")]
         menu_bar::install();
         #[cfg(target_os = "macos")]
         { self.app.native_files = true; }
@@ -1884,12 +1884,12 @@ impl ApplicationHandler<ShellEvent> for Shell {
     }
 }
 
-/// The application id on Linux: Wayland's app id and X11's WM_CLASS, matching `assets/ml-studio.desktop` (a nightly's
+/// The application id on Linux: Wayland's app id and X11's WM_CLASS, matching `assets/lemonstudio.desktop` (a nightly's
 /// AppImage: `lemonstudio-nightly.desktop`, `tools/package/appimage.sh`).
 #[cfg(all(unix, not(target_os = "macos")))]
 const APP_ID: &str = if version::NIGHTLY { "lemonstudio-nightly" } else { "lemonstudio" };
 
-/// The app icon as RGBA bytes, width and height: `assets/ml-studio.png` (a nightly's: `lemonstudio-nightly.png`), 256 px
+/// The app icon as RGBA bytes, width and height: `assets/lemonstudio.png` (a nightly's: `lemonstudio-nightly.png`), 256 px
 /// (X11 windows show it; Wayland takes the desktop entry's).
 #[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) fn icon_rgba() -> Option<(Vec<u8>, u32, u32)> {
@@ -2746,8 +2746,6 @@ pub fn run() {
             control.midi,
         );
     }
-    #[cfg(windows)]
-    if updates::use_branded_executable(&args) { return; }
     // Run from source: Lemon Studio's own plugins are rebuilt and installed before the plugin scan looks for them.
     plugin_rebuild::run();
     let path = args.first().map(std::path::PathBuf::from);
