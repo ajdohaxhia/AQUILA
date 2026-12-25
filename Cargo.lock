@@ -159,6 +159,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "aquila-synths"
+version = "0.0.1"
+dependencies = [
+ "aquila-fx",
+ "lemon-small-fx",
+ "nih_plug",
+ "os-plugkit",
+ "os-ui",
+]
+
+[[package]]
 name = "arboard"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3061,6 +3072,18 @@ dependencies = [
  "ml-performance-core",
  "nih_plug",
  "os-plugkit",
+]
+
+[[package]]
+name = "ml-analog"
+version = "0.0.1"
+dependencies = [
+ "aquila-fx",
+ "aquila-synths",
+ "lemon-small-fx",
+ "nih_plug",
+ "os-plugkit",
+ "os-ui",
 ]
 
 [[package]]

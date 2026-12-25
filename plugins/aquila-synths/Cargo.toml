@@ -1,0 +1,13 @@
+[package]
+name = "aquila-synths"
+description = "What AQUILA's own instruments share: the plug-in around a sound, its voices, waves, envelopes and keys"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+nih_plug = { git = "https://github.com/robbert-vdh/nih-plug.git", default-features = false, features = ["vst3"] }
+aquila-fx = { path = "../aquila-fx" }
+lemon-small-fx = { path = "../lemon-small-fx" }
+os-plugkit = { path = "../../crates/os-plugkit" }
+os-ui = { path = "../../crates/os-ui" }

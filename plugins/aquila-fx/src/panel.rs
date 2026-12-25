@@ -71,14 +71,17 @@ impl<'a> Panel<'a> {
     }
 
     /// The knob of setting `id` centred at (`x`, `y`): its name over it, its value under it.
-    pub fn knob(&mut self, id: &'static str, x: f32, y: f32, r: f32) {
+    pub fn knob(&mut self, id: &'static str, x: f32, y: f32, r: f32) { self.knob_as(id, self.param(id).name, x, y, r); }
+
+    /// `knob` under a shorter name, where its place says the rest.
+    pub fn knob_as(&mut self, id: &'static str, name: &str, x: f32, y: f32, r: f32) {
         let param = self.param(id);
         let area = Rect::new(x - r - 12.0, y - r - 20.0, 2.0 * r + 24.0, 2.0 * r + 42.0);
         let target = Target::Knob(id.into());
         let pressed = self.state.pressed.as_ref() == Some(&target);
         let state = State { hover: self.hover(area), pressed, ..State::NORMAL };
         lemon::dial(self.c, x, y, r, (r / 7.0).max(2.5), self.model.norm(id), param.halfway(), self.accent, state);
-        self.c.text_center(NAME, Rect::new(x - 52.0, y - r - 21.0, 104.0, 15.0), MUTED, param.name);
+        self.c.text_center(NAME, Rect::new(x - 52.0, y - r - 21.0, 104.0, 15.0), MUTED, name);
         let value = self.model.text(id);
         self.c.text_center(NAME.bold(), Rect::new(x - 52.0, y + r + 6.0, 104.0, 16.0), TEXT, &value);
         self.hits.push(Hit { r: area, t: target });
