@@ -16,7 +16,8 @@
         "New, Open and closing wait for a running recording and place it in its own song. When the disk is full, recording stops at once and keeps what it has.",
         "The immersive exports contain everything that reaches the Master, at the level it is sent.",
         "An AAF session opens with all its clips even when recordings are missing: Find samples looks for them.",
-        "In Italian, questions now answer with Sì and No, and more messages are translated."
+        "In Italian, questions now answer with Sì and No, and more messages are translated.",
+        "The star in the toolbar opens AQUILA's page on GitHub. It replaces the Donate button."
       ]
     },
     {

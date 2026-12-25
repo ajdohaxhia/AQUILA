@@ -11,7 +11,7 @@ pub fn address()->String {
     let encoded:String=text.bytes().map(|b|format!("%{b:02X}")).collect();
     format!("{URL}?body={encoded}")
 }
-pub fn open()->Result<(),String>{crate::donate::open_url(&address())}
+pub fn open()->Result<(),String>{crate::links::open_url(&address())}
 
 /// User-requested copy of the build and platform details in About.
 pub const COPY_DETAILS: &str = "Copy build and system details";
@@ -32,6 +32,6 @@ pub fn copy_details() -> bool {
     #[test]fn feedback_diagnostics_are_reviewable_fragment_and_button_is_visible(){
         let address=super::address();assert!(address.starts_with(super::URL));assert!(address.contains("?body="));assert!(!address.contains("michaellanemusic"));
         let mut app=crate::app::App::new(None);
-        for width in [1024,1280,1920]{let mut canvas=os_ui::Canvas::new(width,900,1.).unwrap();app.paint(&mut canvas,None);let button=app.hits.iter().find(|h|h.action==crate::app::Action::ReportBug).expect("Visible report button");assert!(button.rect.x>=0.&&button.rect.right()<width as f32);for h in &app.hits{if matches!(h.action,crate::app::Action::Updates|crate::app::Action::Donate){assert!(button.rect.intersect(&h.rect).is_empty(),"toolbar panels must not overlap across either row");}}}
+        for width in [1024,1280,1920]{let mut canvas=os_ui::Canvas::new(width,900,1.).unwrap();app.paint(&mut canvas,None);let button=app.hits.iter().find(|h|h.action==crate::app::Action::ReportBug).expect("Visible report button");assert!(button.rect.x>=0.&&button.rect.right()<width as f32);for h in &app.hits{if matches!(h.action,crate::app::Action::Updates|crate::app::Action::Star){assert!(button.rect.intersect(&h.rect).is_empty(),"toolbar panels must not overlap across either row");}}}
     }
 }

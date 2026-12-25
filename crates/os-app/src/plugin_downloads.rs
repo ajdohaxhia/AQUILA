@@ -436,8 +436,8 @@ pub fn act(app:&mut App,i:usize,cmd:u8){
                 start(i);
             }
         },
-        1|5=>if let Some(p)=catalog().get(i){if let Err(e)=crate::donate::open_url(if cmd==1{&p.source}else{&p.license_url}){app.state.message=Some(e)}},
-        2=>match cache().and_then(|p|crate::donate::open_url(&p.to_string_lossy())){Ok(())=>{},Err(e)=>app.state.message=Some(e)},
+        1|5=>if let Some(p)=catalog().get(i){if let Err(e)=crate::links::open_url(if cmd==1{&p.source}else{&p.license_url}){app.state.message=Some(e)}},
+        2=>match cache().and_then(|p|crate::links::open_url(&p.to_string_lossy())){Ok(())=>{},Err(e)=>app.state.message=Some(e)},
         3=>app.start_scan(crate::plugin_db::Mode::Changed),
         8..=10=>{discovery_row(app,match cmd {8=>"5:discover/filter",9=>"5:discover/sort",_=>"5:discover/reset"});},
         7=>{if i<FILTERS.len(){crate::prefs::set_text("catalog_filter",&i.to_string());app.state.browser_scroll=0.;app.state.catalog_tooltip=None;}},
@@ -459,7 +459,7 @@ pub fn tick(app:&mut App){
         report("Installed. Click Scan Plugins to add it to the instrument or effect menu.".into());
     }
     if let Some(path)=ready {
-        let message=match crate::donate::open_url(&path.to_string_lossy()){
+        let message=match crate::links::open_url(&path.to_string_lossy()){
             Ok(())=>"Package opened. Complete installation, then click Scan Plugins. For archives, extract the plugin files into your plugin folder, or add their extracted folder in Settings > Plugins.".to_string(),
             Err(e)=>format!("Downloaded, but could not open: {e}. Use Downloads to open the saved package.")};
         report(message.clone());app.state.message=Some(message);

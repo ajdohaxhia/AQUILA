@@ -12,7 +12,7 @@ Status as of 2026-12-25. This document covers what this project is, what was don
 - **Ultima versione:** `2026.12.25.1`, 25 dicembre 2026, commit `b6302746`, quattro pacchetti. Prove verdi su Windows, Linux e macOS.
 - **Prima di una release:** CI verde su Windows, Linux e macOS (lo step Test blocca la run), poi `gh workflow run aquila-release.yml -R ajdohaxhia/AQUILA --ref michael-lane -f version=AAAA.MM.GG.N -f publish=true` (§25.9). La CI parte da sola con i push su `main`. Per risparmiare un'ora i pacchetti si costruiscono mentre girano le prove: `gh workflow run ci.yml --ref <ramo> -f release_version=…`, poi `aquila-release.yml` con `-f expected_sha=<commit intero> -f after_ci=<numero delle prove>`; escono solo se quelle prove sono verdi.
 - **Mac di GitHub:** spesso non ce ne sono di liberi. Dopo 15 minuti di attesa GitHub annulla il lavoro e la run risulta fallita, con tanto di avviso, anche se le prove non sono partite. Si richiede con `gh run rerun <numero> --failed`, oppure si chiede un altro tipo di Mac con `-f mac_runner=macos-15` (o `macos-26`).
-- **Regole:** nessun contatto con michaellanemusic.de; crediti, licenze e il link PayPal di `donate.rs` restano; niente chiavi di firma. Commit, push e release solo con l'ok dell'owner. Ogni materiale usato va in `CREDITS.md`, anche quando l'origine non è documentata; si toglie solo se chi ne ha i diritti lo chiede. Nei nomi e nei testi si dice "immersivo" e "ADM BWF", mai i marchi.
+- **Regole:** nessun contatto con michaellanemusic.de; crediti e licenze restano (dal 26/12/2026, per decisione dell'owner, al posto del link PayPal di Michael Lane c'è "Star on GitHub", `links.rs`); niente chiavi di firma. Commit, push e release solo con l'ok dell'owner. Ogni materiale usato va in `CREDITS.md`, anche quando l'origine non è documentata; si toglie solo se chi ne ha i diritti lo chiede. Nei nomi e nei testi si dice "immersivo" e "ADM BWF", mai i marchi.
 
 ---
 
@@ -674,7 +674,7 @@ crates/os-app/assets/native-generators-groups.json 2   Cargo.lock 2
 List them with `git diff --name-only --diff-filter=U` and `grep -c '^
 ### Resolution rules (applied so far, keep applying)
 - Default: take ML's new logic/features, keep AQUILA names, labels, branding and AQUILA-only features.
-- Text "ML Studio" → "AQUILA" in UI strings; keep author credits and license texts; keep donate.rs PayPal link.
+- Text "ML Studio" → "AQUILA" in UI strings; keep author credits and license texts.
 - **AQUILA must never contact michaellanemusic.de.** updates.rs is already resolved: no network, manual check only shows the GitHub releases URL. feedback.rs keeps the GitHub issue link (not ML's Discord).
 - If an AQUILA-only test breaks because of ML changes, fix the test, not shared ML code.
 - Hints for open files:
@@ -690,7 +690,7 @@ List them with `git diff --name-only --diff-filter=U` and `grep -c '^
 3. Tests: `work/newfail.sh --workspace --lib --bins --tests --no-fail-fast` → prints failures not in `work/base-sorted.txt` (log in work/last.log).
    Classify each new failure on a clean ML tree: `git archive 4da9381d | tar -x -C /Volumes/aquilabuild/work/ml164src`, rsync it into `/Volumes/aquilabuild/tree`, run the same cargo test with the same CARGO_TARGET_DIR. Fails on ML too → add to baseline with reason here; passes → fix AQUILA. Batch test names after `--`. tempo_tapper and Melli archive tests are flaky only in parallel.
 4. Windows-only code can't compile on Mac: scan every plugin's host-link `match cmd` (cfg `plugin_windows`) for missing `os_hostlink::Cmd` variants, and Windows-only tests for new struct fields.
-5. `grep -rn michaellanemusic crates/os-app/src` → only test refusals and the PayPal link allowed.
+5. `grep -rn michaellanemusic crates/os-app/src` → only test refusals allowed.
 6. Commit "Merge ML Studio v2026.11.16.4 into AQUILA" (end with `Co-Authored-By:` line), **only after the user confirms**.
 7. Push to `ade` (michael-lane and main), check CI (`gh run list -R ajdohaxhia/AQUILA`). Step "Test" gates the run now (no continue-on-error): a red test turns CI red, so a green run means the tests passed.
 8. When green: `gh workflow run aquila-release.yml -R ajdohaxhia/AQUILA --ref michael-lane -f version=2026.11.16.4` → tag aquila-v2026.11.16.4. Update README version line. (The version is required since 11 December 2026, §25.9.)
@@ -751,7 +751,7 @@ List them with `git diff --name-only --diff-filter=U` and `grep -c '^
 - The ML-inherited workflow `release.yml` ("Release", scheduled) always shows "skipped" in AQUILA; it is harmless and can be disabled.
 
 ### Rules (unchanged)
-- No contact with michaellanemusic.de; keep all credits, licenses and the donate.rs PayPal link; no signing keys.
+- No contact with michaellanemusic.de; keep all credits and licenses; no signing keys.
 - Commit, push and release only after the user confirms.
 
 

@@ -987,12 +987,12 @@ mod tests {
             let ai=app.hits.iter().find(|h|h.action==Action::Ai).unwrap();
             // The combined audio monitor is taller/wider than the former compact CPU badge.
             assert!(cpu.rect.x>=0. && cpu.rect.w>0. && cpu.rect.intersect(&ai.rect).is_empty() && cpu.rect.h>0. && cpu.rect.h<=40.);
-            let donate=app.hits.iter().find(|h|h.action==Action::Donate).expect("donate button");
-            assert!(donate.rect.w>0.0 && donate.rect.intersect(&hit.rect).is_empty() && donate.rect.right()<=width as f32);
+            let star=app.hits.iter().find(|h|h.action==Action::Star).expect("star button");
+            assert!(star.rect.w>0.0 && star.rect.intersect(&hit.rect).is_empty() && star.rect.right()<=width as f32);
             let minimize=app.hits.iter().find(|h|h.action==Action::Minimize).unwrap();
             let maximize=app.hits.iter().find(|h|h.action==Action::Maximize).unwrap();
             let close=app.hits.iter().find(|h|h.action==Action::Close).unwrap();
-            assert!(minimize.rect.intersect(&donate.rect).is_empty());
+            assert!(minimize.rect.intersect(&star.rect).is_empty());
             assert!(maximize.rect.x>=minimize.rect.right() && close.rect.x>=maximize.rect.right());
             assert!(close.rect.right()<=width as f32 && close.rect.x>=width as f32-64.);
             assert_eq!(app.top_hit(maximize.rect.cx(),maximize.rect.cy()).map(|h|&h.action),Some(&Action::Maximize));

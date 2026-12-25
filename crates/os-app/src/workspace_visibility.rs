@@ -148,7 +148,7 @@ pub(crate) const GROUPS: &[(&str, &[(&str, &str)])] = &[
         ("Create ARA shortcuts in Mixer", crate::ara::MIXER_LINK_VISIBILITY),
         ("Update button", "visible_update"),
         ("Function search button", crate::command_search::VISIBILITY),
-        ("Donate button", "visible_donate"),
+        ("Star on GitHub button", "visible_star"),
     ]),
     ("Browser", &[
         ("Browser refresh button", crate::views::browser::REFRESH_VISIBILITY),

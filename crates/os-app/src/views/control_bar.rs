@@ -190,7 +190,7 @@ fn extras(s: &State) -> [(bool, &'static TablerIcon, Action, String, bool); 4] {
     let (phase, news) = crate::updates::display();
     let waiting = matches!(phase, Phase::Available | Phase::Ready(_));
     [
-        (shown("visible_donate"), &glyphs::HEART, Action::Donate, toolbar::DONATE_HINT.into(), false),
+        (shown("visible_star"), &glyphs::STAR, Action::Star, toolbar::STAR_HINT.into(), false),
         (shown("visible_ai") || s.ai.enabled, &glyphs::SPARK, Action::Ai,
             if s.ai.enabled { "AI assistant: manage or disconnect" } else { "AI assistant: connect one" }.into(), s.ai.enabled),
         (shown(crate::command_search::VISIBILITY), &glyphs::SEARCH, Action::Palette(crate::plugin_palette::PalAct::Functions),

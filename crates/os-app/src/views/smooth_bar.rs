@@ -164,9 +164,9 @@ pub(super) fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
             Action::Settings(super::settings::SAct::Check(INSPECTOR)), INSPECTOR, Icon::Info, None, inspector_on);
         end -= 29.;
     }
-    if s.toolbar_actions.donate > 0. && end - last >= 63. {
-        toolbar::supporter_button(ui, Rect::new(end - 59., 3., 59., 20.));
-        end -= 63.;
+    if s.toolbar_actions.star > 0. && end - last >= 104. {
+        toolbar::star_button(ui, Rect::new(end - 100., 3., 100., 20.));
+        end -= 104.;
     }
     let reserve = width - end;
     let project_width = (width - 2. * last.max(reserve) - 12.).max(0.);

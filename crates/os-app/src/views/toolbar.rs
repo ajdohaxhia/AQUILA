@@ -33,13 +33,13 @@ pub(crate) const AERO_EXPANDED: &str = "fl_aero_toolbar_expanded";
 const DISCLOSURE: f32 = 44.;
 pub(crate) const AUTO_HIDE_EDGE: f32 = 3.0;
 
-pub(super) const DONATE_HINT: &str = "Donate through Michael Lane's PayPal.me page";
+pub(super) const STAR_HINT: &str = "Star on GitHub";
 
-/// The supporter button of the ML Smooth bar (`smooth_bar`).
-pub(crate) fn supporter_button(ui: &mut Ui, r: Rect) {
-    let hover = ui.hit(r, Action::Donate, DONATE_HINT);
+/// The star of the ML Smooth bar (`smooth_bar`).
+pub(crate) fn star_button(ui: &mut Ui, r: Rect) {
+    let hover = ui.hit(r, Action::Star, STAR_HINT);
     ui.c.fill_rrect(r, 4.0, if hover { Color::rgb(0xf7f473) } else { Color::rgb(0xe9e554) });
-    ui.c.text_center(Font::new(12), r, Color::rgb(0x14171a), "Donate");
+    ui.c.text_center(Font::new(12), r, Color::rgb(0x14171a), STAR_HINT);
 }
 
 /// Every open window stays lit, including covered, collapsed and detached editors.
@@ -432,7 +432,7 @@ pub struct ActionSizes {
     ai: f32,
     update: f32,
     tesla: f32,
-    pub(super) donate: f32,
+    pub(super) star: f32,
     feedback: f32,
     cpu: f32,
     scope: f32,
@@ -446,7 +446,7 @@ impl ActionSizes {
             ai: if ai_active || shown("visible_ai") { 119.0 } else { 0.0 },
             update: if vintage && shown("visible_update") { 120.0 } else { 0.0 },
             tesla: if shown("visible_tesla") && crate::settings_file::flag("toolbar_tesla", false) { 30.0 } else { 0.0 },
-            donate: if !shown("visible_donate") { 0.0 } else if vintage { 60.0 } else { 33.0 },
+            star: if !shown("visible_star") { 0.0 } else if vintage { 104.0 } else { 33.0 },
             feedback: if vintage && shown("visible_feedback") { 84.0 } else { 0.0 },
             hint: 0.0,
             scope: if vintage && shown("visible_vintage_scope") { 145.0 } else { 0.0 },
@@ -463,7 +463,7 @@ impl ActionSizes {
     pub fn combined(self)->bool{self.cpu==245.}
     pub fn width(self, vintage: bool) -> f32 {
         let fixed_actions = vintage && !crate::settings_file::flag("toolbar_vintage_custom_layout",false);
-        self.tesla + self.scope + self.hint + self.donate + 38.0 + if fixed_actions { self.ai + self.cpu + self.update + self.feedback } else if vintage { 0. } else { 104.0 }
+        self.tesla + self.scope + self.hint + self.star + 38.0 + if fixed_actions { self.ai + self.cpu + self.update + self.feedback } else if vintage { 0. } else { 104.0 }
     }
 }
 
@@ -669,16 +669,16 @@ pub fn paint(ui: &mut Ui, s: &State, f: &FrameInfo, width: f32) {
             update_button(ui, r);
             x += sizes.update;
         }
-        if sizes.donate > 0.0 {
+        if sizes.star > 0.0 {
             if s.vintage_2005 {
-                let r = Rect::new(x, 8.0, sizes.donate - 6.0, 24.0);
-                ui.hit(r, Action::Donate, DONATE_HINT);
+                let r = Rect::new(x, 8.0, sizes.star - 6.0, 24.0);
+                ui.hit(r, Action::Star, STAR_HINT);
                 ui.c.fill_rrect(r, 3.0, t.sunken);
-                ui.c.text_clip(action_font, r.x + 6.0, r.y + 5.0, r.w - 12.0, t.text, "Donate");
+                ui.c.text_clip(action_font, r.x + 6.0, r.y + 5.0, r.w - 12.0, t.text, STAR_HINT);
             } else {
-                quiet_button(ui, Rect::new(x, 4.0, 30.0, 33.0), &HEART, None, Action::Donate, DONATE_HINT.into());
+                quiet_button(ui, Rect::new(x, 4.0, 30.0, 33.0), &os_ui::tabler::STAR, None, Action::Star, STAR_HINT.into());
             }
-            x += sizes.donate;
+            x += sizes.star;
         }
         if legacy_vintage(s) && sizes.feedback > 0.0 {
             let r = Rect::new(x, 8.0, sizes.feedback - 6.0, 24.0);
@@ -838,7 +838,6 @@ fn action_panel(ui: &mut Ui, c: &Ctx, p: Panel) {
 const SPARKLES: TablerIcon = TablerIcon { filled: false, d: "M 10 5 C 10.8 9.6 12.4 11.2 17 12 C 12.4 12.8 10.8 14.4 10 19 C 9.2 14.4 7.6 12.8 3 12 C 7.6 11.2 9.2 9.6 10 5 Z M 18.5 3 L 18.5 7 M 16.5 5 L 20.5 5 M 18.5 17 L 18.5 21 M 16.5 19 L 20.5 19" };
 const UPDATE: TablerIcon = TablerIcon { filled: false, d: "M 20 11 C 19.4 6.9 16 4 12 4 C 8.7 4 5.8 6 4.6 9 M 4 4.5 L 4 9 L 8.5 9 M 4 13 C 4.6 17.1 8 20 12 20 C 15.3 20 18.2 18 19.4 15 M 20 19.5 L 20 15 L 15.5 15" };
 const BUG: TablerIcon = TablerIcon { filled: false, d: "M 9 9 L 9 8 C 9 6.3 10.3 5 12 5 C 13.7 5 15 6.3 15 8 L 15 9 M 8 9 L 16 9 C 16.6 10 17 11.5 17 13 L 17 14 C 17 16.8 14.8 19 12 19 C 9.2 19 7 16.8 7 14 L 7 13 C 7 11.5 7.4 10 8 9 Z M 3 13 L 7 13 M 17 13 L 21 13 M 12 19 L 12 14 M 4 19 L 7.4 17 M 20 19 L 16.6 17 M 4 7 L 7.8 9.4 M 20 7 L 16.2 9.4" };
-const HEART: TablerIcon = TablerIcon { filled: false, d: "M 12 20 L 4.5 12.6 C 2.5 10.6 2.5 7.5 4.5 5.6 C 6.5 3.7 9.8 3.9 11.6 6 L 12 6.5 L 12.4 6 C 14.2 3.9 17.5 3.7 19.5 5.6 C 21.5 7.5 21.5 10.6 19.5 12.6 Z" };
 
 /// A command that is seldom needed: a dim icon that lights under the pointer, with a small lamp when it has news.
 fn quiet_button(ui: &mut Ui, r: Rect, icon: &TablerIcon, lamp: Option<Color>, action: Action, hint: String) {

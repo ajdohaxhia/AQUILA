@@ -77,7 +77,6 @@ pub(crate) const RIGHT: TablerIcon = line("M 9 6 L 15 12 L 9 18");
 pub(crate) const UP: TablerIcon = line("M 6.5 14.5 L 12 9 L 17.5 14.5");
 pub(crate) const DOWN: TablerIcon = line("M 6.5 9.5 L 12 15 L 17.5 9.5");
 pub(crate) const SPARK: TablerIcon = line("M 10 5 C 10.8 9.6 12.4 11.2 17 12 C 12.4 12.8 10.8 14.4 10 19 C 9.2 14.4 7.6 12.8 3 12 C 7.6 11.2 9.2 9.6 10 5 Z M 18.5 3 L 18.5 7 M 16.5 5 L 20.5 5");
-pub(crate) const HEART: TablerIcon = line("M 12 20 L 4.5 12.6 C 2.5 10.6 2.5 7.5 4.5 5.6 C 6.5 3.7 9.8 3.9 11.6 6 L 12 6.5 L 12.4 6 C 14.2 3.9 17.5 3.7 19.5 5.6 C 21.5 7.5 21.5 10.6 19.5 12.6 Z");
 pub(crate) const UPDATE: TablerIcon = line("M 12 4 L 12 15 M 7.5 10.8 L 12 15.2 L 16.5 10.8 M 5 19.5 L 19 19.5");
 
 /// Draws `icon` in the middle of `r`, `size` tall.

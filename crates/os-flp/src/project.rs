@@ -4748,13 +4748,16 @@ mod tests {
         let mut p = new_project();
         // As the file has them.
         p.patterns.sort_by_key(|x| x.number);
+        for x in &mut p.patterns { x.notes.sort_by_key(|n| n.position); }
         let channels = std::mem::take(&mut p.channels);
         p.arrangements.push(default_arrangement());
         p.controller_links.push(os_model::ControllerLink::new(1, 2, 3));
         let mut file = create(&p).unwrap();
         apply(&p, &mut file).unwrap();
         let bare = reopened(&file);
-        assert!(bare.channels.is_empty() && bare.patterns == p.patterns && bare.controller_links == p.controller_links, "{bare:#?}");
+        assert!(bare.channels.is_empty());
+        assert_eq!(bare.patterns, p.patterns);
+        assert_eq!(bare.controller_links, p.controller_links);
         // The file as it was opened again: a pattern, then channels.
         let mut file = FlpFile::parse(&file.to_bytes().unwrap()).unwrap();
         let mut p = bare;

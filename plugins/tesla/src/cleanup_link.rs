@@ -19,6 +19,7 @@ pub enum Tool {
     Declip,
     Declick,
     /// A window of the Tools menu as it is.
+    #[cfg(feature = "editor")]
     Menu(crate::editor::ToolCmd),
 }
 #[derive(Default)]

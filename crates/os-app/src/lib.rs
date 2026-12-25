@@ -41,7 +41,7 @@ mod voice_runtime;
 mod voice_plan;
 mod ai_commands;
 mod updates;
-mod donate;
+mod links;
 mod arrange;
 mod audio_clipboard;
 mod help_links;

@@ -3096,7 +3096,7 @@ Choisissez **Effects menu (Simple)** dans **Paramètres > Menus** pour organiser
 ### Move toolbar controls
 <!-- article-id: Move toolbar controls -->
 Keywords: toolbar layout CPU memory audio load AI assistant update report bug drag arrange
-Open View > Toolbars > Edit, then drag panels between positions or rows. Audio load/CPU/memory, AI assistant, Update and Report a bug use the same saved layout as the transport and window shortcuts. Drag a panel into the palette to remove it, or drag it back from the palette. Workspace Visibility can also hide these controls. **Donate** has a fixed place.
+Open View > Toolbars > Edit, then drag panels between positions or rows. Audio load/CPU/memory, AI assistant, Update and Report a bug use the same saved layout as the transport and window shortcuts. Drag a panel into the palette to remove it, or drag it back from the palette. Workspace Visibility can also hide these controls. The star has a fixed place.
 Report a bug opens a new issue on AQUILA's GitHub page in your browser with your build, operating system and audio settings filled in. Add the steps to reproduce the issue and the expected and actual results.
 
 Drag **Pickers and tools** from the palette to add the Project Picker, Plugin Picker, Tempo Tapper and Touch Controller shortcuts. Drag the panel again to move it. **Settings > Visibility > Toolbar window shortcuts** lets you hide individual buttons. A panel hidden through Visibility keeps its place. Dragging a panel off the toolbar unchecks its Visibility controls. Turn one back on to restore the panel, or drag the tile onto the toolbar to choose another position.
@@ -4348,13 +4348,13 @@ Maintenez Ctrl ou Maj tout en faisant glisser un fader de mixeur ou un bouton de
 Le choix est enregistré par profil et retourne en retournant à Full Mixer. Il s'applique aux fenêtres de mixeurs amarrées et détachées. Changer la taille préserve les paramètres de piste, le routage et les données du projet. Paramètres > Visibilité > Mixeur > Le sélecteur de taille Full Mixer cache le menu déroulant tout en conservant la taille choisie. Le mixeur traditionnel de style FL et la bande de canaux conservent leurs propres contrôles de taille.
 
 
-### Supporting ML Studio’s author
-<!-- article-id: Supporting ML Studio’s author -->
-Keywords: donate donation PayPal support free Michael Lane credits
+### Une étoile pour AQUILA sur GitHub
+<!-- article-id: Star AQUILA on GitHub -->
+Keywords: étoile star github soutenir gratuit partager
 
-AQUILA is free. The optional **Donate** button in the toolbar opens the PayPal page of Michael Lane, the author of ML Studio, in your browser. Much of AQUILA comes from that project. A donation unlocks nothing and AQUILA never reminds you about it.
+AQUILA est gratuit. L’étoile de la barre d’outils ouvre la page d’AQUILA sur GitHub dans votre navigateur. Y laisser une étoile ne coûte rien et aide d’autres personnes à trouver AQUILA.
 
-Hide the button under **Settings > Visibility > Toolbar extras > Donate button**.
+Pour la masquer : **Settings > Visibility > Toolbar extras > Star on GitHub button**.
 
 <!-- source-reference-start -->
 ### Visibilité · Offer to use saved templates at startup (Project templates)
@@ -5046,11 +5046,11 @@ Keywords: visibility: ctrl/cmd+shift drag range selection (input customization) 
 Pour afficher ou masquer **Ctrl/Cmd+Shift drag range selection**, ouvrez **Paramètres > Visibilité > Input customization > Ctrl/Cmd+Shift drag range selection**. Par défaut, cette option est **activée**. Ce réglage est enregistré dans votre profil.
 Revenez dans l’éditeur pour utiliser la commande. Si elle reste masquée, vérifiez la disposition des barres d’outils et la personnalisation des menus.
 
-### Visibility: Donate button (Toolbar extras)
-<!-- article-id: Visibility: Donate button (Toolbar extras) -->
-Keywords: visibility donate button toolbar extras settings
-To show or hide **Donate button**, open **Settings > Visibility > Toolbar extras > Donate button**. The default visibility is **on**. This choice is saved per profile.
-The button opens the optional donation page. A customized toolbar layout can also hide it.
+### Visibility: Star on GitHub button (Toolbar extras)
+<!-- article-id: Visibility: Star on GitHub button (Toolbar extras) -->
+Keywords: visibility star on github button toolbar extras settings
+To show or hide **Star on GitHub button**, open **Settings > Visibility > Toolbar extras > Star on GitHub button**. The default visibility is **on**. This choice is saved per profile.
+The button opens AQUILA's page on GitHub. A customized toolbar layout can also hide it.
 
 ### Visibility: Report a Bug button (Toolbar extras)
 <!-- article-id: Visibility: Report a Bug button (Toolbar extras) -->
@@ -9628,7 +9628,7 @@ Ce sont les conseils de contrôle montrés par cet éditeur. Lisez les instructi
 Keywords: toolbar view - control hints 1 reference controls options settings
 These are the control hints shown by this editor. Read modifier instructions as applying to that specific control.
 
-- Donate through Michael Lane's PayPal.me page
+- Star on GitHub
 - Open Tesla audio editor
 - Report a bug on GitHub
 - Toolbar options · some controls are hidden at this width

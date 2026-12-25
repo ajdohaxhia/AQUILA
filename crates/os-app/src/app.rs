@@ -172,7 +172,7 @@ pub enum Action {
     Voice(crate::voice_assistant::Button),
     Updates,
     ReportBug,
-    Donate,
+    Star,
     /// Settings window (spec: ui/settings.md).
     Settings(views::settings::SAct),
     /// A control that is drawn but not functional yet (`Ui::off`): hovering and clicking only say so.
@@ -3374,7 +3374,7 @@ impl App {
                     self.request_program_update();
                 }
                 Reply::Button(Answer::No) => {
-                    if let Err(error) = crate::donate::open_url(crate::updates::OFFICIAL_DOWNLOAD_PAGE) {
+                    if let Err(error) = crate::links::open_url(crate::updates::OFFICIAL_DOWNLOAD_PAGE) {
                         self.tell(crate::dialog::Kind::Error, "Could not open the official download page",
                             vec![(error, false)]);
                     }
@@ -15211,8 +15211,8 @@ impl App {
             }
             return;
         }
-        if a == Action::Donate {
-            if let Err(error) = crate::donate::open() { self.state.message = Some(error); self.invalidate(); }
+        if a == Action::Star {
+            if let Err(error) = crate::links::open_url(crate::links::HOME) { self.state.message = Some(error); self.invalidate(); }
             return;
         }
         if a == Action::Updates {
@@ -15223,7 +15223,7 @@ impl App {
                 self.show_msg(help);
             } else {
                 crate::updates::request();
-                let message = match crate::donate::open_url(crate::updates::RELEASES) { Ok(()) => crate::updates::display().1, Err(error) => error };
+                let message = match crate::links::open_url(crate::updates::RELEASES) { Ok(()) => crate::updates::display().1, Err(error) => error };
                 self.state.message = Some(message); self.invalidate();
             }
             return;
@@ -16031,7 +16031,7 @@ impl App {
             Action::CloseWin(w) => s.hide(w),
             Action::BrowserLibrary(_) | Action::BrowserPreview(_) | Action::BrowserPreviewVolume(_) | Action::StarterPack(_) | Action::SharedTheme(_) | Action::PluginDownload(_, _) | Action::BrowserRow(_) | Action::BrowserTab(_) | Action::BrowserList | Action::BrowserScroll | Action::BrowserCollapse | Action::BrowserSupportedFiles | Action::BrowserReread | Action::BrowserMenu | Action::BrowserSearch | Action::BrowserClear | Action::BrowserSplitter => {}
             Action::TypeIn(t) => crate::typein::click(s, t),
-            Action::Voice(_) | Action::Ai | Action::Donate | Action::ReportBug | Action::Updates | Action::PlaylistArea | Action::MixerArea | Action::RackArea | Action::RackStepGap | Action::InlineText(_) | Action::Swallow => {}
+            Action::Voice(_) | Action::Ai | Action::Star | Action::ReportBug | Action::Updates | Action::PlaylistArea | Action::MixerArea | Action::RackArea | Action::RackStepGap | Action::InlineText(_) | Action::Swallow => {}
             Action::PlTool(_)
             | Action::PlSnap
             | Action::PlOptions

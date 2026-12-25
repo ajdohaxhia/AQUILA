@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! Optional support link; opens the user's browser without initiating a payment.
-pub const URL: &str = "https://paypal.me/michaellanemusic";
+//! Pages opened in the user's browser.
 
-pub fn open() -> Result<(), String> { open_url(URL) }
+/// AQUILA's own page, where a star helps others to find it.
+pub const HOME: &str = "https://github.com/ajdohaxhia/AQUILA";
 
 pub fn open_url(address: &str) -> Result<(), String> {
     if cfg!(test) { return Ok(()); }
