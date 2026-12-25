@@ -5,35 +5,25 @@
 <h1 align="center">AQUILA</h1>
 
 <p align="center">
-  A free, open-source digital audio workstation for Windows, macOS and Linux.<br>
-  Pattern-based composing, a full Playlist, studio channel strips, mastering, and live collaboration.
+  A free, open-source music studio for macOS, Windows and Linux.<br>
+  Write, record, mix and master in one window.
 </p>
 
 <p align="center">
   <a href="#download">Download</a> ·
-  <a href="#why-aquila">Why AQUILA</a> ·
+  <a href="#new-in-this-version">What's new</a> ·
   <a href="#features">Features</a> ·
-  <a href="#screenshots">Screenshots</a> ·
   <a href="#built-in-instruments-and-effects">Instruments and effects</a> ·
   <a href="#building-from-source">Building</a> ·
   <a href="#keyboard-shortcuts">Shortcuts</a> ·
   <a href="#credits-and-license">Credits</a>
 </p>
 
----
+![A song in AQUILA: tracks and regions, the inspector with the voice's channel strip, and the bar with playback and tempo](docs/assets/aquila/arrangement.png)
 
-## What AQUILA is
+AQUILA is a digital audio workstation written in Rust. You sketch ideas as patterns in the step sequencer and the piano roll, arrange them with audio and automation, record and comp takes, then mix and master. Every instrument and effect is included.
 
-AQUILA is a complete music production environment written in Rust. You sketch ideas as patterns in the Channel Rack and Piano Roll, arrange them with audio and automation in the Playlist, record and comp takes, and mix and master in a studio-style mixer — all in one window, with every built-in instrument and effect included.
-
-AQUILA brings together two lines of development:
-
-- **ML Studio** by Michael Lane, which added analog-style channel strips, the Master Assistant, comping, time stretching, MPE, ARA, stem separation, vocal tuning, live collaboration, a redesigned browser and many workflow tools.
-- **Lemon Studio** by ItsAlphaNeon and contributors, the project both are built on. AQUILA includes Lemon Studio's development through November 2026, including multi-core mixing and its newest built-in plugins.
-
-The current release, **AQUILA 2026.11.30.1**, adds **Mix Lens** and the **Spectral Duck** effect. It includes ML Studio up to v2026.11.17.3 and Lemon Studio's `main` branch as of 27 November 2026, and is published only after its full test suite passes on Windows, macOS and Linux.
-
-> **Status:** pre-release. AQUILA is usable for real work, but keep backups and work on copies of important projects, especially when moving them between AQUILA, Lemon Studio and FL Studio.
+> **Status:** pre-release. AQUILA is usable for real work, but keep backups and work on copies of important projects, especially when moving them between AQUILA, Lemon Studio, ML Studio and FL Studio.
 
 ## Download
 
@@ -58,78 +48,47 @@ This lets you test builds without a Developer ID certificate. It does not replac
 
 AQUILA does not update itself. **Help ▸ Updates** opens the releases page, where new versions are published.
 
-## Why AQUILA
+## New in this version
 
-ML Studio is a fork of Lemon Studio that went its own way. AQUILA starts from ML Studio and brings Lemon Studio's later work back in, so it has **everything ML Studio 2026.11.17.3 has, plus the following**:
+- **A new interface.** The library, the inspector, the arrangement and the editors share one window. Plug-in windows, menus and dialogs follow the same look, and a right click on a clip or a note opens its menu.
+- **29 vocal chains** in the effect picker, from Trap and R&B to Soul and Electronic. They use only effects that come with AQUILA.
+- **Immersive mix.** Place the mixer's buses around the listener, then export an ADM BWF master or a stereo file for headphones.
+- **Clip styles.** Nightcore, Sped up, Daycore, Slowed + reverb and 8D, from an audio clip's menu, with one Undo to go back.
+- **AAF sessions** from film and post-production programs open with their clips, times and handles.
+- **Room tone** fills the silences of a voice track, and a check lists the audio clips with something missing.
+- **ML Studio 1.2 is in**, with the Arranger and its five players, MIDI routing by name, a 12-bit sampler, a SoundFont player, a score editor and LMMS import.
+- **The Italian interface** is now almost complete.
 
-**Ten more built-in plugins from Lemon Studio**, none of which ship with ML Studio:
-
-| Plugin | What it does |
+| | |
 | --- | --- |
-| Smith | Additive synthesizer that also plays Ogun patches from FL projects |
-| Lemon Slicer | Beat slicer; opens Fruity Slicer channels from FL projects |
-| Lemon Drum Sampler | Multi-pad drum sampler; opens FPC channels from FL projects |
-| Lemon Vocoder | Band vocoder; plays Vocodex slots from FL projects |
-| Lemon Filter | Multi-mode filter |
-| Lemon Flanger, Lemon Phaser | Modulation effects with the original's factory presets |
-| Lemon Peak Controller | Turns a track's level into automation for any parameter |
-| Lemon Formula Controller | Drives parameters from a formula |
-| Lemon Drop | Audio visualizer: spectrum, waveform, vectorscope and meters |
-
-**Engine and workflow features from Lemon Studio** that ML Studio does not have:
-
-- **Multi-core mixing**: mixer tracks and instruments render on several cores, sample-for-sample identical to one core, and **auto-bypass** stops silent effect slots from using CPU.
-- **Patcher containers**: a mixer slot or a channel can hold a whole chain of effects, with its own wet/dry and window. FL "Patcher" serial chains open as containers.
-- **Performance mode**: launch the arranger's clips live from a grid, from MIDI or the computer keyboard.
-- **Event editor**: edit a control's automation as events, with draw, paint, interpolate, scale and LFO tools, and turn events into automation clips.
-- **Plugin palette**: a searchable floating window for every installed plugin, instead of long menus.
-- **Chord progression tool**, **Burn MIDI to pattern**, **Save audio clipboard to browser** and **VIEW ▸ Arrange windows** layouts.
-- **Lemon MIDI Out**: a channel that sends its notes to a hardware or software MIDI port.
-- **Control plane**: an undoable command interface (`--control` socket or `--serve` port, JSON-RPC) for scripts and tools to change a project from outside.
-- **Older FL projects**: FL 10 to FL 24.1 projects are converted on open.
-- **Linux**: real-time priority for the audio threads and a JACK mode.
-- **Diagnostics**: a crash log (`Logs/panic.log`) and an audio dropout log that record what happened, so problems can be reported precisely.
-
-**AQUILA's own changes:**
-
-- **It contacts no one.** AQUILA never talks to ML Studio's server: there is no automatic update check, Report a bug opens an AQUILA issue on GitHub, and optional downloads hosted by ML Studio are not used. Credits to ML Studio's and Lemon Studio's authors stay in the app and in this repository.
-- **Builds for four platforms on every release**, made by GitHub Actions from this repository: Windows, Linux, and macOS for both Apple silicon and Intel.
-- **Kept in sync with Lemon Studio.** Lemon Studio's `main` is merged in as it moves, and everything AQUILA took from ML Studio stays. Every merge is checked by the full test suite on Windows, macOS and Linux.
-- **A local AI control server (MCP).** An assistant you connect and approve can drive the transport, the mixer and the project through AQUILA's undoable commands, on your own machine only.
-- **Mix Lens and Spectral Duck.** Mix Lens finds where two tracks, such as kick and bass, fight in the same low band at the same time, lets you hear that band and compare the mix before and after at matched loudness, and applies a sidechained **Spectral Duck** in one Undo step. An approved MCP client can run the same analysis.
-- **Releases only after green CI.** A release is built from a commit only after its full test suite passes on Windows, macOS and Linux.
-
-## Screenshots
-
-Shown in AQUILA's own **Studio** skin with the **Cobalt** theme. Settings ▸ Theme also has the Console skin and 23 themes.
-
-![The Playlist: a song arranged in sections, with pattern and audio clips and the browser](docs/assets/aquila/screenshot-playlist.png)
-
-| Mixer | Piano Roll |
-| --- | --- |
-| ![The mixer: buses with analog-style channel strips and stock effects in the inserts](docs/assets/aquila/screenshot-mixer.png) | ![The Piano Roll: a chord progression with its velocities](docs/assets/aquila/screenshot-piano.png) |
-
-![The Channel Rack over the Playlist](docs/assets/aquila/screenshot-rack.png)
+| ![Vocal chains in the effect picker](docs/assets/aquila/vocal-chains.png) | ![The immersive mix: buses placed around the listener](docs/assets/aquila/immersive-mix.png) |
 
 ## Features
 
 ### Compose
 
-- **Channel Rack and step sequencer** with per-channel swing, loop lengths, groups, channel stacks (one pattern playing several instruments) and colour coding.
-- **Piano Roll** with ghost notes, scales and harmony helpers, chord stamping, strum, arpeggiator, quantize, legato and chop tools, note properties and slide notes.
-- **MPE** for expressive controllers: per-note pitch, pressure and timbre reach plugins that support it.
+- **Step sequencer** with per-channel swing, loop lengths, groups, channel stacks (one pattern playing several instruments) and colours.
+- **Piano roll** with ghost notes, scales and harmony helpers, chord progressions, strum, arpeggiator, quantize, legato and chop tools, note properties and slide notes.
+- **Arranger**: a drummer, a bass player, keys, a synth and a guitar that follow your song's chords and rhythm, and write notes you can edit.
+- **Score editor** with MusicXML import.
+- **MPE** for expressive controllers: per-note pitch, pressure and timbre reach plug-ins that support it.
 - **Typing keyboard** (Ctrl+T) to play instruments from the computer keyboard.
+
+| | |
+| --- | --- |
+| ![The piano roll with a chord progression and its velocities](docs/assets/aquila/piano-roll.png) | ![The step sequencer playing a drum pattern](docs/assets/aquila/step-sequencer.png) |
 
 ### Arrange
 
-- **Playlist** for patterns, audio clips and automation clips, with snapping to clip edges and markers, time markers, take lanes and track folders.
+- **Arrangement** for patterns, audio clips and automation clips, with snapping to clip edges and markers, song sections, take lanes and track folders.
 - **Automation** clips with curves and LFOs, plus peak and formula controllers that drive any parameter from audio or expressions.
-- **Clip effects**: effects that belong to a single audio clip rather than a whole track.
+- **Clip effects and styles** that belong to a single audio clip rather than a whole track.
+- **Performance mode**: launch the arrangement's clips live from a grid, from MIDI or the computer keyboard.
 - **Track freeze and bounce** to free CPU, with unfreeze kept one click away.
 
 ### Record and edit audio
 
-- **Mixer input recording** into the Playlist, with take lanes and **comping** to build the best take from several passes.
+- **Mixer input recording** into the arrangement, with take lanes and **comping** to build the best take from several passes.
 - **Time stretching and audio warping** to fit loops and recordings to the project tempo.
 - **Tesla audio editor** for detailed editing: fades, gain, noise cleanup, time stretch and pitch shift.
 - **Vocal tools**: vocal tuning, vocal alignment, and **stem separation** (an optional download) to split a mix into parts.
@@ -137,30 +96,39 @@ Shown in AQUILA's own **Studio** skin with the **Cobalt** theme. Settings ▸ Th
 
 ### Mix and master
 
-- **Mixer** with analog-style and compact layouts, buses, sends, sidechains, track routing and a quick sidechain helper.
-- **Channel strips** on every insert: low cut, gate, drive, EQ, compressor and de-esser, with a built-in mixer EQ slot and vocal presets.
-- **Multi-core mixing**: mixer tracks and instruments render on several cores, sample-for-sample the same as on one.
-- **Plugin delay compensation**, plugin sandboxing (a crashing plugin is stopped, not the studio), and per-plugin CPU monitoring.
-- **Master Assistant** for guided mastering on the master track.
-- **Mix Lens** (Mixer Options ▸ Mix Lens): pick a trigger and a destination, analyze a Playlist selection of up to 30 seconds, solo the shared band between 35 and 250 Hz on either track, A/B the master at matched loudness, and apply the proposed fix.
-- **Spectral Duck**: a dynamic band cut driven by a sidechain, for kick and bass or any two sources that mask each other. It adds no latency.
-- **Third-party plugins**: VST3, VST2 and CLAP instruments and effects, Audio Units on macOS and 32-bit VST2 on Windows via a separate helper, scanned into a searchable plugin picker with previews, favourites and effect chains.
+![The mixer under the arrangement, with channel strips, sends and meters](docs/assets/aquila/mixer.png)
+
+- **Mixer** with buses, sends, sidechains, track routing and a quick sidechain helper.
+- **Channel strips** on every insert: low cut, gate, drive, EQ, compressor and de-esser.
+- **Effect chains**: 29 for voices, more for drums, bass, guitar and the master, and your own. A slot can hold a whole chain in a container with its own wet/dry.
+- **Immersive mix** with an ADM BWF master and a version for headphones.
+- **Mix Assistant** for gain staging and a first balance, and **Master Assistant** for guided mastering.
+- **Mix Lens** finds where two tracks, such as kick and bass, fight in the same low band at the same time, lets you hear that band, compares before and after at matched loudness, and applies a sidechained **Spectral Duck** in one Undo step.
+- **Multi-core mixing**: tracks and instruments render on several cores, sample for sample the same as on one. Silent effects stop using the CPU.
+- **Plug-in delay compensation**, plug-in sandboxing (a crashing plug-in is stopped, not the studio), and per-plug-in CPU monitoring.
+- **Third-party plug-ins**: VST3, VST2 and CLAP instruments and effects, Audio Units on macOS and 32-bit VST2 on Windows via a separate helper, scanned into a searchable picker with previews and favourites.
 
 ### Work your way
 
 - **Browser** with sample folders, tags, favourites, waveform inspection, live sample preview and a free Starter Pack download.
-- **Themes and looks**: several designs, an advanced theme editor, custom mixer skins, a classic 2005-style workspace, and adjustable toolbars and menus.
+- **Themes and looks**: Studio is the look you see here; Console and ML Studio's looks are one choice away, with a theme editor, custom mixer skins and adjustable toolbars and menus.
+- **Ten interface languages**: English, French, Spanish, German, Portuguese, Italian, Korean, Japanese, Simplified Chinese and Russian.
 - **Customizable controls**: rebind mouse and keyboard actions and reorganize menus.
 - **Live collaboration**: one person hosts from their running AQUILA and others join over the network to edit the same project together. No account or server is needed.
-- **AI control (optional)**: a local MCP connection that lets a compatible AI assistant operate AQUILA on your behalf. It is off at every launch and sends nothing anywhere until you turn it on.
+- **Control from outside (optional)**: a local MCP connection lets a compatible AI assistant operate AQUILA through commands you can undo, and a JSON-RPC control plane does the same for scripts. Both are off at every launch.
 - **In-app user guide and change log** under the Help menu.
 
 ### Projects and files
 
 - AQUILA saves **`.lmn` projects**: the FL Studio project format with AQUILA's own settings stored alongside.
-- It opens `.lmn`, Lemon Studio `.lemon` and FL Studio `.flp` projects, plus zipped projects with their samples.
-- Exports WAV, FLAC and MP3 (Ctrl+R, Ctrl+Shift+R), stems per mixer track, and MIDI (Ctrl+Shift+M).
+- It opens `.lmn`, Lemon Studio `.lemon`, ML Studio `.mls` and FL Studio `.flp` projects (FL 10 and later), plus zipped projects with their samples.
+- It imports Ableton Live sets, Pro Tools sessions, AAF, LMMS, MusicXML, MIDI and REX loops.
+- It exports WAV, FLAC, MP3 and Ogg Vorbis, stems per mixer track, and MIDI.
 - Autosave and overwrite backups, project templates, and a data folder per project for its recordings and renders.
+
+### Privacy
+
+AQUILA contacts no one on its own. It has no telemetry and no automatic update check, and it never talks to ML Studio's server. Downloads and live collaboration start when you ask for them.
 
 ## Built-in instruments and effects
 
@@ -168,33 +136,38 @@ Every AQUILA install includes these, with no extra downloads.
 
 **Instruments**
 
-| Plugin | What it is |
+| Plug-in | What it is |
 | --- | --- |
 | ML Sampler | Sample playback with envelopes, LFOs, filters, stretching and disk streaming |
 | ML Chop | Sample chopper with cues, pads and stems |
+| ML 12 Bit | Drum kit and slicer with the sound of the SP-1200 and the S950, and their factory sounds |
+| ML Drums | Drum machine with a kit of 16 sounds |
+| ML Pure Player | SoundFont player on the FluidSynth engine |
 | ML Trio | Three-oscillator subtractive synth |
 | ML Citrus | Six-operator FM synth |
-| Smith | Synthesizer from Lemon Studio |
 | ML Plasma | Wavetable synth, adapted from Gridline Plasma |
 | ML Wave | Sample-based synth |
+| ML Ambient | Synth for pads and textures |
+| ML Arcade | A home for SWTD Audio's 39 free synths, once you have installed them |
+| Smith | Additive synth that also plays Ogun patches from FL projects |
 | Lemon Slicer | Beat slicer that writes its slices into a pattern |
-| Lemon Drum Sampler | Multi-pad drum sampler |
+| Lemon Drum Sampler | Multi-pad drum sampler that opens FPC channels from FL projects |
 | Lemon SoundFont Player | SoundFont 2 instrument with Classic and Modern playback |
+| ML MIDI Out | Sends its notes to a hardware or software MIDI port |
 
 **Effects**
 
-| Category | Plugins |
+| Category | Plug-ins |
 | --- | --- |
-| EQ and filters | ML EQ (7-band parametric with dynamic EQ and analyzer), ML Pulp Filter, Lemon Filter |
-| Dynamics | ML Limiter, ML Press, ML Transient Processor, ML Soft Clipper, ML De-Esser, Spectral Duck |
-| Space | ML Reverb, ML Hall, ML Orbit (8D), ML Delay, ML Multiband Delay, ML Convolver (impulse-response reverb) |
-| Modulation | ML Chorus, Lemon Flanger, Lemon Phaser |
-| Colour and stereo | ML Tape, ML Fast Distortion, ML Amp, ML Waveshaper, ML Stereo Enhancer, ML Stereo Shaper, ML Balance |
-| Creative | Lemon Vocoder, ML Vocoder, ML Time Shaper, ML Pitch Shift, ML Frequency Shift |
-| Vocals | ML Vocal Tune |
-| Control | Lemon Peak Controller, Lemon Formula Controller |
-| Routing and utility | ML Split (multiband crossover), ML Phase |
-| Analysis and editing | Lemon Drop (spectrum and waveform view), ML Meter, ML Tuner, ML Reference (A/B against a reference song), ML Tesla (audio editor) |
+| Channel strips | ML Vocals, ML Guitars, ML Drum Mix |
+| EQ and filters | ML EQ (with dynamic EQ and analyzer), ML Filter, Lemon Filter, ML Spacer, ML Split (multiband crossover) |
+| Dynamics | ML 11766 (FET), ML LA2AA (optical), ML Press, ML Limiter, ML OTT, ML Transient Processor, ML Soft Clipper, ML De-Esser, Spectral Duck |
+| Space | ML Reverb, ML Hall, ML Space (impulse responses), ML Delay, ML Multiband Delay, ML Orbit (8D) |
+| Modulation | ML Chorus, Lemon Flanger, Lemon Phaser, ML Vocoder, Lemon Vocoder, ML Time Shaper, ML Riser |
+| Distortion | ML Tape, ML Saturator, ML Fast Distortion, ML Amp, ML Waveshaper, ML 12 Bit FX |
+| Pitch | ML Vocal Tune, ML Pitch Shift, ML Frequency Shift |
+| Stereo and utility | ML Patch (effects joined freely), ML Stereo Enhancer, ML Stereo Shaper, ML Balance, ML Gain, ML Phase, Lemon Peak Controller, Lemon Formula Controller |
+| Listening and editing | ML Meter, ML Reference (A/B against a reference song), Lemon Drop (spectrum and waveform view), ML Tesla (audio editor), ML Video Player |
 | Mastering | Master Assistant |
 
 ## System requirements
@@ -245,13 +218,15 @@ The eagle mark is `crates/os-app/assets/logo/aquila-mark.png`. `python tools/log
 cargo test --workspace --lib --bins --tests
 ```
 
-The screenshots above are painted by a test from a demo song. To make them again, in another theme or at another scale:
+The pictures on this page are painted by the program itself, from a demo song:
 
 ```bash
-AQUILA_SHOTS=shots AQUILA_THEMES="Cobalt" AQUILA_SHOT_SCALE=1.5 cargo test -p os-app --lib readme_shots -- --ignored
+OPENSTUDIO_USER_DIR=$(mktemp -d) AQUILA_SHOTS=shots cargo run -p os-app --example shots --features shots
 ```
 
 ## Keyboard shortcuts
+
+On macOS, use ⌘ in place of Ctrl.
 
 | Keys | Action |
 | --- | --- |
@@ -289,16 +264,17 @@ Every shortcut can be changed under Options ▸ Controls.
 | `tools/` | Bundling, logo generation and developer tools |
 | `docs/` | Design notes and the user guide |
 
-## Known differences from Lemon Studio
+## AQUILA, ML Studio and Lemon Studio
 
-Where ML Studio and Lemon Studio built the same area differently, AQUILA keeps ML Studio's version:
+AQUILA brings together two lines of development. [Lemon Studio](https://github.com/ItsAlphaNeon/Lemon-Studio) is the project it started from, merged up to 10 December 2026. ML Studio is Michael Lane's edition of it, merged up to version 1.2. Everything passes one test suite before a release.
 
-- The mixer and Playlist look, menus and animations are ML Studio's. Lemon Studio's docked mixer strips, waveform view and strip arm buttons don't appear.
-- Playback uses ML Studio's audio transport. Lemon Studio's disk recording into armed mixer tracks, count-in and multi-output devices are not active; ML Studio's own mixer recording is.
-- The file browser is ML Studio's, with its own favourites and tags.
-- Projects are saved as `.lmn`; `.lemon` files open but are saved as `.lmn`.
-- Multi-output plugins use ML Studio's design. Lemon Studio's own multi-output routing (November 2026) is not merged, because the two are incompatible.
-- The factory template is still **Lemon Starter**: ML Studio's newer "ML Mix Template" is not published in its source.
+Where they built the same thing differently, AQUILA chose one:
+
+- The look is AQUILA's own. ML Studio's looks are in Settings ▸ Appearance; Lemon Studio's docked mixer strips and waveform view don't appear.
+- The browser, the audio transport, recording and multi-output plug-ins are ML Studio's.
+- Lemon Studio's multi-core mixing, plug-in containers, performance mode, event editor and control plane are in.
+- Projects are saved as `.lmn`. `.lemon` and `.mls` files open and keep their own format when you save them in place.
+- What needs ML Studio's server, such as its community uploads, is not in AQUILA.
 
 ## Credits and license
 

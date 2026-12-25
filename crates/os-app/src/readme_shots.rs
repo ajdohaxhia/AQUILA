@@ -2,22 +2,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
 
-//! README screenshots: AQUILA's main windows painted from a demo song (the starter template's mixer with a short
-//! A minor arrangement on it) in the Studio skin and a chosen theme, as PNG files.
+//! The screens of the program painted to PNG files from a demo song (the starter template's mixer with a short A minor
+//! arrangement on it), as they open on a profile. Without other names, the ones that the README shows:
 //!
-//! `AQUILA_SHOTS=<folder> [AQUILA_THEMES="Cobalt,Graphite"] [AQUILA_SHOT_SCALE=1.5]
-//! cargo test -p os-app --lib readme_shots -- --ignored`
+//! `OPENSTUDIO_USER_DIR=$(mktemp -d) AQUILA_SHOTS=shots cargo run -p os-app --example shots --features shots`
 
-use crate::app::{sampler_channel, skin_theme, App, Win};
+use crate::app::{sampler_channel, App, Win};
 use os_model::{Clip, ClipSource, Id, Note, Pattern, Project, Rgb, SlotPlugin, TimeMarker};
-use os_theme::design::Design;
 use os_ui::Canvas;
 use std::path::{Path, PathBuf};
 
-#[cfg(test)]
-const W: f32 = 1920.0;
-#[cfg(test)]
-const H: f32 = 1080.0;
+const README: [&str; 6] = ["readme-song", "readme-mixer", "readme-piano", "readme-steps", "readme-chains", "readme-immersive"];
 
 fn starter() -> Project {
     os_flp::project::load(&os_flp::FlpFile::parse(include_bytes!("../assets/templates/Lemon Starter.flp")).unwrap()).unwrap()
@@ -217,29 +212,6 @@ fn slot(app: &App, name: &str) -> Option<SlotPlugin> {
     Some(SlotPlugin { id: Id::NONE, name: os_flp::wrapper::WRAPPER.into(), state: os_flp::wrapper::encode(None, &r), midi: Default::default() })
 }
 
-#[cfg(test)]
-fn apply_theme(app: &mut App, theme: &str) {
-    let text = os_theme::presets::PRESETS.iter().find(|(n, _)| *n == theme).map(|(_, t)| t.to_string());
-    app.theme = skin_theme(Design::Lemon, theme, text.as_deref());
-    app.state.fl_text = text;
-    os_theme::set_current(&app.theme.colors);
-}
-
-#[cfg(test)]
-fn demo_app(theme: &str, wav: &Path) -> App {
-    let mut app = App::new(None);
-    app.plugins = crate::plugins::Plugins::default();
-    app.plugins.available = crate::plugins::builtin();
-    app.plugins.effects = crate::plugins::builtin_effects();
-    app.set_design(Design::Lemon, false);
-    app.state.vintage_2005 = false;
-    fill(&mut app, wav);
-    apply_theme(&mut app, theme);
-    app.state.startup_layout_pending = false;
-    app.state.message = None;
-    app
-}
-
 /// The demo song in `app`: patterns, arrangement, the vocal, effects on the buses.
 fn fill(app: &mut App, wav: &Path) {
     let mut p = starter();
@@ -289,6 +261,7 @@ fn fill(app: &mut App, wav: &Path) {
 }
 
 /// Mixer meters as if the song were playing: inserts at musical levels, the master near -6 dB.
+#[cfg(feature = "shots")]
 fn meters(app: &mut App) {
     let n = app.state.session.project.mixer.len();
     app.state.mixer.meters.resize(n.max(app.state.mixer.meters.len()), crate::meters::Meter::default());
@@ -319,12 +292,9 @@ fn meters(app: &mut App) {
     }
 }
 
-#[cfg(test)]
-fn paint(app: &mut App, out: &Path, name: &str, scale: f32, playing: bool) {
-    paint_at(app, out, name, (W, H), scale, playing);
-}
-
-fn paint_at(app: &mut App, out: &Path, name: &str, (w, h): (f32, f32), scale: f32, playing: bool) {
+/// `at`: playback has come to this bar.
+#[cfg(feature = "shots")]
+fn paint_at(app: &mut App, out: &Path, name: &str, (w, h): (f32, f32), scale: f32, playing: bool, at: Option<f64>) {
     let mut c = Canvas::new((w * scale).round() as u32, (h * scale).round() as u32, scale).unwrap();
     for _ in 0..4 {
         app.tick();
@@ -333,6 +303,10 @@ fn paint_at(app: &mut App, out: &Path, name: &str, (w, h): (f32, f32), scale: f3
     app.state.message = None;
     if playing {
         meters(app);
+    }
+    if let Some(bar) = at {
+        let (song, tick) = (app.state.song_mode, bar * 4.0 * f64::from(app.state.project.ppq));
+        app.show_playback(crate::app::Shown { playing: true, song, tick, ..Default::default() });
     }
     app.invalidate();
     // What no view paints shows through in a colour that none of them uses.
@@ -343,18 +317,16 @@ fn paint_at(app: &mut App, out: &Path, name: &str, (w, h): (f32, f32), scale: f3
     c.pixmap.save_png(out.join(format!("{name}.png"))).unwrap();
 }
 
-#[cfg(test)]
-fn only(app: &mut App, win: Win, browser: bool) {
-    app.state.show_browser = browser;
-    app.state.z = vec![win];
-    if let Some(i) = win.slot() {
-        app.state.wins[i].maxed = true;
-        app.state.wins[i].mini = false;
-    }
+/// The bar that playback has reached in a screen of the README; the piano roll and the steps play their pattern.
+#[cfg(feature = "shots")]
+fn readme_bar(name: &str) -> Option<f64> {
+    name.strip_prefix("readme-").map(|name| match name { "piano" => 1.3, "steps" => 0.8, _ => 21.6 })
 }
 
-/// One screen of the program as it opens on a profile (`OPENSTUDIO_USER_DIR`), by name.
+/// One screen of the program as it opens on a profile (`OPENSTUDIO_USER_DIR`), by name. "readme-mixer" is the mixer as
+/// the README shows it, with the whole song in view.
 fn scene(name: &str, wav: &Path, size: (f32, f32)) -> Option<App> {
+    let (name, readme) = name.strip_prefix("readme-").map_or((name, false), |name| (name, true));
     let mut app = App::new(None);
     app.plugins = crate::plugins::Plugins::default();
     app.plugins.available = crate::plugins::builtin();
@@ -368,6 +340,14 @@ fn scene(name: &str, wav: &Path, size: (f32, f32)) -> Option<App> {
     let mut c = Canvas::new(size.0 as u32, size.1 as u32, 1.0).unwrap();
     app.paint(&mut c, None);
     let s = &mut app.state;
+    if readme {
+        // The track and its mixer insert that the inspector shows.
+        (s.playlist.track, s.selected_mixer) = match name { "piano" => (2, 26), "steps" => (0, 8), _ => (6, 32) };
+        s.session.project.info.title = Some("Summer".into());
+        s.song_mode = !matches!(name, "piano" | "steps");
+        s.show_browser = false;
+        s.playlist_bar_w = 38.0;
+    }
     match name {
         "empty" | "song" => {}
         "mixer" => s.raise(Win::Mixer),
@@ -489,15 +469,29 @@ fn scene(name: &str, wav: &Path, size: (f32, f32)) -> Option<App> {
             app.state.plugdb.rebuild(&app.state.session.plugins);
             crate::plugin_picker::open(&mut app, crate::plugin_menu::Target::Fx(Some(0)));
             if name == "chains" { crate::plugin_picker::show_chains(&mut app); }
+            if name == "chains" && readme { crate::plugin_picker::act(&mut app, crate::plugin_picker::Hit::ChainGroup(1)); }
         }
         "plugin" => app.act(crate::app::Action::ChannelSelect(5)),
+        // The buses placed around the listener, over the mixer.
+        "immersive" => {
+            use crate::immersive::{open, press, Hit};
+            s.raise(Win::Mixer);
+            for (insert, place) in (2..).zip([None, Some((0.0, 0.5, 0.0, 0.35)), Some((-0.4, 0.75, 0.0, 0.1)), Some((0.72, -0.15, 0.45, 0.45)), Some((0.0, 0.97, 0.15, 0.1)), Some((-0.62, -0.6, 0.85, 0.6))]) {
+                if let Some(track) = crate::mixer::track_mut(s, insert) {
+                    track.routes = vec![0];
+                    track.room = place.map(|(x, y, z, size)| os_model::Room { x, y, z, size });
+                }
+            }
+            open(&mut app);
+            press(&mut app, Hit::Row(5), 0.0, 0.0);
+        }
         _ => return None,
     }
     Some(app)
 }
 
-/// `cargo run -p os-app --example shots --features shots`: the screens named in `AQUILA_SCENES` (all of them without
-/// it) at `AQUILA_SHOT_SIZE` (1710x1011) and `AQUILA_SHOT_SCALE` (2), into the folder `AQUILA_SHOTS`.
+/// The screens named in `AQUILA_SCENES` (the README's without it) at `AQUILA_SHOT_SIZE` (1710x1011) and
+/// `AQUILA_SHOT_SCALE` (2), into the folder `AQUILA_SHOTS`.
 #[cfg(feature = "shots")]
 pub fn run() {
     let var = |k: &str, d: &str| std::env::var(k).unwrap_or_else(|_| d.into());
@@ -507,50 +501,19 @@ pub fn run() {
     let (w, h) = size.split_once('x').unwrap();
     let size: (f32, f32) = (w.parse().unwrap(), h.parse().unwrap());
     let scale: f32 = var("AQUILA_SHOT_SCALE", "2").parse().unwrap();
-    let wav = out.join("demo-vocal.wav");
+    let wav = out.join("Vocal.wav");
     if !wav.exists() { vocal_wav(&wav, 124.0); }
-    for name in var("AQUILA_SCENES", "empty,song,mixer,piano,steps,settings").split(',') {
+    for name in var("AQUILA_SCENES", &README.join(",")).split(',') {
         let Some(mut app) = scene(name, &wav, size) else { eprintln!("no scene {name}"); continue };
-        paint_at(&mut app, &out, name, size, scale, name != "empty");
+        paint_at(&mut app, &out, name, size, scale, name != "empty", readme_bar(name));
         println!("{name}");
     }
 }
 
 #[test]
-#[ignore = "writes README screenshots to AQUILA_SHOTS"]
-fn readme_shots() {
-    let out = PathBuf::from(std::env::var_os("AQUILA_SHOTS").expect("AQUILA_SHOTS"));
-    std::fs::create_dir_all(&out).unwrap();
-    let scale: f32 = std::env::var("AQUILA_SHOT_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1.5);
-    let wav = out.join("demo-vocal.wav");
+fn the_screens_of_the_readme_open() {
+    let wav = std::env::temp_dir().join(format!("aquila-readme-{}.wav", std::process::id()));
     vocal_wav(&wav, 124.0);
-    let themes = std::env::var("AQUILA_THEMES").unwrap_or_else(|_| "Cobalt".into());
-    for theme in themes.split(',').map(str::trim) {
-        let tag = theme.replace(' ', "_");
-        // Playlist with the browser.
-        let mut app = demo_app(theme, &wav);
-        only(&mut app, Win::Playlist, true);
-        paint(&mut app, &out, &format!("{tag}-playlist"), scale, false);
-        // Mixer, the lead vocal's insert selected.
-        let mut app = demo_app(theme, &wav);
-        only(&mut app, Win::Mixer, false);
-        app.state.selected_mixer = 1;
-        paint(&mut app, &out, &format!("{tag}-mixer"), scale, true);
-        // Piano roll: the lead hook, chords as ghost notes.
-        let mut app = demo_app(theme, &wav);
-        only(&mut app, Win::PianoRoll, false);
-        app.state.selected_channel = 5;
-        crate::patterns::select(&mut app.state, 3);
-        let mut c = Canvas::new(64, 64, 1.0).unwrap();
-        app.paint(&mut c, None);
-        app.state.piano.scroll_y = (app.state.piano.scroll_y - 150.0).max(0.0);
-        paint(&mut app, &out, &format!("{tag}-piano"), scale, false);
-        // Channel rack over the playlist.
-        let mut app = demo_app(theme, &wav);
-        only(&mut app, Win::Playlist, false);
-        app.state.z = vec![Win::Playlist, Win::ChannelRack];
-        crate::patterns::select(&mut app.state, 1);
-        paint(&mut app, &out, &format!("{tag}-rack"), scale, false);
-    }
+    for name in README { assert!(scene(name, &wav, (1200.0, 800.0)).is_some(), "{name}"); }
     let _ = std::fs::remove_file(&wav);
 }
