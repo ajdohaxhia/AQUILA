@@ -39,7 +39,18 @@ pub struct KeyMsg {
     pub alt: bool,
 }
 
+#[cfg(not(test))]
 static KEYS: Mutex<Vec<KeyMsg>> = Mutex::new(Vec::new());
+// Tests run side by side, each with an app that takes the keys that wait.
+#[cfg(test)]
+thread_local! { static KEYS: Mutex<Vec<KeyMsg>> = const { Mutex::new(Vec::new()) }; }
+
+fn keys<R>(with: impl FnOnce(&mut Vec<KeyMsg>) -> R) -> Option<R> {
+    #[cfg(not(test))]
+    return KEYS.lock().ok().map(|mut keys| with(&mut keys));
+    #[cfg(test)]
+    KEYS.with(|keys| keys.lock().ok().map(|mut keys| with(&mut keys)))
+}
 
 /// (editor area window, message) since the last `take_link`.
 static LINK: Mutex<Vec<(isize, LinkMsg)>> = Mutex::new(Vec::new());
@@ -92,7 +103,7 @@ pub(crate) fn promote_editor_timer(hwnd: isize) {
 
 /// Keys seen since the last call (UI thread).
 pub fn take_keys() -> Vec<KeyMsg> {
-    KEYS.lock().map(|mut k| std::mem::take(&mut *k)).unwrap_or_default()
+    keys(std::mem::take).unwrap_or_default()
 }
 
 static KEY_HOOK: Once = Once::new();
@@ -123,7 +134,7 @@ unsafe extern "system" fn key_hook(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT
                     let down = |vk: u16| GetKeyState(i32::from(vk)) < 0;
                     let (key, consumed) = editor_key_event(wp, lp, down(VK_CONTROL), down(VK_MENU), down(windows_sys::Win32::UI::Input::KeyboardAndMouse::VK_SHIFT));
                     if let Some(key) = key {
-                        if let Ok(mut keys) = KEYS.lock() { keys.push(key); }
+                        keys(|keys| keys.push(key));
                         if consumed || (key.pressed && wp == usize::from(VK_ESCAPE)) { os_clap::wake(); }
                     }
                     // Project undo and plain-Space transport are handled only by the host.
@@ -150,7 +161,7 @@ fn native_editor_space_toggles_transport_once_even_if_the_editor_forwards_it() {
         take_keys();
         for playing in [true, false, true, false] {
             let (key, consumed) = editor_key_event(usize::from(VK_SPACE), 0x39 << 16, false, false, false);
-            KEYS.lock().unwrap().push(key.unwrap());
+            keys(|keys| keys.push(key.unwrap()));
             // Some editors forward an unconsumed Space to the main window.
             if !consumed { app.key(&Key::Named(NamedKey::Space), false, false); }
             app.plugin_tick();
@@ -159,7 +170,7 @@ fn native_editor_space_toggles_transport_once_even_if_the_editor_forwards_it() {
             assert!(consumed && key.is_none(), "held Space must not reach either transport path again");
             let (key, consumed) = editor_key_event(usize::from(VK_SPACE), (0x39 << 16) | (1 << 31), false, false, false);
             assert!(consumed);
-            KEYS.lock().unwrap().push(key.unwrap());
+            keys(|keys| keys.push(key.unwrap()));
             app.plugin_tick();
             assert_eq!(app.transport.playing(), playing, "release must not toggle transport");
         }
