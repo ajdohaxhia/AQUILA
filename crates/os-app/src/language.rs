@@ -150,6 +150,8 @@ impl Language {
             "Show startup splash screen" => ["Afficher l’écran de démarrage", "Mostrar la pantalla de inicio", "Startbildschirm anzeigen", "Mostrar tela de inicialização", "Mostra schermata iniziale"],
             "Workspace" => ["Espace de travail", "Espacio de trabajo", "Arbeitsbereich", "Área de trabalho", "Area di lavoro"],
             "Apply" => ["Appliquer", "Aplicar", "Anwenden", "Aplicar", "Applica"],
+            "Yes" => ["Oui", "Sí", "Ja", "Sim", "Sì"],
+            "No" => ["Non", "No", "Nein", "Não", "No"],
             "Cancel" => ["Annuler", "Cancelar", "Abbrechen", "Cancelar", "Annulla"],
             "Restore defaults" => ["Rétablir les valeurs par défaut", "Restaurar valores predeterminados", "Standardwerte wiederherstellen", "Restaurar padrões", "Ripristina predefiniti"],
             "Output device" => ["Périphérique de sortie", "Dispositivo de salida", "Ausgabegerät", "Dispositivo de saída", "Dispositivo di uscita"],
@@ -224,6 +226,22 @@ fn missing(source: &str) {
 #[cfg(test)]
 mod deeper_tests {
     use super::*;
+    #[test]
+    fn stem_separation_speaks_italian() {
+        use crate::stem_engine::{Model, Progress};
+        let size = |model: Model| format!("Download the separation model ({} MB)?", model.megabytes());
+        let (four, six) = (size(Model::Four), size(Model::Six));
+        for words in [
+            "Yes", "Separate", "Stem separation", "Stem separation...", "4 stems", "6 stems", "Drum separation", "All stems", "Vocals",
+            "Drums", "Bass", "Instruments", "Guitar", "Original", "Mute clip", "Mute track", "Do nothing", "Group Playlist tracks",
+            "Assign to new Mixer tracks", "Limit CPU usage", "Safe mode", &four, &six, "Preparing stem separation...",
+            Progress::Downloading(0, 1).told().0, Progress::Separating(0.0).told().0, "Stopping stem separation...",
+            "Your original sample is unchanged.", "Remove the old separation engine?", "The stems it made are kept.", "Remove", "Keep",
+        ] {
+            assert_ne!(Language(catalog::ITALIAN).text(words), words);
+        }
+    }
+
     #[test]
     fn language_files_static_commands_translate_but_names_remain_literal() {
         use crate::playlist::{PItem,Cmd};

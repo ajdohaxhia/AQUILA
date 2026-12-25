@@ -38,7 +38,7 @@ pub(crate) fn look(folder: &Path) {
 pub(crate) fn offer(app: &mut App) {
     let Some((folder, bytes)) = FOUND.lock().unwrap_or_else(PoisonError::into_inner).take() else { return };
     let question =
-        format!("Remove the old separation engine ({:.1} GB)? The stems it made are kept.", bytes as f64 / 1e9);
+        format!("Remove the old separation engine?\n{:.1} GB\nThe stems it made are kept.", bytes as f64 / 1e9);
     app.show_msg(
         Msg::new(Kind::Question, "Stem separation", spans(&[&question]), &[Answer::Yes, Answer::No],
             Then::StemOldEngine(folder))
@@ -129,7 +129,7 @@ mod tests {
         put("models/drums.ckpt", 100);
         assert_eq!(ask(&mut app), None, "the drum pieces need the engine");
         fs::remove_file(old.join("models/drums.ckpt")).unwrap();
-        let text = "Remove the old separation engine (2.3 GB)? The stems it made are kept.";
+        let text = "Remove the old separation engine?\n2.3 GB\nThe stems it made are kept.";
         assert_eq!(ask(&mut app).as_deref(), Some(text));
         app.dialog_click(DHit::Button(1));
         assert!(old.join("environment/lib/torch.so").is_file(), "Keep keeps it");

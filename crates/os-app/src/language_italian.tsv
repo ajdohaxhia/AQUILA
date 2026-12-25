@@ -31,7 +31,7 @@
 3036 profile settings	Impostazioni profilo 3036
 4 stems	4 stem
 5 ms fades at audio cuts	Fade di 5 ms ai tagli audio
-6 stems	6 tracce
+6 stems	6 stem
 : {e}	: {e}
 : {e}.	: {e}.
 ? The current workspace stays as it is.	? Lo spazio di lavoro attuale resta com'è.
@@ -2298,3 +2298,21 @@ Choose color...	Scegli colore…
 Transpose	Trasponi
 Note properties...	Proprietà della nota…
 drag	trascina
+Separate	Separa
+Keep	Tieni
+Mute clip	Clip in mute
+Mute track	Traccia in mute
+Do nothing	Lascia com'è
+Mute source clip	Clip in mute
+Mute source track	Traccia in mute
+Separating...	Separazione in corso...
+Downloading the separation model...	Scaricamento del modello di separazione...
+Remove the old separation engine?	Rimuovere il vecchio motore di separazione?
+The stems it made are kept.	Gli stem che ha creato restano.
+Removing the old separation engine	Rimozione del vecchio motore di separazione
+Your original sample is unchanged.	Il sample originale non è cambiato.
+The separation model is missing. Choose Stem separation again to download it.	Manca il modello di separazione. Scegli di nuovo Separazione stem per scaricarlo.
+The separation model was damaged. Choose Stem separation again to download it.	Il modello di separazione era danneggiato. Scegli di nuovo Separazione stem per scaricarlo.
+The downloaded model failed verification. Please try again.	Il modello scaricato non ha superato la verifica. Riprova.
+Stem separation is already running	La separazione degli stem è già in corso
+Resolve...	Risolvi...

@@ -195,11 +195,16 @@ fn mixer_insert_box(ui: &mut Ui, s: &State, m: &Modal, form: &crate::mixer::Inse
 }
 
 fn msg_box(ui: &mut Ui, s: &State, m: &Modal, msg: &Msg) {
-    if studio::on(ui) && !matches!(msg.then, crate::dialog::Then::StemChoose(..)) { return studio::alert(ui, s, m, msg); }
+    if studio::on(ui) {
+        return match msg.then {
+            crate::dialog::Then::StemChoose(_, options) => studio::stems(ui, s, m, msg, options),
+            _ => studio::alert(ui, s, m, msg),
+        };
+    }
     let t = ui.t;
     let lemon = lemon(ui);
     let font = Font::new(14);
-    let lines = wrap(ui, font, &msg.text, MAX_W - TEXT_X - TEXT_R);
+    let lines = wrap(ui, font, &said(msg), MAX_W - TEXT_X - TEXT_R);
     let text_w = lines.iter().map(|l| line_width(ui, font, l)).fold(0.0, f32::max);
     let bf = Font::new(13);
     let widths: Vec<f32> = (0..msg.buttons.len()).map(|i| (ui.c.text_width(bf, tr(msg.label(i))) + 28.0).max(BTN_W).round()).collect();
@@ -233,17 +238,17 @@ fn msg_box(ui: &mut Ui, s: &State, m: &Modal, msg: &Msg) {
         let fraction=if total>0 {(done as f64/total as f64).clamp(0.0,1.0) as f32} else {0.0};
         ui.c.fill_rrect(bar,4.0,t.s(WELL));
         if fraction>0.0 {ui.c.fill_rrect(Rect::new(bar.x,bar.y,bar.w*fraction,bar.h),4.0,t.brand_lit(brand::MAIN));}
-        let label=if total>0 {format!("{:.1} / {:.1} MB  -  {}%",done as f64/1_000_000.0,total as f64/1_000_000.0,(fraction*100.0).floor() as u32)} else {"Preparing files...".into()};
+        let label=if total==crate::dialog::PERCENT {format!("{done}%")} else if total>0 {format!("{:.1} / {:.1} MB  -  {}%",done as f64/1_000_000.0,total as f64/1_000_000.0,(fraction*100.0).floor() as u32)} else {"Preparing files...".into()};
         ui.c.text(Font::new(12),bar.x,bar.y+14.0,t.text_dim,&label);
     }
     if let Some(options) = choices {
         use crate::stem_separation::{Choice, Model, SourceAction, DRUM_VISIBILITY};
         let x = r.x + TEXT_X;
         let y = body.bottom() - 306.0;
-        ui.c.text(font, x, y, t.text_dim, "Model");
-        ui.c.text(font, x, y + 50.0, t.text_dim, "Stems to extract");
-        ui.c.text(font, x, y + 166.0, t.text_dim, "When done");
-        ui.c.text(font, x, y + 242.0, t.text_dim, "Troubleshooting");
+        ui.c.text(font, x, y, t.text_dim, tr("Model"));
+        ui.c.text(font, x, y + 50.0, t.text_dim, tr("Stems to extract"));
+        ui.c.text(font, x, y + 166.0, t.text_dim, tr("When done"));
+        ui.c.text(font, x, y + 242.0, t.text_dim, tr("Troubleshooting"));
         let mut option = |choice, label, on, x, y, width, radio| {
             let b = Rect::new(x, y + 4.0, 15.0, 15.0);
             let area = Rect::new(x - 4.0, y, width, 24.0);
@@ -258,6 +263,8 @@ fn msg_box(ui: &mut Ui, s: &State, m: &Modal, msg: &Msg) {
                     kit::tick(ui.c, b, t.glyph);
                 }
             }
+            let label = tr(label);
+            let font = ui.c.fit_font(font, label, width - 26.0);
             ui.c.text(font, b.x + 22.0, y + 2.0, t.text, label);
         };
         option(Choice::Model(Model::Four), "4 stems", options.model == Model::Four, x, y + 20.0, 104.0, true);
@@ -307,6 +314,14 @@ fn msg_box(ui: &mut Ui, s: &State, m: &Modal, msg: &Msg) {
         let hov = enabled && ui.hit(b, act, msg.label(i));
         button(ui, b, msg.label(i), i == msg.focus, hov, down, enabled && show_accelerators);
         bx += bw + 6.0;
+    }
+}
+
+/// The message in the language of the interface, line by line. One with a name in it stays as it is.
+fn said(msg: &Msg) -> Vec<(String, bool)> {
+    match msg.text.as_slice() {
+        [(text, false)] => vec![(text.split('\n').map(tr).collect::<Vec<_>>().join("\n"), false)],
+        text => text.to_vec(),
     }
 }
 

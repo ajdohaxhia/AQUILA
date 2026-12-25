@@ -5,6 +5,7 @@
 //! Stem separation without Python: an audio file and a model go in; aligned WAV files, progress and cancelling come out.
 //! `os_stems` runs the model inside the program. This module downloads the model once, checks it and writes the files.
 //! It knows nothing of clips, tracks and dialogs, which are `stem_separation`'s. No audio leaves the computer.
+use crate::dialog::PERCENT;
 use os_stems::{Network, Stem};
 use sha2::{Digest, Sha256};
 use std::{
@@ -53,13 +54,12 @@ pub(crate) enum Progress {
     Separating(f32),
 }
 
-impl std::fmt::Display for Progress {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match *self {
-            Progress::Downloading(done, all) => {
-                write!(f, "Downloading the separation model: {} / {} MB", megabytes(done), megabytes(all))
-            }
-            Progress::Separating(done) => write!(f, "Separating: {}%", (done * 100.0) as u32),
+impl Progress {
+    /// What is going on, and how much of it is done out of how much: bytes, or hundredths (`dialog::PERCENT`).
+    pub(crate) fn told(self) -> (&'static str, (u64, u64)) {
+        match self {
+            Progress::Downloading(done, all) => ("Downloading the separation model...", (done, all)),
+            Progress::Separating(done) => ("Separating...", ((done * 100.0) as u64, PERCENT)),
         }
     }
 }
@@ -503,8 +503,8 @@ mod tests {
             }
             assert!(asset.stem("kick").is_err());
         }
-        assert_eq!(Progress::Downloading(41_000_000, FOUR.size).to_string(), "Downloading the separation model: 41 / 166 MB");
-        assert_eq!(Progress::Separating(0.429).to_string(), "Separating: 42%");
+        assert_eq!(Progress::Downloading(41, FOUR.size).told(), ("Downloading the separation model...", (41, FOUR.size)));
+        assert_eq!(Progress::Separating(0.429).told(), ("Separating...", (42, PERCENT)));
     }
 
     /// The real models on a real song. `AQUILA_STEMS_ROOT` is a scratch folder for the models, which are downloaded

@@ -731,7 +731,7 @@ Choose **Drum separation** for a drum loop or an isolated drum track. Pick **Kic
 
 The optional DrumSep model by aufr33 and jarredou is a separate 438 MB download. Its commercial use terms are unconfirmed. It needs a separate Python engine that takes several gigabytes of space. AQUILA asks before downloading either. Hide this option under **Settings > Visibility > Playlist > Drum separation** without changing existing tracks.
 
-Under **When done**, choose whether to mute the source clip, mute its whole Playlist track, or leave it as it is. **Group Playlist tracks** puts the stems in the source track's group. **Assign to new Mixer tracks** routes each stem to its own unused insert. **Limit CPU usage** reduces the worker's thread count. **Safe mode** uses one thread and disables the accelerated CPU backend. Both make separation slower.
+Next to **Original**, choose whether to mute the source clip, mute its whole Playlist track, or leave it as it is. **Group Playlist tracks** puts the stems in the source track's group. **Assign to new Mixer tracks** routes each stem to its own unused insert. **Limit CPU usage** reduces the worker's thread count. **Safe mode** uses one thread and disables the accelerated CPU backend. Both make separation slower.
 
 To show or hide **Stem separation clip command**, open **Settings > Visibility > Playlist > Stem separation clip command**. It is shown by default and the setting is saved per profile.
 The finished stems are separate audio files and Playlist tracks. Keep the project data folder with the session when sharing it. If a download fails, choose Stem separation again to retry. For drum separation, details are written to setup.log in the Stem separation folder.

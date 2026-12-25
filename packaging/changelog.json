@@ -4,6 +4,15 @@
   "sections": [
     {
       "date": "2026-12-25",
+      "title": "AQUILA · stem separation without Python",
+      "changes": [
+        "Choose Stem separation from an audio clip's menu to split it into vocals, drums, bass and instruments, or into six stems with guitar and piano. AQUILA now does it by itself: the first use downloads 166 MB instead of several GB, then it works without an internet connection.",
+        "Together the stems add up to the original clip. A bar shows how far the separation is, and you can cancel it at any time.",
+        "In Italian, questions now answer with Sì and No, and more messages are translated."
+      ]
+    },
+    {
+      "date": "2026-12-25",
       "title": "AQUILA · new interface, vocal chains and immersive mix",
       "changes": [
         "AQUILA has a new interface. The library, the inspector, the arrangement and the editors share one window, with one bar at the top for playback, tempo and position. Channel strips, plug-in windows, menus and dialogs follow the same look. The Console skin and ML Studio's looks are still in Settings > Appearance.",

@@ -102,10 +102,11 @@ pub(super) fn alert(ui: &mut Ui, s: &State, m: &Modal, msg: &Msg) {
     // A question says all it has to say itself; what a report is about stands over it.
     let named = !matches!(msg.title.as_str(), "" | "Confirm" | "AQUILA");
     let pad = 20.0;
-    let long = msg.text.iter().map(|(run, _)| run.chars().count()).sum::<usize>() > 220;
+    let said = said(msg);
+    let long = said.iter().map(|(run, _)| run.chars().count()).sum::<usize>() > 220;
     let room = if long || msg.progress.is_some() { 380.0 } else { 268.0 };
     let text = if named { Font::new(13) } else { Font::new(14).bold() };
-    let lines = wrap(ui, text, &msg.text, room);
+    let lines = wrap(ui, text, &said, room);
     let line = if named { 17.0 } else { 18.0 };
     let title = Font::new(14).bold();
     let heads = if named { wrap(ui, title, &[(tr(&msg.title).to_owned(), false)], room) } else { Vec::new() };
@@ -144,8 +145,9 @@ pub(super) fn alert(ui: &mut Ui, s: &State, m: &Modal, msg: &Msg) {
         let share = if total > 0 { (done as f64 / total as f64).clamp(0.0, 1.0) as f32 } else { 0.0 };
         ui.c.fill_rrect(bar, 3.0, t.sunken_dark);
         if share > 0.0 { ui.c.fill_rrect(Rect::new(bar.x, bar.y, (bar.w * share).max(6.0), bar.h), 3.0, t.main()); }
-        let label = if total > 0 { format!("{:.1} / {:.1} MB  -  {}%", done as f64 / 1_000_000.0, total as f64 / 1_000_000.0, (share * 100.0).floor() as u32) }
-            else { "Preparing download...".into() };
+        let label = if total == crate::dialog::PERCENT { format!("{done}%") }
+            else if total > 0 { format!("{:.1} / {:.1} MB  -  {}%", done as f64 / 1_000_000.0, total as f64 / 1_000_000.0, (share * 100.0).floor() as u32) }
+            else { tr("Preparing download...").into() };
         ui.c.text_center(Font::new(11), Rect::new(bar.x, bar.bottom() + 5.0, bar.w, 14.0), t.text_dim, &label);
     }
     if let Some((_, ticked)) = msg.remember {
@@ -162,6 +164,93 @@ pub(super) fn alert(ui: &mut Ui, s: &State, m: &Modal, msg: &Msg) {
             let w = (whole - 10.0 * (labels.len() - 1) as f32) / labels.len() as f32;
             Rect::new(r.right() - pad - (i + 1) as f32 * w - 10.0 * i as f32, r.y + buttons_y, w, button_h)
         };
+        let act = Action::Dlg(DHit::Button(i));
+        let down = ui.down(b, &act);
+        let hov = ui.hit(b, act, "");
+        button(ui, b, label, i == msg.focus, hov, down);
+    }
+}
+
+/// What to separate a clip into: the models beside each other, the stems of the one chosen, then what becomes of the clip
+/// and of the new tracks.
+pub(super) fn stems(ui: &mut Ui, s: &State, m: &Modal, msg: &Msg, options: crate::stem_separation::Options) {
+    use crate::stem_separation::{Choice, Model, SourceAction, DRUM_VISIBILITY};
+    const PAD: f32 = 16.0;
+    const STEP: f32 = 24.0;
+    let drums = options.model.drums();
+    let count = options.model.mask().count_ones() as usize;
+    let card_h = |rows: usize| rows as f32 * STEP + 25.0;
+    // "All stems", the stems two by two, and with the drums whether they are in a whole song.
+    let rows = 1 + count / 2 + usize::from(drums);
+    let rest = CAP_H + 8.0 + 24.0 + 12.0 + 14.0 + STEP + 4.0 + 2.0 * STEP + 12.0 + 26.0 + PAD;
+    // Its top stays where it is while the choice of a model changes its height.
+    let r = place(s, m, 432.0, rest + card_h(5));
+    let r = Rect::new(r.x, r.y, r.w, rest + card_h(rows));
+    m.rect.set(r);
+    frame(ui, r, tr(&msg.title));
+
+    let act = |choice| Action::Dlg(DHit::StemOption(choice));
+    let (x, w) = (r.x + PAD, r.w - 2.0 * PAD);
+    let mut y = r.y + CAP_H + 8.0;
+    let mut models = vec![(Model::Four, "4 stems"), (Model::Six, "6 stems")];
+    if crate::workspace_visibility::shown(DRUM_VISIBILITY) {
+        models.push((if drums { options.model } else { Model::Drums }, "Drum separation"));
+    }
+    let models = models.into_iter().map(|(model, name)| pane::Word {
+        name: tr(name), action: act(Choice::Model(model)), hint: "", on: model == options.model,
+    }).collect();
+    pane::words_in(ui, Rect::new(x, y, w, 24.0), models);
+    y += 24.0 + 12.0;
+
+    let box_ = Rect::new(x, y, w, card_h(rows));
+    card(ui, box_);
+    let (cx, half) = (box_.x + 14.0, (w - 28.0) / 2.0);
+    let line = |k: usize| box_.y + 18.0 + k as f32 * STEP + if k > 0 { 5.0 } else { 0.0 };
+    pane::check(ui, cx, line(0), 2.0 * half, tr("All stems"), act(Choice::All), "", options.selected == options.model.mask());
+    ui.c.fill_cell(Rect::new(cx, line(0) + 14.0, 2.0 * half, 1.0 / ui.c.scale), WHITE.with_alpha(26));
+    for (k, name) in options.model.labels().iter().take(count).enumerate() {
+        let at = cx + (k % 2) as f32 * half;
+        pane::check(ui, at, line(1 + k / 2), half - 8.0, tr(name), act(Choice::Stem(k)), "", options.selected & (1 << k) != 0);
+    }
+    if drums {
+        let mix = options.model == Model::FullMixDrums;
+        let other = if mix { Model::Drums } else { Model::FullMixDrums };
+        pane::check(ui, cx, line(rows - 1), 2.0 * half, tr("Full mix (isolate drums)"), act(Choice::Model(other)), "", mix);
+    }
+    y = box_.bottom() + 14.0;
+
+    let name = tr("Original");
+    let lead = ui.c.text_width(Font::new(12), name).ceil() + 10.0;
+    pane::before(ui, x + lead - 10.0, y + 11.0, name);
+    let clip = [(SourceAction::MuteClip, "Mute clip"), (SourceAction::MuteTrack, "Mute track"), (SourceAction::Keep, "Do nothing")];
+    let clip = clip.into_iter().map(|(what, name)| pane::Word {
+        name: tr(name), action: act(Choice::Source(what)), hint: "", on: options.source == what,
+    }).collect();
+    pane::words_in(ui, Rect::new(x + lead, y, w - lead, 22.0), clip);
+    y += STEP + 4.0 + 12.0;
+
+    let half = w / 2.0;
+    for (k, (choice, name, on)) in [
+        (Choice::Group, "Group Playlist tracks", options.grouped),
+        (Choice::Route, "Assign to new Mixer tracks", options.route),
+        (Choice::LimitCpu, "Limit CPU usage", options.limit_cpu),
+        (Choice::Safe, "Safe mode", options.safe),
+    ].into_iter().enumerate() {
+        let at = (x + (k % 2) as f32 * half, y + (k / 2) as f32 * STEP);
+        pane::check(ui, at.0, at.1, half - 6.0, tr(name), act(choice), "", on);
+    }
+
+    // The first answer stands at the right.
+    let mut right = r.right() - PAD;
+    for i in 0..msg.buttons.len() {
+        let label = tr(msg.label(i));
+        let b = Rect::new(right - 96.0, r.bottom() - PAD - 26.0, 96.0, 26.0);
+        right = b.x - 10.0;
+        if options.selected == 0 && msg.buttons[i] == crate::dialog::Answer::Ok {
+            pane::face(ui, b, ui.t.button);
+            ui.c.text_center(Font::new(14), b, ui.t.text_faint, label);
+            continue;
+        }
         let act = Action::Dlg(DHit::Button(i));
         let down = ui.down(b, &act);
         let hov = ui.hit(b, act, "");

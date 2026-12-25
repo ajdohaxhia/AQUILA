@@ -1404,17 +1404,17 @@ Sui master schiacciati da un limiter i test di BetterDeclipper mostrano un recup
 
 **Da fare:** circa 110 scritte dell'editor dei temi ancora in inglese; le lettere su Windows e Linux; il movimento nel tempo nel mix immersivo; il resto di SoundCraft. Gli stem senza Python sono in §34. Rami ancora separati: `claude/command-search` (ricerca delle funzioni), `claude/angry-lumiere-c18909` (declipper).
 
-## 34. Stem senza Python — 2026-12-24, branch `claude/stem-onnx`, pull request verso `michael-lane`
+## 34. Stem senza Python — unito a `michael-lane` il 25 dicembre 2026 (pull request 1)
 
 La separazione degli stem gira **dentro il programma** da un modello ONNX. Il primo uso scarica 166 MB (136 MB per i sei stem) invece di diversi GB, poi funziona senza rete. Dettagli in `crates/os-stems/README.md`.
 
 ### Cosa cambia per chi la usa
 
 - **Clip audio ▸ Stem separation...** è al primo livello del menu, non più sotto Audio processing.
-- Una sola domanda, solo al primo uso: "Download the separation model (166 MB)?". Poi il download, il lavoro in percentuale e Cancel, che ha effetto alla fine del segmento in corso.
+- Una sola domanda, solo al primo uso: "Download the separation model (166 MB)?". Poi il download e il lavoro, con una barra e Cancel, che ha effetto alla fine del segmento in corso.
 - Gli stem ora **risommano alla clip**: "other" è la clip meno gli altri stem, non la risposta della rete.
 - Come prima: scelta degli stem, tracce nuove con un solo passo di undo, clip originale silenziata, nessun import se la clip è cambiata, ML Chop.
-- **4 o 6 stem** dal dialogo della 1.2. "Limit CPU usage" dà al motore 2 thread, "Safe mode" 1. **I pezzi di batteria (Drum separation) usano ancora Python:** non c'è un loro modello ONNX.
+- **4 o 6 stem** dal dialogo della 1.2, che nello stile Studio ha una finestra sua (`stems` in `views/dialog/studio.rs`). Negli altri stili è quello di prima, ma tradotto. "Limit CPU usage" dà al motore 2 thread, "Safe mode" 1. **I pezzi di batteria (Drum separation) usano ancora Python:** non c'è un loro modello ONNX.
 
 ### Tempo e memoria
 
@@ -1434,6 +1434,7 @@ Con altre compilazioni in corso un segmento passa da 2 a 15 s: misurare solo a M
 - **`fourier.rs`**: le trasformate di Fourier con FFT. Nei file ONNX sono convoluzioni con nuclei da 4096 campioni, circa un quarto dei calcoli con 4 stem e un terzo con 6: si taglia il grafo e si fanno fuori dalla rete.
 - **`stem_engine.rs`** (nuovo): file audio, modello, stem e thread in ingresso; cartella di WAV, avanzamento e annullamento in uscita. Scarica i modelli, fissati per revisione e SHA-256; il file prende il suo posto solo se è intero e giusto, e l'SHA-256 si ricontrolla a ogni uso.
 - **`stem_separation.rs`**: cambia solo dove chiama il motore. `network()` dice quale modello serve una scelta; `None` (batteria) vuol dire motore Python, che resta com'era.
+- **Messaggi**: il testo di ogni finestra di messaggio passa ora dalla traduzione, riga per riga (`said` in `views/dialog.rs`); una riga con un numero o un nome dentro resta in inglese, quindi i numeri vanno su una riga loro o nella barra (`Msg::progress`, in byte o in centesimi con `dialog::PERCENT`).
 - **`stem_old_engine.rs`** (nuovo): il motore Python già installato non viene toccato. Dopo una separazione riuscita l'app chiede una volta sola se toglierlo; restano comunque la sua cartella `Separated` (i progetti la usano) e ogni file che non è suo. Se ci sono i modelli della batteria non chiede nulla.
 
 ### Trappole
@@ -1458,6 +1459,6 @@ Fatta il 25 dicembre nella pull request 1: file di `michael-lane`, poi solo gli 
 - Risposta della rete, su un segmento con valori fino a 4,89: `rten` tagliato più FFT contro il file intero in ONNX Runtime, scarto massimo 9,1e-4 (77 dB). Viene dai nuclei a 16 bit delle trasformate nei file, non da `rten`: ONNX Runtime con lo stesso taglio ha lo stesso scarto.
 - **Altre piattaforme** (CI della pull request 1). Windows e Linux: verde. Mac Intel: l'app intera compila e i test degli stem passano; al primo giro 7 test di altre parti erano rossi, 5 anche in `michael-lane`. Venivano dalla frequenza della scheda audio vera (ora simulata in tutti i test) e da una soglia di velocità.
 - **Nuovo file sorgente, anche uno script di prova**: serve l'intestazione di copyright, la controlla `cargo test -p watermark`. La prima CI è stata rossa solo per questo.
-- **Mai provata aprendo l'app a mano**: menu, dialogo, tracce nuove e undo passano dai test, il motore vero dal test sulla canzone.
+- **Provata nell'app vera il 25 dicembre** con clic veri (`tocca.sh`), su 30 secondi di canzone: 4 stem in 11 s, 6 in 10 s, tracce nuove e originale in muto, somma degli stem meno originale sotto −91 dB, annullamento a metà senza resti, modello mancante e modello rovinato. Non provato lì: il download vero (lo prova un server locale nei test) e undo da tastiera (passa dai test).
 - **Lanciare i test di `os-app` a mano** richiede `DEVELOPER_DIR=/Library/Developer/CommandLineTools` anche mentre girano (compilano il motore vocale) e `OPENSTUDIO_USER_DIR` su una cartella vuota, altrimenti vedono il profilo vero.
 - Per rifare le misure: `a_real_song_becomes_four_and_six_stems` (ignorato, vuole `AQUILA_STEMS_ROOT` e `AQUILA_STEMS_SONG`).

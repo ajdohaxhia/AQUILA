@@ -5,7 +5,7 @@
 //! Opt-in, private stem runtime. Downloads and inference never run on the UI/audio thread.
 use crate::{
     app::{App, State},
-    dialog::{spans, Answer, Body, Kind, Msg, Then},
+    dialog::{spans, Answer, Body, Kind, Msg, Then, PERCENT},
     playlist as pl,
     stem_engine, stem_old_engine,
 };
@@ -192,7 +192,9 @@ pub struct Job {
     channel: Channel,
     started: Instant,
     phase: String,
-    shown: String,
+    /// How far the phase is, for a bar; `None` if only its words tell.
+    bar: Option<(u64, u64)>,
+    shown: (String, Option<(u64, u64)>),
     options: Options,
 }
 impl Drop for Job {
@@ -202,6 +204,7 @@ impl Drop for Job {
 }
 enum Event {
     Phase(String),
+    At(stem_engine::Progress),
     Done(Result<tempfile::TempDir>),
 }
 fn root() -> Result<PathBuf> {
@@ -375,7 +378,9 @@ fn separate(
     };
     let stems: Vec<_> = indices(options.selected).map(|n| STEMS[n]).collect();
     let threads = if options.safe { 1 } else if options.limit_cpu { 2 } else { 4 };
-    let out = stem_engine::separate(input, model, &stems, threads, allow_install, stop, |p| phase(tx, &p.to_string()))?;
+    let out = stem_engine::separate(input, model, &stems, threads, allow_install, stop, |p| {
+        let _ = tx.send(Event::At(p));
+    })?;
     stem_old_engine::look(root);
     Ok(out)
 }
@@ -464,7 +469,8 @@ pub fn start(app: &mut App, i: usize, install: bool, options: Options) {
         channel,
         started: Instant::now(),
         phase: "Preparing stem separation...".into(),
-        shown: String::new(),
+        bar: network(options.model).map(|_| (0, PERCENT)),
+        shown: Default::default(),
         options,
     });
     app.show_msg(Msg::new(
@@ -474,6 +480,7 @@ pub fn start(app: &mut App, i: usize, install: bool, options: Options) {
         &[Answer::Cancel],
         Then::StemCancel,
     ));
+    show(app);
     std::thread::spawn(move || {
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             separate(&r, &input, install, &stop, &tx, options)
@@ -504,7 +511,11 @@ pub fn tick(app: &mut App) {
     let mut done = None;
     loop {
         match job.rx.try_recv() {
-            Ok(Event::Phase(s)) => job.phase = s,
+            Ok(Event::Phase(s)) => (job.phase, job.bar) = (s, None),
+            Ok(Event::At(progress)) => {
+                let (phase, bar) = progress.told();
+                (job.phase, job.bar) = (phase.into(), Some(bar));
+            }
             Ok(Event::Done(r)) => {
                 done = Some(r);
                 break;
@@ -542,21 +553,25 @@ pub fn tick(app: &mut App) {
         app.modal_changed();
         return;
     }
-    let text = if job.cancel.load(Ordering::Relaxed) {
-        "Stopping stem separation...".into()
+    show(app);
+}
+/// Brings the box that waits for the job up to date.
+fn show(app: &mut App) {
+    let Some(job) = &mut app.stem_job else { return };
+    let elapsed = job.started.elapsed().as_secs();
+    let now = if job.cancel.load(Ordering::Relaxed) {
+        ("Stopping stem separation...".into(), None)
+    } else if job.bar.is_some() {
+        (job.phase.clone(), job.bar)
     } else {
-        format!(
-            "{}\n\nElapsed: {}:{:02}\nYour audio stays on this computer. You can cancel safely.",
-            job.phase,
-            job.started.elapsed().as_secs() / 60,
-            job.started.elapsed().as_secs() % 60
-        )
+        (format!("{}\n{}:{:02}", job.phase, elapsed / 60, elapsed % 60), None)
     };
-    if job.shown != text {
-        job.shown = text.clone();
+    if job.shown != now {
+        job.shown.clone_from(&now);
         if let Some(modal) = app.state.dialogs.last_mut() {
             if let Body::Msg(m) = &mut modal.body {
-                m.text = spans(&[&text]);
+                m.text = spans(&[&now.0]);
+                m.progress = now.1;
             }
         }
         app.invalidate();
@@ -1561,6 +1576,59 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+    #[test]
+    fn the_studio_sheet_offers_all_that_a_model_has() {
+        use crate::{app::Action, dialog::DHit};
+        let (mut app, dir, i) = fixture();
+        app.set_design(os_theme::design::Design::Lemon, false);
+        let mut canvas = os_ui::Canvas::new(1280, 800, 1.).unwrap();
+        let place = |app: &App, hit: DHit| app.hits.iter().rev().find(|h| h.action == Action::Dlg(hit)).map(|h| h.rect);
+        request(&mut app, i);
+        let mut top = None;
+        for model in [Model::Four, Model::Six, Model::Drums, Model::FullMixDrums] {
+            app.dialog_click(DHit::StemOption(Choice::Model(model)));
+            app.paint(&mut canvas, None);
+            let sheet = app.state.dialogs.last().unwrap().rect.get();
+            assert_eq!(*top.get_or_insert(sheet.y), sheet.y, "the sheet stays in its place");
+            let count = model.mask().count_ones() as usize;
+            let stems = (0..count).map(Choice::Stem);
+            let source = [SourceAction::MuteClip, SourceAction::MuteTrack, SourceAction::Keep].map(Choice::Source);
+            for choice in stems.chain(source).chain([Choice::All, Choice::Group, Choice::Route, Choice::LimitCpu, Choice::Safe]) {
+                let r = place(&app, DHit::StemOption(choice)).unwrap_or_else(|| panic!("{model:?} without {choice:?}"));
+                assert!(r.x >= sheet.x && r.right() <= sheet.right() && r.y >= sheet.y && r.bottom() <= sheet.bottom(), "{choice:?}");
+            }
+            assert!(place(&app, DHit::StemOption(Choice::Stem(count))).is_none());
+            assert!(place(&app, DHit::Button(0)).is_some());
+        }
+        app.dialog_click(DHit::StemOption(Choice::All));
+        app.paint(&mut canvas, None);
+        assert!(place(&app, DHit::Button(0)).is_none(), "nothing to separate");
+        assert!(place(&app, DHit::Button(1)).is_some());
+        fs::remove_dir_all(dir).unwrap();
+    }
+    #[test]
+    fn the_box_shows_how_far_the_separation_is() {
+        let (mut app, dir, i) = fixture();
+        let (original, channel) = source(&app.state, i).unwrap();
+        let (tx, rx) = mpsc::channel();
+        app.stem_job = Some(Job {
+            rx, cancel: Default::default(), clip: i, original, channel, started: Instant::now(), phase: String::new(),
+            bar: None, shown: Default::default(), options: Options::default(),
+        });
+        app.show_msg(Msg::new(Kind::Info, "Stem separation", spans(&["-"]), &[Answer::Cancel], Then::StemCancel));
+        let mut told = |event| {
+            tx.send(event).unwrap();
+            tick(&mut app);
+            let Body::Msg(m) = &app.state.dialogs.last().unwrap().body else { panic!("a message") };
+            (m.text[0].0.clone(), m.progress)
+        };
+        let half = told(Event::At(stem_engine::Progress::Separating(0.5)));
+        assert_eq!(half, ("Separating...".into(), Some((50, PERCENT))));
+        // The Python engine tells its phases in words alone: the clock shows that it works.
+        let (text, bar) = told(Event::Phase("Isolating drums".into()));
+        assert!(text.starts_with("Isolating drums\n0:0") && bar.is_none(), "{text}");
+        fs::remove_dir_all(dir).unwrap();
+    }
     #[test]
     fn selected_stems_dialog_and_import() {
         for mask in [1u8, 2, 4, 8, 5, 10, 15] {

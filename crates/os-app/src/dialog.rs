@@ -272,9 +272,12 @@ pub struct Msg {
     pub remember: Option<(&'static crate::messages::Message, bool)>,
     /// The buttons' own labels, in the order of `buttons` (empty: the answers' labels, "Yes", "No", ...).
     pub labels: Vec<&'static str>,
-    /// Actual completed/total bytes; None leaves ordinary message boxes unchanged.
+    /// Actual completed/total bytes, or a share of `PERCENT`; None leaves ordinary message boxes unchanged.
     pub progress: Option<(u64, u64)>,
 }
+
+/// The total of a `Msg::progress` that counts hundredths instead of bytes.
+pub const PERCENT: u64 = 100;
 
 impl Msg {
     pub fn new(kind: Kind, title: &str, text: Vec<(String, bool)>, buttons: &[Answer], then: Then) -> Msg {
