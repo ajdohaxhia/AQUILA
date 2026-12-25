@@ -1,18 +1,16 @@
 # AQUILA — Handoff
 
-Status as of 2026-11-29. This document covers what this project is, what was done, where everything lives, how to build and test it, and what is left. Sections 1–19 are the history in English; from section 20 on the notes are in Italian. **Start from section 0**, then section 25 for the latest work.
+Status as of 2026-12-25. This document covers what this project is, what was done, where everything lives, how to build and test it, and what is left. Sections 1–19 are the history in English; from section 20 on the notes are in Italian. **Start from section 0**, then section 31 for the latest work.
 
 ---
 
-## 0. Da dove partire (stato al 2026-11-29)
+## 0. Da dove partire (stato al 2026-12-25)
 
-- **Repo:** questa cartella (SSD esterno), branch `michael-lane`, pulito. HEAD `a246cd1c`, pushato su `ade` (github.com/ajdohaxhia/AQUILA) sia come `michael-lane` sia come `main`. Lemon `upstream/main` (`0aa419ce`) è tutto integrato: al 2026-11-29 non ci sono commit Lemon da unire.
-- **CI verde davvero su Windows, Linux e macOS** (run `46190292521` su `a246cd1c`): 0 test rossi; 88 binari di test su Linux e macOS, 89 su Windows; os-app 1716 test su Linux, 1748 su Windows, 1725 su macOS. Attenzione: a quella run lo step Test era ancora `continue-on-error: true`, quindi la sua "success" da sola non dice che i test passano; dall'8 dicembre 2026 lo step blocca la run (§25.8.1). Leggere i log dello step (comando in §25.7).
-- **Release:** `aquila-v2026.11.29.1` avviata da `a246cd1c` (run `46198894186`, §25.9). La precedente è `aquila-v2026.11.17.3`, con tutti e quattro i pacchetti.
-- **Direzione (owner, 2026-11-27):** AQUILA segue Lemon Studio (`upstream`) e tiene le sue funzioni. ML Studio non è più un riferimento (il repo Dorfhaus non esiste più), ma tutto ciò che è già arrivato da ML resta. Nei conflitti si tengono entrambi, oppure il comportamento ML adattando il test Lemon; i test Lemon di un'interfaccia sostituita vanno `#[ignore = "motivo"]`.
-- **Prossimi passi, in ordine:** (1) verificare la release `aquila-v2026.11.29.1`; (2) togliere `continue-on-error` dallo step Test: fatto l'8 dicembre 2026, ora lo step blocca (§25.8.1); (3) sincronizzare Lemon quando arrivano nuovi commit (§25.6); (4) le funzioni chieste dall'owner per rendere AQUILA unica: un vocal rack che mixa la voce da solo, il mix assistant, un server MCP completo (§25.8).
-- **Build e test in locale:** `/Users/ade/aqbuild/t.sh <pacchetto> <log> [filtri]` (§25.7). Il setup `/Volumes/aquilabuild` di §4 è storico.
-- **Regole:** nessun contatto con michaellanemusic.de; crediti, licenze e il link PayPal di `donate.rs` restano; niente chiavi di firma. Commit, push e release solo con l'ok dell'owner. Per il lavoro sui test l'owner ha chiesto di continuare fino alla CI verde, con commit, push e rilancio della CI; il 2026-11-29 ha chiesto anche di pubblicare le nuove release.
+- **Repo:** branch `michael-lane`, pubblicato su `ade` (github.com/ajdohaxhia/AQUILA) sia come `michael-lane` sia come `main`, sempre in avanzamento veloce. Il 25 dicembre 2026 sono entrati ML Studio 1.2, l'interfaccia nuova, le catene vocali, il mix immersivo e il meglio di SoundCraft (§31).
+- **Fonti:** Lemon Studio (`upstream`) è unito fino a `6fae274b`. Il repo Dorfhaus di ML Studio non esiste più; i suoi progressi arrivano all'owner come zip e si uniscono. Nei conflitti si tengono le funzioni di entrambi; dove hanno costruito la stessa cosa resta quella di AQUILA.
+- **Aspetto (owner):** livello Logic Pro, tutto in una finestra, disegno originale. Lo stile Studio è il predefinito; Console e gli aspetti di ML restano scelte in Settings > Appearance.
+- **Prima di una release:** CI verde su Windows, Linux e macOS (lo step Test blocca la run), poi `gh workflow run aquila-release.yml -R ajdohaxhia/AQUILA --ref michael-lane -f version=AAAA.MM.GG.N -f publish=true` (§25.9). La CI parte da sola con i push su `main`.
+- **Regole:** nessun contatto con michaellanemusic.de; crediti, licenze e il link PayPal di `donate.rs` restano; niente chiavi di firma. Commit, push e release solo con l'ok dell'owner. Ogni materiale usato va in `CREDITS.md`, anche quando l'origine non è documentata; si toglie solo se chi ne ha i diritti lo chiede. Nei nomi e nei testi si dice "immersivo" e "ADM BWF", mai i marchi.
 
 ---
 
@@ -1316,7 +1314,7 @@ Dopo §27 sono arrivati 4 commit su `upstream/main`, fino a `6fae274b` (merge PR
 
 Merge su `michael-lane` con i genitori `9bff40c8` (AQUILA) e `6fae274b` (upstream/main), messaggio "Merge Lemon Studio main into AQUILA".
 
-## 29. Interfaccia ridisegnata al livello di Logic Pro (skin Studio) — 2026-12-23, branch `ui/apple-style`, NON committato
+## 29. Interfaccia ridisegnata al livello di Logic Pro (skin Studio) — 2026-12-23, primo passo (continua in §31)
 
 Richiesta dell'owner: interfaccia più bella, intuitiva e premium, "come Logic Pro, a quel livello visivo". Tutto il disegno è originale: nessun asset, simbolo o font di Apple è copiato nel repo (il font di sistema del Mac viene solo letto a run time).
 
@@ -1380,3 +1378,24 @@ La voce della clip "Clean up audio in Tesla" apre un'altra finestra quasi omonim
 Sui master schiacciati da un limiter i test di BetterDeclipper mostrano un recupero minimo.
 
 **Corretto nel README:** mancavano gli Audio Unit; e per aprire l'app sul Mac diceva clic destro ▸ Open, strada che da macOS 15 Apple ha tolto per le app non autenticate: ora indica Impostazioni ▸ Privacy e sicurezza ▸ Apri comunque, come già fanno `tools/package/release-notes.md` e il `.dmg`. Per togliere del tutto l'avviso serve un account sviluppatore Apple a pagamento: scelta dell'owner.
+
+## 31. ML Studio 1.2, interfaccia nuova, catene vocali, mix immersivo — 2026-12-23 / 2026-12-25
+
+**Che cosa è entrato**
+
+- **ML Studio 1.2** (build pubblica 2026122301), unito a tre vie con la 2026.11.17.3 come base. Conflitti chiusi tenendo le funzioni di entrambi; niente telemetria, niente server di ML.
+- **Interfaccia nuova** dello stile Studio: una finestra sola (`dock.rs`), finestre piccole sopra (`floating.rs`), barra in alto (`views/control_bar.rs`), ispettore (`views/inspector.rs`), strisce del mixer (`views/mixer/studio.rs`), libreria, menu, dialoghi, finestre dei plug-in (`plugin_window/studio.rs`), menu del tasto destro (`context.rs`). Gli altri stili sono come prima. Le prove partono con Console; quelle di Studio chiamano `app.set_design(Design::Lemon, false)`.
+- **29 catene vocali** (`plugin_picker_vocals.rs`): solo effetti inclusi, nomi che descrivono il suono, gli artisti solo come parole di ricerca.
+- **Stili delle clip** (`clip_styles.rs`) e **ML Orbit** (8D).
+- **Da SoundCraft** (MIT o Apache-2.0): import AAF (`os-aaf`), room tone, controllo delle clip audio, disposizioni degli altoparlanti. **Mix immersivo** (`immersive.rs`, crate `os-immersive`): master ADM BWF e versione per cuffie. Vede gli insert che escono direttamente sul Master: con il modello di fabbrica, dove tutto passa da MIX BUS, ne vede uno solo.
+- **Italiano:** prima le tabelle vecchie in `language*.rs`, poi `language_italian.tsv`.
+
+**Immagini del README:** `OPENSTUDIO_USER_DIR=$(mktemp -d) AQUILA_SHOTS=shots cargo run -p os-app --example shots --features shots`; poi si portano a 1800 punti di larghezza in `docs/assets/aquila/`. Altre scene con `AQUILA_SCENES`.
+
+**Compilare in locale:** variabili, profilo e pacchetti scelti devono restare sempre uguali, altrimenti Cargo ricompila tutto una seconda volta. Servono `PYTHON=python3`, `DEVELOPER_DIR=/Library/Developer/CommandLineTools` e, per non ricompilare ML Plasma, `ML_PLASMA_BUNDLE_MACOS_AARCH64` con lo zip già pronto. `notices every_crate_shipped_is_listed` ha bisogno della rete.
+
+**Prove il 25 dicembre (Mac con Apple silicon):** `os-app` 2690 passate, 0 fallite; gli altri pacchetti 2545 passate, 0 fallite oltre a quella che vuole la rete.
+
+**Da provare a mano:** spostare la finestra dal titolo, ridimensionarla dai bordi, schermo intero, pannello di sistema per salvare, domanda di salvataggio alla chiusura, un AAF vero, la lettura del master ADM con un altro programma.
+
+**Da fare:** circa 110 scritte dell'editor dei temi ancora in inglese; le lettere su Windows e Linux; il movimento nel tempo nel mix immersivo; il resto di SoundCraft. Rami ancora separati: `claude/stem-onnx` (stem senza Python), `claude/command-search` (ricerca delle funzioni), `claude/angry-lumiere-c18909` (declipper).

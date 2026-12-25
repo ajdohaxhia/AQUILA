@@ -3,6 +3,21 @@
   "intro": "The recorded history of the Michael Lane edition, from 28 October 2026. Related iterations are grouped into user-facing changes. Dates describe development; public build numbers identify published milestones. Upstream development predates this edition.",
   "sections": [
     {
+      "date": "2026-12-25",
+      "title": "AQUILA · new interface, vocal chains and immersive mix",
+      "changes": [
+        "AQUILA has a new interface. The library, the inspector, the arrangement and the editors share one window, with one bar at the top for playback, tempo and position. Channel strips, plug-in windows, menus and dialogs follow the same look. The Console skin and ML Studio's looks are still in Settings > Appearance.",
+        "Right-click a clip or a note to open its menu. Right-click an empty place to paste or select everything.",
+        "Choose Effect Chains > Vocals in the effect picker for 29 ready-made vocal chains, from Trap and R&B to Soul and Electronic. They use only effects that come with AQUILA.",
+        "Give one audio clip a style from its menu: Nightcore, Sped up, Daycore, Slowed + reverb or 8D. Each choice is one Undo step. ML Orbit brings the 8D sound to any Mixer slot.",
+        "Open File > Immersive mix to place Mixer inserts around the listener. Export an ADM BWF master, or a stereo file for headphones.",
+        "Open AAF sessions from film and post-production programs. Clips keep their times and handles, and recordings kept inside the file are written next to it.",
+        "Fill the gaps of a voice track with room tone, and check the arrangement for audio clips that miss their file or play past its end.",
+        "The Italian translation now covers almost all of the interface. Choose it in Settings > General > Language.",
+        "AQUILA now includes ML Studio 1.2 and Lemon Studio's work up to 10 December 2026. Credits list everything AQUILA uses."
+      ]
+    },
+    {
       "date": "2026-12-23",
       "title": "ML Studio 1.2 \u00b7 MIDI routing and ML Vocoder \u00b7 public build 2026122301",
       "changes": [
