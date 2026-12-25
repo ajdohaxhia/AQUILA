@@ -4,7 +4,8 @@
 
 //! For the developers alone (`--features shots`): the running program gets true mouse events as the system sends them,
 //! through its window, so that what lies under the title bar, the frame and the menus can be tried without a hand on
-//! the mouse. `AQUILA_TRIAL="wait 2000; click 300 40; double 800 16; drag 900 16 960 60; key 53"`, in the window's points.
+//! the mouse. `AQUILA_TRIAL="wait 2000; click 300 40; double 800 16; drag 900 16 960 60; type stem; key return; key z cmd"`,
+//! in the window's points.
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -13,7 +14,7 @@ use std::time::Duration;
 use objc2::msg_send;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSApplication, NSEvent, NSWindow};
-use objc2_foundation::{MainThreadMarker, NSPoint};
+use objc2_foundation::{MainThreadMarker, NSPoint, NSString};
 
 static DUE: Mutex<VecDeque<Vec<String>>> = Mutex::new(VecDeque::new());
 
@@ -63,6 +64,16 @@ pub(crate) fn step(window: &NSWindow) -> Option<String> {
             }
             send(window, 2, n(3), n(4), 1);
         }
+        "type" => for c in words[1..].join(" ").chars() { key(window, 0, &c.to_string(), 0); },
+        "key" => {
+            let held = words[2..].iter().map(|w| match w.as_str() { "shift" => 1 << 17, "ctrl" => 1 << 18, "alt" => 1 << 19, _ => 1 << 20 }).sum();
+            let (code, text) = match words.get(1).map_or("", String::as_str) {
+                "return" => (36, "\r"), "escape" => (53, "\u{1b}"), "delete" => (51, "\u{7f}"), "space" => (49, " "),
+                "up" => (126, "\u{f700}"), "down" => (125, "\u{f701}"), "left" => (123, "\u{f702}"), "right" => (124, "\u{f703}"),
+                "z" => (6, "z"), "f" => (3, "f"), "s" => (1, "s"), other => (0, other),
+            };
+            key(window, code, text, held);
+        }
         "state" => {
             let f = window.frame();
             eprintln!("TRIAL frame {} {} {} {} zoomed {} mask {:?} title {} edited {}", f.origin.x, f.origin.y, f.size.width, f.size.height,
@@ -95,6 +106,21 @@ fn press(window: &NSWindow, kinds: (usize, usize), x: f64, y: f64, count: isize)
     send(window, 5, x, y, 0);
     send(window, kinds.0, x, y, count);
     send(window, kinds.1, x, y, count);
+}
+
+/// A key down and up: its number on the keyboard, what it writes and what is held with it.
+fn key(window: &NSWindow, code: u16, text: &str, held: usize) {
+    let Some(mtm) = MainThreadMarker::new() else { return };
+    let text = NSString::from_str(text);
+    for kind in [10usize, 11] {
+        // SAFETY: the class method with the types its declaration has; there is no graphics context.
+        let event: Option<Retained<NSEvent>> = unsafe {
+            msg_send![objc2::class!(NSEvent), keyEventWithType: kind, location: NSPoint::new(0.0, 0.0), modifierFlags: held, timestamp: 0f64,
+                windowNumber: window.windowNumber(), context: std::ptr::null::<objc2::runtime::AnyObject>(), characters: &*text,
+                charactersIgnoringModifiers: &*text, isARepeat: false, keyCode: code]
+        };
+        if let Some(event) = event { NSApplication::sharedApplication(mtm).postEvent_atStart(&event, false); }
+    }
 }
 
 fn send(window: &NSWindow, kind: usize, x: f64, y: f64, count: isize) { send_with(window, kind, x, y, count, 0); }

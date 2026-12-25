@@ -241,6 +241,7 @@ On macOS, use ⌘ in place of Ctrl.
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | F5 / F6 / F7 / F9 | Playlist / Channel Rack / Piano Roll / Mixer |
 | F8 | Plugin picker |
+| Ctrl+Shift+F | Find and run any function |
 | Ctrl+R / Ctrl+Shift+R / Ctrl+Shift+M | Export WAV / MP3 / MIDI |
 | Ctrl+B | Duplicate selection |
 | Ctrl+Q / Ctrl+L / Ctrl+U | Quantize / legato / chop (Piano Roll) |

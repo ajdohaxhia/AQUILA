@@ -37,7 +37,7 @@ pub enum Op {
     Clear,
     Page(usize),
 }
-fn menu_item(n: u16, label: impl Into<String>, op: Op) -> PItem {
+fn menu_item(n: u16, label: impl Into<std::borrow::Cow<'static, str>>, op: Op) -> PItem {
     item(label, Command::Mapped(n, op))
 }
 pub fn get(s: &State, n: u16) -> Option<&StripMapping> {

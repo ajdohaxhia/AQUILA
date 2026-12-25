@@ -148,6 +148,7 @@ pub(crate) const GROUPS: &[(&str, &[(&str, &str)])] = &[
         ("Tesla Deverb / Playlist Deverb action", tesla::cleanup::DEVERB_VISIBILITY),
         ("Create ARA shortcuts in Mixer", crate::ara::MIXER_LINK_VISIBILITY),
         ("Update button", "visible_update"),
+        ("Function search button", crate::command_search::VISIBILITY),
         ("Donate button", "visible_donate"),
     ]),
     ("Browser", &[

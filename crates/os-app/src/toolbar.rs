@@ -259,7 +259,7 @@ impl Panel {
             _ => {}
         }
         if self == Panel::Utilities {
-            return 72.0;
+            return if crate::workspace_visibility::shown(crate::command_search::VISIBILITY) { 105.0 } else { 72.0 };
         }
         let (_, x0, x1) = self.home();
         x1 - x0 + if self == Panel::Windows && crate::notation::shortcut_shown() { 33.0 } else { 0.0 }

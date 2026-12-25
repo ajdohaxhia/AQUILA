@@ -1873,6 +1873,10 @@ impl State {
         self.z.retain(|&o| o != w);
         self.z.push(w);
         self.no_focus = false;
+        // The function search goes as a menu does when a window comes in front of it.
+        if w != Win::PluginPalette && crate::command_search::is_open(self) {
+            self.hide(Win::PluginPalette);
+        }
     }
 
     pub fn hide(&mut self, w: Win) {
@@ -10437,6 +10441,9 @@ impl App {
             self.state.menu_sub = None;
             self.state.lane_menu = false;
         }
+        if self.press_ends_search(action.as_ref()) {
+            return;
+        }
         // Menu titles take the press even when another popup already owns the mouse.
         if let Some(Action::Menu(i)) = action {
             self.act(Action::Menu(i));
@@ -11335,6 +11342,7 @@ impl App {
         self.smooth.stop();
         let (x, y) = self.mouse;
         let action = self.top_hit(x, y).map(|h| h.action.clone());
+        self.press_ends_search(action.as_ref());
         // A modified click leaves the Playlist's plain right-drag erase and selection gestures available.
         if self.alt && !self.ctrl && action == Some(Action::PlaylistArea)
             && let Some(grid) = self.pl_grid
@@ -29324,6 +29332,102 @@ app.state.cables.borrow_mut().animate(false);
         crate::anim::set_clock(false);
     }
 
+    /// The function search opening, its list following what is typed, the mouse and the wheel, a greyed row refusing,
+    /// and Esc: each frame's partial repaint matches a whole one, and nothing of it stays.
+    #[test]
+    fn the_function_search_repaints_as_a_whole_frame_would() {
+        use crate::anim::Level;
+        use crate::playlist as pl;
+        use crate::plugin_palette::{rows, PalAct, Row};
+        use winit::keyboard::{Key, NamedKey};
+        let size = (1600, 900);
+        let (Ok(mut c), Ok(mut whole)) = (Canvas::new(size.0, size.1, 1.0), Canvas::new(size.0, size.1, 1.0)) else { return };
+        let mut app = App::new(None);
+        *app.state.session.project = test_project();
+        app.state.session.file = None;
+        app.state.session.path = None;
+        app.state.playlist.reset();
+        app.state.z = vec![Win::Playlist];
+        app.mouse_move(5.0, 700.0);
+        crate::anim::set_clock(true);
+        fn settle(app: &mut App, c: &mut Canvas, whole: &mut Canvas, what: &str) {
+            let d = app.take_damage();
+            frame_damage(app, c, d);
+            frame(app, whole, None);
+            assert_same(c, whole, what);
+            let mut frames = 0;
+            while app.animating() {
+                crate::anim::advance(16);
+                app.tick();
+                let d = app.take_damage();
+                frame_damage(app, c, d);
+                frame(app, whole, None);
+                assert_same(c, whole, what);
+                frames += 1;
+                assert!(frames < 90, "{what} ends");
+            }
+        }
+        let shot = |c: &Canvas, name: String| {
+            if let Some(dir) = std::env::var_os("OS_SHOT_DIR") {
+                c.pixmap.save_png(PathBuf::from(dir).join(name)).unwrap();
+            }
+        };
+        for (language, level) in [(0, Level::Playful), (5, Level::Off)] {
+            crate::prefs::set_choice(&crate::prefs::INTERFACE_LANGUAGE, language);
+            crate::anim::set_level(level);
+            app.mouse_move(5.0, 700.0);
+            app.invalidate();
+            settle(&mut app, &mut c, &mut whole, "before");
+            let before = c.pixmap.clone();
+            app.toggle_function_search();
+            settle(&mut app, &mut c, &mut whole, "opening");
+            shot(&c, format!("functions-{language}-open.png"));
+            let win = crate::views::plugin_palette::bounds(&app.state);
+            for key in ["t", "e", "m", "p"] {
+                app.key(&Key::Character(key.into()), false, false);
+                settle(&mut app, &mut c, &mut whole, "typing");
+            }
+            shot(&c, format!("functions-{language}-temp.png"));
+            for key in [NamedKey::ArrowDown, NamedKey::PageDown, NamedKey::End, NamedKey::Home] {
+                app.key(&Key::Named(key), false, false);
+                settle(&mut app, &mut c, &mut whole, "the highlight moving");
+            }
+            let row = hit_rect(&app, &Action::Palette(PalAct::Row(app.state.palette.sel + 2)));
+            app.mouse_move(row.cx(), row.cy());
+            settle(&mut app, &mut c, &mut whole, "a row under the mouse");
+            for dy in [-1.0, -3.0, 2.0] {
+                app.wheel(0.0, dy, false, false);
+                settle(&mut app, &mut c, &mut whole, "scrolling");
+            }
+            // No clip is selected: stem separation says so.
+            app.key(&Key::Named(NamedKey::Escape), false, false);
+            for key in ["s", "t", "e", "m"] {
+                app.key(&Key::Character(key.into()), false, false);
+            }
+            settle(&mut app, &mut c, &mut whole, "another search");
+            let list = app.state.palette.functions.clone().unwrap();
+            let stems = rows(&app.state).iter().position(|r| matches!(r, Row::Function(i) if matches!(list[*i].cmd, pl::Cmd::SeparateStems(_)))).expect("stem separation");
+            let row = hit_rect(&app, &Action::Palette(PalAct::Row(stems)));
+            app.mouse_move(row.cx(), row.cy());
+            app.mouse_down();
+            app.mouse_up();
+            assert!(app.state.palette.refused.is_some() && app.state.shown(Win::PluginPalette), "it says why and stays");
+            settle(&mut app, &mut c, &mut whole, "refusing");
+            shot(&c, format!("functions-{language}-refused.png"));
+            app.mouse_move(5.0, 700.0);
+            settle(&mut app, &mut c, &mut whole, "the mouse leaving");
+            app.key(&Key::Named(NamedKey::Escape), false, false);
+            app.key(&Key::Named(NamedKey::Escape), false, false);
+            assert!(!app.state.shown(Win::PluginPalette));
+            settle(&mut app, &mut c, &mut whole, "closing");
+            let (x0, y0, x1, y1) = (win.x as u32, win.y as u32, win.right() as u32, win.bottom() as u32);
+            let left = (y0..y1).flat_map(|y| (x0..x1).map(move |x| (x, y))).filter(|&(x, y)| c.pixmap.pixel(x, y) != before.pixel(x, y)).count();
+            assert_eq!(left, 0, "nothing of the search stays");
+        }
+        crate::prefs::set_choice(&crate::prefs::INTERFACE_LANGUAGE, 0);
+        crate::anim::set_level(Level::Polished);
+        crate::anim::set_clock(false);
+    }
 
     /// Settings window (spec: ui/settings.md): OPTIONS entries open their tab, tabs switch, checks and
     /// group folds toggle, the General page scrolls, Esc closes; every tab paints.

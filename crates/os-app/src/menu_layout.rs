@@ -41,7 +41,7 @@ pub enum Menu {
 }
 
 impl Menu {
-    fn menus() -> impl Iterator<Item = Self> {
+    pub(crate) fn menus() -> impl Iterator<Item = Self> {
         [
             Self::Playlist,
             Self::PlaylistTrack,
@@ -338,7 +338,7 @@ fn mixer_menu_grouping_keeps_existing_hidden_and_moved_commands() {
 
 /// Project-generated lists are customizable as a group. Individual project names are not
 /// profile preferences and can change whenever a project, plug-in list or preset is loaded.
-fn opaque(item: &PItem) -> bool {
+pub(crate) fn opaque(item: &PItem) -> bool {
     matches!(
         item.label.as_ref(),
         "Recent projects"

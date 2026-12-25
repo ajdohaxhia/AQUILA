@@ -17,6 +17,7 @@ use os_ui::{tabler::TablerIcon, Color, Font, Rect};
 
 use super::{menus, sunken, tool_button, FrameInfo};
 use crate::app::{Action, Live, State, Ui, Win};
+use crate::command_search;
 use crate::icons::{self, Icon};
 use crate::toolbar::{place, At, BarHit, HintLine, Moving, Panel, Placed, Spacing, Target, Tile, PANELS, ROW_H, TRANSPORT_TAPPER_WIDTH};
 
@@ -1997,6 +1998,7 @@ fn classic_cpu(ui:&mut Ui,s:&State,a:At) {
 /// Utility buttons: "left / right" hints, right clicks in `App::toolbar_right` (spec: ui/toolbar-buttons.md §2).
 /// FL's last one, the content library's download, is left out (spec: ui/main-window.md §2).
 fn utilities(ui: &mut Ui, c: &Ctx) -> bool {
+    let mut next = 1242.0;
     let button = c.a.r(btn(1209.0, 4.0));
     if button.right() > c.fit { return false; }
     tool_button(ui, button, Icon::SaveRender, false, Action::MenuItem(0, menus::FILE_EXPORT), "Export audio... (Ctrl+R)");
@@ -2004,6 +2006,12 @@ fn utilities(ui: &mut Ui, c: &Ctx) -> bool {
         let keyboard = c.a.r(btn(1242.0, 4.0));
         if keyboard.right() > c.fit { return false; }
         tool_button(ui, keyboard, Icon::TypingKeyboard, c.s.toggles.contains(&"typing"), Action::Typing, TYPING_HINT);
+        next += 33.0;
+    }
+    if shown(command_search::VISIBILITY) {
+        let search = c.a.r(btn(next, 4.0));
+        if search.right() > c.fit { return false; }
+        tool_button(ui, search, Icon::Search, command_search::is_open(c.s), Action::Palette(crate::plugin_palette::PalAct::Functions), command_search::HINT);
     }
     true
 }

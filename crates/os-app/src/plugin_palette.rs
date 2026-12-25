@@ -59,6 +59,8 @@ pub enum PalAct {
     Manage,
     /// The browser's Plugin library.
     Library,
+    /// The toolbar's magnifier: the function search (`crate::command_search`), in this window.
+    Functions,
 }
 
 /// The palette's state.
@@ -76,11 +78,14 @@ pub struct PaletteUi {
     pub sel: usize,
     /// The list's scroll, in px.
     pub scroll: f32,
+    /// The function search: its functions, listed instead of the plugins, and why the one picked could not run.
+    pub functions: Option<crate::command_search::Functions>,
+    pub refused: Option<&'static str>,
 }
 
 impl Default for PaletteUi {
     fn default() -> Self {
-        PaletteUi { pos: (0.0, 0.0), target: Target::All, track: None, query: String::new(), kind: Kind::All, sel: 0, scroll: 0.0 }
+        PaletteUi { pos: (0.0, 0.0), target: Target::All, track: None, query: String::new(), kind: Kind::All, sel: 0, scroll: 0.0, functions: None, refused: None }
     }
 }
 
@@ -91,6 +96,8 @@ pub enum Row {
     Head { label: String, major: bool },
     /// Plugin `at` of the generator list (`effect` false) or the effect list (`plugdb.lists`).
     Plugin { effect: bool, at: usize },
+    /// Function `.0` of the function search's list.
+    Function(usize),
     /// A line of faint text: an empty kind, no match.
     Note(&'static str),
 }
@@ -100,8 +107,13 @@ impl Row {
         match self {
             Row::Head { major: true, .. } => MAJOR_H,
             Row::Head { .. } => HEAD_H,
-            Row::Plugin { .. } | Row::Note(_) => ROW_H,
+            Row::Plugin { .. } | Row::Function(_) | Row::Note(_) => ROW_H,
         }
+    }
+
+    /// Whether it can be highlighted and picked.
+    fn picks(&self) -> bool {
+        matches!(self, Row::Plugin { .. } | Row::Function(_))
     }
 }
 
@@ -168,40 +180,46 @@ fn format_text(e: &Entry) -> &'static str {
     e.format.as_str()
 }
 
-/// How well `e` matches the search (§6.3): `None` when a word is missing; else 0 (the label starts with the text) to 3
-/// (only another field holds it).
-fn rank(e: &Entry, effect: bool, q: &str, words: &[&str]) -> Option<u8> {
-    let label = e.label.to_lowercase();
-    let fields = [label.as_str(), &e.vendor.to_lowercase(), &category_text(e, effect).to_lowercase(), format_text(e)];
-    if !words.iter().all(|w| fields.iter().any(|f| f.contains(w))) {
-        return None;
+/// Whether `text` starts with `typed`, the spaces in it not counted: "pianoroll" starts "piano roll".
+fn begins(text: &str, typed: &str) -> bool {
+    let mut letters = text.bytes().filter(|&b| b != b' ');
+    typed.bytes().all(|b| letters.next() == Some(b))
+}
+
+/// How well a search for `words` finds something by its `name`, else by the `other` text about it (§6.3): 0 when the
+/// name starts with them, 1 when each starts a word of it, 2 when it holds them all, 3 when `other` holds the rest;
+/// `None` when a word is nowhere. All of it is folded (`command_search::fold`).
+pub fn rank(name: &str, other: &str, words: &[&str]) -> Option<u8> {
+    let starts = |w: &str| (0..name.len()).any(|i| (i == 0 || name.as_bytes()[i - 1] == b' ') && begins(&name[i..], w));
+    if words.iter().all(|w| starts(w)) {
+        return Some(if begins(name, &words.concat()) { 0 } else { 1 });
     }
-    Some(if label.starts_with(q) {
-        0
-    } else if label.split(|c: char| !c.is_alphanumeric()).any(|w| w.starts_with(q)) {
-        1
-    } else if label.contains(q) {
-        2
-    } else {
-        3
-    })
+    let held = |w: &str| name.contains(w) || starts(w);
+    if words.iter().all(|w| held(w)) {
+        return Some(2);
+    }
+    words.iter().all(|w| held(w) || other.contains(w)).then_some(3)
 }
 
 /// The list's rows (§6.2, §6.3).
 pub fn rows(s: &State) -> Vec<Row> {
     let p = &s.palette;
+    if let Some(list) = &p.functions {
+        return crate::command_search::rows(list, &p.query);
+    }
     let (gens, fx) = shown_kinds(p);
     let lists = &s.plugdb.lists;
-    let q = p.query.trim().to_lowercase();
-    if !q.is_empty() {
-        let words: Vec<&str> = q.split_whitespace().collect();
+    let q = crate::command_search::fold(&p.query);
+    if !p.query.trim().is_empty() {
+        let words: Vec<&str> = q.split(' ').filter(|w| !w.is_empty()).collect();
         let mut hits: Vec<(u8, bool, String, Row)> = Vec::new();
         for (effect, list, on) in [(false, &lists.gens, gens), (true, &lists.fx, fx)] {
-            if !on {
+            if !on || words.is_empty() {
                 continue;
             }
             for (at, e) in list.iter().enumerate() {
-                if let Some(r) = rank(e, effect, &q, &words) {
+                let other = [&e.vendor, category_text(e, effect), format_text(e)].map(crate::command_search::fold).join(" ");
+                if let Some(r) = rank(&crate::command_search::fold(&e.label), &other, &words) {
                     hits.push((r, !e.favorite, e.label.to_lowercase(), Row::Plugin { effect, at }));
                 }
             }
@@ -282,6 +300,9 @@ pub fn count_text(s: &State, rows: &[Row]) -> String {
 /// The window's rect: its place, its height at most the workspace's less a margin.
 pub fn rect(s: &State) -> os_ui::Rect {
     let work = s.work_rect();
+    if s.palette.functions.is_some() {
+        return crate::command_search::rect(work);
+    }
     os_ui::Rect::new(s.palette.pos.0, s.palette.pos.1, W, height(work.h))
 }
 
@@ -306,7 +327,7 @@ pub fn cmd_of(s: &State, label: &str) -> Option<Cmd> {
     rows(s).iter().find(|r| matches!(**r, Row::Plugin { effect, at } if entry(s, effect, at).is_some_and(|e| e.label == label))).and_then(|r| pick_cmd(s, r))
 }
 
-/// The first plugin row at or after `from` going `dir` (1 or -1), else `from` itself.
+/// The first row to pick at or after `from` going `dir` (1 or -1), else `from` itself.
 fn step(rows: &[Row], from: usize, dir: isize) -> usize {
     let mut i = from as isize;
     loop {
@@ -314,14 +335,14 @@ fn step(rows: &[Row], from: usize, dir: isize) -> usize {
         if i < 0 || i as usize >= rows.len() {
             return from;
         }
-        if matches!(rows[i as usize], Row::Plugin { .. }) {
+        if rows[i as usize].picks() {
             return i as usize;
         }
     }
 }
 
 fn first(rows: &[Row]) -> usize {
-    rows.iter().position(|r| matches!(r, Row::Plugin { .. })).unwrap_or(0)
+    rows.iter().position(Row::picks).unwrap_or(0)
 }
 
 /// Each row's top in the list's content (px), and the content's height.
@@ -401,6 +422,8 @@ impl App {
         p.target = target;
         p.track = track;
         p.query.clear();
+        p.functions = None;
+        p.refused = None;
         reset(s);
         s.raise(Win::PluginPalette);
         self.invalidate();
@@ -408,7 +431,7 @@ impl App {
 
     /// F8 (§6.1): closes the palette in front, else opens the all-plugins palette at the mouse.
     pub fn toggle_plugin_palette(&mut self) {
-        if has_keys(&self.state) {
+        if has_keys(&self.state) && self.state.palette.functions.is_none() {
             self.close_plugin_palette();
         } else {
             self.open_plugin_palette(Target::All, self.mouse, None);
@@ -425,6 +448,7 @@ impl App {
         let s = &mut self.state;
         match a {
             PalAct::Search | PalAct::List => {}
+            PalAct::Functions => return self.toggle_function_search(),
             PalAct::Clear => {
                 s.palette.query.clear();
                 reset(s);
@@ -438,6 +462,7 @@ impl App {
                 reset(s);
                 self.prefs_changed();
             }
+            PalAct::Row(i) if s.palette.functions.is_some() => return self.function_pick(i, None),
             PalAct::Row(i) => return self.palette_pick(i, self.shift),
             PalAct::Scan => {
                 if s.plugdb.progress.is_none() {
@@ -497,6 +522,8 @@ impl App {
         let page = ((crate::views::plugin_palette::list_h(&self.state) / ROW_H).floor() as usize).max(1);
         let s = &mut self.state;
         let p = &mut s.palette;
+        let functions = p.functions.is_some();
+        let refused = p.refused.take();
         let typing = !(ctrl ^ alt);
         match key {
             Key::Named(NamedKey::Escape) if p.query.is_empty() => {
@@ -509,7 +536,12 @@ impl App {
             }
             Key::Named(NamedKey::Enter) => {
                 let sel = p.sel;
-                self.palette_pick(sel, shift);
+                if functions {
+                    let at = crate::views::plugin_palette::under_row(s, &rows, sel);
+                    self.function_pick(sel, Some(at));
+                } else {
+                    self.palette_pick(sel, shift);
+                }
                 return true;
             }
             Key::Named(NamedKey::ArrowDown) => p.sel = step(&rows, p.sel, 1),
@@ -517,7 +549,9 @@ impl App {
             Key::Named(NamedKey::PageDown) => p.sel = (0..page).fold(p.sel, |i, _| step(&rows, i, 1)),
             Key::Named(NamedKey::PageUp) => p.sel = (0..page).fold(p.sel, |i, _| step(&rows, i, -1)),
             Key::Named(NamedKey::Home) if !ctrl => p.sel = first(&rows),
-            Key::Named(NamedKey::End) if !ctrl => p.sel = rows.iter().rposition(|r| matches!(r, Row::Plugin { .. })).unwrap_or(p.sel),
+            Key::Named(NamedKey::End) if !ctrl => p.sel = rows.iter().rposition(Row::picks).unwrap_or(p.sel),
+            // Every function is of one kind; Tab does not leave the search for another window.
+            Key::Named(NamedKey::Tab) if functions => {}
             // Tab: the next kind, with both kinds listed.
             Key::Named(NamedKey::Tab) if mixed(p) => {
                 let at = KINDS.iter().position(|k| k.0 == p.kind).unwrap_or(0);
@@ -541,7 +575,10 @@ impl App {
                 p.query.push_str(c);
                 reset(s);
             }
-            _ => return false,
+            _ => {
+                p.refused = refused;
+                return false;
+            }
         }
         let rows = self::rows(&self.state);
         reveal(&mut self.state, &rows);

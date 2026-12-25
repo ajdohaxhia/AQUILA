@@ -5,6 +5,8 @@
 //! Presentation strings for the built-in interface languages. Action IDs and
 //! user-provided names stay independent of the display language.
 
+#[path = "language_functions.rs"]
+mod functions;
 #[path = "language_extra.rs"]
 mod extra;
 #[path = "language_catalog.rs"]
@@ -198,14 +200,12 @@ impl Language {
             "Invert pencil buttons" => ["Inverser les boutons du crayon", "Invertir botones del lápiz", "Stifttasten umkehren", "Inverter botões do lápis", "Inverti pulsanti della matita"],
             "Define 1 inch / 2.54 cm or set display's PPI" => ["Définir 2,54 cm ou régler la densité de l’écran", "Definir 2,54 cm o ajustar la densidad de pantalla", "2,54 cm festlegen oder Bildschirm-PPI einstellen", "Definir 2,54 cm ou ajustar a densidade da tela", "Definisci 2,54 cm o imposta i PPI dello schermo"],
             _ => {
-                let old = extra::text(self.0, source);
-                if old != source || self.0 != catalog::ITALIAN {
-                    return old;
-                }
-                let found = catalog::italian(source);
+                let text = extra::text(self.0, source);
+                let text = if text == source && self.0 == catalog::ITALIAN { catalog::italian(source) } else { text };
+                let text = if text == source { functions::text(self.0, source) } else { text };
                 #[cfg(feature = "shots")]
-                if found == source { missing(source); }
-                return found;
+                if text == source && self.0 == catalog::ITALIAN { missing(source); }
+                return text;
             }
         };
         translations.get(self.0 - 1).copied().unwrap_or(source)

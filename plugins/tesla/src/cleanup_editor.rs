@@ -12,7 +12,20 @@ impl Logic {
    self.view.cleanup=Some(crate::cleanup::Panel{linked:true,awaiting:true,message:link.message(),..Default::default()});
   }else{self.hint="Return link expired. Reopen Cleanup from the Playlist clip.".into();}
  }
+ /// The tool the linked clip was sent here for, if it is not for the clean-up panel.
+ fn linked_tool(&self)->Option<crate::cleanup_link::Tool>{
+  self.shared.cleanup_link.lock().unwrap().as_ref().filter(|s|s.active.load(Ordering::Acquire)).and_then(|s|*s.tool.lock().unwrap())
+ }
+ fn open_linked_tool(&mut self,tool:crate::cleanup_link::Tool){
+  use crate::cleanup_link::Tool;
+  self.view.cleanup=None;
+  self.run_tool(match tool{Tool::Declip|Tool::Declick=>ToolCmd::CleanUp,Tool::Menu(tool)=>tool});
+  let Some(clean)=self.view.amp.as_mut().and_then(|a|a.clean.as_mut())else{return};
+  if tool==Tool::Declip{clean.declip=true;self.hint="Declip the selection".into();}
+  if tool==Tool::Declick{clean.declick=true;self.hint="Declick the selection".into();}
+ }
  fn cleanup_open(&mut self){
+  if let Some(tool)=self.linked_tool(){return self.open_linked_tool(tool);}
   let deverb=self.shared.cleanup_link.lock().unwrap().as_ref().is_some_and(|s|s.deverb.load(Ordering::Acquire));
   self.cleanup_open_as(if deverb {crate::cleanup::Mode::General} else {crate::cleanup::Mode::Denoise});
  }
@@ -107,6 +120,28 @@ impl Logic {
   link.applied.store(true,Ordering::Release);link.active.store(false,Ordering::Release);link.finish("Applied to track");l.poll_cleanup();assert_eq!(l.doc(|d|d.history().len()),1);assert!(!l.view.cleanup.as_ref().unwrap().awaiting);
   let(_,second)=crate::cleanup_link::create();*l.shared.cleanup_link.lock().unwrap()=Some(second.clone());l.cleanup_close();l.cleanup_return_current();assert!(second.request.lock().unwrap().as_ref().is_some_and(|s|Arc::ptr_eq(s,&l.doc(|d|d.sample.clone()))));
   assert_eq!(l.doc(|d|d.history().len()),1,"returning an edit never runs cleanup again");
+ }
+ /// A clip sent for one tool opens at that tool's window, at once and when Cleanup is opened again, and what the tool
+ /// made goes back to the clip as from the clean-up panel.
+ #[test]fn a_clip_sent_for_a_tool_opens_at_it(){
+  use crate::cleanup_link::Tool;
+  for tool in [Tool::Declip,Tool::Declick,Tool::Menu(ToolCmd::Equalize),Tool::Menu(ToolCmd::VocalIsolate)]{
+   let(id,link)=crate::cleanup_link::create();*link.tool.lock().unwrap()=Some(tool);
+   let blob=crate::cleanup_link::plugin_state(&logic().shared.saved(),id);let json:serde_json::Value=serde_json::from_slice(&blob[8..]).unwrap();
+   let params=Arc::new(TeslaParams::default());params.deserialize_fields(&serde_json::from_value(json["fields"].clone()).unwrap());
+   let mut l=Logic::new(params);
+   for _ in 0..2{
+    assert!(l.view.cleanup.is_none(),"{tool:?}: the clean-up panel would cover it");
+    let amp=l.view.amp.as_ref().unwrap();
+    assert_eq!(amp.clean.map(|c|(c.declip,c.declick)),match tool{Tool::Declip=>Some((true,false)),Tool::Declick=>Some((false,true)),Tool::Menu(_)=>None});
+    assert_eq!((amp.eq.is_some(),amp.voice.is_some()),(tool==Tool::Menu(ToolCmd::Equalize),tool==Tool::Menu(ToolCmd::VocalIsolate)));
+    assert!(tool==Tool::Menu(ToolCmd::Equalize)||tool==Tool::Menu(ToolCmd::VocalIsolate)||amp.ready(false),"{tool:?} works without a noise profile");
+    l.view.amp=None;l.cleanup_open();
+   }
+   l.view.amp=None;l.cleanup_return_current();assert!(link.request.lock().unwrap().is_some());
+   // Sent back, or its clip gone: Cleanup is the panel again.
+   link.active.store(false,Ordering::Release);l.cleanup_open();assert!(l.view.cleanup.is_some()&&l.view.amp.is_none());
+  }
  }
  #[test]fn cleanup_stale_job_and_small_panel(){
   let mut l=logic();l.cleanup_open();l.cleanup_click(7);let original=l.doc(|d|d.sample.clone());l.doc(|d|d.version+=1);wait(&mut l);assert!(!l.view.cleanup.as_ref().unwrap().ready);assert!(l.view.cleanup.as_ref().unwrap().message.contains("changed"));assert!(Arc::ptr_eq(&original,&l.doc(|d|d.sample.clone())));

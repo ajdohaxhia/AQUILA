@@ -184,7 +184,7 @@ fn corner(ui: &mut Ui, s: &State, right: f32, y: f32) -> f32 {
     r.x - 16.0
 }
 
-fn extras(s: &State) -> [(bool, &'static TablerIcon, Action, String, bool); 3] {
+fn extras(s: &State) -> [(bool, &'static TablerIcon, Action, String, bool); 4] {
     use crate::updates::Phase;
     use crate::workspace_visibility::shown;
     let (phase, news) = crate::updates::display();
@@ -193,6 +193,8 @@ fn extras(s: &State) -> [(bool, &'static TablerIcon, Action, String, bool); 3] {
         (shown("visible_donate"), &glyphs::HEART, Action::Donate, toolbar::DONATE_HINT.into(), false),
         (shown("visible_ai") || s.ai.enabled, &glyphs::SPARK, Action::Ai,
             if s.ai.enabled { "AI assistant: manage or disconnect" } else { "AI assistant: connect one" }.into(), s.ai.enabled),
+        (shown(crate::command_search::VISIBILITY), &glyphs::SEARCH, Action::Palette(crate::plugin_palette::PalAct::Functions),
+            crate::command_search::HINT.into(), crate::command_search::is_open(s)),
         (shown("visible_update") && waiting, &glyphs::UPDATE, Action::Updates, news, true),
     ]
 }

@@ -20,10 +20,10 @@ pub fn from_sampler(code:isize)->Option<Fit>{
 
 /// The sampler and rack share the same commands, independent of Playlist placement.
 pub fn channel_items(row:usize)->Vec<pl::PItem>{
-    let item=|label:&str,fit|pl::PItem::new(label.to_string(),pl::Cmd::Rack(crate::rack::RCmd::FitSample(row,fit)));
+    let item=|label:&'static str,fit|pl::PItem::new(label,pl::Cmd::Rack(crate::rack::RCmd::FitSample(row,fit)));
     let mut items=vec![item("Detect tempo",Fit::Detect),item("Make it fit",Fit::Auto),item("Enter source BPM...",Fit::EnterTempo),pl::PItem::sep()];
-    let lengths=[1,2,3,4,8,16].into_iter().map(|n|item(&format!("{n} beat(s)"),Fit::Beats(n))).chain(
-        [1,2,4,8,16].into_iter().map(|n|item(&format!("{n} bar(s)"),Fit::Bars(n)))).collect();
+    let lengths=[(1,"1 beat(s)"),(2,"2 beat(s)"),(3,"3 beat(s)"),(4,"4 beat(s)"),(8,"8 beat(s)"),(16,"16 beat(s)")].into_iter().map(|(n,label)|item(label,Fit::Beats(n))).chain(
+        [(1,"1 bar(s)"),(2,"2 bar(s)"),(4,"4 bar(s)"),(8,"8 bar(s)"),(16,"16 bar(s)")].into_iter().map(|(n,label)|item(label,Fit::Bars(n)))).collect();
     items.push(pl::PItem::sub("Fit to length",lengths));
     items.push(item("Reset stretching",Fit::Reset));items
 }

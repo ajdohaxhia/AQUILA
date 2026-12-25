@@ -121,16 +121,16 @@ pub fn actions() -> Vec<(String, String, Cmd)> {
 }
 pub fn items(_: &State) -> Vec<PItem> {
     if !crate::workspace_visibility::shown(VISIBILITY) {return Vec::new();}
-    let item=|label: &str,c|PItem::new(label.to_string(),Cmd::WorkspaceLayout(c));
-    let mut items=vec![item("Save custom layout as...",Command::Save),item("Load custom layout...",Command::Open),item("Reset to stock layout",Command::Reset)];
-    let previous=item("Undo last layout change",Command::Previous);
+    let item=|label: std::borrow::Cow<'static,str>,c|PItem::new(label,Cmd::WorkspaceLayout(c));
+    let mut items=vec![item("Save custom layout as...".into(),Command::Save),item("Load custom layout...".into(),Command::Open),item("Reset to stock layout".into(),Command::Reset)];
+    let previous=item("Undo last layout change".into(),Command::Previous);
     items.push(if crate::prefs::text("workspace_previous_layout").is_some(){previous}else{previous.off()});
     let paths=presets();
     if !paths.is_empty() {
         items.push(PItem::sep());
-        items.extend(paths.iter().map(|p|item(&name(p),Command::Load(p.clone()))));
-        items.push(PItem::sub("Assign layout hotkey", paths.iter().map(|p|item(&name(p),Command::Shortcut(p.clone()))).collect()));
-        items.push(PItem::sub("Delete saved layout", paths.iter().map(|p|item(&name(p),Command::Delete(p.clone()))).collect()));
+        items.extend(paths.iter().map(|p|item(name(p).into(),Command::Load(p.clone()))));
+        items.push(PItem::sub("Assign layout hotkey", paths.iter().map(|p|item(name(p).into(),Command::Shortcut(p.clone()))).collect()));
+        items.push(PItem::sub("Delete saved layout", paths.iter().map(|p|item(name(p).into(),Command::Delete(p.clone()))).collect()));
     }
     items
 }

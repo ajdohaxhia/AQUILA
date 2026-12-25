@@ -66,7 +66,7 @@ fn config(s: &State) -> Config {
 }
 pub fn menu(s: &State) -> PItem {
     let c = config(s);
-    let item = |name, cmd| PItem::new(name, Cmd::Mpe(cmd));
+    let item = |name: std::borrow::Cow<'static, str>, cmd| PItem::new(name, Cmd::Mpe(cmd));
     PItem::sub(
         "MPE / Note expression",
         vec![
@@ -90,7 +90,7 @@ pub fn menu(s: &State) -> PItem {
                 [1, 2, 4, 7, 10, 14, 15]
                     .into_iter()
                     .map(|n| {
-                        item(n.to_string(), Command::Members(n)).mark(Mark::Radio(c.members == n))
+                        item(n.to_string().into(), Command::Members(n)).mark(Mark::Radio(c.members == n))
                     })
                     .collect(),
             ),
@@ -99,7 +99,7 @@ pub fn menu(s: &State) -> PItem {
                 [2, 12, 24, 48, 96]
                     .into_iter()
                     .map(|n| {
-                        item(format!("+/- {n} semitones"), Command::Bend(n))
+                        item(format!("+/- {n} semitones").into(), Command::Bend(n))
                             .mark(Mark::Radio(c.bend == n))
                     })
                     .collect(),
@@ -107,7 +107,7 @@ pub fn menu(s: &State) -> PItem {
             PItem::sub(
                 "Pitch Draw wheel range",
                 [2, 12, 24, 48, 96].into_iter().map(|n| {
-                    item(format!("±{n} semitones"), Command::WheelBend(n))
+                    item(format!("±{n} semitones").into(), Command::WheelBend(n))
                         .mark(Mark::Radio(c.wheel_bend == n))
                 }).collect(),
             ),
@@ -116,7 +116,7 @@ pub fn menu(s: &State) -> PItem {
                 [0.25, 0.5, 1., 1.5, 2.]
                     .into_iter()
                     .map(|v| {
-                        item(format!("{v}x"), Command::Sensitivity(v))
+                        item(format!("{v}x").into(), Command::Sensitivity(v))
                             .mark(Mark::Radio(c.sensitivity == v))
                     })
                     .collect(),
@@ -126,7 +126,7 @@ pub fn menu(s: &State) -> PItem {
                 [0.5, 1., 2.]
                     .into_iter()
                     .map(|v| {
-                        item(format!("Curve {v}"), Command::Pressure(v))
+                        item(format!("Curve {v}").into(), Command::Pressure(v))
                             .mark(Mark::Radio(c.pressure == v))
                     })
                     .collect(),
@@ -136,7 +136,7 @@ pub fn menu(s: &State) -> PItem {
                 [0.5, 1., 2.]
                     .into_iter()
                     .map(|v| {
-                        item(format!("Curve {v}"), Command::Slide(v))
+                        item(format!("Curve {v}").into(), Command::Slide(v))
                             .mark(Mark::Radio(c.slide == v))
                     })
                     .collect(),

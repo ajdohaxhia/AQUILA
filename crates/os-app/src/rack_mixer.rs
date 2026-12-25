@@ -64,7 +64,7 @@ pub enum Command {
     LinkHelp, Comfortable(bool), Width(u16), Page(u16,i8), EditPages(u16), AddPage, RemoveDivider,
     Divider(usize, f32), PreviewPages, ResetPages, SavePages, CancelPages,
 }
-fn item(s:impl Into<String>,c:Command)->PItem{PItem::new(s.into(),Cmd::Mixer(mixer::MCmd::Rack(c)))}
+fn item(s:impl Into<std::borrow::Cow<'static,str>>,c:Command)->PItem{PItem::new(s,Cmd::Mixer(mixer::MCmd::Rack(c)))}
 pub fn menu(s:&State,n:u16)->Vec<PItem>{
     if n==0{return vec![PItem::head("Vertical strips belong to insert channels")];}
     let link_visible=crate::workspace_visibility::shown(LINK_VISIBILITY);
