@@ -950,10 +950,9 @@ fn player_destinations_roundtrip_one_performance_and_protect_playlist_edits() {
     );
     let hidden_wave = internal.with_extension("wav");
     assert!(render(&internal, &hidden_wave, 2.) > 0.001);
-    assert_eq!(
-        std::fs::read(&both_wave).unwrap(),
-        std::fs::read(hidden_wave).unwrap()
-    );
+    let (both_wave, hidden_wave) = (std::fs::read(&both_wave).unwrap(), std::fs::read(hidden_wave).unwrap());
+    let differ = both_wave.iter().zip(&hidden_wave).position(|(a, b)| a != b);
+    assert_eq!((both_wave.len(), differ), (hidden_wave.len(), None), "one performance, whichever way it goes to the Playlist");
     open(&mut b, None, 7);
     command(&mut b, Hit::Select(Picker::Output, 0));
     command(&mut b, Hit::Apply);

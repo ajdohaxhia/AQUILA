@@ -24,6 +24,7 @@ struct Api {
     load: unsafe extern "C" fn(P, *const c_char) -> bool,
     rate: unsafe extern "C" fn(P, f32),
     block: unsafe extern "C" fn(P, i32),
+    preload: unsafe extern "C" fn(P, u32),
     on: unsafe extern "C" fn(P, i32, i32, f32),
     off: unsafe extern "C" fn(P, i32, i32, i32),
     cc: unsafe extern "C" fn(P, i32, i32, f32),
@@ -58,6 +59,7 @@ impl Api {
                 load: sym!("load_file"),
                 rate: sym!("set_sample_rate"),
                 block: sym!("set_samples_per_block"),
+                preload: sym!("set_preload_size"),
                 on: sym!("send_hd_note_on"),
                 off: sym!("send_note_off"),
                 cc: sym!("send_hdcc"),
@@ -81,6 +83,9 @@ pub struct Voice {
     notes: [u8; 128],
     pedal_hat: bool,
     backing_cymbals_only: bool,
+    whole: bool,
+    offline: bool,
+    struck: bool,
 }
 impl Voice {
     pub fn open(path: &Path, rate: u32) -> Result<Self, String> {
@@ -97,6 +102,8 @@ impl Voice {
         } else {
             path
         };
+        // The factory kit is small enough to read whole.
+        let whole = path.parent() == Some(super::drummer::folder().as_path());
         let file =
             CString::new(path.to_str().ok_or("Invalid SFZ path")?).map_err(|e| e.to_string())?;
         unsafe {
@@ -112,9 +119,15 @@ impl Voice {
                 notes: std::array::from_fn(|i| i as u8),
                 pedal_hat: false,
                 backing_cymbals_only: false,
+                whole,
+                offline: false,
+                struck: false,
             };
             (api.rate)(ptr, rate as f32);
             (api.block)(ptr, 1024);
+            if whole {
+                (api.preload)(ptr, 1 << 24);
+            }
             if !(api.load)(ptr, file.as_ptr()) {
                 return Err("Studio instrument could not load its samples".into());
             }
@@ -227,6 +240,7 @@ impl Voice {
         };
         unsafe {
             if on && velocity > 0. {
+                self.struck = self.offline && !self.whole;
                 (self.api.on)(self.ptr, 0, key.into(), velocity)
             } else {
                 (self.api.off)(self.ptr, 0, key.into(), 0)
@@ -246,6 +260,7 @@ impl Voice {
         if let Some(kit) = &mut self.backing {
             kit.offline();
         }
+        self.offline = true;
         unsafe { (self.api.offline)(self.ptr) }
     }
     pub fn reset(&mut self) {
@@ -264,6 +279,11 @@ impl Voice {
         unsafe { (self.api.volume)(self.ptr, 20. * g.max(0.00001).log10()) }
     }
     pub fn render(&mut self, l: &mut [f32], r: &mut [f32]) {
+        // An export: the engine waits for the samples it is reading, not for those its reader has yet to begin. On a
+        // busy computer a render could pass what was read ahead by then, and the hit ended there.
+        if std::mem::take(&mut self.struck) {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
         for (left, right) in l.chunks_mut(1024).zip(r.chunks_mut(1024)) {
             unsafe {
                 (self.api.render)(
@@ -288,5 +308,38 @@ impl Voice {
 impl Drop for Voice {
     fn drop(&mut self) {
         unsafe { (self.api.free)(self.ptr) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two bars of the factory kit as an export renders them: as fast as it goes.
+    fn bars(kit: &Path) -> Vec<f32> {
+        let mut voice = Voice::open(kit, 48_000).unwrap();
+        voice.offline();
+        let (mut l, mut r) = (vec![0.; 96_000], vec![0.; 96_000]);
+        for (beat, (l, r)) in l.chunks_mut(6_000).zip(r.chunks_mut(6_000)).enumerate() {
+            for key in [36, 49, if beat % 2 == 0 { 38 } else { 45 }] {
+                voice.note(key, 0.9, true);
+            }
+            voice.render(l, r);
+        }
+        l.append(&mut r);
+        l
+    }
+
+    /// No hit loses its end when the disk is late: two exports of a song are the same file.
+    #[test]
+    fn an_export_sounds_the_same_every_time() {
+        let kit = crate::drummer::prepare(0, &Default::default()).unwrap();
+        let first = bars(&kit);
+        assert!(first.iter().any(|v| v.abs() > 0.01), "it sounds");
+        for i in 0..20 {
+            let again = bars(&kit);
+            let at = again.iter().zip(&first).position(|(a, b)| a != b);
+            assert_eq!(at, None, "render {i} differs from the first at this frame");
+        }
     }
 }
