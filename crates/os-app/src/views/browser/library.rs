@@ -1082,8 +1082,7 @@ pub fn paint(ui: &mut Ui, s: &State) {
         if !matches!(s.browser_tab, 3 | ALL) || s.browser_search.is_empty() {
             ensure_index(&mut index, roots.clone());
         }
-        let data = index.data.lock().unwrap();
-        (data.done && index.roots == roots).then_some(data.samples)
+        index.counted.get().filter(|_| index.roots == roots)
     };
     let plugin_count = s.plugdb.lists.gens.len() + s.plugdb.lists.fx.len();
     let mut y = r.y + 4. - s.browser_library.scroll.min(max_nav_scroll(s));
