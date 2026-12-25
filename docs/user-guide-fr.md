@@ -2166,7 +2166,7 @@ Pour le cacher des nouveaux menus plugin, éteignez **ML Hall in plugin menus** 
 <!-- article-id: Place a mix around the listener -->
 Keywords: immersif, spatial, 3D, surround, objet, hauteur, ADM BWF, master, casque, binaural
 
-Choisissez **File > Immersive mix...** pour voir la pièce d’en haut : vous êtes au milieu, l’avant est en haut. La liste de droite contient les tranches de mixage qui alimentent le Master.
+Choisissez **File > Immersive mix...** pour voir la pièce d’en haut : vous êtes au milieu, l’avant est en haut. La liste de droite contient les tranches de mixage qui alimentent le Master. Quand elles passent toutes par un seul bus, comme le MIX BUS du modèle, elle contient les tranches qui alimentent ce bus.
 
 1. Cliquez sur le point à côté d’une tranche pour la faire entrer dans la pièce, puis faites-la glisser là où vous voulez l’entendre.
 2. Réglez sa hauteur avec **Height** et son étendue avec **Size**.
@@ -2174,7 +2174,7 @@ Choisissez **File > Immersive mix...** pour voir la pièce d’en haut : vous ê
 
 **Export for headphones** écrit un fichier stéréo à écouter tout de suite. **Export master** écrit un fichier ADM BWF, le format ouvert que les distributeurs acceptent pour les sorties immersives : 48 kHz, 24 bits, un lit fixe et un objet pour chaque son placé. AQUILA le baisse à −18 LKFS et −1 dBTP s’il est plus fort. Les deux fichiers vont dans le dossier Rendered à côté du projet.
 
-Les effets du Master ne font pas partie de ces fichiers. Une tranche qui alimente une autre tranche se déplace avec elle. Les positions ne bougent pas encore dans le temps, et seul un distributeur agréé peut livrer le master à une plateforme.
+Les effets du Master, et ceux d’un bus unique placé juste avant, ne font pas partie de ces fichiers. Une tranche qui alimente une autre tranche se déplace avec elle. Les positions ne bougent pas encore dans le temps, et seul un distributeur agréé peut livrer le master à une plateforme.
 
 Related: ML Orbit
 

@@ -187,11 +187,23 @@ pub fn write(plan: &Plan, job: &Job, rate: u32, tracks: Vec<Vec<f32>>, cancel: C
     Ok(vec![path])
 }
 
-/// The inserts whose sound goes straight to the Master, in mixer order.
+/// The inserts that make up the mix, in mixer order: those whose sound goes straight to the Master. Where all of it goes
+/// through one bus first, as in the template's MIX BUS, those that feed that bus, unless the bus itself has a place.
 pub fn sources(s: &State) -> Vec<u16> {
-    let fed = |n: u16| s.project.channels.iter().any(|ch| ch.mixer_track == n)
-        || s.project.mixer.iter().any(|m| m.index != n && m.routes.contains(&n));
-    s.project.mixer.iter().filter(|m| m.index > 0 && !m.clip_fx && m.routes.contains(&0) && fed(m.index)).map(|m| m.index).collect()
+    let played = |n: u16| s.project.channels.iter().any(|ch| ch.mixer_track == n);
+    let fed = |n: u16| played(n) || s.project.mixer.iter().any(|m| m.index != n && m.routes.contains(&n));
+    let feeding = |to: u16| -> Vec<u16> {
+        s.project.mixer.iter().filter(|m| m.index > 0 && m.index != to && !m.clip_fx && m.routes.contains(&to) && fed(m.index)).map(|m| m.index).collect()
+    };
+    let mut found = feeding(0);
+    // Each bus is passed once: a mixer has no more of them than inserts.
+    for _ in 0..s.project.mixer.len() {
+        let [bus] = found[..] else { break };
+        let before = feeding(bus);
+        if played(bus) || before.is_empty() || room(s, bus).is_some() { break; }
+        found = before;
+    }
+    found
 }
 
 fn room(s: &State, insert: u16) -> Option<Room> { mixer::track(s, insert)?.room }
@@ -554,6 +566,26 @@ mod tests {
         let sound = os_engine::sample::load(&made.join("Film for headphones.wav")).unwrap();
         let energy = |v: &[f32]| v[48000..96000].iter().map(|v| v * v).sum::<f32>();
         assert!(energy(&sound.left) > 1.5 * energy(&sound.right), "heard on the left");
+    }
+
+    #[test]
+    fn a_single_bus_before_the_master_gives_way_to_what_feeds_it() {
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(crate::app::test_project());
+        for ch in app.state.project.channels.iter_mut() { ch.mixer_track = 4; }
+        app.state.project.channels[0].mixer_track = 2;
+        app.state.project.channels[1].mixer_track = 3;
+        for (insert, to) in [(2, 1), (3, 1), (4, 1), (1, 0)] { mixer::track_mut(&mut app.state, insert).unwrap().routes = vec![to]; }
+        assert_eq!(sources(&app.state), [2, 3, 4], "all of it goes through insert 1");
+        // A place that the bus already has keeps it whole, and so does a sound that plays right into it.
+        set(&mut app.state, 1, Some(Room { x: 0., y: 1., z: 0., size: 0.2 }));
+        assert_eq!(sources(&app.state), [1]);
+        set(&mut app.state, 1, None);
+        app.state.project.channels[1].mixer_track = 1;
+        assert_eq!(sources(&app.state), [1]);
+        // Two ways to the Master: both are parts of the mix.
+        mixer::track_mut(&mut app.state, 2).unwrap().routes = vec![0];
+        assert_eq!(sources(&app.state), [1, 2]);
     }
 
     #[test]
