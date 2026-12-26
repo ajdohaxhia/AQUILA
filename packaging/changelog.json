@@ -3,21 +3,30 @@
   "intro": "What changed in AQUILA, and the recorded history of the Michael Lane edition it builds on, from 28 October 2026. Related iterations are grouped into user-facing changes. Dates describe development; public build numbers identify published milestones. Upstream development predates this edition.",
   "sections": [
     {
-      "date": "2026-12-25",
-      "title": "AQUILA · six new effects, audio repair, function search and stems",
+      "date": "2026-12-26",
+      "title": "AQUILA · six new effects, audio repair and function search",
       "changes": [
         "Six new effects. ML Gate silences what lies between the notes, and another track can open it. ML Bus Comp holds a drum or a mix bus together. ML Saturator goes from warmth to dirt, on one band or three. ML Low End adds the octave below a bass and harmonics that small speakers can play. ML Width spreads a mono sound without changing its sum. ML Rotor is the turning speaker of an organ.",
         "Choose Repair from an audio clip's menu to rebuild clipped peaks, redraw clicks, and turn down noise and room echo. Compare the original, the repaired sound and the difference before you apply it.",
         "Press Ctrl+Shift+F, or Cmd+Shift+F on a Mac, to find any function by its name and run it with Enter. The plug-in picker also finds effects by what they do: try compressor, gate or tremolo.",
-        "Choose Stem separation from an audio clip's menu to split it into vocals, drums, bass and instruments, or into six stems with guitar and piano. AQUILA now does it by itself: the first use downloads 166 MB instead of several GB, then it works without an internet connection.",
-        "Together the stems add up to the original clip. A bar shows how far the separation is, and you can cancel it at any time.",
         "A new song can be saved before it has a track. Pitch curves, score marks and clip speeds stay on their own notes and clips after saving, and autosaves keep everything a save does.",
         "Clean up and save keeps the samples that drum pads and slicers play, and zipped projects include them.",
         "New, Open and closing wait for a running recording and place it in its own song. When the disk is full, recording stops at once and keeps what it has.",
         "The immersive exports contain everything that reaches the Master, at the level it is sent.",
         "An AAF session opens with all its clips even when recordings are missing: Find samples looks for them.",
-        "In Italian, questions now answer with Sì and No, and more messages are translated.",
         "The star in the toolbar opens AQUILA's page on GitHub. It replaces the Donate button."
+      ]
+    },
+    {
+      "date": "2026-12-26",
+      "title": "AQUILA · VST3 instruments play again, stem separation without Python",
+      "changes": [
+        "VST3 instruments play again. In the last version, the first key released on one filled the computer's memory and closed AQUILA.",
+        "Removing or stopping a strict CLAP plug-in, such as Odin 2, no longer closes AQUILA.",
+        "On Windows without OpenGL, for example over a remote desktop, the window of ML Drums and others says what is missing instead of closing AQUILA.",
+        "Choose Stem separation from an audio clip's menu to split it into vocals, drums, bass and instruments, or into six stems with guitar and piano. AQUILA now does it by itself: the first use downloads 166 MB instead of several GB, then it works without an internet connection.",
+        "Together the stems add up to the original clip. A bar shows how far the separation is, and you can cancel it at any time.",
+        "In Italian, questions now answer with Sì and No, and more messages are translated."
       ]
     },
     {

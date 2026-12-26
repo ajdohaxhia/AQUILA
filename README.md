@@ -50,6 +50,8 @@ AQUILA does not update itself. **Help ▸ Updates** opens the releases page, whe
 
 ## New in this version
 
+- **VST3 instruments** play again. In the last version, releasing a key on one filled the memory and closed AQUILA.
+- **Stem separation** works inside AQUILA, without Python: vocals, drums, bass and instruments, or six stems with guitar and piano.
 - **A new interface.** The library, the inspector, the arrangement and the editors share one window. Plug-in windows, menus and dialogs follow the same look, and a right click on a clip or a note opens its menu.
 - **29 vocal chains** in the effect picker, from Trap and R&B to Soul and Electronic. They use only effects that come with AQUILA.
 - **Immersive mix.** Place the mixer's buses around the listener, then export an ADM BWF master or a stereo file for headphones.
