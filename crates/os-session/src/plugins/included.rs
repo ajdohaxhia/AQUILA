@@ -6,9 +6,10 @@
 //! what all of them hold: nothing is loaded, or even unpacked, to list them. The first time one is used it is unpacked
 //! into the profile and loaded from there. A copy that the user has installed goes before the one that came along.
 
+use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use os_host::{Descriptor, Format, Kind};
 use serde::Deserialize;
@@ -50,6 +51,9 @@ struct Bundle {
 
 #[derive(Clone, Debug, Deserialize)]
 struct Held { id: String, name: String, #[serde(default)] vendor: String, #[serde(default)] version: String, #[serde(default)] features: Vec<String>, kind: String }
+
+/// Every pack holds it, and it appears in its place with all the rest at once.
+const DONE: &str = "SOURCE.txt";
 
 /// Off: the user wants only their own and AQUILA's.
 pub const SETTING: &str = "included_plugins";
@@ -106,6 +110,11 @@ fn system() -> (u32, u32) {
     (u32::MAX, 0)
 }
 
+/// The pack whose own file `d` is: not a copy that the user has installed.
+pub(super) fn holding(d: &Descriptor) -> Option<&'static Pack> {
+    of(&d.uid()).filter(|pack| pack.home().is_some_and(|home| d.path.starts_with(home)))
+}
+
 impl Pack {
     /// Its place in the profile. Another version gets another one, so that a song that is open keeps its own.
     fn home(&self) -> Option<PathBuf> { os_paths::user_file(&format!("Included plug-ins/{}-{}", self.id, self.sha256.get(..12)?)) }
@@ -125,6 +134,23 @@ impl Pack {
         }).collect()
     }
 
+    /// Whether it can be loaded without waiting for it to be unpacked. The first question sets about that beside the
+    /// program; when it has ended, well or not, the answer is yes, and loading says what went wrong.
+    pub(super) fn ready(&'static self) -> bool {
+        let Some(home) = self.home() else { return true };
+        home.join(DONE).is_file() || self.beside(|| self.unpack())
+    }
+
+    fn beside(&'static self, unpack: impl FnOnce() -> Result<(), String> + Send + 'static) -> bool {
+        static ENDED: Mutex<BTreeMap<&str, bool>> = Mutex::new(BTreeMap::new());
+        let set = |ended| { ENDED.lock().unwrap_or_else(|e| e.into_inner()).insert(self.sha256.as_str(), ended); };
+        if let Some(&ended) = ENDED.lock().unwrap_or_else(|e| e.into_inner()).get(self.sha256.as_str()) { return ended; }
+        set(false);
+        let started = std::thread::Builder::new().name("unpack a plug-in".into()).spawn(move || { let _ = unpack(); set(true); });
+        if started.is_err() { set(true); }
+        started.is_err()
+    }
+
     /// Unpacks it into the profile, if that has not been done.
     pub(super) fn unpack(&self) -> Result<(), String> {
         let home = self.home().ok_or("there is no profile folder")?;
@@ -138,8 +164,10 @@ impl Pack {
     }
 
     fn unpack_from(&self, from: &Path, home: &Path) -> Result<(), String> {
-        let done = home.join("SOURCE.txt");
-        if done.is_file() { return Ok(()); }
+        // One at a time: who comes second finds it done.
+        static ONE: Mutex<()> = Mutex::new(());
+        let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+        if home.join(DONE).is_file() { return Ok(()); }
         let wrong = |e: &dyn std::fmt::Display| format!("{} could not be unpacked: {e}", self.name);
         let packed = std::fs::read(from.join(&self.file)).map_err(|e| wrong(&e))?;
         let sum: String = Sha256::digest(&packed).iter().map(|b| format!("{b:02x}")).collect();
@@ -301,6 +329,25 @@ mod tests {
         std::fs::remove_file(dir.path().join("try.zip")).unwrap();
         pack.unpack_from(dir.path(), &home).unwrap();
         assert_eq!(std::fs::read_dir(dir.path().join("profile")).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn a_pack_is_unpacked_beside_the_program_once() {
+        let dir: &'static Path = Box::leak(Box::new(tempfile::tempdir().unwrap().keep()));
+        let bytes = packed(&[("Try.clap", "code beside", 0o100755), ("SOURCE.txt", "where", 0o100644)]);
+        std::fs::write(dir.join("try.zip"), &bytes).unwrap();
+        let mut damaged = pack(&bytes);
+        damaged.sha256 = "0".repeat(64);
+        for (pack, whole) in [(pack(&bytes), true), (damaged, false)] {
+            let pack: &'static Pack = Box::leak(Box::new(pack));
+            let home = dir.join(format!("profile/{whole}"));
+            let ask = { let home = home.clone(); move || { let home = home.clone(); pack.beside(move || pack.unpack_from(dir, &home)) } };
+            assert!(!ask(), "it is only begun");
+            let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+            while !ask() { assert!(std::time::Instant::now() < until); std::thread::yield_now(); }
+            assert_eq!(home.join("Try.clap").is_file(), whole);
+        }
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

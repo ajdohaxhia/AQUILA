@@ -861,14 +861,17 @@ impl Plugins {
     }
 
     /// Whether effect `index` can be created without waiting: anything but a native effect whose check has not run
-    /// yet. That check is started in the background; ask again on a later tick.
+    /// yet, and one that came with the program and is still packed. Either is set about in the background; ask again on
+    /// a later tick.
     pub fn effect_ready(&mut self, index: usize) -> bool {
+        if let Some(pack) = self.effects.get(index).and_then(|a| included::holding(&a.desc)) { return pack.ready(); }
         let path = self.effects.get(index).filter(|a| requires_native_check(&a.desc)).map(|a| a.desc.path.clone());
         path.is_none_or(|p| self.native_ready(&p))
     }
 
     /// `effect_ready` for instrument `index` (of `available`).
     pub fn instrument_ready(&mut self, index: usize) -> bool {
+        if let Some(pack) = self.available.get(index).and_then(|a| included::holding(&a.desc)) { return pack.ready(); }
         let path = self.available.get(index).filter(|a| requires_native_check(&a.desc)).map(|a| a.desc.path.clone());
         path.is_none_or(|p| self.native_ready(&p))
     }
