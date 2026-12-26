@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=ML Mallet	id=clap:org.aquila.ml-mallet	format=clap	body=params
+Hardness = 85
+Touch = 60
+Vary = 30
+Width = 65
+Room = 28
+Output = 250

@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=ML Keys	id=clap:org.aquila.ml-keys	format=clap	body=params
+Tremolo = 100
+Tremolo way = 0
+Song time = 10
+Drive = 48
+Distance = 30
+Decay = 200
+Release = 386
+Chorus = 30
+Output = 245

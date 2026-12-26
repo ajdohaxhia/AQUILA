@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=ML Mallet	id=clap:org.aquila.ml-mallet	format=clap	body=params
+Bars = 4
+Hardness = 85
+Release = 289
+Depth = 38
+Disc rate = 41
+Sides = 25
+Room = 28
+Output = 250

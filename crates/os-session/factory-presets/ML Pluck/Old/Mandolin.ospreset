@@ -1,0 +1,17 @@
+OSPRESET 1
+plugin=ML Pluck	id=clap:org.aquila.ml-pluck	format=clap	body=params
+Body = 1
+Body size = 16
+Pluck place = 13
+Hardness = 88
+Noise = 38
+Decay = 315
+Damping = 26
+Stiffness = 12
+Second string = 1
+Second level = 90
+Detune = 8
+Sympathy = 8
+Release = 188
+Width = 40
+Output = 250

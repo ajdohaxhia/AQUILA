@@ -1,0 +1,12 @@
+OSPRESET 1
+plugin=ML Keys	id=clap:org.aquila.ml-keys	format=clap	body=params
+Model = 1
+Bell = 175
+Hardness = 78
+Decay = 26
+Bass = 40
+Treble = 150
+Place = 12
+Distance = 64
+Chorus = 0
+Output = 195

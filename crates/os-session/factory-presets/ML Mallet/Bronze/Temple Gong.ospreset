@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=ML Mallet	id=clap:org.aquila.ml-mallet	format=clap	body=params
+Bars = 11
+Tune = 12
+Hardness = 65
+Beating = 55
+Beat rate = 11
+Release = 533
+Room = 50
+Output = 235

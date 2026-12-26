@@ -1,0 +1,5 @@
+OSPRESET 1
+plugin=ML Mallet	id=clap:org.aquila.ml-mallet	format=clap	body=params
+Bars = 12
+Room = 20
+Vary = 35

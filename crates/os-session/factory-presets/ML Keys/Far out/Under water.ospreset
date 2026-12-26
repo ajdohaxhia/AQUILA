@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=ML Keys	id=clap:org.aquila.ml-keys	format=clap	body=params
+Phaser = 100
+Phaser rate = 2
+Chorus = 82
+Treble = 60
+Bell = 50
+Decay = 180
+Release = 476
+Distance = 40
+Output = 235

@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=ML Keys	id=clap:org.aquila.ml-keys	format=clap	body=params
+Cabinet = 1
+Drive = 60
+Bass = 100
+Treble = 150
+Tremolo = 36
+Tremolo way = 0
+Tremolo rate = 110
+Chorus = 0
+Output = 250

@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=ML Mallet	id=clap:org.aquila.ml-mallet	format=clap	body=params
+Buzz = 52
+Hardness = 120
+Stiffness = 112
+Beating = 55
+Beat rate = 49
+Decay = 55
+Knock = 55
+Vary = 45
+Output = 260

@@ -1,0 +1,13 @@
+OSPRESET 1
+plugin=ML Mallet	id=clap:org.aquila.ml-mallet	format=clap	body=params
+Bars = 1
+Decay = 390
+Shine = 185
+Tubes = 0
+Overtones = 88
+Knock = 12
+Beating = 70
+Beat rate = 8
+Hardness = 90
+Room = 35
+Output = 230

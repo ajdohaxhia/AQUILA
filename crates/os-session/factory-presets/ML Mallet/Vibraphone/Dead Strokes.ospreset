@@ -1,0 +1,10 @@
+OSPRESET 1
+plugin=ML Mallet	id=clap:org.aquila.ml-mallet	format=clap	body=params
+Bars = 4
+Decay = 0
+Shine = 55
+Knock = 70
+Hardness = 125
+Place = 35
+Room = 10
+Output = 300

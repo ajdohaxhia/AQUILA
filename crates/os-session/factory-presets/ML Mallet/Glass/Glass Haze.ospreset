@@ -1,0 +1,14 @@
+OSPRESET 1
+plugin=ML Mallet	id=clap:org.aquila.ml-mallet	format=clap	body=params
+Bars = 13
+Roll = 150
+Hardness = 10
+Vary = 100
+Velocity = 45
+Shine = 140
+Release = 417
+Beating = 90
+Beat rate = 15
+Width = 100
+Room = 75
+Output = 190

@@ -1,0 +1,8 @@
+OSPRESET 1
+plugin=ML Keys	id=clap:org.aquila.ml-keys	format=clap	body=params
+Model = 1
+Phaser = 78
+Phaser rate = 20
+Chorus = 20
+Drive = 34
+Output = 260

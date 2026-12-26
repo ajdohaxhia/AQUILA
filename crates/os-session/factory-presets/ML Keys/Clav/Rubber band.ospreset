@@ -1,0 +1,11 @@
+OSPRESET 1
+plugin=ML Keys	id=clap:org.aquila.ml-keys	format=clap	body=params
+Model = 2
+Pickups = 0
+Mute = 36
+Drive = 54
+Bass = 150
+Hardness = 42
+Release = 100
+Chorus = 0
+Output = 270

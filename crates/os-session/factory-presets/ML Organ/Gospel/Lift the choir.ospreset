@@ -1,0 +1,19 @@
+OSPRESET 1
+plugin=ML Organ	id=clap:org.aquila.ml-organ	format=clap	body=params
+Drawbar 16' = 6
+Drawbar 5 1/3' = 8
+Drawbar 8' = 8
+Drawbar 4' = 8
+Drawbar 2 2/3' = 6
+Drawbar 2' = 6
+Drawbar 1 3/5' = 4
+Drawbar 1 1/3' = 4
+Drawbar 1' = 8
+Percussion = 0
+Vibrato = 4
+Click = 40
+Drive = 30
+Tone = 110
+Speaker = 3
+Room = 35
+Output = 210

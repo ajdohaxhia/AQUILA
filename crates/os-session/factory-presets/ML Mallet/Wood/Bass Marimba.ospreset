@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=ML Mallet	id=clap:org.aquila.ml-mallet	format=clap	body=params
+Tune = 12
+Hardness = 65
+Tubes = 80
+Decay = 120
+Width = 20
+Room = 18
+Output = 245

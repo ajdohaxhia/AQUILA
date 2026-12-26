@@ -1,0 +1,9 @@
+OSPRESET 1
+plugin=ML Mallet	id=clap:org.aquila.ml-mallet	format=clap	body=params
+Bars = 9
+Tune = 36
+Tone = 45
+Knock = 8
+Width = 70
+Room = 90
+Output = 220

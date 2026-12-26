@@ -1,0 +1,14 @@
+OSPRESET 1
+plugin=ML Mallet	id=clap:org.aquila.ml-mallet	format=clap	body=params
+Bars = 2
+Tune = 12
+Fall = 200
+Tubes = 92
+Decay = 230
+Hardness = 110
+Knock = 30
+Release = 244
+Width = 0
+Room = 0
+Velocity = 45
+Output = 210
