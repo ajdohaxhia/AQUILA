@@ -515,7 +515,9 @@ static HOST_PARAMS: clap_host_params =
 static HOST_VOICE_INFO: clap_host_voice_info = clap_host_voice_info { changed: Some(host_voice_info_changed) };
 /// Which thread asks (`thread-check`): the engine's rendering thread and its mixing workers are audio threads
 /// (`os_engine::parallel::on_audio_thread`; spec: audio/multicore.md "Plugins"); the main thread is the one
-/// `set_main_thread` named, or, before that, any thread that is not an audio thread.
+/// `set_main_thread` named, or, before that, any thread that is not an audio thread. Whichever thread makes a call that
+/// belongs to the audio thread is one while it does (`AudioScope`): only one can, as it holds the instance. Some
+/// plugins (Odin 2) end the whole program when they are asked on a thread that is not.
 static HOST_THREAD_CHECK: clap_host_thread_check = clap_host_thread_check { is_main_thread: Some(host_is_main_thread), is_audio_thread: Some(host_is_audio_thread) };
 static MAIN_THREAD: std::sync::OnceLock<std::thread::ThreadId> = std::sync::OnceLock::new();
 /// Names the calling thread the main thread (the app's UI thread) for plugins that ask.
@@ -1272,6 +1274,7 @@ impl Plugin {
         }
         unsafe {
             if self.processing {
+                let _audio = os_engine::parallel::AudioScope::enter();
                 if let Some(s) = (*self.plugin).stop_processing {
                     s(self.plugin);
                 }
@@ -1307,6 +1310,8 @@ impl Plugin {
         let mut output = OutputContext { parameters: &mut self.param_out, midi: None };
         let outs = clap_output_events { ctx: (&mut output as *mut OutputContext<'_>).cast(), try_push: Some(push_out) };
         let before = self.param_out.len();
+        // An active plugin's belongs to the audio thread, an inactive one's to the main thread.
+        let _audio = (self.rate != 0).then(os_engine::parallel::AudioScope::enter);
         unsafe {
             if let Some(f) = (*self.params).flush {
                 f(self.plugin, &ins, &outs);
@@ -2431,6 +2436,7 @@ impl os_engine::Instrument for Plugin {
         if self.rate == 0 {
             return;
         }
+        let _audio = os_engine::parallel::AudioScope::enter();
         // CLAP: stop processing, then `reset` clears the plugin's voices and tails; processing restarts on the next block.
         unsafe {
             if self.processing {
@@ -2624,6 +2630,7 @@ impl os_engine::Instrument for Plugin {
         self.aux.read(port, left, right)
     }
     fn process(&mut self, rate: u32, left: &mut [f32], right: &mut [f32]) {
+        let _audio = os_engine::parallel::AudioScope::enter();
         self.midi_emitted.clear();
         self.aux.begin(left.len());
         left.fill(0.0);
@@ -2737,6 +2744,7 @@ fn control_value(bend: u16, fine: Option<u8>) -> f32 {
 impl Plugin {
     /// An effect's block: `left` / `right` processed in place, `key` for its sidechain port.
     fn effect(&mut self, rate: u32, left: &mut [f32], right: &mut [f32], key: Option<(&[f32], &[f32])>) {
+        let _audio = os_engine::parallel::AudioScope::enter();
         self.midi_emitted.clear();
         if self.rate != rate {
             self.wanted_rate.store(rate, Ordering::Release);
@@ -2934,6 +2942,30 @@ mod tests {
         }
         assert_eq!(*seen.lock().unwrap(), [(true, false); 4]);
         assert!(unsafe { !audio(host) && main(host) });
+    }
+
+    /// Everything that belongs to the audio thread is called on one, wherever it is called from: playing outside an
+    /// engine, stopping, handing over parameters, and taking the plugin out.
+    #[test]
+    fn what_belongs_to_the_audio_thread_is_called_on_one() {
+        let entry = &crate::mono_mock::ENTRY as *const _ as *const std::ffi::c_void;
+        let lib = unsafe { Library::from_entry(entry, Path::new("Strict Test.clap")) }.unwrap();
+        let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
+        let (mut l, mut r) = ([0.; 64], [0.; 64]);
+        p.flush_params();
+        assert!(os_host::Plugin::activate(&mut p, 48000));
+        p.process(48000, &mut l, &mut r);
+        p.flush_params();
+        os_engine::Instrument::reset(&mut p);
+        // Something to do: a quiet one is let sleep.
+        (l, r) = ([0.5; 64], [0.5; 64]);
+        p.effect(48000, &mut l, &mut r, None);
+        assert!(p.processing && !os_engine::parallel::on_audio_thread());
+        drop(p);
+        crate::mono_mock::CALLS.with_borrow(|calls| {
+            assert!(calls.iter().all(|&(_, right)| right), "{calls:?}");
+            for call in ["start", "process", "stop", "reset", "flush"] { assert!(calls.iter().any(|c| c.0 == call), "{call}: {calls:?}"); }
+        });
     }
 
     #[test]

@@ -87,6 +87,7 @@ fn say(v: &Value) {
 }
 
 fn one(format: &str, path: &Path) -> ! {
+    os_clap::set_main_thread();
     let library: Result<Arc<dyn Library>, String> = match Format::parse(format) {
         Some(Format::Clap) => os_clap::Library::load(path).map(|l| l as _),
         Some(Format::Vst3) => os_vst3::Module::load(path).map(|l| l as _),
