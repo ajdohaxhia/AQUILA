@@ -96,7 +96,7 @@ fn entries(s:&State,effect:bool)->Vec<&Entry>{
         if category.is_some_and(|category| category != e.category) { return false; }
         if v.filter == 3 && !e.favorite { return false; }
         if words.is_empty() { return true; }
-        let known = if e.builtin { crate::plugin_words::of(&e.name) } else { String::new() };
+        let known = crate::plugin_words::known(e);
         let text = crate::command_search::fold(&format!("{} {} {} {} {known}",e.label,e.vendor,e.category,crate::plugin_db::format_label(e.format)));
         words.iter().all(|word| text.contains(word))
     }).collect();

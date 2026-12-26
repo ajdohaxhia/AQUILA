@@ -109,6 +109,12 @@ pub(crate) fn of(name: &str) -> String {
     own.chain(FAMILIES.iter().filter(|(_, names)| names.contains(&name)).map(|(words, _)| *words)).collect::<Vec<_>>().join(" ")
 }
 
+/// The words that a plug-in of the lists is found by, besides what the lists say of it.
+pub(crate) fn known(entry: &crate::plugin_db::Entry) -> String {
+    if entry.builtin { return of(&entry.name); }
+    crate::plugins::included::of(&entry.uid).map(|pack| format!("{} {}", pack.name, pack.about)).unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use crate::app::App;

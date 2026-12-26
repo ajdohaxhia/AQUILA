@@ -261,7 +261,9 @@ fn sync_folder(root: &std::path::Path, list: &[Entry], effect: bool) -> std::io:
         Err(e) => return Err(e),
     };
     for entry in list {
-        let group = defaults.iter().find(|(_,names)|names.iter().any(|name| same_plugin_name(name, &entry.name))).map(|(g,_)|g.as_str()).unwrap_or("Unsorted");
+        let group = defaults.iter().find(|(_,names)|names.iter().any(|name| same_plugin_name(name, &entry.name))).map(|(g,_)|g.as_str())
+            // What came along is put in its place at once; what the user installed is theirs to sort.
+            .or_else(|| crate::plugins::included::of(&entry.uid).and_then(|_| if effect { effect_folder(entry) } else { instrument_folder(entry) })).unwrap_or("Unsorted");
         let stock = entry.builtin && PREVIOUSLY_UNSORTED_STOCK.contains(&entry.name.as_str());
         let visualizer = entry.name == crate::visualizer::LABEL
             && entry.uid.strip_prefix("clap:") == Some(crate::visualizer::ID);
@@ -350,6 +352,15 @@ fn effect_folder(entry: &Entry) -> Option<&'static str> {
         "Pitch" => Some("Pitch and Tuning"),
         "Analyzer" => Some("Metering and Reference"),
         "Spatial" | "Utility" => Some("Stereo and Utility"),
+        _ => None,
+    }
+}
+
+fn instrument_folder(entry: &Entry) -> Option<&'static str> {
+    match entry.category {
+        "Synth" | "Keys" => Some("Synths"),
+        "Drum" => Some("Drums and Percussion"),
+        "Sampler" => Some("Sampling"),
         _ => None,
     }
 }
