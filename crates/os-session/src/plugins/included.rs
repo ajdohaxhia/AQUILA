@@ -39,7 +39,14 @@ pub struct Pack {
 }
 
 #[derive(Clone, Debug, Deserialize)]
-struct Bundle { path: String, format: String, plugins: Vec<Held> }
+struct Bundle {
+    path: String,
+    format: String,
+    /// The macOS it needs at least, as "13.3": AQUILA itself runs on older ones than some.
+    #[serde(default)]
+    system: String,
+    plugins: Vec<Held>,
+}
 
 #[derive(Clone, Debug, Deserialize)]
 struct Held { id: String, name: String, #[serde(default)] vendor: String, #[serde(default)] version: String, #[serde(default)] features: Vec<String>, kind: String }
@@ -76,6 +83,29 @@ pub fn of(uid: &str) -> Option<&'static Pack> {
     BY_UID.get_or_init(|| packs().iter().flat_map(|pack| pack.files().into_iter().flat_map(|(_, _, held)| held).map(move |d| (d.uid(), pack))).collect()).get(uid).copied()
 }
 
+/// "13.3" as numbers that compare; nothing is less than any.
+fn version(text: &str) -> (u32, u32) {
+    let mut numbers = text.trim().split('.').map(|n| n.parse().unwrap_or(0));
+    (numbers.next().unwrap_or(0), numbers.next().unwrap_or(0))
+}
+
+/// This macOS; elsewhere nothing is asked for.
+fn system() -> (u32, u32) {
+    #[cfg(target_os = "macos")]
+    {
+        static SYSTEM: OnceLock<(u32, u32)> = OnceLock::new();
+        *SYSTEM.get_or_init(|| {
+            let (mut text, mut length) = ([0u8; 32], 32usize);
+            // SAFETY: the name ends in a zero, and the answer is at most as long as it is told.
+            let wrong = unsafe { libc::sysctlbyname(c"kern.osproductversion".as_ptr(), text.as_mut_ptr().cast(), &mut length, std::ptr::null_mut(), 0) };
+            if wrong != 0 { return (u32::MAX, 0); }
+            version(std::str::from_utf8(&text[..length.min(text.len())]).unwrap_or("").trim_end_matches('\0'))
+        })
+    }
+    #[cfg(not(target_os = "macos"))]
+    (u32::MAX, 0)
+}
+
 impl Pack {
     /// Its place in the profile. Another version gets another one, so that a song that is open keeps its own.
     fn home(&self) -> Option<PathBuf> { os_paths::user_file(&format!("Included plug-ins/{}-{}", self.id, self.sha256.get(..12)?)) }
@@ -83,7 +113,7 @@ impl Pack {
     /// Its files, with what each holds.
     pub(super) fn files(&'static self) -> Vec<(PathBuf, Format, Vec<Descriptor>)> {
         let Some(home) = self.home() else { return Vec::new() };
-        self.bundles.iter().filter_map(|bundle| {
+        self.bundles.iter().filter(|bundle| version(&bundle.system) <= system()).filter_map(|bundle| {
             let (format, path) = (Format::parse(&bundle.format)?, home.join(&bundle.path));
             let descriptor = |held: &Held| Descriptor {
                 format, id: held.id.clone(), name: held.name.clone(), version: held.version.clone(), path: path.clone(),
@@ -311,6 +341,18 @@ mod tests {
         std::fs::write(place.own.join("which"), "mine").unwrap();
         place.lead_to(&at("profile/Included plug-ins/synth-2/Sounds")).unwrap();
         assert_eq!(std::fs::read_to_string(place.own.join("which")).unwrap(), "mine");
+    }
+
+    #[test]
+    fn one_that_needs_a_newer_system_is_not_listed() {
+        assert!(version("") < version("9") && version("10.15") < version("11.0") && version("13.3") < version("13.10") && version("12") == version("12.0.1"));
+        assert!(system() >= (10, 13), "{:?}", system());
+        let mut late = pack(b"");
+        late.bundles[0].system = "10.13".into();
+        let mut never = late.clone();
+        never.bundles[0].system = "999.0".into();
+        let count = |pack: Pack| Box::leak(Box::new(pack)).files().len();
+        assert_eq!((count(late), count(never)), (1, if cfg!(target_os = "macos") { 0 } else { 1 }));
     }
 
     #[test]

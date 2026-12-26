@@ -210,7 +210,22 @@ def lay_out(plugin, file, platform, cache, folder):
         lighten(into / name, platform)
     shutil.copy(licence_text(plugin), into / "LICENCE.txt")
     (into / "SOURCE.txt").write_text(f"{plugin['name']} {plugin['version']} by {plugin['by']}\nLicence: {plugin['licence']}\nSource: {plugin['source']}\nThis file: {file['url']}\n", encoding="utf-8")
-    return [{"path": name, "format": name.rsplit(".", 1)[1]} for name in sorted(taken)]
+    return [{"path": name, "format": name.rsplit(".", 1)[1]} | asks_for(into / name, platform) for name in sorted(taken)]
+
+
+def asks_for(bundle, platform):
+    """The macOS that a bundle needs at least, as its program file says: AQUILA itself runs on older ones than some."""
+    if not platform.startswith("macos-"):
+        return {}
+    least, command = (0, 0), ""
+    for path in (bundle / "Contents/MacOS").iterdir():
+        for line in run("vtool", "-show-build", path).decode().splitlines():
+            name, _, value = line.strip().partition(" ")
+            command = value.strip() if name == "cmd" else command
+            # Older files say it in a command of its own, where the newer ones have the linker's version.
+            if name == "minos" or name == "version" and command == "LC_VERSION_MIN_MACOSX":
+                least = max(least, tuple(int(n) for n in value.split(".")[:2]))
+    return {"system": "%d.%d" % least}
 
 
 def lighten(bundle, platform):
@@ -275,7 +290,7 @@ def pack(folder, out, checked=None):
     for entry in json.loads(pathlib.Path(checked or folder / "checked.json").read_text(encoding="utf-8")):
         if not (folder / entry["id"]).is_dir():
             continue
-        entry["bundles"] = [{k: b[k] for k in ("path", "format", "plugins")} for b in entry["bundles"] if b["plugins"]]
+        entry["bundles"] = [{k: b[k] for k in ("path", "format", "system", "plugins") if k in b} for b in entry["bundles"] if b["plugins"]]
         if not entry["bundles"]:
             print(f"left out: {entry['id']}")
             continue
