@@ -1,0 +1,39 @@
+# Provvisorio, solo sul ramo verifica-mac: GitHub annulla un lavoro che aspetta un Mac per 15 minuti. Questo lo richiede di
+# nuovo finché le prove e i pacchetti della versione sono finiti. La pubblicazione resta al passo di sempre, dopo le prove.
+name: Insisti
+on:
+  push:
+    branches: [verifica-mac]
+permissions:
+  actions: write
+  contents: read
+concurrency:
+  group: insisti
+  cancel-in-progress: true
+jobs:
+  insisti:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      GH_TOKEN: ${{ github.token }}
+      R: ${{ github.repository }}
+      PROVE: '51926591774'
+      PACCHETTI: '51954976072'
+    steps:
+      - shell: bash
+        run: |
+          stato() { gh run view "$1" -R "$R" --json status,conclusion,jobs --jq '([.jobs[] | {(.name): (if .conclusion=="" then .status else .conclusion end)}] | add) as $l | [.status, (if .conclusion=="" then "-" else .conclusion end), ($l["macOS"] // "-"), ($l["macOS Intel"] // "-"), ($l["macOS Apple silicon"] // "-"), ($l["Publish"] // "-")] | join(" ")'; }
+          prima=''
+          while :; do
+            sleep 30
+            p=$(stato "$PROVE") && k=$(stato "$PACCHETTI") || continue
+            read -r ps pe mac _ _ _ <<<"$p"; read -r ks ke _ intel arm pubblica <<<"$k"
+            ora="prove: $ps $pe, Mac $mac | pacchetti: $ks $ke, Intel $intel, Apple silicon $arm, pubblicazione $pubblica"
+            [ "$ora" = "$prima" ] || { echo "$(date -u +%H:%M) $ora"; prima="$ora"; }
+            [ "$ks $ke" = "completed success" ] && { echo "Pubblicata."; exit 0; }
+            if [ "$mac" = failure ] || [ "$intel" = failure ] || [ "$arm" = failure ]; then echo "::error::Un lavoro e' fallito davvero."; exit 1; fi
+            if [ "$ps" = completed ] && [ "$pe" != success ]; then gh run rerun "$PROVE" -R "$R" --failed && echo "   richiesto il Mac delle prove"; continue; fi
+            if [ "$ks" = completed ]; then gh run rerun "$PACCHETTI" -R "$R" --failed && echo "   richiesti i pacchetti che mancano"; continue; fi
+            # Senza uno dei due pacchetti per Mac non si pubblica: si ferma e si richiede.
+            case "$intel $arm" in "cancelled success"|"success cancelled"|"cancelled cancelled") gh run cancel "$PACCHETTI" -R "$R" && echo "   manca un pacchetto: fermo e richiedo";; esac
+          done
