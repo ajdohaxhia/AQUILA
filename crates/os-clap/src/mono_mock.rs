@@ -9,7 +9,6 @@
 use std::cell::{Cell, RefCell};
 use std::ffi::{c_char, c_void, CStr};
 use std::ptr;
-use std::sync::atomic::{AtomicU32, Ordering};
 
 use clap_sys::entry::clap_plugin_entry;
 use clap_sys::ext::audio_ports::{clap_audio_port_info, clap_plugin_audio_ports, CLAP_AUDIO_PORT_IS_MAIN, CLAP_EXT_AUDIO_PORTS, CLAP_PORT_MONO};
@@ -23,11 +22,10 @@ use clap_sys::plugin::{clap_plugin, clap_plugin_descriptor};
 use clap_sys::process::{clap_process, clap_process_status, CLAP_PROCESS_CONTINUE};
 use clap_sys::version::CLAP_VERSION;
 
-/// The channel counts of the last process call: input (0 without an input buffer), output.
-pub static SEEN_IN: AtomicU32 = AtomicU32::new(u32::MAX);
-pub static SEEN_OUT: AtomicU32 = AtomicU32::new(u32::MAX);
-
 thread_local! {
+    /// The channel counts of the last process call on this thread: input (0 without an input buffer), output.
+    pub static SEEN_IN: Cell<u32> = const { Cell::new(u32::MAX) };
+    pub static SEEN_OUT: Cell<u32> = const { Cell::new(u32::MAX) };
     /// The calls made on this thread that belong to the audio thread, or, for the flush of a plugin that is not active,
     /// to the main thread, and whether the host said that it was that thread.
     pub static CALLS: RefCell<Vec<(&'static str, bool)>> = const { RefCell::new(Vec::new()) };
@@ -141,8 +139,8 @@ unsafe extern "C" fn process(plugin: *const clap_plugin, p: *const clap_process)
     let n = p.frames_count as usize;
     let input = (p.audio_inputs_count > 0).then(|| unsafe { &*p.audio_inputs });
     let output = unsafe { &*p.audio_outputs };
-    SEEN_IN.store(input.map_or(0, |b| b.channel_count), Ordering::Relaxed);
-    SEEN_OUT.store(output.channel_count, Ordering::Relaxed);
+    SEEN_IN.set(input.map_or(0, |b| b.channel_count));
+    SEEN_OUT.set(output.channel_count);
     // A mono plugin reads and writes its one channel only.
     let out = unsafe { std::slice::from_raw_parts_mut(*output.data32, n) };
     match input {

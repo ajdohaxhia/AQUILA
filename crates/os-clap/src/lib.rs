@@ -2041,8 +2041,10 @@ impl Plugin {
         }
         self.out_ptrs.extend((0..self.aux_outs.iter().sum::<usize>()).map(|c| spare(aux_out_at + c)));
         self.in_ptrs.clear();
-        let has_in = input.is_some() && self.ins > 0;
-        if let Some((l, r)) = input.filter(|_| self.ins > 0) {
+        // An instrument with inputs of its own gets silence in them: DPF's (Dussek, Unracked) play nothing without.
+        let has_in = self.ins > 0 && (input.is_some() || !self.audio_ports.is_null());
+        if has_in {
+            if let Some((l, r)) = input {
             if self.ins == 1 {
                 let s = spare(0);
                 // SAFETY: `spare` gave `frames` zeroed frames.
@@ -2055,6 +2057,9 @@ impl Plugin {
                 for c in 2..self.ins {
                     self.in_ptrs.push(spare(c));
                 }
+            }
+            } else {
+                self.in_ptrs.extend((0..self.ins).map(spare));
             }
             self.in_ptrs.extend((0..self.aux_ins.iter().sum::<usize>()).map(|c| spare(aux_in_at + c)));
             // The sidechain input in the first extra port: its two sides, a mono port their average.
@@ -3002,7 +3007,6 @@ mod tests {
     fn mono_ports_get_one_channel() {
         use crate::mono_mock::{ENTRY, SEEN_IN, SEEN_OUT};
         use os_engine::HostedEffect as _;
-        use std::sync::atomic::Ordering::Relaxed;
         let entry = &ENTRY as *const _ as *const std::ffi::c_void;
         let lib = unsafe { Library::from_entry(entry, Path::new("Mono Test.clap")) }.expect("mock");
         let mut p = Plugin::new(&lib, &lib.plugins[0].id).unwrap();
@@ -3011,17 +3015,20 @@ mod tests {
         // As an effect: left 1, right 0 reach it as 0.5; its output (0.5 * 0.5 + 0.25) is heard on both sides.
         let (mut l, mut r) = (vec![1.0f32; 64], vec![0.0f32; 64]);
         p.process_fx(48000, &mut l, &mut r);
-        assert_eq!((SEEN_IN.load(Relaxed), SEEN_OUT.load(Relaxed)), (1, 1));
+        assert_eq!((SEEN_IN.get(), SEEN_OUT.get()), (1, 1));
         assert!(l.iter().chain(&r).all(|v| (v - 0.5).abs() < 1e-6), "{:?} {:?}", &l[..2], &r[..2]);
-        // As an instrument: no input, the one output on both sides.
+        // As an instrument: silence in its input, the one output on both sides.
         let (mut l, mut r) = (vec![0.0f32; 64], vec![0.0f32; 64]);
         p.process(48000, &mut l, &mut r);
-        assert_eq!((SEEN_IN.load(Relaxed), SEEN_OUT.load(Relaxed)), (0, 1));
+        assert_eq!((SEEN_IN.get(), SEEN_OUT.get()), (1, 1));
         assert!(l.iter().chain(&r).all(|v| (v - 0.25).abs() < 1e-6));
         // A plugin without the extension (taken away from the mock here) is stereo in and out.
         p.audio_ports = ptr::null();
         p.read_ports();
         assert_eq!((p.ins, p.outs), (2, 2));
+        // It has not said that it has an input: as an instrument it is given none.
+        p.process(48000, &mut l, &mut r);
+        assert_eq!((SEEN_IN.get(), SEEN_OUT.get()), (0, 2));
     }
 
     /// A plugin with ports besides its main ones (Lemon Limiter's sidechain input) gets a buffer for every port, as
@@ -3040,9 +3047,10 @@ mod tests {
         }
         assert_eq!((p.in_bufs.len(), p.in_bufs[1].channel_count, p.out_bufs.len()), (2, 2, 1));
         assert!(l.iter().chain(&r).all(|v| v.is_finite()));
-        // An instrument's call has no inputs at all.
+        // An instrument's call has them as well, silent.
         p.process(48000, &mut l, &mut r);
-        assert!(p.in_bufs.is_empty());
+        assert_eq!((p.in_bufs.len(), p.in_ptrs.len()), (2, 4));
+        assert!(p.in_ptrs.iter().all(|&c| unsafe { std::slice::from_raw_parts(c, 256) }.iter().all(|v| *v == 0.0)));
     }
 
     /// Loads the bundled Lemon Sampler (built by `cargo run -p bundle-plugins`) when it is there.
