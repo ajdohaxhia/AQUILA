@@ -1029,6 +1029,33 @@ mod separate {
         assert_eq!(probe.live.load(Ordering::Acquire), 0, "every plug-in object was released");
     }
 
+    /// What the plug-in is given for its notes, block by block: one event for each note on and each note off, with the
+    /// id of the note it ends. The loop that sent them once had no end for a note off, and the first key that was
+    /// released took all the memory there is.
+    #[test]
+    fn a_released_key_is_one_event() {
+        let probe = Arc::new(Probe::default());
+        let (_m, mut p) = instance(&probe);
+        p.takes_notes = true;
+        assert!(p.activate(48000));
+        let mut block = |notes: &[(bool, u8)]| {
+            for &(on, key) in notes { if on { Instrument::note_on(&mut p, 0, key, 0.8) } else { Instrument::note_off(&mut p, 0, key) } }
+            let (mut l, mut r) = ones(64);
+            Instrument::process(&mut p, 48000, &mut l, &mut r);
+            let mut given = Vec::new();
+            p.events.get().read(|events| given.extend(events.iter().map(|e| unsafe {
+                if e.type_ == NOTE_ON_EVENT { (true, e.event.note_on.pitch, e.event.note_on.note_id) } else { (false, e.event.note_off.pitch, e.event.note_off.note_id) }
+            })));
+            given
+        };
+        let ons = block(&[(true, 60), (true, 60), (true, 64)]);
+        let [(true, 60, first), (true, 60, second), (true, 64, third)] = ons[..] else { panic!("{ons:?}") };
+        assert_eq!(block(&[(false, 60)]), [(false, 60, first)]);
+        assert_eq!(block(&[(false, 64), (false, 60)]), [(false, 64, third), (false, 60, second)]);
+        assert_eq!(block(&[(false, 60)]), [(false, 60, -1)], "nothing held: the pitch");
+        assert!(block(&[]).is_empty());
+    }
+
     /// Stop resets the instrument and Play resets it again before any block has run: the note offs Stop queued for
     /// held notes still reach the plug-in with the next block.
     #[test]

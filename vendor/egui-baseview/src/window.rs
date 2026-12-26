@@ -90,7 +90,8 @@ where
     file_drag: FileDrag,
     current_cursor_icon: baseview::MouseCursor,
 
-    renderer: Renderer,
+    /// None where the window has nothing to draw with: it says so itself then.
+    renderer: Option<Renderer>,
     pending_textures: egui::TexturesDelta,
 
     clipboard_ctx: Option<copypasta::ClipboardContext>,
@@ -122,11 +123,9 @@ where
         B: FnMut(&egui::Context, &mut Queue, &mut State),
         B: 'static + Send,
     {
-        let renderer = Renderer::new(window, graphics_config).unwrap_or_else(|err| {
-            // TODO: better error log and not panicking, but that's gonna require baseview changes
-            log::error!("oops! the gpu backend couldn't initialize! \n {err}");
-            panic!("gpu backend failed to initialize: \n {err}")
-        });
+        let renderer = Renderer::new(window, graphics_config)
+            .map_err(|err| log::error!("oops! the gpu backend couldn't initialize! \n {err}"))
+            .ok();
         let egui_ctx = egui::Context::default();
 
         // Assume scale for now until there is an event with a new one.
@@ -155,7 +154,7 @@ where
         let viewport_id = egui::ViewportId::default();
 
         let mut egui_input = egui::RawInput {
-            max_texture_side: Some(renderer.max_texture_side()),
+            max_texture_side: renderer.as_ref().map(|renderer| renderer.max_texture_side()),
             screen_rect: Some(screen_rect),
             ..Default::default()
         };
@@ -294,7 +293,7 @@ where
     U: 'static + Send,
 {
     fn on_frame(&mut self, window: &mut Window) {
-        let Some(state) = &mut self.user_state else {
+        let (Some(state), Some(renderer)) = (&mut self.user_state, &mut self.renderer) else {
             return;
         };
 
@@ -354,7 +353,7 @@ where
             full_output.textures_delta = std::mem::take(&mut self.pending_textures);
 
             #[cfg(feature = "opengl")]
-            let rendered = self.renderer.render(
+            let rendered = renderer.render(
                 window,
                 self.bg_color,
                 self.physical_size,
@@ -364,7 +363,7 @@ where
             );
             #[cfg(feature = "wgpu")]
             let rendered = {
-                self.renderer.render(
+                renderer.render(
                     self.bg_color,
                     self.physical_size,
                     self.pixels_per_point,

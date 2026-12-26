@@ -197,6 +197,12 @@ impl GlContext {
         UnregisterClassW(class as *const WCHAR, hinstance);
         DestroyWindow(hwnd_tmp);
 
+        // Without a graphics driver of its own (over a remote desktop, in many virtual machines) Windows draws OpenGL 1.1
+        // itself, which has neither.
+        let (Some(create_context), Some(choose_format)) = (wglCreateContextAttribsARB, wglChoosePixelFormatARB) else {
+            return Err(GlError::VersionNotSupported);
+        };
+
         // Create actual context
 
         let hwnd = handle.hwnd as HWND;
@@ -224,7 +230,7 @@ impl GlContext {
 
         let mut pixel_format = 0;
         let mut num_formats = 0;
-        wglChoosePixelFormatARB.unwrap()(
+        choose_format(
             hdc,
             pixel_format_attribs.as_ptr(),
             std::ptr::null(),
@@ -232,6 +238,10 @@ impl GlContext {
             &mut pixel_format,
             &mut num_formats,
         );
+        if num_formats == 0 {
+            ReleaseDC(hwnd, hdc);
+            return Err(GlError::VersionNotSupported);
+        }
 
         let mut pfd: PIXELFORMATDESCRIPTOR = std::mem::zeroed();
         DescribePixelFormat(
@@ -255,9 +265,9 @@ impl GlContext {
             0
         ];
 
-        let hglrc =
-            wglCreateContextAttribsARB.unwrap()(hdc, std::ptr::null_mut(), ctx_attribs.as_ptr());
+        let hglrc = create_context(hdc, std::ptr::null_mut(), ctx_attribs.as_ptr());
         if hglrc.is_null() {
+            ReleaseDC(hwnd, hdc);
             return Err(GlError::CreationFailed(()));
         }
 
@@ -265,7 +275,9 @@ impl GlContext {
         let gl_library = LoadLibraryA(gl_library_name.as_ptr());
 
         wglMakeCurrent(hdc, hglrc);
-        wglSwapIntervalEXT.unwrap()(config.vsync as i32);
+        if let Some(swap_interval) = wglSwapIntervalEXT {
+            swap_interval(config.vsync as i32);
+        }
         wglMakeCurrent(hdc, std::ptr::null_mut());
 
         Ok(GlContext { hwnd, hdc, hglrc, gl_library })

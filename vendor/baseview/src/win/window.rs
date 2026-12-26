@@ -4,6 +4,15 @@ use winapi::shared::windef::{HWND, RECT};
 use winapi::um::combaseapi::CoCreateGuid;
 use winapi::um::ole2::{OleInitialize, RegisterDragDrop, RevokeDragDrop};
 use winapi::um::oleidl::LPDROPTARGET;
+#[cfg(feature = "opengl")]
+use winapi::um::wingdi::{
+    CreateSolidBrush, DeleteObject, GetStockObject, SelectObject, SetBkMode, SetTextColor, DEFAULT_GUI_FONT, RGB,
+    TRANSPARENT,
+};
+#[cfg(feature = "opengl")]
+use winapi::um::winuser::{
+    BeginPaint, DrawTextW, EndPaint, FillRect, GetClientRect, DT_CALCRECT, DT_CENTER, DT_NOPREFIX, PAINTSTRUCT, WM_PAINT,
+};
 use winapi::um::winuser::{
     AdjustWindowRectEx, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
     GetAncestor, GetDpiForWindow, GetFocus, GetMessageW, GetWindowLongPtrW, IsIconic,
@@ -166,6 +175,26 @@ unsafe extern "system" fn wnd_proc(
 
 /// Our custom `wnd_proc` handler. If the result contains a value, then this is returned after
 /// handling any deferred tasks. otherwise the default window procedure is invoked.
+/// Two lines in the middle of a dark window.
+#[cfg(feature = "opengl")]
+unsafe fn say(hwnd: HWND, text: &str) {
+    let mut paint: PAINTSTRUCT = std::mem::zeroed();
+    let dc = BeginPaint(hwnd, &mut paint);
+    let mut area: RECT = std::mem::zeroed();
+    GetClientRect(hwnd, &mut area);
+    let ground = CreateSolidBrush(RGB(0x1e, 0x1f, 0x22));
+    FillRect(dc, &area, ground);
+    DeleteObject(ground as _);
+    SetBkMode(dc, TRANSPARENT as i32);
+    SetTextColor(dc, RGB(0xc8, 0xca, 0xd0));
+    SelectObject(dc, GetStockObject(DEFAULT_GUI_FONT as i32));
+    let text: Vec<u16> = OsStr::new(text).encode_wide().collect();
+    let height = DrawTextW(dc, text.as_ptr(), text.len() as i32, &mut { area }, DT_CENTER | DT_NOPREFIX | DT_CALCRECT);
+    area.top += ((area.bottom - area.top - height) / 2).max(0);
+    DrawTextW(dc, text.as_ptr(), text.len() as i32, &mut area, DT_CENTER | DT_NOPREFIX);
+    EndPaint(hwnd, &paint);
+}
+
 unsafe fn wnd_proc_inner(
     hwnd: HWND, msg: UINT, wparam: WPARAM, lparam: LPARAM, window_state: &WindowState,
 ) -> Option<LRESULT> {
@@ -307,6 +336,11 @@ unsafe fn wnd_proc_inner(
             }
 
             None
+        }
+        #[cfg(feature = "opengl")]
+        WM_PAINT if window_state.lacks_opengl => {
+            say(hwnd, "This window needs OpenGL 3.2.\nUpdate the graphics driver to see it.");
+            Some(0)
         }
         WM_TIMER => {
             // An embedded HWND can still receive timers when it or its host is hidden.
@@ -524,6 +558,9 @@ pub(super) struct WindowState {
 
     #[cfg(feature = "opengl")]
     pub gl_context: Option<GlContext>,
+    /// It was to be drawn with OpenGL, which is not there: the window says so instead.
+    #[cfg(feature = "opengl")]
+    lacks_opengl: bool,
 }
 
 impl WindowState {
@@ -695,12 +732,17 @@ impl Window<'_> {
             // todo: manage error ^
 
             #[cfg(feature = "opengl")]
-            let gl_context: Option<GlContext> = options.gl_config.map(|gl_config| {
+            let wants_opengl = options.gl_config.is_some();
+            #[cfg(feature = "opengl")]
+            let gl_context: Option<GlContext> = options.gl_config.and_then(|gl_config| {
                 let mut handle = Win32WindowHandle::empty();
                 handle.hwnd = hwnd as *mut c_void;
                 let handle = RawWindowHandle::Win32(handle);
 
-                GlContext::create(&handle, gl_config).expect("Could not create OpenGL context")
+                // A panic here would take the whole host down.
+                GlContext::create(&handle, gl_config)
+                    .map_err(|error| eprintln!("Could not create an OpenGL context: {error:?}"))
+                    .ok()
             });
 
             let (parent_handle, window_handle) = ParentHandle::new(hwnd);
@@ -724,6 +766,8 @@ impl Window<'_> {
 
                 deferred_tasks: RefCell::new(VecDeque::with_capacity(4)),
 
+                #[cfg(feature = "opengl")]
+                lacks_opengl: wants_opengl && gl_context.is_none(),
                 #[cfg(feature = "opengl")]
                 gl_context,
             });

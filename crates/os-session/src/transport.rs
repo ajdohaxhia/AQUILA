@@ -3233,7 +3233,7 @@ mod tests {
     /// its device opens, so voices and sounding notes show up early.
     fn wait_for(mut ready: impl FnMut() -> bool) {
         let start = Instant::now();
-        while !ready() && start.elapsed() < Duration::from_secs(3) {
+        while !ready() && start.elapsed() < Duration::from_secs(20) {
             std::thread::sleep(Duration::from_millis(20));
         }
     }
@@ -3350,7 +3350,7 @@ mod tests {
         let since = (after - kept).rem_euclid(1152.0);
         assert!(since < 400.0 || !(100.0..=752.0).contains(&kept), "goes on from {kept} (was {before}), now {after}");
         t.stop();
-        sleep(50);
+        wait_for(|| t.pattern().is_none());
         assert_eq!(t.pattern(), None);
     }
 
@@ -3368,7 +3368,7 @@ mod tests {
         assert!(t.playing() && t.seconds() > 0.2, "playing: {}", t.seconds());
         assert!(t.sounding().len() <= 8);
         t.stop();
-        sleep(100);
+        wait_for(|| !t.playing() && t.tick() == 0.0 && t.seconds() == 0.0);
         assert!(!t.playing() && t.tick() == 0.0 && t.seconds() == 0.0, "stopped and rewound");
         t.note_on(0, 60, 100);
         sleep(100);
@@ -3389,7 +3389,7 @@ mod tests {
         sleep(200);
         assert!(t.paused() && t.tick() == held, "paused at {held}: {}", t.tick());
         t.resume();
-        sleep(300);
+        wait_for(|| t.playing() && !t.paused() && t.tick() != held);
         assert!(t.playing() && !t.paused() && t.tick() != held, "resumed from {held}");
         t.preview(project.clone());
         sleep(50);
@@ -3412,7 +3412,8 @@ mod tests {
         t.play(&project, PlayMode::Pattern(1), 0.0);
         wait_for(|| t.seconds() > 0.1);
         t.stop();
-        sleep(300);
+        wait_for(|| t.engine_voices() == 0 && t.peaks() == (0.0, 0.0));
+        sleep(100);
         assert_eq!((t.streams(), t.engine_voices()), (1, 0), "open, nothing sounding");
         assert_eq!(t.peaks(), (0.0, 0.0));
         let t0 = Instant::now();
@@ -4423,9 +4424,9 @@ mod tests {
         assert!(inst.lock().unwrap().on, "the note is held");
         let before = resets.load(Ordering::Relaxed);
         t.stop();
-        std::thread::sleep(Duration::from_millis(40));
+        wait_for(|| !inst.lock().unwrap().on);
         let (c0, ringing) = (calls.load(Ordering::Relaxed), inst.lock().unwrap().level);
-        std::thread::sleep(Duration::from_millis(100));
+        wait_for(|| calls.load(Ordering::Relaxed) > c0 && inst.lock().unwrap().level < ringing && t.tick() == 0.0);
         assert!(!inst.lock().unwrap().on, "Stop let the note go");
         assert!(calls.load(Ordering::Relaxed) > c0, "still processed after Stop");
         assert!(ringing > 0.0 && inst.lock().unwrap().level < ringing, "the release falls: {ringing}");

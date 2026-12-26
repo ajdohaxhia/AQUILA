@@ -3,9 +3,11 @@
   "intro": "What changed in AQUILA, and the recorded history of the Michael Lane edition it builds on, from 28 October 2026. Related iterations are grouped into user-facing changes. Dates describe development; public build numbers identify published milestones. Upstream development predates this edition.",
   "sections": [
     {
-      "date": "2026-12-25",
-      "title": "AQUILA · stem separation without Python",
+      "date": "2026-12-26",
+      "title": "AQUILA · VST3 instruments play again, stem separation without Python",
       "changes": [
+        "VST3 instruments play again. In the last version, the first key released on one filled the computer's memory and closed AQUILA.",
+        "On Windows without OpenGL, for example over a remote desktop, the window of ML Drums and others says what is missing instead of closing AQUILA.",
         "Choose Stem separation from an audio clip's menu to split it into vocals, drums, bass and instruments, or into six stems with guitar and piano. AQUILA now does it by itself: the first use downloads 166 MB instead of several GB, then it works without an internet connection.",
         "Together the stems add up to the original clip. A bar shows how far the separation is, and you can cancel it at any time.",
         "In Italian, questions now answer with Sì and No, and more messages are translated."
