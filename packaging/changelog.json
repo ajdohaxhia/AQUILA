@@ -7,6 +7,7 @@
       "title": "AQUILA · VST3 instruments play again, stem separation without Python",
       "changes": [
         "VST3 instruments play again. In the last version, the first key released on one filled the computer's memory and closed AQUILA.",
+        "Removing or stopping a strict CLAP plug-in, such as Odin 2, no longer closes AQUILA.",
         "On Windows without OpenGL, for example over a remote desktop, the window of ML Drums and others says what is missing instead of closing AQUILA.",
         "Choose Stem separation from an audio clip's menu to split it into vocals, drums, bass and instruments, or into six stems with guitar and piano. AQUILA now does it by itself: the first use downloads 166 MB instead of several GB, then it works without an internet connection.",
         "Together the stems add up to the original clip. A bar shows how far the separation is, and you can cancel it at any time.",
