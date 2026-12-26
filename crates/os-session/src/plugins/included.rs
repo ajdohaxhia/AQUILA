@@ -33,6 +33,9 @@ pub struct Pack {
     file: String,
     sha256: String,
     bundles: Vec<Bundle>,
+    /// Folders of the pack that its plug-ins look for elsewhere, and where: sounds, pictures.
+    #[serde(default)]
+    places: Vec<(String, String)>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -59,7 +62,12 @@ fn read(folder: &Path) -> Vec<Pack> {
 /// What came with this copy of the program.
 pub fn packs() -> &'static [Pack] {
     static PACKS: OnceLock<Vec<Pack>> = OnceLock::new();
-    PACKS.get_or_init(|| folder().map(|f| read(&f)).unwrap_or_default())
+    PACKS.get_or_init(|| {
+        let packs = folder().map(|f| read(&f)).unwrap_or_default();
+        // One that the user has installed since has its folders of its own, and must find those.
+        for (_, place) in packs.iter().flat_map(|pack| &pack.places) { if let Some(place) = Place::of(place) { place.give_way(); } }
+        packs
+    })
 }
 
 /// The project that the plug-in `uid` came with, if it did.
@@ -88,7 +96,16 @@ impl Pack {
     }
 
     /// Unpacks it into the profile, if that has not been done.
-    pub(super) fn unpack(&self) -> Result<(), String> { self.unpack_from(&folder().ok_or("the included plug-ins are not there")?, &self.home().ok_or("there is no profile folder")?) }
+    pub(super) fn unpack(&self) -> Result<(), String> {
+        let home = self.home().ok_or("there is no profile folder")?;
+        self.unpack_from(&folder().ok_or("the included plug-ins are not there")?, &home)?;
+        for (inside, place) in &self.places {
+            let Some(place) = Place::of(place) else { continue };
+            // It can play without, only with fewer sounds or another face.
+            if let Err(e) = place.lead_to(&home.join(inside)) { eprintln!("[plugins] {}: {inside}: {e}", self.name); }
+        }
+        Ok(())
+    }
 
     fn unpack_from(&self, from: &Path, home: &Path) -> Result<(), String> {
         let done = home.join("SOURCE.txt");
@@ -106,6 +123,76 @@ impl Pack {
         let aside = aside.keep();
         std::fs::rename(&aside, home).map_err(|e| { let _ = std::fs::remove_dir_all(&aside); wrong(&e) })
     }
+}
+
+/// Where a plug-in looks for its folder: the user's own place for it, and those where its maker's installer puts it for
+/// everybody. A link in the first leads to the pack's folder, so nothing is there twice.
+struct Place { own: PathBuf, all: Vec<PathBuf> }
+
+impl Place {
+    /// `{data}/…` and, on Windows, `{roaming}/…` begin where programs keep their data on this system.
+    fn of(place: &str) -> Option<Place> {
+        let (root, name) = place.split_once('/')?;
+        let var = |name: &str| std::env::var_os(name).map(PathBuf::from).filter(|p| p.is_absolute());
+        let (own, all) = if cfg!(target_os = "macos") {
+            (var("HOME")?.join("Library/Application Support"), vec![PathBuf::from("/Library/Application Support")])
+        } else if cfg!(windows) {
+            (var(if root == "{roaming}" { "APPDATA" } else { "LOCALAPPDATA" })?, var("PROGRAMDATA").into_iter().collect())
+        } else {
+            (var("XDG_DATA_HOME").or_else(|| Some(var("HOME")?.join(".local/share")))?, vec!["/usr/share".into(), "/usr/local/share".into()])
+        };
+        Some(Place { own: own.join(name), all: all.into_iter().map(|p| p.join(name)).collect() })
+    }
+
+    /// Where the link there leads, if there is one and it was made here.
+    fn ours(&self) -> Option<PathBuf> {
+        let to = link::read(&self.own)?;
+        to.components().any(|c| c.as_os_str() == "Included plug-ins").then_some(to)
+    }
+
+    /// Takes the link away where the maker's installer has been since. Whether it has.
+    fn give_way(&self) -> bool {
+        let installed = self.all.iter().any(|p| p.is_dir());
+        if installed && self.ours().is_some() { let _ = link::remove(&self.own); }
+        installed
+    }
+
+    /// Leads to `folder`. What is there already is the user's, and stays.
+    fn lead_to(&self, folder: &Path) -> std::io::Result<()> {
+        if !folder.is_dir() || self.give_way() { return Ok(()); }
+        match self.ours() {
+            Some(to) if to == folder => return Ok(()),
+            Some(_) => link::remove(&self.own)?,
+            None if self.own.symlink_metadata().is_ok() => return Ok(()),
+            None => {}
+        }
+        if let Some(above) = self.own.parent() { std::fs::create_dir_all(above)?; }
+        link::make(folder, &self.own)
+    }
+}
+
+/// Links to folders: on Windows the kind that needs no special rights.
+mod link {
+    use std::io::Result;
+    use std::path::{Path, PathBuf};
+    #[cfg(unix)]
+    pub fn make(to: &Path, at: &Path) -> Result<()> { std::os::unix::fs::symlink(to, at) }
+    #[cfg(unix)]
+    pub fn read(at: &Path) -> Option<PathBuf> { std::fs::read_link(at).ok() }
+    #[cfg(unix)]
+    pub fn remove(at: &Path) -> Result<()> { std::fs::remove_file(at) }
+    #[cfg(windows)]
+    pub fn make(to: &Path, at: &Path) -> Result<()> { junction::create(to, at) }
+    #[cfg(windows)]
+    pub fn read(at: &Path) -> Option<PathBuf> { junction::get_target(at).ok() }
+    #[cfg(windows)]
+    pub fn remove(at: &Path) -> Result<()> { std::fs::remove_dir(at) }
+    #[cfg(not(any(unix, windows)))]
+    pub fn make(_: &Path, _: &Path) -> Result<()> { Ok(()) }
+    #[cfg(not(any(unix, windows)))]
+    pub fn read(_: &Path) -> Option<PathBuf> { None }
+    #[cfg(not(any(unix, windows)))]
+    pub fn remove(_: &Path) -> Result<()> { Ok(()) }
 }
 
 /// Nothing lands outside `into`, wherever a name or a link in the archive points.
@@ -199,6 +286,31 @@ mod tests {
             assert!(!home.exists() || cfg!(not(unix)) && !damaged);
             assert!(!dir.path().join("profile/out.txt").exists() && !dir.path().join("out").exists());
         }
+    }
+
+    #[test]
+    fn a_folder_that_a_plug_in_looks_for_elsewhere_is_found_there_unless_there_is_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name);
+        let place = Place { own: at("user/Maker/Synth"), all: vec![at("all/Maker/Synth")] };
+        for version in ["1", "2"] {
+            let folder = at("profile/Included plug-ins").join(format!("synth-{version}/Sounds"));
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("which"), version).unwrap();
+            place.lead_to(&folder).unwrap();
+            // A new version's takes the place of the last one's.
+            assert_eq!(std::fs::read_to_string(place.own.join("which")).unwrap(), version);
+        }
+        // Its maker's own gets the way, and nothing of the pack is lost with the link.
+        std::fs::create_dir_all(at("all/Maker/Synth")).unwrap();
+        assert!(place.give_way() && !place.own.exists());
+        assert!(at("profile/Included plug-ins/synth-2/Sounds/which").is_file());
+        std::fs::remove_dir_all(at("all")).unwrap();
+        // The user's own folder is not touched.
+        std::fs::create_dir_all(&place.own).unwrap();
+        std::fs::write(place.own.join("which"), "mine").unwrap();
+        place.lead_to(&at("profile/Included plug-ins/synth-2/Sounds")).unwrap();
+        assert_eq!(std::fs::read_to_string(place.own.join("which")).unwrap(), "mine");
     }
 
     #[test]

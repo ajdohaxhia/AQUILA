@@ -161,6 +161,8 @@ zip = { version = "9.1.2", default-features = false, features = ["deflate"] }
 tempfile = "3.27"
 
 [target.'cfg(windows)'.dependencies]
+# Leads a plug-in to its folder in the profile (`plugins::included`): links there need no special rights.
+junction = { version = "=2.1.0", default-features = false }
 # ASIO output (`device::asio`), built from the ASIO SDK's host files in `asiosdk` (`.cargo/config.toml`).
 asio-sys = { version = "0.4", optional = true }
 # WASAPI exclusive and low-latency shared output (`device::wasapi`): the version cpal is built with.

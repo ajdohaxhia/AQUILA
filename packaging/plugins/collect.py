@@ -4,8 +4,13 @@
 """The plug-ins by others that come with AQUILA.
 
 plugins.json names them: who made each, under which licence, where its source is, and its author's own release file for
-every system with size and SHA-256. Nothing is built or changed here but this: of a file for two kinds of Mac only the
-asked one is kept, which has to be signed again, and symbols for debuggers are dropped.
+every system with size and SHA-256. `take` says which of its files and folders come along. A plug-in with sounds or
+pictures beside it has them under `data`, another file of the same release: what is taken of it lands in the folder `to`.
+Where the plug-in looks for such a folder in a place of its own, `places` says so for each system: `{data}` is where
+programs keep what is the user's (AppData/Local, Library/Application Support, .local/share), `{roaming}` AppData/Roaming.
+
+Nothing is built or changed here but this: of a file for two kinds of Mac only the asked one is kept, which has to be
+signed again, and symbols for debuggers are dropped.
 
   collect.py get  <platform> <folder>   gets the files, checks them and lays out what AQUILA takes of each
   (plugin-check <folder>                tries every plug-in: tools/plugin-check)
@@ -114,10 +119,10 @@ def licence_text(plugin):
     return own if own.is_file() else HERE / "licences" / (plugin["licence"].removesuffix("-only").removesuffix("-or-later") + ".txt")
 
 
-def lay_out(plugin, file, platform, cache, folder):
+def take(plugin, file, cache, into):
+    """Puts what is wanted of a release file into a folder, and says what that is."""
     path = fetch(file, cache)
-    into = folder / plugin["id"]
-    into.mkdir(parents=True)
+    into.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as temp:
         queue, depth, taken = [path], 0, {}
         while queue and depth < 4:
@@ -140,11 +145,19 @@ def lay_out(plugin, file, platform, cache, folder):
                 shutil.copytree(place, into / name, symlinks=True)
             else:
                 shutil.copy2(place, into / name)
+    return taken
+
+
+def lay_out(plugin, file, platform, cache, folder):
+    into = folder / plugin["id"]
+    taken = [name for name in take(plugin, file, cache, into) if name.endswith((".clap", ".vst3"))]
+    for data in plugin.get("data", []):
+        take(plugin, data, cache, into / data["to"])
     for name in taken:
         lighten(into / name, platform)
     shutil.copy(licence_text(plugin), into / "LICENCE.txt")
     (into / "SOURCE.txt").write_text(f"{plugin['name']} {plugin['version']} by {plugin['by']}\nLicence: {plugin['licence']}\nSource: {plugin['source']}\nThis file: {file['url']}\n", encoding="utf-8")
-    return [{"path": name, "format": name.rsplit(".", 1)[1]} for name in sorted(taken) if name.endswith((".clap", ".vst3"))]
+    return [{"path": name, "format": name.rsplit(".", 1)[1]} for name in sorted(taken)]
 
 
 def lighten(bundle, platform):
@@ -181,7 +194,9 @@ def get(platform, folder, only):
             continue
         print(f"{plugin['id']}: {file['size'] / 1e6:.1f} MB", flush=True)
         bundles = lay_out(plugin, file, platform, cache, folder)
-        packs.append({k: plugin[k] for k in ("id", "name", "by", "about", "licence", "source", "version", "kind")} | {"bundles": bundles})
+        places = plugin.get("places", {})
+        places = places.get(platform) or places.get("macos" if platform.startswith("macos-") else platform) or {}
+        packs.append({k: plugin[k] for k in ("id", "name", "by", "about", "licence", "source", "version", "kind")} | {"places": sorted(places.items()), "bundles": bundles})
     (folder / "packs.json").write_text(json.dumps(packs, indent=1, ensure_ascii=False), encoding="utf-8")
     size = sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
     print(f"{len(packs)} packs, {size / 1e6:.0f} MB laid out")
@@ -245,11 +260,11 @@ def check():
     assert len(set(ids)) == len(ids), "an id twice"
     for p in PLUGINS:
         name = p["id"]
-        assert not set(p) ^ {"id", "name", "by", "about", "licence", "source", "version", "kind", "files"}, f"{name}: {sorted(p)}"
+        assert not set(p) - {"data", "places"} ^ {"id", "name", "by", "about", "licence", "source", "version", "kind", "files"}, f"{name}: {sorted(p)}"
         assert licence_text(p).is_file(), f"{name}: no text of its licence, {p['licence']}"
         assert {"windows-x86_64", "linux-x86_64"} <= set(p["files"]) and any(k.startswith("macos") for k in p["files"]), f"{name}: not for all systems"
-        for file in p["files"].values():
-            assert set(file) == {"url", "size", "sha256", "take"} and len(file["sha256"]) == 64 and file["url"].startswith("https://") and file["take"], f"{name}: {file}"
+        for file in [*p["files"].values(), *p.get("data", [])]:
+            assert set(file) - {"to"} == {"url", "size", "sha256", "take"} and len(file["sha256"]) == 64 and file["url"].startswith("https://") and file["take"], f"{name}: {file}"
     credits(False)
     print(f"{len(PLUGINS)} projects, {sum(p['files']['windows-x86_64']['size'] for p in PLUGINS) / 1e6:.0f} MB of files for Windows")
 

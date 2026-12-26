@@ -4571,6 +4571,7 @@ dependencies = [
  "crossbeam-queue",
  "ebur128",
  "flacenc",
+ "junction",
  "lemon-3x-osc",
  "lemon-balance",
  "lemon-chop",
