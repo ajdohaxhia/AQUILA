@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 # Copyright (C) 2026 AQUILA contributors
 # SPDX-License-Identifier: GPL-3.0-or-later
+# This file is part of Lemon Studio: https://github.com/ItsAlphaNeon/Lemon-Studio
+
 """The plug-ins by others that come with AQUILA.
 
 plugins.json names them: who made each, under which licence, where its source is, and its author's own release file for
