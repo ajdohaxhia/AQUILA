@@ -1,0 +1,34 @@
+# Some of the plug-ins by others that come with AQUILA have no numbered releases: their authors put each new build in the
+# place of the last one. The files that packaging/plugins/plugins.json names are copied to a release of AQUILA's own, so
+# that a version of AQUILA can be built again after they are gone (packaging/plugins/collect.py takes them from there).
+name: Keep plug-in files
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['packaging/plugins/plugins.json']
+
+permissions:
+  contents: write
+
+concurrency: keep-plugins
+
+jobs:
+  keep:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Copy those that are not there yet
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 packaging/plugins/collect.py keep "$RUNNER_TEMP/kept"
+          gh release view plug-ins > /dev/null 2>&1 || gh release create plug-ins --prerelease --latest=false --target "$GITHUB_SHA" \
+            --title "Files for AQUILA's builds" --notes "Unchanged copies of files that the makers of some plug-ins offer, kept so that AQUILA can be built again when newer ones have taken their place. There is nothing here to install: the plug-ins come with AQUILA. Their makers, licences and sources are in [CREDITS.md](https://github.com/$GITHUB_REPOSITORY/blob/main/CREDITS.md)."
+          have=$(gh release view plug-ins --json assets --jq '.assets[].name')
+          for file in "$RUNNER_TEMP"/kept/*; do
+            [ -e "$file" ] || continue
+            grep -qxF "$(basename "$file")" <<< "$have" || gh release upload plug-ins "$file"
+          done

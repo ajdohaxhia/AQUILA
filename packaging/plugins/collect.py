@@ -12,6 +12,9 @@ pictures beside it has them under `data`, another file of the same release: what
 Where the plug-in looks for such a folder in a place of its own, `places` says so for each system: `{data}` is where
 programs keep what is the user's (AppData/Local, Library/Application Support, .local/share), `{roaming}` AppData/Roaming.
 
+Some projects offer only their newest build, always under the same address. `keep` marks them: copies of their files lie
+in a release of AQUILA's own (.github/workflows/keep-plugins.yml), and are taken from there once the author's are gone.
+
 Nothing is built or changed here but this: of a file for two kinds of Mac only the asked one is kept, which has to be
 signed again, and symbols for debuggers are dropped.
 
@@ -21,6 +24,7 @@ signed again, and symbols for debuggers are dropped.
   collect.py pack <folder> <out> [checked.json]
                                         packs those that passed, each by itself, with an index for the program
 
+  collect.py keep <folder>              gets the files that are to be kept, named as `fetch` asks for them
   collect.py credits                    writes the table of them into CREDITS.md
   collect.py check                      the list is complete and the table is up to date
 
@@ -28,10 +32,11 @@ Platforms: macos-arm64, macos-x86_64, windows-x86_64, linux-x86_64. Tools used w
 pkgutil on a Mac, 7z and innoextract on Windows, dpkg-deb on Linux. An installer that neither of the two opens is run
 on Windows, but only on a build machine (CI is set there), which is thrown away afterwards.
 """
-import fnmatch, hashlib, json, os, pathlib, shutil, stat, struct, subprocess, sys, tarfile, tempfile, time, urllib.request, zipfile
+import fnmatch, hashlib, json, os, pathlib, re, shutil, stat, struct, subprocess, sys, tarfile, tempfile, time, urllib.request, zipfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 PLUGINS = json.loads((HERE / "plugins.json").read_text(encoding="utf-8"))
+KEPT = "https://github.com/ajdohaxhia/AQUILA/releases/download/plug-ins/"
 ARCHIVES = (".zip", ".tar.gz", ".tgz", ".tar.xz", ".tar.bz2", ".tar.zst", ".7z", ".dmg", ".pkg", ".deb", ".exe", ".msi")
 
 
@@ -39,22 +44,30 @@ def run(*args, **kw):
     return subprocess.run([str(a) for a in args], check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **kw).stdout
 
 
+def kept_name(file):
+    return file["sha256"][:16] + "-" + re.sub(r"[^A-Za-z0-9._-]+", "-", file["url"].rsplit("/", 1)[1])
+
+
 def fetch(file, cache):
     """The release file, from the cache when it is there; only ever the one whose sum is known."""
     path = cache / file["sha256"][:16] / file["url"].rsplit("/", 1)[1].replace("%20", " ")
     if not path.is_file():
         path.parent.mkdir(parents=True, exist_ok=True)
-        for attempt in range(4):
+        url = file["url"]
+        for attempt in range(5):
             try:
-                request = urllib.request.Request(file["url"], headers={"User-Agent": "aquila-build"})
+                request = urllib.request.Request(url, headers={"User-Agent": "aquila-build"})
                 with urllib.request.urlopen(request, timeout=60) as src, open(path.with_suffix(".part"), "wb") as out:
                     shutil.copyfileobj(src, out, 1 << 20)
                 break
             except OSError as error:
-                if attempt == 3:
+                if attempt == 4 or url != file["url"] and getattr(error, "code", 0) == 404:
                     raise
                 print(f"  {error}, once more", flush=True)
-                time.sleep(5 * (attempt + 1))
+                if getattr(error, "code", 0) == 404:
+                    url = KEPT + kept_name(file)
+                else:
+                    time.sleep(5 * (attempt + 1))
         path.with_suffix(".part").replace(path)
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     if digest != file["sha256"]:
@@ -285,6 +298,16 @@ def pack(folder, out, checked=None):
     print(f"{len(index)} packs with {held} plug-ins, {total / 1e6:.0f} MB")
 
 
+def keep(folder):
+    folder = pathlib.Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    for plugin in PLUGINS:
+        for file in [*plugin["files"].values(), *plugin.get("data", [])] if plugin.get("keep") else []:
+            if not (folder / kept_name(file)).exists():
+                shutil.copy(fetch(file, folder.parent / "plugin-cache"), folder / kept_name(file))
+                print(f"{plugin['id']}: {kept_name(file)}", flush=True)
+
+
 CREDITS = HERE.parents[1] / "CREDITS.md"
 FROM, TO = "<!-- plug-ins by others: written by packaging/plugins/collect.py -->\n", "<!-- end of the plug-ins by others -->"
 
@@ -311,7 +334,7 @@ def check():
     assert len(set(ids)) == len(ids), "an id twice"
     for p in PLUGINS:
         name = p["id"]
-        assert not set(p) - {"data", "places"} ^ {"id", "name", "by", "about", "licence", "source", "version", "kind", "files"}, f"{name}: {sorted(p)}"
+        assert not set(p) - {"data", "places", "keep"} ^ {"id", "name", "by", "about", "licence", "source", "version", "kind", "files"}, f"{name}: {sorted(p)}"
         assert licence_text(p).is_file(), f"{name}: no text of its licence, {p['licence']}"
         assert {"windows-x86_64", "linux-x86_64"} <= set(p["files"]) and any(k.startswith("macos") for k in p["files"]), f"{name}: not for all systems"
         for file in [*p["files"].values(), *p.get("data", [])]:
@@ -328,6 +351,8 @@ if __name__ == "__main__":
             settle(platform, folder)
         case ["pack", folder, out, *checked]:
             pack(folder, out, *checked)
+        case ["keep", folder]:
+            keep(folder)
         case ["credits"]:
             credits(True)
         case ["check"]:
