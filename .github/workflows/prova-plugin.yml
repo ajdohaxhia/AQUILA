@@ -1,0 +1,79 @@
+# Only on the trial branch.
+name: Trial of the plug-ins by others
+on:
+  push:
+    branches: [prova/plugin]
+permissions:
+  contents: read
+concurrency: { group: prova-plugin, cancel-in-progress: true }
+jobs:
+  try:
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2022, platform: windows-x86_64 }
+          - { os: ubuntu-24.04, platform: linux-x86_64 }
+          - { os: macos-26, platform: macos-arm64 }
+          - { os: macos-15-intel, platform: macos-x86_64 }
+    env: { PYTHONUTF8: 1 }
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: { path: laid/plugin-cache, key: "prova-files-${{ matrix.platform }}-${{ hashFiles('packaging/plugins/plugins.json') }}", restore-keys: "prova-files-${{ matrix.platform }}-" }
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libclang-dev pkg-config p7zip-full xvfb libasound2t64 libgl1 libegl1 libglu1-mesa libx11-6 libx11-xcb1 \
+            libxext6 libxrandr2 libxinerama1 libxcursor1 libxi6 libxcomposite1 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-keysyms1 libxcb-util1 \
+            libxcb-icccm4 libxcb-image0 libxcb-xkb1 libxcb-randr0 libxcb-shape0 libxcb-xinput0 libfreetype6 libfontconfig1 libcairo2 libpango-1.0-0 libcurl4 libgtk-3-0t64 libwebkit2gtk-4.1-0 libjack-jackd2-0
+      - if: runner.os == 'Windows'
+        run: choco install innoextract -y --no-progress
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { key: plugin-check }
+      - name: Get them
+        run: |
+          python=python3; [ "$RUNNER_OS" = Windows ] && python=python
+          $python packaging/plugins/prova.py ${{ matrix.platform }} laid/${{ matrix.platform }}
+          df -h . | tail -1
+      - name: Build what tries them
+        run: cargo build --release --locked -p plugin-check
+      - name: Try them
+        run: |
+          python=python3; [ "$RUNNER_OS" = Windows ] && python=python
+          $python packaging/plugins/collect.py settle ${{ matrix.platform }} laid/${{ matrix.platform }}
+          try=""; [ "$RUNNER_OS" = Linux ] && { try="xvfb-run -a"; ulimit -v 12000000; }
+          $try target/release/plugin-check "laid/${{ matrix.platform }}"
+      - name: Where those that crash do so
+        if: runner.os != 'Windows' && !cancelled()
+        continue-on-error: true
+        run: |
+          [ "$RUNNER_OS" = Linux ] && { sudo apt-get install -y --no-install-recommends gdb > /dev/null; ulimit -v 12000000; }
+          mkdir -p said
+          python3 - <<'PY' > crashed.txt
+          import json
+          for p in json.load(open("laid/${{ matrix.platform }}/checked.json")):
+              for b in p["bundles"]:
+                  if any("crashed" in t for t in b.get("trouble", [])): print(b["format"], "laid/${{ matrix.platform }}/" + p["id"] + "/" + b["path"], sep="\t")
+          PY
+          while IFS=$'\t' read -r format path; do
+            echo "== $path"
+            if [ "$RUNNER_OS" = Linux ]; then timeout 120 xvfb-run -a gdb -batch -ex "set pagination off" -ex run -ex "bt 30" --args target/release/plugin-check --one "$format" "$path" 2>&1 < /dev/null | tail -45 || true
+            else perl -e 'alarm 120; exec @ARGV' lldb -b -o run -k "bt 30" -k quit -- target/release/plugin-check --one "$format" "$path" 2>&1 < /dev/null | tail -45 || true; fi
+          done < crashed.txt | tee said/crashes.txt
+      - name: Pack them
+        if: "!cancelled()"
+        run: |
+          python=python3; [ "$RUNNER_OS" = Windows ] && python=python
+          $python packaging/plugins/collect.py pack "laid/${{ matrix.platform }}" "packed/${{ matrix.platform }}"
+          mkdir -p said; cp laid/${{ matrix.platform }}/{report,checked}.json packed/${{ matrix.platform }}/index.json said/
+          (cd packed/${{ matrix.platform }} && ls -l *.zip | awk '{print $5, $NF}' | sort -rn) | tee said/sizes.txt
+      # Only what was found out: the plug-ins themselves are not passed on from here.
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "said-${{ matrix.platform }}", path: said, if-no-files-found: ignore }
