@@ -1648,3 +1648,46 @@ Trovati leggendo il codice percorso per percorso e con una scimmia che preme a c
 **Il resto**: Delete dal menu di una nota cancellava l'automazione sotto; la separazione scriveva sopra la domanda "Salvare?"; un crash con la riga Region dopo annulla e ripeti; ripeti di un passo composto riportava solo il primo di più canali; esportare più tracce sopra file esistenti falliva alla fine; "Arm recording" dal menu della traccia non registrava nulla; gli stili delle clip perdevano lo stretch proprio e si sommavano; "Fill gaps" accettava un fondo accelerato; una traccia nuova da un file MIDI finiva dove stava il puntatore; annullare una traccia da registrare lasciava il suo insert; "un'altra traccia come questa" non faceva nessuna traccia per uno strumento; un AAF con una registrazione mancante perdeva i suoi tagli; il ciclo di una canzone compariva in quella dopo; "Record from" e "Monitor external input" di una traccia non erano nel file; una canzone già salvata con nome veniva riproposta come recupero all'avvio seguente.
 
 **La scimmia** (`monkey.rs`, ignorata): `AQUILA_MONKEY=<primo seme>,<semi>,<passi> cargo test -p os-app --lib monkey -- --ignored --nocapture`, su un profilo vuoto e in una gabbia senza rete. Ogni 7 passi annulla e ripete, ogni 40 salva e rilegge, e la canzone deve restare uguale.
+
+---
+
+## 37. Sei strumenti propri (`plugins/aquila-synths`) — 26 dicembre 2026
+
+Richiesta dell'owner: "fai anche strumenti! synths ecc". AQUILA aveva campionatori, FM, wavetable, additivo e SoundFont; mancavano un sintetizzatore analogico vero, i pianoforti elettrici, l'organo, le corde pizzicate, le percussioni intonate e una batteria sintetica. Sono tutti a sintesi pura: niente campioni, quindi niente licenze né download.
+
+| Strumento | Che cosa è |
+| --- | --- |
+| **ML Analog** | Due oscillatori con sync e modulazione incrociata, sub, rumore, filtro a scala non lineare, due inviluppi, onda lenta, fino a otto voci per tasto, deriva, chorus |
+| **ML Keys** | Tre pianoforti elettrici a modelli fisici: Tine, Reed, Clav; preamplificatore, tremolo, phaser, chorus, cassa |
+| **ML Organ** | 91 ruote foniche con gli ingranaggi veri, nove drawbar, percussione, vibrato a scanner, altoparlante rotante (lo stesso di ML Rotor) |
+| **ML Pluck** | Corde a guida d'onda con corpo risonante: chitarre, bassi, arpa, liuto, koto, banjo |
+| **ML Mallet** | Barre, tubi, lamelle e campane a sintesi modale: marimba, vibrafono, celesta, kalimba, campane |
+| **ML Drum Synth** | Dodici suoni di batteria fatti sul momento, ognuno con due circuiti (Round e Hard) |
+
+### Com'è fatto
+
+- **`plugins/aquila-synths`** è la base: `Instrument<S>` (il plug-in attorno), `Player` (chi suona: pedale, bend, glide, una voce o molte, voci rubate che sfumano in 4 ms), `osc` (onde senza aliasing: correzioni di 12 campioni su ogni bordo, sotto −92 dB), `env`, `half` (dal doppio della frequenza), `keyboard` (la tastierina in fondo alla finestra, suonabile), `proof` (il banco di prova: ogni strumento passa `proof::holds`, scrive i preset da una tabella e i brani di prova).
+- Ogni strumento è **un pacchetto suo** (`plugins/ml-analog` e gli altri) con il tratto `Synth`: impostazioni, suono, disegno della finestra.
+- Le voci lavorano a tratti di 64 campioni al massimo; ciò che piega il suono gira al doppio della frequenza.
+- Non prendono il volume e il pan del canale (`Levels`): ci pensa AQUILA sull'uscita.
+
+### Provarli
+
+`catene-vocali/provasynth.sh <pacchetto> [prove]`; con `OS_SHOT_DIR` disegna le finestre, con `AQUILA_DEMO_DIR` scrive i brani, con `AQUILA_WRITE_PRESETS=1` i preset, con `AQUILA_LOUDNESS=1` ne elenca il volume, con `CARICO=1` misura il processore.
+
+### Aggiungerne un altro
+
+Il pacchetto, poi: `Cargo.toml` (members), `crates/os-session/Cargo.toml` e `plugins.rs` (`LINKED_INSTRUMENTS` e la lista degli ingressi, nello stesso ordine), `tools/bundle-plugins`, `native-generators-groups.json`, `plugin_window/stock.rs`, `plugin_artwork.rs` con la figura, `plugin_words.rs`, le due guide, README.
+
+---
+
+## 38. Plug-in di altri dentro il pacchetto (`packaging/plugins`) — 26 dicembre 2026
+
+Richiesta dell'owner: "cerca plugin open source con licenza adatta e integrali nel bundle di aquila! così nessuno li deve andare a cercare e scaricare!"
+
+- **L'elenco** è `packaging/plugins/plugins.json`: autore, licenza, sorgente esatta e, per ogni sistema, il file del rilascio ufficiale con peso e SHA-256. Solo progetti con licenza libera letta nel loro deposito; quelli gratuiti ma chiusi restano nel catalogo della libreria, da scaricare uno per uno.
+- **`collect.py get <sistema> <cartella>`** scarica (solo ciò che ha l'impronta giusta), apre l'archivio, tiene solo il CLAP o il VST3 e lo alleggerisce: per il Mac una sola architettura, con firma ad hoc nuova. **`tools/plugin-check`** prova ogni plug-in in un processo a parte: lo crea, lo fa suonare un secondo, salva e rilegge lo stato. **`collect.py pack`** fa un archivio per progetto e l'indice.
+- **`.github/workflows/plugins.yml`** lo fa per i tre sistemi e tiene il risultato in memoria finché l'elenco non cambia; il rilascio mette i pacchetti accanto al programma (`Plugins`, sul Mac in `Contents/Resources/Plugins`). Si può lanciare da solo per provare l'elenco.
+- **Nel programma** (`crates/os-session/src/plugins/included.rs`) si leggono solo dall'indice: niente scansione all'avvio. Il primo uso apre l'archivio nel profilo, in `Included plug-ins/<nome>-<impronta>`: così il Mac non lo mette in quarantena e il pacchetto firmato resta intatto. Una copia installata dall'utente viene prima. `AQUILA_INCLUDED_PLUGINS=<cartella>` li prende da un'altra parte, per le prove.
+- **Crediti:** la tabella in `CREDITS.md` si scrive con `collect.py credits`; `collect.py check` controlla che sia aggiornata. Ogni archivio contiene il testo della licenza e l'indirizzo della sorgente.
+- **Attenzione ai falsi:** su GitHub ci sono molti depositi con nomi di plug-in commerciali e solo un pulsante "Download". Si prende solo dal deposito dell'autore.
