@@ -77,6 +77,9 @@ jobs:
           # A Mac tries those for its own processor; the others hold the same.
           own="${PLATFORMS%% *}"; [ "$RUNNER_OS" = macOS ] && own="macos-$(uname -m)"
           try=""; [ "$RUNNER_OS" = Linux ] && try="xvfb-run -a"
+          $python packaging/plugins/collect.py settle "$own" "laid/$own"
+          # One that asks for all the memory there is must not take the machine with it.
+          [ "$RUNNER_OS" = Linux ] && ulimit -v 12000000
           $try target/release/plugin-check "laid/$own"
           for p in $PLATFORMS; do $python packaging/plugins/collect.py pack "laid/$p" "packed/$p" "laid/$own/checked.json"; done
 

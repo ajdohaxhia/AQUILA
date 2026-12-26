@@ -16,6 +16,7 @@ Nothing is built or changed here but this: of a file for two kinds of Mac only t
 signed again, and symbols for debuggers are dropped.
 
   collect.py get  <platform> <folder>   gets the files, checks them and lays out what AQUILA takes of each
+  collect.py settle <platform> <folder> on a build machine: puts their folders where they look for them, as AQUILA does
   (plugin-check <folder>                tries every plug-in: tools/plugin-check)
   collect.py pack <folder> <out> [checked.json]
                                         packs those that passed, each by itself, with an index for the program
@@ -241,6 +242,17 @@ def get(platform, folder, only):
     print(f"{len(packs)} packs, {size / 1e6:.0f} MB laid out")
 
 
+def settle(platform, folder):
+    if not os.environ.get("CI"):
+        raise SystemExit("this is for build machines: it writes where the user's own plug-ins keep their data")
+    home = pathlib.Path.home()
+    data, roaming = {"darwin": (home / "Library/Application Support",) * 2, "win32": (pathlib.Path(os.environ.get("LOCALAPPDATA", "")), pathlib.Path(os.environ.get("APPDATA", "")))}.get(sys.platform, (home / ".local/share",) * 2)
+    for entry in json.loads((pathlib.Path(folder) / "packs.json").read_text(encoding="utf-8")):
+        for inside, place in entry["places"]:
+            root, name = place.split("/", 1)
+            shutil.copytree(pathlib.Path(folder) / entry["id"] / inside, (roaming if root == "{roaming}" else data) / name, dirs_exist_ok=True)
+
+
 def pack(folder, out, checked=None):
     """`checked`: the trial of the same plug-ins for another processor, where this one's cannot run."""
     folder, out = pathlib.Path(folder), pathlib.Path(out)
@@ -312,6 +324,8 @@ if __name__ == "__main__":
     match sys.argv[1:]:
         case ["get", platform, folder, *only]:
             get(platform, folder, only)
+        case ["settle", platform, folder]:
+            settle(platform, folder)
         case ["pack", folder, out, *checked]:
             pack(folder, out, *checked)
         case ["credits"]:
