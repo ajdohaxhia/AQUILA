@@ -1516,10 +1516,8 @@ impl Plugin {
             let e = self.queue[i];
             if (e.time as usize) < n {
                 if self.takes_notes {
-                    while let Some(event) = self.note_ids.event(e) {
-                        ev.push(event);
-                        if !matches!(e.kind,NoteKind::Off) {break;}
-                    }
+                    // One event each: the engine gives every note its own note off, and `reset` one for each note held.
+                    if let Some(event) = self.note_ids.event(e) { ev.push(event); }
                     match e.kind {
                         NoteKind::On => self.ledger.start(e.key, -1),
                         NoteKind::Off => self.ledger.release(e.key),
