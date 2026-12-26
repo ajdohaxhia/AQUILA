@@ -1,1 +1,2921 @@
-[]
+[
+ {
+  "id": "dexed",
+  "name": "Dexed",
+  "by": "Pascal Gauthier and contributors",
+  "about": "The FM synthesizer of the eighties, with its own cartridges",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/asb2m10/dexed/tree/v1.1.1",
+  "version": "1.1.1",
+  "kind": "synthesizer",
+  "files": {
+   "macos": {
+    "url": "https://github.com/asb2m10/dexed/releases/download/v1.1.1/Dexed-1.1.1-macOS.zip",
+    "size": 23018469,
+    "sha256": "d65ec1deea4172dc993aa60e5a96e439702be19e18b72050c4a2243bc7e1fba6",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/asb2m10/dexed/releases/download/v1.1.1/Dexed-1.1.1-win.zip",
+    "size": 12355520,
+    "sha256": "567eabcfd15674aaae51ca8cbe30b003c6562aeb18ee5bef1f86249cbb3e319c",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/asb2m10/dexed/releases/download/v1.1.1/Dexed-1.1.1-lnx.zip",
+    "size": 10448230,
+    "sha256": "54127bb66a88e5dff23001d2c4141b47da233f71290b02be070e3f7326cb7ba6",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "ob-xf",
+  "name": "OB-Xf",
+  "by": "Surge Synth Team, after Vadim Filatov",
+  "about": "A big, warm analogue polysynth",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/surge-synthesizer/OB-Xf/tree/v1.1.1",
+  "version": "1.1.1",
+  "kind": "synthesizer",
+  "files": {
+   "macos": {
+    "url": "https://github.com/surge-synthesizer/OB-Xf/releases/download/v1.1.1/ob-xf-macOS-v1.1.1.dmg",
+    "size": 70662083,
+    "sha256": "adeca7f1b888a70577d332199e604e51e21aa157b306cadfec1b0971f9bf244a",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/surge-synthesizer/OB-Xf/releases/download/v1.1.1/ob-xf-Windows-v1.1.1.zip",
+    "size": 11413405,
+    "sha256": "33c05cd9010dc6f34d37cac17d6b91b0d7c93ab38d1c7aaefc8241bee68c43a0",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/surge-synthesizer/OB-Xf/releases/download/v1.1.1/ob-xf-Linux-v1.1.1.zip",
+    "size": 54127797,
+    "sha256": "a5fcab56c050b1aa5d13ae152008b9afea9cbbe282e012434b3d1dc22a2dcb4f",
+    "take": [
+     "*.clap"
+    ]
+   }
+  },
+  "data": [
+   {
+    "url": "https://github.com/surge-synthesizer/OB-Xf/releases/download/v1.1.1/ob-xf-assets-v1.1.1.zip",
+    "size": 29753481,
+    "sha256": "326af180a2a625c0aaaba5fc44286296983ff3c9d1a7b762491d011605901b3e",
+    "take": [
+     "Patches",
+     "Themes"
+    ],
+    "to": "OB-Xf"
+   }
+  ],
+  "places": {
+   "macos": {
+    "OB-Xf": "{data}/Surge Synth Team/OB-Xf"
+   },
+   "windows-x86_64": {
+    "OB-Xf": "{data}/Surge Synth Team/OB-Xf"
+   },
+   "linux-x86_64": {
+    "OB-Xf": "{data}/Surge Synth Team/OB-Xf"
+   }
+  }
+ },
+ {
+  "id": "surge-xt",
+  "name": "Surge XT",
+  "by": "Surge Synth Team, after Claes Johanson",
+  "about": "A hybrid synthesizer with everything, and its effects",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/surge-synthesizer/surge/tree/v1.4.0",
+  "version": "1.4.0",
+  "kind": "",
+  "files": {
+   "macos": {
+    "url": "https://github.com/surge-synthesizer/surge/releases/download/v1.4.0/surge-xt-macos-1.4.0-pluginsonly.zip",
+    "size": 153549087,
+    "sha256": "be03e1fedc3d776ee1dbb0e98277922eebce27b40578d99c64c531e74d36e6e2",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/surge-synthesizer/surge/releases/download/v1.4.0/surge-xt-win64-1.4.0-pluginsonly.zip",
+    "size": 46914779,
+    "sha256": "062ddfdadf6121da5bf1a611ebd26cef9682b14f9884b100bae3ceec72ff22d8",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/surge-synthesizer/surge/releases/download/v1.4.0/surge-xt-linux-1.4.0-pluginsonly.tar.gz",
+    "size": 76911923,
+    "sha256": "0ab470f6bda4da04926615e25b5e5cdc43f0370fe91c6b816063c9761b6187ad",
+    "take": [
+     "*.clap"
+    ]
+   }
+  },
+  "data": [
+   {
+    "url": "https://github.com/surge-synthesizer/surge/releases/download/v1.4.0/surge-xt-portable-content-1.4.0.tar.gz",
+    "size": 344878525,
+    "sha256": "9d054e5e7d27db2f2260566dfd60a1c163560f0fb7c526b3fe2cf66a42d90997",
+    "take": [
+     "patches_factory",
+     "wavetables",
+     "skins",
+     "fx_presets",
+     "modulator_presets",
+     "tuning_library",
+     "impulses_factory"
+    ],
+    "to": "SurgeXTData"
+   }
+  ],
+  "places": {
+   "macos": {
+    "SurgeXTData": "{data}/Surge XT"
+   }
+  }
+ },
+ {
+  "id": "kr-106",
+  "name": "Ultramaster KR-106",
+  "by": "Kay Rock Screen Printing",
+  "about": "The one-oscillator polysynth with the famous chorus",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/kayrockscreenprinting/ultramaster_kr106/tree/v2.5.13",
+  "version": "2.5.13",
+  "kind": "synthesizer",
+  "files": {
+   "macos": {
+    "url": "https://github.com/kayrockscreenprinting/ultramaster_kr106/releases/download/v2.5.13/KR106-macOS.zip",
+    "size": 41146701,
+    "sha256": "e34e6ec4eca6d9ab07c5ef9ef20368267c02119e5cf41f73595be51dd80edcbe",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/kayrockscreenprinting/ultramaster_kr106/releases/download/v2.5.13/KR106-Windows.zip",
+    "size": 9405386,
+    "sha256": "640c628b247fa283a40650e84be861808fa5cd58423cefb6455ea44d9880a1f0",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/kayrockscreenprinting/ultramaster_kr106/releases/download/v2.5.13/KR106-Linux.zip",
+    "size": 20587492,
+    "sha256": "a594943be8b98dc14a762203e92f4ca0e2703429fbab03cc9a1dc9790264ef64",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "odin-2",
+  "name": "Odin 2",
+  "by": "The Wave Warden",
+  "about": "Three oscillators of eleven kinds, two filters, a big modulation matrix",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/TheWaveWarden/odin2/tree/v2.4.2",
+  "version": "2.4.2",
+  "kind": "synthesizer",
+  "files": {
+   "macos": {
+    "url": "https://github.com/TheWaveWarden/odin2/releases/download/v2.4.2/Odin2.4.2MacInstaller.pkg",
+    "size": 132678614,
+    "sha256": "b535ec02ca12cbbffc094c1dade69149d3ac711b3da77a5a874b77699370b6f5",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/TheWaveWarden/odin2/releases/download/v2.4.2/Odin2.4.2WinInstaller.exe",
+    "size": 41117713,
+    "sha256": "492178a13e9f4c88704b7d68fc23c946f9fb295d6b3499beae7acf4a35e994d1",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/TheWaveWarden/odin2/releases/download/v2.4.2/Odin2.4.2Linux.zip",
+    "size": 66599206,
+    "sha256": "003839477e43ccaf84fe49df6e7f76c83c7978f99a612ec2d6d97c5bea62cd4e",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "six-sines",
+  "name": "Six Sines",
+  "by": "Paul Walker and contributors",
+  "about": "A small synthesizer of six sines that modulate each other",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/baconpaul/six-sines/tree/v1.2.1",
+  "version": "1.2.1",
+  "kind": "synthesizer",
+  "files": {
+   "macos": {
+    "url": "https://github.com/baconpaul/six-sines/releases/download/v1.2.1/six-sines-macOS-2026-07-20-18ecb36.dmg",
+    "size": 63165016,
+    "sha256": "2da3de486551da88e06162a90ef917019c46a25c01d1ec0cdf5e0416b7394d6c",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/baconpaul/six-sines/releases/download/v1.2.1/six-sines-Windows-2026-07-20-18ecb36.zip",
+    "size": 22398434,
+    "sha256": "9f7c7fa5cb1c5e11b53c0a9306ee443149cc7bc0a109380dbbe1578f3a7b6e5d",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/baconpaul/six-sines/releases/download/v1.2.1/six-sines-Linux-2026-07-20-18ecb36.zip",
+    "size": 28862299,
+    "sha256": "9b5353eebfec3e462c80ed8c0f53c965e6262bb38537518159cce71de7eace41",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "jc303",
+  "name": "JC303",
+  "by": "midilab, after Robin Schmidt's Open303",
+  "about": "The acid bass line machine",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/midilab/jc303/tree/v0.14.1",
+  "version": "0.14.1",
+  "kind": "synthesizer",
+  "files": {
+   "macos": {
+    "url": "https://github.com/midilab/jc303/releases/download/v0.14.1/jc303-0.14.1-macos_universal-plugins.zip",
+    "size": 69329928,
+    "sha256": "04c9430614515ed608c3c4da017acf9186844396248764918ebedcaf9f107e6d",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/midilab/jc303/releases/download/v0.14.1/jc303-0.14.1-windows_x64-plugins.zip",
+    "size": 27466262,
+    "sha256": "0ce97c9b099b8d5cb9e16a7f04e8d8014c55e0b7793b66b9b6b9396eb1bacfb7",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/midilab/jc303/releases/download/v0.14.1/jc303-0.14.1-linux_x64-plugins.zip",
+    "size": 28701453,
+    "sha256": "9c85a7df9389f9ad5ea3f52cda980fa93aa4fefcf1b61f2ee6f0f5660f1deff8",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "tetraop",
+  "name": "TetraOP",
+  "by": "Tilr",
+  "about": "Four operators with wavetables that modulate each other",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/tiagolr/tetraop/tree/v1.0.4",
+  "version": "1.0.4",
+  "kind": "synthesizer",
+  "files": {
+   "macos": {
+    "url": "https://github.com/tiagolr/tetraop/releases/download/v1.0.4/tetraop-macos-clap-v1.0.4.zip",
+    "size": 7789181,
+    "sha256": "123024fd7d7c88711cb7e152858cf272bf320cede73af9c5af199e2f1e68047a",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/tiagolr/tetraop/releases/download/v1.0.4/tetraop-win-clap-v1.0.4.zip",
+    "size": 7083539,
+    "sha256": "bbba6b0cf14496355de27440299e8adf1b5634f4a60180d4078cd86740e243d9",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/tiagolr/tetraop/releases/download/v1.0.4/tetraop-linux-clap-v1.0.4.zip",
+    "size": 5678044,
+    "sha256": "1ab2e028086ee648e15c59ed28a7cb962ff6f1cc84e53c0a3c7cad67794a3636",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "ripplerx",
+  "name": "RipplerX",
+  "by": "Tilr",
+  "about": "Struck and blown bodies: strings, bars, plates, drums, tubes",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/tiagolr/ripplerx/tree/v1.5.20",
+  "version": "1.5.20",
+  "kind": "synthesizer",
+  "files": {
+   "macos": {
+    "url": "https://github.com/tiagolr/ripplerx/releases/download/v1.5.20/ripplerx-macos-v1.5.20.zip",
+    "size": 15866589,
+    "sha256": "e4c10effa1fa4ea0eec26c1a0931c2ceca9100c6fffbdc93713e8502d2b7c15a",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/tiagolr/ripplerx/releases/download/v1.5.20/ripplerx-win-v1.5.20.zip",
+    "size": 6953124,
+    "sha256": "92c77095c8f0881a1763307cea3aae7a1ffad23a1aae800e6f51aa056998bda3",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/tiagolr/ripplerx/releases/download/v1.5.20/ripplerx-linux-v1.5.20.zip",
+    "size": 6361099,
+    "sha256": "e39e0296d120c3eb4a844dfa3a72b8ed8f6091c3bacdde03d1172d985e69570f",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "chorus-ex-machina",
+  "name": "Chorus Ex Machina",
+  "by": "Peter Eastman",
+  "about": "A choir that sings the words you write",
+  "licence": "LGPL-2.1-or-later",
+  "source": "https://github.com/peastman/ChorusExMachina/tree/v1.3",
+  "version": "1.3",
+  "kind": "synthesizer",
+  "files": {
+   "macos-arm64": {
+    "url": "https://github.com/peastman/ChorusExMachina/releases/download/v1.3/chorus_ex_machina-mac-arm.zip",
+    "size": 11767212,
+    "sha256": "5962558a4313eb1c018ee50c45476a1bd62a08d387aaa86c51519a0b56261c9a",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "macos-x86_64": {
+    "url": "https://github.com/peastman/ChorusExMachina/releases/download/v1.3/chorus_ex_machina-mac-x86.zip",
+    "size": 12057725,
+    "sha256": "5a1cf4d3d976488be927175679fbe6fdaaeaf13db385a2fdcafd04df2942cb6e",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/peastman/ChorusExMachina/releases/download/v1.3/chorus_ex_machina-windows-x86.zip",
+    "size": 7182011,
+    "sha256": "e9fd7161cbce35a66718e7e88112ebe920f38fd421218c1cc2cf081595ab20e9",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/peastman/ChorusExMachina/releases/download/v1.3/chorus_ex_machina-linux-x86.zip",
+    "size": 8570902,
+    "sha256": "ad8631eeace61bf1d02962e0d9ce8792c09f5640817ff19b0fda548c16bfe313",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "unracked",
+  "name": "Unracked",
+  "by": "Steve Littlefish, after Emilie Gillet",
+  "about": "Granular clouds, macro oscillators and modal voices from the famous modules",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/stevelittlefish/unracked-vst/tree/v1.0.3",
+  "version": "1.0.3",
+  "kind": "",
+  "files": {
+   "macos": {
+    "url": "https://github.com/stevelittlefish/unracked-vst/releases/download/v1.0.3/Unracked-1.0.3-macOS.pkg",
+    "size": 42802766,
+    "sha256": "4918101f0f30c535d1031788a5fbfafe55d518717d956d1a798a05194adf485e",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/stevelittlefish/unracked-vst/releases/download/v1.0.3/Unracked-1.0.3-Windows-x64.zip",
+    "size": 25422500,
+    "sha256": "73b1f3431d599738ab477219907823ce0d828d69558032ee9506a84c66ae9f22",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/stevelittlefish/unracked-vst/releases/download/v1.0.3/Unracked-1.0.3-Linux-x86_64.tar.gz",
+    "size": 24111003,
+    "sha256": "7e6b8c8b8d5f7cb39a8786bd410238d3d9c26ca2c4176398dc5f53b7c8c1a395",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "dussek",
+  "name": "Dussek",
+  "by": "ccoors",
+  "about": "Modelled grand and upright pianos, harpsichords, harps, guitars and mallets",
+  "licence": "AGPL-3.0-or-later",
+  "source": "https://github.com/ccoors/dussek/tree/v0.5.1",
+  "version": "0.5.1",
+  "kind": "piano",
+  "files": {
+   "macos": {
+    "url": "https://github.com/ccoors/dussek/releases/download/v0.5.1/dussek-0.5.1-macos-portable.tar.gz",
+    "size": 137436365,
+    "sha256": "bcc5b27a72abdea57fbc1959a822f11a9e2a52907e8050a6dd4250e00ffc352d",
+    "take": [
+     "dussek.clap",
+     "instruments"
+    ],
+    "leave": [
+     "tenor_trombone",
+     "bass_trombone",
+     "trumpet",
+     "tuba",
+     "horn",
+     "clarinet",
+     "registers_fixture"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/ccoors/dussek/releases/download/v0.5.1/dussek-0.5.1-windows-portable.zip",
+    "size": 97256647,
+    "sha256": "868762ae93a652e5cd6b7981d7405a0bdf6909ca0d5eb2480711117753958956",
+    "take": [
+     "dussek.clap",
+     "instruments"
+    ],
+    "leave": [
+     "tenor_trombone",
+     "bass_trombone",
+     "trumpet",
+     "tuba",
+     "horn",
+     "clarinet",
+     "registers_fixture"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/ccoors/dussek/releases/download/v0.5.1/dussek-0.5.1-linux.tar.gz",
+    "size": 100712639,
+    "sha256": "77e46094050583e0f828f46c84a5052d79179bbfc12985eb88fe97de37bc225d",
+    "take": [
+     "dussek.clap",
+     "instruments"
+    ],
+    "leave": [
+     "tenor_trombone",
+     "bass_trombone",
+     "trumpet",
+     "tuba",
+     "horn",
+     "clarinet",
+     "registers_fixture"
+    ]
+   }
+  },
+  "places": {
+   "macos": {
+    "instruments": "{data}/Dussek/instruments"
+   },
+   "windows-x86_64": {
+    "instruments": "{roaming}/Dussek/instruments"
+   },
+   "linux-x86_64": {
+    "instruments": "{data}/dussek/instruments"
+   }
+  }
+ },
+ {
+  "id": "openwurli",
+  "name": "OpenWurli",
+  "by": "hal0zer0",
+  "about": "A reed electric piano, modelled part by part",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/hal0zer0/openwurli/tree/v0.10.0",
+  "version": "0.10.0",
+  "kind": "piano",
+  "files": {
+   "macos": {
+    "url": "https://github.com/hal0zer0/openwurli/releases/download/v0.10.0/openwurli-macos-universal.tar.gz",
+    "size": 7082518,
+    "sha256": "7b7c85fe3dee8c36bbbbd014f796692a61ff265a0c802ab00fe0e8a00ab0f53e",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/hal0zer0/openwurli/releases/download/v0.10.0/openwurli-windows-x64.zip",
+    "size": 2817420,
+    "sha256": "3f8f8d122ce67e446b9424d89a4a286e1639a98c536710d4cee29c90e26cc879",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/hal0zer0/openwurli/releases/download/v0.10.0/openwurli-linux-x64.tar.gz",
+    "size": 3393586,
+    "sha256": "467c7224c4e784ce24dda26954c47e50124057ac3bb6f0fd1ea76c86a46b075b",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "aeolus",
+  "name": "Aeolus",
+  "by": "Arthur Benilov, after Fons Adriaensen",
+  "about": "A synthesized pipe organ",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/Archie3d/aeolus_plugin/tree/v0.3.0",
+  "version": "0.3.0",
+  "kind": "synthesizer",
+  "files": {
+   "macos": {
+    "url": "https://github.com/Archie3d/aeolus_plugin/releases/download/v0.3.0/Aeolus-clap-mac-0.3.0.zip",
+    "size": 14741696,
+    "sha256": "cdc302b0ad0c4e82d46d73250f74c940f00645cf4603ea1d773be59e29e79252",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/Archie3d/aeolus_plugin/releases/download/v0.3.0/Aeolus-clap-win64-0.3.0.zip",
+    "size": 6994000,
+    "sha256": "a79338d3e15ca9b2077894fdf4da67223b6b89fe2e6d96c4fa569126c500dae2",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/Archie3d/aeolus_plugin/releases/download/v0.3.0/Aeolus-clap-linux-0.3.0.zip",
+    "size": 8378137,
+    "sha256": "498170149337c7d2ce19783156522d3bf489f811c2a61b7323b64071882cc370",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "chow-kick",
+  "name": "ChowKick",
+  "by": "Jatin Chowdhury",
+  "about": "A kick drum from old drum machine circuits",
+  "licence": "BSD-3-Clause",
+  "source": "https://github.com/Chowdhury-DSP/ChowKick/tree/v1.2.0",
+  "version": "1.2.0",
+  "kind": "drum",
+  "files": {
+   "macos": {
+    "url": "https://github.com/Chowdhury-DSP/ChowKick/releases/download/v1.2.0/ChowKick-Mac-1.2.0.dmg",
+    "size": 18907522,
+    "sha256": "",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/Chowdhury-DSP/ChowKick/releases/download/v1.2.0/ChowKick-Win-64bit-1.2.0.exe",
+    "size": 5791948,
+    "sha256": "d136b3938111a118d64e1dfc01f6b153a8c3ee5641001aed31b42cb033616c82",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/Chowdhury-DSP/ChowKick/releases/download/v1.2.0/ChowKick-Linux-x64-1.2.0.deb",
+    "size": 4371620,
+    "sha256": "",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "airwindows",
+  "name": "Airwindows Consolidated",
+  "by": "Chris Johnson and Paul Walker",
+  "about": "More than five hundred effects behind one window: tape, consoles, saturation, reverbs",
+  "licence": "MIT",
+  "source": "https://github.com/baconpaul/airwin2rack/tree/3117e4a",
+  "version": "2026-12-23",
+  "kind": "distortion",
+  "files": {
+   "macos": {
+    "url": "https://github.com/baconpaul/airwin2rack/releases/download/DAWPlugin/airwindows-consolidated-macOS-2026-12-23-3117e4a.dmg",
+    "size": 51933531,
+    "sha256": "3f879f88d050b8fc7dc1353d87932053352253698acc5b3a3a5403be3b9be3e6",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/baconpaul/airwin2rack/releases/download/DAWPlugin/AirwindowsConsolidated-2026-12-23-3117e4a-Windows.zip",
+    "size": 14074986,
+    "sha256": "9c28c18d97717451accae809473beee02a2eb105e2bf143c0127579df53e8d50",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/baconpaul/airwin2rack/releases/download/DAWPlugin/AirwindowsConsolidated-2026-12-23-3117e4a-Linux.zip",
+    "size": 34175944,
+    "sha256": "3e85a153864a1e519e1206eb12ba454e02acb66fa26769f4cf8e542bbd99e187",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "chow-tape",
+  "name": "CHOW Tape Model",
+  "by": "Jatin Chowdhury",
+  "about": "A reel-to-reel tape machine: hysteresis, wow, flutter and wear",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/jatinchowdhury18/AnalogTapeModel/tree/v2.11.4",
+  "version": "2.11.4",
+  "kind": "distortion",
+  "files": {
+   "macos": {
+    "url": "https://github.com/jatinchowdhury18/AnalogTapeModel/releases/download/v2.11.4/ChowTapeModel-Mac-2.11.4.dmg",
+    "size": 28745196,
+    "sha256": "",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/jatinchowdhury18/AnalogTapeModel/releases/download/v2.11.4/ChowTapeModel-Win-64bit-2.11.4.exe",
+    "size": 10646528,
+    "sha256": "8ba6e91196067244837877d9ca4a8e4a1f5bfad60cf33fa699c8a5b41f1211bf",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/jatinchowdhury18/AnalogTapeModel/releases/download/v2.11.4/ChowTapeModel-Linux-x64-2.11.4.deb",
+    "size": 5112948,
+    "sha256": "",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "chow-matrix",
+  "name": "ChowMatrix",
+  "by": "Jatin Chowdhury",
+  "about": "A tree of delays that branch and feed each other",
+  "licence": "BSD-3-Clause",
+  "source": "https://github.com/Chowdhury-DSP/ChowMatrix/tree/v1.3.0",
+  "version": "1.3.0",
+  "kind": "delay",
+  "files": {
+   "macos": {
+    "url": "https://github.com/Chowdhury-DSP/ChowMatrix/releases/download/v1.3.0/ChowMatrix-Mac-1.3.0.dmg",
+    "size": 17091478,
+    "sha256": "",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/Chowdhury-DSP/ChowMatrix/releases/download/v1.3.0/ChowMatrix-Win-1.3.0.exe",
+    "size": 7958887,
+    "sha256": "b1e2451ae66362bf82112e77fccc48a1233780b6cbfb58fe1a588b17a77456c5",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/Chowdhury-DSP/ChowMatrix/releases/download/v1.3.0/ChowMatrix-Linux-x64-1.3.0.deb",
+    "size": 2990012,
+    "sha256": "",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "chow-phaser",
+  "name": "ChowPhaser",
+  "by": "Jatin Chowdhury",
+  "about": "A phaser with feedback, after a rack classic",
+  "licence": "BSD-3-Clause",
+  "source": "https://github.com/jatinchowdhury18/ChowPhaser/tree/v1.1.1",
+  "version": "1.1.1",
+  "kind": "modulation",
+  "files": {
+   "macos": {
+    "url": "https://github.com/jatinchowdhury18/ChowPhaser/releases/download/v1.1.1/ChowPhaser-Mac-1.1.1.dmg",
+    "size": 48223350,
+    "sha256": "",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/jatinchowdhury18/ChowPhaser/releases/download/v1.1.1/ChowPhaser-Win-1.1.1.exe",
+    "size": 8819252,
+    "sha256": "490f1d970b097ada8d5f14eca95124e10b9d75e1ddf73a4f0b473f9d31f02a01",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/jatinchowdhury18/ChowPhaser/releases/download/v1.1.1/ChowPhaser-Linux-x64-1.1.1.deb",
+    "size": 11990512,
+    "sha256": "",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "chow-centaur",
+  "name": "ChowCentaur",
+  "by": "Jatin Chowdhury",
+  "about": "The golden overdrive pedal, circuit by circuit",
+  "licence": "BSD-3-Clause",
+  "source": "https://github.com/jatinchowdhury18/KlonCentaur/tree/v1.4.0",
+  "version": "1.4.0",
+  "kind": "distortion",
+  "files": {
+   "macos": {
+    "url": "https://github.com/jatinchowdhury18/KlonCentaur/releases/download/v1.4.0/ChowCentaur-Mac-1.4.0.dmg",
+    "size": 12346745,
+    "sha256": "",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/jatinchowdhury18/KlonCentaur/releases/download/v1.4.0/ChowCentaur-Win-1.4.0.exe",
+    "size": 9005563,
+    "sha256": "3ff707e3e49e7cac0bb0819219eefcc6ed59b281246b43fc0465c0fb1d198048",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/jatinchowdhury18/KlonCentaur/releases/download/v1.4.0/ChowCentaur-Linux-x64-1.4.0.deb",
+    "size": 2523664,
+    "sha256": "",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "chow-multitool",
+  "name": "ChowMultiTool",
+  "by": "Jatin Chowdhury",
+  "about": "EQ, waveshaper, band splitter and more in one window",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/Chowdhury-DSP/ChowMultiTool/tree/v1.1.0",
+  "version": "1.1.0",
+  "kind": "utility",
+  "files": {
+   "macos": {
+    "url": "https://github.com/Chowdhury-DSP/ChowMultiTool/releases/download/v1.1.0/ChowMultiTool-Mac-1.1.0.dmg",
+    "size": 30594689,
+    "sha256": "",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/Chowdhury-DSP/ChowMultiTool/releases/download/v1.1.0/ChowMultiTool-Win-64bit-1.1.0.exe",
+    "size": 7437272,
+    "sha256": "0ed347e15d244f2a115e0ecbfc219dbca1dd666ec371292d6a8c56f6deaaffbb",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/Chowdhury-DSP/ChowMultiTool/releases/download/v1.1.0/ChowMultiTool-Linux-x64-1.1.0.deb",
+    "size": 11107512,
+    "sha256": "",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "dragonfly-reverb",
+  "name": "Dragonfly Reverb",
+  "by": "Michael Willis and Rob vd Berg",
+  "about": "Four reverbs: hall, room, plate and early reflections",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/michaelwillis/dragonfly-reverb/tree/3.2.10",
+  "version": "3.2.10",
+  "kind": "reverb",
+  "files": {
+   "macos": {
+    "url": "https://github.com/michaelwillis/dragonfly-reverb/releases/download/3.2.10/dragonfly-reverb-3.2.10-macos-universal.dmg",
+    "size": 24954281,
+    "sha256": "",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/michaelwillis/dragonfly-reverb/releases/download/3.2.10/dragonfly-reverb-3.2.10-win64.zip",
+    "size": 22447365,
+    "sha256": "ca5f35f9dcd9a33f06490d3c92f04061a1a798cb81257d5ca5851bdda0824c66",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/michaelwillis/dragonfly-reverb/releases/download/3.2.10/dragonfly-reverb-3.2.10-linux-x86_64.tar.xz",
+    "size": 2267368,
+    "sha256": "",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "dusk-multi-comp",
+  "name": "Multi-Comp",
+  "by": "Dusk Audio",
+  "about": "Eight compressors in one, from optical to bus and multiband",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/dusk-audio/dusk-audio-plugins/tree/multi-comp-v1.3.11",
+  "version": "1.3.11",
+  "kind": "dynamics",
+  "files": {
+   "macos": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/multi-comp-v1.3.11/multi-comp-macos.zip",
+    "size": 22870737,
+    "sha256": "fbd18860aed8a45a8e9efea7ce9cf8e615942f00460df687ca85e75dcd7dce1a",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/multi-comp-v1.3.11/multi-comp-windows.zip",
+    "size": 4859980,
+    "sha256": "dfe277bcf23119ebf4bb1c2faa43e3e0a5442df52d7cfaf19620c6b5c7c34fdf",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/multi-comp-v1.3.11/multi-comp-linux.zip",
+    "size": 15077360,
+    "sha256": "4ea09116f14f8b6c6ad96e2fb5e58249507f2cb7c18a8074aaed13d78c05007e",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "dusk-multi-q",
+  "name": "Multi-Q",
+  "by": "Dusk Audio",
+  "about": "An equalizer with dynamic bands and three analogue modes",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/dusk-audio/dusk-audio-plugins/tree/multi-q-v0.10.11",
+  "version": "0.10.11",
+  "kind": "equalizer",
+  "files": {
+   "macos": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/multi-q-v0.10.11/multi-q-macos.zip",
+    "size": 23644035,
+    "sha256": "ef1969c7e4984c84907c9211e970b2c2d1aed2e3364949da8b831ec51f0ccfaf",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/multi-q-v0.10.11/multi-q-windows.zip",
+    "size": 5026093,
+    "sha256": "a31193f97a81b2523196129e4f2fc911813e84eb8cbb34da35ae02fe187bc51c",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/multi-q-v0.10.11/multi-q-linux.zip",
+    "size": 15409144,
+    "sha256": "3d146b6c2f536a6d4e985bd2f3c89ee5b4592aafe805e2d62d8c4282fd41dc5f",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "dusk-4k-eq-2",
+  "name": "4K EQ 2",
+  "by": "Dusk Audio",
+  "about": "The channel equalizer of a big British console",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/dusk-audio/dusk-audio-plugins/tree/4k-eq-2-v1.0.6",
+  "version": "1.0.6",
+  "kind": "equalizer",
+  "files": {
+   "macos": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/4k-eq-2-v1.0.6/4k-eq-2-macos.zip",
+    "size": 10363281,
+    "sha256": "eb70c82e788ae96223f990fb3d9c4e1e16aba01cb172bae96da4601f652580f9",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/4k-eq-2-v1.0.6/4k-eq-2-windows.zip",
+    "size": 1854906,
+    "sha256": "943cc7f6ebc6c5356401025015832887137654096f3b01f073f8e3bdde0ac0ec",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/4k-eq-2-v1.0.6/4k-eq-2-linux.zip",
+    "size": 4510509,
+    "sha256": "2392f2488265ac021e925b326d8c54413dd6717bbe9933788d6e7075035fcaf1",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "dusk-tapemachine-2",
+  "name": "TapeMachine 2",
+  "by": "Dusk Audio",
+  "about": "Two studio tape machines, with three tapes and speeds",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/dusk-audio/dusk-audio-plugins/tree/tapemachine-2-v1.0.14",
+  "version": "1.0.14",
+  "kind": "distortion",
+  "files": {
+   "macos": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/tapemachine-2-v1.0.14/tapemachine-2-macos.zip",
+    "size": 10318748,
+    "sha256": "185bfacb25980286340412b55182e13a1bd74748b26c9aaad3e053ae769a8e4f",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/tapemachine-2-v1.0.14/tapemachine-2-windows.zip",
+    "size": 1804711,
+    "sha256": "29b0030f21b188a3aeef2c82e4867ff8d013af655702b2f41164663dd85f70ae",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/tapemachine-2-v1.0.14/tapemachine-2-linux.zip",
+    "size": 4487865,
+    "sha256": "63815d2353efdf6dd6e543d5e4cd691a8a636f71fdd7b811ada77f026e304e54",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "dusk-tape-echo-2",
+  "name": "Tape Echo 2",
+  "by": "Dusk Audio",
+  "about": "A tape echo with three heads and a spring",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/dusk-audio/dusk-audio-plugins/tree/tape-echo-2-v1.1.0",
+  "version": "1.1.0",
+  "kind": "delay",
+  "files": {
+   "macos": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/tape-echo-2-v1.1.0/tape-echo-2-macos.zip",
+    "size": 10914001,
+    "sha256": "0cf46807cb0f0877fd57bdc8a8cb90bf0ec569cccf93943e22bcc633cbd3f091",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/tape-echo-2-v1.1.0/tape-echo-2-windows.zip",
+    "size": 1846974,
+    "sha256": "a7f887a6b1877cd6a478db3b05acb0bebe418314ed016881aef96938b7328bf5",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/tape-echo-2-v1.1.0/tape-echo-2-linux.zip",
+    "size": 4637233,
+    "sha256": "1ca3942cbb717cb8c2152241d8d0a4d63ec6191b22f98513a75423afe3da9fc7",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "dusk-duskverb-2",
+  "name": "DuskVerb 2",
+  "by": "Dusk Audio",
+  "about": "A lush algorithmic reverb with many characters",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/dusk-audio/dusk-audio-plugins/tree/duskverb-2-v1.1.0",
+  "version": "1.1.0",
+  "kind": "reverb",
+  "files": {
+   "macos": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/duskverb-2-v1.1.0/duskverb-2-macos.zip",
+    "size": 14943067,
+    "sha256": "e3d60cf275e1de651571830a57567ebc47e7c5ef6a4ccad1e665c3622f7897c6",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/duskverb-2-v1.1.0/duskverb-2-windows.zip",
+    "size": 3118729,
+    "sha256": "ba1991b23f4e3a7c3b3e37bd6d7e2ca8558921289b1190d36399dbeb501dd12f",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/duskverb-2-v1.1.0/duskverb-2-linux.zip",
+    "size": 6753658,
+    "sha256": "d5a6ecdc8e7b21db8ba40413c6793b2ba78aa84efb5521ffb7e9bdc2d3cdb6ff",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "dusk-spectrum-analyzer",
+  "name": "Spectrum Analyzer",
+  "by": "Dusk Audio",
+  "about": "Spectrum, loudness and stereo picture at a glance",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/dusk-audio/dusk-audio-plugins/tree/spectrum-analyzer-v1.0.2",
+  "version": "1.0.2",
+  "kind": "analyzer",
+  "files": {
+   "macos": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/spectrum-analyzer-v1.0.2/spectrum-analyzer-macos.zip",
+    "size": 12177358,
+    "sha256": "842bbcc0b1f9a93a8ec26a5d1fc0fefab10d6ad767094ba01948365a1ba4809f",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/spectrum-analyzer-v1.0.2/spectrum-analyzer-windows.zip",
+    "size": 1857111,
+    "sha256": "6891e40c2150c5162bc9fc4603b0c25300fe59b2001db185c31bb3a8645e58d5",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/spectrum-analyzer-v1.0.2/spectrum-analyzer-linux.zip",
+    "size": 7966586,
+    "sha256": "19c17c7c85019d44f9f7a40e81223dc415c587ae898e6effb7c13446363cf803",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "dusk-sunset-circuits",
+  "name": "Sunset Circuits",
+  "by": "Dusk Audio",
+  "about": "?",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/dusk-audio/dusk-audio-plugins/tree/sunset-circuits-v1.1.0",
+  "version": "1.1.0",
+  "kind": "",
+  "files": {
+   "macos": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/sunset-circuits-v1.1.0/sunset-circuits-macos.zip",
+    "size": 11874583,
+    "sha256": "f90f0b1db6e858c5a94430ca09bd05d85a50df82413d806f23e87cb45446d9b3",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/sunset-circuits-v1.1.0/sunset-circuits-windows.zip",
+    "size": 4022234,
+    "sha256": "b79ef9a86a77dec869b14d6a57da57fd1c1cb9163def4431f594ef9b774d97db",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/sunset-circuits-v1.1.0/sunset-circuits-linux.zip",
+    "size": 5951624,
+    "sha256": "d2f9751636e7c4e009c1fe69e09af01cf4648706b585571baf419eb42bf59390",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "dusk-chord-analyzer",
+  "name": "Chord Analyzer",
+  "by": "Dusk Audio",
+  "about": "Names the chords you play",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/dusk-audio/dusk-audio-plugins/tree/chord-analyzer-v1.3.0",
+  "version": "1.3.0",
+  "kind": "analyzer",
+  "files": {
+   "macos": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/chord-analyzer-v1.3.0/chord-analyzer-macos.zip",
+    "size": 30118235,
+    "sha256": "b3c6d062d1a89883b2e1454577c0e3bedad0cb9db0094d2e3fd4bb200463ac2e",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/chord-analyzer-v1.3.0/chord-analyzer-windows.zip",
+    "size": 5123221,
+    "sha256": "06690a843c03cef06afddf51617fe64cc81c66106c33792ab1ed7c45bfe3d0f2",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/dusk-audio/dusk-audio-plugins/releases/download/chord-analyzer-v1.3.0/chord-analyzer-linux.zip",
+    "size": 19600377,
+    "sha256": "5d3350452dbc798b704fa43c419337bee8d235924a4c2293841f92811492924e",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "gate12",
+  "name": "GATE-12",
+  "by": "Tilr",
+  "about": "Draws the volume in the song's time, with twelve patterns",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/tiagolr/gate12/tree/v1.3.3",
+  "version": "1.3.3",
+  "kind": "dynamics",
+  "files": {
+   "macos": {
+    "url": "https://github.com/tiagolr/gate12/releases/download/v1.3.3/gate12-macos-v1.3.3.zip",
+    "size": 12505885,
+    "sha256": "2c11517bd9b59a83fa813fe9f933c4233deff5c7571b4e299c8b6fd91b2e7189",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/tiagolr/gate12/releases/download/v1.3.3/gate12-win-v1.3.3.zip",
+    "size": 6383770,
+    "sha256": "93b1056a40a341452804260a165ce9ce0feaad65eedbcf192319910671f54cf5",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/tiagolr/gate12/releases/download/v1.3.3/gate12-linux-v1.3.3.zip",
+    "size": 5135883,
+    "sha256": "fa19ebf1cacd064c5c2fc687894ffc7400a92e9887f6db3cc3f2f59042d07cad",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "filtr",
+  "name": "FILT-R",
+  "by": "Tilr",
+  "about": "Draws a filter in the song's time",
+  "licence": "AGPL-3.0-only",
+  "source": "https://github.com/tiagolr/filtr/tree/v1.3.0",
+  "version": "1.3.0",
+  "kind": "filter",
+  "files": {
+   "macos": {
+    "url": "https://github.com/tiagolr/filtr/releases/download/v1.3.0/filtr-macos-v1.3.0.zip",
+    "size": 13395910,
+    "sha256": "4a3c2f6128dd6c9b883857ac1bf37d8265dd3e44c9fe77a03f8c61d2834f43f1",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/tiagolr/filtr/releases/download/v1.3.0/filtr-win-v1.3.0.zip",
+    "size": 6599776,
+    "sha256": "7d77c3369ebc6ca8cc85baef08b1d9d8164cf79da2a2f3f4ca48fb54a9d87b98",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/tiagolr/filtr/releases/download/v1.3.0/filtr-linux-v1.3.0.zip",
+    "size": 5487278,
+    "sha256": "30840e30ed7cf323e7f8142aaba260b538fcdd531be74d2fdf796fb6f0dacfa0",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "reevr",
+  "name": "REEV-R",
+  "by": "Tilr",
+  "about": "A convolution reverb whose level you draw in time",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/tiagolr/reevr/tree/v1.4.0",
+  "version": "1.4.0",
+  "kind": "reverb",
+  "files": {
+   "macos": {
+    "url": "https://github.com/tiagolr/reevr/releases/download/v1.4.0/reevr-macos-v1.4.0.zip",
+    "size": 19300930,
+    "sha256": "92e069e942ac0f286169b32d0fd175483a10e07da6470a3582c93cc8a741c9e3",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/tiagolr/reevr/releases/download/v1.4.0/reevr-win-v1.4.0.zip",
+    "size": 7730204,
+    "sha256": "d22f2c2421f4d3b52040bad8878ec37c96f1c69413f231f689769833dfffb864",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/tiagolr/reevr/releases/download/v1.4.0/reevr-linux-v1.4.0.zip",
+    "size": 7549063,
+    "sha256": "243da8bd8b90e60372f75ddea9a6ae54c5a1dd7f2071b0050e47ed613c511f8f",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "qdelay",
+  "name": "QDelay",
+  "by": "Tilr",
+  "about": "Two delays with tape, bucket brigade, diffusion and pitch",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/tiagolr/qdelay/tree/v1.2.3",
+  "version": "1.2.3",
+  "kind": "delay",
+  "files": {
+   "macos": {
+    "url": "https://github.com/tiagolr/qdelay/releases/download/v1.2.3/qdelay-macos-v1.2.3.zip",
+    "size": 8877154,
+    "sha256": "0987616a8b0d5dc41961ca33cce4880b4e30006a44aaf917fe1870a3e8a604aa",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/tiagolr/qdelay/releases/download/v1.2.3/qdelay-win-v1.2.3.zip",
+    "size": 3346241,
+    "sha256": "e2589d38dc99c5e91654afd5e95feca1609532f6752c4526387f62cf36134121",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/tiagolr/qdelay/releases/download/v1.2.3/qdelay-linux-v1.2.3.zip",
+    "size": 5462344,
+    "sha256": "c79035db01c072ac338bc5be54cc456588b47307722f3c0667995815c266794b",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "sirial",
+  "name": "Sirial",
+  "by": "Tilr",
+  "about": "Up to sixteen delay taps, each drawn by hand",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/tiagolr/sirial/tree/v1.1.1",
+  "version": "1.1.1",
+  "kind": "delay",
+  "files": {
+   "macos": {
+    "url": "https://github.com/tiagolr/sirial/releases/download/v1.1.1/sirial-macos-v1.1.1.zip",
+    "size": 7853482,
+    "sha256": "8b824a76797d7d4310f673818c7794cf958215e435b35b4396db6beaa0a871fa",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/tiagolr/sirial/releases/download/v1.1.1/sirial-win-v1.1.1.zip",
+    "size": 2766466,
+    "sha256": "6b3f2b96511269ad1f5c3176d999ba3bd30f236fa98ac3dae537df12e3097997",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/tiagolr/sirial/releases/download/v1.1.1/sirial-linux-v1.1.1.zip",
+    "size": 4959438,
+    "sha256": "4937c3c27ba4ffe41a76de4d5020ba4923ac828e6916258916fe329335c4aeff",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "hypercut",
+  "name": "HyperCut",
+  "by": "hexamorphical, after Rémy Muller and Nick Collins",
+  "about": "Cuts beats up as they play, like an old jungle record",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/hexamorphical/hypercut/tree/v0.4",
+  "version": "0.4",
+  "kind": "delay",
+  "files": {
+   "macos": {
+    "url": "https://github.com/hexamorphical/hypercut/releases/download/v0.4/HyperCut-0.4-macos-universal.zip",
+    "size": 9515118,
+    "sha256": "d1b34580a2dbba94133ac9542a6b67ed8900e409f9bf13a48872d360be9b983b",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/hexamorphical/hypercut/releases/download/v0.4/HyperCut-0.4-windows-x64.zip",
+    "size": 8544721,
+    "sha256": "aee20bbaa0e4fff14a80ac383f9b9a569ec576ff6b3def196b7c367670822270",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/hexamorphical/hypercut/releases/download/v0.4/HyperCut-0.4-linux-x86_64.zip",
+    "size": 5206275,
+    "sha256": "c83436d985e2c64143b82016943fc590bb6992eef750dee0e029603284abd219",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "maim",
+  "name": "Maim",
+  "by": "Arden Butterfield",
+  "about": "Sounds like a broken MP3, on purpose",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/ArdenButterfield/Maim/tree/v1.1.1",
+  "version": "1.1.1",
+  "kind": "distortion",
+  "files": {
+   "macos": {
+    "url": "https://github.com/ArdenButterfield/Maim/releases/download/v1.1.1/Maim-1.1.1-macOS.dmg",
+    "size": 17636483,
+    "sha256": "",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/ArdenButterfield/Maim/releases/download/v1.1.1/Maim-1.1.1-Windows.exe",
+    "size": 5599030,
+    "sha256": "d3498b897bfdf967c645b6e14ef981007eef27d57803b00545d049c6e78ab392",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/ArdenButterfield/Maim/releases/download/v1.1.1/Maim-1.1.1-Linux.zip",
+    "size": 21132389,
+    "sha256": "",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "peakeater",
+  "name": "PeakEater",
+  "by": "Vladyslav Voinov",
+  "about": "A clipper that shows what it bites off",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/vvvar/PeakEater/tree/v0.8.2",
+  "version": "0.8.2",
+  "kind": "dynamics",
+  "files": {
+   "macos": {
+    "url": "https://github.com/vvvar/PeakEater/releases/download/v0.8.2/peakeater-v0.8.2-macOS-universal.dmg",
+    "size": 10279669,
+    "sha256": "",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/vvvar/PeakEater/releases/download/v0.8.2/peakeater-v0.8.2-Windows-x86_64.zip",
+    "size": 3727973,
+    "sha256": "6bae14feb7ea19beed6faf4a6984168521d2deb1351db9da5c208d274254e075",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/vvvar/PeakEater/releases/download/v0.8.2/peakeater-v0.8.2-Linux-x86_64.zip",
+    "size": 4586800,
+    "sha256": "",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "pitchlab",
+  "name": "PitchLab",
+  "by": "Nicolas Göddel",
+  "about": "Pitch, formants and harmonies in one place",
+  "licence": "AGPL-3.0-or-later",
+  "source": "https://github.com/NicolasGoeddel/PitchLab/tree/v1.0.2",
+  "version": "1.0.2",
+  "kind": "pitch-shifter",
+  "files": {
+   "macos": {
+    "url": "https://github.com/NicolasGoeddel/PitchLab/releases/download/v1.0.2/PitchLab-1.0.2-macos-universal.zip",
+    "size": 13928536,
+    "sha256": "718ad16dfb1c26f83208d6d739f1fe31e22dc7a10c76fdcc49b87670702f380c",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/NicolasGoeddel/PitchLab/releases/download/v1.0.2/PitchLab-1.0.2-windows-x86_64.zip",
+    "size": 7873056,
+    "sha256": "5f2a938f191c810ff08d17d4dcc5f3e0d23cc4f76edca84a7736b3e66ad245b1",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/NicolasGoeddel/PitchLab/releases/download/v1.0.2/PitchLab-1.0.2-linux-x86_64.tar.gz",
+    "size": 6756913,
+    "sha256": "fe032bc7ed82653d4a67d74c507e9ebab9ff5452bae498d74d2f345919bf7d58",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "signalizer",
+  "name": "Signalizer",
+  "by": "Janus Lynggaard Thorborg",
+  "about": "Oscilloscope, spectrum and vectorscope that follow every detail",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/jthorborg/signalizer/tree/v0.5.0",
+  "version": "0.5.0",
+  "kind": "analyzer",
+  "files": {
+   "macos": {
+    "url": "https://github.com/jthorborg/signalizer/releases/download/v0.5.0/Signalizer_MacOS_0.5.0.zip",
+    "size": 20892696,
+    "sha256": "98a4cd51266b2517b25a31c03fe29a7bd1d2d43032c3349bf0832b850977bdbc",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/jthorborg/signalizer/releases/download/v0.5.0/Signalizer_Windows_VST_0.5.0.zip",
+    "size": 10634019,
+    "sha256": "26bac740dfe479f2b3d0fb3cc3692bd0ffbe6421eb6ffcbbbc21af3fa39b9f5c",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/jthorborg/signalizer/releases/download/v0.5.0/Signalizer_Linux_VST_0.5.0.zip",
+    "size": 17499169,
+    "sha256": "92e6830f5adfbaabca9215c39dd3f3466c41684adb6115f28b6fbc3814884eb4",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "spectral-suite",
+  "name": "Spectral Suite",
+  "by": "Andrew Reeman",
+  "about": "Effects that work on the spectrum itself",
+  "licence": "Unlicense",
+  "source": "https://github.com/AndrewReeman/SpectralSuite/tree/v2.3.0",
+  "version": "2.3.0",
+  "kind": "",
+  "files": {
+   "macos": {
+    "url": "https://github.com/andrewreeman/SpectralSuite/releases/download/v2.3.0/SpectralSuite-v2.3.0-macos-universal.zip",
+    "size": 45506994,
+    "sha256": "e6abb500422d3d8ed4b9e4bdcaea58805ac74ff5071e810d41882d318b0835f0",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/andrewreeman/SpectralSuite/releases/download/v2.3.0/SpectralSuite-v2.3.0-windows-x64-VST3.zip",
+    "size": 19286408,
+    "sha256": "6100f7d711bc502f95154e0e7d066f584d53df3cd17cd5757a2bf2d48501a901",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/andrewreeman/SpectralSuite/releases/download/v2.3.0/SpectralSuite-v2.3.0-linux-x86_64-VST3.tar.gz",
+    "size": 14962263,
+    "sha256": "027b3a1757ac45809e4e77b32c95978681488750f4bb2a0d278e6ceb07acd3fc",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "tonetinkerer",
+  "name": "ToneTinkerer",
+  "by": "Tinkercaster",
+  "about": "Neural amps, pedals and cabinets for the guitar",
+  "licence": "MIT",
+  "source": "https://github.com/Tinkercaster/tonetinkerer/tree/v0.1.0",
+  "version": "0.1.0",
+  "kind": "distortion",
+  "files": {
+   "macos": {
+    "url": "https://github.com/Tinkercaster/tonetinkerer/releases/download/v0.1.0/ToneTinkerer-macOS.zip",
+    "size": 26584628,
+    "sha256": "9bb70805f834a7c200d47203d5cff19192237507f119fa6527d18b1e6916bbf6",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/Tinkercaster/tonetinkerer/releases/download/v0.1.0/ToneTinkerer-Windows.zip",
+    "size": 14169705,
+    "sha256": "6ba9d1e8fc657f66527a54afbd5d39a27af42891a4a60d779d4a285821e21c27",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/Tinkercaster/tonetinkerer/releases/download/v0.1.0/ToneTinkerer-Linux.tar.gz",
+    "size": 17039926,
+    "sha256": "2c7cff94907e920cd72ff33be441a093311078e86888c0ea7d8e770c50b5951f",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "vitalium-verb",
+  "name": "Vitalium Verb",
+  "by": "Billy Messenger, after Matt Tytel",
+  "about": "The airy reverb of a famous wavetable synth",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/BillyDM/vitalium-verb/tree/v1.3.0",
+  "version": "1.3.0",
+  "kind": "reverb",
+  "files": {
+   "macos": {
+    "url": "https://github.com/BillyDM/vitalium-verb/releases/download/v1.3.0/vitaliumverb-1.3.0-macos-universal.zip",
+    "size": 14316368,
+    "sha256": "412ea5830515bad133944ed1bd8d9b1a9a53cbae83fbac35cce24f5d539c2ea8",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/BillyDM/vitalium-verb/releases/download/v1.3.0/vitaliumverb-1.3.0-windows.zip",
+    "size": 7071712,
+    "sha256": "58a744316dcbea42d0abd7a135f5c266592bb2a39646e930e5d5b2145b001391",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/BillyDM/vitalium-verb/releases/download/v1.3.0/vitaliumverb-1.3.0-ubuntu-22.04.zip",
+    "size": 7784042,
+    "sha256": "4bb235588bea15af8756f11f35e05285b499a32390c57e21d5cbde932bc31792",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "lamb",
+  "name": "lamb",
+  "by": "Bart Brouns",
+  "about": "A limiter and compressor that stays clean where others distort",
+  "licence": "AGPL-3.0-only",
+  "source": "https://github.com/magnetophon/lamb-rs/tree/v2.1.0",
+  "version": "2.1.0",
+  "kind": "dynamics",
+  "files": {
+   "macos": {
+    "url": "https://github.com/magnetophon/lamb-rs/releases/download/v2.1.0/lamb-v2.1.0-macos-universal.zip",
+    "size": 23920420,
+    "sha256": "",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/magnetophon/lamb-rs/releases/download/v2.1.0/lamb-v2.1.0-windows.zip",
+    "size": 11499144,
+    "sha256": "093463e86bc88623d90e9ca33ac9386677e81513b6959627b0412e26dfafbcc2",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/magnetophon/lamb-rs/releases/download/v2.1.0/lamb-v2.1.0-ubuntu-20.04.zip",
+    "size": 12807099,
+    "sha256": "",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "master-me",
+  "name": "master_me",
+  "by": "Klaus Scheuermann and Filipe Coelho",
+  "about": "Masters talk, streams and podcasts by itself",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/trummerschlunk/master_me/tree/1.3.1",
+  "version": "1.3.1",
+  "kind": "dynamics",
+  "files": {
+   "macos": {
+    "url": "https://github.com/trummerschlunk/master_me/releases/download/1.3.1/master_me-1.3.1-macos-universal.dmg",
+    "size": 12811088,
+    "sha256": "8c092dce8afcb462e573c88fcda184797967fa82ecd839372509d2916da014b5",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/trummerschlunk/master_me/releases/download/1.3.1/master_me-1.3.1-win64.zip",
+    "size": 13178088,
+    "sha256": "0122b72259fd54f99854d038cd7f850f06f6f62d68495f6cc15f57251938fd72",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/trummerschlunk/master_me/releases/download/1.3.1/master_me-1.3.1-linux-x86_64.tar.xz",
+    "size": 2342208,
+    "sha256": "09f41b4607ea66fd1d2f69c6b2e92ad4a36cd748c9e6da9a39b7e802c143d6a2",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "aelapse",
+  "name": "ÆLAPSE",
+  "by": "smiarx",
+  "about": "A tape delay into a spring reverb",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/smiarx/aelapse/tree/v1.0.1",
+  "version": "1.0.1",
+  "kind": "delay",
+  "files": {
+   "macos": {
+    "url": "https://github.com/smiarx/aelapse/releases/download/v1.0.1/Aelapse-macOS.dmg",
+    "size": 5898165,
+    "sha256": "4e3b6f0b53c60f78e727cdcffc38bd8e8a446b049a0800f1420966def26352f0",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/smiarx/aelapse/releases/download/v1.0.1/Aelapse-Windows.exe",
+    "size": 3347120,
+    "sha256": "6815d5d0b4406c24e0b0614a0c749640cf21a724283c1b230d9341fc0a0ec945",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/smiarx/aelapse/releases/download/v1.0.1/Aelapse-Linux.zip",
+    "size": 3257006,
+    "sha256": "9e6726d09c2d0cd49d8d4a9f45757dec2913e0ec4003ebd5aa4a0bef149cec77",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "valentine",
+  "name": "Valentine",
+  "by": "Tote Bag Labs",
+  "about": "A compressor for making things loud and dirty",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/tote-bag-labs/valentine/tree/v1.0.1",
+  "version": "1.0.1",
+  "kind": "dynamics",
+  "files": {
+   "macos": {
+    "url": "https://github.com/tote-bag-labs/valentine/releases/download/v1.0.1/valentine-1.0.1-macOS.dmg",
+    "size": 5934049,
+    "sha256": "",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/tote-bag-labs/valentine/releases/download/v1.0.1/valentine-1.0.1-windows.exe",
+    "size": 2792291,
+    "sha256": "414f80a8ef39df10db6fe5a47f5582bd0f20bdd13dabc63721fec9a6135d4f2d",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/tote-bag-labs/valentine/releases/download/v1.0.1/valentine-1.0.1-Linux.zip",
+    "size": 14473485,
+    "sha256": "",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "wolf-shaper",
+  "name": "Wolf Shaper",
+  "by": "Patrick Desaulniers",
+  "about": "A waveshaper whose curve you draw",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/wolf-plugins/wolf-shaper/tree/v1.0.2",
+  "version": "1.0.2",
+  "kind": "distortion",
+  "files": {
+   "macos": {
+    "url": "https://github.com/wolf-plugins/wolf-shaper/releases/download/v1.0.2/wolf-shaper-v1.0.2-macos-universal.zip",
+    "size": 5980398,
+    "sha256": "",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/wolf-plugins/wolf-shaper/releases/download/v1.0.2/wolf-shaper-v1.0.2%2B20230515144200-windows-x64.zip",
+    "size": 5481008,
+    "sha256": "42a703a5f71b19855d9213d57f2261d2182c73c73d39730775188df3e4c47da9",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/wolf-plugins/wolf-shaper/releases/download/v1.0.2/wolf-shaper-v1.0.2-linux-x64.zip",
+    "size": 5089663,
+    "sha256": "",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "monstr",
+  "name": "MONSTR",
+  "by": "Jack Devlin",
+  "about": "Width for each of up to six bands",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/jd-13/MONSTR-Stereo-Imaging/tree/v2.1.3",
+  "version": "2.1.3",
+  "kind": "utility",
+  "files": {
+   "macos": {
+    "url": "https://github.com/jd-13/wea-releases/releases/download/monstr-v2.1.3/MONSTR.v2.1.3.zip",
+    "size": 11134698,
+    "sha256": "bb3ff55a16056a7654b9d067fd51b9d9a386e487330b4f589f33a5fd2c686b07",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/jd-13/wea-releases/releases/download/monstr-v2.1.3/MONSTR.v2.1.3.zip",
+    "size": 11134698,
+    "sha256": "bb3ff55a16056a7654b9d067fd51b9d9a386e487330b4f589f33a5fd2c686b07",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/jd-13/wea-releases/releases/download/monstr-v2.1.3/MONSTR.v2.1.3.zip",
+    "size": 11134698,
+    "sha256": "bb3ff55a16056a7654b9d067fd51b9d9a386e487330b4f589f33a5fd2c686b07",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "noise-repellent",
+  "name": "Noise Repellent",
+  "by": "Luciano Dato",
+  "about": "Learns a noise and takes it out",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/lucianodato/noise-repellent/tree/v0.5.0",
+  "version": "0.5.0",
+  "kind": "utility",
+  "files": {
+   "macos": {
+    "url": "https://github.com/lucianodato/noise-repellent/releases/download/v0.5.0/noise-repellent-macOS-Universal-0.5.0.zip",
+    "size": 17677398,
+    "sha256": "5a0c7b6ed92d9244bfd7fb6d7b960f923a4001b154e65601d7891af26a987f95",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/lucianodato/noise-repellent/releases/download/v0.5.0/noise-repellent-windows-x64-0.5.0.zip",
+    "size": 4025567,
+    "sha256": "ee506ba6278f39bcaafe0b87421f290ae40a3b808f98e7642512929329b0e0c9",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/lucianodato/noise-repellent/releases/download/v0.5.0/noise-repellent-linux-x86_64-0.5.0.tar.gz",
+    "size": 11911585,
+    "sha256": "5e40897294f80bec4492c4c906dbcbf1452070adf7aaf469303b4aab9a984ec6",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "nih-plug",
+  "name": "NIH-plug effects",
+  "by": "Robbert van der Helm",
+  "about": "Spectral compressor, disperser, crossover, buffer glitches and more",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/robbert-vdh/nih-plug/tree/latest-builds",
+  "version": "2026-09-03",
+  "kind": "",
+  "files": {
+   "macos": {
+    "url": "https://github.com/robbert-vdh/nih-plug/releases/download/latest-builds/nih-plugs-macos-universal.zip",
+    "size": 62346880,
+    "sha256": "0bdecd41c6187aa1ccd2952914088052c3c4d2592c5bccf5b90701a5686c159c",
+    "take": [
+     "Buffr Glitch.clap",
+     "Crisp.clap",
+     "Diopser.clap",
+     "Loudness War Winner.clap",
+     "Puberty Simulator.clap",
+     "Safety Limiter.clap",
+     "Soft Vacuum.clap",
+     "Spectral Compressor.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/robbert-vdh/nih-plug/releases/download/latest-builds/nih-plugs-windows.zip",
+    "size": 29637463,
+    "sha256": "3ea36ec418c9bb4b684beffe39117beed4975aa2a161fd5157dc5c8ba59fba6d",
+    "take": [
+     "Buffr Glitch.clap",
+     "Crisp.clap",
+     "Diopser.clap",
+     "Loudness War Winner.clap",
+     "Puberty Simulator.clap",
+     "Safety Limiter.clap",
+     "Soft Vacuum.clap",
+     "Spectral Compressor.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/robbert-vdh/nih-plug/releases/download/latest-builds/nih-plugs-linux.zip",
+    "size": 33604727,
+    "sha256": "76be11e1369fbd976cecd94469daa321b66adff07e7129fb64eb85f287eca9b1",
+    "take": [
+     "Buffr Glitch.clap",
+     "Crisp.clap",
+     "Diopser.clap",
+     "Loudness War Winner.clap",
+     "Puberty Simulator.clap",
+     "Safety Limiter.clap",
+     "Soft Vacuum.clap",
+     "Spectral Compressor.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "wetreverb",
+  "name": "WetReverb",
+  "by": "yonie",
+  "about": "A simple, clean reverb",
+  "licence": "MIT",
+  "source": "https://github.com/yonie/WetReverb/tree/v1.3.1",
+  "version": "1.3.1",
+  "kind": "reverb",
+  "files": {
+   "macos": {
+    "url": "https://github.com/yonie/WetReverb/releases/download/v1.3.1/WetReverb-v1.3.1.zip",
+    "size": 7262162,
+    "sha256": "c2cc2c13e8d228f1d360e8abcc226234fc94fb7939d4cdbcfa272ed5c0b7a2fa",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/yonie/WetReverb/releases/download/v1.3.1/WetReverb-v1.3.1.zip",
+    "size": 7262162,
+    "sha256": "c2cc2c13e8d228f1d360e8abcc226234fc94fb7939d4cdbcfa272ed5c0b7a2fa",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/yonie/WetReverb/releases/download/v1.3.1/WetReverb-v1.3.1.zip",
+    "size": 7262162,
+    "sha256": "c2cc2c13e8d228f1d360e8abcc226234fc94fb7939d4cdbcfa272ed5c0b7a2fa",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "wetdelay",
+  "name": "WetDelay",
+  "by": "yonie",
+  "about": "A simple, clean delay",
+  "licence": "MIT",
+  "source": "https://github.com/yonie/WetDelay/tree/v1.4.1",
+  "version": "1.4.1",
+  "kind": "delay",
+  "files": {
+   "macos": {
+    "url": "https://github.com/yonie/WetDelay/releases/download/v1.4.1/WetDelay-v1.4.1.zip",
+    "size": 6513700,
+    "sha256": "bff63f1319c66a25e973754a44b0a88d80e54abbdd77d01aff120b1a67815c96",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/yonie/WetDelay/releases/download/v1.4.1/WetDelay-v1.4.1.zip",
+    "size": 6513700,
+    "sha256": "bff63f1319c66a25e973754a44b0a88d80e54abbdd77d01aff120b1a67815c96",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/yonie/WetDelay/releases/download/v1.4.1/WetDelay-v1.4.1.zip",
+    "size": 6513700,
+    "sha256": "bff63f1319c66a25e973754a44b0a88d80e54abbdd77d01aff120b1a67815c96",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "wetchorus",
+  "name": "WetChorus",
+  "by": "yonie",
+  "about": "A simple, clean chorus",
+  "licence": "MIT",
+  "source": "https://github.com/yonie/WetChorus/tree/v1.1.1",
+  "version": "1.1.1",
+  "kind": "modulation",
+  "files": {
+   "macos": {
+    "url": "https://github.com/yonie/WetChorus/releases/download/v1.1.1/WetChorus-v1.1.1.zip",
+    "size": 10180758,
+    "sha256": "fca4a06f6b6a8ffb2890cb18e4b84ec647a710cde96eb4357dbd3d8066e1bc5a",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/yonie/WetChorus/releases/download/v1.1.1/WetChorus-v1.1.1.zip",
+    "size": 10180758,
+    "sha256": "fca4a06f6b6a8ffb2890cb18e4b84ec647a710cde96eb4357dbd3d8066e1bc5a",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/yonie/WetChorus/releases/download/v1.1.1/WetChorus-v1.1.1.zip",
+    "size": 10180758,
+    "sha256": "fca4a06f6b6a8ffb2890cb18e4b84ec647a710cde96eb4357dbd3d8066e1bc5a",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "cloud-reverb",
+  "name": "CloudReverb",
+  "by": "xunil-cloud, after Ghost Note Audio",
+  "about": "Huge, endless reverbs after Cloud Seed",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/xunil-cloud/CloudReverb/tree/v0.5",
+  "version": "0.5",
+  "kind": "reverb",
+  "files": {
+   "macos": {
+    "url": "https://github.com/xunil-cloud/CloudReverb/releases/download/v0.5/CloudReverb-v0.5-macOS.zip",
+    "size": 15082485,
+    "sha256": "88b60035570f680e29ccc2465711dd1ea9886d80c6c1bcca5f8bf09b2cd49b9c",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/xunil-cloud/CloudReverb/releases/download/v0.5/CloudReverb-v0.5-Windows-x86_64.zip",
+    "size": 8238611,
+    "sha256": "2674dab0c2dd58bb98cc9acdb612cc411b5baa7d896db20127b21fc6a22868a2",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/xunil-cloud/CloudReverb/releases/download/v0.5/CloudReverb-v0.5-Linux-x86_64.zip",
+    "size": 7050789,
+    "sha256": "81cda6a9979cdbaf4d7a261338e59b87c2d4f4a123d05049a5aeaaabe399e6d1",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "noamp",
+  "name": "NoAmp Low Rider DI",
+  "by": "tehguitarist",
+  "about": "The bass preamp pedal of countless records",
+  "licence": "AGPL-3.0-only",
+  "source": "https://github.com/tehguitarist/NoAmp-Low-Rider-DI/tree/v1.0.4",
+  "version": "1.0.4",
+  "kind": "distortion",
+  "files": {
+   "macos-arm64": {
+    "url": "https://github.com/tehguitarist/NoAmp-Low-Rider-DI/releases/download/v1.0.4/NoAmpLowRiderDI-macOS-v1.0.4.zip",
+    "size": 38054022,
+    "sha256": "8b916aec07780da14b690d30faab5fd5477868beaba7db5b261dcb2d00fbce8b",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "macos-x86_64": {
+    "url": "https://github.com/tehguitarist/NoAmp-Low-Rider-DI/releases/download/v1.0.4/NoAmpLowRiderDI-macOS-Intel-v1.0.4.zip",
+    "size": 38708333,
+    "sha256": "239063d7718fd09002f0b8937ef85f1b10ee501fe14dba67f1b53a48a8352dc3",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/tehguitarist/NoAmp-Low-Rider-DI/releases/download/v1.0.4/NoAmpLowRiderDI-Windows-v1.0.4.zip",
+    "size": 20742448,
+    "sha256": "51ba378452f360e4e5f2b6dd6e794ba47146c7f8b7f6964bd9fa720854bf1546",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/tehguitarist/NoAmp-Low-Rider-DI/releases/download/v1.0.4/NoAmpLowRiderDI-Linux-v1.0.4.zip",
+    "size": 39601798,
+    "sha256": "de17c8a2309a6a94a31882ff4e2495c2aa603a3c37fa89470381a4c0c6ae4a83",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "obsidian-b7000",
+  "name": "Obsidian B7000",
+  "by": "tehguitarist",
+  "about": "A modern bass overdrive with its equalizer",
+  "licence": "AGPL-3.0-only",
+  "source": "https://github.com/tehguitarist/Obsidian-B7000/tree/v1.0.4",
+  "version": "1.0.4",
+  "kind": "distortion",
+  "files": {
+   "macos-arm64": {
+    "url": "https://github.com/tehguitarist/Obsidian-B7000/releases/download/v1.0.4/Obsidian-B7000-macOS-v1.0.4.zip",
+    "size": 17526688,
+    "sha256": "ebdfab5a6c657c113fd3c8046e9d5e9903d26fc89b2ba244fe928308ea87801e",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "macos-x86_64": {
+    "url": "https://github.com/tehguitarist/Obsidian-B7000/releases/download/v1.0.4/Obsidian-B7000-macOS-Intel-v1.0.4.zip",
+    "size": 18084088,
+    "sha256": "3564d580b2b0d8b27f542bd003cb2497bb17887ec82fc964a0f9cda4ccd87f13",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/tehguitarist/Obsidian-B7000/releases/download/v1.0.4/Obsidian-B7000-Windows-v1.0.4.zip",
+    "size": 10478291,
+    "sha256": "32ac7cc433a1329126a6324a4e5b5b2bd1ca3f7c37d0f945701a6d0a7f4cc50c",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/tehguitarist/Obsidian-B7000/releases/download/v1.0.4/Obsidian-B7000-Linux-v1.0.4.zip",
+    "size": 19086903,
+    "sha256": "47839d68e1f0c08284d194b7614d99ec18a313dd403cf310ea6481e2221f8e31",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "monarch-of-tone",
+  "name": "Monarch of Tone",
+  "by": "tehguitarist",
+  "about": "Two soft overdrives in one pedal",
+  "licence": "AGPL-3.0-only",
+  "source": "https://github.com/tehguitarist/Monarch-of-Tone/tree/v1.4.3",
+  "version": "1.4.3",
+  "kind": "distortion",
+  "files": {
+   "macos-arm64": {
+    "url": "https://github.com/tehguitarist/Monarch-of-Tone/releases/download/v1.4.3/Monarch-of-Tone-1.4.3-macOS.zip",
+    "size": 4899353,
+    "sha256": "e6004341308afef5ae55e52b964cda972f03e18405c85baa66fd21afaceed50a",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "macos-x86_64": {
+    "url": "https://github.com/tehguitarist/Monarch-of-Tone/releases/download/v1.4.3/Monarch-of-Tone-1.4.3-macOS-Intel.zip",
+    "size": 5377969,
+    "sha256": "bb21e0469d08e9f5cec1fcf3045e2fd3c5a87287a26d5ec29f093660cf71c249",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/tehguitarist/Monarch-of-Tone/releases/download/v1.4.3/Monarch-of-Tone-1.4.3-Windows.zip",
+    "size": 4412619,
+    "sha256": "85efe23caecb9f91958041bf7f717066ff0921c5e6acc84031e7a1c22e212b80",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/tehguitarist/Monarch-of-Tone/releases/download/v1.4.3/Monarch-of-Tone-1.4.3-Linux.zip",
+    "size": 6317879,
+    "sha256": "309f6a437fea7be550615a299342f60966873eb468fcc6c0ff6a51e248991e08",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "tommy",
+  "name": "Tommy",
+  "by": "tehguitarist",
+  "about": "A transparent overdrive pedal",
+  "licence": "AGPL-3.0-only",
+  "source": "https://github.com/tehguitarist/Tommy/tree/v1.4.3",
+  "version": "1.4.3",
+  "kind": "distortion",
+  "files": {
+   "macos-arm64": {
+    "url": "https://github.com/tehguitarist/Tommy/releases/download/v1.4.3/Tommy-macOS-v1.4.3.zip",
+    "size": 5123566,
+    "sha256": "b35f29db57c593a62276286f2d85745abb3159b247841cfff255e29632e7c7a4",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "macos-x86_64": {
+    "url": "https://github.com/tehguitarist/Tommy/releases/download/v1.4.3/Tommy-macOS-Intel-v1.4.3.zip",
+    "size": 5600985,
+    "sha256": "88a72900f1fdcf33b7108f8a11b170e62679fee3f1f7779d422915d789e04365",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/tehguitarist/Tommy/releases/download/v1.4.3/Tommy-Windows-v1.4.3.zip",
+    "size": 4287296,
+    "sha256": "99b428f790fc71e498a45236af9748f876f946c056506189fa135c1f7088c32f",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/tehguitarist/Tommy/releases/download/v1.4.3/Tommy-Linux-v1.4.3.zip",
+    "size": 6709073,
+    "sha256": "123809179b28dc3b9d93b3ffdb84437cf4e6ac31d596cf420632dd39f6474537",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "fxm-mango",
+  "name": "Mango",
+  "by": "Olivier Doaré (FX-Mechanics)",
+  "about": "?",
+  "licence": "AGPL-3.0-or-later",
+  "source": "https://github.com/odoare/Mango/tree/v0.2.3",
+  "version": "0.2.3",
+  "kind": "",
+  "files": {
+   "macos": {
+    "url": "https://github.com/odoare/Mango/releases/download/v0.2.3/Mango-macOS-universal.zip",
+    "size": 35579490,
+    "sha256": "504b809c53d87a3ee91bcecfe99b26a3e6b386884d2fd36bae68f1023b617a2b",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/odoare/Mango/releases/download/v0.2.3/Mango-Windows-x86_64.zip",
+    "size": 12450983,
+    "sha256": "5613374be587ec7c335ade3e3ba975afbf41153556a5ffc3e52fbfe472513aff",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/odoare/Mango/releases/download/v0.2.3/Mango-Linux-x86_64.zip",
+    "size": 16070415,
+    "sha256": "2380bb09347f4e754a9c8d2d7471d20d3b25a16c55c037f09dc4947c9462dfa3",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "fxm-stairwelltoheaven",
+  "name": "Stairwell to Heaven",
+  "by": "Olivier Doaré (FX-Mechanics)",
+  "about": "?",
+  "licence": "AGPL-3.0-only",
+  "source": "https://github.com/odoare/StairwellToHeaven/tree/v0.1.3",
+  "version": "0.1.3",
+  "kind": "reverb",
+  "files": {
+   "macos": {
+    "url": "https://github.com/odoare/StairwellToHeaven/releases/download/v0.1.3/StairwellToHeaven-macOS-universal.zip",
+    "size": 33319256,
+    "sha256": "ab48237dfbb8af6cfc19412f79c0f70b32bfff5e5769d242f723e0d53a572be0",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/odoare/StairwellToHeaven/releases/download/v0.1.3/StairwellToHeaven-Windows-x86_64.zip",
+    "size": 11653697,
+    "sha256": "b1e0a1ab1e3dee2b81541e3618978a67dced079ceb91c81c975b85eb6032a36b",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/odoare/StairwellToHeaven/releases/download/v0.1.3/StairwellToHeaven-Linux-x86_64.zip",
+    "size": 15155812,
+    "sha256": "710ae1dae2b3ba38c6ca17045c9ed7143fa6cf4a060e641b1490560c399f0ebe",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "fxm-spectraldede",
+  "name": "Spectral Dédé",
+  "by": "Olivier Doaré (FX-Mechanics)",
+  "about": "?",
+  "licence": "AGPL-3.0-or-later",
+  "source": "https://github.com/odoare/SpectralDede/tree/v0.2.1",
+  "version": "0.2.1",
+  "kind": "delay",
+  "files": {
+   "macos": {
+    "url": "https://github.com/odoare/SpectralDede/releases/download/v0.2.1/SpectralDede-macOS-universal.zip",
+    "size": 35826297,
+    "sha256": "0260f7db0f1871235e082ee51b31e278e3739f94164ed423de3b0fdf571e8a04",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/odoare/SpectralDede/releases/download/v0.2.1/SpectralDede-Windows-x86_64.zip",
+    "size": 12518765,
+    "sha256": "06d0793bc6e1bbb27848f802efdb24aee6da8df2d6c2bc3ef2927e663a7158ec",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/odoare/SpectralDede/releases/download/v0.2.1/SpectralDede-Linux-x86_64.zip",
+    "size": 16162771,
+    "sha256": "fcc88f19b164efacd9572c2b426ba168ab902e9f600fa2385802a6d68f6624e5",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "fxm-tear",
+  "name": "TeAr",
+  "by": "Olivier Doaré (FX-Mechanics)",
+  "about": "?",
+  "licence": "LGPL-3.0-only",
+  "source": "https://github.com/odoare/TeAr/tree/v0.6.2",
+  "version": "0.6.2",
+  "kind": "",
+  "files": {
+   "macos": {
+    "url": "https://github.com/odoare/TeAr/releases/download/v0.6.2/TeAr-macOS-universal.zip",
+    "size": 20430498,
+    "sha256": "bec68339a87638d5b72e375278c238079b5bb2053d50ebc8ad5ab5bb0a379c91",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/odoare/TeAr/releases/download/v0.6.2/TeAr-Windows-x86_64.zip",
+    "size": 9394942,
+    "sha256": "38125c9cc93d9a9e8f968ddb83edc775c78101a9cea32da83650ef167fa31290",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/odoare/TeAr/releases/download/v0.6.2/TeAr-Linux-x86_64.zip",
+    "size": 8612897,
+    "sha256": "ec8b7a5d4275b802da9f95c1a63e1a655c543407437fe997fa4709a8c92b7bb3",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "dm-timewarp",
+  "name": "dm-TimeWarp",
+  "by": "Dave Mollen",
+  "about": "Freezes, stretches and plays the last seconds back",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/davemollen/dm-TimeWarp/tree/v0.1.2",
+  "version": "0.1.2",
+  "kind": "delay",
+  "files": {
+   "macos": {
+    "url": "https://github.com/davemollen/dm-TimeWarp/releases/download/v0.1.2/dm-TimeWarp-macos.zip",
+    "size": 40584000,
+    "sha256": "87c6205a9f185a67c740fab0c14b0cc0af0744fe6b8f0c138138830c136f44b4",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/davemollen/dm-TimeWarp/releases/download/v0.1.2/dm-TimeWarp-windows.zip",
+    "size": 16137151,
+    "sha256": "267554b116fddbe0ebf937adefb54cbf38d7d02f93eeb184aa9022937d8653ba",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/davemollen/dm-TimeWarp/releases/download/v0.1.2/dm-TimeWarp-ubuntu.zip",
+    "size": 18406873,
+    "sha256": "3d8c90845cb0b348807c3140bb993019eb070426b8185b69f0eb856b201056bd",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "dm-stutter",
+  "name": "dm-Stutter",
+  "by": "Dave Mollen",
+  "about": "Repeats bits of the sound by chance",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/davemollen/dm-Stutter/tree/v0.1.5",
+  "version": "0.1.5",
+  "kind": "delay",
+  "files": {
+   "macos": {
+    "url": "https://github.com/davemollen/dm-Stutter/releases/download/v0.1.5/dm-Stutter-macos.zip",
+    "size": 20206257,
+    "sha256": "32f9303686b46099f5f2877b8d933951b8096fa044983554fa355a1f933fcccd",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/davemollen/dm-Stutter/releases/download/v0.1.5/dm-Stutter-windows.zip",
+    "size": 6745752,
+    "sha256": "658f38080d743f1b762fbec139614ca976ed094d13a85a534f31847dccc35a10",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/davemollen/dm-Stutter/releases/download/v0.1.5/dm-Stutter-ubuntu.zip",
+    "size": 7590342,
+    "sha256": "71bf1fd80df7544f213436bfb643c99245f7af063fb508f7f40bc926f0746662",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "dm-spaceecho",
+  "name": "dm-SpaceEcho",
+  "by": "Dave Mollen",
+  "about": "A tape echo with a reverb",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/davemollen/dm-SpaceEcho/tree/v0.1.7",
+  "version": "0.1.7",
+  "kind": "delay",
+  "files": {
+   "macos": {
+    "url": "https://github.com/davemollen/dm-SpaceEcho/releases/download/v0.1.7/dm-SpaceEcho-macos.zip",
+    "size": 20517476,
+    "sha256": "d942ebbfd531b7221e45305298eab795d97b1d2d7389bbcf010e4032059a870c",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/davemollen/dm-SpaceEcho/releases/download/v0.1.7/dm-SpaceEcho-windows.zip",
+    "size": 6972782,
+    "sha256": "424189b54698cd7e8a9c7a2c72cf9243f144472e49825a584ee1300bfaecf67f",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/davemollen/dm-SpaceEcho/releases/download/v0.1.7/dm-SpaceEcho-ubuntu.zip",
+    "size": 7818207,
+    "sha256": "b66088e50b8acc32130663594e2cc096ba5acb7c1dea45b6d3ff35486a59e3c3",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "dm-whammy",
+  "name": "dm-Whammy",
+  "by": "Dave Mollen",
+  "about": "Bends the pitch under your foot",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/davemollen/dm-Whammy/tree/v0.1.1",
+  "version": "0.1.1",
+  "kind": "pitch-shifter",
+  "files": {
+   "macos": {
+    "url": "https://github.com/davemollen/dm-Whammy/releases/download/v0.1.1/dm-Whammy-macos.zip",
+    "size": 21399045,
+    "sha256": "1314ea6b23789e50e2092ba18febb770112cd24eab8be11bbb37b6ae3f64a609",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/davemollen/dm-Whammy/releases/download/v0.1.1/dm-Whammy-windows.zip",
+    "size": 7405769,
+    "sha256": "9e075341c87d1967db806f7013e0bf3d132cd180abe439860fcd1e3b2f394b39",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/davemollen/dm-Whammy/releases/download/v0.1.1/dm-Whammy-ubuntu.zip",
+    "size": 8022730,
+    "sha256": "2db6e555939e9d37dc57ad68728e7d984a1f517d8ebcc760eeeb419d887014a9",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "dm-vibrato",
+  "name": "dm-Vibrato",
+  "by": "Dave Mollen",
+  "about": "Vibrato, chorus and both",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/davemollen/dm-Vibrato/tree/v0.1.0",
+  "version": "0.1.0",
+  "kind": "modulation",
+  "files": {
+   "macos": {
+    "url": "https://github.com/davemollen/dm-Vibrato/releases/download/v0.1.0/dm-Vibrato-macos.zip",
+    "size": 21494120,
+    "sha256": "119c9ae94db2a6fcf98fea098305e2bdb7f645b63efca600f435ca8b2a849966",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/davemollen/dm-Vibrato/releases/download/v0.1.0/dm-Vibrato-windows.zip",
+    "size": 7446664,
+    "sha256": "1bf0039a387504a89d83980aeded15fa0997830edc3b7c8bfc6b7333d9b99c9c",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/davemollen/dm-Vibrato/releases/download/v0.1.0/dm-Vibrato-ubuntu.zip",
+    "size": 8081103,
+    "sha256": "a51eb3a1f131c2d4554a1bd11c440f88d8644fd939a6502396d4c5cc34b18d98",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "dm-reverb",
+  "name": "dm-Reverb",
+  "by": "Dave Mollen",
+  "about": "A dark reverb with shimmer",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/davemollen/dm-Reverb/tree/v0.1.7",
+  "version": "0.1.7",
+  "kind": "reverb",
+  "files": {
+   "macos": {
+    "url": "https://github.com/davemollen/dm-Reverb/releases/download/v0.1.7/dm-Reverb-macos.zip",
+    "size": 20187965,
+    "sha256": "0e0a36a7926bdb0ba447e19dbbf8c1006934a6d7910dd2040fc7d9d6b2de3b86",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/davemollen/dm-Reverb/releases/download/v0.1.7/dm-Reverb-windows.zip",
+    "size": 6881051,
+    "sha256": "48acd18a605bf6a4dcbf40e61e5a711f5fefed7663406444ba7031cd0a7f9462",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/davemollen/dm-Reverb/releases/download/v0.1.7/dm-Reverb-ubuntu.zip",
+    "size": 7695515,
+    "sha256": "076b130547a74980b2a3383771fbdaa26b962a38c2447c1a309b87d73dd03813",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "dm-repeat",
+  "name": "dm-Repeat",
+  "by": "Dave Mollen",
+  "about": "?",
+  "licence": "GPL-3.0-only",
+  "source": "https://github.com/davemollen/dm-Repeat/tree/v0.1.1",
+  "version": "0.1.1",
+  "kind": "delay",
+  "files": {
+   "macos": {
+    "url": "https://github.com/davemollen/dm-Repeat/releases/download/v0.1.1/dm-Repeat-macos.zip",
+    "size": 21465239,
+    "sha256": "1f81b1c4700c6db4529c2c817e83f38e9dc87a2bd39fb355e3a5cb5f1b3d444d",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/davemollen/dm-Repeat/releases/download/v0.1.1/dm-Repeat-windows.zip",
+    "size": 7445798,
+    "sha256": "bb1c904ee4b3cde265799465211c0205433982a6a7480b32a97d49bbef39c411",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/davemollen/dm-Repeat/releases/download/v0.1.1/dm-Repeat-ubuntu.zip",
+    "size": 8070817,
+    "sha256": "0e2ee97beedb4432d0d5fbd57e0e864a8b97078471495afc0916356d345cbc8b",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "ysfx",
+  "name": "YSFX",
+  "by": "Jean Pierre Cimalando and Joep Vanlier",
+  "about": "Plays JSFX scripts",
+  "licence": "AGPL-3.0-only",
+  "source": "https://github.com/JoepVanlier/ysfx/tree/v0.0.47",
+  "version": "0.0.47",
+  "kind": "utility",
+  "files": {
+   "macos": {
+    "url": "https://github.com/JoepVanlier/ysfx/releases/download/v0.0.47/YSFX.macOS.VST3.zip",
+    "size": 16378632,
+    "sha256": "811c7a48fd906b940466df9f5deb96dc697fde858fd7cece1d038e5f1af34d43",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/JoepVanlier/ysfx/releases/download/v0.0.47/YSFX.Windows.64-bit.portable.VST3.zip",
+    "size": 7008223,
+    "sha256": "4f2f67b54efcc5cfcd3fb6a941226ca0dffa52c089ed68800d7e2ace026d4529",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/JoepVanlier/ysfx/releases/download/v0.0.47/YSFX.Linux.64-bit.VST3.zip",
+    "size": 10480126,
+    "sha256": "ddec5baad68ca6e3973053ab29338afb55c8ff4babf4329078c7d7d6ff27b0d8",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "skunk",
+  "name": "SKUNK",
+  "by": "mackie1985",
+  "about": "?",
+  "licence": "AGPL-3.0-only",
+  "source": "https://github.com/mackie1985/SKUNK/tree/v2.2.1",
+  "version": "2.2.1",
+  "kind": "distortion",
+  "files": {
+   "macos": {
+    "url": "https://github.com/mackie1985/SKUNK/releases/download/v2.2.1/SKUNK-macOS.zip",
+    "size": 26155335,
+    "sha256": "3dbd295ade07579c2474cff194135a65e1a6a16ed4cb8d734231065b3a36b8cc",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/mackie1985/SKUNK/releases/download/v2.2.1/SKUNK-Windows.zip",
+    "size": 9409862,
+    "sha256": "1ea63a183c3aa68f48d97f7108ab568a7593eaa9cc935cde940eeee7df7dc82f",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/mackie1985/SKUNK/releases/download/v2.2.1/SKUNK-Linux.tar.gz",
+    "size": 14142522,
+    "sha256": "94f62763f7f02352341031f0d0b40e1b8c7352fbc9ab355224a0efa319ed13b4",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ },
+ {
+  "id": "spectmorph",
+  "name": "SpectMorph",
+  "by": "Stefan Westerfeld",
+  "about": "Morphs one instrument into another",
+  "licence": "LGPL-2.1-or-later",
+  "source": "https://github.com/swesterfeld/spectmorph/tree/1.0.0-beta3",
+  "version": "1.0.0-beta3",
+  "kind": "synthesizer",
+  "files": {
+   "macos": {
+    "url": "https://github.com/swesterfeld/spectmorph/releases/download/1.0.0-beta3/SpectMorph-1.0.0-beta3.pkg",
+    "size": 98632519,
+    "sha256": "b2426cd6eec5a26665fc0dca3ef7602cec894b8bb7e99a1a84a6a20ff42d916b",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/swesterfeld/spectmorph/releases/download/1.0.0-beta3/setup-spectmorph-1.0.0-beta3.exe",
+    "size": 75155030,
+    "sha256": "e08551467a53b6cd83d66117656068516a5f66404a33ea21773e4633c8c38fa2",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/swesterfeld/spectmorph/releases/download/1.0.0-beta3/spectmorph_1.0.0.beta3_amd64.deb",
+    "size": 61846592,
+    "sha256": "39709ecbea8e8e3cc049cc0cc96c208429f8c40a5feb22996d9c4dd0443573ce",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "mixcompare",
+  "name": "MixCompare",
+  "by": "Jun Murakami",
+  "about": "?",
+  "licence": "AGPL-3.0-or-later",
+  "source": "https://github.com/Jun-Murakami/MixCompare/tree/v3.0.10",
+  "version": "3.0.10",
+  "kind": "analyzer",
+  "files": {
+   "macos": {
+    "url": "https://github.com/Jun-Murakami/MixCompare/releases/download/v3.0.10/MixCompare_3.0.10_macOS_VST3_AU_AAX_CLAP_Standalone.zip",
+    "size": 47374600,
+    "sha256": "3d531fd855cb660161fa21242061f505ce1c2eec5896633fddddb2710125b6c0",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/Jun-Murakami/MixCompare/releases/download/v3.0.10/MixCompare_3.0.10_Windows_VST3_AAX_CLAP_Standalone.zip",
+    "size": 28688771,
+    "sha256": "7f12176cdc715b9800a70c15ebd90adaa5696c1ecb3c2657eba0c73e2ea82c3a",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/Jun-Murakami/MixCompare/releases/download/v3.0.10/MixCompare_3.0.10_Linux_VST3_LV2_CLAP_Standalone.zip",
+    "size": 20280020,
+    "sha256": "7fcf829887ed9a1ca30486e556a83afe99130149e21eacc6e5c22d2f3c90b447",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "zam-plugins",
+  "name": "ZamAudio plug-ins",
+  "by": "Damien Zammit",
+  "about": "Compressors, equalizers, delays and more, small and direct",
+  "licence": "GPL-2.0-or-later",
+  "source": "https://github.com/zamaudio/zam-plugins/tree/4.5",
+  "version": "4.5",
+  "kind": "",
+  "files": {
+   "macos": {
+    "url": "https://github.com/zamaudio/zam-plugins/releases/download/4.5/zam-plugins-4.5-macos-universal.dmg",
+    "size": 246954246,
+    "sha256": "ac163eb25781b08936b80c12e809777e3aaa523887d0355504f2e6586c4e43cf",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/zamaudio/zam-plugins/releases/download/4.5/zam-plugins-4.5-win64.zip",
+    "size": 128302481,
+    "sha256": "745990b0acdda1cc319cd55aafdf61b6f258015810f310abd31d8bbe849e4da8",
+    "take": [
+     "*.clap"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/zamaudio/zam-plugins/releases/download/4.5/zam-plugins-4.5-linux-x86_64.tar.xz",
+    "size": 39868912,
+    "sha256": "16b022cce2998d11d3dbcf15aa6fe176cd14576cad42250ae8cfc56d1b7add7a",
+    "take": [
+     "*.clap"
+    ]
+   }
+  }
+ },
+ {
+  "id": "tone-schrammel",
+  "name": "Schrammel OJD",
+  "by": "Janos Buttgereit",
+  "about": "An overdrive pedal",
+  "licence": "GPL-3.0-or-later",
+  "source": "https://github.com/JanosGit/Schrammel_OJD/tree/0.9.9",
+  "version": "0.9.9",
+  "kind": "distortion",
+  "files": {
+   "macos": {
+    "url": "https://github.com/JanosGit/Schrammel_OJD/releases/download/0.9.9/OJD-installer-mac.zip",
+    "size": 44736644,
+    "sha256": "8d5193850340c9554325d585f8852d78e7c03d18413e853f3ffbfd26500d1266",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "windows-x86_64": {
+    "url": "https://github.com/JanosGit/Schrammel_OJD/releases/download/0.9.9/OJD-installer-windows.zip",
+    "size": 23570477,
+    "sha256": "895242fb9b2038307ed0f8680e69f59756d87be12b101245e3f8d1925cefd4dc",
+    "take": [
+     "*.vst3"
+    ]
+   },
+   "linux-x86_64": {
+    "url": "https://github.com/JanosGit/Schrammel_OJD/releases/download/0.9.9/OJD-linux.zip",
+    "size": 11001922,
+    "sha256": "8aff6740c3b1c7c67e07fe2872fe635fd4654814c2be0e4cec6e7f7da424cfc5",
+    "take": [
+     "*.vst3"
+    ]
+   }
+  }
+ }
+]

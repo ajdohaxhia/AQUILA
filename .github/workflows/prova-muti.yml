@@ -1,0 +1,32 @@
+# Only on the trial branch: listens closer to those that were silent or slow.
+name: Trial of the silent plug-ins
+on:
+  push:
+    branches: [prova/muti]
+permissions:
+  contents: read
+concurrency: { group: prova-muti, cancel-in-progress: true }
+jobs:
+  try:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libclang-dev pkg-config p7zip-full xvfb gdb libasound2t64 libgl1 libegl1 libglu1-mesa libx11-6 libx11-xcb1 \
+            libxext6 libxrandr2 libxinerama1 libxcursor1 libxi6 libxcomposite1 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-keysyms1 libxcb-util1 \
+            libxcb-icccm4 libxcb-image0 libxcb-xkb1 libxcb-randr0 libxcb-shape0 libxcb-xinput0 libfreetype6 libfontconfig1 libcairo2 libpango-1.0-0 libcurl4 libgtk-3-0t64 libwebkit2gtk-4.1-0 libjack-jackd2-0
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: plugin-check-linux }
+      - run: cargo build --release --locked -p plugin-check
+      - run: python3 packaging/plugins/prova.py linux-x86_64 laid/linux-x86_64 dussek aeolus unracked hypercut spectmorph ysfx filtr
+      - env: { CI: "1" }
+        run: |
+          python3 packaging/plugins/collect.py settle linux-x86_64 laid/linux-x86_64
+          xvfb-run -a target/release/plugin-check laid/linux-x86_64
+          cd laid/linux-x86_64
+          for f in aeolus/*.clap hypercut/*.clap; do
+            echo "== $f"; timeout 60 xvfb-run -a ../../target/release/plugin-check --one clap "$f" 2>&1 | sort | uniq -c | sort -rn | head -12
+          done
