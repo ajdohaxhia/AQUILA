@@ -23,6 +23,8 @@ const TAG: &str = "PLUGINCHECK ";
 const LONGEST: Duration = Duration::from_secs(240);
 const RATE: u32 = 48_000;
 const BLOCK: usize = 256;
+/// About -100 dB.
+const AUDIBLE: f32 = 1e-5;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -106,17 +108,33 @@ fn one(format: &str, path: &Path) -> ! {
     std::process::exit(0)
 }
 
-/// One second of it. Whether it was silent, which many may be for good reasons.
+/// Whether it was silent, which many may be for good reasons.
 fn works(library: &Arc<dyn Library>, d: &Descriptor) -> Result<bool, String> {
     let made = library.clone().create(&d.id)?;
     let mut plugin = made.lock().map_err(|_| "its lock broke")?;
     plugin.idle();
     if !plugin.activate(RATE) { return Err("it does not start".into()); }
     let state = plugin.save_state();
+    let mut loudest = second(&mut *plugin, d.kind)?;
+    // Some instruments work their sound out beside, once they are there: they get a moment for it.
+    for _ in 0..40 {
+        if loudest >= AUDIBLE || d.kind != Kind::Instrument { break; }
+        std::thread::sleep(Duration::from_millis(250));
+        plugin.idle();
+        loudest = second(&mut *plugin, d.kind)?;
+    }
+    if loudest > 64.0 { return Err(format!("it is {loudest} times over full scale")); }
+    if let Some(state) = state && !plugin.load_state(&state) { return Err("it does not take its own state back".into()); }
+    plugin.idle();
+    Ok(loudest < AUDIBLE)
+}
+
+/// One second of it: a chord, or noise for an effect. How loud it got.
+fn second(plugin: &mut dyn os_host::Plugin, kind: Kind) -> Result<f32, String> {
     let (mut loudest, mut x) = (0f32, 1u32);
     for block in 0..(RATE as usize / BLOCK) {
         let (mut l, mut r) = ([0f32; BLOCK], [0f32; BLOCK]);
-        if d.kind == Kind::Instrument {
+        if kind == Kind::Instrument {
             for key in [48, 60, 67] { if block == 1 { plugin.note_on(0, key, 0.8); } else if block == 120 { plugin.note_off(0, key); } }
             plugin.process(RATE, &mut l, &mut r);
         } else {
@@ -127,8 +145,5 @@ fn works(library: &Arc<dyn Library>, d: &Descriptor) -> Result<bool, String> {
         loudest = l.iter().chain(&r).fold(loudest, |most, v| most.max(v.abs()));
         if block % 16 == 0 { plugin.idle(); }
     }
-    if loudest > 64.0 { return Err(format!("it is {loudest} times over full scale")); }
-    if let Some(state) = state && !plugin.load_state(&state) { return Err("it does not take its own state back".into()); }
-    plugin.idle();
-    Ok(loudest < 1e-5)
+    Ok(loudest)
 }
