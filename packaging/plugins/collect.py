@@ -6,7 +6,8 @@
 """The plug-ins by others that come with AQUILA.
 
 plugins.json names them: who made each, under which licence, where its source is, and its author's own release file for
-every system with size and SHA-256. `take` says which of its files and folders come along. A plug-in with sounds or
+every system with size and SHA-256. `take` says which of its files and folders come along, `leave` what of these does not.
+A plug-in with sounds or
 pictures beside it has them under `data`, another file of the same release: what is taken of it lands in the folder `to`.
 Where the plug-in looks for such a folder in a place of its own, `places` says so for each system: `{data}` is where
 programs keep what is the user's (AppData/Local, Library/Application Support, .local/share), `{roaming}` AppData/Roaming.
@@ -23,9 +24,10 @@ signed again, and symbols for debuggers are dropped.
   collect.py check                      the list is complete and the table is up to date
 
 Platforms: macos-arm64, macos-x86_64, windows-x86_64, linux-x86_64. Tools used where a release needs them: hdiutil and
-pkgutil on a Mac, 7z and innoextract on Windows, dpkg-deb on Linux.
+pkgutil on a Mac, 7z and innoextract on Windows, dpkg-deb on Linux. An installer that neither of the two opens is run
+on Windows, but only on a build machine (CI is set there), which is thrown away afterwards.
 """
-import fnmatch, hashlib, json, os, pathlib, shutil, stat, subprocess, sys, tarfile, tempfile, time, urllib.request, zipfile
+import fnmatch, hashlib, json, os, pathlib, shutil, stat, struct, subprocess, sys, tarfile, tempfile, time, urllib.request, zipfile
 
 HERE = pathlib.Path(__file__).resolve().parent
 PLUGINS = json.loads((HERE / "plugins.json").read_text(encoding="utf-8"))
@@ -98,20 +100,55 @@ def unpack(path, into):
         run("dpkg-deb", "-x", path, into)
     elif name.endswith(".exe") and shutil.which("innoextract") and not subprocess.run(["innoextract", "-l", str(path)], capture_output=True).returncode:
         run("innoextract", "-s", "-d", into, path)
-    else:
-        run("7z", "x", "-y", f"-o{into}", path)
+    elif subprocess.run(["7z", "x", "-y", f"-o{into}", str(path)], capture_output=True).returncode:
+        if not (name.endswith(".exe") and os.name == "nt" and os.environ.get("CI")):
+            raise SystemExit(f"{path.name}: nothing here opens it")
+        install(path, into)
 
 
-def wanted(root, names):
-    """Where the bundles called so lie, whatever folders are around them."""
+def install(path, into):
+    """Takes what a silent installation adds to the folders of the plug-ins."""
+    places = [pathlib.Path(os.environ["CommonProgramFiles"]) / kind for kind in ("CLAP", "VST3")]
+    held = lambda: {p for place in places if place.is_dir() for p in place.rglob("*") if p.suffix.lower() in (".clap", ".vst3")}
+    before = held()
+    run(path, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-", timeout=300)
+    for new in sorted(held() - before):
+        # A bundle holds a file of the same kind.
+        if not any(above in before or above.suffix.lower() == ".vst3" for above in new.parents):
+            shutil.copytree(new, into / new.name) if new.is_dir() else shutil.copy2(new, into / new.name)
+
+
+# What the head of a program file says that it is for.
+MACHINES = {"windows-x86_64": 0x8664, "linux-x86_64": 62}
+
+
+def fits(place, platform):
+    """Whether it is for this system: some archives hold the files for all, or for 32 bits as well."""
+    if platform.startswith("macos-"):
+        return place.is_dir() and (place / "Contents/MacOS").is_dir()
+    for path in [place] if place.is_file() else sorted(p for p in place.rglob("*") if p.is_file()):
+        with open(path, "rb") as f:
+            head = f.read(4096)
+        if platform.startswith("windows-") and head[:2] == b"MZ":
+            at = struct.unpack_from("<I", head, 60)[0]
+            if at + 6 <= len(head) and struct.unpack_from("<H", head, at + 4)[0] == MACHINES[platform]:
+                return True
+        elif platform.startswith("linux-") and head[:4] == b"\x7fELF" and struct.unpack_from("<H", head, 18)[0] == MACHINES[platform]:
+            return True
+    return False
+
+
+def wanted(root, names, platform):
+    """Where the bundles and folders called so lie, whatever is around them."""
     found = {}
     for folder, dirs, files in os.walk(root):
         for item in list(dirs) + files:
+            place = pathlib.Path(folder) / item
             for name in names:
-                if fnmatch.fnmatchcase(item, name) and item not in found:
-                    found[item] = pathlib.Path(folder) / item
+                if fnmatch.fnmatchcase(item, name) and item not in found and not item.startswith("._") and (not item.endswith((".clap", ".vst3")) or fits(place, platform)):
+                    found[item] = place
         # What is inside a bundle is its own business.
-        dirs[:] = [d for d in dirs if not d.endswith((".clap", ".vst3", ".component", ".lv2", ".app"))]
+        dirs[:] = [d for d in dirs if not d.endswith((".clap", ".vst3", ".component", ".lv2", ".app")) and d != "__MACOSX"]
     return found
 
 
@@ -121,7 +158,7 @@ def licence_text(plugin):
     return own if own.is_file() else HERE / "licences" / (plugin["licence"].removesuffix("-only").removesuffix("-or-later") + ".txt")
 
 
-def take(plugin, file, cache, into):
+def take(plugin, file, platform, cache, into):
     """Puts what is wanted of a release file into a folder, and says what that is."""
     path = fetch(file, cache)
     into.mkdir(parents=True, exist_ok=True)
@@ -133,7 +170,7 @@ def take(plugin, file, cache, into):
             for k, archive in enumerate(queue):
                 out = pathlib.Path(temp) / f"{depth}-{k}"
                 unpack(archive, out)
-                for name, place in wanted(out, file["take"]).items():
+                for name, place in wanted(out, file["take"], platform).items():
                     taken.setdefault(name, place)
                 nested += [p for p in out.rglob("*") if p.is_file() and p.name.lower().endswith(ARCHIVES)]
             if all(any(fnmatch.fnmatchcase(t, name) for t in taken) for name in file["take"]):
@@ -144,7 +181,7 @@ def take(plugin, file, cache, into):
             raise SystemExit(f"{plugin['id']}: no {', '.join(missing)} in {path.name}")
         for name, place in taken.items():
             if place.is_dir():
-                shutil.copytree(place, into / name, symlinks=True)
+                shutil.copytree(place, into / name, symlinks=True, ignore=shutil.ignore_patterns(".DS_Store", *file.get("leave", [])))
             else:
                 shutil.copy2(place, into / name)
     return taken
@@ -152,9 +189,9 @@ def take(plugin, file, cache, into):
 
 def lay_out(plugin, file, platform, cache, folder):
     into = folder / plugin["id"]
-    taken = [name for name in take(plugin, file, cache, into) if name.endswith((".clap", ".vst3"))]
+    taken = [name for name in take(plugin, file, platform, cache, into) if name.endswith((".clap", ".vst3"))]
     for data in plugin.get("data", []):
-        take(plugin, data, cache, into / data["to"])
+        take(plugin, data, platform, cache, into / data["to"])
     for name in taken:
         lighten(into / name, platform)
     shutil.copy(licence_text(plugin), into / "LICENCE.txt")
@@ -266,7 +303,7 @@ def check():
         assert licence_text(p).is_file(), f"{name}: no text of its licence, {p['licence']}"
         assert {"windows-x86_64", "linux-x86_64"} <= set(p["files"]) and any(k.startswith("macos") for k in p["files"]), f"{name}: not for all systems"
         for file in [*p["files"].values(), *p.get("data", [])]:
-            assert set(file) - {"to"} == {"url", "size", "sha256", "take"} and len(file["sha256"]) == 64 and file["url"].startswith("https://") and file["take"], f"{name}: {file}"
+            assert set(file) - {"to", "leave"} == {"url", "size", "sha256", "take"} and len(file["sha256"]) == 64 and file["url"].startswith("https://") and file["take"], f"{name}: {file}"
     credits(False)
     print(f"{len(PLUGINS)} projects, {sum(p['files']['windows-x86_64']['size'] for p in PLUGINS) / 1e6:.0f} MB of files for Windows")
 
