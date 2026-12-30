@@ -256,6 +256,194 @@ fn say(app: &mut App, message: impl Into<String>) {
     app.invalidate();
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum VocalDest {
+    Tune,
+    Compress,
+    /// A hosted effect parameter, addressed by its stable parameter id (`os_host::ParamInfo::id`).
+    Plugin { key: usize, id: u32 },
+}
+
+fn canonical_slot_name(slot: &os_model::SlotPlugin) -> String {
+    crate::plugins::canonical_name(&crate::project_plugins::slot_title(slot)).to_string()
+}
+
+/// The single slot on `track` whose canonical plug-in name is one of `plugins`.
+fn unique_slot(state: &State, track: u16, plugins: &[&str], label: &str) -> Result<(usize, String), String> {
+    let Some(t) = crate::mixer::track(state, track) else { return Err("No such mixer track".into()); };
+    let found: Vec<(u8, String)> = t.slots.iter().enumerate().filter_map(|(k, s)| {
+        let name = canonical_slot_name(s.as_ref()?);
+        plugins.contains(&name.as_str()).then_some((k as u8, name))
+    }).collect();
+    if found.is_empty() {
+        let names = plugins.iter().map(|p| format!("{p}")).collect::<Vec<_>>().join(" or ");
+        return Err(format!("Add {names} to this track to control it here"));
+    }
+    if found.len() > 1 { return Err(format!("More than one {label} on this track; choose one in the Mixer")); }
+    let (slot, name) = found.into_iter().next().unwrap();
+    Ok((crate::plugins::fx_key(track, slot), name))
+}
+
+/// Parameter id of the first listed, writable parameter named in `names`.
+fn slot_param_id(state: &State, key: usize, plugin: &str, names: &[&str]) -> Result<u32, String> {
+    let Some(list) = state.params.lists.get(&key) else { return Err(format!("{plugin} is still loading")); };
+    list.params.iter().find(|e| {
+        !e.hidden && !e.read_only && names.iter().any(|name| e.name.eq_ignore_ascii_case(name))
+    }).map(|e| e.id).ok_or_else(|| format!("{plugin} has no {} parameter", names.first().copied().unwrap_or("expected")))
+}
+
+fn slot_param_index(state: &State, key: usize, id: u32) -> Option<usize> {
+    state.params.lists.get(&key)?.params.iter().position(|e| e.id == id && !e.hidden && !e.read_only)
+}
+
+fn vocal_plugin_slot(state: &State, track: u16, plugin: &str, params: &[&str]) -> Result<VocalDest, String> {
+    let (key, name) = unique_slot(state, track, &[plugin], plugin)?;
+    let id = slot_param_id(state, key, &name, params)?;
+    Ok(VocalDest::Plugin { key, id })
+}
+
+/// Reverb amount on the active reverb slot: ML Reverb's "Mix" in Concert Hall mode, "Wet level" in Plate mode,
+/// or ML Hall's "Mix".
+fn vocal_reverb_slot(state: &State, track: u16) -> Result<VocalDest, String> {
+    let (key, name) = unique_slot(state, track, &["ML Reverb", "ML Hall"], "reverb")?;
+    if name == "ML Hall" {
+        return slot_param_id(state, key, &name, &["Mix"]).map(|id| VocalDest::Plugin { key, id });
+    }
+    let mode = slot_param_id(state, key, &name, &["Mode"]).ok()
+        .and_then(|id| slot_param_index(state, key, id))
+        .and_then(|index| crate::params::param_value(state, key, index));
+    let params: &[&str] = if mode.is_some_and(|m| m > 0.5) {
+        &["Mix"] // Concert Hall: Mix is the audible wet amount; the legacy Wet level knob is not used
+    } else {
+        &["Wet level", "wet"]
+    };
+    slot_param_id(state, key, &name, params).map(|id| VocalDest::Plugin { key, id })
+}
+
+fn vocal_dest(state: &State, track: u16, control: &str) -> Result<VocalDest, String> {
+    let Some(t) = crate::mixer::track(state, track) else { return Err("No such mixer track".into()); };
+    if crate::mixer::locked(state, track) { return Err(crate::mixer::LOCK_MESSAGE.into()); }
+    match control {
+        "tune" => {
+            if !t.is_vocal() { return Err("Select a vocal strip (Vocal layout) in the Mixer".into()); }
+            if t.strip_bypassed { return Err("Channel strip is bypassed".into()); }
+            Ok(VocalDest::Tune)
+        }
+        "compress" => {
+            if t.channel_layout == 0 { return Err("Channel strip is off (EQ-only layout)".into()); }
+            if t.strip_bypassed { return Err("Channel strip is bypassed".into()); }
+            Ok(VocalDest::Compress)
+        }
+        "retune" => Err("SnapTune has one Tune amount: use Pitch correction".into()),
+        "humanize" => Err("SnapTune derives Humanization from Tune: use Pitch correction".into()),
+        "denoise" => vocal_plugin_slot(state, track, "ML Denoise", &["Amount", "amount"]),
+        "reverb" => vocal_reverb_slot(state, track),
+        "delay" => vocal_plugin_slot(state, track, "ML Delay", &["Output wet", "wet"]),
+        _ => Err("Unknown vocal control".into()),
+    }
+}
+
+fn vocal_read(app: &App, track: u16, control: &str, dest: Result<VocalDest, String>) -> (f64, Option<String>) {
+    let t = crate::mixer::track(&app.state, track);
+    match dest {
+        Ok(VocalDest::Tune) => (t.map_or(0.0, |t| f64::from(t.tune[0]) / 655.35), None),
+        Ok(VocalDest::Compress) => (t.map_or(0.0, |t| f64::from(t.strip[1]) / 655.35), None),
+        Ok(VocalDest::Plugin { key, id }) => match slot_param_index(&app.state, key, id) {
+            Some(index) => {
+                let value = crate::params::param_value(&app.state, key, index).unwrap_or(0.0);
+                (value.clamp(0.0, 1.0) * 100.0, None)
+            }
+            None => (0.0, Some("The effect is no longer loaded".into())),
+        },
+        Err(reason) => {
+            let fallback = match control {
+                "tune" => t.map_or(0.0, |t| f64::from(t.tune[0]) / 655.35),
+                "compress" => t.map_or(0.0, |t| f64::from(t.strip[1]) / 655.35),
+                _ => 0.0,
+            };
+            (fallback, Some(reason))
+        }
+    }
+}
+
+fn vocal_state(app: &App, track: u16) -> serde_json::Value {
+    use serde_json::json;
+    let Some(t) = crate::mixer::track(&app.state, track) else { return json!({}); };
+    let mut unavailable = serde_json::Map::new();
+    let control = |key: &str| {
+        let dest = vocal_dest(&app.state, track, key);
+        vocal_read(app, track, key, dest)
+    };
+    let (tune, tune_why) = control("tune");
+    let (retune, retune_why) = control("retune");
+    let (humanize, humanize_why) = control("humanize");
+    let (compress, compress_why) = control("compress");
+    let (denoise, denoise_why) = control("denoise");
+    let (reverb, reverb_why) = control("reverb");
+    let (delay, delay_why) = control("delay");
+    for (key, why) in [("tune", tune_why), ("retune", retune_why), ("humanize", humanize_why), ("compress", compress_why),
+        ("denoise", denoise_why), ("reverb", reverb_why), ("delay", delay_why)] {
+        if let Some(reason) = why { unavailable.insert(key.into(), json!(reason)); }
+    }
+    let pct = |v: u16| (f64::from(v) / 655.35).round();
+    let mut value = json!({
+        "tune": tune.round(), "key": t.tune[1], "scale": t.tune[2], "retune": retune.round(),
+        "humanize": humanize.round(), "compress": compress.round(), "denoise": denoise.round(),
+        "reverb": reverb.round(), "delay": delay.round(),
+        "unavailable": unavailable,
+        "target": {"row": track, "name": crate::mixer::name(&app.state, track)},
+    });
+    // Keep the raw tune fields coherent for clients that still read the legacy shape.
+    if let Some(obj) = value.as_object_mut() {
+        obj.insert("tune_raw".into(), json!(pct(t.tune[0])));
+        obj.insert("key_raw".into(), json!(t.tune[1]));
+        obj.insert("scale_raw".into(), json!(t.tune[2]));
+    }
+    value
+}
+
+fn set_vocal(app: &mut App, track: u16, control: &str, percent: f64) -> Result<(), String> {
+    let value = percent.clamp(0.0, 100.0);
+    if matches!(control, "denoise" | "reverb" | "delay") {
+        app.params_tick();
+    }
+    let dest = vocal_dest(&app.state, track, control)?;
+    match dest {
+        VocalDest::Tune => {
+            let s = &mut app.state;
+            let Some(t) = crate::mixer::track(s, track) else { return Err("No such mixer track".into()); };
+            let raw = ((value / 100.0) * 65535.0).round() as u16;
+            let on = raw > 0;
+            if t.tune[0] == raw && t.tune_enabled == on { return Ok(()); }
+            let before = (t.tune, t.tune_enabled);
+            crate::history::record(s, "Vocal tuning", crate::history::Snap::TuneAll(track, before.0, before.1));
+            if let Some(t) = crate::mixer::track_mut(s, track) {
+                t.tune[0] = raw;
+                t.tune_enabled = on;
+            }
+            crate::mixer::changed(s);
+            Ok(())
+        }
+        VocalDest::Compress => {
+            crate::typein::set_value(&mut app.state, crate::typein::Target::Knob(crate::knobs::KnobId::Strip(track, 1)), value / 100.0);
+            Ok(())
+        }
+        VocalDest::Plugin { key, id } => {
+            if crate::mixer::locked_effect(&app.state, key) { return Err(crate::mixer::LOCK_MESSAGE.into()); }
+            let Some(index) = slot_param_index(&app.state, key, id) else { return Err("The effect is no longer loaded".into()); };
+            let before = crate::params::edit_value(&app.state, key, index);
+            let norm = value / 100.0;
+            if !crate::params::set_param_value(&mut app.state, key, index, norm) {
+                return Err("The plugin did not take the value".into());
+            }
+            crate::plugin_modulation::base::set(&mut app.state, key, index, norm);
+            crate::control_ui::param_set(&mut app.state, key, index, before, norm);
+            app.plugins.mark_edited(key);
+            Ok(())
+        }
+    }
+}
+
 fn snapshot(app: &App) -> String {
     use serde_json::json;
     let s = &app.state;
@@ -283,13 +471,7 @@ fn snapshot(app: &App) -> String {
     }
     let master = s.project.mixer.first().and_then(|t| t.volume).unwrap_or(0.8);
     let selected = s.project.mixer.iter().enumerate().skip(1).find(|(i, _)| *i == usize::from(s.selected_mixer)).map(|(i, _)| i).unwrap_or(1);
-    let voice = crate::mixer::track(s, s.selected_mixer).or_else(|| s.project.mixer.get(1));
-    let pct = |v: u16| (f64::from(v) / 655.35).round();
-    let vocals = if let Some(t) = voice {
-        json!({"tune": pct(t.tune[0]), "key": t.tune[1], "scale": t.tune[2], "retune": pct(t.strip[0]), "humanize": pct(t.strip[2]), "compress": pct(t.strip[1]), "denoise": pct(t.strip[3]), "reverb": pct(t.strip[4]), "delay": pct(t.strip[5])})
-    } else {
-        json!({})
-    };
+    let vocals = vocal_state(app, s.selected_mixer);
     let lyrics: Vec<_> = s.project.arrangement().map(|arr| {
         arr.timeline.lyrics.iter().filter(|l| !l.text.trim().is_empty()).map(|l| {
             let start = l.start.map(|t| f64::from(t) / tps);
@@ -384,8 +566,7 @@ fn handle(app: &mut App, cmd: os_remote::Command) {
         "count_in" => app.act(Action::RecOpt(Opt::Precount)),
         "metronome" => app.act(Action::Metronome),
         "set_bpm" => {
-            let bpm = value.clamp(20.0, 999.0);
-            app.state.tempo = bpm;
+            app.set_tempo(value);
         }
         "record.arm" => {
             if let Some(i) = cmd.track.map(usize::from).filter(|i| *i > 0 && *i < app.state.project.mixer.len()) {
@@ -481,38 +662,28 @@ fn handle(app: &mut App, cmd: os_remote::Command) {
             }
         }
         "vocal.tune" | "vocal.retune" | "vocal.humanize" | "vocal.compress" | "vocal.denoise" | "vocal.reverb" | "vocal.delay" => {
-            let raw = ((value.clamp(0.0, 100.0) / 100.0) * 65535.0).round() as u16;
-            let row = app.state.selected_mixer;
-            if crate::mixer::locked(&app.state, row) { return; }
-            if let Some(t) = crate::mixer::track_mut(&mut app.state, row) {
-                match name {
-                    "vocal.tune" => { t.tune[0] = raw; t.tune_enabled = raw > 0; }
-                    "vocal.retune" => t.strip[0] = raw,
-                    "vocal.compress" => t.strip[1] = raw,
-                    "vocal.humanize" => t.strip[2] = raw,
-                    "vocal.denoise" => t.strip[3] = raw,
-                    "vocal.reverb" => t.strip[4] = raw,
-                    "vocal.delay" => t.strip[5] = raw,
-                    _ => {}
-                }
-                crate::mixer::changed(&mut app.state);
+            let row = cmd.track.map(usize::from).filter(|&i| i > 0 && i < app.state.project.mixer.len())
+                .unwrap_or(usize::from(app.state.selected_mixer));
+            if row == 0 || row >= app.state.project.mixer.len() { return; }
+            let control = name.trim_start_matches("vocal.");
+            if let Err(reason) = set_vocal(app, row as u16, control, value) {
+                say(app, reason);
+                return;
             }
         }
         "vocal.key" => {
-            let row = app.state.selected_mixer;
-            if crate::mixer::locked(&app.state, row) { return; }
-            if let Some(t) = crate::mixer::track_mut(&mut app.state, row) {
-                t.tune[1] = value.clamp(0.0, 11.0) as u16;
-                crate::mixer::changed(&mut app.state);
-            }
+            let row = cmd.track.map(usize::from).filter(|&i| i > 0 && i < app.state.project.mixer.len())
+                .unwrap_or(usize::from(app.state.selected_mixer));
+            if row == 0 || row >= app.state.project.mixer.len() { return; }
+            let key = value.clamp(0.0, 11.0).round() as u16;
+            crate::mixer::run(app, crate::mixer::MCmd::TuneSetting(row as u16, 1, key));
         }
         "vocal.scale" => {
-            let row = app.state.selected_mixer;
-            if crate::mixer::locked(&app.state, row) { return; }
-            if let Some(t) = crate::mixer::track_mut(&mut app.state, row) {
-                t.tune[2] = value.clamp(0.0, 255.0) as u16;
-                crate::mixer::changed(&mut app.state);
-            }
+            let row = cmd.track.map(usize::from).filter(|&i| i > 0 && i < app.state.project.mixer.len())
+                .unwrap_or(usize::from(app.state.selected_mixer));
+            if row == 0 || row >= app.state.project.mixer.len() { return; }
+            let scale = value.clamp(0.0, 12.0).round() as u16;
+            crate::mixer::run(app, crate::mixer::MCmd::TuneSetting(row as u16, 2, scale));
         }
         "lyrics.size" => app.state.remote.lyrics_size = value.clamp(0.0, 2.0) as u8,
         _ => return,
@@ -566,6 +737,69 @@ pub fn shutdown(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use os_engine::HostedEffect as _;
+
+    fn host_stock_effect(app: &mut App, track: u16, slot: u8, name: &str) {
+        app.plugins.effects = crate::plugins::builtin_effects();
+        app.plugins.set_rate(48_000);
+        let index = app.plugins.effect_index(name).unwrap();
+        app.plugins.create_effect(track, slot, index, None).unwrap();
+        app.state.project.mixer.iter_mut().find(|m| m.index == track).unwrap().slots[usize::from(slot)] =
+            Some(crate::plugins::new_slot(name));
+    }
+
+    fn vocal_test_app() -> App {
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(crate::app::test_project());
+        app.plugins.effects = crate::plugins::builtin_effects();
+        app.plugins.set_rate(48_000);
+        app.state.selected_mixer = 1;
+        let track = app.state.project.mixer.iter_mut().find(|m| m.index == 1).unwrap();
+        track.channel_layout = 2;
+        track.strip = [1111, 2222, 3333, 4444, 5555, 3, 2];
+        track.deess = Some(999);
+        track.tune = [1000, 5, 2, 1];
+        track.tune_enabled = false;
+        host_stock_effect(&mut app, 1, 0, "ML Denoise");
+        host_stock_effect(&mut app, 1, 1, "ML Reverb");
+        host_stock_effect(&mut app, 1, 2, "ML Delay");
+        app.params_tick();
+        app
+    }
+
+    fn vocal_cmd(app: &mut App, name: &str, value: f64) {
+        handle(app, os_remote::Command {
+            id: "v".into(), cmd: format!("vocal.{name}"), track: Some(1), value: Some(value), text: None,
+        });
+    }
+
+    fn all_slot_values(app: &App, slot: u8) -> Vec<(u32, f64)> {
+        let key = crate::plugins::fx_key(1, slot);
+        app.plugins.param_infos(key).into_iter().filter_map(|p| {
+            (!p.read_only && !p.hidden).then(|| (p.id, app.plugins.param_value(key, p.id).unwrap_or(0.0)))
+        }).collect()
+    }
+
+    fn slot_param_id(app: &App, slot: u8, name: &str) -> u32 {
+        let key = crate::plugins::fx_key(1, slot);
+        app.plugins.param_infos(key).into_iter().find(|p| p.name.eq_ignore_ascii_case(name)).unwrap().id
+    }
+
+    fn impulse_tail_energy(app: &App, slot: u8) -> f64 {
+        let key = crate::plugins::fx_key(1, slot);
+        let mut l = vec![0.0f32; 48_000];
+        let mut r = vec![0.0f32; 48_000];
+        l[0] = 1.0;
+        r[0] = 1.0;
+        let mut p = app.plugins.hosted[&key].plugin.lock().unwrap();
+        os_host::Plugin::idle(&mut *p); // the player flushes queued host parameter edits before processing
+        p.reset_fx();
+        for i in (0..48_000).step_by(512) {
+            let end = (i + 512).min(48_000);
+            p.process_fx(48_000, &mut l[i..end], &mut r[i..end]);
+        }
+        l[200..].iter().chain(r[200..].iter()).map(|v| f64::from(*v) * f64::from(*v)).sum()
+    }
 
     #[test]
     fn remote_is_off_by_default_and_interfaces_are_local() {
@@ -632,6 +866,158 @@ mod tests {
         assert_eq!(app.state.project.mixer[1].enabled, en_locked);
         assert!(!app.state.project.mixer[1].armed);
         assert_eq!(app.state.project.mixer[1].tune[0], 0);
+    }
+
+    #[test]
+    fn vocal_remote_controls_write_real_targets_preserve_unrelated_fields_and_read_back() {
+        let mut app = vocal_test_app();
+        let before_denoise = all_slot_values(&app, 0);
+        let before_reverb = all_slot_values(&app, 1);
+        let before_delay = all_slot_values(&app, 2);
+        let denoise_id = slot_param_id(&app, 0, "Amount");
+        let reverb_id = slot_param_id(&app, 1, "Mix"); // ML Reverb opens in Concert Hall mode
+        let delay_id = slot_param_id(&app, 2, "Output wet");
+
+        vocal_cmd(&mut app, "tune", 37.0);
+        let track = crate::mixer::track(&app.state, 1).unwrap();
+        let expect_u16 = |pct: f64| ((pct / 100.0 * 65535.0).round() as f32).min(65535.0) as u16;
+        assert!((i32::from(track.tune[0]) - i32::from(expect_u16(37.0))).abs() <= 1, "tune[0] {}", track.tune[0]);
+        assert!(track.tune_enabled, "Pitch correction enables SnapTune");
+        assert_eq!(&track.tune[1..], &[5, 2, 1], "key/scale/voice untouched");
+        assert_eq!(track.strip, [1111, 2222, 3333, 4444, 5555, 3, 2], "strip unrelated fields untouched");
+
+        vocal_cmd(&mut app, "compress", 61.0);
+        let track = crate::mixer::track(&app.state, 1).unwrap();
+        assert!((i32::from(track.strip[1]) - i32::from(expect_u16(61.0))).abs() <= 1, "strip[1] is compression");
+        assert_eq!(track.strip, [1111, expect_u16(61.0), 3333, 4444, 5555, 3, 2], "only strip[1] changed");
+
+        vocal_cmd(&mut app, "retune", 77.0);
+        vocal_cmd(&mut app, "humanize", 23.0);
+        let track = crate::mixer::track(&app.state, 1).unwrap();
+        assert_eq!(track.strip[0], 1111, "Retune speed must never write Low cut");
+        assert_eq!(track.strip[2], 3333, "Humanization must never write Drive");
+        assert_eq!(track.tune[0], expect_u16(37.0), "disabled controls do not change Tune");
+
+        vocal_cmd(&mut app, "denoise", 44.0);
+        assert!((app.plugins.param_value(crate::plugins::fx_key(1, 0), denoise_id).unwrap() - 0.44).abs() < 0.02);
+        let after_denoise = all_slot_values(&app, 0);
+        for ((id, v0), (_, v1)) in before_denoise.iter().zip(&after_denoise) {
+            if *id != denoise_id { assert_eq!(v0, v1, "Denoise unrelated parameter {id}"); }
+        }
+        assert_eq!(crate::mixer::track(&app.state, 1).unwrap().strip, [1111, expect_u16(61.0), 3333, 4444, 5555, 3, 2], "Denoise never writes Gate/TAME/profile");
+
+        vocal_cmd(&mut app, "reverb", 29.0);
+        assert!((app.plugins.param_value(crate::plugins::fx_key(1, 1), reverb_id).unwrap() - 0.29).abs() < 0.03);
+        let after_reverb = all_slot_values(&app, 1);
+        for ((id, v0), (_, v1)) in before_reverb.iter().zip(&after_reverb) {
+            if *id != reverb_id { assert_eq!(v0, v1, "Reverb unrelated parameter {id}"); }
+        }
+
+        vocal_cmd(&mut app, "delay", 52.0);
+        assert!((app.plugins.param_value(crate::plugins::fx_key(1, 2), delay_id).unwrap() - 0.52).abs() < 0.03);
+        let after_delay = all_slot_values(&app, 2);
+        for ((id, v0), (_, v1)) in before_delay.iter().zip(&after_delay) {
+            if *id != delay_id { assert_eq!(v0, v1, "Delay unrelated parameter {id}"); }
+        }
+        assert_eq!(crate::mixer::track(&app.state, 1).unwrap().strip, [1111, expect_u16(61.0), 3333, 4444, 5555, 3, 2], "Delay leaves compressor profile and TAME fixed");
+
+        let snap: serde_json::Value = serde_json::from_str(&snapshot(&app)).unwrap();
+        let voc = &snap["vocals"];
+        assert!((voc["tune"].as_f64().unwrap() - 37.0).abs() <= 1.0);
+        assert!((voc["compress"].as_f64().unwrap() - 61.0).abs() <= 1.0);
+        assert!((voc["denoise"].as_f64().unwrap() - 44.0).abs() <= 2.0);
+        assert!((voc["reverb"].as_f64().unwrap() - 29.0).abs() <= 3.0);
+        assert!((voc["delay"].as_f64().unwrap() - 52.0).abs() <= 3.0);
+        assert!(voc["unavailable"]["retune"].is_string() && voc["unavailable"]["humanize"].is_string());
+        assert!(voc["unavailable"]["reverb"].is_null() && voc["unavailable"]["delay"].is_null());
+        assert_eq!(voc["target"]["row"], 1);
+
+        // An impulse through the real effects changes the intended return while the strip stays fixed.
+        let profile_tame_before = (crate::mixer::track(&app.state, 1).unwrap().strip[4], crate::mixer::track(&app.state, 1).unwrap().strip[5]);
+        vocal_cmd(&mut app, "reverb", 0.0);
+        let dry_reverb = impulse_tail_energy(&app, 1);
+        vocal_cmd(&mut app, "reverb", 60.0);
+        let wet_reverb = impulse_tail_energy(&app, 1);
+        assert!(wet_reverb > dry_reverb + 1e-6, "reverb wet level must change the return: {wet_reverb} vs {dry_reverb}");
+        vocal_cmd(&mut app, "delay", 0.0);
+        let dry_delay = impulse_tail_energy(&app, 2);
+        vocal_cmd(&mut app, "delay", 60.0);
+        let wet_delay = impulse_tail_energy(&app, 2);
+        assert!(wet_delay > dry_delay + 1e-6, "delay output wet must change the echoes: {wet_delay} vs {dry_delay}");
+        let track = crate::mixer::track(&app.state, 1).unwrap();
+        assert_eq!((track.strip[4], track.strip[5]), profile_tame_before, "reverb/delay never touch TAME or compressor profile");
+    }
+
+    #[test]
+    fn vocal_remote_disables_missing_ambiguous_and_inactive_controls_with_reasons() {
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(crate::app::test_project());
+        app.plugins.effects = crate::plugins::builtin_effects();
+        app.plugins.set_rate(48_000);
+        app.state.selected_mixer = 1;
+        {
+            let t = app.state.project.mixer.iter_mut().find(|m| m.index == 1).unwrap();
+            t.channel_layout = 0; // EQ-only: native strip is inactive
+            t.strip = [1111, 2222, 3333, 4444, 5555, 3, 2];
+        }
+        app.params_tick();
+        vocal_cmd(&mut app, "compress", 50.0);
+        vocal_cmd(&mut app, "reverb", 50.0);
+        vocal_cmd(&mut app, "delay", 50.0);
+        vocal_cmd(&mut app, "denoise", 50.0);
+        let t = crate::mixer::track(&app.state, 1).unwrap();
+        assert_eq!(t.strip, [1111, 2222, 3333, 4444, 5555, 3, 2], "disabled controls never write raw strip indices");
+        let snap: serde_json::Value = serde_json::from_str(&snapshot(&app)).unwrap();
+        let un = &snap["vocals"]["unavailable"];
+        for key in ["tune", "compress", "reverb", "delay", "denoise", "retune", "humanize"] {
+            assert!(un[key].is_string(), "{key} unavailable reason: {un}");
+        }
+        assert!(un["reverb"].as_str().unwrap().contains("ML Reverb"));
+        // Locked track refuses even a valid target.
+        {
+            let t = app.state.project.mixer.iter_mut().find(|m| m.index == 1).unwrap();
+            t.channel_layout = 2;
+            t.edit_locked = true;
+        }
+        host_stock_effect(&mut app, 1, 1, "ML Reverb");
+        app.params_tick();
+        vocal_cmd(&mut app, "tune", 50.0);
+        vocal_cmd(&mut app, "reverb", 50.0);
+        let t = crate::mixer::track(&app.state, 1).unwrap();
+        assert_eq!(t.tune[0], 0);
+        assert_eq!(t.strip, [1111, 2222, 3333, 4444, 5555, 3, 2]);
+        // Two ML Reverb slots on one track are ambiguous, not silently grabbing the first.
+        app.state.project.mixer.iter_mut().find(|m| m.index == 1).unwrap().edit_locked = false;
+        host_stock_effect(&mut app, 1, 2, "ML Reverb");
+        app.params_tick();
+        let key = crate::plugins::fx_key(1, 1);
+        let id = slot_param_id(&app, 1, "Wet level");
+        let before = app.plugins.param_value(key, id).unwrap();
+        vocal_cmd(&mut app, "reverb", 70.0);
+        assert_eq!(app.plugins.param_value(key, id).unwrap(), before);
+        let snap: serde_json::Value = serde_json::from_str(&snapshot(&app)).unwrap();
+        assert!(snap["vocals"]["unavailable"]["reverb"].as_str().unwrap().contains("More than one"));
+        // Scale and key use the mixer's own validation limits (12 scales, 11 keys).
+        vocal_cmd(&mut app, "tune", 40.0);
+        handle(&mut app, os_remote::Command { id: "k".into(), cmd: "vocal.key".into(), track: Some(1), value: Some(99.0), text: None });
+        handle(&mut app, os_remote::Command { id: "s".into(), cmd: "vocal.scale".into(), track: Some(1), value: Some(99.0), text: None });
+        let t = crate::mixer::track(&app.state, 1).unwrap();
+        assert_eq!((t.tune[1], t.tune[2]), (11, 12), "key and scale clamp to SnapTune's tables");
+        // BPM through the desktop path: clamped, one undo step, unsaved state, and the snapshot follows.
+        let old = app.state.tempo;
+        app.mark_saved();
+        assert!(!app.unsaved());
+        handle(&mut app, os_remote::Command { id: "b".into(), cmd: "set_bpm".into(), track: None, value: Some(140.0), text: None });
+        assert_eq!(app.state.tempo, 140.0);
+        assert!(app.unsaved(), "tempo edit marks the song unsaved");
+        let snap: serde_json::Value = serde_json::from_str(&snapshot(&app)).unwrap();
+        assert_eq!(snap["bpm"], 140.0);
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Tempo"));
+        assert_eq!(app.state.tempo, old);
+        handle(&mut app, os_remote::Command { id: "b2".into(), cmd: "set_bpm".into(), track: None, value: Some(999.0), text: None });
+        assert_eq!(app.state.tempo, 522.0);
+        handle(&mut app, os_remote::Command { id: "b3".into(), cmd: "set_bpm".into(), track: None, value: Some(1.0), text: None });
+        assert_eq!(app.state.tempo, 10.0);
     }
     #[test]
     fn pending_device_waits_for_owner_and_starts_with_transport_and_lyrics() {

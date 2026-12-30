@@ -74,6 +74,7 @@ pub const INDEX: &str = r##"<!doctype html>
       <button data-cmd="select_track" id="seltrackbtn">Select next track</button>
     </section>
     <section id="tab-vocals" class="tab" hidden>
+      <label class="row">Target track <select id="vocaltrack"></select></label>
       <div id="vocals" class="vocals"></div>
       <div id="vocalkey" class="vocal" hidden></div>
     </section>
@@ -167,8 +168,12 @@ button:disabled{opacity:.45}
 .strip .btns button.armed{background:#7a1f24;border-color:#b8373f}
 .vocals{display:flex;flex-direction:column;gap:10px}
 .vocal{background:#1d2129;border:1px solid #2e3440;border-radius:12px;padding:12px}
+.vocal.off{opacity:.58}
 .vocal label{display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px}
 .vocal input[type=range]{margin:0;padding:0}
+.vocal input[type=range]:disabled{opacity:.55}
+.vocal .why{display:block;font-size:11px;color:#f0b35a;margin-top:5px;font-style:normal}
+.vocal .why:empty{display:none}
 .lyrics{font-size:20px;line-height:1.5;max-height:60vh;overflow-y:auto;padding:8px;background:#1d2129;border-radius:12px;border:1px solid #2e3440}
 .lyrics .line{padding:6px 8px;border-radius:8px;color:#9aa6bd;transition:background .15s}
 .lyrics .line.cur{color:#fff;background:#243b63;font-weight:700}
@@ -193,7 +198,7 @@ let ws = 250;
 let pollTimer = null, retry = 0, lastPair = '';
 const $ = id => document.getElementById(id);
 const els = {};
-['project','bpm','time','bars','pair','remote','code','device','pairbtn','pairerr','tabs','status','armedtrack','inputmeter','peak','clip','takenum','mastervol','masterdb','strips','vocals','lyrics','loopbtn','countbtn','metronomebtn','monitorbtn','precountbtn','punchinbtn','punchoutbtn','lyricsize','teleprompter','bpminput'].forEach(k => els[k] = $(k));
+['project','bpm','time','bars','pair','remote','code','device','pairbtn','pairerr','tabs','status','armedtrack','inputmeter','peak','clip','takenum','mastervol','masterdb','strips','vocaltrack','vocals','lyrics','loopbtn','countbtn','metronomebtn','monitorbtn','precountbtn','punchinbtn','punchoutbtn','lyricsize','teleprompter','bpminput'].forEach(k => els[k] = $(k));
 
 function say(t){ els.status.textContent = t; }
 function show(on){
@@ -335,21 +340,36 @@ function update(s){
   });
   // Vocals
   const voc = state.vocals || {};
+  const unavailable = voc.unavailable || {};
+  const vocTrack = els.vocaltrack;
+  const vocTracks = state.tracks || [];
+  if(vocTrack && (vocTrack.options.length !== vocTracks.length || (vocTracks[0] && vocTrack.options[0].dataset.row !== String(vocTracks[0].row)))){
+    vocTrack.innerHTML = '';
+    vocTracks.forEach(t => { const o=document.createElement('option'); o.value=t.row; o.dataset.row=String(t.row); o.textContent=(t.row+1)+'. '+t.name; vocTrack.appendChild(o); });
+  }
+  if(vocTrack && document.activeElement !== vocTrack) vocTrack.value = state.selected_track ?? 1;
   const rows = [['tune','Pitch correction',0,100],['retune','Retune speed',0,100],['humanize','Humanization',0,100],['reverb','Reverb',0,100],['delay','Delay',0,100],['compress','Compression',0,100],['denoise','Denoise',0,100]];
   if(els.vocals.children.length !== rows.length){
     els.vocals.innerHTML = '';
     rows.forEach(([k,label]) => {
       const d = document.createElement('div'); d.className='vocal';
-      d.innerHTML = `<label><span>${label}</span><strong data-v></strong></label><input type="range" min="0" max="100" step="1">`;
+      d.innerHTML = `<label><span>${label}</span><strong data-v></strong></label><input type="range" min="0" max="100" step="1"><em class="why"></em>`;
       d.querySelector('input').oninput = e => send('vocal.' + k, {value: parseFloat(e.target.value)});
       els.vocals.appendChild(d);
     });
   }
-  rows.forEach(([k], i) => {
+  rows.forEach(([k,label], i) => {
     const d = els.vocals.children[i]; if(!d) return;
+    const why = unavailable[k] || '';
     const v = Math.round(voc[k] ?? 0);
-    d.querySelector('[data-v]').textContent = v;
+    d.classList.toggle('off', !!why);
+    d.querySelector('label span').textContent = label;
+    d.querySelector('[data-v]').textContent = why ? '—' : v;
+    d.querySelector('.why').textContent = why;
+    d.querySelector('.why').title = why;
     const f = d.querySelector('input');
+    f.disabled = !!why;
+    f.title = why;
     if(document.activeElement !== f) f.value = v;
   });
   const vkey = document.getElementById('vocalkey');
@@ -401,6 +421,7 @@ document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => {
 els.bpmset.onclick = () => { const v = parseFloat(els.bpminput.value); if(v >= 20 && v <= 999) send('set_bpm', {value:v}); };
 els.mastervol.oninput = () => send('mixer.master', {value: parseFloat(els.mastervol.value)});
 els.armedtrack.onchange = () => send('record.arm', {track: parseInt(els.armedtrack.value, 10)});
+els.vocaltrack.onchange = () => { const row = parseInt(els.vocaltrack.value, 10); if(row > 0) send('select_track', {track: row}); };
 els.lyricsize.onclick = () => {
   const l = els.lyrics; const next = l.classList.contains('huge') ? '' : (l.classList.contains('big') ? 'huge' : 'big');
   l.classList.remove('big','huge'); if(next) l.classList.add(next);

@@ -141,6 +141,8 @@ pub enum Snap {
     ChannelLayout(u16,u8),
     Tune(u16,[u16;4]),
     TuneEnabled(u16,bool),
+    /// SnapTune amount, key/scale/voice and power together (one phone slider gesture).
+    TuneAll(u16,[u16;4],bool),
     PeakLinks(Vec<os_model::PeakLink>),
     MixerChannel(Box<crate::mixer::ChannelCopy>),
     AnalogConsole(os_model::AnalogConsole),
@@ -511,6 +513,7 @@ impl Snap {
             Snap::ChannelLayout(t,_) => crate::mixer::track(s,*t).map_or_else(||self.clone(),|m|Snap::ChannelLayout(*t,m.channel_layout)),
             Snap::PeakLinks(_)=>Snap::PeakLinks(s.project.peak_links.clone()),
             Snap::TuneEnabled(t,_) => crate::mixer::track(s,*t).map_or_else(||self.clone(),|m|Snap::TuneEnabled(*t,m.tune_enabled)),
+            Snap::TuneAll(t,_,_) => crate::mixer::track(s,*t).map_or_else(||self.clone(),|m|Snap::TuneAll(*t,m.tune,m.tune_enabled)),
             Snap::Tune(t,_) => crate::mixer::track(s,*t).map_or_else(||self.clone(),|m|Snap::Tune(*t,m.tune)),
             Snap::MixerLock(t, _) => Snap::MixerLock(*t, crate::mixer::individually_locked(s, *t)),
             Snap::MixerGroupLock(t, _) => Snap::MixerGroupLock(*t, crate::mixer::group_locked(s, *t)),
@@ -697,6 +700,7 @@ impl Snap {
             | Snap::TameMode(..)
             | Snap::ChannelLayout(..)
             | Snap::Tune(..)
+            | Snap::TuneAll(..)
             | Snap::TuneEnabled(..)
             | Snap::PeakLinks(..)
             | Snap::EqPosition(..)
@@ -904,6 +908,7 @@ impl Snap {
             Snap::ChannelLayout(t,p) => {if let Some(m)=s.project.mixer.iter_mut().find(|m|m.index==t){m.channel_layout=p;}},
             Snap::PeakLinks(v)=>{crate::peak_link::restore_removed(s,&v);s.project.peak_links=v;},
             Snap::TuneEnabled(t,on) => {if let Some(m)=s.project.mixer.iter_mut().find(|m|m.index==t){m.tune_enabled=on;}},
+            Snap::TuneAll(t,p,on) => {if let Some(m)=s.project.mixer.iter_mut().find(|m|m.index==t){m.tune=p;m.tune_enabled=on;m.tune_learn=0;}},
             Snap::Tune(t,p) => {if let Some(m)=s.project.mixer.iter_mut().find(|m|m.index==t){m.tune=p;m.tune_learn=0;}},
             Snap::MixerGroupLock(t, locked) => {
                 if let Some(m) = crate::mixer::track_mut(s, t) { m.group_locked = locked; }
