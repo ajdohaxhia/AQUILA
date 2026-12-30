@@ -1331,4 +1331,322 @@ mod tests {
         assert!(rem < 2.0 || (beat_ticks - rem) < 2.0, "first beat tick {first_beat_tick} off beat {beat_ticks}");
         assert_eq!(app.state.playlist.pos, 0);
     }
+
+    #[test]
+    fn slow_instrument_add_measures_ui_stall_and_stopped_silence() {
+        use os_host::{Descriptor, Library, Plugin, SharedPlugin};
+        use std::ffi::c_void;
+        use std::path::Path;
+        use std::sync::{Arc, Mutex};
+        use std::time::{Duration, Instant};
+
+        struct SlowSynth {
+            desc: Descriptor,
+            phase: f32,
+            amp: f32,
+            active: bool,
+            warm_sleep_ms: u64,
+            blocks: u32,
+        }
+        impl os_engine::Instrument for SlowSynth {
+            fn note_on(&mut self, _: u32, _: u8, vel: f32) {
+                self.active = true;
+                self.amp = vel.max(0.5);
+            }
+            fn note_off(&mut self, _: u32, _: u8) {
+                self.active = false;
+            }
+            fn process(&mut self, rate: u32, l: &mut [f32], r: &mut [f32]) {
+                self.blocks += 1;
+                if self.blocks == 1 && self.warm_sleep_ms > 0 {
+                    std::thread::sleep(Duration::from_millis(self.warm_sleep_ms));
+                }
+                for i in 0..l.len() {
+                    if !self.active && self.amp < 1e-6 {
+                        l[i] = 0.0;
+                        r[i] = 0.0;
+                        continue;
+                    }
+                    self.phase = (self.phase + 440.0 / rate as f32) % 1.0;
+                    let s = (self.phase * std::f32::consts::TAU).sin() * self.amp * 0.4;
+                    if !self.active {
+                        self.amp *= 0.99;
+                    }
+                    l[i] = s;
+                    r[i] = s;
+                }
+            }
+            fn parallel_processing(&self) -> bool { true }
+        }
+        impl os_engine::HostedEffect for SlowSynth {
+            fn process_fx(&mut self, _: u32, _: &mut [f32], _: &mut [f32]) {}
+        }
+        impl Plugin for SlowSynth {
+            fn desc(&self) -> &Descriptor { &self.desc }
+            fn activate(&mut self, _: u32) -> bool { true }
+            fn idle(&mut self) {}
+            fn has_editor(&self) -> bool { false }
+            fn editor_open(&self) -> bool { false }
+            fn open_editor(&mut self, _: *mut c_void, _: f32) -> Result<(u32, u32), String> { Err("no ui".into()) }
+            fn editor_size(&self) -> Option<(u32, u32)> { None }
+            fn close_editor(&mut self) {}
+            fn save_state(&self) -> Option<Vec<u8>> { Some(vec![]) }
+            fn load_state(&mut self, _: &[u8]) -> bool { true }
+        }
+        struct SlowLib { desc: Descriptor, create_ms: u64, warm_ms: u64 }
+        impl Library for SlowLib {
+            fn path(&self) -> &Path { &self.desc.path }
+            fn plugins(&self) -> &[Descriptor] { std::slice::from_ref(&self.desc) }
+            fn create(self: Arc<Self>, _: &str) -> Result<SharedPlugin, String> {
+                if self.create_ms > 0 {
+                    std::thread::sleep(Duration::from_millis(self.create_ms));
+                }
+                Ok(Arc::new(Mutex::new(SlowSynth {
+                    desc: self.desc.clone(),
+                    phase: 0.0,
+                    amp: 0.0,
+                    active: false,
+                    warm_sleep_ms: self.warm_ms,
+                    blocks: 0,
+                })))
+            }
+        }
+        let make_avail = |id: &str, name: &str, create_ms: u64, warm_ms: u64| {
+            let desc = Descriptor {
+                format: os_host::Format::Vst3,
+                id: id.into(),
+                name: name.into(),
+                vendor: "Test".into(),
+                version: "1.0".into(),
+                features: vec!["Instrument".into()],
+                kind: os_host::Kind::Instrument,
+                path: format!("{id}.vst3").into(),
+            };
+            crate::plugins::Available { desc: desc.clone(), lib: Arc::new(SlowLib { desc, create_ms, warm_ms }) }
+        };
+
+        // 6a: Measure UI thread stall breakdown for slow fake plugin (3 s create, and separately 2.5 s warm_up) + real ML Analog.
+        let mut pl_bench = crate::plugins::Plugins::builtins();
+        pl_bench.set_rate(48_000);
+        let b_ai = pl_bench.available.iter().position(|p| p.desc.name == "ML Analog").unwrap();
+        let b_slow_idx = pl_bench.available.len();
+        pl_bench.available.push(make_avail("test-slow-bench-c", "Slow Create 3s", 3000, 0));
+        let b_warm_idx = pl_bench.available.len();
+        pl_bench.available.push(make_avail("test-slow-bench-w", "Slow Warm 2.5s", 0, 2500));
+
+        let t = Instant::now();
+        pl_bench.create(0, b_ai).unwrap();
+        eprintln!("[6a] breakdown ML Analog create(): {:.2} ms", t.elapsed().as_secs_f64() * 1000.0);
+
+        let t = Instant::now();
+        pl_bench.create(1, b_slow_idx).unwrap();
+        eprintln!("[6a] breakdown Slow Create 3s create(): {:.2} ms (includes Library::create + activate + warm_up)", t.elapsed().as_secs_f64() * 1000.0);
+
+        let t = Instant::now();
+        pl_bench.create(2, b_warm_idx).unwrap();
+        let warm_stall_ms = t.elapsed().as_secs_f64() * 1000.0;
+        eprintln!("[6a] breakdown Slow Warm 2.5s create(): {warm_stall_ms:.2} ms (should be capped by WARMS_UP=2000ms)");
+
+        let (mut app, _) = studio();
+        let analog_idx = app.plugins.available.iter().position(|p| p.desc.name == "ML Analog").unwrap();
+        let slow_idx = app.plugins.available.len();
+        app.plugins.available.push(make_avail("test-slow-3s", "Slow 3s Synth", 3000, 0));
+
+        // Real built-in ML Analog (track 0)
+        crate::playlist_tracks::insert_with_pattern(&mut app, analog_idx, 0);
+        let t0 = Instant::now();
+        app.tick();
+        let analog_tick_ms = t0.elapsed().as_secs_f64() * 1000.0;
+        eprintln!("[6a] ML Analog add+tick UI stall: {analog_tick_ms:.2} ms (pending={:?})", app.state.session.pending_plugin);
+
+        // Slow fake VST3 (3000 ms in Library::create) via App::tick()
+        crate::playlist_tracks::insert_with_pattern(&mut app, slow_idx, 1);
+        let t1 = Instant::now();
+        app.tick(); // slow_to_load message first
+        let slow_msg_ms = t1.elapsed().as_secs_f64() * 1000.0;
+        let t2 = Instant::now();
+        app.tick(); // actual plugins.create() on UI thread
+        let slow_create_ms = t2.elapsed().as_secs_f64() * 1000.0;
+        let t3 = Instant::now();
+        app.transport.set_instruments(app.state.session.plugins.instruments());
+        let set_inst_ms = t3.elapsed().as_secs_f64() * 1000.0;
+        eprintln!(
+            "[6a] Slow 3s VST3 tick1 (msg): {slow_msg_ms:.2} ms, tick2 (create+warm_up+set_instruments+open): {slow_create_ms:.2} ms, set_instruments alone: {set_inst_ms:.2} ms (pending={:?})",
+            app.state.session.pending_plugin
+        );
+
+        // 6b: Two already-loaded instruments played then silenced while song is stopped.
+        let rate = 48_000u32;
+        let mut proj = crate::app::test_project();
+        proj.channels.truncate(2);
+        for pat in &mut proj.patterns { pat.notes.clear(); }
+        let mut lib = os_engine::SampleLibrary::default();
+        let mut pl = crate::plugins::Plugins::builtins();
+        let ai = pl.available.iter().position(|p| p.desc.name == "ML Analog").unwrap();
+        pl.set_rate(rate);
+        pl.create(0, ai).unwrap();
+        pl.create(1, ai).unwrap();
+        let slow_avail_idx = pl.available.len();
+        pl.available.push(make_avail("test-slow-6b", "Slow 6b Synth", 300, 0));
+
+        let mut eng = os_engine::Engine::with_instruments(&proj, &mut lib, rate, os_engine::PlayMode::Pattern(1), &pl.instruments());
+        eng.clear_schedule();
+        eng.set_awake(true);
+        let mut buf = [0.0f32; 512];
+        eng.note_on(0, 60, 100);
+        eng.note_on(1, 64, 100);
+        for _ in 0..20 {
+            eng.process(&mut buf);
+        }
+        let loud_peak = buf.iter().fold(0.0f32, |m, &x| m.max(x.abs()));
+        eng.note_off(0, 60);
+        eng.note_off(1, 64);
+        let mut tail_peak = 1.0f32;
+        for _ in 0..1200 {
+            eng.process(&mut buf);
+            tail_peak = buf.iter().fold(0.0f32, |m, &x| m.max(x.abs()));
+            if tail_peak < 3.162e-6 { break; }
+        }
+        eprintln!("[6b] ML Analog x2 loud={loud_peak:.3}, tail before add: peak={tail_peak:.8} ({:.1} dB)", 20.0 * tail_peak.max(1e-12).log10());
+
+        // Add 3rd instrument and swap engine via continue_from (exact Transport::swap path while stopped).
+        let mut ch2 = proj.channels[0].clone();
+        ch2.index = 2;
+        proj.channels.push(ch2);
+        pl.create(2, slow_avail_idx).unwrap();
+        std::thread::sleep(Duration::from_millis(200));
+        let mut eng2 = os_engine::Engine::with_instruments(&proj, &mut lib, rate, os_engine::PlayMode::Pattern(1), &pl.instruments());
+        eng2.clear_schedule();
+        eng2.continue_from(&mut eng);
+        let mut max_peak = 0.0f32;
+        let mut max_jump = 0.0f32;
+        let mut prev = 0.0f32;
+        for b in 0..40 {
+            eng2.process(&mut buf);
+            for &s in &buf {
+                max_peak = max_peak.max(s.abs());
+                max_jump = max_jump.max((s - prev).abs());
+                prev = s;
+            }
+            if b == 0 {
+                let b0 = buf.iter().fold(0.0f32, |m, &x| m.max(x.abs()));
+                eprintln!("[6b] live stopped first block after swap: peak={b0:.8} ({:.1} dB)", 20.0 * b0.max(1e-12).log10());
+            }
+        }
+        eprintln!(
+            "[6b] live stopped after add (40 blocks): max_peak={max_peak:.8} ({:.1} dB), max_jump={max_jump:.8}",
+            20.0 * max_peak.max(1e-12).log10()
+        );
+        // Case 2: fake SlowSynth x2 (resembling third-party VST3) played, silenced, swapped with 3rd slow plugin.
+        let mut pl_f = crate::plugins::Plugins::builtins();
+        pl_f.set_rate(rate);
+        let fi = pl_f.available.len();
+        pl_f.available.push(make_avail("test-fake-6b-a", "Fake A", 0, 0));
+        pl_f.available.push(make_avail("test-fake-6b-b", "Fake B", 0, 0));
+        pl_f.available.push(make_avail("test-fake-6b-c", "Fake Slow C", 300, 0));
+        pl_f.create(0, fi).unwrap();
+        pl_f.create(1, fi + 1).unwrap();
+        let mut proj_f = crate::app::test_project();
+        proj_f.channels.truncate(2);
+        for pat in &mut proj_f.patterns { pat.notes.clear(); }
+        let mut eng_f = os_engine::Engine::with_instruments(&proj_f, &mut lib, rate, os_engine::PlayMode::Pattern(1), &pl_f.instruments());
+        eng_f.clear_schedule();
+        eng_f.set_awake(true);
+        eng_f.note_on(0, 60, 100);
+        eng_f.note_on(1, 64, 100);
+        for _ in 0..10 { eng_f.process(&mut buf); }
+        eng_f.note_off(0, 60);
+        eng_f.note_off(1, 64);
+        let mut f_tail = 1.0f32;
+        for _ in 0..400 {
+            eng_f.process(&mut buf);
+            f_tail = buf.iter().fold(0.0f32, |m, &x| m.max(x.abs()));
+            if f_tail < 3.162e-5 { break; }
+        }
+        let mut ch2f = proj_f.channels[0].clone();
+        ch2f.index = 2;
+        proj_f.channels.push(ch2f);
+        pl_f.create(2, fi + 2).unwrap();
+        let mut eng_f2 = os_engine::Engine::with_instruments(&proj_f, &mut lib, rate, os_engine::PlayMode::Pattern(1), &pl_f.instruments());
+        eng_f2.clear_schedule();
+        eng_f2.continue_from(&mut eng_f);
+        let mut f_max = 0.0f32;
+        for _ in 0..40 {
+            eng_f2.process(&mut buf);
+            for &s in &buf { f_max = f_max.max(s.abs()); }
+        }
+        eprintln!(
+            "[6b] fake VST3 x2 tail={f_tail:.8} ({:.1} dB) -> after add: max_peak={f_max:.8} ({:.1} dB)",
+            20.0 * f_tail.max(1e-12).log10(),
+            20.0 * f_max.max(1e-12).log10()
+        );
+        // Case 3: song plays, pauses mid-note (release_instruments), then swaps with 3rd instrument.
+        let mut proj_p = proj.clone();
+        proj_p.patterns[0].notes.push(os_model::Note { key: 60, length: 960, ..os_model::Note::step(0, 0) });
+        let mut eng_p = os_engine::Engine::with_instruments(&proj_p, &mut lib, rate, os_engine::PlayMode::Pattern(1), &pl.instruments());
+        for _ in 0..20 {
+            eng_p.process(&mut buf);
+        }
+        let playing_peak = buf.iter().fold(0.0f32, |m, &x| m.max(x.abs()));
+        eng_p.release_instruments();
+        for _ in 0..400 {
+            eng_p.process(&mut buf);
+            tail_peak = buf.iter().fold(0.0f32, |m, &x| m.max(x.abs()));
+            if tail_peak < 3.162e-5 { break; }
+        }
+        let mut eng_p2 = os_engine::Engine::with_instruments(&proj_p, &mut lib, rate, os_engine::PlayMode::Pattern(1), &pl.instruments());
+        eng_p2.continue_from(&mut eng_p);
+        let mut p_max = 0.0f32;
+        for _ in 0..40 {
+            eng_p2.process(&mut buf);
+            for &s in &buf { p_max = p_max.max(s.abs()); }
+        }
+        eprintln!(
+            "[6b] paused-pattern (playing_peak={playing_peak:.3}, released_tail={tail_peak:.8}) after swap: max_peak={p_max:.8} ({:.1} dB)",
+            20.0 * p_max.max(1e-12).log10()
+        );
+        // Case 4: Transport live stream directly (real audio callback path) — play, silence, then add 3rd slow instrument.
+        let mut app_t = App::new(None);
+        app_t.plugins = crate::plugins::Plugins::builtins();
+        *app_t.state.session.project = proj.clone();
+        app_t.state.session.project.channels.truncate(2);
+        app_t.plugins.set_rate(rate);
+        app_t.plugins.create(0, ai).unwrap();
+        app_t.plugins.create(1, ai).unwrap();
+        let t_slow = app_t.plugins.available.len();
+        app_t.plugins.available.push(make_avail("test-slow-t", "Slow T", 300, 0));
+        app_t.transport.set_instruments(app_t.plugins.instruments());
+        app_t.sync_live();
+        app_t.transport.listen(true);
+        app_t.transport.note_on(0, 60, 100);
+        app_t.transport.note_on(1, 64, 100);
+        std::thread::sleep(Duration::from_millis(80));
+        app_t.transport.note_off(0, 60);
+        app_t.transport.note_off(1, 64);
+        std::thread::sleep(Duration::from_millis(400));
+        let before_peak = app_t.transport.peaks().0.max(app_t.transport.peaks().1);
+        app_t.state.session.pending_plugin = None;
+        let mut ch_t = app_t.state.session.project.channels[0].clone();
+        ch_t.index = 2;
+        app_t.state.session.project.channels.push(ch_t);
+        app_t.plugins.create(2, t_slow).unwrap();
+        app_t.transport.set_instruments(app_t.plugins.instruments());
+        app_t.sync_live();
+        let mut t_max = 0.0f32;
+        for _ in 0..20 {
+            std::thread::sleep(Duration::from_millis(15));
+            let (l, r) = app_t.transport.peaks();
+            t_max = t_max.max(l).max(r);
+        }
+        eprintln!(
+            "[6b] live Transport before={before_peak:.8} ({:.1} dB) -> after add: max_peak={t_max:.8} ({:.1} dB)",
+            20.0 * before_peak.max(1e-12).log10(),
+            20.0 * t_max.max(1e-12).log10()
+        );
+        assert!(max_peak < 3.162e-5, "[6b] stopped live output exceeded -90 dB: {max_peak}");
+        assert!(f_max < 3.162e-5, "[6b] fake VST3 stopped live output exceeded -90 dB: {f_max}");
+        assert!(p_max < 3.162e-5, "[6b] paused pattern output exceeded -90 dB: {p_max}");
+        assert!(t_max < 3.162e-5, "[6b] live Transport output exceeded -90 dB: {t_max}");
+        assert!(warm_stall_ms < 2250.0, "[6a] Hosted::new locked plugin after warm_up timeout, blocking UI for {warm_stall_ms:.1} ms");
+    }
 }

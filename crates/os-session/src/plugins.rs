@@ -940,19 +940,22 @@ impl Plugins {
             let saved=os_vst3::ara::State::decode(st)?;
             return self.create_ara(row,&saved.plugin_path,&saved.class_id,&saved.source_path,Some(st),None);
         }
-        let (made, name) = self.make_instrument(index, state)?;
-        self.hosted.insert(row, made.host());
+        let (made, desc, name) = self.make_instrument(index, state)?;
+        let hosted = made.host();
+        warm_up(&hosted.plugin, &desc, self.rate, false);
+        self.hosted.insert(row, hosted);
         Ok(name)
     }
 
     /// An instance of instrument `index` (of `available`) started from `state`, activated at the device rate, not
     /// hosted under any key (`create_with` hosts it; a channel's container's member, `crate::container`).
     pub fn instantiate(&mut self, index: usize, state: Option<&[u8]>) -> Result<(SharedPlugin, String), String> {
-        let (made, name) = self.make_instrument(index, state)?;
+        let (made, desc, name) = self.make_instrument(index, state)?;
+        warm_up(&made.plugin, &desc, self.rate, false);
         Ok((made.plugin, name))
     }
 
-    fn make_instrument(&mut self, index: usize, state: Option<&[u8]>) -> Result<(Made, String), String> {
+    fn make_instrument(&mut self, index: usize, state: Option<&[u8]>) -> Result<(Made, Descriptor, String), String> {
         let a = self.available.get(index).ok_or("no such plugin")?.clone();
         self.native_check(&a.desc)?;
         let made = self.create_generator(&a)?;
@@ -987,8 +990,8 @@ impl Plugins {
             }
         }
         drop(p);
-        warm_up(&made.plugin, &a.desc, self.rate, false);
-        Ok((made, a.desc.name))
+        let name = a.desc.name.clone();
+        Ok((made, a.desc, name))
     }
 
     #[cfg(feature = "vst3")]
@@ -1045,8 +1048,9 @@ impl Plugins {
     /// `prepare_effect` for an insert the project asks to run in a process of its own (`Hosted::isolated`).
     pub fn prepare_effect_mode(&mut self, index: usize, state: Option<&[u8]>, _strict: bool, isolated: bool) -> Result<Hosted, String> {
         crate::ml_patch::set_catalog(&self.effects);
-        let (made, _) = self.make_effect(index, state)?;
+        let (made, desc, _) = self.make_effect(index, state)?;
         let mut hosted = made.host();
+        warm_up(&hosted.plugin, &desc, self.rate, true);
         hosted.isolated = isolated;
         Ok(hosted)
     }
@@ -1078,8 +1082,9 @@ impl Plugins {
             return Err(if listed { "The playing plugin's library changed; reopen it before loading a preset" } else { NO_LIBRARY }.into());
         };
         let isolated = old.isolated;
-        let (made, _) = if effect { self.make_effect(index, Some(data))? } else { self.make_instrument(index, Some(data))? };
+        let (made, made_desc, _) = if effect { self.make_effect(index, Some(data))? } else { self.make_instrument(index, Some(data))? };
         let mut next = made.host();
+        warm_up(&next.plugin, &made_desc, self.rate, effect);
         next.isolated = isolated;
         Ok(next)
     }
@@ -1092,19 +1097,20 @@ impl Plugins {
     /// An instance of effect `index` (of `effects`) started from `state`, activated at the device rate, not hosted under
     /// any key (a container's member, `crate::container`).
     pub fn instantiate_effect(&mut self, index: usize, state: Option<&[u8]>) -> Result<(SharedPlugin, String), String> {
-        let (made, name) = self.make_effect(index, state)?;
+        let (made, desc, name) = self.make_effect(index, state)?;
+        warm_up(&made.plugin, &desc, self.rate, true);
         Ok((made.plugin, name))
     }
 
-    fn make_effect(&mut self, index: usize, state: Option<&[u8]>) -> Result<(Made, String), String> {
+    fn make_effect(&mut self, index: usize, state: Option<&[u8]>) -> Result<(Made, Descriptor, String), String> {
         let a = self.effects.get(index).ok_or("no such effect")?.clone();
         self.native_check(&a.desc)?;
         let made = Made::effect(&a)?;
         let mut p = made.plugin.lock().map_err(|_| "plugin busy")?;
         self.start(&mut *p, &a.desc.name, state)?;
         drop(p);
-        warm_up(&made.plugin, &a.desc, self.rate, true);
-        Ok((made, a.desc.name))
+        let name = a.desc.name.clone();
+        Ok((made, a.desc, name))
     }
 
     /// Starts a new instance: activated at the device rate, then given its starting `state` (issue #458). Activation
