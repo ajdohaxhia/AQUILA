@@ -18,15 +18,16 @@ use crate::views::glyphs;
 use crate::views::track::{self, Picture};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Kind { Instrument, Record, Drums, File, Split, Karaoke }
+pub enum Kind { Instrument, Record, Drums, File, Split, Karaoke, Empty }
 
-const KINDS: [(Kind, &str, Picture, Color); 6] = [
+const KINDS: [(Kind, &str, Picture, Color); 7] = [
     (Kind::Instrument, "Instrument", Picture::Keys, Color::rgb(0x4fae6a)),
     (Kind::Record, "Record", Picture::Voice, Color::rgb(0x4a86e0)),
     (Kind::Drums, "Drums", Picture::Drum, Color::rgb(0xe0a63a)),
     (Kind::File, "Audio file", Picture::Audio, Color::rgb(0x9a6ce0)),
     (Kind::Split, "Split song", Picture::Bus, Color::rgb(0xd46a4e)),
     (Kind::Karaoke, "Karaoke", Picture::Voice, Color::rgb(0xe85f9f)),
+    (Kind::Empty, "Empty track", Picture::Folder, Color::rgb(0x7c8590)),
 ];
 
 /// Whether the arrangement holds nothing yet.
@@ -99,6 +100,21 @@ fn record_track_at(app: &mut App, row: u16, name: Option<&str>) -> u16 {
 
 pub(crate) fn choose(app: &mut App, kind: Kind) {
     if kind == Kind::Karaoke { return crate::stage::act(app, crate::stage::Act::Open); }
+    if kind == Kind::Empty {
+        app.state.new_tracks = false;
+        let count = pl::track_count(&app.state);
+        if count >= pl::TRACKS {
+            app.state.message = Some("The arrangement has no room for another track".into());
+            app.invalidate();
+            return;
+        }
+        pl::snapshot_as(&mut app.state, "New empty track");
+        pl::arr_mut(&mut app.state).visible_tracks = Some(count + 1);
+        app.state.playlist.track = count;
+        app.state.start_free = true;
+        app.invalidate();
+        return;
+    }
     app.state.new_tracks = false;
     let Some(row) = next_row(app) else { return };
     match kind {
@@ -114,8 +130,8 @@ pub(crate) fn choose(app: &mut App, kind: Kind) {
             record_track_at(app, row, None);
             app.state.message = crate::playlist_tracks::input_menu(app, row);
         }
-        // It has gone already.
-        Kind::Karaoke => {}
+        // They have gone already.
+        Kind::Karaoke | Kind::Empty => {}
         Kind::File => {
             use crate::filedlg::{FileDlg, Mode};
             let dialog = FileDlg::new(Mode::Open, "Add an audio or MIDI file", "track file", crate::dialog::Then::TrackFile)
@@ -645,6 +661,28 @@ mod tests {
         app.start_no_tracks();
         app.paint(&mut c, None);
         assert!(asked(&app));
+    }
+
+    #[test]
+    fn new_track_sheet_includes_empty_track_with_single_undo() {
+        let (mut app, mut c) = studio();
+        assert_eq!(pl::track_count(&app.state), 0);
+        let channels_before = app.state.project.channels.len();
+        let mixer_before = app.state.project.mixer.len();
+        app.act(Action::NewTracks);
+        app.paint(&mut c, None);
+        let empty_hit = app.hits.iter().rev()
+            .find(|h| h.hint == "Empty track")
+            .expect("New track sheet must offer an 'Empty track' card")
+            .rect;
+        click(&mut app, empty_hit.cx(), empty_hit.cy());
+        app.paint(&mut c, None);
+        assert!(!app.state.new_tracks, "choosing Empty track closes the sheet");
+        assert_eq!(pl::track_count(&app.state), 1, "Empty track adds one empty track");
+        assert_eq!(app.state.project.channels.len(), channels_before, "Empty track adds no channel");
+        assert_eq!(app.state.project.mixer.len(), mixer_before, "Empty track adds no mixer insert");
+        assert!(crate::history::undo(&mut app.state).is_some(), "Empty track supports single Undo");
+        assert_eq!(pl::track_count(&app.state), 0, "single Undo removes the empty track");
     }
 
     /// A sound let go on an empty song was refused with the mixer attached, and in any song that was still loading its
