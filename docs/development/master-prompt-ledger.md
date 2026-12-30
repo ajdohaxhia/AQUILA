@@ -43,7 +43,7 @@ platform/manual checks pending), **open** (not started or known gap), **source f
 | §8 | Render consistency across playback/export paths; preview never replaces master | open | `app.rs`, `arranger/drafts.rs`, `rack.rs`, `export_form.rs`, `release.rs`, `track_render.rs` | — |
 | §8 | Export verification: full mix, stems, groups, freeze/unfreeze, Release, cancel/fail mid-render | open | `export.rs`, `export_form.rs`, `export_safety.rs`, `group_export.rs`, `track_render.rs`, `release.rs` | — |
 | §9 | Deterministic tagged-signal fixture (K/A/B/C) at 44.1/48 kHz, buffer sizes, irregular block | open | — | — |
-| §9 | Broader suites (`os-engine`, `os-session`, `os-remote`, rt-audit, Windows/Linux checks) after `820356c3` | open | — | last green: `549e551b` |
+| §9 | Broader suites (`os-engine`, `os-session`, `os-remote`, rt-audit, Windows/Linux checks) after `820356c3` | partly done | — | **os-app full suite on `4dd18f8f`: 3039 passed, 0 failed of 3192 (153 ignored/not run by the runner), 280 s**; `os-remote` 12/12. Windows/Linux `--lib --bins --tests` and rt-audit NOT rerun after `820356c3` (last green `549e551b`). |
 | §10 | Docs/translations/changelog/HANDOFF for `6fca2685` and `820356c3` | open | `crates/os-app/src/language_*.tsv`, `docs/user-guide*.md`, `packaging/changelog.json`, `../HANDOFF.md` | — |
 | §10 | Final report in Italian for the artist | open | — | — |
 
@@ -54,4 +54,8 @@ platform/manual checks pending), **open** (not started or known gap), **source f
 - `a37e99eb`: remote recording commands and real snapshot; 5 new tests green, `remote_` 18/18, `os-remote` 12/12.
 - `f197fc6d`: comp selection/crossfade/unpack/flatten; `comping::` 9/9, `mixer_recording` 12/12, `one_click` 18/18,
   `vocal_comp` 3/3, `playlist_comp_tool` 1/1.
+- `4dd18f8f`: the first full suite on this round exposed a stale `smart_recording::tests::instrument_lane_records_midi_and_roundtrips`
+  (expected Record not to start playback with `Opt::StartsPlayback` on). The test now checks the effective preference
+  (Record from stopped starts the pass; off keeps arm-then-Play); `smart_recording` 14/14; second full suite
+  **3039 passed, 0 failed**.
 - `master-prompt-ledger.md` is the resumable checklist; `DIARIO.md` in `../..` has the day-by-day state.
