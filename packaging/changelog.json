@@ -4,6 +4,16 @@
   "sections": [
     {
       "date": "2026-12-30",
+      "title": "AQUILA · PR #6 (Oddbrother), plugin warm-up UI cap, automation track actions, and Empty track",
+      "changes": [
+        "Adopted Oddbrother's simpler non-blocking Linux keep_awake hold (PR #6, commit d0eec205) with a 10 s portal timeout and Disconnected check.",
+        "Hosting a new plugin instance now reads its descriptor before running warm-up so a slow first process() block stays capped at the 2 s WARMS_UP limit instead of blocking the UI thread indefinitely.",
+        "Automation clips now offer Move to its own track and Attach to clip track in their context menu (single Undo step each), leaving Alt+drag copy unchanged; the curve title bar can be dragged across its full width.",
+        "Added an Empty track card to the New track dialog (no extra channel or mixer insert, single Undo step)."
+      ]
+    },
+    {
+      "date": "2026-12-30",
       "title": "AQUILA · issue #5 fixes (Studio Mixer pan, browser Instruments, automation)",
       "changes": [
         "In the Studio Mixer across tall and medium heights (including when Master Assist is visible), the pan knob now stays clear of the 0.0 dB readout box and the channel-strip power button aligns with the pan knob center.",
