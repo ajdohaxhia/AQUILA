@@ -32,6 +32,42 @@ pub fn tagged_tempo(path: &str) -> Option<f64> {
     })
 }
 
+/// Finds a tempo in a loop filename: `(bpm, explicit_bpm_label)`.
+/// Accepts explicit BPM tags (`86 BPM`, `90bpm`) and standalone tempo numbers (`92 D#m Chick Fila`),
+/// while rejecting model/volume/unit numbers (`808`, `Vol 3`, `SP1200`, `SH-101`, `24bit`).
+pub fn named_tempo(path: &str) -> Option<(f64, bool)> {
+    if let Some(bpm) = tagged_tempo(path) {
+        return Some((bpm, true));
+    }
+    let stem = std::path::Path::new(path).file_stem()?.to_str()?;
+    let tokens: Vec<String> = stem
+        .split(|c: char| c.is_whitespace() || matches!(c, '_' | '-' | '(' | ')' | '[' | ']' | ',' | ';' | ':'))
+        .filter(|t| !t.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect();
+    const PREFIXES: &[&str] = &[
+        "vol", "volume", "pt", "part", "no", "num", "tk", "take", "track", "trk",
+        "kit", "pack", "ch", "sp", "tr", "mpc", "mk", "sh", "jv", "dx", "jx",
+        "juno", "tb", "cr", "v", "bar", "bars", "beats", "key", "ep", "op",
+    ];
+    const SUFFIXES: &[&str] = &[
+        "bit", "hz", "khz", "db", "ms", "k", "s", "sec", "secs", "bar", "bars",
+    ];
+    tokens.iter().enumerate().find_map(|(i, tok)| {
+        if !tok.chars().all(|c| c.is_ascii_digit() || c == '.') || tok.chars().all(|c| c == '.') {
+            return None;
+        }
+        if i > 0 && PREFIXES.contains(&tokens[i - 1].as_str()) {
+            return None;
+        }
+        if tokens.get(i + 1).is_some_and(|next| SUFFIXES.contains(&next.as_str())) {
+            return None;
+        }
+        let bpm = tok.parse::<f64>().ok()?;
+        (bpm.is_finite() && (50.0..=220.0).contains(&bpm)).then_some((bpm, false))
+    })
+}
+
 /// Positive energy changes at 200 Hz, normalized periodicity over whole-loop beat-count
 /// candidates. Audio is read independently of the clip's current stretched screen length.
 pub fn detected_beats(sample: &crate::Sample, near: f64) -> Option<(f64, f64)> {
@@ -158,4 +194,33 @@ pub fn detected_beats(sample: &crate::Sample, near: f64) -> Option<(f64, f64)> {
         }
     }
     best.map(|(beats, bpm, _)| (beats, bpm))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn named_tempo_parses_loop_names_and_rejects_non_tempo_numbers() {
+        for (name, want) in [
+            ("92 D#m Chick Fila.wav", Some((92.0, false))),
+            ("86 BPM D# Maj.wav", Some((86.0, true))),
+            ("90bpm_Cmin.wav", Some((90.0, true))),
+            ("Synth 87 F# minor.wav", Some((87.0, false))),
+            ("Beat_140_Gmin.wav", Some((140.0, false))),
+            ("Top Loop 2 - 126 BPM.wav", Some((126.0, true))),
+            ("808_Kick.wav", None),
+            ("Loop Vol 3.wav", None),
+            ("SP1200 Beat.wav", None),
+            ("SP-1200 Beat.wav", None),
+            ("TR-808 Hat.wav", None),
+            ("SH-101 Bass.wav", None),
+            ("Drum Kit Vol 90.wav", None),
+            ("Track 92.wav", None),
+            ("Pad 24bit 48kHz.wav", None),
+        ] {
+            assert_eq!(named_tempo(name), want, "{name}");
+        }
+        assert_eq!(tagged_tempo("Top Loop 126.wav"), None);
+    }
 }

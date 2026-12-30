@@ -287,6 +287,83 @@ pub(crate) fn placing<T>(s: &mut State, path: &str, place: impl FnOnce(&mut Stat
     Ok(placed)
 }
 
+/// What the first real loop tells a fresh project about its tempo, key and first beat.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct FirstLoop {
+    pub bpm: Option<f64>,
+    pub key: Option<Key>,
+    pub first_beat_s: Option<f64>,
+}
+
+impl FirstLoop {
+    /// Short status message shown at the bottom: e.g. `"92 BPM, D# minor"`.
+    pub(crate) fn summary(self) -> String {
+        let bpm = self.bpm.map(|b| format!("{} BPM", (b * 10.0).round() / 10.0));
+        bpm.into_iter().chain(self.key.map(Key::long)).collect::<Vec<_>>().join(", ")
+    }
+}
+
+/// Whether two tempo estimates refer to the same pulse (direct, half time, or double time).
+fn tempos_agree(named: f64, heard: f64) -> bool {
+    let ratio = heard / named;
+    [0.5, 1.0, 2.0].into_iter().any(|target| (ratio / target - 1.0).abs() <= 0.04)
+}
+
+/// Resolves a candidate first loop using `new_tracks::detect_song_facts`, `named_tempo`, and `loop_key::Key`.
+pub(crate) fn resolve_first_loop(path: &str, sample: &os_engine::Sample, bar_beats: f64) -> Option<FirstLoop> {
+    if sample.rate == 0 || !bar_beats.is_finite() || bar_beats <= 0.0 {
+        return None;
+    }
+    let secs = sample.frames() as f64 / f64::from(sample.rate);
+    if secs < bar_beats * 60.0 / 220.0 * 0.94 || !has_audio(sample, None) {
+        return None;
+    }
+    let facts = crate::new_tracks::detect_song_facts(sample);
+    let ear_key = Key::from_facts(facts.chroma, facts.key);
+    let facts_bpm = facts.bpm.filter(|b| b.is_finite() && (50.0..=220.0).contains(b));
+    let native = minibpm(sample).filter(|b| b.is_finite() && (50.0..=220.0).contains(b));
+    let pulse = detected_beats(sample, native.or(facts_bpm).unwrap_or(120.0)).map(|(_, b)| b);
+    let one_bar_ok = |b: f64| secs * b / 60.0 >= bar_beats * 0.94;
+    let ear_bpm = match (facts_bpm, native, pulse) {
+        (_, Some(n), Some(p)) if tempos_agree(n, p) && one_bar_ok(n) => Some(n),
+        (Some(f), _, Some(p)) if tempos_agree(f, p) && one_bar_ok(f) => Some(f),
+        (Some(f), Some(n), _) if tempos_agree(f, n) && one_bar_ok(n) => Some(n),
+        _ => None,
+    };
+    let named = os_engine::sample_tempo::named_tempo(path);
+    let bpm = match (named, ear_bpm) {
+        (Some((n, _)), Some(e)) => Some(if tempos_agree(n, e) { n } else { e }),
+        (Some((n, _)), None) if [facts_bpm, native, pulse].into_iter().flatten().any(|e| tempos_agree(n, e)) && one_bar_ok(n) => Some(n),
+        (Some((n, true)), None) => {
+            let raw = secs * n / 60.0;
+            let beats = (raw * 2.0).round() / 2.0;
+            (raw >= bar_beats * 0.94 && (raw - beats).abs() < 0.12).then_some(n)
+        }
+        (Some((n, false)), None) => {
+            let bars = secs * n / 60.0 / bar_beats;
+            (bars >= 0.97 && (bars - bars.round()).abs() <= 0.03 && ear_key.is_some()).then_some(n)
+        }
+        (None, Some(e)) => Some(e),
+        (None, None) => None,
+    }
+    .map(|b| if (b - b.round()).abs() < 0.25 { b.round() } else { (b * 10.0).round() / 10.0 });
+    // One-shots and non-loops without a confident tempo wait for the first real loop.
+    let bpm = bpm?;
+    let key = match (Key::named(path), ear_key) {
+        (Some(n), Some(e)) => {
+            if n.semitones_to(e) == 0 {
+                if n.minor.is_some() { Some(n) } else { Some(e) }
+            } else {
+                Some(e)
+            }
+        }
+        (Some(n), None) => n.minor.is_some().then_some(n),
+        (None, Some(e)) => Some(e),
+        (None, None) => None,
+    };
+    Some(FirstLoop { bpm: Some(bpm), key, first_beat_s: facts.first_beat_s })
+}
+
 /// "92 BPM, Am"
 fn described(bpm: Option<f64>, key: Option<Key>) -> String {
     let bpm = bpm.map(|bpm| format!("{} BPM", (bpm * 10.0).round() / 10.0));
@@ -698,5 +775,103 @@ mod tests {
   assert!(!has_audio(&sample,Some((0.,1000.))));
   assert!(has_audio(&sample,Some((1000.,2000.))));
   assert!(!has_audio(&sample,Some((3000.,4000.))));
+ }
+
+ /// Builds a musical loop with clear beats: rhythmic chord stabs when `key` is given, drums only otherwise.
+ pub(crate) fn synthetic_loop(bpm: f64, bars: usize, key: Option<(u8, bool)>, rate: u32) -> os_engine::Sample {
+     let beats = bars * 4;
+     let frames = (beats as f64 * 60.0 / bpm * f64::from(rate)).round() as usize;
+     let mut out = vec![0.0f32; frames];
+     let beat_frames = frames as f64 / beats as f64;
+     if let Some((root, minor)) = key {
+         let chords: [[i32; 3]; 4] = if minor {
+             [[0, 3, 7], [8, 12, 15], [5, 8, 12], [10, 14, 17]]
+         } else {
+             [[0, 4, 7], [9, 12, 16], [5, 9, 12], [7, 11, 14]]
+         };
+         let beat_s = (beat_frames / f64::from(rate)) as f32;
+         for b in 0..beats {
+             let chord = chords[(b / 2) % 4];
+             let start = (b as f64 * beat_frames).round() as usize;
+             let dur = (beat_frames * 0.72) as usize;
+             for j in 0..dur.min(frames.saturating_sub(start)) {
+                 let t = j as f32 / rate as f32;
+                 let env = (t / 0.008).min(1.0) * (-3.0 * t / beat_s).exp() * 0.20;
+                 let s: f32 = chord.iter().map(|step| {
+                     let midi = 48 + i32::from(root) + step;
+                     let hz = 440.0 * 2f32.powf((midi - 69) as f32 / 12.0);
+                     (1..=4).map(|p| (std::f32::consts::TAU * hz * p as f32 * t).sin() / (p * p) as f32).sum::<f32>()
+                 }).sum();
+                 out[start + j] += s * env;
+             }
+         }
+     } else {
+         let mut seed = 42u32;
+         for b in 0..beats {
+             let start = (b as f64 * beat_frames).round() as usize;
+             let hit = (0.09 * f64::from(rate)) as usize;
+             for j in 0..hit.min(frames.saturating_sub(start)) {
+                 seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                 let noise = (seed >> 8) as f32 / 8_388_608.0 - 1.0;
+                 let t = j as f32 / rate as f32;
+                 let drum = if b % 2 == 0 {
+                     (std::f32::consts::TAU * (52.0 * t + 7.0 * (1.0 - (-35.0 * t).exp()))).sin() * (-18.0 * t).exp() * 0.55
+                 } else {
+                     noise * (-30.0 * t).exp() * 0.32
+                 };
+                 out[start + j] += drum;
+             }
+         }
+     }
+     os_engine::Sample { left: out.clone(), right: out, rate }
+ }
+
+ /// Builds a single decaying kick hit (one-shot).
+ pub(crate) fn synthetic_kick(rate: u32, secs: f64) -> os_engine::Sample {
+     let frames = (secs * f64::from(rate)).round() as usize;
+     let out: Vec<f32> = (0..frames).map(|i| {
+         let t = i as f32 / rate as f32;
+         (std::f32::consts::TAU * (52.0 * t + 8.0 * (1.0 - (-35.0 * t).exp()))).sin() * (-10.0 * t).exp() * 0.65
+     }).collect();
+     os_engine::Sample { left: out.clone(), right: out, rate }
+ }
+
+ #[test]
+ fn first_loop_resolver_handles_tempos_names_keys_drums_and_oneshots() {
+     let rate = 22_050;
+     // 87, 92, and 140 BPM loops with known keys and matching/missing/wrong/half-double names.
+     for (name, bpm, root, minor, want_bpm, want_key, want_msg) in [
+         ("92 D#m Chick Fila.wav", 92.0, 3u8, true, 92.0, Some(Key { root: 3, minor: Some(true) }), "92 BPM, D# minor"),
+         ("86 BPM D# Maj.wav", 86.0, 3u8, false, 86.0, Some(Key { root: 3, minor: Some(false) }), "86 BPM, D# major"),
+         ("90bpm_Cmin.wav", 90.0, 0u8, true, 90.0, Some(Key { root: 0, minor: Some(true) }), "90 BPM, C minor"),
+         ("Unnamed.wav", 87.0, 9u8, true, 87.0, Some(Key { root: 9, minor: Some(true) }), "87 BPM, A minor"),
+         ("Loop.wav", 140.0, 5u8, false, 140.0, Some(Key { root: 5, minor: Some(false) }), "140 BPM, F major"),
+         // Half/double name vs ear: filename wins!
+         ("184 BPM D#m Half.wav", 92.0, 3u8, true, 184.0, Some(Key { root: 3, minor: Some(true) }), "184 BPM, D# minor"),
+         ("70 BPM F Maj Double.wav", 140.0, 5u8, false, 70.0, Some(Key { root: 5, minor: Some(false) }), "70 BPM, F major"),
+         // Wrong tempo & wrong key name: ear wins!
+         ("120 BPM Am Wrong.wav", 87.0, 3u8, true, 87.0, Some(Key { root: 3, minor: Some(true) }), "87 BPM, D# minor"),
+         // Non-tempo numbers ignored; ear supplies tempo & key.
+         ("808 Loop Vol 3 SP1200.wav", 92.0, 2u8, true, 92.0, Some(Key { root: 2, minor: Some(true) }), "92 BPM, D minor"),
+     ] {
+         let s = synthetic_loop(bpm, 2, Some((root, minor)), rate);
+         let got = resolve_first_loop(name, &s, 4.0).unwrap_or_else(|| panic!("{name} should resolve"));
+         assert_eq!(got.bpm, Some(want_bpm), "{name} bpm");
+         assert_eq!(got.key, want_key, "{name} key");
+         assert_eq!(got.summary(), want_msg, "{name} summary");
+     }
+     // Drum loop: tempo only, NO key!
+     let drums = synthetic_loop(140.0, 2, None, rate);
+     let got = resolve_first_loop("Drum_Loop.wav", &drums, 4.0).expect("drum loop should resolve");
+     assert_eq!(got.bpm, Some(140.0));
+     assert_eq!(got.key, None);
+     assert_eq!(got.summary(), "140 BPM");
+     // Single kick and short vocal/hit (< 1 bar): ignored!
+     assert_eq!(resolve_first_loop("808_Kick.wav", &synthetic_kick(rate, 0.45), 4.0), None);
+     assert_eq!(resolve_first_loop("Kick_Long.wav", &synthetic_kick(rate, 2.8), 4.0), None);
+     assert_eq!(resolve_first_loop("120bpm_Short.wav", &synthetic_loop(120.0, 1, Some((0, true)), rate), 8.0), None);
+     // Silence: ignored.
+     let silent = os_engine::Sample { rate, left: vec![0.0; rate as usize * 4], right: vec![0.0; rate as usize * 4] };
+     assert_eq!(resolve_first_loop("92 D#m Silent.wav", &silent, 4.0), None);
  }
 }

@@ -154,6 +154,7 @@ pub(crate) struct SongFacts {
     pub bpm: Option<f64>,
     pub first_beat_s: Option<f64>,
     pub key: Option<(u8, u8, f64)>,
+    pub chroma: [f64; 12],
 }
 
 pub(crate) fn detect_song_facts(sample: &os_engine::Sample) -> SongFacts {
@@ -167,6 +168,7 @@ pub(crate) fn detect_song_facts_lr(left: &[f32], right: &[f32], rate: u32) -> So
         bpm: beats.map(|b| (b.bpm * 10.0).round() / 10.0),
         first_beat_s: beats.map(|b| b.first as f64 / f64::from(rate.max(1))),
         key: os_dsp::snaptune::estimate_key_with_confidence(chroma),
+        chroma,
     }
 }
 

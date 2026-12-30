@@ -67,7 +67,13 @@ impl Key {
     /// The key that is heard, where it is plain: drums and single notes have none.
     pub fn heard(sample: &os_engine::Sample) -> Option<Key> {
         let chroma = os_dsp::snaptune::chroma_profile(&sample.left, &sample.right, sample.rate);
-        let (root, mode, sure) = os_dsp::snaptune::estimate_key_with_confidence(chroma)?;
+        let key = os_dsp::snaptune::estimate_key_with_confidence(chroma);
+        Self::from_facts(chroma, key)
+    }
+
+    /// The key from an already-computed chroma profile and key estimate, rejecting flat/noisy audio such as drums.
+    pub(crate) fn from_facts(chroma: [f64; 12], key: Option<(u8, u8, f64)>) -> Option<Key> {
+        let (root, mode, sure) = key?;
         // Of twelve notes a melody or chords leave five nearly silent; noise fills them all alike.
         let mut notes = chroma;
         notes.sort_by(|a, b| b.total_cmp(a));
@@ -98,6 +104,16 @@ impl Key {
     /// As a musician writes it: "F#m".
     pub fn short(self) -> String {
         format!("{}{}", ROOTS[usize::from(self.root) % 12], if self.minor == Some(true) { "m" } else { "" })
+    }
+
+    /// As shown in the bottom status bar: "D# minor", "D# major".
+    pub fn long(self) -> String {
+        let root = ROOTS[usize::from(self.root) % 12];
+        match self.minor {
+            Some(true) => format!("{root} minor"),
+            Some(false) => format!("{root} major"),
+            None => root.to_owned(),
+        }
     }
 
     /// The number on the wheel that DJs mix by: neighbours go together.
@@ -157,6 +173,11 @@ mod tests {
         }
         assert_eq!([key(0, false), key(9, true), key(11, false), key(6, true)].map(Key::wheel), ["8B", "8A", "1B", "11A"]);
         assert_eq!(key(6, true).short(), "F#m");
+        assert_eq!(key(3, true).long(), "D# minor");
+        assert_eq!(key(3, false).long(), "D# major");
+        assert_eq!(Key::named("92 D#m Chick Fila.wav"), Some(key(3, true)));
+        assert_eq!(Key::named("86 BPM D# Maj.wav"), Some(key(3, false)));
+        assert_eq!(Key::named("90bpm_Cmin.wav"), Some(key(0, true)));
     }
 
     /// Four chords of each key, as a pad or an organ gives them, and drums.
