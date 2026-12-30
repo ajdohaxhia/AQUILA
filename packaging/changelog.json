@@ -4,6 +4,15 @@
   "sections": [
     {
       "date": "2026-12-30",
+      "title": "AQUILA · first loop sets tempo and key, Loading frame for slow plugins",
+      "changes": [
+        "The first real loop dropped into a fresh song (Playlist, Channel Rack, New track > Audio file, Browser or Finder) now sets the song's tempo and, when confident, its key after a short background analysis without stretching the clip. One Undo removes the clip and both song values together; one-shots are ignored, a tempo or key you chose is never overridden, and the result waits while the song plays.",
+        "Settings > General > Samples and bouncing gains First loop sets song tempo and key (on by default). The filename wins when it agrees with the audio, including half or double time; otherwise the sound wins.",
+        "A slow third-party plug-in now draws a frame with Loading <name>… in the hint bar before the main thread blocks while hosting it."
+      ]
+    },
+    {
+      "date": "2026-12-30",
       "title": "AQUILA · PR #6 (Oddbrother), plugin warm-up UI cap, automation track actions, and Empty track",
       "changes": [
         "Adopted Oddbrother's simpler non-blocking Linux keep_awake hold (PR #6, commit d0eec205) with a 10 s portal timeout and Disconnected check.",

@@ -4551,9 +4551,9 @@ Related: Freeze or bounce a track | Create sends, buses and sidechains
 ### Ajustement automatique des échantillons déposés au tempo du projet
 <!-- article-id: Automatically fit dropped samples to project tempo -->
 Keywords: drag drop sample loop automatic fit stretch tempo BPM import playlist
-Déposez une boucle dans la Playlist : elle prend le tempo du morceau, et sa tonalité quand le morceau en a une. AQUILA l’étire et la transpose vers les notes les plus proches, de six demi-tons au plus. La première boucle d’un nouveau morceau mène le jeu : c’est le morceau qui prend son tempo et sa tonalité. La ligne d’état dit ce qui s’est passé, et une seule annulation retire le tout.
+Déposez une boucle dans la Playlist : elle prend le tempo du morceau, et sa tonalité quand le morceau en a une. AQUILA l’étire et la transpose vers les notes les plus proches, de six demi-tons au plus. La première boucle d’un nouveau morceau mène le jeu : le morceau prend son tempo et sa tonalité. Elle est placée tout de suite sans étirement puis analysée en arrière-plan ; si le morceau joue, le résultat attend l’arrêt. Un seul coup de grosse caisse ou un son court ne compte pas, et un tempo ou une tonalité que vous avez choisis ne sont jamais remplacés. Quand le résultat arrive, la courte ligne d’état affiche le tempo et la tonalité (par exemple `92 BPM, D# minor`), et une seule annulation retire le clip et les deux valeurs du morceau. Cela marche depuis la Playlist, le Channel Rack, Nouvelle piste > Fichier audio, le Browser et le Finder. Le tempo vient du nom du fichier ou de son rythme, la tonalité de son nom ou de son son ; le nom du fichier l’emporte quand il s’accorde avec l’audio (moitié ou double temps compris), sinon le son l’emporte. Une boucle dans la tonalité relative (La mineur en Do majeur) a déjà les bonnes notes et n’est pas transposée.
 
-Pour garder les fichiers déposés tels quels, désactivez **Fit dropped loops to the song's tempo and key** dans Settings > General > Samples and bouncing. Les clips déjà en place ne changent pas.
+Désactivez **Settings > General > Samples and bouncing > First loop sets song tempo and key** pour empêcher un nouveau morceau de prendre le tempo et la tonalité de sa première boucle. Pour garder les fichiers déposés tels quels, désactivez **Fit dropped loops to the song's tempo and key** dans Settings > General > Samples and bouncing. Les clips déjà en place ne changent pas.
 
 Des images uniques, des fichiers sans estimation de tempo utilisable et des fichiers plus grands que la limite d'analyse de 256 Mio conservent leur vitesse originale. La détection automatique peut choisir la moitié ou le double temps; utilisez les options Stretch / fit du clip pour le corriger. Les enregistrements et les rebonds rendus n'utilisent pas cette préférence d'importation. Défaire enlever le placement; refaire sa place. Les paramètres stretch du canal du projet sont enregistrés avec celui-ci.
 
@@ -8237,6 +8237,14 @@ Situation: Paramètres > Général > Échantillons et rebondissement.
 
 Cochez la case; par défaut: désactivé.
 C'est une préférence par profil. Les choix sauvegardés existants dépassent la valeur par défaut. Une préférence cachée peut être révélée via Paramètres > Visibilité; une commande désactivée peut nécessiter un autre réglage ou un contexte pris en charge.
+
+### Réglage : La première boucle définit le tempo et la tonalité du morceau
+<!-- article-id: Setting: First loop sets song tempo and key -->
+Keywords: setting: first loop sets song tempo and key reference controls options settings
+Situation: Paramètres > Général > Échantillons et rebondissement.
+
+Cochez la case; par défaut: activé.
+Quand c’est activé, la première vraie boucle déposée dans un nouveau morceau (Playlist, Channel Rack, Nouvelle piste > Fichier audio, Browser ou Finder) définit le tempo du morceau et, si la détection est sûre, sa tonalité après une analyse en arrière-plan, sans étirer le clip ; une seule annulation retire le clip et les deux valeurs. Les sons uniques sont ignorés. Un tempo ou une tonalité déjà choisis, des notes existantes, une carte de tempo, un clip audio temporisé, des enregistrements et des projets ouverts sont laissés tels quels. C'est une préférence par profil. Les choix sauvegardés existants dépassent la valeur par défaut. Une préférence cachée peut être révélée via Paramètres > Visibilité; une commande désactivée peut nécessiter un autre réglage ou un contexte pris en charge.
 
 ### Setting: Automatically check for updates
 <!-- article-id: Setting: Automatically check for updates -->

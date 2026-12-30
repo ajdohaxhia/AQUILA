@@ -4099,9 +4099,9 @@ Related: Freeze or bounce a track | Create sends, buses and sidechains
 
 ### Automatically fit dropped samples to project tempo
 Keywords: drag drop sample loop automatic fit stretch tempo key transpose BPM import playlist
-Drop a loop into the Playlist and it takes the song's tempo, and its key when the song has one: AQUILA stretches it and moves it to the nearest notes that fit, by up to six semitones. The first loop of a new song leads instead: the song takes the loop's tempo and key. The status line says what happened, and one Undo takes all of it back. The tempo comes from the file's name or its rhythm, the key from its name or its sound. A loop in the relative key (A minor in C major) already has the right notes and is not transposed.
+Drop a loop into the Playlist and it takes the song's tempo, and its key when the song has one: AQUILA stretches it and moves it to the nearest notes that fit, by up to six semitones. The first loop of a new song leads instead: the song takes the loop's tempo and key. It is placed at once without stretching and analysed in the background; if the song is playing, the result waits until it stops. A single kick or short shot does not count, and a tempo or key you chose yourself is never overridden. When the result arrives the short status message shows the tempo and key (for example `92 BPM, D# minor`), and one Undo removes the clip and both song values together. This works from the Playlist, Channel Rack, New track > Audio file, Browser and Finder. The tempo comes from the file's name or its rhythm, the key from its name or its sound; the filename wins when it agrees with the audio (including half or double time), otherwise the sound wins. A loop in the relative key (A minor in C major) already has the right notes and is not transposed.
 
-To keep dropped files as they are, turn off **Settings > General > Samples and bouncing > Fit dropped loops to the song's tempo and key**. Existing clips are not changed.
+Turn off **Settings > General > Samples and bouncing > First loop sets song tempo and key** to stop a new song taking tempo and key from its first loop. To keep dropped files as they are, turn off **Settings > General > Samples and bouncing > Fit dropped loops to the song's tempo and key**. Existing clips are not changed.
 
 One-shots, files longer than 45 seconds without a tempo in their name, and files larger than 256 MiB keep their speed and pitch. Automatic detection can choose half or double time; use the clip's Stretch / fit options to correct it. Recordings and rendered bounces do not use this import preference. Undo removes the placement; redo restores its fit. The project's channel stretch settings are saved with it.
 
@@ -7209,6 +7209,13 @@ Location: Settings > General > Samples and bouncing.
 
 Checkbox; default: on.
 This is a per-profile preference. Existing saved choices override the default. A hidden preference can be revealed through Settings > Visibility; a disabled control may require another setting or a supported context.
+
+### Setting: First loop sets song tempo and key
+Keywords: setting: first loop sets song tempo and key reference controls options settings
+Location: Settings > General > Samples and bouncing.
+
+Checkbox; default: on.
+When on, the first real loop placed into a fresh song (Playlist, Channel Rack, New track Audio file, Browser or Finder) sets the song's tempo and, when confident, its key after a background analysis, without stretching the clip; one Undo removes the clip and both song values together. One-shots are ignored. A tempo or key you already chose, existing notes, a tempo map, a timed audio clip, recordings and opened project files are left alone. This is a per-profile preference. Existing saved choices override the default. A hidden preference can be revealed through Settings > Visibility; a disabled control may require another setting or a supported context.
 
 ### Setting: Automatically check for updates
 Keywords: setting: automatically check for updates reference controls options settings
