@@ -4587,11 +4587,18 @@ pub fn import_audio_clip(s: &mut State, path: &str, from: u16, tick: u32) -> Res
 /// Drop on the Playlist timeline, moving down to an available visible lane when clips overlap.
 /// `TRACKS`: under the last track.
 pub fn drop_audio_clip(s: &mut State, path: &str, from: u16, tick: u32) -> Result<usize, &'static str> {
-    if !crate::attached_mixer::mirror_structure(s) { return place_imported_audio(s, path, from, tick, true); }
-    // It may bring a track with it: one step all the same.
-    let before = s.history.begin_sequence();
-    let placed = place_imported_audio(s, path, from, tick, true);
-    crate::history::end_sequence(s, before, "Arranger edit");
+    let placed = if !crate::attached_mixer::mirror_structure(s) {
+        place_imported_audio(s, path, from, tick, true)
+    } else {
+        // It may bring a track with it: one step all the same.
+        let before = s.history.begin_sequence();
+        let placed = place_imported_audio(s, path, from, tick, true);
+        crate::history::end_sequence(s, before, "Arranger edit");
+        placed
+    };
+    if let Ok(clip) = placed {
+        crate::loop_fit::after_clip_placement(s, path, clip);
+    }
     placed
 }
 
@@ -4806,9 +4813,12 @@ fn workflow_pass_playlist_places_consecutive_audio_with_one_undo() {
 /// `State::clip_colors`.
 pub fn add_audio_clip(s: &mut State, path: &str, track: u16, tick: u32) -> Option<usize> {
     let secs=s.playlist.wave_now(path)?.secs();
-    let fit=crate::loop_fit::fitted(s,path);
+    let fit=if crate::loop_fit::first_loop_takes_song(s) { None } else { crate::loop_fit::fitted(s,path) };
     let i=add_audio_clip_fitted(s, path, tick, "Arranger edit", fit, None, |_| track)?;
     if let Some(window)=crate::browser_preview::import_window(path){let length=fitted_drop_length(s,tick,secs,Some(window),fit.map(|fit|fit.beats));let clip=&mut arr_mut(s).clips[i];clip.window=Some(window);clip.length=length;}
+    if !s.history.sequence {
+        crate::loop_fit::after_clip_placement(s, path, i);
+    }
     Some(i)
 }
 

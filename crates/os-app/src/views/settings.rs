@@ -1196,6 +1196,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                             rows.push(Check(pref.label, pref.default));
                         }
                     }
+                    rows.push(Check(crate::prefs::FIRST_LOOP_SETS_SONG.label, crate::prefs::FIRST_LOOP_SETS_SONG.default));
                     rows
                 }),
                 gf("Plugin windows", true, vec![

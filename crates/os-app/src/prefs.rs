@@ -718,6 +718,8 @@ pub const DETACHED_DROPS: Check = Check { key: "playlist_detached_drops", label:
 /// General > Samples and bouncing: apply source-tempo detection when importing Playlist audio.
 /// Tests drop tones and silence for other reasons, and ask for it where they mean it.
 pub const FIT_DROPS: Check = Check { key: "playlist_fit_sample_drops", label: "Fit dropped loops to the song's tempo and key", default: cfg!(not(test)) };
+/// General > Samples and bouncing: the first real loop put into a fresh song sets its tempo and key.
+pub const FIRST_LOOP_SETS_SONG: Check = Check { key: "first_loop_sets_song", label: "First loop sets song tempo and key", default: cfg!(not(test)) };
 
 /// Appearance: the 3036 theme's Synthwave animation (`crate::synthwave`).
 pub const SYNTHWAVE: Check = Check { label: "Synthwave", key: "appearance_3036_synthwave", default: false };
@@ -736,6 +738,7 @@ pub const CHECKS: &[&Check] = &[
     &LEGACY_BROWSER,
     &BOUNCE_FREE,
     &FIT_DROPS,
+    &FIRST_LOOP_SETS_SONG,
     &ATTACHED_NAMES,
     &ATTACHED_DROPS,
     &ATTACHED_STRUCTURE,
@@ -1689,14 +1692,14 @@ main_gui_scaling = 200%
     /// those of Main GUI scaling) and keeps the one picked.
     #[test]
     fn sample_and_display_scaling_settings() {
-        let checks = |s: &Store| [&FAST_SAMPLE_PREVIEW, &AUTO_KEEP_ON_DISK, &THREADED_SAMPLE_LOADING].map(|c| check_in(s, c));
+        let checks = |s: &Store| [&FAST_SAMPLE_PREVIEW, &AUTO_KEEP_ON_DISK, &THREADED_SAMPLE_LOADING, &FIRST_LOOP_SETS_SONG].map(|c| check_in(s, c));
         let combos = |s: &Store| (index_in(s, &CURSORS_SCALING), index_in(s, &LEGACY_SCALING));
         let s = Store::parse("");
-        assert_eq!((checks(&s), combos(&s)), ([true, true, false], (0, 0)), "as found");
+        assert_eq!((checks(&s), combos(&s)), ([true, true, false, false], (0, 0)), "as found");
         let s = Store::parse(
-            "fast_sample_preview=0\nauto_keep_long_audio_on_disk=0\nthreaded_project_sample_loading=1\ncursors_scaling=250%\nlegacy_scaling=300%\n",
+            "fast_sample_preview=0\nauto_keep_long_audio_on_disk=0\nthreaded_project_sample_loading=1\nfirst_loop_sets_song=1\ncursors_scaling=250%\nlegacy_scaling=300%\n",
         );
-        assert_eq!((checks(&s), combos(&s)), ([false, false, true], (8, 3)));
+        assert_eq!((checks(&s), combos(&s)), ([false, false, true, true], (8, 3)));
         assert_eq!(&CURSORS_SCALING.choices[1..3], ["50%", "75%"]);
         assert_eq!(LEGACY_SCALING.choices, ["Main", "100%", "200%", "300%", "400%"]);
 
@@ -1705,7 +1708,7 @@ main_gui_scaling = 200%
         app.open_settings(settings::GENERAL);
         app.state.settings.folded.insert("Samples and bouncing");
         app.paint(&mut c, None);
-        for k in [&FAST_SAMPLE_PREVIEW, &AUTO_KEEP_ON_DISK, &THREADED_SAMPLE_LOADING] {
+        for k in [&FAST_SAMPLE_PREVIEW, &AUTO_KEEP_ON_DISK, &THREADED_SAMPLE_LOADING, &FIRST_LOOP_SETS_SONG] {
             let was = check(k);
             let r = hit_rect(&app, &Action::Settings(SAct::Check(k.label)));
             click(&mut app, &mut c, r);
@@ -1728,7 +1731,7 @@ main_gui_scaling = 200%
             click(&mut app, &mut c, item);
             assert_eq!(index(k), pick, "{}", k.label);
         }
-        for k in [&FAST_SAMPLE_PREVIEW, &AUTO_KEEP_ON_DISK, &THREADED_SAMPLE_LOADING] {
+        for k in [&FAST_SAMPLE_PREVIEW, &AUTO_KEEP_ON_DISK, &THREADED_SAMPLE_LOADING, &FIRST_LOOP_SETS_SONG] {
             set_check(k, k.default);
         }
         set_choice(&CURSORS_SCALING, 0);

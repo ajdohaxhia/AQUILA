@@ -164,9 +164,16 @@ pub fn run(app: &mut App, command: Command) -> Option<String> {
                 let n=mixer::add_track(&mut app.state,None);attached::bind(&mut app.state,row,n);n
             });
             let mut message=None;
+            let first_clip=pl::clips(&app.state).len();
+            let first_path=paths.first().cloned();
             for path in paths {message=run(app,Command::Sample{path,row,tick,mode});}
             if let Some(n)=output{crate::history::wrap_attached_instrument(&mut app.state, before,n,selected);}
             crate::history::end_sequence(&mut app.state, previous,"Drop samples on track header");
+            if let Some(path)=first_path
+                && pl::clips(&app.state).len()>first_clip
+            {
+                crate::loop_fit::after_clip_placement(&mut app.state, &path, first_clip);
+            }
             message
         }
         Command::Preference(mode) => { crate::prefs::set_text(KEY,&mode.min(3).to_string());app.invalidate();None }
@@ -206,6 +213,9 @@ pub fn run(app: &mut App, command: Command) -> Option<String> {
             if creates_output {crate::history::wrap_attached_instrument(s, before,output.unwrap(),selected);}
             crate::history::end_sequence(s, previous,"Drop audio on track header");
             attached::clear(s);
+            if !s.history.sequence {
+                crate::loop_fit::after_clip_placement(s, &path, clip);
+            }
             app.invalidate();
             Some(format!("Added {name} as {}",if mode==1{"an audio track"}else{"an audio clip"}))
         }

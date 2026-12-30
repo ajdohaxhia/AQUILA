@@ -417,6 +417,7 @@ pub(crate) fn set_tempo(s: &mut State, bpm: f64) {
 pub(crate) fn set_tempo_now(s: &mut State, bpm: f64) {
     let t = (bpm.clamp(TEMPO_MIN, TEMPO_MAX) * 1000.0).round() / 1000.0;
     if s.tempo != t {
+        s.first_loop.disarm();
         s.tempo = t;
         s.piano.dirty = true;
     }

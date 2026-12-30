@@ -142,6 +142,7 @@ pub(crate) fn set_tempo(s: &mut State, bpm: f64) {
 pub(crate) fn set_tempo_in(s: &mut State, bpm: f64, run: Option<crate::history::Run>) {
     let t = (bpm.clamp(TEMPO_MIN, TEMPO_MAX) * 1000.0).round() / 1000.0;
     if s.tempo() != t {
+        s.first_loop.disarm();
         let c = crate::control::command::Command::SetTempo { bpm: t };
         if let Err(e) = crate::control_ui::command(s, crate::control::command::TEMPO, run, vec![c]) {
             s.message = Some(e);

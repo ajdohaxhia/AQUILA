@@ -436,6 +436,7 @@ Measure your mix while its loudest part plays.	Измерьте микс во в
 Exports include the match, never the reference.	Экспорт содержит результат подбора, но не референс.
 Detect tempo and key	Определить темп и тональность
 Fit dropped loops to the song's tempo and key	Подгонять перетащенные лупы под темп и тональность песни
+First loop sets song tempo and key	Первый луп задаёт темп и тональность песни
 Use for the song	Применить к песне
 Fit to the song	Подогнать под песню
 Song set to {}	Песня: {}

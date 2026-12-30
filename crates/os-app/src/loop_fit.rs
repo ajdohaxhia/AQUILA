@@ -256,6 +256,9 @@ pub(crate) fn fitted(s: &State, path: &str) -> Option<Fitted> { fit(s, dropped(p
 /// Places a dropped file with its fit. The first loop of an untouched song leads it instead: the song takes its tempo
 /// and key, in one step with the loop.
 pub(crate) fn placing<T>(s: &mut State, path: &str, place: impl FnOnce(&mut State, Option<Fitted>) -> Result<T, &'static str>) -> Result<T, &'static str> {
+    // The new path owns the first loop of a fresh song: place it untouched and let the background analysis set the
+    // song's tempo/key (one undo step), instead of fitting it to the default tempo here.
+    if first_loop_takes_song(s) { return place(s, None); }
     let Some(found) = dropped(path, s.tempo) else { return place(s, None) };
     let untouched = s.history.done() == 0
         && s.project.arrangements.iter().all(|a| a.clips.is_empty())
@@ -300,6 +303,243 @@ impl FirstLoop {
     pub(crate) fn summary(self) -> String {
         let bpm = self.bpm.map(|b| format!("{} BPM", (b * 10.0).round() / 10.0));
         bpm.into_iter().chain(self.key.map(Key::long)).collect::<Vec<_>>().join(", ")
+    }
+}
+
+/// Where a first loop that is being analysed was put.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FirstLoopTarget {
+    /// On the Playlist, playing from audio channel `source`.
+    Clip { source: u16 },
+    /// In the Channel Rack, row `row`.
+    Channel { row: usize },
+}
+
+/// A background analysis of the first loop put into a fresh project.
+pub(crate) struct FirstLoopJob {
+    rx: std::sync::mpsc::Receiver<Option<FirstLoop>>,
+    result: Option<Option<FirstLoop>>,
+    pub(crate) target: FirstLoopTarget,
+    pub(crate) old_tempo: f64,
+    pub(crate) old_harmony: Option<(u8, u8, u8)>,
+    pub(crate) old_length: Option<u32>,
+    pub(crate) changes: u64,
+}
+
+/// State of "the first loop sets the song" in `State::first_loop`.
+#[derive(Default)]
+pub(crate) struct FirstLoopState {
+    /// The project is fresh and nobody has chosen its tempo or key.
+    pub(crate) armed: bool,
+    pub(crate) start_tempo: f64,
+    pub(crate) start_harmony: Option<(u8, u8, u8)>,
+    pub(crate) pending: Option<FirstLoopJob>,
+}
+
+impl FirstLoopState {
+    pub(crate) fn new(tempo: f64, harmony: Option<(u8, u8, u8)>) -> Self {
+        Self { armed: true, start_tempo: tempo, start_harmony: harmony, pending: None }
+    }
+
+    /// The user has chosen tempo/key or the project changed: `armed` stays off until a new project.
+    pub(crate) fn disarm(&mut self) {
+        self.armed = false;
+        self.pending = None;
+    }
+}
+
+/// Whether the project has nothing that already fixes its time or key, except the target placement itself.
+fn first_loop_material_ok(s: &State, target: Option<FirstLoopTarget>) -> bool {
+    if s.rec.recording() || s.rec.audio {
+        return false;
+    }
+    if s.project.patterns.iter().any(|p| !p.notes.is_empty()) {
+        return false;
+    }
+    if s.project.arrangements.iter().any(|a| !a.timeline.tempo.is_empty()) {
+        return false;
+    }
+    if !s.project.audio_warps.is_empty() || !s.project.vocal_edits.is_empty() {
+        return false;
+    }
+    let ignore_source = target.and_then(|t| match t {
+        FirstLoopTarget::Clip { source } => Some(source),
+        FirstLoopTarget::Channel { row } => s.project.channels.get(row).map(|c| c.index),
+    });
+    for channel in &s.project.channels {
+        if Some(channel.index) == ignore_source {
+            continue;
+        }
+        if channel.sound.stretch_time().is_some() {
+            return false;
+        }
+    }
+    true
+}
+
+/// Whether a drop into this song may take its tempo and key from its first loop (the preference is on).
+pub(crate) fn first_loop_takes_song(s: &State) -> bool {
+    crate::prefs::check(&crate::prefs::FIRST_LOOP_SETS_SONG)
+        && s.first_loop.armed
+        && s.session.path.is_none()
+        && s.session.file.is_none()
+        && s.tempo == s.first_loop.start_tempo
+        && s.project.harmony == s.first_loop.start_harmony
+        && first_loop_material_ok(s, None)
+}
+
+fn first_loop_eligible(s: &State, target: FirstLoopTarget) -> bool {
+    crate::prefs::check(&crate::prefs::FIRST_LOOP_SETS_SONG)
+        && s.first_loop.armed
+        && s.first_loop.pending.is_none()
+        && s.session.path.is_none()
+        && s.session.file.is_none()
+        && s.tempo == s.first_loop.start_tempo
+        && s.project.harmony == s.first_loop.start_harmony
+        && first_loop_material_ok(s, Some(target))
+}
+
+fn start_first_loop(s: &mut State, path: &str, target: FirstLoopTarget, old_length: Option<u32>) {
+    if !first_loop_eligible(s, target) {
+        return;
+    }
+    let bar_beats = f64::from(s.project.bar().0.max(1));
+    let path_owned = path.to_owned();
+    let (tx, rx) = std::sync::mpsc::channel();
+    let spawned = std::thread::Builder::new()
+        .name("first-loop".into())
+        .spawn(move || {
+            let result = (|| {
+                let file = std::path::Path::new(&path_owned);
+                if std::fs::metadata(file).ok()?.len() > 256 * 1024 * 1024 {
+                    return None;
+                }
+                let sample = os_engine::sample::load_shared(file).ok()?;
+                resolve_first_loop(&path_owned, &sample, bar_beats)
+            })();
+            let _ = tx.send(result);
+        })
+        .is_ok();
+    if !spawned {
+        return;
+    }
+    s.first_loop.pending = Some(FirstLoopJob {
+        rx,
+        result: None,
+        target,
+        old_tempo: s.tempo,
+        old_harmony: s.project.harmony,
+        old_length,
+        changes: s.history.changes(),
+    });
+}
+
+/// Called after an audio clip was placed (Playlist, New track's "Audio file", Browser, Finder): starts the background
+/// analysis when this can still be the project's first loop.
+pub(crate) fn after_clip_placement(s: &mut State, path: &str, clip: usize) {
+    let Some(source) = pl::clips(s).get(clip).and_then(|c| match c.source {
+        ClipSource::Channel(id) => Some(id),
+        _ => None,
+    }) else {
+        return;
+    };
+    let length = pl::clips(s).get(clip).map(|c| c.length);
+    start_first_loop(s, path, FirstLoopTarget::Clip { source }, length);
+}
+
+/// Called after a sample was loaded into a Channel Rack channel.
+pub(crate) fn after_channel_placement(s: &mut State, path: &str, row: usize) {
+    start_first_loop(s, path, FirstLoopTarget::Channel { row }, None);
+}
+
+fn apply_first_loop(app: &mut App, job: FirstLoopJob, first: FirstLoop) {
+    let s = &mut app.state;
+    let mut extra = Vec::new();
+    if let Some(bpm) = first.bpm
+        && bpm != job.old_tempo
+    {
+        extra.push(Snap::Tempo(job.old_tempo));
+    }
+    if let Some(key) = first.key
+        && job.old_harmony != Some(key.harmony())
+    {
+        extra.push(Snap::Harmony(job.old_harmony));
+    }
+    crate::history::amend_step(s, extra);
+    if let Some(bpm) = first.bpm {
+        s.tempo = bpm;
+        s.project.tempo = Some(bpm);
+        if let (Some(old_length), FirstLoopTarget::Clip { source }) = (job.old_length, job.target) {
+            let scaled = (f64::from(old_length) * bpm / job.old_tempo.max(1e-9)).round().max(1.0) as u32;
+            if let Some(clip) = s.project.arrangements.iter_mut().flat_map(|a| a.clips.iter_mut())
+                .find(|c| c.source == ClipSource::Channel(source))
+            {
+                clip.length = scaled;
+            }
+        }
+    }
+    if let Some(key) = first.key {
+        s.project.harmony = Some(key.harmony());
+        crate::harmony::restore(s);
+    }
+    s.piano.dirty = true;
+    s.first_loop.armed = false;
+    s.message = Some(first.summary());
+    app.invalidate();
+}
+
+/// Runs on the main tick: collects the background result, waits while the song plays, respects the user's tempo/key
+/// and merges the result into the placement's one undo step.
+pub(crate) fn first_loop_tick(app: &mut App) {
+    let Some(job) = app.state.first_loop.pending.as_mut() else { return; };
+    if !crate::prefs::check(&crate::prefs::FIRST_LOOP_SETS_SONG) {
+        app.state.first_loop.pending = None;
+        return;
+    }
+    if job.result.is_none() {
+        match job.rx.try_recv() {
+            Ok(result) => job.result = Some(result),
+            Err(std::sync::mpsc::TryRecvError::Empty) => {}
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => job.result = Some(None),
+        }
+    }
+    let (target, old_tempo, old_harmony, changes, result) = {
+        let job = app.state.first_loop.pending.as_ref().unwrap();
+        (job.target, job.old_tempo, job.old_harmony, job.changes, job.result)
+    };
+    let still_eligible = app.state.first_loop.armed
+        && app.state.tempo == old_tempo
+        && app.state.project.harmony == old_harmony
+        && app.state.tempo == app.state.first_loop.start_tempo
+        && app.state.project.harmony == app.state.first_loop.start_harmony
+        && first_loop_material_ok(&app.state, Some(target));
+    if !still_eligible {
+        app.state.first_loop.disarm();
+        return;
+    }
+    if app.state.history.changes() != changes {
+        app.state.first_loop.pending = None;
+        app.state.first_loop.armed = false;
+        return;
+    }
+    let Some(result) = result else { return; };
+    if app.transport.playing() {
+        return;
+    }
+    let job = app.state.first_loop.pending.take().expect("pending job");
+    match result {
+        None => {
+            // A one-shot or a non-loop: keep waiting for the first real loop.
+        }
+        Some(first) => {
+            if let FirstLoopTarget::Clip { source } = job.target
+                && !pl::clips(&app.state).iter().any(|c| c.source == ClipSource::Channel(source))
+            {
+                app.state.first_loop.armed = false;
+                return;
+            }
+            apply_first_loop(app, job, first);
+        }
     }
 }
 
@@ -881,5 +1121,169 @@ mod tests {
      // Silence: ignored.
      let silent = os_engine::Sample { rate, left: vec![0.0; rate as usize * 4], right: vec![0.0; rate as usize * 4] };
      assert_eq!(resolve_first_loop("92 D#m Silent.wav", &silent, 4.0), None);
+ }
+
+ fn first_loop_app() -> App {
+     let mut app = App::new(None);
+     app.start_no_tracks();
+     crate::prefs::set_check(&crate::prefs::FIT_DROPS, true);
+     crate::prefs::set_check(&crate::prefs::FIRST_LOOP_SETS_SONG, true);
+     app
+ }
+
+ fn write_loop(dir: &std::path::Path, name: &str, bpm: f64, bars: usize, key: Option<(u8, bool)>) -> String {
+     let sample = synthetic_loop(bpm, bars, key, 22_050);
+     let mut interleaved = Vec::with_capacity(sample.left.len() * 2);
+     for i in 0..sample.left.len() {
+         interleaved.push(sample.left[i]);
+         interleaved.push(sample.right[i]);
+     }
+     let path = dir.join(name);
+     os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&path).unwrap(), 22_050, &interleaved).unwrap();
+     path.to_string_lossy().into_owned()
+ }
+
+ fn wait_until(app: &mut App, done: impl Fn(&App) -> bool) -> bool {
+     let start = std::time::Instant::now();
+     loop {
+         app.tick();
+         if done(app) { return true; }
+         if start.elapsed() > std::time::Duration::from_secs(3) { return false; }
+         std::thread::sleep(std::time::Duration::from_millis(5));
+     }
+ }
+
+ #[test]
+ fn first_loop_sets_tempo_and_key_without_stretching_and_is_one_undo() {
+     let dir = tempfile::tempdir().unwrap();
+     for (name, bpm, root, minor, want) in [
+         ("87 D#m Loop.wav", 87.0, 3u8, true, "87 BPM, D# minor"),
+         ("92 D#m Chick Fila.wav", 92.0, 3u8, true, "92 BPM, D# minor"),
+         ("140 BPM F Maj.wav", 140.0, 5u8, false, "140 BPM, F major"),
+         ("Loop.wav", 92.0, 3u8, true, "92 BPM, D# minor"),
+     ] {
+         let path = write_loop(dir.path(), name, bpm, 2, Some((root, minor)));
+         let mut app = first_loop_app();
+         let clip = pl::drop_audio_clip(&mut app.state, &path, 0, 0).expect("loop dropped");
+         // The clip is there at once, the song still waits for the background analysis.
+         assert_eq!(pl::clips(&app.state).len(), 1);
+         assert_eq!(app.state.tempo, 130.0, "{name}: tempo changed synchronously");
+         let channel = match pl::clips(&app.state)[clip].source {
+             ClipSource::Channel(id) => app.state.project.channel(id).unwrap(),
+             _ => panic!("audio clip expected"),
+         };
+         assert!(channel.sound.stretch_time().is_none(), "{name}: clip was stretched before analysis");
+         assert!(wait_until(&mut app, |a| (a.state.tempo - bpm).abs() < 0.2), "{name}: tempo not set");
+         assert_eq!(app.state.project.harmony, Some((root, if minor { 73 } else { 67 }, 0)), "{name}: key");
+         assert_eq!(app.state.message.as_deref(), Some(want), "{name}: message");
+         let clip_now = &pl::clips(&app.state)[clip];
+         assert_eq!(clip_now.length, 8 * u32::from(app.state.project.ppq), "{name}: clip ends on the bar grid");
+         assert_eq!(clip_now.pitch_semitones(), 0, "{name}: clip pitch changed");
+         let channel = match clip_now.source {
+             ClipSource::Channel(id) => app.state.project.channel(id).unwrap(),
+             _ => panic!("audio clip expected"),
+         };
+         assert!(channel.sound.stretch_time().is_none(), "{name}: clip stretched after analysis");
+         assert_eq!(app.state.history.done(), 1, "{name}: one undo step");
+         crate::history::undo(&mut app.state).unwrap();
+         assert_eq!((pl::clips(&app.state).len(), app.state.tempo, app.state.project.harmony), (0, 130.0, None), "{name}: undo");
+         crate::history::redo(&mut app.state).unwrap();
+         assert_eq!((app.state.tempo, app.state.project.harmony, pl::clips(&app.state)[clip].length), (bpm, Some((root, if minor { 73 } else { 67 }, 0)), 8 * u32::from(app.state.project.ppq)), "{name}: redo");
+     }
+ }
+
+ #[test]
+ fn first_loop_ignores_oneshots_names_wrong_names_and_second_loops() {
+     let dir = tempfile::tempdir().unwrap();
+     let mut app = first_loop_app();
+     // One kick does not count: the song stays untouched and waits for a real loop.
+     let kick = synthetic_kick(22_050, 0.45);
+     let kick_path = dir.path().join("808 Kick.wav");
+     let mut interleaved = Vec::with_capacity(kick.left.len() * 2);
+     for i in 0..kick.left.len() { interleaved.push(kick.left[i]); interleaved.push(kick.right[i]); }
+     os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&kick_path).unwrap(), 22_050, &interleaved).unwrap();
+     pl::drop_audio_clip(&mut app.state, kick_path.to_str().unwrap(), 0, 0).unwrap();
+     std::thread::sleep(std::time::Duration::from_millis(300));
+     app.tick();
+     assert_eq!((app.state.tempo, app.state.project.harmony), (130.0, None), "a one-shot must not set the song");
+
+     // Wrong name: the ear wins. No name: the ear supplies tempo and key.
+     let wrong = write_loop(dir.path(), "120 BPM Am Wrong.wav", 87.0, 2, Some((3, true)));
+     pl::drop_audio_clip(&mut app.state, &wrong, 1, 0).unwrap();
+     assert!(wait_until(&mut app, |a| (a.state.tempo - 87.0).abs() < 0.2));
+     assert_eq!(app.state.project.harmony, Some((3, 73, 0)));
+     assert_eq!(app.state.message.as_deref(), Some("87 BPM, D# minor"));
+
+     // A second, different loop changes nothing about tempo/key.
+     let second = write_loop(dir.path(), "140 BPM F Maj.wav", 140.0, 2, Some((5, false)));
+     pl::drop_audio_clip(&mut app.state, &second, 2, 0).unwrap();
+     std::thread::sleep(std::time::Duration::from_millis(300));
+     app.tick();
+     assert_eq!((app.state.tempo, app.state.project.harmony), (87.0, Some((3, 73, 0))), "the second loop must not change the song");
+ }
+
+ #[test]
+ fn first_loop_never_overrides_a_tempo_or_key_the_user_chose() {
+     let dir = tempfile::tempdir().unwrap();
+     let path = write_loop(dir.path(), "92 D#m Chick Fila.wav", 92.0, 2, Some((3, true)));
+     for (tempo, key) in [(101.0, None), (130.0, Some((0u8, 67u8)))] {
+         let mut app = first_loop_app();
+         if tempo != 130.0 { app.set_tempo(tempo); }
+         if let Some((root, scale)) = key {
+             crate::harmony::run(&mut app, crate::harmony::HCmd::SongKey(root, scale as usize));
+         }
+         pl::drop_audio_clip(&mut app.state, &path, 0, 0).unwrap();
+         std::thread::sleep(std::time::Duration::from_millis(300));
+         app.tick();
+         assert_eq!(app.state.tempo, tempo, "user tempo kept");
+         assert_eq!(app.state.project.harmony, key.map(|(r, s)| (r, s, 0)), "user key kept");
+     }
+ }
+
+ #[test]
+ fn first_loop_waits_while_playing_and_does_not_run_in_an_opened_project() {
+     let dir = tempfile::tempdir().unwrap();
+     let path = write_loop(dir.path(), "92 D#m Chick Fila.wav", 92.0, 2, Some((3, true)));
+     let mut app = first_loop_app();
+     pl::drop_audio_clip(&mut app.state, &path, 0, 0).unwrap();
+     // The song is playing while the result arrives: the song keeps its tempo until Stop.
+     app.transport.pretend_at(0.0, true);
+     for _ in 0..80 { app.tick(); std::thread::sleep(std::time::Duration::from_millis(5)); }
+     assert_eq!(app.state.tempo, 130.0, "result must wait for playback to stop");
+     app.transport.stop();
+     assert!(wait_until(&mut app, |a| (a.state.tempo - 92.0).abs() < 0.2), "result applies after Stop");
+     assert_eq!(app.state.project.harmony, Some((3, 73, 0)));
+
+     // An opened project never takes tempo/key from a dropped loop.
+     let saved = dir.path().join("Opened.lemon");
+     app.save_to(saved.clone());
+     let mut reopened = App::new(Some(saved));
+     assert_eq!(reopened.state.tempo, 92.0);
+     let other = write_loop(dir.path(), "140 BPM F Maj.wav", 140.0, 2, Some((5, false)));
+     pl::drop_audio_clip(&mut reopened.state, &other, 1, 0).unwrap();
+     std::thread::sleep(std::time::Duration::from_millis(300));
+     reopened.tick();
+     assert_eq!((reopened.state.tempo, reopened.state.project.harmony), (92.0, Some((3, 73, 0))), "opened project keeps its song");
+ }
+
+ #[test]
+ fn first_loop_works_from_channel_rack_and_new_track_audio_file() {
+     let dir = tempfile::tempdir().unwrap();
+     let path = write_loop(dir.path(), "92 D#m Chick Fila.wav", 92.0, 2, Some((3, true)));
+     let mut app = first_loop_app();
+     app.samples_to_rack(vec![path], None);
+     assert!(wait_until(&mut app, |a| (a.state.tempo - 92.0).abs() < 0.2), "channel rack first loop sets tempo");
+     assert_eq!(app.state.project.harmony, Some((3, 73, 0)));
+     assert_eq!(app.state.history.done(), 1, "channel load and song values are one undo step");
+     crate::history::undo(&mut app.state).unwrap();
+     assert_eq!((app.state.tempo, app.state.project.harmony, app.state.project.channels.len()), (130.0, None, 0), "undo removes the channel and the song values");
+     crate::history::redo(&mut app.state).unwrap();
+     assert_eq!((app.state.tempo, app.state.project.harmony), (92.0, Some((3, 73, 0))), "redo restores both");
+
+     let path = write_loop(dir.path(), "140 BPM F Maj.wav", 140.0, 2, Some((5, false)));
+     let mut app = first_loop_app();
+     crate::new_tracks::file(&mut app, std::path::PathBuf::from(path));
+     assert!(wait_until(&mut app, |a| (a.state.tempo - 140.0).abs() < 0.2), "New track Audio file first loop sets tempo");
+     assert_eq!(app.state.project.harmony, Some((5, 67, 0)));
  }
 }

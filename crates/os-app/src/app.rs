@@ -1566,6 +1566,8 @@ pub struct State {
     /// Channel rack selection, filters, view options, graph editor, loops (spec: ui/channel-rack.md §7-22).
     pub rack: crate::rack::RackUi,
     pub(crate) loop_starter: Option<Box<crate::loop_starter::Form>>,
+    /// The first real loop of a fresh project sets its tempo and key (`crate::loop_fit`).
+    pub(crate) first_loop: crate::loop_fit::FirstLoopState,
     /// Rows show mini piano rolls instead of steps.
     pub rack_roll_view: bool,
     /// Channel shown in the plugin window, and where that window is.
@@ -2346,6 +2348,7 @@ impl App {
         let project = test_project();
         #[cfg(not(test))]
         let project = default_project();
+        let first_harmony = project.harmony;
         use crate::vintage::Featured;
         let featured = Featured::load();
         #[cfg(test)]
@@ -2406,6 +2409,7 @@ impl App {
                 rack_scroll_x: 0.0,
                 rack: Default::default(),
                 loop_starter: None,
+                first_loop: crate::loop_fit::FirstLoopState::new(130.0, first_harmony),
                 rack_roll_view: false,
                 plugin_channel: 0,
                 plugin_moved: false,
@@ -4011,6 +4015,7 @@ impl App {
         s.piano.reset();
         s.playlist.reset();
         s.start_free = false;
+        s.first_loop = Default::default();
         s.dock.forget_cycle();
         s.session.history.reset();
         s.session.control.reset();
@@ -4050,6 +4055,7 @@ impl App {
         // FL's default template is saved in pattern mode.
         s.song_mode = false;
         crate::harmony::restore(s);
+        s.first_loop = crate::loop_fit::FirstLoopState::new(s.tempo, s.project.harmony);
         crate::playlist_controls::load_references(s);
         s.session.control.event(&crate::control::By::User, "opened", "New project", Vec::new());
         crate::playlist::load_view(s);
@@ -6089,6 +6095,7 @@ impl App {
         let t = bpm.clamp(10.0, 522.0);
         let changed = self.state.tempo != t;
         if changed {
+            self.state.first_loop.disarm();
             if step && !matches!(self.drag,Some(Drag::Tempo{..})) {
                 let old=self.state.tempo;
                 crate::history::record(&mut self.state,"Tempo",crate::history::Snap::Tempo(old));
@@ -6575,6 +6582,7 @@ impl App {
             self.invalidate();
         }
         self.follow_work();
+        crate::loop_fit::first_loop_tick(self);
         self.state.session.flush_written();
         crate::arranger::tick(self);
         crate::harmony::tick(self, std::time::Instant::now());
@@ -7782,6 +7790,7 @@ impl App {
         } else {
             s.session.project.channels[row].name = stem.clone();
         }
+        let hook_path = path.clone();
         let ch = &mut s.session.project.channels[row];
         crate::rack::read_tags(ch, std::path::Path::new(&path));
         ch.sample_path = Some(path);
@@ -7790,6 +7799,9 @@ impl App {
         crate::rack::added_channel(s, row);
         s.piano.dirty = true;
         s.message = Some(format!("{} loaded in ML Sampler", stem.unwrap_or_default()));
+        if !s.history.sequence {
+            crate::loop_fit::after_channel_placement(s, &hook_path, row);
+        }
         self.invalidate();
     }
 

@@ -816,6 +816,7 @@ fn set_song_key(app: &mut App, key: Option<(u8, usize)>) {
     let flags = before.map_or(0, |(_, _, flags)| flags);
     let after = key.map(|(root, scale)| (root, scale as u8, flags));
     if after == before { return; }
+    s.first_loop.disarm();
     crate::history::record(s, "Key", crate::history::Snap::Harmony(before));
     s.project.harmony = after;
     // Without a key the piano roll has no scale to keep to.
@@ -1324,6 +1325,7 @@ pub fn run(app: &mut App, cmd: HCmd) {
     if matches!(cmd, Root(_) | Scale(_) | EditSnap | MidiSnap | TypingSnap | Shade | ScaleOnly)
         && app.state.project.harmony != Some(config)
     {
+        app.state.first_loop.disarm();
         app.state.project.harmony = Some(config);
         app.state.piano.dirty = true;
     }

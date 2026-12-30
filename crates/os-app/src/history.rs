@@ -1208,6 +1208,26 @@ pub fn wrap_attached_instrument(s: &mut State, playlist: crate::playlist::Snapsh
     });
 }
 
+/// Adds `extra` to the newest done step, in order after the step's own snapshot, as one `Snap::Steps`: a single Undo
+/// restores both the edit and these changes. Used when a background result belongs to the placement step that is still
+/// the newest one (the first loop's tempo and key).
+pub fn amend_step(s: &mut State, extra: Vec<Snap>) {
+    if extra.is_empty() { return; }
+    let Some(i) = s.history.done.checked_sub(1).filter(|&i| i < s.history.steps.len()) else { return; };
+    let Some(current) = for_app(&s.history.steps[i].snap).cloned() else { return; };
+    let mut steps = match current {
+        Snap::Steps(v, false) => v,
+        other => vec![other],
+    };
+    steps.extend(extra);
+    let snap = Snap::Steps(steps, false);
+    let expected = s.collaborating.then(|| Box::new(to_session(snap.clone())));
+    s.history.steps[i].snap = to_session(snap);
+    if let Some(expected) = expected {
+        s.history.steps[i].expected = Some(expected);
+    }
+}
+
 /// Records step `name`: `snap` holds what the edit is about to change. Undone steps are dropped (a new action ends
 /// their branch), and the oldest step past Maximum undo levels.
 pub fn record(s: &mut State, name: &'static str, snap: Snap) {
