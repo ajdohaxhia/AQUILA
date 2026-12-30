@@ -131,16 +131,22 @@ async fn released(stop: std::sync::mpsc::Receiver<()>) {
 
 /// The most a portal round-trip may take. A portal that never answers (dead, hung, or no backend in the session) must not
 /// park the thread forever; the worst case is a lost screen-saver inhibit, never a hang.
-#[cfg(any(target_os = "linux", test))]
+#[cfg(target_os = "linux")]
 const PORTAL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
 /// Runs one portal call with a time limit. `None` means the portal failed or did not answer in time.
 #[cfg(target_os = "linux")]
 async fn bounded<T>(call: impl std::future::Future<Output = ashpd::Result<T>>) -> Option<T> {
+    bounded_within(call, PORTAL_TIMEOUT).await
+}
+
+/// `bounded` with the limit passed in, so the timeout can be tested without waiting the full portal deadline.
+#[cfg(target_os = "linux")]
+async fn bounded_within<T>(call: impl std::future::Future<Output = ashpd::Result<T>>, limit: std::time::Duration) -> Option<T> {
     futures_lite::future::race(
         async { call.await.ok() },
-        async {
-            async_io::Timer::after(PORTAL_TIMEOUT).await;
+        async move {
+            async_io::Timer::after(limit).await;
             None
         },
     )
@@ -208,60 +214,53 @@ mod tests {
         );
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn hanging_portal_drop_returns_fast_and_times_out() {
-        struct NonJoiningHold {
-            _stop: std::sync::mpsc::Sender<()>,
-        }
-        let (drop_tx, drop_rx) = std::sync::mpsc::channel();
-        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        use std::time::{Duration, Instant};
+
+        // A real portal call that never answers hits the same time limit `bounded` uses (shortened so the test is fast).
+        let start = Instant::now();
+        let answer = async_io::block_on(bounded_within(
+            std::future::pending::<ashpd::Result<()>>(),
+            Duration::from_millis(60),
+        ));
+        let took = start.elapsed();
+        assert_eq!(answer, None, "a hanging portal call must time out");
+        assert!((Duration::from_millis(50)..Duration::from_secs(1)).contains(&took), "timeout took {took:?}");
+        assert_eq!(PORTAL_TIMEOUT, Duration::from_secs(10));
+
+        // Dropping the real hold only drops its stop sender; the real released() wait ends and the worker is not joined.
         let (stop, rx) = std::sync::mpsc::channel::<()>();
-        std::thread::spawn(move || {
-            let (call_tx, call_rx) = std::sync::mpsc::channel();
-            std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_secs(5));
-                let _ = call_tx.send(());
-            });
-            let _ = call_rx.recv_timeout(std::time::Duration::from_millis(120));
-            let _ = is_disconnected(&rx);
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        let worker = std::thread::spawn(move || {
+            async_io::block_on(released(rx));
             let _ = done_tx.send(());
         });
-        let hold = NonJoiningHold { _stop: stop };
-        std::thread::spawn(move || {
-            drop(hold);
-            let _ = drop_tx.send(());
-        });
-        assert!(
-            drop_rx.recv_timeout(std::time::Duration::from_millis(50)).is_ok(),
-            "Drop blocked waiting on a hanging portal request"
-        );
-        assert!(
-            done_rx.recv_timeout(std::time::Duration::from_secs(1)).is_ok(),
-            "worker thread did not finish within timeout"
-        );
-        assert_eq!(PORTAL_TIMEOUT, std::time::Duration::from_secs(10));
+        let hold = PlatformHold { _stop: stop };
+        let dropped = Instant::now();
+        drop(hold);
+        assert!(dropped.elapsed() < Duration::from_millis(50), "dropping PlatformHold blocked the UI thread");
+        done_rx.recv_timeout(Duration::from_secs(1)).expect("worker did not stop waiting after PlatformHold was dropped");
+        worker.join().unwrap();
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn rapid_open_close_drops_every_hold_without_blocking() {
         use std::sync::atomic::{AtomicUsize, Ordering};
         use std::sync::Arc;
 
-        struct NonJoiningHold {
-            _stop: std::sync::mpsc::Sender<()>,
-        }
         let finished = Arc::new(AtomicUsize::new(0));
         let start = std::time::Instant::now();
         for _ in 0..20 {
             let (stop, rx) = std::sync::mpsc::channel::<()>();
             let done = finished.clone();
             std::thread::spawn(move || {
-                while !is_disconnected(&rx) {
-                    std::thread::sleep(std::time::Duration::from_millis(20));
-                }
+                async_io::block_on(released(rx));
                 done.fetch_add(1, Ordering::SeqCst);
             });
-            let hold = NonJoiningHold { _stop: stop };
+            let hold = PlatformHold { _stop: stop };
             drop(hold);
         }
         assert!(
