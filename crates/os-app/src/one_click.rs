@@ -613,6 +613,26 @@ impl App {
     pub(crate) fn one_click_starting(&self) -> bool {
         self.audio_rec.as_ref().is_some_and(|r| !r.ending)
     }
+
+}
+
+impl AudioRec {
+    /// The take's file label while it is being written (the `.part` name without the raw suffix), for displays.
+    pub(crate) fn take_label(&self) -> Option<String> {
+        let part = self.recorder.as_ref()?.part();
+        let name = part.file_name()?.to_string_lossy();
+        Some(name.strip_suffix(".part").unwrap_or(&name).to_string())
+    }
+
+    /// Where the take started in the song (ticks), kept so "Record again" can return there.
+    pub(crate) fn start_tick(&self) -> u32 {
+        self.start_tick
+    }
+
+    /// Taking in has stopped and the disk writer is still finishing the file.
+    pub(crate) fn ending(&self) -> bool {
+        self.ending
+    }
 }
 
 fn finish_replacement(s: &mut State, r: AudioRec, rate: u32) -> String {

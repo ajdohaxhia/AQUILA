@@ -48,6 +48,18 @@ pub struct WebUi {
     last_publish: Option<Instant>,
     last_devices: Option<Instant>,
     commands_run: u64,
+    /// The outcome of the newest command, published with the snapshot so the phone sees what really happened.
+    pub ack: Option<Ack>,
+    /// Where the audio take seen by Remote started (ticks): "Record again" returns there.
+    pub last_pass_start: Option<u32>,
+}
+
+/// Outcome of one remote command, keyed by the command id the phone sent.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Ack {
+    pub id: String,
+    pub ok: bool,
+    pub message: Option<String>,
 }
 
 impl Default for WebUi {
@@ -67,6 +79,8 @@ impl Default for WebUi {
             last_publish: None,
             last_devices: None,
             commands_run: 0,
+            ack: None,
+            last_pass_start: None,
         }
     }
 }
@@ -444,16 +458,44 @@ fn set_vocal(app: &mut App, track: u16, control: &str, percent: f64) -> Result<(
     }
 }
 
+/// Bar and beat of `tick` through the arrangement's meter map (project bar before the first time signature).
+fn musical_position(s: &State, tick: f64) -> (u32, u32) {
+    let tick = tick.max(0.0);
+    let regions = s.project.marker_bars(crate::playlist::markers(s));
+    let mut before = 0u32;
+    for (i, &(start, bar_len, (_num, den))) in regions.iter().enumerate() {
+        let next = regions.get(i + 1).map(|r| r.0);
+        let bar_len = f64::from(bar_len.max(1));
+        if tick >= f64::from(start) && next.is_none_or(|next| tick < f64::from(next)) {
+            let beat = (f64::from(s.project.ppq.max(1)) * 4.0 / f64::from(den.max(1))).max(1.0);
+            let rel = tick - f64::from(start);
+            let bars = (rel / bar_len).floor().max(0.0);
+            let within = rel - bars * bar_len;
+            let beat_index = (within / beat).floor().max(0.0);
+            return (before + bars as u32 + 1, beat_index as u32 + 1);
+        }
+        if let Some(next) = next {
+            before += ((f64::from(next) - f64::from(start)) / bar_len).floor().max(0.0) as u32;
+        }
+    }
+    (1, 1)
+}
+
+/// Mixer row a recording command is about: the explicit track, else the selected mixer row. 0 (master) is never one.
+fn target_row(s: &State, cmd: &os_remote::Command) -> Option<u16> {
+    let row = cmd.track.unwrap_or(s.selected_mixer);
+    (row > 0 && crate::mixer::track(s, row).is_some()).then_some(row)
+}
+
+/// The phone's record screen shows the real project state: no invented take names, meters or punch flags.
 fn snapshot(app: &App) -> String {
     use serde_json::json;
     let s = &app.state;
-    let tps = crate::score_log_ui::ticks_per_second(s).max(1.0);
+    let map = s.project.tempo_map(s.tempo.max(1.0));
     let tick = app.transport.tick();
-    let time = tick / tps;
-    let ppq = f64::from(s.project.ppq.max(4));
-    let beats = f64::from(s.project.bar().0.max(1));
-    let bar = (tick / (ppq * beats) + 1.0).floor().max(1.0) as u32;
-    let beat = ((tick / ppq).floor().rem_euclid(beats) + 1.0) as u32;
+    // Song seconds follow the tempo map (tempo steps and ramps), not the current BPM alone.
+    let time = map.seconds(tick);
+    let (bar, beat) = musical_position(s, tick);
     let project = s.project.info.title.clone().unwrap_or_else(|| "Untitled".into());
     let mut tracks = Vec::new();
     for (i, t) in s.project.mixer.iter().enumerate().skip(1).take(16) {
@@ -466,16 +508,37 @@ fn snapshot(app: &App) -> String {
             "pan": t.pan.unwrap_or(0.0),
             "enabled": t.enabled,
             "solo": crate::mixer::soloed(s, i as u16),
-            "armed": t.armed,
+            "armed": t.armed || s.mixer.recording.armed.contains(&t.index),
         }));
     }
+    let armed_tracks: Vec<u16> = s.project.mixer.iter().skip(1)
+        .filter(|t| t.armed || s.mixer.recording.armed.contains(&t.index))
+        .map(|t| t.index).collect();
     let master = s.project.mixer.first().and_then(|t| t.volume).unwrap_or(0.8);
     let selected = s.project.mixer.iter().enumerate().skip(1).find(|(i, _)| *i == usize::from(s.selected_mixer)).map(|(i, _)| i).unwrap_or(1);
+    // The selected mixer track is the meter target; when another track is armed its meter is shown instead.
+    let target = if armed_tracks.contains(&s.selected_mixer) { s.selected_mixer } else { armed_tracks.first().copied().unwrap_or(s.selected_mixer) };
+    let meter = crate::mixer::track(s, target)
+        .and_then(|t| s.mixer.meters.get(usize::from(t.index)))
+        .copied();
+    let (level, peak_db, clipping) = match meter {
+        Some(m) => {
+            let db = m.db.iter().copied().fold(crate::meters::SILENT, f32::max);
+            let linear = if db > crate::meters::SILENT + 0.01 { 10f32.powf(db / 20.0).clamp(0.0, 1.0) } else { 0.0 };
+            (Some(f64::from(linear)), Some(f64::from(m.maximum)), Some(m.maximum >= 0.0))
+        }
+        None => (None, None, None),
+    };
+    let monitor = crate::recording_pickup::settings(s, s.selected_mixer);
+    let monitor_audible = monitor.monitor.audible(armed_tracks.contains(&s.selected_mixer));
+    let take = app.audio_rec.as_ref().and_then(|r| r.take_label());
+    let recording = app.audio_rec.is_some() || s.rec.recording() || app.track_rec.is_some();
+    let saving = app.audio_rec.as_ref().is_some_and(|r| r.ending());
     let vocals = vocal_state(app, s.selected_mixer);
     let lyrics: Vec<_> = s.project.arrangement().map(|arr| {
         arr.timeline.lyrics.iter().filter(|l| !l.text.trim().is_empty()).map(|l| {
-            let start = l.start.map(|t| f64::from(t) / tps);
-            let end = l.end.map(|t| f64::from(t) / tps);
+            let start = l.start.map(|t| map.seconds(f64::from(t)));
+            let end = l.end.map(|t| map.seconds(f64::from(t)));
             json!({"text": l.text, "start": start, "end": end})
         }).collect()
     }).unwrap_or_default();
@@ -483,7 +546,7 @@ fn snapshot(app: &App) -> String {
         let mut cur = -1i64;
         for (i, l) in arr.timeline.lyrics.iter().filter(|l| !l.text.trim().is_empty()).enumerate() {
             if let Some(st) = l.start {
-                if f64::from(st) / tps <= time + 0.05 {
+                if map.seconds(f64::from(st)) <= time + 0.05 {
                     cur = i as i64;
                 }
             }
@@ -498,35 +561,45 @@ fn snapshot(app: &App) -> String {
     } else {
         (lyrics, lyric_line)
     };
-    let armed_track = s.playlist.track;
     let playing = app.transport.playing();
+    // Punch in/out and "keep take" have no desktop action to call yet: say so instead of pretending.
+    let unavailable = json!({
+        "record.punch_in": "Punch in/out is not available from Remote: use the punch markers in AQUILA",
+        "record.punch_out": "Punch in/out is not available from Remote: use the punch markers in AQUILA",
+        "record.keep": "Keeping a take is automatic: nothing to confirm here",
+    });
+    let ack = s.remote.ack.as_ref().map(|a| json!({"id": a.id, "ok": a.ok, "message": a.message}));
+    let monitor_name = crate::mixer::track(s, s.selected_mixer).map(|m| m.recording.monitor.label()).unwrap_or("Off");
     json!({
         "project": project,
-        "bpm": s.tempo,
+        "bpm": app.transport.tempo().unwrap_or(s.tempo),
         "time": time,
         "bars": format!("{bar}.{beat}"),
         "playing": playing && !app.transport.paused(),
         "loop": s.project.playlist_loop.is_some(),
         "count_in": Opt::Precount.on(),
         "metronome": crate::metronome::on(),
-        "recording": playing && s.rec.armed,
-        "monitor": false,
+        "armed": s.rec.armed,
+        "recording": recording,
+        "saving": saving,
+        "monitor": monitor_audible,
+        "monitor_mode": monitor_name,
         "precount": Opt::Precount.on(),
-        "punch_in": s.rec.armed,
-        "punch_out": false,
-        "take": "--",
-        "level": 0.0,
-        "peak_db": -60.0,
-        "clipping": false,
+        "take": take,
+        "level": level,
+        "peak_db": peak_db,
+        "clipping": clipping,
         "tracks": tracks,
+        "armed_tracks": armed_tracks,
         "master": master,
         "master_db": if master > 0.0 { 20.0 * (master / 0.8).log10() } else { -60.0 },
         "selected_track": selected,
-        "armed_track": armed_track,
         "vocals": vocals,
         "lyrics": lyrics,
         "lyric_line": lyric_line,
         "lyrics_size": s.remote.lyrics_size,
+        "unavailable": unavailable,
+        "ack": ack,
         "transport_state": if app.transport.paused() { "Paused" } else if playing { "Playing" } else { "Stopped" },
     }).to_string()
 }
@@ -534,6 +607,82 @@ fn snapshot(app: &App) -> String {
 fn track_index(s: &State, cmd: &os_remote::Command) -> Option<usize> {
     let row = cmd.track.map(usize::from).unwrap_or(usize::from(s.selected_mixer));
     (row < s.project.mixer.len() && row > 0).then_some(row)
+}
+
+/// Stores the outcome of a command under the id the phone sent; the snapshot carries it back to the phone.
+fn acknowledge(app: &mut App, id: &str, result: Result<String, String>) {
+    let (ok, message) = match result {
+        Ok(message) => {
+            if !message.is_empty() {
+                app.state.message = Some(message.clone());
+            }
+            (true, (!message.is_empty()).then_some(message))
+        }
+        Err(reason) => {
+            app.state.message = Some(reason.clone());
+            (false, Some(reason))
+        }
+    };
+    app.state.remote.ack = Some(Ack { id: id.to_owned(), ok, message });
+    app.invalidate();
+}
+
+/// Arms or disarms a mixer track for recording through the desktop path (`arm_mixer_disk`), as a desired state.
+/// Never guesses a Playlist row from the mixer index: a bound lane, if any, comes from `attached_mixer::lane`.
+fn set_record_arm(app: &mut App, row: u16, want: bool) -> Result<String, String> {
+    if crate::mixer::track(&app.state, row).is_none() { return Err("No such mixer track".into()); }
+    if crate::mixer::locked(&app.state, row) { return Err(crate::mixer::LOCK_MESSAGE.into()); }
+    let was = app.state.mixer.recording.armed.contains(&row);
+    if want && !was {
+        if app.audio_rec.is_some() { return Err("Stop the current take before changing its recording arm".into()); }
+        let settings = crate::recording_pickup::settings(&app.state, row);
+        if settings.point == os_model::RecordingPoint::External && !app.state.mixer.recording.inputs.contains_key(&row) {
+            return Err("Choose an audio input in AQUILA's Mixer for this track".into());
+        }
+        if let Some(why) = app.arm_mixer_disk(row) { return Err(why); }
+        if !app.state.mixer.recording.armed.contains(&row) {
+            return Err("The track could not be armed".into());
+        }
+    } else if !want && was {
+        if let Some(why) = app.arm_mixer_disk(row) { return Err(why); }
+    }
+    // A strip's arm light and the recording arm are one state: keep them together even if another view changed one.
+    if crate::mixer::track(&app.state, row).is_some_and(|m| m.armed != want) {
+        let _ = app.arm_tracks(&[row], want);
+    }
+    if want {
+        if let Some(lane) = crate::attached_mixer::lane(&app.state, row) {
+            app.state.playlist.track = lane;
+        }
+    }
+    let name = crate::mixer::name(&app.state, row);
+    let message = if want { format!("{name} armed for recording") } else { format!("{name} disarmed") };
+    app.state.message = Some(message.clone());
+    app.invalidate();
+    Ok(message)
+}
+
+/// "Record again": wait until the last take's file is complete, return to where it started and start one pass.
+fn record_again(app: &mut App) -> Result<String, String> {
+    if app.audio_rec.is_some() || app.state.rec.audio || !app.state.mixer.recording.live.is_empty() {
+        return Err("The previous take is still being saved: wait for it to finish before recording again".into());
+    }
+    if app.transport.playing() {
+        return Err("Stop playback before recording again".into());
+    }
+    let Some(start) = app.state.remote.last_pass_start else {
+        return Err("There is no earlier take in this session to record again".into());
+    };
+    app.state.playlist.pos = start;
+    app.state.rec.armed = true;
+    app.act(Action::Play);
+    if app.state.rec.waiting {
+        Ok("Waiting for the input to record again".into())
+    } else if app.transport.playing() {
+        Ok("Recording again from the take's start".into())
+    } else {
+        Err(app.state.message.clone().unwrap_or_else(|| "Playback did not start: check the input and Record options in AQUILA".into()))
+    }
 }
 
 fn handle(app: &mut App, cmd: os_remote::Command) {
@@ -569,39 +718,57 @@ fn handle(app: &mut App, cmd: os_remote::Command) {
             app.set_tempo(value);
         }
         "record.arm" => {
-            if let Some(i) = cmd.track.map(usize::from).filter(|i| *i > 0 && *i < app.state.project.mixer.len()) {
-                if crate::mixer::locked(&app.state, i as u16) {
-                    say(app, crate::mixer::LOCK_MESSAGE);
-                    return;
-                }
-                let s = &mut app.state;
-                s.playlist.track = i.saturating_sub(1) as u16;
-                s.selected_mixer = i as u16;
-                if let Some(t) = crate::mixer::track_mut(s, i as u16) {
-                    t.armed = true;
-                }
-                if !s.mixer.recording.armed.contains(&(i as u16)) {
-                    s.mixer.recording.armed.insert(i as u16);
-                }
-                s.rec.armed = true;
-                crate::mixer::changed(s);
-                say(app, format!("Armed track {}", i));
-            }
+            // Desired state (1 = armed, 0 = disarmed; no value means armed), never a blind toggle.
+            let want = cmd.value.map_or(true, |v| v >= 0.5);
+            let result = match target_row(&app.state, &cmd) {
+                Some(row) => set_record_arm(app, row, want),
+                None => Err("Choose a track to arm".into()),
+            };
+            acknowledge(app, &cmd.id, result);
         }
-        "record.monitor" => say(app, "Input monitoring is set in AQUILA's Mixer"),
+        "record.monitor" => {
+            // 0 = Off, 1 = When armed, 2 = On; no value toggles On/Off for older pages.
+            let result = match target_row(&app.state, &cmd) {
+                Some(row) => {
+                    let now = crate::recording_pickup::settings(&app.state, row).monitor;
+                    let mode = match cmd.value {
+                        Some(v) if v < 0.5 => os_model::InputMonitoring::Off,
+                        Some(v) if v < 1.5 => os_model::InputMonitoring::Armed,
+                        Some(_) => os_model::InputMonitoring::On,
+                        None if now == os_model::InputMonitoring::On => os_model::InputMonitoring::Off,
+                        None => os_model::InputMonitoring::On,
+                    };
+                    match crate::recording_pickup::change(app, row, None, Some(mode)) {
+                        None => Ok(format!("Input monitoring: {}", mode.label())),
+                        Some(why) => Err(why),
+                    }
+                }
+                None => Err("Choose a track to monitor".into()),
+            };
+            acknowledge(app, &cmd.id, result);
+        }
         "record.precount" => app.act(Action::RecOpt(Opt::Precount)),
-        "record.punch_in" | "record.punch_out" => say(app, "Punch in/out is set in AQUILA's recording options"),
-        "record.keep" => say(app, "Take kept"),
+        "record.punch_in" | "record.punch_out" => acknowledge(app, &cmd.id,
+            Err("Punch in/out is not available from Remote: use the punch markers in AQUILA".into())),
+        "record.keep" => acknowledge(app, &cmd.id, Err("Keeping a take is automatic: nothing to confirm here".into())),
         "record.again" => {
-            say(app, "Previous take kept; recording again");
-            app.act(Action::Record);
+            let result = record_again(app);
+            acknowledge(app, &cmd.id, result);
         }
         "record.undo_take" => {
-            if let Some(step) = crate::history::undo(&mut app.state) {
-                say(app, format!("Undid: {step}"));
-            } else {
-                say(app, "Nothing to undo");
-            }
+            // Only the newest step, and only when it is a recorded take: a rename or a mixer edit between the take
+            // and this button must never be undone by mistake.
+            let result = match app.state.history.done.checked_sub(1).and_then(|i| app.state.history.steps.get(i)) {
+                Some(step) if step.name.as_ref() == crate::one_click::RECORDED => {
+                    match crate::history::undo(&mut app.state) {
+                        Some(name) => Ok(format!("Undid: {name}")),
+                        None => Err("Undo did not run: another shared edit protects this step".into()),
+                    }
+                }
+                Some(step) => Err(format!("The newest edit is \u{201c}{}\u{201d}, not a recorded take: undo it in AQUILA so other edits are not undone by mistake", step.name)),
+                None => Err("There is no recorded take to undo".into()),
+            };
+            acknowledge(app, &cmd.id, result);
         }
         "mixer.volume" => {
             if let Some(i) = track_index(&app.state, &cmd) {
@@ -695,6 +862,10 @@ fn handle(app: &mut App, cmd: os_remote::Command) {
 /// Called from `App::tick` on the application thread: drains remote commands and publishes state at a throttled rate.
 pub fn tick(app: &mut App) {
     let Some(server) = app.state.remote.server.as_ref() else { return };
+    let pass = app.audio_rec.as_ref().filter(|r| !r.ending()).map(|r| r.start_tick());
+    if let Some(start) = pass {
+        app.state.remote.last_pass_start = Some(start);
+    }
     server.live_mode(app.state.live.open);
     let commands = server.poll();
     for cmd in commands {
@@ -1062,6 +1233,230 @@ mod tests {
         assert!(app.state.remote.pending.is_empty());
         assert!(!enabled());
         assert!(std::net::TcpStream::connect(("127.0.0.1", port)).is_err(), "server port must close when Remote turns off");
+    }
+
+    fn plain_recording_app() -> App {
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(crate::app::test_project());
+        app.plugins.effects = crate::plugins::builtin_effects();
+        app.plugins.set_rate(48_000);
+        app
+    }
+
+    fn record_cmd(id: &str, name: &str, track: Option<u16>, value: Option<f64>) -> os_remote::Command {
+        os_remote::Command { id: id.into(), cmd: name.into(), track, value, text: None }
+    }
+
+    #[test]
+    fn remote_record_arm_is_desired_state_and_never_derives_a_playlist_row_from_the_mixer_index() {
+        let mut app = plain_recording_app();
+        // Track 2 records through the mixer pickup, so arming it needs no external input.
+        app.state.project.mixer.iter_mut().find(|m| m.index == 2).unwrap().recording.point =
+            os_model::RecordingPoint::Input;
+        // Two Playlist rows bound to mixer 2: neither is mixer index - 1 (row 1).
+        {
+            let arr = crate::playlist::arr_mut(&mut app.state);
+            while arr.tracks.len() <= 7 {
+                arr.tracks.push(os_model::PlaylistTrack::new(arr.tracks.len() as u32 + 1));
+            }
+            arr.tracks[4].attached_mixer = Some(2);
+            arr.tracks[7].attached_mixer = Some(2);
+        }
+        app.state.playlist.track = 3;
+        app.state.selected_mixer = 1;
+        let run = |app: &mut App, id: &str, track: Option<u16>, value: Option<f64>| {
+            handle(app, record_cmd(id, "record.arm", track, value));
+            app.state.remote.ack.clone().unwrap()
+        };
+        let ack = run(&mut app, "arm-1", Some(2), Some(1.0));
+        assert!(ack.ok && ack.id == "arm-1", "{ack:?}");
+        assert!(crate::mixer::track(&app.state, 2).unwrap().armed);
+        assert!(app.state.mixer.recording.armed.contains(&2) && app.state.rec.armed);
+        assert!(
+            app.state.playlist.track == 4 || app.state.playlist.track == 7,
+            "the bound lane comes from attached_mixer::lane, never mixer index - 1: {}",
+            app.state.playlist.track
+        );
+        assert!(!crate::mixer::track(&app.state, 1).unwrap().armed, "another track is not armed");
+        // Repeating the desired state changes nothing and is acknowledged again.
+        let ack = run(&mut app, "arm-2", Some(2), Some(1.0));
+        assert!(ack.ok && crate::mixer::track(&app.state, 2).unwrap().armed);
+        // Off, repeated off.
+        let ack = run(&mut app, "off-1", Some(2), Some(0.0));
+        assert!(ack.ok, "{ack:?}");
+        assert!(!crate::mixer::track(&app.state, 2).unwrap().armed && !app.state.mixer.recording.armed.contains(&2));
+        let ack = run(&mut app, "off-2", Some(2), Some(0.0));
+        assert!(ack.ok && !app.state.mixer.recording.armed.contains(&2));
+        // An explicit track wins over a stale mixer selection.
+        app.state.selected_mixer = 1;
+        let ack = run(&mut app, "arm-3", Some(2), Some(1.0));
+        assert!(ack.ok && app.state.mixer.recording.armed.contains(&2));
+        assert!(!app.state.mixer.recording.armed.contains(&1) && !crate::mixer::track(&app.state, 1).unwrap().armed);
+        // A non-existent track is refused.
+        let ack = run(&mut app, "arm-99", Some(99), Some(1.0));
+        assert!(!ack.ok && ack.message.as_deref().is_some_and(|m| m.contains("Choose a track")), "{ack:?}");
+        // Out-of-order ids: the last desired state applied wins, ids do not carry meaning.
+        let _ = run(&mut app, "z-later", Some(2), Some(0.0));
+        let ack = run(&mut app, "a-earlier", Some(2), Some(1.0));
+        assert!(ack.ok && app.state.mixer.recording.armed.contains(&2));
+        let _ = run(&mut app, "off-3", Some(2), Some(0.0));
+        // Missing external input: refused before touching arm flags, global record arm or song state.
+        app.state.rec.armed = false;
+        let ack = run(&mut app, "missing", Some(3), Some(1.0));
+        assert!(!ack.ok && ack.message.as_deref().unwrap_or_default().contains("input"), "{ack:?}");
+        assert!(!app.state.mixer.recording.armed.contains(&3));
+        assert!(!crate::mixer::track(&app.state, 3).unwrap().armed && !app.state.rec.armed);
+        // Locked track: refused with the mixer's own message and stays disarmed.
+        app.state.project.mixer.iter_mut().find(|m| m.index == 2).unwrap().edit_locked = true;
+        let ack = run(&mut app, "locked", Some(2), Some(1.0));
+        assert!(!ack.ok && ack.message.as_deref() == Some(crate::mixer::LOCK_MESSAGE), "{ack:?}");
+        assert!(!app.state.mixer.recording.armed.contains(&2) && !crate::mixer::track(&app.state, 2).unwrap().armed);
+        // The snapshot reads the same authoritative state back to the phone.
+        app.state.project.mixer.iter_mut().find(|m| m.index == 2).unwrap().edit_locked = false;
+        let _ = run(&mut app, "arm-4", Some(2), Some(1.0));
+        let snap: serde_json::Value = serde_json::from_str(&snapshot(&app)).unwrap();
+        assert_eq!(snap["armed_tracks"], serde_json::json!([2]));
+        assert_eq!(snap["tracks"][1]["armed"], true);
+        assert_eq!(snap["ack"]["id"], "arm-4");
+        assert_eq!(snap["ack"]["ok"], true);
+        let _ = run(&mut app, "off-4", Some(2), Some(0.0));
+    }
+
+    #[test]
+    fn remote_undo_take_refuses_when_the_newest_step_is_not_a_recorded_take() {
+        let mut app = plain_recording_app();
+        let snap = || crate::history::Snap::Steps(Vec::new(), false);
+        crate::history::record(&mut app.state, crate::one_click::RECORDED, snap());
+        crate::history::record(&mut app.state, "Track rename", snap());
+        let done = app.state.history.done;
+        handle(&mut app, record_cmd("u1", "record.undo_take", None, None));
+        let ack = app.state.remote.ack.clone().unwrap();
+        assert!(!ack.ok, "generic undo must not run for a different edit: {ack:?}");
+        assert!(ack.message.as_deref().is_some_and(|m| m.contains("Track rename")), "{ack:?}");
+        assert_eq!(app.state.history.done, done, "the rename stays");
+        // Once the user undoes the rename in AQUILA, the take is the newest step and can be undone from the phone.
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Track rename"));
+        handle(&mut app, record_cmd("u2", "record.undo_take", None, None));
+        let ack = app.state.remote.ack.clone().unwrap();
+        assert!(ack.ok, "{ack:?}");
+        assert_eq!(app.state.history.done, 0);
+        // A second press after the take was undone (or a failed take with no step) refuses and says so.
+        handle(&mut app, record_cmd("u3", "record.undo_take", None, None));
+        let ack = app.state.remote.ack.clone().unwrap();
+        assert!(!ack.ok && ack.message.as_deref().is_some_and(|m| m.contains("no recorded take")), "{ack:?}");
+        assert_eq!(app.state.history.done, 0);
+    }
+
+    #[test]
+    fn remote_monitor_uses_the_desktop_setting_and_punch_and_keep_are_explicitly_unavailable() {
+        let mut app = plain_recording_app();
+        app.state.selected_mixer = 2;
+        for (id, value, want) in [
+            ("m1", 2.0, os_model::InputMonitoring::On),
+            ("m2", 1.0, os_model::InputMonitoring::Armed),
+            ("m3", 0.0, os_model::InputMonitoring::Off),
+        ] {
+            handle(&mut app, record_cmd(id, "record.monitor", Some(2), Some(value)));
+            let ack = app.state.remote.ack.clone().unwrap();
+            assert!(ack.ok, "{ack:?}");
+            assert_eq!(crate::recording_pickup::settings(&app.state, 2).monitor, want);
+            let snap: serde_json::Value = serde_json::from_str(&snapshot(&app)).unwrap();
+            assert_eq!(snap["monitor_mode"], want.label());
+        }
+        // It is the desktop edit: one undo step named "Mixer recording options".
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Mixer recording options"));
+        assert_eq!(crate::recording_pickup::settings(&app.state, 2).monitor, os_model::InputMonitoring::Armed);
+        // Locked track: refused with the mixer's message and the setting is untouched.
+        app.state.project.mixer.iter_mut().find(|m| m.index == 2).unwrap().edit_locked = true;
+        handle(&mut app, record_cmd("m4", "record.monitor", Some(2), Some(2.0)));
+        let ack = app.state.remote.ack.clone().unwrap();
+        assert!(!ack.ok && ack.message.as_deref() == Some(crate::mixer::LOCK_MESSAGE), "{ack:?}");
+        assert_eq!(crate::recording_pickup::settings(&app.state, 2).monitor, os_model::InputMonitoring::Armed);
+        // Punch in/out and keep: explicit refusal with a reason, the project does not change.
+        let before = serde_json::to_string(&*app.state.project).unwrap();
+        for name in ["record.punch_in", "record.punch_out", "record.keep"] {
+            handle(&mut app, record_cmd(name, name, Some(2), None));
+            let ack = app.state.remote.ack.clone().unwrap();
+            assert!(!ack.ok && ack.message.as_deref().is_some_and(|m| !m.is_empty()), "{name}: {ack:?}");
+        }
+        assert_eq!(serde_json::to_string(&*app.state.project).unwrap(), before);
+        let snap: serde_json::Value = serde_json::from_str(&snapshot(&app)).unwrap();
+        for name in ["record.punch_in", "record.punch_out", "record.keep"] {
+            assert!(snap["unavailable"][name].is_string(), "{name}: {snap}");
+        }
+    }
+
+    #[test]
+    fn remote_record_again_waits_and_starts_one_pass_from_the_last_take_start() {
+        let mut app = plain_recording_app();
+        app.state.song_mode = true;
+        crate::mixer_recording::flag(Opt::Wait, false);
+        crate::mixer_recording::flag(Opt::Precount, false);
+        // No take seen in this session: refuse instead of toggling generic Record.
+        handle(&mut app, record_cmd("r0", "record.again", None, None));
+        let ack = app.state.remote.ack.clone().unwrap();
+        assert!(!ack.ok && ack.message.as_deref().is_some_and(|m| m.contains("no earlier take")), "{ack:?}");
+        assert!(!app.state.rec.armed && !app.transport.playing());
+        // The take started at tick 192: "again" returns there and starts exactly one pass.
+        app.state.remote.last_pass_start = Some(192);
+        app.state.playlist.pos = 0;
+        handle(&mut app, record_cmd("r1", "record.again", None, None));
+        let ack = app.state.remote.ack.clone().unwrap();
+        assert!(ack.ok, "{ack:?} message: {:?}", app.state.message);
+        assert_eq!(app.state.playlist.pos, 192);
+        assert!(app.state.rec.armed && app.transport.playing(), "one pass started");
+        // While playing it refuses instead of starting a second pass.
+        handle(&mut app, record_cmd("r2", "record.again", None, None));
+        let ack = app.state.remote.ack.clone().unwrap();
+        assert!(!ack.ok && ack.message.as_deref().is_some_and(|m| m.contains("Stop playback")), "{ack:?}");
+        assert!(app.transport.playing());
+        app.act(Action::Stop);
+        crate::mixer_recording::flag(Opt::Wait, true);
+        crate::mixer_recording::flag(Opt::Precount, true);
+    }
+
+    #[test]
+    fn snapshot_reports_the_real_meter_take_arm_and_mapped_time() {
+        let mut app = plain_recording_app();
+        app.state.selected_mixer = 2;
+        app.state.project.mixer.iter_mut().find(|m| m.index == 2).unwrap().armed = true;
+        app.state.mixer.meters = (0..app.state.project.mixer.len())
+            .map(|_| crate::meters::Meter::default()).collect();
+        app.state.mixer.meters[2].db = [-6.0, -12.0];
+        app.state.mixer.meters[2].maximum = 0.25;
+        // Tempo map: 120 BPM until tick 384, then 60 BPM; 3/4 meter from tick 384.
+        {
+            let arr = crate::playlist::arr_mut(&mut app.state);
+            arr.timeline.tempo = vec![
+                os_model::timeline::TempoPoint { tick: 0, bpm: 120.0, ramp: false, ramp_end: None },
+                os_model::timeline::TempoPoint { tick: 384, bpm: 60.0, ramp: false, ramp_end: None },
+            ];
+        }
+        crate::playlist::add_marker(&mut app.state, os_model::TimeMarker {
+            kind: os_model::TimeMarker::SIGNATURE,
+            numerator: 3,
+            denominator: 4,
+            ..os_model::TimeMarker::new(384, "3/4")
+        });
+        app.transport.pretend_at(672.0, true);
+        let snap: serde_json::Value = serde_json::from_str(&snapshot(&app)).unwrap();
+        // 384 ticks at 120 BPM = 2 s; 288 ticks at 60 BPM = 3 s: the map, not the current BPM alone.
+        assert!((snap["time"].as_f64().unwrap() - 5.0).abs() < 1e-6, "mapped song seconds: {}", snap["time"]);
+        assert_eq!(snap["bars"], "3.1", "meter map: after one 4/4 bar, bar 2 is 3/4, so tick 672 is bar 3");
+        assert_eq!(snap["armed_tracks"], serde_json::json!([2]));
+        assert_eq!(snap["recording"], false);
+        assert_eq!(snap["take"], serde_json::Value::Null);
+        assert_eq!(snap["saving"], false);
+        let level = snap["level"].as_f64().expect("meter level");
+        assert!((level - 10f64.powf(-6.0 / 20.0)).abs() < 1e-4, "level {level}");
+        assert!((snap["peak_db"].as_f64().unwrap() - 0.25).abs() < 1e-6);
+        assert_eq!(snap["clipping"], true);
+        assert_eq!(snap["monitor_mode"], "When armed");
+        assert_eq!(snap["monitor"], true, "When armed + armed track is audible");
+        // Without a meter the readings are unavailable (null), never invented.
+        app.state.mixer.meters.clear();
+        let snap: serde_json::Value = serde_json::from_str(&snapshot(&app)).unwrap();
+        assert!(snap["level"].is_null() && snap["peak_db"].is_null() && snap["clipping"].is_null());
     }
 
 }

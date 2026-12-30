@@ -54,15 +54,16 @@ pub const INDEX: &str = r##"<!doctype html>
     </section>
     <section id="tab-recording" class="tab" hidden>
       <button data-cmd="record" class="massive rec">&#9679; Record</button>
-      <label class="row">Armed track <select id="armedtrack"></select></label>
+      <label class="row">Track <select id="targtrack"></select></label>
+      <button id="armbtn" class="toggle">Arm record</button>
       <div class="meter"><div id="inputmeter"></div></div>
       <div class="row"><span>Peak</span><strong id="peak">-60.0 dB</strong><span id="clip" class="clip" hidden>CLIP</span></div>
       <div class="grid2">
-        <button data-cmd="record.monitor" id="monitorbtn" class="toggle">Input monitor</button>
-        <button data-cmd="record.keep">Keep take</button>
-        <button data-cmd="record.again">Record again</button>
-        <button data-cmd="record.undo_take">Undo last take</button>
-        <button data-cmd="record.precount" id="precountbtn" class="toggle">Pre-roll</button>
+        <label class="row">Input monitor <select id="monitorbtn"></select></label>
+        <button data-cmd="record.keep" id="keepbtn">Keep take</button>
+        <button data-cmd="record.again" id="againbtn">Record again</button>
+        <button data-cmd="record.undo_take" id="undobtn">Undo last take</button>
+        <button data-cmd="record.precount" id="precountbtn" class="toggle">Count-in</button>
         <button data-cmd="record.punch_in" id="punchinbtn" class="toggle">Punch in</button>
         <button data-cmd="record.punch_out" id="punchoutbtn" class="toggle">Punch out</button>
       </div>
@@ -194,11 +195,12 @@ let token = sessionStorage.getItem('aquila_token') || '';
 let state = {};
 let lastId = 0;
 let pending = new Set();
+let lastSent = '';
 let ws = 250;
 let pollTimer = null, retry = 0, lastPair = '';
 const $ = id => document.getElementById(id);
 const els = {};
-['project','bpm','time','bars','pair','remote','code','device','pairbtn','pairerr','tabs','status','armedtrack','inputmeter','peak','clip','takenum','mastervol','masterdb','strips','vocaltrack','vocals','lyrics','loopbtn','countbtn','metronomebtn','monitorbtn','precountbtn','punchinbtn','punchoutbtn','lyricsize','teleprompter','bpminput'].forEach(k => els[k] = $(k));
+['project','bpm','time','bars','pair','remote','code','device','pairbtn','pairerr','tabs','status','targtrack','armbtn','inputmeter','peak','clip','takenum','mastervol','masterdb','strips','vocaltrack','vocals','lyrics','loopbtn','countbtn','metronomebtn','monitorbtn','precountbtn','punchinbtn','punchoutbtn','keepbtn','againbtn','undobtn','lyricsize','teleprompter','bpminput'].forEach(k => els[k] = $(k));
 
 function say(t){ els.status.textContent = t; }
 function show(on){
@@ -218,6 +220,7 @@ function send(cmd, extra={}){
   const id = (Date.now().toString(36)) + '-' + (++lastId).toString(36) + '-' + Math.random().toString(36).slice(2,8);
   if(pending.has(cmd + ':' + (extra.track ?? '')) && cmd !== 'live.release') return;
   pending.add(cmd + ':' + (extra.track ?? ''));
+  lastSent = id;
   return api('/api/command', {method:'POST', body: JSON.stringify(Object.assign({id, cmd}, extra))})
     .catch(e => { if(/401/.test(e.message)) disconnect(); say('Command failed: ' + e.message); })
     .finally(() => pending.delete(cmd + ':' + (extra.track ?? '')));
@@ -295,20 +298,45 @@ function update(s){
   els.time.textContent = fmt(state.time) + ' s';
   els.bars.textContent = state.bars || '1.1';
   els.bpminput.value = state.bpm ? Number(state.bpm).toFixed(1) : '';
-  for(const [id, k] of [['loopbtn','loop'],['countbtn','count_in'],['metronomebtn','metronome'],['monitorbtn','monitor'],['precountbtn','precount'],['punchinbtn','punch_in'],['punchoutbtn','punch_out']]){
+  for(const [id, k] of [['loopbtn','loop'],['countbtn','count_in'],['metronomebtn','metronome'],['precountbtn','precount']]){
     els[id].classList.toggle('on', !!state[k]);
   }
   // Recording screen
-  els.inputmeter.style.width = Math.max(0, Math.min(100, (state.level ?? 0) * 100)) + '%';
-  els.peak.textContent = fmt(state.peak_db ?? -60) + ' dB';
-  els.clip.hidden = !state.clipping;
-  els.takenum.textContent = state.take ?? '--';
-  const sel = els.armedtrack;
+  const lvl = typeof state.level === 'number' ? state.level : null;
+  els.inputmeter.style.width = lvl == null ? '0%' : Math.max(0, Math.min(100, lvl * 100)) + '%';
+  els.peak.textContent = typeof state.peak_db === 'number' ? fmt(state.peak_db) + ' dB' : 'unavailable';
+  els.clip.hidden = state.clipping !== true;
+  els.takenum.textContent = state.take || '--';
+  const sel = els.targtrack;
   if(sel.options.length !== (state.tracks||[]).length){
     sel.innerHTML = '';
     (state.tracks||[]).forEach(t => { const o=document.createElement('option'); o.value=t.row; o.textContent=(t.row+1)+'. '+t.name; sel.appendChild(o); });
   }
-  sel.value = state.armed_track ?? 0;
+  if(document.activeElement !== sel) sel.value = state.selected_track ?? 0;
+  const armed = (state.armed_tracks || []).includes(state.selected_track);
+  els.armbtn.classList.toggle('on', armed);
+  els.armbtn.textContent = armed ? 'Disarm record' : 'Arm record';
+  els.armbtn.onclick = () => send('record.arm', {track: state.selected_track ?? 1, value: armed ? 0 : 1});
+  // Input monitor follows the desktop's three modes; the audio-off modes stay distinct.
+  if(els.monitorbtn.options.length !== 3){
+    ['Off','When armed','On'].forEach(label => { const o=document.createElement('option'); o.value=label; o.textContent=label; els.monitorbtn.appendChild(o); });
+  }
+  if(document.activeElement !== els.monitorbtn) els.monitorbtn.value = state.monitor_mode || 'Off';
+  els.monitorbtn.classList.toggle('on', !!state.monitor);
+  els.monitorbtn.onchange = () => send('record.monitor', {track: state.selected_track ?? 1, value: ['Off','When armed','On'].indexOf(els.monitorbtn.value)});
+  // Commands with no desktop action are disabled with the reason instead of pretending.
+  for(const [id, cmd] of [['keepbtn','record.keep'],['punchinbtn','record.punch_in'],['punchoutbtn','record.punch_out']]){
+    const why = (state.unavailable || {})[cmd] || '';
+    els[id].disabled = !!why;
+    els[id].title = why;
+  }
+  els.againbtn.disabled = !!state.recording || !!state.saving;
+  els.againbtn.title = els.againbtn.disabled ? 'Stop the take first' : 'Record again from where the last take started';
+  els.undobtn.disabled = !!state.recording || !!state.saving;
+  const ack = state.ack;
+  if(ack && ack.id === lastSent){
+    say(ack.ok ? (ack.message || 'Done') : ('Not done: ' + (ack.message || 'refused')));
+  }
   // Mixer screen
   els.mastervol.value = state.master ?? 0.8;
   els.masterdb.textContent = (state.master_db ?? 0).toFixed(1) + ' dB';
@@ -335,7 +363,7 @@ function update(s){
     b('arm').classList.toggle('armed', !!t.armed);
     b('mute').onclick = () => send('mixer.mute', {track:t.row});
     b('solo').onclick = () => send('mixer.solo', {track:t.row});
-    b('arm').onclick = () => { send('mixer.arm', {track:t.row}); send('record.arm', {track:t.row}); };
+    b('arm').onclick = () => send('record.arm', {track: t.row, value: (state.armed_tracks || []).includes(t.row) ? 0 : 1});
     b('sel').onclick = () => send('select_track', {track:t.row});
   });
   // Vocals
@@ -420,7 +448,7 @@ document.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => {
 });
 els.bpmset.onclick = () => { const v = parseFloat(els.bpminput.value); if(v >= 20 && v <= 999) send('set_bpm', {value:v}); };
 els.mastervol.oninput = () => send('mixer.master', {value: parseFloat(els.mastervol.value)});
-els.armedtrack.onchange = () => send('record.arm', {track: parseInt(els.armedtrack.value, 10)});
+els.targtrack.onchange = () => { const row = parseInt(els.targtrack.value, 10); if(row > 0) send('select_track', {track: row}); };
 els.vocaltrack.onchange = () => { const row = parseInt(els.vocaltrack.value, 10); if(row > 0) send('select_track', {track: row}); };
 els.lyricsize.onclick = () => {
   const l = els.lyrics; const next = l.classList.contains('huge') ? '' : (l.classList.contains('big') ? 'huge' : 'big');
