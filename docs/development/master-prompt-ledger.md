@@ -10,9 +10,10 @@ platform/manual checks pending), **open** (not started or known gap), **source f
 | §2 | Comp keeps hearing the previous take (`REC_HEAR_PREVIOUS`, default on; explicit off preserved) | implemented (`6fca2685`) | `one_click.rs::monitor_replacement`, `replace_recording.rs::monitor`, `prefs.rs` | targeted tests in `one_click.rs` (see commit) |
 | §2 | Recording starts playback starts a pass from stopped; arm without playing (`RecCmd::ArmToggle`) | implemented (`6fca2685`) | `record.rs::toggle_record`, `arm`, `arm_only`; `views/menus.rs` | `record.rs` tests; suite `os-app` pending since `820356c3` |
 | §2 | Input selection never starts a take; reports real monitoring | implemented (`6fca2685`) | `mixer_recording.rs::set_mixer_input` | `recording_pickup` tests |
-| §2 | Comp stack / replace matrix, flash + immediate audition of the captured take | open | `comping.rs`, `vocal_comp.rs`, `one_click.rs::place_take` | — |
+| §2 | Comp stack / replace matrix, flash + immediate audition of the captured take | partly implemented (`f197fc6d`): after a Comp pass the newest take lane clip is selected and the message names the lane ("Recorded <file> in Take N (selected)"); right-click offers Preview and Comping > Use entire take in comp; comp leader stays untouched | `comping.rs::recorded`, `one_click.rs::place_take` | `comping::unpack_comp...` checks the selected new take; `mixer_recording` 12/12, `one_click` 18/18, `comping::` 9/9 |
 | §2 | Continuous loop cue "Hear last pass" (previous pass once, fallback to leader, bounded memory) | open | `comping.rs::recorded_passes`, `one_click_tick`, `loop_takes.rs` | — |
-| §2 | Comp editing: fast audition, drag-to-select phrase ranges, boundary adjust, short crossfades, reversible selection, flatten-to-new-track, unpack-to-tracks | open | `comping.rs`, `vocal_comp.rs`, `clip_handles.rs` | — |
+| §2 | Comp editing: drag-to-select phrase ranges / click-to-switch (Comp tool, verified existing), one-step undo/redo (existing), configurable short crossfades (setting `comp_crossfade_ms`, default 3 ms, Comping menu off/1/3/10/30 ms), Unpack take lanes to tracks (one undo step, refuses locked/frozen/recording), Flatten comp to new track (track menu → existing BounceNew with FX) | implemented (`f197fc6d`) | `comping.rs::{crossfade_ms,set_crossfade_ms,replace,unpack}`, `playlist.rs::{Cmd::CompUnpack,Cmd::CompCrossfade,clip_menu,track_menu}` | `comp_crossfade_length_is_configurable_and_can_be_off`, `unpack_comp_turns_take_lanes_into_tracks_and_undo_restores_the_comp`, `comping::` 9/9, `playlist_comp_tool...` 1/1 |
+| §2 | Comp editing still open: boundary adjustment handles, A/B compare without stopping playback, one-click audition of the captured take, "Flash" overlay | open | `comping.rs`, `playlist.rs` | — |
 | §2 | Bounded punch for audio with overlay removal on all exits; stack separate channel command | open | `replace_recording.rs`, `stack_recordings.rs`, `one_click.rs` | — |
 | §2 | Session (phone/Live) audio loop path vs desktop recorder (`loop_takes.rs`, `track_rec.rs`) | open | `os-session/src/{track_rec,loop_takes}.rs` | source finding only |
 | §3 | Transport/monitor/record state described by Remote snapshot (armed vs recording, real meter, take, punch unavailable) | in progress | `remote_web.rs::snapshot` | new tests |
@@ -50,4 +51,7 @@ platform/manual checks pending), **open** (not started or known gap), **source f
 
 - `820356c3` (remote vocal mapping) was interrupted before rebuilding; re-ran `strumenti/giro.sh vocal_remote_` on
   30/12 after resuming: rebuild OK, `2 passed; 0 failed` (`vocal_remote_controls...`, `vocal_remote_disables...`).
+- `a37e99eb`: remote recording commands and real snapshot; 5 new tests green, `remote_` 18/18, `os-remote` 12/12.
+- `f197fc6d`: comp selection/crossfade/unpack/flatten; `comping::` 9/9, `mixer_recording` 12/12, `one_click` 18/18,
+  `vocal_comp` 3/3, `playlist_comp_tool` 1/1.
 - `master-prompt-ledger.md` is the resumable checklist; `DIARIO.md` in `../..` has the day-by-day state.

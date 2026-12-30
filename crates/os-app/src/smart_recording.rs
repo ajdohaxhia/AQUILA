@@ -465,10 +465,15 @@ mod tests {
         assert!(pl::track_info(&app.state,lane).unwrap().name.is_some());
         let count=app.state.project.patterns.len();
         app.route_instrument_lane(0,9);assert_eq!(app.state.project.patterns.len(),count);
-        // Even a legacy starts-playback preference must not start playback on arm.
+        // Recording starts playback: Record from stopped starts the pass through the normal path; off keeps
+        // arm-then-Play (the Play button below).
         crate::mixer_recording::flag(Opt::StartsPlayback,true);
-        app.toggle_record();assert!(app.state.rec.armed);assert!(!app.transport.playing());
         app.toggle_record();
+        assert!(app.state.rec.armed && app.transport.playing(), "Record starts playback when the preference is on");
+        app.act(crate::app::Action::Stop);
+        crate::mixer_recording::flag(Opt::StartsPlayback,false);
+        if app.state.rec.armed { app.toggle_record(); }
+        assert!(!app.state.rec.armed && !app.transport.playing());
         // No output device: simulate running transport and inject synthetic MIDI events.
         app.transport.pretend_at(0.,true);app.toggle_record();
         assert!(Opt::Notes.on()&&!Opt::Automation.on()&&!Opt::Audio.on());
