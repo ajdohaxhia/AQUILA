@@ -575,12 +575,19 @@ impl App {
                     let arr=crate::playlist::arr_mut(s);
                     while arr.tracks.len()<=usize::from(track){arr.tracks.push(os_model::PlaylistTrack::new(arr.tracks.len() as u32+1));}
                     let row=&mut arr.tracks[usize::from(track)];row.name=Some(d.name.clone());row.color=d.color;row.grouped=false;row.collapsed=false;row.enabled=true;
-                    if let Err(message)=crate::comping::recorded(s,i,d.mixer,loop_span) {
-                        if crate::playlist::track_info(s,track).is_some_and(|t|t.comp.is_some()) {
-                            crate::playlist::arr_mut(s).clips[i].muted=true;
-                            return format!("{message}. New clip muted to preserve the existing comp");
+                    let captured = match crate::comping::recorded(s,i,d.mixer,loop_span) {
+                        Ok(captured) => captured,
+                        Err(message) => {
+                            if crate::playlist::track_info(s,track).is_some_and(|t|t.comp.is_some()) {
+                                crate::playlist::arr_mut(s).clips[i].muted=true;
+                                return format!("{message}. New clip muted to preserve the existing comp");
+                            }
+                            return message;
                         }
-                        return message;
+                    };
+                    if let Some(take) = captured {
+                        return format!("Recorded {} in {take} (selected): right-click the take to audition it, or Comping > Use entire take in comp",
+                            path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default());
                     }
                 }
                 format!("Recorded {}", path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default())

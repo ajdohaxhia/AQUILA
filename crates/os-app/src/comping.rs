@@ -11,6 +11,24 @@ use os_model::{Clip, ClipSource, PlaylistTrack};
 pub fn parent(s: &State, row: u16) -> Option<u16> {
     pl::group_track(s,row).filter(|&p| pl::track_info(s,p).is_some_and(|t| t.comp.is_some()))
 }
+
+/// User setting: the short crossfade (milliseconds) between two sources of a comp at a section change.
+pub const CROSSFADE_KEY: &str = "comp_crossfade_ms";
+pub const CROSSFADE_DEFAULT_MS: usize = 3;
+/// The lengths offered in the Comping menu; 0 = no crossfade.
+pub const CROSSFADE_CHOICES_MS: [usize; 5] = [0, 1, 3, 10, 30];
+pub fn crossfade_ms() -> usize {
+    crate::settings_file::get(CROSSFADE_KEY)
+        .and_then(|v| v.trim().parse::<usize>().ok())
+        .filter(|v| *v <= 100)
+        .unwrap_or(CROSSFADE_DEFAULT_MS)
+}
+pub fn set_crossfade_ms(ms: usize) -> String {
+    let ms = ms.min(100);
+    crate::settings_file::write(CROSSFADE_KEY, &ms.to_string());
+    if ms == 0 { "Comp crossfade: off".into() } else { format!("Comp crossfade: {ms} ms") }
+}
+
 pub fn for_mixer(s: &State, mixer: u16) -> Option<u16> {
     s.project.arrangement()?.tracks.iter().position(|t| t.comp==Some(mixer) && !t.grouped).map(|i|i as u16)
 }
@@ -102,7 +120,9 @@ fn replace(s:&mut State,p:u16,c:Clip,a:u32,b:u32) {
     for pair in order.windows(2) {
         let (l,r)=(pair[0],pair[1]);
         if result[l].end()!=result[r].position {continue;}
-        let ticks=((0.003*s.tempo/60.0*s.project.ppq as f64).round() as u32).max(1).min(result[l].length/2).min(result[r].length/2);
+        let ms_fade = crossfade_ms() as f64 / 1000.0;
+        if ms_fade <= 0.0 {continue;}
+        let ticks=((ms_fade*s.tempo/60.0*s.project.ppq as f64).round() as u32).max(1).min(result[l].length/2).min(result[r].length/2);
         if ticks==0 {continue;}
         let delta=pl::clip_to_src(s,&result[r],ticks as f64);
         let ms=-pl::song_ms(s,result[r].position,-(ticks as f64)) as f32;
@@ -183,6 +203,46 @@ pub fn choose_range(s:&mut State,i:usize,(a,b):(u32,u32))->String {
     s.playlist.sel.clear();
     "Comp updated; original take preserved".into()
 }
+
+/// Unpack a comp: the leader becomes an ordinary track and every take lane becomes an independent, audible track.
+/// Clips, source windows, fades and audio files are untouched; one undo step restores the comp.
+pub fn unpack(s: &mut State, p: u16) -> String {
+    let Some(track) = pl::track_info(s, p) else { return "Track no longer exists".into(); };
+    if track.comp.is_none() || track.grouped { return "Choose a comp track with take lanes".into(); }
+    if track.locked || track.frozen.is_some() { return "Unlock or unfreeze the comp track before unpacking it".into(); }
+    if s.rec.audio || s.rec.recording() || !s.mixer.recording.live.is_empty() {
+        return "Stop recording before unpacking a comp".into();
+    }
+    let count = (p+1..pl::TRACKS).take_while(|&r|pl::track_info(s,r).is_some_and(|t|t.grouped)).count();
+    if count == 0 { return "This comp has no take lanes to unpack".into(); }
+    for row in p+1..p+1+count as u16 {
+        let Some(lane) = pl::track_info(s, row) else { continue };
+        if lane.locked || lane.frozen.is_some() {
+            return "Unlock or unfreeze the take lanes before unpacking the comp".into();
+        }
+    }
+    let lanes = p+1..p+1+count as u16;
+    let audio: Vec<usize> = pl::clips(s).iter().enumerate()
+        .filter(|(_, c)| lanes.contains(&c.track) && pl::source_kind(s, c.source) == PickKind::Audio)
+        .map(|(i, _)| i).collect();
+    pl::snapshot_as(s, "Unpack take lanes to tracks");
+    {
+        let a = pl::arr_mut(s);
+        a.tracks[usize::from(p)].comp = None;
+        for row in lanes {
+            let lane = &mut a.tracks[usize::from(row)];
+            lane.grouped = false;
+            lane.enabled = true;
+        }
+        for i in audio {
+            if let Some(c) = a.clips.get_mut(i) { c.muted = false; }
+        }
+    }
+    s.playlist.sel.clear();
+    s.piano.dirty = true;
+    format!("Unpacked {count} take lane{} into tracks. Undo restores the comp", if count == 1 { "" } else { "s" })
+}
+
 /// The recorder retains one WAV. Each loop pass uses its own window into that file.
 pub(crate) fn recorded_passes(s: &State, c: &Clip, loop_span: Option<(u32, u32)>) -> Result<Vec<Clip>, String> {
     let mut takes=Vec::new();
@@ -207,13 +267,14 @@ pub(crate) fn recorded_passes(s: &State, c: &Clip, loop_span: Option<(u32, u32)>
 }
 
 /// Turn the newly recorded clip into source lanes, optionally unwrapping a fixed-tempo loop.
-pub fn recorded(s:&mut State,i:usize,mixer:u16,loop_span:Option<(u32,u32)>)->Result<(),String> {
+/// Returns the name of the take lane that received the newest pass (`None` when it stayed a normal clip).
+pub fn recorded(s:&mut State,i:usize,mixer:u16,loop_span:Option<(u32,u32)>)->Result<Option<String>,String> {
     let c=&pl::clips(s)[i];
     let mut takes=recorded_passes(s,c,loop_span)?;
     let p=c.track;
     let overlaps=pl::clips(s).iter().enumerate().any(|(j,old)|j!=i && old.track==p && pl::source_kind(s,old.source)==PickKind::Audio && takes.iter().any(|t|old.position<t.end()&&old.end()>t.position));
     // A first pass is the ordinary audible clip, not a comp plus a duplicate source lane.
-    if !overlaps && takes.len()==1 {return Ok(());}
+    if !overlaps && takes.len()==1 {return Ok(None);}
     let extra=takes.len()-usize::from(!overlaps);
     let count=(p+1..pl::TRACKS).take_while(|&r|pl::track_info(s,r).is_some_and(|t|t.grouped)).count();
     if !capacity(s,extra) || p as usize+count+extra>=pl::TRACKS as usize {return Err("Recording retained as one clip: no room for more take lanes".into());}
@@ -224,13 +285,21 @@ pub fn recorded(s:&mut State,i:usize,mixer:u16,loop_span:Option<(u32,u32)>)->Res
         pl::arr_mut(s).clips.push(first);
     }
     let mut number=(p+1..p+1+count as u16).filter_map(|r|pl::track_info(s,r)?.name.as_deref()?.strip_prefix("Take ")?.parse::<u32>().ok()).max().unwrap_or(1)+1;
+    let mut newest: Option<(usize, String)> = None;
     for mut take in takes {
         take.track=child(s,p);take.muted=true;take.set_id(0);
-        pl::arr_mut(s).tracks[take.track as usize].name=Some(format!("Take {number}"));number+=1;
+        let name = format!("Take {number}");
+        pl::arr_mut(s).tracks[take.track as usize].name=Some(name.clone());number+=1;
         pl::arr_mut(s).clips.push(take);
+        newest = Some((pl::clips(s).len().saturating_sub(1), name));
     }
     s.piano.dirty=true;
-    s.playlist.sel.clear();Ok(())
+    // Show which take was just captured: the newest source clip is selected, so the Clip menu offers Preview and
+    // Comping > Use entire take in comp right away. The audible comp leader is untouched.
+    match newest {
+        Some((i, name)) => { s.playlist.sel = vec![i]; Ok(Some(name)) }
+        None => { s.playlist.sel.clear(); Ok(None) }
+    }
 }
 
 #[cfg(test)]
@@ -404,5 +473,71 @@ mod tests {
         pl::arr_mut(s).tracks[499].name=None;enable(s,0);let old=pl::clips(s).to_vec();
         let i=pl::clips(s).iter().position(|c|c.track==1).unwrap();s.project.playlist_loop=Some((400,500));
         assert!(choose(s,i,true).contains("does not overlap"));assert_eq!(pl::clips(s),old);
+    }
+    #[test]
+    fn comp_crossfade_length_is_configurable_and_can_be_off() {
+        let mut app=app();let s=&mut app.state;
+        pl::arr_mut(s).clips=vec![clip(0,384),clip(1,384)];
+        assert!(enable(s,0).starts_with("Take lanes created"));
+        set_crossfade_ms(10);
+        let i=pl::clips(s).iter().position(|c|c.track==1).unwrap();
+        assert!(choose_range(s,i,(96,192)).starts_with("Comp updated"));
+        let fades=crate::comping::sections(s,0)[0].fade_out().expect("fade out at the first section change");
+        // 10 ms at 120 BPM and 96 PPQ is 2 ticks = 10.42 ms (the old fixed 3 ms could only round to one tick).
+        assert!((fades.0-10.4167).abs()<0.5,"10 ms crossfade, got {} ms",fades.0);
+        set_crossfade_ms(0);
+        crate::history::undo(s).unwrap();
+        let i=pl::clips(s).iter().position(|c|c.track==1).unwrap();
+        assert!(choose_range(s,i,(96,192)).starts_with("Comp updated"));
+        let secs=sections(s,0);
+        assert_eq!(secs.len(),3);
+        assert!(secs.iter().all(|c|c.fade_in().is_none()&&c.fade_out().is_none()),"off means no crossfade");
+        assert_eq!(set_crossfade_ms(999),"Comp crossfade: 100 ms");
+        assert_eq!(crossfade_ms(),100);
+        set_crossfade_ms(CROSSFADE_DEFAULT_MS);
+    }
+    #[test]
+    fn unpack_comp_turns_take_lanes_into_tracks_and_undo_restores_the_comp() {
+        let mut app=app();let s=&mut app.state;
+        s.project.channels[0].mixer_track=1;
+        let first=clip(0,384);pl::arr_mut(s).clips=vec![first.clone()];
+        let mut second=clip(1,384);second.position=0;
+        pl::arr_mut(s).clips.push(second.clone());recorded(s,1,1,None).unwrap();
+        // The take just captured is the selected clip, in its source lane, muted as stored.
+        assert_eq!(s.playlist.sel.len(),1);
+        let picked=pl::clips(s)[s.playlist.sel[0]].clone();
+        assert_eq!(picked.track,1);assert!(picked.muted);assert_eq!(picked.source,second.source);
+        // Choose a phrase from the lane clip that was just captured.
+        let i=s.playlist.sel[0];
+        let msg=choose_range(s,i,(96,192));
+        assert!(msg.starts_with("Comp updated"),"{msg}");
+        let before=pl::clips(s).to_vec();
+        // A locked lane refuses: nothing changes.
+        s.project.arrangement_mut().unwrap().tracks[1].locked=true;
+        let _=pl::track_info(s,1).unwrap();
+        let msg=unpack(s,0);
+        assert!(msg.contains("Unlock or unfreeze"),"{msg}");
+        assert_eq!(pl::clips(s),before);
+        s.project.arrangement_mut().unwrap().tracks[1].locked=false;
+        let msg=unpack(s,0);
+        assert!(msg.starts_with("Unpacked"),"{msg}");
+        assert_eq!(pl::track_info(s,0).unwrap().comp,None);
+        assert!(pl::track_info(s,1).is_some_and(|t|!t.grouped&&t.enabled));
+        assert_eq!(parent(s,1),None);
+        for c in pl::clips(s).iter().filter(|c|c.track==1&&pl::source_kind(s,c.source)==PickKind::Audio) {
+            assert!(!c.muted,"the unpacked take is audible on its own track");
+        }
+        let after=pl::clips(s).to_vec();
+        assert_eq!(after.len(),before.len());
+        for (a,b) in after.iter().zip(&before) {
+            assert_eq!((a.track,a.position,a.length,a.window),(b.track,b.position,b.length,b.window));
+            assert_eq!(a.source,b.source);
+        }
+        crate::history::undo(s).unwrap();
+        assert_eq!(pl::track_info(s,0).unwrap().comp,Some(1));
+        assert!(pl::track_info(s,1).is_some_and(|t|t.grouped&&!t.enabled));
+        assert_eq!(parent(s,1),Some(0));
+        assert_eq!(pl::clips(s),before);
+        assert_eq!(unpack(s,99),"Choose a comp track with take lanes");
     }
 }

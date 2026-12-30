@@ -324,6 +324,10 @@ pub enum Cmd {
     WaveColors(transients::WaveColors),
     CompTrack(u16),
     CompUse(usize, bool),
+    /// Unpack a comp's take lanes into ordinary tracks.
+    CompUnpack(u16),
+    /// Comp section crossfade length in milliseconds (0 = off).
+    CompCrossfade(usize),
     PopupBack(Box<Popup>),
     Harmony(crate::harmony::HCmd),
     TypingLayout(crate::typing_layout::Change),
@@ -5660,10 +5664,17 @@ pub(crate) fn clip_menu_items(
         ]);
         if comp {
             let selected = PItem::new("Use selected time range in comp", Cmd::CompUse(i, true));
-            items.push(PItem::sub("Comping", vec![
+            let mut comping_items = vec![
                 PItem::new("Use entire take in comp", Cmd::CompUse(i, false)),
                 if range { selected } else { selected.off() },
-            ]));
+                PItem::sep(),
+            ];
+            for ms in crate::comping::CROSSFADE_CHOICES_MS {
+                let label = if ms == 0 { "Crossfade: off".to_string() } else { format!("Crossfade: {ms} ms") };
+                comping_items.push(PItem::new(label, Cmd::CompCrossfade(ms))
+                    .mark(Mark::Radio(crate::comping::crossfade_ms() == ms)));
+            }
+            items.push(PItem::sub("Comping", comping_items));
         }
         items.splice(4..4, clip_position_lock_item(i, false));
         items.insert(2, PItem::sub("Mixer routing", crate::send_to_mixer::items(crate::send_to_mixer::Of::Clip(i))));
@@ -5932,7 +5943,7 @@ pub(crate) fn default_track_menu(s: &State, t: u16, x: f32, y: f32) -> Popup {
         items.push(PItem::sub("Track type and routing", crate::playlist_links::menu(s, t)));
     }
 
-    let clip_edits = vec![
+    let mut clip_edits = vec![
         PItem::new("Create take lanes / comp", Cmd::CompTrack(t)),
         if frozen {
             PItem::new("Unfreeze track (resume editing)", Cmd::UnfreezeTrack(t))
@@ -5943,6 +5954,12 @@ pub(crate) fn default_track_menu(s: &State, t: u16, x: f32, y: f32) -> Popup {
         PItem::new("Mute all clips", Cmd::TrackMuteClips(t, true)),
         PItem::new("Unmute all clips", Cmd::TrackMuteClips(t, false)),
     ];
+    if track.is_some_and(|track| track.comp.is_some() && !track.grouped) {
+        clip_edits.push(PItem::new("Unpack take lanes to tracks", Cmd::CompUnpack(t)));
+        if crate::workspace_visibility::shown(crate::track_render::VISIBILITY) {
+            clip_edits.push(PItem::new("Flatten comp to new track", Cmd::RenderTrack(t, Mode::BounceNew { with_fx: true })));
+        }
+    }
     if crate::workspace_visibility::shown(crate::track_render::VISIBILITY) {
         let replace_unavailable = track.is_some_and(|track| track.locked || frozen);
         items.push(PItem::sub("Bounce", [
@@ -9430,6 +9447,8 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::Scoring(_) | Cmd::Visual(_) | Cmd::Transpose(_) | Cmd::EditorToolbar(..) => unreachable!(),
         Cmd::CompTrack(t) => Some(crate::comping::enable(s, t)),
         Cmd::CompUse(i, range) => Some(crate::comping::choose(s, i, range)),
+        Cmd::CompUnpack(t) => Some(crate::comping::unpack(s, t)),
+        Cmd::CompCrossfade(ms) => Some(crate::comping::set_crossfade_ms(ms)),
         Cmd::Control(c) => { crate::playlist_controls::run(s, c); None }
         Cmd::TogglePicker => {s.playlist.picker_visible=!s.playlist.picker_visible;crate::settings_file::set_flag("playlist_picker",s.playlist.picker_visible);None}
         Cmd::ChooseSource(src) => {
