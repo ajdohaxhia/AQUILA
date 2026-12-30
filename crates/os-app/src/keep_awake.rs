@@ -110,8 +110,35 @@ impl Drop for PlatformHold {
 
 #[cfg(target_os = "linux")]
 struct PlatformHold {
-    stop: Option<std::sync::mpsc::Sender<()>>,
-    thread: Option<std::thread::JoinHandle<()>>,
+    // Dropping this tells the thread to release the portal request. It is never joined: the UI thread drops the hold, and a
+    // desktop portal that does not answer must not freeze it.
+    _stop: std::sync::mpsc::Sender<()>,
+}
+
+/// Waits until the hold is dropped. Nothing is ever sent, so only `Disconnected` ends the wait (`Empty` is an error too).
+#[cfg(target_os = "linux")]
+async fn released(stop: std::sync::mpsc::Receiver<()>) {
+    while stop.try_recv() != Err(std::sync::mpsc::TryRecvError::Disconnected) {
+        async_io::Timer::after(std::time::Duration::from_millis(200)).await;
+    }
+}
+
+/// The most a portal round-trip may take. A portal that never answers (dead, hung, or no backend in the session) must not
+/// park the thread forever; the worst case is a lost screen-saver inhibit, never a hang.
+#[cfg(target_os = "linux")]
+const PORTAL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// Runs one portal call with a time limit. `None` means the portal failed or did not answer in time.
+#[cfg(target_os = "linux")]
+async fn bounded<T>(call: impl std::future::Future<Output = ashpd::Result<T>>) -> Option<T> {
+    futures_lite::future::race(
+        async { call.await.ok() },
+        async {
+            async_io::Timer::after(PORTAL_TIMEOUT).await;
+            None
+        },
+    )
+    .await
 }
 
 #[cfg(target_os = "linux")]
@@ -119,29 +146,17 @@ impl PlatformHold {
     fn acquire() -> Option<Self> {
         if crate::transport::is_headless() { return None; }
         let (stop, rx) = std::sync::mpsc::channel::<()>();
-        let thread = std::thread::Builder::new().name("keep-awake".into()).spawn(move || {
+        std::thread::Builder::new().name("keep-awake".into()).spawn(move || {
             let _ = async_io::block_on(async move {
                 use ashpd::desktop::inhibit::{InhibitFlags, InhibitProxy};
-                let proxy = InhibitProxy::new().await.ok()?;
-                let req = proxy.inhibit(None, InhibitFlags::Idle | InhibitFlags::Suspend, "AQUILA stage").await.ok()?;
-                while rx.try_recv().is_err() {
-                    async_io::Timer::after(std::time::Duration::from_millis(200)).await;
-                }
-                let _ = req.close().await;
+                let proxy = bounded(InhibitProxy::new()).await?;
+                let req = bounded(proxy.inhibit(None, InhibitFlags::Idle | InhibitFlags::Suspend, "AQUILA stage")).await?;
+                released(rx).await;
+                let _ = bounded(req.close()).await;
                 Some(())
             });
         }).ok()?;
-        Some(PlatformHold { stop: Some(stop), thread: Some(thread) })
-    }
-}
-
-#[cfg(target_os = "linux")]
-impl Drop for PlatformHold {
-    fn drop(&mut self) {
-        drop(self.stop.take());
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
+        Some(PlatformHold { _stop: stop })
     }
 }
 
@@ -156,6 +171,19 @@ impl PlatformHold {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn dropping_the_hold_ends_the_wait() {
+        let (stop, rx) = std::sync::mpsc::channel();
+        let (done, finished) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            async_io::block_on(released(rx));
+            let _ = done.send(());
+        });
+        drop(stop);
+        finished.recv_timeout(std::time::Duration::from_secs(5)).expect("the keep-awake thread never stopped waiting");
+    }
 
     #[cfg(target_os = "macos")]
     #[test]
