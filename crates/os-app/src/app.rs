@@ -1473,6 +1473,9 @@ pub struct State {
     pub(crate) vintage_2005: bool,
     /// Whether the Studio skin draws, which gives track headers more room (kept in step by `App::paint`).
     pub(crate) studio: bool,
+    /// The Studio keyboard profile (Logic Pro or FL Studio), kept in step with `shortcuts::PROFILE` by
+    /// `App::shortcuts_closed`. Input preference, not part of the project: it never changes the graphics.
+    pub(crate) shortcut_profile: crate::shortcuts::Profile,
     /// The track head under the pointer, which shows its tools in the Studio skin.
     pub(crate) lit_head: Option<Rect>,
     /// Whether its mixer draws strips of its own: not when the theme brings a finish or artwork for them.
@@ -1756,6 +1759,16 @@ impl std::ops::DerefMut for State {
 
 
 impl State {
+    /// Whether the Logic Pro letters and tool positions are in force in the painted view (`App::logic_keys`).
+    pub(crate) fn logic_keys(&self) -> bool {
+        crate::shortcuts::logic_keys(self.studio, self.shortcut_profile)
+    }
+
+    /// Whether the FL Studio keyboard profile is active in the painted Studio view.
+    pub(crate) fn fl_keys(&self) -> bool {
+        self.studio && self.shortcut_profile == crate::shortcuts::Profile::Fl
+    }
+
     /// Shows pattern `n`: the session keeps it in the project (the file opens on it) and the interface's own field
     /// follows at once, as a key, a command or a test changes it.
     pub fn set_pattern(&mut self, n: u16) {
@@ -2386,6 +2399,7 @@ impl App {
                 synthwave: crate::synthwave::Motion::load(),
                 neon_colors: crate::vintage::NeonColors::load(),
                 studio: false,
+                shortcut_profile: crate::shortcuts::profile(),
                 own_strips: false,
                 lit_head: None,
                 dock: Default::default(),
@@ -8061,6 +8075,18 @@ impl App {
     /// Whether the Studio skin draws, also before the first paint: not under one of the featured looks.
     pub(crate) fn studio_skin(&self) -> bool {
         self.theme.colors.style.studio() && self.state.featured_palette().is_none()
+    }
+
+    /// Whether the Logic Pro letters (C/P/B/T, K/Shift+K, X and tools on A/F/V/M) are in force: Studio look with the
+    /// Logic Pro keyboard profile. The FL Studio profile and Console keep AQUILA's classic FL-style letters.
+    pub(crate) fn logic_keys(&self) -> bool {
+        crate::shortcuts::logic_keys(self.studio_skin(), self.state.shortcut_profile)
+    }
+
+    /// Whether the FL Studio profile is active in the Studio look. FL's Ctrl+P count-in wins there over AQUILA's
+    /// Performance mode shortcut, which stays in the menus.
+    pub(crate) fn fl_keys(&self) -> bool {
+        self.studio_skin() && self.state.shortcut_profile == crate::shortcuts::Profile::Fl
     }
 
     /// The design in use (spec: ui/lemon-design.md).
@@ -14130,6 +14156,52 @@ impl App {
             && self.state.playlist.popup.is_none()).then_some(step)
     }
 
+    /// The Logic Pro 13.0 defaults added to the Studio look (Design::Lemon): C toggles the cycle, P shows or hides
+    /// the Piano Roll, B the Browser and T opens the tool menu of the focused editor. Active only without modifiers,
+    /// with the typing keyboard off and when no text box, rename, search, menu, popup or modal window owns the keys.
+    fn studio_logic_key(&mut self, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> bool {
+        let winit::keyboard::Key::Character(c) = key else { return false; };
+        if !self.logic_keys() || ctrl || alt || self.shift || self.repeat || self.typing_on() || c.chars().count() != 1 {
+            return false;
+        }
+        let letter = c.to_ascii_lowercase();
+        if !matches!(letter.as_str(), "c" | "p" | "b" | "t") { return false; }
+        if self.state.settings.open || self.state.menu_open.is_some()
+            || self.state.playlist.edit.is_some() || self.text_input_focused()
+            || crate::plugin_palette::has_keys(&self.state) || crate::help::is_open(&self.state)
+        {
+            return false;
+        }
+        // T toggles the tool menu it opened; any other popup keeps its own letter keys.
+        let tool_menu_open = self.state.playlist.popup.as_ref().is_some_and(|p| {
+            !p.items.is_empty() && p.items.iter().all(|i| matches!(i.cmd, crate::playlist::Cmd::Tool(_) | crate::playlist::Cmd::Piano(crate::piano_tools::NCmd::Tool(_))))
+        });
+        if self.state.playlist.popup.is_some() && !(letter == "t" && tool_menu_open) { return false; }
+        match letter.as_str() {
+            "c" => { self.act(Action::Cycle); }
+            "p" => { self.act(Action::ToggleWin(Win::PianoRoll)); }
+            "b" => { self.act(Action::ToggleWin(Win::Browser)); }
+            "t" if tool_menu_open => { self.state.playlist.popup = None; self.invalidate(); }
+            "t" => self.open_tool_menu(),
+            _ => return false,
+        }
+        true
+    }
+
+    /// T in the Studio look: the tool menu of the focused editor (Playlist or Piano Roll).
+    fn open_tool_menu(&mut self) {
+        let (x, y) = self.mouse;
+        if self.piano_keys() {
+            self.state.playlist.popup = Some(crate::piano_tools::tool_menu(&self.state, x, y));
+        } else if self.pl_focus() {
+            self.state.playlist.popup = Some(crate::playlist::tool_menu(&self.state, x, y));
+        } else {
+            // No editor with tools in front (for example the Mixer): say where they are instead of a bogus menu.
+            self.state.message = Some("Tools are in the Playlist and Piano Roll".into());
+        }
+        self.invalidate();
+    }
+
     pub fn key(&mut self, key: &winit::keyboard::Key, ctrl: bool, alt: bool) {
         if self.routing.is_some(){self.routing_key(key,ctrl);return;}
         self.invalidate();
@@ -14345,6 +14417,7 @@ impl App {
                 return;
             }
         }
+        if self.studio_logic_key(key, ctrl, alt) { return; }
         if crate::menu_keys::key(self, key, ctrl, alt) { return; }
         if self.state.piano.harmony.open && self.piano_keys()
             && crate::harmony::key(self, key, ctrl, alt)
@@ -14517,12 +14590,12 @@ impl App {
             Key::Named(NamedKey::Space) => self.act(if self.transport.playing() { Action::Stop } else { Action::Play }),
             // L flips the PAT / SONG switch, as in FL (the typing keyboard, when on, takes L first).
             Key::Character(c) if !ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("l") => self.act(Action::PatSong(!self.state.song_mode)),
-            // Logic Pro's U.S. default key commands, in the Studio look only: K toggles the metronome click,
-            // Shift+K toggles the count-in, X shows/hides the Mixer. C, P, B and T are left out for now: they are
-            // AQUILA's tool letters. The missing metronome shortcut is Ctrl+M, the count-in's Ctrl+P, the Mixer's F9.
-            Key::Character(c) if self.studio_skin() && !ctrl && !alt && !self.shift && !self.typing_on() && c.eq_ignore_ascii_case("k") => self.toggle_metronome(),
-            Key::Character(c) if self.studio_skin() && !ctrl && !alt && self.shift && !self.typing_on() && c.eq_ignore_ascii_case("k") => self.act(Action::RecOpt(crate::record::Opt::Precount)),
-            Key::Character(c) if self.studio_skin() && !ctrl && !alt && !self.shift && !self.typing_on() && c.eq_ignore_ascii_case("x") => self.act(Action::ToggleWin(Win::Mixer)),
+            // Logic Pro's U.S. default key commands, in the Studio look with the Logic Pro keyboard profile only:
+            // K toggles the metronome click, Shift+K toggles the count-in, X shows/hides the Mixer. The FL Studio
+            // profile keeps AQUILA's classic keys: Ctrl+M metronome, Ctrl+P count-in and F9 Mixer.
+            Key::Character(c) if self.logic_keys() && !ctrl && !alt && !self.shift && !self.typing_on() && c.eq_ignore_ascii_case("k") => self.toggle_metronome(),
+            Key::Character(c) if self.logic_keys() && !ctrl && !alt && self.shift && !self.typing_on() && c.eq_ignore_ascii_case("k") => self.act(Action::RecOpt(crate::record::Opt::Precount)),
+            Key::Character(c) if self.logic_keys() && !ctrl && !alt && !self.shift && !self.typing_on() && c.eq_ignore_ascii_case("x") => self.act(Action::ToggleWin(Win::Mixer)),
             // spec: ui/tempo-tapper.md §1
             Key::Named(NamedKey::F5) if ctrl => self.act(Action::ToggleWin(Win::Tapper)),
             Key::Named(NamedKey::F7) if alt && !ctrl => self.act(Action::ToggleWin(Win::Touch)),
@@ -14594,8 +14667,8 @@ impl App {
             // Piano-roll tools and selection editing (spec: ui/piano-roll.md §9). Letters switch tools; with Shift too,
             // which the typing keyboard leaves alone (Shift+C and Shift+D were taken above; spec: ui/piano-keys.md §4
             // rule 16).
-            Key::Character(c) if !ctrl && !alt && piano_focus && Tool::from_letter(c).is_some() => {
-                if let Some(t) = Tool::from_letter(c) {
+            Key::Character(c) if !ctrl && !alt && piano_focus && Tool::from_letter_for(c, self.logic_keys()).is_some() => {
+                if let Some(t) = Tool::from_letter_for(c, self.logic_keys()) {
                     self.act(Action::PianoTool(t));
                 }
             }
@@ -15998,8 +16071,10 @@ impl App {
                     s.raise(w);
                 }
                 if w == Win::PianoRoll && s.shown(Win::PianoRoll) {
-                    let height=if s.ml_smooth { views::piano::grid_rect(s).h } else { self.piano_grid.map_or(700.,|g|g.h) };
-                    piano::center_keys(s,height);
+                    // Measure the grid from the layout: the Studio dock's pane is much shorter than the old 700 px
+                    // assumption, and centring on that height left the notes of the channel out of view.
+                    let height = views::piano::grid_rect(s).h;
+                    piano::center_keys(s, height);
                 }
             }
             // spec: ui/pattern-menu.md §1
@@ -54544,6 +54619,7 @@ mod picker_preview_checks {
         app.state.z = vec![Win::Playlist];
         // The Studio look (Design::Lemon) is AQUILA's Logic-level mode.
         app.set_design(os_theme::design::Design::Lemon, false);
+        app.state.shortcut_profile = crate::shortcuts::Profile::Logic;
         assert!(app.studio_skin());
         let click = |app: &mut App, shift: bool| {
             app.shift = shift;
@@ -54573,6 +54649,456 @@ mod picker_preview_checks {
         app.key_on(Some(Win::Playlist), &Key::Character("x".into()), false, false);
         assert_eq!((crate::metronome::on(), app.state.shown(Win::Mixer)), (metronome, mixer), "Console mode keeps its own keys");
         app.set_design(previous, false);
+    }
+
+    fn studio_logic_app() -> App {
+        let mut app = App::new(None);
+        app.state.session.project = crate::locked::Locked::new(test_project());
+        app.state.z = vec![Win::Playlist];
+        app.set_design(os_theme::design::Design::Lemon, false);
+        app.state.studio = true; // what the first paint sets
+        app.state.shortcut_profile = crate::shortcuts::Profile::Logic;
+        app.state.playlist.popup = None;
+        app.state.settings.open = false;
+        app.state.show_browser = false;
+        app.state.browser_search_focus = false;
+        app.state.project.playlist_loop = None;
+        app.state.dock.forget_cycle();
+        app
+    }
+
+    fn studio_logic_press(app: &mut App, letter: &str) {
+        use winit::keyboard::{Key, KeyCode};
+        let code = match letter {
+            "a" => KeyCode::KeyA, "b" => KeyCode::KeyB, "c" => KeyCode::KeyC, "d" => KeyCode::KeyD,
+            "e" => KeyCode::KeyE, "f" => KeyCode::KeyF, "g" => KeyCode::KeyG, "k" => KeyCode::KeyK,
+            "l" => KeyCode::KeyL, "m" => KeyCode::KeyM, "p" => KeyCode::KeyP, "s" => KeyCode::KeyS,
+            "t" => KeyCode::KeyT, "v" => KeyCode::KeyV, "x" => KeyCode::KeyX, _ => KeyCode::KeyZ,
+        };
+        crate::native_key_press(app, &Key::Character(letter.into()), Some(code),
+            winit::keyboard::ModifiersState::empty(), false, false);
+    }
+
+    fn studio_logic_named(app: &mut App, key: winit::keyboard::Key, code: winit::keyboard::KeyCode) {
+        crate::native_key_press(app, &key, Some(code), winit::keyboard::ModifiersState::empty(), false, false);
+    }
+
+    #[test]
+    fn studio_c_toggles_the_cycle_loop_and_keeps_its_limits() {
+        use crate::playlist::PlTool;
+        let mut app = studio_logic_app();
+        let previous = app.design();
+        app.state.playlist.pos = 768; // bar 3 at 96 PPQ and 4/4 (384 ticks a bar)
+        let bar = app.state.project.bar_ticks();
+        let expected = (768, 768 + 4 * bar);
+        studio_logic_press(&mut app, "c");
+        assert_eq!(app.state.project.playlist_loop, Some(expected), "C turns the cycle on from the current bar");
+        app.state.song_mode = true;
+        assert_eq!(app.sync_loop_range(), Some(expected), "the transport receives the cycle limits");
+        assert!(app.state.dock.cycle().is_none());
+        studio_logic_press(&mut app, "c");
+        assert_eq!(app.state.project.playlist_loop, None, "a second C turns the cycle off");
+        assert_eq!(app.state.dock.cycle(), Some(expected), "the marked range is remembered");
+        assert_eq!(app.sync_loop_range(), None, "the transport stops looping");
+        studio_logic_press(&mut app, "c");
+        assert_eq!(app.state.project.playlist_loop, Some(expected), "a third C brings the same limits back");
+        // Console keeps its own C: the Slice tool, with the cycle untouched.
+        app.set_design(os_theme::design::Design::Citrus, false);
+        app.state.studio = false;
+        app.state.z = vec![Win::Playlist];
+        app.state.playlist.tool = PlTool::Select;
+        let before = app.state.project.playlist_loop;
+        studio_logic_press(&mut app, "c");
+        assert_eq!(app.state.playlist.tool, PlTool::Slice);
+        assert_eq!(app.state.project.playlist_loop, before);
+        app.set_design(previous, false);
+    }
+
+    #[test]
+    fn studio_p_toggles_the_piano_roll_and_second_press_restores_the_previous_view() {
+        let mut app = studio_logic_app();
+        let previous = app.design();
+        assert!(!app.state.shown(Win::PianoRoll));
+        studio_logic_press(&mut app, "p");
+        assert!(app.state.shown(Win::PianoRoll), "P shows the Piano Roll");
+        assert_eq!(app.state.z.last(), Some(&Win::PianoRoll));
+        studio_logic_press(&mut app, "p");
+        assert!(!app.state.shown(Win::PianoRoll), "a second P hides it");
+        assert_eq!(app.state.z.last(), Some(&Win::Playlist), "back to the previous view");
+        // A selected MIDI region opens the Piano Roll on it.
+        crate::playlist::arr_mut(&mut app.state).clips.push(os_model::Clip::new(0, 384, 0, os_model::ClipSource::Pattern(1)));
+        app.state.playlist.sel = vec![0];
+        studio_logic_press(&mut app, "p");
+        assert!(app.state.shown(Win::PianoRoll) && app.state.z.last() == Some(&Win::PianoRoll));
+        studio_logic_press(&mut app, "p");
+        assert!(!app.state.shown(Win::PianoRoll));
+        app.set_design(previous, false);
+    }
+
+    #[test]
+    fn studio_b_toggles_the_browser_without_losing_the_view_or_search_focus() {
+        let mut app = studio_logic_app();
+        let previous = app.design();
+        app.state.z = vec![Win::Playlist, Win::Mixer];
+        let z = app.state.z.clone();
+        studio_logic_press(&mut app, "b");
+        assert!(app.state.show_browser, "B shows the Browser");
+        assert_eq!(app.state.z, z, "the focused view stack stays as it was");
+        studio_logic_press(&mut app, "b");
+        assert!(!app.state.show_browser, "a second B hides it");
+        assert_eq!(app.state.z, z);
+        // While the Browser search owns the text, B types there instead of closing the Browser.
+        app.state.show_browser = true;
+        app.state.browser_search_focus = true;
+        studio_logic_press(&mut app, "b");
+        assert!(app.state.show_browser, "B in the Browser search does not hide it");
+        app.state.browser_search_focus = false;
+        // An open Settings window keeps its letters.
+        app.state.settings.open = true;
+        studio_logic_press(&mut app, "b");
+        assert!(app.state.show_browser, "a Settings window keeps the shortcut out");
+        app.state.settings.open = false;
+        app.set_design(previous, false);
+    }
+
+    #[test]
+    fn studio_t_opens_the_editor_tool_menu_keyboard_mouse_esc_and_second_press() {
+        use crate::piano::Tool;
+        use crate::playlist::PlTool;
+        let mut app = studio_logic_app();
+        let previous = app.design();
+        crate::settings_file::set_flag("visible_menu-key-navigation", true);
+        app.state.playlist.tool = PlTool::Select;
+        studio_logic_press(&mut app, "t");
+        let menu_labels = |app: &App| -> Vec<String> {
+            app.state.playlist.popup.as_ref().expect("the tool menu").items.iter().map(|i| i.label.to_string()).collect()
+        };
+        let first = menu_labels(&app);
+        for expected in ["Pencil (A)", "Brush (F)", "Slice (V)", "Mute (M)", "Select (E)"] {
+            assert!(first.iter().any(|l| l.contains(expected)), "missing {expected}: {first:?}");
+        }
+        // A second T closes the tool menu and keeps the tool.
+        studio_logic_press(&mut app, "t");
+        assert!(app.state.playlist.popup.is_none());
+        assert_eq!(app.state.playlist.tool, PlTool::Select);
+        // Keyboard choice: S picks "Slice (V)", Enter runs the normal menu command.
+        studio_logic_press(&mut app, "t");
+        studio_logic_press(&mut app, "s");
+        studio_logic_named(&mut app, winit::keyboard::Key::Named(winit::keyboard::NamedKey::Enter), winit::keyboard::KeyCode::Enter);
+        assert!(app.state.playlist.popup.is_none());
+        assert_eq!(app.state.playlist.tool, PlTool::Slice, "Enter uses the tool chosen with the keyboard");
+        // Esc cancels and keeps the tool that was active.
+        app.state.playlist.tool = PlTool::Select;
+        studio_logic_press(&mut app, "t");
+        studio_logic_named(&mut app, winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape), winit::keyboard::KeyCode::Escape);
+        assert!(app.state.playlist.popup.is_none());
+        assert_eq!(app.state.playlist.tool, PlTool::Select, "Esc leaves the active tool alone");
+        // The mouse path: the popup's normal command selects a tool.
+        studio_logic_press(&mut app, "t");
+        let labels = menu_labels(&app);
+        let mute = labels.iter().position(|l| l.contains("Mute (M)")).expect("Mute entry");
+        app.act(Action::PlPopup(mute));
+        assert!(app.state.playlist.popup.is_none());
+        assert_eq!(app.state.playlist.tool, PlTool::Mute, "the clicked tool command applies Mute");
+        // Piano Roll has its own tool menu.
+        app.state.z = vec![Win::PianoRoll];
+        app.state.piano.tool = Tool::Select;
+        studio_logic_press(&mut app, "t");
+        let piano_labels = menu_labels(&app);
+        for expected in ["Pencil (A)", "Brush (F)", "Slice (V)", "Mute (M)", "Select (E)"] {
+            assert!(piano_labels.iter().any(|l| l.contains(expected)), "missing {expected}: {piano_labels:?}");
+        }
+        for _ in 0..4 {
+            studio_logic_named(&mut app, winit::keyboard::Key::Named(winit::keyboard::NamedKey::ArrowDown), winit::keyboard::KeyCode::ArrowDown);
+        }
+        studio_logic_named(&mut app, winit::keyboard::Key::Named(winit::keyboard::NamedKey::Enter), winit::keyboard::KeyCode::Enter);
+        assert_eq!(app.state.piano.tool, Tool::Slice, "Piano Roll tool menu applies Slice");
+        assert!(app.state.playlist.popup.is_none());
+        // No editor with tools in front: T does not invent a menu.
+        app.state.z = vec![Win::Mixer];
+        studio_logic_press(&mut app, "t");
+        assert!(app.state.playlist.popup.is_none());
+        app.set_design(previous, false);
+    }
+
+    #[test]
+    fn studio_tool_letters_move_to_a_f_v_m_and_console_keeps_p_b_c_t() {
+        use crate::piano::Tool;
+        use crate::playlist::PlTool;
+        let mut app = studio_logic_app();
+        let previous = app.design();
+        for (letter, tool) in [("a", PlTool::Draw), ("f", PlTool::Paint), ("v", PlTool::Slice), ("m", PlTool::Mute), ("e", PlTool::Select)] {
+            studio_logic_press(&mut app, letter);
+            assert_eq!(app.state.playlist.tool, tool, "Studio Playlist key {letter}");
+        }
+        // C, P, B, T no longer call tools in Studio.
+        app.state.playlist.tool = PlTool::Select;
+        app.state.project.playlist_loop = None;
+        app.state.dock.forget_cycle();
+        studio_logic_press(&mut app, "c");
+        assert_eq!(app.state.playlist.tool, PlTool::Select);
+        assert!(app.state.project.playlist_loop.is_some());
+        studio_logic_press(&mut app, "b");
+        assert_eq!(app.state.playlist.tool, PlTool::Select);
+        assert!(app.state.show_browser);
+        app.state.show_browser = false;
+        studio_logic_press(&mut app, "t");
+        assert_eq!(app.state.playlist.tool, PlTool::Select);
+        assert!(app.state.playlist.popup.is_some());
+        studio_logic_press(&mut app, "t");
+        app.state.z = vec![Win::PianoRoll];
+        app.state.piano.tool = Tool::Select;
+        for (letter, tool) in [("a", Tool::Draw), ("f", Tool::Paint), ("v", Tool::Slice), ("m", Tool::Mute), ("e", Tool::Select)] {
+            studio_logic_press(&mut app, letter);
+            assert_eq!(app.state.piano.tool, tool, "Studio Piano Roll key {letter}");
+        }
+        // Console keeps P/B/C/T as Pencil/Brush/Slice/Mute.
+        app.set_design(os_theme::design::Design::Citrus, false);
+        app.state.studio = false;
+        app.state.z = vec![Win::Playlist];
+        app.state.playlist.tool = PlTool::Select;
+        for (letter, tool) in [("p", PlTool::Draw), ("b", PlTool::Paint), ("c", PlTool::Slice), ("t", PlTool::Mute)] {
+            studio_logic_press(&mut app, letter);
+            assert_eq!(app.state.playlist.tool, tool, "Console Playlist key {letter}");
+        }
+        app.state.z = vec![Win::PianoRoll];
+        app.state.piano.tool = Tool::Select;
+        for (letter, tool) in [("p", Tool::Draw), ("b", Tool::Paint), ("c", Tool::Slice), ("t", Tool::Mute)] {
+            studio_logic_press(&mut app, letter);
+            assert_eq!(app.state.piano.tool, tool, "Console Piano Roll key {letter}");
+        }
+        assert_eq!(crate::playlist::studio_tool_labels("Slice (C) - drag", true), "Slice (V) - drag");
+        assert_eq!(crate::playlist::studio_tool_labels("Pencil (P)", true), "Pencil (A)");
+        assert_eq!(crate::playlist::studio_tool_labels("Brush (B)", true), "Brush (F)");
+        assert_eq!(crate::playlist::studio_tool_labels("Mute (T)", true), "Mute (M)");
+        assert_eq!(crate::playlist::studio_tool_labels("Slice (C) - drag", false), "Slice (C) - drag");
+        app.set_design(previous, false);
+    }
+
+    #[test]
+    fn studio_logic_keys_respect_modifiers_repeat_text_fields_and_settings() {
+        use crate::playlist::PlTool;
+        let mut app = studio_logic_app();
+        let previous = app.design();
+        app.state.playlist.tool = PlTool::Select;
+        // Ctrl, Alt and Shift keep their own meanings: C does not toggle the cycle.
+        for mods in [winit::keyboard::ModifiersState::CONTROL, winit::keyboard::ModifiersState::ALT, winit::keyboard::ModifiersState::SHIFT] {
+            app.shift = mods.shift_key();
+            crate::native_key_press(&mut app, &winit::keyboard::Key::Character("c".into()), Some(winit::keyboard::KeyCode::KeyC), mods, false, false);
+            app.shift = false;
+            assert_eq!(app.state.project.playlist_loop, None);
+            assert_eq!(app.state.playlist.tool, PlTool::Select);
+        }
+        // A held key repeating does not toggle.
+        app.repeat = true;
+        app.key(&winit::keyboard::Key::Character("p".into()), false, false);
+        app.repeat = false;
+        assert!(!app.state.shown(Win::PianoRoll), "key repeat does not toggle the Piano Roll");
+        // Inline rename owns the letters.
+        app.state.playlist.rename_focus = crate::playlist::RenameFocus::Track;
+        studio_logic_named(&mut app, winit::keyboard::Key::Named(winit::keyboard::NamedKey::F2), winit::keyboard::KeyCode::F2);
+        assert!(app.state.pat_ui.name_box.is_some(), "F2 opened the inline name box");
+        studio_logic_press(&mut app, "c");
+        studio_logic_press(&mut app, "p");
+        studio_logic_press(&mut app, "b");
+        studio_logic_press(&mut app, "t");
+        assert_eq!(app.state.project.playlist_loop, None);
+        assert!(!app.state.shown(Win::PianoRoll));
+        assert!(!app.state.show_browser);
+        assert!(app.state.playlist.popup.is_none());
+        studio_logic_named(&mut app, winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape), winit::keyboard::KeyCode::Escape);
+        // Browser search owns the letters.
+        app.state.show_browser = true;
+        app.state.browser_search_focus = true;
+        studio_logic_press(&mut app, "c");
+        assert_eq!(app.state.project.playlist_loop, None);
+        app.state.browser_search_focus = false;
+        app.state.show_browser = false;
+        // An open Settings window keeps the letters out too.
+        app.state.settings.open = true;
+        studio_logic_press(&mut app, "p");
+        studio_logic_press(&mut app, "t");
+        assert!(!app.state.shown(Win::PianoRoll) && app.state.playlist.popup.is_none());
+        app.state.settings.open = false;
+        app.set_design(previous, false);
+    }
+
+    #[test]
+    fn studio_fl_profile_keeps_fl_tools_and_classic_commands_without_changing_console() {
+        use crate::piano::Tool;
+        use crate::playlist::PlTool;
+        let mut app = studio_logic_app();
+        let previous = app.design();
+        app.state.shortcut_profile = crate::shortcuts::Profile::Fl;
+        app.state.playlist.tool = PlTool::Select;
+        // The FL Studio profile: C/P/B/T are tools again, not Logic's cycle, Piano Roll, Browser and tool menu.
+        studio_logic_press(&mut app, "c");
+        assert_eq!(app.state.playlist.tool, PlTool::Slice, "C is the Slice tool");
+        assert_eq!(app.state.project.playlist_loop, None, "C does not toggle the cycle in the FL Studio profile");
+        studio_logic_press(&mut app, "p");
+        assert_eq!(app.state.playlist.tool, PlTool::Draw, "P is Draw");
+        studio_logic_press(&mut app, "b");
+        assert_eq!(app.state.playlist.tool, PlTool::Paint, "B is Paint");
+        studio_logic_press(&mut app, "t");
+        assert_eq!(app.state.playlist.tool, PlTool::Mute, "T is Mute");
+        assert!(app.state.playlist.popup.is_none(), "T does not open a tool menu in the FL Studio profile");
+        assert!(!app.state.shown(Win::PianoRoll) && !app.state.show_browser);
+        // K, Shift+K and X are Logic-only; FL keeps Ctrl+M, Ctrl+P and F9.
+        let metronome = crate::metronome::on();
+        let precount = crate::record::Opt::Precount.on();
+        let mixer = app.state.shown(Win::Mixer);
+        studio_logic_press(&mut app, "k");
+        app.shift = true;
+        app.key(&winit::keyboard::Key::Character("k".into()), false, false);
+        app.shift = false;
+        studio_logic_press(&mut app, "x");
+        assert_eq!((crate::metronome::on(), crate::record::Opt::Precount.on(), app.state.shown(Win::Mixer)),
+            (metronome, precount, mixer), "K, Shift+K and X have no Logic meaning with the FL Studio profile");
+        let key = |app: &mut App, c: &str, mods: winit::keyboard::ModifiersState| {
+            let code = match c { "m" => winit::keyboard::KeyCode::KeyM, _ => winit::keyboard::KeyCode::KeyP };
+            crate::native_key_press(app, &winit::keyboard::Key::Character(c.into()), Some(code), mods, false, false);
+        };
+        key(&mut app, "m", winit::keyboard::ModifiersState::CONTROL);
+        assert_ne!(crate::metronome::on(), metronome, "Ctrl+M toggles the metronome");
+        key(&mut app, "m", winit::keyboard::ModifiersState::CONTROL);
+        key(&mut app, "p", winit::keyboard::ModifiersState::CONTROL);
+        assert_ne!(crate::record::Opt::Precount.on(), precount, "Ctrl+P toggles the count-in");
+        key(&mut app, "p", winit::keyboard::ModifiersState::CONTROL);
+        studio_logic_named(&mut app, winit::keyboard::Key::Named(winit::keyboard::NamedKey::F9), winit::keyboard::KeyCode::F9);
+        assert_ne!(app.state.shown(Win::Mixer), mixer, "F9 shows or hides the Mixer");
+        studio_logic_named(&mut app, winit::keyboard::Key::Named(winit::keyboard::NamedKey::F9), winit::keyboard::KeyCode::F9);
+        let song = app.state.song_mode;
+        studio_logic_press(&mut app, "l");
+        assert_ne!(app.state.song_mode, song, "L switches Pattern and Song");
+        studio_logic_press(&mut app, "l");
+        // Tool hints and the tool menu show the letters that really work in this profile.
+        assert_eq!(crate::playlist::studio_tool_labels("Slice (C) - drag", app.state.logic_keys()), "Slice (C) - drag");
+        let menu = crate::playlist::tool_menu(&app.state, 0., 0.);
+        assert!(menu.items.iter().any(|i| i.label == "Pencil (P)"));
+        assert!(menu.items.iter().any(|i| i.label == "Mute (T)"));
+        let piano_menu = crate::piano_tools::tool_menu(&app.state, 0., 0.);
+        assert!(piano_menu.items.iter().any(|i| i.label == "Slice (C)"));
+        // Piano Roll: P Draw, B Paint, C Slice, T Mute with the FL Studio profile.
+        app.state.z = vec![Win::PianoRoll];
+        app.state.piano.tool = Tool::Select;
+        studio_logic_press(&mut app, "p");
+        assert_eq!(app.state.piano.tool, Tool::Draw);
+        studio_logic_press(&mut app, "b");
+        assert_eq!(app.state.piano.tool, Tool::Paint);
+        studio_logic_press(&mut app, "c");
+        assert_eq!(app.state.piano.tool, Tool::Slice);
+        studio_logic_press(&mut app, "t");
+        assert_eq!(app.state.piano.tool, Tool::Mute);
+        // The same interface and project with the Logic Pro profile: navigation returns, tools move to A/F/V/M.
+        app.state.shortcut_profile = crate::shortcuts::Profile::Logic;
+        app.state.z = vec![Win::Playlist];
+        app.state.playlist.tool = PlTool::Select;
+        app.state.project.playlist_loop = None;
+        studio_logic_press(&mut app, "c");
+        assert_eq!(app.state.playlist.tool, PlTool::Select);
+        assert!(app.state.project.playlist_loop.is_some(), "C toggles the cycle again");
+        studio_logic_press(&mut app, "a");
+        assert_eq!(app.state.playlist.tool, PlTool::Draw, "A is Pencil with the Logic tool keys");
+        studio_logic_press(&mut app, "v");
+        assert_eq!(app.state.playlist.tool, PlTool::Slice);
+        // Console keeps its classic commands whatever the profile says.
+        app.set_design(os_theme::design::Design::Citrus, false);
+        app.state.studio = false;
+        app.state.z = vec![Win::Playlist];
+        app.state.playlist.tool = PlTool::Select;
+        studio_logic_press(&mut app, "c");
+        assert_eq!(app.state.playlist.tool, PlTool::Slice, "Console keeps the FL tool letters with the Logic profile");
+        assert!(app.state.playlist.popup.is_none());
+        app.set_design(previous, false);
+    }
+
+    #[test]
+    fn studio_piano_roll_centers_the_channel_notes_in_the_docked_grid() {
+        crate::prefs::set_check(&crate::dock::ONE_WINDOW, true);
+        let mut app = studio_logic_app();
+        let previous = app.design();
+        let note = os_model::Note { key: 72, length: 48, channel: 4, velocity: 100, ..os_model::Note::step(4, 0) };
+        app.state.session.project.patterns[0].notes = vec![note, os_model::Note { key: 64, position: 96, ..note }];
+        app.state.set_pattern(1);
+        app.state.selected_channel = 4;
+        app.state.z = vec![Win::Playlist];
+        // A first frame settles the Studio dock, as the program does before the user presses P.
+        let Ok(mut canvas) = os_ui::Canvas::new(1920, 1080, 1.0) else { return };
+        app.paint(&mut canvas, None);
+        assert!(crate::dock::active(&app.state), "the Studio dock is active");
+        studio_logic_press(&mut app, "p");
+        assert!(app.state.shown(Win::PianoRoll), "P opened the Piano Roll");
+        app.paint(&mut canvas, None);
+        let actual = app.state.piano.scroll_y;
+        let height = crate::views::piano::grid_rect(&app.state).h;
+        app.state.piano.scroll_y = 0.0;
+        crate::piano::center_keys(&mut app.state, height);
+        assert_eq!(actual, app.state.piano.scroll_y, "the notes are centred in the docked pane's real grid height");
+        app.set_design(previous, false);
+    }
+
+    /// Writes the original test project of giro 2 when `AQUILA_GIRO2_FIXTURE` names the output file: the existing
+    /// audio take in `strumenti/confronto/r1.lmn`, plus a drum/melody pattern with varied note lengths and
+    /// velocities, four pattern clips on two tracks and a send to a bus. No protected material is added.
+    #[test]
+    fn write_giro2_fixture_project() {
+        let Some(out) = std::env::var_os("AQUILA_GIRO2_FIXTURE") else { return };
+        let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../strumenti/confronto/r1.lmn");
+        let mut app = App::new(Some(base));
+        app.state.message = None;
+        {
+            let p = &mut *app.state.session.project;
+            p.tempo = Some(120.0);
+            let nch = p.channels.len() as u16;
+            let mut notes = Vec::new();
+            if nch >= 1 {
+                for (i, vel) in [120u8, 88, 108, 76, 118, 96, 104, 70, 112, 92, 124, 80].into_iter().enumerate() {
+                    notes.push(os_model::Note { position: i as u32 * 24, length: 24, channel: 0, key: 60, velocity: vel,
+                        ..os_model::Note::step(0, i as u32 * 24) });
+                }
+            }
+            if nch >= 2 {
+                for (pos, len, key, vel) in [(0u32, 96u32, 62u16, 112u8), (96, 48, 65, 74), (144, 144, 69, 120),
+                    (288, 24, 72, 58), (312, 120, 67, 104), (432, 168, 62, 92), (600, 60, 65, 118), (660, 96, 69, 70)] {
+                    notes.push(os_model::Note { position: pos, length: len, channel: 1, key, velocity: vel,
+                        ..os_model::Note::step(1, pos) });
+                }
+            }
+            if let Some(pat) = p.patterns.iter_mut().find(|x| x.number == 1) {
+                pat.notes = notes;
+            } else {
+                p.patterns.push(os_model::Pattern { number: 1, notes, ..os_model::Pattern::default() });
+            }
+            let has_dst = p.mixer.len() > 4;
+            if let Some(m) = p.mixer.get_mut(1) {
+                let dst = 4u16;
+                if has_dst && !m.routes.contains(&dst) { m.routes.push(dst); }
+                if let Some(level) = m.send_levels.iter_mut().find(|(d, _)| *d == dst) { level.1 = 0.6; }
+                else { m.send_levels.push((dst, 0.6)); }
+            }
+            let arr = crate::playlist::arr_mut(&mut app.state);
+            arr.clips.retain(|c| c.track < 2 || !matches!(c.source, os_model::ClipSource::Pattern(1)));
+            for track in [2u16, 3] {
+                for bar in 0..4u32 {
+                    arr.clips.push(os_model::Clip::new(bar * 384, 384, track, os_model::ClipSource::Pattern(1)));
+                }
+            }
+            arr.tracks[2].name = Some("Batteria (pattern)".into());
+            arr.tracks[3].name = Some("Melodia (pattern)".into());
+        }
+        let before: Vec<(u16, usize)> = app.state.project.patterns.iter().map(|p| (p.number, p.notes.len())).collect();
+        assert!(before.iter().any(|(_, n)| *n > 0), "the fixture has notes before saving: {before:?}");
+        let out_path = std::path::PathBuf::from(out);
+        app.state.set_pattern(1);
+        app.save_to(out_path.clone());
+        assert!(app.state.session.path.is_some());
+        let check = App::new(Some(out_path));
+        let counts: Vec<(u16, usize)> = check.state.project.patterns.iter().map(|p| (p.number, p.notes.len())).collect();
+        let channels: Vec<(usize, String)> = check.state.project.channels.iter().enumerate()
+            .map(|(i, c)| (i, c.name.clone().unwrap_or_default())).collect();
+        eprintln!("FIXTURE patterns={counts:?} channels={channels:?} pattern={} channel={}",
+            check.state.pattern, check.state.selected_channel);
+        assert!(counts.iter().any(|(_, n)| *n > 0), "the saved project keeps the notes");
     }
 }
 

@@ -159,6 +159,22 @@ pub(crate) fn default_selected_menu(s:&State,x:f32,y:f32)->Popup {
     menu
 }
 
+/// The Piano Roll tool menu (T in Studio): every tool, the current one checked, with its shortcut.
+pub fn tool_menu(s: &State, x: f32, y: f32) -> Popup {
+    let rows = [
+        (piano::Tool::Select, "Select (E)"), (piano::Tool::Draw, "Pencil (P)"),
+        (piano::Tool::Paint, "Brush (B)"), (piano::Tool::Slice, "Slice (C)"),
+        (piano::Tool::Delete, "Delete (D)"), (piano::Tool::Mute, "Mute (T)"),
+        (piano::Tool::Zoom, "Zoom (Z)"), (piano::Tool::Playback, "Playback (Y)"),
+        (piano::Tool::Stretch, "Stretch"),
+    ];
+    let items = rows.into_iter().map(|(tool, label)| {
+        PItem::new(crate::playlist::studio_tool_labels(label, s.logic_keys()), Cmd::Piano(NCmd::Tool(tool)))
+            .mark(if tool == piano::Tool::Stretch { Mark::Check(s.piano.stretch) } else { Mark::Radio(s.piano.tool == tool) })
+    }).collect();
+    Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() }
+}
+
 /// Organized options use the same commands as keyboard editing and the tool dialogs.
 pub fn options_menu(s:&State,x:f32,y:f32)->Popup {
     crate::menu_layout::Menu::Piano.popup(default_options_menu(s, x, y))
@@ -223,7 +239,7 @@ pub(crate) fn default_options_menu(s:&State,x:f32,y:f32)->Popup {
         item("Note color...",NCmd::NoteColorMenu),
         item("Slide / glide notes",NCmd::DrawSlide).mark(Mark::Check(s.piano.draw_slide)),
         item("Portamento notes",NCmd::DrawPorta).mark(Mark::Check(s.piano.draw_porta)),
-        PItem::sub("Draw mode",[(piano::Tool::Draw,"Pencil","P"),(piano::Tool::Paint,"Brush","B"),(piano::Tool::Slice,"Slice","C"),(piano::Tool::Select,"Select","E"),(piano::Tool::Stretch,"Stretch",""),(piano::Tool::Delete,"Delete",if view_on("piano_d_duplicate",true){""}else{"D"}),(piano::Tool::Mute,"Mute","T"),(piano::Tool::Zoom,"Zoom","Z"),(piano::Tool::Playback,"Playback","Y")].into_iter().map(|(tool,label,key)|item(label,NCmd::Tool(tool)).key(key).mark(if tool==piano::Tool::Stretch {Mark::Check(s.piano.stretch)}else{Mark::Radio(s.piano.tool==tool)})).collect()),
+        PItem::sub("Draw mode",[(piano::Tool::Draw,"Pencil","P"),(piano::Tool::Paint,"Brush","B"),(piano::Tool::Slice,"Slice","C"),(piano::Tool::Select,"Select","E"),(piano::Tool::Stretch,"Stretch",""),(piano::Tool::Delete,"Delete",if view_on("piano_d_duplicate",true){""}else{"D"}),(piano::Tool::Mute,"Mute","T"),(piano::Tool::Zoom,"Zoom","Z"),(piano::Tool::Playback,"Playback","Y")].into_iter().map(|(tool,label,key)|item(label,NCmd::Tool(tool)).key(match (s.studio, tool) { (true, piano::Tool::Draw) => "A", (true, piano::Tool::Paint) => "F", (true, piano::Tool::Slice) => "V", (true, piano::Tool::Mute) => "M", _ => key }).mark(if tool==piano::Tool::Stretch {Mark::Check(s.piano.stretch)}else{Mark::Radio(s.piano.tool==tool)})).collect()),
         PItem::sub("View", view),
         PItem::sub("Helpers",helpers),
         PItem::sub("Time markers", time_markers),

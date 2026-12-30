@@ -642,7 +642,7 @@ fn shortcuts_box(ui: &mut Ui, s: &State, m: &Modal, f: &crate::shortcuts::Form) 
     let font = Font::new(13);
     let lh = ui.c.line_height(font);
     let groups_h: f32 = GROUPS.iter().map(|g| sc_group_h(g.1) + 6.0).sum();
-    let r = place(s, m, SC_W+340., 28.0 + 4.0 + groups_h + 47.0);
+    let r = place(s, m, SC_W+340., 28.0 + 4.0 + groups_h + 47.0 + 48.0);
     frame(ui, r, TITLE);
     let mut y = r.y + 32.0;
     let mut row = 0;
@@ -663,8 +663,19 @@ fn shortcuts_box(ui: &mut Ui, s: &State, m: &Modal, f: &crate::shortcuts::Form) 
         }
         y = p.bottom() + 6.0;
     }
+    // The keyboard profile of the Studio look: an input preference next to the common commands, independent of the
+    // skin and of the project (FL Studio's tool letters or Logic Pro's navigation letters).
+    let col=Rect::new(r.x+SC_W,r.y+32.,328.,groups_h-6.+48.);
+    let prow=Rect::new(col.x+10.,col.y+6.,col.w-20.,SC_BOX.1);
+    let profile_row=crate::shortcuts::ROWS.len();
+    let popen=f.open==Some(profile_row);
+    let pbox=Rect::new(prow.right()-132.,prow.y,132.,SC_BOX.1);
+    let hovp=hit(ui,pbox,DHit::Shortcut(profile_row),"Choose the keyboard profile of the Studio look: Logic Pro or FL Studio");
+    kit::combo(ui.c,t,pbox,f.profile_text(),font,kit::State::new(hovp,popen,false));
+    ui.c.text(font,prow.x,(prow.cy()-lh/2.0).round(),t.text,tr(crate::shortcuts::PROFILE.label));
+    if popen { open_box=Some((profile_row,pbox)); }
     let commands=crate::shortcuts::COMMANDS;
-    let p=Rect::new(r.x+SC_W,r.y+32.,328.,groups_h-6.);
+    let p=Rect::new(r.x+SC_W,r.y+32.+30.,328.,groups_h-6.+48.-30.);
     section(ui,p,"Common commands — click a key to change it");
     let start=f.page*crate::shortcuts::COMMAND_PAGE;
     for (i,(_,label,_)) in commands.iter().enumerate().skip(start).take(crate::shortcuts::COMMAND_PAGE) {
@@ -702,7 +713,9 @@ fn shortcuts_box(ui: &mut Ui, s: &State, m: &Modal, f: &crate::shortcuts::Form) 
 /// marked.
 fn shortcut_list(ui: &mut Ui, f: &crate::shortcuts::Form, row: usize, b: Rect, dlg: Rect) {
     let t = ui.t;
-    let choices = crate::shortcuts::ROWS[row].choices;
+    let profile_row = crate::shortcuts::ROWS.len();
+    let choices = if row == profile_row { crate::shortcuts::PROFILE_CHOICES } else { crate::shortcuts::ROWS[row].choices };
+    let selected = if row == profile_row { f.profile } else { f.vals[row] };
     let h = choices.len() as f32 * SC_ITEM_H + 6.0;
     let below = Rect::new(b.x, b.bottom() + 2.0, b.w, h);
     let p = if below.bottom() > dlg.bottom() - 4.0 { Rect::new(b.x, b.y - 2.0 - h, b.w, h) } else { below };
@@ -725,7 +738,7 @@ fn shortcut_list(ui: &mut Ui, f: &crate::shortcuts::Form, row: usize, b: Rect, d
                 ui.c.fill_rect(rr, t.menu_pop_hi);
             }
         }
-        let col = if i == f.vals[row] { if lemon(ui) { t.brand_sel(brand::MAIN) } else { t.glyph } } else { t.text };
+        let col = if i == selected { if lemon(ui) { t.brand_sel(brand::MAIN) } else { t.glyph } } else { t.text };
         ui.c.text_clip(font, rr.x + 10.0, (rr.cy() - lh / 2.0).round(), rr.w - 16.0, col, tr(ch));
     }
 }

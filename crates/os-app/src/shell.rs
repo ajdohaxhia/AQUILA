@@ -2248,6 +2248,29 @@ fn screenshot(args: &[String]) {
         app.tick();
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
+    // Loading a project and the startup layout can replace the requested view while waiting; the screenshot's
+    // --view is applied last so --view mixer and --view piano actually show those editors.
+    let mut view_z = match view.as_str() {
+        "mixer" | "traditional-mixer" => vec![app::Win::Mixer],
+        "piano" => vec![app::Win::PianoRoll],
+        "none" => vec![],
+        _ => vec![app::Win::Playlist],
+    };
+    for (w, _) in &floats {
+        if !view_z.contains(w) { view_z.push(*w); }
+    }
+    if rack { view_z.push(app::Win::ChannelRack); }
+    // The Studio look shares one window (`crate::dock`): its editor is chosen by `studio_editor` when the dock opens,
+    // and the request would be dropped on the first paint otherwise. Keep the requested editor there too.
+    if app.studio_skin() {
+        let editor = match view.as_str() { "mixer" | "traditional-mixer" => "0", "piano" => "1", _ => "" };
+        crate::prefs::set_text("studio_editor", editor);
+    }
+    app.state.z = view_z;
+    app.state.show_browser = browser;
+    if app.state.shown(app::Win::PianoRoll) {
+        piano::center_keys(&mut app.state, keys_h);
+    }
     if perf {
         app.act(app::Action::ToggleWin(app::Win::Perf));
     }
@@ -2262,6 +2285,13 @@ fn screenshot(args: &[String]) {
     let (w, h) = size.unwrap_or(((1920.0 * scale).round() as u32, (1080.0 * scale).round() as u32));
     let mut canvas = Canvas::new(w, h, scale).expect("canvas");
     app.paint(&mut canvas, None);
+    if app.state.shown(app::Win::PianoRoll) {
+        // The Studio dock's pane (and a narrow floating window) is shorter than the old window-based guess: centre
+        // the notes again on the grid the first paint really gave the Piano Roll before saving the frame.
+        let height = crate::views::piano::grid_rect(&app.state).h;
+        piano::center_keys(&mut app.state, height);
+        app.paint(&mut canvas, None);
+    }
     for (x, y, dy) in wheels {
         app.mouse_move(x, y);
         app.wheel(0.0, dy, false, false);

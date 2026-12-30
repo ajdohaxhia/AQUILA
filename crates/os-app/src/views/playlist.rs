@@ -350,7 +350,7 @@ fn toolbar(ui: &mut Ui, s: &State, r: Rect) {
                     (PlTool::Select, Icon::Select, Some(32)),
                 ].into_iter().enumerate() {
                     let hit = Rect::new(b.x + i as f32 * (button + 2.0), b.y, button, b.h);
-                    let hot = ui.hit(hit, Action::PlTool(tool), language.text(tool.hint()));
+                    let hot = ui.hit(hit, Action::PlTool(tool), pl::studio_tool_labels(language.text(tool.hint()), s.logic_keys()));
                     let active = s.playlist.tool == tool;
                     if wide {
                         aero::tool(ui, hit, icon, active, hot);

@@ -46,6 +46,24 @@ impl Tool {
         })
     }
 
+    /// Tool letters with the Logic Pro keyboard profile: C, P, B and T belong to Cycle, Piano Roll, Browser and the
+    /// Tool menu, so Draw, Paint, Slice and Mute move to A, F, V and M there. The FL Studio profile and Console keep
+    /// `from_letter` (P, B, C, T).
+    pub fn from_letter_for(c: &str, logic_keys: bool) -> Option<Tool> {
+        if !logic_keys { return Self::from_letter(c); }
+        Some(match c.to_ascii_lowercase().as_str() {
+            "a" => Tool::Draw,
+            "f" => Tool::Paint,
+            "d" => Tool::Delete,
+            "m" => Tool::Mute,
+            "v" => Tool::Slice,
+            "e" => Tool::Select,
+            "z" => Tool::Zoom,
+            "y" => Tool::Playback,
+            _ => return None,
+        })
+    }
+
     /// Tools whose left-drag on a selected note moves the whole selection (§9).
     pub fn moves_groups(self) -> bool {
         matches!(self, Tool::Draw | Tool::Paint | Tool::Select)

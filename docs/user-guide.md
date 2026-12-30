@@ -3623,7 +3623,7 @@ Keywords: keyboard shortcut hotkey mouse function keys ctrl cmd alt shift wheel 
 #### Arrange, edit and record
 - F4 finds the next empty pattern. F2 names or colors the current pattern. Ctrl+Z undoes. See Edit for the active Redo behavior.
 - Ctrl+T toggles Typing keyboard to piano. Ctrl+M toggles metronome. Ctrl+P toggles Recording precount. Ctrl+E toggles Step Edit.
-- In the Studio look, Logic Pro's defaults also work: K toggles the metronome, Shift+K toggles Count-in, X shows or hides the Mixer. C, P and B still choose AQUILA's tools.
+- In the Studio look, Settings > General > Input > Manage shortcuts has a Shortcut profile: Logic Pro (the default in Studio) or FL Studio. Both use the same window and the same project; Console keeps its classic keys. With Logic Pro, C toggles Cycle, P shows or hides the Piano Roll, B the Browser and T the tool menu of the focused editor; K toggles the metronome, Shift+K Count-in and X the Mixer. The editing tools are on A (Draw/Pencil), F (Paint/Brush), V (Slice) and M (Mute). With FL Studio, C, P, B and T remain the Slice, Draw, Paint and Mute tools; Ctrl+M toggles the metronome, Ctrl+P the count-in, F5–F9 open Playlist, Channel Rack, Piano Roll and Mixer, and L switches Pattern/Song. Custom shortcuts in Manage shortcuts keep their assigned keys in both profiles.
 - Ctrl+R opens audio export. Ctrl+Shift+R opens MP3 export. Ctrl+Shift+M opens MIDI export.
 - Ctrl/Cmd+Shift-drag can marquee-select notes or clips. Ctrl-wheel zooms where supported. Use the editor's tool and snap menu to check the active behavior.
 #### Search and customize

@@ -16,6 +16,35 @@ use crate::prefs::{self, Combo};
 /// The window's caption.
 pub const TITLE: &str = "Manage shortcuts";
 
+/// The input profile of the Studio look: which single-letter shortcuts belong to real editing tools and which to
+/// navigation. It is a preference only; the interface and the project are the same in both. Console (Design::Citrus)
+/// keeps the classic FL-style keys and ignores this choice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Profile {
+    /// Logic Pro 13.0 U.S. defaults: C cycle, P Piano Roll, B Browser, T tool menu, K metronome, Shift+K count-in,
+    /// X Mixer; the tools move to A (Pencil/Draw), F (Paint/Brush), V (Slice) and M (Mute).
+    #[default]
+    Logic,
+    /// FL Studio 2026 defaults: P Draw, B Paint, C Slice, T Mute; F5-F9, Ctrl+M, Ctrl+P and L keep their FL keys.
+    Fl,
+}
+
+/// The choices of the `PROFILE` box; their text is stored in `settings.txt`.
+pub const PROFILE_CHOICES: &[&str] = &["Logic Pro", "FL Studio"];
+/// Studio look ▸ keyboard profile (`Manage shortcuts`).
+pub const PROFILE: Combo = Combo { key: "shortcut_profile", label: "Shortcut profile", choices: PROFILE_CHOICES, default: 0 };
+
+/// The saved profile (Logic Pro when unset, so Studio keeps the Logic defaults after an update).
+pub fn profile() -> Profile {
+    if prefs::index(&PROFILE) == 1 { Profile::Fl } else { Profile::Logic }
+}
+
+/// Whether the Logic tool/navigation letters are in force: only in the Studio look and only with the Logic Pro profile.
+/// In the FL Studio profile the classic tool letters and Console's commands stay as they were.
+pub fn logic_keys(studio: bool, profile: Profile) -> bool {
+    studio && profile == Profile::Logic
+}
+
 /// The keys of the Browser and pickers rows.
 pub const F8_KEYS: &[&str] = &["F8", "Shift+F8", "Ctrl+F8", "Alt+F8"];
 /// The modifiers of the MIDI import window rows.
@@ -87,12 +116,14 @@ pub struct Form {
     pub capture: Option<usize>,
     pub page: usize,
     pub notice: String,
+    /// The keyboard profile chosen in the form (kept by Apply).
+    pub profile: usize,
 }
 
 impl Form {
     /// The applied shortcuts (as the window opens).
     pub fn applied() -> Form {
-        Form { vals: ROWS.map(prefs::index), open: None,bindings:COMMANDS.iter().map(|(id,_,default)|prefs::text(&format!("command_key_{id}")).map(|v|if v=="-" {String::new()}else{v}).unwrap_or_else(||default.to_string())).collect(),capture:None,page:0,notice:String::new() }
+        Form { vals: ROWS.map(prefs::index), open: None,bindings:COMMANDS.iter().map(|(id,_,default)|prefs::text(&format!("command_key_{id}")).map(|v|if v=="-" {String::new()}else{v}).unwrap_or_else(||default.to_string())).collect(),capture:None,page:0,notice:String::new(),profile:prefs::index(&PROFILE) }
     }
 
     /// Row `row` takes choice `v`. Each value is used once per group, "(disabled)" included: the row of the group that
@@ -113,13 +144,20 @@ impl Form {
     /// Reset all: the defaults in the form (kept only by Apply).
     pub fn reset(&mut self) {
         self.vals = ROWS.map(|c| c.default);
+        self.profile = PROFILE.default;
         self.bindings=COMMANDS.iter().map(|(_,_,key)|key.to_string()).collect();self.capture=None;self.notice.clear();
     }
 
     /// Apply: the form's choices are kept and work at once.
     pub fn apply(&self) {
         for (c, &v) in ROWS.iter().zip(&self.vals) {prefs::set_choice(c, v);}
+        prefs::set_choice(&PROFILE, self.profile);
         for ((id,_,_),key) in COMMANDS.iter().zip(&self.bindings) {prefs::set_text(&format!("command_key_{id}"),if key.is_empty(){"-"}else{key});}
+    }
+
+    /// The profile box's text.
+    pub fn profile_text(&self) -> &'static str {
+        PROFILE_CHOICES[self.profile.min(PROFILE_CHOICES.len() - 1)]
     }
 
     /// Row `row`'s choice as its box shows it.
@@ -325,6 +363,7 @@ impl App {
     pub(crate) fn shortcuts_closed(&mut self, form: &Form, apply: bool) {
         if apply {
             form.apply();
+            self.state.shortcut_profile = crate::shortcuts::profile();
             if self.state.settings.tab == crate::views::settings::CONTROLS {
                 self.state.settings.input_editor.open();
             }
@@ -515,6 +554,32 @@ mod tests {
 
     /// The button opens the window and the settings window closes; Reset all only fills the form, the × discards it,
     /// Apply keeps it and closes, and the settings window comes back each time (spec).
+    #[test]
+    fn the_keyboard_profile_box_selects_logic_or_fl_and_is_applied_with_the_shortcuts() {
+        let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };
+        let mut app = App::new(None);
+        app.open_shortcuts();
+        app.paint(&mut c, None);
+        let profile_row = ROWS.len();
+        let box_ = hit_rect(&app, &Action::Dlg(DHit::Shortcut(profile_row)));
+        click(&mut app, &mut c, box_);
+        assert_eq!(form(&app).open, Some(profile_row), "the profile list opens");
+        let fl = hit_rect(&app, &Action::Dlg(DHit::ShortcutChoice(1)));
+        click(&mut app, &mut c, fl);
+        assert_eq!(form(&app).open, None);
+        assert_eq!((form(&app).profile, form(&app).profile_text()), (1, "FL Studio"));
+        // The common command bindings and the other rows are untouched by the profile box.
+        let i = COMMANDS.iter().position(|c| c.0 == "mixer").unwrap();
+        assert_eq!(form(&app).bindings[i], Form::applied().bindings[i]);
+        assert!(!app.state.dialogs.is_empty(), "nothing is applied before Apply");
+        // Reset all puts Logic Pro back in the form only.
+        let reset = hit_rect(&app, &Action::Dlg(DHit::ResetAll));
+        click(&mut app, &mut c, reset);
+        assert_eq!((form(&app).profile, form(&app).profile_text()), (PROFILE.default, "Logic Pro"));
+        app.key(&winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape), false, false);
+        assert!(app.state.dialogs.is_empty(), "Esc closes without applying");
+    }
+
     #[test]
     fn the_window_reset_all_apply_and_close() {
         let Ok(mut c) = Canvas::new(1920, 1080, 1.0) else { return };

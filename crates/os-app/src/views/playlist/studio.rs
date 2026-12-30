@@ -44,7 +44,9 @@ pub(super) fn toolbar(ui: &mut Ui, s: &State, bar: Rect) {
     let cy = bar.cy() - 0.5;
     let mut x = pane::menu(ui, bar.x + 6.0, cy, language.text("Edit"), Action::PlOptions, language.text("Playlist options")) + 12.0;
     let tool = |tool: PlTool, icon| pane::Tool {
-        icon, action: Action::PlTool(tool), hint: language.text(tool.hint()).into(), on: s.playlist.tool == tool,
+        icon, action: Action::PlTool(tool),
+        hint: pl::studio_tool_labels(language.text(tool.hint()), s.logic_keys()).into(),
+        on: s.playlist.tool == tool,
     };
     let mut keys = vec![
         tool(PlTool::Select, &glyphs::POINTER),

@@ -634,6 +634,8 @@ pub(super) fn text(language: usize, source: &str) -> &str {
         "Computer MIDI keyboard" => ["Clavier MIDI de l’ordinateur", "Teclado MIDI del ordenador", "Computer-MIDI-Tastatur", "Teclado MIDI do computador", "Tastiera MIDI del computer"],
         "Count-in" => ["Décompte", "Cuenta previa", "Einzähler", "Contagem", "Preconteggio"],
         "Count in on plain Play" => ["Décompte sur Lecture simple", "Cuenta previa al reproducir", "Einzähler bei Wiedergabe", "Contagem ao reproduzir", "Preconteggio su Play semplice"],
+        "Shortcut profile" => ["Profil de raccourcis", "Perfil de atajos", "Tastaturprofil", "Perfil de atalhos", "Profilo scorciatoie"],
+        "Tools are in the Playlist and Piano Roll" => ["Les outils sont dans la Playlist et le Piano Roll", "Las herramientas están en la Playlist y el Piano Roll", "Die Werkzeuge befinden sich in der Playlist und im Piano Roll", "As ferramentas estão na Playlist e no Piano Roll", "Gli strumenti sono nella Playlist e nel Piano Roll"],
         "Grouped clips move together" => ["Les clips groupés bougent ensemble", "Los clips agrupados se mueven juntos", "Gruppierte Clips gemeinsam bewegen", "Clipes agrupados se movem juntos", "Le clip raggruppate si muovono insieme"],
         "Multi MIDI learn" => ["Apprentissage MIDI multiple", "Aprendizaje MIDI múltiple", "Mehrfaches MIDI-Learn", "Aprendizado MIDI múltiplo", "MIDI learn multiplo"],
         "Recording" => ["Enregistrement", "Grabación", "Aufnahme", "Gravação", "Registrazione"],

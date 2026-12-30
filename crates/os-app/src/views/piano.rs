@@ -1039,7 +1039,7 @@ fn toolbar(ui: &mut Ui, s: &State, r: Rect) -> bool {
                 || (!pitch_on && *action == Action::PianoTool(s.piano.tool))
                 || (*action == Action::PianoTool(Tool::Stretch) && s.piano.stretch)
                 || (*action == Action::Harmony(HCmd::Menu(10)) && (s.piano.harmony.edit_snap || s.piano.harmony.midi_snap || s.piano.harmony.typing_snap));
-            let hover = ui.hit(hit, action.clone(), language.text(*hint));
+            let hover = ui.hit(hit, action.clone(), crate::playlist::studio_tool_labels(language.text(*hint), s.logic_keys()));
             let state = os_ui::kit::State::hover(hover).with_on(on);
             let danger = on && *action == Action::PianoTool(Tool::Delete);
             let ink = if danger {

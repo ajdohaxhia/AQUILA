@@ -4,6 +4,16 @@
   "sections": [
     {
       "date": "2026-12-30",
+      "title": "AQUILA · Studio keyboard profiles for Logic Pro and FL Studio; Piano Roll centring",
+      "changes": [
+        "The Studio look now has a Shortcut profile in Settings > General > Input > Manage shortcuts: Logic Pro (the default in Studio) or FL Studio. Both use the same window and the same project without a skin change; Console keeps its classic keys and custom shortcuts keep their assignments.",
+        "With Logic Pro, C toggles Cycle, P the Piano Roll, B the Browser and T the tool menu of the focused editor (K, Shift+K and X keep working); the tools are on A, F, V and M. With FL Studio, C, P, B and T stay the Slice, Draw, Paint and Mute tools, and Ctrl+P toggles the recording count-in in the Studio Playlist.",
+        "In the Studio pane, the Piano Roll now centres the notes on the real grid height, so the channel's notes are in view as soon as it opens.",
+        "The offscreen --screenshot --view mixer and --view piano now show those editors in the Studio one-window layout too."
+      ]
+    },
+    {
+      "date": "2026-12-30",
       "title": "AQUILA · Studio mode (Logic style): plain Play and Logic shortcuts",
       "changes": [
         "In the Studio look (AQUILA's Logic-style mode), plain Play with nothing armed starts immediately; the count-in applies to recording. Settings > Recording gains Count in on plain Play for the Studio Song workflow. A profile that already had Count-in on keeps counting in on plain Play until this new choice is set.",

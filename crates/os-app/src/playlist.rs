@@ -117,6 +117,26 @@ impl PlTool {
         })
     }
 
+    /// Tool letters with the Logic Pro keyboard profile: C, P, B and T are Logic's Cycle, Piano Roll, Browser and Tool
+    /// menu there, so Pencil, Brush, Slice and Mute move to A, F, V and M. The FL Studio profile and Console keep
+    /// `from_letter` (P, B, C, T).
+    pub fn from_letter_for(c: &str, logic_keys: bool) -> Option<PlTool> {
+        if !logic_keys { return Self::from_letter(c); }
+        Some(match c.to_ascii_lowercase().as_str() {
+            "a" => PlTool::Draw,
+            "f" => PlTool::Paint,
+            "g" => PlTool::Comp,
+            "v" => PlTool::Slice,
+            "d" => PlTool::Delete,
+            "e" => PlTool::Select,
+            "m" => PlTool::Mute,
+            "z" => PlTool::Zoom,
+            "s" => PlTool::Slip,
+            "y" => PlTool::Playback,
+            _ => return None,
+        })
+    }
+
     pub fn hint(self) -> &'static str {
         match self {
             PlTool::Comp => "Comp (G)",
@@ -5203,6 +5223,31 @@ pub fn options_menu(s: &State, x: f32, y: f32) -> Popup {
     crate::menu_layout::Menu::Playlist.popup(default_options_menu(s, x, y))
 }
 
+/// Replaces the shortcut letters of the tool hints/labels when the Logic Pro tool keys (A/F/V/M) are in use. The
+/// second argument is `State::logic_keys()` (Studio look with the Logic Pro profile); FL Studio and Console keep the
+/// classic letters P/B/C/T.
+pub fn studio_tool_labels(text: &str, logic_keys: bool) -> String {
+    if !logic_keys { return text.to_string(); }
+    text.replace("(P)", "(A)")
+        .replace("(B)", "(F)")
+        .replace("(C)", "(V)")
+        .replace("(T)", "(M)")
+}
+
+/// The tool menu of the Playlist (T in Studio): every Playlist tool, the current one checked, with its shortcut.
+pub fn tool_menu(s: &State, x: f32, y: f32) -> Popup {
+    let label = |t: PlTool| match t {
+        PlTool::Draw => "Pencil (P)", PlTool::Paint => "Brush (B)", PlTool::Comp => "Comp (G)",
+        PlTool::Slice => "Slice (C)", PlTool::Select => "Select (E)", PlTool::Delete => "Delete (D)",
+        PlTool::Mute => "Mute (T)", PlTool::Zoom => "Zoom (Z)", PlTool::Slip => "Slip (S)",
+        PlTool::Playback => "Playback / Clip Preview (Y)",
+    };
+    let items = PlTool::ALL.into_iter().chain([PlTool::Slip, PlTool::Playback]).map(|t| {
+        PItem::new(studio_tool_labels(label(t), s.logic_keys()), Cmd::Tool(t)).mark(Mark::Radio(s.playlist.tool == t))
+    }).collect();
+    Popup { x, y, items, sub: None, scroll: [0; 2], cascade: Vec::new() }
+}
+
 pub(crate) fn default_options_menu(s: &State, x: f32, y: f32) -> Popup {
     let snap_items = snap_items(s);
     let tools = PlTool::ALL.into_iter().chain([PlTool::Slip, PlTool::Playback]).map(|t| {
@@ -5212,7 +5257,7 @@ pub(crate) fn default_options_menu(s: &State, x: f32, y: f32) -> Popup {
             PlTool::Mute => "Mute (T)", PlTool::Zoom => "Zoom (Z)", PlTool::Slip => "Slip (S)",
             PlTool::Playback => "Playback / Clip Preview (Y)",
         };
-        PItem::new(label, Cmd::Tool(t)).mark(Mark::Radio(s.playlist.tool == t))
+        PItem::new(studio_tool_labels(label, s.logic_keys()), Cmd::Tool(t)).mark(Mark::Radio(s.playlist.tool == t))
     }).collect();
     let items = vec![
         PItem::sub(
@@ -5312,7 +5357,7 @@ pub(crate) fn default_options_menu(s: &State, x: f32, y: f32) -> Popup {
         PItem::new("Expand all grouped tracks", Cmd::CollapseAll(false)),
         PItem::sep(),
         PItem::new("Prepare for performance mode", Cmd::PerfPrepare),
-        PItem::new("Performance mode", Cmd::PerfToggle).key("Ctrl+P").mark(Mark::Check(crate::perform::on(s))),
+        PItem::new("Performance mode", Cmd::PerfToggle).key(if s.fl_keys() { "" } else { "Ctrl+P" }).mark(Mark::Check(crate::perform::on(s))),
         PItem::new("Performance clip progress", Cmd::PerfClipProgress).mark(Mark::Check(s.playlist.perf_clip_progress)),
         PItem::new("Performance track progress", Cmd::PerfTrackProgress).mark(Mark::Check(s.playlist.perf_track_progress)),
         PItem::new("Ctrl+click triggers +Scene", Cmd::PerfPlusScene).mark(Mark::Check(s.playlist.perf_plus_scene)),
@@ -9467,7 +9512,7 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
         Cmd::NotYet(name) => Some(format!("{name}: not available yet")),
         Cmd::Tool(t) => {
             crate::playlist_tools::select(s, t);
-            Some(s.playlist.tool.hint().into())
+            Some(studio_tool_labels(s.playlist.tool.hint(), s.logic_keys()))
         }
         Cmd::Snap(p) => {
             s.playlist.snap = p;
@@ -10873,7 +10918,9 @@ pub fn key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> 
         Key::Character(c) if ctrl && alt && c.eq_ignore_ascii_case("c") => Cmd::Consolidate,
         Key::Character(c) if ctrl && shift && c.eq_ignore_ascii_case("c") => Cmd::MakeUnique,
         // Performance mode, also with Shift (spec: ui/playlist.md, ui/performance-mode.md §1).
-        Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("p") => Cmd::PerfToggle,
+        // In the Studio look with the FL Studio keyboard profile Ctrl+P is FL's record metronome precount (handled
+        // after the editor keys); the Performance mode command stays in the menus.
+        Key::Character(c) if ctrl && !alt && !app.fl_keys() && c.eq_ignore_ascii_case("p") => Cmd::PerfToggle,
         Key::Character(c) if ctrl && shift && !alt && c.eq_ignore_ascii_case("b") => Cmd::CloneTracks,
         Key::Character(c) if ctrl && !alt && c.eq_ignore_ascii_case("l") => Cmd::SendToMixer(crate::send_to_mixer::Of::Playlist, shift),
         Key::Character(c) if ctrl && alt && !shift && c.eq_ignore_ascii_case("g") => Cmd::MergeAutomation,
@@ -10906,8 +10953,8 @@ pub fn key(app: &mut App, key: &winit::keyboard::Key, ctrl: bool, alt: bool) -> 
         }
         // Tool letters; with Shift too, which the typing keyboard leaves alone (it takes the plain letters as notes).
         // Shift+T and Shift+Z were taken above (as in the piano roll, spec: ui/piano-keys.md §4 rule 16).
-        Key::Character(c) if !ctrl && !alt && (shift || !app.typing_on()) && !(shift && c.eq_ignore_ascii_case("z")) && PlTool::from_letter(c).is_some() => {
-            Cmd::Tool(PlTool::from_letter(c).expect("checked"))
+        Key::Character(c) if !ctrl && !alt && (shift || !app.typing_on()) && !(shift && c.eq_ignore_ascii_case("z")) && PlTool::from_letter_for(c, app.logic_keys()).is_some() => {
+            Cmd::Tool(PlTool::from_letter_for(c, app.logic_keys()).expect("checked"))
         }
         Key::Named(NamedKey::Delete) if ctrl => Cmd::DeleteSpace,
         // Ctrl+Alt+Ins (Slice and insert space) is Insert space here: it already slices (spec: ui/playlist-chop.md §2).

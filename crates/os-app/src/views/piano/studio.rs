@@ -114,7 +114,9 @@ pub(super) fn toolbar(ui: &mut Ui, s: &State, r: Rect, inspector: bool) {
     x += 10.0;
     let drawing = !crate::piano_pitch::shown(s);
     let tool = |tool: Tool, icon, hint: &'static str| pane::Tool {
-        icon, action: Action::PianoTool(tool), hint: language.text(hint).into(), on: drawing && s.piano.tool == tool,
+        icon, action: Action::PianoTool(tool),
+        hint: crate::playlist::studio_tool_labels(language.text(hint), s.logic_keys()).into(),
+        on: drawing && s.piano.tool == tool,
     };
     let mut keys = vec![
         tool(Tool::Select, &glyphs::POINTER, "Select (E): drag a box to select notes, Ctrl adds"),

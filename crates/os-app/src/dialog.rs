@@ -1048,7 +1048,11 @@ impl App {
                     DHit::Shortcut(row) => f.open = if f.open == Some(row) { None } else { Some(row) },
                     DHit::ShortcutChoice(v) => {
                         if let Some(row) = f.open.take() {
-                            f.pick(row, v);
+                            if row == crate::shortcuts::ROWS.len() {
+                                if v < crate::shortcuts::PROFILE_CHOICES.len() { f.profile = v; }
+                            } else {
+                                f.pick(row, v);
+                            }
                         }
                     }
                     _ => f.reset(),
