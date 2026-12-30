@@ -657,6 +657,8 @@ pub const REC_DISARM_ON_STOP: Check = Check { key: "rec_disarm_stop", label: "Di
 pub const REC_LOOP: Check = Check { key: "rec_loop", label: "Loop record", default: false };
 /// Recording ▸ Options: the toolbar's Blend (spec: ui/recording.md §3): a take keeps the pattern's earlier notes.
 pub const REC_BLEND: Check = Check { key: "rec_blend", label: "Blend recorded notes", default: false };
+/// Recording ▸ Composition: while a Comp pass records, the audible previous take keeps playing in the cue.
+pub const REC_HEAR_PREVIOUS: Check = Check { key: "rec_hear_previous_take", label: "Hear previous take", default: true };
 /// Recording ▸ Quantize: recorded note starts and ends snap to the main snap.
 pub const REC_QUANTIZE_START: Check = Check { key: "rec_q_start", label: "Note start time", default: true };
 pub const REC_QUANTIZE_END: Check = Check { key: "rec_q_end", label: "Note end time", default: true };
@@ -818,6 +820,7 @@ pub const CHECKS: &[&Check] = &[
     &REC_DISARM_ON_STOP,
     &REC_LOOP,
     &REC_BLEND,
+    &REC_HEAR_PREVIOUS,
     &REC_QUANTIZE_START,
     &REC_QUANTIZE_END,
     &REC_WAIT,

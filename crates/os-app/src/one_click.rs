@@ -243,6 +243,11 @@ impl App {
     pub(crate) fn monitor_replacement(&self, project: &mut os_model::Project) {
         let Some(r) = self.audio_rec.as_ref().filter(|r| !r.editor && !r.ending
             && r.mode != crate::record::AudioMode::StackRecordings) else {return};
+        // Comp keeps the audible previous take in the cue by default; turning Hear previous take off brings
+        // back the quiet-overlap behavior without changing the saved Comp mode.
+        if r.mode == crate::record::AudioMode::CompTakes && crate::prefs::check(&crate::prefs::REC_HEAR_PREVIOUS) {
+            return;
+        }
         let punch = r.loop_span.filter(|&(a,b)|a<=r.start_tick && r.start_tick<b).map_or(r.start_tick, |p|p.0);
         // Keep internal resampling sources audible. Only external input replaces its own playback.
         let lanes: Vec<_> = r.destination.iter().filter(|_| !r.input.device.is_empty())
@@ -1098,6 +1103,8 @@ mod preroll_tests{
             (crate::record::AudioMode::StackRecordings, false),
         ] {
             assert_eq!(a.rec_cmd(crate::record::RecCmd::AudioMode(mode)), None);
+            // The legacy quiet-overlap expectation for Comp is the explicit Hear previous take off policy.
+            crate::prefs::set_check(&crate::prefs::REC_HEAR_PREVIOUS, false);
             a.state.playlist.pos = bar;
             a.one_click_begin(input.clone(), None, false).unwrap();
             a.audio_rec.as_mut().unwrap().destination = Some(dest.clone());
@@ -1116,5 +1123,49 @@ mod preroll_tests{
             a.state.rec.audio = false;
         }
         a.rec_cmd(crate::record::RecCmd::AudioMode(crate::record::AudioMode::CompTakes));
+        crate::prefs::set_check(&crate::prefs::REC_HEAR_PREVIOUS, crate::prefs::REC_HEAR_PREVIOUS.default);
+    }
+
+    #[test]
+    fn comp_monitor_hears_previous_take_by_default_and_silences_overlap_only_when_asked() {
+        let _lock = crate::capture::TEST_RECORDING.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        let wav = dir.path().join("Take1.wav");
+        os_engine::wav::write_f32_stereo(&mut std::fs::File::create(&wav).unwrap(), 48_000, &vec![0.25; 96_000 * 4]).unwrap();
+        let mut a = App::new(None);
+        a.state.session.project = crate::locked::Locked::new(crate::app::test_project());
+        a.state.tempo = 120.0;
+        a.state.project.tempo = Some(120.0);
+        a.state.song_mode = true;
+        let bar = a.state.project.bar_ticks();
+        let idx = crate::playlist::drop_audio_clip(&mut a.state, wav.to_str().unwrap(), 0, 0).unwrap();
+        crate::playlist::arr_mut(&mut a.state).clips[idx].length = 2 * bar;
+        let dest = crate::mixer_recording::Destination {
+            attached: false, mixer: 1, row: 0, start: 0, length: 1, name: "Vocal".into(), color: None,
+        };
+        let input = Input { device: "Test ASIO".into(), asio: true, first: 0, stereo: true };
+        a.rec_cmd(crate::record::RecCmd::AudioMode(crate::record::AudioMode::CompTakes));
+        crate::prefs::set_check(&crate::prefs::REC_HEAR_PREVIOUS, true);
+        a.state.playlist.pos = bar;
+        a.one_click_begin(input.clone(), None, false).unwrap();
+        a.audio_rec.as_mut().unwrap().destination = Some(dest.clone());
+        let mut copy = a.state.project.clone();
+        a.monitor_replacement(&mut copy);
+        let monitored = &copy.arrangement().unwrap().clips[idx];
+        assert!(!monitored.muted && monitored.end() == 2 * bar, "Comp with Hear previous take on keeps the lead audible through pass B");
+        a.audio_rec = None;
+        a.state.rec.audio = false;
+        // Explicit off selects the quiet-overlap behavior, without changing the saved Comp mode.
+        crate::prefs::set_check(&crate::prefs::REC_HEAR_PREVIOUS, false);
+        a.one_click_begin(input, None, false).unwrap();
+        a.audio_rec.as_mut().unwrap().destination = Some(dest);
+        let mut copy = a.state.project.clone();
+        a.monitor_replacement(&mut copy);
+        let monitored = &copy.arrangement().unwrap().clips[idx];
+        assert_eq!(monitored.end(), bar, "Comp with Hear previous take off silences only the targeted overlap");
+        assert_eq!((crate::record::AudioMode::current(), crate::prefs::check(&crate::prefs::REC_HEAR_PREVIOUS)), (crate::record::AudioMode::CompTakes, false));
+        let original = &a.state.project.arrangement().unwrap().clips[idx];
+        assert!(!original.muted && original.end() == 2 * bar, "the saved project is never muted");
+        crate::prefs::set_check(&crate::prefs::REC_HEAR_PREVIOUS, crate::prefs::REC_HEAR_PREVIOUS.default);
     }
 }

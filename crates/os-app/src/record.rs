@@ -67,12 +67,15 @@ pub enum Opt {
 pub enum RecCmd {
     LiveNotes(bool),
     Arm { notes: bool, automation: bool },
+    /// Arm or disarm Record without starting or stopping the transport.
+    ArmToggle,
     AskOff,
     AutomationMode(bool),
     SeparateAutomationClips(bool),
     AudioInput(u16),
     AudioFormat(usize),
     AudioMode(AudioMode),
+    HearPrevious(bool),
     LowLatencyMonitoring(bool),
     /// 0: Recording precount off; 1 or 2: on, that many bars.
     Precount(u32),
@@ -498,18 +501,30 @@ impl App {
             self.state.playlist.track = lane;
             self.state.song_mode = true;
         }
-        self.arm();
+        self.state.rec.armed = true;
+        self.invalidate();
     }
 
     /// The Record button and R: disarms, or asks what to record (spec §2 What to record), or arms when asking is off.
     pub(crate) fn toggle_record(&mut self) {
-        if self.state.rec.armed {
+        // With Recording starts playback on, Record from stopped starts capture even when choosing an input already
+        // prepared (armed) the track; the separate Arm command (Transport menu) disarms without playing.
+        let start_prepared = self.state.rec.armed
+            && Opt::StartsPlayback.on()
+            && !self.transport.playing()
+            && !self.state.rec.recording()
+            && self.audio_rec.is_none()
+            && self.track_rec.is_none()
+            && !self.state.rec.audio;
+        if self.state.rec.armed && !start_prepared {
             self.smart_record_tick();self.smart_finish();
             self.end_take();
             if let Some(count) = &mut self.state.rec.count {
                 count.held.clear();
             }
             self.state.rec.armed = false;
+        } else if start_prepared {
+            self.arm();
         } else if !self.state.mixer.recording.armed.is_empty() {
             crate::mixer_recording::audio_filter();self.arm();
         } else {
@@ -531,9 +546,19 @@ impl App {
         self.invalidate();
     }
 
-    /// Arms only; the user starts playback separately.
+    /// Arms; with Recording starts playback on and the transport stopped, starts capture through the normal
+    /// wait/count-in/pre-roll path. Selecting an input never calls this.
     fn arm(&mut self) {
         self.state.rec.armed = true;
+        if !self.transport.playing() && !self.state.rec.waiting && Opt::StartsPlayback.on() {
+            self.play_from_stop();
+        }
+        self.invalidate();
+    }
+
+    /// Arm/disarm without starting or stopping playback.
+    fn arm_only(&mut self) {
+        self.state.rec.armed = !self.state.rec.armed;
         self.invalidate();
     }
 
@@ -576,6 +601,13 @@ impl App {
                 self.arm();
                 None
             }
+            RecCmd::ArmToggle => {
+                if self.audio_rec.is_some() || self.state.rec.audio || self.state.rec.recording() {
+                    return Some("Stop recording before changing the record arm".into());
+                }
+                self.arm_only();
+                None
+            }
             RecCmd::AutomationMode(latch)=>{
                 self.smart_record_tick();self.smart_finish();
                 crate::settings_file::set_flag("automation_record_latch",latch);
@@ -615,6 +647,10 @@ impl App {
                     AudioMode::ReplaceRecording => "replace",
                 });
                 None
+            }
+            RecCmd::HearPrevious(on) => {
+                crate::prefs::set_check(&crate::prefs::REC_HEAR_PREVIOUS, on);
+                Some(format!("{}: {}", crate::prefs::REC_HEAR_PREVIOUS.label, if on { "on" } else { "off" }))
             }
             RecCmd::AskOff => {
                 set(Opt::Ask, false);
@@ -814,6 +850,9 @@ impl App {
             items.push(record_item(AUTO_ARM_LABEL, Opt::AutoArmInstrument));
         }
         let transport = vec![
+            PItem::new(if self.state.rec.armed { "Disarm record" } else { "Arm record" }, Cmd::Rec(RecCmd::ArmToggle))
+                .mark(Mark::Check(self.state.rec.armed)),
+            record_item("Recording starts playback", Opt::StartsPlayback),
             record_item("Start on input", Opt::Wait),
             PItem::sub("Start on input options", wait_items()),
             PItem::sub("Count-in and pre-roll", crate::record_lead::menu()),
@@ -872,6 +911,8 @@ impl App {
                 if recording { item.off() } else { item }
             }).collect()));
         }
+        items.push(PItem::new(crate::prefs::REC_HEAR_PREVIOUS.label, Cmd::Rec(RecCmd::HearPrevious(!crate::prefs::check(&crate::prefs::REC_HEAR_PREVIOUS))))
+            .mark(Mark::Check(crate::prefs::check(&crate::prefs::REC_HEAR_PREVIOUS))));
         if mixer::track(s, t).is_some() {
             let input = PItem::new(format!("Choose input for {}…", mixer::name(s, t)),
                 Cmd::Rec(RecCmd::AudioInput(t)));
@@ -2555,6 +2596,22 @@ mod tests {
         key(&mut app, KeyCode::KeyX, false, 48.0, false);
         stop(&mut app);
         assert_eq!(notes(&app), [(0, 48, 0), (0, 96, 0)]);
+    }
+
+    #[test]
+    fn recording_starts_playback_preference_starts_one_pass_from_stopped() {
+        let mut app = app();
+        crate::prefs::set_check(&crate::prefs::REC_STARTS_PLAYBACK, true);
+        assert!(!app.transport.playing());
+        app.toggle_record();
+        assert!(app.state.rec.armed);
+        assert!(app.transport.playing(), "Recording starts playback must start the take from stopped after arming");
+        app.transport.stop();
+        app.state.rec.armed = false;
+        crate::prefs::set_check(&crate::prefs::REC_STARTS_PLAYBACK, false);
+        app.toggle_record();
+        assert!(app.state.rec.armed && !app.transport.playing(), "off keeps arm-then-Play");
+        app.state.rec.armed = false;
     }
 }
 

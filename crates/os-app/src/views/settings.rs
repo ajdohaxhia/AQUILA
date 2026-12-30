@@ -1052,6 +1052,7 @@ pub fn page(tab: usize, s: &State) -> Vec<Group> {
                 g("Start on input", vec![Check(p::REC_WAIT.label, false), Check2(p::REC_WAIT_FILTER.label, true, p::REC_WAIT_ARMED.label, false)]),
                 g("Count-in", vec![Check(p::REC_COUNT_IN.label, false), combo(p::choice(&p::COUNT_IN_LENGTH), 80.0, p::COUNT_IN_LENGTH.label)]),
                 g("Audio recording", vec![
+                    Check(p::REC_HEAR_PREVIOUS.label, true),
                     Check(p::AUTO_AUDIO_CLIPS.label, true),
                     combo(p::choice(&p::EXTERNAL_INPUT), 230.0, p::EXTERNAL_INPUT.label),
                     Text("Recordings go to the project's data folder's Recorded folder, else the user folder's:".into(), true),

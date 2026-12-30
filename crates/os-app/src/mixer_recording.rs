@@ -159,7 +159,11 @@ impl App {
                 audio_filter(); self.state.rec.armed=true; self.state.song_mode=true;
                 self.invalidate();
                 if let Err(e) = self.sync_input_monitor() { return Some(e); }
-                Some(format!("{} ready: {label}. Monitoring on. Press Play to record audio",crate::mixer::name(&self.state,t)))
+                let monitoring = crate::recording_pickup::settings(&self.state, t).monitor
+                    .audible(self.state.mixer.recording.armed.contains(&t));
+                Some(format!("{} ready: {label}. {}. Press Play to record audio",
+                    crate::mixer::name(&self.state, t),
+                    if monitoring { "Monitoring on" } else { "Monitoring off" }))
             }
             None=> {
                 self.state.mixer.recording.inputs.remove(&t);
