@@ -513,6 +513,8 @@ pub enum Cmd {
     TrackAutomationSeparate(u16),
     TrackAutomationToggle(u16),
     TrackAutomationCreate(u16, u32, String, f64),
+    ClipMoveOwnTrack(usize),
+    ClipAttachToTrack(usize),
     TrackSolo(u16),
     /// Group the track with the one above it, or take it out of its group (§6a).
     CreateFolder(u16),
@@ -5499,6 +5501,17 @@ pub(crate) fn default_clip_menu(s: &State, i: usize) -> (crate::menu_layout::Men
     {
         items.push(PItem::new("Tune to this reference vocal…", Cmd::TuneToReference(i)));
     }
+    if kind == PickKind::Automation
+        && let ClipSource::Channel(ch) = c.source
+        && s.project.automation(ch).is_some()
+    {
+        let overlaid = automation_is_overlaid(s, &c);
+        if overlaid {
+            items.insert(1, PItem::new("Move to its own track", Cmd::ClipMoveOwnTrack(i)));
+        } else if c.independent_automation || automation_attach_row(s, &c).is_some_and(|r| r != c.track) {
+            items.insert(1, PItem::new("Attach to clip track", Cmd::ClipAttachToTrack(i)));
+        }
+    }
     if kind != PickKind::Audio && s.playlist.sel.len() >= 2 && s.playlist.sel.contains(&i)
         && crate::workspace_visibility::shown(merge::VISIBILITY)
     {
@@ -6409,9 +6422,13 @@ pub(crate) fn edge(r: Rect, x: f32) -> i32 {
 }
 
 pub(crate) fn clip_menu_hit(rect: Rect, kind: PickKind, x: f32, y: f32) -> bool {
+    // Overlaid and standalone automation clips draw no title-bar menu button, so the full title bar drags the clip;
+    // right-click opens their menu.
+    if kind == PickKind::Automation {
+        return false;
+    }
     // Audio and pattern clips share the menu target beside the trim and fade handles.
-    let width: f32 = if kind == PickKind::Automation { 14.0 } else { 24.0 };
-    rect.w > 20.0 && Rect::new(rect.x, rect.y, width.min(rect.w), TITLE_H.min(rect.h)).contains(x, y)
+    rect.w > 20.0 && Rect::new(rect.x, rect.y, 24.0_f32.min(rect.w), TITLE_H.min(rect.h)).contains(x, y)
 }
 
 pub(crate) fn bindable_clip_handle(s: &State, g: &PGeom, index: usize, x: f32, y: f32) -> bool {
@@ -6621,6 +6638,7 @@ fn press_track(app: &mut App, grid: Rect, right: bool, track: u16, placement_edg
         let clip = clips(s)[ci].clone();
         if let ClipSource::Channel(ch) = clip.source
             && g.automation_overlay_row(&clip).is_some()
+            && y >= g.body(&clip).y
             && g.body(&clip).outset(4.0).contains(x, y)
         {
             if !right && tool == PlTool::Select {
@@ -6817,7 +6835,7 @@ fn press_track(app: &mut App, grid: Rect, right: bool, track: u16, placement_edg
             }
         }
         let auto_clip = matches!(c.source, ClipSource::Channel(ch) if s.project.automation(ch).is_some());
-        if auto_clip && matches!(tool, PlTool::Draw | PlTool::Paint | PlTool::Select) && !app.ctrl && (g.body(&c).contains(x, y) || point_near(s, &g, ci, x, y).is_some()) {
+        if auto_clip && matches!(tool, PlTool::Draw | PlTool::Paint | PlTool::Select) && !app.ctrl && g.body(&c).contains(x, y) {
             let ClipSource::Channel(ch) = c.source else { return };
             if let Some(i) = point_near(s, &g, ci, x, y) {
                 snapshot(s);
@@ -10061,6 +10079,61 @@ pub fn run(app: &mut App, cmd: Cmd) -> Option<String> {
             s.playlist.automation_owners.retain(|_, row| *row != t);
             None
         }
+        Cmd::ClipMoveOwnTrack(i) => {
+            let clip = clips(s).get(i)?.clone();
+            let ClipSource::Channel(ch) = clip.source else { return None };
+            if s.project.automation(ch).is_none() { return None; }
+            let source_row = s.playlist.automation_views.iter()
+                .find_map(|(&row, &v)| (v == ch && !clip.independent_automation).then_some(row))
+                .unwrap_or(clip.track);
+            let is_free = |row: u16| {
+                !track_info(s, row).is_some_and(|t| t.locked || t.frozen.is_some())
+                    && !s.playlist.automation_views.contains_key(&row)
+                    && clips(s).iter().all(|o| o.track != row)
+            };
+            let dest = ((source_row + 1)..TRACKS)
+                .chain(0..source_row)
+                .find(|&row| is_free(row));
+            let Some(dest) = dest else {
+                return Some("No empty track available".into());
+            };
+            snapshot_as(s, "Move automation to its own track");
+            {
+                let arr = arr_mut(s);
+                if let Some(count) = arr.visible_tracks.as_mut() {
+                    *count = (*count).max(dest.saturating_add(1)).min(TRACKS);
+                }
+                if let Some(c) = arr.clips.get_mut(i) {
+                    c.track = dest;
+                    c.independent_automation = true;
+                }
+            }
+            if !clips(s).iter().any(|c| c.source == clip.source && !c.independent_automation) {
+                s.playlist.automation_owners.remove(&ch);
+                s.playlist.automation_views.retain(|_, active| *active != ch);
+            }
+            s.piano.dirty = true;
+            None
+        }
+        Cmd::ClipAttachToTrack(i) => {
+            let clip = clips(s).get(i)?.clone();
+            let ClipSource::Channel(ch) = clip.source else { return None };
+            if s.project.automation(ch).is_none() { return None; }
+            let Some(target_row) = automation_attach_row(s, &clip) else {
+                return Some("No clip track found to attach to".into());
+            };
+            snapshot_as(s, "Attach automation to clip track");
+            if let Some(c) = arr_mut(s).clips.get_mut(i) {
+                c.track = target_row;
+                c.independent_automation = false;
+            }
+            s.playlist.automation_owners.insert(ch, target_row);
+            s.playlist.automation_views.retain(|_, active| *active != ch);
+            s.playlist.automation_views.insert(target_row, ch);
+            s.playlist.automation_last.insert(target_row, ch);
+            s.piano.dirty = true;
+            None
+        }
         Cmd::TrackAutomationToggle(t) => {
             let next = if s.playlist.automation_views.contains_key(&t) {None} else {
                 s.playlist.automation_last.get(&t).copied().filter(|ch|s.project.automation(*ch).is_some())
@@ -10927,6 +11000,34 @@ pub fn plugin_window_menu(row: usize, detached: bool, x: f32, y: f32) -> Popup {
 
 /// Parameter chooser above each track's mute switch. Selecting a source projects its
 /// existing clips onto this row; the saved clips and their playback remain unchanged.
+fn automation_is_overlaid(s: &State, c: &Clip) -> bool {
+    let ClipSource::Channel(ch) = c.source else { return false };
+    !c.independent_automation
+        && (s.playlist.automation_views.values().any(|&v| v == ch)
+            || s.playlist.automation_owners.contains_key(&ch)
+            || clips(s).iter().any(|o| o.track == c.track && source_kind(s, o.source) != PickKind::Automation))
+}
+
+fn automation_attach_row(s: &State, c: &Clip) -> Option<u16> {
+    let ClipSource::Channel(ch) = c.source else { return None };
+    if let Some(row) = s.project.automation(ch)
+        .and_then(|a| a.targets.iter().filter_map(|&t| automation_destination(s, t)).next())
+        .map(|clip| clip.track)
+    {
+        return Some(row);
+    }
+    let overlapping = clips(s).iter()
+        .filter(|o| source_kind(s, o.source) != PickKind::Automation && o.position < c.end() && o.end() > c.position)
+        .min_by_key(|o| (o.track > c.track, o.track.abs_diff(c.track)))
+        .map(|o| o.track);
+    overlapping.or_else(|| {
+        clips(s).iter()
+            .filter(|o| source_kind(s, o.source) != PickKind::Automation)
+            .min_by_key(|o| (o.track > c.track, o.track.abs_diff(c.track)))
+            .map(|o| o.track)
+    })
+}
+
 fn automation_channels(s: &State, row: u16) -> Vec<u16> {
     use os_model::target::Target as T;
     let mut channels = Vec::new();
@@ -12472,5 +12573,104 @@ mod tests {
             };
             assert!(down_mid < 0.45, "{label}: dragging tension handle DOWN should lower curve midpoint (got {down_mid})");
         }
+    }
+
+    #[test]
+    fn overlaid_automation_title_drag_and_menu_move_attach_single_undo() {
+        let mut app = App::new(None);
+        *app.state.session.project = crate::app::test_project();
+        app.state.show_browser = false;
+        app.state.z = vec![crate::app::Win::Playlist];
+        app.state.playlist.row_h = 64.0;
+        app.state.playlist_bar_w = 220.0;
+        arr_mut(&mut app.state).visible_tracks = Some(6);
+        arr_mut(&mut app.state).clips = vec![Clip::new(0, 768, 1, ClipSource::Pattern(1))];
+        let ch = create_automation(&mut app.state, target::mixer(0, target::MIXER_VOLUME), "Volume", 1.0);
+        let ci = clips(&app.state).iter().position(|c| c.source == ClipSource::Channel(ch)).unwrap();
+        arr_mut(&mut app.state).clips[ci].track = 1;
+        arr_mut(&mut app.state).clips[ci].position = 0;
+        arr_mut(&mut app.state).clips[ci].length = 768;
+        // Put a point right at the top (value = 1.0) in the middle of the clip to test title-bar theft.
+        app.state.session.project.automation_mut(ch).unwrap().points = vec![
+            AutoPoint::new(0.0, 0.2),
+            AutoPoint::new(4.0, 1.0),
+            AutoPoint::new(8.0, 0.2),
+        ];
+        run(&mut app, Cmd::TrackAutomation(1, Some(ch)));
+        let mut c = os_ui::Canvas::new(1600, 900, 1.0).unwrap();
+
+        // 1) Title bar drag works across its full width (left 12 px, bottom edge under Paint & Studio Select, above value=1.0 point).
+        for (label, studio, tool, pick) in [
+            ("left-title-draw", false, PlTool::Draw, 0),
+            ("bottom-title-paint", false, PlTool::Paint, 1),
+            ("bottom-title-select-studio", true, PlTool::Select, 1),
+            ("above-top-point-draw", false, PlTool::Draw, 2),
+        ] {
+            app.set_design(if studio { os_theme::Design::Lemon } else { os_theme::Design::Citrus }, false);
+            app.state.show_browser = false;
+            app.state.z = vec![crate::app::Win::Playlist];
+            app.state.playlist.tool = tool;
+            app.state.playlist.last_clip = None;
+            app.state.playlist.popup = None;
+            app.paint(&mut c, None);
+            let grid = app.pl_grid().unwrap();
+            let g = PGeom::new(&app.state, grid);
+            let rect = g.clip_rect(&clips(&app.state)[ci]);
+            let (x, y) = match pick {
+                0 => (rect.x + 12.0, rect.y + 5.0),
+                1 => (rect.cx(), rect.y + TITLE_H - 1.5),
+                _ => (g.x_of(384.0), rect.y + TITLE_H - 2.0),
+            };
+            app.mouse_move(x, y);
+            app.mouse_down();
+            app.mouse_move(x, g.y_of(3) + 5.0);
+            app.mouse_up();
+            let moved = &clips(&app.state)[ci];
+            assert!(
+                moved.independent_automation && moved.track == 3,
+                "{label}: dragging title bar should move automation clip to track 3 (got track={}, independent={}, popup={:?})",
+                moved.track,
+                moved.independent_automation,
+                app.state.playlist.popup.as_ref().map(|p| p.items.len()),
+            );
+            // Undo back to overlaid state on track 1 for the next sub-case.
+            assert!(crate::history::undo(&mut app.state).is_some());
+            assert!(!clips(&app.state)[ci].independent_automation && clips(&app.state)[ci].track == 1);
+            assert_eq!(app.state.playlist.automation_views.get(&1), Some(&ch));
+        }
+
+        // 2) Context menu: "Move to its own track" (single Undo).
+        let menu = clip_menu(&app.state, ci, 100.0, 100.0);
+        let move_cmd = menu.items.iter().find(|it| it.label == "Move to its own track").map(|it| it.cmd.clone())
+            .expect("overlaid automation clip menu must include 'Move to its own track'");
+        assert!(menu.items.iter().all(|it| it.label != "Attach to clip track"));
+        run(&mut app, move_cmd);
+        let detached = &clips(&app.state)[ci];
+        assert!(detached.independent_automation, "Move to its own track must set independent_automation");
+        assert_ne!(detached.track, 1, "must leave track 1");
+        let own_track = detached.track;
+        assert_eq!(clips(&app.state)[0].track, 1, "underlying clip must stay on track 1");
+        assert_eq!(app.state.playlist.automation_views.get(&1), None);
+        assert_eq!(app.state.playlist.automation_owners.get(&ch), None);
+        // Single Undo restores overlaid state on track 1.
+        assert!(crate::history::undo(&mut app.state).is_some());
+        assert!(!clips(&app.state)[ci].independent_automation && clips(&app.state)[ci].track == 1);
+        assert_eq!(app.state.playlist.automation_views.get(&1), Some(&ch));
+        // Redo back to own track, then test "Attach to clip track" (single Undo).
+        assert!(crate::history::redo(&mut app.state).is_some());
+        assert!(clips(&app.state)[ci].independent_automation && clips(&app.state)[ci].track == own_track);
+
+        // 3) Context menu: "Attach to clip track" (single Undo).
+        let menu2 = clip_menu(&app.state, ci, 100.0, 100.0);
+        let attach_cmd = menu2.items.iter().find(|it| it.label == "Attach to clip track").map(|it| it.cmd.clone())
+            .expect("detached automation clip menu must include 'Attach to clip track'");
+        assert!(menu2.items.iter().all(|it| it.label != "Move to its own track"));
+        run(&mut app, attach_cmd);
+        let reattached = &clips(&app.state)[ci];
+        assert!(!reattached.independent_automation && reattached.track == 1);
+        assert_eq!(app.state.playlist.automation_views.get(&1), Some(&ch));
+        assert_eq!(app.state.playlist.automation_owners.get(&ch), Some(&1));
+        assert!(crate::history::undo(&mut app.state).is_some());
+        assert!(clips(&app.state)[ci].independent_automation && clips(&app.state)[ci].track == own_track);
     }
 }
