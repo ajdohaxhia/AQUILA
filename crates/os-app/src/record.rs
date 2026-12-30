@@ -753,9 +753,13 @@ impl App {
         self.invalidate();
     }
 
-    /// Play, with count-in when armed or on plain Play in Studio Song mode (clicks even if metronome is off afterwards).
+    /// Play, with count-in when armed or, in the Studio Song workflow, when "Count in on plain Play" is chosen
+    /// (clicks even if metronome is off afterwards). Like Logic Pro, plain Play starts at once by default.
     pub(crate) fn play_counted_if_armed(&mut self) {
-        let wants = self.state.rec.armed || ((self.state.studio || self.studio_skin()) && self.state.song_mode);
+        let plain_play_count_in = (self.state.studio || self.studio_skin())
+            && self.state.song_mode
+            && crate::prefs::check(&crate::prefs::REC_PLAIN_PLAY_COUNT_IN);
+        let wants = self.state.rec.armed || plain_play_count_in;
         let bars = if wants && Opt::Precount.on() && !crate::record_lead::mode() { precount_bars() } else { 0 };
         self.start_playback_counted(bars);
         if bars > 0 && self.transport.playing() {
@@ -2430,26 +2434,83 @@ mod tests {
         assert!(app.state.rec.count.is_none(), "Stop ends it");
     }
 
-    /// Studio Song mode counts in on plain Play (even disarmed and with metronome off), showing the beats left in the LCD.
+    static STUDIO_PLAY_COUNT_IN_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    /// Runs a Studio plain-Play test with the preference explicitly chosen; settings are shared by the test
+    /// process, so the tests of this preference take turns and put the previous value back.
+    fn with_plain_play_count_in<T>(chosen: bool, f: impl FnOnce() -> T) -> T {
+        let _lock = STUDIO_PLAY_COUNT_IN_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let key = crate::prefs::REC_PLAIN_PLAY_COUNT_IN.key;
+        let saved = crate::settings_file::get(key);
+        crate::prefs::set_check(&crate::prefs::REC_PLAIN_PLAY_COUNT_IN, chosen);
+        let out = f();
+        match saved {
+            Some(value) => crate::settings_file::write(key, &value),
+            None => crate::settings_file::write(key, ""),
+        }
+        out
+    }
+
+    /// Studio Song mode counts in on plain Play when "Count in on plain Play" is chosen (even disarmed and with
+    /// metronome off), showing the beats left in the LCD.
     #[test]
     fn studio_song_mode_counts_in_on_plain_play_without_arming_or_metronome() {
-        let mut app = app();
-        app.set_design(os_theme::design::Design::Lemon, false);
-        let mut c = Canvas::new(1710, 1011, 1.0).unwrap();
-        app.paint(&mut c, None);
-        assert!(app.state.studio);
-        app.state.song_mode = true;
-        crate::playlist::arr_mut(&mut app.state).clips.push(os_model::Clip::new(0, 384, 0, os_model::ClipSource::Pattern(1)));
-        if crate::metronome::on() { crate::metronome::toggle(); }
-        if !Opt::Precount.on() { Opt::Precount.toggle(); }
-        crate::record_lead::set_mode(false, true);
-        app.act(Action::Play);
-        let beats = precount_bars() * u32::from(app.state.project.bar().0);
-        assert_eq!(app.state.rec.count.as_ref().map(CountIn::left), Some(beats));
-        assert!(!app.state.rec.armed && !crate::metronome::on());
-        app.paint(&mut c, None);
-        app.act(Action::Stop);
-        assert!(app.state.rec.count.is_none());
+        with_plain_play_count_in(true, || {
+            let mut app = app();
+            app.set_design(os_theme::design::Design::Lemon, false);
+            let mut c = Canvas::new(1710, 1011, 1.0).unwrap();
+            app.paint(&mut c, None);
+            assert!(app.state.studio);
+            app.state.song_mode = true;
+            crate::playlist::arr_mut(&mut app.state).clips.push(os_model::Clip::new(0, 384, 0, os_model::ClipSource::Pattern(1)));
+            if crate::metronome::on() { crate::metronome::toggle(); }
+            if !Opt::Precount.on() { Opt::Precount.toggle(); }
+            crate::record_lead::set_mode(false, true);
+            app.act(Action::Play);
+            let beats = precount_bars() * u32::from(app.state.project.bar().0);
+            assert_eq!(app.state.rec.count.as_ref().map(CountIn::left), Some(beats));
+            assert!(!app.state.rec.armed && !crate::metronome::on());
+            app.paint(&mut c, None);
+            app.act(Action::Stop);
+            assert!(app.state.rec.count.is_none());
+        });
+    }
+
+    /// Logic Pro starts plain Play immediately; a count-in belongs to recording unless the user asks for it on plain
+    /// Play too (Studio Song workflow). Armed Record still counts in as before.
+    #[test]
+    fn studio_plain_play_starts_at_once_unless_count_in_on_plain_play_is_chosen() {
+        with_plain_play_count_in(false, || {
+            let mut app = app();
+            app.set_design(os_theme::design::Design::Lemon, false);
+            let mut c = Canvas::new(1710, 1011, 1.0).unwrap();
+            app.paint(&mut c, None);
+            assert!(app.state.studio);
+            app.state.song_mode = true;
+            crate::playlist::arr_mut(&mut app.state).clips.push(os_model::Clip::new(0, 384, 0, os_model::ClipSource::Pattern(1)));
+            let metronome_was = crate::metronome::on();
+            if metronome_was { crate::metronome::toggle(); }
+            let precount_was = Opt::Precount.on();
+            let roll_was = crate::record_lead::mode();
+            crate::record_lead::set_mode(false, true);
+            assert!(Opt::Precount.on());
+            assert!(!app.state.rec.armed);
+            app.act(Action::Play);
+            assert!(app.transport.playing(), "plain Play starts: {:?}", app.state.message);
+            assert!(app.state.rec.count.is_none(), "no count-in on plain Play when the preference is off");
+            app.act(Action::Stop);
+            assert!(app.state.rec.count.is_none());
+            // Recording keeps its count-in while Count-in is on.
+            app.state.rec.armed = true;
+            app.act(Action::Play);
+            let beats = precount_bars() * u32::from(app.state.project.bar().0);
+            assert_eq!(app.state.rec.count.as_ref().map(CountIn::left), Some(beats), "Record armed still counts in");
+            app.act(Action::Stop);
+            app.state.rec.armed = false;
+            crate::record_lead::set_mode(roll_was, precount_was);
+            if crate::metronome::on() != metronome_was { crate::metronome::toggle(); }
+            app.set_design(os_theme::design::Design::Citrus, false);
+        });
     }
 
     #[test]

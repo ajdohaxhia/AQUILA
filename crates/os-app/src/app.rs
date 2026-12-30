@@ -14517,6 +14517,12 @@ impl App {
             Key::Named(NamedKey::Space) => self.act(if self.transport.playing() { Action::Stop } else { Action::Play }),
             // L flips the PAT / SONG switch, as in FL (the typing keyboard, when on, takes L first).
             Key::Character(c) if !ctrl && !alt && !self.shift && c.eq_ignore_ascii_case("l") => self.act(Action::PatSong(!self.state.song_mode)),
+            // Logic Pro's U.S. default key commands, in the Studio look only: K toggles the metronome click,
+            // Shift+K toggles the count-in, X shows/hides the Mixer. C, P, B and T are left out for now: they are
+            // AQUILA's tool letters. The missing metronome shortcut is Ctrl+M, the count-in's Ctrl+P, the Mixer's F9.
+            Key::Character(c) if self.studio_skin() && !ctrl && !alt && !self.shift && !self.typing_on() && c.eq_ignore_ascii_case("k") => self.toggle_metronome(),
+            Key::Character(c) if self.studio_skin() && !ctrl && !alt && self.shift && !self.typing_on() && c.eq_ignore_ascii_case("k") => self.act(Action::RecOpt(crate::record::Opt::Precount)),
+            Key::Character(c) if self.studio_skin() && !ctrl && !alt && !self.shift && !self.typing_on() && c.eq_ignore_ascii_case("x") => self.act(Action::ToggleWin(Win::Mixer)),
             // spec: ui/tempo-tapper.md §1
             Key::Named(NamedKey::F5) if ctrl => self.act(Action::ToggleWin(Win::Tapper)),
             Key::Named(NamedKey::F7) if alt && !ctrl => self.act(Action::ToggleWin(Win::Touch)),
@@ -54527,6 +54533,46 @@ mod picker_preview_checks {
             assert!(!app.hits.iter().any(|h|matches!(h.action,Action::PlPickPreview(_))));
             crate::settings_file::write("visible_playlist-picker-preview","1");
         }
+    }
+
+    #[test]
+    fn studio_mode_takes_logic_pro_defaults_for_metronome_count_in_and_mixer() {
+        use winit::keyboard::Key;
+        let mut app = App::new(None);
+        let previous = app.design();
+        app.state.session.project = crate::locked::Locked::new(test_project());
+        app.state.z = vec![Win::Playlist];
+        // The Studio look (Design::Lemon) is AQUILA's Logic-level mode.
+        app.set_design(os_theme::design::Design::Lemon, false);
+        assert!(app.studio_skin());
+        let click = |app: &mut App, shift: bool| {
+            app.shift = shift;
+            app.key_on(Some(Win::Playlist), &Key::Character("k".into()), false, false);
+            app.shift = false;
+        };
+        let metronome = crate::metronome::on();
+        click(&mut app, false);
+        assert_ne!(crate::metronome::on(), metronome, "K toggles the metronome click, as in Logic Pro 13.0");
+        click(&mut app, false);
+        assert_eq!(crate::metronome::on(), metronome);
+        let precount = crate::record::Opt::Precount.on();
+        click(&mut app, true);
+        assert_ne!(crate::record::Opt::Precount.on(), precount, "Shift+K toggles the count-in");
+        click(&mut app, true);
+        assert_eq!(crate::record::Opt::Precount.on(), precount);
+        let mixer = app.state.shown(Win::Mixer);
+        app.key_on(Some(Win::Playlist), &Key::Character("x".into()), false, false);
+        assert_ne!(app.state.shown(Win::Mixer), mixer, "X shows or hides the Mixer");
+        app.key_on(Some(Win::Playlist), &Key::Character("x".into()), false, false);
+        // In the standard Console look (Design::Citrus) K and X are not command keys.
+        app.set_design(os_theme::design::Design::Citrus, false);
+        assert!(!app.studio_skin());
+        let metronome = crate::metronome::on();
+        let mixer = app.state.shown(Win::Mixer);
+        click(&mut app, false);
+        app.key_on(Some(Win::Playlist), &Key::Character("x".into()), false, false);
+        assert_eq!((crate::metronome::on(), app.state.shown(Win::Mixer)), (metronome, mixer), "Console mode keeps its own keys");
+        app.set_design(previous, false);
     }
 }
 

@@ -748,7 +748,7 @@ On the empty start page, choose **Split song**. The same card is in the **+** sh
 
 Practice controls appear in the Studio bar after Split song. Elsewhere, search functions (Ctrl+Shift+F) for **Practice speed and key** to show or hide them. The first pair steps the speed by 5% from 0.50x to 1.00x; click the value to return to 1.00x. The second shifts the key by one semitone from -6 st to +6 st; click the value to return to 0 st. Pitch is kept while the speed changes. Song playback and the two track exports below follow these settings. Opening or starting another project resets them to 1.00x and 0 st. The controls need enough window width to fit.
 
-With **Count-in (clicks only)** chosen in the Recording lead-in menu (right-click **1234**) or **Count-in** on in Settings > Recording, Play counts in for 1 or 2 bars in Studio Song mode even when nothing is armed. The position waits and the display shows the beats left; the clicks play even when the metronome is off afterwards. Stop cancels the count-in. Turn the lead-in off to start at once.
+With **Count-in (clicks only)** chosen in the Recording lead-in menu (right-click **1234**) or **Count-in** on in Settings > Recording, recording counts in for 1 or 2 bars. Plain Play starts at once, as in Logic Pro. To count in on plain Play too in the Studio Song workflow, turn on **Count in on plain Play** in Settings > Recording (profiles that already had Count-in on keep it until this new choice is set). The position waits and the display shows the beats left; the clicks play even when the metronome is off afterwards. Stop cancels the count-in. Turn the lead-in off to start at once.
 
 In the Studio Playlist, drag in the narrow top bar above the ruler to draw a loop. Drag inside that bar to move the loop, or drag its edges to resize it. The lower part of the ruler sets the play position. To loop one clip, right-click it and choose **Loop this clip**: for audio clips it is under **Select & organize**; pattern and automation clips have it at the top. It sets the loop to the clip's range, moves the playhead to the clip's start and switches to Song mode.
 
@@ -3623,6 +3623,7 @@ Keywords: keyboard shortcut hotkey mouse function keys ctrl cmd alt shift wheel 
 #### Arrange, edit and record
 - F4 finds the next empty pattern. F2 names or colors the current pattern. Ctrl+Z undoes. See Edit for the active Redo behavior.
 - Ctrl+T toggles Typing keyboard to piano. Ctrl+M toggles metronome. Ctrl+P toggles Recording precount. Ctrl+E toggles Step Edit.
+- In the Studio look, Logic Pro's defaults also work: K toggles the metronome, Shift+K toggles Count-in, X shows or hides the Mixer. C, P and B still choose AQUILA's tools.
 - Ctrl+R opens audio export. Ctrl+Shift+R opens MP3 export. Ctrl+Shift+M opens MIDI export.
 - Ctrl/Cmd+Shift-drag can marquee-select notes or clips. Ctrl-wheel zooms where supported. Use the editor's tool and snap menu to check the active behavior.
 #### Search and customize

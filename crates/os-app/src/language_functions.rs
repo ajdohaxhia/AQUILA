@@ -633,6 +633,7 @@ pub(super) fn text(language: usize, source: &str) -> &str {
         "Recording / transport" => ["Enregistrement / transport", "Grabación / transporte", "Aufnahme / Transport", "Gravação / transporte", "Registrazione / trasporto"],
         "Computer MIDI keyboard" => ["Clavier MIDI de l’ordinateur", "Teclado MIDI del ordenador", "Computer-MIDI-Tastatur", "Teclado MIDI do computador", "Tastiera MIDI del computer"],
         "Count-in" => ["Décompte", "Cuenta previa", "Einzähler", "Contagem", "Preconteggio"],
+        "Count in on plain Play" => ["Décompte sur Lecture simple", "Cuenta previa al reproducir", "Einzähler bei Wiedergabe", "Contagem ao reproduzir", "Preconteggio su Play semplice"],
         "Grouped clips move together" => ["Les clips groupés bougent ensemble", "Los clips agrupados se mueven juntos", "Gruppierte Clips gemeinsam bewegen", "Clipes agrupados se movem juntos", "Le clip raggruppate si muovono insieme"],
         "Multi MIDI learn" => ["Apprentissage MIDI multiple", "Aprendizaje MIDI múltiple", "Mehrfaches MIDI-Learn", "Aprendizado MIDI múltiplo", "MIDI learn multiplo"],
         "Recording" => ["Enregistrement", "Grabación", "Aufnahme", "Gravação", "Registrazione"],

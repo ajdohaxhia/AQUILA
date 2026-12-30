@@ -673,6 +673,14 @@ pub const REC_AUTO_ARM: Check = Check { key: "rec_auto_arm_instrument", label: "
 pub const REC_CAPTURE_HELD: Check = Check { key: "rec_capture_held_count_in", label: "Capture notes held at count-in end", default: true };
 /// Recording ▸ Count-in: the toolbar's Count-in and its length (spec: ui/recording.md §3).
 pub const REC_COUNT_IN: Check = Check { key: "rec_precount", label: "Count-in", default: false };
+/// Recording ▸ Options: plain Play counts in, in the Studio Song workflow, only when chosen explicitly. Before this
+/// preference existed the Studio skin counted in on plain Play whenever Count-in was on; until the key is written it
+/// keeps following Count-in, so an existing profile does not change behind the user's back.
+pub const REC_PLAIN_PLAY_COUNT_IN: Check = Check {
+    key: "rec_plain_play_count_in",
+    label: "Count in on plain Play",
+    default: false,
+};
 pub const COUNT_IN_LENGTH: Combo = Combo { key: "rec_precount_bars", label: "Count-in length", choices: &["1 bar", "2 bars"], default: 0 };
 /// Recording ▸ Audio recording: a take recorded into mixer tracks becomes audio clips (`crate::track_rec`; the mixer
 /// menu's Disk recording ▸ Auto-create audio clips). Spec: audio/track-io.md §2.5.
@@ -827,6 +835,7 @@ pub const CHECKS: &[&Check] = &[
     &REC_WAIT_FILTER,
     &REC_WAIT_ARMED,
     &REC_COUNT_IN,
+    &REC_PLAIN_PLAY_COUNT_IN,
     &AUTO_AUDIO_CLIPS,
 ];
 /// The declared combos.
@@ -1008,7 +1017,23 @@ pub fn set_number(n: &Number, v: u16) {
 
 /// Whether check `c` is on.
 pub fn check(c: &Check) -> bool {
-    read(|s| check_in(s, c))
+    read(|s| {
+        if c.key == REC_PLAIN_PLAY_COUNT_IN.key {
+            return plain_play_count_in(check_in(s, &REC_COUNT_IN), s.get(c.key));
+        }
+        check_in(s, c)
+    })
+}
+
+/// The effective plain-Play count-in: an explicit value of its own wins; while the key is absent (a profile from
+/// before the preference, or a fresh one) it follows the general Count-in option, which is the behaviour the Studio
+/// skin had before.
+pub(crate) fn plain_play_count_in(count_in: bool, stored: Option<&str>) -> bool {
+    match stored {
+        Some("1") => true,
+        Some("0") => false,
+        _ => count_in,
+    }
 }
 
 /// Turns check `c` on or off and keeps it.
@@ -2153,5 +2178,16 @@ main_gui_scaling = 200%
         set_choice(&EXTERNAL_INPUT, 0);
         app.ask_external(1);
         assert!(!app.state.dialogs.is_empty(), "Ask asks");
+    }
+
+    #[test]
+    fn plain_play_count_in_follows_count_in_until_chosen() {
+        assert!(plain_play_count_in(true, None), "an old profile with Count-in on keeps its plain-Play count-in");
+        assert!(!plain_play_count_in(false, None), "a profile with Count-in off starts plain Play at once");
+        assert!(plain_play_count_in(true, Some("1")), "explicit on");
+        assert!(!plain_play_count_in(true, Some("0")), "an explicit off wins over Count-in");
+        assert!(plain_play_count_in(false, Some("1")), "an explicit on wins over Count-in");
+        assert!(plain_play_count_in(true, Some("")), "an empty key is the same as absent (follows Count-in)");
+        assert!(!plain_play_count_in(false, Some("")));
     }
 }

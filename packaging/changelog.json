@@ -4,6 +4,14 @@
   "sections": [
     {
       "date": "2026-12-30",
+      "title": "AQUILA · Studio mode (Logic style): plain Play and Logic shortcuts",
+      "changes": [
+        "In the Studio look (AQUILA's Logic-style mode), plain Play with nothing armed starts immediately; the count-in applies to recording. Settings > Recording gains Count in on plain Play for the Studio Song workflow. A profile that already had Count-in on keeps counting in on plain Play until this new choice is set.",
+        "The Studio look also accepts Logic Pro's default shortcuts K (metronome), Shift+K (Count-in) and X (show/hide Mixer); Ctrl+M, Ctrl+P and F9 keep working."
+      ]
+    },
+    {
+      "date": "2026-12-30",
       "title": "AQUILA · first loop sets tempo and key, Loading frame for slow plugins",
       "changes": [
         "The first real loop dropped into a fresh song (Playlist, Channel Rack, New track > Audio file, Browser or Finder) now sets the song's tempo and, when confident, its key after a short background analysis without stretching the clip. One Undo removes the clip and both song values together; one-shots are ignored, a tempo or key you chose is never overridden, and the result waits while the song plays.",
