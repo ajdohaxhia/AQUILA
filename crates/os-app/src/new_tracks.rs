@@ -1372,98 +1372,127 @@ mod tests {
         assert_eq!(app.state.playlist.pos, 0);
     }
 
+    use os_host::{Descriptor, Library, Plugin, SharedPlugin};
+    use std::ffi::c_void;
+    use std::path::Path;
+    use std::sync::{Arc, Mutex};
+    use std::time::{Duration, Instant};
+
+    struct SlowSynth {
+        desc: Descriptor,
+        phase: f32,
+        amp: f32,
+        active: bool,
+        warm_sleep_ms: u64,
+        blocks: u32,
+    }
+    impl os_engine::Instrument for SlowSynth {
+        fn note_on(&mut self, _: u32, _: u8, vel: f32) {
+            self.active = true;
+            self.amp = vel.max(0.5);
+        }
+        fn note_off(&mut self, _: u32, _: u8) {
+            self.active = false;
+        }
+        fn process(&mut self, rate: u32, l: &mut [f32], r: &mut [f32]) {
+            self.blocks += 1;
+            if self.blocks == 1 && self.warm_sleep_ms > 0 {
+                std::thread::sleep(Duration::from_millis(self.warm_sleep_ms));
+            }
+            for i in 0..l.len() {
+                if !self.active && self.amp < 1e-6 {
+                    l[i] = 0.0;
+                    r[i] = 0.0;
+                    continue;
+                }
+                self.phase = (self.phase + 440.0 / rate as f32) % 1.0;
+                let s = (self.phase * std::f32::consts::TAU).sin() * self.amp * 0.4;
+                if !self.active {
+                    self.amp *= 0.99;
+                }
+                l[i] = s;
+                r[i] = s;
+            }
+        }
+        fn parallel_processing(&self) -> bool { true }
+    }
+    impl os_engine::HostedEffect for SlowSynth {
+        fn process_fx(&mut self, _: u32, _: &mut [f32], _: &mut [f32]) {}
+    }
+    impl Plugin for SlowSynth {
+        fn desc(&self) -> &Descriptor { &self.desc }
+        fn activate(&mut self, _: u32) -> bool { true }
+        fn idle(&mut self) {}
+        fn has_editor(&self) -> bool { false }
+        fn editor_open(&self) -> bool { false }
+        fn open_editor(&mut self, _: *mut c_void, _: f32) -> Result<(u32, u32), String> { Err("no ui".into()) }
+        fn editor_size(&self) -> Option<(u32, u32)> { None }
+        fn close_editor(&mut self) {}
+        fn save_state(&self) -> Option<Vec<u8>> { Some(vec![]) }
+        fn load_state(&mut self, _: &[u8]) -> bool { true }
+    }
+    struct SlowLib { desc: Descriptor, create_ms: u64, warm_ms: u64 }
+    impl Library for SlowLib {
+        fn path(&self) -> &Path { &self.desc.path }
+        fn plugins(&self) -> &[Descriptor] { std::slice::from_ref(&self.desc) }
+        fn create(self: Arc<Self>, _: &str) -> Result<SharedPlugin, String> {
+            if self.create_ms > 0 {
+                std::thread::sleep(Duration::from_millis(self.create_ms));
+            }
+            Ok(Arc::new(Mutex::new(SlowSynth {
+                desc: self.desc.clone(),
+                phase: 0.0,
+                amp: 0.0,
+                active: false,
+                warm_sleep_ms: self.warm_ms,
+                blocks: 0,
+            })))
+        }
+    }
+    fn slow_available(id: &str, name: &str, create_ms: u64, warm_ms: u64) -> crate::plugins::Available {
+        let desc = Descriptor {
+            format: os_host::Format::Vst3,
+            id: id.into(),
+            name: name.into(),
+            vendor: "Test".into(),
+            version: "1.0".into(),
+            features: vec!["Instrument".into()],
+            kind: os_host::Kind::Instrument,
+            path: format!("{id}.vst3").into(),
+        };
+        crate::plugins::Available { desc: desc.clone(), lib: Arc::new(SlowLib { desc, create_ms, warm_ms }) }
+    }
+
+    /// A slow external plug-in is made on the UI thread: the frame with "Loading <name>…" at the bottom must be painted
+    /// and presented before that call blocks, and the shell may tick again before it paints.
+    #[test]
+    fn slow_plugin_shows_loading_frame_before_blocking_on_the_main_thread() {
+        let (mut app, mut canvas) = studio();
+        let index = app.plugins.available.len();
+        app.plugins.available.push(slow_available("test-slow-frame", "Slow Frame Synth", 300, 0));
+        crate::playlist_tracks::insert_with_pattern(&mut app, index, 0);
+        app.tick();
+        assert_eq!(app.state.message.as_deref(), Some("Loading Slow Frame Synth…"));
+        assert_eq!(app.hint.as_ref(), "Loading Slow Frame Synth…");
+        // A second tick before the paint must not block on the slow create.
+        let started = Instant::now();
+        app.tick();
+        assert!(
+            started.elapsed() < Duration::from_millis(150),
+            "main thread blocked before painting the Loading frame: {} ms",
+            started.elapsed().as_millis()
+        );
+        assert!(app.state.session.plugins.hosted.is_empty(), "plug-in was hosted before its Loading frame was painted");
+        // Paint the frame, then the next tick may host the plug-in.
+        app.paint(&mut canvas, None);
+        assert_eq!(app.state.message.as_deref(), Some("Loading Slow Frame Synth…"));
+        app.tick();
+        assert!(!app.state.session.plugins.hosted.is_empty(), "plug-in was not hosted after the Loading frame was painted");
+    }
+
     #[test]
     fn slow_instrument_add_measures_ui_stall_and_stopped_silence() {
-        use os_host::{Descriptor, Library, Plugin, SharedPlugin};
-        use std::ffi::c_void;
-        use std::path::Path;
-        use std::sync::{Arc, Mutex};
-        use std::time::{Duration, Instant};
-
-        struct SlowSynth {
-            desc: Descriptor,
-            phase: f32,
-            amp: f32,
-            active: bool,
-            warm_sleep_ms: u64,
-            blocks: u32,
-        }
-        impl os_engine::Instrument for SlowSynth {
-            fn note_on(&mut self, _: u32, _: u8, vel: f32) {
-                self.active = true;
-                self.amp = vel.max(0.5);
-            }
-            fn note_off(&mut self, _: u32, _: u8) {
-                self.active = false;
-            }
-            fn process(&mut self, rate: u32, l: &mut [f32], r: &mut [f32]) {
-                self.blocks += 1;
-                if self.blocks == 1 && self.warm_sleep_ms > 0 {
-                    std::thread::sleep(Duration::from_millis(self.warm_sleep_ms));
-                }
-                for i in 0..l.len() {
-                    if !self.active && self.amp < 1e-6 {
-                        l[i] = 0.0;
-                        r[i] = 0.0;
-                        continue;
-                    }
-                    self.phase = (self.phase + 440.0 / rate as f32) % 1.0;
-                    let s = (self.phase * std::f32::consts::TAU).sin() * self.amp * 0.4;
-                    if !self.active {
-                        self.amp *= 0.99;
-                    }
-                    l[i] = s;
-                    r[i] = s;
-                }
-            }
-            fn parallel_processing(&self) -> bool { true }
-        }
-        impl os_engine::HostedEffect for SlowSynth {
-            fn process_fx(&mut self, _: u32, _: &mut [f32], _: &mut [f32]) {}
-        }
-        impl Plugin for SlowSynth {
-            fn desc(&self) -> &Descriptor { &self.desc }
-            fn activate(&mut self, _: u32) -> bool { true }
-            fn idle(&mut self) {}
-            fn has_editor(&self) -> bool { false }
-            fn editor_open(&self) -> bool { false }
-            fn open_editor(&mut self, _: *mut c_void, _: f32) -> Result<(u32, u32), String> { Err("no ui".into()) }
-            fn editor_size(&self) -> Option<(u32, u32)> { None }
-            fn close_editor(&mut self) {}
-            fn save_state(&self) -> Option<Vec<u8>> { Some(vec![]) }
-            fn load_state(&mut self, _: &[u8]) -> bool { true }
-        }
-        struct SlowLib { desc: Descriptor, create_ms: u64, warm_ms: u64 }
-        impl Library for SlowLib {
-            fn path(&self) -> &Path { &self.desc.path }
-            fn plugins(&self) -> &[Descriptor] { std::slice::from_ref(&self.desc) }
-            fn create(self: Arc<Self>, _: &str) -> Result<SharedPlugin, String> {
-                if self.create_ms > 0 {
-                    std::thread::sleep(Duration::from_millis(self.create_ms));
-                }
-                Ok(Arc::new(Mutex::new(SlowSynth {
-                    desc: self.desc.clone(),
-                    phase: 0.0,
-                    amp: 0.0,
-                    active: false,
-                    warm_sleep_ms: self.warm_ms,
-                    blocks: 0,
-                })))
-            }
-        }
-        let make_avail = |id: &str, name: &str, create_ms: u64, warm_ms: u64| {
-            let desc = Descriptor {
-                format: os_host::Format::Vst3,
-                id: id.into(),
-                name: name.into(),
-                vendor: "Test".into(),
-                version: "1.0".into(),
-                features: vec!["Instrument".into()],
-                kind: os_host::Kind::Instrument,
-                path: format!("{id}.vst3").into(),
-            };
-            crate::plugins::Available { desc: desc.clone(), lib: Arc::new(SlowLib { desc, create_ms, warm_ms }) }
-        };
+        let make_avail = slow_available;
 
         // 6a: Measure UI thread stall breakdown for slow fake plugin (3 s create, and separately 2.5 s warm_up) + real ML Analog.
         let mut pl_bench = crate::plugins::Plugins::builtins();
@@ -1487,7 +1516,7 @@ mod tests {
         let warm_stall_ms = t.elapsed().as_secs_f64() * 1000.0;
         eprintln!("[6a] breakdown Slow Warm 2.5s create(): {warm_stall_ms:.2} ms (should be capped by WARMS_UP=2000ms)");
 
-        let (mut app, _) = studio();
+        let (mut app, mut canvas) = studio();
         let analog_idx = app.plugins.available.iter().position(|p| p.desc.name == "ML Analog").unwrap();
         let slow_idx = app.plugins.available.len();
         app.plugins.available.push(make_avail("test-slow-3s", "Slow 3s Synth", 3000, 0));
@@ -1504,6 +1533,7 @@ mod tests {
         let t1 = Instant::now();
         app.tick(); // slow_to_load message first
         let slow_msg_ms = t1.elapsed().as_secs_f64() * 1000.0;
+        app.paint(&mut canvas, None); // the Loading frame is drawn and presented before the blocking create
         let t2 = Instant::now();
         app.tick(); // actual plugins.create() on UI thread
         let slow_create_ms = t2.elapsed().as_secs_f64() * 1000.0;

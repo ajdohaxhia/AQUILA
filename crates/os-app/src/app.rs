@@ -2114,6 +2114,10 @@ pub struct App {
     /// MIDI controller input, and its held notes: (key, rack row they started on).
     pub midi: crate::midi_in::MidiIn,
     pub(crate) midi_play: crate::midi_play::Play,
+    /// Text of the "Loading <name>…" frame drawn before a slow plug-in is hosted on the UI thread, and whether that frame
+    /// has been painted (`App::tick` waits for the shell to present it before blocking).
+    slow_load_frame: Option<String>,
+    slow_load_frame_drawn: bool,
     pub(crate) routing: Option<crate::midi_routing::Panel>,
     pub midi_out: crate::midi_out::MidiOut,
     pub(crate) remote: crate::remote::Remote,
@@ -2593,6 +2597,8 @@ impl App {
             key_velocity: TYPING_VELOCITY,
             midi: crate::midi_in::MidiIn::none(),
             midi_play: Default::default(),
+            slow_load_frame: None,
+            slow_load_frame_drawn: false,
             routing: None,
             midi_out: crate::midi_out::MidiOut::none(),
             remote: Default::default(),
@@ -4452,6 +4458,7 @@ impl App {
         if self.state.browser_plugin_sample.as_ref().is_some_and(|(row, index, _)| Some((*row, *index)) != pending) {
             self.state.browser_plugin_sample = None;
         }
+        let slow_load = pending.and_then(|(_, index)| self.slow_to_load(index));
         if let Some((_, index)) = pending.filter(|&(_, index)| !self.state.session.plugins.instrument_ready(index)) {
             let name = self.state.session.plugins.available.get(index).map(|a| a.desc.name.clone()).unwrap_or_default();
             let msg = format!("Trying {name} before its first load...");
@@ -4459,12 +4466,20 @@ impl App {
                 self.state.message = Some(msg);
                 self.invalidate();
             }
-        } else if let Some(text) = pending.and_then(|(_, index)| self.slow_to_load(index)).filter(|t| self.state.message.as_deref() != Some(t.as_str())) {
-            // The window stands still while a plugin out of a file is made: it says so first, and makes it on the next tick.
-            self.state.message = Some(text);
+        } else if let Some(text) = slow_load.as_ref().filter(|t| self.slow_load_frame.as_deref() != Some(t.as_str())) {
+            // The window stands still while a plugin out of a file is made: it says so first, and makes it only after
+            // that frame has been painted and presented (`paint_region` marks it).
+            self.state.message = Some(text.clone());
+            self.hint = Cow::Owned(text.clone());
+            self.slow_load_frame = Some(text.clone());
+            self.slow_load_frame_drawn = false;
             self.invalidate();
+        } else if slow_load.is_some() && !self.slow_load_frame_drawn {
+            // Waiting for the frame with "Loading <name>…" to be painted before blocking the UI thread.
         } else if let Some((row, index)) = pending {
             self.state.session.pending_plugin = None;
+            self.slow_load_frame = None;
+            self.slow_load_frame_drawn = false;
             match self.state.session.plugins.create(row, index) {
                 Ok(name) => {
                     self.state.session.plugins.added(&self.state.session.settings, row);
@@ -6433,7 +6448,7 @@ impl App {
     /// What the hint bar says while generator `index` loads, if it comes out of a file: that takes up to seconds.
     fn slow_to_load(&self, index: usize) -> Option<String> {
         let desc = &self.state.session.plugins.available.get(index)?.desc;
-        (!crate::project_plugins::is_builtin(desc)).then(|| format!("Loading {}...", desc.name))
+        (!crate::project_plugins::is_builtin(desc)).then(|| format!("Loading {}…", desc.name))
     }
 
     /// General ▸ Miscellaneous checks that follow a change, on every tick and before a frame: "Select first channel with
@@ -6830,7 +6845,7 @@ impl App {
     fn frame_info(&self) -> views::FrameInfo {
         views::FrameInfo {
             title: self.title(),
-            hint: self.hint.clone(),
+            hint: self.slow_load_frame.clone().map_or_else(|| self.hint.clone(), Cow::Owned),
             playing: self.shown.playing,
             paused: self.shown.paused,
             tick: self.shown.tick,
@@ -7384,6 +7399,10 @@ impl App {
                 let status = format!("{} - {name}   {:.0} %", self.transport.export_stage(), (p * 100.0).floor().min(99.0));
                 crate::loading::panel(canvas, palette, "Exporting", &status, *p);
             }
+        }
+        // The shell presents this frame before the next tick may host a slow plug-in on the UI thread.
+        if self.slow_load_frame.is_some() {
+            self.slow_load_frame_drawn = true;
         }
     }
 
