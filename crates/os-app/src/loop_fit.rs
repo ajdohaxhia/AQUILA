@@ -324,12 +324,20 @@ pub(crate) fn resolve_first_loop(path: &str, sample: &os_engine::Sample, bar_bea
     let native = minibpm(sample).filter(|b| b.is_finite() && (50.0..=220.0).contains(b));
     let pulse = detected_beats(sample, native.or(facts_bpm).unwrap_or(120.0)).map(|(_, b)| b);
     let one_bar_ok = |b: f64| secs * b / 60.0 >= bar_beats * 0.94;
-    let ear_bpm = match (facts_bpm, native, pulse) {
-        (_, Some(n), Some(p)) if tempos_agree(n, p) && one_bar_ok(n) => Some(n),
-        (Some(f), _, Some(p)) if tempos_agree(f, p) && one_bar_ok(f) => Some(f),
-        (Some(f), Some(n), _) if tempos_agree(f, n) && one_bar_ok(n) => Some(n),
-        _ => None,
-    };
+    // Ear candidates must agree with one another (also across half/double time); when both octaves are supported,
+    // prefer the one nearest 120 BPM, the same reference `find_beats` weighs around and a new song's default tempo.
+    let guides = [facts_bpm, native, pulse];
+    let ear_bpm = guides
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, bpm)| {
+            let bpm = bpm.filter(|&b| one_bar_ok(b))?;
+            let corroborated = guides.iter().enumerate().any(|(j, other)| {
+                j != i && other.is_some_and(|o| tempos_agree(o, bpm))
+            });
+            corroborated.then_some(bpm)
+        })
+        .min_by(|a, b| (a / 120.0).log2().abs().total_cmp(&(b / 120.0).log2().abs()));
     let named = os_engine::sample_tempo::named_tempo(path);
     let bpm = match (named, ear_bpm) {
         (Some((n, _)), Some(e)) => Some(if tempos_agree(n, e) { n } else { e }),
