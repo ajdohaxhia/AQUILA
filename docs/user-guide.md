@@ -600,6 +600,8 @@ Related: Quantize and shape notes | Work with chord and scale tools | Edit sever
 ## Playlist & editing
 Overview: Arrange clips and edit performances on the timeline.
 
+In Studio, repeated clips of the same pattern share a colour across tracks. Clip, track and source colours take priority. Check the pattern name too, as the six default colours repeat.
+
 ### Build an arrangement
 Keywords: playlist clips tracks markers patterns drag arrangement
 ![playlist | Playlist tracks with clips arranged under the time ruler](assets/guide/playlist.jpg)

@@ -1855,6 +1855,17 @@ fn smooth_region_color(source: ClipSource) -> Color {
     }
 }
 
+// Repeated instances share the pattern's identity even across Playlist lanes.
+fn studio_region_color(source: ClipSource, assigned: Option<Color>) -> Color {
+    assigned.unwrap_or_else(|| match source {
+        ClipSource::Channel(_) => Color::rgb(0x8e8e93),
+        ClipSource::Pattern(number) => {
+            const PATTERNS: [u32; 6] = [0x328c80, 0x597fc9, 0xa36ac0, 0xc07749, 0x71964d, 0xc25e7b];
+            Color::rgb(PATTERNS[usize::from(number.saturating_sub(1)) % PATTERNS.len()])
+        }
+    })
+}
+
 fn graphite_track_color(track: u16) -> Color {
     const COLORS: [u32; 8] = [0xe88e56, 0x84bf78, 0xac80c9, 0x65a9d8, 0xd98099, 0xe9b653, 0x8976ab, 0xd89776];
     Color::rgb(COLORS[usize::from(track) % COLORS.len()])
@@ -2002,7 +2013,7 @@ fn clip_contents(ui: &mut Ui, s: &State, g: &PGeom, i: usize, c: &Clip, selected
             }
         }
     };
-    let region = s.studio.then(|| Region::of(t, color.unwrap_or(Color::rgb(0x8e8e93)), selected, muted, brightness));
+    let region = s.studio.then(|| Region::of(t, studio_region_color(c.source, color), selected, muted, brightness));
     let (edge, high, top, bottom, text, body) = region.as_ref()
         .map_or((edge, high, top, bottom, text, body), |r| (r.title, r.title, r.title, r.title, r.text, r.body));
     // Outline (rounded at the top only); a clip a few pixels wide keeps its colours to its edges.
@@ -3784,6 +3795,17 @@ pub(crate) fn inline_text(ui:&mut Ui,e:&pl::TextEdit,field:Rect,font:Font,color:
 mod tests {
     use super::*;
     use crate::{app::App, mixer::MHit};
+
+    #[test]
+    fn studio_pattern_identity_survives_repeats_and_respects_custom_colors() {
+        let pattern = ClipSource::Pattern(1);
+        let audio = ClipSource::Channel(1);
+        let custom = Color::rgb(0xd07054);
+        assert_eq!(studio_region_color(pattern, Some(custom)), custom);
+        assert_eq!(studio_region_color(audio, None), Color::rgb(0x8e8e93));
+        assert_ne!(studio_region_color(pattern, None), studio_region_color(audio, None));
+        assert_ne!(studio_region_color(pattern, None), studio_region_color(ClipSource::Pattern(2), None));
+    }
 
     #[test]
     fn fine_clip_body_edges_move_by_exact_device_pixels() {

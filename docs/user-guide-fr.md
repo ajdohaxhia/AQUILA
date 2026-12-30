@@ -679,6 +679,8 @@ Guide: piano-tools
 Related: Quantize and shape notes | Work with chord and scale tools | Edit several MIDI clips on one timeline
 
 ## Playlist et édition
+
+Dans Studio, les répétitions d’un même motif partagent une couleur sur toutes les pistes. Les couleurs du clip, de la piste et de la source ont priorité. Vérifiez aussi le nom du motif, car les six couleurs par défaut se répètent.
 Overview: Disposer des clips et éditer les performances sur la timeline.
 
 ### Construisez un arrangement

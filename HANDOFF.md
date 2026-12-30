@@ -1,5 +1,9 @@
 # AQUILA — Handoff
 
+## 87. Colori dei pattern nella Playlist Studio
+
+`views/playlist.rs` usa il numero del pattern per scegliere uno dei sei colori di riserva. I colori già assegnati hanno precedenza. Il colore si calcola al disegno e non viene scritto nel progetto. Nessuna nuova stringa nell’interfaccia.
+
 Status as of 2026-12-25. This document covers what this project is, what was done, where everything lives, how to build and test it, and what is left. Sections 1–19 are the history in English; from section 20 on the notes are in Italian. **Start from section 0**, then section 31 for the latest work.
 
 ---
