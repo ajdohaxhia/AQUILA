@@ -281,17 +281,33 @@ fn resolve(app: &App, stage: &Stage) -> Option<usize> {
     (!app.state.plugdb.prefs.is_hidden(&app.plugins.effects[index].desc.uid())).then_some(index)
 }
 
+fn slot_identity(effect: &os_model::SlotPlugin) -> String {
+    crate::project_plugins::wrapped_slot(effect)
+        .map(|w| format!("w:{}:{}", w.name, w.id))
+        .unwrap_or_else(|| format!("n:{}", effect.name))
+}
+
+fn previous_chain_slots(state: &State, track: u16) -> Vec<u8> {
+    let Some(mixer_track) = mixer::track(state, track) else { return Vec::new() };
+    let Some(prev) = state.loaded_chains.get(&track) else { return Vec::new() };
+    prev.iter().filter_map(|(slot, id)| {
+        mixer_track.slots.get(usize::from(*slot)).and_then(Option::as_ref)
+            .filter(|effect| slot_identity(effect) == *id)
+            .map(|_| *slot)
+    }).collect()
+}
+
 fn insert(app: &mut App, chains: &[Chain], track: u16, requested: Option<u8>) -> Result<(), String> {
-    insert_many(app, chains, &[(track, requested)], false)
+    insert_many(app, chains, &[(track, requested)], false, &[]).map(|_| ())
 }
 
 pub(crate) fn copy_slot_to(app: &mut App, from: u16, slot: u8, destinations: &[(u16, Option<u8>)]) -> Result<(), String> {
     if destinations.is_empty() { return Ok(()); }
     let chain = capture_slot(app, from, slot)?;
-    insert_many(app, &[chain], destinations, true)
+    insert_many(app, &[chain], destinations, true, &[]).map(|_| ())
 }
 
-fn insert_many(app: &mut App, chains: &[Chain], destinations: &[(u16, Option<u8>)], replace: bool) -> Result<(), String> {
+fn insert_many(app: &mut App, chains: &[Chain], destinations: &[(u16, Option<u8>)], replace: bool, clear_chain: &[u8]) -> Result<Vec<(u8, String)>, String> {
     let stages: Vec<_> = chains.iter().flat_map(|chain| &chain.stages).collect();
     if stages.is_empty() { return Err("The chain is empty".into()); }
     app.mixer_tick();
@@ -300,18 +316,30 @@ fn insert_many(app: &mut App, chains: &[Chain], destinations: &[(u16, Option<u8>
     for &(track, requested) in destinations {
     if mixer::locked(&app.state, track) { return Err(mixer::LOCK_MESSAGE.into()); }
     let mixer_track = mixer::track(&app.state, track).ok_or("Select a mixer insert")?;
+    // When replacing a previously loaded preset chain, clicking any slot inside it restarts at the chain's first slot.
+    let start_slot = match (requested, clear_chain.iter().copied().min()) {
+        (Some(req), Some(first)) if clear_chain.contains(&req) => first,
+        (Some(req), _) => req,
+        (None, _) => 0,
+    };
     let order: Vec<_> = (0..mixer::user_slot_capacity(&app.state, track))
         .map(|i| mixer::visible_user_slot(&app.state, track, i))
-        .filter(|&slot| slot >= requested.unwrap_or(0))
+        .filter(|&slot| slot >= start_slot)
         .collect();
     let slots = if replace && stages.len() == 1 && requested.is_some() {
         let slot = requested.unwrap();
         if !order.contains(&slot) { return Err("Choose an available user effect slot".into()); }
         if mixer_track.slots[usize::from(slot)].is_some() { replacing.push((track, slot)); }
         vec![slot]
-    } else { order.windows(stages.len())
-        .find(|slots| slots.iter().all(|&slot| mixer_track.slots[usize::from(slot)].is_none()))
-        .ok_or_else(|| format!("Need {} consecutive free effect slots at or after the selected slot", stages.len()))?.to_vec() };
+    } else {
+        let chosen = order.windows(stages.len())
+            .find(|slots| slots.iter().all(|&slot| mixer_track.slots[usize::from(slot)].is_none() || clear_chain.contains(&slot)))
+            .ok_or_else(|| format!("Need {} consecutive free effect slots at or after the selected slot", stages.len()))?.to_vec();
+        for &slot in clear_chain {
+            if !replacing.contains(&(track, slot)) { replacing.push((track, slot)); }
+        }
+        chosen
+    };
     for (&slot, &stage) in slots.iter().zip(&stages) {
         let index = resolve(app, stage).ok_or_else(|| format!("{} is unavailable", stage.name))?;
         let desc = app.plugins.effects[index].desc.clone();
@@ -376,8 +404,10 @@ fn insert_many(app: &mut App, chains: &[Chain], destinations: &[(u16, Option<u8>
     for (track, slot) in replacing { mixer::clear_slot(&mut app.state, track, slot); }
     // Retire replaced instances before installing the fully prepared copies.
     app.mixer_tick();
+    let mut installed = Vec::with_capacity(prepared.len());
     for (track, slot, stage, hosted, effect) in prepared {
         let key = plugins::fx_key(track, slot);
+        installed.push((slot, slot_identity(&effect)));
         app.plugins.hosted.insert(key, hosted);
         app.state.session.plugins.added(&app.state.session.settings, key);
         let target = mixer::track_mut(&mut app.state, track).unwrap();
@@ -392,7 +422,7 @@ fn insert_many(app: &mut App, chains: &[Chain], destinations: &[(u16, Option<u8>
     app.transport.set_effects(app.plugins.effects());
     app.sync_live();
     app.state.piano.dirty = true;
-    Ok(())
+    Ok(installed)
 }
 
 /// Puts one built-in effect with these knobs in the next free slot of an insert, named `label`.
@@ -402,7 +432,7 @@ pub(crate) fn place_effect(app: &mut App, track: u16, effect: &str, label: &str,
         knobs: knobs.iter().map(|&(name, value)| (name.to_owned(), value)).collect(), texts: Vec::new(),
         appearance: mixer::SlotAppearance { label: Some(label.to_owned()), ..Default::default() }, on: true, mix: 1.,
     };
-    insert_many(app, &[Chain { name: label.into(), group: 0, stages: vec![stage], favorite: false, words: "" }], &[(track, None)], false)
+    insert_many(app, &[Chain { name: label.into(), group: 0, stages: vec![stage], favorite: false, words: "" }], &[(track, None)], false, &[]).map(|_| ())
 }
 
 /// Use the same slot checks and single undo step as choosing a factory chain.
@@ -430,7 +460,7 @@ pub(crate) fn wear(app: &mut App, insert: u16, name: &str, steps: &[vocals::Step
     let full: Vec<u8> = mixer::track(&app.state, insert).map_or(Vec::new(), |track| (0u8..).zip(&track.slots).filter(|(_, slot)| slot.is_some()).map(|(k, _)| k).collect());
     for slot in full { mixer::clear_slot(&mut app.state, insert, slot); }
     app.mixer_tick();
-    let done = insert_many(app, &[Chain { name: name.into(), group: 0, stages, favorite: false, words: "" }], &[(insert, None)], false);
+    let done = insert_many(app, &[Chain { name: name.into(), group: 0, stages, favorite: false, words: "" }], &[(insert, None)], false, &[]).map(|_| ());
     crate::history::end_sequence(&mut app.state, before, "Insert effect chain");
     done
 }
@@ -460,8 +490,19 @@ pub(crate) fn song_key(s: &State) -> (u8, usize) {
 }
 
 pub fn load_into(app: &mut App, chains: &[Chain], track: u16, slot: Option<u8>) {
+    if let [chain] = chains {
+        let prev = previous_chain_slots(&app.state, track);
+        let replaced = !prev.is_empty();
+        app.state.message = Some(match insert_many(app, chains, &[(track, slot)], false, &prev) {
+            Ok(installed) => {
+                app.state.loaded_chains.insert(track, installed);
+                if replaced { format!("Replaced chain with {}", chain.name) } else { format!("Added {}", chain.name) }
+            }
+            Err(error) => error,
+        });
+        return;
+    }
     app.state.message = Some(match insert(app, chains, track, slot) {
-        Ok(()) if chains.len() == 1 => format!("Added {}", chains[0].name),
         Ok(()) => format!("Added {} effect chains", chains.len()),
         Err(error) => error,
     });
@@ -1451,5 +1492,63 @@ mod tests {
         let mut broken = saved;
         broken.stages[0].knobs[0].1 = f64::NAN;
         assert!(!valid(&broken));
+    }
+
+    #[test]
+    fn picking_another_preset_chain_replaces_the_previous_one() {
+        let mut app = vocal_app();
+        let manual = plugins::new_slot("Keep this effect");
+        app.state.project.mixer[2].slots[0] = Some(manual.clone());
+
+        let all = View::load().chains;
+        let modern = all.iter().find(|c| c.name == "Vocal Chain – Modern").unwrap().clone();
+        let clean = all.iter().find(|c| c.name == "Vocal Chain – Clean").unwrap().clone();
+        let slot_names = |app: &App, track: u16| {
+            mixer::track(&app.state, track).unwrap().slots.iter().enumerate()
+                .filter(|(i, _)| *i != 0)
+                .filter_map(|(_, e)| e.as_ref().and_then(crate::project_plugins::wrapped_slot))
+                .map(|p| p.name).collect::<Vec<_>>()
+        };
+
+        // Load first chain on track 2; manual plugin at slot 0 remains untouched.
+        super::super::open(&mut app, Target::Fx(None));
+        load_into(&mut app, std::slice::from_ref(&modern), 2, None);
+        assert_eq!(app.state.message.as_deref(), Some("Added Vocal Chain – Modern"));
+        assert_eq!(app.state.project.mixer[2].slots[0].as_ref(), Some(&manual));
+        assert_eq!(slot_names(&app, 2), modern.stages.iter().map(|s| s.name.clone()).collect::<Vec<_>>());
+
+        // Close and reopen the picker: tracking survives and switching replaces only the previous chain's slots.
+        super::super::close(&mut app);
+        super::super::open(&mut app, Target::Fx(None));
+        load_into(&mut app, std::slice::from_ref(&clean), 2, None);
+        assert_eq!(app.state.message.as_deref(), Some("Replaced chain with Vocal Chain – Clean"));
+        assert_eq!(app.state.project.mixer[2].slots[0].as_ref(), Some(&manual));
+        assert_eq!(slot_names(&app, 2), clean.stages.iter().map(|s| s.name.clone()).collect::<Vec<_>>());
+        assert_eq!(app.state.project.mixer[2].slots.iter().flatten().count(), 1 + clean.stages.len());
+
+        // Picking a chain that fails to prepare leaves the current chain intact.
+        let mut unavailable = modern.clone();
+        unavailable.stages[0].name = "No Such Effect".into();
+        load_into(&mut app, &[unavailable], 2, None);
+        assert!(app.state.message.as_deref().unwrap_or("").contains("unavailable"));
+        assert_eq!(slot_names(&app, 2), clean.stages.iter().map(|s| s.name.clone()).collect::<Vec<_>>());
+
+        // Loading a chain on track 3 never touches track 2.
+        load_into(&mut app, std::slice::from_ref(&modern), 3, None);
+        assert_eq!(slot_names(&app, 2), clean.stages.iter().map(|s| s.name.clone()).collect::<Vec<_>>());
+        assert_eq!(mixer::track(&app.state, 3).unwrap().slots.iter().flatten().count(), modern.stages.len());
+
+        // Clicking a slot inside the loaded chain still replaces the whole chain cleanly at its start.
+        let mid_slot = mixer::visible_user_slot(&app.state, 2, 3);
+        load_into(&mut app, std::slice::from_ref(&modern), 2, Some(mid_slot));
+        assert_eq!(app.state.message.as_deref(), Some("Replaced chain with Vocal Chain – Modern"));
+        assert_eq!(app.state.project.mixer[2].slots[0].as_ref(), Some(&manual));
+        assert_eq!(slot_names(&app, 2), modern.stages.iter().map(|s| s.name.clone()).collect::<Vec<_>>());
+        assert!(app.state.project.mixer[2].slots[1].is_some());
+
+        // Single Undo restores the previous chain cleanly.
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Insert effect chain"));
+        app.mixer_tick();
+        assert_eq!(slot_names(&app, 2), clean.stages.iter().map(|s| s.name.clone()).collect::<Vec<_>>());
     }
 }

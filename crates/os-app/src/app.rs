@@ -1610,6 +1610,8 @@ pub struct State {
     pub catalog_hover: Option<(usize, std::time::Instant)>,
     pub catalog_tooltip: Option<usize>,
     pub plugin_picker: crate::plugin_picker::View,
+    /// Slots of the last preset chain loaded per mixer insert, so picking another replaces it cleanly.
+    pub(crate) loaded_chains: std::collections::BTreeMap<u16, Vec<(u8, String)>>,
     pub browser_open: std::collections::HashSet<String>,
     /// Folders dropped on the window: All-tab roots (spec: ui/browser.md §6).
     pub browser_folders: Vec<PathBuf>,
@@ -2451,6 +2453,7 @@ impl App {
                 shared_themes: Default::default(),
                 catalog_hover: None, catalog_tooltip: None,
                 plugin_picker: Default::default(),
+                loaded_chains: Default::default(),
                 browser_open: views::browser::default_open(),
                 browser_folders: crate::browser::load_folders(),
                 browser_single_folders: [None, None],
