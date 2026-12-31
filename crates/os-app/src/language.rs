@@ -542,5 +542,10 @@ mod deeper_tests {
         assert_eq!(italian.message("Skin: Studio").as_ref(), "Skin: Studio");
         assert_eq!(italian.message("My Project 01").as_ref(), "My Project 01");
         assert_eq!(Language(0).message("Backup failed: disk full").as_ref(), "Backup failed: disk full");
+        for words in ["Count in on plain Play", "Shortcut profile", "Tools are in the Playlist and Piano Roll"] {
+            for lang in 1..=9 {
+                assert_ne!(Language(lang).text(words), words, "missing translation for {words} in lang {lang}");
+            }
+        }
     }
 }
