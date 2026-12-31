@@ -44,7 +44,7 @@ platform/manual checks pending), **open** (not started or known gap), **source f
 | §8 | Export verification: full mix, stems, groups, freeze/unfreeze, Release, cancel/fail mid-render | open | `export.rs`, `export_form.rs`, `export_safety.rs`, `group_export.rs`, `track_render.rs`, `release.rs` | — |
 | §9 | Deterministic tagged-signal fixture (K/A/B/C) at 44.1/48 kHz, buffer sizes, irregular block | open | — | — |
 | §9 | Broader suites (`os-engine`, `os-session`, `os-remote`, rt-audit, Windows/Linux checks) after `820356c3` | partly done | — | **os-app full suite on `4dd18f8f`: 3039 passed, 0 failed of 3192 (153 ignored/not run by the runner), 280 s**; `os-remote` 12/12. Windows/Linux `--lib --bins --tests` and rt-audit NOT rerun after `820356c3` (last green `549e551b`). |
-| §10 | Docs/translations/changelog/HANDOFF for `6fca2685` and `820356c3` | open | `crates/os-app/src/language_*.tsv`, `docs/user-guide*.md`, `packaging/changelog.json`, `../HANDOFF.md` | — |
+| §10 | Docs/translations/changelog/HANDOFF for `6fca2685`, `820356c3`, `a37e99eb`, `f197fc6d`, Trim, Studio Mixer/Piano Roll, and macOS plugin notice | done (local commit on `lavoro/01-3`; release/HANDOFF §89 pending verification) | `crates/os-app/src/language_*.tsv`, `docs/user-guide*.md`, `packaging/changelog.json`, `../HANDOFF.md` | verified in doc pass |
 | §10 | Final report in Italian for the artist | open | — | — |
 
 ## Session notes

@@ -751,3 +751,8 @@ Empty track	Пустая дорожка
 Count in on plain Play	Обратный отсчёт при простом воспроизведении
 Shortcut profile	Профиль раскладки
 Tools are in the Playlist and Piano Roll	Инструменты находятся в Playlist и Piano Roll
+Single	Один
+Inst	Инстр.
+Bus	Шина
+Target channel (not a note channel; wheel: channels with notes; right-click: settings)	Целевой канал (не канал нот; колесо: каналы с нотами; правый клик: настройки)
+Send level in dB	Уровень посыла в дБ

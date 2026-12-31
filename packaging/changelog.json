@@ -3,6 +3,18 @@
   "intro": "What changed in AQUILA, and the recorded history of the Michael Lane edition it builds on, from 28 October 2026. Related iterations are grouped into user-facing changes. Dates describe development; public build numbers identify published milestones. Upstream development predates this edition.",
   "sections": [
     {
+      "date": "2026-12-31",
+      "title": "AQUILA · Trim automation, Studio Mixer views & Sends on Faders, Piano Roll clarity, Remote & Comping",
+      "changes": [
+        "Added Trim under Record > Automation recording > Automation mode: move a fader or knob while playing to raise or lower existing automation (in dB for volumes and sends, in value for other controls) without rewriting its curve shape, clamped to the control range and undone in one step.",
+        "In Studio mode, the Mixer header now offers Single / Tracks / All views, Audio / Inst / Bus filters, and Sends on Faders (destination faders turn amber and adjust send levels with one Undo step instead of channel volume). Console keeps its classic layout.",
+        "In Studio mode, the Piano Roll now matches the Playlist pattern colour even before a custom colour is assigned, shows (×N) in the ruler band when two or more Playlist clips share the pattern, and notes in the target channel tooltip when the selected channel is not a note instrument.",
+        "When opening a project on an older macOS that references an included third-party plugin requiring a newer macOS, the missing-plugin message now states the minimum macOS version required while keeping saved settings intact.",
+        "Recording and comping updates: Comp keeps hearing the previous take by default, starting Record from stopped can begin playback immediately, selecting an input never starts a take, the newest take lane is selected after a Comp pass, and Comping now adds configurable crossfades (off/1/3/10/30 ms), Unpack take lanes to tracks, and Flatten comp to new track.",
+        "Remote now maps its vocal sliders to real processors with single-step Undo, reports live meters, transport/armed state and tempo/meter-mapped song times, and adds real arm, monitor, undo-take and record-again controls (disabling unavailable controls with a clear reason)."
+      ]
+    },
+    {
       "date": "2026-12-30",
       "title": "AQUILA · Studio keyboard profiles for Logic Pro and FL Studio; Piano Roll centring",
       "changes": [

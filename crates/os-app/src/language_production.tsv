@@ -571,3 +571,9 @@ Empty track	Piste vide	Pista vacía	Leere Spur	Faixa vazia	Traccia vuota	빈 트
 Count in on plain Play	Décompte sur Lecture simple	Cuenta previa al reproducir	Einzähler bei Wiedergabe	Contagem ao reproduzir	Preconteggio su Play semplice	일반 재생 시 카운트인	通常再生時にカウントイン	普通播放时预备拍
 Shortcut profile	Profil de raccourcis	Perfil de atajos	Tastaturprofil	Perfil de atalhos	Profilo scorciatoie	단축키 프로필	ショートカットプロファイル	快捷键配置
 Tools are in the Playlist and Piano Roll	Les outils sont dans la Playlist et le Piano Roll	Las herramientas están en la Playlist y el Piano Roll	Die Werkzeuge befinden sich in der Playlist und im Piano Roll	As ferramentas estão na Playlist e no Piano Roll	Gli strumenti sono nella Playlist e nel Piano Roll	도구는 플레이리스트와 피아노 롤에 있습니다	ツールはプレイリストとピアノロールにあります	工具位于播放列表和钢琴卷帘中
+Trim	Ajuster	Recortar	Trimmen	Ajustar	Trim	트림	トリム	微调
+Single	Simple	Única	Einzel	Única	Singola	단일	シングル	单轨
+Inst	Inst	Inst	Inst	Inst	Inst	악기	音源	乐器
+Bus	Bus	Bus	Bus	Bus	Bus	버스	バス	总线
+Target channel (not a note channel; wheel: channels with notes; right-click: settings)	Canal cible (pas un canal de notes ; molette : canaux avec notes ; clic droit : réglages)	Canal de destino (no es un canal de notas; rueda: canales con notas; clic derecho: ajustes)	Zielkanal (kein Notenkanal; Mausrad: Kanäle mit Noten; Rechtsklick: Einstellungen)	Canal de destino (não é um canal de notas; roda: canais com notas; clique direito: definições)	Canale di destinazione (non è un canale di note; rotella: canali con note; clic destro: impostazioni)	대상 채널 (노트 채널 아님; 휠: 노트가 있는 채널; 우클릭: 설정)	対象チャンネル（ノートチャンネルではありません。ホイール: ノートがあるチャンネル、右クリック: 設定）	目标通道（非音符通道；滚轮：有音符的通道；右键：设置）
+Send level in dB	Niveau d'envoi en dB	Nivel de envío en dB	Send-Pegel in dB	Nível de envio em dB	Livello mandata in dB	센드 레벨(dB)	センドレベル (dB)	发送电平 (dB)
