@@ -66,6 +66,7 @@ impl Gesture {
 #[derive(Debug,Default)]
 pub struct Smart {
     pub initial:HashMap<u32,f64>,
+    gesture_initial:HashMap<u32,f64>,
     pub active:HashMap<u32,Gesture>,
     completed:Vec<Gesture>,
     held:std::collections::HashSet<u32>,
@@ -128,6 +129,7 @@ impl App {
         self.start_on_input(Opt::Automation);
         if !self.smart_automation_live(){return;}
         self.state.rec.smart.initial.entry(target).or_insert(value);
+        self.state.rec.smart.gesture_initial.insert(target, value);
         if held {self.state.rec.smart.held.insert(target);}
     }
     pub(crate) fn smart_begin_host(&mut self,a:&Action) {
@@ -152,6 +154,7 @@ impl App {
         if !latch() {let tick=self.transport.tick().max(0.).round() as u32;self.smart_close(target,tick);}
     }
     fn smart_close(&mut self,target:u32,tick:u32) {
+        self.state.rec.smart.gesture_initial.remove(&target);
         if let Some(mut g)=self.state.rec.smart.active.remove(&target) {
             g.end=tick.max(g.start+1);
             let beat=f64::from(g.end-g.start)/f64::from(self.state.session.project.ppq.max(1));
@@ -173,7 +176,7 @@ impl App {
         smart.arrangement=arr;smart.last_tick=tick;
         let v=value.clamp(0.,1.);
         let trim_base = (mode() == Mode::Trim).then(|| TrimBase {
-            base0: smart.initial.get(&target).copied().unwrap_or(v).clamp(0.0, 1.0),
+            base0: smart.gesture_initial.get(&target).copied().unwrap_or(v).clamp(0.0, 1.0),
             target,
         });
         let g=smart.active.entry(target).or_insert_with(||Gesture {

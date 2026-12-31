@@ -45,6 +45,38 @@ fn refine(out:&mut Vec<AutoPoint>,sample:&impl Fn(f64)->f64,a:f64,b:f64,va:f64,v
     }else{out.push(AutoPoint::new(b-origin,vb));}
 }
 
+fn eval_layer(layers:&[Layer],idx:usize,mid:f64,t:f64,fallback:f64)->f64 {
+    let layer=&layers[idx];
+    if let Some(tb)=layer.trim {
+        let base=(0..idx).rev().find(|&j|layers[j].start<=mid&&mid<layers[j].end)
+            .map_or(fallback,|j|eval_layer(layers,j,mid,t,fallback));
+        crate::smart_recording::apply_trim(base,layer.value(t),tb)
+    } else {
+        layer.value(t)
+    }
+}
+
+fn trim_seeds(layers:&[Layer],idx:usize,a:f64,b:f64)->usize {
+    let mid=(a+b)*0.5;
+    let mut seeds=1usize;
+    for j in 0..idx {
+        let l=&layers[j];
+        if !(l.start<=mid && mid<l.end) { continue; }
+        let from=a-l.start+l.offset;
+        let to=b-l.start+l.offset;
+        let points=&l.curve.points;
+        let i=points.partition_point(|p|p.beat<=from+1e-10);
+        if let (Some(left),Some(right))=(i.checked_sub(1).and_then(|k|points.get(k)),points.get(i)) {
+            if matches!(right.mode,AutoMode::Wave|AutoMode::Pulse|AutoMode::Stairs|AutoMode::SmoothStairs) {
+                seeds=seeds.max(((8192.*(to-from)/(right.beat-left.beat).max(1e-9)).ceil() as usize).max(16));
+            } else if right.tension!=0. || !matches!(right.mode,AutoMode::Single|AutoMode::Hold) {
+                seeds=seeds.max(8);
+            }
+        }
+    }
+    seeds
+}
+
 fn curve(layers:&[Layer],recorded:usize,start:f64,end:f64,initial:f64)->Vec<AutoPoint> {
     let mut cuts=vec![start,end];
     for layer in layers {
@@ -60,18 +92,21 @@ fn curve(layers:&[Layer],recorded:usize,start:f64,end:f64,initial:f64)->Vec<Auto
             .or_else(||(0..recorded).rev().find(|&i|layers[i].start<=mid&&mid<layers[i].end));
         if let Some(idx)=active_idx {
             let active=&layers[idx];
-            if let Some(tb)=active.trim {
-                let under=layers[..idx].iter().rev().find(|l|l.start<=mid&&mid<l.end);
-                let sample=|t:f64| {
-                    let base=under.map_or(held,|l|l.value(t));
-                    crate::smart_recording::apply_trim(base,active.value(t),tb)
-                };
-                let start_v=sample(a);let end_v=sample(b);
+            if active.trim.is_some() {
+                let sample=|t:f64| eval_layer(layers,idx,mid,t,held);
+                let start_v=sample(a);
                 if out.last().is_none_or(|p|(p.value-start_v).abs()>1e-7) {
                     out.push(AutoPoint{mode:AutoMode::Hold,..AutoPoint::new(a-start,start_v)});
                 }
-                refine(&mut out,&sample,a,b,start_v,end_v,start,0);
-                held=end_v;
+                let seeds=trim_seeds(layers,idx,a,b);
+                for n in 0..seeds {
+                    let x=a+(b-a)*n as f64/seeds as f64;let y=a+(b-a)*(n+1) as f64/seeds as f64;
+                    refine(&mut out,&sample,x,y,sample(x),sample(y),start,0);
+                }
+                // Keep `held` on the pre-trim baseline when trimming over empty space.
+                if let Some(under_idx)=(0..idx).rev().find(|&j|layers[j].start<=mid&&mid<layers[j].end&&layers[j].trim.is_none()) {
+                    held=layers[under_idx].value(b);
+                }
             } else {
                 piece(&mut out,active,a,b,start);held=active.value(b);
             }
@@ -396,6 +431,86 @@ mod tests {
         assert_eq!(crate::smart_recording::mode(), crate::smart_recording::Mode::Touch);
         app.rec_cmd(crate::record::RecCmd::AutomationMode(true));
         assert_eq!(crate::smart_recording::mode(), crate::smart_recording::Mode::Latch);
+        crate::smart_recording::set_mode(_saved_mode);
+    }
+
+    #[test]
+    fn trim_second_gesture_uses_fresh_base_and_stacks_on_prior_trim_pass() {
+        let mut app = app();
+        app.state.project.playlist_loop = Some((0, 768));
+        let _saved_mode = crate::smart_recording::mode();
+        crate::settings_file::set_flag("automation_record_separate_clips", false);
+        let t = os_model::target::mixer(1, os_model::target::MIXER_VOLUME);
+        let ch = pl::create_automation(&mut app.state, t, "Mixer Vol", 0.8);
+        app.state.project.automation_mut(ch).unwrap().points = vec![
+            AutoPoint::new(0.0, 0.6),
+            AutoPoint::new(8.0, 0.6),
+        ];
+        app.rec_cmd(crate::record::RecCmd::AutomationTrim);
+        // Gesture 1: grab at 0.8, raise +3 dB during ticks 96..288.
+        let p3 = os_engine::laws::fader_of_gain(os_engine::laws::fader_gain(0.8) * 10f64.powf(3.0 / 20.0));
+        app.transport.pretend_at(96.0, true);
+        app.smart_begin_parameter(t, 0.8, true);
+        app.smart_record_value(t, "Mixer Vol".into(), p3);
+        app.transport.pretend_at(288.0, true);
+        app.smart_end_parameter(t);
+        // Gesture 2 (SAME recording pass!): grab at 0.4 and hold 0.4 (0 dB delta!) during ticks 384..576.
+        // Bug: if smart.initial stays stuck at 0.8, holding 0.4 drops the curve drastically instead of leaving 0.6!
+        app.transport.pretend_at(384.0, true);
+        app.smart_begin_parameter(t, 0.4, true);
+        app.smart_record_value(t, "Mixer Vol".into(), 0.4);
+        app.transport.pretend_at(576.0, true);
+        app.smart_end_parameter(t);
+        // Gesture 3 (overlapping gesture 1 — e.g. pass 2 in a loop): grab at 0.8, raise +2 dB during ticks 144..240.
+        let p2 = os_engine::laws::fader_of_gain(os_engine::laws::fader_gain(0.8) * 10f64.powf(2.0 / 20.0));
+        app.transport.pretend_at(144.0, true);
+        app.smart_begin_parameter(t, 0.8, true);
+        app.smart_record_value(t, "Mixer Vol".into(), p2);
+        app.transport.pretend_at(240.0, true);
+        app.smart_end_parameter(t);
+        finish(&mut app);
+
+        let merged = app.state.project.automation(ch).unwrap();
+        let at_g2 = merged.value_at(480.0 / 96.0).unwrap();
+        assert!((at_g2 - 0.6).abs() < 0.002, "second gesture with 0 dB delta jumped to {at_g2} (expected 0.6)");
+        // Overlapping pass should stack +3 dB + +2 dB = +5 dB onto 0.6, not replace +3 dB with +2 dB.
+        let want_p5 = os_engine::laws::fader_of_gain(os_engine::laws::fader_gain(0.6) * 10f64.powf(5.0 / 20.0)).clamp(0.0, 1.0);
+        let at_p5 = merged.value_at(192.0 / 96.0).unwrap();
+        assert!((at_p5 - want_p5).abs() < 0.005, "stacked trim passes: got {at_p5}, want {want_p5}");
+        crate::smart_recording::set_mode(_saved_mode);
+    }
+
+    #[test]
+    fn trim_preserves_oscillating_wave_segment_under_trimmed_span() {
+        let mut app = app();
+        app.state.project.playlist_loop = Some((0, 768));
+        let _saved_mode = crate::smart_recording::mode();
+        crate::settings_file::set_flag("automation_record_separate_clips", false);
+        let t = os_model::target::mixer(1, os_model::target::MIXER_PAN);
+        let ch = pl::create_automation(&mut app.state, t, "Pan", 0.5);
+        app.state.project.automation_mut(ch).unwrap().points = vec![
+            AutoPoint::new(0.0, 0.2),
+            AutoPoint { mode: AutoMode::Wave, tension: 0.8, ..AutoPoint::new(8.0, 0.8) },
+        ];
+        let original = app.state.project.automation(ch).unwrap().clone();
+        app.rec_cmd(crate::record::RecCmd::AutomationTrim);
+        app.transport.pretend_at(96.0, true);
+        app.smart_begin_parameter(t, 0.5, true);
+        app.smart_record_value(t, "Pan".into(), 0.55); // +0.05 linear delta
+        app.transport.pretend_at(480.0, true);
+        app.smart_end_parameter(t);
+        finish(&mut app);
+
+        let merged = app.state.project.automation(ch).unwrap();
+        // Sample across many points inside the trimmed Wave segment: peak-to-trough must stay close to original!
+        let mut max_err = 0.0_f64;
+        for step in 20..=80 {
+            let beat = step as f64 * 0.05; // 1.0..=4.0 beats inside trimmed span
+            let want = (original.value_at(beat).unwrap() + 0.05).clamp(0.0, 1.0);
+            let got = merged.value_at(beat).unwrap();
+            max_err = max_err.max((got - want).abs());
+        }
+        assert!(max_err < 0.02, "wave segment flattened under Trim: max_err={max_err}");
         crate::smart_recording::set_mode(_saved_mode);
     }
 }
