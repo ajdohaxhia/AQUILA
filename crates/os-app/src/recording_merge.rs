@@ -6,7 +6,7 @@
 use crate::{app::State,playlist as pl,smart_recording::Gesture};
 use os_model::{AutoMode,AutoPoint,Automation,Clip,ClipSource};
 
-struct Layer { start:f64,end:f64,offset:f64,curve:Automation }
+struct Layer { start:f64,end:f64,offset:f64,curve:Automation,trim:Option<crate::smart_recording::TrimBase> }
 impl Layer {fn value(&self,at:f64)->f64 {self.curve.value_at(at-self.start+self.offset).unwrap_or(0.5)}}
 
 /// Keep ordinary, complete segments in their original shape. Only clipped nonlinear segments
@@ -33,15 +33,15 @@ fn piece(out:&mut Vec<AutoPoint>,layer:&Layer,a:f64,b:f64,origin:f64) {
         let seeds=if oscillating {((8192.*(to-from)/(right.beat-left.beat).max(1e-9)).ceil() as usize).max(16)}else{8};
         for n in 0..seeds {
             let x=a+(b-a)*n as f64/seeds as f64;let y=a+(b-a)*(n+1) as f64/seeds as f64;
-            refine(out,layer,x,y,layer.value(x),layer.value(y),origin,0);
+            refine(out,&|t|layer.value(t),x,y,layer.value(x),layer.value(y),origin,0);
         }
     }else{out.push(AutoPoint::new(b-origin,layer.value(b)));}
 }
-fn refine(out:&mut Vec<AutoPoint>,layer:&Layer,a:f64,b:f64,va:f64,vb:f64,origin:f64,depth:u8) {
-    let mid=(a+b)*0.5;let vm=layer.value(mid);
-    let error=[0.25,0.5,0.75].into_iter().map(|t|(layer.value(a+(b-a)*t)-(va+(vb-va)*t)).abs()).fold(0.,f64::max);
+fn refine(out:&mut Vec<AutoPoint>,sample:&impl Fn(f64)->f64,a:f64,b:f64,va:f64,vb:f64,origin:f64,depth:u8) {
+    let mid=(a+b)*0.5;let vm=sample(mid);
+    let error=[0.25,0.5,0.75].into_iter().map(|t|(sample(a+(b-a)*t)-(va+(vb-va)*t)).abs()).fold(0.,f64::max);
     if error>0.000001 && depth<16 {
-        refine(out,layer,a,mid,va,vm,origin,depth+1);refine(out,layer,mid,b,vm,vb,origin,depth+1);
+        refine(out,sample,a,mid,va,vm,origin,depth+1);refine(out,sample,mid,b,vm,vb,origin,depth+1);
     }else{out.push(AutoPoint::new(b-origin,vb));}
 }
 
@@ -52,13 +52,30 @@ fn curve(layers:&[Layer],recorded:usize,start:f64,end:f64,initial:f64)->Vec<Auto
         cuts.extend(layer.curve.points.iter().map(|p|p.beat+layer.start-layer.offset).filter(|&b|b>layer.start&&b<layer.end));
     }
     cuts.retain(|x|x.is_finite()&&*x>=start&&*x<=end);cuts.sort_by(f64::total_cmp);cuts.dedup_by(|a,b|(*a-*b).abs()<1e-10);
-    let mut out=Vec::new();let mut held=initial;
+    let mut out:Vec<AutoPoint>=Vec::new();let mut held=initial;
     for span in cuts.windows(2) {
         let (a,b)=(span[0],span[1]);let mid=(a+b)*0.5;
         // Last recorded pass wins, including loop passes; otherwise the existing audible curve wins.
-        let active=layers[recorded..].iter().rev().find(|l|l.start<=mid&&mid<l.end)
-            .or_else(||layers[..recorded].iter().rev().find(|l|l.start<=mid&&mid<l.end));
-        if let Some(layer)=active {piece(&mut out,layer,a,b,start);held=layer.value(b);}
+        let active_idx=(recorded..layers.len()).rev().find(|&i|layers[i].start<=mid&&mid<layers[i].end)
+            .or_else(||(0..recorded).rev().find(|&i|layers[i].start<=mid&&mid<layers[i].end));
+        if let Some(idx)=active_idx {
+            let active=&layers[idx];
+            if let Some(tb)=active.trim {
+                let under=layers[..idx].iter().rev().find(|l|l.start<=mid&&mid<l.end);
+                let sample=|t:f64| {
+                    let base=under.map_or(held,|l|l.value(t));
+                    crate::smart_recording::apply_trim(base,active.value(t),tb)
+                };
+                let start_v=sample(a);let end_v=sample(b);
+                if out.last().is_none_or(|p|(p.value-start_v).abs()>1e-7) {
+                    out.push(AutoPoint{mode:AutoMode::Hold,..AutoPoint::new(a-start,start_v)});
+                }
+                refine(&mut out,&sample,a,b,start_v,end_v,start,0);
+                held=end_v;
+            } else {
+                piece(&mut out,active,a,b,start);held=active.value(b);
+            }
+        }
         else {
             if out.is_empty(){out.push(AutoPoint::new(a-start,held));}
             out.push(AutoPoint{mode:AutoMode::Hold,..AutoPoint::new(b-start,held)});
@@ -88,6 +105,7 @@ pub(crate) fn merge_placements(
         end: beats(clip.end()),
         offset: clip.window.map_or(0., |window| window.0),
         curve: automation.clone(),
+        trim: None,
     }).collect();
     curve(&layers, 0, beats(span.position), beats(span.end()), 0.5)
 }
@@ -115,13 +133,13 @@ pub(super) fn commit(s:&mut State,target:u32,gestures:&[Gesture],initial:f64)->b
     if let Some(&(first,_))=events.first() {
         let mut points=Vec::new();
         for (tick,value) in events {points.push(AutoPoint{mode:AutoMode::Hold,..AutoPoint::new((tick-first) as f64/ppq,value)});}
-        layers.push(Layer{start:first as f64/ppq,end:f64::from(end)/ppq,offset:0.,curve:Automation{channel:0,targets:vec![target],points,header:Vec::new(),tail:Vec::new(),lfo:Default::default()}});
+        layers.push(Layer{start:first as f64/ppq,end:f64::from(end)/ppq,offset:0.,curve:Automation{channel:0,targets:vec![target],points,header:Vec::new(),tail:Vec::new(),lfo:Default::default()},trim:None});
     }
-    layers.extend(old.iter().map(|(_,c,a)|Layer{start:f64::from(c.position)/ppq,end:f64::from(c.end())/ppq,offset:c.window.map_or(0.,|w|w.0),curve:a.clone()}));
+    layers.extend(old.iter().map(|(_,c,a)|Layer{start:f64::from(c.position)/ppq,end:f64::from(c.end())/ppq,offset:c.window.map_or(0.,|w|w.0),curve:a.clone(),trim:None}));
     let recorded=layers.len();
     for g in gestures {
         layers.push(Layer{start:f64::from(g.start)/ppq,end:f64::from(g.end)/ppq,offset:0.,
-            curve:Automation{channel:0,targets:vec![target],points:g.points.clone(),header:Vec::new(),tail:Vec::new(),lfo:Default::default()}});
+            curve:Automation{channel:0,targets:vec![target],points:g.points.clone(),header:Vec::new(),tail:Vec::new(),lfo:Default::default()},trim:g.trim});
     }
     let points=curve(&layers,recorded,f64::from(start)/ppq,f64::from(end)/ppq,initial);
     let reusable=old.iter().find(|(_,_,a)|a.targets==[target] && s.project.arrangements.iter().flat_map(|a|&a.clips).filter(|c|c.source==ClipSource::Channel(a.channel)).count()==1);
@@ -168,7 +186,7 @@ mod tests {
     use os_model::target;
     fn app()->App {
         crate::settings_file::set_flag("rec_automation",true);crate::settings_file::set_flag("rec_filter_explicit",true);
-        crate::settings_file::set_flag("automation_record_latch",false);crate::settings_file::set_flag("automation_record_separate_clips",false);
+        crate::settings_file::set_flag("automation_record_latch",false);crate::settings_file::set_flag("automation_record_trim",false);crate::settings_file::set_flag("automation_record_separate_clips",false);
         let mut app=App::new(None);app.state.session.project=crate::locked::Locked::new(crate::app::test_project());
         app.state.project.patterns[0].notes.push(os_model::Note::step(0,0));
         pl::arr_mut(&mut app.state).clips=vec![Clip::new(0,768,3,ClipSource::Pattern(1))];
@@ -292,5 +310,92 @@ mod tests {
         assert!(!crate::smart_recording::separate_clips());
         pl::arr_mut(&mut app.state).tracks[3].locked=false;app.smart_finish();
         assert!(!app.smart_pending());assert_eq!(placed(&app.state,t).len(),1);assert_eq!(placed(&app.state,t)[0].end(),384);
+    }
+
+    #[test]
+    fn trim_raises_volume_curve_in_db_preserves_outside_clamps_and_undoes_in_one_step() {
+        let mut app = app();
+        app.state.project.playlist_loop = Some((0, 768));
+        // Reset flags cleanly around this test.
+        let _saved_mode = crate::smart_recording::mode();
+        crate::settings_file::set_flag("automation_record_separate_clips", false);
+        let t = os_model::target::mixer(1, os_model::target::MIXER_VOLUME);
+        let ch = pl::create_automation(&mut app.state, t, "Mixer Vol", 0.5);
+        // Ramping curve spanning beats 0..8 (0..768 ticks): 0.4 -> 0.7 -> 0.95 -> 0.5.
+        app.state.project.automation_mut(ch).unwrap().points = vec![
+            AutoPoint::new(0.0, 0.4),
+            AutoPoint::new(2.0, 0.7),
+            AutoPoint::new(4.0, 0.95),
+            AutoPoint::new(8.0, 0.5),
+        ];
+        let original = app.state.project.automation(ch).unwrap().clone();
+        // Menu lists exactly "Trim" alongside Touch and Latch.
+        crate::settings_file::set_flag(crate::smart_recording::MODE_VISIBILITY, true);
+        app.record_menu(10.0, 10.0);
+        let auto_mode = app.state.playlist.popup.as_ref().unwrap().items.iter()
+            .flat_map(|g| &g.children).find(|i| i.label == "Automation mode").unwrap();
+        assert!(auto_mode.children.iter().any(|i| i.label == "Trim"), "menu must offer plain 'Trim'");
+
+        app.rec_cmd(crate::record::RecCmd::AutomationTrim);
+        assert_eq!(crate::smart_recording::mode(), crate::smart_recording::Mode::Trim);
+        // Move fader from unity (0.8, 0 dB) up by +3 dB during ticks 144..432.
+        let base0 = 0.8;
+        let plus3_gain = os_engine::laws::fader_gain(base0) * 10f64.powf(3.0 / 20.0);
+        let plus3 = os_engine::laws::fader_of_gain(plus3_gain);
+        app.transport.pretend_at(144.0, true);
+        app.smart_begin_parameter(t, base0, true);
+        app.smart_record_value(t, "Mixer Vol".into(), plus3);
+        app.transport.pretend_at(432.0, true);
+        app.smart_end_parameter(t);
+        finish(&mut app);
+
+        let merged = app.state.project.automation(ch).unwrap();
+        // Outside the touched span [144, 432] ticks (1.5..4.5 beats): completely unchanged.
+        for tick in [0.0, 48.0, 96.0, 120.0, 480.0, 600.0, 720.0] {
+            assert!(
+                (merged.value_at(tick / 96.0).unwrap() - original.value_at(tick / 96.0).unwrap()).abs() < 1e-5,
+                "untouched tick {tick}"
+            );
+        }
+        // Inside the touched span: every point rises by +3 dB, clamped at 1.0 (+5.6 dB ceiling).
+        for tick in [192.0, 240.0, 300.0] {
+            let base = original.value_at(tick / 96.0).unwrap();
+            let want = os_engine::laws::fader_of_gain(os_engine::laws::fader_gain(base) * 10f64.powf(3.0 / 20.0)).clamp(0.0, 1.0);
+            let got = merged.value_at(tick / 96.0).unwrap();
+            assert!((got - want).abs() < 0.002, "tick {tick}: got {got}, want {want} (base {base})");
+        }
+        assert!((merged.value_at(384.0 / 96.0).unwrap() - 1.0).abs() < 1e-5, "0.95 + 3 dB clamps at 1.0");
+
+        // Single Undo restores original curve completely.
+        assert_eq!(crate::history::undo(&mut app.state).as_deref(), Some("Record automation"));
+        assert_eq!(app.state.project.automation(ch), Some(&original));
+
+        // Non-volume control (Pan): linear value delta, clamped to [0, 1].
+        let pan = os_model::target::mixer(1, os_model::target::MIXER_PAN);
+        let pch = pl::create_automation(&mut app.state, pan, "Pan", 0.5);
+        app.state.project.automation_mut(pch).unwrap().points = vec![
+            AutoPoint::new(0.0, 0.3),
+            AutoPoint::new(4.0, 0.9),
+            AutoPoint::new(8.0, 0.5),
+        ];
+        let porig = app.state.project.automation(pch).unwrap().clone();
+        app.transport.pretend_at(96.0, true);
+        app.smart_begin_parameter(pan, 0.5, true);
+        app.smart_record_value(pan, "Pan".into(), 0.7); // +0.2 delta
+        app.transport.pretend_at(480.0, true);
+        app.smart_end_parameter(pan);
+        finish(&mut app);
+        let pmerged = app.state.project.automation(pch).unwrap();
+        assert!((pmerged.value_at(48.0 / 96.0).unwrap() - porig.value_at(48.0 / 96.0).unwrap()).abs() < 1e-5);
+        assert!((pmerged.value_at(192.0 / 96.0).unwrap() - (porig.value_at(192.0 / 96.0).unwrap() + 0.2)).abs() < 0.002);
+        assert!((pmerged.value_at(384.0 / 96.0).unwrap() - 1.0).abs() < 1e-5, "0.9 + 0.2 clamps at 1.0");
+        assert!((pmerged.value_at(600.0 / 96.0).unwrap() - porig.value_at(600.0 / 96.0).unwrap()).abs() < 1e-5);
+
+        // Switching back to Touch/Latch clears Trim.
+        app.rec_cmd(crate::record::RecCmd::AutomationMode(false));
+        assert_eq!(crate::smart_recording::mode(), crate::smart_recording::Mode::Touch);
+        app.rec_cmd(crate::record::RecCmd::AutomationMode(true));
+        assert_eq!(crate::smart_recording::mode(), crate::smart_recording::Mode::Latch);
+        crate::smart_recording::set_mode(_saved_mode);
     }
 }

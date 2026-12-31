@@ -71,6 +71,7 @@ pub enum RecCmd {
     ArmToggle,
     AskOff,
     AutomationMode(bool),
+    AutomationTrim,
     SeparateAutomationClips(bool),
     AudioInput(u16),
     AudioFormat(usize),
@@ -610,7 +611,12 @@ impl App {
             }
             RecCmd::AutomationMode(latch)=>{
                 self.smart_record_tick();self.smart_finish();
-                crate::settings_file::set_flag("automation_record_latch",latch);
+                crate::smart_recording::set_mode(if latch { crate::smart_recording::Mode::Latch } else { crate::smart_recording::Mode::Touch });
+                None
+            }
+            RecCmd::AutomationTrim=>{
+                self.smart_record_tick();self.smart_finish();
+                crate::smart_recording::set_mode(crate::smart_recording::Mode::Trim);
                 None
             }
             RecCmd::SeparateAutomationClips(separate)=>{
@@ -879,9 +885,11 @@ impl App {
         items.push(PItem::sub("Note recording", note_items));
         let mut automation = Vec::new();
         if crate::settings_file::flag(crate::smart_recording::MODE_VISIBILITY,true) {
+            let mode = crate::smart_recording::mode();
             automation.push(PItem::sub("Automation mode",vec![
-                PItem::new("Touch (release returns to automation)",Cmd::Rec(RecCmd::AutomationMode(false))).mark(Mark::Check(!crate::smart_recording::latch())),
-                PItem::new("Latch (keep writing until Stop)",Cmd::Rec(RecCmd::AutomationMode(true))).mark(Mark::Check(crate::smart_recording::latch())),
+                PItem::new("Touch (release returns to automation)",Cmd::Rec(RecCmd::AutomationMode(false))).mark(Mark::Check(mode == crate::smart_recording::Mode::Touch)),
+                PItem::new("Latch (keep writing until Stop)",Cmd::Rec(RecCmd::AutomationMode(true))).mark(Mark::Check(mode == crate::smart_recording::Mode::Latch)),
+                PItem::new("Trim",Cmd::Rec(RecCmd::AutomationTrim)).mark(Mark::Check(mode == crate::smart_recording::Mode::Trim)),
             ]));
         }
         if crate::settings_file::flag(crate::smart_recording::CLIPS_VISIBILITY,true) {

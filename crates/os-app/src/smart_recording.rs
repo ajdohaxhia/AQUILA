@@ -11,10 +11,47 @@ use std::collections::HashMap;
 pub const MODE_VISIBILITY:&str="visible_automation-record-mode";
 pub const CLIPS_VISIBILITY:&str="visible_automation-record-clips";
 pub fn latch()->bool {crate::settings_file::flag("automation_record_latch",false)}
+pub fn trim()->bool {crate::settings_file::flag("automation_record_trim",false)}
+#[derive(Debug,Clone,Copy,PartialEq,Eq)]
+pub enum Mode { Touch, Latch, Trim }
+pub fn mode()->Mode {
+    if trim() { Mode::Trim } else if latch() { Mode::Latch } else { Mode::Touch }
+}
+pub fn set_mode(m: Mode) {
+    crate::settings_file::set_flag("automation_record_trim", m == Mode::Trim);
+    crate::settings_file::set_flag("automation_record_latch", m == Mode::Latch);
+}
+#[derive(Debug,Clone,Copy,PartialEq)]
+pub(super) struct TrimBase { pub(super) base0: f64, pub(super) target: u32 }
+
+/// Applies a Trim gesture's offset onto `base`: in dB for volume/send targets (using `os_engine::laws`),
+/// in normalized units for all other controls, clamped to `[0.0, 1.0]`.
+pub(super) fn apply_trim(base: f64, value: f64, trim: TrimBase) -> f64 {
+    use os_model::target::Target;
+    match os_model::target::decode(trim.target) {
+        Target::MixerVolume(_) | Target::MixerSend(..) => {
+            let g0 = os_engine::laws::fader_gain(trim.base0);
+            let gv = os_engine::laws::fader_gain(value);
+            let gb = os_engine::laws::fader_gain(base);
+            if g0 <= 1e-12 || gb <= 1e-12 { return (base + (value - trim.base0)).clamp(0.0, 1.0); }
+            os_engine::laws::fader_of_gain(gb * (gv / g0)).clamp(0.0, 1.0)
+        }
+        Target::ChannelVolume(_) => {
+            let g0 = os_engine::laws::channel_gain(trim.base0);
+            let gv = os_engine::laws::channel_gain(value);
+            let gb = os_engine::laws::channel_gain(base);
+            if g0 <= 1e-12 || gb <= 1e-12 { return (base + (value - trim.base0)).clamp(0.0, 1.0); }
+            let g = (gb * (gv / g0)).max(0.0);
+            ((10.0 * g + 1.0).ln() / 11f64.ln()).clamp(0.0, 1.0)
+        }
+        _ => (base + (value - trim.base0)).clamp(0.0, 1.0),
+    }
+}
 pub fn separate_clips()->bool {crate::settings_file::flag("automation_record_separate_clips",false)}
 #[derive(Debug)]
 pub struct Gesture {
     pub(super) target:u32, pub(super) name:String, pub(super) start:u32, pub(super) end:u32, pub(super) points:Vec<AutoPoint>,
+    pub(super) trim:Option<TrimBase>,
     last:std::time::Instant,
 }
 impl Gesture {
@@ -134,11 +171,17 @@ impl App {
         let arr=self.state.project.arrangement().map(|a|a.number);
         let smart=&mut self.state.rec.smart;
         smart.arrangement=arr;smart.last_tick=tick;
+        let v=value.clamp(0.,1.);
+        let trim_base = (mode() == Mode::Trim).then(|| TrimBase {
+            base0: smart.initial.get(&target).copied().unwrap_or(v).clamp(0.0, 1.0),
+            target,
+        });
         let g=smart.active.entry(target).or_insert_with(||Gesture {
-            target,name,start:tick,end:tick+1,points:Vec::new(),last:std::time::Instant::now(),
+            target,name,start:tick,end:tick+1,points:Vec::new(),
+            trim: trim_base,
+            last:std::time::Instant::now(),
         });
         let beat=f64::from(tick.saturating_sub(g.start))/f64::from(self.state.session.project.ppq.max(1));
-        let v=value.clamp(0.,1.);
         g.point(beat,v);
         g.last=std::time::Instant::now();g.end=tick+1;
         self.transport.write_automation(target,Some(v));
@@ -159,12 +202,12 @@ impl App {
             .map(|(&target,_)|target).collect();
         for target in ends {
             let resume=if wrapped && !switched && (latch() || self.state.rec.smart.held.contains(&target)) {
-                self.state.rec.smart.active.get(&target).and_then(|g|g.points.last().map(|p|(g.name.clone(),p.value)))
+                self.state.rec.smart.active.get(&target).and_then(|g|g.points.last().map(|p|(g.name.clone(),p.value,g.trim)))
             } else {None};
             self.smart_close(target,close_at);
-            if let Some((name,value))=resume {
+            if let Some((name,value,trim))=resume {
                 self.state.rec.smart.active.insert(target,Gesture{target,name,start:tick,end:tick+1,
-                    points:vec![AutoPoint::new(0.,value)],last:std::time::Instant::now()});
+                    points:vec![AutoPoint::new(0.,value)],trim,last:std::time::Instant::now()});
                 self.transport.write_automation(target,Some(value));
             }
         }
@@ -206,7 +249,18 @@ impl App {
         let history=self.state.history.begin_sequence();
         let mut count=0;
         let mut pending=Vec::new();
-        let completed=if separate_clips(){smart.completed}else{
+        let completed=if separate_clips(){
+            let mut separate=Vec::new();
+            let mut trims:std::collections::BTreeMap<u32,Vec<Gesture>>=Default::default();
+            for g in smart.completed{
+                if g.trim.is_some(){trims.entry(g.target).or_default().push(g);}else{separate.push(g);}
+            }
+            for (target,gestures) in trims {
+                let initial=smart.initial.get(&target).copied().unwrap_or(gestures[0].points[0].value);
+                if crate::recording_merge::commit(&mut self.state,target,&gestures,initial){count+=1;}else{pending.extend(gestures);}
+            }
+            separate
+        }else{
             let mut groups:std::collections::BTreeMap<u32,Vec<Gesture>>=Default::default();
             for g in smart.completed{groups.entry(g.target).or_default().push(g);}
             for (target,gestures) in groups {
