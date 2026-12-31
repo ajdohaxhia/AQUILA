@@ -943,7 +943,7 @@ impl App {
                             _ => {}
                         }
                     }
-                    crate::plugin_picker::chains::load_into(self, &chains, track, slot);
+                    crate::plugin_picker::chains::load_preset_chain(self, &chains, track, slot);
                 }
             }
             Item::Effects(indices)=>{

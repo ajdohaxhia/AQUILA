@@ -490,6 +490,16 @@ pub(crate) fn song_key(s: &State) -> (u8, usize) {
 }
 
 pub fn load_into(app: &mut App, chains: &[Chain], track: u16, slot: Option<u8>) {
+    app.state.message = Some(match insert(app, chains, track, slot) {
+        Ok(()) if chains.len() == 1 => format!("Added {}", chains[0].name),
+        Ok(()) => format!("Added {} effect chains", chains.len()),
+        Err(error) => error,
+    });
+}
+
+/// Loads a preset chain from the picker or browser; when a single preset chain is picked again on the same insert,
+/// it replaces the previously loaded preset chain while leaving manual plugins and other inserts untouched.
+pub fn load_preset_chain(app: &mut App, chains: &[Chain], track: u16, slot: Option<u8>) {
     if let [chain] = chains {
         let prev = previous_chain_slots(&app.state, track);
         let replaced = !prev.is_empty();
@@ -502,10 +512,7 @@ pub fn load_into(app: &mut App, chains: &[Chain], track: u16, slot: Option<u8>) 
         });
         return;
     }
-    app.state.message = Some(match insert(app, chains, track, slot) {
-        Ok(()) => format!("Added {} effect chains", chains.len()),
-        Err(error) => error,
-    });
+    load_into(app, chains, track, slot);
 }
 
 pub(crate) fn insert_effect(app: &mut App, uid: &str, track: u16) -> Result<u8, String> {
@@ -538,7 +545,7 @@ pub fn choose(app: &mut App) {
     if chains.is_empty() { return; }
     let track = app.state.selected_mixer;
     let target = match v.target { Target::Fx(slot) => slot, Target::All => None, _ => return };
-    load_into(app, &chains, track, target);
+    load_preset_chain(app, &chains, track, target);
 }
 
 pub fn dragged(v: &super::View, row: usize) -> Vec<Chain> {
@@ -1512,7 +1519,7 @@ mod tests {
 
         // Load first chain on track 2; manual plugin at slot 0 remains untouched.
         super::super::open(&mut app, Target::Fx(None));
-        load_into(&mut app, std::slice::from_ref(&modern), 2, None);
+        load_preset_chain(&mut app, std::slice::from_ref(&modern), 2, None);
         assert_eq!(app.state.message.as_deref(), Some("Added Vocal Chain – Modern"));
         assert_eq!(app.state.project.mixer[2].slots[0].as_ref(), Some(&manual));
         assert_eq!(slot_names(&app, 2), modern.stages.iter().map(|s| s.name.clone()).collect::<Vec<_>>());
@@ -1520,7 +1527,7 @@ mod tests {
         // Close and reopen the picker: tracking survives and switching replaces only the previous chain's slots.
         super::super::close(&mut app);
         super::super::open(&mut app, Target::Fx(None));
-        load_into(&mut app, std::slice::from_ref(&clean), 2, None);
+        load_preset_chain(&mut app, std::slice::from_ref(&clean), 2, None);
         assert_eq!(app.state.message.as_deref(), Some("Replaced chain with Vocal Chain – Clean"));
         assert_eq!(app.state.project.mixer[2].slots[0].as_ref(), Some(&manual));
         assert_eq!(slot_names(&app, 2), clean.stages.iter().map(|s| s.name.clone()).collect::<Vec<_>>());
@@ -1529,18 +1536,18 @@ mod tests {
         // Picking a chain that fails to prepare leaves the current chain intact.
         let mut unavailable = modern.clone();
         unavailable.stages[0].name = "No Such Effect".into();
-        load_into(&mut app, &[unavailable], 2, None);
+        load_preset_chain(&mut app, &[unavailable], 2, None);
         assert!(app.state.message.as_deref().unwrap_or("").contains("unavailable"));
         assert_eq!(slot_names(&app, 2), clean.stages.iter().map(|s| s.name.clone()).collect::<Vec<_>>());
 
         // Loading a chain on track 3 never touches track 2.
-        load_into(&mut app, std::slice::from_ref(&modern), 3, None);
+        load_preset_chain(&mut app, std::slice::from_ref(&modern), 3, None);
         assert_eq!(slot_names(&app, 2), clean.stages.iter().map(|s| s.name.clone()).collect::<Vec<_>>());
         assert_eq!(mixer::track(&app.state, 3).unwrap().slots.iter().flatten().count(), modern.stages.len());
 
         // Clicking a slot inside the loaded chain still replaces the whole chain cleanly at its start.
         let mid_slot = mixer::visible_user_slot(&app.state, 2, 3);
-        load_into(&mut app, std::slice::from_ref(&modern), 2, Some(mid_slot));
+        load_preset_chain(&mut app, std::slice::from_ref(&modern), 2, Some(mid_slot));
         assert_eq!(app.state.message.as_deref(), Some("Replaced chain with Vocal Chain – Modern"));
         assert_eq!(app.state.project.mixer[2].slots[0].as_ref(), Some(&manual));
         assert_eq!(slot_names(&app, 2), modern.stages.iter().map(|s| s.name.clone()).collect::<Vec<_>>());
