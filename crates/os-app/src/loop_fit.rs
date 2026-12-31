@@ -404,7 +404,7 @@ fn start_first_loop(s: &mut State, path: &str, target: FirstLoopTarget, old_leng
         return;
     }
     let bar_beats = f64::from(s.project.bar().0.max(1));
-    let path_owned = path.to_owned();
+    let path_owned = crate::plugins::resolve_sample(path);
     let (tx, rx) = std::sync::mpsc::channel();
     let spawned = std::thread::Builder::new()
         .name("first-loop".into())
@@ -1285,5 +1285,20 @@ mod tests {
      crate::new_tracks::file(&mut app, std::path::PathBuf::from(path));
      assert!(wait_until(&mut app, |a| (a.state.tempo - 140.0).abs() < 0.2), "New track Audio file first loop sets tempo");
      assert_eq!(app.state.project.harmony, Some((5, 67, 0)));
+ }
+
+ #[test]
+ fn first_loop_works_from_channel_rack_load_sample_dialog() {
+     let dir = tempfile::tempdir().unwrap();
+     let path = write_loop(dir.path(), "92 D#m Chick Fila.wav", 92.0, 2, Some((3, true)));
+     let mut app = first_loop_app();
+     crate::app::add_channel(&mut app.state.project);
+     crate::rack::sample_chosen(&mut app, 0, std::path::PathBuf::from(path));
+     assert!(wait_until(&mut app, |a| (a.state.tempo - 92.0).abs() < 0.2), "Load sample dialog first loop sets tempo");
+     assert_eq!(app.state.project.harmony, Some((3, 73, 0)));
+     assert_eq!(app.state.history.done(), 1, "Load sample and song values are one undo step");
+     crate::history::undo(&mut app.state).unwrap();
+     assert_eq!(app.state.tempo, 130.0);
+     assert_eq!(app.state.project.harmony, None);
  }
 }

@@ -3095,9 +3095,13 @@ pub fn sample_chosen(app: &mut App, r: usize, p: std::path::PathBuf) {
         read_tags(ch, &p);
         ch.sample_path = Some(path.clone());
     }
+    let hook_path = crate::plugins::resolve_sample(&path);
     s.sample_loads.push((r, path));
     added_channel(s, r);
     s.piano.dirty = true;
+    if !s.history.sequence {
+        crate::loop_fit::after_channel_placement(s, &hook_path, r);
+    }
 }
 
 /// Run a rack menu command. Returns a status message.
