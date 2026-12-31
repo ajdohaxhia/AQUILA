@@ -1421,7 +1421,8 @@ pub(super) fn studio_filter_bar(ui: &mut Ui, s: &State, mut x: f32, y: f32, h: f
         w + 2.0 + if i == 2 || i == 3 { 3.0 } else { 0.0 }
     }).sum();
     let needs_overflow = x + total > right;
-    let limit = if needs_overflow { right - 24.0 } else { right };
+    // Reserve 2 px pill advance + 2 px gap + 22 px button + 2 px margin so `▸` always fits on every OS/font.
+    let limit = if needs_overflow { right - 28.0 } else { right };
     let mut hidden_active = false;
     let mut clipped = false;
     for (i, &(scope, sends, filter, label, tip, send_tint)) in items.iter().enumerate() {
