@@ -81,9 +81,7 @@ impl View {
     pub fn load() -> Self {
         use plugins::{LEMON_EQ as EQ, PRESS};
         let factory = [
-            ("Vocal Chain – Modern", 1, &[(EQ, "Instruments/Vocal presence"), ("ML Limiter", ""), ("ML Reverb", "Small studio")][..]),
-            ("Vocal Chain – Clean", 1, &[(EQ, "Clean-up/Quick low roll-off"), (PRESS, "Mastering/Transparent")]),
-            ("Drum Bus – Punchy", 2, &[(EQ, "Instruments/Tight drum sizzle"), ("ML Transient Processor", "Subtle attack"), ("ML Limiter", "Drums/Drum compression")]),
+            ("Drum Bus – Punchy", 2, &[(EQ, "Instruments/Tight drum sizzle"), ("ML Transient Processor", "Subtle attack"), ("ML Limiter", "Drums/Drum compression")][..]),
             ("Bass Chain – Warm", 3, &[(EQ, "Clean-up/Cut below 20 Hz and above 18 kHz"), ("ML Fast Distortion", "Warmth")]),
             ("Guitar Chain – Clean", 4, &[("ML Chorus", "Fat clean"), ("ML Reverb", "Small studio")]),
             ("Mix Bus – Glue", 5, &[(PRESS, "Mastering/Slight warmness"), ("ML Soft Clipper", "Default")]),
@@ -91,16 +89,24 @@ impl View {
         ];
         let favorites: Vec<usize> = crate::prefs::text("effect_chain_favorites")
             .and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
-        let mut chains: Vec<_> = factory.iter().enumerate().map(|(i, (name, group, stages))| Chain {
+        // Keep starter vocal chains at indices 0 and 1 so saved favorites never shift.
+        let mut chains: Vec<_> = [
+            ("Vocal Chain – Modern", vocals::STARTER_MODERN.as_slice()),
+            ("Vocal Chain – Clean", vocals::STARTER_CLEAN.as_slice()),
+        ].into_iter().enumerate().map(|(i, (name, steps))| Chain {
+            name: name.into(), group: 1, favorite: favorites.contains(&i), words: "",
+            stages: steps.iter().map(vocals::set).map(Stage::from).collect(),
+        }).collect();
+        chains.extend(factory.iter().enumerate().map(|(i, (name, group, stages))| Chain {
             name: (*name).into(),
             group: *group,
             stages: stages.iter().map(|&(name, preset)| Stage {
                 name: name.into(), uid: None, preset: (!preset.is_empty()).then(|| preset.into()),
                 state: None, knobs: Vec::new(), texts: Vec::new(), modulation:None, appearance: Default::default(), on: true, mix: 1.,
             }).collect(),
-            favorite: favorites.contains(&i),
+            favorite: favorites.contains(&(i + 2)),
             words: "",
-        }).collect();
+        }));
         // After the others: a favorite is remembered by its place in the list.
         for (group, recipes) in vocals::BOOKS {
             for recipe in recipes {
@@ -1320,8 +1326,7 @@ mod tests {
         let (dry, mut app) = (voice(), vocal_app());
         let loudness = |x: &[f32]| 10. * (x.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>() / x.len() as f64).log10();
         let all = View::load().chains;
-        for recipe in &vocals::PRO_VOCALS {
-            let chain = all.iter().find(|c| c.name == recipe.name).expect("flagship chain");
+        for chain in all.iter().take(2).chain(vocals::PRO_VOCALS.iter().map(|r| all.iter().find(|c| c.name == r.name).expect("flagship chain"))) {
             let mut sound = [dry.clone(), dry.clone()];
             let said = bench::play(&mut app, chain, &mut sound).unwrap_or_else(|e| panic!("{}: {e}", chain.name));
             for (stage, said) in chain.stages.iter().zip(&said) {
@@ -1344,7 +1349,8 @@ mod tests {
         let chain = chains.chains.iter().find(|c| c.words == "travis scott").unwrap();
         let mut app = vocal_app();
         insert(&mut app, std::slice::from_ref(chain), 2, Some(0)).unwrap();
-        assert_eq!([shown(&app, 1, "Amount"), shown(&app, 1, "Scale")], ["100.0%", "Chromatic"], "a song without a key");
+        let tune = mixer::visible_user_slot(&app.state, 2, 3);
+        assert_eq!([shown(&app, tune, "Amount"), shown(&app, tune, "Scale")], ["100.0%", "Chromatic"], "a song without a key");
         crate::history::undo(&mut app.state);
         app.mixer_tick();
         let named = |name: &str| (os_model::chords::FIRST_SCALE..=88).find(|&k| os_model::chords::label(k) == name).unwrap();
@@ -1352,7 +1358,7 @@ mod tests {
         for (scale, name) in [("Major", "Major"), ("Dorian", "Dorian"), ("Blues", "Blues"), ("Whole tone", "Chromatic")] {
             app.state.project.harmony = Some((9, named(scale) as u8, 0));
             insert(&mut app, std::slice::from_ref(chain), 2, Some(0)).unwrap();
-            assert_eq!([shown(&app, 1, "Key"), shown(&app, 1, "Scale")], [if name == "Chromatic" { "C" } else { "A" }, name]);
+            assert_eq!([shown(&app, tune, "Key"), shown(&app, tune, "Scale")], [if name == "Chromatic" { "C" } else { "A" }, name]);
             crate::history::undo(&mut app.state);
             app.mixer_tick();
         }
@@ -1361,7 +1367,7 @@ mod tests {
         crate::harmony::run(&mut app, crate::harmony::HCmd::ScaleOnly);
         assert!(app.state.project.harmony.is_some());
         insert(&mut app, std::slice::from_ref(chain), 2, Some(0)).unwrap();
-        assert_eq!(shown(&app, 1, "Scale"), "Chromatic");
+        assert_eq!(shown(&app, tune, "Scale"), "Chromatic");
     }
 
     /// A chain is written in decibels, hertz and beats: this is what the effects' own displays make of it.
@@ -1370,23 +1376,29 @@ mod tests {
         let mut app = vocal_app();
         let chains = View::load();
         insert(&mut app, std::slice::from_ref(chains.chains.iter().find(|c| c.words == "travis scott").unwrap()), 2, Some(0)).unwrap();
-        for (slot, name, text) in [
+        let s = |i: usize| mixer::visible_user_slot(&app.state, 2, i);
+        for (idx, name, text) in [
             (0, "Amount", "40%"),
-            (2, "Band 1 type", "High pass"), (2, "Band 1 freq", "85Hz"), (2, "Band 1 width", "55%"), (2, "Band 1 order", "2"), (2, "Band 7 type", "High shelf"), (2, "Band 7 freq", "6000Hz"), (2, "Band 7 level", "4.5dB"),
-            (3, "Ratio", "8:1"), (3, "Attack", "20 µs"), (3, "Release", "50 ms"),
-            (4, "Comp ratio", "4.0:1"), (4, "Comp threshold", "-19.0dB  0.11"), (4, "Comp attack time", "3.00ms"),
-            (5, "Amount", "75.0%"), (6, "Wet only", "On"),
-            (7, "Delay type", "Ping Pong"), (7, "Time", "1:16"), (7, "Feedback level", "30.0%"),
-            (8, "Decay", "3.20 s"), (8, "Pre-delay", "20.0 ms"), (8, "Low cut", "200 Hz"),
-        ] { assert_eq!(shown(&app, slot, name), text, "slot {slot}: {name}"); }
+            (1, "Threshold", "-30.0 dB"), (1, "Reduction", "9.0 dB"),
+            (2, "Target", "-18.0 dB"), (2, "Max boost", "5.0 dB"), (2, "Max cut", "-5.0 dB"),
+            (4, "Band 1 type", "High pass"), (4, "Band 1 freq", "85Hz"), (4, "Band 1 width", "55%"), (4, "Band 1 order", "2"), (4, "Band 2 type", "Peaking"), (4, "Band 2 freq", "300Hz"), (4, "Band 2 level", "-2.5dB"),
+            (5, "Ratio", "8:1"), (5, "Attack", "20 µs"), (5, "Release", "50 ms"),
+            (6, "Comp ratio", "4.0:1"), (6, "Comp threshold", "-19.0dB  0.11"), (6, "Comp attack time", "3.00ms"),
+            (7, "Amount", "75.0%"),
+            (8, "Air band", "16 kHz"), (8, "Air", "46%"),
+            (9, "Voices", "4 voices"), (9, "Detune", "10.0 ct"), (9, "Mix", "26%"),
+            (10, "Delay type", "Ping Pong"), (10, "Time", "1:16"), (10, "Feedback level", "30.0%"),
+            (11, "Decay", "3.20 s"), (11, "Pre-delay", "20.0 ms"), (11, "Low cut", "200 Hz"),
+        ] { assert_eq!(shown(&app, s(idx), name), text, "slot {idx} ({}): {name}", s(idx)); }
         // The project holds what the effects play, not what they were before their knobs moved.
-        for slot in 0..9u8 {
+        for idx in 0..12 {
+            let slot = s(idx);
             let stored = app.state.project.mixer[2].slots[usize::from(slot)].as_ref().and_then(crate::project_plugins::wrapped_slot).unwrap();
             assert_eq!(Some(stored.state), app.plugins.state(plugins::fx_key(2, slot)), "{}", stored.name);
         }
-        // Every slot plays whole but the doubled voices, which stand beside the voice.
+        // Every slot plays whole (ML Doubler mixes dry/wet internally around the anchored lead).
         let mix = &app.state.project.mixer[2].slot_mix;
-        assert!((mix[6] - 0.2424).abs() < 0.001 && [0, 1, 2, 3, 4, 5, 7, 8].iter().all(|&slot| mix[slot] == 1.));
+        assert!((0..12).all(|idx| mix[usize::from(s(idx))] == 1.));
     }
 
     #[test]
