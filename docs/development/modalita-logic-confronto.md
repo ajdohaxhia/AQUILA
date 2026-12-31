@@ -329,15 +329,13 @@ Confronto (manuale Apple 13.0 e Image-Line 2026.2, osservazioni dirette Logic/FL
 
 ## Prossime differenze da affrontare (in ordine)
 
-1. **C, P, B, T nella skin Studio** (T-6/T-7): decidere come riconciliare le scorciatoie di vista/ciclo di Logic
-   (`C` ciclo, `P` Piano Roll, `B` Browser, `T` menu strumenti) con le lettere strumento di AQUILA; proposta:
-   in Studio mappare le lettere strumento dietro `Shift` o dal menu strumenti e dare C/P/B/T a Logic.
-2. **Menù:** ingrigire in Studio le voci non disponibili invece di nasconderle (UI-3).
-3. **Tool menu unico** e strumento predefinito Pointer con Command-click (Tr-2).
-4. **Regione Auto Punch audio** con limiti visibili in/out, pre-roll e post-roll (T-10).
-5. **Take folder:** ascolto immediato dei take (Option-F / disclosure) e nomi/gesti di Unpack/Flatten (R-2/R-4).
-6. **Mixer:** viste Single/Tracks/All, filtri tipo canale, Sends on Faders (UI-2/M-1/M-2) — verificare prima con
-   schermate catturabili (la CLI `--screenshot --view mixer|piano` con progetto non ha cambiato vista in questo giro).
+1. **Mixer:** viste Single/Tracks/All, filtri tipo canale, Sends on Faders (UI-2/M-1/M-2). (`--screenshot --view mixer|piano` ora funziona anche nello Studio dock e ripristina `studio_editor`.)
+2. **Chiarezza istanza↔pattern/canale:** nel Piano Roll rendere immediato il rapporto tra canale selezionato, pattern condiviso e ripetizioni nella Playlist (in Studio le ripetizioni dello stesso pattern ora condividono già il colore di riserva).
+3. **Menù:** ingrigire in Studio le voci non disponibili invece di nasconderle (UI-3).
+4. **Tool menu unico** e strumento predefinito Pointer con Command-click (Tr-2). (`C/P/B/T` e `K/Shift+K/X` in Studio sono risolti tramite il profilo tastiera Logic Pro / FL Studio, con `A/F/V/M` nel profilo Logic e `P/B/C/T` nel profilo FL; `Ctrl+Shift+P` resta Performance mode nel profilo FL.)
+5. **Regione Auto Punch audio** con limiti visibili in/out, pre-roll e post-roll (T-10).
+6. **Take folder:** ascolto immediato dei take (Option-F / disclosure) e gesti residui di comping (R-2/R-4).
+7. **Time Quantize non distruttivo** e verifica diretta dei modificatori FL e del routing in progetto equivalente.
 
 ## Aree non verificate
 
