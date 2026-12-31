@@ -93,6 +93,23 @@ fn version(text: &str) -> (u32, u32) {
     (numbers.next().unwrap_or(0), numbers.next().unwrap_or(0))
 }
 
+/// If a bundled plugin named `name` was skipped because it needs a newer macOS than `running`, returns that version.
+pub fn required_macos_in<'a>(packs: &'a [Pack], name: &str, running: (u32, u32)) -> Option<&'a str> {
+    if !cfg!(target_os = "macos") {
+        return None;
+    }
+    packs.iter().flat_map(|pack| &pack.bundles).find_map(|bundle| {
+        (version(&bundle.system) > running
+            && bundle.plugins.iter().any(|held| held.name.eq_ignore_ascii_case(name)))
+        .then_some(bundle.system.as_str())
+    })
+}
+
+/// If `name` is an included plugin skipped on this macOS version, returns the minimum macOS version string.
+pub fn missing_for_system(name: &str) -> Option<&'static str> {
+    required_macos_in(packs(), name, system())
+}
+
 /// This macOS; elsewhere nothing is asked for.
 fn system() -> (u32, u32) {
     #[cfg(target_os = "macos")]
@@ -411,5 +428,17 @@ mod tests {
         assert_eq!((held[0].kind, held[0].vendor.as_str(), held[1].kind, held[1].vendor.as_str()), (Kind::Instrument, "Somebody", Kind::Effect, "Else"));
         assert!(!path.exists());
         assert_eq!(crate::plugin_db::category(&held[0]), "Synth");
+    }
+
+    #[test]
+    fn required_macos_in_reports_skipped_included_plugins() {
+        let mut p = pack(b"");
+        p.bundles[0].system = "14.2".into();
+        let packs = [p];
+        let want = cfg!(target_os = "macos").then_some("14.2");
+        assert_eq!(required_macos_in(&packs, "try", (12, 0)), want);
+        assert_eq!(required_macos_in(&packs, "Try FX", (14, 1)), want);
+        assert_eq!(required_macos_in(&packs, "Try", (14, 2)), None);
+        assert_eq!(required_macos_in(&packs, "Other", (12, 0)), None);
     }
 }

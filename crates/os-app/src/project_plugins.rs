@@ -944,7 +944,13 @@ impl crate::app::App {
         self.missing.add_plugins(&missing);
         self.missing.add_plugins(&failed);
         if !missing.is_empty() {
-            parts.push(format!("native plugins not installed (kept in the project): {}", name_list(missing, 6)));
+            let formatted: Vec<String> = missing.iter().map(|name| {
+                match crate::plugins::included::missing_for_system(name) {
+                    Some(req) => format!("{name} (requires macOS {req} or later)"),
+                    None => name.clone(),
+                }
+            }).collect();
+            parts.push(format!("native plugins not installed (kept in the project): {}", name_list(formatted, 6)));
         }
         if !failed.is_empty() {
             parts.push(format!("native plugins that did not start (kept in the project): {}", name_list(failed, 4)));
